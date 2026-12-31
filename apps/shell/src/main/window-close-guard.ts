@@ -123,7 +123,9 @@ export function installShellCloseGuard(
         if (query && !(await query(webContents))) return true
         manager.activateTab(id)
         const yes = await ask(webContents, win, giveUp)
-        if (yes && !gaveUp) savedTabs.add(id)
+        // the last answer counts: words given up are not the ones an earlier Save spoke of
+        if (gaveUp) savedTabs.delete(id)
+        else if (yes) savedTabs.add(id)
         return yes
       },
     }))
@@ -139,7 +141,8 @@ export function installShellCloseGuard(
       key: 'bound:' + id + ':' + path,
       dirty: async () => true,
       async confirm(onDiscard: () => void) {
-        if (!(await confirmUniworkClose(path, true, savedTabs.has(id)))) {
+        // one Save answers one upload: what is typed after it is asked about again
+        if (!(await confirmUniworkClose(path, true, savedTabs.delete(id)))) {
           manager.activateTab(id)
           return false
         }
