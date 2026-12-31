@@ -20,6 +20,7 @@ import * as pictureEditActions from './picture-edit-actions'
 import * as redactActions from './redact-actions'
 import * as styleActions from './style-actions'
 import * as tableActions from './table-actions'
+import { flushActiveEdit } from './active-edit'
 import { TABLE_SHADING_COLORS } from './components/table-shading-colors'
 import { saveDefaultShapeStyle, shapeStyleOf } from './default-shape'
 import { layoutLabel } from './layout-names'
@@ -241,6 +242,7 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
         onClick: native('paste'),
       },
       null,
+      ...(ctx.editingCell ? editedCellRows(ctx, ctx.editingCell) : []),
       {
         label: t('ribbonBold'),
         hint: '⌘B',
@@ -321,38 +323,9 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
     !!slide && !!arrangeActions.regroupCandidates(ctx.ungroupedSets, slide, selectedIds)
   const tableItems: Array<CtxItem | null> = cell
     ? [
-        {
-          label: t('appCtxInsertRowAbove'),
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'insert-row', cell.row, true),
-        },
-        {
-          label: t('appCtxInsertRowBelow'),
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'insert-row', cell.row),
-        },
-        {
-          label: t('appCtxInsertColLeft'),
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'insert-col', cell.col, true),
-        },
-        {
-          label: t('appCtxInsertColRight'),
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'insert-col', cell.col),
-        },
-        {
-          label: t('appCtxDeleteRow'),
-          danger: true,
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'delete-row', cell.row),
-        },
-        {
-          label: t('appCtxDeleteCol'),
-          danger: true,
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'delete-col', cell.col),
-        },
+        ...tableStructureItems(cell, (...args) => {
+          void tableActions.tableStructureOp(ctx, ctxMenu.targetId, ...args)
+        }),
         null,
         {
           label: t('appCtxMergeRight'),
@@ -734,4 +707,40 @@ function nodeTypeName(node: { type: string } | undefined): string {
     default:
       return t('paneFormatShape')
   }
+}
+
+type StructureArgs =
+  Parameters<typeof tableActions.tableStructureOp> extends [unknown, unknown, ...infer R]
+    ? R
+    : never
+
+function tableStructureItems(
+  cell: { row: number; col: number },
+  run: (...args: StructureArgs) => void,
+): CtxItem[] {
+  return [
+    { label: t('appCtxInsertRowAbove'), onClick: () => run('insert-row', cell.row, true) },
+    { label: t('appCtxInsertRowBelow'), onClick: () => run('insert-row', cell.row) },
+    { label: t('appCtxInsertColLeft'), onClick: () => run('insert-col', cell.col, true) },
+    { label: t('appCtxInsertColRight'), onClick: () => run('insert-col', cell.col) },
+    { label: t('appCtxDeleteRow'), danger: true, onClick: () => run('delete-row', cell.row) },
+    { label: t('appCtxDeleteCol'), danger: true, onClick: () => run('delete-col', cell.col) },
+  ]
+}
+
+/** The row and column rows while a cell is being typed in: the typing is committed
+    first, so the operation does not lose it. */
+function editedCellRows(
+  ctx: ActionCtx,
+  cell: { sourceId: string; row: number; col: number },
+): Array<CtxItem | null> {
+  return [
+    ...tableStructureItems(cell, (...args) => {
+      restoreEditSelection()
+      void flushActiveEdit(ctx).then(() =>
+        tableActions.tableStructureOp(ctx, cell.sourceId, ...args),
+      )
+    }),
+    null,
+  ]
 }
