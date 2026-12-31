@@ -9,7 +9,7 @@ import {
 } from '@genoffice/ai-provider/askuni'
 import type { AskUniStringKey } from '../strings-ask-uni'
 import { useAskUniAdapter, type AskUniFeedbackApi } from './adapter'
-import { dropEchoedNames, PLACE_MARKER, replaceDrawn } from './echo'
+import { dropEchoedNames, PLACE_MARKER, replaceDrawn, SOURCE_IDS } from './echo'
 import './ask-uni.css'
 
 const REASONS: { reason: AskUniFeedbackReason; key: AskUniStringKey }[] = [
@@ -26,6 +26,7 @@ const PLACE_TOKEN = new RegExp('[ \\t]*' + PLACE_MARKER, 'gi')
  * The answer as plain text for the clipboard: a `[Sn]` marker that matches a source becomes that
  * source's title, one that matches none (and means nothing outside the panel) is dropped, as is a
  * marker that cites a place. A name the answer shows once is written once; code stays as it is.
+ * An answer that is only places copies the names of its sources.
  */
 export function answerPlainText(content: string, citations: AskUniCitation[]): string {
   const byN = new Map<string, AskUniCitation>()
@@ -34,10 +35,14 @@ export function answerPlainText(content: string, citations: AskUniCitation[]): s
     replaceDrawn(content, PLACE_TOKEN, () => ''),
     byN,
   )
-  return replaceDrawn(text, CITE_TOKEN, ([, space, n]) => {
+  const named = (c: AskUniCitation) => `[${c.title || c.kind}]`
+  const plain = replaceDrawn(text, CITE_TOKEN, ([, space, n]) => {
     const c = byN.get(`S${n}`)
-    return c ? `${space}[${c.title || c.kind}]` : ''
+    return c ? `${space}${named(c)}` : ''
   })
+  if (plain.trim()) return plain
+  const cited = content.toUpperCase().match(SOURCE_IDS) ?? []
+  return [...new Set(cited.flatMap((id) => byN.get(id) ?? []).map(named))].join(' ')
 }
 
 // The server never returns a rating, so it is kept for the session: the bar is rebuilt when a live

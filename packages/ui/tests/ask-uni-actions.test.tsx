@@ -57,6 +57,24 @@ describe('answerPlainText beside places, code and doubled names', () => {
     expect(answerPlainText('The Budget [S1] holds.', budget)).toBe('The [Budget] holds.')
   })
 
+  it('copies a code block with Windows line ends as it is written', () => {
+    const text = 'Run:\r\n```\r\nBudget [S1] [S1@p2]\r\n```\r\nDone.'
+    expect(answerPlainText(text, budget)).toBe(text)
+  })
+
+  it('copies the source name of an answer that is only a place', () => {
+    const at = [{ ...budget[0]!, sourceId: 'S1@p12' }]
+    expect(answerPlainText('[S1@p12]', at)).toBe('[Budget]')
+    expect(answerPlainText(' [S1@p12] ', at)).toBe('[Budget]')
+    // nothing to name: nothing to copy
+    expect(answerPlainText('[S9@p1]', at)).toBe('')
+  })
+
+  it('keeps the name the answer wrote beside a place', () => {
+    const at = [{ ...budget[0]!, sourceId: 'S1@p12' }]
+    expect(answerPlainText('The Budget [S1@p12] holds.', at)).toBe('The Budget holds.')
+  })
+
   it('copies code and links as they are written', () => {
     const text = 'Type `Budget [S1]` or `[S1@p2]`:\n```\nBudget [S1]\n```'
     expect(answerPlainText(text, budget)).toBe(text)

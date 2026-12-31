@@ -2,7 +2,8 @@
 // already shows that name in the same place (dev-uniwork packages/views/ai/ask-uni-text.ts,
 // `dropEchoedNames`).
 
-const MARKER = /\[S(\d+)\]/gi
+// one source, with or without the place it cites
+const MARKER = /\[(S\d+(?:@(?:[pcm]\d+|\d{2}:\d{2}:\d{2}))?)\]/gi
 /**
  * The forms a marker that cites a place takes, as the web reads them (dev-uniwork
  * packages/views/ai/ask-uni-text.ts, `ANSWER_MARKER`): a page, comment or message `[S1@p12]`, and a
@@ -14,7 +15,7 @@ export const SOURCE_IDS = /S\d+(?:@(?:[pcm]\d+|\d{2}:\d{2}:\d{2}))?/gi
 
 // what Markdown draws as written: fenced code, inline code and links. No marker in there is a source.
 const AS_WRITTEN =
-  /^[ \t]*(?:`{3,}|~{3,}).*(?:\n(?![ \t]*(?:`{3,}|~{3,})).*)*(?:\n.*)?|`[^`\n]+`|\[[^\]\n]+\]\((?:[^\s()]|\([^\s()]*\))+\)/gm
+  /^[ \t]*(?:`{3,}|~{3,}).*(?:\r?\n(?![ \t]*(?:`{3,}|~{3,})).*)*(?:\r?\n.*)?|`[^`\n]+`|\[[^\]\n]+\]\((?:[^\s()]|\([^\s()]*\))+\)/gm
 
 /** whether [from, to) of `text` reaches into something drawn as written */
 function writtenIn(text: string): (from: number, to: number) => boolean {
@@ -72,7 +73,7 @@ function echoBefore(text: string, at: number, title: string): number {
 /**
  * Only the whole title goes, as whole words (bold or italic marks around it included); every other
  * word stays, and a marker the map does not know is left alone, as are code and links. Keys are
- * `S1`, `S2`, …
+ * `S1`, `S2`, …, or `S1@P12` for a place.
  */
 export function dropEchoedNames(content: string, byId: Map<string, { title: string }>): string {
   const cuts: [number, number][] = []
@@ -81,7 +82,7 @@ export function dropEchoedNames(content: string, byId: Map<string, { title: stri
   for (const m of content.matchAll(MARKER)) {
     const start = m.index
     const end = start + m[0].length
-    const title = byId.get(`S${m[1]}`)?.title.trim() ?? ''
+    const title = byId.get(m[1]!.toUpperCase())?.title.trim() ?? ''
     if (!title || start < floor || written(start, end)) continue
     const after = echoAfter(content, end, title)
     if (after >= 0 && !written(end, after)) {

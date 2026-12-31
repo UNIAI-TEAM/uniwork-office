@@ -37,6 +37,13 @@ const CITES: AskUniCitation[] = [
   { sourceId: 'S3', kind: 'chat', title: '#ops', quote: 'Server is back', href: '' },
 ]
 
+/** a source cited at a place */
+const placed = (sourceId: string, title: string): AskUniCitation => ({
+  ...CITES[0]!,
+  sourceId,
+  title,
+})
+
 function turn(over: Partial<AskUniTurnMessage> = {}): AskUniTurnMessage {
   return {
     id: 'm-1',
@@ -141,12 +148,6 @@ describe('Ask UNI answer (adapter)', () => {
       expect(host.querySelectorAll('[aria-label^="Source "]')).toHaveLength(0)
     })
 
-    const placed = (sourceId: string, title: string): AskUniCitation => ({
-      ...CITES[0]!,
-      sourceId,
-      title,
-    })
-
     it('draws the source of a marker that cites a place, as the web reads it', async () => {
       await mount(
         turn({
@@ -241,6 +242,24 @@ describe('Ask UNI answer (adapter)', () => {
       expect(host.querySelector('.askuni-v2-meta')?.textContent).toBe(en('askUniYou'))
       await mount(turn({ createdAt: new Date(2020, 2, 4, 9, 5).toISOString() }))
       expect(host.querySelector('.askuni-v2-meta')?.textContent).toContain('3/4')
+    })
+
+    it.each([
+      ['before', 'The Budget [S1@p12] holds.'],
+      ['after', 'The [s1@P12] budget holds.'],
+    ])('writes a name once beside a place, the name %s the marker', async (_side, content) => {
+      await mount(turn({ content, citations: [placed('S1@p12', 'Budget')] }))
+      expect(host.querySelector('.askuni-v2-body')?.textContent).toBe('The Budget holds.')
+    })
+
+    it('leaves a code block with Windows line ends as written', async () => {
+      await mount(
+        turn({
+          content: 'Run:\r\n\r\n```\r\nBudget [S1]\r\n```\r\n',
+          citations: [placed('S1', 'Budget')],
+        }),
+      )
+      expect(host.querySelector('pre')?.textContent).toContain('Budget [S1]')
     })
 
     it('does not write a source name twice beside its chip', async () => {
