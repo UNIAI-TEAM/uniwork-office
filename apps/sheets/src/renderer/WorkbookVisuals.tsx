@@ -16,7 +16,7 @@ import {
   valueAxisScale,
 } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
-import { sheetMetrics, sizesWithCells } from './drawing-metrics'
+import { sheetMetrics, sizesWithCells, XLSX_MAX_COLUMN, XLSX_MAX_ROW } from './drawing-metrics'
 import { ColorDropdown } from './ColorDropdown'
 import { t } from './i18n/locale'
 import { oleCaption, oleFrameStyle, oleRenderKind } from './ole-visual'
