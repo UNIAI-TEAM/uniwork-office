@@ -26,6 +26,7 @@ import { createModuleSaveRequester } from '../src/main/uniwork-docs/module-save'
 import type { UniworkDocSummary, UniworkDocStatus } from '../src/shared/home-api'
 import type { DeploymentProfile } from '../src/main/uniwork-auth/deployment'
 import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
+import { blankDocuments } from '../src/main/uniwork-docs/blank-documents'
 import { BINDING_FILE, BindingStore, LAST_OWNER_FILE } from '../src/main/uniwork-docs/binding-store'
 import type { FetchLike } from '../src/main/uniwork-docs/client'
 import type { SaveCoordinator } from '../src/main/uniwork-docs/save-coordinator'
@@ -1200,6 +1201,47 @@ const copiesIn = (documentId: string): string[] =>
 
 const binding = (path: string): Record<string, unknown> =>
   JSON.parse(readFileSync(join(path, '..', BINDING_FILE), 'utf8')) as Record<string, unknown>
+
+/** what a close of `documentId` asks the server, with everything else in order */
+async function discardAsked(documentId: string): Promise<boolean> {
+  let asked = false
+  await blankDocuments.closed(documentId, {
+    account: () => 'default/acc_1',
+    online: () => true,
+    openElsewhere: () => false,
+    clean: async () => true,
+    pending: async () => false,
+    returnLease: async () => {},
+    discard: async () => ((asked = true), false),
+    removeLocal: async () => {},
+  })
+  return asked
+}
+
+describe('a blank document this run made (UNI-3062)', () => {
+  it('is remembered for its close, a file and a UniNote alike', async () => {
+    const ctx = setup(fakeServer())
+    const input = { workspaceId: WS, folderId: null, name: 'Untitled document.docx' }
+    const file = await ctx.service.createDocument({ ...input, format: 'docx' })
+    const page = await ctx.service.createPage({ ...input, name: 'Ghi chú' })
+    if (!file.ok || !page.ok) throw new Error('not created')
+    expect(await discardAsked(file.value.id)).toBe(true)
+    expect(await discardAsked(page.value.id)).toBe(true)
+  })
+
+  it('is forgotten with the session', async () => {
+    const ctx = setup(fakeServer())
+    const file = await ctx.service.createDocument({
+      workspaceId: WS,
+      folderId: null,
+      name: 'Untitled document.docx',
+      format: 'docx',
+    })
+    if (!file.ok) throw new Error('not created')
+    await ctx.service.lockSession()
+    expect(await discardAsked(file.value.id)).toBe(false)
+  })
+})
 
 describe('create a blank document', () => {
   it('creates one document and opens it by id, with one local copy bound to that same file', async () => {

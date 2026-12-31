@@ -64,3 +64,6 @@ export class BlankDocuments {
     }
   }
 }
+
+/** this run's own, told by whoever creates, locks and closes */
+export const blankDocuments = new BlankDocuments()

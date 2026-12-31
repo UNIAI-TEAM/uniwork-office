@@ -137,6 +137,7 @@ import {
 import { detectOoxmlKindFromZipBytes } from '../legacy-converter'
 import { pathKey } from '../../shared/path-key'
 import { isBlankDefaultTitle } from '../../shared/blank-default-names'
+import { blankDocuments } from './blank-documents'
 import { LaunchController } from './launch'
 import { createDocumentLimitsCache, type DocumentLimits, type DocumentLimitsCache } from './limits'
 import { createAvatarCache, type AvatarCache } from './avatar'
@@ -4729,6 +4730,16 @@ export class UniworkDocsService {
     return this.createdBlank.has(key) || isBlankDefaultTitle(doc.binding.title)
   }
 
+  /** UNI-3062: made from New by this run, so it may be discarded if left as it is */
+  private rememberBlank(
+    session: { identity: SessionIdentity; epoch: number; apiOrigin?: string | null },
+    documentId: string,
+  ): void {
+    if (!this.sessionLive(session)) return
+    const { deploymentId, accountId } = session.identity
+    blankDocuments.created(documentId, `${deploymentId}/${accountId}`)
+  }
+
   /** `firstSaveNamed` / `createdBlank` are keyed by account too: a shared document is another account's own question */
   private firstSaveKeyOf(documentId: string): string | null {
     const identity = this.deps.identity()
@@ -4779,6 +4790,7 @@ export class UniworkDocsService {
     this.firstSaveOps.clear()
     this.createdBlank.clear()
     this.firstSaveNamed.clear()
+    blankDocuments.forget()
   }
 
   /**
@@ -5227,6 +5239,7 @@ export class UniworkDocsService {
         // lands after the session ended marks nothing (BE-9).
         const marked = isBlankDefaultTitle(name) ? this.firstSaveKeyOf(created.id) : null
         if (marked && this.sessionLive(session)) this.createdBlank.add(marked)
+        this.rememberBlank(session, created.id)
         // FD-11: a new document changes the folder's contents for every view
         this.pushTreeChangedFor(session, target.workspaceId)
         return created
@@ -5252,6 +5265,7 @@ export class UniworkDocsService {
           ...target.create,
           idempotencyKey: this.newIdempotencyKey(),
         })
+        this.rememberBlank(session, created.id)
         this.pushTreeChangedFor(session, target.workspaceId)
         return created
       },
