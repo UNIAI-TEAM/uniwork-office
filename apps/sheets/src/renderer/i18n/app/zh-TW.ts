@@ -595,7 +595,7 @@ export const zhTW = {
   appNameGone: '該名稱已不存在。',
   appNameApplyFailed: '無法套用該名稱。',
   appNameInvalid:
-    '無法使用此名稱。名稱須以字母或底線開頭，不能包含空格，也不能像儲存格，例如 A1、R 或 C。',
+    '無法使用此名稱。名稱須以字母、底線或反斜線開頭，不能包含空格，也不能像儲存格，例如 A1、R 或 C，也不能是 TRUE 或 FALSE。',
   appNamesUpdated: '名稱已更新——{saveKeys} 儲存。',
   appLinkInternal: '連結指向活頁簿內部：{location}',
   appLinkSheetNotFound: '找不到工作表 "{name}"。',

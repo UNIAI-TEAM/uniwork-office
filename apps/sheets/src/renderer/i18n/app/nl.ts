@@ -718,7 +718,7 @@ export const nl = {
   appNameGone: 'Die naam bestaat niet meer.',
   appNameApplyFailed: 'De naam kon niet worden toegepast.',
   appNameInvalid:
-    'Deze naam is niet toegestaan. De naam moet beginnen met een letter of een onderstrepingsteken, geen spaties bevatten en niet op een cel lijken, zoals A1, R of C.',
+    'Deze naam is niet toegestaan. De naam moet beginnen met een letter, een onderstrepingsteken of een backslash, geen spaties bevatten en niet op een cel lijken, zoals A1, R of C, en niet TRUE of FALSE zijn.',
   appNamesUpdated: 'Gedefinieerde namen bijgewerkt — sla op met {saveKeys}.',
   appLinkInternal: 'De koppeling wijst naar een locatie in de werkmap: {location}',
   appLinkSheetNotFound: 'Werkblad "{name}" is niet gevonden.',

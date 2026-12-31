@@ -745,7 +745,7 @@ export const fr = {
   appNameGone: "Ce nom n'existe plus.",
   appNameApplyFailed: "Le nom n'a pas pu être appliqué.",
   appNameInvalid:
-    "Ce nom n'est pas autorisé. Il doit commencer par une lettre ou un trait de soulignement, ne pas contenir d'espaces et ne pas ressembler à une cellule, comme A1, R ou C.",
+    "Ce nom n'est pas autorisé. Il doit commencer par une lettre, un trait de soulignement ou une barre oblique inverse, ne pas contenir d'espaces et ne pas ressembler à une cellule, comme A1, R ou C, ni être TRUE ou FALSE.",
   appNamesUpdated: 'Noms définis mis à jour — enregistrez avec {saveKeys}.',
   appLinkInternal: "Le lien pointe à l'intérieur du classeur : {location}",
   appLinkSheetNotFound: 'La feuille « {name} » est introuvable.',

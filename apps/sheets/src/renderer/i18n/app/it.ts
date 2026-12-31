@@ -719,7 +719,7 @@ export const it = {
   appNameGone: 'Quel nome non esiste più.',
   appNameApplyFailed: 'Impossibile applicare il nome.',
   appNameInvalid:
-    'Questo nome non è consentito. Deve iniziare con una lettera o un trattino basso, non contenere spazi e non sembrare una cella, come A1, R o C.',
+    'Questo nome non è consentito. Deve iniziare con una lettera, un trattino basso o una barra rovesciata, non contenere spazi e non sembrare una cella, come A1, R o C, né essere TRUE o FALSE.',
   appNamesUpdated: 'Nomi definiti aggiornati — salva con {saveKeys}.',
   appLinkInternal: "Il collegamento punta all'interno della cartella di lavoro: {location}",
   appLinkSheetNotFound: 'Il foglio "{name}" non è stato trovato.',
