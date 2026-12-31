@@ -847,4 +847,12 @@ export const cs = {
   'app.editor_next':
     'Mind navrhl změny. Otevřete UniWork na webu a pak v historii tuto konverzaci.',
   'app.open_web': 'Otevřít UniWork na webu',
+  page_badge: 's. {page}',
+  'value.report_reason.spam': 'Spam nebo podvod',
+  'value.report_reason.harassment': 'Obtěžování nebo šikana',
+  'value.report_reason.hate': 'Nenávist nebo diskriminace',
+  'value.report_reason.sexual': 'Sexuální obsah',
+  'value.report_reason.violence': 'Násilí nebo výhrůžky',
+  'value.report_reason.self_harm': 'Sebepoškozování',
+  'value.report_reason.other': 'Jiný důvod',
 } satisfies Record<keyof typeof zh, string>

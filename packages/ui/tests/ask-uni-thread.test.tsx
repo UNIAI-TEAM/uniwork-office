@@ -2,12 +2,17 @@
 import { act, createElement as h } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AskUniMessagesResult } from '@genoffice/ai-provider/askuni'
+import {
+  asAskUniProposal,
+  type AskUniMessagesResult,
+  type AskUniProposalResult,
+} from '@genoffice/ai-provider/askuni'
 import {
   AskUniAdapterProvider,
   AskUniThread,
   clearAskUniRatings,
   type AskStreamState,
+  type AskUniProposalApi,
   type AskUniStreamHandle,
 } from '../src/ask-uni'
 import { askUniText } from '../src/strings-ask-uni'
@@ -516,5 +521,107 @@ describe('AskUniThread (adapter)', () => {
       state: { status: 'streaming', question: 'q', conversationId: 'conv-1' },
     })
     expect(host.querySelector('.askuni-v2-working')?.textContent).toContain('Mind đang suy nghĩ…')
+  })
+})
+
+describe('a live turn becoming the stored one', () => {
+  let host: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+  })
+  afterEach(async () => {
+    await act(async () => root.unmount())
+    host.remove()
+  })
+
+  const rows = ['p1', 'p2'].map((id, i) =>
+    asAskUniProposal({
+      id,
+      messageId: 'a9',
+      position: i + 1,
+      tool: 'create_task',
+      level: 'l1',
+      mode: 'plan',
+      status: 'pending',
+      updatedAt: '2027-01-01T03:00:00Z',
+      preview: { target: { kind: 'task', id: '', title: id } },
+    })!,
+  )
+  const question = msg('u9', 'user', 'Plan it')
+  const answer = msg('a9', 'assistant', 'Here is the plan.', { proposals: rows })
+  const state = (over: Partial<AskStreamState>): AskUniStreamHandle => ({
+    state: { ...IDLE, question: 'Plan it', conversationId: 'conv-1', ...over },
+    ask: vi.fn(),
+    stop: vi.fn(),
+    retry: vi.fn(),
+    reset: vi.fn(),
+  })
+  const flush = () =>
+    act(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+  const render = async (fake: FakeAdapter, api: AskUniProposalApi, stream: AskUniStreamHandle) => {
+    await act(async () => {
+      root.render(
+        h(AskUniAdapterProvider, {
+          adapter: { ...fake.adapter, proposals: api },
+          children: h(AskUniThread, {
+            conversationId: 'conv-1',
+            stream,
+            onRegenerate: () => {},
+            actionsOn: true,
+          }),
+        }),
+      )
+    })
+    await flush()
+  }
+
+  it('keeps the unticked step and the press in flight when the history arrives late', async () => {
+    const fake = fakeAdapter()
+    const history = Promise.withResolvers<AskUniMessagesResult>()
+    fake.loadMessages.mockResolvedValueOnce({ ok: true, messages: [] })
+    const press = Promise.withResolvers<AskUniProposalResult>()
+    const applyMany = vi.fn(() => press.promise)
+    const api = { applyMany } as unknown as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming' }))
+
+    fake.loadMessages.mockReturnValueOnce(history.promise)
+    const done = state({
+      status: 'done',
+      message: { ...answer, proposals: [] },
+      proposals: rows,
+      reloadTick: 1,
+    })
+    await render(fake, api, done)
+    const boxes = () => [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    await act(async () => boxes()[0]!.click())
+    const approve = () =>
+      [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Approve'))!
+    await act(async () => approve().click())
+
+    await act(async () => history.resolve({ ok: true, messages: [question, answer] }))
+    await flush()
+    expect(boxes().map((b) => b.checked)).toEqual([false, true])
+    expect(approve().disabled).toBe(true)
+
+    await act(async () => press.resolve({ ok: false, error: 'unknown_outcome', rows: [] }))
+    expect(host.textContent).toContain('The outcome is not clear. Open the item to check.')
+    expect(applyMany).toHaveBeenCalledTimes(1)
+  })
+
+  it('lists a failed turn the server stored once, with no second question', async () => {
+    const fake = fakeAdapter()
+    fake.loadMessages.mockResolvedValueOnce({ ok: true, messages: [] })
+    const api = {} as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming' }))
+    fake.loadMessages.mockResolvedValue({ ok: true, messages: [question, answer] })
+    await render(fake, api, state({ status: 'error', errorCode: 'stream_ended', reloadTick: 1 }))
+    expect(host.querySelectorAll('.askuni-v2-turn.is-user')).toHaveLength(1)
+    expect(host.querySelector('.askuni-v2-error')).toBeNull()
   })
 })

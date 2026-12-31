@@ -414,4 +414,15 @@ describe('Ask UNI stream hook (adapter)', () => {
       expect(api.state.question).toBe('')
     })
   })
+
+  describe('a turn cut off before it said what it did', () => {
+    it('reads the named conversation again, though no row was announced', async () => {
+      await mount()
+      await ask()
+      await emit(ev.run('r1', 'conv-9'))
+      const before = api.state.reloadTick
+      await emit({ type: 'error', requestId: 'r1', code: 'stream_ended' })
+      expect(api.state.reloadTick).toBeGreaterThan(before)
+    })
+  })
 })

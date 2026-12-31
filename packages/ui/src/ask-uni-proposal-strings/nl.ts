@@ -852,4 +852,12 @@ export const nl = {
   'app.editor_next':
     'Mind heeft wijzigingen voorgesteld. Open UniWork op het web en open daarna dit gesprek in de geschiedenis.',
   'app.open_web': 'UniWork op het web openen',
+  page_badge: 'p. {page}',
+  'value.report_reason.spam': 'Spam of oplichting',
+  'value.report_reason.harassment': 'Intimidatie of pesten',
+  'value.report_reason.hate': 'Haat of discriminatie',
+  'value.report_reason.sexual': 'Seksuele inhoud',
+  'value.report_reason.violence': 'Geweld of bedreigingen',
+  'value.report_reason.self_harm': 'Zelfbeschadiging',
+  'value.report_reason.other': 'Andere reden',
 } satisfies Record<keyof typeof zh, string>

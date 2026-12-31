@@ -134,9 +134,15 @@ function value(v: unknown, fit: { clipped: boolean }, depth: number): unknown {
   )
 }
 
-const refOf = (raw: unknown): AskUniProposalRef => {
+/** text the card must show whole: cutting it marks the row */
+const whole = (v: unknown, max: number, fit: { clipped: boolean }): string => {
+  if (typeof v === 'string' && v.length > max) fit.clipped = true
+  return text(v, max)
+}
+
+const refOf = (raw: unknown, fit: { clipped: boolean }): AskUniProposalRef => {
   const r = obj(raw)
-  return { kind: text(r.kind, 32), id: text(r.id, 128), title: text(r.title, MAX_TITLE) }
+  return { kind: text(r.kind, 32), id: text(r.id, 128), title: whole(r.title, MAX_TITLE, fit) }
 }
 
 /** null drops the row: without an id no button could name it */
@@ -151,22 +157,21 @@ export function asAskUniProposal(raw: unknown): AskUniProposal | null {
     if (items.length > MAX_ITEMS) fit.clipped = true
     return items.slice(0, MAX_ITEMS).map(map)
   }
-  const body = typeof p.body === 'string' ? p.body : ''
-  if (body.length > MAX_BODY) fit.clipped = true
+  const ref = (x: unknown) => refOf(x, fit)
   const preview: AskUniProposalPreview = {
-    target: refOf(p.target),
-    targets: bounded(list(p.targets), refOf),
+    target: ref(p.target),
+    targets: bounded(list(p.targets), ref),
     fields: bounded(list(p.fields), (x) => {
       const f = obj(x)
       return {
-        field: text(f.field, 64),
+        field: whole(f.field, 64, fit),
         type: text(f.type, 32),
         from: value(f.from, fit, 0),
         to: value(f.to, fit, 0),
-        options: bounded(list(f.options), (o) => text(o, 128)),
+        options: bounded(list(f.options), (o) => whole(o, 128, fit)),
       }
     }),
-    body: body.slice(0, MAX_BODY),
+    body: whole(p.body, MAX_BODY, fit),
     bodyTruncated: p.bodyTruncated === true,
     refs: bounded(list(p.refs), count),
     sensitivity: text(p.sensitivity, 64),
@@ -175,7 +180,7 @@ export function asAskUniProposal(raw: unknown): AskUniProposal | null {
     audience: {
       visibility: text(a.visibility, 32),
       roomMembers: count(a.roomMembers),
-      notifies: bounded(list(a.notifies), refOf),
+      notifies: bounded(list(a.notifies), ref),
       notifiesMore: a.notifiesMore === true,
     },
     special: p.special === true,
@@ -263,20 +268,48 @@ export interface AskUniApplyManyRequest extends AskUniAnswerRef {
   shown: { id: string; updatedAt: string }[]
 }
 
+/** undo the rows one apply-all applied, one after another, under the account that pressed */
+export interface AskUniUndoManyRequest extends AskUniAnswerRef {
+  ids: string[]
+}
+
 /**
  * `rows`: the rows as the server answered or as read again after a failure ([] = not read).
  * `error`: the server's proposal code, or unknown_outcome (the answer was lost: nothing is sent
- * again), signed_out, cancelled (another account or organization since the press), error.
+ * again), signed_out, cancelled (another account or organization since the press), busy (another
+ * command of the same row is running: this one was not sent), error. `refused`: of an undo of
+ * several, the rows that were not put back, each with its code.
  */
 export type AskUniProposalResult =
-  { ok: true; rows: AskUniProposal[] } | { ok: false; error: string; rows: AskUniProposal[] }
+  | { ok: true; rows: AskUniProposal[] }
+  | {
+      ok: false
+      error: string
+      rows: AskUniProposal[]
+      refused?: { id: string; code: string }[]
+    }
+
+const codeOrError = (v: unknown): string =>
+  typeof v === 'string' && /^[a-z0-9_]{1,64}$/.test(v) ? v : 'error'
 
 export function asAskUniProposalResult(raw: unknown): AskUniProposalResult {
   const r = obj(raw)
   const rows = asAskUniProposals(r.rows)
   if (r.ok === true) return { ok: true, rows }
-  const error = typeof r.error === 'string' && /^[a-z0-9_]{1,64}$/.test(r.error) ? r.error : 'error'
-  return { ok: false, error, rows }
+  const refused = list(r.refused)
+    .slice(0, ASKUNI_MAX_PROPOSALS)
+    .flatMap((x) => {
+      const entry = obj(x)
+      return typeof entry.id === 'string' && ID.test(entry.id)
+        ? [{ id: entry.id, code: codeOrError(entry.code) }]
+        : []
+    })
+  return {
+    ok: false,
+    error: codeOrError(r.error),
+    rows,
+    ...(refused.length > 0 ? { refused } : {}),
+  }
 }
 
 export type AskUniModeResult = { ok: true; mode: AskUniWriteMode } | { ok: false; error: string }

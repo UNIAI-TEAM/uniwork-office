@@ -13,6 +13,7 @@ import {
   formatValue,
   hasEditable,
   inAppHref,
+  noTargets,
   toolName,
   type ProposalText,
 } from './values'
@@ -57,6 +58,9 @@ export interface ProposalRowProps {
   /** the words of the last refused call on this row */
   error: string
   lookup: AskUniProposalApi['lookup']
+  /** "Sửa" is open: the card holds its batch buttons meanwhile */
+  editing: boolean
+  onEditing: (open: boolean) => void
   onToggle: () => void
   onApply: () => void
   onReject: () => void
@@ -80,6 +84,7 @@ function StatusLine({
   const { status } = proposal
   let refused = error
   if (!refused && status === 'failed') {
+    // a stored failure; an immediate one comes already worded by the card
     // putting a plugin's record back reads it again, so it is seldom somebody's edit that stops it
     const code =
       proposal.errorCode === 'undo_unavailable' && proposal.tool === 'unlink_app_object'
@@ -262,8 +267,7 @@ function Notes({
 }
 
 export function AskUniProposalRow(props: ProposalRowProps): ReactElement {
-  const { proposal, t, lang, readOnly, busy, error } = props
-  const [editing, setEditing] = useState(false)
+  const { proposal, t, lang, readOnly, busy, error, editing } = props
   const [open, setOpen] = useState(false)
   const { preview, status } = proposal
   const shown = drawable(proposal)
@@ -286,6 +290,12 @@ export function AskUniProposalRow(props: ProposalRowProps): ReactElement {
         <Icon name="open" />
       </button>
     ) : null
+  const webButton = (
+    <button type="button" className="askuni-p-quiet-button" onClick={props.onOpenWeb}>
+      <Icon name="open" />
+      {t('app.open_web')}
+    </button>
+  )
   // an undo only puts back what was there, so a row this app cannot draw keeps it too
   const undoButton =
     status === 'applied' &&
@@ -338,6 +348,14 @@ export function AskUniProposalRow(props: ProposalRowProps): ReactElement {
         {attachedBefore(proposal) ? <p className="askuni-p-quiet">{t('already_linked')}</p> : null}
         {error ? <StatusLine proposal={proposal} t={t} error={error} /> : null}
         {shown && (assign || open) ? <Details proposal={proposal} t={t} lang={lang} /> : null}
+        {shown ? null : (
+          <>
+            <p className="askuni-p-quiet">
+              {t('app.unsupported')} {t('app.unsupported_next')}
+            </p>
+            <div className="askuni-p-actions">{webButton}</div>
+          </>
+        )}
       </li>
     )
   }
@@ -355,18 +373,12 @@ export function AskUniProposalRow(props: ProposalRowProps): ReactElement {
         <p className="askuni-p-quiet">
           {t('app.unsupported')} {t('app.unsupported_next')}
         </p>
-        <div className="askuni-p-actions">
-          <button type="button" className="askuni-p-quiet-button" onClick={props.onOpenWeb}>
-            <Icon name="open" />
-            {t('app.open_web')}
-          </button>
-        </div>
+        <div className="askuni-p-actions">{webButton}</div>
       </li>
     )
   }
 
-  // a bulk row that lists no target cannot be reviewed, so it cannot be applied
-  const noTargets = proposal.tool === 'bulk_update_tasks' && bulk === 0
+  const unreviewable = noTargets(proposal)
   return (
     <li className="askuni-p-row">
       {props.selectable && pending ? (
@@ -392,7 +404,7 @@ export function AskUniProposalRow(props: ProposalRowProps): ReactElement {
         <Details proposal={proposal} t={t} lang={lang} />
         {attachedBefore(proposal) ? <p className="askuni-p-quiet">{t('already_linked')}</p> : null}
         <StatusLine proposal={proposal} t={t} error={error} />
-        {noTargets && pending ? (
+        {unreviewable && pending ? (
           <p role="alert" className="askuni-p-refused">
             {t('no_targets')}
           </p>
@@ -405,14 +417,14 @@ export function AskUniProposalRow(props: ProposalRowProps): ReactElement {
             busy={busy}
             lookup={props.lookup}
             onSave={props.onEdit}
-            onDone={() => setEditing(false)}
+            onDone={() => props.onEditing(false)}
           />
         ) : null}
         <div className="askuni-p-actions">
           {pending && !editing ? (
             <>
               {/* a plan step is approved with the plan; only a row of its own applies alone */}
-              {props.selectable || noTargets ? null : (
+              {props.selectable || unreviewable ? null : (
                 <button
                   type="button"
                   className="askuni-p-primary"
@@ -428,7 +440,7 @@ export function AskUniProposalRow(props: ProposalRowProps): ReactElement {
                   type="button"
                   className="askuni-p-quiet-button"
                   disabled={busy}
-                  onClick={() => setEditing(true)}
+                  onClick={() => props.onEditing(true)}
                 >
                   <Icon name="pencil" />
                   {t('edit')}
@@ -445,7 +457,8 @@ export function AskUniProposalRow(props: ProposalRowProps): ReactElement {
               </button>
             </>
           ) : null}
-          {status === 'unknown' ? openButton : null}
+          {/* no result yet: the object it names when there is a path, else the web's history */}
+          {status === 'unknown' ? (openButton ?? webButton) : null}
         </div>
       </div>
     </li>

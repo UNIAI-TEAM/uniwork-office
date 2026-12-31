@@ -1533,6 +1533,7 @@ export interface HomeApi {
   askUniProposalUndo: AskUniV2Bridge['askUniProposalUndo']
   askUniProposalEdit: AskUniV2Bridge['askUniProposalEdit']
   askUniProposalApplyMany: AskUniV2Bridge['askUniProposalApplyMany']
+  askUniProposalUndoMany: AskUniV2Bridge['askUniProposalUndoMany']
   askUniModeSet: AskUniV2Bridge['askUniModeSet']
   uniworkListWorkspaces(): Promise<UniworkResult<UniworkWorkspaceRef[]>>
   uniworkListDocuments(query: UniworkDocListQuery): Promise<UniworkResult<UniworkDocListPage>>

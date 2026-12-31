@@ -26,7 +26,8 @@ export const plural = (t: ProposalText, lang: Lang, key: string, count: number):
   })
 
 const SAFE_WORD = /^[a-z_]+$/
-const MAX_TEXT = 200
+/** a value of a closed list: the server writes some statuses in capitals */
+const SAFE_VALUE = /^[A-Za-z_]+$/
 const NAME_KEYS = ['name', 'display_name', 'title', 'label'] as const
 
 /** tools whose card is the web's own (tables, picks, a browser setting, a hand-off to the web's editor) */
@@ -57,6 +58,8 @@ function readable(v: unknown): boolean {
 export function drawable(p: AskUniProposal): boolean {
   return (
     !p.clipped &&
+    // the server cut the text to fit its card: what would run is longer than what can be shown
+    !p.preview.bodyTruncated &&
     !p.preview.device &&
     !p.preview.special &&
     !WEB_ONLY.has(p.tool) &&
@@ -66,6 +69,13 @@ export function drawable(p: AskUniProposal): boolean {
     p.preview.fields.every((f) => readable(f.from) && readable(f.to))
   )
 }
+
+/** a bulk row that lists no target cannot be reviewed, so it cannot be applied */
+export const noTargets = (p: AskUniProposal): boolean =>
+  p.tool === 'bulk_update_tasks' && p.preview.targets.length === 0
+
+/** whether a press here may run the row, alone or with others */
+export const applicable = (p: AskUniProposal): boolean => drawable(p) && !noTargets(p)
 
 /** rows that apply only on their own button: level 3 and device rows */
 export const ownApply = (p: AskUniProposal): boolean => p.level === 'l3' || p.preview.device
@@ -86,7 +96,7 @@ export function fieldLabel(t: ProposalText, field: string, tool = ''): string {
 
 /** a word of a closed list, else the word itself */
 const word = (t: ProposalText, list: string, v: string): string =>
-  SAFE_WORD.test(v) ? known(t, `${list}.${v}`, v) : v
+  SAFE_VALUE.test(v) ? known(t, `${list}.${v}`, v) : v
 
 /** task, project, meeting and a scheduled mail each have a status vocabulary of their own */
 function statusLabel(t: ProposalText, v: string, tool: string): string {
@@ -95,8 +105,6 @@ function statusLabel(t: ProposalText, v: string, tool: string): string {
   if (tool.includes('project')) return word(t, 'value.project_status', v)
   return word(t, 'value.task_status', v)
 }
-
-const clip = (s: string): string => (s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT)}…` : s)
 
 function formatDate(raw: string, time: boolean, lang: Lang): string {
   const d = new Date(raw)
@@ -132,6 +140,7 @@ const CHAT_ROOM_TOOLS = new Set([
 /** which list an enum value of this field and tool is a word of, or null */
 function enumList(field: string, tool: string): string | null {
   if (field === 'priority') return 'value.priority'
+  if (field === 'reason' && tool === 'report_chat') return 'value.report_reason'
   if (field === 'mode' && tool === 'set_folder_contents_access') return 'folder_access_mode'
   if (field === 'mode') return 'content_mode'
   if ((field === 'visibility' || field === 'role') && CHAT_ROOM_TOOLS.has(tool)) {
@@ -167,7 +176,7 @@ export function formatValue(
         .map((x) => {
           const o = (x ?? {}) as Record<string, unknown>
           return typeof o.name === 'string' && typeof o.level === 'string'
-            ? `${clip(o.name)}: ${word(t, 'value.share_level', o.level)}`
+            ? `${o.name}: ${word(t, 'value.share_level', o.level)}`
             : each(x)
         })
         .join(', ')
@@ -190,7 +199,8 @@ export function formatValue(
     }
     // the approved material is listed whole, one source a line, as plain text
     if (type === 'markdown' && field === 'sources') return v.replaceAll('**', '')
-    return clip(v)
+    // whole, however long: a press sends exactly what the card shows
+    return v
   }
   if (typeof v === 'boolean' && SAFE_WORD.test(field)) {
     return known(t, `bool.${field}.${String(v)}`, String(v))
@@ -199,7 +209,7 @@ export function formatValue(
   const o = v as Record<string, unknown>
   for (const k of NAME_KEYS) {
     const name = o[k]
-    if (typeof name === 'string' && name !== '') return clip(name)
+    if (typeof name === 'string' && name !== '') return name
   }
   return t('unreadable_value')
 }

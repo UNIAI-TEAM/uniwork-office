@@ -843,4 +843,12 @@ export const en = {
   'app.editor_next':
     'Mind proposed changes. Open UniWork on the web, then open this conversation in the history.',
   'app.open_web': 'Open UniWork on the web',
+  page_badge: 'p. {page}',
+  'value.report_reason.spam': 'Spam or scam',
+  'value.report_reason.harassment': 'Harassment or bullying',
+  'value.report_reason.hate': 'Hate or discrimination',
+  'value.report_reason.sexual': 'Sexual content',
+  'value.report_reason.violence': 'Violence or threats',
+  'value.report_reason.self_harm': 'Self-harm',
+  'value.report_reason.other': 'Something else',
 } satisfies Record<keyof typeof zh, string>

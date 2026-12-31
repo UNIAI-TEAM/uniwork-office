@@ -1386,6 +1386,15 @@ const homeApi: HomeApi = {
       }),
     )
   },
+  async askUniProposalUndoMany(req) {
+    return asAskUniProposalResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.proposalUndoMany, {
+        conversationId: req?.conversationId,
+        messageId: req?.messageId,
+        ids: req?.ids,
+      }),
+    )
+  },
   async askUniModeSet(req) {
     return asAskUniModeResult(
       await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.modeSet, { mode: req?.mode }),

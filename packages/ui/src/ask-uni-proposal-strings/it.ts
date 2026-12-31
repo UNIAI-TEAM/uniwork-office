@@ -856,4 +856,12 @@ export const it = {
   'app.editor_next':
     'Mind ha proposto delle modifiche. Apri UniWork sul web, poi apri questa conversazione nella cronologia.',
   'app.open_web': 'Apri UniWork sul web',
+  page_badge: 'p. {page}',
+  'value.report_reason.spam': 'Spam o truffa',
+  'value.report_reason.harassment': 'Molestie o bullismo',
+  'value.report_reason.hate': 'Odio o discriminazione',
+  'value.report_reason.sexual': 'Contenuto sessuale',
+  'value.report_reason.violence': 'Violenza o minacce',
+  'value.report_reason.self_harm': 'Autolesionismo',
+  'value.report_reason.other': 'Altro motivo',
 } satisfies Record<keyof typeof zh, string>

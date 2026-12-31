@@ -836,4 +836,12 @@ export const ar = {
   'app.plan_on_web': 'تتضمن هذه الخطة خطوة لا يستطيع هذا التطبيق عرضها، لذا وافق عليها على الويب.',
   'app.editor_next': 'اقترح Mind تغييرات. افتح UniWork على الويب، ثم افتح هذه المحادثة من السجل.',
   'app.open_web': 'افتح UniWork على الويب',
+  page_badge: 'ص {page}',
+  'value.report_reason.spam': 'رسائل مزعجة أو احتيال',
+  'value.report_reason.harassment': 'مضايقة أو تنمّر',
+  'value.report_reason.hate': 'كراهية أو تمييز',
+  'value.report_reason.sexual': 'محتوى جنسي',
+  'value.report_reason.violence': 'عنف أو تهديدات',
+  'value.report_reason.self_harm': 'إيذاء النفس',
+  'value.report_reason.other': 'سبب آخر',
 } satisfies Record<keyof typeof zh, string>

@@ -848,4 +848,12 @@ export const hi = {
   'app.editor_next':
     'Mind ने बदलाव प्रस्तावित किए हैं। वेब पर UniWork खोलें, फिर इतिहास में यह बातचीत खोलें।',
   'app.open_web': 'वेब पर UniWork खोलें',
+  page_badge: 'पृ. {page}',
+  'value.report_reason.spam': 'स्पैम या धोखाधड़ी',
+  'value.report_reason.harassment': 'उत्पीड़न या धमकाना',
+  'value.report_reason.hate': 'घृणा या भेदभाव',
+  'value.report_reason.sexual': 'यौन सामग्री',
+  'value.report_reason.violence': 'हिंसा या धमकी',
+  'value.report_reason.self_harm': 'खुद को नुकसान',
+  'value.report_reason.other': 'अन्य कारण',
 } satisfies Record<keyof typeof zh, string>

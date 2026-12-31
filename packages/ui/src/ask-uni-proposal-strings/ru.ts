@@ -847,4 +847,12 @@ export const ru = {
   'app.editor_next':
     'Mind предложил изменения. Откройте UniWork в браузере, затем откройте этот разговор в истории.',
   'app.open_web': 'Открыть UniWork в браузере',
+  page_badge: 'с. {page}',
+  'value.report_reason.spam': 'Спам или мошенничество',
+  'value.report_reason.harassment': 'Травля или домогательства',
+  'value.report_reason.hate': 'Ненависть или дискриминация',
+  'value.report_reason.sexual': 'Сексуальный контент',
+  'value.report_reason.violence': 'Насилие или угрозы',
+  'value.report_reason.self_harm': 'Самоповреждение',
+  'value.report_reason.other': 'Другая причина',
 } satisfies Record<keyof typeof zh, string>

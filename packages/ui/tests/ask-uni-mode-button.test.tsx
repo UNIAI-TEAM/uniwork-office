@@ -82,10 +82,13 @@ describe('AskUniModeButton', () => {
 
   it('Escape closes the menu and goes no further', async () => {
     await mount({ ceiling: 'auto', mode: 'ask' })
+    // above the React root, where the screen's own Escape would listen
     const outer = vi.fn()
-    host.addEventListener('keydown', outer)
+    document.addEventListener('keydown', outer)
     await act(async () => trigger()!.click())
     await key(items()[0]!, 'Escape')
+    document.removeEventListener('keydown', outer)
+    expect(outer).not.toHaveBeenCalled()
     expect(host.querySelector('[role="menu"]')).toBeNull()
     expect(document.activeElement).toBe(trigger())
   })

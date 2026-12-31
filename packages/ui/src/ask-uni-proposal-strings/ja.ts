@@ -847,4 +847,12 @@ export const ja = {
   'app.editor_next':
     'Mind が変更を提案しました。ウェブ版の UniWork を開き、履歴からこの会話を開いてください。',
   'app.open_web': 'ウェブで UniWork を開く',
+  page_badge: 'p. {page}',
+  'value.report_reason.spam': 'スパムまたは詐欺',
+  'value.report_reason.harassment': '嫌がらせ・いじめ',
+  'value.report_reason.hate': 'ヘイトや差別',
+  'value.report_reason.sexual': '性的な内容',
+  'value.report_reason.violence': '暴力や脅迫',
+  'value.report_reason.self_harm': '自傷行為',
+  'value.report_reason.other': 'その他の理由',
 } satisfies Record<keyof typeof zh, string>

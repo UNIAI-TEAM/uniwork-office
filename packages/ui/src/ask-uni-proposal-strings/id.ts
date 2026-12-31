@@ -848,4 +848,12 @@ export const id = {
   'app.editor_next':
     'Mind mengusulkan perubahan. Buka UniWork di web, lalu buka percakapan ini di riwayat.',
   'app.open_web': 'Buka UniWork di web',
+  page_badge: 'hlm. {page}',
+  'value.report_reason.spam': 'Spam atau penipuan',
+  'value.report_reason.harassment': 'Pelecehan atau perundungan',
+  'value.report_reason.hate': 'Kebencian atau diskriminasi',
+  'value.report_reason.sexual': 'Konten seksual',
+  'value.report_reason.violence': 'Kekerasan atau ancaman',
+  'value.report_reason.self_harm': 'Menyakiti diri',
+  'value.report_reason.other': 'Alasan lain',
 } satisfies Record<keyof typeof zh, string>

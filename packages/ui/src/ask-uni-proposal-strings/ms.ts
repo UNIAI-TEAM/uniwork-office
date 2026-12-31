@@ -850,4 +850,12 @@ export const ms = {
   'app.editor_next':
     'Mind telah mencadangkan perubahan. Buka UniWork di web, kemudian buka perbualan ini dalam sejarah.',
   'app.open_web': 'Buka UniWork di web',
+  page_badge: 'm/s {page}',
+  'value.report_reason.spam': 'Spam atau penipuan',
+  'value.report_reason.harassment': 'Gangguan atau buli',
+  'value.report_reason.hate': 'Kebencian atau diskriminasi',
+  'value.report_reason.sexual': 'Kandungan seksual',
+  'value.report_reason.violence': 'Keganasan atau ugutan',
+  'value.report_reason.self_harm': 'Mencederakan diri',
+  'value.report_reason.other': 'Sebab lain',
 } satisfies Record<keyof typeof zh, string>

@@ -16,6 +16,7 @@ import {
   type AskUniProposalPress,
   type AskUniProposalResult,
   type AskUniStep,
+  type AskUniUndoManyRequest,
   type AskUniWriteMode,
   ASKUNI_MAX_THOUGHT,
 } from './askuni-proposals'
@@ -110,6 +111,7 @@ export const ASKUNI_V2_CHANNELS = {
   proposalApply: 'uniwork:askuni:proposal-apply',
   proposalReject: 'uniwork:askuni:proposal-reject',
   proposalUndo: 'uniwork:askuni:proposal-undo',
+  proposalUndoMany: 'uniwork:askuni:proposal-undo-many',
   proposalEdit: 'uniwork:askuni:proposal-edit',
   proposalApplyMany: 'uniwork:askuni:proposal-apply-many',
   modeSet: 'uniwork:askuni:mode-set',
@@ -356,6 +358,7 @@ export interface AskUniV2Bridge {
   askUniProposalUndo(req: AskUniProposalPress): Promise<AskUniProposalResult>
   askUniProposalEdit(req: AskUniProposalEditRequest): Promise<AskUniProposalResult>
   askUniProposalApplyMany(req: AskUniApplyManyRequest): Promise<AskUniProposalResult>
+  askUniProposalUndoMany(req: AskUniUndoManyRequest): Promise<AskUniProposalResult>
   askUniModeSet(req: { mode: AskUniWriteMode }): Promise<AskUniModeResult>
 }
 

@@ -79,6 +79,8 @@ const IDLE: AskStreamState = {
 /** the server stores a stopped turn only after it notices the cancel */
 const STOP_RELOAD_MS = 1500
 
+const isApplied = (p: AskUniProposal): boolean => p.status === 'applied'
+
 interface Run {
   /** null until askUniStream answered; events that come first wait in `queue` */
   requestId: string | null
@@ -116,6 +118,16 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
   const settle = useCallback((status: 'done' | 'stopped' | 'error') => {
     optionsRef.current.onSettled?.({ status, conversationId: turnConversation.current })
   }, [])
+
+  /** a turn that was cut off may still be being stored: read the conversation once more, later */
+  const reloadLater = useCallback(() => {
+    if (!turnConversation.current) return
+    clearReloadTimer()
+    reloadTimer.current = setTimeout(() => {
+      reloadTimer.current = null
+      setState((s) => ({ ...s, reloadTick: s.reloadTick + 1 }))
+    }, STOP_RELOAD_MS)
+  }, [clearReloadTimer])
 
   const apply = useCallback(
     (run: Run, ev: AskUniStreamEvent) => {
@@ -167,8 +179,8 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
             ...s,
             status,
             thinking: '',
-            // a stopped turn stored none of its rows
-            proposals: status === 'stopped' ? [] : s.proposals,
+            // of a stopped turn only what is known to be applied stays, until the store says more
+            proposals: status === 'stopped' ? s.proposals.filter(isApplied) : s.proposals,
             message: ev.message,
             reloadTick: s.reloadTick + 1,
           }))
@@ -182,14 +194,16 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
             status: 'error',
             errorCode: ev.code,
             retryAfterSeconds: ev.retryAfterSeconds ?? null,
-            // rows may have been applied before the turn failed: read what was stored
-            reloadTick: s.proposals.length > 0 ? s.reloadTick + 1 : s.reloadTick,
+            // the server stores the turn, and may apply in Auto, before it announces anything:
+            // a turn that named its conversation is read again even with no row announced
+            reloadTick: turnConversation.current ? s.reloadTick + 1 : s.reloadTick,
           }))
+          reloadLater()
           settle('error')
           break
       }
     },
-    [settle],
+    [settle, reloadLater],
   )
 
   // one subscription for the life of the hook; events of other requests are dropped
@@ -286,18 +300,18 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
     cancelRun()
     setState((s) =>
       s.status === 'streaming'
-        ? { ...s, status: 'stopped', proposals: [], reloadTick: s.reloadTick + 1 }
+        ? {
+            ...s,
+            status: 'stopped',
+            proposals: s.proposals.filter(isApplied),
+            reloadTick: s.reloadTick + 1,
+          }
         : s,
     )
     settle('stopped')
     // the server stores the question and the partial answer with the stopped notice
-    if (turnConversation.current) {
-      reloadTimer.current = setTimeout(() => {
-        reloadTimer.current = null
-        setState((s) => ({ ...s, reloadTick: s.reloadTick + 1 }))
-      }, STOP_RELOAD_MS)
-    }
-  }, [cancelRun, settle])
+    reloadLater()
+  }, [cancelRun, settle, reloadLater])
 
   /** asks the last question again with the same options */
   const retry = useCallback(() => {

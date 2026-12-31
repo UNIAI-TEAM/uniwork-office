@@ -829,4 +829,12 @@ export const zh = {
   'app.plan_on_web': '此计划中有一个步骤本应用无法显示，请在网页版中批准。',
   'app.editor_next': 'Mind 已提议更改。请在网页版中打开 UniWork，然后在历史记录中打开此对话。',
   'app.open_web': '在网页版中打开 UniWork',
+  page_badge: 'p. {page}',
+  'value.report_reason.spam': '垃圾信息或诈骗',
+  'value.report_reason.harassment': '骚扰或欺凌',
+  'value.report_reason.hate': '仇恨或歧视',
+  'value.report_reason.sexual': '色情内容',
+  'value.report_reason.violence': '暴力或威胁',
+  'value.report_reason.self_harm': '自残',
+  'value.report_reason.other': '其他原因',
 }

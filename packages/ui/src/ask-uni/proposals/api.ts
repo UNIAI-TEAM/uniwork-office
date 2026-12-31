@@ -4,6 +4,7 @@ import type {
   AskUniProposalEditRequest,
   AskUniProposalPress,
   AskUniProposalResult,
+  AskUniUndoManyRequest,
 } from '@genoffice/ai-provider/askuni'
 
 /**
@@ -16,6 +17,8 @@ export interface AskUniProposalApi {
   undo(req: AskUniProposalPress): Promise<AskUniProposalResult>
   edit(req: AskUniProposalEditRequest): Promise<AskUniProposalResult>
   applyMany(req: AskUniApplyManyRequest): Promise<AskUniProposalResult>
+  /** the batch's one undo */
+  undoMany(req: AskUniUndoManyRequest): Promise<AskUniProposalResult>
   /** the people or projects an edit can pick from */
   lookup(kind: 'member' | 'project', query: string): Promise<{ id: string; title: string }[]>
   /** false = the web did not open */

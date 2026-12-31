@@ -852,4 +852,12 @@ export const es = {
   'app.editor_next':
     'Mind propuso cambios. Abre UniWork en la web y luego abre esta conversación en el historial.',
   'app.open_web': 'Abrir UniWork en la web',
+  page_badge: 'pág. {page}',
+  'value.report_reason.spam': 'Spam o estafa',
+  'value.report_reason.harassment': 'Acoso o intimidación',
+  'value.report_reason.hate': 'Odio o discriminación',
+  'value.report_reason.sexual': 'Contenido sexual',
+  'value.report_reason.violence': 'Violencia o amenazas',
+  'value.report_reason.self_harm': 'Autolesión',
+  'value.report_reason.other': 'Otro motivo',
 } satisfies Record<keyof typeof zh, string>

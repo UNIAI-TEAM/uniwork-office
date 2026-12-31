@@ -43,6 +43,7 @@ function fakeApi(): FakeApi {
     apply: vi.fn(done),
     reject: vi.fn(done),
     undo: vi.fn(done),
+    undoMany: vi.fn(done),
     edit: vi.fn(done),
     applyMany: vi.fn(done),
     lookup: vi.fn(async () => []),
@@ -253,10 +254,12 @@ describe('apply all', () => {
     })
     expect(host.textContent).toContain('Đã áp dụng 2 thay đổi')
     await press('Hoàn tác 2 thay đổi')
-    expect(api.undo.mock.calls.map(([req]) => (req as { proposalId: string }).proposalId)).toEqual([
-      'r1',
-      'r2',
-    ])
+    expect(api.undoMany).toHaveBeenCalledExactlyOnceWith({
+      conversationId: 'c1',
+      messageId: 'm1',
+      ids: ['r1', 'r2'],
+    })
+    expect(api.undo).not.toHaveBeenCalled()
   })
 
   it('takes the batch undo away after its time', async () => {
@@ -305,5 +308,111 @@ describe('a plan', () => {
     expect(host.querySelectorAll('input[type="checkbox"]')).toHaveLength(0)
     expect(button('Áp dụng')).toBeUndefined()
     expect(host.textContent).toContain('hãy duyệt trên web')
+  })
+})
+
+describe('what a press must not run unseen', () => {
+  const update = (to: string, over: Record<string, unknown> = {}) =>
+    row('r1', {
+      tool: 'update_document',
+      preview: {
+        target: { kind: 'document', id: 'd1', title: 'Kế hoạch' },
+        fields: [{ field: 'title', type: 'text', from: 'Cũ', to, options: [] }],
+        ...over,
+      },
+    })
+
+  it('shows a long value to its end', async () => {
+    await mount([update(`${'a'.repeat(900)} ĐUÔI-CUỐI`)])
+    expect(host.textContent).toContain('ĐUÔI-CUỐI')
+  })
+
+  it('offers nothing for a text the server cut to fit the card', async () => {
+    await mount([update('Mới', { body: 'một phần', bodyTruncated: true })])
+    expect(button('Áp dụng')).toBeUndefined()
+    expect(button('Mở UniWork trên web')).toBeDefined()
+  })
+
+  it('keeps a bulk row with no target out of apply all and out of a plan', async () => {
+    const bulk = (over: Record<string, unknown> = {}) =>
+      row('r2', { tool: 'bulk_update_tasks', preview: {}, ...over })
+    await mount([row('r1'), bulk(), row('r3')])
+    await press('Áp dụng tất cả')
+    expect(api.applyMany.mock.calls[0]![0]).toMatchObject({ ids: ['r1', 'r3'] })
+    await mount([row('r1', { mode: 'plan' }), bulk({ mode: 'plan' })])
+    expect(buttons().some((b) => b.textContent?.startsWith('Duyệt kế hoạch'))).toBe(false)
+  })
+
+  it('holds the batch buttons while a row is being edited', async () => {
+    await mount([
+      row('r1', { mode: 'plan' }),
+      row('r2', { mode: 'plan' }),
+      row('r3', { mode: 'plan', level: 'l3' }),
+    ])
+    const approve = () => buttons().find((b) => b.textContent?.startsWith('Duyệt kế hoạch'))!
+    await press('Sửa')
+    expect(approve().disabled).toBe(true)
+    await press('Hủy')
+    expect(approve().disabled).toBe(false)
+  })
+
+  it('shows a row added elsewhere after the press that met it, and sends it the next time', async () => {
+    const added = [row('r1', { mode: 'plan' }), row('r2', { mode: 'plan' })]
+    api.applyMany.mockResolvedValueOnce({ ok: false, error: 'proposal_changed', rows: added })
+    await mount([added[0]!])
+    await press('Duyệt kế hoạch (1 bước)')
+    expect(rowsShown()).toHaveLength(2)
+    await press('Duyệt kế hoạch (2 bước)')
+    expect(api.applyMany.mock.calls[1]![0]).toMatchObject({
+      ids: ['r1', 'r2'],
+      shown: [{ id: 'r1' }, { id: 'r2' }],
+    })
+  })
+
+  it('says nothing of a lost answer once the row read again is decided', async () => {
+    api.apply.mockResolvedValue({ ok: false, error: 'unknown_outcome', rows: [applied('r1')] })
+    await mount([row('r1')])
+    await press('Áp dụng')
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(host.textContent).toContain('Đã áp dụng')
+  })
+
+  it('picks a person with Enter without saving the form', async () => {
+    api.lookup.mockResolvedValue([
+      { id: 'u1', title: 'An' },
+      { id: 'u2', title: 'Bình' },
+    ])
+    await mount([
+      row('r1', {
+        preview: {
+          fields: [{ field: 'assignee_id_x', type: 'person', from: null, to: 'Cũ', options: [] }],
+        },
+      }),
+    ])
+    await press('Sửa')
+    const input = host.querySelector('input[role="combobox"]') as HTMLInputElement
+    const key = (name: string) =>
+      act(async () => {
+        input.dispatchEvent(
+          new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }),
+        )
+      })
+    await act(async () => input.focus())
+    await key('ArrowDown')
+    await key('Enter')
+    expect(api.edit).not.toHaveBeenCalled()
+    expect(host.textContent).toContain('Đã chọn: Bình')
+  })
+
+  it('words a meeting state the server writes in capitals', async () => {
+    await mount([
+      row('r1', {
+        tool: 'update_meeting',
+        preview: {
+          fields: [{ field: 'status', type: 'enum', from: 'SCHEDULED', to: 'ENDED', options: [] }],
+        },
+      }),
+    ])
+    expect(host.textContent).not.toContain('ENDED')
   })
 })

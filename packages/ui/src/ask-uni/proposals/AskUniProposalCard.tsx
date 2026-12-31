@@ -10,7 +10,7 @@ import { AskUniProposalRow } from './AskUniProposalRow'
 import { Icon } from './icons'
 import type { ProposalPatches } from './use-proposal-patches'
 import {
-  drawable,
+  applicable,
   inAppHref,
   newer,
   ownApply,
@@ -28,14 +28,21 @@ import './ask-uni-proposals.css'
  * answer; nothing is shown as done before that.
  */
 
-/** the card's words for a failed press */
-function refusal(t: ProposalText, lang: Lang, code: string): string {
+/** the card's words for a failed press on a row of `tool` */
+function refusal(t: ProposalText, lang: Lang, code: string, tool = ''): string {
   if (code === 'unknown_outcome') return t('unknown')
   if (code === 'signed_out') return askUniText(lang, 'askUniSignedOut')
-  if (code === 'error') return t('generic_error')
-  const key = `error.${code}`
+  // "busy": another command of the row is still running, and this one was not sent
+  if (code === 'error' || code === 'busy') return t('generic_error')
+  // putting a plugin's record back reads it again, so it is seldom somebody's edit that stops it
+  const named =
+    code === 'undo_unavailable' && tool === 'unlink_app_object' ? 'undo_unavailable_object' : code
+  const key = `error.${named}`
   return t(key) === key ? t('error.default') : t(key)
 }
+
+/** where an unanswered press left nothing to say: the row read again is decided */
+const DECIDED: Record<string, true> = { applied: true, rejected: true, undone: true, failed: true }
 
 export function AskUniProposalCard({
   conversationId,
@@ -61,9 +68,14 @@ export function AskUniProposalCard({
   onOpen: (p: AskUniProposal) => void
 }): ReactElement {
   const t = proposalText(lang)
-  const rows = proposals
-    .map((p) => newer(p, patches.rows[p.id]))
-    .sort((a, b) => a.position - b.position)
+  const told = new Set(proposals.map((p) => p.id))
+  // a row added to this answer elsewhere comes with a press's rows: it belongs on the card too
+  const added = Object.values(patches.rows).filter(
+    (p) => p.messageId === messageId && !told.has(p.id),
+  )
+  const rows = [...proposals.map((p) => newer(p, patches.rows[p.id])), ...added].sort(
+    (a, b) => a.position - b.position,
+  )
   const at = { conversationId, messageId }
 
   // one call at a time: every button waits
@@ -73,6 +85,8 @@ export function AskUniProposalCard({
   const [webFailed, setWebFailed] = useState(false)
   // plan rows are ticked until unticked here
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set())
+  // rows with "Sửa" open: what is typed there is not what a batch would run
+  const [editing, setEditing] = useState<ReadonlySet<string>>(new Set())
   // the last apply-all that applied every row, and whether its undo is still offered
   const [batch, setBatch] = useState<string[]>([])
   const [batchOpen, setBatchOpen] = useState(false)
@@ -95,55 +109,60 @@ export function AskUniProposalCard({
     )
   }
 
-  /** a press: its rows repaint from the answer; the code of a failure comes back */
-  const send = async (call: () => Promise<AskUniProposalResult>): Promise<string | null> => {
+  /** a press: its rows repaint from the answer, which comes back for what failed */
+  const send = async (call: () => Promise<AskUniProposalResult>): Promise<AskUniProposalResult> => {
     try {
       const result = await call()
       patches.put(result.rows)
-      // another account since the press: nothing of it is shown
-      return result.ok || result.error === 'cancelled' ? null : result.error
+      return result
     } catch {
-      return 'unknown_outcome'
+      return { ok: false, error: 'unknown_outcome', rows: [] }
     }
   }
+  /** the code to show for a row's press, or null: done, decided anyway, or another account's */
   const onRow = async (
-    id: string,
+    pressed: AskUniProposal,
     call: () => Promise<AskUniProposalResult>,
   ): Promise<string | null> => {
-    setErrors((e) => ({ ...e, [id]: '' }))
+    setErrors((e) => ({ ...e, [pressed.id]: '' }))
     setCardError('')
     setBusy(true)
-    const code = await send(call)
+    const result = await send(call)
     setBusy(false)
-    return code
+    // another account since the press: nothing of it is shown
+    if (result.ok || result.error === 'cancelled') return null
+    if (result.error !== 'unknown_outcome') return result.error
+    const now = result.rows.find((r) => r.id === pressed.id)
+    const settled = now && now.status !== pressed.status && DECIDED[now.status]
+    return settled ? null : result.error
   }
-  const press = async (id: string, call: () => Promise<AskUniProposalResult>) => {
-    const code = await onRow(id, call)
-    if (code) setErrors((e) => ({ ...e, [id]: code }))
+  const press = async (pressed: AskUniProposal, call: () => Promise<AskUniProposalResult>) => {
+    const code = await onRow(pressed, call)
+    if (code) setErrors((e) => ({ ...e, [pressed.id]: code }))
   }
 
   const pending = rows.filter((r) => r.status === 'pending')
   // position 0 is a "create a document" row of its own: it is not part of the batch
   const steps = pending.filter((r) => r.position >= 1 && !ownApply(r))
   const plan = !readOnly && rows.find((r) => r.position >= 1)?.mode === 'plan'
-  // approving a plan drops the rows left unticked, so a step this app cannot show closes it here
-  const planOnWeb = plan && steps.some((r) => !drawable(r))
+  // approving a plan drops the rows left unticked, so a step this app cannot run closes it here
+  const planOnWeb = plan && steps.some((r) => !applicable(r))
   const ticked = steps.filter((r) => !unticked.has(r.id))
-  const applyAll = plan || readOnly ? [] : steps.filter(drawable)
+  const applyAll = plan || readOnly ? [] : steps.filter(applicable)
+  const unsaved = pending.some((r) => editing.has(r.id))
 
   const approve = async (ids: string[], all: boolean) => {
     setCardError('')
     setBusy(true)
     const shown = rows.map((r) => ({ id: r.id, updatedAt: r.updatedAt }))
-    let done: AskUniProposal[] = []
-    const code = await send(async () => {
-      const result = await api.applyMany({ ...at, ids, shown })
-      done = result.rows
-      return result
-    })
+    const result = await send(() => api.applyMany({ ...at, ids, shown }))
     setBusy(false)
-    if (code) return setCardError(code)
-    if (all && ids.every((id) => done.some((r) => r.id === id && r.status === 'applied'))) {
+    if (!result.ok) {
+      if (result.error !== 'cancelled') setCardError(result.error)
+      return
+    }
+    const applied = (id: string) => result.rows.some((r) => r.id === id && r.status === 'applied')
+    if (all && ids.every(applied)) {
       setBatch(ids)
       setBatchOpen(false)
       setBarShown(true)
@@ -157,17 +176,16 @@ export function AskUniProposalCard({
     batchRows.length === batch.length &&
     batchRows.every((r) => r.status === 'applied')
   const undoable = batchRows.filter((r) => r.canUndo && !r.preview.irreversible)
-  // one row after another, as each would be undone alone; a refusal shows on its row
+  // main undoes them one after another under the account that pressed; a refusal shows on its row
   const undoBatch = async () => {
     setBusy(true)
-    let refused = false
-    for (const r of undoable) {
-      const code = await send(() => api.undo({ ...at, proposalId: r.id }))
-      if (!code) continue
-      refused = true
-      setErrors((e) => ({ ...e, [r.id]: code }))
+    const ids = undoable.map((r) => r.id)
+    const result = await send(() => api.undoMany({ ...at, ids }))
+    if (!result.ok && result.error !== 'cancelled') {
+      const refused = result.refused ?? ids.map((id) => ({ id, code: result.error }))
+      setErrors((e) => ({ ...e, ...Object.fromEntries(refused.map((r) => [r.id, r.code])) }))
+      setBatchOpen(true)
     }
-    if (refused) setBatchOpen(true)
     setBusy(false)
     setBarShown(false)
   }
@@ -183,8 +201,17 @@ export function AskUniProposalCard({
       // a waiting step of a plan the web approves has no button of its own here either
       readOnly={readOnly || (planOnWeb && p.status === 'pending' && !ownApply(p))}
       busy={busy}
-      error={errors[p.id] ? refusal(t, lang, errors[p.id]!) : ''}
+      error={errors[p.id] ? refusal(t, lang, errors[p.id]!, p.tool) : ''}
       lookup={api.lookup}
+      editing={editing.has(p.id)}
+      onEditing={(open) =>
+        setEditing((s) => {
+          const next = new Set(s)
+          if (open) next.add(p.id)
+          else next.delete(p.id)
+          return next
+        })
+      }
       onToggle={() =>
         setUnticked((s) => {
           const next = new Set(s)
@@ -193,18 +220,18 @@ export function AskUniProposalCard({
         })
       }
       onApply={() =>
-        void press(p.id, () => api.apply({ ...at, proposalId: p.id, seenUpdatedAt: p.updatedAt }))
+        void press(p, () => api.apply({ ...at, proposalId: p.id, seenUpdatedAt: p.updatedAt }))
       }
       onReject={() =>
-        void press(p.id, () => api.reject({ ...at, proposalId: p.id, seenUpdatedAt: p.updatedAt }))
+        void press(p, () => api.reject({ ...at, proposalId: p.id, seenUpdatedAt: p.updatedAt }))
       }
-      onUndo={() => void press(p.id, () => api.undo({ ...at, proposalId: p.id }))}
+      onUndo={() => void press(p, () => api.undo({ ...at, proposalId: p.id }))}
       onEdit={async (changes) => {
-        const code = await onRow(p.id, () => api.edit({ ...at, proposalId: p.id, changes }))
+        const code = await onRow(p, () => api.edit({ ...at, proposalId: p.id, changes }))
         if (!code) return null
         return code === 'invalid_args' || code === 'invalid_request'
           ? t('edit_invalid')
-          : refusal(t, lang, code)
+          : refusal(t, lang, code, p.tool)
       }}
       onOpen={onOpen}
       onOpenWeb={openWeb}
@@ -266,7 +293,7 @@ export function AskUniProposalCard({
               <button
                 type="button"
                 className="askuni-p-primary"
-                disabled={ticked.length === 0 || busy}
+                disabled={ticked.length === 0 || busy || unsaved}
                 onClick={() =>
                   void approve(
                     ticked.map((r) => r.id),
@@ -286,7 +313,7 @@ export function AskUniProposalCard({
             <button
               type="button"
               className="askuni-p-primary"
-              disabled={busy}
+              disabled={busy || unsaved}
               onClick={() =>
                 void approve(
                   applyAll.map((r) => r.id),

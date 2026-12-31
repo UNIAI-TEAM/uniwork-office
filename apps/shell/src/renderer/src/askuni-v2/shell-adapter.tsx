@@ -22,14 +22,16 @@ function shellProposals(workspaceId: string): AskUniProposalApi | undefined {
     askUniProposalUndo: undo,
     askUniProposalEdit: edit,
     askUniProposalApplyMany: applyMany,
+    askUniProposalUndoMany: undoMany,
   } = bridge
-  if (!apply || !reject || !undo || !edit || !applyMany) return undefined
+  if (!apply || !reject || !undo || !edit || !applyMany || !undoMany) return undefined
   return {
     apply,
     reject,
     undo,
     edit,
     applyMany,
+    undoMany,
     async lookup(kind, query) {
       const result = await bridge.askUniLookup?.({ workspaceId, kind, query })
       return result?.ok ? result.items : []

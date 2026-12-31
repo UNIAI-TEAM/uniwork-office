@@ -840,4 +840,12 @@ export const vi = {
   'app.editor_next':
     'Mind có đề xuất thay đổi. Mở UniWork trên web, rồi mở hội thoại này trong lịch sử.',
   'app.open_web': 'Mở UniWork trên web',
+  page_badge: 'tr. {page}',
+  'value.report_reason.spam': 'Spam hoặc lừa đảo',
+  'value.report_reason.harassment': 'Quấy rối hoặc bắt nạt',
+  'value.report_reason.hate': 'Thù ghét hoặc phân biệt đối xử',
+  'value.report_reason.sexual': 'Nội dung khiêu dâm',
+  'value.report_reason.violence': 'Bạo lực hoặc đe doạ',
+  'value.report_reason.self_harm': 'Tự gây hại',
+  'value.report_reason.other': 'Lý do khác',
 } satisfies Record<keyof typeof zh, string>

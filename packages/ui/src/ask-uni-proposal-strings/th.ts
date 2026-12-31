@@ -840,4 +840,12 @@ export const th = {
   'app.editor_next':
     'Mind เสนอการเปลี่ยนแปลงแล้ว เปิด UniWork บนเว็บ แล้วเปิดการสนทนานี้จากประวัติ',
   'app.open_web': 'เปิด UniWork บนเว็บ',
+  page_badge: 'น. {page}',
+  'value.report_reason.spam': 'สแปมหรือการหลอกลวง',
+  'value.report_reason.harassment': 'การคุกคามหรือกลั่นแกล้ง',
+  'value.report_reason.hate': 'ความเกลียดชังหรือการเลือกปฏิบัติ',
+  'value.report_reason.sexual': 'เนื้อหาทางเพศ',
+  'value.report_reason.violence': 'ความรุนแรงหรือการข่มขู่',
+  'value.report_reason.self_harm': 'การทำร้ายตนเอง',
+  'value.report_reason.other': 'เหตุผลอื่น',
 } satisfies Record<keyof typeof zh, string>

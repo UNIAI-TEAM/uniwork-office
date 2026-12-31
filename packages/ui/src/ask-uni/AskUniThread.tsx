@@ -8,6 +8,7 @@ import type {
 import type { AskUniStringKey } from '../strings-ask-uni'
 import { useAskUniAdapter, type AskUniFeedbackApi } from './adapter'
 import { AskUniTurn, type AskUniTurnMessage } from './AskUniAnswer'
+import { runningLine } from './AskUniSteps'
 import { useProposalPatches } from './proposals/use-proposal-patches'
 import type { AskUniStreamHandle } from './use-ask-uni-stream'
 import './ask-uni.css'
@@ -172,7 +173,11 @@ export function AskUniThread({
     if (streaming) mountedStopped.current = false
   }, [streaming, state.question])
 
-  const inStore = state.message ? stored.some((m) => m.id === state.message?.id) : false
+  // the answer's own id: from `done`, or from the rows the turn announced before it was cut off
+  const answerId = state.message?.id ?? state.proposals[0]?.messageId
+  const inStore = !!answerId && stored.some((m) => m.id === answerId)
+  // a failed turn the server stored all the same: its question and answer are already listed
+  const storedFailed = state.status === 'error' && base !== null && stored.length >= base + 2
   // a stopped turn has no message of its own: it is stored once the history grew by its question and partial answer,
   // or, for a thread mounted after that (the dock was collapsed and expanded), when the history already ends with them
   const storedEnd = stored.slice(-2)
@@ -187,7 +192,8 @@ export function AskUniThread({
         storedEnd[1]?.role === 'assistant' &&
         storedEnd[1].notice === 'stopped'))
   const sameConversation = state.conversationId === conversationId
-  const live = state.status !== 'idle' && sameConversation && !inStore && !storedStopped
+  const live =
+    state.status !== 'idle' && sameConversation && !inStore && !storedStopped && !storedFailed
 
   // a stored conversation that has not loaded yet: busy while it loads, an error with Retry if it failed
   const firstLoad = conversationId !== null && !loaded && !live
@@ -229,8 +235,13 @@ export function AskUniThread({
   // the one polite live region: the turn status, never every delta of the answer
   let status = ''
   if (sameConversation) {
-    if (state.status === 'streaming') status = t('askUniThinking')
-    else if (state.status === 'done') status = t('askUniV2AnswerReady')
+    if (state.status === 'streaming') {
+      // the step in hand once there is one; never the deltas
+      status =
+        state.steps.length > 0
+          ? runningLine(adapter.lang, state.steps, state.draft !== '', state.thinking)
+          : t('askUniThinking')
+    } else if (state.status === 'done') status = t('askUniV2AnswerReady')
     else if (state.status === 'stopped') status = t('askUniV2NoticeStopped')
     else if (state.status === 'error') status = errorText()
   }
@@ -246,12 +257,16 @@ export function AskUniThread({
   // rows a failed turn had already applied may be stored by now: show each in one place only
   const storedRows = new Set(stored.flatMap((m) => m.proposals?.map((p) => p.id) ?? []))
   const liveRows = state.proposals.filter((p) => !storedRows.has(p.id))
+  // the finished answer's own steps have what the stream did not say (the last thinking)
+  const steps = state.message?.steps?.length ? state.message.steps : state.steps
+  // its id once known, so that the stored answer takes over this very element: an open edit, a
+  // press in flight and the unticked steps stay
   const liveMessage: AskUniTurnMessage = {
-    id: state.message?.id ?? 'live',
+    id: state.message?.id ?? liveRows[0]?.messageId ?? 'live',
     role: 'assistant',
     content: state.message?.content ?? state.draft,
     citations: state.message?.citations ?? state.citations,
-    ...(state.steps.length > 0 ? { steps: state.steps } : {}),
+    ...(steps.length > 0 ? { steps } : {}),
     ...(liveRows.length > 0 ? { proposals: liveRows } : {}),
     ...(state.message?.notice
       ? { notice: state.message.notice }
@@ -268,6 +283,49 @@ export function AskUniThread({
     liveRows.length > 0
   const liveFinished = state.status === 'done' || state.status === 'stopped'
 
+  // one keyed list: the live answer and the stored one it becomes share a key
+  const turns = stored.map((m) => (
+    <AskUniTurn
+      key={m.id}
+      message={m}
+      userName={userName}
+      conversationId={conversationId}
+      proposalState={proposalState}
+      onRegenerate={
+        canRegenerate && m.id === lastAssistant?.id ? () => onRegenerate(lastQuestion) : undefined
+      }
+      regenerateDisabled={streaming}
+      feedback={onFeedback}
+    />
+  ))
+  if (live) {
+    turns.push(
+      <AskUniTurn
+        key="live-question"
+        userName={userName}
+        message={{ id: 'live-question', role: 'user', content: state.question, citations: [] }}
+      />,
+    )
+    if (showLiveAnswer) {
+      turns.push(
+        <AskUniTurn
+          key={liveMessage.id}
+          message={liveMessage}
+          streaming={streaming}
+          conversationId={conversationId}
+          thinking={state.thinking}
+          proposalState={proposalState}
+          onRegenerate={
+            liveFinished && (askable?.(state.question) ?? true)
+              ? () => onRegenerate(state.question)
+              : undefined
+          }
+          feedback={onFeedback}
+        />,
+      )
+    }
+  }
+
   return (
     <div ref={scroller} onScroll={onScroll} className="askuni-v2-thread">
       {onStatus ? null : (
@@ -276,22 +334,7 @@ export function AskUniThread({
         </p>
       )}
       <ul className="askuni-v2-turns" aria-busy={streaming || loading}>
-        {stored.map((m) => (
-          <AskUniTurn
-            key={m.id}
-            message={m}
-            userName={userName}
-            conversationId={conversationId}
-            proposalState={proposalState}
-            onRegenerate={
-              canRegenerate && m.id === lastAssistant?.id
-                ? () => onRegenerate(lastQuestion)
-                : undefined
-            }
-            regenerateDisabled={streaming}
-            feedback={onFeedback}
-          />
-        ))}
+        {turns}
         {loading ? <li className="askuni-v2-loading">{t('askUniV2ThreadLoading')}</li> : null}
         {firstLoad && loadFailed ? (
           <li className="askuni-v2-error" role="alert">
@@ -306,44 +349,16 @@ export function AskUniThread({
             </button>
           </li>
         ) : null}
-        {live ? (
-          <>
-            <AskUniTurn
-              userName={userName}
-              message={{
-                id: 'live-question',
-                role: 'user',
-                content: state.question,
-                citations: [],
-              }}
-            />
-            {showLiveAnswer ? (
-              <AskUniTurn
-                message={liveMessage}
-                streaming={streaming}
-                conversationId={conversationId}
-                thinking={state.thinking}
-                proposalState={proposalState}
-                onRegenerate={
-                  liveFinished && (askable?.(state.question) ?? true)
-                    ? () => onRegenerate(state.question)
-                    : undefined
-                }
-                feedback={onFeedback}
-              />
-            ) : null}
-            {state.status === 'error' ? (
-              <li className="askuni-v2-error">
-                <ErrorMark />
-                <p>{errorText()}</p>
-                {state.errorCode && NO_RETRY.has(state.errorCode) ? null : (
-                  <button type="button" className="askuni-v2-retry" onClick={stream.retry}>
-                    {t('askUniV2AskAgain')}
-                  </button>
-                )}
-              </li>
-            ) : null}
-          </>
+        {live && state.status === 'error' ? (
+          <li className="askuni-v2-error">
+            <ErrorMark />
+            <p>{errorText()}</p>
+            {state.errorCode && NO_RETRY.has(state.errorCode) ? null : (
+              <button type="button" className="askuni-v2-retry" onClick={stream.retry}>
+                {t('askUniV2AskAgain')}
+              </button>
+            )}
+          </li>
         ) : null}
       </ul>
     </div>

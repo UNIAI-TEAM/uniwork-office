@@ -9,6 +9,7 @@ import {
 } from '../../shared/askuni-api'
 import { UniworkDocError } from '../uniwork-docs/errors'
 import type { AskUniProposalClient, AskUniRowCommand } from './proposal-client'
+import { proposalsOf } from './proposal-parse'
 
 /**
  * UNI-3062: the service behind `uniwork:askuni:{proposal-*,mode-set}`. The renderer sends ids and
@@ -31,6 +32,7 @@ export interface AskUniProposalService {
   undo(input: unknown): Promise<AskUniProposalResult>
   edit(input: unknown): Promise<AskUniProposalResult>
   applyMany(input: unknown): Promise<AskUniProposalResult>
+  undoMany(input: unknown): Promise<AskUniProposalResult>
   setMode(input: unknown): Promise<AskUniModeResult>
 }
 
@@ -42,6 +44,7 @@ const MAX_CHANGE_TEXT = 20_000
 
 const BAD: AskUniProposalResult = { ok: false, error: 'error', rows: [] }
 const GONE: AskUniProposalResult = { ok: false, error: 'cancelled', rows: [] }
+const BUSY: AskUniProposalResult = { ok: false, error: 'busy', rows: [] }
 
 const record = (input: unknown): Record<string, unknown> | null =>
   input && typeof input === 'object' && !Array.isArray(input)
@@ -82,32 +85,45 @@ export function createAskUniProposalService(
   deps: AskUniProposalServiceDeps,
 ): AskUniProposalService {
   /** the commands in flight, by account and row (or answer): one press, one request */
-  const running = new Map<string, Promise<AskUniProposalResult>>()
+  const running = new Map<string, { command: string; result: Promise<AskUniProposalResult> }>()
 
+  /**
+   * `key` is what the command holds (a row, or an answer), `command` all of what it sends: the same
+   * press again shares the answer, a different one while it runs is refused unsent.
+   */
   function once(
     key: string,
+    command: unknown,
     call: (stale: () => boolean) => Promise<AskUniProposalResult>,
   ): Promise<AskUniProposalResult> {
     if (!deps.isSignedIn()) return Promise.resolve({ ok: false, error: 'signed_out', rows: [] })
     const scope = deps.scopeKey()
     const scoped = `${scope}/${key}`
+    const sends = JSON.stringify(command)
     const current = running.get(scoped)
-    if (current) return current
+    if (current) return current.command === sends ? current.result : Promise.resolve(BUSY)
     const stale = () => !deps.isSignedIn() || deps.scopeKey() !== scope
     const started = call(stale)
       .then((result) => (stale() ? GONE : result))
       .finally(() => running.delete(scoped))
-    running.set(scoped, started)
+    running.set(scoped, { command: sends, result: started })
     return started
   }
 
-  /** what a failed command leaves: its code and the rows read again, never the command again */
+  /**
+   * What a failed command leaves: its code and the rows, those the refusal carried or else read
+   * again. Never the command again.
+   */
   async function failed(
     error: unknown,
     conversationId: string,
     messageId: string,
   ): Promise<AskUniProposalResult> {
-    const rows = await deps.client.rows(conversationId, messageId).catch(() => null)
+    const carried = error instanceof UniworkDocError ? proposalsOf(error.proposalRows) : []
+    const rows =
+      carried.length > 0
+        ? carried
+        : await deps.client.rows(conversationId, messageId).catch(() => null)
     return { ok: false, error: codeOf(error), rows: rows ?? [] }
   }
 
@@ -121,7 +137,7 @@ export function createAskUniProposalService(
     const proposalId = idOf(r?.proposalId)
     const command = r ? commandOf(r) : null
     if (!conversationId || !messageId || !proposalId || !command) return BAD
-    return once(proposalId, async (stale) => {
+    return once(proposalId, command, async (stale) => {
       try {
         return { ok: true, rows: [await deps.client.command(proposalId, command)] }
       } catch (error) {
@@ -165,7 +181,7 @@ export function createAskUniProposalService(
       if (ids.length < 1 || ids.some((id) => !id || !shown.has(id))) return BAD
       const chosen = ids as string[]
 
-      return once(messageId, async (stale) => {
+      return once(messageId, [chosen, [...shown]], async (stale) => {
         // the route takes ids only, so the rows are read again right before the press is sent: a
         // row changed, added or gone since the card showed them stops everything
         let now: AskUniProposal[] | null
@@ -190,6 +206,38 @@ export function createAskUniProposalService(
         } catch (error) {
           return stale() ? GONE : failed(error, conversationId, messageId)
         }
+      })
+    },
+
+    async undoMany(input) {
+      const r = record(input)
+      const conversationId = idOf(r?.conversationId)
+      const messageId = idOf(r?.messageId)
+      if (!r || !conversationId || !messageId || !Array.isArray(r.ids)) return BAD
+      const ids = r.ids.map(idOf)
+      if (ids.length < 1 || ids.length > ASKUNI_MAX_PROPOSALS || ids.some((id) => !id)) return BAD
+      const chosen = ids as string[]
+
+      // one row after another, as each would be undone alone: a refusal does not stop the rest,
+      // another account or organization does
+      return once(messageId, ['undo', chosen], async (stale) => {
+        const rows = new Map<string, AskUniProposal>()
+        const refused: { id: string; code: string }[] = []
+        for (const id of chosen) {
+          if (stale()) return GONE
+          try {
+            const row = await deps.client.command(id, { action: 'undo' })
+            rows.set(row.id, row)
+          } catch (error) {
+            if (stale()) return GONE
+            const result = await failed(error, conversationId, messageId)
+            for (const row of result.rows) rows.set(row.id, row)
+            refused.push({ id, code: codeOf(error) })
+          }
+        }
+        return refused.length > 0
+          ? { ok: false, error: refused[0]!.code, rows: [...rows.values()], refused }
+          : { ok: true, rows: [...rows.values()] }
       })
     },
 
@@ -221,5 +269,6 @@ export function registerAskUniProposalIpc(
   ipcMain.handle(channels.proposalUndo, (_event, input: unknown) => service.undo(input))
   ipcMain.handle(channels.proposalEdit, (_event, input: unknown) => service.edit(input))
   ipcMain.handle(channels.proposalApplyMany, (_event, input: unknown) => service.applyMany(input))
+  ipcMain.handle(channels.proposalUndoMany, (_event, input: unknown) => service.undoMany(input))
   ipcMain.handle(channels.modeSet, (_event, input: unknown) => service.setMode(input))
 }

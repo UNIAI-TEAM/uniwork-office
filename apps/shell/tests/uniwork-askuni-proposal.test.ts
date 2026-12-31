@@ -221,6 +221,82 @@ describe('several rows at once', () => {
   })
 })
 
+describe('commands that cross', () => {
+  it('answers busy, unsent, to a different command on a row whose command runs', async () => {
+    const answer = Promise.withResolvers<Response>()
+    const fetch = vi.fn<FetchLike>(() => answer.promise)
+    const { service } = setup(fetch)
+    const first = service.edit({ ...at, proposalId: ROW_A, changes: { title: 'Một' } })
+    expect(await service.edit({ ...at, proposalId: ROW_A, changes: { title: 'Hai' } })).toEqual({
+      ok: false,
+      error: 'busy',
+      rows: [],
+    })
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    answer.resolve(json(200, row(ROW_A)))
+    expect((await first).ok).toBe(true)
+  })
+
+  it('keeps the rows a refused batch carried when they cannot be read again', async () => {
+    let reads = 0
+    const { service } = setup(async (url) => {
+      if (url.endsWith('/messages')) {
+        reads += 1
+        return reads === 1 ? json(200, messages(row(ROW_A), row(ROW_B))) : refusal(500, '')
+      }
+      return json(409, {
+        error: {
+          code: 'revision_conflict',
+          message: 'x',
+          fields: {
+            proposals: [
+              row(ROW_A, { status: 'applied', can_undo: true }),
+              row(ROW_B, { status: 'failed' }),
+            ],
+          },
+        },
+      })
+    })
+    const res = await service.applyMany({
+      ...at,
+      ids: [ROW_A, ROW_B],
+      shown: [
+        { id: ROW_A, updatedAt: T1 },
+        { id: ROW_B, updatedAt: T1 },
+      ],
+    })
+    expect(res).toMatchObject({ ok: false, error: 'revision_conflict' })
+    expect(res.rows).toMatchObject([
+      { id: ROW_A, status: 'applied', canUndo: true },
+      { id: ROW_B, status: 'failed' },
+    ])
+  })
+
+  it('undoes several one after another and names the ones refused', async () => {
+    const { service, calls } = setup(async (url) => {
+      if (url.endsWith(`${ROW_A}/undo`)) return refusal(409, 'undo_unavailable')
+      if (url.endsWith('/messages')) return json(200, messages(row(ROW_A, { status: 'applied' })))
+      return json(200, row(ROW_B, { status: 'undone' }))
+    })
+    const res = await service.undoMany({ ...at, ids: [ROW_A, ROW_B] })
+    expect(res).toMatchObject({ ok: false, refused: [{ id: ROW_A, code: 'undo_unavailable' }] })
+    expect(res.rows.map((r) => r.status)).toEqual(['applied', 'undone'])
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2)
+  })
+
+  it('stops undoing when the account changes between two rows', async () => {
+    let switchAccount = () => {}
+    const s = setup(async () => {
+      switchAccount()
+      return json(200, row(ROW_A, { status: 'undone' }))
+    })
+    switchAccount = s.switchAccount
+    const res = await s.service.undoMany({ ...at, ids: [ROW_A, ROW_B] })
+    expect(res).toEqual({ ok: false, error: 'cancelled', rows: [] })
+    expect(s.calls).toHaveLength(1)
+  })
+})
+
 describe('what the stream and a stored answer carry', () => {
   it('passes the rows, the thinking and what a step read', async () => {
     const frames = [

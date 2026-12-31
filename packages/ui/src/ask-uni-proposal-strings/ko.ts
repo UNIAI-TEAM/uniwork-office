@@ -845,4 +845,12 @@ export const ko = {
   'app.editor_next':
     'Mind가 변경을 제안했습니다. 웹에서 UniWork를 연 다음 기록에서 이 대화를 여세요.',
   'app.open_web': '웹에서 UniWork 열기',
+  page_badge: '{page}쪽',
+  'value.report_reason.spam': '스팸 또는 사기',
+  'value.report_reason.harassment': '괴롭힘',
+  'value.report_reason.hate': '혐오 또는 차별',
+  'value.report_reason.sexual': '성적 콘텐츠',
+  'value.report_reason.violence': '폭력 또는 위협',
+  'value.report_reason.self_harm': '자해',
+  'value.report_reason.other': '기타 사유',
 } satisfies Record<keyof typeof zh, string>

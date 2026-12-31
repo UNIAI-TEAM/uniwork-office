@@ -855,4 +855,12 @@ export const fr = {
   'app.editor_next':
     'Mind a proposé des modifications. Ouvrez UniWork sur le web, puis ouvrez cette conversation dans l’historique.',
   'app.open_web': 'Ouvrir UniWork sur le web',
+  page_badge: 'p. {page}',
+  'value.report_reason.spam': 'Spam ou arnaque',
+  'value.report_reason.harassment': 'Harcèlement ou intimidation',
+  'value.report_reason.hate': 'Haine ou discrimination',
+  'value.report_reason.sexual': 'Contenu sexuel',
+  'value.report_reason.violence': 'Violence ou menaces',
+  'value.report_reason.self_harm': 'Automutilation',
+  'value.report_reason.other': 'Autre motif',
 } satisfies Record<keyof typeof zh, string>

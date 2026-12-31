@@ -836,4 +836,12 @@ export const he = {
   'app.editor_next':
     'Mind הציע שינויים. פתחו את UniWork באינטרנט, ואז פתחו את השיחה הזו מההיסטוריה.',
   'app.open_web': 'פתיחת UniWork באינטרנט',
+  page_badge: 'עמ׳ {page}',
+  'value.report_reason.spam': 'ספאם או הונאה',
+  'value.report_reason.harassment': 'הטרדה או בריונות',
+  'value.report_reason.hate': 'שנאה או אפליה',
+  'value.report_reason.sexual': 'תוכן מיני',
+  'value.report_reason.violence': 'אלימות או איומים',
+  'value.report_reason.self_harm': 'פגיעה עצמית',
+  'value.report_reason.other': 'סיבה אחרת',
 } satisfies Record<keyof typeof zh, string>

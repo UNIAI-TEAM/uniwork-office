@@ -91,34 +91,41 @@ function ObjectField({
 }): ReactElement {
   const [query, setQuery] = useState('')
   const [items, setItems] = useState<{ id: string; title: string }[] | null>(null)
+  const [at, setAt] = useState(0)
   const open = items !== null
+  const active = items?.[at]
+  const choose = (item: { id: string; title: string }) => {
+    onPick(item)
+    setQuery('')
+    setItems(null)
+  }
   // the host may hand a new function on every render: it is not what starts a search
   const lookupRef = useRef(lookup)
   lookupRef.current = lookup
   useEffect(() => {
     if (!open) return
     let alive = true
-    lookupRef.current(kind, query).then(
-      (found) => alive && setItems(found),
-      () => alive && setItems([]),
-    )
+    const answer = (found: { id: string; title: string }[]) => {
+      if (!alive) return
+      setItems(found)
+      setAt(0)
+    }
+    lookupRef.current(kind, query).then(answer, () => answer([]))
     return () => {
       alive = false
     }
   }, [open, kind, query])
   return (
-    <div
-      className="askuni-p-pick"
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape' || !open) return
-        e.stopPropagation()
-        setItems(null)
-      }}
-    >
+    <div className="askuni-p-pick">
       <input
         id={id}
         className="askuni-p-input"
+        role="combobox"
         aria-label={label}
+        aria-autocomplete="list"
+        aria-expanded={!!items?.length}
+        aria-controls={items?.length ? `${id}-options` : undefined}
+        aria-activedescendant={active ? `${id}-${active.id}` : undefined}
         placeholder={picked || current}
         value={query}
         onFocus={() => setItems((found) => found ?? [])}
@@ -126,19 +133,27 @@ function ObjectField({
           setQuery(e.target.value)
           setItems((found) => found ?? [])
         }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && open) {
+            e.preventDefault()
+            e.stopPropagation()
+            setItems(null)
+          } else if (e.key === 'Enter') {
+            // Enter picks a person or a project here; it never saves the form
+            e.preventDefault()
+            if (active) choose(active)
+          } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items?.length) {
+            e.preventDefault()
+            const step = e.key === 'ArrowDown' ? 1 : -1
+            setAt((i) => (i + step + items.length) % items.length)
+          }
+        }}
       />
       {items && items.length > 0 ? (
-        <ul className="askuni-p-options">
-          {items.map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                onClick={() => {
-                  onPick(item)
-                  setQuery('')
-                  setItems(null)
-                }}
-              >
+        <ul id={`${id}-options`} role="listbox" aria-label={label} className="askuni-p-options">
+          {items.map((item, i) => (
+            <li key={item.id} id={`${id}-${item.id}`} role="option" aria-selected={i === at}>
+              <button type="button" tabIndex={-1} onClick={() => choose(item)}>
                 {item.title}
               </button>
             </li>

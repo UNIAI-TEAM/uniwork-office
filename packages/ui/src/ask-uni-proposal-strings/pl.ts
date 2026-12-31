@@ -848,4 +848,12 @@ export const pl = {
   'app.editor_next':
     'Mind zaproponował zmiany. Otwórz UniWork w przeglądarce, a potem otwórz tę rozmowę w historii.',
   'app.open_web': 'Otwórz UniWork w przeglądarce',
+  page_badge: 's. {page}',
+  'value.report_reason.spam': 'Spam lub oszustwo',
+  'value.report_reason.harassment': 'Nękanie lub zastraszanie',
+  'value.report_reason.hate': 'Nienawiść lub dyskryminacja',
+  'value.report_reason.sexual': 'Treści seksualne',
+  'value.report_reason.violence': 'Przemoc lub groźby',
+  'value.report_reason.self_harm': 'Samookaleczenie',
+  'value.report_reason.other': 'Inny powód',
 } satisfies Record<keyof typeof zh, string>

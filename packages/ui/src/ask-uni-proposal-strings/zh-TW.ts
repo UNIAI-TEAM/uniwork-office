@@ -830,4 +830,12 @@ export const zhTW = {
   'app.plan_on_web': '此計畫有一個本應用程式無法顯示的步驟，請在網頁版核准。',
   'app.editor_next': 'Mind 已提議變更。請在網頁版開啟 UniWork，再從歷史紀錄中開啟此對話。',
   'app.open_web': '在網頁版開啟 UniWork',
+  page_badge: 'p. {page}',
+  'value.report_reason.spam': '垃圾訊息或詐騙',
+  'value.report_reason.harassment': '騷擾或霸凌',
+  'value.report_reason.hate': '仇恨或歧視',
+  'value.report_reason.sexual': '色情內容',
+  'value.report_reason.violence': '暴力或威脅',
+  'value.report_reason.self_harm': '自我傷害',
+  'value.report_reason.other': '其他原因',
 } satisfies Record<keyof typeof zh, string>

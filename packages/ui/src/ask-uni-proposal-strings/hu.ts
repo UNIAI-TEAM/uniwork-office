@@ -850,4 +850,12 @@ export const hu = {
   'app.editor_next':
     'A Mind módosításokat javasolt. Nyissa meg a UniWorköt a weben, majd nyissa meg ezt a beszélgetést az előzményekből.',
   'app.open_web': 'UniWork megnyitása a weben',
+  page_badge: '{page}. o.',
+  'value.report_reason.spam': 'Spam vagy átverés',
+  'value.report_reason.harassment': 'Zaklatás',
+  'value.report_reason.hate': 'Gyűlölet vagy diszkrimináció',
+  'value.report_reason.sexual': 'Szexuális tartalom',
+  'value.report_reason.violence': 'Erőszak vagy fenyegetés',
+  'value.report_reason.self_harm': 'Önbántalmazás',
+  'value.report_reason.other': 'Egyéb ok',
 } satisfies Record<keyof typeof zh, string>
