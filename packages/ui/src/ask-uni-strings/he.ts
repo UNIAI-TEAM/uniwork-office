@@ -19,7 +19,7 @@ export const he = {
   askUniCitationLabel: '{kind}: {title} — {action}',
   askUniOpenFailed: 'לא ניתן לפתוח את המקור הזה. נסו שוב או פתחו אותו באתר.',
   askUniErrForbidden: 'אין לכם הרשאה לראות את הנתונים האלה.',
-  askUniErrQuota: 'הארגון ניצל את מכסת אסימוני AI לחודש הזה.',
+  askUniErrQuota: 'הארגון ניצל את מכסת אסימוני ה-AI לחודש הזה.',
   askUniErrRateLimited: 'אתם שואלים מהר מדי; נסו שוב בעוד דקה.',
   askUniErrRateLimitedIn: 'אתם שואלים מהר מדי; נסו שוב בעוד {seconds} שניות.',
   askUniErrDisabled: 'Mind לא הוגדר בשרת הזה.',
