@@ -216,7 +216,7 @@ export const sheetCommand: CommandDef = {
       description:
         'apply: JSON array of workbook DSL ops (the in-app propose_operations vocabulary; `genoffice guide sheets`); "-" reads stdin',
     },
-    { name: 'dry-run', description: 'apply --ops: validate and print the plan without writing' },
+    { name: 'dry-run', description: 'apply: validate and print the plan without writing' },
     ...BATCH_OPTIONS,
     { name: 'out', value: 'path', description: 'apply/links: write here instead of in place' },
     {

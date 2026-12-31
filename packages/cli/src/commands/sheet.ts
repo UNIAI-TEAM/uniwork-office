@@ -242,11 +242,6 @@ async function apply(
       reason: 'missing_argument',
     })
   if (opsSpec) return applyOps(path, opsSpec, args, ctx)
-  if (flagBool(args, 'dry-run')) {
-    throw new CliError(EXIT.usage, '--dry-run requires --ops; no cells were written', undefined, {
-      reason: 'invalid_argument',
-    })
-  }
   return applyCells(path, cellsSpec!, args, ctx)
 }
 
@@ -432,12 +427,14 @@ async function applyCells(
   const inputs = readJsonList(spec, '--cells', ctx)
   // addresses are checked before the workbook engine is even started
   cellEditsFromInputs(inputs as CellInput[], '')
-  const output = resolveOutput(flagString(args, 'out'), ctx, {
-    fallback: path,
-    force: flagBool(args, 'force'),
-    // in-place edits overwrite by design; --out onto another existing file needs --force
-    fresh: flagString(args, 'out') !== undefined,
-  })
+  const output = flagBool(args, 'dry-run')
+    ? undefined
+    : resolveOutput(flagString(args, 'out'), ctx, {
+        fallback: path,
+        force: flagBool(args, 'force'),
+        // in-place edits overwrite by design; --out onto another existing file needs --force
+        fresh: flagString(args, 'out') !== undefined,
+      })
   const summary = await workbookSummary(path)
   const defaultSheet = flagString(args, 'sheet') ?? summary.activeSheet ?? summary.sheets[0]?.name
   if (!defaultSheet) throw new CliError(EXIT.conversion, 'workbook has no sheets')
@@ -451,6 +448,12 @@ async function applyCells(
       { sheets: [...known] },
       sheetNotFoundHints(unknown.sheetName, [...known]),
     )
+  }
+  if (output === undefined) {
+    return {
+      summary: `dry run: ${edits.length} cell edit(s) validated, nothing written`,
+      detail: { cells: edits.length },
+    }
   }
   const r = await writeWorkbook(readFileSync(path), edits, output)
   return {
