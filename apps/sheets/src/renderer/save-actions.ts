@@ -845,7 +845,9 @@ export async function handleSave(
     ctx.setMessage(t('appSavingEdits', { count: total }))
     const result = await window.desktopApi.saveWorkbookEdits({
       sessionId: state.file.sessionId,
-      mode,
+      // a plain save with nothing left in the journal would be refused; the
+      // UniWork first save flushes the backing file in place and stays a save
+      mode: firstSaveAs && !inPlaceFlush ? 'save-as' : mode,
       ...(restoreWriteBack ? { restoreWriteBack: true } : {}),
       ...(quiet ? { quiet: true } : {}),
       // MCP saves (explicitTarget) carry no origin: they never count as a user Save

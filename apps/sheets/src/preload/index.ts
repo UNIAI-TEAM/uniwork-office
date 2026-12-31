@@ -1080,10 +1080,12 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     definedNames,
     readOnly,
     needsSaveAs,
+    unsavedNew,
     csvPath,
     emptyCsv,
     restoredFromRecovery,
     uniworkBound,
+    automaticRecoveryDisabled,
     passwordProtected,
   } = input
   if (
@@ -1102,10 +1104,12 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     !Array.isArray(definedNames) ||
     typeof readOnly !== 'boolean' ||
     (needsSaveAs !== undefined && typeof needsSaveAs !== 'boolean') ||
+    (unsavedNew !== undefined && typeof unsavedNew !== 'boolean') ||
     (csvPath !== undefined && (typeof csvPath !== 'string' || csvPath.length === 0)) ||
     (emptyCsv !== undefined && typeof emptyCsv !== 'boolean') ||
     (restoredFromRecovery !== undefined && typeof restoredFromRecovery !== 'boolean') ||
     (uniworkBound !== undefined && typeof uniworkBound !== 'boolean') ||
+    (automaticRecoveryDisabled !== undefined && typeof automaticRecoveryDisabled !== 'boolean') ||
     (passwordProtected !== undefined && typeof passwordProtected !== 'boolean')
   ) {
     throw new Error('Invalid workbook response.')
@@ -1430,10 +1434,12 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     definedNames: parsedDefinedNames,
     readOnly,
     ...(needsSaveAs === undefined ? {} : { needsSaveAs }),
+    ...(unsavedNew === undefined ? {} : { unsavedNew }),
     ...(csvPath === undefined ? {} : { csvPath }),
     ...(emptyCsv === undefined ? {} : { emptyCsv }),
     ...(restoredFromRecovery === undefined ? {} : { restoredFromRecovery }),
     ...(uniworkBound === undefined ? {} : { uniworkBound }),
+    ...(automaticRecoveryDisabled === undefined ? {} : { automaticRecoveryDisabled }),
     ...(passwordProtected === undefined ? {} : { passwordProtected }),
     ...(themeColors === undefined ? {} : { themeColors: themeColors as string[] }),
     ...(parsedThemeFonts === undefined ? {} : { themeFonts: parsedThemeFonts }),

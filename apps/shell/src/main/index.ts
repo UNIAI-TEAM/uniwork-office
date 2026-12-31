@@ -261,6 +261,7 @@ import {
   installSheetsMenu,
   markSheetsShuttingDown,
   resolveSheetsSessionPath,
+  discardSheetsRecovery,
   markSheetsUnsavedNew,
   markSheetsUntitledPath,
   pendingUnsavedNewRecoveries,
@@ -3754,7 +3755,9 @@ function lastSessionFilterDeps(): LastSessionFilterDeps {
   return createLastSessionFilterDeps({
     userDataDir: app.getPath('userData'),
     extraRoots: extraFolderRoots(),
-    excludedFolders: excludedFolderPaths(),
+    // A new spreadsheet is in the import root until its first save. That file goes
+    // with the tab, and the next launch offers the recovery copy instead.
+    excludedFolders: [...excludedFolderPaths(), join(app.getPath('temp'), 'genoffice-imports')],
     inStore: (path) => uniworkDocs?.service.store.isInside(path) === true,
     inSourceViews: (path) => uniworkDocs?.service.sourceViews.has(path) === true,
   })
@@ -8091,6 +8094,7 @@ app.whenReady().then(async () => {
       sheets: mcpSheetsControl,
       slides: mcpSlidesControl,
       slidesDiscard: discardSlidesRecovery,
+      sheetsDiscard: discardSheetsRecovery,
       markdown: {
         read: markdownReadText,
         save: markdownSaveToPath,

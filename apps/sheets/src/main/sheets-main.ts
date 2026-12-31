@@ -1172,6 +1172,10 @@ interface SessionInfo {
   /// import the first Save is a Save As, but AutoSave and the recovery copy
   /// keep running (keyed on suggestSaveAs), and a quiet save writes in place.
   readonly unsavedNew?: boolean
+  /// The backing file of an unsaved new workbook holds work: an AutoSave wrote
+  /// it, or a crash copy was restored. The journal is empty then, but closing
+  /// the tab still discards that work.
+  readonly unsavedWork?: boolean
   /// The converted copy came from a CSV: the Save As dialog explains that
   /// formatting requires .xlsx (CSV keeps values only).
   readonly csvImport?: boolean
@@ -1743,6 +1747,18 @@ function retargetUnsavedNewRecovery(from: string, to: string): boolean {
   }
 }
 
+/** the recovery copy is what a crash restores from, so it tracks the bytes a quiet save wrote */
+async function copyToNewWorkbookRecovery(session: SessionInfo, savedPath: string): Promise<void> {
+  if (session.suggestSaveAs === undefined) return
+  try {
+    await mkdir(recoveryDir(), { recursive: true })
+    await copyFile(savedPath, recoveryPathFor(session.suggestSaveAs))
+    rememberUnsavedNewRecovery(session.suggestSaveAs)
+  } catch (error) {
+    console.warn('[sheets] recovery copy of an unsaved new workbook failed:', error)
+  }
+}
+
 function pendingUnsavedNewRecoveryFor(suggestSaveAs: string): string | null {
   const copy = recoveryPathFor(suggestSaveAs)
   return readUnsavedNewIndex().includes(suggestSaveAs) && existsSync(copy) ? copy : null
@@ -2162,8 +2178,32 @@ const pendingEditCounts = new Map<number, number>()
 const closeSaveWaiters = new Map<number, (ok: boolean) => void>()
 const trackedEditSenders = new Set<number>()
 
+/**
+ * A quiet AutoSave leaves an unsaved new workbook's journal empty, but its work
+ * still sits on no user-visible path: closing it is discarding it, so it counts.
+ */
 export function sheetsPendingEditCount(webContentsId: number): number {
-  return pendingEditCounts.get(webContentsId) ?? 0
+  const pending = pendingEditCounts.get(webContentsId) ?? 0
+  return pending > 0 ? pending : newWorkbooksWithWork(webContentsId).length
+}
+
+/** The tab's unsaved new workbooks that hold work outside the journal, by their would-be path. */
+function newWorkbooksWithWork(webContentsId: number): string[] {
+  return [...(sheetsTabs.get(webContentsId)?.sessions.values() ?? [])].flatMap((s) =>
+    s.unsavedNew &&
+    s.suggestSaveAs !== undefined &&
+    (s.unsavedWork || pendingUnsavedNewRecoveryFor(s.suggestSaveAs))
+      ? [s.suggestSaveAs]
+      : [],
+  )
+}
+
+/**
+ * The work of a new workbook is given up (Don't Save, or an agent's discard):
+ * drop its recovery copy, or the next launch opens the workbook and offers it.
+ */
+export function discardSheetsRecovery(contents: WebContents): void {
+  newWorkbooksWithWork(contents.id).forEach(forgetUnsavedNewRecovery)
 }
 
 /**
@@ -2209,15 +2249,7 @@ export async function requestSheetsClose(
   /** called when the window may close with changes left unsaved */
   onDiscard?: () => void,
 ): Promise<boolean> {
-  // A quiet AutoSave leaves an unsaved new workbook's journal empty, but its
-  // work still sits on no user-visible path: closing it is discarding it.
-  const autosavedNew = [...(sheetsTabs.get(contents.id)?.sessions.values() ?? [])].filter(
-    (s) =>
-      s.unsavedNew &&
-      s.suggestSaveAs !== undefined &&
-      pendingUnsavedNewRecoveryFor(s.suggestSaveAs),
-  ).length
-  const count = (pendingEditCounts.get(contents.id) ?? 0) + autosavedNew
+  const count = sheetsPendingEditCount(contents.id)
   const decision = closeGuardDecision({
     pendingEdits: count,
     destroyed: contents.isDestroyed(),
@@ -2240,6 +2272,7 @@ export async function requestSheetsClose(
       : await dialog.showMessageBox(options)
   if (response === 2) return false
   if (response === 1) {
+    discardSheetsRecovery(contents)
     onDiscard?.()
     return true
   }
@@ -2537,6 +2570,7 @@ export function registerSheetsIpc(): void {
         restoreTarget: prepared.restoreTarget,
         emptySource: prepared.emptySource,
         unsavedNew: prepared.unsavedNew,
+        unsavedWork: prepared.unsavedWork,
         password,
       })
     } catch (error) {
@@ -3685,6 +3719,7 @@ export function registerSheetsIpc(): void {
               suggestSaveAs: session.suggestSaveAs,
               importTempDir: session.importTempDir,
               unsavedNew: true,
+              unsavedWork: true,
             }
           : {}),
       ...(session.password === undefined ? {} : { password: session.password }),
@@ -3697,16 +3732,9 @@ export function registerSheetsIpc(): void {
     // the swap retargets the tab: a Save As renames the file the picker
     // matches links against
     if (!uniworkSamePath(sessionDocumentPath(session), targetPath)) entry.pickedLinkSources.clear()
-    if (quietUnsavedNew && session.suggestSaveAs !== undefined) {
-      // the temp path must not reach the title or recents; the recovery copy
-      // is what a crash restores from, so it tracks the saved bytes
-      try {
-        await mkdir(recoveryDir(), { recursive: true })
-        await copyFile(targetPath, recoveryPathFor(session.suggestSaveAs))
-        rememberUnsavedNewRecovery(session.suggestSaveAs)
-      } catch (error) {
-        console.warn('[sheets] recovery copy of an unsaved new workbook failed:', error)
-      }
+    if (quietUnsavedNew) {
+      // the temp path must not reach the title or recents
+      await copyToNewWorkbookRecovery(session, targetPath)
       // the flush the UniWork first save is waiting on: the session has no document
       // path yet, so the gate above never reports it - report the explicit Save here
       if (request.inPlace === true && saveOrigin !== 'capture') notifyUniworkUserSave(session.path)
@@ -4382,6 +4410,7 @@ async function openWorkbookSession(
     restoreTarget?: string | undefined
     emptySource?: boolean | undefined
     unsavedNew?: boolean | undefined
+    unsavedWork?: boolean | undefined
     password?: string | undefined
   },
 ): Promise<WorkbookFile | null> {
@@ -4398,6 +4427,7 @@ async function openWorkbookSession(
     restoreTarget,
     emptySource,
     unsavedNew,
+    unsavedWork,
     password,
   } = options ?? {}
   // Only a CFB container (the encrypted wrapper) is read into memory; a plain
@@ -4452,6 +4482,7 @@ async function openWorkbookSession(
       ...(restoreTargetSha === undefined ? {} : { restoreTargetSha }),
       ...(emptySource ? { emptySource } : {}),
       ...(unsavedNew ? { unsavedNew } : {}),
+      ...(unsavedWork ? { unsavedWork } : {}),
     })
     unsavedNewWorkbooks.delete(path)
     const uniworkPath = csvSourcePath ?? restoreTarget ?? path
@@ -4546,6 +4577,7 @@ async function prepareWorkbookForOpen(
   restoreTarget?: string
   emptySource?: boolean
   unsavedNew?: boolean
+  unsavedWork?: boolean
 } | null> {
   // G5-04g: the ORIGINAL user path is refused before this pipeline derives a
   // new one (the recovery-copy and empty-xlsx branches below rewrite openPath),
@@ -4582,6 +4614,7 @@ async function prepareWorkbookForOpen(
           await discardPreparedOpen({ openPath: path, importTempDir: unsavedNew.tempDir })
           throw error
         }
+        return { openPath: path, ...base, unsavedWork: true }
       } else if (choice === 'discard') forgetUnsavedNewRecovery(unsavedNew.suggestSaveAs)
     }
     return { openPath: path, ...base }
