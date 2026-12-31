@@ -4,6 +4,7 @@ import { parseDocx, saveDocx } from '@genoffice/docx-engine'
 import { expect, it } from 'vitest'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
+import { toggleCheckboxAt } from '../src/renderer/editor/checkbox-toggle'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 
 const COMMENTED =
@@ -160,4 +161,20 @@ it('a rewritten bookmarked word is not left partly in front of its bookmark', as
   const xml = await edited(para, (e) => e.view.dispatch(e.state.tr.insertText('scab', 5, 8)))
   expect(xml).toMatch(/<w:p><w:bookmarkStart [^>]*\/><w:bookmarkEnd [^>]*\/><w:r>/)
   expect(xml).toContain('>see scab</w:t>')
+})
+
+it('a toggled checkbox control saves its state with the glyph', async () => {
+  const para =
+    '<w:p><w:sdt><w:sdtPr><w:id w:val="5"/><w14:checkbox><w14:checked w14:val="0"/>' +
+    '<w14:checkedState w14:val="2612"/><w14:uncheckedState w14:val="2610"/></w14:checkbox>' +
+    '</w:sdtPr><w:sdtContent><w:r><w:t>☐</w:t></w:r></w:sdtContent></w:sdt>' +
+    '<w:r><w:t xml:space="preserve"> agree</w:t></w:r></w:p>'
+  let reread: PmNode | undefined
+  const xml = await edited(
+    para,
+    (e) => e.view.dispatch(toggleCheckboxAt(e.state, 1, 'after')!),
+    (_screen, doc) => (reread = doc),
+  )
+  expect(xml).toContain('<w14:checked w14:val="1"/>')
+  expect(reread!.content![0].content![0].text).toBe('☒')
 })

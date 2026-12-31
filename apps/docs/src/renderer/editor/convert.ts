@@ -3573,6 +3573,8 @@ function keepRawParagraph(node: PmNode, generated: GeneratedBlock, original: Blo
       : runStyleKey(run) === runStyleKey(after[i]),
   )
   if (!textOnly) return
+  // a checkbox control also holds its state in w14:checked, which only the rebuild writes
+  if (before.some((run, i) => run.sdtCheckboxXml && run.text !== after[i].text)) return
   // runStyleKey leaves out properties the rebuild writes (border, direction, a
   // tracked format change, ...): against the runs as the editor loads them,
   // nothing but the text may differ
