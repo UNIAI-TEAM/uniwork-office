@@ -8,6 +8,7 @@ import { resetStaleEditorContext } from './context-reset'
  * (snapshots, edit journal, lazy streaming state) and the live Univer
  * spreadsheet instance. Extracted from App.tsx; they hold no React state.
  */
+import { ratioFromPercent, sheetZoomBase } from './zoom-range'
 import {
   BaselineOffset,
   BooleanNumber,
@@ -350,6 +351,8 @@ function loadSnapshotIntoUniverInner(
               sheet.gridColumns ?? 0,
             ),
             cellData,
+            // a blank workbook opens at the platform's 100% too (zoom-range.ts)
+            ...(sheetZoomBase() === 1 ? {} : { zoomRatio: ratioFromPercent(100) }),
           },
         ]
       }),
@@ -576,8 +579,12 @@ export function loadWorkbookSkeleton(runtime: UniverRuntime | null, file: Workbo
             ),
             ...toUniverFreeze(sheet.freeze),
             // Excel restores the saved normal-view zoom on open; without it
-            // a sheet authored at 70% opens cropped to the 100% viewport.
-            ...(sheet.zoomScale === undefined ? {} : { zoomRatio: sheet.zoomScale / 100 }),
+            // a sheet authored at 70% opens cropped to the 100% viewport. The
+            // percent is Excel's: Univer draws it at the platform's base
+            // (zoom-range.ts), 100% included
+            ...(sheet.zoomScale === undefined && sheetZoomBase() === 1
+              ? {}
+              : { zoomRatio: ratioFromPercent(sheet.zoomScale ?? 100) }),
             columnData: createColumnData(sheet, file.styles, columnCount),
             cellData: {},
           },

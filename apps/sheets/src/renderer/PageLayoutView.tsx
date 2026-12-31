@@ -5,6 +5,7 @@ import { useMeasurementUnit } from '@genoffice/ui/use-measurement-unit'
 import { useI18n } from './i18n/locale'
 import { pageGrid, parseCellRef, rulerTicks } from './page-layout-view'
 import type { PrintPage } from './print-paginate'
+import { ratioFromPercent } from './zoom-range'
 
 /// One laid-out sheet for the view: the print pipeline's pages and the paper
 /// they are on.
@@ -256,7 +257,7 @@ function screenCss(
   return `
 html, body { background: ${tokens['--sheets-page-layout-bg']} !important; }
 body { display: grid; gap: ${gap}px; padding: ${gap + 6}px; justify-content: start;
-  align-items: start; zoom: ${zoomPercent / 100}; }
+  align-items: start; zoom: ${ratioFromPercent(zoomPercent)}; }
 .page { box-shadow: ${tokens['--sheets-page-shadow']}; overflow: visible !important; }
 .pl-hf { position: absolute; left: 0; right: 0; z-index: 2; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
