@@ -275,6 +275,7 @@ export function PdfPage({
     return () => {
       cancelled = true
       renderTask?.cancel()
+      textLayer?.cancel()
       imageTask?.cancel()
     }
   }, [doc, pageNo, scale, rotationDelta, visible, onRenderState])
