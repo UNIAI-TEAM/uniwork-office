@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import JSZip from 'jszip'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { XlsxSidecarClient } from '../../../apps/sheets/src/main/xlsx-sidecar-client'
 import { blankWorkbook, recalcReads, recalcWorkbook } from '../src/formats/xlsx'
 import {
   calledFunctions,
@@ -247,22 +248,29 @@ describe.skipIf(!xlsxSidecarPath())('sheet recalc', () => {
 
   it('writes nothing when random numbers lead only the written evaluation to a failure', async () => {
     const dir = tempDir()
-    const rows = Array.from({ length: 200 }, (_unused, i) => i + 1)
-    const source = await withRows(
-      dir,
-      rows
-        .map(
-          (n) =>
-            `<row r="${n}"><c r="A${n}"><f>IF(RAND()&lt;0.02,MissingName,1)</f><v></v></c></row>`,
-        )
-        .join(''),
-    )
-    // each run draws anew: whatever is written holds no failure
-    for (let i = 0; i < 6; i += 1) {
-      const out = join(dir, `out-${i}.xlsx`)
+    const source = await uncachedWorkbook(dir)
+    const out = join(dir, 'out.xlsx')
+    const evaluate = XlsxSidecarClient.prototype.recalcCells
+    // the engine draws its own random numbers: put the failed draw into the written evaluation
+    const spy = vi
+      .spyOn(XlsxSidecarClient.prototype, 'recalcCells')
+      .mockImplementation(async function (this: XlsxSidecarClient, input) {
+        const result = (await evaluate.call(this, input)) as {
+          stale?: { row: number; column: number; formatted: string; isError?: boolean }[]
+        }
+        if (input.reportStale) {
+          const c1 = result.stale!.find((cell) => cell.row === 0 && cell.column === 2)!
+          Object.assign(c1, { isError: true, formatted: '#NAME?' })
+        }
+        return result
+      })
+    try {
       const r = await run(['sheet', 'recalc', source, '--out', out, '--json'])
-      expect(existsSync(out)).toBe(r.code === 0)
-      if (r.code === 0) expect(Object.values(await cells(out)).join('')).not.toContain('#NAME?')
+      expect(r.code).toBe(3)
+      expect(r.stdout).toContain('Data!C1')
+      expect(existsSync(out)).toBe(false)
+    } finally {
+      spy.mockRestore()
     }
   })
 
