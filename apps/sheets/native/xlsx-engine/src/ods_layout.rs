@@ -38,6 +38,8 @@ const MAX_XML_DEPTH: usize = 128;
 const MAX_ATTRIBUTES: usize = 256;
 const MAX_MASTER_PAGES: usize = 1_024;
 const MAX_HEADER_BYTES: usize = 4_096;
+/// Excel does not open a header or footer with more, its codes included.
+const MAX_HEADER_CHARS: usize = 255;
 /// Excel's limit for a style name, font name or number format.
 const MAX_NAME_BYTES: usize = 255;
 const MAX_DATA_STYLES: usize = 4_096;
@@ -139,12 +141,16 @@ fn title_code(meta: &[u8]) -> String {
         let title = doc.descendants().find(|node| {
             node.tag_name().namespace() == Some(DC_NS) && node.tag_name().name() == "title"
         })?;
-        let text: String = title
-            .text()?
+        // in pieces when a comment or CDATA stands in it
+        let pieces: String = title
+            .children()
+            .filter(|node| node.is_text())
+            .filter_map(|node| node.text())
+            .collect();
+        let text: String = pieces
             .trim()
             .chars()
-            // Excel's header holds no more
-            .take(MAX_NAME_BYTES)
+            .take(MAX_HEADER_CHARS)
             .map(|c| if c.is_control() { ' ' } else { c })
             .collect();
         (!text.is_empty()).then(|| text.replace('&', "&&"))
@@ -272,6 +278,7 @@ fn master_pages(root: Node, title: &str) -> HashMap<String, HeaderFooter> {
                 .filter(|node| node.attribute((STYLE_NS, "display")) != Some("false"))
                 .and_then(|node| header_footer_codes(node, title))
                 .filter(|codes| codes.len() <= MAX_HEADER_BYTES)
+                .map(|codes| fit_header(&codes))
         };
         let shown = |local: &str| {
             page.children().any(|child| {
@@ -293,6 +300,24 @@ fn master_pages(root: Node, title: &str) -> HashMap<String, HeaderFooter> {
         );
     }
     pages
+}
+
+/// The start of `codes` that Excel accepts, never ending inside a `&` code.
+fn fit_header(codes: &str) -> String {
+    let mut fitted = String::new();
+    let mut room = MAX_HEADER_CHARS;
+    let mut chars = codes.chars();
+    while let Some(first) = chars.next() {
+        let code = if first == '&' { chars.next() } else { None };
+        let size = first.len_utf16() + code.map_or(0, char::len_utf16);
+        if size > room {
+            break;
+        }
+        room -= size;
+        fitted.push(first);
+        fitted.extend(code);
+    }
+    fitted
 }
 
 /// A `style:header` / `style:footer` as xlsx header/footer codes: its three
@@ -1348,6 +1373,34 @@ mod tests {
                 "<headerFooter><oddHeader>&amp;C&amp;F</oddHeader></headerFooter>"
             );
         }
+        assert_eq!(
+            header_of(
+                &meta("Annual<!--note--> Plan<![CDATA[ & more]]>"),
+                "<text:p><text:title/></text:p>"
+            ),
+            "<headerFooter><oddHeader>&amp;CAnnual Plan &amp;&amp; more</oddHeader></headerFooter>"
+        );
+        // Excel's 255 characters include the codes, and none is cut in half
+        assert_eq!(
+            header_of(
+                &meta(&"t".repeat(300)),
+                "<text:p>Report: <text:title/></text:p>"
+            ),
+            format!(
+                "<headerFooter><oddHeader>&amp;CReport: {}</oddHeader></headerFooter>",
+                "t".repeat(245)
+            )
+        );
+        assert_eq!(
+            header_of(
+                &meta(&format!("{}&amp;x", "t".repeat(252))),
+                "<text:p><text:title/></text:p>"
+            ),
+            format!(
+                "<headerFooter><oddHeader>&amp;C{}</oddHeader></headerFooter>",
+                "t".repeat(252)
+            )
+        );
         // a title repeated past what a header holds drops the header
         let crowded = format!("<text:p>{}</text:p>", "<text:title/>".repeat(10_000));
         assert_eq!(header_of(&meta(&"t".repeat(100_000)), &crowded), "");
