@@ -304,6 +304,7 @@ export async function openNativeNote(
       if (wc.isDestroyed()) return
       const mine = current() && canWrite && held.phase === 'held'
       wc.send('note:lock', mine, canWrite ? holderOf(held) : null)
+      if (canWrite && held.phase === 'lost') void lock.look()
     },
   })
   const off = onUniworkAccountStatus(() => {

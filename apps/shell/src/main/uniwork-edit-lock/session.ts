@@ -243,6 +243,24 @@ export class EditLockSession {
     }
   }
 
+  /** a lost lock does not say who has the page now: this reads it, and asks for nothing */
+  async look(): Promise<void> {
+    if (this.disposed || this.state.phase !== 'lost') return
+    const op = this.op
+    try {
+      const { lock } = await this.transport.getState(this.documentId)
+      if (op !== this.op || this.disposed || !lock) return
+      this.setState({
+        phase: lock.heldByMe ? 'self_elsewhere' : 'other',
+        holderName: lock.holderName,
+        since: lock.since,
+      })
+      this.armPoll()
+    } catch {
+      // stays 'lost': the strip still offers to edit again
+    }
+  }
+
   async release(): Promise<void> {
     if (this.disposed) return
     this.op += 1

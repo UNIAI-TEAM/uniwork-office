@@ -85,6 +85,8 @@ let accountChanged: () => void = () => {}
 
 const acquire = vi.fn()
 const save = vi.fn()
+/** what the server says about who holds the page */
+const getState = vi.fn(async () => ({ lock: null as unknown, serverTime: '' }))
 
 vi.mock('../src/main/uninote/client', () => ({
   createNativeNoteClient: () => ({
@@ -97,6 +99,7 @@ vi.mock('../src/main/uniwork-edit-lock/client', () => ({
   createUniworkEditLockClient: () => ({
     acquire: (...args: unknown[]) => acquire(...args),
     release: async () => {},
+    getState: () => getState(),
   }),
 }))
 
@@ -402,6 +405,34 @@ describe('who holds the page', () => {
     expect(await ask(wc, 'editHere')).toEqual({ ok: true, value: true })
     wc.destroy()
   })
+
+  it.each([
+    [true, { kind: 'self' }],
+    [false, { kind: 'other', name: 'Trần Quốc Bảo', since }],
+  ])(
+    'reads who has the page after a lost lock, without asking for it (%s)',
+    async (mine, holder) => {
+      getState.mockResolvedValueOnce({
+        lock: { holderName: 'Trần Quốc Bảo', since, heldByMe: mine },
+        serverTime: since,
+      })
+      const wc = await refused(
+        new UniworkDocError('server_error', {
+          serverCode: 'edit_lock_lost',
+          lostReason: 'unknown',
+        }),
+      )
+      await vi.waitFor(() =>
+        expect(wc.sent.filter(([channel]) => channel === 'note:lock').at(-1)).toEqual([
+          'note:lock',
+          false,
+          holder,
+        ]),
+      )
+      expect(acquire).toHaveBeenCalledTimes(1)
+      wc.destroy()
+    },
+  )
 
   it('offers no way back once the permission to edit is gone', async () => {
     const wc = await refused(new UniworkDocError('permission_revoked'))
