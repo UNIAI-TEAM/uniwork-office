@@ -279,7 +279,6 @@ describe('AskUniComposerBox', () => {
           rowEnd: h('span', { 'data-test': 'row-end' }, 'model'),
           textareaProps: { 'aria-haspopup': 'listbox' },
           slot: 'askuni-composer',
-          sendClassName: 'host-send',
         },
       })
       for (const id of ['above', 'row-start', 'row-end']) {
@@ -287,7 +286,27 @@ describe('AskUniComposerBox', () => {
       }
       expect(box().getAttribute('aria-haspopup')).toBe('listbox')
       expect(host.querySelector('[data-slot="askuni-composer"]')).not.toBeNull()
-      expect(send()?.className).toBe('host-send')
+      expect(send()?.className).toBe('mind-send')
+    })
+
+    const rightSide = () =>
+      [...host.querySelector('.mind-box-end')!.children].map(
+        (el) => el.getAttribute('data-test') ?? el.getAttribute('aria-label'),
+      )
+
+    it('draws the one more control it is handed, before the model picker and Send', async () => {
+      await mount({
+        extra: {
+          extraControl: h('button', { 'data-test': 'extra' }, 'mode'),
+          rowEnd: h('span', { 'data-test': 'row-end' }, 'model'),
+        },
+      })
+      expect(rightSide()).toEqual(['extra', 'row-end', 'Send'])
+    })
+
+    it('draws nothing in that place without it', async () => {
+      await mount({ extra: { rowEnd: h('span', { 'data-test': 'row-end' }, 'model') } })
+      expect(rightSide()).toEqual(['row-end', 'Send'])
     })
 
     it('keeps the box and row classes the shell styles by', async () => {

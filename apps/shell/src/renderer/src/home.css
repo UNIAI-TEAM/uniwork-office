@@ -1006,8 +1006,7 @@ body.vib .home {
   }
 }
 
-.new-chat-ghost-btn:focus-visible,
-.new-chat-send:focus-visible {
+.new-chat-ghost-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -1222,109 +1221,6 @@ body.vib .home {
     height: 4px;
     opacity: 0.45;
   }
-}
-
-.new-chat-composer {
-  padding: 0 28px 16px;
-}
-
-.new-chat-composer-box {
-  max-width: var(--new-chat-col);
-  margin: 0 auto;
-  padding: 12px 10px 10px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-16, 16px);
-  background: var(--surface);
-  box-shadow: var(--shadow-btn);
-  transition:
-    border-color 150ms var(--new-chat-ease),
-    box-shadow 150ms var(--new-chat-ease);
-}
-
-.new-chat-composer-box:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
-  box-shadow:
-    var(--shadow-btn),
-    0 0 0 3px var(--accent-soft);
-}
-
-.new-chat-composer textarea {
-  display: block;
-  width: 100%;
-  min-height: 48px;
-  max-height: 220px;
-  resize: none;
-  field-sizing: content;
-  border: none;
-  background: transparent;
-  color: var(--text);
-  padding: 2px 6px 2px 0;
-  font: inherit;
-  font-size: 15px;
-  line-height: 1.55;
-  box-sizing: border-box;
-}
-
-/* the box draws the focus ring via :focus-within */
-.new-chat-composer textarea:focus {
-  outline: none;
-}
-
-.new-chat-composer textarea::placeholder {
-  color: var(--text-secondary);
-  opacity: 0.85;
-}
-
-.new-chat-composer-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 8px;
-}
-
-.new-chat-send {
-  flex-shrink: 0;
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: var(--radius-8, 8px);
-  font: inherit;
-  cursor: pointer;
-  transition:
-    background 150ms var(--new-chat-ease),
-    color 150ms var(--new-chat-ease),
-    transform 120ms var(--new-chat-ease),
-    opacity 150ms var(--new-chat-ease);
-}
-
-.new-chat-send {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.new-chat-send:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-
-.new-chat-send:disabled {
-  background: color-mix(in srgb, var(--text) 10%, transparent);
-  color: var(--text-secondary);
-}
-
-.new-chat-send.is-stop {
-  background: var(--text);
-  color: var(--surface);
-}
-
-.new-chat-send:active:not(:disabled) {
-  transform: scale(0.94);
-}
-
-.new-chat-send:disabled {
-  cursor: default;
 }
 
 @media (prefers-reduced-motion: reduce) {

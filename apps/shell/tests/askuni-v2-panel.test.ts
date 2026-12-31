@@ -480,6 +480,17 @@ describe('Ask UNI v2 panel', () => {
     })
   })
 
+  describe('one more control for the box', () => {
+    const extra = () => host.querySelector('.mind-box-end [data-test="extra"]')
+
+    it('hands it to the box, and draws nothing there without it', async () => {
+      await mount()
+      expect(extra()).toBeNull()
+      await mount({ extraControl: h('button', { 'data-test': 'extra' }, 'mode') })
+      expect(extra()).not.toBeNull()
+    })
+  })
+
   describe('document entry', () => {
     it('passes a pending focus to the composer once', async () => {
       const consumed = vi.fn()

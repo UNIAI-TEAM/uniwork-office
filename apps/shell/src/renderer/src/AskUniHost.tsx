@@ -200,7 +200,7 @@ export function AskUniHost({
     const tryFocus = (): boolean => {
       // the composer itself: a feedback note field earlier in the DOM must not win
       const box = root.querySelector<HTMLTextAreaElement>(
-        '[data-slot="askuni-composer"] textarea:not(:disabled), .askuni-composer textarea:not(:disabled)',
+        '[data-slot="askuni-composer"] textarea:not(:disabled)',
       )
       if (!box) return false
       box.focus()
