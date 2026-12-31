@@ -9,6 +9,7 @@ import {
 } from '@genoffice/ai-provider/askuni'
 import type { AskUniStringKey } from '../strings-ask-uni'
 import { useAskUniAdapter, type AskUniFeedbackApi } from './adapter'
+import { dropEchoedNames, PLACE_MARKER, replaceDrawn } from './echo'
 import './ask-uni.css'
 
 const REASONS: { reason: AskUniFeedbackReason; key: AskUniStringKey }[] = [
@@ -19,15 +20,21 @@ const REASONS: { reason: AskUniFeedbackReason; key: AskUniStringKey }[] = [
 ]
 const COPIED_MS = 1500
 const CITE_TOKEN = /(\s?)\[S(\d+)\]/gi
+const PLACE_TOKEN = new RegExp('[ \\t]*' + PLACE_MARKER, 'gi')
 
 /**
  * The answer as plain text for the clipboard: a `[Sn]` marker that matches a source becomes that
- * source's title, one that matches none (and means nothing outside the panel) is dropped.
+ * source's title, one that matches none (and means nothing outside the panel) is dropped, as is a
+ * marker that cites a place. A name the answer shows once is written once; code stays as it is.
  */
 export function answerPlainText(content: string, citations: AskUniCitation[]): string {
   const byN = new Map<string, AskUniCitation>()
   for (const c of citations) byN.set(c.sourceId.toUpperCase(), c)
-  return content.replace(CITE_TOKEN, (_all, space: string, n: string) => {
+  const text = dropEchoedNames(
+    replaceDrawn(content, PLACE_TOKEN, () => ''),
+    byN,
+  )
+  return replaceDrawn(text, CITE_TOKEN, ([, space, n]) => {
     const c = byN.get(`S${n}`)
     return c ? `${space}[${c.title || c.kind}]` : ''
   })

@@ -9,10 +9,10 @@ import { useAskUniAdapter, type AskUniFeedbackApi } from './adapter'
 import { AskUniActions } from './AskUniActions'
 import { CitationMarker, PendingMarker, SourceChips } from './AskUniCitation'
 import { AskUniSteps } from './AskUniSteps'
-import { dropEchoedNames } from './echo'
+import { dropEchoedNames, PLACE_MARKER, SOURCE_IDS } from './echo'
 import './ask-uni.css'
 
-const CITE_TOKEN = /\[S(\d+)\]/gi
+const CITE_TOKEN = new RegExp(PLACE_MARKER + '|\\[S\\d+\\]', 'gi')
 
 /** a question or an answer; `notice` is optional so a live turn can carry what it knows so far */
 export type AskUniTurnMessage = Pick<AskUniMessage, 'id' | 'role' | 'content' | 'citations'> &
@@ -32,9 +32,10 @@ const PARTIAL: ReadonlySet<string> = new Set(['stopped', 'interrupted'])
 /**
  * The model-written answer as markdown: raw HTML inert, links never clickable, and `[Sn]` markers
  * that match a citation as chips naming the source, with a quote card (one card open at a time); the
- * same name written beside its marker is left out. A marker that matches no citation stays plain
- * text, except while the turn streams: its citations are not here yet, so it shows as an inert
- * placeholder instead of raw `[Sn]`.
+ * same name written beside its marker is left out. A marker that cites a place (`[S1@p12]`) draws
+ * its sources the same way, and nothing when the answer has none. A plain marker that matches no
+ * citation stays text. While the turn streams its citations are not here yet, so a marker shows as
+ * an inert placeholder instead of raw `[Sn]`.
  */
 function AnswerBody({
   content,
@@ -60,20 +61,26 @@ function AnswerBody({
   const token: MarkdownInlineToken = {
     pattern: CITE_TOKEN,
     render: (m, key) => {
-      const c = byN.get(`S${m[1]}`)
-      const n = m[1] ?? ''
-      if (!c) return streaming ? <PendingMarker key={key} n={n} /> : m[0]
-      const id = seq++
-      return (
-        <CitationMarker
-          key={key}
-          citation={c}
-          n={n}
-          open={openId === id}
-          onOpenChange={(next) => setOpenId((cur) => (next ? id : cur === id ? null : cur))}
-          onOpen={onOpen}
-        />
-      )
+      const ids = m[0].toUpperCase().match(SOURCE_IDS) ?? []
+      const number = (sourceId: string) => sourceId.slice(1).split('@')[0] ?? ''
+      const found = ids.flatMap((id) => byN.get(id) ?? [])
+      if (!found.length) {
+        if (streaming) return <PendingMarker key={key} n={number(ids[0] ?? '')} />
+        return m[0].includes('@') ? null : m[0]
+      }
+      return found.map((c, i) => {
+        const id = seq++
+        return (
+          <CitationMarker
+            key={`${key}-${i}`}
+            citation={c}
+            n={number(c.sourceId)}
+            open={openId === id}
+            onOpenChange={(next) => setOpenId((cur) => (next ? id : cur === id ? null : cur))}
+            onOpen={onOpen}
+          />
+        )
+      })
     },
   }
   return (

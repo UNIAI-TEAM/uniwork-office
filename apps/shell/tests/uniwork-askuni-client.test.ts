@@ -230,6 +230,30 @@ describe('error codes', () => {
     expect(second.ok && second.message.citations.map((c) => c.sourceId)).toEqual(['S1', 'S12'])
   })
 
+  it('keeps the sources that cite a place: a page, comment, message or moment', async () => {
+    const cit = (source_id: string, kind: string) => ({
+      source_id,
+      kind,
+      title: 't',
+      quote: 'q',
+      href: '/a/b/documents/d1',
+    })
+    const citations = [
+      cit('S1@p12', 'page'),
+      cit('S2@c1', 'comment'),
+      cit('S3@m4', 'message'),
+      cit('S4@09:15:12', 'moment'),
+      cit('S5@x1', 'page'),
+    ]
+    const result = await client(async () => json(200, answer({ citations }))).ask(REQ)
+    expect(result.ok && result.message.citations.map((c) => [c.sourceId, c.kind])).toEqual([
+      ['S1@p12', 'document'],
+      ['S2@c1', 'other'],
+      ['S3@m4', 'chat'],
+      ['S4@09:15:12', 'meeting'],
+    ])
+  })
+
   it('anything else (500, 400, malformed body) -> error', async () => {
     expect(await failing(envelope(500, 'internal'))).toEqual({ ok: false, code: 'error' })
     expect(await failing(envelope(400, 'validation_failed'))).toEqual({ ok: false, code: 'error' })

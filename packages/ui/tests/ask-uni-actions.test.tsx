@@ -44,6 +44,25 @@ describe('answerPlainText (what Copy puts on the clipboard)', () => {
   })
 })
 
+describe('answerPlainText beside places, code and doubled names', () => {
+  const budget = [{ ...CITES[0]!, title: 'Budget' }]
+
+  it('leaves out the markers that cite a place, with their space', () => {
+    expect(answerPlainText('Grew [S1@p12]. Said [S3@09:15:12, S3@09:16:00].', CITES)).toBe(
+      'Grew. Said.',
+    )
+  })
+
+  it('writes a name once where the answer shows it once', () => {
+    expect(answerPlainText('The Budget [S1] holds.', budget)).toBe('The [Budget] holds.')
+  })
+
+  it('copies code and links as they are written', () => {
+    const text = 'Type `Budget [S1]` or `[S1@p2]`:\n```\nBudget [S1]\n```'
+    expect(answerPlainText(text, budget)).toBe(text)
+  })
+})
+
 describe('AskUniActions', () => {
   let host: HTMLDivElement
   let root: Root

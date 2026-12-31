@@ -141,6 +141,46 @@ describe('Ask UNI answer (adapter)', () => {
       expect(host.querySelectorAll('[aria-label^="Source "]')).toHaveLength(0)
     })
 
+    const placed = (sourceId: string, title: string): AskUniCitation => ({
+      ...CITES[0]!,
+      sourceId,
+      title,
+    })
+
+    it('draws the source of a marker that cites a place, as the web reads it', async () => {
+      await mount(
+        turn({
+          content:
+            'Grew [S1@p12], noted [S2@c1], said [S3@09:15:12, S3@09:16:00] and lost [S9@p3].',
+          citations: [
+            placed('S1@p12', 'Report'),
+            placed('S2@c1', 'Comment'),
+            placed('S3@09:15:12', 'Sync'),
+            placed('S3@09:16:00', 'Sync'),
+          ],
+        }),
+      )
+      expect(marker(1, 'Report')).not.toBeNull()
+      expect(marker(2, 'Comment')).not.toBeNull()
+      expect(host.querySelectorAll('[aria-label="Source 3: Sync"]')).toHaveLength(2)
+      // no raw marker is left, the unknown one included
+      expect(host.textContent).not.toMatch(/\[S\d/)
+    })
+
+    it('drops a doubled name only beside a marker drawn as a source', async () => {
+      await mount(
+        turn({
+          content: 'Type `Budget [S1]` or [Budget](sheetnav://a) [S1]; the Budget [S1] holds.',
+          citations: [placed('S1', 'Budget')],
+        }),
+      )
+      expect(host.querySelector('code')?.textContent).toBe('Budget [S1]')
+      expect(host.textContent).toContain('[Budget](sheetnav://a)')
+      // the drawn marker carries the name itself
+      expect(host.textContent).toContain('the Budget holds')
+      expect(host.textContent).not.toContain('Budget Budget')
+    })
+
     it('opens a card with the source title and quote, and Open goes through the adapter', async () => {
       await mount(turn())
       expect(card()).toBeNull()
