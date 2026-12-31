@@ -4,6 +4,8 @@
  * UNI-3045: until the "Ai thấy" column joins the table, the line under the name says who sees the
  * document, as the web's narrow line does: nothing for the plain home workspace (except under
  * Chia sẻ › Bởi tôi, where it is the answer asked for), nothing in Thùng rác, nothing for a folder.
+ *
+ * The same for the screen's own column: once it is gone, its two values are one line under the name.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -106,5 +108,41 @@ describe('the line under the name while the table has no "Ai thấy" column', ()
     expect(line({}, 'trash')).toBeNull()
     expect(line({ kind: 'folder' } as Partial<DocumentsHomeDoc>)).toBeNull()
     expect(line({}, 'device')).toBeNull()
+  })
+
+  const screenLine = (
+    over: Partial<DocumentsHomeDoc>,
+    screen: DocRowProps['screen'],
+    columns?: DocRowProps['columns'],
+  ) => {
+    line(over, screen, columns)
+    return host.querySelector<HTMLElement>('[data-col="name"] .dh-doc-screen')?.textContent ?? null
+  }
+  const at = '2026-10-19T02:00:00Z'
+
+  it('says who shared the row and when, once that column is gone', () => {
+    const text = screenLine({ shared: { at, byName: 'Trần Minh Quân' } }, 'shared')
+    expect(text).toMatch(/^Trần Minh Quân · \S/)
+  })
+
+  it('says what the reader did and when on Recent, and when they starred it on Starred', () => {
+    expect(screenLine({ lastActivity: { kind: 'opened', at } }, 'recent')).toMatch(
+      /^You opened · \S/,
+    )
+    expect(screenLine({ favoritedAt: at }, 'starred')).toMatch(/ · You starred$/)
+  })
+
+  it('says who it is shared with, and who shelved it', () => {
+    const shared = { people: 3, workspaces: 0, links: 1, latestAt: at }
+    expect(screenLine({ shareSummary: shared }, 'shared-by-me')).toMatch(/^3 .* · 1 link · \S/)
+    expect(
+      screenLine({ shelvedAt: at, shelvedById: 'u-lan', shelvedByName: 'Lan Anh' }, 'shelved'),
+    ).toMatch(/^Lan Anh · \S/)
+  })
+
+  it('draws no such line beside the column, nor for a row without the field', () => {
+    const shared = { shared: { at, byName: 'Trần Minh Quân' } }
+    expect(screenLine(shared, 'shared', columnsFor('shared'))).toBeNull()
+    expect(screenLine({}, 'shared')).toBeNull()
   })
 })

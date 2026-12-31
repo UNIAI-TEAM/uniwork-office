@@ -37,7 +37,7 @@ import {
   type DocListScreen,
 } from './columns'
 import { formatBytes, formatListDate } from './format'
-import { SpecialCell } from './special-cells'
+import { ScreenLine, SpecialCell } from './special-cells'
 import { editorAvatarUrlOf, editorNameOf } from './table-model'
 
 /** the second line under a name: where the row sits (a path), or which workspace shared it */
@@ -276,6 +276,9 @@ export function DocRow({
                   <span className="dh-doc-subpath">
                     <DeletedLine doc={doc} now={now} />
                   </span>
+                )}
+                {special && special !== 'deleted' && !columns.includes(special) && (
+                  <ScreenLine column={special} doc={doc} now={now} />
                 )}
                 {accessLine && <AccessLine doc={doc} always={screen === 'shared-by-me'} />}
                 {subline?.detail}
