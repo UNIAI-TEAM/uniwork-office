@@ -183,6 +183,97 @@ describe('editing one cell of a row drawn as one text object', () => {
     expect((await layout(result.bytes)).chars.map((c) => c.ch).join('')).toContain('7')
   })
 
+  it('keeps the neighbour inside a form, where glyphs have no boxes', async () => {
+    const source = await PDFDocument.load(await rowFromTj('(TOTAL5) -1300 (7)'))
+    const doc = await PDFDocument.create()
+    const [form] = await doc.embedPdf(source, [0])
+    doc.addPage([595, 842]).drawPage(form!)
+    const before = await doc.save({ useObjectStreams: false })
+    const edit = {
+      pageIndex: 0,
+      rect: [49, 697, 103, 711] as [number, number, number, number],
+      oldText: 'TOTAL\u0000',
+      newText: '',
+      fontSize: 14,
+    }
+    const [probe] = await validateTextEdits(before, [edit])
+    expect(probe!.engineText ?? '').not.toContain('7')
+  })
+
+  it('keeps the neighbour of a slanted row apart too', async () => {
+    const before = await rowFromTj('(TOTAL5) -1300 (7)', '0.707 0.707 -0.707 0.707 300 100 Tm')
+    const [probe] = await validateTextEdits(before, [
+      {
+        pageIndex: 0,
+        rect: [288, 96, 345, 157],
+        oldText: 'TOTAL\u0000',
+        newText: '',
+        fontSize: 14,
+      },
+    ])
+    expect(probe!.engineText ?? '').not.toContain('7')
+  })
+
+  it('keeps the columns of a row drawn inside a form', async () => {
+    const source = await PDFDocument.load(await rowFromTj('(Slot) -8000 (Slot)'))
+    const doc = await PDFDocument.create()
+    const [form] = await doc.embedPdf(source, [0])
+    doc.addPage([595, 842]).drawPage(form!)
+    const before = await doc.save({ useObjectStreams: false })
+    const result = await applyTextEdits(before, [
+      {
+        pageIndex: 0,
+        rect: [49, 697, 76, 711],
+        oldText: 'Slot',
+        newText: 'Sol',
+        fontSize: 14,
+      },
+    ])
+    expect(result.skipped).toHaveLength(1)
+    expect(result.bytes).toBe(before)
+  })
+
+  it('refuses a slanted row rather than pulling its columns together', async () => {
+    const before = await rowFromTj('(Slot) -8000 (Slot)', '0.707 0.707 -0.707 0.707 300 100 Tm')
+    const result = await applyTextEdits(before, [
+      {
+        pageIndex: 0,
+        rect: [288, 96, 322, 132],
+        oldText: 'Slot',
+        newText: 'Sol',
+        fontSize: 14,
+      },
+    ])
+    expect(result.skipped).toHaveLength(1)
+    expect(result.bytes).toBe(before)
+  })
+
+  it('still reads the glyphs a paragraph of tight lines dropped', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([595, 842])
+    const font = await doc.embedFont(StandardFonts.Helvetica)
+    page.node.setFontDictionary(PDFName.of('F1'), font.ref)
+    page.node.set(
+      PDFName.of('Contents'),
+      doc.context.register(
+        doc.context.flateStream(
+          'BT /F1 16 Tf 50 700 Td (Ordinary text) Tj 0 -18 Td (Tax \\(0%\\)) Tj ET',
+        ),
+      ),
+    )
+    const [probe] = await validateTextEdits(await doc.save({ useObjectStreams: false }), [
+      {
+        pageIndex: 0,
+        rect: [49, 678, 160, 714],
+        oldText: 'Ordinary text\nTax 0%',
+        newText: 'Ordinary text\nTax 0%',
+        fontSize: 16,
+      },
+    ])
+    expect(probe!.reason).toBeNull()
+    expect(probe!.engineText).toContain('(0%)')
+  })
+
   it('keeps narrow columns apart too', async () => {
     const before = await rowFromTj('(Slot ) -1300 (Slot)')
     const cellsBefore = cellStarts((await layout(before)).chars)

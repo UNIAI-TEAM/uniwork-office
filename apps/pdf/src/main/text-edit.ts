@@ -659,6 +659,8 @@ interface PageTextObj {
       with it one to one — tells apart two equal stretches of one object (two
       "$5.00" cells of a row drawn as one object) */
   chars?: Rect[]
+  /** The baseline runs along a page axis, where char boxes show the gaps in it */
+  level?: boolean
 }
 
 /**
@@ -751,10 +753,16 @@ function collectTextObjects(m: Pdfium, page: number, textPage: number): PageText
   } finally {
     m._free(r)
   }
+  const matrix = m._malloc(24)
   for (const t of out) {
     const list = boxes.get(t.obj)
-    if (list && list.length === t.text.length) t.chars = list
+    if (!list || list.length !== t.text.length) continue
+    t.chars = list
+    if (!m._FPDFPageObj_GetMatrix(t.obj, matrix)) continue
+    const [a, b] = m.HEAPF32.subarray(matrix >> 2, (matrix >> 2) + 2)
+    t.level = Math.abs(a!) <= 1e-4 || Math.abs(b!) <= 1e-4
   }
+  m._free(matrix)
   return out
 }
 
@@ -1152,8 +1160,11 @@ function holdsColumns(boxes: Rect[], size: number): boolean {
     if (!a) return false
     const x = Math.max(b[0] - a[2], a[0] - b[2])
     const y = Math.max(b[1] - a[3], a[1] - b[3])
-    // on one line the boxes overlap in one direction: the other one is the gap
-    return Math.min(x, y) <= 0 && Math.max(x, y) > 1.2 * size
+    // Glyphs of one line overlap by more than half across it; the lines of a
+    // paragraph barely touch, and the step to the next one is no column gap
+    const sameRow = -y > 0.5 * Math.min(a[3] - a[1], b[3] - b[1])
+    const sameStack = -x > 0.5 * Math.min(a[2] - a[0], b[2] - b[0])
+    return (sameRow && x > 1.2 * size) || (sameStack && y > 1.2 * size)
   })
 }
 
@@ -1239,6 +1250,9 @@ function matchEdit(
         locateOnly &&
         !norm(joined).includes(oldKey) &&
         liesWithin(matchBounds(set), edit.rect, 2 * edit.fontSize) &&
+        // A form's text has no char boxes and slanted boxes hide the gaps: a
+        // neighbouring cell could not be told apart there
+        set.every((o) => o.level) &&
         !holdsColumns(set.flatMap(drawnBoxes), edit.fontSize) &&
         repairUnread(edit.oldText, joined) !== null
       if (!same && !dropped) continue
@@ -3043,22 +3057,35 @@ function groupByPage(
   return byPage
 }
 
-/** Apply one page's edits to the loaded page in place (no save). Returns the count
-    applied; unmatched or failed edits go to `skip`. */
-/** The loose boxes of the drawn glyphs among `chars`, as [left, bottom, right, top] */
-function glyphBoxes(m: Pdfium, textPage: number, chars: number[]): Rect[] {
+/** Whether the drawn glyphs among `chars`, one text object and so one line, stand in
+    columns. Along a slant the loose boxes say nothing of the gaps, so there the
+    distance between glyph origins decides. */
+function runHoldsColumns(m: Pdfium, textPage: number, chars: number[], size: number): boolean {
   const buf = m._malloc(16)
   try {
     const boxes: Rect[] = []
+    const origins: [number, number][] = []
     for (const ci of chars) {
       if (m._FPDFText_IsGenerated(textPage, ci) === 1) continue
       m._FPDFText_GetText(textPage, ci, 1, buf)
       if (/\s/.test(String.fromCharCode(m.HEAPU8[buf]! + m.HEAPU8[buf + 1]! * 0x100))) continue
+      if (!m._FPDFText_GetCharOrigin(textPage, ci, buf, buf + 8)) continue
+      origins.push([m.HEAPF64[buf >> 3]!, m.HEAPF64[(buf + 8) >> 3]!])
       if (!m._FPDFText_GetLooseCharBox(textPage, ci, buf)) continue
       const [left, top, right, bottom] = m.HEAPF32.subarray(buf >> 2, (buf >> 2) + 4)
       boxes.push([left!, bottom!, right!, top!])
     }
-    return boxes
+    const first = origins[0]
+    const last = origins[origins.length - 1]
+    const slanted =
+      !!first &&
+      Math.abs(last![0] - first[0]) > 0.05 * size &&
+      Math.abs(last![1] - first[1]) > 0.05 * size
+    if (!slanted) return holdsColumns(boxes, size)
+    return origins.some(([x, y], i) => {
+      const a = origins[i - 1]
+      return !!a && Math.hypot(x - a[0], y - a[1]) > 1.5 * size
+    })
   } finally {
     m._free(buf)
   }
@@ -3097,7 +3124,7 @@ function splitAroundFragment(
     const total = m._FPDFText_CountChars(textPage)
     for (let i = 0; i < total; i++)
       if (m._FPDFText_GetTextObject(textPage, i) === t.obj) chars.push(i)
-    const columns = holdsColumns(glyphBoxes(m, textPage, chars), size)
+    const columns = runHoldsColumns(m, textPage, chars, size)
     const whole = columns ? 'unsplittable' : null
     if (t.chain.length > 0) return whole
     m._FPDFPageObj_GetMatrix(t.obj, buf)
@@ -3225,6 +3252,8 @@ function splitAroundFragment(
   }
 }
 
+/** Apply one page's edits to the loaded page in place (no save). Returns the count
+    applied; unmatched or failed edits go to `skip`. */
 async function applyPageEdits(
   m: Pdfium,
   doc: number,
