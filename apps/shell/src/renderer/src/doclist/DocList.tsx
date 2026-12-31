@@ -322,7 +322,8 @@ export function DocList({
         selectable={selectable}
         titleNode={titleFor?.(doc)}
         extra={rowPropsFor?.(doc)}
-        selected={selectable && selected.has(doc.id)}
+        // a row without a checkbox is marked too: "show in Trash" points at it
+        selected={selected.has(doc.id)}
         onSelectedChange={(on, range) => toggleOne(doc.id, on, range)}
         opening={openingId === doc.id}
         subline={sublineFor?.(doc) ?? null}

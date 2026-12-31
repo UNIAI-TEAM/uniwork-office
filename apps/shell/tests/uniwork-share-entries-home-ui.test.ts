@@ -105,7 +105,9 @@ describe('DocumentsHome mounts the Share dialogs (UNI-2047 SD-C)', () => {
       onUniworkTreeChanged: vi.fn(() => () => {}),
       onUniworkDocRenamed: vi.fn(() => () => {}),
       onUniworkUploadProgress: vi.fn(() => () => {}),
-    }
+      // the desktop app downloads: what gives a viewer's row its checkbox
+      zipDownload: { start: vi.fn(), downloadFile: vi.fn() },
+    } as never
     ;(window as unknown as { aiOffice: unknown; home: unknown }).aiOffice = api
     ;(window as unknown as { aiOffice: unknown; home: unknown }).home = api
     host = document.createElement('div')
