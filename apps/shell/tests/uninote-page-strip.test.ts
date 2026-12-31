@@ -25,7 +25,11 @@ const nobody = 'Không còn ai sửa tài liệu này.'
 let page: Awaited<ReturnType<typeof openShippedPage>> | undefined
 afterEach(() => page?.close())
 
-async function pageWith(holder: unknown, sentence = takenSentence) {
+async function pageWith(
+  holder: unknown,
+  sentence = takenSentence,
+  extra: Record<string, unknown> = {},
+) {
   const bridge = {
     load: vi.fn(async () => ({
       ok: true,
@@ -46,6 +50,7 @@ async function pageWith(holder: unknown, sentence = takenSentence) {
     star: vi.fn(async () => false),
     actions: { details: async () => note.actions },
     membership: async () => [],
+    ...extra,
   }
   page = await openShippedPage(bridge)
   const doc = page.doc
@@ -68,6 +73,22 @@ describe('the lock strip of the shipped page', () => {
     const shown = await pageWith({ kind: 'free', lost: taken })
     expect(shown.text).toContain(nobody)
     expect(shown.buttons).toContain('Sửa ngay')
+  }, 60_000)
+
+  // the chain main sends: nobody, then a read that failed, then a good one
+  it('takes "free" back while who has it cannot be read, and gives it again', async () => {
+    let lock: (held: boolean, holder?: unknown) => void = () => {}
+    const onLock = (fn: typeof lock) => ((lock = fn), () => {})
+    const shown = await pageWith({ kind: 'free', lost: taken }, takenSentence, { onLock })
+    expect(shown.buttons).toContain('Sửa ngay')
+    const doc = page!.doc
+    const offered = () =>
+      [...doc.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Sửa ngay')
+    lock(false, { kind: 'unknown', lost: taken })
+    await vi.waitFor(() => expect(offered()).toBe(false))
+    expect(doc.body.textContent).not.toContain(nobody)
+    lock(false, { kind: 'free', lost: taken })
+    await vi.waitFor(() => expect(offered()).toBe(true))
   }, 60_000)
 
   it('offers no edit after the access to the page was lost', async () => {

@@ -1654,8 +1654,8 @@ export class UniworkDocsService {
       editLockId: (path) => this.editLockIdOf(path),
       editorSessionId: (path) => this.editorSessionIdOf(path),
       editLockHolder: (path) => this.editLockHolderOf(path),
-      onCommitEditLocked: (path, error) =>
-        this.editLocks.get(pathKey(path))?.markLostFromCommit(error),
+      onCommitEditLocked: (path, error, sentLockId) =>
+        this.editLocks.get(pathKey(path))?.markLostFromCommit(error, sentLockId),
       ...(deps.sleep ? { sleep: deps.sleep } : {}),
     })
     this.launch = new LaunchController({
@@ -2640,8 +2640,8 @@ export class UniworkDocsService {
       prepareEditLock: (path) => this.prepareEditLock(path),
       editLockId: (path) => this.editLockIdOf(path),
       editLockHolder: (path) => this.editLockHolderOf(path),
-      onCommitEditLocked: (path, error) =>
-        this.editLocks.get(pathKey(path))?.markLostFromCommit(error),
+      onCommitEditLocked: (path, error, sentLockId) =>
+        this.editLocks.get(pathKey(path))?.markLostFromCommit(error, sentLockId),
     })
     this.queueSession = { id, token, dispatcher, lock, intents, drafts, pause }
     return { kind: 'ok', ...this.queueSession }

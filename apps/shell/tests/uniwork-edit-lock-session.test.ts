@@ -459,3 +459,105 @@ describe('EditLockSession', () => {
     s.dispose()
   })
 })
+
+describe('after the access to the page was lost', () => {
+  const gone = () => new UniworkDocError('forbidden', { status: 403, serverCode: 'forbidden' })
+
+  it.each(['access_lost', 'member_deactivated', 'document_deleted'])(
+    'reads nothing more about who has it (%s), so it is never offered again',
+    async (reason) => {
+      let reads = 0
+      const s = new EditLockSession({
+        documentId: DOC,
+        path: '',
+        editorId: EDITOR,
+        transport: transport({
+          async getState() {
+            reads++
+            return {
+              lock: { heldByMe: false, holderName: 'Lan', since: 't' } as never,
+              serverTime: 't',
+            }
+          },
+        }),
+      })
+      await s.acquire()
+      s.markLostFromCommit(lost(reason))
+      await s.look()
+      await s.wake()
+      expect(reads).toBe(0)
+      expect(s.view()).toMatchObject({ phase: 'lost', lostReason: reason })
+      s.dispose()
+    },
+  )
+
+  it('keeps the same silence when a heartbeat is refused', async () => {
+    let reads = 0
+    const s = new EditLockSession({
+      documentId: DOC,
+      path: '',
+      editorId: EDITOR,
+      transport: transport({
+        async heartbeat() {
+          throw gone()
+        },
+        async getState() {
+          reads++
+          return { lock: null, serverTime: 't' }
+        },
+      }),
+    })
+    await s.acquire()
+    await s.wake()
+    await s.wake()
+    expect(s.view()).toMatchObject({ phase: 'lost', lostReason: 'access_lost' })
+    expect(reads).toBe(0)
+    s.dispose()
+  })
+})
+
+describe('a read of who has a lost page', () => {
+  it('takes "nobody" back when the next read fails, and says so once', async () => {
+    const changes: (boolean | undefined)[] = []
+    let fail = false
+    const s = new EditLockSession({
+      documentId: DOC,
+      path: '',
+      editorId: EDITOR,
+      transport: transport({
+        async getState() {
+          if (fail) throw new UniworkDocError('network_error')
+          return { lock: null, serverTime: 't' }
+        },
+      }),
+      onChange: (view) => changes.push(view.lockFree),
+    })
+    await s.acquire()
+    s.markLostFromCommit(lost('taken_over'))
+    await s.look()
+    expect(s.view().lockFree).toBe(true)
+    fail = true
+    await s.look()
+    expect(s.view().lockFree).toBe(false)
+    const told = changes.length
+    await s.look()
+    expect(changes).toHaveLength(told)
+    fail = false
+    await s.look()
+    expect(s.view().lockFree).toBe(true)
+    s.dispose()
+  })
+})
+
+describe('an answer about an older lock', () => {
+  it('takes nothing from the lock held now', async () => {
+    const t = transport()
+    const s = new EditLockSession({ documentId: DOC, path: '', editorId: EDITOR, transport: t })
+    await s.acquire()
+    s.markLostFromCommit(lost('taken_over'), 'an-older-lock')
+    expect(s.lockId()).toBe(LOCK)
+    s.markLostFromCommit(lost('taken_over'), LOCK)
+    expect(s.view().phase).toBe('lost')
+    s.dispose()
+  })
+})
