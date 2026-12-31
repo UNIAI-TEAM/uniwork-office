@@ -1507,14 +1507,8 @@ export function Home({ active = true }: { active?: boolean } = {}) {
   }, [pageBack])
 
   // a page's "Hỏi Mind": Mind, with that document as what the next question is about
-  useEffect(
-    () =>
-      window.aiOffice.onUniworkShowMind?.((about) => {
-        goNewChat()
-        requestAskUniAbout(about)
-      }),
-    [],
-  )
+  // (the open request it raises brings New chat forward, as Ctrl/Cmd+J does)
+  useEffect(() => window.aiOffice.onUniworkShowMind?.(requestAskUniAbout), [])
 
   const goHomeList = (next: 'recent' | 'starred' = 'recent') => {
     setView(next)
