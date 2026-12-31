@@ -199,6 +199,7 @@ import {
 } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
 import { cfRuleUnsaveableReason, iconSetSaveable } from '@genoffice/xlsx-gateway/gateway/xlsx-cf'
+import { isAllowedDefinedName } from '@genoffice/xlsx-gateway/gateway/xlsx-defined-names'
 import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 import { statesOnScreen } from './redact-marks-shift'
 import { installLazyFindBridge } from './lazy-find'
@@ -7198,6 +7199,10 @@ export function App({
     if (!workbook || !lazyWorkbookRef.current) {
       return t('appNamesNeedFile')
     }
+    const named =
+      action.kind === 'add' || (action.kind === 'update' && action.name !== action.originalName)
+    // The save refuses such a name, and by then the workbook has it.
+    if (named && !isAllowedDefinedName(action.name)) return t('appNameInvalid')
     try {
       if (action.kind === 'add') {
         const wb = workbook as unknown as {

@@ -719,6 +719,8 @@ export const ja = {
   appNamesNeedFile: '先に XLSX ファイルを開いてください。定義した名前はファイルに保存されます。',
   appNameGone: 'その名前は既に存在しません。',
   appNameApplyFailed: 'この名前を適用できません。',
+  appNameInvalid:
+    'この名前は使用できません。文字、アンダースコア、または円記号（\\）で始め、スペースを含めず、A1、R、C のようなセルに見える名前や TRUE、FALSE は避けてください。',
   appNamesUpdated: '名前を更新しました — {saveKeys} で保存します。',
   appLinkInternal: 'リンクはブック内を指しています：{location}',
   appLinkSheetNotFound: 'シート "{name}" が見つかりません。',
