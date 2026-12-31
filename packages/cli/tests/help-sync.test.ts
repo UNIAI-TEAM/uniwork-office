@@ -73,7 +73,6 @@ const SKILL_COMMAND_OMISSIONS = new Map([['install-cli', 'host setup, not a docu
 const README_FENCE_OPTION_OMISSIONS = new Set([
   'password',
   'layouts',
-  'max-chars',
   'best-effort',
   'stop-on-error',
   'isolation',
@@ -83,7 +82,6 @@ const README_FENCE_OPTION_OMISSIONS = new Set([
   'styles',
   'sections',
   'fields',
-  'notes',
   'track',
   'index',
   'fingerprint',

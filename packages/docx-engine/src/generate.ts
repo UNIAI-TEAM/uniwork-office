@@ -3649,8 +3649,8 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     }
     return run.math.display ? `<m:oMathPara>${run.math.omml}</m:oMathPara>` : run.math.omml
   }
-  // atomic phonetic guide: the exact <w:ruby> fragment re-wrapped in a run
-  if (run.ruby) return `<w:r>${run.ruby.xml}</w:r>`
+  // atomic phonetic guide: the <w:ruby> fragment re-wrapped in a run
+  if (run.ruby) return `<w:r>${rubyWithBaseFormat(run, insideLink)}</w:r>`
   // atomic cell picture: the exact <w:drawing> fragment re-wrapped in a run
   if (run.image) {
     const text = run.text === '' ? '' : generateRunXml({ ...run, image: undefined }, insideLink)
@@ -4629,6 +4629,39 @@ export function buildWordArtParagraphXml(opts: {
     `</v:rect>`
 
   return shapeParagraph(anchor, vmlRect)
+}
+
+/** A new <w:ruby> fragment: `rt` set over `base` at half its size. */
+export function generateRubyXml(
+  base: string,
+  rt: string,
+  baseSizeHalfPoints = 21,
+  lang = 'zh-CN',
+): string {
+  const size = Math.max(2, Math.round(baseSizeHalfPoints))
+  const reading = Math.max(2, Math.round(size / 2))
+  return (
+    `<w:ruby><w:rubyPr><w:rubyAlign w:val="center"/>` +
+    `<w:hps w:val="${reading}"/><w:hpsRaise w:val="${Math.max(0, size - 2)}"/>` +
+    `<w:hpsBaseText w:val="${size}"/><w:lid w:val="${escapeXmlAttr(lang)}"/></w:rubyPr>` +
+    `<w:rt><w:r><w:rPr><w:sz w:val="${reading}"/><w:szCs w:val="${reading}"/></w:rPr>` +
+    `<w:t xml:space="preserve">${escapeXmlText(rt)}</w:t></w:r></w:rt>` +
+    `<w:rubyBase><w:r><w:t xml:space="preserve">${escapeXmlText(base)}</w:t></w:r></w:rubyBase></w:ruby>`
+  )
+}
+
+/**
+ * The formatting of a guide lives on the runs inside it, not on the run around
+ * it; a guide that already says how its base looks is written as it is.
+ */
+function rubyWithBaseFormat(run: Run, insideLink: boolean): string {
+  const { xml } = run.ruby!
+  const base = /<w:rubyBase>\s*<w:r>(?!\s*<w:rPr[\s>])/.exec(xml)
+  if (!base) return xml
+  const rPr = runRPrXml({ ...run, ruby: undefined }, insideLink)
+  if (!rPr) return xml
+  const at = base.index + base[0].length
+  return xml.slice(0, at) + rPr + xml.slice(at)
 }
 
 function runRPrXml(run: Run, insideLink: boolean): string {

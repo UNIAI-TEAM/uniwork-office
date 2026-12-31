@@ -3027,8 +3027,10 @@ function patchFormulaCachedValue(cellXml: string, value: FormulaCachedValue): st
   const content = ext === -1 ? body : body.slice(0, ext)
   if (!/<f[\s/>]/.test(content)) return cellXml
   // Formula results carry t="str" for text, t="e" for an engine-typed error,
-  // no t (numeric default) otherwise; booleans use t="b" with 1/0. A null
-  // result drops the cached value entirely.
+  // no t (numeric default) otherwise; booleans use t="b" with 1/0. The empty
+  // string is text too, cached as Excel writes it (t="str" with an empty <v>),
+  // so a reader tells it from a formula never computed. A null result drops the
+  // cached value entirely.
   const numeric = typeof value === 'number' && Number.isFinite(value)
   let typeAttr = ''
   let valueXml = ''
