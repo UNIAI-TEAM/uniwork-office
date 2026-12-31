@@ -540,6 +540,7 @@ import { installExcel365Functions } from './excel-365-functions'
 import { installEmptyMaxArgumentFix } from './empty-max-argument'
 import { installFailedFormulaFix } from './failed-formula'
 import { installFormulaLocaleCoercion } from './formula-locale-coercion'
+import { installBondFix } from './bond-functions'
 import { installCouponFix } from './coupon-functions'
 import { installCriteriaCompareCacheFix } from './criteria-compare-cache'
 import { installDbFix } from './db-function'
@@ -2987,6 +2988,8 @@ export function App({
     const ifsEmptySetDisposable = installIfsEmptySetFix(runtime)
     // TODAY is the local date, and EDATE stays within the month.
     const dateFunctionsDisposable = installDateFunctions(runtime)
+    // PRICE and YIELD use the coupon dates of COUPPCD.
+    const bondDisposable = installBondFix(runtime)
     // OFFSET(A1,0,0,2.5,1) has two rows.
     const offsetDisposable = installOffsetFix(runtime)
     // One formula that fails doesn't stop all the others.
@@ -4770,6 +4773,7 @@ export function App({
       emptyArgumentDisposable.dispose()
       emptyTextDisposable.dispose()
       dateFunctionsDisposable.dispose()
+      bondDisposable.dispose()
       offsetDisposable.dispose()
       failedFormulaDisposable.dispose()
       couponDisposable.dispose()
