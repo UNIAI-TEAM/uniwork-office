@@ -178,6 +178,7 @@ describe('ExcelShell view-only ribbon (UNI-1876 SVF-1)', () => {
       observeRangePick: () => noop,
       listExternalPickTargets: async () => [],
       pickExternalRange: () => noop,
+      preview: () => {},
       cancel: noop,
     },
     onListFunctions: () => [],
