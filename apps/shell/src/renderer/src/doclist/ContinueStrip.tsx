@@ -27,7 +27,10 @@ const CONTINUE_BY: Record<string, StringKey> = {
 /** which tint a card's preview takes: UniNote pages have their own, an unknown extension none */
 export function previewTypeOf(doc: DocumentsHomeDoc): string {
   if (doc.kind === 'page') return 'page'
-  const ext = docExtension(doc)
+  return previewTypeOfExt(docExtension(doc))
+}
+
+export function previewTypeOfExt(ext: string): string {
   const known = (PREVIEW_TYPES as readonly string[]).includes(ext)
   return known ? ext : 'other'
 }

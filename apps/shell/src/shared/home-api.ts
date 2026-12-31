@@ -515,6 +515,8 @@ export interface UniworkSourceFile {
   owner: { id: string; name: string } | null
   canOpenInApp: boolean
   canSave: boolean
+  /** UNI-3045: set when the row is a document already (minutes page): the root lists it as one */
+  documentId?: string
 }
 
 export interface UniworkSourceListQuery {
@@ -528,6 +530,9 @@ export interface UniworkSourceListQuery {
   q?: string
   cursor?: string
   limit?: number
+  /** UNI-3045: the order the root's two lists are read in; the server's own without them */
+  sort?: 'updated' | 'name' | 'size' | 'editor'
+  order?: 'asc' | 'desc'
 }
 
 export interface UniworkSourceListPage {
@@ -1549,7 +1554,7 @@ export interface HomeApi {
     input: UniworkCreateDocInput,
   ): Promise<UniworkDocActionResult<UniworkDocSummary>>
   /** Open the shared rich page editor in a sandboxed desktop window. */
-  uniworkOpenNote(workspaceId:string,documentId:string):Promise<boolean>
+  uniworkOpenNote(workspaceId: string, documentId: string): Promise<boolean>
   uniworkCreatePage(
     input: UniworkCreatePageInput,
   ): Promise<UniworkDocActionResult<UniworkDocSummary>>

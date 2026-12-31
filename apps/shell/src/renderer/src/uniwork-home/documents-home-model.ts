@@ -802,6 +802,8 @@ export async function fetchDocumentsHomeSources(
     cursor?: string
     source?: string | null
     limit?: number
+    /** the list's header sort; a column the sources route cannot order is left out */
+    sort?: { sort: UniworkListSort; order: 'asc' | 'desc' } | null
   },
 ): Promise<UniworkResult<UniworkSourceListPage> | null> {
   if (typeof api.uniworkListSources !== 'function') return null
@@ -811,8 +813,14 @@ export async function fetchDocumentsHomeSources(
     ...(params.filters.types?.length ? { types: params.filters.types } : {}),
     ...(params.cursor ? { cursor: params.cursor } : {}),
     ...(params.limit ? { limit: params.limit } : {}),
+    ...(isSourceSort(params.sort?.sort)
+      ? { sort: params.sort!.sort as UniworkSourceListQuery['sort'], order: params.sort!.order }
+      : {}),
   })
 }
+
+const isSourceSort = (sort: UniworkListSort | undefined): boolean =>
+  sort === 'updated' || sort === 'name' || sort === 'size' || sort === 'editor'
 
 /**
  * UNI-2047 B4: the Người sửa options of the Từ nơi khác page: the owners of the loaded source files

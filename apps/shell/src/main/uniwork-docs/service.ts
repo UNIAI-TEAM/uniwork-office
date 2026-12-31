@@ -7057,6 +7057,7 @@ export class UniworkDocsService {
         ...(typeof q.q === 'string' ? { q: q.q } : {}),
         ...(typeof q.cursor === 'string' ? { cursor: q.cursor } : {}),
         ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
+        ...(typeof q.sort === 'string' ? { sort: q.sort, order: q.order } : {}),
       })
     })
   }

@@ -196,6 +196,8 @@ import {
   screenOfSubView,
   specialPresent,
   wireSortOf,
+  effectiveSort,
+  rowsWithin,
 } from '../doclist/table-model'
 import { RecentSegmentControl, useRecentSegment } from '../doclist/RecentSegment'
 import { useDocListSort } from '../doclist/use-doc-list-sort'
@@ -623,10 +625,12 @@ export function DocumentsHome({
     /** the read of the first page: a failed one is the Từ nơi khác page's list error */
     status: 'idle' | 'loading' | 'ready' | 'error'
     error?: UniworkDocErrorCode
+    /** what the items answer: the workspace, the picks and the sort */
+    key: string
     items: UniworkSourceFile[]
     nextCursor: string | null
     loadingMore: boolean
-  }>({ status: 'idle', items: [], nextCursor: null, loadingMore: false })
+  }>({ status: 'idle', key: '', items: [], nextCursor: null, loadingMore: false })
   const [knownAuthors, setKnownAuthors] = useState<readonly UpdatedByOption[]>([])
   const mergeKnownAuthors = (items: readonly DocumentsHomeDoc[]) => {
     setKnownAuthors((prev) => {
@@ -1100,11 +1104,25 @@ export function DocumentsHome({
     listTick,
   ])
 
-  // UNI-2047 B4 / V-STATES F-14: the files other modules sent (chat, tasks, meetings, email) are
-  // listed on the Từ nơi khác page only, never merged into the workspace root (a search lists the
-  // workspace hits, as on every screen)
+  // UNI-3045: the files other modules sent (chat, tasks, meetings, email) are listed on the Từ nơi
+  // khác page and, as on the web, with the documents at the workspace root (a search lists the
+  // workspace hits, as on every screen). A UniNote pick alone names no file.
   const elsewhereView = subView === 'elsewhere' && query.length === 0
-  const sourcesWanted = elsewhereView
+  const rootSources =
+    subView === 'workspace' &&
+    folderId === null &&
+    query.length === 0 &&
+    (filters.types.length === 0 || filters.types.some((type) => type !== 'page'))
+  const sourcesWanted = elsewhereView || rootSources
+  const sourcesSort = rootSources ? wireSort : null
+  const sourcesKey = sourcesWanted
+    ? JSON.stringify([
+        workspaceId,
+        rootSources ? 'root' : elsewhereSource,
+        wireFilters,
+        sourcesSort,
+      ])
+    : ''
   const sourcesSeqRef = useRef(0)
   // UNI-2047 sidebar: as on the web (use-documents-library.ts), the Từ nơi khác section shows once
   // the sources route has answered for this workspace; a 404 or a bridge without the call hides
@@ -1135,28 +1153,44 @@ export function DocumentsHome({
       .catch(unsettle)
   }, [workspaceId, sourcesWanted, sourcesKnown, sidebarIdle, noteSourcesAnswer])
   const sourcesAvailable = sourcesAnswered[workspaceId] === true
+  // RV-15 at the root, where the list's read stands for the probe: one that failed is asked again
+  // when the sidebar is back, never in a loop
+  const rootSourcesFailedRef = useRef(false)
+  const [sourcesRetry, setSourcesRetry] = useState(0)
+  useEffect(() => {
+    if (!sidebarIdle && rootSourcesFailedRef.current) setSourcesRetry((n) => n + 1)
+  }, [sidebarIdle])
   useEffect(() => {
     const seq = ++sourcesSeqRef.current
-    setSources({
-      status: sourcesWanted ? 'loading' : 'idle',
-      items: [],
-      nextCursor: null,
-      loadingMore: false,
+    // the root keeps its files while the same question is asked again, so rows do not blink out
+    setSources((prev) => {
+      const same = rootSources && prev.key === sourcesKey
+      return {
+        status: sourcesWanted ? 'loading' : 'idle',
+        key: sourcesKey,
+        items: same ? prev.items : [],
+        nextCursor: same ? prev.nextCursor : null,
+        loadingMore: false,
+      }
     })
+    rootSourcesFailedRef.current = false
     if (!sourcesWanted) return
     const api = window.aiOffice as unknown as DocumentsHomeApiAdapter
     void fetchDocumentsHomeSources(api, {
       workspaceId,
       filters: wireFilters,
-      source: elsewhereSource,
+      source: rootSources ? null : elsewhereSource,
+      sort: sourcesSort,
     })
       .then((res) => {
         noteSourcesAnswer(workspaceId, res)
         if (sourcesSeqRef.current !== seq) return
+        rootSourcesFailedRef.current = rootSources && !res?.ok && res?.error !== 'not_found'
         setSources(
           res?.ok
             ? {
                 status: 'ready',
+                key: sourcesKey,
                 items: res.value.items,
                 nextCursor: res.value.nextCursor,
                 loadingMore: false,
@@ -1165,6 +1199,7 @@ export function DocumentsHome({
                 status: 'error',
                 // a bridge without the call reads as a server that cannot answer
                 error: res ? res.error : 'server_error',
+                key: sourcesKey,
                 items: [],
                 nextCursor: null,
                 loadingMore: false,
@@ -1173,15 +1208,27 @@ export function DocumentsHome({
       })
       .catch(() => {
         if (sourcesSeqRef.current !== seq) return
+        rootSourcesFailedRef.current = rootSources
         setSources({
           status: 'error',
           error: 'network',
+          key: sourcesKey,
           items: [],
           nextCursor: null,
           loadingMore: false,
         })
       })
-  }, [workspaceId, sourcesWanted, wireFilters, elsewhereSource, listTick, noteSourcesAnswer])
+    // sourcesKey stands for the picks and the sort
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    workspaceId,
+    sourcesKey,
+    wireFilters,
+    elsewhereSource,
+    listTick,
+    sourcesRetry,
+    noteSourcesAnswer,
+  ])
 
   const loadMoreSources = () => {
     const cursor = sources.nextCursor
@@ -1193,7 +1240,8 @@ export function DocumentsHome({
       workspaceId,
       filters: wireFilters,
       cursor,
-      source: elsewhereSource,
+      source: rootSources ? null : elsewhereSource,
+      sort: sourcesSort,
     })
       .then((res) => {
         if (sourcesSeqRef.current !== seq) return
@@ -1219,7 +1267,7 @@ export function DocumentsHome({
       return
     }
     // UNI-1961: "Load more" asks both lists for their next page (the web's rule)
-    if (elsewhereView) loadMoreSources()
+    if (sourcesWanted) loadMoreSources()
     if (
       !page.nextCursor ||
       page.loadingMore ||
@@ -2707,7 +2755,21 @@ export function DocumentsHome({
           .map((doc) => ({ type: 'doc' as const, id: doc.id, doc })),
       )
     }
-    return typed(files.map((doc) => ({ type: 'doc' as const, id: doc.id, doc })))
+    const docRow = (doc: DocumentsHomeDoc) => ({ type: 'doc' as const, id: doc.id, doc })
+    const docRows = typed(files.map(docRow))
+    if (!rootSources || sources.key !== sourcesKey) return docRows
+    // the root: the files join the documents; a minutes page is a document already
+    const sourceRows = typed(
+      sources.items
+        .filter((source) => !source.documentId && sourceMatchesFilters(source, wireFilters))
+        .map((source) => ({ type: 'source' as const, id: `source:${source.id}`, source })),
+    )
+    const order = effectiveSort('workspace', docSort, false)
+    const lastDoc = page.items[page.items.length - 1]
+    return [
+      ...rowsWithin(docRows, sources.nextCursor ? sourceRows.at(-1) : undefined, order),
+      ...rowsWithin(sourceRows, page.nextCursor && lastDoc ? docRow(lastDoc) : undefined, order),
+    ]
   }, [
     shelfView,
     starredView,
@@ -2715,7 +2777,11 @@ export function DocumentsHome({
     shelvedBy,
     files,
     page.items,
+    page.nextCursor,
     sources,
+    sourcesKey,
+    rootSources,
+    docSort,
     wireFilters,
     filters.types,
   ])
@@ -3818,6 +3884,8 @@ export function DocumentsHome({
                             onOpenMenuChange={setOpenMenuId}
                             menuFor={rowMenuFor}
                             onOpen={(doc) => void openDoc(doc)}
+                            onOpenSource={(source) => void openSourceFile(source)}
+                            onDownloadSource={(source) => void downloadSourceFile(source)}
                             rename={
                               docRename
                                 ? {
@@ -3841,7 +3909,10 @@ export function DocumentsHome({
                             rows={tableRows}
                             sort={flatActivitySort ? defaultSort('workspace') : docSort}
                             onSortChange={setDocSort}
-                            moreToLoad={page.nextCursor !== null}
+                            moreToLoad={
+                              page.nextCursor !== null ||
+                              (rootSources && sources.nextCursor !== null)
+                            }
                             selected={selected}
                             onSelectedChange={setSelected}
                             anchor={rangeAnchor}
@@ -3906,7 +3977,7 @@ export function DocumentsHome({
                 )}
 
                 {/* outside the list: folder cards can hide the list while later pages hold documents */}
-                {(page.moreError || page.nextCursor || (elsewhereView && sources.nextCursor)) && (
+                {(page.moreError || page.nextCursor || (sourcesWanted && sources.nextCursor)) && (
                   <div
                     className="dh-pager"
                     onKeyDown={clearOnEscape(selected.size, () => setSelected(new Set()))}
@@ -3917,7 +3988,7 @@ export function DocumentsHome({
                       </p>
                     )}
 
-                    {(page.nextCursor || (elsewhereView && sources.nextCursor)) && (
+                    {(page.nextCursor || (sourcesWanted && sources.nextCursor)) && (
                       <div className="dh-load-more-row">
                         <button
                           type="button"

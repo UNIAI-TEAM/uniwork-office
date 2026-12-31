@@ -1256,6 +1256,18 @@ describe('document sources (UNI-1961)', () => {
     expect(fetch.mock.calls[0]![1].method).toBe('GET')
   })
 
+  it('sends the header sort and reads which rows are documents already (UNI-3045)', async () => {
+    const fetch = vi.fn<FetchLike>(async () =>
+      json(200, { items: [sourceItem({ document_id: 'doc_9' })], next_cursor: null }),
+    )
+    const api = client(fetch)
+    const page = await api.listSources({ workspaceId: 'ws_1', sort: 'name', order: 'asc' })
+    expect(fetch.mock.calls[0]![0]).toBe(
+      `${ORIGIN}/api/v1/workspaces/ws_1/documents/sources?sort=name&order=asc&limit=50`,
+    )
+    expect(page.items[0]!.documentId).toBe('doc_9')
+  })
+
   it('parses the web shape leniently: optional fields take their defaults', async () => {
     const fetch = vi.fn<FetchLike>(async () =>
       json(200, {

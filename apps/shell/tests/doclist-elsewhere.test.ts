@@ -5,7 +5,7 @@
  * is the shared DocList over the source files of the other modules (`uniworkListSources`): no
  * Chọn column (a source file cannot be selected) and no screen column (the app shows one workspace),
  * the type chips that apply to files, Người sửa = the file's owner, paging with Tải thêm, and the
- * loading / empty / error states. The workspace root does not list these rows (UNI-2047 F-14).
+ * loading / empty / error states. The workspace root lists them with the documents, as the web (UNI-3045, replacing UNI-2047 F-14).
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -24,10 +24,11 @@ import {
   sourceAuthorsOf,
   visibleDocumentsHomeNavEntries,
   type DocumentsHomeApiAdapter,
+  type DocumentsHomeDoc,
   type DocumentsHomeSubViewId,
 } from '../src/renderer/src/uniwork-home/documents-home-model'
 import { columnsFor, defaultSort, isSortable } from '../src/renderer/src/doclist/columns'
-import { DOCLIST_SORT_KEY } from '../src/renderer/src/doclist/persist'
+import { DOCLIST_SORT_KEY, writeLayout } from '../src/renderer/src/doclist/persist'
 import { screenOfSubView } from '../src/renderer/src/doclist/table-model'
 import { openMore, pickType, typeChip } from './doclist-type-filter-fixture'
 
@@ -411,12 +412,110 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     expect(sourceIds()).toEqual([])
   })
 
-  it('the workspace root no longer merges the same rows: they live here only (F-14, Q2=A)', async () => {
+  const doc = (id: string, updatedAt: string): DocumentsHomeDoc => ({
+    id,
+    workspaceId: 'ws-1',
+    title: `${id}.docx`,
+    format: 'docx',
+    updatedAt,
+    kind: 'file',
+    parentId: null,
+    myLevel: 'manage',
+    canEdit: true,
+    canManage: true,
+  })
+  const rowIds = () =>
+    Array.from(host.querySelectorAll('.dh-doc-row[data-doc-id], .dh-doc-row[data-source-id]')).map(
+      (el) => el.getAttribute('data-doc-id') ?? el.getAttribute('data-source-id'),
+    )
+  const children = (items: DocumentsHomeDoc[], nextCursor: string | null = null) =>
+    api.uniworkListChildren!.mockImplementation(async () => ok({ items, nextCursor }))
+
+  it('the workspace root lists them with the documents, newest first, as the web', async () => {
+    children([doc('d-mid', iso(2026, 10, 20, 8, 0))])
     await mount('workspace')
-    // the only sources read off the page is the sidebar's limit:1 probe (UNI-2047 sidebar)
-    expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual([
-      { workspaceId: 'ws-1', limit: 1 },
-    ])
+    expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual([{ workspaceId: 'ws-1' }])
+    expect(rowIds()).toEqual(['s-new', 'd-mid', 's-old'])
+    expect(host.querySelector('.dh-docs-section .dh-section-count')!.textContent).toBe('3')
+  })
+
+  it('a row that is already a document is not listed twice', async () => {
+    sources = async () =>
+      ok({
+        items: [source({ id: 's-minutes', documentId: 'd-minutes' }), SOURCES[0]!],
+        nextCursor: null,
+      })
+    await mount('workspace')
+    expect(sourceIds()).toEqual(['s-new'])
+  })
+
+  it('holds a file back until the documents that old are loaded, and Tải thêm asks both', async () => {
+    api.uniworkListChildren!.mockImplementation(async (q: { cursor?: string }) =>
+      q.cursor
+        ? ok({ items: [doc('d-last', iso(2026, 10, 17, 8, 0))], nextCursor: null })
+        : ok({ items: [doc('d-mid', iso(2026, 10, 20, 8, 0))], nextCursor: 'c1' }),
+    )
+    await mount('workspace')
+    expect(rowIds()).toEqual(['s-new', 'd-mid'])
+    await click(host.querySelector('.uw-pick-more'))
+    expect(rowIds()).toEqual(['s-new', 'd-mid', 's-old', 'd-last'])
+  })
+
+  it('a header sort goes to the sources route too', async () => {
+    children([doc('d-mid', iso(2026, 10, 20, 8, 0))])
+    await mount('workspace')
+    await click(host.querySelector('[role="columnheader"][data-col="name"] button'))
+    expect(lastCall('uniworkListSources')).toMatchObject({ sort: 'name', order: 'asc' })
+    expect(rowIds()).toEqual(['s-old', 'd-mid', 's-new'])
+  })
+
+  it('the files stay while the list is read again', async () => {
+    let told: ((ev: { workspaceId: string }) => void) | undefined
+    api.onUniworkTreeChanged!.mockImplementation((cb: typeof told) => {
+      told = cb
+      return () => {}
+    })
+    await mount('workspace')
+    sources = () => new Promise(() => {})
+    await act(async () => told!({ workspaceId: 'ws-1' }))
+    await flush()
+    expect(sourceIds()).toEqual(['s-new', 's-old'])
+  })
+
+  it('a sources read that fails leaves the documents as they are', async () => {
+    sources = async () => ({ ok: false, error: 'server_error' })
+    children([doc('d-mid', iso(2026, 10, 20, 8, 0))])
+    await mount('workspace')
+    expect(rowIds()).toEqual(['d-mid'])
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('a UniNote pick asks for no files', async () => {
+    await mount('workspace')
+    api.uniworkListSources.mockClear()
+    await pickType(host, 'page')
+    await flush()
+    expect(api.uniworkListSources).not.toHaveBeenCalled()
     expect(sourceIds()).toEqual([])
+  })
+
+  it('an open folder lists none of them', async () => {
+    await mount('my-folder')
+    expect(sourceIds()).toEqual([])
+  })
+
+  it('the grid shows them as cards that open or download, with nothing to select', async () => {
+    writeLayout('ws-1', 'grid')
+    children([doc('d-mid', iso(2026, 10, 20, 8, 0))])
+    await mount('workspace')
+    const cards = Array.from(host.querySelectorAll('.dh-grid-card'))
+    expect(
+      cards.map((el) => el.getAttribute('data-doc-id') ?? el.getAttribute('data-source-id')),
+    ).toEqual(['s-new', 'd-mid', 's-old'])
+    const card = cards[0]!
+    expect(card.querySelector('.dh-grid-name')!.textContent).toBe('s-new.pdf')
+    expect(card.querySelector('.dh-continue-by')!.textContent).toContain('Minh Trần')
+    expect(card.querySelector('input[type="checkbox"]')).toBeNull()
+    expect(card.querySelector('.dh-grid-menu button')).not.toBeNull()
   })
 })

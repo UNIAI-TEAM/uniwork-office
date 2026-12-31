@@ -1,7 +1,7 @@
 import type { UniworkSourceFile } from '../../../shared/home-api'
 import { FileBadge } from '../FileBadge'
 import { useI18n } from '../locale'
-import { FolderMenu } from '../uniwork-folders/FolderMenu'
+import { FolderMenu, type FolderMenuItem } from '../uniwork-folders/FolderMenu'
 import {
   Cell,
   DOC_ICON_SIZE,
@@ -15,8 +15,23 @@ import type { ColumnId } from '../doclist/columns'
 import { formatBytes, formatListDate } from '../doclist/format'
 import { openable, sourceOriginLine, sourceOriginParts } from './source-open-model'
 
+/** its menu: Open first when the file can be read here, then Download */
+export function sourceMenuItems(
+  source: UniworkSourceFile,
+  t: ReturnType<typeof useI18n>['t'],
+  onOpen: (source: UniworkSourceFile) => void,
+  onDownload: (source: UniworkSourceFile) => void,
+): FolderMenuItem[] {
+  return [
+    ...(openable(source)
+      ? [{ id: 'open', label: t('uhSourceOpen'), onSelect: () => onOpen(source) }]
+      : []),
+    { id: 'download', label: t('uhSourceDownload'), onSelect: () => onDownload(source) },
+  ]
+}
+
 /** UNI-1961: a source file's badge format: its extension, else its name's */
-function sourceExtension(source: UniworkSourceFile): string {
+export function sourceExtension(source: UniworkSourceFile): string {
   const ext = source.extension.toLowerCase().replace(/^\./, '')
   if (ext) return ext
   const dot = source.name.lastIndexOf('.')
@@ -54,10 +69,7 @@ export function DocumentsSourceRow({
   const face = useEditorFace()
   const owner = source.owner?.name.trim() ?? ''
   const origin = sourceOriginParts(source, t)
-  const download = () => onDownload(source)
-  const canOpen = openable(source)
-  const open = () => onOpen(source)
-  const primary = canOpen ? open : download
+  const primary = () => (openable(source) ? onOpen : onDownload)(source)
   const cellFor = (col: ColumnId) => {
     switch (col) {
       case 'name':
@@ -115,10 +127,7 @@ export function DocumentsSourceRow({
           >
             <FolderMenu
               label={t('ufActionsFor', { name: source.name })}
-              items={[
-                ...(canOpen ? [{ id: 'open', label: t('uhSourceOpen'), onSelect: open }] : []),
-                { id: 'download', label: t('uhSourceDownload'), onSelect: download },
-              ]}
+              items={sourceMenuItems(source, t, onOpen, onDownload)}
               dataFor={`source:${source.id}`}
               tabbable
               open={menuOpen}

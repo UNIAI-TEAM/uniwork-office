@@ -14,10 +14,13 @@ import {
   type DocumentsHomeDoc,
   type DocumentsHomeTableRow,
 } from '../uniwork-home/documents-home-model'
+import type { UniworkSourceFile } from '../../../shared/home-api'
+import { sourceExtension, sourceMenuItems } from '../uniwork-home/DocumentsSourceRow'
+import { openable } from '../uniwork-home/source-open-model'
 import { levelLine } from './access'
 import { Person } from './cells'
 import type { DocListScreen, SortSpec } from './columns'
-import { previewTypeOf } from './ContinueStrip'
+import { previewTypeOf, previewTypeOfExt } from './ContinueStrip'
 import type { DocRowRename } from './DocRow'
 import { formatBytes, formatListDate } from './format'
 import type { ListLayout } from './persist'
@@ -84,8 +87,9 @@ export function LayoutToggle({
 }
 
 /**
- * Lưới (web documents-grid.tsx): one card per document of the list, in the list's own order, with
- * its open command, menu, selection and rename. The folders stay the folder cards above.
+ * Lưới (web documents-grid.tsx): one card per row of the list, in the list's own order, with its
+ * open command and menu; a document has selection and rename too, a file of another module does
+ * not. The folders stay the folder cards above.
  */
 export function DocGrid({
   screen,
@@ -100,6 +104,8 @@ export function DocGrid({
   onOpenMenuChange,
   menuFor,
   onOpen,
+  onOpenSource,
+  onDownloadSource,
   rename,
 }: {
   screen: DocListScreen
@@ -116,6 +122,8 @@ export function DocGrid({
   onOpenMenuChange: (id: string | null) => void
   menuFor: (doc: DocumentsHomeDoc) => FolderMenuItem[]
   onOpen: (doc: DocumentsHomeDoc) => void
+  onOpenSource: (source: UniworkSourceFile) => void
+  onDownloadSource: (source: UniworkSourceFile) => void
   rename?: { docId: string } & DocRowRename
 }) {
   const { t, dateLocale } = useI18n()
@@ -123,13 +131,14 @@ export function DocGrid({
     screen,
     rows.flatMap((row) => (row.type === 'doc' ? [row.doc] : [])),
   )
-  const docs = sortTableRows(rows, effectiveSort(screen, sort, present)).flatMap((row) =>
-    row.type === 'doc' && !isFolderEntry(row.doc) ? [row.doc] : [],
+  const shown = sortTableRows(rows, effectiveSort(screen, sort, present)).filter(
+    (row) => row.type === 'source' || !isFolderEntry(row.doc),
   )
+  const docs = shown.flatMap((row) => (row.type === 'doc' ? [row.doc] : []))
   const now = new Date()
   const toggle = (id: string, on: boolean, range: boolean) => {
-    const shown = docs.map((d) => d.id)
-    onSelectedChange(toggleRange(selected, shown, id, on, range ? anchor.current : null))
+    const ids = docs.map((d) => d.id)
+    onSelectedChange(toggleRange(selected, ids, id, on, range ? anchor.current : null))
     anchor.current = id
   }
 
@@ -139,7 +148,64 @@ export function DocGrid({
       aria-label={label}
       onKeyDown={clearOnEscape(selected.size, () => onSelectedChange(new Set()))}
     >
-      {docs.map((doc) => {
+      {shown.map((row) => {
+        if (row.type === 'source') {
+          const { source } = row
+          const ext = sourceExtension(source)
+          const menuId = row.id
+          const owner = source.owner?.name.trim() ?? ''
+          return (
+            <li
+              key={row.id}
+              className="dh-grid-card"
+              data-source-id={source.id}
+              onContextMenu={(event) => {
+                event.preventDefault()
+                onOpenMenuChange(menuId)
+              }}
+            >
+              <button
+                type="button"
+                className="dh-grid-open"
+                title={source.name}
+                onClick={() => (openable(source) ? onOpenSource : onDownloadSource)(source)}
+              >
+                <span
+                  className="dh-continue-preview dh-grid-preview"
+                  data-type={previewTypeOfExt(ext)}
+                  aria-hidden="true"
+                >
+                  <FileBadge ext={ext} size={48} />
+                </span>
+                <span className="dh-continue-meta">
+                  <FileBadge ext={ext} size={24} />
+                  <span className="dh-continue-text">
+                    <span className="dh-continue-name dh-grid-name">{source.name}</span>
+                    <span className="dh-continue-when">
+                      {owner && <Person name={owner} userId={source.owner?.id} faceOnly />}
+                      <span className="dh-continue-by">
+                        {[owner, formatListDate(source.updatedAt, now, dateLocale, t)]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </span>
+                  </span>
+                </span>
+              </button>
+              <span className="dh-grid-menu">
+                <FolderMenu
+                  label={t('ufActionsFor', { name: source.name })}
+                  items={sourceMenuItems(source, t, onOpenSource, onDownloadSource)}
+                  dataFor={menuId}
+                  tabbable
+                  open={openMenuId === menuId}
+                  onOpenChange={(open) => onOpenMenuChange(open ? menuId : null)}
+                />
+              </span>
+            </li>
+          )
+        }
+        const { doc } = row
         const ext = doc.kind === 'page' ? 'page' : docExtension(doc)
         const editor = editorNameOf(doc)
         const bytes = rowSizeBytes({ type: 'doc', id: doc.id, doc })

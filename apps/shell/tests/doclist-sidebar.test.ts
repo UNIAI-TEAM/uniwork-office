@@ -488,11 +488,19 @@ describe('the Từ nơi khác section: four module buttons (web SOURCE_KINDS)', 
     expect(sourceRows().every((r) => r.getAttribute('aria-current') === null)).toBe(true)
   })
 
-  it('probes the sources route once (limit 1) off the page; the page itself reads it without a probe', async () => {
-    await mount('workspace')
+  it('probes the sources route once (limit 1) off the pages that list it; those read it without a probe', async () => {
+    await mount('recent')
     expect(calls('uniworkListSources')).toEqual([{ workspaceId: 'ws-1', limit: 1 }])
-    // the root never lists what the probe read (F-14, Q2=A)
     expect(host.querySelector('[data-source-id]')).toBeNull()
+
+    await act(async () => {
+      root.unmount()
+    })
+    root = createRoot(host)
+    install(baseApi())
+    await mount('workspace')
+    expect(calls('uniworkListSources')).toEqual([{ workspaceId: 'ws-1' }])
+    expect(sourceSection()).not.toBeNull()
 
     await act(async () => {
       root.unmount()
@@ -638,34 +646,41 @@ describe('RV-15: a transient probe error does not hide the section for the whole
   const later = () => ok({ items: [], nextCursor: null })
   const transient = { ok: false, error: 'network_error' } as never
 
-  it('a non-404 error leaves it hidden, then the next pass (sidebar visible again) probes once more and shows it', async () => {
-    let n = 0
-    sources = async () => (++n === 1 ? transient : later())
-    await mount('workspace')
-    expect(sourceSection()).toBeNull()
-    expect(api.uniworkListSources).toHaveBeenCalledTimes(1)
-    // no retry loop: more passes without a trigger never call again
-    await flush()
-    expect(api.uniworkListSources).toHaveBeenCalledTimes(1)
+  // the root reads the route for its rows; Gần đây only probes it
+  it.each(['workspace', 'recent'] as const)(
+    'a non-404 error leaves it hidden, then the next pass (sidebar visible again) asks once more and shows it (%s)',
+    async (view) => {
+      let n = 0
+      sources = async () => (++n === 1 ? transient : later())
+      await mount(view)
+      expect(sourceSection()).toBeNull()
+      expect(api.uniworkListSources).toHaveBeenCalledTimes(1)
+      // no retry loop: more passes without a trigger never call again
+      await flush()
+      expect(api.uniworkListSources).toHaveBeenCalledTimes(1)
 
-    await mount('workspace', 'vi', { sidebarIdle: true })
-    await mount('workspace', 'vi', { sidebarIdle: false })
-    expect(api.uniworkListSources).toHaveBeenCalledTimes(2)
-    expect(sourceSection()).not.toBeNull()
-  })
+      await mount(view, 'vi', { sidebarIdle: true })
+      await mount(view, 'vi', { sidebarIdle: false })
+      expect(api.uniworkListSources).toHaveBeenCalledTimes(2)
+      expect(sourceSection()).not.toBeNull()
+    },
+  )
 
-  it('a rejected probe retries the same way', async () => {
-    let n = 0
-    sources = async () => {
-      if (++n === 1) throw new Error('offline')
-      return later()
-    }
-    await mount('workspace')
-    expect(sourceSection()).toBeNull()
-    await mount('workspace', 'vi', { sidebarIdle: true })
-    await mount('workspace', 'vi', { sidebarIdle: false })
-    expect(sourceSection()).not.toBeNull()
-  })
+  it.each(['workspace', 'recent'] as const)(
+    'a rejected read retries the same way (%s)',
+    async (view) => {
+      let n = 0
+      sources = async () => {
+        if (++n === 1) throw new Error('offline')
+        return later()
+      }
+      await mount(view)
+      expect(sourceSection()).toBeNull()
+      await mount(view, 'vi', { sidebarIdle: true })
+      await mount(view, 'vi', { sidebarIdle: false })
+      expect(sourceSection()).not.toBeNull()
+    },
+  )
 
   it('a 404 is final: it is not probed again on the next pass', async () => {
     sources = async () => ({ ok: false, error: 'not_found' })

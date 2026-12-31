@@ -1148,6 +1148,10 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       const q = typeof input.q === 'string' ? input.q.trim().slice(0, 200) : ''
       if (q) params.set('q', q)
       if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.sort && ['updated', 'name', 'size', 'editor'].includes(input.sort)) {
+        params.set('sort', input.sort)
+        params.set('order', input.order === 'asc' ? 'asc' : 'desc')
+      }
       // the server's page is 50 by default and 100 at most (document_sources.go)
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))

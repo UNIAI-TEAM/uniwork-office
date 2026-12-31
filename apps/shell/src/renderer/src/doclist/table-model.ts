@@ -206,3 +206,16 @@ export function sortTableRows(
 ): DocumentsHomeTableRow[] {
   return sortRows(rows, sort, readColumn)
 }
+
+/**
+ * UNI-3045: two paged lists shown as one (web library-sort.ts mergeSorted): a row that sorts after
+ * `bound`, the other list's last loaded row, waits for that list's next page. No bound: all.
+ */
+export function rowsWithin(
+  rows: readonly DocumentsHomeTableRow[],
+  bound: DocumentsHomeTableRow | undefined,
+  sort: SortSpec,
+): DocumentsHomeTableRow[] {
+  if (!bound) return [...rows]
+  return rows.filter((row) => sortTableRows([bound, row], sort)[0] === row)
+}

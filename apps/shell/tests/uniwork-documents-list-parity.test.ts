@@ -219,17 +219,14 @@ describe('DocumentsHome source rows at the workspace root (UNI-1961 item 1)', ()
       (row) => row.dataset.docId ?? `source:${row.dataset.sourceId}`,
     )
 
-  it('the workspace root lists documents only: the source files live on the From elsewhere page (UNI-2047 F-14)', async () => {
+  it('the workspace root lists the source files with the documents, newest first, as the web (UNI-3045)', async () => {
     await renderHome()
-    // the only sources read is the sidebar's limit:1 probe (UNI-2047 sidebar); nothing is merged
-    expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual([
-      { workspaceId: 'ws-1', limit: 1 },
-    ])
-    expect(rowKeys()).toEqual(['doc-1', 'doc-2'])
+    expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual([{ workspaceId: 'ws-1' }])
+    expect(rowKeys()).toEqual(['source:src-1', 'doc-1', 'source:src-2', 'doc-2'])
     // folders stay cards above the table
     expect(host.querySelectorAll('.dh-folder-card')).toHaveLength(1)
-    // the documents count says what the table shows: no source row is counted
-    expect(host.querySelector('.dh-docs-section .dh-section-count')?.textContent).toBe('2')
+    // the documents count says what the table shows
+    expect(host.querySelector('.dh-docs-section .dh-section-count')?.textContent).toBe('4')
   })
 
   it('From elsewhere lists the source files newest first: no Access column, editor = owner', async () => {
@@ -344,7 +341,7 @@ describe('DocumentsHome source rows at the workspace root (UNI-1961 item 1)', ()
     expect(api.uniworkShelveDocument).not.toHaveBeenCalled()
   })
 
-  it('reads no sources at the root, inside a folder or in Recent (UNI-2047 F-14)', async () => {
+  it('reads no sources inside a folder or in Recent; a route that is not there leaves the root alone', async () => {
     api.uniworkListSources.mockResolvedValue({ ok: false, error: 'not_found' })
     await renderHome()
     expect(rowKeys()).toEqual(['doc-1', 'doc-2'])
@@ -357,10 +354,8 @@ describe('DocumentsHome source rows at the workspace root (UNI-1961 item 1)', ()
       sidebarSlot.querySelector<HTMLButtonElement>('.nav-item[data-nav="recent"]')!.click()
     })
     await flush()
-    // the sidebar's limit:1 probe is the only read (UNI-2047 sidebar), once for the workspace
-    expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual([
-      { workspaceId: 'ws-1', limit: 1 },
-    ])
+    // the root's own read is the only one
+    expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual([{ workspaceId: 'ws-1' }])
   })
 
   it('applies the home filters to source rows: type on the server, editor and date here', async () => {

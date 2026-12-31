@@ -625,16 +625,17 @@ describe('the filter bar on the shared list rules (UNI-2047 A3)', () => {
       expect(rowIds()).toEqual(expect.arrayContaining(['doc-a', 'doc-b', 'page-c']))
     })
 
-    it('lists no other-source file on the workspace root, whatever the pick (UNI-2047 F-14)', async () => {
+    it('lists the other-source files on the workspace root, under a file pick too (UNI-3045, as the web)', async () => {
       sources = [SOURCE]
       await mount('workspace')
-      // the only sources read is the sidebar's limit:1 probe (UNI-2047 sidebar); nothing is merged
-      const probe = [{ workspaceId: 'ws-1', limit: 1 }]
-      expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual(probe)
-      expect(host.textContent).not.toContain('Bảng giá.pdf')
+      expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual([{ workspaceId: 'ws-1' }])
+      expect(host.textContent).toContain('Bảng giá.pdf')
       await chip('pdf')
-      expect(api.uniworkListSources.mock.calls.map((c) => c[0])).toEqual(probe)
-      expect(host.textContent).not.toContain('Bảng giá.pdf')
+      expect(api.uniworkListSources).toHaveBeenLastCalledWith({
+        workspaceId: 'ws-1',
+        types: ['pdf'],
+      })
+      expect(host.textContent).toContain('Bảng giá.pdf')
     })
 
     it('keeps the other-source files under .pdf on From elsewhere, which offers no UniNote item', async () => {
