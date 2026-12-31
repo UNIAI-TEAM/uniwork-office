@@ -29,6 +29,7 @@ import {
 import { CliError, EXIT } from '../result'
 import { clipText } from '../preview'
 import { fromEmu, type ReadUnit } from '../length-units'
+import { chartData, type ChartData } from './chart-data'
 
 const EMU_PER_INCH = 914400
 /** Image/media ops that take bytes, with the (possibly nested) field each one reads. A local file path there is read for the caller. */
@@ -165,6 +166,8 @@ export interface ElementSummary {
   rows?: number
   cols?: number
   style?: { id: string; name: string | null; flags: string[] }
+  /** charts: title, category labels, series names and values */
+  chart?: ChartData
   children?: ElementSummary[]
 }
 
@@ -363,6 +366,9 @@ function summarizeElement(
       if (clipped) out.truncated = true
       break
     }
+    case 'chart':
+      out.chart = chartData(el.chart, full)
+      break
     case 'group':
       out.children = el.children.map((child) => summarizeElement(child, full, maxChars, links))
       break
