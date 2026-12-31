@@ -185,24 +185,50 @@ export function useAskUniAbout(): AskUniAbout | null {
 /** who is signed in, as last pushed; '' = nobody, undefined = not told yet */
 let account: string | undefined
 let accountEpoch = 0
+/** that account's organization; null = main says there is none now, undefined = none read yet */
+let org: string | null | undefined
 const epochListeners = new Set<() => void>()
 
+/** undefined = the status cannot say: the list was not read, or the session is not whole */
+function orgIn(status: AccountStatus): string | null | undefined {
+  if (status.org) return status.org.id
+  return status.state === 'signed-in' && !status.orgsError ? null : undefined
+}
+
 /**
- * The account status as main pushes it. When the account goes or another one comes, what a page
- * asked about is dropped, and the box that may have taken it starts over.
+ * The account status as main pushes it. Mind belongs to one organization of one account: when either
+ * goes or another one comes, what a page asked about is dropped, and the box that may have taken it
+ * starts over. A first organization only starts the box over, which had nothing to read before it.
  */
 export function noteAskUniAccount(status: AccountStatus): void {
   // the profile outlives a lost connection or a locked keystore: the same person, whatever the state
   const next = status.profile?.accountId ?? (status.loggedIn ? (status.email ?? '?') : '')
-  if (next === account) return
   const known = account
-  account = next
-  // naming somebody before anything was taken changes nobody
-  if (known !== undefined || next === '') {
-    setAbout(null)
-    accountEpoch += 1
+  const another = next !== known
+  if (another) {
+    account = next
+    org = undefined
   }
-  for (const l of epochListeners) l()
+  const was = org
+  const now = next ? orgIn(status) : undefined
+  if (now !== undefined) org = now
+  // naming somebody before anything was taken changes nobody
+  const left = another
+    ? known !== undefined || next === ''
+    : !!was && now !== undefined && now !== was
+  const arrived = !another && !was && !!now
+  if (left) setAbout(null)
+  if (left || arrived) {
+    accountEpoch += 1
+    readFlagsAnew()
+  }
+  if (another || left || arrived) for (const l of epochListeners) l()
+}
+
+/** the flag may differ there; a read already on its way was asked for the one before */
+function readFlagsAnew(): void {
+  const again = () => refreshAskUniFlags({ force: true })
+  void (flagInFlight ? flagInFlight.then(again) : again())
 }
 
 function accountCall(): (() => Promise<AccountStatus>) | undefined {
@@ -313,6 +339,7 @@ export function resetAskUniEntryForTests(): void {
   about = null
   account = undefined
   accountEpoch = 0
+  org = undefined
   accountRead = null
   readRound += 1
   flagState = { loaded: false, enabled: false }
