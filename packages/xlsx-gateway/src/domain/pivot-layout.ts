@@ -161,6 +161,8 @@ export interface ResolvedShowAsBase {
   readonly level: number
   readonly items: readonly string[]
   readonly visible: readonly number[]
+  /** visible member label -> its position in `visible` */
+  readonly visiblePositions: ReadonlyMap<string, number>
   readonly baseItemIndex: number | undefined
 }
 
@@ -424,12 +426,16 @@ export function buildPivotLayout(
     const labelRows = dataRows.filter(rowVisible)
     const hidden = hiddenByField.get(filter.field) ?? new Set<string>()
     const candidates = membersOfField(filter.field).filter((member) => !hidden.has(member))
+    const rowsByMember = new Map<string, (readonly PivotScalar[])[]>()
+    for (const row of labelRows) {
+      const member = dimValue(filter.field, row)
+      const group = rowsByMember.get(member)
+      if (group) group.push(row)
+      else rowsByMember.set(member, [row])
+    }
     const totals = candidates.map((member) => ({
       key: member,
-      total: aggregate(
-        labelRows.filter((row) => dimValue(filter.field, row) === member),
-        spec,
-      ),
+      total: aggregate(rowsByMember.get(member) ?? [], spec),
     }))
     const kept = allowedByValueFilter(filter, totals)
     for (const member of candidates) {
@@ -476,11 +482,13 @@ export function buildPivotLayout(
         throw new PivotLayoutError('baseItemMissing', { item: itemLabel, label })
       }
     }
+    const visible = items.flatMap((_, index) => (hidden.has(index) ? [] : [index]))
     spec.base = {
       axis,
       level,
       items,
-      visible: items.flatMap((_, index) => (hidden.has(index) ? [] : [index])),
+      visible,
+      visiblePositions: new Map(visible.map((index, position) => [items[index]!, position])),
       baseItemIndex,
     }
   }
@@ -547,19 +555,42 @@ export function buildPivotLayout(
     return hasNumber ? null : 0
   }
 
+  // "Show values as" cells share denominators, so each bucket is totalled once per value.
+  const bucketTotals = new Map(
+    valueSpecs.map((spec) => [spec, new Map<readonly unknown[], number | null>()]),
+  )
+  const aggregateBucket = (
+    prefix: readonly string[],
+    colPrefix: readonly string[],
+    spec: (typeof valueSpecs)[number],
+  ): number | null => {
+    const rows = bucketRows(prefix, colPrefix)
+    if (spec.showDataAs === undefined || rows.length === 0) return aggregate(rows, spec)
+    const totals = bucketTotals.get(spec)!
+    let total = totals.get(rows)
+    if (total === undefined) {
+      total = aggregate(rows, spec)
+      totals.set(rows, total)
+    }
+    return total
+  }
+
   // Running-total / rank accumulations per (value spec × group): the group is
   // every coordinate except the base-field level, so the cumulative restarts
   // for each new outer member of the base axis and each other-axis group —
   // Excel's reset rule.
-  const showAsAccumulations = new Map<string, { cum: number[]; values: (number | null)[] }>()
+  const showAsAccumulations = new Map<
+    string,
+    { cum: number[]; values: (number | null)[]; sorted?: number[] }
+  >()
   const axisAggregate = (
     spec: (typeof valueSpecs)[number],
     ownPrefix: readonly string[],
     otherPrefix: readonly string[],
   ): number | null =>
     spec.base?.axis === 'row'
-      ? aggregate(bucketRows(ownPrefix, otherPrefix), spec)
-      : aggregate(bucketRows(otherPrefix, ownPrefix), spec)
+      ? aggregateBucket(ownPrefix, otherPrefix, spec)
+      : aggregateBucket(otherPrefix, ownPrefix, spec)
 
   const applyShowDataAs = (
     value: number | null,
@@ -588,19 +619,19 @@ export function buildPivotLayout(
     const parentScope = (): readonly string[] => ownPrefix.slice(0, base!.level)
     switch (mode) {
       case 'percentOfTotal':
-        return ratio(aggregate(bucketRows([], []), spec))
+        return ratio(aggregateBucket([], [], spec))
       case 'percentOfRow':
-        return ratio(aggregate(bucketRows(prefix, []), spec))
+        return ratio(aggregateBucket(prefix, [], spec))
       case 'percentOfCol':
-        return ratio(aggregate(bucketRows([], colPrefix), spec))
+        return ratio(aggregateBucket([], colPrefix, spec))
       case 'percentOfParentRow':
-        return ratio(aggregate(bucketRows(prefix.slice(0, -1), colPrefix), spec))
+        return ratio(aggregateBucket(prefix.slice(0, -1), colPrefix, spec))
       case 'percentOfParentCol':
-        return ratio(aggregate(bucketRows(prefix, colPrefix.slice(0, -1)), spec))
+        return ratio(aggregateBucket(prefix, colPrefix.slice(0, -1), spec))
       case 'index': {
-        const grand = aggregate(bucketRows([], []), spec)
-        const rowTotal = aggregate(bucketRows(prefix, []), spec)
-        const colTotal = aggregate(bucketRows([], colPrefix), spec)
+        const grand = aggregateBucket([], [], spec)
+        const rowTotal = aggregateBucket(prefix, [], spec)
+        const colTotal = aggregateBucket([], colPrefix, spec)
         if (grand === null || rowTotal === null || colTotal === null) return null
         const denominator = rowTotal * colTotal
         return denominator === 0 ? null : (raw * grand) / denominator
@@ -638,8 +669,6 @@ export function buildPivotLayout(
       case 'rankAscending':
       case 'rankDescending': {
         if (!base || !ownFixed) return null
-        const ownIndex = base.items.indexOf(ownPrefix[base.level]!)
-        if (ownIndex < 0) return null
         const groupKey = JSON.stringify([
           valueSpecs.indexOf(spec),
           otherPrefix,
@@ -657,21 +686,31 @@ export function buildPivotLayout(
           acc = { cum, values }
           showAsAccumulations.set(groupKey, acc)
         }
-        const at = base.visible.indexOf(ownIndex)
-        if (at < 0) return null
+        const at = base.visiblePositions.get(ownPrefix[base.level]!)
+        if (at === undefined) return null
         if (mode === 'runTotal') return acc.cum[at] ?? null
         if (mode === 'percentOfRunningTotal') {
           const denominator = axisAggregate(spec, parentScope(), otherPrefix)
           return denominator === null || denominator === 0 ? null : acc.cum[at]! / denominator
         }
         // RANK.EQ-style ties: equal values share the smaller rank.
-        const better = acc.values.filter(
-          (value, index) =>
-            index !== at &&
-            value !== null &&
-            (mode === 'rankAscending' ? value < raw : value > raw),
-        ).length
-        return better + 1
+        const ascending = mode === 'rankAscending'
+        const isBetter = (value: number): boolean => (ascending ? value < raw : value > raw)
+        acc.sorted ??= acc.values
+          .filter((value): value is number => value !== null && !Number.isNaN(value))
+          .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+        const { sorted } = acc
+        // binary search for the edge of the better values
+        let low = 0
+        let high = sorted.length
+        while (low < high) {
+          const middle = (low + high) >> 1
+          if (isBetter(sorted[middle]!) === ascending) low = middle + 1
+          else high = middle
+        }
+        const own = acc.values[at]
+        const better = ascending ? low : sorted.length - low
+        return better + (own != null && isBetter(own) ? 0 : 1)
       }
     }
   }
@@ -679,16 +718,16 @@ export function buildPivotLayout(
   const valueCells = (prefix: readonly string[]): (number | null)[] => {
     if (colLevels === 0) {
       return valueSpecs.map((spec) =>
-        applyShowDataAs(aggregate(bucketRows(prefix, []), spec), spec, prefix, []),
+        applyShowDataAs(aggregateBucket(prefix, [], spec), spec, prefix, []),
       )
     }
     const spec = valueSpecs[0]
     if (!spec) throw new PivotLayoutError('needsValues')
     return [
       ...colLinePaths.map((colPrefix) =>
-        applyShowDataAs(aggregate(bucketRows(prefix, colPrefix), spec), spec, prefix, colPrefix),
+        applyShowDataAs(aggregateBucket(prefix, colPrefix, spec), spec, prefix, colPrefix),
       ),
-      applyShowDataAs(aggregate(bucketRows(prefix, []), spec), spec, prefix, []),
+      applyShowDataAs(aggregateBucket(prefix, [], spec), spec, prefix, []),
     ]
   }
 
