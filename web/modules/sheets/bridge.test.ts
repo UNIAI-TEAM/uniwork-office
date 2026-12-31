@@ -1562,6 +1562,8 @@ describe('FRAME-RO-01: capability flags, readOnly profile, and Escape (UNI-1876)
     expect(caps.print).toBe(false)
     expect(caps.exportPdf).toBe(false)
     expect(caps.exportHtml).toBe(false)
+    // the browser prints one dialog per request: an export is never split
+    expect(caps.splitExport).toBe(false)
     expect(sheetsHostGrants(undefined)).toMatchObject({
       print: false,
       exportPdf: false,

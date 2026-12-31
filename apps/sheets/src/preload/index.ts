@@ -72,7 +72,9 @@ import {
   MAX_CREATE_DOCUMENT_CONTENT_CHARS,
   MAX_CREATE_DOCUMENT_TITLE_CHARS,
   MAX_CSV_EXPORT_CHARS,
+  MAX_PDF_EXPORT_PARTS,
   MAX_PDF_TEMPLATE_CHARS,
+  MAX_PRINT_HTML_CHARS,
   MAX_SAVE_EDITS,
   MAX_SAVE_EDITS_TOTAL,
   MAX_SAVE_STRUCTURAL_OPS,
@@ -3315,7 +3317,7 @@ function isPdfExportRequest(request: unknown): boolean {
     request.fileName.length > 255 ||
     typeof request.html !== 'string' ||
     request.html.length === 0 ||
-    request.html.length > 20_000_000 ||
+    request.html.length > MAX_PRINT_HTML_CHARS ||
     typeof request.landscape !== 'boolean' ||
     !isPdfPageSize(request.pageSize) ||
     !isRecord(request.margins) ||
@@ -3341,7 +3343,25 @@ function isPdfExportRequest(request: unknown): boolean {
         !Number.isInteger(request.copies) ||
         request.copies < 1 ||
         request.copies > 999)) ||
-    (request.collate !== undefined && typeof request.collate !== 'boolean')
+    (request.collate !== undefined && typeof request.collate !== 'boolean') ||
+    (request.part !== undefined && !isPdfExportPart(request.part))
+  )
+}
+
+function isPdfExportPart(input: unknown): boolean {
+  return (
+    isRecord(input) &&
+    typeof input.id === 'string' &&
+    input.id.length > 0 &&
+    input.id.length <= 64 &&
+    typeof input.count === 'number' &&
+    Number.isInteger(input.count) &&
+    input.count >= 1 &&
+    input.count <= MAX_PDF_EXPORT_PARTS &&
+    typeof input.index === 'number' &&
+    Number.isInteger(input.index) &&
+    input.index >= 0 &&
+    input.index < input.count
   )
 }
 

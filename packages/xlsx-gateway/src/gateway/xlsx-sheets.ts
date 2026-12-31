@@ -524,7 +524,7 @@ export interface ParsedRelationship {
 
 export function parseRelationships(relsXml: string): ParsedRelationship[] {
   const entries: ParsedRelationship[] = []
-  for (const match of relsXml.matchAll(/<Relationship\b[^>]*?\/>/g)) {
+  for (const match of relsXml.matchAll(/<Relationship\b[^>]*>/g)) {
     const element = match[0]
     const type = readAttribute(element, 'Type')
     const target = readAttribute(element, 'Target')
@@ -641,7 +641,9 @@ export function definedNamesReferenceSheet(
 }
 
 export function readAttribute(elementXml: string, name: string): string | undefined {
-  return new RegExp(`(?:^|\\s)${escapeRegExp(name)}="([^"]*)"`).exec(elementXml)?.[1]
+  const value = `\\s*=\\s*(?:"([^"]*)"|'([^']*)')`
+  const match = new RegExp(`(?:^|\\s)${escapeRegExp(name)}${value}`).exec(elementXml)
+  return match?.[1] ?? match?.[2]
 }
 
 export function escapeRegExp(input: string): string {

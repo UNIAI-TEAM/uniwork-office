@@ -38,7 +38,13 @@ function parts(ref: string | null, box: string, tail = 'A3') {
   }
 }
 
-async function save(ops: StructuralOp[], ref = 'B2', vml = true, missing?: string) {
+async function save(
+  ops: StructuralOp[],
+  ref = 'B2',
+  vml = true,
+  missing?: string,
+  written: (xml: string, path: string) => string = (xml) => xml,
+) {
   const zip = new JSZip()
   zip.file(
     '[Content_Types].xml',
@@ -59,15 +65,18 @@ async function save(ops: StructuralOp[], ref = 'B2', vml = true, missing?: strin
   zip.file(
     'xl/worksheets/_rels/sheet1.xml.rels',
     `<Relationships xmlns="${relationships}">` +
-      `<Relationship Target="../comments7.xml" Id="n" Type="${office}/comments"/>` +
-      `<Relationship Type="http://schemas.microsoft.com/office/2017/10/relationships/threadedComment" Target="/${threads}" Id="t"/>` +
-      (vml
-        ? `<Relationship Id="v" Type="${office}/vmlDrawing" Target="../drawings/vmlDrawing3.vml"/>`
-        : '') +
+      written(
+        `<Relationship Target="../comments7.xml" Id="n" Type="${office}/comments"/>` +
+          `<Relationship Type="http://schemas.microsoft.com/office/2017/10/relationships/threadedComment" Target="/${threads}" Id="t"/>` +
+          (vml
+            ? `<Relationship Id="v" Type="${office}/vmlDrawing" Target="../drawings/vmlDrawing3.vml"/>`
+            : ''),
+        'rels',
+      ) +
       '</Relationships>',
   )
   for (const [path, xml] of Object.entries(parts(ref, shape(1, 1)))) {
-    if (path !== missing && (vml || path !== drawing)) zip.file(path, xml)
+    if (path !== missing && (vml || path !== drawing)) zip.file(path, written(xml, path))
   }
   zip.file('xl/comments1.xml', note('B2'))
   const saved = await applyCellEditsToXlsx(
@@ -121,6 +130,23 @@ describe('comments on a sheet whose cells move', () => {
     const read = await save([{ kind: 'insert-rows', index: 1, count: 1 }], 'B2', true, missing)
     expect(await read(sheet)).toContain('<c r="B3"><v>7</v></c>')
     expect(await read(threads)).toContain(thread('B3'))
+  })
+
+  it('finds them in a file that is written another way', async () => {
+    const quoted = (xml: string) =>
+      xml.replace(/(ref|ObjectType|Id|Type|Target)="([^"]*)"/g, "$1='$2'")
+    const read = await save(
+      [{ kind: 'insert-rows', index: 1, count: 1 }],
+      'B2',
+      true,
+      undefined,
+      (xml, path) =>
+        path === 'rels' ? quoted(xml).replaceAll('/>', '></Relationship>') : quoted(xml),
+    )
+    const refs = (xml: string) => [...xml.matchAll(/\sref=["'](\w+)["']/g)].map((match) => match[1])
+    expect(refs(await read(comments))).toEqual(['A1', 'B3', 'A4'])
+    expect(refs(await read(threads))).toEqual(['B3', 'B3'])
+    expect(await read(drawing)).toContain('<x:Row>2</x:Row><x:Column>1</x:Column>')
   })
 
   it('refuses to push a comment on an otherwise blank cell off the sheet', async () => {
