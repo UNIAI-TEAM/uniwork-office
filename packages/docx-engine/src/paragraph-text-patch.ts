@@ -93,20 +93,38 @@ function readSlices(content: string): Slice[] {
 }
 
 const CONTROL_EDGE = /<\/?w:sdtContent[\s>]/
+/**
+ * The edge of anything that holds or marks a stretch of text. Proofing marks are left out: they
+ * hold nothing of the user's, and the rebuild drops them.
+ */
+const RANGE_EDGE =
+  /<\/?w:(?:sdtContent|hyperlink|fldSimple|smartTag|customXml|dir|bdo|ins|del|moveFrom|moveTo)[\s/>]|<w:(?:bookmark|commentRange|perm|moveFromRange|moveToRange|customXmlInsRange|customXmlDelRange|customXmlMoveFromRange|customXmlMoveToRange)(?:Start|End)[\s/>]|<w:fldChar[\s/>]/
+/**
+ * The edges typed text cannot be placed at. At a bookmark, comment or permission marker it
+ * continues the text before it, as at a caret, and no text changes sides.
+ */
+const WRAPPER_EDGE =
+  /<\/?w:(?:sdtContent|hyperlink|fldSimple|smartTag|customXml)[\s/>]|<w:fldChar[\s/>]/
 
 /**
- * The model does not hold inline content controls, so it cannot say on which side of an
- * edge an insertion belongs.
+ * The model holds none of these edges, so it cannot say on which side of one an insertion
+ * belongs.
  */
-function atControlEdge(content: string, slices: Slice[], at: number, append: boolean): boolean {
+function atEdge(
+  content: string,
+  slices: Slice[],
+  at: number,
+  append: boolean,
+  edge: RegExp,
+): boolean {
   const t = slices[at]!.t!
   if (append) {
     const next = slices.find((s, i) => i > at && s.t)?.t
-    return CONTROL_EDGE.test(content.slice(t.to, next?.from ?? content.length))
+    return edge.test(content.slice(t.to, next?.from ?? content.length))
   }
   let from = 0
   for (let i = 0; i < at; i++) from = slices[i]!.t?.to ?? from
-  return CONTROL_EDGE.test(content.slice(from, t.from))
+  return edge.test(content.slice(from, t.from))
 }
 
 /**
@@ -131,10 +149,12 @@ export function patchParagraphText(
 
   const next = slices.map((s) => s.text)
   let runStart = 0
-  const hunks: Array<Hunk & { runStart: number; runEnd: number }> = []
+  const hunks: Array<Hunk & { runStart: number; runEnd: number; replaced: boolean }> = []
   for (const { before, after } of edits) {
     const found = textHunks(before, after)
     if (!found) return null
+    // one replacement can align as a deletion here and an insertion there
+    const replaced = found.some((h) => h.end > h.start) && found.some((h) => h.text)
     for (const h of found)
       hunks.push({
         start: runStart + h.start,
@@ -142,6 +162,7 @@ export function patchParagraphText(
         text: h.text,
         runStart,
         runEnd: runStart + before.length,
+        replaced,
       })
     runStart += before.length
   }
@@ -163,16 +184,18 @@ export function patchParagraphText(
       const append = hunk.start > hunk.runStart && ending !== -1
       const target = append ? ending : starting
       covered = target === -1 ? [] : [target]
-      const atEdge =
+      const onSliceEdge =
         target !== -1 &&
         (!append || hunk.start === slices[target]!.start + slices[target]!.text.length)
-      if (atEdge && atControlEdge(content, slices, target, append)) return null
+      const edge = hunk.replaced ? RANGE_EDGE : WRAPPER_EDGE
+      if (onSliceEdge && atEdge(content, slices, target, append, edge)) return null
     }
     if (covered.length === 0 || covered.some((i) => !slices[i]!.t)) return null
-    // one replacement must not pull text into or out of a content control
+    // new text written over an edge would pull text into or out of what the edge bounds
     const first = slices[covered[0]!]!.t!
     const last = slices[covered.at(-1)!]!.t!
-    if (CONTROL_EDGE.test(content.slice(first.to, last.from))) return null
+    if ((hunk.text ? RANGE_EDGE : CONTROL_EDGE).test(content.slice(first.to, last.from)))
+      return null
     covered.forEach((i, n) => {
       const from = Math.max(0, hunk.start - slices[i]!.start)
       const to = Math.min(slices[i]!.text.length, hunk.end - slices[i]!.start)

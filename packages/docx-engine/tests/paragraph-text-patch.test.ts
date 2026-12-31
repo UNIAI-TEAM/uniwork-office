@@ -91,4 +91,67 @@ describe('patchParagraphText', () => {
     expect(patched(content, ['abcdef', 'aXbcdef'])).toBe(content.replace('abc', 'aXbc'))
     expect(patched(content, ['abcdef', 'abcdeXf'])).toBe(content.replace('def', 'deXf'))
   })
+
+  const ab = (open: string, close: string) => run('A') + open + run('B') + close
+  const marks = (name: string) => [`<w:${name}Start w:id="1"/>`, `<w:${name}End w:id="1"/>`]
+  const fldChar = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`
+  const boundaries: Array<[string, string]> = [
+    ...[
+      'bookmark',
+      'commentRange',
+      'perm',
+      'moveFromRange',
+      'moveToRange',
+      'customXmlInsRange',
+      'customXmlDelRange',
+      'customXmlMoveFromRange',
+      'customXmlMoveToRange',
+    ].map((name): [string, string] => {
+      const [open, close] = marks(name)
+      return [name, ab(open!, close!)]
+    }),
+    ...['hyperlink', 'smartTag', 'customXml', 'dir', 'bdo', 'ins', 'moveTo'].map(
+      (name): [string, string] => [name, ab(`<w:${name} w:id="1">`, `</w:${name}>`)],
+    ),
+    ['fldSimple', ab('<w:fldSimple w:instr=" AUTHOR ">', '</w:fldSimple>')],
+    ['a complex field', ab(fldChar('separate'), fldChar('end'))],
+  ]
+
+  it.each(boundaries)('leaves a replacement across %s to a rebuild', (_, content) => {
+    expect(patched(content, ['AB', 'XY'])).toBeNull()
+  })
+
+  it.each(boundaries)('keeps a replacement inside %s on its side', (_, content) => {
+    expect(patched(content, ['AB', 'AY'])).toBe(content.replace('>B<', '>Y<'))
+  })
+
+  it('does not split a replacement into a deletion outside and an insertion at the edge', () => {
+    const [open, close] = marks('bookmark')
+    expect(patched(ab(open!, close!), ['AB', 'BX'])).toBeNull()
+    const word = run('see ') + open + run('cat') + close
+    expect(patched(word, ['see cat', 'see scab'])).toBeNull()
+  })
+
+  it('deletes across a marker without moving it', () => {
+    const [open, close] = marks('bookmark')
+    const content = run('ab') + open + run('cd') + close
+    expect(patched(content, ['abcd', 'ad'])).toBe(run('a') + open + run('d') + close)
+  })
+
+  it('continues the text before a marker when only typing', () => {
+    const [open, close] = marks('bookmark')
+    const heading = open + run('Title') + close
+    expect(patched(heading, ['Title', 'Titles'])).toBe(heading.replace('Title', 'Titles'))
+    expect(patched(run('ab') + heading, ['abTitle', 'abXTitle'])).toBe(run('abX') + heading)
+  })
+
+  it.each([
+    ['a hyperlink', `<w:hyperlink w:anchor="a">${run('cd')}</w:hyperlink>`],
+    ['a simple field', `<w:fldSimple w:instr=" AUTHOR ">${run('cd')}</w:fldSimple>`],
+    ['a field result', fldChar('separate') + run('cd') + fldChar('end')],
+    ['custom XML', `<w:customXml w:element="a">${run('cd')}</w:customXml>`],
+  ])('leaves typing at the edge of %s to a rebuild', (_, wrapped) => {
+    expect(patched(run('ab') + wrapped, ['abcd', 'abcdX'])).toBeNull()
+    expect(patched(wrapped + run('ab'), ['cdab', 'cdXab'])).toBeNull()
+  })
 })

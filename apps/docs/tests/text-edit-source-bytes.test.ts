@@ -140,3 +140,24 @@ it.each([
   expect(xml).toContain('oneX two')
   expect(xml).not.toContain('<w:sdt>')
 })
+
+const retype = (editor: Editor) => editor.view.dispatch(editor.state.tr.insertText('XY', 1, 3))
+
+it('a replacement across a bookmark start is not written in front of the bookmark', async () => {
+  const para =
+    '<w:p><w:r><w:t>A</w:t></w:r><w:bookmarkStart w:id="1" w:name="mark"/>' +
+    '<w:r><w:t>B</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>'
+  const xml = await edited(para, retype)
+  // the rebuild collapses a bookmark to a point at the start of the paragraph
+  expect(xml).toMatch(/<w:p><w:bookmarkStart [^>]*\/><w:bookmarkEnd [^>]*\/><w:r>/)
+  expect(xml).toContain('>XY</w:t>')
+})
+
+it('a rewritten bookmarked word is not left partly in front of its bookmark', async () => {
+  const para =
+    '<w:p><w:r><w:t xml:space="preserve">see </w:t></w:r><w:bookmarkStart w:id="1" w:name="mark"/>' +
+    '<w:r><w:t>cat</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>'
+  const xml = await edited(para, (e) => e.view.dispatch(e.state.tr.insertText('scab', 5, 8)))
+  expect(xml).toMatch(/<w:p><w:bookmarkStart [^>]*\/><w:bookmarkEnd [^>]*\/><w:r>/)
+  expect(xml).toContain('>see scab</w:t>')
+})
