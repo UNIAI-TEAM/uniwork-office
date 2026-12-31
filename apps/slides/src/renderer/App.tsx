@@ -148,6 +148,7 @@ import {
   rememberAiPanelOpen,
   UniAiMark,
   useAiSidebarEnabled,
+  ImageViewer,
 } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from './insert-presets'
 import { IconAiBeautify, IconAiFactCheck, IconAiImage } from './components/icons'
@@ -2686,7 +2687,20 @@ export function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [mediaPlay])
-  useEscOverlay(!!mediaPlay || !!drawKind || (viewMode === 'reading' && !uniwork.readOnly))
+  // Picture viewer overlay: the picture's right-click menu, closed on page switch/Escape
+  const [viewImage, setViewImage] = useState<{ sourceId: string; dataUrl: string } | null>(null)
+  useEffect(() => setViewImage(null), [current])
+  useEffect(() => {
+    if (!viewImage) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setViewImage(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [viewImage])
+  useEscOverlay(
+    !!mediaPlay || !!viewImage || !!drawKind || (viewMode === 'reading' && !uniwork.readOnly),
+  )
   const overlayOpen = useEscOverlayOpen()
 
   const startEditCell = useCallback((sourceId: string, row: number, col: number) => {
@@ -3438,6 +3452,7 @@ export function App() {
     openFormat,
     newComment,
     openChangeShape: (targetId, x, y) => setShapeGalleryAt({ targetId, x, y }),
+    openPictureViewer: (sourceId, dataUrl) => setViewImage({ sourceId, dataUrl }),
   }
 
   // Context menu items (context-menu-items.ts); the deps list covers all state the builder reads
@@ -4908,6 +4923,23 @@ export function App() {
           dataUrl={cutoutTarget.dataUrl}
           onApply={(png) => void applyCutout(png)}
           onCancel={() => setCutoutTarget(null)}
+        />
+      )}
+
+      {viewImage && (
+        <ImageViewer
+          src={viewImage.dataUrl}
+          lang={lang}
+          labels={{
+            zoomIn: t('appImageZoomIn'),
+            zoomOut: t('appImageZoomOut'),
+            actualSize: t('appImageActualSize'),
+            fitToWindow: t('appImageFitWindow'),
+            save: '',
+            close: t('appImageCloseEsc'),
+            closeName: t('appMediaCloseName'),
+          }}
+          onClose={() => setViewImage(null)}
         />
       )}
 

@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const it = {
+  appImageZoomIn: 'Ingrandisci',
+  appImageZoomOut: 'Riduci',
+  appImageActualSize: 'Dimensioni reali',
+  appImageFitWindow: 'Adatta alla finestra',
+  appImageCloseEsc: 'Chiudi (Esc)',
   redactMenuLabel: 'Nascondi la selezione all’IA',
   redactDialogDesc:
     'Il contenuto selezionato resta nel documento e nel file; il modello vede solo il segnaposto. Dai un nome perché sappia cosa rappresenta.',
@@ -220,6 +225,7 @@ export const it = {
   appCtxResetSlide: 'Reimposta diapositiva',
   appCtxSizePosition: 'Dimensioni e posizione…',
   appCtxSetDefaultShape: 'Imposta come forma predefinita',
+  appCtxViewPicture: 'Visualizza immagine',
   appCtxChangeShape: 'Cambia forma…',
   appCtxEditPoints: 'Modifica punti',
   appCtxGroup: 'Raggruppa',

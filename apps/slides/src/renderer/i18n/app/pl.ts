@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const pl = {
+  appImageZoomIn: 'Powiększ',
+  appImageZoomOut: 'Pomniejsz',
+  appImageActualSize: 'Rzeczywisty rozmiar',
+  appImageFitWindow: 'Dopasuj do okna',
+  appImageCloseEsc: 'Zamknij (Esc)',
   redactMenuLabel: 'Ukryj zaznaczenie przed AI',
   redactDialogDesc:
     'Zaznaczona zawartość zostaje w dokumencie i w pliku; model widzi tylko symbol. Nadaj mu nazwę, by wiedział, co oznacza.',
@@ -217,6 +222,7 @@ export const pl = {
   appCtxResetSlide: 'Resetuj slajd',
   appCtxSizePosition: 'Rozmiar i położenie…',
   appCtxSetDefaultShape: 'Ustaw jako kształt domyślny',
+  appCtxViewPicture: 'Wyświetl obraz',
   appCtxChangeShape: 'Zmień kształt…',
   appCtxEditPoints: 'Edytuj punkty',
   appCtxGroup: 'Grupuj',

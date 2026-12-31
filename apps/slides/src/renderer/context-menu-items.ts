@@ -309,6 +309,12 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
   const cell = ctxMenu.cell
   // Group: multi-select and all are text/shape/picture
   const canGroup = !!slide && !!arrangeActions.groupableSelection(slide.nodes, selectedIds)
+  // a picture the viewer can show: one with image data of its own, that is not a media poster
+  // frame (those play)
+  const viewablePicture =
+    node?.type === 'picture' && node.dataUrl && !node.media
+      ? { sourceId: node.sourceId, dataUrl: node.dataUrl }
+      : null
   // Ungroup: single selection and it's a group
   const canUngroup = single && node?.type === 'group'
   const canRegroup =
@@ -557,6 +563,15 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
             label: t('ribbonReplacePicture'),
             onClick: () => void pictureEditActions.replacePicture(ctx),
           } as CtxItem,
+          ...(viewablePicture
+            ? [
+                {
+                  label: t('appCtxViewPicture'),
+                  onClick: () =>
+                    ctx.openPictureViewer(viewablePicture.sourceId, viewablePicture.dataUrl),
+                } as CtxItem,
+              ]
+            : []),
           {
             label: t('appCtxCropPicture'),
             onClick: () => pictureEditActions.startCrop(ctx),
