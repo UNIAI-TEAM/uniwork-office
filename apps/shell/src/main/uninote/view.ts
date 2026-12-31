@@ -48,8 +48,8 @@ export interface NoteHost {
   drop(wcId: number): void
   retitle(wcId: number, title: string): void
   goToDocuments(workspaceId: string, folderId?: string): void
-  /** true when Mind can be asked about a document in this build and account */
-  canAskMind(): Promise<boolean>
+  /** true when Mind can be asked about a document of this workspace, in this build and account */
+  canAskMind(workspaceId: string): Promise<boolean>
   /** opens Mind with this page as what the question is about */
   askMind(about: { workspaceId: string; documentId: string; title: string }): void
   /** null when the stars could not be read */
@@ -400,7 +400,7 @@ export async function openNativeNote(
     const restore = offerDraft ? draft : undefined
     offerDraft = false
     retitle(restore?.title ?? note.title)
-    const mind = await host.canAskMind().catch(() => false)
+    const mind = await host.canAskMind(ref.workspaceId).catch(() => false)
     return {
       note,
       mind,

@@ -95,8 +95,11 @@ function AskUniV2Gate({
   // the document a page asked about: Mind moves to its workspace, then takes it as the chip
   const about = useAskUniAbout()
   const reachable = !!about && workspaces.some((w) => w.id === about.workspaceId)
+  // asked from a page of a workspace this account is not in: it is said, and no chip is taken
+  const [refused, setRefused] = useState(false)
   useEffect(() => {
     if (!about || !ctx) return
+    setRefused(!reachable)
     if (reachable) setPickedWorkspace(about.workspaceId)
     else consumeAskUniAbout()
   }, [about, ctx, reachable])
@@ -113,9 +116,14 @@ function AskUniV2Gate({
       <AskUniPanel
         pendingFocus={pendingFocus}
         onPendingFocusConsumed={consumeAskUniAbout}
+        notice={refused ? t('askUniErrForbidden') : undefined}
+        onNoticeDone={() => setRefused(false)}
         workspaceId={workspaceId}
         workspaces={workspaces}
-        onWorkspaceChange={setPickedWorkspace}
+        onWorkspaceChange={(id) => {
+          setRefused(false)
+          setPickedWorkspace(id)
+        }}
         visible={visible}
         userName={userName}
         below={below}

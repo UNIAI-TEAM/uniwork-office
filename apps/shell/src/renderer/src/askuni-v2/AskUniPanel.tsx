@@ -74,6 +74,8 @@ export function AskUniPanel({
   visible = true,
   pendingFocus,
   onPendingFocusConsumed,
+  notice,
+  onNoticeDone,
   userName = '',
   below,
 }: {
@@ -85,6 +87,10 @@ export function AskUniPanel({
   /** a focus an entry point wants on the next question: a UniWork page's "Hỏi Mind" */
   pendingFocus?: { kind: AskUniFocusKind; id: string; label?: string }
   onPendingFocusConsumed?: () => void
+  /** why what an entry point asked for is not in the box */
+  notice?: string
+  /** something else has been asked since */
+  onNoticeDone?: () => void
   /** who the opening screen greets; '' = the greeting is left out */
   userName?: string
   /** what the host puts under the box on the opening screen (the recent files) */
@@ -96,7 +102,14 @@ export function AskUniPanel({
   const conversations = useAskUniConversations(workspaceId, refreshKey)
   const selection = useAskModelSelection(workspaceId)
 
+  // what each conversation's last question was sent with, so that "again" sends it the same way
+  const sent = useRef(new Map<string, AskUniComposerInput>())
+  const unnamed = useRef<AskUniComposerInput | null>(null)
+  const [chips, setChips] = useState(false)
+
   const onConversation = useCallback((id: string) => {
+    if (unnamed.current) sent.current.set(id, unnamed.current)
+    unnamed.current = null
     setConversationId(id)
     setRefreshKey((k) => k + 1)
   }, [])
@@ -127,15 +140,25 @@ export function AskUniPanel({
   }, [])
 
   const locale = lang === 'vi' ? 'vi' : 'en'
-  const ask = (input: AskUniComposerInput, conversation: string | null) =>
-    stream.ask({
+  const ask = (input: AskUniComposerInput, conversation: string | null) => {
+    onNoticeDone?.()
+    if (conversation) sent.current.set(conversation, input)
+    else unnamed.current = input
+    return stream.ask({
       ...input,
       conversationId: conversation ?? undefined,
       ...(selection.model ? { model: selection.model } : {}),
       ...(selection.effort ? { effort: selection.effort } : {}),
     })
+  }
+  /** unknown for an older conversation: its page and mentions are not stored with the messages */
+  const asAsked = (question: string): AskUniComposerInput | undefined => {
+    const input = conversationId ? sent.current.get(conversationId) : unnamed.current
+    return input?.question === question ? input : undefined
+  }
 
   const open = (id: string | null) => {
+    unnamed.current = null
     stream.reset()
     setConversationId(id)
   }
@@ -178,11 +201,20 @@ export function AskUniPanel({
             userName={userName}
             loadMessages={loadMessages}
             stream={stream}
-            onRegenerate={(question) => ask({ question, locale }, conversationId)}
+            canRegenerate={(question) => asAsked(question) !== undefined}
+            onRegenerate={(question) => {
+              const input = asAsked(question)
+              if (input) void ask(input, conversationId)
+            }}
           />
         )}
       </div>
       <div className="askuni2-ask">
+        {notice ? (
+          <p className="askuni2-notice" role="alert">
+            {notice}
+          </p>
+        ) : null}
         {opening ? (
           <p className="askuni2-band">
             <UniAiMark size={16} />
@@ -199,6 +231,7 @@ export function AskUniPanel({
           selection={selection}
           pendingFocus={pendingFocus}
           onPendingFocusConsumed={onPendingFocusConsumed}
+          onChips={setChips}
           onSend={(input) => ask(input, conversationId)}
           onStop={stream.stop}
         />
@@ -206,7 +239,8 @@ export function AskUniPanel({
       {opening ? (
         <div className="askuni2-under">
           <p className="askuni2-disclaimer">{t('askUniDisclaimer')}</p>
-          <Suggestions onAsk={(question) => ask({ question, locale }, null)} />
+          {/* a suggestion is sent on its own: it would leave behind what is in the box */}
+          {chips ? null : <Suggestions onAsk={(question) => ask({ question, locale }, null)} />}
           {below}
         </div>
       ) : null}

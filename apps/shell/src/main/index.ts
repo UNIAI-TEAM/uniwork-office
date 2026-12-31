@@ -6534,7 +6534,7 @@ function noteHost(): NoteHost {
         folderId,
       })
     },
-    canAskMind: () => uniworkDocs?.mindAvailable() ?? Promise.resolve(false),
+    canAskMind: (workspaceId) => uniworkDocs?.mindAvailable(workspaceId) ?? Promise.resolve(false),
     askMind: (about) => {
       revealShellWindow()
       tabManager?.openHomeTab()

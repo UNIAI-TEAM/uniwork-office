@@ -353,6 +353,24 @@ describe('Ask UNI v2 entry points', () => {
     })
   })
 
+  describe('a page Mind cannot be asked about', () => {
+    it('says so, and takes no chip for it', async () => {
+      await mountHost()
+      await act(async () =>
+        requestAskUniAbout({ workspaceId: 'ws-elsewhere', documentId: 'd9', title: 'Plan' }),
+      )
+      await flush()
+      expect(mocks.panelProps.current!['notice']).toBe(en.askUniErrForbidden)
+      expect(mocks.panelProps.current!['pendingFocus']).toBeUndefined()
+      // a page that can be asked about takes the words away
+      await act(async () =>
+        requestAskUniAbout({ workspaceId: WS_A.id, documentId: 'd1', title: 'Mine' }),
+      )
+      await flush()
+      expect(mocks.panelProps.current!['notice']).toBeUndefined()
+    })
+  })
+
   describe('a change of account', () => {
     const signedIn = (accountId: string, state = 'signed-in') =>
       ({ loggedIn: true, state, profile: { accountId } }) as never

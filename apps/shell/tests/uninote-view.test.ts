@@ -214,6 +214,12 @@ describe('what a page asks of the shell', () => {
     expect(host.open).toHaveBeenCalledTimes(1)
   })
 
+  it('asks whether Mind can take a page of this workspace', async () => {
+    const { host, wc } = await openPage()
+    await wc.handled.get('note:load')!({ senderFrame: wc.mainFrame })
+    expect(host.canAskMind).toHaveBeenCalledWith('ws1')
+  })
+
   it('takes the title the person types', async () => {
     const { host, wc } = await openPage()
     wc.say('note:dirty', true, draft)
