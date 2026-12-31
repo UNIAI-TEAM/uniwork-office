@@ -339,6 +339,19 @@ describe('pictures on their way', () => {
     await vi.waitFor(() => expect(bridge.save).toHaveBeenCalledTimes(1), { timeout: 3000 })
   })
 
+  it('saves the words but does not let the page be left while a picture has failed', async () => {
+    let leave: () => Promise<boolean> = async () => true
+    const onFlush = (fn: typeof leave) => ((leave = fn), () => {})
+    const { ui, bridge } = await start({ onFlush })
+    ui.editor().onPendingUploadsChange({ uploading: 0, failed: 1 })
+    ui.editor().onChange(body)
+    expect(await leave()).toBe(false)
+    expect(bridge.save).toHaveBeenCalledTimes(1)
+    // the person drops the picture on the page: nothing is held back any more
+    ui.editor().onPendingUploadsChange({ uploading: 0, failed: 0 })
+    expect(await leave()).toBe(true)
+  })
+
   it('saves the text around a picture that failed and still calls the page unsaved', async () => {
     const { ui, bridge } = await start()
     ui.editor().onPendingUploadsChange({ uploading: 0, failed: 1 })

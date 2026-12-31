@@ -231,7 +231,8 @@ function Note({
   async function saveForLeaving() {
     const s = local.current
     for (;;) {
-      if (s.sequence === s.saved && !s.uploading) return true
+      // a picture that failed is only on this page (with its own try again and drop): stay
+      if (s.sequence === s.saved && !s.uploading) return !s.unlanded
       if (s.blocked || !s.allowed) return false
       if (s.writing || s.uploading) await new Promise((r) => setTimeout(r, 100))
       else {
