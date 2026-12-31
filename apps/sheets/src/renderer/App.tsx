@@ -474,6 +474,7 @@ import { installRichTextBidiFix } from './rich-text-bidi-fix'
 import { installRtlTextDirectionFix } from './rtl-text-fix'
 import { installRtlGridMirror } from './rtl-grid-mirror'
 import { installGridlinePrecision } from './gridline-precision'
+import { installExcelSelectionBorder } from './selection-border'
 import { installDeferredVerticalThumb } from './vertical-thumb-scroll'
 import { installVertAlignRender } from './vert-align-render'
 import { installMultiRowAutofit } from './autofit-multi-row'
@@ -2822,6 +2823,8 @@ export function App({
     // Excel's context reading order instead of always rendering ltr.
     installRtlTextDirectionFix()
     installGridlinePrecision()
+    // Excel's two-pixel selection outline
+    installExcelSelectionBorder()
     // sheetView rightToLeft="1": mirror the grid geometry (column A on the
     // right, headers on the right) while keeping logical indices.
     installRtlGridMirror()
