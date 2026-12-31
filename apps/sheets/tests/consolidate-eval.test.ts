@@ -19,6 +19,8 @@ const sources: Record<string, readonly SourceRow[]> = {
     ['East', 'n/a'],
     ['West', null],
     ['Dock', 0],
+    ['Huge', 1e307],
+    ['Huge', 0],
   ],
   Q2: [
     ['North', null],
@@ -36,6 +38,7 @@ const expected = [
   { label: 'East', sum: 9, count: 3, average: 4.5 }, // repeated in Q1, once as text
   { label: 'West', sum: 0, count: 0, average: 0 }, // only a blank cell
   { label: 'Dock', sum: -8, count: 2, average: -4 }, // zero is a value
+  { label: 'Huge', sum: 1e307, count: 2, average: 5e306 },
   { label: 'Lake', sum: 7, count: 1, average: 7 }, // missing from Q1
 ]
 
