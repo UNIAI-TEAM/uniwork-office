@@ -178,3 +178,41 @@ it('a toggled checkbox control saves its state with the glyph', async () => {
   expect(xml).toContain('<w14:checked w14:val="1"/>')
   expect(reread!.content![0].content![0].text).toBe('☒')
 })
+
+const dropdown =
+  '<w:sdt><w:sdtPr><w:id w:val="101"/><w:dropDownList><w:listItem w:value="Basic"/></w:dropDownList>' +
+  '</w:sdtPr><w:sdtContent><w:r><w:t>Basic</w:t></w:r></w:sdtContent></w:sdt>'
+const form = `<w:p><w:r><w:t xml:space="preserve">Grant </w:t></w:r>${dropdown}</w:p>`
+const block = (inner: string) =>
+  `<w:sdt><w:sdtPr><w:id w:val="900"/></w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`
+const plain = '<w:p><w:r><w:t>Other</w:t></w:r></w:p>'
+
+it.each([
+  ['the only paragraph', block(form), 1],
+  ['the first paragraph', block(form + plain), 1],
+  ['the last paragraph', block(plain + form), 8],
+])(
+  'a dropdown in %s of a block control survives bolding another word',
+  async (_name, body, from) => {
+    const xml = await edited(body, (e) =>
+      e.view.dispatch(e.state.tr.addMark(from, from + 5, e.schema.marks.bold.create())),
+    )
+    expect(xml).toContain('<w:b/>')
+    expect(xml).toMatch(/<w:dropDownList>.*<w:sdtContent><w:r><w:t[^>]*>Basic<\/w:t>/)
+    expect(xml).toContain('<w:id w:val="900"/>')
+    expect(xml.match(/<w:sdt>/g)).toHaveLength(2)
+  },
+)
+
+it('a control nested in an inline control survives bolding another word', async () => {
+  const outer =
+    '<w:sdt><w:sdtPr><w:id w:val="102"/></w:sdtPr><w:sdtContent>' +
+    `<w:r><w:t xml:space="preserve">type: </w:t></w:r>${dropdown}</w:sdtContent></w:sdt>`
+  const xml = await edited(
+    `<w:p><w:r><w:t xml:space="preserve">Grant </w:t></w:r>${outer}</w:p>`,
+    (e) => e.view.dispatch(e.state.tr.addMark(1, 6, e.schema.marks.bold.create())),
+  )
+  expect(xml).toContain('<w:b/>')
+  expect(xml).toMatch(/<w:id w:val="102"\/>.*type: <\/w:t><\/w:r><w:sdt><w:sdtPr><w:id w:val="101"/)
+  expect(xml.match(/<\/w:sdtContent><\/w:sdt>/g)).toHaveLength(2)
+})

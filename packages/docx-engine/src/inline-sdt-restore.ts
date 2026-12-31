@@ -24,6 +24,8 @@ interface LostControl {
   props: string
   /** plain text inside the control */
   text: string
+  /** the original bytes inside the control, which may hold further controls */
+  content: string
   /** plain-text offset of the control's start in the original paragraph */
   offset: number
   /** w:id of the control, '' when it has none */
@@ -93,6 +95,7 @@ function inlineControls(pXml: string): LostControl[] {
     out.push({
       props: props + endProps,
       text,
+      content,
       offset,
       id: (props.match(/<w:id\s+w:val="(-?\d+)"/) ?? ['', ''])[1]!,
       before: all.charAt(offset - 1),
@@ -205,9 +208,12 @@ function wrap(pXml: string, ctl: LostControl, from: number, to: number): string 
       startIdx = k.end
   }
   const endIdx = from === to ? startIdx : right.index
-  const inner = xml.slice(startIdx, endIdx)
+  let inner = xml.slice(startIdx, endIdx)
   // the cut may fall between a field's begin and end: a control holding half a field is corrupt
   if (!fieldCharsBalanced(inner)) return null
+  // the controls nested in this one go back inside it
+  const nested = restoreParagraphControls(`<w:p>${ctl.content}</w:p>`, `<w:p>${inner}</w:p>`)
+  inner = nested.slice('<w:p>'.length, -'</w:p>'.length)
   const shell = `<w:sdt>${ctl.props}<w:sdtContent>${inner}</w:sdtContent></w:sdt>`
   return (
     xml.slice(0, startIdx) +
@@ -261,9 +267,30 @@ export function restoreParagraphControls(originalXml: string, newXml: string): s
 }
 
 /**
- * Every top-level paragraph written again from the model gets back the inline
- * controls its original xml held. Only a paragraph that maps to exactly one
- * written paragraph is touched (an edit that split it leaves no single home).
+ * Where the one paragraph of a block sits, inside whatever content controls
+ * wrap it; null when the slice holds several paragraphs, or a table
+ */
+function loneParagraph(xml: string): { start: number; end: number } | null {
+  let depth = 0
+  let start = -1
+  let found: { start: number; end: number } | null = null
+  for (const m of xml.matchAll(/<(\/?)w:p(?=[\s/>])[^>]*?(\/?)>/g)) {
+    if (m[1]) {
+      if (--depth !== 0) continue
+      if (found) return null
+      found = { start, end: m.index + m[0].length }
+    } else if (!m[2] && depth++ === 0) start = m.index
+  }
+  if (!found) return null
+  const around = xml.slice(0, found.start) + xml.slice(found.end)
+  return /<w:tbl[\s>]/.test(around) ? null : found
+}
+
+/**
+ * Every paragraph written again from the model gets back the inline controls
+ * its original xml held, also one inside a block-level control. Only a
+ * paragraph that maps to exactly one written paragraph is touched (an edit
+ * that split it leaves no single home).
  */
 export function restoreLostInlineControls(
   parts: string[],
@@ -279,11 +306,17 @@ export function restoreLostInlineControls(
   for (const [index, homes] of byIndex) {
     if (homes.length !== 1) continue
     const el = elements[index]
-    if (!el || el.name !== 'w:p') continue
+    if (!el || (el.name !== 'w:p' && el.name !== 'w:sdt')) continue
     const part = homes[0]!
     const xml = parts[part]!
-    if (!/^<w:p[\s>]/.test(xml) || !xml.endsWith('</w:p>')) continue
     const original = documentXml.slice(el.start, el.end)
-    parts[part] = restoreParagraphControls(original, xml)
+    const was = loneParagraph(original)
+    const now = loneParagraph(xml)
+    if (!was || !now) continue
+    const restored = restoreParagraphControls(
+      original.slice(was.start, was.end),
+      xml.slice(now.start, now.end),
+    )
+    parts[part] = xml.slice(0, now.start) + restored + xml.slice(now.end)
   }
 }
