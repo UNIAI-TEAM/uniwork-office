@@ -277,6 +277,42 @@ describe("why a page is read only, in the web's strips", () => {
     expect(editHere).toHaveBeenCalledTimes(1)
   })
 
+  // what arrives replaces the editor, so nothing may be taken in until it has
+  it.each([
+    ['arrives', true],
+    ['fails', false],
+  ])('stays read only while the page is read again, until the read %s', async (_, ok) => {
+    let lock: (held: boolean, holder?: unknown) => void = () => {}
+    const onLock = (fn: typeof lock) => ((lock = fn), () => {})
+    let answer: (value: unknown) => void = () => {}
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        note,
+        editable: false,
+        holder: { kind: 'self' },
+        language: 'vi',
+        dark: false,
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const { ui, bridge } = await start({ load, onLock, editHere: vi.fn(async () => true) })
+    ui.press('editHere')
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+    lock(true, null)
+    await new Promise((r) => setTimeout(r, 50))
+    ui.type('[data-title]', 'Typed')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(ui.editor().editable).toBe(false)
+    expect(bridge.dirty).not.toHaveBeenCalledWith(true, expect.anything())
+    answer(
+      ok
+        ? { ok: true, note, editable: true, language: 'vi', dark: false }
+        : { ok: false, error: 'server_error' },
+    )
+    await vi.waitFor(() => expect(ui.editor().editable).toBe(true))
+  })
+
   // taking the page back must not put the server's text over work nobody saved
   it('keeps a restored draft when the page is taken back, and saves it', async () => {
     const load = vi

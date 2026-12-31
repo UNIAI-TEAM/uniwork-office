@@ -125,7 +125,10 @@ function Note({
   const labels = language === 'vi' ? vi : en
   const stale = !!draft && draft.revision !== initial.revision
   const [title, setTitle] = useState(draft?.title ?? initial.title),
-    [editable, setEditable] = useState(initialEditable && !stale)
+    [granted, setEditable] = useState(initialEditable && !stale),
+    [reading, setReading] = useState(false)
+  // what a read brings replaces this editor, so nothing is taken in while one is on its way
+  const editable = granted && !reading
   const [status, setStatus] = useState(
       stale ? 'conflict' : draft ? (initialEditable ? 'pending' : 'lock') : 'saved',
     ),
@@ -301,6 +304,14 @@ function Note({
       onRetry={editable ? () => void flush() : undefined}
     />
   )
+  const readAgain = async () => {
+    setReading(true)
+    try {
+      await reload()
+    } finally {
+      setReading(false)
+    }
+  }
   // may not edit at all, or may but somebody (or my other window) holds the page
   const mayNotEdit = initial.editable === false
   const takeBack = async () => {
@@ -308,7 +319,7 @@ function Note({
       if (!(await bridge.editHere())) return
       const s = local.current
       // only a page with nothing of its own is read again
-      if (s.sequence === s.saved && !s.unlanded) return await reload()
+      if (s.sequence === s.saved && !s.unlanded) return await readAgain()
       // Work nobody saved stays in this editor. The save carries the revision it was written
       // on, so a page that moved meanwhile answers with the conflict flow.
       s.held = true
@@ -374,7 +385,7 @@ function Note({
               {labels[status]}
               <button
                 onClick={() => {
-                  if (!dirty || window.confirm(labels.discard)) reload()
+                  if (!dirty || window.confirm(labels.discard)) void readAgain()
                 }}
               >
                 {labels.reload}
@@ -477,7 +488,7 @@ function Note({
               mine={local.current.revision}
               theirs={serverRevision}
               close={() => setReviewConflict(false)}
-              reload={reload}
+              reload={readAgain}
               keep={(revision) => {
                 const s = local.current
                 setReviewConflict(false)

@@ -136,6 +136,7 @@ export async function openUniNote(bridge: Record<string, unknown>) {
       (
         win as unknown as {
           pageEditor: {
+            editable: boolean
             onChange(content: unknown): void
             onPendingUploadsChange(pending: { uploading: number; failed: number }): void
           }
