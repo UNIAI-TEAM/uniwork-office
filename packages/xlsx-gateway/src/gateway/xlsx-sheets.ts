@@ -478,10 +478,7 @@ export function addWorksheetOverride(contentTypesXml: string, partPath: string):
 /// drawings, charts, comments, tables). Parts covered by a Default extension
 /// mapping have no Override; the call is a no-op for them.
 export function removePartOverride(contentTypesXml: string, partPath: string): string {
-  return contentTypesXml.replace(
-    new RegExp(`<Override\\b[^>]*PartName="/${escapeRegExp(partPath)}"[^>]*/>\\s*`),
-    '',
-  )
+  return removeElement(contentTypesXml, 'Override', 'PartName', `/${partPath}`)
 }
 
 export function addWorksheetRelationship(
@@ -497,10 +494,26 @@ export function addWorksheetRelationship(
 }
 
 export function removeRelationshipById(relationshipsXml: string, relationshipId: string): string {
-  return relationshipsXml.replace(
-    new RegExp(`<Relationship\\b[^>]*\\bId="${escapeRegExp(relationshipId)}"[^>]*/>\\s*`),
-    '',
+  return removeElement(relationshipsXml, 'Relationship', 'Id', relationshipId)
+}
+
+/// Drops the first childless `element` whose attribute has this value, in
+/// either quoting and closed by `/>` or by an end tag.
+export function removeElement(
+  xml: string,
+  element: string,
+  attribute: string,
+  value: string,
+): string {
+  const pattern = new RegExp(
+    `<${element}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>(?:(?<!/>)\\s*</${element}\\s*>)?\\s*`,
+    'g',
   )
+  for (const match of xml.matchAll(pattern)) {
+    if (readAttribute(match[0], attribute) !== value) continue
+    return xml.slice(0, match.index) + xml.slice(match.index + match[0].length)
+  }
+  return xml
 }
 
 /// Relationship types whose targets never block a sheet removal: hyperlink

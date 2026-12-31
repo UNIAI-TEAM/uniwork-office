@@ -1097,15 +1097,46 @@ describe('structural save integration', () => {
     expect(drawing).toContain('<xdr:row>6</xdr:row><xdr:rowOff>50</xdr:rowOff>')
   })
 
-  it('drops the single-quoted tablePart of a table that is deleted whole', async () => {
+  it.each([
+    ['in single quotes', (xml: string) => xml.replaceAll('"', "'")],
+    ['with spaces around =', (xml: string) => xml.replaceAll('="', " = '").replaceAll('"', "'")],
+    [
+      'with an end tag',
+      (xml: string) =>
+        xml.replace(/<(tablePart|Relationship|Override)\b([^>]*)\/>/g, '<$1$2></$1>'),
+    ],
+  ])('leaves nothing of a table that is deleted whole, written %s', async (_how, rewrite) => {
+    const zip = await JSZip.loadAsync(await buildAnchoredFixture())
+    const paths = [
+      'xl/worksheets/sheet1.xml',
+      'xl/worksheets/_rels/sheet1.xml.rels',
+      '[Content_Types].xml',
+    ]
+    for (const path of paths) {
+      let xml = await zip.file(path)!.async('text')
+      if (path === '[Content_Types].xml')
+        xml = xml.replace(
+          '</Types>',
+          '<Override PartName="/xl/tables/table1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/></Types>',
+        )
+      const declaration = /^<\?xml[^>]*\?>/.exec(xml)?.[0] ?? ''
+      zip.file(path, declaration + rewrite(xml.slice(declaration.length)), { createFolders: false })
+    }
     const mutation = await applyCellEditsToXlsx(
-      await buildSingleQuotedFixture(),
+      await zip.generateAsync({ type: 'nodebuffer' }),
       [],
       [{ sheetName: SHEET, ops: [{ kind: 'remove-cols', index: 0, count: 2 }] }],
     )
-    const zip = await JSZip.loadAsync(mutation.buffer)
-    expect(zip.file('xl/tables/table1.xml')).toBeNull()
-    expect(await zip.file('xl/worksheets/sheet1.xml')!.async('text')).not.toContain('tablePart')
+    const saved = await JSZip.loadAsync(mutation.buffer)
+    expect(saved.file('xl/tables/table1.xml')).toBeNull()
+    for (const path of paths) {
+      const xml = await saved.file(path)!.async('text')
+      expect(xml).not.toMatch(/tablePart|table1\.xml/)
+    }
+    expect(await saved.file(paths[1]!)!.async('text')).toContain('drawing1.xml')
+  })
+
+  it('counts the table parts that are left', () => {
     const two = "<tableParts count='2'><tablePart r:id='a'/><tablePart r:id='b'/></tableParts>"
     expect(removeTablePart(two, 'a')).toBe(
       `<tableParts count="1"><tablePart r:id='b'/></tableParts>`,

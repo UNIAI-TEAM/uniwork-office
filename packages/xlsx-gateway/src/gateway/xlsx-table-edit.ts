@@ -3,7 +3,7 @@ import { isValidDefinedName } from './xlsx-defined-names'
 import { decodeXmlText } from './xlsx-escapes'
 export { sheetTableParts, type LocatedTable } from './xlsx-table-add'
 import { relsPathFor, type MutablePackage } from './xlsx-drawing-add'
-import { escapeRegExp, removeRelationshipById } from './xlsx-sheets'
+import { removeElement, removePartOverride, removeRelationshipById } from './xlsx-sheets'
 import {
   assertNoSheetConflicts,
   sheetTableParts,
@@ -108,10 +108,7 @@ export async function unregisterTable(
     touchedEntries.add(path)
   }
   const contentTypes = await pkg.readText(CONTENT_TYPES_PATH)
-  const stripped = contentTypes.replace(
-    new RegExp(`<Override\\b[^>]*PartName="/${escapeRegExp(table.path)}"[^>]*/>`),
-    '',
-  )
+  const stripped = removePartOverride(contentTypes, table.path)
   if (stripped !== contentTypes) {
     pkg.write(CONTENT_TYPES_PATH, stripped)
     touchedEntries.add(CONTENT_TYPES_PATH)
@@ -120,17 +117,14 @@ export async function unregisterTable(
 
 /// Drops one <tablePart>; an emptied <tableParts> container goes with it.
 export function removeTablePart(worksheetXml: string, relId: string): string {
-  const without = worksheetXml.replace(
-    new RegExp(`<tablePart\\b[^>]*\\br:id=(["'])${escapeRegExp(relId)}\\1[^>]*/>\\s*`),
-    '',
-  )
+  const without = removeElement(worksheetXml, 'tablePart', 'r:id', relId)
   const container = /<tableParts\b([^>]*?)(\/?)>/.exec(without)
   if (!container) return without
   const remaining = (without.match(/<tablePart\b/g) ?? []).length
   if (remaining === 0) {
     return without.replace(/<tableParts\b[^>]*?(?:\/>|>\s*<\/tableParts>)/, '')
   }
-  const count = /count=(["'])\d+\1/
+  const count = /count\s*=\s*(["'])\d+\1/
   if (count.test(container[1] ?? '')) {
     return without.replace(container[0], container[0].replace(count, `count="${remaining}"`))
   }
