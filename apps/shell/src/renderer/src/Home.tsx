@@ -3699,7 +3699,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
           accountName={accountName}
         />
       ) : chatMode ? (
-        <NewChatPane />
+        <NewChatPane userName={accountName} />
       ) : area === 'uniwork' ? (
         uniworkPaneReady ? null : acctView === 'loading' ? (
           <main className="content">

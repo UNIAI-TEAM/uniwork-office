@@ -864,17 +864,6 @@ body.vib .home {
   background: var(--bg-content, var(--surface-subtle));
 }
 
-.new-chat-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 52px;
-  padding: 0 20px 0 28px;
-  border-bottom: 1px solid var(--border-subtle, var(--border));
-  background: var(--surface);
-}
-
 .new-chat-title {
   margin: 0;
   font-size: 14px;

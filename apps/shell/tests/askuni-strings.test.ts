@@ -78,6 +78,8 @@ describe('askuni string shard', () => {
     // the word really is the same in those locales (a loan word or a symbol), so no translation is due.
     const ALL = [...LANGS]
     const sameAsEnglish: Partial<Record<string, readonly string[]>> = {
+      askUniSourcesCount: ['fr'], // 'Sources' is the same word in fr
+      askUniBack: ['it'], // Italian says 'Home'
       askUniV2NoteCount: ALL, // the '{count}/{max}' counter has no words
       askUniV2ModelBar: ALL, // the '{label} {value}/5' score bar has no words
       askUniV2ModelHaiku: ALL, // product model names, kept in every locale

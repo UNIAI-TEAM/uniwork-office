@@ -229,11 +229,11 @@ describe('Ask UNI v2 panel', () => {
   })
 
   describe('empty state', () => {
-    it('shows the web empty state with three suggestions for a new idle conversation', async () => {
+    it('shows the web opening screen with three suggestions for a new idle conversation', async () => {
       await mount()
       expect(thread()).toBeNull()
-      expect(host.textContent).toContain(en.askUniEmptyTitle)
-      expect(host.textContent).toContain(en.askUniEmptyDescription)
+      expect(host.textContent).toContain(en.askUniLede)
+      expect(host.textContent).toContain(en.askUniBand)
       const buttons = [...host.querySelectorAll('[data-slot="askuni-suggestions"] button')]
       expect(buttons.map((b) => b.textContent)).toEqual([
         en.askUniV2SuggestionOverdue,
@@ -271,7 +271,7 @@ describe('Ask UNI v2 panel', () => {
       mocks.stream.state = { status: 'streaming', conversationId: null }
       await mount()
       expect(thread()).not.toBeNull()
-      expect(host.textContent).not.toContain(en.askUniEmptyTitle)
+      expect(host.textContent).not.toContain(en.askUniLede)
     })
 
     it('is not shown for an opened conversation', async () => {
@@ -280,7 +280,7 @@ describe('Ask UNI v2 panel', () => {
       const pick = host.querySelector('[data-slot="askuni-history"] li button') as HTMLButtonElement
       await act(async () => pick.click())
       await flush()
-      expect(host.textContent).not.toContain(en.askUniEmptyTitle)
+      expect(host.textContent).not.toContain(en.askUniLede)
       expect(thread()).not.toBeNull()
     })
   })
@@ -311,12 +311,12 @@ describe('Ask UNI v2 panel', () => {
       await flush()
       expect(mocks.stream.reset).toHaveBeenCalled()
       expect(thread()).toBeNull()
-      expect(host.textContent).toContain(en.askUniEmptyTitle)
+      expect(host.textContent).toContain(en.askUniLede)
     })
 
     it('adopts the id the server gave a new conversation (onConversation)', async () => {
       await mount()
-      expect(host.textContent).toContain(en.askUniEmptyTitle)
+      expect(host.textContent).toContain(en.askUniLede)
       mocks.stream.state = { status: 'streaming', conversationId: 'c-new' }
       await act(async () => hookArgs().onConversation?.('c-new'))
       await flush()
@@ -344,7 +344,7 @@ describe('Ask UNI v2 panel', () => {
       await mount({ workspaceId: 'ws-2' })
       expect(mocks.stream.reset).toHaveBeenCalled()
       expect((mocks.hookArgs.current as { workspaceId: string }).workspaceId).toBe('ws-2')
-      expect(host.textContent).toContain(en.askUniEmptyTitle)
+      expect(host.textContent).toContain(en.askUniLede)
     })
 
     it('reloads the history when a turn settles (onSettled)', async () => {

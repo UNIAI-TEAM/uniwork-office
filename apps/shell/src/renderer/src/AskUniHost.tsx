@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import './askuni.css'
 import { useI18n } from './locale'
 import { AskUniPane } from './AskUniPane'
@@ -20,7 +20,15 @@ function contextCall(): AskUniBridge['uniworkAskUniContext'] | undefined {
  * loaded) in front of the panel, with the P1 states and wording. A sign-in done elsewhere is picked up
  * when the pane comes back into view.
  */
-function AskUniV2Gate({ visible }: { visible: boolean }): ReactElement {
+function AskUniV2Gate({
+  visible,
+  userName,
+  below,
+}: {
+  visible: boolean
+  userName?: string
+  below?: ReactNode
+}): ReactElement {
   const { t } = useI18n()
   const [context, setContext] = useState<ContextState>({ status: 'loading' })
   const [pickedWorkspace, setPickedWorkspace] = useState<string | null>(null)
@@ -85,6 +93,8 @@ function AskUniV2Gate({ visible }: { visible: boolean }): ReactElement {
         workspaces={workspaces}
         onWorkspaceChange={setPickedWorkspace}
         visible={visible}
+        userName={userName}
+        below={below}
       />
     )
   }
@@ -106,9 +116,12 @@ function AskUniV2Gate({ visible }: { visible: boolean }): ReactElement {
     note = <p className="askuni-note">{t('askUniNoWorkspace')}</p>
   }
   return (
-    <section className="askuni-pane" aria-label={t('askUniTitle')} hidden={!visible}>
-      {note}
-    </section>
+    <>
+      <section className="askuni-pane" aria-label={t('askUniTitle')} hidden={!visible}>
+        {note}
+      </section>
+      {below}
+    </>
   )
 }
 
@@ -120,13 +133,18 @@ const FOCUS_WAIT_MS = 2000
  * `ask_uni_stream` flag is on, the P1 pane exactly as before when it is off or the bridge has no
  * flags. While the first flag answer is on its way neither shows, so the pane never flashes.
  * `focusToken` changing puts the caret in the composer of whichever pane shows (Ctrl/Cmd+J).
+ * `below` goes under the v2 panel's opening box; the other states show it after themselves.
  */
 export function AskUniHost({
   visible = true,
   focusToken,
+  userName,
+  below,
 }: {
   visible?: boolean
   focusToken?: number
+  userName?: string
+  below?: ReactNode
 }): ReactElement {
   const { t } = useI18n()
   const flag = useAskUniStreamFlag()
@@ -175,14 +193,22 @@ export function AskUniHost({
   let body: ReactElement
   if (!flag.loaded) {
     body = (
-      <section className="askuni-pane" aria-label={t('askUniTitle')} hidden={!visible}>
-        <p className="askuni-note">{t('askUniLoading')}</p>
-      </section>
+      <>
+        <section className="askuni-pane" aria-label={t('askUniTitle')} hidden={!visible}>
+          <p className="askuni-note">{t('askUniLoading')}</p>
+        </section>
+        {below}
+      </>
     )
   } else if (flag.enabled) {
-    body = <AskUniV2Gate visible={visible} />
+    body = <AskUniV2Gate visible={visible} userName={userName} below={below} />
   } else {
-    body = <AskUniPane visible={visible} />
+    body = (
+      <>
+        <AskUniPane visible={visible} />
+        {below}
+      </>
+    )
   }
   return (
     <div ref={rootRef} style={{ display: 'contents' }}>

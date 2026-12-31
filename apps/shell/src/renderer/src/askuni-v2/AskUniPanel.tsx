@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import './frame.css'
+import { UniAiMark } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../locale'
 import type {
   AskUniFocusKind,
@@ -12,6 +13,7 @@ import { AskUniHeader } from './AskUniHeader'
 import { useAskUniConversations } from './AskUniHistory'
 import { AskUniThread } from './AskUniThread'
 import { frameBridge } from './frame-bridge'
+import { greetingKey, greetingName } from './greeting'
 import { useAskModelSelection } from './model-choice'
 import { useAskUniStream } from './use-ask-uni-stream'
 
@@ -21,53 +23,48 @@ const SUGGESTIONS: readonly StringKey[] = [
   'askUniV2SuggestionChat',
 ]
 
-function EmptyState({ onAsk }: { onAsk: (question: string) => void }): ReactElement {
+/** Mind's mark, the greeting and the question, above the box (the web's Mind home) */
+function OpeningHero({ userName }: { userName: string }): ReactElement {
+  const { t } = useI18n()
+  const name = greetingName(userName)
+  return (
+    <div className="askuni2-hero">
+      <UniAiMark variant="ribbon" size={44} />
+      {name ? (
+        <p className="askuni2-greeting">{t(greetingKey(new Date().getHours()), { name })}</p>
+      ) : null}
+      <h2 className="askuni2-lede">{t('askUniLede')}</h2>
+    </div>
+  )
+}
+
+function Suggestions({ onAsk }: { onAsk: (question: string) => void }): ReactElement {
   const { t } = useI18n()
   return (
-    <div className="askuni2-empty">
-      <span className="askuni2-empty-mark" aria-hidden="true">
-        <svg
-          viewBox="0 0 24 24"
-          width="22"
-          height="22"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          focusable="false"
+    <div
+      className="askuni2-suggestions"
+      data-slot="askuni-suggestions"
+      role="group"
+      aria-label={t('askUniV2Suggestions')}
+    >
+      {SUGGESTIONS.map((key) => (
+        <button
+          key={key}
+          type="button"
+          className="askuni2-suggestion"
+          onClick={() => onAsk(t(key))}
         >
-          <path d="M12 3.5 13.9 9l5.6 1.9-5.6 1.9L12 18.5l-1.9-5.7L4.5 10.9 10.1 9z" />
-          <path d="M18.5 3.5v3M17 5h3" />
-        </svg>
-      </span>
-      <h2 className="askuni-empty-title">{t('askUniEmptyTitle')}</h2>
-      <p className="askuni-empty-text">{t('askUniEmptyDescription')}</p>
-      <p className="askuni-empty-text">{t('askUniDescription')}</p>
-      <div
-        className="askuni2-suggestions"
-        data-slot="askuni-suggestions"
-        role="group"
-        aria-label={t('askUniV2Suggestions')}
-      >
-        {SUGGESTIONS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            className="askuni2-suggestion"
-            onClick={() => onAsk(t(key))}
-          >
-            {t(key)}
-          </button>
-        ))}
-      </div>
+          {t(key)}
+        </button>
+      ))}
     </div>
   )
 }
 
 /**
- * Ask UNI v2 for one workspace: header (title, history, new conversation), the thread (S3) and the
- * composer. The panel owns the conversation id: a new one, one opened from the history, or the id the
+ * Mind for one workspace, drawn as the web draws it: the opening screen (greeting and ask box in the
+ * middle) until a conversation shows, then the thread with its composer at the foot. The composer is
+ * one and the same element on both, so a draft and the caret survive. The panel owns the conversation id: a new one, one opened from the history, or the id the
  * server names on the first answer. The caller resolves the signed-in context and the workspace.
  */
 export function AskUniPanel({
@@ -77,6 +74,8 @@ export function AskUniPanel({
   visible = true,
   pendingFocus,
   onPendingFocusConsumed,
+  userName = '',
+  below,
 }: {
   workspaceId: string
   /** with more than one the header offers a switch */
@@ -86,6 +85,10 @@ export function AskUniPanel({
   /** a focus an entry point wants on the next question; no caller passes one today (kept for a document entry) */
   pendingFocus?: { kind: AskUniFocusKind; id: string; label?: string }
   onPendingFocusConsumed?: () => void
+  /** who the opening screen greets; '' = the greeting is left out */
+  userName?: string
+  /** what the host puts under the box on the opening screen (the recent files) */
+  below?: ReactNode
 }): ReactElement {
   const { t, lang } = useI18n()
   const [conversationId, setConversationId] = useState<string | null>(null)
@@ -131,10 +134,23 @@ export function AskUniPanel({
   }
 
   const streaming = stream.state.status === 'streaming'
-  const showEmpty = conversationId === null && stream.state.status === 'idle'
+  const opening = conversationId === null && stream.state.status === 'idle'
+
+  // Escape goes back to the opening screen, as on the web; a popover or a dialog takes it first, and a
+  // running answer is left alone (leaving cancels it here)
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || opening || streaming) return
+    if (e.currentTarget.querySelector('.askuni2-popover, .wb-confirm')) return
+    open(null)
+  }
 
   return (
-    <section className="askuni2-panel" aria-label={t('askUniTitle')} hidden={!visible}>
+    <section
+      className={`askuni2-panel${opening ? ' is-opening' : ''}`}
+      aria-label={t('askUniTitle')}
+      hidden={!visible}
+      onKeyDown={onKeyDown}
+    >
       <AskUniHeader
         workspaceId={workspaceId}
         workspaces={workspaces}
@@ -143,10 +159,11 @@ export function AskUniPanel({
         conversations={conversations}
         onSelect={open}
         onNew={() => open(null)}
+        onBack={opening ? undefined : () => open(null)}
       />
       <div className="askuni2-body">
-        {showEmpty ? (
-          <EmptyState onAsk={(question) => ask({ question, locale }, null)} />
+        {opening ? (
+          <OpeningHero userName={userName} />
         ) : (
           <AskUniThread
             workspaceId={workspaceId}
@@ -157,18 +174,34 @@ export function AskUniPanel({
           />
         )}
       </div>
-      <AskUniComposer
-        // a scope chip, mentions and the draft belong to one workspace: another one starts clean
-        key={workspaceId}
-        workspaceId={workspaceId}
-        conversationId={conversationId}
-        streaming={streaming}
-        selection={selection}
-        pendingFocus={pendingFocus}
-        onPendingFocusConsumed={onPendingFocusConsumed}
-        onSend={(input) => ask(input, conversationId)}
-        onStop={stream.stop}
-      />
+      <div className="askuni2-ask">
+        {opening ? (
+          <p className="askuni2-band">
+            <UniAiMark size={16} />
+            <span>{t('askUniBand')}</span>
+          </p>
+        ) : null}
+        <AskUniComposer
+          // a scope chip, mentions and the draft belong to one workspace: another one starts clean
+          key={workspaceId}
+          workspaceId={workspaceId}
+          conversationId={conversationId}
+          placeholder={t(opening ? 'askUniOpeningPlaceholder' : 'askUniFollowupPlaceholder')}
+          streaming={streaming}
+          selection={selection}
+          pendingFocus={pendingFocus}
+          onPendingFocusConsumed={onPendingFocusConsumed}
+          onSend={(input) => ask(input, conversationId)}
+          onStop={stream.stop}
+        />
+      </div>
+      {opening ? (
+        <div className="askuni2-under">
+          <p className="askuni2-disclaimer">{t('askUniDisclaimer')}</p>
+          <Suggestions onAsk={(question) => ask({ question, locale }, null)} />
+          {below}
+        </div>
+      ) : null}
     </section>
   )
 }

@@ -38,6 +38,8 @@ function MindArt({ paint, width }: { paint: string; width: number }) {
  * - `tile`: the white mark on the logo's ribbon (`--mind-1/2/3`): avatars, panel titles, AI entry
  *   points.
  * - `glyph`: the same lines in `currentColor`, for tinted or disabled inline spots.
+ * - `ribbon`: the same lines painted with the ribbon, without a tile: the large mark of an opening
+ *   screen.
  *
  * Without `size` the SVG fills its box, for containers that size their own logo.
  */
@@ -47,7 +49,7 @@ export function UniAiMark({
   className,
   title,
 }: {
-  variant?: 'tile' | 'glyph'
+  variant?: 'tile' | 'glyph' | 'ribbon'
   size?: number
   className?: string
   /** accessible name; omitted, the mark is decorative (the label sits next to it) */
@@ -68,6 +70,35 @@ export function UniAiMark({
         {...a11y}
       >
         <MindArt paint="currentColor" width={2} />
+      </svg>
+    )
+  }
+
+  if (variant === 'ribbon') {
+    return (
+      <svg
+        className={className}
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        {...a11y}
+      >
+        <defs>
+          <linearGradient
+            id={gradientId}
+            x1="2"
+            y1="22"
+            x2="22"
+            y2="2"
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0" stopColor="var(--mind-1)" />
+            <stop offset="0.55" stopColor="var(--mind-2)" />
+            <stop offset="1" stopColor="var(--mind-3)" />
+          </linearGradient>
+        </defs>
+        <MindArt paint={`url(#${gradientId})`} width={1.8} />
       </svg>
     )
   }

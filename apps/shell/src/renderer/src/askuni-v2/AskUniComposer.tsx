@@ -39,6 +39,8 @@ export interface AskUniComposerProps {
   /** a newly chosen conversation puts the caret in the box */
   conversationId?: string | null
   streaming: boolean
+  /** what the empty box says; the opening screen and a conversation ask in different words */
+  placeholder?: string
   selection: AskUniModelSelection
   /** an entry point's focus (the document tab) that becomes the chip once */
   pendingFocus?: { kind: AskUniFocusKind; id: string; label?: string }
@@ -92,6 +94,26 @@ function Chip({
   )
 }
 
+/** the web's send glyph: an arrow up in a round button */
+function SendArrow(): ReactElement {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M12 19V5M5 12l7-7 7 7" />
+    </svg>
+  )
+}
+
 /**
  * Ask UNI composer (web P2): the shared plain box (Enter / Shift+Enter / IME, plain-text paste, the
  * 2000 cap, Send and Stop, focus that follows a running turn) plus what only Home has: the "+" scope
@@ -101,6 +123,7 @@ export function AskUniComposer({
   workspaceId,
   conversationId,
   streaming,
+  placeholder,
   selection,
   pendingFocus,
   onPendingFocusConsumed,
@@ -190,6 +213,8 @@ export function AskUniComposer({
         slot="askuni-composer"
         value={value}
         streaming={streaming}
+        placeholder={placeholder}
+        sendIcon={<SendArrow />}
         inputRef={box}
         nextCaretRef={nextCaret}
         sendClassName="new-chat-send"
