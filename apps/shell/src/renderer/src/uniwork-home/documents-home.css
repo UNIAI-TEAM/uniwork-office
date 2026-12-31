@@ -3251,7 +3251,7 @@ p.dh-drive-panel-muted {
   place-items: center;
   width: 24px;
   height: 24px;
-  color: var(--text-secondary);
+  color: var(--text);
 }
 
 .dh-card-folder[data-size='48'] {
@@ -3262,6 +3262,7 @@ p.dh-drive-panel-muted {
 .dh-card-folder .uwf-glyph {
   width: 75%;
   height: 75%;
+  color: inherit;
 }
 
 /* Chia sẻ › Với tôi (web shared-by-person.tsx): wide cards, one column of them per person */

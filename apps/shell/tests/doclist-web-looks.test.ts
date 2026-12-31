@@ -243,4 +243,10 @@ describe('documents-home.css as the web', () => {
     expect(css).not.toContain('nowrap')
     expect(css).not.toContain('ellipsis')
   })
+
+  it("a folder's mark on a Tiếp tục card takes the card's colour, amber in the preview", () => {
+    // .uwf-glyph sets its own colour, so the card has to hand its colour on
+    expect(rule('.dh-card-folder .uwf-glyph')).toContain('color: inherit')
+    expect(rule('.dh-card-folder')).toContain('color: var(--text);')
+  })
 })
