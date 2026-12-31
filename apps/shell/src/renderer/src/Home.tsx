@@ -35,6 +35,7 @@ import type { SortSpec } from './doclist/columns'
 import { deviceFileMenu, deviceFolderMenu, deviceOpenItems } from './doclist/device-menu'
 import { deviceRows } from './doclist/device-model'
 import { DocList } from './doclist/DocList'
+import { useDocSelection } from './doclist/selection'
 import type { DocRowExtra, DocSubline } from './doclist/DocRow'
 import { readSort, writeSort } from './doclist/persist'
 import { useI18n } from './locale'
@@ -1332,7 +1333,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
   const [rowMenu, setRowMenu] = useState<string | null>(null)
   // G5-05u: "Dùng khi không có mạng" in a UniWork recents row's menu
   const offlineToggle = useOfflineToggle()
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [selected, setSelected, rangeAnchor] = useDocSelection()
   const [renaming, setRenaming] = useState<{ path: string; value: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null)
   // unavailable recent entry (missing flag) the user clicked — offer list removal
@@ -2907,6 +2908,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
         foldersFirst
         selected={selected}
         onSelectedChange={setSelected}
+        anchor={rangeAnchor}
         label={label}
         openMenuId={rowMenu}
         onOpenMenuChange={setRowMenu}
@@ -3022,6 +3024,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
         unsortedDefault
         selected={selected}
         onSelectedChange={setSelected}
+        anchor={rangeAnchor}
         label={t(total === 1 ? 'searchResultCountOne' : 'searchResultCount', { n: total })}
         openMenuId={rowMenu}
         onOpenMenuChange={setRowMenu}

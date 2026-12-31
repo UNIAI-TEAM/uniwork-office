@@ -173,7 +173,7 @@ import {
   type BulkActionId,
   type BulkWorkActionId,
 } from '../doclist/bulk'
-import { DocGrid, LayoutToggle, type GridPick } from '../doclist/DocGrid'
+import { DocGrid, LayoutToggle } from '../doclist/DocGrid'
 import { DocList } from '../doclist/DocList'
 import { readLayout, writeLayout, type ListLayout } from '../doclist/persist'
 import { defaultSort } from '../doclist/columns'
@@ -182,7 +182,7 @@ import { ContinueStrip, continueDocsOf, HomeContinue } from '../doclist/Continue
 import { FilterBar, useDocListFilters } from '../doclist/FilterBar'
 import { buildRowMenu } from '../doclist/row-menu'
 import type { DocSubline } from '../doclist/DocRow'
-import { pruneSelection, selectedDocsOf } from '../doclist/selection'
+import { pruneSelection, selectedDocsOf, useDocSelection } from '../doclist/selection'
 import { formatListDate } from '../doclist/format'
 import { Person } from '../doclist/cells'
 import {
@@ -595,9 +595,8 @@ export function DocumentsHome({
   const layoutView = subView === 'workspace' || subView === 'my-folder'
   const gridView = layoutView && layoutPick.layout === 'grid'
   const [recentSegment, setRecentSegment] = useRecentSegment()
-  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
-  // kept here: the grid goes away while the list is on screen, the selection does not
-  const gridPickRef = useRef<GridPick | null>(null)
+  // the anchor is kept here: the list and the grid share it, and either goes away for the other
+  const [selected, setSelected, rangeAnchor] = useDocSelection()
   const [searchDraft, setSearchDraft] = useState('')
   const [page, setPage] = useState<PageState>(EMPTY_PAGE)
   const [location, setLocation] = useState({ workspaceId, subView, folderId })
@@ -1939,7 +1938,7 @@ export function DocumentsHome({
   // (the prune below drops a row that left the table: renamed away, trashed, moved, filtered out)
   useEffect(() => {
     setSelected(new Set())
-  }, [workspaceId, subView, folderId, query, wireFilters])
+  }, [workspaceId, subView, folderId, query, wireFilters, setSelected])
 
   // UNI-2047 A5: the bulk bar acts on the selected rows (`selectedDocs`, set once the table's rows
   // are known below); the destructive one asks once first
@@ -2756,7 +2755,9 @@ export function DocumentsHome({
   )
   useEffect(() => {
     setSelected((prev) => pruneSelection(prev, visibleDocs))
-  }, [visibleDocs])
+    // another row leaving keeps the anchor; the anchor row itself leaving drops it
+    if (!visibleDocs.some((doc) => doc.id === rangeAnchor.current)) rangeAnchor.current = null
+  }, [visibleDocs, setSelected, rangeAnchor])
   const selectedDocs = useMemo(() => selectedDocsOf(visibleDocs, selected), [visibleDocs, selected])
 
   // the web's sidebar order: the collections on top, Từ nơi khác as its own section below the

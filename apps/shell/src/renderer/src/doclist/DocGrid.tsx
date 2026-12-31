@@ -1,4 +1,3 @@
-import type { MutableRefObject } from 'react'
 import { FileBadge } from '../FileBadge'
 import { useI18n } from '../locale'
 import { RenameField } from '../UniworkDocActions'
@@ -22,6 +21,7 @@ import { previewTypeOf } from './ContinueStrip'
 import type { DocRowRename } from './DocRow'
 import { formatBytes, formatListDate } from './format'
 import type { ListLayout } from './persist'
+import { clearOnEscape, toggleRange, type RangeAnchor } from './selection'
 import {
   editorAvatarUrlOf,
   editorNameOf,
@@ -83,12 +83,6 @@ export function LayoutToggle({
   )
 }
 
-/** the last card pressed, and the selection that press made: any other selection drops it */
-export interface GridPick {
-  id: string
-  selection: ReadonlySet<string>
-}
-
 /**
  * Lưới (web documents-grid.tsx): one card per document of the list, in the list's own order, with
  * its open command, menu, selection and rename. The folders stay the folder cards above.
@@ -99,7 +93,7 @@ export function DocGrid({
   sort,
   selected,
   onSelectedChange,
-  picked,
+  anchor,
   label,
   openingId,
   openMenuId,
@@ -114,8 +108,8 @@ export function DocGrid({
   sort: SortSpec | null
   selected: ReadonlySet<string>
   onSelectedChange: (next: Set<string>) => void
-  /** the card a Shift-click measures from; the screen keeps it, as it keeps `selected` */
-  picked: MutableRefObject<GridPick | null>
+  /** where a Shift-click ranges from: the screen keeps it, the list shares it */
+  anchor: RangeAnchor
   label: string
   openingId?: string | null
   openMenuId: string | null
@@ -134,22 +128,17 @@ export function DocGrid({
   )
   const now = new Date()
   const toggle = (id: string, on: boolean, range: boolean) => {
-    const next = new Set(selected)
-    const ids = docs.map((d) => d.id)
-    const last = picked.current
-    const from = range && last?.selection === selected ? ids.indexOf(last.id) : -1
-    const to = ids.indexOf(id)
-    const span = from < 0 ? [id] : ids.slice(Math.min(from, to), Math.max(from, to) + 1)
-    for (const each of span) {
-      if (on) next.add(each)
-      else next.delete(each)
-    }
-    picked.current = { id, selection: next }
-    onSelectedChange(next)
+    const shown = docs.map((d) => d.id)
+    onSelectedChange(toggleRange(selected, shown, id, on, range ? anchor.current : null))
+    anchor.current = id
   }
 
   return (
-    <ul className="dh-doc-grid" aria-label={label}>
+    <ul
+      className="dh-doc-grid"
+      aria-label={label}
+      onKeyDown={clearOnEscape(selected.size, () => onSelectedChange(new Set()))}
+    >
       {docs.map((doc) => {
         const ext = doc.kind === 'page' ? 'page' : docExtension(doc)
         const editor = editorNameOf(doc)

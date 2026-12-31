@@ -255,6 +255,90 @@ describe('Lưới: the picked card outlives a look at the list', () => {
   })
 })
 
+describe('one anchor for the list and the grid', () => {
+  const listBoxes = () => [...host.querySelectorAll<HTMLInputElement>('.dh-doc-row input.dh-check')]
+  const gridBoxes = () => [...host.querySelectorAll<HTMLInputElement>('.dh-grid-check')]
+  const shiftClick = async (el: HTMLElement) => {
+    await act(async () => {
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    })
+    await flush()
+  }
+  const setup = async () => {
+    let items = files(12)
+    let told: ((ev: { workspaceId: string }) => void) | undefined
+    api.uniworkListChildren!.mockImplementation(async () => ok({ items, nextCursor: null }))
+    api.onUniworkTreeChanged!.mockImplementation((cb: typeof told) => {
+      told = cb
+      return () => {}
+    })
+    await mount()
+    return {
+      /** the list is read again without these rows */
+      drop: async (...ids: string[]) => {
+        items = items.filter((d) => !ids.includes(d.id))
+        await act(async () => told!({ workspaceId: 'ws-1' }))
+        await flush()
+      },
+    }
+  }
+
+  it('a row ticked in the list is where the grid ranges from', async () => {
+    await setup()
+    const order = [...host.querySelectorAll<HTMLElement>('.dh-doc-row')].map((r) => r.dataset.docId)
+    await click(listBoxes()[1])
+    await click(q('.dh-layout [data-layout="grid"]'))
+    await shiftClick(gridBoxes()[3]!)
+    expect(
+      [...host.querySelectorAll<HTMLElement>('.dh-grid-card[data-selected]')].map(
+        (c) => c.dataset.docId,
+      ),
+    ).toEqual(order.slice(1, 4))
+  })
+
+  it('keeps the anchor when a refresh takes another row away', async () => {
+    const list = await setup()
+    await click(q('.dh-layout [data-layout="grid"]'))
+    const id = (i: number) => gridBoxes()[i]!.closest<HTMLElement>('li')!.dataset.docId!
+    const [first, last] = [id(0), id(1)]
+    await click(gridBoxes()[0])
+    await click(gridBoxes()[1])
+    const anchor = last
+    await list.drop(first)
+    // two cards past the anchor, which now stands first
+    await shiftClick(gridBoxes()[2]!)
+    expect(
+      [...host.querySelectorAll<HTMLElement>('.dh-grid-card[data-selected]')].map(
+        (c) => c.dataset.docId,
+      )[0],
+    ).toBe(anchor)
+    expect(gridBoxes().filter((b) => b.checked)).toHaveLength(3)
+  })
+
+  it('drops the anchor when its own row goes, even if it comes back into range', async () => {
+    const list = await setup()
+    await click(q('.dh-layout [data-layout="grid"]'))
+    const gone = gridBoxes()[0]!.closest<HTMLElement>('li')!.dataset.docId!
+    await click(gridBoxes()[0])
+    await list.drop(gone)
+    await shiftClick(gridBoxes()[4]!)
+    expect(gridBoxes().filter((b) => b.checked)).toHaveLength(1)
+  })
+
+  it('Esc in the bar clears, and nothing is left to range from', async () => {
+    await setup()
+    await click(listBoxes()[0])
+    await act(async () => {
+      q<HTMLButtonElement>('[data-bulk-clear]')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      )
+    })
+    expect(q('[data-bulk-bar]')).toBeNull()
+    await shiftClick(listBoxes()[4]!)
+    expect(listBoxes().filter((b) => b.checked)).toHaveLength(1)
+  })
+})
+
 describe('Tiếp tục follows a rename made elsewhere', () => {
   it('the card takes the title the app is told of', async () => {
     let title = 'Cũ.docx'

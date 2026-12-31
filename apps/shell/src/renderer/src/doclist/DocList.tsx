@@ -21,6 +21,7 @@ import {
 import { DocRow, type DocRowExtra, type DocRowRename, type DocSubline } from './DocRow'
 import { GroupHeader } from './GroupHeader'
 import { groupRows, groupsActive, type GroupId, type GroupInput } from './groups'
+import { clearOnEscape, toggleRange, type RangeAnchor } from './selection'
 import { useCollapsedGroups } from './use-collapsed-groups'
 import { effectiveSort, sortTableRows, specialPresent, visibleColumns } from './table-model'
 
@@ -35,6 +36,8 @@ export interface DocListProps {
   onSortChange: (next: SortSpec) => void
   selected: ReadonlySet<string>
   onSelectedChange: (next: Set<string>) => void
+  /** where a Shift-click ranges from, kept by a screen whose grid shares it; default: this table's */
+  anchor?: RangeAnchor
   /** accessible name of the table */
   label: string
   openingId?: string | null
@@ -125,6 +128,7 @@ export function DocList({
   onSortChange,
   selected,
   onSelectedChange,
+  anchor,
   label,
   openingId,
   openMenuId,
@@ -210,6 +214,9 @@ export function DocList({
     groups && GROUPED_SCREENS.includes(screen) && present && active && groupsActive(screen, active)
   const runs = grouped ? groupRows(screen, sorted, now, (row) => groupInputOf(screen, row)) : null
 
+  const ownAnchor = useRef<string | null>(null)
+  const rangeFrom = anchor ?? ownAnchor
+
   // select-all and the header box stand for the rows on screen: a closed group's rows are not
   const docsOf = (rows: readonly DocumentsHomeTableRow[]) =>
     rows.flatMap((row) => (row.type === 'doc' ? [row.doc] : []))
@@ -217,7 +224,7 @@ export function DocList({
     ? runs.flatMap((run) =>
         run.id === null || !collapsed.has(run.id) ? docsOf(run.rows).filter(canSelect) : [],
       )
-    : selectableDocs
+    : docsOf(sorted).filter(canSelect)
   const allSelected = shownDocs.length > 0 && shownDocs.every((doc) => selected.has(doc.id))
   const someSelected = !allSelected && shownDocs.some((doc) => selected.has(doc.id))
   const allRef = useRef<HTMLInputElement>(null)
@@ -233,17 +240,19 @@ export function DocList({
       if (hidden.length > 0) {
         const next = new Set(selected)
         for (const doc of hidden) next.delete(doc.id)
+        // a closed group is not a clear: the anchor stays, as on the web
+        const held = rangeFrom.current
         onSelectedChange(next)
+        rangeFrom.current = held
       }
     }
     toggleGroup(id)
   }
 
-  const toggleOne = (id: string, on: boolean) => {
-    const next = new Set(selected)
-    if (on) next.add(id)
-    else next.delete(id)
-    onSelectedChange(next)
+  const toggleOne = (id: string, on: boolean, range: boolean) => {
+    const shown = shownDocs.map((doc) => doc.id)
+    onSelectedChange(toggleRange(selected, shown, id, on, range ? rangeFrom.current : null))
+    rangeFrom.current = id
   }
 
   const headerFor = (col: ColumnId) => {
@@ -263,9 +272,10 @@ export function DocList({
             aria-label={t('dlColSelect')}
             checked={allSelected}
             disabled={shownDocs.length === 0}
-            onChange={(e) =>
+            onChange={(e) => {
               onSelectedChange(e.target.checked ? new Set(shownDocs.map((d) => d.id)) : new Set())
-            }
+              rangeFrom.current = null
+            }}
           />
         </div>
       )
@@ -326,7 +336,7 @@ export function DocList({
         titleNode={titleFor?.(doc)}
         extra={rowPropsFor?.(doc)}
         selected={selectable && selected.has(doc.id)}
-        onSelectedChange={(on) => toggleOne(doc.id, on)}
+        onSelectedChange={(on, range) => toggleOne(doc.id, on, range)}
         opening={openingId === doc.id}
         subline={sublineFor?.(doc) ?? null}
         rename={rename && rename.docId === doc.id ? rename : null}
@@ -349,6 +359,10 @@ export function DocList({
           className={compact ? 'dh-doc-table is-compact' : 'dh-doc-table'}
           role="table"
           aria-label={label}
+          onKeyDown={clearOnEscape(selected.size, () => {
+            onSelectedChange(new Set())
+            rangeFrom.current = null
+          })}
         >
           <div className="dh-doc-head" role="row" style={{ gridTemplateColumns: track }}>
             {columns.map(headerFor)}

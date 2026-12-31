@@ -83,7 +83,8 @@ export interface DocRowProps {
   titleNode?: ReactNode
   extra?: DocRowExtra
   selected: boolean
-  onSelectedChange: (selected: boolean) => void
+  /** the box's new state; `range` when Shift was held (mouse or Shift+Space) */
+  onSelectedChange: (selected: boolean, range: boolean) => void
   opening: boolean
   subline: DocSubline | null
   /** this row is being renamed in place */
@@ -172,7 +173,12 @@ export function DocRow({
                 className="dh-check"
                 aria-label={`${t('dlColSelect')} ${doc.title}`}
                 checked={selected}
-                onChange={(e) => onSelectedChange(e.target.checked)}
+                onChange={(e) =>
+                  onSelectedChange(
+                    e.target.checked,
+                    (e.nativeEvent as globalThis.MouseEvent).shiftKey === true,
+                  )
+                }
               />
             )}
           </Cell>
