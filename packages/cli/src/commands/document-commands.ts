@@ -179,7 +179,8 @@ export const slidesCommand: CommandDef = {
 export const sheetCommand: CommandDef = {
   name: 'sheet',
   summary: 'Read or edit an .xlsx with the same write path the app uses.',
-  usage: 'sheet <read|apply|links|check> <file.xlsx> (--cells <file|-> | --ops <file|->) [options]',
+  usage:
+    'sheet <read|apply|links|check|recalc> <file.xlsx> (--cells <file|-> | --ops <file|->) [options]',
   options: [
     { name: 'sheet', value: 'name', description: 'worksheet (default: the active one)' },
     { name: 'range', value: 'A1:D20', description: 'read: cell range (default: up to 500×100)' },
@@ -218,11 +219,15 @@ export const sheetCommand: CommandDef = {
     },
     { name: 'dry-run', description: 'apply: validate and print the plan without writing' },
     ...BATCH_OPTIONS,
-    { name: 'out', value: 'path', description: 'apply/links: write here instead of in place' },
+    {
+      name: 'out',
+      value: 'path',
+      description: 'apply/links/recalc: write here instead of in place',
+    },
     {
       name: 'force',
       description:
-        'apply/links: overwrite an existing --out file; link maintenance requires a closed output',
+        'apply/links/recalc: overwrite an existing --out file; link maintenance and recalc require a closed output',
     },
     {
       name: 'update',

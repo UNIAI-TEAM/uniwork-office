@@ -13,6 +13,7 @@ import {
   readExternalLinks,
   updateExternalLinkCaches,
   breakExternalLinks,
+  recalcWorkbook,
 } from '../formats/xlsx'
 import { checkWorkbook, SHEET_CHECKS } from '../formats/xlsx-check'
 import { runWorkbookDsl, SUPPORTED_DSL_OPS, type DslOutcome } from '../formats/xlsx-dsl'
@@ -50,10 +51,12 @@ export const execute: CommandDef['run'] = async (args, ctx) => {
       return check(file, ctx)
     case 'links':
       return links(file, args, ctx)
+    case 'recalc':
+      return recalc(file, args, ctx)
     default:
       throw new CliError(
         EXIT.usage,
-        'expected "sheet read <file>", "sheet apply <file>", "sheet links <file>", or "sheet check <file>"',
+        'expected "sheet read <file>", "sheet apply <file>", "sheet links <file>", "sheet check <file>", or "sheet recalc <file>"',
         undefined,
         {
           reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
@@ -76,6 +79,56 @@ async function check(file: string | undefined, ctx: CommandContext): Promise<Com
     'cached values are read from the file, nothing is recalculated; number_overflow widths are approximate (Calibri metrics)',
   )
 }
+
+/**
+ * Recalculates every formula with the local engine and writes the results as
+ * the formulas' cached values: what a workbook a library wrote without cached
+ * values needs before it is read, checked or sent. Errors the formulas compute
+ * are findings, not a failure: the exit code is 0 and the agent decides.
+ */
+async function recalc(
+  file: string | undefined,
+  args: Args,
+  ctx: CommandContext,
+): Promise<CommandResult> {
+  const path = resolveInput(file, ctx)
+  // --force may replace a closed file; a live tab remains the only writer
+  if (flagBool(args, 'force'))
+    assertNotOpenInGui(resolve(ctx.cwd, flagString(args, 'out') ?? path), ctx.env)
+  const output = resolveOutput(flagString(args, 'out'), ctx, {
+    fallback: path,
+    force: flagBool(args, 'force'),
+    // in-place recalculation overwrites by design; --out onto another existing file needs --force
+    fresh: flagString(args, 'out') !== undefined,
+  })
+  const report = await recalcWorkbook(path, output)
+  const errorCount = Object.values(report.errors).reduce((sum, cells) => sum + cells.length, 0)
+  const warnings: Warning[] = []
+  if (report.disagreed.length)
+    warnings.push({
+      code: 'engine_disagrees',
+      message: `${report.disagreed.length} formula(s) the local engine computes as an error where the file caches a value (${list(report.disagreed)}); the file's value is kept`,
+    })
+  if (report.spills.length)
+    warnings.push({
+      code: 'spills_not_refreshed',
+      message: `${report.spills.length} array spill cell(s) changed but cannot be rewritten (${list(report.spills)}); they refresh when the file opens in Excel`,
+    })
+  return {
+    summary:
+      `recalculated ${report.recalculated} of ${report.formulas} formula(s)` +
+      (errorCount
+        ? `; ${errorCount} compute an error (${Object.keys(report.errors).join(', ')})`
+        : '; no errors') +
+      (report.spills.length ? `; ${report.spills.length} spill cell(s) not refreshed` : ''),
+    outputPath: output,
+    detail: { ...report },
+    ...(warnings.length ? { warnings } : {}),
+  }
+}
+
+const list = (cells: readonly string[]) =>
+  cells.slice(0, 3).join(', ') + (cells.length > 3 ? ', …' : '')
 
 async function read(
   file: string | undefined,
