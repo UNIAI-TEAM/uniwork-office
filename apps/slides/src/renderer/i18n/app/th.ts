@@ -1,15 +1,15 @@
 import type { zh } from './zh'
 
 export const th = {
-  redactMenuLabel: 'ซ่อนส่วนที่เลือกจาก AI',
+  redactMenuLabel: 'ซ่อนส่วนที่เลือกจาก Mind',
   redactDialogDesc:
-    'เนื้อหาที่เลือกยังอยู่ในเอกสารและไฟล์ แต่ AI จะเห็นเพียงตัวแทนด้านล่าง ตั้งชื่อเพื่อให้ AI รู้ว่าแทนอะไร',
+    'เนื้อหาที่เลือกยังอยู่ในเอกสารและไฟล์ แต่ Mind จะเห็นเพียงตัวแทนด้านล่าง ตั้งชื่อเพื่อให้ Mind รู้ว่าแทนอะไร',
   redactDialogScope:
-    'การซ่อนครอบคลุมเฉพาะ AI ในแอปนี้ CLI เครื่องมือ MCP และการส่งออกแบบไม่มีหน้าต่างอ่านไฟล์โดยตรง และยังเห็นคำเหล่านี้อยู่',
+    'การซ่อนครอบคลุมเฉพาะ Mind ในแอปนี้ CLI เครื่องมือ MCP และการส่งออกแบบไม่มีหน้าต่างอ่านไฟล์โดยตรง และยังเห็นคำเหล่านี้อยู่',
   redactDialogPlaceholder: 'ชื่อตัวแทน เช่น เบอร์โทรศัพท์ลูกค้า',
   redactCancel: 'ยกเลิก',
   redactInsert: 'ซ่อน',
-  redactEnable: 'คลิกขวาที่ข้อความที่เลือกเพื่อซ่อนจาก AI',
+  redactEnable: 'คลิกขวาที่ข้อความที่เลือกเพื่อซ่อนจาก Mind',
 
   appPhPromptTitle: 'คลิกเพื่อเพิ่มชื่อเรื่อง',
   appPhPromptSubtitle: 'คลิกเพื่อเพิ่มชื่อเรื่องรอง',
@@ -246,8 +246,8 @@ export const th = {
   appNotesPlaceholder: 'คลิกเพื่อเพิ่มบันทึกย่อของผู้บรรยาย (บันทึกลงใน pptx พร้อมเอกสาร)',
   appNotesShow: 'แสดงบันทึกย่อ',
   appNotesHide: 'ซ่อนบันทึกย่อ',
-  appAiRailExpand: 'ขยายผู้ช่วย AI',
-  appAiRailText: 'AI',
+  appAiRailExpand: 'ขยายMind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'สไลด์ {current} จาก {total}',
   appStatusBarReady: 'พร้อม',
   appMediaCloseTitle: 'ปิด (Esc)',

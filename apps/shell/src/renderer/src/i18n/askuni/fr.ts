@@ -49,7 +49,7 @@ export const fr = {
   askUniErrQuota: 'L’organisation a utilisé son quota de jetons IA pour ce mois-ci.',
   askUniErrRateLimited: 'Vous posez vos questions trop vite ; réessayez dans une minute.',
   askUniErrRateLimitedIn: 'Vous posez vos questions trop vite ; réessayez dans {seconds} secondes.',
-  askUniErrDisabled: 'L’IA n’est pas configurée sur ce serveur.',
+  askUniErrDisabled: 'Mind n’est pas configuré sur ce serveur.',
   askUniErrOffline:
     'Vous êtes hors ligne. Demander à Mind nécessite une connexion pour rechercher dans les documents.',
   askUniErrSession:

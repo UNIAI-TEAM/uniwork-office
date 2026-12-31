@@ -22,7 +22,7 @@ export const ru = {
   askUniErrQuota: 'Организация израсходовала лимит ИИ-токенов на этот месяц.',
   askUniErrRateLimited: 'Вы спрашиваете слишком быстро; повторите через минуту.',
   askUniErrRateLimitedIn: 'Вы спрашиваете слишком быстро; повторите через {seconds} с.',
-  askUniErrDisabled: 'ИИ не настроен на этом сервере.',
+  askUniErrDisabled: 'Mind не настроен на этом сервере.',
   askUniErrOffline:
     'Нет подключения к сети. Для вопросов к Mind нужно соединение, чтобы искать документы.',
   askUniErrSession: 'Сессия UniWork истекла. Войдите снова, чтобы продолжить.',

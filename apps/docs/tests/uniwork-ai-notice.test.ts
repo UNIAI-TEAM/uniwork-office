@@ -300,7 +300,7 @@ describe('UniWork AI notices (docs panel)', () => {
     await emit({ type: 'delta', text: 'partial' })
     await emit({ type: 'done' })
     expect(notices()).toEqual([
-      ui('aiConversationBoundary', { provider: 'UniWork AI' }),
+      ui('aiConversationBoundary', { provider: 'Mind' }),
       ui('aiErrViewOnlyEdit'),
       ui('aiErrUnsupported', { module: 'Docs' }),
     ])

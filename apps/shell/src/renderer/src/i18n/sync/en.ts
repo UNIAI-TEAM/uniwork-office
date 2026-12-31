@@ -322,7 +322,7 @@ export const en = {
     'A newer version is on UniWork (version {n}). Mind is running, so the document didn’t reload; AI results apply only to the open copy.',
   uwRemoteNowClean:
     'You’ve undone all changes. Version {n} on UniWork is newer than the open copy.',
-  uwRemoteStopAiConfirm: 'Stop Mind to reload? Changes AI already made stay in the open copy.',
+  uwRemoteStopAiConfirm: 'Stop Mind to reload? Changes Mind already made stay in the open copy.',
   uwRemoteWaitCommit: 'Waiting for the save in progress to finish; you can continue when it does.',
   uwRemoteReload: 'Reload latest…',
   uwRemoteLater: 'Later',

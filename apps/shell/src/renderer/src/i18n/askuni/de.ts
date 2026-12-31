@@ -49,7 +49,7 @@ export const de = {
   askUniErrQuota: 'Die Organisation hat ihr KI-Token-Kontingent für diesen Monat aufgebraucht.',
   askUniErrRateLimited: 'Sie fragen zu schnell; versuchen Sie es in einer Minute erneut.',
   askUniErrRateLimitedIn: 'Sie fragen zu schnell; versuchen Sie es in {seconds} Sekunden erneut.',
-  askUniErrDisabled: 'KI ist auf diesem Server nicht konfiguriert.',
+  askUniErrDisabled: 'Mind ist auf diesem Server nicht konfiguriert.',
   askUniErrOffline:
     'Sie sind offline. Mind fragen braucht eine Verbindung, um Dokumente zu durchsuchen.',
   askUniErrSession:

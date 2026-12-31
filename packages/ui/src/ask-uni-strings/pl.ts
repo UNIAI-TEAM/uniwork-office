@@ -23,7 +23,7 @@ export const pl = {
   askUniErrQuota: 'Organizacja wykorzystała limit tokenów AI na ten miesiąc.',
   askUniErrRateLimited: 'Pytasz zbyt szybko; spróbuj ponownie za minutę.',
   askUniErrRateLimitedIn: 'Pytasz zbyt szybko; spróbuj ponownie za {seconds} s.',
-  askUniErrDisabled: 'AI nie jest skonfigurowane na tym serwerze.',
+  askUniErrDisabled: 'Mind nie jest skonfigurowane na tym serwerze.',
   askUniErrOffline: 'Jesteś offline. Zapytaj Mind wymaga połączenia, aby przeszukiwać dokumenty.',
   askUniErrSession: 'Sesja UniWork wygasła. Zaloguj się ponownie, aby dalej pytać.',
   askUniErrDefault: 'Nie można teraz zadać pytania; spróbuj później.',

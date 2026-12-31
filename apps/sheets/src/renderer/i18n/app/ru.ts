@@ -11,15 +11,15 @@ export const ru = {
   appQueriesConnections: 'Запросы и подключения',
   appQueriesConnectionsTitle: 'Показать запросы и подключения к данным книги',
   // ── Withholding cells from the model ──
-  redactMenuLabel: 'Скрыть выделение от ИИ',
+  redactMenuLabel: 'Скрыть выделение от Mind',
   redactDialogDesc:
     'Выбранное остается в документе и в файле, а модель видит только метку. Дайте ей имя, чтобы было понятно, что она обозначает.',
   redactDialogScope:
-    'Это касается только ИИ в этом приложении. CLI, инструменты MCP и экспорт без интерфейса читают файл напрямую и по-прежнему видят эти слова.',
+    'Это касается только Mind в этом приложении. CLI, инструменты MCP и экспорт без интерфейса читают файл напрямую и по-прежнему видят эти слова.',
   redactDialogPlaceholder: 'Имя метки, напр. телефон клиента',
   redactCancel: 'Отмена',
   redactInsert: 'Скрыть',
-  redactEnable: 'Правый клик по выделению скрывает его от ИИ.',
+  redactEnable: 'Правый клик по выделению скрывает его от Mind.',
   redactNeedsSavedRow: 'Этой строки ещё нет в файле. Сначала сохраните, затем скройте ячейку.',
   redactRecoveredFromNames:
     'Другая программа переписала этот файл и потеряла запись о том, что скрыто. Скрытые ячейки восстановлены по именам в книге; сохранение возвращает полную запись.',
@@ -320,16 +320,16 @@ export const ru = {
   appLargeFilterApplying: 'Применение фильтра к файлу…',
   appLargeFilterSelectValues:
     'Снимите «Выбрать всё», затем отметьте нужные значения. Поиск работает по всему столбцу.',
-  appReadyInitial: 'Готов к локальной детерминированной команде ИИ.',
-  appAiThinking: 'ИИ думает…',
-  appAiDone: 'ИИ завершил работу',
+  appReadyInitial: 'Готов к локальной детерминированной команде Mind.',
+  appAiThinking: 'Mind думает…',
+  appAiDone: 'Mind завершил работу',
   appAiTurnLimit:
     '(Достигнут лимит раундов вызова инструментов для этого запроса; ответ выше основан на прочитанном и может быть неполным.)',
   appAiTruncatedNote: '(Ответ был обрезан из-за ограничения длины и может быть неполным.)',
   appAiStopped: '(остановлено)',
-  appAiNoSummary: 'ИИ завершил работу без сводки.',
+  appAiNoSummary: 'Mind завершил работу без сводки.',
   appAiNoAction:
-    'ИИ не выполнил никаких действий и не дал ответа. Попробуйте ещё раз или переформулируйте.',
+    'Mind не выполнил никаких действий и не дал ответа. Попробуйте ещё раз или переформулируйте.',
   appNewConversation: 'Начат новый диалог.',
   appPivotCellNoEdit:
     'Эта ячейка входит в сводную таблицу — её редактирование пока не поддерживается.',
@@ -669,7 +669,7 @@ export const ru = {
   appStructuralShiftBlocked:
     'Диаграмма или таблица на этом листе привязана к затрагиваемым строкам/столбцам, сдвиг невозможен; структурное изменение не сохранено. Отмените его ({undoKeys}) и сохраните снова.',
   appAiChangesNotSaved:
-    'Изменения ИИ применены (не сохранены). Отмена — {undoKeys}; сохранить в файл — {saveKeys}.',
+    'Изменения Mind применены (не сохранены). Отмена — {undoKeys}; сохранить в файл — {saveKeys}.',
   appChartUpdated: 'Диаграмма обновлена.',
   appChartNotEditable: 'Эта диаграмма недоступна для редактирования.',
   appChartEditRecorded: 'Изменение диаграммы записано — сохраните с помощью {saveKeys}.',
@@ -754,7 +754,7 @@ export const ru = {
   appRibbonExpand: 'Развернуть ленту',
   appRibbonCompact: 'Компактная лента (только значки)',
   appTabView: 'Вид',
-  appTabAi: 'ИИ',
+  appTabAi: 'Mind',
   appTabChartDesign: 'Конструктор диаграмм',
   appAutoSave: 'Автосохранение',
   appAutoSaveTitle: 'Автосохранение доступно только для облачных файлов',
@@ -771,8 +771,8 @@ export const ru = {
   appRevisionChip: 'Версия {revision}',
   appOpenWorkbookTitle: 'Открыть книгу',
   appOpenXlsx: 'Открыть XLSX',
-  appHideAi: 'Скрыть ИИ',
-  appShowAi: 'Показать ИИ',
+  appHideAi: 'Скрыть Mind',
+  appShowAi: 'Показать Mind',
   appCategoryAxisTitle: 'Название оси категорий',
   appValueAxisTitle: 'Название оси значений',
   appTitleText: 'Текст названия',
@@ -841,10 +841,10 @@ export const ru = {
   appFormatPaneDetail: 'Оси, боковой зазор, вырезание',
   appGroupChartActions: 'Действия с диаграммой',
   appRemoveFromSheet: 'Удалить с листа',
-  appGroupAiAssistant: 'Помощник ИИ',
+  appGroupAiAssistant: 'Помощник Mind',
   appAiOpenPanelDetail: 'Чат в боковой панели',
   appGroupAiStarters: 'Быстрый старт',
-  appAiStarterDetail: 'Отправить в панель ИИ',
+  appAiStarterDetail: 'Отправить в панель Mind',
   appGroupTables: 'Таблицы',
   appFromSelection: 'Из текущего выделения',
   appEditPivotTable: 'Изменить сводную таблицу',
@@ -1225,7 +1225,7 @@ export const ru = {
   appSheetsCellsFormulas: 'Листы, ячейки, формулы',
   appTranslate: 'Перевод',
   appGroupLanguage: 'Язык',
-  appTranslateTitle: 'Перевести выделение с помощью ИИ',
+  appTranslateTitle: 'Перевести выделение с помощью Mind',
   appTranslatePrompt:
     'Переведи текст выделенного диапазона на {language} и запиши перевод в те же ячейки.',
   appNewCommentDetail: 'Добавить или изменить',

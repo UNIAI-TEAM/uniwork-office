@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const ar = {
-  redactMenuLabel: 'إخفاء التحديد عن الذكاء الاصطناعي',
+  redactMenuLabel: 'إخفاء التحديد عن Mind',
   redactDialogDesc:
     'تبقى الكلمات في المستند وفي الملف؛ يرى النموذج العلامة أدناه. سمِّها ليعرف ما تمثّله.',
   redactDialogScope:
-    'الإخفاء يشمل الذكاء الاصطناعي في هذا التطبيق فقط. أما CLI وأدوات MCP والتصدير بدون واجهة فيقرأون الملف مباشرة، وما زالوا يرون هذه الكلمات.',
+    'الإخفاء يشمل Mind في هذا التطبيق فقط. أما CLI وأدوات MCP والتصدير بدون واجهة فيقرأون الملف مباشرة، وما زالوا يرون هذه الكلمات.',
   redactDialogPlaceholder: 'اسم العنصر، مثال: هاتف العميل',
   redactCancel: 'إلغاء',
   redactInsert: 'إخفاء',
@@ -62,8 +62,7 @@ export const ar = {
   charCount: '{n} حرف',
   previewNeedsSave: 'ستظهر الصور والأنماط النسبية في المعاينة بعد حفظ الملف',
   inspectHint: 'انقر على عنصر في المعاينة لتحديده، وانقر نقرًا مزدوجًا لتحرير النص',
-  nodeDynamic:
-    'أنشأ هذا العنصر سكربت الصفحة ولا يوجد في المصدر؛ حرّره عبر المصدر أو الذكاء الاصطناعي',
+  nodeDynamic: 'أنشأ هذا العنصر سكربت الصفحة ولا يوجد في المصدر؛ حرّره عبر المصدر أو Mind',
   nodeDynamicShort: 'مولّد بسكربت',
   nodeDirty: 'غيّر سكربت الصفحة هذا العنصر؛ قد يستبدل السكربت التعديلات المكتوبة في المصدر',
   nodeDirtyShort: 'معدّل بسكربت',
@@ -191,6 +190,6 @@ export const ar = {
   presentInTab: 'في هذه العلامة',
   presentFullscreen: 'ملء الشاشة',
   presentNewTab: 'علامة تبويب جديدة',
-  aiNotEnabled: 'الذكاء الاصطناعي غير مفعّل لمساحة عملك',
+  aiNotEnabled: 'Mind غير مفعّل لمساحة عملك',
   viewOnly: 'عرض فقط',
 } satisfies Record<keyof typeof zh, string>

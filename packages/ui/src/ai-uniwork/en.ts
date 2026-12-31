@@ -2,20 +2,20 @@ import type { zh } from './zh'
 
 export const en = {
   // S7 provider row, picker footer and composer notes
-  aiUniworkProvider: 'UniWork AI',
+  aiUniworkProvider: 'Mind',
   aiUniworkCreditsAria: '{remaining} of {limit} credits left',
-  aiUniworkFooterSignIn: 'Sign in to UniWork to use UniWork AI',
+  aiUniworkFooterSignIn: 'Sign in to UniWork to use Mind',
   aiUniworkSignedOut: 'You’re signed out of UniWork. Sign in again.',
-  aiUniworkOff: 'UniWork AI is off for this document.',
-  aiUniworkViewOnly: 'View only: AI can answer but can’t edit or save the document.',
+  aiUniworkOff: 'Mind is off for this document.',
+  aiUniworkViewOnly: 'View only: Mind can answer but can’t edit or save the document.',
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'Mind reads what’s open in this document, including unsaved changes, and sends it to UniWork and the model provider to answer. Each run uses {org}’s AI credits. AI never saves for you: review, then press Save.',
+    'Mind reads what’s open in this document, including unsaved changes, and sends it to UniWork and the model provider to answer. Each run uses {org}’s AI credits. Mind never saves for you: review, then press Save.',
   aiUniworkDisclosureLabel: 'What Mind receives',
   aiUniworkDisclosureShort: 'Sends open content (including unsaved) to UniWork · {org} credits',
   aiUniworkLocalFile:
-    'This file is on your computer, not in UniWork. With UniWork AI, the open file’s content is sent to UniWork and uses {org}’s AI credits. The file isn’t uploaded as a UniWork document.',
+    'This file is on your computer, not in UniWork. With Mind, the open file’s content is sent to UniWork and uses {org}’s AI credits. The file isn’t uploaded as a UniWork document.',
   aiUniworkAck: 'Got it',
   aiUniworkLearnMore: 'Learn more',
   aiUniworkDetails: 'Details',
@@ -44,7 +44,7 @@ export const en = {
   aiErrRunLimit:
     'This run reached Mind’s step limit. Results so far are kept; split the request and ask again.',
   aiErrCredits: 'Your organization is out of AI credits for this period. This run stopped.',
-  aiErrEntitlement: 'Your organization’s plan no longer includes UniWork AI.',
+  aiErrEntitlement: 'Your organization’s plan no longer includes Mind.',
   aiErrRateLimited: 'You’re sending too fast. Try again in {seconds} s.',
   aiErrRateLimitedNoWait: 'You’re sending too fast. Try again in a few minutes.',
   aiErrUnavailable: 'Mind isn’t responding right now. Your document and Save still work.',
@@ -54,13 +54,13 @@ export const en = {
     'The connection dropped, so this run stopped. Any changes already applied stay in the document and can be undone.',
   aiErrOffline: 'You’re offline. Mind doesn’t run offline and requests aren’t queued.',
   aiErrSession: 'Your UniWork session expired, so this run stopped. Sign in again to continue.',
-  aiErrRevoked: 'You no longer have access to this document, so the AI run stopped.',
+  aiErrRevoked: 'You no longer have access to this document, so the Mind run stopped.',
   aiErrDowngraded:
-    'Your access just changed to view only, so AI stopped editing. Answers continue.',
+    'Your access just changed to view only, so Mind stopped editing. Answers continue.',
   aiErrCapabilityOff:
-    'UniWork AI was just turned off for this document, so the run stopped after its current step.',
+    'Mind was just turned off for this document, so the run stopped after its current step.',
   aiErrUnsupported: 'Mind can’t do this in {module} yet.',
-  aiErrViewOnlyEdit: 'You only have view access to this document, so AI can’t edit it.',
+  aiErrViewOnlyEdit: 'You only have view access to this document, so Mind can’t edit it.',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong:
     'Your request is too long for Mind. Shorten it to under 8,000 characters and send again.',
@@ -74,7 +74,7 @@ export const en = {
   cloudCreditsLeft: '{remaining} / {limit} left',
   cloudCreditsUnlimited: 'Unlimited',
   cloudInactiveBody:
-    'Your organization’s UniWork subscription is not active, so cloud AI is paused. Ask an admin to renew it.',
+    'Your organization’s UniWork subscription is not active, so Mind is paused. Ask an admin to renew it.',
   acctSignIn: 'Sign in',
   acctSignInAgain: 'Sign in again',
   // S8/S10 local-file conversation restart notice (G05BE-6)
@@ -85,10 +85,10 @@ export const en = {
     'Cells written: {written} ({range}) · Existing cells overwritten: {overwritten}',
   aiResultCellsMetaNoOverwrite: 'Cells written: {written} ({range})',
   aiErrWorkbookTooLarge:
-    'This workbook is too large for AI on the web. Open it in the UniWork Office app.',
+    'This workbook is too large for Mind on the web. Open it in the UniWork Office app.',
   // S7 composer notice keys (not_entitled, credits_exhausted)
   not_entitled:
-    "Your organization's plan does not include UniWork AI. Ask an organization admin about the plan.",
+    "Your organization's plan does not include Mind. Ask an organization admin about the plan.",
   credits_exhausted:
     'Your organization has used all its AI credits for this period. Ask an organization admin to add credits.',
 } satisfies Record<keyof typeof zh, string>

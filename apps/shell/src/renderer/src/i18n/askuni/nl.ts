@@ -49,7 +49,7 @@ export const nl = {
   askUniErrQuota: 'De organisatie heeft het AI-tokenquotum van deze maand opgebruikt.',
   askUniErrRateLimited: 'Je stelt te snel vragen; probeer het over een minuut opnieuw.',
   askUniErrRateLimitedIn: 'Je stelt te snel vragen; probeer het over {seconds} seconden opnieuw.',
-  askUniErrDisabled: 'AI is op deze server niet geconfigureerd.',
+  askUniErrDisabled: 'Mind is op deze server niet geconfigureerd.',
   askUniErrOffline:
     'Je bent offline. Vraag het Mind heeft een verbinding nodig om documenten te doorzoeken.',
   askUniErrSession: 'Je UniWork-sessie is verlopen. Meld je opnieuw aan om verder te vragen.',

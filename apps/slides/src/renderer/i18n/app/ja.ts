@@ -1,15 +1,15 @@
 import type { zh } from './zh'
 
 export const ja = {
-  redactMenuLabel: '選択範囲をAIから隠す',
+  redactMenuLabel: '選択範囲をMindから隠す',
   redactDialogDesc:
-    '選択した内容はドキュメントとファイルに残り、AI には下のマーカーしか見えません。名前をつけると、何を表すかAIが理解できます。',
+    '選択した内容はドキュメントとファイルに残り、Mind には下のマーカーしか見えません。名前をつけると、何を表すかMindが理解できます。',
   redactDialogScope:
-    'これはこのアプリの AI に限られます。CLI、MCP ツール、GUI なしのエクスポートはファイルを直接読み込むため、これらの文字はまだ見えています。',
+    'これはこのアプリの Mind に限られます。CLI、MCP ツール、GUI なしのエクスポートはファイルを直接読み込むため、これらの文字はまだ見えています。',
   redactDialogPlaceholder: 'プレースホルダー名（例：顧客電話）',
   redactCancel: 'キャンセル',
   redactInsert: '隠す',
-  redactEnable: '選択範囲を右クリックしてAIから隠します。',
+  redactEnable: '選択範囲を右クリックしてMindから隠します。',
 
   appPhPromptTitle: 'クリックしてタイトルを追加',
   appPhPromptSubtitle: 'クリックしてサブタイトルを追加',
@@ -252,8 +252,8 @@ export const ja = {
   appNotesPlaceholder: 'クリックして発表者のノートを追加（ドキュメントと一緒に pptx に保存）',
   appNotesShow: 'ノートを表示',
   appNotesHide: 'ノートを非表示',
-  appAiRailExpand: 'AI アシスタントを展開',
-  appAiRailText: 'AI',
+  appAiRailExpand: 'Mindを展開',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'スライド {current} / {total}',
   appStatusBarReady: '準備完了',
   appMediaCloseTitle: '閉じる (Esc)',

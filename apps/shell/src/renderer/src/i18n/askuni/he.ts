@@ -46,7 +46,7 @@ export const he = {
   askUniErrQuota: 'הארגון ניצל את מכסת אסימוני ה-AI לחודש הזה.',
   askUniErrRateLimited: 'אתם שואלים מהר מדי; נסו שוב בעוד דקה.',
   askUniErrRateLimitedIn: 'אתם שואלים מהר מדי; נסו שוב בעוד {seconds} שניות.',
-  askUniErrDisabled: 'ה-AI לא הוגדר בשרת הזה.',
+  askUniErrDisabled: 'Mind לא הוגדר בשרת הזה.',
   askUniErrOffline: 'אתם במצב לא מקוון. "שאלו את Mind" דורש חיבור כדי לחפש מסמכים.',
   askUniErrSession: 'פג תוקף ההתחברות ל-UniWork. היכנסו שוב כדי להמשיך לשאול.',
   askUniErrDefault: 'לא ניתן לשאול כרגע; נסו שוב מאוחר יותר.',

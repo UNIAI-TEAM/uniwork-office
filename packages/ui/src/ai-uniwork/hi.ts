@@ -2,20 +2,20 @@ import type { zh } from './zh'
 
 export const hi = {
   // S7 provider row, picker footer and composer notes
-  aiUniworkProvider: 'UniWork AI',
+  aiUniworkProvider: 'Mind',
   aiUniworkCreditsAria: 'बचे क्रेडिट: {limit} में से {remaining}',
-  aiUniworkFooterSignIn: 'UniWork AI इस्तेमाल करने के लिए UniWork में साइन इन करें',
+  aiUniworkFooterSignIn: 'Mind इस्तेमाल करने के लिए UniWork में साइन इन करें',
   aiUniworkSignedOut: 'आप UniWork से साइन आउट हैं। फिर से साइन इन करें।',
-  aiUniworkOff: 'इस दस्तावेज़ के लिए UniWork AI बंद है।',
-  aiUniworkViewOnly: 'केवल देखें: AI जवाब दे सकता है, पर दस्तावेज़ संपादित या सहेज नहीं सकता।',
+  aiUniworkOff: 'इस दस्तावेज़ के लिए Mind बंद है।',
+  aiUniworkViewOnly: 'केवल देखें: Mind जवाब दे सकता है, पर दस्तावेज़ संपादित या सहेज नहीं सकता।',
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'Mind इस दस्तावेज़ में खुली सामग्री, बिना सहेजे बदलावों सहित, पढ़ता है और जवाब देने के लिए UniWork और मॉडल प्रदाता को भेजता है। हर रन {org} के AI क्रेडिट इस्तेमाल करता है। AI आपके लिए कभी नहीं सहेजता: समीक्षा करें, फिर सहेजें दबाएँ।',
+    'Mind इस दस्तावेज़ में खुली सामग्री, बिना सहेजे बदलावों सहित, पढ़ता है और जवाब देने के लिए UniWork और मॉडल प्रदाता को भेजता है। हर रन {org} के AI क्रेडिट इस्तेमाल करता है। Mind आपके लिए कभी नहीं सहेजता: समीक्षा करें, फिर सहेजें दबाएँ।',
   aiUniworkDisclosureLabel: 'Mind को क्या मिलता है',
   aiUniworkDisclosureShort: 'खुली सामग्री (बिना सहेजी भी) UniWork को भेजता है · {org} के क्रेडिट',
   aiUniworkLocalFile:
-    'यह फ़ाइल आपके कंप्यूटर पर है, UniWork में नहीं। UniWork AI के साथ, खुली फ़ाइल की सामग्री UniWork को भेजी जाती है और {org} के AI क्रेडिट इस्तेमाल होते हैं। फ़ाइल UniWork दस्तावेज़ के रूप में अपलोड नहीं होती।',
+    'यह फ़ाइल आपके कंप्यूटर पर है, UniWork में नहीं। Mind के साथ, खुली फ़ाइल की सामग्री UniWork को भेजी जाती है और {org} के AI क्रेडिट इस्तेमाल होते हैं। फ़ाइल UniWork दस्तावेज़ के रूप में अपलोड नहीं होती।',
   aiUniworkAck: 'समझ गया',
   aiUniworkLearnMore: 'और जानें',
   aiUniworkDetails: 'विवरण',
@@ -44,7 +44,7 @@ export const hi = {
   aiErrRunLimit:
     'यह रन Mind की चरण सीमा तक पहुँच गया। अब तक के परिणाम सुरक्षित हैं; अनुरोध को छोटे हिस्सों में बाँटें और फिर से पूछें।',
   aiErrCredits: 'आपके संगठन के इस अवधि के AI क्रेडिट खत्म हो गए हैं। यह रन रुक गया।',
-  aiErrEntitlement: 'आपके संगठन के प्लान में अब UniWork AI शामिल नहीं है।',
+  aiErrEntitlement: 'आपके संगठन के प्लान में अब Mind शामिल नहीं है।',
   aiErrRateLimited: 'आप बहुत तेज़ी से भेज रहे हैं। {seconds} सेकंड बाद फिर से कोशिश करें।',
   aiErrRateLimitedNoWait: 'आप बहुत तेज़ी से भेज रहे हैं। कुछ मिनट बाद फिर से कोशिश करें।',
   aiErrUnavailable: 'Mind अभी जवाब नहीं दे रहा। आपका दस्तावेज़ और सहेजें अब भी काम करते हैं।',
@@ -55,14 +55,14 @@ export const hi = {
   aiErrOffline: 'आप ऑफ़लाइन हैं। Mind ऑफ़लाइन नहीं चलता और अनुरोध कतार में नहीं रखे जाते।',
   aiErrSession:
     'आपका UniWork सत्र समाप्त हो गया, इसलिए यह रन रुक गया। जारी रखने के लिए फिर से साइन इन करें।',
-  aiErrRevoked: 'अब आपके पास इस दस्तावेज़ की पहुँच नहीं है, इसलिए AI रन रुक गया।',
+  aiErrRevoked: 'अब आपके पास इस दस्तावेज़ की पहुँच नहीं है, इसलिए Mind रन रुक गया।',
   aiErrDowngraded:
-    'आपकी पहुँच अभी केवल देखने में बदल गई, इसलिए AI ने संपादन रोक दिया। जवाब जारी रहेंगे।',
+    'आपकी पहुँच अभी केवल देखने में बदल गई, इसलिए Mind ने संपादन रोक दिया। जवाब जारी रहेंगे।',
   aiErrCapabilityOff:
-    'इस दस्तावेज़ के लिए UniWork AI अभी बंद किया गया, इसलिए रन मौजूदा चरण के बाद रुक गया।',
+    'इस दस्तावेज़ के लिए Mind अभी बंद किया गया, इसलिए रन मौजूदा चरण के बाद रुक गया।',
   aiErrUnsupported: 'Mind अभी {module} में यह नहीं कर सकता।',
   aiErrViewOnlyEdit:
-    'आपके पास इस दस्तावेज़ की केवल देखने की पहुँच है, इसलिए AI इसे संपादित नहीं कर सकता।',
+    'आपके पास इस दस्तावेज़ की केवल देखने की पहुँच है, इसलिए Mind इसे संपादित नहीं कर सकता।',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong:
     'आपका अनुरोध Mind के लिए बहुत लंबा है। इसे 8,000 वर्णों से कम करके फिर भेजें।',
@@ -76,7 +76,7 @@ export const hi = {
   cloudCreditsLeft: '{remaining} / {limit} शेष',
   cloudCreditsUnlimited: 'असीमित',
   cloudInactiveBody:
-    'आपके संगठन की UniWork सदस्यता सक्रिय नहीं है, इसलिए क्लाउड AI रुका हुआ है। किसी एडमिन से इसे नवीनीकृत करवाएँ।',
+    'आपके संगठन की UniWork सदस्यता सक्रिय नहीं है, इसलिए क्लाउड Mind रुका हुआ है। किसी एडमिन से इसे नवीनीकृत करवाएँ।',
   acctSignIn: 'साइन इन करें',
   acctSignInAgain: 'फिर से साइन इन करें',
   // S8/S10 local-file conversation restart notice (G05BE-6)
@@ -86,10 +86,10 @@ export const hi = {
   aiResultCellsMeta: 'लिखी गई सेल: {written} ({range}) · ओवरराइट हुई मौजूदा सेल: {overwritten}',
   aiResultCellsMetaNoOverwrite: 'लिखी गई सेल: {written} ({range})',
   aiErrWorkbookTooLarge:
-    'यह वर्कबुक वेब पर AI के लिए बहुत बड़ी है। इसे UniWork Office ऐप में खोलें।',
+    'यह वर्कबुक वेब पर Mind के लिए बहुत बड़ी है। इसे UniWork Office ऐप में खोलें।',
   // S7 composer notice keys (not_entitled, credits_exhausted)
   not_entitled:
-    'आपके संगठन के प्लान में UniWork AI शामिल नहीं है। प्लान के बारे में संगठन व्यवस्थापक से पूछें।',
+    'आपके संगठन के प्लान में Mind शामिल नहीं है। प्लान के बारे में संगठन व्यवस्थापक से पूछें।',
   credits_exhausted:
     'आपके संगठन ने इस अवधि के सभी AI क्रेडिट उपयोग कर लिए हैं। संगठन व्यवस्थापक से क्रेडिट जोड़ने के लिए कहें।',
 } satisfies Record<keyof typeof zh, string>

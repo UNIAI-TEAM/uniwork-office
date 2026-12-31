@@ -45,7 +45,7 @@ export const zhTW = {
   askUniErrQuota: '本月組織的 AI 權杖額度已用完。',
   askUniErrRateLimited: '你提問太快了，請一分鐘後再試。',
   askUniErrRateLimitedIn: '你提問太快了，請 {seconds} 秒後再試。',
-  askUniErrDisabled: '此伺服器尚未設定 AI。',
+  askUniErrDisabled: '此伺服器尚未設定 Mind。',
   askUniErrOffline: '沒有網路連線。問 Mind 需要連線才能搜尋文件。',
   askUniErrSession: 'UniWork 登入已過期，請重新登入後繼續提問。',
   askUniErrDefault: '目前無法提問，請稍後再試。',

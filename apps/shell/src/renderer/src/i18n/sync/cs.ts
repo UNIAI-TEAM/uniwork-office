@@ -326,7 +326,7 @@ export const cs = {
   uwRemoteNowClean:
     'Vrátili jste všechny změny. Verze {n} v UniWork je novější než otevřená kopie.',
   uwRemoteStopAiConfirm:
-    'Zastavit běžící Mind a znovu načíst? Změny, které AI už provedla, patří k otevřené kopii.',
+    'Zastavit běžící Mind a znovu načíst? Změny, které Mind už provedl, patří k otevřené kopii.',
   uwRemoteWaitCommit: 'Čeká se na dokončení probíhajícího uložení; potom můžete pokračovat.',
   uwRemoteReload: 'Načíst nejnovější…',
   uwRemoteLater: 'Později',

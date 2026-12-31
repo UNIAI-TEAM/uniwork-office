@@ -7,7 +7,7 @@ import {
 } from '../src/strings-ai-uniwork'
 
 /**
- * Shared UniWork AI shard (ai-uniwork/<lang>.ts, U-02 closed catalogue): zh defines the key set;
+ * Shared Mind shard (ai-uniwork/<lang>.ts, U-02 closed catalogue): zh defines the key set;
  * every UI language has a real translation with the zh placeholders and keeps the provider name.
  */
 
@@ -40,8 +40,8 @@ describe('ai-uniwork string shards', () => {
   })
 
   it.each([...LANGS])('locale %s keeps the provider name untranslated', (lang) => {
-    expect(table(lang).aiUniworkProvider).toBe('UniWork AI')
-    expect(table(lang).aiUniworkFooterSignIn).toContain('UniWork AI')
+    expect(table(lang).aiUniworkProvider).toBe('Mind')
+    expect(table(lang).aiUniworkFooterSignIn).toContain('Mind')
   })
 
   it('uses one key per counted string: no plural-form keys and no ICU plural', () => {
@@ -98,15 +98,15 @@ describe('ai-uniwork string shards', () => {
       ],
       [
         'aiConversationBoundary',
-        { provider: 'UniWork AI' },
-        'New conversation with UniWork AI: the turns above aren’t sent along.',
-        'Cuộc trò chuyện mới với UniWork AI: các lượt phía trên không được gửi kèm.',
+        { provider: 'Mind' },
+        'New conversation with Mind: the turns above aren’t sent along.',
+        'Cuộc trò chuyện mới với Mind: các lượt phía trên không được gửi kèm.',
       ],
       [
         'aiErrViewOnlyEdit',
         undefined,
-        'You only have view access to this document, so AI can’t edit it.',
-        'Bạn chỉ có quyền xem tài liệu này nên AI không sửa được.',
+        'You only have view access to this document, so Mind can’t edit it.',
+        'Bạn chỉ có quyền xem tài liệu này nên Mind không sửa được.',
       ],
       [
         'aiErrUnsupported',
@@ -117,8 +117,8 @@ describe('ai-uniwork string shards', () => {
       [
         'aiUniworkOff',
         undefined,
-        'UniWork AI is off for this document.',
-        'UniWork AI đang tắt cho tài liệu này.',
+        'Mind is off for this document.',
+        'Mind đang tắt cho tài liệu này.',
       ],
       [
         'aiErrRunLimit',
@@ -223,11 +223,9 @@ describe('ai-uniwork string shards', () => {
     expect(aiUniworkText('vi', 'aiErrWorkbookTooLarge')).toContain('Bảng tính này quá lớn')
 
     // RF1-18: not_entitled and credits_exhausted composer note keys in all 19 locales
-    expect(aiUniworkText('en', 'not_entitled' as never)).toContain(
-      'plan does not include UniWork AI',
-    )
+    expect(aiUniworkText('en', 'not_entitled' as never)).toContain('plan does not include Mind')
     expect(aiUniworkText('vi', 'not_entitled' as never)).toContain(
-      'Gói của tổ chức bạn chưa bao gồm UniWork AI',
+      'Gói của tổ chức bạn chưa bao gồm Mind',
     )
     expect(aiUniworkText('en', 'credits_exhausted' as never)).toContain(
       'used all its AI credits for this period',
@@ -248,7 +246,7 @@ describe('ai-uniwork string shards', () => {
     }
   })
 
-  it('UniWork AI is the one provider: no locale offers another provider, an own key or AI Model settings (UNI-2309)', () => {
+  it('Mind is the one provider: no locale offers another provider, an own key or AI Model settings (UNI-2309)', () => {
     const notes = [
       'aiUniworkSignedOut',
       'aiUniworkOff',

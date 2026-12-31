@@ -110,11 +110,11 @@ export const de = {
   uwRemoteNewerDirty:
     'In UniWork gibt es eine neuere Version (Version {n}). Sie haben ungespeicherte Änderungen, daher wurde das Dokument nicht neu geladen.',
   uwRemoteNewerAi:
-    'In UniWork gibt es eine neuere Version (Version {n}). Mind läuft, daher wurde das Dokument nicht neu geladen; KI-Ergebnisse gelten nur für die geöffnete Kopie.',
+    'In UniWork gibt es eine neuere Version (Version {n}). Mind läuft, daher wurde das Dokument nicht neu geladen; Mind-Ergebnisse gelten nur für die geöffnete Kopie.',
   uwRemoteNowClean:
     'Sie haben alle Änderungen rückgängig gemacht. Version {n} in UniWork ist neuer als die geöffnete Kopie.',
   uwRemoteStopAiConfirm:
-    'Den laufenden Mind-Lauf stoppen, um neu zu laden? Bereits von der KI vorgenommene Änderungen gehören zur geöffneten Kopie.',
+    'Den laufenden Mind-Lauf stoppen, um neu zu laden? Bereits von Mind vorgenommene Änderungen gehören zur geöffneten Kopie.',
   uwRemoteWaitCommit:
     'Warten, bis das laufende Speichern abgeschlossen ist; danach können Sie neu laden.',
   uwRemoteReload: 'Neueste Version laden…',

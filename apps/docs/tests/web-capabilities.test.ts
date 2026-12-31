@@ -132,13 +132,13 @@ describe('Ribbon entries', () => {
 
   it('Home: the AI group exists on desktop and is gone on the web', () => {
     useCapabilities(undefined)
-    expect(openTab(t('ribbonTabHome')).groups).toContain('AI')
+    expect(openTab(t('ribbonTabHome')).groups).toContain('Mind')
     expect(container.querySelectorAll('.ai-entry').length).toBeGreaterThan(0)
     act(() => root.unmount())
     root = createRoot(container)
 
     useCapabilities(WEB)
-    expect(openTab(t('ribbonTabHome')).groups).not.toContain('AI')
+    expect(openTab(t('ribbonTabHome')).groups).not.toContain('Mind')
     expect(container.querySelectorAll('.ai-entry')).toHaveLength(0)
     // the rest of Home is untouched
     expect(container.textContent).toContain(t('ribbonPaste'))

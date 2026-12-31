@@ -2,18 +2,18 @@ import { clarifyPt } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const pt = {
-  aiEmptyDraftTitle: 'Deixe a IA rascunhar este documento para você',
+  aiEmptyDraftTitle: 'Deixe o Mind rascunhar este documento para você',
   aiEmptyDraftBody1: 'Descreva o tema e os pontos principais, ou cole material de referência;',
-  aiEmptyDraftBody2: 'a IA escreve o primeiro rascunho direto na página.',
+  aiEmptyDraftBody2: 'O Mind escreve o primeiro rascunho direto na página.',
   aiStarterSummarize: 'Resuma os pontos principais deste documento',
   aiStarterPolishAll: 'Aprimore o documento inteiro com um tom mais profissional',
   aiStarterContinue: 'Continue escrevendo de onde o documento parou',
   aiStarterFillTemplate: 'Encontre e preencha os espaços reservados do documento',
   aiPanelTitle: 'Mind',
-  aiOpenAssistant: 'Abrir assistente de IA',
-  aiSummarizeBtn: 'Resumo IA',
+  aiOpenAssistant: 'Abrir Mind',
+  aiSummarizeBtn: 'Resumo Mind',
   aiSummarizePrompt: 'Resuma o conteúdo principal e os pontos-chave deste documento',
-  aiPolishBtn: 'Aprimorar IA',
+  aiPolishBtn: 'Aprimorar Mind',
   aiPolishPrompt: 'Aprimore todo o documento para deixar o texto mais claro e fluente',
   aiPolishSelectionPrompt:
     'Aprimore o conteúdo selecionado para deixar o texto mais claro e fluente',
@@ -21,7 +21,7 @@ export const pt = {
   aiScopeSelectionTip:
     'Instruções de reescrita aplicam-se por padrão à seleção; clique para pré-visualizar',
   aiScopeClearTitle: 'Remover o escopo da seleção',
-  aiAskBtn: 'Perguntar à IA',
+  aiAskBtn: 'Perguntar ao Mind',
   aiAskTitle: 'Pedir uma alteração na seleção',
   aiAskEditTitle: 'Editar esta instrução na fila',
   aiAskPlaceholder: 'Descreva a alteração…',
@@ -33,7 +33,7 @@ export const pt = {
   aiChipExpand: 'Expandir este trecho',
   aiChipFixGrammar: 'Corrigir gramática e erros de digitação',
   aiChipReplaceImage: 'Trocar a imagem',
-  aiChipRegenImage: 'Gerar novamente com IA',
+  aiChipRegenImage: 'Gerar novamente com Mind',
   aiChipImageCaption: 'Adicionar uma legenda',
   aiChipChartData: 'Atualizar os dados do gráfico',
   aiChipChartTitle: 'Alterar o título do gráfico',
@@ -61,14 +61,14 @@ export const pt = {
   aiSumReadNotes: 'Notas lidas',
   aiSumAddComment: 'Comentário adicionado',
   aiSumDeleteComment: 'Comentário excluído',
-  aiTidyBtn: 'Formatação IA',
+  aiTidyBtn: 'Formatação Mind',
   aiTidyPrompt:
     'Organize a formatação de todo o documento — por exemplo, corrija os níveis de título, uniformize as listas, remova negritos e itálicos desnecessários e padronize o recuo dos parágrafos. Ajuste apenas a formatação, sem alterar o texto',
-  aiSwitchModelTitle: 'Trocar modelo de IA',
+  aiSwitchModelTitle: 'Trocar modelo de Mind',
   aiNewChatTitle: 'Nova conversa',
   aiCollapseTitle: 'Recolher painel',
   aiHistorySep: '—— Conversa anterior ——',
-  aiEmptyTitle: 'Deixe a IA ajudar você a escrever e editar',
+  aiEmptyTitle: 'Deixe o Mind ajudar você a escrever e editar',
   aiEmptyBody1: 'Dê uma instrução ou simplesmente faça uma pergunta;',
   aiEmptyBody2: 'com texto selecionado, comandos de reescrita se aplicam à seleção.',
   aiStarterWeeklyReport: 'Escreva um relatório semanal do projeto para mim',
@@ -89,7 +89,7 @@ export const pt = {
   aiSnapshotsTitle: 'Instantâneos de versão',
   aiRollback: 'Reverter',
   aiAcceptMarked: 'Aceitar',
-  aiAcceptMarkedTitle: 'Manter as alterações da IA e remover o destaque',
+  aiAcceptMarkedTitle: 'Manter as alterações do Mind e remover o destaque',
   aiRollbackKept:
     'O texto foi restaurado. O documento foi salvo durante esta resposta, por isso estas partes não puderam ser restauradas: {parts}',
   aiSidePartComments: 'comentários',
@@ -112,15 +112,15 @@ export const pt = {
   aiRemoveAttachmentTitle: 'Remover anexo',
   aiTrackChanges: 'Controlar alterações',
   aiTrackForced:
-    'Este documento está protegido: o controlo de alterações tem de ficar ativo, por isso as edições da IA são registadas como revisões.',
+    'Este documento está protegido: o controlo de alterações tem de ficar ativo, por isso as edições do Mind são registadas como revisões.',
   aiTrackOnTitle:
-    'Controle de alterações ativado: as edições de conteúdo da IA são marcadas como revisões (inserções sublinhadas, exclusões tachadas); aceite ou rejeite em Revisão',
+    'Controle de alterações ativado: as edições de conteúdo do Mind são marcadas como revisões (inserções sublinhadas, exclusões tachadas); aceite ou rejeite em Revisão',
   aiTrackOffTitle:
-    'Controle de alterações desativado: as edições da IA são aplicadas imediatamente (ainda é possível reverter pelos instantâneos de versão)',
+    'Controle de alterações desativado: as edições do Mind são aplicadas imediatamente (ainda é possível reverter pelos instantâneos de versão)',
   aiTurnLimit:
     '(Limite de chamadas de ferramentas desta solicitação atingido; a resposta acima reflete as etapas concluídas até agora e pode estar incompleta.)',
   aiStopped: '(Interrompido)',
-  aiNoReply: 'A IA não retornou conteúdo.',
+  aiNoReply: 'O Mind não retornou conteúdo.',
   aiTruncatedNote: '(A resposta foi cortada pelo limite de comprimento e pode estar incompleta.)',
   aiImagesSendFailed:
     'Não foi possível ler as imagens anexadas; esta mensagem foi enviada sem imagens',
@@ -128,11 +128,10 @@ export const pt = {
   aiTooManyImages: 'No máximo {max} imagens por mensagem; as excedentes foram ignoradas',
   aiUnknownError: 'Erro desconhecido',
   aiTimeoutError:
-    'A solicitação de IA expirou: sem resposta da rede, a execução foi interrompida. Verifique sua conexão e tente novamente',
-  aiOverloadedError:
-    'O serviço de IA está sobrecarregado no momento — tente novamente em instantes',
+    'A solicitação de Mind expirou: sem resposta da rede, a execução foi interrompida. Verifique sua conexão e tente novamente',
+  aiOverloadedError: 'O Mind está sobrecarregado no momento — tente novamente em instantes',
   aiNetworkError:
-    'Problema de rede: não foi possível conectar ao serviço de IA. Verifique sua conexão e tente novamente',
+    'Problema de rede: não foi possível conectar ao Mind. Verifique sua conexão e tente novamente',
   aiSumReadAttachment: 'Ler anexo',
   aiSumImageAttachment: 'Imagem anexada {name}',
   aiSumRead: 'Ler {name}',
@@ -146,7 +145,7 @@ export const pt = {
   aiSumInsertImage: 'Inserir imagem',
   aiSumInsertWebImage: 'Imagem da web inserida',
   aiSumGenerateImage: 'Gerar imagem',
-  aiSumInsertedGenImage: 'Imagem gerada por IA inserida',
+  aiSumInsertedGenImage: 'Imagem gerada por Mind inserida',
   aiSumUnknownTool: 'Ferramenta desconhecida',
   aiSumReadDocContext: 'Ler estrutura do documento',
   aiSumReadBlocks: 'Ler blocos',
@@ -202,13 +201,13 @@ export const pt = {
   aiCmdToc: 'Sumário inserido ({count} entradas)',
   aiCmdSkipped: ' ({count} bloco(s) protegido(s) ignorado(s))',
   aiViewOnlyNotice:
-    'Documento somente leitura: a IA pode lê-lo e responder a perguntas, mas não pode editá-lo.',
+    'Documento somente leitura: o Mind pode lê-lo e responder a perguntas, mas não pode editá-lo.',
   ...clarifyPt,
   aiClarifySkip: 'Pular',
   aiSumClarify: 'Esclarecimento respondido',
   aiSumClarifySkipped: 'Esclarecimento ignorado',
   aiStarterMindMap: 'Gerar um mapa mental deste documento',
-  aiMindMapBtn: 'Mapa mental IA',
+  aiMindMapBtn: 'Mapa mental Mind',
   aiMindMapPrompt:
     'Gere um mapa mental deste documento, organizando os temas principais e conceitos-chave pela estrutura de seções',
   aiSumMindMap: 'Gerar mapa mental',

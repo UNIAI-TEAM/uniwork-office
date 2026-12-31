@@ -4,14 +4,14 @@ import type { zh } from './zh'
 
 export const nl = {
   aiInputPlaceholderGen: 'Beschrijf de presentatie om te genereren, of stel een vraag',
-  aiEmptyGenTitle: 'Laat AI je presentatie genereren',
+  aiEmptyGenTitle: 'Laat Mind je presentatie genereren',
   aiEmptyGenBody1: 'Beschrijf het onderwerp, de gelegenheid en het aantal pagina’s;',
-  aiEmptyGenBody2: 'AI genereert de hele presentatie direct op het canvas.',
+  aiEmptyGenBody2: 'Mind genereert de hele presentatie direct op het canvas.',
   aiStarterGenReport: 'Maak een deck voor de kwartaalreview van het project',
   aiStarterGenLaunch: 'Maak een presentatie voor een productlancering',
   aiStarterGenTraining: 'Maak een trainingsdeck voor onboarding',
   aiTplGalleryTitle: 'Start from a template',
-  aiTplGalleryHint: 'Pick a structure, enter a topic, and AI fills the slides.',
+  aiTplGalleryHint: 'Pick a structure, enter a topic, and Mind fills the slides.',
   aiTplTopicPlaceholder: 'Enter a topic, e.g. Q3 sales review / product launch…',
   aiTplTopicHint: 'Template selected — type a topic below and send to generate',
   aiTplPages: '{n} pages',
@@ -25,21 +25,21 @@ export const nl = {
   aiQcStopped: 'Lay-outcontrole gestopt',
   aiQcCapped: 'Nog {count} pagina(’s) niet gecontroleerd (limiet per run)',
   aiPanelTitle: 'Mind',
-  aiOpenAssistant: 'AI-assistent openen',
-  aiFactCheckBtn: 'AI-factcheck',
+  aiOpenAssistant: 'Mind openen',
+  aiFactCheckBtn: 'Mind-factcheck',
   aiFactCheckPrompt:
     'Factcheck deze presentatie: controleer cijfers, datums, namen en beweringen, en wijs fouten aan en corrigeer ze',
-  aiImageBtn: 'AI-afbeelding',
+  aiImageBtn: 'Mind-afbeelding',
   aiImagePrompt:
     'Genereer een afbeelding die past bij de inhoud van deze dia en voeg deze op een geschikte plek in',
-  aiBeautifyBtn: 'AI-opmaak',
+  aiBeautifyBtn: 'Mind-opmaak',
   aiBeautifyPrompt:
     'Maak deze dia mooier: verbeter de lay-out, kleuren en typografie voor een professionelere uitstraling',
-  aiSwitchModel: 'AI-model wisselen',
+  aiSwitchModel: 'Mind-model wisselen',
   aiNewChat: 'Nieuwe chat',
   aiCollapsePanel: 'Paneel samenvouwen',
   aiHistorySep: '—— eerder gesprek ——',
-  aiEmptyTitle: "Laat AI uw dia's verfijnen",
+  aiEmptyTitle: "Laat Mind uw dia's verfijnen",
   aiEmptyBody1: 'Geef instructies of stel gewoon vragen;',
   aiEmptyBody2:
     'met geselecteerde elementen zijn herschrijfopdrachten van toepassing op de selectie.',
@@ -53,7 +53,7 @@ export const nl = {
   aiRegenerate: 'Opnieuw genereren',
   aiScopeSelection: '{count} elementen geselecteerd',
   aiScopeSlide: 'Dia {n}',
-  aiAskBtn: 'Vraag AI',
+  aiAskBtn: 'Vraag Mind',
   aiAskTitle: 'Wat moet er aan dit/deze {label} veranderen?',
   aiAskTitleMulti: 'Wat moet er aan deze {count} elementen veranderen?',
   aiAskPlaceholder: 'bijv. op twee regels, kleinere letters',
@@ -108,7 +108,7 @@ export const nl = {
     '(De limiet voor toolaanroepen voor dit verzoek is bereikt; het bovenstaande antwoord is gebaseerd op de tot nu toe voltooide stappen en kan onvolledig zijn.)',
   aiStoppedNote: '(gestopt)',
   aiTruncatedNote: '(Het antwoord is afgekapt door de lengtelimiet en is mogelijk onvolledig.)',
-  aiNoResponse: 'De AI heeft geen inhoud geretourneerd.',
+  aiNoResponse: 'Mind heeft geen inhoud geretourneerd.',
   aiReadFailed: '{name}: lezen mislukt',
   aiTooManyImages:
     'Er kunnen maximaal {max} afbeeldingen per bericht worden verzonden; de extra afbeeldingen zijn genegeerd',
@@ -117,10 +117,10 @@ export const nl = {
   aiErrEmptyOutput: 'Lege uitvoer',
   aiErrUnknown: 'Onbekende fout',
   aiErrStreamTimeout:
-    'AI-verzoek verlopen: geen reactie van het netwerk, uitvoering gestopt. Controleer je verbinding en probeer het opnieuw',
-  aiErrOverloaded: 'De AI-service is momenteel overbelast — probeer het zo opnieuw',
+    'Mind-verzoek verlopen: geen reactie van het netwerk, uitvoering gestopt. Controleer je verbinding en probeer het opnieuw',
+  aiErrOverloaded: 'Mind is momenteel overbelast — probeer het zo opnieuw',
   aiErrNetwork:
-    'Netwerkprobleem: kan de AI-service niet bereiken. Controleer je verbinding en probeer het opnieuw',
+    'Netwerkprobleem: kan Mind niet bereiken. Controleer je verbinding en probeer het opnieuw',
   aiErrRequestFailed: 'Verzenden van verzoek mislukt: {msg}',
   aiErrGenerateFailed: 'Genereren mislukt',
   aiErrRegenFailed: 'Dia opnieuw genereren mislukt',
@@ -185,7 +185,7 @@ export const nl = {
   aiOpInsertTable: 'Tabel invoegen',
   aiFailWebSearch: 'Zoeken op internet',
   aiFailImageSearch: 'Afbeeldingen zoeken',
-  aiFailGenImage: 'AI-afbeelding',
+  aiFailGenImage: 'Mind-afbeelding',
   aiFailMedia: 'Media-analyse',
   aiFailInsertImage: 'Afbeelding invoegen',
   aiFailReplaceImage: 'Afbeelding vervangen',
@@ -225,5 +225,5 @@ export const nl = {
   aiSumListTemplates: '{count} stijlsjablonen weergegeven',
   aiPageCloudToLocal: 'Cloud niet beschikbaar — lokaal gegenereerd',
   aiViewOnlyNotice:
-    'Alleen-lezen document: AI kan het lezen en vragen beantwoorden, maar niet bewerken.',
+    'Alleen-lezen document: Mind kan het lezen en vragen beantwoorden, maar niet bewerken.',
 } satisfies Record<keyof typeof zh, string>

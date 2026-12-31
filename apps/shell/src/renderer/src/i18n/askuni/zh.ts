@@ -107,7 +107,7 @@ export const zh = {
   askUniErrQuota: '本月组织的 AI 令牌额度已用完。',
   askUniErrRateLimited: '你提问太快了，请一分钟后再试。',
   askUniErrRateLimitedIn: '你提问太快了，请 {seconds} 秒后再试。',
-  askUniErrDisabled: '此服务器尚未配置 AI。',
+  askUniErrDisabled: '此服务器尚未配置 Mind。',
   askUniErrOffline: '没有网络连接。问 Mind 需要联网才能搜索文档。',
   askUniErrSession: 'UniWork 登录已过期，请重新登录后继续提问。',
   askUniErrDefault: '现在无法提问，请稍后再试。',

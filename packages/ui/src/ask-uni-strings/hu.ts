@@ -23,7 +23,7 @@ export const hu = {
   askUniErrRateLimited: 'Túl gyorsan küldi a kérdéseket. Próbálja újra egy perc múlva.',
   askUniErrRateLimitedIn:
     'Túl gyorsan küldi a kérdéseket. Próbálja újra {seconds} másodperc múlva.',
-  askUniErrDisabled: 'Ezen a kiszolgálón nincs beállítva az AI.',
+  askUniErrDisabled: 'Ezen a kiszolgálón nincs beállítva a Mind.',
   askUniErrOffline:
     'Nincs internetkapcsolat. A Mind csak internetkapcsolattal tud dokumentumokat keresni.',
   askUniErrSession: 'Lejárt a UniWork-munkamenete. Újabb kérdéshez jelentkezzen be ismét.',

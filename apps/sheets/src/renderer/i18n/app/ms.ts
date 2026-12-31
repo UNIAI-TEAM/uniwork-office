@@ -11,15 +11,15 @@ export const ms = {
   appQueriesConnections: 'Pertanyaan & Sambungan',
   appQueriesConnectionsTitle: 'Senaraikan pertanyaan dan sambungan data buku kerja',
   // ── Withholding cells from the model ──
-  redactMenuLabel: 'Sembunyikan pilihan daripada AI',
+  redactMenuLabel: 'Sembunyikan pilihan daripada Mind',
   redactDialogDesc:
     'Kandungan yang dipilih kekal dalam dokumen dan fail; model hanya melihat placeholder di bawah. Beri nama supaya model tahu apa yang diwakili.',
   redactDialogScope:
-    'Penyembunyian ini hanya untuk AI dalam aplikasi ini. CLI, alat MCP dan eksport tanpa antara muka membaca fail secara terus, jadi perkataan ini masih kelihatan kepada mereka.',
+    'Penyembunyian ini hanya untuk Mind dalam aplikasi ini. CLI, alat MCP dan eksport tanpa antara muka membaca fail secara terus, jadi perkataan ini masih kelihatan kepada mereka.',
   redactDialogPlaceholder: 'Nama placeholder, cth. telefon pelanggan',
   redactCancel: 'Batal',
   redactInsert: 'Sembunyikan',
-  redactEnable: 'Klik kanan pada pilihan untuk menyembunyikannya daripada AI.',
+  redactEnable: 'Klik kanan pada pilihan untuk menyembunyikannya daripada Mind.',
   redactNeedsSavedRow:
     'Baris ini belum lagi dalam fail. Simpan dahulu, kemudian sembunyikan selnya.',
   redactRecoveredFromNames:
@@ -316,16 +316,16 @@ export const ms = {
   appLargeFilterApplying: 'Menggunakan penapis pada fail…',
   appLargeFilterSelectValues:
     'Kosongkan semua pilihan, kemudian tandakan nilai yang ingin dikekalkan. Carian meliputi seluruh lajur.',
-  appReadyInitial: 'Sedia untuk perintah AI setempat yang berketentuan.',
-  appAiThinking: 'AI sedang berfikir…',
-  appAiDone: 'AI selesai',
+  appReadyInitial: 'Sedia untuk perintah Mind setempat yang berketentuan.',
+  appAiThinking: 'Mind sedang berfikir…',
+  appAiDone: 'Mind selesai',
   appAiTurnLimit:
     '(Had pusingan panggilan alat untuk permintaan ini telah dicapai; jawapan di atas berdasarkan maklumat yang dibaca setakat ini dan mungkin tidak lengkap.)',
   appAiTruncatedNote: '(Balasan terpotong kerana had panjang dan mungkin tidak lengkap.)',
   appAiStopped: '(dihentikan)',
-  appAiNoSummary: 'AI selesai tanpa ringkasan.',
+  appAiNoSummary: 'Mind selesai tanpa ringkasan.',
   appAiNoAction:
-    'AI tidak melakukan sebarang tindakan dan tiada balasan. Cuba lagi atau ubah ayat.',
+    'Mind tidak melakukan sebarang tindakan dan tiada balasan. Cuba lagi atau ubah ayat.',
   appNewConversation: 'Perbualan baharu dimulakan.',
   appPivotCellNoEdit: 'Sel ini sebahagian daripada Jadual Pangsi — pengeditannya belum disokong.',
   appAreaStreaming: 'Kawasan itu masih dimuatkan secara penstriman — cuba edit lagi sebentar.',
@@ -657,7 +657,7 @@ export const ms = {
   appStructuralShiftBlocked:
     'Carta atau jadual pada helaian ini berlabuh pada baris/lajur terjejas, jadi tidak boleh dianjak; perubahan struktur tidak disimpan. Buat asal ({undoKeys}) dan simpan semula.',
   appAiChangesNotSaved:
-    'Perubahan AI digunakan (belum disimpan). Buat asal dengan {undoKeys}; simpan dengan {saveKeys}.',
+    'Perubahan Mind digunakan (belum disimpan). Buat asal dengan {undoKeys}; simpan dengan {saveKeys}.',
   appChartUpdated: 'Carta dikemas kini.',
   appChartNotEditable: 'Carta ini tidak boleh diedit.',
   appChartEditRecorded: 'Suntingan carta direkodkan — simpan dengan {saveKeys}.',
@@ -738,7 +738,7 @@ export const ms = {
   appRibbonExpand: 'Kembangkan Reben',
   appRibbonCompact: 'Reben Padat (ikon sahaja)',
   appTabView: 'Pandangan',
-  appTabAi: 'AI',
+  appTabAi: 'Mind',
   appTabChartDesign: 'Reka Bentuk Carta',
   appAutoSave: 'AutoSimpan',
   appAutoSaveTitle: 'AutoSimpan hanya tersedia untuk fail awan',
@@ -755,8 +755,8 @@ export const ms = {
   appRevisionChip: 'Semakan {revision}',
   appOpenWorkbookTitle: 'Buka Buku Kerja',
   appOpenXlsx: 'Buka XLSX',
-  appHideAi: 'Sembunyikan AI',
-  appShowAi: 'Tunjukkan AI',
+  appHideAi: 'Sembunyikan Mind',
+  appShowAi: 'Tunjukkan Mind',
   appCategoryAxisTitle: 'Tajuk Paksi Kategori',
   appValueAxisTitle: 'Tajuk Paksi Nilai',
   appTitleText: 'Teks tajuk',
@@ -825,10 +825,10 @@ export const ms = {
   appFormatPaneDetail: 'Paksi, lebar sela, pemisahan',
   appGroupChartActions: 'Tindakan carta',
   appRemoveFromSheet: 'Alih keluar daripada helaian',
-  appGroupAiAssistant: 'Pembantu AI',
+  appGroupAiAssistant: 'Mind',
   appAiOpenPanelDetail: 'Bar sisi sembang',
   appGroupAiStarters: 'Mula pantas',
-  appAiStarterDetail: 'Hantar ke panel AI',
+  appAiStarterDetail: 'Hantar ke panel Mind',
   appGroupTables: 'Jadual',
   appFromSelection: 'Daripada pilihan',
   appEditPivotTable: 'Edit Jadual Pangsi',
@@ -1209,7 +1209,7 @@ export const ms = {
   appSheetsCellsFormulas: 'Helaian, sel, formula',
   appTranslate: 'Terjemah',
   appGroupLanguage: 'Bahasa',
-  appTranslateTitle: 'Terjemah pilihan dengan AI',
+  appTranslateTitle: 'Terjemah pilihan dengan Mind',
   appTranslatePrompt:
     'Terjemahkan teks dalam julat terpilih ke {language} dan tulis semula ke sel yang sama.',
   appNewCommentDetail: 'Tambah atau edit',

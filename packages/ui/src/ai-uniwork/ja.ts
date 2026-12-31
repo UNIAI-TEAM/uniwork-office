@@ -2,20 +2,20 @@ import type { zh } from './zh'
 
 export const ja = {
   // S7 provider row, picker footer and composer notes
-  aiUniworkProvider: 'UniWork AI',
+  aiUniworkProvider: 'Mind',
   aiUniworkCreditsAria: '{limit} クレジット中、残り {remaining}',
-  aiUniworkFooterSignIn: 'UniWork AI を使うには UniWork にログインしてください',
+  aiUniworkFooterSignIn: 'Mind を使うには UniWork にログインしてください',
   aiUniworkSignedOut: 'UniWork からログアウトしています。再ログインしてください。',
-  aiUniworkOff: 'このドキュメントでは UniWork AI がオフです。',
-  aiUniworkViewOnly: '表示のみ：AI は回答できますが、ドキュメントの編集や保存はできません。',
+  aiUniworkOff: 'このドキュメントでは Mind がオフです。',
+  aiUniworkViewOnly: '表示のみ：Mind は回答できますが、ドキュメントの編集や保存はできません。',
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'Mind は、このドキュメントで開いている内容（未保存の変更を含む）を読み取り、回答のために UniWork とモデルプロバイダーに送信します。実行ごとに {org} の AI クレジットを使用します。AI が代わりに保存することはありません。確認してから「保存」を押してください。',
+    'Mind は、このドキュメントで開いている内容（未保存の変更を含む）を読み取り、回答のために UniWork とモデルプロバイダーに送信します。実行ごとに {org} の AI クレジットを使用します。Mind が代わりに保存することはありません。確認してから「保存」を押してください。',
   aiUniworkDisclosureLabel: 'Mind が受け取る内容',
   aiUniworkDisclosureShort: '開いている内容（未保存を含む）を UniWork に送信 · {org} のクレジット',
   aiUniworkLocalFile:
-    'このファイルはあなたのコンピューター上にあり、UniWork にはありません。UniWork AI を使うと、開いているファイルの内容が UniWork に送信され、{org} の AI クレジットを使用します。ファイルが UniWork ドキュメントとしてアップロードされることはありません。',
+    'このファイルはあなたのコンピューター上にあり、UniWork にはありません。Mind を使うと、開いているファイルの内容が UniWork に送信され、{org} の AI クレジットを使用します。ファイルが UniWork ドキュメントとしてアップロードされることはありません。',
   aiUniworkAck: 'わかりました',
   aiUniworkLearnMore: '詳細',
   aiUniworkDetails: '詳細',
@@ -45,7 +45,7 @@ export const ja = {
   aiErrRunLimit:
     'この実行は Mind のステップ上限に達しました。ここまでの結果は保持されます。リクエストを分けてもう一度質問してください。',
   aiErrCredits: '組織の今期の AI クレジットがなくなりました。この実行は停止しました。',
-  aiErrEntitlement: '組織のプランに UniWork AI が含まれなくなりました。',
+  aiErrEntitlement: '組織のプランに Mind が含まれなくなりました。',
   aiErrRateLimited: '送信が速すぎます。{seconds} 秒後にもう一度お試しください。',
   aiErrRateLimitedNoWait: '送信が速すぎます。数分後にもう一度お試しください。',
   aiErrUnavailable: 'Mind は現在応答していません。ドキュメントと「保存」は引き続き使えます。',
@@ -56,12 +56,13 @@ export const ja = {
   aiErrOffline: 'オフラインです。Mind はオフラインでは動作せず、リクエストもキューに入りません。',
   aiErrSession:
     'UniWork のセッションの有効期限が切れたため、この実行は停止しました。続けるには再ログインしてください。',
-  aiErrRevoked: 'このドキュメントへのアクセス権がなくなったため、AI の実行は停止しました。',
-  aiErrDowngraded: 'アクセス権が表示のみに変わったため、AI は編集を停止しました。回答は続きます。',
+  aiErrRevoked: 'このドキュメントへのアクセス権がなくなったため、Mind の実行は停止しました。',
+  aiErrDowngraded:
+    'アクセス権が表示のみに変わったため、Mind は編集を停止しました。回答は続きます。',
   aiErrCapabilityOff:
-    'このドキュメントで UniWork AI がオフにされたため、実行は現在のステップの後で停止しました。',
+    'このドキュメントで Mind がオフにされたため、実行は現在のステップの後で停止しました。',
   aiErrUnsupported: 'Mind は {module} ではまだこの操作を行えません。',
-  aiErrViewOnlyEdit: 'このドキュメントには表示権限しかないため、AI は編集できません。',
+  aiErrViewOnlyEdit: 'このドキュメントには表示権限しかないため、Mind は編集できません。',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong:
     'Mind へのリクエストが長すぎます。8,000 文字未満に短くしてから送信してください。',
@@ -76,7 +77,7 @@ export const ja = {
   cloudCreditsLeft: '残り {remaining} / {limit}',
   cloudCreditsUnlimited: '無制限',
   cloudInactiveBody:
-    '組織の UniWork サブスクリプションが有効でないため、クラウド AI は停止中です。管理者に更新を依頼してください。',
+    '組織の UniWork サブスクリプションが有効でないため、クラウド Mind は停止中です。管理者に更新を依頼してください。',
   acctSignIn: 'サインイン',
   acctSignInAgain: '再度サインイン',
   // S8/S10 local-file conversation restart notice (G05BE-6)
@@ -86,10 +87,10 @@ export const ja = {
   aiResultCellsMeta: '書き込んだセル: {written}（{range}）· 上書きした既存セル: {overwritten}',
   aiResultCellsMetaNoOverwrite: '書き込んだセル: {written}（{range}）',
   aiErrWorkbookTooLarge:
-    'このブックは大きすぎるため、Web 版では AI を使えません。UniWork Office アプリで開いてください。',
+    'このブックは大きすぎるため、Web 版では Mind を使えません。UniWork Office アプリで開いてください。',
   // S7 composer notice keys (not_entitled, credits_exhausted)
   not_entitled:
-    '組織のプランに UniWork AI が含まれていません。プランについて組織の管理者に確認してください。',
+    '組織のプランに Mind が含まれていません。プランについて組織の管理者に確認してください。',
   credits_exhausted:
     '組織の今期の AI クレジットをすべて使い切りました。組織の管理者にクレジットの追加を依頼してください。',
 } satisfies Record<keyof typeof zh, string>

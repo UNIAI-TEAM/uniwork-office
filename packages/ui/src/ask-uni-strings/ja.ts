@@ -22,7 +22,7 @@ export const ja = {
   askUniErrQuota: '組織の今月の AI トークン上限に達しました。',
   askUniErrRateLimited: '質問の間隔が短すぎます。1 分後にもう一度お試しください。',
   askUniErrRateLimitedIn: '質問の間隔が短すぎます。{seconds} 秒後にもう一度お試しください。',
-  askUniErrDisabled: 'このサーバーでは AI が設定されていません。',
+  askUniErrDisabled: 'このサーバーでは Mind が設定されていません。',
   askUniErrOffline: 'オフラインです。Mind への質問にはドキュメントを検索するための接続が必要です。',
   askUniErrSession:
     'UniWork のセッションが期限切れです。もう一度サインインして質問を続けてください。',

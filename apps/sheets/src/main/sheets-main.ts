@@ -4030,7 +4030,7 @@ export function registerSheetsAiIpc(): void {
       event.sender.send(IPC_CHANNELS.aiStreamChunk, {
         requestId,
         type: 'error',
-        error: 'UniWork AI is not available here.',
+        error: 'Mind is not available here.',
         uniworkCode: 'ai_disabled',
       } satisfies AiStreamChunk)
     }

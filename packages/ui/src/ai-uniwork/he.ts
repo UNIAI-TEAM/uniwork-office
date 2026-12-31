@@ -2,20 +2,20 @@ import type { zh } from './zh'
 
 export const he = {
   // S7 provider row, picker footer and composer notes
-  aiUniworkProvider: 'UniWork AI',
+  aiUniworkProvider: 'Mind',
   aiUniworkCreditsAria: 'קרדיטים שנותרו: {remaining} מתוך {limit}',
-  aiUniworkFooterSignIn: 'התחבר ל-UniWork כדי להשתמש ב-UniWork AI',
+  aiUniworkFooterSignIn: 'התחבר ל-UniWork כדי להשתמש ב-Mind',
   aiUniworkSignedOut: 'התנתקת מ-UniWork. התחבר מחדש.',
-  aiUniworkOff: 'UniWork AI כבוי עבור המסמך הזה.',
-  aiUniworkViewOnly: 'צפייה בלבד: ה-AI יכול לענות אבל לא לערוך או לשמור את המסמך.',
+  aiUniworkOff: 'Mind כבוי עבור המסמך הזה.',
+  aiUniworkViewOnly: 'צפייה בלבד: Mind יכול לענות אבל לא לערוך או לשמור את המסמך.',
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'Mind קורא את מה שפתוח במסמך הזה, כולל שינויים שלא נשמרו, ושולח אותו ל-UniWork ולספק המודל כדי לענות. כל הרצה משתמשת בקרדיטים של AI של {org}. ה-AI אף פעם לא שומר בשבילך: בדוק ואז לחץ על שמירה.',
+    'Mind קורא את מה שפתוח במסמך הזה, כולל שינויים שלא נשמרו, ושולח אותו ל-UniWork ולספק המודל כדי לענות. כל הרצה משתמשת בקרדיטים של AI של {org}. Mind אף פעם לא שומר בשבילך: בדוק ואז לחץ על שמירה.',
   aiUniworkDisclosureLabel: 'מה Mind מקבל',
   aiUniworkDisclosureShort: 'שולח את התוכן הפתוח (כולל מה שלא נשמר) ל-UniWork · קרדיטים של {org}',
   aiUniworkLocalFile:
-    'הקובץ הזה נמצא במחשב שלך, לא ב-UniWork. עם UniWork AI, תוכן הקובץ הפתוח נשלח ל-UniWork ומשתמש בקרדיטים של AI של {org}. הקובץ לא מועלה כמסמך UniWork.',
+    'הקובץ הזה נמצא במחשב שלך, לא ב-UniWork. עם Mind, תוכן הקובץ הפתוח נשלח ל-UniWork ומשתמש בקרדיטים של AI של {org}. הקובץ לא מועלה כמסמך UniWork.',
   aiUniworkAck: 'הבנתי',
   aiUniworkLearnMore: 'מידע נוסף',
   aiUniworkDetails: 'פרטים',
@@ -44,7 +44,7 @@ export const he = {
   aiErrRunLimit:
     'ההרצה הזו הגיעה למגבלת השלבים של Mind. התוצאות עד כה נשמרות; פצל את הבקשה ושאל שוב.',
   aiErrCredits: 'לארגון שלך נגמרו הקרדיטים של AI לתקופה הזו. ההרצה נעצרה.',
-  aiErrEntitlement: 'התוכנית של הארגון שלך כבר לא כוללת את UniWork AI.',
+  aiErrEntitlement: 'התוכנית של הארגון שלך כבר לא כוללת את Mind.',
   aiErrRateLimited: 'אתה שולח מהר מדי. נסה שוב בעוד {seconds} שנ׳.',
   aiErrRateLimitedNoWait: 'אתה שולח מהר מדי. נסה שוב בעוד כמה דקות.',
   aiErrUnavailable: 'Mind לא מגיב כרגע. המסמך שלך והשמירה עדיין עובדים.',
@@ -53,11 +53,11 @@ export const he = {
     'החיבור נותק ולכן ההרצה נעצרה. שינויים שכבר הוחלו נשארים במסמך וניתן לבטל אותם.',
   aiErrOffline: 'אתה במצב לא מקוון. Mind לא פועל במצב לא מקוון ובקשות לא נכנסות לתור.',
   aiErrSession: 'ההפעלה שלך ב-UniWork פגה ולכן ההרצה נעצרה. התחבר שוב כדי להמשיך.',
-  aiErrRevoked: 'כבר אין לך גישה למסמך הזה ולכן הרצת ה-AI נעצרה.',
-  aiErrDowngraded: 'הגישה שלך שונתה עכשיו לצפייה בלבד ולכן ה-AI הפסיק לערוך. התשובות ממשיכות.',
-  aiErrCapabilityOff: 'UniWork AI כובה עכשיו עבור המסמך הזה ולכן ההרצה נעצרה אחרי השלב הנוכחי.',
+  aiErrRevoked: 'כבר אין לך גישה למסמך הזה ולכן הרצת Mind נעצרה.',
+  aiErrDowngraded: 'הגישה שלך שונתה עכשיו לצפייה בלבד ולכן Mind הפסיק לערוך. התשובות ממשיכות.',
+  aiErrCapabilityOff: 'Mind כובה עכשיו עבור המסמך הזה ולכן ההרצה נעצרה אחרי השלב הנוכחי.',
   aiErrUnsupported: 'Mind עדיין לא יכול לעשות את זה ב-{module}.',
-  aiErrViewOnlyEdit: 'יש לך רק גישת צפייה למסמך הזה ולכן ה-AI לא יכול לערוך אותו.',
+  aiErrViewOnlyEdit: 'יש לך רק גישת צפייה למסמך הזה ולכן Mind לא יכול לערוך אותו.',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong: 'הבקשה ארוכה מדי עבור Mind. קצר אותה לפחות מ-8,000 תווים ושלח שוב.',
   aiErrQuestionRejected: 'Mind לא יכול לקבל את הבקשה הזו. שנה אותה ושלח שוב.',
@@ -70,7 +70,7 @@ export const he = {
   cloudCreditsLeft: 'נותרו {remaining} / {limit}',
   cloudCreditsUnlimited: 'ללא הגבלה',
   cloudInactiveBody:
-    'מנוי UniWork של הארגון שלך אינו פעיל, ולכן ה-AI בענן מושהה. בקש ממנהל לחדש אותו.',
+    'מנוי UniWork של הארגון שלך אינו פעיל, ולכן Mind בענן מושהה. בקש ממנהל לחדש אותו.',
   acctSignIn: 'כניסה',
   acctSignInAgain: 'כניסה מחדש',
   // S8/S10 local-file conversation restart notice (G05BE-6)
@@ -80,9 +80,9 @@ export const he = {
   aiResultCellsMeta: 'תאים שנכתבו: {written} ({range}) · תאים קיימים שנדרסו: {overwritten}',
   aiResultCellsMetaNoOverwrite: 'תאים שנכתבו: {written} ({range})',
   aiErrWorkbookTooLarge:
-    'חוברת העבודה הזו גדולה מדי ל-AI באינטרנט. פתח אותה באפליקציית UniWork Office.',
+    'חוברת העבודה הזו גדולה מדי ל-Mind באינטרנט. פתח אותה באפליקציית UniWork Office.',
   // S7 composer notice keys (not_entitled, credits_exhausted)
-  not_entitled: 'התוכנית של הארגון שלך אינה כוללת את UniWork AI. פנה למנהל הארגון לגבי התוכנית.',
+  not_entitled: 'התוכנית של הארגון שלך אינה כוללת את Mind. פנה למנהל הארגון לגבי התוכנית.',
   credits_exhausted:
     'הארגון שלך ניצל את כל קרדיטי ה-AI לתקופה זו. בקש ממנהל הארגון להוסיף קרדיטים.',
 } satisfies Record<keyof typeof zh, string>

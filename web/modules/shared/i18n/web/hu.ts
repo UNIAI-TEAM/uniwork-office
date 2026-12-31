@@ -107,11 +107,11 @@ export const hu = {
   uwRemoteNewerDirty:
     'Újabb verzió érhető el a UniWorkben: {n}. A dokumentum nem töltődött újra, mert vannak nem mentett módosításai.',
   uwRemoteNewerAi:
-    'Újabb verzió érhető el a UniWorkben: {n}. A dokumentum nem töltődött újra, mert a Mind még dolgozik. Az AI eredményei csak a megnyitott példányra vonatkoznak.',
+    'Újabb verzió érhető el a UniWorkben: {n}. A dokumentum nem töltődött újra, mert a Mind még dolgozik. A Mind eredményei csak a megnyitott példányra vonatkoznak.',
   uwRemoteNowClean:
     'Ön minden módosítást visszavont. A UniWorkben lévő {n}. verzió újabb a megnyitott példánynál.',
   uwRemoteStopAiConfirm:
-    'Leállítja a Mindot az újratöltéshez? Az AI eddigi módosításai a megnyitott példányhoz tartoznak.',
+    'Leállítja a Mindot az újratöltéshez? A Mind eddigi módosításai a megnyitott példányhoz tartoznak.',
   uwRemoteWaitCommit: 'Mentés folyamatban. A dokumentumot a mentés befejezése után töltheti újra.',
   uwRemoteReload: 'A legújabb verzió betöltése…',
   uwRemoteLater: 'Később',

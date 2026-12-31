@@ -1,10 +1,10 @@
 /** app strings, zh: defines the key set every other locale shard must match. */
 export const zh = {
-  redactMenuLabel: '把选中的内容对 AI 隐藏',
+  redactMenuLabel: '把选中的内容对 Mind 隐藏',
   redactDialogDesc:
-    '这段文字会留在文档和文件里，AI 读到的却是下面的标记。给它起个名字，AI 才知道它是什么。',
+    '这段文字会留在文档和文件里，Mind 读到的却是下面的标记。给它起个名字，Mind 才知道它是什么。',
   redactDialogScope:
-    '这只针对本应用的 AI。命令行、MCP 工具和无界面导出会直接读取文件，仍然看得到这些文字。',
+    '这只针对本应用的 Mind。命令行、MCP 工具和无界面导出会直接读取文件，仍然看得到这些文字。',
   redactDialogPlaceholder: '占位名称，例如：客户电话',
   redactCancel: '取消',
   redactInsert: '隐藏',
@@ -59,7 +59,7 @@ export const zh = {
   charCount: '{n} 字符',
   previewNeedsSave: '保存文件后，相对路径的图片和样式才会在预览中显示',
   inspectHint: '单击预览中的元素选中，双击编辑文字',
-  nodeDynamic: '此元素由页面脚本生成，源码中不存在；请通过源码或 AI 修改',
+  nodeDynamic: '此元素由页面脚本生成，源码中不存在；请通过源码或 Mind 修改',
   nodeDynamicShort: '脚本生成',
   nodeDirty: '页面脚本改动过此元素，写回源码的修改可能被脚本覆盖',
   nodeDirtyShort: '脚本已改动',
@@ -186,6 +186,6 @@ export const zh = {
   presentInTab: '在当前标签页',
   presentFullscreen: '全屏',
   presentNewTab: '新标签页',
-  aiNotEnabled: '你的工作区尚未开启 AI',
+  aiNotEnabled: '你的工作区尚未开启 Mind',
   viewOnly: '仅查看',
 }

@@ -103,11 +103,11 @@ export const id = {
   uwRemoteNewerDirty:
     'Ada versi lebih baru di UniWork (versi {n}). Anda punya perubahan yang belum disimpan, jadi dokumen tidak dimuat ulang.',
   uwRemoteNewerAi:
-    'Ada versi lebih baru di UniWork (versi {n}). Mind sedang berjalan, jadi dokumen tidak dimuat ulang; hasil AI hanya berlaku untuk salinan yang terbuka.',
+    'Ada versi lebih baru di UniWork (versi {n}). Mind sedang berjalan, jadi dokumen tidak dimuat ulang; hasil Mind hanya berlaku untuk salinan yang terbuka.',
   uwRemoteNowClean:
     'Anda telah membatalkan semua perubahan. Versi {n} di UniWork lebih baru daripada salinan yang terbuka.',
   uwRemoteStopAiConfirm:
-    'Hentikan proses Mind yang sedang berjalan untuk memuat ulang? Perubahan yang sudah dibuat AI menjadi bagian salinan yang terbuka.',
+    'Hentikan proses Mind yang sedang berjalan untuk memuat ulang? Perubahan yang sudah dibuat Mind menjadi bagian salinan yang terbuka.',
   uwRemoteWaitCommit:
     'Menunggu penyimpanan yang sedang berjalan selesai; Anda bisa memuat ulang setelahnya.',
   uwRemoteReload: 'Muat ulang versi terbaru…',

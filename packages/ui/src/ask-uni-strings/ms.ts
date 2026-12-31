@@ -22,7 +22,7 @@ export const ms = {
   askUniErrQuota: 'Organisasi telah menghabiskan kuota token AI bulan ini.',
   askUniErrRateLimited: 'Anda bertanya terlalu laju; cuba lagi dalam satu minit.',
   askUniErrRateLimitedIn: 'Anda bertanya terlalu laju; cuba lagi dalam {seconds} saat.',
-  askUniErrDisabled: 'AI belum dikonfigurasikan pada pelayan ini.',
+  askUniErrDisabled: 'Mind belum dikonfigurasikan pada pelayan ini.',
   askUniErrOffline: 'Anda luar talian. Tanya Mind memerlukan sambungan untuk mencari dokumen.',
   askUniErrSession: 'Sesi UniWork anda telah tamat. Log masuk semula untuk terus bertanya.',
   askUniErrDefault: 'Tidak dapat bertanya sekarang; cuba lagi nanti.',

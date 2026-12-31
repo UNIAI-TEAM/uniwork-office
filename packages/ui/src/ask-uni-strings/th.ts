@@ -22,7 +22,7 @@ export const th = {
   askUniErrQuota: 'องค์กรใช้โควตาโทเค็น AI ของเดือนนี้หมดแล้ว',
   askUniErrRateLimited: 'คุณถามเร็วเกินไป ลองใหม่อีกครั้งในอีกหนึ่งนาที',
   askUniErrRateLimitedIn: 'คุณถามเร็วเกินไป ลองใหม่อีกครั้งใน {seconds} วินาที',
-  askUniErrDisabled: 'เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งค่า AI',
+  askUniErrDisabled: 'เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งค่า Mind',
   askUniErrOffline: 'คุณออฟไลน์อยู่ การถาม Mind ต้องมีการเชื่อมต่อเพื่อค้นหาเอกสาร',
   askUniErrSession: 'เซสชัน UniWork หมดอายุ ลงชื่อเข้าใช้อีกครั้งเพื่อถามต่อ',
   askUniErrDefault: 'ตอนนี้ยังถามไม่ได้ ลองใหม่ภายหลัง',

@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const de = {
-  redactMenuLabel: 'Auswahl vor der KI verbergen',
+  redactMenuLabel: 'Auswahl vor Mind verbergen',
   redactDialogDesc:
     'Die Wörter bleiben im Dokument und in der Datei; das Modell sieht nur den Platzhalter. Geben Sie ihm einen Namen.',
   redactDialogScope:
-    'Das Verbergen gilt nur für die KI dieser App. CLI, MCP-Tools und der Headless-Export lesen die Datei direkt und sehen diese Wörter weiterhin.',
+    'Das Verbergen gilt nur für Mind dieser App. CLI, MCP-Tools und der Headless-Export lesen die Datei direkt und sehen diese Wörter weiterhin.',
   redactDialogPlaceholder: 'Name des Platzhalters, z. B. Telefonnummer des Kunden',
   redactCancel: 'Abbrechen',
   redactInsert: 'Verbergen',
@@ -66,7 +66,7 @@ export const de = {
     'Relative Bilder und Stile erscheinen in der Vorschau, sobald die Datei gespeichert ist',
   inspectHint: 'Element in der Vorschau anklicken zum Auswählen, Doppelklick zum Textbearbeiten',
   nodeDynamic:
-    'Dieses Element wurde vom Seitenskript erzeugt und existiert nicht im Quelltext; über Quelltext oder KI bearbeiten',
+    'Dieses Element wurde vom Seitenskript erzeugt und existiert nicht im Quelltext; über Quelltext oder Mind bearbeiten',
   nodeDynamicShort: 'skriptgeneriert',
   nodeDirty:
     'Das Seitenskript hat dieses Element verändert; in den Quelltext geschriebene Änderungen können überschrieben werden',
@@ -195,6 +195,6 @@ export const de = {
   presentInTab: 'In diesem Tab',
   presentFullscreen: 'Vollbild',
   presentNewTab: 'Neuer Tab',
-  aiNotEnabled: 'KI ist für Ihren Arbeitsbereich nicht aktiviert',
+  aiNotEnabled: 'Mind ist für Ihren Arbeitsbereich nicht aktiviert',
   viewOnly: 'Nur Ansicht',
 } satisfies Record<keyof typeof zh, string>

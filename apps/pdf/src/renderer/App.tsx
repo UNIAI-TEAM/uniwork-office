@@ -9006,7 +9006,7 @@ export default function App() {
                       <span className="rb-big-icon">
                         <UniAiMark size={26} />
                       </span>
-                      <span>AI</span>
+                      <span>Mind</span>
                     </button>
                     <button
                       className="rb-big ai-entry"

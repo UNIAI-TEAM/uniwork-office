@@ -2,22 +2,22 @@ import type { zh } from './zh'
 
 export const it = {
   // S7 provider row, picker footer and composer notes
-  aiUniworkProvider: 'UniWork AI',
+  aiUniworkProvider: 'Mind',
   aiUniworkCreditsAria: 'Crediti rimasti: {remaining} di {limit}',
-  aiUniworkFooterSignIn: 'Accedi a UniWork per usare UniWork AI',
+  aiUniworkFooterSignIn: 'Accedi a UniWork per usare Mind',
   aiUniworkSignedOut: 'Sei disconnesso da UniWork. Accedi di nuovo.',
-  aiUniworkOff: 'UniWork AI è disattivato per questo documento.',
+  aiUniworkOff: 'Mind è disattivato per questo documento.',
   aiUniworkViewOnly:
-    'Sola visualizzazione: l’IA può rispondere ma non può modificare né salvare il documento.',
+    'Sola visualizzazione: Mind può rispondere ma non può modificare né salvare il documento.',
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'Mind legge ciò che è aperto in questo documento, comprese le modifiche non salvate, e lo invia a UniWork e al provider del modello per rispondere. Ogni esecuzione usa i crediti IA di {org}. L’IA non salva mai al posto tuo: controlla, poi premi Salva.',
+    'Mind legge ciò che è aperto in questo documento, comprese le modifiche non salvate, e lo invia a UniWork e al provider del modello per rispondere. Ogni esecuzione usa i crediti IA di {org}. Mind non salva mai al posto tuo: controlla, poi premi Salva.',
   aiUniworkDisclosureLabel: 'Cosa riceve Mind',
   aiUniworkDisclosureShort:
     'Invia il contenuto aperto (anche non salvato) a UniWork · crediti di {org}',
   aiUniworkLocalFile:
-    'Questo file è sul tuo computer, non in UniWork. Con UniWork AI il contenuto del file aperto viene inviato a UniWork e usa i crediti IA di {org}. Il file non viene caricato come documento UniWork.',
+    'Questo file è sul tuo computer, non in UniWork. Con Mind il contenuto del file aperto viene inviato a UniWork e usa i crediti IA di {org}. Il file non viene caricato come documento UniWork.',
   aiUniworkAck: 'Ho capito',
   aiUniworkLearnMore: 'Scopri di più',
   aiUniworkDetails: 'Dettagli',
@@ -49,7 +49,7 @@ export const it = {
     'Questa esecuzione ha raggiunto il limite di passaggi di Mind. I risultati finora vengono mantenuti; dividi la richiesta e chiedi di nuovo.',
   aiErrCredits:
     'La tua organizzazione ha esaurito i crediti IA per questo periodo. Questa esecuzione si è interrotta.',
-  aiErrEntitlement: 'Il piano della tua organizzazione non include più UniWork AI.',
+  aiErrEntitlement: 'Il piano della tua organizzazione non include più Mind.',
   aiErrRateLimited: 'Stai inviando troppo velocemente. Riprova tra {seconds} s.',
   aiErrRateLimitedNoWait: 'Stai inviando troppo velocemente. Riprova tra qualche minuto.',
   aiErrUnavailable: 'Mind non risponde al momento. Il documento e Salva funzionano ancora.',
@@ -60,14 +60,14 @@ export const it = {
   aiErrOffline: 'Sei offline. Mind non funziona offline e le richieste non vengono messe in coda.',
   aiErrSession:
     'La sessione UniWork è scaduta, quindi questa esecuzione si è fermata. Accedi di nuovo per continuare.',
-  aiErrRevoked: 'Non hai più accesso a questo documento, quindi l’esecuzione dell’IA si è fermata.',
+  aiErrRevoked: 'Non hai più accesso a questo documento, quindi l’esecuzione di Mind si è fermata.',
   aiErrDowngraded:
-    'Il tuo accesso è appena passato a sola visualizzazione, quindi l’IA ha smesso di modificare. Le risposte continuano.',
+    'Il tuo accesso è appena passato a sola visualizzazione, quindi Mind ha smesso di modificare. Le risposte continuano.',
   aiErrCapabilityOff:
-    'UniWork AI è stato appena disattivato per questo documento, quindi l’esecuzione si è fermata dopo il passaggio corrente.',
+    'Mind è stato appena disattivato per questo documento, quindi l’esecuzione si è fermata dopo il passaggio corrente.',
   aiErrUnsupported: 'Mind non può ancora farlo in {module}.',
   aiErrViewOnlyEdit:
-    'Hai solo accesso in visualizzazione a questo documento, quindi l’IA non può modificarlo.',
+    'Hai solo accesso in visualizzazione a questo documento, quindi Mind non può modificarlo.',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong:
     'La richiesta è troppo lunga per Mind. Accorciala sotto gli 8.000 caratteri e inviala di nuovo.',
@@ -82,7 +82,7 @@ export const it = {
   cloudCreditsLeft: '{remaining} / {limit} rimasti',
   cloudCreditsUnlimited: 'Illimitato',
   cloudInactiveBody:
-    'L’abbonamento UniWork della tua organizzazione non è attivo, quindi l’IA cloud è in pausa. Chiedi a un amministratore di rinnovarlo.',
+    'L’abbonamento UniWork della tua organizzazione non è attivo, quindi Mind cloud è in pausa. Chiedi a un amministratore di rinnovarlo.',
   acctSignIn: 'Accedi',
   acctSignInAgain: 'Accedi di nuovo',
   // S8/S10 local-file conversation restart notice (G05BE-6)
@@ -93,10 +93,10 @@ export const it = {
     'Celle scritte: {written} ({range}) · Celle esistenti sovrascritte: {overwritten}',
   aiResultCellsMetaNoOverwrite: 'Celle scritte: {written} ({range})',
   aiErrWorkbookTooLarge:
-    'Questa cartella di lavoro è troppo grande per l’IA sul web. Aprila nell’app UniWork Office.',
+    'Questa cartella di lavoro è troppo grande per Mind sul web. Aprila nell’app UniWork Office.',
   // S7 composer notice keys (not_entitled, credits_exhausted)
   not_entitled:
-    'Il piano della tua organizzazione non include UniWork AI. Chiedi informazioni sul piano a un amministratore dell’organizzazione.',
+    'Il piano della tua organizzazione non include Mind. Chiedi informazioni sul piano a un amministratore dell’organizzazione.',
   credits_exhausted:
     'La tua organizzazione ha esaurito tutti i crediti IA per questo periodo. Chiedi a un amministratore dell’organizzazione di aggiungere crediti.',
 } satisfies Record<keyof typeof zh, string>

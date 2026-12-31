@@ -78,7 +78,8 @@ export const fr = {
   appFontsMissing: 'Polices du document manquantes : {names} (polices de substitution affichées)',
   appVerticalTextNotice:
     "Ce document contient du texte vertical (affiché horizontalement pour l'instant ; l'enregistrement n'est pas affecté)",
-  appNewDocCreated: 'Document vierge créé. Décrivez le contenu à générer dans le volet IA à gauche',
+  appNewDocCreated:
+    'Document vierge créé. Décrivez le contenu à générer dans le volet Mind à gauche',
   appNewFailed: 'Échec de la création du document : {error}',
   appSaveFailed: "Échec de l'enregistrement : {error}",
   appAutoSavedAt: 'Enregistrement automatique ({time})',
@@ -281,8 +282,8 @@ export const fr = {
   appRemoveSplit: 'Annuler le fractionnement',
   appExitReadMode: 'Quitter le mode Lecture (Échap)',
   appExitReadModeName: 'Quitter le mode Lecture',
-  appExpandAiPanel: "Développer le volet d'édition IA",
-  appAiRail: 'AI',
+  appExpandAiPanel: "Développer le volet d'édition Mind",
+  appAiRail: 'Mind',
   appPageOf: 'Page {current} sur {total}',
   appWordCountTitle: 'Statistiques',
   appWordCountN: '{n} mots',
@@ -390,18 +391,18 @@ export const fr = {
     'Quels sont de meilleurs synonymes ou expressions proches pour « {text} » ? Listez-en 3 à 5 avec une brève explication des différences, sans modifier le document.',
   appTranslateSelectionPrompt:
     "Traduisez le passage actuellement sélectionné en {lang}, remplacez l'original par la traduction en conservant la mise en forme : « {text} »",
-  appAiBadgeTip: "Utilise l'IA",
+  appAiBadgeTip: 'Utilise Mind',
   appTranslate: 'Traduire',
   appTranslateTo: 'Traduire en {lang}',
-  redactMenuLabel: 'Masquer la sélection à l’IA',
+  redactMenuLabel: 'Masquer la sélection à Mind',
   redactDialogDesc:
     'Les mots restent dans le document et dans le fichier ; le modèle ne voit que le marqueur ci-dessous. Donnez-lui un nom pour qu’il sache ce qu’il désigne.',
   redactDialogScope:
-    'Le masquage ne concerne que l’IA de cette application. La CLI, les outils MCP et l’exportation sans interface lisent le fichier directement et voient toujours ces mots.',
+    'Le masquage ne concerne que Mind dans cette application. La CLI, les outils MCP et l’exportation sans interface lisent le fichier directement et voient toujours ces mots.',
   redactDialogPlaceholder: 'Nom du placeholder, ex. : téléphone du client',
   redactCancel: 'Annuler',
   redactInsert: 'Masquer',
-  redactShowLabel: 'Réafficher la sélection à l’IA',
+  redactShowLabel: 'Réafficher la sélection à Mind',
   appLangEnglish: 'anglais',
   appLangSimplifiedChinese: 'chinois simplifié',
   appLangJapanese: 'japonais',

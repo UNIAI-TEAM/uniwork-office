@@ -88,9 +88,10 @@ export const zh = {
   uwRemoteNewerDirty:
     'UniWork 上有更新的版本（版本 {n}）。你有未保存的更改，因此文档没有自动重新加载。',
   uwRemoteNewerAi:
-    'UniWork 上有更新的版本（版本 {n}）。Mind 正在运行，因此文档没有自动重新加载；AI 结果只应用于当前打开的副本。',
+    'UniWork 上有更新的版本（版本 {n}）。Mind 正在运行，因此文档没有自动重新加载；Mind 结果只应用于当前打开的副本。',
   uwRemoteNowClean: '你已撤销所有更改。UniWork 上的版本 {n} 比当前打开的副本更新。',
-  uwRemoteStopAiConfirm: '要停止正在运行的 Mind 以重新加载吗？AI 已做出的更改属于当前打开的副本。',
+  uwRemoteStopAiConfirm:
+    '要停止正在运行的 Mind 以重新加载吗？Mind 已做出的更改属于当前打开的副本。',
   uwRemoteWaitCommit: '正在等待发送中的保存完成；完成后即可重新加载。',
   uwRemoteReload: '重新加载最新版本…',
   uwRemoteLater: '稍后',

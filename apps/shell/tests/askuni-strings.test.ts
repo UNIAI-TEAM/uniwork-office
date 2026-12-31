@@ -131,8 +131,8 @@ describe('askuni string shard', () => {
     expect(en.askUniErrQuota).toBe('The organization has used its AI token quota for this month.')
     expect(vi.askUniErrRateLimited).toBe('Bạn hỏi quá nhanh, thử lại sau một phút.')
     expect(en.askUniErrRateLimited).toBe('You are asking too fast; try again in a minute.')
-    expect(vi.askUniErrDisabled).toBe('AI chưa được cấu hình trên server.')
-    expect(en.askUniErrDisabled).toBe('AI is not configured on this server.')
+    expect(vi.askUniErrDisabled).toBe('Mind chưa được cấu hình trên server.')
+    expect(en.askUniErrDisabled).toBe('Mind is not configured on this server.')
     expect(vi.askUniErrOffline).toBe('Không có kết nối mạng, Mind cần kết nối để tìm tài liệu.')
     expect(en.askUniErrOffline).toBe(
       'You are offline. Mind needs a connection to search documents.',

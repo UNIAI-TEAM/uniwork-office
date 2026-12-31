@@ -22,7 +22,7 @@ export const id = {
   askUniErrQuota: 'Organisasi telah menghabiskan kuota token AI bulan ini.',
   askUniErrRateLimited: 'Anda bertanya terlalu cepat; coba lagi dalam satu menit.',
   askUniErrRateLimitedIn: 'Anda bertanya terlalu cepat; coba lagi dalam {seconds} detik.',
-  askUniErrDisabled: 'AI belum dikonfigurasi di server ini.',
+  askUniErrDisabled: 'Mind belum dikonfigurasi di server ini.',
   askUniErrOffline: 'Anda sedang offline. Tanya Mind membutuhkan koneksi untuk mencari dokumen.',
   askUniErrSession: 'Sesi UniWork Anda telah berakhir. Masuk lagi untuk terus bertanya.',
   askUniErrDefault: 'Tidak dapat bertanya saat ini; coba lagi nanti.',

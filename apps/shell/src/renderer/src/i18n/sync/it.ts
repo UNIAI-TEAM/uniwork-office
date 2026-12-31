@@ -338,7 +338,7 @@ export const it = {
   uwRemoteNowClean:
     'Hai annullato tutte le modifiche. La versione {n} su UniWork è più recente della copia aperta.',
   uwRemoteStopAiConfirm:
-    'Interrompere l’esecuzione di Mind per ricaricare? Le modifiche già fatte dall’IA appartengono alla copia aperta.',
+    'Interrompere l’esecuzione di Mind per ricaricare? Le modifiche già fatte da Mind appartengono alla copia aperta.',
   uwRemoteWaitCommit: 'In attesa che termini il salvataggio in corso; poi potrai continuare.',
   uwRemoteReload: 'Ricarica l’ultima versione…',
   uwRemoteLater: 'Più tardi',

@@ -50,7 +50,7 @@ export const pt = {
   askUniErrRateLimited: 'Você está perguntando rápido demais; tente novamente em um minuto.',
   askUniErrRateLimitedIn:
     'Você está perguntando rápido demais; tente novamente em {seconds} segundos.',
-  askUniErrDisabled: 'A IA não está configurada neste servidor.',
+  askUniErrDisabled: 'O Mind não está configurada neste servidor.',
   askUniErrOffline:
     'Você está offline. Perguntar ao Mind precisa de conexão para pesquisar documentos.',
   askUniErrSession: 'Sua sessão do UniWork expirou. Entre novamente para continuar perguntando.',

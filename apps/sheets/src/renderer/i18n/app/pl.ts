@@ -11,15 +11,15 @@ export const pl = {
   appQueriesConnections: 'Zapytania i połączenia',
   appQueriesConnectionsTitle: 'Pokaż zapytania i połączenia danych skoroszytu',
   // ── Withholding cells from the model ──
-  redactMenuLabel: 'Ukryj zaznaczenie przed AI',
+  redactMenuLabel: 'Ukryj zaznaczenie przed Mind',
   redactDialogDesc:
     'Zaznaczona zawartość zostaje w dokumencie i w pliku; model widzi tylko symbol. Nadaj mu nazwę, by wiedział, co oznacza.',
   redactDialogScope:
-    'Ukrywanie dotyczy tylko AI w tej aplikacji. CLI, narzędzia MCP i eksport bez okienka czytują plik bezpośrednio i nadal widzą te słowa.',
+    'Ukrywanie dotyczy tylko Mind w tej aplikacji. CLI, narzędzia MCP i eksport bez okienka czytują plik bezpośrednio i nadal widzą te słowa.',
   redactDialogPlaceholder: 'Nazwa symbolu, np. telefon klienta',
   redactCancel: 'Anuluj',
   redactInsert: 'Ukryj',
-  redactEnable: 'Kliknij prawym na zaznaczeniu, aby ukryć je przed AI.',
+  redactEnable: 'Kliknij prawym na zaznaczeniu, aby ukryć je przed Mind.',
   redactNeedsSavedRow:
     'Ten wiersz nie jest jeszcze w pliku. Zapisz najpierw, a potem ukryj komórkę.',
   redactRecoveredFromNames:
@@ -327,16 +327,16 @@ export const pl = {
   appLargeFilterApplying: 'Stosowanie filtru do pliku…',
   appLargeFilterSelectValues:
     'Wyczyść zaznaczenie, a następnie zaznacz wartości, które chcesz zachować. Wyszukiwanie obejmuje całą kolumnę.',
-  appReadyInitial: 'Gotowe na lokalne, deterministyczne polecenie AI.',
-  appAiThinking: 'AI myśli…',
-  appAiDone: 'AI zakończyła pracę',
+  appReadyInitial: 'Gotowe na lokalne, deterministyczne polecenie Mind.',
+  appAiThinking: 'Mind myśli…',
+  appAiDone: 'Mind zakończył pracę',
   appAiTurnLimit:
     '(Osiągnięto limit rund wywołań narzędzi dla tego żądania; powyższa odpowiedź opiera się na dotychczas odczytanych informacjach i może być niekompletna.)',
   appAiTruncatedNote: '(Odpowiedź została ucięta przez limit długości i może być niepełna.)',
   appAiStopped: '(zatrzymano)',
-  appAiNoSummary: 'AI zakończyła bez podsumowania.',
+  appAiNoSummary: 'Mind zakończył bez podsumowania.',
   appAiNoAction:
-    'AI nie wykonała żadnej akcji i nie udzieliła odpowiedzi. Spróbuj ponownie lub przeformułuj.',
+    'Mind nie wykonał żadnej akcji i nie udzielił odpowiedzi. Spróbuj ponownie lub przeformułuj.',
   appNewConversation: 'Rozpoczęto nową rozmowę.',
   appPivotCellNoEdit:
     'Ta komórka jest częścią tabeli przestawnej — edycja nie jest jeszcze obsługiwana.',
@@ -680,7 +680,7 @@ export const pl = {
   appStructuralShiftBlocked:
     'Wykres lub tabela w tym arkuszu jest zakotwiczona w zmienianych wierszach/kolumnach; nie można ich przesunąć, zmiana strukturalna nie została zapisana. Cofnij ją ({undoKeys}) i zapisz ponownie.',
   appAiChangesNotSaved:
-    'Zmiany AI zastosowane (niezapisane). Cofnij za pomocą {undoKeys}; zapisz plikiem {saveKeys}.',
+    'Zmiany Mind zastosowane (niezapisane). Cofnij za pomocą {undoKeys}; zapisz plikiem {saveKeys}.',
   appChartUpdated: 'Zaktualizowano wykres.',
   appChartNotEditable: 'Tego wykresu nie można edytować.',
   appChartEditRecorded: 'Zarejestrowano edycję wykresu — zapisz za pomocą {saveKeys}.',
@@ -763,7 +763,7 @@ export const pl = {
   appRibbonExpand: 'Rozwiń Wstążkę',
   appRibbonCompact: 'Zwinięta Wstążka (tylko ikony)',
   appTabView: 'Widok',
-  appTabAi: 'AI',
+  appTabAi: 'Mind',
   appTabChartDesign: 'Projekt wykresu',
   appAutoSave: 'Autozapis',
   appAutoSaveTitle: 'Autozapis jest dostępny tylko dla plików w chmurze',
@@ -780,8 +780,8 @@ export const pl = {
   appRevisionChip: 'Wersja {revision}',
   appOpenWorkbookTitle: 'Otwórz skoroszyt',
   appOpenXlsx: 'Otwórz XLSX',
-  appHideAi: 'Ukryj AI',
-  appShowAi: 'Pokaż AI',
+  appHideAi: 'Ukryj Mind',
+  appShowAi: 'Pokaż Mind',
   appCategoryAxisTitle: 'Tytuł osi kategorii',
   appValueAxisTitle: 'Tytuł osi wartości',
   appTitleText: 'Tekst tytułu',
@@ -851,10 +851,10 @@ export const pl = {
   appFormatPaneDetail: 'Osie, szerokość przerwy, rozsunięcie',
   appGroupChartActions: 'Akcje wykresu',
   appRemoveFromSheet: 'Usuń z arkusza',
-  appGroupAiAssistant: 'Asystent AI',
+  appGroupAiAssistant: 'Asystent Mind',
   appAiOpenPanelDetail: 'Pasek boczny czatu',
   appGroupAiStarters: 'Szybki start',
-  appAiStarterDetail: 'Wyślij do panelu AI',
+  appAiStarterDetail: 'Wyślij do panelu Mind',
   appGroupTables: 'Tabele',
   appFromSelection: 'Z zaznaczenia',
   appEditPivotTable: 'Edytuj tabelę przestawną',
@@ -1235,7 +1235,7 @@ export const pl = {
   appSheetsCellsFormulas: 'Arkusze, komórki, formuły',
   appTranslate: 'Przetłumacz',
   appGroupLanguage: 'Język',
-  appTranslateTitle: 'Przetłumacz zaznaczenie z AI',
+  appTranslateTitle: 'Przetłumacz zaznaczenie z Mind',
   appTranslatePrompt:
     'Przetłumacz tekst z zaznaczonego zakresu na {language} i wpisz tłumaczenia do tych samych komórek.',
   appNewCommentDetail: 'Dodaj lub edytuj',

@@ -132,7 +132,7 @@ describe('AskUniEditorBody', () => {
     it('says the feature is off when the host still mounts it with the stream disabled', async () => {
       await mount({ streamEnabled: false, bound: 'document' })
       expect(box()).toBeNull()
-      expect(text()).toContain('AI is not configured on this server.')
+      expect(text()).toContain('Mind is not configured on this server.')
     })
 
     it('goes from a state to the composer when the binding changes (saved to UniWork)', async () => {

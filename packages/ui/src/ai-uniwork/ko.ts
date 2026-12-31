@@ -2,20 +2,20 @@ import type { zh } from './zh'
 
 export const ko = {
   // S7 provider row, picker footer and composer notes
-  aiUniworkProvider: 'UniWork AI',
+  aiUniworkProvider: 'Mind',
   aiUniworkCreditsAria: '크레딧 {limit} 중 {remaining} 남음',
-  aiUniworkFooterSignIn: 'UniWork AI를 사용하려면 UniWork에 로그인하세요',
+  aiUniworkFooterSignIn: 'Mind를 사용하려면 UniWork에 로그인하세요',
   aiUniworkSignedOut: 'UniWork에서 로그아웃되었습니다. 다시 로그인하세요.',
-  aiUniworkOff: '이 문서에서는 UniWork AI가 꺼져 있습니다.',
-  aiUniworkViewOnly: '보기 전용: AI가 답변할 수는 있지만 문서를 편집하거나 저장할 수는 없습니다.',
+  aiUniworkOff: '이 문서에서는 Mind가 꺼져 있습니다.',
+  aiUniworkViewOnly: '보기 전용: Mind가 답변할 수는 있지만 문서를 편집하거나 저장할 수는 없습니다.',
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'Mind는 저장하지 않은 변경 사항을 포함해 이 문서에 열려 있는 내용을 읽고, 답변을 위해 UniWork와 모델 제공자에게 보냅니다. 실행할 때마다 {org}의 AI 크레딧을 사용합니다. AI는 대신 저장하지 않으니 검토한 후 저장을 누르세요.',
+    'Mind는 저장하지 않은 변경 사항을 포함해 이 문서에 열려 있는 내용을 읽고, 답변을 위해 UniWork와 모델 제공자에게 보냅니다. 실행할 때마다 {org}의 AI 크레딧을 사용합니다. Mind는 대신 저장하지 않으니 검토한 후 저장을 누르세요.',
   aiUniworkDisclosureLabel: 'Mind가 받는 내용',
   aiUniworkDisclosureShort: '열린 콘텐츠(저장 안 된 내용 포함)를 UniWork로 보냄 · {org} 크레딧',
   aiUniworkLocalFile:
-    '이 파일은 UniWork가 아니라 내 컴퓨터에 있습니다. UniWork AI를 사용하면 열린 파일의 내용이 UniWork로 전송되고 {org}의 AI 크레딧을 사용합니다. 파일은 UniWork 문서로 업로드되지 않습니다.',
+    '이 파일은 UniWork가 아니라 내 컴퓨터에 있습니다. Mind를 사용하면 열린 파일의 내용이 UniWork로 전송되고 {org}의 AI 크레딧을 사용합니다. 파일은 UniWork 문서로 업로드되지 않습니다.',
   aiUniworkAck: '확인',
   aiUniworkLearnMore: '자세히 알아보기',
   aiUniworkDetails: '세부 정보',
@@ -45,7 +45,7 @@ export const ko = {
   aiErrRunLimit:
     '이번 실행이 Mind의 단계 한도에 도달했습니다. 지금까지의 결과는 유지됩니다. 요청을 나눠서 다시 질문하세요.',
   aiErrCredits: '조직의 이번 기간 AI 크레딧이 모두 소진되었습니다. 이번 실행이 중지되었습니다.',
-  aiErrEntitlement: '조직의 요금제에 더 이상 UniWork AI가 포함되어 있지 않습니다.',
+  aiErrEntitlement: '조직의 요금제에 더 이상 Mind가 포함되어 있지 않습니다.',
   aiErrRateLimited: '너무 빠르게 보내고 있습니다. {seconds}초 후에 다시 시도하세요.',
   aiErrRateLimitedNoWait: '너무 빠르게 보내고 있습니다. 몇 분 후에 다시 시도하세요.',
   aiErrUnavailable: 'Mind가 지금 응답하지 않습니다. 문서와 저장 기능은 계속 사용할 수 있습니다.',
@@ -56,11 +56,12 @@ export const ko = {
   aiErrOffline:
     '오프라인 상태입니다. Mind는 오프라인에서 실행되지 않으며 요청은 대기열에 추가되지 않습니다.',
   aiErrSession: 'UniWork 세션이 만료되어 이번 실행이 중지되었습니다. 계속하려면 다시 로그인하세요.',
-  aiErrRevoked: '이 문서에 대한 액세스 권한이 없어져 AI 실행이 중지되었습니다.',
-  aiErrDowngraded: '권한이 방금 보기 전용으로 바뀌어 AI가 편집을 중지했습니다. 답변은 계속됩니다.',
-  aiErrCapabilityOff: '이 문서에서 UniWork AI가 방금 꺼져 현재 단계 이후 실행이 중지되었습니다.',
+  aiErrRevoked: '이 문서에 대한 액세스 권한이 없어져 Mind 실행이 중지되었습니다.',
+  aiErrDowngraded:
+    '권한이 방금 보기 전용으로 바뀌어 Mind가 편집을 중지했습니다. 답변은 계속됩니다.',
+  aiErrCapabilityOff: '이 문서에서 Mind가 방금 꺼져 현재 단계 이후 실행이 중지되었습니다.',
   aiErrUnsupported: 'Mind는 아직 {module}에서 이 작업을 할 수 없습니다.',
-  aiErrViewOnlyEdit: '이 문서에 대한 보기 권한만 있어 AI가 편집할 수 없습니다.',
+  aiErrViewOnlyEdit: '이 문서에 대한 보기 권한만 있어 Mind가 편집할 수 없습니다.',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong:
     'Mind에 보내기에는 요청이 너무 깁니다. 8,000자 미만으로 줄인 뒤 다시 보내세요.',
@@ -74,7 +75,7 @@ export const ko = {
   cloudCreditsLeft: '{remaining} / {limit} 남음',
   cloudCreditsUnlimited: '무제한',
   cloudInactiveBody:
-    '조직의 UniWork 구독이 활성 상태가 아니어서 클라우드 AI가 일시 중지되었습니다. 관리자에게 갱신을 요청하세요.',
+    '조직의 UniWork 구독이 활성 상태가 아니어서 클라우드 Mind가 일시 중지되었습니다. 관리자에게 갱신을 요청하세요.',
   acctSignIn: '로그인',
   acctSignInAgain: '다시 로그인',
   // S8/S10 local-file conversation restart notice (G05BE-6)
@@ -84,10 +85,10 @@ export const ko = {
   aiResultCellsMeta: '기록한 셀: {written}({range}) · 덮어쓴 기존 셀: {overwritten}',
   aiResultCellsMetaNoOverwrite: '기록한 셀: {written}({range})',
   aiErrWorkbookTooLarge:
-    '이 통합 문서는 너무 커서 웹에서 AI를 사용할 수 없습니다. UniWork Office 앱에서 여세요.',
+    '이 통합 문서는 너무 커서 웹에서 Mind를 사용할 수 없습니다. UniWork Office 앱에서 여세요.',
   // S7 composer notice keys (not_entitled, credits_exhausted)
   not_entitled:
-    '조직의 요금제에 UniWork AI가 포함되어 있지 않습니다. 조직 관리자에게 요금제를 문의하세요.',
+    '조직의 요금제에 Mind가 포함되어 있지 않습니다. 조직 관리자에게 요금제를 문의하세요.',
   credits_exhausted:
     '조직에서 이번 기간의 AI 크레딧을 모두 사용했습니다. 조직 관리자에게 크레딧 추가를 요청하세요.',
 } satisfies Record<keyof typeof zh, string>

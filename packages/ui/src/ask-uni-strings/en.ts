@@ -22,7 +22,7 @@ export const en = {
   askUniErrQuota: 'The organization has used its AI token quota for this month.',
   askUniErrRateLimited: 'You are asking too fast; try again in a minute.',
   askUniErrRateLimitedIn: 'You are asking too fast; try again in {seconds} seconds.',
-  askUniErrDisabled: 'AI is not configured on this server.',
+  askUniErrDisabled: 'Mind is not configured on this server.',
   askUniErrOffline: 'You are offline. Mind needs a connection to search documents.',
   askUniErrSession: 'Your UniWork session has expired. Sign in again to keep asking.',
   askUniErrDefault: 'Could not ask right now; try again later.',

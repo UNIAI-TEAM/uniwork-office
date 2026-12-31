@@ -11,15 +11,15 @@ export const es = {
   appQueriesConnections: 'Consultas y conexiones',
   appQueriesConnectionsTitle: 'Mostrar las consultas y conexiones de datos del libro',
   // ── Withholding cells from the model ──
-  redactMenuLabel: 'Ocultar la selección a la IA',
+  redactMenuLabel: 'Ocultar la selección a Mind',
   redactDialogDesc:
     'Lo seleccionado sigue en el documento y en el archivo; el modelo solo ve el marcador. Ponle un nombre para que sepa qué representa.',
   redactDialogScope:
-    'Ocultar solo se aplica a la IA de esta aplicación. La CLI, las herramientas MCP y la exportación headless leen el archivo directamente y siguen viendo estas palabras.',
+    'Ocultar solo se aplica a Mind en esta aplicación. La CLI, las herramientas MCP y la exportación headless leen el archivo directamente y siguen viendo estas palabras.',
   redactDialogPlaceholder: 'Nombre del marcador, p. ej.: teléfono del cliente',
   redactCancel: 'Cancelar',
   redactInsert: 'Ocultar',
-  redactEnable: 'Clic derecho en una selección para ocultarla a la IA.',
+  redactEnable: 'Clic derecho en una selección para ocultarla a Mind.',
   redactNeedsSavedRow:
     'Esta fila todavía no está en el archivo. Guarda primero y luego oculta la celda.',
   redactRecoveredFromNames:
@@ -333,17 +333,16 @@ export const es = {
   appLargeFilterApplying: 'Aplicando el filtro sobre el archivo…',
   appLargeFilterSelectValues:
     'Desmarca todo y selecciona los valores que quieras conservar. La búsqueda abarca toda la columna.',
-  appReadyInitial: 'Listo para un comando de IA local y determinista.',
-  appAiThinking: 'La IA está pensando…',
-  appAiDone: 'La IA ha terminado',
+  appReadyInitial: 'Listo para un comando de Mind local y determinista.',
+  appAiThinking: 'Mind está pensando…',
+  appAiDone: 'Mind ha terminado',
   appAiTurnLimit:
     '(Se alcanzó el límite de rondas de llamadas a herramientas para esta solicitud; la respuesta anterior se basa en lo leído hasta ahora y puede estar incompleta.)',
   appAiTruncatedNote:
     '(La respuesta fue cortada por el límite de longitud y puede estar incompleta.)',
   appAiStopped: '(detenido)',
-  appAiNoSummary: 'La IA terminó sin generar un resumen.',
-  appAiNoAction:
-    'La IA no realizó ninguna acción ni dio respuesta. Inténtalo de nuevo o reformula.',
+  appAiNoSummary: 'Mind terminó sin generar un resumen.',
+  appAiNoAction: 'Mind no realizó ninguna acción ni dio respuesta. Inténtalo de nuevo o reformula.',
   appNewConversation: 'Se inició una conversación nueva.',
   appPivotCellNoEdit: 'Esta celda forma parte de una tabla dinámica — su edición aún no se admite.',
   appAreaStreaming:
@@ -696,7 +695,7 @@ export const es = {
   appStructuralShiftBlocked:
     'Un gráfico o tabla de esta hoja está anclado a las filas/columnas afectadas; no se pueden desplazar y el cambio estructural no se guardó. Deshágalo ({undoKeys}) y vuelva a guardar.',
   appAiChangesNotSaved:
-    'Cambios de IA aplicados (sin guardar). Deshaga con {undoKeys}; guarde con {saveKeys}.',
+    'Cambios de Mind aplicados (sin guardar). Deshaga con {undoKeys}; guarde con {saveKeys}.',
   appChartUpdated: 'Gráfico actualizado.',
   appChartNotEditable: 'Este gráfico no es editable.',
   appChartEditRecorded: 'Edición del gráfico registrada — guarde con {saveKeys}.',
@@ -780,7 +779,7 @@ export const es = {
   appRibbonExpand: 'Expandir la cinta de opciones',
   appRibbonCompact: 'Cinta compacta (solo iconos)',
   appTabView: 'Vista',
-  appTabAi: 'IA',
+  appTabAi: 'Mind',
   appTabChartDesign: 'Diseño de gráfico',
   appAutoSave: 'Autoguardado',
   appAutoSaveTitle: 'El autoguardado solo está disponible para archivos en la nube',
@@ -797,8 +796,8 @@ export const es = {
   appRevisionChip: 'Revisión {revision}',
   appOpenWorkbookTitle: 'Abrir libro',
   appOpenXlsx: 'Abrir XLSX',
-  appHideAi: 'Ocultar IA',
-  appShowAi: 'Mostrar IA',
+  appHideAi: 'Ocultar Mind',
+  appShowAi: 'Mostrar Mind',
   appCategoryAxisTitle: 'Título del eje de categorías',
   appValueAxisTitle: 'Título del eje de valores',
   appTitleText: 'Texto del título',
@@ -868,10 +867,10 @@ export const es = {
   appFormatPaneDetail: 'Ejes, ancho del intervalo, separación',
   appGroupChartActions: 'Acciones del gráfico',
   appRemoveFromSheet: 'Quitar de la hoja',
-  appGroupAiAssistant: 'Asistente de IA',
+  appGroupAiAssistant: 'Mind',
   appAiOpenPanelDetail: 'Barra lateral de chat',
   appGroupAiStarters: 'Inicio rápido',
-  appAiStarterDetail: 'Enviar al panel de IA',
+  appAiStarterDetail: 'Enviar al panel de Mind',
   appGroupTables: 'Tablas',
   appFromSelection: 'Desde la selección',
   appEditPivotTable: 'Editar tabla dinámica',
@@ -1252,7 +1251,7 @@ export const es = {
   appSheetsCellsFormulas: 'Hojas, celdas, fórmulas',
   appTranslate: 'Traducir',
   appGroupLanguage: 'Idioma',
-  appTranslateTitle: 'Traducir la selección con IA',
+  appTranslateTitle: 'Traducir la selección con Mind',
   appTranslatePrompt:
     'Traduce el texto del rango seleccionado a {language} y escribe las traducciones en las mismas celdas.',
   appNewCommentDetail: 'Agregar o editar',

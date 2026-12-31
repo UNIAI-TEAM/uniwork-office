@@ -79,7 +79,7 @@ export const ms = {
   appVerticalTextNotice:
     'Dokumen ini mengandungi teks menegak (dipaparkan mendatar buat masa ini; penyimpanan tidak terjejas)',
   appNewDocCreated:
-    'Dokumen kosong telah dibuat. Terangkan kandungan yang hendak dijana di panel AI sebelah kiri.',
+    'Dokumen kosong telah dibuat. Terangkan kandungan yang hendak dijana di panel Mind sebelah kiri.',
   appNewFailed: 'Gagal membuat dokumen: {error}',
   appSaveFailed: 'Gagal menyimpan: {error}',
   appAutoSavedAt: 'Disimpan secara automatik ({time})',
@@ -274,8 +274,8 @@ export const ms = {
   appRemoveSplit: 'Buang Pemisahan',
   appExitReadMode: 'Keluar Mod Baca (Esc)',
   appExitReadModeName: 'Keluar Mod Baca',
-  appExpandAiPanel: 'Kembangkan panel penyuntingan AI',
-  appAiRail: 'AI',
+  appExpandAiPanel: 'Kembangkan panel penyuntingan Mind',
+  appAiRail: 'Mind',
   appPageOf: 'Halaman {current} daripada {total}',
   appWordCountTitle: 'Kiraan Perkataan',
   appWordCountN: '{n} perkataan',
@@ -383,18 +383,18 @@ export const ms = {
     'Apakah sinonim atau ungkapan hampir sama yang lebih baik untuk "{text}"? Senaraikan 3-5 dengan penjelasan ringkas tentang perbezaannya; jangan ubah dokumen.',
   appTranslateSelectionPrompt:
     'Terjemahkan teks yang sedang dipilih ke {lang}, gantikan teks asal dengan terjemahan dan kekalkan formatnya: "{text}"',
-  appAiBadgeTip: 'Menggunakan AI',
+  appAiBadgeTip: 'Menggunakan Mind',
   appTranslate: 'Terjemah',
   appTranslateTo: 'Terjemah ke {lang}',
-  redactMenuLabel: 'Sembunyikan pilihan daripada AI',
+  redactMenuLabel: 'Sembunyikan pilihan daripada Mind',
   redactDialogDesc:
     'Perkataan kekal dalam dokumen dan fail; model hanya melihat placeholder di bawah. Beri nama supaya model tahu apa yang diwakili.',
   redactDialogScope:
-    'Penyembunyian ini hanya untuk AI dalam aplikasi ini. CLI, alat MCP dan eksport tanpa antara muka membaca fail secara terus, jadi perkataan ini masih kelihatan kepada mereka.',
+    'Penyembunyian ini hanya untuk Mind dalam aplikasi ini. CLI, alat MCP dan eksport tanpa antara muka membaca fail secara terus, jadi perkataan ini masih kelihatan kepada mereka.',
   redactDialogPlaceholder: 'Nama placeholder, cth. telefon pelanggan',
   redactCancel: 'Batal',
   redactInsert: 'Sembunyikan',
-  redactShowLabel: 'Tunjukkan pilihan kepada AI sekali lagi',
+  redactShowLabel: 'Tunjukkan pilihan kepada Mind sekali lagi',
   appLangEnglish: 'Bahasa Inggeris',
   appLangSimplifiedChinese: 'Bahasa Cina Ringkas',
   appLangJapanese: 'Bahasa Jepun',

@@ -48,7 +48,7 @@ export const it = {
   askUniErrQuota: 'L’organizzazione ha esaurito la quota di token IA di questo mese.',
   askUniErrRateLimited: 'Stai facendo domande troppo in fretta; riprova tra un minuto.',
   askUniErrRateLimitedIn: 'Stai facendo domande troppo in fretta; riprova tra {seconds} secondi.',
-  askUniErrDisabled: 'L’IA non è configurata su questo server.',
+  askUniErrDisabled: 'Mind non è configurata su questo server.',
   askUniErrOffline: 'Sei offline. Chiedi a Mind richiede una connessione per cercare i documenti.',
   askUniErrSession: 'La tua sessione UniWork è scaduta. Accedi di nuovo per continuare a chiedere.',
   askUniErrDefault: 'Impossibile fare la domanda in questo momento; riprova più tardi.',

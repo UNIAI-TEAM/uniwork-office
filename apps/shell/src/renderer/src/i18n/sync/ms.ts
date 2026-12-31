@@ -337,7 +337,7 @@ export const ms = {
   uwRemoteNowClean:
     'Anda telah membuat asal semua perubahan. Versi {n} di UniWork lebih baharu daripada salinan yang terbuka.',
   uwRemoteStopAiConfirm:
-    'Hentikan larian Mind yang sedang berjalan untuk memuat semula? Perubahan yang telah dibuat AI milik salinan yang terbuka.',
+    'Hentikan larian Mind yang sedang berjalan untuk memuat semula? Perubahan yang telah dibuat Mind milik salinan yang terbuka.',
   uwRemoteWaitCommit:
     'Menunggu simpanan yang sedang berjalan selesai; anda boleh meneruskan selepas itu.',
   uwRemoteReload: 'Muat semula versi terkini…',

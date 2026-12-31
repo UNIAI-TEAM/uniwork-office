@@ -47,7 +47,7 @@ export const ar = {
   askUniErrQuota: 'استهلكت المؤسسة حصة رموز الذكاء الاصطناعي لهذا الشهر.',
   askUniErrRateLimited: 'أنت تسأل بسرعة كبيرة؛ حاول مجددًا بعد دقيقة.',
   askUniErrRateLimitedIn: 'أنت تسأل بسرعة كبيرة؛ حاول مجددًا بعد {seconds} ثانية.',
-  askUniErrDisabled: 'لم يتم إعداد الذكاء الاصطناعي على هذا الخادم.',
+  askUniErrDisabled: 'لم يتم إعداد Mind على هذا الخادم.',
   askUniErrOffline: 'أنت غير متصل. يحتاج «اسأل Mind» إلى اتصال للبحث في المستندات.',
   askUniErrSession: 'انتهت جلسة UniWork. سجّل الدخول مجددًا لمتابعة الأسئلة.',
   askUniErrDefault: 'تعذّر إرسال السؤال الآن؛ حاول لاحقًا.',

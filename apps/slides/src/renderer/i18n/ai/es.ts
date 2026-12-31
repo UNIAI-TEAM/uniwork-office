@@ -4,14 +4,14 @@ import type { zh } from './zh'
 
 export const es = {
   aiInputPlaceholderGen: 'Describe la presentación a generar, o pregunta lo que quieras',
-  aiEmptyGenTitle: 'Deja que la IA genere tu presentación',
+  aiEmptyGenTitle: 'Deja que Mind genere tu presentación',
   aiEmptyGenBody1: 'Describe el tema, la ocasión y el número aproximado de páginas;',
-  aiEmptyGenBody2: 'la IA genera todas las diapositivas directamente.',
+  aiEmptyGenBody2: 'Mind genera todas las diapositivas directamente.',
   aiStarterGenReport: 'Crea una presentación de revisión trimestral del proyecto',
   aiStarterGenLaunch: 'Crea una presentación de lanzamiento de producto',
   aiStarterGenTraining: 'Prepara un material de formación de incorporación',
   aiTplGalleryTitle: 'Start from a template',
-  aiTplGalleryHint: 'Pick a structure, enter a topic, and AI fills the slides.',
+  aiTplGalleryHint: 'Pick a structure, enter a topic, and Mind fills the slides.',
   aiTplTopicPlaceholder: 'Enter a topic, e.g. Q3 sales review / product launch…',
   aiTplTopicHint: 'Template selected — type a topic below and send to generate',
   aiTplPages: '{n} pages',
@@ -25,21 +25,21 @@ export const es = {
   aiQcStopped: 'Comprobación de diseño detenida',
   aiQcCapped: '{count} página(s) más sin comprobar (límite por ejecución)',
   aiPanelTitle: 'Mind',
-  aiOpenAssistant: 'Abrir el asistente de IA',
-  aiFactCheckBtn: 'Verificación IA',
+  aiOpenAssistant: 'Abrir Mind',
+  aiFactCheckBtn: 'Verificación Mind',
   aiFactCheckPrompt:
     'Verifica los datos de esta presentación: comprueba cifras, fechas, nombres y afirmaciones, y señala y corrige los errores',
-  aiImageBtn: 'Imagen IA',
+  aiImageBtn: 'Imagen Mind',
   aiImagePrompt:
     'Genera una imagen acorde con el contenido de esta diapositiva e insértala en un lugar adecuado',
-  aiBeautifyBtn: 'Diseño IA',
+  aiBeautifyBtn: 'Diseño Mind',
   aiBeautifyPrompt:
     'Embellece esta diapositiva: mejora el diseño, los colores y la tipografía para que luzca más profesional',
-  aiSwitchModel: 'Cambiar de modelo de IA',
+  aiSwitchModel: 'Cambiar de modelo de Mind',
   aiNewChat: 'Nueva conversación',
   aiCollapsePanel: 'Contraer panel',
   aiHistorySep: '—— conversación anterior ——',
-  aiEmptyTitle: 'Deja que la IA pula tus diapositivas',
+  aiEmptyTitle: 'Deja que Mind pula tus diapositivas',
   aiEmptyBody1: 'Da instrucciones o simplemente haz preguntas;',
   aiEmptyBody2:
     'con elementos seleccionados, los comandos de reescritura se aplican a la selección.',
@@ -53,7 +53,7 @@ export const es = {
   aiRegenerate: 'Volver a generar',
   aiScopeSelection: '{count} elementos seleccionados',
   aiScopeSlide: 'Diapositiva {n}',
-  aiAskBtn: 'Pedir a la IA',
+  aiAskBtn: 'Pedir a Mind',
   aiAskTitle: '¿Qué hay que cambiar en este/a {label}?',
   aiAskTitleMulti: '¿Qué hay que cambiar en estos {count} elementos?',
   aiAskPlaceholder: 'p. ej.: en dos líneas, con letra más pequeña',
@@ -108,7 +108,7 @@ export const es = {
     '(Se alcanzó el límite de llamadas a herramientas de esta solicitud; la respuesta anterior refleja los pasos completados hasta ahora y puede estar incompleta.)',
   aiStoppedNote: '(detenido)',
   aiTruncatedNote: '(La respuesta fue cortada por el límite de longitud y puede estar incompleta.)',
-  aiNoResponse: 'La IA no devolvió ningún contenido.',
+  aiNoResponse: 'Mind no devolvió ningún contenido.',
   aiReadFailed: '{name}: error de lectura',
   aiTooManyImages:
     'Se pueden enviar como máximo {max} imágenes por mensaje; las sobrantes se ignoraron',
@@ -117,11 +117,10 @@ export const es = {
   aiErrEmptyOutput: 'Salida vacía',
   aiErrUnknown: 'Error desconocido',
   aiErrStreamTimeout:
-    'La solicitud de IA agotó el tiempo de espera: no hubo respuesta de la red y se detuvo. Comprueba tu conexión e inténtalo de nuevo',
-  aiErrOverloaded:
-    'El servicio de IA está saturado en este momento; inténtalo de nuevo en unos instantes',
+    'La solicitud de Mind agotó el tiempo de espera: no hubo respuesta de la red y se detuvo. Comprueba tu conexión e inténtalo de nuevo',
+  aiErrOverloaded: 'Mind está saturado en este momento; inténtalo de nuevo en unos instantes',
   aiErrNetwork:
-    'Problema de red: no se pudo conectar con el servicio de IA. Comprueba tu conexión e inténtalo de nuevo',
+    'Problema de red: no se pudo conectar con Mind. Comprueba tu conexión e inténtalo de nuevo',
   aiErrRequestFailed: 'No se pudo enviar la solicitud: {msg}',
   aiErrGenerateFailed: 'Error de generación',
   aiErrRegenFailed: 'No se pudo rehacer la diapositiva',
@@ -186,7 +185,7 @@ export const es = {
   aiOpInsertTable: 'Insertar tabla',
   aiFailWebSearch: 'Búsqueda web',
   aiFailImageSearch: 'Búsqueda de imágenes',
-  aiFailGenImage: 'Imagen de IA',
+  aiFailGenImage: 'Imagen de Mind',
   aiFailMedia: 'Análisis de medios',
   aiFailInsertImage: 'Insertar imagen',
   aiFailReplaceImage: 'Reemplazar imagen',
@@ -226,5 +225,5 @@ export const es = {
   aiSumListTemplates: 'Se enumeraron {count} plantillas de estilo',
   aiPageCloudToLocal: 'Nube no disponible — generado localmente',
   aiViewOnlyNotice:
-    'Documento de solo lectura: la IA puede leerlo y responder preguntas, pero no puede editarlo.',
+    'Documento de solo lectura: Mind puede leerlo y responder preguntas, pero no puede editarlo.',
 } satisfies Record<keyof typeof zh, string>

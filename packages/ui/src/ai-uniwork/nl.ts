@@ -2,22 +2,22 @@ import type { zh } from './zh'
 
 export const nl = {
   // S7 provider row, picker footer and composer notes
-  aiUniworkProvider: 'UniWork AI',
+  aiUniworkProvider: 'Mind',
   aiUniworkCreditsAria: 'Resterende credits: {remaining} van {limit}',
-  aiUniworkFooterSignIn: 'Meld je aan bij UniWork om UniWork AI te gebruiken',
+  aiUniworkFooterSignIn: 'Meld je aan bij UniWork om Mind te gebruiken',
   aiUniworkSignedOut: 'Je bent afgemeld bij UniWork. Meld je opnieuw aan.',
-  aiUniworkOff: 'UniWork AI staat uit voor dit document.',
+  aiUniworkOff: 'Mind staat uit voor dit document.',
   aiUniworkViewOnly:
-    'Alleen weergeven: AI kan antwoorden maar het document niet bewerken of opslaan.',
+    'Alleen weergeven: Mind kan antwoorden maar het document niet bewerken of opslaan.',
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'Mind leest wat er in dit document geopend is, inclusief niet-opgeslagen wijzigingen, en stuurt het naar UniWork en de modelprovider om te antwoorden. Elke run gebruikt AI-credits van {org}. AI slaat nooit voor je op: controleer en druk dan op Opslaan.',
+    'Mind leest wat er in dit document geopend is, inclusief niet-opgeslagen wijzigingen, en stuurt het naar UniWork en de modelprovider om te antwoorden. Elke run gebruikt AI-credits van {org}. Mind slaat nooit voor je op: controleer en druk dan op Opslaan.',
   aiUniworkDisclosureLabel: 'Wat Mind ontvangt',
   aiUniworkDisclosureShort:
     'Stuurt geopende inhoud (ook niet-opgeslagen) naar UniWork · credits van {org}',
   aiUniworkLocalFile:
-    'Dit bestand staat op je computer, niet in UniWork. Met UniWork AI wordt de inhoud van het geopende bestand naar UniWork gestuurd en worden AI-credits van {org} gebruikt. Het bestand wordt niet als UniWork-document geüpload.',
+    'Dit bestand staat op je computer, niet in UniWork. Met Mind wordt de inhoud van het geopende bestand naar UniWork gestuurd en worden AI-credits van {org} gebruikt. Het bestand wordt niet als UniWork-document geüpload.',
   aiUniworkAck: 'Begrepen',
   aiUniworkLearnMore: 'Meer informatie',
   aiUniworkDetails: 'Details',
@@ -49,7 +49,7 @@ export const nl = {
   aiErrRunLimit:
     'Deze run heeft de staplimiet van Mind bereikt. De resultaten tot nu toe blijven bewaard; splits het verzoek en vraag het opnieuw.',
   aiErrCredits: 'Je organisatie heeft geen AI-credits meer voor deze periode. Deze run is gestopt.',
-  aiErrEntitlement: 'Het abonnement van je organisatie bevat UniWork AI niet meer.',
+  aiErrEntitlement: 'Het abonnement van je organisatie bevat Mind niet meer.',
   aiErrRateLimited: 'Je verzendt te snel. Probeer het over {seconds} s opnieuw.',
   aiErrRateLimitedNoWait: 'Je verzendt te snel. Probeer het over een paar minuten opnieuw.',
   aiErrUnavailable: 'Mind reageert nu niet. Je document en Opslaan werken nog steeds.',
@@ -61,14 +61,14 @@ export const nl = {
     'Je bent offline. Mind werkt niet offline en verzoeken worden niet in de wachtrij gezet.',
   aiErrSession:
     'Je UniWork-sessie is verlopen, dus deze run is gestopt. Meld je opnieuw aan om verder te gaan.',
-  aiErrRevoked: 'Je hebt geen toegang meer tot dit document, dus de AI-run is gestopt.',
+  aiErrRevoked: 'Je hebt geen toegang meer tot dit document, dus de Mind-run is gestopt.',
   aiErrDowngraded:
-    'Je toegang is zojuist gewijzigd naar alleen weergeven, dus AI bewerkt niet meer. Antwoorden gaan door.',
+    'Je toegang is zojuist gewijzigd naar alleen weergeven, dus Mind bewerkt niet meer. Antwoorden gaan door.',
   aiErrCapabilityOff:
-    'UniWork AI is zojuist uitgezet voor dit document, dus de run is na de huidige stap gestopt.',
+    'Mind is zojuist uitgezet voor dit document, dus de run is na de huidige stap gestopt.',
   aiErrUnsupported: 'Mind kan dit nog niet in {module}.',
   aiErrViewOnlyEdit:
-    'Je hebt alleen weergavetoegang tot dit document, dus AI kan het niet bewerken.',
+    'Je hebt alleen weergavetoegang tot dit document, dus Mind kan het niet bewerken.',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong:
     'Je verzoek is te lang voor Mind. Maak het korter dan 8.000 tekens en verstuur het opnieuw.',
@@ -84,7 +84,7 @@ export const nl = {
   cloudCreditsLeft: '{remaining} / {limit} over',
   cloudCreditsUnlimited: 'Onbeperkt',
   cloudInactiveBody:
-    'Het UniWork-abonnement van je organisatie is niet actief, dus cloud-AI is gepauzeerd. Vraag een beheerder het te verlengen.',
+    'Het UniWork-abonnement van je organisatie is niet actief, dus cloud-Mind is gepauzeerd. Vraag een beheerder het te verlengen.',
   acctSignIn: 'Inloggen',
   acctSignInAgain: 'Opnieuw inloggen',
   // S8/S10 local-file conversation restart notice (G05BE-6)
@@ -95,10 +95,10 @@ export const nl = {
     'Geschreven cellen: {written} ({range}) · Overschreven bestaande cellen: {overwritten}',
   aiResultCellsMetaNoOverwrite: 'Geschreven cellen: {written} ({range})',
   aiErrWorkbookTooLarge:
-    'Deze werkmap is te groot voor AI op het web. Open hem in de UniWork Office-app.',
+    'Deze werkmap is te groot voor Mind op het web. Open hem in de UniWork Office-app.',
   // S7 composer notice keys (not_entitled, credits_exhausted)
   not_entitled:
-    'Het abonnement van je organisatie bevat geen UniWork AI. Vraag een organisatiebeheerder naar het abonnement.',
+    'Het abonnement van je organisatie bevat geen Mind. Vraag een organisatiebeheerder naar het abonnement.',
   credits_exhausted:
     'Je organisatie heeft alle AI-credits voor deze periode verbruikt. Vraag een organisatiebeheerder om credits toe te voegen.',
 } satisfies Record<keyof typeof zh, string>

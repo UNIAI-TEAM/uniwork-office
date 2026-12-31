@@ -2,20 +2,20 @@ import type { zh } from './zh'
 
 export const ar = {
   // S7 provider row, picker footer and composer notes
-  aiUniworkProvider: 'UniWork AI',
+  aiUniworkProvider: 'Mind',
   aiUniworkCreditsAria: 'الأرصدة المتبقية: {remaining} من {limit}',
-  aiUniworkFooterSignIn: 'سجّل الدخول إلى UniWork لاستخدام UniWork AI',
+  aiUniworkFooterSignIn: 'سجّل الدخول إلى UniWork لاستخدام Mind',
   aiUniworkSignedOut: 'لقد سجّلت الخروج من UniWork. سجّل الدخول مجددًا.',
-  aiUniworkOff: 'UniWork AI متوقف لهذا المستند.',
-  aiUniworkViewOnly: 'عرض فقط: يمكن للذكاء الاصطناعي الإجابة لكنه لا يستطيع تحرير المستند أو حفظه.',
+  aiUniworkOff: 'Mind متوقف لهذا المستند.',
+  aiUniworkViewOnly: 'عرض فقط: يمكن لـ Mind الإجابة لكنه لا يستطيع تحرير المستند أو حفظه.',
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'يقرأ Mind ما هو مفتوح في هذا المستند، بما في ذلك التغييرات غير المحفوظة، ويرسله إلى UniWork ومزوّد النموذج للإجابة. يستخدم كل تشغيل أرصدة الذكاء الاصطناعي الخاصة بـ {org}. لا يحفظ الذكاء الاصطناعي نيابةً عنك أبدًا: راجع ثم اضغط حفظ.',
+    'يقرأ Mind ما هو مفتوح في هذا المستند، بما في ذلك التغييرات غير المحفوظة، ويرسله إلى UniWork ومزوّد النموذج للإجابة. يستخدم كل تشغيل أرصدة الذكاء الاصطناعي الخاصة بـ {org}. لا يحفظ Mind نيابةً عنك أبدًا: راجع ثم اضغط حفظ.',
   aiUniworkDisclosureLabel: 'ما يتلقاه Mind',
   aiUniworkDisclosureShort: 'يرسل المحتوى المفتوح (بما فيه غير المحفوظ) إلى UniWork · أرصدة {org}',
   aiUniworkLocalFile:
-    'هذا الملف على جهاز الكمبيوتر لديك وليس في UniWork. مع UniWork AI يُرسل محتوى الملف المفتوح إلى UniWork ويستخدم أرصدة الذكاء الاصطناعي الخاصة بـ {org}. لا يُرفع الملف كمستند في UniWork.',
+    'هذا الملف على جهاز الكمبيوتر لديك وليس في UniWork. مع Mind يُرسل محتوى الملف المفتوح إلى UniWork ويستخدم أرصدة الذكاء الاصطناعي الخاصة بـ {org}. لا يُرفع الملف كمستند في UniWork.',
   aiUniworkAck: 'فهمت',
   aiUniworkLearnMore: 'معرفة المزيد',
   aiUniworkDetails: 'التفاصيل',
@@ -44,7 +44,7 @@ export const ar = {
   aiErrRunLimit:
     'وصل هذا التشغيل إلى حد خطوات Mind. تُحفظ النتائج حتى الآن؛ قسّم الطلب ثم اسأل مجددًا.',
   aiErrCredits: 'نفدت أرصدة الذكاء الاصطناعي لمؤسستك لهذه الفترة. توقف هذا التشغيل.',
-  aiErrEntitlement: 'لم تعد خطة مؤسستك تتضمن UniWork AI.',
+  aiErrEntitlement: 'لم تعد خطة مؤسستك تتضمن Mind.',
   aiErrRateLimited: 'أنت ترسل بسرعة كبيرة. أعد المحاولة بعد {seconds} ث.',
   aiErrRateLimitedNoWait: 'أنت ترسل بسرعة كبيرة. أعد المحاولة بعد بضع دقائق.',
   aiErrUnavailable: 'لا يستجيب Mind حاليًا. لا يزال مستندك وزر الحفظ يعملان.',
@@ -54,12 +54,11 @@ export const ar = {
     'انقطع الاتصال، لذا توقف هذا التشغيل. تبقى أي تغييرات مطبّقة بالفعل في المستند ويمكن التراجع عنها.',
   aiErrOffline: 'أنت غير متصل. لا يعمل Mind دون اتصال ولا توضع الطلبات في قائمة الانتظار.',
   aiErrSession: 'انتهت جلسة UniWork، لذا توقف هذا التشغيل. سجّل الدخول مجددًا للمتابعة.',
-  aiErrRevoked: 'لم يعد لديك وصول إلى هذا المستند، لذا توقف تشغيل الذكاء الاصطناعي.',
-  aiErrDowngraded:
-    'تغيّر وصولك للتو إلى العرض فقط، لذا توقف الذكاء الاصطناعي عن التحرير. تستمر الإجابات.',
-  aiErrCapabilityOff: 'تم إيقاف UniWork AI للتو لهذا المستند، لذا توقف التشغيل بعد خطوته الحالية.',
+  aiErrRevoked: 'لم يعد لديك وصول إلى هذا المستند، لذا توقف تشغيل Mind.',
+  aiErrDowngraded: 'تغيّر وصولك للتو إلى العرض فقط، لذا توقف Mind عن التحرير. تستمر الإجابات.',
+  aiErrCapabilityOff: 'تم إيقاف Mind للتو لهذا المستند، لذا توقف التشغيل بعد خطوته الحالية.',
   aiErrUnsupported: 'لا يستطيع Mind فعل ذلك في {module} بعد.',
-  aiErrViewOnlyEdit: 'لديك وصول للعرض فقط إلى هذا المستند، لذا لا يمكن للذكاء الاصطناعي تحريره.',
+  aiErrViewOnlyEdit: 'لديك وصول للعرض فقط إلى هذا المستند، لذا لا يمكن لـ Mind تحريره.',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong: 'طلبك طويل جدًا على Mind. اختصره إلى أقل من 8000 حرف ثم أرسله مرة أخرى.',
   aiErrQuestionRejected: 'تعذّر على Mind قبول هذا الطلب. عدّله ثم أرسله مرة أخرى.',
@@ -72,7 +71,7 @@ export const ar = {
   cloudCreditsLeft: 'متبقٍ {remaining} / {limit}',
   cloudCreditsUnlimited: 'غير محدود',
   cloudInactiveBody:
-    'اشتراك UniWork الخاص بمؤسستك غير نشط، لذا تم إيقاف الذكاء الاصطناعي السحابي مؤقتًا. اطلب من المسؤول تجديده.',
+    'اشتراك UniWork الخاص بمؤسستك غير نشط، لذا تم إيقاف Mind السحابي مؤقتًا. اطلب من المسؤول تجديده.',
   acctSignIn: 'تسجيل الدخول',
   acctSignInAgain: 'تسجيل الدخول مرة أخرى',
   // S8/S10 local-file conversation restart notice (G05BE-6)
@@ -82,10 +81,9 @@ export const ar = {
   aiResultCellsMeta:
     'الخلايا المكتوبة: {written} ({range}) · الخلايا الموجودة التي تمت الكتابة فوقها: {overwritten}',
   aiResultCellsMetaNoOverwrite: 'الخلايا المكتوبة: {written} ({range})',
-  aiErrWorkbookTooLarge:
-    'هذا المصنف كبير جدًا على الذكاء الاصطناعي على الويب. افتحه في تطبيق UniWork Office.',
+  aiErrWorkbookTooLarge: 'هذا المصنف كبير جدًا على Mind على الويب. افتحه في تطبيق UniWork Office.',
   // S7 composer notice keys (not_entitled, credits_exhausted)
-  not_entitled: 'خطة مؤسستك لا تتضمن UniWork AI. اسأل مسؤول المؤسسة عن الخطة.',
+  not_entitled: 'خطة مؤسستك لا تتضمن Mind. اسأل مسؤول المؤسسة عن الخطة.',
   credits_exhausted:
     'استنفدت مؤسستك جميع أرصدة الذكاء الاصطناعي لهذه الفترة. اطلب من مسؤول المؤسسة إضافة أرصدة.',
 } satisfies Record<keyof typeof zh, string>

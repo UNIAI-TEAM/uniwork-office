@@ -333,7 +333,7 @@ export const pl = {
   uwRemoteNowClean:
     'Cofnięto wszystkie zmiany. Wersja {n} w UniWork jest nowsza niż otwarta kopia.',
   uwRemoteStopAiConfirm:
-    'Zatrzymać działający Mind, aby wczytać ponownie? Zmiany wprowadzone już przez AI należą do otwartej kopii.',
+    'Zatrzymać działający Mind, aby wczytać ponownie? Zmiany wprowadzone już przez Mind należą do otwartej kopii.',
   uwRemoteWaitCommit: 'Czekanie na zakończenie trwającego zapisu; potem można kontynuować.',
   uwRemoteReload: 'Wczytaj najnowszą…',
   uwRemoteLater: 'Później',

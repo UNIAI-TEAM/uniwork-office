@@ -330,7 +330,7 @@ export const id = {
   uwRemoteNowClean:
     'Anda telah membatalkan semua perubahan. Versi {n} di UniWork lebih baru daripada salinan yang terbuka.',
   uwRemoteStopAiConfirm:
-    'Hentikan proses Mind yang sedang berjalan untuk memuat ulang? Perubahan yang sudah dibuat AI menjadi bagian salinan yang terbuka.',
+    'Hentikan proses Mind yang sedang berjalan untuk memuat ulang? Perubahan yang sudah dibuat Mind menjadi bagian salinan yang terbuka.',
   uwRemoteWaitCommit:
     'Menunggu penyimpanan yang sedang berjalan selesai; Anda bisa melanjutkan setelahnya.',
   uwRemoteReload: 'Muat ulang versi terbaru…',

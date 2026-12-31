@@ -105,11 +105,11 @@ export const cs = {
   uwRemoteNewerDirty:
     'V UniWork je novější verze (verze {n}). Máte neuložené změny, proto se dokument znovu nenačetl.',
   uwRemoteNewerAi:
-    'V UniWork je novější verze (verze {n}). Běží Mind, proto se dokument znovu nenačetl; výsledky AI platí jen pro otevřenou kopii.',
+    'V UniWork je novější verze (verze {n}). Běží Mind, proto se dokument znovu nenačetl; výsledky Mind platí jen pro otevřenou kopii.',
   uwRemoteNowClean:
     'Vrátili jste všechny změny. Verze {n} v UniWork je novější než otevřená kopie.',
   uwRemoteStopAiConfirm:
-    'Zastavit běžící Mind a znovu načíst? Změny, které AI už provedla, patří k otevřené kopii.',
+    'Zastavit běžící Mind a znovu načíst? Změny, které Mind už provedl, patří k otevřené kopii.',
   uwRemoteWaitCommit: 'Čeká se na dokončení probíhajícího uložení; potom můžete znovu načíst.',
   uwRemoteReload: 'Načíst nejnovější…',
   uwRemoteLater: 'Později',

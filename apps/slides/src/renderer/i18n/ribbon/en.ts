@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const en = {
   ...ribbonCommonEn,
-  ribbonAiCreditNote: 'Uses AI and consumes credits',
+  ribbonAiCreditNote: 'Uses Mind and consumes credits',
   ribbonAiRewriteConfirm:
-    'This action calls the AI assistant: it consumes credits and may rewrite the entire content. Continue? (You will not be asked again.)',
+    'This action calls Mind: it consumes credits and may rewrite the entire content. Continue? (You will not be asked again.)',
   ribbonTabHome: 'Home',
   ribbonTabDraw: 'Draw',
   ribbonTabTransitions: 'Transitions',
@@ -168,7 +168,7 @@ export const en = {
   ribbonFlipH: 'Flip Horizontal',
   ribbonFlipV: 'Flip Vertical',
   ribbonDistributeHint: '{title} (select 3 or more elements)',
-  ribbonAiAssistantTip: 'Show or hide the AI Assistant panel',
+  ribbonAiAssistantTip: 'Show or hide the Mind panel',
   ribbonGroupTable: 'Table',
   ribbonInsertTableTip: 'Insert a table (default style; choose rows and columns)',
   ribbonTablePickerHint: 'Choose rows and columns',
@@ -355,12 +355,12 @@ export const en = {
   ribbonGroupProofing: 'Proofing',
   ribbonSpellCheck: 'Spelling',
   ribbonSpellCheckTip:
-    'AI checks each slide for typos, grammar, and punctuation and fixes them directly',
+    'Mind checks each slide for typos, grammar, and punctuation and fixes them directly',
   ribbonSpellCheckPrompt:
     'Check this presentation slide by slide for typos, grammar, and punctuation: fix issues directly with tools while keeping the layout and meaning unchanged; then briefly report the changes per slide, skipping slides with no issues.',
   ribbonTranslate: 'Translate',
   ribbonTranslateTip:
-    "AI translates the current slide's text into the chosen language (replaces the original)",
+    "Mind translates the current slide's text into the chosen language (replaces the original)",
   ribbonTranslatePrompt:
     'Translate all text on the current slide into {lang}: replace the original with tools, keeping the layout, font sizes, and colors unchanged.',
   ribbonLangEnglish: 'English',

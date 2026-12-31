@@ -101,10 +101,10 @@ export const vi = {
   uwRemoteNewerDirty:
     'Có phiên bản mới hơn trên UniWork (phiên bản {n}). Thay đổi của bạn chưa lưu nên tài liệu không tự tải lại.',
   uwRemoteNewerAi:
-    'Có phiên bản mới hơn trên UniWork (phiên bản {n}). Mind đang chạy nên tài liệu không tự tải lại; kết quả AI chỉ áp dụng cho bản đang mở.',
+    'Có phiên bản mới hơn trên UniWork (phiên bản {n}). Mind đang chạy nên tài liệu không tự tải lại; kết quả Mind chỉ áp dụng cho bản đang mở.',
   uwRemoteNowClean: 'Bạn đã hoàn tác hết thay đổi. Phiên bản {n} trên UniWork mới hơn bản đang mở.',
   uwRemoteStopAiConfirm:
-    'Dừng lượt Mind đang chạy để tải lại? Thay đổi AI đã áp dụng sẽ theo bản đang mở.',
+    'Dừng lượt Mind đang chạy để tải lại? Thay đổi Mind đã áp dụng sẽ theo bản đang mở.',
   uwRemoteWaitCommit: 'Đang chờ lần lưu đang gửi hoàn tất; tải lại được sau đó.',
   uwRemoteReload: 'Tải lại bản mới nhất…',
   uwRemoteLater: 'Để sau',

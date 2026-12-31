@@ -342,7 +342,7 @@ export const de = {
   uwRemoteNowClean:
     'Sie haben alle Änderungen rückgängig gemacht. Version {n} in UniWork ist neuer als die geöffnete Kopie.',
   uwRemoteStopAiConfirm:
-    'Den laufenden Mind-Lauf stoppen, um neu zu laden? Bereits von der KI vorgenommene Änderungen gehören zur geöffneten Kopie.',
+    'Den laufenden Mind-Lauf stoppen, um neu zu laden? Bereits von Mind vorgenommene Änderungen gehören zur geöffneten Kopie.',
   uwRemoteWaitCommit:
     'Warten, bis das laufende Speichern abgeschlossen ist; danach können Sie fortfahren.',
   uwRemoteReload: 'Neueste Version laden…',

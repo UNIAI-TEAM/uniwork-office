@@ -250,7 +250,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     <>
       {cap('ai') && (
         <>
-          <Group label="AI">
+          <Group label="Mind">
             <button
               className={`rb-big ai-entry${aiOpen ? ' active' : ''}`}
               data-tip={t('aiOpenAssistant')}
@@ -259,7 +259,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               <span className="rb-big-icon">
                 <UniAiMark size={26} />
               </span>
-              <span>AI</span>
+              <span>Mind</span>
             </button>
             <button
               className="rb-big ai-entry"

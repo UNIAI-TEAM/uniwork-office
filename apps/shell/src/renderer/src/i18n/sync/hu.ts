@@ -339,7 +339,7 @@ export const hu = {
   uwRemoteNowClean:
     'Ön minden módosítást visszavont. A UniWorkben lévő {n}. verzió újabb a megnyitott példánynál.',
   uwRemoteStopAiConfirm:
-    'Leállítja a Mindot az újratöltéshez? Az AI által már elvégzett módosítások a megnyitott példányban maradnak.',
+    'Leállítja a Mindot az újratöltéshez? A Mind által már elvégzett módosítások a megnyitott példányban maradnak.',
   uwRemoteWaitCommit: 'Várakozás a folyamatban lévő mentés befejezésére; utána folytathatja.',
   uwRemoteReload: 'Legújabb verzió újratöltése…',
   uwRemoteLater: 'Később',

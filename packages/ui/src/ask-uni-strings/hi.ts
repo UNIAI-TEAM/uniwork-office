@@ -22,7 +22,7 @@ export const hi = {
   askUniErrQuota: 'संगठन इस महीने का AI टोकन कोटा पूरा उपयोग कर चुका है।',
   askUniErrRateLimited: 'आप बहुत तेज़ी से पूछ रहे हैं; एक मिनट बाद फिर कोशिश करें।',
   askUniErrRateLimitedIn: 'आप बहुत तेज़ी से पूछ रहे हैं; {seconds} सेकंड बाद फिर कोशिश करें।',
-  askUniErrDisabled: 'इस सर्वर पर AI कॉन्फ़िगर नहीं है।',
+  askUniErrDisabled: 'इस सर्वर पर Mind कॉन्फ़िगर नहीं है।',
   askUniErrOffline: 'आप ऑफ़लाइन हैं। दस्तावेज़ खोजने के लिए "Mind से पूछें" को कनेक्शन चाहिए।',
   askUniErrSession:
     'आपका UniWork सत्र समाप्त हो गया है। पूछना जारी रखने के लिए फिर से साइन इन करें।',

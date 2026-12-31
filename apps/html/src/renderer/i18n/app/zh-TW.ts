@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const zhTW = {
-  redactMenuLabel: '把選中的內容對 AI 隱藏',
+  redactMenuLabel: '把選中的內容對 Mind 隱藏',
   redactDialogDesc:
-    '這段文字會留在文件裡，AI 讀到的卻是下面的標記。給它起個名字，AI 才知道它是什麼。',
+    '這段文字會留在文件裡，Mind 讀到的卻是下面的標記。給它起個名字，Mind 才知道它是什麼。',
   redactDialogScope:
-    '這只針對本應用的 AI。命令列、MCP 工具和無介面匯出會直接讀取文件，仍然看得到這些文字。',
+    '這只針對本應用的 Mind。命令列、MCP 工具和無介面匯出會直接讀取文件，仍然看得到這些文字。',
   redactDialogPlaceholder: '佔位名稱，例如：客戶電話',
   redactCancel: '取消',
   redactInsert: '隱藏',
@@ -60,7 +60,7 @@ export const zhTW = {
   charCount: '{n} 字元',
   previewNeedsSave: '儲存檔案後，相對路徑的圖片和樣式才會在預覽中顯示',
   inspectHint: '點選預覽中的元素以選取，雙擊編輯文字',
-  nodeDynamic: '此元素由頁面腳本產生，原始碼中不存在；請透過原始碼或 AI 修改',
+  nodeDynamic: '此元素由頁面腳本產生，原始碼中不存在；請透過原始碼或 Mind 修改',
   nodeDynamicShort: '腳本產生',
   nodeDirty: '頁面腳本改動過此元素，寫回原始碼的修改可能被腳本覆蓋',
   nodeDirtyShort: '腳本已改動',
@@ -187,6 +187,6 @@ export const zhTW = {
   presentInTab: '在目前分頁',
   presentFullscreen: '全螢幕',
   presentNewTab: '新分頁',
-  aiNotEnabled: '你的工作區尚未開啟 AI',
+  aiNotEnabled: '你的工作區尚未開啟 Mind',
   viewOnly: '僅檢視',
 } satisfies Record<keyof typeof zh, string>
