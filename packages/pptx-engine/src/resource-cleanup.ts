@@ -7,6 +7,7 @@
  * now-unreachable resource subgraph.
  */
 import type { Slide } from './types'
+import { partNameKey, xmlAttr } from './xml-utils'
 import { PackageArchive, relsPathFor, resolveTarget } from './zip'
 
 export interface ResourceCleanupStats {
@@ -29,7 +30,6 @@ const EMPTY_STATS: ResourceCleanupStats = {
 const RELATIONSHIP_TAG = /<Relationship\b[^>]*\/\s*>/g
 const ATTRIBUTE = /\s[\w:.-]+\s*=\s*(["'])(.*?)\1/g
 const ID_ATTRIBUTE = /\bId\s*=\s*(["'])(.*?)\1/
-const PART_NAME_ATTRIBUTE = /\bPartName\s*=\s*(["'])(.*?)\1/
 const OVERRIDE_TAG = /<Override\b[^>]*\/\s*>/g
 const MODEL_3D_MARKER = 'aislides-3d:'
 const MODEL_3D_REF = /aislides-3d:(ppt\/media\/[^"'&<\s]+)/g
@@ -123,9 +123,10 @@ function removeContentTypeOverrides(
   const path = '[Content_Types].xml'
   const xml = archive.readText(path)
   if (!xml) return
+  const removed = new Set([...removedParts].map(partNameKey))
   const next = xml.replace(OVERRIDE_TAG, (tag) => {
-    const partName = PART_NAME_ATTRIBUTE.exec(tag)?.[2]?.replace(/^\//, '')
-    return partName && removedParts.has(partName) ? '' : tag
+    const partName = xmlAttr(tag, 'PartName')
+    return partName && removed.has(partNameKey(partName)) ? '' : tag
   })
   if (next !== xml) archive.entries.set(path, Buffer.from(next, 'utf8'))
 }
@@ -378,14 +379,6 @@ export function removePartWithOwnedResources(
   }
 }
 
-function safeDecodeURIComponent(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
-
 /**
  * Remove dangling or duplicate `<Override PartName="..."/>` entries from
  * `[Content_Types].xml` before writing the package.
@@ -401,27 +394,19 @@ export function pruneDanglingContentTypeOverrides(archive: PackageArchive): numb
   const xml = archive.readText(ctPath)
   if (!xml) return 0
 
-  const existingEntries = new Set<string>()
-  for (const entryPath of archive.entries.keys()) {
-    const normalized = entryPath.replace(/^\/+/, '')
-    existingEntries.add(normalized.toLowerCase())
-    existingEntries.add(safeDecodeURIComponent(normalized).toLowerCase())
-  }
+  const existingEntries = new Set([...archive.entries.keys()].map(partNameKey))
 
   const seen = new Set<string>()
   let removed = 0
   const next = xml.replace(OVERRIDE_TAG, (tag) => {
-    const rawPartName = PART_NAME_ATTRIBUTE.exec(tag)?.[2]
-    if (!rawPartName) return tag
-    const partName = rawPartName.replace(/^\/+/, '')
-    const rawLower = partName.toLowerCase()
-    const decodedLower = safeDecodeURIComponent(partName).toLowerCase()
-    const exists = existingEntries.has(rawLower) || existingEntries.has(decodedLower)
-    if (!exists || seen.has(decodedLower)) {
+    const partName = xmlAttr(tag, 'PartName')
+    if (!partName) return tag
+    const key = partNameKey(partName)
+    if (!existingEntries.has(key) || seen.has(key)) {
       removed++
       return ''
     }
-    seen.add(decodedLower)
+    seen.add(key)
     return tag
   })
 

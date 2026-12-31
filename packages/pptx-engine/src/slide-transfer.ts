@@ -9,7 +9,13 @@
 /// paste does.
 
 import { PackageArchive, relsPathFor, resolveTarget, type Relationship } from './zip'
-import { hasContentTypeOverride, maxRelationshipIdNumber, replaceXmlAttr } from './xml-utils'
+import {
+  hasContentTypeOverride,
+  maxRelationshipIdNumber,
+  partNameKey,
+  replaceXmlAttr,
+  xmlAttr,
+} from './xml-utils'
 
 const LAYOUT_REL = '/slideLayout'
 const NOTES_REL = '/notesSlide'
@@ -55,10 +61,11 @@ function extOf(path: string): string {
 
 function overrideContentType(ct: string | null, partPath: string): string | undefined {
   if (!ct) return undefined
-  const expected = `/${partPath}`
-  for (const m of ct.matchAll(/<Override\b[^>]*>/g)) {
-    if (/\bPartName\s*=\s*(["'])(.*?)\1/.exec(m[0])?.[2] !== expected) continue
-    return /\bContentType\s*=\s*(["'])(.*?)\1/.exec(m[0])?.[2]
+  const expected = partNameKey(partPath)
+  for (const [tag] of ct.matchAll(/<Override\b[^>]*>/g)) {
+    const name = xmlAttr(tag, 'PartName')
+    if (name === undefined || partNameKey(name) !== expected) continue
+    return xmlAttr(tag, 'ContentType')
   }
   return undefined
 }
@@ -369,7 +376,7 @@ function ensureContentTypes(
     if (key.includes('/')) {
       const targetPath = pathMap.get(key)
       if (!targetPath) continue
-      const override = `<Override PartName="/${targetPath}" ContentType="${contentType}"/>`
+      const override = `<Override PartName="${escapeAttr(`/${targetPath}`)}" ContentType="${contentType}"/>`
       if (!hasContentTypeOverride(ct, targetPath))
         ct = ct.replace('</Types>', () => `${override}</Types>`)
     } else if (!new RegExp(`<Default[^>]*Extension="${key}"`, 'i').test(ct)) {

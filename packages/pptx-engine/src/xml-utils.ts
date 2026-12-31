@@ -137,7 +137,21 @@ export function maxRelationshipIdNumber(relsXml: string): number {
   return max
 }
 
-const PART_NAME = /\bPartName\s*=\s*(["'])(.*?)\1/g
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+/**
+ * A part name as OPC compares it: leading slash and percent escapes resolved, letter case
+ * ignored. XML escapes are the attribute reader's job (`xmlAttr`).
+ */
+export function partNameKey(partName: string): string {
+  return safeDecodeURIComponent(partName.replace(/^\/+/, '')).toLowerCase()
+}
 
 /**
  * Whether [Content_Types].xml already declares an Override for the part.
@@ -146,9 +160,10 @@ const PART_NAME = /\bPartName\s*=\s*(["'])(.*?)\1/g
  * for the same part (PowerPoint offers to repair such a package).
  */
 export function hasContentTypeOverride(contentTypes: string, partPath: string): boolean {
-  const wanted = `/${partPath}`
-  for (const match of contentTypes.matchAll(PART_NAME)) {
-    if (match[2] === wanted) return true
+  const wanted = partNameKey(partPath)
+  for (const [tag] of contentTypes.matchAll(/<Override\b[^>]*>/g)) {
+    const name = xmlAttr(tag, 'PartName')
+    if (name !== undefined && partNameKey(name) === wanted) return true
   }
   return false
 }
