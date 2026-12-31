@@ -544,6 +544,7 @@ import { installCouponFix } from './coupon-functions'
 import { installCriteriaCompareCacheFix } from './criteria-compare-cache'
 import { installDbFix } from './db-function'
 import { installIrrFix } from './irr-function'
+import { installLargeSamples } from './large-samples'
 import { installRateFallback } from './rate-function'
 import { installYearfracFix } from './yearfrac-function'
 import { installLookupArrayVectorFix } from './lookup-vector'
@@ -2964,6 +2965,8 @@ export function App({
     const rateFallbackDisposable = installRateFallback(runtime)
     // IRR and XIRR of a loss are above -100%, and XIRR takes a negative guess.
     const irrDisposable = installIrrFix(runtime)
+    // BINOM.DIST and the like also work for 12,000 trials.
+    const largeSamplesDisposable = installLargeSamples(runtime)
     // DB has one more period when the first year isn't a whole one.
     const dbFunctionDisposable = installDbFix(runtime)
     // YEARFRAC basis 1 counts one whole year as 1, not 0.9986.
@@ -4754,6 +4757,7 @@ export function App({
       numberLiteralsDisposable.dispose()
       rateFallbackDisposable.dispose()
       irrDisposable.dispose()
+      largeSamplesDisposable.dispose()
       dbFunctionDisposable.dispose()
       yearfracDisposable.dispose()
       emptyMaxArgumentDisposable.dispose()
