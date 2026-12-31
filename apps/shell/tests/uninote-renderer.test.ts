@@ -405,6 +405,47 @@ describe("why a page is read only, in the web's strips", () => {
   })
 })
 
+describe('a picture that is not in yet', () => {
+  const selfElsewhere = () =>
+    vi.fn(async () => ({
+      ok: true,
+      note,
+      editable: false,
+      holder: { kind: 'self' },
+      language: 'vi',
+      dark: false,
+    }))
+
+  it.each([
+    ['on its way', { uploading: 1, failed: 0 }],
+    ['failed', { uploading: 0, failed: 1 }],
+  ])('keeps the editor when the page is taken back with a picture %s', async (_, pending) => {
+    const load = selfElsewhere()
+    const editHere = vi.fn(async () => true)
+    const { ui } = await start({ load, editHere })
+    ui.editor().onPendingUploadsChange(pending)
+    ui.press('editHere')
+    await vi.waitFor(() => expect(ui.editor().editable).toBe(true))
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  it('is waited for before the page is left', async () => {
+    let leave: () => Promise<boolean> = async () => false
+    const onFlush = (fn: typeof leave) => ((leave = fn), () => {})
+    const { ui, bridge } = await start({ onFlush })
+    ui.editor().onPendingUploadsChange({ uploading: 1, failed: 0 })
+    let left: boolean | undefined
+    const leaving = leave().then((value) => (left = value))
+    await new Promise((r) => setTimeout(r, 300))
+    expect(left).toBeUndefined()
+    ui.editor().onChange({ type: 'doc', content: [{ type: 'paragraph' }] })
+    ui.editor().onPendingUploadsChange({ uploading: 0, failed: 0 })
+    await leaving
+    expect(left).toBe(true)
+    expect(bridge.save).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('words given up while the window is still closing', () => {
   const body = { type: 'doc', content: [{ type: 'paragraph' }] }
   const later = () => new Promise((r) => setTimeout(r, 2300))

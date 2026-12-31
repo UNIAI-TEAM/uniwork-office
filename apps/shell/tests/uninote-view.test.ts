@@ -255,6 +255,39 @@ describe('what a page asks of the shell', () => {
   })
 })
 
+describe('signing out with unsaved words', () => {
+  const load = (wc: FakeContents) =>
+    wc.handled.get('note:load')!({ senderFrame: wc.mainFrame }) as Promise<{
+      value: { draft?: unknown }
+    }>
+
+  it('gives the words back to the same account, and to nobody else', async () => {
+    acquire.mockReset().mockResolvedValue({
+      lockId: 'l1',
+      heartbeatIntervalMs: 60_000,
+      ttlMs: 120_000,
+    })
+    const signedOut = async (next: typeof account) => {
+      const first = await openPage()
+      first.wc.say('note:dirty', true, draft)
+      const mine = account
+      account = null
+      accountChanged()
+      account = next ?? mine
+      first.wc.destroy()
+      const again = await openPage()
+      const opened = await load(again.wc)
+      again.wc.say('note:dirty', false)
+      again.wc.destroy()
+      return opened.value.draft
+    }
+    expect(await signedOut(null)).toEqual(draft)
+    expect(
+      await signedOut({ accountId: 'a2', deploymentId: 'd1', deviceSessionId: 's2' }),
+    ).toBeUndefined()
+  })
+})
+
 describe('closing a page with unsaved words asks as the web does', () => {
   it('asks nothing about a clean page', async () => {
     const { contents } = await openPage()
