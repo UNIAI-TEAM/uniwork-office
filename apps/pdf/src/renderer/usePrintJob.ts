@@ -239,14 +239,11 @@ export function usePrintJob(input: PrintJobInput) {
         return false
       }
       // the laid-out sheets are written from the decrypted file: no password
-      await withLoadedPdf(
-        await readFileBytes(window.pdfApi, imposed.path),
-        undefined,
-        (sheets) =>
-          printPdf(sheets, undefined, passJob, {
-            grayscale: printGrayscale,
-            sheetPaper: true,
-          }),
+      await withLoadedPdf(await readFileBytes(window.pdfApi, imposed.path), undefined, (sheets) =>
+        printPdf(sheets, undefined, passJob, {
+          grayscale: printGrayscale,
+          sheetPaper: true,
+        }),
       )
       return true
     }

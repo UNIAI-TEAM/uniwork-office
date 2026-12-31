@@ -508,29 +508,29 @@ function PrintCard({ print }: { print: PrintJobApi }) {
               </select>
             </label>
             {layouts && (
-            <label className="pdf-print-field pdf-print-grow">
-              <span>{t('printPaper')}</span>
-              <select
-                className="pdf-modal-input"
-                value={layout.paper}
-                disabled={locked}
-                onChange={(e) => {
-                  const size = print.paperSizes.find((p) => p.name === e.target.value)
-                  print.choosePaper(size ?? 'document')
-                }}
-              >
-                <option value="document">{t('printPaperDocument')}</option>
-                {print.paperSizes.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.label}
-                  </option>
-                ))}
-                {layout.paper !== 'document' &&
-                  !print.paperSizes.some((p) => p.name === layout.paper) && (
-                    <option value={layout.paper}>{layout.paper}</option>
-                  )}
-              </select>
-            </label>
+              <label className="pdf-print-field pdf-print-grow">
+                <span>{t('printPaper')}</span>
+                <select
+                  className="pdf-modal-input"
+                  value={layout.paper}
+                  disabled={locked}
+                  onChange={(e) => {
+                    const size = print.paperSizes.find((p) => p.name === e.target.value)
+                    print.choosePaper(size ?? 'document')
+                  }}
+                >
+                  <option value="document">{t('printPaperDocument')}</option>
+                  {print.paperSizes.map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.label}
+                    </option>
+                  ))}
+                  {layout.paper !== 'document' &&
+                    !print.paperSizes.some((p) => p.name === layout.paper) && (
+                      <option value={layout.paper}>{layout.paper}</option>
+                    )}
+                </select>
+              </label>
             )}
           </div>
           {twoSided && layouts && (
@@ -631,15 +631,15 @@ function PrintCard({ print }: { print: PrintJobApi }) {
                     </select>
                   </label>
                   {layouts && (
-                  <label className="pdf-modal-check">
-                    <input
-                      type="checkbox"
-                      checked={layout.reverse}
-                      disabled={locked}
-                      onChange={(e) => set({ reverse: e.target.checked })}
-                    />
-                    {t('printReverse')}
-                  </label>
+                    <label className="pdf-modal-check">
+                      <input
+                        type="checkbox"
+                        checked={layout.reverse}
+                        disabled={locked}
+                        onChange={(e) => set({ reverse: e.target.checked })}
+                      />
+                      {t('printReverse')}
+                    </label>
                   )}
                 </div>
               )}
@@ -649,75 +649,77 @@ function PrintCard({ print }: { print: PrintJobApi }) {
             </Section>
 
             {layouts && (
-            <fieldset className="pdf-print-fieldset" disabled={locked}>
-              <Section title={t('printLayoutTitle')}>
-                <div
-                  className="pdf-print-modes"
-                  role="radiogroup"
-                  aria-label={t('printLayoutTitle')}
-                >
-                  {MODES.map(([mode, label]) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      role="radio"
-                      aria-checked={layout.mode === mode}
-                      className={`pdf-print-mode${layout.mode === mode ? ' active' : ''}`}
-                      onClick={() => set({ mode })}
-                    >
-                      {t(label)}
-                    </button>
-                  ))}
-                </div>
-                <ModeFields print={print} />
-              </Section>
-
-              {layout.mode !== 'booklet' && (
-                <Section title={t('printOrientation')}>
-                  <div className="pdf-print-row">
-                    <label className="pdf-print-inline">
-                      <input
-                        type="radio"
-                        name="print-orientation"
-                        checked={layout.orientation === 'portrait'}
-                        disabled={layout.orientation === 'auto'}
-                        onChange={() => set({ orientation: 'portrait' })}
-                      />
-                      <span>{t('printOrientationPortrait')}</span>
-                    </label>
-                    <label className="pdf-print-inline">
-                      <input
-                        type="radio"
-                        name="print-orientation"
-                        checked={layout.orientation === 'landscape'}
-                        disabled={layout.orientation === 'auto'}
-                        onChange={() => set({ orientation: 'landscape' })}
-                      />
-                      <span>{t('printOrientationLandscape')}</span>
-                    </label>
+              <fieldset className="pdf-print-fieldset" disabled={locked}>
+                <Section title={t('printLayoutTitle')}>
+                  <div
+                    className="pdf-print-modes"
+                    role="radiogroup"
+                    aria-label={t('printLayoutTitle')}
+                  >
+                    {MODES.map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={layout.mode === mode}
+                        className={`pdf-print-mode${layout.mode === mode ? ' active' : ''}`}
+                        onClick={() => set({ mode })}
+                      >
+                        {t(label)}
+                      </button>
+                    ))}
                   </div>
-                  <label className="pdf-modal-check">
-                    <input
-                      type="checkbox"
-                      checked={layout.orientation === 'auto'}
-                      onChange={(e) => set({ orientation: e.target.checked ? 'auto' : 'portrait' })}
-                    />
-                    {t('printAutoRotate')}
-                  </label>
+                  <ModeFields print={print} />
                 </Section>
-              )}
 
-              <Section title={t('printMarkups')}>
-                <select
-                  className="pdf-modal-input"
-                  value={layout.markups ? 'on' : 'off'}
-                  onChange={(e) => set({ markups: e.target.value === 'on' })}
-                >
-                  <option value="on">{t('printMarkupsOn')}</option>
-                  <option value="off">{t('printMarkupsOff')}</option>
-                </select>
-              </Section>
-            </fieldset>
+                {layout.mode !== 'booklet' && (
+                  <Section title={t('printOrientation')}>
+                    <div className="pdf-print-row">
+                      <label className="pdf-print-inline">
+                        <input
+                          type="radio"
+                          name="print-orientation"
+                          checked={layout.orientation === 'portrait'}
+                          disabled={layout.orientation === 'auto'}
+                          onChange={() => set({ orientation: 'portrait' })}
+                        />
+                        <span>{t('printOrientationPortrait')}</span>
+                      </label>
+                      <label className="pdf-print-inline">
+                        <input
+                          type="radio"
+                          name="print-orientation"
+                          checked={layout.orientation === 'landscape'}
+                          disabled={layout.orientation === 'auto'}
+                          onChange={() => set({ orientation: 'landscape' })}
+                        />
+                        <span>{t('printOrientationLandscape')}</span>
+                      </label>
+                    </div>
+                    <label className="pdf-modal-check">
+                      <input
+                        type="checkbox"
+                        checked={layout.orientation === 'auto'}
+                        onChange={(e) =>
+                          set({ orientation: e.target.checked ? 'auto' : 'portrait' })
+                        }
+                      />
+                      {t('printAutoRotate')}
+                    </label>
+                  </Section>
+                )}
+
+                <Section title={t('printMarkups')}>
+                  <select
+                    className="pdf-modal-input"
+                    value={layout.markups ? 'on' : 'off'}
+                    onChange={(e) => set({ markups: e.target.value === 'on' })}
+                  >
+                    <option value="on">{t('printMarkupsOn')}</option>
+                    <option value="off">{t('printMarkupsOff')}</option>
+                  </select>
+                </Section>
+              </fieldset>
             )}
             {layouts && locked && <div className="pdf-modal-hint">{t('printLayoutLocked')}</div>}
           </div>
@@ -730,22 +732,22 @@ function PrintCard({ print }: { print: PrintJobApi }) {
         <div className="pdf-modal-actions">
           {layouts && (
             <>
-          <button
-            type="button"
-            className="pdf-modal-btn pdf-print-setup"
-            disabled={locked}
-            onClick={() => setPageSetup(true)}
-          >
-            {t('printPageSetup')}
-          </button>
-          <button
-            type="button"
-            className="pdf-modal-btn pdf-print-save"
-            disabled={print.layoutIsPlain || locked}
-            onClick={() => void print.saveLayoutAsPdf()}
-          >
-            {t('printSaveAsPdf')}
-          </button>
+              <button
+                type="button"
+                className="pdf-modal-btn pdf-print-setup"
+                disabled={locked}
+                onClick={() => setPageSetup(true)}
+              >
+                {t('printPageSetup')}
+              </button>
+              <button
+                type="button"
+                className="pdf-modal-btn pdf-print-save"
+                disabled={print.layoutIsPlain || locked}
+                onClick={() => void print.saveLayoutAsPdf()}
+              >
+                {t('printSaveAsPdf')}
+              </button>
             </>
           )}
           <button type="button" className="pdf-modal-btn" onClick={() => print.setPrintDlg(false)}>
