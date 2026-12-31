@@ -16,6 +16,7 @@ import type {
   UniworkFolderQuery,
   UniworkListSort,
   UniworkResult,
+  UniworkStar,
   UniworkSourceFile,
   UniworkSourceListPage,
   UniworkSourceListQuery,
@@ -426,6 +427,7 @@ export interface DocumentsHomeApiAdapter {
       DocumentsHomeWireSort,
   ) => Promise<UniworkResult<UniworkDocListPage>>
   /** UNI-2047 B6: Gắn sao - the SV-2 route reads the types and the sort only */
+  uniworkListStars?: () => Promise<UniworkResult<UniworkStar[]>>
   uniworkListFavorites?: (
     q: {
       workspaceId: string
@@ -478,6 +480,51 @@ function mapDocListPageResult(
 /**
  * Fetches a page for the given DocumentsHome sub-view (or open folder inside `workspace`).
  */
+/**
+ * UNI-3045: the lists carry no star; the favorites route says which documents have one (web
+ * useDocumentFavorites). Null when it cannot be read: the rows then show what they show today.
+ */
+export async function fetchStarred(
+  api: DocumentsHomeApiAdapter,
+  workspaceId: string,
+): Promise<ReadonlyMap<string, string> | null> {
+  const starred = new Map<string, string>()
+  let cursor: string | undefined
+  // ten pages are far more stars than a person keeps; the bound stops a repeating cursor
+  for (let read = 0; read < 10; read++) {
+    const { result } = await fetchDocumentsHomePage(api, {
+      workspaceId,
+      subView: 'starred',
+      folderId: null,
+      filters: {},
+      ...(cursor ? { cursor } : {}),
+    })
+    if (!result.ok) return null
+    for (const doc of result.value.items) starred.set(doc.id, doc.favoritedAt ?? doc.updatedAt)
+    if (!result.value.nextCursor) break
+    cursor = result.value.nextCursor
+  }
+  return starred
+}
+
+/**
+ * The stars kept in other workspaces, for the rows Được chia sẻ với tôi lists from them: the route
+ * above is one workspace's, the organization's list says where each star is (web
+ * `useDocumentFavorites`). Null when it cannot be read.
+ */
+export async function fetchOtherStars(
+  api: DocumentsHomeApiAdapter,
+  workspaceId: string,
+): Promise<ReadonlyMap<string, string> | null> {
+  const result = await api.uniworkListStars?.()
+  if (!result?.ok) return null
+  return new Map(
+    result.value
+      .filter((star) => star.workspaceId !== workspaceId)
+      .map((star) => [star.documentId, star.favoritedAt]),
+  )
+}
+
 export async function fetchDocumentsHomePage(
   api: DocumentsHomeApiAdapter,
   params: {
@@ -802,6 +849,8 @@ export async function fetchDocumentsHomeSources(
     cursor?: string
     source?: string | null
     limit?: number
+    /** the list's header sort; a column the sources route cannot order is left out */
+    sort?: { sort: UniworkListSort; order: 'asc' | 'desc' } | null
   },
 ): Promise<UniworkResult<UniworkSourceListPage> | null> {
   if (typeof api.uniworkListSources !== 'function') return null
@@ -811,8 +860,14 @@ export async function fetchDocumentsHomeSources(
     ...(params.filters.types?.length ? { types: params.filters.types } : {}),
     ...(params.cursor ? { cursor: params.cursor } : {}),
     ...(params.limit ? { limit: params.limit } : {}),
+    ...(isSourceSort(params.sort?.sort)
+      ? { sort: params.sort!.sort as UniworkSourceListQuery['sort'], order: params.sort!.order }
+      : {}),
   })
 }
+
+const isSourceSort = (sort: UniworkListSort | undefined): boolean =>
+  sort === 'updated' || sort === 'name' || sort === 'size' || sort === 'editor'
 
 /**
  * UNI-2047 B4: the Người sửa options of the Từ nơi khác page: the owners of the loaded source files

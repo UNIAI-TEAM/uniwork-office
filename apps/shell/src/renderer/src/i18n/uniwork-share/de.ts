@@ -176,6 +176,8 @@ export const de = {
   shrBulkTitleOther: '{count} Dokumente teilen',
   shrBulkAppliesToOne: 'Auf {count} Dokument angewendet, das du verwaltest.',
   shrBulkAppliesToOther: 'Auf {count} Dokumente angewendet, die du verwaltest.',
+  shrBulkSkippedOne: '{count} Dokument, das du nicht teilen kannst, wird übersprungen.',
+  shrBulkSkippedOther: '{count} Dokumente, die du nicht teilen kannst, werden übersprungen.',
   shrBulkUpdateExisting: 'Berechtigung von Personen ändern, die bereits Zugriff haben',
   shrBulkWorkspaceLabel: 'Arbeitsbereich der Dokumente',
   shrBulkWorkspaceLevel: 'Alle Mitglieder: {level}',

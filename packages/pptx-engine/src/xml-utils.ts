@@ -29,6 +29,42 @@ export function decodeNumericCharRefs(text: string): string {
   })
 }
 
+/** Resolve the references an XML attribute value or text node may hold. */
+export function unescapeXml(s: string): string {
+  return decodeNumericCharRefs(s)
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+}
+
+/** `name="value"` as XML allows it: optional space around "=", either quote. */
+function attrPattern(name: string, flags?: string): RegExp {
+  return new RegExp(`(?<=\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, flags)
+}
+
+/** An attribute's decoded value, from one start tag. */
+export function xmlAttr(tag: string, name: string): string | undefined {
+  const match = attrPattern(name).exec(tag)
+  return match ? unescapeXml(match[1] ?? match[2]!) : undefined
+}
+
+/**
+ * Rewrite every `name` attribute in `xml`. `next` gets the decoded value and returns the
+ * new one, or undefined to leave that attribute as it was written.
+ */
+export function replaceXmlAttr(
+  xml: string,
+  name: string,
+  next: (value: string) => string | undefined,
+): string {
+  return xml.replace(attrPattern(name, 'g'), (whole, double?: string, single?: string) => {
+    const value = next(unescapeXml(double ?? single!))
+    return value === undefined ? whole : `${name}="${escapeXmlAttr(value)}"`
+  })
+}
+
 /**
  * An ST_Percentage as a fraction of one. The schema's own form is an integer
  * in 1/1000 % ("50000"), and Google Slides writes the suffixed form ("50%").
@@ -101,7 +137,21 @@ export function maxRelationshipIdNumber(relsXml: string): number {
   return max
 }
 
-const PART_NAME = /\bPartName\s*=\s*(["'])(.*?)\1/g
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+/**
+ * A part name as OPC compares it: leading slash and percent escapes resolved, letter case
+ * ignored. XML escapes are the attribute reader's job (`xmlAttr`).
+ */
+export function partNameKey(partName: string): string {
+  return safeDecodeURIComponent(partName.replace(/^\/+/, '')).toLowerCase()
+}
 
 /**
  * Whether [Content_Types].xml already declares an Override for the part.
@@ -110,9 +160,10 @@ const PART_NAME = /\bPartName\s*=\s*(["'])(.*?)\1/g
  * for the same part (PowerPoint offers to repair such a package).
  */
 export function hasContentTypeOverride(contentTypes: string, partPath: string): boolean {
-  const wanted = `/${partPath}`
-  for (const match of contentTypes.matchAll(PART_NAME)) {
-    if (match[2] === wanted) return true
+  const wanted = partNameKey(partPath)
+  for (const [tag] of contentTypes.matchAll(/<Override\b[^>]*>/g)) {
+    const name = xmlAttr(tag, 'PartName')
+    if (name !== undefined && partNameKey(name) === wanted) return true
   }
   return false
 }

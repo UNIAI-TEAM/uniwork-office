@@ -35,6 +35,7 @@ import type { SortSpec } from './doclist/columns'
 import { deviceFileMenu, deviceFolderMenu, deviceOpenItems } from './doclist/device-menu'
 import { deviceRows } from './doclist/device-model'
 import { DocList } from './doclist/DocList'
+import { useDocSelection } from './doclist/selection'
 import type { DocRowExtra, DocSubline } from './doclist/DocRow'
 import { readSort, writeSort } from './doclist/persist'
 import { useI18n } from './locale'
@@ -1230,6 +1231,8 @@ export function DropToOpenOverlay(): ReactElement | null {
 
 // ── Main component ──────────────────────────────────────
 
+const NO_SELECTION: ReadonlySet<string> = new Set()
+
 export function Home({ active = true }: { active?: boolean } = {}) {
   const wide = useMediaMatch('(min-width: 1024px)')
   const i18n = useI18n()
@@ -1332,7 +1335,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
   const [rowMenu, setRowMenu] = useState<string | null>(null)
   // G5-05u: "Dùng khi không có mạng" in a UniWork recents row's menu
   const offlineToggle = useOfflineToggle()
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [selected, setSelected, rangeAnchor] = useDocSelection()
   const [renaming, setRenaming] = useState<{ path: string; value: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null)
   // unavailable recent entry (missing flag) the user clicked — offer list removal
@@ -2907,6 +2910,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
         foldersFirst
         selected={selected}
         onSelectedChange={setSelected}
+        anchor={rangeAnchor}
         label={label}
         openMenuId={rowMenu}
         onOpenMenuChange={setRowMenu}
@@ -3020,8 +3024,9 @@ export function Home({ active = true }: { active?: boolean } = {}) {
           writeSort('device', next)
         }}
         unsortedDefault
-        selected={selected}
-        onSelectedChange={setSelected}
+        // hits have no checkbox: the folder's ticked rows are neither marked here nor cleared by Esc
+        selected={NO_SELECTION}
+        onSelectedChange={() => {}}
         label={t(total === 1 ? 'searchResultCountOne' : 'searchResultCount', { n: total })}
         openMenuId={rowMenu}
         onOpenMenuChange={setRowMenu}
@@ -3755,6 +3760,8 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             workspaceId={activeUwWorkspaceId}
             workspaces={uwWsState.workspaces}
             organizationName={orgName}
+            viewerName={accountName || undefined}
+            viewerId={recentsAccount || undefined}
             initialFolderId={activeUwFolderId}
             initialSubView={activeUwSubView}
             initialDriveView={uniworkDriveViewByWs[activeUwWorkspaceId]}

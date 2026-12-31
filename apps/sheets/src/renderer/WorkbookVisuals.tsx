@@ -16,7 +16,7 @@ import {
   valueAxisScale,
 } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
-import { sheetMetrics, sizesWithCells } from './drawing-metrics'
+import { sheetMetrics, sizesWithCells, XLSX_MAX_COLUMN, XLSX_MAX_ROW } from './drawing-metrics'
 import { ColorDropdown } from './ColorDropdown'
 import { t } from './i18n/locale'
 import { oleCaption, oleFrameStyle, oleRenderKind } from './ole-visual'
@@ -325,6 +325,26 @@ export function installWorkbookVisuals(
       toRow = walkMarker(fromY, aabbHeight, rowHeight, maxRows - 1).index
       width = aabbWidth
       height = aabbHeight
+    }
+    // A synthesized end marker can carry the entire drawing extent as an
+    // offset within its starting cell. Include the cells it actually covers.
+    if (!explicitTo) {
+      const right = walkMarker(
+        { index: fromColumn, offset: marginX },
+        width,
+        columnWidth,
+        XLSX_MAX_COLUMN,
+      )
+      const bottom = walkMarker(
+        { index: fromRow, offset: marginY },
+        height,
+        rowHeight,
+        XLSX_MAX_ROW,
+      )
+      toColumn = Math.max(toColumn, right.index - (right.offset === 0 ? 1 : 0))
+      toRow = Math.max(toRow, bottom.index - (bottom.offset === 0 ? 1 : 0))
+      if (toRow >= maxRows) worksheet.setRowCount(toRow + 1)
+      if (toColumn >= maxColumns) worksheet.setColumnCount(toColumn + 1)
     }
     const range = worksheet.getRange(
       fromRow,

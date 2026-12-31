@@ -140,6 +140,7 @@ export {
   generateCaptionXml,
   generateIndexFieldXml,
   generateParagraphXml,
+  generateRubyXml,
   mergeRPrModel,
   generateTableModelXml,
   generateTableXml,

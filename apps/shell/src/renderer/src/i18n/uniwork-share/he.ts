@@ -162,6 +162,8 @@ export const he = {
   shrBulkTitleOther: 'שיתוף {count} מסמכים',
   shrBulkAppliesToOne: 'הוחל באותו אופן על מסמך {count} שאתה מנהל.',
   shrBulkAppliesToOther: 'הוחל באותו אופן על {count} מסמכים שאתה מנהל.',
+  shrBulkSkippedOne: 'מסמך {count} שאינך יכול לשתף ידולג.',
+  shrBulkSkippedOther: '{count} מסמכים שאינך יכול לשתף ידולגו.',
   shrBulkUpdateExisting: 'שינוי הרמה של מי שכבר יש לו הרשאה',
   shrBulkWorkspaceLabel: 'מרחב העבודה שבו נמצאים המסמכים',
   shrBulkWorkspaceLevel: 'כל החברים: {level}',

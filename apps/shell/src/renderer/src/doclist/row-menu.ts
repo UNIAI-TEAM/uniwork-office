@@ -95,8 +95,24 @@ const LINK = 1
 const EDIT = 2
 const KEEP = 3
 
+// as the web: what My Folder never offers
+const MY_FOLDER_HIDES: readonly RowMenuActionId[] = [
+  'copy-link',
+  'rename',
+  'move',
+  'shelve',
+  'trash',
+]
+
 /** the entries of one row's menu, in the shared order */
-export function buildRowMenu({
+export function buildRowMenu(input: RowMenuInput): RowMenuItem[] {
+  const items = rowMenuItems(input)
+  return input.doc.systemKind === 'my_folder'
+    ? items.filter((item) => !MY_FOLDER_HIDES.includes(item.id))
+    : items
+}
+
+function rowMenuItems({
   screen,
   doc,
   run,
@@ -118,7 +134,8 @@ export function buildRowMenu({
   // a trashed row is the trash row wherever it is listed (a search hit)
   if (screen === 'trash' || doc.archived === true) {
     if (doc.canManage === true) add('restore', label('dlActRestore'), OPEN)
-    add('details', label('dlActDetails'), OPEN)
+    // as the web: a folder has no details
+    if (doc.kind !== 'folder') add('details', label('dlActDetails'), OPEN)
     // Xóa vĩnh viễn (UNI-2078): its own group after a divider, red, and it asks first
     if (rowCanPurge(doc)) add('purge', label('dlActPurge'), KEEP, { danger: true, confirm: true })
     return items
@@ -159,10 +176,8 @@ export function buildRowMenu({
   if (canOfferAccessLog(doc)) add('logs', label('algMenu'), LINK)
   // Gắn sao / Bỏ gắn sao (UNI-2047 B6): only the Starred list carries the star time, so a row that
   // has one offers Bỏ gắn sao and any other row Gắn sao (idempotent on the server); a viewer may star
-  if (doc.kind !== 'folder') {
-    if (doc.favoritedAt) add('unstar', label('dlActUnstar'), EDIT)
-    else add('star', label('dlActStar'), EDIT)
-  }
+  if (doc.favoritedAt) add('unstar', label('dlActUnstar'), EDIT)
+  else add('star', label('dlActStar'), EDIT)
   // a folder takes new content by its own rule, wider than rename / move (UNI-2066)
   if (doc.kind === 'folder' && !shelved && (canCreateInside ?? doc.canEdit === true)) {
     add('new-subfolder', label('ufNewSubfolder'), EDIT)

@@ -74,4 +74,9 @@ export const en = {
   ufCreateWorkspaceNote:
     'The folder name will show to everyone in the workspace. Documents inside stay visible only to you until you share them.',
   ufCardEmpty: 'Empty',
+  ufCardFoldersOne: '{n} folder',
+  ufCardFoldersOther: '{n} folders',
+  ufHeadItemsOne: '{n} item',
+  ufHeadItemsOther: '{n} items',
+  ufHeadEditors: 'Edited lately by {names}',
 } satisfies Record<keyof typeof zh, string>

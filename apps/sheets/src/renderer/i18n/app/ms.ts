@@ -683,7 +683,7 @@ export const ms = {
   appNameGone: 'Nama itu tidak lagi wujud.',
   appNameApplyFailed: 'Nama itu tidak dapat digunakan.',
   appNameInvalid:
-    'Nama ini tidak dibenarkan. Nama mesti bermula dengan huruf atau garis bawah, tanpa ruang, dan tidak menyerupai sel seperti A1, R atau C.',
+    'Nama ini tidak dibenarkan. Nama mesti bermula dengan huruf, garis bawah atau garis miring terbalik, tanpa ruang, dan tidak menyerupai sel seperti A1, R atau C, dan bukan TRUE atau FALSE.',
   appNamesUpdated: 'Nama tertakrif dikemas kini — simpan dengan {saveKeys}.',
   appLinkInternal: 'Pautan menghala ke dalam buku kerja: {location}',
   appLinkSheetNotFound: 'Helaian "{name}" tidak ditemui.',

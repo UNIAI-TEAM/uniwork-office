@@ -170,6 +170,8 @@ export const hi = {
   shrBulkTitleOther: '{count} दस्तावेज़ साझा करें',
   shrBulkAppliesToOne: 'आपके प्रबंधित {count} दस्तावेज़ पर उसी तरह लागू किया गया।',
   shrBulkAppliesToOther: 'आपके प्रबंधित {count} दस्तावेज़ों पर उसी तरह लागू किया गया।',
+  shrBulkSkippedOne: '{count} दस्तावेज़ जिसे आप साझा नहीं कर सकते, छोड़ दिया गया है।',
+  shrBulkSkippedOther: '{count} दस्तावेज़ जिन्हें आप साझा नहीं कर सकते, छोड़ दिए गए हैं।',
   shrBulkUpdateExisting: 'जिन लोगों के पास पहले से पहुँच है, उनका स्तर बदलें',
   shrBulkWorkspaceLabel: 'दस्तावेज़ों वाला कार्यस्थान',
   shrBulkWorkspaceLevel: 'सभी सदस्य: {level}',

@@ -4,6 +4,7 @@ import { flagBool, flagString } from '../args'
 import {
   applyOps,
   describeDeck,
+  listDeckComments,
   PREVIEW_CHARS,
   inlineLocalFiles,
   openDeck,
@@ -111,11 +112,20 @@ async function read(
     flagBool(args, 'layouts'),
     unit,
   )
+  const listed = flagBool(args, 'comments')
+    ? listDeckComments(opened, index, previewChars(args, PREVIEW_CHARS))
+    : undefined
   return {
     summary: `${basename(path)}: ${deck.slides} slides${deck.layouts ? `, ${deck.layouts.length} layouts` : ''}`,
     detail: {
       ...deck,
       units: `${unitsNote(unit)}; slide ids s_<n> and element ids e_* are durable op targets; layouts[].name/index feed addSlideWithLayout`,
+      ...(listed ? { comments: listed.comments } : {}),
+      ...(listed && listed.comments.length < listed.total
+        ? {
+            commentsNote: `${listed.comments.length} of ${listed.total} comments listed; read one slide with --slide for all of its own`,
+          }
+        : {}),
     },
   }
 }

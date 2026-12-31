@@ -22,7 +22,7 @@ import {
 } from '../src/renderer/src/uniwork-home/documents-home-model'
 import { buildRowMenu, type RowMenuActionId } from '../src/renderer/src/doclist/row-menu'
 import type { StringKey } from '../src/renderer/src/locale'
-import { pickType } from './doclist-type-filter-fixture'
+import { openMore, pickType } from './doclist-type-filter-fixture'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -181,10 +181,11 @@ describe('row menu: Gắn sao / Bỏ gắn sao', () => {
     )
   })
 
-  it('a folder has no star entry (the list never holds one)', () => {
-    expect(items(doc({ id: 'f', kind: 'folder' }), ['open', 'star']).map((i) => i.id)).toEqual([
-      'open',
-    ])
+  it('a folder is starred and unstarred like any row, as the web', () => {
+    const ids = (d: DocumentsHomeDoc) => items(d, ['open', 'star', 'unstar']).map((i) => i.id)
+    expect(ids(doc({ id: 'f', kind: 'folder' }))).toEqual(['open', 'star'])
+    const starred = doc({ id: 'f', kind: 'folder', favoritedAt: iso(2026, 10, 20, 9, 0) })
+    expect(ids(starred)).toEqual(['open', 'unstar'])
   })
 })
 
@@ -308,6 +309,7 @@ describe('DocumentsHome: the Starred screen', () => {
       el.textContent?.trim(),
     )
   const pick = async (name: string, value: string) => {
+    await openMore(host)
     const el = host.querySelector<HTMLSelectElement>(`select[data-filter="${name}"]`)!
     await act(async () => {
       el.value = value
@@ -315,6 +317,85 @@ describe('DocumentsHome: the Starred screen', () => {
     })
     await flush()
   }
+
+  // the search's hits are not the stars: they must not be counted as them when the box is cleared
+  it('keeps the count when a search is cleared, also when the list cannot be read again', async () => {
+    const count = () =>
+      sidebarSlot.querySelector('[data-nav="starred"] .dh-nav-count')?.textContent ?? null
+    await mount()
+    expect(count()).toBe('2')
+    const input = host.querySelector<HTMLInputElement>('.dh-search-input')!
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    const type = async (value: string) => {
+      await act(async () => {
+        setValue.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await flush()
+    }
+    await type('zzz')
+    expect(api.uniworkSearchDocuments).toHaveBeenCalled()
+    favorites = async () => ({ ok: false, error: 'network' })
+    await type('')
+    expect(count()).toBe('2')
+  })
+
+  // Được chia sẻ với tôi holds files of other workspaces, whose stars the list of ws-1 never has
+  it('keeps the star of a row of another workspace through the next read, and takes it off', async () => {
+    const stars = new Map([
+      ['a', 'ws-1'],
+      ['y', 'ws-2'],
+    ])
+    api.uniworkListSharedWithMe!.mockImplementation(async () =>
+      ok({
+        documents: [doc({ id: 'x', workspaceId: 'ws-2' }), doc({ id: 'y', workspaceId: 'ws-2' })],
+        nextCursor: null,
+      }),
+    )
+    favorites = async () =>
+      ok({ documents: STARRED.filter((d) => stars.has(d.id)), nextCursor: null })
+    api.uniworkListStars = vi.fn(async () =>
+      ok(
+        [...stars].map(([documentId, workspaceId]) => ({
+          documentId,
+          workspaceId,
+          favoritedAt: iso(2026, 10, 20, 9, 0),
+        })),
+      ),
+    )
+    api.uniworkFavoriteDocument!.mockImplementation(async (id: string) => {
+      stars.set(id, 'ws-2')
+      return ok({ favoritedAt: iso(2026, 10, 21, 11, 0) })
+    })
+    api.uniworkUnfavoriteDocument!.mockImplementation(async (id: string) => {
+      stars.delete(id)
+      return ok(undefined)
+    })
+    const star = (id: string) =>
+      host.querySelector<HTMLButtonElement>(
+        `[data-doc-id="${id}"] :is(.dh-star-btn, .dh-star-add)`,
+      )!
+    const count = () =>
+      sidebarSlot.querySelector('[data-nav="starred"] .dh-nav-count')?.textContent ?? null
+    await mount('shared-with-me')
+    expect(star('y').getAttribute('aria-pressed')).toBe('true')
+    expect(count()).toBe('1')
+
+    api.uniworkListStars.mockClear()
+    api.uniworkListFavorites!.mockClear()
+    await click(star('x'))
+    // both reads after the star have answered
+    expect(api.uniworkListFavorites).toHaveBeenCalledTimes(1)
+    expect(api.uniworkListStars).toHaveBeenCalledTimes(1)
+    expect(star('x').getAttribute('aria-pressed')).toBe('true')
+    expect(count()).toBe('1')
+
+    await click(star('x'))
+    expect(api.uniworkUnfavoriteDocument).toHaveBeenCalledWith('x')
+    expect(star('x').getAttribute('aria-pressed')).toBe('false')
+    expect(star('y').getAttribute('aria-pressed')).toBe('true')
+    expect(count()).toBe('1')
+  })
 
   it('lists Gắn sao in the sub-nav and opens it from there', async () => {
     await mount('workspace')
@@ -397,7 +478,7 @@ describe('DocumentsHome: the Starred screen', () => {
   it('an empty list says so in words', async () => {
     favorites = async () => ok({ documents: [], nextCursor: null })
     await mount('starred')
-    expect(host.textContent).toContain('Chưa có tài liệu nào được gắn sao.')
+    expect(host.textContent).toContain('Chưa gắn sao tài liệu nào')
     expect(host.textContent).not.toMatch(/undefined|NaN/)
   })
 

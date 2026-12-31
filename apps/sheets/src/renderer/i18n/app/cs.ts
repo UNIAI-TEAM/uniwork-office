@@ -683,7 +683,7 @@ export const cs = {
   appNameGone: 'Tento název již neexistuje.',
   appNameApplyFailed: 'Název se nepodařilo použít.',
   appNameInvalid:
-    'Tento název není povolen. Musí začínat písmenem nebo podtržítkem, nesmí obsahovat mezery ani vypadat jako buňka, například A1, R nebo C.',
+    'Tento název není povolen. Musí začínat písmenem, podtržítkem nebo zpětným lomítkem, nesmí obsahovat mezery ani vypadat jako buňka, například A1, R nebo C, a nesmí to být TRUE ani FALSE.',
   appNamesUpdated: 'Definované názvy aktualizovány — uložte pomocí {saveKeys}.',
   appLinkInternal: 'Odkaz vede dovnitř sešitu: {location}',
   appLinkSheetNotFound: 'List „{name}“ nebyl nalezen.',

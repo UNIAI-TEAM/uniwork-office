@@ -9,7 +9,13 @@
 /// paste does.
 
 import { PackageArchive, relsPathFor, resolveTarget, type Relationship } from './zip'
-import { hasContentTypeOverride, maxRelationshipIdNumber } from './xml-utils'
+import {
+  hasContentTypeOverride,
+  maxRelationshipIdNumber,
+  partNameKey,
+  replaceXmlAttr,
+  xmlAttr,
+} from './xml-utils'
 
 const LAYOUT_REL = '/slideLayout'
 const NOTES_REL = '/notesSlide'
@@ -55,10 +61,13 @@ function extOf(path: string): string {
 
 function overrideContentType(ct: string | null, partPath: string): string | undefined {
   if (!ct) return undefined
-  const re = new RegExp(
-    `<Override[^>]*PartName=["']/${partPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["'][^>]*ContentType=["']([^"']+)["']`,
-  )
-  return re.exec(ct)?.[1]
+  const expected = partNameKey(partPath)
+  for (const [tag] of ct.matchAll(/<Override\b[^>]*>/g)) {
+    const name = xmlAttr(tag, 'PartName')
+    if (name === undefined || partNameKey(name) !== expected) continue
+    return xmlAttr(tag, 'ContentType')
+  }
+  return undefined
 }
 
 function defaultContentType(ct: string | null, ext: string): string | undefined {
@@ -181,7 +190,8 @@ function freePath(archive: PackageArchive, sourcePath: string, taken: ReadonlySe
   }
 }
 
-function relative(fromPart: string, toPath: string): string {
+/** Relationship Target that leads from `fromPart` to `toPath`. */
+export function relative(fromPart: string, toPath: string): string {
   const from = fromPart.slice(0, fromPart.lastIndexOf('/')).split('/').filter(Boolean)
   const to = toPath.split('/').filter(Boolean)
   let shared = 0
@@ -249,11 +259,10 @@ function writeParts(
     if (!sourceRels) continue
     let relsXml = Buffer.from(sourceRels, 'base64').toString('utf8')
     // rewrite this part's own targets to wherever their parts landed
-    relsXml = relsXml.replaceAll(/Target="([^"]+)"/g, (whole, target: string) => {
-      if (/^[a-z]+:/i.test(target)) return whole
-      const absolute = resolveTarget(sourcePath, target)
-      const mapped = pathMap.get(absolute)
-      return mapped ? `Target="${escapeAttr(relative(targetPath, mapped))}"` : whole
+    relsXml = replaceXmlAttr(relsXml, 'Target', (target) => {
+      if (/^[a-z]+:/i.test(target)) return undefined
+      const mapped = pathMap.get(resolveTarget(sourcePath, target))
+      return mapped && relative(targetPath, mapped)
     })
     archive.entries.set(relsPathFor(targetPath), new Uint8Array(Buffer.from(relsXml, 'utf8')))
   }
@@ -321,6 +330,15 @@ export function importClipboardParts(
   return writeParts(archive, parts, contentTypes, reusableParts(archive, parts))
 }
 
+/** Write dependency parts under free names (never sharing a part already in the target); source path → written path. */
+export function importSlideParts(
+  archive: PackageArchive,
+  parts: Readonly<Record<string, string>>,
+  contentTypes: Readonly<Record<string, string>>,
+): Map<string, string> {
+  return writeParts(archive, parts, contentTypes)
+}
+
 export function materializeSlideBundle(
   archive: PackageArchive,
   bundle: SlideBundle,
@@ -358,7 +376,7 @@ function ensureContentTypes(
     if (key.includes('/')) {
       const targetPath = pathMap.get(key)
       if (!targetPath) continue
-      const override = `<Override PartName="/${targetPath}" ContentType="${contentType}"/>`
+      const override = `<Override PartName="${escapeAttr(`/${targetPath}`)}" ContentType="${contentType}"/>`
       if (!hasContentTypeOverride(ct, targetPath))
         ct = ct.replace('</Types>', () => `${override}</Types>`)
     } else if (!new RegExp(`<Default[^>]*Extension="${key}"`, 'i').test(ct)) {

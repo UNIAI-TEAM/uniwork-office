@@ -77,4 +77,9 @@ export const de = {
   ufCreateWorkspaceNote:
     'Der Ordnername ist für alle im Arbeitsbereich sichtbar. Dokumente darin bleiben nur für Sie sichtbar, bis Sie sie teilen.',
   ufCardEmpty: 'Leer',
+  ufCardFoldersOne: '{n} Ordner',
+  ufCardFoldersOther: '{n} Ordner',
+  ufHeadItemsOne: '{n} Element',
+  ufHeadItemsOther: '{n} Elemente',
+  ufHeadEditors: 'Zuletzt bearbeitet von {names}',
 } satisfies Record<keyof typeof zh, string>

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { UniworkSourceFile } from '../src/shared/home-api'
-import { openable, sourceOpenExtension } from '../src/renderer/src/uniwork-home/source-open-model'
+import {
+  openable,
+  sourceOpenAction,
+  sourceOpenExtension,
+} from '../src/renderer/src/uniwork-home/source-open-model'
 
 /**
  * UNI-1993 (UW-SOURCE-RO) contract 3.1 / test 6: a source row opens view-only in the app only when
@@ -78,5 +82,18 @@ describe('openable', () => {
     expect(
       sourceOpenExtension(row({ extension: '', name: 'Plan', mimeType: 'application/pdf' })),
     ).toBe('pdf')
+  })
+})
+
+describe('sourceOpenAction: the one rule for a row, as the web', () => {
+  it('a row with a document id is that document, whatever its extension says', () => {
+    const minutes = row({ documentId: 'd-1', extension: '', name: 'Bien ban', mimeType: '' })
+    expect(sourceOpenAction(minutes)).toBe('document')
+    expect(sourceOpenAction(row({ documentId: 'd-2', canOpenInApp: false }))).toBe('document')
+  })
+
+  it('a file is viewed when the app can, else downloaded', () => {
+    expect(sourceOpenAction(row({ extension: 'docx' }))).toBe('office')
+    expect(sourceOpenAction(row({ extension: 'docx', canOpenInApp: false }))).toBe('download')
   })
 })

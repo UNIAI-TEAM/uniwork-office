@@ -4,7 +4,7 @@ import { GROUP_LABEL_KEY, type GroupId } from './groups'
 /**
  * The header row of a day / week group: a full-width toggle that collapses or
  * opens the rows under it (`aria-expanded`). Its name says which group it is;
- * every header says how many documents the group holds ("· 3 tài liệu").
+ * every header says how many documents the group holds, as the web: the number alone.
  */
 export function GroupHeader({
   id,
@@ -46,8 +46,11 @@ export function GroupHeader({
           </svg>
           <span>{label}</span>
           {count !== undefined && (
-            <span className="dh-group-count">
-              · {t(count === 1 ? 'dlGroupCountOne' : 'dlGroupCountOther', { n: count })}
+            <span
+              className="dh-group-count"
+              title={t(count === 1 ? 'dlGroupCountOne' : 'dlGroupCountOther', { n: count })}
+            >
+              {count}
             </span>
           )}
         </button>

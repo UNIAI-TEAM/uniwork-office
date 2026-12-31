@@ -75,4 +75,9 @@ export const id = {
   ufCreateWorkspaceNote:
     'Nama folder akan terlihat oleh semua orang di ruang kerja. Dokumen di dalamnya tetap hanya terlihat oleh Anda sampai Anda membagikannya.',
   ufCardEmpty: 'Kosong',
+  ufCardFoldersOne: '{n} folder',
+  ufCardFoldersOther: '{n} folder',
+  ufHeadItemsOne: '{n} item',
+  ufHeadItemsOther: '{n} item',
+  ufHeadEditors: 'Terakhir diedit oleh {names}',
 } satisfies Record<keyof typeof zh, string>

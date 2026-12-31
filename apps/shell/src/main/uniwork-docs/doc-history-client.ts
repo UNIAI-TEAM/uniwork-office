@@ -14,6 +14,7 @@ import {
 import {
   METADATA_TIMEOUT_MS,
   createUniworkSend,
+  cursorParam,
   uniworkId,
   type UniworkDocsClientOptions,
 } from './client'
@@ -222,7 +223,7 @@ export function createDocHistoryClient(options: UniworkDocsClientOptions): DocHi
     async listVersions(documentId, opts) {
       const route = `${docRoute(documentId)}/versions`
       const query = new URLSearchParams()
-      if (opts?.cursor) query.set('cursor', opts.cursor.slice(0, 512))
+      if (opts?.cursor) query.set('cursor', cursorParam(opts.cursor))
       query.set('limit', pageLimit(opts?.limit, DOC_VERSION_PAGE_SIZE))
       return parseVersionPage(await send({ method: 'GET', route, query, timeoutMs, read: json }))
     },
@@ -290,7 +291,7 @@ export function createDocHistoryClient(options: UniworkDocsClientOptions): DocHi
       }
       const route = `${docRoute(documentId)}/access-logs`
       const query = new URLSearchParams()
-      if (opts?.cursor) query.set('cursor', opts.cursor.slice(0, 512))
+      if (opts?.cursor) query.set('cursor', cursorParam(opts.cursor))
       query.set('limit', pageLimit(opts?.limit, DOC_ACCESS_LOG_PAGE_SIZE))
       if (opts?.action) query.set('action', opts.action)
       return parseAccessLogPage(await send({ method: 'GET', route, query, timeoutMs, read: json }))

@@ -168,6 +168,8 @@ export const th = {
   shrBulkTitleOther: 'แชร์ {count} เอกสาร',
   shrBulkAppliesToOne: 'ใช้วิธีเดียวกันกับเอกสารที่คุณจัดการ {count} รายการ',
   shrBulkAppliesToOther: 'ใช้วิธีเดียวกันกับเอกสารที่คุณจัดการ {count} รายการ',
+  shrBulkSkippedOne: 'ข้าม {count} เอกสารที่คุณแชร์ไม่ได้',
+  shrBulkSkippedOther: 'ข้าม {count} เอกสารที่คุณแชร์ไม่ได้',
   shrBulkUpdateExisting: 'เปลี่ยนระดับของผู้ที่มีสิทธิ์การเข้าถึงอยู่แล้ว',
   shrBulkWorkspaceLabel: 'เวิร์กสเปซที่เอกสารอยู่',
   shrBulkWorkspaceLevel: 'สมาชิกทุกคน: {level}',

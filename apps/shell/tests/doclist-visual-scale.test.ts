@@ -5,7 +5,7 @@
  * measurable parts are pinned here: the 32px file icon (one constant), the Sao button of the
  * "Sao · ⋯" actions only where a row knows its star state (the Starred screen, where it is
  * Bỏ gắn sao), the star colour as a theme token, and the board's numbers as CSS rule text
- * (jsdom cannot measure layout): page padding 24/32, title 24px, head 12px, cell padding 9/12,
+ * (jsdom cannot measure layout): page padding 24/32, title 18px (as the web), head 12px, cell padding 9/12,
  * group header 40px, the filled segment track with its thumb, and the chips.
  */
 import { readFileSync } from 'node:fs'
@@ -123,8 +123,8 @@ describe('the file icon is one 32px constant (A-REC row 16)', () => {
     })
   }
 
-  it('DOC_ICON_SIZE is 32', () => {
-    expect(DOC_ICON_SIZE).toBe(32)
+  it('DOC_ICON_SIZE is 24, as the web', () => {
+    expect(DOC_ICON_SIZE).toBe(24)
   })
 
   it('a file row and a UniNote row draw their badge at that size on every screen', async () => {
@@ -151,8 +151,8 @@ describe('the file icon is one 32px constant (A-REC row 16)', () => {
     expect(button!.closest('[data-col]')?.getAttribute('data-col')).toBe('actions')
     expect(button!.getAttribute('aria-label')).toBe('Bỏ gắn sao Kế hoạch.docx')
     expect(button!.getAttribute('title')).toBe('Bỏ gắn sao')
-    // the name already states the action: no toggle state on top of it (RV7-6)
-    expect(button!.hasAttribute('aria-pressed')).toBe(false)
+    // the web's toggle: pressed while starred (DocStarAction)
+    expect(button!.getAttribute('aria-pressed')).toBe('true')
     // a row without a star time cannot tell: no button, never a dead one
     expect(host.querySelector('[data-doc-id="p"] .dh-star-btn')).toBeNull()
     await act(async () => {
@@ -186,29 +186,19 @@ describe('the file icon is one 32px constant (A-REC row 16)', () => {
     expect(onOpen).toHaveBeenCalledTimes(1)
   })
 
-  it('the actions track grows for the two 44px coarse-pointer buttons only where the star is drawn (RV7-3)', async () => {
+  it('the actions track holds three buttons, star drawn or not (the web’s 108px)', async () => {
     const columns = ['select', 'name', 'starred', 'updated', 'size', 'actions'] as const
     const plain = trackOf(columns, 'starred')
-    expect(plain.endsWith(' 76px')).toBe(true)
-    expect(trackOf(columns, 'starred', true)).toBe(
-      plain.replace(/76px$/, 'var(--dh-star-actions-track, 76px)'),
-    )
+    expect(plain.endsWith(' 108px')).toBe(true)
+    expect(trackOf(columns, 'starred', true)).toBe(plain)
     // the shelf / trash track is its own wide one, star or not
     expect(trackOf(columns, 'trash', true)).toBe(trackOf(columns, 'trash'))
 
     const rows = [rowOf(doc({ id: 's', favoritedAt: iso(2026, 10, 20, 9, 0) }))]
-    const tracks = () => ({
-      head: host.querySelector<HTMLElement>('.dh-doc-head')!.style.gridTemplateColumns,
-      row: host.querySelector<HTMLElement>('.dh-doc-row')!.style.gridTemplateColumns,
-    })
     await mount('starred', rows, { onUnstar: () => {} })
-    expect(tracks().head).toContain('var(--dh-star-actions-track')
-    expect(tracks().row).toBe(tracks().head)
-    // no star call from the host, or another screen: the track is the plain one
-    await mount('starred', rows)
-    expect(tracks().head).not.toContain('--dh-star-actions-track')
-    await mount('recent', rows, { onUnstar: () => {} })
-    expect(tracks().head).not.toContain('--dh-star-actions-track')
+    const head = host.querySelector<HTMLElement>('.dh-doc-head')!.style.gridTemplateColumns
+    expect(head.endsWith(' 108px')).toBe(true)
+    expect(host.querySelector<HTMLElement>('.dh-doc-row')!.style.gridTemplateColumns).toBe(head)
   })
 
   it('no onUnstar (the host has no star call) draws no Sao button even on a starred row', async () => {
@@ -249,21 +239,18 @@ describe('the chips carry the type icon (doclist-canvas chip)', () => {
       )
     })
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('button[data-filter="type"]')!.click()
+      host.querySelector<HTMLButtonElement>('button[data-filter="more"]')!.click()
     })
-    const all = host.querySelector('[role="menuitemcheckbox"][data-type="all"]')!
-    expect(all.querySelector('img, svg:not(.dh-type-check)')).toBeNull()
-    expect(all.querySelector('.dh-type-spacer')).not.toBeNull()
+    const all = host.querySelector('.dh-chip[data-type="all"]')!
+    expect(all.querySelector('img, svg')).toBeNull()
     for (const type of ['page', 'docx', 'xlsx', 'pptx', 'pdf', 'md', 'html', 'txt']) {
-      const el = host.querySelector(`[role="menuitemcheckbox"][data-type="${type}"]`)!
-      const badge = el.querySelector('img, svg:not(.dh-type-check)')
+      const el = host.querySelector(`.dh-chip[data-type="${type}"]`)!
+      const badge = el.querySelector('img, svg')
       expect(badge, type).not.toBeNull()
       expect(badge!.getAttribute('width'), type).toBe('16')
     }
-    // the badge adds no text: an item reads its label only
-    expect(host.querySelector('[data-type="docx"]')!.textContent).toBe('.docx')
-    const chipBadge = host.querySelector('.dh-type-chip[data-chip="docx"] img, .dh-type-chip svg')
-    expect(chipBadge!.getAttribute('width')).toBe('16')
+    // the badge adds no text: a chip reads its label only
+    expect(host.querySelector('[data-type="md"]')!.textContent).toBe('.md')
   })
 })
 
@@ -328,6 +315,8 @@ describe('DocumentsHome: the Sao button of "Sao · ⋯" (A-REC row 12)', () => {
 
   beforeEach(() => {
     localStorage.clear()
+    // Với tôi opens as cards (UNI-3045); the tests here read its table
+    localStorage.setItem('uniwork.wb.doclist.layout', JSON.stringify({ 'ws-1:shared': 'list' }))
     localStorage.setItem('genoffice.lang', 'vi')
     document.documentElement.lang = 'vi'
     vi.useFakeTimers({ toFake: ['Date'], now: NOW })
@@ -385,7 +374,7 @@ describe('DocumentsHome: the Sao button of "Sao · ⋯" (A-REC row 12)', () => {
       const star = actions.querySelector<HTMLButtonElement>('.dh-star-btn')
       expect(star, id).not.toBeNull()
       expect(star!.getAttribute('aria-label')).toBe(`Bỏ gắn sao ${id}.docx`)
-      expect(star!.hasAttribute('aria-pressed')).toBe(false)
+      expect(star!.getAttribute('aria-pressed')).toBe('true')
       // Sao first, then the "…"
       const buttons = Array.from(actions.querySelectorAll('button'))
       expect(buttons.indexOf(star!)).toBeLessThan(
@@ -454,7 +443,7 @@ describe('DocumentsHome: the Sao button of "Sao · ⋯" (A-REC row 12)', () => {
     expect(api.uniworkUnfavoriteDocument).toHaveBeenCalledTimes(3)
   })
 
-  it('every other screen draws no Sao button even when its rows carry a star time (RV7-7)', async () => {
+  it('every live list draws the Sao on a starred row, as the web (UNI-3045); the Trash draws none', async () => {
     const withStar = (id: string) => doc({ id, favoritedAt: iso(2026, 10, 20, 9, 0) })
     const next = baseApi()
     next.uniworkListChildren = vi.fn(async () => ok({ items: [withStar('w1')], nextCursor: null }))
@@ -467,21 +456,22 @@ describe('DocumentsHome: the Sao button of "Sao · ⋯" (A-REC row 12)', () => {
     next.uniworkListSharedByMe = vi.fn(async () =>
       ok({ documents: [withStar('sb1')], nextCursor: null }),
     )
+    next.uniworkListTrash = vi.fn(async () => ok({ documents: [withStar('t1')], nextCursor: null }))
     install(next)
-    for (const [view, id] of [
-      ['workspace', 'w1'],
-      ['recent', 'r1'],
-      ['shared-with-me', 'sw1'],
-      ['shared-by-me', 'sb1'],
+    for (const [view, id, stars] of [
+      ['workspace', 'w1', true],
+      ['recent', 'r1', true],
+      ['shared-with-me', 'sw1', true],
+      ['shared-by-me', 'sb1', true],
+      ['trash', 't1', false],
     ] as const) {
       await act(async () => {
         root.unmount()
       })
       root = createRoot(host)
       await mount(view)
-      // the row is on screen, has the data the Starred screen draws a Sao for, and has none
       expect(rowIds(), view).toContain(id)
-      expect(host.querySelector('.dh-star-btn'), view).toBeNull()
+      expect(host.querySelector('.dh-star-btn') !== null, view).toBe(stars)
     }
   })
 
@@ -526,9 +516,9 @@ describe('the star colour is a theme token (CLAUDE.md rule 1)', () => {
     expect(homeCss).toMatch(/\.star-btn:hover[^{]*\{[^}]*color:\s*var\(--star\)/)
   })
 
-  it('the DocList Sao button reads the same token', () => {
+  it('the DocList Sao button is the accent colour, as the web’s', () => {
     expect(ruleOf(src('uniwork-home/documents-home.css'), '.dh-star-btn')).toMatch(
-      /color:\s*var\(--star\)/,
+      /color:\s*var\(--accent\)/,
     )
   })
 })
@@ -537,29 +527,29 @@ describe('the doclist-canvas scale (CSS rule text)', () => {
   const css = src('uniwork-home/documents-home.css')
   const picker = src('doclist/doclist-picker.css')
 
-  it('page padding 24 / 32 (40 at the foot), title 24px', () => {
+  it('page padding 24 / 32 (40 at the foot), title 18px (as the web)', () => {
     expect(ruleOf(css, '.dh-main')).toMatch(/padding:\s*24px 32px 40px;/)
-    expect(ruleOf(css, '.dh-title')).toMatch(/font-size:\s*24px;/)
+    expect(ruleOf(css, '.dh-title')).toMatch(/font-size:\s*18px;/)
   })
 
-  it('table head 12px, 38px high, cells 9px / 12px', () => {
+  it('table head 12px, 33px high, cells 10px / 12px (the web rows)', () => {
     const head = ruleOf(css, '.dh-doc-head')
     expect(head).toMatch(/font-size:\s*12px;/)
     expect(head).toMatch(/font-weight:\s*500;/)
-    expect(head).toMatch(/height:\s*38px;/)
+    expect(head).toMatch(/height:\s*33px;/)
     expect(
       ruleOf(css, ".dh-doc-head > [role='columnheader'],\n.dh-doc-row > [role='cell']"),
     ).toMatch(/padding:\s*0 12px;/)
-    expect(ruleOf(css, ".dh-doc-row > [role='cell']")).toMatch(/padding-block:\s*9px;/)
-    // the board's row is 9px + the 32px icon + 9px = 50px (+ its 1px rule): no min-height may
+    expect(ruleOf(css, ".dh-doc-row > [role='cell']")).toMatch(/padding-block:\s*10px;/)
+    // the web's row is 10px + the 24px icon + 10px = 44px (+ its 1px rule): no min-height may
     // hold a row above that, and the pieces that make it up are the ones pinned here
     const cellPad = Number(
       /padding-block:\s*(\d+)px;/.exec(ruleOf(css, ".dh-doc-row > [role='cell']"))![1],
     )
-    expect(2 * cellPad + DOC_ICON_SIZE).toBe(50)
+    expect(2 * cellPad + DOC_ICON_SIZE).toBe(44)
     for (const selector of ['.dh-doc-row', ".dh-doc-row > [role='cell']"]) {
       const floor = /min-height:\s*(\d+)px/.exec(ruleOf(css, selector))
-      expect(Number(floor?.[1] ?? 0), selector).toBeLessThanOrEqual(50)
+      expect(Number(floor?.[1] ?? 0), selector).toBeLessThanOrEqual(44)
     }
   })
 
@@ -568,8 +558,8 @@ describe('the doclist-canvas scale (CSS rule text)', () => {
       ":is(\n    [data-col='select'],\n    [data-col='access'],\n    [data-col='updated'],\n    [data-col='size'],\n    [data-col='actions']\n  )"
     const rule = ruleOf(css, `.dh-doc-head\n  > ${fixed},\n.dh-doc-row\n  > ${fixed}`)
     expect(rule).toMatch(/padding-inline:\s*8px;/)
-    // the two buttons of "Sao · ⋯" (28 + 4 + 28) fill the 76px track's 60px of room exactly
-    expect(76 - 2 * 8).toBe(28 + 4 + 28)
+    // Chia sẻ · Sao · ⋯ (28 + 4 + 28 + 4 + 28) fill the 108px track's 92px of room exactly
+    expect(108 - 2 * 8).toBe(28 + 4 + 28 + 4 + 28)
     // the 128px Access track leaves 112px of content width for "Được chia sẻ" / "Workspace" (TV-2275-01)
     expect(128 - 2 * 8).toBe(112)
     expect(ruleOf(src('doclist/access-button.css'), '.dh-access-btn')).toMatch(
@@ -619,17 +609,11 @@ describe('the doclist-canvas scale (CSS rule text)', () => {
     expect(on).toMatch(/box-shadow:\s*var\(--/)
   })
 
-  it('the Type trigger 34px / 13px, its chips 28px / 12.5px; the selects 34px / 13px', () => {
-    const trigger = ruleOf(css, '.dh-type-trigger')
-    expect(trigger).toMatch(/height:\s*34px;/)
-    expect(trigger).toMatch(/font-size:\s*13px;/)
-    // the label is the quieter text token, the value returns to --text
-    expect(trigger).toMatch(/color:\s*var\(--text-secondary\);/)
-    expect(ruleOf(css, '.dh-type-value')).toMatch(/color:\s*var\(--text\);/)
-    const chip = ruleOf(css, '.dh-type-chip')
-    expect(chip).toMatch(/height:\s*28px;/)
-    expect(chip).toMatch(/border-radius:\s*14px;/)
-    expect(chip).toMatch(/font-size:\s*12\.5px;/)
+  it('the type chips 32px / 12px pills; the selects of Bộ lọc 34px / 13px', () => {
+    const chip = ruleOf(css, '.dh-chip')
+    expect(chip).toMatch(/height:\s*32px;/)
+    expect(chip).toMatch(/border-radius:\s*999px;/)
+    expect(chip).toMatch(/font-size:\s*12px;/)
     const select = ruleOf(css, '.dh-filter-chip')
     expect(select).toMatch(/height:\s*34px;/)
     expect(select).toMatch(/padding:\s*0 12px;/)
@@ -649,7 +633,7 @@ describe('the doclist-canvas scale (CSS rule text)', () => {
     expect(imgSrc).not.toMatch(/https:|http:|\*/)
   })
 
-  it('access badge is a 999px pill with min-height 20px, updated/size use monospace + tabular-nums, and checkbox/bulk-bar rules match web', () => {
+  it('the Drive badge stays a pill, Ai thấy is plain, dates use tabular-nums, and checkbox/bulk-bar rules match web', () => {
     const badge = ruleOf(css, '.dh-vis-badge')
     expect(badge).toMatch(/border-radius:\s*999px;/)
     expect(badge).toMatch(/min-height:\s*20px;/)
@@ -660,8 +644,13 @@ describe('the doclist-canvas scale (CSS rule text)', () => {
     expect(driveBadge).toMatch(/height:\s*auto;/)
     expect(driveBadge).toMatch(/border:\s*0;/)
 
+    const seen = ruleOf(css, '.dh-cell-access .dh-vis-badge')
+    expect(seen).toMatch(/padding:\s*0;/)
+    expect(seen).toMatch(/font-size:\s*14px;/)
+
+    // the web sets "Sửa gần nhất" in the sans face
     const time = ruleOf(css, '.dh-cell-time')
-    expect(time).toMatch(/font-family:\s*ui-monospace,/)
+    expect(time).not.toMatch(/font-family/)
     expect(time).toMatch(/font-size:\s*12px;/)
     expect(time).toMatch(/font-variant-numeric:\s*tabular-nums;/)
     const size = ruleOf(css, '.dh-cell-size')

@@ -26,6 +26,7 @@ const { handlers, showSaveDialog, userData, writeHooks } = vi.hoisted(() => ({
 interface FakeWebContents {
   id: number
   isDestroyed: () => boolean
+  isCrashed: () => boolean
   send: ReturnType<typeof vi.fn>
   once: ReturnType<typeof vi.fn>
   on: ReturnType<typeof vi.fn>
@@ -122,6 +123,7 @@ function fakeWc(): FakeWebContents {
   return {
     id: nextWc++,
     isDestroyed: () => false,
+    isCrashed: () => false,
     send: vi.fn(),
     once: vi.fn(),
     on: vi.fn(),
@@ -619,6 +621,19 @@ describe('docs real handlers on a UniWork copy', () => {
     expect(await call('docs:write-recovery', wc, path, bytes('dirty'))).toEqual({ ok: false })
     expect(existsSync(join(dir, 'docs-autosave'))).toBe(true)
     expect(readdirSync(join(dir, 'docs-autosave'))).toEqual([])
+  })
+
+  it('closing a tab keeps the recovery copy only when its renderer crashed', async () => {
+    const copies = () => readdirSync(join(dir, 'docs-autosave'))
+    const closed = openDoc('closed.docx')
+    await call('docs:write-recovery', closed.wc, closed.path, bytes('discarded'))
+    teardownDocsRenderer(closed.wc as never)
+    expect(copies()).toEqual([])
+
+    const crashed = openDoc('crashed.docx')
+    await call('docs:write-recovery', crashed.wc, crashed.path, bytes('dirty'))
+    teardownDocsRenderer({ ...crashed.wc, isCrashed: () => true } as never)
+    expect(copies()).toHaveLength(1)
   })
 
   it('docs:write-recovery keeps a copy nothing raced, and refuses an unauthorized sender', async () => {

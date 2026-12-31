@@ -74,6 +74,7 @@ describe('sort / order / activity are sent only when set', () => {
     const { api, seen } = setup()
     await api.listDocuments({
       workspaceId: 'ws_1',
+      query: 'budget',
       types: ['docx'],
       updatedBy: 'u_1',
       updatedFrom: '2026-10-01T00:00:00Z',
@@ -81,7 +82,7 @@ describe('sort / order / activity are sent only when set', () => {
       order: 'desc',
     })
     expect(seen).toEqual([
-      `${BASE}?limit=50&kind=file&type=docx&updated_by=u_1&updated_from=2026-10-01T00%3A00%3A00Z&sort=updated&order=desc`,
+      `${BASE}?q=budget&limit=50&kind=file&type=docx&updated_by=u_1&updated_from=2026-10-01T00%3A00%3A00Z&sort=updated&order=desc`,
     ])
   })
 
@@ -89,11 +90,10 @@ describe('sort / order / activity are sent only when set', () => {
   // param; sort=activity there is a 400, and an activity filter would be ignored silently
   it('listDocuments: the flat route drops activity and a sort it does not know', async () => {
     const { api, seen } = setup()
-    const flat = { workspaceId: 'ws_1', updatedBy: 'u_1', activity: 'edited' } as const
+    const flat = { workspaceId: 'ws_1', query: 'plan', activity: 'edited' } as const
     await api.listDocuments({ ...flat, sort: 'activity', order: 'desc' })
     await api.listDocuments({ ...flat, sort: 'shared', order: 'asc' })
     await api.listDocuments({ ...flat, sort: 'size', order: 'asc' })
-    // a title search is the other thing that moves Recent onto the flat route
     await api.listDocuments({
       workspaceId: 'ws_1',
       query: 'budget',
@@ -101,9 +101,9 @@ describe('sort / order / activity are sent only when set', () => {
       sort: 'activity',
     })
     expect(seen).toEqual([
-      `${BASE}?limit=50&kind=file&updated_by=u_1`,
-      `${BASE}?limit=50&kind=file&updated_by=u_1`,
-      `${BASE}?limit=50&kind=file&updated_by=u_1&sort=size&order=asc`,
+      `${BASE}?q=plan&limit=50&kind=file`,
+      `${BASE}?q=plan&limit=50&kind=file`,
+      `${BASE}?q=plan&limit=50&kind=file&sort=size&order=asc`,
       `${BASE}?q=budget&limit=50&kind=file`,
     ])
   })

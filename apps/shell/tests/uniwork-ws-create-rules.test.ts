@@ -264,12 +264,13 @@ describe('A1: a folder row has an empty Access cell', () => {
     }
   })
 
-  it('a file row keeps its pill and level line', async () => {
+  // the level moved to the name's tooltip, as the web (documents-table)
+  it('a file row keeps its pill, with no level line', async () => {
     await mount(createElement(AccessContent, { doc: file }), 'vi')
     expect(host.querySelector('.dh-vis-badge')?.textContent).toBe(
       uniworkDocListStrings.vi.dlAccessWorkspace,
     )
-    expect(host.querySelector('.dh-level-sub')).not.toBeNull()
+    expect(host.querySelector('.dh-level-sub')).toBeNull()
   })
 })
 
@@ -870,13 +871,12 @@ describe('DocumentsHome: cards, header, New menu and drop for workspace folders'
   const toolbarOffers = () => ({
     create: host.querySelector('button.dh-btn-create') !== null,
     upload: host.querySelector('.dh-btn-upload') !== null,
-    quick: host.querySelector('.dh-quick-row') !== null,
   })
-  const OFFERED = { create: true, upload: true, quick: true }
-  const WITHHELD = { create: false, upload: false, quick: false }
+  const OFFERED = { create: true, upload: true }
+  const WITHHELD = { create: false, upload: false }
   const openCard = async (id: string) => click(card(id)!.querySelector('.dh-folder-open'))
 
-  it('WS-V2: a human member, admin and owner see New, Upload and Quick create in a view-level workspace folder', async () => {
+  it('WS-V2: a human member, admin and owner see New and Upload in a view-level workspace folder', async () => {
     for (const role of ['member', 'admin', 'owner']) {
       await mountHome(role)
       await openCard('f-ws')
