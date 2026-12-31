@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { findFontCovering, findSystemFont } from './font-locate'
+import { findFontCovering, findSystemFont, installedFamilies } from './font-locate'
 import { setPdfCoreEnv, type PdfCoreEnv } from './core-env'
 import { hbSubsetWasmPath, pdfiumWasmPath } from './wasm-path'
 
@@ -26,6 +26,7 @@ export const nodePdfEnv: Omit<PdfCoreEnv, 'image'> = {
   },
   findSystemFont,
   findFontCovering,
+  installedFamilies,
 }
 
 export function installNodePdfEnv(extra: Partial<PdfCoreEnv> = {}): void {

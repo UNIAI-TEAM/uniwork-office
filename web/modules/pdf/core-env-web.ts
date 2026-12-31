@@ -217,6 +217,7 @@ export function createWebPdfEnv(opts: WebEnvOptions): WebPdfEnv {
       const face = WEB_FONT_FACES.find((f) => f.family === fam && f.file.endsWith(`-${style}.ttf`))
       return face ? faceBytes(face.file) : null
     },
+    installedFamilies: () => [],
     findFontCovering(text) {
       for (const f of WEB_FONT_FACES) {
         const bytes = faceBytes(f.file)
