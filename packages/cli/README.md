@@ -14,7 +14,7 @@ genoffice convert data.csv --to xlsx --out out/data.xlsx
 genoffice open report.docx
 genoffice convert scan.pdf --to pptx --json
 genoffice guide slides                         # op groups; `genoffice guide slides insert` for one group, `genoffice guide slides setText` for one op
-genoffice slides read deck.pptx [--full] --json # durable ids + geometry an agent targets ops at; --full: whole text, tables, notes; text elements add `effective` (displayed style of the first run + `src` = the inheritance layer each value comes from)
+genoffice slides read deck.pptx [--full] [--comments] --json # durable ids + geometry an agent targets ops at; --full: whole text, tables, notes; charts carry `chart` (title, categories, series values; 24 points unless --full); --comments lists every review comment (slide, slideId, authorId, idx, author, date, text; authorId + idx feed deleteComment; with --slide only that page's; texts clipped like element texts) while each page carries commentCount; text elements add `effective` (displayed style of the first run + `src` = the inheritance layer each value comes from)
 genoffice slides read deck.pptx --units in --json # box and size in inches (or cm, pt, px at 96 dpi) with `unit` named; default emu
 genoffice create --type pptx --ops deck.json --out deck.pptx
 genoffice create --type pptx --spec deck/pages --outline deck/outline.json --out deck.pptx   # one page spec file per slide (`genoffice guide slides design|spec`)
@@ -29,13 +29,14 @@ genoffice render deck.pptx --out shots/ --el e_12 [--pad 16]   # plus the page c
 genoffice render deck.pptx --out shots/ --grid [--cols 4] [--tile 320]   # plus <stem>-grid.png: every page on one contact sheet
 genoffice create --type xlsx --from table.json --out book.xlsx   # 2-D array or {sheets:[{name,rows}]}; "=..." cells are formulas
 genoffice create --type xlsx --from data.csv --out data.xlsx [--header] [--decimal ,]   # ISO dates become real dates; sep= lines are honoured
-genoffice sheet read book.xlsx [--sheet Data] [--range A1:D20] [--formats] --json   # values, formulas, sheet features; --formats adds styles, widths, heights
+genoffice sheet read book.xlsx [--sheet Data] [--range A1:D20] [--formats] [--notes] [--full | --max-chars n] --json   # values, formulas, sheet features; --formats adds styles, widths, heights; --notes lists the notes and threaded comments on the cells read (sheet, A1 address, author, text; threads add id, parentId, date, done): at most 1000, texts clipped to 300 characters with truncated: true (--full or --max-chars for more), and `note` says when some were left out
 genoffice sheet apply book.xlsx --cells cells.json    # [{cell:"B2", value|formula, style?, sheet?}]
 genoffice sheet apply book.xlsx --ops ops.json [--dry-run]   # workbook DSL: cells, formats, charts, tables, filters, conditional formats, validation, links, notes, panes, page setup, sheets (`genoffice guide sheets`)
 genoffice sheet check book.xlsx --json                # formula errors, missing-sheet references, broken defined names, chart ranges off the data, ### columns (suggest: set_col_width), placeholder text, existing rules; exit 0
 genoffice sheet links book.xlsx                       # external [n] links: stored path, resolved path, reachable, source sheets
 genoffice sheet links book.xlsx --update              # re-read reachable sources and write the computed values as the formulas' cached <v> (formulas untouched; unreachable links keep their cache)
 genoffice sheet links book.xlsx --break 1,2           # break links: formulas become their cached values, the links' parts are removed and surviving links renumber
+genoffice sheet recalc book.xlsx --json               # recalculate every formula and write the results as their cached <v> (formulas untouched): what a workbook written by a library without values needs; reports the errors the formulas compute; writes nothing when the engine cannot compute a formula
 genoffice create --type docx --from report.md --out report.docx      # or --from fragment.html (restricted HTML)
 genoffice convert notes.md --to docx|html
 genoffice convert report.docx --to html               # the Word editor's standalone-HTML export
@@ -45,7 +46,7 @@ genoffice convert letter.doc --to docx                # Word 97–2003 .doc or .
 genoffice convert book.xlsx --to csv [--sheet Data] [--neutralize-formulas]   # one sheet, cell text as displayed, UTF-8 BOM, CRLF
 genoffice capabilities --json                        # whether the UniWork Office app is installed
 genoffice create --type docx --from brief.md --out brief.docx --no-generator-fields   # omit Application and AppVersion from the new file
-genoffice docs read report.docx [--range 0-9] [--html] [--full] [--comments] [--revisions] [--header-footer] [--properties] --json   # blocks (--full: whole text), comment threads, tracked changes, header/footer text, document properties
+genoffice docs read report.docx [--range 0-9] [--html] [--full] [--comments] [--revisions] [--header-footer] [--properties] --json   # blocks (--full: whole text; charts carry `chart` with their data, other protected blocks a `label` and their text), comment threads, tracked changes, header/footer text, document properties
 genoffice docs apply report.docx --ops ops.json [--dry-run]           # apply_ops entries + insert_content / replace_blocks / insert_image / insert_chart / edit_chart / set_header_footer / reply_comment / resolve_comment / set_properties (typed document metadata) / wrap_content_control / unwrap_content_control (including nested block controls) / remove_parts (package metadata)
 # docs read reports inline controls separately; remove_parts refuses structural parts and bound custom XML unless explicitly unbound.
 genoffice docs check report.docx --json                               # fields without results, broken bookmark references, stale TOC, missing images, empty charts/headings, heading level skips, placeholder text, pending revisions, open comments; exit 0

@@ -164,6 +164,26 @@ afterEach(() => {
 })
 
 describe('detachedOpenDocuments', () => {
+  it('describes a detached document by its view and closes it, for the crash notice', () => {
+    const view = fakeView(31)
+    detached.createDetachedEditorWindow({
+      view: view as never,
+      kind: 'sheets',
+      title: 'Budget.xlsx',
+      filePath: '/d/Budget.xlsx',
+      applyMenuFor: vi.fn(),
+    })
+    expect(detached.describeDetached(31)).toEqual({
+      kind: 'sheets',
+      title: 'Budget.xlsx',
+      filePath: '/d/Budget.xlsx',
+    })
+    expect(detached.describeDetached(32)).toBeNull()
+    expect(detached.closeDetachedViewNow(31)).toBe(true)
+    expect(detached.describeDetached(31)).toBeNull()
+    expect(detached.closeDetachedViewNow(31)).toBe(false)
+  })
+
   it('captures a formerly untitled detached editor at its final saved path after close', () => {
     detached.createDetachedEditorWindow({
       view: fakeView(22) as never,

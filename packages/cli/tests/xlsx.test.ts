@@ -14,7 +14,7 @@ async function part(path: string, name: string): Promise<string> {
 }
 
 describe('genoffice create --type xlsx / sheet', () => {
-  it('refuses --cells with the ops-only --dry-run option without editing the workbook', async () => {
+  it('checks --cells with --dry-run without editing the workbook', async () => {
     const dir = tempDir()
     const table = join(dir, 'input.json')
     const book = join(dir, 'input.xlsx')
@@ -25,11 +25,8 @@ describe('genoffice create --type xlsx / sheet', () => {
     writeFileSync(changes, '[{"cell":"A2","value":24}]')
     const r = await run(['sheet', 'apply', book, '--cells', changes, '--dry-run', '--json'])
     expect(readFileSync(book).equals(before)).toBe(true)
-    expect(r.code).toBe(1)
-    expect(r.json()).toMatchObject({
-      error: 'invalid_argument',
-      message: expect.stringContaining('--ops'),
-    })
+    expect(r.code).toBe(0)
+    expect(r.json().detail).toEqual({ cells: 1 })
   })
 
   it('builds a workbook from a JSON table with formulas', async () => {

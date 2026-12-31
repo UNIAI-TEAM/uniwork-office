@@ -64,6 +64,8 @@ export function describeRoutes(): string {
 /** Default per-page preview: a dense text page is 3-4k characters, so 20 pages stay under 80k. */
 export const PDF_PAGE_PREVIEW_CHARS = 4000
 export const PDF_DEFAULT_PAGES = 20
+/** Default preview of one sheet note, the length `slides read` gives an element's text. */
+export const NOTE_PREVIEW_CHARS = 300
 
 export type ReadWhere = 'formula' | 'error' | 'empty' | 'number' | 'text'
 export const READ_WHERE: readonly ReadWhere[] = ['formula', 'error', 'empty', 'number', 'text']

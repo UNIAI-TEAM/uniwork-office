@@ -192,6 +192,24 @@ export function isDetachedWebContents(wcId: number): boolean {
   return !!rec && rec.kind !== 'note'
 }
 
+/** kind, title and file of the document a detached editor window shows, as tabManager's for a tab */
+export function describeDetached(
+  wcId: number,
+): { kind: TabKind; title: string; filePath?: string } | null {
+  const rec = detached.get(wcId)
+  if (!rec || rec.released || rec.window.isDestroyed()) return null
+  return {
+    kind: rec.kind,
+    title: rec.window.getTitle(),
+    ...(rec.filePath ? { filePath: rec.filePath } : {}),
+  }
+}
+
+/** closes the detached window of a view with no prompt; false when it has none */
+export function closeDetachedViewNow(wcId: number): boolean {
+  return closeDetachedWithoutPrompt(ID_PREFIX + wcId)
+}
+
 /** the document a detached editor window shows, by its view's webContents id */
 export function detachedFilePathFor(wcId: number): string | undefined {
   return detached.get(wcId)?.filePath
