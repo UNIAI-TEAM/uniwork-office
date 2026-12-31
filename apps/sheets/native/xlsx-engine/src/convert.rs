@@ -5,7 +5,11 @@
 //! widths, hand-set row heights, fonts, fills, borders, alignment and number
 //! formats (see `xls_biff`, `xls_styles` and `escher`). Charts and conditional
 //! formats are not carried over — the converted file is a fresh workbook,
-//! not a byte-preserving edit.
+//! not a byte-preserving edit. ODF arrives in its own reference dialect, so
+//! formulas go through `odf::translate_formula` first and any that cannot be
+//! proven correct keep only their cached result; an `.ods` package's column
+//! widths, hand-set row heights, merges, page header/footer and cell formats
+//! come from its own XML (see `ods_layout`).
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -18,6 +22,7 @@ use calamine::{
 
 use crate::SidecarError;
 use crate::escher::{self, Blip, BlipKind};
+use crate::ods_layout::OdsWorkbookLayout;
 use crate::spreadsheetml;
 use crate::xls_biff::{self, XlsSheetBinary};
 use crate::xls_styles::XlsStyles;
@@ -31,6 +36,9 @@ use crate::xlsx_package::{
 struct SheetStyles {
     cells: HashMap<(u32, u32), u16>,
     rows: HashMap<u32, u16>,
+    /// plain format -> (short date, date+time) twins: a date value in a
+    /// styled cell keeps the style and gains the date format (ODS)
+    date_variants: HashMap<u16, (u16, u16)>,
 }
 
 pub struct ConvertResult {
@@ -141,11 +149,8 @@ pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, Si
         .and_then(|x| x.to_str())
         .is_some_and(|x| x.eq_ignore_ascii_case("ods") || x.eq_ignore_ascii_case("ots"));
     if odf {
-        return write_converted_workbook(
-            Sheets::Ods(crate::odf_input::open(source)?),
-            None,
-            target,
-        );
+        let (workbook, layout) = crate::odf_input::open(source)?;
+        return write_converted_workbook(Sheets::Ods(workbook), None, layout, target);
     }
     // For an unknown extension calamine also tries ODS by content. Keep its
     // other probes, but never allow that last probe to bypass the grid budget.
@@ -163,8 +168,8 @@ pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, Si
         Ok(Sheets::Xlsx(w))
     } else if let Ok(w) = open_workbook::<Xlsb<_>, _>(source) {
         Ok(Sheets::Xlsb(w))
-    } else if let Ok(w) = crate::odf_input::open(source) {
-        return write_converted_workbook(Sheets::Ods(w), None, target);
+    } else if let Ok((w, layout)) = crate::odf_input::open(source) {
+        return write_converted_workbook(Sheets::Ods(w), None, layout, target);
     } else {
         Err(calamine::Error::Msg("Cannot detect file format"))
     };
@@ -192,12 +197,14 @@ pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, Si
     } else {
         None
     };
-    write_converted_workbook(workbook, binary, target)
+    write_converted_workbook(workbook, binary, None, target)
 }
 
 fn write_converted_workbook<R: Read + Seek>(
     mut workbook: Sheets<R>,
     binary: Option<xls_biff::XlsBinary>,
+    // ODF keeps its layout beside the cells calamine reads
+    ods: Option<OdsWorkbookLayout>,
     target: &Path,
 ) -> Result<ConvertResult, SidecarError> {
     let names = workbook.sheet_names().to_vec();
@@ -241,13 +248,23 @@ fn write_converted_workbook<R: Read + Seek>(
         }
         let sheet_binary = binary.as_ref().and_then(|b| b.sheets.get(index));
         let styles = binary.as_ref().map(|b| &b.styles);
+        let ods_sheet = ods.as_ref().and_then(|layout| layout.sheets.get(index));
         let columns = match (sheet_binary, styles) {
             (Some(sheet), Some(styles)) => cols_xml(sheet, styles),
-            _ => String::new(),
+            _ => ods_sheet
+                .map(|layout| layout.cols_xml.clone())
+                .unwrap_or_default(),
         };
         let sheet_styles = match (sheet_binary, styles) {
             (Some(sheet), Some(styles)) => sheet_styles(sheet, styles),
-            _ => SheetStyles::default(),
+            _ => match (ods_sheet, &ods) {
+                (Some(sheet), Some(workbook)) => SheetStyles {
+                    cells: sheet.cell_styles.clone(),
+                    rows: HashMap::new(),
+                    date_variants: workbook.date_variants.clone(),
+                },
+                _ => SheetStyles::default(),
+            },
         };
         let heights = match sheet_binary {
             Some(sheet) => sheet
@@ -255,13 +272,17 @@ fn write_converted_workbook<R: Read + Seek>(
                 .iter()
                 .map(|(row, twips, custom)| (*row, (*twips, *custom)))
                 .collect(),
-            None => HashMap::new(),
+            None => ods_sheet
+                .map(|layout| layout.row_heights.clone())
+                .unwrap_or_default(),
         };
         let mut tail = match &mut workbook {
             Sheets::Xls(reader) => {
                 merges_xml(&reader.merge_cells_by_sheet_name(name).unwrap_or_default())
             }
-            _ => String::new(),
+            _ => ods_sheet
+                .map(|layout| format!("{}{}", layout.merges_xml, layout.header_footer_xml))
+                .unwrap_or_default(),
         };
         if sheet_binary.is_some_and(|sheet| sheet.drawing.is_some()) {
             // the drawing part is written beside this sheet, always rId1 there
@@ -298,8 +319,9 @@ fn write_converted_workbook<R: Read + Seek>(
             state: None,
         })
         .collect();
-    let styles_xml = match &binary {
-        Some(binary) if !binary.styles.is_empty() => binary.styles.styles_xml(),
+    let styles_xml = match (&binary, &ods) {
+        (Some(binary), _) if !binary.styles.is_empty() => binary.styles.styles_xml(),
+        (_, Some(ods)) => ods.styles_xml.clone(),
         _ => STYLES_XML.to_string(),
     };
     write_package(target, &sheets, "", &sheet_xmls, &art, &styles_xml)?;
@@ -590,7 +612,7 @@ fn worksheet_xml(
     for (row, column, value) in range.used_cells() {
         let absolute = (start_row + row as u32, start_col + column as u32);
         let formula = formulas.get(&absolute).map(String::as_str);
-        let style = styles.cells.get(&absolute).copied();
+        let style = date_twin(value, styles.cells.get(&absolute).copied(), styles);
         if let Some(cell) = cell_xml(absolute, value, formula, style) {
             cells += 1;
             rows.entry(absolute.0).or_default().push((absolute.1, cell));
@@ -727,6 +749,25 @@ fn cell_xml(
     Some(cell)
 }
 
+/// The format a cell writes with: a date in a styled ODS cell takes the
+/// style's date twin (short date for a whole day, date+time otherwise).
+fn date_twin(value: &Data, style: Option<u16>, styles: &SheetStyles) -> Option<u16> {
+    let style = style?;
+    let Some((date, datetime)) = styles.date_variants.get(&style) else {
+        return Some(style);
+    };
+    let serial = match value {
+        Data::DateTime(datetime) => Some(datetime.as_f64()),
+        Data::DateTimeIso(text) => iso_serial(text),
+        _ => None,
+    };
+    Some(match serial {
+        Some(serial) if serial.fract() == 0.0 => *date,
+        Some(_) => *datetime,
+        None => style,
+    })
+}
+
 /// A date cell keeps the file's own number format when it has one; otherwise
 /// whole serials take the short-date format, timed ones the date+time one
 /// (xf 1 / xf 2 of STYLES_XML).
@@ -740,6 +781,63 @@ fn text_cell(head: &str, formula_xml: &str, text: &str) -> String {
         r#"<c {head} t="inlineStr">{formula_xml}<is><t xml:space="preserve">{}</t></is></c>"#,
         escape_xml(text),
     )
+}
+
+#[cfg(test)]
+mod ods_layout_tests {
+    use std::io::{Read, Write};
+
+    use super::*;
+
+    #[test]
+    fn an_ods_converts_with_its_layout_beside_its_cells() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("layout.ods");
+        let ns = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0""#;
+        let content = format!(
+            r#"<office:document-content {ns}><office:automatic-styles><style:style style:name="co1" style:family="table-column"><style:table-column-properties style:column-width="72pt"/></style:style><style:style style:name="ce1" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="S1"><table:table-column table:style-name="co1"/><table:table-row><table:table-cell table:style-name="ce1" table:number-columns-spanned="2" office:value-type="date" office:date-value="2026-03-05"/><table:covered-table-cell/></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>"#
+        );
+        let styles = format!(
+            r#"<office:document-styles {ns}><office:master-styles><style:master-page style:name="Default"><style:header><text:p>Head</text:p></style:header></style:master-page></office:master-styles></office:document-styles>"#
+        );
+        let mut zip = zip::ZipWriter::new(File::create(&source).unwrap());
+        let stored = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for (name, body) in [
+            ("mimetype", "application/vnd.oasis.opendocument.spreadsheet"),
+            ("META-INF/manifest.xml", "<manifest/>"),
+            ("content.xml", content.as_str()),
+            ("styles.xml", styles.as_str()),
+        ] {
+            zip.start_file(name, stored).unwrap();
+            zip.write_all(body.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+
+        let target = dir.path().join("out.xlsx");
+        convert_to_xlsx(&source, &target).unwrap();
+        let mut archive = zip::ZipArchive::new(File::open(&target).unwrap()).unwrap();
+        let mut part = |name: &str| {
+            let mut text = String::new();
+            archive
+                .by_name(name)
+                .unwrap()
+                .read_to_string(&mut text)
+                .unwrap();
+            text
+        };
+        let sheet = part("xl/worksheets/sheet1.xml");
+        for expected in [
+            r#"<col min="1" max="1" width="13.71484375" customWidth="1"/>"#,
+            // the date keeps the bold style through its short-date twin
+            r#"<c r="A1" s="4">"#,
+            r#"<mergeCell ref="A1:B1"/>"#,
+            "<oddHeader>&amp;CHead</oddHeader>",
+        ] {
+            assert!(sheet.contains(expected), "{expected} in {sheet}");
+        }
+        assert!(part("xl/styles.xml").contains("<b/>"));
+    }
 }
 
 #[cfg(test)]
