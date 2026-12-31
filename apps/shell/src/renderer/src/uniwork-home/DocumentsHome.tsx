@@ -173,7 +173,7 @@ import {
   type BulkActionId,
   type BulkWorkActionId,
 } from '../doclist/bulk'
-import { DocGrid, LayoutToggle } from '../doclist/DocGrid'
+import { DocGrid, LayoutToggle, type GridPick } from '../doclist/DocGrid'
 import { DocList } from '../doclist/DocList'
 import { readLayout, writeLayout, type ListLayout } from '../doclist/persist'
 import { defaultSort } from '../doclist/columns'
@@ -596,6 +596,8 @@ export function DocumentsHome({
   const gridView = layoutView && layoutPick.layout === 'grid'
   const [recentSegment, setRecentSegment] = useRecentSegment()
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
+  // kept here: the grid goes away while the list is on screen, the selection does not
+  const gridPickRef = useRef<GridPick | null>(null)
   const [searchDraft, setSearchDraft] = useState('')
   const [page, setPage] = useState<PageState>(EMPTY_PAGE)
   const [location, setLocation] = useState({ workspaceId, subView, folderId })
@@ -781,6 +783,7 @@ export function DocumentsHome({
           item.id === ev.documentId ? { ...item, title: ev.title } : item,
         ),
       }))
+      setRenameTick((tick) => tick + 1)
     })
     return () => {
       unsubTree()
@@ -3328,7 +3331,7 @@ export function DocumentsHome({
                 page.status === 'ready' &&
                 page.seq === countRequestRef.current.seq &&
                 countRequestRef.current.of === `${workspaceId} ${subView}`
-                  ? loadedCount(tableRows.length, page.nextCursor !== null)
+                  ? loadedCount(shownCount, page.nextCursor !== null)
                   : null
               }
               narrowed={
@@ -3791,6 +3794,7 @@ export function DocumentsHome({
                           sort={docSort}
                           selected={selected}
                           onSelectedChange={setSelected}
+                          picked={gridPickRef}
                           label={t('uhSectionDocuments')}
                           openingId={openingId}
                           openMenuId={openMenuId}

@@ -144,6 +144,16 @@ describe('Chia sẻ: a tab counts the request that gave its rows', () => {
   })
 })
 
+describe('Chia sẻ: a folder on screen is counted', () => {
+  it('says the same on the open tab as on the closed one', async () => {
+    api.uniworkListSharedWithMe!.mockImplementation(async () =>
+      page([{ ...file('d-1', 'Hồ sơ'), kind: 'folder' }]),
+    )
+    await mount('shared-with-me')
+    expect(q('.dh-tab[data-tab="shared-with-me"]')!.textContent).toBe('Với tôi · 1')
+  })
+})
+
 describe('Bộ lọc closes when focus leaves its trigger and popover', () => {
   const trigger = () => q<HTMLButtonElement>('[data-filter="more"]')!
   const pop = () => q('.dh-filter-pop')
@@ -222,6 +232,48 @@ describe('Lưới: Shift picks the range as the cards stand', () => {
     })
     await flush()
     expect(boxes().filter((b) => b.checked)).toHaveLength(1)
+  })
+})
+
+describe('Lưới: the picked card outlives a look at the list', () => {
+  it('ranges from it after List and back', async () => {
+    api.uniworkListChildren!.mockImplementation(async () =>
+      ok({ items: files(12), nextCursor: null }),
+    )
+    await mount()
+    await click(q('.dh-layout [data-layout="grid"]'))
+    const boxes = () => [...host.querySelectorAll<HTMLInputElement>('.dh-grid-check')]
+    await click(boxes()[0])
+    await click(q('.dh-layout [data-layout="list"]'))
+    expect(boxes()).toHaveLength(0)
+    await click(q('.dh-layout [data-layout="grid"]'))
+    await act(async () => {
+      boxes()[2]!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    })
+    await flush()
+    expect(boxes().filter((b) => b.checked)).toHaveLength(3)
+  })
+})
+
+describe('Tiếp tục follows a rename made elsewhere', () => {
+  it('the card takes the title the app is told of', async () => {
+    let title = 'Cũ.docx'
+    let told: ((ev: { documentId: string; title: string }) => void) | undefined
+    const doc = () => ({
+      ...file('d-1', title),
+      lastActivity: { kind: 'edited', at: '2026-10-01T01:00:00.000Z' },
+    })
+    api.uniworkListDocuments!.mockImplementation(async () => page([doc()]))
+    api.onUniworkDocRenamed!.mockImplementation((cb: typeof told) => {
+      told = cb
+      return () => {}
+    })
+    await mount()
+    expect(q('.dh-continue-name')!.textContent).toBe('Cũ.docx')
+    title = 'Mới.docx'
+    await act(async () => told!({ documentId: 'd-1', title }))
+    await flush()
+    expect(q('.dh-continue-name')!.textContent).toBe('Mới.docx')
   })
 })
 

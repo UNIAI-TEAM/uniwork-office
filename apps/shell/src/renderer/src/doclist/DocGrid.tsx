@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import type { MutableRefObject } from 'react'
 import { FileBadge } from '../FileBadge'
 import { useI18n } from '../locale'
 import { RenameField } from '../UniworkDocActions'
@@ -83,6 +83,12 @@ export function LayoutToggle({
   )
 }
 
+/** the last card pressed, and the selection that press made: any other selection drops it */
+export interface GridPick {
+  id: string
+  selection: ReadonlySet<string>
+}
+
 /**
  * Lưới (web documents-grid.tsx): one card per document of the list, in the list's own order, with
  * its open command, menu, selection and rename. The folders stay the folder cards above.
@@ -93,6 +99,7 @@ export function DocGrid({
   sort,
   selected,
   onSelectedChange,
+  picked,
   label,
   openingId,
   openMenuId,
@@ -107,6 +114,8 @@ export function DocGrid({
   sort: SortSpec | null
   selected: ReadonlySet<string>
   onSelectedChange: (next: Set<string>) => void
+  /** the card a Shift-click measures from; the screen keeps it, as it keeps `selected` */
+  picked: MutableRefObject<GridPick | null>
   label: string
   openingId?: string | null
   openMenuId: string | null
@@ -124,23 +133,18 @@ export function DocGrid({
     row.type === 'doc' && !isFolderEntry(row.doc) ? [row.doc] : [],
   )
   const now = new Date()
-  // the card a Shift-click measures from (web useDocListSelection)
-  const anchor = useRef<string | null>(null)
-  // the selection this grid last set: a change from elsewhere (Bỏ chọn, a new list) drops the anchor
-  const own = useRef(selected)
   const toggle = (id: string, on: boolean, range: boolean) => {
     const next = new Set(selected)
     const ids = docs.map((d) => d.id)
-    const kept = own.current === selected ? anchor.current : null
-    const from = range && kept ? ids.indexOf(kept) : -1
+    const last = picked.current
+    const from = range && last?.selection === selected ? ids.indexOf(last.id) : -1
     const to = ids.indexOf(id)
-    const picked = from < 0 ? [id] : ids.slice(Math.min(from, to), Math.max(from, to) + 1)
-    for (const each of picked) {
+    const span = from < 0 ? [id] : ids.slice(Math.min(from, to), Math.max(from, to) + 1)
+    for (const each of span) {
       if (on) next.add(each)
       else next.delete(each)
     }
-    anchor.current = id
-    own.current = next
+    picked.current = { id, selection: next }
     onSelectedChange(next)
   }
 
