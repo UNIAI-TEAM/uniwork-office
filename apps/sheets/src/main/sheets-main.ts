@@ -2414,10 +2414,13 @@ export function registerSheetsIpc(): void {
     event: IpcMainInvokeEvent,
     explicitPath?: string,
     password?: string,
+    /// The open workbook again, after the engine crashed: its edits stay.
+    reopening = false,
   ) => {
     const entry = sessionFor(event)
     if (password === undefined) delete entry.pendingPasswordPath
     let path = explicitPath ?? queuedWorkbookPaths.get(event.sender.id) ?? forcedWorkbookPath
+    let picked = false
     // consume immediately (before the slow session open) so the shell's
     // retry loop stops re-sending 'open' for the same file
     queuedWorkbookPaths.delete(event.sender.id)
@@ -2431,8 +2434,7 @@ export function registerSheetsIpc(): void {
       // a picked legacy .xls or OpenDocument .ods/.ots goes to the shell's converter route; only a
       // missing converter falls back (shell side) to the values-only open of an .xls
       if (/\.xls$/i.test(path) && legacyOpenHook?.(path)) return null
-      // Retry on a stalled open restarts this pick, not an earlier shell open
-      rememberOpenedWorkbook(event.sender, path)
+      picked = true
     }
     if (/\.(ods|ots)$/i.test(path)) {
       if (legacyOpenHook?.(path)) return null
@@ -2444,6 +2446,13 @@ export function registerSheetsIpc(): void {
     // password (or rejecting a wrong one) must happen before it runs.
     // G5-04g: a locked working copy is refused before any byte of it is read.
     if (uniworkRefusesOpen(path)) return null
+    // The workbook replaces the open one, so ask about unsaved edits first. A
+    // call with a password is the second one for the same file.
+    if (!reopening && password === undefined) {
+      if (!(await requestSheetsClose(event.sender, dialogParent(event)))) return null
+    }
+    // Retry on a stalled open restarts this pick, not an earlier shell open
+    if (picked) rememberOpenedWorkbook(event.sender, path)
     if (await isCfbWorkbookFile(path)) {
       const bytes = await readFile(path)
       if (isEncryptedOoxml(bytes)) {
@@ -2649,7 +2658,7 @@ export function registerSheetsIpc(): void {
     if (!existsSync(validated)) throw new Error('Workbook file not found.')
     const ext = validated.slice(validated.lastIndexOf('.') + 1).toLowerCase()
     if (!WORKBOOK_EXTS.has(ext)) throw new Error(`Unsupported workbook: ${ext}`)
-    return openSelectedWorkbook(event, validated, priorSession.password)
+    return openSelectedWorkbook(event, validated, priorSession.password, true)
   })
 
   // Merge sources: same open pipeline as selectWorkbook, but multi-select,
