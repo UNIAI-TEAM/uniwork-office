@@ -28,6 +28,7 @@ import {
   type Binding,
 } from '../src/main/uniwork-docs/binding-store'
 import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
+import { EditLockSession } from '../src/main/uniwork-edit-lock/session'
 import { INTENT_STORE_REGISTRATION, createIntentStore } from '../src/main/uniwork-sync/intent-store'
 import { createSafeStorageKeyProvider } from '../src/main/uniwork-sync/keys'
 import { PARKED_STORE_REGISTRATION, createParkedStore } from '../src/main/uniwork-sync/queue/parked'
@@ -458,6 +459,57 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
     // Step 4 did NOT run: plaintext working copy is still intact on disk
     expect(existsSync(path)).toBe(true)
     expect(readFileSync(path, 'utf8')).toBe('x'.repeat(2048))
+  })
+
+  /** an open UniWork page: a lock with no working copy, on a server that always grants */
+  const openPage = async (service: UniworkDocsService) => {
+    const acquire = vi.fn(async () => ({
+      lockId: 'l1',
+      expiresAt: '2030-01-01T00:00:00Z',
+      heartbeatIntervalMs: 30_000,
+      ttlMs: 120_000,
+    }))
+    const session = new EditLockSession({
+      documentId: 'page1',
+      path: '',
+      editorId: 'e1',
+      transport: {
+        acquire,
+        release: async () => {},
+        heartbeat: vi.fn(),
+        getState: vi.fn(),
+      } as never,
+    })
+    const close = service.holdEditLock('page1', session)
+    await session.acquire()
+    return { session, acquire, close }
+  }
+
+  it.each([
+    ['is refused: an open page takes its right back', 256, 'held', 2],
+    ['goes through: an open page stays released', 1 << 20, 'none', 1],
+  ])('a sign-out that %s', async (_case, budgetBytes, phase, acquired) => {
+    const path = seedWorkingCopy({ bytes: 'x'.repeat(2048), state: 'dirty' })
+    const ctx = setup({ openPaths: [path], budgetBytes })
+    const page = await openPage(ctx.service)
+
+    await ctx.service.lockSession(ownerA)
+
+    await vi.waitFor(() => expect(page.session.view().phase).toBe(phase))
+    expect(page.acquire).toHaveBeenCalledTimes(acquired)
+    page.close()
+  })
+
+  it('a refused sign-out leaves a page closed before it alone', async () => {
+    const path = seedWorkingCopy({ bytes: 'x'.repeat(2048), state: 'dirty' })
+    const ctx = setup({ openPaths: [path], budgetBytes: 256 })
+    const page = await openPage(ctx.service)
+    page.close()
+
+    expect(await ctx.service.lockSession(ownerA)).toMatchObject({ ok: false })
+
+    expect(page.acquire).toHaveBeenCalledTimes(1)
+    expect(ctx.service.hasEditLocksToRelease()).toBe(false)
   })
 
   it('5. in-flight upload/commit during sign-out: emits waiting/done, bounds wait to 30s, transitions to reconciling (or settles committed if within 30s), ignores late response', async () => {

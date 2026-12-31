@@ -1302,6 +1302,8 @@ export class UniworkDocsService {
    * cap as held sessions. Settled promises leave the set.
    */
   private readonly inFlightDropReleases = new Set<Promise<unknown>>()
+  /** UniWork pages still open, whether or not their lock is held now */
+  private readonly openPageLocks = new Map<string, EditLockSession>()
   /** pathKey -> editor_id for this process + path */
   private readonly editorIds = new Map<string, string>()
   /** UNI-2510: pathKey -> editor_session_id of the editor opening of that path in this window */
@@ -1851,9 +1853,11 @@ export class UniworkDocsService {
   holdEditLock(key: string, session: EditLockSession): () => void {
     const held = 'page:' + key
     this.editLocks.set(held, session)
+    this.openPageLocks.set(held, session)
     return () => {
+      if (this.openPageLocks.get(held) === session) this.openPageLocks.delete(held)
       // already released with the others (quit, sign-out)
-      if (this.editLocks.get(held) !== session) return
+      if (this.editLocks.get(held) !== session) return session.dispose()
       this.editLocks.delete(held)
       const work = session.release().catch(() => undefined)
       this.inFlightDropReleases.add(work)
@@ -1877,8 +1881,17 @@ export class UniworkDocsService {
     } else {
       await work
     }
-    for (const s of sessions) s.dispose()
+    // a page still open keeps its session: a sign-out that is refused takes the right back
+    const pages = new Set(this.openPageLocks.values())
+    for (const s of sessions) if (!pages.has(s)) s.dispose()
     for (const p of paths) this.notifyDocStateChanged(p)
+  }
+
+  private retakePageLocks(): void {
+    for (const [key, session] of this.openPageLocks) {
+      this.editLocks.set(key, session)
+      void session.acquire()
+    }
   }
 
   /** will-quit holds the quit only while a held lock or a drop release is outstanding */
@@ -3891,6 +3904,9 @@ export class UniworkDocsService {
     if (planned) for (const key of planned) lostKeys.delete(key)
     // The single `done` of a sign-out is pushed by the caller's finally (the
     // wiring's lockStore), so it also fires when this method throws.
+
+    // an explicit sign-out that keeps a folder is called off: the open pages go on
+    if (parkFailedDirs.size > 0 && !switching) this.retakePageLocks()
 
     return {
       ok: parkFailedDirs.size === 0,
