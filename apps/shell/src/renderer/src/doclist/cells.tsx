@@ -13,7 +13,7 @@ import {
 } from 'react'
 import { useI18n } from '../locale'
 import { shelverLabelOf, type DocumentsHomeDoc } from '../uniwork-home/documents-home-model'
-import { accessLabel, type AccessKind } from './access'
+import { accessLabel, isPlainHomeWorkspace, type AccessKind } from './access'
 import {
   BUTTON_ACTIONS_WIDTH,
   COMPACT_WIDTH,
@@ -283,6 +283,22 @@ export function AccessContent({
         {content}
       </span>
     </button>
+  )
+}
+
+/**
+ * The narrow row's stand-in for the "Ai thấy" column, as the web's second line: the plain home
+ * workspace goes unsaid, except where the list is about who was given access (`always`).
+ */
+export function AccessLine({ doc, always }: { doc: DocumentsHomeDoc; always: boolean }) {
+  const { t, dateLocale } = useI18n()
+  if (!always && isPlainHomeWorkspace(doc)) return null
+  const access = accessLabel(doc, t, dateLocale)
+  return (
+    <span className="dh-doc-subpath dh-doc-who" title={access.text}>
+      <AccessIcon kind={access.kind} />
+      {access.text}
+    </span>
   )
 }
 

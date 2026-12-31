@@ -1207,6 +1207,13 @@
   height: 12px;
 }
 
+/* the narrow row's "Ai thấy" line: its mark sits in the text, so the line still ellipsises */
+.dh-doc-who .dh-vis-icon {
+  display: inline-block;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
 .dh-vis-label {
   min-width: 0;
   overflow: hidden;

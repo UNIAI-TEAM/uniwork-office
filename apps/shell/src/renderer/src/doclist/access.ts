@@ -82,6 +82,17 @@ function accessParts(doc: Pick<AccessInput, 'visibility' | 'shareScope'>): Acces
   return parts.length > 0 ? parts : [{ kind: 'restricted', key: 'dlAccessRestricted' }]
 }
 
+/**
+ * The default of a workspace document: its home workspace and nobody else, or, with no known
+ * scope, a workspace visibility. A narrow row leaves this one unsaid (the web's
+ * isPlainHomeWorkspaceScope).
+ */
+export function isPlainHomeWorkspace(doc: Pick<AccessInput, 'visibility' | 'shareScope'>): boolean {
+  const s = doc.shareScope
+  if (!s) return doc.visibility === 'workspace'
+  return s.homeWorkspace && !s.users && !s.workspaces && !s.organization && !s.publicLink
+}
+
 /** the "Ai thấy" cell: its icon's kind and its whole text */
 export function accessLabel(
   doc: Pick<AccessInput, 'visibility' | 'shareScope'>,

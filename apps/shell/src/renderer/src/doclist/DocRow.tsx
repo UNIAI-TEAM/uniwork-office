@@ -16,6 +16,7 @@ import { isFolderEntry } from '../uniwork-folders/uniwork-folders-model'
 import { rowSizeBytes, type DocumentsHomeDoc } from '../uniwork-home/documents-home-model'
 import {
   AccessContent,
+  AccessLine,
   Cell,
   Person,
   DeletedLine,
@@ -189,6 +190,9 @@ export function DocRow({
   const special = specialColumn(screen)
   // V-FIX2 N-02: a Trash row without its Đã xóa column says it under the name; a compact one has no Khôi phục button
   const deletedLine = screen === 'trash' && !columns.includes('deleted') && !!doc.archivedAt
+  // until "Ai thấy" joins the table the name says it (a trashed row says who deleted it instead)
+  const accessLine =
+    !columns.includes('access') && screen !== 'trash' && screen !== 'device' && !folder
   const cellFor = (col: ColumnId) => {
     switch (col) {
       case 'select':
@@ -273,6 +277,7 @@ export function DocRow({
                     <DeletedLine doc={doc} now={now} />
                   </span>
                 )}
+                {accessLine && <AccessLine doc={doc} always={screen === 'shared-by-me'} />}
                 {subline?.detail}
                 {hint && (
                   <span id={hintId} className="uw-sr-only">
