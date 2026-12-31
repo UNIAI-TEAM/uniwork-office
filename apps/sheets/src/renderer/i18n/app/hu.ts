@@ -697,6 +697,8 @@ export const hu = {
   appNamesNeedFile: 'Először nyiss meg egy XLSX-fájlt — a definiált nevek a fájlba mentődnek.',
   appNameGone: 'Ez a név már nem létezik.',
   appNameApplyFailed: 'A név alkalmazása nem sikerült.',
+  appNameInvalid:
+    'Ez a név nem engedélyezett. Betűvel vagy aláhúzásjellel kell kezdődnie, nem tartalmazhat szóközt, és nem hasonlíthat cellára, például A1, R vagy C.',
   appNamesUpdated: 'A definiált nevek frissítve. Mentés: {saveKeys}.',
   appLinkInternal: 'A hivatkozás a munkafüzeten belülre mutat: {location}',
   appLinkSheetNotFound: 'Nem található a munkalap: „{name}”.',

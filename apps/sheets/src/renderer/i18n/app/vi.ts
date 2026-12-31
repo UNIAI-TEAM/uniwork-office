@@ -670,6 +670,8 @@ export const vi = {
   appNamesNeedFile: 'Trước tiên hãy mở tệp XLSX — tên đã xác định sẽ lưu vào tệp.',
   appNameGone: 'Tên đó không còn tồn tại.',
   appNameApplyFailed: 'Không thể áp dụng tên.',
+  appNameInvalid:
+    'Không dùng được tên này. Tên phải bắt đầu bằng chữ cái hoặc dấu gạch dưới, không có dấu cách và không giống một ô, ví dụ A1, R hoặc C.',
   appNamesUpdated: 'Đã cập nhật tên đã xác định — lưu bằng {saveKeys}.',
   appLinkInternal: 'Liên kết trỏ vào bên trong sổ làm việc: {location}',
   appLinkSheetNotFound: 'Không tìm thấy trang tính "{name}".',

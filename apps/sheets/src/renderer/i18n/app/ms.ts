@@ -682,6 +682,8 @@ export const ms = {
   appNamesNeedFile: 'Buka fail XLSX dahulu — nama tertakrif disimpan ke dalam fail.',
   appNameGone: 'Nama itu tidak lagi wujud.',
   appNameApplyFailed: 'Nama itu tidak dapat digunakan.',
+  appNameInvalid:
+    'Nama ini tidak dibenarkan. Nama mesti bermula dengan huruf atau garis bawah, tanpa ruang, dan tidak menyerupai sel seperti A1, R atau C.',
   appNamesUpdated: 'Nama tertakrif dikemas kini — simpan dengan {saveKeys}.',
   appLinkInternal: 'Pautan menghala ke dalam buku kerja: {location}',
   appLinkSheetNotFound: 'Helaian "{name}" tidak ditemui.',

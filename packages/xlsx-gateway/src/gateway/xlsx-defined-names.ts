@@ -134,11 +134,18 @@ export function isValidDefinedName(name: string): boolean {
   )
 }
 
+const RESERVED_PREFIX = '_xlnm'
+
+/** Whether the save accepts a name that the user types, so it can be refused before that. */
+export function isAllowedDefinedName(name: string): boolean {
+  return isValidDefinedName(name) && !name.startsWith(RESERVED_PREFIX)
+}
+
 function validateName(name: string): void {
   if (!isValidDefinedName(name)) {
     throw new DefinedNameError(`"${name}" is not a valid defined name.`)
   }
-  if (name.startsWith('_xlnm')) {
+  if (name.startsWith(RESERVED_PREFIX)) {
     throw new DefinedNameError('Names starting with "_xlnm" are reserved by Excel.')
   }
 }

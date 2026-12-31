@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   applyDefinedNamesState,
   DefinedNameError,
+  isAllowedDefinedName,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-defined-names'
 
 const WORKBOOK =
@@ -12,6 +13,17 @@ const WORKBOOK =
   '<definedName name="OldName">Data!$B$2</definedName>' +
   '<definedName name="Unparseable">EXOTIC(1)</definedName>' +
   '</definedNames><calcPr/></workbook>'
+
+describe('isAllowedDefinedName', () => {
+  it('refuses every name that the save would refuse', () => {
+    for (const name of ['C', 'r', 'A1', 'R1C1', 'true', 'two words', '_xlnm.Print_Area']) {
+      expect(isAllowedDefinedName(name), name).toBe(false)
+      const state = { names: [{ name, formula: 'Data!$A$1' }], preserveNames: [] }
+      expect(() => applyDefinedNamesState(WORKBOOK, state), name).toThrow(DefinedNameError)
+    }
+    for (const name of ['Rate', '_x', 'Doanh_thu']) expect(isAllowedDefinedName(name)).toBe(true)
+  })
+})
 
 describe('applyDefinedNamesState', () => {
   it('rewrites modeled names, preserving built-ins and preserve-listed ones', () => {

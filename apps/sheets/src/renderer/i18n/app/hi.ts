@@ -680,6 +680,8 @@ export const hi = {
   appNamesNeedFile: 'पहले एक XLSX फ़ाइल खोलें — परिभाषित नाम फ़ाइल में सहेजे जाते हैं।',
   appNameGone: 'वह नाम अब मौजूद नहीं है।',
   appNameApplyFailed: 'नाम लागू नहीं किया जा सका।',
+  appNameInvalid:
+    'इस नाम की अनुमति नहीं है। इसे किसी अक्षर या अंडरस्कोर से शुरू होना चाहिए, इसमें स्पेस नहीं होना चाहिए और यह A1, R या C जैसे सेल की तरह नहीं दिखना चाहिए।',
   appNamesUpdated: 'परिभाषित नाम अद्यतन किए गए — {saveKeys} से सहेजें।',
   appLinkInternal: 'लिंक कार्यपुस्तिका के भीतर इंगित करता है: {location}',
   appLinkSheetNotFound: 'शीट "{name}" नहीं मिली।',

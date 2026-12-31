@@ -661,6 +661,8 @@ export const en = {
   appNamesNeedFile: 'Open an XLSX file first — defined names save into the file.',
   appNameGone: 'That name no longer exists.',
   appNameApplyFailed: 'The name could not be applied.',
+  appNameInvalid:
+    'This name is not allowed. It must start with a letter or an underscore, have no spaces, and not look like a cell, such as A1, R or C.',
   appNamesUpdated: 'Defined names updated — save with {saveKeys}.',
   appLinkInternal: 'Link points inside the workbook: {location}',
   appLinkSheetNotFound: 'Sheet "{name}" was not found.',
