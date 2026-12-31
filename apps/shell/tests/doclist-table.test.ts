@@ -401,8 +401,8 @@ describe('DocList: the shared Documents table (UNI-2047 A2a)', () => {
       )
       expect(tip('note')).toContain('Chủ sở hữu')
       expect(icon('note')).not.toBeNull()
-      // no share scope is never guessed: a private row, and no level without one
-      expect([pill('report'), kind('report')]).toEqual(['Riêng tư', 'restricted'])
+      // no share scope: who else sees it is not known (web), and no level without one
+      expect([pill('report'), kind('report')]).toEqual(['Được chia sẻ', 'shared'])
       expect(tip('report')).not.toContain('Bạn:')
       expect(icon('report')).not.toBeNull()
       expect(host.querySelector('.dh-level-sub')).toBeNull()

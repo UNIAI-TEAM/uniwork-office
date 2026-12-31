@@ -2,90 +2,6 @@
   "access": {
     "cases": [
       {
-        "label": "private, nobody else, view",
-        "my_level": "view",
-        "pill": "restricted",
-        "pill_text": {
-          "en": "Private",
-          "vi": "Riêng tư"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": false,
-          "public_link": false,
-          "users": 0,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "You: View",
-          "vi": "Bạn: Xem"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "label": "private, comment",
-        "my_level": "comment",
-        "pill": "restricted",
-        "pill_text": {
-          "en": "Private",
-          "vi": "Riêng tư"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": false,
-          "public_link": false,
-          "users": 0,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "You: Comment",
-          "vi": "Bạn: Bình luận"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "label": "private, edit",
-        "my_level": "edit",
-        "pill": "restricted",
-        "pill_text": {
-          "en": "Private",
-          "vi": "Riêng tư"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": false,
-          "public_link": false,
-          "users": 0,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "You: Edit",
-          "vi": "Bạn: Sửa"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "label": "private, manage",
-        "my_level": "manage",
-        "pill": "restricted",
-        "pill_text": {
-          "en": "Private",
-          "vi": "Riêng tư"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": false,
-          "public_link": false,
-          "users": 0,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "You: Manage",
-          "vi": "Bạn: Quản lý"
-        },
-        "visibility": "restricted"
-      },
-      {
         "label": "the app's own private visibility",
         "my_level": "manage",
         "pill": "restricted",
@@ -107,230 +23,19 @@
         "visibility": "private"
       },
       {
-        "label": "workspace visibility",
-        "my_level": "view",
-        "pill": "workspace",
-        "pill_text": {
-          "en": "Workspace",
-          "vi": "Workspace"
-        },
-        "share_scope": {
-          "home_workspace": true,
-          "organization": false,
-          "public_link": false,
-          "users": 0,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "You: View",
-          "vi": "Bạn: Xem"
-        },
-        "visibility": "workspace"
-      },
-      {
-        "label": "shared with people",
-        "my_level": "comment",
-        "pill": "people",
-        "pill_text": {
-          "en": "2 people",
-          "vi": "2 người"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": false,
-          "public_link": false,
-          "users": 2,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "You: Comment",
-          "vi": "Bạn: Bình luận"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "label": "shared with another workspace",
-        "my_level": "view",
-        "pill": "workspaces",
-        "pill_text": {
-          "en": "1 workspace",
-          "vi": "1 workspace"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": false,
-          "public_link": false,
-          "users": 0,
-          "workspaces": 1
-        },
-        "sub": {
-          "en": "You: View",
-          "vi": "Bạn: Xem"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "label": "shared with the organization",
-        "my_level": "view",
-        "pill": "organization",
-        "pill_text": {
-          "en": "Whole organization",
-          "vi": "Cả tổ chức"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": true,
-          "public_link": false,
-          "users": 0,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "You: View",
-          "vi": "Bạn: Xem"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "label": "a live public link alone is shared",
+        "label": "private visibility without a scope is known private",
         "my_level": "manage",
-        "pill": "link",
-        "pill_text": {
-          "en": "Public link",
-          "vi": "Liên kết công khai"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": false,
-          "public_link": true,
-          "users": 0,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "You: Manage",
-          "vi": "Bạn: Quản lý"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "label": "people and a link",
-        "my_level": "edit",
-        "pill": "people",
-        "pill_text": {
-          "en": "1 person, public link",
-          "vi": "1 người, liên kết công khai"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": false,
-          "public_link": true,
-          "users": 1,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "You: Edit",
-          "vi": "Bạn: Sửa"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "is_owner": true,
-        "label": "owner replaces the level line",
-        "my_level": "manage",
-        "pill": "restricted",
-        "pill_text": {
-          "en": "Private",
-          "vi": "Riêng tư"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": false,
-          "public_link": false,
-          "users": 0,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "Owner",
-          "vi": "Chủ sở hữu"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "is_owner": true,
-        "label": "owner of a shared document",
-        "my_level": "manage",
-        "pill": "people",
-        "pill_text": {
-          "en": "1 person",
-          "vi": "1 người"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": false,
-          "public_link": false,
-          "users": 1,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "Owner",
-          "vi": "Chủ sở hữu"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "is_owner": true,
-        "label": "owner of a workspace document",
-        "my_level": "manage",
-        "pill": "workspace",
-        "pill_text": {
-          "en": "Workspace",
-          "vi": "Workspace"
-        },
-        "share_scope": {
-          "home_workspace": true,
-          "organization": false,
-          "public_link": false,
-          "users": 0,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "Owner",
-          "vi": "Chủ sở hữu"
-        },
-        "visibility": "workspace"
-      },
-      {
-        "is_owner": false,
-        "label": "is_owner false shows the level",
-        "my_level": "edit",
-        "pill": "restricted",
-        "pill_text": {
-          "en": "Private",
-          "vi": "Riêng tư"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": false,
-          "public_link": false,
-          "users": 0,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "You: Edit",
-          "vi": "Bạn: Sửa"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "label": "no level and no scope",
-        "my_level": null,
         "pill": "restricted",
         "pill_text": {
           "en": "Private",
           "vi": "Riêng tư"
         },
         "share_scope": null,
-        "sub": null,
-        "visibility": "restricted"
+        "sub": {
+          "en": "You: Manage",
+          "vi": "Bạn: Quản lý"
+        },
+        "visibility": "private"
       },
       {
         "label": "a level this client does not know",
@@ -345,12 +50,28 @@
         "visibility": "workspace"
       },
       {
-        "label": "missing visibility and scope is never guessed",
+        "admin_scope": true,
+        "label": "administrator with a level keeps it",
         "my_level": "view",
-        "pill": "restricted",
+        "pill": "shared",
         "pill_text": {
-          "en": "Private",
-          "vi": "Riêng tư"
+          "en": "Shared",
+          "vi": "Được chia sẻ"
+        },
+        "share_scope": null,
+        "sub": {
+          "en": "You: View",
+          "vi": "Bạn: Xem"
+        },
+        "visibility": "restricted"
+      },
+      {
+        "label": "missing visibility and scope: not known",
+        "my_level": "view",
+        "pill": "shared",
+        "pill_text": {
+          "en": "Shared",
+          "vi": "Được chia sẻ"
         },
         "share_scope": null,
         "sub": {
@@ -360,246 +81,25 @@
         "visibility": null
       },
       {
-        "admin_scope": true,
-        "label": "administrator without a level reads manage",
-        "my_level": null,
+        "label": "the comment level in the web’s word",
+        "my_level": "comment",
         "pill": "restricted",
         "pill_text": {
           "en": "Private",
           "vi": "Riêng tư"
         },
-        "share_scope": null,
-        "sub": {
-          "en": "You: Manage",
-          "vi": "Bạn: Quản lý"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "admin_scope": true,
-        "label": "administrator with a level keeps it",
-        "my_level": "view",
-        "pill": "restricted",
-        "pill_text": {
-          "en": "Private",
-          "vi": "Riêng tư"
-        },
-        "share_scope": null,
-        "sub": {
-          "en": "You: View",
-          "vi": "Bạn: Xem"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "label": "two other workspaces alone",
-        "my_level": "edit",
-        "pill": "workspaces",
-        "pill_text": {
-          "en": "2 workspaces",
-          "vi": "2 workspace"
-        },
         "share_scope": {
           "home_workspace": false,
           "organization": false,
           "public_link": false,
           "users": 0,
-          "workspaces": 2
-        },
-        "sub": {
-          "en": "You: Edit",
-          "vi": "Bạn: Sửa"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "label": "one person and one workspace",
-        "my_level": "edit",
-        "pill": "workspaces",
-        "pill_text": {
-          "en": "1 workspace, 1 person",
-          "vi": "1 workspace, 1 người"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": false,
-          "public_link": false,
-          "users": 1,
-          "workspaces": 1
-        },
-        "sub": {
-          "en": "You: Edit",
-          "vi": "Bạn: Sửa"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "label": "people and the organization",
-        "my_level": "edit",
-        "pill": "organization",
-        "pill_text": {
-          "en": "Whole organization",
-          "vi": "Cả tổ chức"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": true,
-          "public_link": false,
-          "users": 3,
           "workspaces": 0
         },
         "sub": {
-          "en": "You: Edit",
-          "vi": "Bạn: Sửa"
+          "en": "You: Comment",
+          "vi": "Bạn: Nhận xét"
         },
         "visibility": "restricted"
-      },
-      {
-        "label": "the organization covers the workspaces",
-        "my_level": "edit",
-        "pill": "organization",
-        "pill_text": {
-          "en": "Whole organization",
-          "vi": "Cả tổ chức"
-        },
-        "share_scope": {
-          "home_workspace": true,
-          "organization": true,
-          "public_link": false,
-          "users": 0,
-          "workspaces": 2
-        },
-        "sub": {
-          "en": "You: Edit",
-          "vi": "Bạn: Sửa"
-        },
-        "visibility": "workspace"
-      },
-      {
-        "label": "home workspace and one person",
-        "my_level": "edit",
-        "pill": "workspace",
-        "pill_text": {
-          "en": "Workspace, 1 person",
-          "vi": "Workspace, 1 người"
-        },
-        "share_scope": {
-          "home_workspace": true,
-          "organization": false,
-          "public_link": false,
-          "users": 1,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "You: Edit",
-          "vi": "Bạn: Sửa"
-        },
-        "visibility": "workspace"
-      },
-      {
-        "label": "home workspace and one other",
-        "my_level": "edit",
-        "pill": "workspace",
-        "pill_text": {
-          "en": "Workspace, 1 other workspace",
-          "vi": "Workspace, 1 workspace khác"
-        },
-        "share_scope": {
-          "home_workspace": true,
-          "organization": false,
-          "public_link": false,
-          "users": 0,
-          "workspaces": 1
-        },
-        "sub": {
-          "en": "You: Edit",
-          "vi": "Bạn: Sửa"
-        },
-        "visibility": "workspace"
-      },
-      {
-        "label": "home, others and people",
-        "my_level": "edit",
-        "pill": "workspace",
-        "pill_text": {
-          "en": "Workspace, 2 other workspaces, 4 people",
-          "vi": "Workspace, 2 workspace khác, 4 người"
-        },
-        "share_scope": {
-          "home_workspace": true,
-          "organization": false,
-          "public_link": false,
-          "users": 4,
-          "workspaces": 2
-        },
-        "sub": {
-          "en": "You: Edit",
-          "vi": "Bạn: Sửa"
-        },
-        "visibility": "workspace"
-      },
-      {
-        "label": "public link and people",
-        "my_level": "edit",
-        "pill": "people",
-        "pill_text": {
-          "en": "2 people, public link",
-          "vi": "2 người, liên kết công khai"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": false,
-          "public_link": true,
-          "users": 2,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "You: Edit",
-          "vi": "Bạn: Sửa"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "label": "public link and the organization",
-        "my_level": "edit",
-        "pill": "organization",
-        "pill_text": {
-          "en": "Whole organization, public link",
-          "vi": "Cả tổ chức, liên kết công khai"
-        },
-        "share_scope": {
-          "home_workspace": false,
-          "organization": true,
-          "public_link": true,
-          "users": 0,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "You: Edit",
-          "vi": "Bạn: Sửa"
-        },
-        "visibility": "restricted"
-      },
-      {
-        "label": "public link and the home workspace",
-        "my_level": "edit",
-        "pill": "workspace",
-        "pill_text": {
-          "en": "Workspace, public link",
-          "vi": "Workspace, liên kết công khai"
-        },
-        "share_scope": {
-          "home_workspace": true,
-          "organization": false,
-          "public_link": true,
-          "users": 0,
-          "workspaces": 0
-        },
-        "sub": {
-          "en": "You: Edit",
-          "vi": "Bạn: Sửa"
-        },
-        "visibility": "workspace"
       }
     ]
   },
@@ -682,132 +182,287 @@
   "columns": {
     "cases": [
       {
-        "columns": ["select", "name", "access", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "access",
+          "updated",
+          "actions"
+        ],
         "screen": "workspace",
         "width": 1400
       },
       {
-        "columns": ["select", "name", "access", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "access",
+          "updated",
+          "actions"
+        ],
         "screen": "workspace",
         "width": 870
       },
       {
-        "columns": ["select", "name", "access", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "access",
+          "updated",
+          "actions"
+        ],
         "screen": "workspace",
         "width": 656
       },
       {
-        "columns": ["select", "name", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "updated",
+          "actions"
+        ],
         "screen": "workspace",
         "width": 655
       },
       {
-        "columns": ["select", "name", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "updated",
+          "actions"
+        ],
         "screen": "workspace",
         "width": 300
       },
       {
-        "columns": ["select", "name", "activity", "access", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "activity",
+          "access",
+          "updated",
+          "actions"
+        ],
         "screen": "recent",
         "width": 1200
       },
       {
-        "columns": ["select", "name", "activity", "access", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "activity",
+          "access",
+          "updated",
+          "actions"
+        ],
         "screen": "recent",
         "width": 784
       },
       {
-        "columns": ["select", "name", "activity", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "activity",
+          "updated",
+          "actions"
+        ],
         "screen": "recent",
         "width": 783
       },
       {
-        "columns": ["select", "name", "starred", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "starred",
+          "updated",
+          "actions"
+        ],
         "screen": "starred",
         "width": 700
       },
       {
-        "columns": ["select", "name", "shared", "access", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "shared",
+          "access",
+          "updated",
+          "actions"
+        ],
         "screen": "shared",
         "width": 1200
       },
       {
-        "columns": ["select", "name", "shared_with", "access", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "shared_with",
+          "access",
+          "updated",
+          "actions"
+        ],
         "screen": "shared-by-me",
         "width": 900
       },
       {
-        "columns": ["select", "name", "shelved", "access", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "shelved",
+          "access",
+          "updated",
+          "actions"
+        ],
         "screen": "shelved",
         "width": 1300
       },
       {
-        "columns": ["select", "name", "shelved", "access", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "shelved",
+          "access",
+          "updated",
+          "actions"
+        ],
         "screen": "shelved",
         "width": 880
       },
       {
-        "columns": ["select", "name", "shelved", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "shelved",
+          "updated",
+          "actions"
+        ],
         "screen": "shelved",
         "width": 879
       },
       {
-        "columns": ["select", "name", "deleted", "access", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "deleted",
+          "access",
+          "updated",
+          "actions"
+        ],
         "screen": "trash",
         "width": 1200
       },
       {
-        "columns": ["select", "name", "deleted", "access", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "deleted",
+          "access",
+          "updated",
+          "actions"
+        ],
         "screen": "trash",
         "width": 928
       },
       {
-        "columns": ["select", "name", "deleted", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "deleted",
+          "updated",
+          "actions"
+        ],
         "screen": "trash",
         "width": 927
       },
       {
-        "columns": ["name", "editor", "updated", "size", "actions"],
+        "columns": [
+          "name",
+          "editor",
+          "updated",
+          "size",
+          "actions"
+        ],
         "screen": "elsewhere",
         "width": 1400
       },
       {
-        "columns": ["name", "editor", "updated", "size", "actions"],
+        "columns": [
+          "name",
+          "editor",
+          "updated",
+          "size",
+          "actions"
+        ],
         "screen": "elsewhere",
         "width": 608
       },
       {
-        "columns": ["name", "editor", "updated", "actions"],
+        "columns": [
+          "name",
+          "editor",
+          "updated",
+          "actions"
+        ],
         "screen": "elsewhere",
         "width": 607
       },
       {
-        "columns": ["name", "editor", "updated", "actions"],
+        "columns": [
+          "name",
+          "editor",
+          "updated",
+          "actions"
+        ],
         "screen": "elsewhere",
         "width": 512
       },
       {
-        "columns": ["name", "updated", "actions"],
+        "columns": [
+          "name",
+          "updated",
+          "actions"
+        ],
         "screen": "elsewhere",
         "width": 511
       },
       {
-        "columns": ["name", "updated", "actions"],
+        "columns": [
+          "name",
+          "updated",
+          "actions"
+        ],
         "screen": "elsewhere",
         "width": 300
       },
       {
-        "columns": ["select", "name", "updated", "size", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "updated",
+          "size",
+          "actions"
+        ],
         "screen": "device",
         "width": 1200
       },
       {
-        "columns": ["select", "name", "updated", "size", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "updated",
+          "size",
+          "actions"
+        ],
         "screen": "device",
         "width": 640
       },
       {
-        "columns": ["select", "name", "updated", "actions"],
+        "columns": [
+          "select",
+          "name",
+          "updated",
+          "actions"
+        ],
         "screen": "device",
         "width": 639
       }

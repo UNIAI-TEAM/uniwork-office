@@ -75,7 +75,7 @@ describe('uniwork doclist string shard', () => {
     expect(vi.dlAccessYou).toBe('Bạn: {level}')
     expect([vi.dlLevelView, vi.dlLevelComment, vi.dlLevelEdit, vi.dlLevelManage]).toEqual([
       'Xem',
-      'Bình luận',
+      'Nhận xét',
       'Sửa',
       'Quản lý',
     ])

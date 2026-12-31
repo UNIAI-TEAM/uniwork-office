@@ -369,8 +369,8 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     const visBadges = Array.from(host.querySelectorAll('.dh-vis-badge')).map((el) =>
       el.textContent?.trim(),
     )
-    // a row with neither visibility nor share scope is never guessed shared: it reads Riêng tư
-    expect(visBadges).toEqual(['Riêng tư', 'Workspace', 'Riêng tư'])
+    // a row with neither visibility nor share scope: who else sees it is not known (web)
+    expect(visBadges).toEqual(['Riêng tư', 'Workspace', 'Được chia sẻ'])
     // my level is not a line in the cell: it is on the name
     const tips = Array.from(host.querySelectorAll('.dh-doc-row .dh-doc-open')).map((el) =>
       el.getAttribute('title')!,
@@ -557,7 +557,7 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     expect(api.uniworkListSharedByMe.mock.calls.at(-1)![0]).not.toHaveProperty('updatedBy')
     expect(host.textContent).toContain('Bản thảo hợp đồng.docx')
     expect(host.querySelector('.dh-vis-badge')?.textContent?.trim()).toBe('3 người')
-    expect(host.querySelector('.dh-doc-open')?.getAttribute('title')).toContain('Bạn: Bình luận')
+    expect(host.querySelector('.dh-doc-open')?.getAttribute('title')).toContain('Bạn: Nhận xét')
 
     // If shared-with-me is empty while filters are active from another sub-view, it shows uhEmptySharedWithMe (not uhEmptyFiltered)
     api.uniworkListSharedWithMe.mockResolvedValueOnce(ok({ documents: [], nextCursor: null }))
@@ -2325,11 +2325,13 @@ describe('DH1-W2 DocumentsHome UI + VS01 SaveDialog polish', () => {
     })
   })
 
-  it('UNI-2047: a row without share_scope reads Riêng tư (never guessed shared) and keeps the level (vi)', async () => {
+  it('a row without share_scope reads Được chia sẻ (not known, as the web) and keeps the level (vi)', async () => {
     rootItems = [scopedDoc('no-scope', undefined)]
     await mountHome('vi')
     const row = host.querySelector('.dh-doc-row[data-doc-id="no-scope"]')!
-    expect(row.querySelector('.dh-cell-access .dh-vis-badge')?.textContent?.trim()).toBe('Riêng tư')
+    expect(row.querySelector('.dh-cell-access .dh-vis-badge')?.textContent?.trim()).toBe(
+      'Được chia sẻ',
+    )
     expect(row.querySelector('.dh-doc-open')?.getAttribute('title')).toContain('Bạn: Sửa')
   })
 

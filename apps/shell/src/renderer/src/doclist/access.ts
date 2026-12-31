@@ -19,8 +19,6 @@ export interface ShareScopeInput {
 export interface AccessInput {
   visibility?: 'private' | 'workspace' | 'restricted' | null
   shareScope?: ShareScopeInput | null
-  /** set on a row that was shared with the viewer */
-  shared?: object | null
   /** from the server; absent reads as false, so the level line shows */
   isOwner?: boolean | null
   myLevel?: string | null
@@ -46,18 +44,25 @@ const counted = (kind: AccessKind, one: DocListKey, other: DocListKey, count: nu
 
 /**
  * Everybody who sees the document, widest first. The whole organization covers the
- * workspaces and the people; a public link is always said, and last. A scope that did not
- * come is never guessed: Được chia sẻ only on a row that says it was shared, else Riêng tư.
+ * workspaces and the people; a public link is always said, and last. A known scope with no
+ * part is private. Without a scope the client does not know who else sees it: the workspace
+ * `visibility` names, or the app's own `private`, else Được chia sẻ (the web's docWhoSees).
  */
-function accessParts(doc: Pick<AccessInput, 'visibility' | 'shareScope' | 'shared'>): AccessPart[] {
+function accessParts(doc: Pick<AccessInput, 'visibility' | 'shareScope'>): AccessPart[] {
   const s = doc.shareScope
+  if (!s) {
+    if (doc.visibility === 'workspace') return [{ kind: 'workspace', key: 'dlAccessWorkspace' }]
+    return doc.visibility === 'private'
+      ? [{ kind: 'restricted', key: 'dlAccessRestricted' }]
+      : [{ kind: 'shared', key: 'dlAccessShared' }]
+  }
   const parts: AccessPart[] = []
-  if (s?.organization) {
+  if (s.organization) {
     parts.push({ kind: 'organization', key: 'dlAccessOrganization' })
   } else {
-    const home = doc.visibility === 'workspace' || s?.homeWorkspace === true
+    const home = doc.visibility === 'workspace' || s.homeWorkspace
     if (home) parts.push({ kind: 'workspace', key: 'dlAccessWorkspace' })
-    if (s && s.workspaces > 0) {
+    if (s.workspaces > 0) {
       parts.push(
         home
           ? counted(
@@ -69,20 +74,17 @@ function accessParts(doc: Pick<AccessInput, 'visibility' | 'shareScope' | 'share
           : counted('workspaces', 'dlAccessWorkspacesOne', 'dlAccessWorkspacesOther', s.workspaces),
       )
     }
-    if (s && s.users > 0) {
+    if (s.users > 0) {
       parts.push(counted('people', 'dlAccessPeopleOne', 'dlAccessPeopleOther', s.users))
     }
   }
-  if (s?.publicLink) parts.push({ kind: 'link', key: 'dlAccessPublicLink' })
-  if (parts.length > 0) return parts
-  return !s && doc.shared
-    ? [{ kind: 'shared', key: 'dlAccessShared' }]
-    : [{ kind: 'restricted', key: 'dlAccessRestricted' }]
+  if (s.publicLink) parts.push({ kind: 'link', key: 'dlAccessPublicLink' })
+  return parts.length > 0 ? parts : [{ kind: 'restricted', key: 'dlAccessRestricted' }]
 }
 
 /** the "Ai thấy" cell: its icon's kind and its whole text */
 export function accessLabel(
-  doc: Pick<AccessInput, 'visibility' | 'shareScope' | 'shared'>,
+  doc: Pick<AccessInput, 'visibility' | 'shareScope'>,
   t: DocListT,
   locale?: string,
 ): { kind: AccessKind; text: string } {

@@ -9,24 +9,26 @@ import { columnsFor, type DocListScreen } from '../src/renderer/src/doclist/colu
 import { docListText } from '../src/renderer/src/doclist/text'
 import { uniworkDocListStrings } from '../src/renderer/src/i18n/strings-uniwork-doclist'
 import { uniworkDocumentStrings } from '../src/renderer/src/i18n/strings-uniwork-documents'
+import { uniworkShareStrings } from '../src/renderer/src/i18n/strings-uniwork-share'
 
 /**
  * The shared test vectors: inputs and the strings every Documents list must
  * produce, in vi and en. `doclist-vectors.json` is the web's file, copied
- * byte for byte (shared vectors commit f1e04f17, see the blob hash below); its
+ * byte for byte (web commit 0b17cc315e); its
  * git blob hash is pinned below, so a drifting copy fails here. Never edit it
  * in this repo: change the web file, copy it again, change the hash.
  * `doclist-app-vectors.json` holds the app-only cases (column ladder by width,
  * extra day/week edges) in the same shape. Dates are local wall-clock strings
  * without an offset, so the cases hold in any time zone.
- * UNI-3045: the "Ai thấy" words changed (everybody who sees the document); their table is in the
- * app file until the web's file carries it, and from the web copy only the level line is read.
+ * UNI-3045: "Ai thấy" (everybody who sees the document) has its own table in the web file,
+ * `who_sees`; the web's `access` cases are read for the level line only, and the app file's for
+ * the label too (what only the app's rows can be).
  */
 
 const DIR = join(__dirname, '../src/renderer/src/doclist')
 const WEB_FILE = join(DIR, 'doclist-vectors.json')
 const APP_FILE = join(DIR, 'doclist-app-vectors.json')
-const WEB_BLOB_SHA1 = 'f1e04f17212006d8cdc72a74d3a15a2ada22b5e4'
+const WEB_BLOB_SHA1 = '8403edb1d687a3c64cd985baa49a64a5d85b7932'
 
 const webBytes = readFileSync(WEB_FILE)
 
@@ -36,6 +38,7 @@ interface Pair {
 }
 interface Vectors {
   access?: { cases: AccessCase[] }
+  who_sees?: { cases: WhoSeesCase[] }
   bytes?: { cases: (Pair & { label: string; bytes: number | null })[] }
   columns?: { cases: { screen: string; width: number; columns: string[] }[] }
   dates?: { now: string; cases: (Pair & { at: string | null; now?: string })[] }
@@ -54,6 +57,14 @@ interface Vectors {
     })[]
   }
   i18n_keys?: string[]
+}
+interface WhoSeesCase {
+  label: string
+  visibility: AccessCase['visibility']
+  share_scope: AccessCase['share_scope']
+  /** the first part, which gives the icon */
+  kind: AccessCase['pill']
+  text: { vi: string; en: string }
 }
 interface AccessCase {
   label: string
@@ -81,6 +92,16 @@ const FILES: [string, Vectors][] = [
 ]
 const LOCALES = ['vi', 'en'] as const
 const at = (local: string) => new Date(local)
+const rowScope = (scope: AccessCase['share_scope']) =>
+  scope
+    ? {
+        homeWorkspace: scope.home_workspace,
+        users: scope.users,
+        workspaces: scope.workspaces,
+        organization: scope.organization,
+        publicLink: scope.public_link,
+      }
+    : null
 
 describe('doclist-vectors.json is the web file, byte for byte', () => {
   it('has the pinned git blob hash', () => {
@@ -91,20 +112,9 @@ describe('doclist-vectors.json is the web file, byte for byte', () => {
     expect(blob).toBe(WEB_BLOB_SHA1)
   })
 
-  it('is sorted-key, 2-space JSON with a trailing newline', () => {
+  it('is 2-space JSON with a trailing newline', () => {
     const text = webBytes.toString('utf8')
-    expect(text.endsWith('}\n')).toBe(true)
-    const sorted = (value: unknown): unknown =>
-      Array.isArray(value)
-        ? value.map(sorted)
-        : value && typeof value === 'object'
-          ? Object.fromEntries(
-              Object.entries(value)
-                .sort(([a], [b]) => (a < b ? -1 : 1))
-                .map(([k, v]) => [k, sorted(v)]),
-            )
-          : value
-    expect(JSON.stringify(sorted(JSON.parse(text)), null, 2) + '\n').toBe(text)
+    expect(JSON.stringify(JSON.parse(text), null, 2) + '\n').toBe(text)
   })
 })
 
@@ -120,18 +130,9 @@ describe.each(FILES)('vectors from %s', (file, vectors) => {
 
   it.each(vectors.access?.cases ?? [])('access $label', (c) => {
     const webCopy = file === FILES[0]![0]
-    const scope = c.share_scope
     const doc = {
       visibility: c.visibility,
-      shareScope: scope
-        ? {
-            homeWorkspace: scope.home_workspace,
-            users: scope.users,
-            workspaces: scope.workspaces,
-            organization: scope.organization,
-            publicLink: scope.public_link,
-          }
-        : null,
+      shareScope: rowScope(c.share_scope),
       myLevel: c.my_level,
       isOwner: c.is_owner,
       adminScope: c.admin_scope,
@@ -142,6 +143,16 @@ describe.each(FILES)('vectors from %s', (file, vectors) => {
         expect(accessLabel(doc, t, locale)).toEqual({ kind: c.pill, text: c.pill_text[locale] })
       }
       expect(levelLine(doc, t)).toBe(c.sub ? c.sub[locale] : null)
+    }
+  })
+
+  it.each(vectors.who_sees?.cases ?? [])('who sees: $label', (c) => {
+    const doc = { visibility: c.visibility, shareScope: rowScope(c.share_scope) }
+    for (const locale of LOCALES) {
+      expect(accessLabel(doc, docListText(locale), locale)).toEqual({
+        kind: c.kind,
+        text: c.text[locale],
+      })
     }
   })
 
@@ -178,6 +189,8 @@ describe.each(FILES)('vectors from %s', (file, vectors) => {
 /** web documents.list.* key -> the app's dl* key; every web key has exactly one */
 const WEB_TO_APP_KEYS: Record<string, string> = {
   'documents.list.access.level.comment': 'dlLevelComment',
+  'documents.list.access.link': 'dlAccessPublicLink',
+  'documents.list.access.organization': 'dlAccessOrganization',
   'documents.list.access.level.edit': 'dlLevelEdit',
   'documents.list.access.level.manage': 'dlLevelManage',
   'documents.list.access.level.view': 'dlLevelView',
@@ -219,8 +232,6 @@ const WEB_TO_APP_KEYS: Record<string, string> = {
   'documents.list.column.editor': 'dlColEditor',
   'documents.list.column.name': 'dlColName',
   'documents.list.column.select': 'dlColSelect',
-  'documents.list.column.size': 'dlColSize',
-  'documents.list.column.updated': 'dlColUpdated',
   'documents.list.date.yesterday': 'dlDateYesterday',
   'documents.list.days_left_one': 'dlDaysLeftOne',
   'documents.list.days_left_other': 'dlDaysLeftOther',
@@ -261,6 +272,34 @@ const WEB_TO_APP_ERROR_KEYS: Record<string, string> = {
   'documents.list.bulk.error.too_large': 'uwErrTooLarge',
 }
 
+/** the bulk Share dialog: its words live in the Share shard */
+const WEB_TO_APP_SHARE_KEYS: Record<string, string> = Object.fromEntries(
+  (
+    [
+      ['done.share', 'shrBulkDone'],
+      ['error.not_shareable', 'shrBulkErrNotShareable'],
+      ['share.applies_to_one', 'shrBulkAppliesToOne'],
+      ['share.applies_to_other', 'shrBulkAppliesToOther'],
+      ['share.close', 'shrBulkClose'],
+      ['share.copy_all', 'shrBulkCopyAll'],
+      ['share.keep', 'shrBulkKeep'],
+      ['share.link_create', 'shrBulkLinkCreate'],
+      ['share.link_keep', 'shrBulkLinkKeep'],
+      ['share.link_label', 'shrBulkLinkLabel'],
+      ['share.link_revoke', 'shrBulkLinkRevoke'],
+      ['share.links_created', 'shrBulkLinksCreated'],
+      ['share.skipped_note_one', 'shrBulkSkippedOne'],
+      ['share.skipped_note_other', 'shrBulkSkippedOther'],
+      ['share.title_one', 'shrBulkTitleOne'],
+      ['share.title_other', 'shrBulkTitleOther'],
+      ['share.update_existing', 'shrBulkUpdateExisting'],
+      ['share.workspace_label', 'shrBulkWorkspaceLabel'],
+      ['share.workspace_level', 'shrBulkWorkspaceLevel'],
+      ['share.workspace_none', 'shrBulkWorkspaceNone'],
+    ] as const
+  ).map(([web, app]) => [`documents.list.bulk.${web}`, app]),
+)
+
 /**
  * web keys for features the app does not have yet (zip download,
  * share and move as bulk actions, per-row error lines). Listed on purpose:
@@ -276,6 +315,8 @@ const NOT_IN_THE_APP_YET = [
   'documents.list.bulk.error.folder_too_large',
   'documents.list.bulk.error.not_a_file',
   'documents.list.bulk.error.not_verifiable',
+  'documents.list.bulk.error.process_case_move_choice',
+  'documents.list.bulk.error.zip_limit',
   'documents.list.bulk.error_line',
   'documents.list.bulk.more_one',
   'documents.list.bulk.more_other',
@@ -291,7 +332,7 @@ const NOT_IN_THE_APP_YET = [
 
 describe('documents.list.* keys map onto the app strings', () => {
   const webKeys = FILES[0]![1].i18n_keys ?? []
-  const mapped = { ...WEB_TO_APP_KEYS, ...WEB_TO_APP_ERROR_KEYS }
+  const mapped = { ...WEB_TO_APP_KEYS, ...WEB_TO_APP_ERROR_KEYS, ...WEB_TO_APP_SHARE_KEYS }
 
   it('accounts for every web key exactly once: mapped or listed as not in the app yet', () => {
     expect([...Object.keys(mapped), ...NOT_IN_THE_APP_YET].sort()).toEqual([...webKeys].sort())
@@ -305,6 +346,11 @@ describe('documents.list.* keys map onto the app strings', () => {
   it('every mapped dl* key exists in the zh key set', () => {
     const keys = new Set(Object.keys(uniworkDocListStrings.zh))
     expect(Object.values(WEB_TO_APP_KEYS).filter((k) => !keys.has(k))).toEqual([])
+  })
+
+  it('every mapped share key exists in the Share zh key set', () => {
+    const keys = new Set(Object.keys(uniworkShareStrings.zh))
+    expect(Object.values(WEB_TO_APP_SHARE_KEYS).filter((k) => !keys.has(k))).toEqual([])
   })
 
   it('every mapped error key exists in the Documents zh key set', () => {

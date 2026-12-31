@@ -33,7 +33,7 @@ export const vi = {
   dlAccessOwner: 'Chủ sở hữu',
   dlAccessYou: 'Bạn: {level}',
   dlLevelView: 'Xem',
-  dlLevelComment: 'Bình luận',
+  dlLevelComment: 'Nhận xét',
   dlLevelEdit: 'Sửa',
   dlLevelManage: 'Quản lý',
   dlGroupToday: 'Hôm nay',

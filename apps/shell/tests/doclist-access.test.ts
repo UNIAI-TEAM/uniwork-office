@@ -25,16 +25,15 @@ describe('accessLabel', () => {
     expect(accessLabel(doc, en, 'en').text).toBe('Private')
   })
 
-  it('a row with no share scope is never guessed shared', () => {
-    expect(accessLabel({ visibility: 'restricted' }, vi).kind).toBe('restricted')
-    expect(accessLabel({}, vi).kind).toBe('restricted')
+  it('without a share scope the client does not know: Được chia sẻ, never Riêng tư', () => {
+    for (const doc of [{ visibility: 'restricted' as const }, {}]) {
+      expect(accessLabel(doc, vi, 'vi')).toEqual({ kind: 'shared', text: 'Được chia sẻ' })
+    }
     expect(accessLabel({ visibility: 'workspace' }, vi).text).toBe('Workspace')
   })
 
-  it('Được chia sẻ only where the row says it was shared and no scope came with it', () => {
-    const shared = { at: '2026-10-01T00:00:00Z' }
-    expect(accessLabel({ shared }, vi, 'vi')).toEqual({ kind: 'shared', text: 'Được chia sẻ' })
-    expect(accessLabel({ shared, shareScope: scope({ users: 1 }) }, vi).text).toBe('1 người')
+  it('a row the app knows is private stays Riêng tư without a scope', () => {
+    expect(accessLabel({ visibility: 'private' }, vi).kind).toBe('restricted')
   })
 
   it('takes visibility or home_workspace for the home workspace', () => {
@@ -69,7 +68,7 @@ describe('levelLine', () => {
 
   it('shows the level when is_owner is false or absent', () => {
     expect(levelLine({ isOwner: false, myLevel: 'edit' }, en)).toBe('You: Edit')
-    expect(levelLine({ myLevel: 'comment' }, docListText('vi'))).toBe('Bạn: Bình luận')
+    expect(levelLine({ myLevel: 'comment' }, docListText('vi'))).toBe('Bạn: Nhận xét')
   })
 
   it('is null with neither, so the cell shows only the pill', () => {
