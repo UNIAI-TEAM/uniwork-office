@@ -1,15 +1,17 @@
 name: CI
 
-# Test gate for every PR and push: changed-file formatting, lint, typecheck across
-# all workspaces, and the full unit-test suite (engine packages and app tests; the
-# sheets suite also runs the Rust xlsx-sidecar tests). Packaging/signing is handled
-# by separate release automation — this workflow never builds installers.
+# A pull request into develop, and develop after a merge, run the `check` job alone:
+# changed-file formatting, the repository rules, lint and typecheck across all
+# workspaces. A pull request from develop into main also runs every test: `test` (the
+# unit suites, the Rust xlsx-sidecar tests with them), `web-e2e` and `e2e`. So does a
+# run started by hand, on any branch. Packaging/signing is handled by separate release
+# automation — this workflow never builds installers.
 
 on:
   push:
-    branches: [main, 'dev_*', 'release_*']
+    branches: [develop]
   pull_request:
-    branches: [main]
+    branches: [develop, main]
   workflow_dispatch:
 
 concurrency:
@@ -20,9 +22,9 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,18 +37,6 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: package-lock.json
-
-      - name: Setup Rust
-        # SHA-pinned (third-party action); the ref no longer selects the
-        # toolchain, so it is passed explicitly.
-        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch, 2026-07
-        with:
-          toolchain: stable
-
-      - name: Cache cargo (xlsx-sidecar)
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
-        with:
-          workspaces: apps/sheets/native/xlsx-engine
 
       # electron's postinstall downloads its binary from GitHub Releases on every
       # fresh install; a cache hit skips the download (and its 5xx flakes)
@@ -180,11 +170,10 @@ jobs:
         run: npm run test:rebrand
 
       # The release mirror tests skip without apt-ftparchive and the signing tools.
-      # xmllint is used later by the OOXML schema tests.
-      - name: Install release test tools and xmllint
+      - name: Install release test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends apt-utils dpkg gpg gpgv xz-utils libxml2-utils
+          sudo apt-get install -y --no-install-recommends apt-utils dpkg gpg gpgv xz-utils
 
       # Release helpers (installer URL map, packaged-output brand check); the
       # release workflow only runs on tags, so regressions surface here first.
@@ -271,6 +260,56 @@ jobs:
       - name: Typecheck (web frames)
         run: npm run typecheck:web
 
+  test:
+    # every test: a release (develop into main), or a run started by hand
+    if: github.event_name == 'workflow_dispatch' || github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Setup Rust
+        # SHA-pinned (third-party action); the ref no longer selects the
+        # toolchain, so it is passed explicitly.
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch, 2026-07
+        with:
+          toolchain: stable
+
+      - name: Cache cargo (xlsx-sidecar)
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          workspaces: apps/sheets/native/xlsx-engine
+
+      # electron's postinstall downloads its binary from GitHub Releases on every
+      # fresh install; a cache hit skips the download (and its 5xx flakes)
+      - name: Cache electron binaries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/electron
+          # own prefix: the build workflows' electron-* entries also hold
+          # ~/.cache/electron-builder, and a saved key is never updated
+          key: electron-bin-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: electron-bin-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: npm ci
+
+      # xmllint is used by the OOXML schema tests
+      - name: Install xmllint
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxml2-utils
+
       - name: Regenerate test fixtures
         run: npm run fixtures
 
@@ -309,6 +348,8 @@ jobs:
           npm run compat -w @genoffice/sheets
 
   web-e2e:
+    # every test: a release (develop into main), or a run started by hand
+    if: github.event_name == 'workflow_dispatch' || github.base_ref == 'main'
     # The browser proofs of the web module frames on production bundles: the html preview sandbox
     # (hostile scripts reach neither frame, host nor API), draft recovery, the slides presenter,
     # the web AI client, the all-module smoke and the Docs frame. WEB_E2E_REQUIRE_BUILD makes a
@@ -361,6 +402,8 @@ jobs:
           retention-days: 7
 
   e2e:
+    # every test: a release (develop into main), or a run started by hand
+    if: github.event_name == 'workflow_dispatch' || github.base_ref == 'main'
     # 22.04, not -latest: 24.04's AppArmor hardening blocks Electron renderer
     # spawn under xvfb even with --no-sandbox and the userns sysctl lifted
     runs-on: ubuntu-22.04
