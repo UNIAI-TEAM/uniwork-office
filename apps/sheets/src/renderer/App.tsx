@@ -523,6 +523,7 @@ import { installFormulaNullResultFix } from './formula-null-result'
 import { installNumberFormatFix } from './numfmt-fix'
 import { installNumberSeparators } from './number-separators-runtime'
 import { installDateFunctions } from './date-functions'
+import { installDefinedNameCacheFix } from './defined-name-cache'
 import { installIfsEmptySetFix } from './ifs-empty-set'
 import { installExcel365Aggregators } from './excel-365-aggregators'
 import { installExcel365Functions } from './excel-365-functions'
@@ -2939,6 +2940,8 @@ export function App({
     const ifsEmptySetDisposable = installIfsEmptySetFix(runtime)
     // TODAY is the local date, and EDATE stays within the month.
     const dateFunctionsDisposable = installDateFunctions(runtime)
+    // SUM(Costs) uses the new cells of Costs after a row was inserted there.
+    const definedNameCacheDisposable = installDefinedNameCacheFix(runtime)
     // GROUPBY/PIVOTBY with Excel's bare-function argument shape.
     const excel365AggregatorsDisposable = installExcel365Aggregators(runtime)
     const excel365Disposable = installExcel365Functions(runtime)
@@ -4655,6 +4658,7 @@ export function App({
       lookupVectorDisposable.dispose()
       ifsEmptySetDisposable.dispose()
       dateFunctionsDisposable.dispose()
+      definedNameCacheDisposable.dispose()
       excel365AggregatorsDisposable.dispose()
       excel365Disposable.dispose()
       localeCoercionDisposable.dispose()
