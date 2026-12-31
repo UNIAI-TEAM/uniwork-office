@@ -157,6 +157,50 @@ describe('GROUPBY and PIVOTBY', () => {
     // a GROUPBY total row over two row fields: the label cells past the first
     // are blanks a reader can touch without crashing
     expect(String(await calc('=INDEX(GROUPBY(A2:B4,C2:C4,SUM),4,2)'))).toBe('')
+    // sort numbers past the row fields name the values columns: -2 is the
+    // largest total first, as in Excel's own examples of both functions
+    const rows = 'A2:A6,C2:C6,SUM'
+    const fields = 'HSTACK(B2:B6,A2:A6),C2:C6,SUM'
+    const pivot = 'A2:A6,B2:B6,C2:C6,SUM'
+    const noNumber = 'A2:A6,IF(C2:C6=30,"x",C2:C6),AVERAGE'
+    expect(
+      await spill([
+        `GROUPBY(${rows},,,-2)`,
+        `GROUPBY(${rows},,,2)`,
+        'GROUPBY(A1:A6,C1:C6,SUM,3,0,-2)',
+        // equal totals keep the source order both ways
+        'GROUPBY(B2:B4,C2:C4,SUM,,0,-2)',
+        'GROUPBY(B2:B4,C2:C4,SUM,,0,2)',
+        // the second values column; a number past every column still sorts nothing
+        'GROUPBY(A2:A6,HSTACK(C2:C6,0-C2:C6),SUM,,0,3)',
+        `GROUPBY(${rows},,0,9)`,
+        // two row fields: Fruit (37) before Veg (35), though Carrot leads alone
+        `GROUPBY(${fields},,0,-3)`,
+        `GROUPBY(${fields},,0,3)`,
+        // a total that is an error comes last either way
+        `INDEX(GROUPBY(${noNumber},,0,-2),{1;5},1)`,
+        `INDEX(GROUPBY(${noNumber},,0,2),{1;5},1)`,
+        // PIVOTBY sorts each axis by its own totals
+        `PIVOTBY(${pivot},0,1,-2)`,
+        `INDEX(PIVOTBY(${pivot},0,1,1,1,-2),1,0)`,
+        `INDEX(PIVOTBY(${pivot},0,1,1,1,2),1,0)`,
+      ]),
+    ).toEqual([
+      'Carrot|30|Banana|20|Apple|10|Ambrosia|7|Durian|5|Total|72',
+      'Durian|5|Ambrosia|7|Apple|10|Banana|20|Carrot|30|Total|72',
+      'Product|Sales|Carrot|30|Banana|20|Apple|10|Ambrosia|7|Durian|5',
+      'Fruit|30|Veg|30',
+      'Fruit|30|Veg|30',
+      'Carrot|30|-30|Banana|20|-20|Apple|10|-10|Ambrosia|7|-7|Durian|5|-5',
+      'Apple|10|Banana|20|Carrot|30|Durian|5|Ambrosia|7',
+      'Fruit|Banana|20|Fruit|Apple|10|Fruit|Ambrosia|7|Veg|Carrot|30|Veg|Durian|5',
+      'Veg|Durian|5|Veg|Carrot|30|Fruit|Ambrosia|7|Fruit|Apple|10|Fruit|Banana|20',
+      'Banana|Carrot',
+      'Durian|Carrot',
+      '|Fruit|Veg|Total|Carrot||30|30|Banana|20||20|Apple|10||10|Ambrosia|7||7|Durian||5|5|Total|37|35|72',
+      '|Fruit|Veg|Total',
+      '|Veg|Fruit|Total',
+    ])
     // the workbook still calculates plainly afterwards
     expect(await calc('=SUM(GROUPBY(B2:B4,C2:C4,SUM,0,0,0,{TRUE;FALSE}))')).toBe('#VALUE!')
     expect(await calc('=SUM(PIVOTBY(A2:A4,B2:B4,C2:C4,SUM,0,0,0,0,0,{TRUE;FALSE}))')).toBe(
@@ -175,6 +219,8 @@ describe('GROUPBY and PIVOTBY', () => {
     expect(
       await spill([
         `GROUPBY(${region},PERCENTOF)`,
+        `GROUPBY(${region},PERCENTOF,,0,-2)`,
+        `GROUPBY(${region},PERCENTOF,,0,2)`,
         // without the 100 of East: 50 and 50 of 100
         `GROUPBY(${region},PERCENTOF,,,,{TRUE;FALSE;TRUE;TRUE})`,
         // the header row is no part of the whole
@@ -182,6 +228,7 @@ describe('GROUPBY and PIVOTBY', () => {
         // each values column has its own whole: 4 and 8
         'GROUPBY({"a";"b"},{3,2;1,6},PERCENTOF)',
         `GROUPBY(${twoFields},PERCENTOF)`,
+        `GROUPBY(${twoFields},PERCENTOF,,0,3)`,
         // a whole of 0
         'IFERROR(GROUPBY({"a";"b"},{1;-1},PERCENTOF),"error")',
         // text adds nothing
@@ -194,7 +241,10 @@ describe('GROUPBY and PIVOTBY', () => {
         `PIVOTBY(${quarters},,,,,,{TRUE;FALSE;FALSE;TRUE;FALSE;FALSE})`,
         // a combination without rows stays blank
         `PIVOTBY(${gap},,,,,,,1)`,
-        'PIVOTBY({"a";"b"},{"Q1";"Q1"},{1;3},PERCENTOF,,,-1,,,,1)',
+        // the sort goes by size also where every total is 1
+        `INDEX(PIVOTBY(${gap},,,,,-2,,0),1,0)`,
+        `INDEX(PIVOTBY(${gap},,,,,2,,0),1,0)`,
+        'PIVOTBY({"a";"b"},{"Q1";"Q1"},{1;3},PERCENTOF,,,-2,,,,1)',
         // the parent totals, and numbers that name nothing, are errors
         ...[3, 4, 5, -1, 0.5].map((to) => `IFERROR(PIVOTBY(${quarters},,,,,,,${to}),"error")`),
         // relative_to means nothing to a function of one argument
@@ -203,10 +253,13 @@ describe('GROUPBY and PIVOTBY', () => {
       ]),
     ).toEqual([
       'East|0.75|West|0.25|Total|1',
+      'East|0.75|West|0.25',
+      'West|0.25|East|0.75',
       'East|0.5|West|0.5|Total|1',
       'Region|Sales|East|0.75|West|0.25|Total|1',
       'a|0.75|0.25|b|0.25|0.75|Total|1|1',
       'E|x|0.5|E|y|0.25|W|x|0.25|Total||1',
+      'W|x|0.25|E|y|0.25|E|x|0.5',
       'a|error|b|error|Total|error',
       'a|0.75|b|0.25|c|0|Total|1',
       '|Q1|Q2|Q3|Total|N|0.75|0.25|0.25|0.5|S|0.25|0.75|0.75|0.5|Total|1|1|1|1',
@@ -215,6 +268,8 @@ describe('GROUPBY and PIVOTBY', () => {
       '|Q1|Q2|Q3|Total|N|0.375|0.0625|0.0625|0.5|S|0.125|0.1875|0.1875|0.5|Total|0.5|0.25|0.25|1',
       '|Q1|Total|N|0.75|0.75|S|0.25|0.25|Total|1|1',
       '|Q1|Q2|Total|N|1||1|S|0.5|0.5|1|Total|0.75|0.25|1',
+      '|Q1|Q2|Total',
+      '|Q2|Q1|Total',
       '|Q1|Total|b|1|1|a|1|1|Total|1|1',
       ...Array(5).fill('error'),
       '|Q1|Q2|Total|N|4||4|S||2|2|Total|4|2|6',
