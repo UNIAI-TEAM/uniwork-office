@@ -132,6 +132,7 @@ import {
 import { FormulaExecutedStateType } from '@univerjs/engine-formula'
 import { SetSelectionsOperation } from '@univerjs/sheets'
 import { FindReplaceController, IFindReplaceService } from '@univerjs/find-replace'
+import { IDocClipboardService } from '@univerjs/docs-ui'
 import { ILayoutService } from '@univerjs/ui'
 import { UniverSheetsConditionalFormattingPreset } from '@univerjs/preset-sheets-conditional-formatting'
 import UniverPresetSheetsConditionalFormattingEnUS from '@univerjs/preset-sheets-conditional-formatting/locales/en-US'
@@ -656,7 +657,7 @@ import { AdvancedFilterDialog, type AdvancedFilterColumn } from './AdvancedFilte
 import { EquationDialog } from './EquationDialog'
 import { IconsDialog } from './IconsDialog'
 import { RecommendedChartsDialog } from './RecommendedChartsDialog'
-import { installPictureTransfer } from './picture-paste'
+import { installOpenCellPaste, installPictureTransfer, type EngineCellPaste } from './picture-paste'
 import { installCellImagePreview } from './cell-image-preview'
 import { installWheelZoomSteps } from './wheel-zoom'
 import { ScreenshotDialog } from './ScreenshotDialog'
@@ -4522,6 +4523,10 @@ export function App({
           insert: (file, anchor) => handleInsertPictureFile(visualContext(), file, anchor),
         })
       : () => undefined
+    const disposeOpenCellPaste = installOpenCellPaste(
+      runtime.univer.__getInjector().get(IDocClipboardService) as unknown as EngineCellPaste,
+      (file) => handleInsertPictureFile(visualContext(), file),
+    )
     // Double-click on a cell picture opens the viewer instead of the editor.
     const openCellImagePreview = (row: number, column: number): boolean => {
       const state = lazyWorkbookRef.current
@@ -4811,6 +4816,7 @@ export function App({
       if (contentTimer) clearTimeout(contentTimer)
       contentDisposable.dispose()
       disposePictureTransfer()
+      disposeOpenCellPaste()
       disposeCellImagePreview()
       disposeWheelZoom()
       gridHost?.removeEventListener('pointerdown', onSelectionPointerDown, true)
