@@ -2726,11 +2726,19 @@ export function registerSheetsIpc(): void {
       ...(prior.restoreTargetSha === undefined ? {} : { restoreTargetSha: prior.restoreTargetSha }),
       ...(prior.csvSourceSha === undefined ? {} : { csvSourceSha: prior.csvSourceSha }),
     })
-    // the new session owns the directory now
+    // The new session stands in for the dead one, which would otherwise count as
+    // another unsaved workbook of this tab. The directory and the recovery copy
+    // now belong to the new session.
     for (const [id, session] of entry.sessions) {
       if (session !== prior) continue
-      const { importTempDir: _importTempDir, ...withoutDirectory } = prior
-      entry.sessions.set(id, withoutDirectory)
+      entry.saveTransfers.discardSession(id)
+      entry.sessions.delete(id)
+      await cleanupSessionResources({
+        tempRoot: app.getPath('temp'),
+        snapshotPath: prior.snapshotPath,
+        importTempDir: undefined,
+        closeSidecar: () => entry.client.close(id),
+      })
     }
     entry.displayedSessionId = result.sessionId
     return result

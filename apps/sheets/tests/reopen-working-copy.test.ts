@@ -123,7 +123,11 @@ vi.mock('@genoffice/xlsx-gateway/gateway/xlsx-package-io', async (importOriginal
   }),
 }))
 
-import { createSheetsView } from '../src/main/sheets-main'
+import {
+  createSheetsView,
+  markSheetsUnsavedNew,
+  sheetsPendingEditCount,
+} from '../src/main/sheets-main'
 import { IPC_CHANNELS } from '../src/shared/ipc-channels'
 import { workbookSaveRequestSchema } from '../src/shared/desktop-api'
 
@@ -153,7 +157,7 @@ function workbookView(name: string, contents: string) {
   vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [file] })
   const call = (channel: string, ...args: unknown[]) =>
     Promise.resolve(handlers.get(channel)!(event, ...args)) as Promise<Opened>
-  return { file, call }
+  return { file, call, viewId: event.sender.id }
 }
 
 const saveRequest = (sessionId: string) =>
@@ -221,6 +225,25 @@ describe('opening a working copy again after the engine died', () => {
     expect(existsSync(opened.path)).toBe(true)
     await call(IPC_CHANNELS.closeWorkbook, reopened.sessionId)
     expect(existsSync(opened.path)).toBe(false)
+  })
+
+  it('has nothing unsaved after a new workbook was opened again and saved', async () => {
+    const { call, file, viewId } = workbookView('Untitled.xlsx', 'PK\u0003\u0004')
+    markSheetsUnsavedNew(file, join(dir, 'Book1.xlsx'), join(dir, 'new'))
+    const opened = await call(IPC_CHANNELS.selectWorkbook)
+    await call(IPC_CHANNELS.saveWorkbook, { ...saveRequest(opened.sessionId), quiet: true })
+    const autosaved = sheetsPendingEditCount(viewId)
+    const reopened = await call(IPC_CHANNELS.reopenWorkbook, opened.path)
+    expect([autosaved, sheetsPendingEditCount(viewId)]).toEqual([1, 1])
+
+    vi.mocked(dialog.showSaveDialog).mockResolvedValueOnce({
+      canceled: false,
+      filePath: join(dir, 'Report.xlsx'),
+    })
+    await call(IPC_CHANNELS.saveWorkbook, saveRequest(reopened.sessionId))
+
+    expect(engine.writes.at(-1)).toBe(join(dir, 'Report.xlsx'))
+    expect(sheetsPendingEditCount(viewId)).toBe(0)
   })
 
   it('saves an imported .csv back to that file', async () => {
