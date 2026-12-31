@@ -191,6 +191,23 @@ describe('inline content controls of a rewritten paragraph', () => {
     expect(restoreParagraphControls(before, after)).toBe(after)
   })
 
+  it('plain text typed like the dropdown beside it leaves it open which one is which', () => {
+    const before = '<w:p>' + run('A ') + sdt(drop, run('X')) + run(' C') + '</w:p>'
+    const after = '<w:p>' + run('A X X C') + '</w:p>'
+    expect(restoreParagraphControls(before, after)).toBe(after)
+  })
+
+  it('two very long equal controls reduced to one do not hold up the save', () => {
+    const long = 'a'.repeat(30_000) + 'b'
+    const ctl = sdt('<w:text/>', run(long))
+    const started = performance.now()
+    restoreParagraphControls(
+      '<w:p>' + ctl + run(' ') + ctl + '</w:p>',
+      '<w:p>' + run(long) + '</w:p>',
+    )
+    expect(performance.now() - started).toBeLessThan(5_000)
+  })
+
   it('one of two equal dropdowns side by side is still a dropdown', () => {
     const yes = sdt('<w:dropDownList/>', run('Yes'))
     const before = '<w:p>' + run('A ') + yes + run(' ') + yes + run(' C') + '</w:p>'

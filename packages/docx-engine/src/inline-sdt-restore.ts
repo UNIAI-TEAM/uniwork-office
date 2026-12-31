@@ -118,6 +118,8 @@ interface TextEdit {
    * two differ where repeated text leaves it open which copy survived
    */
   readings: Array<Array<[number, number]>>
+  /** characters the search for other copies may still compare; past them it is left open */
+  steps: number
 }
 
 /** cells one alignment may take; a larger rewrite keeps only the ends it has in common */
@@ -135,7 +137,7 @@ function textEdit(before: string, after: string): TextEdit {
   const readings = backward
     ? [forward, mirrored(backward)]
     : [commonEnds(old, now), mirrored(commonEnds(oldBack, nowBack))]
-  return { old, now, readings }
+  return { old, now, readings, steps: EDIT_CELLS }
 }
 
 /** the pairs of the equal start, then those of the equal end of what is left */
@@ -323,11 +325,17 @@ function findText(
     // all of them have to be controls.
     const from = sources.map((source) => source.get(start) ?? -1)
     let sure = sources.every((source, r) => {
+      if (from[r] === -1) return false
       for (let k = 1; k < size; k++) if (source.get(start + k) !== from[r]! + k) return false
       return true
     })
-    for (let at = Math.min(...from); sure && at <= Math.max(...from); at++)
-      sure = starts.has(at) || !wanted.every((char, k) => edit.old[at + k] === char)
+    for (let at = Math.min(...from); sure && at <= Math.max(...from); at++) {
+      if (starts.has(at)) continue
+      let same = 0
+      while (same < size && edit.old[at + same] === wanted[same]) same++
+      edit.steps -= same + 1
+      sure = same < size && edit.steps > 0
+    }
     if (!sure) continue
     const i = edit.now.slice(0, start).join('').length
     if (text.charAt(i - 1) !== ctl.before || text.charAt(i + len) !== ctl.after) continue
