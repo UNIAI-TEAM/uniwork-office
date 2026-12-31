@@ -223,6 +223,15 @@ describe('editing one cell of a row drawn as one text object', () => {
     expect(result.bytes).toBe(before)
   })
 
+  it('keeps the columns of a sheared slanted row apart', async () => {
+    const before = await rowFromTj('(NEW) -1250 (York)', '0.8 0.6 -0.2 1.1 300 100 Tm')
+    const result = await applyTextEdits(before, [
+      { pageIndex: 0, rect: [296, 96, 327, 136], oldText: 'NEW', newText: '', fontSize: 14 },
+    ])
+    expect(result.skipped).toHaveLength(1)
+    expect(result.bytes).toBe(before)
+  })
+
   it('edits a justified line on a slightly turned page', async () => {
     const before = await rowFromTj('(NEW ) -400 (York)', '0.9994 0.0349 -0.0349 0.9994 300 100 Tm')
     const result = await applyTextEdits(before, [

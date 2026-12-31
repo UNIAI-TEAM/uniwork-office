@@ -3095,7 +3095,8 @@ function runHoldsColumns(
     if (t.chain.length > 0 || !(em > 0) || !m._FPDFPageObj_GetMatrix(t.obj, buf)) return true
     const [a, b, c, d] = m.HEAPF32.subarray(buf >> 2, (buf >> 2) + 4)
     const advanceUnit = em * Math.hypot(a!, b!)
-    const height = em * Math.hypot(c!, d!)
+    // Across the baseline, so a shear does not inflate it
+    const height = (em * Math.abs(a! * d! - b! * c!)) / Math.hypot(a!, b!)
     const length = Math.hypot(last!.x - first!.x, last!.y - first!.y)
     const ux = (last!.x - first!.x) / length
     const uy = (last!.y - first!.y) / length
