@@ -2000,6 +2000,11 @@ describe('a page (UniNote) as a tab', () => {
     requestNoteClose.mockReset().mockResolvedValue(true)
   })
 
+  it('is no editor view to the IPC sender guard', () => {
+    const { view } = open()
+    expect(manager.hasWebContents(view.webContents.id)).toBe(false)
+  })
+
   it('opens as an active tab of its own, titled by the page', () => {
     const { id, view } = open()
     expect(manager.list()[1]).toEqual({

@@ -920,11 +920,12 @@ export class TabManager {
   /**
    * true for the webContents of any tab view (Present views included) and for the
    * spare sheets view, which is not in `tabs` until a sheets tab takes it; the IPC
-   * sender guard reads this to tell an editor view from a stranger
+   * sender guard reads this to tell an editor view from a stranger. A page is not one: it
+   * talks on its own channels only.
    */
   hasWebContents(webContentsId: number): boolean {
     if (this.spareSheetsView?.webContents.id === webContentsId) return true
-    return this.tabs.some((t) => t.view?.webContents.id === webContentsId)
+    return this.tabs.some((t) => t.kind !== 'note' && t.view?.webContents.id === webContentsId)
   }
 
   tabIdForWebContents(webContentsId: number): string | undefined {

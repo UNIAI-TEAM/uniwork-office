@@ -185,9 +185,11 @@ export function detachedWindowForWebContents(wcId: number): BrowserWindow | unde
   return rec && !rec.window.isDestroyed() ? rec.window : undefined
 }
 
-/** true while `wcId` is the view of a detached editor window (detach and dock keep the id) */
+/** true while `wcId` is the view of a detached editor window (detach and dock keep the id);
+ *  a page is not an editor view */
 export function isDetachedWebContents(wcId: number): boolean {
-  return detached.has(wcId)
+  const rec = detached.get(wcId)
+  return !!rec && rec.kind !== 'note'
 }
 
 /** the document a detached editor window shows, by its view's webContents id */

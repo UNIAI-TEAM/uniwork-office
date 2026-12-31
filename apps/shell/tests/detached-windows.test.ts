@@ -612,6 +612,18 @@ describe('isDetachedWebContents (IPC sender guard registry)', () => {
   })
 })
 
+describe('a page moved out is no editor view', () => {
+  it('is refused by the IPC sender guard registry', () => {
+    detached.createDetachedEditorWindow({
+      view: fakeView(31) as never,
+      kind: 'note',
+      title: 'Weekly notes',
+      applyMenuFor: () => {},
+    })
+    expect(detached.isDetachedWebContents(31)).toBe(false)
+  })
+})
+
 describe('tear-off', () => {
   it('creates the window under the pointer without focus and steers it with the pointer', () => {
     const view = fakeView(10)
