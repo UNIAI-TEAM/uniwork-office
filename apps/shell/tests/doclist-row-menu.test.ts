@@ -405,11 +405,8 @@ describe('row menu: Delete forever on the trash (UNI-2078)', () => {
   })
 
   it('a trashed folder gets it too (the web gates all trash rows alike)', () => {
-    expect(ids(withPurge('trash', trashRow({ kind: 'folder' })))).toEqual([
-      'restore',
-      'details',
-      'purge',
-    ])
+    // as the web: a folder has no details
+    expect(ids(withPurge('trash', trashRow({ kind: 'folder' })))).toEqual(['restore', 'purge'])
   })
 
   it('has no entry when the host gives the menu no handler', () => {

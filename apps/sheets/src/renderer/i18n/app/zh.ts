@@ -617,6 +617,8 @@ export const zh = {
   appNamesNeedFile: '请先打开 XLSX 文件——定义的名称会保存进文件。',
   appNameGone: '该名称已不存在。',
   appNameApplyFailed: '无法应用该名称。',
+  appNameInvalid:
+    '无法使用此名称。名称须以字母、下划线或反斜杠开头，不能包含空格，也不能像单元格，例如 A1、R 或 C，也不能是 TRUE 或 FALSE。',
   appNamesUpdated: '名称已更新——{saveKeys} 保存。',
   appLinkInternal: '链接指向工作簿内部：{location}',
   appLinkSheetNotFound: '找不到工作表 "{name}"。',

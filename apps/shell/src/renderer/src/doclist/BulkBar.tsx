@@ -4,6 +4,7 @@ import { ActionModal } from '../UniworkDocActions'
 import type { DocumentsHomeDoc } from '../uniwork-home/documents-home-model'
 import type { DocListScreen } from './columns'
 import { bulkActionsFor, type BulkActionId } from './bulk'
+import { clearOnEscape } from './selection'
 
 const ACTION_LABEL: Record<BulkActionId, StringKey> = {
   share: 'dlActShare',
@@ -157,7 +158,13 @@ export function BulkBar({
   if (docs.length === 0) return null
   const actions = bulkActionsFor(screen, docs, canShare, canDownload, canPurge)
   return (
-    <div className="dl-bulk-bar" data-bulk-bar role="toolbar" aria-label={t('dlBulkToolbar')}>
+    <div
+      className="dl-bulk-bar"
+      data-bulk-bar
+      role="toolbar"
+      aria-label={t('dlBulkToolbar')}
+      onKeyDown={clearOnEscape(docs.length, onClear)}
+    >
       <span className="dl-bulk-count" data-bulk-count aria-live="polite">
         {t('dlBulkSelected', { n: docs.length })}
       </span>

@@ -663,6 +663,8 @@ export const ar = {
   appNamesNeedFile: 'افتح ملف XLSX أولاً — تُحفظ الأسماء المعرفة في الملف.',
   appNameGone: 'هذا الاسم لم يعد موجودًا.',
   appNameApplyFailed: 'تعذر تطبيق الاسم.',
+  appNameInvalid:
+    'هذا الاسم غير مسموح به. يجب أن يبدأ بحرف أو شرطة سفلية أو شرطة مائلة عكسية، وألا يحتوي على مسافات، وألا يشبه خلية مثل A1 أو R أو C، وألا يكون TRUE أو FALSE.',
   appNamesUpdated: 'حُدّثت الأسماء المعرفة — احفظ بـ {saveKeys}.',
   appLinkInternal: 'يشير الارتباط إلى داخل المصنف: {location}',
   appLinkSheetNotFound: 'الورقة «{name}» غير موجودة.',

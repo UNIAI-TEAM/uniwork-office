@@ -485,7 +485,6 @@ describe('DH1-W2 documents-home-model', () => {
     expect(viLocale.uhNavSharedWithMe).toBe('Được chia sẻ với tôi')
     expect(viLocale.uhNavSharedByMe).toBe('Tôi đã chia sẻ')
     expect(viLocale.uhNavTrash).toBe('Thùng rác')
-    expect(viLocale.uhQuickCreate).toBe('Tạo nhanh')
     expect(viLocale.uhQuickDocx).toBe('Văn bản')
     expect(viLocale.uhQuickXlsx).toBe('Bảng tính')
     expect(viLocale.uhQuickPptx).toBe('Trình chiếu')
@@ -745,30 +744,30 @@ describe('the Type multi-select model (UNI-2113)', () => {
   })
 })
 
-describe('the Type filter strings (UNI-2113)', () => {
+describe('the filter row strings (UNI-2113, UNI-3045)', () => {
   const langs = Object.keys(uniworkHomeStrings) as (keyof typeof uniworkHomeStrings)[]
 
-  it('says the web vi/en words verbatim', () => {
-    expect(viLocale.uhFilterType).toBe('Loại:')
-    expect(en.uhFilterType).toBe('Type:')
+  it('says the web vi words verbatim, with their en copy', () => {
+    expect(viLocale.uhFilterTypesLabel).toBe('Lọc theo loại')
+    expect(en.uhFilterTypesLabel).toBe('Filter by type')
     expect(viLocale.uhFilterTypeAll).toBe('Tất cả')
     expect(en.uhFilterTypeAll).toBe('All types')
-    expect(viLocale.uhFilterTypeCount).toBe('{count} loại')
-    expect(en.uhFilterTypeCount).toBe('{count} types')
-    expect(viLocale.uhFilterTypeRemove).toBe('Bỏ lọc {type}')
-    expect(en.uhFilterTypeRemove).toBe('Remove {type} filter')
+    expect(viLocale.uhFilterMore).toBe('Bộ lọc')
+    expect(en.uhFilterMore).toBe('Filters')
+    expect(viLocale.uhFilterMoreCount).toBe('Bộ lọc ({count})')
+    expect(viLocale.uhFilterOtherTypes).toBe('Loại khác')
+    expect(en.uhFilterOtherTypes).toBe('Other types')
   })
 
-  it.each(langs)('locale %s carries the count and remove keys with their placeholders', (lang) => {
+  it.each(langs)('locale %s carries the count placeholder', (lang) => {
     const table = uniworkHomeStrings[lang] as Record<string, string>
-    expect(table.uhFilterTypeCount, lang).toContain('{count}')
-    expect(table.uhFilterTypeRemove, lang).toContain('{type}')
+    expect(table.uhFilterMoreCount, lang).toContain('{count}')
   })
 
-  it('translates the remove key outside en and vi (not the English copy)', () => {
-    for (const lang of langs.filter((l) => !['en', 'vi'].includes(l))) {
+  it('translates the other-types label outside en (not the English copy)', () => {
+    for (const lang of langs.filter((l) => l !== 'en')) {
       const table = uniworkHomeStrings[lang] as Record<string, string>
-      expect(table.uhFilterTypeRemove, lang).not.toBe(en.uhFilterTypeRemove)
+      expect(table.uhFilterOtherTypes, lang).not.toBe(en.uhFilterOtherTypes)
     }
   })
 })

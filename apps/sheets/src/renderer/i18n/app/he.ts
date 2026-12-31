@@ -641,6 +641,8 @@ export const he = {
   appNamesNeedFile: 'פתח תחילה קובץ XLSX — שמות מוגדרים נשמרים לקובץ.',
   appNameGone: 'שם זה אינו קיים עוד.',
   appNameApplyFailed: 'לא ניתן להחיל את השם.',
+  appNameInvalid:
+    'השם הזה אינו מותר. עליו להתחיל באות, בקו תחתון או בלוכסן הפוך, בלי רווחים, ולא להיראות כמו תא, למשל A1‏, R או C, ולא להיות TRUE או FALSE.',
   appNamesUpdated: 'השמות המוגדרים עודכנו — שמור עם {saveKeys}.',
   appLinkInternal: 'הקישור מצביע לתוך חוברת העבודה: {location}',
   appLinkSheetNotFound: 'הגיליון "{name}" לא נמצא.',

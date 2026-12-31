@@ -19,11 +19,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { trackOf } from '../src/renderer/src/doclist/cells'
 import {
-  COARSE_STAR_ACTIONS_EXTRA,
   DOC_LIST_SCREENS,
   columnsFor,
   fitColumns,
   isCompact,
+  showsEditorFace,
   specialColumn,
   type ColumnId,
   type DocListScreen,
@@ -51,7 +51,9 @@ const tracksOf = (template: string): string[] =>
   template.match(/(?:minmax|var)\([^)]*\)|\S+/g) ?? []
 /** the least width (px) a row of these columns needs inside the table: the sum of the track floors */
 const rowFloor = (screen: DocListScreen, columns: readonly ColumnId[], width: number): number =>
-  tracksOf(trackOf(columns, screen, false, isCompact(screen, width)))
+  tracksOf(
+    trackOf(columns, screen, false, isCompact(screen, width), showsEditorFace(screen, width)),
+  )
     .map(floorOf)
     .reduce((a, b) => a + b, 0)
 
@@ -122,8 +124,8 @@ describe('F-01: every list fits the box it is in', () => {
   })
 
   it('keeps the screen column down to the width where Tên still has its floor', () => {
-    expect(fitColumns('recent', columnsFor('recent', 544), 544)).toContain('activity')
-    expect(fitColumns('recent', columnsFor('recent', 543), 543)).not.toContain('activity')
+    expect(fitColumns('recent', columnsFor('recent', 576), 576)).toContain('activity')
+    expect(fitColumns('recent', columnsFor('recent', 575), 575)).not.toContain('activity')
   })
 
   it('compact: Cập nhật is a narrow wrapping track, Tên a flexible one', () => {
@@ -138,10 +140,7 @@ describe('F-01: every list fits the box it is in', () => {
 })
 
 describe('F-06 / V7-1: the headers fit their label', () => {
-  it('Người sửa gần nhất has 148px (Tên gives 18px back), and an idle sort arrow takes no room', () => {
-    const tracks = tracksOf(trackOf(columnsFor('recent', 2000), 'recent'))
-    const columns = columnsFor('recent', 2000)
-    expect(floorOf(tracks[columns.indexOf('editor')]!)).toBeGreaterThanOrEqual(148)
+  it('an idle sort arrow takes no room', () => {
     const css = src('uniwork-home/documents-home.css')
     expect(ruleOf(css, '.dh-sort-head:not(.sorted) .dh-sort-arrow')).toMatch(/display:\s*none;/)
     expect(css).toMatch(
@@ -150,8 +149,9 @@ describe('F-06 / V7-1: the headers fit their label', () => {
   })
 
   it('Dung lượng has 92px (Tên gives 8px back), wider than its 72px label plus the 16px padding', () => {
-    const columns = columnsFor('recent', 2000)
-    const tracks = tracksOf(trackOf(columns, 'recent'))
+    // the device list is the one that still has a size column
+    const columns = columnsFor('device', 2000)
+    const tracks = tracksOf(trackOf(columns, 'device'))
     expect(tracks[columns.indexOf('size')]).toBe('92px')
     expect(floorOf(tracks[columns.indexOf('name')]!)).toBe(158)
   })
@@ -245,32 +245,23 @@ describe('F-02: the local Home type segment wraps', () => {
 })
 
 describe('F-07: one wrapping filter row', () => {
-  it('the chip group dissolves into the bar, so the selects follow the chips on the same line', () => {
-    expect(ruleOf(src('uniwork-home/documents-home.css'), '.dh-filter-chips')).toMatch(
-      /display:\s*contents;/,
-    )
+  const css = src('uniwork-home/documents-home.css')
+  it('wraps the row and the chips, and never scrolls them sideways', () => {
+    expect(ruleOf(css, '.dh-filter-bar')).toMatch(/flex-wrap:\s*wrap;/)
+    expect(ruleOf(css, '.dh-filter-zone')).toMatch(/flex-wrap:\s*wrap;/)
+    expect(ruleOf(css, '.dh-type-chips')).toMatch(/flex-wrap:\s*wrap;/)
+    expect(ruleOf(css, '.dh-type-chips')).not.toMatch(/overflow/)
   })
 })
 
-describe('N-04: the two filter selects are one equal-width pair', () => {
+describe('N-04: a long member name stays inside Bộ lọc', () => {
   const css = src('uniwork-home/documents-home.css')
-  it('never splits: one nowrap group of two equal tracks, never wider than the row', () => {
-    const rule = ruleOf(css, '.dh-filter-selects')
-    expect(rule).toMatch(/display:\s*inline-grid;/)
-    expect(rule).toMatch(/grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/)
-    expect(rule).toMatch(/gap:\s*8px;/)
-    expect(rule).toMatch(/max-width:\s*100%;/)
-  })
-  it('lets a long member name ellipsise inside its select instead of widening the pair', () => {
-    expect(ruleOf(css, '.dh-filter-selects .dh-filter-chip')).toMatch(/min-width:\s*0;/)
-    const select = ruleOf(css, '.dh-filter-selects .dh-filter-select')
+  it('ellipsises inside its select instead of widening the popover', () => {
+    expect(ruleOf(css, '.dh-filter-pop .dh-filter-chip')).toMatch(/min-width:\s*0;/)
+    const select = ruleOf(css, '.dh-filter-pop .dh-filter-select')
     expect(select).toMatch(/min-width:\s*0;/)
     expect(select).toMatch(/flex:\s*1 1 auto;/)
     expect(select).toMatch(/text-overflow:\s*ellipsis;/)
-  })
-  it('uses tokens only', () => {
-    const block = css.slice(css.indexOf('.dh-filter-selects {'), css.indexOf('.dh-filter-clear {'))
-    expect(block).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/)
   })
 })
 
@@ -284,62 +275,46 @@ describe('F-11: the search field keeps room for its placeholder', () => {
   })
 })
 
-describe('UNI-2113: the Type control and its chips use semantic tokens only', () => {
+describe('UNI-3045: the filter row uses semantic tokens only', () => {
   const css = src('uniwork-home/documents-home.css')
-  it('paints the trigger, the menu and the chips with tokens, in light and dark', () => {
-    expect(ruleOf(css, '.dh-type-trigger')).toMatch(/background:\s*var\(--surface\);/)
-    expect(ruleOf(css, '.dh-type-menu')).toMatch(/box-shadow:\s*var\(--shadow-menu\);/)
-    expect(ruleOf(css, '.dh-type-menu')).toMatch(/background:\s*var\(--surface\);/)
-    expect(ruleOf(css, '.dh-type-chip')).toMatch(/background:\s*var\(--surface-subtle\);/)
-    expect(ruleOf(css, '.dh-type-check')).toMatch(/color:\s*var\(--accent\);/)
-    const block = css.slice(css.indexOf('.dh-type-filter {'), css.indexOf('/* Sections */'))
+  it('paints the chips, Bộ lọc and its popover with tokens, in light and dark', () => {
+    expect(ruleOf(css, '.dh-chip')).toMatch(/background:\s*var\(--surface\);/)
+    expect(ruleOf(css, ".dh-chip[aria-pressed='true']")).toMatch(
+      /background:\s*var\(--accent-soft\);/,
+    )
+    expect(ruleOf(css, '.dh-filter-badge')).toMatch(/color:\s*var\(--on-accent\);/)
+    expect(ruleOf(css, '.dh-filter-pop')).toMatch(/box-shadow:\s*var\(--shadow-menu\);/)
+    const block = css.slice(css.indexOf('.dh-filter-bar {'), css.indexOf('/* Sections */'))
     expect(block).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/)
   })
-  it('opens the menu below the trigger and lets the bar wrap (no sideways scroll)', () => {
-    expect(ruleOf(css, '.dh-type-menu')).toMatch(/inset-block-start:\s*calc\(100% \+ 4px\);/)
-    expect(ruleOf(css, '.dh-filter-bar')).toMatch(/flex-wrap:\s*wrap;/)
+
+  it('opens Bộ lọc below its button, at the end of the row', () => {
+    const rule = ruleOf(css, '.dh-filter-pop')
+    expect(rule).toMatch(/inset-block-start:\s*calc\(100% \+ 4px\);/)
+    expect(rule).toMatch(/inset-inline-end:\s*0;/)
   })
 })
 
-describe('RV7-9: the coarse Starred actions track reaches the ladder', () => {
-  // two 44px buttons: 108px against the 76px the ladder counts
-  const EXTRA = COARSE_STAR_ACTIONS_EXTRA
-  const rungs = (screen: DocListScreen, extra: number): number[] =>
-    ['access', 'editor', 'size'].map((column) => {
-      let w = 300
-      while (!columnsFor(screen, w, extra).includes(column as ColumnId)) w += 1
-      return w
-    })
+describe('the actions track: three buttons as the web, two where the table is narrow', () => {
+  const last = (tracks: string[]): string => tracks[tracks.length - 1]!
 
-  it('is the 32px the coarse track adds to the fine one', () => {
-    expect(EXTRA).toBe(108 - 76)
+  it('is 108px on a live list and 76px on the device list and in a compact table', () => {
+    const columns = columnsFor('starred', 2000)
+    expect(last(tracksOf(trackOf(columns, 'starred', true, false, true)))).toBe('108px')
+    expect(last(tracksOf(trackOf(columnsFor('device', 2000), 'device')))).toBe('76px')
+    expect(last(tracksOf(trackOf(columns, 'starred', false, true)))).toBe('76px')
   })
 
-  it('moves every rung of Starred out so Cập nhật + Sao + ⋯ fit (the web ladder is untouched at 0)', () => {
-    const fine = rungs('starred', 0)
-    const coarse = rungs('starred', EXTRA)
-    expect(fine).toEqual([672, 800, 880])
-    expect(coarse).toEqual([704, 832, 912])
+  it('a compact starred list widens its two buttons on a coarse pointer', () => {
+    const columns = columnsFor('starred', 2000)
+    expect(last(tracksOf(trackOf(columns, 'starred', true, true)))).toBe(
+      'var(--dh-star-actions-track, 76px)',
+    )
   })
 
-  it('never draws a row wider than the table just above a rung', () => {
-    for (const w of [672, 704, 800, 832, 880, 912, 1000]) {
-      const columns = fitColumns('starred', columnsFor('starred', w, EXTRA), w, EXTRA)
-      const floors = tracksOf(trackOf(columns, 'starred', true, isCompact('starred', w, EXTRA)))
-        .map((track, i) => (columns[i] === 'actions' ? 108 : floorOf(track)))
-        .reduce((a, b) => a + b, 0)
-      expect(floors, `starred at ${w}`).toBeLessThanOrEqual(w - 2)
-    }
-  })
-
-  it('the compact threshold counts the wider track too', () => {
-    expect(isCompact('starred', 417, 0)).toBe(false)
-    expect(isCompact('starred', 417, EXTRA)).toBe(true)
-  })
-
-  it('only DocList decides: a fine pointer or a screen without the Sao adds nothing', () => {
-    const docList = src('doclist/DocList.tsx')
-    expect(docList).toMatch(/screen === 'starred' && onUnstar && isCoarsePointer\(\)/)
-    expect(docList).toMatch(/matchMedia\('\(pointer: coarse\)'\)/)
+  it('a compact table draws no Chia sẻ button, and a coarse pointer none anywhere', () => {
+    const css = src('uniwork-home/documents-home.css')
+    expect(css).toMatch(/\.dh-doc-table\.is-compact \.dh-share-add \{\s*display:\s*none;/)
+    expect(css).toMatch(/\.dh-cell-actions \.dh-share-add \{\s*display:\s*none;/)
   })
 })

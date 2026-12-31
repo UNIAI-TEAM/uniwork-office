@@ -171,6 +171,8 @@ export const cs = {
   shrBulkTitleOther: 'Sdílet {count} dokumentů',
   shrBulkAppliesToOne: 'Použito stejným způsobem na {count} dokument, který spravujete.',
   shrBulkAppliesToOther: 'Použito stejným způsobem na {count} dokumentů, které spravujete.',
+  shrBulkSkippedOne: 'Přeskočen {count} dokument, který nemůžete sdílet.',
+  shrBulkSkippedOther: 'Přeskočeno {count} dokumentů, které nemůžete sdílet.',
   shrBulkUpdateExisting: 'Změnit úroveň lidem, kteří již mají přístup',
   shrBulkWorkspaceLabel: 'Pracovní prostor dokumentů',
   shrBulkWorkspaceLevel: 'Všichni členové: {level}',

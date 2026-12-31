@@ -108,6 +108,17 @@ describe('sniffDelimiter', () => {
     expect(parseCsv(text)[3]).toEqual(['2', 'a;b;c;d;e'])
   })
 
+  it('keeps the separator of the header when some records are short', () => {
+    expect(sniffDelimiter('id,tags;notes,qty,price\n1,red;blue,5\n2,green;white,4,6')).toBe(',')
+    const short = 'id,tags;notes,qty,price\n1,red;blue\n2,green;white,4,6\n3,pink;blue,2,8'
+    expect(sniffDelimiter(short)).toBe(',')
+    // a list in a column title
+    const list = 'id,flags (a;b;c;d;e),qty\n1,a;b,2\n2,b;c,3\n3,a;d,4\n4,b;c,7'
+    expect(sniffDelimiter(list)).toBe(',')
+    // decimal commas in a file without a header
+    expect(sniffDelimiter('1,5;2,5;3,5\n1,5;2;3,5\n4,5;5,5;6')).toBe(';')
+  })
+
   it('keeps the frequency fallback for an ambiguous or uneven sample', () => {
     expect(sniffDelimiter('a,b;c\n1,2;3')).toBe(',')
     expect(sniffDelimiter('Title\na;b;c\n1;2;3')).toBe(';')

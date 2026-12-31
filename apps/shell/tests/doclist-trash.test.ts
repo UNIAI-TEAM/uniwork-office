@@ -21,6 +21,7 @@ import {
   revealInTrash,
 } from '../src/renderer/src/documents-intent-bus'
 import { onUniworkNotice } from '../src/renderer/src/uniwork-notice-bus'
+import { openMore } from './doclist-type-filter-fixture'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -233,16 +234,7 @@ describe('Trash on the shared table (UNI-2047 A2b)', () => {
 
   it('lists the rules columns, with Đã xóa (who · date · days left) after Tên', async () => {
     await mount()
-    expect(columnIds()).toEqual([
-      'select',
-      'name',
-      'deleted',
-      'access',
-      'editor',
-      'updated',
-      'size',
-      'actions',
-    ])
+    expect(columnIds()).toEqual(['select', 'name', 'deleted', 'access', 'updated', 'actions'])
     expect(host.querySelector('.dh-doc-table')?.getAttribute('role')).toBe('table')
     const deleted = cell('t-a', 'deleted')!
     expect(deleted.textContent).toContain('Hải Lê')
@@ -303,8 +295,8 @@ describe('Trash on the shared table (UNI-2047 A2b)', () => {
     expect(groupIds()).toEqual(['more_than_7_days', 'deleting_soon'])
     expect(rowIds()).toEqual(['t-e', 't-d', 't-c', 't-b', 't-a'])
 
-    await click(header('size')!.querySelector('button'))
-    expect(lastCall('uniworkListTrash')).toMatchObject({ sort: 'size', order: 'desc' })
+    await click(header('name')!.querySelector('button'))
+    expect(lastCall('uniworkListTrash')).toMatchObject({ sort: 'name', order: 'asc' })
     expect(groupIds()).toEqual([])
     expect(host.querySelector('[data-group-body]')).toBeNull()
     expect(rowIds()).toHaveLength(5)
@@ -348,17 +340,24 @@ describe('Trash on the shared table (UNI-2047 A2b)', () => {
     expect(css).toMatch(/\.dh-doc-row\.grouped \.dh-cell-name\s*\{[^}]*--dh-group-indent/)
   })
 
-  it('shows the 30-day notice instead of the old note, and not on another screen', async () => {
+  it('keeps the 30-day rule behind "?" by the title, as the web, and only on the Trash', async () => {
     await mount()
-    const banners = host.querySelectorAll('.dh-subview-banner')
-    expect(banners).toHaveLength(1)
-    expect(banners[0]!.textContent).toBe(
+    expect(host.textContent).not.toContain('30 ngày rồi bị xóa vĩnh viễn')
+    const help = host.querySelector<HTMLButtonElement>('.dh-help-btn')!
+    expect(help.getAttribute('aria-label')).toBe('Thùng rác hoạt động thế nào')
+    await click(help)
+    const pop = host.querySelector('.dh-help-pop')!
+    expect(pop.textContent).toContain(
       'Các mục sẽ nằm trong thùng rác 30 ngày rồi bị xóa vĩnh viễn.',
     )
-    expect(host.textContent).not.toContain('có thể khôi phục nếu bạn có quyền Quản lý')
+    expect(pop.textContent).toContain('có thể khôi phục nếu bạn có quyền Quản lý')
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+    expect(host.querySelector('.dh-help-pop')).toBeNull()
 
     await remount('archive')
-    expect(host.querySelector('.dh-subview-banner')).toBeNull()
+    expect(host.querySelector('.dh-help-btn')).toBeNull()
   })
 
   it('puts Khôi phục before the … on a row the person can manage, and runs it', async () => {
@@ -507,10 +506,11 @@ describe('Trash on the shared table (UNI-2047 A2b)', () => {
     })
   })
 
-  // UNI-2078 fix3 (VS-1): a trashed folder card carries the trash row menu of a folder (web:
-  // Restore | Delete forever, no "Xem chi tiết"), never the live folder menu
-  describe('the trashed folder card menu (UNI-2078 VS-1)', () => {
-    const folderCard = (id: string) => `.dh-folder-card[data-folder-id="${id}"]`
+  // UNI-2078 fix3 (VS-1): a trashed folder carries the trash row menu of a folder (web:
+  // Restore | Delete forever, no "Xem chi tiết"), never the live folder menu. UNI-3045: it is a
+  // row of the Trash table, as the web's.
+  describe('the trashed folder row menu (UNI-2078 VS-1)', () => {
+    const folderRow = (id: string) => `.dh-doc-row[data-doc-id="${id}"]`
     const trashedFolder = (id: string, extra: Partial<DocumentsHomeDoc> = {}) =>
       trashed(id, iso(2026, 9, 22), iso(2026, 10, 22), {
         kind: 'folder',
@@ -519,7 +519,7 @@ describe('Trash on the shared table (UNI-2047 A2b)', () => {
         ...extra,
       })
     const openFolderMenu = (id: string) =>
-      click(host.querySelector(`${folderCard(id)} .uw-row-menu-btn`))
+      click(host.querySelector(`${folderRow(id)} .uw-row-menu-btn`))
     const dialog = () => document.body.querySelector('[role="dialog"]')
     const separators = () => document.querySelectorAll('.uw-row-menu-list [role="separator"]')
 
@@ -546,11 +546,11 @@ describe('Trash on the shared table (UNI-2047 A2b)', () => {
       expect(menuLabels()).toEqual(['Xóa vĩnh viễn'])
     })
 
-    it('view level without admin_scope: no menu on the card', async () => {
+    it('view level without admin_scope: no menu on the row', async () => {
       trash = [trashedFolder('t-f', { canManage: false, canEdit: false, myLevel: 'view' })]
       await mount()
-      expect(host.querySelector(folderCard('t-f'))).not.toBeNull()
-      expect(host.querySelector(`${folderCard('t-f')} .uw-row-menu-btn`)).toBeNull()
+      expect(host.querySelector(folderRow('t-f'))).not.toBeNull()
+      expect(host.querySelector(`${folderRow('t-f')} .uw-row-menu-btn`)).toBeNull()
     })
 
     it('a shell without the purge call keeps Khôi phục only', async () => {
@@ -874,6 +874,7 @@ describe('Lưu trữ on the shared table (UNI-2047 A2b)', () => {
     await mount()
     expect(host.querySelectorAll('.dh-doc-table')).toHaveLength(1)
     expect(host.querySelector('table')).toBeNull()
+    await openMore(host)
     expect(host.querySelector('.dh-filter-bar select[data-filter="format"]')).toBeNull()
     // Lưu trữ bởi is the only select the shelf adds to the shared bar's pair
     expect(host.querySelectorAll('.dh-filter-bar select[data-filter="shelvedBy"]')).toHaveLength(1)

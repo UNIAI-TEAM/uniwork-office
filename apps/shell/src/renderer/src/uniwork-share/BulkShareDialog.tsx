@@ -34,6 +34,8 @@ export interface BulkShareDialogProps {
   open: boolean
   /** the documents to share: every one passed the Share gate and is manageable */
   docs: readonly BulkShareDoc[]
+  /** selected rows the person cannot share: left out of the run, and said so (web) */
+  skipped?: number
   /** the bridge; defaults to `window.uniworkShare` (tests pass the in-memory fake) */
   api?: UniworkShareApi
   onClose: () => void
@@ -105,7 +107,14 @@ export function BulkShareDialog(props: BulkShareDialogProps) {
   return <BulkShareBody {...props} />
 }
 
-function BulkShareBody({ docs, api, onClose, onChanged, onApplied }: BulkShareDialogProps) {
+function BulkShareBody({
+  docs,
+  skipped = 0,
+  api,
+  onClose,
+  onChanged,
+  onApplied,
+}: BulkShareDialogProps) {
   const { t } = useI18n()
   const shareApi = api ?? window.uniworkShare
   const baseId = useId()
@@ -256,6 +265,7 @@ function BulkShareBody({ docs, api, onClose, onChanged, onApplied }: BulkShareDi
           </h2>
           <p id={descriptionId} className="uw-share-muted">
             {plural(t, 'shrBulkAppliesTo', count)}
+            {skipped > 0 ? ` ${plural(t, 'shrBulkSkipped', skipped)}` : ''}
           </p>
         </div>
       </header>

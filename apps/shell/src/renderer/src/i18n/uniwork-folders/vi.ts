@@ -73,4 +73,9 @@ export const vi = {
   ufCreateWorkspaceNote:
     'Tên thư mục sẽ hiện với mọi người trong workspace. Tài liệu bên trong vẫn chỉ mình bạn xem được cho tới khi bạn chia sẻ.',
   ufCardEmpty: 'Trống',
+  ufCardFoldersOne: '{n} thư mục',
+  ufCardFoldersOther: '{n} thư mục',
+  ufHeadItemsOne: '{n} mục',
+  ufHeadItemsOther: '{n} mục',
+  ufHeadEditors: 'Người sửa gần đây: {names}',
 } satisfies Record<keyof typeof zh, string>

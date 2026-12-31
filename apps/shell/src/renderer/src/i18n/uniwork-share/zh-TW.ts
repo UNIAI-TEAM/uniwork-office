@@ -158,6 +158,8 @@ export const zhTW = {
   shrBulkTitleOther: '分享 {count} 份文件',
   shrBulkAppliesToOne: '以相同方式套用至你管理的 {count} 份文件。',
   shrBulkAppliesToOther: '以相同方式套用至你管理的 {count} 份文件。',
+  shrBulkSkippedOne: '已略過 {count} 份你無法分享的文件。',
+  shrBulkSkippedOther: '已略過 {count} 份你無法分享的文件。',
   shrBulkUpdateExisting: '變更已有存取權限的人員等級',
   shrBulkWorkspaceLabel: '文件所在的工作區',
   shrBulkWorkspaceLevel: '所有成員：{level}',

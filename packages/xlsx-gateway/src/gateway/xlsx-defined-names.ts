@@ -50,15 +50,17 @@ function scopedNameOf(element: string): string {
 
 export function applyDefinedNamesState(workbookXml: string, state: DefinedNamesState): string {
   const preserved = new Set(state.preserveNames.map(scopedName))
-  const preservedKeys = new Set(
-    [...workbookXml.matchAll(/<definedName\b[^>]*>/g)]
-      .map((match) => scopedNameOf(match[0]))
-      .filter((key) => preserved.has(key)),
-  )
+  const preservedKeys = new Set<string>()
+  const inFile = new Set<string>()
+  for (const [element] of workbookXml.matchAll(/<definedName\b[^>]*>/g)) {
+    const key = scopedNameOf(element)
+    if (!/\bhidden="(?:1|true)"/.test(element)) inFile.add(key)
+    if (preserved.has(key)) preservedKeys.add(key)
+  }
   const seen = new Set<string>()
   for (const entry of state.names) {
-    validateName(entry.name)
     const key = scopedName(entry)
+    validateName(entry.name, inFile.has(key))
     if (preservedKeys.has(key)) {
       throw new DefinedNameError(
         `The name "${entry.name}" also exists in a form the editor cannot model — ` +
@@ -148,11 +150,20 @@ export function isValidDefinedName(name: string): boolean {
   )
 }
 
-function validateName(name: string): void {
-  if (!isValidDefinedName(name)) {
+const RESERVED_PREFIX = '_xlnm'
+
+/** Whether the save accepts a name that the user types, so it can be refused before that. */
+export function isAllowedDefinedName(name: string): boolean {
+  return isValidDefinedName(name) && !name.startsWith(RESERVED_PREFIX)
+}
+
+/// A name that the file already has is saved again, whatever it is: refusing it
+/// would refuse every save after an edit of another name.
+function validateName(name: string, inFile: boolean): void {
+  if (!isValidDefinedName(name) && !inFile) {
     throw new DefinedNameError(`"${name}" is not a valid defined name.`)
   }
-  if (name.startsWith('_xlnm')) {
+  if (name.startsWith(RESERVED_PREFIX)) {
     throw new DefinedNameError('Names starting with "_xlnm" are reserved by Excel.')
   }
 }

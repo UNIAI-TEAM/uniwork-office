@@ -54,6 +54,7 @@ import {
 import { installVirtualScrollbar } from './virtual-scrollbar'
 // Excel's scrollbar rail; patched at import, before the first sheet renders
 import './scrollbar-track'
+import { installCanvasResize } from './canvas-resize'
 import {
   pollUntilReady,
   runHeadlessRendererExport,
@@ -216,6 +217,7 @@ import {
 } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
 import { cfRuleUnsaveableReason, iconSetSaveable } from '@genoffice/xlsx-gateway/gateway/xlsx-cf'
+import { isAllowedDefinedName } from '@genoffice/xlsx-gateway/gateway/xlsx-defined-names'
 import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 import { statesOnScreen } from './redact-marks-shift'
 import { installLazyFindBridge } from './lazy-find'
@@ -2848,6 +2850,9 @@ export function App({
     const virtualScrollbarDispose = installVirtualScrollbar(runtime, (id) =>
       lazyWorkbookRef.current?.flags.preloadComplete ? null : usedEndOf(id),
     )
+    // the canvas follows its host even while the page is too busy for Univer's
+    // idle-time resize
+    const canvasResizeDispose = installCanvasResize(runtime)
     // Univer places the open cell editor once; keep it on its cell while the
     // grid scrolls (the bridge refresh is a no-op when no editor is open)
     const editorScrollFollow = installEditorScrollFollow(runtime)
@@ -4943,6 +4948,7 @@ export function App({
       split.dispose()
       splitRef.current = null
       virtualScrollbarDispose()
+      canvasResizeDispose()
       editorScrollFollow.dispose()
       cellModeDispose()
       wrapMeasureDisposable.dispose()
@@ -7658,6 +7664,10 @@ export function App({
     if (!workbook || !lazyWorkbookRef.current) {
       return t('appNamesNeedFile')
     }
+    const named =
+      action.kind === 'add' || (action.kind === 'update' && action.name !== action.originalName)
+    // The save refuses such a name, and by then the workbook has it.
+    if (named && !isAllowedDefinedName(action.name)) return t('appNameInvalid')
     try {
       if (action.kind === 'add') {
         const wb = workbook as unknown as {

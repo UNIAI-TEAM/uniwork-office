@@ -192,7 +192,8 @@ describe('UniNote icon = web option J (UNI-2050, web 8be093cdb)', () => {
     expect(fileBadge).toMatch(/from '\.\/UniNoteIcon'/)
     for (const rel of [
       'uniwork-home/NewMenu.tsx',
-      'uniwork-home/DocumentsHome.tsx',
+      // the Lưới cards of the home and folders
+      'doclist/DocGrid.tsx',
       // UNI-2047: shelf and folder-browser rows are drawn by the shared doclist rows
       'doclist/DocRow.tsx',
       'doclist/PickerList.tsx',

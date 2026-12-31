@@ -72,11 +72,11 @@ describe('sort per screen', () => {
 
   it('is kept per account: another bucket sees its own sort', () => {
     setCurrentWorkbenchBucket('acct-a')
-    writeSort('recent', { column: 'size', dir: 'desc' })
+    writeSort('recent', { column: 'name', dir: 'desc' })
     setCurrentWorkbenchBucket('acct-b')
     expect(readSort('recent')).toBeNull()
     setCurrentWorkbenchBucket('acct-a')
-    expect(readSort('recent')).toEqual({ column: 'size', dir: 'desc' })
+    expect(readSort('recent')).toEqual({ column: 'name', dir: 'desc' })
   })
 
   it('drops values it does not know: a column the screen cannot sort, a direction, a screen', () => {

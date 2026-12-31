@@ -70,4 +70,9 @@ export const zhTW = {
   ufCreateWorkspaceNote:
     '資料夾名稱會顯示給工作區中的所有人。裡面的文件在你分享之前仍只有你看得到。',
   ufCardEmpty: '空',
+  ufCardFoldersOne: '{n} 個資料夾',
+  ufCardFoldersOther: '{n} 個資料夾',
+  ufHeadItemsOne: '{n} 個項目',
+  ufHeadItemsOther: '{n} 個項目',
+  ufHeadEditors: '最近編輯者：{names}',
 } satisfies Record<keyof typeof zh, string>

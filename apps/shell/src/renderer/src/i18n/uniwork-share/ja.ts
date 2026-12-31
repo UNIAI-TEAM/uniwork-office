@@ -172,6 +172,8 @@ export const ja = {
   shrBulkTitleOther: '{count} 件のドキュメントを共有',
   shrBulkAppliesToOne: '管理している {count} 件のドキュメントに同じ方法で適用されます。',
   shrBulkAppliesToOther: '管理している {count} 件のドキュメントに同じ方法で適用されます。',
+  shrBulkSkippedOne: '共有できない {count} 件のドキュメントはスキップされます。',
+  shrBulkSkippedOther: '共有できない {count} 件のドキュメントはスキップされます。',
   shrBulkUpdateExisting: '既にアクセス権のあるユーザーの権限を変更',
   shrBulkWorkspaceLabel: 'ドキュメントのあるワークスペース',
   shrBulkWorkspaceLevel: '全メンバー: {level}',

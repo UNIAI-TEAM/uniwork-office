@@ -172,6 +172,8 @@ export const ru = {
   shrBulkTitleOther: 'Поделиться документами: {count}',
   shrBulkAppliesToOne: 'Применено так же к {count} документу, которым вы управляете.',
   shrBulkAppliesToOther: 'Применено так же к {count} документам, которыми вы управляете.',
+  shrBulkSkippedOne: 'Пропущен {count} документ, которым вы не можете поделиться.',
+  shrBulkSkippedOther: 'Пропущено документов, которыми вы не можете поделиться: {count}.',
   shrBulkUpdateExisting: 'Изменить уровень у тех, у кого уже есть доступ',
   shrBulkWorkspaceLabel: 'Рабочее пространство документов',
   shrBulkWorkspaceLevel: 'Все участники: {level}',

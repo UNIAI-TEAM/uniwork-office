@@ -738,6 +738,8 @@ export const es = {
     'Abra primero un archivo XLSX — los nombres definidos se guardan en el archivo.',
   appNameGone: 'Ese nombre ya no existe.',
   appNameApplyFailed: 'No se pudo aplicar el nombre.',
+  appNameInvalid:
+    'Este nombre no está permitido. Debe empezar por una letra, un guion bajo o una barra invertida, no contener espacios y no parecer una celda, como A1, R o C, ni ser TRUE o FALSE.',
   appNamesUpdated: 'Nombres definidos actualizados — guarde con {saveKeys}.',
   appLinkInternal: 'El vínculo apunta dentro del libro: {location}',
   appLinkSheetNotFound: 'No se encontró la hoja "{name}".',

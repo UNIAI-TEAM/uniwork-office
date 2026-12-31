@@ -74,4 +74,9 @@ export const hi = {
   ufCreateWorkspaceNote:
     'फ़ोल्डर का नाम वर्कस्पेस में सभी को दिखाई देगा। इसके अंदर के दस्तावेज़ तब तक केवल आपको दिखेंगे, जब तक आप उन्हें साझा नहीं करते।',
   ufCardEmpty: 'खाली',
+  ufCardFoldersOne: '{n} फ़ोल्डर',
+  ufCardFoldersOther: '{n} फ़ोल्डर',
+  ufHeadItemsOne: '{n} आइटम',
+  ufHeadItemsOther: '{n} आइटम',
+  ufHeadEditors: 'हाल में संपादित: {names}',
 } satisfies Record<keyof typeof zh, string>

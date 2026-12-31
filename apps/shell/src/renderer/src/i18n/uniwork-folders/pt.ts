@@ -75,4 +75,9 @@ export const pt = {
   ufCreateWorkspaceNote:
     'O nome da pasta será visível para todos no espaço de trabalho. Os documentos dentro dela continuam visíveis só para você até que os compartilhe.',
   ufCardEmpty: 'Vazia',
+  ufCardFoldersOne: '{n} pasta',
+  ufCardFoldersOther: '{n} pastas',
+  ufHeadItemsOne: '{n} item',
+  ufHeadItemsOther: '{n} itens',
+  ufHeadEditors: 'Editado recentemente por {names}',
 } satisfies Record<keyof typeof zh, string>

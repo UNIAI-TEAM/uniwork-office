@@ -72,4 +72,9 @@ export const he = {
   ufCreateWorkspaceNote:
     'שם התיקייה יוצג לכולם בסביבת העבודה. המסמכים שבתוכה יישארו גלויים רק לך עד שתשתף אותם.',
   ufCardEmpty: 'ריקה',
+  ufCardFoldersOne: 'תיקייה {n}',
+  ufCardFoldersOther: '{n} תיקיות',
+  ufHeadItemsOne: 'פריט {n}',
+  ufHeadItemsOther: '{n} פריטים',
+  ufHeadEditors: 'נערך לאחרונה על ידי {names}',
 } satisfies Record<keyof typeof zh, string>

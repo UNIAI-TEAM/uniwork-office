@@ -455,6 +455,13 @@ export interface UniworkDocFavoriteResult {
   favoritedAt: string
 }
 
+/** UNI-3045: one star of the caller, and the workspace its document is in */
+export interface UniworkStar {
+  documentId: string
+  workspaceId: string
+  favoritedAt: string
+}
+
 /** FD-11: the three entry kinds the folder tree holds */
 export type UniworkEntryKind = 'folder' | 'file' | 'page'
 
@@ -515,6 +522,10 @@ export interface UniworkSourceFile {
   owner: { id: string; name: string } | null
   canOpenInApp: boolean
   canSave: boolean
+  /** UNI-3045: set when the row is a document already (minutes page): the root lists it as one */
+  documentId?: string
+  /** `page` = a page of UniNote (a meeting's minutes), with no bytes to take; a file otherwise */
+  kind?: 'page'
 }
 
 export interface UniworkSourceListQuery {
@@ -528,6 +539,9 @@ export interface UniworkSourceListQuery {
   q?: string
   cursor?: string
   limit?: number
+  /** UNI-3045: the order the root's two lists are read in; the server's own without them */
+  sort?: 'updated' | 'name' | 'size' | 'editor'
+  order?: 'asc' | 'desc'
 }
 
 export interface UniworkSourceListPage {
@@ -1549,7 +1563,7 @@ export interface HomeApi {
     input: UniworkCreateDocInput,
   ): Promise<UniworkDocActionResult<UniworkDocSummary>>
   /** Open the shared rich page editor in a sandboxed desktop window. */
-  uniworkOpenNote(workspaceId:string,documentId:string):Promise<boolean>
+  uniworkOpenNote(workspaceId: string, documentId: string): Promise<boolean>
   uniworkCreatePage(
     input: UniworkCreatePageInput,
   ): Promise<UniworkDocActionResult<UniworkDocSummary>>
@@ -1664,6 +1678,11 @@ export interface HomeApi {
   uniworkListFavorites(
     q: { workspaceId: string; cursor?: string; limit?: number } & UniworkListFilters,
   ): Promise<UniworkResult<UniworkDocListPage>>
+  /**
+   * UNI-3045: every star of the caller in the selected organization, for rows of another
+   * workspace (Được chia sẻ với tôi); `uniworkListFavorites` answers for one workspace only.
+   */
+  uniworkListStars(): Promise<UniworkResult<UniworkStar[]>>
   /** UNI-2047 B6: Gắn sao (idempotent) */
   uniworkFavoriteDocument(
     documentId: string,
@@ -2413,6 +2432,8 @@ export const UNIWORK_DOC_CHANNELS = {
   shelveDocument: 'uniwork-doc:shelve-document',
   /** invoke(q) -> the caller's stars in one workspace, newest star first (UNI-2047 B6, SV-2) */
   listFavorites: 'uniwork-doc:list-favorites',
+  /** invoke() -> every star of the caller in the selected organization (UNI-3045) */
+  listStars: 'uniwork-doc:list-stars',
   /** invoke(documentId) -> Gắn sao (UNI-2047 B6; idempotent) */
   favoriteDocument: 'uniwork-doc:favorite-document',
   /** invoke(documentId) -> Bỏ gắn sao (UNI-2047 B6; idempotent) */

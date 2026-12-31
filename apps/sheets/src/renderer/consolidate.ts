@@ -99,10 +99,10 @@ export function buildPositionMatrix(
 }
 
 /// COUNTIFS criteria for the value cells a label matches, mirroring what
-/// COUNTA and AVERAGE look at by position. An upper bound no cell reaches
-/// matches every number while skipping text and blanks.
+/// COUNTA and AVERAGE look at by position. The largest number a cell
+/// can hold as an upper bound matches every number while skipping text and blanks.
 const NON_BLANK = '<>'
-const ANY_NUMBER = '<1e+307'
+const ANY_NUMBER = '<=9.99999999999999e+307'
 
 /// By left-column labels: rows are matched by their first-column value, in
 /// order of first appearance across areas. `areaLabels` holds each area's

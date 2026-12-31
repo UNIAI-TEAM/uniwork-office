@@ -76,4 +76,9 @@ export const es = {
   ufCreateWorkspaceNote:
     'El nombre de la carpeta lo verá todo el espacio de trabajo. Los documentos que contiene seguirán siendo visibles solo para ti hasta que los compartas.',
   ufCardEmpty: 'Vacía',
+  ufCardFoldersOne: '{n} carpeta',
+  ufCardFoldersOther: '{n} carpetas',
+  ufHeadItemsOne: '{n} elemento',
+  ufHeadItemsOther: '{n} elementos',
+  ufHeadEditors: 'Editado hace poco por {names}',
 } satisfies Record<keyof typeof zh, string>
