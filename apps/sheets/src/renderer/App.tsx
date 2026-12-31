@@ -541,6 +541,7 @@ import { installEmptyMaxArgumentFix } from './empty-max-argument'
 import { installFailedFormulaFix } from './failed-formula'
 import { installFormulaLocaleCoercion } from './formula-locale-coercion'
 import { installCriteriaCompareCacheFix } from './criteria-compare-cache'
+import { installDbFix } from './db-function'
 import { installIrrFix } from './irr-function'
 import { installRateFallback } from './rate-function'
 import { installYearfracFix } from './yearfrac-function'
@@ -2962,6 +2963,8 @@ export function App({
     const rateFallbackDisposable = installRateFallback(runtime)
     // IRR and XIRR of a loss are above -100%, and XIRR takes a negative guess.
     const irrDisposable = installIrrFix(runtime)
+    // DB has one more period when the first year isn't a whole one.
+    const dbFunctionDisposable = installDbFix(runtime)
     // YEARFRAC basis 1 counts one whole year as 1, not 0.9986.
     const yearfracDisposable = installYearfracFix(runtime)
     // =MAX(A1,) is at least 0, because the empty argument is 0.
@@ -4748,6 +4751,7 @@ export function App({
       numberLiteralsDisposable.dispose()
       rateFallbackDisposable.dispose()
       irrDisposable.dispose()
+      dbFunctionDisposable.dispose()
       yearfracDisposable.dispose()
       emptyMaxArgumentDisposable.dispose()
       lookupVectorDisposable.dispose()
