@@ -532,6 +532,7 @@ import { installNumberSeparators } from './number-separators-runtime'
 import { installDateFunctions } from './date-functions'
 import { installDefinedNameCacheFix } from './defined-name-cache'
 import { installEmptyArgumentFix } from './empty-arguments'
+import { installEmptyTextFix } from './empty-text'
 import { installIfsEmptySetFix } from './ifs-empty-set'
 import { installExcel365Aggregators } from './excel-365-aggregators'
 import { installExcel365Functions } from './excel-365-functions'
@@ -2969,6 +2970,8 @@ export function App({
     const lookupVectorDisposable = installLookupArrayVectorFix(runtime)
     // =VLOOKUP(A1,T,2,) is an exact search, because the empty argument is FALSE.
     const emptyArgumentDisposable = installEmptyArgumentFix(runtime)
+    // COUNTA counts a formula that returns "", because an empty text isn't an empty cell.
+    const emptyTextDisposable = installEmptyTextFix()
     // MINIFS/MAXIFS over zero matching cells return 0, not blank.
     const ifsEmptySetDisposable = installIfsEmptySetFix(runtime)
     // TODAY is the local date, and EDATE stays within the month.
@@ -4745,6 +4748,7 @@ export function App({
       lookupVectorDisposable.dispose()
       ifsEmptySetDisposable.dispose()
       emptyArgumentDisposable.dispose()
+      emptyTextDisposable.dispose()
       dateFunctionsDisposable.dispose()
       offsetDisposable.dispose()
       failedFormulaDisposable.dispose()
