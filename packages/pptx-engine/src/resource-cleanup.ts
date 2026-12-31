@@ -7,6 +7,7 @@
  * now-unreachable resource subgraph.
  */
 import type { Slide } from './types'
+import { partNameKey, xmlAttr } from './xml-utils'
 import { PackageArchive, relsPathFor, resolveTarget } from './zip'
 
 export interface ResourceCleanupStats {
@@ -29,7 +30,6 @@ const EMPTY_STATS: ResourceCleanupStats = {
 const RELATIONSHIP_TAG = /<Relationship\b[^>]*\/\s*>/g
 const ATTRIBUTE = /\s[\w:.-]+\s*=\s*(["'])(.*?)\1/g
 const ID_ATTRIBUTE = /\bId\s*=\s*(["'])(.*?)\1/
-const PART_NAME_ATTRIBUTE = /\bPartName\s*=\s*(["'])(.*?)\1/
 const OVERRIDE_TAG = /<Override\b[^>]*\/\s*>/g
 const MODEL_3D_MARKER = 'aislides-3d:'
 const MODEL_3D_REF = /aislides-3d:(ppt\/media\/[^"'&<\s]+)/g
@@ -123,9 +123,10 @@ function removeContentTypeOverrides(
   const path = '[Content_Types].xml'
   const xml = archive.readText(path)
   if (!xml) return
+  const removed = new Set([...removedParts].map(partNameKey))
   const next = xml.replace(OVERRIDE_TAG, (tag) => {
-    const partName = PART_NAME_ATTRIBUTE.exec(tag)?.[2]?.replace(/^\//, '')
-    return partName && removedParts.has(partName) ? '' : tag
+    const partName = xmlAttr(tag, 'PartName')
+    return partName && removed.has(partNameKey(partName)) ? '' : tag
   })
   if (next !== xml) archive.entries.set(path, Buffer.from(next, 'utf8'))
 }
@@ -152,6 +153,16 @@ function packageRelationshipGraph(archive: PackageArchive): {
     }
   }
   return { outgoing, incoming }
+}
+
+/** Whether a relationship of some part other than `sourcePart` leads to `target`. */
+export function isReferencedByAnotherPart(
+  archive: PackageArchive,
+  target: string,
+  sourcePart: string,
+): boolean {
+  const sources = packageRelationshipGraph(archive).incoming.get(target)
+  return [...(sources ?? [])].some((source) => source !== sourcePart)
 }
 
 /**
@@ -366,4 +377,41 @@ export function removePartWithOwnedResources(
     partsRemoved: 1 + collected.partsRemoved,
     bytesRemoved,
   }
+}
+
+/**
+ * Remove dangling or duplicate `<Override PartName="..."/>` entries from
+ * `[Content_Types].xml` before writing the package.
+ *
+ * Some third-party generators (e.g., multi-slide `pptxgenjs` exports) declare
+ * overrides for parts never written into the ZIP (such as `slideMaster2.xml`).
+ * PowerPoint rejects dangling OPC overrides with a repair prompt, so pruning
+ * them on save keeps round-tripped decks valid while leaving clean decks
+ * byte-identical.
+ */
+export function pruneDanglingContentTypeOverrides(archive: PackageArchive): number {
+  const ctPath = '[Content_Types].xml'
+  const xml = archive.readText(ctPath)
+  if (!xml) return 0
+
+  const existingEntries = new Set([...archive.entries.keys()].map(partNameKey))
+
+  const seen = new Set<string>()
+  let removed = 0
+  const next = xml.replace(OVERRIDE_TAG, (tag) => {
+    const partName = xmlAttr(tag, 'PartName')
+    if (!partName) return tag
+    const key = partNameKey(partName)
+    if (!existingEntries.has(key) || seen.has(key)) {
+      removed++
+      return ''
+    }
+    seen.add(key)
+    return tag
+  })
+
+  if (removed > 0) {
+    archive.entries.set(ctPath, Buffer.from(next, 'utf8'))
+  }
+  return removed
 }

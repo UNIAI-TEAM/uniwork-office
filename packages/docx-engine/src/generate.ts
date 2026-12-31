@@ -2446,6 +2446,11 @@ function revisionPPrChangeXml(changeJson: string): string | null {
   const oldFormat = Object.fromEntries(
     Object.entries(snapshot).filter(([, value]) => value !== null),
   ) as ParaFormat
+  // the editor's record holds tab stops and a drop cap as its nodes do, as JSON text
+  for (const field of ['tabStops', 'dropCap'] as const) {
+    const value: unknown = oldFormat[field]
+    if (typeof value === 'string') Object.assign(oldFormat, { [field]: JSON.parse(value) })
+  }
   const children: PPrChild[] = []
   if (old.styleId) {
     children.push({
@@ -2491,6 +2496,8 @@ export function setPPrChange(rawPPr: string, changeJson: string): string {
  * paragraph properties pass through byte-identical instead of being rebuilt.
  */
 export function generateParagraphXml(block: GeneratedBlock, ctx: GenerateContext): string {
+  if (block.rawParagraph)
+    return `${block.rawParagraph.open}${block.rawPPr ?? ''}${block.rawParagraph.content}</w:p>`
   const crossStarts = (block.commentStarts ?? [])
     .map((id) => `<w:commentRangeStart w:id="${escapeXmlAttr(id)}"/>`)
     .join('')
@@ -3649,8 +3656,8 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     }
     return run.math.display ? `<m:oMathPara>${run.math.omml}</m:oMathPara>` : run.math.omml
   }
-  // atomic phonetic guide: the exact <w:ruby> fragment re-wrapped in a run
-  if (run.ruby) return `<w:r>${run.ruby.xml}</w:r>`
+  // atomic phonetic guide: the <w:ruby> fragment re-wrapped in a run
+  if (run.ruby) return `<w:r>${rubyWithBaseFormat(run, insideLink)}</w:r>`
   // atomic cell picture: the exact <w:drawing> fragment re-wrapped in a run
   if (run.image) {
     const text = run.text === '' ? '' : generateRunXml({ ...run, image: undefined }, insideLink)
@@ -3672,6 +3679,8 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const markerRPr = run.rawRPr ?? '<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>'
     return `<w:r>${markerRPr}<${tag} w:id="${escapeXmlAttr(run.noteRef.id)}"${run.noteRef.mark !== undefined ? ' w:customMarkFollows="1"' : ''}/>${run.noteRef.mark !== undefined ? `<w:t>${escapeXmlText(run.noteRef.mark)}</w:t>` : ''}</w:r>`
   }
+  const deletedInstr = !!run.del && run.del.move === undefined
+  const instrTag = deletedInstr ? 'w:delInstrText' : 'w:instrText'
   if (run.refField !== undefined) {
     // cross-reference: full REF field, run text is the cached display result;
     // the original instruction (with its switches) is written back verbatim
@@ -3679,7 +3688,7 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const instr = run.refInstr ?? ` REF ${name} \\h `
     return (
       `<w:r><w:fldChar w:fldCharType="begin"${run.fldDirty ? ' w:dirty="true"' : ''}${run.fldLock ? ' w:fldLock="true"' : ''}/></w:r>` +
-      `<w:r><w:instrText xml:space="preserve">${escapeXmlText(instr)}</w:instrText></w:r>` +
+      `<w:r><${instrTag} xml:space="preserve">${escapeXmlText(instr)}</${instrTag}></w:r>` +
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
       generateRunXml({ ...run, refField: undefined, fldDirty: undefined }, insideLink) +
       '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
@@ -3705,7 +3714,6 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     // Generic inline field: run text is the cached result; the instruction is written back verbatim.
     // A preserved begin run (form fields: w:ffData) replaces the bare begin, and the run text is a
     // synthesized glyph Word must not see as a cached result — Word draws the box from ffData.
-    const instrTag = run.del && run.del.move === undefined ? 'w:delInstrText' : 'w:instrText'
     const instrXml =
       `<w:r><${instrTag} xml:space="preserve"> ${escapeXmlText(run.instrField)} </${instrTag}></w:r>` +
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
@@ -3771,7 +3779,7 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const term = run.xeTerm.replace(/"/g, '')
     xml +=
       '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
-      `<w:r><w:instrText xml:space="preserve"> XE "${escapeXmlText(term)}" </w:instrText></w:r>` +
+      `<w:r><${instrTag} xml:space="preserve"> XE "${escapeXmlText(term)}" </${instrTag}></w:r>` +
       '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
   }
   return xml
@@ -4629,6 +4637,39 @@ export function buildWordArtParagraphXml(opts: {
     `</v:rect>`
 
   return shapeParagraph(anchor, vmlRect)
+}
+
+/** A new <w:ruby> fragment: `rt` set over `base` at half its size. */
+export function generateRubyXml(
+  base: string,
+  rt: string,
+  baseSizeHalfPoints = 21,
+  lang = 'zh-CN',
+): string {
+  const size = Math.max(2, Math.round(baseSizeHalfPoints))
+  const reading = Math.max(2, Math.round(size / 2))
+  return (
+    `<w:ruby><w:rubyPr><w:rubyAlign w:val="center"/>` +
+    `<w:hps w:val="${reading}"/><w:hpsRaise w:val="${Math.max(0, size - 2)}"/>` +
+    `<w:hpsBaseText w:val="${size}"/><w:lid w:val="${escapeXmlAttr(lang)}"/></w:rubyPr>` +
+    `<w:rt><w:r><w:rPr><w:sz w:val="${reading}"/><w:szCs w:val="${reading}"/></w:rPr>` +
+    `<w:t xml:space="preserve">${escapeXmlText(rt)}</w:t></w:r></w:rt>` +
+    `<w:rubyBase><w:r><w:t xml:space="preserve">${escapeXmlText(base)}</w:t></w:r></w:rubyBase></w:ruby>`
+  )
+}
+
+/**
+ * The formatting of a guide lives on the runs inside it, not on the run around
+ * it; a guide that already says how its base looks is written as it is.
+ */
+function rubyWithBaseFormat(run: Run, insideLink: boolean): string {
+  const { xml } = run.ruby!
+  const base = /<w:rubyBase>\s*<w:r>(?!\s*<w:rPr[\s>])/.exec(xml)
+  if (!base) return xml
+  const rPr = runRPrXml({ ...run, ruby: undefined }, insideLink)
+  if (!rPr) return xml
+  const at = base.index + base[0].length
+  return xml.slice(0, at) + rPr + xml.slice(at)
 }
 
 function runRPrXml(run: Run, insideLink: boolean): string {

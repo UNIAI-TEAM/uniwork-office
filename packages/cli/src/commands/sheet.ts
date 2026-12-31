@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { assertNotOpenInGui } from '../gui'
 import { flagBool, flagString } from '../args'
+import { NOTE_PREVIEW_CHARS } from '../document-options'
+import { previewChars } from '../preview'
 import {
   cellEditsFromInputs,
   READ_WHERE,
@@ -13,6 +15,7 @@ import {
   readExternalLinks,
   updateExternalLinkCaches,
   breakExternalLinks,
+  recalcWorkbook,
 } from '../formats/xlsx'
 import { checkWorkbook, SHEET_CHECKS } from '../formats/xlsx-check'
 import { runWorkbookDsl, SUPPORTED_DSL_OPS, type DslOutcome } from '../formats/xlsx-dsl'
@@ -50,10 +53,12 @@ export const execute: CommandDef['run'] = async (args, ctx) => {
       return check(file, ctx)
     case 'links':
       return links(file, args, ctx)
+    case 'recalc':
+      return recalc(file, args, ctx)
     default:
       throw new CliError(
         EXIT.usage,
-        'expected "sheet read <file>", "sheet apply <file>", "sheet links <file>", or "sheet check <file>"',
+        'expected "sheet read <file>", "sheet apply <file>", "sheet links <file>", "sheet check <file>", or "sheet recalc <file>"',
         undefined,
         {
           reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
@@ -77,6 +82,57 @@ async function check(file: string | undefined, ctx: CommandContext): Promise<Com
   )
 }
 
+/**
+ * Recalculates every formula with the local engine and writes the results as
+ * the formulas' cached values: what a workbook a library wrote without cached
+ * values needs before it is read, checked or sent. Errors the formulas compute
+ * are findings, not a failure: the exit code is 0 and the agent decides.
+ */
+async function recalc(
+  file: string | undefined,
+  args: Args,
+  ctx: CommandContext,
+): Promise<CommandResult> {
+  const path = resolveInput(file, ctx)
+  // --force may replace a closed file; a live tab remains the only writer
+  if (flagBool(args, 'force'))
+    assertNotOpenInGui(resolve(ctx.cwd, flagString(args, 'out') ?? path), ctx.env)
+  const output = resolveOutput(flagString(args, 'out'), ctx, {
+    fallback: path,
+    force: flagBool(args, 'force'),
+    // in-place recalculation overwrites by design; --out onto another existing file needs --force
+    fresh: flagString(args, 'out') !== undefined,
+  })
+  const report = await recalcWorkbook(path, output, {
+    fresh: flagString(args, 'out') !== undefined && !flagBool(args, 'force'),
+  })
+  const errorCount = Object.values(report.errors).reduce((sum, cells) => sum + cells.length, 0)
+  const warnings: Warning[] = []
+  if (report.disagreed.length)
+    warnings.push({
+      code: 'engine_disagrees',
+      message: `${report.disagreed.length} formula(s) the local engine computes as an error where the file caches a value (${list(report.disagreed)}); the file's value is kept`,
+    })
+  if (report.external.length)
+    warnings.push({
+      code: 'external_values_kept',
+      message: `${report.external.length} formula(s) read another workbook (${list(report.external)}); they keep the value last stored, and the formulas that depend on them use it`,
+    })
+  return {
+    summary:
+      `recalculated ${report.recalculated} of ${report.formulas} formula(s)` +
+      (errorCount
+        ? `; ${errorCount} compute an error (${Object.keys(report.errors).join(', ')})`
+        : '; no errors'),
+    outputPath: output,
+    detail: { ...report },
+    ...(warnings.length ? { warnings } : {}),
+  }
+}
+
+const list = (cells: readonly string[]) =>
+  cells.slice(0, 3).join(', ') + (cells.length > 3 ? ', …' : '')
+
 async function read(
   file: string | undefined,
   args: Args,
@@ -89,6 +145,8 @@ async function read(
     sheet: flagString(args, 'sheet'),
     range: flagString(args, 'range'),
     formats: flagBool(args, 'formats'),
+    notes: flagBool(args, 'notes'),
+    maxChars: previewChars(args, NOTE_PREVIEW_CHARS),
     cols: flagString(args, 'cols'),
     maxRows: positiveInt(flagString(args, 'max-rows'), '--max-rows'),
     where,
@@ -112,6 +170,18 @@ async function read(
     notes.push(
       `${data.cells!.length} of ${data.matches} matching cells listed; narrow --range or --cols`,
     )
+  if (data.notesOmitted) {
+    const { onSheet, onCellsRead } = data.notesOmitted
+    const listed = data.notes!.length
+    const over = onCellsRead > listed
+    const reasons: string[] = []
+    if (over) reasons.push(`at most ${listed} are returned; narrow --range`)
+    if (onSheet > onCellsRead)
+      reasons.push(
+        `${over ? onSheet - onCellsRead : 'the rest'} lie outside the cells read; widen --range, --cols or --max-rows`,
+      )
+    notes.push(`${listed} of ${onSheet} notes listed: ${reasons.join(', and ')}`)
+  }
   if (data.rowsShown < data.rowsTotal) {
     const [, col, row] = /^([A-Z]+)(\d+):/.exec(data.range)!
     const [, endCol] = /:([A-Z]+)\d+$/.exec(data.range)!
@@ -242,11 +312,6 @@ async function apply(
       reason: 'missing_argument',
     })
   if (opsSpec) return applyOps(path, opsSpec, args, ctx)
-  if (flagBool(args, 'dry-run')) {
-    throw new CliError(EXIT.usage, '--dry-run requires --ops; no cells were written', undefined, {
-      reason: 'invalid_argument',
-    })
-  }
   return applyCells(path, cellsSpec!, args, ctx)
 }
 
@@ -432,12 +497,14 @@ async function applyCells(
   const inputs = readJsonList(spec, '--cells', ctx)
   // addresses are checked before the workbook engine is even started
   cellEditsFromInputs(inputs as CellInput[], '')
-  const output = resolveOutput(flagString(args, 'out'), ctx, {
-    fallback: path,
-    force: flagBool(args, 'force'),
-    // in-place edits overwrite by design; --out onto another existing file needs --force
-    fresh: flagString(args, 'out') !== undefined,
-  })
+  const output = flagBool(args, 'dry-run')
+    ? undefined
+    : resolveOutput(flagString(args, 'out'), ctx, {
+        fallback: path,
+        force: flagBool(args, 'force'),
+        // in-place edits overwrite by design; --out onto another existing file needs --force
+        fresh: flagString(args, 'out') !== undefined,
+      })
   const summary = await workbookSummary(path)
   const defaultSheet = flagString(args, 'sheet') ?? summary.activeSheet ?? summary.sheets[0]?.name
   if (!defaultSheet) throw new CliError(EXIT.conversion, 'workbook has no sheets')
@@ -451,6 +518,12 @@ async function applyCells(
       { sheets: [...known] },
       sheetNotFoundHints(unknown.sheetName, [...known]),
     )
+  }
+  if (output === undefined) {
+    return {
+      summary: `dry run: ${edits.length} cell edit(s) validated, nothing written`,
+      detail: { cells: edits.length },
+    }
   }
   const r = await writeWorkbook(readFileSync(path), edits, output)
   return {

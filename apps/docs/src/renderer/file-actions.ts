@@ -1269,7 +1269,8 @@ export async function saveAsTemplate(ctx: FileActionContext): Promise<void> {
   try {
     await waitForFullContent()
     if (generation !== currentDocGeneration()) return
-    window.dispatchEvent(new Event('ai-docs-commit-tables'))
+    // flushSync: an open header writes into React state, drawn before the context is read
+    flushSync(() => window.dispatchEvent(new Event('ai-docs-commit-tables')))
     const bytes = await buildDocBytes(ctx)
     if (!bytes || generation !== currentDocGeneration() || !cap('saveAs')) return
     const preview = firstPaperOnScreen(
@@ -2233,7 +2234,10 @@ export async function exportMarkdown(ctx: FileActionContext, outPath?: string): 
   if (!doc || !editor) return false
   await waitForFullContent()
   ctx.setStatus(t('appExportingMarkdown'))
-  const { markdown, images } = documentToMarkdown(editor)
+  const { markdown, images } = documentToMarkdown(editor, {
+    footnote: ctx.footnotes,
+    endnote: ctx.endnotes,
+  })
   const result = await window.desktop.exportMarkdown(doc.fileName, markdown, images, outPath)
   const dropped = result.imagesDropped ?? 0
   ctx.setStatus(

@@ -240,7 +240,14 @@ export function splitSdtParts(sdtXml: string): SdtPart[] | null {
     }
   }
 
-  const parts = children.filter((c) => c.name === 'w:p' || c.name === 'w:tbl')
+  // a block inserted or deleted as a whole sits in its w:ins / w:del
+  const parts = children.filter(
+    (c) =>
+      c.name === 'w:p' ||
+      c.name === 'w:tbl' ||
+      ((c.name === 'w:ins' || c.name === 'w:del') &&
+        /<w:(?:p|tbl)[\s>]/.test(sdtXml.slice(c.start, c.end))),
+  )
   if (parts.length < 2) return null
   const chainOf = enclosingControls(sdtXml)
   return parts.map((c, k) => ({

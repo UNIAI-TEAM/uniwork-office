@@ -69,7 +69,12 @@ export { assertZipInflatesWithinLimits, assertZipWithinLimits, DOCX_ZIP_LIMITS }
 export { LAZY_MEDIA_SCHEME, isLazyMediaPart, lazyMediaUrl, parseLazyMediaUrl } from './lazy-media'
 export { setAltChunkHtmlConverter, type AltChunkHtmlConverter } from './alt-chunk'
 export { tocLevelOf } from './parse-fields'
-export { EMPTY_EA_THEME_FONT, mergeStyleBorders, themeLangEaSlotFont } from './parse-props'
+export {
+  EMPTY_EA_THEME_FONT,
+  mergeStyleBorders,
+  rawPPrOf,
+  themeLangEaSlotFont,
+} from './parse-props'
 export {
   APP_PROPERTIES_PATH,
   APP_PROPERTY_KEYS,
@@ -135,6 +140,7 @@ export {
   generateCaptionXml,
   generateIndexFieldXml,
   generateParagraphXml,
+  generateRubyXml,
   mergeRPrModel,
   generateTableModelXml,
   generateTableXml,
@@ -307,6 +313,8 @@ export {
   applyTrackedChangesXml,
   cleanMoveRangeMarkers,
   countTrackedChangesXml,
+  isWhollyDeletedParagraph,
+  unwrapBlockRevision,
   dropStoryOwnedRecords,
   readPropChangeXml,
   readTrackedChangeRecords,
@@ -319,6 +327,7 @@ export {
   type RevisionXmlType,
   type TrackedChangeRecord,
 } from './revision-xml'
+export { patchParagraphText } from './paragraph-text-patch'
 export {
   resolveParagraphProps,
   resolveCtxOf,
@@ -401,3 +410,8 @@ export {
   rewriteSeqResultsXml,
   type StyledParagraph,
 } from './seq-fields'
+export {
+  dropPictureParagraphRevision,
+  pictureParagraphRevision,
+  type PictureParagraphRevision,
+} from './picture-paragraph-revision'

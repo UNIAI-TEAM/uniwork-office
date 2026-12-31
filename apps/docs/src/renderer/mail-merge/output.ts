@@ -5,6 +5,7 @@ import {
   type MergeRecord,
 } from '@genoffice/docx-engine'
 import type { Lang } from '@genoffice/i18n'
+import { flushSync } from 'react-dom'
 import type { MergeOutputMode } from '../../shared/ipc'
 import { buildDocBytes, currentDocGeneration, type FileActionContext } from '../file-actions'
 import { waitForFullContent } from '../phased-content'
@@ -119,7 +120,8 @@ export async function buildMailMergeFiles(
   const generation = currentDocGeneration()
   await waitForFullContent()
   if (generation !== currentDocGeneration()) return []
-  window.dispatchEvent(new Event('ai-docs-commit-tables'))
+  // flushSync: an open header writes into React state, drawn before the context is read
+  flushSync(() => window.dispatchEvent(new Event('ai-docs-commit-tables')))
   // Capture the settled settings once. Re-reading the editor context inside
   // each save would also replace the envelope or label paper with the template's.
   if (ctx.settleFontSettings)
