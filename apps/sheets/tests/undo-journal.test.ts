@@ -69,6 +69,14 @@ describe('undo of a cell write on a streamed workbook', () => {
     expect(journaled(state, '500:0')).toBeUndefined()
   })
 
+  it('still leaves nothing to save after the engine died and the workbook was opened again', () => {
+    const state = workbook()
+    const { undo } = write(state, 500, 'pasted')
+    state.file = { ...state.file, sessionId: 'session-after-crash' }
+    undoWrite(state, undo)
+    expect(state.editJournal.cells.has(SHEET)).toBe(false)
+  })
+
   it('does not apply the old journal to the session a save opened', () => {
     const state = workbook()
     const { undo } = write(state, 2, 'pasted', { v: 'old' })

@@ -7,15 +7,16 @@
  *
  * A save starts a new session whose file holds the written cells, so that
  * journal state no longer applies: undo steps that need it are not carried
- * over the save (carriableSuffix).
+ * over the save (carriableSuffix). A session opened again after the engine died
+ * keeps its journal, and with it these steps.
  */
 import { LocalUndoRedoService } from '@univerjs/core'
 import { SetRangeValuesMutation } from '@univerjs/sheets'
-import type { JournalEntry } from './edit-journal'
+import type { EditJournal, JournalEntry } from './edit-journal'
 import type { LazyWorkbookState } from './univer-state'
 
 interface JournalBefore {
-  readonly sessionId: string
+  readonly journalId: number
   readonly cells: Record<string, JournalEntry | null>
 }
 
@@ -32,6 +33,19 @@ const MOVES_CELLS = /\.mutation\.(insert|remove|move|reorder)-(row|col|range|she
 /** Keyed by the params object of the write, until its undo step is pushed. */
 const written = new WeakMap<object, JournalBefore>()
 
+/** A number, not the journal itself: undo steps are copied with their params. */
+const journalIds = new WeakMap<EditJournal, number>()
+let lastJournalId = 0
+
+function journalIdOf(journal: EditJournal): number {
+  let id = journalIds.get(journal)
+  if (id === undefined) {
+    id = ++lastJournalId
+    journalIds.set(journal, id)
+  }
+  return id
+}
+
 function keysOf(cellValue: WriteParams['cellValue']): string[] {
   return Object.entries(cellValue ?? {}).flatMap(([row, cells]) =>
     Object.keys(cells ?? {}).map((column) => `${row}:${column}`),
@@ -45,13 +59,13 @@ export function rememberJournalBefore(state: LazyWorkbookState, params: object):
   const journaled = state.editJournal.cells.get(subUnitId)
   const cells: Record<string, JournalEntry | null> = {}
   for (const key of keysOf(cellValue)) cells[key] = journaled?.get(key) ?? null
-  written.set(params, { sessionId: state.file.sessionId, cells })
+  written.set(params, { journalId: journalIdOf(state.editJournal), cells })
 }
 
 /** Call after the undo of a write is journaled. */
 export function restoreJournalBefore(state: LazyWorkbookState, params: object): void {
   const { subUnitId, cellValue, journalBefore } = params as WriteParams
-  if (!subUnitId || journalBefore?.sessionId !== state.file.sessionId) return
+  if (!subUnitId || journalBefore?.journalId !== journalIdOf(state.editJournal)) return
   const journaled = state.editJournal.cells.get(subUnitId) ?? new Map<string, JournalEntry>()
   for (const key of keysOf(cellValue)) {
     const before = journalBefore.cells[key]
@@ -86,16 +100,16 @@ interface UndoItem {
 /** Moves what each write remembered onto the mutation that undoes it. */
 export function attachJournalBefore(state: LazyWorkbookState, item: UndoItem): void {
   const before = new Map<string, Record<string, JournalEntry | null>>()
-  let sessionId: string | undefined
+  let journalId: number | undefined
   for (const { params } of item.redoMutations) {
     const entry = params ? written.get(params) : undefined
     if (!entry) continue
-    sessionId = entry.sessionId
+    journalId = entry.journalId
     const sheetId = (params as WriteParams).subUnitId!
     // the first write of a cell saw the state to go back to
     before.set(sheetId, { ...entry.cells, ...before.get(sheetId) })
   }
-  if (!sessionId || item.redoMutations.some(({ id }) => MOVES_CELLS.test(id))) return
+  if (journalId === undefined || item.redoMutations.some(({ id }) => MOVES_CELLS.test(id))) return
   for (const { id, params } of item.undoMutations) {
     if (id !== SetRangeValuesMutation.id || !params) continue
     const write = params as WriteParams
@@ -103,7 +117,7 @@ export function attachJournalBefore(state: LazyWorkbookState, item: UndoItem): v
     if (!sheet) continue
     const keys = keysOf(write.cellValue).filter((key) => key in sheet)
     write.journalBefore = {
-      sessionId,
+      journalId,
       cells: Object.fromEntries(keys.map((key) => [key, sheet[key]!])),
     }
     write.uncarriable = keys.some((key) => gridLacks(state, write.subUnitId!, key))
