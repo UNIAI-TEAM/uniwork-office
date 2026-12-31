@@ -497,21 +497,26 @@ export function removeRelationshipById(relationshipsXml: string, relationshipId:
   return removeElement(relationshipsXml, 'Relationship', 'Id', relationshipId)
 }
 
-/// Drops the first childless `element` whose attribute has this value, in
-/// either quoting and closed by `/>` or by an end tag.
+/// Drops the first `element` whose attribute has this value, in either quoting,
+/// closed by `/>` or by an end tag with whatever stands before it.
 export function removeElement(
   xml: string,
   element: string,
   attribute: string,
   value: string,
 ): string {
-  const pattern = new RegExp(
-    `<${element}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>(?:(?<!/>)\\s*</${element}\\s*>)?\\s*`,
-    'g',
-  )
-  for (const match of xml.matchAll(pattern)) {
+  const opening = new RegExp(`<${element}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`, 'g')
+  for (const match of xml.matchAll(opening)) {
     if (readAttribute(match[0], attribute) !== value) continue
-    return xml.slice(0, match.index) + xml.slice(match.index + match[0].length)
+    const rest = match[0].endsWith('/>')
+      ? /\s*/y
+      : new RegExp(
+          `(?:<!--[\\s\\S]*?-->|(?!<!--|</${element}\\s*>)[\\s\\S])*</${element}\\s*>\\s*`,
+          'y',
+        )
+    rest.lastIndex = match.index + match[0].length
+    if (!rest.test(xml)) return xml
+    return xml.slice(0, match.index) + xml.slice(rest.lastIndex)
   }
   return xml
 }

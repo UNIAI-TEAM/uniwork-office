@@ -1,3 +1,4 @@
+import { XMLValidator } from 'fast-xml-parser'
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
@@ -1105,6 +1106,14 @@ describe('structural save integration', () => {
       (xml: string) =>
         xml.replace(/<(tablePart|Relationship|Override)\b([^>]*)\/>/g, '<$1$2></$1>'),
     ],
+    [
+      'with a comment before the end tag',
+      (xml: string) =>
+        xml.replace(
+          /<(tablePart|Relationship|Override)\b([^>]*)\/>/g,
+          '<$1$2>\n<!-- not </$1> yet --> </$1>',
+        ),
+    ],
   ])('leaves nothing of a table that is deleted whole, written %s', async (_how, rewrite) => {
     const zip = await JSZip.loadAsync(await buildAnchoredFixture())
     const paths = [
@@ -1132,6 +1141,7 @@ describe('structural save integration', () => {
     for (const path of paths) {
       const xml = await saved.file(path)!.async('text')
       expect(xml).not.toMatch(/tablePart|table1\.xml/)
+      expect(XMLValidator.validate(xml)).toBe(true)
     }
     expect(await saved.file(paths[1]!)!.async('text')).toContain('drawing1.xml')
   })
