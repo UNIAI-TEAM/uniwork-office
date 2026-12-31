@@ -109,6 +109,20 @@ describe.each(['<a:tc/>', '<a:tc />'])('mergeTableCells with a %s cell', (bare) 
     },
   )
 
+  it.each(['merge-right', 'merge-down'] as const)(
+    '%s takes in text with dollar signs as it is',
+    async (kind) => {
+      const { opened, tblId } = await withBareCell(0)
+      const text = "cost $$5 $& $' $1"
+      const [row, col] = kind === 'merge-right' ? [0, 1] : [1, 0]
+      editTableCellText(opened.deck.slides[0]!, tblId, row!, col!, [{ runs: [{ text }] }])
+      mergeTableCells(opened, 0, tblId, { kind, row: 0, col: 0 })
+      const reopened = await openPptx(await savePptx(opened))
+      const tbl = reopened.deck.slides[0]!.elements.find((e) => e.type === 'table') as TableElement
+      expect(textAt(tbl, 0, 0)).toBe(text)
+    },
+  )
+
   it('merge right over the bare cell marks it as covered', async () => {
     const { opened, tblId } = await withBareCell(1)
     const r = mergeTableCells(opened, 0, tblId, { kind: 'merge-right', row: 0, col: 0 })!

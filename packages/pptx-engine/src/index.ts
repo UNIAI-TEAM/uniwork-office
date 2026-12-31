@@ -3935,7 +3935,8 @@ export function mergeTableCells(
     if (!parasXml) return
     // a body added just now holds only its placeholder, which would become a blank first line
     if (anchorXml !== anchorWas) anchorXml = anchorXml.replace('<a:p/></a:txBody>', '</a:txBody>')
-    anchorXml = anchorXml.replace(/<\/a:txBody>/, `${parasXml}</a:txBody>`)
+    // a callback: the text may hold $ patterns a replacement string would expand
+    anchorXml = anchorXml.replace(/<\/a:txBody>/, () => `${parasXml}</a:txBody>`)
   }
 
   if (op.kind === 'merge-right') {
