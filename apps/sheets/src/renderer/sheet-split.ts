@@ -435,12 +435,17 @@ export function installSplit(
     const y = event.clientY - bounds.top
     const overTop = inside(geometry.top, x, y) || inside(geometry.corner, x, y)
     const overLeft = inside(geometry.left, x, y) || inside(geometry.corner, x, y)
-    if (!overTop && !overLeft) return
     // vertical travel scrolls the top pane, horizontal (or Shift+wheel) the left one
-    const horizontal = event.shiftKey ? event.deltaY : event.deltaX
+    const horizontal = event.shiftKey ? event.deltaY || event.deltaX : event.deltaX
     const vertical = event.shiftKey ? 0 : event.deltaY
     let split = state.split
-    if (overTop && vertical !== 0) {
+    const paneRows = overTop && split.ySplit > 0
+    const paneColumns = overLeft && split.xSplit > 0
+    // In a direction the split does not divide here the sheet scrolls, all
+    // panes together: the event goes on to Univer's own handler.
+    const mostlyVertical = Math.abs(vertical) >= Math.abs(horizontal)
+    if (mostlyVertical ? !paneRows : !paneColumns) return
+    if (paneRows && vertical !== 0) {
       wheelRows += vertical
       const notches = Math.trunc(wheelRows / WHEEL_NOTCH)
       if (notches !== 0) {
@@ -448,7 +453,7 @@ export function installSplit(
         split = scrollSplitPane(split, 'rows', notches * WHEEL_ROWS, sheet.getMaxRows() - 1)
       }
     }
-    if (overLeft && horizontal !== 0) {
+    if (paneColumns && horizontal !== 0) {
       wheelColumns += horizontal
       const notches = Math.trunc(wheelColumns / WHEEL_NOTCH)
       if (notches !== 0) {
