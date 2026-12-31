@@ -24,7 +24,7 @@ font aliases) so patches keep applying.
 
 ## Sync with upstream
 
-`sync-upstream.mjs` does the whole flow; the weekly workflow runs it and opens a pull request.
+`sync-upstream.mjs` does the whole flow; the "Upstream sync" workflow runs it by hand and opens a pull request.
 
 ```sh
 node tools/rebrand/sync-upstream.mjs --dry-run --report sync.md   # preview: changes nothing, writes sync.md + sync.json
@@ -83,9 +83,9 @@ the same report cut below 60000 characters for a pull request body. Other flags:
 `--base`, `--exclude <glob>`, `--prettier <prettier.cjs>`, `--no-fetch`, `--skip-checks`, `--json` (see the header of
 `sync-upstream.mjs`).
 
-### Weekly workflow
+### Workflow, run by hand
 
-`.github/workflows/upstream-sync.yml` runs every Monday (03:17 UTC) and on demand (`workflow_dispatch`, optional
+`.github/workflows/upstream-sync.yml` runs on demand only (`workflow_dispatch`, optional
 `upstream_ref`). It needs no `npm ci` (the tools are dependency-free Node); it installs only Prettier at the lockfile
 version. Two jobs keep the upstream patch away from the write token:
 
