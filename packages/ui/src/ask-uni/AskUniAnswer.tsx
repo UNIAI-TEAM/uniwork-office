@@ -122,7 +122,7 @@ export function AskUniTurn({
   /** open a cited source; false = it did not open. Defaults to the adapter's opener, if it has one */
   onOpenCitation?: (c: AskUniCitation) => Promise<boolean>
   /** who asked, over their question; a host that does not know says "You" */
-  userName?: string
+  userName?: string | undefined
 }): ReactElement {
   const adapter = useAskUniAdapter()
   const { t } = adapter
