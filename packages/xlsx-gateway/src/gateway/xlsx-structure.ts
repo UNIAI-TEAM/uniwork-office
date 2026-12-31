@@ -161,16 +161,14 @@ export function inferWorksheetAddresses(worksheetXml: string): string {
 }
 
 function readTagAttribute(tag: string, name: string): string | undefined {
-  return new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(tag)?.[1]
+  const match = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag)
+  return match?.[1] ?? match?.[2]
 }
 
 function setTagAttribute(tag: string, name: string, value: string): string {
-  const pattern = new RegExp(`((?:^|\\s)${name}=")[^"]*(")`)
+  const pattern = new RegExp(`((?:^|\\s)${name}\\s*=\\s*)(?:"[^"]*"|'[^']*')`)
   if (!pattern.test(tag)) return addTagAttribute(tag, name, value)
-  return tag.replace(
-    pattern,
-    (_match, prefix: string, suffix: string) => `${prefix}${value}${suffix}`,
-  )
+  return tag.replace(pattern, (_match, prefix: string) => `${prefix}"${value}"`)
 }
 
 function addTagAttribute(tag: string, name: string, value: string): string {
@@ -297,7 +295,7 @@ export function shiftCommentReferences(xml: string, ops: readonly StructuralOp[]
 export function shiftVmlNoteShapes(xml: string, ops: readonly StructuralOp[]): string {
   const shifts = rowColumnShifts(ops)
   return xml.replace(/<((?:[\w.-]+:)?shape)\b[^>]*?(?:\/>|>[\s\S]*?<\/\1>)/g, (shape) => {
-    if (!/<(?:[\w.-]+:)?ClientData\b[^>]*\bObjectType="Note"/.test(shape)) return shape
+    if (!/<(?:[\w.-]+:)?ClientData\b[^>]*\bObjectType\s*=\s*["']Note["']/.test(shape)) return shape
     const row = /(<(?:[\w.-]+:)?Row>\s*)(\d+)/.exec(shape)
     const column = /(<(?:[\w.-]+:)?Column>\s*)(\d+)/.exec(shape)
     if (!row || !column) return shape

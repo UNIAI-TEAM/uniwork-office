@@ -2656,7 +2656,8 @@ async function shiftAnchoredSheetParts(
   // Comments and threads are related to the sheet without an r:id in its XML.
   const relsPath = relsPathFor(worksheetPath)
   const relsXml = (await pkg.has(relsPath)) ? await pkg.readText(relsPath) : undefined
-  const comments = parseRelationships(relsXml ?? '').filter(
+  const relationships = parseRelationships(relsXml ?? '')
+  const comments = relationships.filter(
     (rel) => !rel.external && /\/(?:comments|threadedComment)$/.test(rel.type),
   )
   for (const rel of comments) {
@@ -2676,13 +2677,7 @@ async function shiftAnchoredSheetParts(
     )
   }
   for (const { relId, kind } of parts) {
-    // Two-step lookup: attribute order varies by producer (openpyxl puts
-    // Target before Id), so never assume Id precedes Target.
-    const relationshipXml = new RegExp(
-      `<Relationship\\b[^>]*\\bId="${escapeRegExp(relId)}"[^>]*/?>`,
-    ).exec(relsXml)?.[0]
-    const target =
-      relationshipXml === undefined ? undefined : /\bTarget="([^"]+)"/.exec(relationshipXml)?.[1]
+    const target = relationships.find((rel) => rel.id === relId)?.target
     // A listed note part that is not in the file has nothing to shift.
     const notesOnly = kind === 'comments' || (kind === 'vml' && !hasObjects)
     if (target === undefined) {
