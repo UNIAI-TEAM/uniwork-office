@@ -2442,20 +2442,22 @@ function NodeView({
       }
       const sx = Math.abs(t.scaleX())
       const sy = Math.abs(t.scaleY())
-      onTransform(
-        node.sourceId,
-        {
-          // The offset point stays the drawn box's center at any scale, so the model's
-          // unrotated top-left is always position − half of the NEW size
-          x: t.x() - (box.w * sx) / 2,
-          y: t.y() - (box.h * sy) / 2,
-          w: box.w * sx,
-          h: box.h * sy,
-          rotationDeg: t.rotation(),
-        },
-        undefined,
-        insideGroupId,
+      const next = {
+        // The offset point stays the drawn box's center at any scale, so the model's
+        // unrotated top-left is always position − half of the NEW size
+        x: t.x() - (box.w * sx) / 2,
+        y: t.y() - (box.h * sy) / 2,
+        w: box.w * sx,
+        h: box.h * sy,
+        rotationDeg: t.rotation(),
+      }
+      // A press and release on a handle changes nothing: committing it would mark the deck
+      // unsaved and drop redo
+      const changed = (['x', 'y', 'w', 'h', 'rotationDeg'] as const).some(
+        (k) => Math.abs(next[k] - (box[k] ?? 0)) > 1e-6,
       )
+      if (!changed && !previewSentRef.current) return
+      onTransform(node.sourceId, next, undefined, insideGroupId)
       t.scaleX(t.scaleX() < 0 ? -1 : 1)
       t.scaleY(t.scaleY() < 0 ? -1 : 1)
     },
