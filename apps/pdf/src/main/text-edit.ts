@@ -1137,6 +1137,12 @@ export function nearlySameText(engine: string, edited: string): boolean {
   return differ + unread > 0 && differ <= Math.max(1, Math.floor(x.length / 10))
 }
 
+const liesWithin = (b: Rect, rect: Rect, slack: number): boolean =>
+  b[0] >= rect[0] - slack &&
+  b[1] >= rect[1] - slack &&
+  b[2] <= rect[2] + slack &&
+  b[3] <= rect[3] + slack
+
 /**
  * Resolve an edit to concrete text objects. Primary rule: objects sitting mostly inside
  * the edit's rect whose joined text equals oldText — tried in content-stream order, then
@@ -1204,7 +1210,14 @@ function matchEdit(
     const streamJoin = set.map((o) => o.text).join('')
     for (const joined of [streamJoin, joinX(set), joinRows(set)]) {
       const same = nearlySameText(norm(joined), oldKey)
-      if (!same && !(locateOnly && repairUnread(edit.oldText, joined) !== null)) continue
+      // Never extend a text the engine holds verbatim, nor reach for glyphs far outside
+      // the rect: both are a neighbouring cell, not a glyph the view dropped
+      const dropped =
+        locateOnly &&
+        !norm(joined).includes(oldKey) &&
+        liesWithin(matchBounds(set), edit.rect, 2 * edit.fontSize) &&
+        repairUnread(edit.oldText, joined) !== null
+      if (!same && !dropped) continue
       return {
         matches: set,
         engineText: joined,
@@ -3008,6 +3021,28 @@ function groupByPage(
 
 /** Apply one page's edits to the loaded page in place (no save). Returns the count
     applied; unmatched or failed edits go to `skip`. */
+/** Whether some glyph starts far past the one before it, in any direction of writing:
+    columns drawn as one object */
+function holdsColumns(m: Pdfium, textPage: number, chars: number[]): boolean {
+  const buf = m._malloc(32)
+  try {
+    let last: { x: number; y: number; size: number } | null = null
+    for (const ci of chars) {
+      if (m._FPDFText_IsGenerated(textPage, ci) === 1) continue
+      if (!m._FPDFText_GetCharOrigin(textPage, ci, buf, buf + 8)) continue
+      const x = m.HEAPF64[buf >> 3]!
+      const y = m.HEAPF64[(buf + 8) >> 3]!
+      if (!m._FPDFText_GetLooseCharBox(textPage, ci, buf + 16)) continue
+      const [left, top, right, bottom] = m.HEAPF32.subarray((buf + 16) >> 2, (buf + 32) >> 2)
+      if (last && Math.hypot(x - last.x, y - last.y) > 1.5 * last.size) return true
+      last = { x, y, size: Math.max(Math.abs(right! - left!), Math.abs(top! - bottom!)) }
+    }
+    return false
+  } finally {
+    m._free(buf)
+  }
+}
+
 /** Glyph origins further apart than this (pt) from where the previous glyph's advance
     ends were placed by the producer (a TJ gap, a kerned pair), not by the font */
 const PLACED_APART_PT = 0.05
@@ -3020,9 +3055,10 @@ const PLACED_APART_PT = 0.05
  * original origins (same face, size, fill, render mode and stroke), the fragment an
  * object of its own, so only the fragment changes. Returns the fragment's object
  * (still holding its original text) for the edit to rewrite, 'deleted' when the
- * replacement is empty, or null when the object is fine to rewrite whole or cannot
- * be split faithfully (in a form, rotated, chars not 1:1 with its text, a stretch
- * the face cannot re-encode).
+ * replacement is empty, or null when the object is fine to rewrite whole. An object
+ * that cannot be split faithfully (in a form, rotated, chars not 1:1 with its text,
+ * a stretch the face cannot re-encode) is null too, unless it holds columns: then
+ * 'unsplittable', for one string written back would pull them together.
  */
 function splitAroundFragment(
   m: Pdfium,
@@ -3031,30 +3067,32 @@ function splitAroundFragment(
   textPage: number,
   t: PageTextObj,
   frag: { start: number; end: number; text: string },
-): PageTextObj | 'deleted' | null {
-  if (t.chain.length > 0) return null
+): PageTextObj | 'deleted' | 'unsplittable' | null {
   const buf = m._malloc(48)
   const created: number[] = []
   try {
-    m._FPDFPageObj_GetMatrix(t.obj, buf)
-    const matrix = Array.from(m.HEAPF32.subarray(buf >> 2, (buf >> 2) + 6))
-    if (Math.abs(matrix[1]!) > 1e-4 || Math.abs(matrix[2]!) > 1e-4) return null
-    if (!(matrix[0]! > 0 && matrix[3]! > 0)) return null
     const chars: number[] = []
     const total = m._FPDFText_CountChars(textPage)
     for (let i = 0; i < total; i++)
       if (m._FPDFText_GetTextObject(textPage, i) === t.obj) chars.push(i)
-    if (chars.length !== t.text.length || chars.length === 0) return null
+    const columns = holdsColumns(m, textPage, chars)
+    const whole = columns ? 'unsplittable' : null
+    if (t.chain.length > 0) return whole
+    m._FPDFPageObj_GetMatrix(t.obj, buf)
+    const matrix = Array.from(m.HEAPF32.subarray(buf >> 2, (buf >> 2) + 6))
+    if (Math.abs(matrix[1]!) > 1e-4 || Math.abs(matrix[2]!) > 1e-4) return whole
+    if (!(matrix[0]! > 0 && matrix[3]! > 0)) return whole
+    if (chars.length !== t.text.length || chars.length === 0) return whole
     const gen: boolean[] = []
     const ox: number[] = []
     const oy: number[] = []
     const adv: number[] = []
     for (const ci of chars) {
       gen.push(m._FPDFText_IsGenerated(textPage, ci) === 1)
-      if (!m._FPDFText_GetCharOrigin(textPage, ci, buf, buf + 8)) return null
+      if (!m._FPDFText_GetCharOrigin(textPage, ci, buf, buf + 8)) return whole
       ox.push(m.HEAPF64[buf >> 3]!)
       oy.push(m.HEAPF64[(buf + 8) >> 3]!)
-      if (!m._FPDFText_GetLooseCharBox(textPage, ci, buf + 16)) return null
+      if (!m._FPDFText_GetLooseCharBox(textPage, ci, buf + 16)) return whole
       adv.push(m.HEAPF32[((buf + 16) >> 2) + 2]! - m.HEAPF32[(buf + 16) >> 2]!)
     }
     // Cut at the fragment's edges, at synthesized gap chars (dropped: they are not
@@ -3079,10 +3117,10 @@ function splitAroundFragment(
     if (cur) pieces.push(cur)
     // No gap between columns: rewriting the whole object is how a word inside a line
     // is edited (kerned pairs alone would shatter every such line into pieces)
-    if (!gen.some(Boolean)) return null
+    if (!gen.some(Boolean) && !columns) return null
 
     const fontSize = m._FPDFTextObj_GetFontSize(t.obj, buf) ? m.HEAPF32[buf >> 2]! : 0
-    if (!(fontSize > 0)) return null
+    if (!(fontSize > 0)) return whole
     const fill = m._FPDFPageObj_GetFillColor(t.obj, buf, buf + 4, buf + 8, buf + 12)
       ? [0, 4, 8, 12].map((o) => m.HEAPU8[buf + o]!)
       : null
@@ -3094,6 +3132,8 @@ function splitAroundFragment(
       const isFrag = p.start >= frag.start && p.end <= frag.end
       if (isFrag && frag.text.trim() === '') continue
       const text = isFrag ? fragText : t.text.slice(p.start, p.end)
+      // A stretch of spaces draws nothing, and the pieces keep their own origins
+      if (!isFrag && text.trim() === '') continue
       const obj = m._FPDFPageObj_CreateTextObj(doc, t.font, fontSize)
       if (!obj) throw new Error('could not split the text object')
       created.push(obj)
@@ -3116,13 +3156,13 @@ function splitAroundFragment(
         const first = box(chars[p.start]!)
         const last = box(chars[p.end - 1]!)
         if (!first || !last || !m._FPDFPageObj_GetBounds(obj, buf, buf + 4, buf + 8, buf + 12))
-          return abort()
+          return abort(columns)
         const tol = Math.max(0.5, fontSize * matrix[0]! * 0.05)
         if (
           Math.abs(m.HEAPF32[buf >> 2]! - first[0]!) > tol ||
           Math.abs(m.HEAPF32[(buf + 8) >> 2]! - last[1]!) > tol
         )
-          return abort()
+          return abort(columns)
       }
       if (isFrag) fragObj = obj
     }
@@ -3156,10 +3196,10 @@ function splitAroundFragment(
     m._free(buf)
   }
 
-  function abort(): null {
+  function abort(columns: boolean): 'unsplittable' | null {
     for (const obj of created) m._FPDFPageObj_Destroy(obj)
     created.length = 0
-    return null
+    return columns ? 'unsplittable' : null
   }
 }
 
@@ -3258,6 +3298,10 @@ async function applyPageEdits(
         const split = splitAroundFragment(m, doc, page, textPage, matches[0]!, plan.fragment)
         if (split === 'deleted') {
           applied++
+          continue
+        }
+        if (split === 'unsplittable') {
+          skip(edit, 'this text is laid out in columns the editor cannot keep apart')
           continue
         }
         if (split) {

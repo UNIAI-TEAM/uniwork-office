@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib'
 import { describe, expect, it } from 'vitest'
-import { applyTextEdits, loadPdfium } from '../src/main/text-edit'
+import { applyTextEdits, loadPdfium, validateTextEdits } from '../src/main/text-edit'
 
 /** One table row drawn as ONE text object, its cells set apart by TJ gaps — how
     invoice generators draw "Qty  Unit price  Amount" */
@@ -9,14 +9,14 @@ async function rowInOneObject(cells: string[], gap = -4000): Promise<Uint8Array>
   return rowFromTj(cells.map((c) => `(${c})`).join(` ${gap} `))
 }
 
-async function rowFromTj(tj: string): Promise<Uint8Array> {
+async function rowFromTj(tj: string, place = '50 700 Td'): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
   const page = doc.addPage([595, 842])
   const font = await doc.embedFont(StandardFonts.Helvetica)
   page.node.setFontDictionary(PDFName.of('F1'), font.ref)
   page.node.set(
     PDFName.of('Contents'),
-    doc.context.register(doc.context.flateStream(`BT /F1 14 Tf 50 700 Td [${tj}] TJ ET`)),
+    doc.context.register(doc.context.flateStream(`BT /F1 14 Tf ${place} [${tj}] TJ ET`)),
   )
   return doc.save({ useObjectStreams: false })
 }
@@ -140,6 +140,70 @@ describe('editing one cell of a row drawn as one text object', () => {
     const cellsAfter = cellStarts(after.chars)
     expect(cellsAfter[0]).toBeCloseTo(cellsBefore[0]!, 1)
     expect(cellsAfter[1]).toBeCloseTo(cellsBefore[2]!, 1)
+  })
+
+  it.each([
+    ['1', '1'],
+    ['5', '7'],
+  ])(
+    'never reads the neighbour cell (%s) into the edit of a short one (%s)',
+    async (left, right) => {
+      const before = await rowInOneObject([left, right])
+      const edit = {
+        pageIndex: 0,
+        rect: await cellRect(before, 1),
+        oldText: right,
+        newText: '',
+        fontSize: 14,
+      }
+      const [probe] = await validateTextEdits(before, [edit])
+      expect(probe!.reason).toBeNull()
+      // The editor takes engineText over as the run's text before anything is typed
+      expect(probe!.engineText).toBeUndefined()
+      const result = await applyTextEdits(before, [edit])
+      expect(result.skipped).toEqual([])
+      expect((await layout(result.bytes)).chars.map((c) => c.ch).join('')).toBe(left)
+    },
+  )
+
+  it('keeps the other column in place when a space is typed before the gap', async () => {
+    const before = await rowFromTj('(Slot ) -12500 (Slot)')
+    const cellsBefore = cellStarts((await layout(before)).chars)
+    const result = await applyTextEdits(before, [
+      {
+        pageIndex: 0,
+        rect: [49, 694, 80, 716],
+        oldText: 'Slot',
+        newText: 'Sol',
+        fontSize: 14,
+      },
+    ])
+    expect(result.skipped).toEqual([])
+    const after = await layout(result.bytes)
+    expect(
+      after.chars
+        .map((c) => c.ch)
+        .join('')
+        .replace(/ /g, ''),
+    ).toBe('SolSlot')
+    const cellsAfter = cellStarts(after.chars)
+    expect(cellsAfter).toHaveLength(2)
+    cellsAfter.forEach((x, i) => expect(x).toBeCloseTo(cellsBefore[i]!, 1))
+  })
+
+  it('refuses a cell it cannot split off rather than pulling the columns together', async () => {
+    const before = await rowFromTj('(Qty) -8000 (Total)', '0 1 -1 0 300 100 Tm')
+    const result = await applyTextEdits(before, [
+      {
+        pageIndex: 0,
+        rect: [288, 98, 304, 124],
+        oldText: 'Qty',
+        newText: 'Q',
+        fontSize: 14,
+      },
+    ])
+    expect(result.skipped).toHaveLength(1)
+    expect(result.bytes).toBe(before)
   })
 
   it('leaves a plain line (no gaps) rewritten as one object, as before', async () => {
