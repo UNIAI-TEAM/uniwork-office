@@ -443,6 +443,7 @@ import { installTabRunFix } from './tab-run-fix'
 import { installTableColumnsFix } from './table-columns-fix'
 import { installTableFormulaCacheFix } from './table-formula-cache-fix'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
+import { installUndoJournal, rememberJournalBefore, restoreJournalBefore } from './undo-journal'
 import { installCellClipAnchorFix } from './cell-clip-anchor-fix'
 import { installBorderOverflowExclusionFix } from './border-overflow-exclusion'
 import { installCfEmptySheetFastPath } from './cf-empty-fast-path'
@@ -2916,6 +2917,7 @@ export function App({
     // Formula bar shows harvested formula text on streamed workbooks whose
     // closure gave up; display-only, the engine never sees it.
     const formulaTextDisposable = installFormulaTextInterceptor(runtime, lazyWorkbookRef)
+    const undoJournalDisposable = installUndoJournal(lazyWorkbookRef)
     // The fx bar grows to fit a wrapped formula instead of clipping it.
     const formulaBarAutosizeDisposable = installFormulaBarAutosize(runtime)
     const fxButtonDisposable = installFxButtonHook(runtime)
@@ -3983,6 +3985,7 @@ export function App({
         if (undoing) undoneStep = runningUndoStep(runtime, params.unitId)
         else if (event.id === SET_RANGE_VALUES_MUTATION) {
           noteFormulaCellEdits(state, params.subUnitId, params.cellValue, event.params)
+          rememberJournalBefore(state, event.params as object)
         }
         const recorded =
           event.id === SET_NUMFMT_MUTATION
@@ -3997,6 +4000,9 @@ export function App({
                     : params.cellValue,
                   sharedFormulaResolverFor(runtime, params.subUnitId),
                 )
+        if (event.id === SET_RANGE_VALUES_MUTATION && undoing) {
+          restoreJournalBefore(state, event.params as object)
+        }
         setPendingEdits(journalSize(state.editJournal))
         if (recorded.length === 0) {
           const bounds = cellValueBounds(params.cellValue)
@@ -4712,6 +4718,7 @@ export function App({
       tsvClipboardDisposable.dispose()
       formulaViewDisposable.dispose()
       formulaTextDisposable.dispose()
+      undoJournalDisposable.dispose()
       formulaBarAutosizeDisposable.dispose()
       fxButtonDisposable.dispose()
       pickRelayDisposable.dispose()
