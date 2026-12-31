@@ -528,6 +528,7 @@ import { installFormulaKeepOnFormat } from './formula-keep-on-format'
 import { installMovedFormulaValues } from './moved-formula-values'
 import { installFormulaNullResultFix } from './formula-null-result'
 import { installNumberLiterals } from './number-literals'
+import { installGraphemeDelete } from './delete-grapheme'
 import { installNumberFormatFix } from './numfmt-fix'
 import { installNumberSeparators } from './number-separators-runtime'
 import { installDateFunctions } from './date-functions'
@@ -2950,6 +2951,8 @@ export function App({
       () => lazyWorkbookRef.current?.file.date1904 === true,
     )
     const numberSeparatorsDisposable = installNumberSeparators(runtime)
+    // Backspace/Delete remove one character in connected scripts too (#3166)
+    const graphemeDeleteDisposable = installGraphemeDelete(runtime)
     const errorAlignDisposable = installErrorValueAlignment(runtime)
     const tableThemePaintDisposable = installTableThemePaint(runtime)
     // Two formulas whose cache keys have the same hash aren't calculated as one.
@@ -4751,6 +4754,7 @@ export function App({
       formulaViewDisposable.dispose()
       formulaTextDisposable.dispose()
       undoJournalDisposable.dispose()
+      graphemeDeleteDisposable.dispose()
       formulaBarAutosizeDisposable.dispose()
       fxButtonDisposable.dispose()
       pickRelayDisposable.dispose()
