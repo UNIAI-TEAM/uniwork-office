@@ -161,8 +161,13 @@ export function AskUniProposalCard({
     const shown = rows.map((r) => ({ id: r.id, updatedAt: r.updatedAt }))
     const result = await send(() => api.applyMany({ ...at, ids, shown }))
     setBusy(false)
-    // a row the server answered as decided drops what an older press said of it
-    clearRowErrors(result.rows.filter((r) => DECIDED[r.status]))
+    // a row decided since this press drops what an older press said of it; one that reads as it
+    // did keeps the warning
+    clearRowErrors(
+      result.rows.filter(
+        (r) => DECIDED[r.status] && rows.find((p) => p.id === r.id)?.status !== r.status,
+      ),
+    )
     const applied = (id: string) => result.rows.some((r) => r.id === id && r.status === 'applied')
     // a lost answer whose rows all read as applied did what was pressed
     if (!result.ok && !(result.error === 'unknown_outcome' && ids.every(applied))) {

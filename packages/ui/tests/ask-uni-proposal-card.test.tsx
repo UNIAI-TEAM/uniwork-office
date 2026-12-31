@@ -459,6 +459,19 @@ describe('a batch whose answer was lost', () => {
 })
 
 describe('a refused batch', () => {
+  it('keeps the unknown of an undo whose row still reads as it did', async () => {
+    api.undo.mockResolvedValue({ ok: false, error: 'unknown_outcome', rows: [applied('r1')] })
+    api.applyMany.mockResolvedValue({
+      ok: false,
+      error: 'proposal_changed',
+      rows: [applied('r1'), row('r2'), row('r3')],
+    })
+    await mount([applied('r1'), row('r2'), row('r3')])
+    await press('Hoàn tác')
+    await press('Áp dụng tất cả')
+    expect(rowsShown()[0]!.querySelector('[role="alert"]')).not.toBeNull()
+  })
+
   it('drops an older unknown of a row it answered as applied, and keeps one still waiting', async () => {
     api.apply.mockResolvedValue({ ok: false, error: 'unknown_outcome', rows: [] })
     api.applyMany.mockResolvedValue({

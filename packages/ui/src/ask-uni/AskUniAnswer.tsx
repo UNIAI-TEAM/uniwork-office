@@ -18,7 +18,10 @@ const CITE_TOKEN = new RegExp(PLACE_MARKER + '|\\[S\\d+\\]', 'gi')
 
 /** a question or an answer; `notice` is optional so a live turn can carry what it knows so far */
 export type AskUniTurnMessage = Pick<AskUniMessage, 'id' | 'role' | 'content' | 'citations'> &
-  Partial<Pick<AskUniMessage, 'notice' | 'createdAt' | 'proposals' | 'steps'>>
+  Partial<Pick<AskUniMessage, 'notice' | 'createdAt' | 'proposals' | 'steps'>> & {
+    /** stands only for its proposal card: its words are not known, so none are said of them */
+    cardOnly?: boolean
+  }
 
 const NOTICE_KEYS: Record<string, AskUniStringKey> = {
   no_sources: 'askUniNoticeNoSources',
@@ -174,7 +177,7 @@ export function AskUniTurn({
   let noticeKey: AskUniStringKey | null = null
   if (notice && (!hasText || PARTIAL.has(notice))) {
     noticeKey = NOTICE_KEYS[notice] ?? 'askUniNoticeUnavailable'
-  } else if (!notice && !hasText && !streaming) {
+  } else if (!notice && !hasText && !streaming && !message.cardOnly) {
     noticeKey = 'askUniNoticeUnavailable'
   }
   const stored =
@@ -265,7 +268,7 @@ export function AskUniTurn({
             }}
           />
         ) : null}
-        {stored && conversationId ? (
+        {stored && conversationId && !message.cardOnly ? (
           <AskUniActions
             conversationId={conversationId}
             messageId={message.id}

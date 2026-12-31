@@ -95,6 +95,9 @@ function ErrorMark(): ReactElement {
   )
 }
 
+/** an answer with an applied change that the history has not supplied yet */
+type OwedAnswer = Pick<AskUniMessage, 'content' | 'citations' | 'notice'> & { conversation: string }
+
 /** `message` with its known rows: an applied one it lacks, a newer version of one it has */
 function withKnownRows(message: AskUniMessage, rows: AskUniProposal[]): AskUniMessage {
   const byId = new Map((message.proposals ?? []).map((p) => [p.id, p]))
@@ -317,17 +320,36 @@ export function AskUniThread({
   // an applied change outlives its turn: the history may lag it, fail to load, or be read after the
   // next question. A waiting row is not kept: a later word of the turn may drop it
   const { put } = patches
-  const [owed, setOwed] = useState<Readonly<Record<string, string>>>({})
+  const [owed, setOwed] = useState<Readonly<Record<string, OwedAnswer>>>({})
   useEffect(() => {
     const applied = state.proposals.filter((p) => p.status === 'applied')
     const conversation = state.conversationId
     if (applied.length === 0 || conversation === null) return
     put(applied)
+    const notice = state.message?.notice ?? (state.status === 'stopped' ? 'stopped' : undefined)
+    const answer: OwedAnswer = {
+      conversation,
+      content: state.message?.content ?? state.draft,
+      citations: state.message?.citations ?? state.citations,
+      ...(notice ? { notice } : {}),
+    }
     setOwed((o) => ({
       ...o,
-      ...Object.fromEntries(applied.map((p) => [p.messageId, conversation])),
+      ...Object.fromEntries(applied.map((p) => [p.messageId, answer])),
     }))
-  }, [state.proposals, state.conversationId, put])
+    // the words are taken as they are when the rows or the end of the turn arrive, not per delta
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.proposals, state.status, state.message, put])
+  // once the history holds the answer it speaks for it, a later undo and all
+  useEffect(() => {
+    setOwed((o) => {
+      const held = stored.filter((m) => o[m.id])
+      if (held.length === 0) return o
+      const next = { ...o }
+      for (const m of held) delete next[m.id]
+      return next
+    })
+  }, [stored, owed])
   const knownRows = Object.values(patches.rows)
 
   // one keyed list: the live answer and the stored one it becomes share a key
@@ -346,13 +368,20 @@ export function AskUniThread({
     />
   ))
   // answers with such a change that neither the history nor the live turn shows
-  for (const [id, conversation] of Object.entries(owed)) {
+  for (const [id, { conversation, ...answer }] of Object.entries(owed)) {
     if (conversation !== conversationId || (live && id === liveMessage.id)) continue
     if (stored.some((m) => m.id === id)) continue
     turns.push(
       <AskUniTurn
         key={id}
-        message={withKnownRows({ id, role: 'assistant', content: '', citations: [] }, knownRows)}
+        // its rows as last known, undone ones too
+        message={{
+          ...answer,
+          id,
+          role: 'assistant',
+          proposals: knownRows.filter((r) => r.messageId === id),
+          cardOnly: answer.content === '',
+        }}
         conversationId={conversationId}
         proposalState={proposalState}
       />,

@@ -566,13 +566,18 @@ describe('a live turn becoming the stored one', () => {
     act(async () => {
       for (let i = 0; i < 5; i++) await Promise.resolve()
     })
-  const render = async (fake: FakeAdapter, api: AskUniProposalApi, stream: AskUniStreamHandle) => {
+  const render = async (
+    fake: FakeAdapter,
+    api: AskUniProposalApi,
+    stream: AskUniStreamHandle,
+    conversationId = 'conv-1',
+  ) => {
     await act(async () => {
       root.render(
         h(AskUniAdapterProvider, {
           adapter: { ...fake.adapter, proposals: api },
           children: h(AskUniThread, {
-            conversationId: 'conv-1',
+            conversationId,
             stream,
             onRegenerate: () => {},
             actionsOn: true,
@@ -720,14 +725,48 @@ describe('a live turn becoming the stored one', () => {
       canUndo: true,
       updatedAt: '2027-01-01T03:00:01Z',
     })!
-    const api = {} as AskUniProposalApi
+    const undone = { ...applied, status: 'undone', updatedAt: '2027-01-01T03:00:02Z' }
+    const api = {
+      undo: vi.fn(async () => ({ ok: true as const, rows: [undone] })),
+    } as unknown as AskUniProposalApi
     await render(fake, api, state({ status: 'streaming', proposals: [applied, rows[1]!] }))
     // Stop keeps what is applied; then the next question, before any read succeeded
     await render(fake, api, state({ status: 'stopped', proposals: [applied] }))
     expect(host.querySelectorAll('.askuni-p-row')).toHaveLength(1)
     await render(fake, api, state({ status: 'streaming', question: 'Next' }))
     expect(host.querySelectorAll('.askuni-p-row')).toHaveLength(1)
-    expect(host.querySelector('button[aria-label="Undo"]')).not.toBeNull()
+    const undo = host.querySelector('button[aria-label="Undo"]') as HTMLButtonElement
+    expect(undo).not.toBeNull()
+    // undone from the card that stands alone: it stays, and nothing says Mind did not answer
+    await act(async () => undo.click())
+    expect(host.querySelectorAll('.askuni-p-row')).toHaveLength(1)
+    expect(host.querySelector('button[aria-label="Undo"]')).toBeNull()
+    expect(host.textContent).not.toContain(askUniText('en', 'askUniNoticeUnavailable'))
+  })
+
+  it('lets the history speak for an answer once it holds it, a later undo and all', async () => {
+    const fake = fakeAdapter()
+    const applied = asAskUniProposal({
+      ...rows[0],
+      mode: 'auto',
+      status: 'applied',
+      canUndo: true,
+      updatedAt: '2027-01-01T03:00:01Z',
+    })!
+    const undone = { ...applied, status: 'undone', updatedAt: '2027-01-01T03:00:02Z' }
+    const api = {} as AskUniProposalApi
+    fake.loadMessages.mockResolvedValue({ ok: true, messages: [] })
+    await render(fake, api, state({ status: 'streaming', proposals: [applied] }))
+    fake.loadMessages.mockResolvedValue({
+      ok: true,
+      messages: [question, msg('a9', 'assistant', 'Done.', { proposals: [undone] })],
+    })
+    await render(fake, api, { ...failedTurn, state: { ...failedTurn.state, proposals: [applied] } })
+    fake.loadMessages.mockResolvedValue({ ok: true, messages: [] })
+    await render(fake, api, state({ status: 'idle' }), 'conv-2')
+    fake.loadMessages.mockReturnValue(Promise.withResolvers<AskUniMessagesResult>().promise)
+    await render(fake, api, state({ status: 'idle' }))
+    expect(host.querySelector('button[aria-label="Undo"]')).toBeNull()
   })
 
   it('keeps Retry for a question that never started, though the same one is already answered', async () => {
