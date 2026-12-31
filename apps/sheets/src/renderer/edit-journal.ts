@@ -1788,6 +1788,43 @@ export function shiftOrRestore<T>(
   return next
 }
 
+/// Sizes and merges recorded since an insert or a removal, for the lines as they are once
+/// `op` has undone it.
+function movedAlong(
+  since: readonly StructuralJournalOp[],
+  op: RowColumnJournalOp,
+): StructuralJournalOp[] {
+  const { index, count } = op
+  const rows = op.kind.endsWith('rows')
+  const removing = op.kind.startsWith('remove')
+  const move = (start: number, end: number): { start: number; end: number } =>
+    removing
+      ? {
+          start: start < index ? start : Math.max(index, start - count),
+          end: end < index ? end : Math.max(index - 1, end - count),
+        }
+      : { start: start < index ? start : start + count, end: end < index ? end : end + count }
+  return since.flatMap((entry): StructuralJournalOp[] => {
+    if ('range' in entry) {
+      const { range } = entry
+      const { start, end } = rows
+        ? move(range.startRow, range.endRow)
+        : move(range.startColumn, range.endColumn)
+      const lines = rows ? { startRow: start, endRow: end } : { startColumn: start, endColumn: end }
+      return start > end ? [] : [{ ...entry, range: { ...range, ...lines } }]
+    }
+    if (!('start' in entry) || !entry.kind.startsWith(rows ? 'set-row' : 'set-col')) return [entry]
+    // Lines that come back in the middle keep their own size.
+    const isSplit = !removing && entry.start < index && entry.end >= index
+    return (isSplit ? [entry.start, index] : [entry.start])
+      .map((start, at) => ({
+        ...entry,
+        ...move(start, isSplit && at === 0 ? index - 1 : entry.end),
+      }))
+      .filter(({ start, end }) => start <= end)
+  })
+}
+
 /// Removes a previously recorded op by identity (undo of a ribbon-recorded
 /// op, e.g. set-col-style). No-op if absent.
 export function removeStructuralOp(
@@ -1801,6 +1838,10 @@ export function removeStructuralOp(
   if (index === -1) return
   ops.splice(index, 1)
   if (ops.length === 0) journal.structuralOps.delete(sheetId)
+}
+
+function isMergeOp(op: StructuralJournalOp): boolean {
+  return op.kind === 'merge-cells' || op.kind === 'unmerge-cells'
 }
 
 /// `undoing` marks an insert that is the grid's undo of a delete: the pair
@@ -1821,8 +1862,11 @@ export function recordStructuralOp(
   // save would keep hitting the same guard.
   // A deleted or moved row that crosses a merge also journals the merge's
   // change; by the time the row edit is undone those are undone too.
+  // Sizes set since then, and their undo, stay: they move along with the lines.
+  const passes = (entry: StructuralJournalOp | undefined): boolean =>
+    entry !== undefined && (op.kind === 'move-rows' ? isMergeOp(entry) : !('index' in entry))
   let at = ops.length - 1
-  while (undoing && at >= 0 && /^(un)?merge-cells$/.test(ops[at]?.kind ?? '')) at -= 1
+  while (undoing && passes(ops[at])) at -= 1
   const last = ops[at]
   const inverse =
     'index' in op &&
@@ -1851,7 +1895,11 @@ export function recordStructuralOp(
   if (cancels) {
     for (const [key, resizes] of resized) journal.tableResizes.set(key, resizes)
     restoreTableAdds(journal, sheetId, last)
-    ops.splice(at)
+    const since = ops.splice(at).slice(1)
+    if (op.kind !== 'move-rows') {
+      const sizes = since.filter((entry) => !isMergeOp(entry))
+      for (const entry of movedAlong(sizes, op)) ops.push(entry)
+    }
     if (ops.length === 0) journal.structuralOps.delete(sheetId)
     else journal.structuralOps.set(sheetId, ops)
   } else {

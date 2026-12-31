@@ -743,6 +743,29 @@ describe('recordStructuralOp', () => {
       expect(ops()).toEqual([])
     })
 
+    it('is not kept from it by a size that was set since then', () => {
+      const { ops, record } = setup()
+      const size = (start: number, end: number, points: number) =>
+        ({ kind: 'set-row-size', start, end, size: points }) as const
+      const width = { kind: 'set-col-size', start: 6, end: 6, size: 12 } as const
+      const merge = {
+        kind: 'merge-cells',
+        range: { startRow: 6, endRow: 7, startColumn: 0, endColumn: 0 },
+      } as const
+      record(removal())
+      // a resize and its undo, below the rows and across them
+      for (const op of [size(8, 8, 30), size(8, 8, 15), size(3, 8, 20), width, merge]) record(op)
+      record({ ...merge, kind: 'unmerge-cells' })
+      expect(record(insert(), true)).toEqual(removal())
+      expect(ops()).toEqual([
+        size(10, 10, 30),
+        size(10, 10, 15),
+        size(3, 4, 20),
+        size(7, 10, 20),
+        width,
+      ])
+    })
+
     it('is not the insert that a user makes at the same place', () => {
       const { ops, record } = setup()
       record(removal())

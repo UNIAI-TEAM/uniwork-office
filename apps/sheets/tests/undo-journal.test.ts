@@ -6,6 +6,12 @@ import {
   rememberJournalBefore,
   restoreJournalBefore,
 } from '../src/renderer/undo-journal'
+import {
+  noteFormulaCellEdits,
+  restoreHeldFormulas,
+  settleHeldFormulas,
+  type UndoStep,
+} from '../src/renderer/undo-restore'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
 
 const SHEET = 'sheet-1'
@@ -82,6 +88,30 @@ describe('undo of a cell write on a streamed workbook', () => {
     expect(carried(2)).toBe(1) // loaded value
     expect(carried(3)).toBe(1) // the step keeps the text of a formula (undo-restore.ts)
     expect(carried(500)).toBe(0) // unloaded row
+  })
+
+  it('takes the text of a formula along that the grid has only as its result', () => {
+    const state = workbook({
+      file: { sessionId: 'session-1', sheets: [{ id: SHEET, name: 'Data' }] },
+      formulaText: new Map([[SHEET, new Map([['3:0', 'A1*2']])]]),
+    })
+    const redo = { subUnitId: SHEET, cellValue: { 3: { 0: { v: 'pasted' } } } }
+    noteFormulaCellEdits(state, SHEET, redo.cellValue, redo)
+    const undo = { subUnitId: SHEET, cellValue: { 3: { 0: { v: 14 } } } }
+    const step: UndoStep = {
+      redoMutations: [{ id: SET, params: redo }],
+      undoMutations: [{ id: SET, params: undo }],
+    }
+    settleHeldFormulas(step)
+
+    // The save has written 'pasted', so the file has no formula there now.
+    const saved = workbook({
+      file: { sessionId: 'session-2', sheets: [{ id: SHEET, name: 'Data' }] },
+    })
+    recordSetRangeValues(saved.editJournal, SHEET, undo.cellValue)
+    restoreJournalBefore(saved, undo)
+    restoreHeldFormulas(saved, step)
+    expect(journaled(saved, '3:0')).toMatchObject({ hasValue: true, heldFormula: '=A1*2' })
   })
 
   it('leaves a fully loaded workbook alone', () => {
