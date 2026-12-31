@@ -25,7 +25,7 @@ import type { IntegrationsApi } from '../../shared/integrations-api'
 import type { UniworkWorkApi } from '../../shared/uniwork-work-api'
 import { markText } from '../../shared/text-marks'
 import { openLocalHint, extensionsForFilter } from '../../shared/open-extensions'
-import { useDismissablePopover, useEscapeToClose, useMediaMatch } from '@genoffice/ui'
+import { UniAiMark, useDismissablePopover, useEscapeToClose, useMediaMatch } from '@genoffice/ui'
 import { boxOf, clipBoxesOf, followMenuAnchor } from './folder-menu-anchor'
 import { buttonMenuAnchor, placeMenuAt, type MenuAnchor } from './menu-placement'
 import { HomeSidebar } from './HomeSidebar'
@@ -3573,20 +3573,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             data-nav="chat"
             onClick={goNewChat}
           >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path
-                d="M3.5 3.5h9A1.5 1.5 0 0 1 14 5v5a1.5 1.5 0 0 1-1.5 1.5H8l-3 2.2V11.5H3.5A1.5 1.5 0 0 1 2 10V5a1.5 1.5 0 0 1 1.5-1.5z"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M5.5 7h5M5.5 9h3.2"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinecap="round"
-              />
-            </svg>
+            <UniAiMark size={16} />
             <span className="nav-label">{t('askUniTitle')}</span>
           </button>
           {projectMode && (

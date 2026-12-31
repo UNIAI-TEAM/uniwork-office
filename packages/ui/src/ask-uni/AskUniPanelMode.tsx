@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import type { Lang } from '@genoffice/i18n'
 import type { AskUniDocBridge, AskUniDocFlags } from '@genoffice/ai-provider/askuni'
 import { askUniText } from '../strings-ask-uni'
+import { UniAiMark } from '../UniAiMark'
 import { createAskUniDocAdapter, type AskUniAdapter } from './adapter'
 import { AskUniEditorBody, useAskUniSession, type AskUniSession } from './AskUniEditorBody'
 import { useAskUniDocFlags } from './use-ask-uni-doc-flags'
@@ -138,26 +139,6 @@ export function useAskUniMode(lang: Lang, bindingKey?: string | null): AskUniMod
   }
 }
 
-function AskUniIcon(): ReactElement {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5V11h-.5A.5.5 0 0 1 3 10.5z" />
-      <path d="M8 5.2v3.2M6.4 6.8h3.2" />
-    </svg>
-  )
-}
-
 /** the header button: not rendered unless Ask UNI is offered for this panel */
 export function AskUniModeToggle(props: { mode: AskUniMode; lang: Lang }): ReactElement | null {
   const { mode, lang } = props
@@ -173,7 +154,7 @@ export function AskUniModeToggle(props: { mode: AskUniMode; lang: Lang }): React
       aria-pressed={mode.active}
       onClick={mode.toggle}
     >
-      <AskUniIcon />
+      <UniAiMark size={16} />
     </button>
   )
 }

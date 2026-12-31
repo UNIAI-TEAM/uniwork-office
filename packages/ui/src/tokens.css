@@ -136,6 +136,11 @@
   --wb-focus-ring: color-mix(in srgb, var(--accent) 22%, transparent);
 
   color-scheme: light;
+
+  /* Mind's ribbon, the web's values (ui/brand/mind-mark.tsx): the logo's gradient. */
+  --mind-1: #0044e3;
+  --mind-2: #00b4fc;
+  --mind-3: #02def5;
 }
 
 [data-theme='dark'] {
@@ -232,6 +237,10 @@
   --wb-focus-ring: color-mix(in srgb, var(--accent) 35%, transparent);
 
   color-scheme: dark;
+
+  --mind-1: #4d8dff;
+  --mind-2: #35cbff;
+  --mind-3: #5af0ff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -329,5 +338,9 @@
     --wb-focus-ring: color-mix(in srgb, var(--accent) 35%, transparent);
 
     color-scheme: dark;
+
+    --mind-1: #4d8dff;
+    --mind-2: #35cbff;
+    --mind-3: #5af0ff;
   }
 }
