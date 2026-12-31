@@ -21,7 +21,7 @@ export type GoneStringKey =
   'rendererGoneTitle' | 'rendererGoneBody' | 'rendererGoneReopen' | 'watchdogClose'
 
 export interface RendererGoneDeps {
-  /** the document tab a renderer showed; null for chrome renderers and tabs already closed */
+  /** the document a tab or a window of its own showed; null for chrome renderers and closed documents */
   describe: (webContentsId: number) => GoneDocumentInfo | null
   /** writes the diagnostics record; best effort */
   record: (name: string, data: unknown) => Promise<void>
@@ -33,15 +33,16 @@ export interface RendererGoneDeps {
     defaultId: number
     cancelId: number
   }) => Promise<number>
-  /** closes the dead tab (no save prompt can run in a dead renderer) */
+  /** closes the dead tab or window (no save prompt can run in a dead renderer) */
   closeTab: (webContentsId: number) => Promise<void> | void
   /** opens a file the way the user would */
   reopen: (filePath: string) => void
   /**
-   * true for a temporary backing file (a new workbook before its first Save):
-   * opened again it would be an ordinary file, and Save would write into temp
+   * the file to open for a lost document, null when there is none. Its own path
+   * by default; not so for a workbook that only lives in a temporary file, which
+   * opened again would be an ordinary file, saved into temp and cleaned up there
    */
-  isTemporary?: (filePath: string) => boolean
+  reopenPath?: (document: GoneDocumentInfo) => string | null
   t: (key: GoneStringKey, params?: Record<string, string | number>) => string
   /** app.getAppMetrics() and process.getSystemMemoryInfo(), for the record */
   metrics?: () => unknown
@@ -55,6 +56,28 @@ export interface RendererGoneDeps {
  */
 export function isUnexpectedGone(reason: string): boolean {
   return reason !== 'clean-exit'
+}
+
+/**
+ * The file that brings a lost document back. A sheets session takes over its
+ * staged copy and deletes it when it closes, so a converted workbook comes back
+ * from the file the user picked, converted again (its recovery copy is kept
+ * under the name the first Save suggests), and a new workbook has no file yet.
+ * A converted document or presentation keeps its staged copy.
+ */
+export function reopenPathFor(
+  document: GoneDocumentInfo,
+  lookup: {
+    originalOf: (filePath: string) => string | undefined
+    isStaged: (filePath: string) => boolean
+    exists: (filePath: string) => boolean
+  },
+): string | null {
+  const { kind, filePath } = document
+  if (!filePath) return null
+  const original = lookup.originalOf(filePath)
+  if (kind === 'sheets' && original) return lookup.exists(original) ? original : null
+  return original || !lookup.isStaged(filePath) ? filePath : null
 }
 
 /** what the user is told and offered when a document's renderer is gone */
@@ -78,8 +101,8 @@ export async function handleRendererGone(
   } catch {
     /* diagnostics are best effort and must never stand in the way of the prompt */
   }
-  const reopenable = info.filePath !== undefined && !deps.isTemporary?.(info.filePath)
-  const buttons = reopenable
+  const target = deps.reopenPath ? deps.reopenPath(info) : (info.filePath ?? null)
+  const buttons = target
     ? [deps.t('rendererGoneReopen'), deps.t('watchdogClose')]
     : [deps.t('watchdogClose')]
   let response = buttons.length - 1
@@ -96,8 +119,8 @@ export async function handleRendererGone(
   }
   // the tab shows nothing any more either way: a reopen starts a fresh one
   await deps.closeTab(webContentsId)
-  if (reopenable && response === 0) {
-    deps.reopen(info.filePath!)
+  if (target && response === 0) {
+    deps.reopen(target)
     return 'reopened'
   }
   return 'closed'

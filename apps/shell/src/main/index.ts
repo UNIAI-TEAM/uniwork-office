@@ -401,7 +401,7 @@ import { TABS_CHANNELS } from '../shared/tabs-api'
 import { showErrorDialog } from './error-dialog'
 import { flushPdfForExport } from './pdf-flush'
 import { startRendererWatchdog } from './renderer-watchdog'
-import { handleRendererGone } from './renderer-gone'
+import { handleRendererGone, reopenPathFor } from './renderer-gone'
 import {
   capStatPaths,
   enrichWithUniwork,
@@ -507,8 +507,10 @@ import {
   closeDetachedByPath,
   closeDetachedByPathNow,
   confirmCloseDetachedByPath,
+  closeDetachedViewNow,
   closeDetachedWithoutPrompt,
   createDetachedEditorWindow,
+  describeDetached,
   detachedFilePaths,
   detachedOpenDocuments,
   detachedEditorStates,
@@ -8303,12 +8305,14 @@ app.whenReady().then(async () => {
     // a document renderer that dies leaves a blank tab: say so, record what is
     // known, and offer to reopen the file or close the tab
     app.on('render-process-gone', (_event, wc, details) => {
-      void handleRendererGone(wc.id, details, {
-        describe: (id) => tabManager?.describeWebContents(id) ?? null,
+      const wcId = wc.id
+      void handleRendererGone(wcId, details, {
+        describe: (id) => tabManager?.describeWebContents(id) ?? describeDetached(id),
         record: (name, data) =>
           writeFile(join(app.getPath('userData'), name), JSON.stringify(data, null, 2)),
         ask: async (options) => {
-          const parent = shellWindow && !shellWindow.isDestroyed() ? shellWindow : null
+          const shell = shellWindow && !shellWindow.isDestroyed() ? shellWindow : null
+          const parent = detachedWindowForWebContents(wcId) ?? shell
           const box = { type: 'warning' as const, ...options }
           const { response } = parent
             ? await dialog.showMessageBox(parent, box)
@@ -8319,13 +8323,17 @@ app.whenReady().then(async () => {
         closeTab: (id) => {
           const tabId = tabManager?.tabIdForWebContents(id)
           if (tabId) tabManager?.closeTabWithoutPrompt(tabId)
+          else closeDetachedViewNow(id)
         },
         reopen: (filePath) => {
           openDocumentPath(filePath)
         },
-        // a converted legacy copy is staged there too, but stays registered
-        isTemporary: (filePath) =>
-          filePath.includes('genoffice-imports') && !convertedDocumentFor(filePath),
+        reopenPath: (document) =>
+          reopenPathFor(document, {
+            originalOf: (filePath) => convertedDocumentFor(filePath)?.originalPath,
+            isStaged: (filePath) => filePath.includes('genoffice-imports'),
+            exists: existsSync,
+          }),
         t: (key, params) => tm(key, params),
         metrics: () => ({
           app: app.getAppMetrics(),

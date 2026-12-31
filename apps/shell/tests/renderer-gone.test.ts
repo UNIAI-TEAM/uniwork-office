@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { handleRendererGone, isUnexpectedGone } from '../src/main/renderer-gone'
+import { handleRendererGone, isUnexpectedGone, reopenPathFor } from '../src/main/renderer-gone'
 import type { RendererGoneDeps } from '../src/main/renderer-gone'
 
 const deps = (over: Partial<RendererGoneDeps> = {}) => {
@@ -80,10 +80,35 @@ describe('a document renderer that is gone', () => {
   })
 
   it('does not offer to reopen the temporary backing file of a new workbook', async () => {
-    const { d, calls } = deps({ isTemporary: () => true })
+    const { d, calls } = deps({ reopenPath: () => null })
     expect(await handleRendererGone(7, { reason: 'oom', exitCode: -1 }, d)).toBe('closed')
     expect(calls.asked[0]!.buttons).toEqual(['watchdogClose'])
     expect(calls.reopened).toHaveLength(0)
+  })
+
+  it('reopens a converted workbook from the file the user picked', async () => {
+    const { d, calls } = deps({ reopenPath: () => '/home/old.xls' })
+    expect(await handleRendererGone(7, { reason: 'oom', exitCode: -1 }, d)).toBe('reopened')
+    expect(calls.reopened).toEqual(['/home/old.xls'])
+  })
+
+  it('knows which file brings a document back', () => {
+    const staged = '/tmp/genoffice-imports/1/a'
+    const at = (kind: string, filePath?: string, original?: string, exists = true) =>
+      reopenPathFor(
+        { kind, title: 'a', ...(filePath ? { filePath } : {}) },
+        {
+          originalOf: () => original,
+          isStaged: (path) => path.includes('genoffice-imports'),
+          exists: () => exists,
+        },
+      )
+    expect(at('docs', '/home/a.docx')).toBe('/home/a.docx')
+    expect(at('docs')).toBeNull()
+    expect(at('sheets', staged)).toBeNull()
+    expect(at('sheets', staged, '/home/a.xls')).toBe('/home/a.xls')
+    expect(at('sheets', staged, '/home/a.xls', false)).toBeNull()
+    expect(at('docs', staged, '/home/a.doc')).toBe(staged)
   })
 
   it('still prompts when the record cannot be written, and still clears the tab when the prompt fails', async () => {
