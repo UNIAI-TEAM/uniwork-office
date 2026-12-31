@@ -2832,8 +2832,22 @@ export function App({
     // View ▸ Split: panes drawn as a freeze that stays out of the journal
     const split = installSplit(runtime, setSplitActive)
     splitRef.current = split
-    // Excel's scroll thumbs: sized by the used range and the view, not the sheet
-    const virtualScrollbarDispose = installVirtualScrollbar(runtime)
+    // Ctrl+End and the scrollbars need the file's used end when only a
+    // window of the sheet is resident. Edits past that end must not move it.
+    const usedEndOf = (subUnitId: string) => {
+      const state = lazyWorkbookRef.current
+      if (!state) return null
+      const sheet = lazySheetMeta(state, subUnitId)
+      if (!sheet || sheet.rowCount <= 0 || sheet.columnCount <= 0) return null
+      const ops = state.editJournal.structuralOps.get(subUnitId)
+      if (!ops?.length) return { row: sheet.rowCount - 1, column: sheet.columnCount - 1 }
+      const row = lastSurvivingScreenLine(ops, 'row', sheet.rowCount - 1)
+      const column = lastSurvivingScreenLine(ops, 'column', sheet.columnCount - 1)
+      return row !== null && column !== null ? { row, column } : null
+    }
+    const virtualScrollbarDispose = installVirtualScrollbar(runtime, (id) =>
+      lazyWorkbookRef.current?.flags.preloadComplete ? null : usedEndOf(id),
+    )
     // Univer places the open cell editor once; keep it on its cell while the
     // grid scrolls (the bridge refresh is a no-op when no editor is open)
     const editorScrollFollow = installEditorScrollFollow(runtime)
@@ -3178,24 +3192,9 @@ export function App({
     registerExcelJumpNav(runtime)
     registerEditorWordJump(runtime)
     // Excel-standard keys Univer doesn't ship: worksheet-tab switching,
-    // Ctrl+Home/End, Home, whole row/column selection. The used-end hint
-    // covers streamed workbooks whose cell matrix is a loaded window.
-    registerExcelShortcuts(
-      runtime,
-      (subUnitId) => {
-        const state = lazyWorkbookRef.current
-        if (!state) return null
-        const sheet = state.file.sheets.find((candidate) => candidate.id === subUnitId)
-        if (!sheet || sheet.rowCount <= 0 || sheet.columnCount <= 0) return null
-        // positional mapping: an insert/delete moves the used end only when it
-        // sits at or before it — a distant insert in the empty grid does not
-        const ops = state.editJournal.structuralOps.get(subUnitId) ?? []
-        const row = lastSurvivingScreenLine(ops, 'row', sheet.rowCount - 1)
-        const column = lastSurvivingScreenLine(ops, 'column', sheet.columnCount - 1)
-        return row !== null && column !== null ? { row, column } : null
-      },
-      setCellsDialog,
-      (command) => ribbonCommandRef.current(command),
+    // Ctrl+Home/End, Home, whole row/column selection.
+    registerExcelShortcuts(runtime, usedEndOf, setCellsDialog, (command) =>
+      ribbonCommandRef.current(command),
     )
     // Wide expression CF rules register folded/windowed formula ranges so
     // the engine stops rebuilding millions of per-cell dependency trees on
