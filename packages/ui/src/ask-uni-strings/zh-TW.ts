@@ -6,6 +6,8 @@ export const zhTW = {
   askUniYou: '你',
   askUniUni: 'Mind',
   askUniSources: '來源',
+  askUniSourcesCount: '來源（{count}）',
+  askUniV2AskAgain: '再問一次',
   askUniKindDocument: '文件',
   askUniKindTask: '工作',
   askUniKindMeeting: '會議',

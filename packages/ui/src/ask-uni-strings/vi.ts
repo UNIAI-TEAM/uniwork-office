@@ -6,6 +6,8 @@ export const vi = {
   askUniYou: 'Bạn',
   askUniUni: 'Mind',
   askUniSources: 'Nguồn',
+  askUniSourcesCount: 'Nguồn ({count})',
+  askUniV2AskAgain: 'Hỏi lại',
   askUniKindDocument: 'Tài liệu',
   askUniKindTask: 'Công việc',
   askUniKindMeeting: 'Cuộc họp',

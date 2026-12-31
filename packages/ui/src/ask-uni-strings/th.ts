@@ -6,6 +6,8 @@ export const th = {
   askUniYou: 'คุณ',
   askUniUni: 'Mind',
   askUniSources: 'แหล่งที่มา',
+  askUniSourcesCount: 'แหล่งที่มา ({count})',
+  askUniV2AskAgain: 'ถามอีกครั้ง',
   askUniKindDocument: 'เอกสาร',
   askUniKindTask: 'งาน',
   askUniKindMeeting: 'การประชุม',

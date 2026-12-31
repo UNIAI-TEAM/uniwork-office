@@ -172,13 +172,13 @@ describe('a refused sender (every bridge call rejects, as with ipc_sender_refuse
       for (let i = 0; i < 6; i++) await Promise.resolve()
     })
     expect(host.textContent).toContain(askUniText('en', 'askUniErrDefault'))
-    expect(host.textContent).toContain(askUniText('en', 'askUniV2Retry'))
+    expect(host.textContent).toContain(askUniText('en', 'askUniV2AskAgain'))
     expect(host.querySelector('textarea')?.hasAttribute('disabled')).toBe(false)
     // a rejected stream start never became a request, so there is nothing to cancel; a rejected
     // cancel (a request that did start) must be swallowed as well
     bridge.askUniDocStream.mockImplementation(async () => ({ ok: true as const, requestId: 'r9' }))
     const retry = [...host.querySelectorAll('button')].find(
-      (b) => b.textContent === askUniText('en', 'askUniV2Retry'),
+      (b) => b.textContent === askUniText('en', 'askUniV2AskAgain'),
     )
     await act(async () => retry!.click())
     await act(async () => {

@@ -370,7 +370,7 @@ describe('AskUniThread', () => {
     it('retry keeps the question and asks it again', async () => {
       await mount({ state: failed('provider_error') })
       const retry = [...host.querySelectorAll('button')].find(
-        (b) => b.textContent === en.askUniV2Retry,
+        (b) => b.textContent === en.askUniV2AskAgain,
       )
       expect(retry).toBeDefined()
       await act(async () => retry!.click())
@@ -382,7 +382,7 @@ describe('AskUniThread', () => {
       async (code) => {
         await mount({ state: failed(code) })
         expect(
-          [...host.querySelectorAll('button')].some((b) => b.textContent === en.askUniV2Retry),
+          [...host.querySelectorAll('button')].some((b) => b.textContent === en.askUniV2AskAgain),
         ).toBe(false)
       },
     )
@@ -431,7 +431,7 @@ describe('AskUniThread', () => {
 
     it('labels who spoke for screen readers', async () => {
       await mount()
-      expect(turns()[0]?.textContent).toContain(`${en.askUniYou}: `)
+      expect(turns()[0]?.querySelector('.askuni-v2-meta')?.textContent).toContain(en.askUniYou)
       expect(turns()[1]?.textContent).toContain(en.askUniUni)
     })
   })

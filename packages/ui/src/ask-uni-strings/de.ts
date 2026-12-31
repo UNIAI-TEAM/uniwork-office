@@ -6,6 +6,8 @@ export const de = {
   askUniYou: 'Sie',
   askUniUni: 'Mind',
   askUniSources: 'Quellen',
+  askUniSourcesCount: 'Quellen ({count})',
+  askUniV2AskAgain: 'Erneut fragen',
   askUniKindDocument: 'Dokument',
   askUniKindTask: 'Aufgabe',
   askUniKindMeeting: 'Besprechung',

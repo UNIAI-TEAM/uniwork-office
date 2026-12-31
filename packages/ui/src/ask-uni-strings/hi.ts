@@ -6,6 +6,8 @@ export const hi = {
   askUniYou: 'आप',
   askUniUni: 'Mind',
   askUniSources: 'स्रोत',
+  askUniSourcesCount: 'स्रोत ({count})',
+  askUniV2AskAgain: 'फिर पूछें',
   askUniKindDocument: 'दस्तावेज़',
   askUniKindTask: 'कार्य',
   askUniKindMeeting: 'मीटिंग',

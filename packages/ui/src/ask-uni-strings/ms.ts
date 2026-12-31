@@ -6,6 +6,8 @@ export const ms = {
   askUniYou: 'Anda',
   askUniUni: 'Mind',
   askUniSources: 'Sumber',
+  askUniSourcesCount: 'Sumber ({count})',
+  askUniV2AskAgain: 'Tanya semula',
   askUniKindDocument: 'Dokumen',
   askUniKindTask: 'Tugasan',
   askUniKindMeeting: 'Mesyuarat',

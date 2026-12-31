@@ -61,6 +61,27 @@ const NO_RETRY: ReadonlySet<string> = new Set([
   'quota',
 ])
 
+/** the round "!" the web puts beside a turn that failed */
+function ErrorMark(): ReactElement {
+  return (
+    <span className="askuni-v2-error-mark" aria-hidden="true">
+      <svg
+        viewBox="0 0 16 16"
+        width="16"
+        height="16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        focusable="false"
+      >
+        <circle cx="8" cy="8" r="6" />
+        <path d="M8 5v3.5M8 11h.01" />
+      </svg>
+    </span>
+  )
+}
+
 /**
  * The scrollable message area of Ask UNI: the stored turns of the conversation, then the live
  * question and answer until a reload holds them. The header and the composer belong to the panel.
@@ -73,6 +94,7 @@ export function AskUniThread({
   onRegenerate,
   onFeedback,
   onStatus,
+  userName,
 }: AskUniThreadProps): ReactElement {
   const adapter = useAskUniAdapter()
   const { t } = adapter
@@ -231,6 +253,7 @@ export function AskUniThread({
           <AskUniTurn
             key={m.id}
             message={m}
+            userName={userName}
             conversationId={conversationId}
             onRegenerate={
               canRegenerate && m.id === lastAssistant?.id
@@ -244,6 +267,7 @@ export function AskUniThread({
         {loading ? <li className="askuni-v2-loading">{t('askUniV2ThreadLoading')}</li> : null}
         {firstLoad && loadFailed ? (
           <li className="askuni-v2-error" role="alert">
+            <ErrorMark />
             <p>{t('askUniV2ThreadLoadFailed')}</p>
             <button
               type="button"
@@ -257,6 +281,7 @@ export function AskUniThread({
         {live ? (
           <>
             <AskUniTurn
+              userName={userName}
               message={{
                 id: 'live-question',
                 role: 'user',
@@ -276,10 +301,11 @@ export function AskUniThread({
             ) : null}
             {state.status === 'error' ? (
               <li className="askuni-v2-error">
+                <ErrorMark />
                 <p>{errorText()}</p>
                 {state.errorCode && NO_RETRY.has(state.errorCode) ? null : (
                   <button type="button" className="askuni-v2-retry" onClick={stream.retry}>
-                    {t('askUniV2Retry')}
+                    {t('askUniV2AskAgain')}
                   </button>
                 )}
               </li>

@@ -6,6 +6,8 @@ export const ru = {
   askUniYou: 'Вы',
   askUniUni: 'Mind',
   askUniSources: 'Источники',
+  askUniSourcesCount: 'Источники ({count})',
+  askUniV2AskAgain: 'Спросить снова',
   askUniKindDocument: 'Документ',
   askUniKindTask: 'Задача',
   askUniKindMeeting: 'Встреча',

@@ -168,6 +168,7 @@ export function AskUniPanel({
           <AskUniThread
             workspaceId={workspaceId}
             conversationId={conversationId}
+            userName={userName}
             loadMessages={loadMessages}
             stream={stream}
             onRegenerate={(question) => ask({ question, locale }, conversationId)}

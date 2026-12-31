@@ -6,6 +6,8 @@ export const nl = {
   askUniYou: 'Jij',
   askUniUni: 'Mind',
   askUniSources: 'Bronnen',
+  askUniSourcesCount: 'Bronnen ({count})',
+  askUniV2AskAgain: 'Opnieuw vragen',
   askUniKindDocument: 'Document',
   askUniKindTask: 'Taak',
   askUniKindMeeting: 'Vergadering',

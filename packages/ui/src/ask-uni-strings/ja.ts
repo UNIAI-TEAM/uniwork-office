@@ -6,6 +6,8 @@ export const ja = {
   askUniYou: 'あなた',
   askUniUni: 'Mind',
   askUniSources: '出典',
+  askUniSourcesCount: 'ソース（{count}）',
+  askUniV2AskAgain: 'もう一度質問',
   askUniKindDocument: 'ドキュメント',
   askUniKindTask: 'タスク',
   askUniKindMeeting: '会議',

@@ -79,6 +79,11 @@ describe('Ask UNI answer (adapter)', () => {
     })
   }
 
+  /** the sources are listed behind their count, as on the web */
+  const sourcesToggle = () =>
+    host.querySelector('button.askuni-v2-sources-toggle') as HTMLButtonElement | null
+  const openSources = () => click(sourcesToggle())
+
   beforeEach(() => {
     host = document.createElement('div')
     document.body.appendChild(host)
@@ -117,8 +122,9 @@ describe('Ask UNI answer (adapter)', () => {
   describe('[Sn] markers', () => {
     it('turns a [Sn] that matches a citation into a marker named after its source', async () => {
       await mount(turn())
-      expect(marker(1, 'Q3 plan.docx')?.textContent).toBe('1')
-      expect(marker(2, 'Fix invoice export')?.textContent).toBe('2')
+      expect(marker(1, 'Q3 plan.docx')?.textContent).toBe('Q3 plan.docx')
+      expect(marker(2, 'Fix invoice export')?.textContent).toBe('Fix invoice export')
+      expect(marker(1, 'Q3 plan.docx')?.querySelector('svg')).not.toBeNull()
       expect(host.textContent).not.toContain('[S1]')
     })
 
@@ -174,9 +180,45 @@ describe('Ask UNI answer (adapter)', () => {
     })
   })
 
+  describe('as the web draws a turn', () => {
+    it('heads a question with the name and time, an answer with Mind and time', async () => {
+      const at = new Date()
+      at.setHours(9, 5, 0, 0)
+      const createdAt = at.toISOString()
+      await mount(
+        { id: 'q', role: 'user', content: 'Hi', citations: [], createdAt },
+        { userName: 'Nguyễn Minh Anh' },
+      )
+      expect(host.querySelector('.askuni-v2-meta')?.textContent).toBe('Nguyễn Minh Anh · 09:05')
+      await mount(turn({ createdAt }))
+      const head = host.querySelector('.askuni-v2-meta')
+      expect(head?.textContent).toBe('Mind · 09:05')
+      expect(head?.querySelector('svg')).not.toBeNull()
+    })
+
+    it('says You without a name, leaves out an unknown time, dates another day', async () => {
+      await mount({ id: 'q', role: 'user', content: 'Hi', citations: [] })
+      expect(host.querySelector('.askuni-v2-meta')?.textContent).toBe(en('askUniYou'))
+      await mount(turn({ createdAt: new Date(2020, 2, 4, 9, 5).toISOString() }))
+      expect(host.querySelector('.askuni-v2-meta')?.textContent).toContain('3/4')
+    })
+
+    it('does not write a source name twice beside its chip', async () => {
+      await mount(turn({ content: 'See [S1] Q3 plan.docx; also [S2] the export.' }))
+      expect(host.querySelector('.askuni-v2-body')?.textContent).toBe(
+        'See Q3 plan.docx; also Fix invoice export the export.',
+      )
+    })
+  })
+
   describe('source chips', () => {
     it('lists one chip per citation and opens a source through the adapter', async () => {
       await mount(turn())
+      expect(sourcesToggle()?.textContent).toBe('Sources (3)')
+      expect(sourcesToggle()?.getAttribute('aria-expanded')).toBe('false')
+      expect(chips()).toBeNull()
+      await openSources()
+      expect(sourcesToggle()?.getAttribute('aria-expanded')).toBe('true')
       expect([...chips()!.querySelectorAll('li')]).toHaveLength(3)
       const chip = chips()!.querySelector(
         `button[aria-label="${en('askUniKindDocument')}: Q3 plan.docx — ${en('askUniOpenDocument')}"]`,
@@ -191,6 +233,7 @@ describe('Ask UNI answer (adapter)', () => {
     it('says so when the source cannot be opened (a refusal and a throw)', async () => {
       fake.openCitation.mockResolvedValueOnce(false)
       await mount(turn())
+      await openSources()
       await click(chips()!.querySelector('button'))
       expect(host.textContent).toContain(en('askUniOpenFailed'))
       await mount(turn({ id: 'm-2' }))
@@ -204,6 +247,7 @@ describe('Ask UNI answer (adapter)', () => {
       const { openCitation: _omit, ...rest } = bare.adapter
       fake = { ...bare, adapter: rest }
       await mount(turn())
+      await openSources()
       expect(chips()!.querySelector('button')).toBeNull()
       expect([...chips()!.querySelectorAll('li')]).toHaveLength(3)
       await click(marker(1, 'Q3 plan.docx'))
@@ -214,6 +258,7 @@ describe('Ask UNI answer (adapter)', () => {
 
     it('shows a source without a path as a plain chip, an unknown kind as the generic row', async () => {
       await mount(turn())
+      await openSources()
       expect([...chips()!.querySelectorAll('li')][2]?.querySelector('button')).toBeNull()
       await mount(
         turn({
@@ -231,6 +276,7 @@ describe('Ask UNI answer (adapter)', () => {
 
     it('has no chip row when there are no sources', async () => {
       await mount(turn({ citations: [] }))
+      expect(sourcesToggle()).toBeNull()
       expect(chips()).toBeNull()
     })
   })

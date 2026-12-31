@@ -6,6 +6,8 @@ export const id = {
   askUniYou: 'Anda',
   askUniUni: 'Mind',
   askUniSources: 'Sumber',
+  askUniSourcesCount: 'Sumber ({count})',
+  askUniV2AskAgain: 'Tanya lagi',
   askUniKindDocument: 'Dokumen',
   askUniKindTask: 'Tugas',
   askUniKindMeeting: 'Rapat',

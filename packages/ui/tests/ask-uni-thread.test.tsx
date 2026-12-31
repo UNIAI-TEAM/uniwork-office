@@ -407,13 +407,13 @@ describe('AskUniThread (adapter)', () => {
     it('retry keeps the question and asks it again; some codes offer none', async () => {
       await mount({ state: failed('provider_error') })
       const retry = [...host.querySelectorAll('button')].find(
-        (b) => b.textContent === en('askUniV2Retry'),
+        (b) => b.textContent === en('askUniV2AskAgain'),
       )
       await act(async () => retry!.click())
       expect(stream.retry).toHaveBeenCalledTimes(1)
       await mount({ state: failed('quota') })
       expect(
-        [...host.querySelectorAll('button')].some((b) => b.textContent === en('askUniV2Retry')),
+        [...host.querySelectorAll('button')].some((b) => b.textContent === en('askUniV2AskAgain')),
       ).toBe(false)
     })
   })

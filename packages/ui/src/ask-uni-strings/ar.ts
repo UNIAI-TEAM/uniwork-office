@@ -6,6 +6,8 @@ export const ar = {
   askUniYou: 'أنت',
   askUniUni: 'Mind',
   askUniSources: 'المصادر',
+  askUniSourcesCount: 'المصادر ({count})',
+  askUniV2AskAgain: 'اسأل مجددًا',
   askUniKindDocument: 'مستند',
   askUniKindTask: 'مهمة',
   askUniKindMeeting: 'اجتماع',

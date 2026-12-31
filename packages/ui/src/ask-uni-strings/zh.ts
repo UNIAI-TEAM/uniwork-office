@@ -4,6 +4,8 @@ export const zh = {
   askUniYou: '你',
   askUniUni: 'Mind',
   askUniSources: '来源',
+  askUniSourcesCount: '来源（{count}）',
+  askUniV2AskAgain: '再问一次',
   askUniKindDocument: '文档',
   askUniKindTask: '任务',
   askUniKindMeeting: '会议',

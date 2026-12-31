@@ -6,6 +6,8 @@ export const ko = {
   askUniYou: '나',
   askUniUni: 'Mind',
   askUniSources: '출처',
+  askUniSourcesCount: '출처({count})',
+  askUniV2AskAgain: '다시 묻기',
   askUniKindDocument: '문서',
   askUniKindTask: '작업',
   askUniKindMeeting: '회의',

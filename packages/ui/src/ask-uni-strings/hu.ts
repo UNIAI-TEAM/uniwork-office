@@ -6,6 +6,8 @@ export const hu = {
   askUniYou: 'Ön',
   askUniUni: 'Mind',
   askUniSources: 'Források',
+  askUniSourcesCount: 'Források ({count})',
+  askUniV2AskAgain: 'Kérdezze újra',
   askUniKindDocument: 'Dokumentum',
   askUniKindTask: 'Feladat',
   askUniKindMeeting: 'Értekezlet',
