@@ -2681,6 +2681,61 @@ export function registerSheetsIpc(): void {
     return { sha256, fileBytes: encryptedBytes.byteLength, passwordProtected: true as const }
   })
 
+  /** Opens the working copy of `prior` again after the engine died, as the same kind of session. */
+  const reopenWorkingCopy = async (
+    event: Electron.IpcMainInvokeEvent,
+    prior: SessionInfo,
+  ): Promise<WorkbookFile | null> => {
+    const entry = sessionFor(event)
+    if (!existsSync(prior.path)) throw new Error('Workbook file not found.')
+    // importTempDir stays out of the options: a failed open removes it, and it
+    // holds the only copy the user's unsaved work can still be opened from
+    const result = await openWorkbookSession(entry.client, prior.path, entry.sessions, {
+      suggestSaveAs: prior.suggestSaveAs,
+      csvImport: prior.csvImport,
+      csvSourcePath: prior.csvSourcePath,
+      restoreTarget: prior.restoreTarget,
+      emptySource: prior.emptySource,
+      unsavedNew: prior.unsavedNew,
+      unsavedWork: prior.unsavedWork,
+      password: prior.password,
+    })
+    if (result === null) return null
+    const reopened = entry.sessions.get(result.sessionId)!
+    if (event.sender.isDestroyed()) {
+      entry.sessions.delete(result.sessionId)
+      await cleanupSessionResources({
+        tempRoot: app.getPath('temp'),
+        snapshotPath: reopened.snapshotPath,
+        importTempDir: prior.importTempDir,
+        closeSidecar: () => entry.client.close(result.sessionId),
+      })
+      return null
+    }
+    const {
+      importTempDir,
+      restoreTargetSha: _restoreTargetSha,
+      csvSourceSha: _csvSourceSha,
+      ...rest
+    } = { ...reopened, importTempDir: prior.importTempDir }
+    entry.sessions.set(result.sessionId, {
+      ...rest,
+      ...(importTempDir === undefined ? {} : { importTempDir }),
+      // the digests of the first open: the original may have changed since, and
+      // the next save has to notice
+      ...(prior.restoreTargetSha === undefined ? {} : { restoreTargetSha: prior.restoreTargetSha }),
+      ...(prior.csvSourceSha === undefined ? {} : { csvSourceSha: prior.csvSourceSha }),
+    })
+    // the new session owns the directory now
+    for (const [id, session] of entry.sessions) {
+      if (session !== prior) continue
+      const { importTempDir: _importTempDir, ...withoutDirectory } = prior
+      entry.sessions.set(id, withoutDirectory)
+    }
+    entry.displayedSessionId = result.sessionId
+    return result
+  }
+
   ipcMain.handle(IPC_CHANNELS.reopenWorkbook, async (event, path: unknown) => {
     const validated = z.string().min(1).parse(path)
     // A crash re-open targets the file the user already has open, so a
@@ -2694,6 +2749,15 @@ export function registerSheetsIpc(): void {
       (priorSession.path !== validated && priorSession.restoreTarget !== validated)
     )
       throw new Error('Workbook is not open in this view.')
+    // An import, a restored copy or a new workbook runs on a working copy that
+    // only its session knows is one: opened again as a plain file, a Save would
+    // land on that copy and report success.
+    if (
+      priorSession.suggestSaveAs !== undefined ||
+      priorSession.csvSourcePath !== undefined ||
+      priorSession.restoreTarget !== undefined
+    )
+      return reopenWorkingCopy(event, priorSession)
     if (!existsSync(validated)) throw new Error('Workbook file not found.')
     const ext = validated.slice(validated.lastIndexOf('.') + 1).toLowerCase()
     if (!WORKBOOK_EXTS.has(ext)) throw new Error(`Unsupported workbook: ${ext}`)
