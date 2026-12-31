@@ -1,6 +1,7 @@
-import { formatRangeRef } from '../domain/cell-address'
+import { formatRangeRef, parseRange } from '../domain/cell-address'
 import { rowsFromFilterMask, validFilterRowMask } from '../shared/filter-row-mask'
 import { areaOnGrid } from '../shared/grid-bounds'
+import { readAttribute } from './xlsx-sheets'
 
 /// Writes a declarative filter snapshot into worksheet XML: the
 /// `<autoFilter>` element (with per-column value / custom criteria) plus row
@@ -65,6 +66,7 @@ const UNREAD_CRITERIA = /<(?:\w+:)?(?:dateGroupItem|dynamicFilter|top10|colorFil
 function serializeColumns(
   columns: readonly FilterColumnState[],
   offset: number,
+  width: number,
   existing: string | undefined,
 ): string {
   const written = columns
@@ -75,11 +77,12 @@ function serializeColumns(
     .filter(({ xml }) => xml !== '')
   if (written.length === 0) return ''
   const edited = new Set(written.map(({ colId }) => colId))
-  for (const [xml, id] of (existing ?? '').matchAll(
-    /<filterColumn\b[^>]*?\bcolId=["']([0-9]+)["'][^>]*?(?:\/>|>[\s\S]*?<\/filterColumn>)/g,
+  for (const [xml] of (existing ?? '').matchAll(
+    /<filterColumn\b[^>]*?(?:\/>|>[\s\S]*?<\/filterColumn>)/g,
   )) {
-    const colId = Number(id)
-    if (!edited.has(colId) && UNREAD_CRITERIA.test(xml)) written.push({ colId, xml })
+    const colId = Number(readAttribute(xml, 'colId') ?? NaN)
+    if (colId < width && !edited.has(colId) && UNREAD_CRITERIA.test(xml))
+      written.push({ colId, xml })
   }
   return written
     .sort((left, right) => left.colId - right.colId)
@@ -161,7 +164,7 @@ export function applyTableFilterState(
         throw new FilterEditError('A filter column falls outside its table and cannot be saved.')
       }
     }
-    const columns = serializeColumns(filter.columns, offset, AUTO_FILTER.exec(tableXml)?.[0])
+    const columns = serializeColumns(filter.columns, offset, width, AUTO_FILTER.exec(tableXml)?.[0])
     if (columns !== '') element = `<autoFilter ref="${ref}">${columns}</autoFilter>`
   }
   if (AUTO_FILTER.test(tableXml)) {
@@ -176,9 +179,12 @@ function serializeAutoFilter(
 ): string {
   const ref = formatRangeRef(areaOnGrid(filter.range), 'explicit')
   // colIds count from the left edge: another corner is another filter
-  const corner = ref.split(':')[0]!
-  const sameFilter = new RegExp(`\\bref=["']${corner}[:"']`).test(existing ?? '')
-  const columns = serializeColumns(filter.columns, 0, sameFilter ? existing : undefined)
+  const existingRef = existing && readAttribute(existing, 'ref')?.replaceAll('$', '')
+  const corner = existingRef ? parseRange(existingRef) : undefined
+  const sameFilter =
+    corner?.startRow === filter.range.startRow && corner.startColumn === filter.range.startColumn
+  const width = filter.range.endColumn - filter.range.startColumn + 1
+  const columns = serializeColumns(filter.columns, 0, width, sameFilter ? existing : undefined)
   return columns === ''
     ? `<autoFilter ref="${ref}"/>`
     : `<autoFilter ref="${ref}">${columns}</autoFilter>`

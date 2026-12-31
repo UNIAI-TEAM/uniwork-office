@@ -118,6 +118,32 @@ describe('applyFilterState', () => {
       expect(applyTableFilterState(table, route, south)).toContain(kept)
     })
 
+    it('stay however the file spells the attributes', () => {
+      const spelled = (xml: string) =>
+        xml.replaceAll(/colId="(\d)"/g, "colId = '$1'").replace('ref="B2:D10">', "ref = 'B2:D10'>")
+      for (const xml of [
+        applyFilterState(spelled(sheet), { ...state, filter: south }),
+        applyTableFilterState(`<table>${spelled(autoFilter)}</table>`, route, south),
+      ]) {
+        expect(xml).toContain('dateGroupItem')
+        expect(xml).toContain('top10')
+        expect(xml).not.toContain('North')
+      }
+    })
+
+    it('go with a column the filter no longer covers', () => {
+      const narrow = { ...range, endColumn: 2 }
+      const filter = { ...south, range: narrow }
+      const narrowRoute = { ...route, area: narrow }
+      for (const xml of [
+        applyFilterState(sheet, { ...state, filter }),
+        applyTableFilterState(table, narrowRoute, filter),
+      ]) {
+        expect(xml).toContain('dateGroupItem')
+        expect(xml).not.toContain('top10')
+      }
+    })
+
     it('give way to a new filter on their own column', () => {
       const filter = { range, columns: [{ colId: 0, values: ['1/5/2026'] }] }
       const saved = applyTableFilterState(table, route, filter)
