@@ -2830,6 +2830,14 @@ function nthTagSpan(xml: string, tag: string, n: number): { start: number; end: 
   return null
 }
 
+/** a:txBody is optional in a cell: a bare one gets an empty body for text to be written into. */
+function withCellTextBody(tcXml: string): string {
+  if (/<a:txBody[\s/>]/.test(tcXml)) return tcXml
+  return tcXml
+    .replace(/^(<a:tc\b[^>]*?)\s*\/>$/, '$1></a:tc>')
+    .replace(/^<a:tc\b[^>]*>/, '$&<a:txBody><a:bodyPr/><a:lstStyle/><a:p/></a:txBody>')
+}
+
 /**
  * Rewrite table cell text: XML surgery (replacing the txBody paragraphs of the
  * col-th a:tc inside the row-th a:tr, keeping bodyPr/lstStyle/tcPr) with the model
@@ -2854,12 +2862,7 @@ export function editTableCellText(
   const trXml = xml.slice(tr.start, tr.end)
   const tc = nthTagSpan(trXml, 'a:tc', col)
   if (!tc) return false
-  let tcXml = trXml.slice(tc.start, tc.end)
-  // a:txBody is optional in a cell: a bare one gets an empty body to write into
-  if (!/<a:txBody[\s/>]/.test(tcXml))
-    tcXml = tcXml
-      .replace(/^(<a:tc\b[^>]*?)\s*\/>$/, '$1></a:tc>')
-      .replace(/^<a:tc\b[^>]*>/, '$&<a:txBody><a:bodyPr/><a:lstStyle/></a:txBody>')
+  const tcXml = withCellTextBody(trXml.slice(tc.start, tc.end))
 
   const txOpen = /<a:txBody(\s[^>]*)?>/.exec(tcXml)
   const txEnd = tcXml.lastIndexOf('</a:txBody>')
@@ -3916,7 +3919,8 @@ export function mergeTableCells(
   let trXml = xml.slice(tr.start, tr.end)
   const anchorSpan = nthTagSpan(trXml, 'a:tc', op.col)
   if (!anchorSpan) return null
-  let anchorXml = trXml.slice(anchorSpan.start, anchorSpan.end)
+  const anchorWas = trXml.slice(anchorSpan.start, anchorSpan.end)
+  let anchorXml = withCellTextBody(anchorWas)
   const anchorOpen = /<a:tc(\s[^>]*)?>/.exec(anchorXml)![0]
   if (/\b[hv]Merge="/.test(anchorOpen)) return null
   const g = tcAttr(anchorOpen, 'gridSpan') || 1
@@ -3928,14 +3932,17 @@ export function mergeTableCells(
   const toCovered = (tcXml: string, mark: 'hMerge' | 'vMerge') =>
     setTcAttrXml(clearTcText(tcXml), mark, 1)
   const appendToAnchor = (parasXml: string) => {
-    if (parasXml) anchorXml = anchorXml.replace(/<\/a:txBody>/, `${parasXml}</a:txBody>`)
+    if (!parasXml) return
+    // a body added just now holds only its placeholder, which would become a blank first line
+    if (anchorXml !== anchorWas) anchorXml = anchorXml.replace('<a:p/></a:txBody>', '</a:txBody>')
+    anchorXml = anchorXml.replace(/<\/a:txBody>/, `${parasXml}</a:txBody>`)
   }
 
   if (op.kind === 'merge-right') {
     if (v !== 1) return null
     const target = nthTagSpan(trXml, 'a:tc', op.col + g)
     if (!target) return null
-    const targetXml = trXml.slice(target.start, target.end)
+    const targetXml = withCellTextBody(trXml.slice(target.start, target.end))
     if (!isPlainTc(targetXml)) return null
     appendToAnchor(tcParagraphsXml(targetXml))
     anchorXml = setTcAttrXml(anchorXml, 'gridSpan', g + 1)
@@ -3953,7 +3960,7 @@ export function mergeTableCells(
     let tr2Xml = xml.slice(tr2.start, tr2.end)
     const target = nthTagSpan(tr2Xml, 'a:tc', op.col)
     if (!target) return null
-    const targetXml = tr2Xml.slice(target.start, target.end)
+    const targetXml = withCellTextBody(tr2Xml.slice(target.start, target.end))
     if (!isPlainTc(targetXml)) return null
     appendToAnchor(tcParagraphsXml(targetXml))
     anchorXml = setTcAttrXml(anchorXml, 'rowSpan', v + 1)

@@ -76,3 +76,45 @@ describe('mergeTableCells', () => {
     expect(mergeTableCells(opened, 0, r1.elementId, { kind: 'split', row: 2, col: 0 })).toBeNull()
   })
 })
+
+// a:txBody is optional in a cell, so a cell may be written as one self-closing tag
+describe.each(['<a:tc/>', '<a:tc />'])('mergeTableCells with a %s cell', (bare) => {
+  async function withBareCell(n: number) {
+    const made = await makeTable()
+    const tbl = tableOf(made.opened, made.tblId)
+    let i = 0
+    tbl.anchor.originalXml = tbl.anchor.originalXml.replace(
+      /<a:tc(?:\s[^>]*)?>[\s\S]*?<\/a:tc>/g,
+      (tc) => (i++ === n ? bare : tc),
+    )
+    return made
+  }
+  const textAt = (tbl: TableElement, row: number, col: number) =>
+    (tbl.rows[row]![col]!.text?.paragraphs ?? [])
+      .map((p) => p.runs.map((x) => x.text).join(''))
+      .join('|')
+
+  it.each(['merge-right', 'merge-down'] as const)(
+    '%s from the bare cell keeps the text it takes in',
+    async (kind) => {
+      const { opened, tblId } = await withBareCell(0)
+      if (kind === 'merge-down')
+        editTableCellText(opened.deck.slides[0]!, tblId, 1, 0, [{ runs: [{ text: 'A2' }] }])
+      const r = mergeTableCells(opened, 0, tblId, { kind, row: 0, col: 0 })!
+      const reopened = await openPptx(await savePptx(opened))
+      const tbl = reopened.deck.slides[0]!.elements.find((e) => e.type === 'table') as TableElement
+      expect(r.elementId).toBeTruthy()
+      expect(textAt(tbl, 0, 0)).toBe(kind === 'merge-right' ? 'B1' : 'A2')
+      expect(tbl.rows[0]![0]![kind === 'merge-right' ? 'gridSpan' : 'rowSpan']).toBe(2)
+    },
+  )
+
+  it('merge right over the bare cell marks it as covered', async () => {
+    const { opened, tblId } = await withBareCell(1)
+    const r = mergeTableCells(opened, 0, tblId, { kind: 'merge-right', row: 0, col: 0 })!
+    const tbl = tableOf(opened, r.elementId)
+    expect(tbl.rows[0]![1]!.merged).toBe(true)
+    expect(tbl.rows[0]![2]!.merged ?? false).toBe(false)
+    expect(textAt(tbl, 0, 0)).toBe('A1')
+  })
+})
