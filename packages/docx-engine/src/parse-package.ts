@@ -13,7 +13,7 @@ import {
   type XNode,
 } from './xml-utils'
 import { customEnumItems } from './list-markers'
-import { decodeNumericCharRefs, onOffOf, type RelInfo } from './parse-xml-text'
+import { decodeNumericCharRefs, onOffOf, onOffTagIn, type RelInfo } from './parse-xml-text'
 import type {
   CommentImage,
   CommentInfo,
@@ -136,7 +136,11 @@ async function commentImageOf(
   const path = resolveRelationshipTargetPath('word/comments.xml', rel.target)
   if (!path) return undefined
   // Some producers use a package-relative target without its leading slash.
-  const mediaPath = zip.file(path) ? path : rel.target.startsWith('word/') ? resolveRelationshipTargetPath('', rel.target) : null
+  const mediaPath = zip.file(path)
+    ? path
+    : rel.target.startsWith('word/')
+      ? resolveRelationshipTargetPath('', rel.target)
+      : null
   if (!mediaPath) return undefined
   const mediaFile = zip.file(mediaPath)
   if (!mediaFile) return undefined
@@ -165,7 +169,9 @@ export async function parseComments(zip: JSZip): Promise<CommentInfo[]> {
   // Most comments are text-only. Read the part on the first picture and share it thereafter.
   let imageRels: Promise<Map<string, RelInfo>> | undefined
   const getRels = () =>
-    (imageRels ??= parseRels(zip, 'word/_rels/comments.xml.rels').catch(() => new Map<string, RelInfo>()))
+    (imageRels ??= parseRels(zip, 'word/_rels/comments.xml.rels').catch(
+      () => new Map<string, RelInfo>(),
+    ))
   const out: CommentInfo[] = []
   for (const node of findChildren(root, 'w:comment')) {
     const attrs = attrsOf(node)
@@ -261,6 +267,17 @@ export async function parseWriteProtection(zip: JSZip): Promise<WriteProtection 
 
 /** settings.xml removePersonalInformation (namespace prefix and quote style are arbitrary). */
 export async function parseRemovePersonalInfo(zip: JSZip): Promise<boolean> {
+  return parseSettingsOnOff(zip, 'removePersonalInformation')
+}
+
+/** settings.xml removeDateAndTime: Word saves comments and tracked changes without their
+ *  dates (every user file carrying it has no w:date on a comment or revision) */
+export async function parseRemoveDateAndTime(zip: JSZip): Promise<boolean> {
+  return parseSettingsOnOff(zip, 'removeDateAndTime')
+}
+
+/** an on/off settings.xml flag, whatever its namespace prefix and quote style */
+async function parseSettingsOnOff(zip: JSZip, localName: string): Promise<boolean> {
   const file = zip.file('word/settings.xml')
   if (!file) return false
   const xml = await file.async('string')
@@ -279,15 +296,16 @@ export async function parseRemovePersonalInfo(zip: JSZip): Promise<boolean> {
     .filter(Boolean)
     .map((prefix) => prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   for (const prefix of prefixes) {
-    const qName = prefix ? `${prefix}:removePersonalInformation` : 'removePersonalInformation'
+    const qName = prefix ? `${prefix}:${localName}` : localName
     const escapedName = qName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const tag = new RegExp(`<${escapedName}\\b[^>]*(?:\\/\\s*>|>\\s*<\\/${escapedName}\\s*>)`).exec(
       xml,
     )?.[0]
     if (!tag) continue
     const valPrefix = escapedPrefixes.length > 0 ? `(?:${escapedPrefixes.join('|')}):` : ''
-    const val = new RegExp(`(?:^|\\s)(?:${valPrefix})?val\\s*=\\s*(["'])(0|false)\\1`, 'i')
-    return !val.test(tag)
+    // the shared on/off reader knows val as w:val
+    const val = new RegExp(`(\\s)(?:${valPrefix})?val\\s*=\\s*`)
+    return onOffTagIn(tag.replace(val, '$1w:val='), qName) ?? false
   }
   return false
 }

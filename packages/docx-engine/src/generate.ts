@@ -2446,6 +2446,11 @@ function revisionPPrChangeXml(changeJson: string): string | null {
   const oldFormat = Object.fromEntries(
     Object.entries(snapshot).filter(([, value]) => value !== null),
   ) as ParaFormat
+  // the editor's record holds tab stops and a drop cap as its nodes do, as JSON text
+  for (const field of ['tabStops', 'dropCap'] as const) {
+    const value: unknown = oldFormat[field]
+    if (typeof value === 'string') Object.assign(oldFormat, { [field]: JSON.parse(value) })
+  }
   const children: PPrChild[] = []
   if (old.styleId) {
     children.push({
@@ -2491,6 +2496,8 @@ export function setPPrChange(rawPPr: string, changeJson: string): string {
  * paragraph properties pass through byte-identical instead of being rebuilt.
  */
 export function generateParagraphXml(block: GeneratedBlock, ctx: GenerateContext): string {
+  if (block.rawParagraph)
+    return `${block.rawParagraph.open}${block.rawPPr ?? ''}${block.rawParagraph.content}</w:p>`
   const crossStarts = (block.commentStarts ?? [])
     .map((id) => `<w:commentRangeStart w:id="${escapeXmlAttr(id)}"/>`)
     .join('')
@@ -3672,6 +3679,8 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const markerRPr = run.rawRPr ?? '<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>'
     return `<w:r>${markerRPr}<${tag} w:id="${escapeXmlAttr(run.noteRef.id)}"${run.noteRef.mark !== undefined ? ' w:customMarkFollows="1"' : ''}/>${run.noteRef.mark !== undefined ? `<w:t>${escapeXmlText(run.noteRef.mark)}</w:t>` : ''}</w:r>`
   }
+  const deletedInstr = !!run.del && run.del.move === undefined
+  const instrTag = deletedInstr ? 'w:delInstrText' : 'w:instrText'
   if (run.refField !== undefined) {
     // cross-reference: full REF field, run text is the cached display result;
     // the original instruction (with its switches) is written back verbatim
@@ -3679,7 +3688,7 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const instr = run.refInstr ?? ` REF ${name} \\h `
     return (
       `<w:r><w:fldChar w:fldCharType="begin"${run.fldDirty ? ' w:dirty="true"' : ''}${run.fldLock ? ' w:fldLock="true"' : ''}/></w:r>` +
-      `<w:r><w:instrText xml:space="preserve">${escapeXmlText(instr)}</w:instrText></w:r>` +
+      `<w:r><${instrTag} xml:space="preserve">${escapeXmlText(instr)}</${instrTag}></w:r>` +
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
       generateRunXml({ ...run, refField: undefined, fldDirty: undefined }, insideLink) +
       '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
@@ -3705,7 +3714,6 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     // Generic inline field: run text is the cached result; the instruction is written back verbatim.
     // A preserved begin run (form fields: w:ffData) replaces the bare begin, and the run text is a
     // synthesized glyph Word must not see as a cached result — Word draws the box from ffData.
-    const instrTag = run.del && run.del.move === undefined ? 'w:delInstrText' : 'w:instrText'
     const instrXml =
       `<w:r><${instrTag} xml:space="preserve"> ${escapeXmlText(run.instrField)} </${instrTag}></w:r>` +
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
@@ -3771,7 +3779,7 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const term = run.xeTerm.replace(/"/g, '')
     xml +=
       '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
-      `<w:r><w:instrText xml:space="preserve"> XE "${escapeXmlText(term)}" </w:instrText></w:r>` +
+      `<w:r><${instrTag} xml:space="preserve"> XE "${escapeXmlText(term)}" </${instrTag}></w:r>` +
       '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
   }
   return xml

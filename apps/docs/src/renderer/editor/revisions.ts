@@ -174,13 +174,17 @@ export interface ParagraphSnapshot {
   ilvl: unknown
 }
 
+/** a recorded property as a node attribute: a record read from a file holds tab stops and a drop cap as values, a node as JSON text */
+const attrValue = (value: unknown): unknown =>
+  value && typeof value === 'object' ? JSON.stringify(value) : (value ?? null)
+
 export function paragraphSnapshotOf(
   type: string,
   attrs: Record<string, unknown>,
 ): ParagraphSnapshot {
   const format: Record<string, unknown> = {}
   for (const field of [...PARAGRAPH_FORMAT_FIELDS, ...PARAGRAPH_FLOW_FIELDS])
-    format[field] = attrs[field] ?? null
+    format[field] = attrValue(attrs[field])
   return {
     type,
     format,
@@ -688,7 +692,10 @@ export function applyRevisions(
       const node = tr.doc.nodeAt(nodePos)
       if (!node) continue
       if (removeNode) {
-        if (tr.doc.childCount > 1) tr.delete(nodePos, nodePos + node.nodeSize)
+        const end = nodePos + node.nodeSize
+        // the last block of the document leaves an empty paragraph behind
+        if (tr.doc.childCount > 1) tr.delete(nodePos, end)
+        else tr.replaceWith(nodePos, end, state.schema.nodes.docParagraph.create())
       } else {
         tr.setNodeMarkup(nodePos, undefined, {
           ...node.attrs,
@@ -795,7 +802,7 @@ export function applyRevisions(
             old.format && typeof old.format === 'object' ? old.format : old
           ) as Record<string, unknown>
           const restore: Record<string, unknown> = {}
-          for (const field of PARAGRAPH_FORMAT_FIELDS) restore[field] = oldFormat[field] ?? null
+          for (const field of PARAGRAPH_FORMAT_FIELDS) restore[field] = attrValue(oldFormat[field])
           const fromFile = oldFormat === old
           for (const field of PARAGRAPH_FLOW_FIELDS)
             if (fromFile || field in oldFormat) restore[field] = oldFormat[field] ?? null

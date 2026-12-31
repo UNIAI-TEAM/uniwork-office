@@ -336,6 +336,154 @@ describe('removePersonalInformation', () => {
     expect(docXml).not.toContain('张三')
   })
 
+  it('removeDateAndTime saves comments and revisions without dates, as Word does', async () => {
+    // every user file carrying the flag (Word for Mac reviews) has no w:date on a
+    // comment or revision; a content control's date picker is document data
+    const settingsXml = (dates: boolean) => ({
+      path: 'word/settings.xml',
+      xml:
+        `${XML_DECL}<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+        `<w:removePersonalInformation/>${dates ? '<w:removeDateAndTime/>' : ''}</w:settings>`,
+      contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml',
+    })
+    const settingsRel =
+      '<Relationship Id="rId41" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'
+    const datedComments = {
+      ...commentsPart,
+      xml: commentsPart.xml.replace(
+        'w:initials="ZS"',
+        'w:initials="ZS" w:date="2026-01-01T00:00:00Z"',
+      ),
+    }
+    const picker =
+      '<w:sdt><w:sdtPr><w:date w:fullDate="2026-02-03T00:00:00Z"><w:dateFormat w:val="d/M/yyyy"/></w:date></w:sdtPr>' +
+      '<w:sdtContent><w:p><w:r><w:t>3/2/2026</w:t></w:r></w:p></w:sdtContent></w:sdt>'
+    const save = async (dates: boolean) => {
+      const parsed = await parseDocx(
+        await buildDocx({
+          bodyXml: bodyWithRevision + picker,
+          extraRels: commentsRel + settingsRel,
+          extraParts: [datedComments, settingsXml(dates)],
+        }),
+      )
+      expect(parsed.removeDateAndTime ?? false).toBe(dates)
+      const zip = await JSZip.loadAsync(await saveDocx(parsed, originalBlocks(parsed), {}))
+      return {
+        doc: await zip.file('word/document.xml')!.async('string'),
+        comments: await zip.file('word/comments.xml')!.async('string'),
+      }
+    }
+    const scrubbed = await save(true)
+    expect(scrubbed.doc).not.toMatch(/\sw:date=/)
+    expect(scrubbed.comments).not.toMatch(/\sw:date=/)
+    expect(scrubbed.doc).toContain('<w:date w:fullDate="2026-02-03T00:00:00Z">')
+    expect(scrubbed.doc).toContain('<w:dateFormat w:val="d/M/yyyy"/>')
+    const kept = await save(false)
+    expect(kept.doc).toContain('w:date="2026-01-01T00:00:00Z"')
+    expect(kept.comments).toContain('w:date="2026-01-01T00:00:00Z"')
+  })
+
+  it('removeDateAndTime drops dateUtc of tracked changes under any prefix', async () => {
+    const ns = 'http://schemas.microsoft.com/office/word/2023/wordml/word16du'
+    const at = 'w:date="2026-01-01T00:00:00Z"'
+    const utc = '2025-12-31T17:00:00Z'
+    const bodyXml =
+      `<w:p><w:ins w:id="1" w:author="A" ${at} w16du:dateUtc="${utc}"><w:r><w:t>new</w:t></w:r></w:ins></w:p>` +
+      `<w:p><w:del xmlns:du="${ns}" w:id="2" w:author="A" ${at} du:dateUtc="${utc}"><w:r><w:delText>old</w:delText></w:r></w:del></w:p>`
+    const parsed = await parseDocx(
+      await buildDocx({
+        bodyXml,
+        extraRels:
+          '<Relationship Id="rId41" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>',
+        extraParts: [
+          {
+            path: 'word/settings.xml',
+            xml: `${XML_DECL}<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:removeDateAndTime/></w:settings>`,
+            contentType:
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml',
+          },
+        ],
+      }),
+    )
+    // the first paragraph is rebuilt, the second kept as it was
+    const saved = await saveDocx(
+      parsed,
+      [
+        {
+          kind: 'generated',
+          docxIndex: 0,
+          block: {
+            type: 'paragraph',
+            runs: [
+              { text: 'newer', ins: { author: 'A', date: '2026-01-01T00:00:00Z', dateUtc: utc } },
+            ],
+          },
+        },
+        originalBlocks(parsed)[1]!,
+      ],
+      {},
+    )
+    const xml = await (await JSZip.loadAsync(saved)).file('word/document.xml')!.async('string')
+    expect(xml).toContain('newer')
+    expect(xml).toContain('<w:del ')
+    expect(xml).not.toMatch(/:date(?:Utc)?=/)
+  })
+
+  it('removeDateAndTime drops the dates on a save with nothing else to change', async () => {
+    const open = async (attributes: string) =>
+      parseDocx(
+        await buildDocx({
+          bodyXml: `<w:p><w:ins w:id="1" w:author="A"${attributes}><w:r><w:t>new</w:t></w:r></w:ins></w:p>`,
+          extraRels:
+            '<Relationship Id="rId41" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>',
+          extraParts: [
+            {
+              path: 'word/settings.xml',
+              xml: `${XML_DECL}<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:removeDateAndTime/></w:settings>`,
+              contentType:
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml',
+            },
+          ],
+        }),
+      )
+    const dated = await open(' w:date="2026-01-01T00:00:00Z" w16du:dateUtc="2025-12-31T17:00:00Z"')
+    const saved = await saveDocx(dated, originalBlocks(dated), {})
+    const xml = await (await JSZip.loadAsync(saved)).file('word/document.xml')!.async('string')
+    expect(xml).toContain('<w:ins ')
+    expect(xml).not.toMatch(/:date(?:Utc)?=/)
+    // nothing to drop: the untouched file keeps its bytes
+    const clean = await open('')
+    expect(await saveDocx(clean, originalBlocks(clean), {})).toBe(clean.internal.originalBytes)
+  })
+
+  it.each([
+    ['w:val="off"', false],
+    ["w:val='off'", false],
+    ['w:val="0"', false],
+    ["w:val='false'", false],
+    ['w:val="False"', false],
+    ['w:val="on"', true],
+    ["w:val='1'", true],
+    ['w:val="true"', true],
+  ])('reads <w:removeDateAndTime %s/>', async (attribute, on) => {
+    const parsed = await parseDocx(
+      await buildDocx({
+        bodyXml: bodyWithRevision,
+        extraRels:
+          '<Relationship Id="rId41" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>',
+        extraParts: [
+          {
+            path: 'word/settings.xml',
+            xml: `${XML_DECL}<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:removeDateAndTime ${attribute}/></w:settings>`,
+            contentType:
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml',
+          },
+        ],
+      }),
+    )
+    expect(parsed.removeDateAndTime ?? false).toBe(on)
+  })
+
   it('false removes the settings flag and leaves authors alone', async () => {
     const parsed = await parseDocx(await buildDocx({ bodyXml: bodyWithRevision }))
     const withFlag = await parseDocx(
