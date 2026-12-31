@@ -146,6 +146,12 @@ function parseAnswer(raw: unknown): AskUniResult {
   }
 }
 
+/**
+ * Sent with every question. Without it the server runs the mode the person saved on the web, and
+ * this app shows no proposal card and no undo: Mind could change something unseen.
+ */
+export const ASKUNI_MODE = 'ask'
+
 export function createAskUniClient(options: UniworkDocsClientOptions): AskUniClient {
   const send = createUniworkSend(options)
   return {
@@ -158,6 +164,7 @@ export function createAskUniClient(options: UniworkDocsClientOptions): AskUniCli
             conversation_id: req.conversationId ?? '',
             question: req.question,
             locale: req.locale,
+            mode: ASKUNI_MODE,
           },
           timeoutMs: options.metadataTimeoutMs ?? ASK_TIMEOUT_MS,
           read: async (response) => parseAnswer(await response.json()),

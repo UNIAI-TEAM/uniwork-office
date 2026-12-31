@@ -59,7 +59,7 @@ function client(
 afterEach(() => vi.restoreAllMocks())
 
 describe('request', () => {
-  it('posts the question to the workspace route with the device bearer and no model or effort', async () => {
+  it('posts the question to the workspace route with the device bearer, mode ask and no model or effort', async () => {
     const fetch = vi.fn<FetchLike>(async () => json(200, answer()))
     await client(fetch).ask({ ...REQ, conversationId: CONV })
     expect(fetch).toHaveBeenCalledTimes(1)
@@ -73,6 +73,7 @@ describe('request', () => {
       conversation_id: CONV,
       question: 'task nào quá hạn?',
       locale: 'vi',
+      mode: 'ask',
     })
   })
 
@@ -83,6 +84,7 @@ describe('request', () => {
       conversation_id: '',
       question: 'task nào quá hạn?',
       locale: 'en',
+      mode: 'ask',
     })
   })
 
