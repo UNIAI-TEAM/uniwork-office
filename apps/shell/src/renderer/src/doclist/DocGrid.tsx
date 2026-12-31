@@ -18,10 +18,11 @@ import type { UniworkSourceFile } from '../../../shared/home-api'
 import { sourceExtension, sourceMenuItems } from '../uniwork-home/DocumentsSourceRow'
 import { openable } from '../uniwork-home/source-open-model'
 import { levelLine } from './access'
+import { canShareRow } from './share-gate'
 import { Person } from './cells'
 import type { DocListScreen, SortSpec } from './columns'
 import { previewTypeOf, previewTypeOfExt } from './ContinueStrip'
-import { StarGlyph, type DocRowRename } from './DocRow'
+import { ShareGlyph, StarGlyph, type DocRowRename } from './DocRow'
 import { formatBytes, formatListDate } from './format'
 import type { ListLayout } from './persist'
 import { clearOnEscape, toggleRange, type RangeAnchor } from './selection'
@@ -108,6 +109,7 @@ export function DocGrid({
   onDownloadSource,
   onStar,
   onUnstar,
+  onShare,
   rename,
 }: {
   screen: DocListScreen
@@ -128,6 +130,8 @@ export function DocGrid({
   onDownloadSource: (source: UniworkSourceFile) => void
   onStar?: (doc: DocumentsHomeDoc) => void
   onUnstar?: (doc: DocumentsHomeDoc) => void
+  /** absent when this shell has no Share bridge: no button */
+  onShare?: (doc: DocumentsHomeDoc) => void
   rename?: { docId: string } & DocRowRename
 }) {
   const { t, dateLocale } = useI18n()
@@ -316,6 +320,17 @@ export function DocGrid({
             )}
             {menu.length > 0 && (
               <span className="dh-grid-menu">
+                {onShare && canShareRow(doc) && (
+                  <button
+                    type="button"
+                    className="dh-row-btn dh-share-add"
+                    aria-label={`${t('dlActShare')} ${doc.title}`}
+                    title={t('dlActShare')}
+                    onClick={() => onShare(doc)}
+                  >
+                    <ShareGlyph />
+                  </button>
+                )}
                 {onStar && !doc.favoritedAt && (
                   <button
                     type="button"

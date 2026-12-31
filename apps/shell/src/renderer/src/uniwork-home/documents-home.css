@@ -1717,7 +1717,7 @@
   .dh-doc-table
     .dh-doc-row:not(:hover, :focus-within, :has([aria-expanded='true']))
     .dh-cell-actions
-    :is(.uw-row-menu, .dh-star-add) {
+    :is(.uw-row-menu, .dh-star-add, .dh-share-add) {
     opacity: 0;
   }
 }
@@ -1775,8 +1775,7 @@
     inset: -14px;
   }
 
-  /* the Starred actions track (doclist/cells.tsx STAR_ACTIONS_TRACK) holds Sao 44 + gap 4 + "…" 44
-     and the cell's 8px on each side; other screens' tracks stay as columns.ts counts them */
+  /* Sao 44 + gap 4 + "…" 44 in a compact starred list (doclist/cells.tsx) */
   .dh-doc-head,
   .dh-doc-row {
     --dh-star-actions-track: 108px;
@@ -3176,9 +3175,13 @@ p.dh-drive-panel-muted {
   color: var(--text-secondary);
 }
 
-/* a touch row has no room for a second button: the ⋯ menu stars there */
+/* a touch row and a compact table leave Chia sẻ to the ⋯ menu */
+.dh-doc-table.is-compact .dh-share-add {
+  display: none;
+}
+
 @media (pointer: coarse) {
-  .dh-cell-actions .dh-star-add {
+  .dh-cell-actions .dh-share-add {
     display: none;
   }
 }

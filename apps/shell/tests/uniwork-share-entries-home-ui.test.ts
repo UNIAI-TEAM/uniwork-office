@@ -203,6 +203,24 @@ describe('DocumentsHome mounts the Share dialogs (UNI-2047 SD-C)', () => {
     expect(onOpenDocument).not.toHaveBeenCalled()
   })
 
+  it('a row and a grid card carry the Chia sẻ button the web shows under the pointer', async () => {
+    await mount()
+    const button = (scope: string) =>
+      host.querySelector<HTMLElement>(`${scope}[data-doc-id="doc-a"] button.dh-share-add`)
+    expect(button('.dh-doc-row')!.getAttribute('aria-label')).toBe('Chia sẻ Hợp đồng.docx')
+    expect(host.querySelector('[data-folder-id="fld"] .dh-share-add')).toBeNull()
+    await click(button('.dh-doc-row'))
+    expect(onOpenDocument).not.toHaveBeenCalled()
+    expect(dialog()!.textContent).toContain('Hợp đồng.docx')
+    await act(async () => {
+      dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    await click(host.querySelector('.dh-layout-btn[data-layout="grid"]'))
+    await click(button('.dh-grid-card'))
+    expect(dialog()!.textContent).toContain('Hợp đồng.docx')
+    localStorage.clear()
+  })
+
   it("a folder row's Chia sẻ item opens the contents access dialog, never the document share dialog", async () => {
     await mount()
     await click(host.querySelector('button[data-folder-menu-for="fld"]'))

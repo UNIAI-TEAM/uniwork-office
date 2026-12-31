@@ -26,7 +26,9 @@ import {
   useEditorFace,
 } from './cells'
 import { levelLine } from './access'
+import { canShareRow } from './share-gate'
 import {
+  hasButtonActions,
   mergesEdit,
   showsRowButton,
   specialColumn,
@@ -106,6 +108,27 @@ export interface DocRowProps {
 }
 
 /** the filled star of the Sao button (doclist-canvas Rules: "Sao · ⋯"); its colour is the button's */
+/** lucide UserPlus, the web's row Chia sẻ */
+export function ShareGlyph() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M19 8v6M22 11h-6" />
+    </svg>
+  )
+}
+
 export function StarGlyph({ filled = true }: { filled?: boolean }) {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
@@ -308,6 +331,17 @@ export function DocRow({
                 onClick={() => onUnstar(doc)}
               >
                 <StarGlyph />
+              </button>
+            )}
+            {onShare && canShareRow(doc) && !hasButtonActions(screen) && (
+              <button
+                type="button"
+                className="dh-row-btn dh-share-add"
+                aria-label={`${t('dlActShare')} ${doc.title}`}
+                title={t('dlActShare')}
+                onClick={() => onShare(doc)}
+              >
+                <ShareGlyph />
               </button>
             )}
             {onStar && !doc.favoritedAt && (

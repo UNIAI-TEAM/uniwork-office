@@ -665,7 +665,9 @@ describe('a row under no pointer', () => {
     )
     const rules = [...css.matchAll(/([^{}]*dh-cell-actions[^{}]*)\{[^}]*opacity: 0;/g)]
     expect(rules).toHaveLength(1)
-    expect(rules[0]![1]!.trim().endsWith(':is(.uw-row-menu, .dh-star-add)')).toBe(true)
+    expect(rules[0]![1]!.trim().endsWith(':is(.uw-row-menu, .dh-star-add, .dh-share-add)')).toBe(
+      true,
+    )
   })
 })
 

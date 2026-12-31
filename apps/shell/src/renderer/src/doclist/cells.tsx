@@ -56,18 +56,11 @@ const TRACK: Record<ColumnId, string> = {
   editor: 'minmax(148px, 1.1fr)',
   updated: '118px',
   size: '92px',
-  actions: '76px',
+  actions: '108px',
 }
 
 /** the shelf's row carries a Bỏ lưu trữ button and the trash row a Khôi phục button before its "…": their actions column is wider (columns.ts counts the same width in its ladder) */
 const BUTTON_ACTIONS_TRACK = `${BUTTON_ACTIONS_WIDTH}px`
-
-/**
- * The Starred screen's actions track while its rows draw the Sao button: 76px, which holds Sao 28 +
- * gap 4 + "…" 28 on a fine pointer, and the width documents-home.css sets on `--dh-star-actions-track`
- * for the two 44px buttons of a coarse pointer
- */
-const STAR_ACTIONS_TRACK = 'var(--dh-star-actions-track, 76px)'
 
 /**
  * `compact` is the table below the ladder (columns.ts `isCompact`): Tên takes what the fixed tracks
@@ -101,12 +94,20 @@ export function trackOf(
       if (column !== 'actions') return TRACK[column]
       if (screen && hasButtonActions(screen)) {
         if (!compact) return BUTTON_ACTIONS_TRACK
-        return showsRowButton(screen, true) ? `${COMPACT_WIDTH.buttonActions}px` : TRACK[column]
+        return showsRowButton(screen, true) ? `${COMPACT_WIDTH.buttonActions}px` : NARROW_ACTIONS
       }
-      return star ? STAR_ACTIONS_TRACK : TRACK[column]
+      if (compact) return star ? STAR_ACTIONS_TRACK : NARROW_ACTIONS
+      return screen === 'device' ? NARROW_ACTIONS : TRACK[column]
     })
     .join(' ')
 }
+
+/**
+ * The actions track of a compact table (no Chia sẻ there) and of the device list: 76px, which holds
+ * Sao 28 + gap 4 + "…" 28; documents-home.css widens a starred list's on a coarse pointer.
+ */
+const NARROW_ACTIONS = '76px'
+const STAR_ACTIONS_TRACK = `var(--dh-star-actions-track, ${NARROW_ACTIONS})`
 
 const CELL_CLASS: Record<ColumnId, string> = {
   select: 'dh-cell-select',

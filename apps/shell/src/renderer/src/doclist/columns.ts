@@ -75,7 +75,9 @@ const REM = 16
 const WIDTH = {
   select: 32,
   updated: 118,
-  actions: 76,
+  /** Chia sẻ, Sao and "…" (the web's number); the device list and a compact table draw two */
+  actions: 108,
+  narrowActions: 76,
   special: 118,
   access: 128,
   editor: 130,
@@ -91,6 +93,10 @@ const DELETED_WIDTH = 160
 export const BUTTON_ACTIONS_WIDTH = 176
 export const hasButtonActions = (screen: DocListScreen): boolean =>
   screen === 'shelved' || screen === 'trash'
+const actionsWidth = (screen: DocListScreen): number => {
+  if (hasButtonActions(screen)) return BUTTON_ACTIONS_WIDTH
+  return screen === 'device' ? WIDTH.narrowActions : WIDTH.actions
+}
 /**
  * V-FIX2 N-02: whether a row draws the buttons its screen gives it in a table of this kind. A compact
  * Trash row (a 768 / 720 window) leaves Khôi phục to its "…" menu, which has the same entry: the
@@ -121,23 +127,16 @@ function rungsOf(
   const face = select + WIDTH.edit + actions + special + BORDER + NAME_FLOOR
   return { editor: rem(face), access: rem(face + WIDTH.seen) }
 }
-/**
- * RV7-9: the px a coarse pointer adds to the Starred actions track while its rows draw the Sao button
- * (two 44px buttons: 108px against the ladder's 76px; documents-home.css `--dh-star-actions-track`).
- * DocList feeds it to the ladder, so the ⋯ is never clipped just above a rung.
- */
-export const COARSE_STAR_ACTIONS_EXTRA = 32
-
-function rungsFor(screen: DocListScreen, actionsExtra: number): ReturnType<typeof rungsOf> {
+function rungsFor(screen: DocListScreen): ReturnType<typeof rungsOf> {
   if (screen === 'trash') return rungsOf(DELETED_WIDTH, BUTTON_ACTIONS_WIDTH, screen)
   if (screen === 'shelved') return rungsOf(WIDTH.special, BUTTON_ACTIONS_WIDTH, screen)
-  return rungsOf(SPECIAL[screen] ? WIDTH.special : 0, WIDTH.actions + actionsExtra, screen)
+  return rungsOf(SPECIAL[screen] ? WIDTH.special : 0, actionsWidth(screen), screen)
 }
 /** whether a merged "Sửa gần nhất" has room for the editor's face and name beside the date */
-export function showsEditorFace(screen: DocListScreen, width?: number, actionsExtra = 0): boolean {
+export function showsEditorFace(screen: DocListScreen, width?: number): boolean {
   if (!mergesEdit(screen)) return false
   if (typeof width !== 'number' || !Number.isFinite(width)) return true
-  return width >= rungsFor(screen, actionsExtra).editor
+  return width >= rungsFor(screen).editor
 }
 
 /** the device list has only Dung lượng to hide */
@@ -148,7 +147,7 @@ const DEVICE_SIZE_RUNG = 40 * REM
  * Chọn · Tên · [đặc trưng] · Ai thấy · Sửa gần nhất · Thao tác (the device list: Chọn · Tên ·
  * Cập nhật · Dung lượng · Thao tác). No (or an unusable) width means the full table.
  */
-export function columnsFor(screen: DocListScreen, width?: number, actionsExtra = 0): ColumnId[] {
+export function columnsFor(screen: DocListScreen, width?: number): ColumnId[] {
   const w = typeof width === 'number' && Number.isFinite(width) ? width : Number.POSITIVE_INFINITY
   if (screen === 'device') {
     return [
@@ -160,7 +159,7 @@ export function columnsFor(screen: DocListScreen, width?: number, actionsExtra =
     ]
   }
   const special = SPECIAL[screen]
-  const rungs = rungsFor(screen, actionsExtra)
+  const rungs = rungsFor(screen)
   return [
     // a source file of another module cannot be selected: its page has no Chọn column
     ...(hasSelectColumn(screen) ? (['select'] as const) : []),
@@ -191,9 +190,9 @@ const usable = (width?: number): width is number =>
   typeof width === 'number' && Number.isFinite(width) && width > 0
 
 /** the width under which a table cannot hold the full Tên floor next to Chọn, Cập nhật and Thao tác */
-export function isCompact(screen: DocListScreen, width?: number, actionsExtra = 0): boolean {
+export function isCompact(screen: DocListScreen, width?: number): boolean {
   if (!usable(width)) return false
-  const actions = hasButtonActions(screen) ? BUTTON_ACTIONS_WIDTH : WIDTH.actions + actionsExtra
+  const actions = actionsWidth(screen)
   const select = hasSelectColumn(screen) ? WIDTH.select : 0
   return width < rem(select + NAME_FLOOR + WIDTH.updated + actions + BORDER)
 }
@@ -203,12 +202,11 @@ export function fitColumns(
   screen: DocListScreen,
   columns: readonly ColumnId[],
   width?: number,
-  actionsExtra = 0,
 ): ColumnId[] {
   if (!usable(width)) return [...columns]
   const special = SPECIAL[screen]
   const specialWidth = screen === 'trash' ? DELETED_WIDTH : WIDTH.special
-  const actions = hasButtonActions(screen) ? BUTTON_ACTIONS_WIDTH : WIDTH.actions + actionsExtra
+  const actions = actionsWidth(screen)
   const specialRung = rem(
     (hasSelectColumn(screen) ? WIDTH.select : 0) +
       NAME_FLOOR +
@@ -217,7 +215,7 @@ export function fitColumns(
       specialWidth +
       BORDER,
   )
-  const compact = isCompact(screen, width, actionsExtra)
+  const compact = isCompact(screen, width)
   return columns.filter(
     (column) =>
       !(special !== null && column === special && width < specialRung) &&

@@ -186,30 +186,19 @@ describe('the file icon is one 32px constant (A-REC row 16)', () => {
     expect(onOpen).toHaveBeenCalledTimes(1)
   })
 
-  it('the actions track grows for the two 44px coarse-pointer buttons only where the star is drawn (RV7-3)', async () => {
+  it('the actions track holds three buttons, star drawn or not (the web’s 108px)', async () => {
     const columns = ['select', 'name', 'starred', 'updated', 'size', 'actions'] as const
     const plain = trackOf(columns, 'starred')
-    expect(plain.endsWith(' 76px')).toBe(true)
-    expect(trackOf(columns, 'starred', true)).toBe(
-      plain.replace(/76px$/, 'var(--dh-star-actions-track, 76px)'),
-    )
+    expect(plain.endsWith(' 108px')).toBe(true)
+    expect(trackOf(columns, 'starred', true)).toBe(plain)
     // the shelf / trash track is its own wide one, star or not
     expect(trackOf(columns, 'trash', true)).toBe(trackOf(columns, 'trash'))
 
     const rows = [rowOf(doc({ id: 's', favoritedAt: iso(2026, 10, 20, 9, 0) }))]
-    const tracks = () => ({
-      head: host.querySelector<HTMLElement>('.dh-doc-head')!.style.gridTemplateColumns,
-      row: host.querySelector<HTMLElement>('.dh-doc-row')!.style.gridTemplateColumns,
-    })
     await mount('starred', rows, { onUnstar: () => {} })
-    expect(tracks().head).toContain('var(--dh-star-actions-track')
-    expect(tracks().row).toBe(tracks().head)
-    // no star call from the host: the track is the plain one
-    await mount('starred', rows)
-    expect(tracks().head).not.toContain('--dh-star-actions-track')
-    // UNI-3045: a starred row keeps its star on every live list, so the track grows there too
-    await mount('recent', rows, { onUnstar: () => {} })
-    expect(tracks().head).toContain('var(--dh-star-actions-track')
+    const head = host.querySelector<HTMLElement>('.dh-doc-head')!.style.gridTemplateColumns
+    expect(head.endsWith(' 108px')).toBe(true)
+    expect(host.querySelector<HTMLElement>('.dh-doc-row')!.style.gridTemplateColumns).toBe(head)
   })
 
   it('no onUnstar (the host has no star call) draws no Sao button even on a starred row', async () => {
@@ -567,8 +556,8 @@ describe('the doclist-canvas scale (CSS rule text)', () => {
       ":is(\n    [data-col='select'],\n    [data-col='access'],\n    [data-col='updated'],\n    [data-col='size'],\n    [data-col='actions']\n  )"
     const rule = ruleOf(css, `.dh-doc-head\n  > ${fixed},\n.dh-doc-row\n  > ${fixed}`)
     expect(rule).toMatch(/padding-inline:\s*8px;/)
-    // the two buttons of "Sao · ⋯" (28 + 4 + 28) fill the 76px track's 60px of room exactly
-    expect(76 - 2 * 8).toBe(28 + 4 + 28)
+    // Chia sẻ · Sao · ⋯ (28 + 4 + 28 + 4 + 28) fill the 108px track's 92px of room exactly
+    expect(108 - 2 * 8).toBe(28 + 4 + 28 + 4 + 28)
     // the 128px Access track leaves 112px of content width for "Được chia sẻ" / "Workspace" (TV-2275-01)
     expect(128 - 2 * 8).toBe(112)
     expect(ruleOf(src('doclist/access-button.css'), '.dh-access-btn')).toMatch(

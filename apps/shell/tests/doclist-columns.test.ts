@@ -72,9 +72,9 @@ describe('column order (Chọn · Tên · [đặc trưng] · Ai thấy · Sửa 
       expect(columnsFor(screen, access - 1)).not.toContain('access')
       expect(columnsFor(screen, access)).toContain('access')
     }
-    // a screen with the 76px actions track keeps its rungs
-    expect(columnsFor('recent', 783)).not.toContain('access')
-    expect(columnsFor('recent', 784)).toContain('access')
+    // a screen with the three-button actions track (108px, the web's)
+    expect(columnsFor('recent', 815)).not.toContain('access')
+    expect(columnsFor('recent', 816)).toContain('access')
   })
 
   it('no width means the full table', () => {
@@ -90,11 +90,11 @@ describe('column order (Chọn · Tên · [đặc trưng] · Ai thấy · Sửa 
 })
 
 describe('the narrow ladder hides Ai thấy first, then the face of Sửa gần nhất', () => {
-  it('walks the ladder on the workspace screen as the table narrows (33 / 41 rem)', () => {
-    expect(columnsFor('workspace', 656)).toContain('access')
-    expect(columnsFor('workspace', 655)).not.toContain('access')
-    expect(showsEditorFace('workspace', 528)).toBe(true)
-    expect(showsEditorFace('workspace', 527)).toBe(false)
+  it('walks the ladder on the workspace screen as the table narrows (35 / 43 rem)', () => {
+    expect(columnsFor('workspace', 688)).toContain('access')
+    expect(columnsFor('workspace', 687)).not.toContain('access')
+    expect(showsEditorFace('workspace', 560)).toBe(true)
+    expect(showsEditorFace('workspace', 559)).toBe(false)
     expect(showsEditorFace('workspace')).toBe(true)
     // the device list has its own date column and no editor
     expect(showsEditorFace('device', WIDE)).toBe(false)
@@ -102,20 +102,20 @@ describe('the narrow ladder hides Ai thấy first, then the face of Sửa gần 
   })
 
   // RV-3 / UNI-3045: Từ nơi khác draws no Chọn (32px less than the workspace list) and merges who
-  // and when, as the web: Ai thấy joins at 39 rem
+  // and when, as the web: Ai thấy joins at 41 rem
   it('Từ nơi khác budgets no Chọn column in its rungs', () => {
     const at = (w: number) => columnsFor('elsewhere', w)
     expect(at(2000)).toEqual(['name', 'access', 'updated', 'actions'])
-    expect(at(624)).toContain('access')
-    expect(at(623)).not.toContain('access')
+    expect(at(656)).toContain('access')
+    expect(at(655)).not.toContain('access')
   })
 
   it('Từ nơi khác goes compact only once Tên cannot keep its floor next to Cập nhật + Thao tác', () => {
-    expect(isCompact('elsewhere', 384)).toBe(false)
-    expect(isCompact('elsewhere', 383)).toBe(true)
+    expect(isCompact('elsewhere', 416)).toBe(false)
+    expect(isCompact('elsewhere', 415)).toBe(true)
     // the workspace list still pays for its Chọn column
-    expect(isCompact('workspace', 416)).toBe(false)
-    expect(isCompact('workspace', 415)).toBe(true)
+    expect(isCompact('workspace', 448)).toBe(false)
+    expect(isCompact('workspace', 447)).toBe(true)
   })
 
   it('never hides Chọn, Tên, the screen column, Cập nhật or Thao tác', () => {
@@ -134,28 +134,28 @@ describe('the narrow ladder hides Ai thấy first, then the face of Sửa gần 
     }
   })
 
-  it('a screen with a screen column needs a wider table for each step (40 / 49 rem)', () => {
-    expect(columnsFor('workspace', 656)).toContain('access')
-    expect(columnsFor('recent', 656)).not.toContain('access')
-    expect(columnsFor('recent', 784)).toContain('access')
-    expect(showsEditorFace('recent', 640)).toBe(true)
-    expect(showsEditorFace('recent', 639)).toBe(false)
+  it('a screen with a screen column needs a wider table for each step (42 / 51 rem)', () => {
+    expect(columnsFor('workspace', 688)).toContain('access')
+    expect(columnsFor('recent', 688)).not.toContain('access')
+    expect(columnsFor('recent', 816)).toContain('access')
+    expect(showsEditorFace('recent', 672)).toBe(true)
+    expect(showsEditorFace('recent', 671)).toBe(false)
   })
 
   // Trash and Lưu trữ have their own, wider rungs (A-FIX4 m3, pinned above)
-  const ON_76PX_ACTIONS = DOC_LIST_SCREENS.filter(
+  const PLAIN_ACTIONS = DOC_LIST_SCREENS.filter(
     (s) => s !== 'device' && s !== 'trash' && s !== 'shelved',
   )
 
-  it('a ~880 px list shows every column on the screens with the 76px actions track', () => {
-    for (const screen of ON_76PX_ACTIONS) {
+  it('a ~880 px list shows every column on the screens without a row button', () => {
+    for (const screen of PLAIN_ACTIONS) {
       expect(columnsFor(screen, 880)).toEqual(columnsFor(screen, WIDE))
     }
   })
 
   // Từ nơi khác has its own ladder (RV-3, pinned above): ~710 px hides nothing there
   it('a ~710 px list hides at most Ai thấy, and only with a screen column', () => {
-    for (const screen of ON_76PX_ACTIONS.filter((s) => s !== 'elsewhere')) {
+    for (const screen of PLAIN_ACTIONS.filter((s) => s !== 'elsewhere')) {
       const full = columnsFor(screen, WIDE)
       const hidden = full.filter((c) => !columnsFor(screen, 710).includes(c))
       expect(hidden).toEqual(specialColumn(screen) ? ['access'] : [])

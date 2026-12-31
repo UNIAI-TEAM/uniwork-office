@@ -3960,6 +3960,7 @@ export function DocumentsHome({
                             menuFor={rowMenuFor}
                             onOpen={(doc) => void openDoc(doc)}
                             onStar={starToggle && ((doc) => void handleFavorite(doc, true))}
+                            onShare={shareAvailable ? openRowShare : undefined}
                             onUnstar={starToggle && ((doc) => void handleFavorite(doc, false))}
                             onOpenSource={(source) => void openSourceFile(source)}
                             onDownloadSource={(source) => void downloadSourceFile(source)}

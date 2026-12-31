@@ -19,7 +19,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { trackOf } from '../src/renderer/src/doclist/cells'
 import {
-  COARSE_STAR_ACTIONS_EXTRA,
   DOC_LIST_SCREENS,
   columnsFor,
   fitColumns,
@@ -125,8 +124,8 @@ describe('F-01: every list fits the box it is in', () => {
   })
 
   it('keeps the screen column down to the width where Tên still has its floor', () => {
-    expect(fitColumns('recent', columnsFor('recent', 544), 544)).toContain('activity')
-    expect(fitColumns('recent', columnsFor('recent', 543), 543)).not.toContain('activity')
+    expect(fitColumns('recent', columnsFor('recent', 576), 576)).toContain('activity')
+    expect(fitColumns('recent', columnsFor('recent', 575), 575)).not.toContain('activity')
   })
 
   it('compact: Cập nhật is a narrow wrapping track, Tên a flexible one', () => {
@@ -296,57 +295,26 @@ describe('UNI-3045: the filter row uses semantic tokens only', () => {
   })
 })
 
-describe('RV7-9: the coarse Starred actions track reaches the ladder', () => {
-  // two 44px buttons: 108px against the 76px the ladder counts
-  const EXTRA = COARSE_STAR_ACTIONS_EXTRA
-  // a merged screen has two rungs: the face and name join Sửa gần nhất, then Ai thấy joins
-  const rungs = (screen: DocListScreen, extra: number): number[] =>
-    [
-      (w: number) => showsEditorFace(screen, w, extra),
-      (w: number) => columnsFor(screen, w, extra).includes('access'),
-    ].map((joined) => {
-      let w = 300
-      while (w < 2000 && !joined(w)) w += 1
-      return w
-    })
+describe('the actions track: three buttons as the web, two where the table is narrow', () => {
+  const last = (tracks: string[]): string => tracks[tracks.length - 1]!
 
-  it('is the 32px the coarse track adds to the fine one', () => {
-    expect(EXTRA).toBe(108 - 76)
+  it('is 108px on a live list and 76px on the device list and in a compact table', () => {
+    const columns = columnsFor('starred', 2000)
+    expect(last(tracksOf(trackOf(columns, 'starred', true, false, true)))).toBe('108px')
+    expect(last(tracksOf(trackOf(columnsFor('device', 2000), 'device')))).toBe('76px')
+    expect(last(tracksOf(trackOf(columns, 'starred', false, true)))).toBe('76px')
   })
 
-  it('moves every rung of Starred out so Cập nhật + Sao + ⋯ fit (the web ladder is untouched at 0)', () => {
-    const fine = rungs('starred', 0)
-    const coarse = rungs('starred', EXTRA)
-    expect(fine).toEqual([640, 784])
-    expect(coarse).toEqual([672, 816])
+  it('a compact starred list widens its two buttons on a coarse pointer', () => {
+    const columns = columnsFor('starred', 2000)
+    expect(last(tracksOf(trackOf(columns, 'starred', true, true)))).toBe(
+      'var(--dh-star-actions-track, 76px)',
+    )
   })
 
-  it('never draws a row wider than the table just above a rung', () => {
-    for (const w of [640, 672, 784, 816, 880, 1000]) {
-      const columns = fitColumns('starred', columnsFor('starred', w, EXTRA), w, EXTRA)
-      const floors = tracksOf(
-        trackOf(
-          columns,
-          'starred',
-          true,
-          isCompact('starred', w, EXTRA),
-          showsEditorFace('starred', w, EXTRA),
-        ),
-      )
-        .map((track, i) => (columns[i] === 'actions' ? 108 : floorOf(track)))
-        .reduce((a, b) => a + b, 0)
-      expect(floors, `starred at ${w}`).toBeLessThanOrEqual(w - 2)
-    }
-  })
-
-  it('the compact threshold counts the wider track too', () => {
-    expect(isCompact('starred', 417, 0)).toBe(false)
-    expect(isCompact('starred', 417, EXTRA)).toBe(true)
-  })
-
-  it('only DocList decides: a fine pointer or a screen without the Sao adds nothing', () => {
-    const docList = src('doclist/DocList.tsx')
-    expect(docList).toMatch(/onUnstar && isCoarsePointer\(\)/)
-    expect(docList).toMatch(/matchMedia\('\(pointer: coarse\)'\)/)
+  it('a compact table draws no Chia sẻ button, and a coarse pointer none anywhere', () => {
+    const css = src('uniwork-home/documents-home.css')
+    expect(css).toMatch(/\.dh-doc-table\.is-compact \.dh-share-add \{\s*display:\s*none;/)
+    expect(css).toMatch(/\.dh-cell-actions \.dh-share-add \{\s*display:\s*none;/)
   })
 })
