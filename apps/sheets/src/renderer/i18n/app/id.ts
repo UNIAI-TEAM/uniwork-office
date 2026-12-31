@@ -678,6 +678,8 @@ export const id = {
   appNamesNeedFile: 'Buka file XLSX dahulu — nama yang ditentukan disimpan ke file.',
   appNameGone: 'Nama itu sudah tidak ada.',
   appNameApplyFailed: 'Nama tidak dapat diterapkan.',
+  appNameInvalid:
+    'Nama ini tidak diizinkan. Nama harus diawali huruf, garis bawah, atau garis miring terbalik, tanpa spasi, dan tidak menyerupai sel, seperti A1, R, atau C, dan bukan TRUE atau FALSE.',
   appNamesUpdated: 'Nama yang ditentukan diperbarui — simpan dengan {saveKeys}.',
   appLinkInternal: 'Tautan menunjuk ke dalam buku kerja: {location}',
   appLinkSheetNotFound: 'Lembar "{name}" tidak ditemukan.',
