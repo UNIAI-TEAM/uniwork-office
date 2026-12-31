@@ -3342,7 +3342,9 @@ export function registerSheetsIpc(): void {
     if (tabHoldsLockedDocument(entry)) return { canceled: true }
     const request = workbookExportPdfRequestSchema.parse(input)
     const result = await exportPdf(event, request)
-    if (!result.canceled && result.path) openGeneratedFile(result.path)
+    // a job sent in parts has its file once the last part is joined, not before
+    const written = !request.part || request.part.index === request.part.count - 1
+    if (written && !result.canceled && result.path) openGeneratedFile(result.path)
     return result
   })
 
