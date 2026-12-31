@@ -91,7 +91,7 @@ export function DocumentsSourceRow({
       case 'editor':
         return (
           <Cell key={col} col={col}>
-            <Person name={owner || null} />
+            <Person name={owner || null} userId={source.owner?.id} />
           </Cell>
         )
       case 'updated': {
@@ -100,7 +100,7 @@ export function DocumentsSourceRow({
           <Cell key={col} col={col}>
             {face && !compact && owner ? (
               <>
-                <Person name={owner} />
+                <Person name={owner} userId={source.owner?.id} />
                 <span className="dh-edit-when">· {date}</span>
               </>
             ) : (

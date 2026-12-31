@@ -33,7 +33,13 @@ function SharedCell({ doc, now }: { doc: DocumentsHomeDoc; now: Date }) {
   if (!doc.shared) return <Empty />
   return (
     <Stack
-      main={doc.shared.byName ? <Person name={doc.shared.byName} /> : EMPTY_CELL}
+      main={
+        doc.shared.byName ? (
+          <Person name={doc.shared.byName} userId={doc.shared.byId} />
+        ) : (
+          EMPTY_CELL
+        )
+      }
       sub={formatListDate(doc.shared.at, now, dateLocale, t)}
     />
   )

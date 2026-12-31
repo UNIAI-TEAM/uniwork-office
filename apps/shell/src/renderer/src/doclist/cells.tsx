@@ -450,7 +450,17 @@ export function SpecialContent({
       const by = shelverLabelOf(doc, t)
       return (
         <Stack
-          main={by ? doc.shelvedByName?.trim() ? <Person name={by} /> : by : EMPTY_CELL}
+          main={
+            by ? (
+              doc.shelvedByName?.trim() ? (
+                <Person name={by} userId={doc.shelvedById} />
+              ) : (
+                by
+              )
+            ) : (
+              EMPTY_CELL
+            )
+          }
           sub={date(doc.shelvedAt)}
         />
       )
