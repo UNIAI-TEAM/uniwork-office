@@ -10,6 +10,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseSharedWithMe } from '../src/main/uniwork-docs/parse'
 import type { UniworkResult, UniworkWorkspaceRef } from '../src/shared/home-api'
+import { resetZipDownloadStore } from '../src/renderer/src/uniwork-zip-download/zip-download-store'
+import { fakeZipBridge } from './uniwork-zip-fake-bridge'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { readLayout } from '../src/renderer/src/doclist/persist'
 import { DocumentsHome } from '../src/renderer/src/uniwork-home/DocumentsHome'
@@ -138,6 +140,7 @@ describe('DocumentsHome: Chia sẻ › Với tôi by person', () => {
     await act(async () => {
       root.unmount()
     })
+    resetZipDownloadStore()
     host.remove()
     sidebarSlot.remove()
     vi.useRealTimers()
@@ -292,6 +295,26 @@ describe('DocumentsHome: Chia sẻ › Với tôi by person', () => {
     await mount()
     await click(card('fold').querySelector('.dh-grid-open'))
     expect(childrenAsked()).toContain('fold')
+  })
+
+  // the lists of every workspace are merged and then paged: by the share, not the edit (web)
+  it('asks Với tôi for the newest share first before the pages are cut', async () => {
+    await mount()
+    expect(api.uniworkListSharedWithMe!.mock.calls[0]![0]).toMatchObject({
+      sort: 'shared',
+      order: 'desc',
+    })
+  })
+
+  // the web downloads one file by its id; main takes the workspace it is told
+  it('downloads one chosen file of another workspace from that workspace', async () => {
+    const zip = fakeZipBridge()
+    api.zipDownload = zip as unknown as ReturnType<typeof vi.fn>
+    shared = SHARED.map((d) => (d.id === 'tu-new' ? { ...d, workspaceId: 'ws-2' } : d))
+    await mount()
+    await click(box('tu-new'))
+    await click(host.querySelector('[data-bulk-action="download"]'))
+    expect(zip.files.map((f) => [f.workspaceId, f.documentId])).toEqual([['ws-2', 'tu-new']])
   })
 
   // a folder holds documents of its own workspace only: the picker must list that one's

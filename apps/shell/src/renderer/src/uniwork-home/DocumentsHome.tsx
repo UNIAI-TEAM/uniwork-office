@@ -2183,7 +2183,8 @@ export function DocumentsHome({
     else if (action === 'download') {
       void runZipDownload({
         bridge: zipDownloadBridge(),
-        workspaceId,
+        // one file is read by its id in its own workspace (as the web); a zip job is one workspace's
+        workspaceId: (selectedDocs.length === 1 && selectedDocs[0]!.workspaceId) || workspaceId,
         screen,
         docs: selectedDocs,
       }).then((started) => {

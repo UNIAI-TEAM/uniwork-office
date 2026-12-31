@@ -616,7 +616,12 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     })
     const byHoa = (id: string, at: string) =>
       source({ id, updatedAt: at, owner: { id: 'u-hoa', name: 'Hoa Lê' } })
-    children([hoa('d-new', iso(2026, 10, 20, 8, 0)), hoa('d-last', iso(2026, 10, 15, 9, 0))])
+    // d-mid lies between the last file loaded (18th) and the last one of hers (19th)
+    children([
+      hoa('d-new', iso(2026, 10, 20, 8, 0)),
+      hoa('d-mid', iso(2026, 10, 18, 12, 0)),
+      hoa('d-last', iso(2026, 10, 15, 9, 0)),
+    ])
     sources = async () =>
       lastCall('uniworkListSources').cursor === 'files-2'
         ? ok({ items: [byHoa('s-older', iso(2026, 10, 14, 9, 0))], nextCursor: null })
@@ -627,10 +632,10 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     await mount('workspace')
     await pick('updatedBy', 'u-hoa')
     // d-last is older than the last file loaded (bao-cao.docx, not hers): it waits
-    expect(rowIds()).toEqual(['d-new', 's-hoa'])
+    expect(rowIds()).toEqual(['d-new', 's-hoa', 'd-mid'])
     await click(host.querySelector('.uw-pick-more'))
     expect(lastCall('uniworkListSources')).toMatchObject({ cursor: 'files-2' })
-    expect(rowIds()).toEqual(['d-new', 's-hoa', 'd-last', 's-older'])
+    expect(rowIds()).toEqual(['d-new', 's-hoa', 'd-mid', 'd-last', 's-older'])
   })
 
   it('the grid shows them as cards that open or download, with nothing to select', async () => {
