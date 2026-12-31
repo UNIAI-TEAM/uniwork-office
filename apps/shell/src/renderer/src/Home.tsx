@@ -1231,6 +1231,8 @@ export function DropToOpenOverlay(): ReactElement | null {
 
 // ── Main component ──────────────────────────────────────
 
+const NO_SELECTION: ReadonlySet<string> = new Set()
+
 export function Home({ active = true }: { active?: boolean } = {}) {
   const wide = useMediaMatch('(min-width: 1024px)')
   const i18n = useI18n()
@@ -3022,9 +3024,9 @@ export function Home({ active = true }: { active?: boolean } = {}) {
           writeSort('device', next)
         }}
         unsortedDefault
-        selected={selected}
-        onSelectedChange={setSelected}
-        anchor={rangeAnchor}
+        // hits have no checkbox: the folder's ticked rows are neither marked here nor cleared by Esc
+        selected={NO_SELECTION}
+        onSelectedChange={() => {}}
         label={t(total === 1 ? 'searchResultCountOne' : 'searchResultCount', { n: total })}
         openMenuId={rowMenu}
         onOpenMenuChange={setRowMenu}
