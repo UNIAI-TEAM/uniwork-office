@@ -155,4 +155,51 @@ describe('preload whitelist names every sidecar wire field', () => {
     const sheets = expect.any(Array)
     expect(await exposed.desktopApi?.selectWorkbook()).toEqual({ ...file, sheets })
   })
+  const canceled = { canceled: true }
+  function saveRequest() {
+    const lists = [
+      'edits',
+      'structuralOps',
+      'chartEdits',
+      'visualEdits',
+      'visualAdditions',
+      'tableAdditions',
+      'pivotAdditions',
+      'sheetOps',
+      'sheetOrder',
+      'filterStates',
+      'hyperlinkEdits',
+      'cfStates',
+      'dvStates',
+      'pageSetupStates',
+      'noteStates',
+      'pivotCacheRefreshPaths',
+      'pivotRefreshUpdates',
+      'sheetProtections',
+      'formulaValues',
+      'protectedRangeStates',
+    ]
+    return {
+      ...Object.fromEntries(lists.map((name) => [name, []])),
+      sessionId: '5d4f6f7a-1c2b-4e3d-9a8f-0b1c2d3e4f5a',
+      mode: 'save-as',
+      definedNamesState: null,
+      themeState: null,
+      workbookProtectionState: null,
+      redactionStates: null,
+      slicerState: null,
+      externalLinkOps: null,
+    }
+  }
+  it('passes on the names of a workbook, however many', async () => {
+    await import('../src/preload/index')
+    const names = Array.from({ length: 5_000 }, (_, i) => ({ name: `Item_${i}_x`, formula: 'A1' }))
+    const state = { names, preserveNames: names.map(({ name }) => ({ name, sheetIndex: 1 })) }
+    const save = (definedNamesState: unknown) =>
+      exposed.desktopApi?.saveWorkbookEdits({ ...saveRequest(), definedNamesState } as never)
+    invoke.mockResolvedValueOnce(canceled)
+    expect(await save(state)).toEqual(canceled)
+    const malformed = { names, preserveNames: [{ name: 'Item', sheetIndex: -1 }] }
+    await expect(async () => save(malformed)).rejects.toThrow(/defined names/)
+  })
 })
