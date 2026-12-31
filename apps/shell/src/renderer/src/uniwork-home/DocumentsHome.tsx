@@ -973,17 +973,24 @@ export function DocumentsHome({
     })
   }, [starredPageWhole, page.items, page.seq, workspaceId])
   const starCount = stars.ws === workspaceId ? stars.at.size : 0
-  // Được chia sẻ với tôi too: the lists of every workspace are merged and then paged, so the newest
-  // share must lead before the first page is cut
-  const sharedDefault = subView === 'shared-with-me' && !docSort
+  // a screen that draws its own order asks the server for it (web serverSortParams): Được chia sẻ
+  // với tôi merges every workspace before it pages, so the newest share must lead before the first
+  // page is cut; Gần đây and Được tôi chia sẻ would be paged by the last edit
+  const ownOrder =
+    subView === 'shared-with-me'
+      ? 'shared'
+      : subView === 'shared-by-me'
+        ? 'shared-by-me'
+        : subView === 'recent'
+          ? 'recent'
+          : null
   const wireSort = useMemo(
     () =>
       wireSortOf(
-        docSort ??
-          (trashDefault ? defaultSort('trash') : sharedDefault ? defaultSort('shared') : null),
+        docSort ?? (trashDefault ? defaultSort('trash') : ownOrder ? defaultSort(ownOrder) : null),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [docSort?.column, docSort?.dir, trashDefault, sharedDefault],
+    [docSort?.column, docSort?.dir, trashDefault, ownOrder],
   )
 
   useEffect(() => {

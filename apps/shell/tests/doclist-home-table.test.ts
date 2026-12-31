@@ -266,7 +266,8 @@ describe('DocumentsHome renders its screens through the shared table (UNI-2047 A
     // another screen has its own sort
     await remount('recent')
     expect(header('updated')?.getAttribute('aria-sort')).toBe('descending')
-    expect(lastCall('uniworkListDocuments')).not.toHaveProperty('sort')
+    // Gần đây says its own order: the server would page by the last edit
+    expect(lastCall('uniworkListDocuments')).toMatchObject({ sort: 'activity', order: 'desc' })
   })
 
   it('sends the sort on Recent, Shared with me, Shared by me and Trash too', async () => {
@@ -303,6 +304,11 @@ describe('DocumentsHome renders its screens through the shared table (UNI-2047 A
     expect(header('activity')?.getAttribute('aria-sort')).toBe('descending')
     await click(header('activity')!.querySelector('button'))
     expect(lastCall('uniworkListDocuments')).toMatchObject({ sort: 'activity', order: 'asc' })
+  })
+
+  it('asks Shared by me for the newest share with no saved sort, as the web', async () => {
+    await mount('shared-by-me')
+    expect(lastCall('uniworkListSharedByMe')).toMatchObject({ sort: 'shared', order: 'desc' })
   })
 
   it('sends shared_with as the shared sort key on Shared by me', async () => {

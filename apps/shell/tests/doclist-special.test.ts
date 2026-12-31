@@ -554,6 +554,12 @@ describe('DocumentsHome: the Recent segment sends activity (UNI-2047 A2c)', () =
     return calls[calls.length - 1]?.[0] as Record<string, unknown>
   }
 
+  // without it page 1 holds the fifty last updated, not the fifty last used
+  it('asks Recent for the activity order with no saved sort, as the web', async () => {
+    await mount('recent')
+    expect(lastCall('uniworkListDocuments')).toMatchObject({ sort: 'activity', order: 'desc' })
+  })
+
   it('draws Tất cả · Đã mở · Đã sửa on Recent, All selected, and sends no activity', async () => {
     await mount('recent')
     expect(segment()?.getAttribute('role')).toBe('group')
