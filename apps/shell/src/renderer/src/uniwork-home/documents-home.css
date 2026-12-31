@@ -2174,17 +2174,9 @@
 .dh-subtitle {
   max-width: 100%;
   margin: 0;
-  overflow: hidden;
   color: var(--text-secondary);
   font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* the Drive subtitle is long in some locales (ru, de): it wraps instead of ellipsing at every width (D4B-fix1) */
-.dh-main:has(.dh-drive-view) .dh-subtitle {
-  white-space: normal;
-  text-overflow: clip;
+  overflow-wrap: anywhere;
 }
 
 .dh-continue {
@@ -2286,7 +2278,7 @@
 }
 
 .dh-continue-preview[data-type='pptx'] {
-  --ct-bg: var(--tint-orange);
+  --ct-bg: var(--tint-yellow);
 }
 
 .dh-continue-preview[data-type='folder'] {
@@ -3371,11 +3363,12 @@ p.dh-drive-panel-muted {
   height: 22px;
 }
 
-.dh-trash-restore {
+.dh-trash-restore.btn-secondary {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   border-color: transparent;
+  box-shadow: none;
   border-radius: 8px;
   background: var(--hover);
 }

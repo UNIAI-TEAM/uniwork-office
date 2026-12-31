@@ -228,4 +228,19 @@ describe('documents-home.css as the web', () => {
   it('a deleted cell stacks the date over the days left', () => {
     expect(rule('.dh-deleted-sub')).toContain('flex-direction: column')
   })
+  it('a slide deck preview is tinted yellow', () => {
+    expect(rule(".dh-continue-preview[data-type='pptx']")).toContain('var(--tint-yellow)')
+  })
+
+  it('Khôi phục is a soft button without a border, over the shared button style', () => {
+    const css = rule('.dh-trash-restore.btn-secondary')
+    expect(css).toContain('border-color: transparent')
+    expect(css).toContain('box-shadow: none')
+  })
+
+  it('the line under a page title wraps in a narrow window, as the web', () => {
+    const css = rule('.dh-subtitle')
+    expect(css).not.toContain('nowrap')
+    expect(css).not.toContain('ellipsis')
+  })
 })
