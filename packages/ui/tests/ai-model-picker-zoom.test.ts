@@ -131,6 +131,36 @@ describe('AiModelPicker popover positioning under CSS zoom (R3-2)', () => {
     expect(parseFloat(cs.maxHeight)).toBeCloseTo((700 * 0.7) / 1.25, 2)
   })
 
+  it.each([
+    ['at 100%', 1, 900, 1024 - 260 - 8],
+    ['at 150%', 1.5, 900, (1024 - 390 - 8) / 1.5],
+    ['past the left edge', 1, -40, 8],
+  ])('keeps the menu inside the window %s', async (_where, zoom, left, expected) => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1024)
+    if (zoom !== 1) host.style.zoom = String(zoom)
+    await act(async () => {
+      root.render(createElement(AiModelPicker, { bridge: makeBridge(), lang: 'en' }))
+    })
+    await act(async () => {})
+    const chip = host.querySelector('.ai-model-chip') as HTMLButtonElement
+    vi.spyOn(chip, 'getBoundingClientRect').mockReturnValue({
+      x: left,
+      y: 600,
+      top: 600,
+      left,
+      right: left + 100,
+      bottom: 624,
+      width: 100,
+      height: 24,
+      toJSON: () => ({}),
+    })
+    await act(async () => {
+      chip.click()
+    })
+    const pop = host.querySelector('.ai-model-pop') as HTMLDivElement
+    expect(parseFloat(window.getComputedStyle(pop).left)).toBeCloseTo(expected, 2)
+  })
+
   it('caps .ai-model-pop max-height in ai-model-picker.css with scale-aware --ui-vh fallback', () => {
     const css = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), '../src/ai-model-picker.css'),

@@ -297,11 +297,12 @@ export function AiModelPicker({
       if (rect) {
         const popWidth = 260 * zoom
         const flyoutWidth = 166 * zoom
-        const spaceLeft = rect.left
-        const spaceRight = window.innerWidth - rect.left - popWidth
-        setEffortOnRight(spaceLeft < flyoutWidth && spaceRight > spaceLeft)
+        // the chip stands beside Send, near the window's edge: the menu stays inside the window
+        const left = Math.max(8, Math.min(rect.left, window.innerWidth - popWidth - 8))
+        const spaceRight = window.innerWidth - left - popWidth
+        setEffortOnRight(left < flyoutWidth && spaceRight > left)
         setPopStyle({
-          left: rect.left / zoom,
+          left: left / zoom,
           bottom: (window.innerHeight - rect.top + 6) / zoom,
           maxHeight: Math.min(420, (window.innerHeight * 0.7) / zoom),
         })
