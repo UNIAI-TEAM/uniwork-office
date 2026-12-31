@@ -9,7 +9,7 @@
 /// paste does.
 
 import { PackageArchive, relsPathFor, resolveTarget, type Relationship } from './zip'
-import { hasContentTypeOverride, maxRelationshipIdNumber } from './xml-utils'
+import { hasContentTypeOverride, maxRelationshipIdNumber, replaceXmlAttr } from './xml-utils'
 
 const LAYOUT_REL = '/slideLayout'
 const NOTES_REL = '/notesSlide'
@@ -252,15 +252,11 @@ function writeParts(
     if (!sourceRels) continue
     let relsXml = Buffer.from(sourceRels, 'base64').toString('utf8')
     // rewrite this part's own targets to wherever their parts landed
-    relsXml = relsXml.replaceAll(
-      /Target=(["'])([^"']+)\1/g,
-      (whole, _q: string, target: string) => {
-        if (/^[a-z]+:/i.test(target)) return whole
-        const absolute = resolveTarget(sourcePath, target)
-        const mapped = pathMap.get(absolute)
-        return mapped ? `Target="${escapeAttr(relative(targetPath, mapped))}"` : whole
-      },
-    )
+    relsXml = replaceXmlAttr(relsXml, 'Target', (target) => {
+      if (/^[a-z]+:/i.test(target)) return undefined
+      const mapped = pathMap.get(resolveTarget(sourcePath, target))
+      return mapped && relative(targetPath, mapped)
+    })
     archive.entries.set(relsPathFor(targetPath), new Uint8Array(Buffer.from(relsXml, 'utf8')))
   }
 

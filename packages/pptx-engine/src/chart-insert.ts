@@ -8,7 +8,7 @@
  * data for PowerPoint's "Edit Data".
  */
 import type { EmuRect, Slide } from './types'
-import { creationIdXml, escapeXmlAttr, escapeXmlText } from './xml-utils'
+import { creationIdXml, escapeXmlAttr, escapeXmlText, replaceXmlAttr } from './xml-utils'
 import { addContentTypeOverride, addPartRelationship } from './package-registration'
 import { relsPathFor, resolveTarget, type PackageArchive } from './zip'
 import { collectPart, importSlideParts, relative } from './slide-transfer'
@@ -459,10 +459,7 @@ export function retargetRelationshipTarget(
     `<Relationship\\b[^>]*\\bId\\s*=\\s*(["'])${escapedId}\\1[^>]*>`,
   ).exec(relsXml)?.[0]
   if (!tag) return false
-  const retargeted = tag.replace(
-    /\bTarget\s*=\s*(["'])(.*?)\1/,
-    () => `Target="${escapeXmlAttr(relative(slidePath, targetPartPath))}"`,
-  )
+  const retargeted = replaceXmlAttr(tag, 'Target', () => relative(slidePath, targetPartPath))
   archive.entries.set(
     relsPath,
     Buffer.from(

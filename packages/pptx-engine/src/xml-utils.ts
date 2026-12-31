@@ -29,6 +29,42 @@ export function decodeNumericCharRefs(text: string): string {
   })
 }
 
+/** Resolve the references an XML attribute value or text node may hold. */
+export function unescapeXml(s: string): string {
+  return decodeNumericCharRefs(s)
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+}
+
+/** `name="value"` as XML allows it: optional space around "=", either quote. */
+function attrPattern(name: string, flags?: string): RegExp {
+  return new RegExp(`(?<=\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, flags)
+}
+
+/** An attribute's decoded value, from one start tag. */
+export function xmlAttr(tag: string, name: string): string | undefined {
+  const match = attrPattern(name).exec(tag)
+  return match ? unescapeXml(match[1] ?? match[2]!) : undefined
+}
+
+/**
+ * Rewrite every `name` attribute in `xml`. `next` gets the decoded value and returns the
+ * new one, or undefined to leave that attribute as it was written.
+ */
+export function replaceXmlAttr(
+  xml: string,
+  name: string,
+  next: (value: string) => string | undefined,
+): string {
+  return xml.replace(attrPattern(name, 'g'), (whole, double?: string, single?: string) => {
+    const value = next(unescapeXml(double ?? single!))
+    return value === undefined ? whole : `${name}="${escapeXmlAttr(value)}"`
+  })
+}
+
 /**
  * An ST_Percentage as a fraction of one. The schema's own form is an integer
  * in 1/1000 % ("50000"), and Google Slides writes the suffixed form ("50%").
