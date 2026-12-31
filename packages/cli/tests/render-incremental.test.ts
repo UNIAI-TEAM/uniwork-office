@@ -2,8 +2,9 @@
  * genoffice#2788: `render` writes each page's PNG as soon as it is rendered
  * instead of holding the whole document's PNGs, and the files are the same.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import { describe, expect, it } from 'vitest'
 
 import { forEachRasterizedPage, rasterizePdf } from '../src/formats/slide-spec'
@@ -48,6 +49,26 @@ describe('incremental PDF rasterizing', () => {
     files.forEach((f, i) => {
       expect(readFileSync(f.path).equals(Buffer.from(listed[i]!.png))).toBe(true)
     })
+    // Both lists come from the same function, so look at the pictures too.
+    const inked = files.map((f) => {
+      const { data } = PNG.sync.read(readFileSync(f.path))
+      return data.filter((value, at) => at % 4 === 0 && value < 128).length
+    })
+    for (const dark of inked) expect(dark).toBeGreaterThan(0)
+    expect(new Set(files.map((f) => readFileSync(f.path).toString('base64'))).size).toBe(3)
+  })
+
+  it('a page that cannot be written takes no other page away', async () => {
+    const dir = tempDir()
+    const pdf = writeMinimalPdf(join(dir, 'report.pdf'), ['one', 'two'])
+    const shots = join(dir, 'shots')
+    mkdirSync(join(shots, 'report-02.png'), { recursive: true })
+    writeFileSync(join(shots, 'report-01.png'), 'old')
+    writeFileSync(join(shots, 'other.png'), 'old')
+    const r = await run(['render', pdf, '--out', shots, '--json'])
+    expect(r.code).not.toBe(0)
+    expect(readdirSync(shots).sort()).toEqual(['other.png', 'report-01.png', 'report-02.png'])
+    expect(readFileSync(join(shots, 'other.png'), 'utf8')).toBe('old')
   })
 
   it('an out-of-range page creates no output folder', async () => {
