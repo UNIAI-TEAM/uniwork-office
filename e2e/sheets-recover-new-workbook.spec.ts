@@ -117,6 +117,9 @@ for (const end of ['a crash', 'quitting'] as const)
       for (const entry of await readdir(left))
         // Chromium's own files may still be locked; the app's are what matters here
         await cp(join(left, entry), join(userDataDir, entry), { recursive: true }).catch(() => {})
+      expect(await readdir(join(userDataDir, 'sheets-autosave'))).toEqual(
+        await readdir(join(left, 'sheets-autosave')),
+      )
     }
     const next = await launchShell({ videoDir: 'sheets-recover-new-next', userDataDir, env })
     try {
