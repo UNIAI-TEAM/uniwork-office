@@ -689,9 +689,9 @@ const desktopApi: DesktopApi = {
     ipcRenderer.on(IPC_CHANNELS.workbookRenamed, listener)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.workbookRenamed, listener)
   },
-  notifyPendingEdits(count) {
+  notifyPendingEdits(count, revision) {
     if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) return
-    ipcRenderer.send(IPC_CHANNELS.pendingEditsChanged, Math.floor(count))
+    ipcRenderer.send(IPC_CHANNELS.pendingEditsChanged, Math.floor(count), revision)
   },
   onCloseSaveRequest(callback) {
     const listener = (): void => callback()

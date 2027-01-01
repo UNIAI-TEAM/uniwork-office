@@ -297,6 +297,7 @@ function PrintCard({ print }: { print: PrintJobApi }) {
   const [pageSetup, setPageSetup] = useState(false)
   // Escape belongs to Page Setup while it is open
   const dialogRef = useModalDialog(() => print.setPrintDlg(false), { escape: !pageSetup })
+  const modesRef = useRef<HTMLDivElement>(null)
   // the web frame has no main process to lay sheets out: plain pages only
   const layouts = cap('printLayouts')
   // the card is mounted only while open, so a reopened dialog is back where it opens
@@ -380,6 +381,19 @@ function PrintCard({ print }: { print: PrintJobApi }) {
   const set = (patch: Partial<PrintLayout>) => print.setPrintLayout((l) => ({ ...l, ...patch }))
   const systemDialog = print.printDevice === PRINT_SYSTEM_DIALOG
   const locked = print.layoutLocked
+  // radio group pattern: one tab stop, the arrows move the focus and the choice together
+  const onModeKey = (e: React.KeyboardEvent, index: number) => {
+    let next: number
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (index + 1) % MODES.length
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp')
+      next = (index - 1 + MODES.length) % MODES.length
+    else if (e.key === 'Home') next = 0
+    else if (e.key === 'End') next = MODES.length - 1
+    else return
+    e.preventDefault()
+    set({ mode: MODES[next]![0] })
+    modesRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus()
+  }
   return (
     <div className="pdf-modal-mask pdf-print-mask" ref={maskRef} onClick={onMaskClick}>
       <div
@@ -656,13 +670,16 @@ function PrintCard({ print }: { print: PrintJobApi }) {
                     className="pdf-print-modes"
                     role="radiogroup"
                     aria-label={t('printLayoutTitle')}
+                    ref={modesRef}
                   >
-                    {MODES.map(([mode, label]) => (
+                    {MODES.map(([mode, label], index) => (
                       <button
                         key={mode}
                         type="button"
                         role="radio"
                         aria-checked={layout.mode === mode}
+                        tabIndex={layout.mode === mode ? 0 : -1}
+                        onKeyDown={(e) => onModeKey(e, index)}
                         className={`pdf-print-mode${layout.mode === mode ? ' active' : ''}`}
                         onClick={() => set({ mode })}
                       >
@@ -713,6 +730,7 @@ function PrintCard({ print }: { print: PrintJobApi }) {
                 <Section title={t('printMarkups')}>
                   <select
                     className="pdf-modal-input"
+                    aria-label={t('printMarkups')}
                     value={layout.markups ? 'on' : 'off'}
                     onChange={(e) => set({ markups: e.target.value === 'on' })}
                   >

@@ -44,7 +44,9 @@ import {
   nudgeQueuedWorkbook,
   queueSheetsAiPreset,
   queueWorkbookForView,
+  keepSheetsWork,
   requestSheetsClose,
+  sheetsEditVersion,
   setActiveSheetsWebContents,
   setSheetsNewBlank,
   sheetsPendingEditCount,
@@ -1131,9 +1133,12 @@ export class TabManager {
       if (tab.filePath !== path) return false
       return await confirmDocumentClose(
         {
-          kind,
           path: () => (tab.present ? undefined : tab.filePath),
           dirty: async () => isDirty(),
+          ...(kind === 'sheets' && {
+            version: () => sheetsEditVersion(webContents.id),
+            kept: () => keepSheetsWork([webContents.id]),
+          }),
           ask: async (onDiscard) => {
             // Bring the tab into view so the save prompt has visible context.
             if (this.activeId !== id) this.activateTab(id)

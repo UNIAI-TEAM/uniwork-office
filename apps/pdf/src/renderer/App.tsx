@@ -146,6 +146,7 @@ import { removeBackground, type PixelImage } from '@genoffice/ui'
 import {
   clickMarkupTool,
   navKeyAction,
+  boxNudge,
   resetDocLoadState,
   shouldHandleDocumentUndo,
 } from './keyNav'
@@ -7741,6 +7742,9 @@ export default function App() {
     pageCount,
     currentPage,
     flushThen,
+    // the same condition flushThen saves on; the web frame lays nothing out to preview them
+    pendingEdits: () =>
+      dirty && cap('save') && cap('printLayouts') ? saveRequestRef.current() : null,
     opFailed,
     diskPasswordRef,
     passwordRef,
@@ -8636,17 +8640,10 @@ export default function App() {
           setBlockSel(null)
           return
         }
-        if (e.key.startsWith('Arrow') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const nudge = boxNudge(e, NUDGE_PTS)
+        if (nudge) {
           e.preventDefault()
-          const step = NUDGE_PTS * (e.shiftKey ? 10 : 1)
-          const [vx, vy] =
-            e.key === 'ArrowLeft'
-              ? [-step, 0]
-              : e.key === 'ArrowRight'
-                ? [step, 0]
-                : e.key === 'ArrowUp'
-                  ? [0, -step]
-                  : [0, step]
+          const [vx, vy] = nudge
           const geom = pageGeom(blockSel.origIdx)
           const [ax, ay] = viewToPdf(geom, 0, 0)
           const [bx, by] = viewToPdf(geom, vx, vy)

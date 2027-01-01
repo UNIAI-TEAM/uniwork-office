@@ -12,6 +12,8 @@ const docsQueryDirty = vi.fn(() => Promise.resolve(false))
 const requestDocsClose = vi.fn(() => Promise.resolve(true))
 const requestSheetsClose = vi.fn(() => Promise.resolve(true))
 const resetSheetsShuttingDown = vi.fn()
+const sheetsEditVersion = vi.fn((_wcId: number) => 0)
+const keepSheetsWork = vi.fn((_ids: number[]) => undefined)
 const requestSlidesClose = vi.fn(() => Promise.resolve(true))
 const requestPdfClose = vi.fn(() => Promise.resolve(true))
 const requestMarkdownClose = vi.fn(() => Promise.resolve(true))
@@ -24,6 +26,8 @@ vi.mock('../../docs/src/main/docs-main', () => ({
 
 vi.mock('../../sheets/src/main/sheets-main', () => ({
   requestSheetsClose: (...args: unknown[]) => requestSheetsClose(...(args as [])),
+  sheetsEditVersion: (wcId: number) => sheetsEditVersion(wcId),
+  keepSheetsWork: (ids: number[]) => keepSheetsWork(ids),
   resetSheetsShuttingDown: (...args: unknown[]) => resetSheetsShuttingDown(...(args as [])),
 }))
 
@@ -452,7 +456,7 @@ describe('edits made while another question is open', () => {
     expect(win.destroyed).toBe(true)
   })
 
-  it('drops the quit for a workbook edited during the last look at the other tabs', async () => {
+  it('asks during a quit about a workbook edited during the last look at the other tabs', async () => {
     const sheets: TabStub[] = []
     let looks = 0
     docsQueryDirty.mockImplementation(async () => {
@@ -463,15 +467,16 @@ describe('edits made while another question is open', () => {
     const quit = { inFlight: vi.fn(() => true), clear: vi.fn(), resume: vi.fn() }
     const win = new FakeWindow()
     const docs = [{ id: 'd', webContents: { id: 1 } }]
+    requestSheetsClose.mockResolvedValueOnce(false)
     install(win as never, fakeManager({ docs, sheets }) as never, quit)
     win.requestClose()
     await flush()
-    expect(requestSheetsClose).not.toHaveBeenCalled()
+    expect(requestSheetsClose).toHaveBeenCalledTimes(1)
     expect(quit.clear).toHaveBeenCalled()
     expect(win.destroyed).toBe(false)
   })
 
-  it('drops the quit for a workbook edited between its approval and the resumed close', async () => {
+  it('asks about a workbook edited between the approval of a quit and the resumed close', async () => {
     const sheets: TabStub[] = []
     const quit = { inFlight: vi.fn(() => true), clear: vi.fn(), resume: vi.fn() }
     const win = new FakeWindow()
@@ -481,25 +486,16 @@ describe('edits made while another question is open', () => {
     await flush()
     expect(quit.resume).toHaveBeenCalledTimes(1)
     sheets.push({ id: 's', webContents: { id: 2 } })
+    requestSheetsClose.mockResolvedValueOnce(false)
     expect(win.requestClose()).toBe(true)
     await flush()
-    expect(requestSheetsClose).not.toHaveBeenCalled()
+    expect(requestSheetsClose).toHaveBeenCalledTimes(1)
     expect(quit.clear).toHaveBeenCalled()
     expect(win.destroyed).toBe(false)
   })
 
-  it('drops the quit when a workbook was edited meanwhile: Sheets does not ask during a quit', async () => {
-    // as sheets-main does it: from before-quit until the reset it says yes without a question
-    let latched = true
-    const prompt = vi.fn()
-    resetSheetsShuttingDown.mockImplementation(() => {
-      latched = false
-    })
-    requestSheetsClose.mockImplementation(async (...args: unknown[]) => {
-      if (latched) return true
-      prompt()
-      return dontSave(...args)
-    })
+  it('asks about a workbook edited meanwhile, and goes on with the quit after the answer', async () => {
+    requestSheetsClose.mockImplementation(dontSave)
     const sheets: TabStub[] = []
     const { docs, uniworkGuardedTabs } = uniworkDoc(() => {
       sheets.push({ id: 's', webContents: { id: 2 } })
@@ -509,16 +505,32 @@ describe('edits made while another question is open', () => {
     install(win as never, { ...fakeManager({ docs, sheets }), uniworkGuardedTabs } as never, quit)
     win.requestClose()
     await flush()
-    expect(win.destroyed).toBe(false)
-    expect(quit.resume).not.toHaveBeenCalled()
-    expect(quit.clear).toHaveBeenCalled()
+    expect(requestSheetsClose).toHaveBeenCalledTimes(1)
+    expect(quit.clear).not.toHaveBeenCalled()
+    expect(quit.resume).toHaveBeenCalledTimes(1)
+  })
 
-    // the next close is an ordinary one: the workbook is asked about
-    quit.inFlight.mockReturnValue(false)
-    win.requestClose()
-    await flush()
-    expect(prompt).toHaveBeenCalledTimes(1)
-    expect(win.destroyed).toBe(true)
+  it('is asked about again when it was edited after "Don\'t save" while an upload ran', async () => {
+    requestSheetsClose.mockReset()
+    requestSheetsClose.mockImplementationOnce(dontSave).mockResolvedValueOnce(false)
+    let version = 1
+    sheetsEditVersion.mockImplementation(() => version)
+    const { docs, uniworkGuardedTabs } = uniworkDoc(() => {
+      version = 2
+    })
+    const quit = { inFlight: vi.fn(() => true), clear: vi.fn(), resume: vi.fn() }
+    const win = new FakeWindow()
+    const sheets = [{ id: 's', webContents: { id: 2 } }]
+    try {
+      install(win as never, { ...fakeManager({ docs, sheets }), uniworkGuardedTabs } as never, quit)
+      win.requestClose()
+      await flush()
+      expect(requestSheetsClose).toHaveBeenCalledTimes(2)
+      expect(quit.clear).toHaveBeenCalled()
+      expect(win.destroyed).toBe(false)
+    } finally {
+      sheetsEditVersion.mockImplementation(() => 0)
+    }
   })
 })
 
@@ -597,6 +609,8 @@ describe('quit in flight (macOS ⌘Q keeps the app running when the close path i
     )
     expect(win.requestClose()).toBe(true)
     await flush()
+    // only this window's workbooks: another one may still be closing with its own answer
+    expect(keepSheetsWork).toHaveBeenLastCalledWith([7])
     expect(quit.clear).toHaveBeenCalled()
     expect(quit.resume).not.toHaveBeenCalled()
     expect(win.destroyed).toBe(false)

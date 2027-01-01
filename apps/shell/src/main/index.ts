@@ -544,6 +544,7 @@ import {
   isDetachedWebContents,
   isTearingOff,
   setDetachedChangedListener,
+  setDetachedClosedListener,
   setDetachedQuitVetoedListener,
   setDockHost,
   takeTornTab,
@@ -8672,6 +8673,11 @@ function clearQuitInFlight(): void {
   sessionSnapshot.onQuitVetoed()
 }
 setDetachedQuitVetoedListener(clearQuitInFlight)
+setDetachedClosedListener(() => {
+  // The close prompt of a detached window cancelled the quit it belongs to. Elsewhere the
+  // last window to go quits the app; on macOS it does not
+  if (appQuitInFlight && process.platform === 'darwin') app.quit()
+})
 app.on('before-quit', () => {
   appQuitInFlight = true
   finishRestore?.()
@@ -8679,7 +8685,6 @@ app.on('before-quit', () => {
   sessionSnapshot.onBeforeQuit(tabManager ? tabManager.openFilePaths() : null, detached(), detached)
   // No close prompt may fall through to "Save" during shutdown
   markSheetsShuttingDown()
-  stopSheetsSidecar()
   killAllPdfConvertJobs()
   // release the MCP port synchronously (macOS keeps the process alive after
   // the last window closes, so window-all-closed is not enough)
@@ -8690,6 +8695,9 @@ app.on('before-quit', () => {
 // never released the lock. Token is still valid: stopUniworkAccount is after
 // the bounded release on the second pass.
 app.on('will-quit', (event) => {
+  // not in before-quit: Save in a workbook's close prompt needs the engine. And before the
+  // installer starts: it replaces the engine's file
+  stopSheetsSidecar()
   if (beginEditLockWillQuit(uniworkDocs?.service.hasEditLocksToRelease() ?? false) === 'hold') {
     event.preventDefault()
     void finishEditLockWillQuit(

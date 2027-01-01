@@ -771,6 +771,51 @@ describe('block edits (paragraph rebuild)', () => {
   })
 })
 
+describe('a box whose left edge moved a little', () => {
+  it('saves a move smaller than the ink tolerance', async () => {
+    const fixture = await makeFixture('Hello world')
+    // a left-edge resize of 1.5pt on 14pt text: under 0.15em
+    const out = await applyAll(fixture.bytes, [
+      {
+        pageIndex: 0,
+        rect: [50, 694, fixture.rect[2], 718],
+        oldText: 'Hello world',
+        newText: 'Hello world',
+        fontSize: 14,
+        origin: [51.5, 700],
+        lineLeading: 18,
+      },
+    ])
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+    const doc = await getDocument({ data: out.slice(), useSystemFonts: true }).promise
+    const content = await (await doc.getPage(1)).getTextContent()
+    const xs = content.items.flatMap((i) => ('str' in i && i.str ? [i.transform[4]!] : []))
+    await doc.loadingTask.destroy()
+    expect(xs[0]).toBeCloseTo(51.5, 2)
+  })
+
+  it('saves a box moved up or down and then retyped at its new place', async () => {
+    const fixture = await makeFixture('Hello world')
+    const out = await applyAll(fixture.bytes, [
+      {
+        pageIndex: 0,
+        rect: [50, 694, fixture.rect[2], 718],
+        oldText: 'Hello world',
+        newText: 'Hello word',
+        fontSize: 14,
+        origin: [50, 650],
+        lineLeading: 18,
+      },
+    ])
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+    const doc = await getDocument({ data: out.slice(), useSystemFonts: true }).promise
+    const content = await (await doc.getPage(1)).getTextContent()
+    const ys = content.items.flatMap((i) => ('str' in i && i.str ? [i.transform[5]!] : []))
+    await doc.loadingTask.destroy()
+    expect(ys[0]).toBeCloseTo(650, 2)
+  })
+})
+
 describe('selection color runs', () => {
   /** Text objects of page 1 straight from pdfium: text, fill color, matrix origin */
   async function inspectObjects(

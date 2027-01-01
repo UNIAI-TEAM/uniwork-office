@@ -5,7 +5,13 @@ import { filterPageParity, maySpoolOriginal, printPdf, type PageParity } from '.
 import { readFileBytes } from './file-bytes'
 import { parsePageRanges } from './view-config'
 import { platform } from './capabilities'
-import type { PaperSize, PrintDuplex, PrinterInfo, PrinterOption } from '../shared/ipc'
+import type {
+  PaperSize,
+  PrintDuplex,
+  PrinterInfo,
+  PrinterOption,
+  SavePdfRequest,
+} from '../shared/ipc'
 import {
   DEFAULT_PRINT_LAYOUT,
   backPassPrints,
@@ -39,6 +45,8 @@ export interface PrintJobInput {
   currentPage: number
   /** Saves pending edits first; undefined = the save failed and the job is off */
   flushThen: (job: () => Promise<void>) => Promise<void | undefined>
+  /** What that save would write, null = nothing pending; the preview shows it unsaved */
+  pendingEdits?: () => SavePdfRequest | null
   opFailed: (error: string) => void
   /** The on-disk file's password; CUPS cannot open encrypted files, so those raster */
   diskPasswordRef: { current: string | null }
@@ -357,38 +365,57 @@ export function usePrintJob(input: PrintJobInput) {
 
   // The dialog's preview: the file's own pages for a plain print, otherwise the
   // laid-out sheets the main process writes for this view (the same file the
-  // raster print route reads). Rebuilt a moment after the last change.
+  // raster print route reads); with edits pending, a copy that holds them.
+  // Rebuilt a moment after the last change.
   const [printPreview, setPrintPreview] = useState<PrintPreviewSource | null>(null)
   const previewLayout = sheetLayoutFor(printLayout)
   const previewKey = printDlg
     ? JSON.stringify([filePath, previewLayout, printMode, printInput, printParity, layoutLocked])
     : ''
+  /** the main process holds, or is making, a preview file for this view */
+  const previewAsked = useRef(false)
+  const showWithoutFile = (source: PrintPreviewSource | null) => {
+    setPrintPreview(source)
+    if (!previewAsked.current) return
+    previewAsked.current = false
+    void window.pdfApi.imposePrint({ preview: true, cancel: true }).catch(() => undefined)
+  }
   useEffect(() => {
-    if (!previewKey) return
+    if (!previewKey) {
+      showWithoutFile(null)
+      return
+    }
     let stale = false
     const timer = setTimeout(() => {
       const pages = selectedPages()
       if (pages.length === 0 || layoutLocked) {
-        setPrintPreview(null)
+        showWithoutFile(null)
         return
       }
-      if (isPlainLayout(previewLayout)) {
-        setPrintPreview({ path: filePath, pages, version: Date.now() })
+      const plain = isPlainLayout(previewLayout)
+      const pending = input.pendingEdits?.() ?? null
+      if (plain && !pending) {
+        showWithoutFile({ path: filePath, pages, version: Date.now() })
         return
       }
+      previewAsked.current = true
       void window.pdfApi
         .imposePrint({
           path: filePath,
           ...(wholeDocument ? {} : { pages }),
           layout: previewLayout,
           preview: true,
+          ...(pending ? { pending, asSaved: plain } : {}),
         })
         .then((r) => {
           if (stale) return
-          setPrintPreview(r.ok ? { path: r.path, version: Date.now() } : null)
+          // a failed one also gives up the file of the preview before it
+          if (!r.ok) return showWithoutFile(null)
+          // a plain print's copy holds every page: show the picked ones
+          setPrintPreview({ path: r.path, ...(plain ? { pages } : {}), version: Date.now() })
         })
         .catch(() => {
-          if (!stale) setPrintPreview(null)
+          if (!stale) showWithoutFile(null)
         })
     }, 300)
     return () => {
