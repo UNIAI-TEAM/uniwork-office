@@ -49,10 +49,11 @@ describe('sheets ribbon compact density', () => {
     )
   })
 
-  it('Check and Analyze draw their icons at 20px', () => {
+  it('Check and Analyze draw their icons at 24px, as the other editors do', () => {
     expect(css).toMatch(
-      /\.ribbon-tool\.mind-ribbon-button \.ai-feature-icon svg \{[^}]*width: 20px;[^}]*height: 20px;/s,
+      /\.ribbon-tool\.ai-entry \.ai-feature-icon svg \{[^}]*width: 24px;[^}]*height: 24px;/s,
     )
+    expect(css).not.toMatch(/\.mind-ribbon-button \.ai-feature-icon/)
   })
 
   it('stacked row/grid groups go side by side so nothing taller than the band remains', () => {
