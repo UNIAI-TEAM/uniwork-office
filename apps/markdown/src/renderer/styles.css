@@ -203,6 +203,8 @@ button {
   margin: 0 auto;
   padding: 40px 72px 120px;
   background: var(--surface);
+  /* the paper resolves its own ink, so a theme that sets --text on it is honoured */
+  color: var(--text);
   box-shadow: var(--md-page-shadow);
 }
 
