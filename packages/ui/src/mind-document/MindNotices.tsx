@@ -9,7 +9,7 @@ export function MindState({
   action,
 }: {
   title: string
-  body?: string
+  body?: string | undefined
   action?: ReactNode
 }): ReactElement {
   return (

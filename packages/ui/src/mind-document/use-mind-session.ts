@@ -53,7 +53,7 @@ interface Older {
 }
 
 interface NewestRead {
-  answer?: { view: MindDocumentView } | { err: unknown }
+  answer?: { view: MindDocumentView } | { err: unknown } | undefined
 }
 
 /** what the panel draws and does; the host's panel keeps it while the dock is collapsed */

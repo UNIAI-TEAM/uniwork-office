@@ -10,7 +10,12 @@ import {
   type MindReview,
   type MindRoutes,
 } from '@genoffice/agent-core'
-import type { AskUniMessage, AskUniV2ErrorCode } from '@genoffice/ai-provider/askuni'
+import {
+  ASKUNI_V2_NOTICES,
+  type AskUniMessage,
+  type AskUniV2ErrorCode,
+  type AskUniV2Notice,
+} from '@genoffice/ai-provider/askuni'
 import type { Lang } from '@genoffice/i18n'
 import type { AskStreamState, AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
 
@@ -83,6 +88,9 @@ const ERROR_CODES: Record<string, AskUniV2ErrorCode> = {
   connection_lost: 'stream_ended',
   interrupted: 'stream_ended',
 }
+
+const isNotice = (notice: string | undefined): notice is AskUniV2Notice =>
+  notice !== undefined && ASKUNI_V2_NOTICES.has(notice)
 
 export interface MindStreamOptions<S> {
   routes: MindRoutes | null
@@ -223,7 +231,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
               content: message.content,
               citations: [],
               createdAt: new Date().toISOString(),
-              ...(message.notice ? { notice: message.notice as AskUniMessage['notice'] } : {}),
+              ...(isNotice(message.notice) ? { notice: message.notice } : {}),
             }
             patch({ message: shown })
           },
