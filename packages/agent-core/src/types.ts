@@ -234,4 +234,6 @@ export interface AgentStreamHandle {
 
 export interface AgentTransport {
   stream(request: AgentStreamRequest, callbacks: AgentStreamCallbacks): AgentStreamHandle
+  /** the conversation is over: whoever keeps one by this transport's session must start another */
+  newSession?(): void
 }

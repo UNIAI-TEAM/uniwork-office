@@ -1036,6 +1036,8 @@ export class AgentLoop<TSnapshot = unknown> {
     this.runUserMsg = null
     this.staleContexts = []
     this.lastRequestAt = 0
+    // the server keeps a conversation too: the next question must not join it
+    this.options.transport.newSession?.()
     // no onDone/onError follows a reset, but an editor history group must not stay open
     this.closeRun('aborted')
   }
