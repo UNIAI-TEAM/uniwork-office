@@ -13282,6 +13282,16 @@ body.docs-crop-active
     display: none !important;
   }
 
+  /* a sheet lying the other way from the job's paper prints turned a quarter
+     counter-clockwise, its top along the paper's left edge (print-turn.ts);
+     a transform, so the sheet's own layout stays as paginated */
+  .pv-page.pv-print-turn {
+    transform-origin: 0 0;
+    transform: translateX(var(--pv-turn-dx, 0px))
+      translateY(calc(var(--page-w) * var(--pv-turn-scale, 1))) rotate(-90deg)
+      scale(var(--pv-turn-scale, 1));
+  }
+
   /* with the pagination preview open, print its output: each .pv-page is exactly one sheet */
   .app:has(.pagination-preview) > *:not(.pagination-preview) {
     display: none !important;
