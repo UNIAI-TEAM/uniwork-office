@@ -281,8 +281,8 @@ interface Snapshot {
 }
 
 /**
- * Preset instruction (ribbon / Ask AI "send now" / the job a web host handed over); a new nonce
- * triggers one auto-send (unless autoRun is false)
+ * Preset instruction (ribbon / Ask AI "send now" / the job a web host handed over); each new one is
+ * sent once (unless autoRun is false)
  */
 export interface AiPreset {
   text: string
@@ -366,7 +366,7 @@ export const AiPanel = memo(function AiPanel({
   deps: HtmlAiDeps
   filePath: string | null
   preset?: AiPreset | null
-  /** kept by App, so a panel mounted again keeps a held preset */
+  /** App's line of handed-over questions; this panel only says when each is run */
   handed?: { current: HandedQuestions<AiPreset> }
   draft?: AiDraft | null
   /** false after an account change: the saved transcript of the file is the first account's */
@@ -1092,6 +1092,7 @@ export const AiPanel = memo(function AiPanel({
     if (needModelHint !== null || !instruction || !loop || loop.busy) return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
+    const permit = uniworkGate.permit()
     // a send from the box consumes the composer attachments: echoed on the bubble, images multimodal, files via the skill
     const sentAtts = attachmentsOverride ?? boxFiles ?? []
     if (sentAtts.length > 0) {
@@ -1149,6 +1150,24 @@ export const AiPanel = memo(function AiPanel({
           (prepared && !prepared.isCurrent())
         )
           return
+        // the organization or the file changed since Send: no run, and the words go back
+        const given = permit()
+        if (given !== 'same') {
+          setChat((prev) => prev.slice(0, -2))
+          queueRunRef.current = false
+          setBusy(false)
+          if (given === 'stranger') return
+          prepared?.restore()
+          // an element ask goes back as the user phrased it, never its protocol text
+          const words = fence ? (displayText ?? instruction) : instruction
+          setPrompt((draft) => belowDraft(draft, words))
+          if (sentAtts.length > 0)
+            setAttachments((prev) => [
+              ...prev,
+              ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
+            ])
+          return
+        }
         await loop.run(prepared?.instruction ?? instruction, images.length > 0 ? images : undefined)
       } catch (err) {
         // a send cancelled during its pre-run reads must not paint its error onto a later turn's bubble
@@ -1286,7 +1305,6 @@ export const AiPanel = memo(function AiPanel({
     question: preset,
     store: handed,
     notice,
-    document: { path: filePath },
     take: (preset, { held, mayRun }) => {
       // a preset that does not run waits in the composer, word for word (below a draft if it was
       // held): an element ask as the user phrased it (never its protocol text). It takes focus
@@ -1393,7 +1411,7 @@ export const AiPanel = memo(function AiPanel({
   })
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
-  uniworkGate.setPanelBlocked(notice.blocked)
+  uniworkGate.setPanelBlocked(notice.blocked, notice.subject)
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(open, onExpand)
   useEffect(() => {

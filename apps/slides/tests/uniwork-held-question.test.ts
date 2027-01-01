@@ -94,6 +94,7 @@ describe('a question handed over to Slides before the notice knows', () => {
       isDirty: async () => false,
       getRecentFiles: async () => [],
       getAiSettings: async () => ({ provider: 'uniwork', providers: {} }),
+      beginHistoryBatch: () => world.preRun(false),
       getSections: async () => [],
       getComments: async () => [],
       getNotes: async () => '',
@@ -125,6 +126,13 @@ describe('a question handed over to Slides before the notice knows', () => {
     return {
       fire: async (text) => {
         await act(async () => fire({ text, autoRun: true }))
+        await heldSettle()
+      },
+      fireTogether: async (first, second) => {
+        await act(async () => {
+          fire({ text: first, autoRun: true })
+          fire({ text: second, autoRun: true })
+        })
         await heldSettle()
       },
       openOther: async () => {

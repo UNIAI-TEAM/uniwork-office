@@ -1,4 +1,11 @@
 import { useState } from 'react'
+import type { UniworkSubject } from './notice'
+
+/**
+ * What became of what a permission was given for: `changed` (organization, file, signed out) gives
+ * the text back to the box, `stranger` (another account) gives nothing back to anybody
+ */
+export type UniworkPermit = 'same' | 'changed' | 'stranger'
 
 /**
  * The UniWork disclosure gate of one AI panel, shared by every way a message can leave for UniWork
@@ -9,6 +16,9 @@ import { useState } from 'react'
  * The composer is not mounted while the panel is collapsed to its rail, yet a ribbon action can
  * still fire a send then. So the panel also reports its own state (`setPanelBlocked`, computed
  * from the same ack key during render); the gate blocks when either side says so.
+ *
+ * Between a permission and the start of its run a panel reads things (settings, selection, image
+ * bytes). It takes a `permit` with the permission and asks it once more before the loop starts.
  *
  * A refusal while the panel is collapsed has nobody to speak to: the composer is unmounted or
  * hidden. The gate then asks the panel to expand (`setPanelOpen`'s callback), remembers the
@@ -21,7 +31,12 @@ export interface UniworkSendGate {
   /** `uniwork.registerBlockedHandler` of the composer: what a refused user action does */
   readonly registerBlockedHandler: (handler: (() => void) | null) => void
   /** The panel's own view, independent of the composer being mounted (UniWork picked and unacked) */
-  readonly setPanelBlocked: (blocked: boolean) => void
+  readonly setPanelBlocked: (blocked: boolean, subject?: UniworkSubject) => void
+  /**
+   * Keeps whom and what the panel shows now; the function returned compares it with what the panel
+   * shows when called. A field that was not known is not compared.
+   */
+  readonly permit: () => () => UniworkPermit
   /**
    * The panel's visibility and how to expand it (a no-op for an open panel). Call it during render,
    * as `setPanelBlocked`.
@@ -45,6 +60,7 @@ export interface UniworkSendGate {
 export function createUniworkSendGate(): UniworkSendGate {
   let composerBlocked = false
   let panelBlocked = false
+  let shown: UniworkSubject | undefined
   let handler: (() => void) | null = null
   let panelOpen = true
   let expand: (() => void) | undefined
@@ -53,10 +69,22 @@ export function createUniworkSendGate(): UniworkSendGate {
     onSendBlockedChange: (next) => {
       composerBlocked = next
     },
-    setPanelBlocked: (next) => {
+    setPanelBlocked: (next, subject) => {
       panelBlocked = next
+      shown = subject
       // acknowledged before the panel opened: nothing left to announce
       if (!next && !composerBlocked) pendingRefusal = false
+    },
+    permit: () => {
+      const given = shown
+      return () => {
+        if (!given || !shown) return 'same'
+        const { account, org, path } = shown
+        if (given.account && account !== given.account) return account ? 'stranger' : 'changed'
+        // an organization is empty while it is asked again, which is not another one
+        if (given.org && org && org !== given.org) return 'changed'
+        return given.path && path !== given.path ? 'changed' : 'same'
+      }
     },
     setPanelOpen: (open, onExpand) => {
       panelOpen = open

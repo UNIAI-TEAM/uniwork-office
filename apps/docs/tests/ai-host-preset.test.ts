@@ -220,6 +220,8 @@ describe('docs AI panel: one question per preset', () => {
     document.body.appendChild(container)
     root = createRoot(container)
     const handed = { current: handedQuestions() }
+    // App keeps one object for one question
+    const preset = { text: JOB, nonce: 7, autoRun: true }
     const render = (key: number) =>
       act(() =>
         root!.render(
@@ -229,7 +231,7 @@ describe('docs AI panel: one question per preset', () => {
             blocks: [],
             settings,
             open: true,
-            preset: { text: JOB, nonce: 7, autoRun: true },
+            preset,
             handed,
           } as never),
         ),

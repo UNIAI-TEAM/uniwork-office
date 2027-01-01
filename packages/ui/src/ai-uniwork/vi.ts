@@ -12,6 +12,7 @@ export const vi = {
   // S8 disclosure
   aiUniworkDisclosure:
     'Mind đọc nội dung đang mở trong tài liệu này, kể cả phần chưa lưu, và gửi tới UniWork cùng nhà cung cấp mô hình để trả lời. Mỗi lượt dùng tín dụng AI của {org}. Mind không tự lưu: bạn xem lại rồi bấm Lưu.',
+  aiUniworkItsOrg: 'tổ chức của tài liệu',
   aiUniworkDisclosureLabel: 'Nội dung gửi tới Mind',
   aiUniworkDisclosureShort:
     'Gửi nội dung đang mở (kể cả chưa lưu) tới UniWork · tín dụng của {org}',

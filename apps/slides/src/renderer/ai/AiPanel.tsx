@@ -21,6 +21,7 @@ import {
   useUniworkNotice,
   belowDraft,
   useHandedQuestion,
+  useUniworkSendGate,
   type HandedQuestions,
   UniworkDisclosureShort,
   useOverlayDock,
@@ -222,10 +223,8 @@ interface AiPanelProps {
     /** a web host's job: it runs only while the panel is on UniWork AI (read when it would run) */
     uniworkOnly?: boolean
   } | null
-  /** kept by App, so a remounted panel (a new deck) never takes a preset twice */
+  /** App's line of handed-over questions; this panel only says when each is run */
   handed?: { current: HandedQuestions<NonNullable<AiPanelProps['preset']>> }
-  /** changes when the window shows another deck */
-  documentKey?: number
   /** false shows only the collapsed rail; the component stays mounted so panel state survives */
   open?: boolean
   /** the dock is hidden by the frame (slideshow / presenter view): it is not an active dialog, whatever `open` says */
@@ -328,7 +327,6 @@ export function AiPanel({
   settings,
   preset,
   handed,
-  documentKey,
   open = true,
   dockHidden = false,
   onExpand,
@@ -1518,7 +1516,6 @@ export function AiPanel({
     question: preset,
     store: handed,
     notice,
-    document: { path: currentFilePath, instance: documentKey },
     take: (preset, { held, mayRun }) => {
       // Files from the start screen leave with the preset; the box keeps its own.
       const files = preset.attachments?.length ? preset.attachments : undefined
@@ -1687,6 +1684,7 @@ export function AiPanel({
     lastAttachmentsRef.current = sentAtts
     // words typed and not sent stay "edited": Ctrl+Z in the box must keep undoing them
     const typedSince = !!inputRef.current && clearSentText(inBox)(inputRef.current.value) !== ''
+    const permit = permitGate.permit()
     if ((opts?.boxFiles && !typedSince) || !input) inputEditedSinceRunRef.current = false
     instructionRef.current = instruction
     lastInstructionRef.current = instruction
@@ -1747,6 +1745,23 @@ export function AiPanel({
           setBusy(false)
           return
         }
+        // the organization or the file changed since Send: no run, and the words go back
+        const given = permit()
+        if (given !== 'same') {
+          await finishHistoryBatch()
+          runStartingRef.current = false
+          setChat((prev) => prev.slice(0, -2))
+          setBusy(false)
+          if (given === 'stranger') return
+          opts?.prepared?.restore()
+          setInput((draft) => belowDraft(draft, instruction))
+          if (sentAtts.length > 0)
+            setAttachments((prev) => [
+              ...prev,
+              ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
+            ])
+          return
+        }
         // Keep the starting guard through every awaited preparation stage.
         runStartingRef.current = false
         loop.run(opts?.prepared?.instruction ?? instruction, images)
@@ -1777,6 +1792,7 @@ export function AiPanel({
         resolve(false)
         return
       }
+      const permit = permitGate.permit()
       runStartingRef.current = true
       instructionRef.current = instruction
       lastInstructionRef.current = instruction
@@ -1803,6 +1819,15 @@ export function AiPanel({
           runStartingRef.current = false
           if (!mountedRef.current) {
             await finishHistoryBatch()
+            resolve(false)
+            return
+          }
+          // changed since the page was sent: no run, and it stays in the queue
+          if (permit() !== 'same') {
+            queueRunResolverRef.current = null
+            await finishHistoryBatch()
+            setChat((prev) => prev.slice(0, -1))
+            setBusy(false)
             resolve(false)
             return
           }
@@ -2122,6 +2147,8 @@ export function AiPanel({
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
   const [refusalAnnouncement, setRefusalAnnouncement] = useState('')
   const pendingRefusalRef = useRef(false)
+  /** only its permit: what Send was pressed for, asked again as a run starts */
+  const permitGate = useUniworkSendGate()
   const disclosureRegionRef = useRef<HTMLElement | null>(null)
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
@@ -2129,6 +2156,7 @@ export function AiPanel({
     signedOut: cloudSnapshot ? !cloudSnapshot.signedIn : undefined,
   })
   uniworkSendBlockedRef.current = notice.blocked || composerNoteState !== null
+  permitGate.setPanelBlocked(notice.blocked, notice.subject)
   refuseUniworkSendRef.current = () => {
     if (!uniworkSendBlockedRef.current) return false
     // a composer note alone only keeps Send off (as in the composer); the disclosure also speaks

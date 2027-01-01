@@ -7,8 +7,7 @@ export const UNIWORK_ACK_STORAGE_KEY = 'uniwork.office.ai.disclosure.ack.v1'
  * Stored per account + organization, whatever the file or the place: a person confirms once.
  * Changing account or organization requires re-acknowledgment. An empty account or organization
  * (signed out, or not read yet) has no scope to store under: the ack is held in memory and never
- * stored, so it cannot count for a later one. An account known to have no organization is named
- * `local-org` by the caller.
+ * stored, so it cannot count for a later one.
  */
 export interface UniworkAckKey {
   readonly account: string

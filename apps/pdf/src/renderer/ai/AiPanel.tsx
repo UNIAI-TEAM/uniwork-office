@@ -194,7 +194,7 @@ export function AiPanel({
     /** a web host's job: it runs only while the panel is on UniWork AI (read when it would run) */
     uniworkOnly?: boolean
   } | null
-  /** kept by App, so a panel mounted again keeps a held preset */
+  /** App's line of handed-over questions; this panel only says when each is run */
   handed?: {
     current: HandedQuestions<{
       text: string
@@ -794,6 +794,7 @@ export function AiPanel({
     if (needModelHint !== null || !instruction || !loop || loop.busy) return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
+    const permit = uniworkGate.permit()
     const scope = retryScope !== undefined ? (retryScope ?? undefined) : selectionScopeQuote()
     // a retried "Selection only" message whose selection is gone must not go out with the whole
     // document instead
@@ -842,6 +843,16 @@ export function AiPanel({
           setPrompt((current) => current || instruction)
           patchLast({ streaming: false, text: t('aiScopeOnlyGone'), isError: true })
           setBusy(false)
+          return
+        }
+        // the organization or the file changed since Send: no run, and the words go back
+        const given = permit()
+        if (given !== 'same') {
+          setChat((prev) => prev.slice(0, -2))
+          setBusy(false)
+          if (given === 'stranger') return
+          prepared?.restore()
+          setPrompt((draft) => belowDraft(draft, instruction))
           return
         }
         scopedRunRef.current = scope?.only === true
@@ -903,7 +914,6 @@ export function AiPanel({
     question: preset,
     store: handed,
     notice,
-    document: { path: filePath },
     take: (preset, { held, mayRun }) => {
       // a preset that does not run waits in the composer, word for word (below a draft if it was
       // held), and takes focus there unless a refusal moved it to the UniWork AI disclosure
@@ -961,7 +971,7 @@ export function AiPanel({
   })
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
-  uniworkGate.setPanelBlocked(notice.blocked)
+  uniworkGate.setPanelBlocked(notice.blocked, notice.subject)
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(open, onExpand)
   useEffect(() => {

@@ -322,10 +322,8 @@ interface AiPanelProps {
     /** a web host's job: it runs only while the panel is on UniWork AI (read when it would run) */
     uniworkOnly?: boolean
   } | null
-  /** kept by App, so a remounted panel (a new document key) never takes a preset twice */
+  /** App's line of handed-over questions; this panel only says when each is run */
   handed?: { current: HandedQuestions<NonNullable<AiPanelProps['preset']>> }
-  /** changes when the window shows another document */
-  documentKey?: number
   /** false shows only the collapsed rail; the component stays mounted so panel state survives */
   open?: boolean
   /** the dock is hidden by the frame (Read Mode): it is not an active dialog, whatever `open` says */
@@ -389,7 +387,6 @@ export function AiPanel({
   numIdFallback,
   preset,
   handed,
-  documentKey,
   open = true,
   dockHidden = false,
   hideRail = false,
@@ -1126,7 +1123,6 @@ export function AiPanel({
     question: preset,
     store: handed,
     notice,
-    document: { path: filePath, instance: documentKey },
     take: (preset, { held, mayRun }) => {
       // a preset that does not run waits in the composer, word for word (below a draft if it was
       // held); the composer takes focus once the chat pane shows, unless a refusal moved it to the
@@ -1299,6 +1295,7 @@ export function AiPanel({
       return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
+    const permit = uniworkGate.permit()
     runSkillsRef.current = prepared ?? null
     if (boxFiles) setInput(clearSentText(instruction))
     // A send from the box consumes the composer attachments: they ride along (echoed on the
@@ -1388,6 +1385,22 @@ export function AiPanel({
             ),
           )
           setBusy(false)
+          return
+        }
+        // the organization or the file changed since Send: no run, and the words go back
+        const given = permit()
+        if (given !== 'same') {
+          setChat((prev) => prev.slice(0, -2))
+          setBusy(false)
+          if (given === 'stranger') return
+          prepared?.restore()
+          if (instruction !== DOCS_CONTINUE_INSTRUCTION)
+            setInput((draft) => belowDraft(draft, instruction))
+          if (sentAtts.length > 0)
+            setAttachments((prev) => [
+              ...prev,
+              ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
+            ])
           return
         }
         // read by the docs skill as the run builds its context, from the same selection
@@ -1661,7 +1674,7 @@ export function AiPanel({
   })
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
-  uniworkGate.setPanelBlocked(notice.blocked)
+  uniworkGate.setPanelBlocked(notice.blocked, notice.subject)
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(open, onExpand)
   useEffect(() => {

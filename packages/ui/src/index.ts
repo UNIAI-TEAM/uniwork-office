@@ -10,6 +10,8 @@ export { useUniworkCloudStatus } from './use-uniwork-cloud-status'
 export {
   belowDraft,
   handedQuestions,
+  useHandedFor,
+  useHandedLine,
   useHandedQuestion,
   type HandedDocument,
   type HandedQuestions,
@@ -254,7 +256,8 @@ export {
   UNIWORK_NOTICE_WAIT_MS,
   uniworkNotice,
   type UniworkBindingApi,
-  type UniworkIdentity,
+  type UniworkDocumentOrg,
+  type UniworkSubject,
   type UniworkNotice,
   type UniworkNoticeFacts,
   type UniworkNoticeStatus,

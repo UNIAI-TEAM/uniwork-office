@@ -22,13 +22,18 @@ export {
   useUniworkBinding,
   useUniworkNotice,
   type UniworkBindingApi,
-  type UniworkIdentity,
   type UniworkNotice,
   type UniworkNoticeFacts,
   type UniworkNoticeStatus,
+  type UniworkDocumentOrg,
+  type UniworkSubject,
 } from './notice'
 
 export type UniworkDisclosureVariant = 'document' | 'local'
+
+/** `null`: a document of another organization whose name is not known; no name is borrowed */
+const cardOrgName = (orgName: string | null | undefined, lang: Lang): string =>
+  orgName === null ? aiUniworkText(lang, 'aiUniworkItsOrg') : orgName?.trim() || 'UniWork'
 
 /** Resolves the localized body text for a `ComposerNote` */
 export function resolveComposerNoteText(note: ComposerNote, lang: Lang = 'vi'): string {
@@ -122,7 +127,7 @@ export interface UniworkDisclosureProps {
   /** Explicit override for whether acknowledgment is still required */
   readonly needsAck?: boolean | undefined
   /** Organization display name for the `{org}` slot */
-  readonly orgName?: string | undefined
+  readonly orgName?: string | null | undefined
   /** `'document'` (default) or `'local'` (`aiUniworkLocalFile` + G05BE-6 restart notice) */
   readonly variant?: UniworkDisclosureVariant | undefined
   /** UI language (default `'vi'`) */
@@ -164,7 +169,7 @@ export function UniworkDisclosure({
   const shouldShow = needsAck ?? (ackKey ? !acked : true)
   const [localLiveText, setLocalLiveText] = useState('')
 
-  const org = orgName?.trim() || 'UniWork'
+  const org = cardOrgName(orgName, lang)
   const primaryText =
     variant === 'local'
       ? aiUniworkText(lang, 'aiUniworkLocalFile', { org })
@@ -244,7 +249,7 @@ export function UniworkDisclosure({
 
 export interface UniworkDisclosureShortProps {
   /** Organization display name for the `{org}` slot */
-  readonly orgName?: string | undefined
+  readonly orgName?: string | null | undefined
   /** `'document'` (default) or `'local'` (includes G05BE-6 local-file conversation restart notice) */
   readonly variant?: UniworkDisclosureVariant | undefined
   /** UI language (default `'vi'`) */
@@ -268,7 +273,7 @@ export function UniworkDisclosureShort({
   variant = 'document',
   lang = 'vi',
 }: UniworkDisclosureShortProps): React.JSX.Element {
-  const org = orgName?.trim() || 'UniWork'
+  const org = cardOrgName(orgName, lang)
   const shortText = aiUniworkText(lang, 'aiUniworkDisclosureShort', { org })
   const restartText = variant === 'local' ? aiUniworkText(lang, 'aiUniworkLocalFileRestart') : ''
   // an organization name can end the line with its own
@@ -292,7 +297,7 @@ export interface AiComposerUniworkDisclosureConfig {
    */
   readonly waiting?: boolean | undefined
   /** Organization display name for `{org}` */
-  readonly orgName?: string | undefined
+  readonly orgName?: string | null | undefined
   /** `'document'` (default) or `'local'` (`aiUniworkLocalFile` + G05BE-6 restart notice) */
   readonly variant?: UniworkDisclosureVariant | undefined
   /** DOM id of an externally rendered `<UniworkDisclosure>` sentence element */

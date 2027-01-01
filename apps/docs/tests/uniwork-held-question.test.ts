@@ -19,6 +19,13 @@ vi.mock('@genoffice/agent-core', async (orig) =>
   (await import('../../../packages/ui/tests/helpers/fake-agent-loop')).fakeAgentCore(await orig()),
 )
 
+// the run waits for a document still streaming in: held here as the world says
+const opening = vi.hoisted(() => ({ wait: (): Promise<void> => Promise.resolve() }))
+vi.mock('../src/renderer/phased-content', async (orig) => ({
+  ...(await orig<typeof import('../src/renderer/phased-content')>()),
+  waitForFullContent: () => opening.wait(),
+}))
+
 beforeAll(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   setModuleLang('en')
@@ -63,6 +70,7 @@ async function opened(name: string, text: string) {
 
 describe('a question handed over to Docs before the notice knows', () => {
   heldQuestionScenarios(async (world) => {
+    opening.wait = () => world.preRun(undefined)
     let fire: (preset: { text: string; autoRun: boolean }) => void
     let open: (result: unknown) => void
     const first = await opened('A.docx', 'Price list')
@@ -109,6 +117,13 @@ describe('a question handed over to Docs before the notice knows', () => {
     return {
       fire: async (text) => {
         await act(async () => fire({ text, autoRun: true }))
+        await heldSettle()
+      },
+      fireTogether: async (first, second) => {
+        await act(async () => {
+          fire({ text: first, autoRun: true })
+          fire({ text: second, autoRun: true })
+        })
         await heldSettle()
       },
       openOther: async () => {

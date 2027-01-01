@@ -58,7 +58,8 @@ import {
   useImageGenerationOffered,
   useAiSidebarEnabled,
   useAccountCut,
-  handedQuestions,
+  useHandedFor,
+  useHandedLine,
 } from '@genoffice/ui'
 import {
   commentAnchors,
@@ -1550,7 +1551,7 @@ export function App() {
   )
   // tab closed but this renderer kept alive (shell freeze workaround): go inert
   const [tornDown, setTornDown] = useState(false)
-  const [aiPreset, setAiPreset] = useState<{
+  const [aiPreset, setAiPreset, aiHanded] = useHandedLine<{
     text: string
     nonce: number
     autoRun?: boolean
@@ -1558,9 +1559,8 @@ export function App() {
     displayText?: string
     /** a web host's job (`ai.start`): it runs only while the panel is on UniWork AI */
     uniworkOnly?: boolean
-  } | null>(null)
-  // kept here: the panel is mounted again for another document, and never takes a preset twice
-  const aiHanded = useRef(handedQuestions<NonNullable<typeof aiPreset>>())
+  }>()
+  useHandedFor(aiHanded, { path: doc?.filePath, instance: doc ? aiPanelKey : undefined })
   // selection-scoped AI edit queue (anchors live as editor decorations)
   const [editQueue, setEditQueue] = useState<DocsEditQueueItem[]>([])
   const editQueueRef = useRef(editQueue)
@@ -9954,7 +9954,6 @@ export function App() {
               }
               preset={aiPreset}
               handed={aiHanded}
-              documentKey={aiPanelKey}
               open={showAi}
               dockHidden={readMode}
               hideRail={!aiSidebarEnabled}

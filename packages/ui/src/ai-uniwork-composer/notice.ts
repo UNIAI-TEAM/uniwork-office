@@ -1,6 +1,8 @@
 // The Mind notice, one rule for the six editors. The words follow where the question goes: bound to
-// UniWork, or not; never the path alone. The confirmation is kept for account and organization. Until
-// account, organization and binding are known, Send waits, but not for good.
+// UniWork, or not; never the path alone. A question about a UniWork document goes to the document's
+// organization, so that is the one named and confirmed; any other goes to the selected one. The
+// confirmation is kept for account and organization. Until account, organization and binding are
+// known, Send waits, but not for good.
 import { useEffect, useRef, useState } from 'react'
 import { useUniworkCloudStatus } from '../use-uniwork-cloud-status'
 import { useUniworkDisclosureAck, type UniworkAckKey } from './ack-store'
@@ -9,14 +11,18 @@ import type { UniworkDisclosureVariant } from './index'
 /** how long Send waits for an answer that does not come */
 export const UNIWORK_NOTICE_WAIT_MS = 10_000
 
+export interface UniworkDocumentOrg {
+  readonly id: string
+  /** where the editor knows it */
+  readonly name?: string | undefined
+}
+
 /** what the notice reads of the cloud status snapshot */
 export interface UniworkNoticeStatus {
   readonly signedIn: boolean
   readonly accountId?: string | null | undefined
   readonly orgId?: string | null | undefined
   readonly orgName?: string | null | undefined
-  /** the account was read and belongs to no organization (never just "not read yet") */
-  readonly noOrganization?: boolean | undefined
   readonly identityUnavailable?: boolean | undefined
 }
 
@@ -25,24 +31,30 @@ export interface UniworkNoticeFacts {
   readonly status: UniworkNoticeStatus | null | undefined
   /** is the open file a UniWork document; `null`: not answered yet */
   readonly bound: boolean | null
+  /**
+   * The organization of a UniWork document where the editor names it (`id: ''`: it did not).
+   * Absent: the question goes to the selected one (a file on this computer, a web frame)
+   */
+  readonly documentOrg?: UniworkDocumentOrg | undefined
   /** the wait is over: show what is known and let the person confirm */
   readonly waitedTooLong: boolean
 }
 
-export function uniworkNotice({ status, bound, waitedTooLong }: UniworkNoticeFacts): {
+export function uniworkNotice({ status, bound, documentOrg, waitedTooLong }: UniworkNoticeFacts): {
   readonly ackKey: UniworkAckKey
   readonly variant: UniworkDisclosureVariant
-  readonly orgName: string | undefined
+  /** `null`: the organization is not the selected one and its name is not known */
+  readonly orgName: string | null | undefined
   readonly waiting: boolean
   /** account, organization and binding are all known */
   readonly known: boolean
 } {
   const named = status?.identityUnavailable !== true
   const account = named ? (status?.accountId?.trim() ?? '') : ''
-  // `local-org` only for an account known to have no organization
-  const org = named
-    ? status?.orgId?.trim() || (account && status?.noOrganization ? 'local-org' : '')
-    : ''
+  const selected = named ? (status?.orgId?.trim() ?? '') : ''
+  // an unknown binding leaves the target unknown too
+  const org = !named || bound === null ? '' : documentOrg ? documentOrg.id.trim() : selected
+  const elsewhere = named && status?.signedIn === true && (org === '' || org !== selected)
   // nothing to wait for: signed out, no bridge, or a host that cannot name them
   const identityKnown =
     status === undefined ||
@@ -52,17 +64,17 @@ export function uniworkNotice({ status, bound, waitedTooLong }: UniworkNoticeFac
     ackKey: { account, org },
     // an unknown binding claims no location
     variant: bound === false ? 'local' : 'document',
-    orgName: status?.orgName ?? undefined,
+    orgName: elsewhere ? documentOrg?.name?.trim() || null : (status?.orgName ?? undefined),
     waiting: !waitedTooLong && !known,
     known,
   }
 }
 
-/** who the panel answers for; a field is absent while it is not known */
-export interface UniworkIdentity {
-  readonly signedIn: boolean | undefined
-  readonly account: string | undefined
-  readonly org: string | undefined
+/** what a permission to send is given for; a field is empty while it is not known */
+export interface UniworkSubject {
+  readonly account: string
+  readonly org: string
+  readonly path: string
 }
 
 export interface UniworkNotice<S extends UniworkNoticeStatus = UniworkNoticeStatus> {
@@ -71,11 +83,11 @@ export interface UniworkNotice<S extends UniworkNoticeStatus = UniworkNoticeStat
   readonly disclosure: {
     readonly ackKey: UniworkAckKey
     readonly variant: UniworkDisclosureVariant
-    readonly orgName: string | undefined
+    readonly orgName: string | null | undefined
     readonly waiting: boolean
   }
   readonly known: boolean
-  readonly who: UniworkIdentity
+  readonly subject: UniworkSubject
   /** Send is held: still waiting, or not confirmed */
   readonly blocked: boolean
   /** there is a card to confirm */
@@ -92,12 +104,14 @@ export function useUniworkNotice<S extends UniworkNoticeStatus = UniworkNoticeSt
   refresh?: unknown,
 ): UniworkNotice<S> {
   const snapshot = useUniworkCloudStatus<S>(refresh)
-  const bound = useUniworkBinding(api, path)
+  const binding = useBindingAnswer(api, path)
+  const bound = binding?.bound ?? null
+  const documentOrg = binding?.documentOrg
   const hasBridge =
     typeof window !== 'undefined' &&
     Boolean((window as { uniworkCloudStatus?: unknown }).uniworkCloudStatus)
   const status = snapshot ?? (hasBridge ? null : undefined)
-  const pending = uniworkNotice({ status, bound, waitedTooLong: false }).waiting
+  const pending = uniworkNotice({ status, bound, documentOrg, waitedTooLong: false }).waiting
   const subject = path ?? ''
   const [gaveUpFor, setGaveUpFor] = useState<string | null>(null)
   useEffect(() => {
@@ -109,6 +123,7 @@ export function useUniworkNotice<S extends UniworkNoticeStatus = UniworkNoticeSt
   const { ackKey, variant, orgName, waiting, known } = uniworkNotice({
     status,
     bound,
+    documentOrg,
     waitedTooLong: gaveUpFor === subject,
   })
   const { acked } = useUniworkDisclosureAck(ackKey)
@@ -116,11 +131,7 @@ export function useUniworkNotice<S extends UniworkNoticeStatus = UniworkNoticeSt
     status: snapshot,
     disclosure: { ackKey, variant, orgName, waiting },
     known,
-    who: {
-      signedIn: status?.signedIn,
-      account: ackKey.account || undefined,
-      org: ackKey.org || undefined,
-    },
+    subject: { account: ackKey.account, org: ackKey.org, path: path ?? '' },
     blocked: waiting || !acked,
     needsAck: !waiting && !acked,
   }
@@ -129,7 +140,15 @@ export function useUniworkNotice<S extends UniworkNoticeStatus = UniworkNoticeSt
 /** what the notice asks an editor's preload about the open file */
 export interface UniworkBindingApi {
   readonly capabilities?: { readonly platform?: string | undefined } | undefined
-  uniworkState?(path: string): Promise<{ readonly bound: boolean } | null | undefined>
+  uniworkState?(path: string): Promise<
+    | {
+        readonly bound: boolean
+        readonly orgId?: string | undefined
+        readonly orgName?: string | undefined
+      }
+    | null
+    | undefined
+  >
   onUniworkStateChanged?(cb: (path: string) => void): (() => void) | void
 }
 
@@ -144,9 +163,34 @@ export function useUniworkBinding(
   api: UniworkBindingApi | null | undefined,
   path: string | null | undefined,
 ): boolean | null {
+  return useBindingAnswer(api, path)?.bound ?? null
+}
+
+interface UniworkBinding {
+  readonly bound: boolean
+  readonly documentOrg?: UniworkDocumentOrg | undefined
+}
+
+const ELSEWHERE_NOT: UniworkBinding = { bound: false }
+const WEB_FRAME: UniworkBinding = { bound: true }
+
+function readBinding(
+  state: Awaited<ReturnType<NonNullable<UniworkBindingApi['uniworkState']>>>,
+): UniworkBinding | null {
+  if (typeof state?.bound !== 'boolean') return null
+  if (!state.bound) return ELSEWHERE_NOT
+  return { bound: true, documentOrg: { id: state.orgId ?? '', name: state.orgName } }
+}
+
+function useBindingAnswer(
+  api: UniworkBindingApi | null | undefined,
+  path: string | null | undefined,
+): UniworkBinding | null {
   const web = api?.capabilities?.platform === 'web'
   const askable = !web && Boolean(path) && Boolean(api?.uniworkState)
-  const [answer, setAnswer] = useState<{ path: string; bound: boolean | null } | null>(null)
+  const [answer, setAnswer] = useState<{ path: string; binding: UniworkBinding | null } | null>(
+    null,
+  )
   // forgotten in this very render: going back to a path asks again
   if (answer && answer.path !== path) setAnswer(null)
   const apiRef = useRef(api)
@@ -157,13 +201,13 @@ export function useUniworkBinding(
     let latest = 0
     const ask = (): void => {
       const mine = ++latest
-      const take = (bound: boolean | null): void => {
-        if (live && mine === latest) setAnswer({ path: path!, bound })
+      const take = (binding: UniworkBinding | null): void => {
+        if (live && mine === latest) setAnswer({ path: path!, binding })
       }
       void Promise.resolve()
         .then(() => apiRef.current?.uniworkState?.(path!))
         .then(
-          (state) => take(typeof state?.bound === 'boolean' ? state.bound : null),
+          (state) => take(readBinding(state)),
           () => take(null),
         )
     }
@@ -174,7 +218,7 @@ export function useUniworkBinding(
       if (typeof off === 'function') off()
     }
   }, [askable, path])
-  if (web) return true
-  if (!askable) return false
-  return answer && answer.path === path ? answer.bound : null
+  if (web) return WEB_FRAME
+  if (!askable) return ELSEWHERE_NOT
+  return answer && answer.path === path ? answer.binding : null
 }

@@ -48,7 +48,7 @@ describe('a question handed over to HTML before the notice knows', () => {
       consumePending: async () => '/home/u/a.html',
       readFile: async () => PAGE,
       getPreviewInfo: async () => ({ url: 'about:blank' }),
-      getAiSettings: async () => ({ provider: 'uniwork', providers: {} }),
+      getAiSettings: () => world.preRun({ provider: 'uniwork', providers: {} }),
       uniworkState: world.uniworkState,
       consumeAiPreset: async () => null,
       onAiPreset: (handler: typeof fire) => {
@@ -78,6 +78,13 @@ describe('a question handed over to HTML before the notice knows', () => {
     return {
       fire: async (text) => {
         await act(async () => fire({ text, autoRun: true }))
+        await heldSettle()
+      },
+      fireTogether: async (first, second) => {
+        await act(async () => {
+          fire({ text: first, autoRun: true })
+          fire({ text: second, autoRun: true })
+        })
         await heldSettle()
       },
       openOther: async () => {

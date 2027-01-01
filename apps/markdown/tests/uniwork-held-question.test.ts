@@ -38,7 +38,7 @@ describe('a question handed over to Markdown before the notice knows', () => {
       consumePending: async () => '/home/u/a.md',
       readFile: async () => 'Hello world\n',
       getAutoSaveDefault: async () => ({ on: false, updatedAt: 1 }),
-      getAiSettings: async () => ({ provider: 'uniwork', providers: {} }),
+      getAiSettings: () => world.preRun({ provider: 'uniwork', providers: {} }),
       uniworkState: world.uniworkState,
       onAiPreset: (handler: typeof fire) => {
         fire = handler
@@ -67,6 +67,13 @@ describe('a question handed over to Markdown before the notice knows', () => {
     return {
       fire: async (text) => {
         await act(async () => fire({ text, autoRun: true }))
+        await heldSettle()
+      },
+      fireTogether: async (first, second) => {
+        await act(async () => {
+          fire({ text: first, autoRun: true })
+          fire({ text: second, autoRun: true })
+        })
         await heldSettle()
       },
       openOther: async () => {

@@ -126,6 +126,9 @@ import {
   clearSentText,
   withoutSentFiles,
   useAccountCut,
+  useHandedLine,
+  useUniworkSendGate,
+  belowDraft,
 } from '@genoffice/ui'
 
 import {
@@ -892,7 +895,7 @@ export function App({
     }
   }
   const [prompt, setPrompt] = useState('')
-  const [aiPreset, setAiPreset] = useState<{
+  const [aiPreset, setAiPreset, aiHanded] = useHandedLine<{
     text: string
     nonce: number
     autoRun?: boolean
@@ -900,7 +903,7 @@ export function App({
     displayText?: string
     /** a web host's job (`ai.start`): it runs only while the panel is on UniWork AI */
     uniworkOnly?: boolean
-  } | null>(null)
+  }>()
   const [preview, setPreview] = useState<ChangePlan | null>(null)
   const [_revision, setRevision] = useState(0)
   const [workbookFile, setWorkbookFile] = useState<WorkbookFile | null>(null)
@@ -1157,8 +1160,13 @@ export function App({
   /// only a range the user deliberately dragged or shift-selected does.
   const [aiScope, setAiScope] = useState<FrozenSelection | null>(null)
   const [aiSelectionAskAnchor, setAiSelectionAskAnchor] = useState<SelectionAskAnchor | null>(null)
+  // the panel tells it what it shows; a run asks it once more before the loop starts
+  const uniworkSendGate = useUniworkSendGate()
   // another account signed in: the box about the selection goes with the words in it
-  useAccountCut(() => setAiSelectionAskAnchor(null))
+  useAccountCut(() => {
+    setAiSelectionAskAnchor(null)
+    setAiPreset(null)
+  })
   const selectionDragRef = useRef<{
     start: Point
     initialRangeKey: string | null
@@ -2412,6 +2420,7 @@ export function App({
   ): void {
     const loop = agentLoopRef.current
     if (!instruction.trim() || !loop || loop.busy || runStartingRef.current) return
+    const permit = uniworkSendGate.permit()
     // Freeze the selection scope for the whole run: users go on clicking around
     // while the AI works, so a live read would retarget "this column" mid-run.
     // Released in onDone/onError, which own the rest of the run teardown.
@@ -2429,9 +2438,23 @@ export function App({
       generation: chatGenerationRef,
       lock: runStartingRef,
       load: () => collectImageAttachments(sentAttachments),
-      wanted: () => !prepared || prepared.isCurrent(),
+      wanted: () => (!prepared || prepared.isCurrent()) && permit() === 'same',
       go: (images) => void loop.run(prepared?.instruction ?? instruction, images),
-      drop: () => setAiBusy(false),
+      drop: () => {
+        setAiBusy(false)
+        const given = permit()
+        if (given === 'same') return
+        // the organization or the file changed since Send: no run, and the words go back
+        setChat((previous) => previous.slice(0, -2))
+        if (given === 'stranger') return
+        prepared?.restore()
+        setPrompt((draft) => belowDraft(draft, instruction))
+        if (sentAttachments.length > 0)
+          setAttachments((previous) => [
+            ...previous,
+            ...sentAttachments.filter((a) => !previous.some((p) => p.path === a.path)),
+          ])
+      },
     })
   }
 
@@ -7101,6 +7124,8 @@ export function App({
           : {})}
         prompt={prompt}
         aiPreset={aiPreset}
+        handed={aiHanded}
+        sendGate={uniworkSendGate}
         handedDocument={{ instance: workbookFile?.sessionId, path: workbookFile?.path }}
         preview={preview}
         sheetHasContent={sheetHasContent}

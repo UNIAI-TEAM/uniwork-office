@@ -17,6 +17,8 @@ interface Status {
 /** the shell as one panel sees it: the signed-in identity, and whether the open file is UniWork's */
 export function noticeWorld() {
   let bound = false
+  /** the organization of the open UniWork document, as the shell names it */
+  let documentOrg = { orgId: 'org-1', orgName: 'Org One' }
   let status: Status = {
     state: 'ready',
     signedIn: true,
@@ -43,7 +45,7 @@ export function noticeWorld() {
   }
   const members: Record<string, unknown> = {
     capabilities: {},
-    uniworkState: async () => ({ bound, readOnly: false }),
+    uniworkState: async () => ({ bound, readOnly: false, ...(bound ? documentOrg : {}) }),
     onUniworkStateChanged: (cb: (path: string) => void) => {
       pings.add(cb)
       return () => pings.delete(cb)
@@ -70,8 +72,9 @@ export function noticeWorld() {
       heldPulls = null
       pulls.forEach((answer) => answer())
     },
-    setBound(next: boolean) {
+    setBound(next: boolean, org = { orgId: 'org-1', orgName: 'Org One' }) {
       bound = next
+      documentOrg = org
     },
     ping(path: string) {
       pings.forEach((cb) => cb(path))
@@ -160,7 +163,18 @@ export async function noticeJourney(
 
   act(() => world.signIn('acct-1', 'org-2'))
   await settle()
-  expect(seen(container), 'another organization').toEqual({ card: 'document', line: null })
+  expect(seen(container), 'another organization selected: the document keeps its own').toEqual({
+    card: null,
+    line: 'document',
+  })
+
+  world.setBound(true, { orgId: 'org-3', orgName: 'Org Three' })
+  await open('/uniwork/c.file')
+  expect(seen(container), 'a document of another organization').toEqual({
+    card: 'document',
+    line: null,
+  })
+  expect(container.querySelector('.ai-uniwork-disclosure')!.textContent).toContain('Org Three')
   await confirm()
 
   act(() => world.signIn('acct-2', 'org-2'))

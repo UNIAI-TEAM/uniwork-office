@@ -5,7 +5,8 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { defaultAiSettings } from '@genoffice/ai-provider'
-import { AiChatPanel, type AiChatMessage } from '../src/renderer/ai/AiChatPanel'
+import type { AiChatMessage } from '../src/renderer/ai/AiChatPanel'
+import { NoticedChatPanel } from './helpers/noticed-chat-panel'
 import type { Lang } from '@genoffice/i18n'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 
@@ -66,7 +67,7 @@ describe('sheets panel: run footprint on the applied message', () => {
         createElement(
           LocaleProvider,
           { initial: lang, children: null },
-          createElement(AiChatPanel, {
+          createElement(NoticedChatPanel, {
             isOpen: true,
             hasContent: true,
             chat: [user, last],

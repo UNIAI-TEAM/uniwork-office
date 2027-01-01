@@ -34,9 +34,9 @@ import {
   uniworkErrorForEntry,
   useChatRunQueue,
   useDropOnAccountChange,
-  useUniworkNotice,
   UniworkDisclosureShort,
   useUniworkSendGate,
+  type UniworkNotice,
   type UniworkSendGate,
 } from '@genoffice/ui'
 import {
@@ -206,10 +206,13 @@ export function AiChatPanel({
   onCollapse,
   clarify = null,
   askUniBindingKey,
+  notice,
 }: {
   readonly isOpen: boolean
   /** names the open file: attached skills are dropped when it changes, a save to UniWork included */
   readonly askUniBindingKey?: string
+  /** the window's Mind notice: what the card says and whether Send is held */
+  readonly notice: UniworkNotice<UniworkCloudStatusSnapshot>
   /** true suppresses even the collapsed rail (the "show the AI sidebar" setting is off) */
   readonly hideRail?: boolean
   /** the workbook has cells with content — empty workbooks get "build me a sheet" copy instead */
@@ -422,7 +425,6 @@ export function AiChatPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
-  const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.desktopApi, askUniBindingKey)
   const cloudSnapshot = notice.status
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
   const composerNoteState = composerNoteFor({
@@ -431,7 +433,7 @@ export function AiChatPanel({
     signedOut: cloudSnapshot ? !cloudSnapshot.signedIn : undefined,
   })
   // the gate must not depend on the composer being mounted (collapsed rail)
-  uniworkGate.setPanelBlocked(notice.blocked)
+  uniworkGate.setPanelBlocked(notice.blocked, notice.subject)
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(isOpen, onExpand)
   useEffect(() => {

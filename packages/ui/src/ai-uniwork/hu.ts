@@ -10,6 +10,7 @@ export const hu = {
     'Csak olvasható: a Mind válaszolhat, de nem szerkesztheti és nem mentheti a dokumentumot.',
   aiUniworkDisclosure:
     'A Mind a megnyitott dokumentum tartalmát, a nem mentett módosításokkal együtt elküldi a UniWorknek és a modellszolgáltatónak, hogy válaszolhasson. Minden futtatás a(z) {org} AI-kreditjeit használja. A Mind nem ment Ön helyett: ellenőrizze az eredményt, majd válassza a Mentés parancsot.',
+  aiUniworkItsOrg: 'dokumentumhoz tartozó szervezet',
   aiUniworkDisclosureLabel: 'Mit kap meg a Mind?',
   aiUniworkDisclosureShort:
     'A megnyitott tartalom a nem mentett módosításokkal együtt a UniWorkhöz kerül · A(z) {org} kreditjeit használja',

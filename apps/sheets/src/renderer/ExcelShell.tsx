@@ -8,7 +8,9 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type MutableRefObject,
 } from 'react'
+import type { UniworkCloudStatusSnapshot } from '@genoffice/electron-utils/uniwork-cloud-status'
 import {
   Dropdown,
   SHAPE_GALLERY_GROUPS,
@@ -24,9 +26,11 @@ import {
   type AiTokenUsageView,
   belowDraft,
   handedQuestions,
+  useHandedFor,
   useHandedQuestion,
   useUniworkNotice,
   type HandedDocument,
+  type HandedQuestions,
 } from '@genoffice/ui'
 
 import {
@@ -279,7 +283,11 @@ interface ExcelShellProps {
   /// Names the open file for the AI panel: its path and whether it is a UniWork document.
   readonly askUniBindingKey?: string
   /** the workbook the window shows: a held question never goes to another one */
+  /** App's, so that it can ask the panel's permit again as a run starts */
+  readonly sendGate?: UniworkSendGate
   readonly handedDocument?: HandedDocument
+  /** App's line of handed-over questions; without one the shell keeps its own */
+  readonly handed?: MutableRefObject<HandedQuestions<NonNullable<ExcelShellProps['aiPreset']>>>
   readonly prompt: string
   readonly preview: ChangePlan | null
   readonly selectionFormat: SelectionFormat | null
@@ -635,6 +643,8 @@ export function ExcelShell({
   openingWorkbook,
   askUniBindingKey,
   handedDocument,
+  handed,
+  sendGate,
   statusMessage,
   cellMode = 'ready',
   emptyCsvNotice,
@@ -738,7 +748,8 @@ export function ExcelShell({
   onAiPanelOpenRef.current = onAiPanelOpen
   // every AI entry of the shell (panel Send, retry, presets, ribbon runs, the selection ask) goes
   // through this one gate; the AI panel feeds it the UniWork disclosure state
-  const uniworkSendGate = useUniworkSendGate()
+  const ownSendGate = useUniworkSendGate()
+  const uniworkSendGate = sendGate ?? ownSendGate
   const onSend: typeof onSendRaw = (
     instruction,
     attachments,
@@ -756,15 +767,18 @@ export function ExcelShell({
     if (isCopilotOpen) onAiPanelOpenRef.current?.()
   }, [isCopilotOpen])
   // a question handed to the window: held while the notice does not know yet or a workbook opens
-  const handed = useRef(handedQuestions<NonNullable<ExcelShellProps['aiPreset']>>())
-  const notice = useUniworkNotice(window.desktopApi, askUniBindingKey)
+  const ownLine = useRef(handedQuestions<NonNullable<ExcelShellProps['aiPreset']>>())
+  const line = handed ?? ownLine
+  // a file dialog, and its cancel, is a pause: the window still shows the same workbook
+  useHandedFor(line, handedDocument ?? {})
+  // read once here, for the held questions and for the panel with its gate
+  const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.desktopApi, askUniBindingKey)
   const promptRef = useRef(prompt)
   promptRef.current = prompt
   useHandedQuestion({
     question: aiPreset?.text ? aiPreset : null,
-    store: handed,
+    store: line,
     notice,
-    document: openingWorkbook ? {} : (handedDocument ?? {}),
     ready: !openingWorkbook,
     // the panel opens first and tells the gate where it stands
     delayMs: aiPreset?.autoRun === false ? 0 : 120,
@@ -1265,6 +1279,7 @@ export function ExcelShell({
           <AiChatPanel
             isOpen={isCopilotOpen}
             {...(askUniBindingKey !== undefined ? { askUniBindingKey } : {})}
+            notice={notice}
             hideRail={!aiSidebarEnabled}
             hasContent={sheetHasContent}
             chat={chat}

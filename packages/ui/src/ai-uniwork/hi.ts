@@ -12,6 +12,7 @@ export const hi = {
   // S8 disclosure
   aiUniworkDisclosure:
     'Mind इस दस्तावेज़ में खुली सामग्री, बिना सहेजे बदलावों सहित, पढ़ता है और जवाब देने के लिए UniWork और मॉडल प्रदाता को भेजता है। हर रन {org} के AI क्रेडिट इस्तेमाल करता है। Mind आपके लिए कभी नहीं सहेजता: समीक्षा करें, फिर सहेजें दबाएँ।',
+  aiUniworkItsOrg: 'दस्तावेज़ के संगठन',
   aiUniworkDisclosureLabel: 'Mind को क्या मिलता है',
   aiUniworkDisclosureShort: 'खुली सामग्री (बिना सहेजी भी) UniWork को भेजता है · {org} के क्रेडिट',
   aiUniworkLocalFile:

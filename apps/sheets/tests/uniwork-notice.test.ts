@@ -3,7 +3,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { AiChatPanel } from '../src/renderer/ai/AiChatPanel'
+import { NoticedChatPanel } from './helpers/noticed-chat-panel'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 import {
   noticeJourney,
@@ -50,7 +50,7 @@ describe('the Mind notice (sheets)', () => {
         createElement(
           LocaleProvider,
           { initial: 'en', children: null },
-          createElement(AiChatPanel, {
+          createElement(NoticedChatPanel, {
             isOpen: true,
             hasContent: false,
             chat: [],

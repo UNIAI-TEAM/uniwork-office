@@ -25,6 +25,8 @@ export function heldWorld() {
   }
   const statusListeners = new Set<(next: Status) => void>()
   let reads: Array<() => void> | null = []
+  /** what a panel reads between Send and the run, held while not null */
+  let beforeRun: Array<() => void> | null = null
   setUniworkAiAvailable(true)
   const push = async (next: Partial<Status>) => {
     status = { ...status, ...next }
@@ -50,6 +52,21 @@ export function heldWorld() {
     async answer() {
       const waiting = reads ?? []
       reads = null
+      await act(async () => waiting.forEach((read) => read()))
+      await heldSettle()
+    },
+    holdRun() {
+      beforeRun = []
+    },
+    /** an app's test answers one of its pre-run reads through this */
+    preRun<T>(value: T): Promise<T> {
+      return beforeRun
+        ? new Promise<T>((resolve) => beforeRun!.push(() => resolve(value)))
+        : Promise.resolve(value)
+    },
+    async releaseRun() {
+      const waiting = beforeRun ?? []
+      beforeRun = null
       await act(async () => waiting.forEach((read) => read()))
       await heldSettle()
     },
@@ -79,6 +96,8 @@ export async function heldSettle(ms = 60): Promise<void> {
 export interface HeldEditor {
   /** hands a question over, as the shell does */
   fire(text: string): Promise<void>
+  /** two in one go: the panel sees neither before both are there */
+  fireTogether(first: string, second: string): Promise<void>
   /** the window shows another document, `B` */
   openOther(): Promise<void>
   /** what the agent was asked to run, in order */
@@ -91,6 +110,8 @@ export interface HeldEditor {
 
 export function heldQuestionScenarios(
   mount: (world: ReturnType<typeof heldWorld>) => Promise<HeldEditor>,
+  /** false for an editor whose run starts outside what its test mounts */
+  { startsRuns = true }: { startsRuns?: boolean } = {},
 ): void {
   const on = async (
     scenario: (editor: HeldEditor, world: ReturnType<typeof heldWorld>) => Promise<void>,
@@ -144,11 +165,45 @@ export function heldQuestionScenarios(
       nothingHappens(editor)
     }))
 
+  it.runIf(startsRuns)(
+    'does not start when the organization changes between Send and the run',
+    () =>
+      on(async (editor, world) => {
+        await world.answer()
+        world.holdRun()
+        await editor.fire('question one')
+        expect(editor.runs()).toEqual([])
+        await world.organization('org-2')
+        await world.releaseRun()
+        expect(editor.runs()).toEqual([])
+        expect(editor.box()).toBe('question one')
+      }),
+  )
+
+  it.runIf(startsRuns)('starts after a slow read when nothing changed', () =>
+    on(async (editor, world) => {
+      await world.answer()
+      world.holdRun()
+      await editor.fire('question one')
+      await world.releaseRun()
+      expect(editor.runs()).toEqual(['question one'])
+      expect(editor.box()).toBe('')
+    }),
+  )
+
   it('keeps two in order: the first runs, the second waits in the box', () =>
     on(async (editor, world) => {
       await editor.fire('question one')
       await editor.fire('question two')
       await world.answer()
+      expect(editor.runs()).toEqual(['question one'])
+      expect(editor.box()).toBe('question two')
+    }))
+
+  it('keeps two that arrive together, before the panel sees either', () =>
+    on(async (editor, world) => {
+      await world.answer()
+      await editor.fireTogether('question one', 'question two')
       expect(editor.runs()).toEqual(['question one'])
       expect(editor.box()).toBe('question two')
     }))

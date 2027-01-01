@@ -69,13 +69,26 @@ describe('the notice rule', () => {
       { account: 'acct-1', org: '' },
     ],
     [
-      'an account known to have no organization',
-      { status: { signedIn: true, accountId: 'acct-1', orgId: null, noOrganization: true } },
-      'local',
+      'a document of another organization than the one selected',
+      { bound: true, documentOrg: { id: 'org-2', name: 'Org Two' } },
+      'document',
       false,
-      { account: 'acct-1', org: 'local-org' },
+      { account: 'acct-1', org: 'org-2' },
     ],
-    ['the binding not answered yet', { bound: null }, 'document', true, key],
+    [
+      'a document whose organization is not named: not known',
+      { bound: true, documentOrg: { id: '' } },
+      'document',
+      true,
+      { account: 'acct-1', org: '' },
+    ],
+    [
+      'the binding not answered yet: where it goes is not known',
+      { bound: null },
+      'document',
+      true,
+      { account: 'acct-1', org: '' },
+    ],
     [
       'the status that never came',
       { status: null, waitedTooLong: true },
@@ -88,7 +101,7 @@ describe('the notice rule', () => {
       { bound: null, waitedTooLong: true },
       'document',
       false,
-      key,
+      { account: 'acct-1', org: '' },
     ],
     ['signed out', { status: { signedIn: false } }, 'local', false, { account: '', org: '' }],
     [
@@ -110,6 +123,24 @@ describe('the notice rule', () => {
     expect(notice.variant).toBe(variant)
     expect(notice.waiting).toBe(waiting)
     expect(notice.ackKey).toEqual(ackKey)
+  })
+})
+
+describe('the organization the card names', () => {
+  const doc = (documentOrg: { id: string; name?: string }) =>
+    uniworkNotice({ ...known, bound: true, documentOrg }).orgName
+
+  it('is the one the question goes to', () => {
+    expect(uniworkNotice(known).orgName).toBe('Org One')
+    expect(uniworkNotice({ ...known, bound: true }).orgName).toBe('Org One')
+    expect(doc({ id: 'org-2', name: 'Org Two' })).toBe('Org Two')
+    expect(doc({ id: 'org-1' })).toBe('Org One')
+  })
+
+  it('is no name when that organization has none here, never the selected one', () => {
+    expect(doc({ id: 'org-2' })).toBeNull()
+    expect(doc({ id: '' })).toBeNull()
+    expect(uniworkNotice({ ...known, bound: null }).orgName).toBeNull()
   })
 })
 

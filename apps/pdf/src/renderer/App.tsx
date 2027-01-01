@@ -260,7 +260,8 @@ import {
   useAiSidebarEnabled,
   useAccountCut,
   isCommandKey,
-  handedQuestions,
+  useHandedFor,
+  useHandedLine,
 } from '@genoffice/ui'
 import { useI18n } from './i18n/locale'
 import type { StringKey } from './i18n/locale'
@@ -670,16 +671,15 @@ export default function App() {
    * One-shot prompt pushed by the ribbon AI buttons or the web host's job (`ai.start`); the panel
    * auto-runs it (docs preset pattern) once the document is ready. displayText = the bubble's words
    */
-  const [aiPreset, setAiPreset] = useState<{
+  const [aiPreset, setAiPreset, aiHanded] = useHandedLine<{
     text: string
     nonce: number
     autoRun?: boolean
     displayText?: string
     /** a web host's job (`ai.start`): it runs only while the panel is on UniWork AI */
     uniworkOnly?: boolean
-  } | null>(null)
-  // kept here: a panel mounted again never takes a preset twice, and keeps a held one
-  const aiHanded = useRef(handedQuestions<NonNullable<typeof aiPreset>>())
+  }>()
+  useHandedFor(aiHanded, { path: filePath })
   // another account signed in over this tab: the panel starts over, and what this window holds
   // for the first one goes with it
   const accountCut = useAccountCut(() => {

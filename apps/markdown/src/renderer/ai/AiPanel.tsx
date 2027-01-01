@@ -219,7 +219,7 @@ interface Snapshot {
 }
 
 /**
- * Ribbon preset instruction, or the job a web host handed over; a new nonce triggers one auto-send
+ * Ribbon preset instruction, or the job a web host handed over; each new one is sent once
  * (unless autoRun is false). displayText is the bubble when it differs from the sent text
  */
 export interface AiPreset {
@@ -283,7 +283,7 @@ export function AiPanel({
   deps: MarkdownAiDeps
   filePath: string | null
   preset?: AiPreset | null
-  /** kept by App, so a panel mounted again keeps a held preset */
+  /** App's line of handed-over questions; this panel only says when each is run */
   handed?: { current: HandedQuestions<AiPreset> }
   onCollapse: () => void
   /** queued selection-scoped edits (owned by App, which also owns the anchors) */
@@ -987,6 +987,7 @@ export function AiPanel({
     if (needModelHint !== null || !instruction || !loop || loop.busy) return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
+    const permit = uniworkGate.permit()
     const scope = retryOf
       ? retryOf.scope
       : displayText === undefined
@@ -1038,6 +1039,18 @@ export function AiPanel({
         })
         if (s) settingsRef.current = s
         if (!mountedRef.current || (prepared && !prepared.isCurrent())) return
+        // the organization or the file changed since Send: no run, and the words go back
+        const given = permit()
+        if (given !== 'same') {
+          const editor = depsRef.current.getEditor()
+          if (editor) endRunFence(editor)
+          setChat((prev) => prev.slice(0, -2))
+          setBusy(false)
+          if (given === 'stranger') return
+          prepared?.restore()
+          setPrompt((draft) => belowDraft(draft, instruction))
+          return
+        }
         await loop.run(prepared?.instruction ?? instruction)
       } catch (err) {
         if (!mountedRef.current || (prepared && !prepared.isCurrent())) return
@@ -1192,7 +1205,6 @@ export function AiPanel({
     question: preset,
     store: handed,
     notice,
-    document: { path: filePath },
     take: (preset, { held, mayRun }) => {
       // a preset that does not run waits in the composer, word for word (below a draft if it was
       // held), and takes focus there unless a refusal moved it to the UniWork AI disclosure
@@ -1272,7 +1284,7 @@ export function AiPanel({
   })
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
-  uniworkGate.setPanelBlocked(notice.blocked)
+  uniworkGate.setPanelBlocked(notice.blocked, notice.subject)
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   const panelOpen = open !== false
   uniworkGate.setPanelOpen(panelOpen, onExpand)
