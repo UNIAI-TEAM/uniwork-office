@@ -566,6 +566,11 @@ register({
           'op "setParagraphFormat": bullet "blip" needs "format.bulletImage": { base64, ext }.',
         )
       }
+      if (!imageExtensionSupported(img.ext)) {
+        throw new GuidedError(
+          `op "setParagraphFormat": unsupported picture bullet format ".${img.ext}".`,
+        )
+      }
     }
     if (fmt.rtl !== undefined && typeof fmt.rtl !== 'boolean') {
       throw new GuidedError('op "setParagraphFormat": "format.rtl" must be a boolean.')
