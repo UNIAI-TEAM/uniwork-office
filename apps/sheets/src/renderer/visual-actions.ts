@@ -58,7 +58,7 @@ import {
   readChartGrid,
   readChartGridValues,
 } from './univer-sync'
-import type { LazyWorkbookState, UniverRuntime } from './univer-state'
+import { whileBatchWaits, type LazyWorkbookState, type UniverRuntime } from './univer-state'
 import {
   clearVisualSelection,
   type ChartEditData,
@@ -683,7 +683,9 @@ export async function insertAiChartVisual(
   const reads = chartReadPlan(op.dataRange, op.columns)
   const grids: ChartGridValue[][][] = []
   for (const { range } of reads)
-    grids.push(await readChartValuesOnceComputed(state, runtime, op.sheetId, range))
+    grids.push(
+      await whileBatchWaits(readChartValuesOnceComputed(state, runtime, op.sheetId, range)),
+    )
   const values = assembleChartGrid(reads, grids)
   const visual: WorkbookVisualObject = buildChartVisual({
     id: `added-chart-${Date.now().toString(36)}-${state.editJournal.visualAdds.length + 1}`,

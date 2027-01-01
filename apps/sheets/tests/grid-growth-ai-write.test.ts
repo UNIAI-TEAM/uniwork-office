@@ -729,4 +729,114 @@ describe('UNI-3062: the Mind takes back only its own applies from a real undo st
     await expect(m.port.undo!(point)).rejects.toThrow('by hand')
     expect([m.cell('A1'), m.cell('B1')]).toEqual([1, 2])
   })
+
+  /** a large clear of rows that are not loaded yet: it waits for the first read until `open` */
+  async function pendingClear(m: ReturnType<typeof mind>, first: WorkbookOperation[] = []) {
+    m.state.flags.preloadComplete = false
+    Object.assign(m.state.file.sheets[0]!, { rowCount: 400, columnCount: 7 })
+    m.state.loadedRanges.set(SHEET_ID, { startRow: 0, endRow: 49, startColumn: 0, endColumn: 6 })
+    let open = (): void => {}
+    const held = new Promise<void>((resolve) => (open = resolve))
+    const read = vi.fn(async (call: { range: { startRow: number; endRow: number } }) => {
+      await held
+      const cells = []
+      for (let row = call.range.startRow; row <= call.range.endRow; row += 1) {
+        cells.push({ row, column: 0, value: `file-A${row + 1}` })
+      }
+      return {
+        cells,
+        rows: [],
+        merges: [],
+        hyperlinks: [],
+        conditionalRules: [],
+        dataValidations: [],
+        rowBreaks: [],
+        colBreaks: [],
+        protectedRanges: [],
+        indexedThroughRow: 399,
+        indexingComplete: true,
+      }
+    })
+    vi.stubGlobal('desktopApi', { readWorkbookRange: read })
+    const done = m.apply(
+      planFromOps(
+        [...first, { op: 'clear_range', sheetId: SHEET_ID, range: 'A51:G400' }],
+        m.workbook,
+        'clear',
+      ),
+    )
+    await vi.waitFor(() => expect(read).toHaveBeenCalled())
+    return {
+      finish: async () => {
+        open()
+        const outcome = await done
+        expect(outcome).toMatchObject({ ok: true })
+        m.port.applied(outcome)
+      },
+    }
+  }
+
+  it('keeps what the person typed before a waiting apply wrote, and takes the apply back', async () => {
+    const m = mind()
+    try {
+      const point = m.port.captureSnapshot!()
+      const apply = await pendingClear(m)
+      m.worksheet.getRange('Z1').setValue('typed')
+      await apply.finish()
+      expect(m.undoDepth()).toBe(2)
+
+      await m.port.undo!(point)
+      expect(m.undoDepth()).toBe(1)
+      expect(m.cell('Z1')).toBe('typed')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps what the person typed between two writes of one apply, which then has no undo', async () => {
+    const m = mind()
+    try {
+      const point = m.port.captureSnapshot!()
+      const apply = await pendingClear(m, [
+        { op: 'merge_cells', sheetId: SHEET_ID, range: 'X1:Y1' },
+      ])
+      expect(m.undoDepth()).toBe(1)
+      m.worksheet.getRange('Z1').setValue('typed')
+      await apply.finish()
+      expect(m.undoDepth()).toBe(3)
+
+      expect(m.port.undoable!(point)).toBe(false)
+      await expect(m.port.undo!(point)).rejects.toThrow()
+      // the person's own undo goes back through the same steps, each one whole
+      await m.univerAPI.undo()
+      expect(m.cell('Z1')).toBe('typed')
+      await m.univerAPI.undo()
+      expect(m.cell('Z1')).toBeNull()
+      expect(m.worksheet.getRange('X1:Y1').isMerged()).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('offers no undo for an apply that also set up the page, which the stack does not hold', async () => {
+    const m = mind()
+    const point = m.port.captureSnapshot!()
+    m.port.applied(
+      await m.apply(
+        planFromOps(
+          [
+            { op: 'set_page_setup', sheetId: SHEET_ID, orientation: 'landscape' },
+            { op: 'set_cell', sheetId: SHEET_ID, address: 'A1', value: 1 },
+          ],
+          m.workbook,
+          'landscape',
+        ),
+      ),
+    )
+
+    await expect(m.port.undo!(point)).rejects.toThrow()
+    expect(m.port.undoable!(point)).toBe(false)
+    expect(m.cell('A1')).toBe(1)
+    expect(m.state.editJournal.pageSetup.get(SHEET_ID)).toEqual({ orientation: 'landscape' })
+  })
 })

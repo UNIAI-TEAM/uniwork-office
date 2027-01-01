@@ -1025,6 +1025,8 @@ describe('executeWorkbookTool: propose_operations', () => {
       fakeDeps({ proposeOperations }),
     )
     expect(result.isError).toBe(true)
+    // the turn did change the workbook: its undo point has to outlive the failure
+    expect(result.mutated).toBe(true)
     expect(result.output).toContain('MID-BATCH')
     expect(result.output).toContain('already committed')
     expect(result.output).not.toContain('UNCHANGED')

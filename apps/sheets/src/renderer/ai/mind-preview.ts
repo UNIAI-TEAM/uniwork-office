@@ -26,15 +26,22 @@ export function planChanges(
   /** the workbook has more than one sheet: an address alone would not say which */
   manySheets = false,
 ): MindChange[] {
-  const on = (what: string, sheetId: unknown): string =>
-    manySheets && typeof sheetId === 'string' ? `${what} · ${sheetName(sheetId)}` : what
+  const on = (what: string, sheetIds: readonly (string | undefined)[]): string => {
+    const names = [...new Set(sheetIds)].flatMap((id) => (id === undefined ? [] : sheetName(id)))
+    return manySheets && names.length > 0 ? `${what} · ${names.join(' → ')}` : what
+  }
   const lines: MindChange[] = [
-    ...plan.structuralChanges.map((c) => ({
-      where: on(t('aiChangeStructure'), 'sheetId' in c.op ? c.op.sheetId : undefined),
-      after: c.label,
+    ...plan.structuralChanges.map(({ op, label }) => ({
+      // the sheet it reads, where that is another one, then the sheet it writes
+      where: on(t('aiChangeStructure'), [
+        'sourceSheetId' in op ? op.sourceSheetId : undefined,
+        'sheetId' in op ? op.sheetId : undefined,
+        'targetSheetId' in op ? op.targetSheetId : undefined,
+      ]),
+      after: label,
     })),
     ...plan.formatChanges.map((c) => ({
-      where: on(t('aiChangeFormat'), c.sheetId),
+      where: on(t('aiChangeFormat'), [c.sheetId]),
       after: c.label,
     })),
   ]

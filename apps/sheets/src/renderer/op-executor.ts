@@ -62,7 +62,12 @@ import {
   streamedRefSheetList,
   type StreamedRefSheet,
 } from './plan-operations'
-import { aiBulkUndoGate, journalSuppression, lazySheetScreenExtent } from './univer-state'
+import {
+  aiBulkUndoGate,
+  journalSuppression,
+  lazySheetScreenExtent,
+  whileBatchWaits,
+} from './univer-state'
 import { isVeryHiddenSheet } from './very-hidden-sheets'
 import { effectiveSheetProtection, mergeSheetProtectionAllow } from './sheet-protection'
 import {
@@ -83,7 +88,7 @@ import {
   applyFilterCriteria,
   applyFormatPatchToRange,
   applyJournalOverlay,
-  applyRangeInLoadedChunks,
+  applyRangeInLoadedChunks as applyChunksAsLoaded,
   ensureSheetFileState,
   lazyWorkbookCellReader,
   loadVisibleRange,
@@ -241,9 +246,9 @@ export function beginUndoBatch(runtime: UniverRuntime): { settle(): void } {
   aiBulkUndoGate.active = true
   aiBulkUndoGate.dropped = false
   aiBulkUndoGate.cells = 0
-  aiBulkUndoGate.pushed = 0
   aiBulkUndoGate.unitId = batchUnitId ?? null
-  aiBulkUndoGate.entry = null
+  aiBulkUndoGate.entries = []
+  aiBulkUndoGate.waiting = false
   let settled = false
   return {
     settle() {
@@ -257,6 +262,35 @@ export function beginUndoBatch(runtime: UniverRuntime): { settle(): void } {
     },
   }
 }
+
+/** The batch waits for each chunk to load; only the chunk's own write is the batch's. */
+const applyRangeInLoadedChunks: typeof applyChunksAsLoaded = (
+  runtime,
+  lazyWorkbookRef,
+  worksheet,
+  bounds,
+  applyChunk,
+  setMessage,
+  options,
+) =>
+  whileBatchWaits(
+    applyChunksAsLoaded(
+      runtime,
+      lazyWorkbookRef,
+      worksheet,
+      bounds,
+      (chunk) => {
+        aiBulkUndoGate.waiting = false
+        try {
+          applyChunk(chunk)
+        } finally {
+          aiBulkUndoGate.waiting = true
+        }
+      },
+      setMessage,
+      options,
+    ),
+  )
 
 /** Wraps ops the UI built (ribbon, dialogs) into the plan shape the AI path applies. */
 export function planFromOps(
@@ -374,6 +408,14 @@ async function applyChangePlanNow(
   const stale = options.verifyBeforeApply?.()
   if (stale) return stale
   const undoBatch = beginUndoBatch(runtime)
+  /** the entry that takes the whole apply back: none once the person's steps split it, or when it
+   * set up a page, which goes to the journal alone */
+  const wholeEntry = (): { undoEntry?: object } => {
+    const [entry, ...more] = aiBulkUndoGate.entries
+    return entry && more.length === 0 && !known.some((op) => op.op === 'set_page_setup')
+      ? { undoEntry: entry }
+      : {}
+  }
   let anyApplied = false
   try {
     // Structural and layout changes go through the same facade commands as
@@ -470,7 +512,7 @@ async function applyChangePlanNow(
         }
         if (
           streamedNeeds.size > 0 &&
-          !(await pinStreamedPrecedents(runtime, lazyWorkbookRef, streamedNeeds))
+          !(await whileBatchWaits(pinStreamedPrecedents(runtime, lazyWorkbookRef, streamedNeeds)))
         ) {
           throw new Error(
             'The cells referenced by the formulas could not be loaded from the streamed workbook — ' +
@@ -513,7 +555,7 @@ async function applyChangePlanNow(
     await runPlan(plan)
     for (const next of options.then?.plans ?? []) {
       const later = next()
-      await precheck(later)
+      await whileBatchWaits(precheck(later))
       await runPlan(later)
     }
     if (options.successMessage !== null) {
@@ -526,7 +568,7 @@ async function applyChangePlanNow(
       )
     }
     const kept = {
-      ...(aiBulkUndoGate.entry ? { undoEntry: aiBulkUndoGate.entry } : {}),
+      ...wholeEntry(),
       ...(aiBulkUndoGate.dropped ? { undoDropped: true } : {}),
     }
     return notices.length > 0 ? { ok: true, notices, ...kept } : { ok: true, ...kept }
@@ -542,7 +584,7 @@ async function applyChangePlanNow(
           reason,
           partiallyApplied: true,
           undoDropped: aiBulkUndoGate.dropped,
-          ...(aiBulkUndoGate.entry ? { undoEntry: aiBulkUndoGate.entry } : {}),
+          ...wholeEntry(),
         }
       : { ok: false, reason }
   } finally {
@@ -722,7 +764,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     if (!op.protected && current?.hasPassword) {
       // A stale sidecar may report a password without its hash: fail closed.
       if (!current.password) throw new Error(t('appProtectedWithPassword'))
-      if (!(await verifySheetPassword(op.password ?? '', current.password))) {
+      if (!(await whileBatchWaits(verifySheetPassword(op.password ?? '', current.password)))) {
         throw new Error(t('appProtectionWrongPassword'))
       }
     }
@@ -731,7 +773,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     const password = !op.protected
       ? null
       : op.password
-        ? await hashSheetPassword(op.password)
+        ? await whileBatchWaits(hashSheetPassword(op.password))
         : current?.protected
           ? current.password
           : null
@@ -1156,11 +1198,8 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       op.filterColumn === undefined &&
       lazyWorkbookRef.current &&
       !lazyWorkbookRef.current.formulaMode
-        ? await readCopySourceDirect(
-            lazyWorkbookRef,
-            op.sourceSheetId ?? op.sheetId,
-            src,
-            setMessage,
+        ? await whileBatchWaits(
+            readCopySourceDirect(lazyWorkbookRef, op.sourceSheetId ?? op.sheetId, src, setMessage),
           )
         : null
     if (directSource) {
@@ -1290,7 +1329,9 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
             freezeAll(carryPlan.reason)
           } else if (
             carryPlan.needs.size > 0 &&
-            !(await pinStreamedPrecedents(runtime, lazyWorkbookRef, carryPlan.needs))
+            !(await whileBatchWaits(
+              pinStreamedPrecedents(runtime, lazyWorkbookRef, carryPlan.needs),
+            ))
           ) {
             freezeAll(
               'the cells they reference could not be loaded right now; ' +
@@ -1652,7 +1693,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
   } else {
     ctx.chartEditRef.current(
       op.chartPath,
-      await buildAiChartEdit(ctx.visualContext(), state, workbook, op),
+      await whileBatchWaits(buildAiChartEdit(ctx.visualContext(), state, workbook, op)),
     )
   }
   run.markApplied()

@@ -84,6 +84,18 @@ describe('mind document panel', () => {
     expect(panel.button(vt('undo'))).toBeNull()
   })
 
+  it('offers no undo for a turn the editor cannot take back whole', async () => {
+    const { host } = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
+    ])
+    host.routes.segments[1] = [answer('Đã thêm cột T12.')]
+    panel = await mountPanel({ host, editor: { ...editor(true), undoable: () => false } })
+    await panel.say('Thêm cột tháng 12')
+
+    expect(panel.text()).toContain(vt('changed'))
+    expect(panel.button(vt('undo'))).toBeNull()
+  })
+
   it('offers the chat the person is in elsewhere', async () => {
     const onGoBack = vi.fn()
     const { host } = fakeHost()

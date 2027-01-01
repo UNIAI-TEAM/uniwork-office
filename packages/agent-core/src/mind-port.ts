@@ -64,6 +64,8 @@ interface MindEditorBase<TSnapshot> {
    * back it says in words, which the panel shows.
    */
   undo?(snapshot: TSnapshot): void | string | Promise<void | string>
+  /** false when a turn that is over changed what `undo` cannot take back: none is offered */
+  undoable?(snapshot: TSnapshot): boolean
   /**
    * Waits until the file can be read whole, as one still loading cannot. Rejecting drops the
    * question, which was not asked.

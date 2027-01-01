@@ -307,12 +307,25 @@ export const aiBulkUndoGate: {
   active: boolean
   dropped: boolean
   cells: number
-  pushed: number
   /** the workbook the activation edits */
   unitId: string | null
-  /** that workbook's stack entry the activation's commands merge into */
-  entry: object | null
-} = { active: false, dropped: false, cells: 0, pushed: 0, unitId: null, entry: null }
+  /** that workbook's stack entries the activation's commands merged into, oldest first: more than
+   * one once the person changed the stack between two of them */
+  entries: object[]
+  /** the activation waits for a load or a read: what is pushed meanwhile is the person's */
+  waiting: boolean
+} = { active: false, dropped: false, cells: 0, unitId: null, entries: [], waiting: false }
+
+/// Wraps every wait inside an open undo batch, so that what the person does
+/// meanwhile keeps an undo entry of its own. `work` must write nothing undoable.
+export async function whileBatchWaits<T>(work: Promise<T>): Promise<T> {
+  aiBulkUndoGate.waiting = true
+  try {
+    return await work
+  } finally {
+    aiBulkUndoGate.waiting = false
+  }
+}
 
 /// Raised around writes that must leave no undo entry while still reaching
 /// the edit journal: a Data Table substitutes its input cell many times and
@@ -377,34 +390,47 @@ export function installJournalSuppressionUndoFilter(): void {
   proto.pushUndoRedo = function (this: unknown, item: UndoRedoItemLike) {
     if (journalSuppression.active || undoSuppression.active) return
     if (aiBulkUndoGate.active) {
+      const service = this as {
+        _batchingStatus: Map<string, number>
+        _getUndoStack(unitId: string): unknown[] | null
+        _getRedoStack(unitId: string): unknown[] | null
+        _updateStatus(): void
+      }
+      const batching = service._batchingStatus.get(item.unitID)
+      if (aiBulkUndoGate.waiting) {
+        service._batchingStatus.delete(item.unitID)
+        originalPush.call(this, item)
+        if (batching !== undefined) service._batchingStatus.set(item.unitID, batching)
+        return
+      }
       if (aiBulkUndoGate.dropped) return
       aiBulkUndoGate.cells += undoPayloadCells(item, AI_UNDO_CELL_BUDGET + 1)
       if (aiBulkUndoGate.cells > AI_UNDO_CELL_BUDGET) {
         aiBulkUndoGate.dropped = true
-        aiBulkUndoGate.entry = null
-        // Chunks already merged into the stack-top batch entry must go too —
+        // Chunks already merged into the batch's entries must go too —
         // keeping them would make undo revert only part of the operation.
-        const service = this as {
-          _getUndoStack?: (unitId: string) => unknown[] | undefined
-          _getRedoStack?: (unitId: string) => unknown[] | undefined
-          _updateStatus?: () => void
+        const stack = service._getUndoStack(item.unitID)
+        for (const entry of aiBulkUndoGate.entries) {
+          const at = stack?.lastIndexOf(entry) ?? -1
+          if (at >= 0) stack!.splice(at, 1)
         }
-        if (aiBulkUndoGate.pushed > 0) {
-          const stack = service._getUndoStack?.(item.unitID)
-          if (Array.isArray(stack) && stack.length > 0) stack.pop()
-        }
+        aiBulkUndoGate.entries = []
         // The original push clears redo on entry; a batch dropped on its
         // first item must not leave a stale redo replayable over the change.
-        const redoStack = service._getRedoStack?.(item.unitID)
-        if (Array.isArray(redoStack)) redoStack.length = 0
-        service._updateStatus?.()
+        const redoStack = service._getRedoStack(item.unitID)
+        if (redoStack) redoStack.length = 0
+        service._updateStatus()
         return
       }
-      // other units push too (a cell editor's own document): only the workbook's entry counts
-      if (!aiBulkUndoGate.entry && item.unitID === aiBulkUndoGate.unitId) {
-        aiBulkUndoGate.entry = item
+      // other units push too (a cell editor's own document): only the workbook's entries count
+      if (item.unitID === aiBulkUndoGate.unitId) {
+        const last = aiBulkUndoGate.entries.at(-1)
+        if (!last || service._getUndoStack(item.unitID)?.at(-1) !== last) {
+          // the person's step is on top, or theirs took the batch's away: never merge into it
+          aiBulkUndoGate.entries.push(item)
+          if (batching !== undefined) service._batchingStatus.set(item.unitID, 0)
+        }
       }
-      aiBulkUndoGate.pushed += 1
     }
     originalPush.call(this, item)
   }

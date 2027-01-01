@@ -41,11 +41,16 @@ export function createSheetsMindPort(
   skill: AgentSkill,
   host: () => SheetsMindHost,
 ): SheetsMindPort {
-  /** the undo entry of each apply, oldest first; null for one that kept none */
-  const writes: Array<object | null> = []
+  /** numbers the undo entries without keeping them: they hold every cell of a bulk write */
+  const ids = new WeakMap<object, number>()
+  let lastId = 0
+  /** the undo entry of each apply, oldest first; null for one no entry takes back whole */
+  const writes: Array<number | null> = []
   return {
-    applied(outcome) {
-      if (outcome.ok || outcome.partiallyApplied) writes.push(outcome.undoEntry ?? null)
+    applied({ ok, partiallyApplied, undoEntry }) {
+      if (!ok && !partiallyApplied) return
+      if (undoEntry) ids.set(undoEntry, ++lastId)
+      writes.push(undoEntry ? lastId : null)
     },
     skill: {
       id: skill.id,
@@ -71,13 +76,14 @@ export function createSheetsMindPort(
     runStarted: () => host().runStarted(),
     runEnded: ({ mutated }) => host().runEnded(mutated),
     captureSnapshot: () => writes.length,
+    undoable: (point) => !writes.slice(point).includes(null),
     async undo(point) {
       const owed = writes.slice(point)
       if (owed.length === 0) throw new Error('nothing to take back')
       // every one of them, on top and in order: a step of the person's above or between them, one
       // the stack no longer keeps, or a stack a save rebuilt leaves nothing that can be undone
       const top = host().undoSteps().slice(-owed.length)
-      if (top.length !== owed.length || owed.some((entry, i) => entry !== top[i])) {
+      if (top.length !== owed.length || owed.some((id, i) => id !== ids.get(top[i]!))) {
         throw new Error('the workbook was changed by hand since')
       }
       await host().undo(owed.length)

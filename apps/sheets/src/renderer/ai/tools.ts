@@ -2467,7 +2467,7 @@ export function executeWorkbookTool(
       return outcome.applied.then((applied) => {
         if (applied.ok) return finish(applied.notices)
         const reason = applied.reason ?? 'unknown reason'
-        return fail(
+        const failed = fail(
           t('aiToolPropose'),
           applied.partiallyApplied
             ? `Apply failed MID-BATCH — operations before the failing one were already committed: ${reason}. ` +
@@ -2478,6 +2478,7 @@ export function executeWorkbookTool(
             : `Apply failed — the workbook is UNCHANGED: ${reason}. ` +
                 'Do not tell the user the changes were made; adjust the operations and retry, or explain the failure.',
         )
+        return applied.partiallyApplied ? { ...failed, mutated: true } : failed
       })
     }
 

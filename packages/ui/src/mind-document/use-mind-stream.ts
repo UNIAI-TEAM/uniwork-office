@@ -267,7 +267,12 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
             setReview(null)
             const { answer, editor, snapshot } = live.current
             let undo: (() => Promise<void>) | null = null
-            if (mutated && editor?.undo && snapshot !== undefined) {
+            if (
+              mutated &&
+              editor?.undo &&
+              snapshot !== undefined &&
+              editor.undoable?.(snapshot) !== false
+            ) {
               const point: Point = () => editor.undo!(snapshot)
               if (answer) points.current.set(answer, point)
               else live.current.unnamed = point

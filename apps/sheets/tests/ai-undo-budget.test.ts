@@ -36,9 +36,9 @@ describe('AI bulk-apply undo budget', () => {
     aiBulkUndoGate.active = false
     aiBulkUndoGate.dropped = false
     aiBulkUndoGate.cells = 0
-    aiBulkUndoGate.pushed = 0
     aiBulkUndoGate.unitId = 'wb'
-    aiBulkUndoGate.entry = null
+    aiBulkUndoGate.entries = []
+    aiBulkUndoGate.waiting = false
   })
 
   it('counts payload cells with a bounded walk', () => {
@@ -65,7 +65,7 @@ describe('AI bulk-apply undo budget', () => {
     }
     push(setRangeItem(1))
     expect(stack.length).toBe(1)
-    expect(aiBulkUndoGate.pushed).toBe(1)
+    expect(aiBulkUndoGate.entries).toEqual(stack)
   })
 
   it('keeps a batch under the budget on the stack', () => {
@@ -82,7 +82,7 @@ describe('AI bulk-apply undo budget', () => {
     expect(stack.length).toBe(3)
     expect(aiBulkUndoGate.dropped).toBe(false)
     // the reply's roll-back pins the entry the batch began with
-    expect(aiBulkUndoGate.entry).toBe(stack[1])
+    expect(aiBulkUndoGate.entries).toEqual([stack[1]])
   })
 
   it('discards the whole batch once the cumulative payload crosses the budget', () => {
@@ -100,10 +100,31 @@ describe('AI bulk-apply undo budget', () => {
     push(setRangeItem(10))
     expect(stack.length).toBe(0)
     expect(aiBulkUndoGate.dropped).toBe(true)
-    expect(aiBulkUndoGate.entry).toBeNull()
+    expect(aiBulkUndoGate.entries).toEqual([])
     // Later chunks of the same batch stay dropped.
     push(setRangeItem(10))
     expect(stack.length).toBe(0)
+  })
+
+  it('discards only the batch, not what the person did while it waited', () => {
+    const stack: unknown[] = []
+    const push = (item: unknown) =>
+      (LocalUndoRedoService.prototype.pushUndoRedo as (i: unknown) => void).call(
+        fakeService(stack),
+        item,
+      )
+    const before = setRangeItem(1)
+    const after = setRangeItem(1)
+    aiBulkUndoGate.active = true
+    push(setRangeItem(AI_UNDO_CELL_BUDGET))
+    aiBulkUndoGate.waiting = true
+    push(before)
+    aiBulkUndoGate.waiting = false
+    push(setRangeItem(10))
+    aiBulkUndoGate.waiting = true
+    push(after)
+    expect(aiBulkUndoGate.dropped).toBe(true)
+    expect(stack).toEqual([before, after])
   })
 
   it('a batch dropped on its first item still clears stale redo', () => {

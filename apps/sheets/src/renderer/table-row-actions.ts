@@ -23,6 +23,7 @@ import {
 import {
   aiBulkUndoGate,
   lazySheetMeta,
+  whileBatchWaits,
   type ActiveWorkbook,
   type LazyWorkbookState,
   type UniverRuntime,
@@ -91,12 +92,8 @@ export async function deletePlannedRows(
     if (state && !state.flags.preloadComplete && lazySheetMeta(state, sheetId)) {
       const { runtime, lazyWorkbookRef, setMessage } = ctx
       const edits = state.editJournal.structuralOps.get(sheetId)?.length
-      const loaded = await ensureLazyRangeLoaded(
-        runtime,
-        lazyWorkbookRef,
-        worksheet,
-        blank,
-        setMessage,
+      const loaded = await whileBatchWaits(
+        ensureLazyRangeLoaded(runtime, lazyWorkbookRef, worksheet, blank, setMessage),
       )
       // The plan's rows are elsewhere if other rows went meanwhile.
       if (!loaded || state.editJournal.structuralOps.get(sheetId)?.length !== edits) {

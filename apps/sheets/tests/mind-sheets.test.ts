@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentSkill } from '@genoffice/agent-core'
 import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
@@ -56,6 +58,26 @@ describe('what a plan says it would change', () => {
       'aiChangeStructure · Kế hoạch',
       'aiChangeFormat · Kế hoạch',
     ])
+  })
+
+  it('names both sheets of a change that reads one and writes another', () => {
+    const where = (op: object) =>
+      planChanges(
+        plan({ structuralChanges: [{ op: op as never, label: 'x' }] }),
+        (id) => (id === 's1' ? 'Nguồn' : 'Đích'),
+        t,
+        true,
+      )[0]!.where
+
+    expect(where({ op: 'move_range', sourceSheetId: 's1', sheetId: 's2' })).toBe(
+      'aiChangeStructure · Nguồn → Đích',
+    )
+    expect(where({ op: 'add_pivot', sheetId: 's1', targetSheetId: 's2' })).toBe(
+      'aiChangeStructure · Nguồn → Đích',
+    )
+    expect(where({ op: 'copy_range', sourceSheetId: 's2', sheetId: 's2' })).toBe(
+      'aiChangeStructure · Đích',
+    )
   })
 
   it('counts the cells it does not list', () => {
@@ -224,10 +246,27 @@ describe('the sheet as the Mind sees it', () => {
     const s = sheet()
     const point = s.port.captureSnapshot!()
     s.apply()
+    expect(s.port.undoable!(point)).toBe(true)
     s.port.applied({ ok: true, undoDropped: true })
 
+    expect(s.port.undoable!(point)).toBe(false)
     await expect(s.port.undo!(point)).rejects.toThrow()
     expect(s.undone).toEqual([])
+  })
+
+  it('does not keep the cells of a step the stack let go of', async () => {
+    const s = sheet()
+    setFlagsFromString('--expose-gc')
+    const gc = runInNewContext('gc') as () => void
+    const left = (() => {
+      s.apply()
+      return new WeakRef(s.stack.pop()!)
+    })()
+
+    await vi.waitFor(() => {
+      gc()
+      expect(left.deref() === undefined).toBe(true)
+    })
   })
 
   it('passes on where a tool wrote, and offers the tools the workbook allows now', async () => {
