@@ -173,10 +173,15 @@ export function vmlFloatingRule(xml: string): {
     xml.match(/<v:(?:shape|rect|roundrect|oval|line|polyline|arc|curve|group)\b[^>]*>/g) ?? []
   if (shapes.length !== 1 || !shapes[0]!.startsWith('<v:line')) return null
   if (VML_PICT_RID_RE.test(xml) || xml.includes('<w:txbxContent')) return null
+  // a rule is solid: a dashed or dotted line stays a drawn line, its dashes with it
+  if (/dashstyle/.test(xml)) return null
   const tag = shapes[0]!
   const attr = (name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1]
   const style = attr('style') ?? ''
   if (vmlStyleProp(style, 'position') !== 'absolute') return null
+  // the rule is placed by from / to alone: a line moved by its margins stays drawn
+  for (const key of ['margin-left', 'margin-top'])
+    if (Math.abs(vmlLengthPx(vmlStyleProp(style, key)) ?? 0) > 0.5) return null
   if (/visibility:\s*hidden/.test(style) || /^(?:f|false|0)$/.test(attr('stroked') ?? ''))
     return null
   // page / margin relative lines do not follow the paragraph

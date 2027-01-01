@@ -185,11 +185,11 @@ describe('legacy .doc VML picture with a WMF', () => {
         binaryParts: [WMF_PART],
       }),
     )
-    const block = doc.blocks[0]
-    expect(block.type).toBe('image')
-    expect(block.imageDataUrl).toBe('data:image/png;base64,WMFPNG')
-    expect(block.imageWidthPx).toBe(200)
-    expect(block.imageHeightPx).toBe(120)
+    // a picture in the line is a run of its paragraph
+    const image = doc.blocks[0].runs?.find((run) => run.image)?.image
+    expect(image?.dataUrl).toBe('data:image/png;base64,WMFPNG')
+    expect(image?.widthPx).toBe(200)
+    expect(image?.heightPx).toBe(120)
   })
 
   it('an unconvertible WMF leaves the empty frame at the declared size, not an unsized chip', async () => {
