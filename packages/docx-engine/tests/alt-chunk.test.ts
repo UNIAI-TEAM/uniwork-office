@@ -163,50 +163,58 @@ describe('w:altChunk expansion', () => {
     })
 
   it.each([
-    ['self-closing', (tag: string) => tag],
-    ['paired', (tag: string) => tag.replace(/<(\w+)([^>]*?)\/>/, '<$1$2></$1>')],
-  ])(
-    'carries the document properties over to the opened chunk, %s entries',
-    async (_form, write) => {
-      installStubConverter()
-      const custom = '<Properties xmlns="urn:test"><property name="Mine"/></Properties>'
-      const zip = await JSZip.loadAsync(
-        await chunkOnly([
-          {
-            path: 'docProps/custom.xml',
-            xml: custom,
-            contentType: 'application/vnd.openxmlformats-officedocument.custom-properties+xml',
-          },
-        ]),
-      )
-      const rels = await zip.file('_rels/.rels')!.async('string')
-      zip.file(
-        '_rels/.rels',
-        rels.replace(
-          '</Relationships>',
-          '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>',
-        ),
-      )
-      for (const name of ['_rels/.rels', '[Content_Types].xml']) {
+    ['a converter that writes prefixed package lists', true, 'docProps/custom.xml'],
+    ['a relative target', false, './docProps/custom.xml'],
+  ])('an edit keeps the document properties of the file: %s', async (_what, prefixed, target) => {
+    setAltChunkHtmlConverter(async () => {
+      const zip = await JSZip.loadAsync(await buildDocx({ bodyXml: CONVERTED_BODY }))
+      for (const [name, prefix] of prefixed
+        ? [
+            ['_rels/.rels', 'r'],
+            ['[Content_Types].xml', 'ct'],
+          ]
+        : []) {
         const xml = await zip.file(name)!.async('string')
-        zip.file(name, xml.replace(/<(?:Relationship|Override)\b[^>]*docProps[^>]*\/>/g, write))
+        zip.file(
+          name,
+          xml.replace(/<(\/?)(?=[A-Z])/g, `<$1${prefix}:`).replace('xmlns=', `xmlns:${prefix}=`),
+        )
       }
-      const parsed = await parseDocx(await zip.generateAsync({ type: 'uint8array' }))
-      expect(parsed.internal.documentXml).not.toContain('<w:altChunk')
-      const saved = await JSZip.loadAsync(
-        await saveDocx(parsed, [{ kind: 'generated', block: { type: 'paragraph', runs: [] } }]),
-      )
-      expect(await saved.file('docProps/custom.xml')!.async('string')).toBe(custom)
-      expect(await saved.file('_rels/.rels')!.async('string')).toContain('docProps/custom.xml')
-      expect(await saved.file('[Content_Types].xml')!.async('string')).toContain(
-        'PartName="/docProps/custom.xml"',
-      )
-    },
-  )
+      return zip.generateAsync({ type: 'uint8array' })
+    })
+    const custom = '<Properties xmlns="urn:test"><property name="Mine"/></Properties>'
+    const zip = await JSZip.loadAsync(
+      await chunkOnly([
+        {
+          path: 'docProps/custom.xml',
+          xml: custom,
+          contentType: 'application/vnd.openxmlformats-officedocument.custom-properties+xml',
+        },
+      ]),
+    )
+    const rels = await zip.file('_rels/.rels')!.async('string')
+    zip.file(
+      '_rels/.rels',
+      rels.replace(
+        '</Relationships>',
+        `<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="${target}"/></Relationships>`,
+      ),
+    )
+    const parsed = await parseDocx(await zip.generateAsync({ type: 'uint8array' }))
+    const saved = await JSZip.loadAsync(
+      await saveDocx(parsed, [{ kind: 'generated', block: { type: 'paragraph', runs: [] } }]),
+    )
+    expect(await saved.file('docProps/custom.xml')!.async('string')).toBe(custom)
+    expect(await saved.file('_rels/.rels')!.async('string')).toContain(`Target="${target}"`)
+    expect(await saved.file('[Content_Types].xml')!.async('string')).toContain(
+      'PartName="/docProps/custom.xml"',
+    )
+  })
 
   it.each([
     ['comments', 'word/comments.xml', '<w:comments/>'],
     ['custom XML', 'customXml/item1.xml', '<root/>'],
+    ['document properties', 'docProps/core.xml', '<cp:coreProperties/>'],
     [
       'settings',
       'word/settings.xml',
