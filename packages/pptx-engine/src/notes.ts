@@ -215,7 +215,9 @@ export function setSlideNotes(opened: OpenedPptx, slideIndex: number, text: stri
     const close = wrapped ? xml.indexOf('</mc:AlternateContent>', body.end) : -1
     next =
       close >= 0
-        ? xml.slice(0, open) + wrapMathAnchor(patched) + xml.slice(close + 23)
+        ? xml.slice(0, open) +
+          wrapMathAnchor(patched) +
+          xml.slice(close + '</mc:AlternateContent>'.length)
         : xml.slice(0, body.start) + wrapMathAnchor(patched) + xml.slice(body.end)
   } else {
     next = xml.replace('</p:spTree>', () => `${NOTES_BODY_SP_OPEN}${txBody}</p:sp></p:spTree>`)

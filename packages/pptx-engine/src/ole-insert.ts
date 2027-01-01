@@ -292,6 +292,8 @@ function olePackagePart(
   slide: Slide,
   el: SlideElement,
 ): { part: string; ext: OlePackageExt } | null {
+  // a group's XML holds its members': it is not the object
+  if (!isOle(el)) return null
   const tag = /<p:oleObj\b[^>]*>/.exec(oleXml(slide, el))?.[0]
   const rId = tag && /\br:id="([^"]+)"/.exec(tag)?.[1]
   const progId = tag && /\bprogId="([^"]+)"/.exec(tag)?.[1]

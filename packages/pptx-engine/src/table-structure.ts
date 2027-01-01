@@ -186,7 +186,7 @@ export function tableStructureXml(
     // a fresh gridCol: a copy would repeat the reference column's a16:colId
     const where = op.before ? refCol.start : refCol.end
     edits.push({ start: where, end: where, text: `<a:gridCol w="${delta}"/>` })
-  } else {
+  } else if (op.kind === 'delete-col') {
     const goneCol = gridCols[at]
     if (!goneCol || nCols <= 1) return null
     edits.push({ start: goneCol.start, end: goneCol.end, text: '' })
@@ -210,6 +210,8 @@ export function tableStructureXml(
       }
     }
     delta = -sizeOf(goneCol.xml, 'w')
+  } else {
+    return null
   }
 
   // back to front; at one offset the replacement of what follows goes before the insertion

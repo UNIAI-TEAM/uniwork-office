@@ -3706,13 +3706,12 @@ export function deleteSlide(opened: OpenedPptx, index: number): boolean {
   const shownOnce = !deck.slides.some((other, i) => i !== index && other.path === slide.path)
   const rid = shownOnce ? presentationRelId(archive, slide.path) : undefined
   const pres = rid ? archive.readText('ppt/presentation.xml') : null
-  const pruned = rid && pres ? dropSlideFromCustomShows(pres, rid) : pres
-  if (pruned && pruned !== pres) {
-    archive.entries.set('ppt/presentation.xml', Buffer.from(pruned, 'utf8'))
-  }
+  const listed = !!rid && !!pres && dropSlideFromCustomShows(pres, rid) !== pres
   if (!unregisterSlideReference(archive, slide.path, index)) return false
   deck.slides.splice(index, 1)
-  if (pruned && pruned !== pres) {
+  if (listed) {
+    const left = dropSlideFromCustomShows(archive.readText('ppt/presentation.xml')!, rid)
+    archive.entries.set('ppt/presentation.xml', Buffer.from(left, 'utf8'))
     const setup = readShowSetup(opened)
     const shows = parseCustomShows(archive.readText('ppt/presentation.xml'), () => undefined)
     if (setup.customShow !== null && !shows.some((show) => show.id === setup.customShow)) {
@@ -3971,9 +3970,9 @@ export function patchConnectionXml(source: string, patch: ConnectionPatch): stri
   const xml = source.replace(/<p:cNvCxnSpPr([^>]*)\/>/, '<p:cNvCxnSpPr$1></p:cNvCxnSpPr>')
   const m = /<p:cNvCxnSpPr([^>]*)>([\s\S]*?)<\/p:cNvCxnSpPr>/.exec(xml)
   if (!m) return null
-  const curSt = /<a:stCxn\b[^>]*\/>/.exec(m[2]!)?.[0] ?? ''
-  const curEnd = /<a:endCxn\b[^>]*\/>/.exec(m[2]!)?.[0] ?? ''
-  let rest = m[2]!.replace(/<a:stCxn\b[^>]*\/>|<a:endCxn\b[^>]*\/>/g, '')
+  const curSt = /<a:stCxn\b[^>]*?(?:\/>|>\s*<\/a:stCxn>)/.exec(m[2]!)?.[0] ?? ''
+  const curEnd = /<a:endCxn\b[^>]*?(?:\/>|>\s*<\/a:endCxn>)/.exec(m[2]!)?.[0] ?? ''
+  let rest = m[2]!.replace(/<a:(st|end)Cxn\b[^>]*?(?:\/>|>\s*<\/a:\1Cxn>)/g, '')
   // Schema order: cxnSpLocks? stCxn? endCxn? extLst?
   let locks = ''
   const lockM = /<a:cxnSpLocks\b[^>]*(?:\/>|>[\s\S]*?<\/a:cxnSpLocks>)/.exec(rest)
@@ -5771,7 +5770,8 @@ function setTcAttrXml(tcXml: string, name: string, val: number | null): string {
 function tcParagraphsXml(tcXml: string): string {
   const body = /<a:txBody(?:\s[^>]*)?>([\s\S]*?)<\/a:txBody>/.exec(tcXml)?.[1] ?? ''
   const paras = body.match(/<a:p>[\s\S]*?<\/a:p>|<a:p\/>/g) ?? []
-  return paras.filter((p) => /<a:t>(?=[^<]*\S)[^<]*<\/a:t>/.test(p)).join('')
+  // words, or an equation, which has them in m:t alone
+  return paras.filter((p) => /<[am]:t(?:\s[^>]*)?>(?=[^<]*\S)/.test(p)).join('')
 }
 
 /**
@@ -5978,7 +5978,14 @@ function mergeTableRangeXml(
   let anchor = rows[r1]![c1]!
   anchor = setTcAttrXml(anchor, 'rowSpan', r2 > r1 ? r2 - r1 + 1 : null)
   anchor = setTcAttrXml(anchor, 'gridSpan', c2 > c1 ? c2 - c1 + 1 : null)
-  if (folded) anchor = anchor.replace(/<\/a:txBody>/, `${folded}</a:txBody>`)
+  if (folded) {
+    if (!/<a:txBody[\s/>]/.test(anchor)) {
+      // the body added holds only its placeholder, which would become a blank first line
+      anchor = withCellTextBody(anchor).replace('<a:p/></a:txBody>', '</a:txBody>')
+    }
+    // a callback: the text may hold $ patterns a replacement string would expand
+    anchor = anchor.replace(/<\/a:txBody>/, () => `${folded}</a:txBody>`)
+  }
   rows[r1]![c1] = anchor
   // back to front so the earlier offsets stay valid
   for (let r = r2; r >= r1; r--) {
@@ -6561,7 +6568,7 @@ export function pasteElements(
   // a copied connector is glued to the copy of its shape; with the shape left behind it is not glued
   // an id copied twice: the copy in the connector's own item is the one it is glued to
   const reglued = xmls.map((xml, i) =>
-    xml.replace(/<a:(?:st|end)Cxn\b[^>]*\/>/g, (tag) => {
+    xml.replace(/<a:(st|end)Cxn\b[^>]*?(?:\/>|>\s*<\/a:\1Cxn>)/g, (tag) => {
       const old = /\bid=["'](\d+)["']/.exec(tag)?.[1] ?? ''
       const to = ownIds[i]!.get(old) ?? renumbered.get(old)
       return to == null ? '' : tag.replace(/\bid=["']\d+["']/, `id="${to}"`)

@@ -15,9 +15,26 @@ export interface CustomShowDef {
 
 const PRES_PATH = 'ppt/presentation.xml'
 const LIST = /<p:custShowLst\b[^>]*?(?:\/>|>[\s\S]*?<\/p:custShowLst>)/
-// the children of p:presentation that follow custShowLst in the schema
-const FOLLOWERS =
-  /<p:(?:photoAlbum|custDataLst|kinsoku|defaultTextStyle|modifyVerifier|extLst)\b|<\/p:presentation>/
+// the children of p:presentation that follow custShowLst in the schema. Its extLst is the last of
+// them; others have an extLst of their own earlier (a sldId, say)
+const FOLLOWERS = /<p:(?:photoAlbum|custDataLst|kinsoku|defaultTextStyle|modifyVerifier)\b/
+
+function afterCustShows(presXml: string): number {
+  const follower = FOLLOWERS.exec(presXml)
+  if (follower) return follower.index
+  const end = presXml.lastIndexOf('</p:presentation>')
+  const open: number[] = []
+  for (const m of presXml.matchAll(/<p:extLst\b[^>]*?(\/?)>|<\/p:extLst>/g)) {
+    const closing = m[0].startsWith('</')
+    if (!closing && m[1] !== '/') {
+      open.push(m.index)
+      continue
+    }
+    const start = closing ? open.pop() : m.index
+    if (start !== undefined && !presXml.slice(m.index + m[0].length, end).trim()) return start
+  }
+  return end
+}
 
 const unescapeXml = (s: string) =>
   s
@@ -98,9 +115,11 @@ export function setCustomShows(opened: OpenedPptx, shows: CustomShowDef[]): bool
   })
   const list = items.length ? `<p:custShowLst>${items.join('')}</p:custShowLst>` : ''
   const existing = LIST.exec(pres)
+  const at = existing ? -1 : afterCustShows(pres)
+  if (!existing && at < 0) return false
   const next = existing
     ? pres.replace(existing[0], () => list)
-    : pres.replace(FOLLOWERS, (follower) => `${list}${follower}`)
+    : pres.slice(0, at) + list + pres.slice(at)
   if (next === pres) return false
   opened.archive.entries.set(PRES_PATH, Buffer.from(next, 'utf8'))
   return true
@@ -110,7 +129,7 @@ export function setCustomShows(opened: OpenedPptx, shows: CustomShowDef[]): bool
 export function dropSlideFromCustomShows(presXml: string, rId: string): string {
   const list = LIST.exec(presXml)?.[0]
   if (!list) return presXml
-  const entry = new RegExp(`<p:sld\\b[^>]*\\br:id="${rId}"[^>]*/>`, 'g')
+  const entry = new RegExp(`<p:sld\\b[^>]*?\\br:id="${rId}"[^>]*?(?:/>|>\\s*</p:sld>)`, 'g')
   // a show left without slides goes too: PowerPoint has no empty custom show
   const left = list
     .replace(entry, '')

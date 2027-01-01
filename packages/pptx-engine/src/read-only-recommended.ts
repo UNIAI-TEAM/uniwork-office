@@ -35,8 +35,12 @@ export function writeReadOnlyRecommendedXml(presPropsXml: string, on: boolean): 
   const ext =
     `<p:ext uri="${EXT_URI}">` + `<p1710:readonlyRecommended xmlns:p1710="${NS}" val="1"/></p:ext>`
   if (existing) return presPropsXml.replace(existing[0], ext)
-  if (presPropsXml.includes('</p:extLst>'))
-    return presPropsXml.replace('</p:extLst>', `${ext}</p:extLst>`)
+  // presentationPr's own list is its last child; showPr and others have lists of their own
+  const own = /(?:<\/p:extLst>|<p:extLst\s*\/>)(?=\s*<\/p:presentationPr>)/
+  if (own.test(presPropsXml))
+    return presPropsXml.replace(own, (end) =>
+      end === '</p:extLst>' ? `${ext}${end}` : `<p:extLst>${ext}</p:extLst>`,
+    )
   const list = `<p:extLst>${ext}</p:extLst>`
   const opened = presPropsXml.replace(
     /<p:presentationPr\b([^>]*?)\/>/,

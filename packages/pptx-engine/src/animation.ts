@@ -1312,11 +1312,11 @@ export function patchSlideTimingXml(bodySuffix: string, anims: SlideAnimation[])
   const triggered = anims.filter((a) => a.triggerSpid != null)
   const orig = origBuildsOf(bodySuffix)
   const body = patchMainTimingXml(bodySuffix, main, orig)
-  const had = readSlideTimingXml(bodySuffix).some((a) => a.triggerSpid != null)
-  if (!had && triggered.length === 0) return body
+  const before = readSlideTimingXml(bodySuffix).filter((a) => a.triggerSpid != null)
+  if (before.length === 0 && triggered.length === 0) return body
   // the main rebuild wrote the build list and placed its sequence for the main effects alone:
   // the triggered sequences go back in after it, with their build entries
-  return writeTriggerSeqs(body, main, triggered, orig)
+  return writeTriggerSeqs(body, main, triggered, orig, before)
 }
 
 function patchMainTimingXml(bodySuffix: string, anims: SlideAnimation[], orig: OrigBuilds): string {
@@ -1453,24 +1453,34 @@ function byTrigger(triggered: SlideAnimation[]): Map<number, SlideAnimation[]> {
 
 /**
  * Rewrites the modeled interactive sequences from `triggered` (the main
- * sequence is already as `main` says). Unmodeled timing nodes keep their bytes.
+ * sequence is already as `main` says). Unmodeled timing nodes keep their bytes,
+ * and so does the sequence of a shape whose effects are as `before` read them:
+ * it can hold what the model does not, such as a delay on its click group.
  */
 function writeTriggerSeqs(
   bodySuffix: string,
   main: SlideAnimation[],
   triggered: SlideAnimation[],
   orig: OrigBuilds,
+  before: SlideAnimation[],
 ): string {
   let body = bodySuffix
   let timingM = TIMING_RE.exec(body)
+  const groups = byTrigger(triggered)
+  const was = byTrigger(before)
+  const unchanged = new Map<number, string>()
   if (timingM) {
     let timing = timingM[0]
     for (const t of triggerSeqs(timing).reverse()) {
+      const now = groups.get(t.spid)
+      if (now && sameAnims(was.get(t.spid) ?? [], now)) {
+        const xml = timing.slice(t.seqStart, t.seqEnd)
+        unchanged.set(t.spid, xml + (unchanged.get(t.spid) ?? ''))
+      }
       timing = timing.slice(0, t.seqStart) + timing.slice(t.seqEnd)
     }
     body = body.slice(0, timingM.index) + timing + body.slice(timingM.index + timingM[0].length)
   }
-  const groups = byTrigger(triggered)
   if (groups.size > 0) {
     if (!TIMING_RE.test(body)) body = insertTiming(body, EMPTY_TIMING)
     timingM = TIMING_RE.exec(body)!
@@ -1479,14 +1489,18 @@ function writeTriggerSeqs(
     const childOpen = rootM ? timing.indexOf('<p:childTnLst>', rootM.index + rootM[0].length) : -1
     const childClose = childOpen >= 0 ? findBalancedClose(timing, childOpen, 'p:childTnLst') : -1
     if (childClose < 0) return bodySuffix
-    const gen = makeGenAfterMaxId(timing)
+    const gen = makeGenAfterMaxId(timing + [...unchanged.values()].join(''))
     // build groups continue each shape's count from the effects written before
     const builds = new BuildGroups()
     for (const a of main) builds.take(a)
     let seqs = ''
     const ordered: SlideAnimation[] = []
     for (const [spid, list] of groups) {
-      seqs += triggerSeqXml(gen, spid, placeAnims(list, builds))
+      const own = unchanged.get(spid)
+      seqs +=
+        own != null
+          ? renumberBuilds(own, was.get(spid)!, list, builds)
+          : triggerSeqXml(gen, spid, placeAnims(list, builds))
       ordered.push(...list)
     }
     // after the main sequence, ahead of the media nodes
@@ -1503,6 +1517,24 @@ function writeTriggerSeqs(
   const left = TIMING_RE.exec(body)
   if (left && rootChildTnLstEmpty(left[0])) body = body.replace(TIMING_RE, '')
   return body
+}
+
+/** A kept sequence with the build group numbers its effects have now. */
+function renumberBuilds(
+  xml: string,
+  was: SlideAnimation[],
+  now: SlideAnimation[],
+  builds: BuildGroups,
+): string {
+  const renamed = new Map<number, number>()
+  now.forEach((a, i) => {
+    const grp = builds.take(a)
+    const read = READ_GRP.get(was[i]!)
+    if (read != null) renamed.set(read, grp)
+  })
+  return xml.replace(/<p:cTn\b[^>]*\bpresetClass="[^>]*>/g, (open) =>
+    open.replace(/\bgrpId="(\d+)"/, (_, id: string) => `grpId="${renamed.get(Number(id)) ?? id}"`),
+  )
 }
 
 /** Where the main sequence's <p:seq> ends; -1 without one. */
