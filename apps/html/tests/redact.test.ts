@@ -7,6 +7,7 @@ import {
   collectPlaceholders,
   collectWithheld,
   isWholePlaceholder,
+  labelsInSource,
   placeholderInstruction,
   placeholderSource,
   readPlaceholderLabel,
@@ -76,6 +77,16 @@ describe('withholding visible text', () => {
 
   it('reports the label for the instruction', () => {
     expect(project(html).labels()).toEqual([LABEL])
+  })
+})
+
+describe('the names already in use', () => {
+  it('count a mark inside another mark', () => {
+    const html = `<div ${MARK_ATTR}="outer">a <span ${MARK_ATTR}="inner">b</span></div>`
+    const map = buildParseMap(html, 1, null)
+    // the outer span alone is withheld, yet both names are taken
+    expect(collectWithheld(html, map).map((s) => s.label)).toEqual(['outer'])
+    expect(labelsInSource(html, map)).toEqual(['outer', 'inner'])
   })
 })
 

@@ -128,6 +128,15 @@ function stringLiteralAt(
  * `<script>` body counts.
  */
 export function collectWithheld(source: string, map: ParseMap): WithheldSpan[] {
+  return dedupeSpans(collectMarks(source, map))
+}
+
+/** every name the file hides something under, a mark inside another one included */
+export function labelsInSource(source: string, map: ParseMap): string[] {
+  return collectMarks(source, map).map((span) => span.label)
+}
+
+function collectMarks(source: string, map: ParseMap): WithheldSpan[] {
   if (!source.includes('data-gx-redact') && !source.includes('gx:redact:')) return []
   const out: WithheldSpan[] = []
   const scriptInner: Array<[number, number]> = []
@@ -189,7 +198,7 @@ export function collectWithheld(source: string, map: ParseMap): WithheldSpan[] {
     }
   }
 
-  return dedupeSpans(out)
+  return out
 }
 
 /** every attribute name in a start tag, in order */

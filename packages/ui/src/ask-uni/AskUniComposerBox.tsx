@@ -7,8 +7,10 @@ import type {
   RefObject,
   TextareaHTMLAttributes,
 } from 'react'
-import { MindBox, MindSend } from '../mind-box/MindBox'
+import { MindBox, MindQueueGlyph, MindSend } from '../mind-box/MindBox'
+import { AI_QUEUE_LABELS } from '../strings-ai-queue'
 import { useAskUniAdapter } from './adapter'
+import '../ai-queue-strip.css'
 import './ask-uni.css'
 
 /** the question cap of the server, enforced here so a paste cannot exceed it either */
@@ -24,11 +26,23 @@ export interface AskUniComposerBoxProps {
   /** the box's text changed (typing or paste); `caret` is where the cursor now is */
   onValueChange: (value: string, caret: number) => void
   onCaretChange?: (caret: number) => void
+  /** files pasted into the box; without it only text is pasted */
+  onPasteFiles?: ((files: File[]) => void) | undefined
   /** Enter or the Send button on a non-blank box while no turn runs; the host reads its own value */
   onSend: () => void
   onStop: () => void
-  /** the box is disabled while a turn streams (only Stop works) and focus follows that */
+  /**
+   * A turn streams. Without `queue` the box is disabled then (only Stop works) and focus follows
+   * that.
+   */
   streaming: boolean
+  /**
+   * Messages written while a turn runs wait in a queue: the box stays open, Enter adds to it and
+   * Escape stops. `on` = what is written now joins the queue.
+   */
+  queue?: { on: boolean; add: () => void }
+  /** stands on the box's top edge: the queue's strip */
+  over?: ReactNode
   /** defaults to the shared composer label / placeholder */
   label?: string
   placeholder?: string
@@ -56,8 +70,11 @@ export interface AskUniComposerBoxProps {
  * in through the slots, an editor uses it bare.
  */
 export function AskUniComposerBox(props: AskUniComposerBoxProps): ReactElement {
-  const { t } = useAskUniAdapter()
-  const { value, onValueChange, onCaretChange, onSend, onStop, streaming } = props
+  const { t, lang } = useAskUniAdapter()
+  const { value, onValueChange, onCaretChange, onSend, onStop, streaming, queue } = props
+  const words = AI_QUEUE_LABELS[lang]
+  // without a queue nothing can be written while a turn runs
+  const locked = streaming && !queue
   const ownBox = useRef<HTMLTextAreaElement>(null)
   const box = props.inputRef ?? ownBox
   const stopRef = useRef<HTMLButtonElement>(null)
@@ -68,16 +85,18 @@ export function AskUniComposerBox(props: AskUniComposerBoxProps): ReactElement {
 
   // the box is disabled while a turn streams: focus moves to Stop, and comes back when it ends unless
   // the reader has put it somewhere else meanwhile
+  const queues = queue !== undefined
   useEffect(() => {
+    const active = document.activeElement
+    const adrift = !active || active === document.body || active === stopRef.current
     if (streaming && !wasStreaming.current) {
       stopFocusedAt.current = Date.now()
-      stopRef.current?.focus()
-    } else if (!streaming && wasStreaming.current) {
-      const active = document.activeElement
-      if (!active || active === document.body || active === stopRef.current) box.current?.focus()
-    }
+      // with a queue the box stays the place to type; a Send button that gave way to Stop hands back
+      if (!queues) stopRef.current?.focus()
+      else if (adrift) box.current?.focus()
+    } else if (!streaming && wasStreaming.current && adrift) box.current?.focus()
     wasStreaming.current = streaming
-  }, [streaming, box])
+  }, [streaming, box, queues])
 
   // after an edit the host (or a paste) made, the caret belongs where it says
   useLayoutEffect(() => {
@@ -88,12 +107,16 @@ export function AskUniComposerBox(props: AskUniComposerBoxProps): ReactElement {
 
   const canSend = value.trim() !== ''
   const send = () => {
-    if (canSend && !streaming) onSend()
+    if (!canSend) return
+    if (queue && (queue.on || streaming)) queue.add()
+    else if (!streaming) onSend()
   }
 
   // plain text only, at the caret, within the cap
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     e.preventDefault()
+    const files = Array.from(e.clipboardData.files ?? [])
+    if (files.length > 0 && props.onPasteFiles) return props.onPasteFiles(files)
     const text = e.clipboardData.getData('text/plain')
     if (!text) return
     const el = e.currentTarget
@@ -137,6 +160,7 @@ export function AskUniComposerBox(props: AskUniComposerBoxProps): ReactElement {
 
   return (
     <footer className="askuni2-composer" data-slot={props.slot}>
+      {props.over}
       <MindBox
         className="askuni2-composer-box"
         rowClassName="askuni2-composer-row"
@@ -154,6 +178,20 @@ export function AskUniComposerBox(props: AskUniComposerBoxProps): ReactElement {
             ) : null}
             {props.extraControl}
             {props.rowEnd}
+            {queue && streaming && canSend ? (
+              <button
+                type="button"
+                className="mind-icon-btn"
+                title={words.queueAdd}
+                aria-label={words.queueAdd}
+                onClick={() => {
+                  queue.add()
+                  box.current?.focus()
+                }}
+              >
+                <MindQueueGlyph />
+              </button>
+            ) : null}
           </>
         }
         send={action}
@@ -164,14 +202,26 @@ export function AskUniComposerBox(props: AskUniComposerBoxProps): ReactElement {
           rows={1}
           value={value}
           maxLength={ASKUNI_MAX_QUESTION}
-          disabled={streaming}
+          disabled={locked}
           aria-label={props.label ?? t('askUniV2ComposerLabel')}
-          placeholder={props.placeholder ?? t('askUniPlaceholder')}
+          placeholder={
+            queue && streaming
+              ? words.queuePlaceholder
+              : (props.placeholder ?? t('askUniPlaceholder'))
+          }
           {...props.textareaProps}
           onChange={(e) => onValueChange(e.target.value, e.target.selectionStart)}
           onSelect={(e) => onCaretChange?.(e.currentTarget.selectionStart)}
           onPaste={onPaste}
           onKeyDown={(e) => {
+            // Escape stops a running turn, unless a picker of the host's is open and takes it
+            if (e.key === 'Escape' && queue && streaming && !e.defaultPrevented) {
+              if (e.currentTarget.getAttribute('aria-expanded') === 'true') return
+              e.preventDefault()
+              e.stopPropagation()
+              onStop()
+              return
+            }
             // an IME commits its syllable on Enter; that keydown must not send
             if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229)
               return

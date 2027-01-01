@@ -69,6 +69,8 @@ export const zhTW = {
   askUniV2GroupRooms: '聊天室',
   askUniV2GroupTasks: '任務',
   askUniV2History: '對話紀錄',
+  askUniV2SurfaceWeb: '網頁',
+  askUniV2SurfaceApp: '應用程式',
   askUniV2HistoryEmpty: '尚無對話',
   askUniV2HistoryFailed: '無法載入你的對話。',
   askUniV2HistoryWith: '對話紀錄：{title}',

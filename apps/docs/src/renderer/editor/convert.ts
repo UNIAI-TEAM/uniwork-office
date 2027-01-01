@@ -1,4 +1,5 @@
 import { rewriteSeqResultsXml } from '@genoffice/docx-engine'
+import { REDACT_RPR_RE, redactLabelIn } from './redact-rpr'
 import type { SeqRenumber } from './story-fields'
 import { fileFlips, shapeArrowsOf, takesArrows } from './shape-style'
 import { typedFieldCode } from './field-codes'

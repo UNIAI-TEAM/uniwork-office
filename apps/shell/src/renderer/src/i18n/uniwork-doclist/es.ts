@@ -175,4 +175,22 @@ export const es = {
   dlBulkPurgeDescription:
     'Esta acción no se puede deshacer. Los elementos que no puedes gestionar se omitirán.',
   dlBulkDonePurge: 'Se eliminaron {ok}/{total} documentos para siempre',
+  dlOtherTitle: 'De otros espacios de trabajo',
+  dlOtherViewAll: 'Ver todo',
+  dlOtherSearch: 'Buscar por nombre',
+  dlOtherSourceLabel: 'Origen',
+  dlOtherSourceShare: 'Compartido',
+  dlOtherLevelView: 'Solo ver',
+  dlColFrom: 'De',
+  dlColSender: 'Enviado por',
+  dlColLevel: 'Mi acceso',
+  dlColSent: 'Enviado',
+  dlOtherEmpty: 'Aún no hay nada de otros espacios de trabajo',
+  dlOtherEmptySource: 'Aún no hay nada de este origen',
+  dlOtherNoMatch: 'Ningún documento coincide con los filtros',
+  dlOtherNoMatchTypes: 'No hay archivos de este tipo. Quita el filtro para verlo todo.',
+  dlOtherNoMatchWords: 'Ningún nombre coincide. Prueba con otras palabras o quita los filtros.',
+  dlOtherClearFilters: 'Quitar filtros',
+  dlOtherEmptyHint:
+    'Aquí aparecen los documentos y archivos que otras personas te envían o comparten desde otros espacios de trabajo.',
 } satisfies Record<keyof typeof zh, string>

@@ -46,7 +46,7 @@ describe('column order (Chọn · Tên · [đặc trưng] · Ai thấy · Sửa 
     expect(columnsFor('device', WIDE)).toEqual(['select', 'name', 'updated', 'size', 'actions'])
   })
 
-  it('knows the 7 UniWork screens, Từ nơi khác (UNI-2047 B4) and the device list', () => {
+  it('knows the 7 UniWork screens, Từ nơi khác (UNI-2047 B4), Từ workspace khác (UNI-3045) and the device list', () => {
     expect([...DOC_LIST_SCREENS]).toEqual([
       'workspace',
       'recent',
@@ -56,6 +56,7 @@ describe('column order (Chọn · Tên · [đặc trưng] · Ai thấy · Sửa 
       'shelved',
       'trash',
       'elsewhere',
+      'other-workspaces',
       'device',
     ])
   })
@@ -121,11 +122,14 @@ describe('the narrow ladder hides Ai thấy first, then the face of Sửa gần 
   it('never hides Chọn, Tên, the screen column, Cập nhật or Thao tác', () => {
     for (const screen of DOC_LIST_SCREENS.filter((s) => s !== 'device')) {
       const cols = columnsFor(screen, 0)
-      // Từ nơi khác files cannot be selected: that page has no Chọn column
+      // Từ nơi khác files cannot be selected: that page has no Chọn column. Từ workspace khác
+      // dates a row by the day it was sent, which joins the table with its width (UNI-3045)
       const keeps: ColumnId[] =
         screen === 'elsewhere'
           ? ['name', 'updated', 'actions']
-          : ['select', 'name', 'updated', 'actions']
+          : screen === 'other-workspaces'
+            ? ['select', 'name', 'actions']
+            : ['select', 'name', 'updated', 'actions']
       for (const keep of keeps) {
         expect(cols).toContain(keep)
       }
@@ -155,11 +159,21 @@ describe('the narrow ladder hides Ai thấy first, then the face of Sửa gần 
 
   // Từ nơi khác has its own ladder (RV-3, pinned above): ~710 px hides nothing there
   it('a ~710 px list hides at most Ai thấy, and only with a screen column', () => {
-    for (const screen of PLAIN_ACTIONS.filter((s) => s !== 'elsewhere')) {
+    for (const screen of PLAIN_ACTIONS.filter(
+      (s) => s !== 'elsewhere' && s !== 'other-workspaces',
+    )) {
       const full = columnsFor(screen, WIDE)
       const hidden = full.filter((c) => !columnsFor(screen, 710).includes(c))
       expect(hidden).toEqual(specialColumn(screen) ? ['access'] : [])
     }
+  })
+
+  it('Từ workspace khác walks the web ladder: Từ and Ngày gửi at 40 rem, the rest at 53', () => {
+    const at = (w: number) => columnsFor('other-workspaces', w)
+    expect(at(2000)).toEqual(['select', 'name', 'from', 'sender', 'level', 'sent', 'actions'])
+    expect(at(848)).toEqual(at(2000))
+    expect(at(847)).toEqual(['select', 'name', 'from', 'sent', 'actions'])
+    expect(at(639)).toEqual(['select', 'name', 'actions'])
   })
 
   it('on the device list only Dung lượng goes', () => {

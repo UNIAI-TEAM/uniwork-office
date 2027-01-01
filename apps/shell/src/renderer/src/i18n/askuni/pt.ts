@@ -76,6 +76,8 @@ export const pt = {
   askUniV2GroupRooms: 'Salas de chat',
   askUniV2GroupTasks: 'Tarefas',
   askUniV2History: 'Histórico de conversas',
+  askUniV2SurfaceWeb: 'Web',
+  askUniV2SurfaceApp: 'App',
   askUniV2HistoryEmpty: 'Nenhuma conversa ainda',
   askUniV2HistoryFailed: 'Não foi possível carregar suas conversas.',
   askUniV2HistoryWith: 'Histórico de conversas: {title}',

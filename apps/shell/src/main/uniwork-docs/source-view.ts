@@ -108,6 +108,7 @@ export function withSourceViews(
       else seam.onReadOnlySave?.(path)
     },
     refuseLockedPath: (path) => (registry.has(path) ? false : seam.refuseLockedPath(path)),
+    openRefused: () => seam.openRefused?.(),
     // a source is no copy of a document: the service hears nothing of it
     openingPath: (path) => {
       if (!registry.has(path)) seam.openingPath?.(path)

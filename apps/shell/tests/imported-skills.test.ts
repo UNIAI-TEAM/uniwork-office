@@ -53,6 +53,7 @@ import {
   importSkillMd,
   importSkillZip,
   installRecommendedSkill,
+  installedSkillBody,
   isKnownSkillPath,
   readSkillBody,
   recommendedSkills,
@@ -89,6 +90,24 @@ async function zipOf(files: Record<string, string | Buffer>, dest: string): Prom
   writeFileSync(dest, await zip.generateAsync({ type: 'nodebuffer' }))
   return dest
 }
+
+describe('installedSkillBody', () => {
+  it('tells a skill that is not installed from one that cannot be read', async () => {
+    const { save, cleanup } = scaffold({
+      good: SKILL('good', 'd'),
+      empty: SKILL('empty', 'd', ''),
+    })
+    // a folder where the file should be stands for any read that fails
+    mkdirSync(join(save, 'skills', 'broken', 'SKILL.md'), { recursive: true })
+
+    expect(await installedSkillBody('good', save)).toContain('Do the thing.')
+    expect(await installedSkillBody('gone', save)).toBeNull()
+    expect(await installedSkillBody('../skills/good', save)).toBeNull()
+    await expect(installedSkillBody('broken', save)).rejects.toThrow()
+    await expect(installedSkillBody('empty', save)).rejects.toThrow('cannot be read')
+    cleanup()
+  })
+})
 
 describe('usableSkills', () => {
   it('returns nothing when there is no skills folder', async () => {

@@ -124,6 +124,18 @@ describe('preload: Ask UNI v2 stream bridge', () => {
     expect(invoked()).toEqual([{ channel: ASKUNI_V2_CHANNELS.flags, args: [] }])
   })
 
+  it('onAskUniStreamEvent keeps that a stop was not confirmed, and only a true', async () => {
+    const { bridge, push } = await loadPreload(null)
+    const got: unknown[] = []
+    bridge.onAskUniStreamEvent((ev) => got.push(ev))
+    push({ type: 'error', requestId: 'req_1', code: 'cancelled', unconfirmed: true })
+    push({ type: 'error', requestId: 'req_2', code: 'cancelled', unconfirmed: 'yes' })
+    expect(got).toEqual([
+      { type: 'error', requestId: 'req_1', code: 'cancelled', unconfirmed: true },
+      { type: 'error', requestId: 'req_2', code: 'cancelled' },
+    ])
+  })
+
   it('onAskUniStreamEvent delivers validated events, drops bad ones, and unsubscribes', async () => {
     const { bridge, push, listenerCount } = await loadPreload(null)
     const got: unknown[] = []

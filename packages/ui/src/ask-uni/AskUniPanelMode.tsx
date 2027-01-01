@@ -95,14 +95,19 @@ export function useAskUniMode(lang: Lang, bindingKey?: string | null): AskUniMod
     flags !== null && (flags.bound !== 'document' || flags.streamEnabled !== true)
   const { reset: resetStream } = session.stream
   const { setConversationId, setValue } = session
+  // a queued message goes with the account and the document it was written for
+  const resetQueue = useRef(session.queue.reset)
+  resetQueue.current = session.queue.reset
   useEffect(() => {
     if (!chatUnavailable) return
+    resetQueue.current()
     resetStream()
     setConversationId(null)
     setValue('')
   }, [chatUnavailable, resetStream, setConversationId, setValue])
   // a local file's tab outlives a sign-out: the next account starts empty, and the binding is read again
   useDropOnAccountChange(() => {
+    resetQueue.current()
     resetStream()
     setConversationId(null)
     setValue('')
@@ -146,7 +151,7 @@ export function useAskUniMode(lang: Lang, bindingKey?: string | null): AskUniMod
     setStatus,
     opened: opened && offered,
     session,
-    holds: session.value.trim() !== '',
+    holds: session.value.trim() !== '' || session.queue.queued.length > 0,
   }
 }
 
