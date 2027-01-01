@@ -1028,11 +1028,18 @@ function patchTxbxContent(
  * w:txbxContent among all non-fallback segments, empty ones included, so the
  * mapping survives paragraphs that mix text-bearing boxes with ink-only
  * shapes. `inject` carries the first text of shapes that have no
- * w:txbxContent at all, addressed by their wps:cNvPr id.
+ * w:txbxContent at all, addressed by their wps:cNvPr id, or by the wp:docPr id of
+ * their drawing (TextboxDisplay.drawingDocPrId) when they have none.
  */
 export interface TextboxParasPatchSet {
   byIndex?: ReadonlyArray<ReadonlyArray<TextboxParaPatch | null | undefined> | null | undefined>
-  inject?: ReadonlyArray<{ shapeId: string; paras: TextboxParaPatch[] }>
+  inject?: ReadonlyArray<ShapeTextInject>
+}
+
+export interface ShapeTextInject {
+  shapeId?: string
+  drawingDocPrId?: string
+  paras: TextboxParaPatch[]
 }
 
 /**
@@ -1156,14 +1163,30 @@ export function textboxParaTexts(paragraphXml: string): string[][] {
  * rewritten instead. The VML fallback twin is left alone: only pre-2010 Word
  * builds read it, and pairing it up is not worth corrupting on a miss.
  */
-function injectShapeText(
-  paragraphXml: string,
-  entry: { shapeId: string; paras: TextboxParaPatch[] },
-): string {
-  for (const seg of xmlSegments(paragraphXml, 'wps:wsp', 0, paragraphXml.length)) {
+function injectShapeText(paragraphXml: string, entry: ShapeTextInject): string {
+  let own: { start: number; end: number } | undefined
+  if (entry.shapeId === undefined) {
+    const named = xmlSegments(paragraphXml, 'w:drawing', 0, paragraphXml.length).filter(
+      (seg) =>
+        /<wp:docPr\s[^>]*\bid="([^"]+)"/.exec(paragraphXml.slice(seg.start, seg.end))?.[1] ===
+        entry.drawingDocPrId,
+    )
+    // an id two drawings share does not say which one is meant
+    if (named.length !== 1) return paragraphXml
+    own = named[0]
+  }
+  const shapes = xmlSegments(
+    paragraphXml,
+    'wps:wsp',
+    own?.start ?? 0,
+    own?.end ?? paragraphXml.length,
+  )
+  // nor does a drawing of several shapes
+  if (own && shapes.length !== 1) return paragraphXml
+  for (const seg of shapes) {
     let shapeXml = paragraphXml.slice(seg.start, seg.end)
     const id = /<wps:cNvPr\b[^>]*\bid="([^"]+)"/.exec(shapeXml)?.[1]
-    if (id !== entry.shapeId) continue
+    if (!own && id !== entry.shapeId) continue
     if (shapeXml.includes('<wps:txbx')) {
       const content = xmlSegments(shapeXml, 'w:txbxContent', 0, shapeXml.length)[0]
       if (!content) return paragraphXml

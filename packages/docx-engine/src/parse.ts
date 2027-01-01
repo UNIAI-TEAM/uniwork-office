@@ -3333,6 +3333,7 @@ function extractTextboxes(
     groupFill?: string,
     nested?: boolean,
     ctm?: GroupCtm | null,
+    ownDocPrId?: string,
   ): TextboxDisplay | null => {
     // a grouped shape's xfrm lives in the group's child space (chOff/chExt):
     // sizes are measured in drawing EMU, before any rounding to px
@@ -3521,10 +3522,15 @@ function extractTextboxes(
       if (!box.fill && !box.borderColor && !box.fillImageDataUrl) return null
       // no w:txbxContent to patch — editable only when the cNvPr id gives the
       // save path a shape to inject a fresh wps:txbx into
-      if (!box.shapeId) box.readOnly = true
+      // Word writes no cNvPr id on a drawing that is one shape: its wp:docPr id addresses it
+      if (!box.shapeId) {
+        if (nested || ownDocPrId === undefined) box.readOnly = true
+        else box.drawingDocPrId = ownDocPrId
+      }
       // Word centers shape text: without an explicit anchor the live preview
       // and the anchor="ctr" the inject path writes agree
-      else if (!box.vAlign && !(bodyPr && attrsOf(bodyPr)['anchor'])) box.vAlign = 'center'
+      if (!box.readOnly && !box.vAlign && !(bodyPr && attrsOf(bodyPr)['anchor']))
+        box.vAlign = 'center'
       return box
     }
     if (box.paras.some(txbxParaVisible)) return box
@@ -3821,6 +3827,7 @@ function extractTextboxes(
   }
 
   for (const [fragIndex, frag] of frags.entries()) {
+    const loneDocPrId = frag.match(/<wps:wsp[\s>]/g)?.length === 1 ? drawingDocPr(frag) : undefined
     let parsedFrag: XNode[]
     try {
       parsedFrag = xmlParser.parse(frag) as XNode[]
@@ -3878,7 +3885,7 @@ function extractTextboxes(
       nested?: boolean,
     ): void => {
       wspCount++
-      const box = buildWpsBox(shape, groupFill, nested, ctm)
+      const box = buildWpsBox(shape, groupFill, nested, ctm, ctm ? undefined : loneDocPrId)
       if (!box) return
       if (ctm) {
         const xfrm = findChild(findChild(shape, 'wps:spPr') ?? {}, 'a:xfrm')

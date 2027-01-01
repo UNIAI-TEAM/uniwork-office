@@ -6187,7 +6187,10 @@ function textboxDocJson(box: TextboxDisplay): Record<string, unknown> {
   }))
   // a shape with no w:txbxContent yet gets Word's centered authoring default,
   // so the live preview matches the jc="center" the inject save path writes
-  const fresh = box.txbxIndex === undefined && box.shapeId !== undefined && !box.readOnly
+  const fresh =
+    box.txbxIndex === undefined &&
+    (box.shapeId ?? box.drawingDocPrId) !== undefined &&
+    !box.readOnly
   const emptyPara = fresh
     ? { type: 'docParagraph', attrs: { align: 'center' } }
     : { type: 'docParagraph' }
