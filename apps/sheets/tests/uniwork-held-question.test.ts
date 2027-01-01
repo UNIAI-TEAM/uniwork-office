@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // A question handed to the Sheets window: the line the window keeps (`useHandedLine`, as App does),
 // ExcelShell and its real Mind panel, while the notice does not know yet.
-import { act, createElement, type ComponentProps } from 'react'
+import { act, createElement, useState, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -67,7 +67,18 @@ async function mountSheets(world: ReturnType<typeof heldWorld>) {
   function Window(shown: Record<string, unknown>) {
     const [aiPreset, setAiPreset, handed] = useHandedLine<Preset>()
     hand = setAiPreset
-    return createElement(ExcelShell, { ...shown, aiPreset, handed } as never)
+    // the panel writes the box from inside an effect: a state of this window, never a second act
+    const [, redraw] = useState(0)
+    return createElement(ExcelShell, {
+      ...shown,
+      aiPreset,
+      handed,
+      prompt,
+      onPromptChange: (value: string) => {
+        prompt = value
+        redraw((n) => n + 1)
+      },
+    } as never)
   }
   const render = (next: Record<string, unknown> = {}) => {
     props = { ...props, ...next }
@@ -78,16 +89,11 @@ async function mountSheets(world: ReturnType<typeof heldWorld>) {
           children: createElement(Window, {
             ...baseProps,
             ...props,
-            prompt,
             // busy after the first one, as the app is while a turn runs
             onSend: (instruction: string) => {
               if (runs.length > 0) return false
               runs.push(instruction)
               return true
-            },
-            onPromptChange: (value: string) => {
-              prompt = value
-              void render()
             },
           } as never),
         }),
