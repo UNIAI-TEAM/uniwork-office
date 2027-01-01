@@ -19,7 +19,7 @@ const CITE_TOKEN = new RegExp(PLACE_MARKER + '|\\[S\\d+\\]', 'gi')
 
 /** a question or an answer; `notice` is optional so a live turn can carry what it knows so far */
 export type AskUniTurnMessage = Pick<AskUniMessage, 'id' | 'role' | 'content' | 'citations'> &
-  Partial<Pick<AskUniMessage, 'notice' | 'createdAt' | 'proposals' | 'steps'>> & {
+  Partial<Pick<AskUniMessage, 'notice' | 'createdAt' | 'proposals' | 'steps' | 'skillNames'>> & {
     /** stands only for its proposal card: its words are not known, so none are said of them */
     cardOnly?: boolean
   }

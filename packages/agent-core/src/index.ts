@@ -73,7 +73,7 @@ export type {
   MindRoutes,
 } from './mind-port'
 export { MindTurn } from './mind-turn'
-export type { MindSendOptions, MindTurnEvents, MindTurnOptions } from './mind-turn'
+export type { MindPrepared, MindSendOptions, MindTurnEvents, MindTurnOptions } from './mind-turn'
 export type {
   MindFrame,
   MindMessage,

@@ -27,7 +27,7 @@ export interface AskUniComposerBoxProps {
   onValueChange: (value: string, caret: number) => void
   onCaretChange?: (caret: number) => void
   /** files pasted into the box; without it only text is pasted */
-  onPasteFiles?: (files: File[]) => void
+  onPasteFiles?: ((files: File[]) => void) | undefined
   /** Enter or the Send button on a non-blank box while no turn runs; the host reads its own value */
   onSend: () => void
   onStop: () => void
