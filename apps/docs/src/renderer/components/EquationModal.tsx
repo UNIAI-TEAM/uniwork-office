@@ -15,7 +15,7 @@ import {
   inlineEquationNodeFromOmml,
   inlineEquationNodeJson,
 } from '../editor/equation'
-import { useModalKeys } from './modal-keys'
+import { isSubmitEnter, useModalKeys } from './modal-keys'
 import { equationAutoCorrect } from './equation-autocorrect'
 
 /** Built-in equation library (the common preset set for the "Insert Equation" dropdown) */
@@ -256,7 +256,7 @@ export function EquationModal({
                 )
               }
               placeholder={t('appLatexPlaceholder')}
-              onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && insert()}
+              onKeyDown={(e) => isSubmitEnter(e) && insert()}
               autoFocus
             />
           </label>

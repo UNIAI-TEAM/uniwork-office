@@ -648,6 +648,7 @@ import { toggleHiddenText } from './editor/hidden-text'
 import { stepHangingIndent, stepParagraphIndent } from './editor/indent'
 import { AppOnlyDialog } from './components/AppOnlyDialog'
 import { PasswordDialog } from './components/PasswordDialog'
+import { ModalBackdrop } from './components/ModalBackdrop'
 import { ProtectDialog, type ProtectDialogResult } from './components/ProtectDialog'
 import { getLang, t, statusText, useI18n, type StatusLine, type StringKey } from './i18n/locale'
 import { stripResizeChrome } from './editor/table-resize-cursor'
@@ -12197,10 +12198,7 @@ export function App() {
         />
       )}
       {pgNumModal && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(e) => e.target === e.currentTarget && setPgNumModal(null)}
-        >
+        <ModalBackdrop onClose={() => setPgNumModal(null)}>
           <div className="modal" role="dialog" aria-modal="true">
             <h2>{t('appPageNumFormatTitle')}</h2>
             <label className="pgnum-row">
@@ -12243,7 +12241,7 @@ export function App() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   )

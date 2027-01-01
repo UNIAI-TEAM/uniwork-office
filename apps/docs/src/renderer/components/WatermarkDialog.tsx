@@ -16,7 +16,7 @@ import {
 import { useI18n } from '../i18n/locale'
 import { fontFamiliesFor } from '../font-list'
 import { hfWashoutFilter, wordArtSvgMarkup } from '../editor/hf-dom'
-import { useModalKeys } from './modal-keys'
+import { isSubmitEnter, useModalKeys } from './modal-keys'
 
 type Mode = 'none' | 'picture' | 'text'
 
@@ -329,7 +329,7 @@ export function WatermarkDialog({
                   value={text}
                   placeholder={t('ribbonWatermarkPh')}
                   onChange={(e) => setText(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && submit()}
+                  onKeyDown={(e) => isSubmitEnter(e) && submit()}
                   autoFocus={textOn}
                 />
                 <datalist id="wm-text-presets">

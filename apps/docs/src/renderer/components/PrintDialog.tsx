@@ -17,6 +17,7 @@ import { parsePrintRange } from '../print-range'
 import { planPrintTurns, type SheetPx } from '../print-turn'
 import { clearPrintZoom, setPrintZoom } from '../print-zoom'
 import './PrintDialog.css'
+import { useModalKeys } from './modal-keys'
 
 type RangeMode = 'all' | 'current' | 'custom'
 
@@ -100,17 +101,7 @@ export function PrintDialog({
     }
   }, [])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  const keys = useModalKeys(onClose)
 
   const current = Math.min(page, Math.max(0, pageCount - 1))
   const ready = pageCount > 0
@@ -230,7 +221,7 @@ export function PrintDialog({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={onClose} ref={keys.ref} onKeyDown={keys.onKeyDown}>
       <div className="modal print-dialog" onClick={(e) => e.stopPropagation()}>
         <h2>{t('appPrintTitle')}</h2>
         <div className="print-dialog-body">

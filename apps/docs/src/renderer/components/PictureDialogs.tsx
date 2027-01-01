@@ -35,10 +35,25 @@ interface CutoutProps {
   onCancel: () => void
 }
 
+/**
+ * While the picture loads the dialog itself has the focus, so an early Enter does not press Cancel;
+ * then the control it starts on takes it.
+ */
+function useStartFocus<T extends HTMLElement>(loaded: boolean) {
+  const dialog = useRef<HTMLDivElement>(null)
+  const start = useRef<T>(null)
+  useEffect(() => dialog.current?.focus(), [])
+  useEffect(() => {
+    if (loaded && document.activeElement === dialog.current) start.current?.focus()
+  }, [loaded])
+  return { dialog, start }
+}
+
 export function CutoutDialog({ dataUrl, onApply, onCancel }: CutoutProps) {
   const { t } = useI18n()
   const { tolerance, loaded, error, removedPct, applying, guard, canvasRef, onTolerance, apply } =
     useCutoutPreview(dataUrl, onApply)
+  const focus = useStartFocus<HTMLInputElement>(loaded)
   const modalKeys = useModalKeys(onCancel)
 
   return (
@@ -49,6 +64,8 @@ export function CutoutDialog({ dataUrl, onApply, onCancel }: CutoutProps) {
       onClick={onCancel}
     >
       <div
+        ref={focus.dialog}
+        tabIndex={-1}
         className="modal"
         role="dialog"
         aria-modal="true"
@@ -97,6 +114,7 @@ export function CutoutDialog({ dataUrl, onApply, onCancel }: CutoutProps) {
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12 }}>
           <span style={{ whiteSpace: 'nowrap' }}>{t('ribbonCutoutTolerance')}</span>
           <input
+            ref={focus.start}
             type="range"
             min={0}
             max={100}
@@ -178,9 +196,10 @@ export function CropDialog({ dataUrl, shown, onApply, onCancel }: CropProps) {
     return () => document.body.classList.remove('docs-crop-active')
   }, [])
 
-  // Enter applies (Esc/Tab/focus come from useModalKeys on the backdrop).
+  // Enter applies, except on a button, which it presses (Esc/Tab come from useModalKeys).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLButtonElement) return
       if (e.key === 'Enter' && loaded && !error) {
         e.preventDefault()
         apply()
@@ -190,6 +209,7 @@ export function CropDialog({ dataUrl, shown, onApply, onCancel }: CropProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [apply, loaded, error])
 
+  const focus = useStartFocus<HTMLButtonElement>(loaded)
   const modalKeys = useModalKeys(onCancel)
 
   /** Shared handle style */
@@ -240,6 +260,8 @@ export function CropDialog({ dataUrl, shown, onApply, onCancel }: CropProps) {
       onClick={onCancel}
     >
       <div
+        ref={focus.dialog}
+        tabIndex={-1}
         className="modal crop-modal"
         role="dialog"
         aria-modal="true"
@@ -360,7 +382,12 @@ export function CropDialog({ dataUrl, shown, onApply, onCancel }: CropProps) {
         </div>
         <div className="modal-actions">
           <button onClick={onCancel}>{t('ribbonCancel')}</button>
-          <button className="primary" onClick={apply} disabled={!loaded || !!error}>
+          <button
+            ref={focus.start}
+            className="primary"
+            onClick={apply}
+            disabled={!loaded || !!error}
+          >
             {t('ribbonApply')}
           </button>
         </div>

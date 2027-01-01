@@ -4,7 +4,7 @@ import { useI18n } from '../i18n/locale'
 import { fontFamiliesFor } from '../font-list'
 import { cssFontFamily } from '../text-layout/font-rules'
 import { styleLabel, type StyleMap } from '../style-gallery'
-import { useModalKeys } from './modal-keys'
+import { isSubmitEnter, useModalKeys } from './modal-keys'
 
 type Align = NonNullable<StyleParaProps['align']>
 const ALIGNS: Align[] = ['left', 'center', 'right', 'justify']
@@ -188,7 +188,7 @@ export function StyleDialog({ target, initial, styles, pending, onSubmit, onClos
               value={values.name}
               autoFocus
               onChange={(e) => set('name', e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && submit()}
+              onKeyDown={(e) => isSubmitEnter(e) && submit()}
             />
           </label>
           <label>

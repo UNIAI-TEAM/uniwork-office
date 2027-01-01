@@ -14,7 +14,7 @@ import {
   numericSwitch,
 } from '../editor/field-switches'
 import { useI18n } from '../i18n/locale'
-import { useModalKeys } from './modal-keys'
+import { isSubmitEnter, useModalKeys } from './modal-keys'
 
 interface SwitchChoice {
   value: string
@@ -201,7 +201,7 @@ export function FieldDialog({
               setCode(e.target.value)
               if (preserves(e.target.value)) setPreserve(true)
             }}
-            onKeyDown={(e) => e.key === 'Enter' && submit()}
+            onKeyDown={(e) => isSubmitEnter(e) && submit()}
           />
         </label>
         <label className="tco-check">

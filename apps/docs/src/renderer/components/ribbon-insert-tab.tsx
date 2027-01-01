@@ -25,7 +25,7 @@ import {
 import { startShapeDrawMode } from '../editor/shape-draw'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { shortcutAria, shortcutHint } from '../shortcuts'
-import { useModalKeys } from './modal-keys'
+import { isSubmitEnter, useModalKeys } from './modal-keys'
 import {
   IconBlankPage,
   IconBook,
@@ -223,7 +223,7 @@ export function BookmarkModal({ editor, onClose }: { editor: Editor; onClose: ()
               setName(e.target.value)
               setError('')
             }}
-            onKeyDown={(e) => e.key === 'Enter' && addBookmark()}
+            onKeyDown={(e) => isSubmitEnter(e) && addBookmark()}
           />
           <button className="btn-primary" onClick={addBookmark}>
             {t('ribbonAdd')}
@@ -537,7 +537,7 @@ export function TableInsertModal({
           const v = Math.round(Number(e.target.value))
           set(Number.isFinite(v) ? Math.min(max, Math.max(1, v)) : 1)
         }}
-        onKeyDown={(e) => e.key === 'Enter' && insert()}
+        onKeyDown={(e) => isSubmitEnter(e) && insert()}
       />
     </label>
   )
@@ -710,7 +710,7 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
             value={linkUrl}
             onChange={(e) => setLinkUrl(e.target.value)}
             placeholder="https://…"
-            onKeyDown={(e) => e.key === 'Enter' && insertLink()}
+            onKeyDown={(e) => isSubmitEnter(e) && insertLink()}
           />
         </label>
         <div className="modal-actions">
