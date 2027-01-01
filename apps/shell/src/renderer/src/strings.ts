@@ -303,6 +303,7 @@ export const strings = {
     language: '语言',
     closeTab: '关闭标签',
     tabList: '全部标签',
+    tabListCount: '共 {n} 个标签，{m} 个未显示',
     appMenu: '菜单',
     newTab: '新建标签页',
     // First-run onboarding
@@ -640,6 +641,7 @@ export const strings = {
     language: 'Language',
     closeTab: 'Close tab',
     tabList: 'All tabs',
+    tabListCount: '{n} tabs, {m} not shown',
     appMenu: 'Menu',
     newTab: 'New tab',
     // First-run onboarding
@@ -995,6 +997,7 @@ export const strings = {
     language: '言語',
     closeTab: 'タブを閉じる',
     tabList: 'すべてのタブ',
+    tabListCount: 'タブ {n} 個、うち {m} 個は非表示',
     appMenu: 'メニュー',
     newTab: '新しいタブ',
     // First-run onboarding
@@ -1345,6 +1348,7 @@ export const strings = {
     language: '언어',
     closeTab: '탭 닫기',
     tabList: '모든 탭',
+    tabListCount: '탭 {n}개, {m}개는 표시되지 않음',
     appMenu: '메뉴',
     newTab: '새 탭',
     // First-run onboarding
@@ -1705,6 +1709,7 @@ export const strings = {
     language: 'Langue',
     closeTab: "Fermer l'onglet",
     tabList: 'Tous les onglets',
+    tabListCount: '{n} onglets, {m} hors de la barre',
     appMenu: 'Menu',
     newTab: 'Nouvel onglet',
     // First-run onboarding
@@ -2067,6 +2072,7 @@ export const strings = {
     language: 'Sprache',
     closeTab: 'Tab schließen',
     tabList: 'Alle Tabs',
+    tabListCount: '{n} Tabs, {m} nicht angezeigt',
     appMenu: 'Menü',
     newTab: 'Neuer Tab',
     // First-run onboarding
@@ -2427,6 +2433,7 @@ export const strings = {
     language: 'Idioma',
     closeTab: 'Cerrar pestaña',
     tabList: 'Todas las pestañas',
+    tabListCount: '{n} pestañas, {m} sin mostrar',
     appMenu: 'Menú',
     newTab: 'Nueva pestaña',
     // First-run onboarding
@@ -2775,6 +2782,7 @@ export const strings = {
     language: 'ภาษา',
     closeTab: 'ปิดแท็บ',
     tabList: 'แท็บทั้งหมด',
+    tabListCount: 'ทั้งหมด {n} แท็บ ไม่แสดง {m} แท็บ',
     appMenu: 'เมนู',
     newTab: 'แท็บใหม่',
     // First-run onboarding
@@ -3128,6 +3136,7 @@ export const strings = {
     language: 'Bahasa',
     closeTab: 'Tutup tab',
     tabList: 'Semua tab',
+    tabListCount: '{n} tab, {m} tidak ditampilkan',
     appMenu: 'Menu',
     newTab: 'Tab baru',
     // First-run onboarding
@@ -3481,6 +3490,7 @@ export const strings = {
     language: 'Язык',
     closeTab: 'Закрыть вкладку',
     tabList: 'Все вкладки',
+    tabListCount: 'Всего вкладок: {n}, не показано: {m}',
     appMenu: 'Меню',
     newTab: 'Новая вкладка',
     // First-run onboarding
@@ -3832,6 +3842,7 @@ export const strings = {
     language: 'اللغة',
     closeTab: 'إغلاق علامة التبويب',
     tabList: 'كل علامات التبويب',
+    tabListCount: 'إجمالي علامات التبويب: {n}، غير المعروضة: {m}',
     appMenu: 'القائمة',
     newTab: 'علامة تبويب جديدة',
     // First-run onboarding
@@ -4181,6 +4192,7 @@ export const strings = {
     language: 'Idioma',
     closeTab: 'Fechar guia',
     tabList: 'Todas as guias',
+    tabListCount: '{n} guias, {m} fora da barra',
     appMenu: 'Menu',
     newTab: 'Nova guia',
     // First-run onboarding
@@ -4530,6 +4542,7 @@ export const strings = {
     language: 'Lingua',
     closeTab: 'Chiudi scheda',
     tabList: 'Tutte le schede',
+    tabListCount: '{n} schede, {m} fuori dalla barra',
     appMenu: 'Menu',
     newTab: 'Nuova scheda',
     // First-run onboarding
@@ -4877,6 +4890,7 @@ export const strings = {
     language: 'Język',
     closeTab: 'Zamknij kartę',
     tabList: 'Wszystkie karty',
+    tabListCount: 'Karty: {n}, niewidoczne: {m}',
     appMenu: 'Menu',
     newTab: 'Nowa karta',
     // First-run onboarding
@@ -5186,6 +5200,7 @@ export const strings = {
     language: 'Jazyk',
     closeTab: 'Zavřít kartu',
     tabList: 'Všechny karty',
+    tabListCount: 'Karty: {n}, nezobrazené: {m}',
     appMenu: 'Nabídka',
     newTab: 'Nová karta',
     // First-run onboarding
@@ -5569,6 +5584,7 @@ export const strings = {
     language: 'Taal',
     closeTab: 'Tabblad sluiten',
     tabList: 'Alle tabbladen',
+    tabListCount: '{n} tabbladen, {m} niet zichtbaar',
     appMenu: 'Menu',
     newTab: 'Nieuw tabblad',
     // First-run onboarding
@@ -5918,6 +5934,7 @@ export const strings = {
     language: 'Bahasa',
     closeTab: 'Tutup tab',
     tabList: 'Semua tab',
+    tabListCount: '{n} tab, {m} tidak dipaparkan',
     appMenu: 'Menu',
     newTab: 'Tab baharu',
     // First-run onboarding
@@ -6255,6 +6272,7 @@ export const strings = {
     language: 'שפה',
     closeTab: 'סגירת כרטיסייה',
     tabList: 'כל הכרטיסיות',
+    tabListCount: 'סה״כ כרטיסיות: {n}, לא מוצגות: {m}',
     appMenu: 'תפריט',
     newTab: 'כרטיסייה חדשה',
     // First-run onboarding
@@ -6597,6 +6615,7 @@ export const strings = {
     language: 'भाषा',
     closeTab: 'टैब बंद करें',
     tabList: 'सभी टैब',
+    tabListCount: 'कुल {n} टैब, {m} नहीं दिख रहे',
     appMenu: 'मेनू',
     newTab: 'नया टैब',
     // First-run onboarding
@@ -6948,6 +6967,7 @@ export const strings = {
     language: 'Nyelv',
     closeTab: 'Lap bezárása',
     tabList: 'Összes lap',
+    tabListCount: '{n} lap, ebből {m} nem látszik',
     appMenu: 'Menü',
     newTab: 'Új lap',
     onbTitle1: 'Üdvözlünk a UniWork Office-ban',
@@ -7186,6 +7206,7 @@ export const strings = {
     language: 'Ngôn ngữ',
     closeTab: 'Đóng tab',
     tabList: 'Tất cả tab',
+    tabListCount: '{n} tab, {m} tab chưa hiển thị',
     appMenu: 'Menu',
     newTab: 'Tab mới',
     onbTitle1: 'Chào mừng đến UniWork Office',
@@ -7614,6 +7635,7 @@ export const strings = {
     language: '語言',
     closeTab: '關閉分頁',
     tabList: '全部分頁',
+    tabListCount: '共 {n} 個分頁，{m} 個未顯示',
     appMenu: '選單',
     newTab: '新分頁',
     // First-run onboarding

@@ -67,7 +67,7 @@ import menuHtmlIcon1x from './assets/menu-html.png?asset'
 import menuHtmlIcon2x from './assets/menu-html@2x.png?asset'
 import menuHomeIcon1x from './assets/menu-home.png?asset'
 import menuHomeIcon2x from './assets/menu-home@2x.png?asset'
-import { createI18n, isLang, normalizeLang, setUiLang, type Lang } from '@genoffice/i18n'
+import { createI18n, htmlLang, isLang, normalizeLang, setUiLang, type Lang } from '@genoffice/i18n'
 import {
   EXCLUDED_FOLDERS_KEY,
   isUnderExcludedFolder,
@@ -489,6 +489,11 @@ import {
   isProgramFile,
 } from './tab-menu'
 import { tTabMenu } from './tab-menu-strings'
+import { createTabHoverCard, type TabHoverCard } from './tab-hover-card'
+import { parseCollapsedIds, tabListGroups, type TabListEntry } from './tab-list-menu'
+import { tabStripHeight } from '../shared/tab-drag-geometry'
+import { parseHoverCardRequest } from '../shared/tab-hover-card'
+import { tabFolderLabels } from '../shared/tab-names'
 import { runTabDocumentAction, type TabDocumentAction } from './tab-document-actions'
 import { duplicateDocumentFile } from './tab-duplicate'
 import { closeTabsInOrder, createRecentlyClosedTracker } from './tab-lifecycle'
@@ -937,6 +942,7 @@ const tMain = createI18n({
     errExists: '同名文件已存在',
     errRenameFailed: '重命名失败',
     errPdfSaveAsFailed: '另存为 PDF 失败',
+    menuTabsNotShown: '未显示的标签',
     errNewTabFailed: '新建文档失败',
     errDuplicateFailed: '复制文件失败',
     errUnsupportedExt: '暂不支持 .{ext} 类型',
@@ -1066,6 +1072,7 @@ const tMain = createI18n({
     errExists: 'A file with that name already exists',
     errRenameFailed: 'Rename failed',
     errPdfSaveAsFailed: 'Could not save the PDF copy',
+    menuTabsNotShown: 'Tabs not shown',
     errNewTabFailed: 'Could not create the new document',
     errDuplicateFailed: 'Could not duplicate the file',
     errUnsupportedExt: '.{ext} files are not supported',
@@ -1203,6 +1210,7 @@ const tMain = createI18n({
     errExists: 'Már létezik ilyen nevű fájl',
     errRenameFailed: 'Az átnevezés nem sikerült',
     errPdfSaveAsFailed: 'Nem sikerült menteni a PDF-másolatot',
+    menuTabsNotShown: 'Nem látható lapok',
     errNewTabFailed: 'Nem sikerült létrehozni az új dokumentumot',
     errDuplicateFailed: 'Nem sikerült másolatot készíteni a fájlról',
     errUnsupportedExt: 'A .{ext} kiterjesztésű fájlok nem támogatottak',
@@ -1332,6 +1340,7 @@ const tMain = createI18n({
     errExists: 'Một tệp có tên đó đã tồn tại',
     errRenameFailed: 'Đổi tên thất bại',
     errPdfSaveAsFailed: 'Không thể lưu bản sao PDF',
+    menuTabsNotShown: 'Tab chưa hiển thị',
     errNewTabFailed: 'Không thể tạo tài liệu mới',
     errDuplicateFailed: 'Không thể nhân bản tệp',
     errUnsupportedExt: 'Tệp .{ext} không được hỗ trợ',
@@ -1478,6 +1487,7 @@ const tMain = createI18n({
     errExists: '同名のファイルが既に存在します',
     errRenameFailed: '名前の変更に失敗しました',
     errPdfSaveAsFailed: 'PDF のコピーを保存できませんでした',
+    menuTabsNotShown: '表示されていないタブ',
     errNewTabFailed: '新規ドキュメントを作成できませんでした',
     errDuplicateFailed: 'ファイルを複製できませんでした',
     errUnsupportedExt: '.{ext} 形式には対応していません',
@@ -1616,6 +1626,7 @@ const tMain = createI18n({
     errExists: '같은 이름의 파일이 이미 있습니다',
     errRenameFailed: '이름 바꾸기에 실패했습니다',
     errPdfSaveAsFailed: 'PDF 복사본을 저장할 수 없습니다',
+    menuTabsNotShown: '표시되지 않은 탭',
     errNewTabFailed: '새 문서를 만들지 못했습니다',
     errDuplicateFailed: '파일을 복제할 수 없습니다',
     errUnsupportedExt: '.{ext} 형식은 지원되지 않습니다',
@@ -1752,6 +1763,7 @@ const tMain = createI18n({
     errExists: 'Un fichier du même nom existe déjà',
     errRenameFailed: 'Échec du renommage',
     errPdfSaveAsFailed: 'Impossible d’enregistrer la copie du PDF',
+    menuTabsNotShown: 'Onglets non affichés',
     errNewTabFailed: 'Impossible de créer le nouveau document',
     errDuplicateFailed: 'Impossible de dupliquer le fichier',
     errUnsupportedExt: 'les fichiers .{ext} ne sont pas pris en charge',
@@ -1894,6 +1906,7 @@ const tMain = createI18n({
     errExists: 'Eine Datei mit diesem Namen existiert bereits',
     errRenameFailed: 'Umbenennen fehlgeschlagen',
     errPdfSaveAsFailed: 'Die PDF-Kopie konnte nicht gespeichert werden',
+    menuTabsNotShown: 'Nicht angezeigte Tabs',
     errNewTabFailed: 'Neues Dokument konnte nicht erstellt werden',
     errDuplicateFailed: 'Datei konnte nicht dupliziert werden',
     errUnsupportedExt: '.{ext}-Dateien werden nicht unterstützt',
@@ -2033,6 +2046,7 @@ const tMain = createI18n({
     errExists: 'Ya existe un archivo con ese nombre',
     errRenameFailed: 'No se pudo cambiar el nombre',
     errPdfSaveAsFailed: 'No se pudo guardar la copia del PDF',
+    menuTabsNotShown: 'Pestañas sin mostrar',
     errNewTabFailed: 'No se pudo crear el nuevo documento',
     errDuplicateFailed: 'No se pudo duplicar el archivo',
     errUnsupportedExt: 'los archivos .{ext} no son compatibles',
@@ -2172,6 +2186,7 @@ const tMain = createI18n({
     errExists: 'มีไฟล์ชื่อเดียวกันอยู่แล้ว',
     errRenameFailed: 'เปลี่ยนชื่อไม่สำเร็จ',
     errPdfSaveAsFailed: 'บันทึกสำเนา PDF ไม่สำเร็จ',
+    menuTabsNotShown: 'แท็บที่ไม่แสดง',
     errNewTabFailed: 'สร้างเอกสารใหม่ไม่สำเร็จ',
     errDuplicateFailed: 'ไม่สามารถทำสำเนาไฟล์ได้',
     errUnsupportedExt: 'ไม่รองรับไฟล์ .{ext}',
@@ -2306,6 +2321,7 @@ const tMain = createI18n({
     errExists: 'File dengan nama tersebut sudah ada',
     errRenameFailed: 'Gagal mengganti nama',
     errPdfSaveAsFailed: 'Gagal menyimpan salinan PDF',
+    menuTabsNotShown: 'Tab yang tidak ditampilkan',
     errNewTabFailed: 'Gagal membuat dokumen baru',
     errDuplicateFailed: 'Tidak dapat menduplikasi berkas',
     errUnsupportedExt: 'file .{ext} tidak didukung',
@@ -2444,6 +2460,7 @@ const tMain = createI18n({
     errExists: 'Файл с таким именем уже существует',
     errRenameFailed: 'Не удалось переименовать',
     errPdfSaveAsFailed: 'Не удалось сохранить копию PDF',
+    menuTabsNotShown: 'Не показанные вкладки',
     errNewTabFailed: 'Не удалось создать новый документ',
     errDuplicateFailed: 'Не удалось создать копию файла',
     errUnsupportedExt: 'файлы .{ext} не поддерживаются',
@@ -2582,6 +2599,7 @@ const tMain = createI18n({
     errExists: 'يوجد ملف بالاسم نفسه بالفعل',
     errRenameFailed: 'فشلت إعادة التسمية',
     errPdfSaveAsFailed: 'تعذّر حفظ نسخة PDF',
+    menuTabsNotShown: 'علامات التبويب غير المعروضة',
     errNewTabFailed: 'تعذّر إنشاء المستند الجديد',
     errDuplicateFailed: 'تعذر تكرار الملف',
     errUnsupportedExt: 'ملفات .{ext} غير مدعومة',
@@ -2716,6 +2734,7 @@ const tMain = createI18n({
     errExists: 'Já existe um arquivo com esse nome',
     errRenameFailed: 'Falha ao renomear',
     errPdfSaveAsFailed: 'Falha ao salvar a cópia do PDF',
+    menuTabsNotShown: 'Abas não exibidas',
     errNewTabFailed: 'Falha ao criar o novo documento',
     errDuplicateFailed: 'Não foi possível duplicar o arquivo',
     errUnsupportedExt: 'arquivos .{ext} não são suportados',
@@ -2854,6 +2873,7 @@ const tMain = createI18n({
     errExists: 'Esiste già un file con questo nome',
     errRenameFailed: 'Impossibile rinominare',
     errPdfSaveAsFailed: 'Impossibile salvare la copia del PDF',
+    menuTabsNotShown: 'Schede non visibili',
     errNewTabFailed: 'Impossibile creare il nuovo documento',
     errDuplicateFailed: 'Impossibile duplicare il file',
     errUnsupportedExt: 'i file .{ext} non sono supportati',
@@ -2993,6 +3013,7 @@ const tMain = createI18n({
     errExists: 'Plik o tej nazwie już istnieje',
     errRenameFailed: 'Nie udało się zmienić nazwy',
     errPdfSaveAsFailed: 'Nie udało się zapisać kopii PDF',
+    menuTabsNotShown: 'Niewidoczne karty',
     errNewTabFailed: 'Nie udało się utworzyć nowego dokumentu',
     errDuplicateFailed: 'Nie udało się zduplikować pliku',
     errUnsupportedExt: 'pliki .{ext} nie są obsługiwane',
@@ -3132,6 +3153,7 @@ const tMain = createI18n({
     errExists: 'Soubor s tímto názvem už existuje',
     errRenameFailed: 'Přejmenování se nezdařilo',
     errPdfSaveAsFailed: 'Kopii PDF se nepodařilo uložit',
+    menuTabsNotShown: 'Nezobrazené karty',
     errNewTabFailed: 'Nový dokument se nepodařilo vytvořit',
     errDuplicateFailed: 'Soubor se nepodařilo duplikovat',
     errUnsupportedExt: 'Soubory .{ext} nejsou podporovány',
@@ -3268,6 +3290,7 @@ const tMain = createI18n({
     errExists: 'Er bestaat al een bestand met die naam',
     errRenameFailed: 'Naam wijzigen mislukt',
     errPdfSaveAsFailed: 'PDF-kopie kon niet worden opgeslagen',
+    menuTabsNotShown: 'Niet-zichtbare tabbladen',
     errNewTabFailed: 'Kan het nieuwe document niet maken',
     errDuplicateFailed: 'Kan het bestand niet dupliceren',
     errUnsupportedExt: '.{ext}-bestanden worden niet ondersteund',
@@ -3407,6 +3430,7 @@ const tMain = createI18n({
     errExists: 'Fail dengan nama yang sama sudah wujud',
     errRenameFailed: 'Gagal menamakan semula',
     errPdfSaveAsFailed: 'Gagal menyimpan salinan PDF',
+    menuTabsNotShown: 'Tab yang tidak dipaparkan',
     errNewTabFailed: 'Gagal mencipta dokumen baharu',
     errDuplicateFailed: 'Tidak dapat menduplikasi fail',
     errUnsupportedExt: 'fail .{ext} tidak disokong',
@@ -3543,6 +3567,7 @@ const tMain = createI18n({
     errExists: 'כבר קיים קובץ באותו שם',
     errRenameFailed: 'שינוי השם נכשל',
     errPdfSaveAsFailed: 'לא ניתן לשמור את עותק ה-PDF',
+    menuTabsNotShown: 'כרטיסיות שאינן מוצגות',
     errNewTabFailed: 'יצירת המסמך החדש נכשלה',
     errDuplicateFailed: 'לא ניתן לשכפל את הקובץ',
     errUnsupportedExt: 'קובצי .{ext} אינם נתמכים',
@@ -3678,6 +3703,7 @@ const tMain = createI18n({
     errExists: 'इस नाम की फ़ाइल पहले से मौजूद है',
     errRenameFailed: 'नाम बदलने में विफल',
     errPdfSaveAsFailed: 'PDF की प्रति सहेजी नहीं जा सकी',
+    menuTabsNotShown: 'जो टैब नहीं दिख रहे',
     errNewTabFailed: 'नया दस्तावेज़ बनाने में विफल',
     errDuplicateFailed: 'फ़ाइल की प्रतिलिपि नहीं बनाई जा सकी',
     errUnsupportedExt: '.{ext} फ़ाइलें समर्थित नहीं हैं',
@@ -3816,6 +3842,7 @@ const tMain = createI18n({
     errExists: '同名檔案已存在',
     errRenameFailed: '重新命名失敗',
     errPdfSaveAsFailed: '另存為 PDF 失敗',
+    menuTabsNotShown: '未顯示的分頁',
     errNewTabFailed: '新建文件失敗',
     errDuplicateFailed: '複製檔案失敗',
     errUnsupportedExt: '暫不支援 .{ext} 類型',
@@ -3903,6 +3930,7 @@ function syncWorkbenchOwner(): void {
   if (wc && !wc.isDestroyed()) wc.send(HOME_CHANNELS.wbBucketChanged, workbenchAccounts().bucket())
 }
 let tabManager: TabManager | null = null
+let tabHoverCard: TabHoverCard | null = null
 
 /** the renderer bundle of the shell window (and the update / password windows): `loadFile` reads it from here */
 const SHELL_RENDERER_DIR = join(__dirname, '../renderer')
@@ -4540,6 +4568,11 @@ function createShellWindow(): void {
   )
   win.once('closed', manager.startSleepSweeper(tabSleepEnabled))
   tabManager = manager
+  const hoverCard = createTabHoverCard(win, () => tabStripHeight(currentUiScale))
+  tabHoverCard = hoverCard
+  win.once('closed', () => {
+    if (tabHoverCard === hoverCard) tabHoverCard = null
+  })
   setDetachedTitleDecorator((filePath, title) =>
     withViewVersionTitle(title, filePath, currentLang(), inUniworkStore),
   )
@@ -7188,23 +7221,53 @@ function registerTabsIpc(): void {
         : {}),
     })
   })
-  guardedIpc.handle(TABS_CHANNELS.showMenu, (_event, x: unknown, y: unknown) => {
+  guardedIpc.handle(TABS_CHANNELS.showMenu, (_event, x: unknown, y: unknown, ids: unknown) => {
     if (!tabManager || !shellWindow) return
-    const menu = Menu.buildFromTemplate(
-      tabManager.list().map((tab) => ({
-        label: tab.title,
-        type: 'checkbox' as const,
-        checked: tab.active,
-        icon: menuIcons()[TAB_MENU_ICON[tab.kind]],
-        click: () => tabManager?.activateTab(tab.id),
-      })),
-    )
+    // the tabs the strip has collapsed come first, then the ones still on it
+    const groups = tabListGroups(tabManager.list(), parseCollapsedIds(ids))
+    const item = (entry: TabListEntry): MenuItemConstructorOptions => ({
+      label: entry.label,
+      type: 'checkbox',
+      checked: entry.checked,
+      icon: menuIcons()[TAB_MENU_ICON[entry.kind]],
+      click: () => tabManager?.activateTab(entry.id),
+    })
+    const menu = Menu.buildFromTemplate([
+      // a heading says what the first group is; enabled:false so pre-Sonoma
+      // macOS / Windows (no 'header' support) degrade to an inert label
+      ...(groups.collapsed.length > 0
+        ? [{ label: tm('menuTabsNotShown'), type: 'header' as const, enabled: false }]
+        : []),
+      ...groups.collapsed.map(item),
+      ...(groups.collapsed.length > 0 ? [{ type: 'separator' as const }] : []),
+      ...groups.shown.map(item),
+    ])
     menu.popup({
       window: shellWindow,
       ...(typeof x === 'number' && typeof y === 'number'
         ? { x: Math.round(x), y: Math.round(y) }
         : {}),
     })
+  })
+  // a tab's hover card; null (or anything that is not a request) takes it down
+  guardedIpc.on(TABS_CHANNELS.hoverCard, (event, payload: unknown) => {
+    if (!shellWindow || shellWindow.isDestroyed() || event.sender !== shellWindow.webContents)
+      return
+    const request = parseHoverCardRequest(payload)
+    const tab = request && tabManager?.list().find((entry) => entry.id === request.id)
+    if (!request || !tab) {
+      tabHoverCard?.hide()
+      return
+    }
+    tabHoverCard?.show(
+      {
+        title: tab.title,
+        // only where another open tab has the same name
+        folder: tabFolderLabels(tabManager?.list() ?? []).get(tab.id),
+        lang: htmlLang(currentLang()),
+      },
+      request,
+    )
   })
   guardedIpc.handle(TABS_CHANNELS.detach, (_event, id: unknown) => {
     if (typeof id !== 'string' || !tabManager?.canDetachTab(id)) return

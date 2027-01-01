@@ -249,24 +249,32 @@ describe('the source view chip in the tab strip', () => {
   })
 
   it('a source tab cannot be renamed inline; a local file still can', async () => {
+    // room for every tab: jsdom lays nothing out, and a strip with no width collapses them all
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200)
+    HTMLElement.prototype.setPointerCapture = vi.fn()
     await mount()
-    const mousedown = (title: string) => {
-      const tab = Array.from(host.querySelectorAll<HTMLElement>('.tab-item')).find(
-        (el) => el.querySelector('.tab-title')?.textContent === title,
-      )!
-      return act(async () => {
-        tab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, detail: 2 }))
-      })
+    // a double-click on the current tab: its two presses
+    const doubleClick = async (title: string) => {
+      for (const detail of [1, 2]) {
+        const tab = Array.from(host.querySelectorAll<HTMLElement>('.tab-item')).find(
+          (el) => el.querySelector('.tab-full-name')?.textContent === title,
+        )!
+        await act(async () => {
+          tab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, detail }))
+        })
+      }
     }
-    await mousedown('Plan.docx')
+    await doubleClick('Plan.docx')
     expect(host.querySelector('.tab-rename-input')).toBeNull()
     await act(async () => {
       for (const listener of [...startRenameListeners]) listener('src')
       for (const listener of [...startRenameListeners]) listener('doc')
     })
     expect(host.querySelector('.tab-rename-input')).toBeNull()
-    await mousedown('todo')
+    await setTabs(tabsOf('local'))
+    await doubleClick('todo')
     expect(host.querySelector('.tab-rename-input')).not.toBeNull()
+    vi.restoreAllMocks()
   })
 })
 

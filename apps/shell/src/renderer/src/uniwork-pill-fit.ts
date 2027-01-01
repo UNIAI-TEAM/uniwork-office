@@ -19,8 +19,10 @@ export type PillWidths = Partial<Record<PillVariant, number>>
 /** the strip keeps the room of Home and this many document tabs; more of them scroll */
 export const PILL_STRIP_TABS = 3
 
-/** a document tab's width at its minimum (`.tab-item { min-width }` in tabbar.css) when it is not computed */
+/** the width the pill keeps for a document tab (Home and three of them, then it steps down) */
 const TAB_MIN_FALLBACK_PX = 104
+/** the same for an inactive tab of the compact strip, which has no close button */
+const TAB_MIN_COMPACT_PX = 80
 /** `.tab-strip` horizontal padding, both sides, when it is not computed */
 const STRIP_PADDING_FALLBACK_PX = 20
 /** `.tab-new-btn` margin-left when it is not computed */
@@ -369,12 +371,15 @@ export function measurePillFit(group: HTMLElement): {
 
   const home = strip.querySelector('.tab-home')?.getBoundingClientRect().width ?? 0
   const docTabs = strip.querySelectorAll('.tab-item:not(.tab-home)')
-  // each counted tab's own minimum (the compact strip's inactive tabs have a narrower one); the
-  // stylesheet is the one source, the fallback only stands in where it is not computed
+  // each counted tab's own minimum (the compact strip's inactive tabs have a narrower one). The
+  // tabs' widths are set inline (tab-strip-layout.ts) with no CSS minimum, so the floor is ours
+  const compact = bar.getAttribute('data-strip') === 'compact'
   const counted = Array.from(docTabs).slice(0, PILL_STRIP_TABS)
   const tabMins = counted.map((tab) => {
     const min = px(getComputedStyle(tab).minWidth)
-    return (Number.isFinite(min) ? min : TAB_MIN_FALLBACK_PX) * scale
+    const floor =
+      compact && !tab.classList.contains('active') ? TAB_MIN_COMPACT_PX : TAB_MIN_FALLBACK_PX
+    return (min > 0 ? min : floor) * scale
   })
   const lastCounted = counted[counted.length - 1] ?? null
   const stripStyle = getComputedStyle(strip)
