@@ -1238,8 +1238,7 @@ export function ExcelShell({
             sendGate={uniworkSendGate}
             onSendQueued={(text, atts) => {
               if (aiBusy) return false
-              onSend(text, atts)
-              return true
+              return onSend(text, atts) === true
             }}
             onStop={onStop}
             onNewChat={onNewChat}

@@ -1180,8 +1180,9 @@ export function AiPanel({
       .filter((range): range is FenceRange => range !== null)
     // consumed at send: the run rewrites the anchored passages, which would
     // orphan the anchors anyway; a failed run is retried via the retry action
-    onQueueConsume?.(editQueue.map((item) => item.qid))
-    send(instruction, display, undefined, fence)
+    // a refused send leaves the queue as it was
+    if (send(instruction, display, undefined, fence))
+      onQueueConsume?.(editQueue.map((item) => item.qid))
   }
 
   // ribbon presets auto-send; while a run is active they land in the composer instead

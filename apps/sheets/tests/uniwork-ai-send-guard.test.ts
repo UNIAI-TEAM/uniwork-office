@@ -763,4 +763,12 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(run.match(/if \(gone\(\)\) \{\s+setAiBusy\(false\)\s+return/g)).toHaveLength(2)
     expect(app).toContain('chatGenerationRef.current !== conversation || msgs.length === 0) return')
   })
+
+  it('ExcelShell tells the message queue what onSend answered: a refused message stays queued (pinned from source)', () => {
+    const shell = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/ExcelShell.tsx'),
+      'utf8',
+    )
+    expect(shell).toMatch(/if \(aiBusy\) return false\s+return onSend\(text, atts\) === true/)
+  })
 })

@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
 import { aiUniworkText, clearUniworkAcks, setAiModelNeedHint, useAccountCut } from '@genoffice/ui'
+import { addQueueAnchor } from '../src/renderer/editor/aiQueueAnchors'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 import { usableAiSettings } from './helpers/ai-settings'
@@ -153,6 +154,7 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
     let open = true
     let filePath = '/docs/a.md'
     const expand = vi.fn()
+    let extra: Record<string, unknown> = {}
     const render = (nonce: number | null) =>
       act(() =>
         root!.render(
@@ -165,6 +167,7 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
               onCollapse: () => {},
               open,
               onExpand: expand,
+              ...extra,
               ...(nonce === null ? {} : { preset: { text: 'rewrite it', nonce } }),
             }),
           ),
@@ -178,6 +181,12 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
     await flush()
     return {
       expand,
+      /** more of what the App hands the panel */
+      give: async (props: Record<string, unknown>) => {
+        extra = props
+        render(null)
+        await flush()
+      },
       /** a fresh ribbon preset (a new nonce); `nextOpen` false fires it while the panel is collapsed */
       firePreset: async (nonce: number, nextOpen = true) => {
         open = nextOpen
@@ -528,5 +537,31 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
     expect(container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!.value).toBe(
       'Draft and one more thing',
     )
+  })
+  it('a selection queue the panel may not send yet is not consumed', async () => {
+    const panel = await mountThenPreset({ offered: true, acked: false })
+    const onQueueConsume = vi.fn()
+    act(() => addQueueAnchor(editor!, 'q1', 1, 6))
+    await panel.give({
+      editQueue: [{ qid: 'q1', instruction: 'shorter', capturedText: 'Saved' }],
+      onQueueConsume,
+    })
+    const press = () =>
+      act(() => {
+        container!.querySelector<HTMLButtonElement>('.ai-queue-send')!.click()
+      })
+    press()
+    await flush()
+    expect(harness.runs).toEqual([])
+    expect(onQueueConsume).not.toHaveBeenCalled()
+
+    act(() => {
+      container!.querySelector<HTMLButtonElement>('[role="region"] button')!.click()
+    })
+    await flush()
+    press()
+    await flush()
+    expect(harness.runs).toHaveLength(1)
+    expect(onQueueConsume).toHaveBeenCalledWith(['q1'])
   })
 })

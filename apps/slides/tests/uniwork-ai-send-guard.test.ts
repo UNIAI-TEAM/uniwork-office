@@ -161,6 +161,7 @@ describe('slides panel send entry while UniWork AI cannot send', () => {
       open: true,
       expand: vi.fn(),
       path: null as string | null,
+      extra: {} as Record<string, unknown>,
     }
     const render = (nonce: number | null) =>
       act(() =>
@@ -178,6 +179,7 @@ describe('slides panel send entry while UniWork AI cannot send', () => {
             onExpand: view.expand,
             onBeforeRun: () => (window as any).beforeRun?.(),
             onCollapse: () => {},
+            ...view.extra,
             ...(nonce === null ? {} : { preset: { text: 'rewrite it', autoRun: true, nonce } }),
           }),
         ),
@@ -190,6 +192,12 @@ describe('slides panel send entry while UniWork AI cannot send', () => {
     await flush()
     return {
       expand: view.expand,
+      /** more of what the App hands the panel */
+      give: async (props: Record<string, unknown>) => {
+        view.extra = props
+        render(null)
+        await flush()
+      },
       /** another deck opens in the panel: its disclosure is not acknowledged yet */
       openDocument: async (path: string) => {
         view.path = path
@@ -677,5 +685,71 @@ describe('slides panel send entry while UniWork AI cannot send', () => {
     expect(container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!.value).toBe(
       'Draft and one more thing',
     )
+  })
+  /** one element queued on each of two pages, then the panel's own run is over */
+  async function withQueue(panel: Awaited<ReturnType<typeof mountThenPreset>>) {
+    const shape = (id: string) => ({
+      id,
+      sourceId: id,
+      type: 'shape',
+      box: { x: 0, y: 0, w: 100, h: 40, rotationDeg: 0, flipH: false, flipV: false },
+    })
+    const item = (key: string, slideIndex: number, id: string) => ({
+      key,
+      slideIndex,
+      targets: [{ id, sourceId: id, type: 'shape' }],
+      instruction: 'bolder ' + key,
+      status: 'pending',
+    })
+    const onQueueConsume = vi.fn()
+    await act(async () => harness.finishRun?.())
+    await flush()
+    await panel.give({
+      slides: [{ nodes: [shape('a')] }, { nodes: [shape('b')] }],
+      editQueue: [item('k1', 0, 'a'), item('k2', 1, 'b')],
+      onQueueConsume,
+    })
+    return onQueueConsume
+  }
+
+  const sendTheQueue = async () => {
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.ai-queue-send')!.click()
+    })
+    await flush()
+    await flush()
+  }
+
+  it.each(['no model', 'no acknowledgement'])(
+    'a selection queue with %s is neither posted nor consumed',
+    async (why) => {
+      const panel = await mountThenPreset({ offered: true, acked: true })
+      const onQueueConsume = await withQueue(panel)
+      if (why === 'no model') act(() => setAiModelNeedHint('UniWork AI is not on here'))
+      else await panel.openDocument('/tmp/other.pptx')
+      const bubbles = container!.querySelectorAll('.ai-msg-user').length
+
+      await sendTheQueue()
+
+      expect(harness.runs).toEqual(['rewrite it'])
+      expect(container!.querySelectorAll('.ai-msg-user')).toHaveLength(bubbles)
+      expect(onQueueConsume).not.toHaveBeenCalled()
+    },
+  )
+
+  it('a page that may no longer be sent stays queued', async () => {
+    const panel = await mountThenPreset({ offered: true, acked: true })
+    const onQueueConsume = await withQueue(panel)
+    await sendTheQueue()
+    expect(harness.runs).toHaveLength(2)
+
+    // the first page is still running when the model goes
+    act(() => setAiModelNeedHint('UniWork AI is not on here'))
+    await act(async () => harness.finishRun?.())
+    await flush()
+    await flush()
+
+    expect(harness.runs).toHaveLength(2)
+    expect(onQueueConsume.mock.calls).toEqual([[['k1']]])
   })
 })

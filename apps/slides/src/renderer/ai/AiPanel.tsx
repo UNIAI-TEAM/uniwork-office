@@ -356,6 +356,9 @@ export function AiPanel({
   const [galleryTemplateId, setGalleryTemplateId] = useState<string | null>(null)
   // UniWork AI not offered here: send stays off and the hint says why, as in AiComposer
   const needModelHint = useAiModelNeedHint()
+  // read by a queue submission between its pages, after the click's own render
+  const needModelHintRef = useRef(needModelHint)
+  needModelHintRef.current = needModelHint
   // the panel's own composer gates Send on the UniWork disclosure and on a UniWork composer note
   // (both set below, once the ack hook has run). Every send entry honours the same gate: the queue
   // pump reads the flag silently, and runWith (presets, retry, continue, start screen) refuses
@@ -1763,11 +1766,14 @@ export function AiPanel({
     return true
   }
 
+  // as Send asks: a model, the UniWork disclosure and no composer note
+  const queueRefused = () => needModelHintRef.current !== null || refuseUniworkSendRef.current()
+
   /** One page of a queue submission — runWith's bookkeeping minus the composer and the user bubble */
   const runQueuePage = (instruction: string) =>
     new Promise<boolean>((resolve) => {
       const loop = loopRef.current
-      if (!loop || loop.busy || runStartingRef.current || qcRunningRef.current) {
+      if (!loop || loop.busy || runStartingRef.current || qcRunningRef.current || queueRefused()) {
         resolve(false)
         return
       }
@@ -1830,6 +1836,8 @@ export function AiPanel({
     const loop = loopRef.current
     if (items.length === 0 || !loop || loop.busy || runStartingRef.current || qcRunningRef.current)
       return
+    // refused: nothing is posted and nothing leaves the queue
+    if (queueRefused()) return
     const resolved = resolveQueue(slidesRef.current, items)
     const groups = groupByPage(resolved)
     const skipped = resolved.filter((r) => !r.ok)
