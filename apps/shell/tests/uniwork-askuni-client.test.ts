@@ -174,6 +174,14 @@ describe('error codes', () => {
     })
   })
 
+  it('403 quota_exceeded (the used-up AI quota) -> quota, not forbidden', async () => {
+    expect(await failing(envelope(403, 'quota_exceeded'))).toEqual({ ok: false, code: 'quota' })
+  })
+
+  it('403 forbidden stays forbidden', async () => {
+    expect(await failing(envelope(403, 'forbidden'))).toEqual({ ok: false, code: 'forbidden' })
+  })
+
   it('403 ai_context_forbidden -> forbidden', async () => {
     expect(await failing(envelope(403, 'ai_context_forbidden'))).toEqual({
       ok: false,
