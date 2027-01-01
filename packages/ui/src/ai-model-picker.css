@@ -269,39 +269,3 @@
   background: var(--hover);
 }
 
-/* the reply-style choice beside the model picker */
-.ai-reply-style {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  flex-shrink: 20;
-  color: var(--color-text-tertiary);
-  font-size: var(--text-caption);
-}
-
-.ai-reply-style svg {
-  flex-shrink: 0;
-}
-
-.ai-reply-style select {
-  min-width: 0;
-  max-width: 88px;
-  padding: 2px 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.ai-reply-style:hover {
-  color: var(--color-text-primary);
-}
-
-.ai-reply-style select option {
-  color: var(--color-text-primary);
-  background: var(--color-bg-page);
-}
