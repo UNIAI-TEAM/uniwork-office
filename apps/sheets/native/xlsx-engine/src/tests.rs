@@ -5295,3 +5295,116 @@ fn rich_run_underline_keeps_its_variant() {
     assert!(runs[2].underline);
     assert_eq!(runs[2].underline_style, None);
 }
+
+/// A table filter beyond what the wire accepts loses the offending entries,
+/// as the sheet level does, and a column filtered by date groups stays
+/// criteria-less with the table still marked filtered.
+#[test]
+fn caps_table_filter_column_criteria() {
+    let values: String = (0..10_050)
+        .map(|index| format!(r#"<filter val="v{index}"/>"#))
+        .collect();
+    let table = format!(
+        r#"<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="T" displayName="T" ref="A1:F9"><autoFilter ref="A1:F9"><filterColumn colId="0"><filters>{values}</filters></filterColumn><filterColumn colId="1"><customFilters><customFilter val="1"/><customFilter val="2"/><customFilter val="3"/></customFilters></filterColumn><filterColumn colId="2"><customFilters><customFilter operator="greaterThan"/></customFilters></filterColumn><filterColumn colId="3"><customFilters><customFilter operator="between" val="1"/></customFilters></filterColumn><filterColumn colId="4"><filters><filter val="kept out"/><dateGroupItem year="2024" dateTimeGrouping="year"/></filters></filterColumn><filterColumn colId="20000"><filters><filter val="x"/></filters></filterColumn></autoFilter><tableColumns count="1"><tableColumn id="1" name="C1"/></tableColumns></table>"#
+    );
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><tableParts count="1"><tablePart r:id="rId2" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></tableParts></worksheet>"#,
+        ),
+        (
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table1.xml"/></Relationships>"#,
+        ),
+        ("xl/tables/table1.xml", &table),
+    ]);
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let table = &metadata.sheets[0].tables[0];
+    assert!(table.filter_active);
+    let col_ids: Vec<usize> = table.filter_columns.iter().map(|c| c.col_id).collect();
+    assert_eq!(col_ids, [0, 1]);
+    assert_eq!(
+        table.filter_columns[0].values.as_ref().unwrap().len(),
+        10_000
+    );
+    let customs = table.filter_columns[1].customs.as_ref().unwrap();
+    assert_eq!(customs.filters.len(), 2);
+}
+
+/// An empty cell under a styled row or column has a format of its own, the
+/// default one included, so it must reach the grid or the row's/column's
+/// format shows where the file says it does not.
+#[test]
+fn keeps_valueless_cells_under_row_and_column_default_styles() {
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+        ),
+        (
+            "xl/styles.xml",
+            r#"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<cellStyleXfs count="1"><xf/></cellStyleXfs>
+<cellXfs count="3"><xf numFmtId="0"/><xf applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0"/></cellXfs>
+</styleSheet>"#,
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<cols><col min="2" max="3" style="1"/></cols>
+<sheetData>
+<row r="1"><c r="A1"><v>1</v></c><c r="B1"/><c r="C1" s="2"/><c r="D1" s="2"/></row>
+<row r="3" s="1" customFormat="1"><c r="D3" s="0"/></row>
+<row r="4" s="1"><c r="D4"/></row>
+</sheetData>
+</worksheet>"#,
+        ),
+    ]);
+
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let sheet_id = metadata.sheets[0].id.clone();
+    let range = CellRange {
+        start_row: 0,
+        end_row: 3,
+        start_column: 0,
+        end_column: 3,
+    };
+    let result = loop {
+        let result = sessions
+            .read_range(&metadata.session_id, &sheet_id, &range)
+            .unwrap();
+        if result.indexing_complete {
+            break result;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    let mut kept: Vec<(usize, usize, Option<usize>)> = result
+        .cells
+        .iter()
+        .map(|cell| (cell.row, cell.column, cell.style_index))
+        .collect();
+    kept.sort();
+    assert_eq!(
+        kept,
+        vec![
+            (0, 0, Some(0)),
+            (0, 1, Some(0)),
+            (0, 2, Some(2)),
+            (2, 3, Some(0)),
+        ]
+    );
+}
