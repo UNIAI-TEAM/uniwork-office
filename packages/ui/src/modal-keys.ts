@@ -38,6 +38,12 @@ function isTabStop(el: HTMLElement): boolean {
 /** the open modals, the one opened last on top */
 const openModals: HTMLElement[] = []
 
+/** An app's own dialog holds the focus: it lies over the shared modals and keeps its keys. */
+function appModalOver(): boolean {
+  const over = document.activeElement?.closest('[aria-modal="true"]')
+  return !!over && !openModals.some((modal) => modal.contains(over) || over.contains(modal))
+}
+
 /** Tab with the focus on the page: the top modal takes it back, ahead of any dialog under it. */
 function onLostTab(e: KeyboardEvent): void {
   const top = openModals.at(-1)
@@ -53,7 +59,7 @@ export function useModalKeys(onClose: () => void, options?: { restoreFocus?: boo
   const ref = useRef<HTMLDivElement>(null)
   const restoreFocus = options?.restoreFocus ?? false
 
-  useEscapeLayer(true, onClose)
+  useEscapeLayer(true, onClose, appModalOver)
 
   useEffect(() => {
     const el = ref.current

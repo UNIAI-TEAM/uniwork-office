@@ -166,6 +166,7 @@ export function Dropdown<K extends string>({
   const activeOption = open && visible[active] && !visible[active]!.disabled ? active : null
   const openList = () => {
     setQuery('')
+    typed.current = { text: '', at: 0 }
     const i = options.findIndex((o) => o.value === value)
     setActive(reconcileActiveIndex(options, i, value))
     setOpen(true)

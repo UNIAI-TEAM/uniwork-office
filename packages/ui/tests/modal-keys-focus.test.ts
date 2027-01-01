@@ -122,6 +122,21 @@ describe('useModalKeys with the focus on the page', () => {
     expect(press('Tab').defaultPrevented).toBe(false)
     expect(focused()).toBe('over')
   })
+
+  it('leaves Escape to a modal of the app that lies over it', () => {
+    show('a')
+    const over = document.createElement('div')
+    over.setAttribute('aria-modal', 'true')
+    over.innerHTML = '<button id="over">OK</button>'
+    const answered = vi.fn()
+    over.addEventListener('keydown', (e) => answered(e.key))
+    document.body.append(over)
+    act(() => el('over').focus())
+    expect(press('Escape').defaultPrevented).toBe(false)
+    expect(closed).not.toHaveBeenCalled()
+    expect(answered).toHaveBeenCalledWith('Escape')
+    over.remove()
+  })
 })
 
 it('opens on the first control that can take the focus', () => {

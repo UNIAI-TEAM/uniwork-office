@@ -351,3 +351,28 @@ describe('Dropdown typing', () => {
     expect(trigger(mount({ ariaLabel: 'Letter' })).getAttribute('aria-description')).toBe('Alpha')
   })
 })
+
+describe('Dropdown keys the reviewer found', () => {
+  it('leaves an Escape that belongs to the input method to the search box', () => {
+    const scope = mount({ searchPlaceholder: 'Search' })
+    press(scope, 'Enter')
+    const search = scope.querySelector<HTMLInputElement>('.gs-dd-search')!
+    act(() => {
+      search.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true }),
+      )
+    })
+    expect(listbox(scope)).not.toBeNull()
+    expect(document.activeElement).toBe(search)
+  })
+
+  it('starts a new type-ahead each time the list opens', () => {
+    const scope = mount()
+    press(scope, 'Enter')
+    press(scope, 'b')
+    press(scope, 'Escape')
+    press(scope, 'Enter')
+    press(scope, 'g')
+    expect(activeOption(scope)?.textContent).toBe('Gamma')
+  })
+})
