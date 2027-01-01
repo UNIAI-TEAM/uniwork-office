@@ -6,9 +6,9 @@ import { newPictureBytes, embeddedPictureToken } from './persistable-image'
  * atom nodes showing the live number; layout-table rows and floating boxes
  * stay display-only and are spliced back around the edited paragraphs.
  */
-import { Editor, Extension, Node } from '@tiptap/core'
-import { Plugin, TextSelection, type EditorState } from '@tiptap/pm/state'
-import type { ResolvedPos } from '@tiptap/pm/model'
+import { Editor, Extension, Node, getSchema } from '@tiptap/core'
+import { Plugin, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
+import type { Node as ProseMirrorNode, ResolvedPos, Schema } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import {
@@ -16,10 +16,12 @@ import {
   hfLineSlots,
   SECTION_PAGES_MARK,
   TOTAL_PAGES_MARK,
+  resolveCtxOf,
+  unstatedParaSpacing,
   type HeaderFooter,
+  type HfSource,
   type HfCellParaProps,
   type HfParagraph,
-  type HfSource,
   type HfTableCell,
   type HfTableRow,
   type Run,
@@ -27,12 +29,30 @@ import {
 import { dropActiveSubEditor, notifySubEditorState, setActiveSubEditor } from './active-editor'
 import { inlineToRuns, runsToInline, type PmNode } from './convert'
 import { setDkBackground, setDkBackgroundImage, setDkBorder } from './dark-page'
-import { TextboxParagraph, textboxSubExtensions } from './extensions'
+import {
+  TextboxParagraph,
+  textboxSubExtensions,
+  withoutSameNameAttributeParsing,
+} from './extensions'
 import { TWIPS_PER_PX } from './anchor-geometry'
-import { hfCellGeometry, hfRowStyle } from './hf-dom'
-import { hfIsBlank, hfParasOf, hfNewLike } from './hf-text'
+import { typedFieldCode } from './field-codes'
+import {
+  hfCellGeometry,
+  hfParaPlaces,
+  hfPictureLineSlots,
+  hfRowStyle,
+  makeGapHfEl,
+  makeHfPictureLineEl,
+  type HfPictureLine,
+} from './hf-dom'
+import { hfIsBlank, hfNewLike, hfParasOf } from './hf-text'
 
-import { hfFieldNumbersKey, type HfFieldKind, type HfFieldNumbers } from './hf-field-lock'
+import {
+  hfFieldNumbersKey,
+  type HfFieldKind,
+  type HfFieldNumbers,
+  liveHfFieldOf,
+} from './hf-field-lock'
 import { modelAttrs } from './pasted-values'
 export type { HfFieldKind } from './hf-field-lock'
 
@@ -161,6 +181,10 @@ const HfParagraphNode = TextboxParagraph.extend({
       tabStops: { default: null as string | null },
       /** index of the source HfParagraph (its unmodeled fields survive the round trip) */
       hfIndex: { default: null as number | null, rendered: false },
+      /** the spacing attrs are the resolved pPr, where a 0 is not stored: read from the
+       *  part, or made in the editor (hfMadeSpacing). Without it the style rules space
+       *  the paragraph (display only, never written back) */
+      resolvedSpacing: { default: false, rendered: false },
     })
   },
   renderHTML(props) {
@@ -313,25 +337,28 @@ const HfCellNode = Node.create({
 
 export const hfSubExtensions = [
   ...textboxSubExtensions.filter((ext) => ext.name !== 'docParagraph'),
-  HfParagraphNode,
-  HfRowNode,
-  HfCellNode,
-  HfFieldNode,
+  ...[HfParagraphNode, HfRowNode, HfCellNode, HfFieldNode].map(withoutSameNameAttributeParsing),
   HfFieldNumbersExtension,
 ]
 
-/** paragraphs and table rows the editor takes over; floating-box content and
- *  rows flattened out of nested tables stay display-only */
+/** text-box content (saved as the box's bytes), a bound control's paragraphs (Word
+ *  fills them from its store) and rows of nested tables stay display-only */
 export function hfEditablePara(para: HfParagraph): boolean {
   if (para.box || para.boxAnchored || para.preserveXml) return false
   if (para.source?.box || para.source?.bound) return false
   return !para.cells?.some((cell) => cell.locked)
 }
 
+/** the editor stands for the paragraph: it holds it, or draws it between the ones it holds */
+export function hfInEditor(para: HfParagraph): boolean {
+  return hfEditablePara(para) || !(para.box || para.boxAnchored || para.cells)
+}
+
 /** cell paragraph props carried both ways between HfCellParaProps and the editor node */
 const HF_CELL_PARA_KEYS = [
   'styleId',
   'align',
+  'bidi',
   'indentLeft',
   'indentFirstLine',
   'spaceBefore',
@@ -359,20 +386,85 @@ function fieldSplit(nodes: PmNode[]): PmNode[] {
   return out
 }
 
-function fieldJoin(nodes: PmNode[]): PmNode[] {
-  return nodes.map((node) =>
-    node.type === 'hfField'
-      ? {
-          type: 'text',
-          text: FIELD_MARKS[node.attrs?.kind as HfFieldKind] ?? PAGE_MARK,
-          ...(node.marks ? { marks: node.marks } : {}),
-        }
-      : node,
-  )
+const openCodeOf = (node: PmNode | undefined) =>
+  node?.type === 'text'
+    ? node.marks?.find((m) => m.type === 'instrField' && m.attrs?.codeEdit === true)
+    : undefined
+
+/** a page code still between its braces is committed as the live field it spells */
+function typedLiveField(nodes: PmNode[], i: number): HfFieldKind | null {
+  const open = openCodeOf(nodes[i])
+  const id = open?.attrs?.fieldId
+  if (!open || [nodes[i - 1], nodes[i + 1]].some((n) => openCodeOf(n)?.attrs?.fieldId === id))
+    return null
+  return liveHfFieldOf(typedFieldCode(nodes[i].text ?? ''))
 }
 
-function cellParaNode(runs: Run[], props: HfCellParaProps | undefined): PmNode {
-  const attrs: Record<string, unknown> = {}
+function fieldJoin(nodes: PmNode[]): PmNode[] {
+  return nodes.map((node, i) => {
+    const typed = typedLiveField(nodes, i)
+    const kind = typed ?? (node.type === 'hfField' ? (node.attrs?.kind as HfFieldKind) : null)
+    if (!kind) return node
+    const marks = typed ? node.marks?.filter((m) => m.type !== 'instrField') : node.marks
+    return {
+      type: 'text',
+      text: FIELD_MARKS[kind] ?? PAGE_MARK,
+      ...(marks?.length ? { marks } : {}),
+    }
+  })
+}
+
+export type HfUnstatedSpacing = (
+  styleId: string | null,
+) => Pick<HfParagraph, 'spaceBefore' | 'spaceAfter'>
+
+export function hfUnstatedSpacingOf(
+  parsed: Parameters<typeof resolveCtxOf>[0] | null | undefined,
+): HfUnstatedSpacing | undefined {
+  if (!parsed) return undefined
+  const ctx = resolveCtxOf(parsed)
+  return (styleId) => unstatedParaSpacing(styleId, ctx)
+}
+
+/** a paragraph made in the editor (pasted, put in by a command) states no spacing: it is
+ *  given what the saved file resolves for it, so editor, strip and reopened file agree */
+function hfMadeSpacingTr(state: EditorState, spacingOf: HfUnstatedSpacing): Transaction | null {
+  let tr: Transaction | null = null
+  state.doc.forEach((node, pos) => {
+    const { hfIndex, resolvedSpacing, styleId, spaceBefore, spaceAfter } = node.attrs
+    if (node.type.name !== 'docParagraph' || hfIndex != null || resolvedSpacing) return
+    const own = spacingOf((styleId as string | null) ?? null)
+    tr ??= state.tr
+    tr.setNodeMarkup(pos, undefined, {
+      ...node.attrs,
+      spaceBefore: spaceBefore ?? own.spaceBefore ?? null,
+      spaceAfter: spaceAfter ?? own.spaceAfter ?? null,
+      resolvedSpacing: true,
+    })
+  })
+  return tr
+}
+
+function hfMadeSpacing(spacingOf: HfUnstatedSpacing): Extension {
+  return Extension.create({
+    name: 'hfMadeSpacing',
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          appendTransaction: (trs, _old, state) =>
+            trs.some((tr) => tr.docChanged) ? hfMadeSpacingTr(state, spacingOf) : null,
+        }),
+      ]
+    },
+  })
+}
+
+function cellParaNode(
+  runs: Run[],
+  props: HfCellParaProps | undefined,
+  resolvedSpacing: boolean,
+): PmNode {
+  const attrs: Record<string, unknown> = { resolvedSpacing }
   for (const key of HF_CELL_PARA_KEYS) {
     const v = props?.[key]
     if (v !== undefined && v !== null) attrs[key] = v
@@ -381,7 +473,7 @@ function cellParaNode(runs: Run[], props: HfCellParaProps | undefined): PmNode {
   return { type: 'docParagraph', attrs, content: fieldSplit(runsToInline(runs)) }
 }
 
-function cellNode(cell: HfTableCell): PmNode {
+function cellNode(cell: HfTableCell, read: boolean): PmNode {
   const geom: Record<string, unknown> = {}
   for (const key of HF_CELL_GEOM_KEYS) {
     if (cell[key] !== undefined) geom[key] = cell[key]
@@ -390,11 +482,13 @@ function cellNode(cell: HfTableCell): PmNode {
   return {
     type: 'hfCell',
     attrs: { cell: geom },
-    content: paras.map((runs, k) => cellParaNode(runs, cell.paraProps?.[k])),
+    content: paras.map((runs, k) =>
+      cellParaNode(runs, cell.paraProps?.[k], read && cell.paras.length > 0),
+    ),
   }
 }
 
-export function hfDocJson(value: HeaderFooter): PmNode {
+export function hfDocJson(value: HeaderFooter, unstatedSpacing?: HfUnstatedSpacing): PmNode {
   const paras = hfParasOf(value)
   const content: PmNode[] = []
   paras.forEach((para, i) => {
@@ -403,11 +497,12 @@ export function hfDocJson(value: HeaderFooter): PmNode {
       content.push({
         type: 'hfRow',
         attrs: { hfIndex: i, row: para.row ?? null },
-        content: para.cells.map(cellNode),
+        content: para.cells.map((cell) => cellNode(cell, !!para.source)),
       })
       return
     }
-    const attrs: Record<string, unknown> = { hfIndex: i }
+    // read from the part (HfParagraph.source), not made in this session
+    const attrs: Record<string, unknown> = { hfIndex: i, resolvedSpacing: !!para.source }
     for (const key of HF_PARA_KEYS) {
       const v = (para as unknown as Record<string, unknown>)[key]
       if (v !== undefined && v !== null) attrs[key] = v
@@ -419,14 +514,42 @@ export function hfDocJson(value: HeaderFooter): PmNode {
       content: fieldSplit(runsToInline(para.runs)),
     })
   })
-  if (content.length === 0) content.push({ type: 'docParagraph', attrs: { hfIndex: null } })
+  // the editor's own line, made here: it opens with the spacing a made paragraph is given
+  if (content.length === 0) {
+    const made = unstatedSpacing && { ...unstatedSpacing(null), resolvedSpacing: true }
+    content.push({ type: 'docParagraph', attrs: { hfIndex: null, ...made } })
+  }
   return { type: 'doc', content }
 }
 
-/** node JSON with the schema's null defaults dropped, so an untouched cell compares equal */
+let hfSchema: Schema | undefined
+const hfStoryDocs = new WeakMap<object, ProseMirrorNode | null>()
+
+/** a part's text as its editor holds it, read without opening one: positions are the editor's */
+export function hfStoryDoc(value: HeaderFooter | null | undefined): ProseMirrorNode | null {
+  if (!value) return null
+  // a part read from the file is wrapped anew on every resolve; its paragraphs are the same list
+  const key = value.paras?.length ? value.paras : value
+  let doc = hfStoryDocs.get(key)
+  if (doc === undefined) {
+    try {
+      hfSchema ??= getSchema(hfSubExtensions)
+      doc = hfSchema.nodeFromJSON(hfDocJson(value))
+    } catch {
+      doc = null
+    }
+    hfStoryDocs.set(key, doc)
+  }
+  return doc
+}
+
+/** node JSON with the schema's null defaults and the display-only resolvedSpacing dropped,
+ *  so an untouched cell compares equal */
 function canonical(node: PmNode): unknown {
   const attrs = Object.fromEntries(
-    Object.entries(node.attrs ?? {}).filter(([, v]) => v !== null && v !== undefined),
+    Object.entries(node.attrs ?? {}).filter(
+      ([k, v]) => v !== null && v !== undefined && k !== 'resolvedSpacing',
+    ),
   )
   return {
     type: node.type,
@@ -461,7 +584,8 @@ function cellFromNode(node: PmNode, template: HfTableCell, initial?: PmNode): Hf
     return Object.keys(props).length > 0 ? (props as HfCellParaProps) : undefined
   })
   const changed =
-    JSON.stringify(canonical(node)) !== JSON.stringify(canonical(initial ?? cellNode(template)))
+    JSON.stringify(canonical(node)) !==
+    JSON.stringify(canonical(initial ?? cellNode(template, true)))
   const propsOf = (props: HfCellParaProps | undefined) => JSON.stringify(props ?? {})
   const rewriteFormat = paraProps
     .map((props, k) => (propsOf(props) !== propsOf(template.paraProps?.[k]) ? k : -1))
@@ -529,12 +653,6 @@ function paraFromNode(node: PmNode, template: HfParagraph): HfParagraph {
   // a blank line takes its own mark size; the old value would size a line that no longer exists
   if (para.runs.length > 0) delete para.emptyRunSizeHalfPoints
   return para
-}
-
-/** the place of each of a strip's paragraphs: one typed after another shares its place */
-function hfParaPlaces(paras: readonly Pick<HfParagraph, 'samePlace'>[]): number[] {
-  let place = -1
-  return paras.map((para) => (para.samePlace && place >= 0 ? place : ++place))
 }
 
 /** a paragraph of the strip a doc commits: one the editor holds, or one it leaves as it was */
@@ -752,6 +870,126 @@ export function hfValueFromDoc(doc: PmNode, base: HeaderFooter, initial?: PmNode
   }
 }
 
+/**
+ * The place (hfParaPlaces) of each paragraph the editor holds in the strip its
+ * doc commits (hfValueFromDoc).
+ */
+export function hfDocPlaces(nodes: readonly PmNode[], base: HeaderFooter): number[] {
+  const strip = hfStripOf(nodes, base)
+  const places = hfParaPlaces(strip)
+  const out: number[] = []
+  strip.forEach((entry, i) => {
+    if (entry.edited !== undefined) out[entry.edited] = places[i]
+  })
+  return out
+}
+
+export interface HfBetween {
+  pos: number
+  line?: number
+  para?: number
+}
+
+/**
+ * The picture lines and the kept paragraphs of a strip in its editor: each
+ * before the first node that follows it in the strip the doc commits (at the
+ * end for what follows them all), so they stand where the save leaves them.
+ */
+export function hfBetweenOf(
+  doc: ProseMirrorNode,
+  base: HeaderFooter,
+  lines: readonly HfPictureLine[],
+): HfBetween[] {
+  const nodes = (doc.toJSON() as PmNode).content ?? []
+  const starts: number[] = []
+  doc.forEach((_node, offset) => starts.push(offset))
+  const paras = hfParasOf(base)
+  const strip = hfStripOf(nodes, base)
+  const sources = hfNodeSources(hfNodeOwners(nodes, paras), paras)
+  const slots = hfPictureLineSlots(
+    strip.map((entry) =>
+      entry.edited === undefined
+        ? paras[entry.kept!]
+        : { ...sources[entry.edited], ...(entry.samePlace ? { samePlace: true as const } : {}) },
+    ),
+    lines,
+  )
+  const out: HfBetween[] = []
+  const posFrom = (at: number) => {
+    const next = strip.slice(at).find((entry) => entry.edited !== undefined)
+    return next ? starts[next.edited!] : doc.content.size
+  }
+  for (let at = 0; at <= strip.length; at++) {
+    slots.forEach((slot, k) => {
+      if (slot === at) out.push({ pos: posFrom(at), line: k })
+    })
+    const kept = strip[at]?.kept
+    if (kept !== undefined && hfInEditor(paras[kept])) out.push({ pos: posFrom(at), para: kept })
+  }
+  return out
+}
+
+export function hfPictureLinePositions(
+  doc: ProseMirrorNode,
+  base: HeaderFooter,
+  lines: readonly HfPictureLine[],
+): number[] {
+  const out: number[] = []
+  for (const item of hfBetweenOf(doc, base, lines))
+    if (item.line !== undefined) out[item.line] = item.pos
+  return out
+}
+
+function hfBetweenExtension(
+  lines: readonly HfPictureLine[],
+  base: HeaderFooter,
+  paraEl: (index: number) => HTMLElement,
+) {
+  // one element a line for as long as the editor lives: what is selected on it stays selected
+  const lineEls = lines.map((line) =>
+    makeHfPictureLineEl(line.images, {
+      top: (line.spaceBefore ?? 0) / TWIPS_PER_PX,
+      bottom: (line.spaceAfter ?? 0) / TWIPS_PER_PX,
+    }),
+  )
+  const paraEls = new Map<number, HTMLElement>()
+  const elOf = (index: number) => {
+    if (!paraEls.has(index)) paraEls.set(index, paraEl(index))
+    return paraEls.get(index)!
+  }
+  return Extension.create({
+    name: 'hfPictureLines',
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          props: {
+            decorations(state) {
+              const items = hfBetweenOf(state.doc, base, lines)
+              return DecorationSet.create(
+                state.doc,
+                items.map((item, rank) =>
+                  // what stands at one position keeps the order of the part
+                  Decoration.widget(
+                    item.pos,
+                    item.line !== undefined ? lineEls[item.line] : elOf(item.para!),
+                    {
+                      side: rank - items.length,
+                      key:
+                        item.line !== undefined
+                          ? `hf-picture-line-${item.line}`
+                          : `hf-kept-para-${item.para}`,
+                    },
+                  ),
+                ),
+              )
+            },
+          },
+        }),
+      ]
+    },
+  })
+}
+
 /** Picture from File: an inline picture at the caret, fitted to the cell or strip width */
 export function insertHfPicture(
   editor: Editor,
@@ -804,15 +1042,20 @@ export function insertHfInstrField(editor: Editor, instr: string, value: string)
 
 export const HF_COMMIT_EVENT = 'ai-docs-commit-tables'
 
+let openStrips = 0
+/** whether a header or footer is being edited: what it holds reaches the app only at a pause */
+export const hfEditorOpen = (): boolean => openStrips > 0
+
 /** pause in typing after which an open strip commits what it holds (a re-pagination per pause) */
 export const HF_LIVE_COMMIT_MS = 250
 
 /** focus moving here keeps the header editor open (ribbon formatting acts on it, Word-style) */
-const KEEP_OPEN_SELECTOR = '.ribbon, [data-rb-panel], .modal, .modal-backdrop, .ctx-menu'
+const KEEP_OPEN_SELECTOR =
+  '.ribbon, [data-rb-panel], .modal, .modal-backdrop, .ctx-menu, .picture-format-pane'
 
 export interface HfEditorHandle {
   editor: Editor
-  /** current content when it differs from the last committed value */
+  /** current content when it differs from the mounted value, or from the last commit */
   changed(): HeaderFooter | null
   /** commit (when changed), destroy the editor and report the exit */
   exit(): void
@@ -831,6 +1074,11 @@ export function mountHfEditor(
     spellcheck: boolean
     /** the paragraph a blank part starts with (Word: the Header / Footer style, hfBlankPara) */
     blank?: HfParagraph
+    /** what a paragraph that states no spacing resolves to in this document */
+    unstatedSpacing?: HfUnstatedSpacing
+    /** the strip's pictures on lines of their own (hfPictureLines): drawn between
+     *  the paragraphs where each line stands, as the strip shows them when closed */
+    pictureLines?: readonly HfPictureLine[]
     onCommit: (next: HeaderFooter) => void
     onExit: () => void
   },
@@ -840,8 +1088,23 @@ export function mountHfEditor(
   let scheduleLive = () => {}
   const editor: Editor = new Editor({
     element: host,
-    extensions: hfSubExtensions,
-    content: hfDocJson(value),
+    extensions: [
+      ...hfSubExtensions,
+      ...(opts.unstatedSpacing ? [hfMadeSpacing(opts.unstatedSpacing)] : []),
+      hfBetweenExtension(opts.pictureLines ?? [], value, (index) => {
+        const strip = makeGapHfEl({
+          kind: 'header',
+          value: { text: '', paras: [hfParasOf(value)[index]] },
+          pageNo: opts.pageNo,
+          pageTotal: Number(opts.pageTotal) || 1,
+          sectionPages: Number(opts.sectionPages ?? opts.pageTotal) || 1,
+        })
+        const el = strip.querySelector<HTMLElement>('.page-hf-para') ?? strip
+        el.contentEditable = 'false'
+        return el
+      }),
+    ],
+    content: hfDocJson(value, opts.unstatedSpacing),
     editorProps: {
       attributes: { class: 'page-hf-editor', spellcheck: opts.spellcheck ? 'true' : 'false' },
       handleKeyDown: (view, event) => {
@@ -924,6 +1187,7 @@ export function mountHfEditor(
   const close = (commit: boolean) => {
     if (exited) return
     exited = true
+    openStrips -= 1
     if (liveTimer !== null) clearTimeout(liveTimer)
     host.removeEventListener('focusout', onFocusOut)
     window.removeEventListener(HF_COMMIT_EVENT, exit)
@@ -936,6 +1200,7 @@ export function mountHfEditor(
   const exit = () => close(true)
   host.addEventListener('focusout', onFocusOut)
   window.addEventListener(HF_COMMIT_EVENT, exit)
+  openStrips += 1
   editor.commands.focus('end')
   return { editor, changed, exit, discard: () => close(false) }
 }

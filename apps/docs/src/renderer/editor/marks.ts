@@ -6,7 +6,7 @@ import { runFaceDecls } from '../text-layout/run-faces'
 import type { Mark as PmMark } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { cssRunFontFamily, wordSlotFaces } from '../text-layout/font-rules'
+import { cssRunFontFamily, scriptSizeDecl, wordSlotFaces } from '../text-layout/font-rules'
 import { t } from '../i18n/locale'
 import { dkBackground } from './dark-page'
 import { containsNode } from './local-edit'
@@ -279,6 +279,16 @@ export const HIGHLIGHT_CSS: Record<string, string> = {
   white: '#FFFFFF',
 }
 
+/** run shading / highlight as a background plus its dark-page twin (highlight wins over shading) */
+export function runFillDecls(attrs: Record<string, unknown>): string[] {
+  const shading = (attrs.shadingDisplay ?? attrs.shading) as string | null
+  const highlight = attrs.highlight as string | null
+  if (!shading && !highlight) return []
+  const fill = highlight ? (HIGHLIGHT_CSS[highlight] ?? highlight) : `#${shading}`
+  const decls = [`background-color:${fill}`, dkBackground(fill)]
+  return shading && highlight ? [`background-color:#${shading}`, ...decls] : decls
+}
+
 /** Cross-reference (REF field): gray background, title hints the target bookmark, text is the cached display result */
 export const RefFieldMark = Mark.create({
   name: 'refField',
@@ -448,7 +458,7 @@ export const InstrFieldMark = Mark.create({
     // fieldId/fieldPart are runtime-only and keep cross-paragraph Zotero fields addressable.
     return modelAttrs({
       instr: { default: '' },
-      beginXml: { default: null },
+      beginXml: { default: null, parseHTML: () => null },
       codeEdit: { default: false, rendered: false },
       dirty: { default: false },
       locked: { default: false },
@@ -669,6 +679,8 @@ export const TextStyleMark = Mark.create({
       eaSlotEmpty: { default: null as boolean | null },
       // Latin slot (w:ascii/w:hAnsi) when it differs from the primary/eastAsia font
       fontAscii: { default: null as string | null },
+      // Run.metricFace: display only, never written to the file
+      metricFace: { default: null as string | null, rendered: false },
       eastAsiaFont: { default: null as string | null, rendered: false },
       // complex-script slot (w:cs); convert sets it only when the run text needs it
       csFont: { default: null as string | null },
@@ -722,9 +734,11 @@ export const TextStyleMark = Mark.create({
       cs: { default: null as boolean | null, rendered: false },
       // explicit w:rtl (tri-state); generate rebuilds the w:rtl group from the model
       rtl: { default: null as boolean | null, rendered: false },
+      // Run.effRtl: w:rtl resolved through the style chain at parse time. Never saved
+      effRtl: { default: null as boolean | null, rendered: false },
       styleId: { default: null as string | null },
       // raw rPr slice pass-through (not rendered; on save mergeRPrModel preserves unmodeled attributes)
-      rawRPr: { default: null as string | null, rendered: false },
+      rawRPr: { default: null as string | null, rendered: false, parseHTML: () => null },
       // JSON of Run.themeRFonts (theme-resolved font values); keeps raw theme refs from materializing on save
       themeRFonts: { default: null as string | null, rendered: false },
       // Run.themeColor (theme-resolved hex); keeps the raw w:themeColor ref and cached w:val on save
@@ -772,12 +786,11 @@ export const TextStyleMark = Mark.create({
       // on its own tiny glyph, would push the line box bottom down (Word: no effect)
       if (half <= 2) styles.push('line-height:0')
     }
-    if (mark.attrs.font || mark.attrs.fontAscii || mark.attrs.csFont) {
+    if (mark.attrs.font || mark.attrs.fontAscii || mark.attrs.csFont || mark.attrs.metricFace) {
       const face = runFaceDecls(mark.attrs, mark.attrs.csFont ? String(mark.attrs.csFont) : null)
       styles.push(...face.decls)
       cutAdjusted = face.cutAdjusted
-    }
-    if (!mark.attrs.font && !mark.attrs.fontAscii && !mark.attrs.csFont && tbl?.fontAscii) {
+    } else if (tbl?.fontAscii) {
       const family = cssRunFontFamily(wordSlotFaces(tbl.fontAscii, null).ascii, null)
       styles.push(`font-family:${family}`, `--doc-run-ff:${family}`)
     }
@@ -790,23 +803,7 @@ export const TextStyleMark = Mark.create({
     else if (charSpacingTwips === 0) styles.push('letter-spacing:0')
     if (mark.attrs.kern != null) styles.push(`font-kerning:${mark.attrs.kern ? 'normal' : 'none'}`)
     const shading = (mark.attrs.shadingDisplay ?? mark.attrs.shading) as string | null
-    // shading first: when both are set the later highlight declaration wins (Word behavior)
-    if (shading) styles.push(`background-color:#${shading}`)
-    if (mark.attrs.highlight) {
-      styles.push(
-        `background-color:${HIGHLIGHT_CSS[mark.attrs.highlight as string] ?? mark.attrs.highlight}`,
-      )
-    }
-    if (mark.attrs.highlight || shading) {
-      // twin of whichever background wins (highlight over shading)
-      styles.push(
-        dkBackground(
-          mark.attrs.highlight
-            ? (HIGHLIGHT_CSS[mark.attrs.highlight as string] ?? String(mark.attrs.highlight))
-            : `#${shading}`,
-        ),
-      )
-    }
+    styles.push(...runFillDecls(mark.attrs))
     if (mark.attrs.textOutline) {
       const outline = parseTextOutlineAttr(String(mark.attrs.textOutline))
       if (outline) styles.push(textOutlineDecl(outline))
@@ -818,11 +815,17 @@ export const TextStyleMark = Mark.create({
       if (glow) styles.push(glowDecl(glow))
     }
     if (mark.attrs.positionHalfPoints)
-      styles.push(positionDecl(Number(mark.attrs.positionHalfPoints)))
+      styles.push(
+        positionDecl(
+          Number(mark.attrs.positionHalfPoints),
+          !!mark.attrs.vertAlign || !!mark.attrs.eaLayout,
+        ),
+      )
     if (mark.attrs.charScaleX) styles.push(...charScaleXDecls(String(mark.attrs.charScaleX)))
     if (mark.attrs.bdr) styles.push(...runBorderDecls(String(mark.attrs.bdr)))
-    if (mark.attrs.vertAlign === 'superscript') styles.push('vertical-align:super;font-size:0.75em')
-    if (mark.attrs.vertAlign === 'subscript') styles.push('vertical-align:sub;font-size:0.75em')
+    const scriptSize = scriptSizeDecl(Number(mark.attrs.sizeHalfPoints || tbl?.sizeHalfPoints))
+    if (mark.attrs.vertAlign === 'superscript') styles.push(`vertical-align:super;${scriptSize}`)
+    if (mark.attrs.vertAlign === 'subscript') styles.push(`vertical-align:sub;${scriptSize}`)
     const features = otfFeatureSettings(parseOtfAttr(mark.attrs.otf))
     if (features) styles.push(`font-feature-settings:${features}`)
     styles.push(...emphasisDecls(mark.attrs.em as string | null))

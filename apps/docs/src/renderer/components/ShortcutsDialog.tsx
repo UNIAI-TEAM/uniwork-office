@@ -31,22 +31,21 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     )
 
   return (
-    <div
-      className="modal-backdrop"
-      ref={modalKeys.ref}
-      onKeyDown={modalKeys.onKeyDown}
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div className="modal modal-shortcuts" role="dialog" aria-label={t('appScTitle')}>
+    <div className="modal-backdrop" ref={modalKeys.ref} onKeyDown={modalKeys.onKeyDown}>
+      <div
+        className="modal dlg review-dlg modal-shortcuts"
+        role="dialog"
+        aria-label={t('appScTitle')}
+      >
         <h2>{t('appScTitle')}</h2>
         <input
           type="search"
-          className="sc-filter"
+          className="dlg-input sc-filter"
           placeholder={t('appScFilter')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <div className="sc-list">
+        <div className="dlg-body sc-list">
           {SHORTCUT_GROUPS.map((group) => {
             const groupRows = rows.filter((row) => row.group === group.id)
             if (groupRows.length === 0) return null

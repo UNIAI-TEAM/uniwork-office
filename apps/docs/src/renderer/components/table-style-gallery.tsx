@@ -157,6 +157,8 @@ interface GalleryEntry {
   name: string
   group: BuiltInTableStyleGroup | 'custom'
   display: TableStyleDisplay | undefined
+  /** false while a built-in style's definition is still being read */
+  ready: boolean
 }
 
 const GROUP_LABELS: Record<GalleryEntry['group'], StringKey> = {
@@ -204,26 +206,39 @@ export function TableStyleGallery({
   }, [themeColors])
 
   const entries = useMemo<GalleryEntry[]>(() => {
-    const builtInIds = new Set(BUILT_IN_TABLE_STYLES.map((style) => style.styleId))
-    const custom = [...(styles?.values() ?? [])]
+    const tableStyles = [...(styles?.values() ?? [])].filter((info) => info.type === 'table')
+    // Word knows a built-in style by its name: a document from another Word
+    // language or another app can carry it under a different id
+    const byName = new Map(tableStyles.map((info) => [info.name.toLowerCase(), info]))
+    const builtIn = BUILT_IN_TABLE_STYLES.map((style) => {
+      const own =
+        tableStyles.find((info) => info.styleId === style.styleId) ??
+        byName.get(style.name.toLowerCase())
+      return {
+        styleId: own?.styleId ?? style.styleId,
+        name: style.name,
+        group: style.group,
+        // a style the document already has is previewed as the document defines it
+        display: own?.tableDisplay ?? builtIns?.get(style.styleId)?.tableDisplay,
+        ready: !!own || !!builtIns,
+      }
+    })
+    const taken = new Set(builtIn.map((entry) => entry.styleId))
+    const custom = tableStyles
       .filter(
         (info) =>
-          info.type === 'table' && info.styleId !== 'TableNormal' && !builtInIds.has(info.styleId),
+          !taken.has(info.styleId) &&
+          !info.isDefault &&
+          info.styleId !== 'TableNormal' &&
+          info.name.toLowerCase() !== 'normal table',
       )
       .map((info) => ({
         styleId: info.styleId,
         name: info.name,
         group: 'custom' as const,
         display: info.tableDisplay,
+        ready: true,
       }))
-    const builtIn = BUILT_IN_TABLE_STYLES.map((style) => ({
-      styleId: style.styleId,
-      name: style.name,
-      group: style.group,
-      // a style the document already has is previewed as the document defines it
-      display:
-        styles?.get(style.styleId)?.tableDisplay ?? builtIns?.get(style.styleId)?.tableDisplay,
-    }))
     return [...custom, ...builtIn]
   }, [styles, builtIns])
 
@@ -242,6 +257,7 @@ export function TableStyleGallery({
       data-tip={entry.name}
       aria-label={entry.name}
       aria-pressed={entry.styleId === activeStyleId}
+      disabled={!entry.ready}
       onClick={() => {
         onPick(entry.styleId)
         onOpenChange(false)

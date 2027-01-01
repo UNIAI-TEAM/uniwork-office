@@ -4765,6 +4765,7 @@ function RibbonInner({
             footer={footer}
             onFooter={onFooter}
             onHfEdit={onHfEdit}
+            onHfAction={onHfAction}
             canComment={canComment}
             onNewComment={onNewComment}
             isProtected={isProtected}

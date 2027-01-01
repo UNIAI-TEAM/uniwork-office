@@ -1,4 +1,5 @@
 import { closeHistory } from '@tiptap/pm/history'
+import type { HfAction } from './ribbon-hf-tab'
 import { imageSizeOf } from '../editor/persistable-image'
 import { useEffect, useRef, useState } from 'react'
 import type { Editor, JSONContent } from '@tiptap/core'
@@ -29,6 +30,8 @@ import { wordTableCell, wordTableModel } from '../editor/new-table'
 import { insertPageBreak } from '../editor/page-break'
 import { insertPictureAtSelection } from '../editor/insert-picture'
 import { currentDocGeneration } from '../file-actions'
+import { storablePicture } from '../editor/picture-decode'
+import { showToast } from './toast-bus'
 import { isStraightLineKind } from '../editor/shape-svg'
 import { HIGHLIGHTER_ALPHA, isPenKind, type InkPenKind, type InkTool } from '../editor/ink'
 import { newInkPreset } from '../editor/ink-presets'
@@ -417,47 +420,38 @@ export async function insertImageFromDataUrl(
   editor: Editor,
   dataUrl: string,
   label = t('ribbonPicture'),
+  /** Word's Link to File: the file the picture also names, as a file: URL */
+  linkTarget?: string,
+  /** the size to draw it at, when its pixels are denser than the page's (a 2x render) */
   displaySize?: { width: number; height: number },
+  /** leave the picture selected, as Insert > Picture does; a paste leaves the caret after it */
+  select = false,
 ): Promise<boolean> {
-  const m = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl)
-  if (!m) return false
-  const mime = m[1]
-  if (!/^image\/(png|jpeg|gif)$/.test(mime)) return false
   try {
     const generation = currentDocGeneration()
-    const natural = displaySize ?? (await imageSizeOf(dataUrl))
+    const stored = await storablePicture(dataUrl)
+    const m = stored && /^data:(image\/(?:png|jpeg|gif));base64,(.*)$/s.exec(stored.dataUrl)
+    if (!m) throw new Error('not a picture the document can hold')
+    const natural = displaySize ?? stored.shown ?? (await imageSizeOf(stored.dataUrl))
     if (editor.isDestroyed || !editor.isEditable || currentDocGeneration() !== generation)
       return false
     const scale = Math.min(1, MAX_IMAGE_WIDTH_PX / natural.width)
-    const inserted = insertPictureAtSelection(editor, {
-      dataUrl,
-      base64: m[2],
-      mime,
-      widthPx: Math.round(natural.width * scale),
-      heightPx: Math.round(natural.height * scale),
-      label,
-    })
-    if (!inserted) return false
-    // Pasting into an empty document leaves the image as the ONLY node with a
-    // node-selection on it: there is no text position to type at, and the
-    // next keystroke REPLACES the picture. Ensure a
-    // paragraph follows the image and put a text caret there — also what
-    // Word does after inserting a picture.
-    // A mid-paragraph insert already leaves the caret in the split-off rest
-    // of the paragraph; only a doc-level landing needs the paragraph check.
-    {
-      const { doc, selection, schema } = editor.state
-      const $after = doc.resolve(Math.min(selection.to, doc.content.size))
-      if (!$after.parent.isTextblock) {
-        const chain = editor.chain()
-        if ($after.nodeAfter?.isTextblock !== true && schema.nodes.docParagraph) {
-          chain.insertContentAt($after.pos, { type: 'docParagraph' })
-        }
-        chain.setTextSelection($after.pos + 1).run()
-      }
-    }
-    return true
+    return insertPictureAtSelection(
+      editor,
+      {
+        dataUrl: stored.dataUrl,
+        ...(stored.vectorUrl ? { vectorUrl: stored.vectorUrl } : {}),
+        base64: m[2],
+        mime: m[1],
+        widthPx: Math.round(natural.width * scale),
+        heightPx: Math.round(natural.height * scale),
+        label,
+        ...(linkTarget ? { linkTarget } : {}),
+      },
+      select,
+    )
   } catch {
+    showToast(t('ribbonImageLoadFail'), 'error')
     return false
   }
 }
@@ -778,6 +772,8 @@ export interface InsertTabProps extends TabProps {
   onInsertField: (instr: string) => void
   /** Header/Footer ▾ Edit: open the strip editor (the Different-page toggles live on the contextual tab) */
   onHfEdit: (kind: 'header' | 'footer') => void
+  /** Header/Footer ▾ Built-In: put a design on the strip */
+  onHfAction: (action: HfAction) => void
   /** a selection (or a caret in a word) to anchor a new comment on, as in the Review tab */
   canComment: boolean
   onNewComment: () => void

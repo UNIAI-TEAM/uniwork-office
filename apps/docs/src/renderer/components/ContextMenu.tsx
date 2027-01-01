@@ -51,6 +51,7 @@ import { spellcheckEnabled } from '../spellcheck-pref'
 import { applySpellingSuggestion } from '../editor/spell-replace'
 import { requestRespellKick } from '../editor/respell-kick-gate'
 import { linkRangeAt, linkTarget, removeLink } from '../editor/link-actions'
+import { linkSubject, setPictureLink } from '../editor/picture-link'
 import {
   fieldRangeAt,
   toggleFieldCodes,
@@ -91,6 +92,8 @@ export interface ContextMenuState {
   commentId?: string | null
   /** opened from a margin balloon: `pos` is that item's anchor, not a pointer hit */
   balloon?: boolean
+  /** the click landed on a picture of the header or footer strip, not one of an editor */
+  stripPicture?: boolean
 }
 
 interface EditorContextMenuProps {
@@ -444,7 +447,11 @@ export function EditorContextMenu({
       ? editor.state.selection.node
       : null
   // Word's picture menu: clipboard, the picture, wrap / arrange, link, comment
-  const onPicture = !!menu.imageSrc || !!runPicture || isImage
+  const onPicture = !!menu.imageSrc || !!runPicture || isImage || !!menu.stripPicture
+  // the link of a picture is the picture's own: the menu acts on it, not on text around it
+  const pictureSubject = onPicture ? linkSubject(editor) : null
+  const pictureLink = pictureSubject?.kind === 'picture' ? pictureSubject.target : null
+  const pictureHref = pictureLink?.link?.href ?? null
   const currentWrap = runPicture
     ? ((runPicture.attrs.wrap as string | null) ?? null)
     : boxes?.length
@@ -493,6 +500,71 @@ export function EditorContextMenu({
       </button>
     )
   }
+
+  const linkItems = pictureHref ? (
+    <>
+      {item(t('appEditHyperlink'), { disabled: !canEdit, onClick: run(onLink) })}
+      {item(t('appOpenHyperlink'), {
+        disabled: !onOpenLink || !linkTarget(pictureHref),
+        onClick: run(() => onOpenLink?.(pictureHref)),
+      })}
+      {item(t('appCopyHyperlink'), {
+        onClick: run(() => void navigator.clipboard.writeText(pictureHref)),
+      })}
+      {item(t('appRemoveHyperlink'), {
+        disabled: !canEdit,
+        onClick: run(() => pictureLink && setPictureLink(pictureLink, null)),
+      })}
+    </>
+  ) : onPicture ? (
+    item(t('appHyperlinkMenu'), {
+      shortcut: 'link',
+      // a picture that can hold no link takes none: the link's text would replace it
+      disabled: !canEdit || !pictureLink,
+      onClick: run(onLink),
+    })
+  ) : onLinkRun ? (
+    <>
+      {item(t('appEditHyperlink'), { disabled: !linkEditable, onClick: run(editLink) })}
+      {item(t('appOpenHyperlink'), {
+        disabled: !onOpenLink || !(linkTarget(linkHref) || menu.link?.toc),
+        onClick: run(() => onOpenLink?.(linkHref)),
+      })}
+      {item(t('appCopyHyperlink'), { onClick: run(copyLink) })}
+      {item(t('appRemoveHyperlink'), {
+        disabled: !linkEditable,
+        onClick: run(() => linkRange && removeLink(editor, linkRange)),
+      })}
+    </>
+  ) : (
+    item(t('appHyperlinkMenu'), {
+      shortcut: 'link',
+      disabled: !canEdit,
+      onClick: run(onLink),
+    })
+  )
+
+  // a picture of the strip itself is no selection of an editor: what the menu
+  // offers is what acts on it, its link and the picture as a file
+  if (menu.stripPicture)
+    return (
+      <div
+        ref={ref}
+        data-esc-local=""
+        className="ctx-menu"
+        style={{ left: pos.left, top: pos.top, minWidth: MENU_WIDTH }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        {linkItems}
+        <div className="ctx-sep" />
+        {item(t('appSaveImageAs'), {
+          disabled: !menu.imageSrc,
+          onClick: run(() => menu.imageSrc && onSaveImageAs(menu.imageSrc)),
+        })}
+        {menu.imageSrc &&
+          item(t('appViewImage'), { onClick: run(() => onViewImage(menu.imageSrc!)) })}
+      </div>
+    )
 
   return (
     <div
@@ -984,26 +1056,7 @@ export function EditorContextMenu({
         </>
       )}
       <div className="ctx-sep" />
-      {onLinkRun ? (
-        <>
-          {item(t('appEditHyperlink'), { disabled: !linkEditable, onClick: run(editLink) })}
-          {item(t('appOpenHyperlink'), {
-            disabled: !onOpenLink || !(linkTarget(linkHref) || menu.link?.toc),
-            onClick: run(() => onOpenLink?.(linkHref)),
-          })}
-          {item(t('appCopyHyperlink'), { onClick: run(copyLink) })}
-          {item(t('appRemoveHyperlink'), {
-            disabled: !linkEditable,
-            onClick: run(() => linkRange && removeLink(editor, linkRange)),
-          })}
-        </>
-      ) : (
-        item(t('appHyperlinkMenu'), {
-          shortcut: 'link',
-          disabled: !canEdit,
-          onClick: run(onLink),
-        })
-      )}
+      {linkItems}
       {item(t('appNewComment'), {
         shortcut: 'comment',
         disabled: !canComment || (!canEdit && !commentsAllowed),

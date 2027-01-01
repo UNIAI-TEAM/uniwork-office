@@ -26,7 +26,7 @@ import {
   commentIdsAt,
   nextCommentId,
   removeCommentsFromDoc,
-  wordRangeAtCaret,
+  commentRangeAtCaret,
 } from './editor/comments'
 import {
   blockTexts,
@@ -228,7 +228,7 @@ export function startNewComment(ctx: ReviewContext): void {
   }
   if (editor.state.selection.empty) {
     // Word anchors on the word under a collapsed caret rather than refusing
-    const word = wordRangeAtCaret(editor)
+    const word = commentRangeAtCaret(editor)
     if (!word) {
       ctx.setStatus(t('appSelectTextToComment'))
       return

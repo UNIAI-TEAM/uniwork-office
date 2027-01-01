@@ -70,6 +70,7 @@ import {
   setParaAttrs,
   toggleDropdown,
 } from './ribbon-tabs'
+import { HfDesignGallery } from './hf-design-gallery'
 
 /** the table rows that insert a field, by its instruction */
 const FIELD_ROWS: Readonly<Record<string, string>> = { DATE: 'field-date', TIME: 'field-time' }
@@ -301,13 +302,7 @@ export function CrossRefModal({ editor, onClose }: { editor: Editor; onClose: ()
 }
 
 /** Word's Insert Chart: pick a type + data grid; after inserting, the data table below the chart is still editable in place */
-export function ChartInsertModal({
-  editor,
-  onClose,
-}: {
-  editor: Editor
-  onClose: () => void
-}) {
+export function ChartInsertModal({ editor, onClose }: { editor: Editor; onClose: () => void }) {
   const { t } = useI18n()
   const [type, setType] = useState<ChartType>('bar')
   const [title, setTitle] = useState(() => t('ribbonChartTitlePh'))
@@ -782,6 +777,7 @@ export function InsertTab({
   onPageNumFormat,
   onInsertField,
   onHfEdit,
+  onHfAction,
   canComment,
   onNewComment,
   isProtected,
@@ -1266,6 +1262,13 @@ export function InsertTab({
             </button>
             {dropdown === 'header' && (
               <div data-rb-panel="" className="layout-menu">
+                <HfDesignGallery
+                  kind="header"
+                  onPick={(id) => {
+                    onHfAction({ type: 'design', kind: 'header', id })
+                    setDropdown(() => null)
+                  }}
+                />
                 <button
                   onClick={() => {
                     onHfEdit('header')
@@ -1300,6 +1303,13 @@ export function InsertTab({
             </button>
             {dropdown === 'footer' && (
               <div data-rb-panel="" className="layout-menu">
+                <HfDesignGallery
+                  kind="footer"
+                  onPick={(id) => {
+                    onHfAction({ type: 'design', kind: 'footer', id })
+                    setDropdown(() => null)
+                  }}
+                />
                 <button
                   onClick={() => {
                     onHfEdit('footer')

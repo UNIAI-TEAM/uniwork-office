@@ -2,6 +2,7 @@ import type { NoteBand } from './pagination-types'
 // DOM line-box sampling for page-crossing blocks (cached per element), the
 // line-split re-slice, table row cut positions and line anchors.
 import { rangeSlot } from './dom-range'
+import { unobserved } from './editor/unobserved'
 import { applyBlockMeta, blockGapRects, lineLeadPx, unshiftRunRect } from './pagination-measure'
 import { CapacityWindows, SortedYs } from './pagination-index'
 import { blockInlineExtraPx } from './pagination-sections'
@@ -21,6 +22,7 @@ import type {
   ColWrapTable,
   PageSlice,
   RowCellBox,
+  RowCellCut,
   RowSplitPatch,
   SectionGeom,
   SliceOutputs,
@@ -233,8 +235,11 @@ const colWrapCache = new WeakMap<HTMLElement, { sig: string; tables: ColWrapTabl
 
 /** Formatting the probe depends on: the paragraph's own text properties and the
  *  markup of its runs (inline sizes, indents); pagination widgets (the split
- *  float, in-block gaps) are layout state, not formatting. Width and height are
+ *  float, the cut and turn widgets, in-block gaps) are layout state, not formatting. Width and height are
  *  deliberately absent: the split itself changes both. */
+const COL_WIDGETS =
+  '.doc-col-split-float, .doc-col-cut-brk, .doc-col-cut-float, .doc-col-turn-float, .page-gap'
+
 function colWrapSig(el: HTMLElement, zoomFactor: number): string {
   const cs = getComputedStyle(el)
   const props = [
@@ -255,11 +260,7 @@ function colWrapSig(el: HTMLElement, zoomFactor: number): string {
   ].join('|')
   let h = 5381
   for (const n of Array.from(el.childNodes)) {
-    if (
-      n instanceof Element &&
-      (n.classList.contains('doc-col-split-float') || n.classList.contains('page-gap'))
-    )
-      continue
+    if (n instanceof Element && n.matches(COL_WIDGETS)) continue
     const text = n instanceof Element ? n.outerHTML : (n.textContent ?? '')
     for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0
   }
@@ -370,9 +371,10 @@ export function probeColWrap(
     clone.removeAttribute('data-col-patch')
     clone.removeAttribute('data-idx')
     for (const g of Array.from(
-      clone.querySelectorAll('.page-gap, .page-gap-inline, .page-float-host, .doc-col-split-float'),
+      clone.querySelectorAll(`.page-gap-inline, .page-float-host, ${COL_WIDGETS}`),
     ))
       g.remove()
+    clone.classList.remove('doc-col-cut', 'doc-col-turn')
     clone.classList.add('doc-col-block')
     const wide = Math.max(headWidthPx, tailWidthPx)
     clone.style.setProperty('--col-w', `${Math.max(0, wide - blockInlineExtraPx(el))}px`)
@@ -564,7 +566,12 @@ export function fillLineBoxes(
     // anchor marker / leading spaces form is not a page-break point (cutting
     // there left a sliver strip of a page-crossing photo behind). Over-page
     // images still fall through for the oversize-clip flag.
-    if (!clipMarked && block.el.classList.contains('doc-protected-image') && block.height <= capH)
+    if (
+      !clipMarked &&
+      (block.el.classList.contains('doc-protected-image') ||
+        block.el.classList.contains('doc-p-pic-one')) &&
+      block.height <= capH
+    )
       continue
 
     // line boxes tile only the text area (block height includes the merged-in
@@ -774,6 +781,15 @@ export function rowSplitCss(
   blocks: BlockBox[],
   slices: Array<{ start: number }>,
 ): string {
+  // the rows are the live editor's
+  return unobserved(blocks.find((b) => b.el)?.el, () => stampRowSplits(splits, blocks, slices))
+}
+
+function stampRowSplits(
+  splits: RowSplitPatch[],
+  blocks: BlockBox[],
+  slices: Array<{ start: number }>,
+): string {
   const root = blocks[0]?.el?.parentElement
   for (const el of root?.querySelectorAll('[data-pv-split]') ?? [])
     el.removeAttribute('data-pv-split')
@@ -884,6 +900,20 @@ function domTableRows(el: HTMLElement, blockHeight: number, zoomFactor: number):
       zoomFactor,
     )
     const splitExtra = parseFloat(trs[i].dataset.splitExtra ?? '')
+    const splitPad = parseFloat(trs[i].dataset.splitPad ?? '')
+    // the pitch at the fill's own height: what lies outside the tr box (cell
+    // spacing, an edge row's outer border) is whatever this row measures
+    let splitFill = NaN
+    if (splitExtra > 0) {
+      const r = trs[i].getBoundingClientRect()
+      // (the gaps in its cells only: one at its bottom edge belongs to what follows)
+      const inside = gaps.reduce(
+        (sum, g) => (g.top >= r.top && g.top < r.bottom - 0.5 ? sum + g.height : sum),
+        0,
+      )
+      const trH = (r.height - inside) / zoomFactor
+      splitFill = b.height - trH + parseFloat(trs[i].style.height)
+    }
     return {
       height: b.height,
       contentBottom,
@@ -897,6 +927,8 @@ function domTableRows(el: HTMLElement, blockHeight: number, zoomFactor: number):
       ...(forcedCuts && forcedCuts.length > 0 ? { forcedCuts } : {}),
       ...(cells ? { cells } : {}),
       ...(splitExtra > 0 ? { splitExtra } : {}),
+      ...(Number.isFinite(splitPad) ? { splitPad } : {}),
+      ...(Number.isFinite(splitFill) ? { splitFill } : {}),
     }
   })
 }
@@ -1059,7 +1091,9 @@ function rowCutYs(
       byPara.set(para, [band])
       addEntry(band, para, para)
     }
-    if (bands.length > 0) cellBands.push(bands)
+    if (bands.length > 0) {
+      cellBands.push(bands)
+    }
     for (const list of byPara.values()) paraBands.push(list)
     if (cellsOk) cellBoxes.push(cellBoxOf(cell as HTMLElement, entries, zoomFactor, toBand))
   }
@@ -1128,7 +1162,15 @@ function cellBoxOf(
       ? 0
       : parseFloat(getComputedStyle(ch).marginTop) || 0,
   )
-  return { ...cellLinesOf(shifted), childBox, childAfter, childBefore, alignDy, alignFrac }
+  const lines = cellLinesOf(shifted)
+  return {
+    ...lines,
+    childBox,
+    childAfter,
+    childBefore,
+    alignDy,
+    alignFrac,
+  }
 }
 
 /** Pure core of cellBoxOf: rect entries → clustered lines (same overlap rule as
@@ -1161,6 +1203,71 @@ export function cellLinesOf(
  *  taller than the row pitch), and chain-merging them would swallow a whole
  *  nested table into one cut-less band (fdo48718), so a merge needs substantial
  *  overlap relative to the smaller band. */
+/** count of values in sorted `xs` that are <= v */
+function countAtMost(xs: readonly number[], v: number): number {
+  let lo = 0
+  let hi = xs.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (xs[mid] <= v) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+/** count of values in sorted `xs` that are < v */
+function countBelow(xs: readonly number[], v: number): number {
+  let lo = 0
+  let hi = xs.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (xs[mid] < v) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+/** whether y falls strictly inside any line box shrunk by 2px each side (the union
+ *  of the open intervals (top + 2, bottom - 2), searched by binary search) */
+function insideLineTest(cellLines: ReadonlyArray<ReadonlyArray<[number, number]>>) {
+  const spans = cellLines
+    .flat()
+    .map(([t, b]): [number, number] => [t + 2, b - 2])
+    .filter(([a, b]) => b > a)
+    .sort((x, y) => x[0] - y[0])
+  const merged: Array<[number, number]> = []
+  for (const [a, b] of spans) {
+    const last = merged[merged.length - 1]
+    // open intervals: (a1, b1) and (a2, b2) cover one run only when a2 < b1
+    if (last && a < last[1]) last[1] = Math.max(last[1], b)
+    else merged.push([a, b])
+  }
+  const starts = merged.map(([a]) => a)
+  return (y: number): boolean => {
+    // the last run starting strictly below y
+    let lo = 0
+    let hi = starts.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (starts[mid] < y) lo = mid + 1
+      else hi = mid
+    }
+    return lo > 0 && y < merged[lo - 1][1]
+  }
+}
+
+/** a paragraph's lines as counts above / below a cut y (2px tolerance each way) */
+function paraCounts(lines: ReadonlyArray<[number, number]>) {
+  const bottoms = lines.map(([, b]) => b).sort((a, b) => a - b)
+  const tops = lines.map(([t]) => t).sort((a, b) => a - b)
+  return {
+    /** lines whose bottom is at or above y + 2 */
+    above: (y: number) => countAtMost(bottoms, y + 2),
+    /** lines whose top is at or below y - 2 */
+    below: (y: number) => tops.length - countBelow(tops, y - 2),
+  }
+}
+
 function clusterLineBands(bands: Array<[number, number]>): Array<[number, number]> {
   const sorted = [...bands].sort((a, b) => a[0] - b[0])
   const lines: Array<[number, number]> = []
@@ -1260,6 +1367,12 @@ export function cellCutYs(
     }
   }
   candidates.sort((a, b) => a - b)
+  // a row of a long table holds many lines: each test is a binary search, not a
+  // scan of every line per candidate (a table of 739 rows and 14k cells spent
+  // most of its export in this filter)
+  const inside = insideLineTest(cellLines)
+  const paraLines = (paraBands ?? []).map(clusterLineBands)
+  const paras = paraLines.map(paraCounts)
   const cuts: number[] = []
   const delta = rowCutExclusions(candidates, cellLines, paraBands ?? [])
   let exclusions = 0
@@ -1343,12 +1456,17 @@ function joinedParagraphs(el: HTMLElement): HTMLElement[] {
   return out
 }
 
-function domLineRects(el: HTMLElement, zoomFactor: number): DomLineRect[] {
-  const roots = joinedParagraphs(el)
+/** height of the in-block page gaps above a viewport Y (they are not part of the text) */
+function inlineGapAbove(roots: HTMLElement[]): (top: number) => number {
   const gaps = roots.flatMap((root) =>
     Array.from(root.querySelectorAll('.page-gap-inline')).map((g) => g.getBoundingClientRect()),
   )
-  const gapAbove = (top: number) => gaps.reduce((s, g) => (g.top <= top ? s + g.height : s), 0)
+  return (top: number) => gaps.reduce((s, g) => (g.top <= top ? s + g.height : s), 0)
+}
+
+function domLineRects(el: HTMLElement, zoomFactor: number): DomLineRect[] {
+  const roots = joinedParagraphs(el)
+  const gapAbove = inlineGapAbove(roots)
   const range = lineRange()
   const rects: Array<{ r: DOMRect; node: Text | Element }> = []
   for (const root of roots) {
@@ -1651,4 +1769,103 @@ export function singleCutCell(
     if (c !== host && cellContentBottom(c) > cutTop + 1) return null
   }
   return host
+}
+
+/** how far a resolved line may sit from the planned one (px) before the row keeps its marker */
+const SPLIT_LINE_TOL_PX = 3
+
+/**
+ * The cells of a split row that resume on the page opening at boundaryY, and
+ * the cell whose gap stands for the page turn: one that carries on to the
+ * row's last page, so the turns of a row over several pages stay in document
+ * order (a cell still going at a later turn has a gap at every earlier one).
+ */
+export function rowCellCutsAt(
+  splits: readonly RowSplitPatch[],
+  blockTop: number,
+  row: number,
+  boundaryY: number,
+): { cuts: RowCellCut[]; turnCell: number } {
+  const all = splits.find((p) => p.row === row && Math.abs(p.blockTop - blockTop) < 0.5)?.cuts ?? []
+  const last = Math.max(...all.map((c) => c.from))
+  return {
+    cuts: all.filter((c) => Math.abs(c.from - boundaryY) < 0.5),
+    turnCell: Math.min(...all.filter((c) => c.from === last).map((c) => c.cell)),
+  }
+}
+
+export interface SplitRowAnchor {
+  cut: RowCellCut
+  anchor: LineAnchor
+  /** the cell's block holding the line (the gap bleeds from its edges to the paper's) */
+  block: Element
+}
+
+/**
+ * A multi-cell row split over a page turn, as Word shows it: every cell that
+ * carries on gets its own in-cell gap at its first line on the next page. Null
+ * keeps the zero-height marker: a row inside a vertical merge or with a
+ * middle/bottom-aligned text cell (as singleCutCell), a cell resuming inside
+ * a nested table, or a planned line the DOM does not have where the plan put it.
+ */
+export function splitRowAnchors(
+  row: Element | null,
+  cuts: readonly RowCellCut[],
+  zoomFactor: number,
+  rectsOf: DomLineRectsFn = domLineRects,
+): SplitRowAnchor[] | null {
+  if (!row || cuts.length === 0) return null
+  const cells = Array.from(row.children).filter((c) => c.tagName === 'TD' || c.tagName === 'TH')
+  if (insideVerticalMerge(row) || hasHeightCoupledCell(cells, null)) return null
+  const rowTop = row.getBoundingClientRect().top
+  const out: SplitRowAnchor[] = []
+  for (const cut of cuts) {
+    const cell = cells[cut.cell] as HTMLElement | undefined
+    if (!cell) return null
+    const cellTop = cell.getBoundingClientRect().top
+    const anchor = nextLineAnchor(
+      cell,
+      (rowTop - cellTop) / zoomFactor + cut.lineY,
+      zoomFactor,
+      rectsOf,
+    )
+    const top = anchor ? anchorLineTop(anchor, zoomFactor) : null
+    if (!anchor || top === null) return null
+    if (Math.abs((top - rowTop) / zoomFactor - cut.lineY) > SPLIT_LINE_TOL_PX) return null
+    // a line inside the read-only nested-table view has no position of its own
+    if (anchorElement(anchor)?.closest('.doc-nested-table')) return null
+    out.push({ cut, anchor, block: anchorElement(anchor)?.closest('td > *, th > *') ?? cell })
+  }
+  return out
+}
+
+/** The widest border the cells draw on one side, as a CSS border value ('' = none) */
+function widestBorder(cells: readonly Element[], side: 'Top' | 'Bottom'): string {
+  let best = ''
+  let bestW = 0
+  for (const c of cells) {
+    const cs = getComputedStyle(c)
+    const w = parseFloat(cs[`border${side}Width`]) || 0
+    if (cs[`border${side}Style`] === 'none' || w <= bestW) continue
+    bestW = w
+    best = `${w}px ${cs[`border${side}Style`]} ${cs[`border${side}Color`]}`
+  }
+  return best
+}
+
+/**
+ * The lines Word closes a split row with: the row's bottom border at the foot
+ * of the page it leaves and its top border at the head of the next. A
+ * collapsed table may declare the line on the neighbouring row.
+ */
+export function splitRowEdges(row: Element): { foot: string; head: string } {
+  const cellsOf = (r: Element | null) =>
+    r && r.tagName === 'TR' && !r.classList.contains('page-gap-inline')
+      ? Array.from(r.children)
+      : []
+  const own = cellsOf(row)
+  return {
+    foot: widestBorder(own, 'Bottom') || widestBorder(cellsOf(row.nextElementSibling), 'Top'),
+    head: widestBorder(own, 'Top') || widestBorder(cellsOf(row.previousElementSibling), 'Bottom'),
+  }
 }

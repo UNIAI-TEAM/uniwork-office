@@ -122,7 +122,7 @@ export function setSelectionBorders(mode: TableBorderMode, line: BorderLine): Co
         if (!tableNode.attrs.cellSpacingTwips) {
           const facing = (row: number, col: number, side: Side) => {
             if (row < 0 || col < 0 || row >= rect.map.height || col >= rect.map.width) return
-            const cellPos = rect.map.map[row * rect.map.width + col]!
+            const cellPos = rect.map.map[row * rect.map.width + col]
             const at = rect.map.findCell(cellPos)
             const within =
               side === 'top' || side === 'bottom'
