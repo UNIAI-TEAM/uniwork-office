@@ -24,6 +24,8 @@ export default defineConfig({
         '../pptx-engine/src/chart-workbook.ts',
       ),
       '@genoffice/pptx-engine/chart-subkind': resolve(here, '../pptx-engine/src/chart-subkind.ts'),
+      '@genoffice/pptx-engine/chart-part': resolve(here, '../pptx-engine/src/chart-part.ts'),
+      '@genoffice/pptx-engine/chartex-build': resolve(here, '../pptx-engine/src/chartex-build.ts'),
       '@genoffice/pptx-engine': resolve(here, '../pptx-engine/src/index.ts'),
       '@genoffice/docx-engine/math': resolve(here, '../docx-engine/src/math.ts'),
     },

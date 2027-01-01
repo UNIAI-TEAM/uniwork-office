@@ -112,6 +112,13 @@ Embeds image bytes as a new picture. The model inserts images through
 `{bytes:base64|dataURL,ext?} — use replace_image instead`
 
 Swaps a picture's bytes in place. The model uses `replace_image` with a URL.
+`keepEffects:true` keeps the picture's image effects (the new bytes are the old
+image resampled); `layerBytes`/`layerExt` also swap the picture those effects
+are worked out from. `fill:true` swaps the image of a shape's picture fill
+instead, leaving how it is laid in the shape as written; `background:true`
+swaps the page's own background picture (no `target.el`). `tileScale:{x,y}`
+multiplies a tiled fill's scale, for an image resampled to fewer pixels.
+`target.part` names a layout or master in place of a slide.
 
 ### addTable
 
@@ -161,9 +168,28 @@ Common mistakes
 
 ### addChart
 
-`{kind:"bar"|"barStacked"|"line"|"area"|"pie"|"doughnut"|"scatter"|"radar"|"comboBarLine",categories:[…],series:[{name,values:[…]}],offset,title?,colorScheme?:["#RRGGBB"],holeSizePct?}`
+`{kind:"bar"|"barStacked"|"line"|"area"|"pie"|"doughnut"|"scatter"|"radar"|"comboBarLine"|…,categories:[…],series:[{name,values:[…]}],offset,title?,colorScheme?:["#RRGGBB"],holeSizePct?}`
 
-Inserts a native, PowerPoint-editable chart.
+Inserts a native, PowerPoint-editable chart. Further kinds: `barPercentStacked`,
+`lineStacked`, `linePercentStacked`, `areaStacked`, `areaPercentStacked`,
+`lineNoMarkers`, `lineStackedNoMarkers`, `linePercentStackedNoMarkers` (lines
+without point markers; `line` and its stacked kinds mark every point),
+`lineMarkers`, `lineStackedMarkers`, `linePercentStackedMarkers` (a circle on
+every point, as PowerPoint writes a new one),
+`scatterMarkers` (markers only; `scatter` joins them with straight lines),
+`scatterSmoothMarkers`, `scatterSmooth`, `scatterStraightMarkers`,
+`scatterStraight`, `comboBarLinePrimary` (the line on the columns' own axis),
+`comboBarLineSecondary` (the line bare, on a secondary axis),
+`comboAreaColumn` (stacked areas, the last series as columns over them),
+`bubble` (series in pairs: y values, then sizes; `categories` are the x
+values), `stockHLC` and `stockOHLC` (three or four series in that order),
+`bubble3D` (the same, as spheres),
+`pie3D`, `bar3D` (3-D clustered column), `bar3DStacked`, `bar3DPercentStacked`,
+`bar3DStandard` (a row of columns per series; the three before it lie flat
+with `barDir:"bar"`), `line3D`, `area3D`, `area3DStacked`,
+`area3DPercentStacked`, `surface3D`, `contour`; and `waterfall`, `funnel`, `treemap`,
+`sunburst`, `histogram`, `pareto`, `boxWhisker`, which only PowerPoint 2016 or
+later and this app draw (other viewers leave the frame empty).
 
 | Field       | Type                                              | Notes                                                                                                                                                                                                     |
 | ----------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -453,6 +479,27 @@ UI file picker.
 
 Embeds a video or audio file; bytes payload from the UI file picker.
 
+### addOleObject (not-ai-callable)
+
+`{bytes:base64|dataURL,ext:"docx"|"docm"|"doc"|"xlsx"|"xlsm"|"xlsb"|"xls"|"pptx"|"pptm"|"ppt",icon:base64,offset,content?:{cx,cy}}`
+
+Embeds an Office file whole as an object (Insert > Object); bytes payload from the UI file picker or a new empty file, `icon` is the PNG drawn in the frame. Office files only. Without `content` the object is shown as an icon; with it the object shows its content, `icon` is a picture of the file's first page and `content` that picture's unscaled size in EMU.
+
+### setOleObjectData (not-ai-callable)
+
+`{bytes:base64|dataURL,preview?:{png:base64,cx,cy}} — the embedded file of an object, replaced (group members: add group:"<top-level group id>")`
+
+Puts an edited copy of the file in the place of the one an embedded object
+holds (what the file's own app saved after the object was opened). The object,
+its icon and its place on the slide stay as they are. An object shown as its
+content takes `preview` (a picture of the edited file, `cx`/`cy` its unscaled
+size in EMU) as its new picture and keeps the scale it was shown at. An object
+another application stored as `mc:Choice` + `mc:Fallback` keeps that form: both
+take the new size, and the fallback picture and the VML picture are both the new
+one. An object inside a group, at any depth, is named by its
+own id with `group`; only its slice of the group changes, and when its picture
+changes size the frames of the groups above it are drawn around their members again.
+
 ### addNarration (not-ai-callable)
 
 `{bytes:base64|dataURL,ext,durationMs}`
@@ -471,6 +518,12 @@ Removes the slide's recorded narration.
 
 Embeds a glTF binary (.glb) 3D model; bytes payload from the UI file picker.
 
+### addInk (not-ai-callable)
+
+`{points,color,tool?,brush?,picture} or {strokes:[{points,color,tool?,brush?,timeOffset?},…],picture} — stroke payload`
+
+Writes one ink object as an InkML content part with a picture fallback: one stroke, or with `strokes` several as one trace each (the slide show's Keep writes a slide's strokes this way); the payload comes from the slide show's Keep and the Draw tab's erasers.
+
 ### setModel3dView (not-ai-callable)
 
 `{ax,ay,az,poster?,posterExt?} — rendering payload`
@@ -479,6 +532,6 @@ Turns a 3D model (angles in 60,000ths of a degree) and stores the rendering the 
 
 ### pasteElements (not-ai-callable)
 
-`{items,dx,dy} — clipboard payload`
+`{items,dx,dy,group?} — clipboard payload`
 
-Pastes copied elements; the payload comes from the internal clipboard.
+Pastes copied elements; the payload comes from the internal clipboard. With `group` (a top-level group's id) the items must be copies of members of that group: they become new members of the groups they were copied from.
