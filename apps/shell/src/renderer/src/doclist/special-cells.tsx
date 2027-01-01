@@ -23,6 +23,7 @@ function ActivityCell({ doc, now }: { doc: DocumentsHomeDoc; now: Date }) {
         </>
       }
       sub={formatListDate(activity.at, now, dateLocale, t)}
+      mono
     />
   )
 }

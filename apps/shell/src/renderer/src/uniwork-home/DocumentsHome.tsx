@@ -2868,13 +2868,12 @@ export function DocumentsHome({
         : stars.ws === workspaceId
           ? stars.at.get(doc.id)
           : undefined
-      // Recent says it all: a row of a workspace one is not in (shared-with-me keeps its commands)
+      // Recent says it all: a row of another workspace, and of one the person is not in
+      // (shared-with-me keeps its commands)
+      const elsewhere = subView === 'recent' && inOtherWorkspace(doc, workspaceId)
       const noSeat =
-        subView === 'recent' &&
-        workspaces.length > 0 &&
-        inOtherWorkspace(doc, workspaceId) &&
-        !workspaces.some((ws) => ws.id === doc.workspaceId)
-      const seated = noSeat ? { ...doc, noSeat } : doc
+        elsewhere && workspaces.length > 0 && !workspaces.some((ws) => ws.id === doc.workspaceId)
+      const seated = elsewhere ? { ...doc, elsewhere, ...(noSeat ? { noSeat } : {}) } : doc
       return at === undefined ? seated : { ...seated, favoritedAt: at }
     })
     // only the home and a folder draw cards; a collection screen lists its folders among the

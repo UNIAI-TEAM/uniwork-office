@@ -35,9 +35,11 @@ export interface UniworkListFilters {
 }
 
 export type DocumentsHomeDoc = UniworkDocSummary & {
+  /** UNI-3045: a row of "Gần đây" of another workspace than the chosen one: no move, as the web */
+  elsewhere?: boolean
   /**
-   * UNI-3045: a row of a workspace the person is not in. What needs a place there (move, copy) is
-   * not offered.
+   * UNI-3045: a row of a workspace the person is not in. What needs a place there (a copy, a link
+   * through it) is not offered.
    */
   noSeat?: boolean
   position?: number

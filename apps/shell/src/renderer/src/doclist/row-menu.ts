@@ -186,8 +186,8 @@ function rowMenuItems({
   }
   if (doc.canEdit !== false && !shelved) {
     if (doc.canEdit === true) add('rename', label('dlActRename'), EDIT)
-    // the picker lists the folders of the row's workspace, which takes a member to read
-    if (!doc.noSeat) add('move', label('dlActMove'), EDIT)
+    // as the web: no move for a row of another workspace listed in "Gần đây"
+    if (!doc.elsewhere) add('move', label('dlActMove'), EDIT)
     // Tạo bản sao (UNI-2078): a live file the person edits and no other module owns, like the web's
     // row menu (file + known level + no owner_kind); the server refuses a page, a folder and an
     // owned document by name, so they never see the entry

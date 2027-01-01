@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UniworkResult, UniworkWorkspaceRef } from '../src/shared/home-api'
 import { LocaleProvider } from '../src/renderer/src/locale'
+import { bulkActionsFor, bulkRowsFor } from '../src/renderer/src/doclist/bulk'
 import { DocumentsHome } from '../src/renderer/src/uniwork-home/DocumentsHome'
 import type { DocumentsHomeDoc } from '../src/renderer/src/uniwork-home/documents-home-model'
 import {
@@ -226,11 +227,24 @@ describe('DocumentsHome: Recent across workspaces (UNI-3045)', () => {
     expect(unnamed).not.toContain('Tạo bản sao')
   })
 
-  it('keeps move and copy on a row of another workspace one is in, as Shared with me', async () => {
+  it('offers a copy but no move on a row of another workspace one is in, as the web', async () => {
     await mount()
     const named = labels(await menuOf('r-named'))
-    expect(named).toContain('Di chuyển')
+    expect(named).toContain('Đổi tên')
     expect(named).toContain('Tạo bản sao')
+    expect(named).not.toContain('Di chuyển')
+  })
+
+  it('keeps move on a row of the chosen workspace', async () => {
+    await mount()
+    expect(labels(await menuOf('r-own'))).toContain('Di chuyển')
+  })
+
+  it('draws the time under what happened in the monospaced face, as the web', async () => {
+    await mount()
+    const time = row('r-own').querySelector('.dh-special-sub')
+    expect(time?.textContent).toBe('11:00')
+    expect(time?.classList.contains('dh-special-mono')).toBe(true)
   })
 
   it('opens a folder of another workspace in that workspace, and makes nothing in it here', async () => {
@@ -268,5 +282,22 @@ describe('DocumentsHome: Recent across workspaces (UNI-3045)', () => {
     )
     expect(api.uniworkListDocuments).toHaveBeenCalledWith(expect.objectContaining({ cursor: 'c2' }))
     expect(row('r-named')).toBeTruthy()
+  })
+})
+
+describe('the bulk bar over rows of "Gần đây" (UNI-3045)', () => {
+  const five = ['share', 'move', 'download', 'shelve', 'trash']
+  const away = doc({ id: 'b-away', workspaceId: 'ws-2', elsewhere: true })
+
+  it("has the web's five actions, in its order, for rows one manages", () => {
+    expect(bulkActionsFor('recent', [OWN], true, true)).toEqual(five)
+    expect(bulkActionsFor('recent', [OWN, away], true, true)).toEqual(five)
+  })
+
+  it('moves the rows of the chosen workspace only, as the web', () => {
+    const picked = bulkRowsFor('move', 'recent', [OWN, away])
+    expect(picked.docs.map((d) => d.id)).toEqual(['r-own'])
+    expect(picked.skipped.map((d) => d.id)).toEqual(['b-away'])
+    expect(bulkActionsFor('recent', [away], true, true)).toEqual(five.filter((id) => id !== 'move'))
   })
 })
