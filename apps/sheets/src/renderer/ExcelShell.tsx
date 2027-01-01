@@ -348,6 +348,8 @@ interface ExcelShellProps {
   /// Drag endpoint and viewport bounds used to place the localized trigger.
   readonly aiSelectionAskAnchor: SelectionAskAnchor | null
   readonly onAiSelectionAskDismiss: () => void
+  /** the ask box's unsent request, kept between openings */
+  readonly aiAskDraft: { current: string }
   readonly onAiScopeDismiss: () => void
   /// Citation link in an AI answer: jumps the grid to the cited cell/range.
   readonly onAiCitation: (href: string) => void
@@ -657,6 +659,7 @@ export function ExcelShell({
   aiScopeLocked,
   aiSelectionAskAnchor,
   onAiSelectionAskDismiss,
+  aiAskDraft,
   onAiScopeDismiss,
   onAiCitation,
   onCommand,
@@ -1386,6 +1389,7 @@ export function ExcelShell({
             <AiSelectionAsk
               anchor={aiSelectionAskAnchor}
               range={aiScopeRange}
+              draft={aiAskDraft}
               onDismiss={onAiSelectionAskDismiss}
               onSend={(instruction) => {
                 setIsCopilotOpen(true)

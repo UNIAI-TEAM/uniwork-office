@@ -118,6 +118,7 @@ describe('ExcelShell view-only ribbon (UNI-1876 SVF-1)', () => {
     aiScopeLocked: false,
     aiSelectionAskAnchor: null,
     onAiSelectionAskDismiss: noop,
+    aiAskDraft: { current: '' },
     onAiScopeDismiss: noop,
     onAiCitation: noop,
     onCommand,

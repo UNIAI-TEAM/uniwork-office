@@ -165,6 +165,10 @@
   --dlg-paper-ink-faint: #888;
   --dlg-paper-rule: #d0d0d0;
   --toolbar-pressed: rgb(0 0 0 / 10%);
+  /* the Draw tab pens (ink-pens.css) */
+  --toolbar-ink: #5a5c5f;
+  --wd-ico-tan: #f8db8f;
+  --wd-ico-paper: #fafafa;
 }
 
 [data-theme='dark'] {
@@ -287,6 +291,10 @@
   --dlg-paper-ink-faint: #888;
   --dlg-paper-rule: #d0d0d0;
   --toolbar-pressed: rgb(255 255 255 / 14%);
+  /* the Draw tab pens (ink-pens.css) */
+  --toolbar-ink: #c2c2c2;
+  --wd-ico-tan: #b8955a;
+  --wd-ico-paper: #3a3a3a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -410,5 +418,9 @@
     --dlg-paper-ink-faint: #888;
     --dlg-paper-rule: #d0d0d0;
     --toolbar-pressed: rgb(255 255 255 / 14%);
+    /* the Draw tab pens (ink-pens.css) */
+    --toolbar-ink: #c2c2c2;
+    --wd-ico-tan: #b8955a;
+    --wd-ico-paper: #3a3a3a;
   }
 }

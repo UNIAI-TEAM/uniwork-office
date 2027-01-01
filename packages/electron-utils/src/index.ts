@@ -220,3 +220,4 @@ export {
   type ScreenSource,
   type ScreenSourcesList,
 } from './screen-capture'
+export { paintThemeSurfaceWhileLoading, themeSurface } from './view-background'

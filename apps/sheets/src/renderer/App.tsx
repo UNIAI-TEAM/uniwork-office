@@ -1269,6 +1269,10 @@ export function App({
   const [aiSelectionAskAnchor, setAiSelectionAskAnchor] = useState<SelectionAskAnchor | null>(null)
   // another account signed in: the box about the selection goes with the words in it
   useAccountCut(() => setAiSelectionAskAnchor(null))
+  const aiAskDraftRef = useRef('')
+  useAccountCut(() => {
+    aiAskDraftRef.current = ''
+  })
   const selectionDragRef = useRef<{
     start: Point
     initialRangeKey: string | null
@@ -6525,6 +6529,7 @@ export function App({
     const previousSheetNames = opts?.continueChat ? liveSheetNames(univerRef.current) : null
     let initialViewportReady = false
     setWorkbookFile(selected)
+    aiAskDraftRef.current = ''
     // Calculation mode is workbook state: the next file starts automatic,
     // in the engine and in the menu alike.
     resetCalculationMode(univerRef.current)
@@ -7740,6 +7745,7 @@ export function App({
         aiScopeLocked={aiScopeChip.locked}
         aiSelectionAskAnchor={aiSelectionAskAnchor}
         onAiSelectionAskDismiss={() => setAiSelectionAskAnchor(null)}
+        aiAskDraft={aiAskDraftRef}
         onAiScopeDismiss={() => {
           setAiScopeDismissed(true)
           setAiSelectionAskAnchor(null)

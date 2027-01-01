@@ -13,6 +13,15 @@ export { MindBox, MindPlusGlyph, MindSend } from './mind-box/MindBox'
 export { MindRibbonButton, type MindRibbonButtonProps } from './mind-ribbon/MindRibbonButton'
 export { SelectionAskPopover, type SelectionAskProps } from './SelectionAskPopover'
 export {
+  AiAskBox,
+  aiAskPosition,
+  aiAskStartsRtl,
+  type AiAskAction,
+  type AiAskAnchor,
+  type AiAskBoxProps,
+} from './AiAskBox'
+export { AiAskIcon, type AiAskIconName } from './ai-ask-icons'
+export {
   useSkillAttachments,
   SkillAttachmentDraft,
   SkillAttachmentMenu,
@@ -63,14 +72,14 @@ export {
 export {
   ColorPicker,
   ColorPickerThemeContext,
-  type ThemeColorPick,
-  type ThemePaletteCell,
   THEME_COLORS,
   THEME_COLOR_SHADES,
   STANDARD_COLORS,
   type ColorPickerProps,
   type ColorPickerStrings,
   type ColorSwatch,
+  type ThemeColorPick,
+  type ThemePaletteCell,
 } from './color-picker'
 export { installScreenTips } from './screentip'
 export {
@@ -96,6 +105,7 @@ export {
   type PopoverDismissOptions,
 } from './popover-dismiss'
 export { Dropdown, type DropdownOption } from './dropdown'
+export { PaneResizer, usePaneWidth } from './pane-resizer'
 export {
   FindPanel,
   type FindFocusRequest,
@@ -294,6 +304,8 @@ export { installDialogDrag } from './dialog-drag'
 export { ColorDropdown } from './color-dropdown'
 export { SpinField, stepOnGrid, type StepDirection } from './spin-field'
 export { NumberSpin } from './number-spin'
-export { PaneResizer, usePaneWidth } from './pane-resizer'
 export { dialogTitle, fieldLabel } from './dialog-labels'
 export { rangeAt } from './range-at'
+export { InkPenBarrel, InkPenMenuIcon, type InkPenGlyphKind } from './ink-pen-barrel'
+export { InkPenProperties, InkPenRule } from './ink-pen-props'
+export { PENCIL_GRAIN_ALPHA, pencilGrain } from './ink-grain'

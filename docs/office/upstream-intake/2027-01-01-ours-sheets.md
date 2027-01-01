@@ -103,6 +103,12 @@ held a change of our own in it. `theirs` means the file is now GenOffice's, `bot
 - `apps/sheets/src/renderer/App.tsx` — both: `saveFromGrid` goes on to Save As when the write is refused; the view-only and recovery gates of `handleSave` are unchanged.
 - `packages/electron-utils/src/atomic-write.ts`, `dialog-memory.ts` — the shared helpers the sheet main process saves and picks a folder with; changed by S01, no sheet code of ours changed.
 
+## S38, the box over a selection (merged from `feature/UNI-3066-snap-shell-port` at `e994d78c4`)
+
+- `apps/sheets/src/renderer/ai/AiSelectionAsk.tsx` — both: GenOffice's wrapper on the shared `AiAskBox`; ours kept: Mind's mark on the button, the title, the selected range under it, the close button, and switching the button off closes the box. The box sends nothing itself: the words go to the Mind panel as before.
+- `apps/sheets/src/renderer/App.tsx`, `ExcelShell.tsx` — both: the unsent words are kept until another workbook opens or the account is cut.
+- `packages/ui/tests/mind-box.test.tsx` — ours: the sheet wrapper left the list, as it no longer draws its own box (`AiAskBox.tsx` is on it).
+
 ## Strings and package files
 
 - `apps/sheets/src/renderer/i18n/app/*.ts` (all languages) — both: our strings kept; upstream keys added; 18 existing strings take upstream's new shorter wording (series, pivot overlap, subtotal, consolidate, goal seek, fill series, spelling).
