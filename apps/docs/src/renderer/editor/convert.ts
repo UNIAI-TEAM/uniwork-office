@@ -3407,9 +3407,16 @@ function nestedTextsDiff(
       const richTexts = parsedCellParaTexts(originalCell)
       if (text === originalCell.paras.join('\n') || text === richTexts.join('\n')) return null
       changed = true
-      if (cell.paras.length !== originalCell.paras.length) return cell.paras
+      // a writer that set the text alone leaves runs that no longer say it
+      const rich =
+        cell.richParas?.length === cell.paras.length &&
+        cell.richParas.every((p, i) => p.runs.map((run) => run.text).join('') === cell.paras[i])
+          ? cell.richParas
+          : null
+      const patch = (i: number): CellParaPatch => (rich ? { runs: rich[i]!.runs } : cell.paras[i]!)
+      if (cell.paras.length !== originalCell.paras.length) return cell.paras.map((_, i) => patch(i))
       return cell.paras.map((p, i) =>
-        p === originalCell.paras[i] || p === richTexts[i] ? null : p,
+        p === originalCell.paras[i] || p === richTexts[i] ? null : patch(i),
       )
     })
   })
