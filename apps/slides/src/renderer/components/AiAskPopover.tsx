@@ -238,6 +238,7 @@ export function AiAskPopover({
       onSend={onSendNow}
       queue={{
         label: t('aiAskQueue'),
+        enterSendsWhenFull: true,
         fullTip: queueFull ? t('aiAskQueueFull', { max: EDIT_QUEUE_MAX }) : undefined,
         onAdd: onQueueAdd,
       }}

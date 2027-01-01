@@ -86,7 +86,7 @@ it('still sends when the queue is full', () => {
   const calls = mount([TEXT], true)
   type('shorter')
   expect(host.querySelector<HTMLButtonElement>('.ai-ask-confirm')!.disabled).toBe(true)
-  act(() => host.querySelector<HTMLButtonElement>('.ai-ask-cancel')!.click())
+  enter()
   expect(calls.onSendNow).toHaveBeenCalledWith('shorter')
 })
 
