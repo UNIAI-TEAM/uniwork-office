@@ -210,6 +210,16 @@ export function readFaceNames(fd: number, offset: number): FaceNames | null {
   return name && name.length >= 6 ? parseNames(name) : null
 }
 
+/**
+ * Cache key of a face: the file's state is part of it, so a font reinstalled or
+ * replaced in place is read again. The change time and the file id also tell a
+ * replacement that kept its size and modification time. Throws when unreadable.
+ */
+export function faceKey(face: Pick<FaceRef, 'path' | 'offset'>): string {
+  const { ino, size, mtimeMs, ctimeMs } = statSync(face.path)
+  return [face.path, face.offset, ino, size, mtimeMs, ctimeMs].join('#')
+}
+
 export interface FaceRef {
   path: string
   /** Position of the face's offset table within the file (0 unless .ttc) */

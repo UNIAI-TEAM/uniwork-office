@@ -6,6 +6,7 @@ import { closeSync, openSync, readFileSync, readSync } from 'node:fs'
 
 import {
   bestStyle,
+  faceKey,
   getFontIndex,
   norm,
   readTable,
@@ -129,18 +130,18 @@ export function findSystemFont(psName: string, family: string): Buffer | null {
 
 /** Standalone sfnt bytes of a face (cached; extracts from .ttc); null when unreadable */
 function faceBytes(face: FaceRef): Buffer | null {
-  const key = `${face.path}#${face.offset}`
-  let bytes = faceCache.get(key)
-  if (!bytes) {
-    try {
+  try {
+    const key = faceKey(face)
+    let bytes = faceCache.get(key)
+    if (!bytes) {
       bytes = readFace(face.path, face.offset)
-    } catch {
-      return null
+      if (faceCache.size >= 4) faceCache.clear()
+      faceCache.set(key, bytes)
     }
-    if (faceCache.size >= 4) faceCache.clear()
-    faceCache.set(key, bytes)
+    return bytes
+  } catch {
+    return null
   }
-  return bytes
 }
 
 // ── Full-index coverage scan ────────────────────────────────────────

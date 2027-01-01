@@ -1,9 +1,18 @@
-import { copyFileSync, existsSync, mkdtempSync, rmSync, utimesSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { evictOldestEntry } from '../src/advance'
+import { faceKey } from '../src/sfnt'
 import { advanceWidths, fileAdvanceWidths, isFamilyInstalled } from '../src/index'
 
 const darwin = process.platform === 'darwin'
@@ -85,6 +94,26 @@ describe('fileAdvanceWidths', () => {
       const expected = fileAdvanceWidths(bold, 'Hamburgefonstiv', 11)!
       expect(after).toEqual(expected)
       expect(after).not.toEqual(before)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('faceKey', () => {
+  it('changes when a file of the same size and modification time takes the place', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'font-metrics-key-'))
+    try {
+      const path = join(dir, 'face.ttf')
+      const time = new Date(1_700_000_000_000)
+      writeFileSync(path, 'old!')
+      utimesSync(path, time, time)
+      const before = faceKey({ path, offset: 0 })
+      expect(faceKey({ path, offset: 0 })).toBe(before)
+      writeFileSync(join(dir, 'next.ttf'), 'new!')
+      utimesSync(join(dir, 'next.ttf'), time, time)
+      renameSync(join(dir, 'next.ttf'), path)
+      expect(faceKey({ path, offset: 0 })).not.toBe(before)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

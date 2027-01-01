@@ -9,9 +9,9 @@
  * (Arabic joining, complex scripts) is out of scope — callers should not
  * measure those scripts here.
  */
-import { closeSync, openSync, readFileSync, statSync } from 'node:fs'
+import { closeSync, openSync, readFileSync } from 'node:fs'
 
-import { bestStyle, getFontIndex, norm, readTable, readTableDir } from './sfnt'
+import { bestStyle, faceKey, getFontIndex, norm, readTable, readTableDir } from './sfnt'
 import type { FaceRef } from './sfnt'
 import { woff2ToSfnt } from './woff2'
 
@@ -199,11 +199,7 @@ export function evictOldestEntry<K, V>(cache: Map<K, V>, max: number): void {
 function faceAdvances(face: FaceRef): ParsedFace | null {
   let key: string
   try {
-    // The cache entry belongs to the file's bytes, not merely its path: a font
-    // reinstalled or replaced in place must be re-read, so the modification
-    // time and size are part of the identity.
-    const stat = statSync(face.path)
-    key = `${face.path}#${face.offset}#${stat.mtimeMs}#${stat.size}`
+    key = faceKey(face)
   } catch {
     return null // same answer as an unreadable file below
   }
