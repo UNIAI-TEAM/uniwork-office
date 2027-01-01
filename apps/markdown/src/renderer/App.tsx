@@ -298,10 +298,17 @@ export default function App() {
   }, [])
   // page geometry (genoffice#2950): the view shows the picked sheet, the PDF exports on it
   const [mdPageSize, setMdPageSize] = useState<MarkdownPageSize>('auto')
+  // the headless export runs before React draws again: it reads the size from the ref
+  const mdPageSizeRef = useRef(mdPageSize)
+  mdPageSizeRef.current = mdPageSize
+  const savedPageSizeRef = useRef<Promise<void> | undefined>(undefined)
   useEffect(() => {
-    window.markdownApi
+    savedPageSizeRef.current = window.markdownApi
       .getMarkdownPageSize?.()
-      .then(setMdPageSize)
+      .then((size) => {
+        mdPageSizeRef.current = size
+        setMdPageSize(size)
+      })
       .catch(() => {})
   }, [])
   const pickMarkdownPageSize = (size: MarkdownPageSize): void => {
@@ -811,6 +818,8 @@ export default function App() {
   useEffect(() => window.markdownApi.provideText?.(currentFileText), [currentFileText])
 
   const openSource = useCallback(() => {
+    // a plain text file is its source already
+    if (isSourceMode(textModeRef.current)) return
     const text = currentFileText()
     if (text === null) return
     setSourceText(text)
@@ -1150,7 +1159,7 @@ export default function App() {
       try {
         if (format === 'pdf') {
           const html = buildPrintHtml(current.view.dom, suggestedName)
-          const sheet = pageSizeInches(mdPageSize)
+          const sheet = pageSizeInches(mdPageSizeRef.current)
           const result = await window.markdownApi.exportPdf({
             html,
             suggestedName,
@@ -1181,7 +1190,7 @@ export default function App() {
         return false
       }
     },
-    [sourceMode, mdPageSize],
+    [sourceMode],
   )
 
   /**
@@ -1206,11 +1215,13 @@ export default function App() {
       if (!outPath) return
       const report = await runHeadlessRendererExport(
         outPath,
-        () =>
-          pollUntilReady(() => {
+        async () => {
+          await savedPageSizeRef.current
+          await pollUntilReady(() => {
             if (statusRef.current === 'error') throw new Error('the input document did not open')
             return statusRef.current === 'ready'
-          }, 'no document opened'),
+          }, 'no document opened')
+        },
         (target) => runExport('pdf', target),
       )
       window.markdownApi.headlessExportDone(report)

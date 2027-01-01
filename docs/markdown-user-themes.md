@@ -7,9 +7,9 @@ own themes next to the built-in ones. A theme is one CSS file.
 
 1. In the theme menu, choose **Open themes folder…**. This creates and opens
    `<user data>/markdown-themes/`:
-   - macOS: `~/Library/Application Support/GenOffice/markdown-themes/`
-   - Windows: `%APPDATA%\GenOffice\markdown-themes\`
-   - Linux: `~/.config/GenOffice/markdown-themes/`
+   - macOS: `~/Library/Application Support/UniWork Office/markdown-themes/`
+   - Windows: `%APPDATA%\UniWork Office\markdown-themes\`
+   - Linux: `~/.config/UniWork Office/markdown-themes/`
 2. Put a `.css` file there. It appears under **Your themes** in the menu.
 3. Pick it. Saving the file again updates the open documents at once.
 

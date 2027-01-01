@@ -1124,6 +1124,8 @@ function registerMarkdownIpc(): void {
   // A saved theme file shows at once: every Markdown view re-reads the list and
   // the picked theme's CSS. One watcher for the app; armed once the folder exists.
   let userThemesWatcher: FSWatcher | null = null
+  // the views that listed themes: a packaged and a development address look nothing alike
+  const themeViews = new Set<WebContents>()
   let userThemesTimer: ReturnType<typeof setTimeout> | null = null
   const watchUserThemes = (): void => {
     if (userThemesWatcher || !existsSync(userThemesDir())) return
@@ -1133,11 +1135,9 @@ function registerMarkdownIpc(): void {
         if (userThemesTimer) clearTimeout(userThemesTimer)
         userThemesTimer = setTimeout(() => {
           userThemesTimer = null
-          for (const wc of webContents.getAllWebContents()) {
-            // only Markdown views read themes
-            if (!wc.isDestroyed() && wc.getURL().includes('://markdown/')) {
-              wc.send(MARKDOWN_CHANNELS.userThemesChanged)
-            }
+          for (const wc of themeViews) {
+            if (wc.isDestroyed()) themeViews.delete(wc)
+            else wc.send(MARKDOWN_CHANNELS.userThemesChanged)
           }
         }, 150)
       })
@@ -1221,7 +1221,10 @@ function registerMarkdownIpc(): void {
   })
 
   // ---- user themes: CSS files in <userData>/markdown-themes (genoffice#3170) ----
-  ipcMain.handle(MARKDOWN_CHANNELS.listUserThemes, () => listUserThemes(userThemesDir()))
+  ipcMain.handle(MARKDOWN_CHANNELS.listUserThemes, (event) => {
+    themeViews.add(event.sender)
+    return listUserThemes(userThemesDir())
+  })
   ipcMain.handle(MARKDOWN_CHANNELS.readUserTheme, (_e, id: unknown) =>
     readUserTheme(userThemesDir(), id),
   )
