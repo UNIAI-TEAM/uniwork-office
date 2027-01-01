@@ -39,6 +39,7 @@ import {
   type AiTokenUsageView,
   useChatRunQueue,
   clearSentText,
+  withoutSentFiles,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   useOverlayDock,
@@ -1206,10 +1207,13 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
-  const run = () =>
+  const run = () => {
+    // the files of this message are those the box holds now, not when the skills are ready
+    const files = attachmentsRef.current
     skillAttachments.send(input.trim(), (prepared) =>
-      runWith(input.trim(), input.trim(), undefined, undefined, prepared, true),
+      runWith(input.trim(), input.trim(), undefined, undefined, prepared, files),
     )
+  }
 
   /** Image attachments are read as base64 and go multimodal with this user message (≤5MB per image, max 20) */
   const MAX_IMAGES_PER_MESSAGE = 20
@@ -1242,8 +1246,9 @@ export function AiPanel({
     /** null = a retry that had no scope; undefined = capture the live selection */
     retryScope?: AiScopeQuoteData | null,
     prepared?: PreparedSkillMessage,
-    /** true only for a send from the box: nothing else may clear its text or take its files */
-    fromBox = false,
+    /** the files the box held at Send, from a send from the box alone: nothing else may clear its
+     * text or take its files */
+    boxFiles?: AttachmentMeta[],
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const loop = loopRef.current
@@ -1252,17 +1257,17 @@ export function AiPanel({
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
     runSkillsRef.current = prepared ?? null
-    if (fromBox) setInput(clearSentText(instruction))
+    if (boxFiles) setInput(clearSentText(instruction))
     // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
-    const sentAtts = attachmentsOverride ?? (fromBox ? attachmentsRef.current : [])
+    const sentAtts = attachmentsOverride ?? boxFiles ?? []
     if (!attachmentsOverride && sentAtts.length > 0) {
       const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
       sentAttachmentsRef.current = [
         ...sentAttachmentsRef.current,
         ...sentAtts.filter((a) => !seen.has(a.path)),
       ]
-      setAttachments([])
+      setAttachments(withoutSentFiles(sentAtts))
     }
     lastAttachmentsRef.current = sentAtts
     // the queue batch and the continue action carry their own display text: no selection quote

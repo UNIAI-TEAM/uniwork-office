@@ -657,6 +657,58 @@ describe('slides panel send entry while UniWork AI cannot send', () => {
     expect((window as any).slidesApi.endHistoryBatch).toHaveBeenCalledTimes(1)
   })
 
+  it('a file added while a send prepares its skills stays in the draft, not in the message', async () => {
+    await mountThenPreset({ offered: true, acked: true })
+    act(() => harness.finishRun?.())
+    await flush()
+    const body = held<string>()
+    ;(window as any).slidesApi.skillsList = vi.fn(async () => [
+      { name: 'tables', description: 'Rows', relevant: true },
+    ])
+    ;(window as any).slidesApi.skillText = vi.fn(() => body.promise)
+    const file = (name: string) => ({
+      accepted: [{ path: '/f/' + name, name, ext: 'txt', size: 1 }],
+      rejected: [],
+    })
+    ;(window as any).desktop.pickAttachments = vi.fn(async () => file('old.txt'))
+    // the file that comes later is pasted: the + menu waits while the skills are prepared
+    ;(window as any).desktop.getPathForFile = vi.fn(() => '/f/later.txt')
+    ;(window as any).desktop.addAttachmentPaths = vi.fn(async () => file('later.txt'))
+    const plus = async (which: 'file' | 'skills') => {
+      await press('.ai-plus-btn')
+      await act(async () => {
+        ;[...container!.querySelectorAll<HTMLButtonElement>('.ai-plus-item')]
+          .find((item) => !!item.querySelector('.ai-plus-chevron') === (which === 'skills'))
+          ?.click()
+      })
+      await flush()
+    }
+    typeIn('Draft')
+    await plus('file')
+    expect(container!.querySelector('.ai-attachments')?.textContent).toContain('old.txt')
+    await plus('skills')
+    await press('.ai-plus-skill')
+    await enter()
+    await act(async () => {
+      const paste = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(paste, 'clipboardData', {
+        value: { files: [new File(['x'], 'later.txt')], getData: () => '' },
+      })
+      container!.querySelector('textarea.ai-input')!.dispatchEvent(paste)
+    })
+    await flush()
+    await body.answer('Add a header row.')
+    await flush()
+
+    expect(harness.runs).toHaveLength(2)
+    const sent = [...container!.querySelectorAll('.ai-msg-attachments')].at(-1)
+    expect(sent?.textContent).toContain('old.txt')
+    expect(sent?.textContent).not.toContain('later.txt')
+    const draft = container!.querySelector('.ai-attachments')
+    expect(draft?.textContent).toContain('later.txt')
+    expect(draft?.textContent).not.toContain('old.txt')
+  })
+
   it('words typed while a send prepares its skills stay in the box', async () => {
     await mountThenPreset({ offered: true, acked: true })
     act(() => harness.finishRun?.())

@@ -122,6 +122,7 @@ import {
   uniworkErrorForEntry,
   useChatRunQueue,
   clearSentText,
+  withoutSentFiles,
   type AiScopeQuoteData,
   type AiTokenUsageView,
 } from '@genoffice/ui'
@@ -1568,13 +1569,15 @@ export function AiPanel({
   const run = () => {
     const topic = input.trim()
     if (!topic || needModelHint !== null) return
+    // the files of this message are those the box holds now, not when the skills are ready
+    const boxFiles = attachmentsRef.current
     if (deckEmpty && galleryTemplateId) {
       const msgs = buildGalleryGenerateMessages(galleryTemplateId, topic, lang)
       if (msgs) {
         skillAttachments.send(msgs.instruction, (prepared) => {
           const sent = runWith(msgs.instruction, msgs.displayText, {
             prepared,
-            fromBox: true,
+            boxFiles,
             sent: topic,
           })
           if (sent) setGalleryTemplateId(null)
@@ -1583,9 +1586,7 @@ export function AiPanel({
         return
       }
     }
-    skillAttachments.send(topic, (prepared) =>
-      runWith(topic, undefined, { prepared, fromBox: true }),
-    )
+    skillAttachments.send(topic, (prepared) => runWith(topic, undefined, { prepared, boxFiles }))
   }
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
@@ -1650,8 +1651,9 @@ export function AiPanel({
       /** resend of the last message: quote what it quoted */
       retry?: boolean
       prepared?: PreparedSkillMessage
-      /** true only for a send from the box: nothing else may clear its text or take its files */
-      fromBox?: boolean
+      /** the files the box held at Send, from a send from the box alone: nothing else may clear its
+       * text or take its files */
+      boxFiles?: AttachmentMeta[]
       sent?: string
     },
   ): boolean => {
@@ -1671,23 +1673,23 @@ export function AiPanel({
     runStartingRef.current = true
     // what the box held when it was sent: a gallery send holds the topic, not the instruction
     const inBox = opts?.sent ?? instruction
-    if (opts?.fromBox) setInput(clearSentText(inBox))
+    if (opts?.boxFiles) setInput(clearSentText(inBox))
     // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
-    const sentAtts = opts?.attachments ?? (opts?.fromBox ? attachmentsRef.current : [])
+    const sentAtts = opts?.attachments ?? opts?.boxFiles ?? []
     if (!opts?.attachments && sentAtts.length > 0) {
       const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
       sentAttachmentsRef.current = [
         ...sentAttachmentsRef.current,
         ...sentAtts.filter((a) => !seen.has(a.path)),
       ]
-      setAttachments([])
-      attachmentsRef.current = []
+      attachmentsRef.current = withoutSentFiles(sentAtts)(attachmentsRef.current)
+      setAttachments(attachmentsRef.current)
     }
     lastAttachmentsRef.current = sentAtts
     // words typed and not sent stay "edited": Ctrl+Z in the box must keep undoing them
     const typedSince = !!inputRef.current && clearSentText(inBox)(inputRef.current.value) !== ''
-    if ((opts?.fromBox && !typedSince) || !input) inputEditedSinceRunRef.current = false
+    if ((opts?.boxFiles && !typedSince) || !input) inputEditedSinceRunRef.current = false
     instructionRef.current = instruction
     lastInstructionRef.current = instruction
     lastDisplayTextRef.current = displayText

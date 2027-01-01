@@ -730,7 +730,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     const body = app.slice(start, app.indexOf('runAgent(instruction, sentAtts', start))
     // a preset, a ribbon run and a selection ask name their instruction: the box is not theirs
     expect(body).toMatch(
-      /overrideAttachments \?\? \(overrideInstruction === undefined \? attachmentsRef\.current : \[\]\)/,
+      /overrideAttachments \?\?\s+\(overrideInstruction === undefined \? \(boxFiles \?\? attachmentsRef\.current\) : \[\]\)/,
     )
     expect(body).toContain('if (!overrideInstruction) setPrompt(clearSentText(instruction))')
   })
@@ -773,5 +773,89 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
       'utf8',
     )
     expect(app).toMatch(/useAccountCut\(\(\) => setAiSelectionAskAnchor\(null\)\)/)
+  })
+
+  it('the panel sends the files the box held at Send, not one added while the skills are read', async () => {
+    ackUniworkDisclosureInFile()
+    let answer!: (text: string) => void
+    const body = new Promise<string>((resolve) => (answer = resolve))
+    vi.stubGlobal(
+      'desktopApi',
+      new Proxy(
+        {},
+        {
+          get: (_t, prop: string) => {
+            if (prop === 'getAiSettings')
+              return () => Promise.resolve({ provider: 'uniwork', providers: {} })
+            if (prop === 'skillsList')
+              return async () => [{ name: 'tables', description: 'Rows', relevant: true }]
+            if (prop === 'skillText') return () => body
+            if (prop === 'capabilities') return undefined
+            return /^on[A-Z]/.test(prop) ? () => () => {} : () => Promise.resolve(undefined)
+          },
+        },
+      ),
+    )
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    const file = (name: string) => ({ path: '/f/' + name, name, ext: 'txt', sizeBytes: 1 })
+    const onSend = vi.fn(() => true)
+    const render = (attachments: ReturnType<typeof file>[]) =>
+      act(() =>
+        root!.render(
+          createElement(
+            LocaleProvider,
+            { initial: 'en', children: null },
+            createElement(AiChatPanel, {
+              isOpen: true,
+              hasContent: true,
+              chat: [],
+              attachments,
+              attachNotice: null,
+              onPickAttachments: () => {},
+              onAddAttachmentPaths: () => {},
+              onAddPastedImage: () => {},
+              onRemoveAttachment: () => {},
+              prompt: 'Draft',
+              preview: null,
+              aiBusy: false,
+              onPromptChange: () => {},
+              onSend,
+              onStop: () => {},
+              onNewChat: () => {},
+              onUndo: () => {},
+              scopeRange: null,
+              scopeColumns: null,
+              scopeLocked: false,
+              onScopeDismiss: () => {},
+              onCitation: () => {},
+              onExpand: () => {},
+              onCollapse: () => {},
+            }),
+          ),
+        ),
+      )
+    const click = async (selector: string, which: (item: Element) => boolean = () => true) => {
+      await act(async () => {
+        ;[...container!.querySelectorAll<HTMLButtonElement>(selector)].find(which)!.click()
+      })
+      await flush()
+    }
+    render([file('old.txt')])
+    await flush()
+    await flush()
+    await click('.ai-plus-btn')
+    await click('.ai-plus-item', (item) => !!item.querySelector('.ai-plus-chevron'))
+    await click('.ai-plus-skill')
+    await click('.ai-send-btn')
+    expect(onSend).not.toHaveBeenCalled()
+
+    render([file('old.txt'), file('later.txt')])
+    await act(async () => answer('Add a header row.'))
+    await flush()
+
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect((onSend.mock.calls[0] as unknown[])[5]).toEqual([file('old.txt')])
   })
 })

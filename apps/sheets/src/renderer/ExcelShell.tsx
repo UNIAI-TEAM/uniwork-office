@@ -312,6 +312,7 @@ interface ExcelShellProps {
     retryIndex?: number,
     displayText?: string,
     prepared?: PreparedSkillMessage,
+    boxFiles?: readonly AttachmentMeta[],
   ) => boolean | void
   readonly onStop: () => void
   readonly onNewChat: () => void
@@ -734,10 +735,11 @@ export function ExcelShell({
     retryIndex,
     displayText,
     prepared,
+    boxFiles,
   ) => {
     if (uniworkSendGate.refuse()) return false
     return prepared
-      ? onSendRaw(instruction, attachments, retryIndex, displayText, prepared)
+      ? onSendRaw(instruction, attachments, retryIndex, displayText, prepared, boxFiles)
       : onSendRaw(instruction, attachments, retryIndex, displayText)
   }
   useEffect(() => {

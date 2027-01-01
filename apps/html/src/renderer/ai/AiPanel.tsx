@@ -74,6 +74,7 @@ import {
   uniworkErrorForEntry,
   useChatRunQueue,
   clearSentText,
+  withoutSentFiles,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   type AiScopeQuoteData,
@@ -1072,8 +1073,9 @@ export function AiPanel({
     scope?: AiScopeQuoteData,
     fenceSids: readonly number[] | null = null,
     prepared?: PreparedSkillMessage,
-    /** true only for a send from the box: nothing else may clear its text or take its files */
-    fromBox = false,
+    /** the files the box held at Send, from a send from the box alone: nothing else may clear its
+     * text or take its files */
+    boxFiles?: AttachmentMeta[],
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
@@ -1082,14 +1084,14 @@ export function AiPanel({
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
     // a send from the box consumes the composer attachments: echoed on the bubble, images multimodal, files via the skill
-    const sentAtts = attachmentsOverride ?? (fromBox ? attachmentsRef.current : [])
+    const sentAtts = attachmentsOverride ?? boxFiles ?? []
     if (sentAtts.length > 0) {
       const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
       sentAttachmentsRef.current = [
         ...sentAttachmentsRef.current,
         ...sentAtts.filter((a) => !seen.has(a.path)),
       ]
-      if (!attachmentsOverride) setAttachments([])
+      if (!attachmentsOverride) setAttachments(withoutSentFiles(sentAtts))
     }
     runSkillsRef.current = prepared ?? null
     stickToBottomRef.current = true
@@ -1120,7 +1122,7 @@ export function AiPanel({
       },
       { role: 'assistant', text: '', streaming: true },
     ])
-    if (fromBox) setPrompt(clearSentText(instruction))
+    if (boxFiles) setPrompt(clearSentText(instruction))
     setBusy(true)
     // persist what the user saw — a restored transcript must not surface the
     // internal batch protocol text behind a queue submission
@@ -2005,11 +2007,13 @@ export function AiPanel({
             iconOnly
             textareaRef={inputRef}
             onChange={setPrompt}
-            onSend={() =>
+            onSend={() => {
+              // the files of this message are those the box holds now, not when the skills are ready
+              const files = attachmentsRef.current
               skillAttachments.send(prompt.trim(), (prepared) =>
-                send(prompt, undefined, false, undefined, undefined, null, prepared, true),
+                send(prompt, undefined, false, undefined, undefined, null, prepared, files),
               )
-            }
+            }}
             onStop={stop}
             onPasteFiles={(files) => void onPasteFiles(files)}
             onPasteText={onPasteText}

@@ -250,6 +250,8 @@ export function AiChatPanel({
     retryIndex?: number,
     displayText?: string,
     prepared?: PreparedSkillMessage,
+    /** the files the box held when Send was pressed */
+    boxFiles?: readonly AttachmentMeta[],
   ) => boolean | void
   /** a queued message is ready to run: return false to keep it queued (panel busy some other way) */
   readonly onSendQueued?: (instruction: string, attachments: readonly AttachmentMeta[]) => boolean
@@ -527,8 +529,10 @@ export function AiChatPanel({
     if (!canSend) return
     if (uniworkGate.refuse()) return
     stickToBottomRef.current = true
+    // the files of this message are those the box holds now, not when the skills are ready
+    const files = attachments
     skillAttachments.send(prompt.trim(), (prepared) =>
-      prepared ? onSend(undefined, undefined, undefined, undefined, prepared) : onSend(),
+      onSend(undefined, undefined, undefined, undefined, prepared, files),
     )
   }
 

@@ -124,6 +124,7 @@ import {
   type AiTokenUsageView,
   type AiScopeQuoteData,
   clearSentText,
+  withoutSentFiles,
   useAccountCut,
 } from '@genoffice/ui'
 
@@ -5109,6 +5110,8 @@ export function App({
     /** the bubble's words when they differ from the sent instruction (a preset, its Retry) */
     displayText?: string,
     prepared?: PreparedSkillMessage,
+    /** the files the box held when Send was pressed, before the skills were prepared */
+    boxFiles?: readonly AttachmentMeta[],
   ): boolean {
     const instruction = (overrideInstruction ?? prompt).trim()
     if (!instruction || aiBusy) return false
@@ -5128,7 +5131,8 @@ export function App({
     // bubble, images multimodal, files via the files skill) and the composer clears.
     // Retry and the queue pass their own set; a preset, ribbon run or selection ask takes none.
     const sentAtts =
-      overrideAttachments ?? (overrideInstruction === undefined ? attachmentsRef.current : [])
+      overrideAttachments ??
+      (overrideInstruction === undefined ? (boxFiles ?? attachmentsRef.current) : [])
     // Retry re-sends in place: drop the failed bubble and its error reply instead
     // of stacking a "Not sent" duplicate above the resent copy.
     const alreadyPersisted = retryIndex !== undefined && chat[retryIndex]?.persisted === true
@@ -5166,7 +5170,7 @@ export function App({
         ...sentAttachmentsRef.current,
         ...sentAtts.filter((a) => !seen.has(a.path)),
       ]
-      setAttachments([])
+      setAttachments(withoutSentFiles(sentAtts))
     }
     // UniWork AI offered → let the agent read context and propose operations;
     // otherwise fall back to the local, deterministic regex planner

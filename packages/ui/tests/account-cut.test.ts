@@ -2,7 +2,7 @@
 import { act, createElement as h } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearSentText, useAccountCut } from '../src'
+import { clearSentText, useAccountCut, withoutSentFiles } from '../src'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -84,5 +84,13 @@ describe('the box after a send from it', () => {
 
   it('keeps words typed since', () => {
     expect(clearSentText('hello')('hello and more')).toBe('hello and more')
+  })
+})
+
+describe('the files after a send from the box', () => {
+  it('keeps those that did not go with the message', () => {
+    const draft = [{ path: '/a' }, { path: '/b' }]
+    expect(withoutSentFiles([{ path: '/a' }])(draft)).toEqual([{ path: '/b' }])
+    expect(withoutSentFiles([])(draft)).toEqual(draft)
   })
 })
