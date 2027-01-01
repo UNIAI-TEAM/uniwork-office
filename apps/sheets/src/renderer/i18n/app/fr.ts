@@ -55,7 +55,22 @@ export const fr = {
   appBreakInserted: 'saut de page inséré à la sélection',
   appBreakRemoved: 'saut de page supprimé',
   appBreakNoneHere: 'Aucun saut de page manuel à la sélection.',
-  appCrossHighlight: 'Surligner la ligne et la colonne actives',
+  appCrossHighlight: 'Cellule active',
+  appFocusCellTip: 'Mettre en évidence la ligne et la colonne de la cellule active',
+  appZoomTo100: 'Zoom 100 %',
+  appSplit: 'Fractionner',
+  appSplitTip: 'Fractionner la fenêtre en volets qui défilent séparément',
+  appPageLayoutView: 'Mise en page',
+  appPageLayoutViewTitle:
+    "Voir la feuille page par page telle qu'elle s'imprime, et ajouter en-têtes et pieds de page",
+  appPageLayoutAddHeader: 'Cliquez pour ajouter un en-tête',
+  appPageLayoutAddFooter: 'Cliquez pour ajouter un pied de page',
+  appPageLayoutLoading: 'Mise en page des pages…',
+  appPageLayoutUnavailable:
+    'Les pages de cette feuille ne peuvent pas être affichées pour le moment.',
+  appRuler: 'Règle',
+  appRulerTip: 'Afficher les règles le long des pages (mode Mise en page)',
+  appSheetRightToLeft: 'Feuille de droite à gauche',
   appCrossHighlightOn: 'Surlignage ligne-colonne activé.',
   appCrossHighlightOff: 'Surlignage ligne-colonne désactivé.',
   appPageBreakPreviewTitle: 'Afficher les limites de page sur la grille',
@@ -704,6 +719,8 @@ export const fr = {
     'Ce type de graphique ne prend pas en charge cette modification ; enregistrement interrompu — annulez la modification du graphique.',
   appSaveErrMoveOverlap:
     'Une formule, une plage mise en forme, une forme ou un tableau chevauche les lignes déplacées ; enregistrement interrompu — annulez le déplacement.',
+  appSaveErrPushedOff:
+    "Les lignes ou colonnes insérées repoussent des cellules utilisées au-delà de la fin de la feuille ; enregistrement interrompu — annulez l'insertion.",
   appFromTextCsvTitle: 'Importer un fichier CSV/texte dans la sélection actuelle',
   appCsvImported: '{rows} lignes × {columns} colonnes importées du fichier vers {cell}.',
   appCsvEmpty: 'Le fichier CSV ne contient aucune donnée.',
@@ -1430,6 +1447,10 @@ export const fr = {
   appFindTitle: 'Rechercher et sélectionner',
   appReplace: 'Remplacer',
   appGoTo: 'Atteindre',
+  appFindSelect: 'Rechercher et sélectionner',
+  appModeReady: 'Prêt',
+  appModeEnter: 'Entrer',
+  appModeEdit: 'Modifier',
   appInsertCells: 'Insérer des cellules…',
   appDeleteCells: 'Supprimer des cellules…',
   appProtectedCellBlocked:

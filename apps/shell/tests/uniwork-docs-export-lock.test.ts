@@ -164,6 +164,7 @@ vi.mock('../../slides/src/main/shaped-metrics', () => ({
 }))
 
 vi.mock('../../sheets/src/main/xlsx-sidecar-client', () => ({
+  WorkbookPasswordError: class extends Error {},
   XlsxSidecarClient: class {
     start() {}
     onProcessExit() {}

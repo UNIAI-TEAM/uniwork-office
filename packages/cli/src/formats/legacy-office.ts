@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import JSZip from 'jszip'
-import { convertLegacyFile, LegacyConvertError } from '@genoffice/electron-utils/legacy-converter'
+import {
+  convertLegacyFile,
+  LegacyConvertError,
+  preflightLegacyBytes,
+  readLegacyInput,
+  XLS_FILEPASS_DETAIL,
+} from '@genoffice/electron-utils/legacy-converter'
 import { loadSafeZip } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
 import { packagedResourcesDir, repoRoot } from '../resources'
 import { CliError, EXIT } from '../result'
@@ -16,6 +22,17 @@ export function cliLibreOfficeOptions(env: NodeJS.ProcessEnv) {
     devCacheRoot = join(build, '.cache', `libreoffice-${version}`)
   }
   return { envDir: env.GENOFFICE_LO_DIR, resourcesPath, devCacheRoot }
+}
+
+/** An .xls encrypted in place: LibreOffice takes no password, the xlsx sidecar does. */
+export async function isProtectedXls(input: string): Promise<boolean> {
+  try {
+    preflightLegacyBytes(await readLegacyInput(input, 'xls'), 'xls')
+    return false
+  } catch (err) {
+    // any other refusal is the converter's to report
+    return err instanceof LegacyConvertError && err.detail === XLS_FILEPASS_DETAIL
+  }
 }
 
 /** Convert in an isolated LibreOffice job; the caller alone writes the chosen destination. */

@@ -11,7 +11,7 @@ export const hu = {
   dlgQueriesLoaded: '{rows} sor → {target}',
   dlgQueriesConnectionOnly: 'Csak kapcsolat',
   dlgQueriesNote:
-    'A lekérdezések frissítése egyelőre nem támogatott. A fájlban megmaradnak, így az Excel továbbra is frissítheti őket; a megjelenített sorok az utolsó mentett eredmények.',
+    'A itt nem frissíthető lekérdezések a fájlban maradnak, így az Excel továbbra is frissítheti őket.',
   dlgQueriesGoHint: 'Kattints a betöltött sorok kijelöléséhez',
   dlgQueriesError: 'Nem sikerült beolvasni a munkafüzet kapcsolatait: {error}',
   dlgAllowEditRangesTitle: 'Szerkeszthető tartományok',

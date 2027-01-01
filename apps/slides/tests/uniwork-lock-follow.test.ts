@@ -267,3 +267,26 @@ describe('slidesExplainReadOnlySave', () => {
     expect(fn).not.toHaveBeenCalled()
   })
 })
+
+describe('Edit menu commands while the picture viewer covers the deck', () => {
+  it('leaves the deck alone until the viewer is closed', async () => {
+    answer = { bound: false, readOnly: false }
+    const steps: string[] = []
+    Object.assign(window.slidesApi, {
+      undo: async () => (steps.push('undo'), null),
+      redo: async () => (steps.push('redo'), null),
+    })
+    await bootApp()
+    const viewer = document.body.appendChild(document.createElement('div'))
+    viewer.className = 'gs-imgview-mask'
+
+    for (const cmd of ['undo', 'redo']) await act(async () => menuCmd!(cmd))
+    await settle()
+    expect(steps).toEqual([])
+
+    viewer.remove()
+    for (const cmd of ['undo', 'redo']) await act(async () => menuCmd!(cmd))
+    await settle()
+    expect(steps).toEqual(['undo', 'redo'])
+  })
+})

@@ -26,8 +26,6 @@ const ROWS: ReadonlyArray<[string, string]> = [
   ['comment-new', 'sheets-80'],
   ['bold', 'sheets-63'],
   ['italic', 'sheets-64'],
-  ['underline', 'sheets-65'],
-  ['strike', 'sheets-66'],
 ]
 
 describe('Sheets ribbon controls', () => {
@@ -46,6 +44,23 @@ describe('Sheets ribbon controls', () => {
       const before = APP.slice(Math.max(0, use - 120), use)
       expect(before, command).toContain(`sheetsAria('${row}', SHORTCUT_TARGET)`)
     }
+  })
+
+  // Underline and Strikethrough are split buttons: the face and the menu row of
+  // the same command both announce the row
+  it.each([
+    ['underline:on', 'appUnderline', 'underline.command', 'sheets-65'],
+    ['strike', 'appStrikethrough', "'strike'", 'sheets-66'],
+  ])('the %s split button announces %s', (value, label, face, row) => {
+    const keys = "sheetsAria('" + row + "', SHORTCUT_TARGET)"
+    const at = APP.indexOf("label={t('" + label + "')}")
+    expect(at).toBeGreaterThan(0)
+    const tag = APP.slice(at, APP.indexOf('options={[', at))
+    expect(tag).toContain('keys={' + keys + '}')
+    expect(tag).toContain('onMain={() => onCommand(' + face + ')}')
+    const option = APP.slice(APP.indexOf("value: '" + value + "'", at))
+    expect(option.slice(0, option.indexOf('}'))).toContain('keys: ' + keys)
+    expect(APP).toContain('aria-keyshortcuts={keys || undefined}')
   })
 
   it('quick-access Undo / Redo announce their rows', () => {

@@ -22,6 +22,8 @@ const legacyOpenStrings = defineStrings({
     legacyMissing: '无法打开“{name}”：此安装缺少文件转换组件。请重新安装应用。',
     legacyXlsValuesOnly:
       '“{name}”仅以数值打开：因缺少转换组件，公式、图表和部分格式不会保留。重新安装应用即可恢复。',
+    legacyXlsProtectedValuesOnly:
+      '“{name}”受保护，已由内置读取器打开：保留数值和基本格式，公式、图表和工作表保护不会保留。原文件未被修改。',
     legacyOdfSimplified:
       '“{name}”已使用简化转换方式打开，排版可能与原件略有差异。重新安装应用即可恢复完整转换。',
     legacyOdfDropped: '“{name}”中有部分内容未能完整保留：{items}。重新安装应用即可恢复完整转换。',
@@ -63,6 +65,8 @@ const legacyOpenStrings = defineStrings({
       '“{name}” can’t be opened because the converter is missing from this installation. Reinstall the app to fix this.',
     legacyXlsValuesOnly:
       '“{name}” was opened with values only: formulas, charts and some formatting are not kept because the converter is missing. Reinstall the app to restore them.',
+    legacyXlsProtectedValuesOnly:
+      '“{name}” is protected, so the built-in reader opened it: values and basic formatting are kept, formulas, charts and sheet protection are not. The original file is unchanged.',
     legacyOdfSimplified:
       '“{name}” was opened with a simpler converter, so the layout may differ from the original. To convert it in full, reinstall the app and open the file again.',
     legacyOdfDropped:
@@ -105,6 +109,8 @@ const legacyOpenStrings = defineStrings({
       '„{name}” nem nyitható meg, mert hiányzik az átalakító. Telepítse újra az alkalmazást.',
     legacyXlsValuesOnly:
       '„{name}” csak az értékekkel nyílt meg. Az átalakító hiánya miatt a képletek, diagramok és bizonyos formázások kimaradtak. A teljes importáláshoz telepítse újra az alkalmazást.',
+    legacyXlsProtectedValuesOnly:
+      'A(z) „{name}” védett, ezért a beépített olvasó nyitotta meg: az értékek és az alapformázás megmarad, a képletek, diagramok és a lapvédelem nem. Az eredeti fájl nem változott.',
     legacyOdfSimplified:
       '„{name}” egyszerűsített átalakítóval nyílt meg, ezért az elrendezés eltérhet az eredetitől. A teljes átalakításhoz telepítse újra az alkalmazást, és nyissa meg újra a fájlt.',
     legacyOdfDropped:
@@ -147,6 +153,8 @@ const legacyOpenStrings = defineStrings({
       'Không thể mở “{name}” vì bản cài đặt này thiếu bộ chuyển đổi. Hãy cài đặt lại ứng dụng.',
     legacyXlsValuesOnly:
       '“{name}” được mở chỉ với giá trị: công thức, biểu đồ và một số định dạng không được giữ lại vì thiếu bộ chuyển đổi. Hãy cài đặt lại ứng dụng để khôi phục chúng.',
+    legacyXlsProtectedValuesOnly:
+      '“{name}” được bảo vệ nên đã mở bằng trình đọc tích hợp: giữ lại giá trị và định dạng cơ bản, không giữ công thức, biểu đồ và bảo vệ trang tính. Tệp gốc không bị thay đổi.',
     legacyOdfSimplified:
       '“{name}” được mở bằng bộ chuyển đổi đơn giản hơn nên bố cục có thể khác so với bản gốc. Để chuyển đổi đầy đủ, hãy cài đặt lại ứng dụng rồi mở lại tệp.',
     legacyOdfDropped:
@@ -189,6 +197,8 @@ const legacyOpenStrings = defineStrings({
       '変換コンポーネントがこのインストールに含まれていないため、「{name}」を開けません。アプリを再インストールしてください。',
     legacyXlsValuesOnly:
       '「{name}」は値のみで開きました。変換コンポーネントがないため、数式・グラフ・一部の書式は保持されません。アプリを再インストールすると復元されます。',
+    legacyXlsProtectedValuesOnly:
+      '「{name}」は保護されているため、内蔵リーダーで開きました。値と基本的な書式は保持されますが、数式・グラフ・シート保護は保持されません。元のファイルは変更されていません。',
     legacyOdfSimplified:
       '「{name}」は簡易変換で開いたため、元のレイアウトと異なる場合があります。アプリを再インストールすると通常の変換に戻ります。',
     legacyOdfDropped:
@@ -230,6 +240,8 @@ const legacyOpenStrings = defineStrings({
     legacyMissing: '이 설치에 변환기가 없어 “{name}” 파일을 열 수 없습니다. 앱을 다시 설치하세요.',
     legacyXlsValuesOnly:
       '“{name}” 파일을 값만으로 열었습니다. 변환기가 없어 수식, 차트 및 일부 서식은 유지되지 않습니다. 앱을 다시 설치하면 복원됩니다.',
+    legacyXlsProtectedValuesOnly:
+      '“{name}” 파일은 보호되어 있어 내장 리더로 열었습니다. 값과 기본 서식은 유지되지만 수식, 차트, 시트 보호는 유지되지 않습니다. 원본 파일은 변경되지 않았습니다.',
     legacyOdfSimplified:
       '“{name}” 파일을 간소화된 변환기로 열어 레이아웃이 원본과 다를 수 있습니다. 앱을 다시 설치하면 전체 변환이 복원됩니다.',
     legacyOdfDropped:
@@ -272,6 +284,8 @@ const legacyOpenStrings = defineStrings({
       '« {name} » ne peut pas être ouvert : le convertisseur est absent de cette installation. Réinstallez l’application.',
     legacyXlsValuesOnly:
       '« {name} » a été ouvert avec les valeurs uniquement : les formules, graphiques et une partie de la mise en forme ne sont pas conservés, faute de convertisseur. Réinstallez l’application pour les rétablir.',
+    legacyXlsProtectedValuesOnly:
+      '« {name} » est protégé et a été ouvert par le lecteur intégré : les valeurs et la mise en forme de base sont conservées, pas les formules, les graphiques ni la protection des feuilles. Le fichier d’origine n’est pas modifié.',
     legacyOdfSimplified:
       '« {name} » a été ouvert avec un convertisseur simplifié ; la mise en page peut différer de l’original. Réinstallez l’application pour rétablir la conversion complète.',
     legacyOdfDropped:
@@ -314,6 +328,8 @@ const legacyOpenStrings = defineStrings({
       '„{name}“ kann nicht geöffnet werden, weil der Konverter in dieser Installation fehlt. Installieren Sie die App neu.',
     legacyXlsValuesOnly:
       '„{name}“ wurde nur mit Werten geöffnet: Formeln, Diagramme und ein Teil der Formatierung bleiben ohne Konverter nicht erhalten. Installieren Sie die App neu, um sie wiederherzustellen.',
+    legacyXlsProtectedValuesOnly:
+      '„{name}“ ist geschützt und wurde mit dem integrierten Leser geöffnet: Werte und grundlegende Formatierung bleiben erhalten, Formeln, Diagramme und Blattschutz nicht. Die Originaldatei bleibt unverändert.',
     legacyOdfSimplified:
       '„{name}“ wurde mit einem vereinfachten Konverter geöffnet, daher kann das Layout vom Original abweichen. Installieren Sie die App neu, um die vollständige Konvertierung wiederherzustellen.',
     legacyOdfDropped:
@@ -356,6 +372,8 @@ const legacyOpenStrings = defineStrings({
       'No se puede abrir «{name}» porque falta el conversor en esta instalación. Reinstale la aplicación.',
     legacyXlsValuesOnly:
       '«{name}» se abrió solo con valores: sin el conversor no se conservan las fórmulas, los gráficos ni parte del formato. Reinstale la aplicación para recuperarlos.',
+    legacyXlsProtectedValuesOnly:
+      '«{name}» está protegido y se abrió con el lector integrado: se conservan los valores y el formato básico, pero no las fórmulas, los gráficos ni la protección de hojas. El archivo original no se modifica.',
     legacyOdfSimplified:
       '«{name}» se abrió con un conversor simplificado, por lo que el diseño puede diferir del original. Reinstale la aplicación para recuperar la conversión completa.',
     legacyOdfDropped:
@@ -397,6 +415,8 @@ const legacyOpenStrings = defineStrings({
     legacyMissing: 'เปิด “{name}” ไม่ได้ เพราะการติดตั้งนี้ไม่มีตัวแปลง โปรดติดตั้งแอปใหม่',
     legacyXlsValuesOnly:
       'เปิด “{name}” ด้วยค่าเท่านั้น: สูตร แผนภูมิ และการจัดรูปแบบบางส่วนจะไม่ถูกเก็บไว้ เพราะไม่มีตัวแปลง ติดตั้งแอปใหม่เพื่อกู้คืน',
+    legacyXlsProtectedValuesOnly:
+      '“{name}” มีการป้องกัน จึงเปิดด้วยตัวอ่านในตัว: เก็บค่าและการจัดรูปแบบพื้นฐานไว้ แต่ไม่เก็บสูตร แผนภูมิ และการป้องกันแผ่นงาน ไฟล์ต้นฉบับไม่ถูกเปลี่ยนแปลง',
     legacyOdfSimplified:
       'เปิด “{name}” ด้วยตัวแปลงแบบย่อ จึงอาจมีเค้าโครงต่างจากต้นฉบับ ติดตั้งแอปใหม่เพื่อกู้คืนการแปลงแบบเต็ม',
     legacyOdfDropped:
@@ -439,6 +459,8 @@ const legacyOpenStrings = defineStrings({
       '“{name}” tidak dapat dibuka karena pengonversi tidak ada di instalasi ini. Instal ulang aplikasi.',
     legacyXlsValuesOnly:
       '“{name}” dibuka hanya dengan nilai: rumus, bagan, dan sebagian format tidak dipertahankan karena pengonversi tidak ada. Instal ulang aplikasi untuk memulihkannya.',
+    legacyXlsProtectedValuesOnly:
+      '“{name}” dilindungi sehingga dibuka dengan pembaca bawaan: nilai dan format dasar dipertahankan, rumus, bagan, dan proteksi lembar tidak. File asli tidak diubah.',
     legacyOdfSimplified:
       '“{name}” dibuka dengan pengonversi sederhana, sehingga tata letaknya mungkin berbeda dari aslinya. Instal ulang aplikasi untuk memulihkan konversi penuh.',
     legacyOdfDropped:
@@ -481,6 +503,8 @@ const legacyOpenStrings = defineStrings({
       'Не удаётся открыть «{name}»: в этой установке нет конвертера. Переустановите приложение.',
     legacyXlsValuesOnly:
       '«{name}» открыт только со значениями: без конвертера формулы, диаграммы и часть форматирования не сохраняются. Переустановите приложение, чтобы вернуть их.',
+    legacyXlsProtectedValuesOnly:
+      '«{name}» защищён и открыт встроенным средством чтения: значения и базовое форматирование сохраняются, формулы, диаграммы и защита листов — нет. Исходный файл не изменён.',
     legacyOdfSimplified:
       '«{name}» открыт с помощью упрощённого конвертера, поэтому разметка может отличаться от оригинала. Переустановите приложение для полного преобразования.',
     legacyOdfDropped:
@@ -521,6 +545,8 @@ const legacyOpenStrings = defineStrings({
     legacyMissing: 'لا يمكن فتح «{name}» لأن المحوّل غير موجود في هذا التثبيت. أعد تثبيت التطبيق.',
     legacyXlsValuesOnly:
       'فُتح «{name}» بالقيم فقط: لا تُحفظ الصيغ والمخططات وبعض التنسيقات لأن المحوّل غير موجود. أعد تثبيت التطبيق لاستعادتها.',
+    legacyXlsProtectedValuesOnly:
+      '«{name}» محمي، لذا فتحه القارئ المدمج: تُحفظ القيم والتنسيق الأساسي، ولا تُحفظ الصيغ والمخططات وحماية الأوراق. لم يتغير الملف الأصلي.',
     legacyOdfSimplified:
       'فُتح «{name}» بمحوّل مبسّط، لذلك قد يختلف التخطيط عن الأصل. أعد تثبيت التطبيق لاستعادة التحويل الكامل.',
     legacyOdfDropped:
@@ -563,6 +589,8 @@ const legacyOpenStrings = defineStrings({
       'Não é possível abrir “{name}” porque o conversor não está nesta instalação. Reinstale o aplicativo.',
     legacyXlsValuesOnly:
       '“{name}” foi aberto apenas com valores: sem o conversor, fórmulas, gráficos e parte da formatação não são mantidos. Reinstale o aplicativo para restaurá-los.',
+    legacyXlsProtectedValuesOnly:
+      '“{name}” está protegido e foi aberto pelo leitor integrado: valores e formatação básica são mantidos; fórmulas, gráficos e proteção de planilha não. O arquivo original não foi alterado.',
     legacyOdfSimplified:
       '“{name}” foi aberto com um conversor simplificado, por isso o layout pode diferir do original. Reinstale o aplicativo para restaurar a conversão completa.',
     legacyOdfDropped:
@@ -605,6 +633,8 @@ const legacyOpenStrings = defineStrings({
       'Impossibile aprire “{name}” perché il convertitore manca in questa installazione. Reinstalla l’app.',
     legacyXlsValuesOnly:
       '“{name}” è stato aperto solo con i valori: senza il convertitore formule, grafici e parte della formattazione non vengono mantenuti. Reinstalla l’app per ripristinarli.',
+    legacyXlsProtectedValuesOnly:
+      '“{name}” è protetto ed è stato aperto con il lettore integrato: valori e formattazione di base vengono mantenuti, formule, grafici e protezione dei fogli no. Il file originale non è stato modificato.',
     legacyOdfSimplified:
       '“{name}” è stato aperto con un convertitore semplificato, quindi l’impaginazione potrebbe differire dall’originale. Reinstalla l’app per ripristinare la conversione completa.',
     legacyOdfDropped:
@@ -647,6 +677,8 @@ const legacyOpenStrings = defineStrings({
       'Nie można otworzyć „{name}”, ponieważ w tej instalacji brakuje konwertera. Zainstaluj aplikację ponownie.',
     legacyXlsValuesOnly:
       '„{name}” otwarto tylko z wartościami: bez konwertera formuły, wykresy i część formatowania nie są zachowane. Zainstaluj aplikację ponownie, aby je przywrócić.',
+    legacyXlsProtectedValuesOnly:
+      '„{name}” jest chroniony, więc otworzył go wbudowany czytnik: wartości i podstawowe formatowanie zostają zachowane, formuły, wykresy i ochrona arkuszy nie. Oryginalny plik pozostaje bez zmian.',
     legacyOdfSimplified:
       'Plik „{name}” otwarto za pomocą uproszczonego konwertera, dlatego układ może różnić się od oryginału. Zainstaluj aplikację ponownie, aby przywrócić pełną konwersję.',
     legacyOdfDropped:
@@ -689,6 +721,8 @@ const legacyOpenStrings = defineStrings({
       'Soubor „{name}“ nelze otevřít, protože v této instalaci chybí převodník. Nainstalujte aplikaci znovu.',
     legacyXlsValuesOnly:
       'Soubor „{name}“ byl otevřen jen s hodnotami: bez převodníku se nezachovají vzorce, grafy ani část formátování. Nainstalujte aplikaci znovu, aby se obnovily.',
+    legacyXlsProtectedValuesOnly:
+      'Soubor „{name}“ je chráněný, proto ho otevřela vestavěná čtečka: hodnoty a základní formátování zůstávají, vzorce, grafy a ochrana listů ne. Původní soubor se nezměnil.',
     legacyOdfSimplified:
       'Soubor „{name}“ byl otevřen zjednodušeným převodníkem, takže se rozvržení může lišit od originálu. Nainstalujte aplikaci znovu, aby se obnovil plný převod.',
     legacyOdfDropped:
@@ -731,6 +765,8 @@ const legacyOpenStrings = defineStrings({
       '“{name}” kan niet worden geopend omdat de converter in deze installatie ontbreekt. Installeer de app opnieuw.',
     legacyXlsValuesOnly:
       '“{name}” is alleen met waarden geopend: zonder converter blijven formules, grafieken en een deel van de opmaak niet behouden. Installeer de app opnieuw om ze te herstellen.',
+    legacyXlsProtectedValuesOnly:
+      '“{name}” is beveiligd en is met de ingebouwde lezer geopend: waarden en basisopmaak blijven behouden, formules, grafieken en bladbeveiliging niet. Het oorspronkelijke bestand is niet gewijzigd.',
     legacyOdfSimplified:
       '“{name}” is geopend met een eenvoudigere converter, waardoor de opmaak kan afwijken van het origineel. Installeer de app opnieuw voor volledige conversie.',
     legacyOdfDropped:
@@ -773,6 +809,8 @@ const legacyOpenStrings = defineStrings({
       '“{name}” tidak boleh dibuka kerana penukar tiada dalam pemasangan ini. Pasang semula aplikasi.',
     legacyXlsValuesOnly:
       '“{name}” dibuka dengan nilai sahaja: formula, carta dan sebahagian pemformatan tidak dikekalkan kerana penukar tiada. Pasang semula aplikasi untuk memulihkannya.',
+    legacyXlsProtectedValuesOnly:
+      '“{name}” dilindungi, jadi ia dibuka oleh pembaca terbina dalam: nilai dan pemformatan asas dikekalkan, formula, carta dan perlindungan helaian tidak. Fail asal tidak diubah.',
     legacyOdfSimplified:
       '“{name}” dibuka dengan penukar ringkas, jadi susun atur mungkin berbeza daripada asal. Pasang semula aplikasi untuk memulihkan penukaran penuh.',
     legacyOdfDropped:
@@ -812,6 +850,8 @@ const legacyOpenStrings = defineStrings({
     legacyMissing: 'לא ניתן לפתוח את “{name}” כי המַמיר חסר בהתקנה זו. התקינו את היישום מחדש.',
     legacyXlsValuesOnly:
       '“{name}” נפתח עם ערכים בלבד: נוסחאות, תרשימים וחלק מהעיצוב אינם נשמרים כי המַמיר חסר. התקינו את היישום מחדש כדי לשחזר אותם.',
+    legacyXlsProtectedValuesOnly:
+      '“{name}” מוגן ולכן נפתח בקורא המובנה: הערכים והעיצוב הבסיסי נשמרים, נוסחאות, תרשימים והגנת הגיליון אינם נשמרים. הקובץ המקורי לא השתנה.',
     legacyOdfSimplified:
       '“{name}” נפתח באמצעות ממיר פשוט יותר, ולכן הפריסה עשויה להיות שונה מהמקור. התקינו את היישום מחדש כדי לשחזר המרה מלאה.',
     legacyOdfDropped:
@@ -854,6 +894,8 @@ const legacyOpenStrings = defineStrings({
       '“{name}” नहीं खुल सकती क्योंकि इस इंस्टॉलेशन में कन्वर्टर नहीं है। ऐप को दोबारा इंस्टॉल करें।',
     legacyXlsValuesOnly:
       '“{name}” केवल मानों के साथ खोली गई: कन्वर्टर न होने से सूत्र, चार्ट और कुछ फ़ॉर्मैटिंग सुरक्षित नहीं रहती। इन्हें वापस पाने के लिए ऐप को दोबारा इंस्टॉल करें।',
+    legacyXlsProtectedValuesOnly:
+      '“{name}” सुरक्षित है, इसलिए इसे अंतर्निहित रीडर से खोला गया: मान और मूल फ़ॉर्मैटिंग रहती है, सूत्र, चार्ट और शीट सुरक्षा नहीं। मूल फ़ाइल नहीं बदली गई।',
     legacyOdfSimplified:
       '“{name}” को सरल कन्वर्टर से खोला गया है, इसलिए लेआउट मूल फ़ाइल से थोड़ा अलग हो सकता है। पूर्ण रूपांतरण के लिए ऐप को दोबारा इंस्टॉल करें।',
     legacyOdfDropped:
@@ -891,6 +933,8 @@ const legacyOpenStrings = defineStrings({
     legacyMissing: '無法開啟「{name}」：此安裝缺少檔案轉換元件。請重新安裝應用程式。',
     legacyXlsValuesOnly:
       '「{name}」僅以數值開啟：因缺少轉換元件，公式、圖表與部分格式不會保留。重新安裝應用程式即可恢復。',
+    legacyXlsProtectedValuesOnly:
+      '「{name}」受到保護，已由內建讀取器開啟：保留數值與基本格式，公式、圖表和工作表保護不會保留。原始檔案未被修改。',
     legacyOdfSimplified:
       '「{name}」已使用簡化轉換方式開啟，排版可能與原件略有差異。重新安裝應用程式即可恢復完整轉換。',
     legacyOdfDropped:

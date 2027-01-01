@@ -10,8 +10,7 @@ export const ja = {
   dlgQueriesKindOther: 'データ接続',
   dlgQueriesLoaded: '{rows} 行 → {target}',
   dlgQueriesConnectionOnly: '接続専用',
-  dlgQueriesNote:
-    'クエリの更新にはまだ対応していません。クエリはファイルに保持されるため Excel で更新できます。表示される行は最後に保存された結果です。',
+  dlgQueriesNote: 'ここでは更新できないクエリはファイルに保持され、Excel で引き続き更新できます。',
   dlgQueriesGoHint: 'クリックすると読み込まれた行を選択します',
   dlgQueriesError: 'ブックの接続を読み取れませんでした: {error}',
   dlgAllowEditRangesTitle: '範囲の編集の許可',

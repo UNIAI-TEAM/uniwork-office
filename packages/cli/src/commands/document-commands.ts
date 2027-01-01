@@ -31,7 +31,11 @@ export const convertCommand: CommandDef = {
     { name: 'to', value: 'format', description: 'target format: ' + describeRoutes() },
     { name: 'out', value: 'path', description: 'output file (default: same name, new extension)' },
     { name: 'force', description: 'overwrite an existing output file' },
-    { name: 'password', value: 'pw', description: 'password for an encrypted PDF' },
+    {
+      name: 'password',
+      value: 'pw',
+      description: 'password for an encrypted PDF, or .xls to .xlsx',
+    },
     {
       name: 'neutralize-formulas',
       description: 'xlsx to CSV: export formula-like text with a leading apostrophe',

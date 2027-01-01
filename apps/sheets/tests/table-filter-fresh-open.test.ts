@@ -360,7 +360,7 @@ describe('the App journal listener', () => {
     // set-table-filter carries no subUnitId, and the guard dropped every dropdown edit.
     const source = readFileSync(resolve(__dirname, '../src/renderer/App.tsx'), 'utf8')
     const branch = source.indexOf('if (event.id === TABLE_FILTER_MUTATION) {')
-    const guard = source.indexOf('if (!params.subUnitId) return\n        if (axisAttr)')
+    const guard = source.indexOf('if (!params.subUnitId) return')
     expect(branch).toBeGreaterThan(0)
     expect(guard).toBeGreaterThan(0)
     expect(branch).toBeLessThan(guard)

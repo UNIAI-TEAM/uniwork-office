@@ -1,8 +1,25 @@
 import { readFileSync } from 'node:fs'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { workbookFileSchema, workbookRangeResultSchema } from '../src/shared/desktop-api'
+import {
+  workbookFileSchema,
+  workbookRangeResultSchema,
+  type DesktopApi,
+} from '../src/shared/desktop-api'
+
+const { exposed, invoke } = vi.hoisted(() => ({
+  exposed: {} as { desktopApi?: DesktopApi },
+  invoke: vi.fn(),
+}))
+vi.mock('electron', () => ({
+  contextBridge: {
+    exposeInMainWorld: (name: string, api: unknown) => Object.assign(exposed, { [name]: api }),
+  },
+  ipcRenderer: { invoke, on: vi.fn(), off: vi.fn(), send: vi.fn(), removeListener: vi.fn() },
+  webFrame: {},
+  webUtils: {},
+}))
 
 /**
  * Tripwire for the preload-whitelist field-drop trap: the sidecar wire schema
@@ -76,12 +93,113 @@ describe('preload whitelist names every sidecar wire field', () => {
     const start = preloadSource.indexOf('function parseWorkbookFile')
     const body = preloadSource.slice(start, preloadSource.indexOf('function parseRangeRequest'))
     expect(start).toBeGreaterThan(-1)
-    // Known gaps that predate this check, kept visible instead of silently
-    // passing: both are sent by main and read by the renderer.
-    const knownDropped = new Set(['unsavedNew', 'automaticRecoveryDisabled'])
     const missing = Object.keys(workbookFileSchema.shape).filter(
-      (key) => !knownDropped.has(key) && !new RegExp(`\\b${key}\\b`).test(body),
+      (key) => !new RegExp(`\\b${key}\\b`).test(body),
     )
     expect(missing).toEqual([])
+  })
+
+  it('hands every field of an opened workbook to the renderer', async () => {
+    const file = workbookFileSchema.parse({
+      sessionId: '5d4f6f7a-1c2b-4e3d-9a8f-0b1c2d3e4f5a',
+      name: 'book.xlsx',
+      path: '/tmp/book.xlsx',
+      sha256: 'a'.repeat(64),
+      fileBytes: 1,
+      entryCount: 1,
+      sheets: [
+        {
+          id: 'sheet-1',
+          name: 'Sheet1',
+          rowCount: 1,
+          columnCount: 1,
+          columnWidths: [],
+          defaultRowHeight: null,
+          defaultColumnWidth: null,
+          freeze: null,
+          hidden: false,
+          tabColor: null,
+          showGridLines: true,
+          tables: [],
+          comments: [],
+          pivotRanges: [],
+        },
+      ],
+      activeTab: 0,
+      fullCalcOnLoad: true,
+      styles: [],
+      dxfStyles: [],
+      visuals: [],
+      definedNames: [{ name: 'Total', formula: 'Sheet1!$A$1', sheetIndex: 0 }],
+      readOnly: false,
+      needsSaveAs: true,
+      unsavedNew: true,
+      csvPath: '/tmp/book.csv',
+      emptyCsv: true,
+      restoredFromRecovery: true,
+      uniworkBound: true,
+      automaticRecoveryDisabled: true,
+      passwordProtected: true,
+      themeColors: Array.from({ length: 12 }, () => '#000000'),
+      themeFonts: { major: 'Aptos Display', minor: 'Aptos', minorEa: 'SimSun' },
+      normalFontName: 'Calibri',
+      workbookProtection: { lockStructure: true, hasPassword: true },
+      date1904: true,
+      shortDateFormat: 'yyyy-mm-dd',
+    })
+    expect(Object.keys(workbookFileSchema.shape).filter((key) => !(key in file))).toEqual([])
+
+    await import('../src/preload/index')
+    invoke.mockResolvedValueOnce(file)
+    // The preload fills in defaults of a sheet, so compare all but these.
+    const sheets = expect.any(Array)
+    expect(await exposed.desktopApi?.selectWorkbook()).toEqual({ ...file, sheets })
+  })
+  const canceled = { canceled: true }
+  function saveRequest() {
+    const lists = [
+      'edits',
+      'structuralOps',
+      'chartEdits',
+      'visualEdits',
+      'visualAdditions',
+      'tableAdditions',
+      'pivotAdditions',
+      'sheetOps',
+      'sheetOrder',
+      'filterStates',
+      'hyperlinkEdits',
+      'cfStates',
+      'dvStates',
+      'pageSetupStates',
+      'noteStates',
+      'pivotCacheRefreshPaths',
+      'pivotRefreshUpdates',
+      'sheetProtections',
+      'formulaValues',
+      'protectedRangeStates',
+    ]
+    return {
+      ...Object.fromEntries(lists.map((name) => [name, []])),
+      sessionId: '5d4f6f7a-1c2b-4e3d-9a8f-0b1c2d3e4f5a',
+      mode: 'save-as',
+      definedNamesState: null,
+      themeState: null,
+      workbookProtectionState: null,
+      redactionStates: null,
+      slicerState: null,
+      externalLinkOps: null,
+    }
+  }
+  it('passes on the names of a workbook, however many', async () => {
+    await import('../src/preload/index')
+    const names = Array.from({ length: 5_000 }, (_, i) => ({ name: `Item_${i}_x`, formula: 'A1' }))
+    const state = { names, preserveNames: names.map(({ name }) => ({ name, sheetIndex: 1 })) }
+    const save = (definedNamesState: unknown) =>
+      exposed.desktopApi?.saveWorkbookEdits({ ...saveRequest(), definedNamesState } as never)
+    invoke.mockResolvedValueOnce(canceled)
+    expect(await save(state)).toEqual(canceled)
+    const malformed = { names, preserveNames: [{ name: 'Item', sheetIndex: -1 }] }
+    await expect(async () => save(malformed)).rejects.toThrow(/defined names/)
   })
 })

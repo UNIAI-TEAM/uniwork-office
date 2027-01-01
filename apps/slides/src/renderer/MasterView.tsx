@@ -13,7 +13,7 @@ import { armColorInput } from './color-input'
 import { ContextMenu, type CtxItem } from './components/ContextMenu'
 import { ShapeGalleryContent } from './components/ShapeGalleryPopover'
 import { IconShapes, IconTextBox } from './components/icons'
-import { defaultShapeStyle } from './default-shape'
+import { defaultShapeStyle, shapeTextStart } from './default-shape'
 import { isLineDrawKind, type DrawRect } from './draw-shape'
 import { textBoxInsertSpec } from './textbox-insert'
 import type { EditParagraph, MasterPartItem } from '../shared/ipc'
@@ -163,7 +163,7 @@ export function MasterView({ initialItems, onClose }: Props) {
           ? { stroke: { color: '#000000', widthPt: 1 } }
           : kind === 'textbox'
             ? { bodyPr: box!.bodyPr }
-            : defaultShapeStyle()),
+            : { ...defaultShapeStyle(), ...shapeTextStart() }),
       })
       if (!r) return
       applyCurrent(r.slide)

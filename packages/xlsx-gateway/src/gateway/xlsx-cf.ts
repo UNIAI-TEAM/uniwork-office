@@ -4,6 +4,8 @@
 /// Highlight styles intern as new dxf entries in the stylesheet.
 
 import { columnToLetters, formatRangeRef } from '../domain/cell-address'
+import { areaOnGrid } from '../shared/grid-bounds'
+import { formulaOnGrid } from './xlsx-structure'
 
 export class CfEditError extends Error {}
 
@@ -126,7 +128,7 @@ export function applyCfRules(
 
   const sections: string[] = []
   for (const rule of rules) {
-    const sqref = rule.ranges.map((range) => formatRangeRef(range, 'compact')).join(' ')
+    const sqref = rule.ranges.map((range) => formatRangeRef(areaOnGrid(range), 'compact')).join(' ')
     const linked = preserved.find(
       (block) => !block.matched && normalizeSqref(block.sqref) === normalizeSqref(sqref),
     )
@@ -315,7 +317,9 @@ function serializeRule(wireRule: CfWireRule, priority: number, dxfs: DxfSink): s
   if (wireRule.ranges.length === 0) {
     throw new CfEditError('A conditional-formatting rule has no ranges.')
   }
-  const sqref = wireRule.ranges.map((range) => formatRangeRef(range, 'compact')).join(' ')
+  const sqref = wireRule.ranges
+    .map((range) => formatRangeRef(areaOnGrid(range), 'compact'))
+    .join(' ')
   const anchor = `${columnToLetters(wireRule.ranges[0]?.startColumn ?? 0)}${(wireRule.ranges[0]?.startRow ?? 0) + 1}`
   const cfRule = serializeCfRule(wireRule.rule, priority, wireRule.stopIfTrue, anchor, dxfs)
   return `<conditionalFormatting sqref="${sqref}">${cfRule}</conditionalFormatting>`
@@ -355,7 +359,9 @@ function highlightRule(
   const value = rule.value
   const operator = typeof rule.operator === 'string' ? rule.operator : undefined
   const element = (attrs: string, formulas: readonly string[] = []): string => {
-    const body = formulas.map((formula) => `<formula>${escapeXmlText(formula)}</formula>`).join('')
+    const body = formulas
+      .map((formula) => `<formula>${escapeXmlText(formulaOnGrid(formula))}</formula>`)
+      .join('')
     return body === '' ? `<cfRule ${attrs}/>` : `<cfRule ${attrs}>${body}</cfRule>`
   }
   switch (subType) {
@@ -559,7 +565,7 @@ function serializeCfvo(value: unknown, extra = ''): string {
   }
   const raw = config?.value
   if (type === 'formula') {
-    return `<cfvo type="formula" val="${escapeXmlAttribute(String(raw ?? '0'))}"${extra}/>`
+    return `<cfvo type="formula" val="${escapeXmlAttribute(formulaOnGrid(String(raw ?? '0')))}"${extra}/>`
   }
   // CT_Cfvo/@val is xsd:string, so val="NaN" passes schema but the rule never applies.
   const numeric = Number(raw ?? 0)

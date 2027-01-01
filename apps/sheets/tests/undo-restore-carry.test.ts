@@ -107,9 +107,9 @@ function journalMutations(): void {
       const op: StructuralJournalOp = { kind, index: startRow, count: endRow - startRow + 1 }
       if (!undoing) noteStructuralEdit(state, id, op, params)
       const name = id === 'a' ? 'Data' : 'Sums'
-      const recorded = recordStructuralOp(journal, id, op, name, undoing)
+      const cancelled = recordStructuralOp(journal, id, op, name, undoing)
       undone =
-        undoing && !recorded && kind === 'insert-rows'
+        undoing && cancelled !== null && kind === 'insert-rows'
           ? { sheetId: id, axis: 'row', start: startRow, end: endRow }
           : null
     } else if (event.id === 'sheet.mutation.set-range-values') {

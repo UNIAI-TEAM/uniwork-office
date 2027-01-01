@@ -18,6 +18,7 @@ import {
   convertLegacyFile,
   detectOoxmlKindFromZipBytes,
   LegacyConvertError,
+  preflightLegacyBytes,
   validateOoxmlOutputBytes,
   type ConvertLegacyResult,
 } from '../src/main/legacy-converter'
@@ -379,6 +380,20 @@ describe('createLegacyOpener', () => {
     createLegacyOpener(h.deps).open('/w/old.xls')
     await vi.waitFor(() => expect(h.notices).toHaveLength(1))
     expect(h.xlsOpened).toEqual([])
+  })
+
+  it('hands a protected .xls to the Sheets reader, which asks for the password', async () => {
+    // LibreOffice Calc saved this file with the password "sesame".
+    const fixture = resolve(import.meta.dirname, '../../sheets/tests/fixtures/password-to-open.xls')
+    const h = harness(async () => {
+      preflightLegacyBytes(readFileSync(fixture), 'xls')
+      throw new Error('the preflight accepted an encrypted workbook')
+    })
+    createLegacyOpener(h.deps).open('/w/prices.xls')
+    await vi.waitFor(() => expect(h.notices).toHaveLength(1))
+    expect(h.xlsOpened).toEqual(['/w/prices.xls'])
+    expect(h.notices[0]).toMatch(/is protected.*formulas, charts and sheet protection are not/)
+    expect(h.progress.ended).toBe(1)
   })
 
   it('an unexpected error reads as a plain failure and cleans the temp dir', async () => {

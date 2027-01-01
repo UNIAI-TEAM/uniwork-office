@@ -11,7 +11,7 @@ export const es = {
   dlgQueriesLoaded: '{rows} filas → {target}',
   dlgQueriesConnectionOnly: 'Solo conexión',
   dlgQueriesNote:
-    'Aún no se pueden actualizar las consultas. Se conservan en el archivo, así que Excel puede actualizarlas; las filas mostradas son los últimos resultados guardados.',
+    'Las consultas que no se actualizan aquí se conservan en el archivo, de modo que Excel puede seguirlas actualizando.',
   dlgQueriesGoHint: 'Haga clic para seleccionar las filas cargadas',
   dlgQueriesError: 'No se pudieron leer las conexiones del libro: {error}',
   dlgAllowEditRangesTitle: 'Permitir editar rangos',

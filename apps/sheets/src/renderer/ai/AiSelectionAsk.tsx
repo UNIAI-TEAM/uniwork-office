@@ -36,7 +36,7 @@ export function AiSelectionAsk({
     width: number
     height: number
   } | null>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
+  const triggerRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const askLabel = t('aiAskBtn')
@@ -65,21 +65,29 @@ export function AiSelectionAsk({
   if (!open) {
     if (!showAskTrigger) return null
     return (
-      <button
+      <div
         ref={triggerRef}
-        type="button"
-        className="ai-ask-trigger"
+        className="ai-ask-entry"
         style={{
           left: triggerPlacement?.position.left ?? anchor.pointer.x,
           top: triggerPlacement?.position.top ?? anchor.pointer.y,
           visibility: triggerPlacement ? 'visible' : 'hidden',
         }}
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => setOpen(true)}
       >
-        <UniAiMark size={15} />
-        {askLabel}
-      </button>
+        <button type="button" className="ai-ask-trigger" onClick={() => setOpen(true)}>
+          <UniAiMark size={15} />
+          {askLabel}
+        </button>
+        <button
+          type="button"
+          className="ai-ask-dismiss"
+          aria-label={t('appClose')}
+          onClick={onDismiss}
+        >
+          ×
+        </button>
+      </div>
     )
   }
 
