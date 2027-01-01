@@ -38,6 +38,8 @@ export interface MindEditorPort<TSnapshot = unknown> {
   skill: AgentSkill
   /** captured before the first tool of a turn that changes the file */
   captureSnapshot?(): TSnapshot
+  /** takes back what a turn changed, from the point captured before it */
+  undo?(snapshot: TSnapshot): void | Promise<void>
 }
 
 /** `legacy`: the editor's own AI loop; `update-server`: this server cannot run the document Mind. */

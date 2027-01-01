@@ -20,6 +20,8 @@ export interface MindTurnStartRequest {
   tools: MindToolSpec[]
   place_key: string
   place_epoch: number
+  /** start over: the server binds a new conversation to the document and ignores this on a resend */
+  new_conversation?: boolean
   model: string
   effort: string
   locale: string

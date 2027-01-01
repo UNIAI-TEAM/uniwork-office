@@ -628,6 +628,81 @@ describe('mind turn', () => {
     expect(server.starts[0]).toMatchObject({ question: '', run_pending: true })
   })
 
+  it('tells whether the server heard the stop', async () => {
+    const server = new FakeMindServer([{ frames: [], then: 'hang' }])
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    await vi.advanceTimersByTimeAsync(0)
+    await expect(h.turn.stop()).resolves.toBe(true)
+    await run
+
+    server.lose.stop = 100
+    server.segments[0] = [{ frames: [], then: 'hang' }]
+    const again = h.turn.send('again')
+    await vi.advanceTimersByTimeAsync(0)
+    const heard = h.turn.stop()
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    await expect(heard).resolves.toBe(false)
+    await again
+  })
+
+  it('tells it for a stop made before the server named the turn', async () => {
+    const server = new FakeMindServer()
+    let release = () => {}
+    server.holdStart = new Promise<void>((resolve) => (release = resolve))
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    let heard: boolean | undefined
+    const stopped = h.turn.stop().then((ok) => (heard = ok))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(heard).toBeUndefined()
+    release()
+    await Promise.all([run, stopped])
+
+    expect(heard).toBe(true)
+    expect(server.stops).toEqual(['T1'])
+  })
+
+  it('asks for a new conversation without the old place', async () => {
+    const server = new FakeMindServer(answered('ok'))
+    const h = harness(server)
+    h.turn.hold(7)
+    await h.turn.send('hello', { fresh: true })
+
+    expect(server.starts[0]).toMatchObject({ new_conversation: true, place_epoch: 0 })
+    server.segments[0] = answered('ok')
+    await h.turn.send('more')
+    expect(server.starts[1]!.new_conversation).toBeUndefined()
+  })
+
+  it('follows a turn that was running before the panel opened', async () => {
+    const server = new FakeMindServer(
+      [],
+      [{ frames: [delta(1, 'Đang viết'), done(2, 'Đang viết xong')] }],
+    )
+    const h = harness(server)
+    const run = h.turn.join('T1', 1)
+    expect(h.turn.running).toBe(true)
+    await run
+
+    expect(server.starts).toEqual([])
+    expect(server.follows[0]).toEqual({ segment: 1, after: 0 })
+    expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ text: 'Đang viết xong' }))
+  })
+
+  it('stops, and runs nothing, when a joined turn asks for the editor', async () => {
+    const server = new FakeMindServer([
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'set_title', input: { title: 'x' } }])] },
+    ])
+    const h = harness(server)
+    await h.turn.join('T1', 0)
+
+    expect(h.ran).toEqual([])
+    expect(server.sent).toEqual([])
+    expect(server.stops).toEqual(['T1'])
+    expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ cancelled: true }))
+  })
+
   it('says it is there while it holds the chat, and stops when released', async () => {
     const server = new FakeMindServer()
     const h = harness(server)

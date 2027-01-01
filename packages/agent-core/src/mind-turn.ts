@@ -5,10 +5,6 @@
  * happens as `AgentLoop` does, so an editor's panel changes little.
  */
 import {
-  TOOL_ABORTED_OUTPUT,
-  coerceArgumentFields,
-  invalidArgumentFields,
-  missingRequiredFields,
   sanitizeAgentPayload,
   type AgentLoopEvents,
   type AgentRunEnd,
@@ -20,15 +16,14 @@ import {
   MIND_CONTEXT_MAX_BYTES,
   MIND_QUESTION_MAX_RUNES,
   clipToBytes,
-  fitResults,
   type MindMessage,
-  type MindToolCall,
   type MindToolResult,
   type MindTurnStartRequest,
   type MindTurnStarted,
   type MindUsage,
 } from './mind-types'
-import type { AgentTokenUsage, AgentToolCall, ToolExecution } from './types'
+import { runCalls } from './mind-tools'
+import type { AgentTokenUsage } from './types'
 
 export interface MindTurnEvents<TSnapshot = unknown> extends AgentLoopEvents<TSnapshot> {
   /** the server opened the turn: the chat's id and this panel's epoch */
@@ -53,6 +48,8 @@ export interface MindTurnOptions<TSnapshot = unknown> {
 export interface MindSendOptions {
   /** a queued message keeps the key it was queued with, so it is asked once */
   requestKey?: string
+  /** the person started a new conversation: this is its first question */
+  fresh?: boolean
 }
 
 const BEAT_MS = 20_000
@@ -68,6 +65,8 @@ interface Run {
   mutated: boolean
   /** a tool is executing, or was when the run ended: what it changed is unknown */
   toolCutOff: boolean
+  /** a stop pressed before the server named the turn waits here for its answer */
+  stopHeard?: (heard: boolean) => void
 }
 
 /** results the server never acknowledged: the step ran here, and must not run again */
@@ -110,12 +109,18 @@ export class MindTurn<TSnapshot = unknown> {
     return this.launch(question, true, options)
   }
 
-  /** the person's stop: nothing more runs here, and the server is told */
-  stop(): void {
+  /**
+   * The person's stop: nothing more runs here, and the server is told. Resolves false when the
+   * server never confirmed it, so its turn may still be going.
+   */
+  stop(): Promise<boolean> {
     const run = this.run
-    if (!run) return
+    if (!run) return Promise.resolve(true)
     this.cut(run)
-    if (run.turnId) void this.stopOnServer(run.turnId)
+    if (run.turnId) return this.stopOnServer(run.turnId)
+    return new Promise((resolve) => {
+      run.stopHeard = resolve
+    })
   }
 
   /** the panel took the chat at this epoch, and says it is there until released */
@@ -152,7 +157,22 @@ export class MindTurn<TSnapshot = unknown> {
     }
   }
 
+  /**
+   * Follow a turn that was running before this panel opened. Its editor is gone, so a step it
+   * asks for is not run: the turn is stopped.
+   */
+  join(turnId: string, segment: number): Promise<void> {
+    return this.begin((run) => {
+      run.turnId = turnId
+      return this.followTurn(run, turnId, segment)
+    })
+  }
+
   private launch(question: string, pending: boolean, options: MindSendOptions): Promise<void> {
+    return this.begin((run) => this.drive(run, question, pending, options))
+  }
+
+  private begin(work: (run: Run) => Promise<void>): Promise<void> {
     if (this.run) return Promise.resolve()
     const run: Run = {
       id: `mind-${this.placeKey}-${++this.runs}`,
@@ -169,7 +189,11 @@ export class MindTurn<TSnapshot = unknown> {
       // an editor's history hook must never stop the run it brackets
       console.warn('[mind-turn] onRunStart listener threw', err)
     }
-    return this.drive(run, question, pending, options).catch((err: unknown) => this.fail(run, err))
+    return work(run).catch((err: unknown) => {
+      // a start the server refused opened no turn; a lost one may have
+      run.stopHeard?.(err instanceof MindRouteError && err.code !== 'connection_lost')
+      this.fail(run, err)
+    })
   }
 
   private async drive(
@@ -187,6 +211,12 @@ export class MindTurn<TSnapshot = unknown> {
       this.unsent = undefined
       await this.stopOnServer(left.turnId)
     }
+    if (options.fresh) {
+      // the new conversation has no place yet, and the old one's is not its own
+      this.release()
+      this.epoch = 0
+      request.place_epoch = 0
+    }
     const claim = this.claim
     // Never cut short by a stop: a start whose answer was lost has a turn on
     // the server, and only its id can stop it.
@@ -194,26 +224,45 @@ export class MindTurn<TSnapshot = unknown> {
     // The place the turn was opened for is this panel's, unless it let go since.
     if (claim === this.claim) this.hold(started.epoch)
     const { signal } = run.abort
-    if (signal.aborted) return this.stopOnServer(started.turn_id)
-    const turnId = started.turn_id
-    run.turnId = turnId
+    if (signal.aborted) {
+      const heard = await this.stopOnServer(started.turn_id)
+      run.stopHeard?.(heard)
+      return
+    }
+    run.turnId = started.turn_id
     events?.onStarted?.(started)
-    let segment = started.segment
+    await this.followTurn(run, started.turn_id, started.segment, request.request_key)
+  }
+
+  /** segment after segment to the turn's end; `requestKey` is absent for a joined turn */
+  private async followTurn(
+    run: Run,
+    turnId: string,
+    first: number,
+    requestKey?: string,
+  ): Promise<void> {
+    const { routes, editor, events } = this.options
+    const { signal } = run.abort
+    let segment = first
     for (;;) {
       const end = await this.follow(run, turnId, segment)
       if (!end) return
       if (end.event === 'error') throw new MindRouteError(end.code)
       if (end.event === 'done') return this.answered(run, end.message, end.usage)
       if (end.event === 'failed') return this.answered(run, end.message, end.usage, end.code)
+      if (requestKey === undefined) {
+        await this.stop()
+        return
+      }
       run.parked = true
       const held = this.unsent
       // a step whose results were lost is replayed: send them, never run it again
       const results =
         held?.turnId === turnId && held.step === end.step
           ? held.results
-          : await this.runCalls(run, end.calls)
+          : await runCalls({ editor, events, signal, effects: run }, end.calls)
       if (!results) return
-      this.unsent = { requestKey: request.request_key, turnId, step: end.step, results }
+      this.unsent = { requestKey, turnId, step: end.step, results }
       const next = await this.persist(() => routes.results(turnId, end.step, results), signal)
       if (signal.aborted) return
       this.unsent = undefined
@@ -254,6 +303,7 @@ export class MindTurn<TSnapshot = unknown> {
       model: chosen?.model ?? '',
       effort: chosen?.effort ?? '',
       locale: this.options.locale(),
+      ...(options.fresh ? { new_conversation: true } : {}),
     }
   }
 
@@ -275,82 +325,6 @@ export class MindTurn<TSnapshot = unknown> {
         run.parked = true
       },
     })
-  }
-
-  /** the step's calls, one at a time in the model's order; null once the run is over */
-  private async runCalls(run: Run, calls: MindToolCall[]): Promise<MindToolResult[] | null> {
-    const results: MindToolResult[] = []
-    for (const call of calls) {
-      const execution = await this.runCall(run, call)
-      if (!execution) return null
-      const { output, isError } = execution
-      results.push({ tool_call_id: call.id, content: isError ? `Error: ${output}` : output })
-    }
-    return fitResults(results)
-  }
-
-  private async runCall(run: Run, call: MindToolCall): Promise<ToolExecution | null> {
-    const { signal } = run.abort
-    if (signal.aborted) return null
-    const { editor, events } = this.options
-    const tool = editor.skill.tools.find((t) => t.name === call.name)
-    const refuse = (output: string): ToolExecution => {
-      const execution: ToolExecution = { output, isError: true, summary: call.name }
-      events?.onToolExecuted?.({ call: { id: call.id, name: call.name, input: {} }, execution })
-      return execution
-    }
-    if (!tool) return refuse(`This editor has no tool named ${call.name}.`)
-    if (call.needs_person) {
-      return refuse(
-        "This step needs the person's approval, which this panel cannot ask for; it was not run.",
-      )
-    }
-    if (typeof call.input !== 'object' || call.input === null || Array.isArray(call.input)) {
-      return refuse('The arguments are not a JSON object; the tool was not run.')
-    }
-    const input = coerceArgumentFields(tool, call.input as Record<string, unknown>)
-    const wrong = [
-      ...missingRequiredFields(tool, input).map((field) => `"${field}" is missing`),
-      ...invalidArgumentFields(tool, input),
-    ]
-    if (wrong.length > 0) {
-      return refuse(
-        `The arguments do not match the tool's schema (${wrong.join('; ')}); the tool was not run.`,
-      )
-    }
-    const toolCall: AgentToolCall = { id: call.id, name: call.name, input }
-    events?.onToolStart?.(toolCall)
-    const snapshot = run.mutated ? undefined : editor.captureSnapshot?.()
-    run.toolCutOff = true
-    let execution: ToolExecution | undefined
-    try {
-      execution = await orAborted(
-        Promise.resolve(editor.skill.executeTool(toolCall, signal)),
-        signal,
-      )
-    } catch (err) {
-      execution = {
-        output: err instanceof Error ? err.message : String(err),
-        isError: true,
-        summary: call.name,
-      }
-    }
-    if (!execution || signal.aborted) {
-      events?.onToolExecuted?.({
-        call: toolCall,
-        execution: { output: TOOL_ABORTED_OUTPUT, isError: true, summary: call.name },
-      })
-      return null
-    }
-    run.toolCutOff = false
-    const firstChange = !!execution.mutated && !run.mutated
-    if (execution.mutated) run.mutated = true
-    events?.onToolExecuted?.({
-      call: toolCall,
-      execution,
-      snapshotBefore: firstChange ? snapshot : undefined,
-    })
-    return execution
   }
 
   /** the server stored an answer; `failure` is why the turn behind it did not work */
@@ -430,12 +404,14 @@ export class MindTurn<TSnapshot = unknown> {
     }
   }
 
-  private async stopOnServer(turnId: string): Promise<void> {
+  private async stopOnServer(turnId: string): Promise<boolean> {
     try {
       await this.persist(() => this.options.routes.stop(turnId))
+      return true
     } catch (err) {
       // the turn ends on the server at its own wait limit
       console.warn('[mind-turn] stop did not reach the server', err)
+      return false
     }
   }
 }
@@ -447,14 +423,4 @@ function tokenUsage(usage: MindUsage): AgentTokenUsage {
   if (usage.cache_read_tokens !== undefined) out.cacheReadTokens = usage.cache_read_tokens
   if (usage.cache_write_tokens !== undefined) out.cacheWriteTokens = usage.cache_write_tokens
   return out
-}
-
-/** the work's value, or undefined as soon as the run is aborted */
-function orAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T | undefined> {
-  return new Promise((resolve, reject) => {
-    const onAbort = (): void => resolve(undefined)
-    if (signal.aborted) onAbort()
-    signal.addEventListener('abort', onAbort)
-    void work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
-  })
 }
