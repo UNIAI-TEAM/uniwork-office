@@ -1,4 +1,4 @@
-import { composeStyles } from '@univerjs/core'
+import { BorderStyleTypes, composeStyles } from '@univerjs/core'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -130,7 +130,7 @@ describe('row/column style bleed overrides', () => {
   })
 
   it('leaves keys without a safe stand-in alone', () => {
-    const s = withRowColOverrides({}, new Set(['pd', 'bd']), baseStyle)
+    const s = withRowColOverrides({}, new Set(['pd']), baseStyle)
     expect(s).toEqual({})
   })
 

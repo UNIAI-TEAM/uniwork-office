@@ -5,10 +5,13 @@ import { applyFormatPatchToRange } from '../src/renderer/univer-sync'
 type Range = Parameters<typeof applyFormatPatchToRange>[0]
 
 function makeRange() {
-  const calls: { align?: string } = {}
+  const calls: { align?: string; value?: unknown } = {}
   const range = {
     setHorizontalAlignment: (value: string) => {
       calls.align = value
+    },
+    setValue: (value: unknown) => {
+      calls.value = value
     },
   } as unknown as Range
   return { range, calls }

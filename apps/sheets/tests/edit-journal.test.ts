@@ -33,6 +33,7 @@ import {
   recordSheetRename,
   recordChartEdit,
   recordPivotAdd,
+  journalStylePatch,
   recordStructuralOp,
   recordTableAdd,
   recordVisualAdd,
@@ -49,6 +50,7 @@ import {
   recordCellImageAdd,
   shiftVisualForStructuralOp,
 } from '../src/renderer/edit-journal'
+import { workbookPageSetupStateSchema } from '../src/shared/desktop-api'
 
 describe('bulk constant-fill journal', () => {
   it('stores a whole-column fill as one save entry', () => {
@@ -388,6 +390,7 @@ describe('recordSetRangeValues', () => {
       hasValue: true,
       value: null,
       styleReset: true,
+      followsHorizontal: true,
     })
     expect(journal.cells.get('sheet-1')?.get('1:3')).toEqual({
       row: 1,
@@ -407,6 +410,7 @@ describe('recordSetRangeValues', () => {
       hasValue: false,
       value: null,
       styleReset: true,
+      followsHorizontal: true,
     })
   })
 
@@ -518,6 +522,28 @@ describe('recordSetRangeValues', () => {
   })
 })
 
+describe('recordRemoveNumfmt', () => {
+  it('journals a cleared format as General so the save drops the old one', () => {
+    const journal = createEditJournal()
+    const recorded = recordRemoveNumfmt(journal, 'sheet-1', {
+      ranges: [{ startRow: 0, endRow: 1, startColumn: 6, endColumn: 6 }],
+    })
+    expect(recorded).toHaveLength(2)
+    expect(journal.cells.get('sheet-1')?.get('0:6')?.style).toEqual({ numberFormat: 'General' })
+    expect(journal.cells.get('sheet-1')?.get('1:6')?.style).toEqual({ numberFormat: 'General' })
+  })
+
+  it('ignores malformed or unbounded ranges', () => {
+    const journal = createEditJournal()
+    expect(recordRemoveNumfmt(journal, 'sheet-1', {})).toEqual([])
+    expect(
+      recordRemoveNumfmt(journal, 'sheet-1', {
+        ranges: [{ startRow: 0, endRow: Number.NaN, startColumn: 0, endColumn: 0 }],
+      }),
+    ).toEqual([])
+  })
+})
+
 describe('recordSetNumfmt', () => {
   it('clears a format without clearing the value or other styles and supports undo', () => {
     const journal = createEditJournal()
@@ -615,25 +641,122 @@ describe('style conversion', () => {
     })
   })
 
+  it('maps Center Across Selection both ways', () => {
+    expect(toNeutralStyle({ ht: 7 })).toEqual({ horizontalAlignment: 'centerContinuous' })
+    expect(fromNeutralStyle({ horizontalAlignment: 'centerContinuous' })).toEqual({ ht: 7 })
+  })
+
+  it('keeps General as a value of the cell, so a row or column alignment stays out', () => {
+    expect(toNeutralStyle({ ht: 0 })).toEqual({ horizontalAlignment: 'general' })
+    expect(fromNeutralStyle({ horizontalAlignment: 'general' })).toEqual({ ht: 0 })
+  })
+
+  it('journals an undone alignment as following the row or column, not as a value', () => {
+    const journal = createEditJournal()
+    recordSetRangeValues(journal, 'sheet-1', { 4: { 6: { s: { ht: 1 } } } })
+    const [entry] = recordSetRangeValues(journal, 'sheet-1', { 4: { 6: { s: { ht: null } } } })
+    expect(entry).toEqual({
+      row: 4,
+      column: 6,
+      hasValue: false,
+      value: null,
+      followsHorizontal: true,
+    })
+    // replay leaves the cell without a key of its own, so the grid keeps inheriting
+    expect(journalStylePatch(entry!)).toEqual({ ht: null })
+    const savedAs = (shown: unknown) =>
+      toSaveEdits(journal, () => shown)[0]?.style?.horizontalAlignment
+    expect(savedAs(2)).toBe('center')
+    // the column changes afterwards: the save follows the grid, not the undo
+    expect(savedAs(3)).toBe('right')
+    expect(savedAs(7)).toBe('centerContinuous')
+    expect(savedAs(undefined)).toBe('general')
+    expect(toSaveEdits(journal)[0]?.style).toEqual({ horizontalAlignment: 'general' })
+  })
+
+  it('asks for what a following cell shows where the cell is now', () => {
+    const journal = createEditJournal()
+    recordSetRangeValues(journal, 'sheet-1', { 4: { 6: { s: { bl: 1, ht: null } } } })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'insert-cols', index: 2, count: 1 })
+    const asked: unknown[] = []
+    const edits = toSaveEdits(journal, (sheetId, row, column) => {
+      asked.push([sheetId, row, column])
+      return 2
+    })
+    expect(asked).toEqual([['sheet-1', 4, 7]])
+    expect(edits[0]).toMatchObject({
+      row: 4,
+      column: 7,
+      style: { bold: true, horizontalAlignment: 'center' },
+    })
+  })
+
+  it('keeps an alignment of the cell own, General included, whatever its row or column shows', () => {
+    const journal = createEditJournal()
+    recordSetRangeValues(journal, 'sheet-1', { 0: { 0: { s: { ht: null } } } })
+    recordSetRangeValues(journal, 'sheet-1', {
+      0: { 0: { s: { ht: 0 } } },
+      1: { 0: { s: { ht: 3 } } },
+    })
+    const edits = toSaveEdits(journal, () => 2)
+    expect(edits.map((edit) => edit.style)).toEqual([
+      { horizontalAlignment: 'general' },
+      { horizontalAlignment: 'right' },
+    ])
+    expect(journal.cells.get('sheet-1')?.get('0:0')?.followsHorizontal).toBeUndefined()
+  })
+
+  it('lets a cell moved in without an alignment follow the row or column it lands in', () => {
+    const journal = createEditJournal()
+    // a move journals the target as a reset, then the whole style the cell brought
+    recordSetRangeValues(journal, 'sheet-1', { 14: { 6: { s: null } }, 6: { 9: { s: null } } })
+    recordSetRangeValues(journal, 'sheet-1', {
+      14: { 6: { v: 'a', s: { bl: 1 } } },
+      6: { 9: { v: 'b', s: {} } },
+    })
+    recordSetRangeValues(journal, 'sheet-1', { 20: { 6: { s: null } } })
+    recordSetRangeValues(journal, 'sheet-1', { 20: { 6: { v: 'c', s: { ht: 1 } } } })
+    const edits = toSaveEdits(journal, (_sheet, _row, column) => (column === 6 ? 2 : undefined))
+    expect(edits.map((edit) => [edit.row, edit.column, edit.styleReset, edit.style])).toEqual([
+      [6, 9, true, undefined],
+      [14, 6, true, { bold: true, horizontalAlignment: 'center' }],
+      [20, 6, true, { horizontalAlignment: 'left' }],
+    ])
+  })
+
   it('maps text rotation and double underline both ways', () => {
     expect(toNeutralStyle({ va: 3 })).toEqual({ vertAlign: 'superscript' })
     expect(toNeutralStyle({ va: 2 })).toEqual({ vertAlign: 'subscript' })
     expect(toNeutralStyle({ va: null })).toEqual({ vertAlign: null })
     expect(fromNeutralStyle({ vertAlign: 'subscript' })).toEqual({ va: 2 })
     expect(fromNeutralStyle({ vertAlign: null })).toEqual({ va: null })
-    expect(toNeutralStyle({ tr: { a: 45 } })).toEqual({ textRotation: 45 })
-    expect(toNeutralStyle({ tr: { a: -45 } })).toEqual({ textRotation: 135 })
+    expect(toNeutralStyle({ tr: { a: -45 } })).toEqual({ textRotation: 45 })
+    expect(toNeutralStyle({ tr: { a: 45 } })).toEqual({ textRotation: 135 })
     expect(toNeutralStyle({ tr: { a: 0, v: 1 } })).toEqual({ textRotation: 255 })
     expect(toNeutralStyle({ tr: null })).toEqual({ textRotation: 0 })
     expect(toNeutralStyle({ ul: { s: 1, t: 10 } })).toEqual({
       underline: true,
       underlineStyle: 'double',
     })
-    expect(fromNeutralStyle({ textRotation: 135 })).toEqual({ tr: { a: -45 } })
+    expect(fromNeutralStyle({ textRotation: 135 })).toEqual({ tr: { a: 45 } })
+    for (const textRotation of [1, 45, 90, 91, 135, 180, 255])
+      expect(toNeutralStyle(fromNeutralStyle({ textRotation }))).toEqual({ textRotation })
     expect(fromNeutralStyle({ textRotation: 255 })).toEqual({ tr: { a: 0, v: 1 } })
     expect(fromNeutralStyle({ textRotation: 0 })).toEqual({ tr: null })
     expect(fromNeutralStyle({ underline: true, underlineStyle: 'double' })).toEqual({
       ul: { s: 1, t: 10 },
+    })
+  })
+
+  it('carries an unspecified vertical alignment as a return to the default', () => {
+    expect(toNeutralStyle({ ht: 0, vt: 0 })).toEqual({
+      horizontalAlignment: 'general',
+      verticalAlignment: null,
+    })
+    expect(toNeutralStyle({ vt: 2 })).toEqual({ verticalAlignment: 'center' })
+    expect(fromNeutralStyle({ horizontalAlignment: 'general', verticalAlignment: null })).toEqual({
+      ht: 0,
+      vt: 0,
     })
   })
 
@@ -843,6 +966,131 @@ describe('recordStructuralOp', () => {
     expect(toSaveStructuralOps(journal)).toEqual([
       { sheetId: 'sheet-1', kind: 'set-row-size', start: 0, end: 9, size: 24 },
       { sheetId: 'sheet-1', kind: 'set-cols-hidden', start: 1, end: 1, hidden: true },
+    ])
+  })
+
+  it('sends a whole-range resize undone twice as spans, not one op per row', () => {
+    const journal = createEditJournal()
+    recordStructuralOp(journal, 'sheet-1', { kind: 'set-row-size', start: 0, end: 999, size: 30 })
+    for (let round = 0; round < 2; round += 1) {
+      for (let row = 0; row < 1000; row += 1) {
+        recordStructuralOp(journal, 'sheet-1', {
+          kind: 'set-row-size',
+          start: row,
+          end: row,
+          size: row < 400 ? 15 : 18,
+        })
+      }
+      recordStructuralOp(journal, 'sheet-1', { kind: 'set-row-size', start: 0, end: 999, size: 30 })
+    }
+    recordStructuralOp(journal, 'sheet-1', { kind: 'set-row-size', start: 400, end: 400, size: 18 })
+    for (let row = 0; row < 400; row += 1) {
+      recordStructuralOp(journal, 'sheet-1', {
+        kind: 'set-row-size',
+        start: row,
+        end: row,
+        size: 15,
+      })
+    }
+    expect(toSaveStructuralOps(journal)).toEqual([
+      { sheetId: 'sheet-1', kind: 'set-row-size', start: 0, end: 399, size: 15 },
+      { sheetId: 'sheet-1', kind: 'set-row-size', start: 400, end: 400, size: 18 },
+      { sheetId: 'sheet-1', kind: 'set-row-size', start: 401, end: 999, size: 30 },
+    ])
+    expect(journal.structuralOps.get('sheet-1')).toHaveLength(2404)
+  })
+
+  it('keeps sizes on either side of a row shift apart and compacts hidden flags', () => {
+    const journal = createEditJournal()
+    recordStructuralOp(journal, 'sheet-1', { kind: 'set-row-size', start: 2, end: 2, size: 20 })
+    recordStructuralOp(journal, 'sheet-1', {
+      kind: 'set-rows-hidden',
+      start: 0,
+      end: 4,
+      hidden: true,
+    })
+    recordStructuralOp(journal, 'sheet-1', {
+      kind: 'set-rows-hidden',
+      start: 1,
+      end: 2,
+      hidden: false,
+    })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'insert-rows', index: 0, count: 1 })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'set-row-size', start: 2, end: 2, size: 20 })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'set-row-size', start: 3, end: 3, size: 20 })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'set-col-size', start: 3, end: 3, size: 9 })
+    expect(toSaveStructuralOps(journal)).toEqual([
+      { sheetId: 'sheet-1', kind: 'set-row-size', start: 2, end: 2, size: 20 },
+      { sheetId: 'sheet-1', kind: 'set-rows-hidden', start: 0, end: 0, hidden: true },
+      { sheetId: 'sheet-1', kind: 'set-rows-hidden', start: 1, end: 2, hidden: false },
+      { sheetId: 'sheet-1', kind: 'set-rows-hidden', start: 3, end: 4, hidden: true },
+      { sheetId: 'sheet-1', kind: 'insert-rows', index: 0, count: 1 },
+      { sheetId: 'sheet-1', kind: 'set-row-size', start: 2, end: 3, size: 20 },
+      { sheetId: 'sheet-1', kind: 'set-col-size', start: 3, end: 3, size: 9 },
+    ])
+  })
+
+  it('saves an auto-fitted row with the height the grid fitted', () => {
+    const journal = createEditJournal()
+    recordStructuralOp(journal, 'sheet-1', { kind: 'set-row-size', start: 1, end: 1, size: null })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'insert-rows', index: 0, count: 1 })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'set-row-size', start: 4, end: 8, size: null })
+    const fitted = (_sheetId: string, row: number): number | undefined =>
+      row === 5 || row === 6 ? 20.25 : row === 1 ? 99 : undefined
+    expect(toSaveStructuralOps(journal, fitted)).toEqual([
+      { sheetId: 'sheet-1', kind: 'set-row-size', start: 1, end: 1, size: null },
+      { sheetId: 'sheet-1', kind: 'insert-rows', index: 0, count: 1 },
+      { sheetId: 'sheet-1', kind: 'set-row-size', start: 4, end: 4, size: null },
+      { sheetId: 'sheet-1', kind: 'set-row-size', start: 5, end: 6, size: 20.25, fitted: true },
+      { sheetId: 'sheet-1', kind: 'set-row-size', start: 7, end: 8, size: null },
+    ])
+  })
+
+  it('saves the fitted height of a row next to many deleted blocks of rows', () => {
+    const journal = createEditJournal()
+    for (let index = 5_999; index > 1; index -= 2) {
+      recordStructuralOp(journal, 'sheet-1', { kind: 'remove-rows', index, count: 1 })
+    }
+    recordStructuralOp(journal, 'sheet-1', { kind: 'set-row-size', start: 4, end: 4, size: null })
+    const ops = toSaveStructuralOps(journal, () => 20.25)
+    expect(ops).toHaveLength(3_000)
+    expect(ops.at(-1)).toEqual({
+      sheetId: 'sheet-1',
+      kind: 'set-row-size',
+      start: 4,
+      end: 4,
+      size: 20.25,
+      fitted: true,
+    })
+  })
+
+  it('saves the fitted height of a row next to many heights that the user set', () => {
+    const journal = createEditJournal()
+    for (let row = 0; row < 1_100; row += 1) {
+      const size = 20 + (row % 2)
+      recordStructuralOp(journal, 'sheet-1', { kind: 'set-row-size', start: row, end: row, size })
+    }
+    recordStructuralOp(journal, 'sheet-1', {
+      kind: 'set-row-size',
+      start: 2_000,
+      end: 2_000,
+      size: null,
+    })
+    const ops = toSaveStructuralOps(journal, () => 20.25)
+    expect(ops).toHaveLength(1_101)
+    expect(ops.at(-1)).toMatchObject({ start: 2_000, size: 20.25, fitted: true })
+  })
+
+  it('leaves fitted rows as plain auto rows when there are too many heights', () => {
+    const journal = createEditJournal()
+    recordStructuralOp(journal, 'sheet-1', {
+      kind: 'set-row-size',
+      start: 0,
+      end: 2999,
+      size: null,
+    })
+    expect(toSaveStructuralOps(journal, (_sheetId, row) => 20 + (row % 2))).toEqual([
+      { sheetId: 'sheet-1', kind: 'set-row-size', start: 0, end: 2999, size: null },
     ])
   })
 
@@ -1359,6 +1607,15 @@ describe('recordStructuralOp visual shifting', () => {
     recordStructuralOp(journal, 'sheet-1', { kind: 'insert-rows', index: 1, count: 2 }, 'Data')
     expect(toSaveChartEdits(journal)[0]?.series?.[0]?.valuesRef).toBe("'Data'!$B$4:$B$1048576")
   })
+
+  it('drops the reference of a series that is pushed off the sheet whole', () => {
+    const journal = createEditJournal()
+    recordChartEdit(journal, 'xl/charts/chart1.xml', {
+      series: [{ index: 0, values: [1], valuesRef: "'Data'!$B$1048576:$D$1048576" }],
+    })
+    recordStructuralOp(journal, 'sheet-1', { kind: 'insert-rows', index: 1, count: 2 }, 'Data')
+    expect(toSaveChartEdits(journal)[0]?.series?.[0]?.valuesRef).toBeUndefined()
+  })
 })
 
 describe('toRecalcUserInput', () => {
@@ -1438,6 +1695,42 @@ describe('workbook protection / theme / protected-range journaling', () => {
     expect(journalSize(journal)).toBe(2)
     recordSheetRemove(journal, 'sheet-2')
     expect(journalSize(journal)).toBe(2) // sheet-2's dirt swaps for the removal op
+  })
+})
+
+describe('custom page margins in the journal', () => {
+  const custom = { left: 0.5, right: 0.6, top: 1.25, bottom: 1.5, header: 0.2, footer: 0.4 }
+
+  it('hands the six values to the save untouched', () => {
+    const journal = createEditJournal()
+    recordPageSetup(journal, 'sheet-1', { orientation: 'landscape' })
+    recordPageSetup(journal, 'sheet-1', { margins: custom })
+    expect(toSavePageSetupStates(journal)).toEqual([
+      { sheetId: 'sheet-1', orientation: 'landscape', margins: custom },
+    ])
+    expect(workbookPageSetupStateSchema.safeParse(toSavePageSetupStates(journal)[0]).success).toBe(
+      true,
+    )
+  })
+
+  it('keeps whichever of preset and custom was set last', () => {
+    const journal = createEditJournal()
+    recordPageSetup(journal, 'sheet-1', { margins: custom })
+    recordPageSetup(journal, 'sheet-1', { margins: 'wide' })
+    expect(journal.pageSetup.get('sheet-1')?.margins).toBe('wide')
+    recordPageSetup(journal, 'sheet-1', { margins: custom })
+    expect(journal.pageSetup.get('sheet-1')?.margins).toEqual(custom)
+  })
+
+  it('is refused by the save wire when an edge is missing or out of range', () => {
+    const { footer: _footer, ...short } = custom
+    expect(workbookPageSetupStateSchema.safeParse({ sheetId: 's', margins: short }).success).toBe(
+      false,
+    )
+    expect(
+      workbookPageSetupStateSchema.safeParse({ sheetId: 's', margins: { ...custom, top: 3.2 } })
+        .success,
+    ).toBe(false)
   })
 })
 
