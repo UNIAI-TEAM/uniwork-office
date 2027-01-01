@@ -257,6 +257,7 @@ export type {
   AiModelPickerCloudStatus,
 } from './AiModelPicker'
 export * from './ask-uni'
+export * from './mind-document'
 export {
   askUniStrings as askUniUiStrings,
   askUniText,

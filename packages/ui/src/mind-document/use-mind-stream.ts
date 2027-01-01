@@ -1,0 +1,345 @@
+/**
+ * The turn controller of the document Mind as the stream the shared thread reads
+ * (`AskUniStreamHandle`), with what only a document has: the editor's changes and their undo, a
+ * chat that moved, and a turn left running from before the panel opened.
+ */
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { MindTurn, type MindEditorPort, type MindRoutes } from '@genoffice/agent-core'
+import type { AskUniMessage, AskUniV2ErrorCode } from '@genoffice/ai-provider/askuni'
+import type { Lang } from '@genoffice/i18n'
+import type { AskStreamState, AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
+
+/** what the turn did to the open file */
+export interface MindWork {
+  running: boolean
+  /** what the editor said of each change, in order */
+  changes: string[]
+  /** takes the turn back; null when there is nothing to take back */
+  undo: (() => Promise<void>) | null
+  undone: boolean
+  undoFailed: boolean
+}
+
+const IDLE_WORK: MindWork = {
+  running: false,
+  changes: [],
+  undo: null,
+  undone: false,
+  undoFailed: false,
+}
+
+const IDLE: AskStreamState = {
+  status: 'idle',
+  question: '',
+  conversationId: null,
+  started: false,
+  draft: '',
+  steps: [],
+  thinking: '',
+  proposals: [],
+  citations: [],
+  message: null,
+  errorCode: null,
+  retryAfterSeconds: null,
+  reloadTick: 0,
+}
+
+/** the server's codes as the thread words them; anything else is the plain failure */
+const ERROR_CODES: Record<string, AskUniV2ErrorCode> = {
+  ai_disabled: 'disabled',
+  mind_disabled: 'disabled',
+  ai_org_key_missing: 'disabled',
+  ai_quota_exceeded: 'quota',
+  ai_rate_limited: 'rate_limited',
+  rate_limited: 'rate_limited',
+  ai_provider_error: 'provider_error',
+  provider_unreachable: 'provider_error',
+  ai_model_unavailable: 'provider_error',
+  ai_provider_timeout: 'provider_timeout',
+  ai_output_invalid: 'output_invalid',
+  ai_refused: 'refused',
+  refused: 'refused',
+  ai_tool_not_allowed: 'tool_not_allowed',
+  ai_cancelled: 'cancelled',
+  forbidden: 'forbidden',
+  ai_context_forbidden: 'forbidden',
+  not_found: 'forbidden',
+  unauthorized: 'session',
+  connection_lost: 'stream_ended',
+  interrupted: 'stream_ended',
+}
+
+export interface MindStreamOptions<S> {
+  routes: MindRoutes | null
+  editor: MindEditorPort<S>
+  lang: Lang
+}
+
+export interface MindStream<S> {
+  turn: MindTurn<S>
+  stream: AskUniStreamHandle
+  /** the conversation on screen; null for one the server has not named */
+  conversationId: string | null
+  /** the server's code of the last failure */
+  code: string | null
+  /** the last answer left a card waiting for the person */
+  cardWaiting: boolean
+  moved: boolean
+  work: MindWork
+  /** a turn left from before is being followed */
+  joined: boolean
+  /** show this conversation, with nothing running */
+  adopt(conversationId: string | null): void
+  /** ask with a key the caller keeps, so that one message is asked once */
+  ask(question: string, requestKey: string): void
+  /** run the job waiting on the file; `shown` is the question history will hold */
+  runPending(shown: string): void
+  join(turnId: string, segment: number): void
+  /** the chat is back in this panel */
+  back(): void
+  /** read the stored conversation again */
+  reload(): void
+}
+
+export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
+  const latest = useRef(options)
+  latest.current = options
+
+  const [state, setState] = useState<AskStreamState>(IDLE)
+  const [conversationId, setConversationId] = useState<string | null>(null)
+  const [stopping, setStopping] = useState(false)
+  const [joined, setJoined] = useState(false)
+  const [resets, setResets] = useState(0)
+  const [moved, setMoved] = useState(false)
+  const [cardWaiting, setCardWaiting] = useState(false)
+  const [code, setCode] = useState<string | null>(null)
+  const [work, setWork] = useState<MindWork>(IDLE_WORK)
+  const live = useRef({
+    conversationId: null as string | null,
+    /** the next question opens a new conversation */
+    fresh: false,
+    joined: false,
+    snapshot: undefined as S | undefined,
+    last: null as { question: string; key: string } | null,
+    code: null as string | null,
+  })
+
+  const patch = useCallback((next: Partial<AskStreamState>) => {
+    setState((s) => ({ ...s, ...next }))
+  }, [])
+  const reload = useCallback(() => setState((s) => ({ ...s, reloadTick: s.reloadTick + 1 })), [])
+
+  const [turn] = useState(
+    () =>
+      new MindTurn<S>({
+        get routes(): MindRoutes {
+          // a panel with no server starts no turn
+          return latest.current.routes!
+        },
+        get editor() {
+          return latest.current.editor
+        },
+        locale: () => latest.current.lang,
+        events: {
+          onStarted(started) {
+            live.current.conversationId = started.conversation_id
+            live.current.fresh = false
+            setConversationId(started.conversation_id)
+            patch({ conversationId: started.conversation_id, started: true })
+          },
+          onText(text) {
+            if (!live.current.joined) patch({ draft: text })
+          },
+          onToolStart: () => setWork((w) => ({ ...w, running: true })),
+          onToolExecuted({ execution, snapshotBefore }) {
+            if (snapshotBefore !== undefined) live.current.snapshot = snapshotBefore
+            setWork((w) => ({
+              ...w,
+              running: false,
+              changes: execution.mutated ? [...w.changes, execution.summary] : w.changes,
+            }))
+          },
+          onRunEnd(_, { mutated }) {
+            const { editor } = latest.current
+            const snapshot = live.current.snapshot
+            const undo =
+              mutated && editor.undo && snapshot !== undefined
+                ? async (): Promise<void> => {
+                    try {
+                      await editor.undo!(snapshot)
+                      setWork((w) => ({ ...w, undo: null, undone: true }))
+                    } catch (err) {
+                      console.warn('[mind] undo failed', err)
+                      setWork((w) => ({ ...w, undoFailed: true }))
+                    }
+                  }
+                : null
+            setWork((w) => ({ ...w, running: false, undo }))
+          },
+          onMessage(message) {
+            const proposals: unknown = message.proposals
+            setCardWaiting(
+              Array.isArray(proposals) && proposals.some((p) => p?.status === 'pending'),
+            )
+            if (live.current.joined) return
+            // citations come with the stored message, which is read next
+            const shown: AskUniMessage = {
+              id: message.id,
+              role: 'assistant',
+              content: message.content,
+              citations: [],
+              createdAt: new Date().toISOString(),
+              ...(message.notice ? { notice: message.notice as AskUniMessage['notice'] } : {}),
+            }
+            patch({ message: shown })
+          },
+          onDone({ cancelled }) {
+            setState((s) => ({
+              ...s,
+              status: live.current.joined ? s.status : cancelled ? 'stopped' : 'done',
+              reloadTick: s.reloadTick + 1,
+            }))
+          },
+          onError(_, failure) {
+            live.current.code = failure ?? 'error'
+            setCode(live.current.code)
+            setState((s) => ({
+              ...s,
+              status: live.current.joined ? s.status : 'error',
+              errorCode: ERROR_CODES[failure ?? ''] ?? 'error',
+              reloadTick: live.current.conversationId ? s.reloadTick + 1 : s.reloadTick,
+            }))
+          },
+          onMoved: () => setMoved(true),
+        },
+      }),
+  )
+
+  /** forget what the last turn left on screen */
+  const clear = useCallback(() => {
+    live.current.snapshot = undefined
+    live.current.code = null
+    setCode(null)
+    setCardWaiting(false)
+    setWork(IDLE_WORK)
+  }, [])
+
+  const begin = useCallback(
+    (question: string, run: () => Promise<void>) => {
+      if (turn.running) return
+      clear()
+      setState((s) => ({
+        ...IDLE,
+        reloadTick: s.reloadTick,
+        status: 'streaming',
+        question,
+        conversationId: live.current.conversationId,
+      }))
+      void run()
+    },
+    [turn, clear],
+  )
+
+  const ask = useCallback(
+    (question: string, requestKey: string) => {
+      live.current.last = { question, key: requestKey }
+      begin(question, () => turn.send(question, { requestKey, fresh: live.current.fresh }))
+    },
+    [turn, begin],
+  )
+
+  const runPending = useCallback(
+    (shown: string) => {
+      const requestKey = crypto.randomUUID()
+      begin(shown, () => turn.runPending('', { requestKey }))
+    },
+    [turn, begin],
+  )
+
+  const stop = useCallback(() => {
+    if (!turn.running) return
+    setStopping(true)
+    void turn.stop().then((heard) => {
+      setStopping(false)
+      setState((s) => ({
+        ...s,
+        reloadTick: s.reloadTick + 1,
+        ...(heard ? {} : { stopUnconfirmed: true }),
+      }))
+    })
+  }, [turn])
+
+  const retry = useCallback(() => {
+    const { last, code: failure } = live.current
+    if (!last) return
+    // a lost connection keeps the key: the turn it opened is followed, and nothing runs twice
+    ask(last.question, failure === 'connection_lost' ? last.key : crypto.randomUUID())
+  }, [ask])
+
+  const adopt = useCallback(
+    (next: string | null) => {
+      stop()
+      live.current.conversationId = next
+      live.current.fresh = false
+      live.current.last = null
+      setConversationId(next)
+      setMoved(false)
+      clear()
+      setState((s) => ({ ...IDLE, reloadTick: s.reloadTick }))
+    },
+    [stop, clear],
+  )
+
+  const reset = useCallback(() => {
+    adopt(null)
+    live.current.fresh = true
+    setResets((n) => n + 1)
+  }, [adopt])
+
+  const join = useCallback(
+    (turnId: string, segment: number) => {
+      if (turn.running) return
+      live.current.joined = true
+      setJoined(true)
+      void turn.join(turnId, segment).finally(() => {
+        live.current.joined = false
+        setJoined(false)
+      })
+    },
+    [turn],
+  )
+
+  const back = useCallback(() => setMoved(false), [])
+
+  const settling = stopping || joined
+  const stream = useMemo<AskUniStreamHandle>(
+    () => ({
+      state,
+      settling,
+      resets,
+      // the thread never asks through here: a question needs the key its caller keeps
+      ask: (input) => ask(input.question, crypto.randomUUID()),
+      stop,
+      retry,
+      reset,
+    }),
+    [state, settling, resets, ask, stop, retry, reset],
+  )
+
+  return {
+    turn,
+    stream,
+    conversationId,
+    code,
+    cardWaiting,
+    moved,
+    work,
+    joined,
+    adopt,
+    ask,
+    runPending,
+    join,
+    back,
+    reload,
+  }
+}

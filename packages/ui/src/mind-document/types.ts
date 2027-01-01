@@ -1,0 +1,48 @@
+/** What the Mind panel of a document needs from its host: the web frame, or the desktop app. */
+import type { MindRoutes } from '@genoffice/agent-core'
+import type { AskUniCitationKind, AskUniMessage } from '@genoffice/ai-provider/askuni'
+import type { AskUniFeedbackApi } from '../ask-uni/adapter'
+
+export interface MindConversation {
+  id: string
+  title: string
+}
+
+/** what `GET …/mind` answers, as the panel reads it */
+export interface MindDocumentView {
+  /** the conversation the document holds for this person */
+  conversation: MindConversation | null
+  /** its latest turns, oldest first */
+  messages: AskUniMessage[]
+  /** a cursor when there are older ones */
+  older?: string
+  /** a job waiting on the file, run once when the panel opens */
+  pending?: { title: string }
+  /** a turn left on the server from before this panel opened */
+  liveTurn?: { id: string; segment: number; state: 'running' | 'waiting_client' | 'waiting_person' }
+  /** the chat has read UniWork data, so it cannot search the web yet */
+  noWebSearch?: boolean
+}
+
+export interface MindOlderPage {
+  messages: AskUniMessage[]
+  older?: string
+}
+
+/**
+ * One document's Mind. A refusal is thrown as `MindRouteError` with the server's code; anything
+ * else is a lost connection.
+ */
+export interface MindDocumentHost {
+  routes: MindRoutes
+  open(): Promise<MindDocumentView>
+  older(cursor: string): Promise<MindOlderPage>
+  /** bring this conversation into the panel `placeKey` names */
+  take(placeKey: string, conversationId: string): Promise<{ epoch: number }>
+  /** the panel is closing */
+  release(placeKey: string, epoch: number): Promise<void>
+  /** recent conversations that may be brought here */
+  recent(): Promise<MindConversation[]>
+  feedback: AskUniFeedbackApi
+  openCitation?(c: { kind: AskUniCitationKind; href: string }): Promise<boolean>
+}

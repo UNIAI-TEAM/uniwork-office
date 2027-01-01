@@ -38,6 +38,8 @@ export interface AskUniThreadProps {
   onStatus?: ((text: string) => void) | undefined
   /** whose turns the questions are; "You" when left out */
   userName?: string | undefined
+  /** a line under one stored turn: where a document's panel says the chat came to it */
+  divider?: { afterId: string; text: string } | undefined
   /**
    * Mind's proposals may be decided here: the server says actions are on and the organization's
    * ceiling allows them. Anything else shows the rows with no button.
@@ -129,6 +131,7 @@ export function AskUniThread({
   onStatus,
   userName,
   actionsOn = false,
+  divider,
 }: AskUniThreadProps): ReactElement {
   const patches = useProposalPatches()
   const proposalState = { patches, readOnly: !actionsOn }
@@ -369,6 +372,16 @@ export function AskUniThread({
       feedback={onFeedback}
     />
   ))
+  const cut = divider ? stored.findIndex((m) => m.id === divider.afterId) : -1
+  if (divider && cut >= 0) {
+    turns.splice(
+      cut + 1,
+      0,
+      <li key="divider" className="askuni-v2-divider">
+        {divider.text}
+      </li>,
+    )
+  }
   // answers with such a change that neither the history nor the live turn shows
   for (const [id, { conversation, ...answer }] of Object.entries(owed)) {
     if (conversation !== conversationId || (live && id === liveMessage.id)) continue

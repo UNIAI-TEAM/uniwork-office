@@ -47,6 +47,8 @@ export class FakeMindServer implements MindRoutes {
   /** network failures left to give before the route answers */
   lose = { start: 0, results: 0, stop: 0 }
   refuse: { start?: string; results?: string; beat?: string } = {}
+  /** the conversation a start answers in */
+  conversationId = 'C1'
   /** set to hold a start or stop response back until it resolves */
   holdStart: Promise<void> | undefined
   holdStop: Promise<void> | undefined
@@ -70,7 +72,7 @@ export class FakeMindServer implements MindRoutes {
     if (this.refuse.start) throw new MindRouteError(this.refuse.start)
     const epoch = this.epochs.get(request.request_key) ?? (request.place_epoch || 1)
     this.epochs.set(request.request_key, epoch)
-    return { turn_id: 'T1', conversation_id: 'C1', epoch, segment: 0 }
+    return { turn_id: 'T1', conversation_id: this.conversationId, epoch, segment: 0 }
   }
 
   async *events(
@@ -96,7 +98,7 @@ export class FakeMindServer implements MindRoutes {
     this.sent.push({ turnId, step, results: structuredClone(results) })
     this.drop('results')
     if (this.refuse.results) throw new MindRouteError(this.refuse.results)
-    return { turn_id: turnId, conversation_id: 'C1', epoch: 1, segment: step }
+    return { turn_id: turnId, conversation_id: this.conversationId, epoch: 1, segment: step }
   }
 
   async stop(turnId: string): Promise<void> {
