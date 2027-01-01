@@ -62,6 +62,20 @@ export type {
 } from './image-url-registry'
 export { clarificationOptions, composeSkills } from './skill'
 export type { AgentSkill, ExecutedToolCall } from './skill'
+export { MindRouteError, mindPath } from './mind-port'
+export type { MindEditorPort, MindPath, MindRoutes } from './mind-port'
+export { MindTurn } from './mind-turn'
+export type { MindSendOptions, MindTurnEvents, MindTurnOptions } from './mind-turn'
+export type {
+  MindFrame,
+  MindMessage,
+  MindToolCall,
+  MindToolResult,
+  MindToolSpec,
+  MindTurnStartRequest,
+  MindTurnStarted,
+  MindUsage,
+} from './mind-types'
 export { withAttachedSkills, type AttachedSkill } from './attached-skills'
 export {
   AgentLoop,

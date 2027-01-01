@@ -1,0 +1,491 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mindPath, type MindEditorPort } from '../src/mind-port'
+import { MindTurn, type MindTurnEvents } from '../src/mind-turn'
+import type { AgentToolCall, ToolExecution } from '../src/types'
+import { FakeMindServer, clientTools, delta, done, frame, runFrame } from './mind-fake-server'
+
+type Run = (call: AgentToolCall, signal?: AbortSignal) => ToolExecution | Promise<ToolExecution>
+
+function editor(run?: Run) {
+  const ran: string[] = []
+  let snapshot = 0
+  const port: MindEditorPort<number> = {
+    skill: {
+      id: 'test',
+      systemPrompt: 'unused by the server',
+      tools: [
+        { name: 'read_doc', description: 'Read', inputSchema: { type: 'object' } },
+        {
+          name: 'set_title',
+          description: 'Rename',
+          inputSchema: {
+            type: 'object',
+            properties: { title: { type: 'string' } },
+            required: ['title'],
+          },
+        },
+      ],
+      buildContext: () => 'OUTLINE password="hunter22x"',
+      executeTool: (call, signal) => {
+        ran.push(call.name)
+        return (
+          run?.(call, signal) ?? {
+            output: `${call.name} ok`,
+            summary: call.name,
+            mutated: call.name === 'set_title',
+          }
+        )
+      },
+    },
+    captureSnapshot: () => ++snapshot,
+  }
+  return { port, ran }
+}
+
+function harness(server: FakeMindServer, run?: Run, events: MindTurnEvents<number> = {}) {
+  const e = editor(run)
+  const log: string[] = []
+  const spies = {
+    onRunStart: vi.fn(() => void log.push('start')),
+    onText: vi.fn(),
+    onTurnReset: vi.fn(),
+    onToolStart: vi.fn((c: AgentToolCall) => void log.push(`tool:${c.name}`)),
+    onToolExecuted: vi.fn(),
+    onTurnEnd: vi.fn(() => void log.push('turnEnd')),
+    onMessage: vi.fn(),
+    onMoved: vi.fn(),
+    onUsage: vi.fn(),
+    onRunEnd: vi.fn((_id: string, end: { outcome: string }) => void log.push(`end:${end.outcome}`)),
+    onDone: vi.fn(() => void log.push('done')),
+    onError: vi.fn(),
+  }
+  let key = 0
+  const turn = new MindTurn<number>({
+    routes: server,
+    editor: e.port,
+    events: { ...spies, ...events },
+    locale: () => 'vi',
+    newKey: () => `key-${++key}`,
+  })
+  return { turn, spies, log, ran: e.ran }
+}
+
+const answered = (text: string) => [{ frames: [runFrame(1), delta(2, text), done(3, text)] }]
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.useRealTimers())
+
+describe('mind turn', () => {
+  it('runs editor tools in order', async () => {
+    const server = new FakeMindServer(
+      [
+        {
+          frames: [
+            runFrame(1),
+            delta(2, 'Để mình đổi tên.'),
+            clientTools(3, 1, [
+              { id: 'a', name: 'read_doc' },
+              { id: 'b', name: 'set_title', input: { title: 'Quý 4' } },
+            ]),
+          ],
+        },
+      ],
+      answered('Đã đổi tên.'),
+    )
+    const h = harness(server)
+    await h.turn.send('Đổi tên tài liệu')
+
+    expect(h.ran).toEqual(['read_doc', 'set_title'])
+    expect(server.starts[0]).toMatchObject({
+      request_key: 'key-2',
+      question: 'Đổi tên tài liệu',
+      run_pending: false,
+      context: 'OUTLINE password="[REDACTED_SECURE_TOKEN]"',
+      place_epoch: 0,
+      locale: 'vi',
+    })
+    expect(server.starts[0]!.place_key).toBe(h.turn.placeKey)
+    expect(server.starts[0]!.tools.map((t) => t.function.name)).toEqual(['read_doc', 'set_title'])
+    expect(server.sent).toEqual([
+      {
+        turnId: 'T1',
+        step: 1,
+        results: [
+          { tool_call_id: 'a', content: 'read_doc ok' },
+          { tool_call_id: 'b', content: 'set_title ok' },
+        ],
+      },
+    ])
+    expect(server.follows.map((f) => f.segment)).toEqual([0, 1])
+    expect(h.log).toEqual([
+      'start',
+      'tool:read_doc',
+      'tool:set_title',
+      'turnEnd',
+      'end:done',
+      'done',
+    ])
+    // the snapshot goes with the first tool that changed the file, and only with it
+    const snapshots = h.spies.onToolExecuted.mock.calls.map(([e]) => e.snapshotBefore)
+    expect(snapshots).toEqual([undefined, 2])
+    expect(h.spies.onRunEnd).toHaveBeenCalledWith(expect.any(String), {
+      mutated: true,
+      outcome: 'done',
+    })
+    expect(h.spies.onDone).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'Đã đổi tên.', cancelled: false }),
+    )
+    expect(h.spies.onUsage).toHaveBeenCalledWith({ inputTokens: 12, outputTokens: 3 })
+    expect(h.turn.running).toBe(false)
+    expect(h.turn.epoch).toBe(1)
+  })
+
+  it('sends the same results after a network loss', async () => {
+    const server = new FakeMindServer(
+      [{ frames: [clientTools(1, 1, [{ id: 'a', name: 'read_doc' }])] }],
+      answered('Xong'),
+    )
+    server.lose.start = 1
+    server.lose.results = 2
+    const h = harness(server)
+    const run = h.turn.send('Đọc giúp mình')
+    await vi.advanceTimersByTimeAsync(10_000)
+    await run
+
+    expect(h.ran).toEqual(['read_doc'])
+    expect(server.starts.map((s) => s.request_key)).toEqual(['key-2', 'key-2'])
+    expect(server.sent).toHaveLength(3)
+    expect(server.sent[1]).toEqual(server.sent[0])
+    expect(server.sent[2]).toEqual(server.sent[0])
+    expect(h.spies.onDone).toHaveBeenCalledOnce()
+    expect(h.spies.onError).not.toHaveBeenCalled()
+  })
+
+  it('stops a tool when the chat moved', async () => {
+    const server = new FakeMindServer([
+      {
+        frames: [
+          clientTools(1, 1, [
+            { id: 'a', name: 'set_title', input: { title: 'x' } },
+            { id: 'b', name: 'read_doc' },
+          ]),
+        ],
+      },
+    ])
+    let signal: AbortSignal | undefined
+    const h = harness(server, (_call, s) => {
+      signal = s
+      return new Promise<ToolExecution>(() => {})
+    })
+    const run = h.turn.send('Đổi tên')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(signal?.aborted).toBe(false)
+    server.refuse.beat = 'mind_moved'
+    await vi.advanceTimersByTimeAsync(20_000)
+    await run
+
+    expect(signal?.aborted).toBe(true)
+    expect(h.ran).toEqual(['set_title'])
+    expect(server.sent).toEqual([])
+    expect(server.stops).toEqual([])
+    expect(h.spies.onMoved).toHaveBeenCalledOnce()
+    expect(h.spies.onError).not.toHaveBeenCalled()
+    // the cut-off tool may have changed the file
+    expect(h.spies.onRunEnd).toHaveBeenCalledWith(expect.any(String), {
+      mutated: true,
+      outcome: 'aborted',
+    })
+    // a panel that lost the chat stops saying it is there
+    const beats = server.beats.length
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(server.beats).toHaveLength(beats)
+  })
+
+  it('learns the chat moved from the route that refuses it', async () => {
+    const server = new FakeMindServer([
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'read_doc' }])] },
+    ])
+    server.refuse.results = 'mind_moved'
+    const h = harness(server)
+    await h.turn.send('Đọc')
+
+    expect(h.spies.onMoved).toHaveBeenCalledOnce()
+    expect(h.spies.onError).not.toHaveBeenCalled()
+    expect(h.turn.running).toBe(false)
+  })
+
+  it('never runs a tool the server did not name', async () => {
+    const server = new FakeMindServer(
+      [
+        {
+          frames: [
+            delta(1, 'set_title {"title":"x"}'),
+            clientTools(2, 1, [
+              { id: 'a', name: 'delete_everything' },
+              { id: 'b', name: 'set_title', input: { title: 'y' }, needs_person: true },
+              { id: 'c', name: 'read_doc' },
+            ]),
+          ],
+        },
+      ],
+      answered('Xong'),
+    )
+    const h = harness(server)
+    await h.turn.send('Làm đi')
+
+    // not the one in the text, not one the editor does not have, not one that waits for the person
+    expect(h.ran).toEqual(['read_doc'])
+    const results = server.sent[0]!.results
+    expect(results.map((r) => r.tool_call_id)).toEqual(['a', 'b', 'c'])
+    expect(results[0]!.content).toMatch(/^Error: /)
+    expect(results[1]!.content).toMatch(/^Error: .*approval/)
+  })
+
+  it('does not run a call whose arguments do not fit the tool', async () => {
+    const server = new FakeMindServer(
+      [
+        {
+          frames: [
+            clientTools(1, 1, [
+              { id: 'a', name: 'set_title', input: {} },
+              { id: 'b', name: 'set_title', input: 'title=x' },
+            ]),
+          ],
+        },
+      ],
+      answered('Xong'),
+    )
+    const h = harness(server)
+    await h.turn.send('Đổi tên')
+
+    expect(h.ran).toEqual([])
+    expect(server.sent[0]!.results.map((r) => r.content.startsWith('Error: '))).toEqual([
+      true,
+      true,
+    ])
+  })
+
+  it('reports a tool that throws as its result', async () => {
+    const server = new FakeMindServer(
+      [{ frames: [clientTools(1, 1, [{ id: 'a', name: 'read_doc' }])] }],
+      answered('Xong'),
+    )
+    const h = harness(server, () => {
+      throw new Error('sheet is gone')
+    })
+    await h.turn.send('Đọc')
+
+    expect(server.sent[0]!.results[0]!.content).toBe('Error: sheet is gone')
+    expect(h.spies.onDone).toHaveBeenCalledOnce()
+  })
+
+  it('keeps results inside the limits the server takes', async () => {
+    const calls = Array.from({ length: 6 }, (_, i) => ({ id: `c${i}`, name: 'read_doc' }))
+    const server = new FakeMindServer([{ frames: [clientTools(1, 1, calls)] }], answered('Xong'))
+    const h = harness(server, () => ({ output: 'ệ'.repeat(40_000), summary: 'read' }))
+    await h.turn.send('Đọc')
+
+    const sizes = server.sent[0]!.results.map((r) => new TextEncoder().encode(r.content).length)
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(64 * 1024)
+    expect(sizes.reduce((a, b) => a + b)).toBeLessThanOrEqual(256 * 1024)
+    for (const r of server.sent[0]!.results) {
+      expect(r.content).not.toContain('\uFFFD')
+      expect(r.content).toContain('[clipped')
+    }
+  })
+
+  it('picks a dropped stream up where it was', async () => {
+    const server = new FakeMindServer([
+      { frames: [runFrame(1), delta(2, 'Chào ')], then: 'lost' },
+      { frames: [runFrame(1), delta(2, 'Chào '), delta(3, 'bạn'), done(4, 'Chào bạn')] },
+    ])
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    await vi.advanceTimersByTimeAsync(2_000)
+    await run
+
+    expect(server.follows).toEqual([
+      { segment: 0, after: 0 },
+      { segment: 0, after: 2 },
+    ])
+    expect(h.spies.onText.mock.calls.map(([t]) => t)).toEqual(['Chào ', 'Chào bạn'])
+    expect(h.spies.onTurnReset).not.toHaveBeenCalled()
+  })
+
+  it('drops the draft when the server starts the segment again', async () => {
+    const restart = 2 ** 32
+    const server = new FakeMindServer([
+      { frames: [runFrame(1), delta(2, 'Chào ')], then: 'lost' },
+      {
+        frames: [
+          runFrame(restart + 1),
+          delta(restart + 2, 'Xin chào'),
+          done(restart + 3, 'Xin chào'),
+        ],
+      },
+    ])
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    await vi.advanceTimersByTimeAsync(2_000)
+    await run
+
+    expect(h.spies.onTurnReset).toHaveBeenCalledOnce()
+    expect(h.spies.onText.mock.calls.map(([t]) => t)).toEqual(['Chào ', '', 'Xin chào'])
+  })
+
+  it('follows again a stream that has gone silent', async () => {
+    const server = new FakeMindServer([
+      { frames: [runFrame(1)], then: 'hang' },
+      { frames: [done(2, 'Xong')] },
+    ])
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    await vi.advanceTimersByTimeAsync(61_000)
+    await run
+
+    expect(server.follows).toHaveLength(2)
+    expect(h.spies.onDone).toHaveBeenCalledOnce()
+  })
+
+  it('gives up when the turn cannot be reached', async () => {
+    const server = new FakeMindServer()
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    await run
+
+    expect(h.spies.onError).toHaveBeenCalledWith('connection_lost', 'connection_lost')
+    expect(h.spies.onRunEnd).toHaveBeenCalledWith(expect.any(String), {
+      mutated: false,
+      outcome: 'error',
+    })
+    expect(server.follows.length).toBeGreaterThan(3)
+  })
+
+  it('stops the turn on the server and runs nothing more', async () => {
+    const server = new FakeMindServer([
+      {
+        frames: [
+          clientTools(1, 1, [
+            { id: 'a', name: 'set_title', input: { title: 'x' } },
+            { id: 'b', name: 'read_doc' },
+          ]),
+        ],
+      },
+    ])
+    server.lose.stop = 1
+    const h = harness(server, () => new Promise<ToolExecution>(() => {}))
+    const run = h.turn.send('Đổi tên')
+    await vi.advanceTimersByTimeAsync(0)
+    h.turn.stop()
+    expect(h.turn.running).toBe(false)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await run
+
+    expect(server.stops).toEqual(['T1', 'T1'])
+    expect(server.sent).toEqual([])
+    expect(h.ran).toEqual(['set_title'])
+    expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ cancelled: true }))
+    expect(h.spies.onRunEnd).toHaveBeenCalledWith(expect.any(String), {
+      mutated: true,
+      outcome: 'aborted',
+    })
+  })
+
+  it('stops a turn the server had not named yet', async () => {
+    const server = new FakeMindServer(answered('muộn'))
+    let release = () => {}
+    server.holdStart = new Promise<void>((resolve) => (release = resolve))
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    h.turn.stop()
+    release()
+    await run
+
+    expect(server.stops).toEqual(['T1'])
+    expect(server.follows).toEqual([])
+    expect(h.spies.onText).not.toHaveBeenCalled()
+    expect(h.spies.onDone).toHaveBeenCalledOnce()
+  })
+
+  it('tells the panel why the server refused', async () => {
+    const server = new FakeMindServer()
+    server.refuse.start = 'mind_busy'
+    const h = harness(server)
+    await h.turn.send('hello')
+
+    expect(h.spies.onError).toHaveBeenCalledWith('mind_busy', 'mind_busy')
+    expect(server.starts).toHaveLength(1)
+    expect(h.turn.running).toBe(false)
+  })
+
+  it('ends on the error the stream carries', async () => {
+    const server = new FakeMindServer([
+      { frames: [frame(1, 'error', { code: 'ai_provider_error' })] },
+    ])
+    const h = harness(server)
+    await h.turn.send('hello')
+
+    expect(h.spies.onError).toHaveBeenCalledWith('ai_provider_error', 'ai_provider_error')
+    expect(h.spies.onDone).not.toHaveBeenCalled()
+  })
+
+  it('refuses a step it cannot read instead of guessing', async () => {
+    const server = new FakeMindServer([
+      { frames: [frame(1, 'title', {}), frame(2, 'client_tools', { step: 1, calls: [{}] })] },
+    ])
+    const h = harness(server)
+    await h.turn.send('hello')
+
+    expect(h.ran).toEqual([])
+    expect(h.spies.onError).toHaveBeenCalledWith('bad_response', 'bad_response')
+  })
+
+  it('refuses a question over the server cap before sending it', async () => {
+    const server = new FakeMindServer()
+    const h = harness(server)
+    await h.turn.send('a'.repeat(8001))
+
+    expect(server.starts).toEqual([])
+    expect(h.spies.onError).toHaveBeenCalledWith('question_too_long', 'question_too_long')
+  })
+
+  it('keeps the request key a queued message was given', async () => {
+    const server = new FakeMindServer(answered('ok'))
+    const h = harness(server)
+    await h.turn.send('hello', { requestKey: 'queued-1' })
+
+    expect(server.starts[0]!.request_key).toBe('queued-1')
+  })
+
+  it('runs the job waiting on the file without a typed question', async () => {
+    const server = new FakeMindServer(answered('ok'))
+    const h = harness(server)
+    await h.turn.runPending()
+
+    expect(server.starts[0]).toMatchObject({ question: '', run_pending: true })
+  })
+
+  it('says it is there while it holds the chat, and stops when released', async () => {
+    const server = new FakeMindServer()
+    const h = harness(server)
+    h.turn.hold(4)
+    await vi.advanceTimersByTimeAsync(41_000)
+    h.turn.release()
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(server.beats).toEqual([
+      { placeKey: h.turn.placeKey, epoch: 4 },
+      { placeKey: h.turn.placeKey, epoch: 4 },
+    ])
+  })
+})
+
+describe('mind path', () => {
+  it('falls back to the old path only for the desktop app', () => {
+    expect(mindPath('web', true)).toBe('mind')
+    expect(mindPath('app', true)).toBe('mind')
+    expect(mindPath('app', false)).toBe('legacy')
+    expect(mindPath('web', false)).toBe('update-server')
+  })
+})

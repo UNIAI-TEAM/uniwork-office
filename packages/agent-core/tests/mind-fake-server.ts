@@ -1,0 +1,102 @@
+import { MindRouteError, type MindRoutes } from '../src/mind-port'
+import type {
+  MindFrame,
+  MindToolResult,
+  MindTurnStartRequest,
+  MindTurnStarted,
+} from '../src/mind-types'
+
+export const frame = (id: number, event: string, data: unknown): MindFrame => ({ id, event, data })
+
+export const runFrame = (id: number) =>
+  frame(id, 'run', { run_id: `run-${id}`, conversation_id: 'C1' })
+export const delta = (id: number, text: string) => frame(id, 'delta', { text })
+export const done = (id: number, content: string, notice?: string) =>
+  frame(id, 'done', {
+    message: { id: 'M1', role: 'assistant', content, ...(notice ? { notice } : {}) },
+    usage: { input_tokens: 12, output_tokens: 3 },
+  })
+export const clientTools = (
+  id: number,
+  step: number,
+  calls: Array<{ id: string; name: string; input?: unknown; needs_person?: boolean }>,
+) =>
+  frame(id, 'client_tools', {
+    step,
+    calls: calls.map((c) => ({ input: {}, needs_person: false, ...c })),
+  })
+
+/** One follow of a segment: its frames, then how the stream ends. */
+export interface Follow {
+  frames: MindFrame[]
+  /** 'close' (default): the server closes; 'lost': the network drops; 'hang': silent until aborted */
+  then?: 'close' | 'lost' | 'hang'
+}
+
+/** The document Mind's routes, scripted: what the server was sent is kept to assert on. */
+export class FakeMindServer implements MindRoutes {
+  starts: MindTurnStartRequest[] = []
+  sent: Array<{ turnId: string; step: number; results: MindToolResult[] }> = []
+  stops: string[] = []
+  beats: Array<{ placeKey: string; epoch: number }> = []
+  follows: Array<{ segment: number; after: number }> = []
+  /** segments[n] is what the successive follows of segment n answer */
+  segments: Follow[][]
+  /** network failures left to give before the route answers */
+  lose = { start: 0, results: 0, stop: 0 }
+  refuse: { start?: string; results?: string; beat?: string } = {}
+  /** set to hold the start response back until it is called */
+  holdStart: Promise<void> | undefined
+
+  constructor(...segments: Follow[][]) {
+    this.segments = segments
+  }
+
+  private drop(route: keyof FakeMindServer['lose']): void {
+    if (this.lose[route] <= 0) return
+    this.lose[route]--
+    throw new TypeError('fetch failed')
+  }
+
+  async start(request: MindTurnStartRequest): Promise<MindTurnStarted> {
+    this.starts.push(request)
+    await this.holdStart
+    this.drop('start')
+    if (this.refuse.start) throw new MindRouteError(this.refuse.start)
+    return { turn_id: 'T1', conversation_id: 'C1', epoch: request.place_epoch || 1, segment: 0 }
+  }
+
+  async *events(
+    _turnId: string,
+    segment: number,
+    after: number,
+    signal: AbortSignal,
+  ): AsyncIterable<MindFrame> {
+    this.follows.push({ segment, after })
+    const follow = this.segments[segment]?.shift() ?? { frames: [] }
+    for (const f of follow.frames) if (f.id > after) yield f
+    if (follow.then === 'lost') throw new TypeError('network error')
+    if (follow.then === 'hang') {
+      await new Promise<never>((_, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+      })
+    }
+  }
+
+  async results(turnId: string, step: number, results: MindToolResult[]): Promise<MindTurnStarted> {
+    this.sent.push({ turnId, step, results })
+    this.drop('results')
+    if (this.refuse.results) throw new MindRouteError(this.refuse.results)
+    return { turn_id: turnId, conversation_id: 'C1', epoch: 1, segment: step }
+  }
+
+  async stop(turnId: string): Promise<void> {
+    this.stops.push(turnId)
+    this.drop('stop')
+  }
+
+  async beat(placeKey: string, epoch: number): Promise<void> {
+    this.beats.push({ placeKey, epoch })
+    if (this.refuse.beat) throw new MindRouteError(this.refuse.beat)
+  }
+}

@@ -1,0 +1,50 @@
+/** What the document Mind needs from its host: the routes, and the editor. */
+import type { AgentSkill } from './skill'
+import type { MindFrame, MindToolResult, MindTurnStartRequest, MindTurnStarted } from './mind-types'
+
+/**
+ * A refusal the server answered with its code (mind_busy, mind_moved, …). The
+ * controller ends the turn on it. Anything else a route throws is a lost
+ * connection and is sent again.
+ */
+export class MindRouteError extends Error {
+  constructor(readonly code: string) {
+    super(code)
+    this.name = 'MindRouteError'
+  }
+}
+
+/** One document's turn routes; the host knows the address and the credential. */
+export interface MindRoutes {
+  start(request: MindTurnStartRequest): Promise<MindTurnStarted>
+  /**
+   * The segment's events past `after`, until the server closes the stream.
+   * Keepalives are not events: a stream that yields nothing is followed again.
+   */
+  events(
+    turnId: string,
+    segment: number,
+    after: number,
+    signal: AbortSignal,
+  ): AsyncIterable<MindFrame>
+  results(turnId: string, step: number, results: MindToolResult[]): Promise<MindTurnStarted>
+  stop(turnId: string): Promise<void>
+  /** the panel is still there; refuses `mind_moved` once the chat is elsewhere */
+  beat(placeKey: string, epoch: number): Promise<void>
+}
+
+/** The editor's part of a turn: its tools, what it shows, and its undo point. */
+export interface MindEditorPort<TSnapshot = unknown> {
+  skill: AgentSkill
+  /** captured before the first tool of a turn that changes the file */
+  captureSnapshot?(): TSnapshot
+}
+
+/** `legacy`: the editor's own AI loop; `update-server`: this server cannot run the document Mind. */
+export type MindPath = 'mind' | 'legacy' | 'update-server'
+
+/** Which chat an editor runs. Only an installed app still has the old one to fall back to. */
+export function mindPath(surface: 'web' | 'app', serverHasDocumentMind: boolean): MindPath {
+  if (serverHasDocumentMind) return 'mind'
+  return surface === 'app' ? 'legacy' : 'update-server'
+}
