@@ -444,8 +444,9 @@ export async function convertOdtToDocx(odt: Uint8Array): Promise<OdtToDocxResult
         : {}),
     }),
   )
-  const header = headerFooterPart(pack.stylesRoots, 'style:header', ctx)
-  const footer = headerFooterPart(pack.stylesRoots, 'style:footer', ctx)
+  const opening = openingMasterPage(nodeChildren(body), styles)
+  const header = headerFooterPart(pack.stylesRoots, 'style:header', ctx, opening)
+  const footer = headerFooterPart(pack.stylesRoots, 'style:footer', ctx, opening)
   const docx = await saveDocx(parsed, blocks, {
     ...(section ? { section } : {}),
     ...(numbering.length > 0 ? { numbering: { newDefs: numbering } } : {}),
@@ -455,9 +456,27 @@ export async function convertOdtToDocx(odt: Uint8Array): Promise<OdtToDocxResult
   return { docx, blocks: blocks.length, dropped: drops.list() }
 }
 
+/** the page style the body's first paragraph or table asks for, if it asks */
+function openingMasterPage(nodes: XNode[], styles: OdfStyles): string | undefined {
+  // null: no block in these nodes; drawings and deleted text do not open the body
+  const find = (children: XNode[]): { master: string | undefined } | null => {
+    for (const { name, node } of elements(children)) {
+      if (name === 'text:p' || name === 'text:h')
+        return { master: styles.masterPageName(attr(node, 'text:style-name'), 'paragraph') }
+      if (name === 'table:table')
+        return { master: styles.masterPageName(attr(node, 'table:style-name'), 'table') }
+      if (name.startsWith('draw:') || name === 'text:tracked-changes') continue
+      const inner = find(nodeChildren(node))
+      if (inner) return inner
+    }
+    return null
+  }
+  return find(nodes)?.master
+}
+
 /**
- * The running header or footer of the first master page (the page style the
- * body opens on) as the engine's default part: its paragraphs with their
+ * The running header or footer of the master page the body opens on (the first
+ * one unless its first block names another) as the engine's default part: its paragraphs with their
  * styles' formatting, page number and count as live fields. Absent, hidden
  * (`style:display="false"`) or empty: none.
  */
@@ -465,17 +484,18 @@ function headerFooterPart(
   stylesRoots: XNode[] | null,
   partName: 'style:header' | 'style:footer',
   ctx: WalkContext,
+  masterName: string | undefined,
 ): HeaderFooter | undefined {
-  let master: XNode | null = null
+  const masters: XNode[] = []
   const find = (node: XNode): void => {
-    if (master) return
     if (nodeName(node) === 'style:master-page') {
-      master = node
+      masters.push(node)
       return
     }
     for (const child of nodeChildren(node)) find(child)
   }
   for (const root of stylesRoots ?? []) find(root)
+  const master = masters.find((node) => attr(node, 'style:name') === masterName) ?? masters[0]
   if (!master) return undefined
   const part = nodeChildren(master).find((child) => nodeName(child) === partName)
   if (!part || attr(part, 'style:display') === 'false') return undefined

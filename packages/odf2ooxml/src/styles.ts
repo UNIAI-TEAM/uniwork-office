@@ -117,6 +117,8 @@ interface StyleDef extends StyleProps {
   family: string
   fontSizePercent?: number
   parent?: string
+  /** the page style a paragraph or table of this style starts on */
+  masterPage?: string
 }
 
 export class OdfStyles {
@@ -172,6 +174,7 @@ export class OdfStyles {
     if (!name || !family) return
     const key = `${family}:${name}`
     const def: StyleDef = { family, parent: attr(node, 'style:parent-style-name') }
+    def.masterPage = attr(node, 'style:master-page-name') || undefined
     this.defs.set(key, def)
     if (common) this.common.set(key, def)
     if (family === 'table-column') {
@@ -214,6 +217,18 @@ export class OdfStyles {
       const percent = size && /^(\d+(?:\.\d+)?)%$/.exec(size.trim())
       if (percent) def.fontSizePercent = Number(percent[1])
     }
+  }
+
+  /** the page style this style, or one it inherits from, asks for */
+  masterPageName(name: string | undefined, family: string): string | undefined {
+    const seen = new Set<StyleDef>()
+    let def = name ? this.defs.get(`${family}:${name}`) : undefined
+    while (def && !seen.has(def)) {
+      if (def.masterPage) return def.masterPage
+      seen.add(def)
+      def = def.parent ? this.defs.get(`${family}:${def.parent}`) : undefined
+    }
+    return undefined
   }
 
   columnWidthEmu(name: string | undefined): number | null {

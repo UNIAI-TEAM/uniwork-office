@@ -13,7 +13,7 @@ const NS =
 
 async function convert(
   body: string,
-  options: { automatic?: string; named?: string; master?: string } = {},
+  options: { automatic?: string; named?: string; master?: string; masters?: string } = {},
 ): Promise<JSZip> {
   const zip = new JSZip()
   zip.file(
@@ -24,7 +24,7 @@ async function convert(
   zip.file(
     'styles.xml',
     `<office:document-styles ${NS}><office:styles>${options.named ?? ''}</office:styles>` +
-      `<office:master-styles><style:master-page style:name="Standard">${options.master ?? ''}</style:master-page></office:master-styles>` +
+      `<office:master-styles><style:master-page style:name="Standard">${options.master ?? ''}</style:master-page>${options.masters ?? ''}</office:master-styles>` +
       '</office:document-styles>',
   )
   const result = await convertOdtToDocx(await zip.generateAsync({ type: 'uint8array' }))
@@ -74,6 +74,20 @@ it("carries the first page style's header and footer, with the page number as a 
   const footerXml = footer ? await part(docx, footer) : ''
   expect(footerXml).toContain('Page ')
   expect(footerXml).toMatch(/PAGE/)
+})
+
+it('takes the header of the page style the first paragraph opens on', async () => {
+  const docx = await convert('<text:p text:style-name="Opening">Body</text:p>', {
+    named:
+      '<style:style style:name="Cover" style:family="paragraph" style:master-page-name="Second"/>',
+    automatic:
+      '<style:style style:name="Opening" style:family="paragraph" style:parent-style-name="Cover"/>',
+    master: '<style:header><text:p>First style</text:p></style:header>',
+    masters:
+      '<style:master-page style:name="Second"><style:header><text:p>Second style</text:p></style:header></style:master-page>',
+  })
+  const header = Object.keys(docx.files).find((name) => /^word\/header\d*\.xml$/.test(name))
+  expect(header && (await part(docx, header))).toContain('Second style')
 })
 
 it('leaves out a header the page style hides or leaves empty', async () => {
