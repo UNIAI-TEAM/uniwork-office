@@ -456,6 +456,34 @@ describe('a kept selection', () => {
     expect(keptAiScope(editor, id)).toBeNull()
   })
 
+  it.each([
+    ['another paragraph', { from: 9, to: 16 }, 11, 13],
+    ['a letter it does not hold, in a scope around both', { from: 0, to: 16 }, 11, 13],
+    ['one of its own letters', { from: 0, to: 16 }, 4, 5],
+  ])('keeps counting what the user removed while the AI edits %s', (_what, scope, from, to) => {
+    const editor = createEditor([para('OK'), para('space'), para('Other')])
+    const { view } = editor
+    // "OK" is queued; the text between its letters is the user's own
+    const id = keepAiScope(editor, { from: 0, to: 4 })!
+    view.dispatch(editor.state.tr.insertText('PRIVATE', 2))
+    setAiScope(editor, scope)
+    view.dispatch(editor.state.tr.delete(1, 2))
+    writeInAiScope(editor, () => view.dispatch(editor.state.tr.insertText('x', from, to)))
+    const words = editor.state.doc.child(0).textContent
+    view.dispatch(editor.state.tr.delete(words.length, words.length + 1))
+    expect(keptAiScope(editor, id)).toBeNull()
+  })
+
+  it('does not take in what the AI adds beside it for another request', () => {
+    const editor = createEditor([para('One'), para('Two')])
+    const id = keepAiScope(editor, { from: 5, to: 10 })!
+    setAiScope(editor, { from: 0, to: 5 })
+    writeInAiScope(editor, () =>
+      editor.view.dispatch(editor.state.tr.insert(5, editor.schema.nodeFromJSON(para('Added')))),
+    )
+    expect(keptAiScope(editor, id)).toMatchObject({ from: 12, to: 17 })
+  })
+
   it('is gone when the user types over it, and stays when the AI rewrites it', () => {
     const editor = createEditor(CV())
     const id = keepAiScope(editor, { from: 1, to: 9 })!

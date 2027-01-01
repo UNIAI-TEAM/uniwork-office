@@ -91,22 +91,34 @@ function counted(doc: PmNode, range: AiScopeRange): AiScopeRange {
  * Where a selection is after a change; null when it is gone: the document was loaded again, or the
  * user removed more than half of what was selected, at once or bit by bit. An edit the AI makes
  * inside its own scope (`byAi`) may replace all of it, and what it adds at an edge belongs to it;
- * what the user adds at an edge does not.
+ * what the user adds at an edge does not. What the user removed stays counted through AI edits,
+ * until the AI has rewritten the whole selection.
  */
 function carry(range: AiScopeRange, tr: Transaction, byAi: boolean): AiScopeRange | null {
   if (!tr.docChanged) return range
   if (tr.getMeta(PERM_REGIONS_LOAD)) return null
   let { from, to } = range
-  const size = range.size ?? contentSize(tr.before, from, to)
+  let size = range.size ?? contentSize(tr.before, from, to)
   let left = range.left ?? size
   let gone = false
   tr.mapping.maps.forEach((map, i) => {
-    map.forEach((start, end) => {
+    const before = tr.docs[i]!
+    const after = tr.docs[i + 1] ?? tr.doc
+    map.forEach((start, end, newStart, newEnd) => {
+      const cut = contentSize(before, Math.max(start, from), Math.min(end, to))
       if (byAi) {
+        if (start > to || end < from) return
         if (start <= from && end >= to && (start < from || end > to)) gone = true
+        const added = contentSize(after, newStart, newEnd)
+        if (cut === contentSize(before, from, to)) size = left = added
+        else {
+          const removedByUser = size - left
+          size = Math.max(0, size - cut) + added
+          left = size - removedByUser
+        }
         return
       }
-      left -= contentSize(tr.docs[i]!, Math.max(start, from), Math.min(end, to))
+      left -= cut
       // nothing was in it: whatever comes in is not what was selected
       if (size === 0 && start < to && end > from) gone = true
     })
@@ -114,8 +126,7 @@ function carry(range: AiScopeRange, tr: Transaction, byAi: boolean): AiScopeRang
     to = Math.max(from, map.map(to, byAi ? 1 : -1))
   })
   if (gone || (!byAi && left * 2 < size)) return null
-  const next = { ...range, from, to, size, left }
-  return byAi ? counted(tr.doc, next) : next
+  return { ...range, from, to, size, left }
 }
 
 export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorage>({
@@ -138,14 +149,16 @@ export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorag
         // the range follows every change that went through, the user's included
         appendTransaction: (trs) => {
           for (const tr of trs) {
+            const active = storage.range
             for (const [id, range] of storage.kept) {
-              const next = carry(range, tr, storage.enforcing)
+              // an AI edit stays in the scope of its run: beside it, a queued selection takes in nothing
+              const shared = !!active && active.from < range.to && active.to > range.from
+              const next = carry(range, tr, storage.enforcing && shared)
               if (next && next.from < next.to) storage.kept.set(id, next)
               else storage.kept.delete(id)
             }
-            const range = storage.range
-            if (range && !range.lost)
-              storage.range = carry(range, tr, storage.enforcing) ?? { ...range, lost: true }
+            if (active && !active.lost)
+              storage.range = carry(active, tr, storage.enforcing) ?? { ...active, lost: true }
           }
           return null
         },
