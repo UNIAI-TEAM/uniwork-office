@@ -321,6 +321,8 @@ import {
   setPdfRenamedHook,
   setPdfRedactionSavedHook,
   setPdfSaveAsInFlight,
+  setPdfSaveAsRequestedHook,
+  pdfCarriesOldVersions,
 } from '../../../pdf/src/main/pdf-main'
 import { PDF_CHANNELS, type PdfConvertFormat } from '../../../pdf/src/shared/ipc'
 import { pdfTextExportStrings } from '../../../pdf/src/renderer/i18n/strings-text-export'
@@ -4671,6 +4673,12 @@ function createShellWindow(): void {
     applyPendingProject(wc.id, applyPendingDir(wc.id, path))
   })
   // pdf content-derived auto-rename: the file moved on disk, follow it everywhere
+  // the Save the reader pressed was refused by the file or its folder: the tab they are
+  // looking at goes on to Save As. A tab left since then does not
+  setPdfSaveAsRequestedHook((wc) => {
+    const tab = activePdfTarget()
+    if (tab?.webContents === wc) void savePdfAs(tab)
+  })
   setPdfRenamedHook((wc, oldPath, newPath) => {
     manager.setTabFileFor(wc.id, newPath)
     detachedSetFileFor(wc.id, newPath)
@@ -7719,9 +7727,10 @@ async function savePdfAs(tab = activePdfTarget()): Promise<void> {
     })
     const target = pdfSaveAsTarget(picked, tab.filePath)
     if (!target) return
-    if (pdfIsDirty(tab.webContents.id)) {
+    if (pdfIsDirty(tab.webContents.id) || pdfCarriesOldVersions(tab.filePath)) {
       // Renderer applies its pending edits onto the source bytes; the pdf main
-      // process writes the result to the picked path only
+      // process writes the result to the picked path only, without the versions
+      // that earlier saves replaced
       if (!(await requestPdfSaveAs(tab.webContents, target))) return
     } else {
       // No pending edits → a byte-identical copy
