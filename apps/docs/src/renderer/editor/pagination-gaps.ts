@@ -352,8 +352,12 @@ export function keepLayoutOnAnchorRebase(state: EditorState, tr: Transaction): v
     const b = after.child(i)
     if (a.eq(b)) continue
     if (
-      a.attrs.docxIndex === b.attrs.docxIndex ||
-      !a.hasMarkup(b.type, { ...b.attrs, docxIndex: a.attrs.docxIndex }, b.marks) ||
+      (a.attrs.docxIndex === b.attrs.docxIndex && a.attrs.docxEpoch === b.attrs.docxEpoch) ||
+      !a.hasMarkup(
+        b.type,
+        { ...b.attrs, docxIndex: a.attrs.docxIndex, docxEpoch: a.attrs.docxEpoch },
+        b.marks,
+      ) ||
       !a.content.eq(b.content)
     )
       return

@@ -140,6 +140,42 @@ export interface PmDocOptions {
   legacyTableIndent?: boolean
   /** rPrDefault size and Latin face: runs inheriting them carry neither */
   defaultRun?: RunDefaults
+  /** Optional anchor epoch stamped onto top-level anchored blocks for stale-undo detection. */
+  anchorEpoch?: number | null
+}
+
+let nextAnchorEpochSeq = 1
+const blocksAnchorEpoch = new WeakMap<Block[], number>()
+
+/** Allocate (or return) a monotonic anchor epoch for a parsed block array. */
+export function allocateAnchorEpoch(blocks: Block[]): number {
+  const existing = blocksAnchorEpoch.get(blocks)
+  if (existing !== undefined) return existing
+  const epoch = nextAnchorEpochSeq++
+  blocksAnchorEpoch.set(blocks, epoch)
+  return epoch
+}
+
+/** Tag a parsed block array with a specific anchor epoch (used when carrying an unchanged epoch across saves). */
+export function setAnchorEpoch(blocks: Block[], epoch: number): void {
+  blocksAnchorEpoch.set(blocks, epoch)
+}
+
+/** Current anchor epoch of a parsed block array, or null when unversioned. */
+export function anchorEpochOf(blocks: Block[]): number | null {
+  return blocksAnchorEpoch.get(blocks) ?? null
+}
+
+/** Return a copy of `doc` with `docxEpoch: epoch` stamped on every top-level anchored block. */
+export function stampAnchorEpoch(doc: PmNode, epoch: number): PmNode {
+  return {
+    ...doc,
+    content: (doc.content ?? []).map((node) =>
+      typeof node.attrs?.docxIndex === 'number'
+        ? { ...node, attrs: { ...node.attrs, docxEpoch: epoch } }
+        : node,
+    ),
+  }
 }
 
 export function pmDocOptions(parsed: {
@@ -252,7 +288,8 @@ export function blocksToPmDoc(
       attrs: { docxIndex: null, styleId: null, aiChanged: false },
     })
   }
-  return { type: 'doc', content }
+  const doc: PmNode = { type: 'doc', content }
+  return options.anchorEpoch != null ? stampAnchorEpoch(doc, options.anchorEpoch) : doc
 }
 
 /** Display-only: the cell-paragraph properties the table style (whole table or a
@@ -2139,7 +2176,21 @@ export function normalizeZoteroFieldParts(doc: PmNode): PmNode {
   return rebuild(doc)
 }
 
-export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): SavePlan {
+function validDocxIndex(
+  attrs: Record<string, unknown> | undefined,
+  expectedEpoch: number | null,
+): number | null {
+  const idx = attrs?.docxIndex
+  if (typeof idx !== 'number') return null
+  if (expectedEpoch !== null && (attrs?.docxEpoch ?? null) !== expectedEpoch) return null
+  return idx
+}
+
+export function pmDocToSavePlan(
+  inputDoc: PmNode,
+  originalBlocks: Block[],
+  expectedEpoch: number | null = anchorEpochOf(originalBlocks),
+): SavePlan {
   newPictures.clear()
   newPictureSeq = 0
   newPictureTokenOf = new WeakMap()
@@ -2170,8 +2221,8 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
   const hasZOrderEdit = (nodes: PmNode[] | undefined): boolean => {
     for (const n of nodes ?? []) {
       if (n.type === 'docProtected' && n.attrs?.blockType === 'image') {
-        const idx = n.attrs.docxIndex as number | null | undefined
-        const orig = idx !== null && idx !== undefined ? originalByIndex.get(idx) : undefined
+        const idx = validDocxIndex(n.attrs, expectedEpoch)
+        const orig = idx !== null ? originalByIndex.get(idx) : undefined
         if (orig) {
           const wrap = (n.attrs.imageWrap as ImageWrap | null) ?? null
           const z = n.attrs.imageZOrder != null ? Number(n.attrs.imageZOrder) : undefined
@@ -2223,8 +2274,8 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
   const mapAnchor = (idx: number) => saveBlockIndexByDocx.set(idx, saveBlocks.length)
 
   const recordSdtEmit = (node: PmNode, sb: SaveBlock, at: number) => {
-    const idx = node.attrs?.docxIndex as number | null | undefined
-    if (idx === null || idx === undefined) return
+    const idx = validDocxIndex(node.attrs, expectedEpoch)
+    if (idx === null) return
     if (saveBlockIndexByDocx.get(idx) !== at) return
     const group = sdtGroupOf.get(idx)
     if (group === undefined) return
@@ -2254,8 +2305,8 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
   // the halves of a split paragraph share its anchor
   const docxIndexUses = new Map<number, number>()
   for (const node of doc.content ?? []) {
-    const idx = node.attrs?.docxIndex as number | null | undefined
-    if (idx !== null && idx !== undefined) docxIndexUses.set(idx, (docxIndexUses.get(idx) ?? 0) + 1)
+    const idx = validDocxIndex(node.attrs, expectedEpoch)
+    if (idx !== null) docxIndexUses.set(idx, (docxIndexUses.get(idx) ?? 0) + 1)
   }
 
   for (const node of doc.content ?? []) {
@@ -2270,19 +2321,20 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
       saveBlocks.push(revision ? { ...block, revision } : block)
     }
     if (node.type === 'docTable') {
-      const idx = node.attrs?.docxIndex as number | null
-      const original =
-        idx !== null && idx !== undefined && !usedIndexes.has(idx)
-          ? originalByIndex.get(idx)
-          : undefined
-      const model = pmTableToModel(node)
+      const idx = validDocxIndex(node.attrs, expectedEpoch)
+      const original = idx !== null && !usedIndexes.has(idx) ? originalByIndex.get(idx) : undefined
+      const tableForModel =
+        idx === null && node.attrs?.docxIndex != null
+          ? { ...node, attrs: { ...node.attrs, docxIndex: null } }
+          : node
+      const model = pmTableToModel(tableForModel)
       if (original?.type === 'table') {
         usedIndexes.add(idx!)
         mapAnchor(idx!)
         const structurallyUnchanged =
-          node.attrs?.originalStructure === tableStructureSignature(node)
+          node.attrs?.originalStructure === tableStructureSignature(tableForModel)
         const formattingUnchanged =
-          node.attrs?.originalFormatting === tableFormattingSignature(node)
+          node.attrs?.originalFormatting === tableFormattingSignature(tableForModel)
         if (
           original.blockRevision &&
           !revision &&
@@ -2317,8 +2369,8 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
       continue
     }
     if (node.type === 'docProtected') {
-      const idx = node.attrs?.docxIndex as number | null
-      if (idx !== null && idx !== undefined && originalByIndex.has(idx) && !usedIndexes.has(idx)) {
+      const idx = validDocxIndex(node.attrs, expectedEpoch)
+      if (idx !== null && originalByIndex.has(idx) && !usedIndexes.has(idx)) {
         const fromFileBlock = originalByIndex.get(idx)!
         // Apply the equation edit to the paragraph after accepting its tracked insertion.
         const editedBase =
@@ -2745,8 +2797,8 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
     }
 
     const generated = pmNodeToGeneratedBlock(node)
-    const idx = node.attrs?.docxIndex as number | null
-    const original = idx !== null && idx !== undefined ? originalByIndex.get(idx) : undefined
+    const idx = validDocxIndex(node.attrs, expectedEpoch)
+    const original = idx !== null ? originalByIndex.get(idx) : undefined
     if (
       original &&
       !usedIndexes.has(idx!) &&
