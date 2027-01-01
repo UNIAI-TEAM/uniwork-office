@@ -54,4 +54,6 @@ export const ms = {
   skillsTooLong: 'Kemahiran yang dilampirkan terlalu panjang. Buang satu dan hantar semula.',
   skillMissing: 'Kemahiran {names} tidak lagi dipasang.',
   skillUnreadable: 'Kemahiran yang dilampirkan tidak dapat dibaca. Cuba lagi.',
+  questionRefused: 'Mind tidak menerima soalan ini. Ubah atau pendekkan, kemudian hantar semula.',
+  rollBack: 'Buat asal dari sini',
 } satisfies Record<keyof typeof zh, string>

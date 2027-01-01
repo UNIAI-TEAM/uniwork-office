@@ -131,6 +131,12 @@
   text-align: end;
 }
 
+/* files held over the panel */
+.mind-doc.is-dropping {
+  outline: 2px dashed var(--mind-action);
+  outline-offset: -4px;
+}
+
 .mind-doc-head {
   position: relative;
   display: flex;
