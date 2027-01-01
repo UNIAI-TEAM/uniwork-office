@@ -3113,9 +3113,15 @@ async function archiveOriginal(filePath: string, hash: string, size: number): Pr
   // a copy larger than the whole cap would only evict every other original
   if (size > ORIGINALS_MAX_BYTES) return
   const dir = userDataPath('originals')
-  await mkdir(dir, { recursive: true })
-  const target = join(dir, `${hash}.docx`)
-  if (!existsSync(target)) await copyFile(filePath, target)
+  try {
+    await mkdir(dir, { recursive: true })
+    const target = join(dir, `${hash}.docx`)
+    if (!existsSync(target)) await copyFile(filePath, target)
+  } catch (err) {
+    // a safety copy only: a full disk or read-only profile must not fail the open
+    console.warn('[docs] original archive write failed:', err)
+    return
+  }
   void pruneOriginals(dir)
 }
 
