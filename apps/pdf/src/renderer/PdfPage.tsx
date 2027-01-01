@@ -118,6 +118,7 @@ export function PdfPage({
   visible,
   nightMode = false,
   onRenderState,
+  onSelectionLost,
 }: {
   doc: PDFDocumentProxy
   pageNo: number
@@ -128,10 +129,14 @@ export function PdfPage({
   /** When true, embedded raster images stay un-inverted in a sibling overlay canvas */
   nightMode?: boolean
   onRenderState: (doc: PDFDocumentProxy, pageNo: number, pending: boolean) => void
+  /** A redraw changed the text of a page the text selection runs through, and cleared it */
+  onSelectionLost?: () => void
 }) {
   const holderRef = useRef<HTMLDivElement>(null)
   const nightModeRef = useRef(nightMode)
   nightModeRef.current = nightMode
+  const selectionLostRef = useRef(onSelectionLost)
+  selectionLostRef.current = onSelectionLost
   const renderedRef = useRef<RenderedPageBase | null>(null)
 
   useEffect(() => {
@@ -201,6 +206,31 @@ export function PdfPage({
         releaseCanvasPixels(canvas)
         return
       }
+      const textDiv = document.createElement('div')
+      textDiv.className = 'textLayer'
+      const fillText = async () => {
+        textLayer = new TextLayer({
+          textContentSource: page.streamTextContent(),
+          container: textDiv,
+          viewport,
+        })
+        try {
+          await textLayer.render()
+        } finally {
+          textLayer = null
+        }
+      }
+      // A redraw fills its text first, so that bitmap and text change in the same step:
+      // old text over the new bitmap could be edited or marked in the wrong place, and
+      // a page without text would clear the user's selection
+      const previousText = holder.querySelector<HTMLElement>(':scope > .textLayer')
+      if (previousText) {
+        await fillText().catch(() => {})
+        if (cancelled) {
+          releaseCanvasPixels(canvas)
+          return
+        }
+      }
       const plan = opList ? planNightImageOverlay(opList) : null
       let imageCanvas: HTMLCanvasElement | null = null
       if (nightModeRef.current && plan) {
@@ -241,14 +271,11 @@ export function PdfPage({
         releaseCanvasPixels(imageCanvas)
         imageCanvas = null
       }
-      const textDiv = document.createElement('div')
-      textDiv.className = 'textLayer'
-      // The old text layer stays in place, untouched, until the new one is filled:
-      // moving or dropping it here would clear the user's text selection
-      const previousText = holder.querySelector<HTMLElement>(':scope > .textLayer')
       for (const el of [...holder.children]) if (el !== previousText) el.remove()
       if (attachOverlay && imageCanvas) holder.prepend(canvas, imageCanvas)
       else holder.prepend(canvas)
+      if (!previousText) holder.append(textDiv)
+      else if (!swapTextLayer(previousText, textDiv)) selectionLostRef.current?.()
       renderedRef.current = {
         page,
         baseCanvas: canvas,
@@ -260,20 +287,7 @@ export function PdfPage({
       // Notify after the bitmap swap, but before the browser paints. A post-save
       // reload uses this to remove the matching edit previews in the same frame.
       onRenderState(doc, pageNo, false)
-      textLayer = new TextLayer({
-        textContentSource: page.streamTextContent(),
-        container: textDiv,
-        viewport,
-      })
-      try {
-        await textLayer.render()
-      } finally {
-        textLayer = null
-        if (!cancelled) {
-          if (previousText) swapTextLayer(previousText, textDiv)
-          else holder.append(textDiv)
-        }
-      }
+      if (!previousText) await fillText()
     })().catch(() => {
       // A destroyed document can reject getPage as well as the raster/text
       // task. Only a real bitmap swap (or leaving the viewport) settles the barrier.

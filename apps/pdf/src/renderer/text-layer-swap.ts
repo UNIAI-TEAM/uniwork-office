@@ -27,23 +27,27 @@ function textPoint(layer: HTMLElement, offset: number, isStart: boolean): [Node,
  * Put `next` in the place of a page's text layer. A page is drawn again after every
  * save, and dropping the old layer would drop the text the user selected meanwhile:
  * the selection moves to the same characters of `next` when the page reads the same.
+ * When it does not, a selection that runs through the page is cleared as a whole, for it
+ * would cover words the user never selected; the result is then false.
  */
-export function swapTextLayer(previous: HTMLElement, next: HTMLElement): void {
+export function swapTextLayer(previous: HTMLElement, next: HTMLElement): boolean {
   const selection = window.getSelection()
   const { anchorNode, focusNode } = selection ?? {}
-  if (
-    !selection ||
-    selection.isCollapsed ||
-    !anchorNode ||
-    !focusNode ||
-    !(previous.contains(anchorNode) || previous.contains(focusNode)) ||
-    previous.textContent !== next.textContent
-  ) {
+  const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null
+  if (!selection || !range || range.collapsed || !anchorNode || !focusNode) {
     previous.replaceWith(next)
-    return
+    return true
+  }
+  if (range.intersectsNode(previous) && previous.textContent !== next.textContent) {
+    selection.removeAllRanges()
+    previous.replaceWith(next)
+    return false
+  }
+  if (!previous.contains(anchorNode) && !previous.contains(focusNode)) {
+    previous.replaceWith(next)
+    return true
   }
   const { anchorOffset, focusOffset } = selection
-  const range = selection.getRangeAt(0)
   const forward = range.startContainer === anchorNode && range.startOffset === anchorOffset
   // An endpoint on another page stays where it is
   const moved = (node: Node, offset: number, isStart: boolean): (() => [Node, number]) => {
@@ -55,4 +59,5 @@ export function swapTextLayer(previous: HTMLElement, next: HTMLElement): void {
   const focus = moved(focusNode, focusOffset, !forward)
   previous.replaceWith(next)
   selection.setBaseAndExtent(...anchor(), ...focus())
+  return true
 }

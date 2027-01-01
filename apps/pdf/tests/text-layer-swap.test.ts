@@ -65,9 +65,30 @@ it('does not select other words when the text of the page changed', () => {
   const old = page('The quick brown fox')
   selection().setBaseAndExtent(run(old, 0), 4, run(old, 0), 9)
   const next = layer('A slow brown fox')
-  swapTextLayer(old, next)
+  expect(swapTextLayer(old, next)).toBe(false)
   expect(next.isConnected).toBe(true)
   expect(selection().toString()).toBe('')
+})
+
+it.each([0, 1, 2])('clears a selection over three pages when page %i changed', (changed) => {
+  for (const backward of [false, true]) {
+    document.body.replaceChildren()
+    const pages = ['page one', 'page two', 'page three'].map((text) => page(text))
+    const ends = [run(pages[0]!, 0), 5, run(pages[2]!, 0), 4] as const
+    if (backward) selection().setBaseAndExtent(ends[2], ends[3], ends[0], ends[1])
+    else selection().setBaseAndExtent(...ends)
+    expect(swapTextLayer(pages[changed]!, layer('other words'))).toBe(false)
+    expect(selection().toString()).toBe('')
+  }
+})
+
+it('keeps a selection over three pages while each of them is drawn again', () => {
+  const pages = ['page one', 'page two', 'page three'].map((text) => page(text))
+  selection().setBaseAndExtent(run(pages[2]!, 0), 4, run(pages[0]!, 0), 5)
+  const before = selection().toString()
+  for (const [i, text] of ['page one', 'page two', 'page three'].entries())
+    expect(swapTextLayer(pages[i]!, layer(text))).toBe(true)
+  expect(selection().toString()).toBe(before)
 })
 
 it('leaves a selection elsewhere alone', () => {
