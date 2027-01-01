@@ -90,6 +90,7 @@ import {
   observeStandaloneUserFiles,
   isHiddenExport,
   setHiddenExport,
+  paintThemeSurfaceWhileLoading,
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
@@ -2163,6 +2164,7 @@ export function createSheetsView(
       backgroundThrottling: false,
     },
   })
+  paintThemeSurfaceWhileLoading(view)
   registerSheetsIpc()
   if (options.includeAiHandlers ?? true) registerSheetsAiIpc()
   registerSheetsSession(view.webContents, client)

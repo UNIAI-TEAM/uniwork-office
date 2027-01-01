@@ -38,6 +38,7 @@ import {
   installRendererProtocol,
   registerRendererScheme,
   rendererUrl,
+  paintThemeSurfaceWhileLoading,
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
@@ -2739,6 +2740,7 @@ export function createPdfView(openPath?: string | null): WebContentsView {
       sandbox: true,
     },
   })
+  paintThemeSurfaceWhileLoading(view)
   grantAndTrack(view.webContents, openPath)
   void view.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'pdf'))
   return view

@@ -14,3 +14,6 @@ One line per file: what the port does to it, and what was kept (ours, theirs, or
 - `apps/sheets/src/main/sheets-main.ts` (S11): the same forced call removed from the standalone start.
 - `apps/shell/src/main/renderer-watchdog.ts` (S13): both merged. Upstream's macOS footprint and the six-button cap went into our watchdog; our pid+creationTime keys, numbered/foldered document labels and detached-window handling are kept.
 - `apps/shell/src/main/renderer-gone.ts` and its wiring in `index.ts` (S12): both merged. The task-limit wording and default button are upstream's; our reopen target (`reopenPathFor`), Retry and "recorded" lines are kept (no Retry line under a task limit).
+- `apps/{docs,html,markdown,pdf,sheets,slides}/src/main/*-main.ts` (S20): one `paintThemeSurfaceWhileLoading(view)` call after each editor view is created (Slides: inside `armVibrancy`, replacing its fixed white). Nothing of ours removed.
+- `apps/shell/src/main/window-background.ts` (S20): the colours moved to `electron-utils/view-background.ts`; same values, our `window-background.test.ts` unchanged.
+- `apps/shell/src/main/file-index/indexer.ts`, `scan.ts` (S14): both merged by three-way merge, no conflict.

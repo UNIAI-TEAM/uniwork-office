@@ -103,6 +103,7 @@ import {
   isHiddenExport,
   isHiddenExportPath,
   setHiddenExport,
+  paintThemeSurfaceWhileLoading,
 } from '@genoffice/electron-utils'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
@@ -6435,6 +6436,7 @@ export function createDocsView(openPath?: string): WebContentsView {
       backgroundThrottling: false,
     },
   })
+  paintThemeSurfaceWhileLoading(view)
 
   if (openPath) pendingWindowOpens.set(view.webContents.id, openPath)
 

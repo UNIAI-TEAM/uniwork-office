@@ -212,3 +212,5 @@ export {
 export { tileWindows } from './window-tiles'
 
 export { createEditorAttachments, ATTACHMENT_IMAGE_MAX_BYTES } from './editor-attachments'
+
+export { paintThemeSurfaceWhileLoading, themeSurface } from './view-background'

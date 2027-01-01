@@ -44,6 +44,7 @@ import {
   rendererUrl,
   isHiddenExport,
   setHiddenExport,
+  paintThemeSurfaceWhileLoading,
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
@@ -1623,6 +1624,7 @@ export function createMarkdownView(openPath?: string | null): WebContentsView {
       sandbox: true,
     },
   })
+  paintThemeSurfaceWhileLoading(view)
   grantAndTrack(view.webContents, openPath)
   void view.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'markdown'))
   return view
