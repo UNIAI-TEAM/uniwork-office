@@ -3,6 +3,7 @@ import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { AttrStep, type Step } from '@tiptap/pm/transform'
 
+import { ANCHOR_REBASE_META, type AnchorRebaseMeta } from './anchor-rebase'
 import { PERM_REGIONS_LOAD } from './perm-regions'
 import { PHASED_APPEND } from './streaming-tail-guard'
 
@@ -96,6 +97,9 @@ function counted(doc: PmNode, range: AiScopeRange): AiScopeRange {
  */
 function carry(range: AiScopeRange, tr: Transaction, byAi: boolean): AiScopeRange | null {
   if (!tr.docChanged) return range
+  // a save or an undo re-pointing blocks at the file changes no text and moves nothing
+  const anchors = (tr.getMeta(ANCHOR_REBASE_META) as AnchorRebaseMeta | undefined)?.kind
+  if (anchors === 'transition' || anchors === 'remap') return range
   if (tr.getMeta(PERM_REGIONS_LOAD)) return null
   let { from, to } = range
   let size = range.size ?? contentSize(tr.before, from, to)

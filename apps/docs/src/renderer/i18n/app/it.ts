@@ -133,6 +133,7 @@ export const it = {
   appPrintPrinter: 'Stampante',
   appPrintDefaultPrinter: 'Stampante predefinita',
   appPrintSystemDialog: 'Finestra di stampa di sistema…',
+  appPrintPreferences: 'Preferenze di stampa…',
   appPrintCopies: 'Copie',
   appPrintCollate: 'Fascicola',
   appPrintDuplex: 'Fronte-retro',

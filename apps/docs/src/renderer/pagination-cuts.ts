@@ -387,7 +387,8 @@ export function headingPagesOf(
       misses++
       return cuts[0].pageNo
     }
-    const i = pageOfY(cuts as PageCut[], block.top)
+    const y = block.top
+    const i = pageOfY(cuts as PageCut[], y)
     return cuts[Math.min(Math.max(i, 0), cuts.length - 1)].pageNo
   })
   return { pages, misses }

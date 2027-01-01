@@ -31,6 +31,7 @@ import {
   IconIndex,
   IconRefresh,
   IconToc,
+  IconSearch,
 } from './icons'
 
 /** icon size for the big icon-over-label ribbon buttons (slides ribbon parity) */
@@ -242,6 +243,13 @@ interface ReferencesTabProps extends TabProps {
   sources: SourceInfo[]
   /** footnotes/endnotes hold Zotero citation fields the bridge cannot see yet */
   zoteroNoteFields?: boolean
+  /** the Zotero library pane is open */
+  zoteroLibraryOpen?: boolean
+  /** Refresh on Open is on */
+  zoteroAutoRefresh?: boolean
+  onZoteroQuickCite?: () => void
+  onZoteroLibrary?: () => void
+  onZoteroAutoRefresh?: () => void
   onAddSource: (source: SourceInfo) => void
   /** TOC page-number backfill: docHeadings in document order → real page numbers */
   headingPages?: () => number[] | null
@@ -256,6 +264,11 @@ export function ReferencesTab({
   onInsertNote,
   sources,
   zoteroNoteFields,
+  zoteroLibraryOpen,
+  zoteroAutoRefresh,
+  onZoteroQuickCite,
+  onZoteroLibrary,
+  onZoteroAutoRefresh,
   onAddSource,
   headingPages,
 }: ReferencesTabProps) {
@@ -431,6 +444,37 @@ export function ReferencesTab({
             <div className="ribbon-group-items">
               <button
                 className="rb-big"
+                data-testid="zotero-quick-cite"
+                disabled={!hasDoc}
+                data-tip={t('zoteroQuickCiteTip')}
+                onClick={onZoteroQuickCite}
+              >
+                <span className="rb-big-icon">
+                  <IconSearch size={BIG} />
+                </span>
+                <span>{t('zoteroQuickCite')}</span>
+              </button>
+              <button
+                className={`rb-big${zoteroLibraryOpen ? ' active' : ''}`}
+                data-testid="zotero-library"
+                aria-pressed={!!zoteroLibraryOpen}
+                disabled={!hasDoc}
+                data-tip={t('zoteroLibraryTip')}
+                onClick={onZoteroLibrary}
+              >
+                <span className="rb-big-icon">
+                  <IconBook size={BIG} />
+                </span>
+                <span>{t('zoteroLibrary')}</span>
+              </button>
+            </div>
+            <div className="ribbon-group-label">{t('zoteroLibraryGroup')}</div>
+          </div>
+
+          <div className="ribbon-group">
+            <div className="ribbon-group-items">
+              <button
+                className="rb-big"
                 disabled={!hasDoc || zoteroBusy !== null}
                 data-tip={t('zoteroCitationTip')}
                 onClick={() => void runZotero('addEditCitation')}
@@ -485,6 +529,18 @@ export function ReferencesTab({
                     </button>
                   </div>
                 )}
+              </div>
+              <div className="rb-col">
+                <button
+                  className={`rb-small${zoteroAutoRefresh ? ' active' : ''}`}
+                  data-testid="zotero-auto-refresh"
+                  aria-pressed={!!zoteroAutoRefresh}
+                  data-tip={t('zoteroAutoRefreshTip')}
+                  onClick={onZoteroAutoRefresh}
+                >
+                  <IconRefresh size={14} />
+                  <span className="rb-small-label">{t('zoteroAutoRefresh')}</span>
+                </button>
               </div>
             </div>
             <div className="ribbon-group-label">{t('zoteroGroup')}</div>

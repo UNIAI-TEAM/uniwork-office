@@ -1,7 +1,7 @@
 import { decodeEntities } from './parse-xml-text'
 import { applyRevisionResolutions } from './revision-xml'
 import { patchParagraphTexts } from './text-patch'
-import type { NoteInfo, NoteRun, NoteSeparator } from './types'
+import type { NoteInfo, NoteParaFormat, NoteRun, NoteSeparator } from './types'
 import { escapeXmlAttr, escapeXmlText } from './xml-utils'
 
 /**
@@ -76,6 +76,8 @@ export interface NoteParagraph {
   runs: NoteRun[]
   /** w:pStyle of the paragraph */
   styleId?: string
+  /** paragraph properties that differ from the defaults */
+  format: NoteParaFormat
   /** before / after / line resolved through the style chain and docDefaults */
   spacing: NonNullable<NoteInfo['spacing']>
 }
@@ -89,10 +91,14 @@ export function parseNotesXml(xml: string, kind: NoteKind, read?: NoteParagraphR
     const paras = read ? noteParagraphsOf(entryXml).map(read) : []
     const first = paras[0]
     const richParas = paras.map((p) => p.runs)
+    const paraFormats = paras.map((p) => p.format)
+    let markGap = ' '
     // the first paragraph opens with the self-reference mark and a spacer; a
     // spacer that was its own run empties out and is dropped entirely
     if (richParas[0]?.[0]) {
-      richParas[0][0] = { ...richParas[0][0], text: richParas[0][0].text.replace(/^\s+/, '') }
+      const { text } = richParas[0][0]
+      markGap = /^\s*/.exec(text)![0]
+      richParas[0][0] = { ...richParas[0][0], text: text.slice(markGap.length) }
       if (richParas[0][0].text === '') richParas[0].shift()
     }
     const styleId = first ? first.styleId : /<w:pStyle w:val="([^"]+)"/.exec(entryXml)?.[1]
@@ -103,10 +109,11 @@ export function parseNotesXml(xml: string, kind: NoteKind, read?: NoteParagraphR
       id,
       text,
       ...(first ? { richParas } : {}),
+      ...(paraFormats.some((f) => Object.keys(f).length > 0) ? { paraFormats } : {}),
       ...(styleId ? { styleId } : {}),
       ...(/ADDIN\s+(?:ZOTERO_|CSL_)/.test(entryXml) ? { zoteroField: true as const } : {}),
       ...(first ? { spacing: first.spacing } : {}),
-      ...(noRefMark ? { noRefMark: true as const } : {}),
+      ...(noRefMark ? { noRefMark: true as const } : markGap === ' ' ? {} : { markGap }),
     }
   })
 }

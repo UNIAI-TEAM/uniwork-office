@@ -554,8 +554,13 @@ html.genoffice-popover-open .ribbon-tabs {
   background: var(--word-blue);
 }
 
-.ribbon-tab-file {
+/* two classes, so the later .ribbon-tab colors do not take the label over */
+.ribbon-tab.ribbon-tab-file,
+.ribbon-tab.ribbon-tab-file:hover {
   color: var(--docs-on-accent);
+}
+
+.ribbon-tab-file {
   background: var(--docs-accent-fill);
   border-radius: 4px;
   padding: 6px 16px;
@@ -3012,6 +3017,47 @@ th[data-rev-fmt] {
   content: '\2193';
 }
 
+/* non-breaking space mark (genspark-ai/genoffice#2809): Word's ° over the
+   character (formatting-marks.ts decorates it only while marks are on), out of
+   flow so the space keeps its width */
+.show-marks .doc-page .doc-fmt-nbsp {
+  position: relative;
+}
+
+.show-marks .doc-page .doc-fmt-nbsp::after {
+  content: '\00B0';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  color: var(--docs-paper-mark);
+  opacity: 0.55;
+  font-size: 0.85em;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* tab mark (genspark-ai/genoffice#2809): Word's arrow at the start of each tab's
+   gap. Drawn over the gap, out of flow, so the tab keeps its advance and the
+   line its height; ::before belongs to the tab's leader and wrap break. */
+.show-marks .doc-page .doc-tab {
+  position: relative;
+}
+
+.show-marks .doc-page .doc-tab::after {
+  content: '\2192';
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--docs-paper-mark);
+  opacity: 0.55;
+  font-size: 0.85em;
+  text-indent: 0;
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+}
+
 .doc-fmt-chip {
   display: inline-flex;
   align-items: center;
@@ -3120,6 +3166,87 @@ th[data-rev-fmt] {
   display: block;
   pointer-events: none;
   user-select: none;
+}
+
+/* a paragraph cut line by line at the seams of the next equal-width columns
+   (columnLayoutSpecs cut shape): one element painted as a multicol box whose
+   fragments are those columns. Each cut widget ends the head's last line with a
+   full-width inline-block (an ordinary wrap, so the line stays justified), then
+   breaks the column with a block whose margin lifts the tail onto the column
+   top. The box keeps its measured content height: the flow below stays where
+   the engine measured it. Display-state only: both measuring states and the
+   preview/export clones (which cut by their column windows) see the plain
+   paragraph. */
+.doc-page .doc-col-cut-brk {
+  display: none;
+}
+.editor-scroll .doc-page:not(.measuring-columns):not(.measuring-natural) .doc-col-cut {
+  box-sizing: content-box !important;
+  width: var(--cut-w) !important;
+  max-width: none !important;
+  height: var(--cut-h) !important;
+  min-height: 0 !important;
+  column-count: var(--cut-n);
+  column-gap: var(--cut-g);
+  column-fill: auto;
+}
+.editor-scroll
+  .doc-page:not(.measuring-columns):not(.measuring-natural)
+  .doc-col-cut
+  .doc-col-cut-brk {
+  display: contents;
+}
+.doc-page .doc-col-cut-fill {
+  display: inline-block;
+  width: 100%;
+  height: 0;
+  vertical-align: top;
+}
+.doc-page .doc-col-cut-col {
+  display: block;
+  height: 0;
+  break-before: column;
+  margin-top: var(--cut-lift, 0px);
+}
+
+/* a paragraph cut at a page turn, from the page's last column to the next
+   page's first (columnLayoutSpecs turn shape): one element spanning both
+   columns' x range, translated by the tail column's dx and the head column's
+   dy. A left float as tall as the head pushes the head lines over into their
+   column; a right float after the page gap keeps the tail lines in theirs. The
+   gap inside takes less pull (--gap-turn-mt), so the tail lays out low enough
+   to paint at its page top, and the bottom margin gives that back to the flow.
+   A new block formatting context keeps the floats from the blocks around it.
+   Display-state only, like the cut. */
+.doc-page .doc-col-turn-float {
+  display: none;
+}
+.editor-scroll .doc-page:not(.measuring-columns):not(.measuring-natural) .doc-col-turn {
+  display: flow-root;
+  width: calc(var(--col-w) + var(--turn-f)) !important;
+  max-width: none !important;
+  margin-bottom: var(--turn-mb) !important;
+}
+.editor-scroll
+  .doc-page:not(.measuring-columns):not(.measuring-natural)
+  .doc-col-turn
+  .doc-col-turn-float {
+  display: block;
+  width: var(--turn-f);
+  pointer-events: none;
+  user-select: none;
+}
+.doc-page .doc-col-turn-float-head {
+  float: left;
+}
+.doc-page .doc-col-turn-float-tail {
+  float: right;
+}
+.editor-scroll
+  .doc-page:not(.measuring-columns):not(.measuring-natural)
+  .doc-col-turn
+  .page-gap-turn {
+  margin-top: var(--gap-turn-mt) !important;
 }
 
 /* --page-cx: the block's page centered on a wider shared paper (differing-width
@@ -5535,6 +5662,18 @@ th[data-rev-fmt] {
   content: '\2060';
 }
 
+/* Each Han glyph keeps its own wrap opportunity. The run's letter-spacing
+   fallback would shrink the advance a second time. */
+.doc-page span.doc-scaled-han {
+  display: inline-block;
+  transform-origin: left center;
+  letter-spacing: normal;
+  text-align: left;
+  text-indent: 0;
+  white-space: nowrap;
+  line-height: inherit;
+}
+
 /* spaces Word never breaks at (inline-segments middleDotNoBreaks); the wrap mode
    alone, so the spaces collapse or stay as their context says */
 .doc-nobreak {
@@ -5897,7 +6036,7 @@ th[data-rev-fmt] {
      inline in px, docGrid-snapped) so reserved and rendered heights agree */
   font-family: Calibri, Carlito, 'Carlito GO', sans-serif;
   line-height: 1.3;
-  color: var(--docs-paper-ink-dim);
+  color: var(--docs-paper-ink);
   text-indent: 0;
   text-align: left;
 }
@@ -5911,7 +6050,7 @@ th[data-rev-fmt] {
   display: block;
   width: min(2in, var(--note-col-w, 100%));
   height: var(--note-sep-rule, 11px);
-  border-bottom: 1px solid var(--docs-paper-ink-faint);
+  border-bottom: 1px solid var(--docs-paper-ink);
   margin-bottom: calc(var(--note-sep-h, 16px) - var(--note-sep-rule, 11px) - 1px);
 }
 
@@ -5930,11 +6069,6 @@ th[data-rev-fmt] {
   overflow: hidden;
 }
 
-.page-gap-note sup {
-  margin-right: 4px;
-  font-size: 0.65em;
-}
-
 /* pagination preview: page-bottom footnote area (the referencing page; separator + small text); tiny overflow spills into the bottom margin */
 .pv-footnotes {
   position: absolute;
@@ -5942,7 +6076,7 @@ th[data-rev-fmt] {
   box-sizing: border-box;
   font-size: 10pt;
   line-height: 1.3;
-  color: var(--docs-paper-ink-dim);
+  color: var(--docs-paper-ink);
 }
 
 /* same rule as .page-gap-notes::before; consuming the full reserved row keeps
@@ -5952,15 +6086,8 @@ th[data-rev-fmt] {
   display: block;
   width: min(2in, var(--note-col-w, 100%));
   height: var(--note-sep-rule, 11px);
-  border-bottom: 1px solid var(--docs-paper-ink-faint);
+  border-bottom: 1px solid var(--docs-paper-ink);
   margin-bottom: calc(var(--note-sep-h, 16px) - var(--note-sep-rule, 11px) - 1px);
-}
-
-/* Word renders note markers with the reference character style: superscript at
-   ~65% of the entry size (the UA's font-size:smaller left them oversized) */
-.pv-footnote sup {
-  margin-right: 4px;
-  font-size: 0.65em;
 }
 
 /* endnote area: right after the body's end, separator above the first entry, continuation pages have no separator */
@@ -5970,14 +6097,14 @@ th[data-rev-fmt] {
   box-sizing: border-box;
   font-size: 10pt;
   line-height: 1.3;
-  color: var(--docs-paper-ink-dim);
+  color: var(--docs-paper-ink);
 }
 
 .pv-endnote-separator {
   /* the endnotes part's separator row (default FOOTNOTE_SEPARATOR_H: 11 box + 1
      border + 4 spacing), rule clear of the last body line above it */
   width: min(2in, 100%);
-  border-bottom: 1px solid var(--docs-paper-ink-faint);
+  border-bottom: 1px solid var(--docs-paper-ink);
   margin-bottom: calc(var(--note-sep-h, 16px) - var(--note-sep-rule, 11px) - 1px);
   height: var(--note-sep-rule, 11px);
 }
@@ -6744,9 +6871,48 @@ th[data-rev-fmt] {
   display: none;
 }
 
-/* pictures drag-move from anywhere on their body (Word parity) */
+/* floating pictures drag-move from anywhere on their body (Word parity); an
+   in-line picture moves like a character, under the plain arrow */
 .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   cursor: grab;
+}
+
+.doc-protected[data-doc-protected='image']:not([class*='img-wrap-']):not(.doc-img-float)
+  .doc-img-wrap {
+  cursor: default;
+}
+
+/* where a dragged in-line picture goes: an insertion bar between blocks */
+.doc-inline-move-bar {
+  position: fixed;
+  z-index: 1000;
+  height: 2px;
+  background: var(--word-blue);
+  pointer-events: none;
+}
+
+/* over a line of text: a solid insertion cursor twice the caret's width, as in Word */
+.doc-inline-move-caret {
+  width: 2px;
+}
+
+/* the dragged in-line picture's faded copy under the pointer */
+.doc-inline-move-ghost {
+  position: fixed;
+  z-index: 999;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+body.docs-inline-pic-moving,
+body.docs-inline-pic-moving * {
+  cursor: default !important;
+}
+
+/* Option-drag (Ctrl on Windows) drops a copy */
+body.docs-inline-pic-copy,
+body.docs-inline-pic-copy * {
+  cursor: copy !important;
 }
 
 body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
@@ -7287,47 +7453,6 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   width: 150px;
 }
 
-.table-tool-group .table-command-button {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) 12px;
-  align-items: center;
-  width: 100%;
-  min-height: 52px;
-  padding: 5px 7px;
-  gap: 6px;
-  border-color: var(--border);
-  background: var(--surface);
-}
-
-.table-command-button:hover:not(:disabled),
-.table-command-button.active {
-  border-color: var(--border-strong);
-  background: var(--hover);
-}
-
-.table-command-copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  text-align: left;
-}
-
-.table-command-copy > span,
-.table-command-copy > small {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.table-command-copy > small {
-  color: var(--text-dim);
-  font-size: 10px;
-}
-
 .table-autofit-menu {
   width: 238px;
   padding: 6px;
@@ -7590,6 +7715,16 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
 .doc-protected.doc-img-float.doc-img-float-line {
   height: auto;
   display: flow-root;
+}
+
+/* A VML grid and its trailing page break share an anchor. Give the break
+   a line of its own so the zero-height boxes precede the cut on both passes. */
+.doc-protected.doc-img-float:has(> .doc-field-pagebreak) {
+  min-height: 2px;
+}
+
+.doc-img-float > .doc-field-pagebreak {
+  visibility: hidden;
 }
 
 /* a banded picture may overhang the column (cover art at the paper edge): it
@@ -8292,6 +8427,30 @@ body.docs-run-pic-dragging .doc-run-pic-frame {
    the box at the rule (--doc-lh-cap) so a taller run never grows the line */
 .doc-lh-fixed span {
   line-height: min(calc(var(--doc-line-factor, 1.2) * 1em), var(--doc-lh-cap, 9999px));
+}
+
+/* an exact line is the rule's height whatever sits on it (Word): a capped run
+   box still sits on the run's own baseline-relative centre, so a larger run's
+   box rose above the strut and grew the line (genoffice issue 2798). A zero box
+   keeps the run's glyphs where they were and leaves the line to the strut.
+   Text runs only (doc-style-css EXACT_RUN): a run laid out as a box of its own
+   (horizontal in vertical, two lines in one, fitted text) and the stacked rows
+   of combined or enclosed characters keep their line boxes */
+.doc-lh-exact span[data-doc-style]:not([data-ea-vert], [style*='inline-block']) {
+  line-height: 0;
+}
+
+/* an inline picture on an exact line takes no flow height: it keeps its size,
+   rests on the baseline and is cut at the line top like Word (baseline at
+   0.8 x the rule, --doc-lead-exact). The node view sets --doc-pic-h only on an
+   upright picture on the baseline (no turn, raise or lowering); any other
+   keeps its line box */
+.doc-lh-exact .doc-inline-pic[style*='--doc-pic-h'] {
+  margin-top: calc(-1 * var(--doc-pic-h));
+}
+
+.doc-lh-exact .doc-inline-pic[style*='--doc-pic-h'] > img {
+  clip-path: inset(max(0px, calc(100% - 0.8 * var(--doc-lh-cap, 9999px))) 0 0 0);
 }
 
 /* exact / atLeast paragraphs fix every line, the rule line included; typed-grid
@@ -11928,18 +12087,6 @@ body.docs-crop-active
   opacity: 0.55;
 }
 
-.table-border-opts .gs-dd {
-  width: 72px;
-}
-
-.table-border-opts .gs-dd-btn {
-  box-sizing: border-box;
-  height: 20px;
-  min-height: 20px;
-  padding-top: 0;
-  padding-bottom: 0;
-}
-
 /* ---- Protect Document dialog (Review > Protect, Word's Password Protect layout) ---- */
 
 .modal.protect-dialog {
@@ -12299,6 +12446,25 @@ body.docs-crop-active
   color: var(--text);
 }
 
+.print-options .print-preferences {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  height: 28px;
+  margin: -2px 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 0 6px;
+  font-size: 12px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.print-options .print-preferences:hover {
+  border-color: var(--accent);
+}
+
 .print-options .print-field {
   display: flex;
   flex-wrap: wrap;
@@ -12477,11 +12643,26 @@ body.docs-crop-active
   text-spacing-trim: space-all;
 }
 
+/* a note entry breaks its lines where the hidden row that measured it did
+   (measureNoteDom), on the canvas and on the preview sheets alike */
+.page-gap-notes,
+.page-notes-laid,
+.pv-footnotes,
+.pv-endnotes,
+.note-measure {
+  white-space: pre-wrap;
+  -webkit-font-variant-ligatures: none;
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0;
+  text-spacing-trim: space-all;
+}
+
 /* Word pair-kerns only under w:kern; doc-style-css turns kerning back on where
    the document asks (Chromium would otherwise kern every Latin run). */
 .page-wrap,
 .doc-page,
-.pv-page {
+.pv-page,
+.note-measure {
   font-kerning: none;
 }
 
@@ -12848,6 +13029,12 @@ body.docs-crop-active
   .doc-protected-sectbreak.doc-sect-break-mark::before,
   .doc-protected-sectbreak.doc-sect-break-mark::after {
     visibility: hidden !important;
+  }
+
+  /* the tab and non-breaking space marks are out of flow, so they can go entirely */
+  .doc-fmt-nbsp::after,
+  .doc-tab::after {
+    display: none !important;
   }
 
   /* content-control chrome: Word prints the content only, no box or alias tag */
@@ -13290,6 +13477,12 @@ body.docs-crop-active
    the .story-dim ranges) */
 .view-story .story-dim {
   opacity: 0.25;
+}
+
+/* Focus lifts its dim once a press in the editor becomes a drag, so the text
+   being selected shows (story-view.ts props.attributes) */
+.view-story .story-lifted .story-dim {
+  opacity: 1;
 }
 
 /* ---- Web Layout: document fills the window width, no page chrome ---- */
@@ -13915,7 +14108,7 @@ ruby.doc-ruby rt {
   background: var(--page-bg, var(--docs-paper));
   font-size: 9pt;
   line-height: 1.5;
-  color: var(--docs-paper-ink-dim);
+  color: var(--docs-paper-ink);
 }
 
 /* canvas twin of the pv separators: Word's 2in rule, drawn at the row's bottom */
@@ -13924,12 +14117,52 @@ ruby.doc-ruby rt {
   display: block;
   width: min(2in, var(--note-col-w, 100%));
   height: 11px;
-  border-bottom: 1px solid var(--docs-paper-ink-faint);
+  border-bottom: 1px solid var(--docs-paper-ink);
   margin-bottom: 6px;
 }
 
+/* the last page's footnotes, laid out like .page-gap-notes in the gaps of the pages before
+   (offset and size set inline by the paginator) */
+.page-notes.page-notes-laid {
+  position: absolute;
+  left: calc(
+    (100% - var(--markup-w, 0px) - var(--page-w, 816px)) / 2 + var(--notes-x, var(--page-ml, 96px))
+  );
+  margin: 0;
+  padding: 0;
+  background: none;
+  font-size: 10pt;
+  font-family: Calibri, Carlito, 'Carlito GO', sans-serif;
+  text-indent: 0;
+  text-align: left;
+}
+
+.page-notes-laid::before {
+  width: min(2in, var(--note-col-w, 100%));
+  height: var(--note-sep-rule, 11px);
+  margin-bottom: calc(var(--note-sep-h, 16px) - var(--note-sep-rule, 11px) - 1px);
+}
+
+.page-note.page-note-laid {
+  display: block;
+  position: relative;
+  padding: 0;
+}
+
+.page-note.page-note-laid sup {
+  position: static;
+}
+
+/* in the margin, clear of the text the page lays out */
+.page-note-tools {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 100%;
+  white-space: nowrap;
+}
+
 /* endnotes follow the footnote block as their own area: cancel the pull-up overlap and stack below */
-.page-notes + .page-endnotes {
+.page-notes:not(.page-notes-laid) + .page-endnotes {
   margin-top: 0;
   padding-top: 0;
 }
@@ -13961,7 +14194,7 @@ ruby.doc-ruby rt {
   font-size: 0.65em;
 }
 
-.page-note-text {
+.page-note > .page-note-text {
   flex: 1;
   white-space: pre-wrap;
   word-break: break-word;
@@ -14571,39 +14804,6 @@ ruby.doc-ruby rt {
   flex-direction: row;
   align-items: center;
   gap: 8px;
-}
-
-/* Border Styles / Line Weight / Pen Color stacked beside Borders ▾ (Word) */
-.table-border-opts {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  align-self: center;
-}
-
-.table-tool-group .table-pen-color {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  box-sizing: border-box;
-  width: 72px;
-  height: 20px;
-  min-height: 20px;
-  padding: 0 6px;
-  border-color: var(--border);
-  background: var(--surface);
-}
-
-.table-tool-group .table-pen-color.active {
-  border-color: var(--border-strong);
-  background: var(--hover);
-}
-
-.table-pen-swatch {
-  flex: 1;
-  height: 10px;
-  border: 1px solid var(--docs-swatch-outline);
 }
 
 .table-size-inputs {
@@ -15467,71 +15667,6 @@ tr > .page-gap-cut {
   flex-basis: 110px;
 }
 
-/* table style gallery cards */
-.table-style-gallery {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  flex-wrap: nowrap;
-  max-width: 500px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-  scrollbar-width: none;
-}
-
-.table-style-gallery::-webkit-scrollbar {
-  display: none;
-}
-
-.table-style-card {
-  display: flex;
-  box-sizing: border-box;
-  /* the card grows to its label (the gallery scrolls), so no name is cut to an ellipsis */
-  flex: 0 0 auto;
-  min-width: 76px;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 4px 5px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  cursor: pointer;
-  font-size: 10px;
-  color: var(--text-dim);
-}
-
-.table-style-card span:last-child {
-  white-space: nowrap;
-}
-
-.table-style-card:hover {
-  border-color: var(--border);
-  background: var(--hover);
-}
-
-.table-style-card.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--text);
-}
-
-.table-style-card-grid {
-  box-sizing: border-box;
-  width: 44px;
-  height: 24px;
-  border: 1px solid var(--docs-tstyle-border);
-  border-top: 5px solid var(--docs-tstyle-header);
-  background: repeating-linear-gradient(var(--surface) 0 4px, var(--docs-tstyle-row) 4px 8px);
-  border-radius: 3px;
-  box-shadow: var(--docs-shadow-chip);
-}
-
-.table-style-card-grid.plain {
-  border-top: 1px solid var(--docs-tstyle-border);
-  background: var(--surface);
-}
-
 .table-properties-dialog {
   width: min(620px, calc(100vw - 48px));
   max-height: calc(100vh - 64px);
@@ -16198,11 +16333,6 @@ tr > .page-gap-cut {
 .table-tool-group .table-tool-button.active {
   border-color: var(--border);
   background: var(--active-bg);
-}
-
-.table-border-style {
-  font-family: ui-monospace, Menlo, monospace;
-  letter-spacing: -0.5px;
 }
 
 .table-small-dialog {
@@ -17438,4 +17568,331 @@ tr > .page-gap-cut {
 }
 .note-columns > .pv-footnote {
   overflow: visible;
+}
+
+/* Zotero: the library pane beside the document and the Quick Cite bar over it */
+.zotero-library-pane .selection-pane-row,
+.zotero-quick-cite .selection-pane-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-6);
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.zotero-library-pane .selection-pane-row:hover:not(:disabled),
+.zotero-quick-cite .selection-pane-row.active {
+  background: var(--hover);
+}
+
+.zotero-library-pane .selection-pane-row.active,
+.zotero-quick-cite .selection-pane-row.picked {
+  background: var(--accent-soft);
+}
+
+.zotero-item-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.zotero-library-pane .comments-pane-list {
+  flex: 1;
+  gap: 2px;
+}
+
+.zotero-library-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.zotero-library-controls select,
+.zotero-library-controls input {
+  width: 100%;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+.zotero-library-more {
+  margin: 6px 4px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.zotero-library-more:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.zotero-library-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.zotero-quick-cite {
+  position: fixed;
+  top: 132px;
+  left: 50%;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 48px));
+  max-height: min(420px, calc(100vh - 180px));
+  transform: translateX(-50%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+  overflow: hidden;
+}
+
+.zotero-quick-cite-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.zotero-quick-cite-bar input {
+  flex: 1;
+  min-width: 160px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.zotero-quick-cite-chip {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--radius-12);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.zotero-quick-cite-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  overflow-y: auto;
+}
+
+.zotero-quick-cite-message,
+.zotero-quick-cite-hint {
+  padding: 8px 12px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.zotero-quick-cite-hint {
+  border-top: 1px solid var(--border);
+}
+
+.zotero-library-pane .selection-pane-text,
+.zotero-quick-cite .selection-pane-text {
+  color: var(--text-dim);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* ---- Table Design: style gallery, Border Styles pens and the Border Painter ---- */
+/* anchors its ▾ panel like .rb-split-wrap does (the panel is fixed, so the ribbon's scroll clip does not cut it) */
+.tbl-gallery {
+  anchor-name: --rb-drop-wrap;
+  anchor-scope: --rb-drop-wrap;
+  display: flex;
+  align-items: stretch;
+  align-self: center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.tbl-gallery-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+}
+
+.tbl-thumb {
+  display: flex;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.tbl-thumb:hover {
+  border-color: var(--border-strong);
+}
+
+.tbl-thumb.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tbl-thumb-svg {
+  display: block;
+  box-shadow: var(--docs-shadow-chip);
+}
+
+.tbl-gallery-nav {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+}
+
+.tbl-gallery-step {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.tbl-gallery-step + .tbl-gallery-step {
+  border-top: 1px solid var(--border);
+}
+
+.tbl-gallery-step:hover:not(:disabled),
+.tbl-gallery-step.active {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.tbl-gallery-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.tbl-gallery-up {
+  display: flex;
+  transform: rotate(180deg);
+}
+
+.tbl-gallery-panel {
+  position: fixed;
+  position-anchor: --rb-drop-wrap;
+  top: calc(anchor(bottom) + 4px);
+  left: anchor(left);
+  position-try-fallbacks: flip-inline;
+  position-visibility: anchors-visible;
+  z-index: 60;
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(520px, calc(100vh - 160px));
+  overflow-y: auto;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+}
+.tbl-gallery-heading {
+  margin: 6px 2px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.tbl-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(7, auto);
+  justify-content: start;
+  gap: 2px;
+}
+
+.tbl-gallery-sep {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--border);
+}
+
+.tbl-gallery-clear {
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tbl-gallery-clear:hover {
+  background: var(--hover);
+}
+.tbl-pen-panel {
+  position: fixed;
+  position-anchor: --rb-drop-wrap;
+  top: calc(anchor(bottom) + 4px);
+  left: anchor(left);
+  position-try-fallbacks: flip-inline;
+  position-visibility: anchors-visible;
+  z-index: 60;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+}
+
+.tbl-pen-row {
+  display: flex;
+  gap: 2px;
+}
+
+/* a theme pen draws in its own colour, so it sits on paper as it would print:
+   a black pen on the dark menu surface would not show */
+.tbl-pen-swatch {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--docs-paper);
+  cursor: pointer;
+}
+
+.tbl-pen-swatch:hover,
+.tbl-pen-swatch:focus-visible {
+  border-color: var(--accent);
+}
+
+.table-border-painting,
+.table-border-painting td,
+.table-border-painting th {
+  cursor: crosshair;
 }
