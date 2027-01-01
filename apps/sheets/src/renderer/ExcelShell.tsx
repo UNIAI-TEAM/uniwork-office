@@ -5215,6 +5215,8 @@ function RibbonGroup({
           if (!open) return
           const button = (event.target as HTMLElement).closest('button')
           if (!button || button.hasAttribute('aria-haspopup')) return
+          // a blocked button ran nothing: closing would hide the button that holds the focus
+          if (button.getAttribute('aria-disabled') === 'true') return
           // a button that also takes a double-click has to stay for the second one
           if (button.hasAttribute('data-double-click') && event.detail === 1)
             closeTimer.current = setTimeout(() => setOpen(false), DOUBLE_CLICK_MS)
