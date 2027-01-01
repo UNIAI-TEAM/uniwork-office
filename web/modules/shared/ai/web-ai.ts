@@ -121,7 +121,10 @@ export interface WebAi {
   fail(err: unknown): string
   /** the job the host handed to the panel (`ai.start`): its presets, header and parts */
   handoff: Pick<AiHandoff, 'consumePreset' | 'onPreset'>
-  /** `ai.start`: accept the job while UniWork AI is on; otherwise refuse `unsupported` */
+  /**
+   * `ai.start`: accept the job while UniWork AI is on; otherwise refuse `unsupported`, and
+   * `busy` while a job still waits to run
+   */
   startHandoff(job: AiStartPayload): Promise<AiStartResult>
 }
 
@@ -243,7 +246,10 @@ export function createWebAi(opts: {
       const sessionModule = (session as { module?: OfficeModule }).module
       const orgId = (session as { orgId?: string }).orgId?.trim()
       const orgName = (session as { orgName?: string }).orgName?.trim()
-      const account = session.user?.id?.trim() || session.recovery?.scope?.split(':')[0]?.trim()
+      // the scope is '<userId>:<documentId>', and a user id may itself hold a colon
+      const scope = session.recovery?.scope ?? ''
+      const account =
+        session.user?.id?.trim() || scope.slice(0, Math.max(scope.lastIndexOf(':'), 0)).trim()
       const module = opts.module ?? sessionModule
       frameSession = {
         documentId: session.documentId,
@@ -469,7 +475,9 @@ export function createWebAi(opts: {
         message: 'the AI panel does not run UniWork AI',
       })
     }
-    handoff.start(job)
+    if (!handoff.start(job)) {
+      throw new DocsProtocolError({ code: 'busy', message: 'a job is already waiting' })
+    }
     return { queued: true }
   }
 

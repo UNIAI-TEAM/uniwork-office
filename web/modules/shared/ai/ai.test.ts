@@ -1667,6 +1667,22 @@ describe('UniWork AI on the web (G6-05)', () => {
       })
     })
 
+    // protocol README: the user is the part before the LAST colon
+    it.each([
+      ['team:alice:d1', 'team:alice'],
+      ['team:bob:d2', 'team:bob'],
+    ])('reads the whole user id out of the scope %s', async (scope, account) => {
+      expect(
+        await frameIdentity({ recovery: { scope } }, { org_id: 'org-1', org_name: 'Org One' }),
+      ).toMatchObject({ accountId: account, orgId: 'org-1' })
+    })
+
+    it('takes no account from a scope that does not fit', async () => {
+      expect(
+        await frameIdentity({ recovery: { scope: 'loose' } }, { org_id: 'org-1' }),
+      ).toMatchObject({ accountId: null, identityUnavailable: true })
+    })
+
     it('never stands a name, a workspace or a document in for the account or the organization', async () => {
       const unnamed = { accountId: null, orgId: null, identityUnavailable: true }
       expect(await frameIdentity({ user: { id: 'user-9', displayName: 'Bob' } })).toMatchObject(
