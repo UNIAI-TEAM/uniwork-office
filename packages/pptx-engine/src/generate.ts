@@ -30,7 +30,10 @@ import type {
   PPrDirty,
 } from './types'
 import { escapeXmlText, escapeXmlAttr } from './xml-utils'
+import { schemeClrWithAlpha } from './scheme-color'
+import { ommlToText } from './omml-text'
 import { hasRedactExtIn, redactExtXml, syncRedactExt } from './redaction-xml'
+import { patchEffectLstInner, type EffectLstPatch } from './effects-xml'
 
 type BulletModel = NonNullable<Paragraph['bullet']>
 /** buSzPts wins over buSzPct (both never round-trip together). */
@@ -61,6 +64,9 @@ export function patchTextElementXml(el: TextElement, originalXml: string): strin
   // traced paragraph/run moved, that position holds another run's attributes, so the
   // model's own paragraphs are rebuilt from their traced runs instead.
   if (el.textMoved) return rebuildTxBody(el, originalXml)
+  // a field is not among the run spans: with one deleted, the runs left would line up
+  // with the old plain runs and the field would stay in the file
+  if (originalXml.includes('<a:fld')) return rebuildTxBody(el, originalXml)
 
   const modelParagraphs = el.text.paragraphs
   // Collect all model runs (flattened across paragraphs, incl. "\n" soft-break sentinels),
@@ -87,7 +93,12 @@ export function patchTextElementXml(el: TextElement, originalXml: string): strin
     paragraphsAligned &&
     runSpans.length === modelRuns.length &&
     runSpans.length > 0 &&
-    runSpans.every((s, i) => (s.kind === 'br' || !!s.newlineOnly) === isSoftBreakRun(modelRuns[i]!))
+    runSpans.every(
+      (s, i) =>
+        (s.kind === 'br' || !!s.newlineOnly) === isSoftBreakRun(modelRuns[i]!) &&
+        // an equation where a run was (or a run where an equation was) is not a patch of that run
+        !!s.raw === !!modelRuns[i]!.rawXml,
+    )
   if (aligned) {
     let out = ''
     let cursor = 0
@@ -99,7 +110,7 @@ export function patchTextElementXml(el: TextElement, originalXml: string): strin
         span.kind === 'br' || span.newlineOnly
           ? slice
           : span.raw
-            ? (modelRuns[i]!.rawXml ?? generateRunXml(modelRuns[i]!))
+            ? generateRunXml(modelRuns[i]!)
             : patchRun(slice, modelRuns[i]!)
       cursor = span.end
     }
@@ -313,17 +324,27 @@ interface Span {
   end: number
   kind: 'r' | 'br'
   newlineOnly?: boolean
-  /** an <mc:AlternateContent> math block standing in the run sequence */
+  /** an equation (a14:m, or the block wrapping one) standing in the run sequence */
   raw?: boolean
 }
 
 /** Locate all top-level <a:r>…</a:r> and <a:br/> (incl. paired form) spans in document order. */
 function findRunSpans(xml: string): Span[] {
   const spans: Span[] = []
-  const re = /<a:r>|<a:r\s[^>]*>|<a:br\b[^>]*\/>|<a:br\b[^>]*>|<mc:AlternateContent\b[^>]*>/g
+  const re =
+    /<a:r>|<a:r\s[^>]*>|<a:br\b[^>]*\/>|<a:br\b[^>]*>|<mc:AlternateContent\b[^>]*>|<a14:m\b[^>]*>/g
   let m: RegExpExecArray | null
   while ((m = re.exec(xml)) !== null) {
     const start = m.index
+    if (m[0].startsWith('<a14:m')) {
+      // the equation as PowerPoint writes it: a paragraph child with no wrapper of its own
+      const close = m[0].endsWith('/>') ? start : xml.indexOf('</a14:m>', re.lastIndex)
+      if (close < 0) break
+      const end = m[0].endsWith('/>') ? re.lastIndex : close + '</a14:m>'.length
+      spans.push({ start, end, kind: 'r', raw: true })
+      re.lastIndex = end
+      continue
+    }
     if (m[0].startsWith('<mc:AlternateContent')) {
       // Only a paragraph-level math block is a run; a shape-level AC anchor is scanned through
       const head = xml.slice(re.lastIndex, re.lastIndex + 400)
@@ -450,6 +471,17 @@ function patchRunProps(runXml: string, run: TextRun): string {
         ? '0'
         : undefined
     tag = setAttr(tag, 'baseline', blVal, /\sbaseline="[^"]*"/)
+    // Casing and character spacing: the model carries them only when the run states them
+    if (run.capExplicit != null) tag = setAttr(tag, 'cap', run.capExplicit, /\scap="[^"]*"/)
+    if (run.letterSpacing != null)
+      tag = setAttr(tag, 'spc', String(Math.round(run.letterSpacing * 100)), /\sspc="[^"]*"/)
+    if (run.kern != null)
+      tag = setAttr(tag, 'kern', String(Math.round(run.kern * 100)), /\skern="[^"]*"/)
+    if (run.lang != null && run.lang !== /\slang="([^"]*)"/.exec(tag)?.[1])
+      tag = setAttr(tag, 'lang', run.lang, /\slang="[^"]*"/)
+    const proofOff = /\snoProof="(?:1|true)"/.test(tag)
+    if (run.noProof != null && run.noProof !== proofOff)
+      tag = setBoolAttr(tag, 'noProof', run.noProof)
     tag = setAttr(
       tag,
       'sz',
@@ -471,8 +503,10 @@ function patchRunProps(runXml: string, run: TextRun): string {
     // user hasn't changed it → don't write, keep the original bytes (schemeClr with
     // lumMod/alpha modifiers stays linked to the theme); colorInherited = the rPr has
     // no solidFill at all → same deal, don't bake the resolved color in
+    // before the color: a fill injected below goes after a:ln
+    if (run.outlineDirty) runXml = patchRunOutline(runXml, run.outline)
     if (run.color && !run.colorFollowsTheme && !run.colorInherited) {
-      runXml = patchRunColor(runXml, run.color)
+      runXml = patchRunColor(runXml, run.color, run.colorNodeXml)
     }
     // Font: patch/inject <a:latin>/<a:ea> only when the user actually changed it.
     // latinFont/eaFont/fontImplicit present = font untouched → keep original bytes
@@ -480,6 +514,12 @@ function patchRunProps(runXml: string, run: TextRun): string {
     if (run.fontFamily && !run.latinFont && !run.eaFont && !run.fontImplicit) {
       runXml = patchRunFont(runXml, run.fontFamily)
     }
+    if (run.eaFontDirty && run.eaFont) {
+      if (run.latinFontDirty && run.latinFont) runXml = patchRunFont(runXml, run.latinFont)
+      runXml = patchRunEaFont(runXml, run.eaFont)
+    }
+    if (run.underlineColorDirty) runXml = patchRunUnderlineFill(runXml, run.underlineColor)
+    if (run.effectsPatch) runXml = patchRunEffects(runXml, run.effectsPatch)
     runXml = patchRunHlink(runXml, run)
     // "Withheld from the model" is not one of the attributes patched above, so an
     // existing mark would be left alone here — which is right for an untouched
@@ -502,8 +542,14 @@ function patchRunProps(runXml: string, run: TextRun): string {
     const font =
       run.fontFamily && !run.fontImplicit && !run.latinFont && !run.eaFont
         ? fontSlotsXml(escapeXmlAttr(run.fontFamily))
-        : ''
-    const inner = color + font + hlinkXml(run) // schema order: fill before the font slots, hlinkClick after
+        : run.eaFontDirty && run.eaFont
+          ? `<a:ea typeface="${escapeXmlAttr(run.eaFont)}"/>`
+          : ''
+    const ln = run.outlineDirty && run.outline ? runOutlineXml(run.outline) : ''
+    const fxInner = run.effectsPatch ? patchEffectLstInner(undefined, run.effectsPatch) : ''
+    const fx = fxInner ? `<a:effectLst>${fxInner}</a:effectLst>` : ''
+    // schema order: line, fill, effects, uFill, the font slots, hlinkClick
+    const inner = ln + color + fx + underlineFillXml(run) + font + hlinkXml(run)
     const rpr = inner ? `<a:rPr${attrs}>${inner}</a:rPr>` : `<a:rPr${attrs}/>`
     runXml = runXml.replace(/(<a:r(?:\s[^>]*)?>)/, `$1${rpr}`)
   }
@@ -743,9 +789,120 @@ function patchRunFont(runXml: string, family: string): string {
   return out.slice(0, at) + block + out.slice(at)
 }
 
-function patchRunColor(runXml: string, color: string): string {
+/** <a:uFill> for the model's underline colour (empty when the underline follows the text). */
+function underlineFillXml(run: TextRun): string {
+  return run.underline && run.underlineColor
+    ? `<a:uFill><a:solidFill><a:srgbClr val="${hex6(run.underlineColor)}"/></a:solidFill></a:uFill>`
+    : ''
+}
+
+const U_FILL_TAGS = new Set(['a:uFillTx', 'a:uFill'])
+const AFTER_U_FILL = new Set(['a:latin', 'a:ea', 'a:cs', ...AFTER_FONT_SLOTS])
+
+/** Set, replace or drop the rPr's own <a:uFill>; a run whose rPr cannot be scanned is left as it is. */
+function patchRunUnderlineFill(runXml: string, color: string | undefined): string {
+  const fill = color
+    ? `<a:uFill><a:solidFill><a:srgbClr val="${hex6(color)}"/></a:solidFill></a:uFill>`
+    : ''
+  const rPr = ownRPr(runXml)
+  if (!rPr) return runXml
+  if (rPr.selfClosing) {
+    return fill
+      ? runXml.slice(0, rPr.start) + `<a:rPr${rPr.attrs}>${fill}</a:rPr>` + runXml.slice(rPr.end)
+      : runXml
+  }
+  const children = topLevelChildren(runXml, rPr.innerStart, rPr.innerEnd)
+  if (children.some((c) => !RPR_KNOWN_CHILDREN.has(c.name))) return runXml
+  const old = children.filter((c) => U_FILL_TAGS.has(c.name))
+  const at = old[0]?.start ?? children.find((c) => AFTER_U_FILL.has(c.name))?.start ?? rPr.innerEnd
+  let out = runXml
+  for (const c of [...old].reverse()) out = out.slice(0, c.start) + out.slice(c.end)
+  return out.slice(0, at) + fill + out.slice(at)
+}
+
+/** Set the rPr's own <a:ea> typeface, leaving a:latin and a:cs as the file has them. */
+function patchRunEaFont(runXml: string, family: string): string {
+  const esc = escapeXmlAttr(family)
+  const slot = `<a:ea typeface="${esc}"/>`
+  const rPr = ownRPr(runXml)
+  if (!rPr) return runXml
+  if (rPr.selfClosing) {
+    return runXml.slice(0, rPr.start) + `<a:rPr${rPr.attrs}>${slot}</a:rPr>` + runXml.slice(rPr.end)
+  }
+  const children = topLevelChildren(runXml, rPr.innerStart, rPr.innerEnd)
+  if (children.some((c) => !RPR_KNOWN_CHILDREN.has(c.name))) return runXml
+  const ea = children.find((c) => c.name === 'a:ea')
+  if (ea) {
+    return (
+      runXml.slice(0, ea.start) +
+      setTypeface(runXml.slice(ea.start, ea.end), esc) +
+      runXml.slice(ea.end)
+    )
+  }
+  const latin = children.find((c) => c.name === 'a:latin')
+  const at =
+    latin?.end ??
+    children.find((c) => c.name === 'a:cs' || AFTER_FONT_SLOTS.has(c.name))?.start ??
+    rPr.innerEnd
+  return runXml.slice(0, at) + slot + runXml.slice(at)
+}
+
+/** a:ln is the first child of CT_TextCharacterProperties: replace the run's own, or put one there */
+const runOutlineXml = (outline: NonNullable<TextRun['outline']>): string =>
+  `<a:ln${outline.noWidth ? '' : ` w="${Math.round(outline.widthEmu)}"`}><a:solidFill><a:srgbClr val="${hex6(outline.color)}"/></a:solidFill></a:ln>`
+
+function patchRunOutline(runXml: string, outline: TextRun['outline']): string {
+  const ln = outline ? runOutlineXml(outline) : ''
+  const rPr = ownRPr(runXml)
+  if (!rPr) return runXml
+  if (rPr.selfClosing) {
+    return ln
+      ? runXml.slice(0, rPr.start) + `<a:rPr${rPr.attrs}>${ln}</a:rPr>` + runXml.slice(rPr.end)
+      : runXml
+  }
+  const existing = topLevelChildren(runXml, rPr.innerStart, rPr.innerEnd).find(
+    (c) => c.name === 'a:ln',
+  )
+  return existing
+    ? runXml.slice(0, existing.start) + ln + runXml.slice(existing.end)
+    : runXml.slice(0, rPr.innerStart) + ln + runXml.slice(rPr.innerStart)
+}
+
+/** The run's <a:effectLst> after an effects edit: after the line and fill, ahead of everything else. */
+function patchRunEffects(runXml: string, patch: EffectLstPatch): string {
+  const rPr = ownRPr(runXml)
+  if (!rPr) return runXml
+  const wrap = (inner: string) => (inner ? `<a:effectLst>${inner}</a:effectLst>` : '')
+  if (rPr.selfClosing) {
+    const lst = wrap(patchEffectLstInner(undefined, patch))
+    return lst
+      ? runXml.slice(0, rPr.start) + `<a:rPr${rPr.attrs}>${lst}</a:rPr>` + runXml.slice(rPr.end)
+      : runXml
+  }
+  const children = topLevelChildren(runXml, rPr.innerStart, rPr.innerEnd)
+  const existing = children.find((c) => c.name === 'a:effectLst' || c.name === 'a:effectDag')
+  if (existing) {
+    if (existing.name !== 'a:effectLst') return runXml
+    const cur = runXml.slice(existing.start, existing.end)
+    const inner = /^<a:effectLst\b[^>]*>([\s\S]*)<\/a:effectLst>$/.exec(cur)?.[1]
+    return (
+      runXml.slice(0, existing.start) +
+      wrap(patchEffectLstInner(inner, patch)) +
+      runXml.slice(existing.end)
+    )
+  }
+  const before = children.filter((c) => c.name === 'a:ln' || FILL_TAGS.has(c.name)).at(-1)
+  const at = before?.end ?? rPr.innerStart
+  return runXml.slice(0, at) + wrap(patchEffectLstInner(undefined, patch)) + runXml.slice(at)
+}
+
+function patchRunColor(runXml: string, color: string, nodeXml?: string): string {
   const hex = hex6(color)
-  const fill = `<a:solidFill><a:srgbClr val="${hex}"/></a:solidFill>`
+  // A theme pick replaces the fill with its schemeClr node, keeping the alpha of an existing solid run colour.
+  const linked = nodeXml?.startsWith('<a:schemeClr') ? nodeXml : undefined
+  const fill = linked
+    ? `<a:solidFill>${linked}</a:solidFill>`
+    : `<a:solidFill><a:srgbClr val="${hex}"/></a:solidFill>`
   const rPr = ownRPr(runXml)
   if (!rPr) return runXml
   if (rPr.selfClosing) {
@@ -759,9 +916,12 @@ function patchRunColor(runXml: string, color: string): string {
   if (existing) {
     const existingXml = runXml.slice(existing.start, existing.end)
     // solidFill/srgbClr keeps its modifiers (alpha…) and only changes val
-    const patched = /^<a:solidFill>\s*<a:srgbClr\b/.test(existingXml)
-      ? existingXml.replace(/(<a:srgbClr\b[^>]*?\bval=")[^"]*(")/, `$1${hex}$2`)
-      : fill
+    const patched =
+      !linked && /^<a:solidFill>\s*<a:srgbClr\b/.test(existingXml)
+        ? existingXml.replace(/(<a:srgbClr\b[^>]*?\bval=")[^"]*(")/, `$1${hex}$2`)
+        : linked
+          ? `<a:solidFill>${schemeClrWithAlpha(linked, existing.name === 'a:solidFill' ? /<a:alpha\b[^>]*\/>/.exec(existingXml)?.[0] : undefined)}</a:solidFill>`
+          : fill
     return runXml.slice(0, existing.start) + patched + runXml.slice(existing.end)
   }
   const at = children.find((c) => c.name === 'a:ln')?.end ?? innerStart
@@ -777,6 +937,7 @@ function buildRPrAttrs(run: TextRun): string {
   // The language tag picks the run's line-breaking rules: a rebuild must keep it
   if (run.lang != null) s += ` lang="${escapeXmlAttr(run.lang)}"`
   if (run.altLang != null) s += ` altLang="${escapeXmlAttr(run.altLang)}"`
+  if (run.noProof != null) s += ` noProof="${run.noProof ? '1' : '0'}"`
   if (run.fontSize != null && !run.fontSizeImplicit) s += ` sz="${szAttr(run.fontSize)}"`
   if (run.bold != null && !run.boldImplicit) s += ` b="${run.bold ? '1' : '0'}"`
   if (run.italic != null && !run.italicImplicit) s += ` i="${run.italic ? '1' : '0'}"`
@@ -859,7 +1020,37 @@ export function rebuildTxBody(el: TextElement, originalXml: string): string {
     /<a:bodyPr\b(?:[^>]*?)(?:\/>|>[\s\S]*?<\/a:bodyPr>)/.exec(inner)?.[0] ?? '<a:bodyPr/>'
   const lstStyle = /<a:lstStyle\b(?:[^>]*?)(?:\/>|>[\s\S]*?<\/a:lstStyle>)/.exec(inner)?.[0] ?? ''
 
-  return originalXml.slice(0, txContentStart) + bodyPr + lstStyle + paras + originalXml.slice(txEnd)
+  return (
+    originalXml.slice(0, txContentStart) +
+    bodyPr +
+    lstStyle +
+    keepFieldParagraphProps(paras, inner) +
+    originalXml.slice(txEnd)
+  )
+}
+
+const FLD_PPR = /<a:pPr\b(?:[^>]*\/>|[\s\S]*?<\/a:pPr>)/
+
+/**
+ * A field carries a copy of its paragraph's properties (<a:pPr> between its rPr and its
+ * text) that the model does not hold: a field written again with the id it had takes
+ * the copy the old text gave it.
+ */
+export function keepFieldParagraphProps(paras: string, oldXml: string): string {
+  if (!oldXml.includes('<a:fld')) return paras
+  const kept = new Map<string, string>()
+  for (const m of oldXml.matchAll(/<a:fld\b[^>]*?\bid="([^"]*)"[^>]*>([\s\S]*?)<\/a:fld>/g)) {
+    const pPr = FLD_PPR.exec(m[2]!)?.[0]
+    if (pPr && !kept.has(m[1]!)) kept.set(m[1]!, pPr)
+  }
+  if (kept.size === 0) return paras
+  return paras.replace(
+    /(<a:fld\b[^>]*?\bid="([^"]*)"[^>]*>)([\s\S]*?)(<a:t>[\s\S]*?<\/a:fld>)/g,
+    (all, open: string, id: string, head: string, tail: string) => {
+      const pPr = kept.get(id)
+      return pPr && !FLD_PPR.test(head) ? open + head + pPr + tail : all
+    },
+  )
 }
 
 /**
@@ -945,6 +1136,7 @@ function defRPrXml(d: ParagraphDefaultRunProps): string {
   if (d.bold != null) attrs += ` b="${d.bold ? 1 : 0}"`
   if (d.italic != null) attrs += ` i="${d.italic ? 1 : 0}"`
   if (d.cap) attrs += ` cap="${escapeXmlAttr(d.cap)}"`
+  if (d.letterSpacing != null) attrs += ` spc="${Math.round(d.letterSpacing * 100)}"`
   let inner = ''
   if (d.colorNodeXml) inner += `<a:solidFill>${d.colorNodeXml}</a:solidFill>`
   else if (d.color) inner += `<a:solidFill><a:srgbClr val="${hex6(d.color)}"/></a:solidFill>`
@@ -955,8 +1147,97 @@ function defRPrXml(d: ParagraphDefaultRunProps): string {
   return inner ? `<a:defRPr${attrs}>${inner}</a:defRPr>` : `<a:defRPr${attrs}/>`
 }
 
+const A14_NS = 'http://schemas.microsoft.com/office/drawing/2010/main'
+const MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006'
+const MATH_FALLBACK_LOCKS =
+  '<a:spLocks noRot="1" noChangeAspect="1" noMove="1" noResize="1" noEditPoints="1" ' +
+  'noAdjustHandles="1" noChangeArrowheads="1" noChangeShapeType="1" noTextEdit="1"/>'
+
+/**
+ * A shape or table that has come to hold an equation, wrapped the way PowerPoint
+ * wraps one: the object itself as the a14 Choice, and for readers without a14 a
+ * locked copy as the Fallback. PowerPoint fills that copy with a picture of the
+ * object; drawing one needs a rasteriser this layer does not have, so the copy
+ * keeps the text and shows each equation as its one-line reading.
+ */
+export function wrapMathAnchor(xml: string): string {
+  if (!/^<p:(?:sp|graphicFrame)\b/.test(xml)) return xml
+  const bare = /<a14:m\b[^>]*(?:\/>|>[\s\S]*?<\/a14:m>)/g
+  // an equation in a block of its own inside the paragraph (earlier files of this app) needs no wrapper
+  const own =
+    /<mc:AlternateContent\b[^>]*>\s*<mc:Choice\b[^>]*>\s*<a14:m\b[\s\S]*?<\/mc:AlternateContent>/g
+  if (!bare.test(xml.replace(own, ''))) return xml
+  const fallback = xml
+    .replace(own, (block) => /<mc:Fallback\b[^>]*>([\s\S]*?)<\/mc:Fallback>/.exec(block)?.[1] ?? '')
+    .replace(
+      bare,
+      (m) => `<a:r><a:rPr lang="en-US"/><a:t>${escapeXmlText(ommlToText(m))}</a:t></a:r>`,
+    )
+    .replace(/<p:cNvSpPr((?:"[^"]*"|[^">])*)\/>/, `<p:cNvSpPr$1>${MATH_FALLBACK_LOCKS}</p:cNvSpPr>`)
+  return (
+    `<mc:AlternateContent xmlns:mc="${MC_NS}"><mc:Choice xmlns:a14="${A14_NS}" Requires="a14">` +
+    `${xml}</mc:Choice><mc:Fallback>${fallback}</mc:Fallback></mc:AlternateContent>`
+  )
+}
+
+/**
+ * An equation's bytes, with the size and colour the run was given since it was read:
+ * every a:rPr inside the math states them, as PowerPoint writes a restyled equation.
+ */
+function equationXml(r: TextRun): string {
+  const raw = r.rawXml!
+  const math = /<a14:m\b[\s\S]*<\/a14:m>/.exec(raw)
+  if (!math) return raw
+  let out = math[0]
+  const sz = r.fontSize != null ? String(Math.round(r.fontSize * 100)) : undefined
+  const statedSz = /<a:rPr\b[^>]*?\ssz="(\d+)"/.exec(out)?.[1]
+  if (sz && (statedSz ? statedSz !== sz : !r.fontSizeImplicit)) {
+    out = out.replace(/<a:rPr\b[^>]*?(\/?)>/g, (tag) =>
+      /\ssz="\d+"/.test(tag)
+        ? tag.replace(/\ssz="\d+"/, ` sz="${sz}"`)
+        : tag.replace(/^<a:rPr/, `<a:rPr sz="${sz}"`),
+    )
+  }
+  // A theme pick keeps its link: the math is coloured by the same schemeClr node
+  const linked = r.colorNodeXml?.startsWith('<a:schemeClr') ? r.colorNodeXml : undefined
+  const color = r.color && !r.colorInherited && !r.colorFollowsTheme ? hex6(r.color) : undefined
+  const statedColor = /<a:rPr\b[^>]*>\s*<a:solidFill>\s*<a:srgbClr val="([0-9A-Fa-f]{6})"\/>/.exec(
+    out,
+  )?.[1]
+  if (color && (linked || statedColor?.toUpperCase() !== color.toUpperCase())) {
+    const plainFill = `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill>`
+    out = out
+      .replace(/<a:rPr\b([^>]*?)\/>/g, '<a:rPr$1></a:rPr>')
+      .replace(
+        /(<a:rPr\b[^>]*>)([\s\S]*?)(<\/a:rPr>)/g,
+        (_, open: string, inner: string, close: string) => {
+          // CT_TextCharacterProperties: the outline, then the fill, then the rest. The outline
+          // is lifted out first so its own solidFill is not taken for the text fill.
+          const ln = /<a:ln\b(?:[^>]*\/>|[\s\S]*?<\/a:ln>)/.exec(inner)?.[0] ?? ''
+          const noLn = ln ? inner.replace(ln, '') : inner
+          const oldFill =
+            /<a:(?:solidFill|noFill|gradFill|pattFill|blipFill)\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/a:(?:solidFill|noFill|gradFill|pattFill|blipFill)>)/.exec(
+              noLn,
+            )?.[0]
+          const rest = oldFill ? noLn.replace(oldFill, '') : noLn
+          // A theme pick keeps the transparency of a solid fill it replaces, as the plain runs do
+          const alpha = oldFill?.startsWith('<a:solidFill')
+            ? /<a:alpha\b[^>]*\/>/.exec(oldFill)?.[0]
+            : undefined
+          const fill = linked
+            ? `<a:solidFill>${schemeClrWithAlpha(linked, alpha)}</a:solidFill>`
+            : plainFill
+          return `${open}${ln}${fill}${rest}${close}`
+        },
+      )
+  }
+  return out === math[0]
+    ? raw
+    : raw.slice(0, math.index) + out + raw.slice(math.index + math[0].length)
+}
+
 function generateRunXml(r: TextRun): string {
-  if (r.rawXml) return r.rawXml
+  if (r.rawXml) return equationXml(r)
   // Soft-break sentinel → <a:br/>; embedded "\n" in text (new editor Shift+Enter input) splits into alternating run+br
   if (isSoftBreakRun(r)) return '<a:br/>'
   if (r.text.includes('\n') && !r.field) {
@@ -967,9 +1248,7 @@ function generateRunXml(r: TextRun): string {
   }
   const attrs = buildRPrAttrs(r)
   // Text outline (WordArt): the CT_TextCharacterProperties child order requires ln before fill
-  const ln = r.outline
-    ? `<a:ln w="${Math.round(r.outline.widthEmu)}"><a:solidFill><a:srgbClr val="${hex6(r.outline.color)}"/></a:solidFill></a:ln>`
-    : ''
+  const ln = r.outline && !r.outlineInherited ? runOutlineXml(r.outline) : ''
   // Color purely inherited (rPr has no solidFill) → don't write; the inheritance chain still resolves in PowerPoint.
   // A non-plain-srgb original (schemeClr/prstClr/srgbClr+mods) restores its captured node verbatim
   // so theme linkage and modifiers survive the rebuild; only a truly changed color bakes an srgbClr.
@@ -998,7 +1277,7 @@ function generateRunXml(r: TextRun): string {
   // requires to be the last child. rebuildTxBody regenerates rPr from the model
   // alone, so this is the only place the mark can come back on that path.
   const redact = r.redact ? redactExtXml(r.redact) : ''
-  const rprInner = ln + color + highlight + font + hlink
+  const rprInner = ln + color + highlight + underlineFillXml(r) + font + hlink
   const rPr = redact
     ? `<a:rPr${attrs}>${rprInner}<a:extLst>${redact}</a:extLst></a:rPr>`
     : rprInner
@@ -1009,8 +1288,8 @@ function generateRunXml(r: TextRun): string {
   // Dynamic fields (slide number/date): <a:fld> has the same structure as <a:r>, text is the cached value, refreshed when PowerPoint opens
   if (r.field) {
     return (
-      `<a:fld id="{${fieldGuid()}}" type="${escapeXmlAttr(r.field)}">` +
-      `${rPr}<a:t>${escapeXmlText(r.text)}</a:t></a:fld>`
+      `<a:fld id="${escapeXmlAttr(r.fieldId ?? `{${fieldGuid()}}`)}" type="${escapeXmlAttr(r.field)}">` +
+      `${rPr}${r.fieldCopied ? '<a:pPr/>' : ''}<a:t>${escapeXmlText(r.text)}</a:t></a:fld>`
     )
   }
   return `<a:r>${rPr}<a:t>${escapeXmlText(r.text)}</a:t></a:r>`
@@ -1146,7 +1425,8 @@ export interface GradientFillPatch {
   fillTo?: { l: number; t: number; r: number; b: number }
 }
 
-export type FillPatch = 'none' | string | GradientFillPatch | { rawFillXml: string }
+export type FillPatch =
+  'none' | string | GradientFillPatch | { rawFillXml: string } | { schemeClrXml: string }
 
 function gsLstXml(stops: GradientFillPatch['stops']): string {
   // srgbClrXml keeps an #RRGGBBAA stop's alpha as <a:alpha>
@@ -1175,6 +1455,9 @@ function gradPathKind(patch: GradientFillPatch): 'circle' | 'rect' | 'shape' | u
 
 function buildFillXml(fill: FillPatch): string {
   if (typeof fill === 'object' && 'rawFillXml' in fill) return fill.rawFillXml
+  if (typeof fill === 'object' && 'schemeClrXml' in fill) {
+    return `<a:solidFill>${fill.schemeClrXml}</a:solidFill>`
+  }
   if (typeof fill === 'object') {
     const kind = gradPathKind(fill)
     return `<a:gradFill rotWithShape="1">${gsLstXml(fill.stops)}${
@@ -1199,10 +1482,16 @@ function patchFillNodeXml(existingXml: string, existingName: string, fill: FillP
     // An 8-digit color carries an explicit alpha (FF = explicitly opaque); a 6-digit
     // color is a plain color change and keeps the original alpha.
     if (fill.replace(/^#/, '').length >= 8) return `<a:solidFill>${srgbClrXml(fill)}</a:solidFill>`
-    const alpha = /<a:alpha\s[^>]*\/>/.exec(existingXml)?.[0]
+    const alpha = /<a:alpha\b[^>]*\/>/.exec(existingXml)?.[0]
     return alpha
       ? `<a:solidFill><a:srgbClr val="${hex6(fill)}">${alpha}</a:srgbClr></a:solidFill>`
       : `<a:solidFill><a:srgbClr val="${hex6(fill)}"/></a:solidFill>`
+  }
+  if (typeof fill === 'object' && 'schemeClrXml' in fill) {
+    // A theme pick on a solid fill keeps its transparency, as a hex pick does
+    const alpha =
+      existingName === 'a:solidFill' ? /<a:alpha\b[^>]*\/>/.exec(existingXml)?.[0] : undefined
+    return `<a:solidFill>${schemeClrWithAlpha(fill.schemeClrXml, alpha)}</a:solidFill>`
   }
   if (typeof fill === 'object' && !('rawFillXml' in fill) && existingName === 'a:gradFill') {
     return patchGradFillXml(existingXml, fill)
@@ -1426,6 +1715,9 @@ export function patchElementStroke(originalXml: string, stroke: StrokePatch | nu
 
 // ── Picture crop patch (dirtySrcRect) ───────────────────────────────────
 
+/** The largest crop fraction <a:srcRect> can hold (its sides are 32-bit integers of 1/1000 %) */
+export const SRC_RECT_LIMIT = 21474
+
 /**
  * In-place patch of the <a:srcRect> inside a <p:pic>'s <p:blipFill>:
  * srcRect=null removes the srcRect (show the full image); otherwise writes the
@@ -1456,7 +1748,10 @@ export function patchPictureSrcRect(
   if (!srcRect) return xmlInner
 
   // Build the new srcRect (write only non-zero attributes; omitting 0 values follows OOXML minimalism)
-  const to5 = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 100000)
+  // a negative side leaves the frame empty past that edge of the image (Crop > Fit); a frame
+  // wholly past the image has a side above 1. The file holds what a 32-bit integer does.
+  const to5 = (v: number) =>
+    Math.round(Math.max(-SRC_RECT_LIMIT, Math.min(SRC_RECT_LIMIT, v)) * 100000)
   const l = to5(srcRect.l)
   const t = to5(srcRect.t)
   const r = to5(srcRect.r)

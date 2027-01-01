@@ -89,6 +89,13 @@ export const ALLOWLIST = [
     reason:
       "Relationship type URI of the stored 'hidden from the model' part of a workbook (xl/_rels/workbook.xml.rels). It is an OPC identifier written into the file, like the schemas.openxmlformats.org types beside it: renaming it orphans the part for every file written so far, so the marked cells silently become readable again. A document identifier, never rendered and never contacted.",
   },
+  {
+    path: 'packages/pptx-engine/src/picture-format.ts',
+    pattern: 'genspark.ai',
+    line: "const NS_ORIGINAL = 'http://genspark.ai/office/drawing/2026/main'",
+    reason:
+      "XML namespace written into a .pptx on the extension that keeps a picture's original under its effects (recolor, corrections). It is part of the document format GenOffice writes; decks move between the two apps, so the name stays. A document identifier, never rendered and never contacted.",
+  },
 ]
 
 const SCOPE = [
