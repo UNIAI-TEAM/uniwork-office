@@ -97,7 +97,7 @@ async function typeTitle(value: string) {
   })
 }
 async function apply(bytes: Uint8Array, name: string) {
-  await act(() => host.querySelector<HTMLButtonElement>('button.primary')!.click())
+  await act(() => host.querySelector<HTMLButtonElement>('button.btn-primary')!.click())
   const path = join(out, name + '.pdf')
   const result = await applySaveRequest(bytes, {
     path,
@@ -150,7 +150,11 @@ it('does not allow a view-only document to apply metadata', async () => {
   await a.release()
   await show(a.doc, null, true)
   expect(host.querySelector('input')!.disabled).toBe(true)
-  expect(host.querySelector('button.primary')).toBeNull()
+  // the one button left only closes the dialog
+  captured = null
+  expect(host.querySelectorAll('.modal-actions button')).toHaveLength(1)
+  await act(async () => host.querySelector<HTMLButtonElement>('button.btn-primary')!.click())
+  expect(captured).toBeNull()
 })
 it('retains field focus across a document switch and restores the connected opener on close', async () => {
   const opener = document.createElement('button')

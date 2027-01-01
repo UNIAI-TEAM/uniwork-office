@@ -63,6 +63,7 @@ import type {
   ImageEditFailure,
 } from '../../../apps/pdf/src/shared/ipc'
 import { DEFAULT_AI_PANEL_PREFS } from '@genoffice/ui'
+import { hasXfaMarker } from '../../../apps/pdf/src/shared/xfa-marker'
 import {
   isReadOnlyProfile,
   toProtocolError,
@@ -210,6 +211,18 @@ export function createPdfWebApi(port: ModuleBridgePort, deps: PdfWebDeps) {
       ready: () => port.whenInitialized(),
     })
   const can = (key: string) => capEnabled(deps.capabilities, key)
+
+  /** stands for a file's modification time: every new working copy gets its own */
+  const stamps = new WeakMap<Uint8Array, number>()
+  let lastStamp = 0
+  const stampOf = (bytes: Uint8Array): number => {
+    let stamp = stamps.get(bytes)
+    if (stamp === undefined) stamps.set(bytes, (stamp = ++lastStamp))
+    return stamp
+  }
+  /** the working copy as it was before and after each change written at once, for Undo and Redo */
+  const snapshots = new Map<string, Uint8Array>()
+  let lastSnapshot = 0
 
   /** the working copy: the version this frame last opened or saved */
   let doc: { file: FileMeta; bytes: Uint8Array } | null = null
@@ -791,7 +804,11 @@ export function createPdfWebApi(port: ModuleBridgePort, deps: PdfWebDeps) {
       if (!doc || !owns(path)) throw new Error(NOT_GRANTED)
       const from = Math.max(0, Math.min(start, doc.bytes.byteLength))
       const to = Math.max(from, Math.min(end, doc.bytes.byteLength))
-      return { data: doc.bytes.slice(from, to), fileSize: doc.bytes.byteLength }
+      return {
+        data: doc.bytes.slice(from, to),
+        fileSize: doc.bytes.byteLength,
+        mtimeMs: stampOf(doc.bytes),
+      }
     },
     onReloadRequest(handler) {
       reloadListeners.add(handler)
@@ -884,7 +901,11 @@ export function createPdfWebApi(port: ModuleBridgePort, deps: PdfWebDeps) {
     async validateTextEdits(request) {
       if (!doc || !owns(request?.path) || !Array.isArray(request.edits))
         throw new Error(NOT_GRANTED)
-      return (await core(true)).validateTextEdits(doc.bytes.slice(), request.edits)
+      return (await core(true)).validateTextEdits(
+        doc.bytes.slice(),
+        request.edits,
+        request.probe === true,
+      )
     },
     // the web frame has no system font index: only the bundled edit fonts are offered
     listFontFamilies: async () => [],
@@ -909,6 +930,11 @@ export function createPdfWebApi(port: ModuleBridgePort, deps: PdfWebDeps) {
         request.rect,
         scale,
       )
+    },
+    async savedStampPicture(request) {
+      if (!doc || !owns(request?.path)) throw new Error(NOT_GRANTED)
+      const { annot, pxSize, rotate } = request
+      return (await core()).renderSavedStamp(doc.bytes.slice(), { annot, pxSize, rotate })
     },
     async pagePreviewPng(request) {
       if (!doc || !owns(request?.path)) throw new Error(NOT_GRANTED)
@@ -950,12 +976,19 @@ export function createPdfWebApi(port: ModuleBridgePort, deps: PdfWebDeps) {
         bytes: await (await core()).cropPagesBytes(bytes, request.pages, request.rect),
       }))
     },
+    async snapshotFile(path) {
+      if (!doc || !owns(path)) return fail(NOT_GRANTED)
+      const snapshot = `snapshot-${++lastSnapshot}`
+      snapshots.set(snapshot, doc.bytes.slice())
+      return { ok: true, snapshot }
+    },
     async restoreFile(request) {
-      const { path, bytes } = request ?? {}
-      if (Object.prototype.toString.call(bytes) !== '[object ArrayBuffer]') {
-        return fail(NOT_GRANTED)
-      }
-      return rewrite(path, async () => ({ bytes: new Uint8Array(bytes) }))
+      const kept = snapshots.get(request?.snapshot)
+      if (!kept) return fail(NOT_GRANTED)
+      return rewrite(request.path, async () => ({ bytes: kept.slice() }))
+    },
+    async dropSnapshots(dropped) {
+      for (const snapshot of dropped) snapshots.delete(snapshot)
     },
     async insertPdf(request) {
       if (!can('insertPages')) return fail(NOT_AVAILABLE)
@@ -1196,6 +1229,17 @@ export function createPdfWebApi(port: ModuleBridgePort, deps: PdfWebDeps) {
     // certificate signing reads the file on disk and writes a signed copy next to it (desktop only;
     // the `certSign` capability hides the entries) - safe typed answers here
     decryptPdf: async () => ({ ok: false, reason: NOT_AVAILABLE }),
+    checkPdfPassword: async () => ({ ok: false, reason: NOT_AVAILABLE }),
+    async fileHasXfaMarker(path) {
+      if (!doc || !owns(path)) throw new Error(NOT_GRANTED)
+      return hasXfaMarker(doc.bytes)
+    },
+    // the working copy is in memory: nothing to survey by structure, collect or release
+    surveyPages: async () => null,
+    collectGarbage: async () => {},
+    releasePrintSheets: async () => {},
+    // a save here is refused by the server, never by a file: the host has its own Save As
+    requestSaveAs: () => {},
     listDigitalSignatures: async () => [],
     pickCertificate: async () => null,
     listSystemCertificates: async () => ({ certs: [], issues: [] }),

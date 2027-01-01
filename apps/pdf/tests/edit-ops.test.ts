@@ -325,6 +325,25 @@ describe('page', () => {
     expect(run(empty(), [{ op: 'rotatePages', pages: [0], dir: 45 }]).plan.failures).toHaveLength(1)
   })
 
+  it('rotatePages leaves the rect of a moved stamp of the file as it is', () => {
+    const rect: [number, number, number, number] = [0, 0, 40, 20]
+    const lifted = {
+      kind: 'image' as const,
+      pageIndex: 0,
+      image: 'AAA',
+      rect,
+      saved: { objNum: 9, rect, pictureRot: 0 },
+    }
+    const a = run(empty(), [
+      { op: 'addDrawing', drawing: lifted },
+      { op: 'rotatePages', pages: [0], dir: 90 },
+    ])
+    expect(a.state.rotations.get(0)).toBe(90)
+    expect(a.state.drawings[0]!.input.kind === 'image' && a.state.drawings[0]!.input.rect).toEqual(
+      rect,
+    )
+  })
+
   it('a batch plans against what its earlier ops deleted or claimed', () => {
     const wipe = run(empty(), [
       { op: 'deletePage', pageIndex: 0 },
@@ -372,6 +391,43 @@ describe('page', () => {
   })
 })
 
+describe('blank pages', () => {
+  const blank = (after: number | null, pageIndex: number) => ({
+    op: 'insertBlankPage',
+    after,
+    pageIndex,
+    width: 612,
+    height: 792,
+  })
+
+  it('appends a virtual page and places it in the order', () => {
+    const { state, plan } = run(empty(), [blank(0, 3)])
+    expect(plan.failures).toEqual([])
+    expect(state.blankPages.map((b) => b.input)).toEqual([
+      { pageIndex: 3, width: 612, height: 792 },
+    ])
+    expect(state.order).toEqual([0, 3, 1, 2])
+  })
+
+  it('inserts at the front with after=null and chains indices within a batch', () => {
+    const { state } = run(empty(), [blank(null, 3), blank(2, 4)])
+    expect(state.order).toEqual([3, 0, 1, 2, 4])
+    expect(state.blankPages.map((b) => b.input.pageIndex)).toEqual([3, 4])
+  })
+
+  it('rejects a stale pageIndex and a bad size', () => {
+    expect(run(empty(), [blank(0, 5)]).plan.failures[0]!.error).toMatch(/next page index/)
+    expect(run(empty(), [{ ...blank(0, 3), width: 0 }]).plan.failures[0]!.error).toMatch(/width/)
+  })
+
+  it('can be deleted again like any page', () => {
+    const first = run(empty(), [blank(0, 3)])
+    const { state } = run(first.state, [{ op: 'deletePage', pageIndex: 3 }], ctx({ pageCount: 4 }))
+    expect(state.deleted.has(3)).toBe(true)
+    expect(state.blankPages).toHaveLength(1)
+  })
+})
+
 describe('form / document', () => {
   it('setFormValue upserts by field name', () => {
     const a = run(empty(), [
@@ -391,6 +447,174 @@ describe('form / document', () => {
     const b = run(a.state, [{ op: 'setStamps', cfg: { wm: null, hf: null } }])
     expect(b.plan.failures).toHaveLength(0)
     expect(b.state.stampCfg).toBeNull()
+  })
+})
+
+describe('form design', () => {
+  const field = (over: Record<string, unknown> = {}) => ({
+    name: 'full_name',
+    kind: 'text',
+    pageIndex: 0,
+    rect: [10, 10, 110, 30],
+    ...over,
+  })
+
+  it('applies a batch that re-points a radio default in one step', () => {
+    const a = run(empty(), [
+      {
+        op: 'addFormField',
+        field: field({ name: 'c', kind: 'radio', exportValue: 'r', checked: true }),
+      },
+      { op: 'addFormField', field: field({ name: 'c', kind: 'radio', exportValue: 'b' }) },
+    ])
+    const [r, b] = a.state.formFields.map((f) => f.id)
+    const c = run(a.state, [
+      { op: 'patchFormField', id: b, kind: 'radio', input: { checked: true } },
+      { op: 'patchFormField', id: r, kind: 'radio', input: { checked: false } },
+    ])
+    expect(c.plan.failures).toEqual([])
+    expect(c.state.formFields.map((f) => !!f.input.checked)).toEqual([false, true])
+  })
+
+  it('lets radio buttons share a group name but no one else', () => {
+    const a = run(empty(), [
+      { op: 'addFormField', field: field({ name: 'color', kind: 'radio', exportValue: 'red' }) },
+      { op: 'addFormField', field: field({ name: 'color', kind: 'radio', exportValue: 'blue' }) },
+    ])
+    expect(a.plan.failures).toEqual([])
+    expect(a.state.formFields.map((f) => f.input.exportValue)).toEqual(['red', 'blue'])
+    expect(
+      run(
+        a.state,
+        [{ op: 'addFormField', field: field({ name: 'color' }) }],
+        ctx({
+          fieldNames: new Set(['color']),
+          radioGroups: new Set(['color']),
+        }),
+      ).plan.failures[0]!.error,
+    ).toMatch(/already exists/)
+    expect(
+      run(empty(), [{ op: 'addFormField', field: field({ kind: 'radio' }) }]).plan.failures[0]!
+        .error,
+    ).toMatch(/exportValue/)
+    expect(
+      run(empty(), [{ op: 'addFormField', field: field({ kind: 'choice', options: [] }) }]).plan
+        .failures[0]!.error,
+    ).toMatch(/options/)
+  })
+
+  it('rejects a name that is already a field group and empty radio/dropdown values', () => {
+    expect(
+      run(
+        empty(),
+        [{ op: 'addFormField', field: field({ name: 'a' }) }],
+        ctx({ fieldNames: new Set(['a.b']) }),
+      ).plan.failures[0]!.error,
+    ).toMatch(/field group/)
+    expect(
+      run(empty(), [{ op: 'addFormField', field: field({ kind: 'radio', exportValue: '  ' }) }])
+        .plan.failures[0]!.error,
+    ).toMatch(/exportValue/)
+    const a = run(empty(), [
+      { op: 'addFormField', field: field({ kind: 'radio', exportValue: 'x' }) },
+      {
+        op: 'addFormField',
+        field: field({ name: 'dd', kind: 'choice', options: [' CN', 'US', 'CN', ''], value: 'JP' }),
+      },
+    ])
+    expect(a.plan.failures).toEqual([])
+    expect(a.state.formFields[1]!.input.options).toEqual(['CN', 'US'])
+    expect(a.state.formFields[1]!.input.value).toBeUndefined()
+    const [radio, dd] = a.state.formFields.map((f) => f.id)
+    expect(
+      run(a.state, [{ op: 'patchFormField', id: radio, input: { exportValue: '' } }]).plan
+        .failures[0]!.error,
+    ).toMatch(/exportValue/)
+    expect(
+      run(a.state, [{ op: 'patchFormField', id: dd, input: { options: ['', ' '] } }]).plan
+        .failures[0]!.error,
+    ).toMatch(/options/)
+    const b = run(a.state, [
+      { op: 'patchFormField', id: dd, input: { value: 'US' } },
+      { op: 'patchFormField', id: dd, input: { options: ['CN', 'JP'] } },
+    ])
+    expect(b.plan.failures).toEqual([])
+    expect(b.state.formFields[1]!.input.options).toEqual(['CN', 'JP'])
+    expect(b.state.formFields[1]!.input.value).toBeUndefined()
+  })
+
+  it('accumulates edits of an existing widget under its widget id', () => {
+    const a = run(empty(), [
+      { op: 'editFormWidget', widgetId: '12R', fieldName: 'name', input: { rect: [1, 1, 50, 20] } },
+    ])
+    expect(a.plan.failures).toEqual([])
+    const b = run(a.state, [
+      { op: 'editFormWidget', widgetId: '12R', fieldName: 'name', input: { required: true } },
+    ])
+    expect(b.state.formWidgetEdits.get('12R')).toEqual({
+      widgetId: '12R',
+      fieldName: 'name',
+      rect: [1, 1, 50, 20],
+      required: true,
+    })
+    const c = run(b.state, [
+      { op: 'editFormWidget', widgetId: '12R', fieldName: 'name', input: { remove: true } },
+    ])
+    expect(c.state.formWidgetEdits.get('12R')?.remove).toBe(true)
+    expect(
+      run(empty(), [
+        { op: 'editFormWidget', widgetId: '12R', fieldName: 'name', input: { rect: [0, 0, 0, 0] } },
+      ]).plan.failures[0]!.error,
+    ).toMatch(/at least 1pt/)
+  })
+
+  it('adds, patches and removes authored fields', () => {
+    const first = run(empty(), [{ op: 'addFormField', field: field() }])
+    const plan = first.plan
+    let state = first.state
+    expect(plan.failures).toEqual([])
+    const fid = plan.records[0]!.created![0]!
+    expect(state.formFields.map((f) => f.input.name)).toEqual(['full_name'])
+    ;({ state } = run(state, [
+      { op: 'patchFormField', id: fid, input: { rect: [20, 20, 120, 40], required: true } },
+    ]))
+    expect(state.formFields[0]!.input).toMatchObject({
+      rect: [20, 20, 120, 40],
+      required: true,
+      kind: 'text',
+    })
+    ;({ state } = run(state, [{ op: 'removeFormField', id: fid }]))
+    expect(state.formFields).toEqual([])
+  })
+
+  it('rejects colliding names, including within one batch, and bad kinds', () => {
+    const taken = ctx({ fieldNames: new Set(['agree']) })
+    expect(
+      run(empty(), [{ op: 'addFormField', field: field({ name: 'agree' }) }], taken).plan
+        .failures[0]!.error,
+    ).toMatch(/already exists/)
+    expect(
+      run(empty(), [
+        { op: 'addFormField', field: field({ name: 'x' }) },
+        { op: 'addFormField', field: field({ name: 'x', kind: 'checkbox' }) },
+      ]).plan.failures[0]!.error,
+    ).toMatch(/already exists/)
+    expect(
+      run(empty(), [{ op: 'addFormField', field: field({ kind: 'button' }) }]).plan.failures[0]!
+        .error,
+    ).toMatch(/kind/)
+    expect(
+      run(empty(), [{ op: 'addFormField', field: field({ name: 'a.b' }) }]).plan.failures[0]!.error,
+    ).toMatch(/name/)
+  })
+
+  it('drops authored fields with their deleted page', () => {
+    const { state } = run(empty(), [
+      { op: 'addFormField', field: field({ pageIndex: 1 }) },
+      { op: 'addFormField', field: field({ name: 'other', pageIndex: 2 }) },
+      { op: 'deletePage', pageIndex: 1 },
+    ])
+    expect(state.formFields.map((f) => f.input.name)).toEqual(['other'])
   })
 })
 
@@ -470,6 +694,30 @@ describe('in-place updates of pending records', () => {
     expect(d.state.imageEdits[0]!.opacityBase).toBe('z')
   })
 
+  it('keeps the transparency level with its base and drops it with any other pixel edit', () => {
+    const rect: [number, number, number, number] = [0, 0, 10, 10]
+    const a = run(empty(), [
+      {
+        op: 'addImageEdit',
+        input: { kind: 'replaceImage', pageIndex: 0, oldRect: rect, rect, image: 'A' },
+        opacityBase: 'base',
+        opacityPct: 30,
+      },
+    ])
+    const id = a.state.imageEdits[0]!.id
+    expect(a.state.imageEdits[0]!.opacityPct).toBe(30)
+    const moved = run(a.state, [{ op: 'patchImageEdit', id, input: { layer: 'aboveText' } }])
+    expect(moved.state.imageEdits[0]!.opacityPct).toBe(30)
+    const again = run(a.state, [
+      { op: 'patchImageEdit', id, input: { image: 'B' }, opacityBase: 'base', opacityPct: 65 },
+    ])
+    expect(again.state.imageEdits[0]!.opacityPct).toBe(65)
+    const cleared = run(a.state, [{ op: 'patchImageEdit', id, opacityBase: null }])
+    expect(cleared.state.imageEdits[0]!.opacityPct).toBeUndefined()
+    const flipped = run(a.state, [{ op: 'bakeImageEdit', id, image: 'C', rect }])
+    expect(flipped.state.imageEdits[0]!.opacityPct).toBeUndefined()
+  })
+
   it('setStaticFillImage swaps pixels, morphs transforms into replaces, and re-rects the fill', () => {
     const oldRect: [number, number, number, number] = [0, 0, 10, 10]
     const fill = { id: 'f', kind: 'text' as const, pageIndex: 0, rect: oldRect, text: 'old' }
@@ -531,18 +779,17 @@ describe('bucket reduction matches whole-snapshot reduction', () => {
     for (const b of BUCKETS) {
       const viaBucket = reduceBucket(b, base[b], ops, base)
       expect(viaBucket).toEqual(whole[b])
-      if (
-        ![
-          'deleted',
-          'markups',
-          'drawings',
-          'annotDeletes',
-          'noteEdits',
-          'formEdits',
-          'formFields',
-        ].includes(b)
-      )
-        expect(viaBucket).toBe(base[b])
+      const touched = [
+        'deleted',
+        'markups',
+        'drawings',
+        'annotDeletes',
+        'noteEdits',
+        'formEdits',
+        'formFields',
+        'formWidgetEdits',
+      ]
+      if (!touched.includes(b)) expect(viaBucket).toBe(base[b])
     }
   })
 })
@@ -833,5 +1080,68 @@ describe('form design', () => {
       { op: 'deletePage', pageIndex: 1 },
     ])
     expect(state.formFields.map((f) => f.input.name)).toEqual(['other'])
+  })
+})
+
+describe('link drawings', () => {
+  const link = (over: Record<string, unknown> = {}) => ({
+    kind: 'link' as const,
+    pageIndex: 0,
+    rect: [10, 10, 100, 40] as [number, number, number, number],
+    ...over,
+  })
+
+  it('accepts a link with exactly one of url or destPage', () => {
+    const a = run(empty(), [{ op: 'addDrawing', drawing: link({ url: 'https://example.com' }) }])
+    expect(a.state.drawings).toHaveLength(1)
+    const b = run(empty(), [{ op: 'addDrawing', drawing: link({ destPage: 2 }) }])
+    expect(b.state.drawings).toHaveLength(1)
+  })
+
+  it('rejects a link with neither or both targets, and non-positive pages', () => {
+    const plan = (drawing: Record<string, unknown>) =>
+      planEditOps([{ op: 'addDrawing', drawing }], ctx(), newId)
+    expect(plan(link()).failures[0]?.error).toMatch(/exactly one/)
+    expect(plan(link({ url: 'https://a.com', destPage: 1 })).failures[0]?.error).toMatch(
+      /exactly one/,
+    )
+    expect(plan(link({ destPage: 0 })).failures[0]?.error).toMatch(/1-based/)
+    expect(plan(link({ destPage: 1.5 })).failures[0]?.error).toMatch(/1-based/)
+  })
+})
+
+describe('a stamp of the file that was moved', () => {
+  const saved = { objNum: 12, rect: [100, 500, 300, 700] as [number, number, number, number] }
+  const lifted = {
+    kind: 'image' as const,
+    pageIndex: 1,
+    image: 'A',
+    rect: [50, 400, 350, 700] as [number, number, number, number],
+    saved,
+  }
+
+  it('keeps pointing at the stamp in the file while it is moved and resized', () => {
+    const added = run(empty(), [{ op: 'addDrawing', id: 'st', drawing: lifted }]).state
+    const moved = run(added, [
+      { op: 'moveDrawing', id: 'st', dx: 10, dy: -5 },
+      { op: 'setDrawingRect', id: 'st', rect: [0, 0, 60, 60] },
+    ]).state
+    expect(moved.drawings[0]!.input).toEqual({ ...lifted, rect: [0, 0, 60, 60] })
+    expect(moved.annotDeletes).toEqual([])
+  })
+
+  it('removes the stamp in the file when it is removed', () => {
+    const added = run(empty(), [{ op: 'addDrawing', id: 'st', drawing: lifted }]).state
+    const removed = run(added, [{ op: 'removeDrawing', id: 'st' }]).state
+    expect(removed.drawings).toEqual([])
+    expect(removed.annotDeletes.map((d) => d.annot)).toMatchObject([
+      { pageIndex: 1, objNum: 12, type: 'stamp', rect: saved.rect },
+    ])
+  })
+
+  it('removes nothing from the file with a stamp that was never saved', () => {
+    const { saved: _saved, ...fresh } = lifted
+    const added = run(empty(), [{ op: 'addDrawing', id: 'st', drawing: fresh }]).state
+    expect(run(added, [{ op: 'removeDrawing', id: 'st' }]).state.annotDeletes).toEqual([])
   })
 })

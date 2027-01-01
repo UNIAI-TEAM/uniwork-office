@@ -38,6 +38,8 @@
     "./ai-queue-strip.css": "./src/ai-queue-strip.css",
     "./ink-pens.css": "./src/ink-pens.css",
     "./ai-usage.css": "./src/ai-usage.css",
+    "./dialog-base.css": "./src/dialog-base.css",
+    "./dialog.css": "./src/dialog.css",
     "./ai-ask-popover.css": "./src/ai-ask-popover.css",
     "./image-dialogs.css": "./src/image-dialogs.css",
     "./image-viewer.css": "./src/image-viewer.css",
