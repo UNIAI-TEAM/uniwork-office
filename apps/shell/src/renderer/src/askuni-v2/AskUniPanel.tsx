@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import './frame.css'
-import {
-  AskUniModeButton,
-  AskUniTaintedNote,
-  refusedByQuota,
-  UniAiMark,
-  writeModeState,
-} from '@genoffice/ui'
+import { AskUniModeButton, AskUniTaintedNote, UniAiMark, writeModeState } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../locale'
 import type {
   AskUniFocusKind,
@@ -273,7 +267,6 @@ export function AskUniPanel({
           selection={selection}
           pendingFocus={pendingFocus}
           refusedSeq={refusedSeq}
-          giveBack={refusedByQuota(stream.state)}
           onPendingFocusConsumed={onPendingFocusConsumed}
           onChips={setChips}
           onSend={sendFromBox}

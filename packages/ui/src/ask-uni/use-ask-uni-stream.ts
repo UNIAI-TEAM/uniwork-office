@@ -341,15 +341,6 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
   return { state, ask, stop, retry, reset }
 }
 
-/**
- * The question the used-up quota refused before the server took it, else null. The box it was sent
- * from takes it back, as on the web, unless something else has been typed there since.
- */
-export function refusedByQuota(state: AskStreamState): string | null {
-  const refused = state.status === 'error' && state.errorCode === 'quota' && !state.started
-  return refused ? state.question : null
-}
-
 /** the hook's return, for the panel and the thread to share */
 export type AskUniStreamHandle = ReturnType<typeof useAskUniStream>
 export type AskStreamApi = AskUniStreamHandle
