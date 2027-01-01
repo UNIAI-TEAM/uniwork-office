@@ -120,6 +120,12 @@ describe('docWeight', () => {
   })
 })
 
+/** what dropping the undo history reads: an empty document and a transaction to mark */
+function resettableState() {
+  const tr = { setMeta: () => tr }
+  return { plugins: [], doc: { childCount: 0 }, tr }
+}
+
 describe('loadFile refuse tier (SIZE-F1)', () => {
   it(
     'returns refused (never failed -> blank Untitled.docx), clears and locks the editor, and reports open_refused',
@@ -182,7 +188,7 @@ describe('loadFile refuse tier (SIZE-F1)', () => {
       const fakeEditor = {
         isDestroyed: false,
         isEditable: true,
-        state: { plugins: [] },
+        state: resettableState(),
         storage: {
           tabStops: {},
           listNumbering: {},
@@ -198,7 +204,7 @@ describe('loadFile refuse tier (SIZE-F1)', () => {
           editableState = v
           fakeEditor.isEditable = v
         },
-        view: { dom: { setAttribute: () => {}, removeAttribute: () => {} } },
+        view: { dom: { setAttribute: () => {}, removeAttribute: () => {} }, dispatch: () => {} },
       }
       let statusState: unknown = ''
       const ctx = {
@@ -452,12 +458,12 @@ describe('loadFile refuse tier (SIZE-F1)', () => {
     const fakeEditor = {
       isDestroyed: false,
       isEditable: true,
-      state: { plugins: [] },
+      state: resettableState(),
       storage: { tabStops: {}, listNumbering: {}, justifyShrink: {}, cjkPunctShrink: {} },
       chain: () => chainObj,
       commands: { setContent: () => {}, focus: () => {} },
       setEditable: () => {},
-      view: { dom: { setAttribute: () => {}, removeAttribute: () => {} } },
+      view: { dom: { setAttribute: () => {}, removeAttribute: () => {} }, dispatch: () => {} },
     }
     const ctx = {
       editor: fakeEditor as never,
