@@ -149,6 +149,11 @@ export type UniworkCreateTarget =
 
 export interface UniworkDocsClient {
   /**
+   * UNI-3062: `POST /documents/{id}/discard-blank` - the server moves a document nobody has done
+   * anything to into the trash, or answers that it keeps it. Never retried.
+   */
+  discardBlank(documentId: string, editLockIds: string[], go: () => boolean): Promise<boolean>
+  /**
    * MYFOLDER-01 / SAVE-01: `POST /workspaces/{ws}/documents/my-folder` -
    * lazily creates and returns the caller's personal "My Folder"
    * (system_kind='my_folder'), always a 200 DocumentSDO. The Save dialog
@@ -654,6 +659,8 @@ export interface UniworkCall<T> {
   /** UNI-2518: a `Range` request header (`bytes=0-8388607`) for one window of a download */
   range?: string
   read(response: Response, progress?: () => void): Promise<T>
+  /** UNI-3062: asked right before each request, after any renewal of the sign-in; false sends nothing */
+  beforeSend?: () => boolean
 }
 
 /** the hardened request every UniWork client in main goes through (see the header) */
@@ -706,6 +713,7 @@ export function createUniworkSend(
         }
         try {
           let response: Response
+          if (call.beforeSend && !call.beforeSend()) throw new UniworkDocError('conflict')
           try {
             response = await fetchImpl(url, {
               method: call.method,
@@ -1444,6 +1452,18 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       return parseDocumentSummary(raw)
     },
 
+    async discardBlank(documentId, editLockIds, go) {
+      const raw = await send({
+        method: 'POST',
+        route: `/documents/${id(documentId)}/discard-blank`,
+        json: { edit_lock_ids: editLockIds },
+        beforeSend: go,
+        timeoutMs: metadataTimeout,
+        read: json,
+      })
+      return (raw as { discarded?: unknown } | null)?.discarded === true
+    },
+
     async getArchiveImpact(documentId) {
       const raw = await send({
         method: 'GET',
@@ -1594,6 +1614,9 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       applyListFilters(params, input)
       const flat = q !== ''
       if (flat) dropRecentOnlyParams(params)
+      // UNI-3045: the home's Recent also lists what the person opened in other workspaces of the
+      // organization and may still open. No picker asks: such a row cannot be sent from here.
+      else if (input.includePages === true) params.set('elsewhere', 'true')
       const ws = id(input.workspaceId)
       const raw = await send({
         method: 'GET',

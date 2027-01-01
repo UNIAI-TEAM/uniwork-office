@@ -155,7 +155,7 @@ describe('installUniworkModuleSeams forwards refuseLockedPath (R1-be-3)', () => 
 
   it('the seam is the service itself, installed once by index.ts', () => {
     expect(read('src/main/uniwork-docs/modules.ts')).toMatch(
-      /refuseOpen: \(path: string\) => seam\.refuseLockedPath\(path\)/,
+      /refuseOpen: \(path: string\) => \{\s*const refused = seam\.refuseLockedPath\(path\)/,
     )
     // G8-02: the same installation carries the comment-author source (UNI-1993: and the source views)
     expect(read('src/main/index.ts')).toMatch(

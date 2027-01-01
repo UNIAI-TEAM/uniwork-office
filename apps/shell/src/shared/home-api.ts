@@ -309,8 +309,13 @@ export interface UniworkDocSummary {
   myLevel?: 'view' | 'comment' | 'edit' | 'manage'
   /** UNI-1958 row 1: server `share_scope`; absent when omitted (agent callers) or malformed */
   shareScope?: UniworkDocShareScope
-  /** shared-with-me rows only: the workspace the share lives in (name resolved by main) */
+  /**
+   * A row of another workspace: on shared-with-me the one the share lives in (name resolved by
+   * main), on Recent the server's `workspace`, sent only to a person who is in it (UNI-3045)
+   */
   workspaceName?: string
+  /** UNI-3045: its slug, on a Recent row that names the workspace: the row's web address */
+  workspaceSlug?: string
   /**
    * S18 row actions, derived by main from the server's `my_level`: `edit` or
    * `manage` may rename. Absent on a row whose level the server did not send

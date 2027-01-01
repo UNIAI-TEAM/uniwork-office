@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { Lang } from '@genoffice/i18n'
 import { MindBox, MindSend } from './mind-box/MindBox'
 import { useAiPanelPrefs } from './ai-panel-prefs-store'
-import { ReplyStylePicker } from './reply-style'
 import { useImeEnterGuard } from './ime-enter'
 import { useAiModelNeedAction, useAiModelNeedHint } from './ai-model-need'
 import {
@@ -38,8 +37,6 @@ export interface AiComposerProps {
   readonly tools?: React.ReactNode
   /** right of the row, before Send: the model picker */
   readonly picker?: React.ReactNode
-  /** given: the reply-style picker stands beside the model picker, in this language */
-  readonly replyStyleLang?: Lang | undefined
   /** compact variant: no hint text, and Send and Stop are their glyph alone */
   readonly iconOnly?: boolean | undefined
   /** the Send and Stop buttons' own screen tips; one replaces the button's title */
@@ -93,7 +90,6 @@ export function AiComposer({
   plus,
   tools,
   picker,
-  replyStyleLang,
   iconOnly = false,
   screenTip,
   stopTip,
@@ -293,12 +289,7 @@ export function AiComposer({
           )}
         </>
       }
-      end={
-        <>
-          {replyStyleLang && <ReplyStylePicker lang={replyStyleLang} />}
-          {picker}
-        </>
-      }
+      end={picker}
       send={send}
     >
       <textarea

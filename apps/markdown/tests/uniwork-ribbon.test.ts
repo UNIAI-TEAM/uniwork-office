@@ -59,7 +59,7 @@ function renderRibbon(extra: {
     editor.destroy()
     container.remove()
   })
-  return { container, onSave, onSaveAs }
+  return { container, onSave, onSaveAs, onAiPreset: props.onAiPreset }
 }
 
 function button(container: HTMLElement, label: string): HTMLButtonElement {
@@ -116,9 +116,13 @@ describe('Ribbon on a UniWork copy', () => {
   // V11: the chat starter chip already runs generate_mindmap on a view-only copy (read tool),
   // so its ribbon twin must not be the one entry that stays off
   it('a view-only copy keeps the read-only AI entries (summarize, mind map) on and edits off', () => {
-    const { container } = renderRibbon({ uniworkBound: true, readOnly: true })
+    const { container, onAiPreset } = renderRibbon({ uniworkBound: true, readOnly: true })
     // AI toggle, summarize, polish, tidy, mind map
     const entries = Array.from(container.querySelectorAll<HTMLButtonElement>('button.ai-entry'))
-    expect(entries.map((b) => b.disabled)).toEqual([false, false, true, true, false])
+    // off is aria-disabled: a disabled button would take no hover or focus, and its name is in the tip
+    const off = entries.map((b) => b.getAttribute('aria-disabled') === 'true')
+    expect(off).toEqual([false, false, true, true, false])
+    act(() => entries.filter((_, i) => off[i]).forEach((b) => b.click()))
+    expect(onAiPreset).not.toHaveBeenCalled()
   })
 })

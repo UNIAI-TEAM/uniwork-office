@@ -116,7 +116,7 @@ export interface RedactDialogState {
   sourceId: string | null
   /** Run-level mark on the saved text-edit selection */
   run: boolean
-  /** Starting label: the shape's name, or the text the selection covers */
+  /** Starting label; never the hidden text or name, which the label stands in for */
   seed: string
 }
 

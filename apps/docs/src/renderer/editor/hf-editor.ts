@@ -31,6 +31,7 @@ import { hfCellGeometry, hfRowStyle } from './hf-dom'
 import { hfIsBlank, hfParasOf } from './hf-text'
 
 import { hfFieldNumbersKey, type HfFieldKind, type HfFieldNumbers } from './hf-field-lock'
+import { modelAttrs } from './pasted-values'
 export type { HfFieldKind } from './hf-field-lock'
 
 const FIELD_MARKS: Record<HfFieldKind, string> = {
@@ -48,7 +49,7 @@ const HfFieldNode = Node.create({
   selectable: true,
   marks: '_',
   addAttributes() {
-    return { kind: { default: 'PAGE' as HfFieldKind } }
+    return modelAttrs({ kind: { default: 'PAGE' as HfFieldKind } })
   },
   parseHTML() {
     return [
@@ -152,13 +153,13 @@ export function hfStopReachCss(tabStops: unknown, indentRight: unknown): string 
 
 const HfParagraphNode = TextboxParagraph.extend({
   addAttributes() {
-    return {
+    return modelAttrs({
       ...this.parent?.(),
       bidi: { default: null as boolean | null },
       tabStops: { default: null as string | null },
       /** index of the source HfParagraph (its unmodeled fields survive the round trip) */
       hfIndex: { default: null as number | null, rendered: false },
-    }
+    })
   },
   renderHTML(props) {
     const spec = this.parent?.(props) as [string, Record<string, string>, ...unknown[]]
@@ -181,10 +182,10 @@ const HfRowNode = Node.create({
   isolating: true,
   defining: true,
   addAttributes() {
-    return {
+    return modelAttrs({
       hfIndex: { default: null as number | null, rendered: false },
       row: { default: null as HfTableRow | null, rendered: false },
-    }
+    })
   },
   parseHTML() {
     return [{ tag: 'div.page-hf-row' }]
@@ -283,7 +284,7 @@ const HfCellNode = Node.create({
   isolating: true,
   defining: true,
   addAttributes() {
-    return { cell: { default: null as HfCellGeom | null, rendered: false } }
+    return modelAttrs({ cell: { default: null as HfCellGeom | null, rendered: false } })
   },
   parseHTML() {
     return [{ tag: 'div.page-hf-cell' }]

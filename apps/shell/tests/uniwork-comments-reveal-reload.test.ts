@@ -8,7 +8,7 @@
  * the new listener is armed, the hold is cleared, and the pull reads null. With
  * the reset the hold survives and the pull delivers the reveal exactly once.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { IpcMain } from 'electron'
 import {
   COMMENTS_CHANNELS,
@@ -19,6 +19,7 @@ import { createPushHolder } from '../src/main/uniwork-docs/launch'
 
 const ORIGIN = 'https://uniwork.example'
 const DOC = '01J8X4DOC0N1P2Q3R4S5T6U7'
+const worked = vi.fn()
 const PATH = '/home/u/UniWork/Plan.docx'
 const CMT = '01J8X4CMTN0000000000000001'
 
@@ -115,6 +116,8 @@ function mount(current: () => ReturnType<typeof fakeEditor>) {
         path === PATH
           ? { documentId: DOC, workspaceId: 'ws-1', title: 'Plan', access: 'edit' as const }
           : null,
+      // UNI-3062: a comment keeps a blank document
+      worked,
     } as unknown as Parameters<typeof createUniworkComments>[1]['service'],
     profile: () => ({ apiOrigin: ORIGIN }),
     authorized: <T>(call: (token: string) => Promise<T>) => call('tok'),

@@ -79,6 +79,10 @@ function setCaps(caps: Record<string, unknown> | undefined): void {
 const labels = (el: HTMLElement) =>
   [...el.querySelectorAll('button')].map((b) => b.textContent ?? '')
 
+/** the Home ribbon's Mind buttons are icons only: their names are in aria-label */
+const names = (el: HTMLElement) =>
+  [...el.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? '')
+
 beforeEach(() => {
   localStorage.clear()
 })
@@ -115,14 +119,14 @@ describe('Home ribbon "Image with Mind" button', () => {
 
   it('is hidden while image generation is off; the other AI buttons stay', () => {
     const el = mountRibbon({ imageGenerationOffered: false })
-    const l = labels(el)
-    expect(l.some((x) => x.includes('Image with Mind'))).toBe(false)
-    expect(l.some((x) => x.includes('Fact-check with Mind'))).toBe(true)
+    const l = names(el)
+    expect(l).not.toContain('Image with Mind')
+    expect(l).toContain('Fact-check with Mind')
   })
 
   it('is shown while image generation is offered', () => {
     const el = mountRibbon({ imageGenerationOffered: true })
-    expect(labels(el).some((x) => x.includes('Image with Mind'))).toBe(true)
+    expect(names(el)).toContain('Image with Mind')
   })
 })
 

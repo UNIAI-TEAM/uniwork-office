@@ -119,30 +119,44 @@ describe('AutoSave toggle (slides)', () => {
 })
 
 describe('Ribbon AI actions of a view-only deck', () => {
-  const editEntries = (el: HTMLElement) =>
-    [...el.querySelectorAll<HTMLButtonElement>('button.ai-entry')].filter(
-      (b) => !b.getAttribute('data-tip')?.startsWith('Open Mind'),
-    )
+  // the buttons are icons only, so each is found by its accessible name
+  const editing = [strings.en.aiBeautifyBtn, strings.en.aiFactCheckBtn, strings.en.aiImageBtn]
+  const named = (el: HTMLElement, name: string) => {
+    const button = el.querySelector<HTMLButtonElement>(`button.ai-entry[aria-label="${name}"]`)
+    expect(button, name).not.toBeNull()
+    return button!
+  }
+  const mountGroup = (overrides: Record<string, unknown>) =>
+    mountRibbon({ imageGenerationOffered: true, ...overrides })
 
   it('an editable deck has the AI edit entries enabled', () => {
-    const el = mountRibbon({})
-    const entries = editEntries(el)
-    expect(entries.length).toBeGreaterThanOrEqual(3)
-    expect(entries.every((b) => !b.disabled)).toBe(true)
+    const onAiPreset = vi.fn()
+    const el = mountGroup({ onAiPreset })
+    for (const name of editing) {
+      const button = named(el, name)
+      expect(button.disabled).toBe(false)
+      expect(button.getAttribute('aria-disabled')).toBeNull()
+      act(() => button.click())
+    }
+    expect(onAiPreset).toHaveBeenCalledTimes(editing.length)
   })
 
   it('a view-only deck turns every AI edit entry off and gives the reason', () => {
-    const el = mountRibbon({ uniworkBound: true, uniworkReadOnly: true })
-    const entries = editEntries(el)
-    expect(entries.length).toBeGreaterThanOrEqual(3)
-    for (const b of entries) {
-      expect(b.disabled).toBe(true)
-      expect(b.getAttribute('data-tip')).toBe(NOTICE_EN)
+    const onAiPreset = vi.fn()
+    const el = mountGroup({ uniworkBound: true, uniworkReadOnly: true, onAiPreset })
+    for (const name of editing) {
+      const button = named(el, name)
+      expect(button.getAttribute('aria-disabled')).toBe('true')
+      expect(button.getAttribute('data-tip')).toBe(name)
+      expect(button.getAttribute('data-tip-detail')).toBe(NOTICE_EN)
+      act(() => button.click())
     }
+    expect(onAiPreset).not.toHaveBeenCalled()
     // opening the assistant (ask / summarize) stays available
-    const open = el.querySelector<HTMLButtonElement>('button.ai-entry[data-tip="Open Mind"]')
-    expect(open).not.toBeNull()
-    expect(open!.disabled).toBe(false)
+    const open = named(el, 'Mind')
+    expect(open.getAttribute('data-tip')).toBe('Open Mind')
+    expect(open.disabled).toBe(false)
+    expect(open.getAttribute('aria-disabled')).toBeNull()
   })
 
   it('Review > spell check and translate are off for a view-only deck', () => {
