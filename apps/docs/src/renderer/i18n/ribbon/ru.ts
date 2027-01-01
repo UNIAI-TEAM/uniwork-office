@@ -176,6 +176,7 @@ export const ru = {
     'Открыть область стилей: просмотр, применение и изменение всех стилей документа',
   ribbonStylesSearch: 'Поиск стилей',
   ribbonStylesList: 'Список',
+  ribbonStylesGuides: 'Показать направляющие стилей',
   ribbonNotBold: 'Не полужирный',
   ribbonNotItalic: 'Не курсив',
   ribbonStylesCurrent: 'Текущий стиль:',

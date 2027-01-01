@@ -174,6 +174,7 @@ export const he = {
   ribbonStylesPaneTip: 'פתיחת חלונית הסגנונות להצגה, החלה ושינוי של כל הסגנונות במסמך',
   ribbonStylesSearch: 'חיפוש סגנונות',
   ribbonStylesList: 'רשימה',
+  ribbonStylesGuides: 'הצג מדריכי סגנונות',
   ribbonNotBold: 'לא מודגש',
   ribbonNotItalic: 'לא נטוי',
   ribbonStylesCurrent: 'סגנון נוכחי:',

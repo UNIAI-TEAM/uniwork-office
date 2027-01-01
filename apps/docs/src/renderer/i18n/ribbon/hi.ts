@@ -177,6 +177,7 @@ export const hi = {
     'दस्तावेज़ की सभी शैलियाँ देखने, लागू करने और बदलने के लिए शैलियाँ फलक खोलें',
   ribbonStylesSearch: 'शैलियाँ खोजें',
   ribbonStylesList: 'सूची',
+  ribbonStylesGuides: 'शैली गाइड दिखाएँ',
   ribbonNotBold: 'बोल्ड नहीं',
   ribbonNotItalic: 'इटैलिक नहीं',
   ribbonStylesCurrent: 'वर्तमान शैली:',

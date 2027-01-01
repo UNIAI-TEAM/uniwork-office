@@ -174,6 +174,7 @@ export const vi = {
   ribbonStylesPaneTip: 'Mở ngăn Kiểu để xem, áp dụng và sửa mọi kiểu trong tài liệu',
   ribbonStylesSearch: 'Tìm kiểu',
   ribbonStylesList: 'Danh sách',
+  ribbonStylesGuides: 'Đánh dấu kiểu bên lề',
   ribbonNotBold: 'Không đậm',
   ribbonNotItalic: 'Không nghiêng',
   ribbonStylesCurrent: 'Kiểu hiện tại:',

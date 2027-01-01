@@ -178,6 +178,7 @@ export const it = {
     'Apri il riquadro Stili per visualizzare, applicare e modificare tutti gli stili del documento',
   ribbonStylesSearch: 'Cerca stili',
   ribbonStylesList: 'Elenco',
+  ribbonStylesGuides: 'Mostra guide degli stili',
   ribbonNotBold: 'Non grassetto',
   ribbonNotItalic: 'Non corsivo',
   ribbonStylesCurrent: 'Stile corrente:',

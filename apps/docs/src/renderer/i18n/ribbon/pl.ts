@@ -177,6 +177,7 @@ export const pl = {
     'Otwórz okienko stylów, aby wyświetlać, stosować i modyfikować wszystkie style w dokumencie',
   ribbonStylesSearch: 'Wyszukaj style',
   ribbonStylesList: 'Lista',
+  ribbonStylesGuides: 'Pokaż przewodniki stylów',
   ribbonNotBold: 'Bez pogrubienia',
   ribbonNotItalic: 'Bez kursywy',
   ribbonStylesCurrent: 'Bieżący styl:',

@@ -177,6 +177,7 @@ export const de = {
     'Formatvorlagenbereich öffnen: alle Formatvorlagen des Dokuments anzeigen, anwenden und ändern',
   ribbonStylesSearch: 'Formatvorlagen suchen',
   ribbonStylesList: 'Liste',
+  ribbonStylesGuides: 'Formatvorlagen-Hilfslinien anzeigen',
   ribbonNotBold: 'Nicht fett',
   ribbonNotItalic: 'Nicht kursiv',
   ribbonStylesCurrent: 'Aktuelle Formatvorlage:',

@@ -175,6 +175,7 @@ export const cs = {
   ribbonStylesPaneTip: 'Otevřít podokno stylů: zobrazení, použití a úprava všech stylů v dokumentu',
   ribbonStylesSearch: 'Hledat styly',
   ribbonStylesList: 'Seznam',
+  ribbonStylesGuides: 'Zobrazit vodítka stylů',
   ribbonNotBold: 'Není tučné',
   ribbonNotItalic: 'Není kurzíva',
   ribbonStylesCurrent: 'Aktuální styl:',

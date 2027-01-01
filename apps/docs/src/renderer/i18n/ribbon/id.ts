@@ -177,6 +177,7 @@ export const id = {
     'Buka panel Gaya untuk melihat, menerapkan, dan mengubah semua gaya dalam dokumen',
   ribbonStylesSearch: 'Cari gaya',
   ribbonStylesList: 'Daftar',
+  ribbonStylesGuides: 'Tampilkan panduan gaya',
   ribbonNotBold: 'Tidak Tebal',
   ribbonNotItalic: 'Tidak Miring',
   ribbonStylesCurrent: 'Gaya saat ini:',

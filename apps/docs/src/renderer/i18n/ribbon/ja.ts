@@ -182,6 +182,7 @@ export const ja = {
     'スタイル ウィンドウを開いて、文書内のすべてのスタイルを表示・適用・変更します',
   ribbonStylesSearch: 'スタイルを検索',
   ribbonStylesList: '一覧',
+  ribbonStylesGuides: 'スタイル ガイドを表示',
   ribbonNotBold: '太字なし',
   ribbonNotItalic: '斜体なし',
   ribbonStylesCurrent: '現在のスタイル:',

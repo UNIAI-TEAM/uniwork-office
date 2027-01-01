@@ -178,6 +178,7 @@ export const nl = {
     'Deelvenster Stijlen openen om alle stijlen in het document te bekijken, toe te passen en te wijzigen',
   ribbonStylesSearch: 'Stijlen zoeken',
   ribbonStylesList: 'Lijst',
+  ribbonStylesGuides: 'Stijlhulplijnen weergeven',
   ribbonNotBold: 'Niet vet',
   ribbonNotItalic: 'Niet cursief',
   ribbonStylesCurrent: 'Huidige stijl:',

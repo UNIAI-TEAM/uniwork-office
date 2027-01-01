@@ -175,6 +175,7 @@ export const hu = {
     'Nyisd meg a Stílusok panelt a dokumentum összes stílusának megtekintéséhez, alkalmazásához és módosításához',
   ribbonStylesSearch: 'Stílusok keresése',
   ribbonStylesList: 'Lista',
+  ribbonStylesGuides: 'Stílusjelzők megjelenítése',
   ribbonNotBold: 'Nem félkövér',
   ribbonNotItalic: 'Nem dőlt',
   ribbonStylesCurrent: 'Aktuális stílus:',

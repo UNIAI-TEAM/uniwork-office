@@ -180,6 +180,7 @@ export const ko = {
   ribbonStylesPaneTip: '스타일 창을 열어 문서의 모든 스타일을 보고 적용하고 수정합니다',
   ribbonStylesSearch: '스타일 검색',
   ribbonStylesList: '목록',
+  ribbonStylesGuides: '스타일 안내선 표시',
   ribbonNotBold: '굵게 아님',
   ribbonNotItalic: '기울임꼴 아님',
   ribbonStylesCurrent: '현재 스타일:',

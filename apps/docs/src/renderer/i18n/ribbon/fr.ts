@@ -177,6 +177,7 @@ export const fr = {
     'Ouvrir le volet Styles pour afficher, appliquer et modifier tous les styles du document',
   ribbonStylesSearch: 'Rechercher des styles',
   ribbonStylesList: 'Liste',
+  ribbonStylesGuides: 'Afficher les repères de styles',
   ribbonNotBold: 'Non gras',
   ribbonNotItalic: 'Non italique',
   ribbonStylesCurrent: 'Style actuel :',

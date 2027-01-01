@@ -257,6 +257,7 @@ import {
   type HfFloatPick,
 } from './editor/hf-float-edit'
 import { HF_MARGIN_SKIP, hfBandAt, pageMarginBands } from './editor/hf-margin-hit'
+import { loadBuiltInQuickStyleInfos } from './editor/built-in-quick-style-infos'
 import { loadBuiltInTableStyleInfos } from './editor/built-in-table-style-infos'
 import { hfFooterLine, hfLayoutResolved, hfPhantomSpec, hfWithPhantom } from './hf-phantom'
 import { NoteMeasures } from './editor/note-measures'
@@ -535,6 +536,12 @@ import {
 import { blockIndexAtPos, type PageLayout } from './editor/goto'
 import { Ribbon, type ConvertFormat } from './components/Ribbon'
 import {
+  defaultParagraphStyleId,
+  headingStyleId,
+  undefinedBuiltIns,
+  type StyleMap,
+} from './style-gallery'
+import {
   AdjustListIndentsDialog,
   DefineBulletDialog,
   DefineMultilevelDialog,
@@ -564,6 +571,7 @@ import {
   AI_REWRITE_ACK_KEY,
   LinkInsertModal,
   TableInsertModal,
+  applyGalleryStyle,
   applyParagraphStyle,
   clearParagraphFormatting,
   insertImageFromDataUrl,
@@ -1625,6 +1633,16 @@ export function App() {
   const [themeColors, setThemeColors] = useState<ThemeColors | null>(null)
   // Word's built-in table styles under the document theme, for Table Design
   const builtInTableStylesRef = useRef<Map<string, StyleInfo> | null>(null)
+  const [builtInQuickStyles, setBuiltInQuickStyles] = useState<StyleMap>(new Map())
+  useEffect(() => {
+    let live = true
+    void loadBuiltInQuickStyleInfos(themeColors, themeFonts).then((infos) => {
+      if (live) setBuiltInQuickStyles(infos)
+    })
+    return () => {
+      live = false
+    }
+  }, [themeColors, themeFonts])
   useEffect(() => {
     let live = true
     void loadBuiltInTableStyleInfos(themeColors).then((infos) => {
@@ -8185,7 +8203,9 @@ export function App() {
       const spacing = (lineSpacing: number) =>
         onTarget((ed) => setParaAttrs(ed, { lineSpacing, lineRule: null, lineRawTwips: null }))
       const style = (level: 'p' | 'h1' | 'h2' | 'h3') =>
-        onBody((ed) => applyParagraphStyle(ed, level, ribbonStylesRef.current))
+        onBody(() =>
+          applyHeadingLevelRef.current(level === 'p' ? 0 : (Number(level[1]) as 1 | 2 | 3)),
+        )
       // true: the key is handled and its default suppressed
       const run: Record<AppShortcut, () => boolean> = {
         // Ctrl/Cmd+O stays the browser's own dialog where the host grants no Open
@@ -9178,6 +9198,11 @@ export function App() {
   )
   const ribbonStylesRef = useRef(ribbonStyles)
   ribbonStylesRef.current = ribbonStyles
+  /** the built-in styles this document does not define: listed as in Word, defined with their first use */
+  const undefinedStyles = useMemo(
+    () => (ribbonStyles ? undefinedBuiltIns(builtInQuickStyles, ribbonStyles) : builtInQuickStyles),
+    [builtInQuickStyles, ribbonStyles],
+  )
 
   /** every function prop of the memoized Ribbon, with stable identities (dispatches into the latest render's closures) */
   // ---- selection-scoped AI edit queue ----
@@ -9382,6 +9407,47 @@ export function App() {
     ctx.setStyleUpserts(next)
     return null
   }, [])
+  const builtInDefinition = (styleId: string): StyleUpsert | null =>
+    undefinedStyles.has(styleId)
+      ? builtInQuickStyleUpsert(
+          styleId,
+          defaultParagraphStyleId(ribbonStylesRef.current),
+          !!themeFonts,
+        )
+      : null
+  /** changing a built-in style defines it first */
+  const upsertStyle = (up: StyleUpsert): string | null => {
+    const definition = builtInDefinition(up.styleId)
+    if (definition && !up.remove) upsertStyleDef(definition)
+    return upsertStyleDef(up)
+  }
+  /**
+   * What gives the document the definition of a built-in style it does not have,
+   * in the edit that uses it. Unstyled text is in Normal already: that needs none.
+   */
+  const definingStyle = (info: StyleInfo): ((tr: Transaction) => void) | undefined => {
+    const definition = info.isDefault ? null : builtInDefinition(info.styleId)
+    return definition ? () => void upsertStyleDef(definition) : undefined
+  }
+  const applyStyleInfo = (info: StyleInfo) => {
+    if (editor)
+      applyGalleryStyle(
+        editor,
+        getActiveSubEditor(),
+        info,
+        ribbonStylesRef.current,
+        formatState.charStyleId,
+        definingStyle(info),
+      )
+  }
+  applyHeadingLevelRef.current = (level) => {
+    if (!editor) return
+    const styles = ribbonStylesRef.current
+    const builtIn =
+      level && !headingStyleId(styles, level) ? undefinedStyles.get(`Heading${level}`) : undefined
+    if (builtIn) applyGalleryStyle(editor, null, builtIn, styles, null, definingStyle(builtIn))
+    else applyParagraphStyle(editor, level ? `h${level}` : 'p', styles)
+  }
   // Table Design picked a style: a Word built-in the document does not define
   // yet is written into its styles first, as Word does
   const prepareTableStyle = (styleId: string) => {
@@ -9695,6 +9761,7 @@ export function App() {
     },
     onListDialog: (kind: ListDialogKind) => setListDialog(kind),
     onParagraphDialog: () => setShowParaDialog(true),
+    definingStyle,
     onPasteDefaults: () => {
       setAutoTextList(autoTextEntries())
       setShowAutoCorrect(true)
@@ -10741,6 +10808,7 @@ export function App() {
         }}
         blocks={doc?.parsed.blocks ?? EMPTY_BLOCKS}
         styles={ribbonStyles}
+        builtInStyles={undefinedStyles}
         onStyleContextMenu={(info, x, y) => {
           setShowStylesPane(true)
           // the pane may have been closed: open it first, then show its menu at the click
@@ -11385,13 +11453,16 @@ export function App() {
                 ref={stylesPaneRef}
                 editor={editor}
                 styles={ribbonStyles}
+                builtIns={undefinedStyles}
+                zoom={zoom}
+                onApply={applyStyleInfo}
                 docName={doc.fileName}
                 docBytes={doc.parsed.internal.originalBytes}
                 docDefaults={doc.parsed.docDefaults}
                 fs={formatState}
                 canEdit={formatState.editable && !isProtected && !readMode && !trackChangesForced}
                 pending={styleUpserts}
-                onUpsert={upsertStyleDef}
+                onUpsert={upsertStyle}
                 onNotice={setStatus}
                 onClose={() => setShowStylesPane(false)}
               />

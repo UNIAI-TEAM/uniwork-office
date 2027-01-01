@@ -177,6 +177,7 @@ export const ms = {
     'Buka anak tetingkap Gaya untuk melihat, menggunakan dan mengubah suai semua gaya dalam dokumen',
   ribbonStylesSearch: 'Cari gaya',
   ribbonStylesList: 'Senarai',
+  ribbonStylesGuides: 'Tunjukkan panduan gaya',
   ribbonNotBold: 'Bukan Tebal',
   ribbonNotItalic: 'Bukan Italik',
   ribbonStylesCurrent: 'Gaya semasa:',

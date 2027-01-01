@@ -174,6 +174,7 @@ export const th = {
   ribbonStylesPaneTip: 'เปิดบานหน้าต่างสไตล์เพื่อดู ใช้ และแก้ไขสไตล์ทั้งหมดในเอกสาร',
   ribbonStylesSearch: 'ค้นหาสไตล์',
   ribbonStylesList: 'รายการ',
+  ribbonStylesGuides: 'แสดงแนวเส้นสไตล์',
   ribbonNotBold: 'ไม่เป็นตัวหนา',
   ribbonNotItalic: 'ไม่เป็นตัวเอียง',
   ribbonStylesCurrent: 'สไตล์ปัจจุบัน:',

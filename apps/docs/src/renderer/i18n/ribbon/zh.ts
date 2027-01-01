@@ -180,6 +180,7 @@ export const zh = {
   ribbonStylesPaneTip: '打开样式窗格：查看、应用和修改文档中的全部样式',
   ribbonStylesSearch: '搜索样式',
   ribbonStylesList: '列表',
+  ribbonStylesGuides: '显示样式参考线',
   ribbonNotBold: '非加粗',
   ribbonNotItalic: '非倾斜',
   ribbonStylesCurrent: '当前样式：',

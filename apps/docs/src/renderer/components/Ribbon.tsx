@@ -13,7 +13,7 @@ import type {
   ReactNode,
 } from 'react'
 import type { ChainedCommands, Editor } from '@tiptap/core'
-import { NodeSelection, type Command } from '@tiptap/pm/state'
+import { NodeSelection, type Command, type Transaction } from '@tiptap/pm/state'
 import type { Mark, Node as PMNode } from '@tiptap/pm/model'
 import {
   addColumnAfter,
@@ -153,7 +153,7 @@ import {
   collectUsedStyleIds,
   defaultParagraphStyleId,
   headingStyleId,
-  quickStyleEntries,
+  offeredQuickStyles,
   styleKeyOf,
   styleLabel,
   stylePreviewCss,
@@ -274,6 +274,8 @@ import {
   IconSendToBack,
   IconComments,
 } from './icons'
+const NO_STYLES: ReadonlyMap<string, StyleInfo> = new Map()
+
 interface RibbonProps extends ReviewControls, ViewTabProps {
   /** App keyboard shortcuts reuse ribbon closures through here (font-size stepping keeps its coalescing) */
   actionsRef?: React.MutableRefObject<{
@@ -301,6 +303,10 @@ interface RibbonProps extends ReviewControls, ViewTabProps {
   recentListPresets?: Record<ListPresetKind, CustomNumberingLevel[][]>
   /** document character styles, from ParsedDoc.styles (type === 'character') */
   styles?: Map<string, StyleInfo>
+  /** Word's quick styles the document does not define: Heading 1-3 and the like are offered all the same */
+  builtInStyles?: ReadonlyMap<string, StyleInfo>
+  /** what defines such a style in the document with its first use */
+  definingStyle?: (info: StyleInfo) => ((tr: Transaction) => void) | undefined
   /** document-wide text defaults from styles.xml */
   docDefaults?: DocDefaults
   /** Open the paragraph dialog (line-spacing rule / exact value entry lives there) */
@@ -695,6 +701,8 @@ function RibbonInner({
   onFind,
   onReplace,
   styles,
+  builtInStyles = NO_STYLES,
+  definingStyle,
   onStyleContextMenu,
   docDefaults,
   onOpen,
@@ -1505,8 +1513,13 @@ function RibbonInner({
     [fs.doc, galleryStyles],
   )
   const galleryEntries = useMemo(
-    () => quickStyleEntries(galleryStyles, new Set(usedKey ? usedKey.split('\u0001') : [])),
-    [galleryStyles, usedKey],
+    () =>
+      offeredQuickStyles(
+        galleryStyles,
+        styles ? builtInStyles : NO_STYLES,
+        new Set(usedKey ? usedKey.split('\u0001') : []),
+      ),
+    [galleryStyles, styles, builtInStyles, usedKey],
   )
   const activeStyleKey = activeStyleKeyOf(fs, styles)
 
@@ -1656,7 +1669,7 @@ function RibbonInner({
 
   const applyStyle = (info: StyleInfo) => {
     if (!canEdit) return
-    applyGalleryStyle(editor, sub, info, styles, activeCharStyleId)
+    applyGalleryStyle(editor, sub, info, styles, activeCharStyleId, definingStyle?.(info))
   }
 
   /** Style cards, shared by the inline gallery and its overflow menu */

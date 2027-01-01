@@ -175,6 +175,7 @@ export const ar = {
   ribbonStylesPaneTip: 'فتح جزء الأنماط لعرض كل أنماط المستند وتطبيقها وتعديلها',
   ribbonStylesSearch: 'البحث عن الأنماط',
   ribbonStylesList: 'القائمة',
+  ribbonStylesGuides: 'إظهار أدلة الأنماط',
   ribbonNotBold: 'ليس غامقًا',
   ribbonNotItalic: 'ليس مائلًا',
   ribbonStylesCurrent: 'النمط الحالي:',

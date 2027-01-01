@@ -177,6 +177,7 @@ export const es = {
     'Abrir el panel de estilos para ver, aplicar y modificar todos los estilos del documento',
   ribbonStylesSearch: 'Buscar estilos',
   ribbonStylesList: 'Lista',
+  ribbonStylesGuides: 'Mostrar guías de estilos',
   ribbonNotBold: 'Sin negrita',
   ribbonNotItalic: 'Sin cursiva',
   ribbonStylesCurrent: 'Estilo actual:',

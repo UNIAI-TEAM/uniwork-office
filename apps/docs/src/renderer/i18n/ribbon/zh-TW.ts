@@ -172,6 +172,7 @@ export const zhTW = {
   ribbonStylesPaneTip: '開啟樣式窗格：檢視、套用和修改文件中的全部樣式',
   ribbonStylesSearch: '搜尋樣式',
   ribbonStylesList: '清單',
+  ribbonStylesGuides: '顯示樣式參考線',
   ribbonNotBold: '非粗體',
   ribbonNotItalic: '非斜體',
   ribbonStylesCurrent: '目前樣式：',

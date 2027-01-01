@@ -5,6 +5,7 @@ import { MarginDialog, marginsFitPage, type PageMargins } from './MarginDialog'
 import { LengthInput } from './LengthInput'
 import { PaperSizeDialog } from './PaperSizeDialog'
 import { insertColumnBreak, insertTextWrappingBreak } from '../editor/page-break'
+import { selectedParagraphRanges, type MultiSelectRange } from '../editor/multi-select'
 import { setFloatingWrap, shapeWrapOf } from '../editor/floating-z-order'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { shortcutAria, shortcutHint } from '../shortcuts'
@@ -256,7 +257,7 @@ export function LayoutTab({
   }
 
   /** selection captured when a field takes focus (commit target on blur) */
-  const inputTargetRef = useRef<{ from: number; to: number } | null>(null)
+  const inputTargetRef = useRef<MultiSelectRange[] | null>(null)
   const commitPara = (attr: string, twips: number | null) => {
     const target = inputTargetRef.current
     setParaAttrs(editor, { [attr]: twips ? twips : null }, target ?? undefined)
@@ -265,7 +266,8 @@ export function LayoutTab({
   // moved the live selection elsewhere
   const captureTarget = () => {
     const { from, to } = editor.state.selection
-    inputTargetRef.current = { from, to }
+    const all = selectedParagraphRanges(editor.state)
+    inputTargetRef.current = all.length > 0 ? all : [{ from, to }]
   }
   // Enter-blur (no relatedTarget) hands focus back to the editor; a blur
   // INTO another control must not steal it back

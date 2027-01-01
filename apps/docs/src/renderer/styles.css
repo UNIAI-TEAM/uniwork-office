@@ -2815,6 +2815,84 @@ th[data-rev-fmt] {
   padding: 2px 4px;
 }
 
+.styles-pane-guides {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* Styles guides: one colour per style, in the pane and beside the page */
+:root {
+  --docs-guide-1: light-dark(#1b66c9, #7cb4ff);
+  --docs-guide-2: light-dark(#b4460f, #ffab7d);
+  --docs-guide-3: light-dark(#0f7a4f, #63d6a0);
+  --docs-guide-4: light-dark(#7a3ff2, #c3a4ff);
+  --docs-guide-5: light-dark(#c2255c, #ff94b8);
+  --docs-guide-6: light-dark(#0b7285, #62cfe0);
+  --docs-guide-7: light-dark(#846100, #e8c04e);
+  --docs-guide-8: light-dark(#5c6470, #b4bcc8);
+  --docs-guide-ink: light-dark(#ffffff, #16181b);
+}
+
+.style-guides {
+  position: relative;
+  height: 0;
+  /* above the page, which paints its own paper */
+  z-index: 1;
+  pointer-events: none;
+}
+
+.style-guide {
+  position: absolute;
+  box-sizing: border-box;
+  border-inline-start: 3px solid var(--guide);
+  border-radius: 1px;
+}
+
+.style-guide > span {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  min-width: var(--guide-tag);
+  height: var(--guide-tag);
+  box-sizing: border-box;
+  padding: 0 2px;
+  border-radius: 3px 0 0 3px;
+  background: var(--guide);
+  color: var(--docs-guide-ink);
+  font-size: calc(var(--guide-tag) * 0.7);
+  font-weight: 600;
+  line-height: var(--guide-tag);
+  text-align: center;
+}
+
+.style-guide > span:empty {
+  display: none;
+}
+
+.style-guide-tag {
+  flex: none;
+  min-width: 15px;
+  height: 15px;
+  box-sizing: border-box;
+  padding: 0 2px;
+  border-radius: 3px;
+  color: var(--docs-guide-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+}
+
+@media print {
+  .style-guides {
+    display: none;
+  }
+}
+
 .styles-pane-new {
   flex: none;
   border: 1px solid var(--border);

@@ -175,6 +175,7 @@ export const en = {
   ribbonStylesPaneTip: 'Open the Styles pane to view, apply and modify every style in the document',
   ribbonStylesSearch: 'Search styles',
   ribbonStylesList: 'List',
+  ribbonStylesGuides: 'Show styles guides',
   ribbonNotBold: 'Not Bold',
   ribbonNotItalic: 'Not Italic',
   ribbonStylesCurrent: 'Current style:',
