@@ -12,6 +12,8 @@ export function themeSurface(dark: boolean): string {
 
 /** A view is white until its page paints; show the theme's surface instead, on every load. */
 export function paintThemeSurfaceWhileLoading(view: WebContentsView): void {
+  // colour only: a view that cannot take one (a test double) is left as it is
+  if (typeof view.setBackgroundColor !== 'function') return
   const paint = (): void => view.setBackgroundColor(themeSurface(nativeTheme.shouldUseDarkColors))
   paint()
   view.webContents.on('did-start-loading', paint)
