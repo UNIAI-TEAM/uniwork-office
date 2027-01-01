@@ -12,7 +12,7 @@ import {
 } from './loop'
 import { MindRouteError, type MindEditorPort, type MindReview, type MindRoutes } from './mind-port'
 import { RETRY_DELAYS_MS, delay, followSegment, type SegmentEnd } from './mind-segment'
-import { MindTurnLedger } from './mind-turn-ledger'
+import { MindTurnLedger, type MindStart } from './mind-turn-ledger'
 import {
   MIND_CONTEXT_MAX_BYTES,
   MIND_QUESTION_MAX_RUNES,
@@ -62,8 +62,8 @@ interface Run {
   /** the answer streamed by the segment being followed */
   draft: string
   turnId?: string
-  /** the key of its start; absent for a joined turn */
-  requestKey?: string
+  /** its start, once sent; absent for a joined turn */
+  start?: MindStart
   /** the server waits for this panel's results */
   parked: boolean
   mutated: boolean
@@ -132,7 +132,7 @@ export class MindTurn<TSnapshot = unknown> {
       if (this.open) return this.hear(this.stopOnServer(this.open.turnId))
       return Promise.resolve(!this.unsure)
     }
-    if (!run.turnId && run.requestKey) this.ledger.stoppingKey(run.requestKey)
+    if (!run.turnId && run.start) this.ledger.stoppingStart(run.start)
     this.cut(run)
     return this.hear(
       run.turnId
@@ -248,7 +248,6 @@ export class MindTurn<TSnapshot = unknown> {
   ): Promise<void> {
     const { routes, events } = this.options
     const request = this.startRequest(question, pending, options)
-    run.requestKey = request.request_key
     if (options.fresh) {
       // the new conversation has no place yet, and the old one's is not its own
       this.release()
@@ -272,7 +271,8 @@ export class MindTurn<TSnapshot = unknown> {
     // Never cut short by a stop: a start whose answer was lost has a turn on
     // the server, and only its id can stop it.
     let lost = false
-    this.ledger.asking(request.request_key)
+    const start = this.ledger.asking(request.request_key)
+    run.start = start
     const started = await this.persist(
       () => routes.start(request),
       undefined,
@@ -280,11 +280,11 @@ export class MindTurn<TSnapshot = unknown> {
     ).catch((err: unknown) => {
       // a try that got no answer may have opened the turn, whatever the next one says
       if (lost) this.unsure = true
-      else this.ledger.refused(request.request_key)
+      else this.ledger.refused(start)
       throw err
     })
     this.unsure = false
-    this.ledger.started(request.request_key, started.turn_id, started.segment, started.state)
+    this.ledger.started(start, started.turn_id, started.segment, started.state)
     // the panel let go of the chat, or took it again, while this was asked: nothing runs here
     const gone = claim !== this.claim
     if (!gone) {

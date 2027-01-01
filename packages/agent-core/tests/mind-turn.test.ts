@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mindPath, type MindEditorPort } from '../src/mind-port'
+import { MindRouteError, mindPath, type MindEditorPort } from '../src/mind-port'
 import { MindTurn, type MindTurnEvents } from '../src/mind-turn'
 import type { AgentToolCall, ToolExecution } from '../src/types'
 import { FakeMindServer, clientTools, delta, done, frame, runFrame } from './mind-fake-server'
@@ -1075,6 +1075,33 @@ describe('mind turn', () => {
 
       expect(h.ran).toEqual(['set_title'])
       expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ text: 'Xong' }))
+    })
+
+    it('runs a message asked again before the refusal of its first start arrives', async () => {
+      const server = new FakeMindServer([edit()], answered('Xong'))
+      const h = harness(server)
+      h.turn.hold(1)
+      let refuse = () => {}
+      let answer = () => {}
+      const refused = new Promise<void>((resolve) => (refuse = resolve))
+      vi.spyOn(server, 'start').mockImplementationOnce(async () => {
+        await refused
+        throw new MindRouteError('mind_moved')
+      })
+      const { run } = await asked(h.turn)
+      h.turn.moved()
+      h.turn.hold(3)
+      server.holdStart = new Promise<void>((resolve) => (answer = resolve))
+      const resent = h.turn.send('Đổi tên', { requestKey: 'q1' })
+      refuse()
+      await run
+      await vi.advanceTimersByTimeAsync(0)
+      answer()
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      await resent
+
+      expect(h.ran).toEqual(['set_title'])
+      expect(h.spies.onDone).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'Xong' }))
     })
 
     it('sends kept results after a stop pressed while the turn was asked again', async () => {
