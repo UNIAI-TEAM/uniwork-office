@@ -351,10 +351,7 @@ export function AskUniProposalRow(props: ProposalRowProps): ReactElement {
           <p className="askuni-p-line-name">
             <span className="askuni-p-tool">{name}</span>
             {preview.target.title && bulk === 0 && !assign && !preview.device ? (
-              <Target
-                className="askuni-p-target"
-                target={preview.target}
-              />
+              <Target className="askuni-p-target" target={preview.target} />
             ) : null}
           </p>
           <span className="askuni-p-quiet">{t(`status.${status}`)}</span>

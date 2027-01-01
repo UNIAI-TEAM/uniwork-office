@@ -75,7 +75,9 @@ describe('the word of a blank workbook first save', () => {
 
   it('is forgotten as soon as a workbook is opened, and handed to the panel', () => {
     const app = readFileSync(join(__dirname, '../src/renderer/App.tsx'), 'utf8')
-    expect(app).toMatch(/if \(opts\?\.continueChat\) chatContinuesRef\.current = true\s+else setAiBlankSaved\(null\)/)
+    expect(app).toMatch(
+      /if \(opts\?\.continueChat\) chatContinuesRef\.current = true\s+else setAiBlankSaved\(null\)/,
+    )
     expect(app).toContain('onBlankWorkbookSaved: (path) => setAiBlankSaved({ path })')
     expect(app).toContain('aiBlankSaved={aiBlankSaved}')
     // a web frame is the UniWork document itself, whatever its bridge answers
