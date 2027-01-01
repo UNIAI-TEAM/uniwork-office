@@ -12,11 +12,7 @@ export default defineConfig({
   main: {
     plugins: [
       externalizeDepsPlugin({
-        exclude: [
-          '@genoffice/odf2ooxml',
-          '@genoffice/hwp2docx',
-          '@rhwp/core',
-        ],
+        exclude: ['@genoffice/odf2ooxml', '@genoffice/hwp2docx', '@rhwp/core'],
       }),
       {
         name: 'local-uninote-renderer',
@@ -82,6 +78,8 @@ export default defineConfig({
           update: resolve(__dirname, 'src/renderer/update.html'),
           // PDF password prompt window (see src/main/pdf-password-dialog.ts)
           'pdf-password': resolve(__dirname, 'src/renderer/pdf-password.html'),
+          // a tab's hover card (see src/main/tab-hover-card.ts)
+          'tab-card': resolve(__dirname, 'src/renderer/tab-card.html'),
         },
       },
     },

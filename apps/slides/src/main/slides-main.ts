@@ -79,6 +79,7 @@ import {
   viewHasFile,
   observeStandaloneUserFiles,
 } from '@genoffice/electron-utils'
+import { paintThemeSurfaceWhileLoading } from '@genoffice/electron-utils/view-background'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
 import {
   noteDeckContent,
@@ -2076,13 +2077,11 @@ export function createSlidesWindow(openPath?: string | null): BrowserWindow {
 const vibFlip = new Map<number, (color: string) => void>()
 
 function armVibrancy(view: WebContentsView): void {
+  paintThemeSurfaceWhileLoading(view)
   if (process.platform !== 'darwin') return
-  const setColor = (c: string) => view.setBackgroundColor(c)
-  setColor('#ffffff')
   // view.webContents becomes undefined after destroy, so grab the id beforehand
   const wcId = view.webContents.id
-  vibFlip.set(wcId, setColor)
-  view.webContents.on('did-start-loading', () => setColor('#ffffff'))
+  vibFlip.set(wcId, (c) => view.setBackgroundColor(c))
   view.webContents.once('destroyed', () => vibFlip.delete(wcId))
 }
 

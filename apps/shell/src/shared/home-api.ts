@@ -1478,6 +1478,8 @@ export interface HomeApi {
   onboardingSeen(): Promise<boolean>
   /** mark onboarding done */
   setOnboardingSeen(): Promise<boolean>
+  /** true while the first-run guide is on screen: the update card waits for it */
+  setOnboardingOnScreen?(onScreen: boolean): Promise<void>
   /** current UI theme preference (persisted in userData/app-settings.json) */
   getTheme(): Promise<UiTheme>
   /** switch + persist the UI theme; broadcasts 'app:theme-changed' to all web contents */
@@ -2312,6 +2314,7 @@ export const HOME_CHANNELS = {
   openLegalDoc: 'home:open-legal-doc',
   onboardingSeen: 'home:onboarding-seen',
   setOnboardingSeen: 'home:set-onboarding-seen',
+  setOnboardingOnScreen: 'home:set-onboarding-on-screen',
   getTheme: 'home:get-theme',
   setTheme: 'home:set-theme',
   getDocumentTheme: 'home:get-document-theme',

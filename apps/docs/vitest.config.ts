@@ -91,6 +91,7 @@ export default defineConfig({
         '../../packages/ui/src/ai-uniwork-composer/ai-uniwork-composer.css',
       ),
       '@genoffice/ui/collab.css': local('../../packages/ui/src/collab/collab.css'),
+      '@genoffice/ui/ink-pens.css': local('../../packages/ui/src/ink-pens.css'),
       '@genoffice/ui/collab': local('../../packages/ui/src/collab/index.ts'),
       // subpath before the bare name (string aliases are prefix replacements)
       '@genoffice/ui/editor-toast': local('../../packages/ui/src/EditorToast.tsx'),
