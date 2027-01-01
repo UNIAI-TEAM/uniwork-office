@@ -18,10 +18,11 @@
  *
  * A question the person asks themselves (any question that is not the pending preset nor one of the
  * loop's own nudges, `LOOP_NUDGE_TEXTS`, on UniWork AI or another provider) drops the job: no
- * continuation, no header, no buffered preset. State lives in this frame page only; nothing is
- * persisted.
+ * continuation, no header, no buffered preset. So does the panel's chat starting over (New chat,
+ * another account), at once: the next part would otherwise go out by itself into a chat that never
+ * saw the first. State lives in this frame page only; nothing is persisted.
  */
-import { LOOP_NUDGE_TEXTS } from '@genoffice/agent-core'
+import { LOOP_NUDGE_TEXTS, onNewSession } from '@genoffice/agent-core'
 import type { AiStartPayload } from '../../../docs/protocol/types'
 import type { AiRunTracker } from '../ai-run'
 
@@ -117,6 +118,8 @@ export function createAiHandoff(deps: {
       }
     }
   }
+
+  onNewSession(drop)
 
   deps.aiRun?.onChange((running) => {
     const followed = job

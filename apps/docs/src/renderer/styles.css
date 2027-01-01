@@ -10836,7 +10836,7 @@ body.docs-crop-active
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
-  color: var(--color-ai-action);
+  color: var(--mind-action);
   font-size: 14px;
   font-weight: 500;
   box-shadow: var(--docs-shadow-menu);

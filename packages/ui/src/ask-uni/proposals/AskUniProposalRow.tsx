@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import type { Lang } from '@genoffice/i18n'
-import type { AskUniProposal } from '@genoffice/ai-provider/askuni'
+import type { AskUniCitationKind, AskUniProposal } from '@genoffice/ai-provider/askuni'
+import { KindIcon } from '../AskUniCitation'
 import type { AskUniProposalApi } from './api'
 import { AskUniProposalEdit } from './AskUniProposalEdit'
 import { Icon, type IconName } from './icons'
@@ -266,6 +267,32 @@ function Notes({
   )
 }
 
+/** the server's target kinds this app has an icon for; the others are drawn without one */
+const TARGET_ICONS: Readonly<Record<string, AskUniCitationKind>> = {
+  task: 'task',
+  meeting: 'meeting',
+  document: 'document',
+  page: 'document',
+  drive_file: 'document',
+  chat: 'chat',
+  room: 'chat',
+  member: 'member',
+}
+
+function Target(props: {
+  className: string
+  target: AskUniProposal['preview']['target']
+}): ReactElement {
+  const { kind, title } = props.target
+  const icon = Object.hasOwn(TARGET_ICONS, kind) ? TARGET_ICONS[kind] : undefined
+  return (
+    <span className={props.className}>
+      {icon ? <KindIcon kind={icon} /> : null}
+      {title}
+    </span>
+  )
+}
+
 export function AskUniProposalRow(props: ProposalRowProps): ReactElement {
   const { proposal, t, lang, readOnly, busy, error, editing } = props
   const [open, setOpen] = useState(false)
@@ -324,7 +351,7 @@ export function AskUniProposalRow(props: ProposalRowProps): ReactElement {
           <p className="askuni-p-line-name">
             <span className="askuni-p-tool">{name}</span>
             {preview.target.title && bulk === 0 && !assign && !preview.device ? (
-              <span className="askuni-p-target">{preview.target.title}</span>
+              <Target className="askuni-p-target" target={preview.target} />
             ) : null}
           </p>
           <span className="askuni-p-quiet">{t(`status.${status}`)}</span>
@@ -366,7 +393,7 @@ export function AskUniProposalRow(props: ProposalRowProps): ReactElement {
         <p className="askuni-p-head">
           <span className="askuni-p-tool">{name}</span>
           {preview.target.title ? (
-            <span className="askuni-p-chip">{preview.target.title}</span>
+            <Target className="askuni-p-chip" target={preview.target} />
           ) : null}
         </p>
         <StatusLine proposal={proposal} t={t} error={error} />
@@ -397,7 +424,7 @@ export function AskUniProposalRow(props: ProposalRowProps): ReactElement {
           ) : null}
           <span className="askuni-p-tool">{name}</span>
           {preview.target.title && bulk === 0 && !assign ? (
-            <span className="askuni-p-chip">{preview.target.title}</span>
+            <Target className="askuni-p-chip" target={preview.target} />
           ) : null}
         </p>
         <Notes proposal={proposal} t={t} />

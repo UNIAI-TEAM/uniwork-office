@@ -44,8 +44,8 @@ export interface IpcStreamChunk {
 /** The request forwarded to the main process to start one streaming turn. */
 export interface IpcStreamStart<S> {
   requestId: string
-  /** Stable for the lifetime of one renderer-side transport. UniWork AI keys its server
-   * conversation by it across the tool loop and follow-ups. */
+  /** Stable for one chat of one renderer-side transport (`newSession` moves it). UniWork AI keys
+   * its server conversation by it across the tool loop and follow-ups. */
   sessionId: string
   settings: S
   system: string
@@ -123,12 +123,33 @@ export const desktopAiRun: AiRunTracker = createAiRunTracker({
  * LLM providers (avoids renderer CORS) and streams chunks back per requestId.
  * Each app wires in its own preload bridge and i18n via the options.
  */
+const newSessionListeners = new Set<() => void>()
+
+/**
+ * Hear a panel's chat start over (New chat, another account), at once and before its next request:
+ * what would go on with the old chat by itself has to be dropped. Heard from every IPC transport of
+ * the page; opening a panel or running a preset does not start a chat over.
+ */
+export function onNewSession(listener: () => void): () => void {
+  newSessionListeners.add(listener)
+  return () => {
+    newSessionListeners.delete(listener)
+  }
+}
+
 export function createIpcTransport<S>(options: IpcTransportOptions<S>): IpcTransport {
   const timeoutText = () => options.timeoutErrorText?.() ?? options.unknownErrorText()
-  const sessionId = crypto.randomUUID()
+  // moved by newSession: a late answer of the old chat is then stored where nothing reads it
+  let sessionId: string = crypto.randomUUID()
   const aiRun = options.aiRun ?? desktopAiRun
   return {
-    sessionId,
+    get sessionId() {
+      return sessionId
+    },
+    newSession() {
+      sessionId = crypto.randomUUID()
+      for (const listener of [...newSessionListeners]) listener()
+    },
     stream(request: AgentStreamRequest, cb) {
       const requestId = crypto.randomUUID()
       let settled = false

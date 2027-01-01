@@ -16,10 +16,10 @@ function rule(selector: string): string {
 describe('paused-edits notice wording (N-5)', () => {
   it('does not claim the assistant edits the document, in en and vi', () => {
     expect(strings.en.aiEditsPaused).toBe(
-      'The assistant is working on this document. Your edits are paused; stop the assistant to continue.',
+      'Mind is working on this document. Your edits are paused; stop Mind to continue.',
     )
     expect(strings.vi.aiEditsPaused).toBe(
-      'Trợ lý đang làm việc với tài liệu này. Bạn tạm thời không sửa được; hãy dừng trợ lý để tiếp tục.',
+      'Mind đang làm việc với tài liệu này. Bạn tạm thời không sửa được; hãy dừng Mind để tiếp tục.',
     )
   })
 
