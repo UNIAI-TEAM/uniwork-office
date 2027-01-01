@@ -135,8 +135,9 @@ it('an inserted picture in a nested header part resolves to the media folder', a
   const after = await JSZip.loadAsync(saved)
   const rels = await after.file('word/bands/_rels/header1.xml.rels')!.async('string')
   const target = /Target="([^"]+)"/.exec(rels)![1]
-  expect(target.startsWith('../media/')).toBe(true)
-  expect(await after.file('word/' + target.slice(3))!.async('base64')).toBe(TINY_PNG_BASE64)
+  // ours: a nested part names its picture from the package root
+  expect(target.startsWith('/word/media/')).toBe(true)
+  expect(await after.file(target.slice(1))!.async('base64')).toBe(TINY_PNG_BASE64)
   const reopened = await parseDocx(saved)
   expect(Object.values(reopened.hfParts ?? {})[0].images?.[0].dataUrl).toBe(
     'data:image/png;base64,' + TINY_PNG_BASE64,
