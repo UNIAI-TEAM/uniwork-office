@@ -100,3 +100,8 @@ what was kept (ours, theirs, or both merged).
   typing was lost (`web/e2e/html-web.spec.ts` "Ctrl+P during an inline text edit"
   printed part of the typed text). A repeated mode now does nothing. Test:
   `apps/html/tests/inspector-edit-handshake.test.ts`.
+
+## Markdown source wrap chosen before the saved value arrived (M07)
+
+- `apps/markdown/src/renderer/App.tsx` (`sourceWrap`, our earlier port):
+  **theirs**, a choice made first is no longer overwritten by the stored one.

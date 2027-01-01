@@ -241,14 +241,18 @@ export default function App() {
   // the source view folds long lines only when the reader asks for it (#3098);
   // the choice is kept with the paper theme
   const [sourceWrap, setSourceWrap] = useState(false)
+  const sourceWrapChosenRef = useRef(false)
   useEffect(() => {
     window.markdownApi
       .getSourceWrap?.()
-      .then(setSourceWrap)
+      .then((saved) => {
+        if (!sourceWrapChosenRef.current) setSourceWrap(saved)
+      })
       .catch(() => {})
   }, [])
   const toggleSourceWrap = (): void => {
     const next = !sourceWrap
+    sourceWrapChosenRef.current = true
     setSourceWrap(next)
     window.markdownApi.setSourceWrap(next).catch(() => {})
   }
