@@ -352,3 +352,19 @@ Follow-up fork commits of the ODF import change (UNI-2279, row 181): 5034903ee, 
 Slice 2a follow-ups (odf2ooxml fallback and CLI convert, UNI-2279, row 181): ac2d4fc3c, a5a5cc4af, f46a2a71b (engine fixes), 7624d2a1b, 0eeaa36c9, 441c28cd4 (shell fallback and notice), 11d78c852, d117999cf (hostile-input bounds, CLI --out check, .ods/.ots refused), 2b0653122, cd089417a, bb54ff33c (worker thread, notice copy), 874af7c2e, a9e470e35 (lockfile, root chains), b158aec71, aa5d8c570 (shared legacy progress box, fork-only), 334ecfd00, bc39050ac.
 
 Fork-only commits in the Sheets wave 3 change (UNI-2296, rows 194-201): engine guard 7f02313a and its widening 5f1e0ec4, web .xls test 70b3522e, rustfmt f9a89815, hostile .xls bounds a1271e88 and 337f3168, docs 7430a082 and 6ef77d83, wasm rebuilds 9d816152 and cbb60111 with x64 pins f4b4cce4 and 92e2b104; keymap test 0cbe22e4; spelling dialog review and visual fixes 926419bb, a7ea487b, e48ca5af, c058acc3, 26c02a0d, cc91ca5e, 35a4319c.
+
+## UNI-3066 PowerPoint wave 1: SmartArt, charts, pictures and 3-D (snapshots up to genoffice 9a180767d)
+
+Engine, render and ops packages only; apps/slides and the web module are wired in the later waves, and the
+waves reach develop together. Taken at end state and three-way merged against eae116e9 where the fork had
+changed a file: `packages/pptx-engine` (the `dgm-*` SmartArt modules, SmartArt layout, chart and chartex
+read, write and insert, picture format and effects, 3-D theme styles), `packages/pptx-render` (3-D charts,
+pictures and scenes, shape bevels, diagrams), `packages/pptx-ops` (SmartArt ops and their prompt text).
+The wave 1 tests go through the engine's index, so parts of the deck model that belong to the base
+integration came with it (`index.ts`, `parse.ts`, `generate.ts` with the transition writer, `insert.ts`,
+`identity.ts`, `master-edit.ts`, `placeholder.ts`).
+
+The fork's package-safety code wins where both changed the same lines: chart workbook ownership and
+copy-on-write, content type and relationship helpers, quote-aware relationship rewrites. Not taken: Merge
+Shapes (`polygon-clipping`). `tools/check-egress.mjs` allows one XML namespace string in
+`picture-format.ts`.
