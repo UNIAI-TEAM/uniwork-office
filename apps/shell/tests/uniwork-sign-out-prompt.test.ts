@@ -165,6 +165,8 @@ function Harness({ open }: { open: boolean }) {
 
 async function flush(): Promise<void> {
   await act(async () => {
+    // the Settings dialog is a chunk of its own, loaded on first open
+    await vi.dynamicImportSettled()
     for (let i = 0; i < 6; i++) await Promise.resolve()
   })
 }

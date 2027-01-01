@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AccountStatus } from '../../shared/home-api'
 import { useI18n } from './locale'
 import type { StringKey } from './locale'
@@ -11,7 +11,11 @@ import {
   useAccount,
   type AccountView,
 } from './account-model'
-import { SettingsModal, type SettingsSectionId, type SettingsTarget } from './SettingsModal'
+import type { SettingsModal, SettingsSectionId, SettingsTarget } from './SettingsModal'
+// the dialog's styles stay in the home bundle: other screens use some of its classes, and
+// their cascade order against home.css must not depend on whether Settings was ever opened
+import './sync-center.css'
+import './settings.css'
 import { orgChoiceOf } from './uniwork-docs-model'
 import { whenNoForeignModal } from './modal-guard'
 
@@ -54,6 +58,37 @@ function Spinner() {
 }
 
 /**
+ * The Settings dialog, loaded on its first open. Not React.lazy: a chunk that fails
+ * to load would then unmount the whole home screen and stay rejected for good.
+ */
+function useSettingsModal(open: boolean, onFail: () => void) {
+  const [Modal, setModal] = useState<typeof SettingsModal | null>(null)
+  const [failed, setFailed] = useState(false)
+  const onFailRef = useRef(onFail)
+  onFailRef.current = onFail
+  useEffect(() => {
+    if (!open || Modal) return undefined
+    let alive = true
+    setFailed(false)
+    import('./SettingsModal').then(
+      (m) => {
+        if (alive) setModal(() => m.SettingsModal)
+      },
+      (err: unknown) => {
+        console.error('[home] Settings did not load', err)
+        if (!alive) return
+        setFailed(true)
+        onFailRef.current()
+      },
+    )
+    return () => {
+      alive = false
+    }
+  }, [open, Modal])
+  return { Modal, failed }
+}
+
+/**
  * Sidebar UniWork account entry (bottom-left). Signed out / expired / revoked:
  * a click starts the browser sign-in. Every other state opens Settings →
  * Account, where the details and actions for that state live. Owns the
@@ -82,6 +117,7 @@ export function AccountEntry({
   const { t } = useI18n()
   const account = useAccount({ ownsSignOutPrompt: true })
   const { status, view, error } = account
+  const settings = useSettingsModal(settingsOpen, onCloseSettings)
 
   useEffect(() => {
     onStatusChange?.(status)
@@ -121,7 +157,8 @@ export function AccountEntry({
 
   let sub: string | null = null
   const stateSub = STATE_SUB[view]
-  if (stateSub) sub = t(stateSub)
+  if (settings.failed) sub = t('inboxError')
+  else if (stateSub) sub = t(stateSub)
   else if (withProfile) {
     // the plan fits the sidebar width; the organization is in the tooltip
     sub = status?.entitlements?.planName || status?.org?.name || null
@@ -131,7 +168,10 @@ export function AccountEntry({
     sub = t('acctCallbackMismatch')
   }
   const warn =
-    WARN_STATES.has(view) || (view === 'signed-out' && sub !== null) || account.callbackNotice
+    settings.failed ||
+    WARN_STATES.has(view) ||
+    (view === 'signed-out' && sub !== null) ||
+    account.callbackNotice
 
   const tip =
     view === 'signing-in'
@@ -158,8 +198,8 @@ export function AccountEntry({
 
   return (
     <div className="account-entry">
-      {settingsOpen && (
-        <SettingsModal
+      {settingsOpen && settings.Modal && (
+        <settings.Modal
           account={account}
           onClose={onCloseSettings}
           skillUpdateDue={skillUpdate}
@@ -202,7 +242,7 @@ export function AccountEntry({
           <span className="account-name">{label}</span>
           {sub && (
             <span
-              className={`account-sub${withProfile && !stateSub ? '' : ' wrap'}${warn ? ' warn' : ''}${view === 'refreshing' ? ' refreshing' : ''}`}
+              className={`account-sub${withProfile && !stateSub && !settings.failed ? '' : ' wrap'}${warn ? ' warn' : ''}${view === 'refreshing' ? ' refreshing' : ''}`}
             >
               {sub}
             </span>
