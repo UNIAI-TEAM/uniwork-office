@@ -922,6 +922,141 @@ describe('mind turn', () => {
     expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ cancelled: true }))
   })
 
+  describe('runs an edit at most once', () => {
+    const silent = () => ({ frames: [], then: 'hang' as const })
+    /** sends q1 and lets its stream open */
+    async function asked(turn: MindTurn<number>) {
+      const run = turn.send('Đổi tên', { requestKey: 'q1' })
+      await vi.advanceTimersByTimeAsync(0)
+      return { run }
+    }
+
+    /** sends q1 again, and lets every retry run out */
+    async function again(turn: MindTurn<number>, fresh = false) {
+      const run = turn.send('Đổi tên', { requestKey: 'q1', fresh })
+      await vi.advanceTimersByTimeAsync(15 * 60_000)
+      await run
+    }
+
+    it.each<[string, (turn: MindTurn<number>, server: FakeMindServer) => unknown, boolean?]>([
+      ['its stop was confirmed', (turn) => turn.stop()],
+      [
+        'its stop was asked and the answer lost',
+        (turn, server) => {
+          server.lose.stop = 100
+          return turn.stop()
+        },
+      ],
+      ['the chat moved', (turn) => turn.moved()],
+      [
+        'the chat was taken again, and the key is sent for a new one',
+        (turn) => {
+          const heard = turn.stop()
+          turn.hold(5)
+          return heard
+        },
+        true,
+      ],
+    ])('runs nothing of a turn replayed after %s', async (_, leave, fresh) => {
+      const server = new FakeMindServer([silent(), edit()])
+      const h = harness(server)
+      const { run } = await asked(h.turn)
+      const left = leave(h.turn, server)
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      await Promise.all([run, left])
+      server.lose.stop = 0
+      await again(h.turn, fresh)
+
+      expect(server.follows).toHaveLength(2)
+      expect(h.ran).toEqual([])
+      expect(server.sent).toEqual([])
+      expect(h.turn.running).toBe(false)
+    })
+
+    it.each([
+      ['and stopped', true],
+      ['and left to end its step', false],
+    ])('runs nothing of its own turn once joined %s', async (_, stop) => {
+      const lost = Array.from({ length: 9 }, () => ({ frames: [], then: 'lost' as const }))
+      const server = new FakeMindServer([...lost, stop ? silent() : edit(), edit()])
+      const h = harness(server)
+      await askUntilGivenUp(h.turn, 'Đổi tên', 'q1')
+      const joined = h.turn.join('T1', 0)
+      await vi.advanceTimersByTimeAsync(0)
+      if (stop) await h.turn.stop()
+      await joined
+      await again(h.turn)
+
+      expect(server.follows).toHaveLength(11)
+      expect(h.ran).toEqual([])
+      expect(server.sent).toEqual([])
+    })
+
+    it('runs no step again when joined and sent again in the middle of it', async () => {
+      const server = new FakeMindServer([edit(), edit(), edit()])
+      let finish = (_: ToolExecution): void => {}
+      const h = harness(server, () => new Promise((resolve) => (finish = resolve)))
+      const { run } = await asked(h.turn)
+      server.lose.stop = 1
+      const heard = h.turn.stop()
+      const joined = h.turn.join('T1', 0)
+      await vi.advanceTimersByTimeAsync(5_000)
+      finish({ output: 'renamed', summary: 'renamed', mutated: true })
+      await Promise.all([run, heard, joined])
+      await again(h.turn)
+
+      expect(server.follows).toHaveLength(3)
+      expect(h.ran).toEqual(['set_title'])
+      expect(server.sent).toEqual([])
+    })
+
+    it('goes on past a replayed step whose results the server took', async () => {
+      const lost = Array.from({ length: 9 }, () => ({ frames: [], then: 'lost' as const }))
+      const server = new FakeMindServer([edit(), edit()], [...lost, ...answered('Xong')])
+      const h = harness(server)
+      await askUntilGivenUp(h.turn, 'Đổi tên', 'q1')
+      await again(h.turn)
+
+      expect(h.ran).toEqual(['set_title'])
+      expect(server.sent).toHaveLength(1)
+      expect(server.follows.at(-1)!.segment).toBe(1)
+      expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ text: 'Xong' }))
+    })
+
+    it('stops a replayed step that leads nowhere', async () => {
+      const server = new FakeMindServer([edit()], [edit()])
+      const h = harness(server)
+      await again(h.turn)
+
+      expect(h.ran).toEqual(['set_title'])
+      expect(server.sent).toHaveLength(1)
+      expect(server.stops).toEqual(['T1'])
+    })
+
+    it.each([
+      ['stopped', 0, []],
+      ['done', 0, []],
+      ['waiting_client', 0, ['set_title']],
+      // its earlier steps ran in a panel this one knows nothing of
+      [undefined, 1, []],
+    ])('a start answered with state %s at segment %i', async (state, segment, ran) => {
+      const server = new FakeMindServer(
+        [edit()],
+        [
+          segment === 1
+            ? { frames: [clientTools(1, 2, [{ id: 'b', name: 'read_doc' }])] }
+            : answered('Xong')[0]!,
+        ],
+      )
+      server.state = state
+      server.segment = segment
+      const h = harness(server)
+      await again(h.turn)
+
+      expect(h.ran).toEqual(ran)
+    })
+  })
+
   it('says it is there while it holds the chat, and stops when released', async () => {
     const server = new FakeMindServer()
     const h = harness(server)

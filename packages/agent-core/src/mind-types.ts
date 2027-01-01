@@ -33,6 +33,8 @@ export interface MindTurnStarted {
   conversation_id: string
   epoch: number
   segment: number
+  /** what the turn is now; an older server does not say */
+  state?: string
 }
 
 /** one entry of `results`; the server takes exactly one per call of the step */

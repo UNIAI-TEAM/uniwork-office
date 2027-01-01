@@ -12,12 +12,12 @@ import {
 } from './loop'
 import { MindRouteError, type MindEditorPort, type MindReview, type MindRoutes } from './mind-port'
 import { RETRY_DELAYS_MS, delay, followSegment, type SegmentEnd } from './mind-segment'
+import { MindTurnLedger } from './mind-turn-ledger'
 import {
   MIND_CONTEXT_MAX_BYTES,
   MIND_QUESTION_MAX_RUNES,
   clipToBytes,
   type MindMessage,
-  type MindToolResult,
   type MindTurnStartRequest,
   type MindTurnStarted,
   type MindUsage,
@@ -95,11 +95,8 @@ export class MindTurn<TSnapshot = unknown> {
   private unsure = false
   /** the stop on its way to the server, which a second press joins */
   private stopping: Promise<boolean> | null = null
-  /**
-   * Steps run here whose results the server never acknowledged, by turn and step; null when the
-   * run ended while it was running. A replayed step is answered from here, never run again.
-   */
-  private readonly steps = new Map<string, MindToolResult[] | null>()
+  /** says which steps the editor may run */
+  private readonly ledger = new MindTurnLedger()
   private readonly newKey: () => string
 
   constructor(private readonly options: MindTurnOptions<TSnapshot>) {
@@ -152,8 +149,16 @@ export class MindTurn<TSnapshot = unknown> {
     return stop
   }
 
-  /** the panel took the chat at this epoch, and says it is there until released */
+  /**
+   * The panel took the chat at this epoch, and says it is there until released. The server ends
+   * what ran for the chat before a take.
+   */
   hold(epoch: number): void {
+    this.ledger.closeAll()
+    this.stay(epoch)
+  }
+
+  private stay(epoch: number): void {
     this.claim++
     this.epoch = epoch
     this.beatTimer ??= setInterval(() => void this.beat(), BEAT_MS)
@@ -171,6 +176,7 @@ export class MindTurn<TSnapshot = unknown> {
     if (!run && !this.beatTimer) return
     this.release()
     // the server stopped its turn in the move
+    this.ledger.closeAll()
     this.open = undefined
     this.unsure = false
     if (run) this.cut(run)
@@ -191,13 +197,14 @@ export class MindTurn<TSnapshot = unknown> {
 
   /**
    * Follow a turn that was running before this panel opened. Its editor is gone, so a step it
-   * asks for is not run: the turn is stopped.
+   * asks for is not run, now or after a later start that answers with it: the turn is stopped.
    */
   join(turnId: string, segment: number): Promise<void> {
     return this.begin((run) => {
       run.turnId = turnId
+      this.ledger.joined(turnId)
       this.open = { requestKey: undefined, turnId }
-      return this.followTurn(run, turnId, segment, true)
+      return this.followTurn(run, turnId, segment)
     })
   }
 
@@ -271,13 +278,17 @@ export class MindTurn<TSnapshot = unknown> {
       throw err
     })
     this.unsure = false
+    this.ledger.started(started.turn_id, started.segment, started.state)
     // the panel let go of the chat, or took it again, while this was asked: nothing runs here
     const gone = claim !== this.claim
     if (!gone) {
       // a turn asked again names the place it was opened for, which is gone if
       // this panel has taken the chat since
-      if (started.epoch < request.place_epoch) throw new MindRouteError('mind_turn_over')
-      this.hold(started.epoch)
+      if (started.epoch < request.place_epoch) {
+        this.ledger.close(started.turn_id)
+        throw new MindRouteError('mind_turn_over')
+      }
+      this.stay(started.epoch)
     }
     this.open = { requestKey: request.request_key, turnId: started.turn_id }
     if (signal.aborted || gone) {
@@ -288,16 +299,11 @@ export class MindTurn<TSnapshot = unknown> {
     }
     run.turnId = started.turn_id
     events?.onStarted?.(started)
-    await this.followTurn(run, started.turn_id, started.segment, false)
+    await this.followTurn(run, started.turn_id, started.segment)
   }
 
-  /** segment after segment to the turn's end; a joined turn has no editor to run its steps */
-  private async followTurn(
-    run: Run,
-    turnId: string,
-    first: number,
-    joined: boolean,
-  ): Promise<void> {
+  /** segment after segment to the turn's end, or to a step the ledger refuses */
+  private async followTurn(run: Run, turnId: string, first: number): Promise<void> {
     const { routes, editor, events } = this.options
     const { signal } = run.abort
     let segment = first
@@ -310,27 +316,29 @@ export class MindTurn<TSnapshot = unknown> {
       if (end.event === 'done') return this.answered(run, end.message, end.usage)
       if (end.event === 'failed') return this.answered(run, end.message, end.usage, end.code)
       run.parked = true
-      const key = `${turnId}:${end.step}`
-      let results = this.steps.get(key)
-      // what a step cut short changed is unknown, so the turn cannot go on
-      if (joined || results === null) {
+      const order = this.ledger.order(turnId, segment, end.step)
+      if (order === 'refuse') {
         await this.stop()
         return
       }
-      if (!results) {
-        this.steps.set(key, null)
-        const review = events?.onReview?.bind(events)
-        const ran = await runCalls({ editor, events, signal, effects: run, review }, end.calls)
-        if (!ran) return
-        results = ran
-        this.steps.set(key, results)
+      if (order !== 'run' && 'next' in order) {
+        segment = order.next
+      } else {
+        let results = order === 'run' ? null : order.results
+        if (!results) {
+          const review = events?.onReview?.bind(events)
+          results = await runCalls({ editor, events, signal, effects: run, review }, end.calls)
+          if (!results) return
+          this.ledger.ran(turnId, end.step, results)
+        }
+        const sent = results
+        const next = await this.persist(() => routes.results(turnId, end.step, sent), signal)
+        this.ledger.acknowledged(turnId, end.step, next.segment)
+        this.ledger.heard(turnId, next.state)
+        if (signal.aborted) return
+        segment = next.segment
       }
-      const sent = results
-      const next = await this.persist(() => routes.results(turnId, end.step, sent), signal)
-      if (signal.aborted) return
-      this.steps.delete(key)
       run.parked = false
-      segment = next.segment
       events?.onTurnEnd?.()
       run.draft = ''
     }
@@ -453,6 +461,7 @@ export class MindTurn<TSnapshot = unknown> {
 
   /** the turn is over on the server */
   private forget(turnId: string): void {
+    this.ledger.close(turnId)
     if (this.open?.turnId === turnId) this.open = undefined
   }
 
@@ -477,6 +486,7 @@ export class MindTurn<TSnapshot = unknown> {
   }
 
   private async stopOnServer(turnId: string): Promise<boolean> {
+    this.ledger.stopping(turnId)
     try {
       await this.persist(() => this.options.routes.stop(turnId))
       this.forget(turnId)

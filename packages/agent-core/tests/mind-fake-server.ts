@@ -52,8 +52,12 @@ export class FakeMindServer implements MindRoutes {
   /** set to hold a start or stop response back until it resolves */
   holdStart: Promise<void> | undefined
   holdStop: Promise<void> | undefined
+  /** what a newer server adds to the answer of a start */
+  state: string | undefined
+  /** the segment a start answers: a request key's turn may be past its first */
+  segment = 0
   /** as the server: a request key seen before names its turn, with the epoch it was opened at */
-  private readonly epochs = new Map<string, number>()
+  private readonly opened = new Map<string, { turn_id: string; epoch: number }>()
 
   constructor(...segments: Follow[][]) {
     this.segments = segments
@@ -70,9 +74,17 @@ export class FakeMindServer implements MindRoutes {
     await this.holdStart
     this.drop('start')
     if (this.refuse.start) throw new MindRouteError(this.refuse.start)
-    const epoch = this.epochs.get(request.request_key) ?? (request.place_epoch || 1)
-    this.epochs.set(request.request_key, epoch)
-    return { turn_id: 'T1', conversation_id: this.conversationId, epoch, segment: 0 }
+    const turn = this.opened.get(request.request_key) ?? {
+      turn_id: `T${this.opened.size + 1}`,
+      epoch: request.place_epoch || 1,
+    }
+    this.opened.set(request.request_key, turn)
+    return {
+      ...turn,
+      conversation_id: this.conversationId,
+      segment: this.segment,
+      ...(this.state ? { state: this.state } : {}),
+    }
   }
 
   async *events(
