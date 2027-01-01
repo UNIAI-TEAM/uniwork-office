@@ -48,67 +48,87 @@
   color: var(--text);
 }
 
-/* a narrow box has no room for the words of the editor's control: its mark stands for them, in the
-   fill that says on or off */
-.mind-doc .mind-box {
-  container-type: inline-size;
+/* ---- the row of keys ---- */
+
+/* nothing is squeezed below its content: what does not fit takes another form (fit-row.ts) */
+.mind-doc .mind-box .mind-box-start {
+  flex: 1 0 auto;
+}
+
+.mind-doc .mind-box .mind-box-end,
+.mind-doc .mind-box :is(.mind-box-start, .mind-box-end) > * {
+  flex-shrink: 0;
 }
 
 .mind-doc .mind-box .mind-control-icon {
   display: none;
 }
 
-@container (inline-size < 340px) {
-  .mind-doc .mind-box .mind-box-start .mind-control-icon {
-    display: inline-flex;
-  }
+/* no room for the words of the editor's control: its mark stands for them, in the fill that says
+   on or off, and the keys move closer */
+.mind-doc .mind-box .mind-box-row:is([data-fit='mark'], [data-fit='wrap']),
+.mind-doc
+  .mind-box
+  .mind-box-row:is([data-fit='mark'], [data-fit='wrap'])
+  :is(.mind-box-start, .mind-box-end) {
+  gap: 2px;
+}
 
-  /* a smaller step between the keys, so that the mode button fits beside the picker */
-  .mind-doc :is(.mind-box-row, .mind-box-start, .mind-box-end) {
-    gap: 2px;
-  }
+.mind-doc .mind-box .mind-box-row:is([data-fit='mark'], [data-fit='wrap']) .mind-control-icon {
+  display: inline-flex;
+}
 
-  .mind-doc .mind-box-start:has(.mind-control-icon) {
-    flex: 0 0 auto;
-  }
+/* a square of the "+"'s size */
+.mind-doc
+  .mind-box
+  .mind-box-row:is([data-fit='mark'], [data-fit='wrap'])
+  .ai-track-btn:has(> .mind-control-icon) {
+  flex: 0 0 28px;
+  justify-content: center;
+  padding: 0;
+}
 
-  /* while an answer runs the right side does not fit beside the left: it takes the line under it,
-     and the counter a line of its own above the keys */
-  .mind-doc .mind-box .mind-box-row,
-  .mind-doc .mind-box .mind-box-end {
-    flex-wrap: wrap;
-  }
+.mind-doc
+  .mind-box
+  .mind-box-row:is([data-fit='mark'], [data-fit='wrap'])
+  :has(> .mind-control-icon)
+  > .ai-track-dot {
+  display: none;
+}
 
-  .mind-doc .mind-box .mind-box-end .askuni-counter {
-    flex-basis: 100%;
-    order: -1;
-    text-align: end;
-  }
+.mind-doc
+  .mind-box
+  .mind-box-row:is([data-fit='mark'], [data-fit='wrap'])
+  :has(> .mind-control-icon)
+  > .ai-track-label {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
-  /* the picker keeps its whole word */
-  .mind-doc .mind-box .mind-box-end .ai-model-chip {
-    padding-inline: 4px;
-  }
+.mind-doc .mind-box .mind-box-row:is([data-fit='mark'], [data-fit='wrap']) .ai-model-chip {
+  padding-inline: 4px;
+}
 
-  /* a square of the "+"'s size, which the picker beside it must not squeeze */
-  .mind-doc .mind-box-start .ai-track-btn:has(> .mind-control-icon) {
-    flex: 0 0 28px;
-    justify-content: center;
-    padding: 0;
-  }
+/* still too short: the right side takes the line under the left, and the counter a line of its
+   own above the keys */
+.mind-doc .mind-box .mind-box-row[data-fit='wrap'],
+.mind-doc .mind-box .mind-box-row[data-fit='wrap'] .mind-box-end {
+  flex-wrap: wrap;
+}
 
-  .mind-doc .mind-box-start :has(> .mind-control-icon) > .ai-track-dot {
-    display: none;
-  }
+/* a line of the box's own, no wider than it: its keys wrap inside it */
+.mind-doc .mind-box .mind-box-row[data-fit='wrap'] .mind-box-end {
+  flex: 1 1 100%;
+}
 
-  .mind-doc .mind-box-start .ai-track-label {
-    position: absolute;
-    overflow: hidden;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+.mind-doc .mind-box .mind-box-row[data-fit='wrap'] .askuni-counter {
+  flex-basis: 100%;
+  order: -1;
+  text-align: end;
 }
 
 .mind-doc-head {

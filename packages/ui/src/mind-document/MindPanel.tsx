@@ -16,6 +16,7 @@ import { AskUniModeButton } from '../ask-uni/AskUniModeButton'
 import { ASKUNI_MAX_QUESTION, AskUniComposerBox } from '../ask-uni/AskUniComposerBox'
 import { AskUniThread } from '../ask-uni/AskUniThread'
 import '../ask-uni/ask-uni.css'
+import { useFitRow } from './fit-row'
 import { MindHeader } from './MindHeader'
 import { MindButton, MindCard, MindState, MindWorkLine, workLineKey } from './MindNotices'
 import { PlanCard } from './plan-card'
@@ -356,6 +357,7 @@ export function MindPanel(props: MindPanelProps): ReactElement {
   /** what stands where the box was; 'ready' while there is one */
   const view = phase !== 'ready' ? phase : moved ? 'moved' : 'ready'
   const section = useRef<HTMLElement>(null)
+  useFitRow(section)
   const was = useRef(view)
   useLayoutEffect(() => {
     const from = was.current

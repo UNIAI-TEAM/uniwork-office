@@ -477,6 +477,30 @@ describe('mind document box', () => {
     expect(sent).toEqual(['cu.pdf', 'a'.repeat(255)])
   })
 
+  it.each([
+    ['words', { words: 300, mark: 250, wrap: 250 }],
+    ['mark', { words: 360, mark: 300, wrap: 250 }],
+    ['wrap', { words: 360, mark: 340, wrap: 300 }],
+  ])('fits the row of keys to its room: %s', async (fit, needed) => {
+    const row = (el: HTMLElement): boolean => el.classList.contains('mind-box-row')
+    const width = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return row(this) ? 300 : 0
+      })
+    const content = vi
+      .spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return row(this) ? needed[this.dataset['fit'] as keyof typeof needed] : 0
+      })
+    const { host } = fakeHost(BOUND)
+    panel = await mountPanel({ host, editor: editor() })
+
+    expect(panel.el.querySelector<HTMLElement>('.mind-box-row')!.dataset['fit']).toBe(fit)
+    width.mockRestore()
+    content.mockRestore()
+  })
+
   it('asks the same question again with the same box and skills', async () => {
     const skills = skillApi({ mau: 'Viết theo mẫu' })
     const box = editorBox()
