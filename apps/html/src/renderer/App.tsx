@@ -750,11 +750,9 @@ export default function App() {
    * The source pane's "hide this from the model" command.
    *
    * An already-marked region is taken off rather than labelled again, which is
-   * what makes coming back to a mark undo it. The seed is collapsed to one line
-   * because a selection can cross lines and the label goes into a single-line
-   * field — and because a label is meant to name the span, not quote it. The raw
-   * selection is kept alongside it: a mark may only be written over the exact text
-   * the reader was looking at when they opened the dialog.
+   * what makes coming back to a mark undo it. A label is meant to name the span,
+   * not quote it. The raw selection is kept for the dialog: a mark may only be
+   * written over the exact text the reader was looking at when they opened it.
    */
   const onRedactSelection = useCallback(
     (range: SourceRange) => {
@@ -765,7 +763,9 @@ export default function App() {
         applyRedaction(clear)
         return
       }
-      setRedactDialog({ ...range, seed: range.text.replace(/\s+/g, ' ').trim() })
+      // Never seed with the selected text: the label is what the model sees, so
+      // pre-filling the hidden value would leak it on a bare Enter press.
+      setRedactDialog({ ...range, seed: '' })
     },
     [applyRedaction, flushPending, getMap],
   )

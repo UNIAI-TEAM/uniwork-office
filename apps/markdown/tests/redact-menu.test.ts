@@ -165,6 +165,23 @@ describe('the right-click menu that withholds a selection', () => {
     ).not.toBeNull()
   })
 
+  it('does not propose the hidden words as the label, so a bare Enter sends nothing', async () => {
+    // the label is what the model sees: a pre-filled one hands it the words being withheld
+    selectSecret()
+    rightClick()
+    const item = document.querySelector('.redact-menu-item') as HTMLButtonElement
+    await nextTick()
+    choose(item)
+    const input = document.querySelector('.redact-dialog-input') as HTMLInputElement
+    expect(input.value).toBe('')
+    expect(document.querySelector('.redact-dialog-preview')!.textContent).not.toContain(SECRET)
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(markedText()).toBe('')
+    expect(document.querySelector('.redact-dialog')).not.toBeNull()
+  })
+
   it('marks the selected words, keeping them in the document', async () => {
     selectSecret()
     rightClick()
