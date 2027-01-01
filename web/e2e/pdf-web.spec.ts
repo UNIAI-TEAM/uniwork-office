@@ -187,6 +187,17 @@ async function clickSave(frame: Frame): Promise<void> {
   await frame.locator('.qa-btn').first().click()
 }
 
+/** mark the first page's text layer, so waitRedrawn can tell when a save replaced it */
+const markTextLayer = (frame: Frame): Promise<void> =>
+  frame.evaluate(() => {
+    document.querySelector<HTMLElement>('.textLayer')!.dataset.beforeSave = ''
+  })
+
+async function waitRedrawn(frame: Frame): Promise<void> {
+  await expect(frame.locator('.textLayer[data-before-save]')).toHaveCount(0)
+  await expect(frame.locator('.textLayer span').first()).toBeAttached()
+}
+
 async function waitVersion(page: Page, versionId: string): Promise<void> {
   await expect
     .poll(async () => (await lastSaved(page))?.versionId, { timeout: 30_000 })
@@ -222,6 +233,32 @@ test.describe('pdf module on the web', () => {
     await page.mouse.move(off.x + bounds.right - 0.1, y, { steps: 12 })
     await page.mouse.up()
     expect(await frame.evaluate(() => window.getSelection()?.toString())).toBe('quick brown fox')
+    await noProblems(page, frame, problems)
+  })
+
+  test('text selected around a save is still selected when the page is drawn again', async ({
+    page,
+  }) => {
+    const problems = await watch(page)
+    const frame = await openPdf(page, { pick: true })
+    await waitRendered(frame)
+    await selectText(frame, 'Highlight this sentence')
+    await frame.locator('button.rb-highlight-main').click()
+
+    await selectText(frame, 'quick brown fox')
+    const selected = () => frame.evaluate(() => window.getSelection()!.toString())
+    const before = await selected()
+    expect(before).toContain('quick brown fox')
+    await markTextLayer(frame)
+    await clickSave(frame)
+    await waitVersion(page, 'v2')
+    await waitRedrawn(frame)
+    expect(await selected()).toBe(before)
+
+    // the kept selection can be marked: there is something to save again
+    await frame.locator('.ribbon-body button', { hasText: 'Underline' }).first().click()
+    await clickSave(frame)
+    await waitVersion(page, 'v3')
     await noProblems(page, frame, problems)
   })
 
@@ -277,6 +314,7 @@ test.describe('pdf module on the web', () => {
       .toEqual({ dirty: true })
 
     // save -> bytes reach the host, etag advances
+    await markTextLayer(frame)
     await clickSave(frame)
     await waitVersion(page, 'v2')
     {
@@ -291,6 +329,7 @@ test.describe('pdf module on the web', () => {
       expect(doc.getForm().getCheckBox('agree').isChecked()).toBe(true)
     }
     await expect(frame.locator('.tb-save-pending')).toHaveCount(0)
+    await waitRedrawn(frame)
 
     // stale etag: someone else saved meanwhile -> conflict dialog -> Overwrite
     await host(page, 'bumpRemote', fileId) // v3 on the "server"

@@ -11,6 +11,7 @@ import {
   startNightImageOverlayRender,
 } from './night-image-overlay'
 import type { NightImageOverlayPlan } from './night-image-overlay'
+import { swapTextLayer } from './text-layer-swap'
 import { MAX_PAGE_RENDER_PIXELS } from './view-config'
 
 function smoothPageImageUpscaling(context: CanvasRenderingContext2D): () => void {
@@ -242,11 +243,12 @@ export function PdfPage({
       }
       const textDiv = document.createElement('div')
       textDiv.className = 'textLayer'
-      if (attachOverlay && imageCanvas) {
-        holder.replaceChildren(canvas, imageCanvas, textDiv)
-      } else {
-        holder.replaceChildren(canvas, textDiv)
-      }
+      // The old text layer stays in place, untouched, until the new one is filled:
+      // moving or dropping it here would clear the user's text selection
+      const previousText = holder.querySelector<HTMLElement>(':scope > .textLayer')
+      for (const el of [...holder.children]) if (el !== previousText) el.remove()
+      if (attachOverlay && imageCanvas) holder.prepend(canvas, imageCanvas)
+      else holder.prepend(canvas)
       renderedRef.current = {
         page,
         baseCanvas: canvas,
@@ -267,6 +269,10 @@ export function PdfPage({
         await textLayer.render()
       } finally {
         textLayer = null
+        if (!cancelled) {
+          if (previousText) swapTextLayer(previousText, textDiv)
+          else holder.append(textDiv)
+        }
       }
     })().catch(() => {
       // A destroyed document can reject getPage as well as the raster/text
