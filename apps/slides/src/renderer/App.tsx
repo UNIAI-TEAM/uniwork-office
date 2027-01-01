@@ -1512,6 +1512,16 @@ export function App() {
   }, [autoSave, path, editing, editingCell, smartArtInline, save])
 
   const saveAs = useCallback(() => fileActions.saveAs(() => ctxRef.current), [])
+  /**
+   * A Save the reader asked for. A write the file or its folder refused goes on to Save As
+   * (saving again changes nothing); AutoSave, the close guard and the shell's flush stay on
+   * `save` and only report.
+   */
+  const saveByUser = useCallback(async (): Promise<void> => {
+    fileActions.takeRefusedSave()
+    if ((await save()) || !fileActions.takeRefusedSave()) return
+    if (!ctxRef.current.masterItems) await saveAs()
+  }, [save, saveAs])
   const exportImages = useCallback(
     (format: 'png' | 'jpg' = 'png') => fileActions.exportImages(ctxRef.current, format),
     [],
@@ -4727,7 +4737,7 @@ export function App() {
   const commandHostRef = useRef<CommandHost>(null as unknown as CommandHost)
   commandHostRef.current = {
     open: () => void openDialog(),
-    save: () => void save(),
+    save: () => void saveByUser(),
     saveInPlace: () => void save(false, 'in-place'),
     saveAs: () => void saveAs(),
     // the web frame drops what it cannot do; macOS reaches these from the menu alone
@@ -5093,7 +5103,7 @@ export function App() {
         uniworkReadOnly={uniwork.readOnly}
         imageGenerationOffered={imageGenerationOffered}
         onOpen={() => void openDialog()}
-        onSave={() => void save()}
+        onSave={() => void saveByUser()}
         onUndo={() => void undo()}
         onRedo={() => void redo()}
         onSaveAs={() => void saveAs()}
