@@ -220,6 +220,7 @@ import {
   type CharUnits,
   rubyFragmentsOf,
   rubyPartText,
+  colBandSizeOf,
   rowBandSizeOf,
   ruleDisplayOf,
   shdDisplayFill,
@@ -5974,6 +5975,10 @@ function extractTableModel(
   const tblStyle = attrsOf(findChild(findChild(tbl, 'w:tblPr') ?? {}, 'w:tblStyle') ?? {})['w:val']
   if (tblStyle) model.tblStyleId = tblStyle
   model.tableLook = tableLookOf(tblPrNode)
+  const ownRowBand = rowBandSizeOf(tblPrNode)
+  if (ownRowBand) model.rowBandSize = ownRowBand
+  const ownColBand = colBandSizeOf(tblPrNode)
+  if (ownColBand) model.colBandSize = ownColBand
   if (tblPrNode && boolProp(tblPrNode, 'w:bidiVisual')) model.bidiVisual = true
   if (rowHeightsTwips.some((h) => h !== null)) {
     model.rowHeightsTwips = rowHeightsTwips
@@ -6190,6 +6195,7 @@ function applyTableStyleDisplay(
 
   const look = tableLookOf(tblPr)
   const bandSize = rowBandSizeOf(tblPr) ?? ts.rowBandSize ?? 1
+  const colBandSize = colBandSizeOf(tblPr) ?? ts.colBandSize ?? 1
   const totalCols = Math.max(
     ...rows.map((row) => row.reduce((sum, c) => sum + (c.colSpan ?? 1), 0)),
   )
@@ -6220,6 +6226,7 @@ function applyTableStyleDisplay(
         span,
         cols: totalCols,
         bandSize,
+        colBandSize,
       })
       if (styled.fill) cell.styleFill = styled.fill
       if (styled.borders) cell.styleBorders = styled.borders

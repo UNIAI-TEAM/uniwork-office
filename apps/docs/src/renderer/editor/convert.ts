@@ -886,6 +886,8 @@ export function tableModelToPmNode(
         tblFloat && !(legacyIndent && marginHungFloat(model)) ? null : (model.indentTwips ?? null),
       tblStyleId: model.tblStyleId ?? null,
       tblLook: model.tableLook ?? null,
+      rowBandSize: model.rowBandSize ?? null,
+      colBandSize: model.colBandSize ?? null,
       tblLookEdited: false,
       bidiVisual: model.bidiVisual ?? false,
       tblCaption: model.caption ?? null,

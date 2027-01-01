@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { buildDocx } from './helpers/build-docx'
 import {
+  builtInTableStyle,
+  parseDocx,
   effectiveCellBorders,
   effectiveCellFill,
   generateTableModelXml,
@@ -42,6 +45,47 @@ describe('styledCell', () => {
   it('lets the first row beat the bands', () => {
     const header = styledCell(DISPLAY, LOOK, { row: 0, rows: 4, col: 1, span: 1, cols: 2 })
     expect(header).toMatchObject({ fill: '156082', bold: true, color: 'FFFFFF' })
+  })
+
+  it('shades every other column when Banded Columns is on, under the row bands', () => {
+    const display: TableStyleDisplay = { band1Vert: { fill: 'F2F2F2' }, band1Fill: 'C1E4F5' }
+    const look = {
+      ...LOOK,
+      firstRow: false,
+      lastRow: false,
+      bandedRows: false,
+      bandedColumns: true,
+    }
+    const fills = (of: typeof look, colBandSize?: number) =>
+      [0, 1, 2, 3].map(
+        (col) =>
+          styledCell(display, of, { row: 1, rows: 3, col, span: 1, cols: 4, colBandSize }).fill,
+      )
+    expect(fills(look)).toEqual(['F2F2F2', null, 'F2F2F2', null])
+    expect(fills(look, 2)).toEqual(['F2F2F2', 'F2F2F2', null, null])
+    // with a first column of its own, the bands start after it
+    expect(fills({ ...look, firstColumn: true })).toEqual([null, 'F2F2F2', null, 'F2F2F2'])
+    expect(fills({ ...look, bandedColumns: false })).toEqual([null, null, null, null])
+    const both = { ...look, bandedRows: true }
+    expect(styledCell(display, both, { row: 0, rows: 3, col: 0, span: 1, cols: 4 }).fill).toBe(
+      'C1E4F5',
+    )
+  })
+
+  it("reads the column bands of Word's own Plain Table 1", async () => {
+    const table =
+      '<w:tbl><w:tblPr><w:tblStyle w:val="PlainTable1"/><w:tblW w:w="0" w:type="auto"/>' +
+      '<w:tblLook w:firstRow="0" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="0"/>' +
+      '</w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
+      '<w:tr><w:tc><w:p/></w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl>'
+    const parsed = await parseDocx(
+      await buildDocx({
+        bodyXml: table,
+        extraStylesXml: builtInTableStyle('PlainTable1')!.xml,
+      }),
+    )
+    const cells = parsed.blocks.find((block) => block.table)!.table!.rows[0]!
+    expect(cells.map((cell) => cell.styleFill ?? null)).toEqual(['F2F2F2', null])
   })
 
   it('gives nothing without a style', () => {
