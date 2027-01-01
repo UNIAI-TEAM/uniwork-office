@@ -954,6 +954,45 @@ describe('mind turn', () => {
     expect(server.starts.map((s) => s.request_key)).toEqual(['q1', 'q2', 'q2', 'q2'])
   })
 
+  it('tells the editor when a question starts and ends, around everything of it', async () => {
+    const server = new FakeMindServer(answered('ok'))
+    const h = harness(server)
+    const order: string[] = []
+    let loaded = (): void => {}
+    h.port.ready = () => new Promise<void>((resolve) => (loaded = resolve))
+    h.port.runStarted = ({ question }) => void order.push(`started ${question}`)
+    h.port.runEnded = ({ mutated }) => void order.push(`ended ${mutated}`)
+    h.port.skill.buildContext = () => {
+      order.push('context')
+      return 'OUTLINE'
+    }
+    const run = h.turn.send('viết giúp')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(order).toEqual(['started viết giúp'])
+    expect(server.starts).toEqual([])
+    loaded()
+    await run
+
+    expect(order).toEqual(['started viết giúp', 'context', 'ended false'])
+  })
+
+  it('ends what it started when stopped before the file could be read', async () => {
+    const server = new FakeMindServer(answered('ok'))
+    const h = harness(server)
+    const ended = vi.fn()
+    let loaded = (): void => {}
+    h.port.ready = () => new Promise<void>((resolve) => (loaded = resolve))
+    h.port.runEnded = ended
+    const run = h.turn.send('hello')
+    await vi.advanceTimersByTimeAsync(0)
+    await h.turn.stop()
+    loaded()
+    await run
+
+    expect(ended).toHaveBeenCalledTimes(1)
+    expect(server.starts).toEqual([])
+  })
+
   it('answers a stop at once while the question is still being read', async () => {
     const server = new FakeMindServer()
     const h = harness(server)

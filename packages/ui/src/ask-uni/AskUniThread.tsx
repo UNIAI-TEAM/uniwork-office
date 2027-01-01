@@ -133,6 +133,7 @@ export function AskUniThread({
   onRegenerate,
   canRegenerate: askable,
   waiting = false,
+  rollBack,
   onFeedback,
   onStatus,
   userName,
@@ -381,6 +382,7 @@ export function AskUniThread({
           ? () => askAgain(lastQuestion, asked?.skillNames)
           : undefined
       }
+      rollBack={m.role === 'assistant' ? rollBack?.(m.id) : undefined}
       regenerateDisabled={streaming}
       feedback={onFeedback}
     />
@@ -439,6 +441,7 @@ export function AskUniThread({
           conversationId={conversationId}
           thinking={state.thinking}
           proposalState={proposalState}
+          rollBack={liveFinished ? rollBack?.(liveMessage.id) : undefined}
           onRegenerate={
             liveFinished && (askable?.(state.question) ?? true)
               ? () => askAgain(state.question, state.skillNames)

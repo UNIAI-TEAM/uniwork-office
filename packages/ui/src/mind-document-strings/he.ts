@@ -54,4 +54,6 @@ export const he = {
   skillsTooLong: 'המיומנויות המצורפות ארוכות מדי. הסירו אחת ושלחו שוב.',
   skillMissing: 'המיומנות {names} אינה מותקנת עוד.',
   skillUnreadable: 'לא ניתן לקרוא את המיומנויות המצורפות. נסו שוב.',
+  questionRefused: 'Mind לא קיבל את השאלה. ערכו או קצרו אותה ושלחו שוב.',
+  rollBack: 'ביטול מכאן',
 } satisfies Record<keyof typeof zh, string>

@@ -59,8 +59,23 @@ interface MindEditorBase<TSnapshot> {
   skill: AgentSkill
   /** captured before the first tool of a turn that changes the file */
   captureSnapshot?(): TSnapshot
-  /** takes back what a turn changed, from the point captured before it */
-  undo?(snapshot: TSnapshot): void | Promise<void>
+  /**
+   * Takes back what a turn changed, from the point captured before it. What it could not take
+   * back it says in words, which the panel shows.
+   */
+  undo?(snapshot: TSnapshot): void | string | Promise<void | string>
+  /**
+   * Waits until the file can be read whole, as one still loading cannot. Rejecting drops the
+   * question, which was not asked.
+   */
+  ready?(): Promise<void>
+  /**
+   * A question of this panel is on its way, with the person's words ('' for a job of the file):
+   * the editor locks the page, starts the one undo step of the turn and tells its host.
+   */
+  runStarted?(run: { question: string }): void
+  /** that question is over, however it ended; every `runStarted` gets one */
+  runEnded?(end: { mutated: boolean }): void
 }
 
 /** an editor that can show an edit before it is made, which the working modes need */

@@ -123,6 +123,7 @@ export function AskUniTurn({
   proposalState,
   onRegenerate,
   regenerateDisabled,
+  rollBack,
   feedback,
   onOpenCitation,
   userName,
@@ -136,6 +137,8 @@ export function AskUniTurn({
   proposalState?: { patches: ProposalPatches; readOnly: boolean } | undefined
   onRegenerate?: (() => void) | undefined
   regenerateDisabled?: boolean | undefined
+  /** takes back what this answer's turn changed, where that is still possible */
+  rollBack?: { label: string; press(): void } | undefined
   feedback?: AskUniFeedbackApi | undefined
   /** open a cited source; false = it did not open. Defaults to the adapter's opener, if it has one */
   onOpenCitation?: (c: AskUniCitation) => Promise<boolean>
@@ -281,6 +284,7 @@ export function AskUniTurn({
             citations={message.citations}
             onRegenerate={onRegenerate}
             regenerateDisabled={regenerateDisabled}
+            rollBack={rollBack}
             feedback={feedback}
           />
         ) : null}

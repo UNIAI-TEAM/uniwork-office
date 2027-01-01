@@ -89,6 +89,8 @@ interface Run {
   start?: MindStart
   /** what goes with the question is still being read: nothing of it has reached the server */
   preparing?: boolean
+  /** the editor was told that this run started, and is owed its end */
+  told?: boolean
   /** the server waits for this panel's results */
   parked: boolean
   mutated: boolean
@@ -280,18 +282,27 @@ export class MindTurn<TSnapshot = unknown> {
   ): Promise<void> {
     const { routes, events } = this.options
     const requestKey = options.requestKey ?? this.newKey()
+    const { editor } = this.options
+    run.told = true
+    this.tell(() => editor.runStarted?.({ question: pending ? '' : question }))
     let prepared: MindPrepared | void = undefined
-    if (options.prepare) {
+    if (editor.ready || options.prepare) {
       const held = this.claim
-      run.preparing = true
-      prepared = await options.prepare(requestKey)
-      run.preparing = false
-      // stopped, or the panel let go of the chat, before anything was asked
-      if (run.abort.signal.aborted || held !== this.claim) {
+      /** stopped, or the panel let go of the chat, before anything was asked */
+      const dropped = (): boolean => {
+        if (!run.abort.signal.aborted && held === this.claim) return false
         run.stopHeard?.(true)
         this.cut(run)
-        return
+        return true
       }
+      run.preparing = true
+      if (editor.ready) {
+        await editor.ready()
+        if (dropped()) return
+      }
+      prepared = await options.prepare?.(requestKey)
+      run.preparing = false
+      if (dropped()) return
       prepared?.commit?.()
     }
     const request = this.startRequest(question, pending, { ...options, requestKey })
@@ -541,8 +552,20 @@ export class MindTurn<TSnapshot = unknown> {
       // an editor's history hook must never swallow the run's end
       console.warn('[mind-turn] onRunEnd listener threw', err)
     }
+    if (run.told) {
+      this.tell(() => this.options.editor.runEnded?.({ mutated: run.mutated || run.toolCutOff }))
+    }
     this.tellLeft(run)
     report()
+  }
+
+  /** an editor's own bookkeeping must never stop a run, or swallow its end */
+  private tell(hook: () => void): void {
+    try {
+      hook()
+    } catch (err) {
+      console.warn('[mind-turn] an editor hook threw', err)
+    }
   }
 
   private tellLeft(run: Run): void {

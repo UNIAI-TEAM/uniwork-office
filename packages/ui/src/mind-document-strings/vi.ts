@@ -54,4 +54,6 @@ export const vi = {
   skillsTooLong: 'Kỹ năng đính kèm quá dài. Hãy bỏ bớt một kỹ năng rồi gửi lại.',
   skillMissing: 'Kỹ năng {names} không còn được cài.',
   skillUnreadable: 'Chưa đọc được kỹ năng đính kèm. Thử lại.',
+  questionRefused: 'Mind chưa nhận câu này. Hãy sửa hoặc rút ngắn rồi gửi lại.',
+  rollBack: 'Hoàn tác từ lượt này',
 } satisfies Record<keyof typeof zh, string>

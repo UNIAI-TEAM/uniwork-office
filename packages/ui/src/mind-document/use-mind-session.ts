@@ -29,7 +29,7 @@ import type {
   MindDocumentHost,
   MindDocumentView,
 } from './types'
-import { SKILL_FAILURES, prepareQuestion } from './attached'
+import { REFUSALS, prepareQuestion, type MindRefusal } from './attached'
 import { useMindStream, type MindCardWaiting, type MindWork } from './use-mind-stream'
 
 /** `update`: this server cannot run the document Mind */
@@ -120,6 +120,20 @@ export interface MindSession {
   stopOther(): void
   /** `skills`: ask a stored question again with the skills it names, not with what the box holds */
   ask(question: string, skills?: readonly string[]): void
+  /**
+   * A preset of the editor. Asked now, and what stands in the box stays for the next message;
+   * `waiting`: asked once the panel is ready; `composer`: it cannot go now and its words are in
+   * the box
+   */
+  request(text: string): 'sent' | 'waiting' | 'composer'
+  /** put words in the box, if any are given, and take the keyboard there */
+  compose(text?: string): void
+  /** counts the calls for the keyboard */
+  focusTick: number
+  /** the tokens of this panel's last answer and of all of them; null before the first */
+  usage: MindUsageTotals | null
+  /** takes back an earlier turn of the open file, with those after it */
+  rollBack(messageId: string): (() => void) | undefined
   /** add to the queue, with what the box holds now */
   enqueue(question: string): void
   /** the skills chosen for the next message */
@@ -127,7 +141,7 @@ export interface MindSession {
   /** skills chosen for the last question that are not installed any more */
   missingSkills: readonly string[]
   /** why the last question was not asked, its words and box given back */
-  attachFailure: 'skillsTooLong' | 'skillUnreadable' | null
+  refusal: MindRefusal | null
   loadMessages(conversationId: string): Promise<AskUniMessagesResult | AskUniMessage[]>
   loadOlder(): Promise<void>
   newChat(): void
@@ -160,8 +174,11 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     canSend: () => true,
   })
   const [missingSkills, setMissingSkills] = useState<readonly string[]>([])
-  const [attachFailure, setAttachFailure] = useState<MindSession['attachFailure']>(null)
-  /** the typed question being prepared, to give back if it cannot go */
+  const [refusal, setRefusal] = useState<MindSession['refusal']>(null)
+  const [focusTick, setFocusTick] = useState(0)
+  /** a preset that came before the panel could ask */
+  const preset = useRef<string | null>(null)
+  /** the last typed question, to give back if the server will not have it */
   const recover = useRef<{ key: string; question: string; attached: MindAttached } | null>(null)
   const skillApi = useRef(options.skills)
   skillApi.current = options.skills
@@ -320,22 +337,15 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     return { skills: names, box: boxRef.current?.take() ?? null }
   }, [skills])
 
-  /**
-   * Reads a message's skills and puts its contents in place as it goes out. `typed`: the words of
-   * one sent from the box, which takes them back when it cannot go
-   */
+  /** reads a message's skills and puts its contents in place as it goes out */
   const preparing = useCallback(
-    (attached: MindAttached, typed?: string): MindSendOptions['prepare'] => {
-      if (!attached.box && attached.skills.length === 0) return undefined
-      const read = prepareQuestion(attached, () => skillApi.current, setMissingSkills, {
-        textsOf,
-        fixTexts,
-      })
-      return (key) => {
-        recover.current = typed === undefined ? null : { key, question: typed, attached }
-        return read!(key)
-      }
-    },
+    (attached: MindAttached): MindSendOptions['prepare'] =>
+      attached.box || attached.skills.length > 0
+        ? prepareQuestion(attached, () => skillApi.current, setMissingSkills, {
+            textsOf,
+            fixTexts,
+          })
+        : undefined,
     [textsOf, fixTexts],
   )
 
@@ -376,7 +386,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       to?.box?.restore()
       // what was said about the last question is said in its own chat
       setMissingSkills([])
-      setAttachFailure(null)
+      setRefusal(null)
     },
     [skills],
   )
@@ -599,7 +609,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     onChange: options.onQueueChange,
     submit: (question, { requestKey, attached }) => {
       setMissingSkills([])
-      setAttachFailure(null)
+      setRefusal(null)
       send(() => mind.ask(question, requestKey, attached && preparing(attached)), true)
     },
   })
@@ -614,7 +624,11 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     const key = mindRef.current.lastKey()
     const held = queueRef.current.queued.find((m) => m.meta.requestKey === key)
     if (held) queueRef.current.sendNow(held.id)
-    else send(() => mindRef.current.stream.retry(), false)
+    else {
+      send(() => mindRef.current.stream.retry(), false)
+      // another try of the typed question may go under another key
+      if (recover.current?.key === key) recover.current.key = mindRef.current.lastKey()!
+    }
   }, [send])
   const stream = useMemo<AskUniStreamHandle>(
     () => ({
@@ -631,14 +645,14 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     [mind.stream, askAgain, endStart],
   )
 
-  // a question that could not be prepared was never asked, and no turn of it stays on screen. A
-  // queued one is back in the queue already; a typed one goes back into the box, or first in line
-  // when the box holds the next message by now
-  const failed = SKILL_FAILURES[mind.code ?? ''] ?? null
+  // a question that was never asked leaves no turn on screen. A queued one is back in the queue
+  // already; a typed one goes back into the box, or first in line when the box holds the next
+  // message by now
+  const failed = named ? null : (REFUSALS[mind.code ?? ''] ?? null)
   useEffect(() => {
     if (!failed) return
     const key = mindRef.current.lastKey()
-    setAttachFailure(failed)
+    setRefusal(failed)
     endStart()
     mindRef.current.dismiss()
     const last = recover.current
@@ -717,10 +731,54 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     )
   }, [start, updateStart])
 
+  const compose = useCallback((text?: string) => {
+    if (text !== undefined) setValue(text)
+    setFocusTick((n) => n + 1)
+  }, [])
+
+  /** a question with nothing of the box: a preset, or a stored one asked again */
+  const askBare = (question: string, names: readonly string[]): void => {
+    setMissingSkills([])
+    setRefusal(null)
+    const attached = { skills: names, box: null }
+    send(() => mind.ask(question, crypto.randomUUID(), preparing(attached)), false)
+  }
+
+  const request = (text: string): ReturnType<MindSession['request']> => {
+    if (phase === 'loading') {
+      preset.current = text
+      return 'waiting'
+    }
+    const busy =
+      locked || mind.stream.state.status === 'streaming' || mind.stream.settling || queueing
+    if (busy || mind.review) {
+      compose(text)
+      return 'composer'
+    }
+    askBare(text, [])
+    return 'sent'
+  }
+  // what is handed out reads the panel as it is now, however long ago it was taken
+  const requestRef = useRef(request)
+  requestRef.current = request
+  const requestPreset = useCallback((text: string) => requestRef.current(text), [])
+
+  useEffect(() => {
+    const text = preset.current
+    if (text === null || phase !== 'ready' || switching) return
+    preset.current = null
+    requestRef.current(text)
+  }, [phase, switching])
+
   return {
     host,
     lang,
     phase,
+    request: requestPreset,
+    compose,
+    focusTick,
+    usage: mind.usage,
+    rollBack: mind.rollBack,
     stream,
     conversationId: mind.conversationId,
     title,
@@ -745,20 +803,22 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     stopOther,
     ask: (question, names) => {
       if (locked) return
-      const attached = names ? { skills: names, box: null } : takeAttached()
-      const typed = names ? undefined : question
+      if (names) return askBare(question, names)
+      const attached = takeAttached()
+      const key = crypto.randomUUID()
+      recover.current = { key, question, attached }
       setMissingSkills([])
-      setAttachFailure(null)
-      send(() => mind.ask(question, crypto.randomUUID(), preparing(attached, typed)), false)
+      setRefusal(null)
+      send(() => mind.ask(question, key, preparing(attached)), false)
     },
     enqueue: (question) => {
       setMissingSkills([])
-      setAttachFailure(null)
+      setRefusal(null)
       queue.enqueue(question, { requestKey: crypto.randomUUID(), attached: takeAttached() })
     },
     skills,
     missingSkills,
-    attachFailure,
+    refusal,
     loadMessages,
     loadOlder,
     newChat,
