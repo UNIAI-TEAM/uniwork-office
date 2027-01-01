@@ -2630,10 +2630,12 @@ async function shiftAnchoredSheetParts(
 ): Promise<ReducedTable[]> {
   if (!ops.some(isShiftingOp)) return []
   const parts: Array<{ relId: string; kind: 'drawing' | 'table' | 'vml' | 'comments' }> = []
-  const drawingRelId = /<drawing\b[^>]*\br:id="([^"]+)"/.exec(worksheetXml)?.[1]
+  const drawingTag = /<drawing\b[^>]*>/.exec(worksheetXml)?.[0]
+  const drawingRelId = drawingTag === undefined ? undefined : readXmlAttribute(drawingTag, 'r:id')
   if (drawingRelId !== undefined) parts.push({ relId: drawingRelId, kind: 'drawing' })
-  for (const match of worksheetXml.matchAll(/<tablePart\b[^>]*\br:id="([^"]+)"/g)) {
-    if (match[1] !== undefined) parts.push({ relId: match[1], kind: 'table' })
+  for (const [tag] of worksheetXml.matchAll(/<tablePart\b[^>]*>/g)) {
+    const relId = readXmlAttribute(tag, 'r:id')
+    if (relId !== undefined) parts.push({ relId, kind: 'table' })
   }
   // Comments and threads are related to the sheet without an r:id in its XML.
   const relsPath = relsPathFor(worksheetPath)

@@ -221,6 +221,29 @@ describe('sheet read: notes', () => {
     )
   })
 
+  it.skipIf(!sidecar)('lists the whole thread of one cell past the note limit', async () => {
+    const bookPath = await book(tempDir())
+    await addThreadedComments(bookPath)
+    const zip = await JSZip.loadAsync(readFileSync(bookPath))
+    const threadPath = 'xl/threadedComments/threadedComment1.xml'
+    // A1 has a root and a reply already: 999 more make 1001
+    const replies = Array.from(
+      { length: 999 },
+      (_, i) =>
+        `<threadedComment ref="A1" dT="2024-01-03T00:00:00.00" personId="${PERSON_ID}" ` +
+        `id="{33333333-3333-3333-3333-${String(i).padStart(12, '0')}}" parentId="${ROOT_ID}">` +
+        '<text>n</text></threadedComment>',
+    ).join('')
+    const thread = await zip.file(threadPath)!.async('string')
+    zip.file(threadPath, thread.replace('</ThreadedComments>', `${replies}</ThreadedComments>`))
+    writeFileSync(bookPath, await zip.generateAsync({ type: 'nodebuffer' }))
+    const read = async (range: string) =>
+      (await run(['sheet', 'read', bookPath, '--range', range, '--notes', '--json'])).json().detail
+
+    expect((await read('A1:A1')).notes).toHaveLength(1001)
+    expect((await read('A1:B1')).notes).toHaveLength(1000)
+  })
+
   it('exposes notes on the sheet_read MCP tool', () => {
     const tool = resolveTool(
       TOOLS.find((t) => t.name === 'sheet_read')!,

@@ -332,9 +332,8 @@ function findText(
     for (let at = Math.min(...from); sure && at <= Math.max(...from); at++) {
       if (starts.has(at)) continue
       let same = 0
-      while (same < size && edit.old[at + same] === wanted[same]) same++
-      edit.steps -= same + 1
-      sure = same < size && edit.steps > 0
+      while (edit.steps-- > 0 && same < size && edit.old[at + same] === wanted[same]) same++
+      sure = same < size && edit.steps >= 0
     }
     if (!sure) continue
     const i = edit.now.slice(0, start).join('').length

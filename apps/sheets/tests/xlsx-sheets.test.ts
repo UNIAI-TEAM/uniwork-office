@@ -22,6 +22,8 @@ import {
   tableDisplayName,
   validateSheetName,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
+import type { WorkbookSaveRequest } from '../src/shared/desktop-api'
+import { resolveSaveRequest } from '../src/shared/resolve-save-request'
 import {
   buildCompatibilityFixture,
   buildSatelliteSheetFixture,
@@ -160,23 +162,54 @@ describe('sheet rename save', () => {
   })
 
   it('keeps the two sides of a sheet name swap distinct in every reference', async () => {
-    // The writer takes edits in the file's names (resolveSaveRequest hands them over so).
-    const edit = {
-      sheetName: 'Other',
-      row: 0,
-      column: 1,
-      writeValue: true,
-      cell: { value: null, formula: "=Data!A1-'My Sheet'!A1" },
-    }
-    const mutation = await applyCellEditsToXlsx(await buildSheetsFixture(), [edit], [], [], {
-      renames: [
-        { sheetName: 'Data', newName: 'My Sheet' },
-        { sheetName: 'My Sheet', newName: 'Data' },
+    // the renderer already speaks the new names
+    const request = {
+      edits: [
+        {
+          sheetId: 'id-other',
+          row: 0,
+          column: 1,
+          writeValue: true,
+          value: null,
+          formula: "='My Sheet'!A1-Data!A1",
+        },
       ],
-      additions: [],
-      removals: [],
-      order: ['My Sheet', 'Other', 'Data'],
-    })
+      sheetOps: [
+        { kind: 'rename-sheet', sheetId: 'id-data', newName: 'My Sheet' },
+        { kind: 'rename-sheet', sheetId: 'id-my', newName: 'Data' },
+      ],
+      sheetOrder: ['id-data', 'id-other', 'id-my'],
+      structuralOps: [],
+      chartEdits: [],
+      visualEdits: [],
+      visualAdditions: [],
+      tableAdditions: [],
+      pivotAdditions: [],
+      filterStates: [],
+      hyperlinkEdits: [],
+      cfStates: [],
+      dvStates: [],
+      pageSetupStates: [],
+      noteStates: [],
+      formulaValues: [],
+      pivotRefreshUpdates: [],
+      sheetProtections: [],
+      sparklineAdditions: [],
+      protectedRangeStates: [],
+    } as unknown as WorkbookSaveRequest
+    const names = new Map([
+      ['id-data', 'Data'],
+      ['id-other', 'Other'],
+      ['id-my', 'My Sheet'],
+    ])
+    const { edits, args } = resolveSaveRequest(names, request)
+    const mutation = await applyCellEditsToXlsx(
+      await buildSheetsFixture(),
+      edits,
+      [],
+      [],
+      args.sheetPlan,
+    )
     assertOnlyTouchedEntriesChanged(mutation)
     const workbook = await entryText(mutation.buffer, 'xl/workbook.xml')
     expect(workbook).toContain('<sheet name="My Sheet" sheetId="1" r:id="rId1"/>')

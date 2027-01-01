@@ -2,7 +2,7 @@
 name: genoffice
 description: Create, convert, read and edit Office documents locally with UniWork Office's command line. Build a new presentation (pptx) from a brief through a checked outline, per-page spec and render pipeline, a new spreadsheet (xlsx) from CSV or JSON data with formulas, a new Word document (docx) from Markdown or HTML, or a PDF; convert between pdf, docx, xlsx, pptx, md, html and csv; read the structure and text of an existing file (including the user's own docx / xlsx / pptx as source material) and apply structured edits to it. Use whenever the user asks for a slide deck, presentation, spreadsheet, workbook, report, Word document or any real Office file, a format conversion, a rewrite of part of an existing document, or wants the result opened in the UniWork Office editor. Documents are processed locally; nothing is sent off the machine.
 metadata:
-  version: 2.70.1
+  version: 2.70.2
   cli: '>=0.9.0'
 ---
 
@@ -147,7 +147,7 @@ Source material the user hands you (a report to turn into slides, a workbook to 
 - docx: `genoffice convert file.docx --to md --out file.md` for the whole text (images are dropped), or `genoffice docs read file.docx --full --json` / `--html` for blocks with indexes.
 - xlsx: `genoffice convert file.xlsx --to csv --sheet <name> --out file.csv` for a whole sheet as displayed text (add --neutralize-formulas to prefix formula-like text with an apostrophe), or `genoffice sheet read file.xlsx --range A1:H200 --json` for raw values (without `--range` it stops at 500 rows and says `truncated: true`; `--stats` first to size a workbook, `--cols`/`--max-rows` to page through a wide or long sheet, `--where formula` for the formulas alone).
 - pptx: `genoffice slides read file.pptx --full --json` for every slide's text, tables and speaker notes; `genoffice slides render file.pptx --out shots` when you need to see the pages.
-- comments and notes: `slides read --comments` (with `--slide n`, that page's) and `sheet read --notes` (only the cells read, so `--range` narrows them; at most 1000). Long texts are clipped to 300 characters with `truncated: true`; add `--full` for the whole text, and check `note` for notes left out.
+- comments and notes: `slides read --comments` (at most 1000 for the whole deck, `commentsNote` tells when some were left out; with `--slide n`, all of that page's) and `sheet read --notes` (only the cells read, so `--range` narrows them; at most 1000, except that a one-cell range lists its whole thread). Long texts are clipped to 300 characters with `truncated: true`; add `--full` for the whole text, and check `note` for notes left out.
 - pdf: `genoffice pdf read file.pdf --range 1-20 --json` when you cannot open the PDF yourself (a password-protected file, or page sizes and metadata are needed).
 
 Take figures and wording from that material; never `cat` or `unzip` the Office file itself.
