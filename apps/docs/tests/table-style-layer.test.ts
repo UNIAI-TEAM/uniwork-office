@@ -219,6 +219,31 @@ describe('table style layer', () => {
     expect(table(ed).attrs!.borders).toMatchObject({ insideH: { style: 'single' } })
   })
 
+  it('No Border on a cell leaves the own edge of a neighbour that stands apart from it', async () => {
+    const { editor: ed } = await open()
+    const red = { style: 'single', szEighths: 4, color: 'FF0000' }
+    let first = -1
+    ed.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'docTable')
+        ed.view.dispatch(
+          ed.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, cellSpacingTwips: 60 }),
+        )
+    })
+    ed.state.doc.descendants((node, pos) => {
+      if (!/^docTable(Cell|Header)$/.test(node.type.name)) return
+      if (node.textContent === 'b')
+        ed.view.dispatch(
+          ed.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, borders: { left: red } }),
+        )
+    })
+    ed.state.doc.descendants((node, pos) => {
+      if (/^docTable(Cell|Header)$/.test(node.type.name) && node.textContent === 'a') first = pos
+    })
+    ed.view.dispatch(ed.state.tr.setSelection(CellSelection.create(ed.state.doc, first)))
+    setSelectionBorders('none', red)(ed.state, ed.view.dispatch)
+    expect(cellsOf(ed)[1]![1]!.borders).toEqual({ left: red })
+  })
+
   it("a preview draws the header's underline, a line its style gives the row above", async () => {
     const id = 'PlainTable2'
     const parsed = await parseDocx(

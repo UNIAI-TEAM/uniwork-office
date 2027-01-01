@@ -281,6 +281,25 @@ export function applyImageWrap(
   return out.replace(/<a:graphic[\s>]/, (m) => `${wrapElement}${m}`)
 }
 
+/**
+ * The drawing of a shape without a cNvPr id: the one drawing outside mc:Fallback with
+ * this wp:docPr id. Null when none or several have it. The reader asks too, so a shape
+ * the save cannot address is never typed into.
+ */
+export function drawingByDocPrId(
+  paragraphXml: string,
+  docPrId: string,
+): { start: number; end: number } | null {
+  // blanked, not cut: the segment offsets stay those of the paragraph
+  const xml = paragraphXml.replace(/<mc:Fallback[^>]*>[\s\S]*?<\/mc:Fallback>/g, (m) =>
+    ' '.repeat(m.length),
+  )
+  const named = xmlSegments(xml, 'w:drawing', 0, xml.length).filter(
+    (seg) => /<wp:docPr\s[^>]*\bid="([^"]+)"/.exec(xml.slice(seg.start, seg.end))?.[1] === docPrId,
+  )
+  return named.length === 1 ? named[0]! : null
+}
+
 /** The box drawings (wps shapes/textboxes) in a paragraph, in document order — same walk patchShapeStyles uses. */
 function boxDrawingSegments(paragraphXml: string): Array<{ start: number; end: number }> {
   return xmlSegments(paragraphXml, 'w:drawing', 0, paragraphXml.length).filter((seg) =>
@@ -1166,14 +1185,12 @@ export function textboxParaTexts(paragraphXml: string): string[][] {
 function injectShapeText(paragraphXml: string, entry: ShapeTextInject): string {
   let own: { start: number; end: number } | undefined
   if (entry.shapeId === undefined) {
-    const named = xmlSegments(paragraphXml, 'w:drawing', 0, paragraphXml.length).filter(
-      (seg) =>
-        /<wp:docPr\s[^>]*\bid="([^"]+)"/.exec(paragraphXml.slice(seg.start, seg.end))?.[1] ===
-        entry.drawingDocPrId,
-    )
-    // an id two drawings share does not say which one is meant
-    if (named.length !== 1) return paragraphXml
-    own = named[0]
+    const named =
+      entry.drawingDocPrId === undefined
+        ? null
+        : drawingByDocPrId(paragraphXml, entry.drawingDocPrId)
+    if (!named) return paragraphXml
+    own = named
   }
   const shapes = xmlSegments(
     paragraphXml,
@@ -1187,6 +1204,8 @@ function injectShapeText(paragraphXml: string, entry: ShapeTextInject): string {
     let shapeXml = paragraphXml.slice(seg.start, seg.end)
     const id = /<wps:cNvPr\b[^>]*\bid="([^"]+)"/.exec(shapeXml)?.[1]
     if (!own && id !== entry.shapeId) continue
+    // a linked box continues another's text: it may hold no text of its own
+    if (/<wps:linkedTxbx[\s/>]/.test(shapeXml)) continue
     if (shapeXml.includes('<wps:txbx')) {
       const content = xmlSegments(shapeXml, 'w:txbxContent', 0, shapeXml.length)[0]
       if (!content) return paragraphXml

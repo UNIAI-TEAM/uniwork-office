@@ -118,28 +118,31 @@ export function setSelectionBorders(mode: TableBorderMode, line: BorderLine): Co
       if (tableNode?.type.name === 'docTable' && tableNode.attrs.bordersFromStyle === true) {
         // the style's lines are not the table's to edit: the cells next to the
         // selection give up the side they share with it instead
-        const facing = (row: number, col: number, side: Side) => {
-          if (row < 0 || col < 0 || row >= rect.map.height || col >= rect.map.width) return
-          const cellPos = rect.map.map[row * rect.map.width + col]!
-          const at = rect.map.findCell(cellPos)
-          const within =
-            side === 'top' || side === 'bottom'
-              ? at.left >= rect.left && at.right <= rect.right
-              : at.top >= rect.top && at.bottom <= rect.bottom
-          const node = tr.doc.nodeAt(rect.tableStart + cellPos)
-          if (!within || !node) return
-          tr = tr.setNodeMarkup(rect.tableStart + cellPos, undefined, {
-            ...node.attrs,
-            borders: { ...((node.attrs.borders as Sides | null) ?? {}), [side]: NONE },
-          })
-        }
-        for (let col = rect.left; col < rect.right; col++) {
-          facing(rect.top - 1, col, 'bottom')
-          facing(rect.bottom, col, 'top')
-        }
-        for (let row = rect.top; row < rect.bottom; row++) {
-          facing(row, rect.left - 1, 'right')
-          facing(row, rect.right, 'left')
+        // cells that stand apart (cell spacing) share no side to give up
+        if (!tableNode.attrs.cellSpacingTwips) {
+          const facing = (row: number, col: number, side: Side) => {
+            if (row < 0 || col < 0 || row >= rect.map.height || col >= rect.map.width) return
+            const cellPos = rect.map.map[row * rect.map.width + col]!
+            const at = rect.map.findCell(cellPos)
+            const within =
+              side === 'top' || side === 'bottom'
+                ? at.left >= rect.left && at.right <= rect.right
+                : at.top >= rect.top && at.bottom <= rect.bottom
+            const node = tr.doc.nodeAt(rect.tableStart + cellPos)
+            if (!within || !node) return
+            tr = tr.setNodeMarkup(rect.tableStart + cellPos, undefined, {
+              ...node.attrs,
+              borders: { ...((node.attrs.borders as Sides | null) ?? {}), [side]: NONE },
+            })
+          }
+          for (let col = rect.left; col < rect.right; col++) {
+            facing(rect.top - 1, col, 'bottom')
+            facing(rect.bottom, col, 'top')
+          }
+          for (let row = rect.top; row < rect.bottom; row++) {
+            facing(row, rect.left - 1, 'right')
+            facing(row, rect.right, 'left')
+          }
         }
       } else if (tableNode?.type.name === 'docTable' && prev && (prev.insideH || prev.insideV)) {
         const { insideH: _h, insideV: _v, ...rest } = prev

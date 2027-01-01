@@ -88,6 +88,19 @@ describe('a formula field in a body paragraph', () => {
     expect(saved.match(/<mc:Fallback/g)).toHaveLength(1)
   })
 
+  it('stays a protected field paragraph when the inner field is a simple one', async () => {
+    const nested =
+      begin +
+      instr('=') +
+      '<w:fldSimple w:instr="PAGE"><w:r><w:t>2</w:t></w:r></w:fldSimple>' +
+      instr('+1') +
+      sep +
+      t('3') +
+      end
+    const doc = await parseDocx(await buildDocx({ bodyXml: `<w:p>${nested}</w:p>` }))
+    expect(doc.blocks[0].type).toBe('passthrough')
+  })
+
   it('stays a protected field paragraph when the formula is built from another field', async () => {
     const nested =
       begin +

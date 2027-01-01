@@ -443,12 +443,14 @@ export function onlyOleFields(xml: string): boolean {
 
 function fieldsNested(xml: string): boolean {
   let depth = 0
-  const re = /<w:fldChar\b[^>]*\bw:fldCharType=["'](begin|end)["']/g
+  const re = /<w:fldChar\b[^>]*\bw:fldCharType=["'](begin|end)["']|<w:fldSimple[\s/>]/g
   let m: RegExpExecArray | null
   while ((m = re.exec(xml)) !== null) {
     if (m[1] === 'begin') {
       if (++depth > 1) return true
-    } else depth--
+    } else if (m[1] === 'end') depth--
+    // a simple field written inside a complex one is nested too
+    else if (depth > 0) return true
   }
   return false
 }

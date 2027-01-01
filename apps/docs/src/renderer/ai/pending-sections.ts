@@ -181,7 +181,7 @@ export function dropRemovedPendingSections(
   sections: SectionInfo[],
 ): { sections: SectionInfo[]; dropped: number[] } | null {
   if (!sections.some((s) => s.pendingBreak)) return null
-  const breaks: Array<{ after: number; before: number }> = []
+  const breaks: Array<{ after: number; before: number; xml: string; taken?: true }> = []
   let lastDocx = -1
   pmDoc.forEach((node) => {
     const di = node.attrs?.docxIndex as number | null | undefined
@@ -192,25 +192,34 @@ export function dropRemovedPendingSections(
     }
     const genXml = node.attrs?.genXml
     if (typeof genXml === 'string' && genXml.includes('<w:sectPr'))
-      breaks.push({ after: lastDocx, before: Infinity })
+      breaks.push({ after: lastDocx, before: Infinity, xml: genXml })
   })
+  // each break stands for one section: among those of one boundary its sectPr tells
+  // which, and the position when the model trails a patch
+  const standing = new Set<number>()
+  for (const byXml of [true, false])
+    sections.forEach((s, i) => {
+      if (!s.pendingBreak || standing.has(i)) return
+      const end = s.lastBlockIndex
+      const found = breaks.find(
+        (b) =>
+          !b.taken &&
+          // a break between the halves of a split paragraph has one docxIndex on both sides
+          (b.before > b.after ? b.after <= end && b.before > end : b.after === end) &&
+          (!byXml || b.xml.includes(s.sectPrXml)),
+      )
+      if (!found) return
+      found.taken = true
+      standing.add(i)
+    })
   const out: SectionInfo[] = []
   const dropped: number[] = []
-  const kept = new Map<number, number>()
   let carry: Pick<SectionInfo, 'firstBlockIndex' | 'startType'> | null = null
   sections.forEach((s, i) => {
-    if (s.pendingBreak) {
-      const end = s.lastBlockIndex
-      const used = kept.get(end) ?? 0
-      // a break between the halves of a split paragraph has one docxIndex on both sides
-      const closes = (b: { after: number; before: number }) =>
-        b.before > b.after ? b.after <= end && b.before > end : b.after === end
-      if (breaks.filter(closes).length <= used) {
-        dropped.push(i)
-        carry ??= { firstBlockIndex: s.firstBlockIndex, startType: s.startType }
-        return
-      }
-      kept.set(end, used + 1)
+    if (s.pendingBreak && !standing.has(i)) {
+      dropped.push(i)
+      carry ??= { firstBlockIndex: s.firstBlockIndex, startType: s.startType }
+      return
     }
     out.push(carry ? { ...s, ...carry } : s)
     carry = null

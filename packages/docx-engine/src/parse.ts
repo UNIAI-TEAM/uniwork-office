@@ -11,7 +11,7 @@ import { isMetafileMime, MAX_METAFILE_RASTER_PX, metafileToDataUrl } from './met
 import { isTiffMime, tiffToDataUrlAsync } from './tiff'
 import { ommlEndsWithBreak, ommlFragmentsOf, ommlToLatex, ommlToMathML } from './math'
 import { isMathTypeProgId, oleBytesToOmml } from './mtef'
-import { splitXmlChildren } from './generate'
+import { drawingByDocPrId, splitXmlChildren } from './generate'
 import {
   dropStoryOwnedRecords,
   readPropChangeXml,
@@ -3523,8 +3523,10 @@ function extractTextboxes(
       if (!box.fill && !box.borderColor && !box.fillImageDataUrl) return null
       // no w:txbxContent to patch — editable only when the cNvPr id gives the
       // save path a shape to inject a fresh wps:txbx into
+      // a linked box continues another's text: it may hold none of its own
+      if (findChild(shape, 'wps:linkedTxbx')) box.readOnly = true
       // Word writes no cNvPr id on a drawing that is one shape: its wp:docPr id addresses it
-      if (!box.shapeId) {
+      else if (!box.shapeId) {
         if (nested || ownDocPrId === undefined) box.readOnly = true
         else box.drawingDocPrId = ownDocPrId
       }
@@ -3828,7 +3830,8 @@ function extractTextboxes(
   }
 
   for (const [fragIndex, frag] of frags.entries()) {
-    const loneDocPrId = frag.match(/<wps:wsp[\s>]/g)?.length === 1 ? drawingDocPr(frag) : undefined
+    const docPr = frag.match(/<wps:wsp[\s>]/g)?.length === 1 ? drawingDocPr(frag) : undefined
+    const loneDocPrId = docPr !== undefined && drawingByDocPrId(xml, docPr) ? docPr : undefined
     let parsedFrag: XNode[]
     try {
       parsedFrag = xmlParser.parse(frag) as XNode[]
