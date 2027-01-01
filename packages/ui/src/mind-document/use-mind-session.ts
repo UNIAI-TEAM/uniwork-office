@@ -146,7 +146,14 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     lang,
     model: options.model,
   })
-  const { start, asked: startAsked, update: updateStart, end: endStart } = useMindStart()
+  const {
+    start,
+    asked: startAsked,
+    update: updateStart,
+    end: endStart,
+    textsOf,
+    fixTexts,
+  } = useMindStart()
   const skills = useSkillAttachments({
     api: () => options.skills,
     enabled: options.skills !== undefined,
@@ -320,13 +327,16 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const preparing = useCallback(
     (attached: MindAttached, typed?: string): MindSendOptions['prepare'] => {
       if (!attached.box && attached.skills.length === 0) return undefined
-      const read = prepareQuestion(attached, () => skillApi.current, setMissingSkills)
+      const read = prepareQuestion(attached, () => skillApi.current, setMissingSkills, {
+        textsOf,
+        fixTexts,
+      })
       return (key) => {
         recover.current = typed === undefined ? null : { key, question: typed, attached }
         return read!(key)
       }
     },
-    [],
+    [textsOf, fixTexts],
   )
 
   /** every question goes out through here: `go` asks it, `queued` when the queue sent it */

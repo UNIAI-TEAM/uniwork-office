@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { prepareQuestion } from '../src/mind-document/attached'
 import { AI_SKILLS_LABELS } from '../src/strings-ai-skills'
 import { askUniText } from '../src/strings-ask-uni'
 import type { MindBoxContents } from '../src/mind-document/types'
@@ -395,19 +394,35 @@ describe('mind document box', () => {
     expect(box.back).toEqual([])
   })
 
-  it('reads again the skills of a message that never went out', async () => {
-    const skills = skillApi({ mau: 'Viết theo mẫu' })
-    const read = prepareQuestion(
-      { skills: ['mau'], box: null },
-      () => skills,
-      () => {},
+  it('reads the skills again for a question held back by a stop that got no answer', async () => {
+    const skills = skillApi({ mau: 'Bản cũ' })
+    const box = editorBox()
+    const lost = { frames: [], then: 'lost' as const }
+    const { host, server } = fakeHost(
+      BOUND,
+      Array.from({ length: 12 }, () => lost),
     )
-    await read('k')
-    const sent = await read('k')
-    expect(skills.skillText).toHaveBeenCalledTimes(2)
-    sent.commit!()
-    await read('k')
-    expect(skills.skillText).toHaveBeenCalledTimes(2)
+    panel = await mountPanel({ host, editor: editor(), skills, box })
+    await panel.say('câu một')
+    await panel.settle(5 * 60_000)
+    await choose('mau')
+    box.held.now = 'Vùng B'
+    server.lose.stop = 100
+    await panel.say('câu hai')
+    await panel.settle(5 * 60_000)
+    expect(server.starts.map((s) => s.question)).toEqual(['câu một'])
+
+    server.lose.stop = 0
+    server.segments[0] = [answer('Xong.')]
+    skills.skillText.mockResolvedValue('Bản mới')
+    await panel.press(askUniText('vi', 'askUniV2AskAgain'))
+
+    expect(server.starts).toHaveLength(2)
+    expect(server.starts[1]).toMatchObject({
+      question: 'câu hai',
+      skills: [{ name: 'mau', text: 'Bản mới' }],
+    })
+    expect(box.used.at(-1)).toBe('Vùng B')
   })
 
   it('will not send more than three skills', async () => {

@@ -1,6 +1,7 @@
 /**
  * What goes with a question besides its words, put in place as it is sent: the editor's box
- * contents, and the texts of the chosen skills, which are read from the host at that moment.
+ * contents, and the texts of the chosen skills, which are read from the host at that moment. Which
+ * texts a question is fixed to is for the owner of its start to keep (`mind-start.ts`).
  */
 import {
   MIND_SKILLS_MAX_BYTES,
@@ -10,6 +11,7 @@ import {
 } from '@genoffice/agent-core'
 import { MAX_ATTACHED_SKILLS } from '../AiSkillsMenu'
 import type { SkillAttachmentApi } from '../skill-attachments'
+import type { MindSkillTexts, MindStartOwner } from './mind-start'
 import type { MindAttached } from './queue'
 
 /** the failures that keep a question from being asked, as the panel words them */
@@ -34,49 +36,36 @@ async function readSkill(
   return { name, text }
 }
 
-interface Read {
-  /** the request key the skills were read for */
-  key: string
-  found: MindSkill[]
-  missing: string[]
-}
-
 async function readSkills(
   api: SkillAttachmentApi | undefined,
-  key: string,
+  requestKey: string,
   names: readonly string[],
-): Promise<Read> {
+): Promise<MindSkillTexts> {
   if (names.length > MAX_ATTACHED_SKILLS) throw new MindRouteError('mind_skills_limit')
   const read = await Promise.all(names.map((name) => readSkill(api, name)))
   const found = read.filter((s): s is MindSkill => s !== null)
   const encoder = new TextEncoder()
   const size = found.reduce((total, s) => total + encoder.encode(s.text).length, 0)
   if (size > MIND_SKILLS_MAX_BYTES) throw new MindRouteError('mind_skills_limit')
-  return { key, found, missing: names.filter((_, i) => read[i] === null) }
+  return { requestKey, found, missing: names.filter((_, i) => read[i] === null) }
 }
-
-/** a message asked once more under its key goes with the texts it went with, not with new ones */
-const lastRead = new WeakMap<MindAttached, Read>()
 
 export function prepareQuestion(
   attached: MindAttached,
   api: () => SkillAttachmentApi | undefined,
   missing: (names: string[]) => void,
+  { textsOf, fixTexts }: Pick<MindStartOwner, 'textsOf' | 'fixTexts'>,
 ): (requestKey: string) => Promise<MindPrepared> {
   return async (requestKey) => {
-    let read = lastRead.get(attached)
-    if (read?.key !== requestKey) {
-      read = await readSkills(api(), requestKey, attached.skills)
-    }
-    const used = read
+    const texts =
+      textsOf(attached, requestKey) ?? (await readSkills(api(), requestKey, attached.skills))
     return {
-      skills: used.found,
+      skills: texts.found,
       commit: () => {
-        missing(used.missing)
+        missing(texts.missing)
         attached.box?.apply()
-        // kept only once they go out: a question that never did is read afresh
-        lastRead.set(attached, used)
       },
+      asked: () => fixTexts(attached, texts),
     }
   }
 }

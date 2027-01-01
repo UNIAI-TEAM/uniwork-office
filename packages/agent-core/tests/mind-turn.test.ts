@@ -884,11 +884,12 @@ describe('mind turn', () => {
         return {
           skills: [{ name: 'mau-cong-van', text: 'Viết theo mẫu' }],
           commit: () => void order.push('commit'),
+          asked: () => void order.push(`asked, ${server.starts.length} sent`),
         }
       },
     })
 
-    expect(order).toEqual(['prepare key-1', 'commit', 'context'])
+    expect(order).toEqual(['prepare key-1', 'commit', 'context', 'asked, 0 sent'])
     expect(server.starts[0]!.skills).toEqual([{ name: 'mau-cong-van', text: 'Viết theo mẫu' }])
     expect(server.starts[0]!.request_key).toBe('key-1')
   })
@@ -912,6 +913,43 @@ describe('mind turn', () => {
     expect(commit).not.toHaveBeenCalled()
     expect(server.starts).toEqual([])
     expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ cancelled: true }))
+  })
+
+  it('says a question is asked only once the turn left behind is stopped', async () => {
+    const server = new FakeMindServer([edit()])
+    server.lose.results = 100
+    const h = harness(server)
+    await askUntilGivenUp(h.turn, 'Đổi tên', 'q1')
+    const asked = vi.fn()
+    const again = async () => {
+      const run = h.turn.send('Câu khác', { requestKey: 'q2', prepare: () => ({ asked }) })
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      await run
+    }
+
+    server.lose.stop = 100
+    await again()
+    expect(asked).not.toHaveBeenCalled()
+
+    // stopped by the person while the old turn's stop is on its way
+    server.lose.stop = 0
+    let release = () => {}
+    server.holdStop = new Promise<void>((resolve) => (release = resolve))
+    const run = again()
+    const heard = h.turn.stop()
+    release()
+    await run
+    await heard
+    expect(asked).not.toHaveBeenCalled()
+    expect(server.starts.map((s) => s.request_key)).toEqual(['q1'])
+
+    server.holdStop = undefined
+    server.segments[0] = answered('Được')
+    server.lose.start = 2
+    await again()
+    // one start, however many tries it takes
+    expect(asked).toHaveBeenCalledOnce()
+    expect(server.starts.map((s) => s.request_key)).toEqual(['q1', 'q2', 'q2', 'q2'])
   })
 
   it('answers a stop at once while the question is still being read', async () => {

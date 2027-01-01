@@ -72,6 +72,8 @@ export interface MindPrepared {
   skills?: MindSkill[]
   /** called only for a question that goes on, right before its context is read */
   commit?(): void
+  /** called right before the first try to start: until then nothing of it can reach the server */
+  asked?(): void
 }
 
 const BEAT_MS = 20_000
@@ -318,6 +320,7 @@ export class MindTurn<TSnapshot = unknown> {
     // A start on its way is never cut short: its answer names the turn to stop. One that got no
     // answer is not sent again once left, as no route finds its turn without opening one.
     let lost = false
+    prepared?.asked?.()
     const start = this.ledger.asking(request.request_key)
     run.start = start
     const started = await this.persist(
