@@ -30,6 +30,7 @@ import {
   toSaveCellImageAdds,
   toSaveCellImageRemovals,
 } from './edit-journal'
+import { isWriteRefused, SAVE_REFUSED_LABELS } from '@genoffice/ui'
 import { cap, isViewOnly, platform } from './capabilities'
 import {
   activeCsvSheet,
@@ -47,7 +48,7 @@ import type { ExternalLinkOps } from '../shared/desktop-api'
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { isErrorResult, verifiedFormulaValues } from './formula-values'
 import { COORDINATE_SHIFTING_OPS } from './formula-cached-fallback'
-import { t } from './i18n/locale'
+import { getLang, t } from './i18n/locale'
 import { abortStagedEditsTransfer, stageEditsForSave, type StagedEdits } from './save-edits-staging'
 import { EXCEL_MAX_ROW_HEIGHT_PT } from './axis-size-limit'
 import { captureWorkbookView, type WorkbookView } from './save-view-carry'
@@ -1148,5 +1149,6 @@ const SAVE_ERROR_PATTERNS = [
 
 export function localizeSaveError(message: string): string | null {
   const hit = SAVE_ERROR_PATTERNS.find(([pattern]) => message.includes(pattern))
-  return hit ? t(hit[1]) : null
+  if (hit) return t(hit[1])
+  return isWriteRefused(message) ? SAVE_REFUSED_LABELS[getLang()] : null
 }

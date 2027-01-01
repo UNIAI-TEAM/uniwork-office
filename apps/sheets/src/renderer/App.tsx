@@ -128,6 +128,7 @@ import {
   clearSentText,
   withoutSentFiles,
   useAccountCut,
+  isWriteRefused,
 } from '@genoffice/ui'
 
 import {
@@ -7202,8 +7203,12 @@ export function App({
 
   // Reinstalling the grid after Ctrl+S can commit half of the next cell
   // while the reader is still typing. Keep it live for plain cell saves.
+  // A write the file or its folder refuses goes on to Save As; only this, the
+  // user's own Save, does: autosave, close and tool saves just report.
   function saveFromGrid(): void {
-    void handleSave('save', false, undefined, undefined, 'keep')
+    void handleSave('save', false, undefined, undefined, 'keep').then((saved) => {
+      if (!saved.ok && saved.error && isWriteRefused(saved.error)) void handleSave('save-as')
+    })
   }
 
   menuActionRef.current = (action) => {

@@ -97,6 +97,12 @@ held a change of our own in it. `theirs` means the file is now GenOffice's, `bot
 - `packages/xlsx-gateway/src/gateway/xlsx-pivot-add.ts` — both: ours kept ("style: format the files this branch changed").
 - `packages/xlsx-gateway/src/gateway/xlsx-structure.ts` — both: ours: a cell formula that loses its reference saves as `#REF!` with the sheet, where upstream aborts the save; upstream range, rule and fitted-size changes merged.
 
+## S01, a refused save (merged from `feature/UNI-3066-snap-save-refused` at `d9278195a`)
+
+- `apps/sheets/src/renderer/save-actions.ts` — both: `localizeSaveError` keeps our messages first and then names a refused write.
+- `apps/sheets/src/renderer/App.tsx` — both: `saveFromGrid` goes on to Save As when the write is refused; the view-only and recovery gates of `handleSave` are unchanged.
+- `packages/electron-utils/src/atomic-write.ts`, `dialog-memory.ts` — the shared helpers the sheet main process saves and picks a folder with; changed by S01, no sheet code of ours changed.
+
 ## Strings and package files
 
 - `apps/sheets/src/renderer/i18n/app/*.ts` (all languages) — both: our strings kept; upstream keys added; 18 existing strings take upstream's new shorter wording (series, pivot overlap, subtotal, consolidate, goal seek, fill series, spelling).
