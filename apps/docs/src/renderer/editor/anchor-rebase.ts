@@ -257,22 +257,34 @@ export function buildRebaseIndexMap(
 /**
  * The lineage to keep when a save rewrites the document instead of patching it.
  * The undo history goes, but an AI run snapshot from before the save still holds
- * the old anchors and Roll back must resolve them. A block whose content is not
- * the saved one is left out, so it is written again from the model.
+ * the old anchors and Roll back must resolve them. An anchor stands for the XML
+ * of its block in the file, so it moves only to a block with that very XML; one
+ * whose XML the save changed or removed is left out and written from the model.
  */
 export function lineageAfterRewrite(
   state: EditorState,
-  savedDoc: ProseMirrorNode,
+  oldBlocks: readonly Block[],
+  newBlocks: readonly Block[],
   fromEpoch: number | null,
   toEpoch: number,
 ): AnchorRebaseState['transitions'] {
-  const indexMap = buildRebaseIndexMap(state.doc, savedDoc, fromEpoch)
-  for (let i = 0; i < state.doc.childCount && indexMap.size > 0; i++) {
-    const child = state.doc.child(i)
-    const oldIdx = child.attrs.docxIndex
-    if (typeof oldIdx !== 'number') continue
-    const saved = savedDoc.child(i)
-    if (child.type !== saved.type || !child.content.eq(saved.content)) indexMap.delete(oldIdx)
+  const written = new Map<string, number[]>()
+  for (const { docxIndex, originalXml } of newBlocks) {
+    if (docxIndex === null || originalXml === null) continue
+    const at = written.get(originalXml)
+    if (at) at.push(docxIndex)
+    else written.set(originalXml, [docxIndex])
+  }
+  const indexMap = new Map<number, number>()
+  const seen = new Map<string, number>()
+  for (const { docxIndex, originalXml } of oldBlocks) {
+    if (docxIndex === null || originalXml === null) continue
+    const at = written.get(originalXml)
+    if (!at) continue
+    // equal blocks pair in order; one written once serves them all
+    const nth = seen.get(originalXml) ?? 0
+    seen.set(originalXml, nth + 1)
+    indexMap.set(docxIndex, at[Math.min(nth, at.length - 1)]!)
   }
   const transitions = new Map(anchorRebaseKey.getState(state)?.transitions)
   transitions.set(fromEpoch, { toEpoch, indexMap })

@@ -6,7 +6,7 @@ import JSZip from 'jszip'
 import { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { CellSelection } from '@tiptap/pm/tables'
-import { parseDocx, readSections } from '@genoffice/docx-engine'
+import { parseDocx, readSections, type Block } from '@genoffice/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import {
@@ -19,6 +19,7 @@ import {
 import {
   anchorRebaseKey,
   BatchTopLevelAttrStep,
+  lineageAfterRewrite,
   planAnchorRebase,
 } from '../src/renderer/editor/anchor-rebase'
 import { inheritFrom, inheritTableFormatting } from '../src/renderer/ai/inherit-formatting'
@@ -986,6 +987,35 @@ describe('Docs save preserves undo history and selections via epoch-tagged ancho
     expect(xml).toContain('c+d')
     // the deleted one left the file with the first save: it cannot come back
     expect(xml).not.toContain('a+b')
+
+    // an older snapshot, after the save that could not write the deleted one
+    editor
+      .chain()
+      .setMeta(TABLE_TRAILING_SKIP, true)
+      .setMeta(PERM_REGIONS_LOAD, true)
+      .setContent(snapshot as never)
+      .run()
+    expect(await save(ctx, false, false)).toBe(true)
+    const again = await JSZip.loadAsync(await readFile(path))
+    expect(await again.file('word/document.xml')!.async('string')).toContain('c+d')
+  })
+
+  it('maps a block across a rewrite only when the file kept its XML', async () => {
+    const block = (docxIndex: number, originalXml: string) =>
+      ({ docxIndex, originalXml }) as unknown as Block
+    const { editor } = await createDocFixture('<w:p><w:r><w:t>x</w:t></w:r></w:p>')
+    const lineage = lineageAfterRewrite(
+      editor.state,
+      [block(0, '<a/>'), block(1, '<pic rId="1"/>'), block(2, '<same/>'), block(3, '<same/>')],
+      [block(0, '<pic rId="2"/>'), block(1, '<a/>'), block(2, '<same/>')],
+      1,
+      2,
+    )
+    expect([...lineage.get(1)!.indexMap]).toEqual([
+      [0, 1],
+      [2, 2],
+      [3, 2],
+    ])
   })
 
   it('preserves unchanged docTable signatures across stale-epoch remap so originalXml survives', async () => {

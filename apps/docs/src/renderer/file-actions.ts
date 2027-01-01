@@ -1908,7 +1908,13 @@ async function saveOnce(
       const lineage =
         savedEpoch === null
           ? undefined
-          : lineageAfterRewrite(editor.state, savedDoc, previousEpoch, savedEpoch)
+          : lineageAfterRewrite(
+              editor.state,
+              doc.parsed.blocks,
+              reparsed.blocks,
+              previousEpoch,
+              savedEpoch,
+            )
       // Rebase saved anchors without recording the reload as a user edit.
       editor.view.dispatch(
         rebaseSavedContent(editor.state, savedDoc)
