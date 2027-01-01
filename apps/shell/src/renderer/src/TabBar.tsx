@@ -1,3 +1,4 @@
+import { FileBadge } from './FileBadge'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import type { TabsApi, TabSummary } from '../../shared/tabs-api'
@@ -150,6 +151,15 @@ const KIND_ICON: Record<TabSummary['kind'], ReactElement> = {
   markdown: <MarkdownIcon />,
   html: <HtmlIcon />,
   note: <UniNoteIcon width={16} height={16} aria-hidden="true" />,
+}
+
+// the Markdown app also edits plain text and JSON as source; those are not Markdown files
+const PLAIN_TEXT_EXTS = new Set(['txt', 'json'])
+
+export function tabIcon(tab: Pick<TabSummary, 'kind' | 'filePath'>): ReactElement {
+  const ext = tab.filePath ? fileExtension(tab.filePath).toLowerCase() : ''
+  if (tab.kind === 'markdown' && PLAIN_TEXT_EXTS.has(ext)) return <FileBadge ext={ext} size={16} />
+  return KIND_ICON[tab.kind]
 }
 
 /**
@@ -648,7 +658,7 @@ export function TabBar() {
               {/* highlight plate behind the content — hover capsule / active white body */}
               <span className="tab-plate" aria-hidden="true" />
               <span className="tab-icon">
-                {KIND_ICON[tab.kind]}
+                {tabIcon(tab)}
                 {(() => {
                   const bound = uniwork.statusOf(tab.filePath)
                   return bound ? <UniworkTabMarker status={bound} /> : null

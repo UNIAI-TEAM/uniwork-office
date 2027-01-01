@@ -17,3 +17,4 @@ One line per file: what the port does to it, and what was kept (ours, theirs, or
 - `apps/{docs,html,markdown,pdf,sheets,slides}/src/main/*-main.ts` (S20): one `paintThemeSurfaceWhileLoading(view)` call after each editor view is created (Slides: inside `armVibrancy`, replacing its fixed white). Nothing of ours removed.
 - `apps/shell/src/main/window-background.ts` (S20): the colours moved to `electron-utils/view-background.ts`; same values, our `window-background.test.ts` unchanged.
 - `apps/shell/src/main/file-index/indexer.ts`, `scan.ts` (S14): both merged by three-way merge, no conflict.
+- `apps/shell/src/renderer/src/TabBar.tsx` (S21): ours kept; only the tab's icon now goes through `tabIcon`, which shows the TXT/JSON badge. The UniWork status marker over the icon is unchanged. `FileBadge.tsx` (ours) gains the `json` entry.
