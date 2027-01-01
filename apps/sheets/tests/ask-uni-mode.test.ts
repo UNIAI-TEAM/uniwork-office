@@ -33,6 +33,14 @@ describe('sheets panel wiring (source)', () => {
     expect(app).not.toContain('askUniDocumentName')
   })
 
+  it('hands the panel the key the app built', () => {
+    const shell = readFileSync(resolve(HERE, '../src/renderer/ExcelShell.tsx'), 'utf8')
+    const start = shell.indexOf('<AiChatPanel')
+    expect(shell.slice(start, start + 400)).toContain(
+      '{...(askUniBindingKey !== undefined ? { askUniBindingKey } : {})}',
+    )
+  })
+
   it('announces and focuses a refusal in the chat composer itself', () => {
     expect(panel).toContain('uniworkGate.setPanelOpen(isOpen, onExpand)')
   })
