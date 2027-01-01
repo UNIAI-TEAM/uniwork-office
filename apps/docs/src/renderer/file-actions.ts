@@ -1910,6 +1910,7 @@ async function saveOnce(
           ? undefined
           : lineageAfterRewrite(
               editor.state,
+              savedDoc,
               doc.parsed.blocks,
               reparsed.blocks,
               previousEpoch,

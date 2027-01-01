@@ -1000,12 +1000,49 @@ describe('Docs save preserves undo history and selections via epoch-tagged ancho
     expect(await again.file('word/document.xml')!.async('string')).toContain('c+d')
   })
 
+  it('keeps a protected block edited before a rewriting save when Roll back restores it', async () => {
+    const equation = (v: string): string =>
+      `<w:p><m:oMathPara><m:oMath><m:r><m:t>${v}</m:t></m:r></m:oMath></m:oMathPara></w:p>`
+    const { editor, ctx, path } = await createDocFixture(
+      '<w:p><w:r><w:t>Keep me</w:t></w:r></w:p>' + equation('a+b') + equation('c+d'),
+    )
+    const documentXml = async () =>
+      (await JSZip.loadAsync(await readFile(path))).file('word/document.xml')!.async('string')
+    const snapshot = editor.getJSON()
+
+    const editedAt = editor.state.doc.child(0).nodeSize + editor.state.doc.child(1).nodeSize
+    const edited = editor.state.doc.child(2)
+    editor.view.dispatch(
+      editor.state.tr.setNodeMarkup(editedAt, undefined, {
+        ...edited.attrs,
+        formulaDisplay: { ...edited.attrs.formulaDisplay, tokens: ['z+w'] },
+      }),
+    )
+    const from = editor.state.doc.child(0).nodeSize
+    editor.view.dispatch(editor.state.tr.delete(from, from + editor.state.doc.child(1).nodeSize))
+    expect(await save(ctx, false, false)).toBe(true)
+    expect(await documentXml()).toContain('z+w')
+
+    editor
+      .chain()
+      .setMeta(TABLE_TRAILING_SKIP, true)
+      .setMeta(PERM_REGIONS_LOAD, true)
+      .setContent(snapshot as never)
+      .run()
+    expect(await save(ctx, false, false)).toBe(true)
+
+    const xml = await documentXml()
+    expect(xml).toContain('c+d')
+    expect(xml).not.toContain('z+w')
+  })
+
   it('maps a block across a rewrite only when the file kept its XML', async () => {
     const block = (docxIndex: number, originalXml: string) =>
       ({ docxIndex, originalXml }) as unknown as Block
     const { editor } = await createDocFixture('<w:p><w:r><w:t>x</w:t></w:r></w:p>')
     const lineage = lineageAfterRewrite(
       editor.state,
+      editor.state.doc,
       [block(0, '<a/>'), block(1, '<pic rId="1"/>'), block(2, '<same/>'), block(3, '<same/>')],
       [block(0, '<pic rId="2"/>'), block(1, '<a/>'), block(2, '<same/>')],
       1,
