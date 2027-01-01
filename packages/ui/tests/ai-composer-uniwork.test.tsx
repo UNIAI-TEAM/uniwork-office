@@ -261,6 +261,16 @@ describe('AiComposer — First-use disclosure & local-file variant (S8 + G05BE-6
     )
   })
 
+  it('adds no second full stop after an organization name that ends in one', () => {
+    const el = document.createElement('div')
+    el.innerHTML = renderToStaticMarkup(
+      createElement(UniworkDisclosureShort, { orgName: 'Acme Co., Ltd.', variant: 'local' }),
+    )
+    expect(el.textContent).toContain(
+      `Acme Co., Ltd. ${aiUniworkText('vi', 'aiUniworkLocalFileRestart')}`,
+    )
+  })
+
   const ackKey: UniworkAckKey = { account: 'user-1', org: 'org-acme', document: 'doc-42' }
 
   it('renders disclosure region with role="region", aria-label, tabIndex=-1, and does not steal focus on appear', () => {

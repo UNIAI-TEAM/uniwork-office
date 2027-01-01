@@ -260,10 +260,12 @@ export function UniworkDisclosureShort({
   const org = orgName?.trim() || 'UniWork'
   const shortText = aiUniworkText(lang, 'aiUniworkDisclosureShort', { org })
   const restartText = variant === 'local' ? aiUniworkText(lang, 'aiUniworkLocalFileRestart') : ''
+  // an organization name can end the line with its own
+  const stop = shortText.endsWith('.') ? ' ' : (SENTENCE_STOP[lang] ?? '. ')
   return (
     <div className="ai-uniwork-disclosure-short">
       {shortText}
-      {restartText ? `${SENTENCE_STOP[lang] ?? '. '}${restartText}` : ''}
+      {restartText ? `${stop}${restartText}` : ''}
     </div>
   )
 }
