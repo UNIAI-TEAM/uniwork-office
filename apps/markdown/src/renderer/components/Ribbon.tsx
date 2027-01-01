@@ -8,6 +8,7 @@ import {
   RibbonExpandButton,
   useDismissablePopover,
   useRibbonCollapse,
+  MindRibbonButton,
   UniAiMark,
 } from '@genoffice/ui'
 import { findShortcut } from '@genoffice/shortcuts'
@@ -696,36 +697,34 @@ export function Ribbon({
           <>
             <div className="ribbon-group">
               <div className="ribbon-group-items">
-                <button
-                  type="button"
+                <MindRibbonButton
+                  name="Mind"
+                  tip={t('aiOpenAssistant')}
                   className={`rb-big ai-entry${aiOpen ? ' active' : ''}`}
-                  data-tip={t('aiOpenAssistant')}
                   disabled={notReady}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={onToggleAi}
+                  onPress={onToggleAi}
                 >
                   <span className="rb-big-icon">
                     <UniAiMark size={26} />
                   </span>
-                  <span>Mind</span>
-                </button>
+                </MindRibbonButton>
                 {aiPresets.map(({ kind, btn, prompt }) => (
-                  <button
+                  <MindRibbonButton
                     key={kind}
-                    type="button"
+                    name={t(btn)}
+                    notice={readOnly && !readOnlyAi(kind) ? t('aiViewOnlyNotice') : undefined}
                     className="rb-big ai-entry"
-                    data-tip={readOnly && !readOnlyAi(kind) ? t('aiViewOnlyNotice') : t(btn)}
                     disabled={(readOnlyAi(kind) ? offUnlessReadOnly : off) || state?.empty}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => onAiPreset(prompt())}
+                    onPress={() => onAiPreset(prompt())}
                   >
                     <span className="rb-big-icon">
                       <span className="ai-feature-icon" aria-hidden="true">
                         <AiFeatureIcon kind={kind} />
                       </span>
                     </span>
-                    <span>{t(btn)}</span>
-                  </button>
+                  </MindRibbonButton>
                 ))}
               </div>
             </div>

@@ -1,0 +1,31 @@
+/* The Home ribbon's Mind group: icons only (MindRibbonButton), each a square as tall as the tall
+   buttons beside it. An app whose band is taller than 58px sets the side on its ribbon; the compact
+   band overrides it here. Hover and the open plate come from each app's ribbon button classes; the
+   class is repeated where a rule has to outrank them. */
+.mind-ribbon-button.mind-ribbon-button.mind-ribbon-button {
+  box-sizing: border-box;
+  flex: none;
+  justify-content: center;
+  width: var(--mind-ribbon-side, 58px);
+  height: var(--mind-ribbon-side, 58px);
+  min-width: 0;
+  padding: 4px;
+}
+
+.ribbon-compact .mind-ribbon-button {
+  --mind-ribbon-side: 32px;
+}
+
+.mind-ribbon-word {
+  display: none;
+}
+
+button.mind-ribbon-button.mind-ribbon-button[aria-disabled='true']:not(.ai-off) {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button.mind-ribbon-button.mind-ribbon-button.mind-ribbon-button[aria-disabled='true']:hover,
+button.mind-ribbon-button.mind-ribbon-button.mind-ribbon-button[aria-disabled='true']:hover > * {
+  background: none;
+}
