@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import './askuni.css'
+import { mindText } from '@genoffice/ui'
 import { useI18n } from './locale'
 import { AskUniPane } from './AskUniPane'
 import { AskUniPanel } from './askuni-v2/AskUniPanel'
@@ -187,7 +188,7 @@ export function AskUniHost({
   userName?: string
   below?: ReactNode
 }): ReactElement {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const flag = useAskUniStreamFlag()
   const accountEpoch = useAskUniAccountEpoch()
   const accountKnown = useAskUniAccountKnown()
@@ -246,6 +247,15 @@ export function AskUniHost({
   } else if (flag.enabled) {
     // one gate per account: nothing the box took for one person is shown to the next
     body = <AskUniV2Gate key={accountEpoch} visible={visible} userName={userName} below={below} />
+  } else if (flag.off) {
+    body = (
+      <>
+        <section className="askuni-pane" aria-label={t('askUniTitle')} hidden={!visible}>
+          <p className="askuni-note">{mindText(lang, 'offTitle')}</p>
+        </section>
+        {below}
+      </>
+    )
   } else {
     body = (
       <>

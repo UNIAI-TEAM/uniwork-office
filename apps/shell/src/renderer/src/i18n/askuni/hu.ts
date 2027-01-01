@@ -7,6 +7,8 @@ export const hu = {
   askUniV2NewConversation: 'Új csevegés',
   askUniV2History: 'Beszélgetési előzmények',
   askUniV2HistoryWith: 'Beszélgetési előzmények: {title}',
+  askUniV2SurfaceWeb: 'Web',
+  askUniV2SurfaceApp: 'App',
   askUniV2HistoryEmpty: 'Még nincsenek beszélgetések',
   askUniV2HistoryFailed: 'Nem sikerült betölteni a beszélgetéseket.',
   askUniV2RenameConversation: 'Beszélgetés átnevezése',

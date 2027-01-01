@@ -115,6 +115,9 @@ function parseConversations(raw: unknown): AskUniConversationsResult {
           createdAt: typeof c.created_at === 'string' ? c.created_at : '',
           updatedAt: typeof c.updated_at === 'string' ? c.updated_at : '',
           ...(c.tainted === true ? { tainted: true } : {}),
+          ...(c.last_surface === 'web' || c.last_surface === 'app'
+            ? { lastSurface: c.last_surface }
+            : {}),
         },
       ]
     })

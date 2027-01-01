@@ -73,6 +73,8 @@ export const ja = {
   askUniV2GroupRooms: 'チャットルーム',
   askUniV2GroupTasks: 'タスク',
   askUniV2History: '会話履歴',
+  askUniV2SurfaceWeb: 'ウェブ',
+  askUniV2SurfaceApp: 'アプリ',
   askUniV2HistoryEmpty: 'まだ会話がありません',
   askUniV2HistoryFailed: '会話を読み込めませんでした。',
   askUniV2HistoryWith: '会話履歴: {title}',
