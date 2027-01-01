@@ -608,7 +608,7 @@ export function rewriteDgmDataXml(
 
 /** The slide relationship a data part names for its cached drawing */
 export const dgmDrawingRelId = (dataXml: string): string | undefined =>
-  /<dsp:dataModelExt\b[^>]*\brelId="([^"]+)"/.exec(dataXml)?.[1]
+  /<dsp:dataModelExt\b[^>]*\brelId\s*=\s*(["'])([^"']+)\1/.exec(dataXml)?.[2]
 
 const EMPTY_MODEL = '<dgm:dataModel><dgm:ptLst/><dgm:bg/><dgm:whole/></dgm:dataModel>'
 

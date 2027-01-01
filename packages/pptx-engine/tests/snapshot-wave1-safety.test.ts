@@ -81,6 +81,18 @@ describe('a member leaving its group', () => {
     expect(after.elements.at(-1)!.anchor.originalXml).toMatch(/^<p:sp [^>]*xmlns:a14=/)
   })
 
+  it('keeps the namespaces of a group fill it takes with it', async () => {
+    const opened = await deckWithGroup((xml) => {
+      const second = memberXmls(xml)[1]!
+      return xml
+        .replace(second, second.replace('</a:prstGeom>', '</a:prstGeom><a:grpFill/>'))
+        .replace('<p:grpSpPr', '<p:grpSpPr xmlns:q="urn:q"')
+        .replace('</p:grpSpPr>', '<a:blipFill><a:blip q:embed="rId9"/></a:blipFill></p:grpSpPr>')
+    })
+    const after = ungroupElement(opened, 0, groupOf(opened).id)!
+    expect(after.elements.at(-1)!.anchor.originalXml).toMatch(/<a:blipFill [^>]*xmlns:q="urn:q"/)
+  })
+
   it('moves both branches of an equation when the group is ungrouped', async () => {
     const opened = await deckWithGroup((xml) => {
       const second = memberXmls(xml)[1]!
@@ -111,7 +123,7 @@ function diagramsOn(
     const dm = /<dgm:relIds\b[^>]*\br:dm="([^"]+)"/.exec(el.anchor.originalXml)?.[1]
     if (!dm) return []
     const data = part(dm)
-    const drawingRid = /<dsp:dataModelExt\b[^>]*\brelId="([^"]+)"/.exec(
+    const drawingRid = /<dsp:dataModelExt\b[^>]*\brelId\s*=\s*["']([^"']+)/.exec(
       opened.archive.readText(data)!,
     )![1]!
     return [{ data, drawing: part(drawingRid), el }]
@@ -138,6 +150,20 @@ describe('SmartArt parts', () => {
     const [first, second] = diagramsOn(destination)
     expect(second!.data).not.toBe(first!.data)
     expect(second!.drawing).not.toBe(first!.drawing)
+  })
+
+  it('are separate for pastes beside a diagram whose drawing id is single quoted', async () => {
+    const opened = await deckWithDiagrams(1)
+    const [source] = diagramsOn(opened)
+    const data = opened.archive.readText(source!.data)!
+    opened.archive.entries.set(
+      source!.data,
+      Buffer.from(data.replace(/relId="([^"]+)"/, "relId = '$1'"), 'utf8'),
+    )
+    const item = copyElementData(opened, opened.deck.slides[0]!, source!.el)
+    pasteElements(opened, 0, [item, item], { dx: 0, dy: 0 })
+    const drawings = diagramsOn(opened).map((d) => d.drawing)
+    expect(new Set(drawings).size).toBe(3)
   })
 
   it('keep the cached drawing a surviving diagram names by the same id', async () => {

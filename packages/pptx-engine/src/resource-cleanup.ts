@@ -7,6 +7,7 @@
  * now-unreachable resource subgraph.
  */
 import type { Slide } from './types'
+import { dgmDrawingRelId } from './dgm-model'
 import { partNameKey, xmlAttr } from './xml-utils'
 import { PackageArchive, relsPathFor, resolveTarget } from './zip'
 
@@ -310,9 +311,7 @@ export function cleanupSupersededSlideResources(
         rel && rel.targetMode !== 'External'
           ? archive.readText(resolveTarget(slide.path, rel.target))
           : null
-      const drawingRid = data
-        ? /<dsp:dataModelExt\b[^>]*\brelId\s*=\s*(["'])(.*?)\1/.exec(data)?.[2]
-        : undefined
+      const drawingRid = data ? dgmDrawingRelId(data) : undefined
       return drawingRid ? [drawingRid] : []
     })
   for (const id of drawingRidsOf(previousXml)) previousValues.add(id)

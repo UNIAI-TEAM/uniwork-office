@@ -870,9 +870,7 @@ export function parseSlideFromArchive(
       const dataPath = resolveTarget(slidePath, rel.target)
       const dataXml = archive.readText(dataPath)
       if (dataXml) diagramDatas.set(rel.id, dataXml)
-      const relId = dataXml
-        ? /<dsp:dataModelExt\b[^>]*\brelId="([^"]+)"/.exec(dataXml)?.[1]
-        : undefined
+      const relId = dataXml ? dgmDrawingRelId(dataXml) : undefined
       const ownPictures = partMediaRels(archive, dataPath)
       if (ownPictures.size) diagramDataMediaRels.set(rel.id, ownPictures)
       if (relId) {
@@ -6804,7 +6802,8 @@ function ownGroupFill(grpXml: string): string | undefined {
   const pr = end ? grpXml.slice(grpXml.indexOf('<p:grpSpPr'), end.index) : ''
   // an effect can hold a fill of its own (fillOverlay): the group's comes before any effect
   const fill = GROUP_FILL_RE.exec(pr.split(/<a:(?:effectLst|effectDag|scene3d|extLst)\b/)[0]!)
-  return fill && fill[1] !== 'grpFill' ? fill[0] : undefined
+  // the fill is used outside its grpSpPr: what that tag declared comes with it
+  return fill && fill[1] !== 'grpFill' ? withGroupNamespaces(fill[0], pr) : undefined
 }
 
 /**
