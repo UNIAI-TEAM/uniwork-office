@@ -212,6 +212,7 @@ export { setAiModelNeedHint, useAiModelNeedAction, useAiModelNeedHint } from './
 export { ProviderLogo } from './provider-logos'
 export { useRedactLabelField } from './use-redact-label'
 export type { RedactLabelField } from './use-redact-label'
+export { defaultRedactLabel } from './redact-default-label'
 export { type AiComposerProps } from './AiComposer'
 export {
   UNIWORK_ACK_STORAGE_KEY,

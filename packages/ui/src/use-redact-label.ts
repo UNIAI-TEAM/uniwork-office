@@ -5,6 +5,7 @@ import {
   placeholderSource,
   sanitizeLabel,
 } from '@genoffice/agent-core/redact-core'
+import { useImeEnterGuard } from './ime-enter'
 
 /**
  * The label field of a "hide from the model" dialog.
@@ -34,6 +35,9 @@ export interface RedactLabelField {
   empty: boolean
   inputRef: RefObject<HTMLInputElement | null>
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void
+  /** bind both: the Enter that confirms an input-method candidate must not submit */
+  onCompositionStart: () => void
+  onCompositionEnd: () => void
   /** the input's `maxLength`, so the cap is stated in one place too */
   maxLength: number
 }
@@ -45,6 +49,7 @@ export function useRedactLabelField(
 ): RedactLabelField {
   const [value, setValue] = useState(seed)
   const inputRef = useRef<HTMLInputElement>(null)
+  const ime = useImeEnterGuard()
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -55,6 +60,8 @@ export function useRedactLabelField(
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLInputElement>) => {
+      // the key still belongs to an input method: Enter picks a candidate, Escape drops it
+      if (ime.isImeConfirm(event.nativeEvent)) return
       if (event.key === 'Enter' && sanitizeLabel(value) !== '') {
         // the sanitised label, not the typed one: what the reader typed may
         // carry characters the carrier cannot hold
@@ -65,7 +72,7 @@ export function useRedactLabelField(
         onCancel()
       }
     },
-    [onCancel, onSubmit, value],
+    [ime, onCancel, onSubmit, value],
   )
 
   return {
@@ -76,6 +83,8 @@ export function useRedactLabelField(
     empty: label === '',
     inputRef,
     onKeyDown,
+    onCompositionStart: ime.handleCompositionStart,
+    onCompositionEnd: ime.handleCompositionEnd,
     maxLength: MAX_LABEL_LENGTH,
   }
 }

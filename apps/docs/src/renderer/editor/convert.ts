@@ -1,4 +1,5 @@
 import { rewriteSeqResultsXml } from '@genoffice/docx-engine'
+import { REDACT_RPR_RE, redactLabelIn } from './redact-rpr'
 import type { SeqRenumber } from './story-fields'
 import { typedFieldCode } from './field-codes'
 import { inlineDrawingRun } from './inline-drawing-run'
@@ -191,20 +192,6 @@ export function pmDocOptions(parsed: {
       ...(eastAsiaLang ? { eastAsiaLang } : {}),
     },
   }
-}
-
-/** the element this editor writes into a run's rPr to carry the label */
-const REDACT_RPR_RE = /<go:redact\b/
-const REDACT_LABEL_RE = /<go:redact\b[^>]*\bw:label="([^"]*)"/
-
-function redactLabelIn(rawRPr: string): string {
-  const found = REDACT_LABEL_RE.exec(rawRPr)
-  const label = found?.[1] ?? 'private'
-  return label
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
 }
 
 const REDACT_BDR_ELEMENT_RE = /<w:bdr\b[^>]*>[\s\S]*?<\/w:bdr>|<w:bdr\b[^>]*\/>/g

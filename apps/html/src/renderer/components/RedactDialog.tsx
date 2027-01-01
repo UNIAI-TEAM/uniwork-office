@@ -1,5 +1,5 @@
-import { useId } from 'react'
-import { useRedactLabelField } from '@genoffice/ui'
+import { useId, useState } from 'react'
+import { defaultRedactLabel, useRedactLabelField } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 
 /**
@@ -15,14 +15,17 @@ import { useI18n } from '../i18n/locale'
  * which does not exist in this stylesheet.
  */
 interface Props {
-  /** starting label; never the selected text, which the label stands in for */
-  seed: string
+  /** the name the selection is already hidden under, when it is hidden again */
+  storedLabel?: string | null
+  /** every name hidden content already has in the file */
+  usedLabels: readonly string[]
   onSubmit: (label: string) => void
   onCancel: () => void
 }
 
-export function RedactDialog({ seed, onSubmit, onCancel }: Props) {
-  const { t } = useI18n()
+export function RedactDialog({ storedLabel, usedLabels, onSubmit, onCancel }: Props) {
+  const { t, lang } = useI18n()
+  const [seed] = useState(() => storedLabel || defaultRedactLabel(lang, usedLabels))
   const field = useRedactLabelField(seed, onSubmit, onCancel)
   const titleId = useId()
 
@@ -65,11 +68,10 @@ export function RedactDialog({ seed, onSubmit, onCancel }: Props) {
           autoFocus
           placeholder={t('redactDialogPlaceholder')}
           onChange={(e) => field.setValue(e.target.value)}
+          onCompositionStart={field.onCompositionStart}
+          onCompositionEnd={field.onCompositionEnd}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && field.label) {
-              e.preventDefault()
-              onSubmit(field.label)
-            }
+            if (e.key !== 'Escape') field.onKeyDown(e)
           }}
         />
         <div className="redact-dialog-actions">

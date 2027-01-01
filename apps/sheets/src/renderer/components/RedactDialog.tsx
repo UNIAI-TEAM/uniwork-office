@@ -1,15 +1,14 @@
-import { useRedactLabelField } from '@genoffice/ui'
+import { useState } from 'react'
+import { defaultRedactLabel, useRedactLabelField } from '@genoffice/ui'
 
 import { useI18n } from '../i18n/locale'
 import { useModalDialog } from '../modal-dialog'
 
 interface Props {
-  /**
-   * What the reader already has for a name. For a single cell that is the
-   * cell's own text — the obvious label, offered to be replaced rather than
-   * kept. A range has no text of its own, so it starts empty.
-   */
-  seed: string
+  /** the name the selection is already hidden under, when it is hidden again */
+  storedLabel?: string | null
+  /** every name hidden content already has in the file */
+  usedLabels: readonly string[]
   /** A1-style summary of what is about to be withheld, so the scope is never a surprise */
   rangeLabel: string
   onSubmit: (label: string) => void
@@ -32,8 +31,9 @@ interface Props {
  * The cells themselves are not touched by this dialog. A mark is a label over
  * the reader's own data, never a replacement for it.
  */
-export function RedactDialog({ seed, rangeLabel, onSubmit, onCancel }: Props) {
-  const { t } = useI18n()
+export function RedactDialog({ storedLabel, usedLabels, rangeLabel, onSubmit, onCancel }: Props) {
+  const { t, lang } = useI18n()
+  const [seed] = useState(() => storedLabel || defaultRedactLabel(lang, usedLabels))
   const field = useRedactLabelField(seed, onSubmit, onCancel)
   const modal = useModalDialog(onCancel)
 
@@ -62,6 +62,8 @@ export function RedactDialog({ seed, rangeLabel, onSubmit, onCancel }: Props) {
           maxLength={field.maxLength}
           placeholder={t('redactDialogPlaceholder')}
           onChange={(e) => field.setValue(e.target.value)}
+          onCompositionStart={field.onCompositionStart}
+          onCompositionEnd={field.onCompositionEnd}
           onKeyDown={(e) => {
             if (e.key !== 'Escape') field.onKeyDown(e)
           }}
