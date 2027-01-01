@@ -393,3 +393,6 @@ deck properties op uses, writing `UniWork Office` as the application name.
 
 The slides app keeps its current animation gallery until the app waves. Its session handlers show an effect the
 gallery does not list as a stand-in and write the file's effect back, and keep triggered effects on save.
+
+Changed from before: deleting the last slide of a custom show now removes the show, as upstream does. The fork
+kept it, empty.
