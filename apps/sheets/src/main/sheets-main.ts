@@ -2624,6 +2624,11 @@ export function registerSheetsIpc(): void {
       const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
       throw new Error(`Unsupported workbook: ${ext}`)
     }
+    // Password first, recovery prompt second: the prompt's Restore/Discard
+    // choice is consumed by prepareWorkbookForOpen, so asking for the
+    // password (or rejecting a wrong one) must happen before it runs.
+    // G5-04g: a locked working copy is refused before any byte of it is read.
+    if (uniworkRefusesOpen(path)) return null
     // The workbook replaces the open one, so ask about unsaved edits first. A
     // call with a password is the second one for the same file.
     // Don't Save gives the open workbook up only once the picked one has
@@ -2635,16 +2640,6 @@ export function registerSheetsIpc(): void {
         recoveryToDropOnOpen.set(owner, { picked: path, copies: newWorkbooksWithWork(owner) })
       }
       if (!(await requestSheetsClose(event.sender, dialogParent(event), dontSave))) return null
-    }
-    // Password first, recovery prompt second: the prompt's Restore/Discard
-    // choice is consumed by prepareWorkbookForOpen, so asking for the
-    // password (or rejecting a wrong one) must happen before it runs.
-    // G5-04g: a locked working copy is refused before any byte of it is read.
-    if (uniworkRefusesOpen(path)) return null
-    // The workbook replaces the open one, so ask about unsaved edits first. A
-    // call with a password is the second one for the same file.
-    if (!reopening && password === undefined) {
-      if (!(await requestSheetsClose(event.sender, dialogParent(event)))) return null
     }
     // Retry on a stalled open restarts this pick, not an earlier shell open
     if (picked) rememberOpenedWorkbook(event.sender, path)
