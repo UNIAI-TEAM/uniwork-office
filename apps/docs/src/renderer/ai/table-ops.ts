@@ -613,26 +613,30 @@ export function tableOpDefs(h: TableOpHelpers): OpDef[] {
     const hit = tableTarget(op, env)
     if (!hit) return noMatch(op.op)
     const { pos, node: table } = hit
-    if (op.styleId !== undefined) {
-      let styleId: string | null = null
-      let display: StyleInfo['tableDisplay']
-      if (op.styleId !== null) {
-        const styles = tableStyles(env)
-        const id = String(op.styleId)
-        const match =
-          styles.find((s) => s.styleId === id) ??
-          styles.find((s) => s.name.toLowerCase() === id.toLowerCase())
-        if (!match) {
-          throw new Error(
-            `${op.op}: no table style "${id}" in this document. Available: [${styles.map((s) => s.styleId).join(', ')}]`,
-          )
-        }
-        styleId = match.styleId
-        display = match.tableDisplay
+    if (op.styleId === null) {
+      // only what the style gave goes: the table's own shading and lines stay
+      env.tr.setNodeMarkup(pos, undefined, {
+        ...table.attrs,
+        tblStyleId: null,
+        ...(table.attrs.bordersFromStyle ? { borders: {}, bordersFromStyle: false } : {}),
+      })
+      const unstyled = env.tr.doc.nodeAt(pos)
+      if (unstyled && table.attrs.tblStyleId)
+        restyleTableCells(env.tr, unstyled, pos + 1, undefined)
+    } else if (op.styleId !== undefined) {
+      const styles = tableStyles(env)
+      const id = String(op.styleId)
+      const match =
+        styles.find((s) => s.styleId === id) ??
+        styles.find((s) => s.name.toLowerCase() === id.toLowerCase())
+      if (!match) {
+        throw new Error(
+          `${op.op}: no table style "${id}" in this document. Available: [${styles.map((s) => s.styleId).join(', ')}]`,
+        )
       }
       // the same as a click in the gallery: the style replaces the table's own
       // shading and lines, and its look goes on the style layer
-      styleTableAt(env.tr, pos, styleId, display)
+      styleTableAt(env.tr, pos, match.styleId, match.tableDisplay)
     }
     if (op.look !== undefined) {
       const current = env.tr.doc.nodeAt(pos) ?? table
