@@ -225,15 +225,27 @@ describe('useUniworkBinding', () => {
     expect(seen).toBe(false)
   })
 
-  it('a blank file is not in UniWork, and neither is one whose state cannot be asked', async () => {
+  it('a blank file is not in UniWork, and neither is one with no way to ask', () => {
     mount(createElement(Probe, { api: apiOf(() => true).api, path: null }))
     expect(seen).toBe(false)
     render(createElement(Probe, { api: undefined, path: '/a' }))
     expect(seen).toBe(false)
+  })
+
+  it('a state that cannot be read stays unknown: no location is claimed', async () => {
     const failing: Api = { uniworkState: async () => Promise.reject(new Error('gone')) }
-    render(createElement(Probe, { api: failing, path: '/a' }))
+    mount(createElement(Probe, { api: failing, path: '/a' }))
     await settle()
-    expect(seen).toBe(false)
+    expect(seen).toBeNull()
+  })
+
+  it('a file that gets its path is unknown until the answer is there', async () => {
+    const { api } = apiOf(() => true)
+    mount(createElement(Probe, { api, path: null }))
+    render(createElement(Probe, { api, path: '/a' }))
+    expect(seen).toBeNull()
+    await settle()
+    expect(seen).toBe(true)
   })
 
   it('a web frame is the UniWork document', () => {

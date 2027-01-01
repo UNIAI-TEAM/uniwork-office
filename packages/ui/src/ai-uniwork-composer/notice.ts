@@ -96,7 +96,7 @@ export interface UniworkBindingApi {
  * Is the open file a UniWork document (`null`: not answered yet). A web frame is one, although its
  * adapter answers otherwise (see `uniworkBoundForAi`). It is asked again for another `path` and on
  * every state ping, keeping the last answer meanwhile; a file with no path is not one, and neither
- * is a file that cannot be asked about.
+ * is a file with no way to ask. A read that fails leaves it unknown.
  */
 export function useUniworkBinding(
   api: UniworkBindingApi | null | undefined,
@@ -109,21 +109,22 @@ export function useUniworkBinding(
   apiRef.current = api
   useEffect(() => {
     if (!askable) {
-      setAnswer(false)
+      // forgotten: the next file is unknown until it has answered
+      setAnswer(null)
       return undefined
     }
     let live = true
     let latest = 0
     const ask = (): void => {
       const mine = ++latest
-      const take = (bound: boolean): void => {
+      const take = (bound: boolean | null): void => {
         if (live && mine === latest) setAnswer(bound)
       }
       void Promise.resolve()
         .then(() => apiRef.current?.uniworkState?.(path!))
         .then(
           (state) => take(state?.bound === true),
-          () => take(false),
+          () => take(null),
         )
     }
     ask()
