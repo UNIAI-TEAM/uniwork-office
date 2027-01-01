@@ -1,5 +1,5 @@
 /**
- * "Select region for AI" and "Selection only" in the PDF app
+ * "Select region for Mind" and "Selection only" in the PDF app
  * (genspark-ai/genoffice#3161): a dragged rectangle becomes the AI scope with
  * the text inside it; a region with no text (a scanned area, a drawing) gets a
  * picture of itself to send to a vision model.
@@ -63,7 +63,7 @@ test('a dragged region becomes the AI scope, as text or as a picture', async () 
   try {
     const editor = await waitForPageWithUrl(launched.app, '://pdf/')
     await expect(editor.locator('.pdf-page').first()).toBeVisible({ timeout: 30_000 })
-    const regionButton = editor.getByRole('button', { name: 'Select region for AI', exact: true })
+    const regionButton = editor.getByRole('button', { name: 'Select region for Mind', exact: true })
     const chip = editor.locator('.ai-scope-label')
 
     // the tool sits on the View tab beside the Hand Tool
@@ -179,7 +179,7 @@ test('a Selection only request on a picture region sends only that region, with 
     expect((await requests())[0]!.messages[0]!.text).toContain('"report.pdf", 2 pages')
 
     await editor.locator('.ribbon-tab', { hasText: /^View$/ }).click()
-    await editor.getByRole('button', { name: 'Select region for AI', exact: true }).click()
+    await editor.getByRole('button', { name: 'Select region for Mind', exact: true }).click()
     await dragRegion(editor, 1, [30, 40, 370, 260])
     await expect(editor.locator('.ai-scope-label')).toHaveText('Region on page 2 (picture)', {
       timeout: 15_000,
