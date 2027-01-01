@@ -125,18 +125,18 @@ export interface StylesPaneHandle {
  */
 export const StylesPane = forwardRef<StylesPaneHandle, Props>(function StylesPane(
   {
-  editor,
-  styles,
-  docDefaults,
-  docName,
-  docBytes,
-  fs,
-  canEdit,
-  pending,
-  onUpsert,
-  onNotice,
-  onClose,
-}: Props,
+    editor,
+    styles,
+    docDefaults,
+    docName,
+    docBytes,
+    fs,
+    canEdit,
+    pending,
+    onUpsert,
+    onNotice,
+    onClose,
+  }: Props,
   ref,
 ) {
   const { t } = useI18n()

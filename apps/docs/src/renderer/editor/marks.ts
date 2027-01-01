@@ -283,10 +283,24 @@ export const RefFieldMark = Mark.create({
   name: 'refField',
   addAttributes() {
     // instr: the original instruction with its switches (null = plain REF name \h); dirty: Word recomputes on open
-    return { name: { default: '' }, instr: { default: null }, dirty: { default: false }, locked: { default: false } }
+    return {
+      name: { default: '' },
+      instr: { default: null },
+      dirty: { default: false },
+      locked: { default: false },
+    }
   },
   parseHTML() {
-    return [{ tag: 'span[data-ref-field]', getAttrs: el => ({ name: el.getAttribute('data-ref-field') ?? '', instr: el.getAttribute('data-field-instr'), locked: el.getAttribute('data-field-locked') === 'true' }) }]
+    return [
+      {
+        tag: 'span[data-ref-field]',
+        getAttrs: (el) => ({
+          name: el.getAttribute('data-ref-field') ?? '',
+          instr: el.getAttribute('data-field-instr'),
+          locked: el.getAttribute('data-field-locked') === 'true',
+        }),
+      },
+    ]
   },
   renderHTML({ mark }) {
     return [
@@ -450,7 +464,10 @@ export const InstrFieldMark = Mark.create({
         // loses its instruction and saves as an empty w:instrText — which the
         // next parse turns into a protected passthrough, locking the whole
         // paragraph (genoffice#2099).
-        getAttrs: (el) => ({ instr: el.getAttribute('data-instr-field') ?? '', locked: el.getAttribute('data-field-locked') === 'true' }),
+        getAttrs: (el) => ({
+          instr: el.getAttribute('data-instr-field') ?? '',
+          locked: el.getAttribute('data-field-locked') === 'true',
+        }),
       },
     ]
   },

@@ -207,7 +207,8 @@ describe('collectDocTextFonts: only faces that draw text', () => {
   })
 
   it('an East Asian slot counts only when the document has East Asian text', async () => {
-    const ea = '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="ＭＳ ゴシック"/></w:rPr>'
+    const ea =
+      '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="ＭＳ ゴシック"/></w:rPr>'
     const latinOnly = await parseDocx(
       await buildDocx({ bodyXml: `<w:p><w:r>${ea}<w:t>Introduction</w:t></w:r></w:p>` }),
     )

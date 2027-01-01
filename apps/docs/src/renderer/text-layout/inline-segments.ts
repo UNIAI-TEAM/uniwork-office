@@ -521,7 +521,12 @@ export function inlineRunsOf(runs: readonly RunLike[]): { runs: InlineRun[]; byR
     const csFont = r.csFont && (r.cs || textHasComplexScript(r.text)) ? r.csFont : null
     const attrs =
       r.charScalePct ||
-      r.font || r.fontAscii || r.eastAsiaFont || r.rawRPr || csFont || r.eastAsiaLang
+      r.font ||
+      r.fontAscii ||
+      r.eastAsiaFont ||
+      r.rawRPr ||
+      csFont ||
+      r.eastAsiaLang
         ? {
             charScalePct: r.fitTextTwips || r.eaLayout ? null : r.charScalePct,
             charSpacingTwips: r.charSpacingTwips,
