@@ -39,8 +39,11 @@ export interface AskUniFeedbackApi {
 export interface AskUniAdapter {
   /** starts one streamed turn; events then arrive through onEvent */
   stream(req: AskUniAdapterRequest): Promise<AskUniStreamStart>
-  /** stops one of this host's own requests */
-  cancel(requestId: string): Promise<unknown> | undefined | void
+  /**
+   * Stops one of this host's own requests. `stop` is the person's Stop: the server ends the run
+   * too and the request still gets its terminal event; without it the request is only dropped.
+   */
+  cancel(requestId: string, stop?: boolean): Promise<unknown> | undefined | void
   /** one subscription for the hook's life; returns the unsubscribe */
   onEvent(cb: (ev: AskUniStreamEvent) => void): (() => void) | undefined | void
   /** the stored messages of a conversation */
@@ -97,7 +100,8 @@ export function createAskUniDocAdapter(
       }
       return bridge.askUniDocStream(doc)
     },
-    cancel: (requestId) => bridge.askUniDocStreamCancel({ requestId }),
+    cancel: (requestId, stop) =>
+      bridge.askUniDocStreamCancel({ requestId, ...(stop ? { stop } : {}) }),
     onEvent: (cb) => bridge.onAskUniDocStreamEvent(cb),
     loadMessages: (conversationId) => bridge.askUniDocMessages({ conversationId }),
     feedbackSet: (req) => bridge.askUniDocFeedbackSet(req),

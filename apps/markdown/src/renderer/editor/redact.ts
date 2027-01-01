@@ -231,3 +231,10 @@ export {
   sanitizeLabel,
   type PlaceholderIssue,
 } from '@genoffice/agent-core/redact-core'
+
+/** Every label in a file's source, spans the editor keeps as raw HTML included. */
+export function redactLabelsInSource(markdown: string): string[] {
+  return [...markdown.matchAll(/<span\b[^>]*\bdata-redaction\b[^>]*>/gi)].flatMap(
+    (span) => /\bdata-label\s*=\s*["']([^"']*)/i.exec(span[0])?.[1] ?? [],
+  )
+}

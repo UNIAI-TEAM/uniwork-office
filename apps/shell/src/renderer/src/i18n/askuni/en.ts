@@ -7,6 +7,8 @@ export const en = {
   askUniV2NewConversation: 'New chat',
   askUniV2History: 'Conversation history',
   askUniV2HistoryWith: 'Conversation history: {title}',
+  askUniV2SurfaceWeb: 'Web',
+  askUniV2SurfaceApp: 'App',
   askUniV2HistoryEmpty: 'No conversations yet',
   askUniV2HistoryFailed: "Couldn't load your conversations.",
   askUniV2RenameConversation: 'Rename conversation',

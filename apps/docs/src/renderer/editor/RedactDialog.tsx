@@ -1,10 +1,13 @@
+import { useState } from 'react'
 import { useI18n } from '../i18n/locale'
-import { useRedactLabelField } from '@genoffice/ui'
+import { defaultRedactLabel, useRedactLabelField } from '@genoffice/ui'
 import { useModalKeys } from '../components/modal-keys'
 
 interface Props {
-  /** the text the span covers, offered as a starting label */
-  seed: string
+  /** the name the selection is already hidden under, when it is hidden again */
+  storedLabel?: string | null
+  /** every name hidden content already has in the file */
+  usedLabels: readonly string[]
   onSubmit: (label: string) => void
   onCancel: () => void
 }
@@ -17,8 +20,9 @@ interface Props {
  * The words themselves stay in the document either way — withholding a span
  * marks the real text rather than replacing it, so cancelling loses nothing.
  */
-export function RedactDialog({ seed, onSubmit, onCancel }: Props) {
-  const { t } = useI18n()
+export function RedactDialog({ storedLabel, usedLabels, onSubmit, onCancel }: Props) {
+  const { t, lang } = useI18n()
+  const [seed] = useState(() => storedLabel || defaultRedactLabel(lang, usedLabels))
   const field = useRedactLabelField(seed, onSubmit, onCancel)
   const modalKeys = useModalKeys(onCancel)
 
@@ -45,9 +49,9 @@ export function RedactDialog({ seed, onSubmit, onCancel }: Props) {
           aria-label={t('redactDialogPlaceholder')}
           placeholder={t('redactDialogPlaceholder')}
           onChange={(e) => field.setValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Escape') field.onKeyDown(e)
-          }}
+          onCompositionStart={field.onCompositionStart}
+          onCompositionEnd={field.onCompositionEnd}
+          onKeyDown={field.onKeyDown}
         />
         <div className="modal-actions">
           <button type="button" onClick={onCancel}>

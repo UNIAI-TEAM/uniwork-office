@@ -70,6 +70,8 @@ export const he = {
   askUniV2GroupRooms: "חדרי צ'אט",
   askUniV2GroupTasks: 'משימות',
   askUniV2History: 'היסטוריית שיחות',
+  askUniV2SurfaceWeb: 'אינטרנט',
+  askUniV2SurfaceApp: 'אפליקציה',
   askUniV2HistoryEmpty: 'אין עדיין שיחות',
   askUniV2HistoryFailed: 'לא ניתן לטעון את השיחות שלך.',
   askUniV2HistoryWith: 'היסטוריית שיחות: {title}',

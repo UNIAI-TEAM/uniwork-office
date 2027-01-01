@@ -74,6 +74,8 @@ export const id = {
   askUniV2GroupRooms: 'Ruang chat',
   askUniV2GroupTasks: 'Tugas',
   askUniV2History: 'Riwayat percakapan',
+  askUniV2SurfaceWeb: 'Web',
+  askUniV2SurfaceApp: 'App',
   askUniV2HistoryEmpty: 'Belum ada percakapan',
   askUniV2HistoryFailed: 'Percakapan Anda tidak dapat dimuat.',
   askUniV2HistoryWith: 'Riwayat percakapan: {title}',

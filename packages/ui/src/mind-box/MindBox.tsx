@@ -79,6 +79,15 @@ export function MindPlusGlyph(): ReactElement {
   )
 }
 
+/** Lines and a plus: what is typed joins the queue. */
+export function MindQueueGlyph(): ReactElement {
+  return (
+    <Glyph name="queue">
+      <path d="M11 12H3M16 6H3M16 18H3M18 9v6M21 12h-6" />
+    </Glyph>
+  )
+}
+
 export interface MindSendProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Mind is answering: the same button stops it */
   stop?: boolean

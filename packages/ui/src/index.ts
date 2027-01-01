@@ -19,7 +19,13 @@ export {
 } from './skill-attachments'
 export { EditQueueView, type EditQueueActions } from './EditQueueView'
 export { AiQueueStrip } from './AiQueueStrip'
-export { useChatRunQueue, type ChatRunQueue, type QueuedChatMessage } from './chat-run-queue'
+export {
+  useChatRunQueue,
+  type ChatRunEnding,
+  type ChatQueueHold,
+  type ChatRunQueue,
+  type QueuedChatMessage,
+} from './chat-run-queue'
 export { AI_QUEUE_LABELS, type AiQueueStripLabels } from './strings-ai-queue'
 export { AI_SKILLS_LABELS, type AiSkillsLabels } from './strings-ai-skills'
 export {
@@ -233,6 +239,7 @@ export { setAiModelNeedHint, useAiModelNeedAction, useAiModelNeedHint } from './
 export { ProviderLogo } from './provider-logos'
 export { useRedactLabelField } from './use-redact-label'
 export type { RedactLabelField } from './use-redact-label'
+export { defaultRedactLabel } from './redact-default-label'
 export { type AiComposerProps } from './AiComposer'
 export {
   UNIWORK_ACK_STORAGE_KEY,
@@ -272,11 +279,13 @@ export type {
   AiModelPickerCloudStatus,
 } from './AiModelPicker'
 export * from './ask-uni'
+export * from './mind-document'
 export {
   askUniStrings as askUniUiStrings,
   askUniText,
   type AskUniStringKey,
 } from './strings-ask-uni'
+export { mindDocumentStrings, mindText, type MindStringKey } from './strings-mind-document'
 export { useScrollWindow } from './scroll-window'
 export { createImeEnterGuard, useImeEnterGuard, type ImeEnterGuard } from './ime-enter'
 

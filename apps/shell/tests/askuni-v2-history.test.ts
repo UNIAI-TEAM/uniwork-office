@@ -193,6 +193,22 @@ describe('Ask UNI v2 header and history', () => {
   })
 
   describe('history list', () => {
+    it('history row names the surface', async () => {
+      list.mockResolvedValue({
+        ok: true,
+        conversations: [
+          { ...CONVS[0]!, lastSurface: 'web' },
+          { ...CONVS[1]!, lastSurface: 'app' },
+          CONVS[2]!,
+        ],
+      })
+      await mount({}, 'vi')
+      await open()
+      const labels = rows().map(
+        (row) => row.querySelector('[data-history-surface]')?.textContent ?? null,
+      )
+      expect(labels).toEqual([viStrings.askUniV2SurfaceWeb, viStrings.askUniV2SurfaceApp, null])
+    })
     it('loads the workspace conversations from the server and stays closed until asked', async () => {
       await mount()
       expect(list).toHaveBeenCalledWith({ workspaceId: 'ws-1' })
