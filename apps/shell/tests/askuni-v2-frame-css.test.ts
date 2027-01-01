@@ -50,6 +50,16 @@ describe('Ask UNI v2 popovers use the scaled viewport lengths as lengths', () =>
   })
 })
 
+describe("the opening screen's buttons under the field", () => {
+  it('are all pills, the mode button too', () => {
+    const pills = /([^{}]*)\{\s*border: 1px solid var\(--border\);\s*border-radius: 999px;\s*\}/g
+    const selectors = [...strip(frame).matchAll(pills)].map((m) => m[1]).join()
+    for (const button of ['.askuni2-pill', '.askuni2-icon-btn', '.askuni-mode-trigger']) {
+      expect(selectors).toContain(`.is-opening .askuni2-composer-row ${button}`)
+    }
+  })
+})
+
 describe("the opening question in the web's title face", () => {
   it('draws it in Plus Jakarta Sans', () => {
     expect(rule(frame, '.askuni2-lede')).toContain("font-family: 'UniWork Display',")

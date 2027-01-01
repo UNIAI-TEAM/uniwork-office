@@ -651,6 +651,7 @@
 
 /* the web's Home box has pill buttons under the field; the dock's are quiet */
 .is-opening .askuni2-composer-row .askuni2-pill,
+.is-opening .askuni2-composer-row .askuni-mode-trigger,
 .is-opening .askuni2-composer-row .askuni2-icon-btn {
   border: 1px solid var(--border);
   border-radius: 999px;

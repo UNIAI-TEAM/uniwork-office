@@ -164,9 +164,14 @@ describe("the box's look is the web's", () => {
     )
   })
 
-  it("Send is round and painted Mind's blue, the same in every editor", () => {
+  it('the field grows with what it shows, so a long placeholder has no scroll arrows', () => {
+    expect(rule('.mind-box .mind-box-field')).toContain('field-sizing: content')
+  })
+
+  it("Send is the web's rounded square, round while it is a Stop, and painted Mind's blue", () => {
     const send = rule('.mind-box .mind-send')
-    expect(send).toContain('border-radius: 999px')
+    expect(send).toContain('border-radius: 8px')
+    expect(rule('.mind-box .mind-send.is-stop')).toContain('border-radius: 999px')
     expect(send).toContain('background: var(--mind-action)')
     expect(send).toContain('color: var(--mind-action-text)')
     expect(css).not.toContain('var(--accent')
