@@ -15,7 +15,12 @@ export {
   useUniworkDisclosureAck,
   type UniworkAckKey,
 } from './ack-store'
-export { createUniworkSendGate, useUniworkSendGate, type UniworkSendGate } from './send-gate'
+export {
+  createUniworkSendGate,
+  useUniworkSendGate,
+  type UniworkPermit,
+  type UniworkSendGate,
+} from './send-gate'
 export {
   UNIWORK_NOTICE_WAIT_MS,
   uniworkNotice,

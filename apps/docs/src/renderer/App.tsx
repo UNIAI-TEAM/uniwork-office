@@ -161,7 +161,6 @@ import {
 } from '@genoffice/docx-engine'
 import type {
   AiDocContent,
-  AiPresetPayload,
   AiSettings,
   MenuCommand,
   MergeDataSource,
@@ -1035,7 +1034,7 @@ export function App() {
   const [docLoading, setDocLoading] = useState(false)
   /** true until the pending-open / new-blank boot checks settle; the start screen stays hidden meanwhile */
   const bootPendingRef = useRef<Promise<
-    [OpenDocxResult, boolean, AiDocContent | null, AiPresetPayload | null]
+    [OpenDocxResult, boolean, AiDocContent | null, void]
   > | null>(null)
   const bootHandledRef = useRef(false)
   // A plain Save during startup belongs only to the initial named file.

@@ -35,7 +35,6 @@ vi.mock('@genoffice/agent-core', async (orig) =>
 import { App } from '../src/renderer/App'
 import { agentRuns } from '../../../packages/ui/tests/helpers/fake-agent-loop'
 import {
-  clockStep,
   held,
   heldQuestionScenarios,
   heldSettle,

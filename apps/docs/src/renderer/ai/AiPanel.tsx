@@ -321,6 +321,8 @@ interface AiPanelProps {
     displayText?: string
     /** a web host's job: it runs only while the panel is on UniWork AI (read when it would run) */
     uniworkOnly?: boolean
+    /** the start's question lets the panel open first */
+    delayMs?: number
   } | null
   /** App's line of handed-over questions; this panel only says when each is run */
   handed?: { current: HandedQuestions<NonNullable<AiPanelProps['preset']>> }

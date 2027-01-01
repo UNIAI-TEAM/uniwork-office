@@ -275,6 +275,7 @@ export {
   type UniworkDisclosureProps,
   type UniworkDisclosureShortProps,
   type UniworkDisclosureVariant,
+  type UniworkPermit,
   type UniworkSendGate,
 } from './ai-uniwork-composer'
 export {

@@ -83,7 +83,6 @@ export function useSkillAttachments(options: {
       clearNotice()
     }
     // A different document or a revoked host capability cannot inherit a draft skill selection.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.scopeKey, enabled])
 
   const toggle = (name: string) => {
