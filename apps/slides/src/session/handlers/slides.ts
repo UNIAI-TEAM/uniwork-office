@@ -5,6 +5,7 @@ import {
   animClassOf,
   animPresetOf,
   animTargets,
+  cNvPrIdsInXml,
   createBlankPptx,
   elementSpid,
   ensureBuiltinLayout,
@@ -120,32 +121,61 @@ function effectOfFile({ heldEffect, ...item }: SetAnimationsOp['items'][number])
   return heldEffect && item.effect === standIn(heldEffect) ? { ...item, effect: heldEffect } : item
 }
 
-/** The slide's click-a-shape effects as setAnimations items, so that a new list keeps them. */
-function triggeredItems(slide: Slide | undefined) {
-  if (!slide) return []
+/** An effect read from the file as a setAnimations item; null when what it names is gone. */
+function fileItem(slide: Slide) {
   const targets = animTargets(slide)
   const ref = (spid: number) => {
     const target = targets.get(spid)
-    if (!target) return null
-    const top = target.groups[0]
-    return top ? { id: `nv:${spid}`, groupId: top.id } : { id: target.el.id, groupId: undefined }
+    if (target) {
+      const top = target.groups[0]
+      return top ? { id: `nv:${spid}`, groupId: top.id } : { id: target.el.id, groupId: undefined }
+    }
+    // a member the model leaves out (a hidden one) is named through its group
+    const holder = slide.elements.find(
+      (el) => el.type === 'group' && cNvPrIdsInXml(el.anchor.originalXml).has(spid),
+    )
+    return holder ? { id: `nv:${spid}`, groupId: holder.id } : null
   }
-  return getSlideAnimations(slide).flatMap((a) => {
+  return (a: ReturnType<typeof getSlideAnimations>[number]) => {
     const { spid, triggerSpid, preset: _preset, mediaKind: _media, ...rest } = a
-    if (triggerSpid == null) return []
     const on = ref(spid)
-    const by = ref(triggerSpid)
-    if (!on || !by) return []
-    return [
-      {
-        ...rest,
-        sourceId: on.id,
-        ...(on.groupId ? { groupId: on.groupId } : {}),
-        triggerId: by.id,
-        ...(by.groupId ? { triggerGroupId: by.groupId } : {}),
-      },
-    ]
-  })
+    const by = triggerSpid == null ? null : ref(triggerSpid)
+    if (!on || (triggerSpid != null && !by)) return null
+    return {
+      ...rest,
+      sourceId: on.id,
+      ...(on.groupId ? { groupId: on.groupId } : {}),
+      ...(by ? { triggerId: by.id } : {}),
+      ...(by?.groupId ? { triggerGroupId: by.groupId } : {}),
+    }
+  }
+}
+
+/**
+ * The app's new list with the effects it has no row for: those on a member of a group go back
+ * where they were among the rows, and the click-a-shape effects follow, so that none is lost.
+ */
+function withUnlistedEffects(slide: Slide | undefined, listed: SetAnimationsOp['items']) {
+  const items = listed.map(effectOfFile)
+  if (!slide) return items
+  const toItem = fileItem(slide)
+  const topLevel = new Set(slide.elements.map(elementSpid))
+  const out: Array<(typeof items)[number] | NonNullable<ReturnType<typeof toItem>>> = [...items]
+  const triggered: typeof out = []
+  let rows = 0
+  let put = 0
+  for (const a of getSlideAnimations(slide)) {
+    const row = a.triggerSpid == null && topLevel.has(a.spid)
+    if (row) {
+      rows++
+      continue
+    }
+    const item = toItem(a)
+    if (!item) continue
+    if (a.triggerSpid != null) triggered.push(item)
+    else out.splice(Math.min(rows, items.length) + put++, 0, item)
+  }
+  return [...out, ...triggered]
 }
 
 export const slideHandlers = {
@@ -490,10 +520,7 @@ export const slideHandlers = {
         {
           op: 'setAnimations',
           target: { slide: op.slideIndex },
-          items: [
-            ...op.items.map(effectOfFile),
-            ...triggeredItems(session.opened.deck.slides[op.slideIndex]),
-          ],
+          items: withUnlistedEffects(session.opened.deck.slides[op.slideIndex], op.items),
         },
       ],
     })
