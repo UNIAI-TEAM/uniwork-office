@@ -2,7 +2,7 @@
 // know yet who is asking or whether the file is UniWork's. Each app mounts the component that owns
 // the preset (App, ExcelShell) with its real send path; what may happen to the question is the same.
 import { act } from 'react'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
 import { ack, clearUniworkAcks } from '@genoffice/ui'
 
@@ -71,6 +71,11 @@ export function heldWorld() {
       await heldSettle()
     },
     organization: (orgId: string) => push({ orgId }),
+    /** another account signs in, with no time passing */
+    switchAccount() {
+      status = { ...status, accountId: 'acct-2' }
+      act(() => statusListeners.forEach((handler) => handler(status)))
+    },
     signOut: () => push({ signedIn: false, accountId: null, orgId: null }),
     /** the person has confirmed in both organizations */
     confirm() {
@@ -225,4 +230,112 @@ export async function typeInto(input: HTMLTextAreaElement, text: string): Promis
     setter.call(input, text)
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
+}
+
+/** the window's clock moves by hand (fake timers); real ticks let bytes be read */
+export async function clockStep(ms = 0): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+    await new Promise((resolve) => setImmediate(resolve))
+  })
+}
+
+/** steps with no time passing until the window shows it */
+export async function untilShown(shown: () => boolean): Promise<void> {
+  for (let i = 0; i < 2000 && !shown(); i++) await clockStep()
+  expect(shown(), 'the window shows the document').toBe(true)
+}
+
+/** an answer the test gives when it says so */
+export function held<T>(): { promise: Promise<T>; give: (value: T) => void } {
+  let give!: (value: T) => void
+  const promise = new Promise<T>((resolve) => (give = resolve))
+  return { promise, give }
+}
+
+/** one editor as it boots, with the question the shell queued for its window */
+export interface StartingEditor {
+  /** consumeAiPreset answers */
+  answerStart(text: string): Promise<void>
+  /** the document the window was opened for arrives */
+  load(): Promise<void>
+  /** the window shows another document, B */
+  openOther(): Promise<void>
+  runs(): string[]
+  box(): string
+  unmount(): void
+}
+
+export function startQuestionScenarios(
+  mount: (world: ReturnType<typeof heldWorld>) => Promise<StartingEditor>,
+  /** false for an editor that takes the question the moment its document is there */
+  { waitsBeforeTaking = true }: { waitsBeforeTaking?: boolean } = {},
+): void {
+  const on = async (
+    scenario: (editor: StartingEditor, world: ReturnType<typeof heldWorld>) => Promise<void>,
+  ) => {
+    const world = heldWorld()
+    world.confirm()
+    await world.answer()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let editor: StartingEditor | null = null
+    try {
+      editor = await mount(world)
+      await scenario(editor, world)
+    } finally {
+      editor?.unmount()
+      vi.useRealTimers()
+      world.dispose()
+    }
+  }
+  const dropped = async (editor: StartingEditor) => {
+    await clockStep(1000)
+    expect(editor.runs(), 'nothing is sent').toEqual([])
+    expect(editor.box(), 'nothing is put in the box').toBe('')
+  }
+
+  it('the question of the start runs once, on the document the window was opened for', () =>
+    on(async (editor) => {
+      await editor.answerStart('start job')
+      await editor.load()
+      await clockStep(1000)
+      expect(editor.runs()).toEqual(['start job'])
+      expect(editor.box()).toBe('')
+    }))
+
+  it.runIf(waitsBeforeTaking)('is dropped when the file changes before it is taken', () =>
+    on(async (editor) => {
+      await editor.answerStart('start job')
+      await editor.load()
+      await clockStep(20)
+      await editor.openOther()
+      await dropped(editor)
+    }),
+  )
+
+  it.runIf(waitsBeforeTaking)('is dropped when another account signs in before it is taken', () =>
+    on(async (editor, world) => {
+      await editor.answerStart('start job')
+      await editor.load()
+      await clockStep(20)
+      world.switchAccount()
+      await dropped(editor)
+    }),
+  )
+
+  it('is dropped when the file changes while the window still loads', () =>
+    on(async (editor) => {
+      await editor.answerStart('start job')
+      await editor.openOther()
+      await editor.load()
+      await dropped(editor)
+    }))
+
+  it('is dropped when another account signs in while the window still loads', () =>
+    on(async (editor, world) => {
+      await editor.answerStart('start job')
+      world.switchAccount()
+      await editor.load()
+      await dropped(editor)
+    }))
 }

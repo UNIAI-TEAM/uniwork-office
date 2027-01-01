@@ -35,9 +35,13 @@ vi.mock('@genoffice/agent-core', async (orig) =>
 import { App } from '../src/renderer/App'
 import { agentRuns } from '../../../packages/ui/tests/helpers/fake-agent-loop'
 import {
+  clockStep,
+  held,
   heldQuestionScenarios,
   heldSettle,
+  startQuestionScenarios,
   typeInto,
+  untilShown,
 } from '../../../packages/ui/tests/helpers/held-question-journey'
 
 beforeAll(() => {
@@ -148,4 +152,64 @@ describe('a question handed over to Slides before the notice knows', () => {
       },
     }
   })
+})
+
+/** the window as the shell opens it: a deck to load and a question queued for it */
+async function starting(world: Parameters<Parameters<typeof startQuestionScenarios>[0]>[0]) {
+  const first = held<unknown>()
+  const question = held<unknown>()
+  let open: (result: unknown) => void
+  const api: Record<string, unknown> = {
+    consumePendingOpen: () => first.promise,
+    consumeAiPreset: () => question.promise,
+    isDirty: async () => false,
+    getRecentFiles: async () => [],
+    getAiSettings: async () => ({ provider: 'uniwork', providers: {} }),
+    beginHistoryBatch: async () => false,
+    getSections: async () => [],
+    getComments: async () => [],
+    getNotes: async () => '',
+    getAnimations: async () => [],
+    listFonts: async () => [],
+    uniworkState: world.uniworkState,
+    onOpened: (handler: typeof open) => {
+      open = handler
+      return () => {}
+    },
+  }
+  Object.assign(window, {
+    slidesApi: new Proxy(api, {
+      get: (known, name: string) =>
+        name === 'capabilities'
+          ? undefined
+          : (known[name] ?? (name.startsWith('on') ? () => () => {} : async () => null)),
+    }),
+  })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  await act(async () => root.render(createElement(App)))
+  const ready = () => !!container.querySelector('textarea.ai-input')
+  return {
+    answerStart: async (text: string) => {
+      await act(async () => question.give({ text, autoRun: true }))
+    },
+    load: async () => {
+      await act(async () => first.give(deck('C:/d/a.pptx')))
+      await untilShown(ready)
+    },
+    openOther: async () => {
+      await act(async () => open(deck('C:/d/b.pptx')))
+      await untilShown(ready)
+    },
+    runs: () => agentRuns,
+    box: () => container.querySelector<HTMLTextAreaElement>('textarea.ai-input')?.value ?? '',
+    unmount: () => {
+      act(() => root.unmount())
+      container.remove()
+    },
+  }
+}
+
+describe('the question Slides starts with', () => {
+  startQuestionScenarios(starting)
 })

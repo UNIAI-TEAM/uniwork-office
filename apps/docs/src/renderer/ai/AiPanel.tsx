@@ -324,6 +324,8 @@ interface AiPanelProps {
   } | null
   /** App's line of handed-over questions; this panel only says when each is run */
   handed?: { current: HandedQuestions<NonNullable<AiPanelProps['preset']>> }
+  /** false while the window still loads its document */
+  presetReady?: boolean
   /** false shows only the collapsed rail; the component stays mounted so panel state survives */
   open?: boolean
   /** the dock is hidden by the frame (Read Mode): it is not an active dialog, whatever `open` says */
@@ -387,6 +389,7 @@ export function AiPanel({
   numIdFallback,
   preset,
   handed,
+  presetReady,
   open = true,
   dockHidden = false,
   hideRail = false,
@@ -1123,6 +1126,8 @@ export function AiPanel({
     question: preset,
     store: handed,
     notice,
+    ready: presetReady,
+    delayMs: preset?.delayMs,
     take: (preset, { held, mayRun }) => {
       // a preset that does not run waits in the composer, word for word (below a draft if it was
       // held); the composer takes focus once the chat pane shows, unless a refusal moved it to the

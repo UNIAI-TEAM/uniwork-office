@@ -225,6 +225,8 @@ interface AiPanelProps {
   } | null
   /** App's line of handed-over questions; this panel only says when each is run */
   handed?: { current: HandedQuestions<NonNullable<AiPanelProps['preset']>> }
+  /** false while the window still loads its deck */
+  presetReady?: boolean
   /** false shows only the collapsed rail; the component stays mounted so panel state survives */
   open?: boolean
   /** the dock is hidden by the frame (slideshow / presenter view): it is not an active dialog, whatever `open` says */
@@ -327,6 +329,7 @@ export function AiPanel({
   settings,
   preset,
   handed,
+  presetReady,
   open = true,
   dockHidden = false,
   onExpand,
@@ -1516,6 +1519,8 @@ export function AiPanel({
     question: preset,
     store: handed,
     notice,
+    ready: presetReady,
+    delayMs: preset?.delayMs,
     take: (preset, { held, mayRun }) => {
       // Files from the start screen leave with the preset; the box keeps its own.
       const files = preset.attachments?.length ? preset.attachments : undefined

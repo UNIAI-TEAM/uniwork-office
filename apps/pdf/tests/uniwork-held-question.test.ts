@@ -9,9 +9,12 @@ import App from '../src/renderer/App'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 import { agentRuns } from '../../../packages/ui/tests/helpers/fake-agent-loop'
 import {
+  held,
   heldQuestionScenarios,
   heldSettle,
+  startQuestionScenarios,
   typeInto,
+  untilShown,
 } from '../../../packages/ui/tests/helpers/held-question-journey'
 
 vi.mock('@genoffice/agent-core', async (orig) =>
@@ -130,4 +133,70 @@ describe('a question handed over to PDF before the notice knows', () => {
       },
     }
   })
+})
+
+describe('the question PDF starts with', () => {
+  startQuestionScenarios(
+    async (world) => {
+      const pdf = await PDFDocument.create()
+      pdf.addPage([300, 300])
+      const bytes = await pdf.save()
+      const first = held<void>()
+      const question = held<unknown>()
+      let reload: (path: string) => void
+      const api: Record<string, unknown> = {
+        consumePending: async () => '/docs/a.pdf',
+        consumeAiPreset: () => question.promise,
+        readFileChunk: async (path: string, start: number, end: number) => {
+          if (path === '/docs/a.pdf') await first.promise
+          return { data: bytes.slice(start, end), fileSize: bytes.length }
+        },
+        getDefaultZoom: async () => 'width',
+        listStaticFormFills: async () => [],
+        listDigitalSignatures: async () => [],
+        listPageImages: async () => [],
+        provideSaveRequest: () => () => {},
+        getAiSettings: async () => ({ provider: 'uniwork', providers: {} }),
+        uniworkState: world.uniworkState,
+        onReloadRequest: (handler: typeof reload) => {
+          reload = handler
+          return () => {}
+        },
+      }
+      Object.assign(window, {
+        pdfApi: new Proxy(api, {
+          get: (known, name: string) =>
+            name === 'capabilities'
+              ? undefined
+              : (known[name] ?? (name.startsWith('on') ? () => () => {} : async () => undefined)),
+        }),
+      })
+      const container = document.body.appendChild(document.createElement('div'))
+      const root = createRoot(container)
+      await act(async () =>
+        root.render(createElement(LocaleProvider, { initial: 'en' }, createElement(App))),
+      )
+      const ready = () => !!container.querySelector('textarea.ai-input')
+      return {
+        answerStart: async (text) => {
+          await act(async () => question.give({ text, autoRun: true }))
+        },
+        load: async () => {
+          await act(async () => first.give())
+          await untilShown(ready)
+        },
+        openOther: async () => {
+          await act(async () => reload('/docs/b.pdf'))
+          await untilShown(ready)
+        },
+        runs: () => agentRuns,
+        box: () => container.querySelector<HTMLTextAreaElement>('textarea.ai-input')?.value ?? '',
+        unmount: () => {
+          act(() => root.unmount())
+          container.remove()
+        },
+      }
+    },
+    { waitsBeforeTaking: false },
+  )
 })

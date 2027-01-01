@@ -2026,9 +2026,9 @@ export default function App() {
         setStatus('empty')
         return
       }
-      await openPath(path)
-      const preset = await window.pdfApi.consumeAiPreset()
-      if (preset?.text) {
+      // asked before the open: a file or person that changes while it loads does not get it
+      void window.pdfApi.consumeAiPreset().then((preset) => {
+        if (!preset?.text) return
         setAiCollapsed(false)
         setAiPreset({
           text: preset.text,
@@ -2037,14 +2037,15 @@ export default function App() {
           ...(preset.displayText ? { displayText: preset.displayText } : {}),
           ...(platform() === 'web' ? { uniworkOnly: true } : {}),
         })
-      }
+      })
+      await openPath(path)
     })()
   }, [openPath, setAiPreset])
 
   useEffect(() => window.pdfApi.onReloadRequest?.((path) => void openPath(path)), [openPath])
 
-  // subscribed in the same commit as the boot read above, which consumes only after the open:
-  // a preset in between is never lost. The panel takes it once the document is ready
+  // subscribed in the same commit as the boot read above: a preset in between is never lost. The
+  // panel takes it once the document is ready
   useEffect(() => {
     return window.pdfApi.onAiPreset?.((preset) => {
       if (!preset?.text) return

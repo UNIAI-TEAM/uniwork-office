@@ -1561,8 +1561,12 @@ export function App() {
     displayText?: string
     /** a web host's job (`ai.start`): it runs only while the panel is on UniWork AI */
     uniworkOnly?: boolean
+    /** the panel opens first: taken after this long */
+    delayMs?: number
   }>()
   useHandedFor(aiHanded, { path: doc?.filePath, instance: doc ? aiPanelKey : undefined })
+  // false while the window still loads what it was opened for: no question is taken before that
+  const [booted, setBooted] = useState(false)
   // selection-scoped AI edit queue (anchors live as editor decorations)
   const [editQueue, setEditQueue] = useState<DocsEditQueueItem[]>([])
   const editQueueRef = useRef(editQueue)
@@ -3001,10 +3005,24 @@ export function App() {
       // Still consume the one-shot new-blank flag so it doesn't leak into the next open
       window.desktop.consumeNewBlankDoc(),
       window.desktop.consumeAiDocContent(),
-      window.desktop.consumeAiPreset(),
+      // into the line the moment it answers, so that a file or person that changes while the
+      // window still loads does not get it
+      window.desktop.consumeAiPreset().then((queued) => {
+        if (!queued?.text) return
+        setShowAi(true)
+        localStorage.setItem('aidocs.showAi', '1')
+        setAiPreset({
+          text: queued.text,
+          nonce: Date.now(),
+          autoRun: queued.autoRun !== false,
+          delayMs: 120,
+          ...(queued.displayText ? { displayText: queued.displayText } : {}),
+          ...(isWebFrame() ? { uniworkOnly: true } : {}),
+        })
+      }),
     ])
     void bootPendingRef.current
-      .then(async ([pending, , aiContent, aiPresetQueued]) => {
+      .then(async ([pending, , aiContent]) => {
         if (bootHandledRef.current) return
         bootHandledRef.current = true
         // A failed open (corrupt file etc.) falls back to a blank document —
@@ -3025,22 +3043,13 @@ export function App() {
           }
           await applyAiDocContentImpl(fileCtxRef.current, aiContent)
         }
-        if (aiPresetQueued?.text) {
-          setShowAi(true)
-          localStorage.setItem('aidocs.showAi', '1')
-          // Let the seeded outline settle before the panel auto-sends
-          await new Promise((resolve) => setTimeout(resolve, 120))
-          setAiPreset({
-            text: aiPresetQueued.text,
-            nonce: Date.now(),
-            autoRun: aiPresetQueued.autoRun !== false,
-            ...(aiPresetQueued.displayText ? { displayText: aiPresetQueued.displayText } : {}),
-            ...(isWebFrame() ? { uniworkOnly: true } : {}),
-          })
-        }
+        setBooted(true)
       })
       // Open failures also land on a blank document, or the tab stays at "Opening…" forever
       .catch(() => {
+        // what the window was opened for is not there: its question goes
+        setAiPreset(null)
+        setBooted(true)
         if (bootHandledRef.current) return
         bootHandledRef.current = true
         openingSave.current = null
@@ -9962,6 +9971,7 @@ export function App() {
               }
               preset={aiPreset}
               handed={aiHanded}
+              presetReady={booted}
               open={showAi}
               dockHidden={readMode}
               hideRail={!aiSidebarEnabled}
