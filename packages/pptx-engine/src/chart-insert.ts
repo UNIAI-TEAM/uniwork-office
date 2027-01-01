@@ -1142,7 +1142,11 @@ function addChartEx(
   const { archive } = opened
   const slide = opened.deck.slides[slideIndex]!
   let n = 1
-  while (archive.entries.has(`ppt/charts/chartEx${n}.xml`)) n++
+  // a style or colour part can outlive its chart's number: the three names are free together
+  while (
+    ['chartEx', 'styleEx', 'colorsEx'].some((p) => archive.entries.has(`ppt/charts/${p}${n}.xml`))
+  )
+    n++
   const chartPath = `ppt/charts/chartEx${n}.xml`
   const workbookRId = writeChartWorkbook(opened, chartPath, opts)
   appendRelationship(archive, chartPath, CHART_STYLE_REL_TYPE, `styleEx${n}.xml`)

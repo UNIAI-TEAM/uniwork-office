@@ -14,6 +14,7 @@ import {
 import { readDgmDataTree, type DgmDataNode, type DgmLayoutKey } from './dgm-model'
 import { attrOf, joinData, splitData } from './dgm-nodes'
 import { dgmDocId, readDgmPictures, R_NS } from './dgm-picture-fill'
+import { isReferencedPart } from './resource-cleanup'
 import { escapeXmlAttr } from './xml-utils'
 import { relsPathFor, resolveTarget, type PackageArchive } from './zip'
 
@@ -159,7 +160,9 @@ export function syncDgmPictureRels(
   const had = archive.readRels(dataPath)
   // every image the data part names: on a presentation point, or on a node's own shape
   const used = new Set(
-    [...(archive.readText(dataPath) ?? '').matchAll(/\br:embed="([^"]+)"/g)].map((m) => m[1]),
+    [...(archive.readText(dataPath) ?? '').matchAll(/\br:embed\s*=\s*(["'])(.*?)\1/g)].map(
+      (m) => m[2],
+    ),
   )
   const images = [...had.values()].filter((r) => r.type === IMAGE_REL && used.has(r.id))
   const xml = images
@@ -193,10 +196,6 @@ export function syncDgmPictureRels(
   for (const r of had.values()) {
     if (r.type !== IMAGE_REL || used.has(r.id) || r.targetMode === 'External') continue
     const media = resolveTarget(dataPath, r.target)
-    const file = media.split('/').pop()!
-    const named = [...archive.entries.keys()].some(
-      (path) => path.endsWith('.rels') && (archive.readText(path) ?? '').includes(`/${file}"`),
-    )
-    if (!named) archive.entries.delete(media)
+    if (!isReferencedPart(archive, media)) archive.entries.delete(media)
   }
 }

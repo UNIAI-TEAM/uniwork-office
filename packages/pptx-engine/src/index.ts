@@ -3137,9 +3137,6 @@ export function duplicateSlide(
   }
   // a diagram's parts are edited in place: the copy gets parts of its own
   cloneSlideDiagramParts(archive, newPath)
-  // charts and their embedded workbooks are edited in place too
-  cloneSlideChartParts(archive, newPath)
-
   // charts and their embedded workbooks are edited in place: the copy gets parts of its own
   cloneSlideChartParts(archive, newPath)
 
@@ -4230,8 +4227,9 @@ export function editChartElement(
   if (chartEl.descr !== 'aislides-chart') return false // only charts created by this app are editable
 
   const { archive } = opened
-  const chartPath = ensureOwnedChartPart(opened, slide, found)
-  if (!chartPath) return false
+  // read from the part as it stands; it is made this frame's own only once the edit is taken
+  const sourcePath = chartPartPath(opened, slide, found.xml)
+  if (!sourcePath) return false
 
   // Read existing chart data (used to fill unspecified fields)
   const existing = chartEl.chart
@@ -4286,7 +4284,7 @@ export function editChartElement(
     (!isCombo || filePlots)
       ? ('bar' as const)
       : undefined)
-  const current = chartDataRows(existing, bubbleSizeNames(opened, chartPath))
+  const current = chartDataRows(existing, bubbleSizeNames(opened, sourcePath))
   let categories = patch.categories ?? current.categories
   let series = patch.series ?? current.series
   // Per-point colors survive every rebuild (parsed <c:dPt> back-fill), with patch overrides on top
@@ -4387,8 +4385,13 @@ export function editChartElement(
 
   // A chart of the 2014 extension is rebuilt as one: its data, title and layout
   // can change; a change to or from a classic kind would need another part type
-  const chartex = /\/chartEx\d+\.xml$/.test(chartPath)
+  const chartex = isChartexFrame(opened, slide, found.xml)
   if (chartex !== isChartexKind(kind)) return false
+  // the model holds one series of most of these kinds: rebuilding would drop the others
+  if (chartex && countDrawnSeries(archive.readText(sourcePath) ?? '') > existing.series.length)
+    return false
+  const chartPath = ensureOwnedChartPart(opened, slide, found)
+  if (!chartPath) return false
   if (isChartexKind(kind)) {
     const source = { ...(title !== undefined ? { title } : {}), categories, series }
     const workbookRId = writeChartWorkbook(opened, chartPath, { kind, categories, series })
@@ -4650,6 +4653,18 @@ function chartPartPath(opened: OpenedPptx, slide: Slide, frameXml: string): stri
 }
 
 /** A chart reference: the tag up to the id, its quote, the id. */
+/** Whether the frame's chart is of the 2014 extension, by its relationship and not its file name. */
+function isChartexFrame(opened: OpenedPptx, slide: Slide, frameXml: string): boolean {
+  const rId = new RegExp(chartRefPattern('[^"\'<>]+')).exec(frameXml)?.[3]
+  return !!rId && !!opened.archive.readRels(slide.path).get(rId)?.type.endsWith('/chartEx')
+}
+
+/** The series of a ChartEx part that carry data of their own (a Pareto's line does not). */
+const countDrawnSeries = (xml: string): number =>
+  (xml.match(/<cx:series\b[^>]*>/g) ?? []).filter(
+    (tag) => !/\blayoutId\s*=\s*["']paretoLine["']/.test(tag),
+  ).length
+
 const chartRefPattern = (rid: string): string =>
   `(<(?:c|cx):chart\\b[^>]*\\br:id\\s*=\\s*)(["'])(${rid})\\2`
 
@@ -5893,13 +5908,23 @@ export function pasteElements(
   // A pasted diagram never shares a part with the diagram it was copied from: a part the
   // deck already had is copied, and the paste is related to the copy
   const diagramCopies = new Map<string, string>()
+  const claimedDiagrams = new Set<string>()
   const ownDiagramPart = (type: string, landed: string): string => {
     const kind = DGM_PART_KINDS.find((k) => DGM_REL_TYPES[k] === type)
-    if (!kind || !existing.has(landed)) return landed
-    const copy = diagramCopies.get(landed) ?? cloneDiagramPart(archive, landed, kind, 1) ?? landed
-    diagramCopies.set(landed, copy)
-    return copy
+    if (!kind) return landed
+    const known = diagramCopies.get(landed)
+    if (known) return known
+    // a part this paste brought in belongs to the first item that names it
+    const target =
+      existing.has(landed) || claimedDiagrams.has(landed)
+        ? (cloneDiagramPart(archive, landed, kind, 1) ?? landed)
+        : landed
+    claimedDiagrams.add(target)
+    diagramCopies.set(landed, target)
+    return target
   }
+  // The drawing id each data part names as it arrived, read before a paste rewrites it
+  const drawingRidOf = new Map<string, string | undefined>()
   // A pasted chart (and its embedded workbook/style parts) never shares a part with
   // an existing chart or another pasted item: editChartElement mutates it in place.
   const claimedCharts = new Set<string>()
@@ -5921,14 +5946,17 @@ export function pasteElements(
     const own = new Map<string, number>()
     // one item's diagram parts are its own: a second item copied from the same frame gets others
     diagramCopies.clear()
-    const dataParts: string[] = []
+    const dataParts: Array<{ path: string; drawingRid: string | undefined }> = []
     const renamed = new Map<string, string>()
     for (const rel of item.rels) {
       const imported = rel.external ? rel.target : (pathMap?.get(rel.target) ?? rel.target)
+      const isData = rel.type === DGM_REL_TYPES.data && !rel.external
+      if (isData && !drawingRidOf.has(imported))
+        drawingRidOf.set(imported, dgmDrawingRelId(archive.readText(imported) ?? ''))
       const landed = rel.external
         ? imported
         : ownChartPart(rel.type, ownDiagramPart(rel.type, imported))
-      if (rel.type === DGM_REL_TYPES.data) dataParts.push(landed)
+      if (isData) dataParts.push({ path: landed, drawingRid: drawingRidOf.get(imported) })
       const key = `${rel.type} ${landed}`
       let rid = byKey.get(key)
       if (!rid) {
@@ -5955,24 +5983,23 @@ export function pasteElements(
       xml = xml.replace(RID_ATTR_RE, (all, attr: string, q: string, old: string) =>
         renamed.has(old) ? `${attr}${q}${renamed.get(old)}${q}` : all,
       )
-      // the data part names its drawing by the slide's relationship id
-      for (const path of dataParts) {
-        const data = archive.readText(path)
-        const old = data ? dgmDrawingRelId(data) : undefined
-        const next = old ? renamed.get(old) : undefined
-        if (data && old && next) {
-          archive.entries.set(
-            path,
-            Buffer.from(
-              data.replace(
-                /(<dsp:dataModelExt\b[^>]*\brelId=")[^"]+(")/,
-                (_m, pre: string, post: string) => `${pre}${next}${post}`,
-              ),
-              'utf8',
-            ),
-          )
-        }
-      }
+    }
+    // the data part names its drawing by the slide's relationship id
+    for (const { path, drawingRid } of dataParts) {
+      const data = archive.readText(path)
+      if (!data || !drawingRid) continue
+      const rid = renamed.get(drawingRid) ?? drawingRid
+      if (dgmDrawingRelId(data) === rid) continue
+      archive.entries.set(
+        path,
+        Buffer.from(
+          data.replace(
+            /(<dsp:dataModelExt\b[^>]*\brelId\s*=\s*)(["'])[^"']*\2/,
+            (_m, pre: string, q: string) => `${pre}${q}${rid}${q}`,
+          ),
+          'utf8',
+        ),
+      )
     }
     xml = xml.replace(
       /(<p:cNvPr\s[^>]*\bid=["'])(\d+)(["'])/g,
@@ -6163,10 +6190,7 @@ export function ungroupElement(
   const children = slices.filter((s) => !isContainerProperty(s.name))
   // Unknown children (including AlternateContent) cannot be repositioned safely.
   if (children.length !== grp.children.length) return null
-  const attributes = /\s+([\w:.-]+)\s*=\s*(?:"[^"]*"|'[^']*')/g
-  const bindings = [...open.matchAll(attributes)].filter(
-    (m) => m[1] === 'xmlns' || m[1]!.startsWith('xmlns:'),
-  )
+  const groupFill = ownGroupFill(source)
 
   // Convert each child's coordinates into the slide coordinate system
   const liftedXmls: string[] = []
@@ -6190,17 +6214,10 @@ export function ungroupElement(
       flipH: flipH !== t.flipH,
       flipV: flipV !== t.flipV,
     }
-    let lifted = patchElementXfrm({ ...child, transform }, childXml)
-    if (bindings.length) {
-      const head = lifted.matchAll(MARKUP_TAG).next().value?.[0] ?? ''
-      const own = new Set([...head.matchAll(attributes)].map((m) => m[1]))
-      const missing = bindings
-        .filter((m) => !own.has(m[1]))
-        .map((m) => m[0])
-        .join('')
-      lifted = lifted.replace(/^<[\w:.-]+/, (tag) => tag + missing)
-    }
-    liftedXmls.push(lifted)
+    const lifted = memberPlacedAt(withGroupFill(childXml, groupFill), child, transform, (x) =>
+      patchElementXfrm({ ...child, transform }, x),
+    )
+    liftedXmls.push(withGroupNamespaces(lifted, source))
   }
 
   // Replace at the group's stacking position. Keep the untouched XML between
@@ -6499,10 +6516,20 @@ export function deleteGroupMember(
   if (!found) return false
   const { grp } = found
   let chain = found.chain
-  while (chain.length > 1 && (chain.at(-2) as GroupElement).children.length === 1) {
+  // a block the model does not hold is a member too: the group holding one is not emptied
+  const holdsMore = (path: SlideElement[]): boolean => {
+    const xml = path.length ? groupMemberXml(grp, path) : grp.anchor.originalXml
+    return xml != null && unheldGroupBlocks(xml).length > 0
+  }
+  while (
+    chain.length > 1 &&
+    (chain.at(-2) as GroupElement).children.length === 1 &&
+    !holdsMore(chain.slice(0, -1))
+  ) {
     chain = chain.slice(0, -1)
   }
-  if (chain.length === 1 && grp.children.length === 1) return deleteElement(opened, slide, grp.id)
+  if (chain.length === 1 && grp.children.length === 1 && !holdsMore([]))
+    return deleteElement(opened, slide, grp.id)
   const gone = chain.at(-1)!
   const parent = (chain.at(-2) ?? grp) as GroupElement
   const removedXml = groupMemberXml(grp, chain)
@@ -6533,6 +6560,20 @@ function loneMemberSlice(g: GroupElement, xml: string): GroupChildSlice | null {
   return unheldGroupBlocks(xml).length ? null : only!
 }
 
+const ATTRIBUTE_RE = /\s+([\w:.-]+)\s*=\s*(?:"[^"]*"|'[^']*')/g
+
+/** A member's bytes with the namespaces its group's tag declared, for when it leaves the group. */
+function withGroupNamespaces(xml: string, grpXml: string): string {
+  const open = grpXml.matchAll(MARKUP_TAG).next().value?.[0] ?? ''
+  const head = xml.matchAll(MARKUP_TAG).next().value?.[0] ?? ''
+  const own = new Set([...head.matchAll(ATTRIBUTE_RE)].map((m) => m[1]))
+  const missing = [...open.matchAll(ATTRIBUTE_RE)]
+    .filter((m) => (m[1] === 'xmlns' || m[1]!.startsWith('xmlns:')) && !own.has(m[1]))
+    .map((m) => m[0])
+    .join('')
+  return missing ? xml.replace(/^<[\w:.-]+/, (tag) => tag + missing) : xml
+}
+
 /** A member's bytes as it stands outside the group `g` it is the last member of. */
 function loneMemberLifted(
   g: GroupElement,
@@ -6543,11 +6584,11 @@ function loneMemberLifted(
   const transform = throughGroups(g.children[0]!.transform, [g])
   return {
     transform,
-    xml: memberPlacedAt(
-      withGroupFill(only.xml, ownGroupFill(xml)),
-      g.children[0]!,
-      transform,
-      (x) => writeOwnXfrm(x, transform),
+    xml: withGroupNamespaces(
+      memberPlacedAt(withGroupFill(only.xml, ownGroupFill(xml)), g.children[0]!, transform, (x) =>
+        writeOwnXfrm(x, transform),
+      ),
+      xml,
     ),
   }
 }
@@ -6820,15 +6861,21 @@ export function copyGroupMemberData(
   const { grp, chain, parent } = found
   const parentId = parent === grp ? ownCNvPrId(grp.anchor.originalXml) : parent.nvId
   const onSlide = groupMemberSlideTransform(grp, chain)
+  const placed = memberPlacedAt(
+    withGroupFill(xml, inheritedGroupFill(grp, chain)),
+    chain.at(-1)!,
+    onSlide,
+    (x) => writeOwnXfrm(x, onSlide),
+  )
+  // the namespaces of every group above, nearest first
+  const above = chain
+    .slice(0, -1)
+    .map((_, i) => groupMemberXml(grp, chain.slice(0, i + 1)) ?? '')
+    .reverse()
   const item = clipboardItemFor(
     opened,
     slide,
-    memberPlacedAt(
-      withGroupFill(xml, inheritedGroupFill(grp, chain)),
-      chain.at(-1)!,
-      onSlide,
-      (x) => writeOwnXfrm(x, onSlide),
-    ),
+    [...above, grp.anchor.originalXml].reduce(withGroupNamespaces, placed),
   )
   return parentId == null
     ? item

@@ -155,6 +155,12 @@ function packageRelationshipGraph(archive: PackageArchive): {
   return { outgoing, incoming }
 }
 
+/** Whether any relationship of the package leads to `target`, however it is spelled. */
+export function isReferencedPart(archive: PackageArchive, target: string): boolean {
+  const key = partNameKey(target)
+  return [...packageRelationshipGraph(archive).incoming.keys()].some((t) => partNameKey(t) === key)
+}
+
 /** Whether a relationship of some part other than `sourcePart` leads to `target`. */
 export function isReferencedByAnotherPart(
   archive: PackageArchive,
@@ -296,18 +302,21 @@ export function cleanupSupersededSlideResources(
   const previousValues = attributeValues(previousXml)
   const currentValues = attributeValues(currentXml)
   // a diagram's cached drawing is related to the slide but named by its data part: it
-  // leaves with the frame that named the data part
-  for (const [, , dataRid] of previousXml.matchAll(/\br:dm\s*=\s*(["'])(.*?)\1/g)) {
-    const rel = dataRid && !currentValues.has(dataRid) ? rels.get(dataRid) : undefined
-    const data =
-      rel && rel.targetMode !== 'External'
-        ? archive.readText(resolveTarget(slide.path, rel.target))
-        : null
-    const drawingRid = data
-      ? /<dsp:dataModelExt\b[^>]*\brelId\s*=\s*(["'])(.*?)\1/.exec(data)?.[2]
-      : undefined
-    if (drawingRid) previousValues.add(drawingRid)
-  }
+  // leaves with the last frame whose data part names it
+  const drawingRidsOf = (xml: string): string[] =>
+    [...xml.matchAll(/\br:dm\s*=\s*(["'])(.*?)\1/g)].flatMap(([, , dataRid]) => {
+      const rel = dataRid ? rels.get(dataRid) : undefined
+      const data =
+        rel && rel.targetMode !== 'External'
+          ? archive.readText(resolveTarget(slide.path, rel.target))
+          : null
+      const drawingRid = data
+        ? /<dsp:dataModelExt\b[^>]*\brelId\s*=\s*(["'])(.*?)\1/.exec(data)?.[2]
+        : undefined
+      return drawingRid ? [drawingRid] : []
+    })
+  for (const id of drawingRidsOf(previousXml)) previousValues.add(id)
+  for (const id of drawingRidsOf(currentXml)) currentValues.add(id)
   const liveSlideXml = new Map(
     opened.deck.slides.map((deckSlide) => [deckSlide.path, currentSlideXml(deckSlide)]),
   )
