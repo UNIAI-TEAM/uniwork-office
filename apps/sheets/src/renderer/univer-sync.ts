@@ -961,14 +961,27 @@ function isRtlFacadeSheet(sheet: {
   }
 }
 
+/** The facade scrolls whatever sheet is active, so a delayed scroll must ask whether it still is. */
+function isStillShown(sheet: { getSheetId?(): string }): boolean {
+  const runtime = wrapMeasureGate.runtime
+  if (!runtime || !sheet.getSheetId) return true
+  try {
+    const active = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
+    return active?.getSheetId() === sheet.getSheetId()
+  } catch {
+    return false
+  }
+}
+
 /**
  * scrollToCell for a jump that can come while the workbook is still opening. Univer creates the
  * part that scrolls only with the first render; before that the facade throws redi's "expect 1
  * dependency" error, so the scroll waits for that render. False when there is nothing to scroll:
- * the grid was taken down, or `current` says that the jump is out of date.
+ * the grid was taken down, another sheet or workbook is shown by now, or `current` says that the
+ * jump is out of date.
  */
 export async function scrollToCellWhenRendered(
-  sheet: { scrollToCell(row: number, column: number): unknown },
+  sheet: { scrollToCell(row: number, column: number): unknown; getSheetId?(): string },
   row: number,
   column: number,
   current: () => boolean = () => true,
@@ -983,11 +996,12 @@ export async function scrollToCellWhenRendered(
     }
   }
   if (scroll()) return true
+  const runtime = wrapMeasureGate.runtime
   await new Promise<void>((resolve) => {
     if (wrapMeasureGate.ready) setTimeout(resolve, 0)
     else wrapMeasureGate.deferred.push(resolve)
   })
-  return current() && scroll()
+  return current() && wrapMeasureGate.runtime === runtime && isStillShown(sheet) && scroll()
 }
 
 export async function revealCellBelowFreeze(
@@ -995,6 +1009,7 @@ export async function revealCellBelowFreeze(
     scrollToCell(row: number, column: number): unknown
     getVisibleRange(): IRange | null
     getSheet?(): { getConfig(): { rightToLeft?: BooleanNumber } }
+    getSheetId?(): string
   },
   row: number,
   column: number,
@@ -1056,7 +1071,8 @@ export async function revealCellBelowFreeze(
   if (!(await scrollToCellWhenRendered(sheet, scrollRow, scrollColumn, current))) return
   for (let attempt = 0; attempt < 4; attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 60))
-    if (generation !== revealGeneration) return // superseded by a newer reveal
+    // superseded by a newer reveal, or the user went to another sheet
+    if (generation !== revealGeneration || !isStillShown(sheet)) return
     let visible: IRange | null
     try {
       visible = sheet.getVisibleRange()

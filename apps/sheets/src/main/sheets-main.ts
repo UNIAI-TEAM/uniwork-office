@@ -1611,8 +1611,10 @@ const unsavedNewWorkbooks = new Map<string, { suggestSaveAs: string; tempDir: st
 export function sheetsSuggestedPathTaken(path: string): boolean {
   for (const pending of unsavedNewWorkbooks.values())
     if (pending.suggestSaveAs === path) return true
-  for (const tab of sheetsTabs.values())
+  for (const tab of sheetsTabs.values()) {
+    if (tab.swappingNew === path) return true
     for (const session of tab.sessions.values()) if (session.suggestSaveAs === path) return true
+  }
   return readUnsavedNewIndex().includes(path)
 }
 
@@ -3863,38 +3865,43 @@ export function registerSheetsIpc(): void {
     const quietUnsavedNew = targetPath === session.path && session.unsavedNew === true
     if (quietUnsavedNew && session.suggestSaveAs !== undefined)
       entry.swappingNew = session.suggestSaveAs
-    entry.sessions.delete(request.sessionId)
-    await cleanupSessionResources({
-      tempRoot: app.getPath('temp'),
-      snapshotPath: session.snapshotPath,
-      // A CSV in-place save keeps saving into the temp copy, and a quiet save of
-      // an unsaved new workbook just wrote its backing file — the directory
-      // must survive the session swap.
-      importTempDir: csvInPlace || quietUnsavedNew ? undefined : session.importTempDir,
-      closeSidecar: () => client.close(request.sessionId),
-    })
-    const file = await openWorkbookSession(client, targetPath, entry.sessions, {
-      ...(csvInPlace
-        ? {
-            csvImport: true,
-            csvSourcePath: session.csvSourcePath,
-            importTempDir: session.importTempDir,
-          }
-        : quietUnsavedNew
+    let file: WorkbookFile | null
+    try {
+      entry.sessions.delete(request.sessionId)
+      await cleanupSessionResources({
+        tempRoot: app.getPath('temp'),
+        snapshotPath: session.snapshotPath,
+        // A CSV in-place save keeps saving into the temp copy, and a quiet save of
+        // an unsaved new workbook just wrote its backing file — the directory
+        // must survive the session swap.
+        importTempDir: csvInPlace || quietUnsavedNew ? undefined : session.importTempDir,
+        closeSidecar: () => client.close(request.sessionId),
+      })
+      file = await openWorkbookSession(client, targetPath, entry.sessions, {
+        ...(csvInPlace
           ? {
-              suggestSaveAs: session.suggestSaveAs,
+              csvImport: true,
+              csvSourcePath: session.csvSourcePath,
               importTempDir: session.importTempDir,
-              unsavedNew: true,
-              unsavedWork: true,
             }
-          : {}),
-      ...(session.password === undefined ? {} : { password: session.password }),
-    })
+          : quietUnsavedNew
+            ? {
+                suggestSaveAs: session.suggestSaveAs,
+                importTempDir: session.importTempDir,
+                unsavedNew: true,
+                unsavedWork: true,
+              }
+            : {}),
+        ...(session.password === undefined ? {} : { password: session.password }),
+      })
+    } finally {
+      // the new session holds the name again; after a failed swap a copy stays and is offered
+      delete entry.swappingNew
+    }
     // G5-04g: the save gate above already refused a locked target, so this is
     // unreachable in practice; a null here means the session could not be
     // swapped over the bytes we just wrote.
     if (file === null) throw new Error('the saved workbook could not be reopened')
-    delete entry.swappingNew
     if (entry.displayedSessionId === request.sessionId) entry.displayedSessionId = file.sessionId
     // the swap retargets the tab: a Save As renames the file the picker
     // matches links against

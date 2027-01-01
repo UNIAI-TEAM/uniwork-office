@@ -128,6 +128,7 @@ import {
   pendingUnsavedNewRecoveries,
   queueWorkbookForView,
   requestSheetsClose,
+  sheetsSuggestedPathTaken,
 } from '../src/main/sheets-main'
 import { recoveryEpochEntries } from '../src/main/recovery-policy'
 import { IPC_CHANNELS } from '../src/shared/ipc-channels'
@@ -292,6 +293,23 @@ describe("Don't Save on a new workbook", () => {
     keepSheetsWork([event.sender.id])
     appQuits()
     expect(copies()).toHaveLength(1)
+  })
+
+  it('keeps its name for itself while the first quiet save swaps the workbook', async () => {
+    const event = await newWorkbook()
+    const taken: boolean[] = []
+    hooks.duringOpen = () => void taken.push(sheetsSuggestedPathTaken(join(dir, 'Book1.xlsx')))
+    await autoSave(event)
+    expect(taken).toEqual([true])
+  })
+
+  it('lets go of the name when that swap fails', async () => {
+    const event = await newWorkbook()
+    hooks.duringOpen = () => {
+      throw new Error('engine gone')
+    }
+    await expect(autoSave(event)).rejects.toThrow('engine gone')
+    expect(sheetsSuggestedPathTaken(join(dir, 'Book1.xlsx'))).toBe(false)
   })
 
   it('leaves no copy, old or new, when a quiet save was swapping the workbook', async () => {

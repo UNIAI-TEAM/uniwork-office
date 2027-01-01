@@ -133,6 +133,7 @@ describe('revealCellBelowFreeze before the first render', () => {
   afterEach(() => {
     wrapMeasureGate.ready = false
     wrapMeasureGate.deferred.length = 0
+    wrapMeasureGate.runtime = null
   })
 
   it('waits for the render and then scrolls', async () => {
@@ -150,6 +151,21 @@ describe('revealCellBelowFreeze before the first render', () => {
     firstRender()
     await Promise.all(jumps)
     expect(sheet.calls).toEqual([[9, 0]])
+  })
+
+  it('does not scroll the sheet that is shown by then', async () => {
+    let active = 'a'
+    wrapMeasureGate.runtime = {
+      univerAPI: {
+        getActiveWorkbook: () => ({ getActiveSheet: () => ({ getSheetId: () => active }) }),
+      },
+    } as never
+    const sheet = { ...openingSheet(), getSheetId: () => 'a' }
+    const jump = revealCellBelowFreeze(sheet, 10, 0)
+    active = 'b'
+    firstRender()
+    await jump
+    expect(sheet.calls).toEqual([])
   })
 
   it('gives up quietly on a grid that was taken down', async () => {
