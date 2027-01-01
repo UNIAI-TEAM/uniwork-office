@@ -375,6 +375,8 @@ describe('askUniStream: events', () => {
 describe('askUniStream: errors before the first event', () => {
   it.each([
     [402, 'ai_quota_exceeded', 'quota'],
+    [403, 'quota_exceeded', 'quota'],
+    [403, 'forbidden', 'forbidden'],
     [503, 'ai_disabled', 'disabled'],
     [403, 'ai_context_forbidden', 'forbidden'],
     [403, 'ai_tool_not_allowed', 'tool_not_allowed'],

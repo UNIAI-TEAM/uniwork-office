@@ -62,6 +62,7 @@ const SERVER_CODES: Record<string, AskUniV2ErrorCode> = {
   ai_refused: 'refused',
   ai_tool_not_allowed: 'tool_not_allowed',
   ai_quota_exceeded: 'quota',
+  quota_exceeded: 'quota',
   ai_rate_limited: 'rate_limited',
   ai_disabled: 'disabled',
   ai_context_forbidden: 'forbidden',
