@@ -1,5 +1,6 @@
 import { Extension, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
+import type { Node as PmNode } from '@tiptap/pm/model'
 import { AttrStep, type Step } from '@tiptap/pm/transform'
 
 import { PERM_REGIONS_LOAD } from './perm-regions'
@@ -23,6 +24,9 @@ export interface AiScopeRange {
   exact?: boolean
   /** the user removed or replaced it during the run: nothing may be read or changed any more */
   lost?: boolean
+  /** letters and objects it held when it was set, and how many the user has not removed since */
+  size?: number
+  left?: number
 }
 
 export interface AiScopeGuardStorage {
@@ -73,9 +77,19 @@ export function aiScopeAllows(tr: Transaction, range: AiScopeRange): boolean {
   return true
 }
 
+/** letters and objects (pictures, breaks) between two positions; paragraph boundaries do not count */
+const contentSize = (doc: PmNode, from: number, to: number): number =>
+  from < to ? doc.textBetween(from, to, '', '\ufffc').length : 0
+
+/** a range with its content counted, so that later removals can be told from what was selected */
+function counted(doc: PmNode, range: AiScopeRange): AiScopeRange {
+  const size = contentSize(doc, range.from, range.to)
+  return { ...range, size, left: size }
+}
+
 /**
- * Where a selection is after a change; null when it is gone: a larger replacement swallowed it, the
- * user deleted or typed over most of it, or the document was loaded again. An edit the AI makes
+ * Where a selection is after a change; null when it is gone: the document was loaded again, or the
+ * user removed more than half of what was selected, at once or bit by bit. An edit the AI makes
  * inside its own scope (`byAi`) may replace all of it, and what it adds at an edge belongs to it;
  * what the user adds at an edge does not.
  */
@@ -83,18 +97,25 @@ function carry(range: AiScopeRange, tr: Transaction, byAi: boolean): AiScopeRang
   if (!tr.docChanged) return range
   if (tr.getMeta(PERM_REGIONS_LOAD)) return null
   let { from, to } = range
+  const size = range.size ?? contentSize(tr.before, from, to)
+  let left = range.left ?? size
   let gone = false
-  for (const map of tr.mapping.maps) {
+  tr.mapping.maps.forEach((map, i) => {
     map.forEach((start, end) => {
-      const cut = Math.min(end, to) - Math.max(start, from)
-      if (cut <= 0) return
-      if (byAi ? start <= from && end >= to && (start < from || end > to) : cut * 2 > to - from)
-        gone = true
+      if (byAi) {
+        if (start <= from && end >= to && (start < from || end > to)) gone = true
+        return
+      }
+      left -= contentSize(tr.docs[i]!, Math.max(start, from), Math.min(end, to))
+      // nothing was in it: whatever comes in is not what was selected
+      if (size === 0 && start < to && end > from) gone = true
     })
     from = map.map(from, byAi ? -1 : 1)
     to = Math.max(from, map.map(to, byAi ? 1 : -1))
-  }
-  return gone ? null : { ...range, from, to }
+  })
+  if (gone || (!byAi && left * 2 < size)) return null
+  const next = { ...range, from, to, size, left }
+  return byAi ? counted(tr.doc, next) : next
 }
 
 export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorage>({
@@ -137,7 +158,7 @@ export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorag
 export function setAiScope(editor: Editor, range: AiScopeRange): void {
   const storage = editor.storage.aiScopeGuard
   if (!storage) return
-  storage.range = { ...range }
+  storage.range = counted(editor.state.doc, range)
   storage.enforcing = false
 }
 
@@ -170,7 +191,7 @@ export function keepAiScope(editor: Editor, range: AiScopeRange): string | null 
   const kept = editor.storage.aiScopeGuard?.kept
   if (!kept) return null
   const id = `s${++nextKept}`
-  kept.set(id, { ...range })
+  kept.set(id, counted(editor.state.doc, range))
   if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value!)
   return id
 }

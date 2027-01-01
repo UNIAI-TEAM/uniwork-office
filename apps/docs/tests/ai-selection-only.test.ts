@@ -98,7 +98,7 @@ const NUM_IDS = { bullet: null, ordered: null }
 const textOf = (m: AgentMessage | undefined): string => (m && 'text' in m ? m.text : '')
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
-function skillFor(editor: Editor, selectionOnly: () => boolean) {
+function skillFor(editor: Editor, selectionOnly: () => boolean | { from: number; to: number }) {
   return createDocsSkill(
     () => editor,
     () => NUM_IDS,
@@ -313,6 +313,62 @@ describe('the limit after the document changes under a run', () => {
     }
   })
 
+  it.each(['', 'A', 'OK', 'One', 'Engineer'])(
+    'is over once the whole paragraph "%s" was replaced, however it was done',
+    async (words) => {
+      type Change = (editor: Editor, at: number) => void
+      const typed = 'Private words'
+      const ways: Change[] = [
+        (editor, at) =>
+          editor.view.dispatch(editor.state.tr.insertText(typed, at, at + words.length)),
+        (editor, at) => {
+          if (words) editor.view.dispatch(editor.state.tr.delete(at, at + words.length))
+          editor.view.dispatch(editor.state.tr.insertText(typed, at))
+        },
+        // letter by letter, with the new words already in the middle
+        (editor, at) => {
+          const half = Math.floor(words.length / 2)
+          editor.view.dispatch(editor.state.tr.insertText(typed, at + half))
+          for (let i = 0; i < half; i++) editor.view.dispatch(editor.state.tr.delete(at, at + 1))
+          for (let i = half; i < words.length; i++) {
+            const end = at + typed.length
+            editor.view.dispatch(editor.state.tr.delete(end, end + 1))
+          }
+        },
+      ]
+      for (const change of ways) {
+        const editor = createEditor([
+          para('Before'),
+          words ? para(words) : { type: 'docParagraph', attrs: { docxIndex: null } },
+          para('After'),
+        ])
+        const at = editor.state.doc.child(0).nodeSize + 1
+        const range = { from: at - 1, to: at + words.length + 1 }
+        const id = keepAiScope(editor, range)!
+        const skill = skillFor(editor, () => range)
+        skill.buildContext?.()
+        change(editor, at)
+        expect(editor.state.doc.child(1).textContent).toBe(typed)
+        for (const c of [read(1), call('get_document_context')]) {
+          const exec = await skill.executeTool(c)
+          expect(exec.isError).toBe(true)
+          expect(exec.output).not.toContain('Private')
+        }
+        expect(keptAiScope(editor, id)).toBeNull()
+      }
+    },
+  )
+
+  it('goes on after a small correction inside it', async () => {
+    const editor = createEditor(CV())
+    selectBlock(editor, 2)
+    const skill = skillFor(editor, () => true)
+    skill.buildContext?.()
+    const at = aiScopeRange(editor)!.from + 1
+    editor.view.dispatch(editor.state.tr.insertText('An engineer', at, at + 8))
+    expect((await skill.executeTool(read(2))).output).toContain('An engineer with ten years')
+  })
+
   it('leaves out what the user types next to the selected words', async () => {
     const editor = createEditor(CV())
     editor.commands.setTextSelection({ from: 1, to: 5 })
@@ -395,7 +451,7 @@ describe('a kept selection', () => {
     const editor = createEditor(CV())
     const id = keepAiScope(editor, { from: 12, to: 16 })!
     editor.view.dispatch(editor.state.tr.insertText('Dr ', 1))
-    expect(keptAiScope(editor, id)).toEqual({ from: 15, to: 19 })
+    expect(keptAiScope(editor, id)).toMatchObject({ from: 15, to: 19 })
     editor.view.dispatch(editor.state.tr.delete(14, 20))
     expect(keptAiScope(editor, id)).toBeNull()
   })
@@ -405,7 +461,7 @@ describe('a kept selection', () => {
     const id = keepAiScope(editor, { from: 1, to: 9 })!
     setAiScope(editor, { from: 1, to: 9 })
     writeInAiScope(editor, () => editor.view.dispatch(editor.state.tr.insertText('John Roe', 1, 9)))
-    expect(keptAiScope(editor, id)).toEqual({ from: 1, to: 9 })
+    expect(keptAiScope(editor, id)).toMatchObject({ from: 1, to: 9 })
     editor.view.dispatch(editor.state.tr.insertText('Someone', 1, 9))
     expect(keptAiScope(editor, id)).toBeNull()
   })
