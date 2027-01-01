@@ -1034,7 +1034,16 @@ export function AiPanel({
 
   // Collapsed: rail is owned by App; keep this instance mounted for chat state
   // but skip building the heavy panel tree on every App re-render.
-  if (!open) return null
+  // a collapsed panel has no box in the page: it says that it holds something unsent (never what),
+  // so the shell does not put the tab to sleep over it
+  if (!open) {
+    const held =
+      prompt.trim() !== '' ||
+      msgQueue.queued.length > 0 ||
+      skillAttachments.selected.length > 0 ||
+      askUni.holds
+    return held ? <span data-ai-held="" hidden /> : null
+  }
 
   const liveText = panelLiveAnnouncement
   return (

@@ -463,4 +463,40 @@ describe('slides panel send entry while UniWork AI cannot send', () => {
     expect(container!.querySelector('.ai-msg-user')).toBeNull()
     expect(container!.querySelector('.ai-attachments') !== null).toBe(false)
   })
+
+  it('a collapsed panel still says that it holds a draft or a queue, never the words', async () => {
+    const panel = await mountThenPreset({ offered: true, acked: true })
+    // what the shell reads before it puts a tab to sleep
+    const holds = () =>
+      container!.querySelector('[data-ai-held], .ai-queue-strip, .ai-attachments') !== null ||
+      Array.from(container!.querySelectorAll('textarea')).some((el) => el.value.trim() !== '')
+    const type = (text: string) => {
+      const box = container!.querySelector<HTMLTextAreaElement>('textarea[data-slides-ai-input]')!
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      act(() => {
+        setter.call(box, text)
+        box.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+
+    type('unsent words')
+    await panel.firePreset(1, false)
+    expect(holds()).toBe(true)
+    expect(container!.querySelector('[data-ai-held]')?.textContent ?? '').not.toContain('unsent')
+
+    await panel.firePreset(1, true)
+    enqueueInComposer(container!, 'queued follow-up')
+    await panel.firePreset(1, false)
+    expect(holds()).toBe(true)
+
+    await panel.firePreset(1, true)
+    type('')
+    act(() => harness.finishRun?.())
+    await flush()
+    await flush()
+    act(() => harness.finishRun?.())
+    await flush()
+    await panel.firePreset(1, false)
+    expect(container!.querySelector('[data-ai-held]')).toBeNull()
+  })
 })

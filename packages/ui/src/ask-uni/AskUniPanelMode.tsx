@@ -39,6 +39,8 @@ export interface AskUniMode {
   opened: boolean
   /** the conversation, draft and running turn: owned here so a collapsed dock does not drop them */
   session: AskUniSession
+  /** words are typed in the Ask Mind box and not sent */
+  holds: boolean
 }
 
 /** what the session talks to while there is no editor bridge (nothing is offered then) */
@@ -144,6 +146,7 @@ export function useAskUniMode(lang: Lang, bindingKey?: string | null): AskUniMod
     setStatus,
     opened: opened && offered,
     session,
+    holds: session.value.trim() !== '',
   }
 }
 

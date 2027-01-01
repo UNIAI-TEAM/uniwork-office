@@ -2174,9 +2174,18 @@ export function AiPanel({
 
   // collapsed: rail only — after all hooks, so the instance and its state survive
   if (!open) {
+    // a collapsed panel has no box in the page: it says that it holds something unsent (never what),
+    // so the shell does not put the tab to sleep over it
+    const held =
+      input.trim() !== '' ||
+      attachments.length > 0 ||
+      msgQueue.queued.length > 0 ||
+      skillAttachments.selected.length > 0 ||
+      askUni.holds
     return (
       <button
         className="ai-rail"
+        data-ai-held={held ? '' : undefined}
         data-tip={t('appAiRailExpand')}
         aria-label={t('appAiRailExpand')}
         onClick={onExpand}

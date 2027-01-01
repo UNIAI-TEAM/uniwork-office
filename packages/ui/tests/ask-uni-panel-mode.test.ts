@@ -63,7 +63,9 @@ function Panel(props: PanelProps) {
       })
     } else mode.leave()
   }, [props.preset])
-  if (props.open === false) return h('button', { className: 'ai-rail' }, 'rail')
+  if (props.open === false) {
+    return h('button', { className: 'ai-rail', 'data-holds': String(mode.holds) }, 'rail')
+  }
   return h(
     'aside',
     null,
@@ -295,6 +297,8 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
         box.dispatchEvent(new Event('input', { bubbles: true }))
       })
       await mount({ open: false })
+      // the collapsed panel can say that words are waiting, so the tab is not put to sleep
+      expect(host.querySelector('.ai-rail')?.getAttribute('data-holds')).toBe('true')
       await mount({ open: true })
       expect(host.querySelector('.askuni-doc-empty')).toBeNull()
       expect(host.textContent).toContain('Dana owns it.')

@@ -492,10 +492,20 @@ export function AiChatPanel({
   })
 
   if (!isOpen) {
+    // a collapsed panel has no box in the page: it says that it holds something unsent (never what),
+    // so the shell does not put the tab to sleep over it
+    const held =
+      prompt.trim() !== '' ||
+      attachments.length > 0 ||
+      msgQueue.queued.length > 0 ||
+      skillAttachments.selected.length > 0 ||
+      askUni.holds
+        ? ''
+        : undefined
     // the sidebar setting is off: nothing to show until an explicit AI action opens the panel
-    if (hideRail) return <></>
+    if (hideRail) return held === '' ? <span data-ai-held="" hidden /> : <></>
     return (
-      <aside className="copilot collapsed">
+      <aside className="copilot collapsed" data-ai-held={held}>
         <button
           className="expand-copilot"
           onClick={onExpand}

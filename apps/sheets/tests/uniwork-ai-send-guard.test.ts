@@ -532,6 +532,75 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(onPromptChange).toHaveBeenCalledWith('')
   })
 
+  it('a collapsed panel says that it holds a draft or a file, never the words', async () => {
+    vi.stubGlobal(
+      'desktopApi',
+      new Proxy(
+        {},
+        {
+          get: (_t, prop: string) =>
+            /^on[A-Z]/.test(prop) ? () => () => {} : () => Promise.resolve(undefined),
+        },
+      ),
+    )
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    const render = (prompt: string, files: string[], hideRail = false) =>
+      act(() =>
+        root!.render(
+          createElement(
+            LocaleProvider,
+            { initial: 'en', children: null },
+            createElement(AiChatPanel, {
+              isOpen: false,
+              hideRail,
+              hasContent: true,
+              chat: [],
+              attachments: files.map((name) => ({
+                path: `/tmp/${name}`,
+                name,
+                ext: 'txt',
+                sizeBytes: 4,
+              })),
+              attachNotice: null,
+              onPickAttachments: () => {},
+              onAddAttachmentPaths: () => {},
+              onAddPastedImage: () => {},
+              onRemoveAttachment: () => {},
+              prompt,
+              preview: null,
+              aiBusy: false,
+              onPromptChange: () => {},
+              onSend: () => {},
+              onStop: () => {},
+              onNewChat: () => {},
+              onUndo: () => {},
+              scopeRange: null,
+              scopeColumns: null,
+              scopeLocked: false,
+              onScopeDismiss: () => {},
+              onCitation: () => {},
+              onExpand: () => {},
+              onCollapse: () => {},
+            }),
+          ),
+        ),
+      )
+    const held = () => container!.querySelector('[data-ai-held]')
+
+    render('', [])
+    await flush()
+    expect(held()).toBeNull()
+    render('unsent words', [])
+    expect(held()).not.toBeNull()
+    expect(container.innerHTML).not.toContain('unsent')
+    render('', ['notes.txt'])
+    expect(held()).not.toBeNull()
+    render('unsent words', [], true)
+    expect(held()).not.toBeNull()
+  })
+
   it('App.tsx handleSend reads no need hint: without UniWork AI the fixed planner answers (App.tsx cannot be mounted in jsdom)', () => {
     const app = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/App.tsx'),

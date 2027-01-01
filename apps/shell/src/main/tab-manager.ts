@@ -1527,7 +1527,7 @@ async function idleEditorView(wc: WebContents): Promise<boolean> {
     const idle: unknown = await wc.executeJavaScriptInIsolatedWorld(1001, [
       {
         code: `document.readyState === 'complete' &&
-        !document.querySelector('dialog[open], [role="dialog"], .ai-msg, .ai-queue-strip, .ai-skill-chip, .ai-attachments') &&
+        !document.querySelector('dialog[open], [role="dialog"], .ai-msg, .ai-queue-strip, .ai-skill-chip, .ai-attachments, [data-ai-held]') &&
         !Array.from(document.querySelectorAll('textarea')).some(el => el.value.trim()) &&
         !Array.from(document.querySelectorAll('input:not([type]), input[type="text"], input[type="search"]')).some(el => el.value !== el.defaultValue)`,
       },
