@@ -3767,7 +3767,11 @@ export const revisionAttributes = (revision: RevisionInfo): string =>
  * drops the paragraph, reject keeps it. An existing record of the same kind
  * is left alone.
  */
-export function markParagraphRevision(paragraphXml: string, kind: 'ins' | 'del', attrs: string): string {
+export function markParagraphRevision(
+  paragraphXml: string,
+  kind: 'ins' | 'del',
+  attrs: string,
+): string {
   const record = `<w:${kind}${attrs}/>`
   // An authored blank may be a self-closing paragraph, including rsid attributes.
   const empty = /^(<w:p(?:\s[^<>]*)?)\/>$/.exec(paragraphXml)
