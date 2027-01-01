@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+// A question handed to the Docs window, through App (which owns the preset) and its real Mind panel,
+// while the notice does not know yet.
+import { Buffer } from 'node:buffer'
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterAll, beforeAll, beforeEach, describe, vi } from 'vitest'
+import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
+import { App } from '../src/renderer/App'
+import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
+import { agentRuns } from '../../../packages/ui/tests/helpers/fake-agent-loop'
+import {
+  heldQuestionScenarios,
+  heldSettle,
+  typeInto,
+} from '../../../packages/ui/tests/helpers/held-question-journey'
+
+vi.mock('@genoffice/agent-core', async (orig) =>
+  (await import('../../../packages/ui/tests/helpers/fake-agent-loop')).fakeAgentCore(await orig()),
+)
+
+beforeAll(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  setModuleLang('en')
+  Element.prototype.scrollTo ??= () => {}
+  Element.prototype.scrollIntoView ??= () => {}
+  const observer = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return []
+    }
+  }
+  window.ResizeObserver ??= observer as unknown as typeof ResizeObserver
+  window.IntersectionObserver ??= observer as unknown as typeof IntersectionObserver
+  window.CSS ??= { escape: (v: string) => v } as typeof CSS
+  Object.defineProperty(document, 'fonts', {
+    configurable: true,
+    value: {
+      status: 'loaded',
+      ready: Promise.resolve(),
+      addEventListener() {},
+      removeEventListener() {},
+    },
+  })
+})
+afterAll(() => vi.unstubAllGlobals())
+beforeEach(() => {
+  agentRuns.length = 0
+  localStorage.clear()
+})
+
+async function opened(name: string, text: string) {
+  const file = await buildDocx({ bodyXml: `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>` })
+  return {
+    path: `/in/${name}`,
+    name,
+    dataUrl: 'data:application/octet-stream;base64,' + Buffer.from(file).toString('base64'),
+    hash: name,
+  }
+}
+
+describe('a question handed over to Docs before the notice knows', () => {
+  heldQuestionScenarios(async (world) => {
+    let fire: (preset: { text: string; autoRun: boolean }) => void
+    let open: (result: unknown) => void
+    const first = await opened('A.docx', 'Price list')
+    const other = await opened('B.docx', 'Staff list')
+    const api: Record<string, unknown> = {
+      consumePendingOpenDocx: async () => first,
+      consumeNewBlankDoc: async () => false,
+      getAiSettings: async () => ({ provider: 'uniwork', providers: {} }),
+      getRecentFiles: async () => [],
+      docPasswordIntentRevision: async () => 0,
+      spellLanguages: async () => ['en'],
+      listDocsTabs: async () => [],
+      provideDocBytes: () => () => {},
+      uniworkState: world.uniworkState,
+      onAiPreset: (handler: typeof fire) => {
+        fire = handler
+        return () => {}
+      },
+      onOpenDocx: (handler: typeof open) => {
+        open = handler
+        return () => {}
+      },
+    }
+    window.desktop = new Proxy(api, {
+      get: (known, name: string) =>
+        name === 'capabilities'
+          ? undefined
+          : (known[name] ?? (name.startsWith('on') ? () => () => {} : async () => null)),
+    }) as unknown as typeof window.desktop
+    const container = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(container)
+    await act(async () =>
+      root.render(createElement(LocaleProvider, { initial: 'en', children: createElement(App) })),
+    )
+    const shows = async (words: string) => {
+      for (let i = 0; i < 100; i++) {
+        if (container.querySelector('.ProseMirror')?.textContent?.includes(words)) break
+        await heldSettle(5)
+      }
+      await heldSettle()
+    }
+    await shows('Price')
+    const input = () => container.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
+    return {
+      fire: async (text) => {
+        await act(async () => fire({ text, autoRun: true }))
+        await heldSettle()
+      },
+      openOther: async () => {
+        await act(async () => open(other))
+        await shows('Staff')
+      },
+      runs: () => agentRuns,
+      box: () => input().value,
+      type: (text) => typeInto(input(), text),
+      unmount: () => {
+        act(() => root.unmount())
+        container.remove()
+      },
+    }
+  })
+})

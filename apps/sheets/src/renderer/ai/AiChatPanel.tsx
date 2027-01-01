@@ -34,7 +34,6 @@ import {
   uniworkErrorForEntry,
   useChatRunQueue,
   useDropOnAccountChange,
-  useUniworkBinding,
   useUniworkNotice,
   UniworkDisclosureShort,
   useUniworkSendGate,
@@ -423,36 +422,15 @@ export function AiChatPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
+  const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.desktopApi, askUniBindingKey)
+  const cloudSnapshot = notice.status
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [])
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
     cloudState: cloudSnapshot?.state ?? null,
     signedOut: cloudSnapshot ? !cloudSnapshot.signedIn : undefined,
   })
-  // the gate must not depend on the composer being mounted (collapsed rail): read the ack key here
-  const notice = useUniworkNotice(
-    cloudSnapshot,
-    useUniworkBinding(window.desktopApi, askUniBindingKey),
-  )
+  // the gate must not depend on the composer being mounted (collapsed rail)
   uniworkGate.setPanelBlocked(notice.blocked)
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(isOpen, onExpand)

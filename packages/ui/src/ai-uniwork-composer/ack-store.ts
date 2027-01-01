@@ -5,10 +5,10 @@ export const UNIWORK_ACK_STORAGE_KEY = 'uniwork.office.ai.disclosure.ack.v1'
 /**
  * Identity key for the S8 AI disclosure acknowledgment (EXPERIENCE › AI disclosure S8, OQ-UX10).
  * Stored per account + organization, whatever the file or the place: a person confirms once.
- * Changing account or organization requires re-acknowledgment. An empty account (signed out, or
- * the cloud snapshot has not delivered it) has no scope to store under: the ack is held in memory
- * and never stored, so it cannot count for a later account. An empty org with an account is a
- * personal account and keeps the `local-org` scope.
+ * Changing account or organization requires re-acknowledgment. An empty account or organization
+ * (signed out, or not read yet) has no scope to store under: the ack is held in memory and never
+ * stored, so it cannot count for a later one. An account known to have no organization is named
+ * `local-org` by the caller.
  */
 export interface UniworkAckKey {
   readonly account: string
@@ -19,7 +19,8 @@ export function serializeUniworkAckKey(key: UniworkAckKey | null | undefined): s
   if (!key) return null
   const account = key.account?.trim()
   if (!account) return null
-  const org = key.org?.trim() || 'local-org'
+  const org = key.org?.trim()
+  if (!org) return null
   return `${account}|${org}`
 }
 

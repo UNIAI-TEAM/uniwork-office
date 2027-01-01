@@ -150,6 +150,7 @@ import {
   useAiSidebarEnabled,
   useAccountCut,
   ImageViewer,
+  handedQuestions,
 } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from './insert-presets'
 import { IconAiBeautify, IconAiFactCheck, IconAiImage } from './components/icons'
@@ -595,7 +596,8 @@ export function App() {
     /** a web host's job (`ai.start`): it runs only while the panel is on UniWork AI */
     uniworkOnly?: boolean
   } | null>(null)
-  const aiPresetSeen = useRef<number | null>(null)
+  // kept here: the panel is mounted again for another document, and never takes a preset twice
+  const aiHanded = useRef(handedQuestions<NonNullable<typeof aiPreset>>())
   const [_recent, setRecent] = useState<string[]>([])
   const consumePendingRef = useRef<ReturnType<typeof window.slidesApi.consumePendingOpen> | null>(
     null,
@@ -3939,7 +3941,8 @@ export function App() {
                   fitWidthPx={FIT_WIDTH}
                   settings={aiSettings}
                   preset={aiPreset}
-                  presetSeen={aiPresetSeen}
+                  handed={aiHanded}
+                  documentKey={aiPanelKey}
                   open={aiDockOpen}
                   dockHidden={!!slideShow || !!presenter}
                   onExpand={toggleAi}

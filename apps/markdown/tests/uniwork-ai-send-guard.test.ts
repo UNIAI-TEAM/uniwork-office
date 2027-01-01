@@ -133,7 +133,10 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
               ? vi.fn(() => () => {})
               : prop === 'getAiSettings'
                 ? vi.fn(async () => usableAiSettings())
-                : vi.fn(async () => undefined)
+                : prop === 'uniworkState'
+                  ? // the shell's answer: a file on this computer
+                    vi.fn(async () => ({ bound: false, readOnly: false }))
+                  : vi.fn(async () => undefined)
           }
           return target[prop]
         },

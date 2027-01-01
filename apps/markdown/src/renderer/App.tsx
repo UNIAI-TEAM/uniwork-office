@@ -14,6 +14,7 @@ import {
   UniAiMark,
   useAiSidebarEnabled,
   useAccountCut,
+  handedQuestions,
 } from '@genoffice/ui'
 import {
   pollUntilReady,
@@ -216,6 +217,8 @@ export default function App() {
   // the sidebar switch is a soft hide; it closes the panel when it turns off
   const aiSidebarEnabled = useAiSidebarEnabled(setAiOpen)
   const [aiPreset, setAiPreset] = useState<AiPreset | null>(null)
+  // kept here: a panel mounted again never takes a preset twice, and keeps a held one
+  const aiHanded = useRef(handedQuestions<NonNullable<typeof aiPreset>>())
   const [editQueue, setEditQueue] = useState<EditQueueItem[]>([])
   const editQueueRef = useRef(editQueue)
   editQueueRef.current = editQueue
@@ -1784,6 +1787,7 @@ export default function App() {
                 deps={aiDeps}
                 filePath={filePath}
                 preset={aiPreset}
+                handed={aiHanded}
                 onCollapse={() => setAiOpen(false)}
                 editQueue={editQueue}
                 onQueueEditInstruction={queueUpdate}

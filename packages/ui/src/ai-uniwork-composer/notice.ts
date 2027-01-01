@@ -2,6 +2,7 @@
 // UniWork, or not; never the path alone. The confirmation is kept for account and organization. Until
 // account, organization and binding are known, Send waits, but not for good.
 import { useEffect, useRef, useState } from 'react'
+import { useUniworkCloudStatus } from '../use-uniwork-cloud-status'
 import { useUniworkDisclosureAck, type UniworkAckKey } from './ack-store'
 import type { UniworkDisclosureVariant } from './index'
 
@@ -14,6 +15,8 @@ export interface UniworkNoticeStatus {
   readonly accountId?: string | null | undefined
   readonly orgId?: string | null | undefined
   readonly orgName?: string | null | undefined
+  /** the account was read and belongs to no organization (never just "not read yet") */
+  readonly noOrganization?: boolean | undefined
   readonly identityUnavailable?: boolean | undefined
 }
 
@@ -31,57 +34,95 @@ export function uniworkNotice({ status, bound, waitedTooLong }: UniworkNoticeFac
   readonly variant: UniworkDisclosureVariant
   readonly orgName: string | undefined
   readonly waiting: boolean
+  /** account, organization and binding are all known */
+  readonly known: boolean
 } {
   const named = status?.identityUnavailable !== true
   const account = named ? (status?.accountId?.trim() ?? '') : ''
+  // `local-org` only for an account known to have no organization
+  const org = named
+    ? status?.orgId?.trim() || (account && status?.noOrganization ? 'local-org' : '')
+    : ''
   // nothing to wait for: signed out, no bridge, or a host that cannot name them
   const identityKnown =
-    status === undefined || (status !== null && (!named || !status.signedIn || account !== ''))
+    status === undefined ||
+    (status !== null && (!named || !status.signedIn || (account !== '' && org !== '')))
+  const known = identityKnown && bound !== null
   return {
-    ackKey: { account, org: named ? (status?.orgId?.trim() ?? '') : '' },
+    ackKey: { account, org },
     // an unknown binding claims no location
     variant: bound === false ? 'local' : 'document',
     orgName: status?.orgName ?? undefined,
-    waiting: !waitedTooLong && (!identityKnown || bound === null),
+    waiting: !waitedTooLong && !known,
+    known,
   }
 }
 
-/** the panel's disclosure, and whether Send is held */
-export function useUniworkNotice(
-  snapshot: UniworkNoticeStatus | null,
-  bound: boolean | null,
-): {
+/** who the panel answers for; a field is absent while it is not known */
+export interface UniworkIdentity {
+  readonly signedIn: boolean | undefined
+  readonly account: string | undefined
+  readonly org: string | undefined
+}
+
+export interface UniworkNotice<S extends UniworkNoticeStatus = UniworkNoticeStatus> {
+  /** the cloud status snapshot the notice was made from */
+  readonly status: S | null
   readonly disclosure: {
     readonly ackKey: UniworkAckKey
     readonly variant: UniworkDisclosureVariant
     readonly orgName: string | undefined
     readonly waiting: boolean
   }
+  readonly known: boolean
+  readonly who: UniworkIdentity
   /** Send is held: still waiting, or not confirmed */
   readonly blocked: boolean
   /** there is a card to confirm */
   readonly needsAck: boolean
-} {
+}
+
+/**
+ * The panel's notice for the file at `path` (`null`: none yet), and whether Send is held. Each
+ * path waits its own time for what is not known. The status is pulled again when `refresh` changes.
+ */
+export function useUniworkNotice<S extends UniworkNoticeStatus = UniworkNoticeStatus>(
+  api: UniworkBindingApi | null | undefined,
+  path: string | null | undefined,
+  refresh?: unknown,
+): UniworkNotice<S> {
+  const snapshot = useUniworkCloudStatus<S>(refresh)
+  const bound = useUniworkBinding(api, path)
   const hasBridge =
     typeof window !== 'undefined' &&
     Boolean((window as { uniworkCloudStatus?: unknown }).uniworkCloudStatus)
   const status = snapshot ?? (hasBridge ? null : undefined)
   const pending = uniworkNotice({ status, bound, waitedTooLong: false }).waiting
-  const [gaveUp, setGaveUp] = useState(false)
+  const subject = path ?? ''
+  const [gaveUpFor, setGaveUpFor] = useState<string | null>(null)
   useEffect(() => {
-    if (!pending) {
-      setGaveUp(false)
-      return undefined
-    }
-    const timer = setTimeout(() => setGaveUp(true), UNIWORK_NOTICE_WAIT_MS)
+    setGaveUpFor(null)
+    if (!pending) return undefined
+    const timer = setTimeout(() => setGaveUpFor(subject), UNIWORK_NOTICE_WAIT_MS)
     return () => clearTimeout(timer)
-  }, [pending])
-  const disclosure = uniworkNotice({ status, bound, waitedTooLong: gaveUp })
-  const { acked } = useUniworkDisclosureAck(disclosure.ackKey)
+  }, [pending, subject])
+  const { ackKey, variant, orgName, waiting, known } = uniworkNotice({
+    status,
+    bound,
+    waitedTooLong: gaveUpFor === subject,
+  })
+  const { acked } = useUniworkDisclosureAck(ackKey)
   return {
-    disclosure,
-    blocked: disclosure.waiting || !acked,
-    needsAck: !disclosure.waiting && !acked,
+    status: snapshot,
+    disclosure: { ackKey, variant, orgName, waiting },
+    known,
+    who: {
+      signedIn: status?.signedIn,
+      account: ackKey.account || undefined,
+      org: ackKey.org || undefined,
+    },
+    blocked: waiting || !acked,
+    needsAck: !waiting && !acked,
   }
 }
 
@@ -93,10 +134,11 @@ export interface UniworkBindingApi {
 }
 
 /**
- * Is the open file a UniWork document (`null`: not answered yet). A web frame is one, although its
- * adapter answers otherwise (see `uniworkBoundForAi`). It is asked again for another `path` and on
- * every state ping, keeping the last answer meanwhile; a file with no path is not one, and neither
- * is a file with no way to ask. A read that fails leaves it unknown.
+ * Is the open file a UniWork document (`null`: not known). A web frame is one, although its
+ * adapter answers otherwise (see `uniworkBoundForAi`). An answer belongs to the path it was asked
+ * for: another `path` is unknown at once, and a state ping asks again, keeping the last answer
+ * meanwhile. A file with no path is not one, and neither is a file with no way to ask. A read that
+ * fails, or answers nothing, leaves it unknown.
  */
 export function useUniworkBinding(
   api: UniworkBindingApi | null | undefined,
@@ -104,26 +146,24 @@ export function useUniworkBinding(
 ): boolean | null {
   const web = api?.capabilities?.platform === 'web'
   const askable = !web && Boolean(path) && Boolean(api?.uniworkState)
-  const [answer, setAnswer] = useState<boolean | null>(null)
+  const [answer, setAnswer] = useState<{ path: string; bound: boolean | null } | null>(null)
+  // forgotten in this very render: going back to a path asks again
+  if (answer && answer.path !== path) setAnswer(null)
   const apiRef = useRef(api)
   apiRef.current = api
   useEffect(() => {
-    if (!askable) {
-      // forgotten: the next file is unknown until it has answered
-      setAnswer(null)
-      return undefined
-    }
+    if (!askable) return undefined
     let live = true
     let latest = 0
     const ask = (): void => {
       const mine = ++latest
       const take = (bound: boolean | null): void => {
-        if (live && mine === latest) setAnswer(bound)
+        if (live && mine === latest) setAnswer({ path: path!, bound })
       }
       void Promise.resolve()
         .then(() => apiRef.current?.uniworkState?.(path!))
         .then(
-          (state) => take(state?.bound === true),
+          (state) => take(typeof state?.bound === 'boolean' ? state.bound : null),
           () => take(null),
         )
     }
@@ -135,5 +175,6 @@ export function useUniworkBinding(
     }
   }, [askable, path])
   if (web) return true
-  return askable ? answer : false
+  if (!askable) return false
+  return answer && answer.path === path ? answer.bound : null
 }

@@ -97,7 +97,7 @@ describe('UniWork AI disclosure acknowledgement store (G6-05u S8)', () => {
     host.remove()
   })
 
-  it('RF2-5: an empty account is never stored and always needs an ack, while an empty org keeps the documented fallback scope', () => {
+  it('RF2-5: an empty account is never stored and always needs an ack, while an unknown org is not stored either', () => {
     for (const account of ['', '  ']) {
       const noAccount: UniworkAckKey = { account, org: 'org-1' }
       expect(isAcked(noAccount)).toBe(false)
@@ -110,12 +110,16 @@ describe('UniWork AI disclosure acknowledgement store (G6-05u S8)', () => {
     }
     expect(serializeUniworkAckKey({ account: '', org: '' })).toBeNull()
 
-    // A personal account without an org is valid: org falls back to local-org and persists
-    const noOrg: UniworkAckKey = { account: 'acc-1', org: '' }
-    expect(isAcked(noOrg)).toBe(false)
+    // An organization that is not known cannot be kept either: the caller says `local-org`
+    // for an account known to have none
+    const unread: UniworkAckKey = { account: 'acc-1', org: '  ' }
+    expect(serializeUniworkAckKey(unread)).toBeNull()
+    ack(unread)
+    expect(isAcked(unread)).toBe(false)
+    expect(localStorage.getItem('uniwork.office.ai.disclosure.ack.v1')).toBeNull()
+    const noOrg: UniworkAckKey = { account: 'acc-1', org: 'local-org' }
     ack(noOrg)
     expect(isAcked(noOrg)).toBe(true)
-    expect(isAcked({ account: 'acc-1', org: '  ' })).toBe(true)
     expect(isAcked({ account: 'acc-1', org: 'org-1' })).toBe(false)
   })
 

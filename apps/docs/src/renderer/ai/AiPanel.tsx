@@ -38,8 +38,10 @@ import {
   useChatRunQueue,
   clearSentText,
   withoutSentFiles,
-  useUniworkBinding,
   useUniworkNotice,
+  belowDraft,
+  useHandedQuestion,
+  type HandedQuestions,
   UniworkDisclosureShort,
   useUniworkSendGate,
   useOverlayDock,
@@ -320,8 +322,10 @@ interface AiPanelProps {
     /** a web host's job: it runs only while the panel is on UniWork AI (read when it would run) */
     uniworkOnly?: boolean
   } | null
-  /** the last preset nonce taken, kept by App so a remounted panel (a new document key) never runs it again */
-  presetSeen?: { current: number | null }
+  /** kept by App, so a remounted panel (a new document key) never takes a preset twice */
+  handed?: { current: HandedQuestions<NonNullable<AiPanelProps['preset']>> }
+  /** changes when the window shows another document */
+  documentKey?: number
   /** false shows only the collapsed rail; the component stays mounted so panel state survives */
   open?: boolean
   /** the dock is hidden by the frame (Read Mode): it is not an active dialog, whatever `open` says */
@@ -384,7 +388,8 @@ export function AiPanel({
   docEmpty,
   numIdFallback,
   preset,
-  presetSeen,
+  handed,
+  documentKey,
   open = true,
   dockHidden = false,
   hideRail = false,
@@ -1114,51 +1119,29 @@ export function AiPanel({
     })
   }
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudSnapshotLike | null>(null)
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [])
-  const notice = useUniworkNotice(cloudSnapshot, useUniworkBinding(window.desktop, filePath))
+  const notice = useUniworkNotice<UniworkCloudSnapshotLike>(window.desktop, filePath)
+  const cloudSnapshot = notice.status
 
-  // one question per preset: StrictMode's second effect run and a remount find it taken
-  const ownPresetSeen = useRef<number | null>(null)
-  const presetNonceRef = presetSeen ?? ownPresetSeen
-  useEffect(() => {
-    // Send waits for account, organization and binding: the preset is taken once they are known
-    if (notice.disclosure.waiting) return
-    if (!preset || presetNonceRef.current === preset.nonce) return
-    presetNonceRef.current = preset.nonce
-    // a preset that does not run waits in the composer, word for word; the composer takes focus once
-    // the chat pane shows, unless a refusal moved it to the UniWork AI disclosure (acknowledge first)
-    const toComposer = (refused: boolean) => {
-      setInput(preset.text)
-      if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
-    }
-    // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
-    // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the composer
-    const take = () => {
+  useHandedQuestion({
+    question: preset,
+    store: handed,
+    notice,
+    document: { path: filePath, instance: documentKey },
+    take: (preset, { held, mayRun }) => {
+      // a preset that does not run waits in the composer, word for word (below a draft if it was
+      // held); the composer takes focus once the chat pane shows, unless a refusal moved it to the
+      // UniWork AI disclosure (acknowledge first)
+      const toComposer = (refused: boolean) => {
+        setInput((draft) => (held ? belowDraft(draft, preset.text) : preset.text))
+        if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
+      }
+      // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
+      // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the
+      // composer
       if (!preset.autoRun) toComposer(false)
-      else if (!runWith(preset.text, preset.displayText ?? preset.text)) toComposer(true)
-    }
-    // a host job runs on UniWork AI, the one provider
-    take()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset?.nonce, notice.disclosure.waiting])
+      else if (!mayRun || !runWith(preset.text, preset.displayText ?? preset.text)) toComposer(true)
+    },
+  })
 
   // keep the scope hint & quick actions in sync with the editor selection
   // (skip while collapsed — dock stays mounted but must not re-render per keystroke)

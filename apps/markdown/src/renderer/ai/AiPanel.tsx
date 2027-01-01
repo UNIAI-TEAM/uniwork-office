@@ -68,8 +68,10 @@ import {
   uniworkErrorForEntry,
   useChatRunQueue,
   clearSentText,
-  useUniworkBinding,
   useUniworkNotice,
+  belowDraft,
+  useHandedQuestion,
+  type HandedQuestions,
   UniworkDisclosureShort,
   useUniworkSendGate,
   type AiScopeQuoteData,
@@ -265,6 +267,7 @@ export function AiPanel({
   deps,
   filePath,
   preset,
+  handed,
   onCollapse,
   restoreHistory = true,
   editQueue = [],
@@ -280,6 +283,8 @@ export function AiPanel({
   deps: MarkdownAiDeps
   filePath: string | null
   preset?: AiPreset | null
+  /** kept by App, so a panel mounted again keeps a held preset */
+  handed?: { current: HandedQuestions<AiPreset> }
   onCollapse: () => void
   /** queued selection-scoped edits (owned by App, which also owns the anchors) */
   /** false after an account change: the saved transcript of the file is the first account's */
@@ -1179,50 +1184,30 @@ export function AiPanel({
       onQueueConsume?.(editQueue.map((item) => item.qid))
   }
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [open])
-  const notice = useUniworkNotice(cloudSnapshot, useUniworkBinding(window.markdownApi, filePath))
+  const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.markdownApi, filePath, open)
+  const cloudSnapshot = notice.status
 
   // ribbon presets auto-send; while a run is active they land in the composer instead
-  const presetNonceRef = useRef(0)
-  useEffect(() => {
-    // Send waits for account, organization and binding: the preset is taken once they are known
-    if (notice.disclosure.waiting) return
-    if (!preset || preset.nonce === presetNonceRef.current) return
-    presetNonceRef.current = preset.nonce
-    // a preset that does not run waits in the composer, word for word, and takes focus there unless a
-    // refusal moved it to the UniWork AI disclosure (acknowledge first)
-    const toComposer = (text: string, refused: boolean) => {
-      setPrompt(text)
-      if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
-    }
-    // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
-    // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the composer
-    const take = () => {
-      if (preset.autoRun === false) toComposer(preset.text, false)
-      else if (!send(preset.text, preset.displayText)) toComposer(preset.text, true)
-    }
-    // a host job runs on UniWork AI, the one provider
-    take()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset, notice.disclosure.waiting])
+  useHandedQuestion({
+    question: preset,
+    store: handed,
+    notice,
+    document: { path: filePath },
+    take: (preset, { held, mayRun }) => {
+      // a preset that does not run waits in the composer, word for word (below a draft if it was
+      // held), and takes focus there unless a refusal moved it to the UniWork AI disclosure
+      // (acknowledge first)
+      const toComposer = (refused: boolean) => {
+        setPrompt((draft) => (held ? belowDraft(draft, preset.text) : preset.text))
+        if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
+      }
+      // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
+      // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the
+      // composer; `busy` covers a run still reading before its loop starts
+      if (preset.autoRun === false) toComposer(false)
+      else if (!mayRun || (held && busy) || !send(preset.text, preset.displayText)) toComposer(true)
+    },
+  })
 
   const copyMessage = (text: string, idx: number): void => {
     void navigator.clipboard.writeText(text)

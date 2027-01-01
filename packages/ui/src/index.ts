@@ -6,6 +6,15 @@ export { AiPanelSideButton } from './AiPanelSideButton'
 export { useAccountCut, useDropOnAccountChange } from './use-drop-on-account-change'
 export { clearSentText, withoutSentFiles } from './clear-sent-text'
 export { useCloudSignedIn } from './use-cloud-signed-in'
+export { useUniworkCloudStatus } from './use-uniwork-cloud-status'
+export {
+  belowDraft,
+  handedQuestions,
+  useHandedQuestion,
+  type HandedDocument,
+  type HandedQuestions,
+  type HandedTake,
+} from './use-handed-question'
 export { useImageGenerationOffered } from './use-image-generation-offered'
 export { AiComposer } from './AiComposer'
 export { MindBox, MindPlusGlyph, MindSend } from './mind-box/MindBox'
@@ -233,6 +242,8 @@ export {
   UNIWORK_NOTICE_WAIT_MS,
   uniworkNotice,
   type UniworkBindingApi,
+  type UniworkIdentity,
+  type UniworkNotice,
   type UniworkNoticeFacts,
   type UniworkNoticeStatus,
   type AiComposerUniworkDisclosureConfig,

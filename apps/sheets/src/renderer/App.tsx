@@ -7101,6 +7101,7 @@ export function App({
           : {})}
         prompt={prompt}
         aiPreset={aiPreset}
+        handedDocument={{ instance: workbookFile?.sessionId, path: workbookFile?.path }}
         preview={preview}
         sheetHasContent={sheetHasContent}
         pageLayout={activePageLayout}

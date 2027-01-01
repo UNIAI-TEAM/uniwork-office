@@ -60,8 +60,10 @@ import {
   uniworkErrorForEntry,
   useChatRunQueue,
   clearSentText,
-  useUniworkBinding,
   useUniworkNotice,
+  belowDraft,
+  useHandedQuestion,
+  type HandedQuestions,
   UniworkDisclosureShort,
   useUniworkSendGate,
   storedScopeQuote,
@@ -165,6 +167,7 @@ export function AiPanel({
   filePath,
   onCollapse,
   preset,
+  handed,
   onRunDone,
   onSaveOffer,
   onClearSelection,
@@ -191,6 +194,16 @@ export function AiPanel({
     /** a web host's job: it runs only while the panel is on UniWork AI (read when it would run) */
     uniworkOnly?: boolean
   } | null
+  /** kept by App, so a panel mounted again keeps a held preset */
+  handed?: {
+    current: HandedQuestions<{
+      text: string
+      nonce: number
+      autoRun?: boolean
+      displayText?: string
+      uniworkOnly?: boolean
+    }>
+  }
   /**
    * Fired when a run that mutated the document finishes. Resolves to the file name to offer saving
    * under when the document is a blank the user has not named (the panel then asks, nothing is
@@ -881,52 +894,32 @@ export function AiPanel({
     setPrompt('')
   }
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [open])
-  const notice = useUniworkNotice(cloudSnapshot, useUniworkBinding(window.pdfApi, filePath))
+  const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.pdfApi, filePath, open)
+  const cloudSnapshot = notice.status
 
   // One-click AI actions from the ribbon / Ask popover; while a run is active the
   // preset lands in the composer instead of being dropped silently (markdown parity)
-  // one question per preset, also when StrictMode runs the effect twice
-  const presetNonceRef = useRef<number | null>(null)
-  useEffect(() => {
-    // Send waits for account, organization and binding: the preset is taken once they are known
-    if (notice.disclosure.waiting) return
-    if (!preset || presetNonceRef.current === preset.nonce) return
-    presetNonceRef.current = preset.nonce
-    // a preset that does not run waits in the composer, word for word, and takes focus there unless a
-    // refusal moved it to the UniWork AI disclosure (acknowledge first)
-    const toComposer = (text: string, refused: boolean) => {
-      setPrompt(text)
-      if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
-    }
-    // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
-    // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the composer
-    const take = () => {
-      if (preset.autoRun === false) toComposer(preset.text, false)
-      else if (!send(preset.text, undefined, preset.displayText)) toComposer(preset.text, true)
-    }
-    // a host job runs on UniWork AI, the one provider
-    take()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per nonce
-  }, [preset?.nonce, notice.disclosure.waiting])
+  useHandedQuestion({
+    question: preset,
+    store: handed,
+    notice,
+    document: { path: filePath },
+    take: (preset, { held, mayRun }) => {
+      // a preset that does not run waits in the composer, word for word (below a draft if it was
+      // held), and takes focus there unless a refusal moved it to the UniWork AI disclosure
+      // (acknowledge first)
+      const toComposer = (refused: boolean) => {
+        setPrompt((draft) => (held ? belowDraft(draft, preset.text) : preset.text))
+        if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
+      }
+      // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
+      // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the
+      // composer; `busy` covers a run still reading before its loop starts
+      if (preset.autoRun === false) toComposer(false)
+      else if (!mayRun || (held && busy) || !send(preset.text, undefined, preset.displayText))
+        toComposer(true)
+    },
+  })
 
   // Re-derive the display width on window resize (max is 60% of the window);
   // growing the window back restores the preferred width

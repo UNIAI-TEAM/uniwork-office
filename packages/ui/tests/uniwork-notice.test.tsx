@@ -54,6 +54,27 @@ describe('the notice rule', () => {
       true,
       { account: '', org: '' },
     ],
+    [
+      'signed in, the account named, the organization not read yet',
+      { status: { signedIn: true, accountId: 'acct-1', orgId: null } },
+      'local',
+      true,
+      { account: 'acct-1', org: '' },
+    ],
+    [
+      'an organization that never came: nothing to keep the confirmation under',
+      { status: { signedIn: true, accountId: 'acct-1', orgId: null }, waitedTooLong: true },
+      'local',
+      false,
+      { account: 'acct-1', org: '' },
+    ],
+    [
+      'an account known to have no organization',
+      { status: { signedIn: true, accountId: 'acct-1', orgId: null, noOrganization: true } },
+      'local',
+      false,
+      { account: 'acct-1', org: 'local-org' },
+    ],
     ['the binding not answered yet', { bound: null }, 'document', true, key],
     [
       'the status that never came',
@@ -144,20 +165,57 @@ afterEach(() => {
   localStorage.clear()
 })
 
+/** window.uniworkCloudStatus whose pull is answered when the test says so, and that can push */
+function statusBridge() {
+  const pulls: Array<(status: unknown) => void> = []
+  const listeners = new Set<(status: unknown) => void>()
+  ;(window as unknown as { uniworkCloudStatus: unknown }).uniworkCloudStatus = {
+    get: () => new Promise((resolve) => pulls.push(resolve)),
+    onChange: (handler: (status: unknown) => void) => {
+      listeners.add(handler)
+      return () => listeners.delete(handler)
+    },
+  }
+  return {
+    answer: async (status: unknown) => {
+      await act(async () => pulls.splice(0).forEach((resolve) => resolve(status)))
+    },
+    push: async (status: unknown) => {
+      await act(async () => listeners.forEach((listener) => listener(status)))
+    },
+  }
+}
+/** an editor's preload: each state read is answered when the test says so */
+function stateApi() {
+  const reads: Array<{ path: string; answer: (state: unknown) => void }> = []
+  return {
+    api: {
+      uniworkState: (path: string) =>
+        new Promise<{ bound: boolean } | null>((resolve) => {
+          reads.push({ path, answer: (state) => resolve(state as { bound: boolean } | null) })
+        }),
+    },
+    answer: async (path: string, state: unknown) => {
+      await act(async () => {
+        for (const read of reads.filter((r) => r.path === path)) read.answer(state)
+      })
+    },
+  }
+}
+
 describe('useUniworkNotice', () => {
   let seen: ReturnType<typeof useUniworkNotice>
-  function Probe(props: { status: typeof signedIn | null; bound: boolean | null }) {
-    seen = useUniworkNotice(props.status, props.bound)
+  type Api = Parameters<typeof useUniworkNotice>[0]
+  function Probe(props: { api: Api; path: string | null }) {
+    seen = useUniworkNotice(props.api, props.path)
     return null
   }
-  const bridge = () => {
-    ;(window as unknown as { uniworkCloudStatus: unknown }).uniworkCloudStatus = {}
-  }
+  const probe = (api: Api, path: string | null) => createElement(Probe, { api, path })
 
   it('holds Send while the status is unread, and gives up after a while', () => {
     vi.useFakeTimers()
-    bridge()
-    mount(createElement(Probe, { status: null, bound: false }))
+    statusBridge()
+    mount(probe(undefined, null))
     expect(seen.blocked).toBe(true)
     expect(seen.needsAck).toBe(false)
     act(() => vi.advanceTimersByTime(UNIWORK_NOTICE_WAIT_MS))
@@ -167,23 +225,60 @@ describe('useUniworkNotice', () => {
     expect(seen.disclosure.waiting).toBe(false)
   })
 
-  it('lets a confirmed person send as soon as all three are known', () => {
-    bridge()
+  it('lets a confirmed person send as soon as all three are known', async () => {
+    const bridge = statusBridge()
+    const state = stateApi()
     ack(key)
-    mount(createElement(Probe, { status: null, bound: null }))
+    mount(probe(state.api, '/a'))
     expect(seen.blocked).toBe(true)
-    render(createElement(Probe, { status: signedIn, bound: null }))
+    await bridge.answer(signedIn)
     expect(seen.blocked).toBe(true)
-    render(createElement(Probe, { status: signedIn, bound: false }))
+    await state.answer('/a', { bound: false })
     expect(seen.blocked).toBe(false)
     expect(seen.disclosure.variant).toBe('local')
     expect(seen.disclosure.orgName).toBe('Org One')
   })
 
   it('has nothing to wait for without a status bridge', () => {
-    mount(createElement(Probe, { status: null, bound: false }))
+    mount(probe(undefined, null))
     expect(seen.disclosure.waiting).toBe(false)
     expect(seen.needsAck).toBe(true)
+  })
+
+  it.each([
+    ['another account', { ...signedIn, accountId: 'acct-2' }],
+    ['a sign-out', { signedIn: false }],
+  ])('drops a pull answered after a push: %s stands and Send is held', async (_case, pushed) => {
+    const bridge = statusBridge()
+    ack(key)
+    mount(probe(undefined, null))
+    await bridge.push(pushed)
+    await bridge.answer(signedIn)
+    expect(seen.status).toEqual(pushed)
+    expect(seen.blocked).toBe(true)
+  })
+
+  it('begins another wait for another file, and claims no place when it ends', async () => {
+    vi.useFakeTimers()
+    const bridge = statusBridge()
+    const state = stateApi()
+    ack(key)
+    mount(probe(state.api, '/a'))
+    await bridge.answer(signedIn)
+    await state.answer('/a', { bound: false })
+    expect(seen.blocked).toBe(false)
+    // another file whose state never comes: not the last file's answer, in the same render
+    render(probe(state.api, '/b'))
+    expect(seen.blocked).toBe(true)
+    expect(seen.disclosure.waiting).toBe(true)
+    act(() => vi.advanceTimersByTime(UNIWORK_NOTICE_WAIT_MS))
+    expect(seen.disclosure.waiting).toBe(false)
+    expect(seen.disclosure.variant).toBe('document')
+    // and a third file starts over
+    render(probe(state.api, '/c'))
+    expect(seen.disclosure.waiting).toBe(true)
+    act(() => vi.advanceTimersByTime(UNIWORK_NOTICE_WAIT_MS - 1))
+    expect(seen.disclosure.waiting).toBe(true)
   })
 })
 
@@ -216,11 +311,14 @@ describe('useUniworkBinding', () => {
     // a local file saved into UniWork while open: a new path, then the words follow
     bound = true
     render(createElement(Probe, { api, path: '/uniwork/a' }))
-    expect(seen).toBe(false)
+    // not the last file's answer, in the same render
+    expect(seen).toBeNull()
     await settle()
     expect(seen).toBe(true)
     bound = false
+    // the same path asked again keeps its answer meanwhile
     act(() => ping())
+    expect(seen).toBe(true)
     await settle()
     expect(seen).toBe(false)
   })
@@ -247,6 +345,16 @@ describe('useUniworkBinding', () => {
     await settle()
     expect(seen).toBe(true)
   })
+
+  it.each([[null], [undefined], [{}]])(
+    'an answer of %j is not known, not "on this computer"',
+    async (state) => {
+      const api = { uniworkState: async () => state } as unknown as Api
+      mount(createElement(Probe, { api, path: '/a' }))
+      await settle()
+      expect(seen).toBeNull()
+    },
+  )
 
   it('a web frame is the UniWork document', () => {
     const api: Api = {

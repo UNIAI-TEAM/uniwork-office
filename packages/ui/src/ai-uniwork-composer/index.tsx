@@ -22,6 +22,8 @@ export {
   useUniworkBinding,
   useUniworkNotice,
   type UniworkBindingApi,
+  type UniworkIdentity,
+  type UniworkNotice,
   type UniworkNoticeFacts,
   type UniworkNoticeStatus,
 } from './notice'

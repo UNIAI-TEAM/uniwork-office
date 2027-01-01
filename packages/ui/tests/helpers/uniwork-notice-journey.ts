@@ -4,7 +4,7 @@
 import { act } from 'react'
 import { expect } from 'vitest'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
-import { aiUniworkText, clearUniworkAcks, type UniworkDisclosureVariant } from '@genoffice/ui'
+import { ack, aiUniworkText, clearUniworkAcks, type UniworkDisclosureVariant } from '@genoffice/ui'
 
 interface Status {
   state: 'ready'
@@ -26,9 +26,16 @@ export function noticeWorld() {
   }
   const statusListeners = new Set<(next: Status) => void>()
   const pings = new Set<(path: string) => void>()
+  /** the pulls not answered yet, each with what was true when it was asked; `null`: answered at once */
+  let heldPulls: Array<() => void> | null = null
   setUniworkAiAvailable(true)
   ;(window as unknown as { uniworkCloudStatus: unknown }).uniworkCloudStatus = {
-    get: async () => status,
+    get: () => {
+      const asked = status
+      return heldPulls
+        ? new Promise<Status>((resolve) => heldPulls!.push(() => resolve(asked)))
+        : Promise.resolve(asked)
+    },
     onChange: (handler: (next: Status) => void) => {
       statusListeners.add(handler)
       return () => statusListeners.delete(handler)
@@ -55,6 +62,14 @@ export function noticeWorld() {
           },
         },
       ) as never,
+    holdStatus() {
+      heldPulls = []
+    },
+    answerStatus() {
+      const pulls = heldPulls ?? []
+      heldPulls = null
+      pulls.forEach((answer) => answer())
+    },
     setBound(next: boolean) {
       bound = next
     },
@@ -111,7 +126,19 @@ export async function noticeJourney(
     })
   }
 
+  // a slow first pull for a person who has confirmed, and another one pushed before it answers
+  ack({ account: 'acct-1', org: 'org-1' })
+  world.holdStatus()
   await open(null)
+  act(() => world.signIn('acct-2', 'org-2'))
+  await settle()
+  await act(async () => world.answerStatus())
+  await settle()
+  expect(seen(container), 'the late answer is dropped').toEqual({ card: 'local', line: null })
+  act(() => clearUniworkAcks())
+  act(() => world.signIn('acct-1', 'org-1'))
+  await settle()
+
   expect(seen(container), 'blank: the card').toEqual({ card: 'local', line: null })
   await confirm()
   expect(seen(container), 'confirmed: the sentence stays').toEqual({ card: null, line: 'local' })

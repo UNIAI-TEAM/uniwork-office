@@ -75,8 +75,10 @@ import {
   useChatRunQueue,
   clearSentText,
   withoutSentFiles,
-  useUniworkBinding,
   useUniworkNotice,
+  belowDraft,
+  useHandedQuestion,
+  type HandedQuestions,
   UniworkDisclosureShort,
   useUniworkSendGate,
   type AiScopeQuoteData,
@@ -346,6 +348,7 @@ export const AiPanel = memo(function AiPanel({
   deps,
   filePath,
   preset,
+  handed,
   restoreHistory = true,
   draft,
   editQueue,
@@ -363,6 +366,8 @@ export const AiPanel = memo(function AiPanel({
   deps: HtmlAiDeps
   filePath: string | null
   preset?: AiPreset | null
+  /** kept by App, so a panel mounted again keeps a held preset */
+  handed?: { current: HandedQuestions<AiPreset> }
   draft?: AiDraft | null
   /** false after an account change: the saved transcript of the file is the first account's */
   restoreHistory?: boolean
@@ -1272,63 +1277,37 @@ export const AiPanel = memo(function AiPanel({
     inputRef.current?.focus()
   }, [draft])
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    let sawChange = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled && !sawChange) {
-          imageStatus.current = snap
-          setCloudSnapshot(snap)
-        }
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      sawChange = true
-      if (!cancelled) {
-        imageStatus.current = snap
-        setCloudSnapshot(snap)
-      }
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [])
-  const notice = useUniworkNotice(cloudSnapshot, useUniworkBinding(window.htmlApi, filePath))
+  const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.htmlApi, filePath)
+  const cloudSnapshot = notice.status
+  imageStatus.current = cloudSnapshot
 
   // ribbon presets auto-send; while a run is active they land in the composer instead
-  const presetNonceRef = useRef(0)
-  useEffect(() => {
-    // Send waits for account, organization and binding: the preset is taken once they are known
-    if (notice.disclosure.waiting) return
-    if (!preset || preset.nonce === presetNonceRef.current) return
-    presetNonceRef.current = preset.nonce
-    // a preset that does not run waits in the composer, word for word, and takes focus there unless a
-    // refusal moved it to the UniWork AI disclosure (acknowledge first)
-    const toComposer = (text: string, refused: boolean) => {
-      setPrompt(text)
-      if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
-    }
-    // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
-    // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the
-    // composer: an element ask as the user phrased it (never its protocol text), anything else as is
-    const kept = preset.fenceSids ? (preset.displayText ?? preset.text) : preset.text
-    const take = () => {
-      if (preset.autoRun === false) toComposer(kept, false)
+  useHandedQuestion({
+    question: preset,
+    store: handed,
+    notice,
+    document: { path: filePath },
+    take: (preset, { held, mayRun }) => {
+      // a preset that does not run waits in the composer, word for word (below a draft if it was
+      // held): an element ask as the user phrased it (never its protocol text). It takes focus
+      // there unless a refusal moved it to the UniWork AI disclosure (acknowledge first)
+      const kept = preset.fenceSids ? (preset.displayText ?? preset.text) : preset.text
+      const toComposer = (refused: boolean) => {
+        setPrompt((draft) => (held ? belowDraft(draft, kept) : kept))
+        if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
+      }
+      // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
+      // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the
+      // composer; `busy` covers a run still reading before its loop starts
+      if (preset.autoRun === false) toComposer(false)
       else if (
+        !mayRun ||
+        (held && busy) ||
         !send(preset.text, preset.displayText, false, undefined, preset.scope, preset.fenceSids)
       )
-        toComposer(kept, true)
-    }
-    // a host job runs on UniWork AI, the one provider
-    take()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset, notice.disclosure.waiting])
+        toComposer(true)
+    },
+  })
 
   const copyMessage = (text: string, idx: number): void => {
     void navigator.clipboard.writeText(text)

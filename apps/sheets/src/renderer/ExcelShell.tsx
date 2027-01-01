@@ -22,6 +22,11 @@ import {
   useAiSidebarEnabled,
   useUniworkSendGate,
   type AiTokenUsageView,
+  belowDraft,
+  handedQuestions,
+  useHandedQuestion,
+  useUniworkNotice,
+  type HandedDocument,
 } from '@genoffice/ui'
 
 import {
@@ -273,6 +278,8 @@ interface ExcelShellProps {
   readonly openingWorkbook: boolean
   /// Names the open file for the AI panel: its path and whether it is a UniWork document.
   readonly askUniBindingKey?: string
+  /** the workbook the window shows: a held question never goes to another one */
+  readonly handedDocument?: HandedDocument
   readonly prompt: string
   readonly preview: ChangePlan | null
   readonly selectionFormat: SelectionFormat | null
@@ -627,6 +634,7 @@ export function ExcelShell({
   onIsCellEditing,
   openingWorkbook,
   askUniBindingKey,
+  handedDocument,
   statusMessage,
   cellMode = 'ready',
   emptyCsvNotice,
@@ -747,31 +755,30 @@ export function ExcelShell({
   useEffect(() => {
     if (isCopilotOpen) onAiPanelOpenRef.current?.()
   }, [isCopilotOpen])
-  // one question per preset; one that arrives while the workbook opens runs once it has opened
-  const presetNonceRef = useRef<number | null>(null)
-  useEffect(() => {
-    if (!aiPreset?.text || openingWorkbook || presetNonceRef.current === aiPreset.nonce) return
-    setIsCopilotOpen(true)
-    if (aiPreset.autoRun === false) {
-      presetNonceRef.current = aiPreset.nonce
-      onPromptChange(aiPreset.text)
-      return
-    }
-    const timer = window.setTimeout(() => {
-      presetNonceRef.current = aiPreset.nonce
-      const toComposer = () => onPromptChange(aiPreset.text)
+  // a question handed to the window: held while the notice does not know yet or a workbook opens
+  const handed = useRef(handedQuestions<NonNullable<ExcelShellProps['aiPreset']>>())
+  const notice = useUniworkNotice(window.desktopApi, askUniBindingKey)
+  const promptRef = useRef(prompt)
+  promptRef.current = prompt
+  useHandedQuestion({
+    question: aiPreset?.text ? aiPreset : null,
+    store: handed,
+    notice,
+    document: openingWorkbook ? {} : (handedDocument ?? {}),
+    ready: !openingWorkbook,
+    // the panel opens first and tells the gate where it stands
+    delayMs: aiPreset?.autoRun === false ? 0 : 120,
+    arrived: () => setIsCopilotOpen(true),
+    take: (preset, { held, mayRun }) => {
+      const toComposer = () =>
+        onPromptChange(held ? belowDraft(promptRef.current, preset.text) : preset.text)
       // the text goes out word for word (a host job is recognised by it, UNI-2264). One that
       // cannot run now (settings unread, busy, no model yet, the UniWork AI disclosure not
       // acknowledged) waits in the composer
-      const take = () => {
-        if (onSend(aiPreset.text, undefined, undefined, aiPreset.displayText) !== true) toComposer()
-      }
-      // a host job runs on UniWork AI, the one provider
-      take()
-    }, 120)
-    return () => window.clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aiPreset?.nonce, openingWorkbook])
+      if (preset.autoRun === false || !mayRun) toComposer()
+      else if (onSend(preset.text, undefined, undefined, preset.displayText) !== true) toComposer()
+    },
+  })
   // the "show the AI sidebar" setting off hides the copilot rail (soft hide):
   // an explicit AI action (ribbon run, toggle) still opens the panel, and
   // closing it returns to hidden — no dead affordances, no invisible runs

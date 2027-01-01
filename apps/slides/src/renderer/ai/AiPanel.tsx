@@ -18,8 +18,10 @@ import {
   type AiModelPickerBridge,
   UniAiMark,
   composerNoteFor,
-  useUniworkBinding,
   useUniworkNotice,
+  belowDraft,
+  useHandedQuestion,
+  type HandedQuestions,
   UniworkDisclosureShort,
   useOverlayDock,
 } from '@genoffice/ui'
@@ -220,8 +222,10 @@ interface AiPanelProps {
     /** a web host's job: it runs only while the panel is on UniWork AI (read when it would run) */
     uniworkOnly?: boolean
   } | null
-  /** the last preset nonce taken, kept by App so a remounted panel (a new deck key) never runs it again */
-  presetSeen?: { current: number | null }
+  /** kept by App, so a remounted panel (a new deck) never takes a preset twice */
+  handed?: { current: HandedQuestions<NonNullable<AiPanelProps['preset']>> }
+  /** changes when the window shows another deck */
+  documentKey?: number
   /** false shows only the collapsed rail; the component stays mounted so panel state survives */
   open?: boolean
   /** the dock is hidden by the frame (slideshow / presenter view): it is not an active dialog, whatever `open` says */
@@ -323,7 +327,8 @@ export function AiPanel({
   fitWidthPx,
   settings,
   preset,
-  presetSeen,
+  handed,
+  documentKey,
   open = true,
   dockHidden = false,
   onExpand,
@@ -1506,67 +1511,42 @@ export function AiPanel({
     ]
   }
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [])
-  const notice = useUniworkNotice(
-    cloudSnapshot,
-    useUniworkBinding(window.slidesApi, currentFilePath),
-  )
+  const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.slidesApi, currentFilePath)
+  const cloudSnapshot = notice.status
 
-  // one question per preset: StrictMode's second effect run and a remount find it taken
-  const ownPresetSeen = useRef<number | null>(null)
-  const presetNonceRef = presetSeen ?? ownPresetSeen
-  useEffect(() => {
-    // Send waits for account, organization and binding: the preset is taken once they are known
-    if (notice.disclosure.waiting) return
-    if (!preset || presetNonceRef.current === preset.nonce) return
-    presetNonceRef.current = preset.nonce
-    // Files from the start screen leave with the preset; the box keeps its own.
-    const files = preset.attachments?.length ? preset.attachments : undefined
-    // a preset that does not run waits in the composer, word for word and with its files; the composer
-    // takes focus once the chat pane shows, unless a refusal moved it to the UniWork AI disclosure
-    // (acknowledge first)
-    const toComposer = (refused: boolean) => {
-      if (files) {
-        const seen = new Set(attachmentsRef.current.map((a) => a.path))
-        const merged = [...attachmentsRef.current, ...files.filter((a) => !seen.has(a.path))]
-        attachmentsRef.current = merged
-        setAttachments(merged)
+  useHandedQuestion({
+    question: preset,
+    store: handed,
+    notice,
+    document: { path: currentFilePath, instance: documentKey },
+    take: (preset, { held, mayRun }) => {
+      // Files from the start screen leave with the preset; the box keeps its own.
+      const files = preset.attachments?.length ? preset.attachments : undefined
+      // a preset that does not run waits in the composer, word for word (below a draft if it was
+      // held) and with its files; the composer takes focus once the chat pane shows, unless a
+      // refusal moved it to the UniWork AI disclosure (acknowledge first)
+      const toComposer = (refused: boolean) => {
+        if (files) {
+          const seen = new Set(attachmentsRef.current.map((a) => a.path))
+          const merged = [...attachmentsRef.current, ...files.filter((a) => !seen.has(a.path))]
+          attachmentsRef.current = merged
+          setAttachments(merged)
+        }
+        setInput((draft) => (held ? belowDraft(draft, preset.text) : preset.text))
+        if (!(refused && uniworkSendBlockedRef.current)) inputRef.current?.focus()
       }
-      setInput(preset.text)
-      if (!(refused && uniworkSendBlockedRef.current)) inputRef.current?.focus()
-    }
-    // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
-    // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the composer
-    const take = () => {
+      // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
+      // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the
+      // composer
       if (preset.autoRun !== true) toComposer(false)
       else if (
+        !mayRun ||
         !runWith(preset.text, preset.displayText, { scope: preset.scope, attachments: files })
       )
         toComposer(true)
       else if (files) rememberSent(files)
-    }
-    // a host job runs on UniWork AI, the one provider
-    take()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset?.nonce, notice.disclosure.waiting])
+    },
+  })
 
   // `open` dep: re-expanding lands on messages streamed while collapsed
   useEffect(() => {

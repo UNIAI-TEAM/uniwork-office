@@ -58,6 +58,7 @@ import {
   useImageGenerationOffered,
   useAiSidebarEnabled,
   useAccountCut,
+  handedQuestions,
 } from '@genoffice/ui'
 import {
   commentAnchors,
@@ -1557,7 +1558,8 @@ export function App() {
     /** a web host's job (`ai.start`): it runs only while the panel is on UniWork AI */
     uniworkOnly?: boolean
   } | null>(null)
-  const aiPresetSeen = useRef<number | null>(null)
+  // kept here: the panel is mounted again for another document, and never takes a preset twice
+  const aiHanded = useRef(handedQuestions<NonNullable<typeof aiPreset>>())
   // selection-scoped AI edit queue (anchors live as editor decorations)
   const [editQueue, setEditQueue] = useState<DocsEditQueueItem[]>([])
   const editQueueRef = useRef(editQueue)
@@ -9933,7 +9935,8 @@ export function App() {
                 doc.isBlank ? { bullet: BLANK_BULLET_NUM_ID, ordered: BLANK_ORDERED_NUM_ID } : null
               }
               preset={aiPreset}
-              presetSeen={aiPresetSeen}
+              handed={aiHanded}
+              documentKey={aiPanelKey}
               open={showAi}
               dockHidden={readMode}
               hideRail={!aiSidebarEnabled}

@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
-import { clearUniworkAcks, setAiModelNeedHint } from '@genoffice/ui'
+import { clearUniworkAcks, handedQuestions, setAiModelNeedHint } from '@genoffice/ui'
 import type { AiSettings } from '../src/shared/ipc'
 import { readyUniworkAi } from '../../../packages/ui/tests/helpers/uniwork-ack'
 
@@ -98,7 +98,7 @@ describe('slides AI panel: a preset from outside', () => {
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
-    const seen = { current: null as number | null }
+    const handed = { current: handedQuestions() }
     return (
       preset: {
         text: string
@@ -123,7 +123,7 @@ describe('slides AI panel: a preset from outside', () => {
             open: true,
             onExpand: () => {},
             onCollapse: () => {},
-            presetSeen: seen,
+            handed,
             ...(preset ? { preset } : {}),
           }),
         ),

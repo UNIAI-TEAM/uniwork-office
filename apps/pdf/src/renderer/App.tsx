@@ -260,6 +260,7 @@ import {
   useAiSidebarEnabled,
   useAccountCut,
   isCommandKey,
+  handedQuestions,
 } from '@genoffice/ui'
 import { useI18n } from './i18n/locale'
 import type { StringKey } from './i18n/locale'
@@ -677,6 +678,8 @@ export default function App() {
     /** a web host's job (`ai.start`): it runs only while the panel is on UniWork AI */
     uniworkOnly?: boolean
   } | null>(null)
+  // kept here: a panel mounted again never takes a preset twice, and keeps a held one
+  const aiHanded = useRef(handedQuestions<NonNullable<typeof aiPreset>>())
   // another account signed in over this tab: the panel starts over, and what this window holds
   // for the first one goes with it
   const accountCut = useAccountCut(() => {
@@ -10525,6 +10528,7 @@ export default function App() {
               api={aiApi}
               filePath={filePath}
               preset={status === 'ready' ? aiPreset : null}
+              handed={aiHanded}
               open={!aiDock.collapsed}
               onExpand={aiDock.open}
               onCollapse={aiDock.collapse}

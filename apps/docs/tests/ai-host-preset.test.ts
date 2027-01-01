@@ -8,7 +8,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
-import { aiUniworkText, clearUniworkAcks, setAiModelNeedHint } from '@genoffice/ui'
+import { aiUniworkText, clearUniworkAcks, handedQuestions, setAiModelNeedHint } from '@genoffice/ui'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { ackUniworkDisclosureInFile } from '../../../packages/ui/tests/helpers/uniwork-ack'
 import { editorExtensions } from '../src/renderer/editor/extensions'
@@ -219,7 +219,7 @@ describe('docs AI panel: one question per preset', () => {
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
-    const seen = { current: null as number | null }
+    const handed = { current: handedQuestions() }
     const render = (key: number) =>
       act(() =>
         root!.render(
@@ -230,7 +230,7 @@ describe('docs AI panel: one question per preset', () => {
             settings,
             open: true,
             preset: { text: JOB, nonce: 7, autoRun: true },
-            presetSeen: seen,
+            handed,
           } as never),
         ),
       )
@@ -354,7 +354,8 @@ describe('docs app: a preset that arrives before the document has loaded', () =>
       listDocsTabs: () => Promise.resolve([]),
       focusDocsTab: () => {},
       zoteroCommand: () => Promise.resolve(null),
-      uniworkState: () => Promise.resolve(null),
+      // the shell's answer: a file on this computer
+      uniworkState: () => Promise.resolve({ bound: false, readOnly: false }),
     }
     resetCapabilitiesForTest()
     container = document.createElement('div')
