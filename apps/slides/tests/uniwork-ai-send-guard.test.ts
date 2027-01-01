@@ -709,6 +709,65 @@ describe('slides panel send entry while UniWork AI cannot send', () => {
     expect(draft?.textContent).not.toContain('old.txt')
   })
 
+  it('a file that lands just before the send goes out stays in the draft', async () => {
+    await mountThenPreset({ offered: true, acked: true })
+    act(() => harness.finishRun?.())
+    await flush()
+    // bare resolvers: held() would render after each answer
+    let readSkill!: (text: string) => void
+    let land!: (result: unknown) => void
+    const body = new Promise<string>((resolve) => (readSkill = resolve))
+    const landing = new Promise<unknown>((resolve) => (land = resolve))
+    ;(window as any).slidesApi.skillsList = vi.fn(async () => [
+      { name: 'tables', description: 'Rows', relevant: true },
+    ])
+    ;(window as any).slidesApi.skillText = vi.fn(() => body)
+    ;(window as any).desktop.getPathForFile = vi.fn(() => '/f/later.txt')
+    ;(window as any).desktop.addAttachmentPaths = vi.fn(() => landing)
+    ;(window as any).desktop.pickAttachments = vi.fn(async () => ({
+      accepted: [{ path: '/f/old.txt', name: 'old.txt', ext: 'txt', size: 1 }],
+      rejected: [],
+    }))
+    const plus = async (which: 'file' | 'skills') => {
+      await press('.ai-plus-btn')
+      await act(async () => {
+        ;[...container!.querySelectorAll<HTMLButtonElement>('.ai-plus-item')]
+          .find((item) => !!item.querySelector('.ai-plus-chevron') === (which === 'skills'))
+          ?.click()
+      })
+      await flush()
+    }
+    typeIn('Draft')
+    await plus('file')
+    await plus('skills')
+    await press('.ai-plus-skill')
+    await enter()
+    await act(async () => {
+      const paste = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(paste, 'clipboardData', {
+        value: { files: [new File(['x'], 'later.txt')], getData: () => '' },
+      })
+      container!.querySelector('textarea.ai-input')!.dispatchEvent(paste)
+    })
+
+    // both answers inside one act: no render between the file landing and the send
+    await act(async () => {
+      land({
+        accepted: [{ path: '/f/later.txt', name: 'later.txt', ext: 'txt', size: 1 }],
+        rejected: [],
+      })
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+      readSkill('Add a header row.')
+      for (let i = 0; i < 20; i++) await Promise.resolve()
+    })
+    await flush()
+
+    expect(harness.runs).toHaveLength(2)
+    const draft = container!.querySelector('.ai-attachments')
+    expect(draft?.textContent).toContain('later.txt')
+    expect(draft?.textContent).not.toContain('old.txt')
+  })
+
   it('words typed while a send prepares its skills stay in the box', async () => {
     await mountThenPreset({ offered: true, acked: true })
     act(() => harness.finishRun?.())

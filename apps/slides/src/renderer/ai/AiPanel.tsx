@@ -1683,8 +1683,10 @@ export function AiPanel({
         ...sentAttachmentsRef.current,
         ...sentAtts.filter((a) => !seen.has(a.path)),
       ]
+      // the ref is read before the next render; the state takes a function, so that a file
+      // landing and not yet drawn is not written over
       attachmentsRef.current = withoutSentFiles(sentAtts)(attachmentsRef.current)
-      setAttachments(attachmentsRef.current)
+      setAttachments(withoutSentFiles(sentAtts))
     }
     lastAttachmentsRef.current = sentAtts
     // words typed and not sent stay "edited": Ctrl+Z in the box must keep undoing them
