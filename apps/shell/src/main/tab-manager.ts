@@ -109,11 +109,23 @@ interface TabRecord {
    * attributes them there (a present tab carries no file of its own).
    */
   ownerWcId?: number
+  /** a close of this tab found unsaved changes at least once */
+  hadChanges?: boolean
 }
 
 const HOME_ID = 'home'
 /** the highest top inset main accepts (CSS px): the S6 bar plus an open queue popover */
 const TOP_INSET_MAX = 400
+
+/** UNI-3062: a tab that is about to close, its view still there */
+export interface LeavingTab {
+  kind: TabKind
+  filePath?: string
+  docKey?: string
+  webContents: WebContents
+  /** a close of this tab found unsaved changes, saved or dropped since */
+  changed: boolean
+}
 
 /**
  * Owns every open tab (Home + docs + sheets) inside the shell's single
@@ -121,14 +133,6 @@ const TOP_INSET_MAX = 400
  * window; only the active one is visible at a time. Home has no view of its
  * own — hiding every other tab reveals the shell window's own content.
  */
-/** UNI-3062: a tab that is about to close, its view still there */
-export interface LeavingTab {
-  kind: TabKind
-  filePath?: string
-  docKey?: string
-  webContents: WebContents
-}
-
 export class TabManager {
   private readonly tabs: TabRecord[] = [
     { id: HOME_ID, kind: 'home', view: null, title: 'UniWork Office', lastActiveAt: Date.now() },
@@ -1067,15 +1071,15 @@ export class TabManager {
   }
 
   /**
-   * A close by the user's own hand. `replaced` is the shell closing a stale tab to open the same
-   * file again: nothing is left behind then.
+   * A close by the user's own hand. `byShell` is the shell closing it (a stale tab before the same
+   * file opens again, a sign-out, another account): nothing is left behind then.
    */
-  async closeTab(id: string, options: { replaced?: boolean } = {}): Promise<void> {
+  async closeTab(id: string, options: { byShell?: boolean } = {}): Promise<void> {
     if (id === HOME_ID) return
     const tab = this.tabs.find((t) => t.id === id)
     if (!tab || this.closingIds.has(id)) return
     if (!(await this.confirmTabClose(tab))) return
-    const gone = options.replaced ? undefined : await this.askLeaving(tab)
+    const gone = options.byShell ? undefined : await this.askLeaving(tab)
     this.removeTab(id)
     gone?.()
   }
@@ -1090,6 +1094,7 @@ export class TabManager {
         filePath: tab.filePath,
         docKey: tab.docKey,
         webContents: tab.view.webContents,
+        changed: tab.hadChanges === true,
       })
     } catch {
       return undefined
@@ -1139,6 +1144,7 @@ export class TabManager {
       const answer = isDirty()
       const dirty = typeof answer === 'boolean' ? answer : await answer
       if (tab.filePath !== path) return false
+      if (dirty) tab.hadChanges = true
       return await confirmDocumentClose(
         {
           path: () => (tab.present ? undefined : tab.filePath),
@@ -1161,15 +1167,15 @@ export class TabManager {
   }
 
   /**
-   * Closes every tab showing `path` through the normal close (prompts
-   * included). True when no tab shows it any more; false when a prompt was
+   * The shell closes every tab showing `path` through the normal close
+   * (prompts included). True when no tab shows it any more; false when a prompt was
    * cancelled and the tab stays.
    */
   async closeTabsShowing(path: string): Promise<boolean> {
     const wanted = canonicalPath(path)
     const showing = () =>
       this.tabs.filter((t) => t.filePath && canonicalPath(t.filePath) === wanted).map((t) => t.id)
-    for (const id of showing()) await this.closeTab(id)
+    for (const id of showing()) await this.closeTab(id, { byShell: true })
     return showing().length === 0
   }
 

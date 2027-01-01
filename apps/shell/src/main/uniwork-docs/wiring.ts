@@ -217,6 +217,8 @@ export interface UniworkDocsWiring {
   confirmClosePath(path: string): Promise<boolean>
   /** closes the tab or window showing `path` with no prompt */
   closePathNow(path: string): void
+  /** takes the path out of the recent and starred lists */
+  forgetFile?(path: string): void
   /** every file path the AI chat store knows */
   aiHistoryPaths(): string[]
   /** deletes the AI chat history and project entries of these paths */
@@ -964,6 +966,7 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     // account's views without a prompt too
     stopRuntime: () => stopFeed(),
     openPaths: () => wiring.openPaths(),
+    forgetFile: (path) => wiring.forgetFile?.(path),
     closePathNow: (path) => wiring.closePathNow(path),
     sourceViewStartupSweep: previewStartupSweep,
     aiHistoryPaths: () => wiring.aiHistoryPaths(),

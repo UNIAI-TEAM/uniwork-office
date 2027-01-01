@@ -2054,8 +2054,28 @@ describe('what a closed tab leaves behind (UNI-3062)', () => {
     const asked = vi.fn(async () => () => {})
     manager.setLeavingListener(asked)
     manager.closeTabWithoutPrompt(manager.openPdfTab('/local/a.pdf'))
-    await manager.closeTab(manager.openPdfTab('/local/b.pdf'), { replaced: true })
+    await manager.closeTab(manager.openPdfTab('/local/b.pdf'), { byShell: true })
     expect(asked).not.toHaveBeenCalled()
+  })
+
+  it('says nothing when the shell closes the tabs of a file: a sign-out, another account', async () => {
+    const asked = vi.fn(async () => () => {})
+    manager.setLeavingListener(asked)
+    manager.openPdfTab('/local/a.pdf')
+    expect(await manager.closeTabsShowing('/local/a.pdf')).toBe(true)
+    expect(asked).not.toHaveBeenCalled()
+  })
+
+  it('tells that the close found unsaved changes, also when the user drops them', async () => {
+    const found: boolean[] = []
+    manager.setLeavingListener(async (tab) => {
+      found.push(tab.changed)
+      return () => {}
+    })
+    await manager.closeTab(manager.openPdfTab('/local/a.pdf'))
+    pdfIsDirty.mockImplementation(() => true)
+    await manager.closeTab(manager.openPdfTab('/local/b.pdf'))
+    expect(found).toEqual([false, true])
   })
 
   it('answers the path a view shows, so a file opened over it can be told apart', () => {

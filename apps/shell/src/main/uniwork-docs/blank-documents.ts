@@ -29,6 +29,11 @@ export class BlankDocuments {
     this.made.set(documentId, { account, locks: new Set() })
   }
 
+  /** made blank by this run, with no change reported and not yet asked about */
+  has(documentId: string): boolean {
+    return this.made.has(documentId)
+  }
+
   /** every edit lock this run is given: the server keeps a document with one it was not told of */
   lockGranted(documentId: string, lockId: string): void {
     this.made.get(documentId)?.locks.add(lockId)

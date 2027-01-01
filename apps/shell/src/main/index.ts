@@ -4483,13 +4483,14 @@ function createShellWindow(): void {
     const page = tab.kind === 'note' ? notePageOf(tab.docKey) : null
     if (page) {
       const wcId = tab.webContents.id
-      const clean = noteEdits(wcId) === 0 && !noteIsDirty(wcId)
+      const clean = !tab.changed && noteEdits(wcId) === 0 && !noteIsDirty(wcId)
       return () => void service?.leftBlank({ page, clean })
     }
     const path = tab.filePath
-    if (!path || !isUniworkBoundPath(path)) return () => {}
-    const clean = (await editorStateOfPath(path)).dirty === false
-    return () => void service?.leftBlank({ path, clean })
+    // only a document this run made blank makes its close wait for the editor
+    if (!path || !service?.isBlankHere(path)) return () => {}
+    const clean = !tab.changed && (await editorStateOfPath(path)).dirty === false
+    return () => void service.leftBlank({ path, clean })
   })
 
   // Docking: a detached window dragged over this window's tab strip hands its
@@ -4688,7 +4689,7 @@ function createShellWindow(): void {
     const stale = manager.findDocsTabByPath(path)
     if (!stale) return true
     const active = manager.list().find((t) => t.active)?.id
-    await manager.closeTab(stale, { replaced: true })
+    await manager.closeTab(stale, { byShell: true })
     if (active && active !== stale) manager.activateTab(active)
     return !manager.findDocsTabByPath(path)
   })
@@ -5088,6 +5089,10 @@ function uniworkDocsWiring() {
     closePathNow: (path: string) => {
       tabManager?.closeTabsShowingNow(path)
       closeDetachedByPathNow(path)
+    },
+    forgetFile: (path: string) => {
+      removeRecentFiles([path])
+      removeStarredFiles([path])
     },
     aiHistoryPaths: () => projectFilePaths(),
     forgetAiHistory: (paths: string[]) => projectForgetFiles(paths),
@@ -7786,7 +7791,7 @@ async function convertPdfToOffice(
         // instead of leaving a stale tab whose next save would clobber the result.
         const staleTabId = officeTabByPath(kind, target)
         if (staleTabId) {
-          await tabManager?.closeTab(staleTabId, { replaced: true })
+          await tabManager?.closeTab(staleTabId, { byShell: true })
           if (returnTo) tabManager?.activateTab(returnTo)
           if (officeTabByPath(kind, target)) return null
         }

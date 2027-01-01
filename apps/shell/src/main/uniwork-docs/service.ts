@@ -330,6 +330,8 @@ export interface UniworkDocsServiceDeps {
   userDataDir: string
   /** UNI-3062: gives a document's offline lease back (the server keeps a document with one) */
   returnOfflineLease?(documentId: string): Promise<void>
+  /** UNI-3062: takes a discarded document's copy out of the recent and starred lists */
+  forgetFile?(path: string): void
   /**
    * The session's durable sync store (wiring): intents, feed cursors and the
    * doc index live here. Absent = no store-backed saves (tests that never
@@ -4744,6 +4746,12 @@ export class UniworkDocsService {
     blankDocuments.created(documentId, `${deploymentId}/${accountId}`)
   }
 
+  /** the copy at `path` is a document this run made blank, and still could be discarded */
+  isBlankHere(path: string): boolean {
+    const doc = this.store.lookup(path)
+    return !!doc && blankDocuments.has(doc.binding.documentId)
+  }
+
   /**
    * UNI-3062 point 9: the tab of a file or of a UniNote was closed, or shows something else now.
    * `clean` is what its editor answered before it went. Never fails, and only a document this run
@@ -4780,7 +4788,10 @@ export class UniworkDocsService {
       },
       discard: (editLockIds) => this.api().discardBlank(documentId, editLockIds),
       removeLocal: async () => {
-        if (path) await this.store.removeWorkingCopy(dirname(path), basename(path))
+        if (path) {
+          await this.store.removeWorkingCopy(dirname(path), basename(path))
+          this.deps.forgetFile?.(path)
+        }
         this.pushTreeChangedFor(session, workspaceId)
       },
     })

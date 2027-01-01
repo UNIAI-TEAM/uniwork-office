@@ -1065,6 +1065,8 @@ function setup(
   const treeChanged: Array<{ workspaceId: string }> = []
   /** SAVE-01 r2: every path the module's Save was asked to write */
   const moduleSaveCalls: string[] = []
+  /** UNI-3062: paths the shell was told to take out of its recents and starred */
+  const forgotten: string[] = []
   const uploadFile = join(dir, 'Q3 report.docx')
   writeFileSync(uploadFile, 'uploaded bytes')
   const ui: ConflictUi = {
@@ -1120,6 +1122,7 @@ function setup(
     fetch: (url, init) => server.fetch(url, init),
     openPath: () => true,
     isPathOpen: () => options.pathOpen === true,
+    forgetFile: (path) => forgotten.push(path),
     firstSaveFlushTimeoutMs: options.firstSaveFlushTimeoutMs,
     syncStore,
     requestFirstSaveName: options.requestFirstSaveName,
@@ -1177,6 +1180,7 @@ function setup(
     uploadFile,
     treeChanged,
     moduleSaveCalls,
+    forgotten,
     syncStore,
     setShellTab: (next: boolean) => {
       shellTab = next
@@ -1266,11 +1270,21 @@ describe('a blank document left as it is (UNI-3062)', () => {
     return { ctx, server, id: created.value.id, path: opened.value.path }
   }
 
+  it('is the only kind whose close waits for its editor', async () => {
+    const { ctx, path } = await blankOpened()
+    expect(ctx.service.isBlankHere(path)).toBe(true)
+    expect(ctx.service.isBlankHere(join(path, '..', 'another.docx'))).toBe(false)
+    ctx.service.noteEditorDirty(path, true)
+    expect(ctx.service.isBlankHere(path)).toBe(false)
+  })
+
   it('is asked to be discarded, and then its local copy goes', async () => {
     const { ctx, server, id, path } = await blankOpened()
     await ctx.service.leftBlank({ path, clean: true })
     expect(discards(server).map((c) => c.path)).toEqual([`/api/v1/documents/${id}/discard-blank`])
     expect(existsSync(path)).toBe(false)
+    // and no dead row stays in the recent list
+    expect(ctx.forgotten).toEqual([path])
   })
 
   it('keeps the local copy when the server keeps the document', async () => {
@@ -1278,6 +1292,7 @@ describe('a blank document left as it is (UNI-3062)', () => {
     await ctx.service.leftBlank({ path, clean: true })
     expect(discards(server)).toHaveLength(1)
     expect(existsSync(path)).toBe(true)
+    expect(ctx.forgotten).toEqual([])
   })
 
   it('is not asked about when the editor did not answer clean', async () => {
