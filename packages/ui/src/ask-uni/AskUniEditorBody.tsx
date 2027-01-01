@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import type { ReactElement } from 'react'
 import type { AskUniDocFlags } from '@genoffice/ai-provider/askuni'
 import { AskUniAdapterProvider, useAskUniAdapter, type AskUniAdapter } from './adapter'
 import { AskUniComposerBox } from './AskUniComposerBox'
 import { AskUniThread } from './AskUniThread'
-import { refusedByQuota, useAskUniStream, type AskUniStreamHandle } from './use-ask-uni-stream'
+import { useAskUniStream, type AskUniStreamHandle } from './use-ask-uni-stream'
 import './ask-uni.css'
 
 /**
@@ -26,10 +26,6 @@ export function useAskUniSession(adapter: AskUniAdapter): AskUniSession {
   const [value, setValue] = useState('')
   // an editor has no workspace to name: the hook adds none, and main derives it from the tab
   const stream = useAskUniStream(adapter, { onConversation: setConversationId })
-  const refused = refusedByQuota(stream.state)
-  useEffect(() => {
-    if (refused !== null) setValue((typed) => (typed === '' ? refused : typed))
-  }, [refused])
   return { conversationId, setConversationId, value, setValue, stream }
 }
 

@@ -49,8 +49,6 @@ export interface AskUniComposerProps {
   onPendingFocusConsumed?: () => void
   /** moves when an entry point's question was refused: the page in the box goes */
   refusedSeq?: number
-  /** a question the server refused to take: it comes back into an empty box */
-  giveBack?: string | null
   /** told whether a page or a mention chip is in the box */
   onChips?: (attached: boolean) => void
   onSend: (input: AskUniComposerInput) => void
@@ -117,7 +115,6 @@ export function AskUniComposer({
   pendingFocus,
   onPendingFocusConsumed,
   refusedSeq = 0,
-  giveBack = null,
   onSend,
   onStop,
   onChips,
@@ -176,16 +173,6 @@ export function AskUniComposer({
     setFocus(null)
   }, [refusedSeq])
 
-  // what left the box, so that a refused question gets its mentions back too
-  const left = useRef<{ question: string; mentions: MentionPick[] } | null>(null)
-  useEffect(() => {
-    if (giveBack === null || value !== '' || mentions.length > 0) return
-    setValue(giveBack)
-    if (left.current?.question === giveBack) setMentions(left.current.mentions)
-    // only a new refusal brings a question back: emptying the box afterwards does not
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [giveBack])
-
   const pick = (p: MentionPick) => {
     if (!trigger) return
     if (!mentions.some((m) => m.kind === p.kind && m.id === p.id)) {
@@ -207,7 +194,6 @@ export function AskUniComposer({
   const send = () => {
     const question = value.trim()
     if (!question || streaming) return
-    left.current = { question, mentions }
     onSend({
       question,
       locale: lang === 'vi' ? 'vi' : 'en',

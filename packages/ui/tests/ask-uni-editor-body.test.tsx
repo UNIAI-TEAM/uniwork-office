@@ -229,48 +229,6 @@ describe('AskUniEditorBody', () => {
     })
   })
 
-  describe('a question the quota refused', () => {
-    const refused = { type: 'error' as const, requestId: 'r1', code: 'quota' as const }
-
-    it('goes back into the box', async () => {
-      await mount()
-      await ask('Sum up the budget')
-      expect(box()!.value).toBe('')
-      await emit(refused)
-      expect(box()!.value).toBe('Sum up the budget')
-    })
-
-    it('goes back when the start itself is refused', async () => {
-      fake.stream.mockResolvedValueOnce({ ok: false, error: 'quota' })
-      await mount()
-      await ask('Sum up the budget')
-      expect(box()!.value).toBe('Sum up the budget')
-    })
-
-    it('does not replace what was typed since', async () => {
-      await mount()
-      await ask('Sum up the budget')
-      await act(async () => {
-        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
-        setter?.call(box(), 'Another thought')
-        box()!.dispatchEvent(new Event('input', { bubbles: true }))
-      })
-      await emit(refused)
-      expect(box()!.value).toBe('Another thought')
-    })
-
-    it('stays out once the server had taken it, and for other refusals', async () => {
-      await mount()
-      await ask('First')
-      await emit(ev.run())
-      await emit(refused)
-      expect(box()!.value).toBe('')
-      await ask('Second')
-      await emit({ type: 'error', requestId: 'r2', code: 'forbidden' })
-      expect(box()!.value).toBe('')
-    })
-  })
-
   describe('the live region', () => {
     it('renders exactly one polite region of its own when the host passes none', async () => {
       await mount()

@@ -27,7 +27,6 @@ export { AskUniModeButton, AskUniTaintedNote, writeModeState } from './AskUniMod
 export { AskUniThread, type AskUniThreadProps } from './AskUniThread'
 export {
   useAskUniStream,
-  refusedByQuota,
   type AskStreamApi,
   type AskStreamState,
   type AskStreamStatus,

@@ -360,6 +360,11 @@ describe('askUniStream: events', () => {
     expect(unknown.terminal).toEqual({ type: 'error', code: 'error' })
   })
 
+  it('a used-up quota said in the stream is quota', async () => {
+    const { terminal } = await run(async () => sse([frame('error', { code: 'quota_exceeded' })]))
+    expect(terminal).toEqual({ type: 'error', code: 'quota' })
+  })
+
   it('a 2xx that is not an event stream is an error', async () => {
     const { terminal } = await run(
       async () =>
