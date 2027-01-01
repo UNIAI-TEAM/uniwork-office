@@ -5892,10 +5892,10 @@ function registerHomeIpc(): void {
   })
 
   guardedIpc.handle(HOME_CHANNELS.openPath, (event, path: unknown) => {
-    if (typeof path !== 'string' || !path || path.length > 4096) return
+    if (typeof path !== 'string' || !path || path.length > 4096) return 'refused'
     // an editor view (markdown wiki links) opens notes only; the shell keeps every document type
-    if (!isAbsolute(path) || isUniworkBoundPath(path)) return
-    if (event.sender !== shellWindow?.webContents && !editorMayOpenPath(path)) return
+    if (!isAbsolute(path) || isUniworkBoundPath(path)) return 'refused'
+    if (event.sender !== shellWindow?.webContents && !editorMayOpenPath(path)) return 'refused'
     const ownDoc =
       tabManager?.describeWebContents(event.sender.id)?.filePath ??
       detachedFilePathFor(event.sender.id)
@@ -5903,15 +5903,18 @@ function registerHomeIpc(): void {
       !isUserVisibleFile(path, fileTargetSources()) &&
       !canReadAttachment(event.sender, path, ownDoc, isUniworkBoundPath)
     )
-      return
+      return 'refused'
     // "Stay on Home when opening a document" (#2990): a document opened from the
     // Home page while Home is on screen is added as a tab without switching to it
     const background =
       stayOnHomeEnabled() &&
       event.sender === shellWindow?.webContents &&
       tabManager?.homeIsActive() === true
-    openDocumentPath(path, background)
+    const opened = openDocumentPath(path, background)
     fileIndexer?.refresh()
+    if (opened) return undefined
+    // only a path the view may open is told apart as missing
+    return existsSync(path) ? 'refused' : 'missing'
   })
 
   guardedIpc.handle(HOME_CHANNELS.wbLoadAll, () =>
