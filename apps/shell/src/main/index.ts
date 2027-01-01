@@ -8625,7 +8625,7 @@ app.whenReady().then(async () => {
         // the renderer is gone: there is nothing left to ask about unsaved changes
         closeTab: (id) => {
           const tabId = tabManager?.tabIdForWebContents(id)
-          if (tabId) tabManager?.closeTabWithoutPrompt(tabId)
+          if (tabId) tabManager?.closeDeadTab(tabId)
           else closeDetachedViewNow(id)
         },
         reopen: (filePath) => {
