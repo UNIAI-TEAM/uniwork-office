@@ -63,8 +63,12 @@ const hex = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('he
 /** one call the fake server saw; the guard must keep this empty for its document */
 const calls: Array<{ path: string; method: string }> = []
 
+/** the network is gone: every request fails before a response */
+let offline = false
+
 function fakeFetch(url: string, init?: RequestInit): Promise<Response> {
   calls.push({ path: new URL(url).pathname, method: init?.method ?? 'GET' })
+  if (offline) return Promise.reject(new TypeError('fetch failed'))
   return Promise.resolve(
     new Response(
       JSON.stringify({
@@ -95,6 +99,7 @@ let dir: string
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'uw-lock-guard-'))
   calls.length = 0
+  offline = false
   // the service remembers a newly seen live account with a fire-and-forget
   // atomic write of last-account.json (`liveIdentity`); seeding acc_1 as
   // already remembered removes that write, which otherwise outlived the
@@ -163,6 +168,8 @@ function setup(opts: { account?: string | null; keystoreLocked?: boolean } = {})
     pushLaunch: (e: UniworkLaunchEvent) => launches.push(e),
     pushLock: (lock: UniworkDocLock) => locks.push(lock),
     reveal: vi.fn(),
+    showOpenRefused: vi.fn(),
+    openOfflineCopy: vi.fn(async (): Promise<unknown> => null),
     sleep: async () => undefined,
   }
   const service = new UniworkDocsService(deps)
@@ -474,6 +481,8 @@ describe('no intent, no module save, no client call for a locked path (AC-2)', (
       })
       expect(ctx.deps.openPath).not.toHaveBeenCalled()
       expect(folderFiles()).toEqual(['Plan.docx', BINDING_FILE])
+      // the panel is on Home: the person is brought there, wherever they asked from
+      expect(ctx.deps.showOpenRefused).toHaveBeenCalledTimes(1)
     },
   )
 
@@ -499,8 +508,30 @@ describe('no intent, no module save, no client call for a locked path (AC-2)', (
       expect(calls).toEqual([])
       expect(ctx.deps.openPath).not.toHaveBeenCalled()
       expect(bytesOf(docPath())).toBe('working copy bytes')
+      expect(ctx.deps.showOpenRefused).toHaveBeenCalledTimes(1)
     },
   )
+
+  it('a look alone (an agent listing, an export check) records the lock without bringing Home forward', () => {
+    const ctx = locked()
+    expect(ctx.service.refuseLockedPath(docPath())).toBe(true)
+    expect(ctx.locks.at(-1)?.reason).toBe('store_newer')
+    expect(ctx.deps.showOpenRefused).not.toHaveBeenCalled()
+  })
+
+  it('a locked offline copy behind an open with no network is shown too', async () => {
+    const ctx = setup()
+    offline = true
+    ctx.deps.openOfflineCopy.mockResolvedValue({
+      kind: 'locked',
+      path: docPath(),
+      name: 'Plan.docx',
+      reason: 'lease_expired',
+    })
+    await expect(ctx.service.openFromServer(DOC)).rejects.toMatchObject({ code: 'network' })
+    expect(ctx.locks.at(-1)?.reason).toBe('lease_expired')
+    expect(ctx.deps.showOpenRefused).toHaveBeenCalledTimes(1)
+  })
 })
 
 /**
@@ -539,6 +570,7 @@ describe('a locked keychain holds a pre-store intent (W3b)', () => {
     })
     expect(calls).toEqual([])
     expect(ctx.deps.openPath).not.toHaveBeenCalled()
+    expect(ctx.deps.showOpenRefused).toHaveBeenCalledTimes(1)
     expect(ctx.locks.at(-1)).toEqual({
       path: docPath(),
       reason: 'keystore_locked',

@@ -505,6 +505,8 @@ export interface UniworkDocsServiceDeps {
    * a capability); the production wiring passes the runtime's cache.
    */
   capability?: { get(orgId: string, options?: { force?: boolean }): Promise<QueueCapabilityRead> }
+  /** bring the person to Home, where the lock panel of a refused open is */
+  showOpenRefused?(): void
   /** a working copy refused by the newer-store guard (S11 lock panel) */
   pushLock?(lock: UniworkDocLock): void
   /**
@@ -10083,7 +10085,9 @@ export class UniworkDocsService {
       this.store.dirFor(identity.deploymentId, identity.accountId, documentId),
     ]
     for (const dir of dirs) {
-      if (await this.refuseLockedDir(dir)) throw new UniworkDocError('engine_incompatible')
+      if (!(await this.refuseLockedDir(dir))) continue
+      this.openRefused()
+      throw new UniworkDocError('engine_incompatible')
     }
     let detail: DocumentDetail
     try {
@@ -10101,7 +10105,10 @@ export class UniworkDocsService {
           (await this.deps.openOfflineCopy?.(documentId).catch(() => null as OfflineCopyOpen)) ??
           null
         if (copy?.kind === 'opened') return { path: copy.path, title: copy.title }
-        if (copy?.kind === 'locked') this.recordOfflineLock(copy)
+        if (copy?.kind === 'locked') {
+          this.recordOfflineLock(copy)
+          this.openRefused()
+        }
       }
       throw error
     }
@@ -10341,7 +10348,17 @@ export class UniworkDocsService {
 
   /** nothing opens for a path whose folder declares a newer store (never a wrong "unsupported") */
   private refuseOpen(path: string): void {
-    if (this.refuseLockedPath(path)) throw new UniworkDocError('engine_incompatible')
+    if (!this.refuseLockedPath(path)) return
+    this.openRefused()
+    throw new UniworkDocError('engine_incompatible')
+  }
+
+  /**
+   * An open the person asked for was refused with an S11 lock. The panel that says why is on
+   * Home, so the shell goes there; a refusal nobody asked to open (a look, a poll) does not.
+   */
+  openRefused(): void {
+    this.deps.showOpenRefused?.()
   }
 
   private focusOpen(path: string, title: string): { path: string; title: string } {

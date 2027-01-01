@@ -160,6 +160,8 @@ export interface UniworkDocsWiring {
    * module, and nothing is downloaded or written.
    */
   refuseLockedPath(path: string): boolean
+  /** show the shell window on its Home tab. Optional: a wiring without tabs leaves it out. */
+  showHome?(): void
   isPathOpen(path: string): boolean
   /** UNI-3062: a tab or window shows the UniWork page of this id */
   isPageOpen?(documentId: string): boolean
@@ -950,6 +952,7 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
       if (wiring.refuseLockedPath(path)) return false
       return wiring.openPath(path)
     },
+    showOpenRefused: () => wiring.showHome?.(),
     isPathOpen: (path) => wiring.isPathOpen(path),
     isPageOpen: (documentId) => wiring.isPageOpen?.(documentId) === true,
     ...(wiring.convertLegacy ? { convertLegacy: (input) => wiring.convertLegacy!(input) } : {}),
