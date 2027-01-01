@@ -19,7 +19,7 @@ import {
   useOverlayDock,
 } from '@genoffice/ui'
 import { NARROW_VIEWPORT_MAX_PX } from '../narrow-layout'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import {
   AiComposer,
