@@ -6,3 +6,7 @@ One line per file: what the port does to it, and what was kept (ours, theirs, or
 
 - `apps/sheets/src/main/sheets-main.ts` (`writeNewWorkbookRecovery`, new; used by the recovery IPC and `copyToNewWorkbookRecovery`): a never-saved workbook is listed in `unsaved-new.json` before its recovery copy is written, so a crash between the two cannot orphan the copy. Both merged; the clear-epoch rules of `writeRecoveryFile` are unchanged.
 - `apps/slides/src/main/video-export.ts` (`cancel`): ours. The encoder is killed with SIGKILL, because FFmpeg sits on a SIGTERM while it waits for a frame.
+
+## Port rows
+
+- `packages/project-store/src/store.ts` (S03): both merged. Upstream's casing-blind identity for share paths went into our store; `deleteProject` keeps our "first displayed spelling" dedup and `forgetFiles` (ours) compares by the same identity. The long-path UNC test now expects the short share spelling, as upstream's does.
