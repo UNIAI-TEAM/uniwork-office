@@ -1,4 +1,3 @@
-import { applyLinkFieldEdits, blockLinkFields } from './link-fields'
 import { decodeEntities } from './parse-xml-text'
 import { applyRevisionResolutions } from './revision-xml'
 import { patchParagraphTexts } from './text-patch'
@@ -96,9 +95,7 @@ export function parseNotesXml(xml: string, kind: NoteKind, read?: NoteParagraphR
     const richParas = paras.map((p) => p.runs)
     const paraFormats = paras.map((p) => p.format)
     let markGap = ' '
-    const paraFormats = paras.map((p) => p.format)
     const lead = read && first ? textBeforeRefMark(noteParagraphsOf(entryXml)[0], read) : ''
-    let markGap = ' '
     if (lead.trim() !== '') {
       richParas[0] = withRefMarkRun(richParas[0], lead.length)
     } else if (richParas[0]?.[0]) {
@@ -113,7 +110,10 @@ export function parseNotesXml(xml: string, kind: NoteKind, read?: NoteParagraphR
     // Word draws the entry number only where a self-reference mark run exists
     // (empty-body notes keep their line but show no numeral — Word probe 2026-09-01)
     const noRefMark = !NOTE_REF_MARK_RE.test(entryXml)
-    const linkFields = blockLinkFields(entryXml)
+    const bookmarks = Array.from(
+      entryXml.matchAll(/<w:bookmarkStart\b[^>]*\bw:name=(["'])(.*?)\1/g),
+      (m) => decodeEntities(m[2]),
+    )
     return {
       id,
       text,
@@ -125,7 +125,6 @@ export function parseNotesXml(xml: string, kind: NoteKind, read?: NoteParagraphR
       ...(noRefMark ? { noRefMark: true as const } : markGap === ' ' ? {} : { markGap }),
       ...(first?.bidi ? { bidi: true as const } : {}),
       ...(bookmarks.length > 0 ? { bookmarks } : {}),
-      ...(linkFields.length > 0 ? { linkFields } : {}),
     }
   })
 }
@@ -365,8 +364,6 @@ export function buildNotesXml(
         const inner = new RegExp(`^<${entry}[^>]*>([\\s\\S]*)</${entry}>$`).exec(xml)?.[1] ?? ''
         orig = { text: noteEntryPlainText(inner), xml }
       }
-      // a field's instruction is no text of the note: the edit stands whatever was typed
-      if (n.linkFieldEdits) orig = { ...orig, xml: applyLinkFieldEdits(orig.xml, n.linkFieldEdits) }
       if (orig.text === n.text) return orig.xml
       const patched = patchParagraphTexts(orig.xml, n.text, {
         stripFirstParaLeadingSpace: true,

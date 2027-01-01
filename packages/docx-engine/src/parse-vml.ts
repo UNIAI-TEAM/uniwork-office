@@ -470,31 +470,6 @@ export function vmlPathSvg(
   return placedSvg(`<path d="${d}"${paint}/>`, minX, minY, maxX, maxY, (line?.widthPx ?? 0) / 2 + 1)
 }
 
-/** a v:line between two points (px), turned about its middle by the style rotation → SVG over the segment */
-export function vmlLineSvg(
-  a: Record<string, string>,
-  stroke: Record<string, string>,
-  fromX: number,
-  fromY: number,
-  toX: number,
-  toY: number,
-): VmlPlacedSvg | null {
-  const line = vmlStrokePaint(a, stroke)
-  if (!line || ![fromX, fromY, toX, toY].every(Number.isFinite)) return null
-  const turn = vmlTurn(vmlRotationDeg(a['style'] ?? ''), (fromX + toX) / 2, (fromY + toY) / 2)
-  const [x1, y1] = turn(fromX, fromY)
-  const [x2, y2] = turn(toX, toY)
-  const r = (v: number) => Math.round(v * 100) / 100
-  return placedSvg(
-    `<line x1="${r(x1)}" y1="${r(y1)}" x2="${r(x2)}" y2="${r(y2)}" stroke="#${line.color}" stroke-width="${line.widthPx}"/>`,
-    Math.min(x1, x2),
-    Math.min(y1, y2),
-    Math.max(x1, x2),
-    Math.max(y1, y2),
-    line.widthPx / 2 + 1,
-  )
-}
-
 /** shape dimension → px: explicit units directly, unitless via the group scale */
 export function vmlShapeDimPx(
   style: string,

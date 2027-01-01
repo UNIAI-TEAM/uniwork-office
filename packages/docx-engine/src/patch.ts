@@ -1,11 +1,6 @@
 import { opaqueMarkupEnd, xmlTagEnd } from './xml-boundaries'
 import { scanBody } from './scan'
-import {
-  applyLinkFieldEdits,
-  pictureLinkToken,
-  resolvePictureLinkTokens,
-  withPictureLink,
-} from './link-fields'
+import { pictureLinkToken, resolvePictureLinkTokens, withPictureLink } from './link-fields'
 import {
   hasPictureHyperlinkToken,
   pictureLinkScope,
@@ -64,15 +59,7 @@ import { resolveRelationshipTargetPath } from './parse-package'
 import { installThemeResources } from './theme-resources'
 import { applyThemeFormat } from './theme'
 import { hfFieldsEditable } from './parse-props'
-import { hfHeldParagraphs, hfWithHeld, type HfHeldContent } from './hf-held-content'
-import {
-  HF_BLOCK_NAMES,
-  hfMarkedPlaces,
-  hfPlaceBytes,
-  hfPlacedContent,
-  hfReadMarks,
-  isHfProtectedPara,
-} from './hf-source'
+import { HF_BLOCK_NAMES } from './hf-source'
 import {
   applyRemoveParts,
   planRemoveParts,
@@ -194,7 +181,6 @@ import {
   paragraphPermMarkers,
   restoreParagraphPermMarkers,
 } from './perm-ranges'
-import { restoreLostInlineControls } from './inline-sdt-restore'
 import { restoreLostInlineControls } from './inline-sdt-restore'
 
 /**
@@ -1603,7 +1589,7 @@ export async function saveDocx(
       linked && hf.pictureHyperlinks
         ? patchHfPictureHyperlinksXml(linked, hf.pictureHyperlinks)
         : linked
-    const base = led && hf.linkFieldEdits ? applyLinkFieldEdits(led, hf.linkFieldEdits) : led
+    const base = led
     if (base && (hf.pictureOnly || hf.keepContent)) return base
     if (base && hf.replaces) return replacedHfPartXml(kind, hf, base, options.pageCount)
     return headerFooterPartXml(kind, hf, undefined, base, options.pageCount, basis)

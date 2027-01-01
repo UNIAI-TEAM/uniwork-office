@@ -3,7 +3,18 @@
 import { attrsOf, childrenOf, findChild, nameOf, type XNode } from './xml-utils'
 import { EMU_PER_PX } from './parse-xml-text'
 import { DEFAULT_THEME_COLORS, DEFAULT_THEME_LINE_WIDTHS } from './theme'
-import type { SectionSettings, TextGlow, TextOutline, TextboxDisplay, ThemeColors } from './types'
+import type {
+  SectionSettings,
+  TextGlow,
+  TextOutline,
+  TextboxDisplay,
+  ThemeColors,
+  TextReflection,
+  TextFill,
+  TextFillStop,
+  TextFillRect,
+  LineEndSize,
+} from './types'
 
 /**
  * Display-only extraction of anchored textboxes: DrawingML (wps:wsp, converter
@@ -26,6 +37,9 @@ export const LINE_PRSTS = new Set([
   'curvedConnector3',
   'curvedConnector4',
 ])
+
+/** the box a level or vertical line takes across its stroke */
+export const LINE_BAND_PX = 12
 
 /** a:prstGeom a:avLst guides written as plain values (`fmla="val N"`), by name */
 export function prstAdjustOf(spPr: XNode): Record<string, number> | undefined {
@@ -547,39 +561,6 @@ export function resolveAnchorPagePos(
   return pos
 }
 
-/** the side-margin strip a drawing is placed in (by posOffset or wp:align), if any */
-export function sideStripOf(meta: DrawingAnchorMeta): 'left' | 'right' | undefined {
-  if (meta.relH !== 'leftMargin' && meta.relH !== 'rightMargin') return undefined
-  const placed =
-    meta.offsetXEmu !== undefined ||
-    meta.alignH === 'left' ||
-    meta.alignH === 'center' ||
-    meta.alignH === 'right'
-  return placed ? (meta.relH === 'leftMargin' ? 'left' : 'right') : undefined
-}
-
-/**
- * X of a drawing anchored to a side-margin strip (relativeFrom leftMargin /
- * rightMargin, by posOffset or wp:align inside the strip), as an EMU offset
- * from the text area's left edge. Undefined for every other anchor.
- */
-export function sideMarginXEmu(
-  meta: DrawingAnchorMeta,
-  sect: SectionSettings | undefined,
-): number | undefined {
-  const strip = sideStripOf(meta)
-  if (!sect || !strip) return undefined
-  const left = strip === 'left'
-  const stripW = (left ? sect.marginLeft : sect.marginRight) * EMU_PER_TWIP
-  const origin = left
-    ? -stripW
-    : (sect.pageWidth - sect.marginLeft - sect.marginRight) * EMU_PER_TWIP
-  if (meta.offsetXEmu !== undefined) return origin + meta.offsetXEmu
-  const w = meta.extentXEmu ?? 0
-  if (meta.alignH === 'center') return origin + Math.round((stripW - w) / 2)
-  return meta.alignH === 'right' ? origin + stripW - w : origin
-}
-
 /**
  * Page/margin-relative V placement (wp14:pctPosVOffset or wp:align) as an EMU
  * offset from the body top, independent of how X is anchored. Undefined for
@@ -777,6 +758,152 @@ export function w14TextFillHex(rPr: XNode, theme?: ThemeColors | null): string |
     .filter((rgb): rgb is number[] => rgb !== null)
   if (stops.length === 0) return undefined
   return rgbHex([0, 1, 2].map((i) => stops.reduce((sum, rgb) => sum + rgb[i], 0) / stops.length))
+}
+
+/** w14:alpha is how transparent the colour is: the opacity it leaves, when below 1 */
+function w14OpacityOf(node: XNode): number | undefined {
+  const colorNode = findChild(node, 'w14:srgbClr') ?? findChild(node, 'w14:schemeClr')
+  const raw = parseInt(attrsOf(findChild(colorNode ?? {}, 'w14:alpha') ?? {})['w14:val'] ?? '', 10)
+  return raw > 0 && raw <= 100000 ? Math.round((1 - raw / 100000) * 1000) / 1000 : undefined
+}
+
+const LUM_ONLY: ReadonlySet<string> = new Set(['w14:lumMod', 'w14:lumOff', 'w14:alpha'])
+
+/**
+ * The colour of a stop as a base made brighter or darker, where its
+ * transforms are the pair Office writes for a brightness: lumMod + lumOff
+ * making 100%, or a lumMod alone.
+ */
+function w14BrightnessOf(
+  node: XNode,
+  theme?: ThemeColors | null,
+): { base: string; brightness: number } | undefined {
+  const colorNode = findChild(node, 'w14:srgbClr') ?? findChild(node, 'w14:schemeClr')
+  if (!colorNode) return undefined
+  const kids = childrenOf(colorNode)
+  const other = (kid: XNode) => {
+    const name = nameOf(kid)
+    return name !== undefined && !LUM_ONLY.has(name)
+  }
+  if (kids.some(other)) return undefined
+  const val = (name: string): number | null => {
+    const kid = findChild(colorNode, name)
+    if (!kid) return null
+    const v = parseInt(attrsOf(kid)['w14:val'] ?? '', 10)
+    return Number.isFinite(v) && v >= 0 && v <= 100000 ? v : NaN
+  }
+  const mod = val('w14:lumMod')
+  const off = val('w14:lumOff')
+  if (mod === null || Number.isNaN(mod) || Number.isNaN(off)) return undefined
+  const brightness =
+    off === null || off === 0 ? (mod - 100000) / 1000 : mod + off === 100000 ? off / 1000 : null
+  if (brightness === null || brightness === 0) return undefined
+  let base: string | undefined = attrsOf(colorNode)['w14:val']
+  if (nameOf(colorNode) === 'w14:schemeClr') {
+    const slot = SCHEME_CLR_SLOTS[base ?? '']
+    if (!slot) return undefined
+    base = (theme?.[slot] as string | undefined) ?? DEFAULT_THEME_COLORS[slot]
+  }
+  const hex = (base ?? '').trim().toUpperCase()
+  return /^[0-9A-F]{6}$/.test(hex) ? { base: hex, brightness } : undefined
+}
+
+/** w14:fillToRect of a path gradient, the sides it leaves out being 0; a path without one starts at the centre */
+function w14FillToRectOf(pathNode: XNode): TextFillRect | undefined {
+  const node = findChild(pathNode, 'w14:fillToRect')
+  if (!node) return undefined
+  const attrs = attrsOf(node)
+  const side = (name: string): number => {
+    const v = parseInt(attrs[name] ?? '', 10)
+    return Number.isFinite(v) ? v : 0
+  }
+  return { l: side('w14:l'), t: side('w14:t'), r: side('w14:r'), b: side('w14:b') }
+}
+
+/** w14:textFill as it is: no fill, a colour with its transparency, or a gradient with its stops */
+export function w14TextFillOf(rPr: XNode, theme?: ThemeColors | null): TextFill | undefined {
+  const tf = findChild(rPr, 'w14:textFill')
+  if (!tf) return undefined
+  if (findChild(tf, 'w14:noFill')) return { kind: 'none' }
+  const solid = findChild(tf, 'w14:solidFill')
+  if (solid) {
+    const rgb = w14ColorRgb(solid, theme)
+    if (!rgb) return undefined
+    const alpha = w14OpacityOf(solid)
+    return { kind: 'solid', color: rgbHex(rgb), ...(alpha !== undefined ? { alpha } : {}) }
+  }
+  const grad = findChild(tf, 'w14:gradFill')
+  const gsLst = findChild(grad ?? {}, 'w14:gsLst')
+  if (!grad || !gsLst) return undefined
+  const stops: TextFillStop[] = []
+  for (const gs of childrenOf(gsLst)) {
+    if (nameOf(gs) !== 'w14:gs') continue
+    const rgb = w14ColorRgb(gs, theme)
+    const pos = parseInt(attrsOf(gs)['w14:pos'] ?? '', 10)
+    if (!rgb || !(pos >= 0)) continue
+    const alpha = w14OpacityOf(gs)
+    stops.push({
+      pos: Math.min(1, pos / 100000),
+      color: rgbHex(rgb),
+      ...(alpha !== undefined ? { alpha } : {}),
+      ...w14BrightnessOf(gs, theme),
+    })
+  }
+  if (stops.length === 0) return undefined
+  stops.sort((a, b) => a.pos - b.pos)
+  const lin = attrsOf(findChild(grad, 'w14:lin') ?? {})
+  const ang = parseInt(lin['w14:ang'] ?? '', 10)
+  const scaled = lin['w14:scaled'] === '1' || lin['w14:scaled'] === 'true'
+  const pathNode = findChild(grad, 'w14:path')
+  const path = attrsOf(pathNode ?? {})['w14:path']
+  const spreads = pathNode && (path === 'circle' || path === 'rect' || path === 'shape')
+  const rect = spreads ? w14FillToRectOf(pathNode) : undefined
+  const centred = !!rect && [rect.l, rect.t, rect.r, rect.b].every((side) => side === 50000)
+  return {
+    kind: 'gradient',
+    stops,
+    angleDeg: Number.isFinite(ang) ? Math.round(ang / 600) / 100 : 0,
+    ...(scaled && !spreads ? { scaled } : {}),
+    ...(spreads ? { path } : {}),
+    ...(rect && !centred ? { fillToRect: rect } : {}),
+  }
+}
+
+/** the fill where it shows something a text colour of `color` would not */
+export function textFillBeyondColor(
+  fill: TextFill | undefined,
+  color: string | undefined,
+): TextFill | undefined {
+  if (!fill) return undefined
+  if (fill.kind === 'solid' && fill.alpha === undefined) {
+    return color !== undefined && fill.color.toUpperCase() !== color.toUpperCase()
+      ? fill
+      : undefined
+  }
+  return fill
+}
+
+/** the opacity Office's reflections fade out to, unless they say another */
+export const REFLECTION_END_ALPHA = 0.003
+
+/** w14:reflection (alphas and positions in 1000ths of a percent, blur and distance in EMU) */
+export function w14ReflectionOf(rPr: XNode): TextReflection | undefined {
+  const reflection = findChild(rPr, 'w14:reflection')
+  if (!reflection) return undefined
+  const attrs = attrsOf(reflection)
+  const num = (name: string) => parseInt(attrs[name] ?? '', 10) || 0
+  const startAlpha = num('w14:stA') / 100000
+  const endPos = num('w14:endPos') / 100000
+  const endAlpha = Math.min(1, Math.max(0, num('w14:endA') / 100000))
+  if (!(startAlpha > 0) || !(endPos > 0)) return undefined
+  return {
+    startAlpha: Math.min(1, startAlpha),
+    endPos: Math.min(1, endPos),
+    ...(endAlpha !== REFLECTION_END_ALPHA ? { endAlpha } : {}),
+    blurPt: Math.round((num('w14:blurRad') / 12700) * 100) / 100,
+    // Office's own offsets, 29997 and 60007, are no hundredths of a point
+    distPt: Math.round((num('w14:dist') / 12700) * 1e5) / 1e5,
+  }
 }
 
 /** w14:textOutline stroke (solid fills only; gradient/noFill outlines are not drawn) */

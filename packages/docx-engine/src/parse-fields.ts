@@ -254,6 +254,18 @@ function resultRuns(
   return out
 }
 
+/** first inked run after the outline number of a TOC line */
+function tocTitleLead(runs: ResultRun[], num: string): ResultRun | undefined {
+  let rest = num.replace(/\s/g, '').length
+  for (const r of runs) {
+    const ink = r.text.replace(/\s/g, '').length
+    // a run holding the number and the title behind a tab is the title's run too
+    if (ink > Math.max(rest, 0)) return r
+    rest -= ink
+  }
+  return undefined
+}
+
 export function fieldDisplayOf(
   xml: string,
   styles?: Map<string, StyleInfo>,

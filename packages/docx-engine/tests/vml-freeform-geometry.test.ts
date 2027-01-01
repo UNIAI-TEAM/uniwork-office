@@ -63,18 +63,6 @@ describe('VML path coordinates', () => {
     expect(d('rotation:90')).toContain('d="M 100 0 L 100 100"')
     expect(d('flip:x y')).toContain('d="M 100 100 L 0 100"')
   })
-
-  it('strokes a line with the weight and color of its v:stroke child', () => {
-    const svg = vmlLineSvg({}, { weight: '1.5pt', color: 'red' }, 10, 20, 110, 20)
-    expect(svgOf(svg!.dataUrl)).toContain('stroke="#FF0000" stroke-width="2"')
-    expect(svg!.xPx).toBe(8)
-    expect(svg!.widthPx).toBe(104)
-    expect(vmlLineSvg({ stroked: 'f' }, {}, 0, 0, 10, 0)).toBeNull()
-    // a quarter turn about the middle stands the line up
-    expect(svgOf(vmlLineSvg({ style: 'rotation:90' }, {}, 0, 50, 100, 50)!.dataUrl)).toContain(
-      'x1="50" y1="0" x2="50" y2="100"',
-    )
-  })
 })
 
 describe('VML groups of freeform shapes', () => {

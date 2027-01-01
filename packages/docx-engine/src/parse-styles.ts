@@ -797,7 +797,6 @@ function styleDisplayOf(
     if (kern !== undefined) display.kernHalfPoints = parseInt(kern, 10) || 0
     const otf = w14OpenTypeOf(rPr)
     if (otf) display.otf = otf
-    const otf = w14OpenTypeOf(rPr)
     if (otf) display.otf = otf
     const eaLang = attrsOf(findChild(rPr, 'w:lang') ?? {})['w:eastAsia']
     if (eaLang) display.eastAsiaLang = eaLang

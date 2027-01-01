@@ -1,10 +1,7 @@
-import type { ChartModel } from '@genoffice/pptx-engine/chart-part'
 import type { RevisionResolution, RevisionXmlMode, TrackedChangeRecord } from './revision-xml'
 import type { DocumentProperties } from './doc-properties'
 import type { EffectivePPr, EffectiveRPr } from './resolve-props'
-import type { MathPr } from './math-pr'
 import type { PictureHyperlink } from './picture-hyperlink'
-import type { DrawingRelSize } from './relative-size'
 
 /** Picture watermark found in a header part (VML picture frame behind the body). */
 export interface PictureWatermarkInfo {
@@ -61,6 +58,62 @@ export interface TextGlow {
   radiusPt: number
   alpha?: number
 }
+
+/**
+ * w14:reflection, the mirror image under the text: its opacity where it
+ * touches the text (0..1), how much of the text's height it shows before it
+ * has faded out (0..1), its blur and its gap from the text in points
+ */
+export interface TextReflection {
+  startAlpha: number
+  endPos: number
+  /** its opacity where it ends, where that is not Office's usual 0.3% */
+  endAlpha?: number
+  blurPt: number
+  distPt: number
+}
+
+/**
+ * a stop of a gradient text fill: where it sits (0..1), hex without '#',
+ * opacity 0..1 when below 1. `color` is what is drawn; where it is `base`
+ * made brighter or darker by `brightness` percent (w14:lumMod / w14:lumOff
+ * the way Office writes a brightness), the two say how.
+ */
+export interface TextFillStop {
+  pos: number
+  color: string
+  alpha?: number
+  base?: string
+  brightness?: number
+}
+
+/** w14:fillToRect: where a path gradient starts, each side in 1/1000 percent in from that edge */
+export interface TextFillRect {
+  l: number
+  t: number
+  r: number
+  b: number
+}
+
+/**
+ * w14:textFill, what the glyphs are filled with. `angleDeg` of a linear
+ * gradient is clockwise from pointing right (`scaled` is w14:lin's flag); a
+ * `path` gradient spreads from `fillToRect` instead, the centre without one.
+ */
+export type TextFill =
+  | { kind: 'none' }
+  | { kind: 'solid'; color: string; alpha?: number }
+  | {
+      kind: 'gradient'
+      stops: TextFillStop[]
+      angleDeg: number
+      scaled?: boolean
+      path?: 'circle' | 'rect' | 'shape'
+      fillToRect?: TextFillRect
+    }
+
+export type TextboxVert =
+  'eaVert' | 'vert' | 'vert270' | 'wordArtVert' | 'wordArtVertRtl' | 'mongolianVert'
 
 /** Word 2010 OpenType features of a run (Font > Advanced > Advanced Typography) */
 export interface RunOpenType {
@@ -1296,8 +1349,6 @@ export interface HfPartInfo {
   paras: HfParagraph[]
   /** images in the part (display-only; text edits do not affect their bytes) */
   images?: HfImage[]
-  /** the INCLUDETEXT / LINK fields of the part's XML, text boxes included, for Edit > Links */
-  linkFields?: BlockLinkField[]
 }
 
 /** One display run of footnote/endnote body text (for page-bottom rendering; editing still uses plain text) */
@@ -1372,8 +1423,6 @@ export interface NoteInfo {
   markGap?: string
   /** the first note paragraph is right-to-left (w:bidi, own or through its style chain) */
   bidi?: true
-  /** the white space between the number mark and the text, where it is not one space */
-  markGap?: string
   /** w:pStyle of the first note paragraph (notes without one render with Normal metrics) */
   styleId?: string
   /** the note body holds a Zotero citation field (note text is displayed flat, so the
@@ -1389,6 +1438,8 @@ export interface NoteInfo {
   /** tracked changes the editor accepted / rejected in this note: replayed on the
    *  entry's original bytes at save (the rich runs already show the outcome) */
   revisionsResolved?: RevisionResolution[]
+  /** the bookmarks that open inside the note, as the file has them (a note edited since is rewritten without them) */
+  bookmarks?: string[]
 }
 
 /** the notes part's separator paragraph (w:type="separator"): its style and resolved spacing size the separator row */
@@ -1614,10 +1665,6 @@ export interface ChartDisplay {
   /** display size (from wp:extent), editable via the corner resize handle */
   widthPx?: number
   heightPx?: number
-  /** a 3-D chart (c:bar3DChart, c:line3DChart, c:area3DChart, c:pie3DChart) as the stage it is drawn on */
-  stage?: ChartModel
-  /** the categories as read with the stage: one that differs later was edited in the document */
-  stageCategories?: string[]
 }
 
 /** One SmartArt shape from the precomputed diagram drawing part (dsp:sp), in px */
@@ -1924,8 +1971,6 @@ export interface TableModel {
   tblStyleId?: string
   /** conditional table-style switches (w:tblLook) */
   tableLook?: TableLook
-  /** the table's own band sizes, over its style's; display only, the tblPr keeps them */
-  rowBandSize?: number
   colBandSize?: number
   /** RTL table (tblPr w:bidiVisual): columns display right to left */
   bidiVisual?: boolean
@@ -2136,17 +2181,6 @@ export interface Block {
   revisionRecords?: TrackedChangeRecord[]
   /** data URL for inline display (type === 'image', or the packaged OLE preview on passthrough) */
   imageDataUrl?: string
-  /** further VML pictures sharing one paragraph (PDF-to-DOCX page-anchored table grids), display-only */
-  vmlExtraPictures?: Array<{
-    imageDataUrl: string
-    imageWidthPx: number
-    imageHeightPx: number
-    imageOffsetXEmu: number
-    imageOffsetYEmu: number
-    imageWrap: 'behind' | 'front'
-    imageRelH: 'page' | 'margin'
-    imageRelV: 'page' | 'margin'
-  }>
   /** further VML pictures sharing one paragraph (PDF-to-DOCX page-anchored table grids), display-only */
   vmlExtraPictures?: Array<{
     imageDataUrl: string

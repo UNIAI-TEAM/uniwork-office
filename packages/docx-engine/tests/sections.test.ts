@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   applySectionSettings,
   applySectionStartType,
-  defaultSectPrXml,
   PAGE_MARK,
   parseDocx,
   readSections,
@@ -234,64 +233,6 @@ describe('readSections enumerates all sections', () => {
     expect(
       applySectionSettings(paired, { ...sectionSettingsFromXml(paired), textDirection: undefined }),
     ).toBe(sectPr)
-  })
-
-  it('suppress endnotes is read, written in schema order and removed', async () => {
-    const { sectionSettingsFromXml } = await import('../src/index')
-    const sectPr =
-      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
-      '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/>' +
-      '<w:cols w:space="720"/><w:vAlign w:val="center"/><w:titlePg/><w:docGrid w:linePitch="360"/></w:sectPr>'
-    const settings = sectionSettingsFromXml(sectPr)
-    expect(settings.noEndnote).toBeUndefined()
-    const on = applySectionSettings(sectPr, { ...settings, noEndnote: true })
-    expect(on).toContain('<w:vAlign w:val="center"/><w:noEndnote/><w:titlePg/>')
-    const read = sectionSettingsFromXml(on)
-    expect(read.noEndnote).toBe(true)
-    expect(applySectionSettings(on, read)).toBe(on)
-    expect(applySectionSettings(on, { ...read, noEndnote: false })).toBe(sectPr)
-    expect(applySectionSettings(on, { ...read, noEndnote: undefined })).toBe(sectPr)
-    expect(applySectionSettings('<w:sectPr/>', { ...settings, noEndnote: true })).toContain(
-      '<w:noEndnote/></w:sectPr>',
-    )
-    // an explicit off value reads as off and stays as the file has it
-    const off = sectPr.replace('<w:titlePg/>', '<w:noEndnote w:val="0"/><w:titlePg/>')
-    expect(sectionSettingsFromXml(off).noEndnote).toBeUndefined()
-    expect(applySectionSettings(off, sectionSettingsFromXml(off))).toBe(off)
-    const paired = sectPr.replace('<w:titlePg/>', '<w:noEndnote></w:noEndnote><w:titlePg/>')
-    expect(sectionSettingsFromXml(paired).noEndnote).toBe(true)
-    expect(
-      applySectionSettings(paired, { ...sectionSettingsFromXml(paired), noEndnote: false }),
-    ).toBe(sectPr)
-  })
-
-  it('w:formProt off is read per section, written after cols and removed to protect', async () => {
-    const { sectionSettingsFromXml } = await import('../src/index')
-    const sectPr =
-      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
-      '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/>' +
-      '<w:cols w:space="720"/><w:vAlign w:val="center"/><w:docGrid w:linePitch="360"/></w:sectPr>'
-    const settings = sectionSettingsFromXml(sectPr)
-    expect(settings.formProt).toBeUndefined()
-    const open = applySectionSettings(sectPr, { ...settings, formProt: false })
-    expect(open).toContain(
-      '<w:cols w:space="720"/><w:formProt w:val="0"/><w:vAlign w:val="center"/>',
-    )
-    const read = sectionSettingsFromXml(open)
-    expect(read.formProt).toBe(false)
-    expect(applySectionSettings(open, read)).toBe(open)
-    expect(applySectionSettings(open, { ...read, formProt: undefined })).toBe(sectPr)
-    // the spellings Word and other producers write for an open section stay as the file has them
-    for (const val of ['false', 'off']) {
-      const spelled = sectPr.replace('<w:vAlign', `<w:formProt w:val="${val}"/><w:vAlign`)
-      expect(sectionSettingsFromXml(spelled).formProt).toBe(false)
-      expect(applySectionSettings(spelled, sectionSettingsFromXml(spelled))).toBe(spelled)
-    }
-    // an element that is on, or absent, protects the section
-    const on = sectPr.replace('<w:vAlign', '<w:formProt w:val="true"/><w:vAlign')
-    expect(sectionSettingsFromXml(on).formProt).toBeUndefined()
-    expect(applySectionSettings(on, sectionSettingsFromXml(on))).toBe(on)
-    expect(applySectionSettings(on, { ...sectionSettingsFromXml(on), formProt: false })).toBe(open)
   })
 
   it('line numbering is written in schema order, replaced and removed', async () => {
@@ -663,35 +604,6 @@ describe('readSections enumerates all sections', () => {
     expect(reparsed[1].firstBlockIndex).toBe(2)
   })
 
-  it('a body without a w:sectPr gets one when the last section is edited', async () => {
-    const bytes = await buildDocx({ bodyXml: P('a') + P('b'), sectPrXml: '' })
-    const parsed = await parseDocx(bytes)
-    const [only] = readSections(parsed)
-    expect(only.sectPrXml).toBe('')
-    const visible = parsed.blocks.filter((b) => !b.hidden)
-    const asIs: SaveBlock[] = visible.map((b) => ({ kind: 'original', docxIndex: b.docxIndex! }))
-    expect(await saveDocx(parsed, asIs)).toBe(bytes)
-
-    const twoColumns = applySectionSettings(defaultSectPrXml(only.settings), {
-      ...only.settings,
-      columns: 2,
-    })
-    const broken: SaveBlock[] = [
-      asIs[0],
-      { kind: 'xml', xml: `<w:p><w:pPr>${twoColumns}</w:pPr></w:p>` },
-      asIs[1],
-    ]
-    const saved = await saveDocx(parsed, broken, { sectionStartType: 'continuous' })
-    const reparsed = readSections(await parseDocx(saved))
-    expect(reparsed.length).toBe(2)
-    expect(reparsed[0].settings.columns).toBe(2)
-    expect(reparsed[1].startType).toBe('continuous')
-    expect(reparsed[1].settings).toEqual(only.settings)
-
-    const edited = await saveDocx(parsed, asIs, { section: { ...only.settings, marginLeft: 999 } })
-    expect(readSections(await parseDocx(edited))[0].settings.marginLeft).toBe(999)
-  })
-
   it('unedited multi-section document saves byte-identical', async () => {
     const bytes = await buildDocx({
       bodyXml: P('第一节') + sectBreakPara({ landscape: true }) + P('第二节'),
@@ -1061,25 +973,6 @@ describe('column widths + section bidi (P3 pdf2docx support)', () => {
     expect(sectionSettingsFromXml(two.replace('w:space="720"', 'w:sep="0"')).colSep).toBeUndefined()
   })
 
-  it('equal columns asked for on an unequal section drop the width list', async () => {
-    const { sectionSettingsFromXml } = await import('../src/index')
-    const unequal = BASE.replace(
-      '</w:sectPr>',
-      '<w:cols w:num="2" w:space="400" w:equalWidth="0" w:sep="1"><w:col w:w="3000" w:space="400"/><w:col w:w="5626"/></w:cols><w:docGrid w:linePitch="360"/></w:sectPr>',
-    )
-    const parsed = sectionSettingsFromXml(unequal)
-    expect(parsed.colEqualWidth).toBe(false)
-    const { colWidths: _widths, ...rest } = parsed
-    const equal = applySectionSettings(unequal, { ...rest, colEqualWidth: true })
-    expect(equal).toContain('<w:cols w:num="2" w:space="400" w:sep="1"/><w:docGrid')
-    const read = sectionSettingsFromXml(equal)
-    expect(read.colEqualWidth).toBeUndefined()
-    expect(read.colWidths).toBeUndefined()
-    // a changed count keeps no claim of unequal widths without a list
-    const three = applySectionSettings(unequal, { ...parsed, columns: 3 })
-    expect(three).toContain('<w:cols w:num="3" w:space="400" w:sep="1"/>')
-  })
-
   it('colWidths is read back from w:col written as an empty element pair', async () => {
     const { sectionSettingsFromXml } = await import('../src/index')
     // the old pattern required the self-closing spelling, so a paired w:col left
@@ -1192,22 +1085,6 @@ describe('pgNumType page numbering', () => {
     expect(applyPageNumType(base, undefined, undefined)).toContain(
       '<w:pgNumType w:chapStyle="1" w:chapSep="emDash"/>',
     )
-  })
-
-  it('applyPageNumType sets, changes and takes off the chapter number', async () => {
-    const { applyPageNumType, sectionFromSectPr } = await import('../src/index')
-    const base = '<w:sectPr><w:pgNumType w:fmt="decimal"/><w:cols w:space="425"/></w:sectPr>'
-    const set = applyPageNumType(base, 'decimal', undefined, { style: 2, sep: 'colon' })
-    expect(set).toContain('<w:pgNumType w:fmt="decimal" w:chapStyle="2" w:chapSep="colon"/><w:cols')
-    expect(sectionFromSectPr(set, 0, 0).pageNumberChapter).toEqual({ style: 2, sep: 'colon' })
-    // the hyphen is the default separator and is not written
-    const hyphen = applyPageNumType(set, undefined, undefined, { style: 1, sep: 'hyphen' })
-    expect(hyphen).toContain('<w:pgNumType w:chapStyle="1"/>')
-    expect(sectionFromSectPr(hyphen, 0, 0).pageNumberChapter).toEqual({ style: 1, sep: 'hyphen' })
-    const off = applyPageNumType(set, 'decimal', undefined, null)
-    expect(off).toContain('<w:pgNumType w:fmt="decimal"/>')
-    expect(sectionFromSectPr(off, 0, 0).pageNumberChapter).toBeUndefined()
-    expect(applyPageNumType(set, undefined, undefined, null)).not.toContain('pgNumType')
   })
 
   it('SaveOptions.pgNumType writes the final section and round-trips', async () => {

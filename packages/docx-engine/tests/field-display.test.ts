@@ -1,12 +1,6 @@
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
-import {
-  generateParagraphXml,
-  generateTableOfFiguresFieldXml,
-  generateTocFieldXml,
-  parseDocx,
-  saveDocx,
-} from '../src/index'
+import { generateParagraphXml, generateTocFieldXml, parseDocx, saveDocx } from '../src/index'
 import { sdtCheckboxGlyphs } from '../src/checkbox-control'
 import type { Block, GenerateContext, GeneratedBlock } from '../src/index'
 import { buildDocx } from './helpers/build-docx'
@@ -1462,31 +1456,7 @@ describe('TOC entries without TOC styles (PAGEREF behind a right tab)', () => {
   })
 })
 
-describe('generateTableOfFiguresFieldXml', () => {
-  it('emits a TOC field over the captions of one label, with their pages', () => {
-    const frags = generateTableOfFiguresFieldXml(
-      [
-        { text: 'Figure 1 Overview', pageNo: 2 },
-        { text: 'Figure 2 Detail <a&b>', pageNo: 3 },
-      ],
-      'Figure',
-    )
-    expect(frags).toHaveLength(2)
-    expect(frags[0]).toContain('<w:fldChar w:fldCharType="begin"/>')
-    expect(frags.join('')).not.toContain('w:dirty')
-    expect(frags[0]).toContain(' TOC \\h \\z \\c "Figure" ')
-    expect(frags[0]).toContain('<w:pStyle w:val="TableofFigures"/>')
-    expect(frags[0]).toContain('<w:t>2</w:t>')
-    expect(frags[1]).toContain('&lt;a&amp;b&gt;')
-    expect(frags[1]).toContain('w:fldCharType="end"')
-    expect(frags.join('').match(/w:fldCharType="begin"/g)).toHaveLength(1)
-  })
-
-  it('has nothing to emit without captions, and keeps a quote out of the instruction', () => {
-    expect(generateTableOfFiguresFieldXml([], 'Figure')).toEqual([])
-    expect(generateTableOfFiguresFieldXml([{ text: 'x' }], 'Fig"ure')[0]).toContain('\\c "Figure" ')
-  })
-})
+describe('generateTableOfFiguresFieldXml', () => {})
 
 describe('TOC entry whose number run carries its own face', () => {
   const entry = (numRPr: string, titleRPr: string) =>

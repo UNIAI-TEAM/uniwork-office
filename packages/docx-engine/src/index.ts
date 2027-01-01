@@ -75,36 +75,13 @@ export {
 } from './mail-merge'
 export { assertZipInflatesWithinLimits, assertZipWithinLimits, DOCX_ZIP_LIMITS } from './zip-load'
 export { LAZY_MEDIA_SCHEME, isLazyMediaPart, lazyMediaUrl, parseLazyMediaUrl } from './lazy-media'
-export {
-  croppedPixelRect,
-  planMediaReduction,
-  rasterInfo,
-  reducedPixelSize,
-  replaceDocxParts,
-  type MediaCrop,
-  type MediaKeepReason,
-  type MediaReductionPlan,
-  type MediaReductionTarget,
-  type RasterInfo,
-  type RasterMime,
-} from './media-reduce'
 export { tiffToDataUrlAsync } from './tiff'
 export { pictureCropOf, type PictureCrop } from './picture-crop'
-export {
-  KCM_ALT,
-  KCM_COMMAND,
-  KCM_CONTROL,
-  KCM_SHIFT,
-  readKeymaps,
-  writeKeymaps,
-  type KeymapEntry,
-} from './key-customizations'
 export { setAltChunkHtmlConverter, type AltChunkHtmlConverter } from './alt-chunk'
 export { tocLevelOf } from './parse-fields'
 export {
   EMPTY_EA_THEME_FONT,
   mergeStyleBorders,
-  rawPPrOf,
   rawPPrOf,
   themeLangEaSlotFont,
 } from './parse-props'
@@ -387,7 +364,6 @@ export {
   type CellParagraphPropertiesPatch,
   type RevisionXmlFilter,
   type RevisionXmlMode,
-  type CellParagraphPropertiesPatch,
   type RevisionXmlResult,
   type RevisionXmlType,
   type TrackedChangeRecord,
@@ -485,13 +461,6 @@ export {
   rewriteSeqResultsXml,
   type StyledParagraph,
 } from './seq-fields'
-export {
-  dropPictureParagraphRevision,
-  pictureParagraphRevision,
-  type PictureParagraphRevision,
-} from './picture-paragraph-revision'
-export { tiffToDataUrlAsync } from './tiff'
-export { hfLineSlots } from './hf-source'
 export {
   dropPictureParagraphRevision,
   pictureParagraphRevision,

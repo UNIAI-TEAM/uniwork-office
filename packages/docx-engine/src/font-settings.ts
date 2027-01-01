@@ -59,6 +59,7 @@ export async function previewFontSettings(
   parsed: ParsedDoc,
   upserts: StyleUpsert[],
   defaults?: DefaultFonts,
+  theme?: ThemeEdit,
 ) {
   const zip = await loadDocxZip(parsed.internal.originalBytes)
   let xml = (await zip.file('word/styles.xml')?.async('string')) ?? NEW_STYLES_XML

@@ -17,6 +17,8 @@ import type {
   TableParagraph,
   TablePreferredWidth,
   AnchorWrapDistances,
+  TextFill,
+  TextboxVert,
 } from './types'
 import { noteTurnRoom, turnRoomEmu, turnedExtentOf } from './picture-turn'
 import { escapeXmlAttr, escapeXmlText } from './xml-utils'
@@ -329,7 +331,14 @@ export function applyImageZOrder(xml: string, zOrder?: number): string {
 export function applyImageWrap(
   xml: string,
   wrap: ImageWrap | null,
-  posOffset?: { x: number; y: number; relativeTo?: 'page' | 'margin' },
+  posOffset?: {
+    x: number
+    y: number
+    relativeTo?: 'page' | 'margin'
+    /** what each axis measures from, when the two differ; wins over `relativeTo` */
+    relH?: 'page' | 'margin' | 'column'
+    relV?: 'page' | 'margin' | 'paragraph'
+  },
   marginAlign?: { h: 'left' | 'center' | 'right'; v: 'top' | 'center' | 'bottom' },
   zOrder?: number,
 ): string {
@@ -352,8 +361,8 @@ export function applyImageWrap(
   const behind = wrap === 'behind' ? '1' : '0'
   let position: string
   if (posOffset !== undefined) {
-    const relH = posOffset.relativeTo ?? 'column'
-    const relV = posOffset.relativeTo ?? 'paragraph'
+    const relH = posOffset.relH ?? posOffset.relativeTo ?? 'column'
+    const relV = posOffset.relV ?? posOffset.relativeTo ?? 'paragraph'
     position =
       '<wp:simplePos x="0" y="0"/>' +
       `<wp:positionH relativeFrom="${relH}"><wp:posOffset>${Math.round(posOffset.x)}</wp:posOffset></wp:positionH>` +
@@ -3906,26 +3915,6 @@ function generateRunsXml(runs: Run[], ctx: GenerateContext, halves?: CommentHalv
 /** OOXML runs without relationship allocation (header/footer parts, ...) */
 export function inlineRunsXml(runs: Run[]): string {
   return runsXml(runs, null)
-}
-
-/** the comment range marks a paragraph holds for want of a run: what opens at its start and
- *  closes at its end */
-function commentRangeEndsXml(held: { commentStarts?: string[]; commentEnds?: string[] }): {
-  starts: string
-  ends: string
-} {
-  return {
-    starts: (held.commentStarts ?? [])
-      .map((id) => `<w:commentRangeStart w:id="${escapeXmlAttr(id)}"/>`)
-      .join(''),
-    ends: (held.commentEnds ?? [])
-      .map(
-        (id) =>
-          `<w:commentRangeEnd w:id="${escapeXmlAttr(id)}"/>` +
-          `<w:r><w:commentReference w:id="${escapeXmlAttr(id)}"/></w:r>`,
-      )
-      .join(''),
-  }
 }
 
 /** comment ids whose range runs over paragraphs: these runs open it, or close it, not both */

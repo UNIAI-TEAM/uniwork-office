@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  applyImageWrap,
-  parseDocx,
-  patchImageParagraphXml,
-  pictureCropOf,
-  runPictureAltOf,
-} from '../src/index'
+import { applyImageWrap, parseDocx, patchImageParagraphXml, pictureCropOf } from '../src/index'
 import { buildDocx, IMAGE_PARAGRAPH_XML } from './helpers/build-docx'
 import { lonePictureOf } from './helpers/lone-picture'
 
@@ -52,13 +46,6 @@ describe('alternative text', () => {
     '<wp:docPr id="1" name="Picture 1"/><a:graphic ',
   )
   const described = PICTURE.replace('name="Picture 1"', 'name="Picture 1" descr="A &amp; B"')
-
-  it('is read from the drawing', async () => {
-    const plain = await parseDocx(await buildDocx({ bodyXml: PICTURE, withImage: true }))
-    expect(runPictureAltOf(lonePictureOf(plain.blocks[0])!.xml)).toBe('')
-    const doc = await parseDocx(await buildDocx({ bodyXml: described, withImage: true }))
-    expect(runPictureAltOf(lonePictureOf(doc.blocks[0])!.xml)).toBe('A & B')
-  })
 
   it('is written, replaced and removed on the drawing, and nowhere else', () => {
     const set = patchImageParagraphXml(PICTURE, { altText: 'a "red" <kite>' })

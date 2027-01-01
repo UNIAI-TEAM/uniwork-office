@@ -6,7 +6,7 @@ import type { JSZipObject } from 'jszip'
 import { LAZY_MEDIA_PLACEHOLDER_BYTES, lazyMediaHashOf, lazyMediaUrl } from './lazy-media'
 import { hasPermRanges, paragraphPermBoundaries, permRangeMap } from './perm-ranges'
 import { parseCustGeom } from '@genoffice/pptx-engine/custgeom'
-import { chartStageOf, parseChartPartXml } from './chart'
+import { parseChartPartXml } from './chart'
 import { isRebuildableChart } from './chart-rebuild'
 import { findInkRuns, stripInkRuns } from './ink'
 import { isMetafileMime, MAX_METAFILE_RASTER_PX, metafileToDataUrl } from './metafile'
@@ -193,7 +193,6 @@ import {
   lineBoxOf,
   resolveAnchorPagePos,
   resolveAnchorPageYEmu,
-  sideMarginXEmu,
   topLevelDrawings,
   w14GlowOf,
   w14TextFillHex,
@@ -329,7 +328,6 @@ import {
   vmlPathToNormD,
   vmlRotationDeg,
   vmlShapeDimPx,
-  vmlLineSvg,
   vmlShapeSvg,
   vmlShapeTypeTable,
   vmlTypeId,
@@ -463,11 +461,7 @@ export async function parseDocx(
   }
 
   const theme = await parseTheme(zip)
-  const {
-    styles,
-    docDefaults,
-    listStyles: listStyleHeads,
-  } = await parseStyles(zip, theme.colors, theme.rFonts)
+  const { styles, docDefaults } = await parseStyles(zip, theme.colors, theme.rFonts)
   const headingStyleIds = new Map<number, string>()
   let listParagraphStyleId: string | undefined
   for (const info of styles.values()) {
@@ -486,7 +480,6 @@ export async function parseDocx(
   const protection = await parseProtection(zip)
   const writeProtection = await parseWriteProtection(zip)
   const removePersonalInfo = await parseRemovePersonalInfo(zip)
-  const removeDateAndTime = await parseRemoveDateAndTime(zip)
   const removeDateAndTime = await parseRemoveDateAndTime(zip)
   const sources = await parseSources(zip)
   // a damaged docProps/custom.xml must not keep the document from opening
@@ -1737,9 +1730,7 @@ async function buildBlockOf(
           type: 'passthrough',
           label: 'Image',
           brokenImage: true,
-          ...meta,
-          ...(hostPageBreak(detect) ? { fieldDisplay: { kind: 'pageBreak' as const } } : {}),
-          ...(extras.length ? { vmlExtraPictures: extras } : {}),
+          ...vmlImageMeta(detect),
         }
       }
     }
@@ -2718,29 +2709,6 @@ function pictureColumnGeom(
     distR: meta.imageWrapDistRightEmu ?? 0,
     colWEmu,
   }
-}
-
-/**
- * A picture anchored to a side-margin strip (relativeFrom leftMargin /
- * rightMargin) restated from the text area's left edge, the origin the
- * renderer places block pictures from; it hugs the side its strip is on.
- */
-function resolveSideMarginPicture(
-  meta: ImageMeta,
-  xml: string,
-  sect: SectionSettings | undefined,
-): void {
-  const anchor = drawingAnchorMeta(xml)
-  const x = sideMarginXEmu(anchor, sect)
-  if (x === undefined) return
-  meta.imageOffsetXEmu = x
-  meta.imageRelH = 'margin'
-  delete meta.imagePosH
-  // the text goes on the far side of the strip the picture sits in
-  meta.imageWrap = meta.imageWrap?.replace(
-    /-(left|right)$/,
-    `-${sideStripOf(anchor)}`,
-  ) as ImageMeta['imageWrap']
 }
 
 /** column-relative X (EMU) of a `wp:align` positioned anchor (no posOffset):
@@ -4054,7 +4022,6 @@ function extractTextboxes(
     const extentCx = parseInt(/<wp:extent[^>]*cx="(\d+)"/.exec(frag)?.[1] ?? '', 10)
     const inlineExtentWidthPx =
       inlineExtentPx > 0 && frags.length === 1 && extentCx > 0 ? emuToPx(extentCx) : 0
-    const extentCx = parseInt(/<wp:extent[^>]*cx="(\d+)"/.exec(frag)?.[1] ?? '', 10)
     // An inline wpg group's children carry group-local EMU offsets starting at 0.
     // Word places the whole group according to the host paragraph's w:jc, while
     // our floating boxes measure from the column's left edge: shift them by the
@@ -4330,27 +4297,6 @@ function extractTextboxes(
       }
       out.push(box)
     }
-    const vmlTopLevelLineBox = (line: XNode): void => {
-      const a = attrsOf(line)
-      const style = a['style'] ?? ''
-      if (!/position:\s*absolute/.test(style) || /visibility:\s*hidden/.test(style)) return
-      const point = (v: string | undefined): [number, number] | undefined => {
-        const [x, y] = (v ?? '').split(',').map((t) => vmlLengthPx(t))
-        return x !== undefined && y !== undefined ? [x, y] : undefined
-      }
-      const from = point(a['from'])
-      const to = point(a['to'])
-      const w = vmlLengthPx(vmlStyleProp(style, 'width')) ?? 0
-      const h = vmlLengthPx(vmlStyleProp(style, 'height')) ?? 0
-      const flip = vmlStyleProp(style, 'flip') ?? ''
-      const [x1, x2] = flip.includes('x') ? [w, 0] : [0, w]
-      const [y1, y2] = flip.includes('y') ? [h, 0] : [0, h]
-      const svg =
-        from && to
-          ? vmlLineSvg(a, vmlChildAttrs(line, 'v:stroke'), from[0], from[1], to[0], to[1])
-          : vmlLineSvg(a, vmlChildAttrs(line, 'v:stroke'), x1, y1, x2, y2)
-      if (svg) vmlTopLevelSvgBox(svg, style)
-    }
     const vmlChildAttrs = (shape: XNode, name: string): Record<string, string> =>
       attrsOf(findChild(shape, name) ?? {})
     // the shape image keeps what the path drawing has no word for: a gradient, the default coordinate size
@@ -4361,36 +4307,6 @@ function extractTextboxes(
         vmlCoordPair({ ...vmlShapeTypeAttrs(a['type']), ...a }['coordsize']) !== undefined &&
         (off(a['filled']) || off(fill['on']) || (fill['type'] ?? 'solid') === 'solid')
       )
-    }
-    // a group's v:line: from / to in group coordinates, else the style box's diagonal
-    const vmlLineBox = (line: XNode, scale: VmlGroupScale, origin: VmlOrigin): void => {
-      const a = attrsOf(line)
-      const style = a['style'] ?? ''
-      if (/visibility:\s*hidden/.test(style)) return
-      const point = (v: string | undefined): [number, number] | undefined => {
-        const m = /^\s*(-?[\d.]+)[,\s]+(-?[\d.]+)\s*$/.exec(v ?? '')
-        return m
-          ? [origin.x + parseFloat(m[1]!) * scale.sx, origin.y + parseFloat(m[2]!) * scale.sy]
-          : undefined
-      }
-      let from = point(a['from'])
-      let to = point(a['to'])
-      if (!from || !to) {
-        const num = (key: string): number =>
-          parseFloat(new RegExp(`(?:^|;)\\s*${key}:(-?[\\d.]+)(?=;|$)`).exec(style)?.[1] ?? '')
-        const w = num('width')
-        const h = num('height')
-        if (!Number.isFinite(w) || !Number.isFinite(h)) return
-        const x = vmlCoordPx(style, 'left', scale, origin)
-        const y = vmlCoordPx(style, 'top', scale, origin)
-        const flip = vmlStyleProp(style, 'flip') ?? ''
-        const x2 = x + w * scale.sx
-        const y2 = y + h * scale.sy
-        from = [flip.includes('x') ? x2 : x, flip.includes('y') ? y2 : y]
-        to = [flip.includes('x') ? x : x2, flip.includes('y') ? y : y2]
-      }
-      const svg = vmlLineSvg(a, vmlChildAttrs(line, 'v:stroke'), from[0], from[1], to[0], to[1])
-      if (svg) vmlSvgBox(svg, 0, 0, origin)
     }
     // VML picture shape (v:imagedata with an r:id): a photo box, like the
     // DrawingML pushPic path — dropping it loses real page content
@@ -4744,8 +4660,7 @@ function extractTextboxes(
         ) {
           vmlBox(node, scale, origin, nested)
         } else if (name === 'v:line' && !nested) {
-          if (scale && origin) vmlLineBox(node, scale, origin)
-          else if (!scale) vmlTopLevelLineBox(node)
+          vmlLineBox(node, scale, origin)
         }
         // below a w:txbxContent = inside some box: consumes no save ordinal
         walkVml(childrenOf(node), scale, origin, nested || name === 'w:txbxContent')
@@ -8334,15 +8249,12 @@ async function parseAllHfParts(
       xml === raw && /\br:link\s*=/.test(xml)
         ? hfLinkedPictures(xml, await parseRels(zip, path.replace(/([^/]+)$/, '_rels/$1.rels')))
         : []
-    // fields are counted in the bytes the save edits: not in a part read without its deletions
-    const linkFields = xml === raw ? blockLinkFields(xml) : []
     out[rId] = {
       text: content.text,
       ...(linked.length ? { linkedPictures: linked } : {}),
       hasPageNumber: content.hasPageNumber,
       paras: content.paras,
       ...(images.length > 0 ? { images } : {}),
-      ...(linkFields.length > 0 ? { linkFields } : {}),
     }
   }
   return out
@@ -9540,7 +9452,7 @@ function groupPictureLayers(
 }
 
 /** rotation/flip live on the pic's own xfrm (an anchored textbox sibling has its own wps xfrm) */
-function picTransformOf(xml: string): { rotDeg?: number; flipH?: boolean; flipV?: boolean } {
+export function picTransformOf(xml: string): { rotDeg?: number; flipH?: boolean; flipV?: boolean } {
   const picXfrm = /<pic:spPr[^>]*>[\s\S]*?<a:xfrm([^>]*)>/.exec(xml)?.[1]
   if (!picXfrm) return {}
   const out: { rotDeg?: number; flipH?: boolean; flipV?: boolean } = {}
@@ -10726,20 +10638,6 @@ async function extractChart(xml: string, ctx: BuildContext): Promise<ChartDispla
     const cy = parseInt(/\bcy\s*=\s*["'](\d+)["']/.exec(extentTag)?.[1] ?? '', 10)
     if (Number.isFinite(cx) && cx > 0) display.widthPx = Math.round(cx / EMU_PER_PX)
     if (Number.isFinite(cy) && cy > 0) display.heightPx = Math.round(cy / EMU_PER_PX)
-    const slash = path.lastIndexOf('/')
-    const relsXml = await ctx.zip
-      .file(`${path.slice(0, slash)}/_rels/${path.slice(slash + 1)}.rels`)
-      ?.async('string')
-    const stage = chartStageOf(
-      partXml,
-      await ctx.zip.file(THEME_PART_PATH)?.async('string'),
-      !!relsXml && /relationships\/chartStyle"/.test(relsXml),
-      display,
-    )
-    if (stage) {
-      display.stage = stage
-      display.stageCategories = [...display.categories]
-    }
   }
   return display
 }
