@@ -140,6 +140,8 @@ import {
   previewFontSettings,
   readDocxStylesXml,
   readDocxThemeFormat,
+  builtInTableStyle,
+  BUILT_IN_TABLE_NORMAL_XML,
   styleSetXmlOf,
   type StyleInfo,
   type StyleUpsert,
@@ -223,6 +225,7 @@ import {
 } from './hf-sections'
 import { installHfFloatEdit, tagHfFloatEl } from './editor/hf-float-edit'
 import { HF_MARGIN_SKIP, hfBandAt, pageMarginBands } from './editor/hf-margin-hit'
+import { loadBuiltInTableStyleInfos } from './editor/built-in-table-style-infos'
 import { hfFooterLine, hfLayoutResolved, hfPhantomSpec, hfWithPhantom } from './hf-phantom'
 import { hfVariantHeightsPx, sectionHfHeights } from './hf-heights'
 import { makeGapNotesEl, measureNoteHeightDom, noteRowMetrics } from './editor/note-dom'
@@ -1299,6 +1302,8 @@ export function App() {
   const fontSettingsVersionRef = useRef(0)
   const fontSettingsPendingRef = useRef<Promise<void> | null>(null)
   const [styleUpserts, setStyleUpserts] = useState<Record<string, StyleUpsert>>({})
+  const styleUpsertsRef = useRef(styleUpserts)
+  styleUpsertsRef.current = styleUpserts
   const [comments, setCommentsState] = useState<CommentInfo[]>([])
   // Synchronous mirror of the comments state: an agent turn can run several
   // reply_comment calls with no render in between, and each id allocation
@@ -1417,6 +1422,17 @@ export function App() {
   const [themeFonts, setThemeFonts] = useState<ThemeFonts | null>(null)
   const [themeFontsDirty, setThemeFontsDirty] = useState(false)
   const [themeColors, setThemeColors] = useState<ThemeColors | null>(null)
+  // Word's built-in table styles under the document theme, for Table Design
+  const builtInTableStylesRef = useRef<Map<string, StyleInfo> | null>(null)
+  useEffect(() => {
+    let live = true
+    void loadBuiltInTableStyleInfos(themeColors).then((infos) => {
+      if (live) builtInTableStylesRef.current = infos
+    })
+    return () => {
+      live = false
+    }
+  }, [themeColors])
   const [themeColorsDirty, setThemeColorsDirty] = useState(false)
   const [commentComposing, setCommentComposing] = useState(false)
   const [trackChanges, setTrackChanges] = useState(false)
@@ -3737,6 +3753,24 @@ export function App() {
   }, [editor, fieldValue, layoutNow, doc, referenceContext])
 
   // editorRef: lets the handlePaste closure (the useEditor config exists before the instance) reach the instance
+  /**
+   * A table style as drawn: the document's own, else Word's built-in one. A
+   * built-in style the gallery wrote into this document in this session reads
+   * as the built-in one (under the document's theme), so it looks the same
+   * before and after the document's style list is read again.
+   */
+  function tableStyleDisplayOf(styleId: string) {
+    const builtIn = builtInTableStylesRef.current?.get(styleId)?.tableDisplay
+    const pending = styleUpsertsRef.current[styleId]
+    if (builtIn && pending?.sourceXml === builtInTableStyle(styleId)?.xml) return builtIn
+    return ribbonStylesRef.current?.get(styleId)?.tableDisplay ?? builtIn
+  }
+
+  // the table style layer reads the same table styles as the gallery's command
+  useEffect(() => {
+    if (!editor) return
+    editor.storage.tableStyleLayer.lookup = (styleId) => tableStyleDisplayOf(styleId)
+  }, [editor])
   useEffect(() => {
     editorRef.current = editor
     zoteroControllerRef.current = null
@@ -8487,6 +8521,20 @@ export function App() {
     ctx.setStyleUpserts(next)
     return null
   }, [])
+  // Table Design picked a style: a Word built-in the document does not define
+  // yet is written into its styles first, as Word does
+  const prepareTableStyle = (styleId: string) => {
+    const has = (id: string) =>
+      !!ribbonStylesRef.current?.has(id) ||
+      (!!aiStyleUpsertsRef.current[id] && !aiStyleUpsertsRef.current[id].remove)
+    const builtIn = has(styleId) ? undefined : builtInTableStyle(styleId)
+    if (builtIn) {
+      if (!has('TableNormal'))
+        upsertStyleDef({ styleId: 'TableNormal', sourceXml: BUILT_IN_TABLE_NORMAL_XML })
+      upsertStyleDef({ styleId, sourceXml: builtIn.xml })
+    }
+    return tableStyleDisplayOf(styleId)
+  }
   const aiDocExtras = useMemo<AiDocExtras>(
     () => ({
       styles: {
@@ -9710,6 +9758,7 @@ export function App() {
         }
         themeFonts={themeFonts}
         themeColors={themeColors}
+        onPrepareTableStyle={prepareTableStyle}
         inkTool={inkTool}
         inkPresets={inkPresets}
         inkActiveId={inkActiveId}

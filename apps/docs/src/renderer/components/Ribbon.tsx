@@ -30,6 +30,7 @@ import type {
   Block,
   CustomNumberingLevel,
   CellBorder,
+  TableStyleDisplay,
   DocDefaults,
   HeaderFooter,
   HfImage,
@@ -135,7 +136,6 @@ import {
   type TableBorderMode,
 } from '../editor/table-borders'
 import {
-  applyTablePreset,
   repeatHeaderState,
   setTableAutoFit,
   setTableLookOption,
@@ -160,6 +160,8 @@ import {
 import { RibbonColorPalette } from './ribbon-color-palette'
 import { switchBorderPainter } from '../editor/table-border-painter'
 import { LineSample, PEN_WEIGHTS, penStyleLabel, themeBorderPens } from './table-border-pens'
+import { TableStyleGallery } from './table-style-gallery'
+import { applyTableStyle } from '../editor/table-style-apply'
 import { HeaderFooterTab, type HfAction, type HfEditingInfo } from './ribbon-hf-tab'
 import { PasteSpecialDialog } from './PasteSpecialDialog'
 import { FILE_MENU_FIXED_QUERY, closeOnResize, fileMenuAnchor } from './file-menu-anchor'
@@ -349,6 +351,8 @@ interface RibbonProps extends ReviewControls, ViewTabProps {
   onThemeFonts: (fonts: ThemeFonts) => void
   themeColors: ThemeColors | null
   onThemeColors: (colors: ThemeColors) => void
+  /** writes a Word built-in table style into the document if it lacks it; answers how it draws */
+  onPrepareTableStyle?: (styleId: string) => TableStyleDisplay | undefined
   onDesignDefault: () => void
   onThemePick?: (theme: ThemeFileTheme) => void
   onThemeSave?: () => void
@@ -550,50 +554,6 @@ type RibbonTab =
   | (typeof SHAPE_TABS)[number]
   | (typeof HF_TABS)[number]
 
-const TABLE_PRESETS = [
-  {
-    label: 'ribbonTablePresetGrid',
-    headerFill: null,
-    band1Fill: null,
-    band2Fill: null,
-    borderColor: '808080',
-  },
-  {
-    label: 'ribbonTablePresetBlueHeader',
-    headerFill: 'D9EAF7',
-    band1Fill: null,
-    band2Fill: null,
-    borderColor: '5B9BD5',
-  },
-  {
-    label: 'ribbonTablePresetBlueBanded',
-    headerFill: 'BDD7EE',
-    band1Fill: 'DDEBF7',
-    band2Fill: 'FFFFFF',
-    borderColor: '9DC3E6',
-  },
-  {
-    label: 'ribbonTablePresetGrayBanded',
-    headerFill: 'D9E1F2',
-    band1Fill: 'E7E6E6',
-    band2Fill: 'FFFFFF',
-    borderColor: 'A5A5A5',
-  },
-  {
-    label: 'ribbonTablePresetGreenHeader',
-    headerFill: 'E2F0D9',
-    band1Fill: null,
-    band2Fill: null,
-    borderColor: '70AD47',
-  },
-] as const satisfies ReadonlyArray<{
-  label: StringKey
-  headerFill: string | null
-  band1Fill: string | null
-  band2Fill: string | null
-  borderColor: string
-}>
-
 // tab values double as internal-state / external tabRequest keys; translated for display via these string keys
 const TAB_LABEL_KEYS: Record<string, StringKey> = {
   file: 'ribbonTabFile',
@@ -763,6 +723,7 @@ function RibbonInner({
   onThemeFonts,
   themeColors,
   onThemeColors,
+  onPrepareTableStyle,
   onDesignDefault,
   onThemePick,
   onThemeSave,
@@ -3005,66 +2966,19 @@ function RibbonInner({
         ) : tab === 'tableDesign' ? (
           <div className="table-ribbon-body">
             <div className="table-tool-group">
-              <div className="table-style-gallery">
-                <button
-                  className="table-style-card"
-                  data-tip={t('ribbonRemoveTableStyleTip')}
-                  aria-label={t('ribbonNoStyle')}
-                  onClick={() => chain().updateAttributes('docTable', { tblStyleId: null }).run()}
-                >
-                  <span className="table-style-card-grid plain" />
-                  <span>{t('ribbonNoStyle')}</span>
-                </button>
-                {TABLE_PRESETS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    className="table-style-card"
-                    data-tip={t(preset.label)}
-                    aria-label={t(preset.label)}
-                    onClick={() => runTableCommand(applyTablePreset(preset))}
-                  >
-                    <span
-                      className="table-style-card-grid"
-                      style={{
-                        borderColor: `#${preset.borderColor}`,
-                        borderTopColor: `#${preset.headerFill ?? 'FFFFFF'}`,
-                        background: `repeating-linear-gradient(to bottom,#${preset.band1Fill ?? 'FFFFFF'} 0 50%,#${preset.band2Fill ?? preset.band1Fill ?? 'FFFFFF'} 50% 100%)`,
-                      }}
-                    />
-                    <span>{t(preset.label)}</span>
-                  </button>
-                ))}
-                {[...(styles?.values() ?? [])]
-                  .filter((info) => info.type === 'table' && info.styleId !== 'TableNormal')
-                  .map((info) => (
-                    <button
-                      key={info.styleId}
-                      className={
-                        tableAttrs.tblStyleId === info.styleId
-                          ? 'table-style-card active'
-                          : 'table-style-card'
-                      }
-                      data-tip={t('ribbonApplyTableStyleTip', { name: styleLabel(info, t) })}
-                      aria-label={styleLabel(info, t)}
-                      onClick={() =>
-                        chain().updateAttributes('docTable', { tblStyleId: info.styleId }).run()
-                      }
-                    >
-                      <span
-                        className="table-style-card-grid"
-                        style={{
-                          background: info.tableDisplay?.fill
-                            ? `#${info.tableDisplay.fill}`
-                            : undefined,
-                          borderTopColor: info.tableDisplay?.firstRow?.fill
-                            ? `#${info.tableDisplay.firstRow.fill}`
-                            : undefined,
-                        }}
-                      />
-                      <span>{styleLabel(info, t)}</span>
-                    </button>
-                  ))}
-              </div>
+              <TableStyleGallery
+                styles={styles}
+                themeColors={themeColors}
+                look={tableLook}
+                activeStyleId={(tableAttrs.tblStyleId as string | null) ?? null}
+                open={dropdown === 'tableStyles'}
+                onOpenChange={(open) => setDropdown(open ? 'tableStyles' : null)}
+                onPick={(styleId) =>
+                  runTableCommand(
+                    applyTableStyle(styleId, styleId ? onPrepareTableStyle?.(styleId) : undefined),
+                  )
+                }
+              />
               <div className="ribbon-group-label">{t('ribbonGroupTableStyles')}</div>
             </div>
             <div className="ribbon-sep" />
