@@ -51,6 +51,10 @@ interface Older {
   messages: AskUniMessage[]
 }
 
+interface NewestRead {
+  answer?: { view: MindDocumentView } | { err: unknown }
+}
+
 /** what the panel draws and does; the host's panel keeps it while the dock is collapsed */
 export interface MindSession {
   host: MindDocumentHost | null
@@ -132,8 +136,10 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const taking = useRef<Promise<unknown>>(Promise.resolve())
   /** counts the reads of the stored chat: only the latest one says how things are */
   const reads = useRef(0)
-  /** the newest read of the document's chat, whoever sent it */
-  const newest = useRef<Promise<MindDocumentView> | null>(null)
+  /** the newest read of the document's chat, whoever sent it, with its answer once there is one */
+  const newest = useRef<NewestRead>({})
+  /** tells the take that waits for it that the newest read, or the chat shown, is another now */
+  const wake = useRef(() => {})
   const hostRef = useRef(host)
   hostRef.current = host
   const mindRef = useRef(mind)
@@ -184,65 +190,75 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   /** every read of the document's chat goes through here, so that the newest is known */
   const readView = useCallback((): Promise<MindDocumentView> => {
     const read = hostRef.current!.open()
-    newest.current = read
-    // whoever waits for it hears of a failure
-    read.catch(() => undefined)
+    const mine: NewestRead = {}
+    newest.current = mine
+    wake.current()
+    const answered = (answer: NewestRead['answer']): void => {
+      mine.answer = answer
+      wake.current()
+    }
+    read.then(
+      (view) => answered({ view }),
+      (err: unknown) => answered({ err }),
+    )
     return read
   }, [])
 
-  /** bring a conversation into this panel; false once the panel has turned elsewhere */
-  const take = useCallback((conversationId: string, at: number): Promise<boolean> => {
-    const source = hostRef.current!
-    const { turn } = mindRef.current
-    const run = taking.current.then(async () => {
-      if (at !== switches.current) return false
-      const { epoch } = await source.take(turn.placeKey, conversationId)
-      if (at === switches.current) {
-        turn.hold(epoch)
-        return true
-      }
-      // nobody here will use it
-      await source.release(turn.placeKey, epoch).catch(() => undefined)
-      return false
-    })
-    taking.current = run.catch(() => undefined)
-    return run
-  }, [])
-
   /**
-   * The one place where the panel takes a place on its own. Taking a place stops whatever runs for
-   * the chat, so a panel takes one only
+   * Bring a conversation into this panel; false once the panel has turned elsewhere. Taking a place
+   * stops whatever runs for the chat, so a panel takes one only
    * - when the person asks for it: a chat picked or brought back (`switchTo`), or
-   * - here, when the newest read still shows the conversation on screen, `shown`, and no live turn.
+   * - `unasked`, when the newest read still shows the conversation on screen and no live turn.
    *   `over` is a turn known to have ended, which a read may still name.
-   * Anything else throws, and the person opens the chat again. False once the panel turned away.
+   * Anything else throws, and the person opens the chat again. This is the one place that decides:
+   * nothing is awaited between what the newest read says and the take.
    */
-  const takeUnasked = useCallback(
-    async (shown: string | null, over: string | null, at: number): Promise<boolean> => {
-      // what was asked of the place before this comes first, as the read must be the last word
-      await taking.current
-      let view: MindDocumentView | undefined
-      while (!view) {
-        const read = newest.current!
-        try {
-          const answer = await read
-          if (read === newest.current) view = answer
-        } catch (err) {
-          if (read === newest.current) throw err
+  const take = useCallback(
+    (
+      conversationId: string | null,
+      at: number,
+      unasked?: { over: string | null },
+    ): Promise<boolean> => {
+      const source = hostRef.current!
+      const { turn } = mindRef.current
+      const run = taking.current.then(async () => {
+        while (unasked && at === switches.current && !newest.current.answer) {
+          await new Promise<void>((resolve) => (wake.current = resolve))
         }
-      }
-      if (at !== switches.current) return false
-      if ((view.conversation?.id ?? null) !== shown || (view.liveTurn && view.liveTurn.id !== over))
-        throw new Error('the place is not free')
-      return shown === null || take(shown, at)
+        if (at !== switches.current) return false
+        if (unasked) {
+          const answer = newest.current.answer!
+          if ('err' in answer) throw answer.err
+          const { conversation, liveTurn } = answer.view
+          if (
+            (conversation?.id ?? null) !== conversationId ||
+            (liveTurn && liveTurn.id !== unasked.over)
+          ) {
+            throw new Error('the place is not free')
+          }
+        }
+        if (conversationId === null) return true
+        const { epoch } = await source.take(turn.placeKey, conversationId)
+        if (at === switches.current) {
+          turn.hold(epoch)
+          return true
+        }
+        // nobody here will use it
+        await source.release(turn.placeKey, epoch).catch(() => undefined)
+        return false
+      })
+      taking.current = run.catch(() => undefined)
+      return run
     },
-    [take],
+    [],
   )
 
   /** the panel turns to something else */
   const turnAway = useCallback(() => {
     setSwitching(false)
-    return ++switches.current
+    switches.current++
+    wake.current()
+    return switches.current
   }, [])
 
   /** show the words typed for the chat about to be shown, keeping those of the one left */
@@ -283,7 +299,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
             const over = end === 'over' && (await mindRef.current.turn.stop())
             if (stale()) return
             void readView()
-            await takeUnasked(id, over ? live.id : null, at)
+            await take(id, at, { over: over ? live.id : null })
           } catch (err) {
             failed(err)
           } finally {
@@ -302,7 +318,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
         if (stale()) return
         void readView()
       }
-      if (!(await takeUnasked(id, over, at))) return
+      if (!(await take(id, at, { over }))) return
       setOpening('ready')
       if (view.pending) {
         mindRef.current.runPending(mindText(lang, 'pendingQuestion', { title: view.pending.title }))
@@ -313,13 +329,13 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
 
   useEffect(
     () => () => {
-      switches.current++
+      turnAway()
       const { turn } = mindRef.current
       // its tools cannot run without this panel
       if (turn.running) void turn.stop()
       release()
     },
-    [release],
+    [release, turnAway],
   )
 
   const loadMessages = useCallback(

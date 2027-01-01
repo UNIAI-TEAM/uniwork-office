@@ -198,22 +198,15 @@ describe('mind document place', () => {
     expect(panel.text()).not.toContain(vt('failed'))
   })
 
-  it.each([
-    ['last', [1, 0]],
-    ['first', [0, 1]],
-  ])('goes by the newest of two reads when the older answers %s', async (_name, order) => {
+  /**
+   * The followed turn ended, and the read sent for it waits; `again` sends a newer one. Each
+   * answers what it is given, when it is given.
+   */
+  async function reading() {
     const { host, server } = followed({})
     const done = gate()
     server.segments[0] = [answer('Xong rồi.', done.promise)]
-    // only the newer one knows of the next turn
-    const waits = [gate(), gate()]
-    const views = [BOUND, { ...BOUND, liveTurn: NEXT }]
-    waits.forEach((wait, i) =>
-      host.open.mockImplementationOnce(async () => {
-        await wait.promise
-        return structuredClone(views[i]!)
-      }),
-    )
+    const answers: Array<(liveTurn?: typeof NEXT) => Promise<void>> = []
     const port = editor()
     let session: MindSession | undefined
     panel = await mountPanel({ host: null, editor: port })
@@ -224,21 +217,61 @@ describe('mind document place', () => {
     await act(async () => panel.root.render(createElement(Probe)))
     // the thread's first read is the opening's own
     await session!.loadMessages('c1')
+    host.open.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          answers.push(async (liveTurn) => {
+            resolve({ ...structuredClone(BOUND), ...(liveTurn ? { liveTurn } : {}) })
+            await panel.settle()
+          }),
+        ),
+    )
     done.open()
     await panel.settle()
-    // the first was sent as the followed turn ended; the panel reads again meanwhile
-    expect(host.open).toHaveBeenCalledTimes(2)
-    let again: Promise<unknown> | undefined
-    act(() => void (again = session!.loadMessages('c1')))
-    expect(host.open).toHaveBeenCalledTimes(3)
-    for (const i of order) {
-      waits[i]!.open()
-      await panel.settle()
-    }
-    await again
+    expect(answers).toHaveLength(1)
+    return { host, answers, session: () => session!, again: () => session!.loadMessages('c1') }
+  }
+
+  it.each([
+    ['last', [1, 0]],
+    ['first', [0, 1]],
+  ])('goes by the newest of two reads when the older answers %s', async (_name, order) => {
+    const { host, answers, session, again } = await reading()
+    act(() => void again())
+    for (const i of order) await answers[i]!(i === 1 ? NEXT : undefined)
 
     expect(host.take).not.toHaveBeenCalled()
-    expect(session!.phase).toBe('failed')
+    expect(session().phase).toBe('failed')
+  })
+
+  it.each([
+    ['a live turn', NEXT, 0, 'failed'],
+    ['no live turn', undefined, 1, 'ready'],
+  ])('waits for no older read once the newest shows %s', async (_name, live, takes, phase) => {
+    const { host, answers, session, again } = await reading()
+    act(() => void again())
+    await answers[1]!(live)
+
+    expect(host.take).toHaveBeenCalledTimes(takes)
+    expect(session()).toMatchObject({ phase, locked: phase === 'failed', joined: false })
+  })
+
+  it('takes no place when a newer read starts as the older one answers', async () => {
+    const { host, answers, again } = await reading()
+    void host.open.mock.results.at(-1)!.value.then(again)
+    await answers[0]!()
+    await answers[1]!(NEXT)
+
+    expect(host.take).not.toHaveBeenCalled()
+  })
+
+  it('lets the person start anew while a read does not answer', async () => {
+    const { host, session } = await reading()
+    await act(async () => session().newChat())
+    await panel.settle()
+
+    expect(session().locked).toBe(false)
+    expect(host.take).not.toHaveBeenCalled()
   })
 
   it('takes no place while a step nobody can run is not known to be stopped', async () => {
