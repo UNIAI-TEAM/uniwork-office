@@ -28,6 +28,8 @@ export type ZipPlan =
   | { mode: 'none'; skipped: PlannedSkip[] }
   | { mode: 'file'; doc: DocumentsHomeDoc; skipped: PlannedSkip[] }
   | { mode: 'zip'; docs: DocumentsHomeDoc[]; skipped: PlannedSkip[] }
+  /** one plain download per file, each from its own workspace */
+  | { mode: 'each'; docs: DocumentsHomeDoc[]; skipped: PlannedSkip[] }
 
 export function planZipDownload(input: {
   docs: readonly DocumentsHomeDoc[]
@@ -39,15 +41,19 @@ export function planZipDownload(input: {
   const skip = (doc: DocumentsHomeDoc, reason: ZipSkipReason) =>
     skipped.push({ documentId: doc.id, title: doc.title, reason })
 
+  // "Gần đây" holds files of other workspaces beside one's own, which no single job can read
+  const each =
+    screen === 'recent' && docs.some((doc) => doc.workspaceId && doc.workspaceId !== workspaceId)
   const sendable: DocumentsHomeDoc[] = []
   for (const doc of docs) {
     // the job belongs to one workspace: another workspace's id would only come back not_found
-    if (doc.workspaceId && doc.workspaceId !== workspaceId) skip(doc, 'other_workspace')
+    if (!each && doc.workspaceId && doc.workspaceId !== workspaceId) skip(doc, 'other_workspace')
     else if (!rowCanDownload(screen, doc)) skip(doc, 'not_a_file')
     else sendable.push(doc)
   }
 
   if (sendable.length === 0) return { mode: 'none', skipped }
+  if (each) return { mode: 'each', docs: sendable, skipped }
   if (sendable.length === 1) return { mode: 'file', doc: sendable[0]!, skipped }
   for (const doc of sendable.slice(ZIP_MAX_FILES)) skip(doc, 'zip_limit')
   return { mode: 'zip', docs: sendable.slice(0, ZIP_MAX_FILES), skipped }

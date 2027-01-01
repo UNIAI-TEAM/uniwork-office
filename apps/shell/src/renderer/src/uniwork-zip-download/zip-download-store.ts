@@ -168,8 +168,48 @@ const blank = (
   ...partial,
 })
 
+/** One plain file through the bridge; false when its save dialog was cancelled */
+async function downloadOne(
+  bridge: ZipDownloadBridge,
+  workspaceId: string,
+  doc: DocumentsHomeDoc,
+  skipped: PlannedSkip[],
+  total: number,
+): Promise<boolean> {
+  const res = await bridge
+    .downloadFile({ workspaceId, documentId: doc.id, suggestedName: doc.title })
+    .catch(() => ({ ok: false, path: null, code: 'network' as const }))
+  if (!res.ok && res.code === 'dialog_canceled') return false
+  const base = blank({
+    id: `file-${++localId}`,
+    kind: 'file',
+    total,
+    fileName: doc.title,
+    planned: skipped,
+  })
+  addRun(
+    res.ok
+      ? { ...base, phase: 'done', ok: 1, path: res.path, lines: skipped }
+      : {
+          ...base,
+          phase: 'failed',
+          error: res.code && res.code !== 'dialog_canceled' ? res.code : 'server_error',
+          lines: [
+            {
+              documentId: doc.id,
+              title: doc.title,
+              reason: res.code === 'too_large' ? 'too_large' : 'failed',
+            },
+            ...skipped,
+          ],
+        },
+  )
+  emit()
+  return true
+}
+
 /**
- * One bulk Download of the selected rows: plan it, then one plain file or one zip job through
+ * One bulk Download of the selected rows: plan it, then plain files or one zip job through
  * the bridge (which opens the save dialog first). Resolves true when something came of the
  * press (a run, a result or an error to show), false for a cancelled dialog, an absent bridge,
  * a busy store or a selection with nothing to download.
@@ -204,36 +244,19 @@ export async function runZipDownload(input: {
   emit()
   try {
     if (plan.mode === 'file') {
-      const doc = plan.doc
-      const res = await bridge
-        .downloadFile({ workspaceId, documentId: doc.id, suggestedName: doc.title })
-        .catch(() => ({ ok: false, path: null, code: 'network' as const }))
-      if (!res.ok && res.code === 'dialog_canceled') return false
-      const base = blank({
-        id: `file-${++localId}`,
-        kind: 'file',
-        total: docs.length,
-        fileName: doc.title,
-        planned: plan.skipped,
-      })
-      addRun(
-        res.ok
-          ? { ...base, phase: 'done', ok: 1, path: res.path, lines: plan.skipped }
-          : {
-              ...base,
-              phase: 'failed',
-              error: res.code && res.code !== 'dialog_canceled' ? res.code : 'server_error',
-              lines: [
-                {
-                  documentId: doc.id,
-                  title: doc.title,
-                  reason: res.code === 'too_large' ? 'too_large' : 'failed',
-                },
-                ...plan.skipped,
-              ],
-            },
-      )
-      return true
+      return await downloadOne(bridge, workspaceId, plan.doc, plan.skipped, docs.length)
+    }
+    if (plan.mode === 'each') {
+      let saved = false
+      for (const [index, doc] of plan.docs.entries()) {
+        // the rows left out are told once, with the first file
+        const skipped = index === 0 ? plan.skipped : []
+        const from = doc.workspaceId || workspaceId
+        // a cancelled save dialog ends the run of downloads
+        if (!(await downloadOne(bridge, from, doc, skipped, 1 + skipped.length))) break
+        saved = true
+      }
+      return saved
     }
 
     const res = await bridge

@@ -201,6 +201,44 @@ describe('runZipDownload: many files are one zip job', () => {
   })
 })
 
+describe('runZipDownload: "Gần đây" holds files of other workspaces', () => {
+  const recent = (docs: DocumentsHomeDoc[]) =>
+    runZipDownload({ bridge, workspaceId: 'ws-1', screen: 'recent', docs })
+  const across = () => [
+    doc('a'),
+    doc('b', { workspaceId: 'ws-2' }),
+    doc('d', { kind: 'folder', title: 'Docs' }),
+  ]
+
+  it('downloads each file on its own, from its own workspace', async () => {
+    expect(await recent(across())).toBe(true)
+    expect(bridge.starts).toEqual([])
+    expect(bridge.files.map((f) => [f.workspaceId, f.documentId])).toEqual([
+      ['ws-1', 'a'],
+      ['ws-2', 'b'],
+    ])
+    expect(zipRuns()).toMatchObject([
+      { phase: 'done', ok: 1, total: 2, lines: [{ documentId: 'd', reason: 'not_a_file' }] },
+      { phase: 'done', ok: 1, total: 1, lines: [] },
+    ])
+    expect(isZipDownloadBusy()).toBe(false)
+  })
+
+  it('a cancelled save dialog stops the rest', async () => {
+    bridge.nextFile = { ok: false, path: null, code: 'dialog_canceled' }
+    expect(await recent(across())).toBe(false)
+    expect(bridge.files).toHaveLength(1)
+    expect(zipRuns()).toEqual([])
+    expect(isZipDownloadBusy()).toBe(false)
+  })
+
+  it('files of the chosen workspace alone stay one zip job', async () => {
+    await recent(files(2))
+    expect(bridge.starts).toHaveLength(1)
+    expect(bridge.files).toEqual([])
+  })
+})
+
 describe('busy', () => {
   it('is busy from the click (dialog open) until the run settles, and refuses a second one', async () => {
     let answer!: (r: { ok: true; runId: string }) => void
