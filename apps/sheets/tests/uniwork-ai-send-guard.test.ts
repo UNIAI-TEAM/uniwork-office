@@ -858,4 +858,72 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(onSend).toHaveBeenCalledTimes(1)
     expect((onSend.mock.calls[0] as unknown[])[5]).toEqual([file('old.txt')])
   })
+
+  it('a pasted picture is handed over at the paste, before its bytes are read', async () => {
+    vi.stubGlobal(
+      'desktopApi',
+      new Proxy(
+        {},
+        {
+          get: (_t, prop: string) => {
+            if (prop === 'getPathForFile') return () => ''
+            if (prop === 'capabilities') return undefined
+            return /^on[A-Z]/.test(prop) ? () => () => {} : () => Promise.resolve(undefined)
+          },
+        },
+      ),
+    )
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    const onAddPastedImage = vi.fn()
+    act(() =>
+      root!.render(
+        createElement(
+          LocaleProvider,
+          { initial: 'en', children: null },
+          createElement(AiChatPanel, {
+            isOpen: true,
+            hasContent: true,
+            chat: [],
+            attachments: [],
+            attachNotice: null,
+            onPickAttachments: () => {},
+            onAddAttachmentPaths: () => {},
+            onAddPastedImage,
+            onRemoveAttachment: () => {},
+            prompt: '',
+            preview: null,
+            aiBusy: false,
+            onPromptChange: () => {},
+            onSend: () => true,
+            onStop: () => {},
+            onNewChat: () => {},
+            onUndo: () => {},
+            scopeRange: null,
+            scopeColumns: null,
+            scopeLocked: false,
+            onScopeDismiss: () => {},
+            onCitation: () => {},
+            onExpand: () => {},
+            onCollapse: () => {},
+          }),
+        ),
+      ),
+    )
+    await flush()
+    const picture = new File(['x'], 'shot.png', { type: 'image/png' })
+    // still being read when another account signs in
+    picture.arrayBuffer = () => new Promise<ArrayBuffer>(() => {})
+    await act(async () => {
+      const paste = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(paste, 'clipboardData', {
+        value: { files: [picture], getData: () => '' },
+      })
+      container!.querySelector('textarea.ai-input')!.dispatchEvent(paste)
+    })
+
+    expect(onAddPastedImage).toHaveBeenCalledTimes(1)
+    expect(onAddPastedImage.mock.calls[0]![0]).toBeInstanceOf(Promise)
+  })
 })

@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { forThisConversation, startRun } from '../src/renderer/ai/conversation'
+import { forThisConversation, startRun, storePasted } from '../src/renderer/ai/conversation'
 
 function held<T>() {
   let answer!: (value: T) => void
@@ -93,6 +93,41 @@ describe('attachments answered after the conversation changed', () => {
   })
 })
 
+describe('a picture pasted while its bytes are still being read', () => {
+  it('is not stored once the conversation changed', async () => {
+    const chat = conversation()
+    const bytes = held<ArrayBuffer>()
+    const store = vi.fn(async () => 'stored')
+    const take = vi.fn()
+    const done = storePasted(chat.generation, bytes.promise, store, take)
+    chat.newChat()
+    bytes.answer(new ArrayBuffer(1))
+    await done
+    expect(store).not.toHaveBeenCalled()
+    expect(take).not.toHaveBeenCalled()
+
+    await storePasted(chat.generation, Promise.resolve(new ArrayBuffer(1)), store, take)
+    expect(take).toHaveBeenCalledWith('stored')
+  })
+
+  it('stays out of the box when the conversation changes while it is stored', async () => {
+    const chat = conversation()
+    const stored = held<string>()
+    const take = vi.fn()
+    const done = storePasted(
+      chat.generation,
+      Promise.resolve(new ArrayBuffer(1)),
+      () => stored.promise,
+      take,
+    )
+    await Promise.resolve()
+    chat.newChat()
+    stored.answer('stored')
+    await done
+    expect(take).not.toHaveBeenCalled()
+  })
+})
+
 describe('App.tsx (pinned from source)', () => {
   const app = readFileSync(
     fileURLToPath(new URL('../src/renderer/App.tsx', import.meta.url)),
@@ -107,13 +142,14 @@ describe('App.tsx (pinned from source)', () => {
 
   it('starts a run and takes attachments only through the conversation helpers', () => {
     expect(app).toContain('void startRun({')
-    for (const call of ['pickAttachments', 'addAttachmentPaths', 'addPastedImage']) {
+    for (const call of ['pickAttachments', 'addAttachmentPaths']) {
       expect(app).toMatch(
         new RegExp(
           `forThisConversation\\(\\s*chatGenerationRef,\\s*window\\.desktopApi\\.${call}\\(`,
         ),
       )
     }
+    expect(app).toMatch(/storePasted\(\s*chatGenerationRef,\s*bytes,/)
     expect(app).not.toMatch(/mergeAttachments\(await/)
   })
 })

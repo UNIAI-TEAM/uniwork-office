@@ -233,7 +233,7 @@ export function AiChatPanel({
   readonly onAddAttachmentPaths: (paths: readonly string[]) => void
   /// Clipboard-pasted bitmaps (screenshots etc. without a local path): bytes +
   /// extension
-  readonly onAddPastedImage: (data: ArrayBuffer, ext: string) => void
+  readonly onAddPastedImage: (data: Promise<ArrayBuffer>, ext: string) => void
   readonly onRemoveAttachment: (path: string) => void
   readonly prompt: string
   readonly preview: ChangePlan | null
@@ -568,7 +568,8 @@ export function AiChatPanel({
         continue
       }
       const ext = PASTE_MIME_EXT[f.type] ?? f.name.split('.').pop()?.toLowerCase() ?? 'bin'
-      void f.arrayBuffer().then((buf) => onAddPastedImage(buf, ext))
+      // handed over unread: the conversation it belongs to is the one of this moment
+      onAddPastedImage(f.arrayBuffer(), ext)
     }
     if (paths.length > 0) onAddAttachmentPaths(paths)
   }

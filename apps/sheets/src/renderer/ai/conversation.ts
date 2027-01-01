@@ -15,6 +15,25 @@ export async function forThisConversation<T>(
   if (generation.current === asked) take(value)
 }
 
+/**
+ * A pasted picture: reading its bytes takes time too, so the conversation is the one at the paste,
+ * and nothing is stored once it changed
+ */
+export function storePasted<T>(
+  generation: Counter,
+  bytes: Promise<ArrayBuffer>,
+  store: (data: ArrayBuffer) => Promise<T>,
+  take: (value: T) => void,
+): Promise<void> {
+  const asked = generation.current
+  const stored = bytes.then(async (data) =>
+    generation.current === asked ? { value: await store(data) } : null,
+  )
+  return forThisConversation(generation, stored, (answer) => {
+    if (answer) take(answer.value)
+  })
+}
+
 /** loads what a run needs while `lock` keeps a second run out, then runs or drops it */
 export async function startRun<T>(run: {
   generation: Counter

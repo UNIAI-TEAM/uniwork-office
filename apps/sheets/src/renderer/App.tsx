@@ -199,7 +199,7 @@ import {
   createImageUrlRegistry,
   type AgentImage,
 } from '@genoffice/agent-core'
-import { forThisConversation, startRun } from './ai/conversation'
+import { forThisConversation, startRun, storePasted } from './ai/conversation'
 import { createRunNotices } from './ai/run-notices'
 import { imageGenerationAvailable, type AiSettings } from '@genoffice/ai-provider/browser'
 import { agentConfigured } from './ai/agent-configured'
@@ -2454,10 +2454,11 @@ export function App({
     )
   }
 
-  async function handleAddPastedImage(data: ArrayBuffer, ext: string): Promise<void> {
-    await forThisConversation(
+  async function handleAddPastedImage(bytes: Promise<ArrayBuffer>, ext: string): Promise<void> {
+    await storePasted(
       chatGenerationRef,
-      window.desktopApi.addPastedImage(data, ext),
+      bytes,
+      (data) => window.desktopApi.addPastedImage(data, ext),
       mergeAttachments,
     )
   }
