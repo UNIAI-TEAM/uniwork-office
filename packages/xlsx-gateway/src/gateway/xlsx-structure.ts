@@ -50,6 +50,9 @@ export type StructuralOp =
       readonly start: number
       readonly end: number
       readonly size: number | null
+      /// Rows only: the size is an auto-fit result, stored as Excel stores it
+      /// (ht without customHeight) so the row stays in auto mode.
+      readonly fitted?: boolean
     }
   | {
       readonly kind: 'set-rows-hidden' | 'set-cols-hidden'
@@ -524,6 +527,7 @@ function applyRowAttributeOp(xml: string, op: AxisAttributeOp): string {
   const start = op.start
   const end = Math.min(op.end, MAX_GRID_ROWS - 1)
   if (start > end) return xml
+  const customHeight = 'size' in op && op.fitted ? '' : ' customHeight="1"'
   const seen = new Set<number>()
   let result = xml.replace(/<row\b([^>]*?)(\/>|>)/g, (full, attributes: string, close: string) => {
     const rowNumber = /(?:^|\s)r="([0-9]+)"/.exec(attributes)?.[1]
@@ -536,7 +540,7 @@ function applyRowAttributeOp(xml: string, op: AxisAttributeOp): string {
       // Require leading whitespace: `\s*ht=` would match the tail of
       // `customHeight=` and leave a malformed bare `customHeig` attribute.
       patched = patched.replace(/\s+ht="[^"]*"/, '').replace(/\s+customHeight="[^"]*"/, '')
-      if (op.size !== null) patched += ` ht="${formatSize(op.size)}" customHeight="1"`
+      if (op.size !== null) patched += ` ht="${formatSize(op.size)}"${customHeight}`
     } else if ('level' in op) {
       patched = patched.replace(/\s*outlineLevel="[^"]*"/, '')
       if (op.level > 0) patched += ` outlineLevel="${op.level}"`
@@ -559,7 +563,7 @@ function applyRowAttributeOp(xml: string, op: AxisAttributeOp): string {
   if (!setsSomething) return result
   const newAttributes =
     'size' in op
-      ? ` ht="${formatSize(op.size ?? 0)}" customHeight="1"`
+      ? ` ht="${formatSize(op.size ?? 0)}"${customHeight}`
       : 'level' in op
         ? (op.level > 0 ? ` outlineLevel="${op.level}"` : '') +
           (op.collapsed ? ' collapsed="1"' : '')

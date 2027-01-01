@@ -34,7 +34,7 @@ import {
 } from './xlsx-external-links'
 import { applyChartEdit } from './xlsx-chart'
 import { applyVisualEdits } from './xlsx-drawing-edit'
-import { applyCellImageAdditions } from './xlsx-cell-image-add'
+import { applyCellImageAdditions, applyCellImageRemovals } from './xlsx-cell-image-add'
 import {
   applyVisualAdditions,
   type ChartAdd,
@@ -110,6 +110,7 @@ import {
   removePartOverride,
   removeRelationshipById,
   tableDisplayName,
+  renameSheetInFormula,
   renameSheetInPivotCacheSource,
   renameSheetReferencesInChart,
   renameSheetReferencesInDefinedNames,
@@ -128,7 +129,14 @@ import {
   type DefinedNamesState,
 } from './xlsx-defined-names'
 import { applyDvRules, type DvCellArea, type DvWireRule } from './xlsx-dv'
-import { applyPageSetupState, applyPrintAreas, type SheetPageSetupState } from './xlsx-page-setup'
+import {
+  applyActiveTab,
+  applyOpenTabFlag,
+  applyPageSetupState,
+  applyPrintAreas,
+  isViewPositionOnly,
+  type SheetPageSetupState,
+} from './xlsx-page-setup'
 import {
   applyProtectedRanges,
   applySheetProtection,
@@ -951,6 +959,14 @@ export interface SheetCellImageAddition {
   readonly base64: string
 }
 
+/// A cell whose picture was cleared this session, in post-operation
+/// coordinates.
+export interface SheetCellImageRemoval {
+  readonly sheetName: string
+  readonly row: number
+  readonly column: number
+}
+
 export interface SheetTableAddition {
   readonly sheetName: string
   readonly area: TableArea
@@ -1174,6 +1190,7 @@ export async function planCellEditsToXlsx(
   // defaults would silently swallow an older caller's array.
   slicerState: SheetSlicerState | null = null,
   externalLinkOps: ExternalLinkOps | null = null,
+  cellImageRemovals: readonly SheetCellImageRemoval[] = [],
 ): Promise<MutationPlan> {
   // A pending pivot pins final coordinates for its source and output; shifts
   // on either sheet, and sheet renames (worksheetSource@sheet), would desync
@@ -1265,6 +1282,7 @@ export async function planCellEditsToXlsx(
       tabColorStates,
       tableEdits,
       cellImageAdditions,
+      cellImageRemovals,
     ]
     assertAddedSheetsKeepRenamedNames(
       sheetPlan,
@@ -1330,9 +1348,20 @@ export async function planCellEditsToXlsx(
     ...dvStates.map((state) => state.sheetName),
     ...sheetProtections.map((state) => state.sheetName),
     ...tabColorStates.map((state) => state.sheetName),
-    ...pageSetupStates.map((state) => state.sheetName),
     ...protectedRangeStates.map((state) => state.sheetName),
   ])
+  // Sheets this save touches only to say where they were left: one of them
+  // may be a chart sheet, which has no cells.
+  const viewOnlySheets = new Set(
+    pageSetupStates
+      .map((state) => state.sheetName)
+      .filter(
+        (name) =>
+          !sheetNames.has(name) &&
+          pageSetupStates.every((state) => state.sheetName !== name || isViewPositionOnly(state)),
+      ),
+  )
+  for (const state of pageSetupStates) sheetNames.add(state.sheetName)
   const worksheetXmls = new Map<string, string>()
   const worksheetPaths = new Map<string, string>()
   for (const sheetName of sheetNames) {
@@ -1342,6 +1371,17 @@ export async function planCellEditsToXlsx(
     const worksheetXml = await pkg.readText(worksheetPath)
     // Every later anchor lookup would report a bare "no sheetData"; name the
     // part and what was read so an empty or truncated extraction is visible.
+    if (!worksheetXml.includes('<sheetData') && viewOnlySheets.has(sheetName)) {
+      const flag = pageSetupStates.find((state) => state.sheetName === sheetName)?.tabSelected
+      const flagged = applyOpenTabFlag(worksheetXml, flag)
+      if (flagged !== worksheetXml) {
+        pkg.write(worksheetPath, flagged)
+        touchedEntries.add(worksheetPath)
+      }
+      worksheetPaths.delete(sheetName)
+      pkg.releaseSourceText(worksheetPath)
+      continue
+    }
     if (!worksheetXml.includes('<sheetData')) {
       throw new Error(
         `${worksheetPath} (sheet "${sheetName}") has no sheetData element — ` +
@@ -1592,6 +1632,14 @@ export async function planCellEditsToXlsx(
   if (rekeyed !== null) await applyRedactionPart(pkg, touchedEntries, rekeyed)
 
   const editsBySheet = groupBySheet(edits)
+  // Only a final name that doubles as another tab's old name can be renamed twice.
+  const originalByFinal = new Map<string, string>()
+  if (sheetPlan && sheetPlan.renames.length > 1) {
+    const oldNames = new Set(sheetPlan.renames.map((r) => r.sheetName.toLowerCase()))
+    for (const { sheetName, newName } of sheetPlan.renames) {
+      if (oldNames.has(newName.toLowerCase())) originalByFinal.set(newName.toLowerCase(), sheetName)
+    }
+  }
   const fillsBySheet = groupBySheet(bulkConstantFills)
   const spillsBySheet = groupBySheet(spillEdits)
   // (stylesheet was created before the structural pass — see above)
@@ -1606,6 +1654,7 @@ export async function planCellEditsToXlsx(
     const cellMutations = groupCellMutations(
       fillsBySheet.get(sheetName) ?? [],
       editsBySheet.get(sheetName) ?? [],
+      originalByFinal,
     )
     const materialized = materializeEditedSharedFormulaGroups(worksheetXml, cellMutations)
     const dimensionPatch = worksheetDimensionPatcher(cellMutations, materialized)
@@ -1835,6 +1884,21 @@ export async function planCellEditsToXlsx(
       })
     }
     await applyVisualAdditions(pkg, resolved, touchedEntries)
+  }
+
+  // Before the additions: a new picture on a cleared cell keeps its own link.
+  if (cellImageRemovals.length > 0) {
+    const resolved: { worksheetPath: string; row: number; column: number }[] = []
+    for (const removal of cellImageRemovals) {
+      resolved.push({
+        worksheetPath:
+          additionPaths.get(removal.sheetName) ??
+          (await resolveWorksheetPath(pkg, removal.sheetName)),
+        row: removal.row,
+        column: removal.column,
+      })
+    }
+    await applyCellImageRemovals(pkg, resolved, touchedEntries)
   }
 
   // Pictures placed in cells write Excel's rich-value parts and a vm-marked
@@ -2069,6 +2133,10 @@ export async function planCellEditsToXlsx(
     }))
   if (printAreas.length > 0) {
     workbookXml = applyPrintAreas(workbookXml, printAreas)
+  }
+  const openTab = pageSetupStates.find((state) => state.tabSelected === true)
+  if (openTab) {
+    workbookXml = applyActiveTab(workbookXml, renamedTo.get(openTab.sheetName) ?? openTab.sheetName)
   }
 
   // New pivots run last: their worksheet rels ride the package overlay, and
@@ -3176,6 +3244,7 @@ function materializeEditedSharedFormulaGroups(
 function groupCellMutations(
   fills: readonly BulkConstantFill[],
   edits: readonly CellEdit[],
+  originalByFinal: ReadonlyMap<string, string>,
 ): SheetCellItems<CellMutation> {
   const cells: SheetCellItems<CellMutation> = new Map()
   for (const fill of fills) {
@@ -3191,7 +3260,15 @@ function groupCellMutations(
       }
     }
   }
-  for (const edit of edits) {
+  for (let edit of edits) {
+    // Live formulas already use final names. Restore the original qualifiers
+    // before the package-wide pass renames them alongside the file formulas.
+    if (originalByFinal.size && edit.writeValue && edit.cell.formula) {
+      const formula = renameSheetInFormula(edit.cell.formula, (name) =>
+        originalByFinal.get(name.toLowerCase()),
+      )
+      if (formula !== edit.cell.formula) edit = { ...edit, cell: { ...edit.cell, formula } }
+    }
     const rowNumber = edit.row + 1
     let columns = cells.get(rowNumber)
     if (!columns) {
