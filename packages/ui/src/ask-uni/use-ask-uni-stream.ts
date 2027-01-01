@@ -166,6 +166,20 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
     }, STOP_RELOAD_MS)
   }, [clearReloadTimer])
 
+  /** a stopped turn the server never took up failed: it was not stopped */
+  const refused = useCallback((code: AskUniV2ErrorCode, retryAfterSeconds?: number) => {
+    setState((s) =>
+      s.started
+        ? s
+        : {
+            ...s,
+            status: 'error',
+            errorCode: code,
+            retryAfterSeconds: retryAfterSeconds ?? null,
+          },
+    )
+  }, [])
+
   const apply = useCallback(
     (run: Run, ev: AskUniStreamEvent) => {
       if (runRef.current !== run) return
@@ -260,6 +274,9 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
             reloadTick: s.reloadTick + 1,
             ...(unheard ? { stopUnconfirmed: true } : {}),
           }))
+          if (ev.type === 'error' && !unheard && ev.code !== 'cancelled') {
+            refused(ev.code, ev.retryAfterSeconds)
+          }
         } else if (ev.type === 'run') {
           // stopped before a new chat had its id: what waits for it goes there, not into a new one
           turnConversation.current = ev.conversationId
@@ -277,7 +294,7 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
       off?.()
       cancelRun()
     }
-  }, [apply, cancelRun, endSettling])
+  }, [apply, cancelRun, endSettling, refused])
 
   // undefined (an editor) and null (not ready) are different scopes, so they differ in the key too
   const workspaceId = options.workspaceId
@@ -343,7 +360,10 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
             if (res.ok) {
               if (awaited) stoppedId.current = res.requestId
               cancelQuietly(host, res.requestId, run.stopped)
-            } else if (awaited) endSettling()
+            } else if (awaited) {
+              endSettling()
+              refused(res.error, res.retryAfterSeconds)
+            }
             return
           }
           if (!res.ok) {
@@ -356,12 +376,13 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
           for (const ev of early) if (ev.requestId === res.requestId) apply(run, ev)
         },
         () => {
-          if (stopping.current === run) endSettling()
-          else fail('error')
+          if (stopping.current !== run) return fail('error')
+          endSettling()
+          refused('error')
         },
       )
     },
-    [apply, cancelRun, endSettling, settle],
+    [apply, cancelRun, endSettling, refused, settle],
   )
 
   const stop = useCallback(() => {

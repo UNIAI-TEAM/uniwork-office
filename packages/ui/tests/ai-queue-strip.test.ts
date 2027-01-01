@@ -6,6 +6,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AiQueueStrip } from '../src/AiQueueStrip'
+import { useChatRunQueue, type ChatRunQueue } from '../src/chat-run-queue'
 import { AI_QUEUE_LABELS } from '../src/strings-ai-queue'
 
 let host: HTMLDivElement
@@ -588,4 +589,44 @@ it('a held press that does not move, or a cancelled drag, moves nothing', () => 
   } finally {
     vi.useRealTimers()
   }
+})
+
+it.each([
+  ['an erased edit', '   ', [], 'paused'],
+  ['a changed edit', 'fir', [], 'paused'],
+  ['an edit left as it was', 'first', ['first'], null],
+] as const)('a panel collapsed over %s, its queue living on', (_, words, sends, held) => {
+  const sent: string[] = []
+  let queue!: ChatRunQueue<undefined>
+  function Panel({ busy, open }: { busy: boolean; open: boolean }) {
+    queue = useChatRunQueue<undefined>({
+      busy,
+      submit: (text) => {
+        sent.push(text)
+        return true
+      },
+    })
+    if (!open) return null
+    return createElement(AiQueueStrip, {
+      items: queue.queued,
+      labels,
+      held: queue.held,
+      onTogglePause: queue.togglePaused,
+      onUpdate: queue.update,
+      onRemove: queue.remove,
+      onClear: queue.clear,
+      onEditing: queue.setEditing,
+    })
+  }
+  const draw = (busy: boolean, open: boolean) =>
+    act(() => root.render(createElement(Panel, { busy, open })))
+  draw(true, true)
+  act(() => queue.enqueue('first', undefined))
+  click(button(0, labels.editTitle))
+  type(row(0).querySelector('textarea')!, words)
+  // the answer finishes, then the sidebar is collapsed
+  draw(false, true)
+  draw(false, false)
+  expect(sent).toEqual(sends)
+  expect(queue.held).toBe(held)
 })

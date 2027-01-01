@@ -250,7 +250,9 @@ describe('start', () => {
     calls[0].end({ type: 'error', code: 'stream_ended' })
     await flush()
     calls[0].emit({ type: 'delta', text: 'late' })
-    expect(a.sent).toEqual([{ type: 'error', requestId: 'req_1', code: 'stream_ended' }])
+    expect(a.sent).toEqual([
+      { type: 'error', requestId: 'req_1', code: 'stream_ended', unconfirmed: true },
+    ])
   })
 
   it('a client that throws still ends with exactly one error event', async () => {
@@ -265,7 +267,9 @@ describe('start', () => {
     })
     await service.start(a, valid())
     await flush()
-    expect(a.sent).toEqual([{ type: 'error', requestId: 'req_1', code: 'error' }])
+    expect(a.sent).toEqual([
+      { type: 'error', requestId: 'req_1', code: 'error', unconfirmed: true },
+    ])
   })
 
   it('a new stream of the same sender cancels the older one; other senders keep theirs', async () => {
@@ -569,7 +573,7 @@ describe("the person's Stop ends the run at the server (UNI-3062)", () => {
     })
   })
 
-  it('marks a stopped stream that breaks off, not one the server ends', async () => {
+  it('marks a stream that breaks off, stopped or not, never a terminal of the server', async () => {
     const broken = await streaming()
     broken.calls[0].emit({ type: 'run', runId: 'r1', conversationId: CONV })
     broken.service.cancel(broken.a, { requestId: 'req_1', stop: true })
@@ -585,6 +589,13 @@ describe("the person's Stop ends the run at the server (UNI-3062)", () => {
     ended.calls[0].serverEnd({ type: 'error', code: 'cancelled' })
     await flush()
     expect(ended.a.sent.at(-1)).toEqual({ type: 'error', requestId: 'req_1', code: 'cancelled' })
+
+    // the connection gives out before main hears the Stop that is on its way over IPC
+    const early = await streaming()
+    early.calls[0].emit({ type: 'run', runId: 'r1', conversationId: CONV })
+    early.calls[0].end({ type: 'error', code: 'stream_ended' })
+    await flush()
+    expect(early.a.sent.at(-1)).toMatchObject({ code: 'stream_ended', unconfirmed: true })
   })
 
   it('a plain cancel (leaving the chat) leaves the run to the server', async () => {

@@ -31,7 +31,8 @@ import type { AskUniStreamClient, AskUniStreamPayload, AskUniStreamTerminal } fr
  * switch - and each request gets exactly one terminal event. A cancel with
  * `stop` (the person's Stop) asks the server to end the run and reads on to
  * its own terminal, since the server's run outlives a dropped connection. A
- * stopped stream that ends any other way says `unconfirmed`.
+ * stream that fails without the server's own verdict says `unconfirmed`, and
+ * so does a Stop the server did not take.
  */
 
 /** the part of a webContents the service uses */
@@ -195,7 +196,8 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
   const settle = (run: Running, terminal: AskUniStreamTerminal) => {
     if (scopeChanged(run)) run.controller.abort()
     if (run.controller.signal.aborted) return finish(run, { type: 'error', code: 'cancelled' })
-    const unheard = run.stopAsked && !run.serverEnded && terminal.type === 'error'
+    // whether or not a Stop has arrived here: one may be on its way over IPC
+    const unheard = !run.serverEnded && terminal.type === 'error'
     finish(run, unheard ? { ...terminal, unconfirmed: true } : terminal)
   }
 

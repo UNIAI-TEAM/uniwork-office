@@ -65,8 +65,11 @@ export function AiQueueStrip({
   readonly onClear: () => void
   /** left out where a run cannot be cut short for a message: no button then */
   readonly onSendNow?: (id: string) => void
-  /** the message open for editing (null: none), so the queue does not send it meanwhile */
-  readonly onEditing?: (id: string | null) => void
+  /**
+   * the message open for editing (null: none), so the queue does not send it meanwhile;
+   * `unfinished`: the strip went away with its words still being changed
+   */
+  readonly onEditing?: (id: string | null, unfinished?: boolean) => void
   /** the host's cap on a message, held while one is edited */
   readonly maxLength?: number
 }): React.JSX.Element | null {
@@ -83,11 +86,26 @@ export function AiQueueStrip({
 
   const onEditingRef = useRef(onEditing)
   onEditingRef.current = onEditing
+  /** the open edit differs from its row */
+  const unfinishedRef = useRef(false)
+  unfinishedRef.current = items.some((i) => i.id === editingId && i.text !== draft)
+  /** the strip itself is going, as when its panel collapses */
+  const removedRef = useRef(false)
+  // declared before the edit's own effect, so that it runs first as the strip unmounts
+  useEffect(() => {
+    removedRef.current = false
+    return () => {
+      removedRef.current = true
+    }
+  }, [])
   useEffect(() => {
     if (!editingId) return
     editRef.current?.focus()
     onEditingRef.current?.(editingId)
-    return () => onEditingRef.current?.(null)
+    return () => {
+      if (removedRef.current && unfinishedRef.current) onEditingRef.current?.(null, true)
+      else onEditingRef.current?.(null)
+    }
   }, [editingId])
 
   useEffect(() => () => endPointerRef.current?.(), [])

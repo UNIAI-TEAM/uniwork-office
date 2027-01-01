@@ -2,6 +2,7 @@
 import { act, createElement as h } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import type { AskUniStreamStart } from '@genoffice/ai-provider/askuni'
 import { useAskUniQueue, useAskUniStream } from '../src/ask-uni'
 import { ev, fakeAdapter, message, type FakeAdapter } from './ask-uni-kit'
 
@@ -22,7 +23,8 @@ function Probe() {
   api = useAskUniQueue<void>({
     stream: turns,
     scope: conversationId ?? '',
-    submit: (question) => turns.ask({ question }),
+    submit: (question) =>
+      turns.ask({ question, conversationId: turns.state.conversationId ?? undefined }),
   })
   return null
 }
@@ -67,4 +69,25 @@ it('follows its own run to the new conversation, even named and done at once', a
     fake.emit({ type: 'done', requestId: 'r1', message: message({ content: 'Done.' }) })
   })
   expect(fake.stream.mock.calls[1]![0]).toMatchObject({ question: 'next' })
+})
+
+it('puts a queued message back when its start is refused after Send now', async () => {
+  await run(() => turns.ask({ question: 'A' }))
+  await run(() => api.queue.enqueue('second', undefined))
+  await run(() => api.queue.enqueue('third', undefined))
+  let answer!: (r: AskUniStreamStart) => void
+  fake.stream.mockImplementationOnce(
+    () => new Promise<AskUniStreamStart>((resolve) => (answer = resolve)),
+  )
+  await run(() => fake.emit(ev.run('r1', 'conv-a')))
+  await run(() => fake.emit({ type: 'done', requestId: 'r1', message: message({ content: 'A.' }) }))
+  expect(queued()).toEqual(['third'])
+  await run(() => {
+    api.queue.sendNow(api.queue.queued[0]!.id)
+    api.stream.stop()
+  })
+  await run(() => answer({ ok: false, error: 'rate_limited' }))
+  expect(queued()).toEqual(['second', 'third'])
+  expect(api.queue.held).toBe('failed')
+  expect(fake.stream).toHaveBeenCalledTimes(2)
 })

@@ -69,6 +69,55 @@ describe('Ask UNI stream hook (adapter)', () => {
     host.remove()
   })
 
+  describe('a stopped turn the server never took up', () => {
+    const pendingStart = () => {
+      let resolve!: (r: AskUniStreamStart) => void
+      let reject!: (e: Error) => void
+      fake.stream.mockImplementationOnce(
+        () =>
+          new Promise<AskUniStreamStart>((ok, no) => {
+            resolve = ok
+            reject = no
+          }),
+      )
+      return {
+        answer: (r: AskUniStreamStart) => act(async () => resolve(r)),
+        fail: () => act(async () => reject(new Error('ipc'))),
+      }
+    }
+    const stop = () => act(async () => api.stop())
+
+    it.each([
+      ['a refused start', 'quota'],
+      ['a start that fails', 'error'],
+    ] as const)('is a failed turn: %s', async (kind, code) => {
+      await mount()
+      const start = pendingStart()
+      await ask()
+      await stop()
+      if (kind === 'a refused start') await start.answer({ ok: false, error: 'quota' })
+      else await start.fail()
+      expect(api.state).toMatchObject({ status: 'error', errorCode: code, started: false })
+      expect(api.settling).toBe(false)
+    })
+
+    it('is a failed turn when the server refuses the stream itself', async () => {
+      await mount()
+      await ask()
+      await stop()
+      await emit({ type: 'error', requestId: 'r1', code: 'quota' })
+      expect(api.state).toMatchObject({ status: 'error', errorCode: 'quota', started: false })
+    })
+
+    it('stays stopped when the server ends it as cancelled', async () => {
+      await mount()
+      await ask()
+      await stop()
+      await emit({ type: 'error', requestId: 'r1', code: 'cancelled' })
+      expect(api.state.status).toBe('stopped')
+    })
+  })
+
   describe('the mode', () => {
     it('asks again in the mode in force now, not the one of the first press', async () => {
       await mount({ workspaceId: 'ws-1', mode: 'auto' })

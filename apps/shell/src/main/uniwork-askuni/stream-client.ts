@@ -40,7 +40,7 @@ export interface AskUniStreamClient {
     opts: {
       signal: AbortSignal
       onEvent(ev: AskUniStreamPayload): void
-      /** the terminal came from the server, not from the connection giving out */
+      /** the terminal is the server's own verdict, not the connection giving out */
       onServerEnd?(): void
     },
   ): Promise<AskUniStreamTerminal>
@@ -106,6 +106,15 @@ function failure(error: unknown): AskUniStreamTerminal {
     }
   }
   return { type: 'error', code }
+}
+
+/**
+ * No run started: the server answered in its own envelope, or nothing was sent
+ * for want of a session. A gateway's answer or a lost connection says neither.
+ */
+function refusedByServer(error: unknown): boolean {
+  if (!(error instanceof UniworkDocError)) return false
+  return !!error.serverCode || error.code === 'not_signed_in' || error.code === 'session_expired'
 }
 
 /**
@@ -331,7 +340,9 @@ export function createAskUniStreamClient(
             readEvents(response, signal, { onEvent, onServerEnd }, progress, idleMs),
         })
       } catch (error) {
-        return signal.aborted ? CANCELLED : failure(error)
+        if (signal.aborted) return CANCELLED
+        if (refusedByServer(error)) onServerEnd?.()
+        return failure(error)
       }
     },
   }
