@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const pt = {
+  appImageZoomIn: 'Ampliar',
+  appImageZoomOut: 'Reduzir',
+  appImageActualSize: 'Tamanho real',
+  appImageFitWindow: 'Ajustar à janela',
+  appImageCloseEsc: 'Fechar (Esc)',
   redactMenuLabel: 'Ocultar a seleção do Mind',
   redactDialogDesc:
     'O conteúdo selecionado continua no documento e no arquivo; o modelo vê apenas o marcador. Dê-lhe um nome para que saiba o que representa.',
@@ -218,6 +223,7 @@ export const pt = {
   appCtxResetSlide: 'Redefinir slide',
   appCtxSizePosition: 'Tamanho e posição…',
   appCtxSetDefaultShape: 'Definir como forma padrão',
+  appCtxViewPicture: 'Exibir Imagem',
   appCtxChangeShape: 'Alterar Forma…',
   appCtxEditPoints: 'Editar Pontos',
   appCtxGroup: 'Agrupar',

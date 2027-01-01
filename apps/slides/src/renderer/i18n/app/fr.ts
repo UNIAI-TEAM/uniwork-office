@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const fr = {
+  appImageZoomIn: 'Zoom avant',
+  appImageZoomOut: 'Zoom arrière',
+  appImageActualSize: 'Taille réelle',
+  appImageFitWindow: 'Ajuster à la fenêtre',
+  appImageCloseEsc: 'Fermer (Échap)',
   redactMenuLabel: 'Masquer la sélection à Mind',
   redactDialogDesc:
     'La sélection reste dans le document et dans le fichier ; le modèle ne voit que le marqueur ci-dessous. Donnez-lui un nom pour qu’il sache ce qu’il désigne.',
@@ -219,6 +224,7 @@ export const fr = {
   appCtxResetSlide: 'Rétablir la diapositive',
   appCtxSizePosition: 'Taille et position…',
   appCtxSetDefaultShape: 'Définir comme forme par défaut',
+  appCtxViewPicture: 'Afficher l’image',
   appCtxChangeShape: 'Modifier la forme…',
   appCtxEditPoints: 'Modifier les points',
   appCtxGroup: 'Grouper',

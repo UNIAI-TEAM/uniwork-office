@@ -174,7 +174,6 @@ describe('slidesApi contract', () => {
       'openInDesktopApp',
       'presenterOpenAudience',
       'presenterCloseAudience',
-      'onPresenterAudience',
     ])
   })
 

@@ -545,6 +545,11 @@ const api: SlidesApi = {
   presenterSync: (state: ShowSyncState) => ipcRenderer.send('slides:presenter-sync', state),
   presenterInk: (ev: ShowInkEvent) => ipcRenderer.send('slides:presenter-ink', ev),
   presenterSwap: () => ipcRenderer.invoke('slides:presenter-swap'),
+  onPresenterAudience: (handler: (open: boolean) => void) => {
+    const listener = (_e: IpcRendererEvent, open: boolean) => handler(open)
+    ipcRenderer.on('slides:presenter-audience-changed', listener)
+    return () => ipcRenderer.removeListener('slides:presenter-audience-changed', listener)
+  },
   presenterEnd: () => ipcRenderer.invoke('slides:presenter-end'),
   audienceReady: () => ipcRenderer.invoke('slides:audience-ready'),
   audienceNav: (action: AudienceNavAction) => ipcRenderer.send('slides:audience-nav', action),

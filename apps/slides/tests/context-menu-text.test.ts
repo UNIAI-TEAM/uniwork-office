@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildCtxItems } from '../src/renderer/context-menu-items'
 import * as styleActions from '../src/renderer/style-actions'
 import * as insertActions from '../src/renderer/insert-actions'
+import * as tableActions from '../src/renderer/table-actions'
+import { flushActiveEdit } from '../src/renderer/active-edit'
 import { restoreEditSelection } from '../src/renderer/TextEditOverlay'
 import { slidesAria } from '../src/renderer/shortcuts'
 import { t } from '../src/renderer/i18n/locale'
@@ -15,7 +17,8 @@ vi.mock('../src/renderer/show-actions', () => ({}))
 vi.mock('../src/renderer/arrange-actions', () => ({}))
 vi.mock('../src/renderer/insert-actions', () => ({ openLinkDialog: vi.fn() }))
 vi.mock('../src/renderer/picture-edit-actions', () => ({}))
-vi.mock('../src/renderer/table-actions', () => ({}))
+vi.mock('../src/renderer/table-actions', () => ({ tableStructureOp: vi.fn() }))
+vi.mock('../src/renderer/active-edit', () => ({ flushActiveEdit: vi.fn(async () => {}) }))
 vi.mock('../src/renderer/style-actions', () => ({
   onFormat: vi.fn(),
   onParagraphFormat: vi.fn(),
@@ -141,7 +144,28 @@ describe('text edit context menu', () => {
     const labels = buildCtxItems(cell).map((i) => i?.label ?? '|')
     expect(labels).not.toContain(t('ribbonBullets'))
     expect(labels).not.toContain(t('ribbonNumbering'))
-    expect(labels.filter((l) => l === '|')).toHaveLength(3)
+    expect(labels.filter((l) => l === '|')).toHaveLength(4)
     expect(labels).toEqual(expect.arrayContaining([t('ribbonBold'), t('appCtxHyperlink')]))
+  })
+
+  it.each([
+    ['appCtxInsertRowAbove', ['insert-row', 2, true]],
+    ['appCtxInsertRowBelow', ['insert-row', 2]],
+    ['appCtxInsertColLeft', ['insert-col', 3, true]],
+    ['appCtxInsertColRight', ['insert-col', 3]],
+    ['appCtxDeleteRow', ['delete-row', 2]],
+    ['appCtxDeleteCol', ['delete-col', 3]],
+  ] as const)('commits the edited cell before %s', async (key, args) => {
+    const ctx = {
+      ...makeTextCtx(true),
+      editing: null,
+      editingCell: { sourceId: 'tbl', row: 2, col: 3 },
+    } as unknown as ActionCtx
+    find(ctx, key)?.onClick?.()
+    expect(restoreEditSelection).toHaveBeenCalled()
+    expect(flushActiveEdit).toHaveBeenCalledWith(ctx)
+    expect(tableActions.tableStructureOp).not.toHaveBeenCalled()
+    await Promise.resolve()
+    expect(tableActions.tableStructureOp).toHaveBeenCalledWith(ctx, 'tbl', ...args)
   })
 })
