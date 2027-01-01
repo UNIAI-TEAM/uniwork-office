@@ -111,3 +111,8 @@ what was kept (ours, theirs, or both merged).
 - `apps/html/src/main/html-main.ts` (`renderPrintPdf`, Word export): **merged**,
   their `utf8Page` wraps both writes; our export and print paths are otherwise
   unchanged. "Name with AI" from the same snapshot is not taken.
+
+## Enter sends a typed clarify answer (H06)
+
+- `packages/ui/src/ClarifyCard.tsx` (ours, shared by the editors): **merged**,
+  their Enter handling added; our card already showed Next for a typed answer.

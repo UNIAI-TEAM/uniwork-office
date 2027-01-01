@@ -198,6 +198,15 @@ export function ClarifyCard({
               })
             }
           }}
+          onKeyDown={(e) => {
+            // Enter that picks an input-method candidate is not an answer yet
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return
+            e.preventDefault()
+            e.stopPropagation()
+            if (!other[q.id]?.trim()) return
+            if (isLast) submit()
+            else goTo(qIdx + 1)
+          }}
         />
       </div>
       <div className={`ai-clarify-actions${q.multi ? ' multi' : ''}`}>
