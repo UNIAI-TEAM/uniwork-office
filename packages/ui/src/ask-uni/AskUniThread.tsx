@@ -25,12 +25,17 @@ export interface AskUniThreadProps {
   /** the stored messages of a conversation; a failed load keeps what is shown. Defaults to the adapter's */
   loadMessages?: (conversationId: string) => Promise<AskUniMessagesResult | AskUniMessage[]>
   stream: AskUniStreamHandle
-  /** the panel resends this question (the last stored one) in the same conversation */
-  onRegenerate: (question: string) => void
+  /** the panel resends this question (the last stored one) in the same conversation, with the
+   *  skills it was stored with */
+  onRegenerate: (question: string, skillNames?: string[]) => void
   /** false for a question the panel cannot send as it was first asked: no regenerate for it */
   canRegenerate?: ((question: string) => boolean) | undefined
   /** the running turn waits for the person: nothing says it is thinking */
   waiting?: boolean | undefined
+  /** for an answer whose changes to the file can still be taken back: what its button says and does */
+  rollBack?: ((messageId: string) => { label: string; press(): void } | undefined) | undefined
+  /** what a selection chip said of the question an answer was given to */
+  quoteOf?: ((answerId: string) => string | undefined) | undefined
   /** defaults to the adapter's feedback calls */
   onFeedback?: AskUniFeedbackApi
   /**
@@ -132,6 +137,8 @@ export function AskUniThread({
   onRegenerate,
   canRegenerate: askable,
   waiting = false,
+  rollBack,
+  quoteOf,
   onFeedback,
   onStatus,
   userName,
@@ -247,7 +254,10 @@ export function AskUniThread({
   const lastAssistant = [...stored]
     .reverse()
     .find((m) => m.role === 'assistant' && !m.id.startsWith('pending-'))
-  const lastQuestion = [...stored].reverse().find((m) => m.role === 'user')?.content ?? ''
+  const asked = [...stored].reverse().find((m) => m.role === 'user')
+  const lastQuestion = asked?.content ?? ''
+  const askAgain = (question: string, skillNames: string[] | undefined) =>
+    skillNames ? onRegenerate(question, skillNames) : onRegenerate(question)
   // a finished live turn carries the regenerate itself; while one runs the stored one shows disabled
   const canRegenerate =
     lastQuestion !== '' &&
@@ -365,16 +375,23 @@ export function AskUniThread({
   const knownRows = Object.values(patches.rows)
 
   // one keyed list: the live answer and the stored one it becomes share a key
-  const turns = stored.map((m) => (
+  const quoted = (m: AskUniMessage, next: AskUniMessage | undefined): AskUniTurnMessage => {
+    const quote = m.role === 'user' && next ? quoteOf?.(next.id) : undefined
+    return quote ? { ...m, quote } : m
+  }
+  const turns = stored.map((m, i) => (
     <AskUniTurn
       key={m.id}
-      message={withKnownRows(m, knownRows)}
+      message={quoted(withKnownRows(m, knownRows), stored[i + 1])}
       userName={userName}
       conversationId={conversationId}
       proposalState={proposalState}
       onRegenerate={
-        canRegenerate && m.id === lastAssistant?.id ? () => onRegenerate(lastQuestion) : undefined
+        canRegenerate && m.id === lastAssistant?.id
+          ? () => askAgain(lastQuestion, asked?.skillNames)
+          : undefined
       }
+      rollBack={m.role === 'assistant' ? rollBack?.(m.id) : undefined}
       regenerateDisabled={streaming}
       feedback={onFeedback}
     />
@@ -414,7 +431,15 @@ export function AskUniThread({
       <AskUniTurn
         key="live-question"
         userName={userName}
-        message={{ id: 'live-question', role: 'user', content: state.question, citations: [] }}
+        message={{
+          id: 'live-question',
+          role: 'user',
+          content: state.question,
+          citations: [],
+          ...(state.skillNames?.length ? { skillNames: state.skillNames } : {}),
+          ...(state.fileNames?.length ? { fileNames: state.fileNames } : {}),
+          ...(state.quote ? { quote: state.quote } : {}),
+        }}
       />,
     )
     if (showLiveAnswer) {
@@ -426,9 +451,10 @@ export function AskUniThread({
           conversationId={conversationId}
           thinking={state.thinking}
           proposalState={proposalState}
+          rollBack={liveFinished ? rollBack?.(liveMessage.id) : undefined}
           onRegenerate={
             liveFinished && (askable?.(state.question) ?? true)
-              ? () => onRegenerate(state.question)
+              ? () => askAgain(state.question, state.skillNames)
               : undefined
           }
           feedback={onFeedback}

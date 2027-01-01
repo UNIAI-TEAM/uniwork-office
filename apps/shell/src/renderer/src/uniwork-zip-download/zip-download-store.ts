@@ -51,6 +51,8 @@ let runs: readonly StoredZipRun[] = NO_RUNS
 /** starts and downloads waiting on the save dialog or the first answer */
 let pending = 0
 let localId = 0
+/** raised by a reset: what an older run hears after it is no longer told */
+let generation = 0
 const early = new Map<string, ZipDownloadProgress>()
 const listeners = new Set<() => void>()
 
@@ -111,8 +113,12 @@ function attach(bridge: ZipDownloadBridge): void {
   detach = bridge.onProgress(applyEvent)
 }
 
-/** Drop every run and let go of the bridge (a test hook; the app keeps one bridge for its lifetime) */
+/**
+ * Drop every run and let go of the bridge: the result lines name files, which are not for the next
+ * account or organization.
+ */
 export function resetZipDownloadStore(): void {
+  generation += 1
   detach?.()
   detach = null
   attached = null
@@ -195,9 +201,12 @@ async function downloadOne(
   skipped: PlannedSkip[],
   total: number,
 ): Promise<'saved' | 'failed' | 'canceled'> {
+  const started = generation
   const res = await bridge
     .downloadFile({ workspaceId, documentId: doc.id, suggestedName })
     .catch(() => ({ ok: false, path: null, code: 'network' as const }))
+  // a reset meanwhile ends the run as a cancel does: nothing is told
+  if (started !== generation) return 'canceled'
   if (!res.ok && res.code === 'dialog_canceled') return 'canceled'
   const base = blank({
     id: `file-${++localId}`,
@@ -260,6 +269,7 @@ export async function runZipDownload(input: {
   }
   attach(bridge)
 
+  const started = generation
   pending += 1
   emit()
   try {
@@ -277,7 +287,8 @@ export async function runZipDownload(input: {
         const from = doc.workspaceId || workspaceId
         const total = 1 + skipped.length
         const end = await downloadOne(bridge, from, doc, names[index]!, skipped, total)
-        // a cancelled save dialog ends the run of downloads
+        // a cancelled save dialog ends the run of downloads, and so does a reset
+        if (started !== generation) return false
         if (end === 'canceled') return index === 0 ? false : saved
         if (end === 'saved') saved.push(doc.id)
       }
@@ -287,6 +298,7 @@ export async function runZipDownload(input: {
     const res = await bridge
       .start({ workspaceId, documentIds: plan.docs.map((doc) => doc.id) })
       .catch(() => ({ ok: false as const, code: 'network' as const }))
+    if (started !== generation) return false
     if (!res.ok && res.code === 'dialog_canceled') return false
     const base = blank({
       id: res.ok ? res.runId : `zip-${++localId}`,
@@ -307,7 +319,8 @@ export async function runZipDownload(input: {
     if (beat) applyEvent(beat)
     return true
   } finally {
-    pending -= 1
+    // a reset has counted this run out already
+    if (started === generation) pending -= 1
     emit()
   }
 }

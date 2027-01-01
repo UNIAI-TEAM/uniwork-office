@@ -177,4 +177,22 @@ export const fr = {
   dlBulkPurgeDescription:
     'Cette action est irréversible. Les éléments que vous ne pouvez pas gérer seront ignorés.',
   dlBulkDonePurge: '{ok}/{total} documents supprimés définitivement',
+  dlOtherTitle: "D'autres espaces de travail",
+  dlOtherViewAll: 'Tout voir',
+  dlOtherSearch: 'Rechercher par nom',
+  dlOtherSourceLabel: 'Source',
+  dlOtherSourceShare: 'Partagé',
+  dlOtherLevelView: 'Lecture seule',
+  dlColFrom: 'De',
+  dlColSender: 'Envoyé par',
+  dlColLevel: 'Mon accès',
+  dlColSent: 'Envoyé le',
+  dlOtherEmpty: "Rien d'autres espaces de travail pour le moment",
+  dlOtherEmptySource: 'Rien de cette source pour le moment',
+  dlOtherNoMatch: 'Aucun document ne correspond aux filtres',
+  dlOtherNoMatchTypes: 'Aucun fichier de ce type. Effacez le filtre pour tout voir.',
+  dlOtherNoMatchWords: "Aucun nom ne correspond. Essayez d'autres mots ou effacez les filtres.",
+  dlOtherClearFilters: 'Effacer les filtres',
+  dlOtherEmptyHint:
+    "Les documents et fichiers que d'autres vous envoient ou partagent depuis d'autres espaces de travail apparaissent ici.",
 } satisfies Record<keyof typeof zh, string>
