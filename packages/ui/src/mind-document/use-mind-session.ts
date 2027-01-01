@@ -22,7 +22,13 @@ import {
 } from '../skill-attachments'
 import { useMindStart } from './mind-start'
 import { useMindQueue, type MindAttached, type MindCarriedQueue, type MindQueued } from './queue'
-import type { MindBoxPort, MindConversation, MindDocumentHost, MindDocumentView } from './types'
+import type {
+  MindBoxContents,
+  MindBoxPort,
+  MindConversation,
+  MindDocumentHost,
+  MindDocumentView,
+} from './types'
 import { SKILL_FAILURES, prepareQuestion } from './attached'
 import { useMindStream, type MindCardWaiting, type MindWork } from './use-mind-stream'
 
@@ -60,6 +66,13 @@ const codeOf = (err: unknown): string | null => (err instanceof MindRouteError ?
 interface Older {
   cursor?: string | undefined
   messages: AskUniMessage[]
+}
+
+/** what waits in the box of one chat for its next message */
+interface Draft {
+  words: string
+  skills: readonly string[]
+  box: MindBoxContents | null
 }
 
 interface NewestRead {
@@ -158,8 +171,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const [value, setValue] = useState('')
   /** a chat picked or brought back is not here yet */
   const [switching, setSwitching] = useState(false)
-  /** the words and skills chosen for each chat left, by conversation */
-  const drafts = useRef(new Map<string, { words: string; skills: readonly string[] }>())
+  /** the words typed and what stood in the box for each chat left, by conversation */
+  const drafts = useRef(new Map<string, Draft>())
   const valueRef = useRef(value)
   valueRef.current = value
   /** counts the chats this panel has turned to: what was asked for an earlier one is void */
@@ -335,11 +348,19 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
 
   /** keep what was typed and chosen for the chat being left, and show that of `to` */
   const showDraft = useCallback(
-    (from: string | null, to: { words: string; skills: readonly string[] } | undefined) => {
-      drafts.current.set(from ?? '', { words: valueRef.current, skills: skills.selected })
+    (from: string | null, to: Draft | undefined) => {
+      drafts.current.set(from ?? '', {
+        words: valueRef.current,
+        skills: skills.selected,
+        box: boxRef.current?.take() ?? null,
+      })
       setValue(to?.words ?? '')
       skills.clear()
       to?.skills.forEach(skills.toggle)
+      to?.box?.restore()
+      // what was said about the last question is said in its own chat
+      setMissingSkills([])
+      setAttachFailure(null)
     },
     [skills],
   )
@@ -365,7 +386,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       show(view)
       setOpenedAfter(view.conversation ? (view.messages.at(-1)?.id ?? null) : null)
       const id = view.conversation?.id ?? null
-      swapDraft(id)
+      // the first opening leaves no chat: what the editor has in the box already stays there
+      if (mindRef.current.conversationId !== null) swapDraft(id)
       mindRef.current.adopt(id)
       const live = view.liveTurn
       // a turn still running is followed to its end first
@@ -558,8 +580,11 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     initial: options.initialQueue,
     ready: phase === 'ready',
     onChange: options.onQueueChange,
-    submit: (question, { requestKey, attached }) =>
-      send(() => mind.ask(question, requestKey, attached && preparing(attached)), true),
+    submit: (question, { requestKey, attached }) => {
+      setMissingSkills([])
+      setAttachFailure(null)
+      send(() => mind.ask(question, requestKey, attached && preparing(attached)), true)
+    },
   })
   holdQueue.current = queue.hold
 

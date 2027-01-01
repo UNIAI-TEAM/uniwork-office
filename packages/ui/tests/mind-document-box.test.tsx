@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { prepareQuestion } from '../src/mind-document/attached'
 import { AI_SKILLS_LABELS } from '../src/strings-ai-skills'
 import { askUniText } from '../src/strings-ask-uni'
 import type { MindBoxContents } from '../src/mind-document/types'
@@ -58,7 +59,13 @@ function editorBox() {
       const taken = held.now
       if (!taken) return null
       held.now = null
-      return { apply: () => void used.push(taken), restore: () => void back.push(taken) }
+      return {
+        apply: () => void used.push(taken),
+        restore: () => {
+          held.now = taken
+          back.push(taken)
+        },
+      }
     },
   }
 }
@@ -316,14 +323,35 @@ describe('mind document box', () => {
     expect(panel.text()).not.toContain(vt('skillUnreadable'))
   })
 
-  it('keeps the chosen skills with the chat they were chosen in', async () => {
+  it('keeps the skills and the box with the chat they were chosen in', async () => {
     const skills = skillApi({ mau: 'Viết theo mẫu' })
-    const { host } = fakeHost(BOUND)
-    panel = await mountPanel({ host, editor: editor(), skills })
+    const box = editorBox()
+    const { host, server } = fakeHost(BOUND, [answer('một')])
+    panel = await mountPanel({ host, editor: editor(), skills, box })
+    // what the editor had before the panel knew its chat is still the next message's
+    expect(box.held.now).toBe('Vùng A')
     await choose('mau')
     await panel.press(vt('newChat'))
+    await panel.say('câu mới')
 
     expect(panel.el.querySelector('.ai-skill-chip')).toBeNull()
+    expect(server.starts[0]!.skills).toBeUndefined()
+    expect(box.used).toEqual([])
+  })
+
+  it('reads again the skills of a message that never went out', async () => {
+    const skills = skillApi({ mau: 'Viết theo mẫu' })
+    const read = prepareQuestion(
+      { skills: ['mau'], box: null },
+      () => skills,
+      () => {},
+    )
+    await read('k')
+    const sent = await read('k')
+    expect(skills.skillText).toHaveBeenCalledTimes(2)
+    sent.commit!()
+    await read('k')
+    expect(skills.skillText).toHaveBeenCalledTimes(2)
   })
 
   it('will not send more than three skills', async () => {

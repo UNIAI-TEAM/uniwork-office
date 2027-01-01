@@ -914,6 +914,16 @@ describe('mind turn', () => {
     expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ cancelled: true }))
   })
 
+  it('answers a stop at once while the question is still being read', async () => {
+    const server = new FakeMindServer()
+    const h = harness(server)
+    void h.turn.send('hello', { prepare: () => new Promise<void>(() => {}) })
+    await vi.advanceTimersByTimeAsync(0)
+
+    await expect(h.turn.stop()).resolves.toBe(true)
+    expect(h.turn.running).toBe(false)
+  })
+
   it('tells the panel why the server refused', async () => {
     const server = new FakeMindServer()
     server.refuse.start = 'mind_busy'

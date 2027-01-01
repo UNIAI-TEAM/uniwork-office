@@ -84,6 +84,8 @@ interface Run {
   turnId?: string
   /** its start, once sent; absent for a joined turn */
   start?: MindStart
+  /** what goes with the question is still being read: nothing of it has reached the server */
+  preparing?: boolean
   /** the server waits for this panel's results */
   parked: boolean
   mutated: boolean
@@ -148,7 +150,9 @@ export class MindTurn<TSnapshot = unknown> {
    */
   stop(): Promise<boolean> {
     const run = this.run
-    if (!run) {
+    // a question still being prepared has nothing to stop on the server, and is not waited for
+    if (!run || run.preparing) {
+      if (run) this.cut(run)
       if (this.stopping) return this.stopping
       // a turn no stop has reached yet is asked again
       if (this.open) return this.hear(this.stopOnServer(this.open.turnId))
@@ -276,7 +280,9 @@ export class MindTurn<TSnapshot = unknown> {
     let prepared: MindPrepared | void = undefined
     if (options.prepare) {
       const held = this.claim
+      run.preparing = true
       prepared = await options.prepare(requestKey)
+      run.preparing = false
       // stopped, or the panel let go of the chat, before anything was asked
       if (run.abort.signal.aborted || held !== this.claim) {
         run.stopHeard?.(true)

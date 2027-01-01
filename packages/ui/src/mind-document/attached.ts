@@ -67,14 +67,15 @@ export function prepareQuestion(
     let read = lastRead.get(attached)
     if (read?.key !== requestKey) {
       read = await readSkills(api(), requestKey, attached.skills)
-      lastRead.set(attached, read)
     }
-    const { found, missing: gone } = read
+    const used = read
     return {
-      skills: found,
+      skills: used.found,
       commit: () => {
-        missing(gone)
+        missing(used.missing)
         attached.box?.apply()
+        // kept only once they go out: a question that never did is read afresh
+        lastRead.set(attached, used)
       },
     }
   }
