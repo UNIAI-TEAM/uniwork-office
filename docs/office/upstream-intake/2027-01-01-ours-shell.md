@@ -35,3 +35,6 @@ One line per file: what the port does to it, and what was kept (ours, theirs, or
 - `apps/{docs,slides}/src/renderer/styles.css`, `main.tsx`, `ink-presets.ts`, `apps/docs/vitest.config.ts` (S34): ours; the old drop-down and pen-bar rules go, the slot becomes a tray the barrel hangs in.
 - `packages/ui/src/tokens.css` (S34): `--toolbar-ink`, `--wd-ico-tan`, `--wd-ico-paper` added to all three blocks with upstream's values.
 
+- `packages/electron-utils/src/atomic-write.ts`, `dialog-memory.ts`, `packages/cli/src/fs.ts`, `packages/ui/src/file-error.ts`, `index.ts` (S01, merged from PR 88): both merged, additions only. Our atomic and safe-save paths run first; the in-place write (`in-place-save.ts`, new) is used only where the folder refuses a new file. Tests of ours gained cases and imports, none changed or removed.
+- `apps/docs/src/renderer/App.tsx`, `file-actions.ts` (S01, merged from PR 88): ours. A refused Save now says why and goes on to Save As; the rest of the save flow is unchanged.
+- `packages/electron-utils/src/view-background.ts` (S20): a view without `setBackgroundColor` is left alone, so our tests' view doubles stay as they are.
