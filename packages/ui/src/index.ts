@@ -29,7 +29,7 @@ export {
 } from './AiSkillsMenu'
 export { AiUsageChip, addTokenUsage, formatTokenCount, type AiTokenUsageView } from './AiUsageChip'
 export { AI_USAGE_LABELS, type AiUsageLabels } from './strings-ai-usage'
-export { AiScopeQuote, type AiScopeQuoteData } from './AiScopeQuote'
+export { AiScopeQuote, storedScopeQuote, type AiScopeQuoteData } from './AiScopeQuote'
 export {
   AI_CUSTOM_FONT_MAX_PX,
   AI_CUSTOM_FONT_MIN_PX,

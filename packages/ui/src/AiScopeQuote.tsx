@@ -9,6 +9,13 @@ export interface AiScopeQuoteData {
   keep?: string
 }
 
+/** the quote as the chat history keeps it: `keep` means nothing once the panel is closed */
+export function storedScopeQuote(scope: AiScopeQuoteData): Omit<AiScopeQuoteData, 'keep'> {
+  const stored = { ...scope }
+  delete stored.keep
+  return stored
+}
+
 /** Quote block on a user bubble: the document selection the message targeted */
 export function AiScopeQuote({ scope }: { scope: AiScopeQuoteData }): React.JSX.Element {
   return (
