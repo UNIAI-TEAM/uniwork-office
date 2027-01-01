@@ -90,6 +90,21 @@ it('takes the header of the page style the first paragraph opens on', async () =
   expect(header && (await part(docx, header))).toContain('Second style')
 })
 
+it('inherits the page style from the common parent, not an automatic style of its name', async () => {
+  const docx = await convert('<text:p text:style-name="Opening">Body</text:p>', {
+    named:
+      '<style:style style:name="Cover" style:family="paragraph" style:master-page-name="Second"/>',
+    automatic:
+      '<style:style style:name="Cover" style:family="paragraph"/>' +
+      '<style:style style:name="Opening" style:family="paragraph" style:parent-style-name="Cover"/>',
+    master: '<style:header><text:p>First style</text:p></style:header>',
+    masters:
+      '<style:master-page style:name="Second"><style:header><text:p>Second style</text:p></style:header></style:master-page>',
+  })
+  const header = Object.keys(docx.files).find((name) => /^word\/header\d*\.xml$/.test(name))
+  expect(header && (await part(docx, header))).toContain('Second style')
+})
+
 it('leaves out a header the page style hides or leaves empty', async () => {
   const docx = await convert('<text:p>Body</text:p>', {
     master:

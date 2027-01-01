@@ -226,7 +226,9 @@ export class OdfStyles {
     while (def && !seen.has(def)) {
       if (def.masterPage) return def.masterPage
       seen.add(def)
-      def = def.parent ? this.defs.get(`${family}:${def.parent}`) : undefined
+      // the common parent first, as for the other inherited properties
+      const key: string | undefined = def.parent && `${family}:${def.parent}`
+      def = key ? (this.common.get(key) ?? this.defs.get(key)) : undefined
     }
     return undefined
   }
