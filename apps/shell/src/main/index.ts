@@ -5142,12 +5142,8 @@ function registerDroppedFilesIpc(): void {
 
 /** the single router: extension decides which module owns the file; false = nothing opened */
 function openDocumentPath(filePath: string, background = false, deferReveal = false): boolean {
-  // UNI-3062: a blank document on its way to the trash is opened once the server has answered
-  const answer = uniworkDocs?.service.openingPath(filePath)
-  if (answer) {
-    void answer.then(() => openDocumentPath(filePath, background, deferReveal))
-    return true
-  }
+  // UNI-3062: a blank document about to be moved to the trash stays once it is opened
+  uniworkDocs?.service.openingPath(filePath)
   return routeDocumentPath(filePath, background, deferReveal)
 }
 

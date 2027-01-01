@@ -120,11 +120,9 @@ describe('EditLockSession', () => {
       account: () => 'u1',
       online: () => true,
       openElsewhere: () => false,
-      clean: async () => true,
       pending: async () => false,
-      returnLease: async () => {},
       discard: async (ids) => (sent.push(ids), false),
-      removeLocal: async () => {},
+      discarded: () => {},
     })
     expect(sent).toEqual([[LOCK]])
   })

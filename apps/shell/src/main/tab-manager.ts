@@ -1248,7 +1248,12 @@ export class TabManager {
 
   /** what a view's tab shows now */
   shownByView(webContentsId: number): { filePath?: string; docKey?: string } | undefined {
-    const tab = this.tabs.find((t) => t.view?.webContents.id === webContentsId)
+    // the shell's own keys while its discussion panel is open are about the active tab
+    const typingBeside =
+      this.discussionPanelWidth > 0 && webContentsId === this.shellWindow.webContents.id
+    const tab = this.tabs.find((t) =>
+      typingBeside ? t.id === this.activeId : t.view?.webContents.id === webContentsId,
+    )
     return tab && { filePath: tab.filePath, docKey: tab.docKey }
   }
 

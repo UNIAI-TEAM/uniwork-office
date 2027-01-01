@@ -130,19 +130,27 @@ describe('discard-blank (UNI-3062)', () => {
     const answers = [{ discarded: true }, { discarded: false }, { discarded: 'true' }, {}]
     const fetch = vi.fn<FetchLike>(async () => json(200, answers.shift()))
     const api = client(fetch)
-    expect(await api.discardBlank(DOC, ['l1', 'l2'])).toBe(true)
-    expect(await api.discardBlank(DOC, [])).toBe(false)
-    expect(await api.discardBlank(DOC, [])).toBe(false)
-    expect(await api.discardBlank(DOC, [])).toBe(false)
+    expect(await api.discardBlank(DOC, ['l1', 'l2'], () => true)).toBe(true)
+    expect(await api.discardBlank(DOC, [], () => true)).toBe(false)
+    expect(await api.discardBlank(DOC, [], () => true)).toBe(false)
+    expect(await api.discardBlank(DOC, [], () => true)).toBe(false)
     const [url, init] = fetch.mock.calls[0]!
     expect(url).toBe(`${ORIGIN}/api/v1/documents/${DOC}/discard-blank`)
     expect(init.method).toBe('POST')
     expect(JSON.parse(String(init.body))).toEqual({ edit_lock_ids: ['l1', 'l2'] })
   })
 
+  it('sends nothing when, right before it would leave, it no longer should', async () => {
+    const fetch = vi.fn<FetchLike>(async () => json(200, { discarded: true }))
+    const go = vi.fn(() => false)
+    expect(await codeOf(client(fetch).discardBlank(DOC, [], go))).not.toBe('resolved')
+    expect(go).toHaveBeenCalledTimes(1)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('is asked once when it fails', async () => {
     const fetch = vi.fn<FetchLike>(async () => envelope(503, 'unavailable'))
-    expect(await codeOf(client(fetch).discardBlank(DOC, []))).not.toBe('resolved')
+    expect(await codeOf(client(fetch).discardBlank(DOC, [], () => true))).not.toBe('resolved')
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 })

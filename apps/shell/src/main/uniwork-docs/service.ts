@@ -329,7 +329,6 @@ export interface SignOutLockResult {
 export interface UniworkDocsServiceDeps {
   userDataDir: string
   /** UNI-3062: gives a document's offline lease back (the server keeps a document with one) */
-  returnOfflineLease?(documentId: string): Promise<boolean>
   /** a tab or window shows the UniWork page of this id */
   isPageOpen?(documentId: string): boolean
   /** UNI-3062: takes a discarded document's copy out of the recent and starred lists */
@@ -4770,10 +4769,13 @@ export class UniworkDocsService {
     return blankDocuments.whileOpening(documentId, open)
   }
 
-  /** UNI-3062: the same for a copy opened by its path: what that opening waits for, if anything */
-  openingPath(path: string): Promise<void> | null {
+  /**
+   * UNI-3062: the same for a copy opened by its path. It calls off a discard that has not left and
+   * waits for none: the copy stays on disk whatever the server answers.
+   */
+  openingPath(path: string): void {
     const id = this.store.lookup(path)?.binding.documentId
-    return id ? blankDocuments.opening(id) : null
+    if (id) void blankDocuments.opening(id)
   }
 
   /**
@@ -4803,35 +4805,13 @@ export class UniworkDocsService {
         path ? this.deps.isPathOpen(path) : this.deps.isPageOpen?.(documentId) === true,
       // a note has no copy on disk: what it has not saved was part of the proof
       pending: async () => (path ? this.holdsUnsent(path) : false),
-      returnLease: async () => (await this.deps.returnOfflineLease?.(documentId)) !== false,
-      discard: (editLockIds) => this.api().discardBlank(documentId, editLockIds),
-      removeLocal: async (awaited) => {
-        if (path && !(await this.holdsUnsent(path)) && !awaited()) {
-          this.dropDiscardedCopy(session, path)
-        }
+      discard: (editLockIds, go) => this.api().discardBlank(documentId, editLockIds, go),
+      // the copy stays on disk, as for a document moved to the trash on the web
+      discarded: (openAgain) => {
+        if (path && !openAgain) this.deps.forgetFile?.(path)
         this.pushTreeChangedFor(session, workspaceId)
       },
     })
-  }
-
-  /**
-   * The copy of a discarded document, while it is still the untouched one. One step with no wait in
-   * it, so nothing of this process opens or writes the file in between; in doubt it stays.
-   */
-  private dropDiscardedCopy(
-    session: ReturnType<UniworkDocsService['captureActionSession']>,
-    path: string,
-  ): void {
-    const doc = this.store.lookup(path)
-    if (!doc || !this.sessionLive(session) || this.deps.isPathOpen(path)) return
-    if (this.coordinator.isSaving(doc.path) || this.editorDirty.has(doc.path)) return
-    try {
-      if (sha256Hex(readFileSync(path)) !== doc.binding.baseChecksum) return
-      unlinkSync(path)
-    } catch {
-      return
-    }
-    this.deps.forgetFile?.(path)
   }
 
   /** a save or a sync of the copy at `path` is still to come; in doubt it is */
@@ -6676,6 +6656,8 @@ export class UniworkDocsService {
       async () => {
         const session = this.captureActionSession()
         if (typeof documentId !== 'string' || !documentId) throw new UniworkDocError('not_found')
+        // UNI-3062: somebody is naming it: kept from now, whatever the rename ends in
+        blankDocuments.changed(documentId)
         // the empty name and the widest cap are refused without a request; the
         // folder's own, tighter cap needs the document's kind, which the read
         // below answers (FD-11)

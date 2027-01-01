@@ -879,23 +879,7 @@ export class LeaseManager {
     return results
   }
 
-  /** UNI-3062: gives the lease back; true only when the server is known to hold none */
-  async releaseConfirmed(documentId: string): Promise<boolean> {
-    const held = await this.options.store.get(documentId)
-    if (held.kind === 'missing') return true
-    const client = this.isOnlineNow() ? this.options.client() : null
-    if (held.kind !== 'ok' || !client) return false
-    try {
-      await client.release(documentId)
-    } catch {
-      return false
-    }
-    await this.forget(documentId)
-    return true
-  }
-
-  /** what this machine keeps of a lease it is done with */
-  private async forget(documentId: string): Promise<void> {
+  async release(documentId: string): Promise<void> {
     this.trackedDocs.delete(documentId)
     this.inProcessAnchored.delete(documentId)
     this.needsRefreshDocs.delete(documentId)
@@ -903,10 +887,6 @@ export class LeaseManager {
     this.rollbackLatched.delete(documentId)
     this.wallSeen.delete(documentId)
     await this.options.store.delete(documentId)
-  }
-
-  async release(documentId: string): Promise<void> {
-    await this.forget(documentId)
     if (this.isOnlineNow()) {
       const client = this.options.client()
       if (client) {

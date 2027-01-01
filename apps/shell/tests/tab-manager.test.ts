@@ -2194,9 +2194,8 @@ describe('closing a document this run made blank (UNI-3062)', () => {
           online: () => true,
           openElsewhere: () => false,
           pending: async () => false,
-          returnLease: async () => true,
-          discard,
-          removeLocal: async () => {},
+          discard: async (_ids, go) => go() && discard(),
+          discarded: () => {},
         })
         leftFor.push(done)
         return done
@@ -2321,6 +2320,17 @@ describe('closing a document this run made blank (UNI-3062)', () => {
     answer()
     await closing
     expect(discard).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['keeps it after a key in the shell while the discussion panel is open', true, 0],
+    ['still asks about it after a key in the shell with no discussion panel', false, 1],
+  ])('%s', async (_how, panel, asked) => {
+    const { id } = opened()
+    manager.setDiscussionPanel({ open: panel, width: 320 })
+    press(shellWindow.webContents as unknown as FakeWebContents, 'a')
+    await close(id)
+    expect(discard).toHaveBeenCalledTimes(asked)
   })
 
   it('keeps for good once the close found unsaved changes, also when the tab stayed', async () => {

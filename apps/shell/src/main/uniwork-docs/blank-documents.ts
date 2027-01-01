@@ -13,21 +13,18 @@ export interface BlankClose {
   openElsewhere(): boolean
   /** a save or a sync waits, or nobody can say */
   pending(): Promise<boolean>
-  /** the offline lease goes back first: true only when the server is known to hold none */
-  returnLease(): Promise<boolean>
-  discard(editLockIds: string[]): Promise<boolean>
-  /** after a discard that the server said it did, and only then; `awaited`: somebody is opening it */
-  removeLocal(awaited: () => boolean): Promise<void>
+  /** sends the command; `go` is asked right before each request, and false sends nothing */
+  discard(editLockIds: string[], go: () => boolean): Promise<boolean>
+  /** after a discard that the server said it did; `openAgain`: it is shown or being opened */
+  discarded(openAgain: boolean): void
 }
 
 /** a close on its way to the server */
 interface Leaving {
-  /** the command left: an opening now waits for its answer */
+  /** the command left: an opening by its id now waits for its answer */
   posted: boolean
   /** an opening came first: the command is not sent */
   calledOff: boolean
-  /** an opening waits for the answer */
-  awaited: boolean
   done: Promise<void>
 }
 
@@ -71,7 +68,6 @@ export class BlankDocuments {
       leaving.calledOff = true
       return null
     }
-    leaving.awaited = true
     return leaving.done
   }
 
@@ -99,7 +95,6 @@ export class BlankDocuments {
     const leaving: Leaving = {
       posted: false,
       calledOff: false,
-      awaited: false,
       done: new Promise<void>((resolve) => (end = resolve)),
     }
     this.leaving.set(documentId, leaving)
@@ -111,12 +106,15 @@ export class BlankDocuments {
       !close.openElsewhere()
     try {
       if (!stillSo() || (await close.pending()) || !stillSo()) return
-      if ((await close.returnLease()) !== true) return
-      // asked again: a save may have started while the lease went back
-      if ((await close.pending()) || !stillSo()) return
-      leaving.posted = true
-      if ((await close.discard([...mine.locks])) !== true) return
-      if (close.account() === mine.account) await close.removeLocal(() => leaving.awaited)
+      // the request may wait for a sign-in renewal: what holds is asked as it leaves
+      const go = () => {
+        if (!stillSo()) return false
+        leaving.posted = true
+        return true
+      }
+      if ((await close.discard([...mine.locks], go)) !== true) return
+      if (close.account() !== mine.account) return
+      close.discarded(this.openings.has(documentId) || close.openElsewhere())
     } catch {
       // kept; no second try
     } finally {
