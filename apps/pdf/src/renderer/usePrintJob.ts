@@ -409,13 +409,13 @@ export function usePrintJob(input: PrintJobInput) {
         })
         .then((r) => {
           if (stale) return
+          // a failed one also gives up the file of the preview before it
+          if (!r.ok) return showWithoutFile(null)
           // a plain print's copy holds every page: show the picked ones
-          setPrintPreview(
-            r.ok ? { path: r.path, ...(plain ? { pages } : {}), version: Date.now() } : null,
-          )
+          setPrintPreview({ path: r.path, ...(plain ? { pages } : {}), version: Date.now() })
         })
         .catch(() => {
-          if (!stale) setPrintPreview(null)
+          if (!stale) showWithoutFile(null)
         })
     }, 300)
     return () => {

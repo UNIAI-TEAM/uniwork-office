@@ -1421,8 +1421,10 @@ function registerPdfIpc(): void {
     dir?: Promise<string>
     /** the preview asked for last; an older one is dropped wherever it stands */
     latest: number
-    /** the previews asked for so far, done one at a time */
-    queue: Promise<unknown>
+    /** a preview is being made */
+    busy: boolean
+    /** lets the one preview that waits for it go on, or ends it */
+    waiting?: (go: boolean) => void
     shown?: string
     gone: boolean
   }
@@ -1431,12 +1433,14 @@ function registerPdfIpc(): void {
   const printViewOf = (wc: Electron.WebContents): PrintView => {
     const known = printViews.get(wc.id)
     if (known) return known
-    const view: PrintView = { latest: 0, queue: Promise.resolve(), gone: wc.isDestroyed() }
+    const view: PrintView = { latest: 0, busy: false, gone: wc.isDestroyed() }
     if (view.gone) return view
     printViews.set(wc.id, view)
     // before anything is laid out: the view may close while that runs
     wc.once('destroyed', () => {
       view.gone = true
+      view.waiting?.(false)
+      view.waiting = undefined
       printViews.delete(wc.id)
       void view.dir?.then((d) => rm(d, { recursive: true, force: true })).catch(() => undefined)
     })
@@ -1491,13 +1495,20 @@ function registerPdfIpc(): void {
       view.latest = seq
       const wanted = () => !view.gone && view.latest === seq
       const dropped = { ok: false, error: 'pdf: this preview is no longer wanted' }
+      // the one that waited is replaced: answer it now, its request holds whole images
+      view.waiting?.(false)
+      view.waiting = undefined
       if (req.cancel === true) {
         dropPreview(id, view)
         return dropped
       }
-      // each holds a whole copy of the file: wait for the running one, and never
-      // start one that a newer request has replaced by then
-      const run = view.queue.then(async () => {
+      // each holds a whole copy of the file: one at a time
+      if (view.busy) {
+        const go = await new Promise<boolean>((resolve) => (view.waiting = resolve))
+        if (!go) return dropped
+      }
+      view.busy = true
+      try {
         if (!wanted()) return dropped
         const bytes = await imposedFor(e.sender, request)
         const path = await writePrintFile(id, view, `preview-${seq}.pdf`, bytes, wanted)
@@ -1505,9 +1516,13 @@ function registerPdfIpc(): void {
         dropPreview(id, view)
         view.shown = path
         return { ok: true, path }
-      })
-      view.queue = run.catch(() => undefined)
-      return await run
+      } finally {
+        const next = view.waiting
+        view.waiting = undefined
+        // handed over while still busy, so that no other request slips in between
+        if (next) next(true)
+        else view.busy = false
+      }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }

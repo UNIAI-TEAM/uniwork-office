@@ -256,6 +256,27 @@ describe('print dialog paper', () => {
     expect(api().printPreview).toBeNull()
   })
 
+  it('gives up the file of the preview before when a newer one fails', async () => {
+    const answers: { ok: boolean; path?: string; error?: string }[] = [
+      { ok: true, path: '/tmp/preview-1.pdf' },
+      { ok: false, error: 'broken' },
+    ]
+    const imposePrint = vi.fn(async () => answers.shift() ?? { ok: false, error: '' })
+    const api = mount(
+      { paperSizes: async () => ({ sizes: [A4] }), printerDuplex: async () => true, imposePrint },
+      null,
+      () => ({ path: '/doc.pdf' }) as unknown as SavePdfRequest,
+    )
+    const pause = () => act(async () => await new Promise((r) => setTimeout(r, 400)))
+    act(() => api().openPrintDlg())
+    await pause()
+    expect(api().printPreview).not.toBeNull()
+    act(() => api().setPrintMode('current'))
+    await pause()
+    expect(api().printPreview).toBeNull()
+    expect((imposePrint.mock.calls.at(-1) as unknown[])[0]).toEqual({ preview: true, cancel: true })
+  })
+
   it('ignores the papers and duplex of a printer switched away from before they arrive', async () => {
     const papers = new Map<string, Deferred<{ sizes: PaperSize[]; defaultName?: string }>>()
     const duplex = new Map<string, Deferred<boolean | null>>()

@@ -180,12 +180,25 @@ describe('print preview handler', () => {
     await vi.waitFor(() => expect(layouts).toHaveBeenCalledTimes(1))
     const second = s.preview({ pages: [2] })
     const third = s.preview({ pages: [1, 2] })
-    await new Promise((r) => setTimeout(r, 50))
+    // answered at once, while the first is still held: nothing keeps its request
+    expect((await second).ok).toBe(false)
     expect(layouts).toHaveBeenCalledTimes(1)
     release()
     const results = await Promise.all([first, second, third])
     expect(results.map((r) => r.ok)).toEqual([false, false, true])
     expect(layouts.mock.calls.map((c) => c[0])).toEqual([[1], [1, 2]])
+  })
+
+  it('goes on with the waiting preview when the running one fails', async () => {
+    const s = await setup()
+    const release = hold()
+    const first = s.preview({ pages: [9] })
+    await vi.waitFor(() => expect(layouts).toHaveBeenCalledTimes(1))
+    const second = s.preview({ pages: [2] })
+    release()
+    expect((await first).ok).toBe(false)
+    expect((await second).ok).toBe(true)
+    expect((await s.preview()).ok).toBe(true)
   })
 
   it('takes back the grant of the preview a newer one replaces', async () => {
