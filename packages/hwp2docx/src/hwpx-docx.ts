@@ -590,9 +590,9 @@ function autoNumberRuns(node: XNode, char: CharShape, ctx: Ctx): Run[] {
 /** append a run, merged into the previous one when the formatting matches (fewer w:r) */
 function pushRun(segments: Segment[], run: Run): void {
   const last = segments[segments.length - 1]
-  // a run drawn through a field or a phonetic guide is whole by itself
-  const whole = run.eqLayout || run.ruby
-  if (last && last.kind === 'run' && !whole && sameFormat(last.run, run)) last.run.text += run.text
+  // a run drawn through a phonetic guide is whole by itself
+  if (last && last.kind === 'run' && !run.ruby && sameFormat(last.run, run))
+    last.run.text += run.text
   else segments.push({ kind: 'run', run })
 }
 
