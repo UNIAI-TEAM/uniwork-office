@@ -50,6 +50,7 @@ export const hi = {
   ribbonImageLoadFail: 'छवि लोड करने में विफल',
   ribbonImageProcessFail: 'छवि प्रोसेसिंग विफल रही',
   ribbonCutoutTolerance: 'सहनशीलता',
+  ribbonCutoutAlmostAll: 'लगभग पूरी छवि हट जाएगी; सहनशीलता कम करें।',
   ribbonCutoutHint:
     'पृष्ठभूमि के रंग छवि के किनारों से लिए जाते हैं; सहनशीलता जितनी अधिक होगी, उतने ही अधिक मिलते-जुलते रंग हटाए जाएँगे। इस पूर्वावलोकन में लगभग {pct}% पिक्सेल हटाए गए हैं।',
   ribbonOk: 'ठीक है',

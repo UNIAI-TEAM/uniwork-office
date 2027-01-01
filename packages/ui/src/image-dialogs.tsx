@@ -5,7 +5,7 @@
  *
  * Both take the source as a data URL and hand back a base64 PNG (no data: prefix).
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type {
   CSSProperties,
   KeyboardEvent as ReactKeyboardEvent,
@@ -14,6 +14,12 @@ import type {
   ReactNode,
 } from 'react'
 import { removeBackground, sampleBackgroundColors, type PixelImage, type RGB } from './cutout'
+import {
+  SUBJECT_TOLERANCE,
+  cutoutGuardOf,
+  type CutoutGuard,
+  type CutoutJudge,
+} from './cutout-guard'
 import { useModalKeys } from './modal-keys'
 import { CROP_EDGE_LABELS } from './strings-crop-edges'
 import type { Lang } from '@genoffice/i18n'
@@ -28,6 +34,8 @@ export interface ImageDialogLabels {
   cutoutTitle: string
   tolerance: string
   cutoutHint: (removedPct: number) => string
+  /** shown when the result takes nearly the whole picture: says so and how to help it */
+  cutoutAlmostAll: string
   cropTitle: string
   cropHint: string
 }
@@ -132,9 +140,16 @@ export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) =>
   const [error, setError] = useState<ErrorKey | null>(null)
   const [removedPct, setRemovedPct] = useState(0)
   const [applying, setApplying] = useState(false)
+  /** the result takes nearly the whole picture: 'block' refuses Apply, 'warn' only says so */
+  const [guard, setGuard] = useState<CutoutGuard | null>(null)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const pixels = useRef<{ full: PixelImage; preview: PixelImage; colors: RGB[] } | null>(null)
+  const pixels = useRef<{
+    full: PixelImage
+    preview: PixelImage
+    colors: RGB[]
+    judge: CutoutJudge
+  } | null>(null)
   const applyTimer = useRef<number | undefined>(undefined)
   const rafRef = useRef<number | null>(null)
 
@@ -146,6 +161,7 @@ export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) =>
     const result = removeBackground(pv, tol, source.colors)
     canvas.getContext('2d')!.putImageData(new ImageData(result.data, pv.width, pv.height), 0, 0)
     setRemovedPct(Math.round((result.removedCount / (pv.width * pv.height)) * 100))
+    setGuard(source.judge(result.data))
   }, [])
 
   useLayoutEffect(() => {
@@ -154,6 +170,7 @@ export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) =>
     setApplying(false)
     setTolerance(DEFAULT_CUTOUT_TOLERANCE)
     setRemovedPct(0)
+    setGuard(null)
     const cancelLoad = loadPicture(
       image,
       (img) => {
@@ -175,7 +192,19 @@ export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) =>
             scale < 1
               ? grab(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)))
               : full
-          pixels.current = { full, preview, colors: sampleBackgroundColors(full) }
+          const colors = sampleBackgroundColors(full)
+          const judge = cutoutGuardOf(
+            preview.data,
+            removeBackground(preview, SUBJECT_TOLERANCE, colors).data,
+            // a scaled-down preview: what it cannot be sure of is asked of the picture itself
+            preview === full
+              ? undefined
+              : {
+                  data: full.data,
+                  subject: () => removeBackground(full, SUBJECT_TOLERANCE, colors).data,
+                },
+          )
+          pixels.current = { full, preview, colors, judge }
           const canvas = canvasRef.current
           if (canvas) {
             canvas.width = preview.width
@@ -211,13 +240,20 @@ export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) =>
   }
   const apply = () => {
     const source = pixels.current
-    if (!source || applying || applyTimer.current !== undefined) return
-    const { full, colors } = source
+    if (!source || applying || guard === 'block' || applyTimer.current !== undefined) return
+    const { full, colors, judge } = source
     setApplying(true)
     // let the "processing…" state paint before the heavy recompute
     applyTimer.current = window.setTimeout(() => {
       try {
         const result = removeBackground(full, tolerance, colors)
+        // what is applied is judged itself: the preview may be a frame behind the slider
+        if (judge.refuses(result.data)) {
+          applyTimer.current = undefined
+          setApplying(false)
+          setGuard('block')
+          return
+        }
         const c = document.createElement('canvas')
         c.width = full.width
         c.height = full.height
@@ -231,7 +267,7 @@ export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) =>
     }, 30)
   }
 
-  return { tolerance, loaded, error, removedPct, applying, canvasRef, onTolerance, apply }
+  return { tolerance, loaded, error, removedPct, applying, guard, canvasRef, onTolerance, apply }
 }
 
 export function CutoutDialog({
@@ -247,8 +283,9 @@ export function CutoutDialog({
   onApply: (png: string) => void
   onCancel: () => void
 }): ReactElement {
-  const { tolerance, loaded, error, removedPct, applying, canvasRef, onTolerance, apply } =
+  const { tolerance, loaded, error, removedPct, applying, guard, canvasRef, onTolerance, apply } =
     useCutoutPreview(image, (url) => onApply(toBase64(url)))
+  const guardId = useId()
   const modalKeys = useModalKeys(onCancel, { restoreFocus: true })
 
   return (
@@ -287,6 +324,15 @@ export function CutoutDialog({
           <span className="gs-imgdlg-slider-value">{tolerance}</span>
         </label>
         <div className="gs-imgdlg-hint">{labels.cutoutHint(removedPct)}</div>
+        {guard && (
+          <div
+            id={guardId}
+            className={guard === 'block' ? 'gs-imgdlg-error' : 'gs-imgdlg-hint'}
+            role={guard === 'block' ? 'alert' : 'status'}
+          >
+            {labels.cutoutAlmostAll}
+          </div>
+        )}
         <div className="gs-imgdlg-actions">
           <button type="button" className="gs-imgdlg-btn" onClick={onCancel} disabled={applying}>
             {labels.cancel}
@@ -295,7 +341,8 @@ export function CutoutDialog({
             type="button"
             className="gs-imgdlg-btn primary"
             onClick={apply}
-            disabled={!loaded || !!error || applying}
+            disabled={!loaded || !!error || applying || guard === 'block'}
+            aria-describedby={guard ? guardId : undefined}
           >
             {applying ? labels.applying : labels.apply}
           </button>

@@ -186,6 +186,16 @@ export {
   type RGB,
 } from './cutout'
 export {
+  SUBJECT_TOLERANCE,
+  cutoutGuard,
+  cutoutGuardOf,
+  shownPixels,
+  type CutoutCounts,
+  type CutoutGuard,
+  type CutoutJudge,
+  type CutoutPicture,
+} from './cutout-guard'
+export {
   encodeAutoSaveOverride,
   isAutoSaveDefault,
   NO_AUTO_SAVE_DEFAULT,
