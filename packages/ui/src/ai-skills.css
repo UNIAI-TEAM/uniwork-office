@@ -257,6 +257,11 @@
   font-size: 12px;
 }
 
+/* a long name must not squeeze the mark before it */
+.ai-skill-chip svg {
+  flex-shrink: 0;
+}
+
 .ai-skill-chip-name {
   min-width: 0;
   overflow: hidden;

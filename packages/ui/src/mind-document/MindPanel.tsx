@@ -36,8 +36,9 @@ export interface MindPanelProps {
   /** the editor's chips of what goes with the question: the selection, attached files */
   chips?: ReactNode
   /**
-   * The editor's own control beside the "+", such as Track changes. In a narrow panel only its
-   * `.ai-track-dot` shows, so it carries its name as `title` too.
+   * The editor's own control beside the "+", such as Track changes. It holds a mark
+   * (`MindTrackGlyph`) beside its `.ai-track-label`, and its name as `title`: in a narrow panel
+   * only the mark shows.
    */
   control?: ReactNode
   /** opens the editor's file picker: "+" offers files only where the editor takes them */

@@ -76,8 +76,8 @@ export function AiSkillsMenu({
       if (rect) {
         const bounds = btnRef.current!.closest('[data-popover-bounds]')?.getBoundingClientRect()
         setPopStyle({
-          ...insideBounds(rect.left, bounds),
-          bottom: window.innerHeight - rect.top + 6,
+          ...insideBounds(rect, bounds),
+          bottom: window.innerHeight - rect.top + POP_GAP,
         })
       }
       if (onAddFile) setPage('root')
@@ -291,15 +291,25 @@ export function AiSkillsMenu({
   )
 }
 
+/** the menu's own size in ai-skills.css, which a panel can only make smaller */
 const POP_WIDTH = 280
+const POP_HEIGHT = 420
+const POP_HEIGHT_OF_VIEW = 0.7
+const POP_GAP = 6
 const POP_MARGIN = 8
 
-/** the menu beside its button, but never past the edges of the panel that holds it */
-function insideBounds(left: number, bounds: DOMRect | undefined): React.CSSProperties {
+/** the menu above its button, and never past the edges of the panel that holds it */
+function insideBounds(button: DOMRect, bounds: DOMRect | undefined): React.CSSProperties {
+  const { left, top } = button
   if (!bounds?.width) return { left }
   const width = Math.min(POP_WIDTH, bounds.width - 2 * POP_MARGIN)
   const furthest = bounds.right - POP_MARGIN - width
-  return { left: Math.max(bounds.left + POP_MARGIN, Math.min(left, furthest)), width }
+  const above = top - POP_GAP - Math.max(bounds.top, 0) - POP_MARGIN
+  return {
+    left: Math.max(bounds.left + POP_MARGIN, Math.min(left, furthest)),
+    width,
+    maxHeight: Math.min(POP_HEIGHT, window.innerHeight * POP_HEIGHT_OF_VIEW, above),
+  }
 }
 
 /** Names of the files a sent question went with. */

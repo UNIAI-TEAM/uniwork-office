@@ -43,12 +43,25 @@
   color: var(--text);
 }
 
-/* a narrow box has no room for the words of the editor's control: its dot says on or off */
+/* a narrow box has no room for the words of the editor's control: its mark stands for them, in the
+   fill that says on or off */
 .mind-doc .mind-box {
   container-type: inline-size;
 }
 
+.mind-doc .mind-box .mind-control-icon {
+  display: none;
+}
+
 @container (inline-size < 340px) {
+  .mind-doc .mind-box .mind-box-start .mind-control-icon {
+    display: inline-flex;
+  }
+
+  .mind-doc .mind-box-start :has(> .mind-control-icon) > .ai-track-dot {
+    display: none;
+  }
+
   .mind-doc .mind-box-start .ai-track-label {
     position: absolute;
     overflow: hidden;
