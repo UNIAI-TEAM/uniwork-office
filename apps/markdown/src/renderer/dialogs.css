@@ -1,0 +1,149 @@
+/* The image host and link dialogs, in the look of Markdown's own dialogs.
+   Their markup is GenOffice's; colors come from the shared tokens. */
+
+.modal-backdrop {
+  --md-dialog-dim: rgb(0 0 0 / 35%);
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--md-dialog-dim);
+}
+
+.modal.dlg:is(.image-host-dialog, .link-dialog) {
+  box-sizing: border-box;
+  width: 480px;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 12px 40px var(--md-shadow-color);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.modal.dlg.link-dialog {
+  width: 440px;
+}
+
+.modal.dlg:is(.image-host-dialog, .link-dialog) h2 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.modal.dlg:is(.image-host-dialog, .link-dialog) .dlg-note {
+  margin: 0 0 8px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.modal.dlg .image-host-notice {
+  color: var(--danger);
+}
+
+/* one field to a row: addresses and keys are long */
+:is(.image-host-dialog, .link-dialog) .dlg-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 8px;
+  align-items: center;
+}
+
+:is(.image-host-dialog, .link-dialog) .dlg-field {
+  display: contents;
+}
+
+:is(.image-host-dialog, .link-dialog) .dlg-label {
+  grid-column: 1;
+  color: var(--text-secondary);
+}
+
+:is(.image-host-dialog, .link-dialog) .dlg-field > :not(.dlg-label) {
+  grid-column: 2;
+}
+
+/* holds the label column at the widest label of any service, so switching does not resize it */
+.image-host-widest {
+  grid-column: 1;
+  display: grid;
+  height: 0;
+  margin-bottom: -8px;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+:is(.image-host-dialog, .link-dialog) input {
+  box-sizing: border-box;
+  height: 26px;
+  min-width: 0;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+:is(.image-host-dialog, .link-dialog) input:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+:is(.image-host-dialog, .link-dialog) input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+/* under its field and on the field's left edge */
+:is(.image-host-dialog, .link-dialog) .fld-error {
+  grid-column: 2;
+  min-height: 18px;
+  margin: -4px 0 0;
+  line-height: 18px;
+  color: var(--danger);
+}
+
+:is(.image-host-dialog, .link-dialog) .modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+:is(.image-host-dialog, .link-dialog) .modal-actions button {
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+:is(.image-host-dialog, .link-dialog) .modal-actions button:hover {
+  background: var(--hover);
+}
+
+:is(.image-host-dialog, .link-dialog) .modal-actions button.btn-primary {
+  --md-dialog-on-accent: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--md-dialog-on-accent);
+}
+
+:is(.image-host-dialog, .link-dialog) .modal-actions button:disabled,
+:is(.image-host-dialog, .link-dialog) .modal-actions button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}

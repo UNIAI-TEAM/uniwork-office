@@ -308,6 +308,14 @@ export const strings = {
     linkFragmentMissing: '本文档中找不到 {href} 指向的位置',
     linkNeedsSave: '先保存文档，才能打开相对路径的链接',
     linkNotOpened: '无法从本文档打开 {href}',
+    imageHostRequired: '“{field}”为必填项',
+    imageHostNeedsHttps: '“{field}”必须以 https:// 开头',
+    addressInvalid: '此处无法使用该地址',
+    imageHostKeyUnencrypted: '系统加密不可用，此电脑上的密钥以未加密方式存储。',
+    imageHostKeyUnreadable: '无法读取已保存的密钥，请重新输入。',
+    imageHostKeyNotSaved: '此电脑无法使用安全存储，密钥未保存。',
+    linkAddress: '地址',
+    linkOk: '确定',
   },
   en: {
     ...genofficeMarkdownStrings.en,
@@ -601,6 +609,16 @@ export const strings = {
     linkFragmentMissing: 'Nothing in this document matches {href}',
     linkNeedsSave: 'Save this document to follow links to other files',
     linkNotOpened: '{href} cannot be opened from this document',
+    imageHostRequired: '{field} is required',
+    imageHostNeedsHttps: '{field} must start with https://',
+    addressInvalid: 'This address cannot be used here',
+    imageHostKeyUnencrypted:
+      'The key on this computer is stored unencrypted because system encryption is not available.',
+    imageHostKeyUnreadable: 'The saved key could not be read. Enter it again.',
+    imageHostKeyNotSaved:
+      'Secure storage is not available on this computer, so the key was not saved.',
+    linkAddress: 'Address',
+    linkOk: 'OK',
   },
   hu: {
     ...genofficeMarkdownStrings.hu,
@@ -900,6 +918,16 @@ export const strings = {
     linkFragmentMissing: 'A dokumentumban nincs ilyen hely: {href}',
     linkNeedsSave: 'Más fájlokra mutató hivatkozások megnyitásához mentse a dokumentumot',
     linkNotOpened: 'A(z) {href} nem nyitható meg ebből a dokumentumból',
+    imageHostRequired: 'A(z) „{field}” mező kitöltése kötelező',
+    imageHostNeedsHttps: 'A(z) „{field}” mezőnek https:// előtaggal kell kezdődnie',
+    addressInvalid: 'Ez a cím itt nem használható',
+    imageHostKeyUnencrypted:
+      'A kulcs ezen a számítógépen titkosítatlanul van tárolva, mert a rendszerszintű titkosítás nem érhető el.',
+    imageHostKeyUnreadable: 'A mentett kulcsot nem sikerült beolvasni. Add meg újra.',
+    imageHostKeyNotSaved:
+      'Ezen a számítógépen nem érhető el biztonságos tároló, ezért a kulcs nem lett elmentve.',
+    linkAddress: 'Cím',
+    linkOk: 'OK',
   },
   vi: {
     ...genofficeMarkdownStrings.vi,
@@ -1192,6 +1220,15 @@ export const strings = {
     linkFragmentMissing: 'Không có vị trí nào trong tài liệu khớp với {href}',
     linkNeedsSave: 'Hãy lưu tài liệu để mở liên kết đến tệp khác',
     linkNotOpened: 'Không thể mở {href} từ tài liệu này',
+    imageHostRequired: 'Cần nhập {field}',
+    imageHostNeedsHttps: '{field} phải bắt đầu bằng https://',
+    addressInvalid: 'Không thể dùng địa chỉ này ở đây',
+    imageHostKeyUnencrypted:
+      'Khóa trên máy tính này được lưu không mã hóa vì tính năng mã hóa của hệ thống không khả dụng.',
+    imageHostKeyUnreadable: 'Không đọc được khóa đã lưu. Hãy nhập lại.',
+    imageHostKeyNotSaved: 'Máy tính này không có bộ lưu trữ an toàn nên khóa chưa được lưu.',
+    linkAddress: 'Địa chỉ',
+    linkOk: 'OK',
   },
   ja: {
     ...genofficeMarkdownStrings.ja,
@@ -1484,6 +1521,16 @@ export const strings = {
     linkFragmentMissing: 'この文書に {href} に一致する場所が見つかりません',
     linkNeedsSave: '他のファイルへのリンクを開くには、先に文書を保存してください',
     linkNotOpened: 'この文書からは {href} を開けません',
+    imageHostRequired: '{field}を入力してください',
+    imageHostNeedsHttps: '{field}は https:// で始まる必要があります',
+    addressInvalid: 'このアドレスはここでは使用できません',
+    imageHostKeyUnencrypted:
+      'システムの暗号化を利用できないため、このコンピューター上のキーは暗号化されずに保存されています。',
+    imageHostKeyUnreadable: '保存されたキーを読み取れませんでした。もう一度入力してください。',
+    imageHostKeyNotSaved:
+      'このコンピューターでは安全な保存領域を利用できないため、キーは保存されませんでした。',
+    linkAddress: 'アドレス',
+    linkOk: 'OK',
   },
   ko: {
     ...genofficeMarkdownStrings.ko,
@@ -1777,6 +1824,15 @@ export const strings = {
     linkFragmentMissing: '이 문서에서 {href}에 해당하는 위치를 찾을 수 없습니다',
     linkNeedsSave: '다른 파일로 연결되는 링크를 열려면 먼저 문서를 저장하세요',
     linkNotOpened: '이 문서에서는 {href}을(를) 열 수 없습니다',
+    imageHostRequired: '{field}을(를) 입력하세요',
+    imageHostNeedsHttps: '{field}은(는) https://로 시작해야 합니다',
+    addressInvalid: '여기에서는 이 주소를 사용할 수 없습니다',
+    imageHostKeyUnencrypted:
+      '시스템 암호화를 사용할 수 없어 이 컴퓨터의 키가 암호화되지 않은 상태로 저장되어 있습니다.',
+    imageHostKeyUnreadable: '저장된 키를 읽을 수 없습니다. 다시 입력하세요.',
+    imageHostKeyNotSaved: '이 컴퓨터에서는 보안 저장소를 사용할 수 없어 키가 저장되지 않았습니다.',
+    linkAddress: '주소',
+    linkOk: '확인',
   },
   fr: {
     ...genofficeMarkdownStrings.fr,
@@ -2077,6 +2133,16 @@ export const strings = {
     linkFragmentMissing: 'Rien dans ce document ne correspond à {href}',
     linkNeedsSave: 'Enregistrez ce document pour suivre les liens vers d’autres fichiers',
     linkNotOpened: 'Impossible d’ouvrir {href} depuis ce document',
+    imageHostRequired: 'Le champ « {field} » est obligatoire',
+    imageHostNeedsHttps: 'Le champ « {field} » doit commencer par https://',
+    addressInvalid: 'Cette adresse ne peut pas être utilisée ici',
+    imageHostKeyUnencrypted:
+      "La clé est stockée sans chiffrement sur cet ordinateur, car le chiffrement du système n'est pas disponible.",
+    imageHostKeyUnreadable: "La clé enregistrée n'a pas pu être lue. Saisissez-la de nouveau.",
+    imageHostKeyNotSaved:
+      "Le stockage sécurisé n'est pas disponible sur cet ordinateur ; la clé n'a donc pas été enregistrée.",
+    linkAddress: 'Adresse',
+    linkOk: 'OK',
   },
   de: {
     ...genofficeMarkdownStrings.de,
@@ -2376,6 +2442,17 @@ export const strings = {
     linkFragmentMissing: 'Nichts in diesem Dokument entspricht {href}',
     linkNeedsSave: 'Speichern Sie das Dokument, um Links zu anderen Dateien zu folgen',
     linkNotOpened: '{href} kann aus diesem Dokument nicht geöffnet werden',
+    imageHostRequired: '{field} ist erforderlich',
+    imageHostNeedsHttps: '{field} muss mit https:// beginnen',
+    addressInvalid: 'Diese Adresse kann hier nicht verwendet werden',
+    imageHostKeyUnencrypted:
+      'Der Schlüssel ist auf diesem Computer unverschlüsselt gespeichert, weil die Systemverschlüsselung nicht verfügbar ist.',
+    imageHostKeyUnreadable:
+      'Der gespeicherte Schlüssel konnte nicht gelesen werden. Geben Sie ihn erneut ein.',
+    imageHostKeyNotSaved:
+      'Auf diesem Computer ist kein sicherer Speicher verfügbar, daher wurde der Schlüssel nicht gespeichert.',
+    linkAddress: 'Adresse',
+    linkOk: 'OK',
   },
   es: {
     ...genofficeMarkdownStrings.es,
@@ -2673,6 +2750,16 @@ export const strings = {
     linkFragmentMissing: 'Nada en este documento coincide con {href}',
     linkNeedsSave: 'Guarde el documento para seguir enlaces a otros archivos',
     linkNotOpened: 'No se puede abrir {href} desde este documento',
+    imageHostRequired: 'El campo «{field}» es obligatorio',
+    imageHostNeedsHttps: 'El campo «{field}» debe empezar por https://',
+    addressInvalid: 'Esta dirección no se puede usar aquí',
+    imageHostKeyUnencrypted:
+      'La clave se guarda sin cifrar en este equipo porque el cifrado del sistema no está disponible.',
+    imageHostKeyUnreadable: 'No se pudo leer la clave guardada. Introdúcela de nuevo.',
+    imageHostKeyNotSaved:
+      'El almacenamiento seguro no está disponible en este equipo, por lo que la clave no se guardó.',
+    linkAddress: 'Dirección',
+    linkOk: 'Aceptar',
   },
   th: {
     ...genofficeMarkdownStrings.th,
@@ -2962,6 +3049,15 @@ export const strings = {
     linkFragmentMissing: 'ไม่พบตำแหน่งในเอกสารนี้ที่ตรงกับ {href}',
     linkNeedsSave: 'บันทึกเอกสารนี้ก่อนเพื่อเปิดลิงก์ไปยังไฟล์อื่น',
     linkNotOpened: 'ไม่สามารถเปิด {href} จากเอกสารนี้ได้',
+    imageHostRequired: 'ต้องระบุ {field}',
+    imageHostNeedsHttps: '{field} ต้องขึ้นต้นด้วย https://',
+    addressInvalid: 'ใช้ที่อยู่นี้ที่นี่ไม่ได้',
+    imageHostKeyUnencrypted:
+      'คีย์ในคอมพิวเตอร์เครื่องนี้ถูกจัดเก็บโดยไม่ได้เข้ารหัส เนื่องจากการเข้ารหัสของระบบไม่พร้อมใช้งาน',
+    imageHostKeyUnreadable: 'ไม่สามารถอ่านคีย์ที่บันทึกไว้ได้ โปรดป้อนอีกครั้ง',
+    imageHostKeyNotSaved: 'คอมพิวเตอร์เครื่องนี้ไม่มีที่เก็บข้อมูลแบบปลอดภัย จึงไม่ได้บันทึกคีย์',
+    linkAddress: 'ที่อยู่',
+    linkOk: 'ตกลง',
   },
   id: {
     ...genofficeMarkdownStrings.id,
@@ -3255,6 +3351,16 @@ export const strings = {
     linkFragmentMissing: 'Tidak ada bagian dokumen ini yang cocok dengan {href}',
     linkNeedsSave: 'Simpan dokumen ini untuk membuka tautan ke file lain',
     linkNotOpened: '{href} tidak dapat dibuka dari dokumen ini',
+    imageHostRequired: '{field} wajib diisi',
+    imageHostNeedsHttps: '{field} harus diawali dengan https://',
+    addressInvalid: 'Alamat ini tidak dapat digunakan di sini',
+    imageHostKeyUnencrypted:
+      'Kunci di komputer ini disimpan tanpa enkripsi karena enkripsi sistem tidak tersedia.',
+    imageHostKeyUnreadable: 'Kunci yang tersimpan tidak dapat dibaca. Masukkan lagi.',
+    imageHostKeyNotSaved:
+      'Penyimpanan aman tidak tersedia di komputer ini, sehingga kunci tidak disimpan.',
+    linkAddress: 'Alamat',
+    linkOk: 'OK',
   },
   ru: {
     ...genofficeMarkdownStrings.ru,
@@ -3549,6 +3655,16 @@ export const strings = {
     linkFragmentMissing: 'В этом документе нет места, соответствующего {href}',
     linkNeedsSave: 'Сохраните документ, чтобы переходить по ссылкам на другие файлы',
     linkNotOpened: 'Не удаётся открыть {href} из этого документа',
+    imageHostRequired: 'Поле «{field}» обязательно',
+    imageHostNeedsHttps: 'Значение «{field}» должно начинаться с https://',
+    addressInvalid: 'Этот адрес нельзя использовать здесь',
+    imageHostKeyUnencrypted:
+      'Ключ хранится на этом компьютере в незашифрованном виде, так как системное шифрование недоступно.',
+    imageHostKeyUnreadable: 'Не удалось прочитать сохранённый ключ. Введите его заново.',
+    imageHostKeyNotSaved:
+      'Защищённое хранилище на этом компьютере недоступно, поэтому ключ не сохранён.',
+    linkAddress: 'Адрес',
+    linkOk: 'ОК',
   },
   ar: {
     ...genofficeMarkdownStrings.ar,
@@ -3838,6 +3954,15 @@ export const strings = {
     linkFragmentMissing: 'لا يوجد في هذا المستند ما يطابق {href}',
     linkNeedsSave: 'احفظ هذا المستند لفتح الروابط إلى ملفات أخرى',
     linkNotOpened: 'تعذّر فتح {href} من هذا المستند',
+    imageHostRequired: 'الحقل «{field}» مطلوب',
+    imageHostNeedsHttps: 'يجب أن يبدأ الحقل «{field}» بـ https://',
+    addressInvalid: 'لا يمكن استخدام هذا العنوان هنا',
+    imageHostKeyUnencrypted:
+      'المفتاح مخزَّن على هذا الكمبيوتر دون تشفير لأن تشفير النظام غير متاح.',
+    imageHostKeyUnreadable: 'تعذّرت قراءة المفتاح المحفوظ. أدخله مرة أخرى.',
+    imageHostKeyNotSaved: 'التخزين الآمن غير متاح على هذا الكمبيوتر، لذلك لم يُحفظ المفتاح.',
+    linkAddress: 'العنوان',
+    linkOk: 'موافق',
   },
   pt: {
     ...genofficeMarkdownStrings.pt,
@@ -4134,6 +4259,16 @@ export const strings = {
     linkFragmentMissing: 'Nada neste documento corresponde a {href}',
     linkNeedsSave: 'Salve este documento para seguir links para outros arquivos',
     linkNotOpened: 'Não é possível abrir {href} a partir deste documento',
+    imageHostRequired: 'O campo “{field}” é obrigatório',
+    imageHostNeedsHttps: 'O campo “{field}” deve começar com https://',
+    addressInvalid: 'Este endereço não pode ser usado aqui',
+    imageHostKeyUnencrypted:
+      'A chave está armazenada sem criptografia neste computador porque a criptografia do sistema não está disponível.',
+    imageHostKeyUnreadable: 'Não foi possível ler a chave salva. Digite-a novamente.',
+    imageHostKeyNotSaved:
+      'O armazenamento seguro não está disponível neste computador, por isso a chave não foi salva.',
+    linkAddress: 'Endereço',
+    linkOk: 'OK',
   },
   it: {
     ...genofficeMarkdownStrings.it,
@@ -4431,6 +4566,16 @@ export const strings = {
     linkFragmentMissing: 'Niente in questo documento corrisponde a {href}',
     linkNeedsSave: 'Salva il documento per seguire i collegamenti ad altri file',
     linkNotOpened: 'Impossibile aprire {href} da questo documento',
+    imageHostRequired: 'Il campo "{field}" è obbligatorio',
+    imageHostNeedsHttps: 'Il campo "{field}" deve iniziare con https://',
+    addressInvalid: 'Questo indirizzo non può essere usato qui',
+    imageHostKeyUnencrypted:
+      'La chiave è archiviata senza crittografia su questo computer perché la crittografia di sistema non è disponibile.',
+    imageHostKeyUnreadable: 'Impossibile leggere la chiave salvata. Inseriscila di nuovo.',
+    imageHostKeyNotSaved:
+      "L'archiviazione sicura non è disponibile su questo computer, quindi la chiave non è stata salvata.",
+    linkAddress: 'Indirizzo',
+    linkOk: 'OK',
   },
   pl: {
     ...genofficeMarkdownStrings.pl,
@@ -4725,6 +4870,16 @@ export const strings = {
     linkFragmentMissing: 'Nic w tym dokumencie nie pasuje do {href}',
     linkNeedsSave: 'Zapisz dokument, aby otwierać łącza do innych plików',
     linkNotOpened: 'Nie można otworzyć {href} z tego dokumentu',
+    imageHostRequired: 'Pole „{field}” jest wymagane',
+    imageHostNeedsHttps: 'Pole „{field}” musi zaczynać się od https://',
+    addressInvalid: 'Tego adresu nie można tu użyć',
+    imageHostKeyUnencrypted:
+      'Klucz jest przechowywany na tym komputerze bez szyfrowania, ponieważ szyfrowanie systemowe jest niedostępne.',
+    imageHostKeyUnreadable: 'Nie udało się odczytać zapisanego klucza. Wprowadź go ponownie.',
+    imageHostKeyNotSaved:
+      'Bezpieczny magazyn nie jest dostępny na tym komputerze, więc klucz nie został zapisany.',
+    linkAddress: 'Adres',
+    linkOk: 'OK',
   },
   cs: {
     ...genofficeMarkdownStrings.cs,
@@ -5018,6 +5173,16 @@ export const strings = {
     linkFragmentMissing: 'V tomto dokumentu nic neodpovídá {href}',
     linkNeedsSave: 'Uložte dokument, abyste mohli otevírat odkazy na jiné soubory',
     linkNotOpened: '{href} nelze z tohoto dokumentu otevřít',
+    imageHostRequired: 'Pole „{field}“ je povinné',
+    imageHostNeedsHttps: 'Pole „{field}“ musí začínat na https://',
+    addressInvalid: 'Tuto adresu zde nelze použít',
+    imageHostKeyUnencrypted:
+      'Klíč je na tomto počítači uložen nešifrovaně, protože systémové šifrování není k dispozici.',
+    imageHostKeyUnreadable: 'Uložený klíč se nepodařilo přečíst. Zadejte ho znovu.',
+    imageHostKeyNotSaved:
+      'Zabezpečené úložiště není na tomto počítači k dispozici, klíč proto nebyl uložen.',
+    linkAddress: 'Adresa',
+    linkOk: 'OK',
   },
   nl: {
     ...genofficeMarkdownStrings.nl,
@@ -5314,6 +5479,16 @@ export const strings = {
     linkFragmentMissing: 'Niets in dit document komt overeen met {href}',
     linkNeedsSave: 'Sla dit document op om koppelingen naar andere bestanden te volgen',
     linkNotOpened: '{href} kan niet vanuit dit document worden geopend',
+    imageHostRequired: '{field} is vereist',
+    imageHostNeedsHttps: '{field} moet beginnen met https://',
+    addressInvalid: 'Dit adres kan hier niet worden gebruikt',
+    imageHostKeyUnencrypted:
+      'De sleutel is onversleuteld opgeslagen op deze computer, omdat systeemversleuteling niet beschikbaar is.',
+    imageHostKeyUnreadable: 'De opgeslagen sleutel kon niet worden gelezen. Voer deze opnieuw in.',
+    imageHostKeyNotSaved:
+      'Veilige opslag is niet beschikbaar op deze computer, dus de sleutel is niet opgeslagen.',
+    linkAddress: 'Adres',
+    linkOk: 'OK',
   },
   ms: {
     ...genofficeMarkdownStrings.ms,
@@ -5607,6 +5782,16 @@ export const strings = {
     linkFragmentMissing: 'Tiada apa-apa dalam dokumen ini yang sepadan dengan {href}',
     linkNeedsSave: 'Simpan dokumen ini untuk membuka pautan ke fail lain',
     linkNotOpened: '{href} tidak dapat dibuka daripada dokumen ini',
+    imageHostRequired: '{field} diperlukan',
+    imageHostNeedsHttps: '{field} mesti bermula dengan https://',
+    addressInvalid: 'Alamat ini tidak dapat digunakan di sini',
+    imageHostKeyUnencrypted:
+      'Kunci pada komputer ini disimpan tanpa penyulitan kerana penyulitan sistem tidak tersedia.',
+    imageHostKeyUnreadable: 'Kunci yang disimpan tidak dapat dibaca. Masukkan semula.',
+    imageHostKeyNotSaved:
+      'Storan selamat tidak tersedia pada komputer ini, jadi kunci tidak disimpan.',
+    linkAddress: 'Alamat',
+    linkOk: 'OK',
   },
   he: {
     ...genofficeMarkdownStrings.he,
@@ -5894,6 +6079,14 @@ export const strings = {
     linkFragmentMissing: 'אין במסמך הזה מקום שתואם ל-{href}',
     linkNeedsSave: 'יש לשמור את המסמך כדי לפתוח קישורים לקבצים אחרים',
     linkNotOpened: 'לא ניתן לפתוח את {href} מהמסמך הזה',
+    imageHostRequired: 'השדה "{field}" הוא חובה',
+    imageHostNeedsHttps: 'השדה "{field}" חייב להתחיל ב-https://',
+    addressInvalid: 'אי אפשר להשתמש בכתובת הזו כאן',
+    imageHostKeyUnencrypted: 'המפתח במחשב זה מאוחסן ללא הצפנה, מכיוון שהצפנת המערכת אינה זמינה.',
+    imageHostKeyUnreadable: 'לא ניתן היה לקרוא את המפתח השמור. הזן אותו שוב.',
+    imageHostKeyNotSaved: 'אחסון מאובטח אינו זמין במחשב זה, ולכן המפתח לא נשמר.',
+    linkAddress: 'כתובת',
+    linkOk: 'אישור',
   },
   hi: {
     ...genofficeMarkdownStrings.hi,
@@ -6187,6 +6380,16 @@ export const strings = {
     linkFragmentMissing: 'इस दस्तावेज़ में {href} से मेल खाता कोई स्थान नहीं मिला',
     linkNeedsSave: 'अन्य फ़ाइलों के लिंक खोलने के लिए पहले यह दस्तावेज़ सहेजें',
     linkNotOpened: 'इस दस्तावेज़ से {href} नहीं खोला जा सकता',
+    imageHostRequired: '{field} आवश्यक है',
+    imageHostNeedsHttps: '{field} https:// से शुरू होना चाहिए',
+    addressInvalid: 'इस पते का उपयोग यहाँ नहीं किया जा सकता',
+    imageHostKeyUnencrypted:
+      'इस कंप्यूटर पर कुंजी बिना एन्क्रिप्शन के संग्रहीत है, क्योंकि सिस्टम एन्क्रिप्शन उपलब्ध नहीं है।',
+    imageHostKeyUnreadable: 'सहेजी गई कुंजी पढ़ी नहीं जा सकी। इसे फिर से दर्ज करें।',
+    imageHostKeyNotSaved:
+      'इस कंप्यूटर पर सुरक्षित संग्रहण उपलब्ध नहीं है, इसलिए कुंजी सहेजी नहीं गई।',
+    linkAddress: 'पता',
+    linkOk: 'ठीक है',
   },
   'zh-TW': {
     ...genofficeMarkdownStrings['zh-TW'],
@@ -6471,5 +6674,13 @@ export const strings = {
     linkFragmentMissing: '本文件中找不到 {href} 指向的位置',
     linkNeedsSave: '先儲存文件，才能開啟相對路徑的連結',
     linkNotOpened: '無法從本文件開啟 {href}',
+    imageHostRequired: '「{field}」為必填欄位',
+    imageHostNeedsHttps: '「{field}」必須以 https:// 開頭',
+    addressInvalid: '此處無法使用該位址',
+    imageHostKeyUnencrypted: '系統加密無法使用，這部電腦上的金鑰以未加密方式儲存。',
+    imageHostKeyUnreadable: '無法讀取已儲存的金鑰，請重新輸入。',
+    imageHostKeyNotSaved: '這部電腦無法使用安全儲存，金鑰未儲存。',
+    linkAddress: '位址',
+    linkOk: '確定',
   },
 } as const
