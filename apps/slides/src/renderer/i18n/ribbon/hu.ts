@@ -54,6 +54,8 @@ export const hu = {
   ribbonFilePrint: 'Nyomtatás…',
   ribbonFileExportImages: 'Exportálás PNG-ként',
   ribbonFileExportImagesJpg: 'Exportálás JPG-ként',
+  ribbonFileSaveAsTemplate: 'Mentés sablonként',
+  ribbonFileMove: 'Áthelyezés',
   ribbonFileExportVideo: 'Exportálás videóként (MP4)…',
   ribbonUnsavedSuffix: ' — Mentetlen',
   ribbonSaveTip: 'Mentés (⌘S)',

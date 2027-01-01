@@ -54,6 +54,8 @@ export const vi = {
   ribbonFilePrint: 'In…',
   ribbonFileExportImages: 'Xuất dưới dạng PNG',
   ribbonFileExportImagesJpg: 'Xuất dưới dạng JPG',
+  ribbonFileSaveAsTemplate: 'Lưu dưới dạng Mẫu',
+  ribbonFileMove: 'Di chuyển',
   ribbonFileExportVideo: 'Xuất dưới dạng video (MP4)…',
   ribbonUnsavedSuffix: ' — Chưa lưu',
   ribbonSaveTip: 'Lưu (⌘S)',

@@ -54,6 +54,8 @@ export const pt = {
   ribbonFilePrint: 'Imprimir…',
   ribbonFileExportImages: 'Exportar como PNG',
   ribbonFileExportImagesJpg: 'Exportar como JPG',
+  ribbonFileSaveAsTemplate: 'Salvar como Modelo',
+  ribbonFileMove: 'Mover',
   ribbonFileExportVideo: 'Exportar como vídeo (MP4)…',
   ribbonUnsavedSuffix: ' — Não salvo',
   ribbonSaveTip: 'Salvar (⌘S)',

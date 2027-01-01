@@ -5174,19 +5174,6 @@ export function App() {
             animations[timingIdx]?.sourceId ?? animSubjectId ?? '',
           ) > 0
         }
-        animByParagraph={
-          animationActions.shownAnimSequence({ animations, timingIdx, animSequence }) ===
-          'byParagraph'
-        }
-        onToggleAnimByParagraph={() =>
-          animationActions.setAnimSequence(
-            ctxRef.current,
-            animationActions.shownAnimSequence(ctxRef.current) === 'byParagraph'
-              ? 'asOne'
-              : 'byParagraph',
-          )
-        }
-        onResetLayout={() => void slideActions.setSlideLayoutAt(ctxRef.current, current)}
         onAnimHoverPreview={hoverPreviewAnimation}
         onAnimHoverEnd={() => setHoverAnim(null)}
         onInkClearAll={() => void arrangeActions.deleteAllInk(ctxRef.current, 'slide')}

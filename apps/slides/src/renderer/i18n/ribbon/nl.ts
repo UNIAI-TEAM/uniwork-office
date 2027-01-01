@@ -54,6 +54,8 @@ export const nl = {
   ribbonFilePrint: 'Afdrukken…',
   ribbonFileExportImages: 'Exporteren als PNG',
   ribbonFileExportImagesJpg: 'Exporteren als JPG',
+  ribbonFileSaveAsTemplate: 'Opslaan als sjabloon',
+  ribbonFileMove: 'Verplaatsen',
   ribbonFileExportVideo: 'Exporteren als video (MP4)…',
   ribbonUnsavedSuffix: ' — Niet opgeslagen',
   ribbonSaveTip: 'Opslaan (⌘S)',

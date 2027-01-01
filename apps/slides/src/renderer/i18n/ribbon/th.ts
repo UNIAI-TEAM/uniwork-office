@@ -55,6 +55,8 @@ export const th = {
   ribbonFilePrint: 'พิมพ์…',
   ribbonFileExportImages: 'ส่งออกเป็น PNG',
   ribbonFileExportImagesJpg: 'ส่งออกเป็น JPG',
+  ribbonFileSaveAsTemplate: 'บันทึกเป็นเทมเพลต',
+  ribbonFileMove: 'ย้าย',
   ribbonFileExportVideo: 'ส่งออกเป็นวิดีโอ (MP4)…',
   ribbonUnsavedSuffix: ' — ยังไม่ได้บันทึก',
   ribbonSaveTip: 'บันทึก (⌘S)',

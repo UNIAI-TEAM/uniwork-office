@@ -55,6 +55,8 @@ export const ar = {
   ribbonFilePrint: 'طباعة…',
   ribbonFileExportImages: 'تصدير كصور PNG',
   ribbonFileExportImagesJpg: 'تصدير كصور JPG',
+  ribbonFileSaveAsTemplate: 'حفظ كقالب',
+  ribbonFileMove: 'نقل',
   ribbonFileExportVideo: 'تصدير كفيديو (MP4)…',
   ribbonUnsavedSuffix: ' — غير محفوظ',
   ribbonSaveTip: 'حفظ (⌘S)',

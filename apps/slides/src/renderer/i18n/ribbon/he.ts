@@ -53,6 +53,8 @@ export const he = {
   ribbonFilePrint: 'הדפסה…',
   ribbonFileExportImages: 'ייצוא כ-PNG',
   ribbonFileExportImagesJpg: 'ייצוא כ-JPG',
+  ribbonFileSaveAsTemplate: 'שמירה כתבנית',
+  ribbonFileMove: 'העבר',
   ribbonFileExportVideo: 'ייצוא כווידאו (MP4)…',
   ribbonUnsavedSuffix: ' — לא נשמר',
   ribbonSaveTip: 'שמירה (⌘S)',

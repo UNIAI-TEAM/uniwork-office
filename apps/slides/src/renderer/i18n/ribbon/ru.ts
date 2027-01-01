@@ -55,6 +55,8 @@ export const ru = {
   ribbonFilePrint: 'Печать…',
   ribbonFileExportImages: 'Экспорт в PNG',
   ribbonFileExportImagesJpg: 'Экспорт в JPG',
+  ribbonFileSaveAsTemplate: 'Сохранить как шаблон',
+  ribbonFileMove: 'Переместить',
   ribbonFileExportVideo: 'Экспорт в видео (MP4)…',
   ribbonUnsavedSuffix: ' — Не сохранено',
   ribbonSaveTip: 'Сохранить (⌘S)',

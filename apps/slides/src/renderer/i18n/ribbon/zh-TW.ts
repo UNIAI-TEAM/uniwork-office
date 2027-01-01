@@ -53,6 +53,8 @@ export const zhTW = {
   ribbonFilePrint: '列印…',
   ribbonFileExportImages: '匯出為 PNG',
   ribbonFileExportImagesJpg: '匯出為 JPG',
+  ribbonFileSaveAsTemplate: '另存為範本',
+  ribbonFileMove: '移動',
   ribbonFileExportVideo: '匯出為影片 (MP4)…',
   ribbonUnsavedSuffix: ' — 未儲存',
   ribbonSaveTip: '儲存 (⌘S)',

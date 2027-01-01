@@ -56,6 +56,8 @@ export const id = {
   ribbonFilePrint: 'Cetak…',
   ribbonFileExportImages: 'Ekspor sebagai PNG',
   ribbonFileExportImagesJpg: 'Ekspor sebagai JPG',
+  ribbonFileSaveAsTemplate: 'Simpan sebagai Templat',
+  ribbonFileMove: 'Pindahkan',
   ribbonFileExportVideo: 'Ekspor sebagai video (MP4)…',
   ribbonUnsavedSuffix: ' — Belum disimpan',
   ribbonSaveTip: 'Simpan (⌘S)',

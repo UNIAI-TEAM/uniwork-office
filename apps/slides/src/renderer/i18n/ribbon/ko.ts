@@ -55,6 +55,8 @@ export const ko = {
   ribbonFilePrint: '인쇄…',
   ribbonFileExportImages: 'PNG로 내보내기',
   ribbonFileExportImagesJpg: 'JPG로 내보내기',
+  ribbonFileSaveAsTemplate: '서식 파일로 저장',
+  ribbonFileMove: '이동',
   ribbonFileExportVideo: '비디오로 내보내기 (MP4)…',
   ribbonUnsavedSuffix: ' — 저장되지 않음',
   ribbonSaveTip: '저장 (⌘S)',

@@ -55,6 +55,8 @@ export const ja = {
   ribbonFilePrint: '印刷…',
   ribbonFileExportImages: 'PNG としてエクスポート',
   ribbonFileExportImagesJpg: 'JPG としてエクスポート',
+  ribbonFileSaveAsTemplate: 'テンプレートとして保存',
+  ribbonFileMove: '移動',
   ribbonFileExportVideo: 'ビデオとしてエクスポート (MP4)…',
   ribbonUnsavedSuffix: ' — 未保存',
   ribbonSaveTip: '保存 (⌘S)',

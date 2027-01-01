@@ -54,6 +54,8 @@ export const cs = {
   ribbonFilePrint: 'Tisk…',
   ribbonFileExportImages: 'Exportovat jako PNG',
   ribbonFileExportImagesJpg: 'Exportovat jako JPG',
+  ribbonFileSaveAsTemplate: 'Uložit jako šablonu',
+  ribbonFileMove: 'Přesunout',
   ribbonFileExportVideo: 'Exportovat jako video (MP4)…',
   ribbonUnsavedSuffix: ' — Neuloženo',
   ribbonSaveTip: 'Uložit (⌘S)',

@@ -14,6 +14,7 @@ import type { ActionCtx } from '../src/renderer/action-context'
 import { patchAnimTiming } from '../src/renderer/animation-actions'
 import { AnimationPane } from '../src/renderer/components/AnimationPane'
 import { Ribbon } from '../src/renderer/components/Ribbon'
+import { RIBBON_STATE } from './helpers/ribbon-state'
 
 vi.mock('../src/renderer/i18n/locale', async (original) => ({
   ...(await original<typeof import('../src/renderer/i18n/locale')>()),
@@ -80,7 +81,7 @@ describe('animations imported from PowerPoint', () => {
     ['playing a video', PLAY, 'paneAnimEffMediaPlay'],
     ['an effect the app does not have', DIAGONAL, 'PowerPoint · ribbonGroupAnimation #2'],
   ])('the pane names %s', async (_what, group, label) => {
-    const props = { slideIndex: 0, items: items(await deckWith(group)), selected: -1 }
+    const props = { slideIndex: 0, items: items(await deckWith(group)), selected: [] }
     act(() => root.render(createElement(AnimationPane, props as never)))
     expect(host.querySelector('.anim-row-effect')!.textContent).toBe(label)
   })
@@ -98,7 +99,9 @@ describe('animations imported from PowerPoint', () => {
         disconnect() {}
       },
     )
-    act(() => root.render(createElement(Ribbon, { hasDoc: true, timingAnim } as never)))
+    act(() =>
+      root.render(createElement(Ribbon, { ...RIBBON_STATE, hasDoc: true, timingAnim } as never)),
+    )
     const tab = [...host.querySelectorAll('button')].find(
       (b) => b.textContent === 'ribbonTabAnimations',
     )!
@@ -125,6 +128,7 @@ describe('animations imported from PowerPoint', () => {
       {
         current: 0,
         timingIdx: 0,
+        selAnims: [],
         animations: items(opened),
         setDirty: () => {},
         setAnimations: () => {},

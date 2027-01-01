@@ -1,5 +1,6 @@
 /** Small monochrome SVG icons approximating Word's ribbon glyphs. */
 
+import type { TransitionKind } from '../../shared/ipc'
 import type { ReactNode } from 'react'
 import type { AnimEffectKind } from '../../shared/ipc'
 
@@ -2051,6 +2052,78 @@ export function IconTransRandom(props: IconProps) {
 }
 
 /* ---------- animation gallery chrome (star / none / motion paths) -------- */
+
+/** Motif drawn inside the slide frame for each transition added after the first twelve. */
+const TRANS_MOTIF: Partial<Record<TransitionKind, string>> = {
+  reveal: 'M8 9.5v5M10.5 9.5v5M13 12h3.5M15 10.5l1.5 1.5-1.5 1.5',
+  cut: 'M12 6v12M8 10l2 2-2 2M16 10l-2 2 2 2',
+  randomBars: 'M7 8.5h10M7 10.5h4M14 12.5h3M7 14.5h7M9 16h8',
+  flash: 'M12.75 7.5l-3 5h2.5l-1 4 3.5-5.5h-2.5z',
+  fallOver: 'M8 16V9.5h5M8 16l6.5-4.5M14.5 11.5l.5 2.5',
+  drape: 'M7 8.5c2 3 3 4 5 4s3-1 5-4M9 12.5v3M12 13v3M15 12.5v3',
+  curtains: 'M8 7.5v9M10 7.5c0 4-1 6-2 9M16 7.5v9M14 7.5c0 4 1 6 2 9',
+  wind: 'M7 10h7a1.75 1.75 0 1 0-1.75-1.75M7 13h9.5a1.5 1.5 0 1 1-1.5 1.5M7 15.5h4',
+  prestige: 'M7 16c0-5 2-7.5 5-7.5s5 2.5 5 7.5M12 8.5v-1',
+  fracture: 'M12 6.5l-1.5 4 2.5 1.5-2 2.5 1.5 3M11 10.5l-4-1M13 12l4 1.5',
+  crush: 'M9 9.5l2 1.5-1.5 1 2.5 1.5-1 2M14.5 9l-1 2.5 2 1-1.5 2.5',
+  peelOff: 'M16.5 8.5c-4 0-7.5 3-8.5 7M16.5 8.5v4.5h-4',
+  pageCurl: 'M14 17.5c0-2.5 1.5-4 5-4M14 17.5c-.5-2 0-3.5 1-4',
+  airplane: 'M7 12.5l10-4.5-3.5 8.5-2-3.5zM11.5 13l5.5-5',
+  origami: 'M7.5 15l4.5-6.5 4.5 6.5zM12 8.5v6.5M9.75 11.75h4.5',
+  checkerboard: 'M7.5 8.5h3v3h-3zM13.5 8.5h3v3h-3zM10.5 12.5h3v3h-3z',
+  blinds: 'M7 9h10M7 11h10M7 13h10M7 15h10',
+  clock: 'M12 8v4l2.5 2M12 8a4 4 0 1 1-4 4',
+  ripple:
+    'M12 11.25a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5zM9.5 12a2.5 2.5 0 0 1 5 0M7.5 12.5a4.5 4.5 0 0 1 9 0',
+  honeycomb:
+    'M10 8.5l1.5.9v1.7l-1.5.9-1.5-.9v-1.7zM14 8.5l1.5.9v1.7l-1.5.9-1.5-.9v-1.7zM12 12l1.5.9v1.7l-1.5.9-1.5-.9v-1.7z',
+  glitter: 'M9 8.5v2.5M7.75 9.75h2.5M14.5 9.5v4M12.5 11.5h4M10 14v2M9 15h2',
+  vortex: 'M12 12a1.5 1.5 0 1 1 1.5 1.5 3 3 0 1 1-3-3 4.25 4.25 0 0 1 4.25-2',
+  shred: 'M8 7.5v6M10 10v6.5M12 7.5v6M14 10v6.5M16 7.5v6',
+  switch: 'M7.5 10h7.5M13 8l2 2-2 2M16.5 14.5H9M11 12.5l-2 2 2 2',
+  flip: 'M12 7.5v9M9.5 9.5L7.5 12l2 2.5M14.5 9.5l2 2.5-2 2.5',
+  gallery: 'M9.5 9.5h5v5h-5zM7 10.5v3M17 10.5v3',
+  cube: 'M12 8l4 2v4.5l-4 2-4-2V10zM8 10l4 2 4-2M12 12v4.5',
+  doors: 'M12 7.5v9M9 8.5l-2 1v5l2 1M15 8.5l2 1v5l-2 1',
+  box: 'M8 9h8v6.5H8zM8 9l2 1.75h4L16 9M10 10.75v3h4v-3',
+  comb: 'M7 9h6M11 11h6M7 13h6M11 15h6',
+  pan: 'M12 15.5v-6M9.5 12L12 9.5l2.5 2.5M7.5 16.5h9',
+  ferrisWheel:
+    'M12 8a3.75 3.75 0 1 0 0 7.5 3.75 3.75 0 0 0 0-7.5zM12 8v7.5M8.25 11.75h7.5M10 16.5h4',
+  conveyor: 'M7 14.5h10M8.5 16.5a1 1 0 1 0 0-.01M15.5 16.5a1 1 0 1 0 0-.01M9 9.5h3.5v3H9z',
+  rotate: 'M16 12a4 4 0 1 1-1.2-2.85M16 8v2.5h-2.5',
+  window: 'M12 7.5v9M7.5 12h9M9 8.5h6v7H9z',
+  orbit:
+    'M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM7 12c0-1.5 2.25-2.75 5-2.75s5 1.25 5 2.75-2.25 2.75-5 2.75S7 13.5 7 12z',
+  flyThrough: 'M12 16.5v-7M9.5 11.5L12 9l2.5 2.5M8 8h8',
+}
+
+const TRANS_ICON: Partial<Record<TransitionKind, (props: IconProps) => ReactNode>> = {
+  none: IconTransNone,
+  morph: IconTransMorph,
+  fade: IconTransFade,
+  push: IconTransPush,
+  wipe: IconTransWipe,
+  split: IconTransSplit,
+  shape: IconTransCircle,
+  cover: IconTransCover,
+  pull: IconTransPull,
+  dissolve: IconTransDissolve,
+  zoom: IconTransZoom,
+  random: IconTransRandom,
+}
+
+/** Gallery glyph of a transition: the slide frame with the transition's motif inside. */
+export function IconTransition({ kind, size }: IconProps & { kind: TransitionKind }) {
+  const Known = TRANS_ICON[kind]
+  if (Known) return <Known size={size} />
+  return (
+    <Svg size={size}>
+      <rect x="4.75" y="6" width="14.5" height="12" rx="1.5" />
+      <path d={TRANS_MOTIF[kind] ?? ''} />
+    </Svg>
+  )
+}
 
 export function IconAnimStar(props: IconProps) {
   return (
