@@ -1,0 +1,93 @@
+/** What the document Mind needs from its host: the routes, and the editor. */
+import type { AgentSkill } from './skill'
+import type { MindFrame, MindToolResult, MindTurnStartRequest, MindTurnStarted } from './mind-types'
+import type { AgentToolCall } from './types'
+
+/** one line of a preview card: where an edit lands, what is there, and what would be */
+export interface MindChange {
+  where: string
+  before?: string
+  after?: string
+}
+
+/** one line of a plan: where, and what would be done there */
+export interface MindPlanStep {
+  where: string
+  what: string
+}
+
+/** what waits for the person's press before anything is changed */
+export type MindReview =
+  /** `fileChanged`: asked again because the file changed while the last card waited */
+  | { kind: 'changes'; changes: MindChange[]; fileChanged: boolean }
+  | { kind: 'plan'; steps: MindPlanStep[] }
+
+/**
+ * A refusal the server answered with its code (mind_busy, mind_moved, …). The
+ * controller ends the turn on it. Anything else a route throws is a lost
+ * connection and is sent again.
+ */
+export class MindRouteError extends Error {
+  constructor(readonly code: string) {
+    super(code)
+    this.name = 'MindRouteError'
+  }
+}
+
+/** One document's turn routes; the host knows the address and the credential. */
+export interface MindRoutes {
+  start(request: MindTurnStartRequest): Promise<MindTurnStarted>
+  /**
+   * The segment's events past `after`, until the server closes the stream. Keepalives are not
+   * events: a stream that gives no new event for a minute is followed again.
+   */
+  events(
+    turnId: string,
+    segment: number,
+    after: number,
+    signal: AbortSignal,
+  ): AsyncIterable<MindFrame>
+  results(turnId: string, step: number, results: MindToolResult[]): Promise<MindTurnStarted>
+  stop(turnId: string): Promise<void>
+  /** the panel is still there; refuses `mind_moved` once the chat is elsewhere */
+  beat(placeKey: string, epoch: number): Promise<void>
+  /** the turn still waits for this step, and the person may still edit the file */
+  stillWaiting(turnId: string, step: number): Promise<boolean>
+}
+
+interface MindEditorBase<TSnapshot> {
+  skill: AgentSkill
+  /** captured before the first tool of a turn that changes the file */
+  captureSnapshot?(): TSnapshot
+  /** takes back what a turn changed, from the point captured before it */
+  undo?(snapshot: TSnapshot): void | Promise<void>
+}
+
+/** an editor that can show an edit before it is made, which the working modes need */
+interface MindEditorPreview {
+  /**
+   * What `call` would change, built from it and what is there now, touching nothing. With it the
+   * panel offers the working mode; the same call previews the same while the file does not change.
+   */
+  preview(call: AgentToolCall): MindChange[] | Promise<MindChange[]>
+  /**
+   * Names the file as it is at this moment: another value after every change of it, whoever made
+   * it. It is read right before each write, and an edit whose card was made from another is not run.
+   * What the person types while `executeTool` is still changing the file cannot be told from that
+   * change, so an editor whose edits take time holds back typing until they are done.
+   */
+  revision(): string
+}
+
+/** The editor's part of a turn: its tools, what it shows, and its undo point. */
+export type MindEditorPort<TSnapshot = unknown> = MindEditorBase<TSnapshot> &
+  (MindEditorPreview | { preview?: undefined; revision?: undefined })
+
+/** `legacy`: the editor's own AI loop; `update-server`: this server cannot run the document Mind. */
+export type MindPath = 'mind' | 'legacy' | 'update-server'
+
+/** Which chat an editor runs. Only an installed app still has the old one to fall back to. */
+export function mindPath(surface: 'web' | 'app', serverHasDocumentMind: boolean): MindPath {
+  if (serverHasDocumentMind) return 'mind'
+  return surface === 'app' ? 'legacy' : 'update-server'
+}

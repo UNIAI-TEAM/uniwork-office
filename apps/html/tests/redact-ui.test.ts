@@ -134,10 +134,12 @@ function ref0SelectionIsEmpty(container: HTMLElement): boolean {
 }
 
 describe('the redact dialog', () => {
-  function open(seed = SECRET) {
+  function open(storedLabel = SECRET) {
     const onSubmit = vi.fn()
     const onCancel = vi.fn()
-    const container = mount(createElement(RedactDialog, { seed, onSubmit, onCancel }))
+    const container = mount(
+      createElement(RedactDialog, { storedLabel, usedLabels: [], onSubmit, onCancel }),
+    )
     const input = container.querySelector('input') as HTMLInputElement
     return {
       container,
@@ -150,13 +152,13 @@ describe('the redact dialog', () => {
     }
   }
 
-  it('seeds from the selection and shows the marker that label produces', () => {
+  it('starts from the stored name and shows the marker it produces', () => {
     const d = open()
     expect(d.input.value).toBe(SECRET)
     expect(d.preview()).toBe(`{{${SECRET}}}`)
   })
 
-  it('previews the edit, not the seed, and confirms the sanitized label on Enter', () => {
+  it('previews the edit, not the offered name, and confirms the sanitized label on Enter', () => {
     const d = open()
     // a label the sanitizer has to work on, so confirming the raw field value
     // instead of the sanitized one cannot pass unnoticed

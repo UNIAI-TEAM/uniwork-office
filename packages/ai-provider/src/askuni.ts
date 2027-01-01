@@ -250,7 +250,14 @@ export type AskUniStreamEvent =
   | { type: 'delta'; requestId: string; text: string }
   | { type: 'citations'; requestId: string; citations: AskUniCitation[] }
   | { type: 'done'; requestId: string; message: AskUniMessage; usage?: AskUniStreamUsage }
-  | { type: 'error'; requestId: string; code: AskUniV2ErrorCode; retryAfterSeconds?: number }
+  | {
+      type: 'error'
+      requestId: string
+      code: AskUniV2ErrorCode
+      retryAfterSeconds?: number
+      /** the server said no end of the run: a Stop not taken or made before the send, a broken stream */
+      unconfirmed?: boolean
+    }
 
 export type AskUniStreamEventType = AskUniStreamEvent['type']
 /** exactly one of these ends every request */
@@ -259,12 +266,19 @@ export const isAskUniTerminalEvent = (ev: AskUniStreamEvent): boolean =>
 
 export interface AskUniStreamCancelRequest {
   requestId: string
+  /**
+   * The person's Stop: the server ends the run, and the request still gets its terminal event.
+   * Left out, the app only drops its connection and the run goes on at the server.
+   */
+  stop?: boolean
 }
 export type AskUniOkResult = { ok: true } | AskUniFailure
 
 export interface AskUniFlags {
-  /** the public `ask_uni_stream` flag of GET /api/v1/config; false when unknown */
+  /** the Mind flag (`ask_uni_agent`, or `ask_uni_stream` from an old server); false when unknown */
   streamEnabled: boolean
+  /** the server says Mind is off: nothing asks, not the old pane either */
+  mindOff?: boolean
 }
 
 // REST (main: S2)
@@ -284,7 +298,12 @@ export interface AskUniCapabilities {
   /** absent when the server says nothing about proposals */
   actions?: AskUniActionsState
 }
+/** where a conversation was last asked from: the server takes it from the session */
+export type AskUniSurface = 'web' | 'app'
+
 export interface AskUniConversation {
+  /** absent for a conversation from before the server kept it */
+  lastSurface?: AskUniSurface
   id: string
   title: string
   createdAt: string
@@ -502,6 +521,7 @@ export function asAskUniStreamEvent(raw: unknown): AskUniStreamEvent | null {
         requestId,
         code: code as AskUniV2ErrorCode,
         ...asRetry(raw.retryAfterSeconds),
+        ...(raw.unconfirmed === true ? { unconfirmed: true } : {}),
       }
     }
     default:
@@ -510,7 +530,10 @@ export function asAskUniStreamEvent(raw: unknown): AskUniStreamEvent | null {
 }
 
 export function asAskUniFlags(raw: unknown): AskUniFlags {
-  return { streamEnabled: isObj(raw) && raw.streamEnabled === true }
+  return {
+    streamEnabled: isObj(raw) && raw.streamEnabled === true,
+    ...(isObj(raw) && raw.mindOff === true ? { mindOff: true } : {}),
+  }
 }
 
 export function asAskUniOkResult(raw: unknown): AskUniOkResult {
@@ -568,6 +591,9 @@ export function asAskUniConversationsResult(raw: unknown): AskUniConversationsRe
             createdAt: c.createdAt,
             updatedAt: c.updatedAt,
             ...(c.tainted === true ? { tainted: true } : {}),
+            ...(c.lastSurface === 'web' || c.lastSurface === 'app'
+              ? { lastSurface: c.lastSurface }
+              : {}),
           },
         ]
       : [],
@@ -703,7 +729,8 @@ export function createUniworkAskUniDocBridge(ipc: AskUniDocIpc): AskUniDocBridge
       )
     },
     async askUniDocStreamCancel(req) {
-      return asAskUniOkResult(await ipc.invoke(C.streamCancel, { requestId: req?.requestId }))
+      const sent = { requestId: req?.requestId, ...(req?.stop === true ? { stop: true } : {}) }
+      return asAskUniOkResult(await ipc.invoke(C.streamCancel, sent))
     },
     onAskUniDocStreamEvent(cb) {
       const listener = (_event: unknown, raw: unknown) => {

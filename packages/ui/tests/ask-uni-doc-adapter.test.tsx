@@ -189,7 +189,7 @@ describe('a refused sender (every bridge call rejects, as with ipc_sender_refuse
       stop.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
       for (let i = 0; i < 6; i++) await Promise.resolve()
     })
-    expect(bridge.askUniDocStreamCancel).toHaveBeenCalledWith({ requestId: 'r9' })
+    expect(bridge.askUniDocStreamCancel).toHaveBeenCalledWith({ requestId: 'r9', stop: true })
     await new Promise((r) => setTimeout(r, 0))
     expect(unhandled).toEqual([])
   })

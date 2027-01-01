@@ -492,6 +492,8 @@ export function AiChatPanel({
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
   const enqueueDraft = (): void => {
+    // the draft a send is still preparing is on its way already
+    if (skillAttachments.isPreparing()) return
     const text = prompt.trim()
     if (!text) return
     // the queued message owns the composer attachments; the pump hands them to onSend
@@ -920,9 +922,10 @@ export function AiChatPanel({
               onUpdate={msgQueue.update}
               onRemove={msgQueue.remove}
               onClear={msgQueue.clear}
-              paused={msgQueue.paused}
+              held={msgQueue.held}
               onTogglePause={msgQueue.togglePaused}
               onMove={msgQueue.move}
+              onEditing={msgQueue.setEditing}
             />
           }
           onQueue={enqueueDraft}

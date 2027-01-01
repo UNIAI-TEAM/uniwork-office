@@ -368,6 +368,7 @@ import {
   clearMark,
   hasPendingRedactionChange,
   indexFor,
+  labelsIn,
   redactIntentFor,
   type MarkKey,
   type RedactDialogState,
@@ -2652,9 +2653,7 @@ export function App({
       }
       return
     }
-    // Never seed with the cell value: the label is what the model sees, so
-    // pre-filling the hidden value would leak it on a bare Enter press.
-    setRedactDialog({ ...intent.dialog, seed: '' })
+    setRedactDialog(intent.dialog)
   }
 
   /** Commit the label the reader typed. */
@@ -7358,7 +7357,8 @@ export function App({
       />
       {redactDialog && (
         <RedactDialog
-          seed={redactDialog.seed}
+          // the dialog makes its default from these names, never from a cell's value
+          usedLabels={labelsIn(redactionStatesRef.current)}
           rangeLabel={redactDialog.rangeLabel}
           onSubmit={onRedactConfirm}
           onCancel={() => {

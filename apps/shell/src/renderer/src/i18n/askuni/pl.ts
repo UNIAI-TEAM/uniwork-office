@@ -74,6 +74,8 @@ export const pl = {
   askUniV2GroupRooms: 'Pokoje czatu',
   askUniV2GroupTasks: 'Zadania',
   askUniV2History: 'Historia rozmów',
+  askUniV2SurfaceWeb: 'Web',
+  askUniV2SurfaceApp: 'App',
   askUniV2HistoryEmpty: 'Brak rozmów',
   askUniV2HistoryFailed: 'Nie udało się wczytać Twoich rozmów.',
   askUniV2HistoryWith: 'Historia rozmów: {title}',

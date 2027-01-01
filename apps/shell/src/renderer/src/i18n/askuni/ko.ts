@@ -70,6 +70,8 @@ export const ko = {
   askUniV2GroupRooms: '채팅방',
   askUniV2GroupTasks: '작업',
   askUniV2History: '대화 기록',
+  askUniV2SurfaceWeb: '웹',
+  askUniV2SurfaceApp: '앱',
   askUniV2HistoryEmpty: '아직 대화가 없습니다',
   askUniV2HistoryFailed: '대화를 불러오지 못했습니다.',
   askUniV2HistoryWith: '대화 기록: {title}',

@@ -71,6 +71,8 @@ export const ar = {
   askUniV2GroupRooms: 'غرف الدردشة',
   askUniV2GroupTasks: 'المهام',
   askUniV2History: 'سجل المحادثات',
+  askUniV2SurfaceWeb: 'الويب',
+  askUniV2SurfaceApp: 'التطبيق',
   askUniV2HistoryEmpty: 'لا توجد محادثات بعد',
   askUniV2HistoryFailed: 'تعذر تحميل محادثاتك.',
   askUniV2HistoryWith: 'سجل المحادثات: {title}',

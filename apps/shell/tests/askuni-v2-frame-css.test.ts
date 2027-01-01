@@ -99,3 +99,17 @@ describe("the opening question in the web's title face", () => {
     for (const url of files) expect(existsSync(resolve(dir, url)), url).toBe(true)
   })
 })
+
+describe('the queue panel behind the box', () => {
+  const pane = readFileSync(resolve(dir, '../askuni.css'), 'utf8')
+
+  // the panel is the box's sibling: a width set on the box never reaches it (UNI-3062)
+  it.each([
+    ['frame.css', frame],
+    ['askuni.css', pane],
+  ])('%s sets the column width on the element that holds the box and the panel', (_name, css) => {
+    const rules = [...strip(css).matchAll(/([^{}]+)\{([^{}]*--askuni-composer-max\s*:[^{}]*)\}/g)]
+    expect(rules.length).toBeGreaterThan(0)
+    for (const [, selector] of rules) expect(selector!.trim()).toMatch(/\.askuni2-composer$/)
+  })
+})

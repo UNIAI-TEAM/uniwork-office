@@ -276,12 +276,7 @@ export function AiComposer({
       ref={boxRef}
       className="ai-input-box"
       data-esc-local={busy ? '' : undefined}
-      above={
-        <>
-          {queueStrip}
-          {header}
-        </>
-      }
+      above={header}
       rowClassName="ai-input-footer"
       plus={plus}
       tools={
@@ -345,6 +340,7 @@ export function AiComposer({
     return (
       <>
         {needStrip}
+        {queueStrip}
         {inputBox}
       </>
     )
@@ -386,6 +382,7 @@ export function AiComposer({
         />
       )}
       {needStrip}
+      {queueStrip}
       {inputBox}
       {renderInlineDisclosure && !asksAck && disclosureCfg && (
         <UniworkDisclosureShort
