@@ -152,8 +152,9 @@ function parseAnswer(raw: unknown): AskUniResult {
 }
 
 /**
- * Sent with every question. Without it the server runs the mode the person saved on the web, and
- * this app shows no proposal card and no undo: Mind could change something unseen.
+ * Sent with every question that names none. Without a mode the server runs the one the person saved
+ * on the web, and a surface without the proposal card (the editor panels, the one-body ask) would
+ * let Mind change something unseen.
  */
 export const ASKUNI_MODE = 'ask'
 

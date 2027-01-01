@@ -188,11 +188,78 @@
   transform: scaleX(-1) rotate(90deg);
 }
 
+/* the steps in order, on a rule, as the web's timeline */
 .askuni-v2-steps-list {
-  margin: 4px 0 0;
-  padding-inline-start: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  margin-block-start: 6px;
+  margin-inline-start: 6px;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--border);
+  list-style: none;
   font-size: 12.5px;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.askuni-v2-steps-list p {
+  margin: 2px 0;
+}
+
+.askuni-v2-step {
+  font-weight: 500;
+}
+
+/* a file lookup's live list */
+.askuni-v2-file-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.askuni-v2-file-steps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.askuni-v2-step-spinner {
+  inline-size: 8px;
+  block-size: 8px;
+  border: 2px solid var(--border);
+  border-block-start-color: var(--accent);
+  border-radius: 50%;
+  animation: askuni-v2-step-spin 0.8s linear infinite;
+}
+
+@keyframes askuni-v2-step-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .askuni-v2-step-spinner {
+    animation: none;
+  }
+}
+
+.askuni-v2-page {
+  margin-inline-start: 4px;
+  padding: 0 6px;
+  border-radius: var(--radius-30, 30px);
+  background: var(--surface-subtle);
+  font-size: 11px;
+  font-weight: 400;
 }
 
 /* [Sn] chip + quote card */

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import './frame.css'
-import { UniAiMark } from '@genoffice/ui'
+import { AskUniModeButton, AskUniTaintedNote, UniAiMark, writeModeState } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../locale'
 import type {
   AskUniFocusKind,
@@ -77,7 +77,6 @@ export function AskUniPanel({
   notice,
   refusedSeq = 0,
   onNoticeDone,
-  extraControl,
   userName = '',
   below,
 }: {
@@ -95,8 +94,6 @@ export function AskUniPanel({
   refusedSeq?: number
   /** something else has been asked since */
   onNoticeDone?: () => void
-  /** one more control for the box's row, before the model picker; nothing is drawn without it */
-  extraControl?: ReactNode
   /** who the opening screen greets; '' = the greeting is left out */
   userName?: string
   /** what the host puts under the box on the opening screen (the recent files) */
@@ -120,7 +117,9 @@ export function AskUniPanel({
     setRefreshKey((k) => k + 1)
   }, [])
   const onSettled = useCallback(() => setRefreshKey((k) => k + 1), [])
-  const stream = useAskUniStream({ workspaceId, onConversation, onSettled })
+  // the mode the button shows, sent with every question; without one the app sends `ask`
+  const mode = writeModeState(selection.actions)?.mode
+  const stream = useAskUniStream({ workspaceId, mode, onConversation, onSettled })
 
   // another workspace has other conversations: start clean
   const streamRef = useRef(stream)
@@ -173,6 +172,8 @@ export function AskUniPanel({
       ...(selection.effort ? { effort: selection.effort } : {}),
     })
   }
+  // a conversation that read text the asker did not write holds Auto back
+  const tainted = conversations.items.find((c) => c.id === conversationId)?.tainted === true
   /** unknown for an older conversation: its page and mentions are not stored with the messages */
   const asAsked = (question: string): AskUniComposerInput | undefined => {
     const input = conversationId ? sent.current.get(conversationId) : unnamed.current
@@ -233,6 +234,8 @@ export function AskUniPanel({
             userName={userName}
             loadMessages={loadMessages}
             stream={stream}
+            // as the web: actions off, the ceiling off or not read yet leaves the rows as history
+            actionsOn={selection.actions?.enabled === true && selection.actions.ceiling !== 'off'}
             canRegenerate={(question) => asAsked(question) !== undefined}
             onRegenerate={(question) => {
               const input = asAsked(question)
@@ -253,6 +256,7 @@ export function AskUniPanel({
             <span>{t('askUniBand')}</span>
           </p>
         ) : null}
+        <AskUniTaintedNote tainted={tainted} actions={selection.actions} lang={lang} />
         <AskUniComposer
           // a scope chip, mentions and the draft belong to one workspace: another one starts clean
           key={workspaceId}
@@ -266,7 +270,14 @@ export function AskUniPanel({
           onPendingFocusConsumed={onPendingFocusConsumed}
           onChips={setChips}
           onSend={sendFromBox}
-          extraControl={extraControl}
+          extraControl={
+            <AskUniModeButton
+              actions={selection.actions}
+              lang={lang}
+              failed={selection.modeSaveFailed}
+              onSave={selection.saveMode}
+            />
+          }
           onStop={stream.stop}
         />
       </div>

@@ -184,14 +184,6 @@ describe('askUniStream: request', () => {
       mode: 'ask',
     })
   })
-
-  // UNI-3062: the app has no proposal card, so no question may run in the mode saved on the web
-  it('sends mode ask whatever the request carries', async () => {
-    const fetch = vi.fn<FetchLike>(async () => sse([frame('done', DONE)]))
-    await run(fetch, { ...REQ, mode: 'auto' } as AskUniStreamRequest)
-    const body = JSON.parse(await new Response(fetch.mock.calls[0][1].body as Blob).text())
-    expect(body.mode).toBe('ask')
-  })
 })
 
 describe('askUniStream: events', () => {

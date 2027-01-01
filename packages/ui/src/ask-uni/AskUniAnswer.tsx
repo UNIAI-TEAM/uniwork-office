@@ -10,13 +10,18 @@ import { AskUniActions } from './AskUniActions'
 import { CitationMarker, PendingMarker, SourceChips } from './AskUniCitation'
 import { AskUniSteps } from './AskUniSteps'
 import { dropEchoedNames, PLACE_MARKER, SOURCE_IDS } from './echo'
+import { AskUniProposalCard, openTargetOf } from './proposals/AskUniProposalCard'
+import type { ProposalPatches } from './proposals/use-proposal-patches'
 import './ask-uni.css'
 
 const CITE_TOKEN = new RegExp(PLACE_MARKER + '|\\[S\\d+\\]', 'gi')
 
 /** a question or an answer; `notice` is optional so a live turn can carry what it knows so far */
 export type AskUniTurnMessage = Pick<AskUniMessage, 'id' | 'role' | 'content' | 'citations'> &
-  Partial<Pick<AskUniMessage, 'notice' | 'createdAt'>>
+  Partial<Pick<AskUniMessage, 'notice' | 'createdAt' | 'proposals' | 'steps'>> & {
+    /** stands only for its proposal card: its words are not known, so none are said of them */
+    cardOnly?: boolean
+  }
 
 const NOTICE_KEYS: Record<string, AskUniStringKey> = {
   no_sources: 'askUniNoticeNoSources',
@@ -111,7 +116,8 @@ export function AskUniTurn({
   message,
   streaming = false,
   conversationId,
-  counts,
+  thinking = '',
+  proposalState,
   onRegenerate,
   regenerateDisabled,
   feedback,
@@ -121,8 +127,10 @@ export function AskUniTurn({
   message: AskUniTurnMessage
   streaming?: boolean
   conversationId?: string | null
-  /** summed step counts, for the live turn and the one just finished */
-  counts?: Record<string, number>
+  /** the live turn's current thinking summary */
+  thinking?: string
+  /** what the thread keeps for the proposal card; left out, the answer draws none */
+  proposalState?: { patches: ProposalPatches; readOnly: boolean } | undefined
   onRegenerate?: (() => void) | undefined
   regenerateDisabled?: boolean | undefined
   feedback?: AskUniFeedbackApi | undefined
@@ -169,11 +177,14 @@ export function AskUniTurn({
   let noticeKey: AskUniStringKey | null = null
   if (notice && (!hasText || PARTIAL.has(notice))) {
     noticeKey = NOTICE_KEYS[notice] ?? 'askUniNoticeUnavailable'
-  } else if (!notice && !hasText && !streaming) {
+  } else if (!notice && !hasText && !streaming && !message.cardOnly) {
     noticeKey = 'askUniNoticeUnavailable'
   }
   const stored =
     !streaming && !!conversationId && !message.id.startsWith('pending-') && message.id !== 'live'
+  const steps = message.steps ?? []
+  // the rows show once the turn has ended; each names the stored answer it belongs to
+  const proposals = !streaming && conversationId ? (message.proposals ?? []) : []
   return (
     <li className="askuni-v2-turn is-assistant">
       <p className="askuni-v2-meta">
@@ -181,7 +192,9 @@ export function AskUniTurn({
         <span>{headed(t('askUniUni'))}</span>
       </p>
       <div className="askuni-v2-answer">
-        {counts ? <AskUniSteps counts={counts} /> : null}
+        {steps.length > 0 || (streaming && thinking) ? (
+          <AskUniSteps steps={steps} running={streaming} writing={hasText} thinking={thinking} />
+        ) : null}
         {hasText ? (
           <AnswerBody
             content={message.content}
@@ -191,7 +204,7 @@ export function AskUniTurn({
           />
         ) : null}
         {noticeKey ? <p className="askuni-v2-notice">{t(noticeKey)}</p> : null}
-        {streaming && !hasText ? (
+        {streaming && !hasText && steps.length === 0 && !thinking ? (
           <p className="askuni-v2-working">
             <span className="askuni-v2-dots" aria-hidden="true">
               <span />
@@ -235,7 +248,27 @@ export function AskUniTurn({
           </>
         ) : null}
         {openFailed ? <p className="askuni-v2-note">{t('askUniOpenFailed')}</p> : null}
-        {stored && conversationId ? (
+        {proposals.length > 0 && proposalState && conversationId ? (
+          <AskUniProposalCard
+            conversationId={conversationId}
+            messageId={proposals[0]!.messageId || message.id}
+            proposals={proposals}
+            patches={proposalState.patches}
+            api={adapter.proposals}
+            readOnly={proposalState.readOnly}
+            lang={adapter.lang}
+            onOpen={(row) => {
+              const target = openTargetOf(row)
+              if (!target || !adapter.openCitation) return
+              setOpenFailed(false)
+              adapter.openCitation(target).then(
+                (ok) => setOpenFailed(!ok),
+                () => setOpenFailed(true),
+              )
+            }}
+          />
+        ) : null}
+        {stored && conversationId && !message.cardOnly ? (
           <AskUniActions
             conversationId={conversationId}
             messageId={message.id}

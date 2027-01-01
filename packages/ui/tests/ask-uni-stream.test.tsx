@@ -2,7 +2,11 @@
 import { act, createElement as h } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AskUniStreamEvent, AskUniStreamStart } from '@genoffice/ai-provider/askuni'
+import {
+  asAskUniProposal,
+  type AskUniStreamEvent,
+  type AskUniStreamStart,
+} from '@genoffice/ai-provider/askuni'
 import {
   useAskUniStream,
   type AskUniAdapter,
@@ -65,6 +69,40 @@ describe('Ask UNI stream hook (adapter)', () => {
     host.remove()
   })
 
+  describe('the mode', () => {
+    it('asks again in the mode in force now, not the one of the first press', async () => {
+      await mount({ workspaceId: 'ws-1', mode: 'auto' })
+      await ask()
+      await mount({ workspaceId: 'ws-1', mode: 'ask' })
+      await act(async () => {
+        api.retry()
+        await Promise.resolve()
+      })
+      expect(fake.stream.mock.calls.map((c) => (c[0] as { mode?: string }).mode)).toEqual([
+        'auto',
+        'ask',
+      ])
+    })
+
+    it('keeps the rows the finished message ended with', async () => {
+      await mount()
+      await ask()
+      const applied = asAskUniProposal({
+        id: 'p1',
+        messageId: 'm1',
+        tool: 'create_task',
+        status: 'applied',
+        updatedAt: '2027-01-01T03:00:00Z',
+      })!
+      await emit({
+        type: 'done',
+        requestId: 'r1',
+        message: message({ proposals: [applied] }),
+      })
+      expect(api.state.proposals).toEqual([applied])
+    })
+  })
+
   describe('starting a turn', () => {
     it('starts idle', async () => {
       await mount()
@@ -73,7 +111,9 @@ describe('Ask UNI stream hook (adapter)', () => {
         question: '',
         conversationId: null,
         draft: '',
-        counts: {},
+        steps: [],
+        thinking: '',
+        proposals: [],
         citations: [],
         message: null,
         errorCode: null,
@@ -172,7 +212,7 @@ describe('Ask UNI stream hook (adapter)', () => {
       expect(onConversation).toHaveBeenCalledExactlyOnceWith('conv-9')
     })
 
-    it('appends deltas to the draft and a step clears it and sums the counts', async () => {
+    it('appends deltas to the draft and a step clears it and is kept in order', async () => {
       await mount()
       await ask()
       await emit(ev.delta('Let me '))
@@ -180,9 +220,9 @@ describe('Ask UNI stream hook (adapter)', () => {
       expect(api.state.draft).toBe('Let me look')
       await emit(ev.step({ task: 3, document: 1 }))
       expect(api.state.draft).toBe('')
-      expect(api.state.counts).toEqual({ task: 3, document: 1 })
+      expect(api.state.steps.map((s) => s.counts)).toEqual([{ task: 3, document: 1 }])
       await emit(ev.step({ task: 2 }))
-      expect(api.state.counts).toEqual({ task: 5, document: 1 })
+      expect(api.state.steps.map((s) => s.counts)).toEqual([{ task: 3, document: 1 }, { task: 2 }])
       await emit(ev.delta('Final'))
       expect(api.state.draft).toBe('Final')
     })
@@ -410,6 +450,17 @@ describe('Ask UNI stream hook (adapter)', () => {
       expect(fake.cancel).toHaveBeenCalledWith('r1')
       expect(api.state.status).toBe('idle')
       expect(api.state.question).toBe('')
+    })
+  })
+
+  describe('a turn cut off before it said what it did', () => {
+    it('reads the named conversation again, though no row was announced', async () => {
+      await mount()
+      await ask()
+      await emit(ev.run('r1', 'conv-9'))
+      const before = api.state.reloadTick
+      await emit({ type: 'error', requestId: 'r1', code: 'stream_ended' })
+      expect(api.state.reloadTick).toBeGreaterThan(before)
     })
   })
 })

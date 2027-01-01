@@ -5,6 +5,7 @@ import {
   ASKUNI_MAX_MENTIONS,
   ASKUNI_MENTION_KINDS,
   ASKUNI_V2_CHANNELS,
+  asAskUniWriteMode,
   type AskUniEffort,
   type AskUniErrorCode,
   type AskUniFlags,
@@ -111,6 +112,11 @@ export function parseStreamRequest(input: unknown): AskUniStreamRequest | null {
   if (r.effort !== undefined) {
     if (typeof r.effort !== 'string' || !EFFORTS.has(r.effort)) return null
     req.effort = r.effort as AskUniEffort
+  }
+  if (r.mode !== undefined) {
+    const mode = asAskUniWriteMode(r.mode)
+    if (!mode) return null
+    req.mode = mode
   }
   return req
 }

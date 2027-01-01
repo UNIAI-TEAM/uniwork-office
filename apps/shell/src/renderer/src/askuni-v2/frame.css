@@ -644,7 +644,8 @@
 /* the box sits mid-pane and the pane scrolls: its menus open downwards, or the top would cut them */
 .is-opening .askuni2-model-menu,
 .is-opening .askuni2-scope,
-.is-opening .askuni2-mention {
+.is-opening .askuni2-mention,
+.is-opening .askuni-mode-menu {
   inset-block: calc(100% + 6px) auto;
 }
 

@@ -5,7 +5,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { en } from '../src/renderer/src/i18n/askuni/en'
-import type { AskUniContext, AskUniMessage, AskUniStreamEvent } from '../src/shared/askuni-api'
+import {
+  asAskUniProposal,
+  type AskUniContext,
+  type AskUniMessage,
+  type AskUniStreamEvent,
+} from '../src/shared/askuni-api'
 import { AskUniHost } from '../src/renderer/src/AskUniHost'
 import {
   knowAskUniAccount,
@@ -168,6 +173,18 @@ describe('Ask Mind and the organization', () => {
   })
 
   describe('a conversation on screen', () => {
+    const proposal = asAskUniProposal({
+      id: 'p1',
+      messageId: 'm2',
+      tool: 'create_task',
+      level: 'l1',
+      status: 'pending',
+      updatedAt: '2026-10-22T00:00:00Z',
+      preview: {
+        target: { kind: 'task', id: '', title: 'Task of A' },
+        fields: [{ field: 'title', type: 'text', from: null, to: 'Task of A', options: [] }],
+      },
+    })!
     const stored: AskUniMessage[] = [
       { id: 'm1', role: 'user', content: 'Ask of A', citations: [], createdAt: '2026-10-22' },
       {
@@ -176,6 +193,7 @@ describe('Ask Mind and the organization', () => {
         content: 'Answer of A',
         citations: [],
         createdAt: '2026-10-22',
+        proposals: [proposal],
       },
     ]
     const ask = async (question: string) => {
@@ -188,52 +206,80 @@ describe('Ask Mind and the organization', () => {
       await flush()
     }
 
-    it('goes with its organization, and a running answer does not write into the new box', async () => {
-      let emit: (ev: AskUniStreamEvent) => void = () => {}
-      let runs = 0
-      const cancel = vi.fn(async () => ({ ok: true }))
-      let current = 'a'
-      const context = vi.fn(async () => ctxOf(current))
-      ;(window as unknown as { aiOffice: unknown }).aiOffice = {
-        askUniFlags: flags,
-        uniworkAskUni: vi.fn(),
-        uniworkAskUniContext: context,
-        askUniStream: vi.fn(async () => ({ ok: true, requestId: `r${++runs}` })),
-        askUniStreamCancel: cancel,
-        onAskUniStreamEvent: (cb: typeof emit) => ((emit = cb), () => {}),
-        askUniMessages: vi.fn(async () => ({ ok: true, messages: stored })),
-        askUniConversations: vi.fn(async () => ({ ok: true, conversations: [] })),
-        askUniCapabilities: vi.fn(async () => ({ ok: false, error: 'error' })),
-      }
-      noteAskUniAccount(status('a', 'o1'))
-      await render(h(AskUniHost, {}))
+    it.each([
+      ['organization', status('a', 'o2')],
+      ['account', status('b', 'o2')],
+    ])(
+      'goes with its %s, card and buttons too, and a running answer stays out',
+      async (_of, next) => {
+        let emit: (ev: AskUniStreamEvent) => void = () => {}
+        let runs = 0
+        const cancel = vi.fn(async () => ({ ok: true }))
+        let current = 'a'
+        const context = vi.fn(async () => ctxOf(current))
+        ;(window as unknown as { aiOffice: unknown }).aiOffice = {
+          askUniFlags: flags,
+          uniworkAskUni: vi.fn(),
+          uniworkAskUniContext: context,
+          askUniStream: vi.fn(async () => ({ ok: true, requestId: `r${++runs}` })),
+          askUniStreamCancel: cancel,
+          onAskUniStreamEvent: (cb: typeof emit) => ((emit = cb), () => {}),
+          askUniMessages: vi.fn(async () => ({ ok: true, messages: stored })),
+          askUniConversations: vi.fn(async () => ({ ok: true, conversations: [] })),
+          askUniProposalApply: vi.fn(),
+          askUniProposalReject: vi.fn(),
+          askUniProposalUndo: vi.fn(),
+          askUniProposalEdit: vi.fn(),
+          askUniProposalApplyMany: vi.fn(),
+          askUniProposalUndoMany: vi.fn(),
+          askUniCapabilities: vi.fn(async () => ({
+            ok: true,
+            enabled: true,
+            autoModel: '',
+            models: [],
+            actions: { enabled: true, ceiling: 'ask', mode: 'ask' },
+          })),
+        }
+        noteAskUniAccount(status('a', 'o1'))
+        await render(h(AskUniHost, {}))
 
-      await ask('Ask of A')
-      await act(async () =>
-        emit({ type: 'run', requestId: 'r1', conversationId: 'c-a', runId: 'run-1' }),
-      )
-      await act(async () => emit({ type: 'done', requestId: 'r1', message: stored[1]! }))
-      await flush()
-      const regenerate = () => host.querySelector(`button[aria-label="${en.askUniV2Regenerate}"]`)
-      expect(host.textContent).toContain('Answer of A')
-      expect(regenerate()).not.toBeNull()
-      await ask('More of A')
-      await act(async () =>
-        emit({ type: 'run', requestId: 'r2', conversationId: 'c-a', runId: 'run-2' }),
-      )
-      await act(async () => emit({ type: 'delta', requestId: 'r2', text: 'Still about A' }))
+        await ask('Ask of A')
+        await act(async () =>
+          emit({ type: 'run', requestId: 'r1', conversationId: 'c-a', runId: 'run-1' }),
+        )
+        await act(async () => emit({ type: 'done', requestId: 'r1', message: stored[1]! }))
+        await flush()
+        const regenerate = () => host.querySelector(`button[aria-label="${en.askUniV2Regenerate}"]`)
+        const apply = () =>
+          [...host.querySelectorAll('button')].find((b) => b.textContent === 'Apply')
+        expect(host.textContent).toContain('Answer of A')
+        expect(regenerate()).not.toBeNull()
+        expect(apply()).toBeDefined()
+        expect(host.textContent).toContain('Task of A')
+        await ask('More of A')
+        await act(async () =>
+          emit({ type: 'run', requestId: 'r2', conversationId: 'c-a', runId: 'run-2' }),
+        )
+        await act(async () => emit({ type: 'delta', requestId: 'r2', text: 'Still about A' }))
 
-      current = 'b'
-      await push(status('a', 'o2'))
+        current = 'b'
+        await push(next)
 
-      expect(host.textContent).not.toContain('Answer of A')
-      expect(host.textContent).not.toContain('Still about A')
-      expect(regenerate()).toBeNull()
-      expect(context).toHaveBeenCalledTimes(2)
-      expect(cancel).toHaveBeenCalledWith({ requestId: 'r2' })
-      await act(async () => emit({ type: 'delta', requestId: 'r2', text: ' and more of A' }))
-      expect(host.textContent).not.toContain('more of A')
-    })
+        expect(host.textContent).not.toContain('Answer of A')
+        expect(host.textContent).not.toContain('Still about A')
+        expect(regenerate()).toBeNull()
+        expect(apply()).toBeUndefined()
+        expect(host.textContent).not.toContain('Task of A')
+        expect(context).toHaveBeenCalledTimes(2)
+        expect(cancel).toHaveBeenCalledWith({ requestId: 'r2' })
+        await act(async () => emit({ type: 'delta', requestId: 'r2', text: ' and more of A' }))
+        // nor does a late card of the old turn
+        await act(async () => emit({ type: 'proposal', requestId: 'r2', proposals: [proposal] }))
+        expect(host.textContent).not.toContain('more of A')
+        expect(host.textContent).not.toContain('Task of A')
+        expect(apply()).toBeUndefined()
+      },
+    )
   })
 
   describe('the flag of another organization', () => {

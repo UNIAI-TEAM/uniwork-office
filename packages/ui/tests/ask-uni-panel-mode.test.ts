@@ -308,6 +308,43 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
       expect(toggle()?.getAttribute('aria-pressed')).toBe('true')
     })
 
+    it('proposed changes are decided on the web: it says so, with no button and no mode', async () => {
+      const { bridge, emit } = streamingBridge()
+      const proposal = {
+        id: 'p1',
+        messageId: 'a1',
+        tool: 'create_task',
+        level: 'l1',
+        status: 'pending',
+        updatedAt: '2026-10-22T00:00:00Z',
+        preview: { target: { kind: 'task', id: '', title: 'Follow up' }, fields: [] },
+      }
+      const answer = { id: 'a1', role: 'assistant', content: 'Here.', citations: [] }
+      bridge.askUniDocMessages = vi.fn(async () => ({
+        ok: true as const,
+        messages: [
+          { id: 'u1', role: 'user', content: 'Make a task', citations: [] },
+          { ...answer, proposals: [proposal] },
+        ],
+      })) as never
+      await mount()
+      await click(toggle())
+      await ask('Make a task')
+      await act(async () => {
+        emit({ type: 'run', requestId: 'r1', conversationId: 'c1', runId: 'x' })
+        emit({ type: 'done', requestId: 'r1', message: { ...answer, proposals: [proposal] } })
+      })
+      await act(async () => {
+        for (let i = 0; i < 5; i++) await Promise.resolve()
+      })
+      const where = host.querySelector('.askuni-p-elsewhere')
+      expect(where?.textContent).toContain('Open UniWork on the web')
+      expect(host.querySelector('[class*="askuni-p-"] button')).toBeNull()
+      expect(host.querySelector('.askuni-mode')).toBeNull()
+      const sent = (bridge.askUniDocStream.mock.calls[0] as unknown[])[0]
+      expect(sent).not.toHaveProperty('mode')
+    })
+
     it('drops the conversation and the typed words when another account signs in', async () => {
       const heard = new Set<(status: unknown) => void>()
       const win = window as unknown as { uniworkCloudStatus?: unknown }

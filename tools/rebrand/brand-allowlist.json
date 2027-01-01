@@ -2,6 +2,12 @@
   "_doc": "Exemptions for tools/rebrand/brand-scan.mjs. Every entry needs path (glob), kind and reason. kind=permanent: the upstream name is legitimately there (attribution, vendored text, code identifiers). kind=debt: a real remaining brand string that is fixed by a known follow-up; the scan warns when a debt entry stops matching so it gets deleted. pattern (optional) is a regex tested against the raw source line. Code identifiers (@genoffice/*, GENOFFICE_* env vars, genofficeAuthPath-style names, font aliases, the lowercase `genoffice` CLI command) are masked in table.mjs and need no entry. Out of scope by construction, not scanned at all: LICENSE*, NOTICE, ee/, docs/, README*/CONTRIBUTING/PRIVACY except packages/cli/README.md (npm-published, scanned), tests, e2e, fixtures, .github.",
   "entries": [
     {
+      "path": "packages/ui/src/ask-uni-proposal-strings/*.ts",
+      "pattern": "add_task_link",
+      "kind": "permanent",
+      "reason": "UNI-3062: the web's names of Mind's add_task_link tool and its field. A UniWork task's GitHub link is a product feature the person approves on the card, not a link to any repository of ours or upstream's."
+    },
+    {
       "path": "**",
       "pattern": "genspark-ai/genoffice#\\d+",
       "kind": "permanent",
