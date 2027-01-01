@@ -13,6 +13,7 @@ import { planStrayTab } from '../text-layout/stray-tab-stop'
 import { inlineSegments, type InlineRun, type InlineSegments } from '../text-layout/inline-segments'
 import { MultiSelect } from './multi-select'
 import { CrossCellDrag } from './cross-cell-drag'
+import { PendingSelection } from './pending-selection'
 import { Editor, Extension, Node } from '@tiptap/core'
 import { SHAPE_INLINE_WRAP } from './floating-z-order'
 import { selectBoxAt, selectedBoxPlugin } from './selected-box'
@@ -8207,6 +8208,7 @@ export const TextboxListRenumber = Extension.create({
 /** shared with the main editor: same mark names, so ribbon commands route 1:1 */
 export const textboxSubExtensions = [
   Node.create({ name: 'doc', topNode: true, content: 'block+' }),
+  PendingSelection,
   DocText,
   DocHardBreak,
   TextboxParagraph,
@@ -8296,6 +8298,7 @@ export const AutoLinkOnDelimiter = Extension.create({
 })
 
 export const editorExtensions = [
+  PendingSelection,
   StreamingTailGuardExtension,
   PermRegionsExtension,
   Node.create({
