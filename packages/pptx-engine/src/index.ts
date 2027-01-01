@@ -9,7 +9,7 @@ import { stripRedactExt, syncRedactExt } from './redaction-xml'
 import { MARKUP_TAG } from './scan'
 import JSZip from 'jszip'
 import { PackageArchive, relsPathFor, resolveTarget, type Relationship } from './zip'
-import { eaScriptOfLang, parseClrMap, parseTheme, themeWithOverride, type Theme } from './theme'
+import { parseClrMap, parseTheme, themeWithOverride, type Theme } from './theme'
 import {
   ownDiagramShapes,
   resolveDiagramColor,
@@ -17,12 +17,9 @@ import {
   parseDecorations,
   parseBackground,
   sliceGroupChildren,
-  sliceGroupChildXmls,
   unheldGroupBlocks,
   isMathChoiceBlock,
-  isMemberBlock,
   isObjectBlock,
-  CJK_RE,
   type ParseContext,
 } from './parse'
 import { parsePlaceholderMap, parseMasterTextStyles, presentationTextDefaults } from './placeholder'
@@ -111,12 +108,7 @@ import { stripStaleEmbeddedFonts } from './embedded-fonts'
 import { pruneDanglingContentTypeOverrides } from './resource-cleanup'
 import { placeConnectorsGluedTo, unglueConnectorsFrom } from './connector-follow'
 import { patchObjectBlock } from './member-block'
-import {
-  canGroupElement,
-  ensureCreationId,
-  matchesElementRef,
-  resolveElementRefs,
-} from './identity'
+import { ensureCreationId, resolveElementRefs } from './identity'
 import { isMasterPartPath, listMasterParts, parseMasterPart, partTheme } from './master-edit'
 import type {
   EmuRect,
@@ -172,7 +164,7 @@ import {
   scatterSubKind,
 } from './chart-subkind'
 import { bubbleSizeHeaderRefs, workbookCellTexts } from './chart-workbook-read'
-import { buildChartexPartXml, CHARTEX_REL_TYPE } from './chartex-build'
+import { buildChartexPartXml } from './chartex-build'
 import { parseLayoutPlaceholders, placeholderSpXml, prepareInsertSlideWithLayout } from './layout'
 import {
   chooseLayout,
@@ -194,8 +186,7 @@ import {
   removePartWithOwnedResources,
 } from './resource-cleanup'
 import { foreignPictureSlots } from './dgm-foreign-pres'
-import { cloneDiagramPart, cloneSlideDiagramParts, diagramPaths, relTarget } from './dgm-write'
-import { appendRelationship } from './part-registry'
+import { cloneDiagramPart, cloneSlideDiagramParts, diagramPaths } from './dgm-write'
 import {
   DGM_LAYOUT_VERSION,
   dgmDrawingRelId,
@@ -418,7 +409,15 @@ export {
   type PictureRecolor,
   type PictureXmlPatch,
 } from './picture-format'
-export { applyThemeToArchive, patchThemeXml, remapDeckColors, type ThemeSpec } from './theme-apply'
+export {
+  applyThemeToArchive,
+  buildColorMap,
+  collectExplicitColors,
+  patchThemeXml,
+  recolorXml,
+  remapDeckColors,
+  type ThemeSpec,
+} from './theme-apply'
 export { escapeXmlText, escapeXmlAttr } from './xml-utils'
 export {
   custGeomXml,
