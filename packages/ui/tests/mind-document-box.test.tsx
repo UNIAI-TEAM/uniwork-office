@@ -339,6 +339,62 @@ describe('mind document box', () => {
     expect(box.used).toEqual([])
   })
 
+  it('keeps the draft of an unsent new chat out of the chat a retry opens', async () => {
+    const skills = skillApi({ cu: 'Mẫu cũ', moi: 'Mẫu mới' })
+    const box = editorBox()
+    const { host } = fakeHost(BOUND)
+    panel = await mountPanel({ host, editor: editor(), skills, box })
+    await panel.type('nháp của cuộc đầu')
+    await choose('cu')
+    await panel.press(vt('newChat'))
+    await panel.type('nháp của cuộc mới')
+    await choose('moi')
+    box.held.now = 'Vùng mới'
+    const refuse = gate()
+    host.take.mockImplementationOnce(async () => {
+      await refuse.promise
+      throw new TypeError('fetch failed')
+    })
+    await panel.press(vt('recent'))
+    await panel.press('Việc tuần này')
+    refuse.open()
+    await panel.settle()
+    await panel.press(vt('retry'))
+
+    expect(panel.box()!.value).toBe('nháp của cuộc đầu')
+    expect(box.held.now).toBe('Vùng A')
+    const chips = [...panel.el.querySelectorAll('.ai-skill-chip')].map((c) => c.textContent)
+    expect(chips).toEqual([expect.stringContaining('cu')])
+  })
+
+  it('keeps the draft of a document with no chat out of the chat a retry opens', async () => {
+    const box = editorBox()
+    const { host, view } = fakeHost()
+    panel = await mountPanel({ host, editor: editor(), box })
+    await panel.type('nháp chưa gửi')
+    host.take.mockRejectedValueOnce(new TypeError('fetch failed'))
+    await panel.press(vt('recent'))
+    await panel.press('Việc tuần này')
+    view.conversation = BOUND.conversation
+    view.messages = BOUND.messages
+    await panel.press(vt('retry'))
+
+    expect(panel.box()!.value).toBe('')
+    expect(box.held.now).toBeNull()
+  })
+
+  it('keeps what the editor had in the box when the first opening took two tries', async () => {
+    const box = editorBox()
+    const { host } = fakeHost(BOUND)
+    host.open.mockRejectedValueOnce(new TypeError('fetch failed'))
+    panel = await mountPanel({ host, editor: editor(), box })
+    await panel.press(vt('retry'))
+
+    expect(panel.box()).not.toBeNull()
+    expect(box.held.now).toBe('Vùng A')
+    expect(box.back).toEqual([])
+  })
+
   it('reads again the skills of a message that never went out', async () => {
     const skills = skillApi({ mau: 'Viết theo mẫu' })
     const read = prepareQuestion(

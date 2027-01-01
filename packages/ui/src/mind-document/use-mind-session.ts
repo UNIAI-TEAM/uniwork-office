@@ -171,8 +171,14 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const [value, setValue] = useState('')
   /** a chat picked or brought back is not here yet */
   const [switching, setSwitching] = useState(false)
-  /** the words typed and what stood in the box for each chat left, by conversation */
+  /**
+   * The words typed and what stood in the box for each chat left, by conversation; '' is the new
+   * chat nothing was sent in, which is a chat as any other. What stands in the box now belongs to
+   * the chat on screen.
+   */
   const drafts = useRef(new Map<string, Draft>())
+  /** a first chat was shown: until then what stands in the box is for the one that comes */
+  const adopted = useRef(false)
   const valueRef = useRef(value)
   valueRef.current = value
   /** counts the chats this panel has turned to: what was asked for an earlier one is void */
@@ -367,8 +373,10 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const swapRef = useRef(showDraft)
   swapRef.current = showDraft
   const swapDraft = useCallback((to: string | null) => {
+    const first = !adopted.current
+    adopted.current = true
     const from = mindRef.current.conversationId
-    if (from !== to) swapRef.current(from, drafts.current.get(to ?? ''))
+    if (!first && from !== to) swapRef.current(from, drafts.current.get(to ?? ''))
   }, [])
 
   useEffect(() => {
@@ -386,8 +394,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       show(view)
       setOpenedAfter(view.conversation ? (view.messages.at(-1)?.id ?? null) : null)
       const id = view.conversation?.id ?? null
-      // the first opening leaves no chat: what the editor has in the box already stays there
-      if (mindRef.current.conversationId !== null) swapDraft(id)
+      swapDraft(id)
       mindRef.current.adopt(id)
       const live = view.liveTurn
       // a turn still running is followed to its end first
