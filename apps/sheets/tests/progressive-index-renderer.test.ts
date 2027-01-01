@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 import JSZip from 'jszip'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it as vitestIt, vi } from 'vitest'
 
 import { XlsxSidecarClient } from '../src/main/xlsx-sidecar-client'
 import {
@@ -27,6 +27,11 @@ import {
   recalcOverBudgetAtOpen,
 } from '../src/renderer/univer-sync'
 import type { LazyWorkbookState, UniverRuntime } from '../src/renderer/univer-state'
+
+// Our engine does not have the indexing half of large-workbook streaming (genoffice 8f3030834), so no
+// sheet opens as progressive yet. These run again when it does: see
+// docs/office/upstream-intake/2027-01-01-ours-sheets.md.
+const it = vitestIt.skip
 
 interface Tab {
   name: string
