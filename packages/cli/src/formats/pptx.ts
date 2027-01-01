@@ -11,11 +11,13 @@ import {
   listSlideLayouts,
   openPptx,
   savePptx,
+  type Fill,
   type LinkTarget,
   type OpenedPptx,
   type Paragraph,
   type Slide,
   type SlideElement,
+  type Stroke,
 } from '@genoffice/pptx-engine'
 import {
   elementDurableId,
@@ -29,9 +31,11 @@ import {
 import { CliError, EXIT } from '../result'
 import { clipText } from '../preview'
 import { fromEmu, type ReadUnit } from '../length-units'
+import { imageSize } from './image-size'
 import { chartData, type ChartData } from './chart-data'
 
 const EMU_PER_INCH = 914400
+const EMU_PER_POINT = 12700
 /** Image/media ops that take bytes, with the (possibly nested) field each one reads. A local file path there is read for the caller. */
 const BYTES_FIELDS: Record<string, string[]> = {
   addPicture: ['bytes'],
@@ -150,6 +154,21 @@ export interface EffectiveStyle {
   src: Record<string, string>
 }
 
+/** The source file of a picture: its path inside the deck and its own pixel size. */
+export interface PictureSource {
+  file: string
+  width?: number
+  height?: number
+  /** where `slides read --pictures <dir>` saved the file */
+  path?: string
+}
+
+export type FillSummary =
+  | { type: 'solid'; color: string }
+  | { type: 'gradient'; colors: string[] }
+  | { type: 'pattern'; color: string; background: string }
+  | ({ type: 'image' } & PictureSource)
+
 export interface ElementSummary {
   id: string | null
   type: string
@@ -157,6 +176,14 @@ export interface ElementSummary {
   name?: string
   placeholder?: string
   box: { x: number; y: number; cx: number; cy: number; unit?: ReadUnit }
+  /** preset geometry of a shape: rect, ellipse, roundRect, line ... */
+  shape?: string
+  fill?: FillSummary
+  line?: { color?: string; widthPt: number }
+  /** a picture's source file, with the fraction the frame crops from each edge */
+  picture?: PictureSource & { crop?: { l: number; t: number; r: number; b: number } }
+  /** `--full`: a table's text by row and column; a cell covered by a merge is "" */
+  cells?: string[][]
   text?: string
   /** the text was clipped to the preview length; `--full` or `--max-chars` returns the rest */
   truncated?: true
@@ -182,6 +209,7 @@ export const PREVIEW_CHARS = 300
 export interface SlideSummary {
   index: number
   id: string
+  background?: FillSummary
   elements: ElementSummary[]
   /** the page timeline in play order; absent when the slide has no animations */
   animations?: AnimationEntry[]
@@ -315,10 +343,14 @@ function summarizeSlide(
   maxChars: number,
 ): SlideSummary {
   const links = new Map(getSlideLinks(opened, index).map((l) => [l.elementId, l.target]))
+  const background = fillSummary(opened, slide.background)
   const out: SlideSummary = {
     index,
     id: slideDurableId(slide),
-    elements: slide.elements.map((el) => summarizeElement(el, full, maxChars, links)),
+    ...(background ? { background } : {}),
+    elements: slide.elements.map((el) =>
+      summarizeElement(opened, el, full, maxChars, links, background),
+    ),
   }
   const animations = listSlideAnimations(slide)
   if (animations.length) out.animations = animations
@@ -331,11 +363,42 @@ function summarizeSlide(
   return out
 }
 
+function pictureSource(opened: OpenedPptx, file: string): PictureSource {
+  const bytes = opened.archive.readBytes(file)
+  const size = bytes && imageSize(bytes)
+  return { file, ...(size ? { width: size.width, height: size.height } : {}) }
+}
+
+function fillSummary(opened: OpenedPptx, fill: Fill | undefined): FillSummary | undefined {
+  switch (fill?.type) {
+    case 'solid':
+      return { type: 'solid', color: fill.color }
+    case 'gradient':
+      return { type: 'gradient', colors: fill.stops.map((s) => s.color) }
+    case 'pattern':
+      return { type: 'pattern', color: fill.fg, background: fill.bg }
+    case 'image':
+      return { type: 'image', ...pictureSource(opened, fill.mediaRef) }
+    default:
+      return undefined
+  }
+}
+
+function lineSummary(stroke: Stroke | undefined): ElementSummary['line'] {
+  if (!stroke || stroke.fill.type === 'none') return undefined
+  return {
+    ...(stroke.fill.type === 'solid' ? { color: stroke.fill.color } : {}),
+    widthPt: round(stroke.width / EMU_PER_POINT),
+  }
+}
+
 function summarizeElement(
+  opened: OpenedPptx,
   el: SlideElement,
   full: boolean,
   maxChars: number,
   links: Map<string, LinkTarget>,
+  pageFill: FillSummary | undefined,
 ): ElementSummary {
   const { offset } = el.transform
   const out: ElementSummary = {
@@ -355,8 +418,20 @@ function summarizeElement(
       if (truncated) out.truncated = true
       const effective = effectiveStyle(el.text?.paragraphs ?? [])
       if (effective) out.effective = effective
+      if (el.type === 'shape' && el.presetGeometry) out.shape = el.presetGeometry
+      // as the renderer paints it: the page background wins over a style fill kept as a fallback
+      const fill = (el.useBgFill && pageFill) || fillSummary(opened, el.fill)
+      if (fill) out.fill = { ...fill }
+      const line = lineSummary(el.stroke)
+      if (line) out.line = line
       break
     }
+    case 'picture':
+      out.picture = {
+        ...pictureSource(opened, el.mediaRef),
+        ...(el.srcRect ? { crop: el.srcRect } : {}),
+      }
+      break
     case 'table': {
       out.rows = el.rows.length
       out.cols = el.colWidths.length
@@ -370,17 +445,15 @@ function summarizeElement(
         }
       }
       let clipped = !full && el.rows.length > 3
-      out.text = (full ? el.rows : el.rows.slice(0, 3))
-        .map((r) =>
-          r
-            .map((c) => {
-              const cell = clipText(paragraphsText(c.text?.paragraphs ?? []), maxChars)
-              clipped ||= cell.truncated
-              return cell.text
-            })
-            .join(' | '),
-        )
-        .join('\n')
+      const cells = (full ? el.rows : el.rows.slice(0, 3)).map((r) =>
+        r.map((c) => {
+          const cell = clipText(paragraphsText(c.text?.paragraphs ?? []), maxChars)
+          clipped ||= cell.truncated
+          return cell.text
+        }),
+      )
+      out.text = cells.map((r) => r.join(' | ')).join('\n')
+      if (full) out.cells = cells
       if (clipped) out.truncated = true
       break
     }
@@ -388,7 +461,9 @@ function summarizeElement(
       out.chart = chartData(el.chart, full)
       break
     case 'group':
-      out.children = el.children.map((child) => summarizeElement(child, full, maxChars, links))
+      out.children = el.children.map((child) =>
+        summarizeElement(opened, child, full, maxChars, links, pageFill),
+      )
       break
     case 'passthrough':
       out.kind = el.kind
