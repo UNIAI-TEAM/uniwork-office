@@ -50,4 +50,8 @@ export const en = {
   waitingYou: 'Mind is waiting for your approval.',
   otherTurn: 'Mind is still answering another request on this file.',
   stopOther: 'Stop it',
+  attach: 'Attach a file',
+  skillsTooLong: 'The attached skills are too long. Remove one and send again.',
+  skillMissing: 'The skill {names} is no longer installed.',
+  skillUnreadable: 'The attached skills could not be read. Try again.',
 } satisfies Record<keyof typeof zh, string>

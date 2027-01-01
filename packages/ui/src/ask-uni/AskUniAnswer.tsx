@@ -2,6 +2,7 @@ import { useId, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { AskUniCitation, AskUniMessage } from '@genoffice/ai-provider/askuni'
 import { Markdown, type MarkdownInlineToken } from '../Markdown'
+import { AiFileChips, AiSkillChips } from '../AiSkillsMenu'
 import '../markdown.css'
 import type { AskUniStringKey } from '../strings-ask-uni'
 import { UniAiMark } from '../UniAiMark'
@@ -18,7 +19,9 @@ const CITE_TOKEN = new RegExp(PLACE_MARKER + '|\\[S\\d+\\]', 'gi')
 
 /** a question or an answer; `notice` is optional so a live turn can carry what it knows so far */
 export type AskUniTurnMessage = Pick<AskUniMessage, 'id' | 'role' | 'content' | 'citations'> &
-  Partial<Pick<AskUniMessage, 'notice' | 'createdAt' | 'proposals' | 'steps'>> & {
+  Partial<
+    Pick<AskUniMessage, 'notice' | 'createdAt' | 'proposals' | 'steps' | 'skillNames' | 'fileNames'>
+  > & {
     /** stands only for its proposal card: its words are not known, so none are said of them */
     cardOnly?: boolean
   }
@@ -157,6 +160,8 @@ export function AskUniTurn({
       <li className="askuni-v2-turn is-user">
         <p className="askuni-v2-meta">{headed(userName || t('askUniYou'))}</p>
         <p className="askuni-v2-question">{message.content}</p>
+        <AiFileChips lang={adapter.lang} names={message.fileNames ?? []} />
+        <AiSkillChips lang={adapter.lang} names={message.skillNames ?? []} />
       </li>
     )
   }

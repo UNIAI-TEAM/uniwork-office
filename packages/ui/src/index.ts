@@ -19,7 +19,7 @@ export {
 } from './use-handed-question'
 export { useImageGenerationOffered } from './use-image-generation-offered'
 export { AiComposer } from './AiComposer'
-export { MindBox, MindPlusGlyph, MindSend } from './mind-box/MindBox'
+export { MindBox, MindPlusGlyph, MindSend, MindTrackGlyph } from './mind-box/MindBox'
 export { MindRibbonButton, type MindRibbonButtonProps } from './mind-ribbon/MindRibbonButton'
 export { SelectionAskPopover, type SelectionAskProps } from './SelectionAskPopover'
 export {

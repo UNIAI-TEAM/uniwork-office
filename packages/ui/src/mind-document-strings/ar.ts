@@ -50,4 +50,8 @@ export const ar = {
   waitingYou: 'ينتظر Mind موافقتك.',
   otherTurn: 'لا يزال Mind يجيب عن طلب آخر بشأن هذا الملف.',
   stopOther: 'أوقفه',
+  attach: 'إرفاق ملف',
+  skillsTooLong: 'المهارات المرفقة طويلة جدًا. أزل واحدة ثم أرسل مجددًا.',
+  skillMissing: 'المهارة {names} لم تعد مثبّتة.',
+  skillUnreadable: 'تعذّرت قراءة المهارات المرفقة. حاول مجددًا.',
 } satisfies Record<keyof typeof zh, string>

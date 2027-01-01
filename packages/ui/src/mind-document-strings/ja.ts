@@ -50,4 +50,8 @@ export const ja = {
   waitingYou: 'Mind が承認を待っています。',
   otherTurn: 'Mind はこのファイルの別の依頼に回答中です。',
   stopOther: '停止する',
+  attach: 'ファイルを添付',
+  skillsTooLong: '添付したスキルが長すぎます。1 つ外してから送信してください。',
+  skillMissing: 'スキル {names} はインストールされていません。',
+  skillUnreadable: '添付したスキルを読み込めませんでした。もう一度お試しください。',
 } satisfies Record<keyof typeof zh, string>

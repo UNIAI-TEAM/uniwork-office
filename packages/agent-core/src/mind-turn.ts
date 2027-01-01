@@ -24,6 +24,7 @@ import {
   MIND_QUESTION_MAX_RUNES,
   clipToBytes,
   type MindMessage,
+  type MindSkill,
   type MindTurnStartRequest,
   type MindTurnStarted,
   type MindUsage,
@@ -60,6 +61,20 @@ export interface MindSendOptions {
   requestKey?: string
   /** the person started a new conversation: this is its first question */
   fresh?: boolean
+  /**
+   * Called before the question is asked, with its key: what goes with it besides its words is
+   * read. Nothing is asked if the run ends meanwhile.
+   */
+  prepare?(requestKey: string): MindPrepared | void | Promise<MindPrepared | void>
+}
+
+export interface MindPrepared {
+  skills?: MindSkill[]
+  fileNames?: string[]
+  /** called only for a question that goes on, right before its context is read */
+  commit?(): void
+  /** called right before the first try to start: until then nothing of it can reach the server */
+  asked?(): void
 }
 
 const BEAT_MS = 20_000
@@ -72,6 +87,8 @@ interface Run {
   turnId?: string
   /** its start, once sent; absent for a joined turn */
   start?: MindStart
+  /** what goes with the question is still being read: nothing of it has reached the server */
+  preparing?: boolean
   /** the server waits for this panel's results */
   parked: boolean
   mutated: boolean
@@ -136,7 +153,9 @@ export class MindTurn<TSnapshot = unknown> {
    */
   stop(): Promise<boolean> {
     const run = this.run
-    if (!run) {
+    // a question still being prepared has nothing to stop on the server, and is not waited for
+    if (!run || run.preparing) {
+      if (run) this.cut(run)
       if (this.stopping) return this.stopping
       // a turn no stop has reached yet is asked again
       if (this.open) return this.hear(this.stopOnServer(this.open.turnId))
@@ -260,7 +279,26 @@ export class MindTurn<TSnapshot = unknown> {
     options: MindSendOptions,
   ): Promise<void> {
     const { routes, events } = this.options
-    const request = this.startRequest(question, pending, options)
+    const requestKey = options.requestKey ?? this.newKey()
+    let prepared: MindPrepared | void = undefined
+    if (options.prepare) {
+      const held = this.claim
+      run.preparing = true
+      prepared = await options.prepare(requestKey)
+      run.preparing = false
+      // stopped, or the panel let go of the chat, before anything was asked
+      if (run.abort.signal.aborted || held !== this.claim) {
+        run.stopHeard?.(true)
+        this.cut(run)
+        return
+      }
+      prepared?.commit?.()
+    }
+    const request = this.startRequest(question, pending, { ...options, requestKey })
+    if (prepared?.skills && prepared.skills.length > 0) request.skills = prepared.skills
+    if (prepared?.fileNames && prepared.fileNames.length > 0) {
+      request.file_names = prepared.fileNames
+    }
     if (options.fresh) {
       // the new conversation has no place yet, and the old one's is not its own
       this.release()
@@ -286,6 +324,7 @@ export class MindTurn<TSnapshot = unknown> {
     // A start on its way is never cut short: its answer names the turn to stop. One that got no
     // answer is not sent again once left, as no route finds its turn without opening one.
     let lost = false
+    prepared?.asked?.()
     const start = this.ledger.asking(request.request_key)
     run.start = start
     const started = await this.persist(

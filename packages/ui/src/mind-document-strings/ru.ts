@@ -50,4 +50,8 @@ export const ru = {
   waitingYou: 'Mind ждёт вашего согласия.',
   otherTurn: 'Mind ещё отвечает на другой запрос по этому файлу.',
   stopOther: 'Остановить',
+  attach: 'Прикрепить файл',
+  skillsTooLong: 'Прикреплённые навыки слишком длинные. Уберите один и отправьте снова.',
+  skillMissing: 'Навык {names} больше не установлен.',
+  skillUnreadable: 'Не удалось прочитать прикреплённые навыки. Повторите попытку.',
 } satisfies Record<keyof typeof zh, string>

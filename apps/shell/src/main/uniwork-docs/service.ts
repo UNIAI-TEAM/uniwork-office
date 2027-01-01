@@ -40,6 +40,8 @@ import type {
   UniworkResult,
   UniworkSourceDownloadInput,
   UniworkSourceListPage,
+  UniworkOtherPage,
+  UniworkOtherQuery,
   UniworkSourceListQuery,
   UniworkSearchPage,
   UniworkSearchQuery,
@@ -503,6 +505,8 @@ export interface UniworkDocsServiceDeps {
    * a capability); the production wiring passes the runtime's cache.
    */
   capability?: { get(orgId: string, options?: { force?: boolean }): Promise<QueueCapabilityRead> }
+  /** bring the person to Home, where the lock panel of a refused open is */
+  showOpenRefused?(): void
   /** a working copy refused by the newer-store guard (S11 lock panel) */
   pushLock?(lock: UniworkDocLock): void
   /**
@@ -7260,6 +7264,62 @@ export class UniworkDocsService {
     })
   }
 
+  /** the search of "Từ workspace khác" in flight */
+  private otherSearch: AbortController | null = null
+
+  /** a newer search ends the older request; its answer would be dropped anyway */
+  private nextOtherSearch(): AbortSignal {
+    this.otherSearch?.abort()
+    this.otherSearch = new AbortController()
+    return this.otherSearch.signal
+  }
+
+  /**
+   * UNI-3045: "Từ workspace khác". A document row gets its avatars as the shared list does (no
+   * member list to name anyone from: the row is of another workspace).
+   */
+  listOtherWorkspaces(q: UniworkOtherQuery): Promise<UniworkResult<UniworkOtherPage>> {
+    return result(async () => {
+      if (!q || typeof q.workspaceId !== 'string' || !q.workspaceId) {
+        throw new UniworkDocError('not_found')
+      }
+      const session = this.captureActionSession()
+      const types = normalizeTypePicks(q.types)
+      const signal = typeof q.q === 'string' && q.q ? this.nextOtherSearch() : undefined
+      // the list without words ends the search too; the strip, which asks for its few, does not
+      if (!signal && q.limit === undefined) this.otherSearch?.abort()
+      const query: UniworkOtherQuery = {
+        workspaceId: q.workspaceId,
+        ...(typeof q.source === 'string' ? { source: q.source } : {}),
+        ...(types.length > 0 ? { types } : {}),
+        ...(typeof q.q === 'string' ? { q: q.q } : {}),
+        ...(typeof q.cursor === 'string' ? { cursor: q.cursor } : {}),
+        ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
+      }
+      const page = await this.api().listOtherWorkspaces(query, signal)
+      // the rows are the person's who asked
+      if (!this.sessionLive(session)) throw new UniworkDocError('not_signed_in')
+      const documents = page.items.flatMap((item) =>
+        item.kind === 'document' ? [item.document] : [],
+      )
+      const rows = this.enrichSharedRows(
+        documents,
+        documents.map((row) => row.workspaceId),
+        session,
+        !isLoadMoreCursor(q.cursor),
+      )
+      const byId = new Map(rows.map((row) => [row.id, row]))
+      return {
+        ...page,
+        items: page.items.map((item) =>
+          item.kind === 'document'
+            ? { ...item, document: byId.get(item.document.id) ?? item.document }
+            : item,
+        ),
+      }
+    })
+  }
+
   /**
    * UNI-1961: the updater and the shelver by name. An id the member list does
    * not hold is a former member; with no member list at all nothing is
@@ -10031,7 +10091,9 @@ export class UniworkDocsService {
       this.store.dirFor(identity.deploymentId, identity.accountId, documentId),
     ]
     for (const dir of dirs) {
-      if (await this.refuseLockedDir(dir)) throw new UniworkDocError('engine_incompatible')
+      if (!(await this.refuseLockedDir(dir))) continue
+      this.openRefused()
+      throw new UniworkDocError('engine_incompatible')
     }
     let detail: DocumentDetail
     try {
@@ -10049,7 +10111,10 @@ export class UniworkDocsService {
           (await this.deps.openOfflineCopy?.(documentId).catch(() => null as OfflineCopyOpen)) ??
           null
         if (copy?.kind === 'opened') return { path: copy.path, title: copy.title }
-        if (copy?.kind === 'locked') this.recordOfflineLock(copy)
+        if (copy?.kind === 'locked') {
+          this.recordOfflineLock(copy)
+          this.openRefused()
+        }
       }
       throw error
     }
@@ -10289,7 +10354,17 @@ export class UniworkDocsService {
 
   /** nothing opens for a path whose folder declares a newer store (never a wrong "unsupported") */
   private refuseOpen(path: string): void {
-    if (this.refuseLockedPath(path)) throw new UniworkDocError('engine_incompatible')
+    if (!this.refuseLockedPath(path)) return
+    this.openRefused()
+    throw new UniworkDocError('engine_incompatible')
+  }
+
+  /**
+   * An open the person asked for was refused with an S11 lock. The panel that says why is on
+   * Home, so the shell goes there; a refusal nobody asked to open (a look, a poll) does not.
+   */
+  openRefused(): void {
+    this.deps.showOpenRefused?.()
   }
 
   private focusOpen(path: string, title: string): { path: string; title: string } {

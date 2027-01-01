@@ -1,5 +1,5 @@
 import { app, type IpcMain } from 'electron'
-import { readSkillBody, usableSkills } from './imported-skills'
+import { installedSkillBody, usableSkills } from './imported-skills'
 
 /**
  * The AI panel's door to the skills a user installed.
@@ -41,9 +41,8 @@ export function registerUserSkillsIpc(ipc: Pick<IpcMain, 'handle'>): void {
     if (typeof name !== 'string' || name.trim() === '') {
       throw new Error('a skill name is required')
     }
-    const skills = await usableSkills(app.getPath('userData'))
-    const skill = skills.find((s) => s.name === name)
-    if (!skill) throw new Error(`no installed skill named "${name}"`)
-    return clip(readSkillBody(skill.path))
+    const body = await installedSkillBody(name, app.getPath('userData'))
+    if (body === null) throw new Error(`no installed skill named "${name}"`)
+    return clip(body)
   })
 }

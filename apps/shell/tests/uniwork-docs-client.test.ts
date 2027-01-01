@@ -1331,6 +1331,25 @@ describe('document sources (UNI-1961)', () => {
     expect(page.items[0]!.documentId).toBe('doc_9')
   })
 
+  it('reads the unit on the other side of a task given between units, and only a whole one', async () => {
+    const fetch = vi.fn<FetchLike>(async () =>
+      json(200, {
+        items: [
+          sourceItem({ unit: { id: 'unit_1', name: 'Ban Điều hành' } }),
+          sourceItem({ id: 'task:src_2', unit: { id: 'unit_1' } }),
+          sourceItem({ id: 'task:src_3', unit: 'Ban' }),
+        ],
+        next_cursor: null,
+      }),
+    )
+    const page = await client(fetch).listSources({ workspaceId: 'ws_1' })
+    expect(page.items.map((item) => item.unit)).toEqual([
+      { id: 'unit_1', name: 'Ban Điều hành' },
+      undefined,
+      undefined,
+    ])
+  })
+
   it('parses the web shape leniently: optional fields take their defaults', async () => {
     const fetch = vi.fn<FetchLike>(async () =>
       json(200, {
