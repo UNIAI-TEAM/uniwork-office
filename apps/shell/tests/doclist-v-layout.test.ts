@@ -79,7 +79,8 @@ describe('F-01: every list fits the box it is in', () => {
       // the table border takes 2px of the box
       expect(rowFloor(screen, columns, w)).toBeLessThanOrEqual(w - 2)
       expect(columns).toContain('name')
-      expect(columns).toContain('updated')
+      // Từ workspace khác has no Cập nhật: under Tên a narrow row says where from and when (UNI-3045)
+      expect(columns.includes('updated')).toBe(screen !== 'other-workspaces')
       expect(columns).toContain('actions')
     },
   )

@@ -1,0 +1,104 @@
+/* UNI-3045 "Từ workspace khác": where a row came from (icon and name), its day and its own
+   columns, sized as the web's */
+.dh-other-source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dh-other-source svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.dh-other-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dh-other-day {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* a card's line: "icon source · day" */
+.dh-continue-when .dh-other-source + .dh-other-day {
+  margin-inline-start: -2px;
+}
+
+/* a strip card too narrow for both keeps the source: the day wraps out of the one line shown */
+[data-other-strip] .dh-continue-card {
+  container: other-card / inline-size;
+}
+
+@container other-card (max-width: 224px) {
+  .dh-continue-when {
+    flex-wrap: wrap;
+    height: 1lh;
+    overflow: hidden;
+  }
+
+  .dh-continue-when .dh-other-source {
+    max-width: 100%;
+  }
+}
+
+/* under a narrow row's name the day stands at the far end */
+.dh-doc-subpath.dh-other-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* the four tracks are the web's, and so is the 8px at their sides: 12px cuts a name or "Quyền của tôi" */
+.dh-doc-head > :is([data-col='from'], [data-col='sender'], [data-col='level'], [data-col='sent']),
+.dh-doc-row > :is([data-col='from'], [data-col='sender'], [data-col='level'], [data-col='sent']) {
+  padding-inline: 8px;
+}
+
+.dh-cell-from,
+.dh-cell-level,
+.dh-cell-person[data-col='sender'] {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* the web's small face: beside it a whole name fits the column */
+.dh-cell-person[data-col='sender'] > .dh-avatar {
+  width: 16px;
+  height: 16px;
+  font-size: 8px;
+}
+
+.dh-cell-person[data-col='sender'] > .dh-person-name {
+  color: inherit;
+  font-size: inherit;
+}
+
+/* a re-read that failed, over rows that stay */
+.dh-reread {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* the source segment: in a window too narrow for its five words it scrolls, with no bar */
+.dh-other-segment {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.dh-other-segment .dh-segment {
+  width: max-content;
+}

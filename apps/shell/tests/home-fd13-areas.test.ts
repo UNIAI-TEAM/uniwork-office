@@ -20,6 +20,14 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { Home } from '../src/renderer/src/Home'
+import { WorkbenchAccountGate } from '../src/renderer/src/WorkbenchAccountGate'
+import {
+  resetZipDownloadStore,
+  isZipDownloadBusy,
+  runZipDownload,
+  zipRuns,
+} from '../src/renderer/src/uniwork-zip-download/zip-download-store'
+import { fakeZipBridge } from './uniwork-zip-fake-bridge'
 import * as docsModel from '../src/renderer/src/uniwork-docs-model'
 import * as uniworkOpen from '../src/renderer/src/uniwork-open'
 import { onUniworkNotice } from '../src/renderer/src/uniwork-notice-bus'
@@ -1840,5 +1848,146 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
     ).toBe('workspace')
     expect(host.querySelector('.dh-main h1')?.textContent).not.toBe('Alpha Folder')
     expect(host.textContent).toContain('Root Cloud Doc.docx')
+  })
+
+  it.each([
+    [
+      'another account',
+      { accountId: 'acc-2', email: 'mai@example.com', displayName: 'Mai' },
+      'org-1',
+    ],
+    [
+      'another organization',
+      { accountId: 'acc-1', email: 'linh@example.com', displayName: 'Linh' },
+      'org-2',
+    ],
+    ['a sign-out', null, null],
+  ])('forgets the downloads of the result bar on %s (UNI-3045)', async (_name, profile, orgId) => {
+    await mountHome()
+    const download = () =>
+      runZipDownload({
+        bridge: fakeZipBridge(),
+        workspaceId: 'ws-1',
+        screen: 'workspace',
+        docs: [
+          {
+            id: 'a',
+            workspaceId: 'ws-1',
+            title: 'Bảng lương.docx',
+            format: 'docx',
+            updatedAt: '2026-10-21T02:00:00.000Z',
+            kind: 'file',
+            parentId: null,
+          },
+        ],
+      })
+    try {
+      await act(async () => {
+        await download()
+      })
+      // the same person in the same organization keeps them
+      await act(async () => {
+        pushAccountStatus({ ...accountStatus })
+      })
+      expect(zipRuns()).toHaveLength(1)
+
+      await act(async () => {
+        pushAccountStatus(
+          profile
+            ? {
+                state: 'signed-in',
+                loggedIn: true,
+                email: profile.email,
+                profile,
+                org: { id: orgId!, name: 'Khác' },
+              }
+            : { state: 'signed-out', loggedIn: false },
+        )
+      })
+      await flush()
+      expect(zipRuns()).toEqual([])
+    } finally {
+      resetZipDownloadStore()
+    }
+  })
+
+  // UNI-3045: the account gate takes Home down in the same pass as the new account's status, so
+  // Home's own reset never runs; both events come in one pass here, with the real gate
+  it.each([
+    ['a result on screen', 1],
+    ['a download still running', 2],
+  ])('another account behind the real gate sees nothing of %s', async (_name, files) => {
+    let bucket = 'a-1'
+    const bucketListeners = new Set<() => void>()
+    Object.assign(api, {
+      wb: new Proxy(
+        {
+          loadAll: async () => ({
+            keys: {},
+            keyCount: 0,
+            dbPath: '',
+            bucket,
+            legacyPending: false,
+          }),
+          onBucketChanged: (cb: () => void) => {
+            bucketListeners.add(cb)
+            return () => bucketListeners.delete(cb)
+          },
+        },
+        { get: (known, key) => Reflect.get(known, key) ?? (async () => ({ ok: true })) },
+      ),
+    })
+    const bridge = fakeZipBridge()
+    await act(async () => {
+      root.render(
+        createElement(
+          LocaleProvider,
+          { initial: 'en' },
+          createElement(WorkbenchAccountGate, null, createElement(Home)),
+        ),
+      )
+    })
+    await flush(8)
+    const doc = (id: string) => ({
+      id,
+      workspaceId: 'ws-1',
+      title: `Bảng lương ${id}.docx`,
+      format: 'docx' as const,
+      updatedAt: '2026-10-21T02:00:00.000Z',
+      kind: 'file' as const,
+      parentId: null,
+    })
+    try {
+      await act(async () => {
+        await runZipDownload({
+          bridge,
+          workspaceId: 'ws-1',
+          screen: 'workspace',
+          docs: Array.from({ length: files }, (_, i) => doc(`d${i}`)),
+        })
+      })
+      expect(zipRuns()).toHaveLength(1)
+      expect(document.querySelector('[data-testid="zip-download-bar"]')).not.toBeNull()
+
+      await act(async () => {
+        bucket = 'a-2'
+        for (const cb of [...bucketListeners]) cb()
+        pushAccountStatus({
+          state: 'signed-in',
+          loggedIn: true,
+          email: 'mai@example.com',
+          profile: { accountId: 'acc-2', email: 'mai@example.com', displayName: 'Mai' },
+          org: { id: 'org-1', name: 'UniWork Corp' },
+        })
+      })
+      await flush(8)
+      act(() => bridge.push({ runId: 'run-1', phase: 'done' }))
+      expect(host.querySelector('.uwf-browser.uwf-pane')).not.toBeNull()
+      expect(zipRuns()).toEqual([])
+      expect(isZipDownloadBusy()).toBe(false)
+      expect(document.querySelector('[data-testid="zip-download-bar"]')).toBeNull()
+    } finally {
+      resetZipDownloadStore()
+    }
   })
 })
