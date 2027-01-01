@@ -25,6 +25,10 @@ const KINDS: Array<{ kind: ChartKind; label: StringKey }> = [
   { kind: 'comboBarLine', label: 'ribbonChartKindCombo' },
 ]
 
+/** The kind to preselect; none for a chart of a kind this dialog does not offer. */
+export const offeredChartKind = (kind: string | undefined): ChartKind | undefined =>
+  KINDS.find((entry) => entry.kind === kind)?.kind
+
 const C1 = '#4472C4'
 const C2 = '#ED7D31'
 const AXIS = '#B9BEC6'

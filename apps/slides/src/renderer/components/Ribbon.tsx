@@ -112,7 +112,7 @@ import texDenim from '../assets/textures/denim.png'
 import texCork from '../assets/textures/cork.png'
 import texParchment from '../assets/textures/parchment.png'
 import iconCrop from '../assets/icon-crop.png'
-import { ChartTypeDialog } from './ChartTypeDialog'
+import { ChartTypeDialog, offeredChartKind } from './ChartTypeDialog'
 import {
   BIG,
   Group,
@@ -3148,11 +3148,7 @@ export function Ribbon({
             </Group>
             {chartTypeDlgOpen && (
               <ChartTypeDialog
-                current={
-                  contextChartStyle && contextChartStyle.kind !== 'unknown'
-                    ? contextChartStyle.kind
-                    : undefined
-                }
+                current={offeredChartKind(contextChartStyle?.kind)}
                 onClose={() => setChartTypeDlgOpen(false)}
                 onConfirm={(kind) => {
                   setChartTypeDlgOpen(false)
