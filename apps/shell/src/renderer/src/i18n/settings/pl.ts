@@ -4,6 +4,9 @@ export const pl = {
   setTabSleep: 'Usypiaj nieaktywne karty',
   setTabSleepDesc:
     'Gdy otwartych jest wiele kart, te dawno nieoglądane zwalniają pamięć i ponownie otwierają plik po powrocie. Karty z niezapisanymi zmianami lub przypięte nigdy nie są usypiane.',
+  setStayOnHome: 'Pozostań na stronie głównej przy otwieraniu dokumentu',
+  setStayOnHomeDesc:
+    'Dokumenty otwierane ze strony głównej są dodawane jako karty w tle bez przełączania na nie; każdy wczytuje się po kliknięciu jego karty.',
   tabSleeping: 'Uśpiona',
   setGeneralSub: 'Język, motyw, dokumenty i preferencje uruchamiania.',
   setAboutSub: 'Wersja, aktualizacje i informacje o aplikacji.',

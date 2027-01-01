@@ -4,6 +4,9 @@ export const pt = {
   setTabSleep: 'Suspender guias inativas',
   setTabSleepDesc:
     'As guias que você não acessa há algum tempo liberam memória e reabrem o arquivo quando você volta. Guias fixadas ou com alterações não salvas nunca são suspensas.',
+  setStayOnHome: 'Ficar no Início ao abrir um documento',
+  setStayOnHomeDesc:
+    'Os documentos abertos a partir do Início são adicionados como abas em segundo plano, sem mudar para elas; cada um carrega quando você clica na aba.',
   tabSleeping: 'Suspenso',
   setGeneralSub: 'Idioma, tema, documentos e preferências de inicialização.',
   setAboutSub: 'Versão, atualizações e informações do aplicativo.',

@@ -126,6 +126,7 @@ import {
   clearSentText,
   withoutSentFiles,
   useAccountCut,
+  aiReplyStyleSuffix,
 } from '@genoffice/ui'
 
 import {
@@ -912,7 +913,18 @@ export function App({
         : Promise.resolve([]),
     [querySession],
   )
-  const [pendingEdits, setPendingEdits] = useState(0)
+  const [pendingEdits, setPendingEditCount] = useState(0)
+  /// Moves with every edit: typing over a changed cell leaves the count as it is,
+  /// and an answer to the close prompt covers only the edits it was given about.
+  const editRevisionRef = useRef(0)
+  const setPendingEdits = useCallback((count: number) => {
+    editRevisionRef.current += 1
+    setPendingEditCount(count)
+    window.desktopApi?.notifyPendingEdits?.(
+      pendingEditsForClose(count, editingCellRef.current),
+      editRevisionRef.current,
+    )
+  }, [])
   /// The note-picture lookup reads the file through a ref: the hover-card
   /// install lives once per runtime while the file changes across loads.
   const workbookFileRef = useRef<WorkbookFile | null>(null)
@@ -984,6 +996,7 @@ export function App({
   useEffect(() => {
     window.desktopApi?.notifyPendingEdits?.(
       pendingEditsForClose(pendingEdits, editingCellRef.current),
+      editRevisionRef.current,
     )
   }, [pendingEdits])
   const [autoSave, setAutoSave] = useAutoSavePref('ai-sheets-auto-save', window.desktopApi)
@@ -2150,7 +2163,7 @@ export function App({
   if (!agentLoopRef.current) {
     agentLoopRef.current = new AgentLoop({
       transport: createElectronTransport(() => aiSettingsRef.current!),
-      systemSuffix: aiLangDirective,
+      systemSuffix: () => aiReplyStyleSuffix(aiLangDirective),
       skill: composeSkills(
         'sheets+files',
         '',
@@ -3352,14 +3365,22 @@ export function App({
     // the workbook and would wipe an in-progress edit.
     // The main-process close guard only sees what the renderer reports, so an
     // open editor counts as one pending edit until it closes (its commit, if
-    // any, then lands in the journal). Reported on open/close only — never per
-    // keystroke.
+    // any, then lands in the journal).
     const syncCellEditorPending = (): void => {
       const state = lazyWorkbookRef.current
       window.desktopApi?.notifyPendingEdits?.(
         pendingEditsForClose(state ? journalSize(state.editJournal) : 0, editingCellRef.current),
+        editRevisionRef.current,
       )
     }
+    // Typed on in an editor that was open at the answer to the close prompt
+    const editChangingDisposable = runtime.univerAPI.addEvent(
+      runtime.univerAPI.Event.SheetEditChanging,
+      () => {
+        editRevisionRef.current += 1
+        syncCellEditorPending()
+      },
+    )
     const editStartDisposable = runtime.univerAPI.addEvent(
       runtime.univerAPI.Event.SheetEditStarted,
       () => {
@@ -5061,6 +5082,7 @@ export function App({
       scrollDisposable.dispose()
       zoomDisposable.dispose()
       editStartDisposable.dispose()
+      editChangingDisposable.dispose()
       editEndDisposable.dispose()
       sheetDisposable.dispose()
       editDisposable.dispose()

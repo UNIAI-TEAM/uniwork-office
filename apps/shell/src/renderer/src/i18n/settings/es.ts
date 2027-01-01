@@ -4,6 +4,9 @@ export const es = {
   setTabSleep: 'Suspender pestañas inactivas',
   setTabSleepDesc:
     'Con muchas pestañas abiertas, las que no has mirado durante un tiempo liberan su memoria y vuelven a abrir el archivo al regresar. Las pestañas con cambios sin guardar o fijadas nunca se suspenden.',
+  setStayOnHome: 'Quedarse en Inicio al abrir un documento',
+  setStayOnHomeDesc:
+    'Los documentos abiertos desde Inicio se añaden como pestañas en segundo plano sin cambiar a ellas; cada uno se carga al hacer clic en su pestaña.',
   tabSleeping: 'Suspendida',
   setGeneralSub: 'Idioma, tema, documentos y preferencias de inicio.',
   setAboutSub: 'Versión, actualizaciones e información de la aplicación.',

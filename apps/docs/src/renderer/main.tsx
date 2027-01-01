@@ -24,7 +24,7 @@ import '@genoffice/ui/clarify-card.css'
 import '@genoffice/ui/ai-panel.css'
 import '@genoffice/ui/ai-dock-narrow.css'
 import './fonts/fonts.css'
-import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import { applyAiPanelPrefs, installScreenTips, registerAiPanelPrefsWriter } from '@genoffice/ui'
 import { connectAppWideMeasurementUnit } from './units'
 import { mirrorUniworkAiFlag } from '@genoffice/ai-provider/browser'
 import { setAltChunkHtmlConverter } from '@genoffice/docx-engine'
@@ -89,6 +89,9 @@ async function bootstrap(): Promise<void> {
     })
     .catch(() => {})
   window.desktop?.onAiPanelPrefsChanged?.(applyAiPanelPrefs)
+  registerAiPanelPrefsWriter(
+    (patch) => window.desktop?.setAiPanelPrefs?.(patch) ?? Promise.resolve(),
+  )
   await window.desktop
     ?.getAuthorName?.()
     .then((name) => {

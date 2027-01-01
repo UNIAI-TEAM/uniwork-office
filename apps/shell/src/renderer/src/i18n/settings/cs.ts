@@ -4,6 +4,9 @@ export const cs = {
   setTabSleep: 'Uspávat neaktivní karty',
   setTabSleepDesc:
     'Když je otevřeno mnoho karet, ty dlouho nezobrazené uvolní paměť a při návratu znovu otevřou soubor. Karty s neuloženými změnami nebo připnuté se nikdy neuspí.',
+  setStayOnHome: 'Při otevírání dokumentu zůstat na Domů',
+  setStayOnHomeDesc:
+    'Dokumenty otevřené z Domů se přidají jako karty na pozadí, aniž by se na ně přepnulo; každý se načte, až kliknete na jeho kartu.',
   tabSleeping: 'Uspaná',
   setGeneralSub: 'Jazyk, motiv, dokumenty a předvolby spouštění.',
   setAboutSub: 'Verze, aktualizace a informace o aplikaci.',

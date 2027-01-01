@@ -4,6 +4,9 @@ export const fr = {
   setTabSleep: 'Mettre en veille les onglets inactifs',
   setTabSleepDesc:
     'Lorsque de nombreux onglets sont ouverts, ceux que vous n’avez pas consultés depuis un moment libèrent leur mémoire et rouvrent leur fichier à votre retour. Les onglets avec des modifications non enregistrées ou épinglés ne sont jamais mis en veille.',
+  setStayOnHome: 'Rester sur l’accueil à l’ouverture d’un document',
+  setStayOnHomeDesc:
+    'Les documents ouverts depuis l’accueil sont ajoutés en onglets en arrière-plan, sans y basculer ; chacun se charge quand vous cliquez sur son onglet.',
   tabSleeping: 'En veille',
   setGeneralSub: 'Langue, thème, documents et préférences de démarrage.',
   setAboutSub: 'Version, mises à jour et informations sur l’application.',

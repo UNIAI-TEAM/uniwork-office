@@ -464,7 +464,8 @@ button {
 
 .ribbon {
   flex-shrink: 0;
-  background: var(--chrome-bg);
+  /* Office's grey chrome; the command band sits on it as a raised card */
+  background: var(--ribbon-frame-bg);
   border-bottom: 1px solid var(--border-strong);
   user-select: none;
   /* shared toolbar ink (glyphs, letterforms, labels) — same as sheets/slides */
@@ -781,6 +782,10 @@ html.genoffice-popover-open .ribbon-tabs {
      reasoning as the sheets ribbon). */
   overflow-x: scroll;
   overflow-y: hidden;
+  margin: 2px 8px 6px;
+  border-radius: 8px;
+  background: var(--chrome-bg);
+  box-shadow: var(--ribbon-card-shadow);
 }
 
 /* Slim visible scrollbar so mouse users can reach overflowed groups
@@ -10740,7 +10745,21 @@ body.docs-crop-active
 }
 
 .ai-scope-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 7px;
+}
+
+/* the chip's preview takes its own line under the chip and the Selection only pill */
+.ai-scope-row .ai-scope-preview {
+  flex-basis: 100%;
+}
+
+/* "Selection only" (#3161): the track-changes pill, sized to sit beside the chip */
+.ai-scope-only-btn {
+  height: 22px;
 }
 
 .ai-scope-hint .ai-scope-label,

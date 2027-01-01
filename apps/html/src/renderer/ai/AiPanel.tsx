@@ -8,6 +8,7 @@ import {
   SkillAttachmentDraft,
   SkillAttachmentMenu,
   type PreparedSkillMessage,
+  aiReplyStyleSuffix,
 } from '@genoffice/ui'
 import {
   aiUniworkText,
@@ -824,7 +825,7 @@ export const AiPanel = memo(function AiPanel({
         ),
       ]),
       captureSnapshot: () => depsRef.current.getSnapshot(),
-      systemSuffix: () => aiLangDirective(langRef.current),
+      systemSuffix: () => aiReplyStyleSuffix(() => aiLangDirective(langRef.current)),
       events: {
         // every edit of a run is ONE undo step of the source editor (the group closes at run end)
         ...runHistoryEvents({
@@ -1995,6 +1996,7 @@ export const AiPanel = memo(function AiPanel({
           {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
           <SkillAttachmentDraft state={skillAttachments} lang={lang} />
           <AiComposer
+            replyStyleLang={lang}
             queueStrip={
               <AiQueueStrip
                 items={msgQueue.queued}

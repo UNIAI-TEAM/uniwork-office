@@ -835,6 +835,17 @@ function utf16Ptr(m: Pdfium, str: string): number {
   return p
 }
 
+/** Baseline of a page-owned text object; undefined inside a form, whose matrix is not the page's */
+function pageBaseline(m: Pdfium, t: PageTextObj): number | undefined {
+  if (t.chain.length > 0) return undefined
+  const buf = m._malloc(24)
+  try {
+    return m._FPDFPageObj_GetMatrix(t.obj, buf) ? m.HEAPF32[(buf >> 2) + 5]! : undefined
+  } finally {
+    m._free(buf)
+  }
+}
+
 /** SetText re-encodes against the object's existing font. Only safe when the replacement
     is ASCII and every char is provably in the embedded subset (i.e. already drawn somewhere
     with the same font). CJK subset CID fonts fail even for in-subset chars (broken cmaps),
@@ -847,6 +858,7 @@ function canReuseFont(
   matches: PageTextObj[],
   all: PageTextObj[],
   whole: boolean,
+  baseline: number | undefined,
 ): boolean {
   if (matches.length !== 1) return false
   // A reveal rebuilds the run as visible text: the in-place path only rewrites
@@ -861,11 +873,16 @@ function canReuseFont(
   // Centered/right blocks reposition every line: SetText keeps the object's own
   // matrix, so a shorter replacement would stay at the old x instead of re-centering
   if (edit.lineXOffsets !== undefined) return false
-  // And a box whose left edge was moved: the object would stay where it was
+  // And a box whose left edge was moved: the object would stay where it was. `rect`
+  // keeps the box's old edge, which tells a move too small for the ink tolerance
   if (
     edit.origin &&
-    Math.abs(matches[0]!.bounds[0] - edit.origin[0]) > Math.max(1, edit.fontSize * 0.15)
+    (Math.abs(edit.origin[0] - edit.rect[0]) > 0.01 ||
+      Math.abs(matches[0]!.bounds[0] - edit.origin[0]) > Math.max(1, edit.fontSize * 0.15))
   )
+    return false
+  // The same for a box moved up or down
+  if (edit.origin && baseline !== undefined && Math.abs(baseline - edit.origin[1]) > 0.1)
     return false
   // Likewise a listed baseline away from the block origin moves the line
   if (edit.lineBaselines?.[0] !== undefined && edit.lineBaselines[0] !== edit.origin?.[1])
@@ -3399,7 +3416,8 @@ async function applyPageEdits(
       }
     }
     try {
-      if (canReuseFont(eff, newText, matches, objects, wholeNow)) {
+      const baseline = pageBaseline(m, matches[0]!)
+      if (canReuseFont(eff, newText, matches, objects, wholeNow, baseline)) {
         const obj = matches[0]!.obj
         const textPtr = utf16Ptr(m, newText)
         const ok = m._FPDFText_SetText(obj, textPtr)

@@ -21,6 +21,15 @@ export const fr = {
   aiScopeSelectionTip:
     "Les instructions de réécriture s'appliquent par défaut à la sélection ; cliquez pour prévisualiser",
   aiScopeClearTitle: 'Effacer la portée de la sélection',
+  aiScopeOnly: 'Sélection seule',
+  aiScopeOnlyOnTitle:
+    'Sélection seule activée : seule la sélection est envoyée, sans le reste du document ni les messages précédents, et elle seule peut être modifiée',
+  aiScopeOnlyOffTitle:
+    'Envoyer seulement la sélection : sans le reste du document ni les messages précédents ; les modifications restent dans la sélection',
+  aiScopeOnlyQuote: 'Sélection seule : {words} mots',
+  aiScopeOnlyLimit: 'Un tableau, ou une sélection sur plusieurs paragraphes, est envoyé en entier.',
+  aiScopeOnlyGone:
+    "Sélection uniquement est activé, mais plus rien n'est sélectionné. Sélectionnez à nouveau le texte, puis envoyez.",
   aiAskBtn: 'Demander à Mind',
   aiAskTitle: 'Demander une modification de la sélection',
   aiAskEditTitle: 'Modifier cette instruction en attente',
@@ -162,6 +171,7 @@ export const fr = {
   aiPartialDiscard: 'Abandonner',
   aiSumProtectedBlocked:
     'Non appliqué : le document est protégé en dehors de ses zones modifiables',
+  aiSumScopeBlocked: 'Non appliqué : hors de la sélection',
   aiSumInsertedBlocks: '{count} bloc(s) inséré(s)',
   aiSumCreateDocument: 'Créer un nouveau document',
   aiSumCreatedDocument: '{name} créé',

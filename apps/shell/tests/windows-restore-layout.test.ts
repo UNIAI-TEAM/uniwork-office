@@ -128,6 +128,7 @@ interface FakeView {
     reload: ReturnType<typeof vi.fn>
     focus: ReturnType<typeof vi.fn>
     isDestroyed: () => boolean
+    loadURL: ReturnType<typeof vi.fn>
     on: ReturnType<typeof vi.fn>
     listeners: Map<string, Array<(...args: unknown[]) => void>>
   }
@@ -148,6 +149,7 @@ function makeView(): FakeView {
       reload: vi.fn(),
       focus: vi.fn(),
       isDestroyed: () => false,
+      loadURL: vi.fn(() => Promise.resolve()),
       on: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
         const list = listeners.get(event) ?? []
         list.push(fn)

@@ -24,7 +24,7 @@ import '@genoffice/ui/clarify-card.css'
 import '@genoffice/ui/ai-panel.css'
 import '@genoffice/ui/ai-dock-narrow.css'
 import './markdown-themes.css'
-import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import { applyAiPanelPrefs, installScreenTips, registerAiPanelPrefsWriter } from '@genoffice/ui'
 import { mirrorUniworkAiFlag } from '@genoffice/ai-provider/browser'
 import { applyMarkdownTheme } from './user-theme'
 
@@ -62,6 +62,9 @@ void (async () => {
     .then(applyAiPanelPrefs)
     .catch(() => {})
   window.markdownApi?.onAiPanelPrefsChanged?.(applyAiPanelPrefs)
+  registerAiPanelPrefsWriter(
+    (patch) => window.markdownApi?.setAiPanelPrefs?.(patch) ?? Promise.resolve(),
+  )
   createRoot(document.getElementById('root')!).render(
     <LocaleProvider initial={lang}>
       <App />

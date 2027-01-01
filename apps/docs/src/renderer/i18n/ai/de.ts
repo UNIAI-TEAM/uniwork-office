@@ -21,6 +21,15 @@ export const de = {
   aiScopeSelectionTip:
     'Umschreib-Anweisungen wirken standardmäßig nur auf die Auswahl; zum Vorschauen klicken',
   aiScopeClearTitle: 'Auswahlbereich aufheben',
+  aiScopeOnly: 'Nur Auswahl',
+  aiScopeOnlyOnTitle:
+    'Nur Auswahl ist an: Nur die Auswahl wird gesendet, ohne den Rest des Dokuments und frühere Nachrichten, und nur sie kann geändert werden',
+  aiScopeOnlyOffTitle:
+    'Nur die Auswahl senden: ohne den Rest des Dokuments und frühere Nachrichten; Änderungen bleiben in der Auswahl',
+  aiScopeOnlyQuote: 'Nur Auswahl: {words} Wörter',
+  aiScopeOnlyLimit: 'Eine Tabelle oder eine Auswahl über mehrere Absätze wird ganz gesendet.',
+  aiScopeOnlyGone:
+    'Nur Auswahl ist an, aber es ist nichts mehr ausgewählt. Wählen Sie den Text erneut aus und senden Sie dann.',
   aiAskBtn: 'Mind fragen',
   aiAskTitle: 'Änderung an der Auswahl anfragen',
   aiAskEditTitle: 'Diese Anweisung bearbeiten',
@@ -164,6 +173,7 @@ export const de = {
   aiPartialDiscard: 'Verwerfen',
   aiSumProtectedBlocked:
     'Nicht angewendet: Das Dokument ist außerhalb der bearbeitbaren Bereiche geschützt',
+  aiSumScopeBlocked: 'Nicht angewendet: außerhalb der Auswahl',
   aiSumInsertedBlocks: '{count} Block/Blöcke eingefügt',
   aiSumCreateDocument: 'Neues Dokument erstellen',
   aiSumCreatedDocument: '{name} erstellt',

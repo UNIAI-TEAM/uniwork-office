@@ -1328,6 +1328,8 @@ export interface HomeApi {
   removeRecent(paths: string[]): Promise<void>
   /** unstar files in bulk (Starred view selection bar); the recents list and the files are untouched */
   unstarPaths(paths: string[]): Promise<void>
+  /** star the documents directly in a folder (#3167); resolves to how many were newly starred */
+  starFolderFiles?(dir: string): Promise<number>
   /** reveal the file in Finder / Explorer */
   revealPath(path: string): Promise<void>
   /** Desk: open tabs with unsaved changes, then crash copies newer than a recent file that is not open */
@@ -1450,6 +1452,9 @@ export interface HomeApi {
   getCsvImportLimit(): Promise<number>
   /** persist that ceiling; the editors take it at once */
   setCsvImportLimit(mb: number): Promise<void>
+  /** opening a document from Home adds its tab without switching to it (#2990) */
+  getStayOnHome?(): Promise<boolean>
+  setStayOnHome?(on: boolean): Promise<void>
   /** whether the documents open at the last close reopen at launch (default off) */
   getRestoreLastSession(): Promise<boolean>
   setRestoreLastSession(on: boolean): Promise<void>
@@ -2197,6 +2202,7 @@ export const HOME_CHANNELS = {
   statPaths: 'home:stat-paths',
   toggleStar: 'home:toggle-star',
   unstarPaths: 'home:unstar-paths',
+  starFolderFiles: 'home:star-folder-files',
   starredGroups: 'home:starred-groups',
   setStarredGroup: 'home:set-starred-group',
   openPath: 'home:open-path',
@@ -2265,6 +2271,8 @@ export const HOME_CHANNELS = {
   setAutoSaveDefault: 'home:set-auto-save-default',
   getCsvImportLimit: 'home:get-csv-import-limit',
   setCsvImportLimit: 'home:set-csv-import-limit',
+  getStayOnHome: 'home:get-stay-on-home',
+  setStayOnHome: 'home:set-stay-on-home',
   getRestoreLastSession: 'home:get-restore-last-session',
   setRestoreLastSession: 'home:set-restore-last-session',
   getLegacyImportPrompt: 'home:get-legacy-import-prompt',

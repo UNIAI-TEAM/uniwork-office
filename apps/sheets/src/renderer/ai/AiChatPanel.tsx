@@ -985,6 +985,7 @@ export function AiChatPanel({
           {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
           <SkillAttachmentDraft state={skillAttachments} lang={lang} />
           <AiComposer
+            replyStyleLang={lang}
             queueStrip={
               <AiQueueStrip
                 items={msgQueue.queued}

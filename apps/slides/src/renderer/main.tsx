@@ -26,7 +26,7 @@ import './styles.css'
 import '@genoffice/ui/ai-panel.css'
 import '@genoffice/ui/ai-dock-narrow.css'
 import { isWeb } from './capabilities'
-import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import { applyAiPanelPrefs, installScreenTips, registerAiPanelPrefsWriter } from '@genoffice/ui'
 import { connectMeasurementUnit } from './measurement-unit'
 import { mirrorUniworkAiFlag } from '@genoffice/ai-provider/browser'
 
@@ -87,6 +87,9 @@ async function bootstrap(): Promise<void> {
       .then(applyAiPanelPrefs)
       .catch(() => {})
     window.slidesApi?.onAiPanelPrefsChanged?.(applyAiPanelPrefs)
+    registerAiPanelPrefsWriter(
+      (patch) => window.slidesApi?.setAiPanelPrefs?.(patch) ?? Promise.resolve(),
+    )
   }
   createRoot(document.getElementById('root')!).render(
     <React.StrictMode>

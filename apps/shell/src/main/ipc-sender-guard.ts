@@ -52,7 +52,9 @@ export function policyForChannel(channel: string): IpcSenderPolicy | null {
     channel === 'ai:open-model-settings' ||
     channel === 'ai:open-skills-settings' ||
     channel === 'ai:skills-list' ||
-    channel === 'ai:skill-text'
+    channel === 'ai:skill-text' ||
+    // a Docs view says it can be shown after a file drop (genoffice#3457)
+    channel === 'app:tab-ready'
   ) {
     return 'editor'
   }
