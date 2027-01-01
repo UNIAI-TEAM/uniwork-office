@@ -73,9 +73,18 @@ describe('pictureFilterCss', () => {
         '<a:blip r:embed="rId10"><a:lum bright="40000" contrast="40000"/></a:blip>',
       ),
     )
-    const img = editor.view.dom.querySelector('img.doc-protected-img') as HTMLElement
+    const img = editor.view.dom.querySelector('img.doc-inline-img') as HTMLElement
     expect(img.style.filter).toMatch(/^contrast\([\d.]+\) brightness\([\d.]+\)$/)
     editor.destroy()
+  })
+
+  it('spreads the tones of a duotone between its two colours', () => {
+    const css = pictureFilterCss({ duotone: ['#800000', '#FFFFFF'] })
+    const svg = decodeURIComponent(/url\("data:image\/svg\+xml,([^"]*)#d"\)/.exec(css)![1]!)
+    expect(svg).toContain('<feFuncR type="table" tableValues="0.5020 1.0000"/>')
+    expect(svg).toContain('<feFuncG type="table" tableValues="0.0000 1.0000"/>')
+    expect(css).not.toMatch(/;.*;/)
+    expect(pictureFilterCss({ duotone: ['red', '#FFFFFF'] as [string, string] })).toBe('')
   })
 })
 
