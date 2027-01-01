@@ -3731,14 +3731,19 @@ const revisionAttributes = (revision: RevisionInfo): string =>
  * drops the paragraph, reject keeps it. An existing record of the same kind
  * is left alone.
  */
-function markParagraphRevision(paragraphXml: string, kind: 'ins' | 'del', attrs: string): string {
+export function markParagraphRevision(paragraphXml: string, kind: 'ins' | 'del', attrs: string): string {
   const record = `<w:${kind}${attrs}/>`
   // An authored blank may be a self-closing paragraph, including rsid attributes.
   const empty = /^(<w:p(?:\s[^<>]*)?)\/>$/.exec(paragraphXml)
   if (empty) return `${empty[1]}><w:pPr><w:rPr>${record}</w:rPr></w:pPr></w:p>`
   const open = paragraphXml.slice(0, paragraphXml.indexOf('>') + 1)
   const rest = paragraphXml.slice(open.length)
-  const pPrAt = rest.search(/<w:pPr(?:\s|>)/)
+  const pPrAt = rest.search(/<w:pPr(?:\s|>|\/)/)
+  const bare = pPrAt === -1 ? null : /^<w:pPr(?:\s[^<>]*)?\/>/.exec(rest.slice(pPrAt))
+  if (bare) {
+    const after = rest.slice(pPrAt + bare[0].length)
+    return `${open}${rest.slice(0, pPrAt)}<w:pPr><w:rPr>${record}</w:rPr></w:pPr>${after}`
+  }
   if (pPrAt !== -1) {
     // already marked: a redline saved again must not grow a second record
     const marked = new RegExp(`<w:rPr[\\s>]((?:(?!</w:rPr>)[\\s\\S])*)<w:${kind}[\\s/]`).test(rest)
@@ -3752,6 +3757,8 @@ function markParagraphRevision(paragraphXml: string, kind: 'ins' | 'del', attrs:
   if (rPrAt !== -1 && (pPrCloseAt === -1 || rPrAt < pPrCloseAt)) {
     // CT_ParaRPr order: w:ins/w:del come first
     const rPrOpenEnd = rest.indexOf('>', rPrAt) + 1
+    if (rest[rPrOpenEnd - 2] === '/')
+      return `${open}${rest.slice(0, rPrOpenEnd - 2)}>${record}</w:rPr>${rest.slice(rPrOpenEnd)}`
     return open + rest.slice(0, rPrOpenEnd) + record + rest.slice(rPrOpenEnd)
   }
   // no rPr yet: it goes before a pPrChange if one is there (CT_PPr order),
