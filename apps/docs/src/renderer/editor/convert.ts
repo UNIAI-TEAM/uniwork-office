@@ -2380,8 +2380,7 @@ export function pmDocToSavePlan(
     const open = new Set<string>()
     const ended = new Set<string>()
     for (const run of runs) {
-      if (isTextRun(run))
-        for (const id of open) if (!run.commentIds?.includes(id)) ended.add(id)
+      if (isTextRun(run)) for (const id of open) if (!run.commentIds?.includes(id)) ended.add(id)
       for (const id of run.commentIds ?? []) open.add(id)
       const kept = run.commentIds?.filter((id) => {
         const holder = commentHolder.get(id)
