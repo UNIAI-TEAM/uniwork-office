@@ -4,12 +4,6 @@ import type { SectionInfo } from '@genoffice/docx-engine'
 import { markDocSeen } from './tools'
 import { indexSectionEnds } from '../section-boundaries'
 
-/** Original block indices refer to the first saved boundary at or after the index. */
-function savedSection(sections: SectionInfo[], index: number): number {
-  const found = sections.findIndex((s) => index <= s.lastBlockIndex)
-  return found < 0 ? sections.length - 1 : found
-}
-
 /** An unsaved break belongs to the section it ends. Advance only after visiting its block. */
 function afterGeneratedBlock(sections: SectionInfo[], owner: number, node: PmDocNode): number {
   const xml = node.attrs.genXml
@@ -22,6 +16,35 @@ function afterGeneratedBlock(sections: SectionInfo[], owner: number, node: PmDoc
     : owner
 }
 
+/**
+ * The section of top-level block `upto` (the child count: of the last one), walked
+ * from the top. Reports every block passed.
+ */
+function walkSections(
+  pmDoc: PmDocNode,
+  sections: SectionInfo[],
+  upto: number,
+  visit?: (index: number, owner: number) => void,
+): number {
+  const ownerOf = indexSectionEnds(sections)
+  let owner = 0
+  // the halves of a split paragraph share its docxIndex: past an unsaved break they are the next section's
+  let floor = 0
+  for (let i = 0; i < pmDoc.childCount && i <= upto; i++) {
+    const node = pmDoc.child(i)
+    const index = node.attrs.docxIndex
+    if (index != null) {
+      const found = ownerOf(index)
+      owner = Math.max(found < 0 ? sections.length - 1 : found, floor)
+    }
+    visit?.(i, owner)
+    if (index != null || i === upto) continue
+    const next = afterGeneratedBlock(sections, owner, node)
+    if (next !== owner) floor = owner = next
+  }
+  return owner
+}
+
 /** Locate one block by its closest original predecessor and the unsaved breaks in between. */
 export function sectionIndexAtBlock(
   pmDoc: PmDocNode,
@@ -29,12 +52,13 @@ export function sectionIndexAtBlock(
   topIndex: number,
 ): number {
   if (sections.length <= 1) return 0
+  // where a break sits among blocks of one docxIndex only the walk from the top tells
+  if (sections.some((s) => s.pendingBreak)) return walkSections(pmDoc, sections, topIndex)
   let i = Math.min(topIndex, pmDoc.childCount - 1)
   while (i >= 0 && pmDoc.child(i).attrs.docxIndex == null) i--
-  let owner = i < 0 ? 0 : savedSection(sections, pmDoc.child(i).attrs.docxIndex)
-  const stop = Math.min(topIndex, pmDoc.childCount)
-  while (++i < stop) owner = afterGeneratedBlock(sections, owner, pmDoc.child(i))
-  return owner
+  if (i < 0) return 0
+  const found = indexSectionEnds(sections)(pmDoc.child(i).attrs.docxIndex)
+  return found < 0 ? sections.length - 1 : found
 }
 
 /** Enumerate all ranges on one forward walk. Newly typed/pasted blocks have no saved index. */
@@ -42,18 +66,10 @@ export function sectionBlockRanges(pmDoc: PmDocNode, sections: SectionInfo[]) {
   const ranges = sections.map(() => ({ first: -1, last: -1 }))
   if (!ranges.length) return ranges
   if (ranges.length === 1) return [{ first: pmDoc.childCount ? 0 : -1, last: pmDoc.childCount - 1 }]
-  const ownerOf = indexSectionEnds(sections)
-  let owner = 0
-  pmDoc.forEach((node, _pos, i) => {
-    const index = node.attrs.docxIndex
-    if (index != null) {
-      const found = ownerOf(index)
-      owner = found < 0 ? sections.length - 1 : found
-    }
-    const range = ranges[owner]
+  walkSections(pmDoc, sections, pmDoc.childCount, (i, owner) => {
+    const range = ranges[owner]!
     if (range.first < 0) range.first = i
     range.last = i
-    if (index == null) owner = afterGeneratedBlock(sections, owner, node)
   })
   return ranges
 }
@@ -186,7 +202,10 @@ export function dropRemovedPendingSections(
     if (s.pendingBreak) {
       const end = s.lastBlockIndex
       const used = kept.get(end) ?? 0
-      if (breaks.filter((b) => b.after <= end && b.before > end).length <= used) {
+      // a break between the halves of a split paragraph has one docxIndex on both sides
+      const closes = (b: { after: number; before: number }) =>
+        b.before > b.after ? b.after <= end && b.before > end : b.after === end
+      if (breaks.filter(closes).length <= used) {
         dropped.push(i)
         carry ??= { firstBlockIndex: s.firstBlockIndex, startType: s.startType }
         return
