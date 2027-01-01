@@ -291,6 +291,15 @@ describe('Dropdown option keyshortcuts', () => {
 })
 
 describe('Dropdown typing', () => {
+  it('forgets what was typed into a list that was dismissed', () => {
+    const scope = mount({ typeToPick: true })
+    press(scope, 'Enter')
+    press(scope, 'b')
+    press(scope, 'Escape')
+    press(scope, 'g')
+    expect(onPick).toHaveBeenLastCalledWith('c')
+  })
+
   it('moves the active option while open and picks it on Enter', () => {
     const scope = mount()
     press(scope, 'Enter')

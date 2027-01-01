@@ -148,6 +148,10 @@ export function Dropdown<K extends string>({
     setOpen(false)
     if (document.activeElement === searchRef.current) buttonRef.current?.focus()
   })
+  // a dismissed list takes what was typed into it along
+  useEffect(() => {
+    if (!open) typed.current = { text: '', at: 0 }
+  }, [open])
   useEffect(() => {
     if (!open) return
     // optional chaining on the call: jsdom elements have no scrollIntoView

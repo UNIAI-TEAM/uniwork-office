@@ -137,6 +137,21 @@ describe('useModalKeys with the focus on the page', () => {
     expect(answered).toHaveBeenCalledWith('Escape')
     over.remove()
   })
+
+  it('leaves Escape to a modal of the app that the dialog holds', () => {
+    show('a')
+    const inner = document.createElement('div')
+    inner.setAttribute('aria-modal', 'true')
+    inner.innerHTML = '<button id="inner">OK</button>'
+    el('a-backdrop').querySelector('[role="dialog"]')!.append(inner)
+    act(() => el('inner').focus())
+    expect(press('Escape').defaultPrevented).toBe(false)
+    expect(closed).not.toHaveBeenCalled()
+    act(() => el('a-first').focus())
+    press('Escape')
+    expect(closed).toHaveBeenCalledWith('a')
+    inner.remove()
+  })
 })
 
 it('opens on the first control that can take the focus', () => {

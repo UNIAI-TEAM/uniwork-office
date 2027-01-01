@@ -41,7 +41,12 @@ const openModals: HTMLElement[] = []
 /** An app's own dialog holds the focus: it lies over the shared modals and keeps its keys. */
 function appModalOver(): boolean {
   const over = document.activeElement?.closest('[aria-modal="true"]')
-  return !!over && !openModals.some((modal) => modal.contains(over) || over.contains(modal))
+  if (!over) return false
+  const holder = over.parentElement?.closest('[aria-modal="true"]')
+  // a shared dialog's own box has no other aria-modal between it and its root
+  return !openModals.some(
+    (modal) => over.contains(modal) || (modal.contains(over) && !modal.contains(holder ?? null)),
+  )
 }
 
 /** Tab with the focus on the page: the top modal takes it back, ahead of any dialog under it. */
