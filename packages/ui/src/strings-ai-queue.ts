@@ -4,6 +4,12 @@ import type { Lang } from '@genoffice/i18n'
 export interface AiQueueStripLabels {
   /** collapsed strip title, e.g. "3 queued" */
   queuedCount: (n: number) => string
+  /** the strip's head while it holds a single message */
+  queuedTitle: string
+  /** send this message ahead of the run in flight, which is stopped */
+  sendNow: string
+  /** the composer's button that queues what is typed (touch has no Enter) */
+  queueAdd: string
   clearTitle: string
   editTitle: string
   removeTitle: string
@@ -22,6 +28,9 @@ export interface AiQueueStripLabels {
 export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   zh: {
     queuedCount: (n) => `${n} 条排队中`,
+    queuedTitle: '排队中',
+    sendNow: '立即发送',
+    queueAdd: '加入队列',
     clearTitle: '清空排队消息',
     editTitle: '编辑排队消息',
     removeTitle: '移除排队消息',
@@ -33,6 +42,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   en: {
     queuedCount: (n) => `${n} queued`,
+    queuedTitle: 'Queued',
+    sendNow: 'Send now',
+    queueAdd: 'Add to queue',
     clearTitle: 'Clear queued messages',
     editTitle: 'Edit queued message',
     removeTitle: 'Remove queued message',
@@ -44,6 +56,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   ja: {
     queuedCount: (n) => `${n} 件が待機中`,
+    queuedTitle: '待機中',
+    sendNow: '今すぐ送信',
+    queueAdd: '待機に追加',
     clearTitle: '待機中のメッセージを削除',
     editTitle: '待機中のメッセージを編集',
     removeTitle: '待機中のメッセージを取り除く',
@@ -55,6 +70,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   ko: {
     queuedCount: (n) => `${n}개 대기 중`,
+    queuedTitle: '대기 중',
+    sendNow: '지금 보내기',
+    queueAdd: '대기에 추가',
     clearTitle: '대기 중인 메시지 비우기',
     editTitle: '대기 중인 메시지 편집',
     removeTitle: '대기 중인 메시지 제거',
@@ -66,6 +84,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   fr: {
     queuedCount: (n) => `${n} en attente`,
+    queuedTitle: 'En attente',
+    sendNow: 'Envoyer maintenant',
+    queueAdd: 'Mettre en attente',
     clearTitle: 'Vider les messages en attente',
     editTitle: 'Modifier le message en attente',
     removeTitle: 'Retirer le message en attente',
@@ -77,6 +98,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   de: {
     queuedCount: (n) => `${n} in Warteschlange`,
+    queuedTitle: 'In Warteschlange',
+    sendNow: 'Jetzt senden',
+    queueAdd: 'Zur Warteschlange hinzufügen',
     clearTitle: 'Warteschlange leeren',
     editTitle: 'Nachricht in Warteschlange bearbeiten',
     removeTitle: 'Nachricht aus Warteschlange entfernen',
@@ -88,6 +112,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   es: {
     queuedCount: (n) => `${n} en cola`,
+    queuedTitle: 'En cola',
+    sendNow: 'Enviar ahora',
+    queueAdd: 'Añadir a la cola',
     clearTitle: 'Vaciar mensajes en cola',
     editTitle: 'Editar mensaje en cola',
     removeTitle: 'Quitar mensaje en cola',
@@ -99,6 +126,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   th: {
     queuedCount: (n) => `กำลังรออยู่ ${n} รายการ`,
+    queuedTitle: 'อยู่ในคิว',
+    sendNow: 'ส่งเลย',
+    queueAdd: 'เพิ่มเข้าคิว',
     clearTitle: 'ล้างข้อความที่รออยู่',
     editTitle: 'แก้ไขข้อความที่รออยู่',
     removeTitle: 'นำข้อความที่รออยู่ออก',
@@ -110,6 +140,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   id: {
     queuedCount: (n) => `${n} dalam antrean`,
+    queuedTitle: 'Dalam antrean',
+    sendNow: 'Kirim sekarang',
+    queueAdd: 'Tambahkan ke antrean',
     clearTitle: 'Kosongkan pesan yang mengantre',
     editTitle: 'Edit pesan yang mengantre',
     removeTitle: 'Hapus pesan yang mengantre',
@@ -121,6 +154,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   ru: {
     queuedCount: (n) => `${n} в очереди`,
+    queuedTitle: 'В очереди',
+    sendNow: 'Отправить сейчас',
+    queueAdd: 'Добавить в очередь',
     clearTitle: 'Очистить очередь сообщений',
     editTitle: 'Изменить сообщение в очереди',
     removeTitle: 'Убрать сообщение из очереди',
@@ -132,6 +168,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   ar: {
     queuedCount: (n) => `${n} في قائمة الانتظار`,
+    queuedTitle: 'في الانتظار',
+    sendNow: 'أرسل الآن',
+    queueAdd: 'أضف إلى قائمة الانتظار',
     clearTitle: 'إفراغ الرسائل المنتظرة',
     editTitle: 'تعديل الرسالة المنتظرة',
     removeTitle: 'إزالة الرسالة المنتظرة',
@@ -143,6 +182,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   pt: {
     queuedCount: (n) => `${n} na fila`,
+    queuedTitle: 'Na fila',
+    sendNow: 'Enviar agora',
+    queueAdd: 'Adicionar à fila',
     clearTitle: 'Limpar mensagens na fila',
     editTitle: 'Editar mensagem na fila',
     removeTitle: 'Remover mensagem da fila',
@@ -154,6 +196,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   it: {
     queuedCount: (n) => `${n} in coda`,
+    queuedTitle: 'In coda',
+    sendNow: 'Invia ora',
+    queueAdd: 'Aggiungi alla coda',
     clearTitle: 'Svuota i messaggi in coda',
     editTitle: 'Modifica il messaggio in coda',
     removeTitle: 'Rimuovi il messaggio in coda',
@@ -165,6 +210,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   pl: {
     queuedCount: (n) => `${n} w kolejce`,
+    queuedTitle: 'W kolejce',
+    sendNow: 'Wyślij teraz',
+    queueAdd: 'Dodaj do kolejki',
     clearTitle: 'Wyczyść wiadomości w kolejce',
     editTitle: 'Edytuj wiadomość w kolejce',
     removeTitle: 'Usuń wiadomość z kolejki',
@@ -176,6 +224,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   cs: {
     queuedCount: (n) => `${n} ve frontě`,
+    queuedTitle: 'Ve frontě',
+    sendNow: 'Odeslat hned',
+    queueAdd: 'Přidat do fronty',
     clearTitle: 'Vymazat zprávy ve frontě',
     editTitle: 'Upravit zprávu ve frontě',
     removeTitle: 'Odebrat zprávu z fronty',
@@ -187,6 +238,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   nl: {
     queuedCount: (n) => `${n} in wachtrij`,
+    queuedTitle: 'In de wachtrij',
+    sendNow: 'Nu verzenden',
+    queueAdd: 'Aan wachtrij toevoegen',
     clearTitle: 'Wachtrij leegmaken',
     editTitle: 'Bericht in wachtrij bewerken',
     removeTitle: 'Bericht uit wachtrij verwijderen',
@@ -198,6 +252,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   ms: {
     queuedCount: (n) => `${n} dalam baris gilir`,
+    queuedTitle: 'Dalam barisan',
+    sendNow: 'Hantar sekarang',
+    queueAdd: 'Tambah ke barisan',
     clearTitle: 'Kosongkan mesej dalam baris gilir',
     editTitle: 'Edit mesej dalam baris gilir',
     removeTitle: 'Buang mesej dalam baris gilir',
@@ -209,6 +266,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   he: {
     queuedCount: (n) => `${n} בתור`,
+    queuedTitle: 'בתור',
+    sendNow: 'שליחה עכשיו',
+    queueAdd: 'הוספה לתור',
     clearTitle: 'נקה הודעות בתור',
     editTitle: 'ערוך הודעה בתור',
     removeTitle: 'הסר הודעה מהתור',
@@ -220,6 +280,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   hi: {
     queuedCount: (n) => `${n} कतार में`,
+    queuedTitle: 'कतार में',
+    sendNow: 'अभी भेजें',
+    queueAdd: 'कतार में जोड़ें',
     clearTitle: 'कतार में संदेश साफ़ करें',
     editTitle: 'कतार में संदेश संपादित करें',
     removeTitle: 'कतार में संदेश हटाएँ',
@@ -231,6 +294,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   'zh-TW': {
     queuedCount: (n) => `${n} 則排隊中`,
+    queuedTitle: '排隊中',
+    sendNow: '立即傳送',
+    queueAdd: '加入佇列',
     clearTitle: '清空排隊訊息',
     editTitle: '編輯排隊訊息',
     removeTitle: '移除排隊訊息',
@@ -242,6 +308,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   hu: {
     queuedCount: (n) => `${n} vár a sorban`,
+    queuedTitle: 'Sorban áll',
+    sendNow: 'Küldés most',
+    queueAdd: 'Hozzáadás a sorhoz',
     clearTitle: 'Várólistán lévő üzenetek törlése',
     editTitle: 'Várólistán lévő üzenet szerkesztése',
     removeTitle: 'Várólistán lévő üzenet eltávolítása',
@@ -253,6 +322,9 @@ export const AI_QUEUE_LABELS: Record<Lang, AiQueueStripLabels> = {
   },
   vi: {
     queuedCount: (n) => `${n} đang chờ`,
+    queuedTitle: 'Đang chờ',
+    sendNow: 'Gửi ngay',
+    queueAdd: 'Xếp hàng đợi',
     clearTitle: 'Xoá các tin nhắn đang chờ',
     editTitle: 'Sửa tin nhắn đang chờ',
     removeTitle: 'Bỏ tin nhắn đang chờ',

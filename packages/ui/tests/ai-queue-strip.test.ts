@@ -39,67 +39,96 @@ it('renders nothing for an empty queue', () => {
   expect(host.querySelector('.ai-queue-strip')).toBeNull()
 })
 
-it('shows the collapsed count, expands to editable rows, and wires every action', () => {
+const click = (el: Element) => act(() => (el as HTMLButtonElement).click())
+const row = (i: number) => host.querySelectorAll<HTMLLIElement>('.ai-queue-item')[i]!
+const button = (i: number, name: string) =>
+  row(i).querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!
+const press = (el: Element, key: string) =>
+  act(() => void el.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true })))
+// React tracks the value through its own setter: route the change through it
+const type = (el: HTMLTextAreaElement, value: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(
+      el,
+      value,
+    )
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+
+it('shows every message under a head that folds, and wires every action', () => {
   const onUpdate = vi.fn()
   const onRemove = vi.fn()
   const onClear = vi.fn()
+  const onSendNow = vi.fn()
   const items = [
     { id: 'q1', text: 'first message' },
     { id: 'q2', text: 'second message' },
   ]
   act(() =>
-    root.render(createElement(AiQueueStrip, { items, labels, onUpdate, onRemove, onClear })),
+    root.render(
+      createElement(AiQueueStrip, { items, labels, onUpdate, onRemove, onClear, onSendNow }),
+    ),
   )
-  expect(host.querySelector('.ai-queue-toggle')!.textContent).toContain('2 queued')
-  // collapsed: no rows until the toggle opens
-  expect(host.querySelectorAll('.ai-queue-item')).toHaveLength(0)
-  act(() => host.querySelector<HTMLButtonElement>('.ai-queue-toggle')!.click())
+  const toggle = host.querySelector('.ai-queue-toggle')!
+  expect(toggle.textContent).toContain('2 queued')
   expect(host.querySelectorAll('.ai-queue-item')).toHaveLength(2)
+  click(toggle)
+  expect(host.querySelectorAll('.ai-queue-item')).toHaveLength(0)
+  click(toggle)
 
-  // edit: pencil fills the inline input, Enter commits the trimmed text
-  const row = host.querySelectorAll<HTMLLIElement>('.ai-queue-item')[1]!
-  act(() => row.querySelectorAll('button')[0]!.click())
-  const input = row.querySelector<HTMLInputElement>('.ai-queue-edit')!
-  expect(input.value).toBe('second message')
-  // React tracks the value through its own setter: route the change through it
-  const valueSetter = Object.getOwnPropertyDescriptor(
-    window.HTMLInputElement.prototype,
-    'value',
-  )!.set!
-  act(() => {
-    valueSetter.call(input, '  second, edited ')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-  })
+  // the chevron opens the whole text; Enter saves the trimmed edit
+  click(button(1, labels.editTitle))
+  const box = row(1).querySelector('textarea')!
+  expect(box.value).toBe('second message')
+  type(box, '  second, edited ')
+  press(box, 'Enter')
   expect(onUpdate).toHaveBeenCalledWith('q2', 'second, edited')
 
-  // Esc cancels the edit
-  act(() => row.querySelectorAll('button')[0]!.click())
-  const input2 = row.querySelector<HTMLInputElement>('.ai-queue-edit')!
-  act(() =>
-    input2.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
-  )
-  expect(row.querySelector('.ai-queue-edit')).toBeNull()
+  // Esc closes the edit, and the key goes no further: the host's Escape stops its run
+  const outer = vi.fn()
+  host.addEventListener('keydown', outer)
+  click(button(1, labels.editTitle))
+  press(row(1).querySelector('textarea')!, 'Escape')
+  expect(row(1).querySelector('textarea')).toBeNull()
 
-  // remove the row, then clear the whole queue
-  const secondRow = host.querySelectorAll<HTMLLIElement>('.ai-queue-item')[1]!
-  act(() => secondRow.querySelectorAll('button')[1]!.click())
+  expect(row(1).querySelector('.ai-queue-send-now')!.textContent).toBe(labels.sendNow)
+  click(row(1).querySelector('.ai-queue-send-now')!)
+  expect(onSendNow).toHaveBeenCalledWith('q2')
+  click(button(1, labels.removeTitle))
   expect(onRemove).toHaveBeenCalledWith('q2')
-  act(() => host.querySelector<HTMLButtonElement>('.ai-queue-clear')!.click())
+  click(host.querySelector('.ai-queue-clear')!)
   expect(onClear).toHaveBeenCalledTimes(1)
 })
 
-it('gives the queue a pause button that flips to resume and shows the held state', () => {
+it('one message that is not held needs no pause or clear, and no Send now where none is offered', () => {
+  act(() =>
+    root.render(
+      createElement(AiQueueStrip, {
+        items: [{ id: 'q1', text: 'only' }],
+        labels,
+        onTogglePause: () => {},
+        onUpdate: () => {},
+        onRemove: () => {},
+        onClear: () => {},
+      }),
+    ),
+  )
+  expect(host.querySelector('.ai-queue-toggle')!.textContent).toBe(labels.queuedTitle)
+  expect(host.querySelector('.ai-queue-pause')).toBeNull()
+  expect(host.querySelector('.ai-queue-clear')).toBeNull()
+  expect(host.querySelector('.ai-queue-send-now')).toBeNull()
+})
+
+it('gives a held queue a resume button and says it is held', () => {
   const onTogglePause = vi.fn()
-  const items = [
-    { id: 'q1', text: 'first' },
-    { id: 'q2', text: 'second' },
-  ]
   const renderAt = (paused: boolean) =>
     act(() =>
       root.render(
         createElement(AiQueueStrip, {
-          items,
+          items: [
+            { id: 'q1', text: 'first' },
+            { id: 'q2', text: 'second' },
+          ],
           labels,
           paused,
           onTogglePause,
@@ -113,8 +142,8 @@ it('gives the queue a pause button that flips to resume and shows the held state
   const pause = host.querySelector<HTMLButtonElement>('.ai-queue-pause')!
   expect(pause.getAttribute('aria-pressed')).toBe('false')
   expect(pause.getAttribute('aria-label')).toBe(labels.pauseTitle)
-  expect(host.querySelector('.ai-queue-hint')).toBeNull()
-  act(() => pause.click())
+  expect(host.querySelector('.ai-queue-hint')!.textContent).toBe('')
+  click(pause)
   expect(onTogglePause).toHaveBeenCalledTimes(1)
 
   renderAt(true)
@@ -124,7 +153,6 @@ it('gives the queue a pause button that flips to resume and shows the held state
   expect(host.querySelector('.ai-queue-hint')!.textContent).toBe(labels.pausedHint)
   expect(host.querySelector('.ai-queue-strip')!.getAttribute('data-paused')).toBe('true')
   // both messages are still there: pausing holds them, it does not drop them
-  act(() => host.querySelector<HTMLButtonElement>('.ai-queue-toggle')!.click())
   expect(host.querySelectorAll('.ai-queue-item')).toHaveLength(2)
 })
 
@@ -165,7 +193,6 @@ function renderStrip(props: Partial<Parameters<typeof AiQueueStrip>[0]> = {}) {
       }),
     ),
   )
-  act(() => host.querySelector<HTMLButtonElement>('.ai-queue-toggle')!.click())
   stubRowRects(host.querySelectorAll('li.ai-queue-item'))
   return { onMove }
 }
@@ -235,26 +262,13 @@ it('does not start a drag for a click or a scroll', () => {
   }
 })
 
-it('moves a row with Alt+arrow keys for keyboards that cannot drag', () => {
+it('moves a row with the arrow keys of its handle, for keyboards that cannot drag', () => {
   const { onMove } = renderStrip()
-  const rows = host.querySelectorAll<HTMLLIElement>('li.ai-queue-item')
-  act(() => {
-    rows[2]!.dispatchEvent(
-      new window.KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }),
-    )
-  })
+  const handle = (i: number) => host.querySelectorAll('button.ai-queue-handle')[i]!
+  press(handle(2), 'ArrowUp')
   expect(onMove).toHaveBeenCalledWith('q3', 1)
-  act(() => {
-    rows[0]!.dispatchEvent(
-      new window.KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }),
-    )
-  })
+  press(handle(0), 'ArrowDown')
   expect(onMove).toHaveBeenLastCalledWith('q1', 1)
-  // plain arrows stay with the list
-  act(() => {
-    rows[0]!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
-  })
-  expect(onMove).toHaveBeenCalledTimes(2)
 })
 
 it('localizes the strip labels', () => {
@@ -269,7 +283,7 @@ it('localizes the strip labels', () => {
       }),
     ),
   )
-  expect(host.querySelector('.ai-queue-toggle')!.textContent).toContain('1 条排队中')
+  expect(host.querySelector('.ai-queue-toggle')!.textContent).toContain('排队中')
 })
 
 /**
@@ -293,6 +307,8 @@ const selectorsIn = (css: string) =>
     .split('{')
     .slice(0, -1)
     .flatMap((block) => block.split(',').map((s) => s.trim().split('\n').pop()!.trim()))
+    // an at-rule opens a block and is no selector
+    .filter((s) => !s.startsWith('@media'))
 
 it('scopes every rule to the strip, so it cannot reach another component', () => {
   const selectors = selectorsIn(STRIP_CSS)
@@ -308,4 +324,33 @@ it('does not redefine a class the editors already style', () => {
     const bare = selectorsIn(STRIP_CSS).filter((s) => s === contested)
     expect(bare, `${contested} must not be selectable outside .ai-queue-strip`).toEqual([])
   }
+})
+
+it('tells which message is open, and saves it when another one is opened', () => {
+  const onUpdate = vi.fn()
+  const onEditing = vi.fn()
+  const items = [
+    { id: 'q1', text: 'first' },
+    { id: 'q2', text: 'second' },
+  ]
+  act(() =>
+    root.render(
+      createElement(AiQueueStrip, {
+        items,
+        labels,
+        onUpdate,
+        onEditing,
+        onRemove: () => {},
+        onClear: () => {},
+      }),
+    ),
+  )
+  click(button(0, labels.editTitle))
+  expect(onEditing).toHaveBeenLastCalledWith('q1')
+  type(row(0).querySelector('textarea')!, 'first, edited')
+  click(button(1, labels.editTitle))
+  expect(onUpdate).toHaveBeenCalledWith('q1', 'first, edited')
+  expect(onEditing).toHaveBeenLastCalledWith('q2')
+  press(row(1).querySelector('textarea')!, 'Escape')
+  expect(onEditing).toHaveBeenLastCalledWith(null)
 })

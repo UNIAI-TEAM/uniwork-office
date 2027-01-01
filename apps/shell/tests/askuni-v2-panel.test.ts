@@ -191,7 +191,13 @@ describe('Ask UNI v2 panel', () => {
       const p = mocks.threadProps.current!
       expect(p.workspaceId).toBe('ws-1')
       expect(p.conversationId).toBe('c1')
-      expect(p.stream).toBe(mocks.stream)
+      // the panel's stream, but for "ask again", which sends a message the queue took back
+      expect(p.stream).toMatchObject({
+        state: mocks.stream.state,
+        ask: mocks.stream.ask,
+        stop: mocks.stream.stop,
+        reset: mocks.stream.reset,
+      })
       expect(typeof p.loadMessages).toBe('function')
       expect(typeof p.onRegenerate).toBe('function')
       // feedback is S3's default (the bridge), the panel does not pass one
@@ -371,6 +377,76 @@ describe('Ask UNI v2 panel', () => {
       await act(async () => hookArgs().onConversation?.('c-new'))
       await flush()
       expect(conversations.mock.calls.length).toBe(before + 1)
+    })
+  })
+
+  describe('messages written while Mind answers (UNI-3062)', () => {
+    const running = { status: 'streaming', conversationId: 'c1', proposals: [] }
+    const answered = {
+      status: 'done',
+      conversationId: 'c1',
+      proposals: [],
+      message: { content: 'Done.' },
+    }
+    const queued = () =>
+      [...host.querySelectorAll('.ai-queue-text')].map((el) => el.textContent ?? '')
+    const asked = () => mocks.stream.ask.mock.calls.map((c) => c[0] as Record<string, unknown>)
+    /** a conversation whose answer is running */
+    async function answering(): Promise<void> {
+      mocks.stream.state = answered
+      await mount()
+      await adopt('c1')
+      mocks.stream.state = running
+      await mount()
+      mocks.stream.ask.mockClear()
+    }
+
+    it('wait above the box and go out once, with what they were written with', async () => {
+      localStorage.setItem(ASKUNI_MODEL_KEY, JSON.stringify({ model: 'haiku', effort: '' }))
+      await answering()
+      await typeAndSend('second')
+      expect(queued()).toEqual(['second'])
+      expect(asked()).toEqual([])
+      mocks.stream.state = answered
+      await mount()
+      await mount()
+      expect(asked()).toHaveLength(1)
+      expect(asked()[0]).toMatchObject({
+        question: 'second',
+        conversationId: 'c1',
+        model: 'haiku',
+      })
+      expect(queued()).toEqual([])
+    })
+
+    it('never go into another conversation, and wait held in their own', async () => {
+      await answering()
+      await typeAndSend('second')
+      mocks.stream.state = { status: 'idle', conversationId: null }
+      await openHistory()
+      const other = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+        b.textContent?.includes('Budget review'),
+      )!
+      await act(async () => other.click())
+      await flush()
+      await mount()
+      expect(queued()).toEqual([])
+      expect(asked()).toEqual([])
+    })
+
+    it('Stop holds them', async () => {
+      await answering()
+      await typeAndSend('second')
+      const stop = host.querySelector<HTMLButtonElement>(`button[aria-label="${en.askUniStop}"]`)!
+      // a pointer click: a bare .click() looks like the tail of the Enter that sent
+      await act(async () => {
+        stop.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      })
+      expect(mocks.stream.stop).toHaveBeenCalledTimes(1)
+      mocks.stream.state = { status: 'stopped', conversationId: 'c1', proposals: [] }
+      await mount()
+      expect(asked()).toEqual([])
+      expect(queued()).toEqual(['second'])
     })
   })
 

@@ -1,5 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { IconBroom, IconChevronDown, IconPause, IconPencil, IconPlay, IconTrash } from './icons'
+import {
+  IconBroom,
+  IconChevronDown,
+  IconGrip,
+  IconPause,
+  IconPlay,
+  IconQueued,
+  IconSendNow,
+  IconTrash,
+} from './icons'
 import type { AiQueueStripLabels } from './strings-ai-queue'
 import { useImeEnterGuard } from './ime-enter'
 
@@ -19,15 +28,15 @@ export function moveWithin<T>(items: readonly T[], from: number, to: number): T[
 }
 
 /**
- * The queued-messages strip above the AI composer (MiniMax-style): a collapsed
- * "N queued" row that expands to one editable row per message, plus a clear-all
- * button. Rendered inside the composer's input box; the app's CSS themes it
- * like the rest of the `.ai-input-box` family.
+ * The queued messages of an AI composer: a quiet panel that stands on the box's top edge, as wide
+ * as it, so the host renders it just before the box. A head that folds, then one line for each
+ * message; its chevron opens the whole text, to edit it there. Remove and move stay out of the way
+ * until the row is pointed at or focused; pause and clear appear with a second message or a hold.
  *
  * Pausing holds the queue: the run in flight still finishes, but nothing after
  * it starts until the gate is opened again, so a message can be edited without
- * the next one slipping out. Rows reorder by press-and-drag (or Alt+arrows),
- * which only changes the order — nothing starts because of it.
+ * the next one slipping out. Rows reorder by press-and-drag, by the handle's
+ * arrows (or Alt+arrows), which only changes the order — nothing starts because of it.
  */
 export function AiQueueStrip({
   items,
@@ -38,6 +47,9 @@ export function AiQueueStrip({
   onMove,
   onRemove,
   onClear,
+  onSendNow,
+  onEditing,
+  maxLength,
 }: {
   readonly items: ReadonlyArray<{ readonly id: string; readonly text: string }>
   readonly labels: AiQueueStripLabels
@@ -49,11 +61,17 @@ export function AiQueueStrip({
   readonly onMove?: (id: string, toIndex: number) => void
   readonly onRemove: (id: string) => void
   readonly onClear: () => void
+  /** left out where a run cannot be cut short for a message: no button then */
+  readonly onSendNow?: (id: string) => void
+  /** the message open for editing (null: none), so the queue does not send it meanwhile */
+  readonly onEditing?: (id: string | null) => void
+  /** the host's cap on a message, held while one is edited */
+  readonly maxLength?: number
 }): React.JSX.Element | null {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
-  const editRef = useRef<HTMLInputElement | null>(null)
+  const editRef = useRef<HTMLTextAreaElement | null>(null)
   const ime = useImeEnterGuard()
   const listRef = useRef<HTMLUListElement | null>(null)
   const [drag, setDrag] = useState<{ id: string; overIndex: number } | null>(null)
@@ -61,8 +79,13 @@ export function AiQueueStrip({
   const dragRef = useRef<{ id: string; overIndex: number } | null>(null)
   const endPointerRef = useRef<(() => void) | null>(null)
 
+  const onEditingRef = useRef(onEditing)
+  onEditingRef.current = onEditing
   useEffect(() => {
-    if (editingId) editRef.current?.focus()
+    if (!editingId) return
+    editRef.current?.focus()
+    onEditingRef.current?.(editingId)
+    return () => onEditingRef.current?.(null)
   }, [editingId])
 
   useEffect(() => () => endPointerRef.current?.(), [])
@@ -124,12 +147,19 @@ export function AiQueueStrip({
   const from = drag ? items.findIndex((i) => i.id === drag.id) : -1
   const shown = drag && from >= 0 ? moveWithin(items, from, drag.overIndex) : items
 
-  const onRowKeyDown = (e: React.KeyboardEvent<HTMLLIElement>, id: string, index: number) => {
-    if (!e.altKey) return
+  const onHandleKeyDown = (e: React.KeyboardEvent, id: string, index: number) => {
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault()
       onMove?.(id, index + (e.key === 'ArrowUp' ? -1 : 1))
     }
+  }
+
+  const movable = !!onMove && items.length > 1
+  const startEdit = (id: string, text: string) => {
+    // another row was open: what was written there is kept
+    commitEdit()
+    setDraft(text)
+    setEditingId(id)
   }
 
   return (
@@ -141,66 +171,97 @@ export function AiQueueStrip({
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
         >
+          {items.length > 1 ? labels.queuedCount(items.length) : labels.queuedTitle}
           <IconChevronDown size={12} />
-          {labels.queuedCount(items.length)}
         </button>
-        {paused && <span className="ai-queue-hint">{labels.pausedHint}</span>}
-        {onTogglePause && (
-          <button
-            type="button"
-            className="ai-queue-pause"
-            onClick={onTogglePause}
-            aria-pressed={paused}
-            data-tip={paused ? labels.resumeTitle : labels.pauseTitle}
-            aria-label={paused ? labels.resumeTitle : labels.pauseTitle}
-          >
-            {paused ? <IconPlay size={14} /> : <IconPause size={14} />}
-          </button>
+        <span className="ai-queue-hint" role="status">
+          {paused ? labels.pausedHint : ''}
+        </span>
+        {(items.length > 1 || paused) && (
+          <>
+            {onTogglePause && (
+              <button
+                type="button"
+                className="ai-queue-pause"
+                onClick={onTogglePause}
+                aria-pressed={paused}
+                data-tip={paused ? labels.resumeTitle : labels.pauseTitle}
+                aria-label={paused ? labels.resumeTitle : labels.pauseTitle}
+              >
+                {paused ? <IconPlay size={14} /> : <IconPause size={14} />}
+              </button>
+            )}
+            <button
+              type="button"
+              className="ai-queue-clear"
+              onClick={onClear}
+              data-tip={labels.clearTitle}
+              aria-label={labels.clearTitle}
+            >
+              <IconBroom size={14} />
+            </button>
+          </>
         )}
-        <button
-          type="button"
-          className="ai-queue-clear"
-          onClick={onClear}
-          data-tip={labels.clearTitle}
-          aria-label={labels.clearTitle}
-        >
-          <IconBroom size={14} />
-        </button>
       </div>
       {open && (
         <ul className={`ai-queue-items${drag ? ' ai-queue-dragging' : ''}`} ref={listRef}>
           {shown.map((item) => {
             const index = shown.indexOf(item)
+            const editing = editingId === item.id
             return (
               <li
                 key={item.id}
                 className="ai-queue-item"
-                tabIndex={0}
-                data-tip={onMove ? labels.moveTitle : undefined}
                 data-dragging={drag?.id === item.id ? 'true' : undefined}
-                onKeyDown={(e) => onRowKeyDown(e, item.id, index)}
                 onPointerDown={(e) => {
-                  // buttons inside the row keep their own click meaning
-                  if ((e.target as HTMLElement).closest('button')) return
+                  // buttons and the edit box keep their own click meaning
+                  if ((e.target as HTMLElement).closest('button:not(.ai-queue-handle), textarea'))
+                    return
                   beginPress(item.id, e.clientY)
                 }}
               >
-                {editingId === item.id ? (
-                  <input
+                {movable ? (
+                  <button
+                    type="button"
+                    className="ai-queue-handle"
+                    data-tip={labels.moveTitle}
+                    aria-label={labels.moveTitle}
+                    onKeyDown={(e) => onHandleKeyDown(e, item.id, index)}
+                  >
+                    <span className="ai-queue-mark">
+                      <IconQueued size={14} />
+                    </span>
+                    <span className="ai-queue-grip">
+                      <IconGrip size={14} />
+                    </span>
+                  </button>
+                ) : (
+                  <span className="ai-queue-handle">
+                    <IconQueued size={14} />
+                  </span>
+                )}
+                {editing ? (
+                  <textarea
                     ref={editRef}
                     className="ai-queue-edit"
                     value={draft}
+                    rows={1}
                     dir="auto"
+                    maxLength={maxLength}
+                    aria-label={labels.editTitle}
                     onChange={(e) => setDraft(e.target.value)}
                     onBlur={commitEdit}
                     onCompositionStart={ime.handleCompositionStart}
                     onCompositionEnd={ime.handleCompositionEnd}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !ime.isImeConfirm(e.nativeEvent)) {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        if (ime.isImeConfirm(e.nativeEvent)) return
                         e.preventDefault()
                         commitEdit()
                       } else if (e.key === 'Escape') {
+                        // the host's Escape stops the run: this one only closes the edit
                         e.preventDefault()
+                        e.stopPropagation()
                         setEditingId(null)
                       }
                     }}
@@ -210,30 +271,38 @@ export function AiQueueStrip({
                     {item.text}
                   </span>
                 )}
-                {editingId === item.id ? null : (
-                  <>
-                    <button
-                      type="button"
-                      className="ai-queue-action"
-                      onClick={() => {
-                        setDraft(item.text)
-                        setEditingId(item.id)
-                      }}
-                      data-tip={labels.editTitle}
-                      aria-label={labels.editTitle}
-                    >
-                      <IconPencil size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="ai-queue-action"
-                      onClick={() => onRemove(item.id)}
-                      data-tip={labels.removeTitle}
-                      aria-label={labels.removeTitle}
-                    >
-                      <IconTrash size={14} />
-                    </button>
-                  </>
+                {editing ? null : (
+                  <button
+                    type="button"
+                    className="ai-queue-action ai-queue-quiet"
+                    onClick={() => onRemove(item.id)}
+                    data-tip={labels.removeTitle}
+                    aria-label={labels.removeTitle}
+                  >
+                    <IconTrash size={14} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ai-queue-action ai-queue-open"
+                  // the press must not blur the edit box first: the click would then open it again
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => (editing ? commitEdit() : startEdit(item.id, item.text))}
+                  aria-expanded={editing}
+                  data-tip={labels.editTitle}
+                  aria-label={labels.editTitle}
+                >
+                  <IconChevronDown size={14} />
+                </button>
+                {onSendNow && !editing && (
+                  <button
+                    type="button"
+                    className="ai-queue-send-now"
+                    onClick={() => onSendNow(item.id)}
+                  >
+                    <IconSendNow size={14} />
+                    {labels.sendNow}
+                  </button>
                 )}
               </li>
             )

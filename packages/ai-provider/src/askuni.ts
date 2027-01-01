@@ -259,6 +259,11 @@ export const isAskUniTerminalEvent = (ev: AskUniStreamEvent): boolean =>
 
 export interface AskUniStreamCancelRequest {
   requestId: string
+  /**
+   * The person's Stop: the server ends the run, and the request still gets its terminal event.
+   * Left out, the app only drops its connection and the run goes on at the server.
+   */
+  stop?: boolean
 }
 export type AskUniOkResult = { ok: true } | AskUniFailure
 
@@ -703,7 +708,8 @@ export function createUniworkAskUniDocBridge(ipc: AskUniDocIpc): AskUniDocBridge
       )
     },
     async askUniDocStreamCancel(req) {
-      return asAskUniOkResult(await ipc.invoke(C.streamCancel, { requestId: req?.requestId }))
+      const sent = { requestId: req?.requestId, ...(req?.stop === true ? { stop: true } : {}) }
+      return asAskUniOkResult(await ipc.invoke(C.streamCancel, sent))
     },
     onAskUniDocStreamEvent(cb) {
       const listener = (_event: unknown, raw: unknown) => {

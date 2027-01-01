@@ -660,6 +660,13 @@ sup.askuni-v2-cite-wrap {
   margin-inline: auto;
 }
 
+/* the queue stands on the box, as wide as it */
+.askuni2-composer > .ai-queue-strip {
+  width: 100%;
+  max-inline-size: var(--askuni-composer-max, 100%);
+  margin-inline: auto;
+}
+
 /* no script sizes this field: it grows with its words, up to the Mind box's limit */
 :where(.askuni2-composer-box textarea) {
   field-sizing: content;

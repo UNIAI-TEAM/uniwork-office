@@ -48,12 +48,32 @@ export function IconEnter(props: IconProps) {
   )
 }
 
-/** pencil for the queued-message edit action */
-export function IconPencil(props: IconProps) {
+/** a waiting message: lines with a return under them */
+export function IconQueued(props: IconProps) {
   return (
     <Svg {...props}>
-      <path d="M9.3 3.2l3.5 3.5L6 13.5l-4 .5.5-4z" strokeLinejoin="round" />
-      <path d="M8.2 4.3l3.5 3.5" />
+      <path d="M2.5 4h11M2.5 8h5M2.5 12h5" />
+      <path d="M13.5 8v2.5a1.5 1.5 0 0 1-1.5 1.5h-2" />
+      <path d="M11.5 10.5 10 12l1.5 1.5" />
+    </Svg>
+  )
+}
+
+/** six dots: the handle a queued message is moved by */
+export function IconGrip(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M6 4h.01M6 8h.01M6 12h.01M10 4h.01M10 8h.01M10 12h.01" strokeWidth="2" />
+    </Svg>
+  )
+}
+
+/** down then right (↳): send a queued message now */
+export function IconSendNow(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 3v4.5A2.5 2.5 0 0 0 6.5 10H13" />
+      <path d="m10 7 3 3-3 3" />
     </Svg>
   )
 }

@@ -1,0 +1,76 @@
+import { useMemo } from 'react'
+import { useChatRunQueue, type ChatRunEnding, type ChatRunQueue } from '../chat-run-queue'
+import type { AskStreamState, AskUniStreamHandle } from './use-ask-uni-stream'
+
+/** notices of a turn that was cut or failed */
+const HOLDING: ReadonlySet<string> = new Set(['stopped', 'interrupted', 'agent_failed', 'refused'])
+
+/** a row that waits for the person's yes */
+const waits = (state: AskStreamState): boolean =>
+  (state.message?.proposals ?? state.proposals).some((p) => p.status === 'pending')
+
+/** an answer that asks: its last line ends with a question mark, or the line before a list of choices does */
+function endsAsking(content: string): boolean {
+  const lines = content
+    .split('\n')
+    .map((l) => l.replace(/(\s|\[S\d+(@[^\]]*)?\]|[*_~`"'”’)\]])+$/u, ''))
+    .filter(Boolean)
+  const asks = (line: string | undefined) => !!line && /[?？]$/.test(line)
+  let i = lines.length - 1
+  if (asks(lines[i])) return true
+  while (i >= 0 && /^\s*([-*+]|\d+[.)])\s/.test(lines[i]!)) i -= 1
+  return i < lines.length - 1 && asks(lines[i]?.replace(/:$/, ''))
+}
+
+/**
+ * How the turn that just settled ended, as the web judges it: only a clean answer lets the next
+ * queued message go by itself. A turn the server never took up gives its message back.
+ */
+export function askUniEnding(state: AskStreamState): ChatRunEnding {
+  if (state.status === 'error') return state.started ? 'hold' : 'refused'
+  // the person's own Stop closed the gate itself, on what was waiting then
+  if (state.status === 'stopped' && !state.message) return 'next'
+  if (state.status !== 'done' || !state.message) return 'hold'
+  const { notice, content } = state.message
+  if (notice && HOLDING.has(notice)) return 'hold'
+  return waits(state) || endsAsking(content) ? 'hold' : 'next'
+}
+
+/**
+ * The messages written while Mind answers (UNI-3062): one queue per conversation, and the stream
+ * handle whose "ask again" sends the message the queue took back rather than a copy of it.
+ */
+export function useAskUniQueue<M>(args: {
+  stream: AskUniStreamHandle
+  /** the conversation on screen */
+  scope: string
+  /** the scope of a chat with no id yet */
+  unnamedScope?: string
+  submit: (text: string, meta: M) => void
+}): { queue: ChatRunQueue<M>; stream: AskUniStreamHandle; queueing: boolean } {
+  const { stream, submit } = args
+  const busy = stream.state.status === 'streaming' || stream.settling
+  const queue = useChatRunQueue<M>({
+    busy,
+    scope: args.scope,
+    unnamedScope: args.unnamedScope ?? '',
+    ending: () => askUniEnding(stream.state),
+    submit: (text, meta) => {
+      submit(text, meta)
+      return true
+    },
+  })
+  const { retry } = queue
+  const handle = useMemo(
+    () => ({
+      ...stream,
+      retry: () => {
+        if (!retry(stream.state.question)) stream.retry()
+      },
+    }),
+    [stream, retry],
+  )
+  // an open queue goes first: what is written now waits behind it
+  const queueing = busy || (queue.queued.length > 0 && !queue.paused)
+  return { queue, stream: handle, queueing }
+}

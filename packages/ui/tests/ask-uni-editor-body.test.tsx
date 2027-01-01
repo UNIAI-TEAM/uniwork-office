@@ -69,6 +69,80 @@ describe('AskUniEditorBody', () => {
     host.remove()
   })
 
+  describe('messages written while Mind answers (UNI-3062)', () => {
+    const asked = () => fake.stream.mock.calls.map((c) => (c[0] as { question: string }).question)
+    const queued = () =>
+      [...host.querySelectorAll('.ai-queue-text')].map((el) => el.textContent ?? '')
+    async function running(): Promise<void> {
+      await mount()
+      await ask('first')
+      await emit(ev.run())
+    }
+
+    it('wait above the box and go one by one, each once, into the conversation', async () => {
+      await running()
+      await ask('second')
+      await ask('third')
+      expect(queued()).toEqual(['second', 'third'])
+      expect(asked()).toEqual(['first'])
+      await emit(ev.done({ content: 'Done.' }))
+      await flush()
+      expect(asked()).toEqual(['first', 'second'])
+      expect(fake.stream.mock.calls[1]![0]).toMatchObject({ conversationId: 'conv-1' })
+      expect(queued()).toEqual(['third'])
+    })
+
+    it('Escape stops and holds them; the server is asked to end the run', async () => {
+      await running()
+      await ask('second')
+      await act(async () => {
+        box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+      expect(fake.cancel).toHaveBeenCalledWith('r1', true)
+      await emit(ev.done({ content: 'Part', notice: 'stopped' }))
+      await flush()
+      expect(asked()).toEqual(['first'])
+      expect(queued()).toEqual(['second'])
+      expect(text()).toContain('Paused')
+    })
+
+    it('Send now stops the run and sends that one only after the server ended it', async () => {
+      await running()
+      await ask('second')
+      await ask('third')
+      const sendNow = host.querySelectorAll<HTMLButtonElement>('.ai-queue-send-now')[1]!
+      await act(async () => sendNow.click())
+      expect(fake.cancel).toHaveBeenCalledWith('r1', true)
+      await flush()
+      expect(asked()).toEqual(['first'])
+      await emit(ev.done({ content: 'Part', notice: 'stopped' }))
+      await flush()
+      expect(asked()).toEqual(['first', 'third'])
+      expect(queued()).toEqual(['second'])
+    })
+
+    it('a question from Mind holds them', async () => {
+      await running()
+      await ask('second')
+      await emit(ev.done({ content: 'Which budget do you mean?' }))
+      await flush()
+      expect(asked()).toEqual(['first'])
+      expect(text()).toContain('Paused')
+    })
+
+    it('a refusal keeps the message, and nothing else is sent into it', async () => {
+      await running()
+      await ask('second')
+      await ask('third')
+      fake.stream.mockResolvedValueOnce({ ok: false, error: 'quota' })
+      await emit(ev.done({ content: 'Done.' }))
+      await flush()
+      await flush()
+      expect(asked()).toEqual(['first', 'second'])
+      expect(queued()).toEqual(['second', 'third'])
+    })
+  })
+
   describe('a bound document', () => {
     it('shows the this-document chip with the file name only, and the composer', async () => {
       await mount()
@@ -199,12 +273,12 @@ describe('AskUniEditorBody', () => {
     it('Stop cancels the running request through the adapter', async () => {
       await mount()
       await ask('Slow one')
-      expect(box()!.disabled).toBe(true)
+      expect(box()!.disabled).toBe(false)
       // a pointer click (detail 1): a bare .click() looks like the tail of the Enter that sent
       await act(async () => {
         buttonByLabel('Stop')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
       })
-      expect(fake.cancel).toHaveBeenCalledWith('r1')
+      expect(fake.cancel).toHaveBeenCalledWith('r1', true)
     })
 
     it('New chat cancels what runs, clears the thread and starts the next question fresh', async () => {

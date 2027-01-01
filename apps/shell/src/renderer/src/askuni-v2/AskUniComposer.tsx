@@ -53,6 +53,10 @@ export interface AskUniComposerProps {
   onChips?: (attached: boolean) => void
   onSend: (input: AskUniComposerInput) => void
   onStop: () => void
+  /** messages written while Mind answers wait: `on` = what is written now joins them */
+  queue?: { on: boolean; add: (input: AskUniComposerInput) => void }
+  /** stands on the box's top edge */
+  over?: ReactNode
 }
 
 interface Focus {
@@ -118,6 +122,8 @@ export function AskUniComposer({
   onSend,
   onStop,
   onChips,
+  queue,
+  over,
 }: AskUniComposerProps): ReactElement {
   const { t, lang } = useI18n()
   const box = useRef<HTMLTextAreaElement>(null)
@@ -131,7 +137,9 @@ export function AskUniComposer({
   const [notice, setNotice] = useState('')
 
   const trigger = findTrigger(value, caret)
-  const pickerOpen = !streaming && trigger !== null && trigger.start !== dismissedAt
+  // with a queue the next message is written, mentions and all, while Mind answers
+  const locked = streaming && !queue
+  const pickerOpen = !locked && trigger !== null && trigger.start !== dismissedAt
   const kindLabel = (kind: string): string => {
     const key = KIND_KEYS[kind]
     return key ? t(key) : kind
@@ -191,10 +199,10 @@ export function AskUniComposer({
     box.current?.focus()
   }
 
-  const send = () => {
+  const send = (deliver: (input: AskUniComposerInput) => void = onSend) => {
     const question = value.trim()
-    if (!question || streaming) return
-    onSend({
+    if (!question || (streaming && !queue)) return
+    deliver({
       question,
       locale: lang === 'vi' ? 'vi' : 'en',
       ...(focus ? { focus: { kind: focus.kind, id: focus.id } } : {}),
@@ -235,8 +243,10 @@ export function AskUniComposer({
           setCaret(at)
         }}
         onCaretChange={setCaret}
-        onSend={send}
+        onSend={() => send()}
         onStop={onStop}
+        queue={queue ? { on: queue.on, add: () => send(queue.add) } : undefined}
+        over={over}
         above={
           <>
             {pickerOpen && trigger ? (
@@ -287,14 +297,14 @@ export function AskUniComposer({
           <AskUniScopePicker
             workspaceId={workspaceId}
             finalFocus={box}
-            disabled={streaming}
+            disabled={locked}
             onPick={(p) =>
               setFocus({ kind: p.kind, id: p.id, label: `${kindLabel(p.kind)}: ${p.title}` })
             }
           />
         }
         extraControl={extraControl}
-        rowEnd={<AskUniModelPicker selection={selection} disabled={streaming} />}
+        rowEnd={<AskUniModelPicker selection={selection} disabled={locked} />}
       />
     </ShellAskUniScope>
   )

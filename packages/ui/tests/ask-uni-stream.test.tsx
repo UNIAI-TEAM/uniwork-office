@@ -301,6 +301,18 @@ describe('Ask UNI stream hook (adapter)', () => {
   })
 
   describe('cancelling', () => {
+    it('still learns the conversation of a new chat stopped before the server named it', async () => {
+      const onConversation = vi.fn()
+      await mount({ workspaceId: 'ws-1', onConversation })
+      await ask()
+      await act(async () => api.stop())
+      await emit(ev.run('r1', 'conv-9'))
+      expect(api.state.conversationId).toBe('conv-9')
+      expect(onConversation).toHaveBeenCalledExactlyOnceWith('conv-9')
+      expect(api.state.status).toBe('stopped')
+      expect(api.settling).toBe(true)
+    })
+
     it('a new ask cancels the old request and drops its late events', async () => {
       await mount()
       await ask('first')
@@ -356,7 +368,7 @@ describe('Ask UNI stream hook (adapter)', () => {
       await emit(ev.run())
       await emit(ev.delta('partial answer'))
       await act(async () => api.stop())
-      expect(fake.cancel).toHaveBeenCalledWith('r1')
+      expect(fake.cancel).toHaveBeenCalledWith('r1', true)
       expect(api.state.status).toBe('stopped')
       expect(api.state.draft).toBe('partial answer')
       expect(onSettled).toHaveBeenCalledWith({ status: 'stopped', conversationId: 'conv-1' })
@@ -399,7 +411,7 @@ describe('Ask UNI stream hook (adapter)', () => {
       await act(async () => {
         resolveStart({ ok: true, requestId: 'slow' })
       })
-      expect(fake.cancel).toHaveBeenCalledWith('slow')
+      expect(fake.cancel).toHaveBeenCalledWith('slow', true)
     })
 
     it('Stop outside a running turn does nothing', async () => {
