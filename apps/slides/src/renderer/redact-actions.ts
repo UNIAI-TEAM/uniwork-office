@@ -45,7 +45,9 @@ export async function toggleElementRedaction(ctx: ActionCtx, sourceId: string): 
     await applyElementRedaction(ctx, sourceId, null)
     return
   }
-  ctx.setRedactDialog({ sourceId, run: false, seed: pic.name ?? '' })
+  // Never seed with the shape's name: the label is what the model sees, and a
+  // picture's name is usually its file name, which a bare Enter would then send.
+  ctx.setRedactDialog({ sourceId, run: false, seed: '' })
 }
 
 /**
@@ -60,7 +62,9 @@ export function openTextRedaction(ctx: ActionCtx): void {
   }
   // the dialog takes focus; the range is saved and restored when it closes
   saveEditSelection()
-  ctx.setRedactDialog({ sourceId: null, run: true, seed: selectedText() })
+  // Never seed with the selected text: pre-filling the hidden value would leak it
+  // on a bare Enter press.
+  ctx.setRedactDialog({ sourceId: null, run: true, seed: '' })
 }
 
 /** Confirm (or clear) from the dialog, then hand the result to whichever path is open. */
@@ -99,11 +103,4 @@ async function applyElementRedaction(
   if (result.slides) {
     ctx.applyDeck(result.slides, Math.max(0, Math.min(ctx.current, result.slides.length - 1)))
   }
-}
-
-/** The text the editor selection covers, as the dialog's starting label. */
-function selectedText(): string {
-  const sel = window.getSelection()
-  if (!sel?.rangeCount) return ''
-  return sel.getRangeAt(0).toString().trim().slice(0, 24)
 }
