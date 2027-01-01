@@ -368,3 +368,28 @@ The fork's package-safety code wins where both changed the same lines: chart wor
 copy-on-write, content type and relationship helpers, quote-aware relationship rewrites. Not taken: Merge
 Shapes (`polygon-clipping`). `tools/check-egress.mjs` allows one XML namespace string in
 `picture-format.ts`.
+
+## UNI-3066 PowerPoint wave 2: animation, text and tables, objects, deck settings (genoffice 9a180767d)
+
+Engine, render and ops packages. Taken at end state and three-way merged against eae116e9 where the fork had
+changed a file: animation triggers, behaviours, motion paths and the gallery presets; the transition kinds,
+options and sounds; equations, table structure and splitting, text decoration and date fields; ink,
+connectors, action buttons, group members, object locks and embedded Office files; master details, view
+settings, deck properties, custom shows, show setup and read-only recommended. The three packages are now at
+the end state, so most of the open/save wiring planned for wave 3 came with them.
+
+The fork's behaviour wins where both changed the same lines:
+
+- `animation.ts` keeps the fork's four animation fixes on upstream's model: attributes written with spaces
+  around `=`, a preset replaces only the effect's own start, imported click groups are reused, and editing one
+  effect keeps the other imported blocks and their node ids.
+- Apply Theme still remaps hard-coded colours (`theme-apply.ts`); upstream dropped the remap.
+- Embedded objects are Office files only: no Package object, so no `compound-file`.
+- `addContentTypeOverride` is the quote-safe one in `package-registration.ts`.
+
+Not taken: narration scripts, voices and MP3, Merge Shapes, the rewrite of foreign namespace prefixes (`ns0:`)
+that upstream had before these snapshots. `packages/docx-engine` gains the `./doc-properties` export that the
+deck properties op uses, writing `UniWork Office` as the application name.
+
+The slides app keeps its current animation gallery until the app waves. Its session handlers show an effect the
+gallery does not list as a stand-in and write the file's effect back, and keep triggered effects on save.
