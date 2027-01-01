@@ -832,6 +832,10 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
       const reads = api.uniworkListOtherWorkspaces!.mock.calls.length
       await menuOf('chat:att-1')
       await click(document.querySelector('[data-folder-action="save"]'))
+      // the web's words for the root in this dialog
+      const picker = document.querySelector('.uwf-picker')!.textContent
+      expect(picker).toContain('Thư mục gốc của workspace')
+      expect(picker).not.toContain('Tài liệu (gốc)')
       await click(document.querySelector('.uwf-picker-confirm'))
       expect(api.uniworkSaveSource!.mock.calls).toEqual([
         [

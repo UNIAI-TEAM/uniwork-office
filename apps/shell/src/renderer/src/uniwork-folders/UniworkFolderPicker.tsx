@@ -69,6 +69,8 @@ interface FolderPickerProps {
   /** the item being moved, or the batch of them; null = a new document being placed */
   moving?: MovingItems
   initialFolderId: string | null
+  /** what this dialog calls the root; "Tài liệu (gốc)" without it */
+  rootTitle?: string
   onPick: (picked: PickedFolder) => void
   onCancel: () => void
   /** the root cannot be chosen (its row is disabled with a reason) */
@@ -100,6 +102,7 @@ function WorkspaceFolderPicker({
   description,
   moving = null,
   initialFolderId,
+  rootTitle,
   onPick,
   onCancel,
   rootBlocked = false,
@@ -191,7 +194,8 @@ function WorkspaceFolderPicker({
   const chosenId = chosen !== null && !index.has(chosen) && nodes ? null : chosen
   const blocked = nodes ? blockOf(chosenId) !== null : true
   const path = folderPath(index, chosenId)
-  const chosenTitle = path[path.length - 1]?.title ?? t('ufRoot')
+  const rootName = rootTitle ?? t('ufRoot')
+  const chosenTitle = path[path.length - 1]?.title ?? rootName
   const shownExpanded = query.trim() ? new Set([...expanded, ...filtered.expand]) : expanded
 
   const heading = (
@@ -302,6 +306,7 @@ function WorkspaceFolderPicker({
               selectedKey={chosenId ?? ROOT_KEY}
               onOpen={setChosen}
               blockOf={blockOf}
+              rootTitle={rootName}
               tagOf={tagOf}
               checkLabel={checkLabel}
             />
@@ -311,7 +316,7 @@ function WorkspaceFolderPicker({
         {nodes && (
           <p className="uwf-picker-path" aria-live="polite">
             {t('ufPathLabel', {
-              path: [t('ufRoot'), ...path.map((p) => p.title)].join(' › '),
+              path: [rootName, ...path.map((p) => p.title)].join(' › '),
             })}
           </p>
         )}

@@ -84,6 +84,7 @@ export function useSaveSource({
         workspaceId={workspaceId}
         loadTree={loadFolderTree}
         initialFolderId={null}
+        rootTitle={t('ufLocationRoot')}
         onPick={({ folderId }) => {
           setPicking(null)
           void run(shown, folderId)
