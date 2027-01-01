@@ -67,11 +67,12 @@ export async function followSegment(
       listen()
       for await (const frame of routes.events(turnId, segment, after, stream.signal)) {
         if (signal.aborted) return null
-        listen()
+        // only a new event is progress: a keepalive says the line is open, not that the turn moves
         if (frame.id > after) {
           after = frame.id
           lost = 0
           quiet = 0
+          listen()
         }
         const event = readMindEvent(frame)
         if (cut) {
@@ -95,7 +96,8 @@ export async function followSegment(
       if (err instanceof MindRouteError) {
         if (!cut) throw err
         // refused on the way back to a cut answer: a lost right says why it was cut
-        return err.code === 'forbidden' || err.code === 'mind_disabled'
+        // not_found is what lost read access looks like
+        return err.code === 'forbidden' || err.code === 'not_found' || err.code === 'mind_disabled'
           ? failed(cut, err.code)
           : ended(cut)
       }

@@ -38,9 +38,8 @@ export class MindRouteError extends Error {
 export interface MindRoutes {
   start(request: MindTurnStartRequest): Promise<MindTurnStarted>
   /**
-   * The segment's events past `after`, until the server closes the stream. A keepalive is yielded
-   * too, as a frame with id 0 and an event name of its own: a stream that yields nothing for a
-   * minute is followed again.
+   * The segment's events past `after`, until the server closes the stream. Keepalives are not
+   * events: a stream that gives no new event for a minute is followed again.
    */
   events(
     turnId: string,
@@ -66,6 +65,8 @@ export interface MindEditorPort<TSnapshot = unknown> {
    * panel offers the working mode; the same call previews the same while the file does not change.
    */
   preview?(call: AgentToolCall): MindChange[] | Promise<MindChange[]>
+  /** the file's block, page or slide counts: a card drawn before they changed runs nothing */
+  structure?(): string
 }
 
 /** `legacy`: the editor's own AI loop; `update-server`: this server cannot run the document Mind. */

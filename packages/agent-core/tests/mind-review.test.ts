@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MindChange, MindEditorPort, MindReview } from '../src/mind-port'
 import { MindTurn } from '../src/mind-turn'
-import { FakeMindServer, clientTools, done, runFrame } from './mind-fake-server'
+import { FakeMindServer, clientTools, done, frame, runFrame } from './mind-fake-server'
 
 // Edits that wait for the person (plan section 1.11): the card is built from the call and what is
 // there now, and nothing touches the file before the press.
@@ -18,7 +18,11 @@ const step = (calls: Parameters<typeof clientTools>[2]) => ({
 })
 const answered = { frames: [runFrame(1), done(2, 'Xong')] }
 
-function harness(server: FakeMindServer, withPreview = true) {
+function harness(
+  server: FakeMindServer,
+  withPreview = true,
+  port: (file: { title: string }) => Partial<MindEditorPort> = () => ({}),
+) {
   const file = { title: 'Cũ', ran: [] as string[] }
   const editor: MindEditorPort = {
     skill: {
@@ -41,14 +45,17 @@ function harness(server: FakeMindServer, withPreview = true) {
           ],
         }
       : {}),
+    ...port(file),
   }
   const reviews: MindReview[] = []
+  const moved = vi.fn()
   let press = (_: boolean): void => {}
   const turn = new MindTurn({
     routes: server,
     editor,
     locale: () => 'vi',
     events: {
+      onMoved: moved,
       onReview(review) {
         reviews.push(review)
         return new Promise<boolean>((resolve) => (press = resolve))
@@ -65,6 +72,7 @@ function harness(server: FakeMindServer, withPreview = true) {
   return {
     turn,
     file,
+    moved,
     reviews,
     results,
     ask,
@@ -200,6 +208,121 @@ describe('mind review', () => {
 
     expect(h.file.ran).toEqual([])
     expect(h.results()[0]).toMatch(/did not agree/)
+  })
+
+  /** a preview that answers only when let go, the first time and the next */
+  function slow() {
+    const waiting: Array<() => void> = []
+    const preview = (): Promise<MindChange[]> =>
+      new Promise((resolve) => waiting.push(() => resolve([{ where: 'Tiêu đề', after: 'Mới' }])))
+    return {
+      port: () => ({ preview }),
+      let: async () => {
+        waiting.shift()!()
+        await vi.advanceTimersByTimeAsync(0)
+      },
+    }
+  }
+
+  it('draws no card for a preview that answers after a stop', async () => {
+    const later = slow()
+    const server = new FakeMindServer([step([edit('a', 'Mới')])])
+    const h = harness(server, true, later.port)
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+    await h.turn.stop()
+    await later.let()
+
+    expect(h.reviews).toEqual([])
+    expect(h.file.ran).toEqual([])
+  })
+
+  it('runs nothing when stopped while the press is being checked', async () => {
+    const later = slow()
+    const server = new FakeMindServer([step([edit('a', 'Mới')])])
+    const h = harness(server, true, later.port)
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+    await later.let()
+    await h.press(true)
+    await h.turn.stop()
+    await later.let()
+
+    expect(h.file.ran).toEqual([])
+    expect(server.sent).toEqual([])
+  })
+
+  it.each([
+    ['two edits share an id', [edit('a', 'Một'), edit('a', 'Hai')]],
+    ['one edit cannot be shown', [edit('a', 'Một'), edit('b', '')]],
+  ])('asks nothing and runs nothing when %s', async (_, calls) => {
+    const server = new FakeMindServer([step(calls)], [answered])
+    const h = harness(server, true, () => ({
+      preview: (call) => (call.input.title ? [{ where: 'Tiêu đề' }] : []),
+    }))
+    await h.ask()
+
+    expect(h.reviews).toEqual([])
+    expect(h.file.ran).toEqual([])
+    expect(h.results().every((r) => r.startsWith('Error: '))).toBe(true)
+  })
+
+  it('a file that grew a page since the card runs nothing', async () => {
+    let pages = 1
+    const server = new FakeMindServer([step([edit('a', 'Mới')])], [answered])
+    const h = harness(server, true, () => ({ structure: () => `pages:${pages}` }))
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+    pages = 2
+    await h.press(true)
+
+    expect(h.file.ran).toEqual([])
+    expect(h.results()[0]).toMatch(/^Error: .*changed/)
+  })
+
+  const dated = (expires_in: number) => ({
+    frames: [
+      runFrame(1),
+      frame(2, 'client_tools', { step: 1, expires_in, calls: [edit('a', 'Mới')] }),
+    ],
+  })
+
+  it('refuses before the server stops counting the press', async () => {
+    const server = new FakeMindServer([dated(120)], [answered])
+    const h = harness(server)
+    const run = h.turn.send('Đổi')
+    // a minute early, so that the results still arrive in time
+    await vi.advanceTimersByTimeAsync(60_000)
+    await run
+
+    expect(h.file.ran).toEqual([])
+    expect(h.results()[0]).toMatch(/did not agree/)
+  })
+
+  it('refuses a press that comes after the time, whatever the timers did', async () => {
+    const server = new FakeMindServer([dated(600)], [answered])
+    const h = harness(server)
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+    // a sleeping tab: the clock went on, no timer fired
+    vi.setSystemTime(Date.now() + 20 * 60_000)
+    await h.press(true)
+
+    expect(h.file.ran).toEqual([])
+    expect(h.results()[0]).toMatch(/did not agree/)
+  })
+
+  it('runs nothing when the chat moved since the last beat', async () => {
+    const server = new FakeMindServer([step([edit('a', 'Mới')])])
+    const h = harness(server)
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+    server.refuse.beat = 'mind_moved'
+    await h.press(true)
+
+    expect(h.file.ran).toEqual([])
+    expect(server.sent).toEqual([])
+    expect(h.moved).toHaveBeenCalled()
   })
 
   it('a stop while a card waits runs nothing', async () => {

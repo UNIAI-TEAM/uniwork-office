@@ -78,7 +78,8 @@ export type MindEvent =
   | { event: 'run' }
   | { event: 'delta'; text: string }
   | { event: 'step' }
-  | { event: 'client_tools'; step: number; calls: MindToolCall[] }
+  /** `expiresIn`: seconds the server still counts a press for, when a call waits for one */
+  | { event: 'client_tools'; step: number; calls: MindToolCall[]; expiresIn?: number }
   | { event: 'done'; message: MindMessage; usage: MindUsage | undefined }
   | { event: 'error'; code: string }
 
@@ -159,7 +160,8 @@ export function readMindEvent(frame: MindFrame): MindEvent | 'ignored' | null {
       const calls = Array.isArray(data?.calls) ? data.calls.map(toolCall) : []
       if (typeof data?.step !== 'number' || calls.length === 0) return null
       if (!calls.every((c): c is MindToolCall => c !== null)) return null
-      return { event: 'client_tools', step: data.step, calls }
+      const left = typeof data.expires_in === 'number' ? { expiresIn: data.expires_in } : {}
+      return { event: 'client_tools', step: data.step, calls, ...left }
     }
     default:
       return 'ignored'

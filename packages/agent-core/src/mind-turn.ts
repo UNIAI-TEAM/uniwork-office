@@ -22,7 +22,7 @@ import {
   type MindTurnStarted,
   type MindUsage,
 } from './mind-types'
-import { PRESENT_PLAN, runCalls } from './mind-tools'
+import { PRESENT_PLAN, pressDeadline, runCalls } from './mind-tools'
 import type { AgentTokenUsage } from './types'
 
 export interface MindTurnEvents<TSnapshot = unknown> extends AgentLoopEvents<TSnapshot> {
@@ -346,7 +346,13 @@ export class MindTurn<TSnapshot = unknown> {
         let results = order === 'run' ? null : order.results
         if (!results) {
           const review = events?.onReview?.bind(events)
-          results = await runCalls({ editor, events, signal, effects: run, review }, end.calls)
+          const deadline = pressDeadline(end.expiresIn)
+          const stillHere = (): Promise<void> =>
+            this.persist(() => routes.beat(this.placeKey, this.epoch), signal)
+          results = await runCalls(
+            { editor, events, signal, effects: run, review, deadline, stillHere },
+            end.calls,
+          )
           if (!results) return
           this.ledger.ran(turnId, end.step, results)
         }

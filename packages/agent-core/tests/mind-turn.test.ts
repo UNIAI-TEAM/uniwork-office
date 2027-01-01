@@ -819,6 +819,41 @@ describe('mind turn', () => {
     expect(h.spies.onError).toHaveBeenCalledWith('forbidden', 'forbidden')
   })
 
+  it('follows again a stream that gives only keepalives', async () => {
+    const server = new FakeMindServer()
+    let follows = 0
+    vi.spyOn(server, 'events').mockImplementation(async function* (_, __, ___, signal) {
+      follows++
+      while (!signal.aborted) {
+        yield frame(0, 'ping', {})
+        await new Promise((resolve) => setTimeout(resolve, 15_000))
+      }
+    })
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    await run
+
+    expect(follows).toBeGreaterThan(1)
+    expect(h.spies.onError).toHaveBeenCalledWith('connection_lost', 'connection_lost')
+  })
+
+  it('keeps the lost right when reading a cut answer again finds nothing', async () => {
+    const server = new FakeMindServer([{ frames: [done(1, '', 'stopped')], then: 'lost' }])
+    const events = server.events.bind(server)
+    let follows = 0
+    vi.spyOn(server, 'events').mockImplementation((...args) => {
+      if (follows++ > 0) throw new MindRouteError('not_found')
+      return events(...args)
+    })
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    await vi.advanceTimersByTimeAsync(5_000)
+    await run
+
+    expect(h.spies.onError).toHaveBeenCalledWith('not_found', 'not_found')
+  })
+
   it('ends a stopped answer as a stop when the stream cannot be had again', async () => {
     const server = new FakeMindServer([
       { frames: [done(1, 'Một nửa', 'stopped')], then: 'lost' },
