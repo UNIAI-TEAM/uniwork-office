@@ -369,6 +369,47 @@ describe('F6 / Shift+F6 and F12 key events', () => {
 })
 
 describe('opening tabs', () => {
+  it('resolves no active docs renderer once the window closed under an active docs tab', () => {
+    manager.openDocsTab('/tmp/report.docx')
+    const docsView = lastCreatedView(createDocsView)
+    const resolve = setActiveDocsResolver.mock.calls.at(-1)![0] as () => unknown
+    expect(resolve()).toBe(docsView.webContents)
+
+    shellWindow.isDestroyed.mockReturnValue(true)
+    for (const [event, handler] of shellWindow.on.mock.calls) {
+      if (event === 'closed') (handler as () => void)()
+    }
+
+    expect(() => resolve()).not.toThrow()
+    expect(resolve()).toBeNull()
+  })
+
+  it('drops a tab whose renderer died while its close prompt was still waiting', () => {
+    docsQueryDirty.mockImplementationOnce(() => new Promise(() => {}))
+    const id = manager.openDocsTab()
+    void manager.closeTab(id)
+    expect(manager.closeTabWithoutPrompt(id)).toBe(false)
+    expect(manager.closeDeadTab(id)).toBe(true)
+    expect(manager.list().some((t) => t.id === id)).toBe(false)
+    expect(manager.closeDeadTab(id)).toBe(false)
+  })
+
+  it('leaves nothing behind when the prompt of a dropped tab is answered late', async () => {
+    let answer: (dirty: boolean) => void = () => {}
+    docsQueryDirty.mockImplementationOnce(() => new Promise<boolean>((r) => (answer = r)))
+    const left = vi.fn()
+    const closing = vi.fn(() => left)
+    manager.setLeavingListener(() => ({ alive: () => Promise.resolve(true), closing }))
+    const id = manager.openDocsTab('/tmp/report.docx')
+    const pending = manager.closeTab(id)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(manager.closeDeadTab(id)).toBe(true)
+    answer(false)
+    await pending
+    expect(closing).not.toHaveBeenCalled()
+    expect(left).not.toHaveBeenCalled()
+  })
+
   it('opens a docs tab, activates it, and attaches its view to the window', () => {
     const id = manager.openDocsTab()
     const tabs = manager.list()

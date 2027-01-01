@@ -1038,7 +1038,11 @@ export class TabManager {
   refreshActiveTargets(): void {
     const target = this.tabs.find((t) => t.id === this.activeId)
     if (!target) return
-    setActiveDocsResolver(target.kind === 'docs' ? () => target.view!.webContents : () => null)
+    setActiveDocsResolver(() => {
+      // the window's `closed` teardown nulls views while the docs tab stays active
+      const wc = target.kind === 'docs' ? target.view?.webContents : undefined
+      return wc && !wc.isDestroyed() ? wc : null
+    })
     if (target.kind === 'sheets' && target.view) setActiveSheetsWebContents(target.view.webContents)
     if (target.kind === 'slides' && target.view) setActiveSlidesWebContents(target.view.webContents)
     this.applyMenuFor(target.present ? 'home' : target.kind)
@@ -1222,6 +1226,8 @@ export class TabManager {
     const alive = await watch.alive().catch(() => false)
     this.closingIds.delete(id)
     if (!this.tabs.includes(tab) || !(await this.confirmTabClose(tab))) return
+    // the renderer may have died, and its tab been dropped, while the prompt waited
+    if (!this.tabs.includes(tab)) return
     const left = watch.closing(alive && tab.view === view && tab.filePath === filePath)
     this.removeTab(id)
     left()
@@ -1381,6 +1387,13 @@ export class TabManager {
     if (id === HOME_ID) return false
     const tab = this.tabs.find((t) => t.id === id)
     if (!tab || this.closingIds.has(id)) return false
+    this.removeTab(id)
+    return true
+  }
+
+  /** the tab's renderer is gone: a close prompt in flight can never answer, so it does not hold the tab */
+  closeDeadTab(id: string): boolean {
+    if (id === HOME_ID || !this.tabs.some((t) => t.id === id)) return false
     this.removeTab(id)
     return true
   }
