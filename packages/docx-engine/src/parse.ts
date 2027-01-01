@@ -416,6 +416,10 @@ export async function parseDocx(
     throw new Error('not a docx: missing word/document.xml')
   }
   const documentXml = dropDoctype(await zip.file(docPath)!.async('string'))
+  if (options.expandAltChunks !== false) {
+    const whole = await wholeBodyChunkDocx(zip, docPath, documentXml)
+    if (whole) return parseDocx(whole, { ...options, expandAltChunks: false })
+  }
 
   const theme = await parseTheme(zip)
   const { styles, docDefaults } = await parseStyles(zip, theme.colors, theme.fonts)
@@ -915,6 +919,72 @@ const INVISIBLE_BODY_MARKERS = new Set([
   'w:customXmlDelRangeStart',
   'w:customXmlDelRangeEnd',
 ])
+
+const SECT_PR = /<w:sectPr\b[^>]*\/>|<w:sectPr\b[\s\S]*?<\/w:sectPr>/
+const WHOLE_BODY_CHUNK = new RegExp(
+  '^\\s*(<w:altChunk\\b[^>]*\\/>|<w:altChunk\\b[^>]*>[\\s\\S]*?<\\/w:altChunk>)' +
+    '((?:\\s*(?:<w:p\\b[^>]*\\/>|<w:p\\b[^>]*>\\s*<\\/w:p>))*)' +
+    `\\s*(${SECT_PR.source})?\\s*$`,
+)
+
+/**
+ * A body that is one w:altChunk and nothing else is that chunk's document: its
+ * docx (the chunk itself, or the host's conversion of it) under this file's
+ * page setup. Opened as such, an edit saves into the content it changed; left
+ * as a chunk beside its expansion, the save wrote the edited block after a
+ * chunk that still held the old one. Null for any other body, or when the
+ * page setup points at header or footer parts of this file.
+ */
+async function wholeBodyChunkDocx(
+  zip: JSZip,
+  docPath: string,
+  documentXml: string,
+): Promise<Uint8Array | null> {
+  const bodyStart = documentXml.indexOf('<w:body>')
+  const bodyEnd = documentXml.lastIndexOf('</w:body>')
+  if (bodyStart === -1 || bodyEnd === -1) return null
+  const body = WHOLE_BODY_CHUNK.exec(documentXml.slice(bodyStart + '<w:body>'.length, bodyEnd))
+  if (!body) return null
+  const [, chunk, emptyParas, sectPr = ''] = body
+  if (/\sr:id\s*=/.test(sectPr)) return null
+  const rId = /\br:id\s*=\s*["']([^"']+)["']/.exec(chunk)?.[1]
+  if (!rId) return null
+  try {
+    const rels = await parseRels(zip, docPath.replace(/([^/]+)$/, '_rels/$1.rels'))
+    const bytes = await altChunkToDocx(
+      zip,
+      rels,
+      rId,
+      async (path) => {
+        const { defaults, overrides } = await contentTypesOf(zip)
+        return overrides.get(`/${path}`) ?? defaults.get(path.split('.').pop()?.toLowerCase() ?? '')
+      },
+      docPath,
+    )
+    if (!bytes) return null
+    const inner = await loadDocxZip(bytes)
+    const innerPath = await resolveMainDocumentPath(inner)
+    const innerXml = innerPath ? await inner.file(innerPath)!.async('string') : null
+    const innerEnd = innerXml?.lastIndexOf('</w:body>') ?? -1
+    if (!innerPath || !innerXml || innerEnd === -1) return null
+    let contentEnd = innerEnd
+    const lastSect = innerXml.lastIndexOf('<w:sectPr', innerEnd)
+    const own = lastSect === -1 ? null : SECT_PR.exec(innerXml.slice(lastSect, innerEnd))
+    if (own && innerXml.slice(lastSect + own[0].length, innerEnd).trim() === '') {
+      contentEnd = lastSect
+    }
+    inner.file(
+      innerPath,
+      innerXml.slice(0, contentEnd) +
+        emptyParas +
+        (sectPr || innerXml.slice(contentEnd, innerEnd)) +
+        innerXml.slice(innerEnd),
+    )
+    return await inner.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
+  } catch {
+    return null
+  }
+}
 
 /**
  * Display blocks for a w:altChunk: the chunk becomes a docx (directly, or via
