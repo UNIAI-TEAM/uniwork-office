@@ -455,6 +455,8 @@ export interface DocumentsHomeProps {
   viewerName?: string
   /** their account id, for the colour of their face */
   viewerId?: string
+  /** false while an editor tab is in front of Home */
+  homeActive?: boolean
   onOpenDocument: (doc: UniworkDocSummary) => void
   openingId?: string | null
   /** UNI-3045: read the shell's workspace list again (a row of a workspace joined since) */
@@ -520,6 +522,7 @@ export function DocumentsHome({
   organizationName,
   viewerName,
   viewerId,
+  homeActive = true,
   onOpenDocument,
   openingId,
   onReadWorkspaces,
@@ -616,6 +619,12 @@ export function DocumentsHome({
     if (workspaceId !== location.workspaceId) setOtherSource(null)
   }
   const [listTick, setListTick] = useState(0)
+  // "Gần đây" moves while an editor is in front: read it again on the way back to the Home tab
+  const wasHomeActive = useRef(homeActive)
+  useEffect(() => {
+    if (homeActive && !wasHomeActive.current && subView === 'recent') setListTick((n) => n + 1)
+    wasHomeActive.current = homeActive
+  }, [homeActive, subView])
   // a rename patches the list in place; Tiếp tục reads its own page again
   const [renameTick, setRenameTick] = useState(0)
   // UNI-1961 / V-STATES F-14: the files of the other modules (the web's "other sources"), read and

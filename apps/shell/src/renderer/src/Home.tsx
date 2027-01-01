@@ -3828,6 +3828,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             organizationName={orgName}
             viewerName={accountName || undefined}
             viewerId={recentsAccount || undefined}
+            homeActive={active}
             initialFolderId={activeUwFolderId}
             initialSubView={activeUwSubView}
             initialDriveView={uniworkDriveViewByWs[activeUwWorkspaceId]}
