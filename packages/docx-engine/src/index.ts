@@ -473,4 +473,3 @@ export {
   type PictureParagraphRevision,
 } from './picture-paragraph-revision'
 export { hfLineSlots } from './hf-source'
-export { findReplaceStoryXml, type StoryFindReplaceResult } from './story-find-replace'
