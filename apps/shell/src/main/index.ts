@@ -67,7 +67,7 @@ import menuHtmlIcon1x from './assets/menu-html.png?asset'
 import menuHtmlIcon2x from './assets/menu-html@2x.png?asset'
 import menuHomeIcon1x from './assets/menu-home.png?asset'
 import menuHomeIcon2x from './assets/menu-home@2x.png?asset'
-import { createI18n, isLang, normalizeLang, setUiLang, type Lang } from '@genoffice/i18n'
+import { createI18n, htmlLang, isLang, normalizeLang, setUiLang, type Lang } from '@genoffice/i18n'
 import {
   EXCLUDED_FOLDERS_KEY,
   isUnderExcludedFolder,
@@ -340,7 +340,7 @@ import {
   promptPdfPassword,
   registerPdfPasswordIpc,
 } from './pdf-password-dialog'
-import { registerUpdateIpc, updateWindowContents } from './update-window'
+import { holdUpdateWindow, registerUpdateIpc, updateWindowContents } from './update-window'
 import {
   configureMarkdownRuntime,
   exportMarkdownPdfHeadless,
@@ -411,7 +411,8 @@ import { TABS_CHANNELS } from '../shared/tabs-api'
 import { showErrorDialog } from './error-dialog'
 import { flushPdfForExport } from './pdf-flush'
 import { startRendererWatchdog } from './renderer-watchdog'
-import { handleRendererGone, reopenPathFor } from './renderer-gone'
+import { handleRendererGone, isUnexpectedGone, reopenPathFor } from './renderer-gone'
+import { createTaskLimitProbe, TASK_LIMIT_SAMPLE_MS } from './task-limit'
 import {
   capStatPaths,
   enrichWithUniwork,
@@ -488,6 +489,11 @@ import {
   isProgramFile,
 } from './tab-menu'
 import { tTabMenu } from './tab-menu-strings'
+import { createTabHoverCard, type TabHoverCard } from './tab-hover-card'
+import { parseCollapsedIds, tabListGroups, type TabListEntry } from './tab-list-menu'
+import { tabStripHeight } from '../shared/tab-drag-geometry'
+import { parseHoverCardRequest } from '../shared/tab-hover-card'
+import { tabFolderLabels } from '../shared/tab-names'
 import { runTabDocumentAction, type TabDocumentAction } from './tab-document-actions'
 import { duplicateDocumentFile } from './tab-duplicate'
 import { closeTabsInOrder, createRecentlyClosedTracker } from './tab-lifecycle'
@@ -581,6 +587,11 @@ import { isUpdateChannel, type UpdateChannel } from '../shared/update-api'
 // GENOFFICE_USER_DATA: test drivers point this at a scratch dir so an
 // automated instance can run alongside the dev instance (separate lock).
 if (!app.isPackaged) {
+  // A development build is a differently signed binary under the installed app's
+  // name, so both would share one keychain item and macOS would ask for the
+  // password. Dev and test runs use Chromium's mock keychain instead; what they
+  // encrypt with safeStorage the installed app cannot read, and the other way round.
+  if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain')
   if (process.env.GENOFFICE_USER_DATA) {
     app.setPath('userData', process.env.GENOFFICE_USER_DATA)
   } else {
@@ -863,6 +874,8 @@ const tMain = createI18n({
     rendererGoneTitle: '文档意外停止',
     rendererGoneBody:
       '“{title}” 意外关闭（{reason}）。很大的文档可能需要比这台电脑剩余更多的内存。', // public-hygiene: allow
+    rendererGoneTaskLimit:
+      '“{title}” 意外关闭（{reason}）。系统拒绝为 UniWork Office 启动新线程，因为已达到任务数上限 {limit}。这个上限由系统或启动 UniWork Office 的程序设置（cgroup pids.max / systemd TasksMax），并不是内存不足。在调高上限或关闭其他文档之前，重新打开还会失败。诊断信息已记录。', // public-hygiene: allow
     rendererGoneRetry: '可以重新打开再试，或关闭它。',
     rendererGoneRecorded: '诊断信息已记录。',
     rendererGoneReopen: '重新打开',
@@ -929,6 +942,7 @@ const tMain = createI18n({
     errExists: '同名文件已存在',
     errRenameFailed: '重命名失败',
     errPdfSaveAsFailed: '另存为 PDF 失败',
+    menuTabsNotShown: '未显示的标签',
     errNewTabFailed: '新建文档失败',
     errDuplicateFailed: '复制文件失败',
     errUnsupportedExt: '暂不支持 .{ext} 类型',
@@ -989,6 +1003,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'A document stopped unexpectedly',
     rendererGoneBody:
       '“{title}” closed unexpectedly ({reason}). A very large document can need more memory than this computer has free.',
+    rendererGoneTaskLimit:
+      '“{title}” closed unexpectedly ({reason}). The system refused to start new threads for UniWork Office because a task limit of {limit} was reached. This limit is set on the system or by the program that launched UniWork Office (cgroup pids.max / systemd TasksMax); the computer is not short of memory. Reopening will fail again until the limit is raised or other documents are closed. Diagnostics have been recorded.',
     rendererGoneRetry: 'Reopen it to try again, or close it.',
     rendererGoneRecorded: 'Diagnostics have been recorded.',
     rendererGoneReopen: 'Reopen',
@@ -1056,6 +1072,7 @@ const tMain = createI18n({
     errExists: 'A file with that name already exists',
     errRenameFailed: 'Rename failed',
     errPdfSaveAsFailed: 'Could not save the PDF copy',
+    menuTabsNotShown: 'Tabs not shown',
     errNewTabFailed: 'Could not create the new document',
     errDuplicateFailed: 'Could not duplicate the file',
     errUnsupportedExt: '.{ext} files are not supported',
@@ -1124,6 +1141,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Egy dokumentum váratlanul leállt',
     rendererGoneBody:
       '„{title}” váratlanul bezárult ({reason}). Egy nagyon nagy dokumentumnak több memória kellhet, mint amennyi ezen a gépen szabad.',
+    rendererGoneTaskLimit:
+      '„{title}” váratlanul bezárult ({reason}). A rendszer nem engedett új szálakat indítani a UniWork Office számára, mert elérte a {limit} feladatos korlátot. Ezt a korlátot a rendszer vagy a UniWork Office-t indító program állítja be (cgroup pids.max / systemd TasksMax); a gépen nem a memória fogyott el. Az újranyitás mindaddig sikertelen lesz, amíg a korlátot meg nem emelik, vagy más dokumentumokat be nem zárnak. A diagnosztikai adatok rögzítve.',
     rendererGoneRetry: 'Nyissa meg újra, vagy zárja be.',
     rendererGoneRecorded: 'A diagnosztikai adatok rögzítve.',
     rendererGoneReopen: 'Újranyitás',
@@ -1191,6 +1210,7 @@ const tMain = createI18n({
     errExists: 'Már létezik ilyen nevű fájl',
     errRenameFailed: 'Az átnevezés nem sikerült',
     errPdfSaveAsFailed: 'Nem sikerült menteni a PDF-másolatot',
+    menuTabsNotShown: 'Nem látható lapok',
     errNewTabFailed: 'Nem sikerült létrehozni az új dokumentumot',
     errDuplicateFailed: 'Nem sikerült másolatot készíteni a fájlról',
     errUnsupportedExt: 'A .{ext} kiterjesztésű fájlok nem támogatottak',
@@ -1260,6 +1280,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Tài liệu đã dừng đột ngột',
     rendererGoneBody:
       '“{title}” đã đóng đột ngột ({reason}). Một tài liệu rất lớn có thể cần nhiều bộ nhớ hơn mức máy tính này còn trống.',
+    rendererGoneTaskLimit:
+      '“{title}” đã đóng đột ngột ({reason}). Hệ thống từ chối khởi tạo luồng mới cho UniWork Office vì đã chạm giới hạn {limit} tác vụ. Giới hạn này do hệ thống hoặc chương trình khởi chạy UniWork Office đặt ra (cgroup pids.max / systemd TasksMax); máy tính không thiếu bộ nhớ. Mở lại sẽ tiếp tục thất bại cho đến khi nâng giới hạn hoặc đóng các tài liệu khác. Thông tin chẩn đoán đã được ghi lại.',
     rendererGoneRetry: 'Hãy mở lại để thử lần nữa hoặc đóng nó.',
     rendererGoneRecorded: 'Thông tin chẩn đoán đã được ghi lại.',
     rendererGoneReopen: 'Mở lại',
@@ -1318,6 +1340,7 @@ const tMain = createI18n({
     errExists: 'Một tệp có tên đó đã tồn tại',
     errRenameFailed: 'Đổi tên thất bại',
     errPdfSaveAsFailed: 'Không thể lưu bản sao PDF',
+    menuTabsNotShown: 'Tab chưa hiển thị',
     errNewTabFailed: 'Không thể tạo tài liệu mới',
     errDuplicateFailed: 'Không thể nhân bản tệp',
     errUnsupportedExt: 'Tệp .{ext} không được hỗ trợ',
@@ -1395,6 +1418,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'ドキュメントが予期せず停止しました',
     rendererGoneBody:
       '「{title}」が予期せず閉じました（{reason}）。非常に大きなドキュメントは、このコンピューターの空きメモリより多くを必要とする場合があります。',
+    rendererGoneTaskLimit:
+      '「{title}」が予期せず閉じました（{reason}）。タスク数の上限 {limit} に達したため、システムが UniWork Office の新しいスレッドの開始を拒否しました。この上限はシステムまたは UniWork Office を起動したプログラムが設定したもので（cgroup pids.max / systemd TasksMax）、メモリ不足ではありません。上限を引き上げるか他のドキュメントを閉じるまで、開き直しても再び失敗します。診断情報を記録しました。',
     rendererGoneRetry: 'もう一度開くか、閉じてください。',
     rendererGoneRecorded: '診断情報を記録しました。',
     rendererGoneReopen: 'もう一度開く',
@@ -1462,6 +1487,7 @@ const tMain = createI18n({
     errExists: '同名のファイルが既に存在します',
     errRenameFailed: '名前の変更に失敗しました',
     errPdfSaveAsFailed: 'PDF のコピーを保存できませんでした',
+    menuTabsNotShown: '表示されていないタブ',
     errNewTabFailed: '新規ドキュメントを作成できませんでした',
     errDuplicateFailed: 'ファイルを複製できませんでした',
     errUnsupportedExt: '.{ext} 形式には対応していません',
@@ -1531,6 +1557,8 @@ const tMain = createI18n({
     rendererGoneTitle: '문서가 예기치 않게 중지됨',
     rendererGoneBody:
       '“{title}” 문서가 예기치 않게 닫혔습니다({reason}). 매우 큰 문서는 이 컴퓨터의 여유 메모리보다 많은 메모리가 필요할 수 있습니다.',
+    rendererGoneTaskLimit:
+      '“{title}” 문서가 예기치 않게 닫혔습니다({reason}). 작업 수 제한 {limit}에 도달하여 시스템이 UniWork Office의 새 스레드 시작을 거부했습니다. 이 제한은 시스템 또는 UniWork Office를 실행한 프로그램이 설정한 것이며(cgroup pids.max / systemd TasksMax), 메모리가 부족한 것이 아닙니다. 제한을 높이거나 다른 문서를 닫기 전에는 다시 열어도 또 실패합니다. 진단 정보가 기록되었습니다.',
     rendererGoneRetry: '다시 열어 시도하거나 닫으세요.',
     rendererGoneRecorded: '진단 정보가 기록되었습니다.',
     rendererGoneReopen: '다시 열기',
@@ -1598,6 +1626,7 @@ const tMain = createI18n({
     errExists: '같은 이름의 파일이 이미 있습니다',
     errRenameFailed: '이름 바꾸기에 실패했습니다',
     errPdfSaveAsFailed: 'PDF 복사본을 저장할 수 없습니다',
+    menuTabsNotShown: '표시되지 않은 탭',
     errNewTabFailed: '새 문서를 만들지 못했습니다',
     errDuplicateFailed: '파일을 복제할 수 없습니다',
     errUnsupportedExt: '.{ext} 형식은 지원되지 않습니다',
@@ -1665,6 +1694,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Un document s’est arrêté de façon inattendue',
     rendererGoneBody:
       '« {title} » s’est fermé de façon inattendue ({reason}). Un très gros document peut demander plus de mémoire que cet ordinateur n’en a de libre.',
+    rendererGoneTaskLimit:
+      '« {title} » s’est fermé de façon inattendue ({reason}). Le système a refusé de démarrer de nouveaux threads pour UniWork Office, car la limite de {limit} tâches a été atteinte. Cette limite est fixée par le système ou par le programme qui a lancé UniWork Office (cgroup pids.max / systemd TasksMax) ; l’ordinateur ne manque pas de mémoire. La réouverture échouera de nouveau tant que la limite n’aura pas été relevée ou que d’autres documents n’auront pas été fermés. Les diagnostics ont été enregistrés.',
     rendererGoneRetry: 'Rouvrez-le pour réessayer, ou fermez-le.',
     rendererGoneRecorded: 'Les diagnostics ont été enregistrés.',
     rendererGoneReopen: 'Rouvrir',
@@ -1732,6 +1763,7 @@ const tMain = createI18n({
     errExists: 'Un fichier du même nom existe déjà',
     errRenameFailed: 'Échec du renommage',
     errPdfSaveAsFailed: 'Impossible d’enregistrer la copie du PDF',
+    menuTabsNotShown: 'Onglets non affichés',
     errNewTabFailed: 'Impossible de créer le nouveau document',
     errDuplicateFailed: 'Impossible de dupliquer le fichier',
     errUnsupportedExt: 'les fichiers .{ext} ne sont pas pris en charge',
@@ -1804,6 +1836,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Ein Dokument wurde unerwartet beendet',
     rendererGoneBody:
       '„{title}“ wurde unerwartet geschlossen ({reason}). Ein sehr großes Dokument kann mehr Speicher brauchen, als dieser Computer frei hat.',
+    rendererGoneTaskLimit:
+      '„{title}“ wurde unerwartet geschlossen ({reason}). Das System hat UniWork Office keine neuen Threads mehr starten lassen, weil das Limit von {limit} Tasks erreicht war. Dieses Limit wird vom System oder von dem Programm gesetzt, das UniWork Office gestartet hat (cgroup pids.max / systemd TasksMax); dem Computer fehlt kein Speicher. Erneutes Öffnen schlägt wieder fehl, bis das Limit angehoben wird oder andere Dokumente geschlossen werden. Diagnosedaten wurden gespeichert.',
     rendererGoneRetry: 'Öffnen Sie es erneut oder schließen Sie es.',
     rendererGoneRecorded: 'Diagnosedaten wurden gespeichert.',
     rendererGoneReopen: 'Erneut öffnen',
@@ -1872,6 +1906,7 @@ const tMain = createI18n({
     errExists: 'Eine Datei mit diesem Namen existiert bereits',
     errRenameFailed: 'Umbenennen fehlgeschlagen',
     errPdfSaveAsFailed: 'Die PDF-Kopie konnte nicht gespeichert werden',
+    menuTabsNotShown: 'Nicht angezeigte Tabs',
     errNewTabFailed: 'Neues Dokument konnte nicht erstellt werden',
     errDuplicateFailed: 'Datei konnte nicht dupliziert werden',
     errUnsupportedExt: '.{ext}-Dateien werden nicht unterstützt',
@@ -1942,6 +1977,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Un documento se detuvo inesperadamente',
     rendererGoneBody:
       '«{title}» se cerró inesperadamente ({reason}). Un documento muy grande puede necesitar más memoria de la que este equipo tiene libre.',
+    rendererGoneTaskLimit:
+      '«{title}» se cerró inesperadamente ({reason}). El sistema se negó a iniciar nuevos hilos para UniWork Office porque se alcanzó el límite de {limit} tareas. Este límite lo fija el sistema o el programa que inició UniWork Office (cgroup pids.max / systemd TasksMax); al equipo no le falta memoria. Volver a abrirlo fallará de nuevo hasta que se suba el límite o se cierren otros documentos. Se registraron los diagnósticos.',
     rendererGoneRetry: 'Vuelve a abrirlo para intentarlo de nuevo o ciérralo.',
     rendererGoneRecorded: 'Se registraron los diagnósticos.',
     rendererGoneReopen: 'Volver a abrir',
@@ -2009,6 +2046,7 @@ const tMain = createI18n({
     errExists: 'Ya existe un archivo con ese nombre',
     errRenameFailed: 'No se pudo cambiar el nombre',
     errPdfSaveAsFailed: 'No se pudo guardar la copia del PDF',
+    menuTabsNotShown: 'Pestañas sin mostrar',
     errNewTabFailed: 'No se pudo crear el nuevo documento',
     errDuplicateFailed: 'No se pudo duplicar el archivo',
     errUnsupportedExt: 'los archivos .{ext} no son compatibles',
@@ -2079,6 +2117,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'เอกสารหยุดทำงานโดยไม่คาดคิด',
     rendererGoneBody:
       '“{title}” ปิดลงโดยไม่คาดคิด ({reason}) เอกสารที่ใหญ่มากอาจต้องใช้หน่วยความจำมากกว่าที่คอมพิวเตอร์เครื่องนี้มีว่าง',
+    rendererGoneTaskLimit:
+      '“{title}” ปิดลงโดยไม่คาดคิด ({reason}) ระบบปฏิเสธการเริ่มเธรดใหม่ให้ UniWork Office เพราะถึงขีดจำกัดจำนวนงาน {limit} แล้ว ขีดจำกัดนี้กำหนดโดยระบบหรือโปรแกรมที่เปิด UniWork Office (cgroup pids.max / systemd TasksMax) ไม่ใช่เพราะหน่วยความจำไม่พอ การเปิดใหม่จะล้มเหลวอีกจนกว่าจะเพิ่มขีดจำกัดหรือปิดเอกสารอื่น บันทึกข้อมูลวินิจฉัยไว้แล้ว',
     rendererGoneRetry: 'เปิดใหม่เพื่อลองอีกครั้ง หรือปิดเอกสาร',
     rendererGoneRecorded: 'บันทึกข้อมูลวินิจฉัยไว้แล้ว',
     rendererGoneReopen: 'เปิดใหม่',
@@ -2146,6 +2186,7 @@ const tMain = createI18n({
     errExists: 'มีไฟล์ชื่อเดียวกันอยู่แล้ว',
     errRenameFailed: 'เปลี่ยนชื่อไม่สำเร็จ',
     errPdfSaveAsFailed: 'บันทึกสำเนา PDF ไม่สำเร็จ',
+    menuTabsNotShown: 'แท็บที่ไม่แสดง',
     errNewTabFailed: 'สร้างเอกสารใหม่ไม่สำเร็จ',
     errDuplicateFailed: 'ไม่สามารถทำสำเนาไฟล์ได้',
     errUnsupportedExt: 'ไม่รองรับไฟล์ .{ext}',
@@ -2211,6 +2252,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Dokumen berhenti tiba-tiba',
     rendererGoneBody:
       '“{title}” tertutup tiba-tiba ({reason}). Dokumen yang sangat besar bisa membutuhkan memori lebih banyak daripada yang masih kosong di komputer ini.',
+    rendererGoneTaskLimit:
+      '“{title}” tertutup tiba-tiba ({reason}). Sistem menolak memulai thread baru untuk UniWork Office karena batas {limit} tugas sudah tercapai. Batas ini ditetapkan oleh sistem atau oleh program yang menjalankan UniWork Office (cgroup pids.max / systemd TasksMax); komputer tidak kekurangan memori. Membuka ulang akan gagal lagi sampai batas dinaikkan atau dokumen lain ditutup. Diagnostik sudah dicatat.',
     rendererGoneRetry: 'Buka ulang untuk mencoba lagi, atau tutup.',
     rendererGoneRecorded: 'Diagnostik sudah dicatat.',
     rendererGoneReopen: 'Buka Ulang',
@@ -2278,6 +2321,7 @@ const tMain = createI18n({
     errExists: 'File dengan nama tersebut sudah ada',
     errRenameFailed: 'Gagal mengganti nama',
     errPdfSaveAsFailed: 'Gagal menyimpan salinan PDF',
+    menuTabsNotShown: 'Tab yang tidak ditampilkan',
     errNewTabFailed: 'Gagal membuat dokumen baru',
     errDuplicateFailed: 'Tidak dapat menduplikasi berkas',
     errUnsupportedExt: 'file .{ext} tidak didukung',
@@ -2347,6 +2391,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Документ неожиданно остановлен',
     rendererGoneBody:
       '«{title}» неожиданно закрылся ({reason}). Очень большому документу может требоваться больше памяти, чем свободно на этом компьютере.',
+    rendererGoneTaskLimit:
+      '«{title}» неожиданно закрылся ({reason}). Система отказалась запускать новые потоки для UniWork Office, потому что достигнут лимит в {limit} задач. Этот лимит задан системой или программой, запустившей UniWork Office (cgroup pids.max / systemd TasksMax); памяти на компьютере достаточно. Повторное открытие снова завершится ошибкой, пока лимит не будет увеличен или не будут закрыты другие документы. Диагностика записана.',
     rendererGoneRetry: 'Откройте его снова или закройте.',
     rendererGoneRecorded: 'Диагностика записана.',
     rendererGoneReopen: 'Открыть снова',
@@ -2414,6 +2460,7 @@ const tMain = createI18n({
     errExists: 'Файл с таким именем уже существует',
     errRenameFailed: 'Не удалось переименовать',
     errPdfSaveAsFailed: 'Не удалось сохранить копию PDF',
+    menuTabsNotShown: 'Не показанные вкладки',
     errNewTabFailed: 'Не удалось создать новый документ',
     errDuplicateFailed: 'Не удалось создать копию файла',
     errUnsupportedExt: 'файлы .{ext} не поддерживаются',
@@ -2483,6 +2530,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'توقف مستند بشكل غير متوقع',
     rendererGoneBody:
       'أُغلق «{title}» بشكل غير متوقع ({reason}). قد يحتاج المستند الكبير جدًا إلى ذاكرة أكثر مما هو متاح على هذا الكمبيوتر.',
+    rendererGoneTaskLimit:
+      'أُغلق «{title}» بشكل غير متوقع ({reason}). رفض النظام بدء خيوط جديدة لـ UniWork Office لأن حد المهام البالغ {limit} قد بُلغ. هذا الحد يضبطه النظام أو البرنامج الذي شغّل UniWork Office (cgroup pids.max / systemd TasksMax)، وليس السبب نقصًا في الذاكرة. ستفشل إعادة الفتح مجددًا إلى أن يُرفع الحد أو تُغلق مستندات أخرى. تم تسجيل معلومات التشخيص.',
     rendererGoneRetry: 'أعد فتحه للمحاولة مجددًا أو أغلقه.',
     rendererGoneRecorded: 'تم تسجيل معلومات التشخيص.',
     rendererGoneReopen: 'إعادة الفتح',
@@ -2550,6 +2599,7 @@ const tMain = createI18n({
     errExists: 'يوجد ملف بالاسم نفسه بالفعل',
     errRenameFailed: 'فشلت إعادة التسمية',
     errPdfSaveAsFailed: 'تعذّر حفظ نسخة PDF',
+    menuTabsNotShown: 'علامات التبويب غير المعروضة',
     errNewTabFailed: 'تعذّر إنشاء المستند الجديد',
     errDuplicateFailed: 'تعذر تكرار الملف',
     errUnsupportedExt: 'ملفات .{ext} غير مدعومة',
@@ -2615,6 +2665,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Um documento parou inesperadamente',
     rendererGoneBody:
       '“{title}” fechou inesperadamente ({reason}). Um documento muito grande pode precisar de mais memória do que este computador tem livre.',
+    rendererGoneTaskLimit:
+      '“{title}” fechou inesperadamente ({reason}). O sistema se recusou a iniciar novas threads para o UniWork Office porque o limite de {limit} tarefas foi atingido. Esse limite é definido pelo sistema ou pelo programa que iniciou o UniWork Office (cgroup pids.max / systemd TasksMax); não falta memória no computador. Reabrir vai falhar de novo até que o limite seja aumentado ou outros documentos sejam fechados. Os diagnósticos foram registrados.',
     rendererGoneRetry: 'Reabra-o para tentar de novo ou feche-o.',
     rendererGoneRecorded: 'Os diagnósticos foram registrados.',
     rendererGoneReopen: 'Reabrir',
@@ -2682,6 +2734,7 @@ const tMain = createI18n({
     errExists: 'Já existe um arquivo com esse nome',
     errRenameFailed: 'Falha ao renomear',
     errPdfSaveAsFailed: 'Falha ao salvar a cópia do PDF',
+    menuTabsNotShown: 'Abas não exibidas',
     errNewTabFailed: 'Falha ao criar o novo documento',
     errDuplicateFailed: 'Não foi possível duplicar o arquivo',
     errUnsupportedExt: 'arquivos .{ext} não são suportados',
@@ -2751,6 +2804,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Un documento si è interrotto inaspettatamente',
     rendererGoneBody:
       '«{title}» si è chiuso inaspettatamente ({reason}). Un documento molto grande può richiedere più memoria di quella libera su questo computer.',
+    rendererGoneTaskLimit:
+      '«{title}» si è chiuso inaspettatamente ({reason}). Il sistema ha rifiutato di avviare nuovi thread per UniWork Office perché è stato raggiunto il limite di {limit} attività. Questo limite è impostato dal sistema o dal programma che ha avviato UniWork Office (cgroup pids.max / systemd TasksMax); al computer non manca memoria. La riapertura fallirà di nuovo finché il limite non viene alzato o non vengono chiusi altri documenti. La diagnostica è stata registrata.',
     rendererGoneRetry: 'Riaprilo per riprovare oppure chiudilo.',
     rendererGoneRecorded: 'La diagnostica è stata registrata.',
     rendererGoneReopen: 'Riapri',
@@ -2818,6 +2873,7 @@ const tMain = createI18n({
     errExists: 'Esiste già un file con questo nome',
     errRenameFailed: 'Impossibile rinominare',
     errPdfSaveAsFailed: 'Impossibile salvare la copia del PDF',
+    menuTabsNotShown: 'Schede non visibili',
     errNewTabFailed: 'Impossibile creare il nuovo documento',
     errDuplicateFailed: 'Impossibile duplicare il file',
     errUnsupportedExt: 'i file .{ext} non sono supportati',
@@ -2888,6 +2944,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Dokument nieoczekiwanie przestał działać',
     rendererGoneBody:
       '„{title}” zamknął się nieoczekiwanie ({reason}). Bardzo duży dokument może potrzebować więcej pamięci, niż ten komputer ma wolnej.',
+    rendererGoneTaskLimit:
+      '„{title}” zamknął się nieoczekiwanie ({reason}). System odmówił uruchomienia nowych wątków dla UniWork Office, ponieważ osiągnięto limit {limit} zadań. Ten limit ustawia system albo program, który uruchomił UniWork Office (cgroup pids.max / systemd TasksMax); komputerowi nie brakuje pamięci. Ponowne otwarcie znów się nie powiedzie, dopóki limit nie zostanie podniesiony lub inne dokumenty nie zostaną zamknięte. Diagnostyka została zapisana.',
     rendererGoneRetry: 'Otwórz go ponownie albo zamknij.',
     rendererGoneRecorded: 'Diagnostyka została zapisana.',
     rendererGoneReopen: 'Otwórz ponownie',
@@ -2955,6 +3013,7 @@ const tMain = createI18n({
     errExists: 'Plik o tej nazwie już istnieje',
     errRenameFailed: 'Nie udało się zmienić nazwy',
     errPdfSaveAsFailed: 'Nie udało się zapisać kopii PDF',
+    menuTabsNotShown: 'Niewidoczne karty',
     errNewTabFailed: 'Nie udało się utworzyć nowego dokumentu',
     errDuplicateFailed: 'Nie udało się zduplikować pliku',
     errUnsupportedExt: 'pliki .{ext} nie są obsługiwane',
@@ -3025,6 +3084,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Dokument se neočekávaně zastavil',
     rendererGoneBody:
       '„{title}“ se neočekávaně zavřel ({reason}). Velmi velký dokument může potřebovat víc paměti, než má tento počítač volné.',
+    rendererGoneTaskLimit:
+      '„{title}“ se neočekávaně zavřel ({reason}). Systém odmítl spustit nová vlákna pro UniWork Office, protože byl dosažen limit {limit} úloh. Tento limit nastavuje systém nebo program, který UniWork Office spustil (cgroup pids.max / systemd TasksMax); počítači nechybí paměť. Opětovné otevření znovu selže, dokud se limit nezvýší nebo se nezavřou jiné dokumenty. Diagnostika byla zaznamenána.',
     rendererGoneRetry: 'Otevřete ho znovu, nebo ho zavřete.',
     rendererGoneRecorded: 'Diagnostika byla zaznamenána.',
     rendererGoneReopen: 'Otevřít znovu',
@@ -3092,6 +3153,7 @@ const tMain = createI18n({
     errExists: 'Soubor s tímto názvem už existuje',
     errRenameFailed: 'Přejmenování se nezdařilo',
     errPdfSaveAsFailed: 'Kopii PDF se nepodařilo uložit',
+    menuTabsNotShown: 'Nezobrazené karty',
     errNewTabFailed: 'Nový dokument se nepodařilo vytvořit',
     errDuplicateFailed: 'Soubor se nepodařilo duplikovat',
     errUnsupportedExt: 'Soubory .{ext} nejsou podporovány',
@@ -3159,6 +3221,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Een document is onverwacht gestopt',
     rendererGoneBody:
       '‘{title}’ is onverwacht gesloten ({reason}). Een heel groot document kan meer geheugen nodig hebben dan deze computer vrij heeft.',
+    rendererGoneTaskLimit:
+      '‘{title}’ is onverwacht gesloten ({reason}). Het systeem weigerde nieuwe threads voor UniWork Office te starten omdat de limiet van {limit} taken was bereikt. Deze limiet is ingesteld door het systeem of door het programma dat UniWork Office heeft gestart (cgroup pids.max / systemd TasksMax); de computer heeft geen geheugentekort. Opnieuw openen mislukt weer totdat de limiet is verhoogd of andere documenten zijn gesloten. De diagnose is vastgelegd.',
     rendererGoneRetry: 'Open het opnieuw of sluit het.',
     rendererGoneRecorded: 'De diagnose is vastgelegd.',
     rendererGoneReopen: 'Opnieuw openen',
@@ -3226,6 +3290,7 @@ const tMain = createI18n({
     errExists: 'Er bestaat al een bestand met die naam',
     errRenameFailed: 'Naam wijzigen mislukt',
     errPdfSaveAsFailed: 'PDF-kopie kon niet worden opgeslagen',
+    menuTabsNotShown: 'Niet-zichtbare tabbladen',
     errNewTabFailed: 'Kan het nieuwe document niet maken',
     errDuplicateFailed: 'Kan het bestand niet dupliceren',
     errUnsupportedExt: '.{ext}-bestanden worden niet ondersteund',
@@ -3296,6 +3361,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Dokumen berhenti tanpa diduga',
     rendererGoneBody:
       '“{title}” tertutup tanpa diduga ({reason}). Dokumen yang sangat besar mungkin memerlukan lebih banyak memori daripada yang kosong pada komputer ini.',
+    rendererGoneTaskLimit:
+      '“{title}” tertutup tanpa diduga ({reason}). Sistem enggan memulakan bebenang baharu untuk UniWork Office kerana had {limit} tugas telah dicapai. Had ini ditetapkan oleh sistem atau oleh atur cara yang melancarkan UniWork Office (cgroup pids.max / systemd TasksMax); komputer tidak kekurangan memori. Membuka semula akan gagal lagi sehingga had dinaikkan atau dokumen lain ditutup. Diagnostik telah direkodkan.',
     rendererGoneRetry: 'Buka semula untuk mencuba lagi, atau tutupnya.',
     rendererGoneRecorded: 'Diagnostik telah direkodkan.',
     rendererGoneReopen: 'Buka Semula',
@@ -3363,6 +3430,7 @@ const tMain = createI18n({
     errExists: 'Fail dengan nama yang sama sudah wujud',
     errRenameFailed: 'Gagal menamakan semula',
     errPdfSaveAsFailed: 'Gagal menyimpan salinan PDF',
+    menuTabsNotShown: 'Tab yang tidak dipaparkan',
     errNewTabFailed: 'Gagal mencipta dokumen baharu',
     errDuplicateFailed: 'Tidak dapat menduplikasi fail',
     errUnsupportedExt: 'fail .{ext} tidak disokong',
@@ -3431,6 +3499,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'מסמך נעצר באופן בלתי צפוי',
     rendererGoneBody:
       '‏„{title}” נסגר באופן בלתי צפוי ({reason}). מסמך גדול מאוד עשוי לדרוש יותר זיכרון ממה שפנוי במחשב זה.',
+    rendererGoneTaskLimit:
+      '‏„{title}” נסגר באופן בלתי צפוי ({reason}). המערכת סירבה להפעיל תהליכונים חדשים עבור UniWork Office מפני שהושגה מגבלת המשימות של {limit}. את המגבלה הזו קובעת המערכת או התוכנית שהפעילה את UniWork Office (cgroup pids.max / systemd TasksMax); לא חסר זיכרון במחשב. פתיחה מחדש תיכשל שוב עד שהמגבלה תועלה או שמסמכים אחרים ייסגרו. פרטי האבחון נרשמו.',
     rendererGoneRetry: 'פתחו אותו מחדש כדי לנסות שוב, או סגרו אותו.',
     rendererGoneRecorded: 'פרטי האבחון נרשמו.',
     rendererGoneReopen: 'פתיחה מחדש',
@@ -3497,6 +3567,7 @@ const tMain = createI18n({
     errExists: 'כבר קיים קובץ באותו שם',
     errRenameFailed: 'שינוי השם נכשל',
     errPdfSaveAsFailed: 'לא ניתן לשמור את עותק ה-PDF',
+    menuTabsNotShown: 'כרטיסיות שאינן מוצגות',
     errNewTabFailed: 'יצירת המסמך החדש נכשלה',
     errDuplicateFailed: 'לא ניתן לשכפל את הקובץ',
     errUnsupportedExt: 'קובצי .{ext} אינם נתמכים',
@@ -3563,6 +3634,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'दस्तावेज़ अचानक रुक गया',
     rendererGoneBody:
       '“{title}” अचानक बंद हो गया ({reason})। बहुत बड़े दस्तावेज़ को इस कंप्यूटर में खाली मेमोरी से अधिक मेमोरी चाहिए हो सकती है।',
+    rendererGoneTaskLimit:
+      '“{title}” अचानक बंद हो गया ({reason})। सिस्टम ने UniWork Office के लिए नए थ्रेड शुरू करने से मना कर दिया, क्योंकि {limit} कार्यों की सीमा पूरी हो गई थी। यह सीमा सिस्टम या UniWork Office को शुरू करने वाले प्रोग्राम ने तय की है (cgroup pids.max / systemd TasksMax); कंप्यूटर में मेमोरी की कमी नहीं है। जब तक सीमा बढ़ाई नहीं जाती या दूसरे दस्तावेज़ बंद नहीं किए जाते, दोबारा खोलना फिर विफल होगा। निदान जानकारी दर्ज कर ली गई है।',
     rendererGoneRetry: 'फिर से कोशिश करने के लिए इसे दोबारा खोलें, या बंद करें।',
     rendererGoneRecorded: 'निदान जानकारी दर्ज कर ली गई है।',
     rendererGoneReopen: 'फिर से खोलें',
@@ -3630,6 +3703,7 @@ const tMain = createI18n({
     errExists: 'इस नाम की फ़ाइल पहले से मौजूद है',
     errRenameFailed: 'नाम बदलने में विफल',
     errPdfSaveAsFailed: 'PDF की प्रति सहेजी नहीं जा सकी',
+    menuTabsNotShown: 'जो टैब नहीं दिख रहे',
     errNewTabFailed: 'नया दस्तावेज़ बनाने में विफल',
     errDuplicateFailed: 'फ़ाइल की प्रतिलिपि नहीं बनाई जा सकी',
     errUnsupportedExt: '.{ext} फ़ाइलें समर्थित नहीं हैं',
@@ -3700,6 +3774,8 @@ const tMain = createI18n({
     rendererGoneTitle: '文件意外停止',
     rendererGoneBody:
       '「{title}」意外關閉（{reason}）。非常大的文件可能需要比這台電腦剩餘更多的記憶體。', // public-hygiene: allow
+    rendererGoneTaskLimit:
+      '「{title}」意外關閉（{reason}）。系統拒絕為 UniWork Office 啟動新的執行緒，因為已達到工作數上限 {limit}。這個上限由系統或啟動 UniWork Office 的程式設定（cgroup pids.max / systemd TasksMax），並不是記憶體不足。在調高上限或關閉其他文件之前，重新開啟仍會失敗。診斷資訊已記錄。', // public-hygiene: allow
     rendererGoneRetry: '可以重新開啟再試，或關閉它。',
     rendererGoneRecorded: '診斷資訊已記錄。',
     rendererGoneReopen: '重新開啟',
@@ -3766,6 +3842,7 @@ const tMain = createI18n({
     errExists: '同名檔案已存在',
     errRenameFailed: '重新命名失敗',
     errPdfSaveAsFailed: '另存為 PDF 失敗',
+    menuTabsNotShown: '未顯示的分頁',
     errNewTabFailed: '新建文件失敗',
     errDuplicateFailed: '複製檔案失敗',
     errUnsupportedExt: '暫不支援 .{ext} 類型',
@@ -3853,6 +3930,7 @@ function syncWorkbenchOwner(): void {
   if (wc && !wc.isDestroyed()) wc.send(HOME_CHANNELS.wbBucketChanged, workbenchAccounts().bucket())
 }
 let tabManager: TabManager | null = null
+let tabHoverCard: TabHoverCard | null = null
 
 /** the renderer bundle of the shell window (and the update / password windows): `loadFile` reads it from here */
 const SHELL_RENDERER_DIR = join(__dirname, '../renderer')
@@ -4490,6 +4568,11 @@ function createShellWindow(): void {
   )
   win.once('closed', manager.startSleepSweeper(tabSleepEnabled))
   tabManager = manager
+  const hoverCard = createTabHoverCard(win, () => tabStripHeight(currentUiScale))
+  tabHoverCard = hoverCard
+  win.once('closed', () => {
+    if (tabHoverCard === hoverCard) tabHoverCard = null
+  })
   setDetachedTitleDecorator((filePath, title) =>
     withViewVersionTitle(title, filePath, currentLang(), inUniworkStore),
   )
@@ -6328,6 +6411,11 @@ function registerHomeIpc(): void {
     }
   })
 
+  // the update card waits while the first-run guide is on screen
+  guardedIpc.handle(HOME_CHANNELS.setOnboardingOnScreen, (_event, onScreen: unknown): void => {
+    holdUpdateWindow(onScreen === true)
+  })
+
   guardedIpc.handle(HOME_CHANNELS.getTheme, (): UiTheme => currentTheme())
   // editor tabs ask via the app-wide channel (symmetric with app:get-language)
   ipcMain.handle('app:get-theme', (): UiTheme => currentTheme())
@@ -7136,23 +7224,53 @@ function registerTabsIpc(): void {
         : {}),
     })
   })
-  guardedIpc.handle(TABS_CHANNELS.showMenu, (_event, x: unknown, y: unknown) => {
+  guardedIpc.handle(TABS_CHANNELS.showMenu, (_event, x: unknown, y: unknown, ids: unknown) => {
     if (!tabManager || !shellWindow) return
-    const menu = Menu.buildFromTemplate(
-      tabManager.list().map((tab) => ({
-        label: tab.title,
-        type: 'checkbox' as const,
-        checked: tab.active,
-        icon: menuIcons()[TAB_MENU_ICON[tab.kind]],
-        click: () => tabManager?.activateTab(tab.id),
-      })),
-    )
+    // the tabs the strip has collapsed come first, then the ones still on it
+    const groups = tabListGroups(tabManager.list(), parseCollapsedIds(ids))
+    const item = (entry: TabListEntry): MenuItemConstructorOptions => ({
+      label: entry.label,
+      type: 'checkbox',
+      checked: entry.checked,
+      icon: menuIcons()[TAB_MENU_ICON[entry.kind]],
+      click: () => tabManager?.activateTab(entry.id),
+    })
+    const menu = Menu.buildFromTemplate([
+      // a heading says what the first group is; enabled:false so pre-Sonoma
+      // macOS / Windows (no 'header' support) degrade to an inert label
+      ...(groups.collapsed.length > 0
+        ? [{ label: tm('menuTabsNotShown'), type: 'header' as const, enabled: false }]
+        : []),
+      ...groups.collapsed.map(item),
+      ...(groups.collapsed.length > 0 ? [{ type: 'separator' as const }] : []),
+      ...groups.shown.map(item),
+    ])
     menu.popup({
       window: shellWindow,
       ...(typeof x === 'number' && typeof y === 'number'
         ? { x: Math.round(x), y: Math.round(y) }
         : {}),
     })
+  })
+  // a tab's hover card; null (or anything that is not a request) takes it down
+  guardedIpc.on(TABS_CHANNELS.hoverCard, (event, payload: unknown) => {
+    if (!shellWindow || shellWindow.isDestroyed() || event.sender !== shellWindow.webContents)
+      return
+    const request = parseHoverCardRequest(payload)
+    const tab = request && tabManager?.list().find((entry) => entry.id === request.id)
+    if (!request || !tab) {
+      tabHoverCard?.hide()
+      return
+    }
+    tabHoverCard?.show(
+      {
+        title: tab.title,
+        // only where another open tab has the same name
+        folder: tabFolderLabels(tabManager?.list() ?? []).get(tab.id),
+        lang: htmlLang(currentLang()),
+      },
+      request,
+    )
   })
   guardedIpc.handle(TABS_CHANNELS.detach, (_event, id: unknown) => {
     if (typeof id !== 'string' || !tabManager?.canDetachTab(id)) return
@@ -8399,7 +8517,6 @@ app.whenReady().then(async () => {
   } catch {
     // best-effort: a locked file is retried on the next launch
   }
-  app.setAccessibilitySupportEnabled(true)
   // Settle the shared uiLang from saved settings BEFORE any tab renderer can
   // ask 'app:get-language': the editor handlers return the i18n module's
   // mutable lang, whose 'zh' default otherwise wins the race for whichever
@@ -8546,6 +8663,16 @@ app.whenReady().then(async () => {
     currentUpdateChannel(),
     autoUpdateCheckEnabled,
     installOnQuit.request,
+    {
+      read: () => {
+        const saved = readAppSettings(APP_SETTINGS_PATH()).dismissedUpdate as
+          { version?: unknown; at?: unknown } | undefined
+        return typeof saved?.version === 'string' && typeof saved.at === 'number'
+          ? { version: saved.version, at: saved.at }
+          : null
+      },
+      write: (dismissedUpdate) => writeAppSettings(APP_SETTINGS_PATH(), { dismissedUpdate }),
+    },
   )
   persistUniWorkApiOriginFromEnv(APP_SETTINGS_PATH())
   // UniWork account: register the active channel's sign-in scheme, restore the
@@ -8610,9 +8737,38 @@ app.whenReady().then(async () => {
     })
     // a document renderer that dies leaves a blank tab: say so, record what is
     // known, and offer to reopen the file or close the tab
+    const taskLimitProbe = createTaskLimitProbe({
+      platform: process.platform,
+      readFile: (path) => readFileSync(path, 'utf8'),
+      childPids: () =>
+        app
+          .getAppMetrics()
+          .map((m) => m.pid)
+          .filter((pid) => pid !== process.pid),
+    })
+    const taskLimit = (): ReturnType<typeof taskLimitProbe.check> => {
+      const hit = taskLimitProbe.check()
+      if (hit?.fresh)
+        console.warn(
+          `[shell] task limit reached: pids.max ${hit.limit}, pids.current ${hit.current}, ` +
+            `${hit.refused} refused, in ${hit.cgroup}. The system refuses new threads and ` +
+            'processes for the app until the limit is raised (cgroup pids.max / systemd TasksMax).',
+        )
+      return hit
+    }
+    // The refusal counters only tell anything against a recent reading: one taken
+    // long ago would blame this loss for a refusal from any time since, of this
+    // app or of a neighbour under the same limit.
+    taskLimitProbe.sample()
+    if (process.platform === 'linux')
+      setInterval(() => taskLimitProbe.sample(), TASK_LIMIT_SAMPLE_MS).unref()
+    app.on('child-process-gone', (_event, details) => {
+      if (isUnexpectedGone(details.reason)) taskLimit()
+    })
     app.on('render-process-gone', (_event, wc, details) => {
       const wcId = wc.id
       void handleRendererGone(wcId, details, {
+        taskLimit,
         describe: (id) => tabManager?.describeWebContents(id) ?? describeDetached(id),
         record: (name, data) =>
           writeFile(join(app.getPath('userData'), name), JSON.stringify(data, null, 2)),

@@ -1005,26 +1005,22 @@ html.genoffice-popover-open .ribbon-tabs {
   gap: 8px;
 }
 
-/* Pen slots stack a 28px glyph over the stroke bar: 58px in a 40px band. */
+/* A tray pen is 56px tall: the compact band scales it down beside its caret. */
 .ribbon-compact .ink-pen-slot {
   flex-direction: row;
+  align-items: center;
   width: auto;
   height: 32px;
-  padding: 1px 4px;
-  gap: 4px;
+  padding: 0 3px;
 }
 
-.ribbon-compact .ink-pen-bar {
-  width: 14px;
+.ribbon-compact .ink-pen-barrel {
+  width: 13px;
+  height: 28px;
 }
 
-.ribbon-compact .ink-pen-slot > .rb-caret-svg {
+.ribbon-compact .ink-pen-caret {
   position: static;
-}
-
-.ribbon-compact .ink-pen-slot.active .ink-pen-bar {
-  width: 14px;
-  margin-right: 0;
 }
 
 /* Page Layout: two columns each stacking two controls, 28 + 5 + 28 = 61px. */
@@ -14574,20 +14570,6 @@ ruby.doc-ruby rt {
   gap: 6px;
 }
 
-.ink-swatch {
-  width: 16px;
-  height: 16px;
-  border: 1px solid var(--docs-swatch-outline-strong);
-  border-radius: 3px;
-  cursor: pointer;
-  padding: 0;
-}
-
-.ink-swatch.active {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 .ink-more-wrap {
   margin-left: 4px;
 }
@@ -14611,38 +14593,6 @@ ruby.doc-ruby rt {
   border-color: var(--accent);
 }
 
-.ink-widths {
-  display: flex;
-  gap: 3px;
-}
-
-.ink-width {
-  width: 24px;
-  height: 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: none;
-  cursor: pointer;
-  padding: 0;
-}
-
-.ink-width:hover {
-  background: var(--hover);
-}
-
-.ink-width.active {
-  border-color: var(--accent);
-  background: var(--hover);
-}
-
-.ink-width-dot {
-  border-radius: 50%;
-  display: inline-block;
-}
-
 /* Draw ▸ Pens gallery: one slot per remembered pen, Word style */
 .ink-pens {
   gap: 2px;
@@ -14653,11 +14603,11 @@ ruby.doc-ruby rt {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
-  gap: 3px;
+  justify-content: flex-start;
   width: 44px;
   height: 58px;
-  padding: 4px 4px 6px;
+  padding: 0 4px;
+  overflow: hidden;
   border: 1px solid transparent;
   border-radius: 4px;
   background: none;
@@ -14683,58 +14633,10 @@ ruby.doc-ruby rt {
   display: inline-flex;
 }
 
-.ink-pen-bar {
-  width: 28px;
-  border-radius: 2px;
-}
-
-.ink-pen-slot > .rb-caret-svg {
+.ink-pen-caret {
   position: absolute;
-  right: 2px;
-  bottom: 2px;
-}
-
-.ink-pen-slot.active .ink-pen-bar {
-  width: 22px;
-  margin-right: 12px;
-}
-
-.ink-pen-pop {
-  min-width: 190px;
-  padding: 8px;
-}
-
-.ink-pen-preview {
-  display: flex;
-  align-items: center;
-  height: 36px;
-  padding: 0 6px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 6px;
-}
-
-.ink-pen-preview > span {
-  display: block;
-  width: 100%;
-  border-radius: 2px;
-}
-
-.ink-pen-section {
-  font-size: 12px;
-  color: var(--text-dim);
-  margin: 6px 0 4px;
-}
-
-.ink-pen-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 20px);
-  gap: 6px;
-  padding: 2px;
-}
-
-.ink-pen-grid .ink-swatch {
-  width: 20px;
-  height: 20px;
+  right: 1px;
+  bottom: 1px;
 }
 
 .layout-menu .ink-pen-item {
@@ -14761,12 +14663,6 @@ ruby.doc-ruby rt {
 .layout-menu .ink-pen-item:disabled {
   opacity: 0.45;
   cursor: default;
-}
-
-.ink-pen-more {
-  margin-top: 8px;
-  border-top: 1px solid var(--border);
-  border-radius: 0 0 4px 4px;
 }
 
 .ink-pen-more input[type='color'] {

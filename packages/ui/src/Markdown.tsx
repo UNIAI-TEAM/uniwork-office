@@ -158,6 +158,7 @@ function renderMath(
   return (
     <span
       key={key}
+      dir="ltr"
       className={displayMode ? 'ai-md-math ai-md-math-display' : 'ai-md-math'}
       dangerouslySetInnerHTML={{ __html: html }}
     />
@@ -196,7 +197,12 @@ function renderInline(
     const i = m.index ?? 0
     if (i > last) pushPlain(text.slice(last, i))
     const tok = m[0] ?? ''
-    if (tok.startsWith('`')) out.push(<code key={key++}>{tok.slice(1, -1)}</code>)
+    if (tok.startsWith('`'))
+      out.push(
+        <code key={key++} dir="ltr">
+          {tok.slice(1, -1)}
+        </code>,
+      )
     else if (tok === '\\\\') out.push(tok)
     else if (tok === '\\$') out.push('$')
     else if (tok.startsWith('$$') || tok.startsWith('\\['))
@@ -416,6 +422,20 @@ function parseBlocks(text: string): MdBlock[] {
   return blocks
 }
 
+const RTL_LETTER =
+  /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}]/u
+
+/**
+ * Column order of a table: the first letter of its header, else of its body.
+ * Worked out here because the cells carry their own `dir`, and `dir="auto"`
+ * on the table would skip them all.
+ */
+function tableDir(b: { head: string[]; rows: string[][] }): 'rtl' | 'ltr' {
+  for (const ch of [...b.head, ...b.rows.flat()].join(' ').replace(/`[^`]*`/g, ''))
+    if (/\p{L}/u.test(ch)) return RTL_LETTER.test(ch) ? 'rtl' : 'ltr'
+  return 'ltr'
+}
+
 /**
  * `lead` opens the first paragraph (the result chip is the first word of the answer, in the same
  * node as the text); when the first block is not a plain paragraph it gets a paragraph of its own.
@@ -436,11 +456,11 @@ export function Markdown({
   const leadsFirstBlock = lead != null && blocks[0]?.kind === 'p'
   return (
     <div className="ai-md">
-      {lead != null && !leadsFirstBlock && <p>{lead}</p>}
+      {lead != null && !leadsFirstBlock && <p dir="auto">{lead}</p>}
       {blocks.map((b, i) => {
         if (b.kind === 'h') {
           return (
-            <p key={i} className="ai-md-h">
+            <p key={i} dir="auto" className="ai-md-h">
               {renderInline(b.text, budget, nav, inlineToken)}
             </p>
           )
@@ -448,7 +468,7 @@ export function Markdown({
         if (b.kind === 'math') {
           const node = renderMath(b.source.join('\n'), b.tex, true, 0, budget)
           return typeof node === 'string' ? (
-            <p key={i}>
+            <p key={i} dir="auto">
               {b.source.map((ln, j) => (
                 <Fragment key={j}>
                   {j > 0 && <br />}
@@ -466,11 +486,20 @@ export function Markdown({
           const items = b.items.map((it, j) => (
             <li key={j}>{renderInline(it, budget, nav, inlineToken)}</li>
           ))
-          return b.kind === 'ul' ? <ul key={i}>{items}</ul> : <ol key={i}>{items}</ol>
+          // the items carry no dir of their own: one list keeps its markers on one side
+          return b.kind === 'ul' ? (
+            <ul key={i} dir="auto">
+              {items}
+            </ul>
+          ) : (
+            <ol key={i} dir="auto">
+              {items}
+            </ol>
+          )
         }
         if (b.kind === 'code') {
           return (
-            <pre key={i} className="ai-md-pre">
+            <pre key={i} dir="ltr" className="ai-md-pre">
               <code>{b.lines.join('\n')}</code>
             </pre>
           )
@@ -480,11 +509,11 @@ export function Markdown({
             b.align[j] ? { textAlign: b.align[j] } : undefined
           return (
             <div key={i} className="ai-md-table-wrap">
-              <table className="ai-md-table">
+              <table className="ai-md-table" dir={tableDir(b)}>
                 <thead>
                   <tr>
                     {b.head.map((c, j) => (
-                      <th key={j} style={cellStyle(j)}>
+                      <th key={j} dir="auto" style={cellStyle(j)}>
                         {renderInline(c, budget, nav, inlineToken)}
                       </th>
                     ))}
@@ -494,7 +523,7 @@ export function Markdown({
                   {b.rows.map((row, r) => (
                     <tr key={r}>
                       {row.map((c, j) => (
-                        <td key={j} style={cellStyle(j)}>
+                        <td key={j} dir="auto" style={cellStyle(j)}>
                           {renderInline(c, budget, nav, inlineToken)}
                         </td>
                       ))}
@@ -506,7 +535,7 @@ export function Markdown({
           )
         }
         return (
-          <p key={i}>
+          <p key={i} dir="auto">
             {i === 0 && leadsFirstBlock && <>{lead} </>}
             {b.lines.map((ln, j) => (
               <Fragment key={j}>
