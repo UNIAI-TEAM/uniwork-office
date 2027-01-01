@@ -76,6 +76,7 @@ export interface MindDocumentHost {
   recent(): Promise<MindConversation[]>
   /** keep the person's working mode, the one Mind has everywhere */
   saveMode(mode: AskUniWriteMode): Promise<void>
-  feedback: AskUniFeedbackApi
+  /** absent where answers cannot be rated: the buttons are not drawn */
+  feedback?: AskUniFeedbackApi
   openCitation?(c: { kind: AskUniCitationKind; href: string }): Promise<boolean>
 }

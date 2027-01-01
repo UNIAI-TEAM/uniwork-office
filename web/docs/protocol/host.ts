@@ -41,6 +41,7 @@ import {
   type DocBlockedPayload,
   type FileMeta,
   type FrameEvents,
+  type MindChatPayload,
   type FrameRequests,
   type HostRequests,
   type InitAck,
@@ -162,6 +163,11 @@ export interface DocsFrameHost {
   setTheme(theme: Theme): void
   setLanguage(locale: string): void
   /** proactive token rotation */
+  /**
+   * additive (UNI-3062): hand the words waiting in the host's Mind panel to the frame's; dropped
+   * where the handshake did not grant `mindDocument`
+   */
+  placeMind(payload: MindChatPayload): void
   pushToken(token: TokenPayload): void
   on<
     K extends
@@ -172,6 +178,9 @@ export interface DocsFrameHost {
       | 'saved'
       | 'error'
       | 'aiRun'
+      | 'mind.opened'
+      | 'mind.busy'
+      | 'mind.moved'
       | 'open_refused'
       | 'close_requested'
       | 'discussion.state',
@@ -438,6 +447,9 @@ export function createDocsFrameHost(options: DocsFrameHostOptions): DocsFrameHos
     revealComment,
     startAi,
     setDiscussion,
+    placeMind(payload) {
+      if (ack?.capabilities.mindDocument === true) emitIfReady('mind.place', { ...payload })
+    },
     notifyBlocked: (p) => emitIfReady('doc.blocked', { ...p }),
     setTheme: (theme) => emitIfReady('theme', { theme }),
     setLanguage: (locale) => emitIfReady('language', { locale }),

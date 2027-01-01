@@ -3720,6 +3720,11 @@ export interface DesktopApi {
   consumeNewBlankWorkbook(): Promise<boolean>
   /// One-shot AI panel preset queued by Home when it opens a new sheet with an AI preset
   consumeAiPreset(): Promise<{ text: string; autoRun?: boolean; displayText?: string } | null>
+  /**
+   * Web frames only (UNI-3062): the document's Mind (`MindDocumentHost` of
+   * @genoffice/ui), or null where the host does not grant it
+   */
+  mindHost?(): Promise<unknown>
   /// Live push of an AI preset while the tab is already open
   onAiPreset(
     handler: (preset: { text: string; autoRun?: boolean; displayText?: string }) => void,

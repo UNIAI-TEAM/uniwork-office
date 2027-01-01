@@ -141,7 +141,7 @@ export function AskUniTurn({
   regenerateDisabled?: boolean | undefined
   /** takes back what this answer's turn changed, where that is still possible */
   rollBack?: { label: string; press(): void } | undefined
-  feedback?: AskUniFeedbackApi | undefined
+  feedback?: AskUniFeedbackApi | null | undefined
   /** open a cited source; false = it did not open. Defaults to the adapter's opener, if it has one */
   onOpenCitation?: (c: AskUniCitation) => Promise<boolean>
   /** who asked, over their question; a host that does not know says "You" */

@@ -252,6 +252,14 @@ describe('mind document panel', () => {
     expect(live.some((n) => n.textContent?.includes(vt('moved')))).toBe(true)
   })
 
+  it('draws no rating buttons for a host that cannot take one', async () => {
+    const { host } = fakeHost(BOUND)
+    panel = await mountPanel({ host: { ...host, feedback: undefined }, editor: editor() })
+
+    expect(panel.text()).toContain('Đã tạo tệp.')
+    expect(panel.button('Hữu ích')).toBeNull()
+  })
+
   it('gives the place back when it closes, and stops what runs', async () => {
     const { host, server } = fakeHost(BOUND, [{ frames: [runFrame(1)], then: 'hang' }])
     panel = await mountPanel({ host, editor: editor() })

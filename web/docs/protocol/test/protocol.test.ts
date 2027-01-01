@@ -118,6 +118,7 @@ describe('handshake', () => {
         commentsViewVersion: false,
         sizeUi: false,
         aiStart: false,
+        mindDocument: false,
       },
     })
     expect(session).toMatchObject({
@@ -2090,5 +2091,78 @@ describe('host chrome: hostChrome, chrome, discussion.set, discussion.state (UNI
     old.client.reportDiscussionState({ open: true, count: 3 })
     await flush()
     expect(old.frameWin.sent.length).toBe(before)
+  })
+})
+
+describe('the document Mind’s events (UNI-3062, additive)', () => {
+  const CHAT = { conversationId: 'c1', queued: ['Thêm cột tháng 12'] }
+  const granted = () =>
+    setup(
+      { getInit: async () => baseInit({ capabilities: { save: true, mindDocument: true } }) },
+      { capabilities: { save: true, mindDocument: true } },
+    )
+
+  it('carries the chat and its waiting words both ways', async () => {
+    const { host, client } = granted()
+    await host.whenReady()
+    await client.whenInitialized()
+    const atHost: unknown[] = []
+    const atFrame: unknown[] = []
+    host.on('mind.opened', (p) => atHost.push(p))
+    host.on('mind.busy', (p) => atHost.push(p))
+    host.on('mind.moved', (p) => atHost.push(p))
+    client.onMindPlace((p) => atFrame.push(p))
+
+    client.reportMindOpened({ conversationId: null, queued: [] })
+    client.reportMindBusy(true)
+    client.reportMindMoved('c1')
+    host.placeMind(CHAT)
+    await flush()
+
+    expect(atHost).toEqual([
+      { conversationId: null, queued: [] },
+      { busy: true },
+      { conversationId: 'c1' },
+    ])
+    expect(atFrame).toEqual([CHAT])
+  })
+
+  it('sends none of them where either side lacks mindDocument', async () => {
+    const olderFrame = setup(
+      { getInit: async () => baseInit({ capabilities: { save: true, mindDocument: true } }) },
+      { capabilities: { save: true } },
+    )
+    const olderHost = setup(
+      { getInit: async () => baseInit({ capabilities: { save: true } }) },
+      { capabilities: { save: true, mindDocument: true } },
+    )
+    for (const { host, client, hostWin, frameWin } of [olderFrame, olderHost]) {
+      await host.whenReady()
+      await client.whenInitialized()
+      const sent = [hostWin.sent.length, frameWin.sent.length]
+      client.reportMindOpened(CHAT)
+      client.reportMindBusy(true)
+      client.reportMindMoved('c1')
+      host.placeMind(CHAT)
+      await flush()
+      expect([hostWin.sent.length, frameWin.sent.length]).toEqual(sent)
+    }
+  })
+
+  it('refuses a malformed one', () => {
+    const env = (kind: string, type: string, payload: unknown) =>
+      parseEnvelope({ ns: PROTOCOL_NS, v: PROTOCOL_VERSION, id: 'x1', kind, type, payload })
+    for (const type of ['mind.opened', 'mind.place'] as const) {
+      expect(env('event', type, CHAT).ok).toBe(true)
+      expect(env('event', type, { conversationId: null, queued: [] }).ok).toBe(true)
+      expect(env('event', type, { queued: [] }).ok).toBe(false)
+      expect(env('event', type, { conversationId: '', queued: [] }).ok).toBe(false)
+      expect(env('event', type, { conversationId: 'c1', queued: [''] }).ok).toBe(false)
+      expect(env('event', type, { conversationId: 'c1', queued: Array(21).fill('a') }).ok).toBe(
+        false,
+      )
+    }
+    expect(env('event', 'mind.busy', { busy: 'yes' }).ok).toBe(false)
+    expect(env('event', 'mind.moved', { conversationId: null }).ok).toBe(false)
   })
 })
