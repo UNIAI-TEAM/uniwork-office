@@ -298,6 +298,9 @@ export const strings = {
     zoom: '缩放',
     zoomIn: '放大',
     zoomOut: '缩小',
+    mdPageSizeTitle: '纸张大小',
+    mdPageSizePortrait: '纵向',
+    mdPageSizeLandscape: '横向',
   },
   en: {
     ...genofficeMarkdownStrings.en,
@@ -581,6 +584,9 @@ export const strings = {
     zoom: 'Zoom',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
+    mdPageSizeTitle: 'Paper size',
+    mdPageSizePortrait: 'Portrait',
+    mdPageSizeLandscape: 'Landscape',
   },
   hu: {
     ...genofficeMarkdownStrings.hu,
@@ -870,6 +876,9 @@ export const strings = {
     zoom: 'Nagyítás',
     zoomIn: 'Nagyítás',
     zoomOut: 'Kicsinyítés',
+    mdPageSizeTitle: 'Papírméret',
+    mdPageSizePortrait: 'Álló',
+    mdPageSizeLandscape: 'Fekvő',
   },
   vi: {
     ...genofficeMarkdownStrings.vi,
@@ -1152,6 +1161,9 @@ export const strings = {
     zoom: 'Thu phóng',
     zoomIn: 'Phóng to',
     zoomOut: 'Thu nhỏ',
+    mdPageSizeTitle: 'Khổ giấy',
+    mdPageSizePortrait: 'Khổ dọc',
+    mdPageSizeLandscape: 'Khổ ngang',
   },
   ja: {
     ...genofficeMarkdownStrings.ja,
@@ -1434,6 +1446,9 @@ export const strings = {
     zoom: 'ズーム',
     zoomIn: '拡大',
     zoomOut: '縮小',
+    mdPageSizeTitle: '用紙サイズ',
+    mdPageSizePortrait: '縦',
+    mdPageSizeLandscape: '横',
   },
   ko: {
     ...genofficeMarkdownStrings.ko,
@@ -1717,6 +1732,9 @@ export const strings = {
     zoom: '줌',
     zoomIn: '확대',
     zoomOut: '축소',
+    mdPageSizeTitle: '용지 크기',
+    mdPageSizePortrait: '세로',
+    mdPageSizeLandscape: '가로',
   },
   fr: {
     ...genofficeMarkdownStrings.fr,
@@ -2007,6 +2025,9 @@ export const strings = {
     zoom: 'Zoom',
     zoomIn: 'Zoom avant',
     zoomOut: 'Zoom arrière',
+    mdPageSizeTitle: 'Taille du papier',
+    mdPageSizePortrait: 'Portrait',
+    mdPageSizeLandscape: 'Paysage',
   },
   de: {
     ...genofficeMarkdownStrings.de,
@@ -2296,6 +2317,9 @@ export const strings = {
     zoom: 'Zoom',
     zoomIn: 'Vergrößern',
     zoomOut: 'Verkleinern',
+    mdPageSizeTitle: 'Papierformat',
+    mdPageSizePortrait: 'Hochformat',
+    mdPageSizeLandscape: 'Querformat',
   },
   es: {
     ...genofficeMarkdownStrings.es,
@@ -2583,6 +2607,9 @@ export const strings = {
     zoom: 'Zoom',
     zoomIn: 'Acercar',
     zoomOut: 'Alejar',
+    mdPageSizeTitle: 'Tamaño de papel',
+    mdPageSizePortrait: 'Vertical',
+    mdPageSizeLandscape: 'Horizontal',
   },
   th: {
     ...genofficeMarkdownStrings.th,
@@ -2862,6 +2889,9 @@ export const strings = {
     zoom: 'ซูม',
     zoomIn: 'ขยาย',
     zoomOut: 'ย่อ',
+    mdPageSizeTitle: 'ขนาดกระดาษ',
+    mdPageSizePortrait: 'แนวตั้ง',
+    mdPageSizeLandscape: 'แนวนอน',
   },
   id: {
     ...genofficeMarkdownStrings.id,
@@ -3145,6 +3175,9 @@ export const strings = {
     zoom: 'Zum',
     zoomIn: 'Perbesar',
     zoomOut: 'Perkecil',
+    mdPageSizeTitle: 'Ukuran kertas',
+    mdPageSizePortrait: 'Potret',
+    mdPageSizeLandscape: 'Lanskap',
   },
   ru: {
     ...genofficeMarkdownStrings.ru,
@@ -3429,6 +3462,9 @@ export const strings = {
     zoom: 'Масштаб',
     zoomIn: 'Увеличить',
     zoomOut: 'Уменьшить',
+    mdPageSizeTitle: 'Размер бумаги',
+    mdPageSizePortrait: 'Книжная',
+    mdPageSizeLandscape: 'Альбомная',
   },
   ar: {
     ...genofficeMarkdownStrings.ar,
@@ -3708,6 +3744,9 @@ export const strings = {
     zoom: 'التكبير',
     zoomIn: 'تكبير',
     zoomOut: 'تصغير',
+    mdPageSizeTitle: 'حجم الورق',
+    mdPageSizePortrait: 'عمودي',
+    mdPageSizeLandscape: 'أفقي',
   },
   pt: {
     ...genofficeMarkdownStrings.pt,
@@ -3994,6 +4033,9 @@ export const strings = {
     zoom: 'Zoom',
     zoomIn: 'Ampliar',
     zoomOut: 'Reduzir',
+    mdPageSizeTitle: 'Tamanho do papel',
+    mdPageSizePortrait: 'Retrato',
+    mdPageSizeLandscape: 'Paisagem',
   },
   it: {
     ...genofficeMarkdownStrings.it,
@@ -4281,6 +4323,9 @@ export const strings = {
     zoom: 'Zoom',
     zoomIn: 'Ingrandisci',
     zoomOut: 'Riduci',
+    mdPageSizeTitle: 'Formato carta',
+    mdPageSizePortrait: 'Verticale',
+    mdPageSizeLandscape: 'Orizzontale',
   },
   pl: {
     ...genofficeMarkdownStrings.pl,
@@ -4565,6 +4610,9 @@ export const strings = {
     zoom: 'Zoom',
     zoomIn: 'Powiększ',
     zoomOut: 'Pomniejsz',
+    mdPageSizeTitle: 'Rozmiar papieru',
+    mdPageSizePortrait: 'Pionowa',
+    mdPageSizeLandscape: 'Pozioma',
   },
   cs: {
     ...genofficeMarkdownStrings.cs,
@@ -4848,6 +4896,9 @@ export const strings = {
     imageMissingName: 'Obrázek není k dispozici: {path}',
     rawHtmlLabel: 'HTML ponecháno beze změny, nevykresluje se',
     mermaidErrorDetails: 'Technické podrobnosti',
+    mdPageSizeTitle: 'Formát papíru',
+    mdPageSizePortrait: 'Na výšku',
+    mdPageSizeLandscape: 'Na šířku',
   },
   nl: {
     ...genofficeMarkdownStrings.nl,
@@ -5134,6 +5185,9 @@ export const strings = {
     zoom: 'Zoom',
     zoomIn: 'Inzoomen',
     zoomOut: 'Uitzoomen',
+    mdPageSizeTitle: 'Papierformaat',
+    mdPageSizePortrait: 'Staand',
+    mdPageSizeLandscape: 'Liggend',
   },
   ms: {
     ...genofficeMarkdownStrings.ms,
@@ -5417,6 +5471,9 @@ export const strings = {
     zoom: 'Zum',
     zoomIn: 'Zum masuk',
     zoomOut: 'Zum keluar',
+    mdPageSizeTitle: 'Saiz kertas',
+    mdPageSizePortrait: 'Potret',
+    mdPageSizeLandscape: 'Landskap',
   },
   he: {
     ...genofficeMarkdownStrings.he,
@@ -5694,6 +5751,9 @@ export const strings = {
     zoom: 'זום',
     zoomIn: 'הגדלה',
     zoomOut: 'הקטנה',
+    mdPageSizeTitle: 'גודל נייר',
+    mdPageSizePortrait: 'לאורך',
+    mdPageSizeLandscape: 'לרוחב',
   },
   hi: {
     ...genofficeMarkdownStrings.hi,
@@ -5977,6 +6037,9 @@ export const strings = {
     zoom: 'ज़ूम',
     zoomIn: 'ज़ूम इन',
     zoomOut: 'ज़ूम आउट',
+    mdPageSizeTitle: 'कागज़ का आकार',
+    mdPageSizePortrait: 'पोर्ट्रेट',
+    mdPageSizeLandscape: 'लैंडस्केप',
   },
   'zh-TW': {
     ...genofficeMarkdownStrings['zh-TW'],
@@ -6251,5 +6314,8 @@ export const strings = {
     zoom: '縮放',
     zoomIn: '放大',
     zoomOut: '縮小',
+    mdPageSizeTitle: '紙張大小',
+    mdPageSizePortrait: '直向',
+    mdPageSizeLandscape: '橫向',
   },
 } as const

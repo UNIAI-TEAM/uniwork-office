@@ -22,6 +22,7 @@ import {
 } from '../shortcuts'
 import { OPEN_LINK_EVENT } from '../editor/tableKeymap'
 import { MARKDOWN_THEME_IDS, type MarkdownTheme } from '../../shared/markdown-theme'
+import type { MarkdownPageSize } from '../../shared/markdown-page'
 import type { StringKey } from '../i18n/locale'
 import { uiOp, type BlockType, type ListKind, type StylableMark } from '../editor/ops'
 import {
@@ -95,6 +96,8 @@ interface Props {
   showAi?: boolean
   mdTheme: MarkdownTheme
   onMarkdownTheme: (theme: MarkdownTheme) => void
+  mdPageSize: MarkdownPageSize
+  onMarkdownPageSize: (size: MarkdownPageSize) => void
   aiOpen: boolean
   onToggleAi: () => void
   onAiPreset: (instruction: string) => void
@@ -274,6 +277,64 @@ function ThemePicker({
   )
 }
 
+/** Page geometry (#2950): the reading width follows the picked sheet and the
+    PDF export prints on it. 'auto' keeps the stock reading width. */
+function PageSizePicker({
+  mdPageSize,
+  disabled,
+  onPick,
+}: {
+  mdPageSize: MarkdownPageSize
+  disabled?: boolean
+  onPick: (size: MarkdownPageSize) => void
+}) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement | null>(null)
+  useDismissablePopover(open, () => setOpen(false), {
+    inside: () => [wrapRef.current],
+  })
+  const items: Array<{ id: MarkdownPageSize; label: string }> = [
+    { id: 'auto', label: t('imageFitWindow') },
+    { id: 'a4', label: `A4 · ${t('mdPageSizePortrait')}` },
+    { id: 'a4-landscape', label: `A4 · ${t('mdPageSizeLandscape')}` },
+    { id: 'letter', label: `Letter · ${t('mdPageSizePortrait')}` },
+    { id: 'letter-landscape', label: `Letter · ${t('mdPageSizeLandscape')}` },
+  ]
+  return (
+    <div className="md-theme-wrap" ref={wrapRef}>
+      <IconBtn
+        title={t('mdPageSizeTitle')}
+        active={open}
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <IconProperties size={18} />
+      </IconBtn>
+      {open && (
+        <div className="md-theme-menu" role="menu" aria-label={t('mdPageSizeTitle')}>
+          {items.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={mdPageSize === id}
+              className={`md-theme-item${mdPageSize === id ? ' on' : ''}`}
+              onClick={() => {
+                setOpen(false)
+                if (id !== mdPageSize) onPick(id)
+              }}
+            >
+              {label}
+              {mdPageSize === id && <span className="md-theme-check">✓</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** `title` is the plain command name (the accessible name); the tooltip adds the `command` row's chord and
  * the chord also goes to aria-keyshortcuts */
 function IconBtn({
@@ -342,6 +403,8 @@ export function Ribbon({
   showAi = true,
   mdTheme,
   onMarkdownTheme,
+  mdPageSize,
+  onMarkdownPageSize,
   aiOpen,
   onToggleAi,
   onAiPreset,
@@ -840,11 +903,18 @@ export function Ribbon({
             )}
             {/* the paper theme persists through the desktop's config file (cap 'mdTheme': no web store) */}
             {cap('mdTheme') && (
-              <ThemePicker
-                mdTheme={mdTheme}
-                disabled={disabled || sourceMode || sourceViewOpen}
-                onPick={onMarkdownTheme}
-              />
+              <>
+                <ThemePicker
+                  mdTheme={mdTheme}
+                  disabled={disabled || sourceMode || sourceViewOpen}
+                  onPick={onMarkdownTheme}
+                />
+                <PageSizePicker
+                  mdPageSize={mdPageSize}
+                  disabled={disabled || sourceMode || sourceViewOpen}
+                  onPick={onMarkdownPageSize}
+                />
+              </>
             )}
             {/* the vault views read the desktop's notes folder (cap 'wikiVault': off on the web) */}
             {cap('wikiVault') && !sourceMode && (
