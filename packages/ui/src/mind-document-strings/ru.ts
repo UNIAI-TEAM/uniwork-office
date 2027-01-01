@@ -54,4 +54,6 @@ export const ru = {
   skillsTooLong: 'Прикреплённые навыки слишком длинные. Уберите один и отправьте снова.',
   skillMissing: 'Навык {names} больше не установлен.',
   skillUnreadable: 'Не удалось прочитать прикреплённые навыки. Повторите попытку.',
+  questionRefused: 'Mind не принял этот вопрос. Измените или сократите его и отправьте снова.',
+  rollBack: 'Отменить отсюда',
 } satisfies Record<keyof typeof zh, string>

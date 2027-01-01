@@ -54,4 +54,6 @@ export const th = {
   skillsTooLong: 'ทักษะที่แนบยาวเกินไป เอาออกหนึ่งรายการแล้วส่งอีกครั้ง',
   skillMissing: 'ไม่ได้ติดตั้งทักษะ {names} แล้ว',
   skillUnreadable: 'อ่านทักษะที่แนบไม่ได้ ลองอีกครั้ง',
+  questionRefused: 'Mind ไม่รับคำถามนี้ แก้หรือย่อแล้วส่งอีกครั้ง',
+  rollBack: 'เลิกทำตั้งแต่ตรงนี้',
 } satisfies Record<keyof typeof zh, string>

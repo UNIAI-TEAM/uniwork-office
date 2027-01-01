@@ -54,4 +54,7 @@ export const ja = {
   skillsTooLong: '添付したスキルが長すぎます。1 つ外してから送信してください。',
   skillMissing: 'スキル {names} はインストールされていません。',
   skillUnreadable: '添付したスキルを読み込めませんでした。もう一度お試しください。',
+  questionRefused:
+    'Mind はこの質問を受け付けませんでした。修正するか短くして、もう一度送信してください。',
+  rollBack: 'ここから元に戻す',
 } satisfies Record<keyof typeof zh, string>
