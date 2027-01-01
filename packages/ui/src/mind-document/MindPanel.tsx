@@ -274,6 +274,7 @@ function Chat({
           onRegenerate={(question, skillNames = []) => session.ask(question, skillNames)}
           canRegenerate={() => !session.locked}
           waiting={session.review !== null}
+          quoteOf={session.quoteOf}
           rollBack={(messageId) => {
             const press = session.rollBack(messageId)
             return press && { label: mindText(lang, 'rollBack'), press }

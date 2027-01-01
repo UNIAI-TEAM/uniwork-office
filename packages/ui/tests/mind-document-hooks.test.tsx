@@ -138,6 +138,29 @@ describe('what the editor draws in the panel', () => {
   })
 })
 
+describe('the selection a question was asked about', () => {
+  it('stands under the sent question while the panel remembers it', async () => {
+    const answers = [...BOUND.messages]
+    const { host, server } = fakeHost(BOUND, [answer('một')])
+    host.open.mockImplementation(async () => ({
+      conversation: BOUND.conversation,
+      messages: [...answers],
+    }))
+    const box = {
+      empty: () => true,
+      take: () => ({ label: 'B2:D9', apply: () => {}, restore: () => {} }),
+    }
+    panel = await mountPanel({ host, editor: editor(), box })
+    await panel.say('cộng vùng này')
+    expect(panel.el.querySelector('.askuni-v2-quote')?.textContent).toBe('B2:D9')
+    answers.push(msg('u1', 'user', 'cộng vùng này'), msg('M1', 'assistant', 'một'))
+    await panel.settle(2_000)
+
+    expect(panel.el.querySelectorAll('.askuni-v2-quote')).toHaveLength(1)
+    expect(server.starts[0]).not.toHaveProperty('label')
+  })
+})
+
 describe('tokens', () => {
   it('keeps the last answer’s and the panel’s total', async () => {
     const { host, server } = fakeHost(BOUND, [answer('một'), answer('hai')])

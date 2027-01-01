@@ -24,6 +24,8 @@ export type AskUniTurnMessage = Pick<AskUniMessage, 'id' | 'role' | 'content' | 
   > & {
     /** stands only for its proposal card: its words are not known, so none are said of them */
     cardOnly?: boolean
+    /** what the selection chip said of a question, while the panel remembers */
+    quote?: string
   }
 
 const NOTICE_KEYS: Record<string, AskUniStringKey> = {
@@ -163,6 +165,7 @@ export function AskUniTurn({
       <li className="askuni-v2-turn is-user">
         <p className="askuni-v2-meta">{headed(userName || t('askUniYou'))}</p>
         <p className="askuni-v2-question">{message.content}</p>
+        {message.quote ? <p className="askuni-v2-quote">{message.quote}</p> : null}
         <AiFileChips lang={adapter.lang} names={message.fileNames ?? []} />
         <AiSkillChips lang={adapter.lang} names={message.skillNames ?? []} />
       </li>

@@ -34,6 +34,8 @@ export interface AskUniThreadProps {
   waiting?: boolean | undefined
   /** for an answer whose changes to the file can still be taken back: what its button says and does */
   rollBack?: ((messageId: string) => { label: string; press(): void } | undefined) | undefined
+  /** what a selection chip said of the question an answer was given to */
+  quoteOf?: ((answerId: string) => string | undefined) | undefined
   /** defaults to the adapter's feedback calls */
   onFeedback?: AskUniFeedbackApi
   /**
@@ -136,6 +138,7 @@ export function AskUniThread({
   canRegenerate: askable,
   waiting = false,
   rollBack,
+  quoteOf,
   onFeedback,
   onStatus,
   userName,
@@ -372,10 +375,14 @@ export function AskUniThread({
   const knownRows = Object.values(patches.rows)
 
   // one keyed list: the live answer and the stored one it becomes share a key
-  const turns = stored.map((m) => (
+  const quoted = (m: AskUniMessage, next: AskUniMessage | undefined): AskUniTurnMessage => {
+    const quote = m.role === 'user' && next ? quoteOf?.(next.id) : undefined
+    return quote ? { ...m, quote } : m
+  }
+  const turns = stored.map((m, i) => (
     <AskUniTurn
       key={m.id}
-      message={withKnownRows(m, knownRows)}
+      message={quoted(withKnownRows(m, knownRows), stored[i + 1])}
       userName={userName}
       conversationId={conversationId}
       proposalState={proposalState}
@@ -431,6 +438,7 @@ export function AskUniThread({
           citations: [],
           ...(state.skillNames?.length ? { skillNames: state.skillNames } : {}),
           ...(state.fileNames?.length ? { fileNames: state.fileNames } : {}),
+          ...(state.quote ? { quote: state.quote } : {}),
         }}
       />,
     )

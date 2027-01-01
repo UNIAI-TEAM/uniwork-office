@@ -79,6 +79,7 @@ export function prepareQuestion(
     return {
       skills: texts.found,
       ...(attached.box?.files ? { fileNames: fileNames(attached.box.files) } : {}),
+      ...(attached.box?.label ? { label: attached.box.label } : {}),
       commit: () => {
         missing(texts.missing)
         attached.box?.apply()

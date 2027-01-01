@@ -71,6 +71,8 @@ export interface MindSendOptions {
 export interface MindPrepared {
   skills?: MindSkill[]
   fileNames?: string[]
+  /** the panel's own words for what went with it; not sent */
+  label?: string
   /** called only for a question that goes on, right before its context is read */
   commit?(): void
   /** called right before the first try to start: until then nothing of it can reach the server */

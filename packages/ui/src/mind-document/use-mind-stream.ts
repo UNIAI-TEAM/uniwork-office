@@ -143,6 +143,8 @@ export interface MindStream<S> {
   usage: MindUsageTotals | null
   /** takes back the turn that wrote this answer, and those after it; undefined when it cannot */
   rollBack(messageId: string): (() => void) | undefined
+  /** what the selection chip said of the question this answer was given to, while known */
+  quoteOf(answerId: string): string | undefined
   /** the request key of the last question asked */
   lastKey(): string | null
   /** forget a turn that never was asked: nothing of it stays in the chat */
@@ -176,6 +178,9 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   const [usage, setUsage] = useState<MindUsageTotals | null>(null)
   /** the file as it was before each answer that changed it, oldest first */
   const points = useRef(new Map<string, S>())
+  /** what the selection chip said of the question behind each answer, from memory alone */
+  const quotes = useRef(new Map<string, string>())
+  const quoting = useRef<string | undefined>(undefined)
   const live = useRef({
     /** the id of the answer this turn stored */
     answer: undefined as string | undefined,
@@ -249,6 +254,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
           },
           onMessage(message) {
             live.current.answer = message.id
+            if (quoting.current) quotes.current.set(message.id, quoting.current)
             const proposals: unknown = message.proposals
             setCardWaiting(
               Array.isArray(proposals) && proposals.some((p) => p?.status === 'pending'),
@@ -338,6 +344,8 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     return () => void takeBack(snapshot, messageId)
   }
 
+  const quoteOf = useCallback((answerId: string) => quotes.current.get(answerId), [])
+
   /** forget what the last turn left on screen */
   const clear = useCallback(() => {
     live.current.answer = undefined
@@ -371,6 +379,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   const send = useCallback(
     (question: string, key: string, pending: boolean, prepare?: MindSendOptions['prepare']) => {
       live.current.last = { question, key, pending, prepare }
+      quoting.current = undefined
       // the question on screen names the skills it went with
       const named: MindSendOptions['prepare'] =
         prepare &&
@@ -384,6 +393,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
                 patch({
                   skillNames: prepared.skills?.map((s) => s.name),
                   fileNames: prepared.fileNames,
+                  quote: prepared.label,
                 })
               },
             }
@@ -501,6 +511,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     conversationId,
     code,
     usage,
+    quoteOf,
     rollBack,
     lastKey,
     dismiss,

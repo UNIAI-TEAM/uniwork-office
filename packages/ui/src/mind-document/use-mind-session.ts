@@ -139,6 +139,8 @@ export interface MindSession {
   usage: MindUsageTotals | null
   /** takes back an earlier turn of the open file, with those after it */
   rollBack(messageId: string): (() => void) | undefined
+  /** what the selection chip said of the question behind this answer */
+  quoteOf(answerId: string): string | undefined
   /** add to the queue, with what the box holds now */
   enqueue(question: string): void
   /** the skills chosen for the next message */
@@ -784,6 +786,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     focusTick,
     usage: mind.usage,
     rollBack: mind.rollBack,
+    quoteOf: mind.quoteOf,
     stream,
     conversationId: mind.conversationId,
     title,
