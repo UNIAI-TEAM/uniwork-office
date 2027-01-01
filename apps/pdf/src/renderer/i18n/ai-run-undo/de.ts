@@ -5,7 +5,7 @@ export const de = {
   aiRunUndoDone: 'Lauf rückgängig gemacht',
   aiRunUndoLater:
     'Nach diesem Lauf gab es weitere Änderungen. Machen Sie diese zuerst rückgängig, dann den Lauf.',
-  aiRunUndoBusy: 'Verfügbar, sobald der Assistent fertig ist.',
+  aiRunUndoBusy: 'Verfügbar, sobald Mind fertig ist.',
   aiEditsPaused:
-    'Der Assistent arbeitet an diesem Dokument. Ihre Änderungen sind pausiert; beenden Sie den Assistenten, um fortzufahren.',
+    'Mind arbeitet an diesem Dokument. Ihre Änderungen sind pausiert; beenden Sie Mind, um fortzufahren.',
 } satisfies Record<keyof typeof zh, string>

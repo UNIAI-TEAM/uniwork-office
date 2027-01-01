@@ -9,11 +9,11 @@ describe('aiEditsPaused wording', () => {
   it('en and vi do not say the assistant is editing', () => {
     setModuleLang('en')
     expect(t('aiEditsPaused')).toBe(
-      'The assistant is working on this document. Your edits are paused; stop the assistant to continue.',
+      'Mind is working on this document. Your edits are paused; stop Mind to continue.',
     )
     setModuleLang('vi')
     expect(t('aiEditsPaused')).toBe(
-      'Trợ lý đang làm việc với tài liệu này. Bạn tạm thời không sửa được; hãy dừng trợ lý để tiếp tục.',
+      'Mind đang làm việc với tài liệu này. Bạn tạm thời không sửa được; hãy dừng Mind để tiếp tục.',
     )
     setModuleLang('en')
   })

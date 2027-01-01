@@ -164,9 +164,14 @@ describe("the box's look is the web's", () => {
     )
   })
 
-  it("Send is round and painted Mind's blue, the same in every editor", () => {
+  it('the field grows with what it shows, so a long placeholder has no scroll arrows', () => {
+    expect(rule('.mind-box .mind-box-field')).toContain('field-sizing: content')
+  })
+
+  it("Send is the web's rounded square, round while it is a Stop, and painted Mind's blue", () => {
     const send = rule('.mind-box .mind-send')
-    expect(send).toContain('border-radius: 999px')
+    expect(send).toContain('border-radius: 8px')
+    expect(rule('.mind-box .mind-send.is-stop')).toContain('border-radius: 999px')
     expect(send).toContain('background: var(--mind-action)')
     expect(send).toContain('color: var(--mind-action-text)')
     expect(css).not.toContain('var(--accent')
@@ -192,6 +197,23 @@ describe("the box's look is the web's", () => {
       expect(src, file).toContain('mind-box-field ai-ask-pop-input')
       expect(src, file).toContain('mind-cta ai-ask-confirm')
       expect(src, file).not.toMatch(/className="ai-ask-(cancel|confirm)"/)
+    }
+  })
+
+  it("the button at a selection says Hỏi Mind in Mind's blue in every editor", () => {
+    const buttons = {
+      docs: '.ai-ask-trigger',
+      sheets: '.ai-ask-trigger',
+      slides: '.ai-ask-trigger',
+      markdown: '.ai-ask-trigger',
+      html: '.hx-float-btn.ask',
+      pdf: '.pdf-sel-popup button.pdf-sel-ask',
+    }
+    for (const [app, selector] of Object.entries(buttons)) {
+      const src = readFileSync(join(here, '../../../apps', app, 'src/renderer/styles.css'), 'utf8')
+      const start = src.indexOf(`\n${selector} {`)
+      expect(start, `${app} styles ${selector}`).toBeGreaterThanOrEqual(0)
+      expect(src.slice(start, src.indexOf('}', start)), app).toContain('color: var(--mind-action)')
     }
   })
 

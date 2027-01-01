@@ -87,7 +87,7 @@ export const pl = {
   aiWorkedStepsOne: 'Ukończono · {n} krok',
   aiWorkedStepsFew: 'Ukończono · {n} kroki',
   aiEditsPaused:
-    'Asystent pracuje nad tym dokumentem. Twoje zmiany są wstrzymane; zatrzymaj asystenta, aby kontynuować.',
+    'Mind pracuje nad tym dokumentem. Twoje zmiany są wstrzymane; zatrzymaj Mind, aby kontynuować.',
   aiGroupWorking: 'W toku…',
   aiWorking: 'Przetwarzanie',
   aiErrorPrefix: 'Błąd: {error}',

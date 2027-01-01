@@ -5,7 +5,7 @@ export const it = {
   aiRunUndoDone: 'Esecuzione annullata',
   aiRunUndoLater:
     'Dopo questa esecuzione ci sono altre modifiche. Annullale prima, poi annulla l’esecuzione.',
-  aiRunUndoBusy: 'Disponibile quando l’assistente ha finito.',
+  aiRunUndoBusy: 'Disponibile quando Mind ha finito.',
   aiEditsPaused:
-    "L'assistente sta lavorando a questo documento. Le tue modifiche sono in pausa; ferma l'assistente per continuare.",
+    'Mind sta lavorando a questo documento. Le tue modifiche sono in pausa; ferma Mind per continuare.',
 } satisfies Record<keyof typeof zh, string>

@@ -92,7 +92,7 @@ export const hu = {
   aiWorkedStepsOne: 'Elvégezve · {n} lépés',
   aiWorkedStepsFew: 'Elvégezve · {n} lépés',
   aiEditsPaused:
-    'Az asszisztens ezen a dokumentumon dolgozik, ezért a szerkesztés szünetel. A folytatáshoz állítsa le az asszisztenst.',
+    'A Mind ezen a dokumentumon dolgozik, ezért a szerkesztés szünetel. A folytatáshoz állítsa le a Mindot.',
   aiGroupWorking: 'Dolgozik…',
   aiWorking: 'Dolgozik',
   aiErrorPrefix: 'Hiba: {error}',

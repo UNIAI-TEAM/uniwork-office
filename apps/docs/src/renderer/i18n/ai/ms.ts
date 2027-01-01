@@ -87,7 +87,7 @@ export const ms = {
   aiWorkedStepsOne: 'Selesai · {n} langkah',
   aiWorkedStepsFew: 'Selesai · {n} langkah',
   aiEditsPaused:
-    'Pembantu sedang mengerjakan dokumen ini. Suntingan anda dijeda; hentikan pembantu untuk meneruskan.',
+    'Mind sedang mengerjakan dokumen ini. Suntingan anda dijeda; hentikan Mind untuk meneruskan.',
   aiGroupWorking: 'Sedang berjalan…',
   aiWorking: 'Sedang memproses',
   aiErrorPrefix: 'Ralat: {error}',
