@@ -120,7 +120,7 @@ function skillFor(editor: Editor, selectionOnly: () => boolean | { from: number;
   )
 }
 
-const call = (name: string, input: Record<string, unknown>): AgentToolCall => ({
+const call = (name: string, input: Record<string, unknown> = {}): AgentToolCall => ({
   id: name,
   name,
   input,

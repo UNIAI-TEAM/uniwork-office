@@ -140,7 +140,13 @@ import { workedStepsLabel } from './worked-steps'
 import { docHasAiMarks } from '../editor/ai-marker'
 import { useI18n, t as tModule, aiLangDirective, getLang, type StringKey } from '../i18n/locale'
 import { AiErrorAction, Markdown, uniworkErrorForEntry, useAiModelNeedHint } from '@genoffice/ui'
-import { AiComposer, AiScopeQuote, AiTypingIndicator, type AiScopeQuoteData } from '@genoffice/ui'
+import {
+  AiComposer,
+  AiScopeQuote,
+  AiTypingIndicator,
+  storedScopeQuote,
+  type AiScopeQuoteData,
+} from '@genoffice/ui'
 import { AiSaveDraftCard } from '@genoffice/ui'
 import {
   AskUniModeBody,
@@ -794,7 +800,7 @@ export function AiPanel({
               })),
             }
           : {}),
-        ...(scope ? { scope: { ...scope, keep: undefined } } : {}),
+        ...(scope ? { scope: storedScopeQuote(scope) } : {}),
       })
       .catch(() => {
         /* silent */

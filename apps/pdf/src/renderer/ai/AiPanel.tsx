@@ -63,6 +63,7 @@ import {
   clearSentText,
   useUniworkDisclosureAck,
   useUniworkSendGate,
+  storedScopeQuote,
   type AiScopeQuoteData,
   type AiTokenUsageView,
 } from '@genoffice/ui'
@@ -334,7 +335,7 @@ export function AiPanel({
               })),
             }
           : {}),
-        ...(scope ? { scope: { ...scope, keep: undefined } } : {}),
+        ...(scope ? { scope: storedScopeQuote(scope) } : {}),
       })
       .catch(() => {
         /* silent */
