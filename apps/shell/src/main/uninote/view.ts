@@ -16,6 +16,7 @@ import {
   uniworkDeploymentProfile,
   uniworkSessionIdentity,
 } from '../uniwork-auth'
+import { blankDocuments } from '../uniwork-docs/blank-documents'
 import { UniworkDocError } from '../uniwork-docs/errors'
 import { createUniworkEditLockClient } from '../uniwork-edit-lock/client'
 import {
@@ -110,6 +111,20 @@ type Draft = Pick<
 const recovery = new Map<string, Draft>()
 export function noteIsDirty(wcId: number): boolean {
   return pages.get(wcId)?.dirty ?? false
+}
+
+/** the document a page's tab key names (UNI-3062) */
+export function notePageOf(
+  docKey: string | undefined,
+): { documentId: string; workspaceId: string } | null {
+  try {
+    const [, workspaceId, documentId] = JSON.parse(docKey ?? '') as unknown[]
+    return typeof workspaceId === 'string' && typeof documentId === 'string'
+      ? { documentId, workspaceId }
+      : null
+  } catch {
+    return null
+  }
 }
 
 /** moves with every report of typed work: an answer given about older words does not cover it */
@@ -386,7 +401,15 @@ export async function openNativeNote(
   const actions = createNoteActions(opts, ref, async () => (await client.get()).actions)
   endpoint('actions:details', actions.details, false)
   endpoint('actions:discussion', actions.discussion, false)
-  endpoint('actions:post', actions.post, false)
+  endpoint(
+    'actions:post',
+    (input: Parameters<typeof actions.post>[0]) => {
+      // UNI-3062: a comment on its way is work on the page
+      blankDocuments.changed(ref.documentId)
+      return actions.post(input)
+    },
+    false,
+  )
   endpoint('actions:history', actions.history, false)
   endpoint('actions:access', actions.access, false)
   endpoint('actions:people', actions.people, false)
@@ -446,6 +469,8 @@ export async function openNativeNote(
     client.mentions(input.q, input.include),
   )
   endpoint('upload', async (input: Parameters<typeof client.upload>[0]) => {
+    // UNI-3062: a picture under way is work on the page
+    blankDocuments.changed(ref.documentId)
     requireLock()
     return client.upload(input)
   })
@@ -454,6 +479,8 @@ export async function openNativeNote(
   wc.ipc.on('note:dirty', (e, value: unknown, body?: Draft) => {
     if (!fromPage(e) || typeof value !== 'boolean') return
     page.dirty = value
+    // UNI-3062: typed, pasted or dropped, by key or not
+    if (value) blankDocuments.changed(ref.documentId)
     if (value && body && body.content?.type === 'doc' && typeof body.revision === 'string') {
       draft = body
       page.edits++

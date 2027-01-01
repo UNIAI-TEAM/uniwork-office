@@ -62,10 +62,10 @@ import {
 } from '../../../slides/src/main/slides-main'
 import type { DocumentTabKind, OpenDocumentTab, TabKind, TabSummary } from '../shared/tabs-api'
 import { isSettledRect, tabStripHeight } from '../shared/tab-drag-geometry'
-import { noteIsDirty, requestNoteClose } from './uninote/view'
+import { noteIsDirty, notePageOf, requestNoteClose } from './uninote/view'
 import { clampDiscussionPanelWidth } from '@genoffice/electron-utils/comments-ipc'
 import { aiEpochOf, clearAiRun, isAiRunning, type EditorState } from './ai-run-registry'
-import { matchShellKey, shortcutPlatform } from './shell-shortcuts'
+import { matchShellKey, shortcutPlatform, isWorkKey } from './shell-shortcuts'
 import {
   DEFAULT_IDLE_MS,
   defaultMaxLiveTabs,
@@ -117,6 +117,25 @@ const HOME_ID = 'home'
 /** the highest top inset main accepts (CSS px): the S6 bar plus an open queue popover */
 const TOP_INSET_MAX = 400
 
+/** UNI-3062: a tab that is about to close, its view still there */
+export interface LeavingTab {
+  kind: TabKind
+  filePath?: string
+  docKey?: string
+  webContents: WebContents
+}
+
+/** UNI-3062: the close of a tab whose document may be left behind */
+export interface LeavingWatch {
+  /** whether its view answered, in time, that it is alive and loaded */
+  alive(): Promise<boolean>
+  /**
+   * The close questions are over and the tab goes now, with nothing in between. `proven`: the view
+   * answered and still shows what it showed. The answer runs once the tab is gone.
+   */
+  closing(proven: boolean): () => void
+}
+
 /**
  * Owns every open tab (Home + docs + sheets) inside the shell's single
  * BrowserWindow. Docs/sheets tabs are WebContentsView children of that
@@ -144,6 +163,8 @@ export class TabManager {
   /** tabs mid unsaved-changes prompt, so a second close click doesn't stack dialogs */
   private readonly closingIds = new Set<string>()
   private closedListener: ((tab: { kind: TabKind; filePath: string }) => void) | null = null
+  private leavingListener: ((tab: LeavingTab) => LeavingWatch | null) | null = null
+  private workListener: ((wc: WebContents) => void) | null = null
   /** views whose HTML-fullscreen listeners are installed: a view that leaves
    *  for a detached window and docks back must not get a second pair */
   private readonly fullScreenTracked = new WeakSet<WebContentsView>()
@@ -397,6 +418,8 @@ export class TabManager {
     if (this.closeChordTracked.has(wc)) return
     this.closeChordTracked.add(wc)
     wc.on('before-input-event', (event, input) => {
+      // UNI-3062: also in a window of its own, where the view takes this listener with it
+      if (isWorkKey(input, shortcutPlatform())) this.workListener?.(wc)
       if (!this.ownsWebContents(wc)) return
       const active = this.tabs.find((t) => t.id === this.activeId)
       if (!active) return
@@ -1180,12 +1203,63 @@ export class TabManager {
     void this.closeTab(this.activeId)
   }
 
-  async closeTab(id: string): Promise<void> {
+  /**
+   * A close by the user's own hand. `byShell` is the shell closing it (a stale tab before the same
+   * file opens again, a sign-out, another account): nothing is left behind then.
+   */
+  async closeTab(id: string, options: { byShell?: boolean } = {}): Promise<void> {
     if (id === HOME_ID) return
     const tab = this.tabs.find((t) => t.id === id)
     if (!tab || this.closingIds.has(id)) return
-    if (!(await this.confirmTabClose(tab))) return
+    const watch = options.byShell ? null : this.watchLeaving(tab)
+    if (!watch) {
+      if (await this.confirmTabClose(tab)) this.removeTab(id)
+      return
+    }
+    // UNI-3062: one question before the save question, and none after it
+    const { view, filePath } = tab
+    this.closingIds.add(id)
+    const alive = await watch.alive().catch(() => false)
+    this.closingIds.delete(id)
+    if (!this.tabs.includes(tab) || !(await this.confirmTabClose(tab))) return
+    const left = watch.closing(alive && tab.view === view && tab.filePath === filePath)
     this.removeTab(id)
+    left()
+  }
+
+  private watchLeaving(tab: TabRecord): LeavingWatch | null {
+    if (!this.leavingListener || !tab.view || tab.present) return null
+    try {
+      const { kind, filePath, docKey } = tab
+      return this.leavingListener({ kind, filePath, docKey, webContents: tab.view.webContents })
+    } catch {
+      return null
+    }
+  }
+
+  setLeavingListener(listener: ((tab: LeavingTab) => LeavingWatch | null) | null): void {
+    this.leavingListener = listener
+  }
+
+  /** told of a key that may have put something into a view, and of unsaved changes a close found */
+  setWorkListener(listener: ((wc: WebContents) => void) | null): void {
+    this.workListener = listener
+  }
+
+  /** what a view's tab shows now */
+  shownByView(webContentsId: number): { filePath?: string; docKey?: string } | undefined {
+    // the shell's own keys while its discussion panel is open are about the active tab
+    const typingBeside =
+      this.discussionPanelWidth > 0 && webContentsId === this.shellWindow.webContents.id
+    const tab = this.tabs.find((t) =>
+      typingBeside ? t.id === this.activeId : t.view?.webContents.id === webContentsId,
+    )
+    return tab && { filePath: tab.filePath, docKey: tab.docKey }
+  }
+
+  /** whether a tab shows the UniWork page of this id */
+  hasPage(documentId: string): boolean {
+    return this.tabs.some((t) => notePageOf(t.docKey)?.documentId === documentId)
   }
 
   /**
@@ -1215,15 +1289,24 @@ export class TabManager {
                     ? [() => noteIsDirty(webContents.id), requestNoteClose]
                     : [() => false, null]
     this.closingIds.add(id)
+    // UNI-3062: any answer that says unsaved, now or later in this close, is work on the document
+    const noted = (answer: boolean) => {
+      if (answer) this.workListener?.(webContents)
+      return answer
+    }
+    const readDirty = () => {
+      const answer = isDirty()
+      return typeof answer === 'boolean' ? noted(answer) : answer.then(noted)
+    }
     try {
       const path = tab.filePath
-      const answer = isDirty()
+      const answer = readDirty()
       const dirty = typeof answer === 'boolean' ? answer : await answer
       if (tab.filePath !== path) return false
       return await confirmDocumentClose(
         {
           path: () => (tab.present ? undefined : tab.filePath),
-          dirty: async () => isDirty(),
+          dirty: async () => readDirty(),
           ...(kind === 'sheets' && {
             version: () => sheetsEditVersion(webContents.id),
             kept: () => keepSheetsWork([webContents.id]),
@@ -1242,15 +1325,15 @@ export class TabManager {
   }
 
   /**
-   * Closes every tab showing `path` through the normal close (prompts
-   * included). True when no tab shows it any more; false when a prompt was
+   * The shell closes every tab showing `path` through the normal close
+   * (prompts included). True when no tab shows it any more; false when a prompt was
    * cancelled and the tab stays.
    */
   async closeTabsShowing(path: string): Promise<boolean> {
     const wanted = canonicalPath(path)
     const showing = () =>
       this.tabs.filter((t) => t.filePath && canonicalPath(t.filePath) === wanted).map((t) => t.id)
-    for (const id of showing()) await this.closeTab(id)
+    for (const id of showing()) await this.closeTab(id, { byShell: true })
     return showing().length === 0
   }
 

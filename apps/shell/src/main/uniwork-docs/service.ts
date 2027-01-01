@@ -137,6 +137,7 @@ import {
 import { detectOoxmlKindFromZipBytes } from '../legacy-converter'
 import { pathKey } from '../../shared/path-key'
 import { isBlankDefaultTitle } from '../../shared/blank-default-names'
+import { blankDocuments } from './blank-documents'
 import { LaunchController } from './launch'
 import { createDocumentLimitsCache, type DocumentLimits, type DocumentLimitsCache } from './limits'
 import { createAvatarCache, type AvatarCache } from './avatar'
@@ -327,6 +328,11 @@ export interface SignOutLockResult {
 
 export interface UniworkDocsServiceDeps {
   userDataDir: string
+  /** UNI-3062: gives a document's offline lease back (the server keeps a document with one) */
+  /** a tab or window shows the UniWork page of this id */
+  isPageOpen?(documentId: string): boolean
+  /** UNI-3062: takes a discarded document's copy out of the recent and starred lists */
+  forgetFile?(path: string): void
   /**
    * The session's durable sync store (wiring): intents, feed cursors and the
    * doc index live here. Absent = no store-backed saves (tests that never
@@ -2194,6 +2200,8 @@ export class UniworkDocsService {
    */
   noteEditorDirty(path: string, dirty: boolean, mark?: number): void {
     const doc = typeof path === 'string' ? this.store.lookup(path) : null
+    // UNI-3062: once the editor held words, the document is never asked to be discarded
+    if (dirty && doc) blankDocuments.changed(doc.binding.documentId)
     if (!doc || !this.ownsLocally(doc) || doc.binding.access !== 'edit') return
     // a poll pass that began before the last Save still sees the pre-Save
     // edits: the next pass reads the editor again
@@ -4729,6 +4737,104 @@ export class UniworkDocsService {
     return this.createdBlank.has(key) || isBlankDefaultTitle(doc.binding.title)
   }
 
+  /** UNI-3062: made from New by this run, so it may be discarded if left as it is */
+  private rememberBlank(
+    session: { identity: SessionIdentity; epoch: number; apiOrigin?: string | null },
+    documentId: string,
+  ): void {
+    if (!this.sessionLive(session)) return
+    const { deploymentId, accountId } = session.identity
+    blankDocuments.created(documentId, `${deploymentId}/${accountId}`)
+  }
+
+  /** the copy at `path` is a document this run made blank, and still could be discarded */
+  isBlankHere(path: string): boolean {
+    const doc = this.store.lookup(path)
+    return !!doc && blankDocuments.has(doc.binding.documentId)
+  }
+
+  /** the same of a UniNote, which has no copy */
+  isBlankPage(documentId: string): boolean {
+    return blankDocuments.has(documentId)
+  }
+
+  /** UNI-3062: somebody did something to this document: it is kept, for good */
+  worked(on: { path?: string; documentId?: string }): void {
+    const id = on.documentId ?? (on.path ? this.store.lookup(on.path)?.binding.documentId : null)
+    if (id) blankDocuments.changed(id)
+  }
+
+  /** UNI-3062: an opening of a document calls off its discard, or waits for its answer */
+  whileOpening<T>(documentId: string, open: () => Promise<T>): Promise<T> {
+    return blankDocuments.whileOpening(documentId, open)
+  }
+
+  /**
+   * UNI-3062: the same for a copy opened by its path. It calls off a discard that has not left and
+   * waits for none: the copy stays on disk whatever the server answers.
+   */
+  openingPath(path: string): void {
+    const id = this.store.lookup(path)?.binding.documentId
+    if (id) void blankDocuments.opening(id)
+  }
+
+  /**
+   * UNI-3062 point 9: the tab of a file or of a UniNote was closed, with proof that nothing was done
+   * to it. Never fails, and only a document this run made blank is ever asked about.
+   */
+  async leftBlank(left: {
+    path?: string
+    page?: { documentId: string; workspaceId: string }
+  }): Promise<void> {
+    const { path } = left
+    const doc = path ? this.store.lookup(path) : null
+    const documentId = left.page?.documentId ?? doc?.binding.documentId
+    const workspaceId = left.page?.workspaceId ?? doc?.binding.workspaceId
+    if (!documentId || !workspaceId) return
+    let session: ReturnType<UniworkDocsService['captureActionSession']>
+    try {
+      session = this.captureActionSession()
+    } catch {
+      return
+    }
+    const { deploymentId, accountId } = session.identity
+    await blankDocuments.closed(documentId, {
+      account: () => (this.sessionLive(session) ? `${deploymentId}/${accountId}` : null),
+      online: () => this.queueOnline !== false,
+      openElsewhere: () =>
+        path ? this.deps.isPathOpen(path) : this.deps.isPageOpen?.(documentId) === true,
+      // a note has no copy on disk: what it has not saved was part of the proof
+      pending: async () => (path ? this.holdsUnsent(path) : false),
+      discard: (editLockIds, go) => this.api().discardBlank(documentId, editLockIds, go),
+      // the copy stays on disk, as for a document moved to the trash on the web
+      discarded: (openAgain) => {
+        if (path && !openAgain) this.deps.forgetFile?.(path)
+        this.pushTreeChangedFor(session, workspaceId)
+      },
+    })
+  }
+
+  /** a save or a sync of the copy at `path` is still to come; in doubt it is */
+  private async holdsUnsent(path: string): Promise<boolean> {
+    const doc = this.store.lookup(path)
+    if (!doc) return true
+    const { state, baseChecksum } = doc.binding
+    if (state !== 'ready' && state !== 'saved') return true
+    if (this.coordinator.isSaving(doc.path) || this.editorDirty.has(doc.path)) return true
+    if (this.firstSaveOps.has(pathKey(doc.path))) return true
+    // a queue that cannot be read is not an empty one
+    if (this.deps.syncStore) {
+      const open = await this.openSyncStore()
+      if (open.kind !== 'ok') return true
+      const held = await open.records(INTENT_STORE_REGISTRATION.name).read(doc.key)
+      if (held.kind !== 'missing') {
+        const record = await this.queueRecordFor(doc)
+        if (!record || !isTerminalQueueState(record.state)) return true
+      }
+    }
+    return sha256Hex(new Uint8Array(await readFile(doc.path))) !== baseChecksum
+  }
+
   /** `firstSaveNamed` / `createdBlank` are keyed by account too: a shared document is another account's own question */
   private firstSaveKeyOf(documentId: string): string | null {
     const identity = this.deps.identity()
@@ -4779,6 +4885,7 @@ export class UniworkDocsService {
     this.firstSaveOps.clear()
     this.createdBlank.clear()
     this.firstSaveNamed.clear()
+    blankDocuments.forget()
   }
 
   /**
@@ -5227,6 +5334,7 @@ export class UniworkDocsService {
         // lands after the session ended marks nothing (BE-9).
         const marked = isBlankDefaultTitle(name) ? this.firstSaveKeyOf(created.id) : null
         if (marked && this.sessionLive(session)) this.createdBlank.add(marked)
+        this.rememberBlank(session, created.id)
         // FD-11: a new document changes the folder's contents for every view
         this.pushTreeChangedFor(session, target.workspaceId)
         return created
@@ -5252,6 +5360,7 @@ export class UniworkDocsService {
           ...target.create,
           idempotencyKey: this.newIdempotencyKey(),
         })
+        this.rememberBlank(session, created.id)
         this.pushTreeChangedFor(session, target.workspaceId)
         return created
       },
@@ -6547,6 +6656,8 @@ export class UniworkDocsService {
       async () => {
         const session = this.captureActionSession()
         if (typeof documentId !== 'string' || !documentId) throw new UniworkDocError('not_found')
+        // UNI-3062: somebody is naming it: kept from now, whatever the rename ends in
+        blankDocuments.changed(documentId)
         // the empty name and the widest cap are refused without a request; the
         // folder's own, tighter cap needs the document's kind, which the read
         // below answers (FD-11)
@@ -9883,7 +9994,14 @@ export class UniworkDocsService {
   }
 
   /** picker, recents reopen and launch: the one open flow */
-  async openFromServer(
+  openFromServer(
+    documentId: string,
+    launch?: LaunchDescriptor,
+  ): Promise<{ path: string; title: string }> {
+    return this.whileOpening(documentId, () => this.openCopy(documentId, launch))
+  }
+
+  private async openCopy(
     documentId: string,
     launch?: LaunchDescriptor,
   ): Promise<{ path: string; title: string }> {

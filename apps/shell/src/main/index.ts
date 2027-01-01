@@ -1,5 +1,6 @@
 import './stdio-guard'
-import { noteRenamed, openNativeNote, type NoteHost } from './uninote/view'
+import { notePageOf, noteRenamed, openNativeNote, type NoteHost } from './uninote/view'
+import { blankLeaving, workedOnShown } from './uniwork-docs/blank-leaving'
 import { createHomeRequests } from './home-requests'
 import { createInstallOnQuit } from './install-on-quit'
 import { execSync } from 'node:child_process'
@@ -294,6 +295,7 @@ import {
   installSlidesMenu,
   isSlidesAudienceWebContents,
   noteSlidesRewrite,
+  forgetSlidesRecentFile,
   readSlidesRecentFiles,
   replaceSlidesRecentFile,
   setSlidesCloseTabHook,
@@ -524,7 +526,9 @@ import {
   detachedSetFileFor,
   detachedWebContentsFor,
   detachedRetitleFile,
+  detachedDocKeys,
   detachedFilePathFor,
+  detachedShownBy,
   captureDetachedQuitPaths,
   setDetachedTitleDecorator,
   detachedSetTitleFor,
@@ -4498,6 +4502,13 @@ function createShellWindow(): void {
   manager.setClosedListener((closed) => {
     if (!isUniworkBoundPath(closed.filePath)) recentlyClosed.push(closed)
   })
+  // UNI-3062 point 9: a document made blank from New and closed as it is goes away by itself.
+  // Only a close by the user's own hand: never a quit, a sign-out or an update.
+  manager.setLeavingListener(blankLeaving(() => uniworkDocs?.service))
+  manager.setWorkListener((wc) => {
+    const shown = manager.shownByView(wc.id) ?? detachedShownBy(wc.id)
+    workedOnShown(() => uniworkDocs?.service, shown)
+  })
 
   // Docking: a detached window dragged over this window's tab strip hands its
   // document back. The strip reports the insertion slot for each preview
@@ -4680,7 +4691,7 @@ function createShellWindow(): void {
     const stale = manager.findDocsTabByPath(path)
     if (!stale) return true
     const active = manager.list().find((t) => t.active)?.id
-    await manager.closeTab(stale)
+    await manager.closeTab(stale, { byShell: true })
     if (active && active !== stale) manager.activateTab(active)
     return !manager.findDocsTabByPath(path)
   })
@@ -5080,6 +5091,14 @@ function uniworkDocsWiring() {
       tabManager?.closeTabsShowingNow(path)
       closeDetachedByPathNow(path)
     },
+    isPageOpen: (documentId: string) =>
+      tabManager?.hasPage(documentId) === true ||
+      detachedDocKeys().some((key) => notePageOf(key)?.documentId === documentId),
+    forgetFile: (path: string) => {
+      removeRecentFiles([path])
+      removeStarredFiles([path])
+      forgetSlidesRecentFile(path)
+    },
     aiHistoryPaths: () => projectFilePaths(),
     forgetAiHistory: (paths: string[]) => projectForgetFiles(paths),
     // S18: a document renamed on the server renamed its working copy on disk;
@@ -5123,6 +5142,8 @@ function registerDroppedFilesIpc(): void {
 
 /** the single router: extension decides which module owns the file; false = nothing opened */
 function openDocumentPath(filePath: string, background = false, deferReveal = false): boolean {
+  // UNI-3062: a blank document about to be moved to the trash stays once it is opened
+  uniworkDocs?.service.openingPath(filePath)
   return routeDocumentPath(filePath, background, deferReveal)
 }
 
@@ -5687,7 +5708,12 @@ function registerHomeIpc(): void {
   uniworkDocs = createUniworkDocs(guardedIpc, uniworkDocsWiring())
   guardedIpc.handle(UNIWORK_DOC_CHANNELS.openNote, async (_event, ref) => {
     try {
-      return await openNativeNote(ref, currentLang, noteHost())
+      const open = () => openNativeNote(ref, currentLang, noteHost())
+      const documentId = String((ref as { documentId?: unknown } | null)?.documentId ?? '')
+      // UNI-3062: a page being discarded is called off, or waited for, before it opens
+      return await (uniworkDocs && documentId
+        ? uniworkDocs.service.whileOpening(documentId, open)
+        : open())
     } catch {
       return false
     }
@@ -7819,7 +7845,7 @@ async function convertPdfToOffice(
         // instead of leaving a stale tab whose next save would clobber the result.
         const staleTabId = officeTabByPath(kind, target)
         if (staleTabId) {
-          await tabManager?.closeTab(staleTabId)
+          await tabManager?.closeTab(staleTabId, { byShell: true })
           if (returnTo) tabManager?.activateTab(returnTo)
           if (officeTabByPath(kind, target)) return null
         }
