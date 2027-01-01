@@ -153,11 +153,11 @@ export function ZoteroLibraryPane({ onCite, onClose }: ZoteroLibraryPaneProps) {
     }
   }
 
+  // a page may hold nothing to cite while later ones do
   const message: StringKey | null =
-    citeError ??
     collectionsError ??
     error ??
-    (!loading && items.length === 0 ? 'zoteroNoResults' : null)
+    (!loading && items.length === 0 && !hasMore ? 'zoteroNoResults' : null)
 
   return (
     <aside className="comments-pane zotero-library-pane" data-testid="zotero-library-pane">
@@ -179,6 +179,7 @@ export function ZoteroLibraryPane({ onCite, onClose }: ZoteroLibraryPaneProps) {
           onChange={(event) => {
             setCollection(event.target.value || null)
             setPicked([])
+            setCiteError(null)
           }}
         >
           <option value="">{t('zoteroMyLibrary')}</option>
@@ -200,6 +201,7 @@ export function ZoteroLibraryPane({ onCite, onClose }: ZoteroLibraryPaneProps) {
         />
       </div>
       <div className="comments-pane-list" role="listbox" aria-label={t('zoteroLibrary')}>
+        {citeError && <div className="comments-empty">{t(citeError)}</div>}
         {message && <div className="comments-empty">{t(message)}</div>}
         {!message &&
           items.map((item) => {

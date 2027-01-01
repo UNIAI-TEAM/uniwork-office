@@ -214,4 +214,33 @@ describe('Zotero on the References tab', () => {
     ).toBe('true')
     editor.destroy()
   })
+  it('offers the next page when the first one holds nothing to cite', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('desktop', {
+      zoteroCollections: vi.fn().mockResolvedValue({ ok: true, value: [] }),
+      zoteroCollectionItems: vi
+        .fn()
+        .mockResolvedValue({ ok: true, value: { items: [], total: 150 } }),
+    })
+    act(() => root.render(createElement(ZoteroLibraryPane, { onCite: vi.fn(), onClose: vi.fn() })))
+    await settle()
+    expect(container.querySelector('[data-testid="zotero-library-more"]')).not.toBeNull()
+    expect(container.textContent).not.toContain(t('zoteroNoResults'))
+  })
+
+  it('keeps the list under the message of a citation that could not go in', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('desktop', {
+      zoteroCollections: vi.fn().mockResolvedValue({ ok: true, value: [] }),
+      zoteroCollectionItems: vi
+        .fn()
+        .mockResolvedValue({ ok: true, value: { items: ITEMS, total: 2 } }),
+    })
+    const onCite = vi.fn().mockResolvedValue('zoteroLocalApiOff')
+    act(() => root.render(createElement(ZoteroLibraryPane, { onCite, onClose: vi.fn() })))
+    await settle()
+    await act(async () => container.querySelector<HTMLButtonElement>('[role="option"]')!.click())
+    expect(container.textContent).toContain(t('zoteroLocalApiOff'))
+    expect(container.querySelectorAll('[role="option"]')).toHaveLength(2)
+  })
 })
