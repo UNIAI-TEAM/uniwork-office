@@ -30,6 +30,7 @@ import {
 } from '@genoffice/ui'
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
+import { safeExternalUrl } from '@genoffice/electron-utils/safe-external-url'
 import { exportImages } from './export/imageExport'
 import type { StringKey } from './i18n/locale'
 import { countWords } from '../../../docs/src/renderer/word-count'
@@ -183,6 +184,12 @@ export function deriveAutoFileName(editor: Editor): string {
     return cleanDraftName(name)
   }
   return ''
+}
+
+/** noopener: on the web the page that opens must get no handle back to the editor */
+function openExternalLink(url: string): void {
+  const target = safeExternalUrl(url, { allowedProtocols: ['http:', 'https:', 'mailto:'] })
+  if (target) window.open(target, '_blank', 'noopener')
 }
 
 export default function App() {
@@ -540,6 +547,7 @@ export default function App() {
           createWikiNoteAndOpen(wikiTarget(target))
         },
       },
+      openExternal: openExternalLink,
       onLinkUnfollowed: (reason, href) =>
         showToast(translate(LINK_UNFOLLOWED_KEY[reason], { href, target: href }), 'error'),
       blockLink: {
