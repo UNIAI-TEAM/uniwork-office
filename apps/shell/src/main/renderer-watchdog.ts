@@ -97,12 +97,21 @@ interface HostedDocument {
   info: WatchdogDocumentInfo
 }
 
-/** the title a document's button shows; documents of the same name get their folder, or else their path */
+/**
+ * The title a document's button shows. Documents of the same name get their folder, or else
+ * their path; the ones never saved are numbered in the order they were opened.
+ */
 function documentLabel(doc: HostedDocument, all: readonly HostedDocument[]): string {
   const { title, filePath } = doc.info
   const withFolder = (d: HostedDocument): string =>
     d.info.filePath ? `${d.info.title} (${basename(dirname(d.info.filePath))})` : d.info.title
-  if (!filePath || all.filter((d) => d.info.title === title).length < 2) return title
+  if (all.filter((d) => d.info.title === title).length < 2) return title
+  if (!filePath) {
+    const older = all.filter(
+      (d) => d.info.title === title && !d.info.filePath && d.wc.id < doc.wc.id,
+    )
+    return `${title} (${older.length + 1})`
+  }
   const label = withFolder(doc)
   return all.filter((d) => withFolder(d) === label).length < 2 ? label : filePath
 }

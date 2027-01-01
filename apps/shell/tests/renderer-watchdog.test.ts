@@ -296,6 +296,20 @@ describe('renderer watchdog when one renderer hosts several documents', () => {
     stop()
   })
 
+  it('numbers documents of the same name that were never saved', async () => {
+    const stop = startHosting([
+      [1, 'Untitled Spreadsheet'],
+      [2, 'Untitled Spreadsheet'],
+      [3, 'plan.xlsx'],
+    ])
+    metrics = [tabMetric(10, 1_600, 0)]
+    await vi.advanceTimersByTimeAsync(2_100)
+    expect(
+      tCalls.filter((c) => c.key === 'watchdogCloseNamed').map((c) => c.params?.title),
+    ).toEqual(['Untitled Spreadsheet (1)', 'Untitled Spreadsheet (2)', 'plan.xlsx'])
+    stop()
+  })
+
   it('a process that gets the pid of a silenced one is judged anew', async () => {
     showMessageBox.mockResolvedValue({ response: 2 })
     const stop = startHosting([[1, 'budget.xlsx']])
