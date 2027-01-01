@@ -197,4 +197,6 @@ export const de = {
   presentNewTab: 'Neuer Tab',
   aiNotEnabled: 'Mind ist für Ihren Arbeitsbereich nicht aktiviert',
   viewOnly: 'Nur Ansicht',
+  base64Badge: '[Base64-Daten · {size}]',
+  base64Tooltip: 'Base64-Daten (ca. {size})',
 } satisfies Record<keyof typeof zh, string>

@@ -195,4 +195,6 @@ export const vi = {
   presentNewTab: 'Thẻ mới',
   aiNotEnabled: 'Mind chưa được bật cho không gian làm việc của bạn',
   viewOnly: 'Chỉ xem',
+  base64Badge: '[dữ liệu Base64 · {size}]',
+  base64Tooltip: 'Dữ liệu Base64 (khoảng {size})',
 } satisfies Record<keyof typeof zh, string>

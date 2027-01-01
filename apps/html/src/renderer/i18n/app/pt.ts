@@ -196,4 +196,6 @@ export const pt = {
   presentNewTab: 'Nova guia',
   aiNotEnabled: 'O Mind não está ativado no seu espaço de trabalho',
   viewOnly: 'Somente leitura',
+  base64Badge: '[dados Base64 · {size}]',
+  base64Tooltip: 'Dados Base64 (aprox. {size})',
 } satisfies Record<keyof typeof zh, string>

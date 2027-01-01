@@ -194,4 +194,6 @@ export const id = {
   presentNewTab: 'Tab baru',
   aiNotEnabled: 'Mind belum diaktifkan untuk ruang kerja Anda',
   viewOnly: 'Hanya lihat',
+  base64Badge: '[data Base64 · {size}]',
+  base64Tooltip: 'Data Base64 (~{size})',
 } satisfies Record<keyof typeof zh, string>

@@ -192,4 +192,6 @@ export const pl = {
   presentNewTab: 'Nowa karta',
   aiNotEnabled: 'Mind nie jest włączony w Twojej przestrzeni roboczej',
   viewOnly: 'Tylko do odczytu',
+  base64Badge: '[dane Base64 · {size}]',
+  base64Tooltip: 'Dane Base64 (ok. {size})',
 } satisfies Record<keyof typeof zh, string>

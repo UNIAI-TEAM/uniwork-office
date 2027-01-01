@@ -42,6 +42,64 @@ interface LocatedElement {
   ordinal: number
 }
 
+interface Base64Shift {
+  mPos: number
+  delta: number
+}
+
+const NON_B64_RE = /[^A-Za-z0-9+/=]/g
+const MIN_MASK_B64_LEN = 256
+
+function maskBase64Payloads(text: string): { masked: string; shifts: Base64Shift[] } {
+  const firstIdx = text.indexOf(';base64,')
+  if (firstIdx < 0) return { masked: text, shifts: [] }
+
+  let scanPos = firstIdx
+  let lastCopied = 0
+  let mLen = 0
+  let cumDelta = 0
+  const parts: string[] = []
+  const shifts: Base64Shift[] = []
+
+  while (true) {
+    const idx =
+      scanPos === firstIdx && shifts.length === 0 && lastCopied === 0
+        ? firstIdx
+        : text.indexOf(';base64,', scanPos)
+    if (idx < 0) break
+    const start = idx + 8
+    NON_B64_RE.lastIndex = start
+    const m = NON_B64_RE.exec(text)
+    const end = m ? m.index : text.length
+    const runLen = end - start
+    if (runLen >= MIN_MASK_B64_LEN) {
+      const seg = text.slice(lastCopied, start)
+      parts.push(seg, 'A')
+      mLen += seg.length + 1
+      cumDelta += runLen - 1
+      shifts.push({ mPos: mLen, delta: cumDelta })
+      lastCopied = end
+    }
+    scanPos = end
+  }
+
+  if (shifts.length === 0) return { masked: text, shifts }
+  parts.push(text.slice(lastCopied))
+  return { masked: parts.join(''), shifts }
+}
+
+function unmapOffset(offset: number, shifts: readonly Base64Shift[]): number {
+  if (shifts.length === 0) return offset
+  let lo = 0
+  let hi = shifts.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (shifts[mid]!.mPos <= offset) lo = mid + 1
+    else hi = mid
+  }
+  return lo === 0 ? offset : offset + shifts[lo - 1]!.delta
+}
+
 /** Elements with a source location, in document order, deduped by start-tag offset
  * (the adoption agency re-creates formatting elements that share one start tag). */
 function collect(root: T.Node, out: LocatedElement[]) {
@@ -151,7 +209,10 @@ export function buildParseMap(
   previous: ParseMap | null = null,
 ): ParseMap {
   let errorCount = 0
-  const doc = parse(text, {
+  // inline images are megabytes of base64 the tokenizer need not walk: parse without them
+  const { masked, shifts } = maskBase64Payloads(text)
+  const at = (offset: number) => unmapOffset(offset, shifts)
+  const doc = parse(masked, {
     sourceCodeLocationInfo: true,
     onParseError: () => {
       errorCount++
@@ -170,12 +231,12 @@ export function buildParseMap(
 
   for (const { node, parent, depth, ordinal } of found) {
     const loc = node.sourceCodeLocation!
-    const start: [number, number] = [loc.startTag!.startOffset, loc.startTag!.endOffset]
+    const start: [number, number] = [at(loc.startTag!.startOffset), at(loc.startTag!.endOffset)]
     const end: [number, number] | null = loc.endTag
-      ? [loc.endTag.startOffset, loc.endTag.endOffset]
+      ? [at(loc.endTag.startOffset), at(loc.endTag.endOffset)]
       : null
-    const rangeEnd = end ? end[1] : loc.endOffset
-    const inner: [number, number] = [start[1], end ? end[0] : Math.max(start[1], loc.endOffset)]
+    const rangeEnd = end ? end[1] : at(loc.endOffset)
+    const inner: [number, number] = [start[1], end ? end[0] : Math.max(start[1], at(loc.endOffset))]
     const parentPath = parent ? pathByNode.get(parent) : undefined
     const segment =
       node.tagName === 'html' || node.tagName === 'head' || node.tagName === 'body'
@@ -186,7 +247,7 @@ export function buildParseMap(
     const textNodes: Array<[number, number]> = []
     for (const child of node.childNodes) {
       const loc = (child as T.TextNode).sourceCodeLocation
-      if ('value' in child && loc) textNodes.push([loc.startOffset, loc.endOffset])
+      if ('value' in child && loc) textNodes.push([at(loc.startOffset), at(loc.endOffset)])
     }
     const partial: Omit<ElementEntry, 'sid'> = {
       textNodes,
@@ -289,8 +350,21 @@ export function ancestorsOf(map: ParseMap, sid: number): ElementEntry[] {
   return out
 }
 
+const childIndexes = new WeakMap<ParseMap, Map<number, ElementEntry[]>>()
+
 export function childrenOf(map: ParseMap, sid: number): ElementEntry[] {
-  return map.elements.filter((e) => e.parentSid === sid)
+  let byParent = childIndexes.get(map)
+  if (!byParent) {
+    byParent = new Map()
+    for (const e of map.elements) {
+      if (e.parentSid === null) continue
+      const list = byParent.get(e.parentSid)
+      if (list) list.push(e)
+      else byParent.set(e.parentSid, [e])
+    }
+    childIndexes.set(map, byParent)
+  }
+  return byParent.get(sid) ?? []
 }
 
 /** plain text of the element's source content, tags stripped and whitespace collapsed */

@@ -194,4 +194,6 @@ export const en = {
   presentNewTab: 'New tab',
   aiNotEnabled: 'Mind is not turned on for your workspace',
   viewOnly: 'View only',
+  base64Badge: '[base64 · {size}]',
+  base64Tooltip: 'Base64 payload (~{size})',
 } satisfies Record<keyof typeof zh, string>

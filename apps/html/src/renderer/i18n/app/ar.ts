@@ -192,4 +192,6 @@ export const ar = {
   presentNewTab: 'علامة تبويب جديدة',
   aiNotEnabled: 'Mind غير مفعّل لمساحة عملك',
   viewOnly: 'عرض فقط',
+  base64Badge: '[بيانات Base64 · {size}]',
+  base64Tooltip: 'بيانات Base64 (حوالي {size})',
 } satisfies Record<keyof typeof zh, string>

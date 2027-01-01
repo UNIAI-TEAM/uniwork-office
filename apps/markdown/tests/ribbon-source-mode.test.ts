@@ -83,6 +83,11 @@ function counts(container: HTMLElement) {
     styleDropdown: container.querySelectorAll('.rb-style').length,
     // every icon button in the toolbar body, minus the one the source ribbon keeps
     iconButtons: container.querySelectorAll('.ribbon-body button.rb-btn').length,
+    themePickerDisabled: container.querySelector<HTMLButtonElement>('.md-theme-wrap > .rb-btn')
+      ?.disabled,
+    pageSizePickerDisabled: container.querySelectorAll<HTMLButtonElement>(
+      '.md-theme-wrap > .rb-btn',
+    )[1]?.disabled,
   }
 }
 
@@ -99,12 +104,18 @@ describe('Ribbon source mode', () => {
     // which the source view benefits from just as much, plus the highlight
     // button next to bold/italic/strike, plus the backlinks, tags and graph
     // buttons, which are markdown-only views like the source-view toggle, plus
-    // the copy-block-link button beside the link one.
-    expect(markdown.iconButtons).toBe(23)
-    // source mode keeps exactly two: the spellcheck toggle (the withhold
+    // the copy-block-link button beside the link one, plus the page-size picker
+    // beside the theme picker.
+    expect(markdown.iconButtons).toBe(24)
+    // source mode keeps exactly three: the spellcheck toggle (the withhold
     // toggle gates the block editor's marks, which source mode does not carry)
-    // and the paper-theme picker (the paper exists in source view too)
-    expect(source.iconButtons).toBe(2)
+    // the paper-theme picker and the page-size picker, both disabled there
+    // (source text sits outside the themed paper)
+    expect(source.iconButtons).toBe(3)
+    expect(source.themePickerDisabled).toBe(true)
+    expect(source.pageSizePickerDisabled).toBe(true)
+    expect(markdown.themePickerDisabled).toBe(false)
+    expect(markdown.pageSizePickerDisabled).toBe(false)
   })
 
   it('keeps the actions that still apply to source text', () => {
@@ -152,10 +163,11 @@ describe('Ribbon source mode', () => {
   it('shows the formatting controls again for a markdown file', () => {
     const { styleDropdown, iconButtons } = counts(renderRibbon(false))
     expect(styleDropdown).toBe(1)
-    // 23 here too: the source-view toggle is present here and absent above,
-    // the withhold toggle, the image-host button, the paper-theme picker, the
+    // 24 here too: the source-view toggle is present here and absent above,
+    // the withhold toggle, the image-host button, the paper-theme picker and the
+    // page-size picker, the
     // highlight button and the vault buttons are present in both
-    expect(iconButtons).toBe(23)
+    expect(iconButtons).toBe(24)
   })
 })
 

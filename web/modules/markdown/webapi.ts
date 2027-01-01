@@ -106,6 +106,22 @@ export function createMarkdownWebApi(ctx: ModuleBridgeContext, opts: TextWebApiO
     // MCP read-text is a desktop shell feature
     onReadTextRequest: () => () => {},
     sendReadTextResult: () => {},
+    // the browser keeps the source view's wrap choice; storage a frame may not use is no error
+    getSourceWrap: async () => {
+      try {
+        return localStorage.getItem('mdapp.sourceWrap') === '1'
+      } catch {
+        return false
+      }
+    },
+    setSourceWrap: async (wrap: boolean) => {
+      try {
+        localStorage.setItem('mdapp.sourceWrap', wrap ? '1' : '0')
+      } catch {
+        // the choice then lasts as long as the page
+      }
+      return wrap
+    },
     getImageHost: async () => null,
     setImageHost: async () => null,
     uploadImage: async () => ({ ok: false, error: 'image hosts are not available on the web' }),
@@ -158,6 +174,8 @@ export function createMarkdownWebApi(ctx: ModuleBridgeContext, opts: TextWebApiO
     // desktop-only setting (mdTheme capability off): hidden, never called on the web
     | 'getMarkdownTheme'
     | 'setMarkdownTheme'
+    | 'getMarkdownPageSize'
+    | 'setMarkdownPageSize'
     // wiki links resolve against the file tree and open a note through the shell; a frame
     // holds one document and has neither. The renderer already tolerates the absence: the
     // bridge answers the resolver call with undefined, which leaves the links undecorated,
