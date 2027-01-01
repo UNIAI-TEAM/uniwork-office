@@ -8,6 +8,7 @@ import {
   zipRuns,
 } from '../src/renderer/src/uniwork-zip-download/zip-download-store'
 import type { DocumentsHomeDoc } from '../src/renderer/src/uniwork-home/documents-home-model'
+import type { FileDownloadResult } from '../src/shared/zip-download-api'
 import { fakeZipBridge, type FakeZipBridge } from './uniwork-zip-fake-bridge'
 
 const doc = (id: string, partial: Partial<DocumentsHomeDoc> = {}): DocumentsHomeDoc => ({
@@ -198,6 +199,89 @@ describe('runZipDownload: many files are one zip job', () => {
     bridge.push({ runId: id, phase: 'done', fileCount: 2, path: '/x.zip' })
     closeZipRun(id)
     expect(zipRuns()).toEqual([])
+  })
+})
+
+describe('runZipDownload: "Gần đây" holds files of other workspaces', () => {
+  const recent = (docs: DocumentsHomeDoc[]) =>
+    runZipDownload({ bridge, workspaceId: 'ws-1', screen: 'recent', docs })
+  const across = () => [
+    doc('a'),
+    doc('b', { workspaceId: 'ws-2' }),
+    doc('d', { kind: 'folder', title: 'Docs' }),
+  ]
+
+  it('downloads each file on its own, from its own workspace', async () => {
+    expect(await recent(across())).toBe(true)
+    expect(bridge.starts).toEqual([])
+    expect(bridge.files.map((f) => [f.workspaceId, f.documentId])).toEqual([
+      ['ws-1', 'a'],
+      ['ws-2', 'b'],
+    ])
+    expect(zipRuns()).toMatchObject([
+      { phase: 'done', ok: 1, total: 2, lines: [{ documentId: 'd', reason: 'not_a_file' }] },
+      { phase: 'done', ok: 1, total: 1, lines: [] },
+    ])
+    expect(isZipDownloadBusy()).toBe(false)
+  })
+
+  it('a cancelled save dialog stops the rest', async () => {
+    bridge.nextFile = { ok: false, path: null, code: 'dialog_canceled' }
+    expect(await recent(across())).toBe(false)
+    expect(bridge.files).toHaveLength(1)
+    expect(zipRuns()).toEqual([])
+    expect(isZipDownloadBusy()).toBe(false)
+  })
+
+  /** the answers of the save dialogs in order; past the list, every file saves */
+  const answering = (...answers: Array<FileDownloadResult | null>) => {
+    const save = bridge.downloadFile.bind(bridge)
+    bridge.downloadFile = async (input) => {
+      const saved = await save(input)
+      return answers.shift() ?? saved
+    }
+  }
+  const canceled: FileDownloadResult = { ok: false, path: null, code: 'dialog_canceled' }
+  const three = () => [...across().slice(0, 2), doc('c'), doc('e', { workspaceId: 'ws-2' })]
+
+  it('cancelled part way, it names the saved files, which alone leave the selection', async () => {
+    answering(null, canceled)
+    expect(await recent(three())).toEqual(['a'])
+    expect(bridge.files.map((f) => f.documentId)).toEqual(['a', 'b'])
+  })
+
+  it('a failed file is told, not counted as saved', async () => {
+    answering({ ok: false, path: null, code: 'network' }, null, canceled)
+    expect(await recent(three())).toEqual(['b'])
+    expect(zipRuns().map((r) => r.phase)).toEqual(['failed', 'done'])
+  })
+
+  it('suggests each name with its extension, and none twice in one run', async () => {
+    await recent([
+      doc('x', { title: 'Báo cáo' }),
+      doc('y', { title: 'Báo cáo.docx', workspaceId: 'ws-2' }),
+      doc('z', { title: 'báo cáo.docx' }),
+      doc('w', { title: 'Báo cáo', format: 'pdf' }),
+    ])
+    expect(bridge.files.map((f) => f.suggestedName)).toEqual([
+      'Báo cáo.docx',
+      'Báo cáo (2).docx',
+      'báo cáo (3).docx',
+      'Báo cáo.pdf',
+    ])
+  })
+
+  it('a page or folder of another workspace keeps two files of one own in one zip', async () => {
+    await recent([...files(2), doc('p', { kind: 'page', workspaceId: 'ws-2' })])
+    expect(bridge.starts).toMatchObject([{ workspaceId: 'ws-1', documentIds: ['f1', 'f2'] }])
+    expect(bridge.files).toEqual([])
+    expect(zipRuns()[0]!.lines.map((l) => [l.documentId, l.reason])).toEqual([['p', 'not_a_file']])
+  })
+
+  it('files of the chosen workspace alone stay one zip job', async () => {
+    await recent(files(2))
+    expect(bridge.starts).toHaveLength(1)
+    expect(bridge.files).toEqual([])
   })
 })
 

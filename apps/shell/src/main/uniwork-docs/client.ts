@@ -1614,6 +1614,9 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       applyListFilters(params, input)
       const flat = q !== ''
       if (flat) dropRecentOnlyParams(params)
+      // UNI-3045: the home's Recent also lists what the person opened in other workspaces of the
+      // organization and may still open. No picker asks: such a row cannot be sent from here.
+      else if (input.includePages === true) params.set('elsewhere', 'true')
       const ws = id(input.workspaceId)
       const raw = await send({
         method: 'GET',
