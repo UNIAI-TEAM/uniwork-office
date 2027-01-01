@@ -11,11 +11,15 @@ const SILENCE_MS = 60_000
 const MAX_SILENT_FOLLOWS = 6
 /** about a minute in all, again past the lease */
 export const RETRY_DELAYS_MS = [500, 1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000]
-/** the stored answer's notices that mean the turn did not work */
-const FAILED_NOTICES: Record<string, true> = {
+/**
+ * Notices an error may follow: why a turn failed, or why the server stopped it (access lost, Mind
+ * turned off). All but `stopped` are a failure even with no error after them.
+ */
+const CUT_NOTICES: Record<string, true> = {
   agent_failed: true,
   refused: true,
   interrupted: true,
+  stopped: true,
 }
 
 export type SegmentEnd =
@@ -43,8 +47,8 @@ export async function followSegment(
   let after = 0
   let lost = 0
   let quiet = 0
-  /** a failed answer, waiting for the error frame that may follow it */
-  let failed: Extract<SegmentEnd, { event: 'failed' }> | undefined
+  /** a cut answer, waiting for the error frame that may follow it */
+  let cut: Extract<SegmentEnd, { event: 'done' }> | undefined
   while (!signal.aborted) {
     const stream = new AbortController()
     const drop = (): void => stream.abort()
@@ -69,9 +73,9 @@ export async function followSegment(
           quiet = 0
         }
         const event = readMindEvent(frame)
-        if (failed) {
+        if (cut) {
           if (event && event !== 'ignored' && event.event === 'error') {
-            return { ...failed, code: event.code }
+            return { event: 'failed', message: cut.message, usage: cut.usage, code: event.code }
           }
           continue
         }
@@ -82,9 +86,8 @@ export async function followSegment(
         }
         if (event.event === 'run' || event.event === 'step') sink.restart()
         else if (event.event === 'delta') sink.delta(event.text)
-        else if (event.event === 'done' && FAILED_NOTICES[event.message.notice ?? ''] === true) {
-          const { message, usage } = event
-          failed = { event: 'failed', message, usage, code: message.notice! }
+        else if (event.event === 'done' && CUT_NOTICES[event.message.notice ?? ''] === true) {
+          cut = event
         } else return event
       }
     } catch (err) {
@@ -95,7 +98,12 @@ export async function followSegment(
     }
     if (signal.aborted) break
     // the error that goes with it came before the stream ended, or never will
-    if (failed) return failed
+    if (cut) {
+      const { message, usage } = cut
+      return message.notice === 'stopped'
+        ? cut
+        : { event: 'failed', message, usage, code: message.notice! }
+    }
     if (silent) {
       if (++quiet >= MAX_SILENT_FOLLOWS) throw new MindRouteError('connection_lost')
       continue

@@ -284,6 +284,119 @@ describe('mind turn', () => {
     expect(h.spies.onDone).toHaveBeenCalledOnce()
   })
 
+  const edit = () => ({
+    frames: [clientTools(1, 1, [{ id: 'a', name: 'set_title', input: { title: 'x' } }])],
+  })
+
+  /** asks and lets every retry run out */
+  async function askUntilGivenUp(turn: MindTurn<number>, text: string, requestKey: string) {
+    const run = turn.send(text, { requestKey })
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    await run
+  }
+
+  it('asks nothing else while the turn left behind cannot be stopped', async () => {
+    const server = new FakeMindServer([edit(), edit()], answered('Xong'))
+    server.lose.results = 100
+    const h = harness(server)
+    await askUntilGivenUp(h.turn, 'Đổi tên', 'q1')
+    server.lose.stop = 100
+    await askUntilGivenUp(h.turn, 'Câu khác', 'q2')
+
+    expect(server.starts.map((s) => s.request_key)).toEqual(['q1'])
+    expect(h.spies.onError).toHaveBeenLastCalledWith('connection_lost', 'connection_lost')
+
+    server.lose.results = 0
+    await h.turn.send('Đổi tên', { requestKey: 'q1' })
+    expect(h.ran).toEqual(['set_title'])
+    expect(server.sent.at(-1)).toEqual(server.sent[0])
+  })
+
+  it('starts nothing once stopped or let go while the old turn is being stopped', async () => {
+    const server = new FakeMindServer([edit()])
+    server.lose.results = 100
+    const h = harness(server)
+    await askUntilGivenUp(h.turn, 'Đổi tên', 'q1')
+
+    let release = () => {}
+    server.holdStop = new Promise<void>((resolve) => (release = resolve))
+    const run = h.turn.send('Câu khác', { requestKey: 'q2' })
+    const heard = h.turn.stop()
+    h.turn.release()
+    const beats = server.beats.length
+    release()
+    await run
+    await expect(heard).resolves.toBe(true)
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(server.starts.map((s) => s.request_key)).toEqual(['q1'])
+    expect(server.beats).toHaveLength(beats)
+  })
+
+  it('stops a turn lost before it asked for anything, before asking something else', async () => {
+    const lost = () => ({ frames: [], then: 'lost' as const })
+    const server = new FakeMindServer(Array.from({ length: 12 }, lost))
+    const h = harness(server)
+    await askUntilGivenUp(h.turn, 'Đọc', 'q1')
+    expect(server.stops).toEqual([])
+
+    server.segments[0] = answered('Được')
+    await h.turn.send('Câu khác', { requestKey: 'q2' })
+    expect(server.stops).toEqual(['T1'])
+    expect(h.spies.onDone).toHaveBeenCalledOnce()
+  })
+
+  it('takes no old place from a turn asked again after the chat was taken back', async () => {
+    const server = new FakeMindServer(
+      Array.from({ length: 12 }, () => ({ frames: [], then: 'lost' as const })),
+    )
+    const h = harness(server)
+    await askUntilGivenUp(h.turn, 'Đọc', 'q1')
+    h.turn.hold(3)
+    const follows = server.follows.length
+    await h.turn.send('Đọc', { requestKey: 'q1' })
+
+    expect(h.turn.epoch).toBe(3)
+    expect(server.follows).toHaveLength(follows)
+    expect(h.spies.onError).toHaveBeenLastCalledWith('mind_turn_over', 'mind_turn_over')
+    expect(h.spies.onMoved).not.toHaveBeenCalled()
+  })
+
+  it('never runs again a step a stop cut short', async () => {
+    const server = new FakeMindServer([edit(), edit()])
+    const h = harness(server, () => new Promise<ToolExecution>(() => {}))
+    const first = h.turn.send('Đổi tên', { requestKey: 'q1' })
+    await vi.advanceTimersByTimeAsync(0)
+    await h.turn.stop()
+    await first
+    await h.turn.send('Đổi tên', { requestKey: 'q1' })
+
+    expect(h.ran).toEqual(['set_title'])
+    expect(server.sent).toEqual([])
+    expect(server.stops).toEqual(['T1', 'T1'])
+  })
+
+  it('reports why a turn the server stopped was stopped', async () => {
+    const server = new FakeMindServer([
+      { frames: [done(1, '', 'stopped'), frame(2, 'error', { code: 'forbidden' })] },
+    ])
+    const h = harness(server)
+    await h.turn.send('hello')
+
+    expect(h.spies.onMessage).toHaveBeenCalledWith(expect.objectContaining({ notice: 'stopped' }))
+    expect(h.spies.onError).toHaveBeenCalledWith('forbidden', 'forbidden')
+    expect(h.spies.onDone).not.toHaveBeenCalled()
+  })
+
+  it('takes a stopped answer with no error after it as a stop', async () => {
+    const server = new FakeMindServer([{ frames: [done(1, 'Một nửa', 'stopped')] }])
+    const h = harness(server)
+    await h.turn.send('hello')
+
+    expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ cancelled: true }))
+    expect(h.spies.onError).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['ai_quota_exceeded', ['T1']],
     ['mind_turn_over', []],

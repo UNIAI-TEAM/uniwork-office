@@ -29,6 +29,8 @@ export const clientTools = (
 /** One follow of a segment: its frames, then how the stream ends. */
 export interface Follow {
   frames: MindFrame[]
+  /** answers only once this resolves */
+  after?: Promise<void>
   /** 'close' (default): the server closes; 'lost': the network drops; 'hang': silent until aborted */
   then?: 'close' | 'lost' | 'hang'
 }
@@ -45,8 +47,11 @@ export class FakeMindServer implements MindRoutes {
   /** network failures left to give before the route answers */
   lose = { start: 0, results: 0, stop: 0 }
   refuse: { start?: string; results?: string; beat?: string } = {}
-  /** set to hold the start response back until it is called */
+  /** set to hold a start or stop response back until it resolves */
   holdStart: Promise<void> | undefined
+  holdStop: Promise<void> | undefined
+  /** as the server: a request key seen before names its turn, with the epoch it was opened at */
+  private readonly epochs = new Map<string, number>()
 
   constructor(...segments: Follow[][]) {
     this.segments = segments
@@ -63,7 +68,9 @@ export class FakeMindServer implements MindRoutes {
     await this.holdStart
     this.drop('start')
     if (this.refuse.start) throw new MindRouteError(this.refuse.start)
-    return { turn_id: 'T1', conversation_id: 'C1', epoch: request.place_epoch || 1, segment: 0 }
+    const epoch = this.epochs.get(request.request_key) ?? (request.place_epoch || 1)
+    this.epochs.set(request.request_key, epoch)
+    return { turn_id: 'T1', conversation_id: 'C1', epoch, segment: 0 }
   }
 
   async *events(
@@ -74,6 +81,7 @@ export class FakeMindServer implements MindRoutes {
   ): AsyncIterable<MindFrame> {
     this.follows.push({ segment, after })
     const follow = this.segments[segment]?.shift() ?? { frames: [] }
+    await follow.after
     for (const f of follow.frames) if (f.id > after) yield f
     if (follow.then === 'lost') throw new TypeError('network error')
     if (follow.then === 'hang') {
@@ -93,6 +101,7 @@ export class FakeMindServer implements MindRoutes {
 
   async stop(turnId: string): Promise<void> {
     this.stops.push(turnId)
+    await this.holdStop
     this.drop('stop')
   }
 
