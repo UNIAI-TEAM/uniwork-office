@@ -75,6 +75,8 @@ export function rowCanCopy(doc: DocumentsHomeDoc): boolean {
   return (
     doc.kind === 'file' &&
     doc.canEdit === true &&
+    // the server makes a copy in the source's workspace, for its members (UNI-3045)
+    !doc.noSeat &&
     !doc.ownerKind &&
     !doc.shelvedAt &&
     doc.archived !== true
@@ -184,7 +186,8 @@ function rowMenuItems({
   }
   if (doc.canEdit !== false && !shelved) {
     if (doc.canEdit === true) add('rename', label('dlActRename'), EDIT)
-    add('move', label('dlActMove'), EDIT)
+    // as the web: no move for a row of another workspace listed in "Gần đây"
+    if (!doc.elsewhere) add('move', label('dlActMove'), EDIT)
     // Tạo bản sao (UNI-2078): a live file the person edits and no other module owns, like the web's
     // row menu (file + known level + no owner_kind); the server refuses a page, a folder and an
     // owned document by name, so they never see the entry

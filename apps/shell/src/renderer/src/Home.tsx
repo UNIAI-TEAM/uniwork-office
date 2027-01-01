@@ -1463,6 +1463,16 @@ export function Home({ active = true }: { active?: boolean } = {}) {
     setSelectedProjectId(null)
   }
 
+  // UNI-3045: a workspace joined since the list was read (Recent already names it). The list goes the way
+  // of a refresh, so a chosen workspace left meanwhile gives way; a failed read leaves all as it was
+  const readWorkspacesAgain = async () => {
+    const account = uniworkAccountRef.current
+    const result = await window.aiOffice.uniworkListWorkspaces?.().catch(() => null)
+    if (result?.ok && account === uniworkAccountRef.current) {
+      setUwWsState((prev) => afterWorkspaceList(prev, result, readActiveWorkspaceId()))
+    }
+  }
+
   const openUniworkDocFromPane = (doc: UniworkDocSummary) => {
     if (openingDocId) return
     setOpeningDocId(doc.id)
@@ -3827,6 +3837,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             }}
             onOpenDocument={openUniworkDocFromPane}
             openingId={openingDocId}
+            onReadWorkspaces={readWorkspacesAgain}
             sidebarHost={uniworkSidebarSlot}
             sidebarIdle={chatMode || eduMode}
             onSidebarNavigate={leaveAiMode}

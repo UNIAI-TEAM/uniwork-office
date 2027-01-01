@@ -450,6 +450,14 @@ describe('documents-home.css: the Recent layout (UNI-2047 A-REC)', () => {
     expect(css).toMatch(/\.dh-continue-grid\s*\{[^}]*repeat\(4,/)
     expect(css).toMatch(/@media \(max-width: 960px\)\s*\{[^@]*\.dh-continue-grid/)
   })
+  it("tints a Markdown preview as a document's and the time in mono, as the web", () => {
+    const tintOf = (type: string) =>
+      new RegExp(
+        `\\.dh-continue-preview\\[data-type='${type}'\\][^{}]*\\{[^}]*--ct-bg: var\\((--[\\w-]+)\\)`,
+      ).exec(css)?.[1]
+    expect(tintOf('md')).toBe(tintOf('page'))
+    expect(css).toMatch(/\.dh-special-sub\.dh-special-mono \{[^}]*font-family: ui-monospace/)
+  })
   it('tints a card preview by file type through theme tokens, no raw colour', () => {
     expect(css).toMatch(/\.dh-continue-preview\[data-type='docx'\]/)
     expect(css).toMatch(/\.dh-continue-preview\[data-type='xlsx'\]/)
