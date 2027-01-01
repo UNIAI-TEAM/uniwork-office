@@ -386,6 +386,7 @@ export function SettingsModal({
   const [saveDir, setSaveDir] = useState('')
   const [tabSleepOn, setTabSleepOn] = useState(true)
   const [autoSaveOn, setAutoSaveOn] = useState(false)
+  const [stayOnHomeOn, setStayOnHomeOn] = useState(false)
   const [excludedFolders, setExcludedFoldersList] = useState<string[] | null>(null)
   const [editingExclusions, setEditingExclusions] = useState(false)
   const [exclusionError, setExclusionError] = useState<'read' | 'write' | null>(null)
@@ -479,6 +480,9 @@ export function SettingsModal({
     })
     void window.aiOffice.getTabSleepEnabled?.().then((on) => {
       if (alive) setTabSleepOn(on)
+    })
+    void window.aiOffice.getStayOnHome?.().then((on) => {
+      if (alive) setStayOnHomeOn(on)
     })
     void window.aiOffice.getAutoSaveDefault?.().then((v) => {
       if (alive) setAutoSaveOn(v.on)
@@ -1064,6 +1068,25 @@ export function SettingsModal({
                       void window.aiOffice
                         .setRestoreLastSession?.(next)
                         .catch(() => setRestoreSessionOn(!next))
+                    }}
+                  />
+                </div>
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
+                      <div className="set-field-label">{t('setStayOnHome')}</div>
+                      <div className="set-field-desc">{t('setStayOnHomeDesc')}</div>
+                    </div>
+                  </div>
+                  <button
+                    className="set-switch"
+                    role="switch"
+                    aria-checked={stayOnHomeOn}
+                    aria-label={t('setStayOnHome')}
+                    onClick={() => {
+                      const next = !stayOnHomeOn
+                      setStayOnHomeOn(next)
+                      void window.aiOffice.setStayOnHome?.(next).catch(() => setStayOnHomeOn(!next))
                     }}
                   />
                 </div>

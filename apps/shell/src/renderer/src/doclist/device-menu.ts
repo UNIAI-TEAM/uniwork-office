@@ -48,6 +48,7 @@ export interface DeviceFolderHandlers {
   renameFolder: () => void
   moveFolder: () => void
   revealFolder: () => void
+  starFolderFiles: () => void
   deleteFolder: () => void
 }
 
@@ -145,6 +146,12 @@ export function deviceFolderMenu(
     )
   }
   items.push({ id: 'reveal', label: t('revealInFolder'), onSelect: on.revealFolder, group: 0 })
+  items.push({
+    id: 'star-all',
+    label: t('starFolderFiles'),
+    onSelect: on.starFolderFiles,
+    group: 0,
+  })
   if (input.editable) {
     items.push({
       id: 'delete',

@@ -211,6 +211,7 @@ import {
   recordRecentFile as recordRecentFileRaw,
   removeRecentFiles,
   removeStarredFiles,
+  addStarredFiles,
   replaceRecentFile,
   registerAiIpc,
   registerProjectIpc,
@@ -788,6 +789,12 @@ function currentDocTheme(): DocTheme {
  */
 function currentCsvImportLimitMb(): number {
   return csvImportLimitMb(readAppSettings(APP_SETTINGS_PATH()))
+}
+
+/** "Stay on Home when opening a document" (#2990); off unless turned on */
+let cachedStayOnHome: boolean | undefined
+function stayOnHomeEnabled(): boolean {
+  return (cachedStayOnHome ??= readAppSettings(APP_SETTINGS_PATH()).stayOnHomeWhenOpening === true)
 }
 
 let cachedTabSleep: boolean | undefined
@@ -4894,7 +4901,7 @@ async function saveActiveTabToUniWork(): Promise<boolean> {
  * can host the drop target, so the shell must reveal itself after opening.
  */
 const droppedFilesDeps = () => ({
-  openDocumentPath,
+  openDocumentPath: (path: string) => openDocumentPath(path, false, true),
   revealShellWindow,
   showWarning: showAppWarning,
   unsupportedMessage: (exts: string[]) => tm('errUnsupportedExt', { ext: exts.join(', ') }),
@@ -5104,6 +5111,8 @@ function registerDroppedFilesIpc(): void {
   guardedIpc.on(USER_FILE_PATHS_SEEN_CHANNEL, (event, raw: unknown) => {
     rememberUserFiles(event.sender, seenFilePaths(raw))
   })
+  // a new Docs view reports ready, and only then replaces the view on screen (#3457)
+  guardedIpc.on('app:tab-ready', (event) => tabManager?.revealReadyTab(event.sender.id))
   guardedIpc.on(DROP_OPEN_CHANNEL, (_event, raw: unknown) =>
     handleDroppedFiles(raw, droppedFilesDeps()),
   )
@@ -5113,8 +5122,8 @@ function registerDroppedFilesIpc(): void {
 }
 
 /** the single router: extension decides which module owns the file; false = nothing opened */
-function openDocumentPath(filePath: string): boolean {
-  return routeDocumentPath(filePath)
+function openDocumentPath(filePath: string, background = false, deferReveal = false): boolean {
+  return routeDocumentPath(filePath, background, deferReveal)
 }
 
 /**
@@ -5279,7 +5288,13 @@ const cloudLegacyConverter = createCloudLegacyConverter({
   t: (key, params) => tLegacyOpen(currentLang(), key, params),
 })
 
-function routeDocumentPath(filePath: string): boolean {
+function routeDocumentPath(
+  filePath: string,
+  /** add the tab without showing it; an already open one stays where it is (#2990) */
+  background = false,
+  /** keep the current view on screen until a new Docs view is ready (OS drops, #3457) */
+  deferReveal = false,
+): boolean {
   // G5-04g: every open route (File > Open, recents, argv, drag, MCP, a module
   // asking for another file) passes through here, so a working copy whose folder
   // declares a store this build does not read is refused in one place: main
@@ -5298,15 +5313,19 @@ function routeDocumentPath(filePath: string): boolean {
   if (DOCX_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findDocsTabByPath(filePath)
-    if (existing) tabManager.activateTab(existing)
-    else tabManager.openDocsTab(filePath)
+    if (existing) {
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) tabManager.addBackgroundTab('docs', filePath)
+    else tabManager.openDocsTab(filePath, { deferReveal })
     return true
   }
   if (XLSX_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findSheetsTabByPath(filePath)
     if (existing) {
-      tabManager.activateTab(existing)
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) {
+      tabManager.addBackgroundTab('sheets', filePath)
     } else {
       tabManager.openSheetsTab(filePath)
       startQueuedWorkbookNudge()
@@ -5317,7 +5336,9 @@ function routeDocumentPath(filePath: string): boolean {
     recordRecentFile(filePath)
     const existing = tabManager.findSlidesTabByPath(filePath)
     if (existing) {
-      tabManager.activateTab(existing)
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) {
+      tabManager.addBackgroundTab('slides', filePath)
     } else {
       // For a new tab the path goes through the pending queue; the renderer consumes it after mounting
       tabManager.openSlidesTab(filePath)
@@ -5327,21 +5348,27 @@ function routeDocumentPath(filePath: string): boolean {
   if (PDF_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findPdfTabByPath(filePath)
-    if (existing) tabManager.activateTab(existing)
+    if (existing) {
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) tabManager.addBackgroundTab('pdf', filePath)
     else tabManager.openPdfTab(filePath)
     return true
   }
   if (TEXT_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findMarkdownTabByPath(filePath)
-    if (existing) tabManager.activateTab(existing)
+    if (existing) {
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) tabManager.addBackgroundTab('markdown', filePath)
     else tabManager.openMarkdownTab(filePath)
     return true
   }
   if (HTML_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findHtmlTabByPath(filePath)
-    if (existing) tabManager.activateTab(existing)
+    if (existing) {
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) tabManager.addBackgroundTab('html', filePath)
     else tabManager.openHtmlTab(filePath)
     return true
   }
@@ -5853,7 +5880,13 @@ function registerHomeIpc(): void {
       !canReadAttachment(event.sender, path, ownDoc, isUniworkBoundPath)
     )
       return
-    openDocumentPath(path)
+    // "Stay on Home when opening a document" (#2990): a document opened from the
+    // Home page while Home is on screen is added as a tab without switching to it
+    const background =
+      stayOnHomeEnabled() &&
+      event.sender === shellWindow?.webContents &&
+      tabManager?.homeIsActive() === true
+    openDocumentPath(path, background)
     fileIndexer?.refresh()
   })
 
@@ -6044,6 +6077,13 @@ function registerHomeIpc(): void {
   // selection action is "unstar", not "remove from recents" — removeRecent
   // keeps existing files' stars on purpose, which made the Starred view's
   // bulk removal a no-op for anything still on disk
+  // "Star all files in this folder" (#3167): the documents the folder's table
+  // lists (its own files, not its subfolders'), so Ask AI can answer from them
+  guardedIpc.handle(HOME_CHANNELS.starFolderFiles, (_event, dir: unknown): number => {
+    if (!insideRoot(dir)) return 0
+    return addStarredFiles(listFolder(dir, new Set()).files.map((file) => file.path))
+  })
+
   guardedIpc.handle(HOME_CHANNELS.unstarPaths, (_event, paths: unknown) => {
     removeStarredFiles(stringPaths(paths))
   })
@@ -6324,6 +6364,13 @@ function registerHomeIpc(): void {
     writeAppSettings(APP_SETTINGS_PATH(), { tabSleepEnabled: on })
     cachedTabSleep = on
   })
+  guardedIpc.handle(HOME_CHANNELS.getStayOnHome, stayOnHomeEnabled)
+  guardedIpc.handle(HOME_CHANNELS.setStayOnHome, (_event, on: unknown) => {
+    if (typeof on !== 'boolean') return
+    writeAppSettings(APP_SETTINGS_PATH(), { stayOnHomeWhenOpening: on })
+    cachedStayOnHome = on
+  })
+
   guardedIpc.handle(HOME_CHANNELS.getAutoSaveDefault, (): AutoSaveDefault =>
     currentAutoSaveDefault(),
   )
