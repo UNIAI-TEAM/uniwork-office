@@ -47,4 +47,6 @@ export const vi = {
   after: 'Sau',
   readOnly: 'Tổ chức chỉ cho Mind đọc và trả lời.',
   waitingYou: 'Mind đang chờ bạn duyệt.',
+  otherTurn: 'Mind đang trả lời một yêu cầu khác trên tệp này.',
+  stopOther: 'Dừng lại',
 } satisfies Record<keyof typeof zh, string>

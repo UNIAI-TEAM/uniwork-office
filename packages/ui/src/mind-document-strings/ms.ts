@@ -47,4 +47,6 @@ export const ms = {
   after: 'Selepas',
   readOnly: 'Organisasi anda hanya membenarkan Mind membaca dan menjawab.',
   waitingYou: 'Mind sedang menunggu kelulusan anda.',
+  otherTurn: 'Mind masih menjawab permintaan lain pada fail ini.',
+  stopOther: 'Hentikan',
 } satisfies Record<keyof typeof zh, string>

@@ -23,6 +23,8 @@ export const clientTools = (
 ) =>
   frame(id, 'client_tools', {
     step,
+    // as the server: a step that waits for a person says how long
+    ...(calls.some((c) => c.needs_person) ? { expires_in: 1800 } : {}),
     calls: calls.map((c) => ({ input: {}, needs_person: false, ...c })),
   })
 
@@ -49,6 +51,8 @@ export class FakeMindServer implements MindRoutes {
   refuse: { start?: string; results?: string; beat?: string } = {}
   /** the conversation a start answers in */
   conversationId = 'C1'
+  /** whether the turn still waits for the step, and the person may still edit */
+  waiting = true
   /** set to hold a start or stop response back until it resolves */
   holdStart: Promise<void> | undefined
   holdStop: Promise<void> | undefined
@@ -111,6 +115,10 @@ export class FakeMindServer implements MindRoutes {
     this.drop('results')
     if (this.refuse.results) throw new MindRouteError(this.refuse.results)
     return { turn_id: turnId, conversation_id: this.conversationId, epoch: 1, segment: step }
+  }
+
+  async stillWaiting(_turnId: string, _step: number): Promise<boolean> {
+    return this.waiting
   }
 
   async stop(turnId: string): Promise<void> {

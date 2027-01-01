@@ -47,4 +47,6 @@ export const hu = {
   after: 'Utána',
   readOnly: 'A szervezete szerint a Mind csak olvashat és válaszolhat.',
   waitingYou: 'A Mind a jóváhagyására vár.',
+  otherTurn: 'A Mind még egy másik kérésre válaszol ebben a fájlban.',
+  stopOther: 'Leállítás',
 } satisfies Record<keyof typeof zh, string>

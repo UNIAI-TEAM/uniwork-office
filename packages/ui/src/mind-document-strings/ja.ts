@@ -47,4 +47,6 @@ export const ja = {
   after: '変更後',
   readOnly: '組織の設定により、Mind は読んで答えることだけできます。',
   waitingYou: 'Mind が承認を待っています。',
+  otherTurn: 'Mind はこのファイルの別の依頼に回答中です。',
+  stopOther: '停止する',
 } satisfies Record<keyof typeof zh, string>

@@ -105,7 +105,7 @@ describe('mind document review', () => {
   it('shows a plan once and follows it on one press', async () => {
     const plan = { steps: [{ where: 'Cột E', what: 'Thêm tháng 12' }] }
     const { host, server } = fakeHost(BOUND, [
-      step([{ id: 'p', name: 'present_plan', input: plan }]),
+      step([{ id: 'p', name: 'present_plan', input: plan, needs_person: true }]),
     ])
     server.segments[1] = [answer('Xong.')]
     panel = await mountPanel({ host, editor: previewing() })

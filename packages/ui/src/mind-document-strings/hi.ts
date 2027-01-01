@@ -47,4 +47,6 @@ export const hi = {
   after: 'बाद में',
   readOnly: 'आपका संगठन Mind को केवल पढ़ने और जवाब देने देता है।',
   waitingYou: 'Mind आपकी मंज़ूरी का इंतज़ार कर रहा है।',
+  otherTurn: 'Mind अभी इस फ़ाइल पर एक दूसरे अनुरोध का जवाब दे रहा है।',
+  stopOther: 'उसे रोकें',
 } satisfies Record<keyof typeof zh, string>

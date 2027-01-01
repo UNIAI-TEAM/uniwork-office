@@ -2,7 +2,6 @@
 import { act } from 'react'
 import { MindRouteError } from '@genoffice/agent-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FakeMindServer } from '../../agent-core/tests/mind-fake-server'
 import { AI_QUEUE_LABELS } from '../src/strings-ai-queue'
 import { askUniText } from '../src/strings-ask-uni'
 import {
@@ -177,24 +176,39 @@ describe('mind document place', () => {
     expect(panel.text()).toContain(vt('failed'))
   })
 
-  it.each([
-    ['a start nobody answered', (server: FakeMindServer) => void (server.lose.start = 100)],
-    ['a busy chat', (server: FakeMindServer) => void (server.refuse.start = 'mind_busy')],
-  ])('names the turn running behind %s, and stops it', async (_, fail) => {
-    const { host, server, view } = fakeHost(BOUND)
+  it('confirms a lost start with its own key, in the new chat it was for', async () => {
+    const { host, server, view } = fakeHost(BOUND, [answer('Xong.'), answer('Nữa.')])
     panel = await mountPanel({ host, editor: editor() })
-    fail(server)
-    server.segments[0] = [{ frames: [runFrame(1)], then: 'hang' }]
-    view.liveTurn = { id: 'T9', segment: 0, state: 'running' }
+    await panel.press(vt('newChat'))
+    // the first try and every retry get no answer
+    server.lose.start = 9
+    view.liveTurn = { id: 'T1', segment: 0, state: 'running' }
     await panel.say('hello')
-    // past the start's tries, before the follow of what was found is given up
     await panel.settle(65_000)
 
-    // the box holds back a Stop pressed on the heels of its appearing
+    expect(server.starts).toHaveLength(10)
+    expect(server.starts[9]).toMatchObject({
+      request_key: server.starts[0]!.request_key,
+      new_conversation: true,
+    })
+    await panel.say('câu sau')
+    expect(server.starts[10]!.new_conversation).toBeUndefined()
+  })
+
+  it('shows another request’s turn without stopping it until asked', async () => {
+    const { host, server, view } = fakeHost(BOUND)
+    panel = await mountPanel({ host, editor: editor() })
+    server.refuse.start = 'mind_busy'
+    view.liveTurn = { id: 'T9', segment: 0, state: 'waiting_person' }
+    await panel.say('hello')
     await panel.settle(1_000)
-    expect(server.follows.at(-1)).toMatchObject({ segment: 0 })
-    await panel.press(askUniText('vi', 'askUniStop'))
-    expect(server.stops).toContain('T9')
+
+    expect(panel.text()).toContain(vt('otherTurn'))
+    expect(server.stops).toEqual([])
+    expect(server.follows).toEqual([])
+    await panel.press(vt('stopOther'))
+    expect(server.stops).toEqual(['T9'])
+    expect(panel.text()).not.toContain(vt('otherTurn'))
   })
 
   it('drops the mode button once a read says the file is view only', async () => {

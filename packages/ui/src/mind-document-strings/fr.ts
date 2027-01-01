@@ -48,4 +48,6 @@ export const fr = {
   after: 'Après',
   readOnly: 'Votre organisation n’autorise Mind qu’à lire et répondre.',
   waitingYou: 'Mind attend votre accord.',
+  otherTurn: 'Mind répond encore à une autre demande sur ce fichier.',
+  stopOther: 'L’arrêter',
 } satisfies Record<keyof typeof zh, string>

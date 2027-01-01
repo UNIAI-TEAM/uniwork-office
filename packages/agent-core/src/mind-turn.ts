@@ -349,8 +349,13 @@ export class MindTurn<TSnapshot = unknown> {
         if (!results) {
           const review = events?.onReview?.bind(events)
           const deadline = pressDeadline(end.expiresIn)
-          const stillHere = (): Promise<void> =>
-            this.persist(() => routes.beat(this.placeKey, this.epoch), signal)
+          // the card is of this step, in the place this panel holds now
+          const { claim, epoch } = this
+          const stillHere = async (): Promise<boolean> => {
+            await this.persist(() => routes.beat(this.placeKey, epoch), signal)
+            const waits = await this.persist(() => routes.stillWaiting(turnId, end.step), signal)
+            return waits && claim === this.claim
+          }
           results = await runCalls(
             { editor, events, signal, effects: run, review, deadline, stillHere },
             end.calls,

@@ -47,4 +47,6 @@ export const nl = {
   after: 'Na',
   readOnly: 'Uw organisatie laat Mind alleen lezen en antwoorden.',
   waitingYou: 'Mind wacht op uw akkoord.',
+  otherTurn: 'Mind beantwoordt nog een andere vraag over dit bestand.',
+  stopOther: 'Stoppen',
 } satisfies Record<keyof typeof zh, string>

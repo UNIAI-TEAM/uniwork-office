@@ -47,4 +47,6 @@ export const id = {
   after: 'Sesudah',
   readOnly: 'Organisasi Anda hanya mengizinkan Mind membaca dan menjawab.',
   waitingYou: 'Mind menunggu persetujuan Anda.',
+  otherTurn: 'Mind masih menjawab permintaan lain pada berkas ini.',
+  stopOther: 'Hentikan',
 } satisfies Record<keyof typeof zh, string>

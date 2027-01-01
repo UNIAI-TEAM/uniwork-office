@@ -9,7 +9,13 @@ import {
   missingRequiredFields,
   type AgentLoopEvents,
 } from './loop'
-import type { MindChange, MindEditorPort, MindPlanStep, MindReview } from './mind-port'
+import {
+  MindRouteError,
+  type MindChange,
+  type MindEditorPort,
+  type MindPlanStep,
+  type MindReview,
+} from './mind-port'
 import { fitResults, type MindToolCall, type MindToolResult, type MindToolSpec } from './mind-types'
 import type { AgentToolCall, ToolExecution } from './types'
 
@@ -40,13 +46,17 @@ export const PRESENT_PLAN: MindToolSpec = {
   },
 }
 
-/** how long the server counts a press when its step does not say */
+/** the longest the server counts a press */
 const PERSON_WAIT_S = 30 * 60
 /** what a press and its results need to still arrive in time */
 const PRESS_MARGIN_MS = 60_000
 
-/** when a press on a step received now is too late: the server would count it as refused */
-export function pressDeadline(expiresIn = PERSON_WAIT_S): number {
+/**
+ * When a press on a step received now is too late: the server would count it as refused. A step
+ * that does not say is already too late, as the time left may have rounded down to nothing.
+ */
+export function pressDeadline(expiresIn: number | undefined): number {
+  if (expiresIn === undefined) return 0
   return Date.now() + Math.min(expiresIn, PERSON_WAIT_S) * 1000 - PRESS_MARGIN_MS
 }
 
@@ -54,6 +64,8 @@ const NOT_AGREED =
   'The person did not agree to this step. Do not try it again; say what was left out.'
 const FILE_CHANGED =
   'The file changed while this waited for the person, so nothing was changed. Read it again and propose the change once more.'
+const STEP_GONE =
+  'This step no longer waits for an answer here, or the file may no longer be edited; nothing was changed.'
 const NOT_SHOWN =
   'The editor could not show what these edits would change, so nothing was changed. Read the file again.'
 
@@ -67,16 +79,20 @@ export interface MindToolRun<TSnapshot> {
   review: ((review: MindReview) => Promise<boolean>) | undefined
   /** from `pressDeadline`, for the step in hand */
   deadline: number
-  /** rejects when the chat is no longer this panel's, so that nothing is changed for it */
-  stillHere(): Promise<void>
+  /**
+   * Asks the server just before an edit: rejects when the chat is no longer this panel's,
+   * false when the step is no longer waiting here
+   */
+  stillHere(): Promise<boolean>
 }
 
-type Verdict = 'yes' | 'no' | 'changed' | 'unshown'
+type Verdict = 'yes' | 'no' | 'changed' | 'unshown' | 'gone'
 
 const REFUSALS: Record<Exclude<Verdict, 'yes'>, string> = {
   no: NOT_AGREED,
   changed: FILE_CHANGED,
   unshown: NOT_SHOWN,
+  gone: STEP_GONE,
 }
 
 /** the step's results, or null once the run is over */
@@ -87,10 +103,9 @@ export async function runCalls<TSnapshot>(
   const results: MindToolResult[] = []
   const add = (call: MindToolCall, output: string, isError?: boolean) =>
     results.push({ tool_call_id: call.id, content: isError ? `Error: ${output}` : output })
-  // one id for two calls would let one preview stand for both
+  // one id for two calls would let one preview stand for both, and no results would be taken
   if (new Set(calls.map((c) => c.id)).size < calls.length) {
-    for (const call of calls) add(call, 'Two calls of this step share an id; none was run.', true)
-    return fitResults(results)
+    throw new MindRouteError('bad_response')
   }
   // the calls one card covers: every edit of the step that waits for the person
   const held = heldCalls(run, calls)
@@ -194,14 +209,15 @@ async function askChanges<TSnapshot>(
   })
   if (yes === null) return null
   if (!yes) return 'no'
+  // the server is asked first, so that nothing is awaited on the network once the file is looked at
+  const waits = await run.stillHere()
+  if (run.signal.aborted) return null
+  if (!waits) return 'gone'
   // the card is of the file as it was: anything else now, and nothing runs
   const now = await look(run, calls)
   if (run.signal.aborted) return null
   run.effects.fileChanged = JSON.stringify(now) !== JSON.stringify(shown)
   if (run.effects.fileChanged) return 'changed'
-  // the chat may have moved since the last beat
-  await run.stillHere()
-  if (run.signal.aborted) return null
   return Date.now() < run.deadline ? 'yes' : 'no'
 }
 

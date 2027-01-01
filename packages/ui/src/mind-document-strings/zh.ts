@@ -46,4 +46,6 @@ export const zh = {
   after: '改为',
   readOnly: '你的组织只允许 Mind 阅读和回答。',
   waitingYou: 'Mind 正在等你确认。',
+  otherTurn: 'Mind 正在回答此文件上的另一个请求。',
+  stopOther: '停止它',
 }

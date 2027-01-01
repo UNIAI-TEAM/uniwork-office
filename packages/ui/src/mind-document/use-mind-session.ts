@@ -86,6 +86,10 @@ export interface MindSession {
   leftBehind: boolean
   /** nothing can be sent: the chat is elsewhere or on its way, or Mind cannot answer here */
   locked: boolean
+  /** a turn of another request keeps the chat busy; null when there is none to show */
+  otherTurn: string | null
+  /** stop that turn, which only the person asks for */
+  stopOther(): void
   ask(question: string): void
   loadMessages(conversationId: string): Promise<AskUniMessagesResult | AskUniMessage[]>
   loadOlder(): Promise<void>
@@ -394,28 +398,62 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     mind.stream.state.status === 'error' &&
     !mind.stream.state.started &&
     (mind.code === 'connection_lost' || mind.code === 'mind_busy')
+  const [otherTurn, setOtherTurn] = useState<string | null>(null)
+  /** a lost start is being looked for: nothing else is asked meanwhile */
+  const [confirming, setConfirming] = useState(false)
+  /** the key already sent again, so that a connection that stays bad is not asked in a loop */
+  const confirmed = useRef<string | null>(null)
   useEffect(() => {
     if (!unnamed) return
-    const at = switches.current
+    const lost = mindRef.current.code === 'connection_lost'
+    const key = mindRef.current.lastKey()
+    if (lost && key === confirmed.current) return
+    // a late read says nothing once something else was asked or shown
+    let current = true
+    setConfirming(lost)
     void hostRef.current!.open().then(
       (view) => {
+        if (!current) return
+        setConfirming(false)
         const live = view.liveTurn
-        if (!live || at !== switches.current) return
-        mindRef.current.join(live.id, live.segment, async () => mindRef.current.reload())
+        if (!live) return
+        // a turn that may be another request's is shown, never joined: joining stops its card
+        if (!lost) return setOtherTurn(live.id)
+        // the same key again: the server answers with the turn it opened, or says the chat is busy
+        confirmed.current = key
+        const { stream } = mindRef.current
+        if (!queueRef.current.retry(stream.state.question)) stream.retry()
       },
       // out of reach: the thread keeps its "ask again"
-      () => undefined,
+      () => {
+        if (current) setConfirming(false)
+      },
     )
+    return () => {
+      current = false
+      setOtherTurn(null)
+      setConfirming(false)
+    }
   }, [unnamed])
+
+  const stopOther = useCallback(() => {
+    if (!otherTurn) return
+    setOtherTurn(null)
+    void hostRef.current!.routes.stop(otherTurn).then(
+      () => mindRef.current.reload(),
+      () => setOtherTurn(otherTurn),
+    )
+  }, [otherTurn])
 
   // the button comes with the preview step, and only for someone who may change the file
   const offered = canEdit && editor.preview !== undefined && mode !== undefined
 
-  const locked = mind.moved || phase !== 'ready' || switching
+  const blocked = mind.moved || phase !== 'ready' || switching
+  const locked = blocked || confirming
   const { queue, queueing, carried } = useMindQueue({
     stream: mind.stream,
     conversationId: mind.conversationId,
-    blocked: locked,
+    blocked,
     cardWaiting: mind.cardWaiting,
     initial: options.initialQueue,
     ready: phase === 'ready',
@@ -464,6 +502,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     queueing,
     leftBehind: carried,
     locked,
+    otherTurn,
+    stopOther,
     ask: (question) => {
       if (!locked) mind.ask(question, crypto.randomUUID())
     },

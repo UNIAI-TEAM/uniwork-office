@@ -47,4 +47,6 @@ export const it = {
   after: 'Dopo',
   readOnly: 'La tua organizzazione consente a Mind solo di leggere e rispondere.',
   waitingYou: 'Mind attende la tua approvazione.',
+  otherTurn: 'Mind sta ancora rispondendo a un’altra richiesta su questo file.',
+  stopOther: 'Fermala',
 } satisfies Record<keyof typeof zh, string>

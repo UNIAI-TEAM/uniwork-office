@@ -51,6 +51,8 @@ export interface MindRoutes {
   stop(turnId: string): Promise<void>
   /** the panel is still there; refuses `mind_moved` once the chat is elsewhere */
   beat(placeKey: string, epoch: number): Promise<void>
+  /** the turn still waits for this step, and the person may still edit the file */
+  stillWaiting(turnId: string, step: number): Promise<boolean>
 }
 
 /** The editor's part of a turn: its tools, what it shows, and its undo point. */

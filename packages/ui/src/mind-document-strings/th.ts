@@ -47,4 +47,6 @@ export const th = {
   after: 'หลัง',
   readOnly: 'องค์กรของคุณให้ Mind อ่านและตอบได้เท่านั้น',
   waitingYou: 'Mind กำลังรอการอนุมัติจากคุณ',
+  otherTurn: 'Mind กำลังตอบคำขออื่นของไฟล์นี้อยู่',
+  stopOther: 'หยุดคำขอนั้น',
 } satisfies Record<keyof typeof zh, string>

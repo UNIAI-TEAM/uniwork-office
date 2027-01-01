@@ -163,7 +163,7 @@ describe('mind review', () => {
     const plan = { steps: [{ where: 'Tiêu đề', what: 'Đổi thành Quý 4' }] }
     const server = new FakeMindServer()
     server.segments = [
-      [step([{ id: 'p', name: 'present_plan', input: plan }])],
+      [step([{ id: 'p', name: 'present_plan', input: plan, needs_person: true }])],
       [
         {
           frames: [
@@ -252,11 +252,63 @@ describe('mind review', () => {
     expect(server.sent).toEqual([])
   })
 
-  it.each([
-    ['two edits share an id', [edit('a', 'Một'), edit('a', 'Hai')]],
-    ['one edit cannot be shown', [edit('a', 'Một'), edit('b', '')]],
-  ])('asks nothing and runs nothing when %s', async (_, calls) => {
-    const server = new FakeMindServer([step(calls)], [answered])
+  it('posts nothing for a step whose calls share an id, and stops it', async () => {
+    const server = new FakeMindServer([step([edit('a', 'Một'), edit('a', 'Hai')])])
+    const h = harness(server)
+    await h.ask()
+
+    expect(h.reviews).toEqual([])
+    expect(h.file.ran).toEqual([])
+    expect(server.sent).toEqual([])
+    expect(server.stops).toEqual(['T1'])
+  })
+
+  it('looks at the file again after asking the server, not before', async () => {
+    const server = new FakeMindServer([step([edit('a', 'Mới')])], [answered])
+    const h = harness(server)
+    let answerBeat = () => {}
+    vi.spyOn(server, 'beat').mockImplementation(
+      () => new Promise<void>((resolve) => (answerBeat = resolve)),
+    )
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+    await h.press(true)
+    h.file.title = 'Người dùng tự gõ'
+    answerBeat()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(h.file.ran).toEqual([])
+    expect(h.results()[0]).toMatch(/^Error: .*changed/)
+  })
+
+  it('writes nothing for a step the server no longer waits on', async () => {
+    const server = new FakeMindServer([step([edit('a', 'Mới')])], [answered])
+    const h = harness(server)
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+    server.waiting = false
+    await h.press(true)
+
+    expect(h.file.ran).toEqual([])
+    expect(h.results()[0]).toMatch(/^Error: .*no longer/)
+  })
+
+  it('refuses a held step that does not say how long it waits', async () => {
+    const calls = [edit('a', 'Mới')]
+    const server = new FakeMindServer(
+      [{ frames: [runFrame(1), frame(2, 'client_tools', { step: 1, calls })] }],
+      [answered],
+    )
+    const h = harness(server)
+    await h.ask()
+
+    expect(h.reviews).toEqual([])
+    expect(h.file.ran).toEqual([])
+    expect(h.results()[0]).toMatch(/did not agree/)
+  })
+
+  it('asks nothing and runs nothing when one edit cannot be shown', async () => {
+    const server = new FakeMindServer([step([edit('a', 'Một'), edit('b', '')])], [answered])
     const h = harness(server, true, () => ({
       preview: (call) => (call.input.title ? [{ where: 'Tiêu đề' }] : []),
     }))

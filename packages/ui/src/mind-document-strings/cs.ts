@@ -47,4 +47,6 @@ export const cs = {
   after: 'Po',
   readOnly: 'Vaše organizace dovoluje Mind jen číst a odpovídat.',
   waitingYou: 'Mind čeká na váš souhlas.',
+  otherTurn: 'Mind ještě odpovídá na jiný požadavek k tomuto souboru.',
+  stopOther: 'Zastavit',
 } satisfies Record<keyof typeof zh, string>

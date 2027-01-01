@@ -47,4 +47,6 @@ export const ko = {
   after: '이후',
   readOnly: '조직 설정에 따라 Mind는 읽고 답하기만 할 수 있습니다.',
   waitingYou: 'Mind가 승인을 기다리고 있습니다.',
+  otherTurn: 'Mind가 이 파일의 다른 요청에 답하는 중입니다.',
+  stopOther: '중지하기',
 } satisfies Record<keyof typeof zh, string>

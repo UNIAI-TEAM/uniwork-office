@@ -212,6 +212,11 @@ function Chat({
           }}
         />
       )}
+      {session.otherTurn ? (
+        <MindCard text={mindText(lang, 'otherTurn')}>
+          <MindButton onClick={session.stopOther}>{mindText(lang, 'stopOther')}</MindButton>
+        </MindCard>
+      ) : null}
       {session.noWebSearch ? <p className="mind-doc-note">{mindText(lang, 'noWeb')}</p> : null}
       {session.readOnly ? <p className="mind-doc-note">{mindText(lang, 'readOnly')}</p> : null}
       {session.leftBehind && waiting > 0 ? (

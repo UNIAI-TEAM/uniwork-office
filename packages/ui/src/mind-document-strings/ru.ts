@@ -47,4 +47,6 @@ export const ru = {
   after: 'Станет',
   readOnly: 'Ваша организация разрешает Mind только читать и отвечать.',
   waitingYou: 'Mind ждёт вашего согласия.',
+  otherTurn: 'Mind ещё отвечает на другой запрос по этому файлу.',
+  stopOther: 'Остановить',
 } satisfies Record<keyof typeof zh, string>

@@ -47,4 +47,6 @@ export const zhTW = {
   after: '改為',
   readOnly: '你的組織只允許 Mind 閱讀和回答。',
   waitingYou: 'Mind 正在等你確認。',
+  otherTurn: 'Mind 正在回答此檔案上的另一個請求。',
+  stopOther: '停止它',
 } satisfies Record<keyof typeof zh, string>

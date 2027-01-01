@@ -111,6 +111,8 @@ export interface MindStream<S> {
   joined: boolean
   /** show this conversation, with nothing running */
   adopt(conversationId: string | null): void
+  /** the request key of the last question asked */
+  lastKey(): string | null
   /** ask with a key the caller keeps, so that one message is asked once */
   ask(question: string, requestKey: string): void
   /** run the job waiting on the file; `shown` is the question history will hold */
@@ -380,6 +382,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   )
 
   const back = useCallback(() => setMoved(false), [])
+  const lastKey = useCallback(() => live.current.last?.key ?? null, [])
 
   const settling = stopping || joined
   const stream = useMemo<AskUniStreamHandle>(
@@ -401,6 +404,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     stream,
     conversationId,
     code,
+    lastKey,
     cardWaiting,
     review,
     moved,
