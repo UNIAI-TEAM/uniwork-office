@@ -105,6 +105,7 @@ import {
   runningUndoStep,
   undoneDeleteParamsOf,
   undoStackDepth,
+  undoStackItems,
 } from './undo-carry'
 import {
   noteFormulaCellEdits,
@@ -2347,7 +2348,7 @@ export function App({
     setPrompt,
     documentName: workbookFile?.name ?? '',
     host: {
-      undoDepth: () => undoStackDepth(univerRef.current),
+      undoSteps: () => undoStackItems(univerRef.current),
       undo: async (steps) => {
         const api = univerRef.current?.univerAPI
         if (!api) throw new Error('the workbook is closed')
@@ -7819,6 +7820,10 @@ export function App({
             onScopeDismiss: () => {
               setAiScopeDismissed(true)
               setAiSelectionAskAnchor(null)
+            },
+            holdScope: () => {
+              const scope = aiScopeDismissed ? null : aiScope
+              return () => setAiRunScope(scope)
             },
             clarify: aiClarifyCard,
           }

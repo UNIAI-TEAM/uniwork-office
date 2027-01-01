@@ -2149,6 +2149,46 @@ describe('the document Mind’s events (UNI-3062, additive)', () => {
     }
   })
 
+  it('drops one from a frame the handshake did not grant it', async () => {
+    const { host, frameWin, hostWin } = setup()
+    await host.whenReady()
+    const seen: unknown[] = []
+    host.on('mind.opened', (p) => seen.push(p))
+    host.on('mind.busy', (p) => seen.push(p))
+    host.on('mind.moved', (p) => seen.push(p))
+    for (const [type, payload] of [
+      ['mind.opened', CHAT],
+      ['mind.busy', { busy: true }],
+      ['mind.moved', { conversationId: 'c1' }],
+    ] as const) {
+      // past the frame's own guard, as a frame that ignored the grant would send it
+      hostWin.postMessage(
+        { ns: PROTOCOL_NS, v: PROTOCOL_VERSION, id: `x-${type}`, kind: 'event', type, payload },
+        '*',
+      )
+    }
+    await flush()
+    expect(seen).toEqual([])
+    expect(frameWin).toBeDefined()
+  })
+
+  it('leaves no job handoff beside the Mind, which runs the file’s job itself', async () => {
+    const { host, client } = setup(
+      {
+        getInit: async () =>
+          baseInit({ capabilities: { save: true, mindDocument: true, aiStart: true } }),
+      },
+      { capabilities: { save: true, mindDocument: true, aiStart: true } },
+    )
+    await host.whenReady()
+    const session = await client.whenInitialized()
+
+    expect(session.capabilities).toMatchObject({ mindDocument: true, aiStart: false })
+    await expect(
+      host.startAi({ handoffId: 'H01ABC', text: 'Draft the plan' }),
+    ).rejects.toMatchObject({ code: 'unsupported' })
+  })
+
   it('refuses a malformed one', () => {
     const env = (kind: string, type: string, payload: unknown) =>
       parseEnvelope({ ns: PROTOCOL_NS, v: PROTOCOL_VERSION, id: 'x1', kind, type, payload })

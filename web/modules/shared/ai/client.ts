@@ -159,7 +159,14 @@ export function frameFetch(
     const attempt = (bearer: string): Promise<Response> => {
       const headers = new Headers(init.headers)
       headers.set('Authorization', `Bearer ${bearer}`)
-      return doFetch(url, { ...init, headers, credentials: 'omit', mode: 'same-origin' })
+      // a redirect would carry the token past the check above
+      return doFetch(url, {
+        ...init,
+        headers,
+        credentials: 'omit',
+        mode: 'same-origin',
+        redirect: 'error',
+      })
     }
     let res = await attempt(await tokens.getToken())
     if (res.status === 401) res = await attempt(await tokens.refreshToken('unauthorized'))

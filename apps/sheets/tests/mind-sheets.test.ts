@@ -28,7 +28,7 @@ const cell = (sheetId: string, address: string, before: string | null, formula?:
 })
 
 describe('what a plan says it would change', () => {
-  it('lists cells with before and after, naming the sheet once there are two', () => {
+  it('lists cells with before and after, naming the sheet in a workbook of several', () => {
     const one = planChanges(plan({ cellChanges: [cell('s1', 'A1', 'cũ', '=1+1')] }), (id) => id, t)
     expect(one).toEqual([{ where: 'A1', before: 'cũ', after: '=1+1' }])
 
@@ -36,6 +36,7 @@ describe('what a plan says it would change', () => {
       plan({ cellChanges: [cell('s1', 'A1', null), cell('s2', 'B2', 'x')] }),
       (id) => (id === 's1' ? 'Doanh số' : 'Kế hoạch'),
       t,
+      true,
     )
     expect(two.map((l) => l.where)).toEqual(['Doanh số!A1', 'Kế hoạch!B2'])
     expect(two[0]).toEqual({ where: 'Doanh số!A1', after: 'aiCellEmpty' })
@@ -85,6 +86,27 @@ describe('the preview of a call', () => {
     expect(propose).toHaveBeenCalledTimes(1)
   })
 
+  it('names the sheet of every cell in a workbook of several', async () => {
+    const propose = () => ({
+      ok: true as const,
+      plan: plan({ cellChanges: [cell('s2', 'A1', 'cũ')] }),
+    })
+    const several = {
+      ...deps(propose),
+      getActiveSheetInfo: () => ({
+        sheetId: 's1',
+        sheetName: 'Doanh số',
+        sheets: [
+          { id: 's1', name: 'Doanh số' },
+          { id: 's2', name: 'Kế hoạch' },
+        ],
+      }),
+    } as unknown as SheetsSkillDeps
+
+    const lines = await previewCall(call, several, t)
+    expect(lines[0]!.where).toBe('Kế hoạch!A1')
+  })
+
   it('says why a batch cannot be planned', async () => {
     const propose = () => ({ ok: false as const, error: 'That cell is still streaming in' })
 
@@ -99,19 +121,17 @@ describe('the preview of a call', () => {
 })
 
 describe('the sheet as the Mind sees it', () => {
-  const skill: AgentSkill = {
-    id: 's',
-    systemPrompt: '',
-    tools: [],
-    executeTool: () => ({ output: 'ok', summary: 's', write: { sheet: 'x' } }) as never,
-  }
-
-  function host(depth: { now: number }) {
+  /** an undo stack the Mind's tool and the person both push on */
+  function sheet() {
+    const stack: object[] = [{ by: 'opening' }]
     const undone: number[] = []
     const wrote: unknown[] = []
     const made: SheetsMindHost = {
-      undoDepth: () => depth.now,
-      undo: async (steps) => void undone.push(steps),
+      undoSteps: () => [...stack],
+      undo: async (steps) => {
+        undone.push(steps)
+        stack.length -= steps
+      },
       ready: async () => {},
       runStarted: () => {},
       runEnded: () => {},
@@ -119,29 +139,70 @@ describe('the sheet as the Mind sees it', () => {
       revision: () => 'r',
       wrote: (write) => wrote.push(write),
     }
-    return { made, undone, wrote }
+    let readOnly = false
+    const skill: AgentSkill = {
+      id: 's',
+      systemPrompt: '',
+      get tools() {
+        return readOnly ? [] : [{ name: 'write', description: '', inputSchema: {} }]
+      },
+      executeTool: () => {
+        stack.push({ by: 'mind' })
+        return { output: 'ok', summary: 's', write: { sheet: 'x' } } as never
+      },
+    }
+    const port = createSheetsMindPort(skill, () => made)
+    const write = () => port.skill.executeTool({ id: 'a', name: 'write', input: {} })
+    const type = () => stack.push({ by: 'person' })
+    const lock = () => (readOnly = true)
+    return { port, stack, undone, wrote, write, type, lock }
   }
 
-  it('takes back as many undo steps as the turn added, and says when none are left', async () => {
-    const depth = { now: 3 }
-    const { made, undone } = host(depth)
-    const port = createSheetsMindPort(skill, () => made)
-    const point = port.captureSnapshot!()
-    depth.now = 7
+  it('takes back the steps its own writes added, and says when none are left', async () => {
+    const s = sheet()
+    const point = s.port.captureSnapshot!()
+    await s.write()
+    await s.write()
 
-    await port.undo!(point)
-    expect(undone).toEqual([4])
-    depth.now = 3
-    await expect(port.undo!(point)).rejects.toThrow()
-    expect(undone).toEqual([4])
+    await s.port.undo!(point)
+    expect(s.undone).toEqual([2])
+    await expect(s.port.undo!(point)).rejects.toThrow()
+    expect(s.wrote).toHaveLength(2)
   })
 
-  it('passes on where a tool wrote', async () => {
-    const { made, wrote } = host({ now: 0 })
-    const port = createSheetsMindPort(skill, () => made)
+  it('never takes back what the person typed, between two writes or after them', async () => {
+    const between = sheet()
+    const first = between.port.captureSnapshot!()
+    await between.write()
+    between.type()
+    await between.write()
+    await expect(between.port.undo!(first)).rejects.toThrow('by hand')
 
-    await port.skill.executeTool({ id: 'a', name: 'n', input: {} })
+    const after = sheet()
+    const point = after.port.captureSnapshot!()
+    await after.write()
+    // taken back by hand, and something else typed in its place: the depth is the same again
+    after.stack.pop()
+    after.type()
+    await expect(after.port.undo!(point)).rejects.toThrow('by hand')
+    expect([...between.undone, ...after.undone]).toEqual([])
+  })
 
-    expect(wrote).toEqual([{ sheet: 'x' }])
+  it('goes back past a later turn of its own', async () => {
+    const s = sheet()
+    const first = s.port.captureSnapshot!()
+    await s.write()
+    s.port.captureSnapshot!()
+    await s.write()
+
+    await s.port.undo!(first)
+    expect(s.undone).toEqual([2])
+  })
+
+  it('offers the tools the workbook allows now, not those at mount', () => {
+    const s = sheet()
+    expect(s.port.skill.tools).toHaveLength(1)
+    s.lock()
+    expect(s.port.skill.tools).toHaveLength(0)
   })
 })

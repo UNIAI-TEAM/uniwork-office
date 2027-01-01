@@ -39,6 +39,8 @@ export interface SheetsMindPanelProps {
   readonly scopeColumns: readonly string[] | null
   readonly scopeLocked: boolean
   readonly onScopeDismiss: () => void
+  /** keeps the selection of this moment; calling what it answers makes it the turn's */
+  readonly holdScope: () => () => void
   /** an `ask_clarification` card the running turn waits on */
   readonly clarify: {
     readonly questions: readonly ClarifyQuestion[]
@@ -69,10 +71,12 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
     lang,
     box: {
       empty: () => true,
-      take: () =>
-        label.current === null
-          ? null
-          : { label: label.current, apply: () => {}, restore: () => {} },
+      // a question is about the selection it was typed with, however long it waits in the queue
+      take: () => ({
+        ...(label.current === null ? {} : { label: label.current }),
+        apply: props.holdScope(),
+        restore: () => {},
+      }),
     },
   })
 

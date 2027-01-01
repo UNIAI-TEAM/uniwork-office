@@ -13,6 +13,7 @@ import {
 import type {
   MindDocumentHost,
   MindDocumentView,
+  MindHostLink,
 } from '../../../../packages/ui/src/mind-document/types'
 import type { FramePort } from '../../../docs/bridge/frame-port'
 import { documentRouteBase, frameFetch, type AiTokenSource } from './client'
@@ -24,6 +25,7 @@ export interface MindWebOptions {
   tokens: AiTokenSource
   origin?: string
   fetch?: (input: string, init: RequestInit) => Promise<Response>
+  link?: MindHostLink
 }
 
 type Wire = Record<string, unknown>
@@ -84,6 +86,7 @@ export function mindView(raw: unknown): MindDocumentView {
     ...olderThan(messages, raw.has_more),
     ...(pending ? { pending: { title: str(pending.title) } } : {}),
     // a turn running in the main panel is not this document's to follow or to stop
+    ...(turn && turn.on_document !== true ? { busyElsewhere: true } : {}),
     ...(turn && turn.on_document === true
       ? {
           liveTurn: {
@@ -148,7 +151,16 @@ async function failure(res: Response): Promise<Error> {
  * it (the frame then keeps its earlier AI panel). Resolves once the frame has its session.
  */
 export function frameMindHost(
-  port: Pick<FramePort, 'whenInitialized' | 'getToken' | 'refreshToken'>,
+  port: Pick<
+    FramePort,
+    | 'whenInitialized'
+    | 'getToken'
+    | 'refreshToken'
+    | 'reportMindOpened'
+    | 'reportMindBusy'
+    | 'reportMindMoved'
+    | 'onMindPlace'
+  >,
   options: Pick<MindWebOptions, 'origin' | 'fetch'> = {},
 ): () => Promise<MindDocumentHost | null> {
   let made: Promise<MindDocumentHost | null> | undefined
@@ -162,6 +174,12 @@ export function frameMindHost(
         apiBase: session.apiBase,
         documentId: session.documentId,
         tokens: { getToken, refreshToken },
+        link: {
+          opened: (chat) => port.reportMindOpened?.(chat),
+          busy: (busy) => port.reportMindBusy?.(busy),
+          moved: (conversationId) => port.reportMindMoved?.(conversationId),
+          onPlace: (listener) => port.onMindPlace?.(listener) ?? (() => {}),
+        },
       })
     }))
 }
@@ -169,7 +187,13 @@ export function frameMindHost(
 export function createMindWebHost(options: MindWebOptions): MindDocumentHost {
   const origin = options.origin ?? location.origin
   const base = `${documentRouteBase(options.apiBase, options.documentId, origin)}/mind`
-  const request = frameFetch(base, options.tokens, options.fetch)
+  const fetchMind = frameFetch(base, options.tokens, options.fetch)
+  // a token the host refuses is an answer, not a lost connection to try again
+  const request = (path: string, init?: RequestInit): Promise<Response> =>
+    fetchMind(path, init).catch((err: unknown) => {
+      if (isWire(err) && err.code === 'unauthorized') throw new MindRouteError('forbidden')
+      throw err
+    })
   const turn = (id: string): string => `turns/${encodeURIComponent(id)}`
 
   async function call(path: string, init?: RequestInit): Promise<unknown> {
@@ -237,6 +261,7 @@ export function createMindWebHost(options: MindWebOptions): MindDocumentHost {
 
   return {
     routes,
+    ...(options.link ? { link: options.link } : {}),
     open: async () => mindView(await panel()),
     async older(cursor) {
       const raw = await call(`messages?before=${encodeURIComponent(cursor)}`)

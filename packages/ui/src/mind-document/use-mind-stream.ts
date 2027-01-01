@@ -165,6 +165,8 @@ export interface MindStream<S> {
   join(turnId: string, segment: number, settled: (end: MindJoinEnd) => Promise<void>): void
   /** the chat is back in this panel */
   back(): void
+  /** the chat is at work somewhere else: nothing is asked here until it is brought back */
+  away(): void
   /** read the stored conversation again */
   reload(): void
 }
@@ -527,6 +529,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   )
 
   const back = useCallback(() => setMoved(false), [])
+  const away = useCallback(() => setMoved(true), [])
   const dismiss = useCallback(() => {
     live.current.last = null
     clear()
@@ -572,6 +575,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     runPending,
     join,
     back,
+    away,
     reload,
   }
 }

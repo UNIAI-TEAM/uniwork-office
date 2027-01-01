@@ -23,17 +23,17 @@ export function planChanges(
   plan: ChangePlan,
   sheetName: (sheetId: string) => string,
   t: TFunc,
+  /** the workbook has more than one sheet: an address alone would not say which */
+  manySheets = false,
 ): MindChange[] {
   const lines: MindChange[] = [
     ...plan.structuralChanges.map((c) => ({ where: t('aiChangeStructure'), after: c.label })),
     ...plan.formatChanges.map((c) => ({ where: t('aiChangeFormat'), after: c.label })),
   ]
-  // an address alone would not say which sheet once the batch writes more than one
-  const many = new Set(plan.cellChanges.map((c) => c.sheetId)).size > 1
   for (const change of plan.cellChanges.slice(0, MAX_CELLS)) {
     const before = cellText(change.before)
     lines.push({
-      where: many ? `${sheetName(change.sheetId)}!${change.address}` : change.address,
+      where: manySheets ? `${sheetName(change.sheetId)}!${change.address}` : change.address,
       // an empty cell has nothing to strike through
       ...(before ? { before } : {}),
       after: cellText(change.after) || t('aiCellEmpty'),
@@ -69,7 +69,7 @@ export async function previewCall(
   })
   if (!planned) throw new Error(execution.output)
   const names = new Map(deps.getActiveSheetInfo().sheets.map((s) => [s.id, s.name]))
-  const lines = planChanges(planned, (id) => names.get(id) ?? id, t)
+  const lines = planChanges(planned, (id) => names.get(id) ?? id, t, names.size > 1)
   // a batch of range writes lists no single cell: its own summary says what it does
   if (lines.length > 0) return lines
   const summary = call.input.summary

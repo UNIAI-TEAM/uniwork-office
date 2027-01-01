@@ -455,7 +455,12 @@ export function createDocsFrameHost(options: DocsFrameHostOptions): DocsFrameHos
     setLanguage: (locale) => emitIfReady('language', { locale }),
     pushToken: (t) =>
       emitIfReady('token.update', { token: t.token, tokenExpiresAt: t.tokenExpiresAt }),
-    on: (type, listener) => ep.on(type, listener as (p: unknown) => void),
+    on: (type, listener) =>
+      ep.on(type, (p: unknown) => {
+        // a Mind event counts only from a frame the handshake granted the Mind
+        if (type.startsWith('mind.') && ack?.capabilities.mindDocument !== true) return
+        ;(listener as (p: unknown) => void)(p)
+      }),
     dispose() {
       if (disposed) return
       disposed = true

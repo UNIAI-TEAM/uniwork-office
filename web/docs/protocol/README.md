@@ -174,11 +174,13 @@ URL must widen `connect-src` in the CSP it serves (`csp.json`) for that origin.
 - `mindDocument` (UNI-3062): the server runs the document Mind for this document. The frame talks to
   `/office-frame/documents/{id}/mind` on its frame token and shows its own Mind panel; without the grant (an
   older host) or the claim (an older frame) the earlier AI panel stays. The two panels share one conversation:
-  `mind.opened {conversationId, queued}` (frame → host) when the frame's is up or turns to another chat, so
+  `mind.opened {conversationId, queued}` (frame → host) when the frame's is up, turns to another chat or its
+  waiting words change (the host hands each of its own over once), so
   the host hides its own; `mind.place {conversationId, queued}` (host → frame) hands over the words waiting
   in the host's; `mind.busy {busy}` while Mind changes the file (ask before closing); `mind.moved
 {conversationId}` when the chat went elsewhere. `conversationId` is null for a chat nothing was asked in;
   `queued` is at most 20 messages and arrives held; a receiver ignores a conversation it does not know.
+  Where `mindDocument` is effective `aiStart` is not: the server runs the file's waiting job itself.
 - `aiStart`: the host can hand an approved job to the AI panel with `ai.start`. The frame claims it once its AI
   panel runs UniWork AI; effective = host grant AND frame claim. `host.startAi(payload)` rejects `unsupported`
   without sending when the InitAck has no `aiStart`; a frame without a handler answers `unknown_type`.

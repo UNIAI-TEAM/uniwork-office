@@ -318,6 +318,73 @@ describe('while the file is being put back', () => {
   })
 })
 
+describe('the page around a web frame', () => {
+  function linked() {
+    const heard: unknown[] = []
+    let place: (chat: { conversationId: string | null; queued: string[] }) => void = () => {}
+    const link = {
+      opened: (chat: unknown) => heard.push(['opened', chat]),
+      busy: (busy: boolean) => busy && heard.push(['busy']),
+      moved: (id: string) => heard.push(['moved', id]),
+      onPlace: (listener: typeof place) => {
+        place = listener
+        return () => {}
+      },
+    }
+    return {
+      heard,
+      link,
+      place: (chat: Parameters<typeof place>[0]) => act(async () => place(chat)),
+    }
+  }
+
+  it('hears which chat shows, and its words for it arrive held', async () => {
+    const page = linked()
+    const { host, server } = fakeHost(BOUND)
+    panel = await mountPanel({ host: { ...host, link: page.link }, editor: editor() })
+    expect(page.heard).toContainEqual(['opened', { conversationId: 'c1', queued: [] }])
+
+    await page.place({ conversationId: 'other', queued: ['không phải của đây'] })
+    await page.place({ conversationId: 'c1', queued: ['gửi sau'] })
+    await panel.settle(2_000)
+
+    expect(panel.el.querySelector('.ai-queue-text')?.textContent).toBe('gửi sau')
+    expect(page.heard.at(-1)).toEqual(['opened', { conversationId: 'c1', queued: ['gửi sau'] }])
+    expect(server.starts).toEqual([])
+  })
+
+  it('hears that Mind is changing the file once a tool has', async () => {
+    const page = linked()
+    const done = gate()
+    const { host, server } = fakeHost(BOUND, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
+    ])
+    server.segments[1] = [answer('Xong.', done.promise)]
+    panel = await mountPanel({ host: { ...host, link: page.link }, editor: editor(true) })
+    await panel.say('thêm cột')
+
+    expect(page.heard).toContainEqual(['busy'])
+    done.open()
+    await panel.settle(2_000)
+  })
+
+  it('leaves a turn of the main panel running: no take, no job, until brought here', async () => {
+    const page = linked()
+    const { host, server } = fakeHost(
+      { ...BOUND, busyElsewhere: true, pending: { title: 'Báo cáo' } },
+      [],
+    )
+    panel = await mountPanel({ host: { ...host, link: page.link }, editor: editor() })
+    await panel.settle(2_000)
+
+    expect(host.take).not.toHaveBeenCalled()
+    expect(server.starts).toEqual([])
+    expect(server.stops).toEqual([])
+    expect(panel.button(vt('bringBack'))).not.toBeNull()
+    expect(page.heard).toContainEqual(['moved', 'c1'])
+  })
+})
+
 describe('tokens', () => {
   it('keeps the last answer’s and the panel’s total', async () => {
     const { host, server } = fakeHost(BOUND, [answer('một'), answer('hai')])

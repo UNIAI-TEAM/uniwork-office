@@ -345,6 +345,8 @@ export function createDocsFrameClient(options: DocsFrameClientOptions): DocsFram
     for (const k of CAPABILITY_KEYS) {
       capabilities[k] = p.capabilities[k] === true && options.capabilities[k] === true
     }
+    // the document Mind runs the file's waiting job itself: a job handed over would run twice
+    if (capabilities.mindDocument) capabilities.aiStart = false
     hasInitLimits = p.limits !== undefined
     initLimits = resolveDocumentSizeLimits(p.limits)
     const limits =

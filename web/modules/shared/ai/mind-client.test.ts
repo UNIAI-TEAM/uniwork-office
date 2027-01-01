@@ -93,11 +93,13 @@ describe('the panel of a document', () => {
     })
   })
 
-  it('leaves a turn of the main panel alone', async () => {
+  it('says a turn of the main panel is busy elsewhere, and gives nothing to follow', async () => {
     const { host } = client(
       json({ messages: [], turn: { id: 'T1', segment: 0, state: 'running', on_document: false } }),
     )
-    expect(await host.open()).not.toHaveProperty('liveTurn')
+    const view = await host.open()
+    expect(view.busyElsewhere).toBe(true)
+    expect(view).not.toHaveProperty('liveTurn')
   })
 })
 
@@ -145,6 +147,30 @@ describe('refusals and lost connections', () => {
     })
   })
 
+  it('never follows a redirect with the token', async () => {
+    const { host, calls } = client(json({ messages: [] }))
+    await host.open()
+    expect(calls[0]!.init.redirect).toBe('error')
+  })
+
+  it('takes a token the host refuses for an answer, a timeout for a lost connection', async () => {
+    const refusing = (code: string) =>
+      createMindWebHost({
+        apiBase: '/api',
+        documentId: 'd1',
+        origin: 'https://app.test',
+        tokens: {
+          getToken: async () => Promise.reject(Object.assign(new Error(code), { code })),
+          refreshToken: async () => 'new',
+        },
+      })
+
+    await expect(refusing('unauthorized').routes.stop('T1')).rejects.toMatchObject({
+      code: 'forbidden',
+    })
+    await expect(refusing('timeout').routes.stop('T1')).rejects.not.toBeInstanceOf(MindRouteError)
+  })
+
   it('takes a server that is down for a lost connection, but not AI switched off', async () => {
     const { host } = client(
       new Response('<html>', { status: 502 }),
@@ -169,6 +195,34 @@ describe('the frame’s Mind', () => {
     expect(await frameMindHost(port({ mindDocument: true }), options)()).toMatchObject({
       routes: expect.anything(),
     })
+  })
+
+  it('tells the page around the frame through the protocol', async () => {
+    const heard: unknown[] = []
+    const made = await frameMindHost(
+      {
+        ...port({ mindDocument: true }),
+        reportMindOpened: (p) => heard.push(p),
+        reportMindBusy: (b) => heard.push(b),
+        reportMindMoved: (id) => heard.push(id),
+        onMindPlace: (listener) => {
+          listener({ conversationId: 'c1', queued: ['x'] })
+          return () => {}
+        },
+      },
+      { origin: 'https://app.test' },
+    )()
+
+    made!.link!.opened({ conversationId: 'c1', queued: [] })
+    made!.link!.busy(true)
+    made!.link!.moved('c1')
+    made!.link!.onPlace((chat) => heard.push(chat))
+    expect(heard).toEqual([
+      { conversationId: 'c1', queued: [] },
+      true,
+      'c1',
+      { conversationId: 'c1', queued: ['x'] },
+    ])
   })
 })
 

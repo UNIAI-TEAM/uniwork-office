@@ -56,6 +56,10 @@ export interface MindSessionOptions<S> {
   onQueueChange?: ((queue: MindCarriedQueue) => void) | undefined
 }
 
+/** the most of a queue that goes to the page around the frame, as the frame protocol bounds it */
+const MIND_LINKED_MAX = 20
+const MIND_LINKED_TEXT_MAX = 16_000
+
 const OFF_CODES: Record<string, true> = { mind_disabled: true, ai_disabled: true }
 const GONE_CODES: Record<string, true> = { forbidden: true, not_found: true }
 
@@ -323,6 +327,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
           if ('err' in answer) throw answer.err
           const { conversation, liveTurn } = answer.view
           if (
+            answer.view.busyElsewhere ||
             (conversation?.id ?? null) !== conversationId ||
             (liveTurn && liveTurn.id !== unasked.over)
           ) {
@@ -431,6 +436,12 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       const id = view.conversation?.id ?? null
       swapDraft(id)
       mindRef.current.adopt(id)
+      // a turn of the main panel is not this one's to stop, which taking the place would
+      if (view.busyElsewhere) {
+        mindRef.current.away()
+        setOpening('ready')
+        return
+      }
       const live = view.liveTurn
       // a turn still running is followed to its end first
       if (live?.state === 'running') {
@@ -805,6 +816,41 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     queue.enqueue(text, { requestKey: crypto.randomUUID(), attached: { skills: [], box: null } })
     return 'queued'
   }
+
+  // the page around a web frame has a Mind panel of its own: it hears which of the two is showing
+  // the chat, and what waits to be sent into it goes along
+  const link = host?.link
+  const words = JSON.stringify(
+    queue.queued.slice(0, MIND_LINKED_MAX).map((m) => m.text.slice(0, MIND_LINKED_TEXT_MAX)),
+  )
+  useEffect(() => {
+    if (!link || phase !== 'ready' || mind.moved) return
+    link.opened({ conversationId: mind.conversationId, queued: JSON.parse(words) as string[] })
+  }, [link, phase, mind.moved, mind.conversationId, words])
+  const editing =
+    mind.work.running || (mind.stream.state.status === 'streaming' && mind.work.changes.length > 0)
+  useEffect(() => {
+    link?.busy(editing)
+  }, [link, editing])
+  useEffect(() => {
+    if (link && mind.moved && mind.conversationId) link.moved(mind.conversationId)
+  }, [link, mind.moved, mind.conversationId])
+  useEffect(
+    () =>
+      link?.onPlace(({ conversationId, queued }) => {
+        if (conversationId !== mindRef.current.conversationId || queued.length === 0) return
+        // they arrive held: nothing of another panel goes out by itself
+        queueRef.current.setPaused(true)
+        for (const text of queued) {
+          queueRef.current.enqueue(text, {
+            requestKey: crypto.randomUUID(),
+            attached: { skills: [], box: null },
+          })
+        }
+      }),
+    [link],
+  )
+
   // what is handed out reads the panel as it is now, however long ago it was taken
   const requestRef = useRef(request)
   requestRef.current = request
