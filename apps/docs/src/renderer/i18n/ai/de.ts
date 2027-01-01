@@ -2,18 +2,18 @@ import { clarifyDe } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const de = {
-  aiEmptyDraftTitle: 'Lass die KI dieses Dokument für dich entwerfen',
+  aiEmptyDraftTitle: 'Lass Mind dieses Dokument für dich entwerfen',
   aiEmptyDraftBody1: 'Beschreibe Thema und Kernpunkte oder füge Referenzmaterial ein;',
-  aiEmptyDraftBody2: 'die KI schreibt den ersten Entwurf direkt auf die Seite.',
+  aiEmptyDraftBody2: 'Mind schreibt den ersten Entwurf direkt auf die Seite.',
   aiStarterSummarize: 'Fasse die Kernpunkte dieses Dokuments zusammen',
   aiStarterPolishAll: 'Das ganze Dokument für einen professionelleren Ton überarbeiten',
   aiStarterContinue: 'Dort weiterschreiben, wo das Dokument aufhört',
   aiStarterFillTemplate: 'Platzhalter im Dokument finden und ausfüllen',
-  aiPanelTitle: 'UniAI',
-  aiOpenAssistant: 'KI-Assistenten öffnen',
-  aiSummarizeBtn: 'KI-Zusammenfassung',
+  aiPanelTitle: 'Mind',
+  aiOpenAssistant: 'Mind öffnen',
+  aiSummarizeBtn: 'Mind-Zusammenfassung',
   aiSummarizePrompt: 'Fasse den Hauptinhalt und die Kernpunkte dieses Dokuments zusammen',
-  aiPolishBtn: 'KI-Feinschliff',
+  aiPolishBtn: 'Mind-Feinschliff',
   aiPolishPrompt: 'Überarbeite das gesamte Dokument, damit der Text klarer und flüssiger wird',
   aiPolishSelectionPrompt:
     'Überarbeite den ausgewählten Inhalt, damit der Text klarer und flüssiger wird',
@@ -21,7 +21,7 @@ export const de = {
   aiScopeSelectionTip:
     'Umschreib-Anweisungen wirken standardmäßig nur auf die Auswahl; zum Vorschauen klicken',
   aiScopeClearTitle: 'Auswahlbereich aufheben',
-  aiAskBtn: 'KI fragen',
+  aiAskBtn: 'Mind fragen',
   aiAskTitle: 'Änderung an der Auswahl anfragen',
   aiAskEditTitle: 'Diese Anweisung bearbeiten',
   aiAskPlaceholder: 'Beschreibe die gewünschte Änderung…',
@@ -33,7 +33,7 @@ export const de = {
   aiChipExpand: 'Diese Passage ausbauen',
   aiChipFixGrammar: 'Grammatik und Tippfehler korrigieren',
   aiChipReplaceImage: 'Bild ersetzen',
-  aiChipRegenImage: 'Mit KI neu generieren',
+  aiChipRegenImage: 'Mit Mind neu generieren',
   aiChipImageCaption: 'Bildunterschrift hinzufügen',
   aiChipChartData: 'Diagrammdaten aktualisieren',
   aiChipChartTitle: 'Diagrammtitel ändern',
@@ -61,14 +61,14 @@ export const de = {
   aiSumReadNotes: 'Fuß-/Endnoten gelesen',
   aiSumAddComment: 'Kommentar hinzugefügt',
   aiSumDeleteComment: 'Kommentar gelöscht',
-  aiTidyBtn: 'KI-Formatierung',
+  aiTidyBtn: 'Mind-Formatierung',
   aiTidyPrompt:
     'Bringe die Formatierung des gesamten Dokuments in Ordnung – zum Beispiel Überschriftenebenen korrigieren, Listen vereinheitlichen, überflüssige Fett- und Kursivauszeichnungen entfernen, Absatzeinzüge angleichen. Passe nur die Formatierung an, ohne den Text zu verändern',
-  aiSwitchModelTitle: 'KI-Modell wechseln',
+  aiSwitchModelTitle: 'Mind-Modell wechseln',
   aiNewChatTitle: 'Neuer Chat',
   aiCollapseTitle: 'Bereich einklappen',
   aiHistorySep: '—— Bisherige Unterhaltung ——',
-  aiEmptyTitle: 'Lassen Sie sich von der KI beim Schreiben und Bearbeiten helfen',
+  aiEmptyTitle: 'Lassen Sie sich von Mind beim Schreiben und Bearbeiten helfen',
   aiEmptyBody1: 'Geben Sie eine Anweisung oder stellen Sie einfach eine Frage;',
   aiEmptyBody2: 'bei markiertem Text wirken Umschreibbefehle auf die Auswahl.',
   aiStarterWeeklyReport: 'Schreibe einen wöchentlichen Projektbericht',
@@ -89,7 +89,7 @@ export const de = {
   aiSnapshotsTitle: 'Versionsschnappschüsse',
   aiRollback: 'Zurücksetzen',
   aiAcceptMarked: 'Annehmen',
-  aiAcceptMarkedTitle: 'KI-Änderungen behalten und die Markierung entfernen',
+  aiAcceptMarkedTitle: 'Mind-Änderungen behalten und die Markierung entfernen',
   aiRollbackKept:
     'Der Text wurde zurückgesetzt. Das Dokument wurde während dieser Antwort gespeichert, daher konnten diese Teile nicht wiederhergestellt werden: {parts}',
   aiSidePartComments: 'Kommentare',
@@ -113,15 +113,15 @@ export const de = {
   aiRemoveAttachmentTitle: 'Anlage entfernen',
   aiTrackChanges: 'Änderungen nachverfolgen',
   aiTrackForced:
-    'Dieses Dokument ist geschützt: Die Nachverfolgung bleibt eingeschaltet, daher werden Änderungen der KI als Revisionen erfasst.',
+    'Dieses Dokument ist geschützt: Die Nachverfolgung bleibt eingeschaltet, daher werden Änderungen von Mind als Revisionen erfasst.',
   aiTrackOnTitle:
-    'Änderungsnachverfolgung ein: KI-Inhaltsänderungen werden als Überarbeitungen markiert (Einfügungen unterstrichen, Löschungen durchgestrichen); unter „Überprüfen“ annehmen oder ablehnen',
+    'Änderungsnachverfolgung ein: Mind-Inhaltsänderungen werden als Überarbeitungen markiert (Einfügungen unterstrichen, Löschungen durchgestrichen); unter „Überprüfen“ annehmen oder ablehnen',
   aiTrackOffTitle:
-    'Änderungsnachverfolgung aus: KI-Änderungen werden sofort übernommen (Zurücksetzen über Versionsschnappschüsse weiterhin möglich)',
+    'Änderungsnachverfolgung aus: Mind-Änderungen werden sofort übernommen (Zurücksetzen über Versionsschnappschüsse weiterhin möglich)',
   aiTurnLimit:
     '(Limit für Toolaufrufe in dieser Anfrage erreicht; die obige Antwort basiert auf den bisher abgeschlossenen Schritten und ist möglicherweise unvollständig.)',
   aiStopped: '(Gestoppt)',
-  aiNoReply: 'Die KI hat keinen Inhalt zurückgegeben.',
+  aiNoReply: 'Mind hat keinen Inhalt zurückgegeben.',
   aiTruncatedNote:
     '(Die Antwort wurde durch das Längenlimit abgeschnitten und ist möglicherweise unvollständig.)',
   aiImagesSendFailed:
@@ -130,10 +130,10 @@ export const de = {
   aiTooManyImages: 'Höchstens {max} Bilder pro Nachricht; überzählige wurden ignoriert',
   aiUnknownError: 'Unbekannter Fehler',
   aiTimeoutError:
-    'Zeitüberschreitung der KI-Anfrage: keine Antwort vom Netzwerk, der Vorgang wurde abgebrochen. Prüfe deine Verbindung und versuche es erneut',
-  aiOverloadedError: 'Der KI-Dienst ist derzeit überlastet — bitte gleich erneut versuchen',
+    'Zeitüberschreitung der Mind-Anfrage: keine Antwort vom Netzwerk, der Vorgang wurde abgebrochen. Prüfe deine Verbindung und versuche es erneut',
+  aiOverloadedError: 'Mind ist derzeit überlastet — bitte gleich erneut versuchen',
   aiNetworkError:
-    'Netzwerkproblem: Der KI-Dienst ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut',
+    'Netzwerkproblem: Mind ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut',
   aiSumReadAttachment: 'Anlage lesen',
   aiSumImageAttachment: 'Bildanlage {name}',
   aiSumRead: '{name} lesen',
@@ -147,7 +147,7 @@ export const de = {
   aiSumInsertImage: 'Bild einfügen',
   aiSumInsertWebImage: 'Webbild eingefügt',
   aiSumGenerateImage: 'Bild generieren',
-  aiSumInsertedGenImage: 'KI-generiertes Bild eingefügt',
+  aiSumInsertedGenImage: 'Mind-generiertes Bild eingefügt',
   aiSumUnknownTool: 'Unbekanntes Tool',
   aiSumReadDocContext: 'Dokumentstruktur lesen',
   aiSumReadBlocks: 'Blöcke lesen',
@@ -204,12 +204,12 @@ export const de = {
   aiCmdToc: 'Inhaltsverzeichnis eingefügt ({count} Einträge)',
   aiCmdSkipped: ' ({count} geschützte Blöcke übersprungen)',
   aiViewOnlyNotice:
-    'Schreibgeschütztes Dokument: Die KI kann es lesen und Fragen beantworten, aber nicht bearbeiten.',
+    'Schreibgeschütztes Dokument: Mind kann es lesen und Fragen beantworten, aber nicht bearbeiten.',
   ...clarifyDe,
   aiSumClarify: 'Rückfragen beantwortet',
   aiSumClarifySkipped: 'Rückfragen übersprungen',
   aiStarterMindMap: 'Mindmap zu diesem Dokument erstellen',
-  aiMindMapBtn: 'KI-Mindmap',
+  aiMindMapBtn: 'Mindmap mit Mind',
   aiMindMapPrompt:
     'Erstelle eine Mindmap zu diesem Dokument und ordne die Hauptthemen und Schlüsselkonzepte nach seiner Abschnittsstruktur',
   aiSumMindMap: 'Mindmap erstellen',

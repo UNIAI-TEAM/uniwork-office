@@ -25,7 +25,7 @@ import type { IntegrationsApi } from '../../shared/integrations-api'
 import type { UniworkWorkApi } from '../../shared/uniwork-work-api'
 import { markText } from '../../shared/text-marks'
 import { openLocalHint, extensionsForFilter } from '../../shared/open-extensions'
-import { useDismissablePopover, useEscapeToClose, useMediaMatch } from '@genoffice/ui'
+import { UniAiMark, useDismissablePopover, useEscapeToClose, useMediaMatch } from '@genoffice/ui'
 import { boxOf, clipBoxesOf, followMenuAnchor } from './folder-menu-anchor'
 import { buttonMenuAnchor, placeMenuAt, type MenuAnchor } from './menu-placement'
 import { HomeSidebar } from './HomeSidebar'
@@ -62,6 +62,7 @@ import { UniworkOpenCard } from './UniworkOpenCard'
 import { publishUniworkNotice } from './uniwork-notice-bus'
 import {
   onDocumentsIntentRoute,
+  openFolderInDocuments,
   refuseDocumentsIntent,
   type DocumentsIntent,
 } from './documents-intent-bus'
@@ -83,7 +84,12 @@ import type { DocumentsHomeDoc, DocumentsHomeSubViewId } from './uniwork-home/do
 import type { DriveViewState as DocumentsHomeDriveView } from './uniwork-home/DriveList'
 import type { FolderMenuItem } from './uniwork-folders/FolderMenu'
 import { useOfflineToggle } from './OfflineToggle'
-import { useAskUniOpenRequest } from './askuni-entry'
+import {
+  knowAskUniAccount,
+  noteAskUniAccount,
+  requestAskUniAbout,
+  useAskUniOpenRequest,
+} from './askuni-entry'
 
 export const HOME_AREA_KEY = 'uniwork.wb.homeArea'
 export type HomeArea = 'uniwork' | 'device'
@@ -1486,6 +1492,37 @@ export function Home({ active = true }: { active?: boolean } = {}) {
     selectUniworkWorkspace(docsRoute.workspaceId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docsRoute, acctView, isSignedIn, uwWsState.workspaces, uwWsState.workspaceError])
+
+  // a page's back arrow: the Documents of its workspace, out of the Workbench / Ask UNI
+  const [pageBack, setPageBack] = useState<{ workspaceId: string } | null>(null)
+  useEffect(
+    () =>
+      window.aiOffice.onUniworkShowDocuments?.(({ workspaceId, folderId }) => {
+        // a folder of the page's path: the Documents home opens it
+        if (folderId) openFolderInDocuments({ workspaceId, folderId })
+        else setPageBack({ workspaceId })
+      }),
+    [],
+  )
+  useEffect(() => {
+    if (!pageBack) return
+    selectArea('uniwork')
+    const workspaces = uwWsState.workspaces
+    // a new window has no workspace list yet: the place is kept until it has
+    if (workspaces === null) return
+    setPageBack(null)
+    if (workspaces.some((w) => w.id === pageBack.workspaceId))
+      selectUniworkWorkspace(pageBack.workspaceId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageBack, uwWsState.workspaces])
+
+  // a page's "Hỏi Mind": Mind, with that document as what the next question is about
+  // (the open request it raises brings New chat forward, as Ctrl/Cmd+J does)
+  useEffect(() => window.aiOffice.onUniworkShowMind?.(requestAskUniAbout), [])
+  useEffect(() => window.aiOffice.onAccountStatus?.(noteAskUniAccount), [])
+  // after the listeners above: a window made for a page's request gets it now
+  // and only once it is known who is signed in
+  useEffect(() => void knowAskUniAccount().then(() => window.aiOffice.uniworkHomeReady?.()), [])
 
   const goHomeList = (next: 'recent' | 'starred' = 'recent') => {
     setView(next)
@@ -3575,20 +3612,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             data-nav="chat"
             onClick={goNewChat}
           >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path
-                d="M3.5 3.5h9A1.5 1.5 0 0 1 14 5v5a1.5 1.5 0 0 1-1.5 1.5H8l-3 2.2V11.5H3.5A1.5 1.5 0 0 1 2 10V5a1.5 1.5 0 0 1 1.5-1.5z"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M5.5 7h5M5.5 9h3.2"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinecap="round"
-              />
-            </svg>
+            <UniAiMark size={16} />
             <span className="nav-label">{t('askUniTitle')}</span>
           </button>
           {projectMode && (
@@ -3714,7 +3738,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
           accountName={accountName}
         />
       ) : chatMode ? (
-        <NewChatPane />
+        <NewChatPane userName={accountName} />
       ) : area === 'uniwork' ? (
         uniworkPaneReady ? null : acctView === 'loading' ? (
           <main className="content">

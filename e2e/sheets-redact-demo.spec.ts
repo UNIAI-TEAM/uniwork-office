@@ -20,7 +20,7 @@ import type { ElectronApplication } from 'playwright'
  */
 
 const FIXTURE = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
-const MENU_LABEL = 'Hide the selection from AI'
+const MENU_LABEL = 'Hide the selection from Mind'
 const REDACTION_PART = 'xl/gxRedactions.json'
 
 /** the workbook's first sheet, as XML — the values must survive untouched */

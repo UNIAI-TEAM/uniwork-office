@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const vi = {
   ...ribbonCommonVi,
-  ribbonAiCreditNote: 'Sử dụng AI và tiêu tốn tín dụng',
+  ribbonAiCreditNote: 'Sử dụng Mind và tiêu tốn tín dụng',
   ribbonAiRewriteConfirm:
-    'Thao tác này sẽ gọi trợ lý AI: tiêu tốn tín dụng và có thể viết lại toàn bộ nội dung. Bạn có muốn tiếp tục? (Sau khi xác nhận sẽ không hỏi lại nữa.)',
+    'Thao tác này sẽ gọi Mind: tiêu tốn tín dụng và có thể viết lại toàn bộ nội dung. Bạn có muốn tiếp tục? (Sau khi xác nhận sẽ không hỏi lại nữa.)',
   ribbonTabHome: 'Trang chủ',
   ribbonTabDraw: 'Vẽ',
   ribbonTabTransitions: 'Chuyển tiếp',
@@ -170,7 +170,7 @@ export const vi = {
   ribbonFlipH: 'Lật ngang',
   ribbonFlipV: 'Lật dọc',
   ribbonDistributeHint: '{title} (chọn từ 3 phần tử trở lên)',
-  ribbonAiAssistantTip: 'Hiện hoặc ẩn ngăn Trợ lý AI',
+  ribbonAiAssistantTip: 'Hiện hoặc ẩn ngăn Mind',
   ribbonGroupTable: 'Bảng',
   ribbonInsertTableTip: 'Chèn bảng (kiểu mặc định; chọn số hàng và cột)',
   ribbonTablePickerHint: 'Chọn số hàng và cột',
@@ -361,12 +361,12 @@ export const vi = {
   ribbonGroupProofing: 'Soát lỗi',
   ribbonSpellCheck: 'Chính tả',
   ribbonSpellCheckTip:
-    'AI kiểm tra từng trang chiếu để tìm lỗi chính tả, ngữ pháp và dấu câu rồi sửa trực tiếp',
+    'Mind kiểm tra từng trang chiếu để tìm lỗi chính tả, ngữ pháp và dấu câu rồi sửa trực tiếp',
   ribbonSpellCheckPrompt:
     'Kiểm tra bài thuyết trình này theo từng trang chiếu để tìm lỗi chính tả, ngữ pháp và dấu câu: sửa trực tiếp các lỗi bằng các công cụ trong khi vẫn giữ nguyên bố cục và ý nghĩa; sau đó báo cáo ngắn gọn các thay đổi theo từng trang, bỏ qua các trang không có lỗi.',
   ribbonTranslate: 'Dịch',
   ribbonTranslateTip:
-    'AI dịch văn bản trên trang chiếu hiện tại sang ngôn ngữ đã chọn (thay thế bản gốc)',
+    'Mind dịch văn bản trên trang chiếu hiện tại sang ngôn ngữ đã chọn (thay thế bản gốc)',
   ribbonTranslatePrompt:
     'Dịch toàn bộ văn bản trên trang chiếu hiện tại sang {lang}: thay thế bản gốc bằng các công cụ, giữ nguyên bố cục, cỡ chữ và màu sắc.',
   ribbonLangEnglish: 'Tiếng Anh',

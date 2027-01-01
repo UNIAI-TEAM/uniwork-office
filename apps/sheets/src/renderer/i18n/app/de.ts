@@ -11,15 +11,15 @@ export const de = {
   appQueriesConnections: 'Abfragen und Verbindungen',
   appQueriesConnectionsTitle: 'Abfragen und Datenverbindungen der Arbeitsmappe anzeigen',
   // ── Withholding cells from the model ──
-  redactMenuLabel: 'Auswahl vor der KI verbergen',
+  redactMenuLabel: 'Auswahl vor Mind verbergen',
   redactDialogDesc:
     'Das Ausgewählte bleibt im Dokument und in der Datei; das Modell sieht nur den Platzhalter. Geben Sie ihm einen Namen.',
   redactDialogScope:
-    'Das Verbergen gilt nur für die KI dieser App. CLI, MCP-Tools und der Headless-Export lesen die Datei direkt und sehen diese Wörter weiterhin.',
+    'Das Verbergen gilt nur für Mind dieser App. CLI, MCP-Tools und der Headless-Export lesen die Datei direkt und sehen diese Wörter weiterhin.',
   redactDialogPlaceholder: 'Name des Platzhalters, z. B. Telefonnummer des Kunden',
   redactCancel: 'Abbrechen',
   redactInsert: 'Verbergen',
-  redactEnable: 'Rechtsklick auf eine Auswahl, um sie vor der KI zu verbergen.',
+  redactEnable: 'Rechtsklick auf eine Auswahl, um sie vor Mind zu verbergen.',
   redactNeedsSavedRow:
     'Diese Zeile ist noch nicht in der Datei. Bitte zuerst speichern und dann die Zelle ausblenden.',
   redactRecoveredFromNames:
@@ -348,17 +348,17 @@ export const de = {
   appLargeFilterApplying: 'Filter wird auf die Datei angewendet …',
   appLargeFilterSelectValues:
     'Heben Sie die Auswahl auf und wählen Sie die gewünschten Werte. Die Suche umfasst die gesamte Spalte.',
-  appReadyInitial: 'Bereit für einen lokalen, deterministischen KI-Befehl.',
-  appAiThinking: 'KI denkt nach…',
-  appAiDone: 'KI ist fertig',
+  appReadyInitial: 'Bereit für einen lokalen, deterministischen Mind-Befehl.',
+  appAiThinking: 'Mind denkt nach…',
+  appAiDone: 'Mind ist fertig',
   appAiTurnLimit:
     '(Limit der Toolaufruf-Runden für diese Anfrage erreicht; die Antwort oben basiert auf dem bisher Gelesenen und ist möglicherweise unvollständig.)',
   appAiTruncatedNote:
     '(Die Antwort wurde durch das Längenlimit abgeschnitten und ist möglicherweise unvollständig.)',
   appAiStopped: '(gestoppt)',
-  appAiNoSummary: 'KI ist fertig, hat aber keine Zusammenfassung erstellt.',
+  appAiNoSummary: 'Mind ist fertig, hat aber keine Zusammenfassung erstellt.',
   appAiNoAction:
-    'Die KI hat nichts ausgeführt und keine Antwort gegeben. Versuchen Sie es erneut oder formulieren Sie um.',
+    'Mind hat nichts ausgeführt und keine Antwort gegeben. Versuchen Sie es erneut oder formulieren Sie um.',
   appNewConversation: 'Neue Unterhaltung gestartet.',
   appPivotCellNoEdit:
     'Diese Zelle gehört zu einer PivotTable — ihre Bearbeitung wird noch nicht unterstützt.',
@@ -723,7 +723,7 @@ export const de = {
   appStructuralShiftBlocked:
     'Ein Diagramm oder eine Tabelle auf diesem Blatt ist an den betroffenen Zeilen/Spalten verankert; sie können nicht verschoben werden, die Strukturänderung wurde nicht gespeichert. Machen Sie sie rückgängig ({undoKeys}) und speichern Sie erneut.',
   appAiChangesNotSaved:
-    'KI-Änderungen angewendet (nicht gespeichert). Rückgängig mit {undoKeys}; speichern mit {saveKeys}.',
+    'Mind-Änderungen angewendet (nicht gespeichert). Rückgängig mit {undoKeys}; speichern mit {saveKeys}.',
   appChartUpdated: 'Diagramm aktualisiert.',
   appChartNotEditable: 'Dieses Diagramm ist nicht bearbeitbar.',
   appChartEditRecorded: 'Diagrammbearbeitung aufgezeichnet — mit {saveKeys} speichern.',
@@ -811,7 +811,7 @@ export const de = {
   appRibbonExpand: 'Menüband erweitern',
   appRibbonCompact: 'Kompaktes Menüband (nur Symbole)',
   appTabView: 'Ansicht',
-  appTabAi: 'KI',
+  appTabAi: 'Mind',
   appTabChartDesign: 'Diagrammentwurf',
   appAutoSave: 'AutoSpeichern',
   appAutoSaveTitle: 'AutoSpeichern ist nur für Clouddateien verfügbar',
@@ -829,8 +829,8 @@ export const de = {
   appRevisionChip: 'Revision {revision}',
   appOpenWorkbookTitle: 'Arbeitsmappe öffnen',
   appOpenXlsx: 'XLSX öffnen',
-  appHideAi: 'KI ausblenden',
-  appShowAi: 'KI einblenden',
+  appHideAi: 'Mind ausblenden',
+  appShowAi: 'Mind einblenden',
   appCategoryAxisTitle: 'Titel der Kategorieachse',
   appValueAxisTitle: 'Titel der Wertachse',
   appTitleText: 'Titeltext',
@@ -899,10 +899,10 @@ export const de = {
   appFormatPaneDetail: 'Achsen, Abstandsbreite, Explosion',
   appGroupChartActions: 'Diagrammaktionen',
   appRemoveFromSheet: 'Vom Blatt entfernen',
-  appGroupAiAssistant: 'KI-Assistent',
+  appGroupAiAssistant: 'Mind',
   appAiOpenPanelDetail: 'Chat-Seitenleiste',
   appGroupAiStarters: 'Schnellstart',
-  appAiStarterDetail: 'An KI-Bereich senden',
+  appAiStarterDetail: 'An Mind-Bereich senden',
   appGroupTables: 'Tabellen',
   appFromSelection: 'Aus der Auswahl',
   appEditPivotTable: 'PivotTable bearbeiten',
@@ -1283,7 +1283,7 @@ export const de = {
   appSheetsCellsFormulas: 'Blätter, Zellen, Formeln',
   appTranslate: 'Übersetzen',
   appGroupLanguage: 'Sprache',
-  appTranslateTitle: 'Auswahl mit KI übersetzen',
+  appTranslateTitle: 'Auswahl mit Mind übersetzen',
   appTranslatePrompt:
     'Übersetze den Text der Auswahl nach {language} und schreibe die Übersetzungen in dieselben Zellen zurück.',
   appNewCommentDetail: 'Hinzufügen oder bearbeiten',

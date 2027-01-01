@@ -81,7 +81,7 @@ describe('AskUniEditorBody', () => {
 
     it('starts with a short empty state, not a blank panel', async () => {
       await mount()
-      expect(text()).toContain('Ask UNI about this document')
+      expect(text()).toContain('Ask Mind about this document')
       expect(host.querySelector('.askuni-v2-thread')).toBeNull()
     })
 
@@ -108,7 +108,7 @@ describe('AskUniEditorBody', () => {
     it.each([
       ['local', 'Save to UniWork first'],
       ['hidden', 'No access to this document'],
-      ['signed_out', 'Sign in to ask UNI'],
+      ['signed_out', 'Sign in to ask Mind'],
     ] as const)('%s shows its own state and no composer', async (bound, title) => {
       await mount({ streamEnabled: true, bound })
       expect(text()).toContain(title)
@@ -132,7 +132,7 @@ describe('AskUniEditorBody', () => {
     it('says the feature is off when the host still mounts it with the stream disabled', async () => {
       await mount({ streamEnabled: false, bound: 'document' })
       expect(box()).toBeNull()
-      expect(text()).toContain('AI is not configured on this server.')
+      expect(text()).toContain('Mind is not configured on this server.')
     })
 
     it('goes from a state to the composer when the binding changes (saved to UniWork)', async () => {
@@ -215,7 +215,7 @@ describe('AskUniEditorBody', () => {
       await act(async () => buttonByLabel('New chat')!.click())
       expect(fake.cancel).toHaveBeenCalledWith('r1')
       expect(text()).not.toContain('Partial')
-      expect(text()).toContain('Ask UNI about this document')
+      expect(text()).toContain('Ask Mind about this document')
       await ask('Fresh')
       expect(fake.stream.mock.calls[1]![0]).toEqual({ question: 'Fresh', locale: 'en' })
     })
@@ -223,7 +223,7 @@ describe('AskUniEditorBody', () => {
     it('sends in Vietnamese when the adapter language is vi', async () => {
       fake = fakeAdapter('vi')
       await mount()
-      expect(text()).toContain('Hỏi UNI về tài liệu này')
+      expect(text()).toContain('Hỏi Mind về tài liệu này')
       await ask('Ai giữ ngân sách?')
       expect(fake.stream.mock.calls[0]![0]).toMatchObject({ locale: 'vi' })
     })
@@ -242,7 +242,7 @@ describe('AskUniEditorBody', () => {
       await mount(DOC, { onLiveStatus })
       await ask('Q')
       expect(host.querySelectorAll('[aria-live]')).toHaveLength(0)
-      expect(onLiveStatus).toHaveBeenLastCalledWith('UNI is thinking…')
+      expect(onLiveStatus).toHaveBeenLastCalledWith('Mind is thinking…')
       await emit(ev.run())
       await emit(ev.done())
       expect(onLiveStatus).toHaveBeenLastCalledWith(expect.stringContaining('answer'))
@@ -251,6 +251,6 @@ describe('AskUniEditorBody', () => {
 
   it('has one labelled region so the panel can find the body', async () => {
     await mount()
-    expect(host.querySelector('section[aria-label="Ask UNI"]')).not.toBeNull()
+    expect(host.querySelector('section[aria-label="Ask Mind"]')).not.toBeNull()
   })
 })

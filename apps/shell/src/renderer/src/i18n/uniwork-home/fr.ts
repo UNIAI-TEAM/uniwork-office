@@ -293,7 +293,7 @@ export const fr = {
   uhDriveSubtitleAccount: 'Fichiers ajoutés depuis ce compte · toujours ouverts avec ce compte',
   uhDriveSubtitleBroken: 'Connexion expirée · reconnectez-vous pour ouvrir ces fichiers',
   uhDriveFootnote:
-    'Chaque fichier est rattaché au compte Google Drive qui l’a sélectionné. L’ouverture du fichier et sa lecture par UNI utilisent toutes deux ce compte. Dissocier un fichier le laisse intact sur Google Drive.',
+    'Chaque fichier est rattaché au compte Google Drive qui l’a sélectionné. L’ouverture du fichier et sa lecture par Mind utilisent toutes deux ce compte. Dissocier un fichier le laisse intact sur Google Drive.',
   uhDriveAddFromDrive: 'Ajouter depuis Google Drive',
   uhDriveAddFromAccount: 'Ajouter depuis {email}',
   uhDriveManageConnections: 'Gérer les connexions',
@@ -337,7 +337,7 @@ export const fr = {
   uhDriveViewerEmailMissing: 'Compte pas encore connu',
   uhDriveViewerUnknownTitle: 'UniWork ne peut pas encore lire ce fichier',
   uhDriveViewerUnknownBody:
-    "{name} l'a associé depuis son propre Google Drive. UNI lit les fichiers avec votre propre compte Google Drive : il faut donc votre autorisation une fois.",
+    "{name} l'a associé depuis son propre Google Drive. Mind lit les fichiers avec votre propre compte Google Drive : il faut donc votre autorisation une fois.",
   uhDriveViewerUnknownHint:
     "Si Google indique que vous n'avez pas accès, demandez au propriétaire de partager le fichier sur Google Drive. UniWork ne partage pas à votre place.",
   uhDriveViewerLost: "Le compte {email} n'a plus accès à ce fichier.",
@@ -363,7 +363,7 @@ export const fr = {
   uhDriveActTasksCreated: 'A créé des tâches à partir du document',
   uhDriveActOther: 'A mis à jour le fichier',
   uhDriveCreateTasks: 'Créer des tâches depuis le document',
-  uhDriveAskUni: 'Demander à UNI',
+  uhDriveAskUni: 'Demander à Mind',
   uhDriveUnlink: 'Dissocier',
   uhDriveRebind: 'Réassocier avec un autre compte',
   uhDriveRecreateWarning:
@@ -371,7 +371,7 @@ export const fr = {
   uhDriveRecreateWarningShort:
     "Ce document a déjà servi à créer des tâches ({count} jusqu'ici). En créer d'autres peut produire des doublons.",
   uhDriveRecreateView: 'Voir les tâches créées',
-  uhDriveRecreateContinue: 'Envoyer quand même à UNI',
+  uhDriveRecreateContinue: 'Envoyer quand même à Mind',
   uhDriveUnlinkConfirmTitle: 'Dissocier de {count} tâches ?',
   uhDriveUnlinkConfirmTitleOne: 'Dissocier de {count} tâche ?',
   uhDriveUnlinkConfirmTitleNone: 'Dissocier ce fichier ?',

@@ -286,7 +286,7 @@ describe('UniWork AI notices (slides panel)', () => {
       ],
     })
     expect(notices(c)).toEqual([
-      ui('aiConversationBoundary', { provider: 'UniWork AI' }),
+      ui('aiConversationBoundary', { provider: 'Mind' }),
       ui('aiErrViewOnlyEdit'),
       ui('aiErrUnsupported', { module: 'Slides' }),
     ])

@@ -283,7 +283,7 @@ export const vi = {
   uhDriveSubtitleAccount: 'Tệp bạn đã thêm từ tài khoản này · luôn mở bằng chính tài khoản này',
   uhDriveSubtitleBroken: 'Kết nối hết hạn · kết nối lại để mở các tệp này',
   uhDriveFootnote:
-    'Mỗi tệp gắn với tài khoản Google Drive đã chọn nó. Mở tệp và cho UNI đọc đều dùng đúng tài khoản đó. Khi bỏ liên kết, tệp trên Google Drive vẫn giữ nguyên.',
+    'Mỗi tệp gắn với tài khoản Google Drive đã chọn nó. Mở tệp và cho Mind đọc đều dùng đúng tài khoản đó. Khi bỏ liên kết, tệp trên Google Drive vẫn giữ nguyên.',
   uhDriveAddFromDrive: 'Thêm từ Google Drive',
   uhDriveAddFromAccount: 'Thêm từ {email}',
   uhDriveManageConnections: 'Quản lý kết nối',
@@ -327,7 +327,7 @@ export const vi = {
   uhDriveViewerEmailMissing: 'Chưa rõ tài khoản',
   uhDriveViewerUnknownTitle: 'Bạn chưa cho UniWork đọc tệp này.',
   uhDriveViewerUnknownBody:
-    'Tệp do {name} liên kết từ Google Drive của {name}. UNI đọc tệp bằng tài khoản Google Drive của chính bạn, nên cần bạn cho phép một lần.',
+    'Tệp do {name} liên kết từ Google Drive của {name}. Mind đọc tệp bằng tài khoản Google Drive của chính bạn, nên cần bạn cho phép một lần.',
   uhDriveViewerUnknownHint:
     'Nếu Google báo bạn không có quyền, hãy nhờ chủ sở hữu chia sẻ trên Google Drive. UniWork không chia sẻ thay.',
   uhDriveViewerLost: 'Tài khoản {email} không còn quyền với tệp này.',
@@ -350,10 +350,10 @@ export const vi = {
   uhDriveActAccessGranted: 'Đã cho UniWork đọc tệp',
   uhDriveActAccessChanged: 'Đã đổi tài khoản đọc tệp',
   uhDriveActAccessLost: 'Tài khoản gắn đã mất quyền truy cập tệp trên Google Drive',
-  uhDriveActTasksCreated: 'Đã tạo việc từ đề xuất của UNI',
+  uhDriveActTasksCreated: 'Đã tạo việc từ đề xuất của Mind',
   uhDriveActOther: 'Đã cập nhật tệp',
   uhDriveCreateTasks: 'Tạo việc từ tài liệu',
-  uhDriveAskUni: 'Hỏi UNI',
+  uhDriveAskUni: 'Hỏi Mind',
   uhDriveUnlink: 'Bỏ liên kết',
   uhDriveRebind: 'Liên kết lại bằng tài khoản khác',
   uhDriveRecreateWarning:
@@ -361,7 +361,7 @@ export const vi = {
   uhDriveRecreateWarningShort:
     'Tài liệu này đã được dùng để tạo {count} việc. Tạo thêm có thể trùng.',
   uhDriveRecreateView: 'Xem các việc đã tạo',
-  uhDriveRecreateContinue: 'Vẫn gửi cho UNI',
+  uhDriveRecreateContinue: 'Vẫn gửi cho Mind',
   uhDriveUnlinkConfirmTitle: 'Bỏ liên kết khỏi {count} việc?',
   uhDriveUnlinkConfirmTitleOne: 'Bỏ liên kết khỏi {count} việc?',
   uhDriveUnlinkConfirmTitleNone: 'Bỏ liên kết tệp này?',

@@ -295,7 +295,7 @@ export const de = {
     'Dateien, die Sie über dieses Konto hinzugefügt haben · werden immer mit diesem Konto geöffnet',
   uhDriveSubtitleBroken: 'Verbindung abgelaufen · erneut verbinden, um diese Dateien zu öffnen',
   uhDriveFootnote:
-    'Jede Datei ist an das Google-Drive-Konto gebunden, über das sie ausgewählt wurde. Sowohl das Öffnen der Datei als auch das Lesen durch UNI verwenden dieses Konto. Beim Aufheben der Verknüpfung bleibt die Datei in Google Drive unverändert.',
+    'Jede Datei ist an das Google-Drive-Konto gebunden, über das sie ausgewählt wurde. Sowohl das Öffnen der Datei als auch das Lesen durch Mind verwenden dieses Konto. Beim Aufheben der Verknüpfung bleibt die Datei in Google Drive unverändert.',
   uhDriveAddFromDrive: 'Aus Google Drive hinzufügen',
   uhDriveAddFromAccount: 'Aus {email} hinzufügen',
   uhDriveManageConnections: 'Verbindungen verwalten',
@@ -339,7 +339,7 @@ export const de = {
   uhDriveViewerEmailMissing: 'Konto noch nicht bekannt',
   uhDriveViewerUnknownTitle: 'UniWork darf diese Datei noch nicht lesen',
   uhDriveViewerUnknownBody:
-    '{name} hat sie aus dem eigenen Google Drive verknüpft. UNI liest Dateien mit Ihrem eigenen Google-Drive-Konto, daher ist einmalig Ihre Erlaubnis nötig.',
+    '{name} hat sie aus dem eigenen Google Drive verknüpft. Mind liest Dateien mit Ihrem eigenen Google-Drive-Konto, daher ist einmalig Ihre Erlaubnis nötig.',
   uhDriveViewerUnknownHint:
     'Wenn Google meldet, dass Sie keinen Zugriff haben, bitten Sie die Eigentümerin oder den Eigentümer, die Datei in Google Drive zu teilen. UniWork teilt nicht in Ihrem Namen.',
   uhDriveViewerLost: 'Das Konto {email} hat keinen Zugriff mehr auf diese Datei.',
@@ -365,7 +365,7 @@ export const de = {
   uhDriveActTasksCreated: 'Aufgaben aus dem Dokument erstellt',
   uhDriveActOther: 'Datei aktualisiert',
   uhDriveCreateTasks: 'Aufgaben aus Dokument erstellen',
-  uhDriveAskUni: 'UNI fragen',
+  uhDriveAskUni: 'Mind fragen',
   uhDriveUnlink: 'Verknüpfung aufheben',
   uhDriveRebind: 'Mit anderem Konto neu verknüpfen',
   uhDriveRecreateWarning:
@@ -373,7 +373,7 @@ export const de = {
   uhDriveRecreateWarningShort:
     'Aus diesem Dokument wurden bereits Aufgaben erstellt ({count} bisher). Weitere Aufgaben können Duplikate ergeben.',
   uhDriveRecreateView: 'Erstellte Aufgaben ansehen',
-  uhDriveRecreateContinue: 'Trotzdem an UNI senden',
+  uhDriveRecreateContinue: 'Trotzdem an Mind senden',
   uhDriveUnlinkConfirmTitle: 'Verknüpfung mit {count} Aufgaben aufheben?',
   uhDriveUnlinkConfirmTitleOne: 'Verknüpfung mit {count} Aufgabe aufheben?',
   uhDriveUnlinkConfirmTitleNone: 'Verknüpfung dieser Datei aufheben?',

@@ -15,7 +15,7 @@ test('the selection button preference survives restart without disabling the AI 
     const { page } = launched
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await page.locator('.set-nav-item').filter({ hasText: 'General' }).click()
-    const toggle = page.getByRole('switch', { name: 'Show Ask UNI on selection' })
+    const toggle = page.getByRole('switch', { name: 'Show Ask Mind on selection' })
     await expect(toggle).toBeChecked()
     await toggle.press('Space')
     await expect(toggle).not.toBeChecked()
@@ -66,11 +66,15 @@ test('AI panel side persists across restart and updates an open Docs tab without
     const draft = editor.locator('.ai-composer textarea')
     await draft.fill('Keep this unsent draft when switching sides')
 
-    await editor.getByRole('button', { name: 'Move AI panel to the left', exact: true }).click()
+    await editor
+      .getByRole('button', { name: 'Move the Mind panel to the left', exact: true })
+      .click()
     await expect(editor.locator('html')).toHaveAttribute('data-ai-panel-side', 'left')
     expect((await dock.boundingBox())!.x).toBeLessThan((await content.boundingBox())!.x)
     await expect(draft).toHaveValue('Keep this unsent draft when switching sides')
-    await editor.getByRole('button', { name: 'Move AI panel to the right', exact: true }).click()
+    await editor
+      .getByRole('button', { name: 'Move the Mind panel to the right', exact: true })
+      .click()
     await expect(editor.locator('html')).toHaveAttribute('data-ai-panel-side', 'right')
     const before = (await dock.boundingBox())!.width
     const resizer = editor.locator('.ai-panel-resizer')

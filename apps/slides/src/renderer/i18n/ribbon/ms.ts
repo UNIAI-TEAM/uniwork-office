@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const ms = {
   ...ribbonCommonMs,
-  ribbonAiCreditNote: 'Menggunakan AI dan menggunakan kredit',
+  ribbonAiCreditNote: 'Menggunakan Mind dan menggunakan kredit',
   ribbonAiRewriteConfirm:
-    'Tindakan ini memanggil AI: menggunakan kredit dan mungkin menulis semula keseluruhan kandungan. Teruskan? (Tidak akan ditanya lagi.)',
+    'Tindakan ini memanggil Mind: menggunakan kredit dan mungkin menulis semula keseluruhan kandungan. Teruskan? (Tidak akan ditanya lagi.)',
   ribbonTabHome: 'Laman Utama',
   ribbonTabDraw: 'Lukis',
   ribbonTabTransitions: 'Peralihan',
@@ -170,7 +170,7 @@ export const ms = {
   ribbonFlipH: 'Balik mengufuk',
   ribbonFlipV: 'Balik menegak',
   ribbonDistributeHint: '{title} (pilih 3 elemen atau lebih)',
-  ribbonAiAssistantTip: 'Tunjukkan atau sembunyikan panel Pembantu AI',
+  ribbonAiAssistantTip: 'Tunjukkan atau sembunyikan panel Mind',
   ribbonGroupTable: 'Jadual',
   ribbonInsertTableTip: 'Sisipkan jadual (gaya lalai; pilih baris dan lajur)',
   ribbonTablePickerHint: 'Pilih baris dan lajur',
@@ -365,12 +365,12 @@ export const ms = {
   ribbonGroupProofing: 'Pembacaan Pruf',
   ribbonSpellCheck: 'Ejaan',
   ribbonSpellCheckTip:
-    'AI menyemak setiap slaid untuk kesilapan taip, tatabahasa dan tanda baca serta membetulkannya secara langsung',
+    'Mind menyemak setiap slaid untuk kesilapan taip, tatabahasa dan tanda baca serta membetulkannya secara langsung',
   ribbonSpellCheckPrompt:
     'Semak persembahan ini slaid demi slaid untuk kesilapan taip, tatabahasa dan tanda baca: betulkan masalah secara langsung dengan alat sambil mengekalkan tataletak dan maksud; kemudian laporkan perubahan secara ringkas mengikut slaid, dan langkau slaid yang tiada masalah.',
   ribbonTranslate: 'Terjemah',
   ribbonTranslateTip:
-    'AI menterjemah teks slaid semasa ke bahasa yang dipilih (menggantikan teks asal)',
+    'Mind menterjemah teks slaid semasa ke bahasa yang dipilih (menggantikan teks asal)',
   ribbonTranslatePrompt:
     'Terjemahkan semua teks pada slaid semasa ke {lang}: gantikan teks asal dengan alat, sambil mengekalkan tataletak, saiz fon dan warna.',
   ribbonLangEnglish: 'Bahasa Inggeris',

@@ -136,7 +136,7 @@ export function registerAiIpc(): void {
     event.sender.send('ai:stream-chunk', {
       requestId: request.requestId,
       type: 'error',
-      error: 'UniWork AI is not available here.',
+      error: 'Mind is not available here.',
       uniworkCode: 'ai_disabled',
     } satisfies AiStreamChunk)
   })

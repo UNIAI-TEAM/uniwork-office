@@ -70,7 +70,7 @@ export const ko = {
   collabDiscardBody: '작성한 내용이 사라집니다.',
   collabDiscard: '버리기',
   collabKeepWriting: '계속 작성',
-  collabAiDraftLabel: 'UniWork AI가 제안한 초안입니다. 검토한 후 보내세요.',
+  collabAiDraftLabel: 'Mind가 제안한 초안입니다. 검토한 후 보내세요.',
   collabInFileSection: '파일 속 댓글',
   collabInFileHint:
     '파일에 저장된 읽기 전용 댓글입니다. 여기서는 수정하거나 답글을 달 수 없습니다.',

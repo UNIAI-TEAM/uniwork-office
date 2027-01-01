@@ -3948,7 +3948,7 @@ function Ribbon({
               <UniAiMark size={26} />
             </span>
             <span>
-              <strong>AI</strong>
+              <strong>Mind</strong>
             </span>
           </button>
           {/* the one-click AI actions as two slim rows beside the entry,

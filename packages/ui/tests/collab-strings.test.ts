@@ -212,7 +212,7 @@ describe('collab strings: spine text', () => {
       'The text and edit history will be permanently deleted. Any replies stay.',
     )
     expect(p.vi.collabSendHint).toBe('{shortcut} để gửi')
-    expect(p.vi.collabAiDraftLabel).toBe('Bản nháp do UniWork AI gợi ý. Xem lại rồi bấm Gửi.')
+    expect(p.vi.collabAiDraftLabel).toBe('Bản nháp do Mind gợi ý. Xem lại rồi bấm Gửi.')
     expect(p.en.collabInFileHint).toBe(
       'Saved in the file and read-only: you can’t edit or reply here.',
     )

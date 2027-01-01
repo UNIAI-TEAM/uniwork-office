@@ -328,14 +328,14 @@ export function Ribbon(p: Props) {
                   className="rb-big ai-entry ai-off"
                   data-tip={p.aiOffHint}
                   aria-disabled="true"
-                  aria-label={`AI. ${p.aiOffHint}`}
+                  aria-label={`Mind. ${p.aiOffHint}`}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={(e) => e.preventDefault()}
                 >
                   <span className="rb-big-icon">
                     <UniAiMark variant="glyph" size={26} />
                   </span>
-                  <span>AI</span>
+                  <span>Mind</span>
                 </button>
               </div>
             </div>
@@ -358,7 +358,7 @@ export function Ribbon(p: Props) {
                   <span className="rb-big-icon">
                     <UniAiMark size={26} />
                   </span>
-                  <span>AI</span>
+                  <span>Mind</span>
                 </button>
                 <button
                   type="button"

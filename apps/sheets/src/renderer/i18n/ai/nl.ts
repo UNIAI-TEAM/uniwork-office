@@ -3,24 +3,24 @@ import type { zh } from './zh'
 
 export const nl = {
   aiComposerPlaceholderBuild: 'Beschrijf de tabel, gegevens of grafiek om te maken…',
-  aiEmptyBuildTitle: 'Laat AI deze werkmap voor je opbouwen',
+  aiEmptyBuildTitle: 'Laat Mind deze werkmap voor je opbouwen',
   aiEmptyBuildBody:
-    'Beschrijf de tabel, gegevens of grafiek die je nodig hebt — AI maakt het direct.',
+    'Beschrijf de tabel, gegevens of grafiek die je nodig hebt — Mind maakt het direct.',
   aiUndelivered: 'Niet verzonden',
   aiRetry: 'Opnieuw proberen',
-  aiOpenAssistant: 'AI-assistent openen',
-  aiAskBtn: 'Vraag AI',
-  aiCheckBtn: 'AI-controle',
+  aiOpenAssistant: 'Mind openen',
+  aiAskBtn: 'Vraag Mind',
+  aiCheckBtn: 'Mind-controle',
   aiCheckPrompt:
     'Controleer dit blad op problemen: 1) formulefouten (#REF!, #DIV/0!, enz.), bereiken die niet alle gegevens dekken, ontbrekende kolommen in totaalrijen; 2) cijfers en tekst gemengd in één kolom, inconsistente datumnotaties, duidelijke uitschieters en dubbele rijen; 3) totalen die niet kloppen met de detailregels, percentagekolommen die niet optellen tot 100%. Som de gevonden problemen op en stel correcties voor',
-  aiAnalyzeBtn: 'AI-analyse',
+  aiAnalyzeBtn: 'Mind-analyse',
   aiAnalyzePrompt:
     'Analyseer de gegevens in dit blad en vat de belangrijkste bevindingen, trends en afwijkingen samen',
-  aiSetUp: 'AI instellen',
+  aiSetUp: 'Mind instellen',
   aiNewChat: 'Nieuw gesprek',
-  aiCollapsePanel: 'AI-paneel samenvouwen',
+  aiCollapsePanel: 'Mind-paneel samenvouwen',
   aiHistorySep: '—— Eerder gesprek ——',
-  aiEmptyTitle: 'Stel de AI een vraag over deze werkmap',
+  aiEmptyTitle: 'Stel Mind een vraag over deze werkmap',
   aiEmptyBodyLine1: 'Beschrijf een wijziging of stel een vraag over de gegevens.',
   aiThinkingAria: 'Aan het nadenken',
   aiThinking: 'Aan het nadenken…',
@@ -33,7 +33,7 @@ export const nl = {
   aiFootprintOverwritten: 'Overschreven cellen met gegevens: {count}',
   aiFootprintOverwrittenMin: 'Overschreven cellen met gegevens: minstens {count}',
   aiFootprintNoOverwrite: 'Geen bestaande gegevens overschreven',
-  aiUndoTitle: 'Deze AI-wijziging ongedaan maken (zelfde als {undoKeys})',
+  aiUndoTitle: 'Deze Mind-wijziging ongedaan maken (zelfde als {undoKeys})',
   aiUndo: 'Ongedaan maken',
   aiPreviewAria: 'Voorbeeld van wijzigingen',
   aiProposedChanges: 'Voorgestelde wijzigingen',
@@ -44,13 +44,13 @@ export const nl = {
   aiCellEmpty: 'leeg',
   aiRemoveAttachment: 'Bijlage verwijderen',
   aiAttachTitle: 'Lokale bestanden bijvoegen (of sleep ze naar het paneel)',
-  aiComposerPlaceholder: 'Vraag de AI om deze werkmap te analyseren of te wijzigen…',
+  aiComposerPlaceholder: 'Vraag Mind om deze werkmap te analyseren of te wijzigen…',
   aiHintIdle: 'Enter om te verzenden',
   aiHintBusy: 'Esc om te stoppen',
   aiHintIdleTitle: 'Enter om te verzenden · Shift+Enter voor een nieuwe regel',
   aiSend: 'Verzenden',
   aiStop: 'Stoppen',
-  aiInstructionAria: 'AI-instructie',
+  aiInstructionAria: 'Mind-instructie',
   aiFileTooltip:
     'SHA-256 {sha}\nBij het opslaan worden alleen de bewerkte items herschreven; al het andere blijft behouden.',
   aiFileMeta: '{sheets} bladen · {entries} items',
@@ -59,10 +59,10 @@ export const nl = {
   aiSave: 'Opslaan',
   aiUnknownError: 'Onbekende fout',
   aiTimeoutError:
-    'AI-verzoek verlopen: geen reactie van het netwerk, uitvoering gestopt. Controleer je verbinding en probeer het opnieuw',
-  aiOverloadedError: 'De AI-service is momenteel overbelast — probeer het zo opnieuw',
+    'Mind-verzoek verlopen: geen reactie van het netwerk, uitvoering gestopt. Controleer je verbinding en probeer het opnieuw',
+  aiOverloadedError: 'Mind is momenteel overbelast — probeer het zo opnieuw',
   aiNetworkError:
-    'Netwerkprobleem: kan de AI-service niet bereiken. Controleer je verbinding en probeer het opnieuw',
+    'Netwerkprobleem: kan Mind niet bereiken. Controleer je verbinding en probeer het opnieuw',
   aiToolWorkbookContext: 'Werkmapgegevens lezen',
   aiToolReadRange: 'Bereik lezen',
   aiToolReadRangeOf: 'Bereik {range} lezen',
@@ -111,10 +111,10 @@ export const nl = {
   aiScopeColumn: 'Kolom "{name}" geselecteerd',
   aiScopeColumns: 'Geselecteerd: {names} ({count} kolommen)',
   aiScopeRangeTip:
-    'AI leest "deze kolom / deze rijen / het geselecteerde deel" als dit bereik; bij verzenden wordt het voor de hele run vastgezet',
+    'Mind leest "deze kolom / deze rijen / het geselecteerde deel" als dit bereik; bij verzenden wordt het voor de hele run vastgezet',
   aiScopeClearTitle: 'Bereikbereik wissen en het hele blad gebruiken',
   aiViewOnlyNotice:
-    'Alleen-lezen document: AI kan het lezen en vragen beantwoorden, maar niet bewerken.',
+    'Alleen-lezen document: Mind kan het lezen en vragen beantwoorden, maar niet bewerken.',
 
   // U-02 catalogue S9: cells summary under an edited result
   aiResultCellsMeta:

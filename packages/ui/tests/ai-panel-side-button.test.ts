@@ -28,11 +28,11 @@ it('switches sides, updates the label, and persists each click', async () => {
   const onMove = vi.fn(async (side: 'left' | 'right') => ({ ...DEFAULT_AI_PANEL_PREFS, side }))
   act(() => root.render(createElement(AiPanelSideButton, { lang: 'en', onMove })))
   const button = host.querySelector('button')!
-  expect(button.getAttribute('aria-label')).toBe('Move AI panel to the right')
+  expect(button.getAttribute('aria-label')).toBe('Move the Mind panel to the right')
   await act(async () => button.click())
   expect(onMove).toHaveBeenLastCalledWith('right')
   expect(document.documentElement.dataset.aiPanelSide).toBe('right')
-  expect(button.getAttribute('aria-label')).toBe('Move AI panel to the left')
+  expect(button.getAttribute('aria-label')).toBe('Move the Mind panel to the left')
   await act(async () => button.click())
   expect(onMove).toHaveBeenLastCalledWith('left')
   expect(document.documentElement.dataset.aiPanelSide).toBe('left')

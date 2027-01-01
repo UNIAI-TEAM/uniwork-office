@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const en = {
   ...ribbonCommonEn,
-  ribbonAiCreditNote: 'Uses AI and consumes credits',
+  ribbonAiCreditNote: 'Uses Mind and consumes credits',
   ribbonAiRewriteConfirm:
-    'This action calls the AI assistant: it consumes credits and may rewrite the entire content. Continue? (You will not be asked again.)',
+    'This action calls Mind: it consumes credits and may rewrite the entire content. Continue? (You will not be asked again.)',
   ribbonTabHome: 'Home',
   ribbonTabDraw: 'Draw',
   ribbonTabLayout: 'Layout',
@@ -62,7 +62,7 @@ export const en = {
   ribbonOpen: 'Open…',
   ribbonSave: 'Save',
   ribbonSaveAs: 'Save As…',
-  ribbonNameWithAi: 'Name with AI…',
+  ribbonNameWithAi: 'Name with Mind…',
   ribbonConvert: 'Convert',
   ribbonConvertTip: 'Convert to PDF, HTML, Markdown or images',
   ribbonConvertPdf: 'Convert to PDF…',
@@ -187,7 +187,7 @@ export const en = {
   ribbonReplaceTip: 'Find and replace text',
   ribbonSelectAll: 'Select All',
   ribbonSelectAllTip: 'Select the whole document',
-  ribbonAiAssistantTip: 'Open the AI assistant',
+  ribbonAiAssistantTip: 'Open Mind',
   ribbonRemoveTableStyleTip: 'Remove table style',
   ribbonNoStyle: 'No Style',
   ribbonApplyTableStyleTip: 'Apply table style {name}',
@@ -596,14 +596,14 @@ export const en = {
   ribbonSourceSiteName: 'Site Name',
   ribbonSourcePublisher: 'Publisher',
   ribbonEditorBtn: 'Editor',
-  ribbonEditorTip: 'AI checks spelling, grammar and punctuation',
+  ribbonEditorTip: 'Mind checks spelling, grammar and punctuation',
   ribbonEditorPrompt:
     'Proofread the entire document: fix typos, punctuation and grammar errors while keeping the original meaning and paragraph structure unchanged.',
   ribbonGroupProofing: 'Proofing',
   ribbonSpellcheckBtn: 'Spelling',
   ribbonSpellcheckTip: 'Check spelling as you type — underlines possible misspellings in red',
   ribbonTranslate: 'Translate',
-  ribbonTranslateTip: 'AI translates the document',
+  ribbonTranslateTip: 'Mind translates the document',
   ribbonTranslatePrompt:
     'Translate the entire document into {lang}, keeping the paragraph structure and heading levels unchanged.',
   ribbonTranslateSelectionPrompt:
@@ -649,14 +649,14 @@ export const en = {
   ribbonPrevCommentTip: 'Go to the previous comment',
   ribbonNextComment: 'Next',
   ribbonNextCommentTip: 'Go to the next comment',
-  ribbonAiComments: 'AI Resolve Comments',
-  ribbonAiRevisions: 'AI Revision Summary',
+  ribbonAiComments: 'Resolve comments with Mind',
+  ribbonAiRevisions: 'Revision summary with Mind',
   ribbonAiRevisionsTip:
-    'AI reads the {count} pending revisions, summarizes the changes by section and flags risks',
+    'Mind reads the {count} pending revisions, summarizes the changes by section and flags risks',
   ribbonAiRevisionsPrompt:
     'Summarize all pending tracked revisions in the document: start with overall stats (insertion/deletion counts, authors, date range), then describe the changes section by section (cite block indexes), and end with a list of potential concerns (e.g. deleted obligations or qualifiers, changed numbers/dates/amounts). Summarize only — do not modify the document or accept/reject any revision.',
   ribbonAiCommentsTip:
-    'AI works through the {count} unresolved comments: edits per comment, replies with what changed, then resolves',
+    'Mind works through the {count} unresolved comments: edits per comment, replies with what changed, then resolves',
   ribbonAiCommentsPrompt:
     'Address every unresolved comment in the document: for each one, apply the requested change, reply describing what changed, then resolve it; if a comment is a question or ambiguous, reply without modifying the document.',
   ribbonShowCommentsTip: 'Show comments ({count})',
@@ -992,8 +992,8 @@ export const en = {
   ribbonTcColorPalePink: 'Pale Pink',
   ribbonTcColorLightYellow: 'Light Yellow',
   ribbonTcColorLightOrange: 'Light Orange',
-  ribbonAiPanel: 'AI Panel',
-  ribbonAiPanelTip: 'Show/hide the AI panel',
+  ribbonAiPanel: 'Mind Panel',
+  ribbonAiPanelTip: 'Show/hide the Mind panel',
   ribbonDocDefault: 'Default…',
   ribbonRenameTitle: 'Rename',
   ribbonStyleOrganizer: 'Organizer…',

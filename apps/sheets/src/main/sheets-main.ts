@@ -2256,7 +2256,11 @@ export async function requestSheetsClose(
     destroyed: contents.isDestroyed(),
     shuttingDown: shutdownLatch.active,
   })
-  if (decision === 'proceed') return true
+  if (decision === 'proceed') {
+    // a quit asks nothing: its yes leaves the edits unsaved, it is not "Save"
+    if (count > 0) onDiscard?.()
+    return true
+  }
   const options = {
     // On macOS 'warning' shows the system warning triangle + app-icon badge
     type: 'warning' as const,
@@ -2278,7 +2282,10 @@ export async function requestSheetsClose(
     return true
   }
   // The window went away (or a quit started) while the prompt was up: don't save
-  if (shutdownLatch.active || contents.isDestroyed()) return true
+  if (shutdownLatch.active || contents.isDestroyed()) {
+    onDiscard?.()
+    return true
+  }
   return await new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => {
       closeSaveWaiters.delete(contents.id)
@@ -4147,7 +4154,7 @@ export function registerSheetsAiIpc(): void {
       event.sender.send(IPC_CHANNELS.aiStreamChunk, {
         requestId,
         type: 'error',
-        error: 'UniWork AI is not available here.',
+        error: 'Mind is not available here.',
         uniworkCode: 'ai_disabled',
       } satisfies AiStreamChunk)
     }

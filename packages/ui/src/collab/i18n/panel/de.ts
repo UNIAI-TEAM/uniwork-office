@@ -72,7 +72,7 @@ export const de = {
   collabDiscardBody: 'Was Sie geschrieben haben, geht verloren.',
   collabDiscard: 'Verwerfen',
   collabKeepWriting: 'Weiterschreiben',
-  collabAiDraftLabel: 'Entwurf von UniWork AI vorgeschlagen. Prüfen Sie ihn und senden Sie dann.',
+  collabAiDraftLabel: 'Entwurf von Mind vorgeschlagen. Prüfen Sie ihn und senden Sie dann.',
   collabInFileSection: 'Kommentare in der Datei',
   collabInFileHint:
     'In der Datei gespeichert und schreibgeschützt: Hier können Sie nicht bearbeiten oder antworten.',

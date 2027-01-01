@@ -25,7 +25,7 @@ import { nativePageHeaderPlugin } from './page-header-plugin.mjs'
 const here = dirname(fileURLToPath(import.meta.url)),
   root = resolve(here, '../..')
 const source = process.argv[2] && resolve(process.argv[2])
-const pinned = '94741c4c876755232767d1dc16a2189cd9a4f9d5'
+const pinned = '363ff4ee3275639712558a2ed6c151270e964e65'
 if (!source)
   throw new Error('Usage: node tools/uninote/build.mjs <installed UniWork source checkout>')
 const sha = execFileSync('git', ['-C', source, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
@@ -88,13 +88,18 @@ try {
         enforce: 'pre',
         resolveId(id, importer) {
           const from = importer?.replaceAll('\\', '/').split('/').pop()
+          // Vite's own ids use forward slashes: a Windows path would be a second copy of the module
+          const staged = (name) => join(stage, name).replaceAll('\\', '/')
+          // web's bar asks for its own header actions; the page draws the desktop's there
+          if (from === 'document-bar.tsx' && id === './document-header-actions')
+            return staged('header-actions.tsx')
           if (
             (from === 'document-editor.tsx' && id === '@uniwork/core/permissions') ||
             (from === 'document-image-view.tsx' && id === '@uniwork/core/documents/hooks') ||
             (from === 'use-mention-picker.ts' &&
               id === '@uniwork/core/api/endpoints/document-comments')
           )
-            return join(stage, 'desktop-queries.ts')
+            return staged('desktop-queries.ts')
         },
       },
     ],

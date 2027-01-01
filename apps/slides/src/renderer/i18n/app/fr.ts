@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const fr = {
-  redactMenuLabel: 'Masquer la sélection à l’IA',
+  redactMenuLabel: 'Masquer la sélection à Mind',
   redactDialogDesc:
     'La sélection reste dans le document et dans le fichier ; le modèle ne voit que le marqueur ci-dessous. Donnez-lui un nom pour qu’il sache ce qu’il désigne.',
   redactDialogScope:
-    'Le masquage ne concerne que l’IA de cette application. La CLI, les outils MCP et l’exportation sans interface lisent le fichier directement et voient toujours ces mots.',
+    'Le masquage ne concerne que Mind dans cette application. La CLI, les outils MCP et l’exportation sans interface lisent le fichier directement et voient toujours ces mots.',
   redactDialogPlaceholder: 'Nom du placeholder, ex. : téléphone du client',
   redactCancel: 'Annuler',
   redactInsert: 'Masquer',
@@ -264,8 +264,8 @@ export const fr = {
     'Cliquez pour ajouter des notes du présentateur (enregistrées dans le .pptx)',
   appNotesShow: 'Afficher les notes',
   appNotesHide: 'Masquer les notes',
-  appAiRailExpand: 'Développer l’assistant IA',
-  appAiRailText: 'IA',
+  appAiRailExpand: 'Développer Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'Diapositive {current} sur {total}',
   appStatusBarReady: 'Prêt',
   appMediaCloseTitle: 'Fermer (Échap)',

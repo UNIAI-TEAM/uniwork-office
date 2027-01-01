@@ -22,6 +22,7 @@ import {
 import { pdfIsDirty, requestPdfClose } from '../../../pdf/src/main/pdf-main'
 import { markdownIsDirty, requestMarkdownClose } from '../../../markdown/src/main/markdown-main'
 import { htmlIsDirty, requestHtmlClose } from '../../../html/src/main/html-main'
+import { noteIsDirty, requestNoteClose } from './uninote/view'
 import { blankRetiredPage } from './retire-page'
 import { aiEpochOf, clearAiRun, isAiRunning, type EditorState } from './ai-run-registry'
 import { canonicalPath } from './tab-manager'
@@ -59,6 +60,7 @@ interface DetachedRecord {
   view: WebContentsView
   kind: TabKind
   filePath?: string
+  docKey?: string
   /** tear the window down with no save prompt (agent/MCP close) */
   closeWithoutPrompt: () => void
   /** the close questions now on screen: whoever else closes the window waits for the same answer */
@@ -152,6 +154,17 @@ export function focusDetachedByPath(path: string): boolean {
   return false
 }
 
+/** the same for a UniWork page, which has no file */
+export function focusDetachedByDocKey(docKey: string): boolean {
+  for (const rec of detached.values()) {
+    if (rec.docKey === docKey && !rec.window.isDestroyed()) {
+      bringToFront(rec.window)
+      return true
+    }
+  }
+  return false
+}
+
 /** control-host lookup: a detached editor answers like a tab, with a `detached:` id */
 export function findDetachedTabByPath(
   path: string,
@@ -172,9 +185,11 @@ export function detachedWindowForWebContents(wcId: number): BrowserWindow | unde
   return rec && !rec.window.isDestroyed() ? rec.window : undefined
 }
 
-/** true while `wcId` is the view of a detached editor window (detach and dock keep the id) */
+/** true while `wcId` is the view of a detached editor window (detach and dock keep the id);
+ *  a page is not an editor view */
 export function isDetachedWebContents(wcId: number): boolean {
-  return detached.has(wcId)
+  const rec = detached.get(wcId)
+  return !!rec && rec.kind !== 'note'
 }
 
 /** kind, title and file of the document a detached editor window shows, as tabManager's for a tab */
@@ -278,9 +293,10 @@ export function detachedWebContentsFor(id: string): WebContents | undefined {
   return recordById(id)?.view.webContents
 }
 
-export function closeDetachedWithoutPrompt(id: string): boolean {
+export function closeDetachedWithoutPrompt(id: string, beforeClose?: () => void): boolean {
   const rec = recordById(id)
   if (!rec) return false
+  beforeClose?.()
   rec.closeWithoutPrompt()
   return true
 }
@@ -353,6 +369,8 @@ async function detachedIsDirty(rec: DetachedRecord): Promise<boolean> {
       return markdownIsDirty(wc.id)
     case 'html':
       return htmlIsDirty(wc.id)
+    case 'note':
+      return noteIsDirty(wc.id)
     default:
       return false
   }
@@ -390,6 +408,8 @@ async function askModuleClose(rec: DetachedRecord, onDiscard: () => void): Promi
       return requestMarkdownClose(wc, win, onDiscard)
     case 'html':
       return requestHtmlClose(wc, win, onDiscard)
+    case 'note':
+      return requestNoteClose(wc, win, onDiscard)
     default:
       return true
   }
@@ -399,7 +419,8 @@ async function askModuleClose(rec: DetachedRecord, onDiscard: () => void): Promi
 export async function detachedOpenDocuments(): Promise<OpenDocumentTab[]> {
   const out: OpenDocumentTab[] = []
   for (const [wcId, rec] of detached) {
-    if (rec.window.isDestroyed()) continue
+    // a page is not an agent target, as in the tab strip
+    if (rec.window.isDestroyed() || rec.kind === 'note') continue
     const dirty = await detachedIsDirty(rec)
     // the dirty query yielded: the window may have closed meanwhile
     if (rec.window.isDestroyed()) continue
@@ -536,7 +557,7 @@ function clearDockHover(rec: DetachedRecord): void {
  * discarded). The caller re-homes the view.
  */
 function releaseDetached(rec: DetachedRecord): DetachedTab {
-  const { window: win, view, kind, filePath } = rec
+  const { window: win, view, kind, filePath, docKey } = rec
   clearDockHover(rec)
   rec.released = true
   if (torn?.rec === rec) torn = null
@@ -549,7 +570,7 @@ function releaseDetached(rec: DetachedRecord): DetachedTab {
     win.destroy()
   }
   onChanged()
-  return { view, kind, title, filePath }
+  return { view, kind, title, filePath, ...(docKey ? { docKey } : {}) }
 }
 
 function dockDetachedWindow(rec: DetachedRecord): void {
@@ -614,6 +635,7 @@ export function createDetachedEditorWindow(options: {
   kind: TabKind
   title: string
   filePath?: string
+  docKey?: string
   applyMenuFor: (kind: TabKind) => void
   /**
    * tear-off: place the window so the pointer at this screen point sits in
@@ -622,7 +644,7 @@ export function createDetachedEditorWindow(options: {
    */
   tearOffAt?: { x: number; y: number }
 }): BrowserWindow {
-  const { view, kind, title, filePath, applyMenuFor, tearOffAt } = options
+  const { view, kind, title, filePath, docKey, applyMenuFor, tearOffAt } = options
   const size = DEFAULT_SIZE[kind] ?? { width: 1360, height: 900 }
   const origin = tearOffAt ? tearOffOrigin(tearOffAt, size) : {}
   const win = new BrowserWindow({
@@ -663,6 +685,7 @@ export function createDetachedEditorWindow(options: {
     view,
     kind,
     filePath,
+    docKey,
     closeWithoutPrompt: tearDown,
     released: false,
     closing: null,

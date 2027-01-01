@@ -148,7 +148,7 @@ describe('Profile tab', () => {
     expect(dd[1]!.querySelector('.wb-profile-avatar.is-small')?.textContent).toBe('M')
     expect(dl.textContent).not.toContain('Job title')
     expect(work!.querySelector('.wb-profile-foot')?.textContent).toBe(
-      'UniAI uses these details to prefill the documents it drafts for you.',
+      'Mind uses these details to prefill the documents it drafts for you.',
     )
   })
 

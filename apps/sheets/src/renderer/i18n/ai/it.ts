@@ -3,23 +3,23 @@ import type { zh } from './zh'
 
 export const it = {
   aiComposerPlaceholderBuild: 'Descrivi la tabella, i dati o il grafico da creare…',
-  aiEmptyBuildTitle: "Lascia che l'IA costruisca questa cartella di lavoro",
-  aiEmptyBuildBody: 'Descrivi la tabella, i dati o il grafico che ti servono: l’IA li crea subito.',
+  aiEmptyBuildTitle: 'Lascia che Mind costruisca questa cartella di lavoro',
+  aiEmptyBuildBody: 'Descrivi la tabella, i dati o il grafico che ti servono: Mind li crea subito.',
   aiUndelivered: 'Non inviato',
   aiRetry: 'Riprova',
-  aiOpenAssistant: "Apri l'assistente IA",
-  aiAskBtn: "Chiedi all'IA",
-  aiCheckBtn: 'Verifica IA',
+  aiOpenAssistant: 'Apri Mind',
+  aiAskBtn: 'Chiedi a Mind',
+  aiCheckBtn: 'Verifica Mind',
   aiCheckPrompt:
     'Controlla questo foglio alla ricerca di problemi: 1) errori nelle formule (#REF!, #DIV/0!, ecc.), intervalli che non coprono tutti i dati, colonne mancanti nelle righe dei totali; 2) numeri e testo mescolati nella stessa colonna, formati data incoerenti, valori anomali evidenti e righe duplicate; 3) totali che non corrispondono al dettaglio, colonne di percentuali che non sommano al 100%. Elenca i problemi trovati e suggerisci le correzioni',
-  aiAnalyzeBtn: 'Analisi IA',
+  aiAnalyzeBtn: 'Analisi Mind',
   aiAnalyzePrompt:
     'Analizza i dati di questo foglio e riassumi risultati chiave, tendenze e anomalie',
-  aiSetUp: 'Configura IA',
+  aiSetUp: 'Configura Mind',
   aiNewChat: 'Nuova conversazione',
-  aiCollapsePanel: 'Comprimi il pannello IA',
+  aiCollapsePanel: 'Comprimi il pannello Mind',
   aiHistorySep: '—— Conversazione precedente ——',
-  aiEmptyTitle: "Chiedi all'IA informazioni su questa cartella di lavoro",
+  aiEmptyTitle: 'Chiedi a Mind informazioni su questa cartella di lavoro',
   aiEmptyBodyLine1: 'Descrivi una modifica o fai una domanda sui dati.',
   aiThinkingAria: 'In elaborazione',
   aiThinking: 'In elaborazione…',
@@ -32,7 +32,7 @@ export const it = {
   aiFootprintOverwritten: 'Celle con dati sovrascritte: {count}',
   aiFootprintOverwrittenMin: 'Celle con dati sovrascritte: almeno {count}',
   aiFootprintNoOverwrite: 'Nessun dato esistente sovrascritto',
-  aiUndoTitle: "Annulla questa modifica dell'IA (equivale a {undoKeys})",
+  aiUndoTitle: 'Annulla questa modifica di Mind (equivale a {undoKeys})',
   aiUndo: 'Annulla',
   aiPreviewAria: 'Anteprima delle modifiche',
   aiProposedChanges: 'Modifiche proposte',
@@ -43,13 +43,13 @@ export const it = {
   aiCellEmpty: 'vuota',
   aiRemoveAttachment: 'Rimuovi allegato',
   aiAttachTitle: 'Allega file locali (oppure trascinali sul pannello)',
-  aiComposerPlaceholder: "Chiedi all'IA di analizzare o modificare questa cartella di lavoro…",
+  aiComposerPlaceholder: 'Chiedi a Mind di analizzare o modificare questa cartella di lavoro…',
   aiHintIdle: 'Invio per inviare',
   aiHintBusy: 'Esc per interrompere',
   aiHintIdleTitle: 'Invio per inviare · Maiusc+Invio per andare a capo',
   aiSend: 'Invia',
   aiStop: 'Interrompi',
-  aiInstructionAria: "Istruzione per l'IA",
+  aiInstructionAria: 'Istruzione per Mind',
   aiFileTooltip:
     'SHA-256 {sha}\nIl salvataggio riscrive solo le voci modificate; tutto il resto viene conservato.',
   aiFileMeta: '{sheets} fogli · {entries} voci',
@@ -58,10 +58,10 @@ export const it = {
   aiSave: 'Salva',
   aiUnknownError: 'Errore sconosciuto',
   aiTimeoutError:
-    'Richiesta IA scaduta: nessuna risposta dalla rete, esecuzione interrotta. Controlla la connessione e riprova',
-  aiOverloadedError: 'Il servizio IA è momentaneamente sovraccarico — riprova tra poco',
+    'Richiesta Mind scaduta: nessuna risposta dalla rete, esecuzione interrotta. Controlla la connessione e riprova',
+  aiOverloadedError: 'Mind è momentaneamente sovraccarico — riprova tra poco',
   aiNetworkError:
-    'Problema di rete: impossibile raggiungere il servizio IA. Controlla la connessione e riprova',
+    'Problema di rete: impossibile raggiungere Mind. Controlla la connessione e riprova',
   aiToolWorkbookContext: 'Lettura delle informazioni della cartella di lavoro',
   aiToolReadRange: "Lettura dell'intervallo",
   aiToolReadRangeOf: "Lettura dell'intervallo {range}",
@@ -110,10 +110,10 @@ export const it = {
   aiScopeColumn: 'Colonna «{name}» selezionata',
   aiScopeColumns: 'Selezionato: {names} ({count} colonne)',
   aiScopeRangeTip:
-    "L'IA interpreta «questa colonna / queste righe / la parte selezionata» come questo intervallo, che all'invio resta fisso per tutta l'esecuzione",
+    "Mind interpreta «questa colonna / queste righe / la parte selezionata» come questo intervallo, che all'invio resta fisso per tutta l'esecuzione",
   aiScopeClearTitle: "Rimuovi l'ambito dell'intervallo e usa tutto il foglio",
   aiViewOnlyNotice:
-    'Documento di sola lettura: l’IA può leggerlo e rispondere a domande, ma non può modificarlo.',
+    'Documento di sola lettura: Mind può leggerlo e rispondere a domande, ma non può modificarlo.',
 
   // U-02 catalogue S9: cells summary under an edited result
   aiResultCellsMeta:

@@ -64,7 +64,7 @@ export const ko = {
   ribbonOpen: '열기…',
   ribbonSave: '저장',
   ribbonSaveAs: '다른 이름으로 저장…',
-  ribbonNameWithAi: 'AI로 이름 지정…',
+  ribbonNameWithAi: 'Mind로 이름 지정…',
   ribbonConvert: '변환',
   ribbonConvertTip: 'PDF, HTML, Markdown 또는 이미지로 변환',
   ribbonConvertPdf: 'PDF로 변환…',
@@ -193,7 +193,7 @@ export const ko = {
   ribbonSelectAll: '모두 선택',
   ribbonSelectAllTip: '문서 전체 선택',
   // Home · AI
-  ribbonAiAssistantTip: 'AI 도우미 열기',
+  ribbonAiAssistantTip: 'Mind 열기',
   // Table Design
   ribbonRemoveTableStyleTip: '표 스타일 제거',
   ribbonNoStyle: '스타일 없음',
@@ -614,7 +614,7 @@ export const ko = {
   ribbonSourcePublisher: '출판사',
   // Review
   ribbonEditorBtn: '편집기',
-  ribbonEditorTip: 'AI가 맞춤법, 문법 및 문장 부호 검사',
+  ribbonEditorTip: 'Mind가 맞춤법, 문법 및 문장 부호 검사',
   ribbonEditorPrompt:
     '문서 전체를 교정해 주세요: 오탈자, 문장 부호, 문법 오류를 수정하되 원래 의미와 단락 구조는 유지해 주세요.',
   ribbonGroupProofing: '언어 교정',
@@ -622,7 +622,7 @@ export const ko = {
   ribbonSpellcheckTip:
     '입력하는 동안 맞춤법을 검사하여 잘못 입력된 것으로 보이는 단어에 빨간 밑줄을 표시합니다',
   ribbonTranslate: '번역',
-  ribbonTranslateTip: 'AI가 문서 번역',
+  ribbonTranslateTip: 'Mind가 문서 번역',
   ribbonTranslatePrompt:
     '문서 전체를 {lang}(으)로 번역해 주세요. 단락 구조와 제목 수준은 유지해 주세요.',
   ribbonTranslateSelectionPrompt:
@@ -668,13 +668,13 @@ export const ko = {
   ribbonPrevCommentTip: '이전 메모로 이동',
   ribbonNextComment: '다음',
   ribbonNextCommentTip: '다음 메모로 이동',
-  ribbonAiComments: 'AI 메모 처리',
-  ribbonAiRevisions: 'AI 변경 내용 요약',
+  ribbonAiComments: 'Mind 메모 처리',
+  ribbonAiRevisions: 'Mind 변경 내용 요약',
   ribbonAiRevisionsTip:
-    '대기 중인 변경 내용 {count}건을 AI가 읽고 섹션별로 요약하며 위험 요소를 짚어 줍니다',
+    '대기 중인 변경 내용 {count}건을 Mind가 읽고 섹션별로 요약하며 위험 요소를 짚어 줍니다',
   ribbonAiRevisionsPrompt:
     '문서의 대기 중인 변경 내용을 모두 요약해 주세요: 먼저 전체 통계(삽입/삭제 수, 작성자, 날짜 범위), 다음으로 섹션별로 무엇이 바뀌었는지 설명하고(block 번호 표기), 마지막으로 주의할 점(의무나 한정 표현 삭제, 숫자·날짜·금액 변경 등)을 나열하세요. 요약만 하고 문서를 수정하거나 변경 내용을 적용/거부하지 마세요.',
-  ribbonAiCommentsTip: '해결되지 않은 메모 {count}건을 AI가 순서대로 처리합니다(수정·회신·해결)',
+  ribbonAiCommentsTip: '해결되지 않은 메모 {count}건을 Mind가 순서대로 처리합니다(수정·회신·해결)',
   ribbonAiCommentsPrompt:
     '문서의 해결되지 않은 메모를 모두 처리해 주세요: 각 메모의 요청대로 수정하고, 변경 내용을 회신한 뒤 해결로 표시하세요. 질문이거나 모호한 메모에는 회신만 하고 본문은 수정하지 마세요.',
   ribbonShowCommentsTip: '메모 표시({count}개)',
@@ -1013,8 +1013,8 @@ export const ko = {
   ribbonTcColorPalePink: '연한 분홍',
   ribbonTcColorLightYellow: '연한 노랑',
   ribbonTcColorLightOrange: '연한 주황',
-  ribbonAiPanel: 'AI 패널',
-  ribbonAiPanelTip: 'AI 패널 표시/숨기기',
+  ribbonAiPanel: 'Mind 패널',
+  ribbonAiPanelTip: 'Mind 패널 표시/숨기기',
   ribbonDocDefault: '기본값…',
   ribbonRenameTitle: '이름 바꾸기',
   ribbonStyleOrganizer: '구성 도우미…',

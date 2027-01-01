@@ -78,7 +78,7 @@ export const id = {
   appVerticalTextNotice:
     'Dokumen ini berisi teks vertikal (sementara ditampilkan horizontal; penyimpanan tidak terpengaruh)',
   appNewDocCreated:
-    'Dokumen kosong telah dibuat. Jelaskan konten yang ingin dibuat di panel AI sebelah kiri',
+    'Dokumen kosong telah dibuat. Jelaskan konten yang ingin dibuat di panel Mind sebelah kiri',
   appNewFailed: 'Gagal membuat dokumen: {error}',
   appSaveFailed: 'Gagal menyimpan: {error}',
   appAutoSavedAt: 'Disimpan otomatis ({time})',
@@ -271,8 +271,8 @@ export const id = {
   appRemoveSplit: 'Hapus Pemisahan',
   appExitReadMode: 'Keluar dari Mode Baca (Esc)',
   appExitReadModeName: 'Keluar dari Mode Baca',
-  appExpandAiPanel: 'Perluas panel pengeditan AI',
-  appAiRail: 'AI',
+  appExpandAiPanel: 'Perluas panel pengeditan Mind',
+  appAiRail: 'Mind',
   appPageOf: 'Halaman {current} dari {total}',
   appWordCountTitle: 'Jumlah Kata',
   appWordCountN: '{n} kata',
@@ -380,18 +380,18 @@ export const id = {
     'Apa sinonim atau ungkapan serupa yang lebih baik untuk "{text}"? Sebutkan 3-5 dengan penjelasan singkat perbedaannya; jangan ubah dokumen.',
   appTranslateSelectionPrompt:
     'Terjemahkan teks yang sedang dipilih ke {lang}, ganti teks asli dengan terjemahan, dan pertahankan formatnya: "{text}"',
-  appAiBadgeTip: 'Menggunakan AI',
+  appAiBadgeTip: 'Menggunakan Mind',
   appTranslate: 'Terjemahkan',
   appTranslateTo: 'Terjemahkan ke {lang}',
-  redactMenuLabel: 'Sembunyikan pilihan dari AI',
+  redactMenuLabel: 'Sembunyikan pilihan dari Mind',
   redactDialogDesc:
     'Kata-kata tetap ada di dokumen dan berkas; model hanya melihat placeholder di bawah. Beri nama agar model tahu apa yang diwakili.',
   redactDialogScope:
-    'Penyembunyian ini hanya berlaku untuk AI di aplikasi ini. CLI, alat MCP, dan ekspor tanpa antarmuka membaca berkas secara langsung, sehingga kata-kata ini tetap terlihat olehnya.',
+    'Penyembunyian ini hanya berlaku untuk Mind di aplikasi ini. CLI, alat MCP, dan ekspor tanpa antarmuka membaca berkas secara langsung, sehingga kata-kata ini tetap terlihat olehnya.',
   redactDialogPlaceholder: 'Nama placeholder, mis. telepon pelanggan',
   redactCancel: 'Batal',
   redactInsert: 'Sembunyikan',
-  redactShowLabel: 'Tampilkan pilihan kepada AI lagi',
+  redactShowLabel: 'Tampilkan pilihan kepada Mind lagi',
   appLangEnglish: 'bahasa Inggris',
   appLangSimplifiedChinese: 'bahasa Tionghoa Sederhana',
   appLangJapanese: 'bahasa Jepang',

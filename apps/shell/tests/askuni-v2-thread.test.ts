@@ -65,6 +65,7 @@ describe('AskUniThread', () => {
       conversationId?: string | null
       state?: Partial<AskStreamState>
       lang?: 'en' | 'vi'
+      canRegenerate?: (question: string) => boolean
     } = {},
   ): Promise<void> {
     stream = streamWith(over.state)
@@ -78,6 +79,7 @@ describe('AskUniThread', () => {
             loadMessages,
             stream,
             onRegenerate,
+            canRegenerate: over.canRegenerate,
             onFeedback,
           }),
         }),
@@ -209,6 +211,11 @@ describe('AskUniThread', () => {
       expect(
         host.querySelector('button[aria-label="Regenerate"]')?.getAttribute('aria-disabled'),
       ).toBe('true')
+    })
+
+    it('is not offered for a question the panel cannot send as it was asked', async () => {
+      await mount({ canRegenerate: (question) => question !== 'And next week?' })
+      expect(host.querySelector('button[aria-label="Regenerate"]')).toBeNull()
     })
 
     it('is not offered when no question is stored', async () => {
@@ -370,7 +377,7 @@ describe('AskUniThread', () => {
     it('retry keeps the question and asks it again', async () => {
       await mount({ state: failed('provider_error') })
       const retry = [...host.querySelectorAll('button')].find(
-        (b) => b.textContent === en.askUniV2Retry,
+        (b) => b.textContent === en.askUniV2AskAgain,
       )
       expect(retry).toBeDefined()
       await act(async () => retry!.click())
@@ -382,7 +389,7 @@ describe('AskUniThread', () => {
       async (code) => {
         await mount({ state: failed(code) })
         expect(
-          [...host.querySelectorAll('button')].some((b) => b.textContent === en.askUniV2Retry),
+          [...host.querySelectorAll('button')].some((b) => b.textContent === en.askUniV2AskAgain),
         ).toBe(false)
       },
     )
@@ -431,7 +438,7 @@ describe('AskUniThread', () => {
 
     it('labels who spoke for screen readers', async () => {
       await mount()
-      expect(turns()[0]?.textContent).toContain(`${en.askUniYou}: `)
+      expect(turns()[0]?.querySelector('.askuni-v2-meta')?.textContent).toContain(en.askUniYou)
       expect(turns()[1]?.textContent).toContain(en.askUniUni)
     })
   })
@@ -490,6 +497,6 @@ describe('AskUniThread', () => {
       lang: 'vi',
       state: { status: 'streaming', question: 'q', conversationId: 'conv-1' },
     })
-    expect(host.querySelector('.askuni-v2-working')?.textContent).toContain('UNI đang suy nghĩ…')
+    expect(host.querySelector('.askuni-v2-working')?.textContent).toContain('Mind đang suy nghĩ…')
   })
 })

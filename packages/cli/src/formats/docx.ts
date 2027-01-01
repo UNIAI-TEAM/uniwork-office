@@ -90,6 +90,7 @@ async function docsModules() {
     floating,
     noteOps,
     tableOps,
+    exportMarkdown,
   ] = await Promise.all([
     import('@tiptap/core'),
     import('../../../../apps/docs/src/renderer/editor/extensions'),
@@ -106,6 +107,7 @@ async function docsModules() {
     import('../../../../apps/docs/src/renderer/ai/floating-ops'),
     import('../../../../apps/docs/src/renderer/ai/note-ops'),
     import('../../../../apps/docs/src/renderer/ai/table-ops'),
+    import('../../../../apps/docs/src/renderer/export-markdown'),
   ])
   locale.setModuleLang('en')
   return {
@@ -123,6 +125,7 @@ async function docsModules() {
     floating,
     noteOps,
     tableOps,
+    exportMarkdown,
   }
 }
 
@@ -743,8 +746,14 @@ export function documentHtml(doc: OpenDocument): ExportHtml {
   const skipped = { images: 0, fields: 0 }
   let formulasAsText = 0
   let runStart = -1
+  // without a mapper the serializer writes the model's `doc:B.I` picture refs, dead links in a file
+  const image = () => {
+    skipped.images++
+    return null
+  }
   const flush = (end: number) => {
-    if (runStart >= 0) parts.push(blockRangeHtml(doc, runStart, end))
+    if (runStart >= 0)
+      parts.push(doc.mods.protocol.serializeRangeToHtml(doc.editor, runStart, end, null, image))
     runStart = -1
   }
   top.forEach((node, _offset, index) => {
@@ -772,8 +781,11 @@ export function documentHtml(doc: OpenDocument): ExportHtml {
     }
   })
   flush(top.childCount - 1)
-  const html = parts
-    .join('\n')
+  const html = doc.mods.exportMarkdown
+    .withFootnotes(parts.join('\n'), {
+      footnote: doc.side.footnotes,
+      endnote: doc.side.endnotes,
+    })
     // the protocol escapes & < > in formula text but not quotes, which would end the attribute
     .replace(
       /<formula>([\s\S]*?)<\/formula>/g,

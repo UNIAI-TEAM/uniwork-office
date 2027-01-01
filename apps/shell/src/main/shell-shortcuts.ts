@@ -192,7 +192,8 @@ function row(scope: ShortcutScope, id: string): ShortcutAction {
 /** True when the active module's own table binds the chord (F12 is Save As in
  * Docs, Sheets, HTML and Markdown), so the shell must leave it to the module. */
 function moduleOwnsChord(kind: TabKind, chord: string, platform: ShortcutPlatform): boolean {
-  if (kind === 'home') return false
+  // Home and a UniWork page have no module table of their own
+  if (kind === 'home' || kind === 'note') return false
   return SHORTCUT_TABLES[kind].some(
     (action) => action.context === undefined && action[platform].includes(chord),
   )

@@ -44,7 +44,7 @@ import {
   type TableSelectKind,
 } from '../editor/table-ops'
 import type { TableDialogKind } from './TableDialogs'
-import { IconSparkle } from './icons'
+import { UniAiMark } from '@genoffice/ui'
 import { cap } from '../capabilities'
 import { IconCellAlign } from './table-icons'
 import { spellcheckEnabled } from '../spellcheck-pref'
@@ -480,7 +480,7 @@ export function EditorContextMenu({
         <span className="ctx-label">{label}</span>
         {opts.ai && (
           <span className="copilot-badge copilot-badge-menu">
-            <IconSparkle size={10} />
+            <UniAiMark size={16} />
           </span>
         )}
         {/* shown, but not part of the name: aria-keyshortcuts carries it */}

@@ -284,7 +284,7 @@ export const ko = {
   uhDriveSubtitleAccount: '이 계정에서 추가한 파일 · 항상 이 계정으로 열립니다',
   uhDriveSubtitleBroken: '연결이 만료됨 · 이 파일들을 열려면 다시 연결하세요',
   uhDriveFootnote:
-    '각 파일은 선택한 Google Drive 계정에 지정됩니다. 파일을 열거나 UNI가 읽을 때 모두 해당 계정을 사용합니다. 링크를 해제해도 Google Drive의 원본 파일은 그대로 유지됩니다.',
+    '각 파일은 선택한 Google Drive 계정에 지정됩니다. 파일을 열거나 Mind가 읽을 때 모두 해당 계정을 사용합니다. 링크를 해제해도 Google Drive의 원본 파일은 그대로 유지됩니다.',
   uhDriveAddFromDrive: 'Google Drive에서 추가',
   uhDriveAddFromAccount: '{email}에서 추가',
   uhDriveManageConnections: '연결 관리',
@@ -328,7 +328,7 @@ export const ko = {
   uhDriveViewerEmailMissing: '아직 계정을 알 수 없음',
   uhDriveViewerUnknownTitle: 'UniWork가 아직 이 파일을 읽을 수 없음',
   uhDriveViewerUnknownBody:
-    '이 파일은 {name}님이 본인의 Google Drive에서 링크했습니다. UNI는 본인의 Google Drive 계정으로 파일을 읽으므로 한 번 허용해야 합니다.',
+    '이 파일은 {name}님이 본인의 Google Drive에서 링크했습니다. Mind는 본인의 Google Drive 계정으로 파일을 읽으므로 한 번 허용해야 합니다.',
   uhDriveViewerUnknownHint:
     'Google에서 권한이 없다고 표시되면 소유자에게 Google Drive에서 파일을 공유해 달라고 요청하세요. UniWork는 대신 공유하지 않습니다.',
   uhDriveViewerLost: '{email} 계정은 더 이상 이 파일에 접근할 수 없습니다.',
@@ -354,7 +354,7 @@ export const ko = {
   uhDriveActTasksCreated: '문서에서 작업을 만듦',
   uhDriveActOther: '파일을 업데이트함',
   uhDriveCreateTasks: '문서에서 작업 만들기',
-  uhDriveAskUni: 'UNI에게 묻기',
+  uhDriveAskUni: 'Mind에게 묻기',
   uhDriveUnlink: '링크 해제',
   uhDriveRebind: '다른 계정으로 다시 링크',
   uhDriveRecreateWarning:
@@ -362,7 +362,7 @@ export const ko = {
   uhDriveRecreateWarningShort:
     '이 문서로 이미 작업을 만들었습니다(현재 {count}개). 더 만들면 중복될 수 있습니다.',
   uhDriveRecreateView: '만든 작업 보기',
-  uhDriveRecreateContinue: '그래도 UNI에게 보내기',
+  uhDriveRecreateContinue: '그래도 Mind에게 보내기',
   uhDriveUnlinkConfirmTitle: '작업 {count}개에서 링크를 해제할까요?',
   uhDriveUnlinkConfirmTitleOne: '작업 {count}개에서 링크를 해제할까요?',
   uhDriveUnlinkConfirmTitleNone: '이 파일의 링크를 해제할까요?',

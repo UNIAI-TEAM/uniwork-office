@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const ru = {
   ...ribbonCommonRu,
-  ribbonAiCreditNote: 'Использует ИИ и расходует кредиты',
+  ribbonAiCreditNote: 'Использует Mind и расходует кредиты',
   ribbonAiRewriteConfirm:
-    'Это действие вызывает ИИ: расходуются кредиты, и всё содержимое может быть переписано. Продолжить? (Вопрос больше не появится.)',
+    'Это действие вызывает Mind: расходуются кредиты, и всё содержимое может быть переписано. Продолжить? (Вопрос больше не появится.)',
   ribbonTabHome: 'Главная',
   ribbonTabDraw: 'Рисование',
   ribbonTabLayout: 'Макет',
@@ -62,7 +62,7 @@ export const ru = {
   ribbonOpen: 'Открыть…',
   ribbonSave: 'Сохранить',
   ribbonSaveAs: 'Сохранить как…',
-  ribbonNameWithAi: 'Назвать с помощью ИИ…',
+  ribbonNameWithAi: 'Назвать с помощью Mind…',
   ribbonConvert: 'Преобразовать',
   ribbonConvertTip: 'Преобразовать в PDF, HTML, Markdown или изображения',
   ribbonConvertPdf: 'Преобразовать в PDF…',
@@ -188,7 +188,7 @@ export const ru = {
   ribbonReplaceTip: 'Найти и заменить текст',
   ribbonSelectAll: 'Выделить все',
   ribbonSelectAllTip: 'Выделить весь документ',
-  ribbonAiAssistantTip: 'Открыть помощника ИИ',
+  ribbonAiAssistantTip: 'Открыть Mind',
   ribbonRemoveTableStyleTip: 'Удалить стиль таблицы',
   ribbonNoStyle: 'Без стиля',
   ribbonApplyTableStyleTip: 'Применить стиль таблицы {name}',
@@ -600,7 +600,7 @@ export const ru = {
   ribbonSourceSiteName: 'Название сайта',
   ribbonSourcePublisher: 'Издательство',
   ribbonEditorBtn: 'Корректор',
-  ribbonEditorTip: 'ИИ проверит орфографию, грамматику и пунктуацию',
+  ribbonEditorTip: 'Mind проверит орфографию, грамматику и пунктуацию',
   ribbonEditorPrompt:
     'Вычитайте весь документ: исправьте опечатки, пунктуацию и грамматические ошибки, сохранив исходный смысл и структуру абзацев.',
   ribbonGroupProofing: 'Правописание',
@@ -608,7 +608,7 @@ export const ru = {
   ribbonSpellcheckTip:
     'Проверять орфографию при вводе — подчёркивает красным слова с возможными ошибками',
   ribbonTranslate: 'Перевод',
-  ribbonTranslateTip: 'ИИ переведёт документ',
+  ribbonTranslateTip: 'Mind переведёт документ',
   ribbonTranslatePrompt:
     'Переведите весь документ на {lang}, сохранив структуру абзацев и уровни заголовков.',
   ribbonTranslateSelectionPrompt:
@@ -654,14 +654,14 @@ export const ru = {
   ribbonPrevCommentTip: 'Перейти к предыдущему примечанию',
   ribbonNextComment: 'Далее',
   ribbonNextCommentTip: 'Перейти к следующему примечанию',
-  ribbonAiComments: 'ИИ: примечания',
-  ribbonAiRevisions: 'ИИ: сводка исправлений',
+  ribbonAiComments: 'Mind: примечания',
+  ribbonAiRevisions: 'Mind: сводка исправлений',
   ribbonAiRevisionsTip:
-    'ИИ читает нерассмотренные исправления ({count}), резюмирует их по разделам и отмечает риски',
+    'Mind читает нерассмотренные исправления ({count}), резюмирует их по разделам и отмечает риски',
   ribbonAiRevisionsPrompt:
     'Составьте сводку всех нерассмотренных исправлений в документе: сначала общая статистика (число вставок/удалений, авторы, диапазон дат), затем изменения по разделам (с указанием индексов блоков), в конце — список рисков (удалённые обязательства или оговорки, изменённые числа/даты/суммы). Только сводка — не изменяйте документ и не принимайте/отклоняйте исправления.',
   ribbonAiCommentsTip:
-    'ИИ обрабатывает нерешённые примечания ({count}): правка, ответ, отметка «решено»',
+    'Mind обрабатывает нерешённые примечания ({count}): правка, ответ, отметка «решено»',
   ribbonAiCommentsPrompt:
     'Обработайте все нерешённые примечания в документе: для каждого внесите запрошенную правку, ответьте с описанием изменения и отметьте его решённым; если примечание — вопрос или неоднозначно, только ответьте, не меняя документ.',
   ribbonShowCommentsTip: 'Показать примечания ({count})',
@@ -1003,8 +1003,8 @@ export const ru = {
   ribbonTcColorPalePink: 'Бледно-розовый',
   ribbonTcColorLightYellow: 'Светло-желтый',
   ribbonTcColorLightOrange: 'Светло-оранжевый',
-  ribbonAiPanel: 'Панель ИИ',
-  ribbonAiPanelTip: 'Показать/скрыть панель ИИ',
+  ribbonAiPanel: 'Панель Mind',
+  ribbonAiPanelTip: 'Показать/скрыть панель Mind',
   ribbonDocDefault: 'По умолчанию…',
   ribbonRenameTitle: 'Переименовать',
   ribbonStyleOrganizer: 'Организатор…',

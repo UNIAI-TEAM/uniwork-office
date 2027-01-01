@@ -72,7 +72,7 @@ export const hu = {
   collabDiscardBody: 'Az eddig beírt szöveg elvész.',
   collabDiscard: 'Elvetés',
   collabKeepWriting: 'Írás folytatása',
-  collabAiDraftLabel: 'A piszkozatot a UniWork AI javasolta. Küldés előtt nézze át.',
+  collabAiDraftLabel: 'A piszkozatot a Mind javasolta. Küldés előtt nézze át.',
   collabInFileSection: 'A fájlban tárolt megjegyzések',
   collabInFileHint:
     'Ezek a megjegyzések a fájlban vannak, és itt csak olvashatók. Nem szerkesztheti őket, és nem válaszolhat rájuk.',

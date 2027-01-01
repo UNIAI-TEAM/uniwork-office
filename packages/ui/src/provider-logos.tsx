@@ -127,7 +127,7 @@ export function ProviderLogo({
   slug,
 }: {
   className?: string
-  slug?: string
+  slug?: string | undefined
 }) {
   if (slug === undefined) {
     return (
