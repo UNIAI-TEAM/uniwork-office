@@ -9,7 +9,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { formatHint, type ShortcutPlatform, type ShortcutSurface } from '@genoffice/shortcuts'
 import { useRibbonCollapse, type RibbonCollapse } from '@genoffice/ui'
-import { navKeyAction } from '../src/renderer/keyNav'
+import { boxNudge, navKeyAction } from '../src/renderer/keyNav'
 import {
   isCancelKey,
   isConfirmKey,
@@ -624,6 +624,19 @@ describe('plain keys: Enter, Esc, navigation', () => {
     expect(navKeyAction(keydown({ key: 'ArrowRight', shiftKey: true }), false)).toBeNull()
     expect(navKeyAction(keydown({ key: ' ', isComposing: true }), false)).toBeNull()
     expect(navKeyAction(keydown({ key: 'PageDown', keyCode: 229 }), false)).toBeNull()
+  })
+})
+
+describe('arrow nudges of a picked text box', () => {
+  it('move it, ten times as far with Shift', () => {
+    expect(boxNudge(keydown({ key: 'ArrowLeft' }), 1)).toEqual([-1, 0])
+    expect(boxNudge(keydown({ key: 'ArrowDown', shiftKey: true }), 1)).toEqual([0, 10])
+    expect(boxNudge(keydown({ key: 'ArrowUp', ctrlKey: true }), 1)).toBeNull()
+  })
+
+  it('leave it alone while an IME composes', () => {
+    expect(boxNudge(keydown({ key: 'ArrowLeft', isComposing: true }), 1)).toBeNull()
+    expect(boxNudge(keydown({ key: 'ArrowRight', keyCode: 229 }), 1)).toBeNull()
   })
 })
 
