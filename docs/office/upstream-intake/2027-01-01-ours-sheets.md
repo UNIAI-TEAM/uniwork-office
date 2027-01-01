@@ -59,7 +59,9 @@ held a change of our own in it. `theirs` means the file is now GenOffice's, `bot
 - `apps/sheets/src/renderer/shape-draw.ts` — both: ours kept ("fix(sheets): anchor drawings to the visible grid across hidden cells").
 - `apps/sheets/src/renderer/sheet-protection.ts` — both: ours kept ("fix(sheets): edit Excel tables the way Excel does, and save the result").
 - `apps/sheets/src/renderer/sheet-split.ts` — both: ours kept ("fix(sheets): let the wheel scroll the sheet in a direction a split does not divide").
-- `apps/sheets/src/renderer/styles.css` — both: all our rules and tokens; upstream format-pane rules appended.
+- `apps/sheets/src/renderer/styles.css` — both: all our rules and tokens; upstream format-pane rules appended, and its rules for the number-as-text card, page-break handles, chart error lines, panel glyphs and the top-right toast. Our old floating `.chart-format-pane` rules are gone, as upstream's are: the pane docks beside the grid.
+- `apps/sheets/src/renderer/dialogs-insert.css` — ours added: in a short window the function arguments dialog scrolls its description, so the argument rows stay in view.
+- `packages/ui/src/dialog.css` — ours added: a dialog body never scrolls sideways.
 - `apps/sheets/src/renderer/table-design.ts` — both: ours kept ("fix(sheets): give a copied sheet the table changes made before the copy").
 - `apps/sheets/src/renderer/threaded-comment-marker.ts` — both: ours kept ("fix(sheets): server comments adopt the frame seam, fit under the frame bar and keep labels honest (G8-13)").
 - `apps/sheets/src/renderer/threaded-comments.ts` — both: ours kept ("feat(sheets): server-mode comment panel per cell/range (G8-13)").
@@ -84,6 +86,11 @@ held a change of our own in it. `theirs` means the file is now GenOffice's, `bot
 - `apps/sheets/native/xlsx-engine/src/xlsx_package.rs` — theirs: engine: Preserve BIFF cell styles and inherited ODS range sheets on import
 
 - Not ported, open: the engine half of large-workbook streaming (genoffice `8f3030834`, older than these snapshots; `2026-12-02-delta.md` asks for its own round). The app half came with the finished editor and stays inactive: main asks for a progressive open, our engine ignores the flag, so no sheet is ever `progressive` and workbooks open as they do on `develop`. A trial apply on 02/01 left 21 conflicts in five engine files, where upstream's index scheduler meets our pass-based web index. `tests/progressive-index-renderer.test.ts` is skipped until then.
+
+## GenOffice faults seen while trying it, written down and not fixed
+
+- On Windows a write the engine is refused (`Access is denied. (os error 5)`) is shown raw, without the Save As advice of S01: `isWriteRefused` (`packages/ui/src/file-error.ts`) knows only the error numbers of Unix (1, 13, 30). The file and the edit are both kept, and Save As works by hand.
+- The number-as-text card stays up after the pointer leaves the grid for the ribbon, until the pointer passes over another cell.
 
 ## Shared packages
 
