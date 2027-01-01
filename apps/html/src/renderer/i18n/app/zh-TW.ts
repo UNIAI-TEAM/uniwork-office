@@ -189,4 +189,6 @@ export const zhTW = {
   presentNewTab: '新分頁',
   aiNotEnabled: '你的工作區尚未開啟 Mind',
   viewOnly: '僅檢視',
+  base64Badge: '[Base64 資料 · {size}]',
+  base64Tooltip: 'Base64 資料（約 {size}）',
 } satisfies Record<keyof typeof zh, string>

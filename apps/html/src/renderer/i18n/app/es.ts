@@ -196,4 +196,6 @@ export const es = {
   presentNewTab: 'Nueva pestaña',
   aiNotEnabled: 'Mind no está activado en tu espacio de trabajo',
   viewOnly: 'Solo lectura',
+  base64Badge: '[datos Base64 · {size}]',
+  base64Tooltip: 'Datos Base64 (aprox. {size})',
 } satisfies Record<keyof typeof zh, string>

@@ -195,4 +195,6 @@ export const hu = {
   presentNewTab: 'Új lap',
   aiNotEnabled: 'A Mind nincs bekapcsolva ebben a munkaterületben',
   viewOnly: 'Csak megtekintés',
+  base64Badge: '[Base64 adat · {size}]',
+  base64Tooltip: 'Base64 adat (kb. {size})',
 } satisfies Record<keyof typeof zh, string>

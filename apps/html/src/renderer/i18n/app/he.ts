@@ -191,4 +191,6 @@ export const he = {
   presentNewTab: 'כרטיסייה חדשה',
   aiNotEnabled: 'Mind אינו מופעל במרחב העבודה שלך',
   viewOnly: 'צפייה בלבד',
+  base64Badge: '[נתוני Base64 · {size}]',
+  base64Tooltip: 'נתוני Base64 (כ-{size})',
 } satisfies Record<keyof typeof zh, string>

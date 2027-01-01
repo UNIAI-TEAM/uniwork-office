@@ -197,4 +197,6 @@ export const nl = {
   presentNewTab: 'Nieuw tabblad',
   aiNotEnabled: 'Mind is niet ingeschakeld voor je werkruimte',
   viewOnly: 'Alleen-lezen',
+  base64Badge: '[Base64-gegevens · {size}]',
+  base64Tooltip: 'Base64-gegevens (ca. {size})',
 } satisfies Record<keyof typeof zh, string>

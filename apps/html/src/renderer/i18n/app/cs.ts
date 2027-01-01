@@ -193,4 +193,6 @@ export const cs = {
   findTip: 'Najít a nahradit (⌘F)',
   aiNotEnabled: 'Mind není pro váš pracovní prostor zapnut',
   viewOnly: 'Pouze pro čtení',
+  base64Badge: '[Base64 data · {size}]',
+  base64Tooltip: 'Data Base64 (cca {size})',
 } satisfies Record<keyof typeof zh, string>

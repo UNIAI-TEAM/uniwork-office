@@ -196,4 +196,6 @@ export const fr = {
   presentNewTab: 'Nouvel onglet',
   aiNotEnabled: 'Mind n’est pas activé pour votre espace de travail',
   viewOnly: 'Lecture seule',
+  base64Badge: '[données Base64 · {size}]',
+  base64Tooltip: 'Données Base64 (env. {size})',
 } satisfies Record<keyof typeof zh, string>
