@@ -143,9 +143,6 @@ async function openAttachments(attached: string[] = []) {
     [...host.querySelectorAll('.pdf-attachment')].find(
       (li) => li.querySelector('.pdf-attachment-name')?.textContent === name,
     )
-  /** The remove / keep button of a row */
-  const toggle = (name: string) =>
-    [...row(name)!.querySelectorAll('button')].at(-1) as HTMLButtonElement
   let saves = 0
   const startSave = async () => {
     await act(async () => {
