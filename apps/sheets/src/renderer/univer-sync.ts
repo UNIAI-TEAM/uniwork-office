@@ -1021,13 +1021,17 @@ export async function revealCellBelowFreeze(
   // compensation folds into one running aim; the scroll and its viewport
   // update settle asynchronously, hence the waits between measurements.
   const generation = ++revealGeneration
+  const runtime = wrapMeasureGate.runtime
+  // asked after every wait: no newer reveal, and the user went to no other sheet or workbook
+  const current = (): boolean =>
+    generation === revealGeneration && wrapMeasureGate.runtime === runtime && isStillShown(sheet)
   if (isRtlFacadeSheet(sheet)) {
     // On an RTL sheet scrollToCell parks the target at the viewport's
     // visually-left (max-column) edge — a full jump, not a reveal. Univer's
     // own minimal reveal (rtl-grid-mirror) has usually just made the target
     // visible; once that scroll has rendered, keep its position.
     await new Promise((resolve) => setTimeout(resolve, 60))
-    if (generation !== revealGeneration) return
+    if (!current()) return
     let visible: IRange | null
     try {
       visible = sheet.getVisibleRange()
@@ -1067,12 +1071,10 @@ export async function revealCellBelowFreeze(
   let scrollColumn = column
   let lastStartRow = -1
   let lastStartColumn = -1
-  const current = (): boolean => generation === revealGeneration
   if (!(await scrollToCellWhenRendered(sheet, scrollRow, scrollColumn, current))) return
   for (let attempt = 0; attempt < 4; attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 60))
-    // superseded by a newer reveal, or the user went to another sheet
-    if (generation !== revealGeneration || !isStillShown(sheet)) return
+    if (!current()) return
     let visible: IRange | null
     try {
       visible = sheet.getVisibleRange()

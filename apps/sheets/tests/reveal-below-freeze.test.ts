@@ -168,6 +168,28 @@ describe('revealCellBelowFreeze before the first render', () => {
     expect(sheet.calls).toEqual([])
   })
 
+  it('does not scroll another sheet after the wait of a right-to-left one', async () => {
+    let active = 'a'
+    wrapMeasureGate.ready = true
+    wrapMeasureGate.runtime = {
+      univerAPI: {
+        getActiveWorkbook: () => ({ getActiveSheet: () => ({ getSheetId: () => active }) }),
+      },
+    } as never
+    const sheet = {
+      ...openingSheet(),
+      getSheetId: () => 'a',
+      getSheet: () => ({ getConfig: () => ({ rightToLeft: 1 }) }),
+    }
+    const jump = revealCellBelowFreeze(sheet, 10, 0)
+    active = 'b'
+    await jump
+    expect(sheet.calls).toEqual([])
+    active = 'a'
+    await revealCellBelowFreeze(sheet, 10, 0)
+    expect(sheet.calls).toEqual([[9, 0]])
+  })
+
   it('gives up quietly on a grid that was taken down', async () => {
     wrapMeasureGate.ready = true
     const scrollToCell = vi.fn(() => {
