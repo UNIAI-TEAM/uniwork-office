@@ -78,6 +78,7 @@ import {
   recoveryEpochKey,
   viewHasFile,
   observeStandaloneUserFiles,
+  rememberUserFiles,
 } from '@genoffice/electron-utils'
 import { paintThemeSurfaceWhileLoading } from '@genoffice/electron-utils/view-background'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
@@ -119,6 +120,25 @@ import type {
 import { buildPrintDocumentHtml, printPageSizeIn } from '../shared/print-html'
 import { slidesMenuAccelerator, type SlidesMenuShortcut } from '../shared/slides-shortcuts'
 import { tm } from './i18n-main'
+import { isMenuStringKey, tMenu } from './i18n/strings-menu'
+import {
+  applyMenuChecks,
+  applyMenuEnabled,
+  clickedByAccelerator,
+  isMenuItemDisabled,
+  menuItemId,
+  restoreMenuCheck,
+} from './menu-checks'
+import {
+  COMMANDS,
+  acceleratorFor,
+  toCommandMenuState,
+  type CommandDef,
+  type CommandId,
+  type CommandMenuState,
+} from '../shared/commands'
+import { MENU_LAYOUT, type MenuNode, type MenuSlot, type MenuTop } from '../shared/menu-layout'
+import { registerDesktopFeatureIpc } from './desktop-features'
 import {
   attachedIds,
   editorAttachedIds,
@@ -1237,6 +1257,19 @@ export function registerSlidesIpc(): void {
     )
   }
 
+  registerDesktopFeatureIpc({
+    draftsDir: getDraftsDir,
+    recoveryPathFor: autosavePathFor,
+    mayReplace: (wc) => requestSlidesClose(wc, hostWindowFor(wc)),
+    dropUntitledRecovery,
+    adoptEmbeddedFonts,
+    fileMoved: async (session, from, to) => {
+      autosaveBackoff.delete(from)
+      await replaceSlidesRecentFile(from, to)
+      syncAttachedPaths(session, to)
+    },
+  })
+
   ipcMain.handle('slides:open', async (e, fitWidthPx: number) => {
     const parent = dialogParent()
     const options = {
@@ -2118,12 +2151,43 @@ export function setSlidesCloseTabHook(fn: (() => void) | null): void {
   closeActiveTabHook = fn
 }
 
+/** the toggles each tab last reported; a build reads the active tab's, a report from it patches the live menu */
+const commandStateByWc = new Map<number, CommandMenuState>()
+
+function menuTarget(): WebContents | undefined {
+  return windowRefs.activeWebContents ?? BrowserWindow.getFocusedWindow()?.webContents
+}
+
+const TOGGLE_COMMANDS = (Object.keys(COMMANDS) as CommandId[]).filter(
+  (id) => (COMMANDS[id] as CommandDef).toggle,
+)
+
+ipcMain.on('slides:command-state', (event, value: unknown) => {
+  const id = event.sender.id
+  if (!commandStateByWc.has(id)) event.sender.once('destroyed', () => commandStateByWc.delete(id))
+  const next = toCommandMenuState(value)
+  commandStateByWc.set(id, next)
+  if (id !== menuTarget()?.id) return
+  const menu = Menu.getApplicationMenu()
+  if (!menu) return
+  applyMenuChecks(menu, TOGGLE_COMMANDS, next)
+  applyMenuEnabled(menu.items, next)
+})
+
+/** commands whose chord comes from the shortcuts table rather than the command itself */
+const TABLE_SHORTCUTS: Partial<Record<CommandId, SlidesMenuShortcut>> = {
+  open: 'open',
+  save: 'save',
+  'save-as': 'saveAs',
+  print: 'print',
+  undo: 'undo',
+  redo: 'redo',
+}
+
 export function buildSlidesMenu(): Menu {
-  const send = (cmd: string) =>
-    (windowRefs.activeWebContents ?? BrowserWindow.getFocusedWindow()?.webContents)?.send(
-      'slides:menu',
-      cmd,
-    )
+  // viaKey: the item's chord rather than a click on it, where the renderer treats the two apart
+  const send = (cmd: CommandId, payload?: string, viaKey?: boolean) =>
+    menuTarget()?.send('slides:menu', cmd, payload, viaKey)
   const isMac = process.platform === 'darwin'
   const acc = (item: SlidesMenuShortcut) => slidesMenuAccelerator(item, isMac ? 'mac' : 'win')
   const labels = appMenuLabels(getUiLang())
@@ -2131,83 +2195,128 @@ export function buildSlidesMenu(): Menu {
     appLabel: app.name,
     extra: [settingsMenuItem(labels)],
   })
+  const hostLabels: Record<string, string> = {
+    menuWindow: labels.window,
+    menuSelectAll: labels.selectAll,
+  }
+  const text = (key: string): string =>
+    hostLabels[key] ?? (isMenuStringKey(key) ? tMenu(key) : tm(key as Parameters<typeof tm>[0]))
+  const reported = (): CommandMenuState | undefined => {
+    const id = menuTarget()?.id
+    return id !== undefined ? commandStateByWc.get(id) : undefined
+  }
+  const checked = reported()?.checked
+  const commandItem = (
+    id: CommandId,
+    label: string,
+    payload?: string,
+  ): Electron.MenuItemConstructorOptions => {
+    const def: CommandDef = COMMANDS[id]
+    const fromTable = TABLE_SHORTCUTS[id]
+    const accelerator =
+      payload !== undefined ? undefined : fromTable ? acc(fromTable) : acceleratorFor(id, isMac)
+    return {
+      label,
+      ...(accelerator ? { accelerator } : {}),
+      id: menuItemId(id, payload),
+      enabled: !isMenuItemDisabled(reported(), id, payload),
+      ...(def.toggle ? { type: 'checkbox' as const, checked: !!checked?.includes(id) } : {}),
+      click: (item, _window, event) => {
+        if (def.toggle) restoreMenuCheck(item, id, reported())
+        send(id, payload, clickedByAccelerator(event))
+      },
+    }
+  }
+  const excluded = configuredExcludedFolders(app.getPath('userData'))
+  const recent = readSlidesRecentFiles()
+    .filter((p) => existsSync(p) && !isUnderExcludedFolder(p, excluded))
+    .slice(0, 10)
+  const slots: Record<MenuSlot, Electron.MenuItemConstructorOptions[]> = {
+    // in the shell the tab strip and Home make new decks
+    'new-presentation': closeActiveTabHook
+      ? []
+      : [
+          {
+            label: tMenu('menuNewPresentation'),
+            ...(isMac ? { accelerator: 'Cmd+N' } : {}),
+            click: () => createSlidesWindow(),
+          },
+        ],
+    'open-recent': [
+      {
+        label: tMenu('menuOpenRecent'),
+        submenu:
+          recent.length > 0
+            ? recent.map((p) => ({
+                label: basename(p),
+                toolTip: p,
+                // picked from the user's own recent list: the renderer may open it
+                click: () => {
+                  const wc = menuTarget()
+                  if (wc) rememberUserFiles(wc, [p])
+                  send('open-recent', p)
+                },
+              }))
+            : [{ label: tMenu('menuNoRecent'), enabled: false }],
+      },
+    ],
+    'open-new-window': [
+      {
+        // Detached second editor window on the same saved file: it attaches to
+        // the shared session (openAndBuild), so both windows co-edit live
+        label: tm('menuOpenNewWindow'),
+        click: () => {
+          const wc = menuTarget()
+          const path = wc ? sessions.get(wc.id)?.path : undefined
+          if (path) createSlidesWindow(path)
+        },
+      },
+    ],
+    'extra-file-items':
+      extraFileMenuItems.length > 0 ? [{ type: 'separator' }, ...extraFileMenuItems] : [],
+    close: [
+      closeActiveTabHook
+        ? {
+            // closes the tab on every platform (the hook only exists in tab mode)
+            label: tm('menuClose'),
+            accelerator: acc('close'),
+            click: () => closeActiveTabHook?.(),
+          }
+        : isMac
+          ? { role: 'close', label: tm('menuClose') }
+          : { role: 'quit', label: tm('menuQuit') },
+    ],
+    settings: [{ type: 'separator' }, settingsMenuItem(labels, undefined, { accelerator: isMac })],
+    // Developer Tools only in dev builds, like Docs and Sheets (UNI-2011 P0)
+    'dev-tools': app.isPackaged ? [] : [{ type: 'separator' }, toggleDevToolsItem(labels)],
+    // macOS keeps its own Minimize / Zoom / Bring All to Front; Windows has no Zoom or Front
+    'window-items': isMac
+      ? [{ role: 'minimize', label: labels.minimize }, { role: 'zoom' }, { role: 'front' }]
+      : [{ label: labels.minimize, click: (_item, win) => (win as BrowserWindow)?.minimize() }],
+  }
+  const build = (nodes: readonly MenuNode[]): Electron.MenuItemConstructorOptions[] =>
+    nodes.flatMap((node): Electron.MenuItemConstructorOptions[] => {
+      if (node === '---') return [{ type: 'separator' }]
+      if (typeof node === 'string')
+        return [commandItem(node, text((COMMANDS[node] as CommandDef).menuKey ?? node))]
+      if ('slot' in node) return slots[node.slot]
+      if ('submenu' in node) return [{ label: text(node.submenu), submenu: build(node.items) }]
+      if ('role' in node) return [{ role: node.role, label: text(node.label) }]
+      return [commandItem(node.cmd, text(node.label), node.payload)]
+    })
+  const tops: readonly MenuTop[] = MENU_LAYOUT
   const template: Electron.MenuItemConstructorOptions[] = [
     ...(appMenu ? [appMenu] : []),
-    {
-      label: tm('menuFile'),
-      submenu: [
-        { label: tm('menuOpen'), accelerator: acc('open'), click: () => send('open') },
-        {
-          // Detached second editor window on the same saved file: it attaches to
-          // the shared session (openAndBuild), so both windows co-edit live
-          label: tm('menuOpenNewWindow'),
-          click: () => {
-            const wc = windowRefs.activeWebContents ?? BrowserWindow.getFocusedWindow()?.webContents
-            const path = wc ? sessions.get(wc.id)?.path : undefined
-            if (path) createSlidesWindow(path)
-          },
-        },
-        ...(extraFileMenuItems.length > 0
-          ? [{ type: 'separator' as const }, ...extraFileMenuItems]
-          : []),
-        { type: 'separator' },
-        { label: tm('menuSave'), accelerator: acc('save'), click: () => send('save') },
-        { label: tm('menuSaveAs'), accelerator: acc('saveAs'), click: () => send('save-as') },
-        { type: 'separator' },
-        // The ribbon's File tab is Windows-only, so without these macOS had no way
-        // to export or print at all
-        { label: tm('menuExportPdf'), click: () => send('export-pdf') },
-        { label: tm('menuExportImages'), click: () => send('export-images') },
-        { label: tm('menuExportImagesJpg'), click: () => send('export-images-jpg') },
-        { label: tm('menuExportVideo'), click: () => send('export-video') },
-        { label: tm('menuPrint'), accelerator: acc('print'), click: () => send('print') },
-        { type: 'separator' },
-        closeActiveTabHook
-          ? {
-              // closes the tab on every platform (the hook only exists in tab mode)
-              label: tm('menuClose'),
-              accelerator: acc('close'),
-              click: () => closeActiveTabHook?.(),
-            }
-          : isMac
-            ? { role: 'close' as const, label: tm('menuClose') }
-            : { role: 'quit' as const, label: tm('menuQuit') },
-        { type: 'separator' },
-        settingsMenuItem(labels, undefined, { accelerator: isMac }),
-      ],
-    },
-    {
-      label: tm('menuEdit'),
-      submenu: [
-        // Undo/redo are sent to the renderer: text-editing state uses native execCommand, otherwise document history
-        { label: tm('menuUndo'), accelerator: acc('undo'), click: () => send('undo') },
-        // PowerPoint's Ctrl+Y / Cmd+Y; Shift+Ctrl+Z still redoes through the renderer handler
-        { label: tm('menuRedo'), accelerator: acc('redo'), click: () => send('redo') },
-        { type: 'separator' },
-        // Cut/copy/paste forward the same way: in text state the renderer calls back to the native clipboard; in canvas state the element clipboard is used
-        { label: tm('menuCut'), accelerator: 'CmdOrCtrl+X', click: () => send('cut') },
-        { label: tm('menuCopy'), accelerator: 'CmdOrCtrl+C', click: () => send('copy') },
-        { label: tm('menuPaste'), accelerator: 'CmdOrCtrl+V', click: () => send('paste') },
-        { role: 'selectAll', label: labels.selectAll },
-      ],
-    },
-    {
-      label: tm('menuView'),
-      submenu: [
-        { label: tm('menuZoomIn'), accelerator: 'CmdOrCtrl+=', click: () => send('zoom-in') },
-        { label: tm('menuZoomOut'), accelerator: 'CmdOrCtrl+-', click: () => send('zoom-out') },
-        {
-          label: tm('menuActualSize'),
-          accelerator: 'CmdOrCtrl+0',
-          click: () => send('zoom-reset'),
-        },
-        // Developer Tools only in dev builds, like Docs and Sheets (UNI-2011 P0)
-        ...(app.isPackaged ? [] : [{ type: 'separator' as const }, toggleDevToolsItem(labels)]),
-      ],
-    },
+    ...tops.map((top) => ({
+      label: text(top.label),
+      ...(top.role ? { role: top.role } : {}),
+      submenu: build(top.items),
+    })),
     helpMenuTemplate(labels),
   ]
-  return Menu.buildFromTemplate(template)
+  const menu = Menu.buildFromTemplate(template)
+  applyMenuEnabled(menu?.items ?? [], reported())
+  return menu
 }
 
 export function installSlidesMenu(): void {

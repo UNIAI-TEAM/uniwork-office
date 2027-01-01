@@ -132,7 +132,7 @@ const inkStrokeOp = (
   }
 }
 
-const inkPartOp = (
+export const inkPartOp = (
   session: Pick<Session, 'opened'>,
   slideIndex: number,
   fitWidthPx: number,

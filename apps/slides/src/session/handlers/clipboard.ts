@@ -26,13 +26,14 @@ import { markMetaDirty, pushHistory, restoreSnapshot, sessions, type Session } f
 import { journaledTxn, sessionTxn } from '../txn'
 
 // Several copied slides paste in order; 'picture' mode stacks every bitmap on the anchor slide.
-const performSlidePaste = (
+export const performSlidePaste = (
   session: Session,
   op: PasteSlideOp,
   before = session.opened.deck.slides.map((s) => s.path),
   restored: number[] = [],
+  /** Reuse Slides pastes slides of another deck, which never reach the clipboard */
+  clip = appClipboard.slide,
 ): PasteSlideResult | null => {
-  const clip = appClipboard.slide
   if (!clip) return null
   const picture = op.mode === 'picture'
   const { bundles, pngs } = clip
