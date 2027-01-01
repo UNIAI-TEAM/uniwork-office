@@ -7,6 +7,7 @@ import type {
 } from '../../../shared/zip-download-api'
 import type { DocListScreen } from '../doclist/columns'
 import type { DocumentsHomeDoc } from '../uniwork-home/documents-home-model'
+import { docExtension } from '../uniwork-docs-model'
 import { planZipDownload, type PlannedSkip, type ResultLine } from './zip-plan'
 
 /**
@@ -168,18 +169,36 @@ const blank = (
   ...partial,
 })
 
-/** One plain file through the bridge; false when its save dialog was cancelled */
+/** The names the save dialogs suggest: each with its extension, none twice in one run */
+function suggestedNames(docs: readonly DocumentsHomeDoc[]): string[] {
+  const used = new Set<string>()
+  return docs.map((doc) => {
+    const ext = docExtension(doc)
+    const suffix = ext ? `.${ext}` : ''
+    const stem =
+      suffix && doc.title.toLowerCase().endsWith(suffix.toLowerCase())
+        ? doc.title.slice(0, -suffix.length)
+        : doc.title
+    let name = `${stem}${suffix}`
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${stem} (${n})${suffix}`
+    used.add(name.toLowerCase())
+    return name
+  })
+}
+
+/** One plain file through the bridge, and how it ended */
 async function downloadOne(
   bridge: ZipDownloadBridge,
   workspaceId: string,
   doc: DocumentsHomeDoc,
+  suggestedName: string,
   skipped: PlannedSkip[],
   total: number,
-): Promise<boolean> {
+): Promise<'saved' | 'failed' | 'canceled'> {
   const res = await bridge
-    .downloadFile({ workspaceId, documentId: doc.id, suggestedName: doc.title })
+    .downloadFile({ workspaceId, documentId: doc.id, suggestedName })
     .catch(() => ({ ok: false, path: null, code: 'network' as const }))
-  if (!res.ok && res.code === 'dialog_canceled') return false
+  if (!res.ok && res.code === 'dialog_canceled') return 'canceled'
   const base = blank({
     id: `file-${++localId}`,
     kind: 'file',
@@ -205,21 +224,22 @@ async function downloadOne(
         },
   )
   emit()
-  return true
+  return res.ok ? 'saved' : 'failed'
 }
 
 /**
  * One bulk Download of the selected rows: plan it, then plain files or one zip job through
  * the bridge (which opens the save dialog first). Resolves true when something came of the
  * press (a run, a result or an error to show), false for a cancelled dialog, an absent bridge,
- * a busy store or a selection with nothing to download.
+ * a busy store or a selection with nothing to download. One-by-one downloads cancelled part way
+ * resolve the ids of the files saved before, which alone are done with.
  */
 export async function runZipDownload(input: {
   bridge: ZipDownloadBridge | null
   workspaceId: string
   screen: DocListScreen
   docs: readonly DocumentsHomeDoc[]
-}): Promise<boolean> {
+}): Promise<boolean | string[]> {
   const { bridge, workspaceId, screen, docs } = input
   if (!bridge || isZipDownloadBusy()) return false
   const plan = planZipDownload({ docs, workspaceId, screen })
@@ -244,19 +264,24 @@ export async function runZipDownload(input: {
   emit()
   try {
     if (plan.mode === 'file') {
-      return await downloadOne(bridge, workspaceId, plan.doc, plan.skipped, docs.length)
+      const [name] = suggestedNames([plan.doc])
+      const end = await downloadOne(bridge, workspaceId, plan.doc, name!, plan.skipped, docs.length)
+      return end !== 'canceled'
     }
     if (plan.mode === 'each') {
-      let saved = false
+      const names = suggestedNames(plan.docs)
+      const saved: string[] = []
       for (const [index, doc] of plan.docs.entries()) {
         // the rows left out are told once, with the first file
         const skipped = index === 0 ? plan.skipped : []
         const from = doc.workspaceId || workspaceId
+        const total = 1 + skipped.length
+        const end = await downloadOne(bridge, from, doc, names[index]!, skipped, total)
         // a cancelled save dialog ends the run of downloads
-        if (!(await downloadOne(bridge, from, doc, skipped, 1 + skipped.length))) break
-        saved = true
+        if (end === 'canceled') return index === 0 ? false : saved
+        if (end === 'saved') saved.push(doc.id)
       }
-      return saved
+      return true
     }
 
     const res = await bridge

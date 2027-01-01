@@ -144,6 +144,7 @@ import {
   visibleDocumentsHomeNavEntries,
   type DocumentsHomeApiAdapter,
   type DocumentsHomeDoc,
+  seatRecentDoc,
   type DocumentsHomeSubViewId,
   type DocumentsHomeTableRow,
   type UpdatedByOption,
@@ -2191,8 +2192,10 @@ export function DocumentsHome({
         workspaceId: (selectedDocs.length === 1 && selectedDocs[0]!.workspaceId) || workspaceId,
         screen,
         docs: selectedDocs,
-      }).then((started) => {
-        if (started) setSelected(new Set())
+      }).then((done) => {
+        if (done === true) setSelected(new Set())
+        // a run cancelled part way: what was not saved stays selected
+        else if (done) setSelected((prev) => new Set([...prev].filter((id) => !done.includes(id))))
       })
     } else if (action === 'share') {
       // a snapshot: the selection is cleared when the run settles, the result list still names the rows
@@ -2748,7 +2751,9 @@ export function DocumentsHome({
 
   const handleCopyLink = async (doc: DocumentsHomeDoc) => {
     // a row of a workspace one is not in has no address there: this workspace's opens it (web)
-    const at = doc.noSeat ? workspaceId : doc.workspaceId || workspaceId
+    // and one joined since the shell read its list has no slugs here yet
+    const own = !doc.noSeat && workspaces.some((ws) => ws.id === doc.workspaceId)
+    const at = own ? doc.workspaceId : workspaceId
     const copied = await copyDocLink(workspaces, at, doc.id)
     const message = t(copied ? 'dlLinkCopied' : 'dlLinkCopyFailed')
     if (copied) announce(message)
@@ -2870,10 +2875,7 @@ export function DocumentsHome({
           : undefined
       // Recent says it all: a row of another workspace, and of one the person is not in
       // (shared-with-me keeps its commands)
-      const elsewhere = subView === 'recent' && inOtherWorkspace(doc, workspaceId)
-      const noSeat =
-        elsewhere && workspaces.length > 0 && !workspaces.some((ws) => ws.id === doc.workspaceId)
-      const seated = elsewhere ? { ...doc, elsewhere, ...(noSeat ? { noSeat } : {}) } : doc
+      const seated = subView === 'recent' ? seatRecentDoc(doc, workspaceId) : doc
       return at === undefined ? seated : { ...seated, favoritedAt: at }
     })
     // only the home and a folder draw cards; a collection screen lists its folders among the
@@ -2891,7 +2893,6 @@ export function DocumentsHome({
     return { folders: myFolderFirst(ordered), files: split.files }
   }, [
     page.items,
-    workspaces,
     query,
     screenScopedQuery,
     wireFilters,
@@ -3429,7 +3430,9 @@ export function DocumentsHome({
     !query &&
     !hasActiveFilters(filters) &&
     recentSegment === 'all'
-      ? continueDocsOf(page.status === 'error' ? [] : page.items)
+      ? continueDocsOf(page.status === 'error' ? [] : page.items).map((doc) =>
+          seatRecentDoc(doc, workspaceId),
+        )
       : []
 
   // as the web, the search stands at the right end of the filter row

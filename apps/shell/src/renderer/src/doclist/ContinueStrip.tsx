@@ -7,6 +7,7 @@ import { docExtension } from '../uniwork-docs-model'
 import { isFolderEntry } from '../uniwork-folders/uniwork-folders-model'
 import {
   fetchDocumentsHomePage,
+  seatRecentDoc,
   type DocumentsHomeApiAdapter,
   type DocumentsHomeDoc,
 } from '../uniwork-home/documents-home-model'
@@ -189,7 +190,8 @@ export function HomeContinue({
       filters: {},
     })
       .then(({ result }) => {
-        if (live) setDocs(result.ok ? continueDocsOf(result.value.items) : [])
+        const cards = result.ok ? continueDocsOf(result.value.items) : []
+        if (live) setDocs(cards.map((doc) => seatRecentDoc(doc, workspaceId)))
       })
       .catch(() => {
         if (live) setDocs([])

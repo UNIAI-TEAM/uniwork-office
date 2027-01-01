@@ -11,6 +11,8 @@ import type { UniworkResult, UniworkWorkspaceRef } from '../src/shared/home-api'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { bulkActionsFor, bulkRowsFor } from '../src/renderer/src/doclist/bulk'
 import { DocumentsHome } from '../src/renderer/src/uniwork-home/DocumentsHome'
+import { resetZipDownloadStore } from '../src/renderer/src/uniwork-zip-download/zip-download-store'
+import { fakeZipBridge } from './uniwork-zip-fake-bridge'
 import type { DocumentsHomeDoc } from '../src/renderer/src/uniwork-home/documents-home-model'
 import {
   onDocumentsIntentRoute,
@@ -266,6 +268,75 @@ describe('DocumentsHome: Recent across workspaces (UNI-3045)', () => {
     await click(row('r-folder').querySelector('.dh-doc-open'))
     stop()
     expect(asked).toContainEqual({ kind: 'folder', folderId: 'r-folder', workspaceId: 'ws-2' })
+  })
+
+  it("takes a seat from the answer of Recent, not from the shell's list", async () => {
+    // the shell's list is old: it still holds ws-2 (left since) and not ws-3 (joined since)
+    const left = doc({ id: 'r-left', workspaceId: 'ws-2' })
+    const joined = doc({ id: 'r-joined', workspaceId: 'ws-3', workspaceName: 'Khối Kho' })
+    api.uniworkListDocuments.mockImplementation(async () =>
+      ok({ documents: [left, joined], nextCursor: null }),
+    )
+    await mount()
+    const gone = await menuOf('r-left')
+    expect(labels(gone)).not.toContain('Tạo bản sao')
+    await click(gone.find((item) => item.textContent?.trim() === 'Sao chép link'))
+    expect(webUrl).toHaveBeenLastCalledWith(
+      expect.objectContaining({ wsSlug: 'company', id: 'r-left' }),
+    )
+    const held = await menuOf('r-joined')
+    expect(labels(held)).toContain('Tạo bản sao')
+    // no slug to build its own address with yet: this workspace's opens it
+    await click(held.find((item) => item.textContent?.trim() === 'Sao chép link'))
+    expect(webUrl).toHaveBeenLastCalledWith(
+      expect.objectContaining({ wsSlug: 'company', id: 'r-joined' }),
+    )
+  })
+
+  it.each(['recent', 'workspace'] as const)(
+    'marks the Continue cards of the %s screen as it marks the rows',
+    async (screen) => {
+      const folder = doc({
+        id: 'r-shared-folder',
+        title: 'Hồ sơ',
+        kind: 'folder',
+        format: null,
+        workspaceId: 'ws-9',
+        lastActivity: { kind: 'opened', at: iso(11) },
+      })
+      api.uniworkListDocuments.mockImplementation(async () =>
+        ok({ documents: [folder], nextCursor: null }),
+      )
+      const asked: DocumentsIntent[] = []
+      const stop = onDocumentsIntentRoute((intent) => asked.push(intent))
+      await mount(screen)
+      await click(card('r-shared-folder'))
+      stop()
+      // no seat there: never that workspace's folder view
+      expect(asked).toEqual([])
+    },
+  )
+
+  it('keeps what a cancelled save dialog left behind selected', async () => {
+    const bridge = fakeZipBridge()
+    const save = bridge.downloadFile.bind(bridge)
+    // the second dialog is cancelled
+    bridge.downloadFile = async (input) => {
+      const saved = await save(input)
+      return bridge.files.length === 2 ? { ok: false, path: null, code: 'dialog_canceled' } : saved
+    }
+    api.zipDownload = bridge as unknown as ReturnType<typeof vi.fn>
+    await mount()
+    const box = (id: string) => row(id).querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    for (const id of ['r-own', 'r-named', 'r-unnamed']) await click(box(id))
+    await click(host.querySelector('[data-bulk-action="download"]'))
+    expect(bridge.files.map((f) => f.documentId)).toEqual(['r-own', 'r-named'])
+    expect(['r-own', 'r-named', 'r-unnamed'].map((id) => box(id).checked)).toEqual([
+      false,
+      true,
+      true,
+    ])
+    resetZipDownloadStore()
   })
 
   it('offers the next page of a short one that has a cursor', async () => {
