@@ -495,6 +495,8 @@ export type ParaBorderSides = Partial<Record<'t' | 'b' | 'l' | 'r', ParaBorderLi
  * instead of clipping.
  */
 export interface ParaFrame {
+  /** Auto-height, unwrapped frame with explicit page coordinates (including zero). */
+  pagePositioned?: true
   /** frame width (w:w); text wraps inside it */
   wTwips: number
   /** frame height (w:h); omit for auto height */
@@ -1963,6 +1965,17 @@ export interface Block {
   revisionRecords?: TrackedChangeRecord[]
   /** data URL for inline display (type === 'image', or the packaged OLE preview on passthrough) */
   imageDataUrl?: string
+  /** further VML pictures sharing one paragraph (PDF-to-DOCX page-anchored table grids), display-only */
+  vmlExtraPictures?: Array<{
+    imageDataUrl: string
+    imageWidthPx: number
+    imageHeightPx: number
+    imageOffsetXEmu: number
+    imageOffsetYEmu: number
+    imageWrap: 'behind' | 'front'
+    imageRelH: 'page' | 'margin'
+    imageRelV: 'page' | 'margin'
+  }>
   /** OLE embed ProgID (o:OLEObject), e.g. "Excel.Sheet.12"; drives the friendly type caption */
   oleProgId?: string
   /** display size from wp:extent in CSS px (type === 'image') */

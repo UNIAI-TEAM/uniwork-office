@@ -7707,6 +7707,16 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   display: flow-root;
 }
 
+/* A VML grid and its trailing page break share an anchor. Give the break
+   a line of its own so the zero-height boxes precede the cut on both passes. */
+.doc-protected.doc-img-float:has(> .doc-field-pagebreak) {
+  min-height: 2px;
+}
+
+.doc-img-float > .doc-field-pagebreak {
+  visibility: hidden;
+}
+
 /* a banded picture may overhang the column (cover art at the paper edge): it
    keeps its wp:extent instead of the wrapper-width cap */
 .doc-img-float.img-wrap-band > .doc-img-wrap,
