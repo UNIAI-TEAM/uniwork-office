@@ -763,6 +763,47 @@ describe('mind turn', () => {
     await expect(h.turn.stop()).resolves.toBe(false)
   })
 
+  it.each<[string, (turn: MindTurn<number>) => unknown]>([
+    ['stopped', (turn) => turn.stop()],
+    ['moved', (turn) => turn.moved()],
+    ['let go', (turn) => turn.release()],
+    ['taken again', (turn) => turn.hold(9)],
+  ])('sends no lost start again once %s', async (name, leave) => {
+    const server = new FakeMindServer([edit()])
+    server.lose.start = 1
+    const h = harness(server)
+    h.turn.hold(1)
+    const run = h.turn.send('Đổi tên')
+    await vi.advanceTimersByTimeAsync(100)
+    const left = leave(h.turn)
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    await run
+
+    expect(server.starts).toHaveLength(1)
+    expect(h.ran).toEqual([])
+    expect(h.turn.running).toBe(false)
+    if (name === 'stopped') await expect(left).resolves.toBe(false)
+    // the lost start may have opened a turn nobody here can name
+    await expect(h.turn.stop()).resolves.toBe(false)
+  })
+
+  it('stops the turn it knows by its key when asking for it again is lost', async () => {
+    const lost = Array.from({ length: 9 }, () => ({ frames: [], then: 'lost' as const }))
+    const server = new FakeMindServer(lost)
+    const h = harness(server)
+    await askUntilGivenUp(h.turn, 'Đổi tên', 'q1')
+    server.lose.start = 1
+    const run = h.turn.send('Đổi tên', { requestKey: 'q1' })
+    await vi.advanceTimersByTimeAsync(100)
+    const heard = h.turn.stop()
+    await vi.advanceTimersByTimeAsync(5_000)
+    await run
+
+    expect(server.starts).toHaveLength(2)
+    expect(server.stops).toEqual(['T1'])
+    await expect(heard).resolves.toBe(true)
+  })
+
   it('reads the reason of a stopped answer over a stream that broke', async () => {
     const stopped = done(1, '', 'stopped')
     const server = new FakeMindServer([

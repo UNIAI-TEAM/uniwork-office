@@ -256,38 +256,51 @@ export class MindTurn<TSnapshot = unknown> {
     }
     const claim = this.claim
     const { signal } = run.abort
+    /** stopped, or the panel let go of the chat or took it again: nothing runs or opens here */
+    const left = (): boolean => signal.aborted || claim !== this.claim
     // Something else is asked: the turn left behind must be over first, or a
     // later replay of it would find the chat moved on under its edits.
-    const left = this.open
-    if (left && left.requestKey !== request.request_key) {
-      if (!(await this.stopOnServer(left.turnId))) throw new MindRouteError('connection_lost')
+    const behind = this.open
+    if (behind && behind.requestKey !== request.request_key) {
+      if (!(await this.stopOnServer(behind.turnId))) throw new MindRouteError('connection_lost')
       // nothing is asked yet: a stop, or the panel letting go, ends it here
-      if (signal.aborted || claim !== this.claim) {
+      if (left()) {
         run.stopHeard?.(true)
         this.cut(run)
         return
       }
     }
-    // Never cut short by a stop: a start whose answer was lost has a turn on
-    // the server, and only its id can stop it.
+    // A start on its way is never cut short: its answer names the turn to stop. One that got no
+    // answer is not sent again once left, as no route finds its turn without opening one.
     let lost = false
     const start = this.ledger.asking(request.request_key)
     run.start = start
     const started = await this.persist(
       () => routes.start(request),
-      undefined,
+      signal,
       () => (lost = true),
-    ).catch((err: unknown) => {
+      left,
+    ).catch(async (err: unknown) => {
+      if (!lost) {
+        this.ledger.refused(start)
+        throw err
+      }
+      // the turn this key opened before, when an earlier answer named it
+      const known = this.open?.requestKey === request.request_key ? this.open.turnId : undefined
+      if (known && left() && (await this.stopOnServer(known))) return null
       // a try that got no answer may have opened the turn, whatever the next one says
-      if (lost) this.unsure = true
-      else this.ledger.refused(start)
-      throw err
+      if (!known) this.unsure = true
+      throw err instanceof MindRouteError ? err : new MindRouteError('connection_lost')
     })
+    if (!started) {
+      run.stopHeard?.(true)
+      this.cut(run)
+      return
+    }
     this.unsure = false
     this.ledger.started(start, started.turn_id, started.segment, started.state)
-    // the panel let go of the chat, or took it again, while this was asked: nothing runs here
-    const gone = claim !== this.claim
-    if (!gone) {
+    const gone = left()
+    if (claim === this.claim) {
       // a turn asked again names the place it was opened for, which is gone if
       // this panel has taken the chat since
       if (started.epoch < request.place_epoch) {
@@ -297,7 +310,7 @@ export class MindTurn<TSnapshot = unknown> {
       this.stay(started.epoch)
     }
     this.open = { requestKey: request.request_key, turnId: started.turn_id }
-    if (signal.aborted || gone) {
+    if (gone) {
       const heard = await this.stopOnServer(started.turn_id)
       run.stopHeard?.(heard)
       this.cut(run)
@@ -476,6 +489,8 @@ export class MindTurn<TSnapshot = unknown> {
     send: () => Promise<T>,
     signal?: AbortSignal,
     unanswered?: () => void,
+    /** whether what is sent no longer matters, so that it is not sent again */
+    left?: () => boolean,
   ): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -486,7 +501,7 @@ export class MindTurn<TSnapshot = unknown> {
         const wait = RETRY_DELAYS_MS[attempt]
         if (wait === undefined) throw new MindRouteError('connection_lost')
         await delay(wait, signal)
-        if (signal?.aborted) throw err
+        if (signal?.aborted || left?.()) throw err
       }
     }
   }
