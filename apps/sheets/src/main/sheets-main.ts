@@ -88,6 +88,7 @@ import {
   registerRendererScheme,
   rendererUrl,
   observeStandaloneUserFiles,
+  isHiddenExport,
   setHiddenExport,
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
@@ -3508,10 +3509,12 @@ export function registerSheetsIpc(): void {
     // G5-03a: a locked document exports nothing (cancel shape = no UI)
     if (tabHoldsLockedDocument(entry)) return { canceled: true }
     const request = workbookExportPdfRequestSchema.parse(input)
+    // asked before the export: a hidden window is unmarked once its run ends
+    const hidden = isHiddenExport(event.sender.id)
     const result = await exportPdf(event, request)
     // a job sent in parts has its file once the last part is joined, not before
     const written = !request.part || request.part.index === request.part.count - 1
-    if (written && !result.canceled && result.path) openGeneratedFile(result.path)
+    if (!hidden && written && !result.canceled && result.path) openGeneratedFile(result.path)
     return result
   })
 
