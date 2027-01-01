@@ -68,6 +68,8 @@ const STEP_GONE =
   'This step no longer waits for an answer here, or the file may no longer be edited; this edit was not made.'
 const TOO_LATE =
   'The time the person gave this step ran out, so this edit was not made. Say which edits were made and which were not.'
+const EARLIER_FAILED =
+  'An earlier edit of the same approval failed, so this edit was not made. Say which edits were made and which were not.'
 const NOT_SHOWN =
   'The editor could not show what these edits would change, so nothing was changed. Read the file again.'
 
@@ -102,6 +104,7 @@ const REFUSALS = {
   unshown: NOT_SHOWN,
   gone: STEP_GONE,
   late: TOO_LATE,
+  failed: EARLIER_FAILED,
 }
 type Refusal = keyof typeof REFUSALS
 
@@ -109,7 +112,7 @@ type Refusal = keyof typeof REFUSALS
  * The one card of a step. Each edit it covers is made only while the card stands: the server still
  * waits for the step here, which is asked before every edit, and then, with nothing awaited before
  * the write, the place, the time and the file are as the card needs them (`fallen`). Once one is
- * not, no later edit of the card runs.
+ * not, or an edit failed, no later edit of the card runs.
  */
 interface Card {
   refusal: Refusal | undefined
@@ -160,6 +163,7 @@ export async function runCalls<TSnapshot>(
     if (!execution) return null
     // what this step changed itself does not make the card fall
     if (card && execution.mutated) card.revision = run.editor.revision!()
+    if (card && ready && execution.isError) card.refusal ??= 'failed'
     add(call, execution.output, execution.isError)
   }
   return fitResults(results)
@@ -334,14 +338,15 @@ async function runCall<TSnapshot>(
     )
   }
   const toolCall = ready.call
+  events?.onToolStart?.(toolCall)
+  const snapshot = effects.mutated ? undefined : editor.captureSnapshot?.()
+  // after the snapshot, which may take its time: the write is next
   if (card) {
     card.refusal = fallen(run, card)
     if (card.refusal) return refuse(REFUSALS[card.refusal])
   }
   const lines = effects.left.get(call.id)
   effects.left.delete(call.id)
-  events?.onToolStart?.(toolCall)
-  const snapshot = effects.mutated ? undefined : editor.captureSnapshot?.()
   effects.toolCutOff = true
   let execution: ToolExecution | undefined
   try {

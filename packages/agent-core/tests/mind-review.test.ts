@@ -24,7 +24,7 @@ function harness(
   withPreview = true,
   port: (file: { title: string }) => Partial<MindEditorPort> = () => ({}),
 ) {
-  const file = { title: 'Cũ', ran: [] as string[] }
+  const file = { title: 'Cũ', ran: [] as string[], fails: false }
   const editor = {
     skill: {
       id: 'test',
@@ -35,6 +35,7 @@ function harness(
       ],
       executeTool(call: AgentToolCall) {
         file.ran.push(call.name)
+        if (file.fails) throw new Error('no such place')
         if (call.name === 'set_title') file.title = String(call.input.title)
         return { output: 'ok', summary: call.name, mutated: call.name === 'set_title' }
       },
@@ -52,6 +53,8 @@ function harness(
   const reviews: MindReview[] = []
   const moved = vi.fn()
   const left = vi.fn()
+  const started = vi.fn()
+  const executed = vi.fn()
   let press = (_: boolean): void => {}
   const turn = new MindTurn({
     routes: server,
@@ -60,6 +63,8 @@ function harness(
     events: {
       onMoved: moved,
       onEditsLeft: left,
+      onToolStart: started,
+      onToolExecuted: executed,
       onReview(review) {
         reviews.push(review)
         return new Promise<boolean>((resolve) => (press = resolve))
@@ -78,6 +83,8 @@ function harness(
     file,
     moved,
     left,
+    started,
+    executed,
     reviews,
     results,
     ask,
@@ -319,6 +326,52 @@ describe('mind review', () => {
         expect.stringMatching(said),
       ])
     } else expect(h.moved).toHaveBeenCalled()
+  })
+
+  it('makes no edit whose time ran out while the undo point was taken', async () => {
+    const server = new FakeMindServer([step([edit('a', 'Mới')])], [answered])
+    const h = harness(server, true, () => ({
+      captureSnapshot: () => vi.setSystemTime(Date.now() + 30 * 60_000),
+    }))
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+    await h.press(true)
+
+    expect(h.file.ran).toEqual([])
+    expect(h.results()[0]).toMatch(/time/)
+    expect(h.left).toHaveBeenCalledOnce()
+    expect(h.executed).toHaveBeenCalledTimes(h.started.mock.calls.length)
+  })
+
+  it('lists an edit as not made when its undo point cannot be taken', async () => {
+    const server = new FakeMindServer([step([edit('a', 'Mới')])])
+    const h = harness(server, true, () => ({
+      captureSnapshot: () => {
+        throw new Error('no snapshot')
+      },
+    }))
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+    await h.press(true)
+
+    expect(h.file.ran).toEqual([])
+    expect(h.left).toHaveBeenCalledExactlyOnceWith([
+      { where: 'Tiêu đề', before: 'Cũ', after: 'Mới' },
+    ])
+  })
+
+  it('makes no later edit of the press once one failed', async () => {
+    const calls = [edit('a', 'Một'), edit('b', 'Hai')]
+    const server = new FakeMindServer([step(calls)], [answered])
+    const h = harness(server)
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+    h.file.fails = true
+    await h.press(true)
+
+    expect(h.file.ran).toEqual(['set_title'])
+    expect(h.results()[1]).toMatch(/^Error: An earlier edit/)
+    expect(h.left.mock.calls[0]![0]).toHaveLength(2)
   })
 
   it('makes no later edit once the panel let go of the chat', async () => {

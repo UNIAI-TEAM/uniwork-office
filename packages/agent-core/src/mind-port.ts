@@ -73,6 +73,8 @@ interface MindEditorPreview {
   /**
    * Names the file as it is at this moment: another value after every change of it, whoever made
    * it. It is read right before each write, and an edit whose card was made from another is not run.
+   * What the person types while `executeTool` is still changing the file cannot be told from that
+   * change, so an editor whose edits take time holds back typing until they are done.
    */
   revision(): string
 }
