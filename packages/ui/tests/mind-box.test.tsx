@@ -186,9 +186,9 @@ describe("the box's look is the web's", () => {
   it('every box over selected text is the shared box', () => {
     const boxes = [
       'packages/ui/src/SelectionAskPopover.tsx',
+      'packages/ui/src/AiAskBox.tsx',
       'apps/pdf/src/renderer/AiAskPopover.tsx',
       'apps/html/src/renderer/components/AiAskPopover.tsx',
-      'apps/slides/src/renderer/components/AiAskPopover.tsx',
       'apps/sheets/src/renderer/ai/AiSelectionAsk.tsx',
     ]
     for (const file of boxes) {

@@ -55,6 +55,7 @@ import {
   isHiddenExport,
   setHiddenExport,
 } from '@genoffice/electron-utils'
+import { paintThemeSurfaceWhileLoading } from '@genoffice/electron-utils/view-background'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
 import {
@@ -1829,6 +1830,7 @@ export function createHtmlPresentView(owner: WebContents, title: string): WebCon
       sandbox: true,
     },
   })
+  paintThemeSurfaceWhileLoading(view)
   bindPresentView(view.webContents, owner.id, title)
   return view
 }
@@ -1904,6 +1906,7 @@ export function createHtmlView(openPath?: string | null): WebContentsView {
       sandbox: true,
     },
   })
+  paintThemeSurfaceWhileLoading(view)
   grantAndTrack(view.webContents, openPath)
   void view.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'html'))
   return view

@@ -1,6 +1,6 @@
 import { closeHistory } from '@tiptap/pm/history'
 import { imageSizeOf } from '../editor/persistable-image'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
@@ -9,6 +9,10 @@ import {
   useDismissablePopover,
   wordArtSolidColor,
   type WordArtPreset,
+  InkPenBarrel,
+  InkPenMenuIcon,
+  InkPenProperties,
+  InkPenRule,
 } from '@genoffice/ui'
 import {
   buildLineParagraphXml,
@@ -31,7 +35,7 @@ import { insertPictureAtSelection } from '../editor/insert-picture'
 import { currentDocGeneration } from '../file-actions'
 import { isStraightLineKind } from '../editor/shape-svg'
 import { HIGHLIGHTER_ALPHA, isPenKind, type InkPenKind, type InkTool } from '../editor/ink'
-import { newInkPreset } from '../editor/ink-presets'
+import { defaultInkColor, newInkPreset } from '../editor/ink-presets'
 import { colorsFor, widthsFor, type InkPreset } from '@genoffice/ui/ink-presets'
 import { t, useI18n, type StringKey } from '../i18n/locale'
 import { cap } from '../capabilities'
@@ -1963,86 +1967,55 @@ export function DrawTab({
                   aria-label={kindLabel(preset.kind)}
                   onClick={() => pickSlot(preset)}
                 >
-                  <span className="ink-pen-glyph" style={{ color: `#${preset.color}` }}>
-                    <PenGlyph kind={preset.kind} size={28} />
-                  </span>
+                  {/* a tray pen, its writing end in the pen's ink */}
                   <span
-                    className="ink-pen-bar"
-                    style={{
-                      background: `#${preset.color}`,
-                      height: Math.max(
-                        2,
-                        Math.min(8, preset.width / (preset.kind === 'highlighter' ? 4 : 1)),
-                      ),
-                      opacity: preset.kind === 'highlighter' ? HIGHLIGHTER_ALPHA : 1,
-                    }}
-                  />
-                  {armed && <IconCaret />}
+                    className="ink-pen-glyph"
+                    style={{ '--ink-pen-color': `#${preset.color}` } as CSSProperties}
+                  >
+                    <InkPenBarrel kind={preset.kind} />
+                  </span>
+                  {armed && (
+                    <span className="ink-pen-caret" aria-hidden="true">
+                      <IconCaret />
+                    </span>
+                  )}
                 </button>
                 {open && (
-                  <div data-rb-panel="" className="layout-menu ink-pen-pop">
-                    <div className="ink-pen-preview">
-                      <span
-                        style={{
-                          background: `#${preset.color}`,
-                          height: preset.width,
-                          opacity: preset.kind === 'highlighter' ? HIGHLIGHTER_ALPHA : 1,
-                        }}
-                      />
-                    </div>
-                    <div className="ink-pen-section">{t('ribbonInkThickness')}</div>
-                    <div className="ink-widths">
-                      {widths.map((w, i) => (
-                        <button
-                          key={w}
-                          className={`ink-width ${preset.width === w ? 'active' : ''}`}
-                          data-tip={t('ribbonPixels', { w })}
-                          aria-label={t('ribbonPixels', { w })}
-                          onClick={() => update(preset.id, { width: w })}
-                        >
-                          <span
-                            className="ink-width-dot"
-                            style={{
-                              width: 4 + i * 3,
-                              height: 4 + i * 3,
-                              background: `#${preset.color}`,
-                            }}
-                          />
-                        </button>
-                      ))}
-                    </div>
-                    <div className="ink-pen-section">{t('ribbonInkColors')}</div>
-                    <div className="ink-pen-grid">
-                      {colors.map((hex) => (
-                        <button
-                          key={hex}
-                          className={`ink-swatch ${preset.color === hex ? 'active' : ''}`}
-                          style={{ background: `#${hex}` }}
-                          data-tip={`#${hex}`}
-                          aria-label={`#${hex}`}
-                          onClick={() => update(preset.id, { color: hex })}
-                        />
-                      ))}
-                    </div>
-                    <label className="ink-pen-item ink-pen-more">
-                      <IconPalette size={14} />
-                      {t('ribbonMoreColors')}
-                      <input
-                        type="color"
-                        value={`#${preset.color}`}
-                        onChange={(e) =>
-                          update(preset.id, { color: e.target.value.slice(1).toUpperCase() })
-                        }
-                      />
-                    </label>
-                    <button
-                      className="ink-pen-item ink-pen-delete"
-                      disabled={presets.length <= 1}
-                      onClick={() => remove(preset.id)}
+                  <div data-rb-panel="" className="layout-menu ink-pen-pop ink-pen-props">
+                    <InkPenProperties
+                      kind={preset.kind}
+                      color={preset.color}
+                      width={preset.width}
+                      highlighterAlpha={HIGHLIGHTER_ALPHA}
+                      widths={widths}
+                      colors={colors}
+                      thicknessLabel={t('ribbonInkThickness')}
+                      colorsLabel={t('ribbonInkColors')}
+                      widthTip={(w) => t('ribbonPixels', { w })}
+                      onWidth={(width) => update(preset.id, { width })}
+                      onColor={(color) => update(preset.id, { color })}
                     >
-                      <IconTrash size={14} />
-                      {t('ribbonInkDelete')}
-                    </button>
+                      <label className="ink-pen-item ink-pen-more">
+                        <IconPalette size={14} />
+                        {t('ribbonMoreColors')}
+                        <input
+                          type="color"
+                          value={`#${preset.color}`}
+                          onChange={(e) =>
+                            update(preset.id, { color: e.target.value.slice(1).toUpperCase() })
+                          }
+                        />
+                      </label>
+                      <InkPenRule />
+                      <button
+                        className="ink-pen-item ink-pen-delete"
+                        disabled={presets.length <= 1}
+                        onClick={() => remove(preset.id)}
+                      >
+                        <IconTrash size={14} />
+                        {t('ribbonInkDelete')}
+                      </button>
+                    </InkPenProperties>
                   </div>
                 )}
               </div>
@@ -2064,8 +2037,13 @@ export function DrawTab({
             {dropdown === 'inkAdd' && (
               <div data-rb-panel="" className="layout-menu ink-pen-pop">
                 {(['pen', 'highlighter', 'pencil'] as const).map((kind) => (
-                  <button key={kind} className="ink-pen-item" onClick={() => add(kind)}>
-                    <PenGlyph kind={kind} size={16} />
+                  <button
+                    key={kind}
+                    className="ink-pen-item"
+                    style={{ '--ink-pen-color': `#${defaultInkColor(kind)}` } as CSSProperties}
+                    onClick={() => add(kind)}
+                  >
+                    <InkPenMenuIcon kind={kind} />
                     {kindLabel(kind)}
                   </button>
                 ))}

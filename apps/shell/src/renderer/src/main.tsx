@@ -11,11 +11,12 @@ import './workbench-fonts.css'
 import '@genoffice/ui/collab.css'
 import './tabbar.css'
 import './discussion.css'
-import { installScreenTips } from '@genoffice/ui'
+import { installDialogDrag, installScreenTips } from '@genoffice/ui'
 import { mirrorUniworkAiFlag } from '@genoffice/ai-provider/browser'
 import { UniworkLiveHost, ensureLiveHost } from './uniwork-live'
 
 installScreenTips()
+installDialogDrag()
 // this renderer's model chip and Send guard follow the shell's UniWork AI availability flag
 mirrorUniworkAiFlag()
 // the window's two live regions (polite + assertive) exist from the start, as body-level nodes

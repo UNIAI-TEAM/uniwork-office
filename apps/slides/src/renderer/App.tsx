@@ -273,6 +273,7 @@ import {
   aiPanelInitiallyOpen,
   rememberAiPanelOpen,
   UniAiMark,
+  useAiPanelPrefs,
   useAiSidebarEnabled,
   useAccountCut,
   ImageViewer,
@@ -1325,6 +1326,7 @@ export function App() {
       // Queue anchors belong to the deck that was open; another file invalidates them all
       setEditQueue([])
       setAskState(null)
+      askDraftRef.current = ''
       // nothing of the previous deck's show setup survives; a show started before this arrives waits for it
       setShowSetup(null)
       setHandoutPerPage(null)
@@ -1945,7 +1947,7 @@ export function App() {
   // document content, so nothing here is persisted with the file.
 
   /** Open annotation popover; ids are the canvas selection it was opened on */
-  const [askState, setAskState] = useState<{ ids: string[]; itemKey?: string } | null>(null)
+  const [askState, setAskState] = useState<{ ids: string[] } | null>(null)
   // another account signed in over this tab: the panel starts over, and what this window holds
   // for the first one goes with it
   const accountCut = useAccountCut(() => {
@@ -1957,6 +1959,12 @@ export function App() {
   /** When the popover last dismissed itself — see the guard in openAskPopover */
   const askClosedAtRef = useRef(0)
   /** A request left unsent in the popover, back in the field the next time; this deck only */
+  const askDraftRef = useRef('')
+  // "Show the Ask button" switched off: a box it opened goes with it
+  const askTriggerShown = useAiPanelPrefs().showAiAskTrigger
+  useEffect(() => {
+    if (!askTriggerShown) setAskState(null)
+  }, [askTriggerShown])
 
   // A deliberate page change (thumbnail, outline, queue row) leaves the popover
   // anchored to elements that are no longer rendered, which would unmount it
@@ -7337,33 +7345,33 @@ export function App() {
           targets={askTargets}
           imageGenerationOffered={imageGenerationOffered}
           getAnchorRect={getAskAnchorRect}
+          draft={askDraftRef.current}
+          onDraft={(text) => {
+            askDraftRef.current = text
+          }}
           queueFull={editQueue.length >= EDIT_QUEUE_MAX}
-          onSubmit={(instruction) => {
+          onQueueAdd={(instruction) => {
             askClosedAtRef.current = Date.now()
             commitAsk(instruction)
           }}
-          onCancel={() => {
+          onClose={() => {
             askClosedAtRef.current = Date.now()
             setAskState(null)
           }}
-          onSendNow={
-            askState.itemKey
-              ? undefined
-              : (instruction) => {
-                  askClosedAtRef.current = Date.now()
-                  setAskState(null)
-                  // Carry the popover's frozen durable targets into the run.
-                  // The canvas keeps parse-time source ids for rendering, while
-                  // the AI inventory and edit tools speak durable ids.
-                  pushAiPreset(
-                    buildSelectionInstruction(current, askTargets, instruction),
-                    true,
-                    instruction,
-                    undefined,
-                    askScopeQuote(),
-                  )
-                }
-          }
+          onSendNow={(instruction) => {
+            askClosedAtRef.current = Date.now()
+            setAskState(null)
+            // Carry the popover's frozen durable targets into the run.
+            // The canvas keeps parse-time source ids for rendering, while
+            // the AI inventory and edit tools speak durable ids.
+            pushAiPreset(
+              buildSelectionInstruction(current, askTargets, instruction),
+              true,
+              instruction,
+              undefined,
+              askScopeQuote(),
+            )
+          }}
         />
       )}
 

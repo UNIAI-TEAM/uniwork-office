@@ -433,3 +433,4 @@ export {
 } from './picture-paragraph-revision'
 export { tiffToDataUrlAsync } from './tiff'
 export { hfLineSlots } from './hf-source'
+export { findReplaceStoryXml, type StoryFindReplaceResult } from './story-find-replace'

@@ -13,6 +13,15 @@ export { MindBox, MindPlusGlyph, MindSend } from './mind-box/MindBox'
 export { MindRibbonButton, type MindRibbonButtonProps } from './mind-ribbon/MindRibbonButton'
 export { SelectionAskPopover, type SelectionAskProps } from './SelectionAskPopover'
 export {
+  AiAskBox,
+  aiAskPosition,
+  aiAskStartsRtl,
+  type AiAskAction,
+  type AiAskAnchor,
+  type AiAskBoxProps,
+} from './AiAskBox'
+export { AiAskIcon, type AiAskIconName } from './ai-ask-icons'
+export {
   useSkillAttachments,
   SkillAttachmentDraft,
   SkillAttachmentMenu,

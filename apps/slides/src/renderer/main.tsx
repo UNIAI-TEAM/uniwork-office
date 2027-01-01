@@ -11,6 +11,7 @@ import '@genoffice/ui/screentip.css'
 import '@genoffice/ui/ai-model-picker.css'
 import '@genoffice/ui/ai-queue-strip.css'
 import '@genoffice/ui/ai-usage.css'
+import '@genoffice/ui/ink-pens.css'
 import '@genoffice/ui/color-picker.css'
 import '@genoffice/ui/dropdown.css'
 import '@genoffice/ui/image-viewer.css'
@@ -42,6 +43,7 @@ import { mirrorUniworkAiFlag } from '@genoffice/ai-provider/browser'
 
 installCanvasKerning()
 installScreenTips()
+installDialogDrag()
 // this renderer's model chip and Send guard follow the shell's UniWork AI availability flag
 mirrorUniworkAiFlag()
 installDialogDrag()
