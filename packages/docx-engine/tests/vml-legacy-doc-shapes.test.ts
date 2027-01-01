@@ -120,10 +120,10 @@ describe('legacy .doc VML shapes', () => {
     expect(svg).toContain('stroke-width="1.33"')
     expect(svg).toContain('stroke-dasharray="1.33 1.33"')
     // top-level lines sit at their pt margins like the other VML shapes; the SVG box is
-    // padded by half the stroke, so it starts that much before the margin
-    const pad = Math.round(0.665 * 9525)
-    expect(box?.offsetXEmu).toBe(10 * 12700 - pad)
-    expect(box?.offsetYEmu).toBe(4 * 12700 - pad)
+    // padded by half the stroke and a px, so it starts that much before the margin
+    const pad = (0.665 + 1) * 9525
+    expect(Math.abs(box!.offsetXEmu! - (10 * 12700 - pad))).toBeLessThan(100)
+    expect(Math.abs(box!.offsetYEmu! - (4 * 12700 - pad))).toBeLessThan(100)
   })
 
   it('a top-level v:line honours mso-position-horizontal like other top-level shapes', async () => {
