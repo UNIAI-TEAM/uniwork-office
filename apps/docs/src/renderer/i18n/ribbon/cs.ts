@@ -49,6 +49,7 @@ export const cs = {
   ribbonImageLoadFail: 'Obrázek se nepodařilo načíst',
   ribbonImageProcessFail: 'Zpracování obrázku se nezdařilo',
   ribbonCutoutTolerance: 'Tolerance',
+  ribbonCutoutAlmostAll: 'Odstranil by se téměř celý obrázek; snižte toleranci.',
   ribbonCutoutHint:
     'Barvy pozadí se vzorkují z okrajů obrázku; vyšší tolerance odstraní více podobných barev. V tomto náhledu je odstraněno přibližně {pct} % pixelů.',
   ribbonOk: 'OK',

@@ -88,7 +88,9 @@ export {
 } from './ai-panel-width'
 export {
   installPopoverDismiss,
+  pushEscapeLayer,
   useDismissablePopover,
+  useEscapeLayer,
   useEscapeToClose,
   type PopoverDismissOptions,
 } from './popover-dismiss'
@@ -194,6 +196,16 @@ export {
   type PixelImage,
   type RGB,
 } from './cutout'
+export {
+  SUBJECT_TOLERANCE,
+  cutoutGuard,
+  cutoutGuardOf,
+  shownPixels,
+  type CutoutCounts,
+  type CutoutGuard,
+  type CutoutJudge,
+  type CutoutPicture,
+} from './cutout-guard'
 export {
   encodeAutoSaveOverride,
   isAutoSaveDefault,

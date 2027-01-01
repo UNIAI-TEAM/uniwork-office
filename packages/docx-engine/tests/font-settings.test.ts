@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mergeStyleXml } from '../src/style-upsert'
+import { BUILT_IN_THEME_FONTS } from '../src/theme'
 
 describe('style font size validation', () => {
   it('clamps non-finite and out-of-range half-point sizes to the Word range', () => {
@@ -164,4 +165,19 @@ it('an East Asian-only edit does not materialize inherited Latin or complex-scri
   const xml = await (await JSZip.loadAsync(saved)).file('word/document.xml')!.async('string')
   expect(xml).toContain('w:eastAsia="KaiTi"')
   expect(xml).not.toMatch(/w:(ascii|hAnsi|cs)=/)
+})
+
+it('a colours-only theme pick keeps the faces of a document without a theme part', async () => {
+  const parsed = await parseDocx(
+    await buildDocx({ bodyXml: '<w:p><w:r><w:t>text</w:t></w:r></w:p>' }),
+  )
+  expect(parsed.themeFonts).toBeNull()
+  const saved = await parseDocx(
+    await saveDocx(parsed, [{ kind: 'original', docxIndex: 0 }], {
+      themeColors: { name: 'Facet', accent1: '90C226' },
+    }),
+  )
+  // Word lays such a document out in its built-in faces; the new theme part names them
+  expect(saved.themeFonts).toEqual(BUILT_IN_THEME_FONTS)
+  expect(saved.themeColors?.accent1).toBe('90C226')
 })

@@ -42,6 +42,8 @@ import {
   installRendererProtocol,
   registerRendererScheme,
   rendererUrl,
+  isHiddenExport,
+  setHiddenExport,
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
@@ -1404,7 +1406,9 @@ function registerMarkdownIpc(): void {
         BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
       // Headless export has no dialog to authorize a path; the CLI already chose one.
       const picked =
-        isHeadlessMode() && typeof request.outPath === 'string' && request.outPath
+        (isHeadlessMode() || isHiddenExport(e.sender.id)) &&
+        typeof request.outPath === 'string' &&
+        request.outPath
           ? { canceled: false, filePath: request.outPath }
           : await showSaveDialogWithMemory(
               dialog,
@@ -1419,7 +1423,7 @@ function registerMarkdownIpc(): void {
       try {
         const pdf = await printMarkdownPdf(request.html, request.pageSize)
         await writeFile(picked.filePath, pdf)
-        openExportedPdf(picked.filePath)
+        if (!isHiddenExport(e.sender.id)) openExportedPdf(picked.filePath)
         return { ok: true, path: picked.filePath }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -1585,6 +1589,7 @@ export async function exportMarkdownPdfHeadless(
   const wcId = win.webContents.id
   grantAndTrack(win.webContents, input)
   headlessExportTargets.set(wcId, outPath)
+  setHiddenExport(wcId, true)
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const report = await new Promise<HeadlessMarkdownReport>((resolve) => {
@@ -1603,6 +1608,7 @@ export async function exportMarkdownPdfHeadless(
     if (timer) clearTimeout(timer)
     headlessExportWaiters.delete(wcId)
     headlessExportTargets.delete(wcId)
+    setHiddenExport(wcId, false)
     if (!win.isDestroyed()) win.destroy()
   }
 }

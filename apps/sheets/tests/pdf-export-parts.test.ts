@@ -17,11 +17,13 @@ import type { WorkbookExportPdfRequest } from '../src/shared/desktop-api'
 const env = vi.hoisted(() => ({
   print: vi.fn<() => Promise<Buffer>>(),
   save: vi.fn<() => Promise<{ canceled: boolean; filePath?: string }>>(),
+  hidden: new Set<number>(),
   /// the print windows' temporary HTML files
   loaded: [] as string[],
 }))
 vi.mock('@genoffice/electron-utils', () => ({
   isHeadlessMode: () => false,
+  isHiddenExport: (id: number) => env.hidden.has(id),
   showSaveDialogWithMemory: env.save,
 }))
 vi.mock('electron', () => ({
@@ -77,6 +79,7 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'pdf-parts-test-'))
   target = join(dir, 'Book.pdf')
   env.loaded.length = 0
+  env.hidden.clear()
   env.print.mockReset().mockImplementation(onePage)
   env.save.mockReset().mockResolvedValue({ canceled: false, filePath: target })
 })
@@ -106,6 +109,24 @@ describe('PDF export in parts (main process)', () => {
     await expect(exportPdf(event, request(2, 3))).rejects.toThrow('out of order')
     expect(await readdir(dir)).toEqual([])
     await expectNoTemporaryFiles()
+  })
+
+  it('writes to the chosen path without asking in a hidden export window', async () => {
+    const { event } = sender()
+    env.hidden.add(event.sender.id)
+    const whole = { ...request(0, 1), part: undefined, outPath: target }
+    expect(await exportPdf(event, whole)).toEqual({ canceled: false, path: target })
+    expect(env.save).not.toHaveBeenCalled()
+    expect(await readdir(dir)).toEqual(['Book.pdf'])
+  })
+
+  it('asks a window the user watches, whatever path it sends', async () => {
+    env.save.mockResolvedValue({ canceled: true })
+    const { event } = sender()
+    const whole = { ...request(0, 1), part: undefined, outPath: target }
+    expect(await exportPdf(event, whole)).toEqual({ canceled: true })
+    expect(env.save).toHaveBeenCalledTimes(1)
+    expect(await readdir(dir)).toEqual([])
   })
 
   it('prints nothing when the save dialog is cancelled', async () => {

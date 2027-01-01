@@ -264,6 +264,21 @@ export function altChunkPartPath(
   return resolveRelationshipTargetPath(sourcePath, rel.target)
 }
 
+/** what a package may hold beside its one chunk and still be replaced by it: the parts that
+ *  only style the file's own text, of which there is none. Settings (variables, protection,
+ *  mail merge) and document properties are the file's own data, so a package that has them
+ *  is not replaced */
+const REPLACEABLE_HOST_PART =
+  /^(\[Content_Types\]\.xml|_rels\/\.rels|word\/(styles|stylesWithEffects|webSettings|fontTable)\.xml|word\/theme\/[^/]+\.xml)$/
+
+/** false when opening the chunk as the document would lose something of the file around it */
+export function hostHoldsOnlyChunk(zip: JSZip, docPath: string, chunkPath: string): boolean {
+  const own = new Set([docPath, docPath.replace(/([^/]+)$/, '_rels/$1.rels'), chunkPath])
+  return Object.values(zip.files).every(
+    ({ dir, name }) => dir || own.has(name) || REPLACEABLE_HOST_PART.test(name),
+  )
+}
+
 /**
  * Resolve the chunk to docx bytes the parser can read, or null when the part
  * is missing, of an unsupported type, or no HTML converter is installed.

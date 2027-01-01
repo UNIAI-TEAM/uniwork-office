@@ -336,6 +336,7 @@ export {
   resolvePropChangeXml,
   type PropChangeRecord,
   type RevisionResolution,
+  type CellParagraphPropertiesPatch,
   type RevisionXmlFilter,
   type RevisionXmlMode,
   type RevisionXmlResult,
@@ -431,3 +432,4 @@ export {
   type PictureParagraphRevision,
 } from './picture-paragraph-revision'
 export { tiffToDataUrlAsync } from './tiff'
+export { hfLineSlots } from './hf-source'

@@ -184,6 +184,7 @@ import {
 } from './zotero/auto-refresh'
 import { AiPanel, AI_REVISION_AUTHOR } from './ai/AiPanel'
 import { aiProtectionOf } from './ai/docs-skill'
+import type { AiHfSlot, AiHfState } from './ai/protocol'
 import type { AiCommentsAccess, AiDocExtras, AiHeaderFooterAccess } from './ai/tools'
 import { createAiSideState, type AiSideSlice, type AiSideState } from './ai/run-snapshot'
 import {
@@ -203,7 +204,7 @@ import {
   sectionBlockRanges,
 } from './ai/pending-sections'
 import { protectedNoteMarkBlock, type AiNotesAccess } from './ai/note-ops'
-import { applyHfText, hfBlankPara, hfEditText } from './editor/hf-text'
+import { applyHfText, hfBlankPara, hfEditText, hfShownOnlyText } from './editor/hf-text'
 import {
   insertHfField,
   insertHfInstrField,
@@ -8770,6 +8771,22 @@ export function App() {
           const value = ctx.valueOf(kind, view)
           return value ? hfEditText(value) : ''
         }
+        const readOnly: NonNullable<AiHfState['readOnly']> = {}
+        const shown = (slot: AiHfSlot, kind: 'header' | 'footer', view: HfView) => {
+          const value = ctx.valueOf(kind, view)
+          const text = value ? hfShownOnlyText(value) : ''
+          if (text) readOnly[slot] = text
+        }
+        shown('header', 'header', 'default')
+        shown('footer', 'footer', 'default')
+        if (ctx.titlePg) {
+          shown('headerFirst', 'header', 'first')
+          shown('footerFirst', 'footer', 'first')
+        }
+        if (ctx.evenOddHf) {
+          shown('headerEven', 'header', 'even')
+          shown('footerEven', 'footer', 'even')
+        }
         return {
           header: textOf('header', 'default'),
           footer: textOf('footer', 'default'),
@@ -8780,6 +8797,7 @@ export function App() {
           titlePg: ctx.titlePg,
           evenOddHf: ctx.evenOddHf,
           multiSection: ctx.multiHf,
+          ...(Object.keys(readOnly).length > 0 ? { readOnly } : {}),
         }
       },
       set: (kind, view, text) => {

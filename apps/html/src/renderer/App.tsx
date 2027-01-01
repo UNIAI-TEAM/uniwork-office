@@ -1271,6 +1271,7 @@ export default function App() {
       cutoutTitle: t('imageRemoveBg'),
       tolerance: t('imageCutoutTolerance'),
       cutoutHint: (pct) => t('imageCutoutHint', { pct }),
+      cutoutAlmostAll: t('imageCutoutAlmostAll'),
       cropTitle: t('imageCrop'),
       cropHint: t('imageCropHint'),
     }),
