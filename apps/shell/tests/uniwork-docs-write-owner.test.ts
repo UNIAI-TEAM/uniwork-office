@@ -60,6 +60,25 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
+const session = () =>
+  json(201, {
+    session_id: 'ups_1',
+    status: 'open',
+    part_size: 8 * 1024 * 1024,
+    total_parts: 1,
+    completed_parts: [],
+    parts: [
+      {
+        part_number: 1,
+        method: 'PUT',
+        url: 'https://storage.example/part/1',
+        headers: {},
+        expires_at: '2099-01-01T00:00:00Z',
+      },
+    ],
+    expires_at: '2099-01-01T00:00:00Z',
+  })
+
 interface Seen {
   method: string
   path: string
@@ -75,6 +94,8 @@ interface Options {
   /** who main sees; left out, the fields of `who` */
   accountId?: () => string | undefined
   orgId?: () => string | undefined
+  /** the server takes anything over 4 bytes in parts */
+  large?: boolean
 }
 
 function serviceWith(options: Options = {}) {
@@ -119,9 +140,20 @@ function serviceWith(options: Options = {}) {
     fetch: async (url: string, init: RequestInit) => {
       const request = { method: init.method ?? 'GET', path: new URL(url).pathname }
       // the limits read of an upload is not about a document
-      const documents = request.path.includes('/documents')
+      const documents = /\/(documents|upload-sessions|part)\b/.test(request.path)
       if (documents) seen.push(request)
       await options.onRequest?.(request)
+      if (options.large) {
+        if (request.path === '/api/v1/config') {
+          return json(200, {
+            limits: { upload_max_bytes: 1 << 26, chunked_upload_threshold_bytes: 4 },
+          })
+        }
+        if (request.path.endsWith('/upload-sessions')) return session()
+        if (request.path.startsWith('/part/')) {
+          return new Response(null, { status: 200, headers: { ETag: '"e1"' } })
+        }
+      }
       if (!documents) return envelope(404, 'not_found')
       return options.answer?.(request) ?? document(request.method === 'POST' ? 201 : 200)
     },
@@ -142,7 +174,9 @@ function serviceWith(options: Options = {}) {
     pushLaunch: () => undefined,
     reveal: () => undefined,
   })
-  const writes = () => seen.filter((request) => request.method !== 'GET')
+  // the parts go to storage on their own signed addresses, with nobody's token
+  const writes = () =>
+    seen.filter((request) => request.method !== 'GET' && !request.path.startsWith('/part/'))
   return { service, seen, writes, who }
 }
 
@@ -307,6 +341,56 @@ describe('a write goes out for the person and organization that started it', () 
       await made.service.moveDocument({ documentId: 'doc_1', parentId: 'fold_1', ...OWNER }),
     ).toEqual(REFUSED)
     expect(made.writes().map((request) => request.method)).toEqual(['PATCH'])
+  })
+
+  /** a file over the threshold: a session is opened, then completed into the document */
+  const LARGE: Array<[string, Call]> = [
+    [
+      'upload',
+      (service, owner) =>
+        service.uploadDocument({
+          workspaceId: WS,
+          folderId: 'fold_1',
+          path: localFile('big.md'),
+          uploadId: 'up_1',
+          ...owner,
+        }),
+    ],
+    [
+      'first save',
+      (service, owner) =>
+        service.firstSave({
+          workspaceId: WS,
+          tabPath: localFile('big.md'),
+          title: 'big.md',
+          target: { kind: 'folder', folderId: 'fold_1' },
+          ...owner,
+        }),
+    ],
+  ]
+
+  describe.each(LARGE)('a large %s', (_name, call) => {
+    it('opens and completes its session for them', async () => {
+      const { service, writes } = serviceWith({ large: true })
+      await call(service, OWNER)
+      expect(writes().map((request) => request.path)).toEqual(
+        expect.arrayContaining([
+          `/api/v1/workspaces/${WS}/documents/upload-sessions`,
+          '/api/v1/upload-sessions/ups_1/complete',
+        ]),
+      )
+    })
+
+    it.each(MOVED)('is not completed once %s while its parts went up', async (_case, moved) => {
+      const made = serviceWith({
+        large: true,
+        onRequest: (request) => {
+          if (request.method === 'PUT') Object.assign(made.who, moved)
+        },
+      })
+      expect(await call(made.service, OWNER)).toEqual(REFUSED)
+      expect(made.writes().filter((request) => request.path.endsWith('/complete'))).toEqual([])
+    })
   })
 
   it('a queued upload sends nothing more once the person changed', async () => {

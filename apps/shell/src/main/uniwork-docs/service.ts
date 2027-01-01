@@ -5294,6 +5294,19 @@ export class UniworkDocsService {
     return answer
   }
 
+  /**
+   * UNI-3045: a large file becomes a document through its upload session, whose opening and
+   * completion are writes like any other: both ask the check. The parts go to storage on their
+   * own signed addresses.
+   */
+  private sessionWriter(api: UniworkDocsClient, go: () => boolean): UniworkDocsClient {
+    return {
+      ...api,
+      createWorkspaceUploadSession: (input) => api.createWorkspaceUploadSession({ ...input, go }),
+      completeUploadSession: (input) => api.completeUploadSession({ ...input, go }),
+    }
+  }
+
   private pushTreeChangedFor(
     started: { identity: SessionIdentity; epoch: number },
     workspaceId: string,
@@ -5505,6 +5518,7 @@ export class UniworkDocsService {
         const send = async (): Promise<UniworkDocSummary> =>
           shouldUseChunkedUpload(size, limits)
             ? await this.uploadChunkedDocument({
+                go,
                 uploadId,
                 path: input.path,
                 filename,
@@ -5605,6 +5619,7 @@ export class UniworkDocsService {
    * is small enough for one request, so the single-request path runs instead.
    */
   private async uploadChunkedDocument(input: {
+    go: () => boolean
     uploadId: string
     path: string
     filename: string
@@ -5658,7 +5673,7 @@ export class UniworkDocsService {
     // record (refused / full / unavailable). The store is a convenience, not the
     // authority on what to abort.
     let liveSessionId: string | null = null
-    const result = await runChunkedUpload(api, {
+    const result = await runChunkedUpload(this.sessionWriter(api, input.go), {
       target: targetForSession,
       filename,
       size,
@@ -6107,51 +6122,53 @@ export class UniworkDocsService {
       title,
       filename,
     })
-    // the hashing and the reads took time: an upload session is not opened for anybody else
-    if (!input.go()) throw new UniworkDocError('not_signed_in')
     let result: ChunkedUploadResult
     try {
-      result = await runChunkedUpload(api, {
-        target: { kind: 'workspace', workspaceId, parentId, title },
-        filename,
-        size,
-        readRange: (offset, length) => readFileRange(tabPath, offset, length),
-        probe,
-        idempotencyKey,
-        ...(resume ? { resume } : {}),
-        // R1-BE-08: a `409 idempotency_payload_mismatch` (or a session the
-        // server no longer knows) restarts under a NEW key, and the rejected
-        // one is dropped so no later retry of these bytes reuses it
-        freshIdempotencyKey: () => this.newIdempotencyKey(),
-        onIdempotencyKey: async (fresh) => {
-          this.firstSaveKeys.set(keyFp, fresh)
-          // the key this run leaves (refused, expired or unknown to D) is spent
-          this.spentFirstSaveKeys.add(attempt.idempotencyKey)
-          idempotencyKey = fresh
-          // S01-R2-4: the record follows the key the run adopted (a restored key
-          // D no longer knows, or one it refused, is replaced for good)
-          attempt.idempotencyKey = fresh
-          attempt.restored = false
-          await this.saveFirstSaveRecord(attempt, { state: 'pending' })
-        },
-        onSessionState: async (state) => {
-          await store?.put(resumeKey, {
-            sessionId: state.sessionId,
-            workspaceId,
-            folderId: parentId,
-            title,
-            filename,
-            path: tabPath,
-            size,
-            mtimeMs,
-            partSize: state.partSize,
-            totalParts: state.totalParts,
-            completedParts: state.completedParts,
-            expiresAt: state.expiresAt,
-            updatedAt: new Date().toISOString(),
-          })
-        },
-      })
+      // UNI-3045: the hashing, the reads and the parts take time: the session is neither opened
+      // nor completed for anybody else
+      result = await this.writeAs(input.go, () =>
+        runChunkedUpload(this.sessionWriter(api, input.go), {
+          target: { kind: 'workspace', workspaceId, parentId, title },
+          filename,
+          size,
+          readRange: (offset, length) => readFileRange(tabPath, offset, length),
+          probe,
+          idempotencyKey,
+          ...(resume ? { resume } : {}),
+          // R1-BE-08: a `409 idempotency_payload_mismatch` (or a session the
+          // server no longer knows) restarts under a NEW key, and the rejected
+          // one is dropped so no later retry of these bytes reuses it
+          freshIdempotencyKey: () => this.newIdempotencyKey(),
+          onIdempotencyKey: async (fresh) => {
+            this.firstSaveKeys.set(keyFp, fresh)
+            // the key this run leaves (refused, expired or unknown to D) is spent
+            this.spentFirstSaveKeys.add(attempt.idempotencyKey)
+            idempotencyKey = fresh
+            // S01-R2-4: the record follows the key the run adopted (a restored key
+            // D no longer knows, or one it refused, is replaced for good)
+            attempt.idempotencyKey = fresh
+            attempt.restored = false
+            await this.saveFirstSaveRecord(attempt, { state: 'pending' })
+          },
+          onSessionState: async (state) => {
+            await store?.put(resumeKey, {
+              sessionId: state.sessionId,
+              workspaceId,
+              folderId: parentId,
+              title,
+              filename,
+              path: tabPath,
+              size,
+              mtimeMs,
+              partSize: state.partSize,
+              totalParts: state.totalParts,
+              completedParts: state.completedParts,
+              expiresAt: state.expiresAt,
+              updatedAt: new Date().toISOString(),
+            })
+          },
+        }),
+      )
     } catch (error) {
       if (error instanceof UniworkDocError && error.serverCode === 'upload_session_too_small') {
         // the limits cache was stale and the file fits one request

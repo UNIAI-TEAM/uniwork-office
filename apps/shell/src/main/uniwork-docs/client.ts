@@ -502,6 +502,7 @@ export interface UniworkDocsClient {
     title?: string
     visibility?: string | null
     signal?: AbortSignal
+    go?: UniworkWriteCheck
   }): Promise<UploadSessionState>
   /**
    * BIGUP-A1: opens a multipart upload session for a NEW VERSION of an
@@ -534,6 +535,7 @@ export interface UniworkDocsClient {
     sessionId: string
     parts: Array<{ partNumber: number; etag: string }>
     signal?: AbortSignal
+    go?: UniworkWriteCheck
   }): Promise<UploadSessionComplete>
   /** BIGUP-A1: aborts the session and releases its reserved quota (204) */
   deleteUploadSession(sessionId: string): Promise<void>
@@ -1923,6 +1925,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         route: `/workspaces/${id(input.workspaceId)}/documents/upload-sessions`,
         json: sessionOpenBody(input),
         idempotencyKey: input.idempotencyKey,
+        beforeSend: input.go,
         ...(input.signal ? { signal: input.signal } : {}),
         timeoutMs: metadataTimeout,
         read: json,
@@ -1958,6 +1961,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       const raw = await send({
         method: 'POST',
         route: `/upload-sessions/${id(input.sessionId)}/complete`,
+        beforeSend: input.go,
         json: {
           parts: input.parts.map((part) => ({
             part_number: part.partNumber,
