@@ -33,7 +33,8 @@ afterEach(() => {
 })
 
 type DialogProps = {
-  seed: string
+  storedLabel: string | null
+  usedLabels: string[]
   rangeLabel: string
   onSubmit: (label: string) => void
   onCancel: () => void
@@ -41,7 +42,7 @@ type DialogProps = {
 
 function dialog(props: Partial<DialogProps> = {}) {
   return createElement(RedactDialog, {
-    seed: '',
+    usedLabels: [],
     rangeLabel: 'Customers!B2',
     onSubmit: () => {},
     onCancel: () => {},
@@ -74,23 +75,38 @@ function click(element: Element) {
 }
 
 describe('the redaction dialog', () => {
-  it('starts with an empty label by default so the hidden cell value is never pre-filled', () => {
-    const container = mount(dialog())
+  it('offers a numbered name from those in the file, never the hidden cell value', () => {
+    const container = mount(dialog({ usedLabels: ['Hidden content 2', 'phone'] }))
     const input = container.querySelector('input')!
-    expect(input.value).toBe('')
-    expect(container.querySelector<HTMLButtonElement>('.btn-primary')!.disabled).toBe(true)
+    // the app's default language in tests is Chinese; the number follows names in any language
+    expect(input.value).toBe('隐藏内容 3')
+    expect(container.querySelector<HTMLButtonElement>('.btn-primary')!.disabled).toBe(false)
   })
 
-  it('selects any explicit seed so typing replaces it', () => {
-    const input = mount(dialog({ seed: '13800138000' })).querySelector('input')!
-    expect(input.value).toBe('13800138000')
-    expect(input.selectionStart).toBe(0)
-    expect(input.selectionEnd).toBe('13800138000'.length)
-  })
-
-  it('hands back what the reader typed, not the seed', () => {
+  it('does not submit the Enter that confirms an input-method candidate', () => {
     const onSubmit = vi.fn()
-    const container = mount(dialog({ seed: '13800138000', onSubmit }))
+    const input = mount(dialog({ onSubmit })).querySelector('input')!
+    const enter = () =>
+      act(() => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+    act(() => {
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    })
+    enter()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('selects the offered name so typing replaces it', () => {
+    const input = mount(dialog({ storedLabel: 'client phone' })).querySelector('input')!
+    expect(input.value).toBe('client phone')
+    expect(input.selectionStart).toBe(0)
+    expect(input.selectionEnd).toBe('client phone'.length)
+  })
+
+  it('hands back what the reader typed, not the offered name', () => {
+    const onSubmit = vi.fn()
+    const container = mount(dialog({ onSubmit }))
     type(container.querySelector('input')!, 'client phone')
     click(container.querySelector('.btn-primary')!)
     expect(onSubmit).toHaveBeenCalledWith('client phone')
@@ -118,6 +134,7 @@ describe('the redaction dialog', () => {
 
   it('shows the placeholder the model will read, live', () => {
     const container = mount(dialog({ rangeLabel: 'Customers!B2:B500' }))
+    type(container.querySelector('input')!, '')
     expect(container.querySelector('.redact-dialog-preview')!.textContent).toBe('{{private}}')
     type(container.querySelector('input')!, 'client phone')
     expect(container.querySelector('.redact-dialog-preview')!.textContent).toBe('{{client phone}}')
@@ -132,6 +149,7 @@ describe('the redaction dialog', () => {
     const onSubmit = vi.fn()
     const container = mount(dialog({ onSubmit }))
     const confirm = () => container.querySelector<HTMLButtonElement>('.btn-primary')!
+    type(container.querySelector('input')!, '')
     expect(confirm().disabled).toBe(true)
     type(container.querySelector('input')!, '   ')
     expect(confirm().disabled).toBe(true)

@@ -1444,6 +1444,8 @@ export function AiPanel({
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
   const enqueueDraft = () => {
+    // the draft a send is still preparing is on its way already
+    if (skillAttachments.isPreparing()) return
     const text = input.trim()
     if (!text) return
     // snapshot + consume the composer attachments exactly like a send does: the
@@ -2271,9 +2273,10 @@ export function AiPanel({
               onUpdate={msgQueue.update}
               onRemove={msgQueue.remove}
               onClear={msgQueue.clear}
-              paused={msgQueue.paused}
+              held={msgQueue.held}
               onTogglePause={msgQueue.togglePaused}
               onMove={msgQueue.move}
+              onEditing={msgQueue.setEditing}
             />
           }
           onQueue={enqueueDraft}
