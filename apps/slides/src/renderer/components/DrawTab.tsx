@@ -5,13 +5,7 @@ import { defaultInkColor, newInkPreset } from '../ink-presets'
 import { colorsFor, widthsFor, type InkPreset } from '@genoffice/ui/ink-presets'
 import { useI18n } from '../i18n/locale'
 import { BIG, Group, RbCaret, closeSiblingPanels, type RibbonPanelKey } from './ribbon-shared'
-import {
-  IconCursor,
-  IconEraser,
-  IconPalette,
-  IconPlus,
-  IconTrash,
-} from './icons'
+import { IconCursor, IconEraser, IconPalette, IconPlus, IconTrash } from './icons'
 
 /** which Draw-tab popup is open: one pen slot's properties, or the Add menu */
 export type PenPanel = `slot:${string}` | 'add'
@@ -264,7 +258,9 @@ export function RibbonDrawTab({
                   <button
                     key={kind}
                     className="ink-pen-item"
-                    style={{ '--ink-pen-color': `#${defaultInkColor(kind)}` } as React.CSSProperties}
+                    style={
+                      { '--ink-pen-color': `#${defaultInkColor(kind)}` } as React.CSSProperties
+                    }
                     onClick={() => add(kind)}
                   >
                     <InkPenMenuIcon kind={kind} />
