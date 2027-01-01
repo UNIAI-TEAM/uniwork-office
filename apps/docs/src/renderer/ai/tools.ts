@@ -1989,7 +1989,13 @@ function executeSyncTool(
       const where = noteInsertPos(editor.state.doc, Number(call.input.blockIndex), afterText)
       if ('error' in where) return fail(summary, where.error)
       const id = notes.add(kind, text)
+      const before = editor.state.doc
       insertNoteRef(editor, kind, id, where.pos)
+      if (editor.state.doc === before) {
+        // refused (a run held to the selection): a note without its mark must not stay
+        notes.remove(kind, id)
+        return fail(summary, 'the reference mark cannot be placed there; no note was added')
+      }
       return {
         output: `Inserted ${kind} ${id} in block ${call.input.blockIndex}.`,
         mutated: true,

@@ -20,6 +20,13 @@ export const cs = {
   aiScopeSelectionTip:
     'Požadavky na přepsání se ve výchozím nastavení vztahují na výběr; klepnutím zobrazíte náhled',
   aiScopeClearTitle: 'Zrušit rozsah výběru',
+  aiScopeOnly: 'Jen výběr',
+  aiScopeOnlyOnTitle:
+    'Jen výběr je zapnutý: odešle se pouze výběr, bez zbytku dokumentu a dřívějších zpráv, a změnit lze jen jej',
+  aiScopeOnlyOffTitle:
+    'Odeslat jen výběr: bez zbytku dokumentu a dřívějších zpráv, úpravy zůstanou uvnitř',
+  aiScopeOnlyQuote: 'Jen výběr: {words} slov',
+  aiScopeOnlyGone: 'Jen výběr je zapnutý, ale už není nic vybráno. Vyberte text znovu a odešlete.',
   aiAskBtn: 'Zeptat se Mind',
   aiAskTitle: 'Zeptat se Mind na výběr',
   aiAskEditTitle: 'Upravit tuto zařazenou instrukci',
@@ -160,6 +167,7 @@ export const cs = {
   aiPartialAdopt: 'Ponechat',
   aiPartialDiscard: 'Zahodit',
   aiSumProtectedBlocked: 'Nepoužito: dokument je mimo upravitelné oblasti chráněn',
+  aiSumScopeBlocked: 'Nepoužito: mimo výběr',
   aiSumInsertedBlocks: 'Vloženo bloků: {count}',
   aiSumCreateDocument: 'Vytvořit nový dokument',
   aiSumCreatedDocument: 'Vytvořeno {name}',

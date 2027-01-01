@@ -3,6 +3,8 @@ import React from 'react'
 export interface AiScopeQuoteData {
   label: string
   text?: string
+  /** sent with "Selection only" on: the request may carry nothing but that selection */
+  only?: boolean
 }
 
 /** Quote block on a user bubble: the document selection the message targeted */

@@ -20,6 +20,14 @@ export const en = {
   aiScopeSelection: 'Selected: {words} words',
   aiScopeSelectionTip: 'Rewrite-style requests apply to the selection by default; click to preview',
   aiScopeClearTitle: 'Clear the selection scope',
+  aiScopeOnly: 'Selection only',
+  aiScopeOnlyOnTitle:
+    'Selection only is on: only the selection is sent, without the rest of the document or earlier messages, and only it can be changed',
+  aiScopeOnlyOffTitle:
+    'Send only the selection: no rest of the document, no earlier messages, and edits stay inside it',
+  aiScopeOnlyQuote: 'Selection only: {words} words',
+  aiScopeOnlyGone:
+    'Selection only is on, but nothing is selected any more. Select the text again, then send.',
   aiAskBtn: 'Ask Mind',
   aiAskTitle: 'Ask Mind about the selection',
   aiAskEditTitle: 'Edit this queued instruction',
@@ -157,6 +165,7 @@ export const en = {
   aiPartialAdopt: 'Keep',
   aiPartialDiscard: 'Discard',
   aiSumProtectedBlocked: 'Not applied: the document is protected outside its editable regions',
+  aiSumScopeBlocked: 'Not applied: outside the selection',
   aiSumInsertedBlocks: 'Inserted {count} block(s)',
   aiSumCreateDocument: 'Create new document',
   aiSumCreatedDocument: 'Created {name}',

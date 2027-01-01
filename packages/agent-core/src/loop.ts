@@ -83,6 +83,17 @@ export interface CompactionOptions {
   disableLlmSummary?: boolean
 }
 
+/** per-run options for AgentLoop.run */
+export interface AgentRunOptions {
+  /**
+   * Send this run without the earlier conversation: each model request carries
+   * only this run's user message and its own tool turns. For scoped requests
+   * ("Selection only") whose context is complete on its own; the history is
+   * still kept, so later ordinary runs see the whole conversation.
+   */
+  isolated?: boolean
+}
+
 export interface AgentLoopOptions<TSnapshot = unknown> {
   transport: AgentTransport
   skill: AgentSkill
@@ -563,6 +574,8 @@ export class AgentLoop<TSnapshot = unknown> {
   private verifyRetryUsed = false
   /** user message of the in-flight run; a failed run rolls it (and everything after) back out of history */
   private runUserMsg: AgentMessage | null = null
+  /** the in-flight run sends only its own messages (see AgentRunOptions.isolated) */
+  private isolatedRun = false
   /** Only snapshots this loop attached are rewritten; ordinary/restored user text is not guessed at. */
   private staleContexts: Array<{ msg: AgentMessage; instruction: string; bytes: number }> = []
   private lastRequestAt = 0
@@ -654,9 +667,10 @@ export class AgentLoop<TSnapshot = unknown> {
   }
 
   /** images: inline attachments for this user turn (vision input; see AgentImage) */
-  run(instruction: string, images?: AgentImage[]): void {
+  run(instruction: string, images?: AgentImage[], options?: AgentRunOptions): void {
     if (this.running || !instruction) return
     this.running = true
+    this.isolatedRun = options?.isolated === true
     this.cancelled = false
     this.turns = 0
     this.finalizing = false
@@ -688,8 +702,11 @@ export class AgentLoop<TSnapshot = unknown> {
     try {
       const fresh = this.options.skill.buildContext?.() ?? ''
       this.foldStaleContexts(!fresh)
+      // (an isolated run sends none of them)
       const context =
-        fresh && this.staleContexts.length > 0 ? `${CONTEXT_SUPERSEDES_NOTE}\n${fresh}` : fresh
+        fresh && this.staleContexts.length > 0 && !this.isolatedRun
+          ? `${CONTEXT_SUPERSEDES_NOTE}\n${fresh}`
+          : fresh
       const userMsg: AgentMessage = {
         role: 'user',
         text: this.formatUser(instruction, context),
@@ -1118,6 +1135,20 @@ export class AgentLoop<TSnapshot = unknown> {
     this.history = next
   }
 
+  /**
+   * The messages a model request carries: the whole history, or for an
+   * isolated run only its own user message and the turns after it. The
+   * history itself keeps everything, so the next ordinary run sees the
+   * conversation, the isolated exchange included.
+   */
+  private requestMessages(): AgentMessage[] {
+    if (this.isolatedRun && this.runUserMsg) {
+      const start = this.history.lastIndexOf(this.runUserMsg)
+      if (start >= 0) return this.history.slice(start)
+    }
+    return [...this.history]
+  }
+
   private startTurn(retriesUsed = 0): void {
     const generation = this.generation
     // a tool turn is ending here: fold its usage into the run total before the new turn resets it
@@ -1137,7 +1168,7 @@ export class AgentLoop<TSnapshot = unknown> {
             runtimePreamble() +
             this.options.skill.systemPrompt +
             (this.options.systemSuffix?.() ?? ''),
-          messages: [...this.history],
+          messages: this.requestMessages(),
           tools: this.finalizing ? [] : this.options.skill.tools,
         },
         {

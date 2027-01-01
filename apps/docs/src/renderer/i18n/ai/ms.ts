@@ -20,6 +20,14 @@ export const ms = {
   aiScopeSelectionTip:
     'Arahan tulis semula secara lalai hanya terpakai pada pilihan; klik untuk pratonton',
   aiScopeClearTitle: 'Buang skop pilihan',
+  aiScopeOnly: 'Pilihan sahaja',
+  aiScopeOnlyOnTitle:
+    'Pilihan sahaja dihidupkan: hanya pilihan dihantar, tanpa bahagian lain dokumen atau mesej terdahulu, dan hanya ia boleh diubah',
+  aiScopeOnlyOffTitle:
+    'Hantar pilihan sahaja: tanpa bahagian lain dokumen atau mesej terdahulu, dan suntingan kekal di dalamnya',
+  aiScopeOnlyQuote: 'Pilihan sahaja: {words} perkataan',
+  aiScopeOnlyGone:
+    'Pilihan sahaja dihidupkan, tetapi tiada apa yang dipilih lagi. Pilih teks semula, kemudian hantar.',
   aiAskBtn: 'Tanya Mind',
   aiAskTitle: 'Minta perubahan pada pilihan',
   aiAskEditTitle: 'Edit arahan dalam baris gilir ini',
@@ -159,6 +167,7 @@ export const ms = {
   aiPartialAdopt: 'Simpan',
   aiPartialDiscard: 'Buang',
   aiSumProtectedBlocked: 'Tidak digunakan: dokumen dilindungi di luar kawasan yang boleh disunting',
+  aiSumScopeBlocked: 'Tidak digunakan: di luar pilihan',
   aiSumInsertedBlocks: '{count} blok disisipkan',
   aiSumCreateDocument: 'Cipta dokumen baharu',
   aiSumCreatedDocument: '{name} dicipta',

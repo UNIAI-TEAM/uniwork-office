@@ -440,6 +440,12 @@ export function AiPanel({
       if (needModelHint !== null || !loop || loop.busy || pendingSendRef.current) return false
       // held until the user acknowledges the UniWork disclosure, as Send is
       if (uniworkGate.isBlocked()) return false
+      if (meta.scope?.only && editorRef.current.state.selection.empty) {
+        // held, not retried: the next text selected for another reason is not what it was about
+        msgQueue.hold()
+        showScopeGone()
+        return false
+      }
       return runWith(text, text, meta.attachments, meta.scope)
     },
   })
@@ -596,6 +602,12 @@ export function AiPanel({
   sideStateRef.current = sideState
   const trackChangesRef = useRef(trackChanges)
   trackChangesRef.current = trackChanges
+  /** "Selection only" (#3161): off by default; a send with a selection then carries only that selection */
+  const [selectionOnly, setSelectionOnly] = useState(false)
+  const selectionOnlyRef = useRef(selectionOnly)
+  selectionOnlyRef.current = selectionOnly
+  /** the run about to start is limited to the selection; read by the docs skill as its context is built */
+  const scopedRunRef = useRef(false)
   const commentsAccessRef = useRef(commentsAccess)
   commentsAccessRef.current = commentsAccess
   const hfAccessRef = useRef(hfAccess)
@@ -933,6 +945,7 @@ export function AiPanel({
                 .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
                 .map((a) => a.path),
           }),
+          () => scopedRunRef.current,
         ),
         createFilesSkill(availableAttachments),
       ]),
@@ -1162,9 +1175,13 @@ export function AiPanel({
     const { from, to, empty } = editor.state.selection
     if (empty) return undefined
     const text = redactDocRange(editor.state.doc, from, to, ' ').replace(/\s+/g, ' ').trim()
-    if (!text) return undefined
+    const only = selectionOnlyRef.current
+    // a selected picture has no words, but "Selection only" still holds the run to it
+    if (!text && !only) return undefined
+    const words = countWords(text)
     return {
-      label: t('aiScopeSelection', { words: countWords(text) }),
+      label: only ? t('aiScopeOnlyQuote', { words }) : t('aiScopeSelection', { words }),
+      ...(only ? { only } : {}),
       text: text.length > SCOPE_TEXT_MAX ? `${text.slice(0, SCOPE_TEXT_MAX)}…` : text,
     }
   }
@@ -1239,6 +1256,11 @@ export function AiPanel({
     return images
   }
 
+  const showScopeGone = () => {
+    setAttachNotice(t('aiScopeOnlyGone'))
+    window.setTimeout(() => setAttachNotice(null), 5000)
+  }
+
   const runWith = (
     instruction: string,
     displayInstruction = instruction,
@@ -1274,9 +1296,15 @@ export function AiPanel({
     const scope =
       retryScope !== undefined
         ? (retryScope ?? undefined)
-        : displayInstruction === instruction
+        : displayInstruction === instruction || selectionOnlyRef.current
           ? selectionScopeQuote()
           : undefined
+    // a queued or retried "Selection only" message whose selection is gone must not go out with
+    // the whole document instead
+    if (scope?.only && editorRef.current.state.selection.empty) {
+      showScopeGone()
+      return false
+    }
     lastScopeRef.current = scope
     // the popover input / composer own the DOM selection now: keep the targeted range visible until the run ends
     if (scope) setInactiveSelectionShown(editor, true)
@@ -1328,8 +1356,10 @@ export function AiPanel({
         if (
           pending.aborted ||
           currentDocGeneration() !== generation ||
-          (prepared && !prepared.isCurrent())
+          (prepared && !prepared.isCurrent()) ||
+          (scope?.only && editorRef.current.state.selection.empty)
         ) {
+          if (!pending.aborted && scope?.only) showScopeGone()
           setChat((prev) =>
             prev.filter(
               (m, i) => !(i === prev.length - 1 && m.role === 'assistant' && m.streaming),
@@ -1338,7 +1368,14 @@ export function AiPanel({
           setBusy(false)
           return
         }
-        return loop.run(prepared?.instruction ?? instruction, images)
+        // read by the docs skill as the run builds its context, from the same selection
+        scopedRunRef.current = scope?.only === true
+        return loop.run(
+          prepared?.instruction ?? instruction,
+          images,
+          // Continue needs the turns it goes on from; they were sent before
+          scope?.only && instruction !== DOCS_CONTINUE_INSTRUCTION ? { isolated: true } : undefined,
+        )
       })
     return true
   }
@@ -1365,7 +1402,9 @@ export function AiPanel({
     const display = buildQueueSummary(t('aiQueueSubmitted', { count: entries.length }), entries)
     // consumed at send: the run rewrites the anchored passages, which would
     // orphan the anchors anyway; a failed run is retried via the retry action
-    if (runWith(instruction, display)) onQueueConsume?.(editQueue.map((item) => item.qid))
+    // its passages are marked in the document: the live selection says nothing about them
+    if (runWith(instruction, display, undefined, null))
+      onQueueConsume?.(editQueue.map((item) => item.qid))
   }
 
   const retry = () =>
@@ -1376,7 +1415,14 @@ export function AiPanel({
       lastScopeRef.current ?? null,
     )
 
-  const continueRun = () => runWith(DOCS_CONTINUE_INSTRUCTION, t('aiContinue'))
+  /** goes on with the last run, held to the selection when that one was */
+  const continueRun = () =>
+    runWith(
+      DOCS_CONTINUE_INSTRUCTION,
+      t('aiContinue'),
+      undefined,
+      lastScopeRef.current?.only ? lastScopeRef.current : null,
+    )
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
   const enqueueDraft = () => {
@@ -2248,6 +2294,16 @@ export function AiPanel({
                           </svg>
                         </button>
                       </span>
+                      <button
+                        type="button"
+                        className={`mind-pill ai-track-btn ai-scope-only-btn${selectionOnly ? ' on' : ''}`}
+                        onClick={() => setSelectionOnly((v) => !v)}
+                        aria-pressed={selectionOnly}
+                        data-tip={t(selectionOnly ? 'aiScopeOnlyOnTitle' : 'aiScopeOnlyOffTitle')}
+                      >
+                        <span className="ai-track-dot" aria-hidden />
+                        <span className="ai-track-label">{t('aiScopeOnly')}</span>
+                      </button>
                       {scopePreviewOpen && <div className="ai-scope-preview">{scope.preview}</div>}
                     </div>
                   )}

@@ -5,6 +5,7 @@ import type { AgentSkill, ImageUrlRegistry } from '@genoffice/agent-core'
 import {
   AGENT_SYSTEM_PROMPT,
   buildDocContext,
+  buildSelectionOnlyContext,
   getSelectionScope,
   type AiTrack,
   type NumIds,
@@ -24,6 +25,8 @@ import {
   type ToolExecution,
 } from './tools'
 import type { AiNotesAccess } from './note-ops'
+import { SCOPE_OFF_TOOLS, runScopedTool } from './selection-scope'
+import { clearAiScope, setAiScope } from '../editor/ai-scope-guard'
 
 /** tools that only exist while their platform capability does (hidden on the web build) */
 const CAPABILITY_TOOLS: ReadonlyArray<readonly [tool: string, capability: Capability]> = [
@@ -212,11 +215,15 @@ export function createDocsSkill(
   getProtection?: () => AiDocProtection,
   /** image URLs this run may insert (reset at every run); refuses unregistered ones while its enforce predicate holds */
   imageUrls?: ImageUrlRegistry,
+  /** the panel's "Selection only" toggle (#3161): a run with a selection sends and may change only that selection */
+  selectionOnly?: () => boolean,
 ): AgentSkill {
   // Selection frozen per run: tools act on the range the prompt described,
   // not on wherever the user's live selection has wandered mid-run. The doc
   // snapshot bounds the freeze's validity (see FrozenSelection).
   let frozen: FrozenSelection | null = null
+  /** this run is limited to the selection (set when its context is built) */
+  let scoped = false
   /** tools that need a media provider: the UniWork cloud route while its seam is on */
   const mediaToolsOff = (): Set<string> => {
     const hidden = new Set<string>()
@@ -258,6 +265,7 @@ export function createDocsSkill(
       for (const [tool, c] of CAPABILITY_TOOLS) if (!cap(c)) hidden.add(tool)
       if (isBound?.() === true) for (const tool of BOUND_HIDDEN_TOOLS) hidden.add(tool)
       if (!getAsk?.()) hidden.add('ask_clarification')
+      if (scoped) for (const name of SCOPE_OFF_TOOLS) hidden.add(name)
       const readOnly = isReadOnly?.() === true
       const protection = protectionKind()
       if (!readOnly && protection === 'none' && hidden.size === 0) return AGENT_TOOLS
@@ -274,6 +282,12 @@ export function createDocsSkill(
       const editor = getEditor()
       markDocSeen(editor) // the context the model receives is the freshness baseline for index-addressed writes
       frozen = { scope: getSelectionScope(editor), doc: editor.state.doc }
+      scoped = selectionOnly?.() === true && frozen.scope.isRange
+      if (scoped) {
+        setAiScope(editor, frozen.scope.startIndex, frozen.scope.endIndex)
+        return buildSelectionOnlyContext(editor, frozen.scope)
+      }
+      clearAiScope(editor)
       return buildDocContext(
         editor,
         frozen.scope,
@@ -288,22 +302,25 @@ export function createDocsSkill(
       if (protection !== 'none' && protectionBlocks(protection, call.name))
         return refuseProtected(call.name, protection)
       if (isBound?.() && BOUND_HIDDEN_TOOLS.has(call.name)) return refuseBound(call.name)
-      return executeTool(
-        getEditor(),
-        call,
-        getNumIds(),
-        getTrack?.(),
-        signal,
-        frozen,
-        getComments?.(),
-        getHf?.(),
-        getWriter?.(),
-        getPageSetup?.(),
-        getExtras?.(),
-        getNotes?.(),
-        getAsk?.(),
-        imageUrls,
-      )
+      const editor = getEditor()
+      const run = () =>
+        executeTool(
+          editor,
+          call,
+          getNumIds(),
+          getTrack?.(),
+          signal,
+          frozen,
+          getComments?.(),
+          getHf?.(),
+          getWriter?.(),
+          getPageSetup?.(),
+          getExtras?.(),
+          getNotes?.(),
+          getAsk?.(),
+          imageUrls,
+        )
+      return scoped ? runScopedTool(editor, call, run) : run()
     },
   }
 }
