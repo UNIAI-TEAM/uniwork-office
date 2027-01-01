@@ -52,8 +52,10 @@ test('the PDF print dialog validates the range and submits the selected pages on
     await dialog.getByRole('radio', { name: /^Pages/ }).check()
     const range = dialog.getByPlaceholder('e.g. 1,3,5-8')
     await range.fill('9')
-    await dialog.getByRole('button', { name: 'Print', exact: true }).click()
+    // a range that cannot print says so at the field and leaves the button off
     await expect(range).toHaveClass(/invalid/)
+    await expect(dialog.locator('#pdf-print-range-error')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Print', exact: true })).toBeDisabled()
     expect(await jobs.jsonValue()).toEqual([])
     await range.fill('1-3')
     await dialog.getByRole('button', { name: 'More options' }).click()
