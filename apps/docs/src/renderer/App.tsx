@@ -640,7 +640,7 @@ import {
   saveCommentsMode,
   type CommentsMode,
 } from './components/comments-mode'
-import { StylesPane } from './components/StylesPane'
+import { StylesPane, type StylesPaneHandle } from './components/StylesPane'
 import { useStoredFlag } from './stored-flag'
 import { Ruler, rulerDims } from './components/Ruler'
 import { RulerBar, rulerBarHeight } from './components/RulerBar'
@@ -1300,6 +1300,7 @@ export function App() {
   // Contextual mode opens the panel for a composer or a focus the margin cannot host; it stays until closed
   const [commentPanelOpen, setCommentPanelOpen] = useState(false)
   const [showStylesPane, setShowStylesPane] = useState(false)
+  const stylesPaneRef = useRef<StylesPaneHandle>(null)
   const [commentFocus, setCommentFocus] = useState<{
     id: string
     nonce: number
@@ -9812,6 +9813,11 @@ export function App() {
         }}
         blocks={doc?.parsed.blocks ?? EMPTY_BLOCKS}
         styles={ribbonStyles}
+        onStyleContextMenu={(info, x, y) => {
+          setShowStylesPane(true)
+          // the pane may have been closed: open it first, then show its menu at the click
+          setTimeout(() => stylesPaneRef.current?.openMenuFor(info, x, y), 0)
+        }}
         docDefaults={doc?.parsed.docDefaults}
         documentListPresets={documentLists}
         recentListPresets={recentLists}
@@ -10427,6 +10433,8 @@ export function App() {
             )}
             {doc && showStylesPane && (
               <StylesPane
+                ref={stylesPaneRef}
+                ref={stylesPaneRef}
                 editor={editor}
                 styles={ribbonStyles}
                 docDefaults={doc.parsed.docDefaults}

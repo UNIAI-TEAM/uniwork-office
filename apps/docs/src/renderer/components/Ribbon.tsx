@@ -398,6 +398,8 @@ interface RibbonProps extends ReviewControls, ViewTabProps {
   /** Home > Styles > Styles Pane (Word for Mac) */
   showStylesPane?: boolean
   onShowStylesPane?: (v: boolean) => void
+  /** right-click a Quick Style card: open the Styles pane's Modify/Update/New menu */
+  onStyleContextMenu?: (info: StyleInfo, x: number, y: number) => void
   /** Word-style top-right cluster: Show Comments toggle with its Contextual / List caret */
   showComments: boolean
   onToggleComments: () => void
@@ -692,6 +694,7 @@ function RibbonInner({
   onFind,
   onReplace,
   styles,
+  onStyleContextMenu,
   docDefaults,
   onOpen,
   onSave,
@@ -1686,6 +1689,12 @@ function RibbonInner({
               data-style-id={info.styleId}
               aria-keyshortcuts={(styleRow(info) && shortcutAria(styleRow(info)!)) || undefined}
               onClick={() => apply(info)}
+              onContextMenu={(e) => {
+                if (!onStyleContextMenu || !canEdit || (!isChar && !!sub)) return
+                e.preventDefault()
+                e.stopPropagation()
+                onStyleContextMenu(info, e.clientX, e.clientY)
+              }}
             >
               <span className="style-card-preview" style={stylePreviewCss(info, docDefaults)}>
                 {isChar ? 'Aa' : t('ribbonStylePreview')}
