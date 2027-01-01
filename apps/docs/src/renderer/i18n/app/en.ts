@@ -504,6 +504,8 @@ export const en = {
   appParaSpecialHanging: 'Hanging',
   appParaBy: 'By',
   appParaUnitChars: 'Characters',
+  appParaDefaultDone: 'The default paragraph style now uses these settings',
+  appParaDefaultNewDocs: 'New blank documents will start with these paragraph settings',
   appParaDefaultAsk: 'Do you want to set the default alignment, indentation and spacing for:',
   appParaDefaultThisDoc: 'This document only',
   appParaDefaultAllNew: 'All new blank documents, with the text direction',

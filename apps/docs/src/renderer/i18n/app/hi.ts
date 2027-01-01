@@ -507,6 +507,8 @@ export const hi = {
   appParaSpecialHanging: 'हैंगिंग',
   appParaBy: 'द्वारा',
   appParaUnitChars: 'वर्ण',
+  appParaDefaultDone: 'डिफ़ॉल्ट अनुच्छेद शैली अब इन सेटिंग्स का उपयोग करती है',
+  appParaDefaultNewDocs: 'नए रिक्त दस्तावेज़ इन अनुच्छेद सेटिंग्स से शुरू होंगे',
   appParaDefaultAsk: 'क्या आप इनके लिए डिफ़ॉल्ट संरेखण, इंडेंट और रिक्ति सेट करना चाहते हैं:',
   appParaDefaultThisDoc: 'केवल यह दस्तावेज़',
   appParaDefaultAllNew: 'सभी नए रिक्त दस्तावेज़, पाठ की दिशा सहित',

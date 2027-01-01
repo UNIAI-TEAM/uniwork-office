@@ -528,6 +528,8 @@ export const ja = {
   appParaSpecialHanging: 'ぶら下げ',
   appParaBy: '幅',
   appParaUnitChars: '文字',
+  appParaDefaultDone: '既定の段落スタイルにこの設定を適用しました',
+  appParaDefaultNewDocs: '新しい白紙の文書はこの段落設定で始まります',
   appParaDefaultAsk: '既定の配置、インデント、間隔を次の対象に設定しますか?',
   appParaDefaultThisDoc: 'この文書だけ',
   appParaDefaultAllNew: '新しい白紙の文書すべて (文字の方向を含む)',

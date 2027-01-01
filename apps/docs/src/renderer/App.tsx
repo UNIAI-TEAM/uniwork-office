@@ -91,7 +91,12 @@ import {
   setStripPictureLinkSource,
   type PictureLinkTarget,
 } from './editor/picture-link'
-import { saveFontDefault, saveDesignDefault, savePageDefault } from './design-default'
+import {
+  saveFontDefault,
+  saveDesignDefault,
+  savePageDefault,
+  saveParagraphDefault,
+} from './design-default'
 import { FieldDialog } from './components/FieldDialog'
 import { formatFieldText, formatSwitchOf, numericPictureOf } from './editor/field-switches'
 import { markdownPasteHtml } from './editor/markdown-paste'
@@ -11858,6 +11863,19 @@ export function App() {
       )}
       {doc && showParaDialog && (
         <ParagraphDialog
+          onSetDefault={(pPr, newDocs) => {
+            const kept = !!newDocs && Object.keys(newDocs).length > 0
+            if (kept) saveParagraphDefault(newDocs)
+            if (Object.keys(pPr).length > 0) {
+              const styleId = defaultParagraphStyleId(ribbonStyles) ?? 'Normal'
+              upsertStyleDef({
+                styleId,
+                ...(ribbonStyles?.has(styleId) ? {} : { builtIn: true }),
+                pPr,
+              })
+            } else if (!kept) return
+            setStatus(t(newDocs ? 'appParaDefaultNewDocs' : 'appParaDefaultDone'))
+          }}
           editor={editor}
           styles={ribbonStyles}
           pageWidth={section?.pageWidth}

@@ -512,6 +512,8 @@ export const ms = {
   appParaSpecialHanging: 'Gantung',
   appParaBy: 'Sebanyak',
   appParaUnitChars: 'aksara',
+  appParaDefaultDone: 'Gaya perenggan lalai kini menggunakan tetapan ini',
+  appParaDefaultNewDocs: 'Dokumen kosong baharu akan bermula dengan tetapan perenggan ini',
   appParaDefaultAsk: 'Adakah anda mahu menetapkan penjajaran, inden dan jarak lalai untuk:',
   appParaDefaultThisDoc: 'Dokumen ini sahaja',
   appParaDefaultAllNew: 'Semua dokumen kosong baharu, termasuk arah teks',

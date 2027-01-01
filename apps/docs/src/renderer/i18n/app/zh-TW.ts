@@ -493,6 +493,8 @@ export const zhTW = {
   appParaSpecialHanging: '凸排',
   appParaBy: '位移點數',
   appParaUnitChars: '字元',
+  appParaDefaultDone: '預設段落樣式已套用這些設定',
+  appParaDefaultNewDocs: '新的空白文件將使用這些段落設定',
   appParaDefaultAsk: '是否要設定預設的對齊方式、縮排和間距,套用到:',
   appParaDefaultThisDoc: '僅此文件',
   appParaDefaultAllNew: '所有新的空白文件(含文字方向)',

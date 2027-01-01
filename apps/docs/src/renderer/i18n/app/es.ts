@@ -514,6 +514,9 @@ export const es = {
   appParaSpecialHanging: 'Francesa',
   appParaBy: 'En',
   appParaUnitChars: 'Caracteres',
+  appParaDefaultDone: 'El estilo de párrafo predeterminado ahora usa esta configuración',
+  appParaDefaultNewDocs:
+    'Los nuevos documentos en blanco empezarán con esta configuración de párrafo',
   appParaDefaultAsk:
     '¿Desea establecer la alineación, la sangría y el espaciado predeterminados para:',
   appParaDefaultThisDoc: 'Solo este documento',

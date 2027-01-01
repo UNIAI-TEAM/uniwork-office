@@ -499,6 +499,8 @@ export const ar = {
   appParaSpecialHanging: 'معلق',
   appParaBy: 'بمقدار',
   appParaUnitChars: 'أحرف',
+  appParaDefaultDone: 'يستخدم نمط الفقرة الافتراضي هذه الإعدادات الآن',
+  appParaDefaultNewDocs: 'ستبدأ المستندات الفارغة الجديدة بإعدادات الفقرة هذه',
   appParaDefaultAsk: 'هل تريد تعيين المحاذاة والمسافة البادئة والتباعد الافتراضية لـ:',
   appParaDefaultThisDoc: 'هذا المستند فقط',
   appParaDefaultAllNew: 'جميع المستندات الفارغة الجديدة، مع اتجاه النص',

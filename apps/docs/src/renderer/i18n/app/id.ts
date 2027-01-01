@@ -509,6 +509,8 @@ export const id = {
   appParaSpecialHanging: 'Menggantung',
   appParaBy: 'Sebesar',
   appParaUnitChars: 'karakter',
+  appParaDefaultDone: 'Gaya paragraf default kini menggunakan pengaturan ini',
+  appParaDefaultNewDocs: 'Dokumen kosong baru akan dimulai dengan pengaturan paragraf ini',
   appParaDefaultAsk: 'Apakah Anda ingin mengatur perataan, inden, dan spasi default untuk:',
   appParaDefaultThisDoc: 'Dokumen ini saja',
   appParaDefaultAllNew: 'Semua dokumen kosong baru, beserta arah teks',

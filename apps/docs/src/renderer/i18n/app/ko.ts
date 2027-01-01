@@ -526,6 +526,8 @@ export const ko = {
   appParaSpecialHanging: '내어쓰기',
   appParaBy: '값',
   appParaUnitChars: '문자',
+  appParaDefaultDone: '기본 단락 스타일에 이 설정을 적용했습니다',
+  appParaDefaultNewDocs: '새 빈 문서는 이 단락 설정으로 시작합니다',
   appParaDefaultAsk: '기본 맞춤, 들여쓰기 및 간격을 다음에 대해 설정하시겠습니까?',
   appParaDefaultThisDoc: '이 문서만',
   appParaDefaultAllNew: '모든 새 빈 문서 (텍스트 방향 포함)',

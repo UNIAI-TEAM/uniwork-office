@@ -513,6 +513,8 @@ export const pl = {
   appParaSpecialHanging: 'Wysunięcie',
   appParaBy: 'Co',
   appParaUnitChars: 'znaki',
+  appParaDefaultDone: 'Domyślny styl akapitu używa teraz tych ustawień',
+  appParaDefaultNewDocs: 'Nowe puste dokumenty będą zaczynać się od tych ustawień akapitu',
   appParaDefaultAsk: 'Czy chcesz ustawić domyślne wyrównanie, wcięcie i odstępy dla:',
   appParaDefaultThisDoc: 'Tylko ten dokument',
   appParaDefaultAllNew: 'Wszystkie nowe puste dokumenty, z kierunkiem tekstu',

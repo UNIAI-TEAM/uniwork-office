@@ -511,6 +511,8 @@ export const ru = {
   appParaSpecialHanging: 'Выступ',
   appParaBy: 'На',
   appParaUnitChars: 'символов',
+  appParaDefaultDone: 'Стиль абзаца по умолчанию теперь использует эти параметры',
+  appParaDefaultNewDocs: 'Новые пустые документы будут начинаться с этих параметров абзаца',
   appParaDefaultAsk: 'Установить выравнивание, отступы и интервалы по умолчанию для:',
   appParaDefaultThisDoc: 'Только этот документ',
   appParaDefaultAllNew: 'Все новые пустые документы, включая направление текста',

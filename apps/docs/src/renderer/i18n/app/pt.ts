@@ -510,6 +510,9 @@ export const pt = {
   appParaSpecialHanging: 'Deslocamento',
   appParaBy: 'Por',
   appParaUnitChars: 'Caracteres',
+  appParaDefaultDone: 'O estilo de parágrafo padrão agora usa estas configurações',
+  appParaDefaultNewDocs:
+    'Novos documentos em branco começarão com estas configurações de parágrafo',
   appParaDefaultAsk: 'Deseja definir o alinhamento, o recuo e o espaçamento padrão para:',
   appParaDefaultThisDoc: 'Somente este documento',
   appParaDefaultAllNew: 'Todos os novos documentos em branco, com a direção do texto',
