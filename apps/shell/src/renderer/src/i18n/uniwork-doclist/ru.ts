@@ -173,4 +173,17 @@ export const ru = {
   dlBulkPurgeDescription:
     'Отменить это действие будет нельзя. Элементы, которыми вы не можете управлять, будут пропущены.',
   dlBulkDonePurge: 'Удалено навсегда документов: {ok} из {total}',
+  dlOtherTitle: 'Из других рабочих пространств',
+  dlOtherViewAll: 'Показать все',
+  dlOtherSourceLabel: 'Источник',
+  dlOtherSourceShare: 'Общий доступ',
+  dlOtherLevelView: 'Только просмотр',
+  dlColFrom: 'Откуда',
+  dlColSender: 'Отправитель',
+  dlColLevel: 'Мой доступ',
+  dlColSent: 'Отправлено',
+  dlOtherEmpty: 'Из других рабочих пространств пока ничего нет',
+  dlOtherEmptySource: 'Из этого источника пока ничего нет',
+  dlOtherEmptyHint:
+    'Здесь появляются документы и файлы, которые другие отправляют вам или открывают для вас из других рабочих пространств.',
 } satisfies Record<keyof typeof zh, string>

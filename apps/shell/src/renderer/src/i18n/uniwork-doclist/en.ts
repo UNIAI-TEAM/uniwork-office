@@ -170,4 +170,17 @@ export const en = {
   dlBulkPurgeTitleOther: 'Delete {n} documents forever?',
   dlBulkPurgeDescription: 'This cannot be undone. Items you cannot manage are skipped.',
   dlBulkDonePurge: 'Deleted {ok}/{total} documents forever',
+  dlOtherTitle: 'From other workspaces',
+  dlOtherViewAll: 'View all',
+  dlOtherSourceLabel: 'Source',
+  dlOtherSourceShare: 'Shared',
+  dlOtherLevelView: 'View only',
+  dlColFrom: 'From',
+  dlColSender: 'Sent by',
+  dlColLevel: 'My access',
+  dlColSent: 'Sent',
+  dlOtherEmpty: 'Nothing from other workspaces yet',
+  dlOtherEmptySource: 'Nothing from this source yet',
+  dlOtherEmptyHint:
+    'Documents and files that others send or share with you from other workspaces show up here.',
 } satisfies Record<keyof typeof zh, string>

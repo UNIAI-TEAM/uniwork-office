@@ -173,4 +173,17 @@ export const cs = {
   dlBulkPurgeDescription:
     'Tuto akci nelze vrátit zpět. Položky, které nelze spravovat, budou přeskočeny.',
   dlBulkDonePurge: 'Trvale smazáno dokumentů: {ok} z {total}',
+  dlOtherTitle: 'Z jiných pracovních prostorů',
+  dlOtherViewAll: 'Zobrazit vše',
+  dlOtherSourceLabel: 'Zdroj',
+  dlOtherSourceShare: 'Sdílené',
+  dlOtherLevelView: 'Jen zobrazení',
+  dlColFrom: 'Odkud',
+  dlColSender: 'Odeslal(a)',
+  dlColLevel: 'Můj přístup',
+  dlColSent: 'Odesláno',
+  dlOtherEmpty: 'Z jiných pracovních prostorů zatím nic není',
+  dlOtherEmptySource: 'Z tohoto zdroje zatím nic není',
+  dlOtherEmptyHint:
+    'Zde se zobrazují dokumenty a soubory, které vám ostatní pošlou nebo nasdílejí z jiných pracovních prostorů.',
 } satisfies Record<keyof typeof zh, string>

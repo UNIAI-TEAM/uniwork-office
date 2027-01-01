@@ -171,4 +171,17 @@ export const vi = {
   dlBulkPurgeTitleOther: 'Xóa vĩnh viễn {n} tài liệu?',
   dlBulkPurgeDescription: 'Không thể hoàn tác. Mục bạn không có quyền sẽ được bỏ qua.',
   dlBulkDonePurge: 'Đã xóa vĩnh viễn {ok}/{total} tài liệu',
+  dlOtherTitle: 'Từ workspace khác',
+  dlOtherViewAll: 'Xem tất cả',
+  dlOtherSourceLabel: 'Nguồn',
+  dlOtherSourceShare: 'Chia sẻ',
+  dlOtherLevelView: 'Chỉ xem',
+  dlColFrom: 'Từ',
+  dlColSender: 'Người gửi',
+  dlColLevel: 'Quyền của tôi',
+  dlColSent: 'Ngày gửi',
+  dlOtherEmpty: 'Chưa có gì từ workspace khác',
+  dlOtherEmptySource: 'Chưa có gì từ nguồn này',
+  dlOtherEmptyHint:
+    'Tài liệu và tệp người khác gửi hoặc chia sẻ cho bạn từ workspace khác sẽ hiện ở đây.',
 } satisfies Record<keyof typeof zh, string>

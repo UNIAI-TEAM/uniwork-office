@@ -173,4 +173,17 @@ export const hu = {
   dlBulkPurgeDescription:
     'A művelet nem vonható vissza. A kezelési jog nélkül kijelölt elemek kimaradnak.',
   dlBulkDonePurge: 'Végleg törölve: {ok}/{total} dokumentum',
+  dlOtherTitle: 'Más munkaterületekről',
+  dlOtherViewAll: 'Összes megtekintése',
+  dlOtherSourceLabel: 'Forrás',
+  dlOtherSourceShare: 'Megosztott',
+  dlOtherLevelView: 'Csak megtekintés',
+  dlColFrom: 'Honnan',
+  dlColSender: 'Küldő',
+  dlColLevel: 'Saját hozzáférésem',
+  dlColSent: 'Küldve',
+  dlOtherEmpty: 'Még semmi nem érkezett más munkaterületekről',
+  dlOtherEmptySource: 'Ebből a forrásból még semmi nem érkezett',
+  dlOtherEmptyHint:
+    'Itt jelennek meg azok a dokumentumok és fájlok, amelyeket mások más munkaterületekről küldenek vagy osztanak meg Önnel.',
 } satisfies Record<keyof typeof zh, string>

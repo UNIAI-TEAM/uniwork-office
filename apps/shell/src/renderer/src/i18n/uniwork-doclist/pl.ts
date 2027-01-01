@@ -173,4 +173,17 @@ export const pl = {
   dlBulkPurgeDescription:
     'Tej operacji nie można cofnąć. Elementy, których nie możesz zarządzać, zostaną pominięte.',
   dlBulkDonePurge: 'Trwale usunięto dokumenty: {ok}/{total}',
+  dlOtherTitle: 'Z innych obszarów roboczych',
+  dlOtherViewAll: 'Zobacz wszystko',
+  dlOtherSourceLabel: 'Źródło',
+  dlOtherSourceShare: 'Udostępnione',
+  dlOtherLevelView: 'Tylko podgląd',
+  dlColFrom: 'Skąd',
+  dlColSender: 'Nadawca',
+  dlColLevel: 'Mój dostęp',
+  dlColSent: 'Wysłano',
+  dlOtherEmpty: 'Nic jeszcze z innych obszarów roboczych',
+  dlOtherEmptySource: 'Nic jeszcze z tego źródła',
+  dlOtherEmptyHint:
+    'Tutaj pojawiają się dokumenty i pliki, które inni wysyłają lub udostępniają Ci z innych obszarów roboczych.',
 } satisfies Record<keyof typeof zh, string>

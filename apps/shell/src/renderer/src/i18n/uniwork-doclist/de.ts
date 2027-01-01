@@ -178,4 +178,17 @@ export const de = {
   dlBulkPurgeDescription:
     'Dies kann nicht rückgängig gemacht werden. Elemente, die Sie nicht verwalten können, werden übersprungen.',
   dlBulkDonePurge: '{ok}/{total} Dokumente endgültig gelöscht',
+  dlOtherTitle: 'Aus anderen Arbeitsbereichen',
+  dlOtherViewAll: 'Alle anzeigen',
+  dlOtherSourceLabel: 'Quelle',
+  dlOtherSourceShare: 'Geteilt',
+  dlOtherLevelView: 'Nur ansehen',
+  dlColFrom: 'Aus',
+  dlColSender: 'Gesendet von',
+  dlColLevel: 'Mein Zugriff',
+  dlColSent: 'Gesendet am',
+  dlOtherEmpty: 'Noch nichts aus anderen Arbeitsbereichen',
+  dlOtherEmptySource: 'Noch nichts aus dieser Quelle',
+  dlOtherEmptyHint:
+    'Dokumente und Dateien, die andere aus anderen Arbeitsbereichen an Sie senden oder mit Ihnen teilen, erscheinen hier.',
 } satisfies Record<keyof typeof zh, string>

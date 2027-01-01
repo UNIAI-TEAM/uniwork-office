@@ -171,4 +171,17 @@ export const ko = {
   dlBulkPurgeTitleOther: '문서 {n}개를 영구적으로 삭제할까요?',
   dlBulkPurgeDescription: '이 작업은 되돌릴 수 없습니다. 관리할 수 없는 항목은 건너뜁니다.',
   dlBulkDonePurge: '문서 {ok}/{total}개를 영구적으로 삭제했습니다',
+  dlOtherTitle: '다른 워크스페이스에서',
+  dlOtherViewAll: '모두 보기',
+  dlOtherSourceLabel: '출처',
+  dlOtherSourceShare: '공유',
+  dlOtherLevelView: '보기 전용',
+  dlColFrom: '보낸 곳',
+  dlColSender: '보낸 사람',
+  dlColLevel: '내 권한',
+  dlColSent: '보낸 날짜',
+  dlOtherEmpty: '다른 워크스페이스에서 온 항목이 아직 없습니다',
+  dlOtherEmptySource: '이 출처에서 온 항목이 아직 없습니다',
+  dlOtherEmptyHint:
+    '다른 사람이 다른 워크스페이스에서 보내거나 공유한 문서와 파일이 여기에 표시됩니다.',
 } satisfies Record<keyof typeof zh, string>

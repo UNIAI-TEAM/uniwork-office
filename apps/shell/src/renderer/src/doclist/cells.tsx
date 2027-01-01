@@ -57,6 +57,10 @@ const TRACK: Record<ColumnId, string> = {
   updated: '118px',
   size: '92px',
   actions: '108px',
+  from: '176px',
+  sender: '132px',
+  level: '96px',
+  sent: '88px',
 }
 
 /** the shelf's row carries a Bỏ lưu trữ button and the trash row a Khôi phục button before its "…": their actions column is wider (columns.ts counts the same width in its ladder) */
@@ -123,6 +127,10 @@ const CELL_CLASS: Record<ColumnId, string> = {
   updated: 'dh-cell-time',
   size: 'dh-cell-size',
   actions: 'dh-cell-actions',
+  from: 'dh-cell-from',
+  sender: 'dh-cell-person',
+  level: 'dh-cell-level',
+  sent: 'dh-cell-time',
 }
 
 /** a table cell of a column: its class and `data-col`, so the grid and the tests find it */

@@ -173,4 +173,17 @@ export const ja = {
   dlBulkPurgeTitleOther: '{n} 件のドキュメントを完全に削除しますか？',
   dlBulkPurgeDescription: 'この操作は元に戻せません。管理できない項目はスキップされます。',
   dlBulkDonePurge: '{ok}/{total} 件のドキュメントを完全に削除しました',
+  dlOtherTitle: '他のワークスペースから',
+  dlOtherViewAll: 'すべて表示',
+  dlOtherSourceLabel: 'ソース',
+  dlOtherSourceShare: '共有',
+  dlOtherLevelView: '閲覧のみ',
+  dlColFrom: '送信元',
+  dlColSender: '送信者',
+  dlColLevel: '自分の権限',
+  dlColSent: '送信日',
+  dlOtherEmpty: '他のワークスペースからのものはまだありません',
+  dlOtherEmptySource: 'このソースからのものはまだありません',
+  dlOtherEmptyHint:
+    '他のワークスペースから送信・共有されたドキュメントやファイルがここに表示されます。',
 } satisfies Record<keyof typeof zh, string>

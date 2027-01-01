@@ -1,0 +1,457 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * UNI-3045: "Từ workspace khác" as on the web: four cards on the Documents home and the full list
+ * with its source segment, type chips and five columns. A server without the route, an error or
+ * nothing to show draws no strip.
+ */
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type {
+  UniworkOtherItem,
+  UniworkOtherPage,
+  UniworkResult,
+  UniworkWorkspaceRef,
+} from '../src/shared/home-api'
+import { LocaleProvider } from '../src/renderer/src/locale'
+import { DocumentsHome } from '../src/renderer/src/uniwork-home/DocumentsHome'
+import type { DocumentsHomeDoc } from '../src/renderer/src/uniwork-home/documents-home-model'
+
+const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
+
+const NOW = new Date(2026, 9, 21, 12, 0, 0)
+const iso = (day: number, hour = 8) => new Date(2026, 9, day, hour, 0, 0).toISOString()
+const ok = <T>(value: T): UniworkResult<T> => ({ ok: true, value })
+
+const doc = (partial: Partial<DocumentsHomeDoc> & { id: string }): DocumentsHomeDoc => ({
+  workspaceId: 'ws-2',
+  title: `${partial.id}.docx`,
+  format: 'docx',
+  updatedAt: iso(1),
+  kind: 'file',
+  parentId: null,
+  myLevel: 'view',
+  canEdit: false,
+  canManage: false,
+  ...partial,
+})
+
+const chatFile: UniworkOtherItem = {
+  kind: 'file',
+  facts: {
+    source: 'chat',
+    title: 'khoi-kho',
+    sentBy: { id: 'u-2', name: 'Trần Hà' },
+    sentAt: iso(21),
+    level: 'view',
+  },
+  file: {
+    id: 'att-1',
+    source: 'chat',
+    parent: { kind: 'chat_channel', id: 'room-1', title: 'khoi-kho' },
+    name: 'bang-cong.xlsx',
+    mimeType: '',
+    extension: 'xlsx',
+    sizeBytes: 100,
+    updatedAt: iso(21),
+    owner: { id: 'u-2', name: 'Trần Hà' },
+    canOpenInApp: true,
+    canSave: true,
+  },
+}
+const meetingDoc: UniworkOtherItem = {
+  kind: 'document',
+  document: doc({ id: 'o-meet', title: 'Biên bản.docx', myLevel: 'comment' }),
+  facts: {
+    source: 'meeting',
+    title: 'Giao ban tuần',
+    sentBy: { id: 'u-3', name: 'Lê An' },
+    sentAt: iso(20),
+    level: 'comment',
+  },
+}
+const sharedDoc: UniworkOtherItem = {
+  kind: 'document',
+  document: doc({
+    id: 'o-share',
+    title: 'Quy chế.docx',
+    workspaceId: 'ws-9',
+    myLevel: 'manage',
+    canEdit: true,
+    canManage: true,
+  }),
+  facts: { source: 'share', title: '', sentBy: null, sentAt: iso(14), level: 'manage' },
+}
+const taskFile: UniworkOtherItem = {
+  ...chatFile,
+  kind: 'file',
+  facts: { ...chatFile.facts, source: 'task', title: 'KHO-12', sentAt: iso(2) },
+  file: {
+    ...(chatFile as Extract<UniworkOtherItem, { kind: 'file' }>).file,
+    id: 'att-2',
+    source: 'task',
+    parent: { kind: 'task', id: 't-1', title: 'KHO-12' },
+    name: 'phieu-nhap.pdf',
+    extension: 'pdf',
+    canSave: false,
+  },
+}
+const FOUR = [chatFile, meetingDoc, sharedDoc, taskFile]
+const pageOf = (items: UniworkOtherItem[], more: Partial<UniworkOtherPage> = {}) =>
+  ok<UniworkOtherPage>({ items, nextCursor: null, searchable: false, ...more })
+
+describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
+  let host: HTMLDivElement
+  let sidebarSlot: HTMLDivElement
+  let root: Root
+  let api: Record<string, ReturnType<typeof vi.fn>>
+  let onOpenDocument: ReturnType<typeof vi.fn>
+  const workspaces: UniworkWorkspaceRef[] = [
+    { id: 'ws-1', name: 'Công ty', slug: 'company', orgSlug: 'acme' },
+  ]
+
+  async function flush(): Promise<void> {
+    for (let i = 0; i < 8; i++) {
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    localStorage.setItem('genoffice.lang', 'vi')
+    document.documentElement.lang = 'vi'
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+    onOpenDocument = vi.fn()
+    const empty = () => ok({ documents: [], nextCursor: null })
+    api = {
+      uniworkFolderTree: vi.fn(async () => ok([])),
+      uniworkListChildren: vi.fn(async () => ok({ items: [], nextCursor: null })),
+      uniworkListDocuments: vi.fn(async () => empty()),
+      uniworkListSharedWithMe: vi.fn(async () => empty()),
+      uniworkListSharedByMe: vi.fn(async () => empty()),
+      uniworkListTrash: vi.fn(async () => empty()),
+      uniworkListShelved: vi.fn(async () => empty()),
+      uniworkListSources: vi.fn(async () => ok({ items: [], nextCursor: null })),
+      uniworkListOtherWorkspaces: vi.fn(async () => pageOf(FOUR)),
+      uniworkOpenSource: vi.fn(async () => ok({})),
+      uniworkDownloadSource: vi.fn(async () => ok({ path: null })),
+      uniworkSearchDocuments: vi.fn(async () => ok({ items: [], nextCursor: null })),
+      uniworkOpenNote: vi.fn(async () => true),
+      onUniworkTreeChanged: vi.fn(() => () => {}),
+      onUniworkDocRenamed: vi.fn(() => () => {}),
+      onUniworkUploadProgress: vi.fn(() => () => {}),
+    }
+    const w = window as unknown as { aiOffice: unknown; home: unknown }
+    w.aiOffice = api
+    w.home = api
+    host = document.createElement('div')
+    sidebarSlot = document.createElement('div')
+    document.body.appendChild(sidebarSlot)
+    document.body.appendChild(host)
+    root = createRoot(host)
+  })
+
+  afterEach(async () => {
+    await act(async () => {
+      root.unmount()
+    })
+    host.remove()
+    sidebarSlot.remove()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  async function mount(subView: 'workspace' | 'other-workspaces' = 'workspace') {
+    await act(async () => {
+      root.render(
+        createElement(
+          LocaleProvider,
+          { initial: 'vi' },
+          createElement(DocumentsHome, {
+            workspaceId: 'ws-1',
+            workspaces,
+            onOpenDocument,
+            sidebarHost: sidebarSlot,
+            initialSubView: subView,
+          }),
+        ),
+      )
+    })
+    await flush()
+  }
+  const click = async (el: Element | null | undefined) => {
+    expect(el).toBeTruthy()
+    await act(async () => {
+      ;(el as HTMLElement).click()
+    })
+    await flush()
+  }
+  const strip = () => host.querySelector<HTMLElement>('[data-other-strip]')
+  const cards = () => Array.from(strip()?.querySelectorAll<HTMLElement>('.dh-continue-card') ?? [])
+  const rows = () => Array.from(host.querySelectorAll<HTMLElement>('.dh-doc-table .dh-doc-row'))
+  const rowOf = (id: string) =>
+    host.querySelector<HTMLElement>(
+      `.dh-doc-row[data-doc-id="${id}"], .dh-doc-row[data-source-id="${id}"]`,
+    )!
+  const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim()
+  const cell = (id: string, col: string) => text(rowOf(id).querySelector(`[data-col="${col}"]`))
+  const lastQuery = () => api.uniworkListOtherWorkspaces!.mock.calls.at(-1)![0]
+  const menuOf = async (id: string) => {
+    await click(rowOf(id).querySelector('.uw-row-menu-btn'))
+    return Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.uw-row-menu-list [role="menuitem"]'),
+    ).map((item) => item.textContent?.trim())
+  }
+
+  const box = () => host.querySelector<HTMLInputElement>('.dh-search-input')!
+  const type = async (value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), value)
+      box().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await flush()
+  }
+  /** the server is asked once the typing pauses */
+  const pause = async () => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+    })
+    await flush()
+  }
+  const skeleton = () => host.querySelector('.uw-pick-skeleton')
+  const words = () =>
+    api.uniworkListOtherWorkspaces!.mock.calls.flatMap(([query]) => (query.q ? [query.q] : []))
+
+  describe('the strip on the home', () => {
+    it('shows four cards with their source and day, from its own request', async () => {
+      await mount()
+      expect(text(strip()!.querySelector('h2'))).toBe('Từ workspace khác')
+      expect(api.uniworkListOtherWorkspaces).toHaveBeenCalledWith({ workspaceId: 'ws-1', limit: 4 })
+      expect(cards().map((card) => text(card.querySelector('.dh-continue-name')))).toEqual([
+        'bang-cong.xlsx',
+        'Biên bản.docx',
+        'Quy chế.docx',
+        'phieu-nhap.pdf',
+      ])
+      expect(cards().map((card) => text(card.querySelector('.dh-continue-when')))).toEqual([
+        'khoi-kho· Hôm nay',
+        'Giao ban tuần· Hôm qua',
+        'Chia sẻ· 14/10',
+        'KHO-12· 02/10',
+      ])
+    })
+
+    it('opens a document with its own workspace and a file through its source', async () => {
+      await mount()
+      await click(cards()[1])
+      expect(onOpenDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'o-meet', workspaceId: 'ws-2' }),
+      )
+      await click(cards()[0])
+      expect(api.uniworkOpenSource).toHaveBeenCalledWith(
+        expect.objectContaining({ workspaceId: 'ws-1', sourceId: 'att-1', origin: 'chat' }),
+      )
+    })
+
+    it('"Xem tất cả" opens the list', async () => {
+      await mount()
+      await click(strip()!.querySelector('.dh-continue-all'))
+      expect(text(host.querySelector('.uwf-crumbs'))).toBe(
+        'Tài liệu của workspace›Từ workspace khác',
+      )
+      expect(rows()).toHaveLength(4)
+    })
+
+    it('draws nothing when there is nothing', async () => {
+      api.uniworkListOtherWorkspaces!.mockResolvedValue(pageOf([]))
+      await mount()
+      expect(strip()).toBeNull()
+    })
+
+    it('draws nothing and says nothing when the read fails', async () => {
+      api.uniworkListOtherWorkspaces!.mockResolvedValue({ ok: false, error: 'network' })
+      await mount()
+      expect(strip()).toBeNull()
+      expect(host.querySelector('[role="alert"]')).toBeNull()
+    })
+
+    it('draws nothing when the bridge has no such call', async () => {
+      delete api.uniworkListOtherWorkspaces
+      await mount()
+      expect(strip()).toBeNull()
+    })
+  })
+
+  describe('the list', () => {
+    it("lists the server's rows in its order with the five columns", async () => {
+      await mount('other-workspaces')
+      expect(
+        Array.from(host.querySelectorAll('.dh-doc-head [role="columnheader"]'), text).filter(
+          Boolean,
+        ),
+      ).toEqual(['Tên', 'Từ', 'Người gửi', 'Quyền của tôi', 'Ngày gửi'])
+      expect(rows().map((row) => row.dataset.docId ?? row.dataset.sourceId)).toEqual([
+        'att-1',
+        'o-meet',
+        'o-share',
+        'att-2',
+      ])
+      expect(cell('att-1', 'from')).toBe('khoi-kho')
+      expect(cell('att-1', 'sender')).toContain('Trần Hà')
+      expect(cell('att-1', 'level')).toBe('Chỉ xem')
+      expect(cell('att-1', 'sent')).toBe('Hôm nay')
+      expect(cell('o-meet', 'level')).toBe('Nhận xét')
+      expect(cell('o-share', 'from')).toBe('Chia sẻ')
+      expect(cell('o-share', 'sender')).toBe('—')
+      expect(cell('o-share', 'level')).toBe('Quản lý')
+    })
+
+    it('keeps "Tài liệu của workspace" lit in the side list', async () => {
+      await mount('other-workspaces')
+      expect(
+        sidebarSlot.querySelector('[data-nav="workspace"]')?.getAttribute('aria-current'),
+      ).toBe('page')
+    })
+
+    it('goes back to the home from the breadcrumb', async () => {
+      await mount('other-workspaces')
+      await click(host.querySelector('.uwf-crumbs .uwf-crumb-btn'))
+      expect(host.querySelector('.uwf-crumbs')).toBeNull()
+      expect(strip()).not.toBeNull()
+    })
+
+    it('asks the server for the source and the types picked', async () => {
+      await mount('other-workspaces')
+      const segment = Array.from(
+        host.querySelectorAll<HTMLButtonElement>('[data-other-source] button'),
+      )
+      expect(segment.map(text)).toEqual([
+        'Tất cả',
+        'Trò chuyện',
+        'Cuộc họp',
+        'Công việc',
+        'Chia sẻ',
+      ])
+      await click(segment[2])
+      expect(lastQuery()).toEqual({ workspaceId: 'ws-1', source: 'meeting' })
+      await click(host.querySelector('.dh-chip[data-type="pdf"]'))
+      expect(lastQuery()).toEqual({ workspaceId: 'ws-1', source: 'meeting', types: ['pdf'] })
+    })
+
+    it('has no Người sửa or Cập nhật filter: the route takes neither', async () => {
+      await mount('other-workspaces')
+      await click(host.querySelector('.dh-filter-more'))
+      expect(host.querySelector('select[data-filter]')).toBeNull()
+    })
+
+    it('reads the next page by the cursor, also after a short page', async () => {
+      api.uniworkListOtherWorkspaces!.mockImplementation(async (q: { cursor?: string }) =>
+        q.cursor ? pageOf([taskFile]) : pageOf([chatFile], { nextCursor: 'c2' }),
+      )
+      await mount('other-workspaces')
+      expect(rows()).toHaveLength(1)
+      await click(host.querySelector('.dh-load-more-row button'))
+      expect(lastQuery()).toEqual({ workspaceId: 'ws-1', cursor: 'c2' })
+      expect(rows()).toHaveLength(2)
+      expect(host.querySelector('.dh-load-more-row')).toBeNull()
+    })
+
+    it('offers by the level: no rename or trash on a row one may only view, never a move', async () => {
+      await mount('other-workspaces')
+      const view = await menuOf('o-meet')
+      expect(view).toContain('Mở')
+      expect(view).not.toContain('Đổi tên')
+      expect(view).not.toContain('Chuyển vào thùng rác')
+      await click(document.body)
+      const manage = await menuOf('o-share')
+      expect(manage).toContain('Đổi tên')
+      expect(manage).not.toContain('Di chuyển')
+    })
+
+    it('a file row offers what the server vouches for', async () => {
+      await mount('other-workspaces')
+      expect(await menuOf('att-1')).toEqual(['Mở (chỉ xem)', 'Tải xuống'])
+    })
+
+    it('has a search box only when the server said it can search', async () => {
+      await mount('other-workspaces')
+      expect(host.querySelector('.dh-search-input')).toBeNull()
+    })
+
+    it('sends the words to the server that can search, once the typing pauses', async () => {
+      api.uniworkListOtherWorkspaces!.mockResolvedValue(pageOf(FOUR, { searchable: true }))
+      await mount('other-workspaces')
+      expect(box().maxLength).toBe(200)
+      await type('bi')
+      await type('biên bản')
+      await pause()
+      expect(words()).toEqual(['biên bản'])
+      expect(lastQuery()).toEqual({ workspaceId: 'ws-1', q: 'biên bản' })
+      expect(api.uniworkSearchDocuments).not.toHaveBeenCalled()
+    })
+
+    it('shows that it is searching, and a late answer of older words changes nothing', async () => {
+      let answerFirst: (value: unknown) => void = () => {}
+      api.uniworkListOtherWorkspaces!.mockImplementation((query: { q?: string }) => {
+        if (query.q === 'một') return new Promise((resolve) => (answerFirst = resolve))
+        return Promise.resolve(pageOf(query.q === 'hai' ? [chatFile] : FOUR, { searchable: true }))
+      })
+      await mount('other-workspaces')
+      await type('một')
+      await pause()
+      expect(skeleton()).not.toBeNull()
+      expect(rows()).toHaveLength(0)
+
+      await type('hai')
+      await pause()
+      expect(skeleton()).toBeNull()
+      expect(rows()).toHaveLength(1)
+      await act(async () => {
+        answerFirst(pageOf([taskFile], { searchable: true }))
+      })
+      await flush()
+      expect(rows().map((row) => row.dataset.sourceId)).toEqual(['att-1'])
+    })
+
+    it('starts a new search from the first page', async () => {
+      api.uniworkListOtherWorkspaces!.mockImplementation(async (query: { cursor?: string }) =>
+        query.cursor
+          ? pageOf([taskFile], { searchable: true })
+          : pageOf([chatFile], { nextCursor: 'c2', searchable: true }),
+      )
+      await mount('other-workspaces')
+      await click(host.querySelector('.dh-load-more-row button'))
+      await type('phiếu')
+      await pause()
+      expect(lastQuery()).toEqual({ workspaceId: 'ws-1', q: 'phiếu' })
+      expect(rows()).toHaveLength(1)
+    })
+
+    it('says nothing came yet, and for one source says that', async () => {
+      api.uniworkListOtherWorkspaces!.mockResolvedValue(pageOf([]))
+      await mount('other-workspaces')
+      expect(text(host.querySelector('.dh-empty-state .dh-empty'))).toBe(
+        'Chưa có gì từ workspace khác',
+      )
+      await click(host.querySelectorAll('[data-other-source] button')[1])
+      expect(text(host.querySelector('.dh-empty-state .dh-empty'))).toBe('Chưa có gì từ nguồn này')
+    })
+
+    it('a grid card says where it came from and when', async () => {
+      await mount('other-workspaces')
+      await click(host.querySelector('.dh-layout-btn[data-layout="grid"]'))
+      const card = host.querySelector('.dh-grid-card[data-doc-id="o-meet"]')!
+      expect(text(card.querySelector('.dh-continue-when'))).toBe('Giao ban tuần· Hôm qua')
+      expect(Array.from(host.querySelectorAll('.dh-grid-name'), text)).toEqual([
+        'bang-cong.xlsx',
+        'Biên bản.docx',
+        'Quy chế.docx',
+        'phieu-nhap.pdf',
+      ])
+    })
+  })
+})

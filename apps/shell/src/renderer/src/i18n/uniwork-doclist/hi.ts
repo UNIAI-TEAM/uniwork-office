@@ -173,4 +173,17 @@ export const hi = {
   dlBulkPurgeDescription:
     'इसे वापस नहीं लाया जा सकता। जिन आइटम को आप प्रबंधित नहीं कर सकते, उन्हें छोड़ दिया जाएगा।',
   dlBulkDonePurge: '{ok}/{total} दस्तावेज़ हमेशा के लिए हटाए गए',
+  dlOtherTitle: 'अन्य वर्कस्पेस से',
+  dlOtherViewAll: 'सभी देखें',
+  dlOtherSourceLabel: 'स्रोत',
+  dlOtherSourceShare: 'साझा',
+  dlOtherLevelView: 'केवल देखें',
+  dlColFrom: 'कहाँ से',
+  dlColSender: 'भेजने वाला',
+  dlColLevel: 'मेरी अनुमति',
+  dlColSent: 'भेजने की तारीख',
+  dlOtherEmpty: 'अन्य वर्कस्पेस से अभी कुछ नहीं है',
+  dlOtherEmptySource: 'इस स्रोत से अभी कुछ नहीं है',
+  dlOtherEmptyHint:
+    'दूसरे लोग अन्य वर्कस्पेस से जो दस्तावेज़ और फ़ाइलें आपको भेजते या साझा करते हैं, वे यहाँ दिखती हैं।',
 } satisfies Record<keyof typeof zh, string>

@@ -7,6 +7,7 @@ import type {
   UniworkDocSummary,
   UniworkFolderNode,
   UniworkResult,
+  UniworkOtherSource,
   UniworkSourceFile,
   UniworkWorkspaceRef,
 } from '../../../shared/home-api'
@@ -148,6 +149,7 @@ import {
   type DocumentsHomeSubViewId,
   type DocumentsHomeTableRow,
   type UpdatedByOption,
+  type DocumentsHomeOtherEntry,
 } from './documents-home-model'
 import {
   canFavoriteDocuments,
@@ -211,6 +213,8 @@ import { useDocListSort } from '../doclist/use-doc-list-sort'
 import { loadedCount, SharedTabs } from './SharedTabs'
 import { TrashHelp } from './TrashHelp'
 import { DocumentsSourceRow } from './DocumentsSourceRow'
+import { FromOtherStrip, OtherSourceSegment } from '../doclist/from-other'
+import { SourceGlyph } from '../doclist/source-glyph'
 import { useDocCopy } from './use-doc-copy'
 import { useBulkMove } from './use-bulk-move'
 import { useDocPurge } from './use-doc-purge'
@@ -247,6 +251,10 @@ const DRIVE_NODE_KEY = 'drive:google'
 // web folder-view-parts.tsx: a folder with up to this many items shows the drop row
 const DROP_ROW_MAX_ITEMS = 8
 
+/** UNI-3045: Từ workspace khác asks once the typing pauses, and its route takes 200 characters */
+const OTHER_SEARCH_PAUSE_MS = 250
+const OTHER_SEARCH_MAX_LENGTH = 200
+
 /** web folderEditors: the last three people to change a document of the list, newest first */
 function latestEditorsOf(rows: readonly DocumentsHomeTableRow[]) {
   const docs = rows
@@ -278,51 +286,6 @@ const ELSEWHERE_SOURCES: readonly {
   { source: 'email', labelKey: 'dlSideSourceEmail', tone: 'orange' },
   { source: 'task', labelKey: 'dlSideSourceTask', tone: 'green' },
 ]
-
-const SOURCE_ICON_NAMES: Record<ElsewhereSource, string> = {
-  chat: 'message-square',
-  meeting: 'video',
-  email: 'mail',
-  task: 'square-check-big',
-}
-
-/** the web module glyphs (lucide MessageSquare, Video, Mail, SquareCheckBig) */
-function SourceGlyph({ source }: { source: ElsewhereSource }) {
-  return (
-    <svg
-      data-icon={SOURCE_ICON_NAMES[source]}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {source === 'chat' && (
-        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-      )}
-      {source === 'meeting' && (
-        <>
-          <path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
-          <rect x="2" y="6" width="14" height="12" rx="2" />
-        </>
-      )}
-      {source === 'email' && (
-        <>
-          <rect x="2" y="4" width="20" height="16" rx="2" />
-          <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-        </>
-      )}
-      {source === 'task' && (
-        <>
-          <path d="M21 10.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.5" />
-          <path d="m9 11 3 3L22 4" />
-        </>
-      )}
-    </svg>
-  )
-}
 
 function SubNavIcon({ id }: { id: DocumentsHomeSubViewId }) {
   switch (id) {
@@ -528,6 +491,10 @@ type PageState = {
   seq: number
   error?: UniworkDocErrorCode
   moreError?: UniworkDocErrorCode
+  /** UNI-3045: "Từ workspace khác": every row, documents and files, in the server's order */
+  other?: DocumentsHomeOtherEntry[]
+  /** UNI-3045: the source, types and words `other` was read for */
+  otherPick?: string
 }
 
 const EMPTY_PAGE: PageState = {
@@ -574,6 +541,10 @@ export function DocumentsHome({
   const [elsewhereSource, setElsewhereSource] = useState<ElsewhereSource | null>(
     initialSubView === 'elsewhere' ? initialElsewhereSource : null,
   )
+  // UNI-3045: the source picked in "Từ workspace khác", and the workspace whose server said it can
+  // search that list (it stays while a new page loads, so the box does not go as one types)
+  const [otherSource, setOtherSource] = useState<UniworkOtherSource | null>(null)
+  const [otherSearchableIn, setOtherSearchableIn] = useState('')
   // the workspaces whose sources route answered: the section shows once it has (the web's probe)
   const [sourcesAnswered, setSourcesAnswered] = useState<Readonly<Record<string, boolean>>>({})
   // the Drive node remembers its chevron here beside the folders' (open by default, reset with them)
@@ -605,7 +576,13 @@ export function DocumentsHome({
   // own and opens as cards (web shared-by-person.tsx)
   const layoutView = subView === 'workspace' || subView === 'my-folder'
   const sharedView = subView === 'shared-with-me'
-  const layoutKey = sharedView ? `${workspaceId}:shared` : workspaceId
+  // UNI-3045: "Từ workspace khác" keeps its own pick and opens as a list (web)
+  const otherView = subView === 'other-workspaces'
+  const layoutKey = sharedView
+    ? `${workspaceId}:shared`
+    : otherView
+      ? `${workspaceId}:other-workspaces`
+      : workspaceId
   const readPick = () => ({
     key: layoutKey,
     layout: readLayout(layoutKey, sharedView ? 'grid' : 'list'),
@@ -616,7 +593,7 @@ export function DocumentsHome({
     writeLayout(layoutKey, layout)
     setLayoutPick({ key: layoutKey, layout })
   }
-  const gridView = (layoutView || sharedView) && layoutPick.layout === 'grid'
+  const gridView = (layoutView || sharedView || otherView) && layoutPick.layout === 'grid'
   const [recentSegment, setRecentSegment] = useRecentSegment()
   // the anchor is kept here: the list and the grid share it, and either goes away for the other
   const [selected, setSelected, rangeAnchor] = useDocSelection()
@@ -631,6 +608,7 @@ export function DocumentsHome({
     // A refresh may keep its rows. A new location must never offer the old rows under its breadcrumb.
     setLocation({ workspaceId, subView, folderId })
     setPage(EMPTY_PAGE)
+    if (workspaceId !== location.workspaceId) setOtherSource(null)
   }
   const [listTick, setListTick] = useState(0)
   // a rename patches the list in place; Tiếp tục reads its own page again
@@ -919,7 +897,15 @@ export function DocumentsHome({
   // Load sub-view / folder / search items with sequence guard
   const query = searchDraft.trim()
   const screenScopedQuery = subView === 'recent' || subView === 'shared-with-me'
-  const serverQuery = screenScopedQuery ? '' : query
+  // UNI-3045: "Từ workspace khác" sends the words to its own route, and only once that said it can
+  const [otherWords, setOtherWords] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setOtherWords(query), OTHER_SEARCH_PAUSE_MS)
+    return () => clearTimeout(timer)
+  }, [query])
+  // an emptied box asks at once
+  const otherQuery = otherView && otherSearchableIn === workspaceId && query ? otherWords : ''
+  const serverQuery = screenScopedQuery || otherView ? '' : query
   const listSeqRef = useRef(0)
   // what the last list request asked for: its rows are counted as that, whatever the controls say now
   const countRequestRef = useRef({ seq: 0, of: '', filtered: false })
@@ -933,6 +919,10 @@ export function DocumentsHome({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filters.types, filters.updatedBy, filters.updatedPreset, recentActivity],
   )
+  // what the list of Từ workspace khác is asked for
+  const otherPick = otherView
+    ? JSON.stringify([workspaceId, otherSource, wireFilters.types ?? [], otherQuery])
+    : undefined
   // the header sort goes to the server too: nothing until the person sorts (the server's own
   // order), except the Trash, which asks for Đã xóa oldest first from the first read like the web
   // so its groups hold across pages
@@ -1025,6 +1015,8 @@ export function DocumentsHome({
     setPage((prev) => ({
       status: 'loading',
       items: prev.status === 'ready' ? prev.items : [],
+      other: prev.status === 'ready' ? prev.other : undefined,
+      otherPick: prev.status === 'ready' ? prev.otherPick : undefined,
       nextCursor: null,
       loadingMore: false,
       loadedPages: 0,
@@ -1100,6 +1092,8 @@ export function DocumentsHome({
       myFolderId: resolvedMyFolderId,
       filters: wireFilters,
       sort: wireSort,
+      otherSource,
+      q: otherQuery,
     })
       .then(({ result, ensuredMyFolder }) => {
         if (listSeqRef.current !== seq) return
@@ -1117,7 +1111,12 @@ export function DocumentsHome({
             loadingMore: false,
             loadedPages: 1,
             seq,
+            other: result.value.other,
+            otherPick,
           })
+          if (subView === 'other-workspaces') {
+            setOtherSearchableIn(result.value.searchable ? workspaceId : '')
+          }
           if (subView !== 'shared-with-me') {
             mergeKnownAuthors(items)
           }
@@ -1177,6 +1176,9 @@ export function DocumentsHome({
     wireFilters,
     wireSort,
     serverQuery,
+    otherSource,
+    otherQuery,
+    otherPick,
     listTick,
   ])
 
@@ -1411,6 +1413,8 @@ export function DocumentsHome({
       cursor,
       filters: wireFilters,
       sort: wireSort,
+      otherSource,
+      q: otherQuery,
     })
       .then(({ result }) => {
         if (listSeqRef.current !== seq) return
@@ -1419,6 +1423,7 @@ export function DocumentsHome({
           setPage((prev) => ({
             ...prev,
             items: [...prev.items, ...nextItems],
+            other: result.value.other ? [...(prev.other ?? []), ...result.value.other] : prev.other,
             nextCursor: result.value.nextCursor,
             loadingMore: false,
             loadedPages: prev.loadedPages + 1,
@@ -2109,9 +2114,13 @@ export function DocumentsHome({
   const starToggle = !shelfView && subView !== 'trash' && canFavoriteDocuments() ? true : undefined
   // the trash list proper (a search inside it lists live hits on the plain table)
   const trashView = subView === 'trash' && query.length === 0
+  // UNI-3045: another source, type or words: the rows on screen are not its answer
+  const otherSearching = otherView && page.status === 'loading' && page.otherPick !== otherPick
   const pageShown = elsewhereView
     ? page.status !== 'error' && sources.status === 'ready'
-    : page.status !== 'error' && (page.status === 'ready' || page.items.length > 0)
+    : page.status !== 'error' &&
+      !otherSearching &&
+      (page.status === 'ready' || page.items.length > 0 || (page.other?.length ?? 0) > 0)
   // the read that failed, for the error state: the sources' on Từ nơi khác, else the page's
   const listError: UniworkDocErrorCode | null =
     elsewhereView && sources.status === 'error'
@@ -2137,7 +2146,7 @@ export function DocumentsHome({
   // (the prune below drops a row that left the table: renamed away, trashed, moved, filtered out)
   useEffect(() => {
     setSelected(new Set())
-  }, [workspaceId, subView, folderId, query, wireFilters, setSelected])
+  }, [workspaceId, subView, folderId, query, wireFilters, otherSource, setSelected])
 
   // UNI-2047 A5: the bulk bar acts on the selected rows (`selectedDocs`, set once the table's rows
   // are known below); the destructive one asks once first
@@ -2960,6 +2969,16 @@ export function DocumentsHome({
     // list under a pick) runs here, and on the shelf Người sửa / Cập nhật run on what is loaded
     const typed = (rows: DocumentsHomeTableRow[]) =>
       rowsUnderTypePick(rows, filters.types, TYPE_PICK_HIDES_FOLDERS)
+    // UNI-3045: documents and files in the server's order; a document row is the loaded one, so a
+    // rename or a star shows on it
+    if (otherView) {
+      const byId = new Map(files.map((doc) => [doc.id, doc]))
+      return (page.other ?? []).flatMap((entry): DocumentsHomeTableRow[] => {
+        if (entry.kind === 'file') return [{ type: 'source', id: entry.id, source: entry.source }]
+        const doc = byId.get(entry.id)
+        return doc ? [{ type: 'doc', id: doc.id, doc }] : []
+      })
+    }
     // Từ nơi khác: the source files alone; Người sửa / Cập nhật run on what is loaded
     if (elsewhereView) {
       return typed(
@@ -3012,6 +3031,8 @@ export function DocumentsHome({
     shelfView,
     starredView,
     elsewhereView,
+    otherView,
+    page.other,
     shelvedBy,
     files,
     page.items,
@@ -3023,6 +3044,11 @@ export function DocumentsHome({
     wireFilters,
     filters.types,
   ])
+
+  const otherFacts = useMemo(
+    () => new Map((page.other ?? []).map((entry) => [entry.id, entry.facts])),
+    [page.other],
+  )
 
   // UNI-2205 (KLF-1 / KLV-6 / KLV-9): while a query is active and client-side filtering hides every
   // hit of the loaded pages (or on Gần đây / Được chia sẻ với tôi, where the query narrows the
@@ -3137,11 +3163,13 @@ export function DocumentsHome({
         return 'uhEmptyTrash'
       case 'elsewhere':
         return 'dlElsewhereEmpty'
+      case 'other-workspaces':
+        return otherSource ? 'dlOtherEmptySource' : 'dlOtherEmpty'
       case 'workspace':
       default:
         return folderId ? 'uhEmptyFolder' : 'uhEmptyWorkspace'
     }
-  }, [query, filters, subView, folderId, recentSegment])
+  }, [query, filters, subView, folderId, recentSegment, otherSource])
   // a search has its own empty state (ListState); every other list says what it lacks, as the
   // web's documents-empty-copy.tsx: a title, a line under it, and in a folder a new folder
   const emptyFolderId =
@@ -3171,7 +3199,9 @@ export function DocumentsHome({
               ? 'uhEmptySharedByMeHint'
               : emptyMessageKey === 'uhEmptyTrash'
                 ? 'uhEmptyTrashHint'
-                : null
+                : emptyMessageKey === 'dlOtherEmpty' || emptyMessageKey === 'dlOtherEmptySource'
+                  ? 'dlOtherEmptyHint'
+                  : null
   // the web's hideDocuments: folder cards on screen are what this place or this search holds, so
   // no empty list stands under them (the home says instead that nothing sits outside its folders)
   const hideDocuments =
@@ -3260,8 +3290,10 @@ export function DocumentsHome({
     const shared = entry.id === 'shared-with-me'
     const isActive =
       !sidebarIdle &&
-      (subView === entry.id || (shared && subView === 'shared-by-me')) &&
-      (entry.id !== 'workspace' || folderId === null)
+      (entry.id === 'workspace' && subView === 'other-workspaces'
+        ? true
+        : (subView === entry.id || (shared && subView === 'shared-by-me')) &&
+          (entry.id !== 'workspace' || folderId === null))
     return (
       <button
         key={entry.id}
@@ -3496,6 +3528,7 @@ export function DocumentsHome({
         aria-label={searchLabel}
         placeholder={searchLabel}
         value={searchDraft}
+        maxLength={otherView ? OTHER_SEARCH_MAX_LENGTH : undefined}
         spellCheck={false}
         onChange={(e) => setSearchDraft(e.target.value)}
         onKeyDown={(e) => {
@@ -3552,6 +3585,12 @@ export function DocumentsHome({
                   ? () => nameDriveFolder(drive.selectedConnection?.id ?? '', driveFolder.key)
                   : undefined
               }
+            />
+          ) : otherView ? (
+            <BrowserCrumbs
+              path={[{ id: 'other-workspaces', title: currentHeading }]}
+              rootTitle={t('uhNavWorkspace')}
+              onOpen={() => selectSubView('workspace')}
             />
           ) : folderHeader && folderId !== null ? (
             <BrowserCrumbs
@@ -3673,7 +3712,7 @@ export function DocumentsHome({
           {driveView && drive.sidebarState.visible && searchBox}
           {/* the web hides New and Upload where the create rule says no (a viewer in a workspace folder) */}
           {/* as the web, only the home and a folder have them; a collection screen draws its title alone */}
-          {(layoutView || sharedView) && (
+          {(layoutView || sharedView || otherView) && (
             <LayoutToggle value={layoutPick.layout} onChange={setLayout} />
           )}
           {layoutView && openFolderCreatable && (
@@ -3838,6 +3877,22 @@ export function DocumentsHome({
                 viewerId={viewerId}
               />
             )}
+            {subView === 'workspace' && folderId === null && !query && (
+              <FromOtherStrip
+                key={`${workspaceId}:${viewerId ?? ''}`}
+                workspaceId={workspaceId}
+                refreshKey={listTick + renameTick}
+                openingId={openingId}
+                onOpen={(doc) => void openDoc(doc)}
+                onOpenSource={(source) => void openSourceFile(source)}
+                onDownloadSource={(source) => void downloadSourceFile(source)}
+                onAll={() => {
+                  setOtherSource(null)
+                  selectSubView('other-workspaces')
+                }}
+              />
+            )}
+            {otherView && <OtherSourceSegment value={otherSource} onChange={setOtherSource} />}
 
             {/* the web's Thùng rác has no filter row and no search */}
             {subView !== 'trash' && (
@@ -3859,7 +3914,8 @@ export function DocumentsHome({
                     <RecentSegmentControl value={recentSegment} onChange={setRecentSegment} />
                   ) : undefined
                 }
-                search={searchBox}
+                search={otherView && otherSearchableIn !== workspaceId ? undefined : searchBox}
+                typesOnly={otherView}
                 moreActive={shelfView && shelvedBy !== null ? 1 : 0}
                 more={
                   shelfView ? (
@@ -3874,7 +3930,8 @@ export function DocumentsHome({
             )}
             {shelfView && shelvedBy !== null && <ShelvedLoadedOnlyNote />}
 
-            {((page.status === 'loading' && page.items.length === 0) ||
+            {((page.status === 'loading' && page.items.length === 0 && !page.other?.length) ||
+              otherSearching ||
               (autoLoadingSearchPages && shownCount === 0) ||
               (elsewhereView && sources.status === 'loading')) && (
               <div className="uw-pick-skeleton" role="status" aria-busy="true">
@@ -4146,6 +4203,7 @@ export function DocumentsHome({
                             onUnstar={starToggle && ((doc) => void handleFavorite(doc, false))}
                             onOpenSource={(source) => void openSourceFile(source)}
                             onDownloadSource={(source) => void downloadSourceFile(source)}
+                            factsFor={otherView ? (id) => otherFacts.get(id) : undefined}
                             rename={
                               docRename
                                 ? {
@@ -4197,6 +4255,8 @@ export function DocumentsHome({
                             onUnstar={starToggle && ((doc) => void handleFavorite(doc, false))}
                             onOpen={(doc) => void openDoc(doc)}
                             sublineFor={sublineFor}
+                            factsFor={otherView ? (doc) => otherFacts.get(doc.id) : undefined}
+                            unsortedDefault={otherView}
                             groups={subView !== 'trash' || trashView}
                             rename={
                               docRename
@@ -4219,6 +4279,9 @@ export function DocumentsHome({
                                 key={`source:${source.id}`}
                                 source={source}
                                 columns={columns}
+                                facts={
+                                  otherView ? otherFacts.get(`source:${source.id}`) : undefined
+                                }
                                 menuOpen={openMenuId === `source:${source.id}`}
                                 onMenuOpenChange={(o) =>
                                   setOpenMenuId(o ? `source:${source.id}` : null)

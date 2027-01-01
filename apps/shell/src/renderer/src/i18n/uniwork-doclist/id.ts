@@ -171,4 +171,17 @@ export const id = {
   dlBulkPurgeDescription:
     'Tindakan ini tidak dapat dibatalkan. Item yang tidak dapat Anda kelola akan dilewati.',
   dlBulkDonePurge: '{ok}/{total} dokumen dihapus secara permanen',
+  dlOtherTitle: 'Dari ruang kerja lain',
+  dlOtherViewAll: 'Lihat semua',
+  dlOtherSourceLabel: 'Sumber',
+  dlOtherSourceShare: 'Dibagikan',
+  dlOtherLevelView: 'Hanya lihat',
+  dlColFrom: 'Dari',
+  dlColSender: 'Dikirim oleh',
+  dlColLevel: 'Akses saya',
+  dlColSent: 'Tanggal kirim',
+  dlOtherEmpty: 'Belum ada apa pun dari ruang kerja lain',
+  dlOtherEmptySource: 'Belum ada apa pun dari sumber ini',
+  dlOtherEmptyHint:
+    'Dokumen dan file yang dikirim atau dibagikan orang lain kepada Anda dari ruang kerja lain muncul di sini.',
 } satisfies Record<keyof typeof zh, string>

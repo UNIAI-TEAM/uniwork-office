@@ -173,4 +173,17 @@ export const pt = {
   dlBulkPurgeDescription:
     'Esta ação não pode ser desfeita. Os itens que você não pode gerenciar serão ignorados.',
   dlBulkDonePurge: '{ok}/{total} documentos excluídos permanentemente',
+  dlOtherTitle: 'De outros espaços de trabalho',
+  dlOtherViewAll: 'Ver tudo',
+  dlOtherSourceLabel: 'Origem',
+  dlOtherSourceShare: 'Compartilhado',
+  dlOtherLevelView: 'Somente ver',
+  dlColFrom: 'De',
+  dlColSender: 'Enviado por',
+  dlColLevel: 'Meu acesso',
+  dlColSent: 'Enviado em',
+  dlOtherEmpty: 'Ainda não há nada de outros espaços de trabalho',
+  dlOtherEmptySource: 'Ainda não há nada desta origem',
+  dlOtherEmptyHint:
+    'Os documentos e arquivos que outras pessoas enviam ou compartilham com você de outros espaços de trabalho aparecem aqui.',
 } satisfies Record<keyof typeof zh, string>
