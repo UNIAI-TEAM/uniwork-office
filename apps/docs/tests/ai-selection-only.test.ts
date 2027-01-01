@@ -474,6 +474,43 @@ describe('a kept selection', () => {
     expect(keptAiScope(editor, id)).toBeNull()
   })
 
+  it.each(['before', 'after'])(
+    'does not count what the AI writes over the whole paragraph %s it',
+    (side) => {
+      const editor = createEditor(
+        side === 'after' ? [para('OK'), para('space')] : [para('space'), para('OK')],
+      )
+      const { view } = editor
+      const start = side === 'after' ? 0 : 7
+      const id = keepAiScope(editor, { from: start, to: start + 4 })!
+      view.dispatch(editor.state.tr.insertText('PRIVATE', start + 2))
+      view.dispatch(editor.state.tr.delete(start + 1, start + 2))
+      setAiScope(editor, { from: 0, to: editor.state.doc.content.size })
+      const other = side === 'after' ? 10 : 0
+      const longer = editor.schema.nodeFromJSON(para('a much longer paragraph'))
+      writeInAiScope(editor, () =>
+        view.dispatch(editor.state.tr.replaceWith(other, other + 7, longer)),
+      )
+      const kept = keptAiScope(editor, id)!
+      expect(editor.state.doc.textBetween(kept.from, kept.to)).toBe('PRIVATEK')
+      view.dispatch(editor.state.tr.delete(kept.to - 2, kept.to - 1))
+      expect(keptAiScope(editor, id)).toBeNull()
+    },
+  )
+
+  it('does not let words the AI adds inside it make up for what the user removed', () => {
+    const editor = createEditor([para('OK'), para('space')])
+    const { view } = editor
+    const id = keepAiScope(editor, { from: 0, to: 4 })!
+    view.dispatch(editor.state.tr.insertText('PRIVATE', 2))
+    view.dispatch(editor.state.tr.delete(1, 2))
+    setAiScope(editor, { from: 0, to: 10 })
+    writeInAiScope(editor, () => view.dispatch(editor.state.tr.insertText('many words ', 8)))
+    const end = editor.state.doc.child(0).nodeSize - 1
+    view.dispatch(editor.state.tr.delete(end - 1, end))
+    expect(keptAiScope(editor, id)).toBeNull()
+  })
+
   it('does not take in what the AI adds beside it for another request', () => {
     const editor = createEditor([para('One'), para('Two')])
     const id = keepAiScope(editor, { from: 5, to: 10 })!

@@ -103,29 +103,27 @@ function carry(range: AiScopeRange, tr: Transaction, byAi: boolean): AiScopeRang
   let gone = false
   tr.mapping.maps.forEach((map, i) => {
     const before = tr.docs[i]!
-    const after = tr.docs[i + 1] ?? tr.doc
-    map.forEach((start, end, newStart, newEnd) => {
+    const whole = contentSize(before, from, to)
+    let rewritten = false
+    map.forEach((start, end) => {
       const cut = contentSize(before, Math.max(start, from), Math.min(end, to))
-      if (byAi) {
-        if (start > to || end < from) return
-        if (start <= from && end >= to && (start < from || end > to)) gone = true
-        const added = contentSize(after, newStart, newEnd)
-        if (cut === contentSize(before, from, to)) size = left = added
-        else {
-          const removedByUser = size - left
-          size = Math.max(0, size - cut) + added
-          left = size - removedByUser
-        }
-        return
-      }
       left -= cut
-      // nothing was in it: whatever comes in is not what was selected
-      if (size === 0 && start < to && end > from) gone = true
+      if (byAi) {
+        if (start <= from && end >= to && (start < from || end > to)) gone = true
+        // what the AI adds is not counted: it must not make up for what the user removed
+        size -= cut
+        if (start <= to && end >= from && cut === whole) rewritten = true
+      } else if (size === 0 && start < to && end > from) {
+        // nothing was in it: whatever comes in is not what was selected
+        gone = true
+      }
     })
     from = map.map(from, byAi ? -1 : 1)
     to = Math.max(from, map.map(to, byAi ? 1 : -1))
+    // all of it is the AI's now: count from here
+    if (rewritten) size = left = contentSize(tr.docs[i + 1] ?? tr.doc, from, to)
   })
-  if (gone || (!byAi && left * 2 < size)) return null
+  if (gone || left * 2 < size) return null
   return { ...range, from, to, size, left }
 }
 
