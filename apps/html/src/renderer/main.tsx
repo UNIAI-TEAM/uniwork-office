@@ -4,7 +4,7 @@ import App from './App'
 import { PresentView } from './PresentView'
 import { LocaleProvider } from './i18n/locale'
 import type { UiTheme } from '../shared/ipc'
-import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import { applyAiPanelPrefs, installScreenTips, registerAiPanelPrefsWriter } from '@genoffice/ui'
 import { mirrorUniworkAiFlag } from '@genoffice/ai-provider/browser'
 import '@genoffice/ui/tokens.css'
 import '@genoffice/ui/screentip.css'
@@ -48,6 +48,9 @@ void (async () => {
     .then(applyAiPanelPrefs)
     .catch(() => {})
   window.htmlApi?.onAiPanelPrefsChanged?.(applyAiPanelPrefs)
+  registerAiPanelPrefsWriter(
+    (patch) => window.htmlApi?.setAiPanelPrefs?.(patch) ?? Promise.resolve(),
+  )
   // a present tab/window (opened by Present → New tab) renders only its owner's preview
   const params = new URLSearchParams(location.search)
   const present = params.has('present')

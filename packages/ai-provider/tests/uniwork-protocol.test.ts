@@ -63,11 +63,31 @@ describe('streamUniwork: wire', () => {
     expect(rec.state.notices).toContainEqual({ kind: 'step', step: 1, limit: 8 })
     const body = fake.requests[0]!.body
     expect(body.stream).toBe(true)
-    expect(body.module).toBe('docx')
+    expect(body.module).toBe('docs')
     expect(body).not.toHaveProperty('model')
     expect(body).not.toHaveProperty('temperature')
     expect(body).not.toHaveProperty('max_tokens')
     expect(fake.requests[0]!.scope).toEqual(scope)
+  })
+
+  // the organization route takes the editor's name, not the file's format (uniworkPackModules)
+  it.each([
+    ['docx', 'docs'],
+    ['xlsx', 'sheets'],
+    ['pptx', 'slides'],
+    ['pdf', 'pdf'],
+    ['markdown', 'markdown'],
+    ['html', 'html'],
+  ] as const)('names a %s file to the server as %s', async (format, module) => {
+    const fake = createUniworkFake()
+    fake.enqueue(oneChunk('Done.'))
+    await streamUniwork(
+      fake,
+      turn(q('x'), { scope: { kind: 'org', orgId: 'org-1', format } }),
+      recorder().cb,
+      { conversations: new UniworkConversations() },
+    )
+    expect(fake.requests[0]!.body.module).toBe(module)
   })
 
   it('streams a real multi-delta answer identically', async () => {
@@ -146,7 +166,7 @@ describe('streamUniwork: wire', () => {
     expect(second.body.messages.some((m) => m.role === 'assistant' || m.role === 'system')).toBe(
       false,
     )
-    expect(second.body.module).toBe('docx')
+    expect(second.body.module).toBe('docs')
   })
 
   it('sends only the module tools, cloud tools only with office.ai_cloud', async () => {
@@ -434,6 +454,33 @@ describe('streamUniwork: run limits and errors', () => {
       provider: 'uniwork',
     })
   })
+
+  it('a turn refused for the quota keeps its conversation for the next one', async () => {
+    const conversations = new UniworkConversations()
+    const fake = createUniworkFake()
+    fake.enqueue(oneChunk('Hi.', { ids: { conversation: 'conv-1', run: 'run-1' } }))
+    fake.enqueue(error(403, 'quota_exceeded', { ids: false }))
+    fake.enqueue(oneChunk('Back.', { ids: { conversation: 'conv-1', run: 'run-2' } }))
+    await streamUniwork(fake, turn(q('one')), recorder().cb, { conversations })
+    const err = await streamUniwork(fake, turn(q('two')), recorder().cb, { conversations }).catch(
+      (e) => e,
+    )
+    expect((err as UniworkError).code).toBe('credits_exhausted')
+    await streamUniwork(fake, turn(q('three')), recorder().cb, { conversations })
+    expect(fake.requests[2]!.headers['X-UniWork-AI-Conversation']).toBe('conv-1')
+  })
+
+  it.each(['quota_exceeded', 'ai_quota_exceeded'])(
+    'a terminal %s is a used-up quota',
+    async (code) => {
+      const fake = createUniworkFake()
+      fake.enqueue(terminal(code, { before: ['half'] }))
+      const err = await streamUniwork(fake, turn(q('x')), recorder().cb, {
+        conversations: new UniworkConversations(),
+      }).catch((e) => e)
+      expect((err as UniworkError).code).toBe('credits_exhausted')
+    },
+  )
 
   it('office_capability_off before any run id reports uniwork-off', async () => {
     const fake = createUniworkFake()

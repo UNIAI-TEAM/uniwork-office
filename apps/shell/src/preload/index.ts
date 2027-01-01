@@ -730,6 +730,10 @@ const homeApi: HomeApi = {
   async unstarPaths(paths) {
     await ipcRenderer.invoke(HOME_CHANNELS.unstarPaths, paths)
   },
+  async starFolderFiles(dir) {
+    const count: unknown = await ipcRenderer.invoke(HOME_CHANNELS.starFolderFiles, dir)
+    return typeof count === 'number' ? count : 0
+  },
   async revealPath(path) {
     if (typeof path !== 'string' || !path) throw new Error('Invalid path.')
     await ipcRenderer.invoke(HOME_CHANNELS.revealPath, path)
@@ -1029,6 +1033,13 @@ const homeApi: HomeApi = {
   async setLegacyImportPrompt(on) {
     if (typeof on !== 'boolean') throw new Error('Invalid legacy import preference.')
     return (await ipcRenderer.invoke(HOME_CHANNELS.setLegacyImportPrompt, on)) === true
+  },
+  async getStayOnHome() {
+    return (await ipcRenderer.invoke(HOME_CHANNELS.getStayOnHome)) === true
+  },
+  async setStayOnHome(on) {
+    if (typeof on !== 'boolean') throw new Error('Invalid stay-on-Home setting.')
+    await ipcRenderer.invoke(HOME_CHANNELS.setStayOnHome, on)
   },
   async setRestoreLastSession(on) {
     if (typeof on !== 'boolean') throw new Error('Invalid restore session setting.')

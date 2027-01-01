@@ -22,7 +22,7 @@ describe('the shell open router (G5-04g)', () => {
     const route = source.slice(source.indexOf('function routeDocumentPath('))
     const guard = route.indexOf('refuseLockedOpenPath(uniworkDocs?.service, filePath)')
     const exists = route.indexOf('if (!existsSync(filePath)) return false')
-    const firstModule = route.indexOf('tabManager.openDocsTab(filePath)')
+    const firstModule = route.indexOf('tabManager.openDocsTab(filePath')
     expect(guard).toBeGreaterThan(-1)
     // refused before the existence check, and long before any module opens
     expect(guard).toBeLessThan(exists)

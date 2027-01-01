@@ -1340,6 +1340,10 @@ function hostWindowFor(wc: WebContents): BrowserWindow | undefined {
 }
 
 interface SheetsTabSession {
+  /** its unsaved work was given up and the tab is closed: no recovery copy may be written any more */
+  workDropped?: boolean
+  /** the would-be path of the new workbook that a quiet save is swapping: it has no session meanwhile */
+  swappingNew?: string
   readonly webContents: WebContents
   readonly client: XlsxSidecarClient
   readonly sessions: Map<string, SessionInfo>
@@ -1496,7 +1500,7 @@ function registerSheetsSession(webContents: WebContents, client: XlsxSidecarClie
   })
   activeSheetsWebContents = webContents
   webContents.once('destroyed', () => {
-    if (givenUp.delete(webContents.id)) discardSheetsRecovery(webContents)
+    dropGivenUpWork(webContents.id)
     pendingImports.cancel(webContents.id)
     const entry = sheetsTabs.get(webContents.id)
     sheetsTabs.delete(webContents.id)
@@ -1607,8 +1611,10 @@ const unsavedNewWorkbooks = new Map<string, { suggestSaveAs: string; tempDir: st
 export function sheetsSuggestedPathTaken(path: string): boolean {
   for (const pending of unsavedNewWorkbooks.values())
     if (pending.suggestSaveAs === path) return true
-  for (const tab of sheetsTabs.values())
+  for (const tab of sheetsTabs.values()) {
+    if (tab.swappingNew === path) return true
     for (const session of tab.sessions.values()) if (session.suggestSaveAs === path) return true
+  }
   return readUnsavedNewIndex().includes(path)
 }
 
@@ -1757,12 +1763,18 @@ function retargetUnsavedNewRecovery(from: string, to: string): boolean {
 }
 
 /** the recovery copy is what a crash restores from, so it tracks the bytes a quiet save wrote */
-async function copyToNewWorkbookRecovery(session: SessionInfo, savedPath: string): Promise<void> {
-  if (session.suggestSaveAs === undefined) return
+async function copyToNewWorkbookRecovery(
+  entry: SheetsTabSession,
+  session: SessionInfo,
+  savedPath: string,
+): Promise<void> {
+  const name = session.suggestSaveAs
+  // Don't Save was carried out while this save ran: its copy would be offered at the next launch
+  if (name === undefined || entry.workDropped) return
   try {
-    await mkdir(recoveryDir(), { recursive: true })
-    await copyFile(savedPath, recoveryPathFor(session.suggestSaveAs))
-    rememberUnsavedNewRecovery(session.suggestSaveAs)
+    const target = recoveryPathFor(name)
+    if (await writeRecoveryFile(name, target, () => copyFile(savedPath, target)))
+      rememberUnsavedNewRecovery(name)
   } catch (error) {
     console.warn('[sheets] recovery copy of an unsaved new workbook failed:', error)
   }
@@ -2230,8 +2242,29 @@ function newWorkbooksWithWork(webContentsId: number): string[] {
  * drop its recovery copy, or the next launch opens the workbook and offers it.
  */
 export function discardSheetsRecovery(contents: WebContents): void {
-  newWorkbooksWithWork(contents.id).forEach(forgetUnsavedNewRecovery)
+  dropNewWorkbookRecoveries(contents.id)
 }
+
+/** also those without a copy yet: one that is being written is then undone */
+function dropNewWorkbookRecoveries(webContentsId: number): void {
+  const entry = sheetsTabs.get(webContentsId)
+  for (const s of entry?.sessions.values() ?? [])
+    if (s.unsavedNew && s.suggestSaveAs !== undefined) forgetUnsavedNewRecovery(s.suggestSaveAs)
+  if (entry?.swappingNew !== undefined) forgetUnsavedNewRecovery(entry.swappingNew)
+}
+
+/** The workbooks are closed for good: carries out a Don't Save. */
+function dropGivenUpWork(webContentsId: number): void {
+  if (!givenUp.delete(webContentsId)) return
+  const entry = sheetsTabs.get(webContentsId)
+  if (entry) entry.workDropped = true
+  dropNewWorkbookRecoveries(webContentsId)
+}
+
+// On a quit the views are destroyed after this event, when the process may end first: a copy
+// left then would stay, and the next launch would offer what the user gave up. Nothing can call
+// the quit off any more here.
+app.on('quit', () => [...givenUp].forEach(dropGivenUpWork))
 
 /**
  * The app is quitting (quit menu, an update, SIGTERM from a restart/installer/killall,
@@ -3830,33 +3863,41 @@ export function registerSheetsIpc(): void {
     // The sidecar session still streams the pre-save bytes; swap it for a
     // fresh session over the saved file so future reads match the disk state.
     const quietUnsavedNew = targetPath === session.path && session.unsavedNew === true
-    entry.sessions.delete(request.sessionId)
-    await cleanupSessionResources({
-      tempRoot: app.getPath('temp'),
-      snapshotPath: session.snapshotPath,
-      // A CSV in-place save keeps saving into the temp copy, and a quiet save of
-      // an unsaved new workbook just wrote its backing file — the directory
-      // must survive the session swap.
-      importTempDir: csvInPlace || quietUnsavedNew ? undefined : session.importTempDir,
-      closeSidecar: () => client.close(request.sessionId),
-    })
-    const file = await openWorkbookSession(client, targetPath, entry.sessions, {
-      ...(csvInPlace
-        ? {
-            csvImport: true,
-            csvSourcePath: session.csvSourcePath,
-            importTempDir: session.importTempDir,
-          }
-        : quietUnsavedNew
+    if (quietUnsavedNew && session.suggestSaveAs !== undefined)
+      entry.swappingNew = session.suggestSaveAs
+    let file: WorkbookFile | null
+    try {
+      entry.sessions.delete(request.sessionId)
+      await cleanupSessionResources({
+        tempRoot: app.getPath('temp'),
+        snapshotPath: session.snapshotPath,
+        // A CSV in-place save keeps saving into the temp copy, and a quiet save of
+        // an unsaved new workbook just wrote its backing file — the directory
+        // must survive the session swap.
+        importTempDir: csvInPlace || quietUnsavedNew ? undefined : session.importTempDir,
+        closeSidecar: () => client.close(request.sessionId),
+      })
+      file = await openWorkbookSession(client, targetPath, entry.sessions, {
+        ...(csvInPlace
           ? {
-              suggestSaveAs: session.suggestSaveAs,
+              csvImport: true,
+              csvSourcePath: session.csvSourcePath,
               importTempDir: session.importTempDir,
-              unsavedNew: true,
-              unsavedWork: true,
             }
-          : {}),
-      ...(session.password === undefined ? {} : { password: session.password }),
-    })
+          : quietUnsavedNew
+            ? {
+                suggestSaveAs: session.suggestSaveAs,
+                importTempDir: session.importTempDir,
+                unsavedNew: true,
+                unsavedWork: true,
+              }
+            : {}),
+        ...(session.password === undefined ? {} : { password: session.password }),
+      })
+    } finally {
+      // the new session holds the name again; after a failed swap a copy stays and is offered
+      delete entry.swappingNew
+    }
     // G5-04g: the save gate above already refused a locked target, so this is
     // unreachable in practice; a null here means the session could not be
     // swapped over the bytes we just wrote.
@@ -3867,7 +3908,7 @@ export function registerSheetsIpc(): void {
     if (!uniworkSamePath(sessionDocumentPath(session), targetPath)) entry.pickedLinkSources.clear()
     if (quietUnsavedNew) {
       // the temp path must not reach the title or recents
-      await copyToNewWorkbookRecovery(session, targetPath)
+      await copyToNewWorkbookRecovery(entry, session, targetPath)
       // the flush the UniWork first save is waiting on: the session has no document
       // path yet, so the gate above never reports it - report the explicit Save here
       if (request.inPlace === true && saveOrigin !== 'capture') notifyUniworkUserSave(session.path)
@@ -4907,6 +4948,8 @@ function installApplicationMenu(): void {
             click: () => sendMenuAction('export-csv'),
           },
           { type: 'separator' },
+          // ⌘W / Ctrl+W closes the workbook, as in Excel on both platforms
+          // (Ctrl+F4 too: shell-shortcuts.ts in the shell)
           closeActiveTabHook
             ? {
                 // closes the tab on every platform (the hook only exists in tab mode)
@@ -4914,9 +4957,7 @@ function installApplicationMenu(): void {
                 ...acc('close'),
                 click: () => closeActiveTabHook?.(),
               }
-            : process.platform === 'darwin'
-              ? { role: 'close' as const, label: tm('menuClose') }
-              : { role: 'quit' as const, label: tm('menuQuit') },
+            : { role: 'close' as const, label: tm('menuClose') },
           { type: 'separator' },
           settingsMenuItem(labels, undefined, { accelerator: isMac }),
         ],

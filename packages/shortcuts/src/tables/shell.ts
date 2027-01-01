@@ -84,6 +84,26 @@ const generated: readonly ShortcutAction[] = [
     match: 'key',
     guard: { noRepeat: true },
   },
+  // Next tab of the window
+  {
+    id: 'shell-22',
+    scope: 'shell',
+    win: ['Ctrl+Tab'],
+    mac: ['Shift+Cmd+BracketRight'],
+    web: { win: [], mac: [] },
+    match: 'key',
+    guard: {},
+  },
+  // Previous tab of the window
+  {
+    id: 'shell-23',
+    scope: 'shell',
+    win: ['Ctrl+Shift+Tab'],
+    mac: ['Shift+Cmd+BracketLeft'],
+    web: { win: [], mac: [] },
+    match: 'key',
+    guard: {},
+  },
 ]
 
 export const shellUnmapped: readonly UnmappedShortcut[] = [
@@ -261,6 +281,26 @@ export const shellUnmapped: readonly UnmappedShortcut[] = [
     id: 'shell-21',
     part: 'web.mac',
     reason: 'proposal has prose: "n/a (no shell page on web)"',
+  },
+  {
+    id: 'shell-22',
+    part: 'web.win',
+    reason: 'proposal has prose: "n/a"',
+  },
+  {
+    id: 'shell-22',
+    part: 'web.mac',
+    reason: 'proposal has prose: "n/a"',
+  },
+  {
+    id: 'shell-23',
+    part: 'web.win',
+    reason: 'proposal has prose: "n/a"',
+  },
+  {
+    id: 'shell-23',
+    part: 'web.mac',
+    reason: 'proposal has prose: "n/a"',
   },
   {
     id: 'shell-dialog-keys',

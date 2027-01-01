@@ -11,6 +11,8 @@ export interface TabSummary {
   closable: boolean
   active: boolean
   dormant?: boolean
+  /** freshly opened tab whose editor view is not ready yet */
+  loading?: boolean
   pinned?: boolean
   /** absolute path behind the tab; absent while the document is untitled */
   filePath?: string

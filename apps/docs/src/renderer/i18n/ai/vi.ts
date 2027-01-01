@@ -19,6 +19,15 @@ export const vi = {
   aiScopeSelection: 'Đã chọn: {words} từ',
   aiScopeSelectionTip: 'Các yêu cầu viết lại mặc định áp dụng cho phần đã chọn; nhấp để xem trước',
   aiScopeClearTitle: 'Xóa phạm vi đã chọn',
+  aiScopeOnly: 'Chỉ vùng chọn',
+  aiScopeOnlyOnTitle:
+    'Đang bật Chỉ vùng chọn: chỉ gửi vùng chọn, không gửi phần còn lại của tài liệu hay các tin nhắn trước, và chỉ vùng chọn được thay đổi',
+  aiScopeOnlyOffTitle:
+    'Chỉ gửi vùng chọn: không gửi phần còn lại của tài liệu hay các tin nhắn trước, và thay đổi nằm trong vùng chọn',
+  aiScopeOnlyQuote: 'Chỉ vùng chọn: {words} từ',
+  aiScopeOnlyLimit: 'Bảng, hoặc vùng chọn qua nhiều đoạn, được gửi trọn cả bảng hay cả đoạn.',
+  aiScopeOnlyGone:
+    'Tin nhắn này chỉ dành cho một vùng chọn, và vùng đó không còn được chọn. Hãy chọn lại rồi gửi.',
   aiAskBtn: 'Hỏi Mind',
   aiAskTitle: 'Hỏi Mind về phần đã chọn',
   aiAskEditTitle: 'Chỉnh sửa yêu cầu đang chờ này',
@@ -158,6 +167,7 @@ export const vi = {
   aiPartialAdopt: 'Giữ lại',
   aiPartialDiscard: 'Hủy bỏ',
   aiSumProtectedBlocked: 'Chưa áp dụng: tài liệu được bảo vệ ngoài các vùng có thể chỉnh sửa',
+  aiSumScopeBlocked: 'Không áp dụng: nằm ngoài vùng chọn',
   aiSumInsertedBlocks: 'Đã chèn {count} khối',
   aiSumCreateDocument: 'Tạo tài liệu mới',
   aiSumCreatedDocument: 'Đã tạo {name}',

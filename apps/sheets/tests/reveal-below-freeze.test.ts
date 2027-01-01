@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IRange } from '@univerjs/core'
 
-import { revealCellBelowFreeze } from '../src/renderer/univer-sync'
+import { revealCellBelowFreeze, wrapMeasureGate } from '../src/renderer/univer-sync'
 
 function range(startRow: number, startColumn: number): IRange {
   return { startRow, startColumn, endRow: startRow + 20, endColumn: startColumn + 10 } as IRange
@@ -102,5 +102,112 @@ describe('revealCellBelowFreeze', () => {
       [9, 0],
       [7, 0],
     ])
+  })
+})
+
+describe('revealCellBelowFreeze before the first render', () => {
+  // what the facade throws while Univer has not created its scroll part yet
+  const early = () => new Error('[redi]: Expect 1 dependency item(s) for id "_5" but get 0.')
+  const firstRender = () => {
+    wrapMeasureGate.ready = true
+    for (const run of wrapMeasureGate.deferred.splice(0)) run()
+  }
+  /** shows row 100 and below, so every jump to a row above has to scroll */
+  const openingSheet = () => {
+    const calls: Array<[number, number]> = []
+    let startRow = 100
+    return {
+      calls,
+      scrollToCell(row: number, column: number) {
+        if (!wrapMeasureGate.ready) throw early()
+        calls.push([row, column])
+        startRow = row
+      },
+      getVisibleRange: () => range(startRow, 0),
+    }
+  }
+
+  beforeEach(() => {
+    wrapMeasureGate.ready = false
+  })
+  afterEach(() => {
+    wrapMeasureGate.ready = false
+    wrapMeasureGate.deferred.length = 0
+    wrapMeasureGate.runtime = null
+  })
+
+  it('waits for the render and then scrolls', async () => {
+    const sheet = openingSheet()
+    const jump = revealCellBelowFreeze(sheet, 10, 0)
+    expect(sheet.calls).toEqual([])
+    firstRender()
+    await jump
+    expect(sheet.calls).toEqual([[9, 0]])
+  })
+
+  it('carries out only the last of two jumps', async () => {
+    const sheet = openingSheet()
+    const jumps = [revealCellBelowFreeze(sheet, 50, 0), revealCellBelowFreeze(sheet, 10, 0)]
+    firstRender()
+    await Promise.all(jumps)
+    expect(sheet.calls).toEqual([[9, 0]])
+  })
+
+  it('does not scroll the sheet that is shown by then', async () => {
+    let active = 'a'
+    wrapMeasureGate.runtime = {
+      univerAPI: {
+        getActiveWorkbook: () => ({ getActiveSheet: () => ({ getSheetId: () => active }) }),
+      },
+    } as never
+    const sheet = { ...openingSheet(), getSheetId: () => 'a' }
+    const jump = revealCellBelowFreeze(sheet, 10, 0)
+    active = 'b'
+    firstRender()
+    await jump
+    expect(sheet.calls).toEqual([])
+  })
+
+  it('does not scroll another sheet after the wait of a right-to-left one', async () => {
+    let active = 'a'
+    wrapMeasureGate.ready = true
+    wrapMeasureGate.runtime = {
+      univerAPI: {
+        getActiveWorkbook: () => ({ getActiveSheet: () => ({ getSheetId: () => active }) }),
+      },
+    } as never
+    const sheet = {
+      ...openingSheet(),
+      getSheetId: () => 'a',
+      getSheet: () => ({ getConfig: () => ({ rightToLeft: 1 }) }),
+    }
+    const jump = revealCellBelowFreeze(sheet, 10, 0)
+    active = 'b'
+    await jump
+    expect(sheet.calls).toEqual([])
+    active = 'a'
+    await revealCellBelowFreeze(sheet, 10, 0)
+    expect(sheet.calls).toEqual([[9, 0]])
+  })
+
+  it('gives up quietly on a grid that was taken down', async () => {
+    wrapMeasureGate.ready = true
+    const scrollToCell = vi.fn(() => {
+      throw early()
+    })
+    await revealCellBelowFreeze({ scrollToCell, getVisibleRange: () => range(100, 0) }, 10, 0)
+    expect(scrollToCell).toHaveBeenCalledTimes(2)
+  })
+
+  it('still reports any other error', async () => {
+    const scrollToCell = () => {
+      throw new Error('row out of range')
+    }
+    const jump = revealCellBelowFreeze(
+      { scrollToCell, getVisibleRange: () => range(100, 0) },
+      10,
+      0,
+    )
+    await expect(jump).rejects.toThrow('row out of range')
   })
 })

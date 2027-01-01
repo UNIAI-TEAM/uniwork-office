@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleGlobalKeydown } from '../src/renderer/keyboard-actions'
+
+// Command chords are the Mac's (⌘ only there; Ctrl elsewhere): the tests that take no
+// platform argument are Mac tests, the Windows ones pass 'Win32'
+Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true })
 import * as clipboardActions from '../src/renderer/clipboard-actions'
 import * as slideActions from '../src/renderer/slide-actions'
 import * as showActions from '../src/renderer/show-actions'
@@ -709,7 +713,7 @@ describe('arrow-key nudging with a selection', () => {
     expect(onTransform.mock.calls[0]![1].y).toBeCloseTo(200 - 1 / 0.8)
 
     onTransform.mockClear()
-    handleGlobalKeydown(ctx, keydown('ArrowLeft', { ctrlKey: true, metaKey: false }))
+    handleGlobalKeydown(ctx, keydown('ArrowLeft', { ctrlKey: true, metaKey: false }), 'Win32')
     expect(onTransform.mock.calls[0]![1].x).toBeCloseTo(553.68 - 1 / 0.8)
   })
 
@@ -1157,7 +1161,8 @@ describe('Enter / F2 on a selected text shape', () => {
   it('ignores Shift+Enter, Alt+Enter and an already consumed Enter', () => {
     const ctx = editCtx(['txt'])
     handleGlobalKeydown(ctx, key('Enter', { shiftKey: true }))
-    handleGlobalKeydown(ctx, key('Enter', { altKey: true }))
+    // on the Mac Option+Return is the presenter view
+    handleGlobalKeydown(ctx, key('Enter', { altKey: true }), 'Win32')
     const consumed = key('Enter')
     consumed.preventDefault()
     handleGlobalKeydown(ctx, consumed)
