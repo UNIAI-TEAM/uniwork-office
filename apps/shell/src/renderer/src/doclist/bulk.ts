@@ -1,10 +1,10 @@
 // Bulk actions of the Documents list. The server has no many-id endpoint, so one batch is a
 // client fan-out over the single-document calls (shared list rules): at most 4 at once, one
-// retry when the server throttles, a failure never stops the batch, and the list is read again
-// once at the end (not after every call).
+// retry when the server throttles, and the list is read again once at the end (not after every
+// call). A failure never stops the batch, with one exception: `not_signed_in` (UNI-3045).
 import type { StringKey, TFunc } from '../locale'
 import { UNIWORK_ERROR_KEYS } from '../uniwork-docs-model'
-import type { UniworkDocErrorCode } from '../../../shared/home-api'
+import type { UniworkDocErrorCode, UniworkWriteOwner } from '../../../shared/home-api'
 import type { DocumentsHomeDoc } from '../uniwork-home/documents-home-model'
 import {
   moveDocument,
@@ -88,7 +88,10 @@ async function attempt<T>(
   }
 }
 
-/** run `work` over `items`, at most `concurrency` at once; never rejects, never stops early */
+/**
+ * run `work` over `items`, at most `concurrency` at once; never rejects. It stops early only on
+ * `not_signed_in`: the batch is no longer the signed-in person's, and the rest is not sent.
+ */
 export async function runBulk<T extends { id: string }>(
   items: readonly T[],
   work: (item: T) => Promise<BulkWorkResult>,
@@ -97,8 +100,9 @@ export async function runBulk<T extends { id: string }>(
   const sleep = options.sleep ?? wait
   const outcomes: BulkWorkResult[] = new Array(items.length)
   let next = 0
+  let ended = false
   const lane = async () => {
-    while (next < items.length) {
+    while (next < items.length && !ended) {
       const index = next++
       const item = items[index]!
       let outcome = await attempt(item, work)
@@ -107,6 +111,7 @@ export async function runBulk<T extends { id: string }>(
         outcome = await attempt(item, work)
       }
       outcomes[index] = outcome
+      if (!outcome.ok && outcome.error === 'not_signed_in') ended = true
     }
   }
   const lanes = Math.min(options.concurrency ?? BULK_CONCURRENCY, items.length)
@@ -114,7 +119,8 @@ export async function runBulk<T extends { id: string }>(
 
   const result: BulkResult = { total: items.length, ok: [], failed: [] }
   items.forEach((item, index) => {
-    const outcome = outcomes[index]!
+    // an item never started has no outcome: it ended as the one that stopped the batch
+    const outcome: BulkWorkResult = outcomes[index] ?? { ok: false, error: 'not_signed_in' }
     if (outcome.ok) result.ok.push(item.id)
     else result.failed.push({ id: item.id, error: outcome.error })
   })
@@ -206,18 +212,25 @@ export function bulkActionsFor(
 }
 
 /**
- * the single-document call one batch item runs: the same calls the row menu uses. `targetParentId`
- * is the folder a Di chuyển batch moves into (null = the workspace root); no other action reads it.
+ * the single-document call one batch item runs: the same calls the row menu uses. `move` is what a
+ * Di chuyển batch needs: the folder it moves into (null = the workspace root) and who its picker
+ * opened for; no other action reads it.
  */
 export function bulkWorkFor(
   action: BulkWorkActionId,
   screen: DocListScreen,
-  targetParentId: string | null = null,
+  move?: { parentId: string | null; owner: UniworkWriteOwner },
 ): (doc: DocumentsHomeDoc) => Promise<BulkWorkResult> {
   const call = (doc: DocumentsHomeDoc) => {
     switch (action) {
       case 'move':
-        return moveDocument({ documentId: doc.id, parentId: targetParentId })
+        // a batch made without its picker names nobody, which main refuses
+        return moveDocument({
+          documentId: doc.id,
+          parentId: move?.parentId ?? null,
+          accountId: move?.owner.accountId ?? '',
+          organizationId: move?.owner.organizationId ?? '',
+        })
       case 'shelve':
         return shelveDocument(doc.id)
       case 'unshelve':

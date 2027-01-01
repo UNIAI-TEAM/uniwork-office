@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UNIWORK_DOC_CHANNELS, type AccountStatus } from '../src/shared/home-api'
 import { TREE_CHANGED_WINDOW_MS } from '../src/main/uniwork-docs/tree-changed'
+import { asPressed } from './uniwork-docs-owner-fixture'
 
 /**
  * R2-5: the last-owner record follows the session itself. The account status
@@ -375,6 +376,7 @@ describe('G8-16 S16: the feed starts only for the chosen org (F-1)', () => {
         treeChangedPushes.push(payload as { workspaceId: string })
       }
     })
+    asPressed(created.service)
     identity = { accountId: 'acc_1', deviceSessionId: 'dev_1', deploymentId: 'default' }
     statusNow = {
       loggedIn: true,
@@ -464,7 +466,7 @@ describe('G8-16 S16: the feed starts only for the chosen org (F-1)', () => {
       statusNow = { ...statusNow, org: ORGS[1] }
       statusListener?.(statusNow)
       releasePost()
-      expect((await secondCreate).ok).toBe(true)
+      expect((await secondCreate)).toEqual({ ok: false, error: 'not_signed_in' })
       await vi.advanceTimersByTimeAsync(TREE_CHANGED_WINDOW_MS)
       expect(treeChangedPushes).toEqual([])
     } finally {

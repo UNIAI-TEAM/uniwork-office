@@ -39,6 +39,7 @@ import type {
   UniworkRemoteBar,
   UniworkResult,
   UniworkSaveSourceInput,
+  UniworkWriteOwner,
   UniworkSourceDownloadInput,
   UniworkSourceListPage,
   UniworkOtherPage,
@@ -1254,6 +1255,8 @@ interface ConflictSession {
    * never whichever account is live by the time an await returns.
    */
   owner: LastOwner
+  /** UNI-3045: who it opened for; "Save as a copy" writes for nobody else */
+  writer: UniworkWriteOwner
   controller: AbortController
   fromClose: boolean
   onNotWritten?: () => void
@@ -5258,6 +5261,39 @@ export class UniworkDocsService {
     return true
   }
 
+  /**
+   * UNI-3045: the check a write carries to the client, which asks it before every send: the
+   * session it was started in is still live, and the account and organization are still those of
+   * the one who started it. Main can move on before any window hears of it, and the epoch follows
+   * the status push, so both are read where they are chosen.
+   */
+  private writeCheck(
+    session: { identity: SessionIdentity; epoch: number; apiOrigin?: string | null },
+    owner: Partial<UniworkWriteOwner>,
+  ): () => boolean {
+    const { accountId, organizationId } = owner
+    return () =>
+      !!accountId &&
+      !!organizationId &&
+      this.sessionLive(session) &&
+      this.deps.identity()?.accountId === accountId &&
+      this.deps.selectedOrg?.()?.id === organizationId
+  }
+
+  /**
+   * Runs one write for the person who started it: nothing starts for anybody else, and neither
+   * the answer nor the refusal is told to anybody else.
+   */
+  private async writeAs<T>(go: () => boolean, write: () => Promise<T>): Promise<T> {
+    const ended = () => new UniworkDocError('not_signed_in')
+    if (!go()) throw ended()
+    const answer = await write().catch((error: unknown) => {
+      throw go() ? error : ended()
+    })
+    if (!go()) throw ended()
+    return answer
+  }
+
   private pushTreeChangedFor(
     started: { identity: SessionIdentity; epoch: number },
     workspaceId: string,
@@ -5275,12 +5311,16 @@ export class UniworkDocsService {
         const workspaceId = typeof input.workspaceId === 'string' ? input.workspaceId : ''
         if (!workspaceId) throw new UniworkDocError('not_found')
         const title = requireName(input.title, MAX_FOLDER_NAME_RUNES)
-        const created = await this.api().createFolder({
-          workspaceId,
-          parentId: typeof input.parentId === 'string' && input.parentId ? input.parentId : null,
-          title,
-          idempotencyKey: this.newIdempotencyKey(),
-        })
+        const go = this.writeCheck(session, input)
+        const created = await this.writeAs(go, () =>
+          this.api().createFolder({
+            workspaceId,
+            parentId: typeof input.parentId === 'string' && input.parentId ? input.parentId : null,
+            title,
+            idempotencyKey: this.newIdempotencyKey(),
+            go,
+          }),
+        )
         // FD-11: the new folder is a row in its parent's tree and contents
         this.pushTreeChangedFor(session, created.workspaceId)
         return created
@@ -5302,11 +5342,15 @@ export class UniworkDocsService {
       const session = this.captureActionSession()
       const documentId = typeof input.documentId === 'string' ? input.documentId : ''
       if (!documentId) throw new UniworkDocError('not_found')
-      const moved = await this.api().moveDocument({
-        documentId,
-        parentId: typeof input.parentId === 'string' && input.parentId ? input.parentId : null,
-        idempotencyKey: this.newIdempotencyKey(),
-      })
+      const go = this.writeCheck(session, input)
+      const moved = await this.writeAs(go, () =>
+        this.api().moveDocument({
+          documentId,
+          parentId: typeof input.parentId === 'string' && input.parentId ? input.parentId : null,
+          idempotencyKey: this.newIdempotencyKey(),
+          go,
+        }),
+      )
       await this.followMetadataChange(
         session,
         documentId,
@@ -5334,13 +5378,17 @@ export class UniworkDocsService {
         const session = this.captureActionSession()
         const target = this.docTarget(input)
         const name = requireName(input.name)
-        const created = await this.api().createBlank({
-          workspaceId: target.workspaceId,
-          format: input.format,
-          title: name,
-          ...target.create,
-          idempotencyKey: this.newIdempotencyKey(),
-        })
+        const go = this.writeCheck(session, input)
+        const created = await this.writeAs(go, () =>
+          this.api().createBlank({
+            workspaceId: target.workspaceId,
+            format: input.format,
+            title: name,
+            ...target.create,
+            idempotencyKey: this.newIdempotencyKey(),
+            go,
+          }),
+        )
         // UNI-1959: a default-named blank (the menu / strip) is never saved yet - its
         // first user save asks name + folder. A document the person named in the
         // retained dialog is placed already and never asks (BE-6); a response that
@@ -5367,12 +5415,16 @@ export class UniworkDocsService {
         const session = this.captureActionSession()
         const target = this.docTarget(input)
         const name = requireName(input.name)
-        const created = await this.api().createPage({
-          workspaceId: target.workspaceId,
-          title: name,
-          ...target.create,
-          idempotencyKey: this.newIdempotencyKey(),
-        })
+        const go = this.writeCheck(session, input)
+        const created = await this.writeAs(go, () =>
+          this.api().createPage({
+            workspaceId: target.workspaceId,
+            title: name,
+            ...target.create,
+            idempotencyKey: this.newIdempotencyKey(),
+            go,
+          }),
+        )
         this.rememberBlank(session, created.id)
         this.pushTreeChangedFor(session, target.workspaceId)
         return created
@@ -5407,6 +5459,7 @@ export class UniworkDocsService {
     return actionResult(async () => {
       const session = this.captureActionSession()
       const target = this.docTarget(input)
+      const go = this.writeCheck(session, input)
       const uploadId = requireUploadId(input.uploadId)
       if (typeof input.path !== 'string' || !input.path) throw new UniworkDocError('not_found')
       const filename = basename(input.path)
@@ -5447,30 +5500,33 @@ export class UniworkDocsService {
             target,
             limits,
             controller,
+            go,
           })
-        const created = shouldUseChunkedUpload(size, limits)
-          ? await this.uploadChunkedDocument({
-              uploadId,
-              path: input.path,
-              filename,
-              size,
-              mtimeMs,
-              target,
-              limits,
-              controller,
-            }).catch(async (error: unknown) => {
-              // BIGUP-A1: the server refused the session because the file is at
-              // or under its own threshold - the limits cache was stale. The
-              // file fits one request, so that is the path to take.
-              if (
-                error instanceof UniworkDocError &&
-                error.serverCode === 'upload_session_too_small'
-              ) {
-                return await singleRequest()
-              }
-              throw error
-            })
-          : await singleRequest()
+        const send = async (): Promise<UniworkDocSummary> =>
+          shouldUseChunkedUpload(size, limits)
+            ? await this.uploadChunkedDocument({
+                uploadId,
+                path: input.path,
+                filename,
+                size,
+                mtimeMs,
+                target,
+                limits,
+                controller,
+              }).catch(async (error: unknown) => {
+                // BIGUP-A1: the server refused the session because the file is at
+                // or under its own threshold - the limits cache was stale. The
+                // file fits one request, so that is the path to take.
+                if (
+                  error instanceof UniworkDocError &&
+                  error.serverCode === 'upload_session_too_small'
+                ) {
+                  return await singleRequest()
+                }
+                throw error
+              })
+            : await singleRequest()
+        const created = await this.writeAs(go, send)
         // FD-11: the uploaded document is a new row in its folder
         this.pushTreeChangedFor(session, target.workspaceId)
         return created
@@ -5495,8 +5551,9 @@ export class UniworkDocsService {
     target: { workspaceId: string; create: UniworkCreateTarget }
     limits: DocumentLimits
     controller: AbortController
+    go: () => boolean
   }): Promise<UniworkDocSummary> {
-    const { uploadId, path, filename, target, limits, controller } = input
+    const { uploadId, path, filename, target, limits, controller, go } = input
     let bytes: Uint8Array
     try {
       bytes = new Uint8Array(await readFile(path, { signal: controller.signal }))
@@ -5518,6 +5575,7 @@ export class UniworkDocsService {
         ...target.create,
         idempotencyKey: this.newIdempotencyKey(),
         signal: controller.signal,
+        go,
       })
       .catch((error: unknown) => {
         // the person cancelled while the POST was in flight: that is the
@@ -5783,6 +5841,8 @@ export class UniworkDocsService {
    */
   private async runFirstSave(input: UniworkFirstSaveInput): Promise<UniworkDocSummary> {
     const session = this.captureActionSession()
+    // UNI-3045: made here, asked after the flush, the reads and any renewed sign-in
+    const go = this.writeCheck(session, input)
     const workspaceId = typeof input.workspaceId === 'string' ? input.workspaceId : ''
     if (!workspaceId) throw new UniworkDocError('not_found')
     const tabPath = typeof input.tabPath === 'string' && input.tabPath ? resolve(input.tabPath) : ''
@@ -5854,10 +5914,12 @@ export class UniworkDocsService {
         workspaceId,
         createTarget,
         limits,
+        go,
         // the server may answer `upload_session_too_small` (a stale limits
         // cache): the file then fits one request, which is the path below
         onThresholdDrift: () =>
           this.runBufferedFirstSave({
+            go,
             session,
             owner,
             tabPath,
@@ -5871,6 +5933,7 @@ export class UniworkDocsService {
       })
     }
     return await this.runBufferedFirstSave({
+      go,
       session,
       owner,
       tabPath,
@@ -5899,8 +5962,9 @@ export class UniworkDocsService {
     workspaceId: string
     createTarget: UniworkCreateTarget
     limits: DocumentLimits
+    go: () => boolean
   }): Promise<UniworkDocSummary> {
-    const { session, owner, tabPath, key, title, filename, workspaceId, createTarget, limits } =
+    const { session, owner, tabPath, key, title, filename, workspaceId, createTarget, limits, go } =
       input
     let bytes: Uint8Array
     try {
@@ -5937,25 +6001,28 @@ export class UniworkDocsService {
     // session landing mid-flight does not turn the second call into a
     // fresh not_signed_in on the same action
     const api = this.api()
-    const created = await this.runFirstSaveCreate(attempt, keyFp, (idempotencyKey) =>
-      api
-        .createFile({
-          workspaceId,
-          bytes,
-          filename,
-          title,
-          idempotencyKey,
-          ...createTarget,
-        })
-        .catch((error: unknown) => {
-          // S01-R4-3: the server's own size refusal, after the local preflight
-          // passed - re-wrapped exactly as the upload path does, so the renderer
-          // gets the basename, the size and the cap, never a bare too_large
-          if (error instanceof UniworkDocError && error.code === 'too_large') {
-            rethrowServerTooLarge(error, filename, bytes.byteLength, limits)
-          }
-          throw error
-        }),
+    const created = await this.writeAs(go, () =>
+      this.runFirstSaveCreate(attempt, keyFp, (idempotencyKey) =>
+        api
+          .createFile({
+            workspaceId,
+            bytes,
+            filename,
+            title,
+            idempotencyKey,
+            ...createTarget,
+            go,
+          })
+          .catch((error: unknown) => {
+            // S01-R4-3: the server's own size refusal, after the local preflight
+            // passed - re-wrapped exactly as the upload path does, so the renderer
+            // gets the basename, the size and the cap, never a bare too_large
+            if (error instanceof UniworkDocError && error.code === 'too_large') {
+              rethrowServerTooLarge(error, filename, bytes.byteLength, limits)
+            }
+            throw error
+          }),
+      ),
     )
     return await this.bindFirstSaveDocument({
       session,
@@ -5995,6 +6062,7 @@ export class UniworkDocsService {
     workspaceId: string
     createTarget: UniworkCreateTarget
     limits: DocumentLimits
+    go: () => boolean
     /** the server refused the session as too small: the file fits one request */
     onThresholdDrift(): Promise<UniworkDocSummary>
   }): Promise<UniworkDocSummary> {
@@ -6039,6 +6107,8 @@ export class UniworkDocsService {
       title,
       filename,
     })
+    // the hashing and the reads took time: an upload session is not opened for anybody else
+    if (!input.go()) throw new UniworkDocError('not_signed_in')
     let result: ChunkedUploadResult
     try {
       result = await runChunkedUpload(api, {
@@ -6663,7 +6733,7 @@ export class UniworkDocsService {
   renameDocument(
     documentId: string,
     name: string,
-    options?: { shareWithWorkspace?: boolean },
+    options: UniworkWriteOwner & { shareWithWorkspace?: boolean },
   ): Promise<UniworkDocActionResult<UniworkDocSummary>> {
     return actionResult(
       async () => {
@@ -6675,29 +6745,35 @@ export class UniworkDocsService {
         // folder's own, tighter cap needs the document's kind, which the read
         // below answers (FD-11)
         const nameAtDocumentCap = requireName(name)
-        const ref = await this.api().documentRef(documentId)
-        const title =
-          ref.kind === 'folder' ? requireName(name, MAX_FOLDER_NAME_RUNES) : nameAtDocumentCap
-        if (ref.myLevel !== 'edit' && ref.myLevel !== 'manage') {
-          throw new UniworkDocError('forbidden')
-        }
-        // SD-D2, the web's first-save rule (first-save-naming.tsx): the PATCH also carries
-        // `visibility: "workspace"` only for a manager and only while the document is not
-        // already shared; only a literal true asks for it
-        const shareNow =
-          options?.shareWithWorkspace === true &&
-          ref.myLevel === 'manage' &&
-          ref.visibility !== 'workspace'
-        if (title === ref.title && !shareNow) return this.summaryOf(ref)
-        const renamed = await this.api().rename({
-          documentId,
-          revision: ref.revision,
-          title,
-          ...(shareNow ? { visibility: 'workspace' as const } : {}),
+        const go = this.writeCheck(session, options ?? {})
+        const { ref, renamed } = await this.writeAs(go, async () => {
+          const ref = await this.api().documentRef(documentId)
+          const title =
+            ref.kind === 'folder' ? requireName(name, MAX_FOLDER_NAME_RUNES) : nameAtDocumentCap
+          if (ref.myLevel !== 'edit' && ref.myLevel !== 'manage') {
+            throw new UniworkDocError('forbidden')
+          }
+          // SD-D2, the web's first-save rule (first-save-naming.tsx): the PATCH also carries
+          // `visibility: "workspace"` only for a manager and only while the document is not
+          // already shared; only a literal true asks for it
+          const shareNow =
+            options?.shareWithWorkspace === true &&
+            ref.myLevel === 'manage' &&
+            ref.visibility !== 'workspace'
+          if (title === ref.title && !shareNow) return { ref, renamed: null }
+          const renamed = await this.api().rename({
+            documentId,
+            revision: ref.revision,
+            title,
+            ...(shareNow ? { visibility: 'workspace' as const } : {}),
+            go,
+          })
+          // this service's own rename: only the revision it produced is its echo,
+          // so a genuine later change for another revision is still followed (R1-6)
+          this.selfRenamed.set(documentId, renamed.revision)
+          return { ref, renamed }
         })
-        // this service's own rename: only the revision it produced is its echo,
-        // so a genuine later change for another revision is still followed (R1-6)
-        this.selfRenamed.set(documentId, renamed.revision)
+        if (!renamed) return this.summaryOf(ref)
         // FD-11: the row's title changed for every view of the tree (not for a
         // no-op rename, which returned above)
         this.pushTreeChangedFor(session, renamed.summary.workspaceId)
@@ -6797,11 +6873,13 @@ export class UniworkDocsService {
    * An envelope-less 404 / 501 of the copy route (not the re-read) answers `endpointMissing`; a
    * coded one (`404 not_found`: the source went between the re-read and the POST) is a normal failure.
    */
-  copyDocument(input: {
-    documentId: string
-    title?: string
-    idempotencyKey?: string
-  }): Promise<UniworkDocActionResult<UniworkDocSummary>> {
+  copyDocument(
+    input: {
+      documentId: string
+      title?: string
+      idempotencyKey?: string
+    } & UniworkWriteOwner,
+  ): Promise<UniworkDocActionResult<UniworkDocSummary>> {
     return actionResult(
       async () => {
         const session = this.captureActionSession()
@@ -6811,33 +6889,36 @@ export class UniworkDocsService {
           typeof input.title === 'string' && input.title.trim()
             ? requireName(input.title)
             : undefined
-        const ref = await this.api()
-          .documentRef(documentId)
-          // the re-read failing (a vanished document) says nothing about the copy route: drop the
-          // status so a 404 here never hides the action for the session
-          .catch((error: unknown) => {
-            if (error instanceof UniworkDocError) {
-              throw new UniworkDocError(error.code, { serverCode: error.serverCode })
-            }
-            throw error
+        const go = this.writeCheck(session, input)
+        const created = await this.writeAs(go, async () => {
+          const ref = await this.api()
+            .documentRef(documentId)
+            // the re-read failing (a vanished document) says nothing about the copy route: drop
+            // the status so a 404 here never hides the action for the session
+            .catch((error: unknown) => {
+              if (error instanceof UniworkDocError) {
+                throw new UniworkDocError(error.code, { serverCode: error.serverCode })
+              }
+              throw error
+            })
+          if (ref.myLevel !== 'edit' && ref.myLevel !== 'manage') {
+            throw new UniworkDocError('forbidden')
+          }
+          if (ref.archivedAt) throw new UniworkDocError('document_deleted')
+          if (ref.shelvedAt) throw new UniworkDocError('document_archived')
+          if (ref.kind === 'folder') throw new UniworkDocError('unsupported_format')
+          if (ref.kind === 'page') throw new UniworkDocError('page_copy_not_supported')
+          if (ref.ownerKind) throw new UniworkDocError('owner_requires_copy')
+          const given = typeof input.idempotencyKey === 'string' ? input.idempotencyKey : ''
+          return this.api().copyDocument({
+            documentId,
+            ...(title ? { title } : {}),
+            parentId: null,
+            idempotencyKey: COPY_KEY_SHAPE.test(given)
+              ? `uniwork-doc-copy-${given}`
+              : this.newIdempotencyKey(),
+            go,
           })
-        if (!this.sessionLive(session)) throw new UniworkDocError('not_signed_in')
-        if (ref.myLevel !== 'edit' && ref.myLevel !== 'manage') {
-          throw new UniworkDocError('forbidden')
-        }
-        if (ref.archivedAt) throw new UniworkDocError('document_deleted')
-        if (ref.shelvedAt) throw new UniworkDocError('document_archived')
-        if (ref.kind === 'folder') throw new UniworkDocError('unsupported_format')
-        if (ref.kind === 'page') throw new UniworkDocError('page_copy_not_supported')
-        if (ref.ownerKind) throw new UniworkDocError('owner_requires_copy')
-        const given = typeof input.idempotencyKey === 'string' ? input.idempotencyKey : ''
-        const created = await this.api().copyDocument({
-          documentId,
-          ...(title ? { title } : {}),
-          parentId: null,
-          idempotencyKey: COPY_KEY_SHAPE.test(given)
-            ? `uniwork-doc-copy-${given}`
-            : this.newIdempotencyKey(),
         })
         this.pushTreeChangedFor(session, created.summary.workspaceId)
         return created.summary
@@ -7483,29 +7564,16 @@ export class UniworkDocsService {
         uniworkSourceId(input.sourceId)
         const parentId = input.folderId === null ? null : uniworkId(input.folderId)
         const given = typeof input.idempotencyKey === 'string' ? input.idempotencyKey : ''
-        // Main can move to another account or organization before Home hears of it, so the pick
-        // names who opened the picker. The epoch alone is late: it follows the status push.
-        const openedBy = () =>
-          !!input.accountId &&
-          !!input.organizationId &&
-          this.deps.identity()?.accountId === input.accountId &&
-          this.deps.selectedOrg()?.id === input.organizationId
-        // another account's token must not send this person's save, nor hear how it ended
-        const live = () => this.sessionLive(session) && openedBy()
-        const ended = () => new UniworkDocError('not_signed_in')
-        if (!live()) throw ended()
-        const created = await this.api()
-          .saveSource(input.workspaceId, input.sourceId, {
+        const go = this.writeCheck(session, input)
+        const created = await this.writeAs(go, () =>
+          this.api().saveSource(input.workspaceId, input.sourceId, {
             parentId,
             idempotencyKey: COPY_KEY_SHAPE.test(given)
               ? `uniwork-doc-save-source-${given}`
               : this.newIdempotencyKey(),
-            go: live,
-          })
-          .catch((error: unknown) => {
-            throw live() ? error : ended()
-          })
-        if (!live()) throw ended()
+            go,
+          }),
+        )
         this.pushTreeChangedFor(session, input.workspaceId)
         return created
       },
@@ -8905,6 +8973,7 @@ export class UniworkDocsService {
       path: doc.path,
       doc,
       owner: { deploymentId: doc.deploymentId, accountId: doc.userId },
+      writer: { accountId: doc.userId, organizationId: this.deps.selectedOrg?.()?.id ?? '' },
       controller,
       fromClose: !!opts.fromClose,
       onNotWritten: opts.onNotWritten,
@@ -9492,12 +9561,16 @@ export class UniworkDocsService {
     }
     let created: { summary: UniworkDocSummary; revision: string }
     try {
-      created = await api.copyDocument({
-        documentId,
-        title,
-        parentId,
-        idempotencyKey: this.newIdempotencyKey(),
-      })
+      const go = this.writeCheck(copySession, open.writer)
+      created = await this.writeAs(go, () =>
+        api.copyDocument({
+          documentId,
+          title,
+          parentId,
+          idempotencyKey: this.newIdempotencyKey(),
+          go,
+        }),
+      )
     } catch (error) {
       if (aborted()) return { kind: 'closed' }
       // BE-12-201: the server's seat refusal (403 workspace_seat_required): the person is not a

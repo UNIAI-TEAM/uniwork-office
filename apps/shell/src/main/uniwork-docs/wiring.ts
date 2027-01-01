@@ -1311,11 +1311,14 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
   ipcMain.handle(
     UNIWORK_DOC_CHANNELS.renameDocument,
     async (_event, documentId: unknown, name: unknown, options: unknown) => {
+      const given = (options && typeof options === 'object' ? options : {}) as Record<
+        string,
+        unknown
+      >
       const result = await service.renameDocument(documentId as string, name as string, {
-        shareWithWorkspace:
-          typeof options === 'object' &&
-          options !== null &&
-          (options as { shareWithWorkspace?: unknown }).shareWithWorkspace === true,
+        accountId: given.accountId as string,
+        organizationId: given.organizationId as string,
+        shareWithWorkspace: given.shareWithWorkspace === true,
       })
       if (result.ok) wiring.notifyDocumentRenamed?.(documentId as string, result.value.title)
       return result
@@ -1334,6 +1337,8 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
   ipcMain.handle(UNIWORK_DOC_CHANNELS.copyDocument, (_event, input: unknown) => {
     const body = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
     return service.copyDocument({
+      accountId: body.accountId as string,
+      organizationId: body.organizationId as string,
       documentId: body.documentId as string,
       title: body.title as string | undefined,
       idempotencyKey: body.idempotencyKey as string | undefined,

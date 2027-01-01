@@ -70,6 +70,8 @@ import {
   type DocActionResult,
   type SharedDocSummary,
 } from './uniwork-library-api'
+import type { UniworkWriteOwner } from '../../shared/home-api'
+import { writeOwner } from './write-owner'
 
 /** a rejected IPC call is a network failure to the person using the picker */
 function settle<T>(call: Promise<UniworkResult<T>>): Promise<UniworkResult<T>> {
@@ -176,6 +178,12 @@ export function UniworkOpenDialog({
   const infoRequest = useRef(0)
   /** S18: the New document / Upload dialog, the row being renamed, the archive prompt */
   const [form, setForm] = useState<'new' | 'upload' | null>(null)
+  // UNI-3045: who that dialog opened for
+  const formOwner = useRef(writeOwner())
+  const openForm = (next: 'new' | 'upload') => {
+    formOwner.current = writeOwner()
+    setForm(next)
+  }
   const [upload, setUpload] = useState<UploadProgress | null>(null)
   /** bumped by every upload start and cancel: a result of an older upload is ignored */
   const uploadRun = useRef(0)
@@ -439,8 +447,10 @@ export function UniworkOpenDialog({
   // a finished run refreshes the picker's list the way a retry does (the folder browser follows the tree-changed push itself)
   const folderUpload = useFolderUpload({ onFinished: () => dispatch({ type: 'list-retry' }) })
 
-  const createDoc = (input: Parameters<typeof createDocument>[0]) =>
-    settleAction(createDocument(input)).then((r) => created(r, input.name))
+  const createDoc = (input: Omit<Parameters<typeof createDocument>[0], keyof UniworkWriteOwner>) =>
+    settleAction(createDocument({ ...formOwner.current, ...input })).then((r) =>
+      created(r, input.name),
+    )
 
   /**
    * Cancel / Esc / overlay on the Upload dialog. Main aborts the upload by its
@@ -462,6 +472,7 @@ export function UniworkOpenDialog({
     setUpload({ name: input.name, loaded: 0, total: 0 })
     return settleAction(
       uploadDocument({
+        ...formOwner.current,
         workspaceId: input.workspaceId,
         folderId: input.folderId,
         path: input.path,
@@ -511,7 +522,7 @@ export function UniworkOpenDialog({
     const before = doc.title
     setRenaming({ id: doc.id, error: null, busy: true })
     dispatch({ type: 'doc-renamed', id: doc.id, title: next })
-    void settleAction(renameDocument(doc.id, next)).then((result) => {
+    void settleAction(renameDocument(doc.id, next, writeOwner())).then((result) => {
       if (!mounted.current) return
       if (result.ok) {
         const title = result.value.title || next
@@ -896,7 +907,7 @@ export function UniworkOpenDialog({
                 <UploadMenu
                   className="btn btn-secondary"
                   label={t('uwDocUpload')}
-                  onPickFiles={() => setForm('upload')}
+                  onPickFiles={() => openForm('upload')}
                   onPickFolder={() => {
                     const target = defaultTarget()
                     void folderUpload.pick(
@@ -909,12 +920,12 @@ export function UniworkOpenDialog({
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  onClick={() => setForm('upload')}
+                  onClick={() => openForm('upload')}
                 >
                   {t('uwDocUpload')}
                 </button>
               )}
-              <button type="button" className="btn btn-primary" onClick={() => setForm('new')}>
+              <button type="button" className="btn btn-primary" onClick={() => openForm('new')}>
                 {t('uwDocNew')}
               </button>
             </div>

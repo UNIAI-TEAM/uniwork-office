@@ -71,6 +71,8 @@ export function createSequentialRunner(deps: SequentialRunnerDeps): FolderUpload
           folderId: run.opts.parentId,
           path: run.opts.filePath(file.index),
           uploadId,
+          accountId: run.opts.accountId,
+          organizationId: run.opts.organizationId,
         })
         .catch((): UniworkDocActionResult<unknown> => ({ ok: false, error: 'server_error' }))
       run.currentUploadId = null
@@ -84,6 +86,12 @@ export function createSequentialRunner(deps: SequentialRunnerDeps): FolderUpload
           code,
           retryable: outcome.retryable === true || RETRYABLE_CODES.has(code),
         })
+        // UNI-3045: no longer the one who started the run: the rest of it is not sent
+        if (code === 'not_signed_in') {
+          const rest = files.slice(position + 1)
+          run.failures.push(...rest.map((left) => ({ file: left, code, retryable: false })))
+          break
+        }
       }
       if (!run.canceled && position < files.length - 1) report(run, 'uploading')
     }

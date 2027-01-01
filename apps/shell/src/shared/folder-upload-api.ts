@@ -4,6 +4,7 @@
  * and uploads; the renderer only draws a pre-flight and progress, so nothing
  * here carries an absolute path or file bytes.
  */
+import type { UniworkWriteOwner } from './home-api'
 
 /** `folder`: one directory with its tree; `files`: loose files straight into the destination. */
 export type BatchUploadMode = 'folder' | 'files'
@@ -103,7 +104,7 @@ export interface BatchUploadPreflightInput {
 }
 
 /** `uniwork-doc:batch-upload-start` */
-export interface BatchUploadStartInput {
+export interface BatchUploadStartInput extends UniworkWriteOwner {
   preflightId: string
   shareWithWorkspace: boolean
 }

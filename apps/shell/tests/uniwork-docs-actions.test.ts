@@ -44,6 +44,7 @@ import {
 import { createStoreLayer } from '../src/main/uniwork-sync/store'
 import { createSafeStorageKeyProvider } from '../src/main/uniwork-sync/keys'
 import { createLockableSafeStorage } from '../src/main/uniwork-sync/test-kit/compliance'
+import { asPressed } from './uniwork-docs-owner-fixture'
 
 /**
  * G8-17 S18: create a blank document, upload a file, rename, archive / restore
@@ -1218,6 +1219,7 @@ function setup(
     pushLaunch: () => undefined,
     reveal: () => undefined,
   })
+  asPressed(service)
   return {
     service,
     ui,
@@ -3902,7 +3904,7 @@ describe('the FD-11 tree-changed push', () => {
 
     releasePost()
     const created = await createPromise
-    expect(created.ok).toBe(true)
+    expect(created).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -3964,7 +3966,7 @@ describe('the FD-11 tree-changed push', () => {
 
     releasePost()
     const created = await createPromise
-    expect(created.ok).toBe(true)
+    expect(created).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -4081,7 +4083,7 @@ describe('the FD-11 tree-changed push', () => {
     await onPostReached
     ctx.setIdentity(null)
     releasePost()
-    expect((await firstCreate).ok).toBe(true)
+    expect((await firstCreate)).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -4108,7 +4110,7 @@ describe('the FD-11 tree-changed push', () => {
     await onPostReached
     ctx.setIdentity({ accountId: 'acc_2', deviceSessionId: 'dev_2', deploymentId: 'default' })
     releasePost()
-    expect((await secondCreate).ok).toBe(true)
+    expect((await secondCreate)).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -4235,7 +4237,7 @@ describe('the FD-11 tree-changed push', () => {
 
     releasePost()
     const created = await createPromise
-    expect(created.ok).toBe(true)
+    expect(created).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -4300,7 +4302,7 @@ describe('the FD-11 tree-changed push', () => {
 
     releasePost()
     const created = await createPromise
-    expect(created.ok).toBe(true)
+    expect(created).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {

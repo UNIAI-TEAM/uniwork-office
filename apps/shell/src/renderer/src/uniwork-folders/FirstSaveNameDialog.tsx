@@ -23,6 +23,7 @@ import {
   withMyFolderLabel,
   type PathPart,
 } from './uniwork-folders-model'
+import { writeOwner } from '../write-owner'
 import './uniwork-folders.css'
 import './save-dialog.css'
 import './first-save-name.css'
@@ -59,6 +60,8 @@ function FirstSaveNameDialog({
   const { t } = useI18n()
   const id = useId()
   const [{ base, ext }] = useState(() => nameParts(request.title))
+  // UNI-3045: who it opened for: the rename and the move are sent for nobody else
+  const [owner] = useState(writeOwner)
   const [name, setName] = useState(base)
   const [nodes, setNodes] = useState<UniworkFolderNode[] | null>(null)
   // the folder the document sits in now, then the one picked (null path = not read yet)
@@ -129,11 +132,10 @@ function FirstSaveNameDialog({
       // switch on, `visibility: workspace` (an unchanged title still goes out to carry it)
       const wantShare = shareState !== null && !shareState.alreadyShared && shareOn && !shared
       if (title !== savedTitle || wantShare) {
-        const renamed = await renameDocument(
-          request.documentId,
-          title,
-          wantShare ? { shareWithWorkspace: true } : undefined,
-        )
+        const renamed = await renameDocument(request.documentId, title, {
+          ...owner,
+          ...(wantShare ? { shareWithWorkspace: true } : {}),
+        })
         if (!mounted.current) return
         if (!renamed.ok) {
           setErrorKey(
@@ -151,7 +153,11 @@ function FirstSaveNameDialog({
         }
       }
       if (place.id !== savedParent) {
-        const moved = await moveDocument({ documentId: request.documentId, parentId: place.id })
+        const moved = await moveDocument({
+          documentId: request.documentId,
+          parentId: place.id,
+          ...owner,
+        })
         if (!mounted.current) return
         if (!moved.ok) {
           setErrorKey(errorKeyOf(moved.error))

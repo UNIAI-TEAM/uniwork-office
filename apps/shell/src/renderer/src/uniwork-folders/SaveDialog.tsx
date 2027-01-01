@@ -32,6 +32,7 @@ import {
 import { loadFolderTree, onTreeChanged } from '../uniwork-library-api'
 import { announce } from '../uniwork-live'
 import { currentWorkbenchBucket, isWorkbenchBucketCleared } from '../workbench-bucket'
+import { writeOwner } from '../write-owner'
 import { FirstSaveShare } from './FirstSaveShare'
 import { FolderNameDialog } from './FolderNameDialog'
 import { Spinner } from './Spinner'
@@ -164,7 +165,11 @@ function startFirstSave(
       // that did not change is a share-only PATCH
       if (result.ok && share) {
         const shared = await window.aiOffice
-          .uniworkRenameDocument(result.value.id, result.value.title, { shareWithWorkspace: true })
+          .uniworkRenameDocument(result.value.id, result.value.title, {
+            accountId: input.accountId,
+            organizationId: input.organizationId,
+            shareWithWorkspace: true,
+          })
           .catch((): UniworkDocActionResult<UniworkDocSummary> => ({ ok: false, error: 'network' }))
         if (shared.ok) announceShared(input.workspaceId, result.value.id)
         else setShareNotice(share.sayFailure(shared.error))
@@ -287,6 +292,8 @@ export function SaveDialog({
   const { t, dateLocale } = useI18n()
   const id = useId()
   const [{ base, ext }] = useState(() => nameParts(path))
+  // UNI-3045: who it opened for: the save and its share are sent for nobody else
+  const [owner] = useState(writeOwner)
   const [step, setStep] = useState<'name' | 'pick'>('name')
   const [name, setName] = useState(base)
   const [target, setTarget] = useState<ShownTarget>({ kind: 'my_folder' })
@@ -439,7 +446,7 @@ export function SaveDialog({
     setSaving(true)
     setFailure(null)
     void startFirstSave(
-      { tabPath: path, title, workspaceId: ws, target: wire },
+      { tabPath: path, title, workspaceId: ws, target: wire, ...owner },
       (refused) => firstSaveErrorText(refused, t, dateLocale),
       shareOn ? { sayFailure: (error) => t(shareFailureKey(error)) } : undefined,
     ).then(settle)

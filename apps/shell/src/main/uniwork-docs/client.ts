@@ -150,6 +150,12 @@ export interface DownloadStreamFileOptions extends DownloadStreamOptions {
 export type UniworkCreateTarget =
   { parentId: string; destination?: never } | { parentId?: null; destination?: 'my_folder' }
 
+/**
+ * UNI-3045: whether the write is still for the person and organization that started it. Asked
+ * before every send, so after a read or a renewed sign-in too; false sends nothing.
+ */
+export type UniworkWriteCheck = () => boolean
+
 export interface UniworkDocsClient {
   /**
    * UNI-3062: `POST /documents/{id}/discard-blank` - the server moves a document nobody has done
@@ -280,6 +286,7 @@ export interface UniworkDocsClient {
     parentId: string | null
     title: string
     idempotencyKey: string
+    go: UniworkWriteCheck
   }): Promise<UniworkDocSummary>
   /** FD-11: one document's own fields, whatever its kind (rename/move read this) */
   documentRef(documentId: string): Promise<DocumentRef>
@@ -293,6 +300,7 @@ export interface UniworkDocsClient {
     documentId: string
     parentId: string | null
     idempotencyKey: string
+    go: UniworkWriteCheck
   }): Promise<{
     summary: UniworkDocSummary
     renamedTo: string | null
@@ -306,6 +314,7 @@ export interface UniworkDocsClient {
       format: UniworkDocNewFormat
       title: string
       idempotencyKey: string
+      go: UniworkWriteCheck
     } & UniworkCreateTarget,
   ): Promise<UniworkDocSummary>
   /** UNI-1953: create a UniNote (`kind: 'page'`) on the documents route, placed like a blank file */
@@ -314,6 +323,7 @@ export interface UniworkDocsClient {
       workspaceId: string
       title: string
       idempotencyKey: string
+      go: UniworkWriteCheck
     } & UniworkCreateTarget,
   ): Promise<UniworkDocSummary>
   /** create one file document from local bytes (S18 upload); `signal` aborts the POST */
@@ -325,6 +335,7 @@ export interface UniworkDocsClient {
       title: string
       idempotencyKey: string
       signal?: AbortSignal
+      go: UniworkWriteCheck
     } & UniworkCreateTarget,
   ): Promise<UniworkDocSummary>
   /**
@@ -338,6 +349,7 @@ export interface UniworkDocsClient {
     title: string
     /** the web's first-save share: the server writes the title and the home-workspace row in one transaction */
     visibility?: 'workspace'
+    go: UniworkWriteCheck
   }): Promise<{ summary: UniworkDocSummary; revision: string }>
   /** UNI-3045: a copy of one source file in a folder (null parent: the workspace root) */
   saveSource(
@@ -347,7 +359,7 @@ export interface UniworkDocsClient {
       parentId: string | null
       idempotencyKey: string
       /** asked before every send, the one after a renewed sign-in included */
-      go?: () => boolean
+      go: UniworkWriteCheck
     },
   ): Promise<UniworkDocSummary>
   /**
@@ -363,6 +375,7 @@ export interface UniworkDocsClient {
     title?: string
     parentId: string | null
     idempotencyKey: string
+    go: UniworkWriteCheck
   }): Promise<{ summary: UniworkDocSummary; revision: string }>
   /** archive a document (S18); there is no hard-delete route */
   archive(documentId: string, idempotencyKey: string): Promise<UniworkDocSummary>
@@ -1355,6 +1368,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         idempotencyKey: input.idempotencyKey,
         timeoutMs: metadataTimeout,
         read: json,
+        beforeSend: input.go,
       })
       return parseDocumentSummary(raw)
     },
@@ -1376,6 +1390,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
             idempotencyKey: input.idempotencyKey,
             timeoutMs: metadataTimeout,
             read: json,
+            beforeSend: input.go,
           })
           const summary = parseDocumentSummary(raw)
           // the server renamed it on a name collision ("Name (2)"): that is the
@@ -1415,6 +1430,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         idempotencyKey: input.idempotencyKey,
         timeoutMs: metadataTimeout,
         read: json,
+        beforeSend: input.go,
       })
       return parseDocumentSummary(raw)
     },
@@ -1433,6 +1449,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         idempotencyKey: input.idempotencyKey,
         timeoutMs: metadataTimeout,
         read: json,
+        beforeSend: input.go,
       })
       return parseDocumentSummary(raw)
     },
@@ -1460,6 +1477,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         ...(input.signal ? { signal: input.signal } : {}),
         timeoutMs: transferTimeout,
         read: json,
+        beforeSend: input.go,
       })
       return parseDocumentSummary(raw)
     },
@@ -1476,6 +1494,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         },
         timeoutMs: metadataTimeout,
         read: json,
+        beforeSend: input.go,
       })
       return { summary: parseDocumentSummary(raw), revision: documentRevisionOf(raw) }
     },
@@ -1507,6 +1526,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         idempotencyKey: input.idempotencyKey,
         timeoutMs: metadataTimeout,
         read: json,
+        beforeSend: input.go,
       })
       return { summary: parseDocumentSummary(raw), revision: documentRevisionOf(raw) }
     },

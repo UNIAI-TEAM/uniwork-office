@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { UniworkWriteOwner } from '../../../shared/home-api'
 import { useI18n, type StringKey } from '../locale'
+import { writeOwner } from '../write-owner'
 import {
   getFolderUploadBridge,
   type FolderUploadBridge,
@@ -94,7 +96,11 @@ export function useFolderUpload({
 }): FolderUploadController {
   const bridge = injected === undefined ? getFolderUploadBridge() : injected
   const [foldersAvailable, setFoldersAvailable] = useState(false)
-  const [queue, setQueue] = useState<readonly PreflightSDO[]>([])
+  // UNI-3045: each staged pre-flight keeps who pressed to pick or drop it
+  const [staged, setStaged] = useState<readonly { sdo: PreflightSDO; owner: UniworkWriteOwner }[]>(
+    [],
+  )
+  const queue = useMemo(() => staged.map((item) => item.sdo), [staged])
   const [starting, setStarting] = useState(false)
   const [startFailed, setStartFailed] = useState(false)
   const stored = useSyncExternalStore(subscribeFolderUploadStore, () => folderUploadRuns(bridge))
@@ -133,10 +139,18 @@ export function useFolderUpload({
 
   /** names the run the start call answered; false when main refused or the call failed */
   const begin = useCallback(
-    async (sdo: PreflightSDO, shareWithWorkspace: boolean): Promise<boolean> => {
+    async (
+      sdo: PreflightSDO,
+      shareWithWorkspace: boolean,
+      owner: UniworkWriteOwner,
+    ): Promise<boolean> => {
       if (!bridge) return false
       try {
-        const result = await bridge.start({ preflightId: sdo.preflightId, shareWithWorkspace })
+        const result = await bridge.start({
+          ...owner,
+          preflightId: sdo.preflightId,
+          shareWithWorkspace,
+        })
         if (!result.ok) return false
         const targetLabel = targetLabelOf(sdo.target, translate.current)
         startFolderUploadRun(bridge, {
@@ -162,18 +176,18 @@ export function useFolderUpload({
   )
 
   const stage = useCallback(
-    (sdos: readonly PreflightSDO[]) => {
+    (sdos: readonly PreflightSDO[], owner: UniworkWriteOwner) => {
       if (sdos.length === 0) return
       const waiting = sdos.filter((sdo) => !startsAtOnce(sdo))
       for (const sdo of sdos) {
         if (startsAtOnce(sdo)) {
-          void begin(sdo, false).then((started) => {
+          void begin(sdo, false, owner).then((started) => {
             if (!started) setNotice({ key: 'fuDlgStartFailed' })
           })
         }
       }
       if (waiting.length === 0) return
-      setQueue((prev) => [...prev, ...waiting])
+      setStaged((prev) => [...prev, ...waiting.map((sdo) => ({ sdo, owner }))])
       setStartFailed(false)
     },
     [begin],
@@ -184,6 +198,8 @@ export function useFolderUpload({
   const pick = useCallback(
     async (target: FolderUploadTarget, mode: FolderUploadMode): Promise<boolean> => {
       if (!bridge) return false
+      // who pressed, before the picker is open
+      const owner = writeOwner()
       try {
         // only the contract's fields cross: a caller's target may carry more (a folder path for a label)
         const sdo = await bridge.pick({
@@ -192,7 +208,7 @@ export function useFolderUpload({
           mode,
         })
         if (!sdo) return false
-        stage([sdo])
+        stage([sdo], owner)
         return true
       } catch {
         setNotice({ key: 'fuPickFailed' })
@@ -205,6 +221,7 @@ export function useFolderUpload({
   const drop = useCallback(
     async (target: FolderUploadTarget, paths: string[]): Promise<void> => {
       if (!bridge || paths.length === 0) return
+      const owner = writeOwner()
       try {
         stage(
           await bridge.preflight({
@@ -212,6 +229,7 @@ export function useFolderUpload({
             folderId: target.folderId,
             paths,
           }),
+          owner,
         )
       } catch {
         setNotice({ key: 'fuPickFailed' })
@@ -222,25 +240,27 @@ export function useFolderUpload({
 
   const submit = useCallback(
     async ({ shareWithWorkspace }: { shareWithWorkspace: boolean }): Promise<void> => {
-      const sdo = queue[0]
-      if (!bridge || !sdo || startingRef.current) return
+      const first = staged[0]
+      if (!bridge || !first || startingRef.current) return
+      const { sdo, owner } = first
       startingRef.current = true
       setStarting(true)
       setStartFailed(false)
       // a switch that does not reach the server (the one-by-one fallback) is never sent as ON
-      const started = await begin(sdo, shareWithWorkspace && sdo.shareAvailable)
-      if (started) setQueue((prev) => prev.filter((item) => item.preflightId !== sdo.preflightId))
+      const started = await begin(sdo, shareWithWorkspace && sdo.shareAvailable, owner)
+      if (started)
+        setStaged((prev) => prev.filter((item) => item.sdo.preflightId !== sdo.preflightId))
       else setStartFailed(true)
       startingRef.current = false
       setStarting(false)
     },
-    [bridge, queue, begin],
+    [bridge, staged, begin],
   )
 
   const cancelDialog = useCallback(() => {
     if (startingRef.current) return
     setStartFailed(false)
-    setQueue((prev) => prev.slice(1))
+    setStaged((prev) => prev.slice(1))
   }, [])
 
   const cancelRun = useCallback(

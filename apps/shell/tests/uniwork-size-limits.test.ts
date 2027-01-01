@@ -77,6 +77,7 @@ import { en as enDocs } from '../src/renderer/src/i18n/uniwork-documents/en'
 import { zh as zhDocs } from '../src/renderer/src/i18n/uniwork-documents/zh'
 import { vi as syncVi } from '../src/renderer/src/i18n/sync/vi'
 import { en as syncEn } from '../src/renderer/src/i18n/sync/en'
+import { asPressed } from './uniwork-docs-owner-fixture'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -389,6 +390,7 @@ describe('SIZE-F1 desktop document size limits', () => {
           pushLaunch: () => undefined,
           reveal: () => undefined,
         })
+        asPressed(service)
 
         // 1. Session boot via noteSessionIdentity triggers a refresh
         service.noteSessionIdentity()
@@ -495,7 +497,7 @@ describe('SIZE-F1 desktop document size limits', () => {
     const MAX = MB_BYTES
 
     function uploadService(requests: string[]) {
-      return new UniworkDocsService({
+      return asPressed(new UniworkDocsService({
         userDataDir: dir,
         profile: () => ({
           deploymentId: 'default',
@@ -524,7 +526,7 @@ describe('SIZE-F1 desktop document size limits', () => {
         pushStatus: () => undefined,
         pushLaunch: () => undefined,
         reveal: () => undefined,
-      })
+      }))
     }
 
     it('refuses a pick of max_bytes + 1 before reading it, and sends exactly max_bytes', async () => {
@@ -608,6 +610,7 @@ describe('SIZE-F1 desktop document size limits', () => {
         pushLaunch: () => undefined,
         reveal: () => undefined,
       })
+      asPressed(service)
 
       // (a) an unbound readable file path: refused before reading or calling the picker
       const plainPath = join(dir, 'secret-plain.docx')
@@ -705,6 +708,7 @@ describe('SIZE-F1 desktop document size limits', () => {
         pushLaunch: () => undefined,
         reveal: () => undefined,
       })
+      asPressed(service)
 
       const docDir = service.store.dirFor('default', 'acc_1', DOC_ID)
       const initialBytes = enc('before-picker')

@@ -92,6 +92,7 @@ import {
   searchDocuments,
   uploadDocument,
 } from '../uniwork-library-api'
+import { writeOwner } from '../write-owner'
 import { openNativePage } from '../uniwork-page-web'
 import { publishUniworkNotice } from '../uniwork-notice-bus'
 import { announce } from '../uniwork-live'
@@ -669,6 +670,12 @@ export function DocumentsHome({
   const focusSearch = () => searchInputRef.current?.focus()
   const titleRef = useRef<HTMLHeadingElement>(null)
   const [uploadModal, setUploadModal] = useState(false)
+  // UNI-3045: who the upload dialog opened for
+  const uploadOwner = useRef(writeOwner())
+  const openUpload = () => {
+    uploadOwner.current = writeOwner()
+    setUploadModal(true)
+  }
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null)
   const uploadIdRef = useRef<string | null>(null)
   const uploadRunRef = useRef(0)
@@ -1866,6 +1873,8 @@ export function DocumentsHome({
   // then opens it. No name dialog: the name is asked on the first save.
   const createNow = async (kind: NewDocKind): Promise<void> => {
     if (creatingRef.current || unavailableKinds.has(kind)) return
+    // UNI-3045: no dialog: who is on screen at the press, not after My Folder is made
+    const owner = writeOwner()
     creatingRef.current = true
     setCreating(true)
     try {
@@ -1876,11 +1885,13 @@ export function DocumentsHome({
       const res =
         kind === 'page'
           ? await createPage({
+              ...owner,
               workspaceId: target.workspaceId,
               folderId: folderIdToUse,
               name,
             })
           : await createDocument({
+              ...owner,
               workspaceId: target.workspaceId,
               folderId: folderIdToUse,
               name,
@@ -1920,6 +1931,7 @@ export function DocumentsHome({
 
   const handleUploadDoc = async (
     input: DocTarget & { path: string; name: string },
+    owner = uploadOwner.current,
   ): Promise<ActionOutcome> => {
     const run = ++uploadRunRef.current
     let targetFolderId = input.folderId
@@ -1937,6 +1949,7 @@ export function DocumentsHome({
     uploadIdRef.current = uploadId
     setUploadProgress({ name: input.name, loaded: 0, total: 0 })
     const res = await uploadDocument({
+      ...owner,
       workspaceId: input.workspaceId,
       folderId: targetFolderId,
       path: input.path,
@@ -1988,7 +2001,7 @@ export function DocumentsHome({
 
   // a dropped file that is alone and has no bridge to go through keeps the one-file upload; its refusals have no dialog field, so they are toasts
   const dropSingleFile = async (file: { path: string; name: string }): Promise<void> => {
-    const outcome = await handleUploadDoc({ ...activeTargetFolder, ...file })
+    const outcome = await handleUploadDoc({ ...activeTargetFolder, ...file }, writeOwner())
     if (outcome.ok || outcome.error === 'failed') return
     const error = outcome.error
     setToast({
@@ -2100,7 +2113,7 @@ export function DocumentsHome({
       return
     }
     setDocRename({ doc, error: null, busy: true })
-    const res = await renameDocument(doc.id, fullTitle)
+    const res = await renameDocument(doc.id, fullTitle, writeOwner())
     if (res.ok) {
       setDocRename(null)
       setRenameTick((tick) => tick + 1)
@@ -3814,14 +3827,14 @@ export function DocumentsHome({
                   className="btn btn-secondary dh-toolbar-btn dh-btn-upload"
                   label={t('uhUpload')}
                   withIcon
-                  onPickFiles={() => setUploadModal(true)}
+                  onPickFiles={openUpload}
                   onPickFolder={() => void folderUpload.pick(activeTargetFolder, 'folder')}
                 />
               ) : (
                 <button
                   type="button"
                   className="btn btn-secondary dh-toolbar-btn dh-btn-upload"
-                  onClick={() => setUploadModal(true)}
+                  onClick={openUpload}
                 >
                   <svg
                     width="15"
@@ -4480,7 +4493,7 @@ export function DocumentsHome({
                     </svg>
                     <span>{t('uhDropRow')}</span>
                     <span aria-hidden="true">·</span>
-                    <button type="button" onClick={() => setUploadModal(true)}>
+                    <button type="button" onClick={openUpload}>
                       {t('uhDropRowPick')}
                     </button>
                   </div>

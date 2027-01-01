@@ -13,6 +13,7 @@ import type {
   UniworkMoveResult,
   UniworkResult,
   UniworkSearchPage,
+  UniworkWriteOwner,
   UniworkSearchQuery,
   UniworkSharedQuery,
   UniworkSaveSourceInput,
@@ -80,7 +81,7 @@ export type DocActionResult<T> =
       endpointMissing?: boolean
     }
 
-export interface CreateDocInput {
+export interface CreateDocInput extends UniworkWriteOwner {
   workspaceId: string
   folderId: string | null
   name: string
@@ -88,13 +89,13 @@ export interface CreateDocInput {
 }
 
 /** UNI-1953: a UniNote is a page, created through its own call and opened on the web */
-export interface CreatePageInput {
+export interface CreatePageInput extends UniworkWriteOwner {
   workspaceId: string
   folderId: string | null
   name: string
 }
 
-export interface UploadDocInput {
+export interface UploadDocInput extends UniworkWriteOwner {
   workspaceId: string
   folderId: string | null
   /** the file main's dialog returned */
@@ -129,7 +130,7 @@ interface ActionsBridge {
   uniworkRenameDocument?(
     documentId: string,
     name: string,
-    options?: { shareWithWorkspace?: boolean },
+    options: UniworkWriteOwner & { shareWithWorkspace?: boolean },
   ): Promise<DocActionResult<UniworkDocSummary>>
   uniworkArchiveDocument?(documentId: string): Promise<DocActionResult<unknown>>
   uniworkArchiveImpact?(documentId: string): Promise<DocActionResult<UniworkArchiveImpact>>
@@ -186,14 +187,11 @@ export function onUploadProgress(cb: (event: UploadProgressEvent) => void): () =
 export function renameDocument(
   documentId: string,
   name: string,
-  options?: { shareWithWorkspace?: boolean },
+  options: UniworkWriteOwner & { shareWithWorkspace?: boolean },
 ): Promise<DocActionResult<UniworkDocSummary>> {
   const api = actions()
   if (!api.uniworkRenameDocument) return Promise.resolve(unavailable)
-  // no third argument unless asked for: callers (and their mocks) of a plain rename see two
-  return options
-    ? api.uniworkRenameDocument(documentId, name, options)
-    : api.uniworkRenameDocument(documentId, name)
+  return api.uniworkRenameDocument(documentId, name, options)
 }
 
 export function archiveDocument(documentId: string): Promise<DocActionResult<unknown>> {

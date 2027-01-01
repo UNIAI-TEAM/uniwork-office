@@ -607,16 +607,13 @@ export interface UniworkSourceDownloadInput {
 }
 
 /** UNI-3045: "Lưu vào thư mục": a copy of one source file in a folder of the workspace on screen */
-export interface UniworkSaveSourceInput {
+export interface UniworkSaveSourceInput extends UniworkWriteOwner {
   workspaceId: string
   sourceId: string
   /** null: the root of the workspace */
   folderId: string | null
   /** one key per file and folder, so a press tried again copies once */
   idempotencyKey: string
-  /** the account and organization the picker was opened by; main refuses to send for any other */
-  accountId: string
-  organizationId: string
 }
 
 /**
@@ -682,7 +679,17 @@ export interface UniworkSearchQuery {
 export type UniworkSearchPage = UniworkFolderChildren
 
 /** FD-11: create one folder in a workspace (root when `parentId` is null) */
-export interface UniworkCreateFolderInput {
+/**
+ * UNI-3045: who started a write: the account and organization on screen when its window opened, or
+ * at the press where there is none. Main sends nothing for any other, nor for a write that names
+ * nobody.
+ */
+export interface UniworkWriteOwner {
+  accountId: string
+  organizationId: string
+}
+
+export interface UniworkCreateFolderInput extends UniworkWriteOwner {
   workspaceId: string
   parentId: string | null
   title: string
@@ -692,14 +699,14 @@ export interface UniworkCreateFolderInput {
  * UNI-2078: the input of a plain copy. A blank `title` is left out (the server names the copy);
  * `idempotencyKey` is minted per dialog open so a retry of the same open replays safely.
  */
-export interface UniworkCopyDocumentInput {
+export interface UniworkCopyDocumentInput extends UniworkWriteOwner {
   documentId: string
   title?: string
   idempotencyKey?: string
 }
 
 /** FD-11: move a document/folder under another folder (null = the workspace root) */
-export interface UniworkMoveDocumentInput {
+export interface UniworkMoveDocumentInput extends UniworkWriteOwner {
   documentId: string
   parentId: string | null
 }
@@ -876,7 +883,7 @@ export type UniworkDocActionResult<T> =
 /** the file formats D's blank route generates (UNI-1953: the Office three plus md / html / pdf; UNI-2046: txt) */
 export type UniworkDocNewFormat = 'docx' | 'xlsx' | 'pptx' | 'md' | 'txt' | 'html' | 'pdf'
 
-export interface UniworkCreateDocInput {
+export interface UniworkCreateDocInput extends UniworkWriteOwner {
   workspaceId: string
   /** ULID of the parent folder/page; null = the workspace root */
   folderId: string | null
@@ -885,14 +892,14 @@ export interface UniworkCreateDocInput {
 }
 
 /** UNI-1953: a UniNote is a page, not a file format: it has its own create call */
-export interface UniworkCreatePageInput {
+export interface UniworkCreatePageInput extends UniworkWriteOwner {
   workspaceId: string
   /** ULID of the parent folder/page; null = the caller's My Folder */
   folderId: string | null
   name: string
 }
 
-export interface UniworkUploadDocInput {
+export interface UniworkUploadDocInput extends UniworkWriteOwner {
   workspaceId: string
   folderId: string | null
   /** the local file main's dialog returned; main reads the bytes and uploads them */
@@ -925,7 +932,7 @@ export type UniworkFirstSaveTarget = { kind: 'my_folder' } | { kind: 'folder'; f
  * parent_id) and binds the tab to the answer, so the next save is a plain
  * bound commit with no dialog.
  */
-export interface UniworkFirstSaveInput {
+export interface UniworkFirstSaveInput extends UniworkWriteOwner {
   tabPath: string
   title: string
   workspaceId: string
@@ -1694,7 +1701,7 @@ export interface HomeApi {
      * same PATCH (manager of a not-yet-shared document only; main applies the rule), and an
      * unchanged title still sends it
      */
-    options?: { shareWithWorkspace?: boolean },
+    options: UniworkWriteOwner & { shareWithWorkspace?: boolean },
   ): Promise<UniworkDocActionResult<UniworkDocSummary>>
   /** S18: archive a document (never a hard delete) */
   uniworkArchiveDocument(documentId: string): Promise<UniworkDocActionResult<UniworkDocSummary>>
