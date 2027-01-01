@@ -562,6 +562,28 @@
   width: min(460px, calc(var(--ui-vw) * 92));
 }
 
+/* the footer: home.css redefines .btn-primary dark later and keeps the glow of the first one */
+.modal.uwf-picker .modal-buttons .btn {
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+/* a focused button keeps its shadow, which is its ring */
+.modal.uwf-picker .modal-buttons .btn:not(:focus-visible) {
+  box-shadow: none;
+}
+
+.modal.uwf-picker .uwf-picker-confirm {
+  background: var(--color-dialog-primary);
+  color: var(--color-dialog-primary-text);
+}
+
+.modal.uwf-picker .uwf-picker-confirm:hover:not([aria-disabled='true']) {
+  background: var(--color-dialog-primary-hover);
+}
+
 .uwf-picker-body {
   max-height: min(360px, calc(var(--ui-vh) * 50));
   margin: 8px 0;
