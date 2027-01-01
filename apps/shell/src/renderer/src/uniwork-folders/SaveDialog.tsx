@@ -266,6 +266,8 @@ export function firstSaveErrorText(failure: SaveFailure, t: TFn, dateLocale: str
     case 'folder_name_taken':
     case 'move_name_taken':
     case 'upload_cancelled':
+    // a source row's Save answers it; a first save never does
+    case 'source_not_saveable':
       return t('uwDocActionFailed')
     default: {
       const key: StringKey | undefined = UNIWORK_ERROR_KEYS[failure.error]

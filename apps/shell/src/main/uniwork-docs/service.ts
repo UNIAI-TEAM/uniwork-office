@@ -7484,7 +7484,7 @@ export class UniworkDocsService {
       if (!this.sessionLive(session)) throw new UniworkDocError('not_signed_in')
       this.pushTreeChangedFor(session, input.workspaceId)
       return created
-    }, false)
+    })
   }
 
   /**
