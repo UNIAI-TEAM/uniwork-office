@@ -116,3 +116,9 @@ what was kept (ours, theirs, or both merged).
 
 - `packages/ui/src/ClarifyCard.tsx` (ours, shared by the editors): **merged**,
   their Enter handling added; our card already showed Next for a typed answer.
+
+## User Markdown theme CSS cannot fetch anything (M03)
+
+- `apps/markdown/src/renderer/user-theme-css.ts`, its test and
+  `e2e/markdown-user-themes.spec.ts`: **theirs**, whole files (ours were still
+  their previous version). `docs/markdown-user-themes.md`: by hunk.
