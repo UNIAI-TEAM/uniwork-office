@@ -1605,7 +1605,10 @@ export default function App() {
       setNotice(SAVE_REFUSED_LABELS[lang])
       while (savingRef.current) await new Promise((resolve) => setTimeout(resolve, 50))
       // the native request is used up by the refused write: Save As asks on its own
-      return doSave('saveAs')
+      const moved = await doSave('saveAs')
+      // the words are in a file again: the notice about the locked one is stale
+      if (moved) setNotice(null)
+      return moved
     },
     [doSave, lang],
   )

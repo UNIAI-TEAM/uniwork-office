@@ -296,6 +296,18 @@ describe('HTML save the file refuses (S01)', () => {
     await act(async () => h.saveRequest()('save'))
     await settle()
     expect(modes(h)).toEqual(['save', 'saveAs'])
+    // saved elsewhere: nothing goes on saying the file is locked
+    expect(h.container.querySelector('.status-notice')).toBeNull()
+  })
+
+  it('keeps saying why when that Save As is cancelled', async () => {
+    const h = await mount({ bound: false, readOnly: false })
+    open.push(h)
+    await dirty(h)
+    h.api.save.mockResolvedValueOnce(REFUSED).mockResolvedValue({ ok: false, canceled: true })
+    await act(async () => h.saveRequest()('save'))
+    await settle()
+    expect(h.container.querySelector('.status-notice')).not.toBeNull()
   })
 
   it("only reports when a tool's unattended save is refused", async () => {

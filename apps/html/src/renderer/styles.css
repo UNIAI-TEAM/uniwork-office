@@ -2209,6 +2209,17 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .status-notice {
   color: var(--text);
+  min-width: 0;
+  white-space: normal;
+}
+
+/* a long notice takes the room left of the state, or a line of its own, never more than the bar */
+.status-bar:has(.status-notice) {
+  flex-wrap: wrap;
+}
+
+.status-left:has(> .status-notice) {
+  flex: 1 1 320px;
 }
 
 /* Editor-specific focus rings and selected checkmark. */
