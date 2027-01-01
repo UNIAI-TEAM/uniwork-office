@@ -933,6 +933,8 @@ export function AiPanel({
       .catch(() => {
         /* history load failures are silent */
       })
+    // once per mount: another account remounts the panel with a new key
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   /** after an untitled document's first save, bind the unsaved-* history to the real path */

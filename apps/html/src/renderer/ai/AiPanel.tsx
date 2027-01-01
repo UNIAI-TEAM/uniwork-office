@@ -1025,6 +1025,8 @@ export function AiPanel({
       .catch(() => {
         /* history load failures are silent */
       })
+    // once per mount: another account remounts the panel with a new key
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // answered receipts belong to the document they were given for: drop them when another

@@ -877,6 +877,8 @@ export function AiPanel({
       clarifyResolverRef.current = null
       loopRef.current?.cancel()
     }
+    // unmount only: everything it stops is held in a ref
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   /** folds a run's document changes into one undo step (the loop's run hooks drive it) */
