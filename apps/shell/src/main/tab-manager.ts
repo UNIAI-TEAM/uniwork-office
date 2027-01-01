@@ -119,6 +119,14 @@ const TOP_INSET_MAX = 400
  * window; only the active one is visible at a time. Home has no view of its
  * own — hiding every other tab reveals the shell window's own content.
  */
+/** UNI-3062: a tab that is about to close, its view still there */
+export interface LeavingTab {
+  kind: TabKind
+  filePath?: string
+  docKey?: string
+  webContents: WebContents
+}
+
 export class TabManager {
   private readonly tabs: TabRecord[] = [
     { id: HOME_ID, kind: 'home', view: null, title: 'UniWork Office', lastActiveAt: Date.now() },
@@ -140,6 +148,7 @@ export class TabManager {
   /** tabs mid unsaved-changes prompt, so a second close click doesn't stack dialogs */
   private readonly closingIds = new Set<string>()
   private closedListener: ((tab: { kind: TabKind; filePath: string }) => void) | null = null
+  private leavingListener: ((tab: LeavingTab) => Promise<() => void>) | null = null
   /** views whose HTML-fullscreen listeners are installed: a view that leaves
    *  for a detached window and docks back must not get a second pair */
   private readonly fullScreenTracked = new WeakSet<WebContentsView>()
@@ -1055,12 +1064,45 @@ export class TabManager {
     void this.closeTab(this.activeId)
   }
 
-  async closeTab(id: string): Promise<void> {
+  /**
+   * A close by the user's own hand. `replaced` is the shell closing a stale tab to open the same
+   * file again: nothing is left behind then.
+   */
+  async closeTab(id: string, options: { replaced?: boolean } = {}): Promise<void> {
     if (id === HOME_ID) return
     const tab = this.tabs.find((t) => t.id === id)
     if (!tab || this.closingIds.has(id)) return
     if (!(await this.confirmTabClose(tab))) return
+    const gone = options.replaced ? undefined : await this.askLeaving(tab)
     this.removeTab(id)
+    gone?.()
+  }
+
+  /** asked while the view is still there; a failure says nothing and keeps nothing from closing */
+  private async askLeaving(tab: TabRecord): Promise<(() => void) | undefined> {
+    if (!this.leavingListener || !tab.view || tab.present) return undefined
+    this.closingIds.add(tab.id)
+    try {
+      return await this.leavingListener({
+        kind: tab.kind,
+        filePath: tab.filePath,
+        docKey: tab.docKey,
+        webContents: tab.view.webContents,
+      })
+    } catch {
+      return undefined
+    } finally {
+      this.closingIds.delete(tab.id)
+    }
+  }
+
+  setLeavingListener(listener: ((tab: LeavingTab) => Promise<() => void>) | null): void {
+    this.leavingListener = listener
+  }
+
+  /** the file a view's tab shows now */
+  filePathOfView(webContentsId: number): string | undefined {
+    return this.tabs.find((t) => t.view?.webContents.id === webContentsId)?.filePath
   }
 
   /**

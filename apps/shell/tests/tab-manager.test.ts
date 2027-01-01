@@ -1989,6 +1989,44 @@ describe('sleeping local tabs', () => {
   })
 })
 
+describe('what a closed tab leaves behind (UNI-3062)', () => {
+  it('asks while the view is still there, and reports once the tab is gone', async () => {
+    const seen: string[] = []
+    const id = manager.openPdfTab('/local/a.pdf')
+    const open = () => manager.list().some((t) => t.id === id)
+    manager.setLeavingListener(async (tab) => {
+      seen.push(`asked ${tab.filePath} ${open()}`)
+      return () => seen.push(`gone ${open()}`)
+    })
+    await manager.closeTab(id)
+    expect(seen).toEqual(['asked /local/a.pdf true', 'gone false'])
+  })
+
+  it('closes the tab all the same when asking fails', async () => {
+    const id = manager.openPdfTab('/local/a.pdf')
+    manager.setLeavingListener(async () => {
+      throw new Error('no answer')
+    })
+    await manager.closeTab(id)
+    expect(manager.list().some((t) => t.id === id)).toBe(false)
+  })
+
+  it('says nothing for a removal with no prompt, or for a stale tab that is replaced', async () => {
+    const asked = vi.fn(async () => () => {})
+    manager.setLeavingListener(asked)
+    manager.closeTabWithoutPrompt(manager.openPdfTab('/local/a.pdf'))
+    await manager.closeTab(manager.openPdfTab('/local/b.pdf'), { replaced: true })
+    expect(asked).not.toHaveBeenCalled()
+  })
+
+  it('answers the path a view shows, so a file opened over it can be told apart', () => {
+    manager.openPdfTab('/local/a.pdf')
+    const wc = lastCreatedView(createPdfView).webContents
+    expect(manager.filePathOfView(wc.id)).toBe('/local/a.pdf')
+    expect(manager.filePathOfView(-1)).toBeUndefined()
+  })
+})
+
 describe('a page (UniNote) as a tab', () => {
   const open = (docKey = 'page-1', title = 'Weekly notes') => {
     const view = makeFakeView()

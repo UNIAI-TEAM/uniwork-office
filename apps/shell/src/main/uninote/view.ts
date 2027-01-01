@@ -112,6 +112,20 @@ export function noteIsDirty(wcId: number): boolean {
   return pages.get(wcId)?.dirty ?? false
 }
 
+/** the document a page's tab key names (UNI-3062) */
+export function notePageOf(
+  docKey: string | undefined,
+): { documentId: string; workspaceId: string } | null {
+  try {
+    const [, workspaceId, documentId] = JSON.parse(docKey ?? '') as unknown[]
+    return typeof workspaceId === 'string' && typeof documentId === 'string'
+      ? { documentId, workspaceId }
+      : null
+  } catch {
+    return null
+  }
+}
+
 /** moves with every report of typed work: an answer given about older words does not cover it */
 export function noteEdits(wcId: number): number {
   return pages.get(wcId)?.edits ?? 0

@@ -1,5 +1,12 @@
 import './stdio-guard'
-import { noteRenamed, openNativeNote, type NoteHost } from './uninote/view'
+import {
+  noteEdits,
+  noteIsDirty,
+  notePageOf,
+  noteRenamed,
+  openNativeNote,
+  type NoteHost,
+} from './uninote/view'
 import { createHomeRequests } from './home-requests'
 import { createInstallOnQuit } from './install-on-quit'
 import { execSync } from 'node:child_process'
@@ -4377,6 +4384,21 @@ function createShellWindow(): void {
   manager.setClosedListener((closed) => {
     if (!isUniworkBoundPath(closed.filePath)) recentlyClosed.push(closed)
   })
+  // UNI-3062 point 9: a document made blank from New and closed as it is goes away by itself.
+  // Only a close by the user's own hand: never a quit, a sign-out or an update.
+  manager.setLeavingListener(async (tab) => {
+    const service = uniworkDocs?.service
+    const page = tab.kind === 'note' ? notePageOf(tab.docKey) : null
+    if (page) {
+      const wcId = tab.webContents.id
+      const clean = noteEdits(wcId) === 0 && !noteIsDirty(wcId)
+      return () => void service?.leftBlank({ page, clean })
+    }
+    const path = tab.filePath
+    if (!path || !isUniworkBoundPath(path)) return () => {}
+    const clean = (await editorStateOfPath(path)).dirty === false
+    return () => void service?.leftBlank({ path, clean })
+  })
 
   // Docking: a detached window dragged over this window's tab strip hands its
   // document back. The strip reports the insertion slot for each preview
@@ -4480,17 +4502,30 @@ function createShellWindow(): void {
     routeDocumentPath(path)
     return true // the shell handled the choice, including a managed-file refusal
   }
+  /** UNI-3062: the tab of `wcId` is about to show `next`: what it showed is left behind */
+  const leftBehind = (wcId: number, next: string) => {
+    const before = manager.filePathOfView(wcId)
+    return () => {
+      if (!before || canonicalPath(before) === canonicalPath(next)) return
+      // the editor let go of it: every change it ever reported already keeps it
+      void uniworkDocs?.service.leftBlank({ path: before, clean: true })
+    }
+  }
   setDocsLegacyOpenHook(openLegacyFromPicker)
   setSheetsLegacyOpenHook(openLegacyFromPicker)
   setSlidesLegacyOpenHook(openLegacyFromPicker)
   setSheetsWorkbookOpenedHook((wc, path) => {
+    const left = leftBehind(wc.id, path)
     manager.setTabFileFor(wc.id, path)
+    left()
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
     applyPendingProject(wc.id, path)
   })
   setSlidesOpenedHook((wc, path) => {
+    const left = leftBehind(wc.id, path)
     manager.setTabFileFor(wc.id, path)
+    left()
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
     applyPendingProject(wc.id, applyPendingDir(wc.id, path))
@@ -4508,7 +4543,9 @@ function createShellWindow(): void {
   // contract as the sheets/slides opened hooks (a plain save to the original
   // path never renames the tab, so the open must — r115)
   setDocsFileOpenedHook((wcId, path) => {
+    const left = leftBehind(wcId, path)
     manager.setTabFileFor(wcId, path)
+    left()
     detachedSetFileFor(wcId, path)
     recordRecentFile(path)
     applyPendingProject(wcId, applyPendingDir(wcId, path))
@@ -4559,7 +4596,7 @@ function createShellWindow(): void {
     const stale = manager.findDocsTabByPath(path)
     if (!stale) return true
     const active = manager.list().find((t) => t.active)?.id
-    await manager.closeTab(stale)
+    await manager.closeTab(stale, { replaced: true })
     if (active && active !== stale) manager.activateTab(active)
     return !manager.findDocsTabByPath(path)
   })
@@ -7657,7 +7694,7 @@ async function convertPdfToOffice(
         // instead of leaving a stale tab whose next save would clobber the result.
         const staleTabId = officeTabByPath(kind, target)
         if (staleTabId) {
-          await tabManager?.closeTab(staleTabId)
+          await tabManager?.closeTab(staleTabId, { replaced: true })
           if (returnTo) tabManager?.activateTab(returnTo)
           if (officeTabByPath(kind, target)) return null
         }
