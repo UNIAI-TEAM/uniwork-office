@@ -70,6 +70,20 @@
   --warning-border: #f2d9a6;
   /* a set star (Gắn sao): the doclist-canvas amber, a lighter one on dark */
   --star: #f59e0b;
+  /* shared dialog styles (dialog.css) */
+  --dlg-shadow: 0 12px 40px rgb(0 0 0 / 22%), 0 0 0 1px rgb(0 0 0 / 8%);
+  --dlg-shadow-form: 0 12px 40px rgb(0 0 0 / 16%);
+  --dlg-focus-ring: rgb(35 36 37 / 20%);
+  --dlg-input-focus: #0f7fff;
+  --dlg-input-ring: rgb(15 127 255 / 10%);
+  --dlg-error-ring: rgb(209 52 56 / 10%);
+  --dlg-swatch-edge: rgb(0 0 0 / 14%);
+  --dlg-paper: #ffffff;
+  --dlg-paper-ink: #000;
+  --dlg-paper-ink-mid: #555;
+  --dlg-paper-ink-faint: #888;
+  --dlg-paper-rule: #d0d0d0;
+  --toolbar-pressed: rgb(0 0 0 / 10%);
   /* UniWork module tints (pale fill + readable glyph) and the info signal (uniwork tokens.css) */
   --tint-gray: #eeeeef;
   --tint-gray-fg: #5c5c5c;
@@ -149,6 +163,10 @@
   /* Mind's own blue: the web's --primary, for the round Send and the buttons of its box */
   --mind-action: #0a52e6;
   --mind-action-text: #ffffff;
+  /* the Draw tab pens (ink-pens.css) */
+  --toolbar-ink: #5a5c5f;
+  --wd-ico-tan: #f8db8f;
+  --wd-ico-paper: #fafafa;
 }
 
 [data-theme='dark'] {
@@ -196,6 +214,19 @@
   --warning-bg: #3a2f1a;
   --warning-border: #5a4a28;
   --star: #fbbf24;
+  --dlg-shadow: 0 20px 50px rgb(0 0 0 / 65%), 0 0 0 1px rgb(255 255 255 / 10%);
+  --dlg-shadow-form: 0 20px 50px rgb(0 0 0 / 65%);
+  --dlg-focus-ring: rgb(228 228 228 / 25%);
+  --dlg-input-focus: #4a9eff;
+  --dlg-input-ring: rgb(74 158 255 / 20%);
+  --dlg-error-ring: rgb(242 109 109 / 20%);
+  --dlg-swatch-edge: rgb(255 255 255 / 36%);
+  --dlg-paper: #ffffff;
+  --dlg-paper-ink: #000;
+  --dlg-paper-ink-mid: #555;
+  --dlg-paper-ink-faint: #888;
+  --dlg-paper-rule: #d0d0d0;
+  --toolbar-pressed: rgb(255 255 255 / 14%);
   /* UniWork module tints (pale fill + readable glyph) and the info signal (uniwork tokens.css) */
   --tint-gray: #262626;
   --tint-gray-fg: #a1a1aa;
@@ -255,6 +286,10 @@
   /* Mind's own blue: the web's --primary, for the round Send and the buttons of its box */
   --mind-action: #5a96ff;
   --mind-action-text: #0d1220;
+  /* the Draw tab pens (ink-pens.css) */
+  --toolbar-ink: #c2c2c2;
+  --wd-ico-tan: #b8955a;
+  --wd-ico-paper: #3a3a3a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -303,6 +338,19 @@
     --warning-bg: #3a2f1a;
     --warning-border: #5a4a28;
     --star: #fbbf24;
+    --dlg-shadow: 0 20px 50px rgb(0 0 0 / 65%), 0 0 0 1px rgb(255 255 255 / 10%);
+    --dlg-shadow-form: 0 20px 50px rgb(0 0 0 / 65%);
+    --dlg-focus-ring: rgb(228 228 228 / 25%);
+    --dlg-input-focus: #4a9eff;
+    --dlg-input-ring: rgb(74 158 255 / 20%);
+    --dlg-error-ring: rgb(242 109 109 / 20%);
+    --dlg-swatch-edge: rgb(255 255 255 / 36%);
+    --dlg-paper: #ffffff;
+    --dlg-paper-ink: #000;
+    --dlg-paper-ink-mid: #555;
+    --dlg-paper-ink-faint: #888;
+    --dlg-paper-rule: #d0d0d0;
+    --toolbar-pressed: rgb(255 255 255 / 14%);
     /* UniWork module tints (pale fill + readable glyph) and the info signal (uniwork tokens.css) */
     --tint-gray: #262626;
     --tint-gray-fg: #a1a1aa;
@@ -362,5 +410,9 @@
     /* Mind's own blue: the web's --primary, for the round Send and the buttons of its box */
     --mind-action: #5a96ff;
     --mind-action-text: #0d1220;
+    /* the Draw tab pens (ink-pens.css) */
+    --toolbar-ink: #c2c2c2;
+    --wd-ico-tan: #b8955a;
+    --wd-ico-paper: #3a3a3a;
   }
 }

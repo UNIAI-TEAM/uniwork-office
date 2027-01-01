@@ -55,12 +55,15 @@ export {
 } from './ai-panel-prefs-store'
 export {
   ColorPicker,
+  ColorPickerThemeContext,
   THEME_COLORS,
   THEME_COLOR_SHADES,
   STANDARD_COLORS,
   type ColorPickerProps,
   type ColorPickerStrings,
   type ColorSwatch,
+  type ThemeColorPick,
+  type ThemePaletteCell,
 } from './color-picker'
 export { installScreenTips } from './screentip'
 export {
@@ -86,6 +89,7 @@ export {
   type PopoverDismissOptions,
 } from './popover-dismiss'
 export { Dropdown, type DropdownOption } from './dropdown'
+export { PaneResizer, usePaneWidth } from './pane-resizer'
 export {
   FindPanel,
   type FindFocusRequest,
@@ -171,6 +175,11 @@ export { AiSaveDraftCard, type AiSaveDraftCardProps } from './AiSaveDraftCard'
 export { AI_SAVE_DRAFT_LABELS, type AiSaveDraftLabels } from './strings-ai-save-draft'
 export { ImageViewer, type ImageViewerLabels } from './image-viewer'
 export { focusableIn, trapTab, useModalKeys } from './modal-keys'
+export { dialogTitle, fieldLabel } from './dialog-labels'
+export { ColorDropdown } from './color-dropdown'
+export { SpinField, stepOnGrid, type StepDirection } from './spin-field'
+export { NumberSpin } from './number-spin'
+export { rangeAt } from './range-at'
 export {
   OVERLAY_DOCK_MAX_PX,
   overlayDockQuery,
@@ -275,3 +284,7 @@ export { StepIcon } from './StepIcon'
 export { AiWorkGroup } from './AiWorkGroup'
 export { ClarifyCard } from './ClarifyCard'
 export { IS_MAC_PLATFORM, isCommandKey } from './command-key'
+export { installDialogDrag } from './dialog-drag'
+export { InkPenBarrel, InkPenMenuIcon, type InkPenGlyphKind } from './ink-pen-barrel'
+export { InkPenProperties, InkPenRule } from './ink-pen-props'
+export { PENCIL_GRAIN_ALPHA, pencilGrain } from './ink-grain'
