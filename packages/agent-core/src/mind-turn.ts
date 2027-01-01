@@ -15,13 +15,12 @@ import {
   type AgentRunResult,
 } from './loop'
 import { MindRouteError, type MindEditorPort, type MindRoutes } from './mind-port'
+import { RETRY_DELAYS_MS, delay, followSegment, type SegmentEnd } from './mind-segment'
 import {
   MIND_CONTEXT_MAX_BYTES,
   MIND_QUESTION_MAX_RUNES,
-  MIND_RESULTS_MAX_BYTES,
-  MIND_RESULT_MAX_BYTES,
-  readMindEvent,
-  type MindEvent,
+  clipToBytes,
+  fitResults,
   type MindMessage,
   type MindToolCall,
   type MindToolResult,
@@ -57,11 +56,6 @@ export interface MindSendOptions {
 }
 
 const BEAT_MS = 20_000
-/** longer than the server's 45 s runner lease: following again is what takes over a dead node's turn */
-const SILENCE_MS = 60_000
-/** about a minute in all, again past the lease */
-const RETRY_DELAYS_MS = [500, 1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000]
-const CLIPPED = '\n[clipped: the rest is over the size limit]'
 
 interface Run {
   id: string
@@ -69,12 +63,20 @@ interface Run {
   /** the answer streamed by the segment being followed */
   draft: string
   turnId?: string
+  /** the server waits for this panel's results */
+  parked: boolean
   mutated: boolean
   /** a tool is executing, or was when the run ended: what it changed is unknown */
   toolCutOff: boolean
 }
 
-type SegmentEnd = Extract<MindEvent, { event: 'client_tools' | 'done' | 'error' }>
+/** results the server never acknowledged: the step ran here, and must not run again */
+interface Unsent {
+  requestKey: string
+  turnId: string
+  step: number
+  results: MindToolResult[]
+}
 
 export class MindTurn<TSnapshot = unknown> {
   /** names this panel to the server; it grants nothing */
@@ -84,6 +86,9 @@ export class MindTurn<TSnapshot = unknown> {
   private run: Run | null = null
   private beatTimer: ReturnType<typeof setInterval> | undefined
   private runs = 0
+  /** counts the panel taking or letting go of the chat */
+  private claim = 0
+  private unsent: Unsent | undefined
   private readonly newKey: () => string
 
   constructor(private readonly options: MindTurnOptions<TSnapshot>) {
@@ -115,11 +120,13 @@ export class MindTurn<TSnapshot = unknown> {
 
   /** the panel took the chat at this epoch, and says it is there until released */
   hold(epoch: number): void {
+    this.claim++
     this.epoch = epoch
     this.beatTimer ??= setInterval(() => void this.beat(), BEAT_MS)
   }
 
   release(): void {
+    this.claim++
     clearInterval(this.beatTimer)
     this.beatTimer = undefined
   }
@@ -151,11 +158,17 @@ export class MindTurn<TSnapshot = unknown> {
       id: `mind-${this.placeKey}-${++this.runs}`,
       abort: new AbortController(),
       draft: '',
+      parked: false,
       mutated: false,
       toolCutOff: false,
     }
     this.run = run
-    this.options.events?.onRunStart?.(run.id)
+    try {
+      this.options.events?.onRunStart?.(run.id)
+    } catch (err) {
+      // an editor's history hook must never stop the run it brackets
+      console.warn('[mind-turn] onRunStart listener threw', err)
+    }
     return this.drive(run, question, pending, options).catch((err: unknown) => this.fail(run, err))
   }
 
@@ -167,27 +180,44 @@ export class MindTurn<TSnapshot = unknown> {
   ): Promise<void> {
     const { routes, events } = this.options
     const request = this.startRequest(question, pending, options)
+    // Something else is asked: the turn left waiting for lost results would
+    // hold the chat until its wait ends.
+    const left = this.unsent
+    if (left && left.requestKey !== request.request_key) {
+      this.unsent = undefined
+      await this.stopOnServer(left.turnId)
+    }
+    const claim = this.claim
     // Never cut short by a stop: a start whose answer was lost has a turn on
     // the server, and only its id can stop it.
     const started = await this.persist(() => routes.start(request))
+    // The place the turn was opened for is this panel's, unless it let go since.
+    if (claim === this.claim) this.hold(started.epoch)
     const { signal } = run.abort
     if (signal.aborted) return this.stopOnServer(started.turn_id)
-    run.turnId = started.turn_id
-    this.hold(started.epoch)
+    const turnId = started.turn_id
+    run.turnId = turnId
     events?.onStarted?.(started)
     let segment = started.segment
     for (;;) {
-      const end = await this.follow(run, started.turn_id, segment)
+      const end = await this.follow(run, turnId, segment)
       if (!end) return
       if (end.event === 'error') throw new MindRouteError(end.code)
       if (end.event === 'done') return this.answered(run, end.message, end.usage)
-      const results = await this.runCalls(run, end.calls)
+      if (end.event === 'failed') return this.answered(run, end.message, end.usage, end.code)
+      run.parked = true
+      const held = this.unsent
+      // a step whose results were lost is replayed: send them, never run it again
+      const results =
+        held?.turnId === turnId && held.step === end.step
+          ? held.results
+          : await this.runCalls(run, end.calls)
       if (!results) return
-      const next = await this.persist(
-        () => routes.results(started.turn_id, end.step, results),
-        signal,
-      )
+      this.unsent = { requestKey: request.request_key, turnId, step: end.step, results }
+      const next = await this.persist(() => routes.results(turnId, end.step, results), signal)
       if (signal.aborted) return
+      this.unsent = undefined
+      run.parked = false
       segment = next.segment
       events?.onTurnEnd?.()
       run.draft = ''
@@ -207,7 +237,10 @@ export class MindTurn<TSnapshot = unknown> {
       request_key: options.requestKey ?? this.newKey(),
       question: asked,
       run_pending: pending,
-      context: clip(sanitizeAgentPayload(skill.buildContext?.() ?? ''), MIND_CONTEXT_MAX_BYTES),
+      context: clipToBytes(
+        sanitizeAgentPayload(skill.buildContext?.() ?? ''),
+        MIND_CONTEXT_MAX_BYTES,
+      ),
       tools: skill.tools.map((tool) => ({
         type: 'function',
         function: {
@@ -225,63 +258,23 @@ export class MindTurn<TSnapshot = unknown> {
   }
 
   /** the segment's stream up to what ends it; null once the run is over */
-  private async follow(run: Run, turnId: string, segment: number): Promise<SegmentEnd | null> {
-    const { signal } = run.abort
-    let after = 0
-    let lost = 0
-    while (!signal.aborted) {
-      const stream = new AbortController()
-      const drop = (): void => stream.abort()
-      signal.addEventListener('abort', drop)
-      let silent = false
-      let silence: ReturnType<typeof setTimeout> | undefined
-      const listen = (): void => {
-        clearTimeout(silence)
-        silence = setTimeout(() => {
-          silent = true
-          drop()
-        }, SILENCE_MS)
-      }
-      try {
-        listen()
-        const frames = this.options.routes.events(turnId, segment, after, stream.signal)
-        for await (const frame of frames) {
-          if (signal.aborted) return null
-          listen()
-          if (frame.id > after) {
-            after = frame.id
-            lost = 0
-          }
-          const event = readMindEvent(frame)
-          if (event === 'ignored') continue
-          if (!event) throw new MindRouteError('bad_response')
-          // a new run of the segment, or a step of the server's own, starts its text over
-          if (event.event === 'run' || event.event === 'step') this.reset(run)
-          else if (event.event === 'delta') {
-            run.draft += event.text
-            this.options.events?.onText?.(run.draft)
-          } else return event
-        }
-      } catch (err) {
-        if (err instanceof MindRouteError) throw err
-      } finally {
-        clearTimeout(silence)
-        signal.removeEventListener('abort', drop)
-      }
-      if (silent || signal.aborted) continue
-      // The stream closed or broke before the segment ended.
-      const wait = RETRY_DELAYS_MS[lost++]
-      if (wait === undefined) throw new MindRouteError('connection_lost')
-      await delay(wait, signal)
-    }
-    return null
-  }
-
-  private reset(run: Run): void {
-    if (!run.draft) return
-    run.draft = ''
-    this.options.events?.onTurnReset?.()
-    this.options.events?.onText?.('')
+  private follow(run: Run, turnId: string, segment: number): Promise<SegmentEnd | null> {
+    const { routes, events } = this.options
+    return followSegment(routes, turnId, segment, run.abort.signal, {
+      delta: (text) => {
+        run.draft += text
+        events?.onText?.(run.draft)
+      },
+      restart: () => {
+        if (!run.draft) return
+        run.draft = ''
+        events?.onTurnReset?.()
+        events?.onText?.('')
+      },
+      parked: () => {
+        run.parked = true
+      },
+    })
   }
 
   /** the step's calls, one at a time in the model's order; null once the run is over */
@@ -293,7 +286,7 @@ export class MindTurn<TSnapshot = unknown> {
       const { output, isError } = execution
       results.push({ tool_call_id: call.id, content: isError ? `Error: ${output}` : output })
     }
-    return fit(results)
+    return fitResults(results)
   }
 
   private async runCall(run: Run, call: MindToolCall): Promise<ToolExecution | null> {
@@ -360,12 +353,19 @@ export class MindTurn<TSnapshot = unknown> {
     return execution
   }
 
-  private answered(run: Run, message: MindMessage, usage: MindUsage | undefined): void {
+  /** the server stored an answer; `failure` is why the turn behind it did not work */
+  private answered(
+    run: Run,
+    message: MindMessage,
+    usage: MindUsage | undefined,
+    failure?: string,
+  ): void {
     const { events } = this.options
     if (message.content !== run.draft) events?.onText?.(message.content)
     const tokens = usage && tokenUsage(usage)
     if (tokens) events?.onUsage?.(tokens)
     events?.onMessage?.(message)
+    if (failure) return this.end(run, 'error', () => events?.onError?.(failure, failure))
     const cancelled = message.notice === 'stopped'
     this.end(run, cancelled ? 'aborted' : 'done', () =>
       events?.onDone?.({
@@ -389,6 +389,12 @@ export class MindTurn<TSnapshot = unknown> {
     const code = err instanceof MindRouteError ? err.code : undefined
     if (code === 'mind_moved') return this.moved()
     run.abort.abort()
+    // A turn given up while it waits for this panel would hold the chat until
+    // its wait ends. A lost connection keeps it: asking again sends the results.
+    if (run.parked && run.turnId && code !== 'connection_lost' && code !== 'mind_turn_over') {
+      this.unsent = undefined
+      void this.stopOnServer(run.turnId)
+    }
     const message = code ?? (err instanceof Error ? err.message : String(err))
     this.end(run, 'error', () => this.options.events?.onError?.(message, code))
   }
@@ -441,41 +447,6 @@ function tokenUsage(usage: MindUsage): AgentTokenUsage {
   if (usage.cache_read_tokens !== undefined) out.cacheReadTokens = usage.cache_read_tokens
   if (usage.cache_write_tokens !== undefined) out.cacheWriteTokens = usage.cache_write_tokens
   return out
-}
-
-/** the text cut to `max` UTF-8 bytes, never inside a character, saying so */
-function clip(text: string, max: number): string {
-  if (text.length * 3 <= max) return text
-  const bytes = new TextEncoder().encode(text)
-  if (bytes.length <= max) return text
-  let end = max - CLIPPED.length
-  while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--
-  return new TextDecoder().decode(bytes.subarray(0, end)) + CLIPPED
-}
-
-/** each result, and all of them together, within what the server takes */
-function fit(results: MindToolResult[]): MindToolResult[] {
-  const encoder = new TextEncoder()
-  let total = 0
-  for (const r of results) total += encoder.encode(r.content).length
-  const cap =
-    total > MIND_RESULTS_MAX_BYTES
-      ? Math.min(MIND_RESULT_MAX_BYTES, Math.floor(MIND_RESULTS_MAX_BYTES / results.length))
-      : MIND_RESULT_MAX_BYTES
-  return results.map((r) => ({ ...r, content: clip(r.content, cap) }))
-}
-
-/** resolves after `ms`, or at once on abort */
-function delay(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const done = (): void => {
-      clearTimeout(timer)
-      signal?.removeEventListener('abort', done)
-      resolve()
-    }
-    const timer = setTimeout(done, ms)
-    signal?.addEventListener('abort', done)
-  })
 }
 
 /** the work's value, or undefined as soon as the run is aborted */

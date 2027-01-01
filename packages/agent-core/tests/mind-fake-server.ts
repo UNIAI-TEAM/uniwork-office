@@ -84,7 +84,8 @@ export class FakeMindServer implements MindRoutes {
   }
 
   async results(turnId: string, step: number, results: MindToolResult[]): Promise<MindTurnStarted> {
-    this.sent.push({ turnId, step, results })
+    // as the wire would: a copy of what was sent, whatever is done to it later
+    this.sent.push({ turnId, step, results: structuredClone(results) })
     this.drop('results')
     if (this.refuse.results) throw new MindRouteError(this.refuse.results)
     return { turn_id: turnId, conversation_id: 'C1', epoch: 1, segment: step }

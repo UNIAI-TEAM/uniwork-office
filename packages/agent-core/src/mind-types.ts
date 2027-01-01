@@ -84,6 +84,30 @@ export const MIND_RESULTS_MAX_BYTES = 256 * 1024
 export const MIND_CONTEXT_MAX_BYTES = MIND_RESULTS_MAX_BYTES
 export const MIND_QUESTION_MAX_RUNES = 8000
 
+const CLIPPED = '\n[clipped: the rest is over the size limit]'
+
+/** the text cut to `max` UTF-8 bytes, never inside a character, saying so */
+export function clipToBytes(text: string, max: number): string {
+  if (text.length * 3 <= max) return text
+  const bytes = new TextEncoder().encode(text)
+  if (bytes.length <= max) return text
+  let end = max - CLIPPED.length
+  while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--
+  return new TextDecoder().decode(bytes.subarray(0, end)) + CLIPPED
+}
+
+/** each result, and all of them together, within what the server takes */
+export function fitResults(results: MindToolResult[]): MindToolResult[] {
+  const encoder = new TextEncoder()
+  let total = 0
+  for (const r of results) total += encoder.encode(r.content).length
+  const cap =
+    total > MIND_RESULTS_MAX_BYTES
+      ? Math.min(MIND_RESULT_MAX_BYTES, Math.floor(MIND_RESULTS_MAX_BYTES / results.length))
+      : MIND_RESULT_MAX_BYTES
+  return results.map((r) => ({ ...r, content: clipToBytes(r.content, cap) }))
+}
+
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)

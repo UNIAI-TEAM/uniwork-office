@@ -212,6 +212,116 @@ describe('mind turn', () => {
     expect(h.spies.onMoved).toHaveBeenCalledOnce()
     expect(h.spies.onError).not.toHaveBeenCalled()
     expect(h.turn.running).toBe(false)
+    expect(server.stops).toEqual([])
+  })
+
+  it('starts the next tool only when the one before it has finished', async () => {
+    const server = new FakeMindServer(
+      [
+        {
+          frames: [
+            clientTools(1, 1, [
+              { id: 'a', name: 'read_doc' },
+              { id: 'b', name: 'set_title', input: { title: 'x' } },
+            ]),
+          ],
+        },
+      ],
+      answered('Xong'),
+    )
+    let finish = (_: ToolExecution): void => {}
+    const h = harness(server, (call) =>
+      call.name === 'read_doc'
+        ? new Promise<ToolExecution>((resolve) => (finish = resolve))
+        : { output: 'renamed', summary: 'renamed', mutated: true },
+    )
+    const run = h.turn.send('Đọc rồi đổi tên')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.ran).toEqual(['read_doc'])
+    finish({ output: 'read', summary: 'read' })
+    await run
+
+    expect(h.ran).toEqual(['read_doc', 'set_title'])
+  })
+
+  it('never runs a step twice when its results could not be sent', async () => {
+    const edit = () => ({
+      frames: [clientTools(1, 1, [{ id: 'a', name: 'set_title', input: { title: 'x' } }])],
+    })
+    const server = new FakeMindServer([edit(), edit()], answered('Xong'))
+    server.lose.results = 100
+    const h = harness(server)
+    const first = h.turn.send('Đổi tên', { requestKey: 'q1' })
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    await first
+    expect(h.spies.onError).toHaveBeenCalledWith('connection_lost', 'connection_lost')
+    // the turn still waits for these results: stopping it would lose the edit from the chat
+    expect(server.stops).toEqual([])
+
+    server.lose.results = 0
+    await h.turn.send('Đổi tên', { requestKey: 'q1' })
+
+    expect(h.ran).toEqual(['set_title'])
+    expect(server.sent.at(-1)).toEqual(server.sent[0])
+    expect(h.spies.onDone).toHaveBeenCalledOnce()
+  })
+
+  it('stops the turn it left waiting when the person asks something else', async () => {
+    const server = new FakeMindServer(
+      [{ frames: [clientTools(1, 1, [{ id: 'a', name: 'read_doc' }])] }],
+      [],
+    )
+    server.lose.results = 100
+    const h = harness(server)
+    const first = h.turn.send('Đọc', { requestKey: 'q1' })
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    await first
+
+    server.segments[0] = answered('Được')
+    await h.turn.send('Câu khác', { requestKey: 'q2' })
+
+    expect(server.stops).toEqual(['T1'])
+    expect(h.spies.onDone).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['ai_quota_exceeded', ['T1']],
+    ['mind_turn_over', []],
+  ])('after results refused with %s, stops only a turn left waiting', async (code, stops) => {
+    const server = new FakeMindServer([
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'read_doc' }])] },
+    ])
+    server.refuse.results = code
+    const h = harness(server)
+    await h.turn.send('Đọc')
+
+    expect(h.spies.onError).toHaveBeenCalledWith(code, code)
+    expect(server.stops).toEqual(stops)
+  })
+
+  it.each([
+    ['the error that follows it', 'agent_failed', 'ai_provider_error', 'ai_provider_error'],
+    ['its notice when no error follows', 'interrupted', undefined, 'interrupted'],
+    ['a refusal', 'refused', 'ai_refused', 'ai_refused'],
+  ])('reports a stored failed answer as an error, with %s', async (_, notice, error, code) => {
+    const server = new FakeMindServer([
+      {
+        frames: [
+          done(1, 'Một nửa', notice),
+          ...(error ? [frame(2, 'error', { code: error })] : []),
+        ],
+      },
+    ])
+    const h = harness(server)
+    await h.turn.send('hello')
+
+    expect(h.spies.onMessage).toHaveBeenCalledWith(expect.objectContaining({ notice }))
+    expect(h.spies.onError).toHaveBeenCalledWith(code, code)
+    expect(h.spies.onDone).not.toHaveBeenCalled()
+    expect(h.spies.onRunEnd).toHaveBeenCalledWith(expect.any(String), {
+      mutated: false,
+      outcome: 'error',
+    })
   })
 
   it('never runs a tool the server did not name', async () => {
@@ -362,6 +472,36 @@ describe('mind turn', () => {
     expect(server.follows.length).toBeGreaterThan(3)
   })
 
+  it('gives up a stream that only ever stays silent', async () => {
+    const server = new FakeMindServer(
+      Array.from({ length: 30 }, () => ({ frames: [], then: 'hang' as const })),
+    )
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    await vi.advanceTimersByTimeAsync(15 * 60_000)
+
+    expect(h.turn.running).toBe(false)
+    await run
+    expect(h.spies.onError).toHaveBeenCalledWith('connection_lost', 'connection_lost')
+    expect(h.spies.onRunEnd).toHaveBeenCalledOnce()
+  })
+
+  it('is not wedged by a run hook that throws', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const server = new FakeMindServer(answered('một'))
+    const h = harness(server)
+    h.spies.onRunStart.mockImplementationOnce(() => {
+      throw new Error('history group')
+    })
+    await h.turn.send('một')
+    server.segments[0] = answered('hai')
+    await h.turn.send('hai')
+
+    expect(h.spies.onRunEnd).toHaveBeenCalledTimes(2)
+    expect(h.spies.onDone).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
+  })
+
   it('stops the turn on the server and runs nothing more', async () => {
     const server = new FakeMindServer([
       {
@@ -406,6 +546,26 @@ describe('mind turn', () => {
     expect(server.follows).toEqual([])
     expect(h.spies.onText).not.toHaveBeenCalled()
     expect(h.spies.onDone).toHaveBeenCalledOnce()
+
+    // the server made a place for that turn, and this panel still holds it
+    await h.turn.send('lại')
+    expect(server.starts[1]!.place_epoch).toBe(1)
+  })
+
+  it('takes no place from a start that answers after the panel let go', async () => {
+    const server = new FakeMindServer()
+    let release = () => {}
+    server.holdStart = new Promise<void>((resolve) => (release = resolve))
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    h.turn.stop()
+    h.turn.release()
+    release()
+    await run
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(h.turn.epoch).toBe(0)
+    expect(server.beats).toEqual([])
   })
 
   it('tells the panel why the server refused', async () => {
@@ -439,6 +599,8 @@ describe('mind turn', () => {
 
     expect(h.ran).toEqual([])
     expect(h.spies.onError).toHaveBeenCalledWith('bad_response', 'bad_response')
+    // it waits for a panel that cannot answer it
+    expect(server.stops).toEqual(['T1'])
   })
 
   it('refuses a question over the server cap before sending it', async () => {
