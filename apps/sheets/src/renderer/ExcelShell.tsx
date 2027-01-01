@@ -31,6 +31,7 @@ import {
   useUniworkNotice,
   type HandedDocument,
   type HandedQuestions,
+  type UniworkSendGate,
 } from '@genoffice/ui'
 
 import {

@@ -54,7 +54,7 @@ import { AiPanel as PdfPanel } from '../../../apps/pdf/src/renderer/ai/AiPanel'
 import { LocaleProvider as PdfLocale } from '../../../apps/pdf/src/renderer/i18n/locale'
 import { AiPanel as SlidesPanel } from '../../../apps/slides/src/renderer/ai/AiPanel'
 import { LocaleProvider as SlidesLocale } from '../../../apps/slides/src/renderer/i18n/locale'
-import { AiChatPanel as SheetsPanel } from '../../../apps/sheets/src/renderer/ai/AiChatPanel'
+import { NoticedChatPanel as SheetsPanel } from '../../../apps/sheets/tests/helpers/noticed-chat-panel'
 import { LocaleProvider as SheetsLocale } from '../../../apps/sheets/src/renderer/i18n/locale'
 
 const settings = { provider: 'uniwork' as const, providers: {} }

@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 // A question handed to the Sheets window: the line the window keeps (`useHandedLine`, as App does),
 // ExcelShell and its real Mind panel, while the notice does not know yet.
-import { act, createElement } from 'react'
+import { act, createElement, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createUniworkSendGate, useHandedLine } from '@genoffice/ui'
-import { ExcelShell, type ExcelShellProps } from '../src/renderer/ExcelShell'
+import { ExcelShell } from '../src/renderer/ExcelShell'
 import { resetForTest } from '../src/renderer/capabilities'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 import {
@@ -32,7 +32,7 @@ beforeAll(() => {
 })
 afterAll(() => vi.unstubAllGlobals())
 
-type Preset = NonNullable<ExcelShellProps['aiPreset']>
+type Preset = NonNullable<ComponentProps<typeof ExcelShell>['aiPreset']>
 
 const DOC_A = { instance: 'a', path: 'C:\\a.xlsx' }
 
