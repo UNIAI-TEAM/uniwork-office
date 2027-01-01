@@ -7241,7 +7241,7 @@ function startRunPictureDrag(view: EditorView, event: MouseEvent): boolean {
   const onUp = (e: MouseEvent) => {
     rest()
     const current = view.state.doc.nodeAt(pos)
-    if (current?.type.name !== 'docInlineImage' || !current.attrs.wrap) return
+    if (!dragging || current?.type.name !== 'docInlineImage' || !current.attrs.wrap) return
     const attrs = current.attrs
     const dx = (e.clientX - startX) / zoom
     const dy = (e.clientY - startY) / zoom
