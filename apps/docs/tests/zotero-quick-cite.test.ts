@@ -301,6 +301,22 @@ describe('citeFromZotero', () => {
     expect(hasZoteroFields(ed)).toBe(true)
   })
 
+  it('inserts nothing when the selection moved while Zotero was answering', async () => {
+    const ed = makeEditor()
+    ed.commands.setTextSelection(ed.state.doc.content.size - 1)
+    const result = await citeFromZotero(ed, ['ABCD2345'], {
+      documentData: '',
+      noteFields: false,
+      citeData: async () => {
+        ed.commands.setTextSelection({ from: 1, to: 1 + 'As shown'.length })
+        return { ok: true, value: [smith] }
+      },
+      refresh: vi.fn(),
+    })
+    expect(result).toEqual({ ok: false, error: 'zoteroCannotInsert' })
+    expect(ed.getText()).toBe('As shown before.')
+  })
+
   it('names the fix when the local API is off, and inserts nothing', async () => {
     const ed = makeEditor()
     const result = await citeFromZotero(ed, ['ABCD2345'], {

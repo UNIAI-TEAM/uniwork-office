@@ -241,9 +241,15 @@ export async function citeFromZotero(
   // a note style puts citations in footnotes, which Docs cannot hand to Zotero yet
   if (documentNoteType(deps.documentData) !== 0)
     return { ok: false, error: 'zoteroNoteStyleUnsupported' }
+  // Zotero answers later: the citation belongs where the request was made
+  const at = editor.state.selection
+  const selected = editor.state.doc.slice(at.from, at.to)
   const data = await deps.citeData(keys, documentStyleId(deps.documentData))
   if (!data.ok) return { ok: false, error: zoteroLocalErrorKey(data.errorCode) }
   if (deps.isCurrent && !deps.isCurrent()) return { ok: false, error: 'zoteroCannotInsert' }
+  const now = editor.state.selection
+  if (!now.eq(at) || !editor.state.doc.slice(now.from, now.to).eq(selected))
+    return { ok: false, error: 'zoteroCannotInsert' }
   if (!insertZoteroCitation(editor, data.value)) return { ok: false, error: 'zoteroCannotInsert' }
   if (!deps.documentData || deps.noteFields) return { ok: true, refreshed: false }
   try {
