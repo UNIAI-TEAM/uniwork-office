@@ -70,7 +70,7 @@ it('shows every message under a head that folds, and wires every action', () => 
     ),
   )
   const toggle = host.querySelector('.ai-queue-toggle')!
-  expect(toggle.textContent).toContain('2 queued')
+  expect(toggle.textContent).toContain('Queued (2)')
   expect(host.querySelectorAll('.ai-queue-item')).toHaveLength(2)
   click(toggle)
   expect(host.querySelectorAll('.ai-queue-item')).toHaveLength(0)
@@ -121,7 +121,7 @@ it('one message that is not held needs no pause or clear, and no Send now where 
 
 it('gives a held queue a resume button and says it is held', () => {
   const onTogglePause = vi.fn()
-  const renderAt = (paused: boolean) =>
+  const renderAt = (held: 'stopped' | 'paused' | null) =>
     act(() =>
       root.render(
         createElement(AiQueueStrip, {
@@ -130,7 +130,7 @@ it('gives a held queue a resume button and says it is held', () => {
             { id: 'q2', text: 'second' },
           ],
           labels,
-          paused,
+          held,
           onTogglePause,
           onUpdate: () => {},
           onRemove: () => {},
@@ -138,7 +138,7 @@ it('gives a held queue a resume button and says it is held', () => {
         }),
       ),
     )
-  renderAt(false)
+  renderAt(null)
   const pause = host.querySelector<HTMLButtonElement>('.ai-queue-pause')!
   expect(pause.getAttribute('aria-pressed')).toBe('false')
   expect(pause.getAttribute('aria-label')).toBe(labels.pauseTitle)
@@ -146,12 +146,15 @@ it('gives a held queue a resume button and says it is held', () => {
   click(pause)
   expect(onTogglePause).toHaveBeenCalledTimes(1)
 
-  renderAt(true)
+  renderAt('paused')
   const resume = host.querySelector<HTMLButtonElement>('.ai-queue-pause')!
   expect(resume.getAttribute('aria-pressed')).toBe('true')
   expect(resume.getAttribute('aria-label')).toBe(labels.resumeTitle)
-  expect(host.querySelector('.ai-queue-hint')!.textContent).toBe(labels.pausedHint)
+  expect(host.querySelector('.ai-queue-hint')!.textContent).toBe(labels.held.paused)
   expect(host.querySelector('.ai-queue-strip')!.getAttribute('data-paused')).toBe('true')
+  // the head says why it is held, in the web's words
+  renderAt('stopped')
+  expect(host.querySelector('.ai-queue-hint')!.textContent).toBe('Stopped, on hold')
   // both messages are still there: pausing holds them, it does not drop them
   expect(host.querySelectorAll('.ai-queue-item')).toHaveLength(2)
 })
@@ -308,7 +311,7 @@ const selectorsIn = (css: string) =>
     .slice(0, -1)
     .flatMap((block) => block.split(',').map((s) => s.trim().split('\n').pop()!.trim()))
     // an at-rule opens a block and is no selector
-    .filter((s) => !s.startsWith('@media'))
+    .filter((s) => !s.startsWith('@media') && !s.startsWith('@container'))
 
 it('scopes every rule to the strip, so it cannot reach another component', () => {
   const selectors = selectorsIn(STRIP_CSS)
@@ -381,4 +384,72 @@ it('a row shows the queue mark alone, the grip waits for the pointer', () => {
   expect(shown('.ai-queue-mark')).toBe('inline-flex')
   expect(shown('.ai-queue-grip')).toBe('none')
   style.remove()
+})
+
+it('says in Vietnamese what the web says', () => {
+  const vi = AI_QUEUE_LABELS.vi
+  expect(vi.queuedCount(3)).toBe('Đang chờ (3)')
+  expect(vi.held).toEqual({
+    paused: 'Đã tạm dừng',
+    stopped: 'Đã dừng, đang giữ',
+    failed: 'Gửi lỗi, đang giữ',
+    card: 'Chờ bạn quyết định',
+    question: 'Mind đang hỏi bạn',
+    away: 'Đang giữ',
+  })
+})
+
+it('opens a row as the web does: the line stays, the whole text stands under it', () => {
+  renderStrip({ onSendNow: () => {} })
+  click(button(0, labels.editTitle))
+  const line = row(0).querySelector('.ai-queue-line')!
+  expect(line.querySelector('textarea')).toBeNull()
+  expect(line.querySelector('.ai-queue-text')!.textContent).toBe('first')
+  expect(line.querySelector('.ai-queue-send-now')).not.toBeNull()
+  expect(line.querySelector(`button[aria-label="${labels.removeTitle}"]`)).not.toBeNull()
+  expect(line.nextElementSibling!.classList.contains('ai-queue-edit')).toBe(true)
+})
+
+it('orders a line as the web does: words, open, remove, send now', () => {
+  renderStrip({ onSendNow: () => {} })
+  const line = row(0).querySelector('.ai-queue-line')!
+  expect(Array.from(line.children, (el) => el.classList[el.classList.length - 1])).toEqual([
+    'ai-queue-handle',
+    'ai-queue-text',
+    'ai-queue-open',
+    'ai-queue-quiet',
+    'ai-queue-send-now',
+  ])
+})
+
+it("wears the web's icons at the web's size", () => {
+  renderStrip({ onSendNow: () => {}, onTogglePause: () => {} })
+  const size = (selector: string) => host.querySelector(`${selector} svg`)!.getAttribute('width')
+  for (const selector of [
+    '.ai-queue-toggle',
+    '.ai-queue-pause',
+    '.ai-queue-clear',
+    '.ai-queue-open',
+    '.ai-queue-quiet',
+    '.ai-queue-send-now',
+    '.ai-queue-handle',
+  ]) {
+    expect(size(selector), selector).toBe('12')
+    expect(host.querySelector(`${selector} svg`)!.getAttribute('viewBox')).toBe('0 0 24 24')
+  }
+})
+
+it("sets the web's text and button sizes", () => {
+  const rule = (selector: string) => {
+    const at = STRIP_CSS.indexOf(`\n${selector} {`)
+    expect(at, selector).toBeGreaterThanOrEqual(0)
+    return STRIP_CSS.slice(at, STRIP_CSS.indexOf('}', at))
+  }
+  expect(rule('.ai-queue-strip .ai-queue-text')).toContain('font-size: 14px')
+  expect(rule('.ai-queue-strip .ai-queue-toggle')).toContain('height: 24px')
+  expect(rule('.ai-queue-strip .ai-queue-toggle')).toContain('font-size: var(--text-caption)')
+  expect(rule('.ai-queue-strip .ai-queue-send-now')).toContain('height: 24px')
+  for (const name of ['pause', 'clear', 'action']) {
+    expect(rule(`.ai-queue-strip .ai-queue-${name}`)).toContain('width: 24px')
+  }
 })

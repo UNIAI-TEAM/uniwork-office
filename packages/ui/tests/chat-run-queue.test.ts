@@ -364,7 +364,7 @@ it('follows a new chat to the id its first answer gives it', () => {
 
 it('holds when the run ends with something waiting for the person', () => {
   const p = panel()
-  p.set({ ending: () => 'hold' })
+  p.set({ ending: () => 'card' })
   p.queue('one')
   p.set({ busy: false })
   expect(p.sent).toEqual([])
@@ -388,7 +388,7 @@ it('takes back a message the run was refused for, and its retry sends that one',
 
 it('send now waits for the stopped run to end, then sends that one and no other', () => {
   const p = panel()
-  p.set({ ending: () => 'hold' })
+  p.set({ ending: () => 'card' })
   p.queue('one', 'two')
   act(() => latest.sendNow('q2'))
   expect(p.sent).toEqual([])
@@ -432,4 +432,53 @@ it('does not send a message from under the person editing it', () => {
   act(() => latest.update('q1', 'one, edited'))
   act(() => latest.setEditing(null))
   expect(p.sent).toEqual(['one, edited'])
+})
+
+it('remembers why it is held, as the web does', () => {
+  const p = panel()
+  p.queue('one', 'two')
+  expect(latest.held).toBeNull()
+  act(() => latest.togglePaused())
+  expect(latest.held).toBe('paused')
+  // a run that ends badly while the person's own pause is on keeps their reason
+  p.set({ ending: () => 'failed' })
+  p.set({ busy: false })
+  expect(latest.held).toBe('paused')
+  act(() => latest.hold())
+  expect(latest.held).toBe('stopped')
+})
+
+it.each(['stopped', 'failed', 'card', 'question', 'away'] as const)(
+  'holds with the reason the run ended with: %s',
+  (why) => {
+    const p = panel()
+    p.set({ ending: () => why })
+    p.queue('one')
+    p.set({ busy: false })
+    expect(latest.held).toBe(why)
+  },
+)
+
+it('says a refused message was not sent, and a queue come back to is just on hold', () => {
+  const p = panel()
+  p.set({ scope: 'c1' })
+  p.queue('one', 'two')
+  p.set({ busy: false })
+  p.set({ busy: true, ending: () => 'refused' })
+  p.set({ busy: false })
+  expect(latest.held).toBe('failed')
+  // it keeps its reason across a visit elsewhere
+  p.set({ scope: 'c2' })
+  expect(latest.held).toBeNull()
+  p.set({ scope: 'c1' })
+  expect(latest.held).toBe('failed')
+})
+
+it('holds an open queue as away when its chat is left and come back to', () => {
+  const p = panel()
+  p.set({ scope: 'c1' })
+  p.queue('one')
+  p.set({ scope: 'c2' })
+  p.set({ scope: 'c1' })
+  expect(latest.held).toBe('away')
 })

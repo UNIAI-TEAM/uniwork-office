@@ -2,8 +2,9 @@ import { useMemo } from 'react'
 import { useChatRunQueue, type ChatRunEnding, type ChatRunQueue } from '../chat-run-queue'
 import type { AskStreamState, AskUniStreamHandle } from './use-ask-uni-stream'
 
-/** notices of a turn that was cut or failed */
-const HOLDING: ReadonlySet<string> = new Set(['stopped', 'interrupted', 'agent_failed', 'refused'])
+/** notices of a turn that was cut, and of one that failed */
+const CUT: ReadonlySet<string> = new Set(['stopped', 'interrupted'])
+const FAILED: ReadonlySet<string> = new Set(['agent_failed', 'refused'])
 
 /** a row that waits for the person's yes */
 const waits = (state: AskStreamState): boolean =>
@@ -27,13 +28,16 @@ function endsAsking(content: string): boolean {
  * queued message go by itself. A turn the server never took up gives its message back.
  */
 export function askUniEnding(state: AskStreamState): ChatRunEnding {
-  if (state.status === 'error') return state.started ? 'hold' : 'refused'
+  if (state.status === 'error') return state.started ? 'failed' : 'refused'
   // the person's own Stop closed the gate itself, on what was waiting then
   if (state.status === 'stopped' && !state.message) return 'next'
-  if (state.status !== 'done' || !state.message) return 'hold'
+  if (state.status === 'stopped') return 'stopped'
+  if (state.status !== 'done' || !state.message) return 'away'
   const { notice, content } = state.message
-  if (notice && HOLDING.has(notice)) return 'hold'
-  return waits(state) || endsAsking(content) ? 'hold' : 'next'
+  if (notice && CUT.has(notice)) return 'stopped'
+  if (notice && FAILED.has(notice)) return 'failed'
+  if (waits(state)) return 'card'
+  return endsAsking(content) ? 'question' : 'next'
 }
 
 /**

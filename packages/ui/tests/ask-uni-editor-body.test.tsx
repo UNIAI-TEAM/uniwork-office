@@ -103,7 +103,7 @@ describe('AskUniEditorBody', () => {
       await flush()
       expect(asked()).toEqual(['first'])
       expect(queued()).toEqual(['second'])
-      expect(text()).toContain('Paused')
+      expect(text()).toContain('Stopped, on hold')
     })
 
     it('Send now stops the run and sends that one only after the server ended it', async () => {
@@ -127,7 +127,7 @@ describe('AskUniEditorBody', () => {
       await emit(ev.done({ content: 'Which budget do you mean?' }))
       await flush()
       expect(asked()).toEqual(['first'])
-      expect(text()).toContain('Paused')
+      expect(text()).toContain('Mind asked you')
     })
 
     it('a refusal keeps the message, and nothing else is sent into it', async () => {

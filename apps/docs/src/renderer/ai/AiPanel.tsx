@@ -2271,7 +2271,7 @@ export function AiPanel({
               onUpdate={msgQueue.update}
               onRemove={msgQueue.remove}
               onClear={msgQueue.clear}
-              paused={msgQueue.paused}
+              held={msgQueue.held}
               onTogglePause={msgQueue.togglePaused}
               onMove={msgQueue.move}
             />

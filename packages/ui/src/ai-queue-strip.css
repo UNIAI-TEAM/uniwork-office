@@ -14,16 +14,24 @@
 .ai-queue-strip {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   box-sizing: border-box;
   min-width: 0;
   margin: 0 0 -20px;
-  padding: 6px 8px 22px;
+  padding: 4px 8px 24px;
   border: 1px solid var(--border);
   border-bottom: 0;
   border-radius: 20px 20px 0 0;
   background: var(--surface-subtle);
   text-align: start;
+  /* a narrow box (an editor's panel) gives each message two lines, as on the web */
+  container: ai-queue / inline-size;
+}
+
+/* the web's icons: the stroke stays 1.5px at every size */
+.ai-queue-strip svg path,
+.ai-queue-strip svg rect,
+.ai-queue-strip svg circle {
+  vector-effect: non-scaling-stroke;
 }
 
 /* the box stands in front of the panel's foot (it is positioned already) */
@@ -38,25 +46,30 @@
   /* declared rather than absent: the apps style a `.ai-queue-head` too, and a
      padding they set would otherwise reach this element by name alone */
   padding: 0;
-  gap: 6px;
+  gap: 8px;
 }
 
 .ai-queue-strip .ai-queue-toggle {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 5px;
-  padding: 2px 4px;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
   border: none;
-  border-radius: 5px;
+  border-radius: 6px;
   background: none;
+  font: inherit;
   font-size: var(--text-caption);
   font-weight: 500;
   color: var(--color-text-secondary);
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.ai-queue-strip .ai-queue-toggle[aria-expanded='true'] svg {
-  transform: rotate(180deg);
+/* down while open, to the side while folded */
+.ai-queue-strip .ai-queue-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
 }
 
 .ai-queue-strip .ai-queue-toggle:hover {
@@ -65,21 +78,31 @@
 }
 
 .ai-queue-strip .ai-queue-hint {
-  margin-inline-end: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--text-caption);
   color: var(--color-text-secondary);
   /* as above: the apps' `.ai-queue-hint` carries a padding of its own */
   padding: 0;
 }
 
+.ai-queue-strip .ai-queue-tools {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+}
+
 .ai-queue-strip .ai-queue-clear {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border: none;
-  border-radius: 5px;
+  border-radius: 6px;
   background: none;
   color: var(--text-secondary);
   cursor: pointer;
@@ -89,10 +112,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border: none;
-  border-radius: 5px;
+  border-radius: 6px;
   background: none;
   color: var(--text-secondary);
   cursor: pointer;
@@ -101,19 +125,25 @@
 .ai-queue-strip .ai-queue-items {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 168px;
+  max-height: 30vh;
   overflow-y: auto;
 }
 
 .ai-queue-strip .ai-queue-item {
   display: flex;
+  flex: none;
+  flex-direction: column;
+  border-radius: 8px;
+}
+
+.ai-queue-strip .ai-queue-line {
+  display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 26px;
+  min-height: 24px;
 }
 
 .ai-queue-strip .ai-queue-handle {
@@ -121,11 +151,11 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   background: none;
   color: var(--text-secondary);
 }
@@ -149,28 +179,43 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--text-caption);
+  font-size: 14px;
+  line-height: 20px;
   color: var(--color-text-primary);
 }
 
+@container ai-queue (max-width: 383px) {
+  .ai-queue-strip .ai-queue-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: break-word;
+    white-space: normal;
+  }
+}
+
+/* the whole text, under its line */
 .ai-queue-strip .ai-queue-edit {
-  flex: 1;
-  min-width: 0;
-  max-height: 96px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 64px;
+  max-height: 160px;
   field-sizing: content;
-  padding: 3px 6px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
+  margin: 4px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 10px;
   background: var(--surface);
   color: var(--color-text-primary);
   font: inherit;
-  font-size: var(--text-caption);
-  resize: none;
+  font-size: 14px;
+  line-height: 20px;
+  resize: vertical;
 }
 
+/* the caret is a text field's focus mark, as on the web */
 .ai-queue-strip .ai-queue-edit:focus {
   outline: none;
-  border-color: var(--border-strong);
 }
 
 .ai-queue-strip .ai-queue-action {
@@ -178,10 +223,11 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   background: none;
   color: var(--text-secondary);
   cursor: pointer;
@@ -196,10 +242,10 @@
   flex: none;
   align-items: center;
   gap: 4px;
-  height: 22px;
-  padding: 0 6px;
+  height: 24px;
+  padding: 0 8px;
   border: none;
-  border-radius: 5px;
+  border-radius: 6px;
   background: none;
   color: var(--text-secondary);
   font: inherit;
@@ -215,11 +261,6 @@
 .ai-queue-strip .ai-queue-action:hover,
 .ai-queue-strip .ai-queue-send-now:hover,
 .ai-queue-strip button.ai-queue-handle:hover {
-  background: var(--hover);
-  color: var(--color-text-primary);
-}
-
-.ai-queue-strip .ai-queue-pause[aria-pressed='true'] {
   background: var(--hover);
   color: var(--color-text-primary);
 }

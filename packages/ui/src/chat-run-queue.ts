@@ -15,6 +15,8 @@ import { useEffect, useRef, useState } from 'react'
  * - `paused` closes the gate: the run in flight finishes, but nothing after it
  *   starts until it is opened again. Queued messages stay editable the whole
  *   time, so editing one can never set the next one off;
+ * - `held` says why the gate is closed, in the web's set of reasons
+ *   (packages/core ask-queue-store), so the strip can say it;
  * - a `resetKey` change (new chat) wipes the queue; a panel that remounts per
  *   document loses it with the unmount instead;
  * - a panel with more than one conversation names the one on screen (`scope`):
@@ -35,6 +37,8 @@ export interface ChatRunQueue<M> {
   readonly queued: readonly QueuedChatMessage<M>[]
   /** the run in flight still finishes, but nothing after it starts while this is true */
   readonly paused: boolean
+  /** why it waits for the person; null while it runs by itself */
+  readonly held: ChatQueueHold | null
   /** queue a typed draft; called while the panel is busy (the composer routes Enter here) */
   enqueue: (text: string, meta: M) => void
   /** edit a queued message's text in place (attachments/scope stay as queued) */
@@ -61,11 +65,18 @@ export interface ChatRunQueue<M> {
   reset: () => void
 }
 
-/** how the run that just settled ended: send the next, hold, or take back the message it refused */
-export type ChatRunEnding = 'next' | 'hold' | 'refused'
+/** why a queue waits: their pause or Stop, how the last run ended, or that it ended unseen */
+export type ChatQueueHold = 'paused' | 'stopped' | 'failed' | 'card' | 'question' | 'away'
+
+/**
+ * How the run that just settled ended: send the next, take back the message it refused, or hold
+ * for the reason named
+ */
+export type ChatRunEnding = 'next' | 'refused' | Exclude<ChatQueueHold, 'paused'>
 
 interface Kept<M> {
   queued: QueuedChatMessage<M>[]
+  held: ChatQueueHold | null
 }
 
 export function useChatRunQueue<M>(args: {
@@ -86,12 +97,13 @@ export function useChatRunQueue<M>(args: {
 }): ChatRunQueue<M> {
   const { busy, submit, resetKey, scope = '', unnamedScope, ending } = args
   const [queued, setQueued] = useState<QueuedChatMessage<M>[]>([])
-  const [paused, setPausedState] = useState(false)
+  const [held, setHeld] = useState<ChatQueueHold | null>(null)
+  const paused = held !== null
   // the pump reads the queue synchronously (clear and pump can land in one commit)
   const queuedRef = useRef(queued)
   const busyRef = useRef(busy)
   const submitRef = useRef(submit)
-  const pausedRef = useRef(paused)
+  const heldRef = useRef(held)
   const nextIdRef = useRef(0)
   const scopeRef = useRef(scope)
   const keptRef = useRef(new Map<string, Kept<M>>())
@@ -108,9 +120,10 @@ export function useChatRunQueue<M>(args: {
     setQueued(next)
   }
 
-  const setGate = (closed: boolean) => {
-    pausedRef.current = closed
-    setPausedState(closed)
+  /** why the gate is closed; null opens it */
+  const setGate = (why: ChatQueueHold | null) => {
+    heldRef.current = why
+    setHeld(why)
   }
 
   const tryPump = () => {
@@ -118,7 +131,7 @@ export function useChatRunQueue<M>(args: {
     const now = nowRef.current
     const next = now
       ? queuedRef.current.find((m) => m.id === now)
-      : pausedRef.current
+      : heldRef.current
         ? undefined
         : queuedRef.current[0]
     if (!next || next.id === editingRef.current) return
@@ -139,18 +152,20 @@ export function useChatRunQueue<M>(args: {
     if (end === 'refused' && sent) {
       backRef.current = sent
       setAll([sent, ...queuedRef.current])
-      setGate(true)
+      setGate('failed')
       return
     }
-    if (end !== 'next' && queuedRef.current.length > 0) return setGate(true)
+    // the person's own hold keeps its reason
+    if (end !== 'next' && end !== 'refused' && queuedRef.current.length > 0)
+      return setGate(heldRef.current ?? end)
     tryPump()
   }
   const settleRef = useRef(settle)
 
   /** opening the gate has to be able to start a run in the same tick, so the ref leads */
-  const setPaused = (next: boolean) => {
+  const setPaused = (next: boolean, why: ChatQueueHold = 'paused') => {
     if (next) nowRef.current = null
-    setGate(next)
+    setGate(next ? why : null)
     if (!next) tryPump()
   }
 
@@ -169,14 +184,16 @@ export function useChatRunQueue<M>(args: {
       scopeRef.current = scope
       // not a naming: another conversation is on screen, with its own queue
       if (!(from === unnamedScope && was && busy)) {
-        if (queuedRef.current.length > 0) keptRef.current.set(from, { queued: queuedRef.current })
-        const back = keptRef.current.get(scope)?.queued ?? []
+        if (queuedRef.current.length > 0)
+          keptRef.current.set(from, { queued: queuedRef.current, held: heldRef.current })
+        const kept = keptRef.current.get(scope)
+        const back = kept?.queued ?? []
         keptRef.current.delete(scope)
         nowRef.current = null
         sentRef.current = null
         backRef.current = null
         setAll(back)
-        setGate(back.length > 0)
+        setGate(back.length > 0 ? (kept?.held ?? 'away') : null)
         return
       }
     }
@@ -203,19 +220,20 @@ export function useChatRunQueue<M>(args: {
   // an emptied queue reopens the gate: a hold left behind by Stop must not
   // swallow the next message typed while a later reply runs
   useEffect(() => {
-    if (queued.length === 0 && pausedRef.current) {
-      pausedRef.current = false
-      setPausedState(false)
+    if (queued.length === 0 && heldRef.current) {
+      heldRef.current = null
+      setHeld(null)
     }
   }, [queued.length])
 
   return {
     queued,
     paused,
+    held,
     setPaused,
-    togglePaused: () => setPaused(!pausedRef.current),
+    togglePaused: () => setPaused(!heldRef.current),
     hold: () => {
-      if (queuedRef.current.length > 0) setPaused(true)
+      if (queuedRef.current.length > 0) setPaused(true, 'stopped')
     },
     sendNow: (id) => {
       if (!queuedRef.current.some((m) => m.id === id)) return

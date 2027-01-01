@@ -324,7 +324,7 @@ export function AskUniPanel({
             <AiQueueStrip
               items={queue.queued}
               labels={AI_QUEUE_LABELS[lang]}
-              paused={queue.paused}
+              held={queue.held}
               onTogglePause={queue.togglePaused}
               onUpdate={queue.update}
               onMove={queue.move}

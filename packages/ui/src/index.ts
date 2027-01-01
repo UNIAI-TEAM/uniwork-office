@@ -22,6 +22,7 @@ export { AiQueueStrip } from './AiQueueStrip'
 export {
   useChatRunQueue,
   type ChatRunEnding,
+  type ChatQueueHold,
   type ChatRunQueue,
   type QueuedChatMessage,
 } from './chat-run-queue'
