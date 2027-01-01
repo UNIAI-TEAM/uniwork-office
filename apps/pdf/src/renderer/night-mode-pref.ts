@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react'
 
-/** Persisted View ▸ Night mode choice. Only consulted in the dark UI theme: absent = on. */
+/** Persisted View ▸ Night mode choice. Only consulted in the dark UI theme. */
 export const NIGHT_MODE_KEY = 'aipdf.nightMode'
+
+/**
+ * What a dark-theme reader gets before choosing. GenOffice turns night mode on; that changes how
+ * every existing document looks, so it stays off (as before the port) until the product owner
+ * says otherwise.
+ */
+export const NIGHT_MODE_ON_BY_DEFAULT = false
 
 export function readNightModePref(): boolean | null {
   const raw = globalThis.localStorage?.getItem(NIGHT_MODE_KEY)
@@ -15,7 +22,7 @@ export function writeNightModePref(value: boolean): void {
 }
 
 export function resolveNightMode(themeDark: boolean): boolean {
-  return themeDark ? (readNightModePref() ?? true) : false
+  return themeDark ? (readNightModePref() ?? NIGHT_MODE_ON_BY_DEFAULT) : false
 }
 
 export function uiThemeIsDark(): boolean {
