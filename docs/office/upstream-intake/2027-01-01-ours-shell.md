@@ -28,4 +28,6 @@ One line per file: what the port does to it, and what was kept (ours, theirs, or
 - `packages/docx-engine/src/story-find-replace.ts`, `index.ts` (S04, a Word lane file): upstream's new file and one export line; it decodes through our `decodeXmlText`.
 - `packages/cli/src/mcp/tools.ts` (S04): only the find/replace line of `docs_apply` taken.
 - `packages/cli/tests/docx.test.ts`: our table test kept beside upstream's two new ones.
+- `apps/shell/build/installer.nsh` (S09, S22, S23): both merged. Upstream's staged update, its swap and repair, and the Default apps registration went into our script. Kept ours: UniWork's Open with registrations for TXT/JSON (now also listed under Default apps) and the template's stock check-app-running, which our `customCheckAppRunning` calls before it starts the staged update (upstream's in-process replacement is older than these snapshots and was never in this fork). Open-with-only is applied to .doc, .dot and .ppt; upstream's Visio and mind map lines are left out with the whiteboard.
+- `apps/shell/tests/windows-open-with.test.ts` (ours): its macro lookup now ends the name at a word boundary, because upstream's `customUnInstallCheck` starts with `customUnInstall`.
 
