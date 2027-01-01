@@ -131,7 +131,11 @@ import {
   type TextboxDisplay,
   type TextboxListMarker,
   UNDRAWABLE_FRAME_COLOR,
+  rubyAlignOf,
 } from '@genoffice/docx-engine'
+import type { Mark as PmMark } from '@tiptap/pm/model'
+import { rubyReadingCss } from './phonetic-guide'
+import { underlineDecls } from './run-typography'
 import {
   substituteBullet,
   markerFallbackFace,
@@ -621,6 +625,24 @@ export const DocXeMark = Node.create({
   },
 })
 
+/** the underline and strikethrough of the marks on a guide, as a declaration for its base box */
+export function rubyBaseLineCss(marks: readonly PmMark[]): string {
+  const underline = marks.find((m) => m.type.name === 'underline')
+  const strike = marks.some((m) => m.type.name === 'strike')
+  if (!underline && !strike) return ''
+  const lines = [underline && 'underline', strike && 'line-through'].filter(Boolean).join(' ')
+  const style = underline
+    ? underlineDecls(underline.attrs.line as string | null, underline.attrs.color as string | null)
+    : []
+  return [
+    `text-decoration-line:${lines}`,
+    // a dash-dot underline is a background and turns the decoration off: the strikethrough stays on
+    ...style.map((decl) =>
+      strike && decl === 'text-decoration-line:none' ? 'text-decoration-line:line-through' : decl,
+    ),
+  ].join(';')
+}
+
 /**
  * Phonetic guide (w:ruby): atomic, renders as a native <ruby> element.
  * `xml` is the exact <w:ruby> fragment that saves verbatim.
@@ -645,11 +667,28 @@ export const DocRuby = Node.create({
     return String(node.attrs.base ?? '')
   },
   renderHTML({ node }) {
+    const align = rubyAlignOf(String(node.attrs.xml ?? ''))
     return [
       'ruby',
-      { 'data-doc-ruby': 'true', class: 'doc-ruby' },
-      String(node.attrs.base),
-      ['rt', {}, String(node.attrs.rt)],
+      {
+        'data-doc-ruby': 'true',
+        class: 'doc-ruby',
+        'data-ruby-align': align ?? undefined,
+      },
+      // flush right is drawn as a grid (ruby-align has no such value): the base is its own box,
+      // which the marks' underline and strikethrough do not reach
+      align === 'right'
+        ? [
+            'span',
+            { class: 'doc-ruby-base', style: rubyBaseLineCss(node.marks) || undefined },
+            String(node.attrs.base),
+          ]
+        : String(node.attrs.base),
+      [
+        'rt',
+        { style: rubyReadingCss(String(node.attrs.xml ?? '')) || undefined },
+        String(node.attrs.rt),
+      ],
     ]
   },
 })

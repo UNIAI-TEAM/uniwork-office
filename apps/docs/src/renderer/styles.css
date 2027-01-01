@@ -14113,9 +14113,63 @@ ruby.doc-ruby rt {
   line-height: 1;
 }
 
+ruby.doc-ruby[data-ruby-align='center'] {
+  ruby-align: center;
+}
+
+ruby.doc-ruby[data-ruby-align='distributeLetter'] {
+  ruby-align: space-between;
+}
+
+ruby.doc-ruby[data-ruby-align='distributeSpace'] {
+  ruby-align: space-around;
+}
+
+ruby.doc-ruby[data-ruby-align='left'] {
+  ruby-align: start;
+}
+
+/* flush right: ruby-align has no such value, so the reading and the base are two rows of a
+   grid, both set to its right edge; the line sits on the base's baseline and makes room for
+   the reading above it as it does for a ruby */
+ruby.doc-ruby[data-ruby-align='right'] {
+  display: inline-grid;
+  justify-items: end;
+  line-height: 1;
+  baseline-source: last;
+}
+
+ruby.doc-ruby[data-ruby-align='right'] > .doc-ruby-base {
+  grid-row: 2;
+}
+
+ruby.doc-ruby[data-ruby-align='right'] > rt {
+  grid-row: 1;
+  white-space: nowrap;
+}
+
 .ProseMirror-focused ruby.doc-ruby.ProseMirror-selectednode {
   outline: 2px solid var(--word-blue);
   border-radius: 2px;
+}
+
+.phonetic-guide-dialog .phonetic-guide-preview {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 64px;
+  margin: 4px 0 12px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 24px;
+  color: var(--text);
+}
+
+/* the Default reading button sits beside the ruby input, on its baseline */
+.phonetic-guide-dialog .pg-auto {
+  align-self: flex-end;
+  white-space: nowrap;
 }
 
 /* ---- Inline equations: atomic MathML node flowing with the text ---- */

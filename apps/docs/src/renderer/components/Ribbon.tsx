@@ -223,6 +223,7 @@ import {
   IconColInsertRight,
   IconMultilevel,
   IconClearFormat,
+  IconPhoneticGuide,
   IconCopy,
   IconCut,
   IconFormatPainter,
@@ -311,6 +312,8 @@ interface RibbonProps extends ReviewControls, ViewTabProps {
   docDefaults?: DocDefaults
   /** Open the paragraph dialog (line-spacing rule / exact value entry lives there) */
   onParagraphDialog?: () => void
+  /** Phonetic Guide for the selection of the editor that holds the caret */
+  onPhoneticGuide?: (target: Editor) => void
   /** Paste ▸ Set Default Paste…: the host's preferences dialog holds the default paste mode */
   onPasteDefaults?: () => void
   /** Word's table dialogs live in App so the right-click menu and the Table menu share them */
@@ -694,6 +697,7 @@ function RibbonInner({
   documentListPresets,
   recentListPresets,
   onParagraphDialog,
+  onPhoneticGuide,
   onPasteDefaults,
   onTableDialog,
   tableGridlines,
@@ -4062,6 +4066,15 @@ function RibbonInner({
                     onClick={() => clearAllFormatting(editor, sub, styles)}
                   >
                     <IconClearFormat />
+                  </button>
+                  <button
+                    className="rb-icon"
+                    disabled={!canEdit}
+                    data-tip={t('ribbonPhoneticGuide')}
+                    aria-label={t('ribbonPhoneticGuide')}
+                    onClick={() => onPhoneticGuide?.(ed)}
+                  >
+                    <IconPhoneticGuide />
                   </button>
                 </div>
                 <div className="rb-row">

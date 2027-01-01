@@ -257,6 +257,8 @@ import {
   type HfFloatPick,
 } from './editor/hf-float-edit'
 import { HF_MARGIN_SKIP, hfBandAt, pageMarginBands } from './editor/hf-margin-hit'
+import { PhoneticGuideDialog } from './components/PhoneticGuideDialog'
+import { applyRuby, rubyTargetOf, type RubyTarget } from './editor/phonetic-guide'
 import { loadBuiltInQuickStyleInfos } from './editor/built-in-quick-style-infos'
 import { loadBuiltInTableStyleInfos } from './editor/built-in-table-style-infos'
 import { hfFooterLine, hfLayoutResolved, hfPhantomSpec, hfWithPhantom } from './hf-phantom'
@@ -1205,6 +1207,14 @@ const ReplacePictureIconDialog = lazy(() =>
   })),
 )
 
+/** the language a new phonetic guide is tagged with, by UI language, when the document names none */
+const RUBY_LANGS: Record<string, string> = {
+  zh: 'zh-CN',
+  'zh-TW': 'zh-TW',
+  ja: 'ja-JP',
+  ko: 'ko-KR',
+}
+
 export function App() {
   // subscribe to language switches for re-render; strings all go through module-level t, so memoized callbacks never capture stale closures
   const { lang } = useI18n()
@@ -1837,6 +1847,9 @@ export function App() {
   const saveImageAs = useCallback((src: string) => void window.desktop.saveImageAs(src), [])
   const [showFontDialog, setShowFontDialog] = useState(false)
   const [showParaDialog, setShowParaDialog] = useState(false)
+  const [phoneticGuide, setPhoneticGuide] = useState<{ editor: Editor; target: RubyTarget } | null>(
+    null,
+  )
   /** the span the reader is naming to withhold it from the model */
   const [redactTarget, setRedactTarget] = useState<{
     from: number
@@ -9761,6 +9774,11 @@ export function App() {
     },
     onListDialog: (kind: ListDialogKind) => setListDialog(kind),
     onParagraphDialog: () => setShowParaDialog(true),
+    onPhoneticGuide: (target: Editor) => {
+      const ruby = rubyTargetOf(target.state)
+      if (ruby) setPhoneticGuide({ editor: target, target: ruby })
+      else setStatus(t('ribbonPgSelect'))
+    },
     definingStyle,
     onPasteDefaults: () => {
       setAutoTextList(autoTextEntries())
@@ -11819,6 +11837,23 @@ export function App() {
           editor={getActiveSubEditor() ?? editor}
           onDefault={saveFontDefault}
           onClose={() => setShowFontDialog(false)}
+        />
+      )}
+      {phoneticGuide && (
+        <PhoneticGuideDialog
+          base={phoneticGuide.target.base}
+          rt={phoneticGuide.target.rt}
+          align={phoneticGuide.target.align}
+          reading={phoneticGuide.target.reading}
+          onApply={namedApply('ribbonPhoneticGuide', (edit) =>
+            applyRuby(
+              phoneticGuide.editor,
+              phoneticGuide.target,
+              edit,
+              doc?.parsed.docDefaults?.eastAsiaLang ?? RUBY_LANGS[lang] ?? 'zh-CN',
+            ),
+          )}
+          onClose={() => setPhoneticGuide(null)}
         />
       )}
       {doc && showParaDialog && (
