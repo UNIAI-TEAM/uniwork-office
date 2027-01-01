@@ -149,6 +149,14 @@ const WAITING_TOOLS: ReadonlySet<string> = new Set([
   'create_document',
 ])
 
+/** what may still run once the selection is gone: nothing that reads or changes the document */
+const LOST_SCOPE_TOOLS: ReadonlySet<string> = new Set([
+  'ask_clarification',
+  'web_search',
+  'image_search',
+  'create_document',
+])
+
 /**
  * Run one tool call of a scoped run: tools outside the body are refused, and
  * every edit the call makes is held inside the selected blocks.
@@ -161,6 +169,7 @@ export function runScopedTool(
   if (SCOPE_OFF_TOOLS.has(call.name)) return refused(SCOPE_TOOL_ERROR)
   const storage = editor.storage.aiScopeGuard
   if (!storage?.range) return run()
+  if (storage.range.lost && !LOST_SCOPE_TOOLS.has(call.name)) return refused(SCOPE_EMPTY)
   const answer = checkInScope(editor, call, storage.range)
   if (answer) return answer
   if (WAITING_TOOLS.has(call.name)) return run()

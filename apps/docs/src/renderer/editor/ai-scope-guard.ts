@@ -11,8 +11,8 @@ import { PHASED_APPEND } from './streaming-tail-guard'
  * user selected, so the rest of the document is unchanged byte for byte.
  *
  * The range is the span of the selected top-level blocks. It follows every
- * change (an insertion at either edge or inside widens it, so a block the AI
- * adds next to or within the selection stays editable). Edits are refused only
+ * change (an insertion of the AI at either edge widens it, so a block it adds
+ * next to the selection stays editable). Edits are refused only
  * while `enforcing` is on: the panel turns it on around each tool call, so the
  * user's own typing elsewhere is never blocked.
  */
@@ -21,6 +21,8 @@ export interface AiScopeRange {
   to: number
   /** words inside one paragraph: they stay the limit whatever later happens to the paragraph */
   exact?: boolean
+  /** the user removed or replaced it during the run: nothing may be read or changed any more */
+  lost?: boolean
 }
 
 export interface AiScopeGuardStorage {
@@ -72,29 +74,27 @@ export function aiScopeAllows(tr: Transaction, range: AiScopeRange): boolean {
 }
 
 /**
- * Carry the kept selections through a change. One is gone when a larger replacement swallows it, or
- * when the user deletes or types over most of it: what stands there then is not what the message
- * was about. An edit the AI makes inside its own scope (`byAi`) may replace all of it.
+ * Where a selection is after a change; null when it is gone: a larger replacement swallowed it, the
+ * user deleted or typed over most of it, or the document was loaded again. An edit the AI makes
+ * inside its own scope (`byAi`) may replace all of it, and what it adds at an edge belongs to it;
+ * what the user adds at an edge does not.
  */
-function followKept(kept: AiScopeGuardStorage['kept'], tr: Transaction, byAi: boolean): void {
-  if (!tr.docChanged || kept.size === 0) return
-  if (tr.getMeta(PERM_REGIONS_LOAD)) return kept.clear()
-  for (const [id, range] of kept) {
-    let { from, to } = range
-    let gone = false
-    for (const map of tr.mapping.maps) {
-      map.forEach((start, end) => {
-        const cut = Math.min(end, to) - Math.max(start, from)
-        if (cut <= 0) return
-        if (byAi ? start <= from && end >= to && (start < from || end > to) : cut * 2 > to - from)
-          gone = true
-      })
-      from = map.map(from, -1)
-      to = map.map(to, 1)
-    }
-    if (gone || from >= to) kept.delete(id)
-    else kept.set(id, { ...range, from, to })
+function carry(range: AiScopeRange, tr: Transaction, byAi: boolean): AiScopeRange | null {
+  if (!tr.docChanged) return range
+  if (tr.getMeta(PERM_REGIONS_LOAD)) return null
+  let { from, to } = range
+  let gone = false
+  for (const map of tr.mapping.maps) {
+    map.forEach((start, end) => {
+      const cut = Math.min(end, to) - Math.max(start, from)
+      if (cut <= 0) return
+      if (byAi ? start <= from && end >= to && (start < from || end > to) : cut * 2 > to - from)
+        gone = true
+    })
+    from = map.map(from, byAi ? -1 : 1)
+    to = Math.max(from, map.map(to, byAi ? 1 : -1))
   }
+  return gone ? null : { ...range, from, to }
 }
 
 export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorage>({
@@ -109,22 +109,23 @@ export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorag
         key: pluginKey,
         filterTransaction: (tr) => {
           const range = storage.range
-          if (!storage.enforcing || !range || aiScopeAllows(tr, range)) return true
+          if (!storage.enforcing || !range) return true
+          if (range.lost ? !tr.docChanged : aiScopeAllows(tr, range)) return true
           storage.blocked += 1
           return false
         },
         // the range follows every change that went through, the user's included
         appendTransaction: (trs) => {
-          for (const tr of trs) followKept(storage.kept, tr, storage.enforcing)
-          const range = storage.range
-          if (!range) return null
-          let { from, to } = range
           for (const tr of trs) {
-            if (!tr.docChanged) continue
-            from = tr.mapping.map(from, -1)
-            to = tr.mapping.map(to, 1)
+            for (const [id, range] of storage.kept) {
+              const next = carry(range, tr, storage.enforcing)
+              if (next && next.from < next.to) storage.kept.set(id, next)
+              else storage.kept.delete(id)
+            }
+            const range = storage.range
+            if (range && !range.lost)
+              storage.range = carry(range, tr, storage.enforcing) ?? { ...range, lost: true }
           }
-          storage.range = { ...range, from, to: Math.max(from, to) }
           return null
         },
       }),

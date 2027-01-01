@@ -274,6 +274,56 @@ describe('the limit after the document changes under a run', () => {
     }
   })
 
+  it('is over when the user replaces the text, and typing there does not revive it', async () => {
+    const replaced = (editor: Editor, at: number, size: number) =>
+      editor.view.dispatch(editor.state.tr.insertText('Private words typed now', at, at + size))
+    const removedThenTyped = (editor: Editor, at: number) => {
+      editor.view.dispatch(editor.state.tr.delete(at, at + 8))
+      editor.view.dispatch(editor.state.tr.insertText('Private words', at))
+    }
+    for (const change of [replaced, removedThenTyped]) {
+      const editor = createEditor(CV())
+      let at = 0
+      let size = 0
+      editor.state.doc.forEach((node, offset, i) => {
+        if (i !== 2) return
+        at = offset + 1
+        size = node.content.size
+      })
+      editor.commands.setTextSelection({ from: at, to: at + 8 })
+      const skill = skillFor(editor, () => true)
+      skill.buildContext?.()
+      change(editor, at, size)
+      const before = JSON.stringify(editor.getJSON())
+      for (const c of [
+        read(2),
+        call('get_document_context'),
+        call('replace_selection', { html: 'AI' }),
+        call('replace_blocks', { startBlockIndex: 2, endBlockIndex: 2, html: '<p>AI</p>' }),
+      ]) {
+        const exec = await skill.executeTool(c)
+        expect(exec.isError).toBe(true)
+        expect(exec.output).not.toContain('Private')
+      }
+      expect(JSON.stringify(editor.getJSON())).toBe(before)
+      // a write that was already waiting
+      expect(
+        writeInAiScope(editor, () => editor.view.dispatch(editor.state.tr.insertText('AI', at))),
+      ).toBe(true)
+    }
+  })
+
+  it('leaves out what the user types next to the selected words', async () => {
+    const editor = createEditor(CV())
+    editor.commands.setTextSelection({ from: 1, to: 5 })
+    const skill = skillFor(editor, () => true)
+    skill.buildContext?.()
+    editor.view.dispatch(editor.state.tr.insertText('SECRET', 5))
+    editor.view.dispatch(editor.state.tr.insertText('SECRET', 1))
+    const { output } = await skill.executeTool(call('get_document_context'))
+    expect(output).toContain('\nJane\n')
+  })
+
   it('does not take in a neighbour the selected paragraph was joined with', async () => {
     const editor = createEditor(CV())
     selectBlock(editor, 4)
