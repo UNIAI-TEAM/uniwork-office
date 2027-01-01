@@ -101,7 +101,13 @@ describe('RedactDialog', () => {
     const onSubmit = vi.fn()
     const onCancel = vi.fn()
     const view = render(
-      createElement(RedactDialog, { seed: 'client phone', onSubmit, onCancel, ...overrides }),
+      createElement(RedactDialog, {
+        storedLabel: 'client phone',
+        usedLabels: [],
+        onSubmit,
+        onCancel,
+        ...overrides,
+      }),
     )
     const input = view.container.querySelector<HTMLInputElement>('input')!
     const primary = [...view.container.querySelectorAll('button')].find((b) =>
@@ -110,16 +116,18 @@ describe('RedactDialog', () => {
     return { ...view, input, primary, onSubmit, onCancel }
   }
 
-  it('offers the selected text as a starting label', () => {
+  it('starts from the name the selection is already hidden under', () => {
     const { input, unmount } = open()
     expect(input.value).toBe('client phone')
     unmount()
   })
 
-  it('starts with an empty label when seeded empty so the hidden text is never pre-filled', () => {
-    const { input, primary, unmount } = open({ seed: '' })
-    expect(input.value).toBe('')
-    expect(primary.disabled).toBe(true)
+  it('offers a numbered name from those in the file, never the hidden text', () => {
+    const { input, unmount } = open({
+      storedLabel: null,
+      usedLabels: ['Hidden content 2', 'phone'],
+    })
+    expect(input.value).toBe('Hidden content 3')
     unmount()
   })
 
@@ -141,8 +149,7 @@ describe('RedactDialog', () => {
   })
 
   it('previews the neutral fallback for an empty label', () => {
-    const { container, input, unmount } = open({ seed: '' })
-    expect(container.querySelector('.redact-preview')!.textContent).toBe('{{private}}')
+    const { container, input, unmount } = open()
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(
         window.HTMLInputElement.prototype,
@@ -156,7 +163,7 @@ describe('RedactDialog', () => {
   })
 
   it('submits the sanitized label, dropping characters that would blur the marker', () => {
-    const { input, primary, onSubmit, unmount } = open({ seed: '' })
+    const { input, primary, onSubmit, unmount } = open()
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(
         window.HTMLInputElement.prototype,
@@ -171,7 +178,15 @@ describe('RedactDialog', () => {
   })
 
   it('cannot be committed while the label is empty', () => {
-    const { primary, onSubmit, unmount } = open({ seed: '' })
+    const { input, primary, onSubmit, unmount } = open()
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value',
+      )!.set!
+      setter.call(input, '')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
     expect(primary.disabled).toBe(true)
     act(() => primary.click())
     expect(onSubmit).not.toHaveBeenCalled()
@@ -425,7 +440,7 @@ describe('the redaction styles', () => {
 describe('the item and the dialog together', () => {
   /** the App.tsx wiring, trimmed to the two pieces this feature needs */
   function Harness({ editor }: { editor: Editor }) {
-    const [target, setTarget] = useState<{ from: number; to: number; seed: string } | null>(null)
+    const [target, setTarget] = useState<{ from: number; to: number } | null>(null)
     return createElement(
       'div',
       null,
@@ -443,14 +458,14 @@ describe('the item and the dialog together', () => {
         onRedact: () => {
           const { from, to } = editor.state.selection
           if (from === to) return
-          setTarget({ from, to, seed: '' })
+          setTarget({ from, to })
         },
         // the App.tsx wiring, trimmed: the command reads the selection itself
         onUnredact: () => editor.commands.unsetRedaction(),
       }),
       target &&
         createElement(RedactDialog, {
-          seed: target.seed,
+          usedLabels: [],
           onCancel: () => {
             setTarget(null)
             editor.view.focus()
@@ -475,7 +490,7 @@ describe('the item and the dialog together', () => {
 
     act(() => item(container, LABEL)!.click())
     const input = container.querySelector<HTMLInputElement>('input')!
-    expect(input.value).toBe('')
+    expect(input.value).toBe('Hidden content 1')
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(
         window.HTMLInputElement.prototype,
