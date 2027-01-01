@@ -63,12 +63,12 @@ async function grouped(count: number, members: [number, number], animated: numbe
   return { spids, listed, save, after }
 }
 
-describe('effects the animation pane has no row for', () => {
-  it('stay in place on a group member when another effect is added', async () => {
+describe('effects on group members', () => {
+  it('have rows of their own and stay in place when another effect is added', async () => {
     const { spids, listed, save, after } = await grouped(3, [0, 1], [0, 2])
     const [a, , c] = spids
-    expect(listed).toHaveLength(1)
-    expect(save([...listed, { ...listed[0]!, effect: 'appear', durationMs: 0 }])).toBe(true)
+    expect(listed).toHaveLength(2)
+    expect(save([...listed, { ...listed[1]!, effect: 'appear', durationMs: 0 }])).toBe(true)
     expect(after().map((x) => [x.spid, x.effect])).toEqual([
       [a, 'fade'],
       [c, 'fade'],
@@ -78,7 +78,7 @@ describe('effects the animation pane has no row for', () => {
 
   it('keep their place when the row before them is deleted', async () => {
     const { spids, listed, save, after } = await grouped(4, [1, 2], [0, 1, 3])
-    expect(listed).toHaveLength(2)
+    expect(listed).toHaveLength(3)
     expect(save(listed.slice(1))).toBe(true)
     expect(after().map((x) => x.spid)).toEqual([spids[1], spids[3]])
   })
