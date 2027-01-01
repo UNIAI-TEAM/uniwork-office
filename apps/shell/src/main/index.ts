@@ -340,7 +340,7 @@ import {
   promptPdfPassword,
   registerPdfPasswordIpc,
 } from './pdf-password-dialog'
-import { registerUpdateIpc, updateWindowContents } from './update-window'
+import { holdUpdateWindow, registerUpdateIpc, updateWindowContents } from './update-window'
 import {
   configureMarkdownRuntime,
   exportMarkdownPdfHeadless,
@@ -6375,6 +6375,11 @@ function registerHomeIpc(): void {
     }
   })
 
+  // the update card waits while the first-run guide is on screen
+  guardedIpc.handle(HOME_CHANNELS.setOnboardingOnScreen, (_event, onScreen: unknown): void => {
+    holdUpdateWindow(onScreen === true)
+  })
+
   guardedIpc.handle(HOME_CHANNELS.getTheme, (): UiTheme => currentTheme())
   // editor tabs ask via the app-wide channel (symmetric with app:get-language)
   ipcMain.handle('app:get-theme', (): UiTheme => currentTheme())
@@ -8592,6 +8597,16 @@ app.whenReady().then(async () => {
     currentUpdateChannel(),
     autoUpdateCheckEnabled,
     installOnQuit.request,
+    {
+      read: () => {
+        const saved = readAppSettings(APP_SETTINGS_PATH()).dismissedUpdate as
+          { version?: unknown; at?: unknown } | undefined
+        return typeof saved?.version === 'string' && typeof saved.at === 'number'
+          ? { version: saved.version, at: saved.at }
+          : null
+      },
+      write: (dismissedUpdate) => writeAppSettings(APP_SETTINGS_PATH(), { dismissedUpdate }),
+    },
   )
   persistUniWorkApiOriginFromEnv(APP_SETTINGS_PATH())
   // UniWork account: register the active channel's sign-in scheme, restore the

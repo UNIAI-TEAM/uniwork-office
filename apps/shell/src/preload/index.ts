@@ -946,6 +946,9 @@ const homeApi: HomeApi = {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.setOnboardingSeen)
     return result === true
   },
+  async setOnboardingOnScreen(onScreen) {
+    await ipcRenderer.invoke(HOME_CHANNELS.setOnboardingOnScreen, onScreen === true)
+  },
   async getTheme() {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getTheme)
     return result === 'dark' || result === 'light' ? result : 'system'

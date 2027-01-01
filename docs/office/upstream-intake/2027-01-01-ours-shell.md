@@ -20,3 +20,7 @@ One line per file: what the port does to it, and what was kept (ours, theirs, or
 - `apps/shell/src/renderer/src/TabBar.tsx` (S21): ours kept; only the tab's icon now goes through `tabIcon`, which shows the TXT/JSON badge. The UniWork status marker over the icon is unchanged. `FileBadge.tsx` (ours) gains the `json` entry.
 - `apps/shell/src/main/tab-manager.ts` (S25): our `untitled()` now numbers the later new documents of a kind, as upstream's. Nothing else changed by this row.
 - `packages/ui/src/Markdown.tsx`, `markdown.css` (S18): both merged. Only upstream's direction attributes and `tableDir` went in; our math budget, inline tokens, `lead` and link handling are unchanged (`lead`'s own paragraph also takes `dir="auto"`).
+- `apps/shell/src/main/update-window.ts` (S15): both merged. Upstream's centred card and `holdUpdateWindow` went into ours; `registerUpdateIpc` on the sender-guarded ipc and `updateWindowContents` are kept.
+- `apps/shell/src/main/updater.ts` (S15): both merged. The seven-day snooze is kept through `dismissedStore`, our fourth argument `installWhenClosed` stays before it, and our macOS release notifier records and honours the same snooze.
+- `apps/shell/src/renderer/src/AppFrame.tsx`, `preload/index.ts`, `shared/home-api.ts`, `main/index.ts` (S15): ours, plus upstream's `setOnboardingOnScreen` signal. Its star prompt stays out.
+
