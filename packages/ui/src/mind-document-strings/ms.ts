@@ -50,4 +50,8 @@ export const ms = {
   waitingYou: 'Mind sedang menunggu kelulusan anda.',
   otherTurn: 'Mind masih menjawab permintaan lain pada fail ini.',
   stopOther: 'Hentikan',
+  attach: 'Lampirkan fail',
+  skillsTooLong: 'Kemahiran yang dilampirkan terlalu panjang. Buang satu dan hantar semula.',
+  skillMissing: 'Kemahiran {names} tidak lagi dipasang.',
+  skillUnreadable: 'Kemahiran yang dilampirkan tidak dapat dibaca. Cuba lagi.',
 } satisfies Record<keyof typeof zh, string>

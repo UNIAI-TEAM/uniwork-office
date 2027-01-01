@@ -15,8 +15,24 @@
  * left, a closed panel, nothing more to find. Asking anything, the same key included, puts another
  * in its place. What was awaited for a start comes back with its id, and an id that has ended
  * changes nothing.
+ *
+ * What a question goes with is fixed in two steps. The names of its skills and what stood in the box
+ * are taken as it is sent or queued (`MindAttached`). The skills' texts are fixed to its key at the
+ * first try to start, and kept here for as long as the message is: a try nobody answered may have
+ * opened its turn, so the same key goes out with the same texts, also in a later start. A question
+ * that was never tried has none, and is read afresh.
  */
 import { useCallback, useRef, useState } from 'react'
+import type { MindSkill } from '@genoffice/agent-core'
+import type { MindAttached } from './queue'
+
+/** a message's skills as they were read for one request key */
+export interface MindSkillTexts {
+  readonly requestKey: string
+  readonly found: MindSkill[]
+  /** chosen, and not installed any more */
+  readonly missing: string[]
+}
 
 export interface MindStart {
   /** each send is another start, also with the same key */
@@ -37,6 +53,10 @@ export interface MindStartOwner {
   update(id: number, next: Partial<Pick<MindStart, 'state' | 'other'>>): void
   /** end it; `id` ends only that start, and false says it had ended already */
   end(id?: number): boolean
+  /** the texts this message was tried with under this key */
+  textsOf(message: MindAttached, requestKey: string): MindSkillTexts | undefined
+  /** the message is tried with these texts now */
+  fixTexts(message: MindAttached, texts: MindSkillTexts): void
 }
 
 export function useMindStart(): MindStartOwner {
@@ -44,6 +64,7 @@ export function useMindStart(): MindStartOwner {
   /** ahead of the render, so that an answer never finds a start that has just ended */
   const current = useRef<MindStart | null>(null)
   const ids = useRef(0)
+  const [texts] = useState(() => new WeakMap<MindAttached, MindSkillTexts>())
 
   const put = useCallback((next: MindStart | null) => {
     current.current = next
@@ -68,5 +89,17 @@ export function useMindStart(): MindStartOwner {
     [put],
   )
 
-  return { start, asked, update, end }
+  const textsOf = useCallback<MindStartOwner['textsOf']>(
+    (message, requestKey) => {
+      const fixed = texts.get(message)
+      return fixed?.requestKey === requestKey ? fixed : undefined
+    },
+    [texts],
+  )
+  const fixTexts = useCallback<MindStartOwner['fixTexts']>(
+    (message, next) => void texts.set(message, next),
+    [texts],
+  )
+
+  return { start, asked, update, end, textsOf, fixTexts }
 }

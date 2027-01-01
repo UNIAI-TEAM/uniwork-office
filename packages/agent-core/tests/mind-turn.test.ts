@@ -67,7 +67,7 @@ function harness(server: FakeMindServer, run?: Run, events: MindTurnEvents<numbe
     locale: () => 'vi',
     newKey: () => `key-${++key}`,
   })
-  return { turn, spies, log, ran: e.ran }
+  return { turn, spies, log, ran: e.ran, port: e.port }
 }
 
 const answered = (text: string) => [{ frames: [runFrame(1), delta(2, text), done(3, text)] }]
@@ -866,6 +866,102 @@ describe('mind turn', () => {
 
     expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ cancelled: true }))
     expect(h.spies.onError).not.toHaveBeenCalled()
+  })
+
+  it('prepares a question before its context is read, and sends the skills given', async () => {
+    const server = new FakeMindServer(answered('ok'))
+    const h = harness(server)
+    const order: string[] = []
+    const skill = h.port.skill
+    skill.buildContext = () => {
+      order.push('context')
+      return 'OUTLINE'
+    }
+    await h.turn.send('hello', {
+      requestKey: 'key-1',
+      prepare: async (key) => {
+        order.push(`prepare ${key}`)
+        return {
+          skills: [{ name: 'mau-cong-van', text: 'Viết theo mẫu' }],
+          commit: () => void order.push('commit'),
+          asked: () => void order.push(`asked, ${server.starts.length} sent`),
+        }
+      },
+    })
+
+    expect(order).toEqual(['prepare key-1', 'commit', 'context', 'asked, 0 sent'])
+    expect(server.starts[0]!.skills).toEqual([{ name: 'mau-cong-van', text: 'Viết theo mẫu' }])
+    expect(server.starts[0]!.request_key).toBe('key-1')
+  })
+
+  it.each([
+    ['stopped', (turn: MindTurn<number>) => void turn.stop()],
+    ['let go of the chat', (turn: MindTurn<number>) => turn.release()],
+  ])('asks nothing when %s while the question is being prepared', async (_, leave) => {
+    const server = new FakeMindServer(answered('ok'))
+    const h = harness(server)
+    let ready = (): void => {}
+    const commit = vi.fn()
+    const run = h.turn.send('hello', {
+      prepare: () => new Promise((resolve) => (ready = () => resolve({ commit }))),
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    leave(h.turn)
+    ready()
+    await run
+
+    expect(commit).not.toHaveBeenCalled()
+    expect(server.starts).toEqual([])
+    expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ cancelled: true }))
+  })
+
+  it('says a question is asked only once the turn left behind is stopped', async () => {
+    const server = new FakeMindServer([edit()])
+    server.lose.results = 100
+    const h = harness(server)
+    await askUntilGivenUp(h.turn, 'Đổi tên', 'q1')
+    const asked = vi.fn()
+    const again = async () => {
+      const run = h.turn.send('Câu khác', { requestKey: 'q2', prepare: () => ({ asked }) })
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      await run
+    }
+
+    server.lose.stop = 100
+    await again()
+    expect(asked).not.toHaveBeenCalled()
+
+    // stopped by the person while the old turn's stop is on its way
+    server.lose.stop = 0
+    let release = () => {}
+    server.holdStop = new Promise<void>((resolve) => (release = resolve))
+    const stops = server.stops.length
+    const run = again()
+    await vi.waitUntil(() => server.stops.length > stops)
+    const heard = h.turn.stop()
+    release()
+    await run
+    await heard
+    expect(asked).not.toHaveBeenCalled()
+    expect(server.starts.map((s) => s.request_key)).toEqual(['q1'])
+
+    server.holdStop = undefined
+    server.segments[0] = answered('Được')
+    server.lose.start = 2
+    await again()
+    // one start, however many tries it takes
+    expect(asked).toHaveBeenCalledOnce()
+    expect(server.starts.map((s) => s.request_key)).toEqual(['q1', 'q2', 'q2', 'q2'])
+  })
+
+  it('answers a stop at once while the question is still being read', async () => {
+    const server = new FakeMindServer()
+    const h = harness(server)
+    void h.turn.send('hello', { prepare: () => new Promise<void>(() => {}) })
+    await vi.advanceTimersByTimeAsync(0)
+
+    await expect(h.turn.stop()).resolves.toBe(true)
+    expect(h.turn.running).toBe(false)
   })
 
   it('tells the panel why the server refused', async () => {

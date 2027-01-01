@@ -7,10 +7,20 @@ import { useEffect, useRef, useState } from 'react'
 import { useChatRunQueue, type ChatRunQueue } from '../chat-run-queue'
 import { askUniEnding } from '../ask-uni/queue'
 import type { AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
+import type { MindBoxContents } from './types'
+
+/** what goes with one message besides its words, taken when it was typed */
+export interface MindAttached {
+  /** the chosen skills by name; their texts are read as the message goes */
+  skills: readonly string[]
+  box: MindBoxContents | null
+}
 
 /** one queued message's own request key, so that it is asked once */
 export interface MindQueued {
   requestKey: string
+  /** absent for words carried from a panel that is gone */
+  attached?: MindAttached
 }
 
 /** the words waiting for one chat, as the host carries them to that chat's next panel */
@@ -32,7 +42,7 @@ export interface MindQueueOptions {
   initial?: MindCarriedQueue | undefined
   ready: boolean
   onChange?: ((queue: MindCarriedQueue) => void) | undefined
-  submit(question: string, requestKey: string): void
+  submit(question: string, message: MindQueued): void
 }
 
 export function useMindQueue(options: MindQueueOptions): {
@@ -60,7 +70,7 @@ export function useMindQueue(options: MindQueueOptions): {
     },
     submit: (text, meta) => {
       if (blocked) return false
-      options.submit(text, meta.requestKey)
+      options.submit(text, meta)
       return true
     },
   })

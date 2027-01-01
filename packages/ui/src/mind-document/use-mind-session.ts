@@ -4,7 +4,7 @@
  * collapsed dock loses nothing.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { MindRouteError, type MindEditorPort } from '@genoffice/agent-core'
+import { MindRouteError, type MindEditorPort, type MindSendOptions } from '@genoffice/agent-core'
 import type {
   AskUniActionsState,
   AskUniMessage,
@@ -15,9 +15,21 @@ import type { Lang } from '@genoffice/i18n'
 import type { AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
 import type { ChatRunQueue } from '../chat-run-queue'
 import { mindText } from '../strings-mind-document'
+import {
+  useSkillAttachments,
+  type SkillAttachmentApi,
+  type SkillAttachments,
+} from '../skill-attachments'
 import { useMindStart } from './mind-start'
-import { useMindQueue, type MindCarriedQueue, type MindQueued } from './queue'
-import type { MindConversation, MindDocumentHost, MindDocumentView } from './types'
+import { useMindQueue, type MindAttached, type MindCarriedQueue, type MindQueued } from './queue'
+import type {
+  MindBoxContents,
+  MindBoxPort,
+  MindConversation,
+  MindDocumentHost,
+  MindDocumentView,
+} from './types'
+import { SKILL_FAILURES, prepareQuestion } from './attached'
 import { useMindStream, type MindCardWaiting, type MindWork } from './use-mind-stream'
 
 /** `update`: this server cannot run the document Mind */
@@ -30,6 +42,10 @@ export interface MindSessionOptions<S> {
   lang: Lang
   /** the model and effort chosen in the host's picker, read as each question is asked */
   model?: (() => { model: string; effort: string }) | undefined
+  /** the installed skills, where the host has them; the panel offers them under "+" */
+  skills?: SkillAttachmentApi | undefined
+  /** what the editor's box holds beside the words */
+  box?: MindBoxPort | undefined
   /** words queued for a chat in a panel that is gone */
   initialQueue?: MindCarriedQueue | undefined
   onQueueChange?: ((queue: MindCarriedQueue) => void) | undefined
@@ -50,6 +66,13 @@ const codeOf = (err: unknown): string | null => (err instanceof MindRouteError ?
 interface Older {
   cursor?: string | undefined
   messages: AskUniMessage[]
+}
+
+/** what waits in the box of one chat for its next message */
+interface Draft {
+  words: string
+  skills: readonly string[]
+  box: MindBoxContents | null
 }
 
 interface NewestRead {
@@ -95,7 +118,16 @@ export interface MindSession {
   otherTurn: string | null
   /** stop that turn, which only the person asks for */
   stopOther(): void
-  ask(question: string): void
+  /** `skills`: ask a stored question again with the skills it names, not with what the box holds */
+  ask(question: string, skills?: readonly string[]): void
+  /** add to the queue, with what the box holds now */
+  enqueue(question: string): void
+  /** the skills chosen for the next message */
+  skills: SkillAttachments
+  /** skills chosen for the last question that are not installed any more */
+  missingSkills: readonly string[]
+  /** why the last question was not asked, its words and box given back */
+  attachFailure: 'skillsTooLong' | 'skillUnreadable' | null
   loadMessages(conversationId: string): Promise<AskUniMessagesResult | AskUniMessage[]>
   loadOlder(): Promise<void>
   newChat(): void
@@ -114,7 +146,25 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     lang,
     model: options.model,
   })
-  const { start, asked: startAsked, update: updateStart, end: endStart } = useMindStart()
+  const {
+    start,
+    asked: startAsked,
+    update: updateStart,
+    end: endStart,
+    textsOf,
+    fixTexts,
+  } = useMindStart()
+  const skills = useSkillAttachments({
+    api: () => options.skills,
+    enabled: options.skills !== undefined,
+    canSend: () => true,
+  })
+  const [missingSkills, setMissingSkills] = useState<readonly string[]>([])
+  const [attachFailure, setAttachFailure] = useState<MindSession['attachFailure']>(null)
+  /** the typed question being prepared, to give back if it cannot go */
+  const recover = useRef<{ key: string; question: string; attached: MindAttached } | null>(null)
+  const skillApi = useRef(options.skills)
+  skillApi.current = options.skills
   const [opening, setOpening] = useState<MindPhase>(host ? 'loading' : 'update')
   const [title, setTitle] = useState('')
   const [noWebSearch, setNoWebSearch] = useState(false)
@@ -128,8 +178,14 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const [value, setValue] = useState('')
   /** a chat picked or brought back is not here yet */
   const [switching, setSwitching] = useState(false)
-  /** the words typed for each chat left, by conversation */
-  const drafts = useRef(new Map<string, string>())
+  /**
+   * The words typed and what stood in the box for each chat left, by conversation; '' is the new
+   * chat nothing was sent in, which is a chat as any other. What stands in the box now belongs to
+   * the chat on screen.
+   */
+  const drafts = useRef(new Map<string, Draft>())
+  /** a first chat was shown: until then what stands in the box is for the one that comes */
+  const adopted = useRef(false)
   const valueRef = useRef(value)
   valueRef.current = value
   /** counts the chats this panel has turned to: what was asked for an earlier one is void */
@@ -148,6 +204,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   mindRef.current = mind
   const olderRef = useRef(older)
   olderRef.current = older
+  const boxRef = useRef(options.box)
+  boxRef.current = options.box
   /** holds the queue before a turn is stopped for a switch, so nothing goes out in between */
   const holdQueue = useRef(() => {})
   /** the view just read, so that opening does not read it twice */
@@ -255,6 +313,32 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     [],
   )
 
+  /** what goes with the message being typed, taken out of the box */
+  const takeAttached = useCallback((): MindAttached => {
+    const names = skills.enabled ? [...skills.selected] : []
+    skills.clear()
+    return { skills: names, box: boxRef.current?.take() ?? null }
+  }, [skills])
+
+  /**
+   * Reads a message's skills and puts its contents in place as it goes out. `typed`: the words of
+   * one sent from the box, which takes them back when it cannot go
+   */
+  const preparing = useCallback(
+    (attached: MindAttached, typed?: string): MindSendOptions['prepare'] => {
+      if (!attached.box && attached.skills.length === 0) return undefined
+      const read = prepareQuestion(attached, () => skillApi.current, setMissingSkills, {
+        textsOf,
+        fixTexts,
+      })
+      return (key) => {
+        recover.current = typed === undefined ? null : { key, question: typed, attached }
+        return read!(key)
+      }
+    },
+    [textsOf, fixTexts],
+  )
+
   /** every question goes out through here: `go` asks it, `queued` when the queue sent it */
   const send = useCallback(
     (
@@ -278,12 +362,31 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     return switches.current
   }, [endStart])
 
-  /** show the words typed for the chat about to be shown, keeping those of the one left */
+  /** keep what was typed and chosen for the chat being left, and show that of `to` */
+  const showDraft = useCallback(
+    (from: string | null, to: Draft | undefined) => {
+      drafts.current.set(from ?? '', {
+        words: valueRef.current,
+        skills: skills.selected,
+        box: boxRef.current?.take() ?? null,
+      })
+      setValue(to?.words ?? '')
+      skills.clear()
+      to?.skills.forEach(skills.toggle)
+      to?.box?.restore()
+      // what was said about the last question is said in its own chat
+      setMissingSkills([])
+      setAttachFailure(null)
+    },
+    [skills],
+  )
+  const swapRef = useRef(showDraft)
+  swapRef.current = showDraft
   const swapDraft = useCallback((to: string | null) => {
+    const first = !adopted.current
+    adopted.current = true
     const from = mindRef.current.conversationId
-    if (from === to) return
-    drafts.current.set(from ?? '', valueRef.current)
-    setValue(drafts.current.get(to ?? '') ?? '')
+    if (!first && from !== to) swapRef.current(from, drafts.current.get(to ?? ''))
   }, [])
 
   useEffect(() => {
@@ -406,8 +509,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
 
   const newChat = useCallback(() => {
     const at = turnAway()
-    drafts.current.set(mindRef.current.conversationId ?? '', valueRef.current)
-    setValue('')
+    swapRef.current(mindRef.current.conversationId, undefined)
     holdQueue.current()
     mind.stream.reset()
     release()
@@ -495,7 +597,11 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     initial: options.initialQueue,
     ready: phase === 'ready',
     onChange: options.onQueueChange,
-    submit: (question, key) => send(() => mind.ask(question, key), true),
+    submit: (question, { requestKey, attached }) => {
+      setMissingSkills([])
+      setAttachFailure(null)
+      send(() => mind.ask(question, requestKey, attached && preparing(attached)), true)
+    },
   })
   holdQueue.current = queue.hold
 
@@ -524,6 +630,35 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     }),
     [mind.stream, askAgain, endStart],
   )
+
+  // a question that could not be prepared was never asked, and no turn of it stays on screen. A
+  // queued one is back in the queue already; a typed one goes back into the box, or first in line
+  // when the box holds the next message by now
+  const failed = SKILL_FAILURES[mind.code ?? ''] ?? null
+  useEffect(() => {
+    if (!failed) return
+    const key = mindRef.current.lastKey()
+    setAttachFailure(failed)
+    endStart()
+    mindRef.current.dismiss()
+    const last = recover.current
+    recover.current = null
+    if (!last || last.key !== key) return
+    const { question, attached } = last
+    const taken =
+      valueRef.current !== '' ||
+      skills.selected.length > 0 ||
+      queueRef.current.queued.length > 0 ||
+      boxRef.current?.empty() === false
+    if (taken) {
+      queueRef.current.holdFirst(question, { requestKey: last.key, attached })
+      return
+    }
+    setValue(question)
+    attached.box?.restore()
+    attached.skills.forEach(skills.toggle)
+    // once for each failure
+  }, [failed])
 
   // what becomes of a start nobody answered, or one a busy chat refused: each state is acted on
   // here, in the render that shows the queue and the place as they are with it
@@ -608,9 +743,22 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     locked,
     otherTurn: start?.other ?? null,
     stopOther,
-    ask: (question) => {
-      if (!locked) send(() => mind.ask(question, crypto.randomUUID()), false)
+    ask: (question, names) => {
+      if (locked) return
+      const attached = names ? { skills: names, box: null } : takeAttached()
+      const typed = names ? undefined : question
+      setMissingSkills([])
+      setAttachFailure(null)
+      send(() => mind.ask(question, crypto.randomUUID(), preparing(attached, typed)), false)
     },
+    enqueue: (question) => {
+      setMissingSkills([])
+      setAttachFailure(null)
+      queue.enqueue(question, { requestKey: crypto.randomUUID(), attached: takeAttached() })
+    },
+    skills,
+    missingSkills,
+    attachFailure,
     loadMessages,
     loadOlder,
     newChat,
