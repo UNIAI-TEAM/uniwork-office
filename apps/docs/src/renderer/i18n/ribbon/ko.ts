@@ -49,6 +49,7 @@ export const ko = {
   ribbonImageLoadFail: '이미지 로드 실패',
   ribbonImageProcessFail: '이미지 처리 실패',
   ribbonCutoutTolerance: '허용치',
+  ribbonCutoutAlmostAll: '이미지가 거의 모두 제거됩니다. 허용치를 낮춰 보세요.',
   ribbonCutoutHint:
     '이미지 가장자리에서 배경색을 자동으로 샘플링합니다. 허용치가 클수록 비슷한 색이 더 많이 제거됩니다. 현재 미리 보기에서 약 {pct}%의 픽셀이 제거되었습니다.',
   // Common
