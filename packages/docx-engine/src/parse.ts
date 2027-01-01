@@ -4066,6 +4066,7 @@ function extractTextboxes(
         if (Number.isFinite(y)) box.offsetYEmu = Math.round(ctm.ty + y * ctm.sy)
         // grouped shapes place absolutely at their mapped offset like Word
         box.floating = true
+        box.grouped = true
         if (inlineExtentPx > 0) box.inlineExtentPx = inlineExtentPx
         if (inlineExtentWidthPx > 0) box.inlineExtentWidthPx = inlineExtentWidthPx
       }
@@ -4112,6 +4113,7 @@ function extractTextboxes(
         if (Number.isFinite(x)) box.offsetXEmu = Math.round(ctm.tx + x * ctm.sx) + groupShiftEmu
         if (Number.isFinite(y)) box.offsetYEmu = Math.round(ctm.ty + y * ctm.sy)
         box.floating = true
+        box.grouped = true
         if (inlineExtentPx > 0) box.inlineExtentPx = inlineExtentPx
         if (inlineExtentWidthPx > 0) box.inlineExtentWidthPx = inlineExtentWidthPx
       }

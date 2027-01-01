@@ -223,7 +223,13 @@ export {
 } from './math'
 export { extractEquationNativeStream, isMathTypeProgId, mtefToOmml, oleBytesToOmml } from './mtef'
 export { turnedBoxOf } from './picture-turn'
-export { patchHfPicturesXml, patchRunPictureXml, type RunPictureGeometry } from './run-picture'
+export {
+  patchHfPicturesXml,
+  patchRunPictureXml,
+  runPictureAltOf,
+  setRunPictureAlt,
+  type RunPictureGeometry,
+} from './run-picture'
 export {
   pictureHyperlinkOf,
   pictureHyperlinkToken,

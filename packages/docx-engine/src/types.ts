@@ -1392,19 +1392,6 @@ export interface NoteParaFormat {
   keepLines?: true
 }
 
-/** Paragraph properties of one note paragraph, resolved through its style chain (display only) */
-export interface NoteParaFormat {
-  /** the visual side: w:jc left / right of a w:bidi paragraph arrive swapped */
-  align?: ParaAlign
-  indentLeftTwips?: number
-  indentRightTwips?: number
-  /** negative = hanging */
-  indentFirstLineTwips?: number
-  /** widow/orphan control turned off: a single line may stay on or move to a page */
-  widowControl?: false
-  keepLines?: true
-}
-
 /** One footnote or endnote (display/edit model; separators are preserved separately). */
 export interface NoteInfo {
   /** original w:id, unique within its part */
@@ -2638,6 +2625,8 @@ export interface TextboxDisplay {
   /** a:xfrm flipH/flipV (connector direction) */
   flipH?: boolean
   flipV?: boolean
+  /** a child of a wpg group: the group's one anchor places it together with its siblings */
+  grouped?: boolean
 }
 
 /** Final body content decided by the editor at save time. */
