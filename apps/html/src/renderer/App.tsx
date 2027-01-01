@@ -199,12 +199,15 @@ export default function App() {
   const [aiPreset, setAiPreset] = useState<AiPreset | null>(null)
   const [editQueue, setEditQueue] = useState<EditQueueItem[]>([])
   const [askMode, setAskMode] = useState<AskMode | null>(null)
+  /** a request typed and not sent, given back to the next Ask AI box */
+  const askDraftRef = useRef('')
   // another account signed in over this tab: the panel starts over, and what this window holds
   // for the first one goes with it
   const accountCut = useAccountCut(() => {
     setEditQueue([])
     setAiPreset(null)
     setAskMode(null)
+    askDraftRef.current = ''
   })
   const [selectedSid, setSelectedSid] = useState<number | null>(null)
   const [selectedState, setSelectedState] = useState<NodeState>('static')
@@ -2396,14 +2399,17 @@ export default function App() {
           mode={askMode}
           initialText={
             askMode.kind === 'edit'
-              ? editQueue.find((q) => q.qid === askMode.qid)?.instruction
-              : undefined
+              ? (editQueue.find((q) => q.qid === askMode.qid)?.instruction ?? '')
+              : askDraftRef.current
           }
+          onDraft={(draft) => {
+            askDraftRef.current = draft
+          }}
           getAnchorRect={getAskAnchorRect}
           onSubmit={(instruction) =>
             askMode.kind === 'edit' ? queueUpdate(askMode.qid, instruction) : queueAdd(instruction)
           }
-          onCancel={() => setAskMode(null)}
+          onClose={() => setAskMode(null)}
           onSendNow={askSendNow}
           onRemove={() => askMode.kind === 'edit' && queueRemove(askMode.qid)}
           queueFull={editQueue.length >= EDIT_QUEUE_MAX}

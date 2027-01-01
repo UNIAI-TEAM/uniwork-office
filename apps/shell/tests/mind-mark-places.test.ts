@@ -17,6 +17,7 @@ describe('the places that draw the AI mark', () => {
     'apps/pdf/src/renderer/ai/AiPanel.tsx',
     'apps/markdown/src/renderer/ai/AiPanel.tsx',
     'apps/html/src/renderer/ai/AiPanel.tsx',
+    'apps/markdown/src/renderer/components/AiAskPopover.tsx',
     'apps/sheets/src/renderer/ai/AiSelectionAsk.tsx',
     'apps/slides/src/renderer/components/AiAskPopover.tsx',
     'apps/pdf/src/renderer/App.tsx',

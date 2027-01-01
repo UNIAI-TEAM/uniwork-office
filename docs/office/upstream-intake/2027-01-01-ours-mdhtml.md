@@ -192,3 +192,28 @@ what was kept (ours, theirs, or both merged).
 
 - `tools/rebrand/brand-allowlist.json`: `shared/image-host-rules.ts` joins the
   existing entry for the image host's provider id `github`.
+
+## "Ask AI" box at the selection (M09 on the shared box, S38)
+
+Merged `feature/UNI-3066-snap-shell-port` at `e994d78c4` for `AiAskBox`.
+
+- `apps/markdown/src/renderer/components/AiAskPopover.tsx` (ours, a wrapper of
+  our `SelectionAskPopover`): **merged**. It now draws the button and holds the
+  open state itself, as upstream's does, and the box is the shared `AiAskBox`.
+  Ours kept: Mind's mark on the button, our chips (`chipKeysFor`, the image chip
+  only while generation is offered), the excerpt and close button, the highlight
+  released on close and unmount, switching the chip off queues what was typed.
+  New from upstream: the menu with icons and short names, the unsent note kept
+  as a draft, right-to-left placement.
+- `apps/html/src/renderer/components/AiAskPopover.tsx` (ours): **merged** onto
+  `AiAskBox`. Ours kept: quick actions fill the field, Enter queues and sends
+  when the queue is full, a press outside or in the preview queues what was
+  typed, our delete label. New: the draft, menu icons, start-edge placement.
+- `apps/html/src/renderer/App.tsx`: the draft is held here and dropped on an
+  account cut (ours).
+- `packages/ui/src/AiAskBox.tsx`: **ours** gains `queue.enterSendsWhenFull`.
+- `SelectionAskPopover.tsx` stays: Docs still draws it.
+- Tests of ours changed: `mind-box.test.tsx` (the HTML popover no longer draws
+  the frame itself), `mind-mark-places.test.ts` (the Markdown wrapper draws the
+  mark). Upstream's `ai-ask-popover.test.ts` and `ai-ask-trigger-toggle.test.ts`
+  are rewritten where our behaviour differs (fill, Enter queues, outside press).
