@@ -1743,6 +1743,8 @@ export function App({
   const [aiSettings, setAiSettingsState] = useState<AiSettings | null>(null)
   const aiSettingsRef = useRef<AiSettings | null>(null)
   aiSettingsRef.current = aiSettings
+  /// until the first read answers, a question that is to run waits
+  const [aiSettingsReading, setAiSettingsReading] = useState(true)
 
   /** UniWork cloud sign-in state for the cloud-tools gate (signed in to UniWork + plan includes cloud AI) */
   const { loggedInRef: gskLoggedInRef, refresh: refreshGskStatus } = useCloudSignedIn(() =>
@@ -2443,6 +2445,7 @@ export function App({
       go: (images) => void loop.run(prepared?.instruction ?? instruction, images),
       drop: () => {
         setAiBusy(false)
+        setAiRunScope(undefined)
         const given = permit()
         if (given === 'same') return
         // the organization or the file changed since Send: no run, and the words go back
@@ -2519,6 +2522,8 @@ export function App({
 
   function handleNewChat(): void {
     chatGenerationRef.current++
+    // a question that still waits was for the conversation being left
+    setAiPreset(null)
     // a run of the older conversation still loading holds nothing of this one
     runStartingRef.current = false
     settleClarify({ answers: '', cancelled: true })
@@ -2784,7 +2789,12 @@ export function App({
   }
 
   useEffect(() => {
-    const loadSettings = () => void window.desktopApi.getAiSettings().then(setAiSettingsState)
+    // unread after a failed one too: a question then stays in the box (handleSend)
+    const loadSettings = () =>
+      void window.desktopApi
+        .getAiSettings()
+        .then(setAiSettingsState, () => {})
+        .finally(() => setAiSettingsReading(false))
     loadSettings()
     return window.desktopApi.onAiSettingsChanged?.(loadSettings)
   }, [])
@@ -7123,6 +7133,7 @@ export function App({
           : {})}
         prompt={prompt}
         aiPreset={aiPreset}
+        aiSettingsReading={aiSettingsReading}
         handed={aiHanded}
         sendGate={uniworkSendGate}
         handedDocument={{ instance: workbookFile?.sessionId, path: workbookFile?.path }}

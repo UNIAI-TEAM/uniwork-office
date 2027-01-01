@@ -314,6 +314,8 @@ interface ExcelShellProps {
   /** Send the composer text, or the given instruction when provided (Retry also
    *  resends that message's original attachments and passes the failed bubble's
    *  chat index so the send replaces it in place) */
+  /** the AI settings are not read yet: a question that is to run waits for them */
+  readonly aiSettingsReading?: boolean
   readonly aiPreset?: {
     text: string
     nonce: number
@@ -628,6 +630,7 @@ export function ExcelShell({
   onClosePrint,
   onPromptChange,
   aiPreset = null,
+  aiSettingsReading = false,
   onSend: onSendRaw,
   onStop,
   onNewChat,
@@ -767,7 +770,8 @@ export function ExcelShell({
   useEffect(() => {
     if (isCopilotOpen) onAiPanelOpenRef.current?.()
   }, [isCopilotOpen])
-  // a question handed to the window: held while the notice does not know yet or a workbook opens
+  // a question handed to the window: held while the notice does not know yet, a workbook opens, or
+  // the AI settings a run needs are still read
   const ownLine = useRef(handedQuestions<NonNullable<ExcelShellProps['aiPreset']>>())
   const line = handed ?? ownLine
   // a file dialog, and its cancel, is a pause: the window still shows the same workbook
@@ -780,7 +784,7 @@ export function ExcelShell({
     question: aiPreset?.text ? aiPreset : null,
     store: line,
     notice,
-    ready: !openingWorkbook,
+    ready: !openingWorkbook && !(aiSettingsReading && aiPreset?.autoRun !== false),
     // the panel opens first and tells the gate where it stands
     delayMs: aiPreset?.autoRun === false ? 0 : 120,
     arrived: () => setIsCopilotOpen(true),
