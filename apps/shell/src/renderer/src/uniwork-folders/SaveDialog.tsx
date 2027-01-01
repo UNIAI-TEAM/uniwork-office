@@ -34,6 +34,7 @@ import { announce } from '../uniwork-live'
 import { currentWorkbenchBucket, isWorkbenchBucketCleared } from '../workbench-bucket'
 import { FirstSaveShare } from './FirstSaveShare'
 import { FolderNameDialog } from './FolderNameDialog'
+import { Spinner } from './Spinner'
 import { UniworkFolderPicker, type PickedFolder } from './UniworkFolderPicker'
 import { FolderGlyph, MyFolderGlyph } from './UniworkFolderTree'
 import {
@@ -190,24 +191,6 @@ export function resetFirstSavesForTests(): void {
   watching.clear()
   setUnshown([])
   setShareNotice(null)
-}
-
-function Spinner() {
-  return (
-    <svg className="uw-spinner" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <circle
-        cx="8"
-        cy="8"
-        r="6"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        fill="none"
-        strokeDasharray="26"
-        strokeDashoffset="18"
-        strokeLinecap="round"
-      />
-    </svg>
-  )
 }
 
 /** the file name split into the editable name and its fixed extension (".docx") */

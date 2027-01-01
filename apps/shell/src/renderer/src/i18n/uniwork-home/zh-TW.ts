@@ -150,6 +150,7 @@ export const zhTW = {
   uhSourceSave: '儲存到資料夾',
   uhSourceSaveDescription: '在「文件」中建立 {name} 的副本。原始檔案保留在原處。',
   uhSourceSaved: '已將副本儲存到「文件」。',
+  uhSourcePickerLabel: '選擇資料夾',
   uhSourceSaveFailed: '無法將檔案儲存到資料夾。請再試一次。',
   uhSourceNotSaveable: '此檔案無法複製到「文件」。',
   uhSourceOpen: '開啟（僅供檢視）',

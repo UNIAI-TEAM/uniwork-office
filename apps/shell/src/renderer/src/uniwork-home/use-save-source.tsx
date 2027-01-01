@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { UniworkSourceFile } from '../../../shared/home-api'
 import { useI18n, type StringKey } from '../locale'
 import { UNIWORK_ERROR_KEYS } from '../uniwork-docs-model'
+import { FOLDER_MAX_DEPTH } from '../uniwork-folders/uniwork-folders-model'
 import { UniworkFolderPicker } from '../uniwork-folders/UniworkFolderPicker'
 import { canSaveSource, loadFolderTree, saveSource } from '../uniwork-library-api'
 
@@ -15,41 +16,57 @@ export interface SaveSourceHandle {
 /** the sentence of a refused save; a bare failure says it failed, as the web's save_source.failed */
 function refusalKeyOf(error: string): StringKey {
   if (error === 'source_not_saveable') return 'uhSourceNotSaveable'
+  if (error === 'document_shelved') return 'shrShelvedBlocked'
   if (error === 'server_error') return 'uhSourceSaveFailed'
   return (UNIWORK_ERROR_KEYS as Partial<Record<string, StringKey>>)[error] ?? 'uhSourceSaveFailed'
 }
 
 /**
  * UNI-3045: "Lưu vào thư mục" of a source row, as the web's: pick a folder of the workspace on
- * screen, a copy lands there, the lists are read again. One save of a file at a time, and one key
- * per file and folder until it is done, so a press tried again copies once. A save that ends after
- * another workspace came on screen says nothing there.
+ * screen, a copy lands there, the lists are read again. The dialog stays while it saves and shows
+ * a refusal in place. One save of a file at a time, and one key per file and folder until it is
+ * done, so a press tried again copies once. The dialog belongs to the workspace, account and
+ * organization it was opened in: when one changes it closes, and a late answer says nothing.
  */
 export function useSaveSource({
   workspaceId,
+  ownerEpoch = 0,
   onSaved,
-  onRefused,
 }: {
   workspaceId: string
+  /** steps up when another account or organization takes over */
+  ownerEpoch?: number
   onSaved: (message: string) => void
-  onRefused: (message: string) => void
 }): SaveSourceHandle {
   const { t } = useI18n()
-  // the picker belongs to the workspace it was opened in: it never saves into another
-  const [picking, setPicking] = useState<{ source: UniworkSourceFile; workspaceId: string } | null>(
-    null,
-  )
+  const place = `${ownerEpoch}/${workspaceId}`
+  const [picking, setPicking] = useState<{ source: UniworkSourceFile; place: string } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [refusal, setRefusal] = useState<string | null>(null)
   const runningRef = useRef<Set<string>>(new Set())
   const keysRef = useRef<Map<string, string>>(new Map())
-  const workspaceRef = useRef(workspaceId)
-  useEffect(() => {
-    workspaceRef.current = workspaceId
+  /** where the pane is now; null once it is gone */
+  const placeRef = useRef<string | null>(place)
+  const close = () => {
     setPicking(null)
-  }, [workspaceId])
+    setSaving(false)
+    setRefusal(null)
+  }
+  useEffect(() => {
+    placeRef.current = place
+    setPicking(null)
+    setSaving(false)
+    setRefusal(null)
+    return () => {
+      placeRef.current = null
+    }
+  }, [place])
 
   const run = async (source: UniworkSourceFile, folderId: string | null) => {
     if (runningRef.current.has(source.id)) return
     runningRef.current.add(source.id)
+    setSaving(true)
+    setRefusal(null)
     const target = `${workspaceId}/${source.id}/${folderId ?? ''}`
     const idempotencyKey = keysRef.current.get(target) ?? crypto.randomUUID()
     keysRef.current.set(target, idempotencyKey)
@@ -61,19 +78,26 @@ export function useSaveSource({
         idempotencyKey,
       })
       if (result.ok) keysRef.current.delete(target)
-      if (workspaceRef.current !== workspaceId) return
-      if (result.ok) onSaved(t('uhSourceSaved'))
-      else onRefused(t(refusalKeyOf(result.error)))
+      if (placeRef.current !== place) return
+      setSaving(false)
+      if (result.ok) {
+        setPicking(null)
+        onSaved(t('uhSourceSaved'))
+      } else {
+        setRefusal(t(refusalKeyOf(result.error), { max: result.max ?? FOLDER_MAX_DEPTH }))
+      }
     } finally {
       runningRef.current.delete(source.id)
     }
   }
 
-  const shown = picking?.workspaceId === workspaceId ? picking.source : null
+  const shown = picking?.place === place ? picking.source : null
   return {
     open: canSaveSource()
       ? (source) => {
-          if (!runningRef.current.has(source.id)) setPicking({ source, workspaceId })
+          if (runningRef.current.has(source.id)) return
+          close()
+          setPicking({ source, place })
         }
       : undefined,
     dialog: shown ? (
@@ -85,11 +109,11 @@ export function useSaveSource({
         loadTree={loadFolderTree}
         initialFolderId={null}
         rootTitle={t('ufLocationRoot')}
-        onPick={({ folderId }) => {
-          setPicking(null)
-          void run(shown, folderId)
-        }}
-        onCancel={() => setPicking(null)}
+        treeLabel={t('uhSourcePickerLabel')}
+        busy={saving}
+        error={refusal}
+        onPick={({ folderId }) => void run(shown, folderId)}
+        onCancel={close}
       />
     ) : null,
   }

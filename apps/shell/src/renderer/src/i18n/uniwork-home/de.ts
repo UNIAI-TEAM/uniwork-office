@@ -156,6 +156,7 @@ export const de = {
   uhSourceSaveDescription:
     'Erstellt eine Kopie von {name} in Dokumente. Das Original bleibt, wo es ist.',
   uhSourceSaved: 'Kopie in Dokumente gespeichert.',
+  uhSourcePickerLabel: 'Ordner auswählen',
   uhSourceSaveFailed:
     'Die Datei konnte nicht im Ordner gespeichert werden. Versuchen Sie es erneut.',
   uhSourceNotSaveable: 'Diese Datei kann nicht in Dokumente kopiert werden.',

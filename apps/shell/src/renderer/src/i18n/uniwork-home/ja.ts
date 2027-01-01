@@ -154,6 +154,7 @@ export const ja = {
   uhSourceSaveDescription:
     'ドキュメントに {name} のコピーを作成します。元のファイルはそのまま残ります。',
   uhSourceSaved: 'ドキュメントにコピーを保存しました。',
+  uhSourcePickerLabel: 'フォルダーを選択',
   uhSourceSaveFailed: 'ファイルをフォルダに保存できませんでした。もう一度お試しください。',
   uhSourceNotSaveable: 'このファイルはドキュメントにコピーできません。',
   uhSourceOpen: '開く（閲覧のみ）',

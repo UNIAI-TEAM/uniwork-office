@@ -151,6 +151,7 @@ export const he = {
   uhSourceSave: 'שמירה בתיקייה',
   uhSourceSaveDescription: 'יוצר עותק של {name} במסמכים. הקובץ המקורי נשאר במקומו.',
   uhSourceSaved: 'עותק נשמר במסמכים.',
+  uhSourcePickerLabel: 'בחירת תיקייה',
   uhSourceSaveFailed: 'לא ניתן לשמור את הקובץ בתיקייה. נסו שוב.',
   uhSourceNotSaveable: 'לא ניתן להעתיק את הקובץ הזה למסמכים.',
   uhSourceOpen: 'פתיחה (לצפייה בלבד)',

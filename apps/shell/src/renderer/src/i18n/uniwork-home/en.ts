@@ -152,6 +152,7 @@ export const en = {
   uhSourceSave: 'Save to folder',
   uhSourceSaveDescription: 'Makes a copy of {name} in Documents. The original stays where it is.',
   uhSourceSaved: 'Saved a copy to Documents.',
+  uhSourcePickerLabel: 'Choose a folder',
   uhSourceSaveFailed: 'Could not save the file to the folder. Try again.',
   uhSourceNotSaveable: "This file can't be copied into Documents.",
   uhSourceOpen: 'Open (view only)',

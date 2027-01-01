@@ -156,6 +156,7 @@ export const hu = {
   uhSourceSaveDescription:
     'Másolatot készít a(z) {name} fájlról a Dokumentumokban. Az eredeti a helyén marad.',
   uhSourceSaved: 'A másolat a Dokumentumokba került.',
+  uhSourcePickerLabel: 'Mappa kiválasztása',
   uhSourceSaveFailed: 'A fájlt nem sikerült a mappába menteni. Próbálja újra.',
   uhSourceNotSaveable: 'Ez a fájl nem másolható a Dokumentumokba.',
   uhSourceOpen: 'Megnyitás megtekintésre',

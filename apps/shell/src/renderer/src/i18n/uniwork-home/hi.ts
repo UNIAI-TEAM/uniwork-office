@@ -155,6 +155,7 @@ export const hi = {
   uhSourceSave: 'फ़ोल्डर में सहेजें',
   uhSourceSaveDescription: 'दस्तावेज़ में {name} की एक प्रति बनाता है। मूल फ़ाइल अपनी जगह रहती है।',
   uhSourceSaved: 'दस्तावेज़ में एक प्रति सहेज ली गई।',
+  uhSourcePickerLabel: 'फ़ोल्डर चुनें',
   uhSourceSaveFailed: 'फ़ाइल फ़ोल्डर में सहेजी नहीं जा सकी। फिर से कोशिश करें।',
   uhSourceNotSaveable: 'इस फ़ाइल को दस्तावेज़ में कॉपी नहीं किया जा सकता।',
   uhSourceOpen: 'खोलें (केवल देखें)',

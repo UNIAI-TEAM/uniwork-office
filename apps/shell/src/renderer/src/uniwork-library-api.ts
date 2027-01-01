@@ -19,7 +19,7 @@ import type {
   UniworkSourceDownloadInput,
   UniworkTreeChangedEvent,
 } from '../../shared/home-api'
-import type { UniworkDocShelveResult } from '../../shared/home-api'
+import type { UniworkDocActionResult, UniworkDocShelveResult } from '../../shared/home-api'
 import type {
   OpenSourceInput,
   OpenSourceValue,
@@ -144,7 +144,9 @@ interface ActionsBridge {
   uniworkDownloadSource?(
     input: UniworkSourceDownloadInput,
   ): Promise<UniworkResult<{ path: string | null }>>
-  uniworkSaveSource?(input: UniworkSaveSourceInput): Promise<DocActionResult<UniworkDocSummary>>
+  uniworkSaveSource?(
+    input: UniworkSaveSourceInput,
+  ): Promise<UniworkDocActionResult<UniworkDocSummary>>
   uniworkOpenSource?(input: OpenSourceInput): Promise<SourceViewResult<OpenSourceValue>>
   uniworkSourceViewState?(path: string): Promise<SourceViewState | null>
   onUniworkSourceViewHint?(cb: (payload: SourceViewHint) => void): () => void
@@ -335,8 +337,10 @@ export function canSaveSource(): boolean {
 /** UNI-3045: a copy of a source file in a folder of the workspace */
 export function saveSource(
   input: UniworkSaveSourceInput,
-): Promise<DocActionResult<UniworkDocSummary>> {
-  return settleAct(actions().uniworkSaveSource?.(input))
+): Promise<UniworkDocActionResult<UniworkDocSummary>> {
+  const call = actions().uniworkSaveSource?.(input)
+  if (!call) return Promise.resolve(unavailable)
+  return call.catch(() => ({ ok: false, error: 'network' }))
 }
 
 /**

@@ -151,6 +151,7 @@ export const th = {
   uhSourceSave: 'บันทึกลงโฟลเดอร์',
   uhSourceSaveDescription: 'สร้างสำเนาของ {name} ในเอกสาร ไฟล์ต้นฉบับยังอยู่ที่เดิม',
   uhSourceSaved: 'บันทึกสำเนาลงในเอกสารแล้ว',
+  uhSourcePickerLabel: 'เลือกโฟลเดอร์',
   uhSourceSaveFailed: 'บันทึกไฟล์ลงโฟลเดอร์ไม่ได้ โปรดลองอีกครั้ง',
   uhSourceNotSaveable: 'คัดลอกไฟล์นี้ไปยังเอกสารไม่ได้',
   uhSourceOpen: 'เปิด (ดูอย่างเดียว)',

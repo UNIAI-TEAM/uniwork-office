@@ -152,6 +152,7 @@ export const it = {
   uhSourceSave: 'Salva nella cartella',
   uhSourceSaveDescription: "Crea una copia di {name} in Documenti. L'originale resta dov'è.",
   uhSourceSaved: 'Copia salvata in Documenti.',
+  uhSourcePickerLabel: 'Scegli una cartella',
   uhSourceSaveFailed: 'Impossibile salvare il file nella cartella. Riprova.',
   uhSourceNotSaveable: 'Questo file non può essere copiato in Documenti.',
   uhSourceOpen: 'Apri (sola lettura)',

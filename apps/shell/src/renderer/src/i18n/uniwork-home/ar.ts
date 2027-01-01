@@ -151,6 +151,7 @@ export const ar = {
   uhSourceSave: 'حفظ في مجلد',
   uhSourceSaveDescription: 'ينشئ نسخة من {name} في المستندات. يبقى الملف الأصلي في مكانه.',
   uhSourceSaved: 'تم حفظ نسخة في المستندات.',
+  uhSourcePickerLabel: 'اختر مجلدًا',
   uhSourceSaveFailed: 'تعذّر حفظ الملف في المجلد. حاول مرة أخرى.',
   uhSourceNotSaveable: 'لا يمكن نسخ هذا الملف إلى المستندات.',
   uhSourceOpen: 'فتح (للعرض فقط)',

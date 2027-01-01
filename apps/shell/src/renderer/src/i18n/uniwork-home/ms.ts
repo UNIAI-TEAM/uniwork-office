@@ -153,6 +153,7 @@ export const ms = {
   uhSourceSave: 'Simpan ke folder',
   uhSourceSaveDescription: 'Membuat salinan {name} dalam Dokumen. Fail asal kekal di tempatnya.',
   uhSourceSaved: 'Salinan disimpan ke Dokumen.',
+  uhSourcePickerLabel: 'Pilih folder',
   uhSourceSaveFailed: 'Fail tidak dapat disimpan ke folder. Cuba lagi.',
   uhSourceNotSaveable: 'Fail ini tidak boleh disalin ke Dokumen.',
   uhSourceOpen: 'Buka (lihat sahaja)',

@@ -154,6 +154,7 @@ export const nl = {
   uhSourceSaveDescription:
     'Maakt een kopie van {name} in Documenten. Het origineel blijft waar het is.',
   uhSourceSaved: 'Kopie opgeslagen in Documenten.',
+  uhSourcePickerLabel: 'Kies een map',
   uhSourceSaveFailed: 'Het bestand kon niet in de map worden opgeslagen. Probeer het opnieuw.',
   uhSourceNotSaveable: 'Dit bestand kan niet naar Documenten worden gekopieerd.',
   uhSourceOpen: 'Openen (alleen bekijken)',

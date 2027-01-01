@@ -152,6 +152,7 @@ export const ru = {
   uhSourceSave: 'Сохранить в папку',
   uhSourceSaveDescription: 'Создаёт копию файла {name} в Документах. Оригинал остаётся на месте.',
   uhSourceSaved: 'Копия сохранена в Документы.',
+  uhSourcePickerLabel: 'Выберите папку',
   uhSourceSaveFailed: 'Не удалось сохранить файл в папку. Повторите попытку.',
   uhSourceNotSaveable: 'Этот файл нельзя скопировать в Документы.',
   uhSourceOpen: 'Открыть (только просмотр)',

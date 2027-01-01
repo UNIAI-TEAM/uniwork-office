@@ -151,6 +151,7 @@ export const ko = {
   uhSourceSave: '폴더에 저장',
   uhSourceSaveDescription: '문서에 {name}의 사본을 만듭니다. 원본은 그대로 있습니다.',
   uhSourceSaved: '문서에 사본을 저장했습니다.',
+  uhSourcePickerLabel: '폴더 선택',
   uhSourceSaveFailed: '파일을 폴더에 저장하지 못했습니다. 다시 시도하세요.',
   uhSourceNotSaveable: '이 파일은 문서로 복사할 수 없습니다.',
   uhSourceOpen: '열기(보기 전용)',

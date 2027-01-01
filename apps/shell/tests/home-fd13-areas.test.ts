@@ -1911,6 +1911,63 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
     }
   })
 
+  it('closes Save to folder when the organization changes under the same name (UNI-3045)', async () => {
+    const save = vi.fn(async () => ok({ id: 'd-new' }))
+    Object.assign(api, {
+      uniworkSaveSource: save,
+      uniworkListOtherWorkspaces: vi.fn(async () =>
+        ok({
+          items: [
+            {
+              kind: 'file',
+              facts: {
+                source: 'chat',
+                title: 'khoi-kho',
+                sentBy: null,
+                sentAt: '2026-10-21T02:00:00Z',
+                level: 'view',
+              },
+              file: {
+                id: 'chat:att-1',
+                source: 'chat',
+                parent: { kind: 'chat_channel', id: 'room-1', title: 'khoi-kho' },
+                name: 'bang-cong.xlsx',
+                mimeType: '',
+                extension: 'xlsx',
+                sizeBytes: 100,
+                updatedAt: '2026-10-21T02:00:00Z',
+                owner: null,
+                canOpenInApp: true,
+                canSave: true,
+              },
+            },
+          ],
+          nextCursor: null,
+          searchable: false,
+        }),
+      ),
+    })
+    await mountHome()
+    const click = async (selector: string) => {
+      const el = document.querySelector<HTMLElement>(selector)
+      expect(el, selector).not.toBeNull()
+      await act(async () => {
+        el!.click()
+      })
+      await flush()
+    }
+    await click('[data-other-strip] .dh-continue-all')
+    await click('.dh-doc-row[data-source-id="chat:att-1"] .uw-row-menu-btn')
+    await click('[data-folder-action="save"]')
+    expect(document.querySelector('.uwf-picker')).not.toBeNull()
+    await act(async () => {
+      pushAccountStatus({ ...accountStatus, org: { id: 'org-2', name: 'UniWork Corp' } })
+    })
+    await flush()
+    expect(document.querySelector('.uwf-picker')).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+  })
+
   // UNI-3045: the account gate takes Home down in the same pass as the new account's status, so
   // Home's own reset never runs; both events come in one pass here, with the real gate
   it.each([

@@ -152,6 +152,7 @@ export const vi = {
   uhSourceSave: 'Lưu vào thư mục',
   uhSourceSaveDescription: 'Tạo bản sao của {name} trong Tài liệu. File gốc vẫn ở chỗ cũ.',
   uhSourceSaved: 'Đã lưu bản sao vào Tài liệu.',
+  uhSourcePickerLabel: 'Chọn thư mục',
   uhSourceSaveFailed: 'Không thể lưu file vào thư mục. Thử lại.',
   uhSourceNotSaveable: 'File này không thể lưu bản sao vào Tài liệu.',
   uhSourceOpen: 'Mở (chỉ xem)',

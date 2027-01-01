@@ -154,6 +154,7 @@ export const cs = {
   uhSourceSaveDescription:
     'Vytvoří v Dokumentech kopii souboru {name}. Původní soubor zůstane na místě.',
   uhSourceSaved: 'Kopie byla uložena do Dokumentů.',
+  uhSourcePickerLabel: 'Vyberte složku',
   uhSourceSaveFailed: 'Soubor se nepodařilo uložit do složky. Zkuste to znovu.',
   uhSourceNotSaveable: 'Tento soubor nelze zkopírovat do Dokumentů.',
   uhSourceOpen: 'Otevřít (pouze pro čtení)',

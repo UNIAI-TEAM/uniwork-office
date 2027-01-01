@@ -154,6 +154,7 @@ export const fr = {
   uhSourceSave: 'Enregistrer dans un dossier',
   uhSourceSaveDescription: "Crée une copie de {name} dans Documents. L'original reste à sa place.",
   uhSourceSaved: 'Copie enregistrée dans Documents.',
+  uhSourcePickerLabel: 'Choisir un dossier',
   uhSourceSaveFailed: "Impossible d'enregistrer le fichier dans le dossier. Réessayez.",
   uhSourceNotSaveable: 'Ce fichier ne peut pas être copié dans Documents.',
   uhSourceOpen: 'Ouvrir (lecture seule)',

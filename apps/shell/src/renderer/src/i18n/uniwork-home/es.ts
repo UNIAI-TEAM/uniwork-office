@@ -154,6 +154,7 @@ export const es = {
   uhSourceSaveDescription:
     'Crea una copia de {name} en Documentos. El original se queda donde está.',
   uhSourceSaved: 'Se guardó una copia en Documentos.',
+  uhSourcePickerLabel: 'Elegir una carpeta',
   uhSourceSaveFailed: 'No se pudo guardar el archivo en la carpeta. Inténtelo de nuevo.',
   uhSourceNotSaveable: 'Este archivo no se puede copiar en Documentos.',
   uhSourceOpen: 'Abrir (solo lectura)',

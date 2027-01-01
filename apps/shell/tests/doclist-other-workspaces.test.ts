@@ -192,7 +192,10 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
     vi.restoreAllMocks()
   })
 
-  async function mount(subView: 'workspace' | 'other-workspaces' = 'workspace') {
+  async function mount(
+    subView: 'workspace' | 'other-workspaces' = 'workspace',
+    props: { workspaceId?: string; ownerEpoch?: number } = {},
+  ) {
     await act(async () => {
       root.render(
         createElement(
@@ -204,6 +207,7 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
             onOpenDocument,
             sidebarHost: sidebarSlot,
             initialSubView: subView,
+            ...props,
           }),
         ),
       )
@@ -864,6 +868,131 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
       expect(await card('chat:att-1')).toContain('Lưu vào thư mục')
       await click(document.body)
       expect(await card('task:att-2')).not.toContain('Lưu vào thư mục')
+    })
+
+    describe('the Save to folder picker', () => {
+      const folder = (id: string, title: string) => ({
+        id,
+        parentId: null,
+        title,
+        position: 0,
+        children: [],
+      })
+      const TWO = [folder('f-a', 'Hợp đồng'), folder('f-b', 'Biểu mẫu')]
+      const picker = () => document.querySelector<HTMLElement>('.uwf-picker')
+      const confirm = () => document.querySelector<HTMLButtonElement>('.uwf-picker-confirm')!
+      const cancel = () =>
+        document.querySelector<HTMLButtonElement>('.uwf-picker .modal-buttons .btn-secondary')!
+      const row = (key: string) =>
+        document.querySelector<HTMLElement>(`.uwf-picker [role="treeitem"][data-key="${key}"]`)
+      const save = () => api.uniworkSaveSource!
+      const openPicker = async () => {
+        await menuOf('chat:att-1')
+        await click(document.querySelector('[data-folder-action="save"]'))
+      }
+      /** a save the test answers when it likes */
+      const held = () => {
+        let answer!: (value: unknown) => void
+        save().mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+        return async (value: unknown) => {
+          await act(async () => answer(value))
+          await flush()
+        }
+      }
+      beforeEach(() => {
+        api.uniworkFolderTree!.mockImplementation(async () => ok(TWO))
+      })
+
+      it('says what it is choosing to a screen reader', async () => {
+        await mount('other-workspaces')
+        await openPicker()
+        expect(picker()!.querySelector('[role="tree"]')!.getAttribute('aria-label')).toBe(
+          'Chọn thư mục',
+        )
+      })
+
+      it('takes nothing once the chosen folder left the tree, until one is chosen again', async () => {
+        const told: ((ev: { workspaceId: string }) => void)[] = []
+        api.onUniworkTreeChanged!.mockImplementation(
+          (cb: (ev: { workspaceId: string }) => void) => {
+            told.push(cb)
+            return () => {}
+          },
+        )
+        await mount('other-workspaces')
+        await openPicker()
+        await click(row('f-a'))
+        api.uniworkFolderTree!.mockImplementation(async () => ok([TWO[1]]))
+        await act(async () => told.forEach((cb) => cb({ workspaceId: 'ws-1' })))
+        await flush()
+        expect(row('f-a')).toBeNull()
+        expect(picker()!.textContent).toContain('Thư mục này không còn ở đây.')
+        expect(confirm().getAttribute('aria-disabled')).toBe('true')
+        await click(confirm())
+        expect(save()).not.toHaveBeenCalled()
+        // the root counts as a choice too
+        await click(row(''))
+        expect(confirm().getAttribute('aria-disabled')).toBeNull()
+        await click(confirm())
+        expect(save().mock.calls[0]![0]).toEqual(expect.objectContaining({ folderId: null }))
+      })
+
+      it('stays while it saves, shows a refusal in place and takes another folder', async () => {
+        await mount('other-workspaces')
+        const answer = held()
+        await openPicker()
+        await click(row('f-a'))
+        await click(confirm())
+        expect(confirm().getAttribute('aria-busy')).toBe('true')
+        expect(confirm().getAttribute('aria-disabled')).toBe('true')
+        expect(cancel().getAttribute('aria-disabled')).toBe('true')
+        // nothing closes it or sends again while the answer is on its way
+        await click(confirm())
+        await click(cancel())
+        await click(document.querySelector('.uw-act-overlay'))
+        await act(async () => {
+          picker()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        })
+        expect(picker()).not.toBeNull()
+        expect(save()).toHaveBeenCalledTimes(1)
+        await answer({ ok: false, error: 'permission_revoked' })
+        expect(picker()!.querySelector('[role="alert"]')!.textContent).toBe(
+          'Bạn không có quyền thực hiện thao tác này.',
+        )
+        expect(confirm().getAttribute('aria-busy')).toBeNull()
+        expect(row('f-a')!.getAttribute('aria-selected')).toBe('true')
+        await click(row('f-b'))
+        await click(confirm())
+        expect(save().mock.calls.map((call) => call[0].folderId)).toEqual(['f-a', 'f-b'])
+        expect(picker()).toBeNull()
+        expect(host.textContent).toContain('Đã lưu bản sao vào Tài liệu.')
+      })
+
+      it.each([
+        [{ ok: false, error: 'document_shelved' }, 'Tài liệu đã được lưu trữ, chỉ đọc.'],
+        [{ ok: false, error: 'document_too_deep', max: 7 }, 'Cây tài liệu tối đa 7 cấp.'],
+      ])('words the refusal %j', async (refusal, words) => {
+        save().mockImplementation(async () => refusal)
+        await mount('other-workspaces')
+        await openPicker()
+        await click(confirm())
+        expect(picker()!.querySelector('[role="alert"]')!.textContent).toBe(words)
+      })
+
+      it('closes when the account or organization changes, and says nothing of a late answer', async () => {
+        await mount('other-workspaces', { ownerEpoch: 0 })
+        await openPicker()
+        await mount('other-workspaces', { ownerEpoch: 1 })
+        expect(picker()).toBeNull()
+        expect(save()).not.toHaveBeenCalled()
+        const answer = held()
+        await openPicker()
+        await click(confirm())
+        await mount('other-workspaces', { ownerEpoch: 2 })
+        expect(picker()).toBeNull()
+        await answer(ok({ id: 'd-new' }))
+        expect(host.textContent).not.toContain('Đã lưu bản sao')
+      })
     })
 
     it('says nothing came yet, and for one source says that', async () => {

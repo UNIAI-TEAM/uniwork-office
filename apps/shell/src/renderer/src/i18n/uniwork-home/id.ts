@@ -152,6 +152,7 @@ export const id = {
   uhSourceSave: 'Simpan ke folder',
   uhSourceSaveDescription: 'Membuat salinan {name} di Dokumen. File asli tetap di tempatnya.',
   uhSourceSaved: 'Salinan disimpan ke Dokumen.',
+  uhSourcePickerLabel: 'Pilih folder',
   uhSourceSaveFailed: 'File tidak dapat disimpan ke folder. Coba lagi.',
   uhSourceNotSaveable: 'File ini tidak dapat disalin ke Dokumen.',
   uhSourceOpen: 'Buka (hanya lihat)',

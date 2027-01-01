@@ -153,6 +153,7 @@ export const pl = {
   uhSourceSave: 'Zapisz w folderze',
   uhSourceSaveDescription: 'Tworzy kopię pliku {name} w Dokumentach. Oryginał zostaje na miejscu.',
   uhSourceSaved: 'Zapisano kopię w Dokumentach.',
+  uhSourcePickerLabel: 'Wybierz folder',
   uhSourceSaveFailed: 'Nie udało się zapisać pliku w folderze. Spróbuj ponownie.',
   uhSourceNotSaveable: 'Tego pliku nie można skopiować do Dokumentów.',
   uhSourceOpen: 'Otwórz (tylko do odczytu)',
