@@ -19,3 +19,4 @@ One line per file: what the port does to it, and what was kept (ours, theirs, or
 - `apps/shell/src/main/file-index/indexer.ts`, `scan.ts` (S14): both merged by three-way merge, no conflict.
 - `apps/shell/src/renderer/src/TabBar.tsx` (S21): ours kept; only the tab's icon now goes through `tabIcon`, which shows the TXT/JSON badge. The UniWork status marker over the icon is unchanged. `FileBadge.tsx` (ours) gains the `json` entry.
 - `apps/shell/src/main/tab-manager.ts` (S25): our `untitled()` now numbers the later new documents of a kind, as upstream's. Nothing else changed by this row.
+- `packages/ui/src/Markdown.tsx`, `markdown.css` (S18): both merged. Only upstream's direction attributes and `tableDir` went in; our math budget, inline tokens, `lead` and link handling are unchanged (`lead`'s own paragraph also takes `dir="auto"`).
