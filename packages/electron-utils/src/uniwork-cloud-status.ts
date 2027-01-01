@@ -81,6 +81,11 @@ export interface UniworkCloudStatusSnapshot {
    * neither): no confirmation can be kept, and there is nothing to wait for.
    */
   identityUnavailable?: boolean
+  /**
+   * Said with signed-out: the account is signed in, but its organizations cannot be read or one is
+   * still to be chosen. What waits for an organization goes on waiting.
+   */
+  unsettled?: boolean
 }
 
 /** what a preload exposes to its renderer as window.uniworkCloudStatus */
@@ -166,5 +171,6 @@ export function parseUniworkCloudStatusSnapshot(
     orgId,
     orgName,
     ...(r.identityUnavailable === true ? { identityUnavailable: true } : {}),
+    ...(r.unsettled === true ? { unsettled: true } : {}),
   }
 }

@@ -227,10 +227,10 @@ describe('shell account + cloud status integration (RB1-1, RB1-4, RB1-8, RB1-9)'
 
   // nothing can be asked without an organization, and the notice treats it as signed out
   it.each([
-    ['belongs to no organization', {}],
-    ['could not read the list', { needsOrgChoice: true, orgsError: 'offline' }],
-    ['has yet to choose', { needsOrgChoice: true }],
-  ])('an account that %s: nothing is sent and nothing stored', async (_case, over) => {
+    ['belongs to no organization', {}, undefined],
+    ['could not read the list', { needsOrgChoice: true, orgsError: 'offline' }, true],
+    ['has yet to choose', { needsOrgChoice: true }, true],
+  ])('an account that %s: nothing is sent and nothing stored', async (_case, over, unsettled) => {
     vi.spyOn(uniworkAccount(), 'status').mockReturnValue({
       loggedIn: true,
       state: 'signed-in',
@@ -241,7 +241,8 @@ describe('shell account + cloud status integration (RB1-1, RB1-4, RB1-8, RB1-9)'
     await uniworkCloud().refresh()
     const snapshot = currentUniworkCloudStatusSnapshot()!
     expect(snapshot).toMatchObject({ signedIn: false, accountId: null, orgId: null })
-    expect(snapshot).not.toHaveProperty('noOrganization')
+    // the editors keep what waits for the organization, unless there is none to come
+    expect(snapshot.unsettled).toBe(unsettled)
     const asked = resolveUniworkAiScope(1, {
       describe: () => ({ kind: 'docs' }),
       binding: () => null,
@@ -292,6 +293,38 @@ describe('shell account + cloud status integration (RB1-1, RB1-4, RB1-8, RB1-9)'
       `${HOME_CHANNELS.openSettings}:${JSON.stringify({ section: 'account' })}`,
       `${HOME_CHANNELS.openSettingsEvent}:${JSON.stringify('account')}`,
     ])
+  })
+
+  it('"Đăng nhập" of an account without an organization opens the account settings', async () => {
+    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+    const sent: unknown[] = []
+    registerAccountIpc(
+      {
+        handle: (channel, listener) => {
+          handlers.set(channel, listener as (event: unknown, ...args: unknown[]) => unknown)
+        },
+      } as never,
+      () =>
+        ({
+          isDestroyed: () => false,
+          send: (channel: string, payload: unknown) => sent.push([channel, payload]),
+        }) as never,
+    )
+    const account = uniworkAccount()
+    vi.spyOn(account, 'deploymentProfile').mockReturnValue({} as never)
+    const login = vi.spyOn(account, 'login').mockResolvedValue(true)
+    const status = vi
+      .spyOn(account, 'status')
+      .mockReturnValue({ loggedIn: true, state: 'signed-in', needsOrgChoice: true } as never)
+    await handlers.get(UNIWORK_CLOUD_STATUS_SIGN_IN)!(mainFrameEvent())
+    expect(sent).toContainEqual([HOME_CHANNELS.openSettings, { section: 'account' }])
+    expect(login).not.toHaveBeenCalled()
+
+    sent.length = 0
+    status.mockReturnValue({ loggedIn: false, state: 'signed-out' } as never)
+    await handlers.get(UNIWORK_CLOUD_STATUS_SIGN_IN)!(mainFrameEvent())
+    expect(sent).toEqual([])
+    expect(login).toHaveBeenCalledTimes(1)
   })
 
   it('the replace-locked-sign-in channel answers only the shell page and the manager refuses outside keystore-locked', async () => {

@@ -335,6 +335,8 @@ export function currentUniworkCloudStatusSnapshot(): UniworkCloudStatusSnapshot 
     accountId,
     orgId,
     orgName,
+    // the list could not be read, or a choice is pending: an organization may still come
+    ...(withoutOrg && accountStatus?.needsOrgChoice ? { unsettled: true } : {}),
   }
 }
 
@@ -677,7 +679,10 @@ export function registerAccountIpc(
     openAccountSettings: () => openShellAccountSettings(),
     signIn: async () => {
       const current = uniworkAccount()
-      if (current.status().state === 'not-configured' || !current.deploymentProfile()) {
+      const status = current.status()
+      // already signed in, without an organization: it is chosen, or read again, in the settings
+      const withoutOrg = status.loggedIn && !status.org
+      if (status.state === 'not-configured' || withoutOrg || !current.deploymentProfile()) {
         openShellAccountSettings()
         return
       }
