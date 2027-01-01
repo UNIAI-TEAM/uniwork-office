@@ -194,6 +194,26 @@ describe('a single row (ask)', () => {
   })
 })
 
+describe("the kind before a row's name", () => {
+  const chipIcon = async (tool: string) => {
+    await mount([row('r1', { tool })])
+    const chip = host.querySelector('.askuni-p-chip')
+    expect(chip?.textContent).toBe('Việc r1')
+    return chip!.querySelector('svg')
+  }
+
+  it.each(['create_task', 'add_comment', 'update_meeting', 'update_document', 'send_chat_message'])(
+    'is drawn for %s',
+    async (tool) => {
+      expect(await chipIcon(tool)).not.toBeNull()
+    },
+  )
+
+  it('is left out for a project, which this app has no icon for', async () => {
+    expect(await chipIcon('create_project')).toBeNull()
+  })
+})
+
 describe('a row this app cannot show', () => {
   it.each([
     ['a tool this version does not know', { tool: 'brand_new_tool' }],
