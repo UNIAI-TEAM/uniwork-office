@@ -1,43 +1,37 @@
 /**
  * The save for a folder that takes no new file around a document that still
  * takes a write (a shared folder where files may be changed but not added): no
- * temp can be created beside the document, so the new bytes are completed in
- * the system temp folder and copied into it.
+ * temp can be created beside the document, so the new bytes are completed in a
+ * folder of the user's own and copied into it.
  *
  * The document is opened for writing only once what it holds is safe elsewhere.
- * A write that fails puts it back; where that fails too, a folder in the temp
- * folder holds the original and the newest finished bytes until a later save
- * lands or the original is back.
+ * A write that fails puts that back. Where this fails too, the document's held
+ * folder keeps the copy and the newest finished bytes until a later save lands.
+ * The first copy held is never written over, and never restored by a later
+ * attempt, which puts back only what it found itself: nothing has to be guessed
+ * about who wrote the document in between.
  *
  * packages/cli/src/fs.ts does the same under the same names, so the two never
  * write one document at once.
  */
 import { createHash, randomBytes } from 'node:crypto'
-import {
-  accessSync,
-  constants,
-  createReadStream,
-  lstatSync,
-  mkdirSync,
-  realpathSync,
-} from 'node:fs'
-import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { accessSync, constants, mkdirSync, realpathSync, statSync } from 'node:fs'
+import { mkdtemp, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { homedir, userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { copyFileExclusive, copyFileInPlace } from './copy-file'
 
-/** in the held folder: what the document held, and the hash of what a failed write left in it */
-const ORIGINAL = '.held-original'
-const LEFT = '.held-left'
+/** in the held folder: what the document held at the first failure, and at the last attempt */
+const FIRST = '.held-original'
+const LATEST = '.held-latest'
+const BEFORE = '.held-before'
+const OWNER = 'owner-'
 
 const LOCK_WAIT_MS = 50
 const LOCK_GIVE_UP_MS = 30_000
-/** older than any copy takes, whatever became of the process that made it */
-const LOCK_ABANDONED_MS = 10 * 60_000
 
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code ?? ''
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-const userId = () => process.getuid?.() ?? 0
 const remove = (path: string) => rm(path, { recursive: true, force: true }).catch(() => {})
 
 /** Windows reports every folder as writable here, so nothing changes there. */
@@ -81,7 +75,18 @@ export async function writeInPlaceFromAway(
   }
 }
 
-/** What every process of this user saving one document agrees on. */
+/** The same folder for every process of this user, whatever its TMPDIR or HOME says. */
+function stateRoot(): string {
+  let home: string
+  try {
+    home = userInfo().homedir
+  } catch {
+    home = homedir()
+  }
+  return join(home, '.uniwork-office', 'save-recovery')
+}
+
+/** What every process saving one document agrees on. */
 function placesFor(filePath: string) {
   let real = filePath
   try {
@@ -89,8 +94,9 @@ function placesFor(filePath: string) {
   } catch {
     // the name as given stands
   }
-  const hash = createHash('sha256').update(real).digest('hex').slice(0, 16)
-  const prefix = join(tmpdir(), `uniwork-save-${userId()}-${hash}`)
+  const root = stateRoot()
+  mkdirSync(root, { recursive: true, mode: 0o700 })
+  const prefix = join(root, createHash('sha256').update(real).digest('hex').slice(0, 16))
   return { stagePrefix: `${prefix}-`, held: `${prefix}.held`, lock: `${prefix}.lock` }
 }
 
@@ -103,8 +109,7 @@ async function stageAndSave(
   const stage = await mkdtemp(places.stagePrefix)
   let spent = true
   try {
-    const staged = join(stage, basename(filePath))
-    await fill(staged)
+    await fill(join(stage, basename(filePath)))
     const unlock = await lockDocument(places.lock)
     try {
       await writeOverDocument(filePath, stage, places.held, sync, () => {
@@ -126,144 +131,95 @@ async function writeOverDocument(
   keepStage: () => void,
 ): Promise<void> {
   const staged = join(stage, basename(filePath))
-  const original = join(held, ORIGINAL)
-  const holding = isOwnFolder(held) && (await heldStillStands(held, filePath))
-  if (!holding) {
-    // a document that cannot be backed up is not opened
-    const copy = join(stage, ORIGINAL)
-    await copyFileExclusive(filePath, copy)
-    await sync(copy)
-    makeOwnFolder(held)
-    await rename(copy, original)
-  }
-  // without it the held original stands, which is right if the process stops mid-write
-  await rm(join(held, LEFT), { force: true })
+  // a document that cannot be backed up is not opened
+  const copy = join(stage, BEFORE)
+  await copyFileExclusive(filePath, copy)
+  await sync(copy)
+  mkdirSync(held, { recursive: true, mode: 0o700 })
+  const first = !isThere(join(held, FIRST))
+  const backup = join(held, first ? FIRST : LATEST)
+  await rename(copy, backup)
   try {
     await copyFileInPlace(staged, filePath)
   } catch (error) {
     const opened = (error as { targetOpened?: boolean }).targetOpened === true
     const putBack =
       opened &&
-      (await copyFileInPlace(original, filePath).then(
+      (await copyFileInPlace(backup, filePath).then(
         () => true,
         () => false,
       ))
     if (putBack) {
-      await remove(held)
+      await remove(first ? held : backup)
       throw error
     }
     await rename(staged, join(held, basename(filePath))).catch(keepStage)
-    // a copy taken of a document nothing touched would only go stale
-    if (!opened && !holding) await remove(original)
-    else await noteWhatIsLeft(held, filePath)
+    // a copy of a document nothing touched would only go stale
+    if (!opened) await remove(backup)
     throw error
   }
   await remove(held)
 }
 
-/** A held original stands until someone else has written the document. */
-async function heldStillStands(held: string, filePath: string): Promise<boolean> {
-  const there = await stat(join(held, ORIGINAL)).then(
-    (stats) => stats.isFile(),
-    () => false,
-  )
-  if (!there) return false
-  const left = await readFile(join(held, LEFT), 'utf8').catch(() => null)
-  if (left === null) return true
-  const now = await sha256Of(filePath).catch(() => null)
-  return now === null || now === left
-}
-
-async function noteWhatIsLeft(held: string, filePath: string): Promise<void> {
+/** Only a missing file is absent: on any doubt the held copy is left alone. */
+function isThere(path: string): boolean {
   try {
-    await writeFile(join(held, LEFT), await sha256Of(filePath))
-  } catch {
-    // the original then stands whatever the document holds
+    statSync(path)
+    return true
+  } catch (error) {
+    return errorCode(error) !== 'ENOENT'
   }
-}
-
-async function sha256Of(path: string): Promise<string> {
-  const hash = createHash('sha256')
-  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer)
-  return hash.digest('hex')
 }
 
 /**
- * False when there is none. The temp folder is shared on some systems and these
- * names can be guessed: a folder someone else made is neither read nor written.
+ * One process at a time writes a document in place. The lock is a folder that
+ * arrives by rename with its owner's file already in it, so it is never held
+ * without one, and an empty folder is free. A lock is broken only when its
+ * process is gone, by removing that owner's own file. Resolves to the release.
  */
-function isOwnFolder(path: string): boolean {
-  let found
-  try {
-    found = lstatSync(path)
-  } catch (error) {
-    if (errorCode(error) === 'ENOENT') return false
-    throw error
-  }
-  if (found.isDirectory() && found.uid === userId() && (found.mode & 0o077) === 0) return true
-  throw Object.assign(new Error(`EACCES: not a private folder of this user, ${path}`), {
-    code: 'EACCES',
-  })
-}
-
-function makeOwnFolder(path: string): void {
-  try {
-    mkdirSync(path, { mode: 0o700 })
-  } catch (error) {
-    if (errorCode(error) !== 'EEXIST') throw error
-    isOwnFolder(path)
-  }
-}
-
-/** One process at a time writes a document in place. Resolves to the release. */
 async function lockDocument(lock: string): Promise<() => Promise<void>> {
+  const owner = `${OWNER}${process.pid}-${randomBytes(4).toString('hex')}`
+  const claim = await mkdtemp(`${lock}-`)
   const until = Date.now() + LOCK_GIVE_UP_MS
-  for (;;) {
-    try {
-      await mkdir(lock, { mode: 0o700 })
-      break
-    } catch (error) {
-      if (errorCode(error) !== 'EEXIST') throw error
-      if (Date.now() > until)
-        throw Object.assign(new Error(`EBUSY: another save of this file is running, ${lock}`), {
-          code: 'EBUSY',
-        })
-      if (await isAbandoned(lock)) await takeAway(lock)
-      await sleep(LOCK_WAIT_MS)
-    }
-  }
-  const release = () => remove(lock)
   try {
-    await writeFile(join(lock, 'pid'), String(process.pid))
+    await writeFile(join(claim, owner), '')
+    for (;;) {
+      try {
+        await rename(claim, lock)
+        break
+      } catch (error) {
+        if (!['ENOTEMPTY', 'EEXIST'].includes(errorCode(error))) throw error
+        if (Date.now() > until)
+          throw Object.assign(new Error(`EBUSY: another save of this file is running, ${lock}`), {
+            code: 'EBUSY',
+          })
+        await dropDeadOwner(lock)
+        await sleep(LOCK_WAIT_MS)
+      }
+    }
   } catch (error) {
-    await release()
+    await remove(claim)
     throw error
   }
-  return release
+  return async () => {
+    await unlink(join(lock, owner)).catch(() => {})
+    // fails, harmlessly, when the next owner is already in
+    await rmdir(lock).catch(() => {})
+  }
 }
 
-async function isAbandoned(lock: string): Promise<boolean> {
-  const made = await stat(lock).catch(() => null)
-  if (!made) return false
-  if (Date.now() - made.mtimeMs > LOCK_ABANDONED_MS) return true
-  const pid = Number(await readFile(join(lock, 'pid'), 'utf8').catch(() => ''))
-  if (!(pid > 0)) return false
+async function dropDeadOwner(lock: string): Promise<void> {
+  for (const name of await readdir(lock).catch(() => [] as string[])) {
+    const pid = name.startsWith(OWNER) ? Number(name.slice(OWNER.length).split('-')[0]) : 0
+    if (pid > 0 && !isRunning(pid)) await unlink(join(lock, name)).catch(() => {})
+  }
+}
+
+function isRunning(pid: number): boolean {
   try {
     process.kill(pid, 0)
-    return false
+    return true
   } catch (error) {
-    return errorCode(error) === 'ESRCH'
+    return errorCode(error) !== 'ESRCH'
   }
-}
-
-/** Only one waiter gets an abandoned lock away; one made in the meantime is handed back. */
-async function takeAway(lock: string): Promise<void> {
-  const aside = `${lock}.${randomBytes(4).toString('hex')}`
-  try {
-    await rename(lock, aside)
-  } catch {
-    return
-  }
-  if (await isAbandoned(aside)) await remove(aside)
-  else await rename(aside, lock).catch(() => {})
 }

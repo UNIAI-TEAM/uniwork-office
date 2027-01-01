@@ -14,9 +14,10 @@ import {
   rmSync,
   statSync,
   writeFileSync,
+  utimesSync,
 } from 'node:fs'
 import { copyFile, link, open, rename, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -52,6 +53,14 @@ vi.mock('node:fs', async (importOriginal) => {
 })
 
 const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
+// the in-place save keeps its state under the user's home; not the real one here
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>()
+  const home = `${actual.tmpdir()}/eu-aw-home-${process.pid}`
+  return { ...actual, userInfo: () => ({ ...actual.userInfo(), homedir: home }) }
+})
+const stateRoot = () => join(userInfo().homedir, '.uniwork-office', 'save-recovery')
+
 let dir = ''
 
 afterEach(() => {
@@ -632,7 +641,7 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       chmodSync(dir, 0o555)
       return target
     }
-    const stagedLeft = () => readdirSync(tmpdir()).filter((n) => n.startsWith('uniwork-save-'))
+    const stagedLeft = () => (existsSync(stateRoot()) ? readdirSync(stateRoot()) : [])
     /** Opening a path that `matches` for writing fails; every other open is real. */
     const refuseWriteOpen = async (matches: (path: string) => boolean, code: string) => {
       const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
@@ -676,7 +685,7 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     }
     const heldSince = (before: string[]) =>
       join(
-        tmpdir(),
+        stateRoot(),
         stagedLeft().find((n) => n.endsWith('.held') && !before.includes(n))!,
       )
 
@@ -735,7 +744,7 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       }
       const kept = stagedLeft().filter((name) => !staged.includes(name))
       expect(kept).toHaveLength(1)
-      expect(readFileSync(join(tmpdir(), kept[0]!, 'a.docx'), 'utf8')).toBe('new 1')
+      expect(readFileSync(join(stateRoot(), kept[0]!, 'a.docx'), 'utf8')).toBe('new 1')
       vi.mocked(open).mockReset()
       const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
       vi.mocked(open).mockImplementation(actual.open)
@@ -791,7 +800,7 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       const target = lockedFolder()
       const staged = stagedLeft()
       vi.mocked(copyFile).mockRejectedValue(errnoError('ENOSPC'))
-      await refuseWriteOpen((path) => path.endsWith('.held-original'), 'ENOSPC')
+      await refuseWriteOpen((path) => path.endsWith('.held-before'), 'ENOSPC')
       await expect(atomicWriteFile(target, Buffer.from('new'))).rejects.toMatchObject({
         code: 'ENOSPC',
       })
@@ -799,7 +808,7 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       expect(stagedLeft()).toEqual(staged)
     })
 
-    it('holds the original through failed retries, until it is back', async () => {
+    it('holds the first original through failed retries, until a save lands', async () => {
       const target = lockedFolder()
       const staged = stagedLeft()
       await failWrites(target)
@@ -811,15 +820,13 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       const held = heldSince(staged)
       expect(readFileSync(join(held, '.held-original'), 'utf8')).toBe('old')
       expect(readFileSync(join(held, 'a.docx'), 'utf8')).toBe('new 1')
-      await failWrites(target, 1)
-      await expect(atomicWriteFile(target, Buffer.from('new 2'))).rejects.toMatchObject({
-        code: 'ENOSPC',
-      })
-      expect(readFileSync(target, 'utf8')).toBe('old')
+      await failWrites(target, 0)
+      await atomicWriteFile(target, Buffer.from('lands'))
+      expect(readFileSync(target, 'utf8')).toBe('lands')
       expect(stagedLeft()).toEqual(staged)
     })
 
-    it('takes a new backup of a document written by someone else since', async () => {
+    it('a failed retry puts back what it found, not an older copy', async () => {
       const target = lockedFolder()
       const staged = stagedLeft()
       await failWrites(target)
@@ -828,18 +835,22 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       await failWrites(target, 1)
       await expect(atomicWriteFile(target, Buffer.from('newer'))).rejects.toThrow('ENOSPC')
       expect(readFileSync(target, 'utf8')).toBe('theirs')
-      expect(stagedLeft()).toEqual(staged)
+      expect(readFileSync(join(heldSince(staged), '.held-original'), 'utf8')).toBe('old')
     })
 
     const lockOf = (target: string) => {
       const hash = createHash('sha256').update(realpathSync(target)).digest('hex').slice(0, 16)
-      return join(tmpdir(), `uniwork-save-${process.getuid!()}-${hash}.lock`)
+      return join(stateRoot(), `${hash}.lock`)
+    }
+    const takeLock = (target: string, pid: number) => {
+      mkdirSync(lockOf(target), { recursive: true })
+      writeFileSync(join(lockOf(target), `owner-${pid}-test`), '')
     }
 
-    it('waits while another process is writing the document', async () => {
+    it('waits while a running process writes the document, however long it takes', async () => {
       const target = lockedFolder()
-      mkdirSync(lockOf(target))
-      writeFileSync(join(lockOf(target), 'pid'), String(process.pid))
+      takeLock(target, process.pid)
+      utimesSync(lockOf(target), new Date(0), new Date(0))
       const saving = atomicWriteFile(target, Buffer.from('new'))
       await new Promise((resolve) => setTimeout(resolve, 300))
       expect(readFileSync(target, 'utf8')).toBe('old')
@@ -850,11 +861,7 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
 
     it('does not wait for a process that is gone', async () => {
       const target = lockedFolder()
-      mkdirSync(lockOf(target))
-      writeFileSync(
-        join(lockOf(target), 'pid'),
-        String(spawnSync(process.execPath, ['-e', '']).pid),
-      )
+      takeLock(target, spawnSync(process.execPath, ['-e', '']).pid!)
       await atomicWriteFile(target, Buffer.from('new'))
       expect(readFileSync(target, 'utf8')).toBe('new')
       expect(existsSync(lockOf(target))).toBe(false)

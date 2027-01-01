@@ -13,6 +13,13 @@ vi.mock('node:fs', async (importOriginal) => {
   }
 })
 
+// the in-place save keeps its state under the user's home; not the real one here
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>()
+  const home = `${actual.tmpdir()}/cli-save-home-${process.pid}`
+  return { ...actual, userInfo: () => ({ ...actual.userInfo(), homedir: home }) }
+})
+
 const actual = await vi.importActual<typeof import('node:fs')>('node:fs')
 const errno = (code: string) => Object.assign(new Error(`${code}: injected`), { code })
 const dirs: string[] = []
@@ -94,7 +101,7 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       actual.writeFileSync(target, 'old')
       actual.chmodSync(dir, 0o555)
       vi.mocked(writeFileSync).mockImplementation((...args) => {
-        if (String(args[0]).endsWith('.held-original')) throw errno('ENOSPC')
+        if (String(args[0]).endsWith('.held-before')) throw errno('ENOSPC')
         return actual.writeFileSync(...(args as Parameters<typeof actual.writeFileSync>))
       })
       try {
@@ -128,7 +135,7 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       rmSync(join(kept, '..'), { recursive: true, force: true })
     })
 
-    it('holds the original and the newest finished file through failed retries', () => {
+    it('holds the first original and the newest finished file through failed retries', () => {
       const dir = tempDir()
       dirs.push(dir)
       const target = join(dir, 'document.docx')

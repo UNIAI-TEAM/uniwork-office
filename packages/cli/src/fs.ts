@@ -5,18 +5,20 @@ import {
   closeSync,
   constants,
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, userInfo } from 'node:os'
 import {
   basename,
   delimiter,
@@ -185,23 +187,35 @@ function onlyTheFileTakesWrites(abs: string): boolean {
 
 // The app does the same under the same names (electron-utils/src/in-place-save.ts),
 // so the two never write one file at once.
-const ORIGINAL = '.held-original'
-const LEFT = '.held-left'
+const FIRST = '.held-original'
+const LATEST = '.held-latest'
+const BEFORE = '.held-before'
+const OWNER = 'owner-'
 const LOCK_WAIT_MS = 50
 const LOCK_GIVE_UP_MS = 30_000
-const LOCK_ABANDONED_MS = 10 * 60_000
 
-const userId = () => process.getuid?.() ?? 0
 const errorCode = (err: unknown) => (err as NodeJS.ErrnoException).code ?? ''
-const sha256 = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex')
 
 /** cleaning up never turns a write that landed into a failure, nor hides why one did not */
-function discard(path: string): void {
+function attempt(step: () => void): boolean {
   try {
-    rmSync(path, { recursive: true, force: true })
+    step()
+    return true
   } catch {
-    // left for the system to clear
+    return false
   }
+}
+const discard = (path: string) => attempt(() => rmSync(path, { recursive: true, force: true }))
+
+/** the same folder for every process of this user, whatever its TMPDIR or HOME says */
+function stateRoot(): string {
+  let home: string
+  try {
+    home = userInfo().homedir
+  } catch {
+    home = homedir()
+  }
+  return join(home, '.uniwork-office', 'save-recovery')
 }
 
 function placesFor(abs: string) {
@@ -211,87 +225,74 @@ function placesFor(abs: string) {
   } catch {
     // the name as given stands
   }
-  const prefix = join(tmpdir(), `uniwork-save-${userId()}-${sha256(real).slice(0, 16)}`)
+  const root = stateRoot()
+  mkdirSync(root, { recursive: true, mode: 0o700 })
+  const prefix = join(root, createHash('sha256').update(real).digest('hex').slice(0, 16))
   return { stagePrefix: `${prefix}-`, held: `${prefix}.held`, lock: `${prefix}.lock` }
 }
 
-/** False when there is none; a folder someone else made is neither read nor written. */
-function isOwnFolder(path: string): boolean {
-  let found
+/** only a missing file is absent: on any doubt the held copy is left alone */
+function isThere(path: string): boolean {
   try {
-    found = lstatSync(path)
+    statSync(path)
+    return true
   } catch (err) {
-    if (errorCode(err) === 'ENOENT') return false
-    throw err
+    return errorCode(err) !== 'ENOENT'
   }
-  if (found.isDirectory() && found.uid === userId() && (found.mode & 0o077) === 0) return true
-  throw Object.assign(new Error(`EACCES: not a private folder of this user, ${path}`), {
-    code: 'EACCES',
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return errorCode(err) !== 'ESRCH'
+  }
+}
+
+function dropDeadOwner(lock: string): void {
+  attempt(() => {
+    for (const name of readdirSync(lock)) {
+      const pid = name.startsWith(OWNER) ? Number(name.slice(OWNER.length).split('-')[0]) : 0
+      if (pid > 0 && !isRunning(pid)) attempt(() => unlinkSync(join(lock, name)))
+    }
   })
 }
 
-function isAbandoned(lock: string): boolean {
-  let pid: number
-  try {
-    if (Date.now() - statSync(lock).mtimeMs > LOCK_ABANDONED_MS) return true
-    pid = Number(readFileSync(join(lock, 'pid'), 'utf8'))
-  } catch {
-    return false
-  }
-  if (!(pid > 0)) return false
-  try {
-    process.kill(pid, 0)
-    return false
-  } catch (err) {
-    return errorCode(err) === 'ESRCH'
-  }
-}
-
-/** one process at a time writes a file in place; returns the release */
+/**
+ * One process at a time writes a file in place. The lock is a folder that
+ * arrives by rename with its owner's file already in it, so it is never held
+ * without one, and an empty folder is free. A lock is broken only when its
+ * process is gone, by removing that owner's own file. Returns the release.
+ */
 function lockFile(lock: string): () => void {
+  const owner = `${OWNER}${process.pid}-${randomBytes(4).toString('hex')}`
+  const claim = mkdtempSync(`${lock}-`)
   const until = Date.now() + LOCK_GIVE_UP_MS
-  for (;;) {
-    try {
-      mkdirSync(lock, { mode: 0o700 })
-      break
-    } catch (err) {
-      if (errorCode(err) !== 'EEXIST') throw err
-      if (Date.now() > until)
-        throw Object.assign(new Error(`EBUSY: another save of this file is running, ${lock}`), {
-          code: 'EBUSY',
-        })
-      if (isAbandoned(lock)) {
-        // only one waiter gets it away; one made in the meantime is handed back
-        const aside = `${lock}.${randomBytes(4).toString('hex')}`
-        try {
-          renameSync(lock, aside)
-          if (isAbandoned(aside)) discard(aside)
-          else renameSync(aside, lock)
-        } catch {
-          // another waiter was first
-        }
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_WAIT_MS)
-    }
-  }
-  const release = () => discard(lock)
   try {
-    writeFileSync(join(lock, 'pid'), String(process.pid))
+    writeFileSync(join(claim, owner), '')
+    for (;;) {
+      try {
+        renameSync(claim, lock)
+        break
+      } catch (err) {
+        if (!['ENOTEMPTY', 'EEXIST'].includes(errorCode(err))) throw err
+        if (Date.now() > until)
+          throw Object.assign(new Error(`EBUSY: another save of this file is running, ${lock}`), {
+            code: 'EBUSY',
+          })
+        dropDeadOwner(lock)
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_WAIT_MS)
+      }
+    }
   } catch (err) {
-    release()
+    discard(claim)
     throw err
   }
-  return release
-}
-
-/** A held original stands until someone else has written the file. */
-function heldStillStands(held: string, abs: string): boolean {
-  if (!existsSync(join(held, ORIGINAL))) return false
-  try {
-    return sha256(readFileSync(abs)) === readFileSync(join(held, LEFT), 'utf8')
-  } catch {
-    // no note of what was left: a write stopped in the middle
-    return true
+  return () => {
+    attempt(() => unlinkSync(join(lock, owner)))
+    // fails, harmlessly, when the next owner is already in
+    attempt(() => rmdirSync(lock))
   }
 }
 
@@ -310,64 +311,44 @@ function overwrite(abs: string, bytes: Uint8Array | string): void {
 }
 
 /**
- * The new bytes are complete in the system temp folder, and what the file holds
- * is backed up there, before the file is opened. A write that fails may have
- * left the file half-written, so what it held is put back. Where that fails too,
- * the original and the new bytes are held until a later save lands, and the
- * error says where the finished file is.
+ * The new bytes are complete in a folder of the user's own, and what the file
+ * holds is backed up there, before the file is opened. A write that fails puts
+ * that back. Where this fails too, the copy and the new bytes are held until a
+ * later save lands, and the error says where the finished file is. The first
+ * copy held is never written over, and never restored by a later attempt.
  */
 function writeInPlaceFromAway(abs: string, bytes: Uint8Array | string): void {
-  const places = placesFor(abs)
-  const stage = mkdtempSync(places.stagePrefix)
+  const { stagePrefix, held, lock } = placesFor(abs)
+  const stage = mkdtempSync(stagePrefix)
   let spent = true
   try {
     const staged = join(stage, basename(abs))
     writeFileSync(staged, bytes)
-    const unlock = lockFile(places.lock)
+    const unlock = lockFile(lock)
     try {
-      const { held } = places
-      const original = join(held, ORIGINAL)
-      const holding = isOwnFolder(held) && heldStillStands(held, abs)
-      if (!holding) {
-        // a file that cannot be backed up is not opened
-        const copy = join(stage, ORIGINAL)
-        writeFileSync(copy, readFileSync(abs))
-        if (!isOwnFolder(held)) mkdirSync(held, { mode: 0o700 })
-        renameSync(copy, original)
-      }
-      rmSync(join(held, LEFT), { force: true })
+      // a file that cannot be backed up is not opened
+      const before = readFileSync(abs)
+      const copy = join(stage, BEFORE)
+      writeFileSync(copy, before)
+      mkdirSync(held, { recursive: true, mode: 0o700 })
+      const first = !isThere(join(held, FIRST))
+      const backup = join(held, first ? FIRST : LATEST)
+      renameSync(copy, backup)
       try {
         overwrite(abs, bytes)
       } catch (err) {
         const opened = (err as { targetOpened?: boolean }).targetOpened === true
-        let putBack = false
-        if (opened) {
-          try {
-            overwrite(abs, readFileSync(original))
-            putBack = true
-          } catch {
-            // the original stays held
-          }
-        }
-        if (putBack) {
-          discard(held)
+        if (opened && attempt(() => overwrite(abs, before))) {
+          discard(first ? held : backup)
           throw err
         }
         let kept = join(held, basename(abs))
-        try {
-          renameSync(staged, kept)
-        } catch {
+        if (!attempt(() => renameSync(staged, kept))) {
           kept = staged
           spent = false
         }
-        if (!opened && !holding) discard(original)
-        else {
-          try {
-            writeFileSync(join(held, LEFT), sha256(readFileSync(abs)))
-          } catch {
-            // the original then stands whatever the file holds
-          }
-        }
+        // a copy of a file nothing touched would only go stale
+        if (!opened) discard(backup)
         if (err instanceof Error) err.message += ` (the finished file was kept at ${kept})`
         throw err
       }
