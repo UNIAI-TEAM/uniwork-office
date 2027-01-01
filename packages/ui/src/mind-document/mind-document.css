@@ -72,6 +72,19 @@
     flex: 0 0 auto;
   }
 
+  /* while an answer runs the right side does not fit beside the left: it takes the line under it,
+     and the counter a line of its own above the keys */
+  .mind-doc .mind-box .mind-box-row,
+  .mind-doc .mind-box .mind-box-end {
+    flex-wrap: wrap;
+  }
+
+  .mind-doc .mind-box .mind-box-end .askuni-counter {
+    flex-basis: 100%;
+    order: -1;
+    text-align: end;
+  }
+
   /* the picker keeps its whole word */
   .mind-doc .mind-box .mind-box-end .ai-model-chip {
     padding-inline: 4px;
