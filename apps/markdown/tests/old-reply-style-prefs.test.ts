@@ -47,6 +47,8 @@ afterEach(() => {
 async function promptOfOneMessage(): Promise<string> {
   readyUniworkAi()
   const stubs: Record<string, unknown> = { getAiSettings: vi.fn(async () => usableAiSettings()) }
+  // the shell's answer: a file on this computer
+  stubs.uniworkState ??= vi.fn(async () => ({ bound: false, readOnly: false }))
   vi.stubGlobal(
     'markdownApi',
     new Proxy(stubs, {

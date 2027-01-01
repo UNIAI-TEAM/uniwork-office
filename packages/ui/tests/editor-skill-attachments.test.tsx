@@ -90,6 +90,8 @@ async function mount(app: string, read: (name: string) => Promise<string>) {
   readyUniworkAi()
   const stubs: Record<string, unknown> = {
     capabilities: { platform: 'desktop' },
+    // the shell's answer: a file on this computer
+    uniworkState: async () => ({ bound: false, readOnly: false }),
     getAiSettings: async () => settings,
     aiGskStatus: async () => ({ loggedIn: true }),
     skillsList: async () => [

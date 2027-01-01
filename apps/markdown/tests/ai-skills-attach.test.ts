@@ -171,6 +171,8 @@ describe('markdown AI panel skills attach (X4)', () => {
         return usableAiSettings()
       }),
     }
+    // the shell's answer: a file on this computer
+    stubs.uniworkState ??= vi.fn(async () => ({ bound: false, readOnly: false }))
     vi.stubGlobal(
       'markdownApi',
       new Proxy(stubs, {

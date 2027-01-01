@@ -72,6 +72,8 @@ describe('the desktop markdown panel offers and runs write_document (UNI-2326)',
     readyUniworkAi()
     // no capabilities object: the desktop
     const stubs: Record<string, unknown> = { getAiSettings: vi.fn(async () => usableAiSettings()) }
+    // the shell's answer: a file on this computer
+    stubs.uniworkState ??= vi.fn(async () => ({ bound: false, readOnly: false }))
     vi.stubGlobal(
       'markdownApi',
       new Proxy(stubs, {

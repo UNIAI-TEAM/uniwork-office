@@ -120,6 +120,6 @@ export function useHandedQuestion<Q extends { readonly nonce: number }>({
     }
     const timer = setTimeout(run, delayMs)
     return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per preset, then per change
+    // once per preset, then per change: the question and `take` are read as they are then
   }, [question?.nonce, waiting, known, path, instance, signedIn, account, org, turn])
 }

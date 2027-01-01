@@ -119,6 +119,8 @@ describe('html panel send entry while UniWork AI cannot send', () => {
     setUniworkAiAvailable(opts.offered)
     if (opts.acked) ackUniworkDisclosureInFile()
     const stubs: Record<string, ReturnType<typeof vi.fn>> = {}
+    // the shell's answer: a file on this computer
+    stubs.uniworkState ??= vi.fn(async () => ({ bound: false, readOnly: false }))
     vi.stubGlobal(
       'htmlApi',
       new Proxy(stubs, {

@@ -98,7 +98,7 @@ describe('slides AI panel: a preset from outside', () => {
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
-    const handed = { current: handedQuestions() }
+    const handed = { current: handedQuestions<never>() }
     return (
       preset: {
         text: string
