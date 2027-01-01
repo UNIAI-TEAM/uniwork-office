@@ -34,6 +34,7 @@ export const nl = {
   notChanged: 'Niet gewijzigd in het document',
   undo: 'Ongedaan maken',
   undone: 'Ongedaan gemaakt',
+  noUndo: 'Deze wijziging kan hier niet ongedaan worden gemaakt.',
   undoFailed: 'Ongedaan maken is niet gelukt.',
   pendingQuestion: 'Inhoud opstellen: {title}',
   answering: 'Mind antwoordt…',

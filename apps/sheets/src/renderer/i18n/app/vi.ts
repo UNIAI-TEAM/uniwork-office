@@ -326,6 +326,7 @@ export const vi = {
   appLargeFilterApplying: 'Đang áp dụng bộ lọc trên tệp…',
   appLargeFilterSelectValues:
     'Bỏ chọn tất cả, rồi chọn các giá trị muốn giữ. Bạn có thể tìm trong toàn bộ cột.',
+  appWaitsForChange: 'Một thay đổi khác đang chạy. Thay đổi của bạn sẽ chạy ngay sau đó.',
   appReadyInitial: 'Sẵn sàng cho lệnh Mind cục bộ, xác định.',
   appAiThinking: 'Mind đang suy nghĩ…',
   appAiDone: 'Mind đã hoàn thành',

@@ -4710,25 +4710,21 @@ export function App({
               return
             }
           }
-          const rowDelete =
-            gridSheet && commandRange && event.id.startsWith('sheet.command.remove-row')
-              ? {
-                  sheet: gridSheet,
-                  plan: planSheetRowDelete(state, gridSheet, {
-                    start: commandRange.startRow,
-                    end: commandRange.endRow,
-                  }),
-                }
-              : null
-          if (rowDelete?.plan.kind === 'refuse') {
+          if (!gridSheet || !commandRange || !event.id.startsWith('sheet.command.remove-row')) {
+            return
+          }
+          const rows = { start: commandRange.startRow, end: commandRange.endRow }
+          const planDelete = () => planSheetRowDelete(state, gridSheet, rows)
+          const plan = planDelete()
+          if (plan.kind === 'refuse') {
             event.cancel = true
-            refuse(rowDelete.plan.messageKey)
+            refuse(plan.messageKey)
             return
           }
           // The confirm command only asks; the delete it runs comes back here.
-          if (rowDelete?.plan.kind === 'steps' && !event.id.endsWith('-confirm')) {
+          if (plan.kind === 'steps' && !event.id.endsWith('-confirm')) {
             event.cancel = true
-            void runRowDelete(rowActionContext, rowDelete.sheet, rowDelete.plan)
+            void runRowDelete(rowActionContext, gridSheet, rows, planDelete)
           }
           return
         }
@@ -4924,8 +4920,8 @@ export function App({
                 refuse('appArrayMoveRows')
                 return
               }
-              const fixes = rowMoveFixes(state, workbook, subUnitId, move)
-              if (fixes) {
+              const fixes = () => rowMoveFixes(state, workbook, subUnitId, move)
+              if (fixes()) {
                 event.cancel = true
                 void runRowMove(rowActionContext, workbook, event.params ?? {}, fixes)
                 return
@@ -5696,7 +5692,7 @@ export function App({
    *
    * All plans (content, format, and structural) commit immediately for a
    * smoother, Google-Sheets-like flow — AI edits share the ribbon's command
-   * channel + edit journal, so undo (⌘Z / the reply's roll-back) covers everything.
+   * channel + edit journal; undo is offered where the apply proves it (undo-batch.ts).
    *
    * The CAS/planStillMatches guards inside plan()/handleLazyApply are preserved
    * — auto-apply never bypasses the "workbook changed since preview" check.
@@ -5715,19 +5711,21 @@ export function App({
       plan.structuralChanges.length
     const state = lazyWorkbookRef.current
     if (state) {
-      const undoDepthBefore = undoStackDepth(univerRef.current)
       // Lazy path reads lazyPreviewRef (a ref, already set by the caller) —
       // safe to invoke synchronously right after propose.
       const apply = handleLazyApply(state).then((outcome) => {
-        mind.applied(outcome)
         if (outcome.ok || outcome.partiallyApplied) {
-          const undoSteps = Math.max(0, undoStackDepth(univerRef.current) - undoDepthBefore)
-          // Patch last assistant message with inline undo button.
+          const proven = outcome.undoEntry !== undefined
+          // Patch last assistant message with inline undo button: 0 steps, and so
+          // no button, once one apply of the reply cannot be taken back.
           patchLastAssistant((entry) => ({
             ...entry,
             autoApplied: {
               opCount: (entry.autoApplied?.opCount ?? 0) + opCount,
-              undoSteps: (entry.autoApplied?.undoSteps ?? 0) + undoSteps,
+              undoSteps:
+                proven && entry.autoApplied?.undoSteps !== 0
+                  ? (entry.autoApplied?.undoSteps ?? 0) + 1
+                  : 0,
             },
           }))
         }
@@ -7772,7 +7770,7 @@ export function App({
         onDataTable={(input) => {
           const runtime = univerRef.current
           if (!runtime) return Promise.reject(new Error(t('appWorkbookNotReady')))
-          return applyDataTable(runtime, input)
+          return applyDataTable(runtime, input, setMessage)
         }}
         onGetDataTableRange={() => {
           // Excel's flow starts from the selected table region; a single-cell

@@ -34,6 +34,7 @@ export const en = {
   notChanged: 'Not changed in the document',
   undo: 'Undo',
   undone: 'Undone',
+  noUndo: 'This change can’t be undone from here.',
   undoFailed: 'Couldn’t undo.',
   pendingQuestion: 'Draft the content: {title}',
   answering: 'Mind is answering…',

@@ -184,27 +184,33 @@ describe('the sheet as the Mind sees it', () => {
       get tools() {
         return readOnly ? [] : [{ name: 'write', description: '', inputSchema: {} }]
       },
-      executeTool: () => ({ output: 'ok', summary: 's', write: { sheet: 'x' } }) as never,
+      executeTool: (call) =>
+        ({ output: 'ok', summary: 's', write: { sheet: 'x' }, ...call.input }) as never,
     }
     const port = createSheetsMindPort(skill, () => made)
-    /** what the shell reports once an apply of the AI's has landed */
-    const apply = () => {
-      const entry = { by: 'mind' }
-      stack.push(entry)
-      port.applied({ ok: true, undoEntry: entry })
+    /** a call of the Mind's that changed the workbook; `undoEntry` when its undo is proven */
+    const call = (result: { mutated?: boolean; undoEntry?: object }) =>
+      port.skill.executeTool(
+        { id: 'c', name: 'write', input: result },
+        new AbortController().signal,
+      )
+    const apply = async () => {
+      const undoEntry = { by: 'mind' }
+      stack.push(undoEntry)
+      await call({ mutated: true, undoEntry })
     }
     const type = () => stack.push({ by: 'person' })
     const lock = () => (readOnly = true)
-    return { port, stack, undone, wrote, apply, type, lock }
+    return { port, stack, undone, wrote, call, apply, type, lock }
   }
 
   it('takes back the applies of a turn, and of the turns after it', async () => {
     const s = sheet()
     const first = s.port.captureSnapshot!()
-    s.apply()
+    await s.apply()
     const second = s.port.captureSnapshot!()
-    s.apply()
-    s.apply()
+    await s.apply()
+    await s.apply()
 
     await s.port.undo!(first)
     expect(s.undone).toEqual([3])
@@ -215,14 +221,14 @@ describe('the sheet as the Mind sees it', () => {
   it('never takes back what the person typed, between two applies or after them', async () => {
     const between = sheet()
     const first = between.port.captureSnapshot!()
-    between.apply()
+    await between.apply()
     between.type()
-    between.apply()
+    await between.apply()
     await expect(between.port.undo!(first)).rejects.toThrow('by hand')
 
     const after = sheet()
     const point = after.port.captureSnapshot!()
-    after.apply()
+    await after.apply()
     // taken back by hand, and something else typed in its place: the depth is the same again
     after.stack.pop()
     after.type()
@@ -233,8 +239,8 @@ describe('the sheet as the Mind sees it', () => {
   it('takes back nothing when the stack no longer keeps all of a turn', async () => {
     const s = sheet()
     const point = s.port.captureSnapshot!()
-    s.apply()
-    s.apply()
+    await s.apply()
+    await s.apply()
     // the stack is bounded: its oldest steps fall off
     s.stack.splice(0, 2)
 
@@ -245,9 +251,11 @@ describe('the sheet as the Mind sees it', () => {
   it('cannot take back a turn with an apply that kept no undo entry', async () => {
     const s = sheet()
     const point = s.port.captureSnapshot!()
-    s.apply()
+    await s.apply()
     expect(s.port.undoable!(point)).toBe(true)
-    s.port.applied({ ok: true, undoDropped: true })
+    await s.call({})
+    expect(s.port.undoable!(point)).toBe(true)
+    await s.call({ mutated: true })
 
     expect(s.port.undoable!(point)).toBe(false)
     await expect(s.port.undo!(point)).rejects.toThrow()
@@ -258,8 +266,8 @@ describe('the sheet as the Mind sees it', () => {
     const s = sheet()
     setFlagsFromString('--expose-gc')
     const gc = runInNewContext('gc') as () => void
-    const left = (() => {
-      s.apply()
+    const left = await (async () => {
+      await s.apply()
       return new WeakRef(s.stack.pop()!)
     })()
 

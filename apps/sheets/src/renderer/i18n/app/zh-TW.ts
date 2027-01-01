@@ -296,6 +296,7 @@ export const zhTW = {
   appSaveSecondFailed: '結構已儲存，但第二段（樞紐分析表/表格/已定義名稱）失敗：{reason}',
   appLargeFilterApplying: '正在對檔案套用篩選……',
   appLargeFilterSelectValues: '取消全選，然後勾選要保留的值。搜尋範圍為整欄。',
+  appWaitsForChange: '另一項變更仍在進行，完成後會立即執行您的變更。',
   appReadyInitial: '就緒——可使用本機確定性 Mind 命令。',
   appAiThinking: 'Mind 思考中…',
   appAiDone: 'Mind 已完成',

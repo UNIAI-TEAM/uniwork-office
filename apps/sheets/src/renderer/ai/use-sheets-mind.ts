@@ -6,7 +6,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AgentSkill } from '@genoffice/agent-core'
 import type { MindDocumentHost } from '@genoffice/ui'
-import type { ApplyOutcome } from '@genoffice/xlsx-gateway/domain/workbook.types'
 
 import type { ApplyFootprint } from './apply-footprint'
 import { createSheetsMindPort, type SheetsMindHost, type SheetsMindPort } from './mind-port'
@@ -34,8 +33,6 @@ export function useSheetsMind(options: SheetsMindOptions): {
   /** false while the panel is not there to take it */
   ask(text: string): boolean
   wrote(footprint: ApplyFootprint | null): void
-  /** how an apply of the AI's left the workbook */
-  applied(outcome: ApplyOutcome): void
 } {
   const [host, setHost] = useState<MindDocumentHost | 'pending' | null>(() =>
     window.desktopApi?.mindHost ? 'pending' : null,
@@ -73,6 +70,5 @@ export function useSheetsMind(options: SheetsMindOptions): {
       askRef,
     }
   }
-  const applied = useCallback((outcome: ApplyOutcome) => port.current?.applied(outcome), [])
-  return { panel, ask, wrote, applied }
+  return { panel, ask, wrote }
 }

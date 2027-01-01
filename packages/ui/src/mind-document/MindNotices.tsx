@@ -64,7 +64,7 @@ export function workLineKey({ work, joined, stream }: MindSession): string {
   const changed = work.changes.length + work.left.length
   const undoSaid = work.undone || work.undoFailed
   if (!joined && !work.running && !undoSaid && changed === 0) return ''
-  return `${joined}:${stream.state.status}:${work.running}:${work.changes.length}:${work.left.length}:${work.undone}:${work.undoFailed}:${work.undoNote ?? ''}`
+  return `${joined}:${stream.state.status}:${work.running}:${work.changes.length}:${work.left.length}:${work.undone}:${work.undoFailed}:${work.noUndo}:${work.undoNote ?? ''}`
 }
 
 /** what the turn is doing to the file, and what it did, with the one undo of the whole turn */
@@ -90,6 +90,7 @@ export function MindWorkLine({ session }: { session: MindSession }): ReactElemen
           {work.undo ? (
             <MindButton onClick={() => void work.undo!()}>{mindText(lang, 'undo')}</MindButton>
           ) : null}
+          {work.noUndo && !undoSaid ? <span role="status">{mindText(lang, 'noUndo')}</span> : null}
           {work.undoFailed ? <span role="alert">{mindText(lang, 'undoFailed')}</span> : null}
           {work.undoNote ? <span role="status">{work.undoNote}</span> : null}
         </div>

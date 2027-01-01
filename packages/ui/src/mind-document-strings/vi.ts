@@ -34,6 +34,7 @@ export const vi = {
   notChanged: 'Chưa sửa trong tài liệu',
   undo: 'Hoàn tác',
   undone: 'Đã hoàn tác',
+  noUndo: 'Không hoàn tác được thay đổi này từ đây.',
   undoFailed: 'Không hoàn tác được.',
   pendingQuestion: 'Soạn nội dung: {title}',
   answering: 'Mind đang trả lời…',

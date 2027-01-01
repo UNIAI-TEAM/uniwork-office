@@ -885,7 +885,7 @@ function recordTableResize(journal: EditJournal, key: string, edit: WorkbookTabl
   journal.tableResizes.set(key, [...resizes, resize])
 }
 
-function rowColumnOpCount(ops: readonly StructuralJournalOp[]): number {
+export function rowColumnOpCount(ops: readonly StructuralJournalOp[]): number {
   return ops.filter((op) => 'index' in op).length
 }
 

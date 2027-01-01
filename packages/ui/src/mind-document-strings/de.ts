@@ -34,6 +34,7 @@ export const de = {
   notChanged: 'Im Dokument nicht geändert',
   undo: 'Rückgängig',
   undone: 'Rückgängig gemacht',
+  noUndo: 'Diese Änderung lässt sich hier nicht rückgängig machen.',
   undoFailed: 'Rückgängig nicht möglich.',
   pendingQuestion: 'Inhalt entwerfen: {title}',
   answering: 'Mind antwortet…',

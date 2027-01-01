@@ -34,6 +34,7 @@ export const ms = {
   notChanged: 'Tidak diubah dalam dokumen',
   undo: 'Buat asal',
   undone: 'Dibuat asal',
+  noUndo: 'Perubahan ini tidak dapat dibuat asal dari sini.',
   undoFailed: 'Tidak dapat dibuat asal.',
   pendingQuestion: 'Draf kandungan: {title}',
   answering: 'Mind sedang menjawab…',

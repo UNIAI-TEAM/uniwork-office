@@ -34,6 +34,7 @@ export const he = {
   notChanged: 'לא שונה במסמך',
   undo: 'ביטול',
   undone: 'בוטל',
+  noUndo: 'לא ניתן לבטל את השינוי הזה מכאן.',
   undoFailed: 'לא ניתן לבטל.',
   pendingQuestion: 'ניסוח התוכן: {title}',
   answering: 'Mind עונה…',

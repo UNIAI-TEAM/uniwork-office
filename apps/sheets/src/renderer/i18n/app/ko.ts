@@ -330,6 +330,7 @@ export const ko = {
   appLargeFilterApplying: '파일에 필터를 적용하는 중…',
   appLargeFilterSelectValues:
     '전체 선택을 해제한 뒤 유지할 값을 선택하세요. 검색은 열 전체에 적용됩니다.',
+  appWaitsForChange: '다른 변경을 적용하는 중입니다. 끝나면 바로 실행됩니다.',
   appReadyInitial: '준비 완료 — 로컬 결정적 Mind 명령을 사용할 수 있습니다.',
   appAiThinking: 'Mind가 생각하는 중…',
   appAiDone: 'Mind가 완료되었습니다',

@@ -18,6 +18,7 @@ import type { createUniver } from './create-univer'
 import type { EditJournal } from './edit-journal'
 import type { SharedFormulaLookup } from './shared-formula-index'
 import type { SheetOutlineState } from './outline-model'
+import { openUndoBatch, type UndoService } from './undo-batch'
 import { netAxisDelta } from './view-transform'
 
 export type UniverRuntime = ReturnType<typeof createUniver>
@@ -300,33 +301,6 @@ export function onJournalSuppressionChange(listener: (active: boolean) => void):
 /// The apply path surfaces a "too large to undo" notice instead.
 export const AI_UNDO_CELL_BUDGET = 100_000
 
-/// Raised around an AI plan apply. Batching merges each command's small item
-/// into the stack-top entry, so the budget must be tracked cumulatively over
-/// the activation; `dropped` reports the batch entry was discarded.
-export const aiBulkUndoGate: {
-  active: boolean
-  dropped: boolean
-  cells: number
-  /** the workbook the activation edits */
-  unitId: string | null
-  /** that workbook's stack entries the activation's commands merged into, oldest first: more than
-   * one once the person changed the stack between two of them */
-  entries: object[]
-  /** the activation waits for a load or a read: what is pushed meanwhile is the person's */
-  waiting: boolean
-} = { active: false, dropped: false, cells: 0, unitId: null, entries: [], waiting: false }
-
-/// Wraps every wait inside an open undo batch, so that what the person does
-/// meanwhile keeps an undo entry of its own. `work` must write nothing undoable.
-export async function whileBatchWaits<T>(work: Promise<T>): Promise<T> {
-  aiBulkUndoGate.waiting = true
-  try {
-    return await work
-  } finally {
-    aiBulkUndoGate.waiting = false
-  }
-}
-
 /// Raised around writes that must leave no undo entry while still reaching
 /// the edit journal: a Data Table substitutes its input cell many times and
 /// puts the original back itself.
@@ -389,32 +363,25 @@ export function installJournalSuppressionUndoFilter(): void {
   const originalPush = proto.pushUndoRedo
   proto.pushUndoRedo = function (this: unknown, item: UndoRedoItemLike) {
     if (journalSuppression.active || undoSuppression.active) return
-    if (aiBulkUndoGate.active) {
-      const service = this as {
-        _batchingStatus: Map<string, number>
-        _getUndoStack(unitId: string): unknown[] | null
-        _getRedoStack(unitId: string): unknown[] | null
-        _updateStatus(): void
-      }
-      const batching = service._batchingStatus.get(item.unitID)
-      if (aiBulkUndoGate.waiting) {
-        service._batchingStatus.delete(item.unitID)
-        originalPush.call(this, item)
-        if (batching !== undefined) service._batchingStatus.set(item.unitID, batching)
-        return
-      }
-      if (aiBulkUndoGate.dropped) return
-      aiBulkUndoGate.cells += undoPayloadCells(item, AI_UNDO_CELL_BUDGET + 1)
-      if (aiBulkUndoGate.cells > AI_UNDO_CELL_BUDGET) {
-        aiBulkUndoGate.dropped = true
+    const batch = openUndoBatch()
+    // other units push too (a cell editor's own document): only the workbook's entries count
+    if (batch && !batch.waiting && item.unitID === batch.unitId) {
+      const service = this as UndoService
+      batch.wrote = true
+      if (batch.dropped) return
+      const stack = service._getUndoStack(item.unitID)
+      // Batching merges each command's small item into the stack-top entry,
+      // so the budget is tracked cumulatively over the batch.
+      batch.cells += undoPayloadCells(item, AI_UNDO_CELL_BUDGET + 1)
+      if (batch.cells > AI_UNDO_CELL_BUDGET) {
+        batch.dropped = true
         // Chunks already merged into the batch's entries must go too —
         // keeping them would make undo revert only part of the operation.
-        const stack = service._getUndoStack(item.unitID)
-        for (const entry of aiBulkUndoGate.entries) {
+        for (const entry of batch.entries) {
           const at = stack?.lastIndexOf(entry) ?? -1
           if (at >= 0) stack!.splice(at, 1)
         }
-        aiBulkUndoGate.entries = []
+        batch.entries = []
         // The original push clears redo on entry; a batch dropped on its
         // first item must not leave a stale redo replayable over the change.
         const redoStack = service._getRedoStack(item.unitID)
@@ -422,15 +389,11 @@ export function installJournalSuppressionUndoFilter(): void {
         service._updateStatus()
         return
       }
-      // other units push too (a cell editor's own document): only the workbook's entries count
-      if (item.unitID === aiBulkUndoGate.unitId) {
-        const last = aiBulkUndoGate.entries.at(-1)
-        if (!last || service._getUndoStack(item.unitID)?.at(-1) !== last) {
-          // the person's step is on top, or theirs took the batch's away: never merge into it
-          aiBulkUndoGate.entries.push(item)
-          if (batching !== undefined) service._batchingStatus.set(item.unitID, 0)
-        }
-      }
+      const last = batch.entries.at(-1)
+      const merges = last !== undefined && stack?.at(-1) === last
+      // the person's step is on top, or theirs took the batch's away: never merge into it
+      if (!merges) batch.entries.push(item)
+      service._batchingStatus.set(item.unitID, merges ? 1 : 0)
     }
     originalPush.call(this, item)
   }

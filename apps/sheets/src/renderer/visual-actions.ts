@@ -58,7 +58,8 @@ import {
   readChartGrid,
   readChartGridValues,
 } from './univer-sync'
-import { whileBatchWaits, type LazyWorkbookState, type UniverRuntime } from './univer-state'
+import { whileBatchWaits } from './undo-batch'
+import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 import {
   clearVisualSelection,
   type ChartEditData,

@@ -329,6 +329,7 @@ export const id = {
   appLargeFilterApplying: 'Menerapkan filter pada file…',
   appLargeFilterSelectValues:
     'Hapus semua pilihan, lalu centang nilai yang ingin dipertahankan. Pencarian mencakup seluruh kolom.',
+  appWaitsForChange: 'Perubahan lain masih berjalan. Perubahan Anda dijalankan tepat setelahnya.',
   appReadyInitial: 'Siap untuk perintah Mind lokal yang deterministik.',
   appAiThinking: 'Mind sedang berpikir…',
   appAiDone: 'Mind selesai',

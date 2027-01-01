@@ -34,6 +34,7 @@ export const id = {
   notChanged: 'Tidak diubah di dokumen',
   undo: 'Urungkan',
   undone: 'Diurungkan',
+  noUndo: 'Perubahan ini tidak dapat diurungkan dari sini.',
   undoFailed: 'Tidak dapat diurungkan.',
   pendingQuestion: 'Susun isi: {title}',
   answering: 'Mind sedang menjawab…',

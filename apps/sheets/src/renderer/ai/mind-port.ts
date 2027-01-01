@@ -4,8 +4,8 @@
  * own applies left there are ever taken back, and only all of a turn's, from the top.
  */
 import type { AgentSkill, AgentToolCall, MindChange, MindEditorPort } from '@genoffice/agent-core'
-import type { ApplyOutcome } from '@genoffice/xlsx-gateway/domain/workbook.types'
 
+import type { ToolExecution as SheetsExecution } from './tools'
 import type { PlanWrite } from './apply-footprint'
 
 export interface SheetsMindHost {
@@ -26,13 +26,10 @@ export interface SheetsMindHost {
   wrote(write: PlanWrite): void
 }
 
-/** how many applies the Mind had made before a turn's first change */
+/** how many calls the Mind had made before a turn's first change */
 export type SheetsPoint = number
 
-export type SheetsMindPort = MindEditorPort<SheetsPoint> & {
-  /** how an apply of the Mind's left the workbook */
-  applied(outcome: ApplyOutcome): void
-}
+export type SheetsMindPort = MindEditorPort<SheetsPoint>
 
 /**
  * `host` is read at each call, so the port stays one object while the shell re-renders around it.
@@ -44,14 +41,11 @@ export function createSheetsMindPort(
   /** numbers the undo entries without keeping them: they hold every cell of a bulk write */
   const ids = new WeakMap<object, number>()
   let lastId = 0
-  /** the undo entry of each apply, oldest first; null for one no entry takes back whole */
+  /** the undo entry of each call, oldest first: null until it is proven to take the call back,
+   * 0 for a call that changed nothing */
   const writes: Array<number | null> = []
+  const owedSince = (point: SheetsPoint) => writes.slice(point).filter((id) => id !== 0)
   return {
-    applied({ ok, partiallyApplied, undoEntry }) {
-      if (!ok && !partiallyApplied) return
-      if (undoEntry) ids.set(undoEntry, ++lastId)
-      writes.push(undoEntry ? lastId : null)
-    },
     skill: {
       id: skill.id,
       // read through: a workbook that turns view-only offers other tools from then on
@@ -63,10 +57,15 @@ export function createSheetsMindPort(
       },
       buildContext: () => skill.buildContext?.() ?? '',
       async executeTool(call, signal) {
-        const execution = await skill.executeTool(call, signal)
-        // the sheets tools add `write` to the very object they return
-        const write = (execution as { write?: PlanWrite }).write
-        if (write) host().wrote(write)
+        const at = writes.push(null) - 1
+        // the sheets tools add `write` and `undoEntry` to the very object they return
+        const { undoEntry, ...execution } = (await skill.executeTool(
+          call,
+          signal,
+        )) as SheetsExecution
+        if (undoEntry) ids.set(undoEntry, (writes[at] = ++lastId))
+        else if (!execution.mutated) writes[at] = 0
+        if (execution.write) host().wrote(execution.write)
         return execution
       },
     },
@@ -76,9 +75,12 @@ export function createSheetsMindPort(
     runStarted: () => host().runStarted(),
     runEnded: ({ mutated }) => host().runEnded(mutated),
     captureSnapshot: () => writes.length,
-    undoable: (point) => !writes.slice(point).includes(null),
+    undoable: (point) => {
+      const owed = owedSince(point)
+      return owed.length > 0 && !owed.includes(null)
+    },
     async undo(point) {
-      const owed = writes.slice(point)
+      const owed = owedSince(point)
       if (owed.length === 0) throw new Error('nothing to take back')
       // every one of them, on top and in order: a step of the person's above or between them, one
       // the stack no longer keeps, or a stack a save rebuilt leaves nothing that can be undone

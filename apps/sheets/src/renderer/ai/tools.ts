@@ -52,8 +52,8 @@ import { redactGuardForOps } from './redact-guard'
  * (get_document_context / read_blocks / replace_blocks), but the mutating
  * tool never touches the workbook directly — it only computes a ChangePlan
  * and hands it to the SAME plan/apply path the manual flow uses, which now
- * auto-applies immediately (undo via ⌘Z / inline button covers everything;
- * the preview card only remains as a manual fallback when apply fails).
+ * auto-applies immediately (the preview card only remains as a manual
+ * fallback when apply fails).
  */
 
 /** raw shape the model sends for one operation; validated against workbookOperationSchema */
@@ -712,7 +712,7 @@ export const WORKBOOK_TOOLS: AgentToolDef[] = [
   {
     name: 'propose_operations',
     description:
-      'Submit a batch of change operations, applied to the workbook immediately (the user can roll back with the [Undo] button or the Undo shortcut). Basic operations: ' +
+      'Submit a batch of change operations, applied to the workbook immediately (the result says whether the user can undo it). Basic operations: ' +
       '{op:"set_cell",sheetId,address,value} | {op:"set_formula",sheetId,address,formula(starts with =)} | ' +
       '{op:"clear_cell",sheetId,address} | {op:"rename_sheet",sheetId,name}. ' +
       'Field definitions for the remaining operations live in the guides — load_guide before using them: ' +
@@ -817,6 +817,8 @@ export interface ToolExecution {
   summary: string
   /** propose_operations: the cells and ranges the applied batch wrote (the panel's run footprint) */
   write?: PlanWrite
+  /** the undo entry proven to take the whole call back (`ApplyOutcome.undoEntry`) */
+  undoEntry?: object
 }
 
 const fail = (summary: string, output: string): ToolExecution => ({
@@ -2381,10 +2383,12 @@ export function executeWorkbookTool(
         )
       }
       const summary = summaryInput.trim()
-      const finish = (
-        appliedNotices: readonly string[] = [],
-      ): ToolExecution | Promise<ToolExecution> => {
-        const notes = [...outcome.plan.warnings, ...appliedNotices]
+      const finish = ({
+        notices = [],
+        undoEntry,
+      }: Pick<ApplyOutcome, 'notices' | 'undoEntry'> = {}):
+        ToolExecution | Promise<ToolExecution> => {
+        const notes = [...outcome.plan.warnings, ...notices]
         const warnings = notes.length > 0 ? `\nNote: ${notes.join('; ')}` : ''
         const opCount =
           outcome.plan.cellChanges.length +
@@ -2392,7 +2396,11 @@ export function executeWorkbookTool(
           outcome.plan.sheetRenames.length +
           outcome.plan.structuralChanges.length
         const write = planWrite(outcome.plan, operations, deps.getActiveSheetInfo())
-        const base = `Auto-applied ${opCount} change(s) (undo via the side panel [Undo] button or ${sheetsHint('sheets-07')}): ${formatPlanSummary(outcome.plan)}${warnings}`
+        const undo = undoEntry
+          ? `one undo step, ${sheetsHint('sheets-07')}`
+          : 'NOT known to be one undo step: do not tell the user it can be undone'
+        const proven = undoEntry ? { undoEntry } : {}
+        const base = `Auto-applied ${opCount} change(s) (${undo}): ${formatPlanSummary(outcome.plan)}${warnings}`
         // Read-back after write (write → verify): formula cells fetch their
         // computed values after the async recalc, so the AI sees real results and
         // errors like #REF!/#DIV/0! instead of just what it wrote.
@@ -2414,7 +2422,7 @@ export function executeWorkbookTool(
           if (last !== first) formulaCells.push({ sheetId: op.sheetId, address: last })
         }
         if (formulaCells.length === 0) {
-          return { output: base, mutated: true, summary, write }
+          return { output: base, mutated: true, summary, write, ...proven }
         }
         return (async (): Promise<ToolExecution> => {
           await new Promise((resolve) => setTimeout(resolve, FORMULA_RECALC_DELAY_MS))
@@ -2460,21 +2468,20 @@ export function executeWorkbookTool(
             mutated: true,
             summary,
             write,
+            ...proven,
           }
         })()
       }
       if (!outcome.applied) return finish()
       return outcome.applied.then((applied) => {
-        if (applied.ok) return finish(applied.notices)
+        if (applied.ok) return finish(applied)
         const reason = applied.reason ?? 'unknown reason'
         const failed = fail(
           t('aiToolPropose'),
           applied.partiallyApplied
             ? `Apply failed MID-BATCH — operations before the failing one were already committed: ${reason}. ` +
-                'Read the affected ranges to see the current state before continuing; ' +
-                (applied.undoDropped
-                  ? `the committed part is too large for the undo history — ${sheetsHint('sheets-07')} will NOT revert it.`
-                  : `the whole partial batch is one undo step (${sheetsHint('sheets-07')} / [Undo]).`)
+                'Read the affected ranges to see the current state before continuing, ' +
+                'and do not tell the user the committed part can be undone.'
             : `Apply failed — the workbook is UNCHANGED: ${reason}. ` +
                 'Do not tell the user the changes were made; adjust the operations and retry, or explain the failure.',
         )

@@ -34,6 +34,7 @@ export const cs = {
   notChanged: 'V dokumentu neupraveno',
   undo: 'Vrátit zpět',
   undone: 'Vráceno',
+  noUndo: 'Tuto změnu odtud nelze vrátit.',
   undoFailed: 'Nepodařilo se vrátit.',
   pendingQuestion: 'Připravit obsah: {title}',
   answering: 'Mind odpovídá…',

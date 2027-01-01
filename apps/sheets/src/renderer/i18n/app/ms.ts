@@ -330,6 +330,8 @@ export const ms = {
   appLargeFilterApplying: 'Menggunakan penapis pada fail…',
   appLargeFilterSelectValues:
     'Kosongkan semua pilihan, kemudian tandakan nilai yang ingin dikekalkan. Carian meliputi seluruh lajur.',
+  appWaitsForChange:
+    'Perubahan lain masih dijalankan. Perubahan anda akan dibuat sejurus selepasnya.',
   appReadyInitial: 'Sedia untuk perintah Mind setempat yang berketentuan.',
   appAiThinking: 'Mind sedang berfikir…',
   appAiDone: 'Mind selesai',

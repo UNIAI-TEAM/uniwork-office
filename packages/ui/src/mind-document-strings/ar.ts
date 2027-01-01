@@ -34,6 +34,7 @@ export const ar = {
   notChanged: 'لم يُعدَّل في المستند',
   undo: 'تراجع',
   undone: 'تم التراجع',
+  noUndo: 'لا يمكن التراجع عن هذا التغيير من هنا.',
   undoFailed: 'تعذّر التراجع.',
   pendingQuestion: 'صياغة المحتوى: {title}',
   answering: 'Mind يجيب…',

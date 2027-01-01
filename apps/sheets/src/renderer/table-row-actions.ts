@@ -7,8 +7,8 @@ import { SetSheetTableMutation, TableManager } from '@univerjs/preset-sheets-tab
 import { moveFormulaRows } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 
 import { MOVE_ROWS_COMMAND, SET_RANGE_VALUES_COMMAND } from './app-constants'
+import { rowColumnOpCount } from './edit-journal'
 import { t, type StringKey } from './i18n/locale'
-import { beginUndoBatch } from './op-executor'
 import { referenceRewrite } from './sheet-protection'
 import { areasIntersect } from './table-design'
 import {
@@ -20,10 +20,9 @@ import {
   type RowSpan,
   type TableRowDeletePlan,
 } from './table-row-guard'
+import { beginUndoBatch, inBatchTurn, whileBatchWaits } from './undo-batch'
 import {
-  aiBulkUndoGate,
   lazySheetMeta,
-  whileBatchWaits,
   type ActiveWorkbook,
   type LazyWorkbookState,
   type UniverRuntime,
@@ -117,19 +116,45 @@ export async function deletePlannedRows(
   return null
 }
 
-export async function runRowDelete(
+/// Runs a row action as one undo step once the batches before it are over.
+/// Refuses when its rows are elsewhere by then.
+function inRowTurn(
+  ctx: RowActionContext,
+  sheetId: string,
+  action: () => Promise<void>,
+): Promise<void> {
+  const state = ctx.lazyWorkbookRef.current
+  const edits = () => rowColumnOpCount(state?.editJournal.structuralOps.get(sheetId) ?? [])
+  const asked = edits()
+  return inBatchTurn(async () => {
+    if (ctx.lazyWorkbookRef.current !== state || edits() !== asked) {
+      ctx.refuse('appSheetStillIndexing')
+      return
+    }
+    const batch = beginUndoBatch(ctx.runtime)
+    try {
+      await action()
+    } finally {
+      batch.settle()
+    }
+  }, ctx.setMessage)
+}
+
+/// `plan` is made when the delete runs: a table may have changed while it waited.
+export function runRowDelete(
   ctx: RowActionContext,
   worksheet: UniverWorksheet,
-  plan: DeleteSteps,
+  rows: RowSpan,
+  plan: () => TableRowDeletePlan,
 ): Promise<void> {
-  if (aiBulkUndoGate.active) return
-  const batch = beginUndoBatch(ctx.runtime)
-  try {
-    const refusal = await deletePlannedRows(ctx, worksheet, plan)
+  return inRowTurn(ctx, worksheet.getSheetId(), async () => {
+    const now = plan()
+    const steps: TableRowDeletePlan =
+      now.kind === 'plain' ? { kind: 'steps', deletes: [rows], blank: null, lastRow: false } : now
+    const refusal =
+      steps.kind === 'steps' ? await deletePlannedRows(ctx, worksheet, steps) : steps.messageKey
     if (refusal !== null) ctx.refuse(refusal)
-  } finally {
-    batch.settle()
-  }
+  })
 }
 
 export interface RowMove {
@@ -227,18 +252,30 @@ export function rowMoveFixes(
 
 /// Moves the rows and puts right what the grid left different from Excel, in
 /// one undo step.
-export async function runRowMove(
+/// `fixes` are worked out when the move runs: formulas may have changed while it waited.
+export function runRowMove(
   ctx: RowActionContext,
   workbook: ActiveWorkbook,
   params: object & { readonly subUnitId?: string },
-  { formulas, merges }: RowMoveFixes,
+  fixes: () => RowMoveFixes | null,
 ): Promise<void> {
-  if (aiBulkUndoGate.active) return
-  const batch = beginUndoBatch(ctx.runtime)
   const worksheet =
     params.subUnitId === undefined
       ? workbook.getActiveSheet()
       : workbook.getSheetBySheetId(params.subUnitId)
+  return inRowTurn(ctx, worksheet?.getSheetId() ?? '', () =>
+    moveRows(ctx, workbook, worksheet, params, fixes()),
+  )
+}
+
+async function moveRows(
+  ctx: RowActionContext,
+  workbook: ActiveWorkbook,
+  worksheet: UniverWorksheet | null,
+  params: object,
+  fixes: RowMoveFixes | null,
+): Promise<void> {
+  const { formulas, merges } = fixes ?? { formulas: new Map() as MovedFormulas, merges: [] }
   running = true
   try {
     if (worksheet) for (const merge of merges) rangeOf(worksheet, merge).breakApart()
@@ -274,7 +311,6 @@ export async function runRowMove(
   } finally {
     running = false
     referenceRewrite.active = false
-    batch.settle()
   }
 }
 

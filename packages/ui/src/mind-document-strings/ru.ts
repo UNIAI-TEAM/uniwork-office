@@ -34,6 +34,7 @@ export const ru = {
   notChanged: 'Не изменено в документе',
   undo: 'Отменить',
   undone: 'Отменено',
+  noUndo: 'Это изменение нельзя отменить отсюда.',
   undoFailed: 'Не удалось отменить.',
   pendingQuestion: 'Составить текст: {title}',
   answering: 'Mind отвечает…',

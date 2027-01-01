@@ -93,6 +93,7 @@ describe('mind document panel', () => {
     await panel.say('Thêm cột tháng 12')
 
     expect(panel.text()).toContain(vt('changed'))
+    expect(panel.text()).toContain(vt('noUndo'))
     expect(panel.button(vt('undo'))).toBeNull()
   })
 

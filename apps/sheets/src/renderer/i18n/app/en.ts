@@ -320,6 +320,7 @@ export const en = {
   appLargeFilterApplying: 'Applying the filter on the file…',
   appLargeFilterSelectValues:
     'Clear Select All, then check the values to keep. Search covers the entire column.',
+  appWaitsForChange: 'Another change is still being made. Yours runs right after it.',
   appReadyInitial: 'Ready for a local, deterministic Mind command.',
   appAiThinking: 'Mind is thinking…',
   appAiDone: 'Mind finished',

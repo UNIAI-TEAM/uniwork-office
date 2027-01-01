@@ -35,6 +35,7 @@ export const fr = {
   notChanged: 'Non modifié dans le document',
   undo: 'Annuler',
   undone: 'Annulé',
+  noUndo: 'Cette modification ne peut pas être annulée d’ici.',
   undoFailed: 'Impossible d’annuler.',
   pendingQuestion: 'Rédiger le contenu : {title}',
   answering: 'Mind répond…',

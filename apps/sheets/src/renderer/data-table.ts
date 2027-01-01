@@ -26,7 +26,7 @@ import {
 import { calculateNow, isManualCalculation } from './calc-options'
 import { FieldError } from './error-text'
 import { t } from './i18n/locale'
-import { beginUndoBatch } from './op-executor'
+import { beginUndoBatch, inBatchTurn, whileBatchWaits } from './undo-batch'
 import { undoSuppression, type UniverRuntime, type UniverWorksheet } from './univer-state'
 
 /// Excel caps nothing; we do, because every result cell is a full
@@ -183,14 +183,17 @@ function mutateAndAwaitRecalc(runtime: UniverRuntime, mutate: () => void): Promi
 
 /// An input-cell write (substitution or restore) nets to nothing, so it stays
 /// out of the undo batch: batched undo mutations replay in push order, which
-/// would leave the input at its last substituted value after one ⌘Z.
+/// would leave the input at its last substituted value after one ⌘Z. What the
+/// person does while it recalculates is theirs, and keeps its undo entry.
 async function writeInputCell(runtime: UniverRuntime, mutate: () => void): Promise<void> {
+  let recalculated: Promise<void>
   undoSuppression.active = true
   try {
-    await mutateAndAwaitRecalc(runtime, mutate)
+    recalculated = mutateAndAwaitRecalc(runtime, mutate)
   } finally {
     undoSuppression.active = false
   }
+  await whileBatchWaits(recalculated)
 }
 
 export interface DataTableInput {
@@ -244,15 +247,29 @@ const wrongField = (
 /**
  * Evaluates and writes a Data Table. Throws a user-facing Error on any
  * validation failure; the input cells keep (or are restored to) their
- * original contents in every case.
+ * original contents in every case. It takes its turn after other batches.
  */
 export async function applyDataTable(
   runtime: UniverRuntime,
   input: DataTableInput,
+  setMessage: (message: string) => void = () => undefined,
 ): Promise<DataTableOutcome> {
-  const worksheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
+  const workbook = runtime.univerAPI.getActiveWorkbook()
+  const worksheet = workbook?.getActiveSheet()
   if (!worksheet) throw new Error(t('appNoActiveSheet'))
+  return inBatchTurn(async () => {
+    if (runtime.univerAPI.getActiveWorkbook()?.getId() !== workbook?.getId()) {
+      throw new Error(t('appNoActiveSheet'))
+    }
+    return runDataTable(runtime, worksheet, input)
+  }, setMessage)
+}
 
+async function runDataTable(
+  runtime: UniverRuntime,
+  worksheet: UniverWorksheet,
+  input: DataTableInput,
+): Promise<DataTableOutcome> {
   let bounds: RangeBounds
   let rowInput: CellCoordinates | null = null
   let columnInput: CellCoordinates | null = null
@@ -377,8 +394,10 @@ export async function applyDataTable(
       plan.resultRows,
       plan.resultColumns,
     )
-    await mutateAndAwaitRecalc(runtime, () =>
-      target.setValues(results.map((row) => row.map((value) => ({ v: value })))),
+    await whileBatchWaits(
+      mutateAndAwaitRecalc(runtime, () =>
+        target.setValues(results.map((row) => row.map((value) => ({ v: value })))),
+      ),
     )
     await restoreInputs()
     return { kind: plan.kind, cells: total }

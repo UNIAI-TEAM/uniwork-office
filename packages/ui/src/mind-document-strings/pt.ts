@@ -34,6 +34,7 @@ export const pt = {
   notChanged: 'Não alterado no documento',
   undo: 'Desfazer',
   undone: 'Desfeito',
+  noUndo: 'Não é possível desfazer esta alteração daqui.',
   undoFailed: 'Não foi possível desfazer.',
   pendingQuestion: 'Redigir o conteúdo: {title}',
   answering: 'O Mind está respondendo…',

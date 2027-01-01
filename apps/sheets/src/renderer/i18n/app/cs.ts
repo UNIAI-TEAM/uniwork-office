@@ -329,6 +329,7 @@ export const cs = {
   appLargeFilterApplying: 'Použití filtru na soubor…',
   appLargeFilterSelectValues:
     'Zrušte výběr všech položek a označte hodnoty, které chcete ponechat. Hledá se v celém sloupci.',
+  appWaitsForChange: 'Jiná změna se ještě provádí. Vaše proběhne hned po ní.',
   appReadyInitial: 'Připraveno na místní deterministický příkaz Mind.',
   appAiThinking: 'Mind přemýšlí…',
   appAiDone: 'Mind dokončil',

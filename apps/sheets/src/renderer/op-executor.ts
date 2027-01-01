@@ -4,7 +4,6 @@
  * records. Extracted from App.tsx so ribbon actions can run the same ops the
  * AI proposes; every function receives its App-scope context explicitly.
  */
-import { IUndoRedoService } from '@univerjs/core'
 import type { CellBounds } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import {
   columnIndex,
@@ -52,7 +51,6 @@ import { indexedFormulaText } from './formula-view'
 import { growSheetToFit } from './grid-growth'
 import { buildLazyChangePlan } from './lazy-plan'
 import { t } from './i18n/locale'
-import { sheetsHint } from './sheets-keymap'
 import type { PivotActionContext } from './pivot-actions'
 import { refreshPivotTables } from './pivot-actions'
 import {
@@ -63,11 +61,14 @@ import {
   type StreamedRefSheet,
 } from './plan-operations'
 import {
-  aiBulkUndoGate,
-  journalSuppression,
-  lazySheetScreenExtent,
+  beginUndoBatch,
+  inBatchTurn,
+  provenUndo,
   whileBatchWaits,
-} from './univer-state'
+  whileBatchWrites,
+  type UndoBatch,
+} from './undo-batch'
+import { journalSuppression, lazySheetScreenExtent } from './univer-state'
 import { isVeryHiddenSheet } from './very-hidden-sheets'
 import { effectiveSheetProtection, mergeSheetProtectionAllow } from './sheet-protection'
 import {
@@ -159,10 +160,6 @@ interface OpRun {
   >
   readonly imageData: ReadonlyMap<string, LoadedImage>
   readonly notices: string[]
-  /// Called only AFTER a mutation actually committed (end of each op, plus the
-  /// intermediate commit points of multi-step handlers): a throw before any
-  /// call really is "unchanged".
-  readonly markApplied: () => void
   readonly userFacing: boolean
 }
 
@@ -232,37 +229,6 @@ export async function prefetchOpImages(
   return imageData
 }
 
-/**
- * All commands of one batch merge into a single undo item (⌘Z / [Undo] rolls
- * back the whole batch in one step). Disposing pushes the batched item
- * through the undo gate, so the success path must settle before reading
- * `aiBulkUndoGate.dropped`.
- */
-export function beginUndoBatch(runtime: UniverRuntime): { settle(): void } {
-  const batchUnitId = runtime.univerAPI.getActiveWorkbook()?.getId()
-  const undoBatching = batchUnitId
-    ? runtime.univer.__getInjector().get(IUndoRedoService).__tempBatchingUndoRedo(batchUnitId)
-    : null
-  aiBulkUndoGate.active = true
-  aiBulkUndoGate.dropped = false
-  aiBulkUndoGate.cells = 0
-  aiBulkUndoGate.unitId = batchUnitId ?? null
-  aiBulkUndoGate.entries = []
-  aiBulkUndoGate.waiting = false
-  let settled = false
-  return {
-    settle() {
-      if (settled) return
-      settled = true
-      try {
-        undoBatching?.dispose()
-      } finally {
-        aiBulkUndoGate.active = false
-      }
-    },
-  }
-}
-
 /** The batch waits for each chunk to load; only the chunk's own write is the batch's. */
 const applyRangeInLoadedChunks: typeof applyChunksAsLoaded = (
   runtime,
@@ -279,14 +245,7 @@ const applyRangeInLoadedChunks: typeof applyChunksAsLoaded = (
       lazyWorkbookRef,
       worksheet,
       bounds,
-      (chunk) => {
-        aiBulkUndoGate.waiting = false
-        try {
-          applyChunk(chunk)
-        } finally {
-          aiBulkUndoGate.waiting = true
-        }
-      },
+      (chunk) => whileBatchWrites(() => applyChunk(chunk)),
       setMessage,
       options,
     ),
@@ -347,22 +306,14 @@ function planTargetSheets(plan: ChangePlan): Set<string> {
  * range/structural ops first (so inserts establish the final coordinate
  * space), then cell, format and rename changes.
  */
-let applyQueue: Promise<void> = Promise.resolve()
-
 export function applyChangePlan(
   plan: ChangePlan,
   ctx: OpExecutorContext,
   options: ApplyPlanOptions = {},
 ): Promise<ApplyOutcome> {
-  // One apply at a time: the undo batch and aiBulkUndoGate are not reentrant,
-  // and the async prechecks yield — a ribbon click landing during an AI apply
-  // (or a second click during a delete precheck) must wait its turn.
-  const run = applyQueue.then(() => applyChangePlanNow(plan, ctx, options))
-  applyQueue = run.then(
-    () => undefined,
-    () => undefined,
-  )
-  return run
+  // The async prechecks yield — a ribbon click landing during an AI apply (or
+  // a second click during a delete precheck) must wait its turn.
+  return inBatchTurn(() => applyChangePlanNow(plan, ctx, options), ctx.setMessage)
 }
 
 async function applyChangePlanNow(
@@ -394,29 +345,23 @@ async function applyChangePlanNow(
     }
   }
   let imageData: Map<string, LoadedImage>
+  let undoBatch: UndoBatch
   try {
     if (workbookStructureLocked(state) && known.some((op) => SHEET_LIFECYCLE_OPS.has(op.op))) {
       throw new Error(t('appWorkbookStructureLocked'))
     }
     imageData = await prefetchOpImages(known)
     await precheck(plan)
+    const stale = options.verifyBeforeApply?.()
+    if (stale) return stale
+    undoBatch = beginUndoBatch(runtime)
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : t('appCannotReadImage')
     setMessage(reason)
     return { ok: false, reason }
   }
-  const stale = options.verifyBeforeApply?.()
-  if (stale) return stale
-  const undoBatch = beginUndoBatch(runtime)
-  /** the entry that takes the whole apply back: none once the person's steps split it, or when it
-   * set up a page, which goes to the journal alone */
-  const wholeEntry = (): { undoEntry?: object } => {
-    const [entry, ...more] = aiBulkUndoGate.entries
-    return entry && more.length === 0 && !known.some((op) => op.op === 'set_page_setup')
-      ? { undoEntry: entry }
-      : {}
-  }
-  let anyApplied = false
+  /** the ops that are done: one that left no undo entry counts as written too */
+  const ran = new Set<WorkbookOperation['op']>()
   try {
     // Structural and layout changes go through the same facade commands as
     // the ribbon, so BeforeCommandExecute gating and the edit journal apply.
@@ -454,9 +399,6 @@ async function applyChangePlanNow(
         plannedCellContents,
         imageData,
         notices,
-        markApplied: () => {
-          anyApplied = true
-        },
         userFacing: options.userFacing ?? false,
       }
       // Checked for the whole batch BEFORE anything applies — a mid-loop
@@ -467,7 +409,10 @@ async function applyChangePlanNow(
       ) {
         throw new Error(t('appWorkbookStructureLocked'))
       }
-      for (const op of plannedOps) await executeOp(op, run)
+      for (const op of plannedOps) {
+        await executeOp(op, run)
+        ran.add(op.op)
+      }
       setPendingEdits(journalSize(state.editJournal))
       // Grow each target worksheet inside the undo batch before any cellChanges
       // or formatChanges getRange call so writes past the initial 1000×26 grid
@@ -536,7 +481,7 @@ async function applyChangePlanNow(
               : [{ v: change.after.value, f: null, si: null }],
           ])
         }
-        run.markApplied()
+        ran.add('set_cell')
       }
       // Same facade setters as the ribbon, so the edit journal records them
       // (indent included — it lands as a pd patch in set-range-values).
@@ -545,11 +490,11 @@ async function applyChangePlanNow(
           sheetById(formatChange.sheetId).getRange(formatChange.range),
           formatChange.format,
         )
-        run.markApplied()
+        ran.add('format_range')
       }
       for (const rename of plan.sheetRenames) {
         sheetById(rename.sheetId).setName(rename.after)
-        run.markApplied()
+        ran.add('rename_sheet')
       }
     }
     await runPlan(plan)
@@ -561,31 +506,18 @@ async function applyChangePlanNow(
     if (options.successMessage !== null) {
       setMessage(options.successMessage ?? t('appAppliedJournaled'))
     }
-    undoBatch.settle()
-    if (aiBulkUndoGate.dropped) {
-      notices.push(
-        `this change is too large for the undo history — the [Undo] button and ${sheetsHint('sheets-07')} will not revert it`,
-      )
+    if (undoBatch.dropped) notices.push('this change is too large for the undo history')
+    const undoEntry = provenUndo(undoBatch, ran, true)
+    return {
+      ok: true,
+      ...(notices.length > 0 ? { notices } : {}),
+      ...(undoEntry ? { undoEntry } : {}),
     }
-    const kept = {
-      ...wholeEntry(),
-      ...(aiBulkUndoGate.dropped ? { undoDropped: true } : {}),
-    }
-    return notices.length > 0 ? { ok: true, notices, ...kept } : { ok: true, ...kept }
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : t('appApplyTxFailed')
     setMessage(reason)
-    // Settle here, not just in finally: the return value is computed first,
-    // and a budget-dropped batch must not advertise the ⌘Z rollback.
-    undoBatch.settle()
-    return anyApplied
-      ? {
-          ok: false,
-          reason,
-          partiallyApplied: true,
-          undoDropped: aiBulkUndoGate.dropped,
-          ...wholeEntry(),
-        }
+    return undoBatch.wrote || ran.size > 0
+      ? { ok: false, reason, partiallyApplied: true }
       : { ok: false, reason }
   } finally {
     undoBatch.settle()
@@ -679,7 +611,6 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
   } else if (op.op === 'duplicate_sheet') {
     if (!workbook) throw new Error(t('appNoWorkbookOpen'))
     const copy = workbook.duplicateSheet(sheetById(op.sheetId))
-    run.markApplied()
     if (op.name) copy.setName(op.name)
   } else if (op.op === 'set_sheet_hidden') {
     if (op.hidden) sheetById(op.sheetId).hideSheet()
@@ -796,10 +727,8 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     const existing = target.getFilter()
     if (existing) {
       existing.remove()
-      // Only count a verified removal — the remove command can be
-      // cancelled by an edit gate.
+      // The remove command can be cancelled by an edit gate.
       if (target.getFilter()) throw new Error(t('appAutoFilterRemoveFailed'))
-      run.markApplied()
     }
     if (!target.getRange(op.range).createFilter()) {
       throw new Error(t('appAutoFilterCreateFailed'))
@@ -821,10 +750,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
   } else if (op.op === 'clear_conditional_formats') {
     const target = sheetById(op.sheetId)
     for (const rule of target.getConditionalFormattingRules()) {
-      if (rule.cfId) {
-        target.deleteConditionalFormattingRule(rule.cfId)
-        run.markApplied()
-      }
+      if (rule.cfId) target.deleteConditionalFormattingRule(rule.cfId)
     }
   } else if (op.op === 'set_data_validation') {
     applyAiDataValidation(runtime, sheetById(op.sheetId), op)
@@ -1696,7 +1622,6 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       await whileBatchWaits(buildAiChartEdit(ctx.visualContext(), state, workbook, op)),
     )
   }
-  run.markApplied()
 }
 
 /**

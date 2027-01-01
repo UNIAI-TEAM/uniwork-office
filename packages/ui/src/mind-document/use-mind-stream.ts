@@ -32,6 +32,8 @@ export interface MindWork {
   undo: (() => Promise<void>) | null
   undone: boolean
   undoFailed: boolean
+  /** the turn changed the file, and the editor cannot prove an undo of it */
+  noUndo: boolean
   /** what the editor said its undo could not take back */
   undoNote?: string | undefined
 }
@@ -64,6 +66,7 @@ const IDLE_WORK: MindWork = {
   undo: null,
   undone: false,
   undoFailed: false,
+  noUndo: false,
 }
 
 const IDLE: AskStreamState = {
@@ -278,7 +281,9 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
               else live.current.unnamed = point
               undo = () => takeBack(point, answer)
             }
-            setWork((w) => ({ ...w, running: false, undo }))
+            // an editor that can tell says so where the turn cannot be taken back
+            const noUndo = mutated && !undo && !!editor?.undoable
+            setWork((w) => ({ ...w, running: false, undo, noUndo }))
           },
           onMessage(message) {
             live.current.answer = message.id
