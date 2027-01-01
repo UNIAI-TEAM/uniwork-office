@@ -43,7 +43,6 @@ import {
   dialog,
   ipcMain,
   Menu,
-  screen,
   shell,
   webContents,
   WebContentsView,
@@ -2434,25 +2433,6 @@ async function askSheetsClose(
 }
 
 let coreIpcRegistered = false
-
-/**
- * CSV export targets a view's user approved through a save dialog, keyed by
- * webContents id. exportCsv honors a renderer-supplied targetPath only when
- * it is in this set — the Save-As CSV hand-off is the one flow where the
- * renderer carries a path back to a write, and the grant is what keeps that
- * from being a "renderer names any file, the main process writes it" channel.
- */
-const csvExportGrantsByWc = new Map<number, Set<string>>()
-
-function grantCsvExportTarget(wcId: number, path: string): void {
-  let grants = csvExportGrantsByWc.get(wcId)
-  if (!grants) {
-    grants = new Set()
-    csvExportGrantsByWc.set(wcId, grants)
-    webContents.fromId(wcId)?.once('destroyed', () => csvExportGrantsByWc.delete(wcId))
-  }
-  grants.add(path)
-}
 
 export function registerSheetsIpc(): void {
   if (coreIpcRegistered) return
@@ -4868,11 +4848,6 @@ function legacyCsvCharset(): string | undefined {
 /// .xls and .tsv open as a converted copy in the temp dir; the session
 /// remembers the original's .xlsx sibling as the Save As default. .csv converts
 /// the same way but keeps its file identity, so Save writes values back to it.
-/** Legacy imports (.xls/.ods/.ots) hand the whole file to the sidecar's
- *  calamine reader with no zip-gate in between; this file cap is the one
- *  guard on the app side. Aligned with docs' MAX_OPEN_BYTES. */
-const MAX_LEGACY_IMPORT_BYTES = 512 * 1024 * 1024
-
 async function prepareWorkbookForOpen(
   client: XlsxSidecarClient,
   path: string,

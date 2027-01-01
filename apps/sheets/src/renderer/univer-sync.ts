@@ -141,7 +141,7 @@ import {
 import { isPlainArithmeticFormula } from './formula-cached-fallback'
 import { degradeQuadraticFormulaCells } from './formula-cost'
 import { extractFunctionNames } from './formula-functions'
-import { areaOnGrid, areasOnGrid } from '@genoffice/xlsx-gateway/shared/grid-bounds'
+import { areasOnGrid } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import { DEFAULT_SHORT_DATE, setSystemShortDate } from '@genoffice/xlsx-gateway/shared/short-date'
 import {
   getWorkbookMdw,
@@ -239,7 +239,6 @@ import {
   pinnedStripLimit,
   unpinnedParts,
   windowLoadsBand,
-  type Band,
   type PinnedPanes,
 } from './pinned-panes'
 
@@ -3510,73 +3509,6 @@ async function loadPinnedBand(
     sheetRowColStyleKeys(state, sheetId),
     inheritedWrapLookup(state.file.styles, mapped.screen.rows, sheet.columnWidths),
     hiddenRowsInfo(state, sheetId),
-  )
-  const stripQualifying = wrapAutoFitRows(
-    mapped.screen.cells,
-    state.file.styles,
-    mapped.screen.rows,
-    sheet.columnWidths,
-    sheet.defaultRowHeightFixed,
-    resolveDefaultRowHeightPt(state.file, sheet),
-    stripPatchRange,
-    mapped.screen.merges,
-  )
-  measureWrapRowsFromCells(worksheet, stripQualifying, {
-    cells: mapped.screen.cells,
-    styles: state.file.styles,
-    merges: mapped.screen.merges,
-    inheritedWrap: inheritedWrapLookup(state.file.styles, mapped.screen.rows, sheet.columnWidths),
-    defaultRowHeightPx: defaultRowHeightPx(state, sheetId),
-  })
-  trackPreIndexMeasuredRows(`file-${state.file.sha256}:${sheetId}`, stripQualifying)
-  return true
-}
-
-/// One read-and-patch of loadFrozenRowStrip; false when it must be retried.
-async function loadPinnedRowBand(
-  lazyWorkbookRef: { current: LazyWorkbookState | null },
-  worksheet: UniverWorksheet,
-  sheet: WorkbookFile['sheets'][number],
-  state: LazyWorkbookState,
-  stripRange: IRange,
-): Promise<boolean> {
-  const sheetId = worksheet.getSheetId()
-  const mapped = await readSheetRangeMapped(state, sheetId, stripRange, sheet)
-  if (lazyWorkbookRef.current !== state || !mapped) return false
-  const availableEndRow =
-    mapped.indexedThroughScreen === null
-      ? null
-      : Math.min(mapped.indexedThroughScreen, stripRange.endRow)
-  if (availableEndRow === null || availableEndRow < stripRange.startRow) {
-    // Not indexed that far yet: without the rollback this strip would be
-    // marked done and the frozen rows would stay blank forever.
-    return false
-  }
-  if (state.formulaMode) recordCachedFormulaValues(state, sheetId, mapped.screen.cells)
-  const stripPatchRange = { ...stripRange, endRow: availableEndRow }
-  recordRowStyleKeys(state, sheetId, mapped.screen.rows)
-  recordHiddenFileRows(state, sheetId, mapped.screen.rows, stripPatchRange)
-  patchWorksheetRange(
-    worksheet,
-    undefined,
-    stripPatchRange,
-    state.formulaMode
-      ? degradeCostlyFormulas(state, sheet.name, mapped.screen.cells)
-      : mapped.screen.cells,
-    state.file.styles,
-    mapped.screen.hyperlinks,
-    sheet.tables,
-    sheet.pivotTables,
-    pinnedPanes(state, sheetId, sheet),
-    state.formulaMode,
-    state.editJournal,
-    state.closure.pinned.get(sheetId),
-    state.recalc.overlay.get(sheetId),
-    undefined,
-    sheetRowColStyleKeys(state, sheetId),
-    inheritedWrapLookup(state.file.styles, mapped.screen.rows, sheet.columnWidths),
-    hiddenRowsInfo(state, sheetId),
-    false,
   )
   const stripQualifying = wrapAutoFitRows(
     mapped.screen.cells,

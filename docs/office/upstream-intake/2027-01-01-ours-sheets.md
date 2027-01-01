@@ -83,6 +83,8 @@ held a change of our own in it. `theirs` means the file is now GenOffice's, `bot
 - `apps/sheets/native/xlsx-engine/src/xls_biff.rs` — both: engine: Preserve BIFF cell styles and inherited ODS range sheets on import
 - `apps/sheets/native/xlsx-engine/src/xlsx_package.rs` — theirs: engine: Preserve BIFF cell styles and inherited ODS range sheets on import
 
+- Not ported, open: the engine half of large-workbook streaming (genoffice `8f3030834`, older than these snapshots; `2026-12-02-delta.md` asks for its own round). The app half came with the finished editor and stays inactive: main asks for a progressive open, our engine ignores the flag, so no sheet is ever `progressive` and workbooks open as they do on `develop`. A trial apply on 02/01 left 21 conflicts in five engine files, where upstream's index scheduler meets our pass-based web index. `tests/progressive-index-renderer.test.ts` is skipped until then.
+
 ## Shared packages
 
 - `packages/electron-utils/src/index.ts` — both: our exports; program-files and screen-capture added.

@@ -72,17 +72,17 @@ describe('SpellingDialog keyboard contract', () => {
     const rows = [...container.querySelectorAll<HTMLElement>('tbody tr')]
     expect(rows).toHaveLength(2)
     expect(rows.every((row) => row.tabIndex === 0)).toBe(true)
-    expect(rows.map((row) => row.getAttribute('aria-selected'))).toEqual(['true', 'false'])
-    expect(container.querySelector('.spell-suggestion')?.textContent).toBe('the')
+    expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual(['true', null])
+    expect(container.querySelector('[role="option"]')?.textContent).toBe('the')
 
     await act(async () => {
       rows[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
     expect(onJumpTo).toHaveBeenCalledWith('s1', 0, 1)
     expect(
-      [...container.querySelectorAll('tbody tr')].map((row) => row.getAttribute('aria-selected')),
-    ).toEqual(['false', 'true'])
-    expect(container.querySelector('.spell-suggestion')?.textContent).toBe('receive')
+      [...container.querySelectorAll('tbody tr')].map((row) => row.getAttribute('aria-current')),
+    ).toEqual([null, 'true'])
+    expect(container.querySelector('[role="option"]')?.textContent).toBe('receive')
 
     await act(async () => {
       dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
@@ -136,7 +136,7 @@ describe('SpellingDialog keyboard contract', () => {
       ...container.querySelectorAll<HTMLButtonElement>('.spell-actions button'),
     ].slice(-1)
     for (const button of [
-      container.querySelector<HTMLButtonElement>('.spell-suggestion')!,
+      container.querySelector<HTMLButtonElement>('[role="option"]')!,
       replaceAll!,
     ]) {
       await act(async () => button.click())
@@ -180,12 +180,16 @@ describe('SpellingDialog keyboard contract', () => {
     ignore.focus()
     expect(document.activeElement).toBe(ignore)
 
-    // Ignore drops the finding; the selection clears and the whole detail block unmounts
+    // Ignore moves to the next finding; ignoring the last one unmounts the whole detail block
+    await act(async () => {
+      ignore.click()
+    })
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(1)
     await act(async () => {
       ignore.click()
     })
     expect(ignore.isConnected).toBe(false)
-    expect(container.querySelectorAll('tbody tr')).toHaveLength(1)
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(0)
     expect(document.activeElement).toBe(dialog)
 
     await act(async () => {

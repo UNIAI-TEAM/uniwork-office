@@ -11,7 +11,6 @@ import {
   spellEngineHasDictionary,
   type SpellFinding,
   type SpellSnapshot,
-  type SpellCellRef,
 } from './spell-check'
 import { loadLearnedWords, saveLearnedWords } from './spellcheck-pref'
 import { keepImeKeys } from './modal-dialog'
@@ -26,18 +25,6 @@ const excerpt = (text: string, at: number, keep = 90): string => {
   if (text.length <= keep) return text
   const start = Math.max(0, Math.min(at - Math.floor(keep / 3), text.length - keep))
   return `${start > 0 ? '…' : ''}${text.slice(start, start + keep)}${start + keep < text.length ? '…' : ''}`
-}
-
-/** The live snapshot cell, as the replacement's starting point. */
-function liveCell(
-  snapshot: SpellSnapshot,
-  sheetId: string,
-  row: number,
-  column: number,
-): SpellCellRef | null {
-  const cell = snapshot.sheets[sheetId]?.cellData?.[String(row)]?.[String(column)]
-  if (!cell || typeof cell.v !== 'string') return null
-  return { sheetId, sheetName: '', address: '', row, column, text: cell.v }
 }
 
 /**

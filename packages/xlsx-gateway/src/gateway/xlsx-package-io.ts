@@ -478,9 +478,6 @@ async function copyOverLockedTarget(temporaryPath: string, path: string): Promis
   if (backup) await unlink(backup).catch(() => {})
 }
 
-/** One buffer of this size carries a whole copy, so a large workbook is never read into RAM. */
-const COPY_CHUNK_BYTES = 1024 * 1024
-
 /** Openable as a workbook wherever it ends up: keeps the name and extension. */
 const recoveredName = (path: string, tag: string) => {
   const ext = extname(path)

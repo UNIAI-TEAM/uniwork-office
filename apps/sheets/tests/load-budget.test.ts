@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  AUTO_FULL_LOAD_MAX_GRID_CELLS,
-  AUTO_FULL_LOAD_MAX_STORED_CELLS,
   FORMULA_MODE_MAX_CELLS,
   FULL_LOAD_MAX_CELLS,
   FULL_LOAD_MAX_GRID_CELLS,

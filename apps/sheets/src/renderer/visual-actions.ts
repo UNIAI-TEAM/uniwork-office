@@ -38,7 +38,6 @@ import {
   removeVisualAdd,
   updateVisualAdd,
 } from './edit-journal'
-import { readNamedChartColumns } from './chart-column-read'
 import { readSettledChartGrid } from './chart-sync-pending'
 import { t } from './i18n/locale'
 import { filePivotAtSelection, type PivotActionContext } from './pivot-actions'
