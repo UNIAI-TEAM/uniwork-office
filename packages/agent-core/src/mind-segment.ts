@@ -62,6 +62,7 @@ export async function followSegment(
         drop()
       }, SILENCE_MS)
     }
+    let broke = false
     try {
       listen()
       for await (const frame of routes.events(turnId, segment, after, stream.signal)) {
@@ -91,29 +92,46 @@ export async function followSegment(
         } else return event
       }
     } catch (err) {
-      if (err instanceof MindRouteError) throw err
+      if (err instanceof MindRouteError) {
+        if (!cut) throw err
+        // refused on the way back to a cut answer: a lost right says why it was cut
+        return err.code === 'forbidden' || err.code === 'mind_disabled'
+          ? failed(cut, err.code)
+          : ended(cut)
+      }
+      broke = true
     } finally {
       clearTimeout(silence)
       signal.removeEventListener('abort', drop)
     }
     if (signal.aborted) break
-    // the error that goes with it came before the stream ended, or never will
-    if (cut) {
-      const { message, usage } = cut
-      return message.notice === 'stopped'
-        ? cut
-        : { event: 'failed', message, usage, code: message.notice! }
-    }
+    // only a stream that closed in order says no error follows a cut answer
+    if (cut && !broke && !silent) return ended(cut)
     if (silent) {
-      if (++quiet >= MAX_SILENT_FOLLOWS) throw new MindRouteError('connection_lost')
-      continue
+      if (++quiet < MAX_SILENT_FOLLOWS) continue
+    } else {
+      // the stream closed or broke before the segment ended
+      const wait = RETRY_DELAYS_MS[lost++]
+      if (wait !== undefined) {
+        await delay(wait, signal)
+        continue
+      }
     }
-    // The stream closed or broke before the segment ended.
-    const wait = RETRY_DELAYS_MS[lost++]
-    if (wait === undefined) throw new MindRouteError('connection_lost')
-    await delay(wait, signal)
+    if (cut) return ended(cut)
+    throw new MindRouteError('connection_lost')
   }
   return null
+}
+
+type Done = Extract<MindEvent, { event: 'done' }>
+
+function failed({ message, usage }: Done, code: string): SegmentEnd {
+  return { event: 'failed', message, usage, code }
+}
+
+/** a cut answer no error will follow */
+function ended(cut: Done): SegmentEnd {
+  return cut.message.notice === 'stopped' ? cut : failed(cut, cut.message.notice!)
 }
 
 /** resolves after `ms`, or at once on abort */

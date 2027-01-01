@@ -681,6 +681,112 @@ describe('mind turn', () => {
     expect(server.beats).toEqual([])
   })
 
+  it.each([
+    ['let go of the chat', (turn: MindTurn<number>) => turn.release()],
+    ['took the chat elsewhere', (turn: MindTurn<number>) => turn.hold(9)],
+  ])('runs nothing for a start answered after the panel %s', async (_, move) => {
+    const server = new FakeMindServer([edit()])
+    let release = () => {}
+    server.holdStart = new Promise<void>((resolve) => (release = resolve))
+    const h = harness(server)
+    const run = h.turn.send('Đổi tên')
+    await vi.advanceTimersByTimeAsync(0)
+    move(h.turn)
+    release()
+    await run
+
+    expect(h.ran).toEqual([])
+    expect(server.stops).toEqual(['T1'])
+    expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ cancelled: true }))
+  })
+
+  it('does not let a joined turn left behind stop the next one', async () => {
+    const server = new FakeMindServer(answered('Được'))
+    let closed = () => {}
+    const closing = new Promise<void>((resolve) => (closed = resolve))
+    vi.spyOn(server, 'events').mockImplementationOnce(async function* () {
+      try {
+        yield clientTools(1, 1, [{ id: 'a', name: 'set_title', input: { title: 'x' } }])
+      } finally {
+        await closing
+      }
+    })
+    const h = harness(server)
+    const joined = h.turn.join('T0', 0)
+    await vi.advanceTimersByTimeAsync(0)
+    await h.turn.stop()
+    server.holdStart = closing
+    const next = h.turn.send('Câu mới')
+    closed()
+    await Promise.all([joined, next])
+
+    expect(server.stops).toEqual(['T0'])
+    expect(h.spies.onDone).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'Được' }))
+  })
+
+  it('does not call a stop heard before the server confirms it', async () => {
+    const server = new FakeMindServer([{ frames: [], then: 'hang' }])
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    await vi.advanceTimersByTimeAsync(0)
+    server.lose.stop = 100
+    const first = h.turn.stop()
+    const second = h.turn.stop()
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    await expect(first).resolves.toBe(false)
+    await expect(second).resolves.toBe(false)
+    await run
+
+    // pressed again once the server can be reached: the turn left over is stopped
+    server.lose.stop = 0
+    const sent = server.stops.length
+    await expect(h.turn.stop()).resolves.toBe(true)
+    expect(server.stops).toHaveLength(sent + 1)
+  })
+
+  it('cannot confirm a stop when a start was lost and then refused', async () => {
+    const server = new FakeMindServer()
+    server.lose.start = 1
+    server.refuse.start = 'mind_busy'
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    const heard = h.turn.stop()
+    await vi.advanceTimersByTimeAsync(5_000)
+    await run
+
+    await expect(heard).resolves.toBe(false)
+    await expect(h.turn.stop()).resolves.toBe(false)
+  })
+
+  it('reads the reason of a stopped answer over a stream that broke', async () => {
+    const stopped = done(1, '', 'stopped')
+    const server = new FakeMindServer([
+      { frames: [stopped], then: 'lost' },
+      { frames: [stopped, frame(2, 'error', { code: 'forbidden' })] },
+    ])
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    await vi.advanceTimersByTimeAsync(5_000)
+    await run
+
+    expect(server.follows.at(-1)).toEqual({ segment: 0, after: 1 })
+    expect(h.spies.onError).toHaveBeenCalledWith('forbidden', 'forbidden')
+  })
+
+  it('ends a stopped answer as a stop when the stream cannot be had again', async () => {
+    const server = new FakeMindServer([
+      { frames: [done(1, 'Một nửa', 'stopped')], then: 'lost' },
+      ...Array.from({ length: 12 }, () => ({ frames: [], then: 'lost' as const })),
+    ])
+    const h = harness(server)
+    const run = h.turn.send('hello')
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    await run
+
+    expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ cancelled: true }))
+    expect(h.spies.onError).not.toHaveBeenCalled()
+  })
+
   it('tells the panel why the server refused', async () => {
     const server = new FakeMindServer()
     server.refuse.start = 'mind_busy'

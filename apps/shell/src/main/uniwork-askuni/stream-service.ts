@@ -346,6 +346,8 @@ export function createAskUniFlags(deps: {
         if (deps.scopeKey() === scope) cached = { scope, at: now(), flags }
         return flags
       } catch {
+        // a server that said off stays off until it says otherwise
+        if (cached?.scope === scope && cached.flags.mindOff) return cached.flags
         return { streamEnabled: false }
       }
     },

@@ -502,6 +502,27 @@ describe('createAskUniFlags', () => {
     expect(read).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps Mind off through a failed refresh, for the same scope only', async () => {
+    let now = 1_000
+    let scope = 'acc_1:org_a'
+    let fail = false
+    const flags = createAskUniFlags({
+      isSignedIn: () => true,
+      scopeKey: () => scope,
+      read: async () => {
+        if (fail) throw new Error('500')
+        return 'off' as const
+      },
+      now: () => now,
+    })
+    expect(await flags.flags()).toEqual({ streamEnabled: false, mindOff: true })
+    fail = true
+    now += 61_000
+    expect(await flags.flags()).toEqual({ streamEnabled: false, mindOff: true })
+    scope = 'acc_1:org_b'
+    expect(await flags.flags()).toEqual({ streamEnabled: false })
+  })
+
   it('is false when signed out (no read) or the read fails', async () => {
     const read = vi.fn(async (): Promise<boolean> => {
       throw new Error('offline')

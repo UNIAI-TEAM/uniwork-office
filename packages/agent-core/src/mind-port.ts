@@ -38,8 +38,9 @@ export class MindRouteError extends Error {
 export interface MindRoutes {
   start(request: MindTurnStartRequest): Promise<MindTurnStarted>
   /**
-   * The segment's events past `after`, until the server closes the stream.
-   * Keepalives are not events: a stream that yields nothing is followed again.
+   * The segment's events past `after`, until the server closes the stream. A keepalive is yielded
+   * too, as a frame with id 0 and an event name of its own: a stream that yields nothing for a
+   * minute is followed again.
    */
   events(
     turnId: string,

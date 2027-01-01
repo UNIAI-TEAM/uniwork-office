@@ -91,6 +91,10 @@ export class MindTurn<TSnapshot = unknown> {
   /** counts the panel taking or letting go of the chat */
   private claim = 0
   private open: OpenTurn | undefined
+  /** a start got no answer on some try and was not answered since: a turn may be running unnamed */
+  private unsure = false
+  /** the stop on its way to the server, which a second press joins */
+  private stopping: Promise<boolean> | null = null
   /**
    * Steps run here whose results the server never acknowledged, by turn and step; null when the
    * run ended while it was running. A replayed step is answered from here, never run again.
@@ -123,12 +127,29 @@ export class MindTurn<TSnapshot = unknown> {
    */
   stop(): Promise<boolean> {
     const run = this.run
-    if (!run) return Promise.resolve(true)
+    if (!run) {
+      if (this.stopping) return this.stopping
+      // a turn no stop has reached yet is asked again
+      if (this.open) return this.hear(this.stopOnServer(this.open.turnId))
+      return Promise.resolve(!this.unsure)
+    }
     this.cut(run)
-    if (run.turnId) return this.stopOnServer(run.turnId)
-    return new Promise((resolve) => {
-      run.stopHeard = resolve
+    return this.hear(
+      run.turnId
+        ? this.stopOnServer(run.turnId)
+        : new Promise((resolve) => {
+            run.stopHeard = resolve
+          }),
+    )
+  }
+
+  /** one answer for every press while a stop is on its way */
+  private hear(stop: Promise<boolean>): Promise<boolean> {
+    this.stopping = stop
+    void stop.then(() => {
+      if (this.stopping === stop) this.stopping = null
     })
+    return stop
   }
 
   /** the panel took the chat at this epoch, and says it is there until released */
@@ -151,6 +172,7 @@ export class MindTurn<TSnapshot = unknown> {
     this.release()
     // the server stopped its turn in the move
     this.open = undefined
+    this.unsure = false
     if (run) this.cut(run)
     this.options.events?.onMoved?.()
   }
@@ -203,7 +225,7 @@ export class MindTurn<TSnapshot = unknown> {
     }
     return work(run).catch((err: unknown) => {
       // a start the server refused opened no turn; a lost one may have
-      run.stopHeard?.(err instanceof MindRouteError && err.code !== 'connection_lost')
+      run.stopHeard?.(!this.unsure && !this.open)
       this.fail(run, err)
     })
   }
@@ -238,17 +260,30 @@ export class MindTurn<TSnapshot = unknown> {
     }
     // Never cut short by a stop: a start whose answer was lost has a turn on
     // the server, and only its id can stop it.
-    const started = await this.persist(() => routes.start(request))
-    if (claim === this.claim) {
+    let lost = false
+    const started = await this.persist(
+      () => routes.start(request),
+      undefined,
+      () => (lost = true),
+    ).catch((err: unknown) => {
+      // a try that got no answer may have opened the turn, whatever the next one says
+      if (lost) this.unsure = true
+      throw err
+    })
+    this.unsure = false
+    // the panel let go of the chat, or took it again, while this was asked: nothing runs here
+    const gone = claim !== this.claim
+    if (!gone) {
       // a turn asked again names the place it was opened for, which is gone if
       // this panel has taken the chat since
       if (started.epoch < request.place_epoch) throw new MindRouteError('mind_turn_over')
       this.hold(started.epoch)
     }
     this.open = { requestKey: request.request_key, turnId: started.turn_id }
-    if (signal.aborted) {
+    if (signal.aborted || gone) {
       const heard = await this.stopOnServer(started.turn_id)
       run.stopHeard?.(heard)
+      this.cut(run)
       return
     }
     run.turnId = started.turn_id
@@ -268,7 +303,8 @@ export class MindTurn<TSnapshot = unknown> {
     let segment = first
     for (;;) {
       const end = await this.follow(run, turnId, segment)
-      if (!end) return
+      // the stream may take a while to close, and the run be over by then
+      if (!end || signal.aborted || this.run !== run) return
       if (end.event !== 'client_tools') this.forget(turnId)
       if (end.event === 'error') throw new MindRouteError(end.code)
       if (end.event === 'done') return this.answered(run, end.message, end.usage)
@@ -421,12 +457,17 @@ export class MindTurn<TSnapshot = unknown> {
   }
 
   /** send until the server answers: every turn route takes the same request twice */
-  private async persist<T>(send: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  private async persist<T>(
+    send: () => Promise<T>,
+    signal?: AbortSignal,
+    unanswered?: () => void,
+  ): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       try {
         return await send()
       } catch (err) {
         if (err instanceof MindRouteError) throw err
+        unanswered?.()
         const wait = RETRY_DELAYS_MS[attempt]
         if (wait === undefined) throw new MindRouteError('connection_lost')
         await delay(wait, signal)
