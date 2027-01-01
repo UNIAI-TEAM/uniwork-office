@@ -239,7 +239,7 @@ export const TOOLS: ToolSpec[] = [
         kind: OPS_JSON,
         typed: 'docs-ops',
         description:
-          'JSON array of ops, every entry with "op"; target is { "blockIndexes": [n] } or { "nodeType": "docHeading"|"docParagraph"|"docListItem"|"image"|"table", "headingLevel"? }',
+          'JSON array of ops, every entry with "op"; target is { "blockIndexes": [n] } or { "nodeType": "docHeading"|"docParagraph"|"docListItem"|"image"|"table", "headingLevel"? }; findReplace also takes { "scope": "headers"|"footers"|"comments" } or a list of them with "document"',
         required: true,
       },
       'track',

@@ -545,7 +545,10 @@ export async function runWorkbookDsl(
           kind: 'set-col-size',
           start,
           end: start + op.count - 1,
-          size: Math.max(Math.round((op.widthPx / PX_PER_CHAR) * 256) / 256, 1 / 256),
+          size: Math.min(
+            Math.max(Math.round((op.widthPx / PX_PER_CHAR) * 256) / 256, 1 / 256),
+            255,
+          ),
         })
         break
       }
@@ -859,7 +862,7 @@ async function readMetaPart(zip: JSZip, path: string): Promise<string> {
  * (rules, filter, notes) so existing content is carried or the op refused.
  */
 async function readWorkbookMeta(source: Buffer): Promise<WorkbookMeta> {
-  const zip = await loadSafeZip(source)
+@ours
   const workbook = await readMetaPart(zip, 'xl/workbook.xml')
   const rels = await readMetaPart(zip, 'xl/_rels/workbook.xml.rels')
   const targets = new Map(
