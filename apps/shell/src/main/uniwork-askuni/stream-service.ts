@@ -334,7 +334,7 @@ export function createAskUniFlags(deps: {
   let scope: string | null | undefined
   /** the newest answer for `scope` */
   let cached: { at: number; flags: AskUniFlags } | null = null
-  /** the newest request for `scope` */
+  /** the newest request for `scope`, while it is not answered */
   let newest: Promise<AskUniFlags> | null = null
   /** scopes the server said off for, until it says otherwise: a failed read keeps them off */
   const off = new Set<string | null>()
@@ -357,6 +357,9 @@ export function createAskUniFlags(deps: {
     return current
   }
 
+  const fresh = (): AskUniFlags | null =>
+    cached && now() - cached.at < FLAGS_TTL_MS ? cached.flags : null
+
   const ask = async (about: string | null): Promise<AskUniFlags> => {
     const mine = ++asked
     let read: boolean | 'off' | null
@@ -365,7 +368,7 @@ export function createAskUniFlags(deps: {
     } catch {
       read = null
     }
-    if (enter() !== about || mine <= left) return newest ?? flags()
+    if (enter() !== about || mine <= left) return fresh() ?? newest ?? flags()
     if (cached && mine < answered) return cached.flags
     if (read === null) {
       return off.has(about) ? { streamEnabled: false, mindOff: true } : { streamEnabled: false }
@@ -383,9 +386,15 @@ export function createAskUniFlags(deps: {
   const flags = async (): Promise<AskUniFlags> => {
     const current = enter()
     if (current === undefined) return { streamEnabled: false }
-    if (cached && now() - cached.at < FLAGS_TTL_MS) return cached.flags
-    newest = ask(current)
-    return newest
+    const known = fresh()
+    if (known) return known
+    const request = ask(current)
+    newest = request
+    try {
+      return await request
+    } finally {
+      if (newest === request) newest = null
+    }
   }
   return { flags }
 }

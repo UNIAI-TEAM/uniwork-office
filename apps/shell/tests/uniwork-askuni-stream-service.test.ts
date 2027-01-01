@@ -626,6 +626,25 @@ describe('createAskUniFlags', () => {
     expect(await flags.flags()).toEqual(OFF)
   })
 
+  it.each(['fails', 'hangs'])(
+    'a dropped request is told the fresh answer when the newest one %s',
+    async (newest) => {
+      const { at, reads, flags } = byHand()
+      const dropped = flags.flags()
+      at.scope = 'acc_1:org_b'
+      const older = flags.flags()
+      const newer = flags.flags()
+      if (newest === 'fails') {
+        reads[2].fail()
+        await newer
+      }
+      reads[1].answer('off')
+      await older
+      reads[0].answer(true)
+      expect(await dropped).toEqual(OFF)
+    },
+  )
+
   it('answers for the organization shown now when it changed during the read', async () => {
     const { at, reads, flags } = byHand()
     const first = flags.flags()
