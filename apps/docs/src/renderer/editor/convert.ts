@@ -79,6 +79,7 @@ import {
 import { t } from '../i18n/locale'
 import { symbolFontCovers } from '../font-check'
 import { charScaleEm, textHasCjk, textHasComplexScript, wordKerns } from '../line-metrics'
+import { wordKernsFace } from '../text-layout/font-rules'
 import { inferredBidi } from './direction'
 import { splitCellBoxGroup } from './protected-render'
 import { inlineMathML } from './equation'
@@ -1712,6 +1713,26 @@ function styleXorValue(run: Run, key: 'bold' | 'italic'): boolean | null {
   return eff?.styleXor?.includes(key) ? eff[key] : null
 }
 
+/**
+ * The run's own kerning switch (null = inherit). A run in a face Word cannot
+ * kern stays unkerned under an inherited w:kern too; w14 typography counts
+ * only where the run sets it (style / document w14 reach the style CSS).
+ */
+function runKerns(run: Run): boolean | null {
+  const face = run.fontAscii ?? run.effective?.fonts.ascii
+  const bold = run.effective?.bold ?? run.bold ?? false
+  const italic = run.effective?.italic ?? run.italic ?? false
+  if (run.kernHalfPoints !== undefined)
+    return (
+      wordKernsFace(run.kernHalfPoints, run.sizeHalfPoints, face, run.otf, bold, italic) ?? null
+    )
+  if (!run.fontAscii && !run.otf) return null
+  const inherited = run.effective?.kernHalfPoints
+  const size = run.sizeHalfPoints ?? run.effective?.sizeHalfPoints
+  const on = wordKerns(inherited, size)
+  return on && !wordKernsFace(inherited, size, face, run.otf, bold, italic) ? false : null
+}
+
 function runMarks(run: Run, allowScaleX = true): PmMark[] {
   const marks: PmMark[] = []
   const cs = run.effective?.cs ? run.effective : undefined
@@ -1892,7 +1913,7 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
         charScaleEm: scaleEm && !scaleX ? scaleEm : null,
         charScaleX: scaleX,
         charScalePct: run.charScalePct ?? null,
-        kern: wordKerns(run.kernHalfPoints, run.sizeHalfPoints) ?? null,
+        kern: runKerns(run),
         kernHalfPoints: run.kernHalfPoints ?? null,
         highlight: run.highlight ?? null,
         shading: run.shading ?? null,
