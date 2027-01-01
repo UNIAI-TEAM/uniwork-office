@@ -282,9 +282,9 @@ pub(crate) fn read_sheet_dimensions(
                 if element.local_name().as_ref() == "selection" && view.open() =>
             {
                 view.selections.push(SheetViewSelection {
-                    pane: attribute_value(&reader, &element, "pane")?,
-                    active_cell: attribute_value(&reader, &element, "activeCell")?,
-                    sqref: attribute_value(&reader, &element, "sqref")?,
+                    pane: attribute_value(&element, "pane")?,
+                    active_cell: attribute_value(&element, "activeCell")?,
+                    sqref: attribute_value(&element, "sqref")?,
                 });
             }
             Event::Start(element) | Event::Empty(element)
