@@ -668,6 +668,8 @@ export default function App() {
   // for the first one goes with it
   const accountCut = useAccountCut(() => {
     setAiPreset(null)
+    // the box about a selection goes with the words in it (declared further down)
+    setAskPop(null)
   })
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>('home')
   const [spread, setSpread] = useState<1 | 2>(1)

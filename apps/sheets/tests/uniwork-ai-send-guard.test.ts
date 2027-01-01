@@ -771,4 +771,12 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     )
     expect(shell).toMatch(/if \(aiBusy\) return false\s+return onSend\(text, atts\) === true/)
   })
+
+  it('another account takes the box about a selection with it (pinned from source: App cannot be mounted here)', () => {
+    const app = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/App.tsx'),
+      'utf8',
+    )
+    expect(app).toMatch(/useAccountCut\(\(\) => setAiSelectionAskAnchor\(null\)\)/)
+  })
 })

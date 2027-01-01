@@ -2,6 +2,9 @@
 // Send off; a ribbon preset, retry or queue run goes through the same panel send() and must not
 // start a turn (no bubble, no loop run) while the model-need hint is on. UniWork AI is the one
 // provider (UNI-2309), so its disclosure gates every send entry too.
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -503,5 +506,13 @@ describe('pdf panel send entry while UniWork AI cannot send', () => {
     expect(container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!.value).toBe(
       'Draft and one more thing',
     )
+  })
+
+  it('another account takes the box about a selection with it (pinned from source: App cannot be mounted here)', () => {
+    const app = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/App.tsx'),
+      'utf8',
+    )
+    expect(app).toMatch(/useAccountCut\(\(\) => \{[^}]*setAskPop\(null\)/)
   })
 })

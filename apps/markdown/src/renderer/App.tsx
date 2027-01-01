@@ -1888,6 +1888,8 @@ export default function App() {
       {!sourceMode && <TableMenu editor={editor} scrollRef={scrollRef} zoom={zoom} />}
       {editor && !sourceMode && status === 'ready' && aiEnabled && canEdit && !uniwork.readOnly && (
         <AiAskPopover
+          // its words are one account's: another one gets a new box
+          key={accountCut}
           editor={editor}
           imageGenerationOffered={imageGenerationOffered}
           queueFull={editQueue.length >= EDIT_QUEUE_MAX}

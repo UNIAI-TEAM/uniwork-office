@@ -40,16 +40,45 @@ vi.mock('../src/renderer/ai/AiPanel', async (importOriginal) => {
     },
   }
 })
-vi.mock('../src/renderer/components/AiAskPopover', () => ({
-  AiAskPopover: (props: unknown) => {
-    seen.popover = props
-    return null
-  },
-}))
+// the real box, so that words can be typed into it; the test also keeps its props
+vi.mock('../src/renderer/components/AiAskPopover', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/renderer/components/AiAskPopover')>()
+  const { createElement: element } = await import('react')
+  return {
+    AiAskPopover: (props: Parameters<typeof actual.AiAskPopover>[0]) => {
+      seen.popover = props
+      return element(actual.AiAskPopover, props)
+    },
+  }
+})
 
 const panel = () => seen.panel as PanelProps
 const popover = () => seen.popover as PopoverProps
 const held = () => document.querySelector('[data-ai-held]')
+const askBox = () => document.querySelector('.ai-ask-pop')
+const marked = () => document.querySelector('.doc-inactive-selection')
+
+/** selects the first word and types into the box the selection offers */
+async function typeAboutSelection(editor: Editor, words: string): Promise<void> {
+  // jsdom lays nothing out: every range gets one small box
+  Range.prototype.getClientRects = () => [new DOMRect(10, 10, 5, 10)] as unknown as DOMRectList
+  Range.prototype.getBoundingClientRect = () => new DOMRect(10, 10, 5, 10)
+  await act(async () => {
+    editor.view.dom.focus()
+    editor.commands.setTextSelection({ from: 1, to: 6 })
+  })
+  await act(async () => document.querySelector<HTMLButtonElement>('.ai-ask-trigger')!.click())
+  const input = document.querySelector<HTMLInputElement>('.ai-ask-pop-input')!
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    setter.call(input, words)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+const pressOutside = () =>
+  act(async () => {
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+  })
 
 it('another account starts the panel over and empties what the window holds for the first', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -132,11 +161,15 @@ it('another account starts the panel over and empties what the window holds for 
     expect(held()).not.toBeNull()
 
     const mounted = seen.mounts
+    await typeAboutSelection(surface()!.editor!, 'the first words')
+    expect(marked()).not.toBeNull()
+
     // a sign-out and the same person again cut nothing
     await signIn(null)
     await signIn('a')
     expect(seen.mounts).toBe(mounted)
     expect(panel().editQueue).toHaveLength(1)
+    expect(askBox()).not.toBeNull()
 
     await signIn('b')
     expect(seen.mounts).toBe(mounted + 1)
@@ -144,6 +177,11 @@ it('another account starts the panel over and empties what the window holds for 
     expect(panel().preset).toBeNull()
     expect(panel().restoreHistory).toBe(false)
     expect(held()).toBeNull()
+    // the box about the selection goes with its words, and a press outside queues nothing
+    expect(askBox()).toBeNull()
+    expect(marked()).toBeNull()
+    await pressOutside()
+    expect(panel().editQueue).toHaveLength(0)
   } finally {
     await act(async () => root.unmount())
     host.remove()

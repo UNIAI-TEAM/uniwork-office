@@ -124,6 +124,7 @@ import {
   type AiTokenUsageView,
   type AiScopeQuoteData,
   clearSentText,
+  useAccountCut,
 } from '@genoffice/ui'
 
 import {
@@ -1142,6 +1143,8 @@ export function App({
   /// only a range the user deliberately dragged or shift-selected does.
   const [aiScope, setAiScope] = useState<FrozenSelection | null>(null)
   const [aiSelectionAskAnchor, setAiSelectionAskAnchor] = useState<SelectionAskAnchor | null>(null)
+  // another account signed in: the box about the selection goes with the words in it
+  useAccountCut(() => setAiSelectionAskAnchor(null))
   const selectionDragRef = useRef<{
     start: Point
     initialRangeKey: string | null
