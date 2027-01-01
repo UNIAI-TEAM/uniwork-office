@@ -570,9 +570,12 @@
   font-size: 13px;
 }
 
-/* a focused button keeps its shadow, which is its ring */
 .modal.uwf-picker .modal-buttons .btn:not(:focus-visible) {
   box-shadow: none;
+}
+/* the ring, heavy enough to stay under the mouse: home.css's hover shadow outweighs .btn:focus-visible */
+.modal.uwf-picker .modal-buttons .btn:focus-visible {
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .modal.uwf-picker .uwf-picker-confirm {

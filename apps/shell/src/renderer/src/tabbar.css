@@ -958,6 +958,11 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 .uw-lock-panel .uw-lock-action:hover:not(:focus-visible):not([aria-disabled='true']) {
   box-shadow: none;
 }
+/* the ring stays under the mouse: home.css's hover shadow outweighs .btn:focus-visible */
+.uw-lock-panel .uw-lock-action:focus-visible,
+.uw-lock-panel .uw-lock-action:focus-visible:hover:not([aria-disabled='true']) {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
 
 .uw-lock-action[aria-disabled='true'] {
   /* busy, not disabled: it keeps focus, so no box-shadow reset (the focus ring stays) */
