@@ -52,8 +52,18 @@ export interface AiAskBoxProps {
   onSend: (text: string) => void
   /** what is typed but not used, reported as it changes; empty once it is used */
   onDraft?: ((text: string) => void) | undefined
-  /** only for editors that have a queue; `fullTip` says why it takes no more */
-  queue?: { label: string; fullTip?: string | undefined; onAdd: (text: string) => void } | undefined
+  /**
+   * only for editors that have a queue; `fullTip` says why it takes no more, and
+   * `enterSendsWhenFull` has Enter send then instead of doing nothing
+   */
+  queue?:
+    | {
+        label: string
+        fullTip?: string | undefined
+        enterSendsWhenFull?: boolean | undefined
+        onAdd: (text: string) => void
+      }
+    | undefined
   /** a queued request being edited: Delete and Update in place of sending */
   edit?:
     | {
@@ -172,7 +182,7 @@ export function AiAskBox({
   const submit = () => {
     if (!value) return
     if (edit) edit.onUpdate(value)
-    else if (queue) addToQueue()
+    else if (queue && !(queueFull && queue.enterSendsWhenFull)) addToQueue()
     else send(value)
   }
 
