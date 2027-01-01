@@ -32,10 +32,12 @@ const looks = (page: Page) =>
     paper: getComputedStyle(document.querySelector('.doc-page')!).backgroundColor,
     heading: getComputedStyle(document.querySelector('.doc-editor h1')!).color,
     text: getComputedStyle(document.querySelector('.doc-editor p')!).color,
+    // widths are rounded: a scaled display snaps a 2px border to 1.6px
     border: ['border-top-width', 'border-top-color', 'border-left-width']
       .map((name) =>
         getComputedStyle(document.querySelector('.doc-editor h1')!).getPropertyValue(name),
       )
+      .map((value) => value.replace(/^[\d.]+px$/, (px) => `${Math.round(parseFloat(px))}px`))
       .join(' '),
     probe: getComputedStyle(document.querySelector('.editor-scroll')!)
       .getPropertyValue('--brief-probe')
