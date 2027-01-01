@@ -147,3 +147,8 @@ what was kept (ours, theirs, or both merged).
   picture does not keep its link yet: `setPictureHyperlink` is Word-engine work
   that is on `feature/UNI-3066-snap-word-port`, not in develop. Their test "a
   linked picture keeps its link" is left out until then.
+
+## Answered clarify questions at 14px (Z03)
+
+- `packages/ui/src/clarify-card-base.css` (ours, shared by every AI panel):
+  **theirs** for the two font sizes.
