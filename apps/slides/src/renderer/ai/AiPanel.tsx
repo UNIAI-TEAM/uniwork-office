@@ -22,6 +22,7 @@ import {
   belowDraft,
   useHandedQuestion,
   useUniworkSendGate,
+  type UniworkPermit,
   type HandedQuestions,
   UniworkDisclosureShort,
   useOverlayDock,
@@ -673,6 +674,8 @@ export function AiPanel({
   const qcRunningRef = useRef(false)
   /** Latest runQcPass closure; the loop's onDone (built once) calls through this ref */
   const runQcPassRef = useRef<() => Promise<void>>(() => Promise.resolve())
+  /** the permission of the run going on: the check of the pages it makes asks the same one */
+  const runPermitRef = useRef<() => UniworkPermit>(() => 'same')
   /** DeckAccess reused by the QC pass (same executors as the main loop's slides skill) */
   const accessRef = useRef<DeckAccess | null>(null)
   /** Wall-clock start of the current run, drives the elapsed badge */
@@ -1772,6 +1775,7 @@ export function AiPanel({
         }
         // Keep the starting guard through every awaited preparation stage.
         runStartingRef.current = false
+        runPermitRef.current = permit
         loop.run(opts?.prepared?.instruction ?? instruction, images)
       })
       .catch((err) => {
@@ -1793,14 +1797,13 @@ export function AiPanel({
   const queueRefused = () => needModelHintRef.current !== null || refuseUniworkSendRef.current()
 
   /** One page of a queue submission — runWith's bookkeeping minus the composer and the user bubble */
-  const runQueuePage = (instruction: string) =>
+  const runQueuePage = (instruction: string, permit: () => UniworkPermit) =>
     new Promise<boolean>((resolve) => {
       const loop = loopRef.current
       if (!loop || loop.busy || runStartingRef.current || qcRunningRef.current || queueRefused()) {
         resolve(false)
         return
       }
-      const permit = permitGate.permit()
       runStartingRef.current = true
       instructionRef.current = instruction
       lastInstructionRef.current = instruction
@@ -1839,6 +1842,7 @@ export function AiPanel({
             resolve(false)
             return
           }
+          runPermitRef.current = permit
           loop.run(instruction)
         })
         .catch(() => {
@@ -1871,6 +1875,8 @@ export function AiPanel({
       return
     // refused: nothing is posted and nothing leaves the queue
     if (queueRefused()) return
+    // one permission for the whole submission: a later page goes where the first one was sent
+    const permit = permitGate.permit()
     const resolved = resolveQueue(slidesRef.current, items)
     const groups = groupByPage(resolved)
     const skipped = resolved.filter((r) => !r.ok)
@@ -1903,7 +1909,7 @@ export function AiPanel({
     if (skipped.length > 0) onQueueConsume?.(skipped.map((r) => r.item.key))
     for (let i = 0; i < groups.length; i++) {
       const group = groups[i]!
-      const ok = await runQueuePage(buildPageInstruction(group, groups.length, i + 1))
+      const ok = await runQueuePage(buildPageInstruction(group, groups.length, i + 1), permit)
       if (!ok) break // stopped or failed: the remaining pages stay queued for a retry
       onQueueConsume?.(group.entries.map((e) => e.item.key))
     }
@@ -1921,7 +1927,10 @@ export function AiPanel({
     const pages = qcPagesRef.current
     qcPagesRef.current = []
     const access = accessRef.current
+    const permit = runPermitRef.current
     if (pages.length === 0 || !access || qcRunningRef.current || !isQcEnabled()) return
+    // the organization or the file of the run that made the pages: no loop for another one
+    if (permit() !== 'same') return
     qcRunningRef.current = true
     const controller = new AbortController()
     qcAbortRef.current = controller
@@ -1946,8 +1955,14 @@ export function AiPanel({
     let qcSnapshotId: number | null = null
     try {
       for (const page of capped) {
+        if (permit() !== 'same') controller.abort()
         if (controller.signal.aborted) break
         const batchOpened = await window.slidesApi.beginHistoryBatch()
+        if (permit() !== 'same') {
+          if (batchOpened) await window.slidesApi.endHistoryBatch()
+          controller.abort()
+          break
+        }
         const result = await qcSlidePage({
           access,
           transport,
