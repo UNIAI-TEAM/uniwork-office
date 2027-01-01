@@ -624,11 +624,12 @@ export class MindTurn<TSnapshot = unknown> {
   }
 }
 
-function tokenUsage(usage: MindUsage): AgentTokenUsage {
+/** undefined when the server counted nothing */
+function tokenUsage(usage: MindUsage): AgentTokenUsage | undefined {
   const out: AgentTokenUsage = {}
   if (usage.input_tokens !== undefined) out.inputTokens = usage.input_tokens
   if (usage.output_tokens !== undefined) out.outputTokens = usage.output_tokens
   if (usage.cache_read_tokens !== undefined) out.cacheReadTokens = usage.cache_read_tokens
   if (usage.cache_write_tokens !== undefined) out.cacheWriteTokens = usage.cache_write_tokens
-  return out
+  return Object.keys(out).length > 0 ? out : undefined
 }

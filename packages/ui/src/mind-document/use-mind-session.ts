@@ -123,8 +123,11 @@ export interface MindSession {
   otherTurn: string | null
   /** stop that turn, which only the person asks for */
   stopOther(): void
-  /** `skills`: ask a stored question again with the skills it names, not with what the box holds */
-  ask(question: string, skills?: readonly string[]): void
+  /**
+   * `skills`: ask a stored question again with the skills it names, not with what the box holds.
+   * False when it cannot go just now: the words stay where they are
+   */
+  ask(question: string, skills?: readonly string[]): boolean
   /**
    * A preset of the editor. Asked now, and what stands in the box stays for the next message;
    * `waiting`: asked once the panel is ready; `composer`: it cannot go now and its words are in
@@ -200,7 +203,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   /** the last turn there was when the chat came to this document */
   const [openedAfter, setOpenedAfter] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [value, setValue] = useState('')
+  const [value, drawValue] = useState('')
   /** a chat picked or brought back is not here yet */
   const [switching, setSwitching] = useState(false)
   /**
@@ -212,7 +215,11 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   /** a first chat was shown: until then what stands in the box is for the one that comes */
   const adopted = useRef(false)
   const valueRef = useRef(value)
-  valueRef.current = value
+  // written at once: two calls in one tick must see each other's words
+  const setValue = useCallback((next: string) => {
+    valueRef.current = next
+    drawValue(next)
+  }, [])
   /** counts the chats this panel has turned to: what was asked for an earlier one is void */
   const switches = useRef(0)
   /** one take at a time, so that a late one is given back before the next */
@@ -694,6 +701,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       return
     }
     if (start.state === 'again') {
+      // an undo has the file: it is sent once the file is back
+      if (mind.held()) return
       if (!endStart(id)) return
       // its words were taken out of the queue meanwhile: they are not wanted any more
       if (start.queued && !queue.queued.some((m) => m.meta.requestKey === requestKey)) return
@@ -726,7 +735,19 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       // out of reach: the thread keeps its "ask again"
       () => void endStart(id),
     )
-  }, [start, blocked, named, unnamed, queue.queued, askAgain, endStart, updateStart, readView])
+  }, [
+    start,
+    blocked,
+    named,
+    unnamed,
+    queue.queued,
+    askAgain,
+    endStart,
+    updateStart,
+    readView,
+    mind.restoring,
+    mind.held,
+  ])
 
   const stopOther = useCallback(() => {
     if (!start?.other) return
@@ -829,14 +850,18 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     otherTurn: start?.other ?? null,
     stopOther,
     ask: (question, names) => {
-      if (locked || mind.held()) return
-      if (names) return askBare(question, names)
+      if (locked || mind.held()) return false
+      if (names) {
+        askBare(question, names)
+        return true
+      }
       const attached = takeAttached()
       const key = crypto.randomUUID()
       recover.current = { key, question, attached }
       setMissingSkills([])
       setRefusal(null)
       send(() => mind.ask(question, key, preparing(attached)), false)
+      return true
     },
     enqueue: (question) => {
       setMissingSkills([])

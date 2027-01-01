@@ -110,6 +110,9 @@ const ERROR_CODES: Record<string, AskUniV2ErrorCode> = {
 const isNotice = (notice: string | undefined): notice is AskUniV2Notice =>
   notice !== undefined && ASKUNI_V2_NOTICES.has(notice)
 
+/** puts the file back to one earlier state, on the editor it was read from */
+type Point = () => ReturnType<NonNullable<MindEditorPort['undo']>>
+
 export interface MindStreamOptions<S> {
   routes: MindRoutes | null
   editor: MindEditorPort<S>
@@ -181,8 +184,8 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   const [work, setWork] = useState<MindWork>(IDLE_WORK)
   const [review, setReview] = useState<MindCardWaiting | null>(null)
   const [usage, setUsage] = useState<MindUsageTotals | null>(null)
-  /** the file as it was before each answer that changed it, oldest first */
-  const points = useRef(new Map<string, S>())
+  /** how to put the file back as it was before each answer that changed it, oldest first */
+  const points = useRef(new Map<string, Point>())
   /** what the selection chip said of the question behind each answer, from memory alone */
   const quotes = useRef(new Map<string, string>())
   const quoting = useRef<string | undefined>(undefined)
@@ -191,6 +194,10 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   /** counts the turns shown: what an undo says belongs to the one it was pressed on */
   const shownTurns = useRef(0)
   const live = useRef({
+    /** the editor this run started with: its snapshot goes back to that one alone */
+    editor: undefined as MindEditorPort<S> | undefined,
+    /** the undo of a turn that changed the file and stored no answer */
+    unnamed: undefined as Point | undefined,
     /** the id of the answer this turn stored */
     answer: undefined as string | undefined,
     /** the card nobody has pressed yet */
@@ -233,6 +240,9 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
           onUsage(tokens) {
             setUsage((u) => ({ reply: tokens, total: addUsage(u?.total ?? {}, tokens) }))
           },
+          onRunStart() {
+            live.current.editor = latest.current.editor
+          },
           onStarted(started) {
             live.current.conversationId = started.conversation_id
             live.current.fresh = false
@@ -253,12 +263,14 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
           },
           onRunEnd(_, { mutated }) {
             setReview(null)
-            const { editor } = latest.current
-            const snapshot = live.current.snapshot
-            const { answer } = live.current
-            const undoable = mutated && editor.undo && snapshot !== undefined
-            if (undoable && answer) points.current.set(answer, snapshot)
-            const undo = undoable ? () => takeBack(snapshot, answer) : null
+            const { answer, editor, snapshot } = live.current
+            let undo: (() => Promise<void>) | null = null
+            if (mutated && editor?.undo && snapshot !== undefined) {
+              const point: Point = () => editor.undo!(snapshot)
+              if (answer) points.current.set(answer, point)
+              else live.current.unnamed = point
+              undo = () => takeBack(point, answer)
+            }
             setWork((w) => ({ ...w, running: false, undo }))
           },
           onMessage(message) {
@@ -334,13 +346,14 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   /** as of this instant: a run, or an undo, has the file */
   const held = useCallback(() => turn.running || undoing.current, [turn])
 
-  /** the file goes back to `snapshot`, which every later change is gone from */
-  async function takeBack(snapshot: S, answer: string | undefined): Promise<void> {
-    // the press may come from a button drawn before another run or undo began
-    if (held()) return
+  /** the file goes back to `point`, which every later change is gone from */
+  async function takeBack(point: Point, answer: string | undefined): Promise<void> {
+    // the press may come from a button drawn before another run or undo: a point that is spent
+    // puts nothing back
+    const known = answer ? points.current.get(answer) : live.current.unnamed
+    if (held() || known !== point) return
     const ids = [...points.current.keys()]
     const from = answer ? ids.indexOf(answer) : -1
-    if (from >= 0 && points.current.get(ids[from]!) !== snapshot) return
     undoing.current = true
     setRestoring(true)
     const shown = shownTurns.current
@@ -348,12 +361,13 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
       if (shown === shownTurns.current) setWork((w) => ({ ...w, ...next }))
     }
     try {
-      const note = await latest.current.editor.undo!(snapshot)
+      const note = await point()
       if (from >= 0) ids.slice(from).forEach((id) => points.current.delete(id))
+      live.current.unnamed = undefined
       say({ undo: null, undone: true, undoFailed: false, undoNote: note || undefined })
     } catch (err) {
       console.warn('[mind] undo failed', err)
-      say({ undoFailed: true })
+      say({ undone: false, undoNote: undefined, undoFailed: true })
     } finally {
       undoing.current = false
       setRestoring(false)
@@ -361,11 +375,11 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   }
 
   const rollBack = (messageId: string): (() => void) | undefined => {
-    const snapshot = points.current.get(messageId)
-    if (snapshot === undefined || held()) return undefined
+    const point = points.current.get(messageId)
+    if (!point || held()) return undefined
     // the last turn has its undo in the work line
     if (messageId === live.current.answer && work.undo) return undefined
-    return () => void takeBack(snapshot, messageId)
+    return () => void takeBack(point, messageId)
   }
 
   const quoteOf = useCallback((answerId: string) => quotes.current.get(answerId), [])
@@ -377,6 +391,9 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     live.current.answer = undefined
     live.current.moved = false
     live.current.snapshot = undefined
+    live.current.unnamed = undefined
+    // a joined turn asks nothing here, and must not be given the last question's label
+    quoting.current = undefined
     live.current.asking = null
     live.current.code = null
     setReview(null)
@@ -406,7 +423,6 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     (question: string, key: string, pending: boolean, prepare?: MindSendOptions['prepare']) => {
       if (held()) return
       live.current.last = { question, key, pending, prepare }
-      quoting.current = undefined
       // the question on screen names the skills it went with
       const named: MindSendOptions['prepare'] =
         prepare &&

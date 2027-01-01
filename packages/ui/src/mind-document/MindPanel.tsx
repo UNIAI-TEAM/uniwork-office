@@ -188,9 +188,7 @@ function Composer({ session, slots }: { session: MindSession; slots: BoxSlots })
       value={value}
       onValueChange={setValue}
       onSend={() => {
-        if (session.locked) return
-        session.ask(value.trim())
-        setValue('')
+        if (session.ask(value.trim())) setValue('')
       }}
       onStop={() => {
         queue.hold()

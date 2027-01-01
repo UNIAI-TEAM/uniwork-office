@@ -1001,6 +1001,21 @@ describe('mind turn', () => {
     expect(second).not.toHaveBeenCalled()
   })
 
+  it('says nothing of tokens when the server counted none', async () => {
+    const data = { message: { id: 'M1', role: 'assistant', content: 'ok' }, usage: {} }
+    const onUsage = vi.fn()
+    const onDone = vi.fn()
+    const h = harness(
+      new FakeMindServer([{ frames: [runFrame(1), { ...done(2, 'ok'), data }] }]),
+      undefined,
+      { onUsage, onDone },
+    )
+    await h.turn.send('hello')
+
+    expect(onDone).toHaveBeenCalled()
+    expect(onUsage).not.toHaveBeenCalled()
+  })
+
   it('ends what it started when stopped before the file could be read', async () => {
     const server = new FakeMindServer(answered('ok'))
     const h = harness(server)
