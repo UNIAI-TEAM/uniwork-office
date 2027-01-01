@@ -49,7 +49,7 @@ describe('the Mind notice (sheets)', () => {
       root!.render(
         createElement(
           LocaleProvider,
-          { initial: 'en' },
+          { initial: 'en', children: null },
           createElement(AiChatPanel, {
             isOpen: true,
             hasContent: false,
@@ -76,7 +76,11 @@ describe('the Mind notice (sheets)', () => {
         ),
       )
     await noticeJourney(world, container, show)
-    clarify = { questions: [{ id: 'q', label: 'Q?', options: ['A'] }], onSubmit: noop, onSkip: noop }
+    clarify = {
+      questions: [{ id: 'q', label: 'Q?', options: ['A'] }],
+      onSubmit: noop,
+      onSkip: noop,
+    }
     await act(async () => show(null))
     expect(noticeLineInView(container), 'the sentence stays under the card').toBe(true)
   })

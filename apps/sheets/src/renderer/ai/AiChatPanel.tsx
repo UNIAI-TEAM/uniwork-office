@@ -449,7 +449,10 @@ export function AiChatPanel({
     signedOut: cloudSnapshot ? !cloudSnapshot.signedIn : undefined,
   })
   // the gate must not depend on the composer being mounted (collapsed rail): read the ack key here
-  const notice = useUniworkNotice(cloudSnapshot, useUniworkBinding(window.desktopApi, askUniBindingKey))
+  const notice = useUniworkNotice(
+    cloudSnapshot,
+    useUniworkBinding(window.desktopApi, askUniBindingKey),
+  )
   uniworkGate.setPanelBlocked(notice.blocked)
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(isOpen, onExpand)

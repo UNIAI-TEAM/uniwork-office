@@ -256,7 +256,7 @@ describe('slides panel send entry while UniWork AI cannot send', () => {
   })
 
   it('a queued item stays queued while the disclosure is unacknowledged, and sends after the ack (RF4-1)', async () => {
-    const panel = await mountThenPreset({ offered: true, acked: true })
+    await mountThenPreset({ offered: true, acked: true })
     expect(harness.runs).toEqual(['rewrite it'])
     enqueueInComposer(container!, 'queued follow-up')
 

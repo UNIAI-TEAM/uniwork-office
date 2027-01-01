@@ -158,7 +158,7 @@ describe('html panel send entry while UniWork AI cannot send', () => {
     document.body.appendChild(container)
     root = createRoot(container)
     let open = true
-    let filePath = '/tmp/page.html'
+    const filePath = '/tmp/page.html'
     const expand = vi.fn()
     const render = (nonce: number | null) =>
       act(() =>
@@ -249,7 +249,7 @@ describe('html panel send entry while UniWork AI cannot send', () => {
   })
 
   it('a queued item stays queued while the disclosure is unacknowledged, and sends after the ack (RF4-1)', async () => {
-    const panel = await mountThenPreset({ offered: true, acked: true })
+    await mountThenPreset({ offered: true, acked: true })
     expect(harness.runs).toEqual(['rewrite it'])
     enqueueInComposer(container!, 'queued follow-up')
 

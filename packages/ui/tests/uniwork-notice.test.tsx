@@ -25,7 +25,13 @@ const key = { account: 'acct-1', org: 'org-1' }
 describe('the notice rule', () => {
   it.each([
     ['a blank or saved file on the computer', {}, 'local', false, key],
-    ['a UniWork document, and a file just saved into UniWork', { bound: true }, 'document', false, key],
+    [
+      'a UniWork document, and a file just saved into UniWork',
+      { bound: true },
+      'document',
+      false,
+      key,
+    ],
     [
       'another organization',
       { status: { ...signedIn, orgId: 'org-2' } },
@@ -71,7 +77,13 @@ describe('the notice rule', () => {
       false,
       { account: '', org: '' },
     ],
-    ['nothing to read a status from', { status: undefined }, 'local', false, { account: '', org: '' }],
+    [
+      'nothing to read a status from',
+      { status: undefined },
+      'local',
+      false,
+      { account: '', org: '' },
+    ],
   ] as const)('%s', (_case, facts, variant, waiting, ackKey) => {
     const notice = uniworkNotice({ ...known, ...facts })
     expect(notice.variant).toBe(variant)
@@ -225,7 +237,10 @@ describe('useUniworkBinding', () => {
   })
 
   it('a web frame is the UniWork document', () => {
-    const api: Api = { capabilities: { platform: 'web' }, uniworkState: async () => ({ bound: false }) }
+    const api: Api = {
+      capabilities: { platform: 'web' },
+      uniworkState: async () => ({ bound: false }),
+    }
     mount(createElement(Probe, { api, path: '/a' }))
     expect(seen).toBe(true)
   })

@@ -1656,9 +1656,9 @@ describe('UniWork AI on the web (G6-05)', () => {
 
     it('names the account and the organization once the server does', async () => {
       const named = { org_id: 'org-1', org_name: 'Org One' }
-      expect(await frameIdentity({ user: { id: 'user-7', displayName: 'Alice' } }, named)).toMatchObject(
-        { accountId: 'user-7', orgId: 'org-1', orgName: 'Org One' },
-      )
+      expect(
+        await frameIdentity({ user: { id: 'user-7', displayName: 'Alice' } }, named),
+      ).toMatchObject({ accountId: 'user-7', orgId: 'org-1', orgName: 'Org One' })
       // no user in the session: the recovery scope holds the user id
       const recovery = { scope: 'user-8:doc-42' }
       expect(await frameIdentity({ recovery }, named)).toMatchObject({
@@ -1669,10 +1669,12 @@ describe('UniWork AI on the web (G6-05)', () => {
 
     it('never stands a name, a workspace or a document in for the account or the organization', async () => {
       const unnamed = { accountId: null, orgId: null, identityUnavailable: true }
-      expect(await frameIdentity({ user: { id: 'user-9', displayName: 'Bob' } })).toMatchObject(unnamed)
-      expect(await frameIdentity({ user: { displayName: 'Bob' } }, { org_id: 'org-1' })).toMatchObject(
+      expect(await frameIdentity({ user: { id: 'user-9', displayName: 'Bob' } })).toMatchObject(
         unnamed,
       )
+      expect(
+        await frameIdentity({ user: { displayName: 'Bob' } }, { org_id: 'org-1' }),
+      ).toMatchObject(unnamed)
     })
   })
 })

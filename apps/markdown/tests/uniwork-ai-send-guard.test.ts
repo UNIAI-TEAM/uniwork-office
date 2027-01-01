@@ -158,7 +158,7 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
     document.body.appendChild(container)
     root = createRoot(container)
     let open = true
-    let filePath = '/docs/a.md'
+    const filePath = '/docs/a.md'
     const expand = vi.fn()
     let extra: Record<string, unknown> = {}
     const render = (nonce: number | null) =>
@@ -251,7 +251,7 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
   })
 
   it('a queued item stays queued while the disclosure is unacknowledged, and sends after the ack (RF4-1)', async () => {
-    const panel = await mountThenPreset({ offered: true, acked: true })
+    await mountThenPreset({ offered: true, acked: true })
     expect(harness.runs).toEqual(['rewrite it'])
     enqueueInComposer(container!, 'queued follow-up')
 

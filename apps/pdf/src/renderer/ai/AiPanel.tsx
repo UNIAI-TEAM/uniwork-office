@@ -960,7 +960,6 @@ export function AiPanel({
     }
   }, [open])
 
-
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
