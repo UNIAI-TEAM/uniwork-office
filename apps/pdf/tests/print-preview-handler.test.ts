@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,13 +14,20 @@ let lastContents: FakeContents
 let nextId = 300
 class FakeContents {
   id = ++nextId
-  listeners = new Map<string, () => void>()
-  once = (event: string, fn: () => void) => this.listeners.set(event, fn)
+  listeners = new Map<string, (() => void)[]>()
+  once = (event: string, fn: () => void) =>
+    this.listeners.set(event, [...(this.listeners.get(event) ?? []), fn])
   on = this.once
+  destroy = () => {
+    this.destroyed = true
+    for (const fn of this.listeners.get('destroyed') ?? []) fn()
+    this.listeners.clear()
+  }
+  destroyed = false
   setWindowOpenHandler = vi.fn()
   loadURL = vi.fn()
   loadFile = vi.fn()
-  isDestroyed = () => false
+  isDestroyed = () => this.destroyed
   send = vi.fn()
 }
 vi.mock('electron', () => ({
@@ -37,12 +44,28 @@ vi.mock('electron', () => ({
     removeHandler: vi.fn(),
   },
 }))
+/** holds a layout until the test lets it go on */
+let gate: Promise<void> | null = null
+const layouts = vi.fn()
+vi.mock('../src/main/print-imposition', async (original) => {
+  const real = await original<typeof import('../src/main/print-imposition')>()
+  return {
+    ...real,
+    imposePrintPdf: async (...args: Parameters<typeof real.imposePrintPdf>) => {
+      layouts(args[1])
+      await gate
+      return real.imposePrintPdf(...args)
+    },
+  }
+})
 import { createPdfView } from '../src/main/pdf-main'
 
 const dirs: string[] = []
 
 afterEach(async () => {
-  lastContents?.listeners.get('destroyed')?.()
+  lastContents?.destroy()
+  gate = null
+  layouts.mockClear()
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
@@ -67,8 +90,19 @@ async function setup() {
       preview: true,
       ...over,
     }) as Promise<{ ok: boolean; path: string }>
-  return { source, original, call, preview }
+  return { source, original, call, preview, wc }
 }
+
+function hold() {
+  let release!: () => void
+  gate = new Promise((r) => (release = r))
+  return () => {
+    gate = null
+    release()
+  }
+}
+const printDirs = () =>
+  readdirSync(tmpdir()).filter((name) => name.startsWith('genoffice-print-')).length
 
 const pagesOf = async (path: string) =>
   (await PDFDocument.load(await readFile(path)))
@@ -107,6 +141,51 @@ describe('print preview handler', () => {
     const staleFile = second.path.replace(/preview-(\d+)/, (_m, n) => `preview-${Number(n) - 1}`)
     expect(existsSync(staleFile)).toBe(false)
     await expect(s.call(PDF_CHANNELS.readFile, staleFile)).rejects.toThrow(/not granted/)
+  })
+
+  it('leaves no file behind when the view closes while its first preview is made', async () => {
+    const s = await setup()
+    const before = printDirs()
+    const release = hold()
+    const running = s.preview()
+    await vi.waitFor(() => expect(layouts).toHaveBeenCalledTimes(1))
+    s.wc.destroy()
+    release()
+    expect((await running).ok).toBe(false)
+    await vi.waitFor(() => expect(printDirs()).toBe(before))
+  })
+
+  it('drops the running and the shown preview when the dialog no longer wants one', async () => {
+    const s = await setup()
+    const shown = await s.preview()
+    const release = hold()
+    const running = s.preview()
+    await vi.waitFor(() => expect(layouts).toHaveBeenCalledTimes(2))
+    await s.call(PDF_CHANNELS.imposePrint, { preview: true, cancel: true })
+    release()
+    expect((await running).ok).toBe(false)
+    await expect(s.call(PDF_CHANNELS.readFile, shown.path)).rejects.toThrow(/not granted/)
+    await vi.waitFor(() => expect(existsSync(shown.path)).toBe(false))
+    expect(existsSync(shown.path.replace(/preview-(\d+)/, (_m, n) => `preview-${+n + 1}`))).toBe(
+      false,
+    )
+    // and the next time the dialog opens it works again
+    expect((await s.preview()).ok).toBe(true)
+  })
+
+  it('lays out one preview at a time and skips those replaced while they waited', async () => {
+    const s = await setup()
+    const release = hold()
+    const first = s.preview({ pages: [1] })
+    await vi.waitFor(() => expect(layouts).toHaveBeenCalledTimes(1))
+    const second = s.preview({ pages: [2] })
+    const third = s.preview({ pages: [1, 2] })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(layouts).toHaveBeenCalledTimes(1)
+    release()
+    const results = await Promise.all([first, second, third])
+    expect(results.map((r) => r.ok)).toEqual([false, false, true])
+    expect(layouts.mock.calls.map((c) => c[0])).toEqual([[1], [1, 2]])
   })
 
   it('takes back the grant of the preview a newer one replaces', async () => {

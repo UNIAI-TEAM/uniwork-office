@@ -229,6 +229,33 @@ describe('print dialog paper', () => {
     expect(api().printPreview).toMatchObject({ path: '/tmp/preview-1.pdf', pages: [1, 2, 3] })
   })
 
+  it('gives the preview up when the dialog closes or the range is no pages', async () => {
+    const imposePrint = vi.fn(async () => ({ ok: true, path: '/tmp/preview-1.pdf' }))
+    const api = mount(
+      { paperSizes: async () => ({ sizes: [A4] }), printerDuplex: async () => true, imposePrint },
+      null,
+      () => ({ path: '/doc.pdf' }) as unknown as SavePdfRequest,
+    )
+    const pause = () => act(async () => await new Promise((r) => setTimeout(r, 400)))
+    const last = () => (imposePrint.mock.calls.at(-1) as unknown[])[0]
+    act(() => api().openPrintDlg())
+    await pause()
+    expect(api().printPreview).not.toBeNull()
+    act(() => {
+      api().setPrintMode('custom')
+      api().setPrintInput('99')
+    })
+    await pause()
+    expect(last()).toEqual({ preview: true, cancel: true })
+    expect(api().printPreview).toBeNull()
+    act(() => api().setPrintInput('2'))
+    await pause()
+    expect(api().printPreview).not.toBeNull()
+    act(() => api().setPrintDlg(false))
+    expect(last()).toEqual({ preview: true, cancel: true })
+    expect(api().printPreview).toBeNull()
+  })
+
   it('ignores the papers and duplex of a printer switched away from before they arrive', async () => {
     const papers = new Map<string, Deferred<{ sizes: PaperSize[]; defaultName?: string }>>()
     const duplex = new Map<string, Deferred<boolean | null>>()

@@ -372,21 +372,33 @@ export function usePrintJob(input: PrintJobInput) {
   const previewKey = printDlg
     ? JSON.stringify([filePath, previewLayout, printMode, printInput, printParity, layoutLocked])
     : ''
+  /** the main process holds, or is making, a preview file for this view */
+  const previewAsked = useRef(false)
+  const showWithoutFile = (source: PrintPreviewSource | null) => {
+    setPrintPreview(source)
+    if (!previewAsked.current) return
+    previewAsked.current = false
+    void window.pdfApi.imposePrint({ preview: true, cancel: true }).catch(() => undefined)
+  }
   useEffect(() => {
-    if (!previewKey) return
+    if (!previewKey) {
+      showWithoutFile(null)
+      return
+    }
     let stale = false
     const timer = setTimeout(() => {
       const pages = selectedPages()
       if (pages.length === 0 || layoutLocked) {
-        setPrintPreview(null)
+        showWithoutFile(null)
         return
       }
       const plain = isPlainLayout(previewLayout)
       const pending = input.pendingEdits?.() ?? null
       if (plain && !pending) {
-        setPrintPreview({ path: filePath, pages, version: Date.now() })
+        showWithoutFile({ path: filePath, pages, version: Date.now() })
         return
       }
+      previewAsked.current = true
       void window.pdfApi
         .imposePrint({
           path: filePath,
