@@ -86,7 +86,7 @@ import {
 } from './xlsx-filter'
 import { decodeOoxmlPart } from './xlsx-namespace'
 import { resolvedStyleEntries } from './xlsx-style-entries'
-import { escapeRegExp, readAttribute as readXmlAttribute } from './xlsx-sheets'
+import { readAttribute as readXmlAttribute } from './xlsx-sheets'
 import { cloneSheetParts, renameTablesInWorksheet } from './xlsx-sheet-clone'
 import type { SheetAllocation, SheetEditPlan, SheetElement } from './xlsx-sheets'
 import {
@@ -170,16 +170,19 @@ import {
 } from './xlsx-hyperlinks'
 import {
   applyStructuralOps,
+  formulaOnGrid,
   inferWorksheetAddresses,
   isShiftingOp,
   materializeSharedFormulaGroups,
   type SharedFormulaCell,
   shiftChartReferences,
+  shiftCommentReferences,
   shiftCrossSheetFormulas,
   shiftCrossSheetTableFormulas,
   shiftDefinedNames,
   shiftDrawingAnchors,
   shiftTablePart,
+  shiftVmlNoteShapes,
   shiftVmlObjectAnchors,
   StructuralShiftError,
   type TableColumnInsertion,
@@ -521,10 +524,9 @@ async function ensureDynamicArrayMetadata(
   return 1
 }
 
-function markDynamicArrayAnchor(worksheetXml: string, address: string, cm: number): string {
-  const cellPattern = new RegExp(`<c\\b([^>]*)\\br="${address}"([^>]*)>`)
-  return worksheetXml.replace(cellPattern, (open, before: string, after: string) =>
-    /\bcm="/.test(open) ? open : `<c${before}r="${address}"${after} cm="${cm}">`,
+function markDynamicArrayAnchor(cellXml: string, cm: number): string {
+  return cellXml.replace(/^<c\b[^>]*?(?=\/?>)/, (open) =>
+    /\bcm="/.test(open) ? open : `${open} cm="${cm}"`,
   )
 }
 
@@ -1590,12 +1592,15 @@ export async function planCellEditsToXlsx(
 
   const editsBySheet = groupBySheet(edits)
   const fillsBySheet = groupBySheet(bulkConstantFills)
+  const spillsBySheet = groupBySheet(spillEdits)
   // (stylesheet was created before the structural pass — see above)
   // Apply declarative fills and explicit edits in one worksheet pass. A
   // per-cell edit runs after the fill and remains authoritative, while a
   // 300MB sheet avoids allocating two successive full-size output strings.
   const cellMutationSheets = new Set([...fillsBySheet.keys(), ...editsBySheet.keys()])
   for (const sheetName of cellMutationSheets) {
+    const spills = spillsBySheet.get(sheetName)
+    const anchors = spills && new Set(spills.map((edit) => toA1Address(edit.row, edit.column)))
     const worksheetXml = inferWorksheetAddresses(worksheetXmls.get(sheetName) ?? '')
     const cellMutations = groupCellMutations(
       fillsBySheet.get(sheetName) ?? [],
@@ -1622,8 +1627,11 @@ export async function planCellEditsToXlsx(
             stylesheet,
           )
         }
-        return mutation.edits
-          ? applyCellEdits(result, rowNumber, column, mutation.edits, stylesheet)
+        if (!mutation.edits) return result
+        result = applyCellEdits(result, rowNumber, column, mutation.edits, stylesheet)
+        // Mark the final cell here to avoid rewriting the whole sheet once per spill.
+        return dynamicArrayCm !== null && anchors?.has(toA1Address(rowNumber - 1, column))
+          ? markDynamicArrayAnchor(result, dynamicArrayCm)
           : result
       },
       true,
@@ -1636,19 +1644,6 @@ export async function planCellEditsToXlsx(
         ? expandWorksheetDimensionToCells(edited)
         : edited,
     )
-  }
-  if (dynamicArrayCm !== null) {
-    for (const [sheetName, group] of groupBySheet(spillEdits)) {
-      let worksheetXml = worksheetXmls.get(sheetName) ?? ''
-      for (const edit of group) {
-        worksheetXml = markDynamicArrayAnchor(
-          worksheetXml,
-          toA1Address(edit.row, edit.column),
-          dynamicArrayCm,
-        )
-      }
-      worksheetXmls.set(sheetName, worksheetXml)
-    }
   }
   // Recalculated formula results: refresh each formula cell's cached
   // <v> while leaving its <f> alone. Applied after the value edits so a cell the
@@ -2616,7 +2611,7 @@ async function readTextEntry(zip: JSZip, path: string): Promise<string> {
   return decodeOoxmlPart(await entry.async('uint8array'))
 }
 
-/// Drawing anchors, table ranges and OLE objects' legacy VML anchors live in
+/// Drawing anchors, table ranges, comments and legacy VML anchors live in
 /// sibling parts wired through the worksheet rels; they must shift with the
 /// same structural op batch or the sheet's visuals and tables would drift.
 /// Returns the tables that lost columns or were deleted whole; the caller
@@ -2634,43 +2629,51 @@ async function shiftAnchoredSheetParts(
   resizedFrom?: Map<SheetTableEdit, TableArea | undefined>,
 ): Promise<ReducedTable[]> {
   if (!ops.some(isShiftingOp)) return []
-  const parts: Array<{ relId: string; kind: 'drawing' | 'table' | 'vml' }> = []
-  const drawingRelId = /<drawing\b[^>]*\br:id="([^"]+)"/.exec(worksheetXml)?.[1]
+  const parts: Array<{ relId: string; kind: 'drawing' | 'table' | 'vml' | 'comments' }> = []
+  const drawingTag = /<drawing\b[^>]*>/.exec(worksheetXml)?.[0]
+  const drawingRelId = drawingTag === undefined ? undefined : readXmlAttribute(drawingTag, 'r:id')
   if (drawingRelId !== undefined) parts.push({ relId: drawingRelId, kind: 'drawing' })
-  for (const match of worksheetXml.matchAll(/<tablePart\b[^>]*\br:id="([^"]+)"/g)) {
-    if (match[1] !== undefined) parts.push({ relId: match[1], kind: 'table' })
+  for (const [tag] of worksheetXml.matchAll(/<tablePart\b[^>]*>/g)) {
+    const relId = readXmlAttribute(tag, 'r:id')
+    if (relId !== undefined) parts.push({ relId, kind: 'table' })
   }
-  // The legacy VML part holds the OLE objects' fallback anchors; only needed
-  // when the sheet actually has <oleObjects> (notes-only VML stays untouched).
-  const legacyRelId = /<legacyDrawing\b[^>]*\br:id="([^"]+)"/.exec(worksheetXml)?.[1]
-  if (legacyRelId !== undefined && worksheetXml.includes('<oleObjects')) {
+  // Comments and threads are related to the sheet without an r:id in its XML.
+  const relsPath = relsPathFor(worksheetPath)
+  const relsXml = (await pkg.has(relsPath)) ? await pkg.readText(relsPath) : undefined
+  const relationships = parseRelationships(relsXml ?? '')
+  const comments = relationships.filter(
+    (rel) => !rel.external && /\/(?:comments|threadedComment)$/.test(rel.type),
+  )
+  for (const rel of comments) {
+    if (rel.id !== undefined) parts.push({ relId: rel.id, kind: 'comments' })
+  }
+  const legacyTag = /<legacyDrawing\b[^>]*>/.exec(worksheetXml)?.[0]
+  const legacyRelId = legacyTag === undefined ? undefined : readXmlAttribute(legacyTag, 'r:id')
+  const hasObjects = worksheetXml.includes('<oleObjects')
+  if (legacyRelId !== undefined && (comments.length > 0 || hasObjects)) {
     parts.push({ relId: legacyRelId, kind: 'vml' })
   }
   if (parts.length === 0) return []
   const reducedTables: ReducedTable[] = []
-  const relsPath = relsPathFor(worksheetPath)
-  if (!(await pkg.has(relsPath))) {
+  if (relsXml === undefined) {
     throw new StructuralShiftError(
       `${worksheetPath} has anchored parts but ${relsPath} is missing — ` +
         'rows/columns cannot shift here.',
     )
   }
-  const relsXml = await pkg.readText(relsPath)
   for (const { relId, kind } of parts) {
-    // Two-step lookup: attribute order varies by producer (openpyxl puts
-    // Target before Id), so never assume Id precedes Target.
-    const relationshipXml = new RegExp(
-      `<Relationship\\b[^>]*\\bId="${escapeRegExp(relId)}"[^>]*/?>`,
-    ).exec(relsXml)?.[0]
-    const target =
-      relationshipXml === undefined ? undefined : /\bTarget="([^"]+)"/.exec(relationshipXml)?.[1]
+    const target = relationships.find((rel) => rel.id === relId)?.target
+    // A listed note part that is not in the file has nothing to shift.
+    const notesOnly = kind === 'comments' || (kind === 'vml' && !hasObjects)
     if (target === undefined) {
+      if (notesOnly) continue
       throw new StructuralShiftError(
         `${worksheetPath} references ${kind} ${relId} but its relationship is missing — ` +
           'rows/columns cannot shift here.',
       )
     }
     const partPath = resolveRelTarget(worksheetPath, target)
+    if (notesOnly && !(await pkg.has(partPath))) continue
     if (!(await pkg.canPatch(partPath))) {
       throw new StructuralShiftError(
         `${partPath} is too large to rewrite — rows/columns cannot shift here.`,
@@ -2681,12 +2684,16 @@ async function shiftAnchoredSheetParts(
     const columns: string[] = []
     const edit = kind === 'table' ? tableEditOf(tableEdits, xml) : undefined
     if (edit?.resizes?.length) resizedFrom?.set(edit, areaWithoutResizes(xml, ops))
-    const shifted =
-      kind === 'drawing'
-        ? shiftDrawingAnchors(xml, ops)
-        : kind === 'vml'
-          ? shiftVmlObjectAnchors(xml, ops)
-          : shiftTablePart(xml, ops, insertions, columns, sheetName, resizeSteps(edit, partPath))
+    let shifted: string | null
+    if (kind === 'drawing') shifted = shiftDrawingAnchors(xml, ops)
+    else if (kind === 'comments') shifted = shiftCommentReferences(xml, ops)
+    else if (kind === 'vml') {
+      shifted = hasObjects ? shiftVmlObjectAnchors(xml, ops) : xml
+      if (comments.length > 0) shifted = shiftVmlNoteShapes(shifted, ops)
+    } else {
+      const steps = resizeSteps(edit, partPath)
+      shifted = shiftTablePart(xml, ops, insertions, columns, sheetName, steps)
+    }
     if (shifted === null || columns.length > 0) {
       const names = [...new Set(tableNames(xml))]
       reducedTables.push({
@@ -3653,7 +3660,7 @@ function existingArrayRef(cellXml: string): string | undefined {
 }
 
 function formulaXml(address: string, formula: string, arrayRef?: string): string {
-  const text = escapeXmlText(withFutureFunctionMarkers(formula))
+  const text = escapeXmlText(withFutureFunctionMarkers(formulaOnGrid(formula)))
   // An existing array extent wins over the spill heuristic, which can only
   // guess the master's own address.
   const ref = arrayRef ?? (spillsDynamicArray(formula) ? address : undefined)

@@ -138,6 +138,30 @@ describe('slides read: comments', () => {
     expect(full.truncated).toBeUndefined()
   })
 
+  it('lists at most 1000 comments of the deck, and all of one slide', async () => {
+    const deck = await plainDeck()
+    const ops = join(dirname(deck), 'many.json')
+    writeFileSync(
+      ops,
+      JSON.stringify(
+        Array.from({ length: 1001 }, () => ({
+          op: 'addComment',
+          target: { slide: 0 },
+          text: 'n',
+          author: 'Reviewer One',
+        })),
+      ),
+    )
+    expect((await run(['slides', 'apply', deck, '--ops', ops, '--json'])).code).toBe(0)
+
+    const whole = (await readJson(deck, '--comments')).detail
+    expect(whole.comments).toHaveLength(1000)
+    expect(whole.commentsNote).toContain('1000 of 1001 comments listed')
+    const slide = (await readJson(deck, '--slide', '0', '--comments')).detail
+    expect(slide.comments).toHaveLength(1001)
+    expect(slide.commentsNote).toBeUndefined()
+  })
+
   it('leaves commentCount off clean slides and lists comments as an empty array', async () => {
     const deck = await plainDeck()
     const detail = (await readJson(deck, '--comments')).detail

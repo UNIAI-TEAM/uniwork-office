@@ -1,38 +1,26 @@
-/** Index visible source rows by the members of each requested field. Starting
- * with the smallest bucket keeps source order for sums and avoids constructing
- * the cross product of dimensions (including for sparse pivots). */
+/** Index visible source rows by the members of each requested set of fields. A
+ * set is grouped once, on first use, so a lookup reads only its own rows. Groups
+ * keep source order for sums, and only member combinations that occur are stored,
+ * never the cross product of dimensions (including for sparse pivots). */
 export function pivotRowLookup<Row>(
   rows: readonly Row[],
   keyOf: (field: number, row: Row) => string,
 ) {
-  const fields = new Map<number, Map<string, Row[]>>()
+  const shapes = new Map<string, Map<string, Row[]>>()
   return (predicates: readonly { field: number; key: string }[]): readonly Row[] => {
-    let candidates = rows
-    let chosen = -1
-    for (let i = 0; i < predicates.length; i++) {
-      const { field, key } = predicates[i]!
-      let members = fields.get(field)
-      if (!members) {
-        members = new Map()
-        for (const row of rows) {
-          const label = keyOf(field, row)
-          const group = members.get(label)
-          if (group) group.push(row)
-          else members.set(label, [row])
-        }
-        fields.set(field, members)
+    if (predicates.length === 0) return rows
+    const shape = predicates.map(({ field }) => field).join()
+    let groups = shapes.get(shape)
+    if (!groups) {
+      groups = new Map()
+      for (const row of rows) {
+        const groupKey = JSON.stringify(predicates.map(({ field }) => keyOf(field, row)))
+        const group = groups.get(groupKey)
+        if (group) group.push(row)
+        else groups.set(groupKey, [row])
       }
-      const group = members.get(key)
-      if (!group) return []
-      if (chosen < 0 || group.length < candidates.length) {
-        chosen = i
-        candidates = group
-      }
+      shapes.set(shape, groups)
     }
-    return predicates.length < 2
-      ? candidates
-      : candidates.filter((row) =>
-          predicates.every(({ field, key }, i) => i === chosen || keyOf(field, row) === key),
-        )
+    return groups.get(JSON.stringify(predicates.map(({ key }) => key))) ?? []
   }
 }

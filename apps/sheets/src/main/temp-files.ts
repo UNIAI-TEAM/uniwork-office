@@ -71,7 +71,12 @@ export async function cleanupImportTempDirectory(
   tempRoot: string,
   importTempDir: string,
 ): Promise<void> {
-  const importRoot = join(tempRoot, 'genoffice-imports')
+  // The copy of a protected workbook lies among the snapshots of its process.
+  const parent = dirname(resolve(importTempDir))
+  const snapshotRoot = join(tempRoot, 'genoffice-sheets-sessions')
+  const importRoot = isDirectOwnedChild(parent, snapshotRoot, SESSION_DIRECTORY_NAME)
+    ? parent
+    : join(tempRoot, 'genoffice-imports')
   if (!isDirectOwnedChild(importTempDir, importRoot, IMPORT_DIRECTORY_NAME)) return
   await rm(importTempDir, { recursive: true, force: true }).catch(() => undefined)
 }

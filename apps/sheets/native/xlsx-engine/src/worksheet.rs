@@ -458,6 +458,16 @@ pub(crate) fn index_worksheet(
                     }
                 }
             }
+            // A date group has no value-list form: restoring the column's
+            // other entries alone would filter differently and save without it.
+            Event::Start(element) | Event::Empty(element)
+                if in_auto_filter && element.local_name().as_ref() == "dateGroupItem" =>
+            {
+                if let Some(column) = filter_column.as_mut() {
+                    column.values = None;
+                    column.blank = false;
+                }
+            }
             Event::Start(element) | Event::Empty(element)
                 if in_auto_filter && element.local_name().as_ref() == "customFilters" =>
             {

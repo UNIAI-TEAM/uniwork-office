@@ -73,9 +73,9 @@ export async function sheetTableParts(
   const parts: LocatedTable[] = []
   for (const match of relsXml.matchAll(/<Relationship\b[^>]*\/?>/g)) {
     const tag = match[0]
-    if (!tag.includes(`Type="${TABLE_REL_TYPE}"`)) continue
-    const target = /\bTarget="([^"]+)"/.exec(tag)?.[1]
-    const relId = /\bId="([^"]+)"/.exec(tag)?.[1]
+    if (readAttribute(tag, 'Type') !== TABLE_REL_TYPE) continue
+    const target = readAttribute(tag, 'Target')
+    const relId = readAttribute(tag, 'Id')
     if (!target || !relId) {
       throw new TableAddError(`Table relationship in "${relsPath}" has no target or id.`)
     }

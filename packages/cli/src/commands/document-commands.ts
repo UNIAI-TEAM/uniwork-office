@@ -31,7 +31,11 @@ export const convertCommand: CommandDef = {
     { name: 'to', value: 'format', description: 'target format: ' + describeRoutes() },
     { name: 'out', value: 'path', description: 'output file (default: same name, new extension)' },
     { name: 'force', description: 'overwrite an existing output file' },
-    { name: 'password', value: 'pw', description: 'password for an encrypted PDF' },
+    {
+      name: 'password',
+      value: 'pw',
+      description: 'password for an encrypted PDF, or .xls to .xlsx',
+    },
     {
       name: 'neutralize-formulas',
       description: 'xlsx to CSV: export formula-like text with a leading apostrophe',
@@ -133,7 +137,7 @@ export const slidesCommand: CommandDef = {
     {
       name: 'comments',
       description:
-        'read: list review comments (slide, slideId, authorId, idx, author, date, text); authorId and idx are what deleteComment takes',
+        'read: list review comments (slide, slideId, authorId, idx, author, date, text); authorId and idx are what deleteComment takes; at most 1000 for the whole deck (commentsNote says so), all of one page with --slide',
     },
     {
       name: 'max-chars',
@@ -214,7 +218,7 @@ export const sheetCommand: CommandDef = {
     {
       name: 'notes',
       description:
-        'read: list the notes and threaded comments on the cells read (sheet, A1 address, author, text; threads and replies add id, parentId, date, done); at most 1000',
+        'read: list the notes and threaded comments on the cells read (sheet, A1 address, author, text; threads and replies add id, parentId, date, done); at most 1000, except that a one-cell --range lists its whole thread',
     },
     {
       name: 'full',

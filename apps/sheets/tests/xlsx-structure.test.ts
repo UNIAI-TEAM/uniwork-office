@@ -1,3 +1,4 @@
+import { XMLValidator } from 'fast-xml-parser'
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
@@ -19,6 +20,8 @@ import {
   StructuralShiftError,
   type TableColumnInsertion,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+import { removeElement } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
+import { removeTablePart } from '@genoffice/xlsx-gateway/gateway/xlsx-table-edit'
 import { buildStructureFixture } from './fixture-builder'
 
 const SHEET = 'Data'
@@ -207,6 +210,44 @@ describe('merge operations', () => {
       SHEET,
     )
     expect(xml).toContain('<mergeCell ref="A9:D9"/>')
+  })
+
+  it('unmerges any existing merge intersecting a single cell or wider range', async () => {
+    const partial = applyStructuralOps(
+      await fixtureWorksheet(),
+      [{ kind: 'unmerge-cells', range: { startRow: 4, endRow: 4, startColumn: 1, endColumn: 1 } }],
+      SHEET,
+    )
+    expect(partial).not.toContain('A5:B6')
+    expect(partial).toContain('<mergeCell ref="C1:D1"/>')
+    expect(partial).toContain('<mergeCells count="1">')
+
+    const wide = applyStructuralOps(
+      partial,
+      [{ kind: 'unmerge-cells', range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 3 } }],
+      SHEET,
+    )
+    expect(wide).not.toContain('<mergeCells')
+  })
+
+  it('ignores degenerate 1x1 merge-cells and replaces overlapping merges cleanly', async () => {
+    const ignored = applyStructuralOps(
+      await fixtureWorksheet(),
+      [{ kind: 'merge-cells', range: { startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 } }],
+      SHEET,
+    )
+    expect(ignored).not.toContain('B2:B2')
+    expect(ignored).toContain('<mergeCells count="2">')
+
+    const replaced = applyStructuralOps(
+      ignored,
+      [{ kind: 'merge-cells', range: { startRow: 4, endRow: 5, startColumn: 0, endColumn: 2 } }],
+      SHEET,
+    )
+    expect(replaced).not.toContain('A5:B6')
+    expect(replaced).toContain('<mergeCell ref="C1:D1"/>')
+    expect(replaced).toContain('<mergeCell ref="A5:C6"/>')
+    expect(replaced).toContain('<mergeCells count="2">')
   })
 })
 
@@ -865,6 +906,31 @@ describe('structural save integration', () => {
     return zip.generateAsync({ type: 'nodebuffer' })
   }
 
+  it.each([
+    { kind: 'insert-cols', index: 5, cell: 'R1', range: 'A1:B3' },
+    { kind: 'insert-rows', index: 0, cell: 'Q2', range: 'A2:B4' },
+  ] as const)('preserves table column names on $kind', async ({ kind, index, cell, range }) => {
+    const zip = await JSZip.loadAsync(await buildAnchoredFixture())
+    const sheet = 'xl/worksheets/sheet1.xml'
+    const table = 'xl/tables/table1.xml'
+    const tableXml = anchoredTable
+      .replaceAll('"T1"', '"Sales"')
+      .replace('name="a"', 'name="Q1"')
+      .replace('name="b"', 'name="Q2"')
+    zip.file(table, tableXml)
+    const formula = 'SUM(Sales[Q1])+SUM(Sales[[#Data],[Q2]])'
+    zip.file(sheet, (await zip.file(sheet)!.async('text')).replace('SUM(A1:A2)', formula + '+Q1'))
+    const mutation = await applyCellEditsToXlsx(
+      await zip.generateAsync({ type: 'nodebuffer' }),
+      [],
+      [{ sheetName: SHEET, ops: [{ kind, index, count: 1 }] }],
+    )
+    assertOnlyTouchedEntriesChanged(mutation)
+    const saved = await JSZip.loadAsync(mutation.buffer)
+    expect(await saved.file(sheet)!.async('text')).toContain(`<f>${formula}+${cell}</f>`)
+    expect(await saved.file(table)!.async('text')).toBe(tableXml.replaceAll('A1:B3', range))
+  })
+
   it('a row insert inside the table shifts table, drawing anchors, and chart refs together', async () => {
     const mutation = await applyCellEditsToXlsx(
       await buildAnchoredFixture(),
@@ -1010,6 +1076,102 @@ describe('structural save integration', () => {
     expect(await out.file('xl/tables/table1.xml')?.async('text')).toContain('ref="A1:B4"')
   })
 
+  async function buildSingleQuotedFixture(): Promise<Buffer> {
+    const zip = await JSZip.loadAsync(await buildAnchoredFixture())
+    const path = 'xl/worksheets/sheet1.xml'
+    const sheet = (await zip.file(path)!.async('text'))
+      .replace('r:id="rIdD"', "r:id='rIdD'")
+      .replace('r:id="rIdT"', "r:id='rIdT'")
+    zip.file(path, sheet, { createFolders: false })
+    return zip.generateAsync({ type: 'nodebuffer' })
+  }
+
+  it('shifts the drawing and table of single-quoted r:id attributes', async () => {
+    const mutation = await applyCellEditsToXlsx(
+      await buildSingleQuotedFixture(),
+      [],
+      [{ sheetName: SHEET, ops: [{ kind: 'insert-rows', index: 1, count: 1 }] }],
+    )
+    const zip = await JSZip.loadAsync(mutation.buffer)
+    const table = await zip.file('xl/tables/table1.xml')?.async('text')
+    expect(table).toContain('ref="A1:B4"')
+    const drawing = await zip.file('xl/drawings/drawing1.xml')?.async('text')
+    expect(drawing).toContain('<xdr:row>6</xdr:row><xdr:rowOff>50</xdr:rowOff>')
+  })
+
+  it.each([
+    ['in single quotes', (xml: string) => xml.replaceAll('"', "'")],
+    ['with spaces around =', (xml: string) => xml.replaceAll('="', " = '").replaceAll('"', "'")],
+    [
+      'with an end tag',
+      (xml: string) =>
+        xml.replace(/<(tablePart|Relationship|Override)\b([^>]*)\/>/g, '<$1$2></$1>'),
+    ],
+    [
+      'with a comment before the end tag',
+      (xml: string) =>
+        xml.replace(
+          /<(tablePart|Relationship|Override)\b([^>]*)\/>/g,
+          '<$1$2>\n<!-- not </$1> yet --> </$1>',
+        ),
+    ],
+  ])('leaves nothing of a table that is deleted whole, written %s', async (_how, rewrite) => {
+    const zip = await JSZip.loadAsync(await buildAnchoredFixture())
+    const paths = [
+      'xl/worksheets/sheet1.xml',
+      'xl/worksheets/_rels/sheet1.xml.rels',
+      '[Content_Types].xml',
+    ]
+    for (const path of paths) {
+      let xml = await zip.file(path)!.async('text')
+      if (path === '[Content_Types].xml')
+        xml = xml.replace(
+          '</Types>',
+          '<Override PartName="/xl/tables/table1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/></Types>',
+        )
+      const declaration = /^<\?xml[^>]*\?>/.exec(xml)?.[0] ?? ''
+      zip.file(path, declaration + rewrite(xml.slice(declaration.length)), { createFolders: false })
+    }
+    const mutation = await applyCellEditsToXlsx(
+      await zip.generateAsync({ type: 'nodebuffer' }),
+      [],
+      [{ sheetName: SHEET, ops: [{ kind: 'remove-cols', index: 0, count: 2 }] }],
+    )
+    const saved = await JSZip.loadAsync(mutation.buffer)
+    expect(saved.file('xl/tables/table1.xml')).toBeNull()
+    for (const path of paths) {
+      const xml = await saved.file(path)!.async('text')
+      expect(xml).not.toMatch(/tablePart|table1\.xml/)
+      expect(XMLValidator.validate(xml)).toBe(true)
+    }
+    expect(await saved.file(paths[1]!)!.async('text')).toContain('drawing1.xml')
+  })
+
+  it('takes no tag for one that a comment, an instruction or CDATA only quotes', () => {
+    const tag = '<Override PartName="/a.xml">'
+    const quoted = [`<!-- ${tag} -->`, `<?note ${tag}?>`, `<![CDATA[${tag}]]>`]
+    const inside = ['<!-- </Override> -->', '<?note </Override>?>', '<![CDATA[</Override>]]>']
+    for (const before of quoted)
+      for (const within of inside)
+        expect(
+          removeElement(
+            `<Types>${before}${tag}${within}</Override><Override PartName="/b.xml"/></Types>`,
+            'Override',
+            'PartName',
+            '/a.xml',
+          ),
+        ).toBe(`<Types>${before}<Override PartName="/b.xml"/></Types>`)
+    const unclosed = `<Types>${tag}</Types>`
+    expect(removeElement(unclosed, 'Override', 'PartName', '/a.xml')).toBe(unclosed)
+  })
+
+  it('counts the table parts that are left', () => {
+    const two = "<tableParts count='2'><tablePart r:id='a'/><tablePart r:id='b'/></tableParts>"
+    expect(removeTablePart(two, 'a')).toBe(
+      `<tableParts count="1"><tablePart r:id='b'/></tableParts>`,
+    )
+  })
+
   it('fails closed when the referenced relationship is genuinely missing', async () => {
     const zip = await JSZip.loadAsync(await buildAnchoredFixture())
     zip.file(
@@ -1053,6 +1215,29 @@ describe('axis attribute operations', () => {
     // Row 3 has no element in the fixture; it is created between rows 2 and 4.
     expect(xml).toMatch(/<row r="3" ht="24.75" customHeight="1"\/>\s*<row r="4">/)
     expect(xml).toContain('<row r="1" spans="1:4">')
+  })
+
+  it('updates a row that has customHeight without ht without mangling the attribute', () => {
+    // WPS-exported sheets often contain rows carrying only customHeight="1".
+    // This must not turn `customHeight` into the bare attribute `customHeig`.
+    const xml =
+      '<worksheet><sheetData><row r="1" customHeight="1" spans="1:4"><c r="A1"><v>1</v></c></row></sheetData></worksheet>'
+    const resized = applyStructuralOps(
+      xml,
+      [{ kind: 'set-row-size', start: 0, end: 0, size: 30 }],
+      SHEET,
+    )
+    expect(resized).toContain(
+      '<row r="1" spans="1:4" ht="30" customHeight="1"><c r="A1"><v>1</v></c></row>',
+    )
+    expect(resized).not.toContain('customHeig ')
+
+    const reset = applyStructuralOps(
+      xml,
+      [{ kind: 'set-row-size', start: 0, end: 0, size: null }],
+      SHEET,
+    )
+    expect(reset).toContain('<row r="1" spans="1:4"><c r="A1"><v>1</v></c></row>')
   })
 
   it('resets row heights by dropping ht/customHeight without creating rows', async () => {
