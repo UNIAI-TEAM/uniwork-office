@@ -191,4 +191,6 @@ export const th = {
   presentNewTab: 'แท็บใหม่',
   aiNotEnabled: 'ยังไม่ได้เปิดใช้ Mind สำหรับพื้นที่ทำงานของคุณ',
   viewOnly: 'ดูอย่างเดียว',
+  base64Badge: '[ข้อมูล Base64 · {size}]',
+  base64Tooltip: 'ข้อมูล Base64 (ประมาณ {size})',
 } satisfies Record<keyof typeof zh, string>

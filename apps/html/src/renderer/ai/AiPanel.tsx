@@ -31,7 +31,7 @@ import {
   loadAiPanelWidth,
   saveAiPanelWidth,
 } from '@genoffice/ui'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import type { PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react'
 import {
@@ -215,7 +215,21 @@ function AttachmentList({
 
 const PANEL_WIDTH_KEY = 'html-ai-panel-width'
 const MAX_SNAPSHOTS = 20
+const MAX_SNAPSHOT_BYTES = 25 * 1024 * 1024
+const MIN_SNAPSHOTS = 3
 const TOOL_OUTPUT_MAX_CHARS = 2000
+
+function trimSnapshots<T extends { doc: { text: string } }>(next: T[]): T[] {
+  const capped = next.slice(-MAX_SNAPSHOTS)
+  let totalBytes = 0
+  for (let i = capped.length - 1; i >= 0; i--) {
+    totalBytes += capped[i].doc.text.length * 2
+    if (totalBytes > MAX_SNAPSHOT_BYTES && capped.length - i > MIN_SNAPSHOTS) {
+      return capped.slice(i + 1)
+    }
+  }
+  return capped
+}
 
 interface ToolActivity {
   name: string
@@ -334,7 +348,7 @@ const MODEL_BRIDGE: AiModelPickerBridge = {
   },
 }
 
-export function AiPanel({
+export const AiPanel = memo(function AiPanel({
   deps,
   filePath,
   preset,
@@ -855,9 +869,7 @@ export function AiPanel({
               hour: '2-digit',
               minute: '2-digit',
             })
-            setSnapshots((prev) =>
-              [...prev, { label, time, doc: snapshotBefore }].slice(-MAX_SNAPSHOTS),
-            )
+            setSnapshots((prev) => trimSnapshots([...prev, { label, time, doc: snapshotBefore }]))
           }
           const activity: ToolActivity = {
             name: call.name,
@@ -2068,7 +2080,7 @@ export function AiPanel({
       </div>
     </aside>
   )
-}
+})
 
 /** Tool activity group (docs parity): auto-opens while tools run, auto-collapses into
  *  "Worked · N steps" when they finish; a manual toggle always wins */

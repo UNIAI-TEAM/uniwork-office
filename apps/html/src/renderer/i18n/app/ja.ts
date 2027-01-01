@@ -195,4 +195,6 @@ export const ja = {
   presentNewTab: '新しいタブ',
   aiNotEnabled: 'Mind はこのワークスペースでオンになっていません',
   viewOnly: '表示のみ',
+  base64Badge: '[Base64 データ · {size}]',
+  base64Tooltip: 'Base64 データ（約 {size}）',
 } satisfies Record<keyof typeof zh, string>

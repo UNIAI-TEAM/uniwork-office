@@ -193,4 +193,6 @@ export const ms = {
   presentNewTab: 'Tab baharu',
   aiNotEnabled: 'Mind belum dihidupkan untuk ruang kerja anda',
   viewOnly: 'Lihat sahaja',
+  base64Badge: '[data Base64 · {size}]',
+  base64Tooltip: 'Data Base64 (~{size})',
 } satisfies Record<keyof typeof zh, string>

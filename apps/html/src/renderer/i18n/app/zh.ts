@@ -188,4 +188,6 @@ export const zh = {
   presentNewTab: '新标签页',
   aiNotEnabled: '你的工作区尚未开启 Mind',
   viewOnly: '仅查看',
+  base64Badge: '[Base64 数据 · {size}]',
+  base64Tooltip: 'Base64 数据（约 {size}）',
 }

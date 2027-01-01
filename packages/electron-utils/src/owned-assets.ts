@@ -166,6 +166,21 @@ async function siblingReferences(
   return references
 }
 
+const rememberedHashes = new Map<string, { mtimeMs: number; size: number; sha256: string }>()
+
+/**
+ * The hash of a file, read again only when its time or size changed. For deciding which records
+ * are still ours; whatever deletes a file hashes it afresh.
+ */
+async function rememberedSha256(path: string, mtimeMs: number, size: number): Promise<string> {
+  const known = rememberedHashes.get(path)
+  if (known && known.mtimeMs === mtimeMs && known.size === size) return known.sha256
+  const sha256 = await sha256File(path)
+  if (rememberedHashes.size >= 2048) rememberedHashes.clear()
+  rememberedHashes.set(path, { mtimeMs, size, sha256 })
+  return sha256
+}
+
 export function createAssetLifecycle({
   format,
   atomicWriteFile,
@@ -484,8 +499,14 @@ export function createAssetLifecycle({
     try {
       return await withManifestLock(documentPath, async () => {
         const manifest = await readManifestUnlocked(documentPath)
+        const key = documentKey(documentPath)
+        // nothing owned and nothing noted for this document: no folder to look at, nothing to write
+        if (!manifest.files.length && !manifest.documents[key] && !manifest.pending[key]) {
+          return result
+        }
         const assetsDir = await existingAssetsDir(documentPath)
         if (!assetsDir) return result
+        const asRead = JSON.stringify(manifest)
 
         const validRecords: OwnedAssetRecord[] = []
         const relinquished = new Set<string>()
@@ -496,7 +517,7 @@ export function createAssetLifecycle({
             if (
               !info.isFile() ||
               info.isSymbolicLink() ||
-              (await sha256File(path)) !== record.sha256
+              (await rememberedSha256(path, info.mtimeMs, info.size)) !== record.sha256
             ) {
               relinquished.add(record.name)
               result.preserved.push(record.name)
@@ -526,7 +547,6 @@ export function createAssetLifecycle({
         for (const name of mentionedAssets(options.text ?? '', ownedNames)) {
           currentReferences.add(name)
         }
-        const key = documentKey(documentPath)
         if (currentReferences.size > 0) {
           manifest.documents[key] = [...currentReferences].sort()
         } else {
@@ -542,8 +562,11 @@ export function createAssetLifecycle({
           ...Object.values(manifest.documents).flat(),
           ...Object.values(manifest.pending).flat(),
         ])
-        for (const name of await siblingReferences(documentPath, ownedNames)) {
-          referenced.add(name)
+        // the other documents of the folder only matter while something looks unused
+        if (validRecords.some((record) => !referenced.has(record.name))) {
+          for (const name of await siblingReferences(documentPath, ownedNames)) {
+            referenced.add(name)
+          }
         }
         const deleted = new Set<string>()
         for (const record of validRecords) {
@@ -560,6 +583,7 @@ export function createAssetLifecycle({
               continue
             }
             await rm(path)
+            rememberedHashes.delete(path)
             deleted.add(record.name)
             result.deleted.push(record.name)
           } catch (error) {
@@ -574,10 +598,12 @@ export function createAssetLifecycle({
         }
         manifest.files = manifest.files.filter((record) => !deleted.has(record.name))
         keepReferences(manifest, (name) => !deleted.has(name))
-        try {
-          await writeManifestUnlocked(documentPath, manifest)
-        } catch (error) {
-          result.errors.push(error instanceof Error ? error.message : String(error))
+        if (JSON.stringify(manifest) !== asRead) {
+          try {
+            await writeManifestUnlocked(documentPath, manifest)
+          } catch (error) {
+            result.errors.push(error instanceof Error ? error.message : String(error))
+          }
         }
         return result
       })

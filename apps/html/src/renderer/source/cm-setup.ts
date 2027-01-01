@@ -19,20 +19,12 @@ import {
   redo,
   undo,
 } from '@codemirror/commands'
-import {
-  HighlightStyle,
-  bracketMatching,
-  foldGutter,
-  foldKeymap,
-  indentOnInput,
-  syntaxHighlighting,
-} from '@codemirror/language'
-import { highlightSelectionMatches } from '@codemirror/search'
+import { HighlightStyle, foldKeymap } from '@codemirror/language'
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
-import { html } from '@codemirror/lang-html'
 import { tags } from '@lezer/highlight'
 import { aiHighlight } from './cm-highlight'
 import { findHighlight } from './cm-find'
+import { fullModeExtensionFor, visibleExtensionFor, type ModeCompartments } from './cm-perf'
 import { joinRunEdits, runHistoryExtension } from './cm-run-history'
 import { htmlShortcutCommand } from '../shortcuts'
 
@@ -40,7 +32,7 @@ import { htmlShortcutCommand } from '../shortcuts'
 export const External = Annotation.define<boolean>()
 
 /** Colors come from --cm-* custom properties (tokens.css palette, light/dark aware) */
-const highlight = HighlightStyle.define([
+export const highlight = HighlightStyle.define([
   { tag: tags.tagName, color: 'var(--cm-tag)' },
   { tag: tags.angleBracket, color: 'var(--cm-punct)' },
   { tag: tags.attributeName, color: 'var(--cm-attr)' },
@@ -82,6 +74,17 @@ const theme = EditorView.theme({
   '.cm-selectionMatch': { backgroundColor: 'var(--accent-soft)' },
   '.cm-panels': { backgroundColor: 'var(--surface)', color: 'var(--text)' },
   '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
+  '.cm-base64-badge': {
+    display: 'inline-block',
+    padding: '0 6px',
+    borderRadius: '4px',
+    backgroundColor: 'var(--hover)',
+    border: '1px solid var(--border)',
+    color: 'var(--text-muted)',
+    fontSize: '11px',
+    userSelect: 'none',
+    cursor: 'default',
+  },
 })
 
 /**
@@ -123,7 +126,25 @@ export function replaceDocResettingHistory(view: EditorView, text: string): void
   view.dispatch({ effects: historyCompartment.reconfigure(freshHistory()) })
 }
 
-export function buildExtensions(onDocChanged: (view: EditorView) => void): Extension {
+export interface BuildExtensionsOptions {
+  compartments?: ModeCompartments
+  initialLarge?: boolean
+  initialVisible?: boolean
+}
+
+export function buildExtensions(
+  onDocChanged: (view: EditorView) => void,
+  opts?: BuildExtensionsOptions,
+): Extension {
+  const initialLarge = opts?.initialLarge ?? false
+  const initialVisible = opts?.initialVisible ?? true
+  const visibleExt = opts?.compartments
+    ? opts.compartments.visible.of(visibleExtensionFor(initialVisible))
+    : visibleExtensionFor(initialVisible)
+  const fullModeExt = opts?.compartments
+    ? opts.compartments.fullMode.of(fullModeExtensionFor(highlight, initialVisible, initialLarge))
+    : fullModeExtensionFor(highlight, initialVisible, initialLarge)
+
   return [
     lineNumbers(),
     highlightActiveLineGutter(),
@@ -131,18 +152,12 @@ export function buildExtensions(onDocChanged: (view: EditorView) => void): Exten
     historyCompartment.of(freshHistory()),
     runHistoryExtension,
     historyKeys,
-    foldGutter(),
     drawSelection(),
     dropCursor(),
     EditorState.allowMultipleSelections.of(true),
-    indentOnInput(),
-    syntaxHighlighting(highlight),
-    bracketMatching(),
-    closeBrackets(),
     rectangularSelection(),
     crosshairCursor(),
     highlightActiveLine(),
-    highlightSelectionMatches(),
     keymap.of([
       ...closeBracketsKeymap,
       ...defaultKeymap,
@@ -150,10 +165,11 @@ export function buildExtensions(onDocChanged: (view: EditorView) => void): Exten
       ...foldKeymap,
       indentWithTab,
     ]),
-    html(),
+    visibleExt,
+    fullModeExt,
+    closeBrackets(),
     aiHighlight(),
     findHighlight,
-    EditorView.lineWrapping,
     theme,
     EditorView.updateListener.of((update) => {
       // programmatic reveals (preview click, citation) carry External and must not feed back into selection

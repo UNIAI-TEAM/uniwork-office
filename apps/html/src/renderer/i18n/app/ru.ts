@@ -194,4 +194,6 @@ export const ru = {
   presentNewTab: 'Новая вкладка',
   aiNotEnabled: 'Mind не включён для вашего рабочего пространства',
   viewOnly: 'Только просмотр',
+  base64Badge: '[данные Base64 · {size}]',
+  base64Tooltip: 'Данные Base64 (около {size})',
 } satisfies Record<keyof typeof zh, string>

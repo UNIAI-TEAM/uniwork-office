@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import {
   RibbonCollapseButton,
   RibbonExpandButton,
@@ -151,7 +151,7 @@ const TABLE_PICKER_COLS = 10
 
 const ICON = 20
 
-export function Ribbon(p: Props) {
+export const Ribbon = memo(function Ribbon(p: Props) {
   const { t, lang } = useI18n()
   const bodyRef = useRef<HTMLDivElement>(null)
   const fit = useRibbonFit(
@@ -673,4 +673,4 @@ export function Ribbon(p: Props) {
       <RibbonCollapseButton state={collapse} label={t('ribbonCollapse')} />
     </div>
   )
-}
+})
