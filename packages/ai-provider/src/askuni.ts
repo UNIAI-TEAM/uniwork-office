@@ -255,7 +255,7 @@ export type AskUniStreamEvent =
       requestId: string
       code: AskUniV2ErrorCode
       retryAfterSeconds?: number
-      /** after the person's Stop: nothing confirmed that the server's run ended */
+      /** the server said no end of the run: a Stop not taken or made before the send, a broken stream */
       unconfirmed?: boolean
     }
 

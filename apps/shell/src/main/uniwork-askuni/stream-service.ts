@@ -31,7 +31,8 @@ import type { AskUniStreamClient, AskUniStreamPayload, AskUniStreamTerminal } fr
  * switch - and each request gets exactly one terminal event. A cancel with
  * `stop` (the person's Stop) asks the server to end the run and reads on to
  * its own terminal, since the server's run outlives a dropped connection. A
- * stopped stream that ends any other way says `unconfirmed`.
+ * stream that fails without the server's own verdict says `unconfirmed`, and
+ * so does a Stop the server did not take.
  */
 
 /** the part of a webContents the service uses */
@@ -169,7 +170,7 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
     }
   }
 
-  /** `unconfirmed`: a Stop was asked and the server's run may go on */
+  /** `unconfirmed`: a Stop was asked and no end of the run came from the server */
   const cancelRun = (run: Running, unconfirmed = false) => {
     run.controller.abort()
     finish(run, { type: 'error', code: 'cancelled', ...(unconfirmed ? { unconfirmed } : {}) })
@@ -195,7 +196,8 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
   const settle = (run: Running, terminal: AskUniStreamTerminal) => {
     if (scopeChanged(run)) run.controller.abort()
     if (run.controller.signal.aborted) return finish(run, { type: 'error', code: 'cancelled' })
-    const unheard = run.stopAsked && !run.serverEnded && terminal.type === 'error'
+    // whether or not a Stop has arrived here: one may be on its way over IPC
+    const unheard = !run.serverEnded && terminal.type === 'error'
     finish(run, unheard ? { ...terminal, unconfirmed: true } : terminal)
   }
 
@@ -293,8 +295,9 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
       const run = running.get(requestId)
       if (!run) return { ok: true }
       if (run.sender.id !== sender.id) return { ok: false, error: 'forbidden' }
-      // before the client reads, the server holds nothing to stop
-      if ((input as { stop?: unknown }).stop !== true || !run.reading) cancelRun(run)
+      if ((input as { stop?: unknown }).stop !== true) cancelRun(run)
+      // before the client reads, the question is not sent at all: the host keeps what it held for it
+      else if (!run.reading) cancelRun(run, true)
       else if (!run.stopAsked) {
         run.stopAsked = true
         if (run.runId) stopRun(run)

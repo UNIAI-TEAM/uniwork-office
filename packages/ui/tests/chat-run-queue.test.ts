@@ -499,6 +499,23 @@ it('holds the queue when a message typed past it was refused', () => {
   expect(latest.held).toBe('failed')
 })
 
+it.each([
+  ['refused', 'failed'],
+  ['unconfirmed', 'stopped'],
+] as const)(
+  'gives up Send now when a message typed past the queue was never taken up: %s',
+  (end, held) => {
+    const p = panel()
+    p.queue('two')
+    act(() => latest.sendNow('q1'))
+    p.set({ ending: () => end })
+    p.set({ busy: false })
+    expect(p.sent).toEqual([])
+    expect(p.texts()).toEqual(['two'])
+    expect(latest.held).toBe(held)
+  },
+)
+
 it('keeps a sent message the server has not taken up when its conversation is left', () => {
   const p = panel()
   p.queue('one', 'two')
@@ -651,3 +668,42 @@ it('sends nothing into the conversation coming on screen when an open edit close
   act(() => root.render(createElement(Panel, { busy: false, scope: 'b' })))
   expect(sent).toEqual([])
 })
+
+it('keeps what two abandoned new chats left apart, and resumes one of them at a time', () => {
+  const p = panel()
+  p.set({ scope: '', draft: 0 })
+  p.queue('for A')
+  // New chat, B is asked from the box and gets no id before New is pressed again
+  p.set({ busy: false, draft: 1 })
+  p.set({ busy: true })
+  p.queue('for B')
+  p.set({ busy: false, draft: 2 })
+  expect(p.texts()).toEqual(['for B'])
+  act(() => latest.setPaused(false))
+  p.set({ busy: true })
+  p.set({ scope: 'b', bound: 'b' })
+  p.set({ busy: false })
+  expect(p.sent).toEqual(['for B'])
+  p.set({ scope: '', bound: '', draft: 3 })
+  expect(p.texts()).toEqual(['for A'])
+  expect(latest.paused).toBe(true)
+})
+
+it.each([
+  ['refused', 'failed'],
+  ['unconfirmed', 'stopped'],
+] as const)(
+  'puts back a message the server never took up and gives up Send now: %s',
+  (end, held) => {
+    const p = panel()
+    p.queue('one', 'two')
+    p.set({ busy: false })
+    p.set({ busy: true })
+    act(() => latest.sendNow('q2'))
+    p.set({ ending: () => end })
+    p.set({ busy: false })
+    expect(p.sent).toEqual(['one'])
+    expect(p.texts()).toEqual(['one', 'two'])
+    expect(latest.held).toBe(held)
+  },
+)

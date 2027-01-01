@@ -24,7 +24,8 @@ import { useEffect, useRef, useState } from 'react'
  *   since its answer may have ended unseen, and so is a message that left the
  *   queue before the server was known to have taken it up (`accepted`);
  * - each new chat (`draft`) is its own: what waits for an earlier one that never
- *   got a name stays aside, held, and never follows the next one;
+ *   got a name stays aside, held, and never follows the next one; several such
+ *   chats keep a queue each, shown one at a time, the latest first;
  * - `ending` lets a panel hold the queue by how the run ended (a question or a
  *   card waiting, an error), and take back a message the run was refused for;
  * - the queue lives in memory only, same footing as the composer draft.
@@ -49,8 +50,11 @@ export interface ChatRunQueue<M> {
   /** move a queued message to another position; out-of-range targets clamp to the ends */
   move: (id: string, toIndex: number) => void
   remove: (id: string) => void
-  /** the message open for editing (null: none) is not sent from under the person */
-  setEditing: (id: string | null) => void
+  /**
+   * The message open for editing (null: none) is not sent from under the person. `unfinished`:
+   * the editor went away with words still being changed, so the queue holds
+   */
+  setEditing: (id: string | null, unfinished?: boolean) => void
   clear: () => void
   /** close or open the gate; opening it starts the next message straight away if idle */
   setPaused: (paused: boolean) => void
@@ -126,7 +130,8 @@ export function useChatRunQueue<M>(args: {
   const aliveRef = useRef(true)
   /** the queue on screen was written for an earlier new chat, not the one shown */
   const detachedRef = useRef(false)
-  const keptRef = useRef(new Map<string, Kept<M>>())
+  /** queues out of sight, by scope; the scope of a new chat may hold one for each such chat */
+  const keptRef = useRef(new Map<string, Kept<M>[]>())
   const endingRef = useRef(ending)
   /** the message "send now" chose */
   const nowRef = useRef<string | null>(null)
@@ -144,6 +149,11 @@ export function useChatRunQueue<M>(args: {
   const setGate = (why: ChatQueueHold | null) => {
     heldRef.current = why
     setHeld(why)
+  }
+
+  const keep = (key: string, kept: Kept<M>) => {
+    if (kept.queued.length === 0) return
+    keptRef.current.set(key, [...(keptRef.current.get(key) ?? []), kept])
   }
 
   const tryPump = () => {
@@ -171,23 +181,26 @@ export function useChatRunQueue<M>(args: {
     const sent = sentRef.current
     sentRef.current = null
     const end = endingRef.current?.() ?? 'next'
-    // the run may still be going: nothing follows it by itself, not even "send now"
-    if (end === 'unconfirmed') {
+    // a message the server never took up goes back, whatever was asked to follow it
+    const back = end === 'refused' || end === 'unconfirmed' ? sent : null
+    if (back) {
+      backRef.current = back
+      setAll([back, ...queuedRef.current])
+    }
+    // refused again, or a run that may still be going: nothing follows it by itself, not even
+    // "send now", whether the run was a queued message's or one typed past the queue
+    if (end === 'refused' || end === 'unconfirmed') {
       nowRef.current = null
-      if (queuedRef.current.length > 0) setGate(heldRef.current ?? 'stopped')
+      if (queuedRef.current.length === 0) return
+      // a queued message that was refused is a failure, whatever held the queue before
+      if (back && end === 'refused') return setGate('failed')
+      setGate(heldRef.current ?? (end === 'refused' ? 'failed' : 'stopped'))
       return
     }
     // the stop that "send now" asked for ends this run: its message goes, whatever the ending
     if (nowRef.current) return tryPump()
-    if (end === 'refused' && sent) {
-      backRef.current = sent
-      setAll([sent, ...queuedRef.current])
-      setGate('failed')
-      return
-    }
-    // the person's own hold keeps its reason; a refusal of a message typed past the queue is a failure
-    if (end !== 'next' && queuedRef.current.length > 0)
-      return setGate(heldRef.current ?? (end === 'refused' ? 'failed' : end))
+    // the person's own hold keeps its reason
+    if (end !== 'next' && queuedRef.current.length > 0) return setGate(heldRef.current ?? end)
     tryPump()
   }
   const settleRef = useRef(settle)
@@ -233,17 +246,12 @@ export function useChatRunQueue<M>(args: {
     // another conversation is on screen, with its own queue
     if (from !== scope ? !named : isNew && otherDraft) {
       const sent = sentRef.current
-      const rows = sent ? [sent, ...queuedRef.current] : queuedRef.current
-      if (rows.length > 0) {
-        const kept = keptRef.current.get(from)
-        keptRef.current.set(from, {
-          queued: [...(kept?.queued ?? []), ...rows],
-          held: heldRef.current ?? (sent ? 'away' : (kept?.held ?? null)),
-        })
-      }
+      keep(from, {
+        queued: sent ? [sent, ...queuedRef.current] : queuedRef.current,
+        held: heldRef.current ?? (sent ? 'away' : null),
+      })
       // a run already going on a new chat is that chat's own: what waits for another stays aside
-      const back = isNew && busy ? undefined : keptRef.current.get(scope)
-      if (back) keptRef.current.delete(scope)
+      const back = isNew && busy ? undefined : keptRef.current.get(scope)?.pop()
       detachedRef.current = isNew && back !== undefined
       nowRef.current = null
       sentRef.current = null
@@ -255,7 +263,7 @@ export function useChatRunQueue<M>(args: {
     if (named) detachedRef.current = false
     // a new chat asked from somewhere else: what waited for an earlier one is set aside
     if (!was && busy && isNew && detachedRef.current && !sentRef.current) {
-      keptRef.current.set(scope, { queued: queuedRef.current, held: heldRef.current })
+      keep(scope, { queued: queuedRef.current, held: heldRef.current })
       detachedRef.current = false
       nowRef.current = null
       setAll([])
@@ -320,9 +328,15 @@ export function useChatRunQueue<M>(args: {
       backRef.current = null
       setAll([])
     },
-    setEditing: (id) => {
+    setEditing: (id, unfinished) => {
       editingRef.current = id
-      if (id === null) tryPump()
+      if (id !== null) return
+      // the old words are not what the person meant any more
+      if (unfinished && queuedRef.current.length > 0) {
+        nowRef.current = null
+        setGate(heldRef.current ?? 'paused')
+      }
+      tryPump()
     },
     enqueue: (text, meta) => {
       const trimmed = text.trim()

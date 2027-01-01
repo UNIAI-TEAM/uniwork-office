@@ -250,7 +250,9 @@ describe('start', () => {
     calls[0].end({ type: 'error', code: 'stream_ended' })
     await flush()
     calls[0].emit({ type: 'delta', text: 'late' })
-    expect(a.sent).toEqual([{ type: 'error', requestId: 'req_1', code: 'stream_ended' }])
+    expect(a.sent).toEqual([
+      { type: 'error', requestId: 'req_1', code: 'stream_ended', unconfirmed: true },
+    ])
   })
 
   it('a client that throws still ends with exactly one error event', async () => {
@@ -265,7 +267,9 @@ describe('start', () => {
     })
     await service.start(a, valid())
     await flush()
-    expect(a.sent).toEqual([{ type: 'error', requestId: 'req_1', code: 'error' }])
+    expect(a.sent).toEqual([
+      { type: 'error', requestId: 'req_1', code: 'error', unconfirmed: true },
+    ])
   })
 
   it('a new stream of the same sender cancels the older one; other senders keep theirs', async () => {
@@ -720,6 +724,28 @@ describe("the person's Stop ends the run at the server (UNI-3062)", () => {
     expect(calls[0].signal.aborted).toBe(false)
   })
 
+  it('a Stop that lands before the client reads posts nothing and says so', async () => {
+    const { service, calls, stop } = setup()
+    const a = sender(1)
+    await service.start(a, valid())
+    // at once: the renderer's Stop was waiting for the start's answer
+    service.cancel(a, { requestId: 'req_1', stop: true })
+    // the question never reached the server, so the host must keep what it held for it
+    expect(a.sent).toEqual([
+      { type: 'error', requestId: 'req_1', code: 'cancelled', unconfirmed: true },
+    ])
+    await flush()
+    expect(calls).toHaveLength(0)
+    expect(stop).not.toHaveBeenCalled()
+    expect(service.active()).toBe(0)
+
+    // leaving the chat in the same window is still a plain cancel
+    const b = sender(2)
+    await service.start(b, valid())
+    service.cancel(b, { requestId: 'req_2' })
+    expect(b.sent).toEqual([{ type: 'error', requestId: 'req_2', code: 'cancelled' }])
+  })
+
   it('a server that does not take the Stop is dropped', async () => {
     const { service, calls, stop, a } = await streaming()
     stop.mockResolvedValueOnce(false)
@@ -736,7 +762,7 @@ describe("the person's Stop ends the run at the server (UNI-3062)", () => {
     })
   })
 
-  it('marks a stopped stream that breaks off, not one the server ends', async () => {
+  it('marks a stream that breaks off, stopped or not, never a terminal of the server', async () => {
     const broken = await streaming()
     broken.calls[0].emit({ type: 'run', runId: 'r1', conversationId: CONV })
     broken.service.cancel(broken.a, { requestId: 'req_1', stop: true })
@@ -752,6 +778,13 @@ describe("the person's Stop ends the run at the server (UNI-3062)", () => {
     ended.calls[0].serverEnd({ type: 'error', code: 'cancelled' })
     await flush()
     expect(ended.a.sent.at(-1)).toEqual({ type: 'error', requestId: 'req_1', code: 'cancelled' })
+
+    // the connection gives out before main hears the Stop that is on its way over IPC
+    const early = await streaming()
+    early.calls[0].emit({ type: 'run', runId: 'r1', conversationId: CONV })
+    early.calls[0].end({ type: 'error', code: 'stream_ended' })
+    await flush()
+    expect(early.a.sent.at(-1)).toMatchObject({ code: 'stream_ended', unconfirmed: true })
   })
 
   it('a plain cancel (leaving the chat) leaves the run to the server', async () => {
