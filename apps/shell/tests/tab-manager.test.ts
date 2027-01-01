@@ -124,6 +124,8 @@ const nudgeQueuedWorkbook = vi.fn()
 const queueWorkbookForView = vi.fn()
 const requestSheetsClose = vi.fn(() => Promise.resolve(true))
 const resetSheetsShuttingDown = vi.fn()
+const sheetsEditVersion = vi.fn(() => 0)
+const keepSheetsWork = vi.fn((_ids: number[]) => undefined)
 const setActiveSheetsWebContents = vi.fn()
 const setSheetsNewBlank = vi.fn()
 const sheetsPendingEditCount = vi.fn(() => 0)
@@ -134,6 +136,8 @@ vi.mock('../../sheets/src/main/sheets-main', () => ({
   queueWorkbookForView: (...args: unknown[]) => queueWorkbookForView(...args),
   requestSheetsClose: (...args: unknown[]) => requestSheetsClose(...(args as [])),
   resetSheetsShuttingDown: () => resetSheetsShuttingDown(),
+  sheetsEditVersion: () => sheetsEditVersion(),
+  keepSheetsWork: (ids: number[]) => keepSheetsWork(ids),
   setActiveSheetsWebContents: (...args: unknown[]) => setActiveSheetsWebContents(...args),
   setSheetsNewBlank: (...args: unknown[]) => setSheetsNewBlank(...args),
   sheetsPendingEditCount: (...args: unknown[]) => sheetsPendingEditCount(...(args as [])),
@@ -1039,19 +1043,37 @@ describe('closing tabs', () => {
       expect(manager.list().map((t) => t.id)).toEqual(['home'])
     })
 
-    it('asks about a workbook even when a quit had silenced its prompt', async () => {
-      let quitting = false
-      resetSheetsShuttingDown.mockImplementation(() => {
-        quitting = false
+    it('asks again about a workbook edited after "Don\'t save" while its upload ran', async () => {
+      let version = 1
+      sheetsEditVersion.mockImplementation(() => version)
+      sheetsPendingEditCount.mockImplementation(() => 1)
+      requestSheetsClose.mockImplementationOnce((async (...args: unknown[]) => {
+        ;(args[2] as () => void)()
+        return true
+      }) as never)
+      requestSheetsClose.mockImplementationOnce(async () => false)
+      uploading(() => {
+        version = 2
       })
+      const id = manager.openSheetsTab('/uw/a.xlsx')
+      try {
+        await manager.closeTab(id)
+        expect(requestSheetsClose).toHaveBeenCalledTimes(2)
+        expect(manager.list().map((t) => t.id)).toEqual(['home', id])
+      } finally {
+        sheetsEditVersion.mockImplementation(() => 0)
+      }
+    })
+
+    it('asks about a workbook edited while its upload ran', async () => {
       sheetsPendingEditCount.mockImplementation(() => (dirty ? 1 : 0))
-      requestSheetsClose.mockImplementation(async () => quitting)
+      requestSheetsClose.mockImplementation(async () => false)
       uploading(() => {
         dirty = true
-        quitting = true
       })
       const id = manager.openSheetsTab('/uw/a.xlsx')
       await manager.closeTab(id)
+      expect(requestSheetsClose).toHaveBeenCalledTimes(1)
       expect(manager.list().map((t) => t.id)).toEqual(['home', id])
     })
   })
