@@ -6247,7 +6247,10 @@ function symbolFallbackRuns(run: Run): Run[] {
       symbolStandIns.add(piece)
       out.push(piece)
     }
+  }
   return out
+}
+
 /** shadow mode: extractRun's former direct rPr reader for the keys the resolver now owns */
 function legacyDirectRunFormat(
   rPr: XNode,

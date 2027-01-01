@@ -154,27 +154,27 @@ export function compareBlocks(
   const granularity = options.granularity === 'char' ? 'char' : 'word'
   const ids = new RevisionIds(revised.internal.documentXml)
 
-/** Drops every w:sectPr; a tracked section change nests one inside another. */
-export function withoutSectionBreaks(xml: string): string {
-  const tag = /<(\/?)w:sectPr\b[^>]*?(\/?)>/g
-  let out = ''
-  let depth = 0
-  let kept = 0
-  for (let m = tag.exec(xml); m; m = tag.exec(xml)) {
-    if (m[2]) {
-      if (depth === 0) {
-        out += xml.slice(kept, m.index)
+  /** Drops every w:sectPr; a tracked section change nests one inside another. */
+  export function withoutSectionBreaks(xml: string): string {
+    const tag = /<(\/?)w:sectPr\b[^>]*?(\/?)>/g
+    let out = ''
+    let depth = 0
+    let kept = 0
+    for (let m = tag.exec(xml); m; m = tag.exec(xml)) {
+      if (m[2]) {
+        if (depth === 0) {
+          out += xml.slice(kept, m.index)
+          kept = tag.lastIndex
+        }
+      } else if (!m[1]) {
+        if (depth === 0) out += xml.slice(kept, m.index)
+        depth++
+      } else if (depth > 0 && --depth === 0) {
         kept = tag.lastIndex
       }
-    } else if (!m[1]) {
-      if (depth === 0) out += xml.slice(kept, m.index)
-      depth++
-    } else if (depth > 0 && --depth === 0) {
-      kept = tag.lastIndex
     }
+    return depth > 0 ? xml : out + xml.slice(kept)
   }
-  return depth > 0 ? xml : out + xml.slice(kept)
-}
 
   const left = unitsOf(original)
   const right = unitsOf(revised)
