@@ -146,6 +146,16 @@ export function AiQueueStrip({
     setEditingId(null)
   }
 
+  // The box under an open row closes as it loses the focus, and everything above it drops before
+  // the button comes up: these presses keep the focus, then save the edit themselves.
+  const press = (run: () => void) => ({
+    onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
+    onClick: () => {
+      commitEdit()
+      run()
+    },
+  })
+
   const from = drag ? items.findIndex((i) => i.id === drag.id) : -1
   const shown = drag && from >= 0 ? moveWithin(items, from, drag.overIndex) : items
 
@@ -170,7 +180,7 @@ export function AiQueueStrip({
         <button
           type="button"
           className="ai-queue-toggle"
-          onClick={() => setOpen((v) => !v)}
+          {...press(() => setOpen((v) => !v))}
           aria-expanded={open}
         >
           {items.length > 1 ? labels.queuedCount(items.length) : labels.queuedTitle}
@@ -185,7 +195,7 @@ export function AiQueueStrip({
               <button
                 type="button"
                 className="ai-queue-pause"
-                onClick={onTogglePause}
+                {...press(onTogglePause)}
                 aria-pressed={!!held}
                 data-tip={held ? labels.resumeTitle : labels.pauseTitle}
                 aria-label={held ? labels.resumeTitle : labels.pauseTitle}
@@ -196,7 +206,7 @@ export function AiQueueStrip({
             <button
               type="button"
               className="ai-queue-clear"
-              onClick={onClear}
+              {...press(onClear)}
               data-tip={labels.clearTitle}
               aria-label={labels.clearTitle}
             >
@@ -261,7 +271,7 @@ export function AiQueueStrip({
                   <button
                     type="button"
                     className="ai-queue-action ai-queue-quiet"
-                    onClick={() => onRemove(item.id)}
+                    {...press(() => onRemove(item.id))}
                     data-tip={labels.removeTitle}
                     aria-label={labels.removeTitle}
                   >
@@ -271,7 +281,7 @@ export function AiQueueStrip({
                     <button
                       type="button"
                       className="ai-queue-send-now"
-                      onClick={() => onSendNow(item.id)}
+                      {...press(() => onSendNow(item.id))}
                     >
                       <IconSendNow />
                       {labels.sendNow}

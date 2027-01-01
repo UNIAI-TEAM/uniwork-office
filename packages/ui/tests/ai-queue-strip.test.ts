@@ -453,3 +453,56 @@ it("sets the web's text and button sizes", () => {
     expect(rule(`.ai-queue-strip .ai-queue-${name}`)).toContain('width: 24px')
   }
 })
+
+const down = (el: Element) => {
+  const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+  act(() => void el.dispatchEvent(e))
+  return e.defaultPrevented
+}
+
+it('lets a press beside an open row land: the box must not close under the pointer', () => {
+  const calls: string[] = []
+  renderStrip({
+    onSendNow: (id) => calls.push(`send ${id}`),
+    onUpdate: (id, text) => calls.push(`save ${id} ${text}`),
+    onRemove: (id) => calls.push(`remove ${id}`),
+    onTogglePause: () => calls.push('pause'),
+    onClear: () => calls.push('clear'),
+  })
+  click(button(0, labels.editTitle))
+  for (const selector of [
+    '.ai-queue-toggle',
+    '.ai-queue-pause',
+    '.ai-queue-clear',
+    '.ai-queue-quiet',
+    '.ai-queue-send-now',
+  ]) {
+    expect(down(host.querySelector(selector)!), selector).toBe(true)
+  }
+  // the press saves what was written and does its own job
+  type(row(0).querySelector('textarea')!, 'first, edited')
+  click(row(0).querySelector('.ai-queue-send-now')!)
+  expect(calls).toEqual(['save q1 first, edited', 'send q1'])
+  expect(host.querySelector('textarea')).toBeNull()
+
+  for (const selector of ['.ai-queue-pause', '.ai-queue-clear', '.ai-queue-quiet']) {
+    click(button(0, labels.editTitle))
+    click(host.querySelector(selector)!)
+    expect(host.querySelector('textarea'), selector).toBeNull()
+  }
+  click(button(0, labels.editTitle))
+  click(host.querySelector('.ai-queue-toggle')!)
+  click(host.querySelector('.ai-queue-toggle')!)
+  expect(host.querySelector('textarea')).toBeNull()
+})
+
+it('wraps its head and rings no edit box, as on the web', () => {
+  const rule = (selector: string) => {
+    const at = STRIP_CSS.indexOf(`\n${selector} {`)
+    expect(at, selector).toBeGreaterThanOrEqual(0)
+    return STRIP_CSS.slice(at, STRIP_CSS.indexOf('}', at))
+  }
+  expect(rule('.ai-queue-strip .ai-queue-head')).toContain('flex-wrap: wrap')
+  // an app's own textarea:focus-visible draws a box-shadow (Sheets)
+  expect(rule('.ai-queue-strip .ai-queue-edit:focus')).toContain('box-shadow: none')
+})

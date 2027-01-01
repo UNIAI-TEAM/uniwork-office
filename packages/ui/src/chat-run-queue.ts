@@ -155,9 +155,9 @@ export function useChatRunQueue<M>(args: {
       setGate('failed')
       return
     }
-    // the person's own hold keeps its reason
-    if (end !== 'next' && end !== 'refused' && queuedRef.current.length > 0)
-      return setGate(heldRef.current ?? end)
+    // the person's own hold keeps its reason; a refusal of a message typed past the queue is a failure
+    if (end !== 'next' && queuedRef.current.length > 0)
+      return setGate(heldRef.current ?? (end === 'refused' ? 'failed' : end))
     tryPump()
   }
   const settleRef = useRef(settle)

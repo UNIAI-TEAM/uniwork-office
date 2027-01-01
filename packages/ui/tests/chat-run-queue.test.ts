@@ -482,3 +482,13 @@ it('holds an open queue as away when its chat is left and come back to', () => {
   p.set({ scope: 'c1' })
   expect(latest.held).toBe('away')
 })
+
+it('holds the queue when a message typed past it was refused', () => {
+  const p = panel()
+  p.queue('one')
+  p.set({ ending: () => 'refused' })
+  p.set({ busy: false })
+  // not a queued message's run: nothing to take back, and nothing goes into the same refusal
+  expect(p.sent).toEqual([])
+  expect(latest.held).toBe('failed')
+})

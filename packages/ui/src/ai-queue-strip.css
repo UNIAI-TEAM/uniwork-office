@@ -47,6 +47,7 @@
      padding they set would otherwise reach this element by name alone */
   padding: 0;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .ai-queue-strip .ai-queue-toggle {
@@ -216,6 +217,7 @@
 /* the caret is a text field's focus mark, as on the web */
 .ai-queue-strip .ai-queue-edit:focus {
   outline: none;
+  box-shadow: none;
 }
 
 .ai-queue-strip .ai-queue-action {
