@@ -102,7 +102,6 @@ export default defineConfig({
       '@genoffice/ui/dark-page-color': local('../../packages/ui/src/dark-page-color.ts'),
       '@genoffice/ui/fluent-icon': local('../../packages/ui/src/fluent-icon.tsx'),
       '@genoffice/ui/word-glyph.css': local('../../packages/ui/src/word-glyph.css'),
-      '@genoffice/ui/ink-pens.css': local('../../packages/ui/src/ink-pens.css'),
       '@genoffice/ui/word-glyph': local('../../packages/ui/src/word-glyph.tsx'),
       '@genoffice/ui/office-glyphs': local('../../packages/ui/src/office-glyphs/index.tsx'),
       '@genoffice/ui/ribbon-metrics': local('../../packages/ui/src/ribbon-metrics.ts'),
