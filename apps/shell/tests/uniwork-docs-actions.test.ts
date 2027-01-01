@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { dirname, basename, join } from 'node:path'
 import { deflateRawSync } from 'node:zlib'
 import type { WebContents } from 'electron'
 import {
@@ -25,11 +25,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createModuleSaveRequester } from '../src/main/uniwork-docs/module-save'
 import type { UniworkDocSummary, UniworkDocStatus } from '../src/shared/home-api'
 import type { DeploymentProfile } from '../src/main/uniwork-auth/deployment'
-import {
-  refuseLockedOrNoteOpening,
-  UniworkDocsService,
-  type ConflictUi,
-} from '../src/main/uniwork-docs/service'
+import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
+import { installUniworkModuleSeams } from '../src/main/uniwork-docs/modules'
 import { blankDocuments } from '../src/main/uniwork-docs/blank-documents'
 import { BINDING_FILE, BindingStore, LAST_OWNER_FILE } from '../src/main/uniwork-docs/binding-store'
 import type { FetchLike } from '../src/main/uniwork-docs/client'
@@ -55,6 +52,41 @@ import { createLockableSafeStorage } from '../src/main/uniwork-sync/test-kit/com
  * assert the calls, the one-document rule, the `my_level` gate and the name
  * errors the renderer shows at the field.
  */
+
+// UNI-3062: modules.ts builds what the editors get. Their mains pull Electron, so they are stand-ins
+// here, and only the policy Docs receives is kept.
+const editors = vi.hoisted(() => {
+  const docsPolicies: unknown[] = []
+  return { docsPolicies, none: () => undefined }
+})
+vi.mock('../../docs/src/main/docs-main', () => ({
+  setUniworkDocumentPolicy: (policy: unknown) => void editors.docsPolicies.push(policy),
+  setDocsUserSaveHook: editors.none,
+  clearDocsOriginalsFor: editors.none,
+  clearDocsRecoveryCopy: editors.none,
+}))
+vi.mock('../../sheets/src/main/sheets-main', () => ({
+  setUniworkDocumentPolicy: editors.none,
+  setSheetsUserSaveHook: editors.none,
+  clearWorkbookRecovery: editors.none,
+}))
+vi.mock('../../slides/src/main/slides-main', () => ({
+  setUniworkDocumentPolicy: editors.none,
+  setSlidesUserSaveHook: editors.none,
+  clearSlidesRecovery: editors.none,
+}))
+vi.mock('../../pdf/src/main/pdf-main', () => ({
+  setUniworkDocumentPolicy: editors.none,
+  setPdfUserSaveHook: editors.none,
+}))
+vi.mock('../../markdown/src/main/markdown-main', () => ({
+  setUniworkDocumentPolicy: editors.none,
+  setMarkdownUserSaveHook: editors.none,
+}))
+vi.mock('../../html/src/main/html-main', () => ({
+  setUniworkDocumentPolicy: editors.none,
+  setHtmlUserSaveHook: editors.none,
+}))
 
 const ORIGIN = 'https://uniwork.example'
 const profile: DeploymentProfile = {
@@ -1445,6 +1477,13 @@ describe('a blank document left as it is (UNI-3062)', () => {
     return { options, arm }
   }
 
+  /** what Docs asks before its own File > Open reads a path, installed as index.ts installs it */
+  function editorAsks(service: UniworkDocsService): (path: string) => boolean {
+    installUniworkModuleSeams(service, null, { registry: service.sourceViews })
+    const policy = editors.docsPolicies.at(-1) as { refuseOpen(path: string): boolean }
+    return (path) => policy.refuseOpen(path)
+  }
+
   it.each([
     'an opening by its id',
     'an opening by the path of its copy',
@@ -1459,9 +1498,9 @@ describe('a blank document left as it is (UNI-3062)', () => {
     await renewal.asked
     if (what === 'an opening by its id') expect((await ctx.service.openDocument(id)).ok).toBe(true)
     else if (what === 'an opening by the path of its copy') ctx.service.openingPath(path)
-    // File > Open inside an editor: the seam is all the shell hears before the file is read
+    // File > Open inside an editor: its policy is all the shell hears before the file is read
     else if (what === 'an editor asking to open its copy')
-      expect(refuseLockedOrNoteOpening(ctx.service, path)).toBe(false)
+      expect(editorAsks(ctx.service)(path)).toBe(false)
     else if (what === 'another organization') ctx.service.noteSelectedOrg('org_b')
     else ctx.setIdentity({ accountId: 'acc_2', deviceSessionId: 'dev_2', deploymentId: 'default' })
     renewal.answer()
@@ -1477,10 +1516,22 @@ describe('a blank document left as it is (UNI-3062)', () => {
     const leaving = ctx.service.leftBlank({ path })
     await renewal.asked
     vi.spyOn(ctx.service, 'refuseLockedPath').mockReturnValue(true)
-    expect(refuseLockedOrNoteOpening(ctx.service, path)).toBe(true)
+    expect(editorAsks(ctx.service)(path)).toBe(true)
     renewal.answer()
     await leaving
     expect(discards(server)).toHaveLength(1)
+  })
+
+  it('says nothing of an opening when an editor asks about a view-only source', async () => {
+    const { ctx, path } = await blankOpened()
+    const opening = vi.spyOn(ctx.service, 'openingPath')
+    const source = join(dirname(path), 'source.docx')
+    ctx.service.sourceViews.add(source, {} as never)
+    const asks = editorAsks(ctx.service)
+    expect(asks(source)).toBe(false)
+    expect(opening).not.toHaveBeenCalled()
+    expect(asks(path)).toBe(false)
+    expect(opening).toHaveBeenCalledWith(path)
   })
 
   it('keeps bytes written to the copy while the command is out', async () => {

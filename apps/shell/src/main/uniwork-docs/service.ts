@@ -242,20 +242,6 @@ export function refuseLockedOpenPath(
   return refuser ? refuser.refuseLockedPath(path) : false
 }
 
-/**
- * UNI-3062: what the module seam asks. Every editor asks it before its first read of a path, its
- * own File > Open included, which does not pass the shell's router: a path it does not refuse is
- * being opened, so a discard of that copy which has not left is called off.
- */
-export function refuseLockedOrNoteOpening(
-  service: (LockRefuser & { openingPath(path: string): void }) | null | undefined,
-  path: string,
-): boolean {
-  const refused = refuseLockedOpenPath(service, path)
-  if (!refused) service?.openingPath(path)
-  return refused
-}
-
 /** the slice of the service the open funnel needs */
 export interface LockRefuser {
   refuseLockedPath(path: string): boolean

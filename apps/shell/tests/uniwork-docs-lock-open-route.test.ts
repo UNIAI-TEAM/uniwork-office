@@ -31,17 +31,13 @@ describe('the shell open router (G5-04g)', () => {
       /if \(refuseLockedOpenPath\(uniworkDocs\?\.service, filePath\)\) return false/,
     )
     // the funnel decision is imported, not re-implemented here
-    expect(source).toMatch(
-      /import \{ refuseLockedOpenPath, refuseLockedOrNoteOpening \} from '\.\/uniwork-docs\/service'/,
-    )
+    expect(source).toMatch(/import \{ refuseLockedOpenPath \} from '\.\/uniwork-docs\/service'/)
   })
 
   it('the UniWork service wiring passes the guard through and the shell hook exists', () => {
     const source = read('src/main/index.ts')
-    // UNI-3062: the seam refuses as the router does, and an editor it lets through is an opening
-    // (what it then does is run in uniwork-docs-actions.test.ts)
     expect(source).toMatch(
-      /refuseLockedPath: \(path: string\) => refuseLockedOrNoteOpening\(uniworkDocs\?\.service, path\)/,
+      /refuseLockedPath: \(path: string\) => refuseLockedOpenPath\(uniworkDocs\?\.service, path\)/,
     )
   })
 
