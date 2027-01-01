@@ -44,7 +44,12 @@ import { FONT_TABLE_PART_PATH, parseFontTable, readEmbeddedFonts } from './font-
 import { DEFAULT_THEME_COLORS, THEME_PART_PATH, readThemeColors, readThemeFonts } from './theme'
 import { PAGE_MARK, SECTION_PAGES_MARK, TOTAL_PAGES_MARK } from './types'
 import { assertZipWithinLimits, loadDocxZip } from './zip-load'
-import { altChunkToDocx, hasAltChunkHtmlConverter } from './alt-chunk'
+import {
+  altChunkPartPath,
+  altChunkToDocx,
+  hasAltChunkHtmlConverter,
+  hostHoldsOnlyChunk,
+} from './alt-chunk'
 import type {
   FormulaDisplay,
   Block,
@@ -418,6 +423,10 @@ export async function parseDocx(
     throw new Error('not a docx: missing word/document.xml')
   }
   const documentXml = dropDoctype(await zip.file(docPath)!.async('string'))
+  if (options.expandAltChunks !== false) {
+    const whole = await wholeBodyChunkDocx(zip, docPath, documentXml)
+    if (whole) return parseDocx(whole, { ...options, expandAltChunks: false })
+  }
 
   const theme = await parseTheme(zip)
   const { styles, docDefaults } = await parseStyles(zip, theme.colors, theme.fonts)
@@ -917,6 +926,75 @@ const INVISIBLE_BODY_MARKERS = new Set([
   'w:customXmlDelRangeStart',
   'w:customXmlDelRangeEnd',
 ])
+
+const SECT_PR = /<w:sectPr\b[^>]*\/>|<w:sectPr\b[\s\S]*?<\/w:sectPr>/
+const WHOLE_BODY_CHUNK = new RegExp(
+  // the paired form takes no self-closing tag for its opening, nor another chunk inside
+  '^\\s*(<w:altChunk\\b[^>]*\\/>|<w:altChunk\\b[^>]*(?<!\\/)>(?:(?!<w:altChunk\\b)[\\s\\S])*?<\\/w:altChunk>)' +
+    '((?:\\s*(?:<w:p\\b[^>]*\\/>|<w:p\\b[^>]*>\\s*<\\/w:p>))*)' +
+    `\\s*(${SECT_PR.source})?\\s*$`,
+)
+
+/**
+ * A body that is one w:altChunk and nothing else is that chunk's document: its
+ * docx (the chunk itself, or the host's conversion of it) under this file's
+ * page setup. Opened as such, an edit saves into the content it changed; left
+ * as a chunk beside its expansion, the save wrote the edited block after a
+ * chunk that still held the old one. Null for any other body, or when the
+ * page setup points at header or footer parts of this file.
+ */
+async function wholeBodyChunkDocx(
+  zip: JSZip,
+  docPath: string,
+  documentXml: string,
+): Promise<Uint8Array | null> {
+  const bodyStart = documentXml.indexOf('<w:body>')
+  const bodyEnd = documentXml.lastIndexOf('</w:body>')
+  if (bodyStart === -1 || bodyEnd === -1) return null
+  const body = WHOLE_BODY_CHUNK.exec(documentXml.slice(bodyStart + '<w:body>'.length, bodyEnd))
+  if (!body) return null
+  const [, chunk, emptyParas, sectPr = ''] = body
+  if (/\sr:id\s*=/.test(sectPr) || documentXml.includes('<w:background')) return null
+  const rId = /\br:id\s*=\s*["']([^"']+)["']/.exec(chunk)?.[1]
+  if (!rId) return null
+  try {
+    const rels = await parseRels(zip, docPath.replace(/([^/]+)$/, '_rels/$1.rels'))
+    const chunkPath = altChunkPartPath(rels, rId, docPath)
+    if (!chunkPath || !hostHoldsOnlyChunk(zip, docPath, chunkPath)) return null
+    const bytes = await altChunkToDocx(
+      zip,
+      rels,
+      rId,
+      async (path) => {
+        const { defaults, overrides } = await contentTypesOf(zip)
+        return overrides.get(`/${path}`) ?? defaults.get(path.split('.').pop()?.toLowerCase() ?? '')
+      },
+      docPath,
+    )
+    if (!bytes) return null
+    const inner = await loadDocxZip(bytes)
+    const innerPath = await resolveMainDocumentPath(inner)
+    const innerXml = innerPath ? await inner.file(innerPath)!.async('string') : null
+    const innerEnd = innerXml?.lastIndexOf('</w:body>') ?? -1
+    if (!innerPath || !innerXml || innerEnd === -1) return null
+    let contentEnd = innerEnd
+    const lastSect = innerXml.lastIndexOf('<w:sectPr', innerEnd)
+    const own = lastSect === -1 ? null : SECT_PR.exec(innerXml.slice(lastSect, innerEnd))
+    if (own && innerXml.slice(lastSect + own[0].length, innerEnd).trim() === '') {
+      contentEnd = lastSect
+    }
+    inner.file(
+      innerPath,
+      innerXml.slice(0, contentEnd) +
+        emptyParas +
+        (sectPr || innerXml.slice(contentEnd, innerEnd)) +
+        innerXml.slice(innerEnd),
+    )
+    return await inner.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
+  } catch {
+    return null
+  }
+}
 
 /**
  * Display blocks for a w:altChunk: the chunk becomes a docx (directly, or via
@@ -6250,6 +6328,7 @@ function applyTableStyleDisplay(
 
 const ANCHOR_HOSTS = new Set(['w:drawing', 'w:pict'])
 const MATH_HOSTS = new Set(['m:oMath'])
+const COMMENT_RANGE_MARKS = new Set(['w:commentRangeStart', 'w:commentRangeEnd'])
 const TXBX_CONTENT = new Set(['w:txbxContent'])
 const WP_INLINE = new Set(['wp:inline'])
 const WP_ANCHOR = new Set(['wp:anchor'])
@@ -6523,6 +6602,12 @@ function extractCell(
     const cellBookmarkNames = hasDeepChild(p, new Set(['w:bookmarkStart']))
       ? bookmarkNamesOf(serializeXNode(p))
       : { bookmarks: undefined, hiddenBookmarks: undefined }
+    const cellComments = hasDeepChild(p, COMMENT_RANGE_MARKS)
+      ? crossParaCommentMarkers(
+          stripTextboxes(serializeXNode(p)),
+          new Set(runs.flatMap((run) => run.commentIds ?? [])),
+        )
+      : null
     const cellPPrChange = pPrChangeInfoOf(pPr, ctx)
     richParas.push({
       ...format,
@@ -6532,6 +6617,8 @@ function extractCell(
       ...(cellBookmarkNames.hiddenBookmarks
         ? { hiddenBookmarks: cellBookmarkNames.hiddenBookmarks }
         : {}),
+      ...(cellComments?.commentStarts ? { commentStarts: cellComments.commentStarts } : {}),
+      ...(cellComments?.commentEnds ? { commentEnds: cellComments.commentEnds } : {}),
       ...(emptySz ? { emptyRunSizeHalfPoints: emptySz } : {}),
       ...(emptyFont ? { emptyRunFontFamily: emptyFont } : {}),
       ...(markSz ? { markSizeHalfPoints: markSz } : {}),
@@ -7423,13 +7510,13 @@ function renderField(xml: string, field: FieldFrame, page: { hasPageNumber: bool
   // DOCPROPERTY instruction must not make the parent a PAGE field
   // (genoffice#2458 — the span is matched by nesting depth, so the parent's
   // instruction is its own and the child's instruction stays the child's)
-  if (/^\s*SECTIONPAGES\b/.test(field.instr)) {
+  if (/^\s*SECTIONPAGES\b/i.test(field.instr)) {
     return emit(`<w:r>${rPr}<w:t>${SECTION_PAGES_MARK}</w:t></w:r>`)
   }
-  if (/^\s*NUMPAGES\b/.test(field.instr)) {
+  if (/^\s*NUMPAGES\b/i.test(field.instr)) {
     return emit(`<w:r>${rPr}<w:t>${TOTAL_PAGES_MARK}</w:t></w:r>`)
   }
-  if (/^\s*PAGE\b/.test(field.instr)) {
+  if (/^\s*PAGE\b/i.test(field.instr)) {
     page.hasPageNumber = true
     return emit(`<w:r>${rPr}<w:t>${PAGE_MARK}</w:t></w:r>`)
   }
@@ -7505,10 +7592,10 @@ function hfContentFromXml(
       if (/\bw:fldLock\s*=\s*["'](?:true|1|on)["']/i.test(whole.slice(0, whole.indexOf('>') + 1)))
         return whole
       const rPr = inner ? (/<w:rPr>[\s\S]*?<\/w:rPr>/.exec(inner)?.[0] ?? '') : ''
-      if (/^\s*SECTIONPAGES\b/.test(instr))
+      if (/^\s*SECTIONPAGES\b/i.test(instr))
         return `<w:r>${rPr}<w:t>${SECTION_PAGES_MARK}</w:t></w:r>`
-      if (/^\s*NUMPAGES\b/.test(instr)) return `<w:r>${rPr}<w:t>${TOTAL_PAGES_MARK}</w:t></w:r>`
-      if (/^\s*PAGE\b/.test(instr)) {
+      if (/^\s*NUMPAGES\b/i.test(instr)) return `<w:r>${rPr}<w:t>${TOTAL_PAGES_MARK}</w:t></w:r>`
+      if (/^\s*PAGE\b/i.test(instr)) {
         hasPageNumber = true
         return `<w:r>${rPr}<w:t>${PAGE_MARK}</w:t></w:r>`
       }

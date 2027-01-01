@@ -13,6 +13,7 @@ import type {
   TabStop,
   TableCell,
   TableModel,
+  TableParagraph,
 } from './types'
 import { escapeXmlAttr, escapeXmlText } from './xml-utils'
 import { applyXmlEdits } from './xml-edits'
@@ -2510,22 +2511,13 @@ export function setPPrChange(rawPPr: string, changeJson: string): string {
 export function generateParagraphXml(block: GeneratedBlock, ctx: GenerateContext): string {
   if (block.rawParagraph)
     return `${block.rawParagraph.open}${block.rawPPr ?? ''}${block.rawParagraph.content}</w:p>`
-  const crossStarts = (block.commentStarts ?? [])
-    .map((id) => `<w:commentRangeStart w:id="${escapeXmlAttr(id)}"/>`)
-    .join('')
-  const crossEnds = (block.commentEnds ?? [])
-    .map(
-      (id) =>
-        `<w:commentRangeEnd w:id="${escapeXmlAttr(id)}"/>` +
-        `<w:r><w:commentReference w:id="${escapeXmlAttr(id)}"/></w:r>`,
-    )
-    .join('')
+  const held = commentRangeEndsXml(block)
   const content =
     bookmarksXml(ctx, block.hiddenBookmarks) +
     bookmarksXml(ctx, block.bookmarks) +
-    crossStarts +
+    held.starts +
     generateRunsXml(block.runs, ctx, block) +
-    crossEnds
+    held.ends
   if (block.rawPPr !== undefined) return `<w:p>${block.rawPPr}${content}</w:p>`
 
   const children: PPrChild[] = []
@@ -2796,7 +2788,8 @@ function tableCellXml(
     const anchors =
       ('hiddenBookmarks' in paragraph ? bookmarksXml(ctx ?? null, paragraph.hiddenBookmarks) : '') +
       ('bookmarks' in paragraph ? bookmarksXml(ctx ?? null, paragraph.bookmarks) : '')
-    return `<w:p>${pPr}${anchors}${runsXml(paragraph.runs, null)}</w:p>`
+    const held = commentRangeEndsXml(paragraph as TableParagraph)
+    return `<w:p>${pPr}${anchors}${held.starts}${runsXml(paragraph.runs, null)}${held.ends}</w:p>`
   })
   // nested tables are regenerated from the model at their paragraph anchors (reverse
   // insertion keeps anchor indexes valid); OOXML requires tc to end with w:p
@@ -3452,6 +3445,26 @@ function generateRunsXml(runs: Run[], ctx: GenerateContext, halves?: CommentHalv
 /** OOXML runs without relationship allocation (header/footer parts, ...) */
 export function inlineRunsXml(runs: Run[]): string {
   return runsXml(runs, null)
+}
+
+/** the comment range marks a paragraph holds for want of a run: what opens at its start and
+ *  closes at its end */
+function commentRangeEndsXml(held: { commentStarts?: string[]; commentEnds?: string[] }): {
+  starts: string
+  ends: string
+} {
+  return {
+    starts: (held.commentStarts ?? [])
+      .map((id) => `<w:commentRangeStart w:id="${escapeXmlAttr(id)}"/>`)
+      .join(''),
+    ends: (held.commentEnds ?? [])
+      .map(
+        (id) =>
+          `<w:commentRangeEnd w:id="${escapeXmlAttr(id)}"/>` +
+          `<w:r><w:commentReference w:id="${escapeXmlAttr(id)}"/></w:r>`,
+      )
+      .join(''),
+  }
 }
 
 /** comment ids whose range runs over paragraphs: these runs open it, or close it, not both */

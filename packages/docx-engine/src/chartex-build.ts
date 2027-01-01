@@ -84,7 +84,10 @@ export function buildChartexPartXml(
     .join('')
   const axes = hasAxes(layout)
     ? '<cx:axis id="0"><cx:catScaling gapWidth="0.5"/><cx:tickLabels/></cx:axis>' +
-      '<cx:axis id="1"><cx:valScaling/><cx:majorGridlines/><cx:tickLabels/></cx:axis>' +
+      // a funnel has no value axis: PowerPoint drops one on save
+      (layout === 'funnel'
+        ? ''
+        : '<cx:axis id="1"><cx:valScaling/><cx:majorGridlines/><cx:tickLabels/></cx:axis>') +
       (layout === 'pareto'
         ? '<cx:axis id="2"><cx:valScaling max="1" min="0"/><cx:units unit="percentage"/>' +
           '<cx:tickLabels/></cx:axis>'

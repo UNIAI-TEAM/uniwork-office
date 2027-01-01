@@ -110,6 +110,135 @@ describe('w:altChunk expansion', () => {
     expect(outXml).toContain('Edited')
   })
 
+  it('a body that is only the chunk opens as the converted document, and an edit saves into it', async () => {
+    installStubConverter()
+    const PAGE =
+      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr>'
+    const bytes = await buildDocx({
+      bodyXml: '<w:altChunk r:id="rIdChunk"/><w:p></w:p>',
+      sectPrXml: PAGE,
+      extraRels: CHUNK_REL,
+      extraParts: [{ path: 'word/afchunk.htm', xml: HTML, contentType: 'text/html' }],
+    })
+    const parsed = await parseDocx(bytes)
+    const visible = parsed.blocks.filter((b) => !b.hidden)
+    expect(visible.map((b) => b.type)).toEqual(['paragraph', 'table', 'paragraph'])
+    expect(visible.map((b) => b.altChunk)).toEqual([undefined, undefined, undefined])
+    expect(parsed.internal.documentXml).not.toContain('<w:altChunk')
+    expect(parsed.internal.documentXml).toContain('w:w="11906"')
+
+    const edited = await saveDocx(parsed, [
+      { kind: 'generated', block: { type: 'paragraph', runs: [{ text: 'Edited' }] } },
+      { kind: 'original', docxIndex: visible[1].docxIndex! },
+      { kind: 'original', docxIndex: visible[2].docxIndex! },
+    ])
+    const reopened = await parseDocx(edited)
+    const texts = reopened.blocks
+      .filter((b) => !b.hidden)
+      .map((b) => b.runs?.map((r) => r.text).join(''))
+    expect(texts[0]).toBe('Edited')
+    expect(reopened.blocks.filter((b) => b.type === 'table')).toHaveLength(1)
+    expect(reopened.internal.documentXml).not.toContain('Simple paragraph')
+  })
+
+  it('two chunks around text are not read as one', async () => {
+    installStubConverter()
+    const bytes = await buildDocx({
+      bodyXml:
+        '<w:altChunk r:id="rIdChunk"/><w:p><w:r><w:t>Keep</w:t></w:r></w:p>' +
+        '<w:altChunk r:id="rIdChunk"></w:altChunk>',
+      extraRels: CHUNK_REL,
+      extraParts: [{ path: 'word/afchunk.htm', xml: HTML, contentType: 'text/html' }],
+    })
+    const parsed = await parseDocx(bytes)
+    expect(parsed.internal.documentXml).toContain('Keep')
+    expect(parsed.internal.documentXml.match(/<w:altChunk /g)).toHaveLength(2)
+  })
+
+  const chunkOnly = (parts: Array<{ path: string; xml: string; contentType: string }>) =>
+    buildDocx({
+      bodyXml: '<w:altChunk r:id="rIdChunk"/>',
+      extraRels: CHUNK_REL,
+      extraParts: [{ path: 'word/afchunk.htm', xml: HTML, contentType: 'text/html' }, ...parts],
+    })
+
+  it.each([
+    ['a converter that writes prefixed package lists', true, 'docProps/custom.xml'],
+    ['a relative target', false, './docProps/custom.xml'],
+  ])('an edit keeps the document properties of the file: %s', async (_what, prefixed, target) => {
+    setAltChunkHtmlConverter(async () => {
+      const zip = await JSZip.loadAsync(await buildDocx({ bodyXml: CONVERTED_BODY }))
+      for (const [name, prefix] of prefixed
+        ? [
+            ['_rels/.rels', 'r'],
+            ['[Content_Types].xml', 'ct'],
+          ]
+        : []) {
+        const xml = await zip.file(name)!.async('string')
+        zip.file(
+          name,
+          xml.replace(/<(\/?)(?=[A-Z])/g, `<$1${prefix}:`).replace('xmlns=', `xmlns:${prefix}=`),
+        )
+      }
+      return zip.generateAsync({ type: 'uint8array' })
+    })
+    const custom = '<Properties xmlns="urn:test"><property name="Mine"/></Properties>'
+    const zip = await JSZip.loadAsync(
+      await chunkOnly([
+        {
+          path: 'docProps/custom.xml',
+          xml: custom,
+          contentType: 'application/vnd.openxmlformats-officedocument.custom-properties+xml',
+        },
+      ]),
+    )
+    const rels = await zip.file('_rels/.rels')!.async('string')
+    zip.file(
+      '_rels/.rels',
+      rels.replace(
+        '</Relationships>',
+        `<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="${target}"/></Relationships>`,
+      ),
+    )
+    const parsed = await parseDocx(await zip.generateAsync({ type: 'uint8array' }))
+    const saved = await JSZip.loadAsync(
+      await saveDocx(parsed, [{ kind: 'generated', block: { type: 'paragraph', runs: [] } }]),
+    )
+    expect(await saved.file('docProps/custom.xml')!.async('string')).toBe(custom)
+    expect(await saved.file('_rels/.rels')!.async('string')).toContain(`Target="${target}"`)
+    expect(await saved.file('[Content_Types].xml')!.async('string')).toContain(
+      'PartName="/docProps/custom.xml"',
+    )
+  })
+
+  it.each([
+    ['comments', 'word/comments.xml', '<w:comments/>'],
+    ['custom XML', 'customXml/item1.xml', '<root/>'],
+    ['document properties', 'docProps/core.xml', '<cp:coreProperties/>'],
+    [
+      'settings',
+      'word/settings.xml',
+      '<w:settings><w:docVars><w:docVar w:name="CaseId" w:val="123"/></w:docVars></w:settings>',
+    ],
+  ])('stays a chunk in a file that holds %s of its own', async (_what, path, xml) => {
+    installStubConverter()
+    const parsed = await parseDocx(await chunkOnly([{ path, xml, contentType: 'application/xml' }]))
+    expect(parsed.internal.documentXml).toContain('<w:altChunk')
+  })
+
+  it('a chunk under a page setup with a header of this file stays a chunk', async () => {
+    installStubConverter()
+    const bytes = await buildDocx({
+      bodyXml: '<w:altChunk r:id="rIdChunk"/>',
+      headerXml: '<w:p><w:r><w:t>Head</w:t></w:r></w:p>',
+      extraRels: CHUNK_REL,
+      extraParts: [{ path: 'word/afchunk.htm', xml: HTML, contentType: 'text/html' }],
+    })
+    const parsed = await parseDocx(bytes)
+    expect(parsed.internal.documentXml).toContain('<w:altChunk')
+    expect(parsed.blocks.filter((b) => !b.hidden).map((b) => b.altChunk)).toEqual([true, true])
+  })
+
   it('expands a chunk whose r:id uses single quotes', async () => {
     installStubConverter()
     const bytes = await buildDocx({

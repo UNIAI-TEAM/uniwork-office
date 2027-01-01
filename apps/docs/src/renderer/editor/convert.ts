@@ -1005,9 +1005,13 @@ function cellContentNodes(cell: TableCell): PmNode[] {
     // back into the save model (the regenerated cell XML re-emits the anchors)
     const bookmarks = 'bookmarks' in paragraph ? paragraph.bookmarks : undefined
     const hiddenBookmarks = 'hiddenBookmarks' in paragraph ? paragraph.hiddenBookmarks : undefined
+    const commentStarts = 'commentStarts' in paragraph ? paragraph.commentStarts : undefined
+    const commentEnds = 'commentEnds' in paragraph ? paragraph.commentEnds : undefined
     const bookmarkAttrs = {
       ...(bookmarks?.length ? { bookmarks } : {}),
       ...(hiddenBookmarks?.length ? { hiddenBookmarks } : {}),
+      ...(commentStarts?.length ? { commentStarts } : {}),
+      ...(commentEnds?.length ? { commentEnds } : {}),
       ...('pPrChange' in paragraph && paragraph.pPrChange
         ? { pPrChange: paragraph.pPrChange }
         : {}),
@@ -1158,6 +1162,9 @@ export function tableFormattingSignature(table: PmNode): string {
           // a style-only edit must regenerate too: without this the
           // unchanged-formatting path would freeze the paragraph's old style
           paragraph.attrs?.styleId ?? null,
+          // a comment removed from an empty line must drop its markers too
+          nodeBookmarks(paragraph, 'commentStarts') ?? null,
+          nodeBookmarks(paragraph, 'commentEnds') ?? null,
           // list toggles must force regeneration (the text patch keeps old pPr)
           paragraph.type === 'docListItem'
             ? [paragraph.attrs?.kind, paragraph.attrs?.numId, paragraph.attrs?.ilvl]
@@ -1184,6 +1191,50 @@ function unwrapBlockRevisionXml(xml: string, kind?: 'ins' | 'del'): string {
   return kind ? dropPictureParagraphRevision(xml, kind) : xml
 }
 
+function cellParagraphsOf(table: TableModel): TableParagraph[] {
+  return table.rows.flatMap((row) =>
+    row.flatMap((cell) => [
+      ...(cell.richParas ?? []),
+      ...(cell.nestedTables ?? []).flatMap(cellParagraphsOf),
+    ]),
+  )
+}
+
+/** a comment range that opened and closed inside the table and lost one end with a deleted
+ *  row or line is closed where its other end stands; the model passed in is left as it is */
+function closeLoneCellRanges(model: TableModel, original: TableModel): TableModel {
+  const idsIn = (table: TableModel, end: 'commentStarts' | 'commentEnds') =>
+    new Set(cellParagraphsOf(table).flatMap((paragraph) => paragraph[end] ?? []))
+  const opened = idsIn(original, 'commentStarts')
+  const closed = idsIn(original, 'commentEnds')
+  const starts = idsIn(model, 'commentStarts')
+  const ends = idsIn(model, 'commentEnds')
+  const unclosed = [...starts].filter((id) => closed.has(id) && !ends.has(id))
+  const unopened = [...ends].filter((id) => opened.has(id) && !starts.has(id))
+  if (unclosed.length === 0 && unopened.length === 0) return model
+  const close = (paragraph: TableParagraph): TableParagraph => {
+    const toClose = unclosed.filter((id) => paragraph.commentStarts?.includes(id))
+    const toOpen = unopened.filter((id) => paragraph.commentEnds?.includes(id))
+    if (toClose.length === 0 && toOpen.length === 0) return paragraph
+    return {
+      ...paragraph,
+      commentStarts: [...(paragraph.commentStarts ?? []), ...toOpen],
+      commentEnds: [...(paragraph.commentEnds ?? []), ...toClose],
+    }
+  }
+  const map = (table: TableModel): TableModel => ({
+    ...table,
+    rows: table.rows.map((row) =>
+      row.map((cell) => ({
+        ...cell,
+        ...(cell.richParas ? { richParas: cell.richParas.map(close) } : {}),
+        ...(cell.nestedTables ? { nestedTables: cell.nestedTables.map(map) } : {}),
+      })),
+    ),
+  })
+  return map(model)
+}
+
 /** Convert native table cells back to the physical OOXML-style TableModel grid. */
 export function pmTableToModel(table: PmNode): TableModel {
   type ActiveSpan = {
@@ -1197,6 +1248,7 @@ export function pmTableToModel(table: PmNode): TableModel {
     // the hoisted merge record is written once, on the first merged-away cell
     first: boolean
   }
+  const rangeEnds = { commentStarts: new Set<string>(), commentEnds: new Set<string>() }
   let active = new Map<number, ActiveSpan>()
   const rows: TableModel['rows'] = []
   let maximumColumns = 0
@@ -1391,10 +1443,24 @@ export function pmTableToModel(table: PmNode): TableModel {
         cell: {
           ...style,
           paras: cellParas.map(paragraphText),
-          richParas: cellParas.map((paragraph) => {
+          richParas: cellParas.map((paragraph, index) => {
             const bookmarks = nodeBookmarks(paragraph, 'bookmarks')
             const hiddenBookmarks = nodeBookmarks(paragraph, 'hiddenBookmarks')
             const resolution = cellParagraphResolution(paragraph)
+            // the halves of a split paragraph both carry its comment ranges: the first keeps
+            // them, but an end that closes a range from further up goes to the last half
+            const next = cellParas[index + 1]
+            const closesLater = (id: string) =>
+              !nodeBookmarks(paragraph, 'commentStarts')?.includes(id) &&
+              !!next &&
+              !!nodeBookmarks(next, 'commentEnds')?.includes(id)
+            const fresh = (end: 'commentStarts' | 'commentEnds') => {
+              const ids = nodeBookmarks(paragraph, end)?.filter(
+                (id) => !rangeEnds[end].has(id) && !(end === 'commentEnds' && closesLater(id)),
+              )
+              for (const id of ids ?? []) rangeEnds[end].add(id)
+              return ids?.length ? { [end]: ids } : {}
+            }
             return {
               ...nodeFormat(paragraph),
               // the cell paragraph's w:pStyle rides along (generate.ts writes it
@@ -1408,6 +1474,8 @@ export function pmTableToModel(table: PmNode): TableModel {
               // would otherwise disappear when the cell rebuilds)
               ...(bookmarks?.length ? { bookmarks } : {}),
               ...(hiddenBookmarks?.length ? { hiddenBookmarks } : {}),
+              ...fresh('commentStarts'),
+              ...fresh('commentEnds'),
               ...(paragraph.type === 'docListItem' && paragraph.attrs?.numId
                 ? {
                     list: {
@@ -2459,7 +2527,11 @@ export function pmDocToSavePlan(
           changedCount++
           pushBlock({
             kind: 'xml',
-            xml: generateTableModelXml(model, original.originalXml ?? undefined, tableBookmarkCtx),
+            xml: generateTableModelXml(
+              closeLoneCellRanges(model, original.table!),
+              original.originalXml ?? undefined,
+              tableBookmarkCtx,
+            ),
           })
         }
       } else {
@@ -3427,9 +3499,16 @@ function nestedTextsDiff(
       const richTexts = parsedCellParaTexts(originalCell)
       if (text === originalCell.paras.join('\n') || text === richTexts.join('\n')) return null
       changed = true
-      if (cell.paras.length !== originalCell.paras.length) return cell.paras
+      // a writer that set the text alone leaves runs that no longer say it
+      const rich =
+        cell.richParas?.length === cell.paras.length &&
+        cell.richParas.every((p, i) => p.runs.map((run) => run.text).join('') === cell.paras[i])
+          ? cell.richParas
+          : null
+      const patch = (i: number): CellParaPatch => (rich ? { runs: rich[i]!.runs } : cell.paras[i]!)
+      if (cell.paras.length !== originalCell.paras.length) return cell.paras.map((_, i) => patch(i))
       return cell.paras.map((p, i) =>
-        p === originalCell.paras[i] || p === richTexts[i] ? null : p,
+        p === originalCell.paras[i] || p === richTexts[i] ? null : patch(i),
       )
     })
   })
