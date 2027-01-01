@@ -93,6 +93,14 @@ export function isUniworkError(err: unknown): err is UniworkError {
   return err instanceof UniworkError
 }
 
+/** the server's own names for a used-up token quota, which is `credits_exhausted` here */
+const QUOTA_CODES: ReadonlySet<string> = new Set(['quota_exceeded', 'ai_quota_exceeded'])
+
+/** a server code as this adapter reads it, in an HTTP answer and in a stream's terminal alike */
+export function uniworkServerCode(code: string): string {
+  return QUOTA_CODES.has(code) ? 'credits_exhausted' : code
+}
+
 function codeForStatus(status: number): UniworkErrorCode {
   if (status === 401) return 'session_expired'
   if (status === 403 || status === 404) return 'access_revoked'
@@ -130,8 +138,10 @@ export async function uniworkErrorFromResponse(
   }
   const { code, fields } = bodyCode(parsed)
   const status = response.status
-  let resolved: UniworkErrorCode =
-    code && WIRE_CODES.has(code) ? (code as UniworkWireCode) : codeForStatus(status)
+  const named = code ? uniworkServerCode(code) : ''
+  let resolved: UniworkErrorCode = WIRE_CODES.has(named)
+    ? (named as UniworkWireCode)
+    : codeForStatus(status)
   // a 403 that is not one of the two gates is a lost document/organization access
   if (status === 403 && resolved === 'invalid_request') resolved = 'access_revoked'
   const retryAfterSec =
