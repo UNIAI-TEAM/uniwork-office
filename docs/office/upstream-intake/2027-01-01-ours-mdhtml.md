@@ -67,3 +67,27 @@ what was kept (ours, theirs, or both merged).
   their `Mod-k` binding is not taken, ours already has it in `TableKeymap`.
 - `apps/markdown/src/renderer/components/GraphView.tsx`: **merged**, their
   `useModalKeys` replaces our own Escape listener; our focus effect stays.
+
+## HTML: large sources (H05), keyboard and Find (H01, H04), dialog keys (F05)
+
+- `apps/html/src/renderer/App.tsx` (window `keydown`, `gx:keyCommand`,
+  export/print requests, `openFind`): **merged**. Our shortcut table
+  (`htmlWindowCommand`) and preview key relay stay; with a dialog open only Save
+  acts. Their redact-label, picture-size and Ask-popover draft lines are not in
+  this commit (other rows).
+- `apps/html/src/renderer/preview/inspector.js`, `inspector-protocol.ts`:
+  **ours**. Our `gx:keyEvent` relay already brings ⌘F from the preview to the
+  app, so their `gx:find` message and `inspector-find-key.test.ts` are not
+  taken.
+- `apps/html/tests/preview-find-key.test.ts`: theirs, changed to our relay (it
+  counts `gx:keyEvent`; the two cases about a forged `gx:find` are dropped, our
+  `preview-key-relay*.test.ts` cover forged messages).
+- `apps/html/src/renderer/preview/PreviewFrame.tsx` (web frame, static and port
+  modes): **ours**, plus their draft mirror's Find key.
+- `apps/html/src/renderer/source/SourceEditor.tsx`: **merged**. Our read-only
+  compartment and one-undo-step AI runs stay beside their `focusCaret` and
+  large-document handling.
+- `apps/html/src/renderer/ai/redact.ts`, `main/asset-lifecycle.ts`: **ours**
+  (already fast; ours uses the shared owned-assets module).
+- `StylePanel.tsx`, `BriefCard.tsx`, `ColorField.tsx`: **ours** for now; their
+  changes are a restyle on shared controls that develop does not have yet.

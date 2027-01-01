@@ -65,6 +65,7 @@ import {
 import { CropDialog, CutoutDialog, type ImageDialogLabels } from '@genoffice/ui'
 import { FloatToolbar } from './components/FloatToolbar'
 import { RedactDialog } from './components/RedactDialog'
+import { isModalOpen, keepInputInModal, modalHoldsShortcut } from './modal-open'
 import { redactClearPlan, redactMarkPlan, type RedactPlan } from './document/redact-edit'
 import {
   insertOp,
@@ -208,6 +209,9 @@ export default function App() {
   const openLinkRef = useRef<() => void>(() => {})
   const [linkSel, setLinkSel] = useState<TextSel | null>(null)
   const moveSelectedRef = useRef<(dir: -1 | 1, sid?: number) => void>(() => {})
+  const openFindRef = useRef<(replace: boolean) => void>(() => {})
+  // ⌘/Ctrl+F pressed inside the preview, which holds the keyboard then: the Find of the app's own key
+  const findFromPreview = useCallback(() => openFindRef.current(false), [])
   // selected element as the preview sees it: drives the floating toolbar and the style panel
   const [selRect, setSelRect] = useState<ElementRect | null>(null)
   const [selComputed, setSelComputed] = useState<ComputedSnapshot | null>(null)
@@ -1007,6 +1011,8 @@ export default function App() {
           return
         }
         case 'gx:keyCommand': {
+          // a dialog takes the keys: nothing the frame asks for acts behind it
+          if (isModalOpen()) return
           if (msg.command === 'print') {
             void runPrintRef.current()
             return
@@ -1095,7 +1101,10 @@ export default function App() {
           prev.line === c.line && prev.col === c.col && prev.pos === c.pos ? prev : c,
         )
       }
-      if (viewRef.current === 'source' && textRef.current.length >= LARGE_HTML_CHARS) {
+      if (
+        viewRef.current === 'source' &&
+        (c.contentLength ?? textRef.current.length) >= LARGE_HTML_CHARS
+      ) {
         // the frame must drop its handles too, or a later resize there would be lost
         if (selectedSidRef.current !== null) selectSid(null)
         return
@@ -1434,6 +1443,28 @@ export default function App() {
     if (active instanceof HTMLIFrameElement) active.blur()
   }, [])
 
+  // Source view hides the preview without unmounting it, and a hidden frame keeps the keyboard:
+  // typing went nowhere and Save did not save. A click just after the switch can still land in
+  // the frame, before the new layout is on screen, so a later move of the focus counts too.
+  useEffect(() => {
+    if (view !== 'source' || canvasMode === 'present') return
+    const takeBack = () => {
+      if (document.activeElement instanceof HTMLIFrameElement) editorRef.current?.focusCaret()
+    }
+    // the focus is still on its way into the frame while blur is dispatched
+    let timer = 0
+    const onBlur = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(takeBack, 0)
+    }
+    takeBack()
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [view, canvasMode])
+
   // Same shape as the slides show: the main process snaps the window (tab-strip bleed,
   // macOS simpleFullScreen without the Space animation), HTML fullscreen only elsewhere.
   // Entry is read from fullscreenchange, not the request promise, and only a loss that
@@ -1577,6 +1608,7 @@ export default function App() {
 
   const openFind = useCallback((replace: boolean) => {
     if (statusRef.current !== 'ready' || canvasModeRef.current === 'present') return
+    if (isModalOpen()) return
     const target = editorRef.current?.findTarget()
     if (!target) return
     setFindTarget(target)
@@ -1584,6 +1616,7 @@ export default function App() {
     // hits live in the source pane, so it must be on screen
     setView((v) => (v === 'preview' ? 'split' : v))
   }, [])
+  openFindRef.current = openFind
   const closeFind = useCallback(() => setFindTarget(null), [])
   useEffect(() => {
     if (canvasMode === 'present') closeFind()
@@ -1729,10 +1762,14 @@ export default function App() {
       pathRef.current = next
       setPath(next)
     })
-    const offExport = window.htmlApi.onExportRequest((format) => void runExport(format))
+    const offExport = window.htmlApi.onExportRequest((format) => {
+      if (!isModalOpen()) void runExport(format)
+    })
     // Shell menu Print / ⌘P. The menu owns the accelerator, so this subscription
     // is the only route the keystroke takes; without it ⌘P did nothing at all.
-    const offPrint = window.htmlApi.onPrintRequest(() => void runPrint())
+    const offPrint = window.htmlApi.onPrintRequest(() => {
+      if (!isModalOpen()) void runPrint()
+    })
     const offTheme = window.htmlApi.onThemeChanged(() => {
       // let main.tsx flip data-theme first
       window.setTimeout(
@@ -1741,9 +1778,11 @@ export default function App() {
       )
     })
     const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && modalHoldsShortcut(event)) return
       const command = htmlWindowCommand(event, inTextField(event.target))
       if (!command) return
       event.preventDefault()
+      if (isModalOpen() && command !== 'save' && command !== 'saveAs') return
       switch (command) {
         case 'save':
         case 'saveAs':
@@ -1784,6 +1823,7 @@ export default function App() {
       }
     }
     window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('beforeinput', keepInputInModal, true)
     return () => {
       offSave()
       offReadText()
@@ -1793,6 +1833,7 @@ export default function App() {
       offPrint()
       offTheme()
       window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('beforeinput', keepInputInModal, true)
     }
   }, [doSave, runExport, runPrint, cycleView, zoomIn, zoomOut, flushPending, openFind, diskChanges])
 
@@ -2129,6 +2170,7 @@ export default function App() {
                   onMessage={onInspectorMessage}
                   onLoad={onPreviewLoad}
                   draft={draftHtml}
+                  onDraftFindKey={findFromPreview}
                 />
                 {canvasMode === 'present' && (
                   <button

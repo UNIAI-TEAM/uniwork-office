@@ -36,6 +36,8 @@ interface Props {
   onLoad?: () => void
   /** page the AI is still writing: mirrored over the frame until it lands */
   draft?: string | null
+  /** the Find key pressed in that mirror, which has no script to report it as the frame does */
+  onDraftFindKey?: () => void
 }
 
 /**
@@ -198,7 +200,7 @@ export const PreviewFrame = forwardRef<PreviewFrameHandle, Props>(function Previ
           referrerPolicy="no-referrer"
         />
       )}
-      {draft != null && <DraftPreview html={draft} />}
+      {draft != null && <DraftPreview html={draft} onFindKey={onDraftFindKey} />}
     </div>
   )
 })
