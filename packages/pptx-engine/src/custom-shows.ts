@@ -19,6 +19,8 @@ const LIST = /<p:custShowLst\b[^>]*?(?:\/>|>[\s\S]*?<\/p:custShowLst>)/
 // them; others have an extLst of their own earlier (a sldId, say)
 const FOLLOWERS = /<p:(?:photoAlbum|custDataLst|kinsoku|defaultTextStyle|modifyVerifier)\b/
 
+const COMMENTS_AND_PIS = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g
+
 function afterCustShows(presXml: string): number {
   const follower = FOLLOWERS.exec(presXml)
   if (follower) return follower.index
@@ -31,7 +33,8 @@ function afterCustShows(presXml: string): number {
       continue
     }
     const start = closing ? open.pop() : m.index
-    if (start !== undefined && !presXml.slice(m.index + m[0].length, end).trim()) return start
+    const after = presXml.slice(m.index + m[0].length, end).replace(COMMENTS_AND_PIS, '')
+    if (start !== undefined && !after.trim()) return start
   }
   return end
 }

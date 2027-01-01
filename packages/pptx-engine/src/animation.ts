@@ -1526,15 +1526,29 @@ function renumberBuilds(
   now: SlideAnimation[],
   builds: BuildGroups,
 ): string {
-  const renamed = new Map<number, number>()
+  // by shape and the number read: one click can animate two shapes that both use number 0
+  const renamed = new Map<string, number>()
   now.forEach((a, i) => {
     const grp = builds.take(a)
     const read = READ_GRP.get(was[i]!)
-    if (read != null) renamed.set(read, grp)
+    const key = `${a.spid}:${read}`
+    if (read != null && !renamed.has(key)) renamed.set(key, grp)
   })
-  return xml.replace(/<p:cTn\b[^>]*\bpresetClass="[^>]*>/g, (open) =>
-    open.replace(/\bgrpId="(\d+)"/, (_, id: string) => `grpId="${renamed.get(Number(id)) ?? id}"`),
-  )
+  const offsets: number[] = []
+  const effects = readEffectsIn(xml, { start: 0, end: xml.length }, offsets)
+  let out = xml
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const at = offsets[i]!
+    const end = out.indexOf('>', at) + 1
+    const open = out
+      .slice(at, end)
+      .replace(
+        /\bgrpId="(\d+)"/,
+        (_, id: string) => `grpId="${renamed.get(`${effects[i]!.spid}:${id}`) ?? id}"`,
+      )
+    out = out.slice(0, at) + open + out.slice(end)
+  }
+  return out
 }
 
 /** Where the main sequence's <p:seq> ends; -1 without one. */

@@ -100,6 +100,15 @@ describe('merging a rectangle of cells', () => {
     expect(t.words()).toBe('Revenue')
   })
 
+  it('takes a first cell written as one empty tag', async () => {
+    const t = await table()
+    t.write(1, 'Revenue')
+    const el = t.el()
+    el.anchor.originalXml = el.anchor.originalXml.replace(/<a:tc>[\s\S]*?<\/a:tc>/, '<a:tc/>')
+    t.merge()
+    expect(t.words()).toBe('Revenue')
+  })
+
   it('keeps a paragraph that is only an equation', async () => {
     const t = await table()
     t.write(0, 'A1')
@@ -171,6 +180,32 @@ describe('effects a shape click starts', () => {
   })
 })
 
+describe('build numbers of a kept trigger sequence', () => {
+  it('follow each shape when one click animates two of them', async () => {
+    const opened = await blank()
+    const slide = opened.deck.slides[0]!
+    for (const x of [1000000, 3000000, 5000000]) {
+      addElement(slide, { kind: 'rect', offset: box(x, 1000000) })
+    }
+    const saved = await reopen(opened)
+    const target = saved.deck.slides[0]!
+    const [x, y, by] = target.elements.filter((e) => e.type === 'shape').map((e) => elementSpid(e)!)
+    const base = { effect: 'fade' as const, durationMs: 500, delayMs: 0 }
+    const triggered = [
+      { ...base, spid: x!, trigger: 'onClick' as const, triggerSpid: by! },
+      { ...base, spid: y!, trigger: 'withPrev' as const, triggerSpid: by! },
+    ]
+    setSlideAnimations(target, triggered)
+    setSlideAnimations(target, [{ ...base, spid: x!, trigger: 'onClick' }, ...triggered])
+    const trigger = /<p:seq[^>]*><p:cTn[^>]*interactiveSeq[\s\S]*?<\/p:seq>/.exec(
+      target.bodySuffix,
+    )![0]
+    const groupOf = (spid: number) =>
+      new RegExp(`grpId="(\\d+)"(?:(?!grpId=)[\\s\\S])*?spid="${spid}"`).exec(trigger)![1]
+    expect([groupOf(x!), groupOf(y!)]).toEqual(['1', '0'])
+  })
+})
+
 describe('deck lists', () => {
   it('writes the read-only recommendation into the properties list, not a nested one', () => {
     const own = '<p:ext uri="{own}"/>'
@@ -185,6 +220,51 @@ describe('deck lists', () => {
     )
     expect(empty.match(/<p:extLst\b/g)).toHaveLength(1)
     expect(empty).toContain('readonlyRecommended')
+  })
+
+  it('finds the last child past a comment that follows it', async () => {
+    const out = writeReadOnlyRecommendedXml(
+      '<p:presentationPr><p:extLst><p:ext uri="{own}"/></p:extLst><!-- c --></p:presentationPr>',
+      true,
+    )
+    expect(out.match(/<p:extLst\b/g)).toHaveLength(1)
+    const opened = await blank()
+    const path = 'ppt/presentation.xml'
+    const plain = text(opened, path).replace(
+      /<p:defaultTextStyle\b[\s\S]*<\/p:defaultTextStyle>/,
+      '',
+    )
+    opened.archive.entries.set(
+      path,
+      Buffer.from(plain.replace('</p:presentation>', '<p:extLst/><!-- c --></p:presentation>')),
+    )
+    expect(setCustomShows(opened, [{ id: 0, name: 'One', slideIndexes: [0] }])).toBe(true)
+    expect(text(opened, path)).toContain('</p:custShowLst><p:extLst/>')
+  })
+
+  it('keeps a theme copy beside the theme, where its image targets hold', async () => {
+    const opened = await blank()
+    const theme = [...opened.archive.entries.keys()].find((p) =>
+      /^ppt\/theme\/theme\d+\.xml$/.test(p),
+    )!
+    const master = [...opened.archive.entries.keys()].find((p) =>
+      /slideMasters\/slideMaster\d+\.xml$/.test(p),
+    )!
+    const moved = 'ppt/theme/custom/theme1.xml'
+    opened.archive.entries.set(moved, opened.archive.entries.get(theme)!)
+    opened.archive.entries.delete(theme)
+    const masterRels = master.replace('slideMasters/', 'slideMasters/_rels/') + '.rels'
+    opened.archive.entries.set(
+      masterRels,
+      Buffer.from(
+        text(opened, masterRels).replace(/Target="[^"]*theme\d+\.xml"/, `Target="/${moved}"`),
+      ),
+    )
+    const added = ensurePageMaster(opened.archive, 'notes')!
+    const used = [...opened.archive.readRels(added).values()].find((r) =>
+      r.type.endsWith('/theme'),
+    )!
+    expect(used.target).toMatch(/theme\/custom\/theme\d+\.xml$/)
   })
 
   it('puts the first custom show at presentation level', async () => {

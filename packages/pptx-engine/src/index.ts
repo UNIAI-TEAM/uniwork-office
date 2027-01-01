@@ -5766,6 +5766,10 @@ function setTcAttrXml(tcXml: string, name: string, val: number | null): string {
   })
 }
 
+/** A cell written as one empty tag, as the open and close tags the merge code reads and patches. */
+const pairedTc = (tcXml: string): string =>
+  tcXml.replace(/^<a:tc\b([^>]*?)\s*\/>$/, '<a:tc$1></a:tc>')
+
 /** Extract non-empty paragraphs from a tc (merging folds the absorbed cell's content into the anchor cell). */
 function tcParagraphsXml(tcXml: string): string {
   const body = /<a:txBody(?:\s[^>]*)?>([\s\S]*?)<\/a:txBody>/.exec(tcXml)?.[1] ?? ''
@@ -5942,7 +5946,7 @@ function mergeTableRangeXml(
       tcs.push(tc)
     }
     rowSpans.push({ ...tr, tcs })
-    rows.push(tcs.map((tc) => trXml.slice(tc.start, tc.end)))
+    rows.push(tcs.map((tc) => pairedTc(trXml.slice(tc.start, tc.end))))
   }
   if (r1 < 0 || c1 < 0 || r2 >= rows.length || rows.some((row) => c2 >= row.length)) return null
   const open = (tcXml: string) => /<a:tc(\s[^>]*)?>/.exec(tcXml)![0]

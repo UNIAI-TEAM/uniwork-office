@@ -222,7 +222,9 @@ const partNum = (p: string) => Number(/(\d+)\.xml$/.exec(p)?.[1] ?? 0)
 
 /** A theme part of the master's own, as PowerPoint gives each master: a copy of the deck's. */
 function addThemeCopy(archive: PackageArchive, masterPath: string): void {
-  const themes = [...archive.entries.keys()].filter((p) => /^ppt\/theme\/theme\d+\.xml$/.test(p))
+  const themes = [...archive.entries.keys()].filter((p) =>
+    /^ppt\/(?:[^_]+\/)?theme\d+\.xml$/.test(p),
+  )
   let source: string | undefined
   for (const [path] of archive.entries) {
     if (!/^ppt\/slideMasters\/slideMaster\d+\.xml$/.test(path)) continue
@@ -233,9 +235,11 @@ function addThemeCopy(archive: PackageArchive, masterPath: string): void {
   const from = source ?? themes[0] ?? ''
   const bytes = archive.readBytes(from)
   if (!bytes) return
-  const path = `ppt/theme/theme${Math.max(0, ...themes.map(partNum)) + 1}.xml`
+  // beside its source, so that the targets of its relationships still hold
+  const folder = from.slice(0, from.lastIndexOf('/'))
+  const path = `${folder}/theme${Math.max(0, ...themes.map(partNum)) + 1}.xml`
   archive.entries.set(path, bytes.slice())
-  // the images the theme embeds, by the same ids; targets hold from the same folder
+  // the images the theme embeds, by the same ids
   const rels = archive.readBytes(relsPathFor(from))
   if (rels) archive.entries.set(relsPathFor(path), rels.slice())
   addContentTypeOverride(archive, path, `${CT_BASE}.theme+xml`)
