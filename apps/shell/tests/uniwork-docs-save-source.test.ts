@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeploymentProfile } from '../src/main/uniwork-auth/deployment'
+import { TransportError } from '../src/main/uniwork-auth/transport'
 import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
 
 /**
@@ -47,7 +48,11 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-function serviceWith(answer: () => Response | Promise<Response> = saved) {
+function serviceWith(
+  answer: () => Response | Promise<Response> = saved,
+  /** what happens while a refused token is renewed; the call then goes again, as session-core does */
+  renewing?: () => void,
+) {
   const seen: { method: string; path: string; key: string; body: unknown }[] = []
   const treeChanged = vi.fn()
   const who = { accountId: 'acc_1', signedIn: true }
@@ -71,7 +76,15 @@ function serviceWith(answer: () => Response | Promise<Response> = saved) {
         : null,
     keystoreLocked: () => false,
     selectedOrg: () => ({ id: 'org_a', slug: 'acme' }),
-    authorized: <T>(call: (token: string) => Promise<T>) => call('tok'),
+    authorized: async <T>(call: (token: string) => Promise<T>) => {
+      try {
+        return await call('tok')
+      } catch (error) {
+        if (!renewing || !(error instanceof TransportError)) throw error
+        renewing()
+        return call('tok2')
+      }
+    },
     fetch: async (url: string, init: RequestInit) => {
       const headers = (init.headers ?? {}) as Record<string, string>
       seen.push({
@@ -174,5 +187,64 @@ describe('service.saveSource', () => {
     answer(saved())
     expect(await pending).toEqual({ ok: false, error: 'not_signed_in' })
     expect(treeChanged).not.toHaveBeenCalled()
+  })
+
+  it('tells nothing of a refusal once another account is signed in', async () => {
+    let answer!: (res: Response) => void
+    const { service, seen, who } = serviceWith(
+      () => new Promise<Response>((resolve) => (answer = resolve)),
+    )
+    const pending = service.saveSource(input)
+    await vi.waitFor(() => expect(seen).toHaveLength(1))
+    who.accountId = 'acc_2'
+    answer(envelope(403, 'forbidden'))
+    expect(await pending).toEqual({ ok: false, error: 'not_signed_in' })
+  })
+
+  it('sends again after a renewed sign-in of the same person, with the same key', async () => {
+    let refused = false
+    const { service, seen } = serviceWith(
+      () => (refused ? saved() : ((refused = true), envelope(401, 'unauthorized'))),
+      () => {},
+    )
+    expect(await service.saveSource(input)).toMatchObject({ ok: true })
+    expect(seen).toHaveLength(2)
+    expect(seen[1]!.key).toBe(seen[0]!.key)
+  })
+
+  it('sends nothing again when another account signed in before the second send', async () => {
+    const who: { change?: () => void } = {}
+    const made = serviceWith(
+      () => envelope(401, 'unauthorized'),
+      () => who.change!(),
+    )
+    who.change = () => void (made.who.accountId = 'acc_2')
+    expect(await made.service.saveSource(input)).toEqual({ ok: false, error: 'not_signed_in' })
+    expect(made.seen).toHaveLength(1)
+    expect(made.treeChanged).not.toHaveBeenCalled()
+  })
+
+  it('takes a 201 with no revision for no success', async () => {
+    const { service, treeChanged } = serviceWith(() =>
+      json(201, {
+        document: { id: 'doc_new', kind: 'file', title: 'x.xlsx', workspace_id: WS },
+      }),
+    )
+    expect((await service.saveSource(input)).ok).toBe(false)
+    expect(treeChanged).not.toHaveBeenCalled()
+  })
+
+  it('says the folder is archived, and names the depth cap of a tree too deep', async () => {
+    const shelved = serviceWith(() => envelope(409, 'document_shelved'))
+    expect(await shelved.service.saveSource(input)).toMatchObject({
+      ok: false,
+      error: 'document_shelved',
+    })
+    const deep = serviceWith(() => envelope(422, 'document_too_deep'))
+    expect(await deep.service.saveSource(input)).toMatchObject({
+      ok: false,
+      error: 'document_too_deep',
+      max: 20,
+    })
   })
 })

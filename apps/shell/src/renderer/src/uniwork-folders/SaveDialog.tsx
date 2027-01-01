@@ -263,11 +263,12 @@ export function firstSaveErrorText(failure: SaveFailure, t: TFn, dateLocale: str
             dateLocale,
           )
         : t(UNIWORK_ERROR_KEYS.too_large)
-    // source_not_saveable: a source row's Save answers it, a first save never does
+    // source_not_saveable, document_shelved: a source row's Save answers them, a first save never does
     case 'folder_name_taken':
     case 'move_name_taken':
     case 'upload_cancelled':
     case 'source_not_saveable':
+    case 'document_shelved':
       return t('uwDocActionFailed')
     default: {
       const key: StringKey | undefined = UNIWORK_ERROR_KEYS[failure.error]

@@ -829,6 +829,8 @@ export type UniworkDocActionError =
   | 'invalid_destination'
   // UNI-3045: the server will not copy this source file into Documents (422)
   | 'source_not_saveable'
+  // UNI-3045: the folder chosen for a save is archived (409), told apart only for that save
+  | 'document_shelved'
   | 'first_save_flush_failed'
   | 'first_save_bind_failed'
   | 'first_save_orphaned'

@@ -917,12 +917,19 @@ async function actionResult<T>(
     flagMissingEndpoint?: boolean
     /** the flag needs an envelope-less answer (a router/gateway 404/501, no server `code`) */
     uncodedOnly?: boolean
+    /** 409 `document_shelved` comes back by its name, for a caller that has words for it */
+    namesShelved?: boolean
   } = {},
 ): Promise<UniworkDocActionResult<T>> {
   try {
     return { ok: true, value: await run() }
   } catch (error) {
-    const code = actionErrorOf(error, options.nameField === true)
+    const code =
+      options.namesShelved &&
+      error instanceof UniworkDocError &&
+      error.serverCode === 'document_shelved'
+        ? 'document_shelved'
+        : actionErrorOf(error, options.nameField === true)
     if (error instanceof UniworkDocError && code === 'too_large') {
       return {
         ok: false,
@@ -7466,25 +7473,36 @@ export class UniworkDocsService {
    * the workspace on screen. The server decides who may; its refusal comes back in its own code.
    */
   saveSource(input: UniworkSaveSourceInput): Promise<UniworkDocActionResult<UniworkDocSummary>> {
-    return actionResult(async () => {
-      const session = this.captureActionSession()
-      if (!input || typeof input.workspaceId !== 'string' || typeof input.sourceId !== 'string') {
-        throw new UniworkDocError('not_found')
-      }
-      uniworkId(input.workspaceId)
-      uniworkSourceId(input.sourceId)
-      const parentId = input.folderId === null ? null : uniworkId(input.folderId)
-      const given = typeof input.idempotencyKey === 'string' ? input.idempotencyKey : ''
-      const created = await this.api().saveSource(input.workspaceId, input.sourceId, {
-        parentId,
-        idempotencyKey: COPY_KEY_SHAPE.test(given)
-          ? `uniwork-doc-save-source-${given}`
-          : this.newIdempotencyKey(),
-      })
-      if (!this.sessionLive(session)) throw new UniworkDocError('not_signed_in')
-      this.pushTreeChangedFor(session, input.workspaceId)
-      return created
-    })
+    return actionResult(
+      async () => {
+        const session = this.captureActionSession()
+        if (!input || typeof input.workspaceId !== 'string' || typeof input.sourceId !== 'string') {
+          throw new UniworkDocError('not_found')
+        }
+        uniworkId(input.workspaceId)
+        uniworkSourceId(input.sourceId)
+        const parentId = input.folderId === null ? null : uniworkId(input.folderId)
+        const given = typeof input.idempotencyKey === 'string' ? input.idempotencyKey : ''
+        // another account's token must not send this person's save, nor hear how it ended
+        const live = () => this.sessionLive(session)
+        const ended = () => new UniworkDocError('not_signed_in')
+        const created = await this.api()
+          .saveSource(input.workspaceId, input.sourceId, {
+            parentId,
+            idempotencyKey: COPY_KEY_SHAPE.test(given)
+              ? `uniwork-doc-save-source-${given}`
+              : this.newIdempotencyKey(),
+            go: live,
+          })
+          .catch((error: unknown) => {
+            throw live() ? error : ended()
+          })
+        if (!live()) throw ended()
+        this.pushTreeChangedFor(session, input.workspaceId)
+        return created
+      },
+      { namesShelved: true },
+    )
   }
 
   /**

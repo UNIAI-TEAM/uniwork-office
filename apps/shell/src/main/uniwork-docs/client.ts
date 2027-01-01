@@ -343,7 +343,12 @@ export interface UniworkDocsClient {
   saveSource(
     workspaceId: string,
     sourceId: string,
-    input: { parentId: string | null; idempotencyKey: string },
+    input: {
+      parentId: string | null
+      idempotencyKey: string
+      /** asked before every send, the one after a renewed sign-in included */
+      go?: () => boolean
+    },
   ): Promise<UniworkDocSummary>
   /**
    * G5-12: `POST /documents/{id}/copies` - a standalone copy that keeps the
@@ -1483,7 +1488,10 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         idempotencyKey: input.idempotencyKey,
         timeoutMs: metadataTimeout,
         read: json,
+        beforeSend: input.go,
       })
+      // as the web: a 201 that names no revision is no document
+      documentRevisionOf(raw)
       return parseDocumentSummary(raw)
     },
 
