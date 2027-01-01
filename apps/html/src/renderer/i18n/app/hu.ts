@@ -177,6 +177,7 @@ export const hu = {
   imageRemoveBg: 'Háttér eltávolítása',
   imageResetSize: 'Méret visszaállítása',
   imageCutoutTolerance: 'Tolerancia',
+  imageCutoutAlmostAll: 'Szinte a teljes kép eltűnne; csökkentse a toleranciát.',
   imageCutoutHint:
     'A háttérszínek a kép szélein alapulnak; magasabb tolerancia több hasonló színt távolít el. Az előnézetben eltávolított képpontok aránya: kb. {pct}%.',
   imageCropHint:

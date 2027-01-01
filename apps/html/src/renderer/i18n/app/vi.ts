@@ -177,6 +177,7 @@ export const vi = {
   imageRemoveBg: 'Xóa nền',
   imageResetSize: 'Đặt lại kích thước',
   imageCutoutTolerance: 'Độ dung sai',
+  imageCutoutAlmostAll: 'Gần như toàn bộ hình ảnh sẽ bị xóa; hãy giảm độ dung sai.',
   imageCutoutHint:
     'Màu nền được lấy mẫu từ các cạnh của hình ảnh; độ dung sai cao hơn sẽ xóa nhiều màu tương đồng hơn. Đã xóa khoảng {pct}% số pixel trong bản xem trước này.',
   imageCropHint:

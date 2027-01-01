@@ -161,6 +161,7 @@ export const cs = {
   imageRemoveBg: 'Odstranit pozadí',
   imageResetSize: 'Obnovit velikost',
   imageCutoutTolerance: 'Tolerance',
+  imageCutoutAlmostAll: 'Odstranil by se téměř celý obrázek; snižte toleranci.',
   imageCutoutHint:
     'Barvy pozadí se odebírají z okrajů obrázku; vyšší tolerance odstraní více podobných barev. V tomto náhledu je odstraněno přibližně {pct} % pixelů.',
   imageCropHint:

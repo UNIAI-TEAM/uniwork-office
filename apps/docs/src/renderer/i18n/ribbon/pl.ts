@@ -50,6 +50,7 @@ export const pl = {
   ribbonImageLoadFail: 'Nie udało się załadować obrazu',
   ribbonImageProcessFail: 'Przetwarzanie obrazu nie powiodło się',
   ribbonCutoutTolerance: 'Tolerancja',
+  ribbonCutoutAlmostAll: 'Zostałby usunięty prawie cały obraz; zmniejsz tolerancję.',
   ribbonCutoutHint:
     'Kolory tła są próbkowane z krawędzi obrazu; większa tolerancja usuwa więcej podobnych kolorów. W tym podglądzie usunięto około {pct}% pikseli.',
   ribbonOk: 'OK',
