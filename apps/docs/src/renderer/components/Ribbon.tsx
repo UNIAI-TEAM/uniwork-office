@@ -166,6 +166,18 @@ import {
   stylePreviewCss,
 } from '../style-gallery'
 import { RibbonColorPalette } from './ribbon-color-palette'
+import { ShapeFillRows, ShapeOutlineRows } from './ribbon-shape-style-menus'
+import { withStepName } from '../commands/undo-names'
+import { pickStorablePicture } from '../editor/pick-picture'
+import {
+  changeSelectedShape,
+  SHAPE_ARROWS,
+  SHAPE_DASHES,
+  takesArrows,
+  withShapeArrows,
+  withShapeDash,
+  withShapeFill,
+} from '../editor/shape-style'
 import { switchBorderPainter } from '../editor/table-border-painter'
 import { LineSample, PEN_WEIGHTS, penStyleLabel, themeBorderPens } from './table-border-pens'
 import { TableStyleGallery } from './table-style-gallery'
@@ -1181,6 +1193,37 @@ function RibbonInner({
       else delete box.borderWidthPx
     }
     writeSelectedBox(sel.boxes, sel.index, box)
+  }
+
+  // Shape Fill > Picture; Shape Outline > Dashes and Arrows
+  const pickShapeStyle = (
+    id: 'shape-fill-picture' | 'shape-outline-dash' | 'shape-outline-arrows',
+    payload?: string,
+  ) => {
+    setDropdown(null)
+    if (!canEdit) return
+    if (id === 'shape-outline-dash') {
+      const dash = SHAPE_DASHES.find((k) => k === payload)
+      if (dash)
+        withStepName(id, () => changeSelectedShape(editor, (box) => withShapeDash(box, dash)))
+      return
+    }
+    if (id === 'shape-outline-arrows') {
+      const arrows = SHAPE_ARROWS.find((k) => k === payload)
+      if (arrows)
+        withStepName(id, () => changeSelectedShape(editor, (box) => withShapeArrows(box, arrows)))
+      return
+    }
+    const shape = () => (editor.state.selection as { node?: unknown }).node
+    const asked = shape()
+    void pickStorablePicture().then((picked) => {
+      // only the shape that was asked about is filled
+      if (!picked || editor.isDestroyed || shape() !== asked) return
+      const { dataUrl } = picked
+      withStepName(id, () =>
+        changeSelectedShape(editor, (box) => withShapeFill(box, { kind: 'picture', dataUrl })),
+      )
+    })
   }
 
   /**
@@ -2581,6 +2624,7 @@ function RibbonInner({
                           setShapeStyle({ fill: hex })
                           setDropdown(null)
                         }}
+                        after={<ShapeFillRows pick={pickShapeStyle} />}
                       />
                     )}
                   </div>
@@ -2615,6 +2659,15 @@ function RibbonInner({
                         setShapeStyle({ borderColor: hex })
                         setDropdown(null)
                       }}
+                      after={
+                        <ShapeOutlineRows
+                          dash={fs.shapeDash}
+                          arrows={fs.shapeArrows}
+                          hasOutline={!!fs.shapeBorderColor}
+                          hasEnds={takesArrows(fs.shapePrst)}
+                          pick={pickShapeStyle}
+                        />
+                      }
                     />
                   )}
                 </div>
