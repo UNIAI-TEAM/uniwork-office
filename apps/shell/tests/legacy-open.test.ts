@@ -13,6 +13,7 @@ import { basename, join, resolve } from 'node:path'
 import { convertedDocumentFor } from '@genoffice/electron-utils'
 import { LANGS } from '@genoffice/i18n'
 import { convertOdpToPptx, convertOdtToDocx } from '@genoffice/odf2ooxml'
+import JSZip from 'jszip'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   convertLegacyFile,
@@ -1110,8 +1111,22 @@ describe('ODF pure-JS fallback when LibreOffice converter is missing (Slice 2a)'
     createLegacyOpener(hWriter.deps).open(writerPath)
     await vi.waitFor(() => expect(hWriter.opened).toHaveLength(1))
     expect(hWriter.notices).toEqual([
-      'Some parts of “native-writer.odt” could not be carried over: comments (1), footnotes (1), headers and footers (2), text boxes (1, kept as plain text), tracked changes (2). To convert it in full, reinstall the app and open the file again.',
+      'Some parts of “native-writer.odt” could not be carried over: comments (1), footnotes (1), text boxes (1, kept as plain text), tracked changes (2). To convert it in full, reinstall the app and open the file again.',
     ])
+    // the notice names no header or footer because both are in the converted file
+    const writerDocx = await JSZip.loadAsync(readFileSync(hWriter.opened[0]!.tempPath))
+    const partText = async (kind: 'header' | 'footer') => {
+      const parts = writerDocx.file(new RegExp(`^word/${kind}\\d+\\.xml$`))
+      const xml = (await Promise.all(parts.map((part) => part.async('string')))).join('')
+      return {
+        text: [...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join(''),
+        fields: [...xml.matchAll(/\b(PAGE|NUMPAGES)\b/g)].map((m) => m[1]),
+      }
+    }
+    expect((await partText('header')).text).toBe('TRƯỜNG ĐẠI HỌC — Biểu mẫu ODF (đầu trang)')
+    const footer = await partText('footer')
+    expect(footer.text).toMatch(/^Trang .*\/ /)
+    expect(footer.fields).toEqual(['PAGE', 'NUMPAGES'])
   })
 
   it('runs the real bundled worker-thread OdfFallbackEngine on a fixture and validates worker module handling', async () => {
