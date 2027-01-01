@@ -184,9 +184,9 @@ export interface PdfAiDeps {
   insertText(input: TextInsertInput): { id: string } | { error: string }
   /** Pending (unsaved) inserted text blocks */
   textInserts(): LocalTextInsert[]
-  textEdits(): LocalTextEdit[]
+  textEdits?(): LocalTextEdit[]
   /** OCR-aware like searchIndex, without reading the other pages */
-  pageEntry(origIdx: number): Promise<PageEntry | undefined> | null
+  pageEntry?(origIdx: number): Promise<PageEntry | undefined> | null
   /** Merge edit over the pending block's input (same record the re-edit dialog commits) */
   updateTextInsert(id: string, edit: TextInsertEdit): void
   /** New first-line baseline origin in PDF user space */
@@ -1336,11 +1336,18 @@ function resolvePage(deps: PdfAiDeps, raw: unknown): { origIdx: number } | { bad
 }
 
 /** The model addresses the text it read, which is the page with unsaved edits applied */
+/** A panel that does not pass these yet reads the saved text, as before */
+const pendingEdits = (deps: PdfAiDeps): LocalTextEdit[] => deps.textEdits?.() ?? []
+const entryOfPage = (deps: PdfAiDeps, origIdx: number): Promise<PageEntry | undefined> | null =>
+  deps.pageEntry
+    ? deps.pageEntry(origIdx)
+    : (deps.searchIndex()?.then((pages) => pages[origIdx]) ?? null)
+
 function liveIndex(deps: PdfAiDeps): Promise<LivePageEntry[]> | null {
   const index = deps.searchIndex()
   if (!index) return null
   return index.then((pages) =>
-    pages.map((entry, i) => livePageEntry(entry, i, deps.textEdits(), deps.textInserts())),
+    pages.map((entry, i) => livePageEntry(entry, i, pendingEdits(deps), deps.textInserts())),
   )
 }
 
@@ -1364,8 +1371,8 @@ async function readPages(deps: PdfAiDeps, input: Record<string, unknown>): Promi
   }
   let out = ''
   for (let n = start; n <= Math.min(end, doc.numPages); n++) {
-    const entry = await deps.pageEntry(n - 1)
-    let text = entry ? livePageEntry(entry, n - 1, deps.textEdits(), deps.textInserts()).text : ''
+    const entry = await entryOfPage(deps, n - 1)
+    let text = entry ? livePageEntry(entry, n - 1, pendingEdits(deps), deps.textInserts()).text : ''
     if (deps.ocrText(n - 1)?.trim()) {
       text = `(recovered by OCR; may contain recognition errors)\n${text}`
     }
@@ -1449,7 +1456,7 @@ async function findSensitiveInfo(
   }
   // Redaction areas need the saved file's exact boxes, which unsaved text does not have yet
   const unscanned =
-    deps.textEdits().length + deps.textInserts().length > 0
+    pendingEdits(deps).length + deps.textInserts().length > 0
       ? '\nUnsaved text edits and inserted text were not scanned (the scan reads the saved file); ask the user to save, then run this again.'
       : ''
   return {
@@ -2433,7 +2440,7 @@ async function locateBlock(
     rules = []
   }
   // Boxes stay the file's (their rect is a pending edit's save key), matched by current text
-  const edits = deps.textEdits().filter((e) => e.input.pageIndex === origIdx)
+  const edits = pendingEdits(deps).filter((e) => e.input.pageIndex === origIdx)
   const hits = groupPageBlocks(entry, rules)
     .map((block) => ({ block, ...blockLiveText(block, edits) }))
     .filter(

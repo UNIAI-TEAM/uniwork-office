@@ -1575,9 +1575,10 @@ function substituteFor(
   const { matches, newText, whole } = plan
   if (edit.translate || !newText.trim()) return undefined
   const eff = unplaced(edit, whole)
-  if (canReuseFont(eff, newText, matches, objects, whole)) return undefined
+  const baseline = pageBaseline(m, matches[0]!)
+  if (canReuseFont(eff, newText, matches, objects, whole, baseline)) return undefined
   // A fragment the save may split off its container can keep its font too
-  if (plan.fragment && canReuseFont(eff, plan.fragment.text, matches, objects, true)) {
+  if (plan.fragment && canReuseFont(eff, plan.fragment.text, matches, objects, true, baseline)) {
     return undefined
   }
   // The save picks faces per styled stretch, so a face named here could be wrong: miss the note instead

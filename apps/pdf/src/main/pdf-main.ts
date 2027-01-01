@@ -1410,6 +1410,7 @@ function registerPdfIpc(): void {
       if (req.asSaved === true) return bytes
       return imposePrintPdf(bytes, pages, sanitizePrintLayout(req.layout))
     }
+    return imposePrintFile(req.path, pages, sanitizePrintLayout(req.layout))
   }
 
   // Page Setup's papers: the queue's own on the Mac (its PPD, as macOS shows

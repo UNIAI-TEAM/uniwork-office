@@ -1,6 +1,6 @@
 /** The print dialog's fields, the driver option groups a queue advertises, and the print path. */
 import { useEffect, useRef, useState } from 'react'
-import { openPdfFile } from './open-document'
+import { withLoadedPdf, openPdfFile } from './open-document'
 import { filterPageParity, maySpoolOriginal, printPdf, type PageParity } from './print'
 import { readFileBytes } from './file-bytes'
 import { isWrongPageRange, parsePageRanges } from './view-config'
