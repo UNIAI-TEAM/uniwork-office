@@ -20,6 +20,12 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { Home } from '../src/renderer/src/Home'
+import {
+  resetZipDownloadStore,
+  runZipDownload,
+  zipRuns,
+} from '../src/renderer/src/uniwork-zip-download/zip-download-store'
+import { fakeZipBridge } from './uniwork-zip-fake-bridge'
 import * as docsModel from '../src/renderer/src/uniwork-docs-model'
 import * as uniworkOpen from '../src/renderer/src/uniwork-open'
 import { onUniworkNotice } from '../src/renderer/src/uniwork-notice-bus'
@@ -1840,5 +1846,66 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
     ).toBe('workspace')
     expect(host.querySelector('.dh-main h1')?.textContent).not.toBe('Alpha Folder')
     expect(host.textContent).toContain('Root Cloud Doc.docx')
+  })
+
+  it.each([
+    [
+      'another account',
+      { accountId: 'acc-2', email: 'mai@example.com', displayName: 'Mai' },
+      'org-1',
+    ],
+    [
+      'another organization',
+      { accountId: 'acc-1', email: 'linh@example.com', displayName: 'Linh' },
+      'org-2',
+    ],
+    ['a sign-out', null, null],
+  ])('forgets the downloads of the result bar on %s (UNI-3045)', async (_name, profile, orgId) => {
+    await mountHome()
+    const download = () =>
+      runZipDownload({
+        bridge: fakeZipBridge(),
+        workspaceId: 'ws-1',
+        screen: 'workspace',
+        docs: [
+          {
+            id: 'a',
+            workspaceId: 'ws-1',
+            title: 'Bảng lương.docx',
+            format: 'docx',
+            updatedAt: '2026-10-21T02:00:00.000Z',
+            kind: 'file',
+            parentId: null,
+          },
+        ],
+      })
+    try {
+      await act(async () => {
+        await download()
+      })
+      // the same person in the same organization keeps them
+      await act(async () => {
+        pushAccountStatus({ ...accountStatus })
+      })
+      expect(zipRuns()).toHaveLength(1)
+
+      await act(async () => {
+        pushAccountStatus(
+          profile
+            ? {
+                state: 'signed-in',
+                loggedIn: true,
+                email: profile.email,
+                profile,
+                org: { id: orgId!, name: 'Khác' },
+              }
+            : { state: 'signed-out', loggedIn: false },
+        )
+      })
+      await flush()
+      expect(zipRuns()).toEqual([])
+    } finally {
+      resetZipDownloadStore()
+    }
   })
 })

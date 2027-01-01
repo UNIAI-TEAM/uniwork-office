@@ -188,6 +188,10 @@ export const nl = {
   dlColSent: 'Verzonden op',
   dlOtherEmpty: 'Nog niets uit andere werkruimten',
   dlOtherEmptySource: 'Nog niets uit deze bron',
+  dlOtherNoMatch: 'Geen documenten voldoen aan de filters',
+  dlOtherNoMatchTypes: 'Geen bestanden van dit type. Wis het filter om alles te zien.',
+  dlOtherNoMatchWords: 'Geen naam komt overeen. Probeer andere woorden of wis de filters.',
+  dlOtherClearFilters: 'Filters wissen',
   dlOtherEmptyHint:
     'Documenten en bestanden die anderen u vanuit andere werkruimten sturen of met u delen, verschijnen hier.',
 } satisfies Record<keyof typeof zh, string>

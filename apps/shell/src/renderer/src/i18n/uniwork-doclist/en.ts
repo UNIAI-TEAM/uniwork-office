@@ -182,6 +182,10 @@ export const en = {
   dlColSent: 'Sent',
   dlOtherEmpty: 'Nothing from other workspaces yet',
   dlOtherEmptySource: 'Nothing from this source yet',
+  dlOtherNoMatch: 'No documents match the filters',
+  dlOtherNoMatchTypes: 'No files of this type. Clear the filter to see everything.',
+  dlOtherNoMatchWords: 'No name matches. Try other words or clear the filters.',
+  dlOtherClearFilters: 'Clear filters',
   dlOtherEmptyHint:
     'Documents and files that others send or share with you from other workspaces show up here.',
 } satisfies Record<keyof typeof zh, string>

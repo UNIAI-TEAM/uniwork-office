@@ -182,5 +182,9 @@ export const th = {
   dlColSent: 'วันที่ส่ง',
   dlOtherEmpty: 'ยังไม่มีอะไรจากเวิร์กสเปซอื่น',
   dlOtherEmptySource: 'ยังไม่มีอะไรจากแหล่งนี้',
+  dlOtherNoMatch: 'ไม่มีเอกสารที่ตรงกับตัวกรอง',
+  dlOtherNoMatchTypes: 'ไม่มีไฟล์ประเภทนี้ ล้างตัวกรองเพื่อดูทั้งหมด',
+  dlOtherNoMatchWords: 'ไม่มีชื่อที่ตรงกัน ลองคำอื่นหรือล้างตัวกรอง',
+  dlOtherClearFilters: 'ล้างตัวกรอง',
   dlOtherEmptyHint: 'เอกสารและไฟล์ที่ผู้อื่นส่งหรือแชร์ให้คุณจากเวิร์กสเปซอื่นจะแสดงที่นี่',
 } satisfies Record<keyof typeof zh, string>

@@ -59,7 +59,7 @@ const TRACK: Record<ColumnId, string> = {
   actions: '108px',
   from: '176px',
   sender: '132px',
-  level: '96px',
+  level: '104px',
   sent: '88px',
 }
 

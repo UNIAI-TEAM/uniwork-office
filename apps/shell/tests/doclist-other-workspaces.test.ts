@@ -10,6 +10,8 @@ import { resolve } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createUniworkDocsClient } from '../src/main/uniwork-docs/client'
+import type { UniworkDocError } from '../src/main/uniwork-docs/errors'
 import type {
   UniworkOtherItem,
   UniworkOtherPage,
@@ -18,7 +20,10 @@ import type {
 } from '../src/shared/home-api'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { DocumentsHome } from '../src/renderer/src/uniwork-home/DocumentsHome'
+import { fakeZipBridge } from './uniwork-zip-fake-bridge'
 import type { DocumentsHomeDoc } from '../src/renderer/src/uniwork-home/documents-home-model'
+import { resetZipDownloadStore } from '../src/renderer/src/uniwork-zip-download/zip-download-store'
+import { DOC_SHARE_CHANGED_EVENT } from '../src/renderer/src/uniwork-folders/first-save-share'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -50,7 +55,7 @@ const chatFile: UniworkOtherItem = {
     level: 'view',
   },
   file: {
-    id: 'att-1',
+    id: 'chat:att-1',
     source: 'chat',
     parent: { kind: 'chat_channel', id: 'room-1', title: 'khoi-kho' },
     name: 'bang-cong.xlsx',
@@ -92,7 +97,7 @@ const taskFile: UniworkOtherItem = {
   facts: { ...chatFile.facts, source: 'task', title: 'KHO-12', sentAt: iso(2) },
   file: {
     ...(chatFile as Extract<UniworkOtherItem, { kind: 'file' }>).file,
-    id: 'att-2',
+    id: 'task:att-2',
     source: 'task',
     parent: { kind: 'task', id: 't-1', title: 'KHO-12' },
     name: 'phieu-nhap.pdf',
@@ -103,6 +108,25 @@ const taskFile: UniworkOtherItem = {
 const FOUR = [chatFile, meetingDoc, sharedDoc, taskFile]
 const pageOf = (items: UniworkOtherItem[], more: Partial<UniworkOtherPage> = {}) =>
   ok<UniworkOtherPage>({ items, nextCursor: null, searchable: false, ...more })
+
+/** the bridge as main answers an HTTP refusal: the real client over that status */
+const overHttp = async (status: number, body: unknown = {}) => {
+  const client = createUniworkDocsClient({
+    apiOrigin: 'https://uniwork.example',
+    authorized: <T>(call: (t: string) => Promise<T>) => call('tok'),
+    isSignedIn: () => true,
+    fetch: async () =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+  })
+  try {
+    return ok(await client.listOtherWorkspaces({ workspaceId: 'ws-1' }))
+  } catch (error) {
+    return { ok: false as const, error: (error as UniworkDocError).code }
+  }
+}
 
 describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
   let host: HTMLDivElement
@@ -255,7 +279,7 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
       )
       await click(cards()[0])
       expect(api.uniworkOpenSource).toHaveBeenCalledWith(
-        expect.objectContaining({ workspaceId: 'ws-1', sourceId: 'att-1', origin: 'chat' }),
+        expect.objectContaining({ workspaceId: 'ws-1', sourceId: 'chat:att-1', origin: 'chat' }),
       )
     })
 
@@ -286,6 +310,16 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
       await mount()
       expect(strip()).toBeNull()
     })
+  })
+
+  // as the web under 40rem, where the column Từ is gone
+  it('draws no header row on the narrowest window', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 600,
+    } as DOMRect)
+    await mount('other-workspaces')
+    expect(rows()).toHaveLength(4)
+    expect(host.querySelector('.dh-doc-head')).toBeNull()
   })
 
   // jsdom lays nothing out: these are the rules that drop the day out of sight on a narrow card.
@@ -333,15 +367,15 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
         ),
       ).toEqual(['Tên', 'Từ', 'Người gửi', 'Quyền của tôi', 'Ngày gửi'])
       expect(rows().map((row) => row.dataset.docId ?? row.dataset.sourceId)).toEqual([
-        'att-1',
+        'chat:att-1',
         'o-meet',
         'o-share',
-        'att-2',
+        'task:att-2',
       ])
-      expect(cell('att-1', 'from')).toBe('khoi-kho')
-      expect(cell('att-1', 'sender')).toContain('Trần Hà')
-      expect(cell('att-1', 'level')).toBe('Chỉ xem')
-      expect(cell('att-1', 'sent')).toBe('Hôm nay')
+      expect(cell('chat:att-1', 'from')).toBe('khoi-kho')
+      expect(cell('chat:att-1', 'sender')).toContain('Trần Hà')
+      expect(cell('chat:att-1', 'level')).toBe('Chỉ xem')
+      expect(cell('chat:att-1', 'sent')).toBe('Hôm nay')
       expect(cell('o-meet', 'level')).toBe('Nhận xét')
       expect(cell('o-share', 'from')).toBe('Chia sẻ')
       expect(cell('o-share', 'sender')).toBe('—')
@@ -412,7 +446,7 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
 
     it('a file row offers what the server vouches for', async () => {
       await mount('other-workspaces')
-      expect(await menuOf('att-1')).toEqual(['Mở (chỉ xem)', 'Tải xuống'])
+      expect(await menuOf('chat:att-1')).toEqual(['Mở (chỉ xem)', 'Tải xuống'])
     })
 
     it('has a search box only when the server said it can search', async () => {
@@ -452,7 +486,7 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
         answerFirst(pageOf([taskFile], { searchable: true }))
       })
       await flush()
-      expect(rows().map((row) => row.dataset.sourceId)).toEqual(['att-1'])
+      expect(rows().map((row) => row.dataset.sourceId)).toEqual(['chat:att-1'])
     })
 
     it('starts a new search from the first page', async () => {
@@ -498,21 +532,6 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
       expect(lastQuery()).toEqual({ workspaceId: 'ws-1' })
     })
 
-    it.each(['forbidden', 'not_found', 'permission_revoked', 'deleted'])(
-      'takes the rows off when a further page is refused (%s)',
-      async (error) => {
-        api.uniworkListOtherWorkspaces!.mockImplementation(async (query: { cursor?: string }) =>
-          query.cursor ? { ok: false, error } : pageOf(FOUR, { nextCursor: 'c2' }),
-        )
-        await mount('other-workspaces')
-        expect(rows()).toHaveLength(4)
-        await click(host.querySelector('.dh-load-more-row button'))
-        expect(rows()).toHaveLength(0)
-        expect(host.querySelector('.dh-load-more-row')).toBeNull()
-        expect(host.querySelector('.dl-state')).not.toBeNull()
-      },
-    )
-
     it('keeps the rows when a further page only fails on the network', async () => {
       api.uniworkListOtherWorkspaces!.mockImplementation(async (query: { cursor?: string }) =>
         query.cursor ? { ok: false, error: 'network' } : pageOf(FOUR, { nextCursor: 'c2' }),
@@ -520,6 +539,231 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
       await mount('other-workspaces')
       await click(host.querySelector('.dh-load-more-row button'))
       expect(rows()).toHaveLength(4)
+    })
+
+    const reread = async () => {
+      await act(async () => {
+        window.dispatchEvent(new Event(DOC_SHARE_CHANGED_EVENT))
+      })
+      await flush()
+    }
+    const alert = () => host.querySelector<HTMLElement>('[role="alert"]')
+    const retry = () =>
+      Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
+        (button) => text(button) === 'Thử lại',
+      )
+    const more = () => host.querySelector<HTMLButtonElement>('.dh-load-more-row button')
+
+    /** 404 and 501 show the empty list, as the web; 403 and 410 say no access and offer again */
+    const expectRefused = (status: number) => {
+      expect(rows()).toHaveLength(0)
+      expect(more()).toBeNull()
+      if (status === 404 || status === 501) {
+        expect(alert()).toBeNull()
+        expect(text(host.querySelector('.dh-empty-state .dh-empty'))).toBe(
+          'Chưa có gì từ workspace khác',
+        )
+      } else {
+        expect(text(alert())).toContain('Bạn không có quyền')
+        expect(retry()).toBeTruthy()
+      }
+    }
+
+    it.each([403, 404, 410, 501])(
+      'takes the rows off when the list read again answers %i',
+      async (status) => {
+        await mount('other-workspaces')
+        expect(rows()).toHaveLength(4)
+        api.uniworkListOtherWorkspaces!.mockImplementation(() => overHttp(status))
+        await reread()
+        expectRefused(status)
+      },
+    )
+
+    it.each([403, 404, 410, 501])(
+      'takes the rows off when a further page answers %i',
+      async (status) => {
+        api.uniworkListOtherWorkspaces!.mockImplementation(async (query: { cursor?: string }) =>
+          query.cursor ? overHttp(status) : pageOf(FOUR, { nextCursor: 'c2' }),
+        )
+        await mount('other-workspaces')
+        expect(rows()).toHaveLength(4)
+        await click(more())
+        expectRefused(status)
+      },
+    )
+
+    it.each([
+      [403, { error: { code: 'member_deactivated' } }],
+      [403, { error: { code: 'organization_suspended' } }],
+    ])('takes the rows off for a %i of the whole account (%o)', async (status, body) => {
+      await mount('other-workspaces')
+      api.uniworkListOtherWorkspaces!.mockImplementation(() => overHttp(status, body))
+      await reread()
+      expect(rows()).toHaveLength(0)
+      expect(retry()).toBeTruthy()
+    })
+
+    it('keeps a refusal: a later server fault brings no row back', async () => {
+      await mount('other-workspaces')
+      api.uniworkListOtherWorkspaces!.mockImplementation(() => overHttp(403))
+      await reread()
+      api.uniworkListOtherWorkspaces!.mockImplementation(() => overHttp(500))
+      await reread()
+      expect(rows()).toHaveLength(0)
+      expect(retry()).toBeTruthy()
+
+      api.uniworkListOtherWorkspaces!.mockResolvedValue(pageOf(FOUR))
+      await click(retry())
+      expect(rows()).toHaveLength(4)
+      expect(alert()).toBeNull()
+    })
+
+    it('keeps its rows and cursor when reading again fails on the way, and offers again', async () => {
+      api.uniworkListOtherWorkspaces!.mockResolvedValue(pageOf(FOUR, { nextCursor: 'c2' }))
+      await mount('other-workspaces')
+      api.uniworkListOtherWorkspaces!.mockImplementation(() => overHttp(500))
+      await reread()
+      expect(rows()).toHaveLength(4)
+      expect(alert()).not.toBeNull()
+      expect(retry()).toBeTruthy()
+
+      api.uniworkListOtherWorkspaces!.mockResolvedValue(pageOf([taskFile]))
+      await click(more())
+      expect(lastQuery()).toEqual({ workspaceId: 'ws-1', cursor: 'c2' })
+      expect(rows()).toHaveLength(5)
+    })
+
+    it('Thử lại over the kept rows reads the list again', async () => {
+      await mount('other-workspaces')
+      api.uniworkListOtherWorkspaces!.mockResolvedValue({ ok: false, error: 'network' })
+      await reread()
+      api.uniworkListOtherWorkspaces!.mockResolvedValue(pageOf([chatFile]))
+      await click(retry())
+      expect(rows()).toHaveLength(1)
+      expect(alert()).toBeNull()
+    })
+
+    it('keeps nothing of another filter when its read fails', async () => {
+      await mount('other-workspaces')
+      api.uniworkListOtherWorkspaces!.mockResolvedValue({ ok: false, error: 'network' })
+      await click(host.querySelectorAll('[data-other-source] button')[1])
+      expect(rows()).toHaveLength(0)
+      expect(retry()).toBeTruthy()
+    })
+
+    it('takes no further page while the list is read again', async () => {
+      api.uniworkListOtherWorkspaces!.mockResolvedValue(pageOf(FOUR, { nextCursor: 'c2' }))
+      await mount('other-workspaces')
+      api.uniworkListOtherWorkspaces!.mockImplementation(() => new Promise(() => {}))
+      await reread()
+      expect(more()).toBeNull()
+    })
+
+    it('a late answer changes nothing once Google Drive is open, also not its words', async () => {
+      Reflect.set(window, 'uniworkDrive', {
+        isAvailable: vi.fn(async () => true),
+        listConnections: vi.fn(async () =>
+          ok([
+            {
+              id: 'dc-1',
+              provider: 'google',
+              googleEmail: 'minh@company.vn',
+              status: 'active',
+              needsReconnect: false,
+              linkedFileCount: 0,
+              connectedAt: iso(1),
+              updatedAt: iso(1),
+            },
+          ]),
+        ),
+        listFiles: vi.fn(async () => ok({ files: [], totalCount: 0, nextCursor: null })),
+        getFile: vi.fn(),
+        getHistory: vi.fn(),
+        unlink: vi.fn(),
+        openOnGoogle: vi.fn(),
+      })
+      try {
+        let late: (value: unknown) => void = () => {}
+        api.uniworkListOtherWorkspaces!.mockImplementation((query: { q?: string }) =>
+          query.q
+            ? new Promise((resolve) => (late = resolve))
+            : Promise.resolve(pageOf(FOUR, { searchable: true })),
+        )
+        await mount('other-workspaces')
+        await type('biên')
+        await pause()
+        await click(sidebarSlot.querySelector('[data-nav="google-drive"]'))
+        await type('hợp đồng')
+        await act(async () => {
+          late(pageOf(FOUR))
+        })
+        await flush()
+        expect(box().value).toBe('hợp đồng')
+      } finally {
+        Reflect.deleteProperty(window, 'uniworkDrive')
+      }
+    })
+
+    it.each([
+      ['a type', async () => click(host.querySelector('.dh-chip[data-type="pdf"]')), null],
+      [
+        'words',
+        async () => {
+          await type('xyz')
+          await pause()
+        },
+        'xyz',
+      ],
+    ])('empty after %s: one button clears both and keeps the source', async (_n, narrow, q) => {
+      api.uniworkListOtherWorkspaces!.mockImplementation(
+        async (query: { q?: string; types?: string[] }) =>
+          pageOf(query.q || query.types ? [] : FOUR, { searchable: true }),
+      )
+      await mount('other-workspaces')
+      await click(host.querySelectorAll('[data-other-source] button')[2])
+      await narrow()
+      if (q) await click(host.querySelector('.dh-chip[data-type="pdf"]'))
+      const shown = text(host.querySelector('.dl-state'))
+      if (q) {
+        expect(shown).toContain('Không có kết quả cho “xyz”')
+        expect(shown).toContain('Không có tên nào khớp. Thử từ khác hoặc bỏ lọc.')
+      } else {
+        expect(shown).toContain('Không có tài liệu khớp bộ lọc')
+        expect(shown).toContain('Không có tệp loại này. Bỏ lọc để xem tất cả.')
+      }
+      const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>('.dl-state button'))
+      expect(buttons.map(text)).toEqual(['Bỏ bộ lọc'])
+      await click(buttons[0])
+      await pause()
+      expect(box().value).toBe('')
+      expect(lastQuery()).toEqual({ workspaceId: 'ws-1', source: 'meeting' })
+      expect(rows()).toHaveLength(4)
+    })
+
+    it('offers Tải xuống for a document file, not for a page', async () => {
+      const page: UniworkOtherItem = {
+        ...meetingDoc,
+        kind: 'document',
+        document: doc({ id: 'o-page', title: 'Ghi chú', kind: 'page', format: undefined }),
+        facts: meetingDoc.facts,
+      }
+      api.uniworkListOtherWorkspaces!.mockResolvedValue(pageOf([meetingDoc, page]))
+      const bridge = fakeZipBridge()
+      Object.assign(api, { zipDownload: bridge })
+      await mount('other-workspaces')
+      expect(await menuOf('o-page')).not.toContain('Tải xuống')
+      await click(document.body)
+      expect(await menuOf('o-meet')).toContain('Tải xuống')
+      await click(
+        Array.from(document.querySelectorAll('.uw-row-menu-list [role="menuitem"]')).find(
+          (item) => text(item) === 'Tải xuống',
+        ),
+      )
+      expect(bridge.files.map((file) => [file.workspaceId, file.documentId])).toEqual([
+        ['ws-2', 'o-meet'],
+      ])
+      resetZipDownloadStore()
     })
 
     it('says nothing came yet, and for one source says that', async () => {

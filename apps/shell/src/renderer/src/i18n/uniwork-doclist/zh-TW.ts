@@ -181,5 +181,9 @@ export const zhTW = {
   dlColSent: '傳送日期',
   dlOtherEmpty: '目前沒有來自其他工作區的內容',
   dlOtherEmptySource: '此來源目前沒有內容',
+  dlOtherNoMatch: '沒有符合篩選條件的文件',
+  dlOtherNoMatchTypes: '沒有此類型的檔案。清除篩選即可查看全部。',
+  dlOtherNoMatchWords: '沒有符合的名稱。請改用其他字詞或清除篩選。',
+  dlOtherClearFilters: '清除篩選',
   dlOtherEmptyHint: '其他人從其他工作區傳送或分享給你的文件和檔案會顯示在這裡。',
 } satisfies Record<keyof typeof zh, string>

@@ -491,6 +491,10 @@ type PageState = {
   seq: number
   error?: UniworkDocErrorCode
   moreError?: UniworkDocErrorCode
+  /** UNI-3045: the answer on screen while the same list is read again */
+  kept?: PageState
+  /** UNI-3045: that read failed on the way and the kept rows stand */
+  rereadError?: UniworkDocErrorCode
   /** UNI-3045: "Từ workspace khác": every row, documents and files, in the server's order */
   other?: DocumentsHomeOtherEntry[]
   /** UNI-3045: the source, types and words `other` was read for */
@@ -1006,17 +1010,21 @@ export function DocumentsHome({
     [docSort?.column, docSort?.dir, trashDefault, ownOrder],
   )
 
-  const noteOtherSearchable = (searchable: boolean | undefined) => {
-    setOtherSearch((prev) =>
-      prev.ws === workspaceId && !prev.on ? prev : { ws: workspaceId, on: Boolean(searchable) },
-    )
-    // the box goes, and its words with it
-    if (!searchable) setSearchDraft('')
-  }
+  const noteOtherSearchable = useCallback(
+    (searchable: boolean | undefined) => {
+      setOtherSearch((prev) =>
+        prev.ws === workspaceId && !prev.on ? prev : { ws: workspaceId, on: Boolean(searchable) },
+      )
+      // the box goes, and its words with it
+      if (!searchable) setSearchDraft('')
+    },
+    [workspaceId],
+  )
 
   useEffect(() => {
-    if (subView === 'google-drive') return
+    // leaving for Google Drive ends the read under way too: its answer is for another screen
     const seq = ++listSeqRef.current
+    if (subView === 'google-drive') return
     countRequestRef.current = {
       seq,
       of: `${workspaceId} ${subView}`,
@@ -1031,7 +1039,25 @@ export function DocumentsHome({
       loadingMore: false,
       loadedPages: 0,
       seq,
+      kept: prev.status === 'ready' ? prev : prev.kept,
     }))
+    /** a failed read is an error, but Từ workspace khác read again keeps its rows if the way failed */
+    const failed = (error: UniworkDocErrorCode) =>
+      setPage((prev) =>
+        otherPick !== undefined &&
+        prev.kept?.otherPick === otherPick &&
+        errorActionOf(error) === 'retry'
+          ? { ...prev.kept, seq, loadingMore: false, moreError: undefined, rereadError: error }
+          : {
+              status: 'error',
+              items: [],
+              nextCursor: null,
+              loadingMore: false,
+              loadedPages: 0,
+              seq,
+              error,
+            },
+      )
 
     if (serverQuery.length > 0) {
       void searchDocuments({
@@ -1124,7 +1150,10 @@ export function DocumentsHome({
             other: result.value.other,
             otherPick,
           })
-          if (subView === 'other-workspaces') noteOtherSearchable(result.value.searchable)
+          // a 404 or 501 says nothing about the search
+          if (subView === 'other-workspaces' && !result.value.gone) {
+            noteOtherSearchable(result.value.searchable)
+          }
           if (subView !== 'shared-with-me') {
             mergeKnownAuthors(items)
           }
@@ -1153,30 +1182,15 @@ export function DocumentsHome({
             }
             return
           }
-          setPage({
-            status: 'error',
-            items: [],
-            nextCursor: null,
-            loadingMore: false,
-            loadedPages: 0,
-            seq,
-            error: result.error,
-          })
+          failed(result.error)
         }
       })
       .catch(() => {
         if (listSeqRef.current !== seq) return
-        setPage({
-          status: 'error',
-          items: [],
-          nextCursor: null,
-          loadingMore: false,
-          loadedPages: 0,
-          seq,
-          error: 'network',
-        })
+        failed('network')
       })
   }, [
+    noteOtherSearchable,
     workspaceId,
     subView,
     folderId,
@@ -1426,7 +1440,19 @@ export function DocumentsHome({
     })
       .then(({ result }) => {
         if (listSeqRef.current !== seq) return
-        if (result.ok) {
+        if (result.ok && result.value.gone) {
+          // nothing is there any more: the rows of the earlier pages go too
+          setPage({
+            status: 'ready',
+            items: [],
+            other: [],
+            otherPick,
+            nextCursor: null,
+            loadingMore: false,
+            loadedPages: 1,
+            seq,
+          })
+        } else if (result.ok) {
           const nextItems = result.value.items
           if (subView === 'other-workspaces') noteOtherSearchable(result.value.searchable)
           setPage((prev) => ({
@@ -2136,6 +2162,7 @@ export function DocumentsHome({
   const starToggle = !shelfView && subView !== 'trash' && canFavoriteDocuments() ? true : undefined
   // the trash list proper (a search inside it lists live hits on the plain table)
   const trashView = subView === 'trash' && query.length === 0
+  const otherTypesPicked = (wireFilters.types?.length ?? 0) > 0
   // UNI-3045: another source, type or words: the rows on screen are not its answer
   const otherSearching = otherView && page.status === 'loading' && page.otherPick !== otherPick
   const pageShown = elsewhereView
@@ -2242,18 +2269,20 @@ export function DocumentsHome({
   // as the web: a row takes a checkbox when the bulk bar has an action for it
   const selectableFor = (doc: DocumentsHomeDoc): boolean =>
     bulkActionsFor(screen, [doc], shareAvailable, zipAvailable, canPurgeDocuments()).length > 0
+  const downloadRows = (docs: readonly DocumentsHomeDoc[]) =>
+    runZipDownload({
+      bridge: zipDownloadBridge(),
+      // one file is read by its id in its own workspace (as the web); a zip job is one workspace's
+      workspaceId: (docs.length === 1 && docs[0]!.workspaceId) || workspaceId,
+      screen,
+      docs,
+    })
   const onBulkAction = (action: BulkActionId) => {
     if (action === 'trash') setBulkTrashConfirm(true)
     else if (action === 'move') bulkMove.open(selectedDocs)
     else if (action === 'purge') setBulkPurgeConfirm(true)
     else if (action === 'download') {
-      void runZipDownload({
-        bridge: zipDownloadBridge(),
-        // one file is read by its id in its own workspace (as the web); a zip job is one workspace's
-        workspaceId: (selectedDocs.length === 1 && selectedDocs[0]!.workspaceId) || workspaceId,
-        screen,
-        docs: selectedDocs,
-      }).then((done) => {
+      void downloadRows(selectedDocs).then((done) => {
         if (done === true) setSelected(new Set())
         // a run cancelled part way: what was not saved stays selected
         else if (done) setSelected((prev) => new Set([...prev].filter((id) => !done.includes(id))))
@@ -2773,6 +2802,8 @@ export function DocumentsHome({
             workspaceId: doc.workspaceId ?? workspaceId,
             name: doc.title,
           }),
+        // as the web: a file of Từ workspace khác is downloaded from its row
+        ...(otherView && zipAvailable ? { download: () => void downloadRows([doc]) } : {}),
         // no entry when this shell has no Share bridge (a stale preload)
         ...(shareAvailable ? { share: () => openRowShare(doc) } : {}),
         ...(shareAvailable && doc.kind === 'folder'
@@ -3984,7 +4015,10 @@ export function DocumentsHome({
                 // Thử lại where asking again can help: a missing route (the server may be updated) and
                 // the transient codes; never a sign-in problem
                 action={
-                  unavailableKeys || errorActionOf(listError) === 'retry'
+                  unavailableKeys ||
+                  errorActionOf(listError) === 'retry' ||
+                  // a right may be given back: this list is asked again
+                  (otherView && isRefusedRead(listError))
                     ? { label: t('acctRetry'), onClick: () => setListTick((n) => n + 1) }
                     : undefined
                 }
@@ -4132,6 +4166,30 @@ export function DocumentsHome({
                               : t('uhShelvedEmptyDesc')}
                           </p>
                         </div>
+                      ) : otherView && (query.length > 0 || otherTypesPicked) ? (
+                        // as the web: one button clears the words and the types, the source stays
+                        page.nextCursor !== null ? null : (
+                          <ListState
+                            kind="empty"
+                            glyph="search"
+                            returnFocus={focusSearch}
+                            title={
+                              query.length > 0
+                                ? t('dlSearchNoResults', { query })
+                                : t('dlOtherNoMatch')
+                            }
+                            hint={t(
+                              query.length > 0 ? 'dlOtherNoMatchWords' : 'dlOtherNoMatchTypes',
+                            )}
+                            action={{
+                              label: t('dlOtherClearFilters'),
+                              onClick: () => {
+                                setSearchDraft('')
+                                resetFilters()
+                              },
+                            }}
+                          />
+                        )
                       ) : // V-STATES F-09: a search with no hit is the shared empty state with Xóa tìm kiếm
                       query.length > 0 ? (
                         autoLoadingSearchPages || page.nextCursor !== null ? null : (
@@ -4322,7 +4380,10 @@ export function DocumentsHome({
                 )}
 
                 {/* outside the list: folder cards can hide the list while later pages hold documents */}
-                {(page.moreError || page.nextCursor || (sourcesWanted && sources.nextCursor)) && (
+                {(page.moreError ||
+                  page.rereadError ||
+                  page.nextCursor ||
+                  (sourcesWanted && sources.nextCursor)) && (
                   <div
                     className="dh-pager"
                     onKeyDown={clearOnEscape(selected.size, () => setSelected(new Set()))}
@@ -4331,6 +4392,21 @@ export function DocumentsHome({
                       <p className="uw-pick-more-error" role="alert">
                         {t(UNIWORK_ERROR_KEYS[page.moreError])}
                       </p>
+                    )}
+
+                    {page.rereadError && (
+                      <div className="dh-reread">
+                        <p className="uw-pick-more-error" role="alert">
+                          {t(UNIWORK_ERROR_KEYS[page.rereadError])}
+                        </p>
+                        <button
+                          type="button"
+                          className="btn btn-secondary uw-pick-more"
+                          onClick={() => setListTick((n) => n + 1)}
+                        >
+                          {t('acctRetry')}
+                        </button>
+                      </div>
                     )}
 
                     {(page.nextCursor || (sourcesCanPage && sources.nextCursor)) && (

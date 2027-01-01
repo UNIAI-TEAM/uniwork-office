@@ -31,7 +31,7 @@ function setup(body: unknown = { items: [] }, status = 200) {
 const source = { kind: 'chat', id: 'room-1', title: 'khoi-kho' }
 const fileRow = {
   kind: 'file',
-  source_file_id: 'att-1',
+  source_file_id: 'chat:att-1',
   name: 'bang-cong.xlsx',
   mime_type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   extension: 'xlsx',
@@ -90,19 +90,42 @@ describe('the request', () => {
     expect(seen).toEqual([`${ROUTE}?limit=50`])
   })
 
-  it('a server without the route has nothing from elsewhere, as the web reads it', async () => {
+  // the route is read by its HTTP status, whatever the body says
+  it.each([404, 501])('%i leaves nothing to list, as the web reads it', async (status) => {
     // an older server answers its bare 404, with no UniWork envelope
-    const { api } = setup('404 page not found', 404)
-    expect(await api.listOtherWorkspaces({ workspaceId: 'ws_1' })).toEqual({
-      items: [],
-      nextCursor: null,
-      searchable: false,
+    for (const body of ['404 page not found', { error: { code: 'not_found' } }]) {
+      const { api } = setup(body, status)
+      for (const cursor of [undefined, 'c2']) {
+        expect(await api.listOtherWorkspaces({ workspaceId: 'ws_1', cursor })).toEqual({
+          items: [],
+          nextCursor: null,
+          searchable: false,
+          gone: true,
+        })
+      }
+    }
+  })
+
+  it.each([
+    [403, { error: { code: 'forbidden' } }, 'forbidden'],
+    [403, {}, 'forbidden'],
+    [403, { error: { code: 'member_deactivated' } }, 'member_deactivated'],
+    [403, { error: { code: 'organization_suspended' } }, 'organization_suspended'],
+    [410, {}, 'forbidden'],
+    [410, { error: { code: 'workspace_deletion_scheduled' } }, 'forbidden'],
+  ])('%i %o is a refusal', async (status, body, code) => {
+    const { api } = setup(body, status)
+    await expect(api.listOtherWorkspaces({ workspaceId: 'ws_1' })).rejects.toMatchObject({
+      code,
+      status,
     })
   })
 
   it('another failure stays a failure', async () => {
     const { api } = setup({}, 502)
-    await expect(api.listOtherWorkspaces({ workspaceId: 'ws_1' })).rejects.toThrow()
+    await expect(api.listOtherWorkspaces({ workspaceId: 'ws_1' })).rejects.toMatchObject({
+      code: 'server_error',
+    })
   })
 })
 
@@ -135,7 +158,7 @@ describe('the answer', () => {
   })
 
   it('reads a file of a chat or a task as a source row', () => {
-    const task = { ...fileRow, source_file_id: 'att-2', can_save: undefined }
+    const task = { ...fileRow, source_file_id: 'task:att-2', can_save: undefined }
     const page = parseOtherWorkspaces(
       { items: [fileRow, { ...task, source: { kind: 'task', id: 't-1', title: 'KHO-1' } }] },
       'ws_1',
@@ -150,7 +173,7 @@ describe('the answer', () => {
         level: 'view',
       },
       file: {
-        id: 'att-1',
+        id: 'chat:att-1',
         source: 'chat',
         parent: { kind: 'chat_channel', id: 'room-1', title: 'khoi-kho' },
         name: 'bang-cong.xlsx',
@@ -176,6 +199,9 @@ describe('the answer', () => {
           { ...fileRow, source: { kind: 'email', id: 'm-1', title: 'x' } },
           { ...fileRow, source: { kind: 'meeting', id: 'm-1', title: 'x' } },
           { ...fileRow, source_file_id: '' },
+          // an id the download route does not take, and one of the other source
+          { ...fileRow, source_file_id: 'att-1' },
+          { ...fileRow, source_file_id: 'task:att-1' },
           { ...documentRow, document: undefined },
           { ...fileRow, kind: 'link' },
           { ...documentRow, document: { ...documentRow.document, kind: 'canvas' } },

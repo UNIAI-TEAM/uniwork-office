@@ -185,6 +185,10 @@ export const ja = {
   dlColSent: '送信日',
   dlOtherEmpty: '他のワークスペースからのものはまだありません',
   dlOtherEmptySource: 'このソースからのものはまだありません',
+  dlOtherNoMatch: 'フィルターに一致するドキュメントはありません',
+  dlOtherNoMatchTypes: 'この種類のファイルはありません。フィルターを解除するとすべて表示されます。',
+  dlOtherNoMatchWords: '一致する名前がありません。別の言葉で試すか、フィルターを解除してください。',
+  dlOtherClearFilters: 'フィルターを解除',
   dlOtherEmptyHint:
     '他のワークスペースから送信・共有されたドキュメントやファイルがここに表示されます。',
 } satisfies Record<keyof typeof zh, string>

@@ -185,6 +185,10 @@ export const ru = {
   dlColSent: 'Отправлено',
   dlOtherEmpty: 'Из других рабочих пространств пока ничего нет',
   dlOtherEmptySource: 'Из этого источника пока ничего нет',
+  dlOtherNoMatch: 'Нет документов, подходящих под фильтры',
+  dlOtherNoMatchTypes: 'Файлов этого типа нет. Сбросьте фильтр, чтобы увидеть всё.',
+  dlOtherNoMatchWords: 'Нет подходящих названий. Попробуйте другие слова или сбросьте фильтры.',
+  dlOtherClearFilters: 'Сбросить фильтры',
   dlOtherEmptyHint:
     'Здесь появляются документы и файлы, которые другие отправляют вам или открывают для вас из других рабочих пространств.',
 } satisfies Record<keyof typeof zh, string>

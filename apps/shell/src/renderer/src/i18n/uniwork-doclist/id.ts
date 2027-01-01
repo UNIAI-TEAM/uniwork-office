@@ -183,6 +183,10 @@ export const id = {
   dlColSent: 'Tanggal kirim',
   dlOtherEmpty: 'Belum ada apa pun dari ruang kerja lain',
   dlOtherEmptySource: 'Belum ada apa pun dari sumber ini',
+  dlOtherNoMatch: 'Tidak ada dokumen yang cocok dengan filter',
+  dlOtherNoMatchTypes: 'Tidak ada file jenis ini. Hapus filter untuk melihat semuanya.',
+  dlOtherNoMatchWords: 'Tidak ada nama yang cocok. Coba kata lain atau hapus filter.',
+  dlOtherClearFilters: 'Hapus filter',
   dlOtherEmptyHint:
     'Dokumen dan file yang dikirim atau dibagikan orang lain kepada Anda dari ruang kerja lain muncul di sini.',
 } satisfies Record<keyof typeof zh, string>

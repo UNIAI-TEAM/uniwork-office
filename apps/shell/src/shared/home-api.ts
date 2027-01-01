@@ -594,6 +594,8 @@ export interface UniworkOtherPage {
   nextCursor: string | null
   /** the server takes `q`; only a literal true on the wire says so */
   searchable: boolean
+  /** the server answered 404 or 501: no row stands, also not one of an earlier page */
+  gone?: boolean
 }
 
 /** UNI-1961: download one source file to a path the person picks */

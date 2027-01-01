@@ -183,6 +183,10 @@ export const ko = {
   dlColSent: '보낸 날짜',
   dlOtherEmpty: '다른 워크스페이스에서 온 항목이 아직 없습니다',
   dlOtherEmptySource: '이 출처에서 온 항목이 아직 없습니다',
+  dlOtherNoMatch: '필터와 일치하는 문서가 없습니다',
+  dlOtherNoMatchTypes: '이 유형의 파일이 없습니다. 필터를 지우면 모두 볼 수 있습니다.',
+  dlOtherNoMatchWords: '일치하는 이름이 없습니다. 다른 단어로 검색하거나 필터를 지워 보세요.',
+  dlOtherClearFilters: '필터 지우기',
   dlOtherEmptyHint:
     '다른 사람이 다른 워크스페이스에서 보내거나 공유한 문서와 파일이 여기에 표시됩니다.',
 } satisfies Record<keyof typeof zh, string>

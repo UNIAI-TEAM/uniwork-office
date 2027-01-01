@@ -664,7 +664,9 @@ function otherItem(row: Record<string, unknown>, workspaceId: string): UniworkOt
   }
   // a file is served by the source routes of a chat or a task only
   const fileId = text(row.source_file_id, 128)
-  if (row.kind !== 'file' || !fileId || (source !== 'chat' && source !== 'task')) return null
+  // an id the download route does not take would show a row that only fails
+  if (row.kind !== 'file' || (source !== 'chat' && source !== 'task')) return null
+  if (!new RegExp(`^${source}:[A-Za-z0-9_-]{1,64}$`).test(fileId)) return null
   const file = sourceFile({
     id: fileId,
     source,

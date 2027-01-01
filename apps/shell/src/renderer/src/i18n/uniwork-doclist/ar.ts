@@ -184,6 +184,10 @@ export const ar = {
   dlColSent: 'تاريخ الإرسال',
   dlOtherEmpty: 'لا شيء من مساحات العمل الأخرى بعد',
   dlOtherEmptySource: 'لا شيء من هذا المصدر بعد',
+  dlOtherNoMatch: 'لا توجد مستندات مطابقة لعوامل التصفية',
+  dlOtherNoMatchTypes: 'لا توجد ملفات من هذا النوع. امسح عامل التصفية لرؤية كل شيء.',
+  dlOtherNoMatchWords: 'لا يوجد اسم مطابق. جرّب كلمات أخرى أو امسح عوامل التصفية.',
+  dlOtherClearFilters: 'مسح عوامل التصفية',
   dlOtherEmptyHint:
     'تظهر هنا المستندات والملفات التي يرسلها الآخرون إليك أو يشاركونها معك من مساحات عمل أخرى.',
 } satisfies Record<keyof typeof zh, string>

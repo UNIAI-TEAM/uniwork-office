@@ -7275,9 +7275,11 @@ export class UniworkDocsService {
       if (!q || typeof q.workspaceId !== 'string' || !q.workspaceId) {
         throw new UniworkDocError('not_found')
       }
-      const session = this.captureActionSessionOrNull()
+      const session = this.captureActionSession()
       const types = normalizeTypePicks(q.types)
       const signal = typeof q.q === 'string' && q.q ? this.nextOtherSearch() : undefined
+      // the list without words ends the search too; the strip, which asks for its few, does not
+      if (!signal && q.limit === undefined) this.otherSearch?.abort()
       const query: UniworkOtherQuery = {
         workspaceId: q.workspaceId,
         ...(typeof q.source === 'string' ? { source: q.source } : {}),
@@ -7287,6 +7289,8 @@ export class UniworkDocsService {
         ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
       }
       const page = await this.api().listOtherWorkspaces(query, signal)
+      // the rows are the person's who asked
+      if (!this.sessionLive(session)) throw new UniworkDocError('not_signed_in')
       const documents = page.items.flatMap((item) =>
         item.kind === 'document' ? [item.document] : [],
       )

@@ -180,5 +180,9 @@ export const zh = {
   dlColSent: '发送日期',
   dlOtherEmpty: '还没有来自其他工作区的内容',
   dlOtherEmptySource: '此来源还没有内容',
+  dlOtherNoMatch: '没有符合筛选条件的文档',
+  dlOtherNoMatchTypes: '没有此类型的文件。清除筛选即可查看全部。',
+  dlOtherNoMatchWords: '没有匹配的名称。请换用其他词语或清除筛选。',
+  dlOtherClearFilters: '清除筛选',
   dlOtherEmptyHint: '其他人从其他工作区发送或分享给你的文档和文件会显示在这里。',
 }

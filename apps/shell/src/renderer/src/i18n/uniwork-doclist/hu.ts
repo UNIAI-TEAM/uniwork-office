@@ -185,6 +185,10 @@ export const hu = {
   dlColSent: 'Küldve',
   dlOtherEmpty: 'Még semmi nem érkezett más munkaterületekről',
   dlOtherEmptySource: 'Ebből a forrásból még semmi nem érkezett',
+  dlOtherNoMatch: 'Nincs a szűrőknek megfelelő dokumentum',
+  dlOtherNoMatchTypes: 'Nincs ilyen típusú fájl. A szűrő törlésével minden látható.',
+  dlOtherNoMatchWords: 'Nincs egyező név. Próbáljon más szavakat, vagy törölje a szűrőket.',
+  dlOtherClearFilters: 'Szűrők törlése',
   dlOtherEmptyHint:
     'Itt jelennek meg azok a dokumentumok és fájlok, amelyeket mások más munkaterületekről küldenek vagy osztanak meg Önnel.',
 } satisfies Record<keyof typeof zh, string>

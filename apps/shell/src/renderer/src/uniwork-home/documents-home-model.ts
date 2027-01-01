@@ -506,6 +506,8 @@ export interface DocumentsHomePageValue {
   nextCursor: string | null
   other?: DocumentsHomeOtherEntry[]
   searchable?: boolean
+  /** no row stands, also not one of an earlier page */
+  gone?: boolean
 }
 
 function otherPageValue(page: UniworkOtherPage, workspaceId: string): DocumentsHomePageValue {
@@ -523,6 +525,7 @@ function otherPageValue(page: UniworkOtherPage, workspaceId: string): DocumentsH
         : { kind: 'file', id: `source:${item.file.id}`, facts: item.facts, source: item.file },
     ),
     searchable: page.searchable,
+    ...(page.gone ? { gone: true } : {}),
   }
 }
 

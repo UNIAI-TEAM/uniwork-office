@@ -182,5 +182,9 @@ export const he = {
   dlColSent: 'תאריך שליחה',
   dlOtherEmpty: 'עדיין אין כלום ממרחבי עבודה אחרים',
   dlOtherEmptySource: 'עדיין אין כלום מהמקור הזה',
+  dlOtherNoMatch: 'אין מסמכים שתואמים למסננים',
+  dlOtherNoMatchTypes: 'אין קבצים מהסוג הזה. יש לנקות את המסנן כדי לראות הכול.',
+  dlOtherNoMatchWords: 'אין שם תואם. אפשר לנסות מילים אחרות או לנקות את המסננים.',
+  dlOtherClearFilters: 'ניקוי המסננים',
   dlOtherEmptyHint: 'מסמכים וקבצים שאחרים שולחים או משתפים איתך ממרחבי עבודה אחרים מופיעים כאן.',
 } satisfies Record<keyof typeof zh, string>

@@ -183,6 +183,10 @@ export const vi = {
   dlColSent: 'Ngày gửi',
   dlOtherEmpty: 'Chưa có gì từ workspace khác',
   dlOtherEmptySource: 'Chưa có gì từ nguồn này',
+  dlOtherNoMatch: 'Không có tài liệu khớp bộ lọc',
+  dlOtherNoMatchTypes: 'Không có tệp loại này. Bỏ lọc để xem tất cả.',
+  dlOtherNoMatchWords: 'Không có tên nào khớp. Thử từ khác hoặc bỏ lọc.',
+  dlOtherClearFilters: 'Bỏ bộ lọc',
   dlOtherEmptyHint:
     'Tài liệu và tệp người khác gửi hoặc chia sẻ cho bạn từ workspace khác sẽ hiện ở đây.',
 } satisfies Record<keyof typeof zh, string>

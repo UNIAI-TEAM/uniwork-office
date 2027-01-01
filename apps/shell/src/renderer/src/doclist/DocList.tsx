@@ -357,9 +357,12 @@ export function DocList({
             rangeFrom.current = null
           })}
         >
-          <div className="dh-doc-head" role="row" style={{ gridTemplateColumns: track }}>
-            {columns.map(headerFor)}
-          </div>
+          {/* as the web: too narrow for the column Từ, this list has no header row */}
+          {(screen !== 'other-workspaces' || columns.includes('from')) && (
+            <div className="dh-doc-head" role="row" style={{ gridTemplateColumns: track }}>
+              {columns.map(headerFor)}
+            </div>
+          )}
           {runs
             ? runs.flatMap((run, index) => {
                 const open = run.id === null || !collapsed.has(run.id)

@@ -189,6 +189,10 @@ export const fr = {
   dlColSent: 'Envoyé le',
   dlOtherEmpty: "Rien d'autres espaces de travail pour le moment",
   dlOtherEmptySource: 'Rien de cette source pour le moment',
+  dlOtherNoMatch: 'Aucun document ne correspond aux filtres',
+  dlOtherNoMatchTypes: 'Aucun fichier de ce type. Effacez le filtre pour tout voir.',
+  dlOtherNoMatchWords: "Aucun nom ne correspond. Essayez d'autres mots ou effacez les filtres.",
+  dlOtherClearFilters: 'Effacer les filtres',
   dlOtherEmptyHint:
     "Les documents et fichiers que d'autres vous envoient ou partagent depuis d'autres espaces de travail apparaissent ici.",
 } satisfies Record<keyof typeof zh, string>

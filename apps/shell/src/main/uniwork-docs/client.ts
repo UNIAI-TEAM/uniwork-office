@@ -1217,9 +1217,17 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         })
         return parseOtherWorkspaces(raw, input.workspaceId)
       } catch (error) {
+        // this route is read by its HTTP status, whatever the body says
+        const status = error instanceof UniworkDocError ? error.status : undefined
         // a server without the route: nothing came from elsewhere, not a fault (web)
-        if (error instanceof UniworkDocError && error.status === 404) {
-          return { items: [], nextCursor: null, searchable: false }
+        if (status === 404 || status === 501) {
+          return { items: [], nextCursor: null, searchable: false, gone: true }
+        }
+        if (status === 403 || status === 410) {
+          const code = (error as UniworkDocError).code
+          // the two refusals of the whole account keep their own words
+          if (code === 'member_deactivated' || code === 'organization_suspended') throw error
+          throw new UniworkDocError('forbidden', { status })
         }
         throw error
       }

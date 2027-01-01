@@ -185,6 +185,10 @@ export const cs = {
   dlColSent: 'Odesláno',
   dlOtherEmpty: 'Z jiných pracovních prostorů zatím nic není',
   dlOtherEmptySource: 'Z tohoto zdroje zatím nic není',
+  dlOtherNoMatch: 'Filtrům neodpovídají žádné dokumenty',
+  dlOtherNoMatchTypes: 'Žádné soubory tohoto typu. Zrušte filtr a zobrazí se vše.',
+  dlOtherNoMatchWords: 'Žádný název neodpovídá. Zkuste jiná slova nebo zrušte filtry.',
+  dlOtherClearFilters: 'Zrušit filtry',
   dlOtherEmptyHint:
     'Zde se zobrazují dokumenty a soubory, které vám ostatní pošlou nebo nasdílejí z jiných pracovních prostorů.',
 } satisfies Record<keyof typeof zh, string>

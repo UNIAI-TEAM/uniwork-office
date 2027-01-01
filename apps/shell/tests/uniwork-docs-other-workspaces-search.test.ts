@@ -49,14 +49,14 @@ vi.mock('../src/main/uniwork-auth', () => ({
     clientId: 'uniwork-office',
     channel: 'stable',
   }),
-  uniworkSessionIdentity: () => ({
-    accountId: 'acc_1',
-    deviceSessionId: 'dev_1',
-    deploymentId: 'default',
-  }),
+  uniworkSessionIdentity: () => identity,
 }))
 
+/** who is signed in when main looks */
+let identity: { accountId: string; deviceSessionId: string; deploymentId: string } | null
+
 beforeEach(() => {
+  identity = { accountId: 'acc_1', deviceSessionId: 'dev_1', deploymentId: 'default' }
   dir = mkdtempSync(join(tmpdir(), 'uw-docs-doclist-ipc-'))
 })
 afterEach(() => {
@@ -153,5 +153,40 @@ describe('the search of Từ workspace khác', () => {
     calls[2]!.answer()
     expect(await strip).toMatchObject({ ok: true })
     expect(await second).toMatchObject({ ok: true })
+  })
+
+  it('emptied words end the search in flight; a read of the strip does not', async () => {
+    const calls = slowServer()
+    const invoke = await setup()
+    const ask = (query: Record<string, unknown>) =>
+      invoke(UNIWORK_DOC_CHANNELS.listOtherWorkspaces, { workspaceId: 'ws_1', ...query })
+
+    const searched = ask({ q: 'một' })
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    const strip = ask({ limit: 4 })
+    await vi.waitFor(() => expect(calls).toHaveLength(2))
+    expect(calls[0]!.signal.aborted).toBe(false)
+    const emptied = ask({})
+    await vi.waitFor(() => expect(calls).toHaveLength(3))
+
+    expect(calls.map((call) => call.signal.aborted)).toEqual([true, false, false])
+    expect(await searched).toMatchObject({ ok: false })
+    calls[1]!.answer()
+    calls[2]!.answer()
+    expect(await strip).toMatchObject({ ok: true })
+    expect(await emptied).toMatchObject({ ok: true })
+  })
+
+  it.each([
+    ['signed out', null],
+    ['another account', { accountId: 'acc_2', deviceSessionId: 'dev_2', deploymentId: 'default' }],
+  ])('an answer that arrives after %s is not handed on', async (_name, next) => {
+    const calls = slowServer()
+    const invoke = await setup()
+    const asked = invoke(UNIWORK_DOC_CHANNELS.listOtherWorkspaces, { workspaceId: 'ws_1' })
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    identity = next
+    calls[0]!.answer()
+    expect(await asked).toEqual({ ok: false, error: 'not_signed_in' })
   })
 })

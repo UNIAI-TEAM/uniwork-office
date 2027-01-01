@@ -71,9 +71,25 @@
   font-size: 12px;
 }
 
+/* the web's small face: beside it a whole name fits the column */
+.dh-cell-person[data-col='sender'] > .dh-avatar {
+  width: 16px;
+  height: 16px;
+  font-size: 8px;
+}
+
 .dh-cell-person[data-col='sender'] > .dh-person-name {
   color: inherit;
   font-size: inherit;
+}
+
+/* a re-read that failed, over rows that stay */
+.dh-reread {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 
 /* the source segment: in a window too narrow for its five words it scrolls, with no bar */

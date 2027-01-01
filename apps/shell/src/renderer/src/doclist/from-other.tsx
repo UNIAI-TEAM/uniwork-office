@@ -45,6 +45,8 @@ const REFUSED: readonly UniworkDocErrorCode[] = [
   'not_found',
   'deleted',
   'permission_revoked',
+  'member_deactivated',
+  'organization_suspended',
 ]
 
 /** the server said no: no right, no such place, no route. A network fault says nothing about rights. */
@@ -97,7 +99,7 @@ export function OtherCellContent({ col, facts }: { col: ColumnId; facts: Uniwork
       return <OtherSourceName facts={facts} />
     case 'sender': {
       const name = facts.sentBy?.name.trim()
-      return name ? <Person name={name} userId={facts.sentBy?.id} /> : <Empty />
+      return name ? <Person name={name} userId={facts.sentBy?.id} oneLetter /> : <Empty />
     }
     case 'level': {
       const key = LEVEL_LABEL_KEY[facts.level]
