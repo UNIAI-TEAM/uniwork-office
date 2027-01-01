@@ -51,6 +51,7 @@ export const nl = {
   ribbonImageLoadFail: 'Kan de afbeelding niet laden',
   ribbonImageProcessFail: 'Verwerken van de afbeelding is mislukt',
   ribbonCutoutTolerance: 'Tolerantie',
+  ribbonCutoutAlmostAll: 'Bijna de hele afbeelding wordt verwijderd; verlaag de tolerantie.',
   ribbonCutoutHint:
     'Achtergrondkleuren worden bemonsterd langs de randen van de afbeelding; een hogere tolerantie verwijdert meer vergelijkbare kleuren. Ongeveer {pct}% van de pixels verwijderd in deze voorbeeldweergave.',
   ribbonOk: 'OK',

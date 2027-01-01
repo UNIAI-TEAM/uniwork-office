@@ -178,6 +178,7 @@ export const pt = {
   imageRemoveBg: 'Remover Plano de Fundo',
   imageResetSize: 'Redefinir Tamanho',
   imageCutoutTolerance: 'Tolerância',
+  imageCutoutAlmostAll: 'Quase toda a imagem seria removida; reduza a tolerância.',
   imageCutoutHint:
     'As cores de fundo são amostradas das bordas da imagem; quanto maior a tolerância, mais cores semelhantes são removidas. Cerca de {pct}% dos pixels removidos nesta prévia.',
   imageCropHint:

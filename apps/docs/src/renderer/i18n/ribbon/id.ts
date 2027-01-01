@@ -50,6 +50,7 @@ export const id = {
   ribbonImageLoadFail: 'Gagal memuat gambar',
   ribbonImageProcessFail: 'Gagal memproses gambar',
   ribbonCutoutTolerance: 'Toleransi',
+  ribbonCutoutAlmostAll: 'Hampir seluruh gambar akan dihapus; turunkan toleransi.',
   ribbonCutoutHint:
     'Warna latar belakang diambil otomatis dari tepi gambar; makin besar toleransinya, makin banyak warna serupa yang dihapus. Sekitar {pct}% piksel telah dihapus pada pratinjau ini.',
   ribbonOk: 'OK',

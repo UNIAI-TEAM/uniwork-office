@@ -175,6 +175,7 @@ export const ms = {
   imageRemoveBg: 'Alih Keluar Latar Belakang',
   imageResetSize: 'Set Semula Saiz',
   imageCutoutTolerance: 'Toleransi',
+  imageCutoutAlmostAll: 'Hampir keseluruhan imej akan dialih keluar; kurangkan toleransi.',
   imageCutoutHint:
     'Warna latar belakang disampel daripada tepi imej; toleransi yang lebih tinggi mengalih keluar lebih banyak warna yang serupa. Kira-kira {pct}% piksel dialih keluar dalam pratonton ini.',
   imageCropHint:

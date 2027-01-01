@@ -49,6 +49,7 @@ export const hu = {
   ribbonImageLoadFail: 'Nem sikerült betölteni a képet',
   ribbonImageProcessFail: 'Nem sikerült feldolgozni a képet',
   ribbonCutoutTolerance: 'Tűrés',
+  ribbonCutoutAlmostAll: 'Szinte a teljes kép eltűnne; csökkentse a tűrést.',
   ribbonCutoutHint:
     'A háttérszínek mintavételezése a kép szélein történik; a magasabb tűrés több hasonló színt távolít el. Ebben az előnézetben az eltávolított képpontok aránya kb. {pct}%.',
   ribbonOk: 'OK',

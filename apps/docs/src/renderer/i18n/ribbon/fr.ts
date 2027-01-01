@@ -50,6 +50,7 @@ export const fr = {
   ribbonImageLoadFail: "Échec du chargement de l'image",
   ribbonImageProcessFail: "Échec du traitement de l'image",
   ribbonCutoutTolerance: 'Tolérance',
+  ribbonCutoutAlmostAll: "Presque toute l'image serait supprimée ; réduisez la tolérance.",
   ribbonCutoutHint:
     "La couleur d'arrière-plan est échantillonnée automatiquement sur les bords de l'image ; plus la tolérance est élevée, plus les couleurs proches sont supprimées. Environ {pct} % des pixels ont été supprimés dans cet aperçu.",
   ribbonOk: 'OK',

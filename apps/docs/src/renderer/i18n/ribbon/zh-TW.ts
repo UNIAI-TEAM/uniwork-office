@@ -48,6 +48,7 @@ export const zhTW = {
   ribbonImageLoadFail: '圖片載入失敗',
   ribbonImageProcessFail: '圖片處理失敗',
   ribbonCutoutTolerance: '容許度',
+  ribbonCutoutAlmostAll: '幾乎整張圖片都會被移除，可以調低容許度。',
   ribbonCutoutHint:
     '自動從圖片邊緣取樣背景色；容許度越大，移除的相近色彩越多。目前預覽已移除約 {pct}% 像素。',
   ribbonOk: '確定',

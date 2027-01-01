@@ -50,6 +50,7 @@ export const ms = {
   ribbonImageLoadFail: 'Gagal memuatkan imej',
   ribbonImageProcessFail: 'Pemprosesan imej gagal',
   ribbonCutoutTolerance: 'Toleransi',
+  ribbonCutoutAlmostAll: 'Hampir keseluruhan imej akan dialih keluar; kurangkan toleransi.',
   ribbonCutoutHint:
     'Warna latar belakang disampel daripada tepi imej; toleransi yang lebih tinggi mengalih keluar lebih banyak warna yang serupa. Kira-kira {pct}% piksel dialih keluar dalam pratonton ini.',
   ribbonOk: 'OK',
