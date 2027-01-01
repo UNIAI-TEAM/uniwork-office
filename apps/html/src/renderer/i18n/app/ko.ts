@@ -176,6 +176,7 @@ export const ko = {
   imageRemoveBg: '배경 제거',
   imageResetSize: '크기 다시 설정',
   imageCutoutTolerance: '허용치',
+  imageCutoutAlmostAll: '이미지가 거의 모두 제거됩니다. 허용치를 낮춰 보세요.',
   imageCutoutHint:
     '이미지 가장자리에서 배경색을 자동으로 샘플링합니다. 허용치가 클수록 비슷한 색이 더 많이 제거됩니다. 현재 미리 보기에서 약 {pct}%의 픽셀이 제거되었습니다.',
   imageCropHint: '핸들을 끌거나 상자를 이동해 유지할 영역을 선택하세요. Enter로 적용, Esc로 취소',

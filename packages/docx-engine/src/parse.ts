@@ -12,10 +12,12 @@ import { isTiffMime, tiffToDataUrlAsync } from './tiff'
 import { ommlEndsWithBreak, ommlFragmentsOf, ommlToLatex, ommlToMathML } from './math'
 import { isMathTypeProgId, oleBytesToOmml } from './mtef'
 import { splitXmlChildren } from './generate'
+import { HF_BLOCK_NAMES, type HfPartPlaces } from './hf-source'
 import {
   dropStoryOwnedRecords,
   readPropChangeXml,
   readTrackedChangeRecords,
+  liveTextOfDeletedBlock,
   splitBlockShell,
 } from './revision-xml'
 import {
@@ -42,7 +44,12 @@ import { FONT_TABLE_PART_PATH, parseFontTable, readEmbeddedFonts } from './font-
 import { DEFAULT_THEME_COLORS, THEME_PART_PATH, readThemeColors, readThemeFonts } from './theme'
 import { PAGE_MARK, SECTION_PAGES_MARK, TOTAL_PAGES_MARK } from './types'
 import { assertZipWithinLimits, loadDocxZip } from './zip-load'
-import { altChunkToDocx, hasAltChunkHtmlConverter } from './alt-chunk'
+import {
+  altChunkPartPath,
+  altChunkToDocx,
+  hasAltChunkHtmlConverter,
+  hostHoldsOnlyChunk,
+} from './alt-chunk'
 import type {
   FormulaDisplay,
   Block,
@@ -61,6 +68,7 @@ import type {
   PictureWatermarkInfo,
   HfTextBox,
   HfParagraph,
+  HfSource,
   HfTableCell,
   HfTableFloat,
   HfTableRow,
@@ -254,6 +262,7 @@ import {
   type ResolveDiff,
 } from './resolve-props'
 import {
+  dropDoctype,
   parseComments,
   parseNumbering,
   parseProtection,
@@ -413,7 +422,11 @@ export async function parseDocx(
       throw new Error(`OpenDocument file (${mime}), not OOXML — save as .docx to open`)
     throw new Error('not a docx: missing word/document.xml')
   }
-  const documentXml = await zip.file(docPath)!.async('string')
+  const documentXml = dropDoctype(await zip.file(docPath)!.async('string'))
+  if (options.expandAltChunks !== false) {
+    const whole = await wholeBodyChunkDocx(zip, docPath, documentXml)
+    if (whole) return parseDocx(whole, { ...options, expandAltChunks: false })
+  }
 
   const theme = await parseTheme(zip)
   const { styles, docDefaults } = await parseStyles(zip, theme.colors, theme.fonts)
@@ -914,6 +927,75 @@ const INVISIBLE_BODY_MARKERS = new Set([
   'w:customXmlDelRangeEnd',
 ])
 
+const SECT_PR = /<w:sectPr\b[^>]*\/>|<w:sectPr\b[\s\S]*?<\/w:sectPr>/
+const WHOLE_BODY_CHUNK = new RegExp(
+  // the paired form takes no self-closing tag for its opening, nor another chunk inside
+  '^\\s*(<w:altChunk\\b[^>]*\\/>|<w:altChunk\\b[^>]*(?<!\\/)>(?:(?!<w:altChunk\\b)[\\s\\S])*?<\\/w:altChunk>)' +
+    '((?:\\s*(?:<w:p\\b[^>]*\\/>|<w:p\\b[^>]*>\\s*<\\/w:p>))*)' +
+    `\\s*(${SECT_PR.source})?\\s*$`,
+)
+
+/**
+ * A body that is one w:altChunk and nothing else is that chunk's document: its
+ * docx (the chunk itself, or the host's conversion of it) under this file's
+ * page setup. Opened as such, an edit saves into the content it changed; left
+ * as a chunk beside its expansion, the save wrote the edited block after a
+ * chunk that still held the old one. Null for any other body, or when the
+ * page setup points at header or footer parts of this file.
+ */
+async function wholeBodyChunkDocx(
+  zip: JSZip,
+  docPath: string,
+  documentXml: string,
+): Promise<Uint8Array | null> {
+  const bodyStart = documentXml.indexOf('<w:body>')
+  const bodyEnd = documentXml.lastIndexOf('</w:body>')
+  if (bodyStart === -1 || bodyEnd === -1) return null
+  const body = WHOLE_BODY_CHUNK.exec(documentXml.slice(bodyStart + '<w:body>'.length, bodyEnd))
+  if (!body) return null
+  const [, chunk, emptyParas, sectPr = ''] = body
+  if (/\sr:id\s*=/.test(sectPr) || documentXml.includes('<w:background')) return null
+  const rId = /\br:id\s*=\s*["']([^"']+)["']/.exec(chunk)?.[1]
+  if (!rId) return null
+  try {
+    const rels = await parseRels(zip, docPath.replace(/([^/]+)$/, '_rels/$1.rels'))
+    const chunkPath = altChunkPartPath(rels, rId, docPath)
+    if (!chunkPath || !hostHoldsOnlyChunk(zip, docPath, chunkPath)) return null
+    const bytes = await altChunkToDocx(
+      zip,
+      rels,
+      rId,
+      async (path) => {
+        const { defaults, overrides } = await contentTypesOf(zip)
+        return overrides.get(`/${path}`) ?? defaults.get(path.split('.').pop()?.toLowerCase() ?? '')
+      },
+      docPath,
+    )
+    if (!bytes) return null
+    const inner = await loadDocxZip(bytes)
+    const innerPath = await resolveMainDocumentPath(inner)
+    const innerXml = innerPath ? await inner.file(innerPath)!.async('string') : null
+    const innerEnd = innerXml?.lastIndexOf('</w:body>') ?? -1
+    if (!innerPath || !innerXml || innerEnd === -1) return null
+    let contentEnd = innerEnd
+    const lastSect = innerXml.lastIndexOf('<w:sectPr', innerEnd)
+    const own = lastSect === -1 ? null : SECT_PR.exec(innerXml.slice(lastSect, innerEnd))
+    if (own && innerXml.slice(lastSect + own[0].length, innerEnd).trim() === '') {
+      contentEnd = lastSect
+    }
+    inner.file(
+      innerPath,
+      innerXml.slice(0, contentEnd) +
+        emptyParas +
+        (sectPr || innerXml.slice(contentEnd, innerEnd)) +
+        innerXml.slice(innerEnd),
+    )
+    return await inner.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
+  } catch {
+    return null
+  }
+}
+
 /**
  * Display blocks for a w:altChunk: the chunk becomes a docx (directly, or via
  * the host's HTML converter) and is parsed like a document of its own. Styles
@@ -1078,11 +1160,13 @@ async function buildBlockOf(
       (entry) => entry.name === 'w:p' || entry.name === 'w:tbl',
     )
     if (child) {
+      // the wrapper is the deletion: the text it holds reads as the block's own
+      const childXml = el.name === 'w:del' ? liveTextOfDeletedBlock(child.xml) : child.xml
       // wrapper offsets keep sectionAt on the right section for the inner block
       const inner = await buildBlock(
         { name: child.name, start: el.start, end: el.end },
         index,
-        child.xml,
+        childXml,
         ctx,
       )
       let revisionAttrs: Record<string, string> = {}
@@ -2070,6 +2154,42 @@ function crossParagraphZoteroFields(
   return result
 }
 
+/** The pPrChange (tracked format change) of a pPr, with the format it changed from */
+function pPrChangeInfoOf(pPr: XNode | undefined, ctx: BuildContext): Block['pPrChangeInfo'] {
+  const pPrChangeEl = pPr ? findChild(pPr, 'w:pPrChange') : undefined
+  if (!pPrChangeEl) return undefined
+  const attrs = attrsOf(pPrChangeEl)
+  const info: NonNullable<Block['pPrChangeInfo']> = { author: attrs['w:author'] ?? '' }
+  if (attrs['w:date']) info.date = attrs['w:date']
+  if (attrs['w16du:dateUtc']) info.dateUtc = attrs['w16du:dateUtc']
+  if (attrs['w:id']) info.id = attrs['w:id']
+  const oldPPr = findChild(pPrChangeEl, 'w:pPr')
+  if (!oldPPr) return info
+  const old: NonNullable<NonNullable<Block['pPrChangeInfo']>['old']> = {
+    ...(extractParaFormat(oldPPr) ?? {}),
+  }
+  const oldStyleId = attrsOf(findChild(oldPPr, 'w:pStyle') ?? {})['w:val']
+  if (oldStyleId) old.styleId = oldStyleId
+  const oldNumPr = findChild(oldPPr, 'w:numPr')
+  const oldNumId = oldNumPr ? attrsOf(findChild(oldNumPr, 'w:numId') ?? {})['w:val'] : undefined
+  if (oldNumId) {
+    old.type = 'docListItem'
+    old.numId = oldNumId
+    old.ilvl = parseInt(attrsOf(findChild(oldNumPr!, 'w:ilvl') ?? {})['w:val'] ?? '0', 10) || 0
+    old.kind = listKindOf(ctx, oldNumId, old.ilvl)
+  } else {
+    const oldLevel = headingLevelOf(oldPPr, oldStyleId, ctx)
+    if (oldLevel) {
+      old.type = 'docHeading'
+      old.level = oldLevel
+    } else if (oldStyleId) {
+      old.type = 'docParagraph'
+    }
+  }
+  if (Object.keys(old).length > 0) info.old = old
+  return info
+}
+
 /**
  * Effective heading level 1-9 (Word TOC/outline semantics): direct pPr
  * w:outlineLvl wins (9 = body text), then the style's level, then a built-in
@@ -2719,48 +2839,8 @@ function buildTextParagraph(
   if (/<w:moveFrom[\s/>]/.test(xml)) moveRevision = 'from'
   else if (/<w:moveTo[\s/>]/.test(xml)) moveRevision = 'to'
 
-  // --- pPrChange info extraction ---
-  // When the paragraph has a pPrChange (tracked format change), extract the
-  // revision author/date/id for the review badge and navigation.
-  let pPrChangeInfo: Block['pPrChangeInfo']
-  if (pPr) {
-    const pPrChangeEl = findChild(pPr, 'w:pPrChange')
-    if (pPrChangeEl) {
-      const attrs = attrsOf(pPrChangeEl)
-      pPrChangeInfo = { author: attrs['w:author'] ?? '' }
-      if (attrs['w:date']) pPrChangeInfo.date = attrs['w:date']
-      if (attrs['w16du:dateUtc']) pPrChangeInfo.dateUtc = attrs['w16du:dateUtc']
-      if (attrs['w:id']) pPrChangeInfo.id = attrs['w:id']
-      const oldPPr = findChild(pPrChangeEl, 'w:pPr')
-      if (oldPPr) {
-        const old: NonNullable<NonNullable<Block['pPrChangeInfo']>['old']> = {
-          ...(extractParaFormat(oldPPr) ?? {}),
-        }
-        const oldStyleId = attrsOf(findChild(oldPPr, 'w:pStyle') ?? {})['w:val']
-        if (oldStyleId) old.styleId = oldStyleId
-        const oldNumPr = findChild(oldPPr, 'w:numPr')
-        const oldNumId = oldNumPr
-          ? attrsOf(findChild(oldNumPr, 'w:numId') ?? {})['w:val']
-          : undefined
-        if (oldNumId) {
-          old.type = 'docListItem'
-          old.numId = oldNumId
-          old.ilvl =
-            parseInt(attrsOf(findChild(oldNumPr!, 'w:ilvl') ?? {})['w:val'] ?? '0', 10) || 0
-          old.kind = listKindOf(ctx, oldNumId, old.ilvl)
-        } else {
-          const oldLevel = headingLevelOf(oldPPr, oldStyleId, ctx)
-          if (oldLevel) {
-            old.type = 'docHeading'
-            old.level = oldLevel
-          } else if (oldStyleId) {
-            old.type = 'docParagraph'
-          }
-        }
-        if (old && Object.keys(old).length > 0) pPrChangeInfo.old = old
-      }
-    }
-  }
+  // the badge and navigation of a tracked format change read its author/date/id
+  const pPrChangeInfo = pPrChangeInfoOf(pPr, ctx)
 
   // --- deleted / inserted paragraph mark (w:pPr/w:rPr/w:del, w:pPr/w:rPr/w:ins) ---
   const paraMarkRevision = (tag: string): Block['paraMarkDel'] => {
@@ -6248,6 +6328,7 @@ function applyTableStyleDisplay(
 
 const ANCHOR_HOSTS = new Set(['w:drawing', 'w:pict'])
 const MATH_HOSTS = new Set(['m:oMath'])
+const COMMENT_RANGE_MARKS = new Set(['w:commentRangeStart', 'w:commentRangeEnd'])
 const TXBX_CONTENT = new Set(['w:txbxContent'])
 const WP_INLINE = new Set(['wp:inline'])
 const WP_ANCHOR = new Set(['wp:anchor'])
@@ -6521,13 +6602,23 @@ function extractCell(
     const cellBookmarkNames = hasDeepChild(p, new Set(['w:bookmarkStart']))
       ? bookmarkNamesOf(serializeXNode(p))
       : { bookmarks: undefined, hiddenBookmarks: undefined }
+    const cellComments = hasDeepChild(p, COMMENT_RANGE_MARKS)
+      ? crossParaCommentMarkers(
+          stripTextboxes(serializeXNode(p)),
+          new Set(runs.flatMap((run) => run.commentIds ?? [])),
+        )
+      : null
+    const cellPPrChange = pPrChangeInfoOf(pPr, ctx)
     richParas.push({
       ...format,
+      ...(cellPPrChange ? { pPrChange: JSON.stringify(cellPPrChange) } : {}),
       ...(cellStyleId ? { styleId: cellStyleId } : {}),
       ...(cellBookmarkNames.bookmarks ? { bookmarks: cellBookmarkNames.bookmarks } : {}),
       ...(cellBookmarkNames.hiddenBookmarks
         ? { hiddenBookmarks: cellBookmarkNames.hiddenBookmarks }
         : {}),
+      ...(cellComments?.commentStarts ? { commentStarts: cellComments.commentStarts } : {}),
+      ...(cellComments?.commentEnds ? { commentEnds: cellComments.commentEnds } : {}),
       ...(emptySz ? { emptyRunSizeHalfPoints: emptySz } : {}),
       ...(emptyFont ? { emptyRunFontFamily: emptyFont } : {}),
       ...(markSz ? { markSizeHalfPoints: markSz } : {}),
@@ -7419,13 +7510,13 @@ function renderField(xml: string, field: FieldFrame, page: { hasPageNumber: bool
   // DOCPROPERTY instruction must not make the parent a PAGE field
   // (genoffice#2458 — the span is matched by nesting depth, so the parent's
   // instruction is its own and the child's instruction stays the child's)
-  if (/^\s*SECTIONPAGES\b/.test(field.instr)) {
+  if (/^\s*SECTIONPAGES\b/i.test(field.instr)) {
     return emit(`<w:r>${rPr}<w:t>${SECTION_PAGES_MARK}</w:t></w:r>`)
   }
-  if (/^\s*NUMPAGES\b/.test(field.instr)) {
+  if (/^\s*NUMPAGES\b/i.test(field.instr)) {
     return emit(`<w:r>${rPr}<w:t>${TOTAL_PAGES_MARK}</w:t></w:r>`)
   }
-  if (/^\s*PAGE\b/.test(field.instr)) {
+  if (/^\s*PAGE\b/i.test(field.instr)) {
     page.hasPageNumber = true
     return emit(`<w:r>${rPr}<w:t>${PAGE_MARK}</w:t></w:r>`)
   }
@@ -7501,10 +7592,10 @@ function hfContentFromXml(
       if (/\bw:fldLock\s*=\s*["'](?:true|1|on)["']/i.test(whole.slice(0, whole.indexOf('>') + 1)))
         return whole
       const rPr = inner ? (/<w:rPr>[\s\S]*?<\/w:rPr>/.exec(inner)?.[0] ?? '') : ''
-      if (/^\s*SECTIONPAGES\b/.test(instr))
+      if (/^\s*SECTIONPAGES\b/i.test(instr))
         return `<w:r>${rPr}<w:t>${SECTION_PAGES_MARK}</w:t></w:r>`
-      if (/^\s*NUMPAGES\b/.test(instr)) return `<w:r>${rPr}<w:t>${TOTAL_PAGES_MARK}</w:t></w:r>`
-      if (/^\s*PAGE\b/.test(instr)) {
+      if (/^\s*NUMPAGES\b/i.test(instr)) return `<w:r>${rPr}<w:t>${TOTAL_PAGES_MARK}</w:t></w:r>`
+      if (/^\s*PAGE\b/i.test(instr)) {
         hasPageNumber = true
         return `<w:r>${rPr}<w:t>${PAGE_MARK}</w:t></w:r>`
       }
@@ -7735,6 +7826,65 @@ function withoutResolvedGeometry(direct: ParaFormat | undefined): Partial<ParaFo
   return rest
 }
 
+const hfPartShapes = new WeakMap<HfParagraph[], string[]>()
+
+/** the blocks of a part in reading order, each with the place it is saved back to */
+function hfBlocks(root: XNode, shape: string[]): Array<{ node: XNode; source: HfSource }> {
+  const out: Array<{ node: XNode; source: HfSource }> = []
+  const visit = (parent: XNode, prefix: string): void => {
+    let index = 0
+    for (const child of childrenOf(parent)) {
+      const name = nameOf(child)
+      if (name === undefined || !HF_BLOCK_NAMES.has(name)) continue
+      const at = `${prefix}${index++}`
+      shape.push(`${at}:${name}`)
+      if (name === 'w:p' || name === 'w:tbl') out.push({ node: child, source: { at } })
+      else if (name === 'w:customXml') visit(child, `${at}/`)
+      else {
+        const content = findChild(child, 'w:sdtContent')
+        if (content) visit(content, `${at}/`)
+      }
+    }
+  }
+  visit(root, '')
+  return out
+}
+
+/** the save asks the reader, so the two cannot disagree on which paragraphs the model has */
+export function hfPartPlaces(partXml: string): HfPartPlaces {
+  const styles = new Map<string, StyleInfo>()
+  const resolver: ResolveCtx = {
+    styles,
+    numbering: new Map(),
+    compat: { mode: 0, additiveParaSpacing: false, indentNotNumberingTabStop: false },
+  }
+  const { paras } = hfContentFromXml(
+    stripHfDeletions(partXml),
+    'footer',
+    null,
+    styles,
+    undefined,
+    0,
+    null,
+    resolver,
+  )
+  return {
+    places: paras.flatMap((para) =>
+      para.source && !para.cells
+        ? [
+            {
+              at: para.source.at,
+              ...(para.source.box ? { box: true as const } : {}),
+              ...(para.source.bound ? { fixed: true as const } : {}),
+              ...(para.lineOnly ? { lineOnly: true as const } : {}),
+            },
+          ]
+        : [],
+    ),
+    shape: (hfPartShapes.get(paras) ?? []).join(' '),
+  }
+}
+
 function hfParagraphs(
   partXml: string,
   theme?: ThemeColors | null,
@@ -7776,34 +7926,36 @@ function hfParagraphs(
     deferred.length = 0
   }
   let tblIndex = 0
+  const shape: string[] = []
+  hfPartShapes.set(out, shape)
   // paragraphs may sit inside (nested) w:sdt content controls (OpenXML SDK footers)
-  const controlled = new Set<XNode>()
-  const contentLocked = new Set<XNode>()
-  const collectControlled = (node: XNode, inside = false, locked = false): void => {
-    const controlledHere = inside || nameOf(node) === 'w:sdt'
-    const lock =
-      nameOf(node) === 'w:sdt'
-        ? attrsOf(findChild(findChild(node, 'w:sdtPr') ?? {}, 'w:lock') ?? {})['w:val']
-        : undefined
-    const lockedHere = locked || lock === 'contentLocked' || lock === 'sdtContentLocked'
-    if (controlledHere) controlled.add(node)
-    if (lockedHere) contentLocked.add(node)
-    for (const child of childrenOf(node)) collectControlled(child, controlledHere, lockedHere)
+  // what a locked control or one bound to a data store holds is shown, never written
+  const kept = new Set<XNode>()
+  const collectKept = (node: XNode, inside = false): void => {
+    let keptHere = inside
+    if (nameOf(node) === 'w:sdt') {
+      const pr = findChild(node, 'w:sdtPr') ?? {}
+      const lock = attrsOf(findChild(pr, 'w:lock') ?? {})['w:val']
+      keptHere ||=
+        lock === 'contentLocked' ||
+        lock === 'sdtContentLocked' ||
+        !!(findChild(pr, 'w:dataBinding') ?? findChild(pr, 'w15:dataBinding'))
+    }
+    if (keptHere) kept.add(node)
+    for (const child of childrenOf(node)) collectKept(child, keptHere)
   }
-  collectControlled(root)
-  for (const node of childrenThroughSdt(root, ['w:tbl', 'w:p'])) {
+  collectKept(root)
+  for (const { node, source } of hfBlocks(root, shape)) {
     const name = nameOf(node)
-    // The story editor does not model SDT wrappers. Keep their content out of
-    // its editable projection rather than losing locks or duplicating content
-    // alongside the verbatim wrapper on save (also covers inline/nested SDTs).
-    // Table-cell edits already patch within an unlocked enclosing SDT without
-    // removing its wrapper. Paragraph SDTs have no such round-trip model.
+    // Such a block keeps its bytes, as does one with a field the strip cannot
+    // rewrite or a control inside it: the cell writer does not keep wrappers.
     const preserveXml =
-      (name === 'w:tbl' ? contentLocked.has(node) : controlled.has(node)) ||
+      kept.has(node) ||
       hasDeepChild(node, new Set(['w:sdt', 'uw-hf-opaque'])) ||
       !hfFieldsEditable(serializeXNode(node))
     const preserve = (para: HfParagraph): HfParagraph => {
       if (preserveXml) para.preserveXml = true
+      para.source ??= preserveXml ? { ...source, bound: true } : source
       return para
     }
     if (name === 'w:tbl') {
@@ -7844,6 +7996,7 @@ function hfParagraphs(
       })
     }
     const boxed = hasDeepChild(pNode, TXBX_CONTENT) ? textboxParagraphs(pNode, ctx) : []
+    for (const p of boxed) p.source = { ...source, box: true }
     // runs carrying only w:rPr are a blank line like a bare w:p (genoffice#2116)
     if (
       runs.length === 0 &&
@@ -7928,6 +8081,7 @@ function hfParagraphs(
       ...(emptyFont ? { emptyRunFont: emptyFont } : {}),
       ...(styleId && styles?.has(styleId) ? { styleId } : {}),
       runs,
+      source: preserveXml ? { ...source, bound: true } : source,
     })
     out.push(...anchoredBoxes.map(preserve))
     flushDeferred()
