@@ -44,7 +44,7 @@ describe('isModalOpen', () => {
     expect(isModalOpen()).toBe(false)
     show(
       createElement(RedactDialog, {
-        seed: '',
+        usedLabels: [],
         onSubmit: nothing,
         onCancel: nothing,
       }),
@@ -129,7 +129,7 @@ describe('isModalOpen', () => {
 })
 
 const OPEN = createElement(RedactDialog, {
-  seed: '',
+  usedLabels: [],
   onSubmit: nothing,
   onCancel: nothing,
 })

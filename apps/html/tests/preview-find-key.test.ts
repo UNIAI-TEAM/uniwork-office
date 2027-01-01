@@ -117,13 +117,6 @@ const findFields = () => [...host.querySelectorAll<HTMLInputElement>('.find-pane
 const openDialog = () => document.querySelector('[role="dialog"][aria-modal="true"]')
 const sourceView = () => EditorView.findFromDOM(host.querySelector<HTMLElement>('.cm-editor')!)!
 
-/** A message event as a browser delivers it: with the window it came from. */
-function deliver(source: Window | null, data: unknown): void {
-  act(() => {
-    window.dispatchEvent(new MessageEvent('message', { data, source }))
-  })
-}
-
 /**
  * Loads a document into the preview frame, as the navigation to html-preview:// does, and
  * returns the frame's window. jsdom leaves the sender out of a posted message; a browser names it.
@@ -212,7 +205,11 @@ describe('the Find key pressed inside the preview', () => {
     expect(document.activeElement).toBe(previewFrame())
     expect(host.querySelector('.workspace')!.className).toContain('view-preview')
 
-    act(() => dialog!.querySelector<HTMLElement>('.redact-dialog-actions button, .modal-actions button')!.click())
+    act(() =>
+      dialog!
+        .querySelector<HTMLElement>('.redact-dialog-actions button, .modal-actions button')!
+        .click(),
+    )
     expect(openDialog()).toBeNull()
     previewFrame().focus()
     press(win, FIND_KEY)
