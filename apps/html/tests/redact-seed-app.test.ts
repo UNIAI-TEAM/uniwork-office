@@ -81,7 +81,7 @@ async function mountApp() {
 }
 
 describe('"Hide from AI" in the source view', () => {
-  it('does not propose the hidden words as the label, so a bare Enter writes no mark', async () => {
+  it('proposes a numbered name, never the hidden words, as the label', async () => {
     const { container, view } = await mountApp()
     const from = view.state.doc.toString().indexOf(SECRET)
     await act(async () =>
@@ -95,12 +95,14 @@ describe('"Hide from AI" in the source view', () => {
     await act(async () => item.click())
 
     const input = container.querySelector<HTMLInputElement>('.redact-dialog-input')!
-    expect(input.value).toBe('')
+    expect(input.value).toBe('Hidden content 1')
     expect(container.querySelector('.redact-dialog-preview')!.textContent).not.toContain(SECRET)
     await act(async () => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
-    expect(view.state.doc.toString()).toBe(RAW)
-    expect(container.querySelector('.redact-dialog')).not.toBeNull()
+    const marked = view.state.doc.toString()
+    expect(marked).toContain('data-gx-redact="Hidden content 1"')
+    expect(marked).toContain(SECRET)
+    expect(container.querySelector('.redact-dialog')).toBeNull()
   })
 })

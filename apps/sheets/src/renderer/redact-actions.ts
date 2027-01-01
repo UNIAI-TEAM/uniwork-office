@@ -26,8 +26,6 @@ export interface RedactDialogState {
   readonly endColumn: number
   /** A1 notation of the selection, so the dialog can name what it covers */
   readonly rangeLabel: string
-  /** Starting label for the dialog (always empty so hidden cell values are never pre-filled) */
-  readonly seed: string
 }
 
 /** What the right-click should do, before any label exists. */
@@ -126,7 +124,6 @@ export function redactIntentFor(
       startColumn: request.startColumn,
       endColumn: request.endColumn,
       rangeLabel: rangeLabelOf(request),
-      seed: '',
     },
   }
 }
@@ -193,4 +190,9 @@ export function hasPendingRedactionChange(
   loaded: readonly SheetRedactionState[],
 ): boolean {
   return JSON.stringify(current) !== JSON.stringify(loaded)
+}
+
+/** Every label in the workbook: all sheets, marks the grid cannot show included. */
+export function labelsIn(states: readonly SheetRedactionState[]): string[] {
+  return states.flatMap((state) => state.marks.map((mark) => mark.label))
 }
