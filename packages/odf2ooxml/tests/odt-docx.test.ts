@@ -483,7 +483,9 @@ describe('convertOdtToDocx', () => {
       '</style:master-page>' +
       '</office:master-styles>' +
       '</office:document-styles>'
-    const result = await convertOdtToDocx(await buildOdt(contentXml('<text:p>body</text:p>'), styles))
+    const result = await convertOdtToDocx(
+      await buildOdt(contentXml('<text:p>body</text:p>'), styles),
+    )
     expect(result.dropped).toContainEqual({ what: 'headers-footers', count: 2 })
   })
 
