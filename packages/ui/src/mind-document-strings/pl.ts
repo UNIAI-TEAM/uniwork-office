@@ -50,4 +50,8 @@ export const pl = {
   waitingYou: 'Mind czeka na Twoją zgodę.',
   otherTurn: 'Mind wciąż odpowiada na inną prośbę dotyczącą tego pliku.',
   stopOther: 'Zatrzymaj ją',
+  attach: 'Załącz plik',
+  skillsTooLong: 'Dołączone umiejętności są zbyt długie. Usuń jedną i wyślij ponownie.',
+  skillMissing: 'Umiejętność {names} nie jest już zainstalowana.',
+  skillUnreadable: 'Nie udało się odczytać dołączonych umiejętności. Spróbuj ponownie.',
 } satisfies Record<keyof typeof zh, string>

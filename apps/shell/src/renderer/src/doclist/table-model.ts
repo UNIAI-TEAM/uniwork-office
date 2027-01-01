@@ -37,6 +37,8 @@ export function screenOfSubView(subView: DocumentsHomeSubViewId): DocListScreen 
       return 'trash'
     case 'elsewhere':
       return 'elsewhere'
+    case 'other-workspaces':
+      return 'other-workspaces'
     case 'workspace':
     case 'my-folder':
     default:

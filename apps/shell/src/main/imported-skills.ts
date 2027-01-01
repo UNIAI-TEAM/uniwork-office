@@ -78,6 +78,28 @@ export async function usableSkills(userDataDir: string): Promise<FoundSkill[]> {
   return out
 }
 
+/**
+ * The body of one installed skill, asked for by name; null only when it is not installed. A skill
+ * that is there and cannot be read, or says nothing, throws: a question must not go without it.
+ */
+export async function installedSkillBody(
+  name: string,
+  userDataDir: string,
+): Promise<string | null> {
+  if (!isListedName(name)) return null
+  let text: string
+  try {
+    text = await readFile(join(skillsRoot(userDataDir), name, 'SKILL.md'), 'utf8')
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null
+    throw err
+  }
+  const body = parseSkillFrontmatter(text)?.body
+  if (!body?.trim()) throw new Error(`the skill "${name}" cannot be read`)
+  return body
+}
+
 /** the body of a skill, for the turn that runs it */
 export function readSkillBody(path: string): string {
   const fm = parseSkillFrontmatter(readFileSync(path, 'utf8'))

@@ -8,7 +8,7 @@ import {
   type DocumentsHomeDoc,
   type DocumentsHomeTableRow,
 } from '../uniwork-home/documents-home-model'
-import type { UniworkSourceFile } from '../../../shared/home-api'
+import type { UniworkOtherFacts, UniworkSourceFile } from '../../../shared/home-api'
 import { sourceExtension, sourceMenuItems, sourcePrimary } from '../uniwork-home/DocumentsSourceRow'
 import { levelLine } from './access'
 import { canShareRow } from './share-gate'
@@ -17,6 +17,7 @@ import type { DocListScreen, SortSpec } from './columns'
 import { DocGlyph, previewTypeOf, previewTypeOfExt } from './ContinueStrip'
 import { ShareGlyph, StarButton, type DocRowRename } from './DocRow'
 import { formatBytes, formatListDate } from './format'
+import { OtherLine } from './from-other'
 import type { ListLayout } from './persist'
 import { clearOnEscape, toggleRange, type RangeAnchor } from './selection'
 import { groupBySharer, SharedCardAside, SharerHead } from './SharedByPerson'
@@ -107,6 +108,7 @@ export function DocGrid({
   onUnstar,
   onShare,
   rename,
+  factsFor,
 }: {
   screen: DocListScreen
   rows: readonly DocumentsHomeTableRow[]
@@ -133,13 +135,17 @@ export function DocGrid({
   /** absent when this shell has no Share bridge: no button */
   onShare?: (doc: DocumentsHomeDoc) => void
   rename?: { docId: string } & DocRowRename
+  /** UNI-3045: how each row of "Từ workspace khác" came, by row id: its card says that */
+  factsFor?: (rowId: string) => UniworkOtherFacts | undefined
 }) {
   const { t, dateLocale } = useI18n()
   const present = specialPresent(
     screen,
     rows.flatMap((row) => (row.type === 'doc' ? [row.doc] : [])),
   )
-  const shown = sortTableRows(rows, effectiveSort(screen, sort, present))
+  // "Từ workspace khác" keeps the server's order: nothing there sorts
+  const shown =
+    screen === 'other-workspaces' ? rows : sortTableRows(rows, effectiveSort(screen, sort, present))
   const sorted = shown.flatMap((row) => (row.type === 'doc' ? [row.doc] : []))
   const groups = sharedWithMe?.bySharer ? groupBySharer(sorted) : null
   // the order on screen, which a Shift-click ranges over
@@ -165,6 +171,7 @@ export function DocGrid({
           const ext = sourceExtension(source)
           const menuId = row.id
           const owner = source.owner?.name.trim() ?? ''
+          const facts = factsFor?.(row.id)
           return (
             <li
               key={row.id}
@@ -193,14 +200,20 @@ export function DocGrid({
                   <span className="dh-continue-text">
                     <span className="dh-continue-name dh-grid-name">{source.name}</span>
                     <span className="dh-continue-when">
-                      {owner && (
-                        <Person name={owner} userId={source.owner?.id} faceOnly oneLetter />
+                      {facts ? (
+                        <OtherLine facts={facts} />
+                      ) : (
+                        <>
+                          {owner && (
+                            <Person name={owner} userId={source.owner?.id} faceOnly oneLetter />
+                          )}
+                          <span className="dh-continue-by">
+                            {[owner, formatListDate(source.updatedAt, now, dateLocale, t)]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        </>
                       )}
-                      <span className="dh-continue-by">
-                        {[owner, formatListDate(source.updatedAt, now, dateLocale, t)]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
                     </span>
                   </span>
                 </span>
@@ -226,6 +239,7 @@ export function DocGrid({
           .join(' · ')
         const renaming = rename?.docId === doc.id ? rename : null
         const menu = menuFor(doc)
+        const facts = factsFor?.(doc.id)
         const preview = (
           <span
             className="dh-continue-preview dh-grid-preview"
@@ -254,20 +268,26 @@ export function DocGrid({
                 <span className="dh-continue-name dh-grid-name">{doc.title}</span>
               )}
               <span className="dh-continue-when">
-                {editor && (
-                  <Person
-                    name={editor}
-                    avatarUrl={editorAvatarUrlOf(doc)}
-                    userId={doc.updatedById}
-                    faceOnly
-                    oneLetter
-                  />
+                {facts ? (
+                  <OtherLine facts={facts} />
+                ) : (
+                  <>
+                    {editor && (
+                      <Person
+                        name={editor}
+                        avatarUrl={editorAvatarUrlOf(doc)}
+                        userId={doc.updatedById}
+                        faceOnly
+                        oneLetter
+                      />
+                    )}
+                    <span className="dh-continue-by">
+                      {[editor, formatListDate(doc.updatedAt, now, dateLocale, t)]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </>
                 )}
-                <span className="dh-continue-by">
-                  {[editor, formatListDate(doc.updatedAt, now, dateLocale, t)]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
               </span>
             </span>
             {sharedWithMe && <SharedCardAside doc={doc} />}

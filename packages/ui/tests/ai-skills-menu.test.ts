@@ -71,6 +71,25 @@ describe('AiSkillsMenu', () => {
     expect(host.querySelector('.ai-plus-pop')).toBeNull()
   })
 
+  it('stays inside the panel that holds it, above its button', () => {
+    const rect = (left: number, top: number, width: number, height: number) =>
+      ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect
+    host.setAttribute('data-popover-bounds', '')
+    mount()
+    host.getBoundingClientRect = () => rect(900, 100, 280, 500)
+    const plus = host.querySelector<HTMLElement>('.ai-plus-btn')!
+    plus.getBoundingClientRect = () => rect(920, 400, 28, 28)
+    click(plus)
+    const { left, width, maxHeight } = host.querySelector<HTMLElement>('.ai-plus-pop')!.style
+
+    expect([left, width, maxHeight]).toEqual(['908px', '264px', '286px'])
+
+    // its place was measured for that window
+    act(() => void window.dispatchEvent(new Event('resize')))
+    expect(host.querySelector('.ai-plus-pop')).toBeNull()
+    host.removeAttribute('data-popover-bounds')
+  })
+
   it('opens straight on the skills page when the app takes no files', async () => {
     const { listSkills } = mount()
     click(host.querySelector('.ai-plus-btn'))

@@ -50,4 +50,8 @@ export const it = {
   waitingYou: 'Mind attende la tua approvazione.',
   otherTurn: 'Mind sta ancora rispondendo a un’altra richiesta su questo file.',
   stopOther: 'Fermala',
+  attach: 'Allega un file',
+  skillsTooLong: 'Le competenze allegate sono troppo lunghe. Rimuovine una e invia di nuovo.',
+  skillMissing: 'La competenza {names} non è più installata.',
+  skillUnreadable: 'Impossibile leggere le competenze allegate. Riprova.',
 } satisfies Record<keyof typeof zh, string>

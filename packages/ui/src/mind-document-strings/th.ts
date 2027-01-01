@@ -50,4 +50,8 @@ export const th = {
   waitingYou: 'Mind กำลังรอการอนุมัติจากคุณ',
   otherTurn: 'Mind กำลังตอบคำขออื่นของไฟล์นี้อยู่',
   stopOther: 'หยุดคำขอนั้น',
+  attach: 'แนบไฟล์',
+  skillsTooLong: 'ทักษะที่แนบยาวเกินไป เอาออกหนึ่งรายการแล้วส่งอีกครั้ง',
+  skillMissing: 'ไม่ได้ติดตั้งทักษะ {names} แล้ว',
+  skillUnreadable: 'อ่านทักษะที่แนบไม่ได้ ลองอีกครั้ง',
 } satisfies Record<keyof typeof zh, string>
