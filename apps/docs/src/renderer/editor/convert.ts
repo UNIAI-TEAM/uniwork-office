@@ -2305,6 +2305,39 @@ export function pmDocToSavePlan(
     emits.push({ at, idx, open, close })
   }
 
+  // A comment on text now in several paragraphs (a split inside it, part of it moved or pasted)
+  // is anchored once, where it was: each paragraph would write the whole range and reference.
+  const commentHolder = new Map<string, { node: PmNode; home: boolean; shared: boolean }>()
+  for (const node of doc.content ?? []) {
+    if (node.type === 'docTable' || node.type === 'docProtected') continue
+    const ids = new Set<string>()
+    for (const child of node.content ?? [])
+      for (const mark of child.marks ?? [])
+        if (mark.type === 'comment')
+          for (const id of String(mark.attrs?.ids ?? '').split(' ')) if (id) ids.add(id)
+    if (ids.size === 0) continue
+    const idx = validDocxIndex(node.attrs, expectedEpoch)
+    const runs = idx !== null ? originalByIndex.get(idx)?.runs : undefined
+    for (const id of ids) {
+      const home = !!runs?.some((run) => run.commentIds?.includes(id))
+      const holder = commentHolder.get(id)
+      if (!holder) commentHolder.set(id, { node, home, shared: false })
+      else if (home && !holder.home) commentHolder.set(id, { node, home, shared: true })
+      else holder.shared = true
+    }
+  }
+  const dropCommentsHeldElsewhere = (node: PmNode, runs: Run[]) => {
+    for (const run of runs) {
+      const kept = run.commentIds?.filter((id) => {
+        const holder = commentHolder.get(id)
+        return !holder?.shared || holder.node === node
+      })
+      if (kept === undefined || kept.length === run.commentIds!.length) continue
+      if (kept.length > 0) run.commentIds = kept
+      else delete run.commentIds
+    }
+  }
+
   // the halves of a split paragraph share its anchor
   const docxIndexUses = new Map<number, number>()
   for (const node of doc.content ?? []) {
@@ -2817,6 +2850,7 @@ export function pmDocToSavePlan(
       // (anchor already consumed) gets no rawPPr, so revision records and
       // section props are never duplicated.
       const replacesOriginal = original !== undefined && !usedIndexes.has(idx!)
+      dropCommentsHeldElsewhere(node, generated.runs)
       if (replacesOriginal) {
         usedIndexes.add(idx!)
         mapAnchor(idx!)
