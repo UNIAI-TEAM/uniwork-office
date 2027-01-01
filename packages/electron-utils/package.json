@@ -33,6 +33,7 @@
     "./font-catalog": "./src/font-catalog.ts",
     "./font-store": "./src/font-store.ts",
     "./headless-export": "./src/headless-export.ts",
+    "./screen-capture": "./src/screen-capture.ts",
     "./program-files": "./src/program-files.ts",
     "./recovery-copy": "./src/recovery-copy.ts",
     "./recovery-epochs": "./src/recovery-epochs.ts",
