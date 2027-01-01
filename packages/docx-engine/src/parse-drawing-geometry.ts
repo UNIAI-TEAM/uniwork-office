@@ -357,6 +357,39 @@ export function drawingAnchorMeta(frag: string): DrawingAnchorMeta {
 
 export const EMU_PER_TWIP = 635
 
+/** the side-margin strip a drawing is placed in (by posOffset or wp:align), if any */
+export function sideStripOf(meta: DrawingAnchorMeta): 'left' | 'right' | undefined {
+  if (meta.relH !== 'leftMargin' && meta.relH !== 'rightMargin') return undefined
+  const placed =
+    meta.offsetXEmu !== undefined ||
+    meta.alignH === 'left' ||
+    meta.alignH === 'center' ||
+    meta.alignH === 'right'
+  return placed ? (meta.relH === 'leftMargin' ? 'left' : 'right') : undefined
+}
+
+/**
+ * X of a drawing anchored to a side-margin strip (relativeFrom leftMargin /
+ * rightMargin, by posOffset or wp:align inside the strip), as an EMU offset
+ * from the text area's left edge. Undefined for every other anchor.
+ */
+export function sideMarginXEmu(
+  meta: DrawingAnchorMeta,
+  sect: SectionSettings | undefined,
+): number | undefined {
+  const strip = sideStripOf(meta)
+  if (!sect || !strip) return undefined
+  const left = strip === 'left'
+  const stripW = (left ? sect.marginLeft : sect.marginRight) * EMU_PER_TWIP
+  const origin = left
+    ? -stripW
+    : (sect.pageWidth - sect.marginLeft - sect.marginRight) * EMU_PER_TWIP
+  if (meta.offsetXEmu !== undefined) return origin + meta.offsetXEmu
+  const w = meta.extentXEmu ?? 0
+  if (meta.alignH === 'center') return origin + Math.round((stripW - w) / 2)
+  return meta.alignH === 'right' ? origin + stripW - w : origin
+}
+
 /** narrowest column gap beside a float that Word still fills with text (36px) */
 export const MIN_WRAP_SLIVER_EMU = 36 * 9525
 /** Word's default distL/distR clearance (0.125 in) */

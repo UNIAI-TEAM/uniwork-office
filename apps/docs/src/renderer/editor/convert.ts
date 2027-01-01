@@ -3231,6 +3231,7 @@ interface ImageBlockPatch {
   zOrder?: number
   /** posOffset in EMU for free-position floating images; undefined = keep */
   posOffsetX?: number
+  posXFromMargin?: boolean
   posOffsetY?: number
   /** margin-relative align pair (Word position-gallery presets); undefined = keep */
   posH?: 'left' | 'center' | 'right'
@@ -3270,6 +3271,8 @@ function imagePatchOf(node: PmNode, original: Block): ImageBlockPatch | null {
     node.attrs?.imageOffsetYEmu != null ? Number(node.attrs.imageOffsetYEmu) : undefined
   if (posOffsetX !== undefined && posOffsetX !== (original.imageOffsetXEmu ?? undefined)) {
     patch.posOffsetX = posOffsetX
+    // a side-margin strip picture is read restated from the text area's left edge
+    if (original.imageRelH === 'margin') patch.posXFromMargin = true
   }
   if (posOffsetY !== undefined && posOffsetY !== (original.imageOffsetYEmu ?? undefined)) {
     patch.posOffsetY = posOffsetY

@@ -169,6 +169,8 @@ import {
   solidFillAlpha,
   composeGroupCtm,
   drawingAnchorMeta,
+  sideMarginXEmu,
+  sideStripOf,
   gradFillApproxHex,
   lineBoxOf,
   resolveAnchorPagePos,
@@ -1895,6 +1897,7 @@ async function buildBlockOf(
         if (!hasWsp && anchoredDrawings <= 1) {
           const meta = imageMeta(detect, ctx)
           const sect = ctx.sectionAt?.(el.start)
+          resolveSideMarginPicture(meta, detect, sect)
           if (
             (ctx.floatTableAhead &&
               pictureBesideFloatTable(meta, detect, ctx.floatTableAhead, sect)) ||
@@ -2615,6 +2618,29 @@ function pictureColumnGeom(
     distR: meta.imageWrapDistRightEmu ?? 0,
     colWEmu,
   }
+}
+
+/**
+ * A picture anchored to a side-margin strip (relativeFrom leftMargin /
+ * rightMargin) restated from the text area's left edge, the origin the
+ * renderer places block pictures from; it hugs the side its strip is on.
+ */
+function resolveSideMarginPicture(
+  meta: ImageMeta,
+  xml: string,
+  sect: SectionSettings | undefined,
+): void {
+  const anchor = drawingAnchorMeta(xml)
+  const x = sideMarginXEmu(anchor, sect)
+  if (x === undefined) return
+  meta.imageOffsetXEmu = x
+  meta.imageRelH = 'margin'
+  delete meta.imagePosH
+  // the text goes on the far side of the strip the picture sits in
+  meta.imageWrap = meta.imageWrap?.replace(
+    /-(left|right)$/,
+    `-${sideStripOf(anchor)}`,
+  ) as ImageMeta['imageWrap']
 }
 
 /** column-relative X (EMU) of a `wp:align` positioned anchor (no posOffset):

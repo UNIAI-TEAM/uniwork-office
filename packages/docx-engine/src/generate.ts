@@ -64,6 +64,8 @@ export interface ImagePatch {
    */
   posOffsetX?: number
   posOffsetY?: number
+  /** posOffsetX counts from the text area's left edge though the anchor names a side-margin strip */
+  posXFromMargin?: boolean
   /** rotation in degrees clockwise; 0 removes the rot attribute; undefined keeps */
   rotDeg?: number
   /** mirror flips; false removes the attribute; undefined keeps */
@@ -157,27 +159,25 @@ export function patchImageParagraphXml(xml: string, patch: ImagePatch): string {
       }
     }
   }
-  // Rewrite posOffset values inside positionH / positionV (surgical). Non-finite
+  // Rewrite the offsets inside positionH / positionV (surgical). Non-finite
   // offsets would land verbatim (posOffset>NaN<) — skip and keep the original.
-  const finiteOffset = (v: number): number | null => (Number.isFinite(v) ? Math.round(v) : null)
-  if (patch.posOffsetX !== undefined) {
-    const x = finiteOffset(patch.posOffsetX)
-    if (x !== null) {
-      out = out.replace(
-        /(<wp:positionH[^>]*>[\s\S]*?)<wp:posOffset>-?\d+<\/wp:posOffset>([\s\S]*?<\/wp:positionH>)/,
-        `$1<wp:posOffset>${x}</wp:posOffset>$2`,
-      )
-    }
+  // an offset takes the place of the wp:align keyword the axis may have had
+  const setOffset = (axis: 'H' | 'V', value: number | undefined): void => {
+    if (value === undefined || !Number.isFinite(value)) return
+    out = out.replace(
+      new RegExp(
+        `(<wp:position${axis}[^>]*>[\\s\\S]*?)<wp:(posOffset|align)>[^<]*<\\/wp:\\2>([\\s\\S]*?<\\/wp:position${axis}>)`,
+      ),
+      `$1<wp:posOffset>${Math.round(value)}</wp:posOffset>$3`,
+    )
   }
-  if (patch.posOffsetY !== undefined) {
-    const y = finiteOffset(patch.posOffsetY)
-    if (y !== null) {
-      out = out.replace(
-        /(<wp:positionV[^>]*>[\s\S]*?)<wp:posOffset>-?\d+<\/wp:posOffset>([\s\S]*?<\/wp:positionV>)/,
-        `$1<wp:posOffset>${y}</wp:posOffset>$2`,
-      )
-    }
-  }
+  setOffset('H', patch.posOffsetX)
+  setOffset('V', patch.posOffsetY)
+  if (patch.posXFromMargin && patch.posOffsetX !== undefined && Number.isFinite(patch.posOffsetX))
+    out = out.replace(
+      /(<wp:positionH\b[^>]*\brelativeFrom=")(?:leftMargin|rightMargin)(")/,
+      '$1margin$2',
+    )
   return out
 }
 
