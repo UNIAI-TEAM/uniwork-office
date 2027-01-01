@@ -141,6 +141,69 @@ describe('w:altChunk expansion', () => {
     expect(reopened.internal.documentXml).not.toContain('Simple paragraph')
   })
 
+  it('two chunks around text are not read as one', async () => {
+    installStubConverter()
+    const bytes = await buildDocx({
+      bodyXml:
+        '<w:altChunk r:id="rIdChunk"/><w:p><w:r><w:t>Keep</w:t></w:r></w:p>' +
+        '<w:altChunk r:id="rIdChunk"></w:altChunk>',
+      extraRels: CHUNK_REL,
+      extraParts: [{ path: 'word/afchunk.htm', xml: HTML, contentType: 'text/html' }],
+    })
+    const parsed = await parseDocx(bytes)
+    expect(parsed.internal.documentXml).toContain('Keep')
+    expect(parsed.internal.documentXml.match(/<w:altChunk /g)).toHaveLength(2)
+  })
+
+  const chunkOnly = (parts: Array<{ path: string; xml: string; contentType: string }>) =>
+    buildDocx({
+      bodyXml: '<w:altChunk r:id="rIdChunk"/>',
+      extraRels: CHUNK_REL,
+      extraParts: [{ path: 'word/afchunk.htm', xml: HTML, contentType: 'text/html' }, ...parts],
+    })
+
+  it('carries the document properties of the file over to the opened chunk', async () => {
+    installStubConverter()
+    const custom = '<Properties xmlns="urn:test"><property name="Mine"/></Properties>'
+    const zip = await JSZip.loadAsync(
+      await chunkOnly([
+        {
+          path: 'docProps/custom.xml',
+          xml: custom,
+          contentType: 'application/vnd.openxmlformats-officedocument.custom-properties+xml',
+        },
+      ]),
+    )
+    const rels = await zip.file('_rels/.rels')!.async('string')
+    zip.file(
+      '_rels/.rels',
+      rels.replace(
+        '</Relationships>',
+        '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>',
+      ),
+    )
+    const parsed = await parseDocx(await zip.generateAsync({ type: 'uint8array' }))
+    expect(parsed.internal.documentXml).not.toContain('<w:altChunk')
+    const saved = await JSZip.loadAsync(
+      await saveDocx(parsed, [{ kind: 'generated', block: { type: 'paragraph', runs: [] } }]),
+    )
+    expect(await saved.file('docProps/custom.xml')!.async('string')).toBe(custom)
+    expect(await saved.file('_rels/.rels')!.async('string')).toContain('docProps/custom.xml')
+    expect(await saved.file('[Content_Types].xml')!.async('string')).toContain(
+      'PartName="/docProps/custom.xml"',
+    )
+  })
+
+  it.each([
+    ['comments', 'word/comments.xml', '<w:comments/>'],
+    ['custom XML', 'customXml/item1.xml', '<root/>'],
+    ['protection', 'word/settings.xml', '<w:settings><w:documentProtection/></w:settings>'],
+  ])('stays a chunk in a file that holds %s of its own', async (_what, path, xml) => {
+    installStubConverter()
+    const parsed = await parseDocx(await chunkOnly([{ path, xml, contentType: 'application/xml' }]))
+    expect(parsed.internal.documentXml).toContain('<w:altChunk')
+  })
+
   it('a chunk under a page setup with a header of this file stays a chunk', async () => {
     installStubConverter()
     const bytes = await buildDocx({

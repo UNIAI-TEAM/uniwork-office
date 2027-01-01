@@ -1191,6 +1191,50 @@ function unwrapBlockRevisionXml(xml: string, kind?: 'ins' | 'del'): string {
   return kind ? dropPictureParagraphRevision(xml, kind) : xml
 }
 
+function cellParagraphsOf(table: TableModel): TableParagraph[] {
+  return table.rows.flatMap((row) =>
+    row.flatMap((cell) => [
+      ...(cell.richParas ?? []),
+      ...(cell.nestedTables ?? []).flatMap(cellParagraphsOf),
+    ]),
+  )
+}
+
+/** a comment range that opened and closed inside the table and lost one end with a deleted
+ *  row or line is closed where its other end stands; the model passed in is left as it is */
+function closeLoneCellRanges(model: TableModel, original: TableModel): TableModel {
+  const idsIn = (table: TableModel, end: 'commentStarts' | 'commentEnds') =>
+    new Set(cellParagraphsOf(table).flatMap((paragraph) => paragraph[end] ?? []))
+  const opened = idsIn(original, 'commentStarts')
+  const closed = idsIn(original, 'commentEnds')
+  const starts = idsIn(model, 'commentStarts')
+  const ends = idsIn(model, 'commentEnds')
+  const unclosed = [...starts].filter((id) => closed.has(id) && !ends.has(id))
+  const unopened = [...ends].filter((id) => opened.has(id) && !starts.has(id))
+  if (unclosed.length === 0 && unopened.length === 0) return model
+  const close = (paragraph: TableParagraph): TableParagraph => {
+    const toClose = unclosed.filter((id) => paragraph.commentStarts?.includes(id))
+    const toOpen = unopened.filter((id) => paragraph.commentEnds?.includes(id))
+    if (toClose.length === 0 && toOpen.length === 0) return paragraph
+    return {
+      ...paragraph,
+      commentStarts: [...(paragraph.commentStarts ?? []), ...toOpen],
+      commentEnds: [...(paragraph.commentEnds ?? []), ...toClose],
+    }
+  }
+  const map = (table: TableModel): TableModel => ({
+    ...table,
+    rows: table.rows.map((row) =>
+      row.map((cell) => ({
+        ...cell,
+        ...(cell.richParas ? { richParas: cell.richParas.map(close) } : {}),
+        ...(cell.nestedTables ? { nestedTables: cell.nestedTables.map(map) } : {}),
+      })),
+    ),
+  })
+  return map(model)
+}
+
 /** Convert native table cells back to the physical OOXML-style TableModel grid. */
 export function pmTableToModel(table: PmNode): TableModel {
   type ActiveSpan = {
@@ -1399,13 +1443,21 @@ export function pmTableToModel(table: PmNode): TableModel {
         cell: {
           ...style,
           paras: cellParas.map(paragraphText),
-          richParas: cellParas.map((paragraph) => {
+          richParas: cellParas.map((paragraph, index) => {
             const bookmarks = nodeBookmarks(paragraph, 'bookmarks')
             const hiddenBookmarks = nodeBookmarks(paragraph, 'hiddenBookmarks')
             const resolution = cellParagraphResolution(paragraph)
-            // the halves of a split paragraph both carry its comment ranges: the first keeps them
+            // the halves of a split paragraph both carry its comment ranges: the first keeps
+            // them, but an end that closes a range from further up goes to the last half
+            const next = cellParas[index + 1]
+            const closesLater = (id: string) =>
+              !nodeBookmarks(paragraph, 'commentStarts')?.includes(id) &&
+              !!next &&
+              !!nodeBookmarks(next, 'commentEnds')?.includes(id)
             const fresh = (end: 'commentStarts' | 'commentEnds') => {
-              const ids = nodeBookmarks(paragraph, end)?.filter((id) => !rangeEnds[end].has(id))
+              const ids = nodeBookmarks(paragraph, end)?.filter(
+                (id) => !rangeEnds[end].has(id) && !(end === 'commentEnds' && closesLater(id)),
+              )
               for (const id of ids ?? []) rangeEnds[end].add(id)
               return ids?.length ? { [end]: ids } : {}
             }
@@ -2455,7 +2507,11 @@ export function pmDocToSavePlan(
           changedCount++
           pushBlock({
             kind: 'xml',
-            xml: generateTableModelXml(model, original.originalXml ?? undefined, tableBookmarkCtx),
+            xml: generateTableModelXml(
+              closeLoneCellRanges(model, original.table!),
+              original.originalXml ?? undefined,
+              tableBookmarkCtx,
+            ),
           })
         }
       } else {

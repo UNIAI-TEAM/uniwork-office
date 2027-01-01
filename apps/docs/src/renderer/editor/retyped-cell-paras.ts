@@ -44,10 +44,41 @@ function retypedRuns(runs: readonly Run[], text: string): Run[] {
   return out
 }
 
+/** what a run looks like, without what it marks or holds: that stays where it is */
+function faceOf(run: Run | undefined): Omit<Run, 'text'> {
+  if (!run) return {}
+  const {
+    text: _text,
+    permBoundary: _perm,
+    link: _link,
+    commentIds: _comments,
+    ins: _ins,
+    del: _del,
+    noteRef: _note,
+    xeTerm: _xe,
+    refField: _ref,
+    refInstr: _refInstr,
+    instrField: _instr,
+    zoteroFieldId: _zotero,
+    zoteroFieldPart: _zoteroPart,
+    fldBeginXml: _fldBegin,
+    fldDirty: _fldDirty,
+    fldLock: _fldLock,
+    sdtCheckboxXml: _checkbox,
+    rPrChange: _change,
+    math: _math,
+    sym: _sym,
+    ruby: _ruby,
+    image: _image,
+    ...face
+  } = run
+  return face
+}
+
 /** a paragraph the edit added: the format of the one it was split from, as one run;
  *  the bookmarks, comment ranges and revision record stay with the source alone */
 function paragraphLike(source: TableParagraph, text: string): TableParagraph {
-  const face = source.runs.find((run) => run.text !== '')
+  const face = faceOf(source.runs.find((run) => run.text !== '' && !run.noteRef && !run.image))
   const {
     bookmarks: _bookmarks,
     hiddenBookmarks: _hidden,

@@ -122,7 +122,7 @@ describe('a line added by retyping a cell', () => {
       paras: ['one'],
       richParas: [
         {
-          runs: [{ text: 'one' }],
+          runs: [{ text: 'one', bold: true, commentIds: ['3'], link: { href: 'https://x.test' } }],
           align: 'center',
           bookmarks: ['here'],
           commentStarts: ['2'],
@@ -132,6 +132,6 @@ describe('a line added by retyping a cell', () => {
     }
     const [first, added] = retypedCellParas(cell, ['one', 'two'])!
     expect(first).toEqual(cell.richParas![0])
-    expect(added).toEqual({ align: 'center', runs: [{ text: 'two' }] })
+    expect(added).toEqual({ align: 'center', runs: [{ text: 'two', bold: true }] })
   })
 })

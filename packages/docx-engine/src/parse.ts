@@ -43,7 +43,13 @@ import { FONT_TABLE_PART_PATH, parseFontTable, readEmbeddedFonts } from './font-
 import { DEFAULT_THEME_COLORS, THEME_PART_PATH, readThemeColors, readThemeFonts } from './theme'
 import { PAGE_MARK, SECTION_PAGES_MARK, TOTAL_PAGES_MARK } from './types'
 import { assertZipWithinLimits, loadDocxZip } from './zip-load'
-import { altChunkToDocx, hasAltChunkHtmlConverter } from './alt-chunk'
+import {
+  altChunkPartPath,
+  altChunkToDocx,
+  carryDocProps,
+  hasAltChunkHtmlConverter,
+  hostHoldsOnlyChunk,
+} from './alt-chunk'
 import type {
   FormulaDisplay,
   Block,
@@ -922,7 +928,8 @@ const INVISIBLE_BODY_MARKERS = new Set([
 
 const SECT_PR = /<w:sectPr\b[^>]*\/>|<w:sectPr\b[\s\S]*?<\/w:sectPr>/
 const WHOLE_BODY_CHUNK = new RegExp(
-  '^\\s*(<w:altChunk\\b[^>]*\\/>|<w:altChunk\\b[^>]*>[\\s\\S]*?<\\/w:altChunk>)' +
+  // the paired form takes no self-closing tag for its opening, nor another chunk inside
+  '^\\s*(<w:altChunk\\b[^>]*\\/>|<w:altChunk\\b[^>]*(?<!\\/)>(?:(?!<w:altChunk\\b)[\\s\\S])*?<\\/w:altChunk>)' +
     '((?:\\s*(?:<w:p\\b[^>]*\\/>|<w:p\\b[^>]*>\\s*<\\/w:p>))*)' +
     `\\s*(${SECT_PR.source})?\\s*$`,
 )
@@ -946,11 +953,13 @@ async function wholeBodyChunkDocx(
   const body = WHOLE_BODY_CHUNK.exec(documentXml.slice(bodyStart + '<w:body>'.length, bodyEnd))
   if (!body) return null
   const [, chunk, emptyParas, sectPr = ''] = body
-  if (/\sr:id\s*=/.test(sectPr)) return null
+  if (/\sr:id\s*=/.test(sectPr) || documentXml.includes('<w:background')) return null
   const rId = /\br:id\s*=\s*["']([^"']+)["']/.exec(chunk)?.[1]
   if (!rId) return null
   try {
     const rels = await parseRels(zip, docPath.replace(/([^/]+)$/, '_rels/$1.rels'))
+    const chunkPath = altChunkPartPath(rels, rId, docPath)
+    if (!chunkPath || !(await hostHoldsOnlyChunk(zip, docPath, chunkPath))) return null
     const bytes = await altChunkToDocx(
       zip,
       rels,
@@ -980,6 +989,7 @@ async function wholeBodyChunkDocx(
         (sectPr || innerXml.slice(contentEnd, innerEnd)) +
         innerXml.slice(innerEnd),
     )
+    await carryDocProps(zip, inner)
     return await inner.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
   } catch {
     return null

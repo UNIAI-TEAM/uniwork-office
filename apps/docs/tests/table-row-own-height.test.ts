@@ -29,6 +29,18 @@ describe('ownRowHeight', () => {
     expect(ownRowHeight(splitRow())).toBe(150)
   })
 
+  it('counts the gaps of a nested row split beside each other once', () => {
+    splitRow()
+    const table = document.createElement('table')
+    table.innerHTML =
+      '<tr><td><table><tr>' +
+      '<td><div class="page-gap-inline" data-h="150" data-gap-key="k"></div></td>' +
+      '<td><div class="page-gap-inline" data-h="150" data-gap-key="k"></div></td>' +
+      '</tr></table></td></tr>'
+    // the mocked row is 350 tall: one 150 gap, not two
+    expect(ownRowHeight(table.rows[0]!)).toBe(200)
+  })
+
   it('leaves out the fill under the last fragment of a split row', () => {
     const tr = splitRow()
     tr.dataset.splitExtra = '40.5'

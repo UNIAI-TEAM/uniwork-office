@@ -102,9 +102,21 @@ export function rowPageExtraPx(tr: HTMLTableRowElement): number {
   let gaps = 0
   for (const cell of Array.from(tr.cells)) {
     let inCell = 0
+    // a row of a nested table cut across pages puts one gap in each of its side-by-side
+    // cells, under one key: the row grows by it once
+    const nested = new Map<Element | null, Map<string, number>>()
     cell.querySelectorAll<HTMLElement>('.page-gap-inline').forEach((gap) => {
-      if (!gap.parentElement?.closest('.page-gap-inline')) inCell += gap.offsetHeight
+      if (gap.parentElement?.closest('.page-gap-inline')) return
+      const key = gap.dataset.gapKey
+      if (key === undefined) {
+        inCell += gap.offsetHeight
+        return
+      }
+      const row = gap.closest('tr')
+      const byKey = nested.get(row) ?? new Map<string, number>()
+      nested.set(row, byKey.set(key, Math.max(byKey.get(key) ?? 0, gap.offsetHeight)))
     })
+    for (const byKey of nested.values()) for (const height of byKey.values()) inCell += height
     gaps = Math.max(gaps, inCell)
   }
   const fill = parseFloat(tr.dataset.splitExtra ?? '')

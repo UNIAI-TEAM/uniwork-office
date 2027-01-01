@@ -264,6 +264,70 @@ export function altChunkPartPath(
   return resolveRelationshipTargetPath(sourcePath, rel.target)
 }
 
+/** what a package may hold beside its one chunk and still be replaced by it: the document
+ *  properties (carried over) and the parts that only style the file's own text, of which
+ *  there is none */
+const REPLACEABLE_HOST_PART =
+  /^(\[Content_Types\]\.xml|_rels\/\.rels|docProps\/.+|word\/(styles|stylesWithEffects|settings|webSettings|fontTable)\.xml|word\/theme\/[^/]+\.xml)$/
+
+/** false when opening the chunk as the document would lose something of the file around it */
+export async function hostHoldsOnlyChunk(
+  zip: JSZip,
+  docPath: string,
+  chunkPath: string,
+): Promise<boolean> {
+  const own = new Set([docPath, docPath.replace(/([^/]+)$/, '_rels/$1.rels'), chunkPath])
+  const parts = Object.values(zip.files).filter((file) => !file.dir)
+  if (!parts.every(({ name }) => own.has(name) || REPLACEABLE_HOST_PART.test(name))) return false
+  const settings = await zip.file('word/settings.xml')?.async('string')
+  return !/<w:(documentProtection|writeProtection|trackRevisions)\b/.test(settings ?? '')
+}
+
+const RELATIONSHIP_TAG = /<Relationship\b[^>]*\/>/g
+const OVERRIDE_TAG = /<Override\b[^>]*\/>/g
+const DEFAULT_TAG = /<Default\b[^>]*\/>/g
+const isPropsRel = (tag: string) => /\bTarget\s*=\s*["']\/?docProps\//.test(tag)
+const isPropsType = (tag: string) => /\bPartName\s*=\s*["']\/docProps\//.test(tag)
+const extensionOf = (tag: string) =>
+  /\bExtension\s*=\s*["']([^"']+)["']/.exec(tag)?.[1]?.toLowerCase() ?? ''
+
+/** the file's document properties (docProps), moved into the package that replaces it */
+export async function carryDocProps(host: JSZip, inner: JSZip): Promise<void> {
+  const props = Object.values(host.files).filter(
+    (file) => !file.dir && file.name.startsWith('docProps/'),
+  )
+  if (props.length === 0) return
+  for (const file of props) inner.file(file.name, await file.async('uint8array'))
+  const hostRels = (await host.file('_rels/.rels')?.async('string')) ?? ''
+  const innerRels = await inner.file('_rels/.rels')?.async('string')
+  if (innerRels) {
+    const added = (hostRels.match(RELATIONSHIP_TAG) ?? [])
+      .filter(isPropsRel)
+      .map((tag, i) => tag.replace(/\bId\s*=\s*["'][^"']*["']/, `Id="rIdHostProp${i + 1}"`))
+    inner.file(
+      '_rels/.rels',
+      innerRels
+        .replace(RELATIONSHIP_TAG, (tag) => (isPropsRel(tag) ? '' : tag))
+        .replace('</Relationships>', `${added.join('')}</Relationships>`),
+    )
+  }
+  const hostTypes = (await host.file('[Content_Types].xml')?.async('string')) ?? ''
+  const innerTypes = await inner.file('[Content_Types].xml')?.async('string')
+  if (innerTypes) {
+    const known = new Set((innerTypes.match(DEFAULT_TAG) ?? []).map(extensionOf))
+    const added = [
+      ...(hostTypes.match(DEFAULT_TAG) ?? []).filter((tag) => !known.has(extensionOf(tag))),
+      ...(hostTypes.match(OVERRIDE_TAG) ?? []).filter(isPropsType),
+    ]
+    inner.file(
+      '[Content_Types].xml',
+      innerTypes
+        .replace(OVERRIDE_TAG, (tag) => (isPropsType(tag) ? '' : tag))
+        .replace('</Types>', `${added.join('')}</Types>`),
+    )
+  }
+}
+
 /**
  * Resolve the chunk to docx bytes the parser can read, or null when the part
  * is missing, of an unsupported type, or no HTML converter is installed.
