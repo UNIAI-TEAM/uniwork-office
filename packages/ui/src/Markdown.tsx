@@ -53,8 +53,8 @@ const MATH = [
   /\\\\/,
   /\\\$/,
   /\$\$.{1,2000}?\$\$/,
-  /\\\[(?:(?!\\\[).){1,2000}?\\\]/,
-  /\\\((?:(?!\\\().){1,2000}?\\\)/,
+  /\\\[(?:\\\\|\\(?![\\[\]])|[^\\]){1,2000}?\\\]/,
+  /\\\((?:\\\\|\\(?![\\()])|[^\\]){1,2000}?\\\)/,
   /(?<![\w$])\$(?![\s$])(?:\\.|[^$\\\n]){1,2000}?(?<!\s)\$(?!\w)/,
 ]
   .map((r) => r.source)
@@ -98,17 +98,25 @@ function typeset(tex: string, displayMode: boolean): string | null {
   let html = typesetCache.get(id)
   if (html === undefined) {
     html = katexHtml(tex, displayMode)
-    if (typesetCache.size >= TYPESET_CACHE_MAX)
-      typesetCache.delete(typesetCache.keys().next().value!)
+    typesetChars += id.length + (html?.length ?? 0)
+    for (const [old, markup] of typesetCache) {
+      if (typesetChars <= TYPESET_CACHE_CHARS) break
+      typesetCache.delete(old)
+      typesetChars -= old.length + (markup?.length ?? 0)
+    }
   } else typesetCache.delete(id)
   // last in the map: the entry dropped first is the one not used for longest
   typesetCache.set(id, html)
   return html
 }
 
-/** a streaming reply renders again with every chunk: what is typeset once is kept */
+/**
+ * A streaming reply renders again with every chunk, and the whole chat with it:
+ * what is typeset once is kept, several full replies of it.
+ */
 const typesetCache = new Map<string, string | null>()
-const TYPESET_CACHE_MAX = 400
+const TYPESET_CACHE_CHARS = 8_000_000
+let typesetChars = 0
 
 function katexHtml(tex: string, displayMode: boolean): string | null {
   try {

@@ -86,6 +86,8 @@ describe('Markdown math', () => {
     html('$$'.repeat(25000))
     html('\\['.repeat(50000))
     html('['.repeat(50000))
+    html('\\[' + '\\'.repeat(50000))
+    html('\\[a\\\\'.repeat(20000))
     html('\\[a\n'.repeat(20000))
     html('$$a\n'.repeat(20000))
     expect(Date.now() - t).toBeLessThan(5000)
@@ -195,6 +197,25 @@ describe('Markdown math', () => {
     for (let end = 1; end <= src.length; end++) html(src.slice(0, end))
     expect(render).toHaveBeenCalledTimes(1)
     render.mockRestore()
+  })
+
+  it('typesets nothing again when a chat of several long replies renders again', () => {
+    const replies = [0, 1].map((r) =>
+      Array.from({ length: 290 }, (_, i) => `$r_{${r}} + y_{${i}}$`).join(' '),
+    )
+    for (const reply of replies) html(reply)
+    const render = vi.spyOn(katex, 'renderToString')
+    for (const reply of replies) expect(mathCount(html(reply))).toBe(290)
+    expect(render).not.toHaveBeenCalled()
+    render.mockRestore()
+  })
+
+  it('takes a row break with a gap for no opener', () => {
+    for (const src of [
+      '\\[\\begin{matrix} a \\\\[2pt] b \\end{matrix}\\]',
+      '\\(\\begin{matrix} a \\\\(b) \\end{matrix}\\)',
+    ])
+      expect(mathCount(html(src))).toBe(1)
   })
 
   it('stops typesetting past the budget of one reply', () => {
