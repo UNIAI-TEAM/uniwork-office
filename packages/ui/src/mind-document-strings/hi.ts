@@ -54,4 +54,6 @@ export const hi = {
   skillsTooLong: 'जोड़े गए कौशल बहुत लंबे हैं। एक हटाकर फिर भेजें।',
   skillMissing: 'कौशल {names} अब इंस्टॉल नहीं है।',
   skillUnreadable: 'जोड़े गए कौशल पढ़े नहीं जा सके। फिर कोशिश करें।',
+  questionRefused: 'Mind ने यह प्रश्न नहीं लिया। इसे बदलें या छोटा करें और फिर भेजें।',
+  rollBack: 'यहाँ से पूर्ववत करें',
 } satisfies Record<keyof typeof zh, string>

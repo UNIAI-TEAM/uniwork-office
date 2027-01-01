@@ -54,4 +54,6 @@ export const de = {
   skillsTooLong: 'Die angehängten Skills sind zu lang. Entfernen Sie einen und senden Sie erneut.',
   skillMissing: 'Der Skill {names} ist nicht mehr installiert.',
   skillUnreadable: 'Die angehängten Skills konnten nicht gelesen werden. Versuchen Sie es erneut.',
+  questionRefused: 'Mind hat diese Frage nicht angenommen. Ändern oder kürzen und erneut senden.',
+  rollBack: 'Ab hier rückgängig machen',
 } satisfies Record<keyof typeof zh, string>

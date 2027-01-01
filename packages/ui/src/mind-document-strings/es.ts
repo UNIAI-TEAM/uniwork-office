@@ -54,4 +54,6 @@ export const es = {
   skillsTooLong: 'Las habilidades adjuntas son demasiado largas. Quita una y vuelve a enviar.',
   skillMissing: 'La habilidad {names} ya no está instalada.',
   skillUnreadable: 'No se pudieron leer las habilidades adjuntas. Inténtalo de nuevo.',
+  questionRefused: 'Mind no aceptó esta pregunta. Cámbiala o acórtala y vuelve a enviar.',
+  rollBack: 'Deshacer desde aquí',
 } satisfies Record<keyof typeof zh, string>

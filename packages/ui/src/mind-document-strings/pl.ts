@@ -54,4 +54,6 @@ export const pl = {
   skillsTooLong: 'Dołączone umiejętności są zbyt długie. Usuń jedną i wyślij ponownie.',
   skillMissing: 'Umiejętność {names} nie jest już zainstalowana.',
   skillUnreadable: 'Nie udało się odczytać dołączonych umiejętności. Spróbuj ponownie.',
+  questionRefused: 'Mind nie przyjął tego pytania. Zmień je lub skróć i wyślij ponownie.',
+  rollBack: 'Cofnij od tego miejsca',
 } satisfies Record<keyof typeof zh, string>
