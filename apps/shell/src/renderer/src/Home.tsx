@@ -49,7 +49,7 @@ import {
   writeActiveWorkspaceId,
   type WorkspaceListState,
 } from './active-workspace'
-import { skillUpdateDue } from './IntegrationsPane'
+import { skillUpdateDue } from './skill-update'
 import { getPractice, isPracticeId, requirePractice, type PracticeId } from '@uniwork/practice-core'
 import { AgentIntentBanner } from './AgentIntentBanner'
 import { NewChatPane } from './NewChatPane'

@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 import { OPEN_DIALOG_EXTENSIONS } from '../shared/open-extensions'
 
@@ -25,16 +26,37 @@ function payloadLaunchPaths(additionalData: unknown): string[] {
   return paths
 }
 
+const URL_ARG_RE = /^[a-z][a-z0-9+.-]+:\/\//i
+const NETWORK_PATH_RE = /^[\\/]{2}/
+
+/**
+ * A desktop entry with %U hands files over as file:// URLs instead of paths.
+ * Only a local file URL names a document: a remote host (`file://server/share`,
+ * a UNC path on Windows), another scheme or a URL that does not convert gives
+ * null. A plain path comes back unchanged.
+ */
+function launchArgPath(arg: string): string | null {
+  if (!URL_ARG_RE.test(arg)) return arg
+  if (!/^file:/i.test(arg)) return null
+  try {
+    const path = fileURLToPath(arg)
+    return NETWORK_PATH_RE.test(path) ? null : path
+  } catch {
+    return null
+  }
+}
+
 export function collectLaunchPaths(
   argv: readonly string[],
   additionalData?: unknown,
   exists: (path: string) => boolean = existsSync,
 ): string[] {
-  const supported = argv.filter((path) => SUPPORTED_LAUNCH_RE.test(path) && exists(path))
+  const args = argv.map(launchArgPath).filter((path): path is string => path !== null)
+  const supported = args.filter((path) => SUPPORTED_LAUNCH_RE.test(path) && exists(path))
   const payload = payloadLaunchPaths(additionalData)
   const fallback =
     supported.length === 0 && payload.length === 0
-      ? argv.find((path) => UNSUPPORTED_LAUNCH_RE.test(path) && exists(path))
+      ? args.find((path) => UNSUPPORTED_LAUNCH_RE.test(path) && exists(path))
       : undefined
   return [...new Set([...supported, ...payload, ...(fallback ? [fallback] : [])])]
 }
