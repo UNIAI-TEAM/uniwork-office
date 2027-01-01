@@ -44,6 +44,9 @@ import {
 import { middleDotGlue, type MiddleDotGlue } from '../table-layout/tokenize'
 
 export interface InlineRunAttrs {
+  /** w:w where the emitter has not already scaled the entire run. */
+  charScalePct?: number | null
+  charSpacingTwips?: number | null
   font?: string | null
   fontAscii?: string | null
   eastAsiaFont?: string | null
@@ -426,6 +429,28 @@ function subtractOverlaps(added: Segment[], taken: Segment[]): Segment[] {
   return out
 }
 
+/** A long Han run has a break opportunity after each character. Compress the
+ * glyphs and their advances together (w:w). Negative tracking alone piles
+ * full-width glyphs on top of one another in a condensed heading. */
+function compressedHan(runs: InlineRun[]): Segment[] {
+  const out: Segment[] = []
+  for (const { text, attrs, offset } of runs) {
+    const pct = attrs?.charScalePct
+    if (!pct || pct <= 0 || pct >= 100 || !/^\p{Unified_Ideograph}+$/u.test(text)) continue
+    const scale = pct / 100
+    const spacing = (attrs.charSpacingTwips ?? 0) / 20
+    const style =
+      `width:${scale}em;transform:scaleX(${scale})` + (spacing ? `;margin-right:${spacing}pt` : '')
+    let from = offset
+    for (const ch of text) {
+      const to = from + ch.length
+      out.push({ from, to, cls: 'doc-scaled-han', style })
+      from = to
+    }
+  }
+  return out
+}
+
 export function inlineSegments(p: InlineParagraph): InlineSegments {
   const text = p.runs.map((r) => r.text).join('')
   const segments: Segment[] = []
@@ -451,6 +476,7 @@ export function inlineSegments(p: InlineParagraph): InlineSegments {
   segments.push(
     ...whitespaceRuns(p).filter((w) => !segments.some((s) => s.from < w.to && w.from < s.to)),
   )
+  for (const glyph of subtractOverlaps(compressedHan(p.runs), segments)) segments.push(glyph)
   const joiners = p.wordWrap && textHasHangul(text) ? krNoBreakJoiners(p) : []
   return { segments, joiners }
 }
@@ -469,6 +495,10 @@ export function segmentsOfRun(all: InlineSegments, run: InlineRun): InlineSegmen
 
 export interface RunLike {
   text: string
+  charScalePct?: number | null
+  charSpacingTwips?: number | null
+  fitTextTwips?: number | null
+  eaLayout?: unknown
   image?: unknown
   font?: string | null
   fontAscii?: string | null
@@ -490,8 +520,11 @@ export function inlineRunsOf(runs: readonly RunLike[]): { runs: InlineRun[]; byR
     // same gate as the static run span: the cs face applies to rtl runs and complex-script text
     const csFont = r.csFont && (r.cs || textHasComplexScript(r.text)) ? r.csFont : null
     const attrs =
+      r.charScalePct ||
       r.font || r.fontAscii || r.eastAsiaFont || r.rawRPr || csFont || r.eastAsiaLang
         ? {
+            charScalePct: r.fitTextTwips || r.eaLayout ? null : r.charScalePct,
+            charSpacingTwips: r.charSpacingTwips,
             font: r.font,
             fontAscii: r.fontAscii,
             eastAsiaFont: r.eastAsiaFont,

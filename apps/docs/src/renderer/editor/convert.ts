@@ -89,7 +89,7 @@ import { isStraightLineKind } from './shape-svg'
 import { borderDrawnPx, collapsedEdgePx } from './border-metrics'
 import { parseRunBorderAttr } from './run-border'
 import { parseTextOutlineAttr } from './text-outline'
-import { charScaleXAttr, parseGlowAttr, parseTextEffectAttr } from './text-effects'
+import { charScaleXAttr, charScaleXFits, parseGlowAttr, parseTextEffectAttr } from './text-effects'
 import { SHAPE_INLINE_WRAP, shapeWrapOf } from './floating-z-order'
 import { REDACT_BDR } from './redaction'
 import { holdsDeclaredWidth, resolveTableWidth } from './table-geometry'
@@ -1924,7 +1924,7 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
     const scaleX =
       allowScaleX &&
       run.charScalePct &&
-      !/\s/.test(run.text) &&
+      charScaleXFits(run.text) &&
       !run.underline &&
       !run.strike &&
       !run.link
