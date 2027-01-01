@@ -63,11 +63,31 @@ describe('streamUniwork: wire', () => {
     expect(rec.state.notices).toContainEqual({ kind: 'step', step: 1, limit: 8 })
     const body = fake.requests[0]!.body
     expect(body.stream).toBe(true)
-    expect(body.module).toBe('docx')
+    expect(body.module).toBe('docs')
     expect(body).not.toHaveProperty('model')
     expect(body).not.toHaveProperty('temperature')
     expect(body).not.toHaveProperty('max_tokens')
     expect(fake.requests[0]!.scope).toEqual(scope)
+  })
+
+  // the organization route takes the editor's name, not the file's format (uniworkPackModules)
+  it.each([
+    ['docx', 'docs'],
+    ['xlsx', 'sheets'],
+    ['pptx', 'slides'],
+    ['pdf', 'pdf'],
+    ['markdown', 'markdown'],
+    ['html', 'html'],
+  ] as const)('names a %s file to the server as %s', async (format, module) => {
+    const fake = createUniworkFake()
+    fake.enqueue(oneChunk('Done.'))
+    await streamUniwork(
+      fake,
+      turn(q('x'), { scope: { kind: 'org', orgId: 'org-1', format } }),
+      recorder().cb,
+      { conversations: new UniworkConversations() },
+    )
+    expect(fake.requests[0]!.body.module).toBe(module)
   })
 
   it('streams a real multi-delta answer identically', async () => {
@@ -146,7 +166,7 @@ describe('streamUniwork: wire', () => {
     expect(second.body.messages.some((m) => m.role === 'assistant' || m.role === 'system')).toBe(
       false,
     )
-    expect(second.body.module).toBe('docx')
+    expect(second.body.module).toBe('docs')
   })
 
   it('sends only the module tools, cloud tools only with office.ai_cloud', async () => {
