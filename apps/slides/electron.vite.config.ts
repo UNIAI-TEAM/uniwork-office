@@ -32,6 +32,10 @@ const workspaceAlias = {
     here,
     '../../packages/pptx-engine/src/chart-workbook.ts',
   ),
+  '@genoffice/pptx-engine/chart-subkind': resolve(
+    here,
+    '../../packages/pptx-engine/src/chart-subkind.ts',
+  ),
   '@genoffice/pptx-engine': resolve(here, '../../packages/pptx-engine/src/index.ts'),
   '@genoffice/pptx-ops/op-docs': resolve(here, '../../packages/pptx-ops/src/op-docs.ts'),
   '@genoffice/pptx-ops/font-size': resolve(here, '../../packages/pptx-ops/src/font-size.ts'),
