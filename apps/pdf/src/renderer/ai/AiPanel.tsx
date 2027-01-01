@@ -872,6 +872,8 @@ export function AiPanel({
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
   const enqueueDraft = () => {
+    // the draft a send is still preparing is on its way already
+    if (skillAttachments.isPreparing()) return
     const text = prompt.trim()
     if (!text) return
     // "Selection only" belongs to the message, whatever the pill says when its turn comes
@@ -1423,6 +1425,7 @@ export function AiPanel({
               held={msgQueue.held}
               onTogglePause={msgQueue.togglePaused}
               onMove={msgQueue.move}
+              onEditing={msgQueue.setEditing}
             />
           }
           onQueue={enqueueDraft}

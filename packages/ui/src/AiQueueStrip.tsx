@@ -92,36 +92,45 @@ export function AiQueueStrip({
 
   useEffect(() => () => endPointerRef.current?.(), [])
 
+  // the row being edited left the list (removed, cleared, another conversation): let go of it
+  const gone = editingId !== null && !items.some((i) => i.id === editingId)
+  useEffect(() => {
+    if (gone) setEditingId(null)
+  }, [gone])
+
   if (items.length === 0) return null
+
+  // erased words are neither the message nor its removal: the row stays open, and unsent
+  const blank = editingId !== null && !gone && !draft.trim()
 
   const setDragBoth = (next: { id: string; overIndex: number } | null) => {
     dragRef.current = next
     setDrag(next)
   }
 
-  /** which slot a pointer Y falls in, by row midpoints */
-  const indexAt = (clientY: number) => {
-    const rows = Array.from(listRef.current?.querySelectorAll('li.ai-queue-item') ?? [])
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i]!.getBoundingClientRect()
-      if (clientY < r.top + r.height / 2) return i
-    }
-    return rows.length - 1
+  /** the slot row `id` takes at pointer Y: after every other row whose middle is above it */
+  const indexAt = (id: string, clientY: number) => {
+    const rows = Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>('li.ai-queue-item') ?? [],
+    )
+    return rows.filter((row) => {
+      const r = row.getBoundingClientRect()
+      return row.dataset.queueId !== id && r.top + r.height / 2 < clientY
+    }).length
   }
 
   /** a press on a row: hold it to pick the row up, then move it up or down */
   const beginPress = (id: string, clientY: number) => {
     if (!onMove) return
-    const timer = window.setTimeout(
-      () => setDragBoth({ id, overIndex: indexAt(clientY) }),
-      DRAG_HOLD_MS,
-    )
+    const start = items.findIndex((i) => i.id === id)
+    const timer = window.setTimeout(() => setDragBoth({ id, overIndex: start }), DRAG_HOLD_MS)
     const move = (e: PointerEvent) => {
-      if (dragRef.current) setDragBoth({ id, overIndex: indexAt(e.clientY) })
+      if (dragRef.current) setDragBoth({ id, overIndex: indexAt(id, e.clientY) })
       // moving before the hold completes is a scroll or a stray press, not a drag
       else if (Math.abs(e.clientY - clientY) > DRAG_SLOP_PX) end()
     }
-    const end = () => {
+    // only a release moves the row: a cancelled pointer or a closing panel leaves the order
+    const end = (e?: Event) => {
       const held = dragRef.current
       window.clearTimeout(timer)
       window.removeEventListener('pointermove', move)
@@ -130,7 +139,7 @@ export function AiQueueStrip({
       endPointerRef.current = null
       if (held) {
         setDragBoth(null)
-        onMove(held.id, held.overIndex)
+        if (e?.type === 'pointerup' && held.overIndex !== start) onMove(held.id, held.overIndex)
       }
     }
     endPointerRef.current = end
@@ -140,9 +149,9 @@ export function AiQueueStrip({
   }
 
   const commitEdit = () => {
-    if (!editingId) return
+    if (!editingId || blank) return
     const text = draft.trim()
-    if (text) onUpdate(editingId, text)
+    if (text && !gone) onUpdate(editingId, text)
     setEditingId(null)
   }
 
@@ -168,6 +177,7 @@ export function AiQueueStrip({
 
   const movable = !!onMove && items.length > 1
   const startEdit = (id: string, text: string) => {
+    if (blank) return
     // another row was open: what was written there is kept
     commitEdit()
     setDraft(text)
@@ -224,6 +234,7 @@ export function AiQueueStrip({
               <li
                 key={item.id}
                 className="ai-queue-item"
+                data-queue-id={item.id}
                 data-dragging={drag?.id === item.id ? 'true' : undefined}
                 onPointerDown={(e) => {
                   // buttons and the edit box keep their own click meaning
@@ -281,7 +292,9 @@ export function AiQueueStrip({
                     <button
                       type="button"
                       className="ai-queue-send-now"
-                      {...press(() => onSendNow(item.id))}
+                      {...press(() => {
+                        if (!(blank && editing)) onSendNow(item.id)
+                      })}
                     >
                       <IconSendNow />
                       {labels.sendNow}

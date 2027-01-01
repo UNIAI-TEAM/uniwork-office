@@ -316,7 +316,8 @@ export function AskUniPanel({
                   add: (input) =>
                     queue.enqueue(input.question, {
                       input,
-                      with: { ...chosen(), ...(mode ? { mode } : {}) },
+                      // a mode not read yet is Ask: one read later (Auto) is not this message's
+                      with: { ...chosen(), mode: mode ?? 'ask' },
                     }),
                 }
           }

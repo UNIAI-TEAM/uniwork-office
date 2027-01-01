@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, createElement } from 'react'
+import { act, createElement, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useChatRunQueue, type ChatRunEnding, type ChatRunQueue } from '../src/chat-run-queue'
@@ -24,6 +24,9 @@ interface ProbeProps {
   resetKey?: string | number
   scope?: string
   ending?: () => ChatRunEnding
+  accepted?: boolean
+  bound?: string
+  draft?: number
 }
 
 let latest: ChatRunQueue<string | undefined>
@@ -36,6 +39,9 @@ function Probe(props: ProbeProps) {
     scope: props.scope,
     unnamedScope: '',
     ending: props.ending,
+    accepted: props.accepted,
+    bound: props.bound,
+    draft: props.draft,
   })
   return null
 }
@@ -491,4 +497,157 @@ it('holds the queue when a message typed past it was refused', () => {
   // not a queued message's run: nothing to take back, and nothing goes into the same refusal
   expect(p.sent).toEqual([])
   expect(latest.held).toBe('failed')
+})
+
+it('keeps a sent message the server has not taken up when its conversation is left', () => {
+  const p = panel()
+  p.queue('one', 'two')
+  p.set({ busy: false })
+  p.set({ busy: true, accepted: false })
+  // left before the run frame: a refusal would never be heard of, so the words stay
+  p.set({ scope: 'c2', busy: false })
+  p.set({ scope: 'c1' })
+  expect(p.texts()).toEqual(['one', 'two'])
+  expect(latest.held).toBe('away')
+  expect(p.sent).toEqual(['one'])
+})
+
+it('drops a sent message once the server takes it up', () => {
+  const p = panel()
+  p.queue('one', 'two')
+  p.set({ busy: false })
+  p.set({ busy: true, accepted: false })
+  p.set({ accepted: true })
+  p.set({ scope: 'c2', busy: false })
+  p.set({ scope: 'c1' })
+  expect(p.texts()).toEqual(['two'])
+})
+
+it('a second new chat does not take what waits for the first', () => {
+  const p = panel()
+  p.set({ scope: '', draft: 0 })
+  p.queue('for A')
+  // New chat, then B is asked from the box
+  p.set({ busy: false, draft: 1 })
+  expect(p.texts()).toEqual(['for A'])
+  expect(latest.held).toBe('away')
+  p.set({ busy: true })
+  expect(p.texts()).toEqual([])
+  p.queue('for B')
+  p.set({ scope: 'b', bound: 'b' })
+  expect(p.texts()).toEqual(['for B'])
+  p.set({ busy: false })
+  expect(p.sent).toEqual(['for B'])
+  // what was written for A is still there on the next new chat, held
+  p.set({ scope: '', bound: '', draft: 2 })
+  expect(p.texts()).toEqual(['for A'])
+  expect(latest.paused).toBe(true)
+})
+
+it('a new chat started while the first one answers leaves its queue behind', () => {
+  const p = panel()
+  p.set({ scope: '', draft: 0 })
+  p.queue('for A')
+  // reset and the next question in one commit: busy never drops
+  p.set({ draft: 1 })
+  expect(p.texts()).toEqual([])
+  p.set({ scope: 'b', bound: 'b' })
+  expect(p.texts()).toEqual([])
+  p.set({ busy: false })
+  expect(p.sent).toEqual([])
+})
+
+it('a queue resumed on a new chat follows the conversation it starts', () => {
+  const p = panel()
+  p.set({ scope: '', draft: 0 })
+  p.queue('one', 'two')
+  p.set({ busy: false, draft: 1 })
+  act(() => latest.setPaused(false))
+  p.set({ busy: true })
+  p.set({ scope: 'c', bound: 'c' })
+  expect(p.sent).toEqual(['one'])
+  expect(p.texts()).toEqual(['two'])
+})
+
+it('follows a new chat even when it is named and done in one commit', () => {
+  const p = panel()
+  p.set({ scope: '' })
+  p.queue('one')
+  p.set({ scope: 'c9', bound: 'c9', busy: false })
+  expect(p.sent).toEqual(['one'])
+})
+
+it('a conversation picked while a new chat answers is not taken for its name', () => {
+  const p = panel()
+  p.set({ scope: '', bound: '' })
+  p.queue('one')
+  p.set({ scope: 'other' })
+  expect(p.texts()).toEqual([])
+  expect(p.sent).toEqual([])
+})
+
+it('holds, and gives up Send now, when a stop was never confirmed', () => {
+  const p = panel()
+  p.set({ ending: () => 'unconfirmed' })
+  p.queue('one', 'two')
+  act(() => latest.sendNow('q2'))
+  p.set({ busy: false })
+  expect(p.sent).toEqual([])
+  expect(latest.held).toBe('stopped')
+  expect(p.texts()).toEqual(['one', 'two'])
+})
+
+it('sends nothing once the panel is gone, even when an open edit closes with it', () => {
+  const sent: string[] = []
+  /** like the strip: lets go of the row it was editing as it unmounts */
+  function Editor({ queue }: { queue: ChatRunQueue<string | undefined> }) {
+    const set = useRef(queue.setEditing)
+    set.current = queue.setEditing
+    useEffect(() => () => set.current(null), [])
+    return null
+  }
+  function Panel({ busy }: { busy: boolean }) {
+    latest = useChatRunQueue<string | undefined>({
+      busy,
+      submit: (text) => {
+        sent.push(text)
+        return true
+      },
+    })
+    return createElement(Editor, { queue: latest })
+  }
+  act(() => root.render(createElement(Panel, { busy: true })))
+  act(() => latest.enqueue('unfinished', undefined))
+  act(() => latest.setEditing('q1'))
+  act(() => root.render(createElement(Panel, { busy: false })))
+  act(() => root.unmount())
+  expect(sent).toEqual([])
+  root = createRoot(host)
+})
+
+it('sends nothing into the conversation coming on screen when an open edit closes with the switch', () => {
+  const sent: string[] = []
+  function Editor({ queue }: { queue: ChatRunQueue<string | undefined> }) {
+    const set = useRef(queue.setEditing)
+    set.current = queue.setEditing
+    useEffect(() => () => set.current(null), [])
+    return null
+  }
+  function Panel({ busy, scope }: { busy: boolean; scope: string }) {
+    latest = useChatRunQueue<string | undefined>({
+      busy,
+      scope,
+      submit: (text) => {
+        sent.push(`${scope}:${text}`)
+        return true
+      },
+    })
+    return createElement(Editor, { key: scope, queue: latest })
+  }
+  act(() => root.render(createElement(Panel, { busy: true, scope: 'a' })))
+  act(() => latest.enqueue('unfinished', undefined))
+  act(() => latest.setEditing('q1'))
+  act(() => root.render(createElement(Panel, { busy: false, scope: 'a' })))
+  act(() => root.render(createElement(Panel, { busy: false, scope: 'b' })))
+  expect(sent).toEqual([])
 })

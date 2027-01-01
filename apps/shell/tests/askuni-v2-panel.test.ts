@@ -434,6 +434,37 @@ describe('Ask UNI v2 panel', () => {
       expect(asked()).toEqual([])
     })
 
+    it('are written as Ask while the mode is not read yet, whatever it turns out to be', async () => {
+      await answering()
+      await typeAndSend('second')
+      mocks.stream.state = answered
+      await mount()
+      await mount()
+      expect(asked()[0]).toMatchObject({ question: 'second', mode: 'ask' })
+    })
+
+    it('keep the focus in the row being edited when the chat gets its name late', async () => {
+      await mount()
+      mocks.stream.state = { ...running, conversationId: null }
+      await mount()
+      await typeAndSend('second')
+      // Stop before the server named the chat: the name comes once nothing streams
+      await act(async () => {
+        host
+          .querySelector<HTMLButtonElement>(`button[aria-label="${en.askUniStop}"]`)!
+          .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      })
+      mocks.stream.state = { status: 'stopped', conversationId: null, proposals: [] }
+      await mount()
+      await act(async () => host.querySelector<HTMLButtonElement>('.ai-queue-open')!.click())
+      const edit = host.querySelector<HTMLTextAreaElement>('.ai-queue-edit')!
+      expect(document.activeElement).toBe(edit)
+      mocks.stream.state = { status: 'stopped', conversationId: 'c9', proposals: [] }
+      await adopt('c9')
+      expect(queued()).toEqual(['second'])
+      expect(document.activeElement).toBe(edit)
+    })
+
     it('Stop holds them', async () => {
       await answering()
       await typeAndSend('second')

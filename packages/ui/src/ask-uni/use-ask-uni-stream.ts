@@ -33,6 +33,8 @@ export interface AskStreamState {
   retryAfterSeconds: number | null
   /** bumped whenever the stored conversation should be loaded again (done, Stop, ~1.5 s after Stop) */
   reloadTick: number
+  /** the person's Stop went unanswered: the server's run may still be going */
+  stopUnconfirmed?: boolean
 }
 
 /** what a turn is asked with: the request minus what the hook knows (workspace) or defaults (locale) */
@@ -118,6 +120,10 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
   // a stopped run the server has not ended yet: a turn asked now would run beside it
   const [settling, setSettling] = useState(false)
   const stoppedId = useRef<string | null>(null)
+  /** the stopped run still awaited; anything asked or reset since lets it go */
+  const stopping = useRef<Run | null>(null)
+  // how many times the chat was reset: each new chat is its own
+  const [resets, setResets] = useState(0)
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const clearReloadTimer = useCallback(() => {
@@ -136,6 +142,7 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
     (stop = false) => {
       const run = runRef.current
       runRef.current = null
+      stopping.current = null
       clearReloadTimer()
       endSettling()
       // a start that has not answered is cancelled when it does (see ask)
@@ -247,7 +254,12 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
         if (ev.type === 'done' || ev.type === 'error') {
           // the server ended the stopped run: its answer is stored now
           endSettling()
-          setState((s) => ({ ...s, reloadTick: s.reloadTick + 1 }))
+          const unheard = ev.type === 'error' && ev.unconfirmed === true
+          setState((s) => ({
+            ...s,
+            reloadTick: s.reloadTick + 1,
+            ...(unheard ? { stopUnconfirmed: true } : {}),
+          }))
         } else if (ev.type === 'run') {
           // stopped before a new chat had its id: what waits for it goes there, not into a new one
           turnConversation.current = ev.conversationId
@@ -327,10 +339,11 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
         (res) => {
           if (runRef.current !== run) {
             // replaced or stopped while the start was in flight: the request is still running in main
+            const awaited = stopping.current === run
             if (res.ok) {
-              if (run.stopped) stoppedId.current = res.requestId
+              if (awaited) stoppedId.current = res.requestId
               cancelQuietly(host, res.requestId, run.stopped)
-            } else if (run.stopped) endSettling()
+            } else if (awaited) endSettling()
             return
           }
           if (!res.ok) {
@@ -343,7 +356,7 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
           for (const ev of early) if (ev.requestId === res.requestId) apply(run, ev)
         },
         () => {
-          if (run.stopped && runRef.current !== run) endSettling()
+          if (stopping.current === run) endSettling()
           else fail('error')
         },
       )
@@ -355,9 +368,13 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
     const run = runRef.current
     if (!run) return
     cancelRun(true)
+    stopping.current = run
     stoppedId.current = run.requestId
     setSettling(true)
-    settleTimer.current = setTimeout(endSettling, STOP_SETTLE_MS)
+    settleTimer.current = setTimeout(() => {
+      endSettling()
+      setState((s) => ({ ...s, stopUnconfirmed: true }))
+    }, STOP_SETTLE_MS)
     setState((s) =>
       s.status === 'streaming'
         ? {
@@ -383,10 +400,11 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
     cancelRun()
     lastInput.current = null
     turnConversation.current = null
+    setResets((n) => n + 1)
     setState((s) => ({ ...IDLE, reloadTick: s.reloadTick }))
   }, [cancelRun])
 
-  return { state, settling, ask, stop, retry, reset }
+  return { state, settling, resets, ask, stop, retry, reset }
 }
 
 /** the hook's return, for the panel and the thread to share */

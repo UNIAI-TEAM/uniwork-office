@@ -250,7 +250,14 @@ export type AskUniStreamEvent =
   | { type: 'delta'; requestId: string; text: string }
   | { type: 'citations'; requestId: string; citations: AskUniCitation[] }
   | { type: 'done'; requestId: string; message: AskUniMessage; usage?: AskUniStreamUsage }
-  | { type: 'error'; requestId: string; code: AskUniV2ErrorCode; retryAfterSeconds?: number }
+  | {
+      type: 'error'
+      requestId: string
+      code: AskUniV2ErrorCode
+      retryAfterSeconds?: number
+      /** after the person's Stop: nothing confirmed that the server's run ended */
+      unconfirmed?: boolean
+    }
 
 export type AskUniStreamEventType = AskUniStreamEvent['type']
 /** exactly one of these ends every request */
@@ -507,6 +514,7 @@ export function asAskUniStreamEvent(raw: unknown): AskUniStreamEvent | null {
         requestId,
         code: code as AskUniV2ErrorCode,
         ...asRetry(raw.retryAfterSeconds),
+        ...(raw.unconfirmed === true ? { unconfirmed: true } : {}),
       }
     }
     default:

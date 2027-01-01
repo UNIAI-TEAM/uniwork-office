@@ -45,13 +45,19 @@ function controlledClient() {
     signal: AbortSignal
     emit(ev: AskUniStreamPayload): void
     end(t: AskUniStreamTerminal): void
+    /** the terminal the server itself sent, as the real client tells it */
+    serverEnd(t: AskUniStreamTerminal): void
   }> = []
   const stop = vi.fn(async (_workspaceId: string, _runId: string) => true)
   const client: AskUniStreamClient = {
     stop,
-    stream: (req, { signal, onEvent }) =>
+    stream: (req, { signal, onEvent, onServerEnd }) =>
       new Promise<AskUniStreamTerminal>((resolve) => {
-        const call = { req, signal, emit: onEvent, end: resolve }
+        const serverEnd = (t: AskUniStreamTerminal) => {
+          onServerEnd?.()
+          resolve(t)
+        }
+        const call = { req, signal, emit: onEvent, end: resolve, serverEnd }
         calls.push(call)
         // a real client returns cancelled once its signal fires
         signal.addEventListener('abort', () => resolve({ type: 'error', code: 'cancelled' }), {
@@ -531,7 +537,7 @@ describe("the person's Stop ends the run at the server (UNI-3062)", () => {
     expect(stop).toHaveBeenCalledTimes(1)
     expect(stop).toHaveBeenCalledWith(WS, 'r1')
     expect(calls[0].signal.aborted).toBe(false)
-    calls[0].end(STOPPED)
+    calls[0].serverEnd(STOPPED)
     await flush()
     expect(a.sent.at(-1)).toEqual({ ...STOPPED, requestId: 'req_1' })
     expect(service.active()).toBe(0)
@@ -554,7 +560,31 @@ describe("the person's Stop ends the run at the server (UNI-3062)", () => {
     service.cancel(a, { requestId: 'req_1', stop: true })
     await flush()
     expect(calls[0].signal.aborted).toBe(true)
-    expect(a.sent.at(-1)).toEqual({ type: 'error', requestId: 'req_1', code: 'cancelled' })
+    // the server's run may go on: the host must not take this for its end
+    expect(a.sent.at(-1)).toEqual({
+      type: 'error',
+      requestId: 'req_1',
+      code: 'cancelled',
+      unconfirmed: true,
+    })
+  })
+
+  it('marks a stopped stream that breaks off, not one the server ends', async () => {
+    const broken = await streaming()
+    broken.calls[0].emit({ type: 'run', runId: 'r1', conversationId: CONV })
+    broken.service.cancel(broken.a, { requestId: 'req_1', stop: true })
+    await flush()
+    broken.calls[0].end({ type: 'error', code: 'stream_ended' })
+    await flush()
+    expect(broken.a.sent.at(-1)).toMatchObject({ code: 'stream_ended', unconfirmed: true })
+
+    const ended = await streaming()
+    ended.calls[0].emit({ type: 'run', runId: 'r1', conversationId: CONV })
+    ended.service.cancel(ended.a, { requestId: 'req_1', stop: true })
+    await flush()
+    ended.calls[0].serverEnd({ type: 'error', code: 'cancelled' })
+    await flush()
+    expect(ended.a.sent.at(-1)).toEqual({ type: 'error', requestId: 'req_1', code: 'cancelled' })
   })
 
   it('a plain cancel (leaving the chat) leaves the run to the server', async () => {

@@ -506,3 +506,86 @@ it('wraps its head and rings no edit box, as on the web', () => {
   // an app's own textarea:focus-visible draws a box-shadow (Sheets)
   expect(rule('.ai-queue-strip .ai-queue-edit:focus')).toContain('box-shadow: none')
 })
+
+/** the strip with one open row over the spies a test reads */
+function openRow(at = 0) {
+  const spies = { onUpdate: vi.fn(), onSendNow: vi.fn(), onEditing: vi.fn(), onRemove: vi.fn() }
+  const items = [
+    { id: 'q1', text: 'first' },
+    { id: 'q2', text: 'second' },
+  ]
+  const draw = (shown: typeof items) =>
+    act(() =>
+      root.render(
+        createElement(AiQueueStrip, { items: shown, labels, onClear: () => {}, ...spies }),
+      ),
+    )
+  draw(items)
+  click(button(at, labels.editTitle))
+  return { ...spies, items, draw }
+}
+
+it('an erased edit releases nothing: not by blur, Enter or Send now, only by Escape or new words', () => {
+  const s = openRow()
+  const box = row(0).querySelector('textarea')!
+  type(box, '   ')
+  act(() => box.blur())
+  press(box, 'Enter')
+  click(row(0).querySelector('.ai-queue-send-now')!)
+  click(button(1, labels.editTitle))
+  expect(s.onSendNow).not.toHaveBeenCalled()
+  expect(s.onUpdate).not.toHaveBeenCalled()
+  expect(s.onEditing).toHaveBeenLastCalledWith('q1')
+  expect(row(0).querySelector('textarea')).not.toBeNull()
+  expect(row(1).querySelector('textarea')).toBeNull()
+  // Escape gives the words back and lets the row go
+  press(box, 'Escape')
+  expect(s.onEditing).toHaveBeenLastCalledWith(null)
+})
+
+it('lets go of an edit whose row leaves the list', () => {
+  const s = openRow()
+  type(row(0).querySelector('textarea')!, '')
+  s.draw([s.items[1]!])
+  expect(s.onEditing).toHaveBeenLastCalledWith(null)
+  // and another row opens as usual
+  click(button(0, labels.editTitle))
+  expect(row(0).querySelector('textarea')).not.toBeNull()
+})
+
+it('a held press that does not move, or a cancelled drag, moves nothing', () => {
+  vi.useFakeTimers()
+  try {
+    const { onMove } = renderStrip()
+    const rows = host.querySelectorAll<HTMLLIElement>('li.ai-queue-item')
+    const hold = (i: number, clientY: number) => {
+      act(() => {
+        rows[i]!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientY }))
+      })
+      act(() => {
+        vi.advanceTimersByTime(300)
+      })
+    }
+    const pointer = (type: string, clientY = 0) =>
+      act(() => {
+        window.dispatchEvent(new MouseEvent(type, { clientY }))
+      })
+    // the lower half of the first row, held and let go where it is
+    hold(0, 15)
+    pointer('pointerup', 15)
+    expect(onMove).not.toHaveBeenCalled()
+    // the same half, a nudge that reaches no other row
+    hold(0, 15)
+    pointer('pointermove', 18)
+    pointer('pointerup', 18)
+    expect(onMove).not.toHaveBeenCalled()
+    // a drag the system takes away
+    hold(2, 50)
+    pointer('pointermove', 5)
+    pointer('pointercancel')
+    expect(onMove).not.toHaveBeenCalled()
+    expect(host.querySelector('li[data-dragging]')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})

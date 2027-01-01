@@ -21,7 +21,10 @@ import { useEffect, useRef, useState } from 'react'
  *   document loses it with the unmount instead;
  * - a panel with more than one conversation names the one on screen (`scope`):
  *   each keeps its own queue, shown only there. A queue come back to is held,
- *   since its answer may have ended unseen;
+ *   since its answer may have ended unseen, and so is a message that left the
+ *   queue before the server was known to have taken it up (`accepted`);
+ * - each new chat (`draft`) is its own: what waits for an earlier one that never
+ *   got a name stays aside, held, and never follows the next one;
  * - `ending` lets a panel hold the queue by how the run ended (a question or a
  *   card waiting, an error), and take back a message the run was refused for;
  * - the queue lives in memory only, same footing as the composer draft.
@@ -69,10 +72,10 @@ export interface ChatRunQueue<M> {
 export type ChatQueueHold = 'paused' | 'stopped' | 'failed' | 'card' | 'question' | 'away'
 
 /**
- * How the run that just settled ended: send the next, take back the message it refused, or hold
- * for the reason named
+ * How the run that just settled ended: send the next, take back the message it refused, hold for
+ * the reason named, or hold because nothing confirmed that it ended at all
  */
-export type ChatRunEnding = 'next' | 'refused' | Exclude<ChatQueueHold, 'paused'>
+export type ChatRunEnding = 'next' | 'refused' | 'unconfirmed' | Exclude<ChatQueueHold, 'paused'>
 
 interface Kept<M> {
   queued: QueuedChatMessage<M>[]
@@ -90,12 +93,22 @@ export function useChatRunQueue<M>(args: {
   resetKey?: string | number
   /** the conversation on screen; each has its own queue */
   scope?: string
-  /** the scope of a chat with no id yet: leaving it while the run goes on is that chat being named */
+  /** the scope of a chat with no id yet */
   unnamedScope?: string
+  /**
+   * the scope of the conversation the run on screen belongs to, '' while it has none: a new chat
+   * that moves there is being named. Left out, moving while the run goes on is taken for that
+   */
+  bound?: string
+  /** which new chat this is; another one under the same `unnamedScope` is another conversation */
+  draft?: number
+  /** the run on screen was taken up by the server; until then its message is not given up */
+  accepted?: boolean
   /** read as a run settles; left out, the next message goes */
   ending?: () => ChatRunEnding
 }): ChatRunQueue<M> {
   const { busy, submit, resetKey, scope = '', unnamedScope, ending } = args
+  const { bound, draft, accepted } = args
   const [queued, setQueued] = useState<QueuedChatMessage<M>[]>([])
   const [held, setHeld] = useState<ChatQueueHold | null>(null)
   const paused = held !== null
@@ -106,6 +119,13 @@ export function useChatRunQueue<M>(args: {
   const heldRef = useRef(held)
   const nextIdRef = useRef(0)
   const scopeRef = useRef(scope)
+  const draftRef = useRef(draft)
+  /** what this render shows; it runs ahead of the refs above until the switch is taken in */
+  const shownRef = useRef({ scope, draft })
+  shownRef.current = { scope, draft }
+  const aliveRef = useRef(true)
+  /** the queue on screen was written for an earlier new chat, not the one shown */
+  const detachedRef = useRef(false)
   const keptRef = useRef(new Map<string, Kept<M>>())
   const endingRef = useRef(ending)
   /** the message "send now" chose */
@@ -127,7 +147,10 @@ export function useChatRunQueue<M>(args: {
   }
 
   const tryPump = () => {
-    if (busyRef.current) return
+    // not from a panel on its way out, nor in the middle of a switch of conversation
+    if (!aliveRef.current || busyRef.current) return
+    const shown = shownRef.current
+    if (shown.scope !== scopeRef.current || shown.draft !== draftRef.current) return
     const now = nowRef.current
     const next = now
       ? queuedRef.current.find((m) => m.id === now)
@@ -138,6 +161,7 @@ export function useChatRunQueue<M>(args: {
     if (!submitRef.current(next.text, next.meta)) return
     nowRef.current = null
     sentRef.current = next
+    detachedRef.current = false
     if (backRef.current?.id === next.id) backRef.current = null
     setAll(queuedRef.current.filter((m) => m.id !== next.id))
   }
@@ -146,9 +170,15 @@ export function useChatRunQueue<M>(args: {
   const settle = () => {
     const sent = sentRef.current
     sentRef.current = null
+    const end = endingRef.current?.() ?? 'next'
+    // the run may still be going: nothing follows it by itself, not even "send now"
+    if (end === 'unconfirmed') {
+      nowRef.current = null
+      if (queuedRef.current.length > 0) setGate(heldRef.current ?? 'stopped')
+      return
+    }
     // the stop that "send now" asked for ends this run: its message goes, whatever the ending
     if (nowRef.current) return tryPump()
-    const end = endingRef.current?.() ?? 'next'
     if (end === 'refused' && sent) {
       backRef.current = sent
       setAll([sent, ...queuedRef.current])
@@ -177,29 +207,64 @@ export function useChatRunQueue<M>(args: {
   })
 
   useEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+    }
+  }, [])
+
+  // before the switch below: a message taken up is no longer the queue's to keep
+  useEffect(() => {
+    if (accepted) sentRef.current = null
+  }, [accepted])
+
+  useEffect(() => {
     const was = busyRef.current
     busyRef.current = busy
     const from = scopeRef.current
-    if (from !== scope) {
-      scopeRef.current = scope
-      // not a naming: another conversation is on screen, with its own queue
-      if (!(from === unnamedScope && was && busy)) {
-        if (queuedRef.current.length > 0)
-          keptRef.current.set(from, { queued: queuedRef.current, held: heldRef.current })
-        const kept = keptRef.current.get(scope)
-        const back = kept?.queued ?? []
-        keptRef.current.delete(scope)
-        nowRef.current = null
-        sentRef.current = null
-        backRef.current = null
-        setAll(back)
-        setGate(back.length > 0 ? (kept?.held ?? 'away') : null)
-        return
+    const otherDraft = draftRef.current !== draft
+    scopeRef.current = scope
+    draftRef.current = draft
+    const isNew = scope === unnamedScope
+    const named =
+      from !== scope &&
+      from === unnamedScope &&
+      (bound === undefined ? was && busy : scope === bound)
+    // another conversation is on screen, with its own queue
+    if (from !== scope ? !named : isNew && otherDraft) {
+      const sent = sentRef.current
+      const rows = sent ? [sent, ...queuedRef.current] : queuedRef.current
+      if (rows.length > 0) {
+        const kept = keptRef.current.get(from)
+        keptRef.current.set(from, {
+          queued: [...(kept?.queued ?? []), ...rows],
+          held: heldRef.current ?? (sent ? 'away' : (kept?.held ?? null)),
+        })
       }
+      // a run already going on a new chat is that chat's own: what waits for another stays aside
+      const back = isNew && busy ? undefined : keptRef.current.get(scope)
+      if (back) keptRef.current.delete(scope)
+      detachedRef.current = isNew && back !== undefined
+      nowRef.current = null
+      sentRef.current = null
+      backRef.current = null
+      setAll(back?.queued ?? [])
+      setGate(back ? (back.held ?? 'away') : null)
+      return
+    }
+    if (named) detachedRef.current = false
+    // a new chat asked from somewhere else: what waited for an earlier one is set aside
+    if (!was && busy && isNew && detachedRef.current && !sentRef.current) {
+      keptRef.current.set(scope, { queued: queuedRef.current, held: heldRef.current })
+      detachedRef.current = false
+      nowRef.current = null
+      setAll([])
+      setGate(null)
+      return
     }
     // A settle tries the next message; a user hold closes the gate first.
     if (was && !busy) settleRef.current()
-  }, [busy, scope, unnamedScope])
+  }, [busy, scope, unnamedScope, draft, bound])
 
   useEffect(() => {
     // only when a queued message is waiting and the panel is idle: covers
@@ -249,6 +314,7 @@ export function useChatRunQueue<M>(args: {
     },
     reset: () => {
       keptRef.current.clear()
+      detachedRef.current = false
       nowRef.current = null
       sentRef.current = null
       backRef.current = null

@@ -414,6 +414,57 @@ describe('Ask UNI stream hook (adapter)', () => {
       expect(fake.cancel).toHaveBeenCalledWith('slow', true)
     })
 
+    it('a stopped start that answers after the next question selects nothing', async () => {
+      let resolveStart: (s: AskUniStreamStart) => void = () => undefined
+      fake.stream.mockImplementationOnce(
+        () =>
+          new Promise<AskUniStreamStart>((res) => {
+            resolveStart = res
+          }),
+      )
+      const onConversation = vi.fn()
+      await mount({ workspaceId: 'ws-1', onConversation })
+      await ask('A')
+      await act(async () => api.stop())
+      await act(async () => api.reset())
+      await act(async () => resolveStart({ ok: true, requestId: 'slow' }))
+      // the person's Stop still reaches the server, but A's late frames are nobody's
+      expect(fake.cancel).toHaveBeenCalledWith('slow', true)
+      await emit(ev.run('slow', 'conv-A'))
+      expect(onConversation).not.toHaveBeenCalled()
+      expect(api.state.conversationId).toBeNull()
+    })
+
+    it('says a stop nothing confirmed within 15 s, so nothing follows it by itself', async () => {
+      vi.useFakeTimers()
+      await mount()
+      await ask()
+      await emit(ev.run())
+      await act(async () => api.stop())
+      await act(async () => {
+        vi.advanceTimersByTime(15_000)
+      })
+      expect(api.settling).toBe(false)
+      expect(api.state.stopUnconfirmed).toBe(true)
+    })
+
+    it('says a stop the host could not confirm, and nothing of one the server ended', async () => {
+      await mount()
+      await ask()
+      await emit(ev.run())
+      await act(async () => api.stop())
+      await emit({ type: 'error', requestId: 'r1', code: 'cancelled', unconfirmed: true })
+      expect(api.settling).toBe(false)
+      expect(api.state.stopUnconfirmed).toBe(true)
+
+      await ask('next')
+      expect(api.state.stopUnconfirmed).toBeUndefined()
+      await act(async () => api.stop())
+      await emit({ type: 'error', requestId: 'r2', code: 'cancelled' })
+      expect(api.settling).toBe(false)
+      expect(api.state.stopUnconfirmed).toBeUndefined()
+    })
+
     it('Stop outside a running turn does nothing', async () => {
       await mount()
       await act(async () => api.stop())

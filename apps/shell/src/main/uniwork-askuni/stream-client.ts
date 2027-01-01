@@ -37,7 +37,12 @@ export interface AskUniStreamClient {
   /** emits the non-terminal events through onEvent and resolves with the terminal one */
   stream(
     req: AskUniStreamRequest,
-    opts: { signal: AbortSignal; onEvent(ev: AskUniStreamPayload): void },
+    opts: {
+      signal: AbortSignal
+      onEvent(ev: AskUniStreamPayload): void
+      /** the terminal came from the server, not from the connection giving out */
+      onServerEnd?(): void
+    },
   ): Promise<AskUniStreamTerminal>
   /** asks the server to end a run it is answering; false when it did not take the request */
   stop(workspaceId: string, runId: string): Promise<boolean>
@@ -308,7 +313,7 @@ export function createAskUniStreamClient(
       }
     },
 
-    async stream(req, { signal, onEvent }) {
+    async stream(req, { signal, onEvent, onServerEnd }) {
       if (signal.aborted) return CANCELLED
       try {
         return await send<AskUniStreamTerminal>({
@@ -322,7 +327,8 @@ export function createAskUniStreamClient(
           signal,
           timeoutMs: idleMs,
           idle: { ceilingMs: STREAM_CEILING_MS },
-          read: (response, progress) => readEvents(response, signal, onEvent, progress, idleMs),
+          read: (response, progress) =>
+            readEvents(response, signal, { onEvent, onServerEnd }, progress, idleMs),
         })
       } catch (error) {
         return signal.aborted ? CANCELLED : failure(error)
@@ -334,7 +340,10 @@ export function createAskUniStreamClient(
 async function readEvents(
   response: Response,
   signal: AbortSignal,
-  onEvent: (ev: AskUniStreamPayload) => void,
+  {
+    onEvent,
+    onServerEnd,
+  }: { onEvent(ev: AskUniStreamPayload): void; onServerEnd?: (() => void) | undefined },
   progress: (() => void) | undefined,
   idleMs: number,
 ): Promise<AskUniStreamTerminal> {
@@ -381,6 +390,7 @@ async function readEvents(
       if (terminal) break
     }
     parser.end()
+    if (terminal) onServerEnd?.()
     return terminal ?? { type: 'error', code: 'stream_ended' }
   } finally {
     clearTimeout(timer)

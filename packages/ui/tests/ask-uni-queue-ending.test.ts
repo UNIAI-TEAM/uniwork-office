@@ -23,3 +23,7 @@ it.each([
 ])('%s', (_name, state, ending) => {
   expect(askUniEnding(state)).toBe(ending)
 })
+
+it('a stop the server never confirmed lets nothing go', () => {
+  expect(askUniEnding(turn('stopped', undefined, { stopUnconfirmed: true }))).toBe('unconfirmed')
+})

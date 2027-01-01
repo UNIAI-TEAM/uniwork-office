@@ -152,7 +152,8 @@ export function AskUniComposer({
 
   // a chosen conversation puts the caret in the box
   useEffect(() => {
-    if (!streaming) box.current?.focus()
+    // a chat named late (after its Stop) leaves the caret in a queued row being edited
+    if (!streaming && !document.activeElement?.closest('.ai-queue-strip')) box.current?.focus()
     // only a different conversation moves focus, not a streaming flip
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId])

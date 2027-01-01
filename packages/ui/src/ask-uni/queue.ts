@@ -28,6 +28,7 @@ function endsAsking(content: string): boolean {
  * queued message go by itself. A turn the server never took up gives its message back.
  */
 export function askUniEnding(state: AskStreamState): ChatRunEnding {
+  if (state.stopUnconfirmed) return 'unconfirmed'
   if (state.status === 'error') return state.started ? 'failed' : 'refused'
   // the person's own Stop closed the gate itself, on what was waiting then
   if (state.status === 'stopped' && !state.message) return 'next'
@@ -46,7 +47,7 @@ export function askUniEnding(state: AskStreamState): ChatRunEnding {
  */
 export function useAskUniQueue<M>(args: {
   stream: AskUniStreamHandle
-  /** the conversation on screen */
+  /** the conversation on screen: `unnamedScope` followed by its id */
   scope: string
   /** the scope of a chat with no id yet */
   unnamedScope?: string
@@ -54,10 +55,15 @@ export function useAskUniQueue<M>(args: {
 }): { queue: ChatRunQueue<M>; stream: AskUniStreamHandle; queueing: boolean } {
   const { stream, submit } = args
   const busy = stream.state.status === 'streaming' || stream.settling
+  const unnamedScope = args.unnamedScope ?? ''
+  const { conversationId, started } = stream.state
   const queue = useChatRunQueue<M>({
     busy,
     scope: args.scope,
-    unnamedScope: args.unnamedScope ?? '',
+    unnamedScope,
+    bound: conversationId ? `${unnamedScope}${conversationId}` : '',
+    draft: stream.resets,
+    accepted: started,
     ending: () => askUniEnding(stream.state),
     submit: (text, meta) => {
       submit(text, meta)
