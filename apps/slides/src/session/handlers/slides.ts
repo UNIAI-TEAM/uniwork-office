@@ -152,30 +152,71 @@ function fileItem(slide: Slide) {
 }
 
 /**
+ * Which item of the new list each row of the old one became; -1 for a row deleted. Rows
+ * are matched by target and effect first, then by target alone for one given another effect.
+ */
+function matchRows(
+  rows: Array<{ sourceId: string; paragraph?: number; effect: string }>,
+  items: Array<{ sourceId: string; paragraph?: number; effect: string }>,
+): number[] {
+  const found = rows.map(() => -1)
+  const taken = new Set<number>()
+  for (const sameEffect of [true, false]) {
+    rows.forEach((row, r) => {
+      if (found[r]! >= 0) return
+      const i = items.findIndex(
+        (item, k) =>
+          !taken.has(k) &&
+          item.sourceId === row.sourceId &&
+          item.paragraph === row.paragraph &&
+          (!sameEffect || item.effect === row.effect),
+      )
+      if (i < 0) return
+      found[r] = i
+      taken.add(i)
+    })
+  }
+  return found
+}
+
+/**
  * The app's new list with the effects it has no row for: those on a member of a group go back
- * where they were among the rows, and the click-a-shape effects follow, so that none is lost.
+ * after the row they followed, and the click-a-shape effects come last, so that none is lost.
  */
 function withUnlistedEffects(slide: Slide | undefined, listed: SetAnimationsOp['items']) {
   const items = listed.map(effectOfFile)
   if (!slide) return items
   const toItem = fileItem(slide)
-  const topLevel = new Set(slide.elements.map(elementSpid))
-  const out: Array<(typeof items)[number] | NonNullable<ReturnType<typeof toItem>>> = [...items]
-  const triggered: typeof out = []
-  let rows = 0
-  let put = 0
+  const topLevel = new Map<number, string>()
+  for (const el of slide.elements) {
+    const spid = elementSpid(el)
+    if (spid != null && !topLevel.has(spid)) topLevel.set(spid, el.id)
+  }
+  type Item = (typeof items)[number] | NonNullable<ReturnType<typeof toItem>>
+  const rows: Array<{ sourceId: string; paragraph?: number; effect: string }> = []
+  const hidden: Array<{ follows: number; item: Item }> = []
+  const triggered: Item[] = []
   for (const a of getSlideAnimations(slide)) {
-    const row = a.triggerSpid == null && topLevel.has(a.spid)
-    if (row) {
-      rows++
+    const sourceId = topLevel.get(a.spid)
+    if (a.triggerSpid == null && sourceId !== undefined) {
+      rows.push({ sourceId, paragraph: a.paragraph, effect: a.effect })
       continue
     }
     const item = toItem(a)
     if (!item) continue
     if (a.triggerSpid != null) triggered.push(item)
-    else out.splice(Math.min(rows, items.length) + put++, 0, item)
+    else hidden.push({ follows: rows.length, item })
   }
-  return [...out, ...triggered]
+  const now = matchRows(rows, items)
+  const before = new Map<number, Item[]>()
+  for (const { follows, item } of hidden) {
+    // after the nearest row before it that is still there, else before the nearest one after
+    const prev = [...now.slice(0, follows)].reverse().find((i) => i >= 0)
+    const at = prev !== undefined ? prev + 1 : (now.slice(follows).find((i) => i >= 0) ?? 0)
+    before.set(at, [...(before.get(at) ?? []), item])
+  }
+  const out: Item[] = items.flatMap((item, i) => [...(before.get(i) ?? []), item])
+  return [...out, ...(before.get(items.length) ?? []), ...triggered]
 }
 
 export const slideHandlers = {
