@@ -40,6 +40,7 @@ interface FakeWebContents {
   isDevToolsOpened: ReturnType<typeof vi.fn>
   openDevTools: ReturnType<typeof vi.fn>
   closeDevTools: ReturnType<typeof vi.fn>
+  isCrashed: ReturnType<typeof vi.fn>
   listeners: Map<string, () => void>
 }
 
@@ -72,6 +73,7 @@ function makeFakeView(): FakeView {
       isDevToolsOpened: vi.fn(() => false),
       openDevTools: vi.fn(),
       closeDevTools: vi.fn(),
+      isCrashed: vi.fn(() => false),
     },
     setVisible: vi.fn(),
     setBounds: vi.fn(),
@@ -2043,6 +2045,34 @@ describe('sleeping local tabs', () => {
     expect(manager.list().find((t) => t.id === doc)).toMatchObject({ active: true })
     expect(manager.list().find((t) => t.id === doc)?.dormant).toBeUndefined()
     expect(manager.homeIsActive()).toBe(false)
+  })
+
+  it('leaves a crashed background tab for recovery without querying its renderer', async () => {
+    const crashed = manager.openSheetsTab('/local/crashed.xlsx')
+    const view = lastCreatedView(createSheetsView)
+    const background = manager.openPdfTab('/local/background.pdf')
+    manager.openPdfTab('/local/active.pdf')
+    view.webContents.isCrashed.mockReturnValue(true)
+
+    expect(await manager.sleepIdleTabs({ maxLiveTabs: 1, idleMs: 0 })).toEqual([background])
+    expect(view.webContents.executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled()
+    expect(sheetsPendingEditCount).not.toHaveBeenCalledWith(view.webContents.id)
+    expect(view.webContents.close).not.toHaveBeenCalled()
+    expect(manager.list().find((t) => t.id === crashed)?.dormant).toBeUndefined()
+  })
+
+  it('leaves a tab for recovery if its renderer crashes during the idle query', async () => {
+    const id = manager.openPdfTab('/local/a.pdf')
+    const view = lastCreatedView(createPdfView)
+    manager.openHomeTab()
+    view.webContents.executeJavaScriptInIsolatedWorld.mockImplementationOnce(async () => {
+      view.webContents.isCrashed.mockReturnValue(true)
+      return true
+    })
+
+    expect(await manager.sleepTab(id)).toBe(false)
+    expect(view.webContents.close).not.toHaveBeenCalled()
+    expect(manager.list().find((t) => t.id === id)?.dormant).toBeUndefined()
   })
 
   it('skips managed, pinned, dirty, drafting, AI and active views even under pressure', async () => {

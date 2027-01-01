@@ -1255,6 +1255,12 @@ export class TabManager {
     }
   }
 
+  /** a tab with an available renderer; crashed tabs belong to the recovery prompt */
+  private isLive(tab: TabRecord): boolean {
+    const wc = tab.view?.webContents
+    return !!wc && !wc.isDestroyed() && !wc.isCrashed()
+  }
+
   setPinned(id: string, pinned: boolean): void {
     const tab = this.tabs.find((t) => t.id === id)
     if (!tab || !this.isOfficeTab(tab) || tab.present) return
@@ -1303,8 +1309,8 @@ export class TabManager {
     // along with presentations, managed documents and interactive AI sessions.
     return (
       !this.shellWindow.isDestroyed() &&
+      this.isLive(tab) &&
       !!wc &&
-      !wc.isDestroyed() &&
       !wc.isLoadingMainFrame() &&
       tab.kind !== 'docs' &&
       this.isOfficeTab(tab) &&
@@ -1356,7 +1362,7 @@ export class TabManager {
     overBudget = false,
     enabled = () => true,
   ): Promise<string[]> {
-    const live = this.tabs.filter((t) => t.view)
+    const live = this.tabs.filter((t) => this.isLive(t))
     if (!overBudget && live.length <= policy.maxLiveTabs) return []
     let candidates = live.filter((t) => this.canSleep(t))
     const slept: string[] = []
