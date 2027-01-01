@@ -100,6 +100,9 @@ import {
   newerCopyMtime,
   RecoveryClearEpochs,
   observeStandaloneUserFiles,
+  isHiddenExport,
+  isHiddenExportPath,
+  setHiddenExport,
 } from '@genoffice/electron-utils'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
@@ -204,6 +207,7 @@ import {
 } from './docx-encryption'
 import { isExternallyModified, type DiskFileState } from './external-change'
 import { copyImageDisplaySize, validCopyImageDataUrl } from './copy-image-guard'
+import { createCloseStateQuery } from './close-state-query'
 import {
   cupsPrintToPdfOptions,
   hasNoPrinter,
@@ -2968,6 +2972,7 @@ const RECENT_PATH = () => userDataPath('recent.json')
 const RECENT_LIMIT = 100
 
 function pushRecent(filePath: string): void {
+  if (isHiddenExportPath(filePath)) return
   // A kept-draft preview is a temporary decrypted copy opened through loadDocx, which lands
   // here too: it is not a file the user opened, so it never becomes a recent entry.
   if (isDraftPreviewPath(app.getPath('userData'), filePath)) return
@@ -3113,9 +3118,15 @@ async function archiveOriginal(filePath: string, hash: string, size: number): Pr
   // a copy larger than the whole cap would only evict every other original
   if (size > ORIGINALS_MAX_BYTES) return
   const dir = userDataPath('originals')
-  await mkdir(dir, { recursive: true })
-  const target = join(dir, `${hash}.docx`)
-  if (!existsSync(target)) await copyFile(filePath, target)
+  try {
+    await mkdir(dir, { recursive: true })
+    const target = join(dir, `${hash}.docx`)
+    if (!existsSync(target)) await copyFile(filePath, target)
+  } catch (err) {
+    // a safety copy only: a full disk or read-only profile must not fail the open
+    console.warn('[docs] original archive write failed:', err)
+    return
+  }
   void pruneOriginals(dir)
 }
 
@@ -3294,8 +3305,7 @@ function dropDocWriter(wcId: number): void {
   // destruction must still fail its re-check (wcIds are never reused, so the
   // set only accumulates a few integers per session).
   tornDownWcIds.add(wcId)
-  closeCheckWaiters.get(wcId)?.({ dirty: false, autoSave: false })
-  closeCheckWaiters.delete(wcId)
+  closeState.answer(wcId, { dirty: false, autoSave: false })
   closeSaveWaiters.get(wcId)?.(false)
   closeSaveWaiters.delete(wcId)
 }
@@ -3565,7 +3575,9 @@ async function loadExistingDocx(
   // the archive keeps the on-disk original as-is (encrypted ones included: they
   // reopen with the user's password), so a bad save never loses the source file
   const hash = lazy?.hash ?? sha256Hex(original)
-  await archiveOriginal(filePath, hash, size)
+  // what a hidden export window reads is not a document the user opened
+  const hidden = isHiddenExport(wcId) || isHiddenExportPath(filePath)
+  if (!hidden) await archiveOriginal(filePath, hash, size)
   if (tornDownWcIds.has(wcId)) return null
   // an export window must never ask about, or discard, crash recovery (it exports the saved file)
   const recovery = headlessExportWaiters.has(wcId)
@@ -3588,7 +3600,7 @@ async function loadExistingDocx(
   // Record the disk file, not a restored draft, before publishing any open result.
   await rememberDiskState(wcId, filePath, hash)
   if (tornDownWcIds.has(wcId)) return null
-  pushRecent(filePath)
+  if (!hidden) pushRecent(filePath)
   allowDocWrite(wcId, filePath)
   rememberOpenDoc(wcId, filePath)
   if (fileOpenedHook) fileOpenedHook(wcId, filePath)
@@ -3978,7 +3990,7 @@ export function registerProjectIpc(): void {
       if (!resolvedPath && args.sessionId && sessionPathResolver) {
         resolvedPath = sessionPathResolver(event.sender.id, args.sessionId)
       }
-      if (!resolvedPath) {
+      if (!resolvedPath || isHiddenExportPath(resolvedPath)) {
         return {
           projectId: 'default',
           chatId: args.tempChatId ?? `unsaved-${Date.now()}`,
@@ -5320,7 +5332,9 @@ export function registerDocsIpc(): void {
         })
         const data = await withInternalLinks(printed, links)
         await atomicWriteFile(filePath, data)
-        if (!isImageExportTemp(event.sender.id, filePath)) openGeneratedFile(filePath)
+        if (!isImageExportTemp(event.sender.id, filePath) && !isHiddenExport(event.sender.id)) {
+          openGeneratedFile(filePath)
+        }
         return { ok: true, path: filePath }
       } catch (err) {
         // path is already authorized, so the renderer can retry chunked to the same target
@@ -5426,7 +5440,7 @@ export function registerDocsIpc(): void {
           filePath,
           Buffer.from(await inlineLazyMediaInHtml(html, readLazyMedia), 'utf8'),
         )
-        openGeneratedFile(filePath)
+        if (!isHiddenExport(event.sender.id)) openGeneratedFile(filePath)
         return { ok: true, path: filePath }
       } catch (err) {
         return { ok: false, error: String(err), path: filePath }
@@ -5472,7 +5486,7 @@ export function registerDocsIpc(): void {
           filePath,
           Buffer.from(markdown.split(`${MARKDOWN_MEDIA_DIR_TOKEN}/`).join(`${mediaDir}/`), 'utf8'),
         )
-        openGeneratedFile(filePath)
+        if (!isHiddenExport(event.sender.id)) openGeneratedFile(filePath)
         return { ok: true, path: filePath, imagesDropped: images.length - written }
       } catch (err) {
         return { ok: false, error: String(err), path: filePath }
@@ -5545,7 +5559,9 @@ export function registerDocsIpc(): void {
         }
         if (Array.isArray(links) && links.length > 0) addPdfInternalLinks(merged, links)
         await atomicWriteFile(filePath, Buffer.from(await merged.save()))
-        if (!isImageExportTemp(event.sender.id, filePath)) openGeneratedFile(filePath)
+        if (!isImageExportTemp(event.sender.id, filePath) && !isHiddenExport(event.sender.id)) {
+          openGeneratedFile(filePath)
+        }
         return { ok: true, path: filePath }
       } catch (err) {
         return { ok: false, error: String(err) }
@@ -6169,6 +6185,7 @@ export async function exportDocsHeadless(
   const wcId = win.webContents.id
   pendingWindowOpens.set(wcId, input)
   headlessExportTargets.set(wcId, { outPath, format })
+  setHiddenExport(wcId, true)
   allowPdfWrite(wcId, outPath)
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
@@ -6189,6 +6206,7 @@ export async function exportDocsHeadless(
     headlessExportWaiters.delete(wcId)
     headlessExportTargets.delete(wcId)
     pendingWindowOpens.delete(wcId)
+    setHiddenExport(wcId, false)
     if (!win.isDestroyed()) win.destroy()
   }
 }
@@ -6263,15 +6281,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
 /** tab-mode equivalent of createDocsWindow: same runtime/IPC wiring, no BrowserWindow of its own. */
 // ── Close guard (aligned with sheets/pdf/slides): dirty documents prompt Save/Don't Save/Cancel before closing a tab/window ──
 // docs' dirty state is a composite flag in the renderer; the main process doesn't mirror it and queries once at close time.
-interface DocsCloseState {
-  dirty: boolean
-  autoSave: boolean
-  /** Open file path (for recovery-copy cleanup on "Don't Save") */
-  filePath?: string | null
-  /** The renderer never replied to the close check (busy or wedged) */
-  unresponsive?: boolean
-}
-const closeCheckWaiters = new Map<number, (state: DocsCloseState) => void>()
+const closeState = createCloseStateQuery()
 const closeSaveWaiters = new Map<number, (ok: boolean) => void>()
 
 ipcMain.on('docs:view-menu-state', (event, state: unknown) => {
@@ -6293,11 +6303,9 @@ ipcMain.on('docs:view-menu-state', (event, state: unknown) => {
 })
 
 ipcMain.on('docs:close-check-result', (event, state: unknown) => {
-  const waiter = closeCheckWaiters.get(event.sender.id)
-  if (!waiter) return
-  closeCheckWaiters.delete(event.sender.id)
   const s = state as { dirty?: unknown; autoSave?: unknown; filePath?: unknown } | boolean
-  waiter(
+  closeState.answer(
+    event.sender.id,
     typeof s === 'boolean'
       ? { dirty: s, autoSave: false }
       : {
@@ -6315,38 +6323,13 @@ ipcMain.on('docs:close-save-result', (event, ok: unknown) => {
   waiter(ok === true)
 })
 
-/** Ask the renderer for pre-close state (dirty flag + autosave switch); no reply within 2s
- * fails CLOSED — a busy or wedged renderer may well hold unsaved changes, so the caller
- * prompts instead of closing silently. Concurrent callers share one query: a second
- * request must not overwrite the pending waiter (that stranded the first until timeout). */
-const closeStateQueries = new Map<number, Promise<DocsCloseState>>()
-
-function queryCloseState(contents: WebContents): Promise<DocsCloseState> {
-  if (contents.isDestroyed()) return Promise.resolve({ dirty: false, autoSave: false })
-  const pending = closeStateQueries.get(contents.id)
-  if (pending) return pending
-  const query = new Promise<DocsCloseState>((resolve) => {
-    const timer = setTimeout(() => {
-      closeCheckWaiters.delete(contents.id)
-      resolve({ dirty: true, autoSave: false, unresponsive: true })
-    }, 2000)
-    closeCheckWaiters.set(contents.id, (state) => {
-      clearTimeout(timer)
-      resolve(state)
-    })
-    contents.send('docs:close-check')
-  }).finally(() => closeStateQueries.delete(contents.id))
-  closeStateQueries.set(contents.id, query)
-  return query
-}
-
 export async function docsQueryDirty(contents: WebContents): Promise<boolean> {
-  return (await queryCloseState(contents)).dirty
+  return (await closeState.query(contents)).dirty
 }
 
 /** Same answer for a status display: null when the renderer did not answer (busy saving), never a guessed "dirty". */
 export async function docsQueryEditorDirty(contents: WebContents): Promise<boolean | null> {
-  const state = await queryCloseState(contents)
+  const state = await closeState.query(contents)
   return state.unresponsive ? null : state.dirty
 }
 
@@ -6395,7 +6378,7 @@ async function performDocsClose(
   parent?: BrowserWindow | null,
   onDiscard?: () => void,
 ): Promise<boolean> {
-  const state = await queryCloseState(contents)
+  const state = await closeState.query(contents)
   if (!state.dirty || contents.isDestroyed()) return true
   if (state.unresponsive) {
     // No reply: saving through the renderer won't work either — offer Close Anyway / Cancel

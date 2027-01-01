@@ -677,7 +677,12 @@ export interface AiHfState {
   titlePg: boolean
   evenOddHf: boolean
   multiSection: boolean
+  /** text-box / bound-control text shown on screen that set_header_footer leaves as it is */
+  readOnly?: Partial<Record<AiHfSlot, string>>
 }
+
+export type AiHfSlot =
+  'header' | 'footer' | 'headerFirst' | 'footerFirst' | 'headerEven' | 'footerEven'
 
 function hfContextLines(hf: AiHfState): string[] {
   const fmt = (v: string) => (v ? `"${clip(v.replace(/\n/g, '\\n'), 160)}"` : '(empty)')
@@ -693,6 +698,14 @@ function hfContextLines(hf: AiHfState): string[] {
   if (hf.evenOddHf) {
     lines.push(
       `- even-page variant: header ${fmt(hf.headerEven ?? '')} | footer ${fmt(hf.footerEven ?? '')}`,
+    )
+  }
+  const fixed = Object.entries(hf.readOnly ?? {})
+  if (fixed.length > 0) {
+    lines.push(
+      `- read-only text of text boxes / bound controls (set_header_footer cannot change it): ${fixed
+        .map(([slot, text]) => `${slot} ${fmt(text)}`)
+        .join(' | ')}`,
     )
   }
   if (hf.multiSection) {

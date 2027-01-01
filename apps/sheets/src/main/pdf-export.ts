@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 import { BrowserWindow, dialog } from 'electron'
 
-import { isHeadlessMode, showSaveDialogWithMemory } from '@genoffice/electron-utils'
+import { isHeadlessMode, isHiddenExport, showSaveDialogWithMemory } from '@genoffice/electron-utils'
 import { printPdfViaCups } from '@genoffice/electron-utils/print-cups'
 import { printOutcome } from '@genoffice/electron-utils/print-job'
 
@@ -78,7 +78,7 @@ export async function exportPdf(
     }
     // Headless export has no dialog to authorize a path; the CLI already chose one.
     const selection =
-      isHeadlessMode() && request.outPath
+      (isHeadlessMode() || isHiddenExport(event.sender.id)) && request.outPath
         ? { canceled: false as const, filePath: request.outPath }
         : await showSaveDialogWithMemory(dialog, parent, dialogOptions)
     if (selection.canceled || !selection.filePath) return { canceled: true }

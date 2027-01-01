@@ -6,6 +6,7 @@ import {
   hfCommitTarget,
   hfLinked,
   hfSaveOptions,
+  hfShownValues,
   linkKey,
   ownHf,
   parseEditKey,
@@ -76,6 +77,20 @@ const apply = (s: HfSectionState, next: Pick<HfSectionState, 'edits' | 'links'> 
   expect(next).not.toBeNull()
   return { ...s, ...next! }
 }
+
+describe('hfShownValues', () => {
+  it('gives the edit in place of the part it replaced', () => {
+    const s = threeSections()
+    const edited = hf('new header')
+    const shown = hfShownValues({
+      ...s,
+      edits: { [editKey(10, 'header', 'default')]: edited },
+    }).map((v) => v.text)
+    expect(shown).toContain('new header')
+    expect(shown).toContain('third section')
+    expect(shown).not.toContain('first section')
+  })
+})
 
 describe('resolveHf', () => {
   it('a section without its own part inherits the nearest earlier one, images included', () => {

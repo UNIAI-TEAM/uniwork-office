@@ -85,7 +85,9 @@ export {
 } from './ai-panel-width'
 export {
   installPopoverDismiss,
+  pushEscapeLayer,
   useDismissablePopover,
+  useEscapeLayer,
   useEscapeToClose,
   type PopoverDismissOptions,
 } from './popover-dismiss'
@@ -192,6 +194,16 @@ export {
   type RGB,
 } from './cutout'
 export {
+  SUBJECT_TOLERANCE,
+  cutoutGuard,
+  cutoutGuardOf,
+  shownPixels,
+  type CutoutCounts,
+  type CutoutGuard,
+  type CutoutJudge,
+  type CutoutPicture,
+} from './cutout-guard'
+export {
   encodeAutoSaveOverride,
   isAutoSaveDefault,
   NO_AUTO_SAVE_DEFAULT,
@@ -218,6 +230,7 @@ export { setAiModelNeedHint, useAiModelNeedAction, useAiModelNeedHint } from './
 export { ProviderLogo } from './provider-logos'
 export { useRedactLabelField } from './use-redact-label'
 export type { RedactLabelField } from './use-redact-label'
+export { defaultRedactLabel } from './redact-default-label'
 export { type AiComposerProps } from './AiComposer'
 export {
   UNIWORK_ACK_STORAGE_KEY,

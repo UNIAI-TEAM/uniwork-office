@@ -20,6 +20,10 @@ import type {
   UniworkSourceFile,
   UniworkSourceListPage,
   UniworkSourceListQuery,
+  UniworkOtherFacts,
+  UniworkOtherPage,
+  UniworkOtherQuery,
+  UniworkOtherSource,
 } from '../../../shared/home-api'
 import type { StringKey, TFunc } from '../locale'
 import { foldSearchText } from '../uniwork-share/share-model'
@@ -35,6 +39,13 @@ export interface UniworkListFilters {
 }
 
 export type DocumentsHomeDoc = UniworkDocSummary & {
+  /** UNI-3045: a row of "Gần đây" of another workspace than the chosen one: no move, as the web */
+  elsewhere?: boolean
+  /**
+   * UNI-3045: a row of a workspace the person is not in (the answer of Recent names none). What
+   * needs a place there (a copy, a link through it) is not offered.
+   */
+  noSeat?: boolean
   position?: number
   visibility?: UniworkDocVisibility
   /** web Access cell source: the server's `share_scope` (absent = no scope label) */
@@ -42,6 +53,15 @@ export type DocumentsHomeDoc = UniworkDocSummary & {
   myLevel?: UniworkDocAccessLevel
   updatedById?: string
   updatedByName?: string
+}
+
+/**
+ * UNI-3045: what a document of Recent, row or card, is to the chosen workspace. The answer names its
+ * workspace only to a person in it, so one of another that names none has no seat there.
+ */
+export function seatRecentDoc(doc: DocumentsHomeDoc, workspaceId: string): DocumentsHomeDoc {
+  if (!doc.workspaceId || doc.workspaceId === workspaceId) return doc
+  return { ...doc, elsewhere: true, ...(doc.workspaceName ? {} : { noSeat: true }) }
 }
 
 export type DocumentsHomeSubViewId =
@@ -55,6 +75,7 @@ export type DocumentsHomeSubViewId =
   | 'archive'
   | 'trash'
   | 'elsewhere'
+  | 'other-workspaces'
 
 export type DocumentsHomeDataSource =
   | 'children-root'
@@ -67,6 +88,7 @@ export type DocumentsHomeDataSource =
   | 'shelved'
   | 'favorites'
   | 'sources'
+  | 'other-workspaces'
   | 'none'
 
 export interface DocumentsHomeNavEntry {
@@ -150,6 +172,13 @@ export const DOCUMENTS_HOME_NAV_ENTRIES: readonly DocumentsHomeNavEntry[] = [
     // their own (the workspace root lists documents only)
     available: true,
     source: 'sources',
+  },
+  {
+    id: 'other-workspaces',
+    labelKey: 'dlOtherTitle',
+    // UNI-3045: opened from the home's strip, under "Tài liệu của workspace": no row of its own
+    available: false,
+    source: 'other-workspaces',
   },
 ] as const
 
@@ -446,6 +475,8 @@ export interface DocumentsHomeApiAdapter {
     } & DocumentsHomeWireSort,
   ) => Promise<UniworkResult<UniworkDocListPage>>
   uniworkListSources?: (q: UniworkSourceListQuery) => Promise<UniworkResult<UniworkSourceListPage>>
+  /** UNI-3045: "Từ workspace khác"; a bridge without it has nothing to list */
+  uniworkListOtherWorkspaces?: (q: UniworkOtherQuery) => Promise<UniworkResult<UniworkOtherPage>>
   /** UNI-2195 (D2): Google Drive connector bridge (on `window.uniworkDrive` or `window.aiOffice`) */
   uniworkDriveIsAvailable?: () => Promise<boolean>
   uniworkDriveListConnections?: (
@@ -462,6 +493,40 @@ export interface DocumentsHomeApiAdapter {
   listFolders?: (
     q: DriveFolderListQuery,
   ) => Promise<UniworkDriveResult<DriveFolderSummary[] | null>>
+}
+
+/** UNI-3045: what a row of "Từ workspace khác" says about its way here, by row id */
+export type DocumentsHomeOtherEntry =
+  | { kind: 'doc'; id: string; facts: UniworkOtherFacts }
+  | { kind: 'file'; id: string; facts: UniworkOtherFacts; source: UniworkSourceFile }
+
+/** a page of a list: its documents, and on "Từ workspace khác" every row in the server's order */
+export interface DocumentsHomePageValue {
+  items: DocumentsHomeDoc[]
+  nextCursor: string | null
+  other?: DocumentsHomeOtherEntry[]
+  searchable?: boolean
+  /** no row stands, also not one of an earlier page */
+  gone?: boolean
+}
+
+function otherPageValue(page: UniworkOtherPage, workspaceId: string): DocumentsHomePageValue {
+  return {
+    // every row is another workspace's: none is moved from here (web)
+    items: page.items.flatMap((item) =>
+      item.kind === 'document'
+        ? [{ ...seatRecentDoc(item.document, workspaceId), elsewhere: true }]
+        : [],
+    ),
+    nextCursor: page.nextCursor,
+    other: page.items.map((item) =>
+      item.kind === 'document'
+        ? { kind: 'doc', id: item.document.id, facts: item.facts }
+        : { kind: 'file', id: `source:${item.file.id}`, facts: item.facts, source: item.file },
+    ),
+    searchable: page.searchable,
+    ...(page.gone ? { gone: true } : {}),
+  }
 }
 
 function mapDocListPageResult(
@@ -536,9 +601,13 @@ export async function fetchDocumentsHomePage(
     filters: UniworkListFilters
     /** UNI-2047: the header sort; unset sends nothing */
     sort?: DocumentsHomeWireSort | null
+    /** UNI-3045: "Từ workspace khác" alone: its source, search words and page size */
+    otherSource?: UniworkOtherSource | null
+    q?: string
+    limit?: number
   },
 ): Promise<{
-  result: UniworkResult<{ items: DocumentsHomeDoc[]; nextCursor: string | null }>
+  result: UniworkResult<DocumentsHomePageValue>
   ensuredMyFolder?: UniworkFolderNode
 }> {
   const { workspaceId, subView, folderId, myFolderId, cursor, filters } = params
@@ -589,6 +658,23 @@ export async function fetchDocumentsHomePage(
     return {
       result: res,
       ensuredMyFolder: ensuredNode,
+    }
+  }
+
+  if (subView === 'other-workspaces') {
+    if (typeof api.uniworkListOtherWorkspaces !== 'function') {
+      return { result: { ok: true, value: { items: [], nextCursor: null } } }
+    }
+    const res = await api.uniworkListOtherWorkspaces({
+      workspaceId,
+      ...(params.otherSource ? { source: params.otherSource } : {}),
+      ...(filters.types?.length ? { types: filters.types } : {}),
+      ...(params.q ? { q: params.q } : {}),
+      ...(cursor ? { cursor } : {}),
+      ...(params.limit ? { limit: params.limit } : {}),
+    })
+    return {
+      result: res.ok ? { ok: true, value: otherPageValue(res.value, workspaceId) } : res,
     }
   }
 

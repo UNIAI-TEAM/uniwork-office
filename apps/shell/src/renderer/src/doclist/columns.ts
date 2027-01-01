@@ -12,14 +12,25 @@ export const DOC_LIST_SCREENS = [
   'shelved',
   'trash',
   'elsewhere',
+  'other-workspaces',
   'device',
 ] as const
 export type DocListScreen = (typeof DOC_LIST_SCREENS)[number]
 
 export type SpecialColumnId =
   'activity' | 'starred' | 'shared' | 'shared_with' | 'shelved' | 'deleted'
+/** UNI-3045: the list "Từ workspace khác" has its own four */
+export type OtherColumnId = 'from' | 'sender' | 'level' | 'sent'
 export type ColumnId =
-  'select' | 'name' | SpecialColumnId | 'access' | 'editor' | 'updated' | 'size' | 'actions'
+  | 'select'
+  | 'name'
+  | SpecialColumnId
+  | OtherColumnId
+  | 'access'
+  | 'editor'
+  | 'updated'
+  | 'size'
+  | 'actions'
 
 export interface SortSpec {
   column: ColumnId
@@ -35,6 +46,7 @@ const SPECIAL: Record<DocListScreen, SpecialColumnId | null> = {
   shelved: 'shelved',
   trash: 'deleted',
   elsewhere: null,
+  'other-workspaces': null,
   device: null,
 }
 
@@ -57,6 +69,10 @@ export const COLUMN_LABEL_KEY: Record<ColumnId, DocListKey> = {
   updated: 'dlColUpdated',
   size: 'dlColSize',
   actions: 'dlColActions',
+  from: 'dlColFrom',
+  sender: 'dlColSender',
+  level: 'dlColLevel',
+  sent: 'dlColSent',
 }
 
 /**
@@ -64,7 +80,8 @@ export const COLUMN_LABEL_KEY: Record<ColumnId, DocListKey> = {
  * the `updated` column, with the editor's face and name where there is room). Their size and the
  * reader's level are the name's tooltip. The device list keeps its own date and size columns.
  */
-export const mergesEdit = (screen: DocListScreen): boolean => screen !== 'device'
+export const mergesEdit = (screen: DocListScreen): boolean =>
+  screen !== 'device' && screen !== 'other-workspaces'
 
 const REM = 16
 /**
@@ -139,6 +156,14 @@ export function showsEditorFace(screen: DocListScreen, width?: number): boolean 
   return width >= rungsFor(screen).editor
 }
 
+/** the web's ladder for "Từ workspace khác": Từ and Ngày gửi join first, then who and the level */
+const OTHER_RUNGS: Record<OtherColumnId, number> = {
+  from: 40 * REM,
+  sender: 53 * REM,
+  level: 53 * REM,
+  sent: 40 * REM,
+}
+
 /** the device list has only Dung lượng to hide */
 const DEVICE_SIZE_RUNG = 40 * REM
 
@@ -155,6 +180,18 @@ export function columnsFor(screen: DocListScreen, width?: number): ColumnId[] {
       'name',
       'updated',
       ...(w >= DEVICE_SIZE_RUNG ? (['size'] as const) : []),
+      'actions',
+    ]
+  }
+  if (screen === 'other-workspaces') {
+    const joins = (column: OtherColumnId) => (w >= OTHER_RUNGS[column] ? [column] : [])
+    return [
+      'select',
+      'name',
+      ...joins('from'),
+      ...joins('sender'),
+      ...joins('level'),
+      ...joins('sent'),
       'actions',
     ]
   }
@@ -233,6 +270,8 @@ export function defaultSort(screen: DocListScreen): SortSpec {
 /** Chọn, Ai thấy and Thao tác never sort; the screen column sorts on its own screen only; only
  *  the device list has a size column to sort by */
 export function isSortable(screen: DocListScreen, column: ColumnId): boolean {
+  // UNI-3045: the route of "Từ workspace khác" has one order, newest first
+  if (screen === 'other-workspaces') return false
   switch (column) {
     case 'name':
     case 'updated':

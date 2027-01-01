@@ -7,6 +7,7 @@ import type {
   UniworkDocSummary,
   UniworkFolderNode,
   UniworkResult,
+  UniworkOtherSource,
   UniworkSourceFile,
   UniworkWorkspaceRef,
 } from '../../../shared/home-api'
@@ -116,12 +117,14 @@ import {
 } from '../uniwork-share/share-dialog-target'
 import {
   onDocumentsIntent,
+  openFolderInDocuments,
   type DocumentsIntent,
   type DocumentsShareSection,
 } from '../documents-intent-bus'
 import {
   canManageShelved,
   collectUpdatedByOptions,
+  DEFAULT_DOCUMENTS_HOME_FILTERS,
   fetchDocumentsHomePage,
   fetchDocumentsHomeSources,
   fetchStarred,
@@ -143,9 +146,11 @@ import {
   visibleDocumentsHomeNavEntries,
   type DocumentsHomeApiAdapter,
   type DocumentsHomeDoc,
+  seatRecentDoc,
   type DocumentsHomeSubViewId,
   type DocumentsHomeTableRow,
   type UpdatedByOption,
+  type DocumentsHomeOtherEntry,
 } from './documents-home-model'
 import {
   canFavoriteDocuments,
@@ -209,6 +214,8 @@ import { useDocListSort } from '../doclist/use-doc-list-sort'
 import { loadedCount, SharedTabs } from './SharedTabs'
 import { TrashHelp } from './TrashHelp'
 import { DocumentsSourceRow } from './DocumentsSourceRow'
+import { FromOtherStrip, isRefusedRead, OtherSourceSegment } from '../doclist/from-other'
+import { SourceGlyph } from '../doclist/source-glyph'
 import { useDocCopy } from './use-doc-copy'
 import { useBulkMove } from './use-bulk-move'
 import { useDocPurge } from './use-doc-purge'
@@ -245,6 +252,10 @@ const DRIVE_NODE_KEY = 'drive:google'
 // web folder-view-parts.tsx: a folder with up to this many items shows the drop row
 const DROP_ROW_MAX_ITEMS = 8
 
+/** UNI-3045: Từ workspace khác asks once the typing pauses, and its route takes 200 characters */
+const OTHER_SEARCH_PAUSE_MS = 250
+const OTHER_SEARCH_MAX_LENGTH = 200
+
 /** web folderEditors: the last three people to change a document of the list, newest first */
 function latestEditorsOf(rows: readonly DocumentsHomeTableRow[]) {
   const docs = rows
@@ -276,51 +287,6 @@ const ELSEWHERE_SOURCES: readonly {
   { source: 'email', labelKey: 'dlSideSourceEmail', tone: 'orange' },
   { source: 'task', labelKey: 'dlSideSourceTask', tone: 'green' },
 ]
-
-const SOURCE_ICON_NAMES: Record<ElsewhereSource, string> = {
-  chat: 'message-square',
-  meeting: 'video',
-  email: 'mail',
-  task: 'square-check-big',
-}
-
-/** the web module glyphs (lucide MessageSquare, Video, Mail, SquareCheckBig) */
-function SourceGlyph({ source }: { source: ElsewhereSource }) {
-  return (
-    <svg
-      data-icon={SOURCE_ICON_NAMES[source]}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {source === 'chat' && (
-        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-      )}
-      {source === 'meeting' && (
-        <>
-          <path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
-          <rect x="2" y="6" width="14" height="12" rx="2" />
-        </>
-      )}
-      {source === 'email' && (
-        <>
-          <rect x="2" y="4" width="20" height="16" rx="2" />
-          <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-        </>
-      )}
-      {source === 'task' && (
-        <>
-          <path d="M21 10.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.5" />
-          <path d="m9 11 3 3L22 4" />
-        </>
-      )}
-    </svg>
-  )
-}
 
 function SubNavIcon({ id }: { id: DocumentsHomeSubViewId }) {
   switch (id) {
@@ -490,8 +456,12 @@ export interface DocumentsHomeProps {
   viewerName?: string
   /** their account id, for the colour of their face */
   viewerId?: string
+  /** false while an editor tab is in front of Home */
+  homeActive?: boolean
   onOpenDocument: (doc: UniworkDocSummary) => void
   openingId?: string | null
+  /** UNI-3045: read the shell's workspace list again (a row of a workspace joined since) */
+  onReadWorkspaces?: () => Promise<unknown>
   sidebarHost?: HTMLElement | null
   /** the host shows another surface (My AI / Workbench) in the main pane: no nav item reads as current */
   sidebarIdle?: boolean
@@ -524,6 +494,14 @@ type PageState = {
   seq: number
   error?: UniworkDocErrorCode
   moreError?: UniworkDocErrorCode
+  /** UNI-3045: the answer on screen while the same list is read again */
+  kept?: PageState
+  /** UNI-3045: that read failed on the way and the kept rows stand */
+  rereadError?: UniworkDocErrorCode
+  /** UNI-3045: "Từ workspace khác": every row, documents and files, in the server's order */
+  other?: DocumentsHomeOtherEntry[]
+  /** UNI-3045: the source, types and words `other` was read for */
+  otherPick?: string
 }
 
 const EMPTY_PAGE: PageState = {
@@ -545,8 +523,10 @@ export function DocumentsHome({
   organizationName,
   viewerName,
   viewerId,
+  homeActive = true,
   onOpenDocument,
   openingId,
+  onReadWorkspaces,
   sidebarHost,
   sidebarIdle = false,
   onSidebarNavigate,
@@ -569,6 +549,11 @@ export function DocumentsHome({
   const [elsewhereSource, setElsewhereSource] = useState<ElsewhereSource | null>(
     initialSubView === 'elsewhere' ? initialElsewhereSource : null,
   )
+  // UNI-3045: the source picked in "Từ workspace khác", and whether the server said it can search
+  // that list (it stays while a new page loads, so the box does not go as one types). One answer
+  // without it turns search off until the list is opened again.
+  const [otherSource, setOtherSource] = useState<UniworkOtherSource | null>(null)
+  const [otherSearch, setOtherSearch] = useState({ ws: '', on: false })
   // the workspaces whose sources route answered: the section shows once it has (the web's probe)
   const [sourcesAnswered, setSourcesAnswered] = useState<Readonly<Record<string, boolean>>>({})
   // the Drive node remembers its chevron here beside the folders' (open by default, reset with them)
@@ -600,7 +585,13 @@ export function DocumentsHome({
   // own and opens as cards (web shared-by-person.tsx)
   const layoutView = subView === 'workspace' || subView === 'my-folder'
   const sharedView = subView === 'shared-with-me'
-  const layoutKey = sharedView ? `${workspaceId}:shared` : workspaceId
+  // UNI-3045: "Từ workspace khác" keeps its own pick and opens as a list (web)
+  const otherView = subView === 'other-workspaces'
+  const layoutKey = sharedView
+    ? `${workspaceId}:shared`
+    : otherView
+      ? `${workspaceId}:other-workspaces`
+      : workspaceId
   const readPick = () => ({
     key: layoutKey,
     layout: readLayout(layoutKey, sharedView ? 'grid' : 'list'),
@@ -611,7 +602,7 @@ export function DocumentsHome({
     writeLayout(layoutKey, layout)
     setLayoutPick({ key: layoutKey, layout })
   }
-  const gridView = (layoutView || sharedView) && layoutPick.layout === 'grid'
+  const gridView = (layoutView || sharedView || otherView) && layoutPick.layout === 'grid'
   const [recentSegment, setRecentSegment] = useRecentSegment()
   // the anchor is kept here: the list and the grid share it, and either goes away for the other
   const [selected, setSelected, rangeAnchor] = useDocSelection()
@@ -626,8 +617,15 @@ export function DocumentsHome({
     // A refresh may keep its rows. A new location must never offer the old rows under its breadcrumb.
     setLocation({ workspaceId, subView, folderId })
     setPage(EMPTY_PAGE)
+    if (workspaceId !== location.workspaceId) setOtherSource(null)
   }
   const [listTick, setListTick] = useState(0)
+  // "Gần đây" moves while an editor is in front: read it again on the way back to the Home tab
+  const wasHomeActive = useRef(homeActive)
+  useEffect(() => {
+    if (homeActive && !wasHomeActive.current && subView === 'recent') setListTick((n) => n + 1)
+    wasHomeActive.current = homeActive
+  }, [homeActive, subView])
   // a rename patches the list in place; Tiếp tục reads its own page again
   const [renameTick, setRenameTick] = useState(0)
   // UNI-1961 / V-STATES F-14: the files of the other modules (the web's "other sources"), read and
@@ -914,7 +912,16 @@ export function DocumentsHome({
   // Load sub-view / folder / search items with sequence guard
   const query = searchDraft.trim()
   const screenScopedQuery = subView === 'recent' || subView === 'shared-with-me'
-  const serverQuery = screenScopedQuery ? '' : query
+  // UNI-3045: "Từ workspace khác" sends the words to its own route, and only once that said it can
+  const [otherWords, setOtherWords] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setOtherWords(query), OTHER_SEARCH_PAUSE_MS)
+    return () => clearTimeout(timer)
+  }, [query])
+  // an emptied box asks at once
+  const otherSearchable = otherSearch.ws === workspaceId && otherSearch.on
+  const otherQuery = otherView && otherSearchable && query ? otherWords : ''
+  const serverQuery = screenScopedQuery || otherView ? '' : query
   const listSeqRef = useRef(0)
   // what the last list request asked for: its rows are counted as that, whatever the controls say now
   const countRequestRef = useRef({ seq: 0, of: '', filtered: false })
@@ -928,6 +935,10 @@ export function DocumentsHome({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filters.types, filters.updatedBy, filters.updatedPreset, recentActivity],
   )
+  // what the list of Từ workspace khác is asked for
+  const otherPick = otherView
+    ? JSON.stringify([workspaceId, otherSource, wireFilters.types ?? [], otherQuery])
+    : undefined
   // the header sort goes to the server too: nothing until the person sorts (the server's own
   // order), except the Trash, which asks for Đã xóa oldest first from the first read like the web
   // so its groups hold across pages
@@ -1009,9 +1020,21 @@ export function DocumentsHome({
     [docSort?.column, docSort?.dir, trashDefault, ownOrder],
   )
 
+  const noteOtherSearchable = useCallback(
+    (searchable: boolean | undefined) => {
+      setOtherSearch((prev) =>
+        prev.ws === workspaceId && !prev.on ? prev : { ws: workspaceId, on: Boolean(searchable) },
+      )
+      // the box goes, and its words with it
+      if (!searchable) setSearchDraft('')
+    },
+    [workspaceId],
+  )
+
   useEffect(() => {
-    if (subView === 'google-drive') return
+    // leaving for Google Drive ends the read under way too: its answer is for another screen
     const seq = ++listSeqRef.current
+    if (subView === 'google-drive') return
     countRequestRef.current = {
       seq,
       of: `${workspaceId} ${subView}`,
@@ -1020,11 +1043,31 @@ export function DocumentsHome({
     setPage((prev) => ({
       status: 'loading',
       items: prev.status === 'ready' ? prev.items : [],
+      other: prev.status === 'ready' ? prev.other : undefined,
+      otherPick: prev.status === 'ready' ? prev.otherPick : undefined,
       nextCursor: null,
       loadingMore: false,
       loadedPages: 0,
       seq,
+      kept: prev.status === 'ready' ? prev : prev.kept,
     }))
+    /** a failed read is an error, but Từ workspace khác read again keeps its rows if the way failed */
+    const failed = (error: UniworkDocErrorCode) =>
+      setPage((prev) =>
+        otherPick !== undefined &&
+        prev.kept?.otherPick === otherPick &&
+        errorActionOf(error) === 'retry'
+          ? { ...prev.kept, seq, loadingMore: false, moreError: undefined, rereadError: error }
+          : {
+              status: 'error',
+              items: [],
+              nextCursor: null,
+              loadingMore: false,
+              loadedPages: 0,
+              seq,
+              error,
+            },
+      )
 
     if (serverQuery.length > 0) {
       void searchDocuments({
@@ -1095,6 +1138,8 @@ export function DocumentsHome({
       myFolderId: resolvedMyFolderId,
       filters: wireFilters,
       sort: wireSort,
+      otherSource,
+      q: otherQuery,
     })
       .then(({ result, ensuredMyFolder }) => {
         if (listSeqRef.current !== seq) return
@@ -1112,7 +1157,13 @@ export function DocumentsHome({
             loadingMore: false,
             loadedPages: 1,
             seq,
+            other: result.value.other,
+            otherPick,
           })
+          // a 404 or 501 says nothing about the search
+          if (subView === 'other-workspaces' && !result.value.gone) {
+            noteOtherSearchable(result.value.searchable)
+          }
           if (subView !== 'shared-with-me') {
             mergeKnownAuthors(items)
           }
@@ -1141,30 +1192,15 @@ export function DocumentsHome({
             }
             return
           }
-          setPage({
-            status: 'error',
-            items: [],
-            nextCursor: null,
-            loadingMore: false,
-            loadedPages: 0,
-            seq,
-            error: result.error,
-          })
+          failed(result.error)
         }
       })
       .catch(() => {
         if (listSeqRef.current !== seq) return
-        setPage({
-          status: 'error',
-          items: [],
-          nextCursor: null,
-          loadingMore: false,
-          loadedPages: 0,
-          seq,
-          error: 'network',
-        })
+        failed('network')
       })
   }, [
+    noteOtherSearchable,
     workspaceId,
     subView,
     folderId,
@@ -1172,6 +1208,9 @@ export function DocumentsHome({
     wireFilters,
     wireSort,
     serverQuery,
+    otherSource,
+    otherQuery,
+    otherPick,
     listTick,
   ])
 
@@ -1406,14 +1445,30 @@ export function DocumentsHome({
       cursor,
       filters: wireFilters,
       sort: wireSort,
+      otherSource,
+      q: otherQuery,
     })
       .then(({ result }) => {
         if (listSeqRef.current !== seq) return
-        if (result.ok) {
+        if (result.ok && result.value.gone) {
+          // nothing is there any more: the rows of the earlier pages go too
+          setPage({
+            status: 'ready',
+            items: [],
+            other: [],
+            otherPick,
+            nextCursor: null,
+            loadingMore: false,
+            loadedPages: 1,
+            seq,
+          })
+        } else if (result.ok) {
           const nextItems = result.value.items
+          if (subView === 'other-workspaces') noteOtherSearchable(result.value.searchable)
           setPage((prev) => ({
             ...prev,
             items: [...prev.items, ...nextItems],
+            other: result.value.other ? [...(prev.other ?? []), ...result.value.other] : prev.other,
             nextCursor: result.value.nextCursor,
             loadingMore: false,
             loadedPages: prev.loadedPages + 1,
@@ -1422,6 +1477,17 @@ export function DocumentsHome({
           if (subView !== 'shared-with-me') {
             mergeKnownAuthors(nextItems)
           }
+        } else if (subView === 'other-workspaces' && isRefusedRead(result.error)) {
+          // the right to these rows is gone: none of them stays
+          setPage({
+            status: 'error',
+            items: [],
+            nextCursor: null,
+            loadingMore: false,
+            loadedPages: 0,
+            seq,
+            error: result.error,
+          })
         } else {
           setPage((prev) => ({
             ...prev,
@@ -1461,6 +1527,8 @@ export function DocumentsHome({
     subViewRef.current = next
     setSubView(next)
     if (next !== 'google-drive') setDriveSel(null)
+    // UNI-3045: the list opened anew asks again whether it can be searched
+    if (next === 'other-workspaces') setOtherSearch({ ws: '', on: false })
     if (next === 'workspace') {
       openPathRef.current = []
       folderIdRef.current = null
@@ -1587,11 +1655,41 @@ export function DocumentsHome({
     }
   }, [workspaceId, subView, folderId, resolvedMyFolderId, myFolderLabel, shownPath])
 
+  // UNI-3045: a press held while the workspace list is read again; one read serves several presses,
+  // and the press is dropped when another follows it or the person leaves this screen
+  const workspacesRead = useRef<Promise<unknown> | null>(null)
+  const openPress = useRef(0)
+  const screenEntry = useRef(0)
+  useEffect(
+    () => () => {
+      screenEntry.current += 1
+    },
+    [subView, folderId, sidebarIdle],
+  )
+  /** false: the press no longer stands */
+  const listHasWorkspaceOf = async (doc: DocumentsHomeDoc): Promise<boolean> => {
+    const press = openPress.current
+    const entry = screenEntry.current
+    if (!doc.workspaceName || workspaces.some((ws) => ws.id === doc.workspaceId)) return true
+    workspacesRead.current ??= Promise.resolve(onReadWorkspaces?.()).finally(() => {
+      workspacesRead.current = null
+    })
+    await workspacesRead.current
+    return press === openPress.current && entry === screenEntry.current
+  }
+
   // Pages use the shared UniNote editor; files keep their existing opening flow.
-  const openDoc = async (doc: UniworkDocSummary): Promise<void> => {
+  const openDoc = async (doc: DocumentsHomeDoc): Promise<void> => {
+    openPress.current += 1
     // Recent lists folders (web): opening one goes into it
     if (doc.kind === 'folder') {
-      openFolderInWorkspace(doc.id)
+      // UNI-3045: a folder of another workspace one is in opens there
+      if (inOtherWorkspace(doc, workspaceId) && !doc.noSeat) {
+        // Recent says the person is in it: the shell, which routes there, must know it too
+        if (await listHasWorkspaceOf(doc)) {
+          openFolderInDocuments({ folderId: doc.id, workspaceId: doc.workspaceId })
+        }
+      } else openFolderInWorkspace(doc.id)
       return
     }
     if (doc.kind !== 'page') {
@@ -2074,9 +2172,14 @@ export function DocumentsHome({
   const starToggle = !shelfView && subView !== 'trash' && canFavoriteDocuments() ? true : undefined
   // the trash list proper (a search inside it lists live hits on the plain table)
   const trashView = subView === 'trash' && query.length === 0
+  const otherTypesPicked = (wireFilters.types?.length ?? 0) > 0
+  // UNI-3045: another source, type or words: the rows on screen are not its answer
+  const otherSearching = otherView && page.status === 'loading' && page.otherPick !== otherPick
   const pageShown = elsewhereView
     ? page.status !== 'error' && sources.status === 'ready'
-    : page.status !== 'error' && (page.status === 'ready' || page.items.length > 0)
+    : page.status !== 'error' &&
+      !otherSearching &&
+      (page.status === 'ready' || page.items.length > 0 || (page.other?.length ?? 0) > 0)
   // the read that failed, for the error state: the sources' on Từ nơi khác, else the page's
   const listError: UniworkDocErrorCode | null =
     elsewhereView && sources.status === 'error'
@@ -2102,7 +2205,7 @@ export function DocumentsHome({
   // (the prune below drops a row that left the table: renamed away, trashed, moved, filtered out)
   useEffect(() => {
     setSelected(new Set())
-  }, [workspaceId, subView, folderId, query, wireFilters, setSelected])
+  }, [workspaceId, subView, folderId, query, wireFilters, otherSource, setSelected])
 
   // UNI-2047 A5: the bulk bar acts on the selected rows (`selectedDocs`, set once the table's rows
   // are known below); the destructive one asks once first
@@ -2176,19 +2279,23 @@ export function DocumentsHome({
   // as the web: a row takes a checkbox when the bulk bar has an action for it
   const selectableFor = (doc: DocumentsHomeDoc): boolean =>
     bulkActionsFor(screen, [doc], shareAvailable, zipAvailable, canPurgeDocuments()).length > 0
+  const downloadRows = (docs: readonly DocumentsHomeDoc[]) =>
+    runZipDownload({
+      bridge: zipDownloadBridge(),
+      // one file is read by its id in its own workspace (as the web); a zip job is one workspace's
+      workspaceId: (docs.length === 1 && docs[0]!.workspaceId) || workspaceId,
+      screen,
+      docs,
+    })
   const onBulkAction = (action: BulkActionId) => {
     if (action === 'trash') setBulkTrashConfirm(true)
     else if (action === 'move') bulkMove.open(selectedDocs)
     else if (action === 'purge') setBulkPurgeConfirm(true)
     else if (action === 'download') {
-      void runZipDownload({
-        bridge: zipDownloadBridge(),
-        // one file is read by its id in its own workspace (as the web); a zip job is one workspace's
-        workspaceId: (selectedDocs.length === 1 && selectedDocs[0]!.workspaceId) || workspaceId,
-        screen,
-        docs: selectedDocs,
-      }).then((started) => {
-        if (started) setSelected(new Set())
+      void downloadRows(selectedDocs).then((done) => {
+        if (done === true) setSelected(new Set())
+        // a run cancelled part way: what was not saved stays selected
+        else if (done) setSelected((prev) => new Set([...prev].filter((id) => !done.includes(id))))
       })
     } else if (action === 'share') {
       // a snapshot: the selection is cleared when the run settles, the result list still names the rows
@@ -2676,8 +2783,8 @@ export function DocumentsHome({
 
   // UNI-2047 A4: every row menu comes from the shared rules (doclist/row-menu.ts): the model owns
   // order, permissions, the delete-last rule; this host only says what it can run
-  const rowMenuFor = (doc: DocumentsHomeDoc): FolderMenuItem[] =>
-    buildRowMenu({
+  const rowMenuFor = (doc: DocumentsHomeDoc): FolderMenuItem[] => {
+    const items: FolderMenuItem[] = buildRowMenu({
       screen,
       doc,
       label: t,
@@ -2693,7 +2800,8 @@ export function DocumentsHome({
         : {}),
       run: {
         open: () => void openDoc(doc),
-        ...(doc.kind === 'folder'
+        // a new folder is made in this workspace: not inside a folder of another one
+        ...(doc.kind === 'folder' && !inOtherWorkspace(doc, workspaceId)
           ? {
               'new-subfolder': () => folderActions.openCreate(doc.id, true, { parentRow: doc }),
             }
@@ -2704,6 +2812,8 @@ export function DocumentsHome({
             workspaceId: doc.workspaceId ?? workspaceId,
             name: doc.title,
           }),
+        // as the web: a file of Từ workspace khác is downloaded from its row
+        ...(otherView && zipAvailable ? { download: () => void downloadRows([doc]) } : {}),
         // no entry when this shell has no Share bridge (a stale preload)
         ...(shareAvailable ? { share: () => openRowShare(doc) } : {}),
         ...(shareAvailable && doc.kind === 'folder'
@@ -2740,9 +2850,24 @@ export function DocumentsHome({
         details: () => showDetails(doc),
       },
     })
+    // one Download at a time, as the bulk bar
+    return zipBusy
+      ? items.map((item) => (item.id === 'download' ? { ...item, disabled: true } : item))
+      : items
+  }
 
   const handleCopyLink = async (doc: DocumentsHomeDoc) => {
-    const copied = await copyDocLink(workspaces, doc.workspaceId || workspaceId, doc.id)
+    // UNI-3045: the slug the answer of Recent gave stands before the shell's list, which may be
+    // older; the organization is the chosen workspace's
+    const here = workspaces.find((ws) => ws.id === workspaceId)
+    const named =
+      !doc.noSeat && doc.workspaceSlug && here
+        ? { ...here, id: doc.workspaceId, slug: doc.workspaceSlug }
+        : null
+    // a row of a workspace one is not in has no address there: this workspace's opens it (web)
+    const own = !doc.noSeat && (named || workspaces.some((ws) => ws.id === doc.workspaceId))
+    const known = named ? [named] : workspaces
+    const copied = await copyDocLink(known, own ? doc.workspaceId : workspaceId, doc.id)
     const message = t(copied ? 'dlLinkCopied' : 'dlLinkCopyFailed')
     if (copied) announce(message)
     setToast({ message, tone: copied ? 'ok' : 'error' })
@@ -2828,6 +2953,11 @@ export function DocumentsHome({
     // as the web, on every collection screen: the folder the document sits in; nothing for the
     // root, and a folder the loaded tree does not hold is not guessed
     if (subView === 'workspace' || subView === 'my-folder') return null
+    // UNI-3045: a Recent row of another workspace has no folder here; its workspace stands there
+    if (subView === 'recent' && inOtherWorkspace(doc, workspaceId)) {
+      const name = doc.workspaceName
+      return name ? { short: name, full: name } : null
+    }
     const parent = doc.parentId ? index.get(doc.parentId)?.title : undefined
     return parent ? { short: parent, full: parent } : null
   }
@@ -2856,7 +2986,10 @@ export function DocumentsHome({
         : stars.ws === workspaceId
           ? stars.at.get(doc.id)
           : undefined
-      return at === undefined ? doc : { ...doc, favoritedAt: at }
+      // Recent says it all: a row of another workspace, and of one the person is not in
+      // (shared-with-me keeps its commands)
+      const seated = subView === 'recent' ? seatRecentDoc(doc, workspaceId) : doc
+      return at === undefined ? seated : { ...seated, favoritedAt: at }
     })
     // only the home and a folder draw cards; a collection screen lists its folders among the
     // files, as the web's
@@ -2904,6 +3037,16 @@ export function DocumentsHome({
     // list under a pick) runs here, and on the shelf Người sửa / Cập nhật run on what is loaded
     const typed = (rows: DocumentsHomeTableRow[]) =>
       rowsUnderTypePick(rows, filters.types, TYPE_PICK_HIDES_FOLDERS)
+    // UNI-3045: documents and files in the server's order; a document row is the loaded one, so a
+    // rename or a star shows on it
+    if (otherView) {
+      const byId = new Map(files.map((doc) => [doc.id, doc]))
+      return (page.other ?? []).flatMap((entry): DocumentsHomeTableRow[] => {
+        if (entry.kind === 'file') return [{ type: 'source', id: entry.id, source: entry.source }]
+        const doc = byId.get(entry.id)
+        return doc ? [{ type: 'doc', id: doc.id, doc }] : []
+      })
+    }
     // Từ nơi khác: the source files alone; Người sửa / Cập nhật run on what is loaded
     if (elsewhereView) {
       return typed(
@@ -2956,6 +3099,8 @@ export function DocumentsHome({
     shelfView,
     starredView,
     elsewhereView,
+    otherView,
+    page.other,
     shelvedBy,
     files,
     page.items,
@@ -2967,6 +3112,11 @@ export function DocumentsHome({
     wireFilters,
     filters.types,
   ])
+
+  const otherFacts = useMemo(
+    () => new Map((page.other ?? []).map((entry) => [entry.id, entry.facts])),
+    [page.other],
+  )
 
   // UNI-2205 (KLF-1 / KLV-6 / KLV-9): while a query is active and client-side filtering hides every
   // hit of the loaded pages (or on Gần đây / Được chia sẻ với tôi, where the query narrows the
@@ -3081,11 +3231,13 @@ export function DocumentsHome({
         return 'uhEmptyTrash'
       case 'elsewhere':
         return 'dlElsewhereEmpty'
+      case 'other-workspaces':
+        return otherSource ? 'dlOtherEmptySource' : 'dlOtherEmpty'
       case 'workspace':
       default:
         return folderId ? 'uhEmptyFolder' : 'uhEmptyWorkspace'
     }
-  }, [query, filters, subView, folderId, recentSegment])
+  }, [query, filters, subView, folderId, recentSegment, otherSource])
   // a search has its own empty state (ListState); every other list says what it lacks, as the
   // web's documents-empty-copy.tsx: a title, a line under it, and in a folder a new folder
   const emptyFolderId =
@@ -3115,7 +3267,9 @@ export function DocumentsHome({
               ? 'uhEmptySharedByMeHint'
               : emptyMessageKey === 'uhEmptyTrash'
                 ? 'uhEmptyTrashHint'
-                : null
+                : emptyMessageKey === 'dlOtherEmpty' || emptyMessageKey === 'dlOtherEmptySource'
+                  ? 'dlOtherEmptyHint'
+                  : null
   // the web's hideDocuments: folder cards on screen are what this place or this search holds, so
   // no empty list stands under them (the home says instead that nothing sits outside its folders)
   const hideDocuments =
@@ -3204,8 +3358,10 @@ export function DocumentsHome({
     const shared = entry.id === 'shared-with-me'
     const isActive =
       !sidebarIdle &&
-      (subView === entry.id || (shared && subView === 'shared-by-me')) &&
-      (entry.id !== 'workspace' || folderId === null)
+      (entry.id === 'workspace' && subView === 'other-workspaces'
+        ? true
+        : (subView === entry.id || (shared && subView === 'shared-by-me')) &&
+          (entry.id !== 'workspace' || folderId === null))
     return (
       <button
         key={entry.id}
@@ -3388,7 +3544,9 @@ export function DocumentsHome({
   const recentView = subView === 'recent'
   const driveView = subView === 'google-drive'
   const searchLabel =
-    recentView || driveView ? t('dlSearchIn', { name: currentHeading }) : t('uhSearchPlaceholder')
+    recentView || driveView
+      ? t('dlSearchIn', { name: currentHeading })
+      : t(otherView ? 'dlOtherSearch' : 'uhSearchPlaceholder')
   const subtitleKey: StringKey | null = recentView
     ? 'dlRecentSubtitle'
     : subView === 'starred'
@@ -3410,7 +3568,9 @@ export function DocumentsHome({
     !query &&
     !hasActiveFilters(filters) &&
     recentSegment === 'all'
-      ? continueDocsOf(page.status === 'error' ? [] : page.items)
+      ? continueDocsOf(page.status === 'error' ? [] : page.items).map((doc) =>
+          seatRecentDoc(doc, workspaceId),
+        )
       : []
 
   // as the web, the search stands at the right end of the filter row
@@ -3438,6 +3598,7 @@ export function DocumentsHome({
         aria-label={searchLabel}
         placeholder={searchLabel}
         value={searchDraft}
+        maxLength={otherView ? OTHER_SEARCH_MAX_LENGTH : undefined}
         spellCheck={false}
         onChange={(e) => setSearchDraft(e.target.value)}
         onKeyDown={(e) => {
@@ -3494,6 +3655,12 @@ export function DocumentsHome({
                   ? () => nameDriveFolder(drive.selectedConnection?.id ?? '', driveFolder.key)
                   : undefined
               }
+            />
+          ) : otherView ? (
+            <BrowserCrumbs
+              path={[{ id: 'other-workspaces', title: currentHeading }]}
+              rootTitle={t('uhNavWorkspace')}
+              onOpen={() => selectSubView('workspace')}
             />
           ) : folderHeader && folderId !== null ? (
             <BrowserCrumbs
@@ -3615,7 +3782,7 @@ export function DocumentsHome({
           {driveView && drive.sidebarState.visible && searchBox}
           {/* the web hides New and Upload where the create rule says no (a viewer in a workspace folder) */}
           {/* as the web, only the home and a folder have them; a collection screen draws its title alone */}
-          {(layoutView || sharedView) && (
+          {(layoutView || sharedView || otherView) && (
             <LayoutToggle value={layoutPick.layout} onChange={setLayout} />
           )}
           {layoutView && openFolderCreatable && (
@@ -3780,6 +3947,22 @@ export function DocumentsHome({
                 viewerId={viewerId}
               />
             )}
+            {subView === 'workspace' && folderId === null && !query && (
+              <FromOtherStrip
+                key={`${workspaceId}:${viewerId ?? ''}`}
+                workspaceId={workspaceId}
+                refreshKey={listTick + renameTick}
+                openingId={openingId}
+                onOpen={(doc) => void openDoc(doc)}
+                onOpenSource={(source) => void openSourceFile(source)}
+                onDownloadSource={(source) => void downloadSourceFile(source)}
+                onAll={() => {
+                  setOtherSource(null)
+                  selectSubView('other-workspaces')
+                }}
+              />
+            )}
+            {otherView && <OtherSourceSegment value={otherSource} onChange={setOtherSource} />}
 
             {/* the web's Thùng rác has no filter row and no search */}
             {subView !== 'trash' && (
@@ -3801,7 +3984,8 @@ export function DocumentsHome({
                     <RecentSegmentControl value={recentSegment} onChange={setRecentSegment} />
                   ) : undefined
                 }
-                search={searchBox}
+                search={otherView && !otherSearchable ? undefined : searchBox}
+                typesOnly={otherView}
                 moreActive={shelfView && shelvedBy !== null ? 1 : 0}
                 more={
                   shelfView ? (
@@ -3816,7 +4000,8 @@ export function DocumentsHome({
             )}
             {shelfView && shelvedBy !== null && <ShelvedLoadedOnlyNote />}
 
-            {((page.status === 'loading' && page.items.length === 0) ||
+            {((page.status === 'loading' && page.items.length === 0 && !page.other?.length) ||
+              otherSearching ||
               (autoLoadingSearchPages && shownCount === 0) ||
               (elsewhereView && sources.status === 'loading')) && (
               <div className="uw-pick-skeleton" role="status" aria-busy="true">
@@ -3845,7 +4030,10 @@ export function DocumentsHome({
                 // Thử lại where asking again can help: a missing route (the server may be updated) and
                 // the transient codes; never a sign-in problem
                 action={
-                  unavailableKeys || errorActionOf(listError) === 'retry'
+                  unavailableKeys ||
+                  errorActionOf(listError) === 'retry' ||
+                  // a right may be given back: this list is asked again
+                  (otherView && isRefusedRead(listError))
                     ? { label: t('acctRetry'), onClick: () => setListTick((n) => n + 1) }
                     : undefined
                 }
@@ -3993,6 +4181,28 @@ export function DocumentsHome({
                               : t('uhShelvedEmptyDesc')}
                           </p>
                         </div>
+                      ) : otherView && (query.length > 0 || otherTypesPicked) ? (
+                        // as the web: one button clears the words and the types, the source stays,
+                        // and so does this when more pages wait (Load more stands under it)
+                        <ListState
+                          kind="empty"
+                          glyph="search"
+                          returnFocus={focusSearch}
+                          title={
+                            query.length > 0
+                              ? t('dlSearchNoResults', { query })
+                              : t('dlOtherNoMatch')
+                          }
+                          hint={t(query.length > 0 ? 'dlOtherNoMatchWords' : 'dlOtherNoMatchTypes')}
+                          action={{
+                            label: t('dlOtherClearFilters'),
+                            onClick: () => {
+                              setSearchDraft('')
+                              // this screen's alone: the other screens keep their choice
+                              setFilters(DEFAULT_DOCUMENTS_HOME_FILTERS)
+                            },
+                          }}
+                        />
                       ) : // V-STATES F-09: a search with no hit is the shared empty state with Xóa tìm kiếm
                       query.length > 0 ? (
                         autoLoadingSearchPages || page.nextCursor !== null ? null : (
@@ -4088,6 +4298,7 @@ export function DocumentsHome({
                             onUnstar={starToggle && ((doc) => void handleFavorite(doc, false))}
                             onOpenSource={(source) => void openSourceFile(source)}
                             onDownloadSource={(source) => void downloadSourceFile(source)}
+                            factsFor={otherView ? (id) => otherFacts.get(id) : undefined}
                             rename={
                               docRename
                                 ? {
@@ -4139,6 +4350,8 @@ export function DocumentsHome({
                             onUnstar={starToggle && ((doc) => void handleFavorite(doc, false))}
                             onOpen={(doc) => void openDoc(doc)}
                             sublineFor={sublineFor}
+                            factsFor={otherView ? (doc) => otherFacts.get(doc.id) : undefined}
+                            unsortedDefault={otherView}
                             groups={subView !== 'trash' || trashView}
                             rename={
                               docRename
@@ -4161,6 +4374,9 @@ export function DocumentsHome({
                                 key={`source:${source.id}`}
                                 source={source}
                                 columns={columns}
+                                facts={
+                                  otherView ? otherFacts.get(`source:${source.id}`) : undefined
+                                }
                                 menuOpen={openMenuId === `source:${source.id}`}
                                 onMenuOpenChange={(o) =>
                                   setOpenMenuId(o ? `source:${source.id}` : null)
@@ -4177,7 +4393,10 @@ export function DocumentsHome({
                 )}
 
                 {/* outside the list: folder cards can hide the list while later pages hold documents */}
-                {(page.moreError || page.nextCursor || (sourcesWanted && sources.nextCursor)) && (
+                {(page.moreError ||
+                  page.rereadError ||
+                  page.nextCursor ||
+                  (sourcesWanted && sources.nextCursor)) && (
                   <div
                     className="dh-pager"
                     onKeyDown={clearOnEscape(selected.size, () => setSelected(new Set()))}
@@ -4186,6 +4405,21 @@ export function DocumentsHome({
                       <p className="uw-pick-more-error" role="alert">
                         {t(UNIWORK_ERROR_KEYS[page.moreError])}
                       </p>
+                    )}
+
+                    {page.rereadError && (
+                      <div className="dh-reread">
+                        <p className="uw-pick-more-error" role="alert">
+                          {t(UNIWORK_ERROR_KEYS[page.rereadError])}
+                        </p>
+                        <button
+                          type="button"
+                          className="btn btn-secondary uw-pick-more"
+                          onClick={() => setListTick((n) => n + 1)}
+                        >
+                          {t('acctRetry')}
+                        </button>
+                      </div>
                     )}
 
                     {(page.nextCursor || (sourcesCanPage && sources.nextCursor)) && (

@@ -107,6 +107,8 @@ import {
   toggleDevToolsItem,
   installRendererProtocol,
   uniquePathIn,
+  isHiddenExport,
+  isHiddenExportPath,
 } from '@genoffice/electron-utils'
 import {
   readAppSettings,
@@ -4608,12 +4610,14 @@ function createShellWindow(): void {
   setSheetsLegacyOpenHook(openLegacyFromPicker)
   setSlidesLegacyOpenHook(openLegacyFromPicker)
   setSheetsWorkbookOpenedHook((wc, path) => {
+    if (isHiddenExport(wc.id) || isHiddenExportPath(path)) return
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
     applyPendingProject(wc.id, path)
   })
   setSlidesOpenedHook((wc, path) => {
+    if (isHiddenExport(wc.id) || isHiddenExportPath(path)) return
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
@@ -4632,6 +4636,7 @@ function createShellWindow(): void {
   // contract as the sheets/slides opened hooks (a plain save to the original
   // path never renames the tab, so the open must — r115)
   setDocsFileOpenedHook((wcId, path) => {
+    if (isHiddenExport(wcId) || isHiddenExportPath(path)) return
     manager.setTabFileFor(wcId, path)
     detachedSetFileFor(wcId, path)
     recordRecentFile(path)
@@ -5012,6 +5017,11 @@ function uniworkDocsWiring() {
     openPath: (path: string) => openDocumentPath(path),
     // G5-04g: a newer-store working copy is locked, never routed to a module
     refuseLockedPath: (path: string) => refuseLockedOpenPath(uniworkDocs?.service, path),
+    // an editor covers Home, where the panel of a refused open is
+    showHome: () => {
+      revealShellWindow()
+      tabManager?.openHomeTab()
+    },
     isPathOpen: (path: string) => webContentsForPath(path) !== undefined,
     convertLegacy: (input: CloudLegacyConvertInput) => cloudLegacyConverter.convert(input),
     // the module's own Save (same path as the menu), which ends in the user-save hook
@@ -5147,6 +5157,7 @@ function openDocumentPath(filePath: string, background = false, deferReveal = fa
  * overwrite the file we just exported.
  */
 function openGeneratedDocument(filePath: string): boolean {
+  if (isHiddenExportPath(filePath)) return true
   if (tabManager && PDF_RE.test(filePath)) {
     const existing = tabManager.findPdfTabByPath(filePath)
     if (existing) {
@@ -5313,7 +5324,10 @@ function routeDocumentPath(
   // declares a store this build does not read is refused in one place: main
   // records the lock, pushes it to the shell renderer and opens nothing. The
   // decision itself lives in refuseLockedOpenPath, which is exercised at runtime.
-  if (refuseLockedOpenPath(uniworkDocs?.service, filePath)) return false
+  if (refuseLockedOpenPath(uniworkDocs?.service, filePath)) {
+    if (!background) uniworkDocs?.service.openRefused()
+    return false
+  }
   if (!existsSync(filePath)) return false
   // a detached editor window already shows this file — focus it, never a second copy
   if (focusDetachedByPath(filePath)) return true
@@ -8619,7 +8633,7 @@ app.whenReady().then(async () => {
         // the renderer is gone: there is nothing left to ask about unsaved changes
         closeTab: (id) => {
           const tabId = tabManager?.tabIdForWebContents(id)
-          if (tabId) tabManager?.closeTabWithoutPrompt(tabId)
+          if (tabId) tabManager?.closeDeadTab(tabId)
           else closeDetachedViewNow(id)
         },
         reopen: (filePath) => {

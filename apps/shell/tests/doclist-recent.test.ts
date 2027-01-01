@@ -127,7 +127,11 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
     vi.restoreAllMocks()
   })
 
-  async function mount(subView: DocumentsHomeSubViewId = 'recent', lang: 'vi' | 'en' = 'vi') {
+  async function mount(
+    subView: DocumentsHomeSubViewId = 'recent',
+    lang: 'vi' | 'en' = 'vi',
+    homeActive?: boolean,
+  ) {
     if (lang === 'en') {
       localStorage.setItem('genoffice.lang', 'en')
       document.documentElement.lang = 'en'
@@ -143,6 +147,7 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
             onOpenDocument,
             sidebarHost: sidebarSlot,
             initialSubView: subView,
+            ...(homeActive === undefined ? {} : { homeActive }),
           }),
         ),
       )
@@ -167,6 +172,19 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
   }
   const cards = () => Array.from(host.querySelectorAll<HTMLElement>('.dh-continue-card'))
   const strip = () => host.querySelector<HTMLElement>('.dh-continue')
+
+  it('reads the list again when the person comes back to the Home tab, not while an editor is in front', async () => {
+    await mount('recent', 'vi', true)
+    const reads = () => api.uniworkListDocuments!.mock.calls.length
+    const first = reads()
+    await mount('recent', 'vi', false)
+    // opened in an editor meanwhile: the server now names it with a newer time
+    recentItems = [touched('r-just', 'opened', iso(2026, 10, 21, 11, 59)), ...RECENT]
+    expect(reads()).toBe(first)
+    await mount('recent', 'vi', true)
+    expect(reads()).toBe(first + 1)
+    expect(host.textContent).toContain('r-just.docx')
+  })
 
   describe('the header', () => {
     it('stacks the title over the subtitle and names the search after the screen', async () => {
@@ -449,6 +467,14 @@ describe('documents-home.css: the Recent layout (UNI-2047 A-REC)', () => {
   it('lays the cards out four across and two below 960px, like the folder grid', () => {
     expect(css).toMatch(/\.dh-continue-grid\s*\{[^}]*repeat\(4,/)
     expect(css).toMatch(/@media \(max-width: 960px\)\s*\{[^@]*\.dh-continue-grid/)
+  })
+  it("tints a Markdown preview as a document's and the time in mono, as the web", () => {
+    const tintOf = (type: string) =>
+      new RegExp(
+        `\\.dh-continue-preview\\[data-type='${type}'\\][^{}]*\\{[^}]*--ct-bg: var\\((--[\\w-]+)\\)`,
+      ).exec(css)?.[1]
+    expect(tintOf('md')).toBe(tintOf('page'))
+    expect(css).toMatch(/\.dh-special-sub\.dh-special-mono \{[^}]*font-family: ui-monospace/)
   })
   it('tints a card preview by file type through theme tokens, no raw colour', () => {
     expect(css).toMatch(/\.dh-continue-preview\[data-type='docx'\]/)

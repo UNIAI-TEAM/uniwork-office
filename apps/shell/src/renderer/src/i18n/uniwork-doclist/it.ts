@@ -175,4 +175,22 @@ export const it = {
   dlBulkPurgeDescription:
     'Questa operazione non può essere annullata. Gli elementi che non puoi gestire verranno saltati.',
   dlBulkDonePurge: '{ok}/{total} documenti eliminati definitivamente',
+  dlOtherTitle: 'Da altri spazi di lavoro',
+  dlOtherViewAll: 'Vedi tutto',
+  dlOtherSearch: 'Cerca per nome',
+  dlOtherSourceLabel: 'Origine',
+  dlOtherSourceShare: 'Condivisi',
+  dlOtherLevelView: 'Solo visualizzazione',
+  dlColFrom: 'Da',
+  dlColSender: 'Inviato da',
+  dlColLevel: 'Il mio accesso',
+  dlColSent: 'Inviato il',
+  dlOtherEmpty: 'Ancora niente da altri spazi di lavoro',
+  dlOtherEmptySource: 'Ancora niente da questa origine',
+  dlOtherNoMatch: 'Nessun documento corrisponde ai filtri',
+  dlOtherNoMatchTypes: 'Nessun file di questo tipo. Rimuovi il filtro per vedere tutto.',
+  dlOtherNoMatchWords: 'Nessun nome corrisponde. Prova con altre parole o rimuovi i filtri.',
+  dlOtherClearFilters: 'Rimuovi filtri',
+  dlOtherEmptyHint:
+    'Qui compaiono i documenti e i file che altri ti inviano o condividono da altri spazi di lavoro.',
 } satisfies Record<keyof typeof zh, string>

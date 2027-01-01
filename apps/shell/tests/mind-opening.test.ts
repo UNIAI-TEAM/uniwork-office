@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { AI_QUEUE_LABELS } from '@genoffice/ui'
 import { createElement as h, act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -151,8 +152,12 @@ describe('Mind opening screen', () => {
     expect(host.querySelector('.askuni2-band')).toBeNull()
     expect(host.querySelector('.askuni2-disclaimer')).toBeNull()
     expect(host.querySelector('.askuni2-hero')).toBeNull()
-    expect(box().placeholder).toBe(en.askUniFollowupPlaceholder)
+    // while an answer runs the box says what Enter and Esc do, as on the web
+    expect(box().placeholder).toBe(AI_QUEUE_LABELS.en.queuePlaceholder)
     expect(back()?.textContent).toContain(en.askUniBack)
+    mocks.stream.state = { status: 'done', conversationId: null }
+    await mount()
+    expect(box().placeholder).toBe(en.askUniFollowupPlaceholder)
   })
 
   it('goes back to the opening screen by the button and by Escape', async () => {

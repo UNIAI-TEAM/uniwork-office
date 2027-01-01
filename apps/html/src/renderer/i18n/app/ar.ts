@@ -174,6 +174,7 @@ export const ar = {
   imageRemoveBg: 'إزالة الخلفية',
   imageResetSize: 'إعادة تعيين الحجم',
   imageCutoutTolerance: 'التفاوت',
+  imageCutoutAlmostAll: 'ستُزال الصورة كلها تقريبًا؛ جرّب تفاوتًا أقل.',
   imageCutoutHint:
     'يتم أخذ عينة من لون الخلفية تلقائيًا من حواف الصورة؛ كلما زاد التفاوت، زادت الألوان المتشابهة التي تتم إزالتها. تمت إزالة نحو {pct}% من وحدات البكسل في هذه المعاينة.',
   imageCropHint:

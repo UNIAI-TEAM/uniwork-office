@@ -102,6 +102,21 @@ const originalsDir = () => join(userData.dir, 'originals')
 describe('the docs originals archive at the UniWork boundary (G5-11 be-2)', () => {
   afterEach(() => setUniworkDocumentPolicy(null))
 
+  it('opens a file though the archive cannot be written (full disk, read-only profile)', async () => {
+    // a file where the folder should be makes every write under it fail
+    writeFileSync(originalsDir(), 'in the way')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const path = join(userData.dir, 'Local.docx')
+    writeFileSync(path, 'local docx bytes')
+
+    const view = fakeWc()
+    rememberUserFiles(view, [path])
+    const result = await call('docs:open-path', view, path)
+    expect(result).not.toBeNull()
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
   it('opening a bound working copy writes nothing to userData/originals', async () => {
     setUniworkDocumentPolicy({
       isBound: (p) => bound.has(p),

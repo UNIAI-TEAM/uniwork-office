@@ -183,6 +183,7 @@ import {
 } from './zotero/auto-refresh'
 import { AiPanel, AI_REVISION_AUTHOR } from './ai/AiPanel'
 import { aiProtectionOf } from './ai/docs-skill'
+import type { AiHfSlot, AiHfState } from './ai/protocol'
 import type { AiCommentsAccess, AiDocExtras, AiHeaderFooterAccess } from './ai/tools'
 import { createAiSideState, type AiSideSlice, type AiSideState } from './ai/run-snapshot'
 import {
@@ -202,7 +203,7 @@ import {
   sectionBlockRanges,
 } from './ai/pending-sections'
 import { protectedNoteMarkBlock, type AiNotesAccess } from './ai/note-ops'
-import { applyHfText, hfBlankPara, hfEditText } from './editor/hf-text'
+import { applyHfText, hfBlankPara, hfEditText, hfShownOnlyText } from './editor/hf-text'
 import {
   insertHfField,
   insertHfInstrField,
@@ -216,6 +217,7 @@ import {
   hfCommitTarget,
   hfLinked,
   hfPictureLinkRows,
+  hfShownValues,
   hfTextCommit,
   ownHf,
   resolveHf,
@@ -507,6 +509,7 @@ import {
   type ContextMenuState,
 } from './components/ContextMenu'
 import { RedactDialog } from './editor/RedactDialog'
+import { redactionLabelIn, redactLabelsInFile } from './editor/redaction'
 import {
   CellMarginsDialog,
   DeleteCellsDialog,
@@ -1634,7 +1637,8 @@ export function App() {
   const [redactTarget, setRedactTarget] = useState<{
     from: number
     to: number
-    seed: string
+    usedLabels: string[]
+    storedLabel: string | null
   } | null>(null)
   /** Word's table dialogs, shared by the ribbon, the right-click menu and the Table menu */
   const [tableDialog, setTableDialog] = useState<TableDialogKind | null>(null)
@@ -4186,12 +4190,17 @@ export function App() {
     if (!editor) return
     const { from, to } = editor.state.selection
     if (from === to) return
-    // Never seed with the selected text: the label is what the model sees, so
-    // pre-filling the hidden value would leak it on a bare Enter press.
     setRedactTarget({
       from,
       to,
-      seed: '',
+      // the dialog makes its default from these names, never from the selected words
+      usedLabels: redactLabelsInFile(
+        editor.getJSON(),
+        hfShownValues(hfStateRef.current),
+        footnotesLiveRef.current,
+        endnotesLiveRef.current,
+      ),
+      storedLabel: redactionLabelIn(editor, from, to),
     })
   }, [editor])
 
@@ -8768,6 +8777,22 @@ export function App() {
           const value = ctx.valueOf(kind, view)
           return value ? hfEditText(value) : ''
         }
+        const readOnly: NonNullable<AiHfState['readOnly']> = {}
+        const shown = (slot: AiHfSlot, kind: 'header' | 'footer', view: HfView) => {
+          const value = ctx.valueOf(kind, view)
+          const text = value ? hfShownOnlyText(value) : ''
+          if (text) readOnly[slot] = text
+        }
+        shown('header', 'header', 'default')
+        shown('footer', 'footer', 'default')
+        if (ctx.titlePg) {
+          shown('headerFirst', 'header', 'first')
+          shown('footerFirst', 'footer', 'first')
+        }
+        if (ctx.evenOddHf) {
+          shown('headerEven', 'header', 'even')
+          shown('footerEven', 'footer', 'even')
+        }
         return {
           header: textOf('header', 'default'),
           footer: textOf('footer', 'default'),
@@ -8778,6 +8803,7 @@ export function App() {
           titlePg: ctx.titlePg,
           evenOddHf: ctx.evenOddHf,
           multiSection: ctx.multiHf,
+          ...(Object.keys(readOnly).length > 0 ? { readOnly } : {}),
         }
       },
       set: (kind, view, text) => {
@@ -10831,7 +10857,8 @@ export function App() {
       )}
       {doc && redactTarget && (
         <RedactDialog
-          seed={redactTarget.seed}
+          usedLabels={redactTarget.usedLabels}
+          storedLabel={redactTarget.storedLabel}
           onCancel={() => {
             setRedactTarget(null)
             editor?.view.focus()

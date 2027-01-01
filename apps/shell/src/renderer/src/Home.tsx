@@ -86,6 +86,7 @@ import {
   DocumentsHome,
   type ElsewhereSource as DocumentsHomeElsewhereSource,
 } from './uniwork-home/DocumentsHome'
+import { resetZipDownloadStore } from './uniwork-zip-download/zip-download-store'
 import type { DocumentsHomeDoc, DocumentsHomeSubViewId } from './uniwork-home/documents-home-model'
 import type { DriveViewState as DocumentsHomeDriveView } from './uniwork-home/DriveList'
 import type { FolderMenuItem } from './uniwork-folders/FolderMenu'
@@ -1358,6 +1359,8 @@ export function Home({ active = true }: { active?: boolean } = {}) {
   const [recentsAccount, setRecentsAccount] = useState('')
   // DH1-R4-1: reset the kept per-workspace sub-view and folder when the account changes
   const uniworkAccountRef = useRef<string | null>(null)
+  // UNI-3045: whose downloads the result bar names
+  const downloadsOwnerRef = useRef<{ account: string; org: string } | null>(null)
   // the signed-in organization, shown under the wordmark ('' = the edition label)
   const [orgName, setOrgName] = useState('')
   // single source of account state: AccountEntry reports every change (initial
@@ -1376,6 +1379,17 @@ export function Home({ active = true }: { active?: boolean } = {}) {
     }
     if (s !== null) uniworkAccountRef.current = acctKey
     setRecentsAccount(acctKey)
+    if (s !== null) {
+      // the cached profile still names the person while UniWork is unreachable
+      const known = s.loggedIn || s.state === 'server-unreachable'
+      const account = known ? (s.profile?.accountId ?? s.email ?? '') : ''
+      const before = downloadsOwnerRef.current
+      const same = before?.account === account
+      const org = s.org?.id ?? (same ? before.org : '')
+      // its lines name files: not for the next account or organization
+      if (before && (!same || (before.org !== '' && before.org !== org))) resetZipDownloadStore()
+      downloadsOwnerRef.current = { account, org }
+    }
     // the cached profile still names the user while UniWork is unreachable
     if (!s?.loggedIn && !(s?.state === 'server-unreachable' && s.profile)) {
       setAccountName('')
@@ -1461,6 +1475,16 @@ export function Home({ active = true }: { active?: boolean } = {}) {
     setChatMode(false)
     setEduMode(false)
     setSelectedProjectId(null)
+  }
+
+  // UNI-3045: a workspace joined since the list was read (Recent already names it). The list goes the way
+  // of a refresh, so a chosen workspace left meanwhile gives way; a failed read leaves all as it was
+  const readWorkspacesAgain = async () => {
+    const account = uniworkAccountRef.current
+    const result = await window.aiOffice.uniworkListWorkspaces?.().catch(() => null)
+    if (result?.ok && account === uniworkAccountRef.current) {
+      setUwWsState((prev) => afterWorkspaceList(prev, result, readActiveWorkspaceId()))
+    }
   }
 
   const openUniworkDocFromPane = (doc: UniworkDocSummary) => {
@@ -3804,6 +3828,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             organizationName={orgName}
             viewerName={accountName || undefined}
             viewerId={recentsAccount || undefined}
+            homeActive={active}
             initialFolderId={activeUwFolderId}
             initialSubView={activeUwSubView}
             initialDriveView={uniworkDriveViewByWs[activeUwWorkspaceId]}
@@ -3827,6 +3852,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             }}
             onOpenDocument={openUniworkDocFromPane}
             openingId={openingDocId}
+            onReadWorkspaces={readWorkspacesAgain}
             sidebarHost={uniworkSidebarSlot}
             sidebarIdle={chatMode || eduMode}
             onSidebarNavigate={leaveAiMode}

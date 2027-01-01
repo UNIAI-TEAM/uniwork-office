@@ -57,6 +57,10 @@ const TRACK: Record<ColumnId, string> = {
   updated: '118px',
   size: '92px',
   actions: '108px',
+  from: '176px',
+  sender: '132px',
+  level: '104px',
+  sent: '88px',
 }
 
 /** the shelf's row carries a Bỏ lưu trữ button and the trash row a Khôi phục button before its "…": their actions column is wider (columns.ts counts the same width in its ladder) */
@@ -123,6 +127,10 @@ const CELL_CLASS: Record<ColumnId, string> = {
   updated: 'dh-cell-time',
   size: 'dh-cell-size',
   actions: 'dh-cell-actions',
+  from: 'dh-cell-from',
+  sender: 'dh-cell-person',
+  level: 'dh-cell-level',
+  sent: 'dh-cell-time',
 }
 
 /** a table cell of a column: its class and `data-col`, so the grid and the tests find it */
@@ -377,11 +385,13 @@ export function EditorContent({ doc }: { doc: DocumentsHomeDoc }) {
 }
 
 /** two lines: the main text and a muted 12px line under it */
-export function Stack({ main, sub }: { main: ReactNode; sub?: ReactNode }) {
+export function Stack({ main, sub, mono }: { main: ReactNode; sub?: ReactNode; mono?: boolean }) {
   return (
     <span className="dh-special">
       <span className="dh-special-main">{main}</span>
-      {sub ? <span className="dh-special-sub">{sub}</span> : null}
+      {sub ? (
+        <span className={`dh-special-sub${mono ? ' dh-special-mono' : ''}`}>{sub}</span>
+      ) : null}
     </span>
   )
 }

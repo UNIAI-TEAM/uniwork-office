@@ -605,6 +605,7 @@ export const strings = {
     imageCutout: '去除背景',
     imageOpacity: '透明度',
     imageCutoutTolerance: '容差',
+    imageCutoutAlmostAll: '几乎整张图片都会被去除，可以调低容差。',
     imageCutoutHint:
       '自动从图片边缘采样背景色；容差越大，去除的相近颜色越多。当前预览已移除约 {pct}% 像素。',
     imageCropHint: '拖动手柄或在框内拖动选择保留区域;Enter 应用,Esc 取消',
@@ -1068,6 +1069,7 @@ export const strings = {
     imageCutout: 'Remove Background',
     imageOpacity: 'Transparency',
     imageCutoutTolerance: 'Tolerance',
+    imageCutoutAlmostAll: 'Almost the whole picture would be removed; try a lower tolerance.',
     imageCutoutHint:
       'Background colors are sampled from the image edges; a higher tolerance removes more similar colors. About {pct}% of pixels removed in this preview.',
     imageCropHint:
@@ -1537,6 +1539,7 @@ export const strings = {
     imageCutout: 'Háttér eltávolítása',
     imageOpacity: 'Átlátszóság',
     imageCutoutTolerance: 'Tolerancia',
+    imageCutoutAlmostAll: 'Szinte a teljes kép eltűnne; csökkentse a toleranciát.',
     imageCutoutHint:
       'A háttérszínek a kép széleiből kerülnek mintavételezésre; magasabb tolerancia több hasonló színt távolít el. Ebben az előnézetben az eltávolított képpontok aránya körülbelül {pct}%.',
     imageCropHint:
@@ -2003,6 +2006,7 @@ export const strings = {
     imageCutout: 'Xóa nền',
     imageOpacity: 'Độ trong suốt',
     imageCutoutTolerance: 'Độ dung sai',
+    imageCutoutAlmostAll: 'Gần như toàn bộ hình ảnh sẽ bị xóa; hãy giảm độ dung sai.',
     imageCutoutHint:
       'Màu nền được lấy mẫu từ các cạnh của hình ảnh; độ dung sai cao hơn sẽ xóa nhiều màu tương đồng hơn. Khoảng {pct}% số điểm ảnh đã được xóa trong bản xem trước này.',
     imageCropHint:
@@ -2469,6 +2473,7 @@ export const strings = {
     imageCutout: '背景の削除',
     imageOpacity: '透明度',
     imageCutoutTolerance: '許容値',
+    imageCutoutAlmostAll: '画像のほぼ全体が削除されます。許容値を下げてください。',
     imageCutoutHint:
       '画像の縁から背景色を自動サンプリング。許容値が大きいほど、近い色が多く削除されます。現在のプレビューでは約 {pct}% のピクセルを削除済み。',
     imageCropHint:
@@ -2931,6 +2936,7 @@ export const strings = {
     imageCutout: '배경 제거',
     imageOpacity: '투명도',
     imageCutoutTolerance: '허용치',
+    imageCutoutAlmostAll: '이미지가 거의 모두 제거됩니다. 허용치를 낮춰 보세요.',
     imageCutoutHint:
       '이미지 가장자리에서 배경색을 자동으로 샘플링합니다. 허용치가 클수록 비슷한 색이 더 많이 제거됩니다. 현재 미리 보기에서 약 {pct}%의 픽셀이 제거되었습니다.',
     imageCropHint: '핸들을 끌거나 상자를 이동해 유지할 영역을 선택하세요. Enter로 적용, Esc로 취소',
@@ -3405,6 +3411,7 @@ export const strings = {
     imageCutout: "Supprimer l'arrière-plan",
     imageOpacity: 'Transparence',
     imageCutoutTolerance: 'Tolérance',
+    imageCutoutAlmostAll: "Presque toute l'image serait supprimée ; réduisez la tolérance.",
     imageCutoutHint:
       "La couleur d'arrière-plan est échantillonnée automatiquement sur les bords de l'image ; plus la tolérance est élevée, plus les couleurs proches sont supprimées. Environ {pct} % des pixels ont été supprimés dans cet aperçu.",
     imageCropHint:
@@ -3880,6 +3887,7 @@ export const strings = {
     imageCutout: 'Hintergrund entfernen',
     imageOpacity: 'Transparenz',
     imageCutoutTolerance: 'Toleranz',
+    imageCutoutAlmostAll: 'Fast das gesamte Bild würde entfernt; verringern Sie die Toleranz.',
     imageCutoutHint:
       'Die Hintergrundfarbe wird automatisch an den Bildrändern ermittelt; je höher die Toleranz, desto mehr ähnliche Farben werden entfernt. In dieser Vorschau wurden etwa {pct} % der Pixel entfernt.',
     imageCropHint:
@@ -4353,6 +4361,7 @@ export const strings = {
     imageCutout: 'Quitar fondo',
     imageOpacity: 'Transparencia',
     imageCutoutTolerance: 'Tolerancia',
+    imageCutoutAlmostAll: 'Se quitaría casi toda la imagen; reduzca la tolerancia.',
     imageCutoutHint:
       'El color de fondo se muestrea automáticamente en los bordes de la imagen; cuanto mayor sea la tolerancia, más colores similares se quitarán. En esta vista previa se ha quitado aproximadamente el {pct} % de los píxeles.',
     imageCropHint:
@@ -4814,6 +4823,7 @@ export const strings = {
     imageCutout: 'เอาพื้นหลังออก',
     imageOpacity: 'ความโปร่งใส',
     imageCutoutTolerance: 'ค่าความคลาดเคลื่อน',
+    imageCutoutAlmostAll: 'รูปภาพเกือบทั้งหมดจะถูกเอาออก ลองลดค่าความคลาดเคลื่อน',
     imageCutoutHint:
       'สุ่มตัวอย่างสีพื้นหลังจากขอบรูปภาพโดยอัตโนมัติ ยิ่งค่าความคลาดเคลื่อนมาก สีที่ใกล้เคียงจะถูกเอาออกมากขึ้น ตัวอย่างปัจจุบันเอาพิกเซลออกแล้วประมาณ {pct}%',
     imageCropHint:
@@ -5283,6 +5293,7 @@ export const strings = {
     imageCutout: 'Hapus Latar Belakang',
     imageOpacity: 'Transparansi',
     imageCutoutTolerance: 'Toleransi',
+    imageCutoutAlmostAll: 'Hampir seluruh gambar akan dihapus; turunkan toleransi.',
     imageCutoutHint:
       'Warna latar belakang diambil otomatis dari tepi gambar; makin besar toleransinya, makin banyak warna serupa yang dihapus. Sekitar {pct}% piksel telah dihapus pada pratinjau ini.',
     imageCropHint:
@@ -5753,6 +5764,7 @@ export const strings = {
     imageCutout: 'Удалить фон',
     imageOpacity: 'Прозрачность',
     imageCutoutTolerance: 'Допуск',
+    imageCutoutAlmostAll: 'Будет удалено почти всё изображение; уменьшите допуск.',
     imageCutoutHint:
       'Цвет фона автоматически определяется по краям изображения; чем больше допуск, тем больше похожих цветов удаляется. В этом предварительном просмотре удалено около {pct}% пикселей.',
     imageCropHint:
@@ -6214,6 +6226,7 @@ export const strings = {
     imageCutout: 'إزالة الخلفية',
     imageOpacity: 'الشفافية',
     imageCutoutTolerance: 'التفاوت',
+    imageCutoutAlmostAll: 'ستُزال الصورة كلها تقريبًا؛ جرّب تفاوتًا أقل.',
     imageCutoutHint:
       'يتم أخذ عينة من لون الخلفية تلقائيًا من حواف الصورة؛ كلما زاد التفاوت، زادت الألوان المتشابهة التي تتم إزالتها. تمت إزالة نحو {pct}% من وحدات البكسل في هذه المعاينة.',
     imageCropHint:
@@ -6683,6 +6696,7 @@ export const strings = {
     imageCutout: 'Remover Plano de Fundo',
     imageOpacity: 'Transparência',
     imageCutoutTolerance: 'Tolerância',
+    imageCutoutAlmostAll: 'Quase toda a imagem seria removida; reduza a tolerância.',
     imageCutoutHint:
       'As cores de fundo são amostradas das bordas da imagem; quanto maior a tolerância, mais cores semelhantes são removidas. Cerca de {pct}% dos pixels removidos nesta prévia.',
     imageCropHint:
@@ -7159,6 +7173,7 @@ export const strings = {
     imageCutout: 'Rimuovi sfondo',
     imageOpacity: 'Trasparenza',
     imageCutoutTolerance: 'Tolleranza',
+    imageCutoutAlmostAll: "Verrebbe rimossa quasi tutta l'immagine; riduci la tolleranza.",
     imageCutoutHint:
       "I colori di sfondo vengono campionati dai bordi dell'immagine; una tolleranza più alta rimuove più colori simili. Circa il {pct}% dei pixel rimossi in questa anteprima.",
     imageCropHint:
@@ -7629,6 +7644,7 @@ export const strings = {
     imageCutout: 'Usuń tło',
     imageOpacity: 'Przezroczystość',
     imageCutoutTolerance: 'Tolerancja',
+    imageCutoutAlmostAll: 'Zostałby usunięty prawie cały obraz; zmniejsz tolerancję.',
     imageCutoutHint:
       'Kolory tła są próbkowane z krawędzi obrazu; większa tolerancja usuwa więcej podobnych kolorów. W tym podglądzie usunięto około {pct}% pikseli.',
     imageCropHint:
@@ -8096,6 +8112,7 @@ export const strings = {
     imageCutout: 'Odstranit pozadí',
     imageOpacity: 'Průhlednost',
     imageCutoutTolerance: 'Tolerance',
+    imageCutoutAlmostAll: 'Odstranil by se téměř celý obrázek; snižte toleranci.',
     imageCutoutHint:
       'Barvy pozadí se vzorkují z okrajů obrázku; vyšší tolerance odstraní více podobných barev. V tomto náhledu je odstraněno přibližně {pct} % pixelů.',
     imageCropHint:
@@ -8566,6 +8583,7 @@ export const strings = {
     imageCutout: 'Achtergrond verwijderen',
     imageOpacity: 'Transparantie',
     imageCutoutTolerance: 'Tolerantie',
+    imageCutoutAlmostAll: 'Bijna de hele afbeelding wordt verwijderd; verlaag de tolerantie.',
     imageCutoutHint:
       'Achtergrondkleuren worden bemonsterd langs de randen van de afbeelding; een hogere tolerantie verwijdert meer vergelijkbare kleuren. Ongeveer {pct}% van de pixels verwijderd in deze voorbeeldweergave.',
     imageCropHint:
@@ -9035,6 +9053,7 @@ export const strings = {
     imageCutout: 'Alih Keluar Latar Belakang',
     imageOpacity: 'Ketelusan',
     imageCutoutTolerance: 'Toleransi',
+    imageCutoutAlmostAll: 'Hampir keseluruhan imej akan dialih keluar; kurangkan toleransi.',
     imageCutoutHint:
       'Warna latar belakang disampel daripada tepi imej; toleransi yang lebih tinggi mengalih keluar lebih banyak warna yang serupa. Kira-kira {pct}% piksel dialih keluar dalam pratonton ini.',
     imageCropHint:
@@ -9490,6 +9509,7 @@ export const strings = {
     imageCutout: 'הסרת רקע',
     imageOpacity: 'שקיפות',
     imageCutoutTolerance: 'סבילות',
+    imageCutoutAlmostAll: 'כמעט כל התמונה תוסר; אפשר להקטין את הסבילות.',
     imageCutoutHint:
       'צבעי הרקע נדגמים משולי התמונה; סבילות גבוהה יותר מסירה יותר צבעים דומים. כ-{pct}% מהפיקסלים הוסרו בתצוגה מקדימה זו.',
     imageCropHint:
@@ -9955,6 +9975,7 @@ export const strings = {
     imageCutout: 'पृष्ठभूमि हटाएँ',
     imageOpacity: 'पारदर्शिता',
     imageCutoutTolerance: 'सहनशीलता',
+    imageCutoutAlmostAll: 'लगभग पूरी छवि हट जाएगी; सहनशीलता कम करें।',
     imageCutoutHint:
       'पृष्ठभूमि के रंग छवि के किनारों से लिए जाते हैं; सहनशीलता जितनी अधिक होगी, उतने ही अधिक मिलते-जुलते रंग हटाए जाएँगे। इस पूर्वावलोकन में लगभग {pct}% पिक्सेल हटाए गए हैं।',
     imageCropHint:
@@ -10406,6 +10427,7 @@ export const strings = {
     imageCutout: '移除背景',
     imageOpacity: '透明度',
     imageCutoutTolerance: '容許度',
+    imageCutoutAlmostAll: '幾乎整張圖片都會被移除，可以調低容許度。',
     imageCutoutHint:
       '自動從圖片邊緣取樣背景色；容許度越大，移除的相近色彩越多。目前預覽已移除約 {pct}% 像素。',
     imageCropHint: '拖曳控點或在框內拖曳以選擇保留區域；Enter 套用，Esc 取消',
