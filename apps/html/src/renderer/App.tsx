@@ -13,6 +13,8 @@ import {
   UniAiMark,
   useAiSidebarEnabled,
   useAccountCut,
+  isWriteRefused,
+  SAVE_REFUSED_LABELS,
 } from '@genoffice/ui'
 import {
   pollUntilReady,
@@ -167,6 +169,8 @@ export default function App() {
   const [text, setText] = useState('')
   const [savedText, setSavedText] = useState('')
   const [saveState, setSaveState] = useState<SaveState>('idle')
+  const [saveRefused, setSaveRefused] = useState(false)
+  const saveRefusedRef = useRef(false)
   const [view, setView] = useState<ViewMode>(readViewMode)
   const [canvasMode, setCanvasModeState] = useState<CanvasMode>('edit')
   /** Present → Fullscreen: the presenting view also takes the whole screen */
@@ -1569,10 +1573,14 @@ export default function App() {
           return true
         }
         if (!result.ok && result.conflict) diskChanges.conflict()
+        saveRefusedRef.current = !result.ok && isWriteRefused(result.error)
+        setSaveRefused(saveRefusedRef.current)
         setSaveState(result.ok ? 'idle' : 'failed')
         return false
       } catch (err) {
         console.error('[html] save failed:', err)
+        saveRefusedRef.current = isWriteRefused(err)
+        setSaveRefused(saveRefusedRef.current)
         setSaveState('failed')
         return false
       } finally {
@@ -1580,6 +1588,23 @@ export default function App() {
       }
     },
     [commitText, flushPending, pushPreview, diskChanges],
+  )
+
+  /**
+   * A Save the user asked for: a write the file or its folder refuses goes on
+   * to Save As. Autosave, close and tool saves stay on `doSave` and only report.
+   */
+  const saveByUser = useCallback(
+    async (mode: SaveMode, nativeSaveId?: number): Promise<boolean> => {
+      saveRefusedRef.current = false
+      const saved = await doSave(mode, undefined, undefined, nativeSaveId)
+      if (saved || mode !== 'save' || !saveRefusedRef.current) return saved
+      setNotice(SAVE_REFUSED_LABELS[lang])
+      while (savingRef.current) await new Promise((resolve) => setTimeout(resolve, 50))
+      // the native request is used up by the refused write: Save As asks on its own
+      return doSave('saveAs')
+    },
+    [doSave, lang],
   )
 
   reloadFromDiskRef.current = (raw) => {
@@ -1727,7 +1752,9 @@ export default function App() {
         reply(false)
         return
       }
-      const saving = doSave(mode, undefined, undefined, request?.id)
+      const saving = request?.unattended
+        ? doSave(mode, undefined, undefined, request.id)
+        : saveByUser(mode, request?.id)
       if (request) void saving.then(reply, () => reply(false))
     })
     // MCP read of this open document: hand back the same serialization a save
@@ -1791,7 +1818,7 @@ export default function App() {
       switch (command) {
         case 'save':
         case 'saveAs':
-          void doSave(command)
+          void saveByUser(command)
           return
         case 'cycleView':
           cycleView()
@@ -1840,7 +1867,18 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('beforeinput', keepInputInModal, true)
     }
-  }, [doSave, runExport, runPrint, cycleView, zoomIn, zoomOut, flushPending, openFind, diskChanges])
+  }, [
+    doSave,
+    saveByUser,
+    runExport,
+    runPrint,
+    cycleView,
+    zoomIn,
+    zoomOut,
+    flushPending,
+    openFind,
+    diskChanges,
+  ])
 
   // pinch / ctrl+wheel over the stage chrome around the frame; wheel inside the frame arrives as gx:zoom
   useEffect(() => {
@@ -1967,11 +2005,13 @@ export default function App() {
 
   const statusText = useMemo(() => {
     if (saveState === 'saving') return t('saving')
-    if (saveState === 'failed') return t('saveFailedStatus')
+    if (saveState === 'failed') {
+      return saveRefused ? SAVE_REFUSED_LABELS[lang] : t('saveFailedStatus')
+    }
     if (dirty) return t('unsaved')
     if (saveState === 'saved') return t('savedOk')
     return ''
-  }, [saveState, dirty, t])
+  }, [saveState, saveRefused, dirty, lang, t])
 
   const findStrings = useMemo<FindPanelStrings>(
     () => ({
@@ -2032,7 +2072,7 @@ export default function App() {
       <Ribbon
         disabled={status !== 'ready'}
         dirty={dirty}
-        onSave={() => void doSave('save')}
+        onSave={() => void saveByUser('save')}
         onSaveAs={() => void doSave('saveAs')}
         onExport={
           platform() === 'web' && cap('exportHtml') ? () => void runExport('html') : undefined

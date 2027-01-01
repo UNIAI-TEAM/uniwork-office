@@ -14,6 +14,8 @@ import {
   UniAiMark,
   useAiSidebarEnabled,
   useAccountCut,
+  isWriteRefused,
+  SAVE_REFUSED_LABELS,
 } from '@genoffice/ui'
 import {
   pollUntilReady,
@@ -200,6 +202,8 @@ export default function App() {
 
   const [dirty, setDirty] = useState(false)
   const [saveState, setSaveState] = useState<SaveState>('idle')
+  const [saveRefused, setSaveRefused] = useState(false)
+  const saveRefusedRef = useRef(false)
   const exportingImagesRef = useRef(false)
   const [imageExportStatus, setImageExportStatus] = useState<{
     key: StringKey
@@ -782,10 +786,14 @@ export default function App() {
           return true
         }
         if (!result.ok && result.conflict) setDiskNotice('conflict')
+        saveRefusedRef.current = !result.ok && isWriteRefused(result.error)
+        setSaveRefused(saveRefusedRef.current)
         setSaveState(result.ok ? 'idle' : 'failed')
         return false
       } catch (err) {
         console.error('[markdown] save failed:', err)
+        saveRefusedRef.current = isWriteRefused(err)
+        setSaveRefused(saveRefusedRef.current)
         setSaveState('failed')
         return false
       } finally {
@@ -1036,10 +1044,14 @@ export default function App() {
           return true
         }
         if (!result.ok && result.conflict) setDiskNotice('conflict')
+        saveRefusedRef.current = !result.ok && isWriteRefused(result.error)
+        setSaveRefused(saveRefusedRef.current)
         setSaveState(result.ok ? 'idle' : 'failed')
         return false
       } catch (err) {
         console.error('[markdown] save failed:', err)
+        saveRefusedRef.current = isWriteRefused(err)
+        setSaveRefused(saveRefusedRef.current)
         setSaveState('failed')
         return false
       } finally {
@@ -1047,6 +1059,23 @@ export default function App() {
       }
     },
     [bodyMarkdown, flushSource, doSaveSource],
+  )
+
+  /**
+   * A Save the user asked for: a write the file or its folder refuses goes on
+   * to Save As. Autosave, close and tool saves stay on `doSave` and only report.
+   */
+  const saveByUser = useCallback(
+    async (mode: SaveMode, nativeSaveId?: number): Promise<boolean> => {
+      saveRefusedRef.current = false
+      const saved = await doSave(mode, undefined, undefined, nativeSaveId)
+      if (saved || mode !== 'save' || !saveRefusedRef.current) return saved
+      showToast(SAVE_REFUSED_LABELS[lang], 'error')
+      while (savingRef.current) await new Promise((resolve) => setTimeout(resolve, 50))
+      // the native request is used up by the refused write: Save As asks on its own
+      return doSave('saveAs')
+    },
+    [doSave, lang],
   )
 
   /** another program wrote the file: swap the text in, keep caret and scroll, leave undo history alone */
@@ -1343,7 +1372,9 @@ export default function App() {
         while (savingRef.current) {
           await new Promise((resolve) => setTimeout(resolve, 50))
         }
-        return doSave(mode, undefined, undefined, request?.id)
+        return request?.unattended
+          ? doSave(mode, undefined, undefined, request.id)
+          : saveByUser(mode, request?.id)
       })().then(reply, () => reply(false))
     })
     // MCP read of this open document: hand back the same serialization a save
@@ -1456,7 +1487,7 @@ export default function App() {
       switch (command) {
         case 'save':
         case 'saveAs':
-          void doSave(command)
+          void saveByUser(command)
           return
         case 'print':
           void printDoc()
@@ -1497,6 +1528,7 @@ export default function App() {
   }, [
     currentFileText,
     doSave,
+    saveByUser,
     printDoc,
     zoomIn,
     zoomOut,
@@ -1667,7 +1699,9 @@ export default function App() {
     saveState === 'saving'
       ? t('saving')
       : saveState === 'failed'
-        ? t('saveFailed')
+        ? saveRefused
+          ? SAVE_REFUSED_LABELS[lang]
+          : t('saveFailed')
         : dirty
           ? t('unsaved')
           : saveState === 'saved' && !uniwork.bound
@@ -1704,7 +1738,7 @@ export default function App() {
         editor={editor}
         disabled={status !== 'ready'}
         dirty={dirty}
-        onSave={() => void doSave('save')}
+        onSave={() => void saveByUser('save')}
         onSaveAs={() => void doSave('saveAs')}
         onExport={
           platform() === 'web' && cap('saveAs') ? () => void exportWordFromRibbon() : undefined

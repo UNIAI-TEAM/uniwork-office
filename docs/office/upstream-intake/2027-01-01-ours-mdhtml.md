@@ -170,3 +170,25 @@ what was kept (ours, theirs, or both merged).
   `modal-open.test.ts` (our key handler's two gates).
 - Skipped in `docx-export.test.ts`, each saying why: three cases that need the
   Word engine's half of the snapshot.
+
+## A refused Save goes on to Save As (F01 / S01 wiring)
+
+- `apps/{markdown,html}/src/renderer/App.tsx` (`doSave`, and our
+  `doSaveSource`): **merged**. Upstream's `saveByUser` and status text are added;
+  our read-only and UniWork gates in `doSave` are unchanged. The ribbon Save,
+  Ctrl/Cmd+S and the menu Save go through it; autosave, close, the AI panel's
+  save offer and the disk-conflict bar stay on `doSave`, as upstream.
+- `packages/electron-utils/src/text-save-requests.ts` (ours, no upstream
+  twin): upstream tells the renderer a tool's save is unattended with a second
+  IPC argument; ours carries request ids, so the flag is added to that request
+  (`NativeSaveRequest.unattended`), set only for a save to a named file. The
+  Save As after a refused write is sent without the id, which the refused write
+  has used up.
+- `apps/{markdown,html}/src/preload/index.ts` (`onSaveRequest`): **ours** with
+  the flag passed on. Web frames need no change: a host save has no refused
+  file code.
+
+## Repository checks
+
+- `tools/rebrand/brand-allowlist.json`: `shared/image-host-rules.ts` joins the
+  existing entry for the image host's provider id `github`.
