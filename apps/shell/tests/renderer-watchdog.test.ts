@@ -363,6 +363,7 @@ describe('renderer watchdog when one renderer hosts several documents', () => {
     metrics = [{ ...tabMetric(10, 1_600, 0), creationTime: 2 }]
     await vi.advanceTimersByTimeAsync(2_100)
     expect(showMessageBox).toHaveBeenCalledTimes(2)
+    stop()
   })
 
   it('offers a button for the first six documents only, and the last button still silences', async () => {
