@@ -28,7 +28,11 @@ import type { AskUniStreamClient, AskUniStreamPayload, AskUniStreamTerminal } fr
  * that sender only (`uniwork:askuni:stream-event`, never a broadcast). A
  * stream ends on its terminal event, a cancel from the same sender, a newer
  * stream of that sender, the sender going away, or a sign-out / account
- * switch - and each request gets exactly one terminal event.
+ * switch - and each request gets exactly one terminal event. A cancel with
+ * `stop` (the person's Stop) asks the server to end the run and reads on to
+ * its own terminal, since the server's run outlives a dropped connection. A
+ * stream that fails without the server's own verdict says `unconfirmed`, and
+ * so does a Stop the server did not take.
  */
 
 /** the part of a webContents the service uses */
@@ -128,6 +132,14 @@ interface Running {
   controller: AbortController
   /** set once the terminal is decided; nothing is sent after it */
   ended: boolean
+  workspaceId: string
+  /** the client is reading: from here the server may hold a run */
+  reading: boolean
+  /** named by the `run` event; '' until then */
+  runId: string
+  stopAsked: boolean
+  /** the terminal is the server's own */
+  serverEnded: boolean
   unwatch(): void
 }
 
@@ -158,9 +170,20 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
     }
   }
 
-  const cancelRun = (run: Running) => {
+  /** `unconfirmed`: a Stop was asked and no end of the run came from the server */
+  const cancelRun = (run: Running, unconfirmed = false) => {
     run.controller.abort()
-    finish(run, { type: 'error', code: 'cancelled' })
+    finish(run, { type: 'error', code: 'cancelled', ...(unconfirmed ? { unconfirmed } : {}) })
+  }
+
+  /** the server refused or cannot be named the run: dropping the connection is what is left */
+  const stopRun = (run: Running) => {
+    void deps.client.stop(run.workspaceId, run.runId).then(
+      (taken) => {
+        if (!taken) cancelRun(run, true)
+      },
+      () => cancelRun(run, true),
+    )
   }
 
   const scopeChanged = (run: Running) => !deps.isSignedIn() || deps.scopeKey() !== run.scope
@@ -172,7 +195,10 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
    */
   const settle = (run: Running, terminal: AskUniStreamTerminal) => {
     if (scopeChanged(run)) run.controller.abort()
-    finish(run, run.controller.signal.aborted ? { type: 'error', code: 'cancelled' } : terminal)
+    if (run.controller.signal.aborted) return finish(run, { type: 'error', code: 'cancelled' })
+    // whether or not a Stop has arrived here: one may be on its way over IPC
+    const unheard = !run.serverEnded && terminal.type === 'error'
+    finish(run, unheard ? { ...terminal, unconfirmed: true } : terminal)
   }
 
   const checkScopes = () => {
@@ -211,6 +237,11 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
         scope,
         controller,
         ended: false,
+        workspaceId: req.workspaceId,
+        reading: false,
+        runId: '',
+        stopAsked: false,
+        serverEnded: false,
         unwatch: () => {
           sender.removeListener('destroyed', onDestroyed)
           sender.removeListener('did-navigate', onNavigate)
@@ -227,13 +258,24 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
       // starts after this reply is on its way, so the requestId reaches the renderer first
       setTimeout(() => {
         if (run.ended) return
+        run.reading = true
         deps.client
           .stream(req, {
             signal: controller.signal,
             onEvent: (ev) => {
               if (ev.type === 'done' || ev.type === 'error') return
               if (scopeChanged(run)) return cancelRun(run)
+              if (ev.type === 'run') {
+                run.runId = ev.runId
+                if (run.stopAsked) {
+                  if (run.runId) stopRun(run)
+                  else return cancelRun(run, true)
+                }
+              }
               deliver(run, ev)
+            },
+            onServerEnd: () => {
+              run.serverEnded = true
             },
           })
           .then(
@@ -253,7 +295,13 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
       const run = running.get(requestId)
       if (!run) return { ok: true }
       if (run.sender.id !== sender.id) return { ok: false, error: 'forbidden' }
-      cancelRun(run)
+      if ((input as { stop?: unknown }).stop !== true) cancelRun(run)
+      // before the client reads, the question is not sent at all: the host keeps what it held for it
+      else if (!run.reading) cancelRun(run, true)
+      else if (!run.stopAsked) {
+        run.stopAsked = true
+        if (run.runId) stopRun(run)
+      }
       return { ok: true }
     },
 

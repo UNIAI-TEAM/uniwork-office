@@ -287,6 +287,24 @@ describe('Ask UNI v2 composer', () => {
       await key('Enter')
       expect(onSend).not.toHaveBeenCalled()
     })
+
+    it('with a queue, Enter and the button add what is written, and Escape stops (UNI-3062)', async () => {
+      const add = vi.fn()
+      await mount({ streaming: true, queue: { on: true, add } })
+      expect(box().disabled).toBe(false)
+      expect(stopBtn()).not.toBeNull()
+      await type('next one')
+      await key('Enter')
+      expect(add).toHaveBeenLastCalledWith({ question: 'next one', locale: 'en' })
+      expect(box().value).toBe('')
+      await type('and another')
+      const button = host.querySelector<HTMLButtonElement>('button[aria-label="Add to queue"]')!
+      await act(async () => button.click())
+      expect(add).toHaveBeenLastCalledWith({ question: 'and another', locale: 'en' })
+      expect(onSend).not.toHaveBeenCalled()
+      await key('Escape')
+      expect(onStop).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('scope chip', () => {

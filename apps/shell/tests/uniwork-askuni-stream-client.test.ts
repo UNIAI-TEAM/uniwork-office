@@ -346,6 +346,30 @@ describe('askUniStream: events', () => {
     expect(terminal).toEqual({ type: 'error', code: 'stream_ended' })
   })
 
+  it('tells a terminal the server sent from one the connection made up', async () => {
+    const ends = async (answer: string[] | (() => Promise<Response>)) => {
+      const onServerEnd = vi.fn()
+      await client(Array.isArray(answer) ? async () => sse(answer) : answer).stream(REQ, {
+        signal: new AbortController().signal,
+        onEvent: () => undefined,
+        onServerEnd,
+      })
+      return onServerEnd.mock.calls.length
+    }
+    expect(await ends([frame('done', DONE)])).toBe(1)
+    expect(await ends([frame('error', { code: 'ai_cancelled' })])).toBe(1)
+    expect(await ends([frame('delta', { text: 'half' })])).toBe(0)
+    // the server's own refusal starts no run; a gateway's or a lost connection may have
+    expect(await ends(async () => envelope(429, 'ai_rate_limited'))).toBe(1)
+    expect(await ends(async () => envelope(402, 'ai_quota_exceeded'))).toBe(1)
+    expect(await ends(async () => new Response('bad gateway', { status: 502 }))).toBe(0)
+    expect(
+      await ends(async () => {
+        throw new TypeError('fetch failed')
+      }),
+    ).toBe(0)
+  })
+
   it('maps a mid-stream error event code and stops reading', async () => {
     const { events, terminal } = await run(async () =>
       sse([

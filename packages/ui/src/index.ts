@@ -19,7 +19,13 @@ export {
 } from './skill-attachments'
 export { EditQueueView, type EditQueueActions } from './EditQueueView'
 export { AiQueueStrip } from './AiQueueStrip'
-export { useChatRunQueue, type ChatRunQueue, type QueuedChatMessage } from './chat-run-queue'
+export {
+  useChatRunQueue,
+  type ChatRunEnding,
+  type ChatQueueHold,
+  type ChatRunQueue,
+  type QueuedChatMessage,
+} from './chat-run-queue'
 export { AI_QUEUE_LABELS, type AiQueueStripLabels } from './strings-ai-queue'
 export { AI_SKILLS_LABELS, type AiSkillsLabels } from './strings-ai-skills'
 export {
