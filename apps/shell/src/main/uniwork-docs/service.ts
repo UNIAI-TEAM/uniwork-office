@@ -9559,18 +9559,19 @@ export class UniworkDocsService {
       lockOn(error)
       return aborted() ? { kind: 'closed' } : failed()
     }
+    // UNI-3045: asked before the copy is sent, not after: once the server holds the copy, the
+    // steps below finish it or archive it
+    const go = this.writeCheck(copySession, open.writer)
+    if (!go()) return aborted() ? { kind: 'closed' } : failed()
     let created: { summary: UniworkDocSummary; revision: string }
     try {
-      const go = this.writeCheck(copySession, open.writer)
-      created = await this.writeAs(go, () =>
-        api.copyDocument({
-          documentId,
-          title,
-          parentId,
-          idempotencyKey: this.newIdempotencyKey(),
-          go,
-        }),
-      )
+      created = await api.copyDocument({
+        documentId,
+        title,
+        parentId,
+        idempotencyKey: this.newIdempotencyKey(),
+        go,
+      })
     } catch (error) {
       if (aborted()) return { kind: 'closed' }
       // BE-12-201: the server's seat refusal (403 workspace_seat_required): the person is not a

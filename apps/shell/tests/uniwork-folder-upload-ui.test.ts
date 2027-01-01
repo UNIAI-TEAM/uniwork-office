@@ -24,6 +24,7 @@ import {
   progressOf,
   type FakeFolderUploadBridge,
 } from './folder-upload-fake-bridge'
+import { nobodyOnScreen, onScreen } from './uniwork-write-owner-person'
 
 vi.mock('../src/renderer/src/uniwork-live', () => ({ announce: vi.fn() }))
 
@@ -474,6 +475,8 @@ describe('folder / multi-file upload screens', () => {
       await stage(preflightOf())
       await click(buttonNamed('Tải lên', dialog()!))
       expect(bridge.start).toHaveBeenLastCalledWith({
+        accountId: '',
+        organizationId: '',
         preflightId: 'pf-1',
         shareWithWorkspace: false,
       })
@@ -484,9 +487,51 @@ describe('folder / multi-file upload screens', () => {
       expect(share.getAttribute('aria-checked')).toBe('true')
       await click(buttonNamed('Tải lên', dialog()!))
       expect(bridge.start).toHaveBeenLastCalledWith({
+        accountId: '',
+        organizationId: '',
         preflightId: 'pf-2',
         shareWithWorkspace: true,
       })
+    })
+
+    it('UNI-3045: a pick keeps who pressed, whoever is on screen at Upload', async () => {
+      onScreen('acc-a', 'org-1')
+      bridge.pick.mockImplementationOnce(async () => {
+        onScreen('acc-b', 'org-2')
+        return preflightOf()
+      })
+      await mount()
+      await act(async () => {
+        await controller.pick(TARGET, 'folder')
+      })
+      await flush()
+      await click(buttonNamed('Tải lên', dialog()!))
+      expect(bridge.start).toHaveBeenLastCalledWith({
+        accountId: 'acc-a',
+        organizationId: 'org-1',
+        preflightId: 'pf-1',
+        shareWithWorkspace: false,
+      })
+      nobodyOnScreen()
+    })
+
+    it('UNI-3045: one dropped file that starts at once goes for who dropped it', async () => {
+      onScreen('acc-a', 'org-1')
+      bridge.preflight.mockImplementationOnce(async () => {
+        onScreen('acc-b', 'org-2')
+        return [preflightOf({ mode: 'files', rootName: undefined, totals: { files: 1, bytes: 1 } })]
+      })
+      await mount()
+      await act(async () => {
+        await controller.drop(TARGET, ['/d/a.docx'])
+      })
+      await flush()
+      expect(bridge.start).toHaveBeenCalledTimes(1)
+      expect(bridge.start.mock.calls[0]![0]).toMatchObject({
+        accountId: 'acc-a',
+        organizationId: 'org-1',
+      })
+      nobodyOnScreen()
     })
 
     it('each staged pre-flight starts private again', async () => {
@@ -1017,6 +1062,8 @@ describe('folder / multi-file upload screens', () => {
       expect(dialog()).toBeNull()
       expect(bridge.start).toHaveBeenCalledTimes(1)
       expect(bridge.start).toHaveBeenCalledWith({
+        accountId: '',
+        organizationId: '',
         preflightId: 'pf-one',
         shareWithWorkspace: false,
       })
@@ -1083,6 +1130,8 @@ describe('folder / multi-file upload screens', () => {
       expect(d.textContent).not.toContain('Thư mục vẫn riêng tư.')
       await click(buttonNamed('Tải lên', d))
       expect(bridge.start).toHaveBeenCalledWith({
+        accountId: '',
+        organizationId: '',
         preflightId: 'pf-1',
         shareWithWorkspace: false,
       })
@@ -1339,6 +1388,8 @@ describe('folder / multi-file upload screens', () => {
       await click(buttonNamed('Tải lên', d))
       // the destination's own sharing covers the files: nothing is sent
       expect(bridge.start).toHaveBeenLastCalledWith({
+        accountId: '',
+        organizationId: '',
         preflightId: 'pf-1',
         shareWithWorkspace: false,
       })

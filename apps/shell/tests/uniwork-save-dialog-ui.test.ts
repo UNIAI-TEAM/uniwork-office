@@ -27,6 +27,7 @@ import { uniworkFolderStrings } from '../src/renderer/src/i18n/strings-uniwork-f
 import { uniworkDocumentStrings } from '../src/renderer/src/i18n/strings-uniwork-documents'
 import { setCurrentWorkbenchBucket } from '../src/renderer/src/workbench-bucket'
 import { writeActiveWorkspaceId } from '../src/renderer/src/active-workspace'
+import { nobodyOnScreen, onScreen } from './uniwork-write-owner-person'
 
 /**
  * SAVE-01 §4 (AC-1, AC-3, AC-5): the first-save SaveDialog against a typed
@@ -364,6 +365,8 @@ describe('SaveDialog State 1 "Đặt tên tài liệu"', () => {
     await click($('.uws-save'))
     expect(api.uniworkFirstSave).toHaveBeenCalledTimes(1)
     expect(api.uniworkFirstSave).toHaveBeenCalledWith({
+      accountId: '',
+      organizationId: '',
       tabPath: TAB_PATH,
       title: 'Họp tuần 44.docx',
       workspaceId: 'w1',
@@ -575,6 +578,8 @@ describe('SaveDialog State 2 "Chọn nơi lưu" (AC-3)', () => {
     })
     await flush()
     expect(api.uniworkCreateFolder).toHaveBeenCalledWith({
+      accountId: '',
+      organizationId: '',
       workspaceId: 'w1',
       parentId: 'h',
       title: 'Phụ lục',
@@ -932,5 +937,20 @@ describe('SaveDialog while a first save runs (FE-S01-R1-1, -2, -6)', () => {
     await settle(named('first_save_orphaned'))
     expect(alertText()).toBe(namedText('usErrOrphaned'))
     expect(liveAlert()).toBe('')
+  })
+})
+
+describe('UNI-3045: the dialog stays open', () => {
+  afterEach(nobodyOnScreen)
+
+  it('saves for who it opened for, not who is on screen at Lưu', async () => {
+    onScreen('acc-a', 'org-1')
+    await render()
+    await push()
+    onScreen('acc-b', 'org-2')
+    await click($('.uws-save'))
+    expect(api.uniworkFirstSave).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: 'acc-a', organizationId: 'org-1' }),
+    )
   })
 })
