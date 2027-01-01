@@ -214,3 +214,21 @@ Merged `feature/UNI-3066-snap-shell-port` at `e994d78c4` for `AiAskBox`.
   the frame itself), `mind-mark-places.test.ts` (the Markdown wrapper draws the
   mark). Upstream's `ai-ask-popover.test.ts` and `ai-ask-trigger-toggle.test.ts`
   are rewritten where our behaviour differs (fill, Enter queues, outside press).
+
+## Added from git (2027-01-02): files of ours not named above
+
+Derived from my own commits against `origin/develop`; for each, what was kept.
+
+- `apps/html/src/renderer/i18n/ai/{ar,cs,de,en,fr,he,hi,hu,id,it,ja,ko,ms,nl,pl,pt,ru,th,vi,zh-TW,zh}.ts`: both merged. Only the Ask box quick-action labels were added; no string of ours changed.
+- `apps/html/src/renderer/preview/DraftPreview.tsx`: both merged. The draft mirror gains the Find key; its reload-avoiding write path is ours, unchanged.
+- `apps/html/src/renderer/source/cm-setup.ts`: both merged. `codeFolding()` added so folds outlive the gutter; our keymaps and theme kept.
+- `apps/markdown/src/renderer/main.tsx`: both merged. One stylesheet import (`dialogs.css`) added.
+- `apps/docs/src/renderer/editor/convert.ts`, `apps/docs/src/renderer/editor/redaction.ts`, `apps/docs/vitest.config.ts` (Word's files): only the blocks two merges had declared twice were removed; Word's later commits carry the same removal, and the files now come from Word's branch.
+- Tests of ours, all kept, cases added only: `apps/html/tests/disk-changes-app.test.ts` and `apps/markdown/tests/uniwork-view-only-app.test.ts` (refused Save), `apps/html/tests/redact.test.ts` (marks on a long page), `apps/markdown/tests/graph-view.test.ts` (focus in the dialog), `apps/markdown/tests/wiki-heads.test.ts` (anchor on a heading), `apps/markdown/tests/docx-export.test.ts` (the three skipped cases now run), `packages/electron-utils/tests/text-save-requests.test.ts` (unattended save), `packages/html2docx/tests/features.test.ts` (floats), `packages/ui/tests/clarify-card.test.ts` (Enter).
+- `apps/markdown/tests/close-asset-cleanup.test.ts`: test of ours changed in one line, the electron-utils stand-in gains `paintThemeSurfaceWhileLoading`, which the window now calls.
+- `apps/markdown/tests/browser/link-navigation.spec.ts`: test of ours changed. The port follows a link from the mouse press (ProseMirror `handleClick`), not from a synthetic `click` event, so the spec presses the platform's key (`ControlOrMeta`) once in place of the two dispatched cases, and now also checks that the opened page has no `window.opener`.
+
+## After the try (2027-01-02)
+
+- `apps/markdown/src/renderer/App.tsx`: ours kept. A followed web link is checked by `safeExternalUrl` and opened with `noopener`, as develop's `followEditorLink` did; the ported plugin had opened it bare.
+- `apps/html/src/renderer/App.tsx`, `apps/html/src/renderer/styles.css`: both merged. `saveByUser` clears the refused-write notice once Save As wrote the file; a long status notice wraps and no longer widens the window.
