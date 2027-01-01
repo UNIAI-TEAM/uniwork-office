@@ -1308,10 +1308,12 @@ export class TabManager {
       const path = tab.filePath
       const answer = readDirty()
       const dirty = typeof answer === 'boolean' ? answer : await answer
+      // dropped while the query waited: nothing is left to ask about
+      if (!this.tabs.includes(tab)) return true
       if (tab.filePath !== path) return false
       return await confirmDocumentClose(
         {
-          path: () => (tab.present ? undefined : tab.filePath),
+          path: () => (tab.present || !this.tabs.includes(tab) ? undefined : tab.filePath),
           dirty: async () => readDirty(),
           ...(kind === 'sheets' && {
             version: () => sheetsEditVersion(webContents.id),
@@ -1394,6 +1396,7 @@ export class TabManager {
   /** the tab's renderer is gone: a close prompt in flight can never answer, so it does not hold the tab */
   closeDeadTab(id: string): boolean {
     if (id === HOME_ID || !this.tabs.some((t) => t.id === id)) return false
+    this.closingIds.delete(id)
     this.removeTab(id)
     return true
   }

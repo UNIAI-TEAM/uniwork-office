@@ -410,6 +410,46 @@ describe('opening tabs', () => {
     expect(left).not.toHaveBeenCalled()
   })
 
+  it('asks UniWork nothing about a tab dropped while its dirty query waited', async () => {
+    const confirmClose = vi.fn(() => Promise.resolve(true))
+    setUniworkCloseGuard({
+      isCloseGuarded: () => true,
+      needsClosePrompt: () => true,
+      confirmClose,
+    })
+    let answer: (dirty: boolean) => void = () => {}
+    docsQueryDirty.mockImplementationOnce(() => new Promise<boolean>((r) => (answer = r)))
+    const id = manager.openDocsTab('/tmp/report.docx')
+    const pending = manager.closeTab(id, { byShell: true })
+    expect(manager.closeDeadTab(id)).toBe(true)
+    // no answer may ever come: the removed id is not held as closing
+    expect((manager as unknown as { closingIds: Set<string> }).closingIds.has(id)).toBe(false)
+    answer(false)
+    await pending
+    expect(confirmClose).not.toHaveBeenCalled()
+    setUniworkCloseGuard(null)
+  })
+
+  it('asks UniWork nothing about a tab dropped while its save prompt waited', async () => {
+    const confirmClose = vi.fn(() => Promise.resolve(true))
+    setUniworkCloseGuard({
+      isCloseGuarded: () => true,
+      needsClosePrompt: () => true,
+      confirmClose,
+    })
+    let answer: (ok: boolean) => void = () => {}
+    docsQueryDirty.mockImplementationOnce(() => Promise.resolve(true))
+    requestDocsClose.mockImplementationOnce(() => new Promise<boolean>((r) => (answer = r)))
+    const id = manager.openDocsTab('/tmp/report.docx')
+    const pending = manager.closeTab(id, { byShell: true })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(manager.closeDeadTab(id)).toBe(true)
+    answer(true)
+    await pending
+    expect(confirmClose).not.toHaveBeenCalled()
+    setUniworkCloseGuard(null)
+  })
+
   it('opens a docs tab, activates it, and attaches its view to the window', () => {
     const id = manager.openDocsTab()
     const tabs = manager.list()
