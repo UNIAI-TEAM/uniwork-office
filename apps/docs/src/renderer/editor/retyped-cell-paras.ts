@@ -44,10 +44,19 @@ function retypedRuns(runs: readonly Run[], text: string): Run[] {
   return out
 }
 
-/** a paragraph the edit added: the format of the one it was split from, as one run */
+/** a paragraph the edit added: the format of the one it was split from, as one run;
+ *  the bookmarks, comment ranges and revision record stay with the source alone */
 function paragraphLike(source: TableParagraph, text: string): TableParagraph {
   const face = source.runs.find((run) => run.text !== '')
-  return { ...source, runs: text === '' ? [] : [{ ...face, text }] }
+  const {
+    bookmarks: _bookmarks,
+    hiddenBookmarks: _hidden,
+    commentStarts: _starts,
+    commentEnds: _ends,
+    pPrChange: _change,
+    ...format
+  } = source
+  return { ...format, runs: text === '' ? [] : [{ ...face, text }] }
 }
 
 /**

@@ -1005,9 +1005,13 @@ function cellContentNodes(cell: TableCell): PmNode[] {
     // back into the save model (the regenerated cell XML re-emits the anchors)
     const bookmarks = 'bookmarks' in paragraph ? paragraph.bookmarks : undefined
     const hiddenBookmarks = 'hiddenBookmarks' in paragraph ? paragraph.hiddenBookmarks : undefined
+    const commentStarts = 'commentStarts' in paragraph ? paragraph.commentStarts : undefined
+    const commentEnds = 'commentEnds' in paragraph ? paragraph.commentEnds : undefined
     const bookmarkAttrs = {
       ...(bookmarks?.length ? { bookmarks } : {}),
       ...(hiddenBookmarks?.length ? { hiddenBookmarks } : {}),
+      ...(commentStarts?.length ? { commentStarts } : {}),
+      ...(commentEnds?.length ? { commentEnds } : {}),
       ...('pPrChange' in paragraph && paragraph.pPrChange
         ? { pPrChange: paragraph.pPrChange }
         : {}),
@@ -1158,6 +1162,9 @@ export function tableFormattingSignature(table: PmNode): string {
           // a style-only edit must regenerate too: without this the
           // unchanged-formatting path would freeze the paragraph's old style
           paragraph.attrs?.styleId ?? null,
+          // a comment removed from an empty line must drop its markers too
+          nodeBookmarks(paragraph, 'commentStarts') ?? null,
+          nodeBookmarks(paragraph, 'commentEnds') ?? null,
           // list toggles must force regeneration (the text patch keeps old pPr)
           paragraph.type === 'docListItem'
             ? [paragraph.attrs?.kind, paragraph.attrs?.numId, paragraph.attrs?.ilvl]
@@ -1197,6 +1204,7 @@ export function pmTableToModel(table: PmNode): TableModel {
     // the hoisted merge record is written once, on the first merged-away cell
     first: boolean
   }
+  const rangeEnds = { commentStarts: new Set<string>(), commentEnds: new Set<string>() }
   let active = new Map<number, ActiveSpan>()
   const rows: TableModel['rows'] = []
   let maximumColumns = 0
@@ -1395,6 +1403,12 @@ export function pmTableToModel(table: PmNode): TableModel {
             const bookmarks = nodeBookmarks(paragraph, 'bookmarks')
             const hiddenBookmarks = nodeBookmarks(paragraph, 'hiddenBookmarks')
             const resolution = cellParagraphResolution(paragraph)
+            // the halves of a split paragraph both carry its comment ranges: the first keeps them
+            const fresh = (end: 'commentStarts' | 'commentEnds') => {
+              const ids = nodeBookmarks(paragraph, end)?.filter((id) => !rangeEnds[end].has(id))
+              for (const id of ids ?? []) rangeEnds[end].add(id)
+              return ids?.length ? { [end]: ids } : {}
+            }
             return {
               ...nodeFormat(paragraph),
               // the cell paragraph's w:pStyle rides along (generate.ts writes it
@@ -1408,6 +1422,8 @@ export function pmTableToModel(table: PmNode): TableModel {
               // would otherwise disappear when the cell rebuilds)
               ...(bookmarks?.length ? { bookmarks } : {}),
               ...(hiddenBookmarks?.length ? { hiddenBookmarks } : {}),
+              ...fresh('commentStarts'),
+              ...fresh('commentEnds'),
               ...(paragraph.type === 'docListItem' && paragraph.attrs?.numId
                 ? {
                     list: {

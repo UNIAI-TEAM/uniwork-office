@@ -6248,6 +6248,7 @@ function applyTableStyleDisplay(
 
 const ANCHOR_HOSTS = new Set(['w:drawing', 'w:pict'])
 const MATH_HOSTS = new Set(['m:oMath'])
+const COMMENT_RANGE_MARKS = new Set(['w:commentRangeStart', 'w:commentRangeEnd'])
 const TXBX_CONTENT = new Set(['w:txbxContent'])
 const WP_INLINE = new Set(['wp:inline'])
 const WP_ANCHOR = new Set(['wp:anchor'])
@@ -6521,6 +6522,12 @@ function extractCell(
     const cellBookmarkNames = hasDeepChild(p, new Set(['w:bookmarkStart']))
       ? bookmarkNamesOf(serializeXNode(p))
       : { bookmarks: undefined, hiddenBookmarks: undefined }
+    const cellComments = hasDeepChild(p, COMMENT_RANGE_MARKS)
+      ? crossParaCommentMarkers(
+          stripTextboxes(serializeXNode(p)),
+          new Set(runs.flatMap((run) => run.commentIds ?? [])),
+        )
+      : null
     const cellPPrChange = pPrChangeInfoOf(pPr, ctx)
     richParas.push({
       ...format,
@@ -6530,6 +6537,8 @@ function extractCell(
       ...(cellBookmarkNames.hiddenBookmarks
         ? { hiddenBookmarks: cellBookmarkNames.hiddenBookmarks }
         : {}),
+      ...(cellComments?.commentStarts ? { commentStarts: cellComments.commentStarts } : {}),
+      ...(cellComments?.commentEnds ? { commentEnds: cellComments.commentEnds } : {}),
       ...(emptySz ? { emptyRunSizeHalfPoints: emptySz } : {}),
       ...(emptyFont ? { emptyRunFontFamily: emptyFont } : {}),
       ...(markSz ? { markSizeHalfPoints: markSz } : {}),

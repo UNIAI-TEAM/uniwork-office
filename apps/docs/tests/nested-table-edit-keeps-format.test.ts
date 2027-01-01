@@ -115,3 +115,23 @@ describe('text retyped in a nested table cell keeps its format', () => {
     ).toBeUndefined()
   })
 })
+
+describe('a line added by retyping a cell', () => {
+  it('does not take a second copy of the comment range or bookmark of the line it was split from', () => {
+    const cell: Pick<TableCell, 'paras' | 'richParas'> = {
+      paras: ['one'],
+      richParas: [
+        {
+          runs: [{ text: 'one' }],
+          align: 'center',
+          bookmarks: ['here'],
+          commentStarts: ['2'],
+          commentEnds: ['2'],
+        },
+      ],
+    }
+    const [first, added] = retypedCellParas(cell, ['one', 'two'])!
+    expect(first).toEqual(cell.richParas![0])
+    expect(added).toEqual({ align: 'center', runs: [{ text: 'two' }] })
+  })
+})

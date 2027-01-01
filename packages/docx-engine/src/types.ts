@@ -1572,6 +1572,10 @@ export interface TableParagraph extends ParaFormat {
   bookmarks?: string[]
   /** _-prefixed Word-internal bookmark names (_Ref/_Toc/_Hlk), re-emitted for the same reason */
   hiddenBookmarks?: string[]
+  /** comment ids whose w:commentRangeStart / End sit here with no run to ride on: a range
+   *  running into another paragraph, or around nothing (a comment on an empty line) */
+  commentStarts?: string[]
+  commentEnds?: string[]
   /** list paragraph inside the cell (w:numPr) */
   list?: { kind: 'bullet' | 'ordered'; numId: string; ilvl: number }
 }

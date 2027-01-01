@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
-import { parseDocx, saveDocx, type SaveBlock } from '../src/index'
+import { generateTableModelXml, parseDocx, saveDocx, type SaveBlock } from '../src/index'
 import { buildDocx, TINY_PNG_BASE64 } from './helpers/build-docx'
 
 const XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
@@ -388,7 +388,10 @@ const COMMENTS_RELS_XML =
   '<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/comment1.png"/>' +
   '</Relationships>'
 
-async function buildImageCommentDocx(rels = COMMENTS_RELS_XML, comment = IMAGE_COMMENT_XML): Promise<Uint8Array> {
+async function buildImageCommentDocx(
+  rels = COMMENTS_RELS_XML,
+  comment = IMAGE_COMMENT_XML,
+): Promise<Uint8Array> {
   return buildDocx({
     bodyXml: COMMENTED_P,
     extraParts: [
@@ -418,8 +421,13 @@ describe('comment pictures', () => {
   it('selects the exact comment image relationship when the IDs contain a dot', async () => {
     const rels = COMMENTS_RELS_XML.replace('Id="rId7"', 'Id="photoX1"')
       .replace('Target="media/comment1.png"', 'Target="media/other.png"')
-      .replace('</Relationships>', "<Relationship Id='photo.1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='/word/media/comment1.png'/></Relationships>")
-    const parsed = await parseDocx(await buildImageCommentDocx(rels, IMAGE_COMMENT_XML.replace('rId7', 'photo.1')))
+      .replace(
+        '</Relationships>',
+        "<Relationship Id='photo.1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='/word/media/comment1.png'/></Relationships>",
+      )
+    const parsed = await parseDocx(
+      await buildImageCommentDocx(rels, IMAGE_COMMENT_XML.replace('rId7', 'photo.1')),
+    )
     expect(parsed.comments[0]?.image?.base64).toBe(TINY_PNG_BASE64)
   })
 
@@ -529,5 +537,54 @@ describe('comment pictures', () => {
     const reparsed = await parseDocx(saved)
     expect(reparsed.comments[0]!.text).toBe('line one\nline two')
     expect(reparsed.comments[0]!.image?.widthPx).toBe(100)
+  })
+})
+
+describe('comment ranges in table cells', () => {
+  const table = async (cell: string) => {
+    const doc = await parseDocx(
+      await buildDocx({
+        bodyXml:
+          '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>' +
+          cell +
+          '</w:tc></w:tr></w:tbl><w:p/>',
+        extraParts: [
+          {
+            path: 'word/comments.xml',
+            xml: COMMENTS_XML,
+            contentType:
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml',
+          },
+        ],
+      }),
+    )
+    return doc.blocks.find((b) => b.table)!.table!
+  }
+
+  it('reads a range around nothing in a cell paragraph, and writes it back with the cell', async () => {
+    const model = await table(
+      '<w:p><w:r><w:t>text</w:t></w:r></w:p>' +
+        '<w:p><w:commentRangeStart w:id="2"/><w:commentRangeEnd w:id="2"/>' +
+        '<w:r><w:commentReference w:id="2"/></w:r></w:p>',
+    )
+    const [first, held] = model.rows[0]![0]!.richParas!
+    expect(first!.commentStarts).toBeUndefined()
+    expect(held!.commentStarts).toEqual(['2'])
+    expect(held!.commentEnds).toEqual(['2'])
+    expect(generateTableModelXml(model)).toContain(
+      '<w:commentRangeStart w:id="2"/><w:commentRangeEnd w:id="2"/>' +
+        '<w:r><w:commentReference w:id="2"/></w:r></w:p>',
+    )
+  })
+
+  it('keeps both ends of a range that runs over two cell paragraphs', async () => {
+    const model = await table(CROSS_P_A + CROSS_P_B)
+    const [opens, closes] = model.rows[0]![0]!.richParas!
+    expect(opens!.commentStarts).toEqual(['2'])
+    expect(closes!.commentEnds).toEqual(['2'])
+    const xml = generateTableModelXml(model)
+    expect(xml.match(/<w:commentRangeStart w:id="2"\/>/g)).toHaveLength(1)
+    expect(xml.match(/<w:commentRangeEnd w:id="2"\/>/g)).toHaveLength(1)
+    expect(xml.indexOf('commentRangeStart')).toBeLessThan(xml.indexOf('range opens here'))
   })
 })
