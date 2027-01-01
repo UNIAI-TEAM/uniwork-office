@@ -7077,6 +7077,9 @@ export function App({
           ? {
               askUniDocumentName: workbookFile.name,
               askUniBindingKey: `${workbookFile.path ?? workbookFile.name}|${workbookFile.uniworkBound ? 'u' : 'l'}`,
+              aiFilePath: workbookFile.needsSaveAs
+                ? null
+                : (workbookFile.csvPath ?? workbookFile.path ?? null),
             }
           : {})}
         prompt={prompt}

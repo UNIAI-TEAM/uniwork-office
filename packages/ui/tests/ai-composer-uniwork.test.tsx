@@ -2,12 +2,14 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act, createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { aiNoticeText, composerNoteFor, type ComposerNote } from '@genoffice/ai-provider'
 import { AiComposer, type AiComposerProps } from '../src/AiComposer'
 import {
   UniworkDisclosure,
+  UniworkDisclosureShort,
   ack,
   clearUniworkAcks,
   createUniworkSendGate,
@@ -240,6 +242,25 @@ describe('AiComposer — UniWork AI composer note (S7) and view-only coexistence
 })
 
 describe('AiComposer — First-use disclosure & local-file variant (S8 + G05BE-6)', () => {
+  it.each([
+    ['vi', '. '],
+    ['en', '. '],
+    ['ja', '。'],
+    ['zh', '。'],
+    ['th', ' '],
+  ] as const)('ends the %s short line before the sentence about local files', (lang, stop) => {
+    const markup = renderToStaticMarkup(
+      createElement(UniworkDisclosureShort, { orgName: 'Acme', variant: 'local', lang }),
+    )
+    const el = document.createElement('div')
+    el.innerHTML = markup
+    expect(el.textContent).toBe(
+      aiUniworkText(lang, 'aiUniworkDisclosureShort', { org: 'Acme' }) +
+        stop +
+        aiUniworkText(lang, 'aiUniworkLocalFileRestart'),
+    )
+  })
+
   const ackKey: UniworkAckKey = { account: 'user-1', org: 'org-acme', document: 'doc-42' }
 
   it('renders disclosure region with role="region", aria-label, tabIndex=-1, and does not steal focus on appear', () => {

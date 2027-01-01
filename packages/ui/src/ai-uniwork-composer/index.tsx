@@ -240,6 +240,15 @@ export interface UniworkDisclosureShortProps {
   readonly lang?: Lang | undefined
 }
 
+/** the short line has no full stop of its own: one goes before a second sentence */
+const SENTENCE_STOP: Partial<Record<Lang, string>> = {
+  ja: '。',
+  zh: '。',
+  'zh-TW': '。',
+  hi: '। ',
+  th: ' ',
+}
+
 /**
  * Permanent post-acknowledgment sub-line under the composer (`aiUniworkDisclosureShort`).
  */
@@ -254,7 +263,7 @@ export function UniworkDisclosureShort({
   return (
     <div className="ai-uniwork-disclosure-short">
       {shortText}
-      {restartText ? ` ${restartText}` : ''}
+      {restartText ? `${SENTENCE_STOP[lang] ?? '. '}${restartText}` : ''}
     </div>
   )
 }

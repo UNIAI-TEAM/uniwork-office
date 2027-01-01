@@ -275,6 +275,8 @@ interface ExcelShellProps {
   /// What names the open file for the Ask UNI binding: its path, which changes when the workbook is
   /// saved to UniWork (the name does not).
   readonly askUniBindingKey?: string
+  /// The open workbook's own file for the AI disclosure; null before a first save.
+  readonly aiFilePath?: string | null
   readonly prompt: string
   readonly preview: ChangePlan | null
   readonly selectionFormat: SelectionFormat | null
@@ -630,6 +632,7 @@ export function ExcelShell({
   openingWorkbook,
   askUniDocumentName,
   askUniBindingKey,
+  aiFilePath = null,
   statusMessage,
   cellMode = 'ready',
   emptyCsvNotice,
@@ -1260,6 +1263,7 @@ export function ExcelShell({
         {cap('ai') && (
           <AiChatPanel
             isOpen={isCopilotOpen}
+            filePath={aiFilePath}
             {...(askUniDocumentName !== undefined ? { askUniDocumentName } : {})}
             {...(askUniBindingKey !== undefined ? { askUniBindingKey } : {})}
             hideRail={!aiSidebarEnabled}
