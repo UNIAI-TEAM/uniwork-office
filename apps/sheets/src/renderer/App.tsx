@@ -206,6 +206,7 @@ import {
   composeSkills,
   createImageUrlRegistry,
   type AgentImage,
+  type AgentSkill,
 } from '@genoffice/agent-core'
 import { forThisConversation, startRun, storePasted } from './ai/conversation'
 import { createRunNotices } from './ai/run-notices'
@@ -288,6 +289,9 @@ import { rangeScreenRect } from './shape-draw'
 import { createAiDocument } from './ai/create-document'
 import { attachRunFootprint, createRunWriteLedger } from './ai/apply-footprint'
 import { createWorkbookSkill } from './ai/workbook-skill'
+import { useSheetsMind } from './ai/use-sheets-mind'
+import { previewCall } from './ai/mind-preview'
+import type { SheetsMindPanelProps } from './ai/SheetsMindPanel'
 import { findWorkbookCells, selectWorkbookRange } from './ai/workbook-search'
 import { ImportProgressCard } from './ImportProgressCard'
 import { useImportProgress } from './import-progress'
@@ -2305,40 +2309,100 @@ export function App({
   /** the question of the running turn: a restarted conversation puts it back in the composer */
   const runQuestionRef = useRef('')
 
+  const sheetsSkillRef = useRef<AgentSkill | null>(null)
+  function sheetsSkill(): AgentSkill {
+    return (sheetsSkillRef.current ??= composeSheetsSkill())
+  }
+
+  function composeSheetsSkill(): AgentSkill {
+    return composeSkills(
+      'sheets+files',
+      '',
+      [
+        createWorkbookSkill(sheetsSkillDeps()),
+        gateSkill(createFilesSkill(availableAttachments), () => cap('attachments')),
+        // the web frame offers only what the host grants (ai/skill-gate.ts): no workbook merge
+        // (C11), web search / image search / generation per grant
+        gateSkill(
+          createMergeSkill({
+            getAttachments: availableAttachments,
+            mergePaths: mergePathsWithUndo((paths) => {
+              const runtime = univerRef.current
+              if (!runtime) throw new Error(t('appMergeWorkbooksFailed'))
+              return mergeAttachedWorkbooks({ runtime, lazyWorkbookRef, setMessage }, paths)
+            }, patchLastAssistant),
+          }),
+          () => cap('mergeWorkbooks'),
+        ),
+        gateSkill(createSearchSkill(), () => cap('webSearch')),
+        createImageSkill(
+          () =>
+            cap('imageGeneration') &&
+            imageGenerationAvailable(aiSettingsRef.current, gskLoggedInRef.current),
+          () => cap('imageSearch'),
+          imageUrlsRef.current,
+        ),
+      ].map((skill) => restrictToReading(skill, () => aiViewOnlyRef.current)),
+    )
+  }
+
   const agentLoopRef = useRef<AgentLoop | null>(null)
+  // web frames whose host grants it run the document's Mind in the AI dock instead of this loop
+  const mind = useSheetsMind({
+    skill: sheetsSkill,
+    prompt,
+    setPrompt,
+    documentName: workbookFile?.name ?? '',
+    host: {
+      undoDepth: () => undoStackDepth(univerRef.current),
+      undo: async (steps) => {
+        const api = univerRef.current?.univerAPI
+        if (!api) throw new Error('the workbook is closed')
+        for (let step = 0; step < steps; step += 1) await api.undo()
+      },
+      preview: (call) =>
+        previewCall(
+          call,
+          {
+            ...sheetsSkillDeps(),
+            proposeOperations: (operations, summary) =>
+              proposeOperationsImpl(
+                {
+                  ...planContext(),
+                  setPreview: () => {},
+                  lazyPreviewRef: { current: null },
+                  autoApplySafePlan: async () => ({ ok: false, reason: 'preview' }),
+                },
+                operations,
+                summary,
+              ),
+          },
+          t,
+        ),
+      revision: () => `${editRevisionRef.current}:${undoStackDepth(univerRef.current)}`,
+      ready: async () => {
+        while (openingWorkbookRef.current) await new Promise((done) => setTimeout(done, 200))
+      },
+      runStarted: () => {
+        setAiRunScope(aiScopeDismissed ? null : aiScope)
+        aiApplyPromisesRef.current = []
+        runWriteLedgerRef.current.reset()
+        mind.wrote(null)
+        setAiBusy(true)
+      },
+      runEnded: () => {
+        settleClarify({ answers: '', cancelled: true })
+        setAiRunScope(undefined)
+        void autoSaveCompletedAiRun().finally(() => setAiBusy(false))
+      },
+      wrote: (write) => mind.wrote(runWriteLedgerRef.current.record(write)),
+    },
+  })
   if (!agentLoopRef.current) {
     agentLoopRef.current = new AgentLoop({
       transport: createElectronTransport(() => aiSettingsRef.current!),
       systemSuffix: aiLangDirective,
-      skill: composeSkills(
-        'sheets+files',
-        '',
-        [
-          createWorkbookSkill(sheetsSkillDeps()),
-          gateSkill(createFilesSkill(availableAttachments), () => cap('attachments')),
-          // the web frame offers only what the host grants (ai/skill-gate.ts): no workbook merge
-          // (C11), web search / image search / generation per grant
-          gateSkill(
-            createMergeSkill({
-              getAttachments: availableAttachments,
-              mergePaths: mergePathsWithUndo((paths) => {
-                const runtime = univerRef.current
-                if (!runtime) throw new Error(t('appMergeWorkbooksFailed'))
-                return mergeAttachedWorkbooks({ runtime, lazyWorkbookRef, setMessage }, paths)
-              }, patchLastAssistant),
-            }),
-            () => cap('mergeWorkbooks'),
-          ),
-          gateSkill(createSearchSkill(), () => cap('webSearch')),
-          createImageSkill(
-            () =>
-              cap('imageGeneration') &&
-              imageGenerationAvailable(aiSettingsRef.current, gskLoggedInRef.current),
-            () => cap('imageSearch'),
-            imageUrlsRef.current,
-          ),
-        ].map((skill) => restrictToReading(skill, () => aiViewOnlyRef.current)),
-      ),
+      skill: sheetsSkill(),
       events: {
         onText: (text) => {
           // Status bar (and the ribbon-row status span) show a short state only;
@@ -5433,6 +5497,12 @@ export function App({
     boxFiles?: readonly AttachmentMeta[],
   ): boolean {
     const instruction = (overrideInstruction ?? prompt).trim()
+    // the document's Mind holds its own queue and box: it takes every question there is
+    if (mind.panel !== undefined) {
+      if (!instruction || !mind.ask(instruction)) return false
+      if (overrideInstruction === undefined) setPrompt('')
+      return true
+    }
     if (!instruction || aiBusy) return false
     // nothing can run before the AI settings are read (the regex planner would answer a question
     // meant for the model), nor while the loop is busy or a run is still starting: the caller keeps
@@ -7608,6 +7678,16 @@ export function App({
     ) : null
 
   const aiScopeChip = resolveScopeChip(aiRunScope, aiScope, aiScopeDismissed)
+  const aiClarifyCard: SheetsMindPanelProps['clarify'] = aiClarify
+    ? {
+        questions: aiClarify,
+        onSubmit: (answers, qa) => {
+          setChat((previous) => withReceipt(previous, qa))
+          settleClarify({ answers })
+        },
+        onSkip: () => settleClarify({ answers: '', cancelled: true }),
+      }
+    : null
 
   return (
     <>
@@ -7737,6 +7817,19 @@ export function App({
         onRemoveAttachment={handleRemoveAttachment}
         onPromptChange={setPrompt}
         onSend={handleSend}
+        mind={
+          mind.panel && {
+            ...mind.panel,
+            scopeRange: aiScopeChip.range,
+            scopeColumns: aiScopeChip.columns ?? null,
+            scopeLocked: aiScopeChip.locked,
+            onScopeDismiss: () => {
+              setAiScopeDismissed(true)
+              setAiSelectionAskAnchor(null)
+            },
+            clarify: aiClarifyCard,
+          }
+        }
         onStop={handleStopAgent}
         onNewChat={handleNewChat}
         onUndo={handleUndo}
@@ -7774,18 +7867,7 @@ export function App({
         onAutoSaveChange={setAutoSave}
         autoSaveHidden={autoSaveLocked}
         aiViewOnly={aiViewOnly}
-        aiClarify={
-          aiClarify
-            ? {
-                questions: aiClarify,
-                onSubmit: (answers, qa) => {
-                  setChat((previous) => withReceipt(previous, qa))
-                  settleClarify({ answers })
-                },
-                onSkip: () => settleClarify({ answers: '', cancelled: true }),
-              }
-            : null
-        }
+        aiClarify={aiClarifyCard}
         selectedChart={selectedChart}
         selectedShape={selectedShape}
         selectedVisualKind={

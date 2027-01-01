@@ -116,6 +116,8 @@ type Refusal = keyof typeof REFUSALS
  */
 interface Card {
   refusal: Refusal | undefined
+  /** the editor's own reason, where it could not show what a call would do */
+  why?: string | undefined
   /** the file the card stands for: as the person saw it, then as its own edits left it */
   revision: string
 }
@@ -155,7 +157,8 @@ export async function runCalls<TSnapshot>(
         if (!waits) card.refusal = 'gone'
       }
       if (card.refusal) {
-        add(call, REFUSALS[card.refusal], true)
+        const why = card.why ? ` ${card.why}` : ''
+        add(call, REFUSALS[card.refusal] + why, true)
         continue
       }
     }
@@ -211,6 +214,8 @@ function heldCalls<TSnapshot>(
 async function look<TSnapshot>(
   run: MindToolRun<TSnapshot>,
   calls: AgentToolCall[],
+  /** hears why a preview was refused, in the editor's words */
+  why?: (reason: string) => void,
 ): Promise<{ changes: Array<[id: string, lines: MindChange[]]>; revision: string } | null> {
   const changes: Array<[string, MindChange[]]> = []
   try {
@@ -224,6 +229,7 @@ async function look<TSnapshot>(
     return { changes, revision }
   } catch (err) {
     console.warn('[mind-tools] preview failed', err)
+    if (err instanceof Error) why?.(err.message)
     return null
   }
 }
@@ -233,12 +239,13 @@ async function askChanges<TSnapshot>(
   run: MindToolRun<TSnapshot>,
   calls: AgentToolCall[],
 ): Promise<Card | null> {
-  const fell = (refusal: Refusal): Card => ({ refusal, revision: '' })
-  const shown = await look(run, calls)
+  const fell = (refusal: Refusal, why?: string): Card => ({ refusal, why, revision: '' })
+  let reason: string | undefined
+  const shown = await look(run, calls, (said) => (reason = said))
   // a stop may have come while the editor looked
   if (run.signal.aborted) return null
   // what cannot be shown cannot be agreed to
-  if (!shown) return fell('unshown')
+  if (!shown) return fell('unshown', reason)
   const yes = await press(run, {
     kind: 'changes',
     changes: shown.changes.flatMap(([, lines]) => lines),

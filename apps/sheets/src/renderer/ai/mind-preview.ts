@@ -1,0 +1,77 @@
+/**
+ * What a call of the sheet's tools would change, for the card the person agrees to: the tool runs
+ * as it always does, up to the plan it would apply, and nothing is applied.
+ */
+import type { AgentToolCall, MindChange } from '@genoffice/agent-core'
+import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
+
+import type { TFunc } from '../i18n/locale'
+import { executeWorkbookTool, type SheetsSkillDeps } from './tools'
+
+/** the cells a card lists before it only counts the rest */
+const MAX_CELLS = 50
+
+function cellText(cell: {
+  readonly value: unknown
+  readonly formula?: string | undefined
+}): string {
+  if (cell.formula) return cell.formula
+  return cell.value === null ? '' : String(cell.value)
+}
+
+export function planChanges(
+  plan: ChangePlan,
+  sheetName: (sheetId: string) => string,
+  t: TFunc,
+): MindChange[] {
+  const lines: MindChange[] = [
+    ...plan.structuralChanges.map((c) => ({ where: t('aiChangeStructure'), after: c.label })),
+    ...plan.formatChanges.map((c) => ({ where: t('aiChangeFormat'), after: c.label })),
+  ]
+  // an address alone would not say which sheet once the batch writes more than one
+  const many = new Set(plan.cellChanges.map((c) => c.sheetId)).size > 1
+  for (const change of plan.cellChanges.slice(0, MAX_CELLS)) {
+    const before = cellText(change.before)
+    lines.push({
+      where: many ? `${sheetName(change.sheetId)}!${change.address}` : change.address,
+      // an empty cell has nothing to strike through
+      ...(before ? { before } : {}),
+      after: cellText(change.after) || t('aiCellEmpty'),
+    })
+  }
+  const rest = plan.cellChanges.length - MAX_CELLS
+  if (rest > 0) lines.push({ where: '…', after: t('aiMoreCells', { count: rest }) })
+  for (const rename of plan.sheetRenames) {
+    lines.push({ where: t('aiChangeSheet'), before: rename.before, after: rename.after })
+  }
+  for (const warning of plan.warnings) lines.push({ where: '⚠', after: warning })
+  return lines
+}
+
+/**
+ * `deps` are the tools' own, but for `proposeOperations`, which only plans. A call that cannot be
+ * planned throws with the tool's own reason; one this cannot show answers no lines.
+ */
+export async function previewCall(
+  call: AgentToolCall,
+  deps: SheetsSkillDeps,
+  t: TFunc,
+): Promise<MindChange[]> {
+  if (call.name !== 'propose_operations') return []
+  let planned: ChangePlan | undefined
+  const execution = await executeWorkbookTool(call, {
+    ...deps,
+    proposeOperations: (operations, summary) => {
+      const outcome = deps.proposeOperations(operations, summary)
+      if (outcome.ok) planned = outcome.plan
+      return outcome
+    },
+  })
+  if (!planned) throw new Error(execution.output)
+  const names = new Map(deps.getActiveSheetInfo().sheets.map((s) => [s.id, s.name]))
+  const lines = planChanges(planned, (id) => names.get(id) ?? id, t)
+  // a batch of range writes lists no single cell: its own summary says what it does
+  if (lines.length > 0) return lines
+  const summary = call.input.summary
+  return [{ where: t('aiChangeStructure'), after: String(summary) }]
+}
