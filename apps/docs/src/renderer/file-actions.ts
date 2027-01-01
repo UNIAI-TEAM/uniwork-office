@@ -73,7 +73,13 @@ import { parseDocxOffThread } from './parse-off-thread'
 import { PHASED_APPEND } from './editor/streaming-tail-guard'
 import { PERM_REGIONS_LOAD } from './editor/perm-regions'
 import { SAME_DOCUMENT_RELOAD } from './editor/table-border-painter'
-import { docTextLength, docWeight, openTierFor, refusalMeasureFor } from './large-document'
+import {
+  docParagraphCount,
+  docTextLength,
+  docWeight,
+  openTierFor,
+  refusalMeasureFor,
+} from './large-document'
 import { documentToMarkdown } from './export-markdown'
 import { collectPdfInternalLinks } from './pdf-internal-links'
 import type { PdfInternalLink } from '../shared/ipc'
@@ -649,7 +655,7 @@ export async function loadFile(
         key: 'appDocTooLargeBlocks',
         params: {
           name: result.name,
-          blocks: parsed.blocks.length,
+          blocks: docParagraphCount(parsed.blocks),
           chars,
         },
       }
@@ -793,9 +799,9 @@ export async function loadFile(
     const missing = checkMissingFonts(collectDocTextFonts(parsed))
     // one status line per open: the Read Mode explanation outranks the rest
     if (tier === 'readOnly') {
-      ctx.setStatus(t('appDocLargeReadOnly', { blocks: parsed.blocks.length }))
+      ctx.setStatus(t('appDocLargeReadOnly', { blocks: docParagraphCount(parsed.blocks) }))
     } else if (tier === 'lite') {
-      ctx.setStatus(t('appDocLargeSpellOff', { blocks: parsed.blocks.length }))
+      ctx.setStatus(t('appDocLargeSpellOff', { blocks: docParagraphCount(parsed.blocks) }))
     } else if (missing.length > 0) {
       const names = missing
         .slice(0, 3)
