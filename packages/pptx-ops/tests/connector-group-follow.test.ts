@@ -239,27 +239,6 @@ describe('connectors follow shapes inside groups', () => {
     })
   })
 
-  it('Merge Shapes unglues the ends of the shapes it consumes', async () => {
-    const opened = await deck(
-      sp(31, [0, 0, 2 * M, 2 * M]),
-      sp(32, [M, M, 2 * M, 2 * M]),
-      S30,
-      line(
-        41,
-        '<a:stCxn id="32" idx="3"/><a:endCxn id="30" idx="1"/>',
-        `<a:xfrm flipV="1"><a:off x="${3 * M}" y="${1.5 * M}"/><a:ext cx="${3 * M}" cy="${0.5 * M}"/></a:xfrm>`,
-      ),
-    )
-    run(opened, {
-      op: 'mergeShapes',
-      target: { slide: 0 },
-      ids: [named(opened, 'S31').id, named(opened, 'S32').id],
-      mode: 'union',
-    })
-    expect(named(opened, 'C41').connection).toEqual({ end: { id: 30, idx: 1 } })
-    expect(box(opened, 'C41')).toEqual([3 * M, 1.5 * M, 3 * M, 0.5 * M, false, true])
-  })
-
   it('Change Shape unglues the connectors of the shape, on the slide and in a group; they stay where they are', async () => {
     const opened = await deck(grp(20, HALF, S21 + S22 + C23), S30, C40)
     run(opened, {

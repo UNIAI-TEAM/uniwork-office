@@ -38,6 +38,22 @@ const DATA = { categories: ['A', 'B', 'C'], series: [{ name: 'East', values: [3,
 const BLOCK = /<mc:AlternateContent\b[\s\S]*?<\/mc:AlternateContent>/
 const PNG = solidPng(4, 4, [200, 0, 0])
 
+/** Smallest valid GLB 2.0 container: the fork refuses malformed bytes. */
+function minimalGlb(): Uint8Array {
+  const json = new TextEncoder().encode('{"asset":{"version":"2.0"}}')
+  const padded = new Uint8Array(Math.ceil(json.length / 4) * 4).fill(0x20)
+  padded.set(json)
+  const out = new Uint8Array(20 + padded.length)
+  const view = new DataView(out.buffer)
+  view.setUint32(0, 0x46546c67, true)
+  view.setUint32(4, 2, true)
+  view.setUint32(8, out.length, true)
+  view.setUint32(12, padded.length, true)
+  view.setUint32(16, 0x4e4f534a, true)
+  out.set(padded, 20)
+  return out
+}
+
 type Kind = 'ink' | 'funnel' | 'model'
 const memberType = (kind: Kind) => (kind === 'funnel' ? 'chart' : 'picture')
 
@@ -53,7 +69,7 @@ async function deck(kind: Kind): Promise<OpenedPptx> {
     })
   } else if (kind === 'model') {
     addModel3d(opened, 0, {
-      bytes: new Uint8Array([1, 2, 3]),
+      bytes: minimalGlb(),
       ext: 'glb',
       offset: { x: 2 * M, y: M, cx: 4 * M, cy: 3 * M },
     })

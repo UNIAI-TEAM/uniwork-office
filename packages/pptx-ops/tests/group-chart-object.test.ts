@@ -26,6 +26,22 @@ const DATA = { categories: ['A', 'B'], series: [{ name: 'East', values: [1, 2] }
 const nodes = (opened: OpenedPptx) =>
   buildRenderSlide(opened.deck.slides[0]!, opened.deck.size, { fitWidthPx: 960 }).nodes
 
+/** Smallest valid GLB 2.0 container: the fork refuses malformed bytes. */
+function minimalGlb(): Uint8Array {
+  const json = new TextEncoder().encode('{"asset":{"version":"2.0"}}')
+  const padded = new Uint8Array(Math.ceil(json.length / 4) * 4).fill(0x20)
+  padded.set(json)
+  const out = new Uint8Array(20 + padded.length)
+  const view = new DataView(out.buffer)
+  view.setUint32(0, 0x46546c67, true)
+  view.setUint32(4, 2, true)
+  view.setUint32(8, out.length, true)
+  view.setUint32(12, padded.length, true)
+  view.setUint32(16, 0x4e4f534a, true)
+  out.set(padded, 20)
+  return out
+}
+
 describe('groupElements with a chart', () => {
   it('groups a chart with a shape; the member is drawn as a chart', async () => {
     const opened = await openPptx(await createBlankPptx())
@@ -90,7 +106,7 @@ describe('groupElements with a chart', () => {
     const opened = await openPptx(await createBlankPptx())
     addElement(opened.deck.slides[0]!, { kind: 'rect', offset: { x: 0, y: 0, cx: M, cy: M } })
     addModel3d(opened, 0, {
-      bytes: new Uint8Array([1, 2, 3]),
+      bytes: minimalGlb(),
       ext: 'glb',
       offset: { x: 2 * M, y: 0, cx: M, cy: M },
     })
