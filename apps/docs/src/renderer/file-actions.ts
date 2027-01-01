@@ -410,28 +410,6 @@ export function hasUnanchoredComments(comments: CommentInfo[], blocks: Block[]):
   )
 }
 
-function inferPmEpoch(doc: PmNode): number | null {
-  for (const node of doc.content ?? []) {
-    const ep = node.attrs?.docxEpoch
-    if (typeof ep === 'number') return ep
-  }
-  return null
-}
-
-/** Where each block went in a save that rewrites the document, when the saved file reads
- *  block for block as the document it was saved from; nothing otherwise. */
-function rewriteCarry(
-  live: ProseMirrorNode,
-  saved: ProseMirrorNode,
-  fromEpoch: number | null,
-): AnchorCarry | undefined {
-  if (live.childCount !== saved.childCount) return undefined
-  for (let i = 0; i < live.childCount; i++) {
-    if (live.child(i).type !== saved.child(i).type) return undefined
-  }
-  return { fromEpoch, indexMap: buildRebaseIndexMap(live, saved, fromEpoch) }
-}
-
 /**
  * Does the Comments pane start open for a document just opened? Only for comments that would
  * otherwise be invisible, and never on a narrow viewport: there the pane overlays the page (a phone
@@ -1415,15 +1393,6 @@ async function printedFirstPageJpeg(ctx: FileActionContext): Promise<ArrayBuffer
   }
 }
 
-/**
- * Hands over what is being typed in place. Table cells and text boxes write it into the PM
- * doc, but an open header or footer writes it into React state: the context has that only
- * after a render, and the save reads the context at once.
- */
-function commitOpenEdits(): void {
-  flushSync(() => window.dispatchEvent(new Event('ai-docs-commit-tables')))
-}
-
 /** Save a template copy without adopting its path or clearing the document's dirty/password state. */
 export async function saveAsTemplate(ctx: FileActionContext): Promise<void> {
   if (!ctx.doc || !ctx.editor || !cap('saveAs') || !window.desktop.saveTemplate) return
@@ -1494,21 +1463,6 @@ export function noteDocumentRenamed(oldPath: string, newPath: string): void {
 
 /** bumps on every document replacement: a save that awaited across it belongs to the old document */
 let docGeneration = 0
-
-/**
- * Whether anything outside the text changed between two contexts: a header, the margins, the
- * answer to a comment... Such edits live in the app's state, which every context hands on.
- */
-function editedBetween(before: FileActionContext, after: FileActionContext): boolean {
-  return Object.entries(before).some(
-    ([key, value]) =>
-      // the file name and the number of pages change by themselves
-      key !== 'doc' &&
-      key !== 'pageCount' &&
-      typeof value !== 'function' &&
-      value !== after[key as keyof FileActionContext],
-  )
-}
 
 export function noteDocumentSwapped(): void {
   landed = null
@@ -1934,7 +1888,9 @@ async function saveOnce(
       editor.state.doc !== docSnapshot ||
       passwordIntentPending ||
       ctx.fontSettingsVersionRef?.current !== fontSettingsVersion ||
-      SAVED_BESIDE_BODY.some((key) => live[key] !== written[key])
+      SAVED_BESIDE_BODY.some((key) => live[key] !== written[key]) ||
+      // a header or footer opened during the save hands its text over only after a pause
+      hfEditorOpen()
     ) {
       // the window shows another document by now, which keeps its own path and state
       if (docGeneration !== generation) return true
