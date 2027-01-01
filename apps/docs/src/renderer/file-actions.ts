@@ -345,24 +345,16 @@ function reportFileFailure(
   if (toast) showToast(message, 'error')
 }
 
-let refusedSave = false
-
-/** Whether the last save to fail since the last call was refused by the file or its folder. */
-export function takeRefusedSave(): boolean {
-  const refused = refusedSave
-  refusedSave = false
-  return refused
-}
-
 /** A refused write says what to do next; any other failure keeps its code. */
 function reportSaveFailure(
   ctx: Pick<FileActionContext, 'setStatus'>,
   error: unknown,
   toast: boolean,
+  request: SaveRequest | undefined,
 ): void {
-  // the last failure decides: one that was not a refusal clears an earlier one
-  refusedSave = isWriteRefused(error)
-  if (!refusedSave) {
+  const refused = isWriteRefused(error)
+  if (request) request.refused = refused
+  if (!refused) {
     reportFileFailure(ctx, 'appSaveFailed', error, toast)
     return
   }
@@ -1542,6 +1534,7 @@ export function save(
   newDocName?: string,
   explicitTarget?: ExplicitSaveTarget,
   inPlace = false,
+  request: SaveRequest = {},
 ): Promise<boolean> {
   if (refusesConvertedAutoSave(ctx.doc, auto, inPlace, explicitTarget))
     return Promise.resolve(false)
@@ -1552,12 +1545,11 @@ export function save(
   // saveOnce resolves a snapshot with a stale path via currentPath, so
   // the retry can no longer create a duplicate file.
   const generation = docGeneration
-  const exportRequest: SaveAsExportRequest = {}
   return runSerializedSave(
     async () => {
       const settled = ctx.settleFontSettings ? await ctx.settleFontSettings() : ctx
       if (docGeneration !== generation) return false
-      return saveOnce(settled, saveAs, auto, newDocName, explicitTarget, inPlace, exportRequest)
+      return saveOnce(settled, saveAs, auto, newDocName, explicitTarget, inPlace, request)
     },
     () =>
       docGeneration === generation &&
@@ -1570,7 +1562,7 @@ export function save(
         dirty: isDocDirty(ctx),
       }),
   ).then(async (saved) => {
-    const { target } = exportRequest
+    const { target } = request
     if (!target || docGeneration !== generation) return saved
     // The dialog's blur queued an autosave: let it land first, its reload must not
     // run under the export. The export itself stays outside the queue, a PDF one
@@ -1587,9 +1579,12 @@ export function save(
   })
 }
 
-/** filled by a Save As pass whose dialog picked an export format instead of .docx */
-interface SaveAsExportRequest {
+/** what one save call learns from its own pass, beyond yes or no */
+export interface SaveRequest {
+  /** a Save As whose dialog picked an export format instead of .docx */
   target?: { format: SaveAsExportFormat; path: string }
+  /** the file or its folder refused the write */
+  refused?: boolean
 }
 
 /** an MCP-driven explicit output target: write to this absolute path, no dialog */
@@ -1702,7 +1697,7 @@ async function saveOnce(
   newDocName?: string,
   explicitTarget?: ExplicitSaveTarget,
   inPlace = false,
-  exportRequest?: SaveAsExportRequest,
+  request?: SaveRequest,
 ): Promise<boolean> {
   const { doc, editor } = ctx
   if (!doc || !editor) return false
@@ -1766,7 +1761,7 @@ async function saveOnce(
       )
       if (docGeneration !== generation) return false
       if (!result.ok) {
-        reportSaveFailure(ctx, result.error ?? '', true)
+        reportSaveFailure(ctx, result.error ?? '', true, request)
         explicitTarget.onError?.(result.error ?? '')
         return false
       }
@@ -1805,10 +1800,10 @@ async function saveOnce(
       if (docGeneration !== generation) return false
       if (!result.ok) {
         const exportAs = (result as Awaited<ReturnType<typeof window.desktop.saveDocxAs>>).exportAs
-        if (exportAs && result.path && exportRequest) {
-          exportRequest.target = { format: exportAs, path: result.path }
+        if (exportAs && result.path && request) {
+          request.target = { format: exportAs, path: result.path }
         } else if (result.error) {
-          reportSaveFailure(ctx, result.error, !auto)
+          reportSaveFailure(ctx, result.error, !auto, request)
         } else dropProgress()
         return false
       }
@@ -1824,7 +1819,7 @@ async function saveOnce(
         // uniwork-*: a UniWork document refused an autosave / a view-only write;
         // cancelled: the host declined the save to run its own dialog (web frame).
         if (!result.reason) {
-          reportSaveFailure(ctx, result.error ?? '', !auto)
+          reportSaveFailure(ctx, result.error ?? '', !auto, request)
         } else dropProgress()
         return false
       }
@@ -2054,7 +2049,7 @@ async function saveOnce(
     return true
   } catch (err) {
     if (docGeneration !== generation) return false
-    reportSaveFailure(ctx, err, !auto)
+    reportSaveFailure(ctx, err, !auto, request)
     return false
   } finally {
     ctx.saveInFlightRef.current = false

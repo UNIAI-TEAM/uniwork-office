@@ -7,6 +7,7 @@ import type { Editor } from '@tiptap/core'
 import { SAVE_REFUSED_LABELS } from '@genoffice/ui'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { App } from '../src/renderer/App'
+import { AI_SAVE_OFFER_EVENT } from '../src/renderer/ai/save-offer'
 import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
 
 const DOCX = 'data:application/octet-stream;base64,'
@@ -15,7 +16,8 @@ const until = async (done: () => unknown): Promise<void> => {
   expect(done()).toBeTruthy()
 }
 
-it('goes on to Save As only when the write is refused', async () => {
+/** the real App over a fake desktop; `ready` says when its document is up */
+async function mountApp(calls: Record<string, unknown>, ready: (editor: Editor) => boolean) {
   setModuleLang('en')
   Element.prototype.scrollTo ??= () => {}
   Element.prototype.scrollIntoView ??= () => {}
@@ -40,6 +42,34 @@ it('goes on to Save As only when the write is refused', async () => {
     },
   })
 
+  window.desktop = new Proxy(calls, {
+    get: (known, name: string) =>
+      known[name] ?? (name.startsWith('on') ? () => () => {} : async () => null),
+  }) as unknown as typeof window.desktop
+
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const surface = () => document.querySelector('.ProseMirror') as { editor?: Editor } | null
+  const opened = () => !!surface()?.editor && ready(surface()!.editor!)
+  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  environment.IS_REACT_ACT_ENVIRONMENT = true
+  await act(async () =>
+    root.render(createElement(LocaleProvider, { initial: 'en', children: createElement(App) })),
+  )
+  for (let i = 0; i < 200 && !opened(); i++)
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+  environment.IS_REACT_ACT_ENVIRONMENT = false
+  expect(opened()).toBe(true)
+  return {
+    editor: surface()!.editor!,
+    close: () => {
+      root.unmount()
+      host.remove()
+    },
+  }
+}
+
+it('goes on to Save As only when the write is refused', async () => {
   const file = await buildDocx({ bodyXml: '<w:p><w:r><w:t>Terms</w:t></w:r></w:p>' })
   let menu!: (command: string) => void
   let failure = "Error: EBUSY: resource busy or locked, open '/in/A.docx'"
@@ -72,26 +102,9 @@ it('goes on to Save As only when the write is refused', async () => {
       return { ok: false }
     },
   }
-  window.desktop = new Proxy(calls, {
-    get: (known, name: string) =>
-      known[name] ?? (name.startsWith('on') ? () => () => {} : async () => null),
-  }) as unknown as typeof window.desktop
-
-  const host = document.body.appendChild(document.createElement('div'))
-  const root = createRoot(host)
-  const surface = () => document.querySelector('.ProseMirror') as { editor?: Editor } | null
-  const opened = () => surface()?.editor?.state.doc.textContent.includes('Terms')
-  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-  environment.IS_REACT_ACT_ENVIRONMENT = true
-  await act(async () =>
-    root.render(createElement(LocaleProvider, { initial: 'en', children: createElement(App) })),
-  )
-  for (let i = 0; i < 200 && !opened(); i++)
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
-  environment.IS_REACT_ACT_ENVIRONMENT = false
+  const app = await mountApp(calls, (editor) => editor.state.doc.textContent.includes('Terms'))
   try {
-    expect(opened()).toBe(true)
-    surface()!.editor!.commands.insertContentAt(0, {
+    app.editor.commands.insertContentAt(0, {
       type: 'docParagraph',
       content: [{ type: 'text', text: 'Added' }],
     })
@@ -106,7 +119,39 @@ it('goes on to Save As only when the write is refused', async () => {
     expect(saves).toBe(2)
     expect(said()).toContain(SAVE_REFUSED_LABELS.en)
   } finally {
-    root.unmount()
-    host.remove()
+    app.close()
+  }
+}, 60_000)
+
+it("opens Save As when the AI's offer to save a new document is refused", async () => {
+  const names: string[] = []
+  const app = await mountApp(
+    {
+      consumeNewBlankDoc: async () => true,
+      getAiSettings: async () => ({ provider: 'uniwork', providers: {} }),
+      getRecentFiles: async () => [],
+      docPasswordIntentRevision: async () => 0,
+      spellLanguages: async () => ['en'],
+      listDocsTabs: async () => [],
+      provideDocBytes: () => () => {},
+      saveDocxNew: async () => ({
+        ok: false,
+        error: "Error: EACCES: permission denied, open '/out/Plan.docx'",
+      }),
+      saveDocxAs: async (name: string) => {
+        names.push(name)
+        return { ok: false }
+      },
+    },
+    () => true,
+  )
+  try {
+    app.editor.commands.insertContent('Plan')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    window.dispatchEvent(new CustomEvent(AI_SAVE_OFFER_EVENT, { detail: { name: 'Plan' } }))
+    await until(() => names.length === 1)
+    expect(names[0]).toContain('Plan')
+  } finally {
+    app.close()
   }
 }, 60_000)

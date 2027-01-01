@@ -662,7 +662,7 @@ import {
   type PendingNumbering,
 } from './doc-state'
 import {
-  takeRefusedSave,
+  type SaveRequest,
   applyAiDocContent as applyAiDocContentImpl,
   buildDocBytes as buildDocBytesImpl,
   autoSavesDocument,
@@ -3193,7 +3193,13 @@ export function App() {
    * write the temp copy, no Save As.
    */
   const save = useCallback(
-    (saveAs: boolean, auto = false, newDocName?: string, inPlace = false) => {
+    (
+      saveAs: boolean,
+      auto = false,
+      newDocName?: string,
+      inPlace = false,
+      request?: SaveRequest,
+    ) => {
       if (!(saveAs ? cap('saveAs') : cap('save'))) return Promise.resolve(false)
       // UniWork seam: no autosave onto a UniWork document, no in-place Save of a view-only one
       const filePath = fileCtxRef.current.doc?.filePath
@@ -3202,7 +3208,7 @@ export function App() {
         uniworkExplainReadOnlySave(window.desktop as UniworkLockSeam, state, saveAs, auto, filePath)
         return Promise.resolve(false)
       }
-      return saveImpl(fileCtxRef.current, saveAs, auto, newDocName, undefined, inPlace)
+      return saveImpl(fileCtxRef.current, saveAs, auto, newDocName, undefined, inPlace, request)
     },
     [],
   )
@@ -3211,12 +3217,15 @@ export function App() {
    * A Save the user asked for: a write the file or its folder refuses goes on
    * to Save As. Autosave, close and tool saves stay on `save` and only report.
    */
-  const saveByUser = useCallback(async (): Promise<boolean> => {
-    takeRefusedSave()
-    const saved = await save(false)
-    if (saved || !takeRefusedSave()) return saved
-    return save(true)
-  }, [save])
+  const saveByUser = useCallback(
+    async (newDocName?: string): Promise<boolean> => {
+      const request: SaveRequest = {}
+      const saved = await save(false, false, newDocName, false, request)
+      if (saved || !request.refused) return saved
+      return save(true, false, newDocName)
+    },
+    [save],
+  )
 
   const saveCurrentFile = useCallback(() => {
     if (!fileCtxRef.current.doc && openingSave.current) openingSave.current.requested = true
@@ -7421,7 +7430,7 @@ export function App() {
     const onSaveOffer = (e: Event) => {
       const name = (e as CustomEvent<AiSaveOfferDetail>).detail?.name
       if (fileCtxRef.current.doc?.filePath) return
-      void save(false, false, name || undefined)
+      void saveByUser(name || undefined)
     }
     window.addEventListener(AI_RUN_DONE_EVENT, onRunDone)
     window.addEventListener(AI_SAVE_OFFER_EVENT, onSaveOffer)
@@ -7429,7 +7438,7 @@ export function App() {
       window.removeEventListener(AI_RUN_DONE_EVENT, onRunDone)
       window.removeEventListener(AI_SAVE_OFFER_EVENT, onSaveOffer)
     }
-  }, [save])
+  }, [saveByUser])
 
   // ProseMirror handles keydown before window bubbling. On non-Latin layouts
   // the same physical key may otherwise reach an editor command before Save.
