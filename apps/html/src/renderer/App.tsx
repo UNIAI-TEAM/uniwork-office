@@ -808,7 +808,11 @@ export default function App() {
       if (opts.toPreview !== false) previewRef.current?.post({ type: 'gx:select', sid })
       if (sid !== null && opts.reveal) {
         const e = getMap().bySid.get(sid)
-        if (e) editorRef.current?.revealRange(e.range[0], e.range[1], false)
+        // a huge element (an inlined picture) selects its opening tag, not the whole of it
+        if (e) {
+          const huge = e.range[1] - e.range[0] > 8192
+          editorRef.current?.revealRange(e.range[0], huge ? e.startTag[1] : e.range[1], false)
+        }
       }
     },
     [getMap, flushPending],
@@ -1084,7 +1088,8 @@ export default function App() {
         )
       }
       if (viewRef.current === 'source' && textRef.current.length >= LARGE_HTML_CHARS) {
-        if (selectedSidRef.current !== null) selectSid(null, { toPreview: false })
+        // the frame must drop its handles too, or a later resize there would be lost
+        if (selectedSidRef.current !== null) selectSid(null)
         return
       }
       // [pos, pos+1): a cursor sitting on a boundary belongs to the element that starts there
@@ -1396,10 +1401,11 @@ export default function App() {
 
   const startPresent = useCallback(
     (kind: PresentKind) => {
+      // the new tab and a presentation read html-preview:// as it stands: land pending pokes and
+      // the push that is debounced, or held back while only the source shows
+      flushPending()
+      pushPreview(textRef.current)
       if (kind === 'newTab') {
-        // the new tab reads html-preview:// as it stands: land pending pokes and the debounced push first
-        flushPending()
-        pushPreview(textRef.current)
         void window.htmlApi.presentInNewTab(path?.split(/[\\/]/).pop() ?? '')
         return
       }

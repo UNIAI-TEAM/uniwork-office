@@ -136,9 +136,9 @@ export function collectWithheld(source: string, map: ParseMap): WithheldSpan[] {
     if (e.tag === 'script') scriptInner.push([e.inner[0], e.inner[1]])
     const start = e.startTag[0]
     const end = e.startTag[1]
-    const firstRed = source.indexOf(MARK_ATTR, start)
-    if (firstRed < 0 || firstRed >= end) continue
+    // search the tag alone: an indexOf on the source would run on to the next mark for every element
     const startTag = source.slice(start, end)
+    if (!startTag.includes(MARK_ATTR)) continue
 
     // data-gx-redact="label" → this element's content
     const own = attrValueRange(startTag, start, MARK_ATTR)

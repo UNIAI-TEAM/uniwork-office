@@ -336,12 +336,7 @@ export const SourceEditor = memo(
           if (!view) return
           const len = view.state.doc.length
           const a = Math.max(0, Math.min(from, len))
-          let b = Math.max(a, Math.min(to, len))
-          // a preview click on a huge element selects its opening tag, not the whole of it
-          if (!focus && b - a > 8192) {
-            const gt = view.state.sliceDoc(a, Math.min(len, a + 512)).indexOf('>')
-            b = gt >= 0 ? a + gt + 1 : a + Math.min(512, b - a)
-          }
+          const b = Math.max(a, Math.min(to, len))
           view.dispatch({
             selection: { anchor: a, head: b },
             effects: EditorView.scrollIntoView(a, { y: 'center' }),
