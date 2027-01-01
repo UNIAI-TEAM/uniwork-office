@@ -1145,6 +1145,38 @@ describe('mind turn', () => {
       expect(h.spies.onDone).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'Xong' }))
     })
 
+    it.each([
+      ['runs', 'refused before', ['set_title']],
+      ['does not run', 'still unanswered at', []],
+    ])('%s the step of a new turn whose old start is %s it', async (_, when, ran) => {
+      let ask = () => {}
+      const after = new Promise<void>((resolve) => (ask = resolve))
+      const server = new FakeMindServer([{ ...edit(), after }], answered('Xong'))
+      const h = harness(server)
+      h.turn.hold(1)
+      let refuse = () => {}
+      const refused = new Promise<void>((resolve) => (refuse = resolve))
+      vi.spyOn(server, 'start').mockImplementationOnce(async () => {
+        await refused
+        throw new MindRouteError('mind_moved')
+      })
+      const { run } = await asked(h.turn)
+      h.turn.moved()
+      h.turn.hold(3)
+      const resent = h.turn.send('Đổi tên', { requestKey: 'q1' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(server.follows).toHaveLength(1)
+      if (when === 'refused before') refuse()
+      await vi.advanceTimersByTimeAsync(0)
+      ask()
+      await vi.advanceTimersByTimeAsync(0)
+      refuse()
+      await Promise.all([run, resent])
+
+      expect(h.ran).toEqual(ran)
+      expect(server.stops).toEqual(ran.length ? [] : ['T1'])
+    })
+
     it('sends kept results after a stop pressed while the turn was asked again', async () => {
       const server = new FakeMindServer([edit(), edit()], answered('Xong'))
       server.lose.results = 9

@@ -11,11 +11,16 @@
  *
  * A turn only ever goes down this list. An id not in it was neither started nor joined here.
  * A start not answered yet may have opened a turn whose id is unknown: it takes the state
- * meanwhile, and gives it to the turn that its request key is answered with.
+ * meanwhile, and gives it to the turn it is answered with. Until then it holds back any turn of
+ * its request key, which may be the one it opened.
  */
 import type { MindToolResult } from './mind-types'
 
-type TurnState = 'started' | 'joined' | 'stopping' | 'closed'
+const STATES = ['started', 'joined', 'stopping', 'closed'] as const
+type TurnState = (typeof STATES)[number]
+
+const further = (a: TurnState, b: TurnState): TurnState =>
+  STATES.indexOf(a) < STATES.indexOf(b) ? b : a
 
 /** what became of a step that ran here */
 type Step =
@@ -28,6 +33,8 @@ type Step =
 
 interface Turn {
   state: TurnState
+  /** the key a start was answered with this turn for */
+  requestKey?: string
   steps: Map<number, Step>
 }
 
@@ -76,13 +83,10 @@ export class MindTurnLedger {
     serverState: string | undefined,
   ): void {
     // a turn is past its first segment only by results, and none of it were sent from here
-    if (!this.turns.has(turnId)) this.enter(turnId, segment === 0 ? 'started' : 'joined')
-    // another start of the key that is still unanswered may be the one that opened it
-    for (const { requestKey, state } of this.starts) {
-      if (requestKey !== start.requestKey) continue
-      if (state === 'stopping') this.stopping(turnId)
-      else if (state === 'closed') this.close(turnId)
-    }
+    const turn = this.turns.get(turnId) ?? this.enter(turnId, segment === 0 ? 'started' : 'joined')
+    turn.requestKey = start.requestKey
+    if (start.state === 'closed') this.close(turnId)
+    else turn.state = further(turn.state, start.state)
     this.starts.delete(start)
     this.heard(turnId, serverState)
   }
@@ -119,10 +123,15 @@ export class MindTurnLedger {
   /** what to do with the step a segment of the turn stopped at */
   order(turnId: string, segment: number, step: number): StepOrder {
     const turn = this.turns.get(turnId)
-    if (!turn || turn.state === 'closed' || turn.state === 'joined') return 'refuse'
+    if (!turn) return 'refuse'
+    let { state } = turn
+    for (const start of this.starts) {
+      if (start.requestKey === turn.requestKey) state = further(state, start.state)
+    }
+    if (state === 'closed' || state === 'joined') return 'refuse'
     const known = turn.steps.get(step)
     if (!known) {
-      if (turn.state !== 'started') return 'refuse'
+      if (state !== 'started') return 'refuse'
       turn.steps.set(step, 'cut')
       return 'run'
     }
@@ -146,7 +155,9 @@ export class MindTurnLedger {
     if (turn && turn.state !== 'closed') turn.steps.set(step, became)
   }
 
-  private enter(turnId: string, state: TurnState): void {
-    this.turns.set(turnId, { state, steps: new Map() })
+  private enter(turnId: string, state: TurnState): Turn {
+    const turn: Turn = { state, steps: new Map() }
+    this.turns.set(turnId, turn)
+    return turn
   }
 }
