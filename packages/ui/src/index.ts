@@ -250,6 +250,8 @@ export { ProviderLogo } from './provider-logos'
 export { useRedactLabelField } from './use-redact-label'
 export type { RedactLabelField } from './use-redact-label'
 export { defaultRedactLabel } from './redact-default-label'
+export { RedactDialog, type RedactDialogProps, type RedactDialogText } from './RedactDialog'
+export { REDACT_LABELS } from './strings-redact'
 export { type AiComposerProps } from './AiComposer'
 export {
   UNIWORK_ACK_STORAGE_KEY,
