@@ -83,7 +83,14 @@ import {
   type AiSidePart,
   type AiSideState,
 } from './run-snapshot'
-import { countWords, findNumId, type NumIds } from './protocol'
+import {
+  countWords,
+  findNumId,
+  getSelectionScope,
+  selectionOnlySpan,
+  type NumIds,
+} from './protocol'
+import { keepAiScope, keptAiScope, selectionInScope } from '../editor/ai-scope-guard'
 import { DOC_NAV_SCHEME, navigateToBlock, parseDocNavHref } from './doc-nav'
 import {
   markDocSeen,
@@ -441,7 +448,7 @@ export function AiPanel({
       if (needModelHint !== null || !loop || loop.busy || pendingSendRef.current) return false
       // held until the user acknowledges the UniWork disclosure, as Send is
       if (uniworkGate.isBlocked()) return false
-      if (meta.scope?.only && editorRef.current.state.selection.empty) {
+      if (scopeGone(meta.scope)) {
         // held, not retried: the next text selected for another reason is not what it was about
         msgQueue.hold()
         showScopeGone()
@@ -608,7 +615,7 @@ export function AiPanel({
   const selectionOnlyRef = useRef(selectionOnly)
   selectionOnlyRef.current = selectionOnly
   /** the run about to start is limited to the selection; read by the docs skill as its context is built */
-  const scopedRunRef = useRef(false)
+  const scopedRunRef = useRef<{ from: number; to: number } | null>(null)
   const commentsAccessRef = useRef(commentsAccess)
   commentsAccessRef.current = commentsAccess
   const hfAccessRef = useRef(hfAccess)
@@ -782,7 +789,7 @@ export function AiPanel({
               })),
             }
           : {}),
-        ...(scope ? { scope } : {}),
+        ...(scope ? { scope: { ...scope, keep: undefined } } : {}),
       })
       .catch(() => {
         /* silent */
@@ -1182,7 +1189,14 @@ export function AiPanel({
     const words = countWords(text)
     return {
       label: only ? t('aiScopeOnlyQuote', { words }) : t('aiScopeSelection', { words }),
-      ...(only ? { only } : {}),
+      ...(only
+        ? {
+            only,
+            keep:
+              keepAiScope(editor, selectionOnlySpan(editor, getSelectionScope(editor))) ??
+              undefined,
+          }
+        : {}),
       text: text.length > SCOPE_TEXT_MAX ? `${text.slice(0, SCOPE_TEXT_MAX)}…` : text,
     }
   }
@@ -1257,6 +1271,9 @@ export function AiPanel({
     return images
   }
 
+  /** "Selection only" was on, and what was selected then is no longer in the document */
+  const scopeGone = (scope: AiScopeQuoteData | null | undefined): boolean =>
+    scope?.only === true && !keptAiScope(editorRef.current, scope.keep)
   const showScopeGone = () => {
     setAttachNotice(t('aiScopeOnlyGone'))
     window.setTimeout(() => setAttachNotice(null), 5000)
@@ -1302,13 +1319,14 @@ export function AiPanel({
           : undefined
     // a queued or retried "Selection only" message whose selection is gone must not go out with
     // the whole document instead
-    if (scope?.only && editorRef.current.state.selection.empty) {
+    if (scopeGone(scope)) {
       showScopeGone()
       return false
     }
     lastScopeRef.current = scope
     // the popover input / composer own the DOM selection now: keep the targeted range visible until the run ends
-    if (scope) setInactiveSelectionShown(editor, true)
+    if (scope && (!scope.only || selectionInScope(editor, scope.keep)))
+      setInactiveSelectionShown(editor, true)
     instructionRef.current = instruction
     lastInstructionRef.current = instruction
     runToolsRef.current = []
@@ -1358,7 +1376,7 @@ export function AiPanel({
           pending.aborted ||
           currentDocGeneration() !== generation ||
           (prepared && !prepared.isCurrent()) ||
-          (scope?.only && editorRef.current.state.selection.empty)
+          scopeGone(scope)
         ) {
           if (!pending.aborted && scope?.only) showScopeGone()
           setChat((prev) =>
@@ -1370,12 +1388,14 @@ export function AiPanel({
           return
         }
         // read by the docs skill as the run builds its context, from the same selection
-        scopedRunRef.current = scope?.only === true
+        scopedRunRef.current = scope?.only ? keptAiScope(editorRef.current, scope.keep) : null
         return loop.run(
           prepared?.instruction ?? instruction,
           images,
-          // Continue needs the turns it goes on from; they were sent before
-          scope?.only && instruction !== DOCS_CONTINUE_INSTRUCTION ? { isolated: true } : undefined,
+          // Continue sends the turns of the scoped run it goes on from, and none before them
+          scope?.only
+            ? { isolated: true, continued: instruction === DOCS_CONTINUE_INSTRUCTION }
+            : undefined,
         )
       })
     return true
@@ -2301,7 +2321,7 @@ export function AiPanel({
                         className={`mind-pill ai-track-btn ai-scope-only-btn${selectionOnly ? ' on' : ''}`}
                         onClick={() => setSelectionOnly((v) => !v)}
                         aria-pressed={selectionOnly}
-                        data-tip={t(selectionOnly ? 'aiScopeOnlyOnTitle' : 'aiScopeOnlyOffTitle')}
+                        data-tip={`${t(selectionOnly ? 'aiScopeOnlyOnTitle' : 'aiScopeOnlyOffTitle')} · ${t('aiScopeOnlyLimit')}`}
                       >
                         <span className="ai-track-dot" aria-hidden />
                         <span className="ai-track-label">{t('aiScopeOnly')}</span>

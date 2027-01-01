@@ -25,6 +25,7 @@ export const ja = {
   aiScopeOnlyOffTitle:
     '選択範囲だけを送信: 文書の他の部分やこれまでのメッセージは含めず、変更は選択範囲内に限られます',
   aiScopeOnlyQuote: '選択範囲のみ: {words} 語',
+  aiScopeOnlyLimit: '表や複数の段落にまたがる選択は、全体が送信されます。',
   aiScopeOnlyGone:
     '「選択範囲のみ」がオンですが、選択範囲がなくなりました。選択し直してから送信してください。',
   aiAskBtn: 'Mind に修正依頼',

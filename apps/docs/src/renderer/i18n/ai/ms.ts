@@ -26,6 +26,7 @@ export const ms = {
   aiScopeOnlyOffTitle:
     'Hantar pilihan sahaja: tanpa bahagian lain dokumen atau mesej terdahulu, dan suntingan kekal di dalamnya',
   aiScopeOnlyQuote: 'Pilihan sahaja: {words} perkataan',
+  aiScopeOnlyLimit: 'Jadual, atau pilihan merentas beberapa perenggan, dihantar sepenuhnya.',
   aiScopeOnlyGone:
     'Pilihan sahaja dihidupkan, tetapi tiada apa yang dipilih lagi. Pilih teks semula, kemudian hantar.',
   aiAskBtn: 'Tanya Mind',

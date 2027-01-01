@@ -28,6 +28,7 @@ export const it = {
   aiScopeOnlyOffTitle:
     'Invia solo la selezione: senza il resto del documento né i messaggi precedenti; le modifiche restano al suo interno',
   aiScopeOnlyQuote: 'Solo selezione: {words} parole',
+  aiScopeOnlyLimit: 'Una tabella, o una selezione su più paragrafi, viene inviata per intero.',
   aiScopeOnlyGone:
     'Solo selezione è attivo, ma non è più selezionato nulla. Selezionare di nuovo il testo, poi inviare.',
   aiAskBtn: 'Chiedi a Mind',

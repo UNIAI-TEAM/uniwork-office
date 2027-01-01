@@ -45,7 +45,7 @@ import { AiPanel } from '../src/renderer/ai/AiPanel'
 
 type Sel = ReturnType<PdfAiDeps['selection']>
 const TEXT: Sel = { page: 2, lastPage: 2, text: 'Ten years of experience' }
-const GONE = 'Selection only is on, but nothing is'
+const GONE = 'no longer there'
 
 const wait = (ms = 0) =>
   act(async () => {
@@ -156,6 +156,18 @@ describe('a Selection only message of the PDF panel', () => {
     expect(harness.runs).toHaveLength(1)
     expect(container.querySelector('.ai-queue-strip')).not.toBeNull()
     expect(container.querySelector('.ai-attach-notice')?.textContent).toContain(GONE)
+  })
+
+  it('does not take another selection made meanwhile, and goes once its own is back', async () => {
+    await mount(TEXT)
+    act(() => pill().click())
+    enter('First')
+    await wait()
+    enter('Second')
+    show({ page: 4, lastPage: 4, text: 'Something else' })
+    act(() => harness.finish!())
+    await wait(900)
+    expect(harness.runs).toHaveLength(1)
   })
 
   it('sends a region without words as a picture, once the picture is there', async () => {

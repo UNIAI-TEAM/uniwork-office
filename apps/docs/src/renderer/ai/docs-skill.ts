@@ -7,6 +7,7 @@ import {
   buildDocContext,
   buildSelectionOnlyContext,
   getSelectionScope,
+  selectionOnlySpan,
   type AiTrack,
   type NumIds,
 } from './protocol'
@@ -215,8 +216,11 @@ export function createDocsSkill(
   getProtection?: () => AiDocProtection,
   /** image URLs this run may insert (reset at every run); refuses unregistered ones while its enforce predicate holds */
   imageUrls?: ImageUrlRegistry,
-  /** the panel's "Selection only" toggle (#3161): a run with a selection sends and may change only that selection */
-  selectionOnly?: () => boolean,
+  /**
+   * "Selection only" (#3161): the run about to start sends and may change only this selection;
+   * `true` takes the live one
+   */
+  selectionOnly?: () => boolean | { from: number; to: number } | null,
 ): AgentSkill {
   // Selection frozen per run: tools act on the range the prompt described,
   // not on wherever the user's live selection has wandered mid-run. The doc
@@ -281,10 +285,14 @@ export function createDocsSkill(
       imageUrls?.beginRun()
       const editor = getEditor()
       markDocSeen(editor) // the context the model receives is the freshness baseline for index-addressed writes
-      frozen = { scope: getSelectionScope(editor), doc: editor.state.doc }
-      scoped = selectionOnly?.() === true && frozen.scope.isRange
+      const only = selectionOnly?.()
+      frozen = {
+        scope: getSelectionScope(editor, only && only !== true ? only : undefined),
+        doc: editor.state.doc,
+      }
+      scoped = !!only && frozen.scope.isRange
       if (scoped) {
-        setAiScope(editor, frozen.scope.startIndex, frozen.scope.endIndex)
+        setAiScope(editor, selectionOnlySpan(editor, frozen.scope))
         return buildSelectionOnlyContext(editor, frozen.scope)
       }
       clearAiScope(editor)

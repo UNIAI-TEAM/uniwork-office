@@ -1240,6 +1240,8 @@ export default function App() {
   const [aiSelection, setAiSelection] = useState<{
     page: number
     lastPage: number
+    /** every page it is on, in order */
+    pages: number[]
     text: string
     /** the scope is a region dragged with "Select region for AI" (#3161) */
     region?: AiRegion
@@ -3292,6 +3294,7 @@ export default function App() {
     setAiSelection({
       page: origIdx + 1,
       lastPage: origIdx + 1,
+      pages: [origIdx + 1],
       text: '',
       region: { origIdx, rect, display, image: null },
     })
@@ -3347,6 +3350,7 @@ export default function App() {
         setAiSelection({
           page: Math.min(...pages) + 1,
           lastPage: Math.max(...pages) + 1,
+          pages: pages.map((p) => p + 1).sort((a, b) => a - b),
           text: selText,
         })
       }
@@ -7839,6 +7843,7 @@ export default function App() {
       aiSelection && {
         page: aiSelection.page,
         lastPage: aiSelection.lastPage,
+        pages: aiSelection.pages,
         text: aiSelection.text,
         ...(aiSelection.region
           ? {

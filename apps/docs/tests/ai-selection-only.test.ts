@@ -18,7 +18,12 @@ import { editorExtensions } from '../src/renderer/editor/extensions'
 import { createDocsSkill } from '../src/renderer/ai/docs-skill'
 import { buildSelectionOnlyContext, getSelectionScope } from '../src/renderer/ai/protocol'
 import { SCOPE_OFF_TOOLS } from '../src/renderer/ai/selection-scope'
-import { aiScopeRange } from '../src/renderer/editor/ai-scope-guard'
+import {
+  aiScopeRange,
+  keepAiScope,
+  keptAiScope,
+  writeInAiScope,
+} from '../src/renderer/editor/ai-scope-guard'
 
 interface JsonNode {
   type: string
@@ -188,6 +193,73 @@ describe('a Selection only request through the agent loop', () => {
     await flush()
     expect(textOf(requests[0]!.messages[0])).toContain('Document block list')
     expect(requests[0]!.tools).toContain('set_header_footer')
+  })
+})
+
+describe('a few words picked inside one paragraph', () => {
+  function wordSkill() {
+    const editor = createEditor(CV())
+    let at = 0
+    editor.state.doc.forEach((_node, offset, i) => {
+      if (i === 2) at = offset + 1
+    })
+    // "Engineer"
+    editor.commands.setTextSelection({ from: at, to: at + 8 })
+    const skill = skillFor(editor, () => true)
+    return { editor, skill, context: skill.buildContext?.() ?? '' }
+  }
+
+  it('sends those words and nothing of the paragraph around them', async () => {
+    const { skill, context } = wordSkill()
+    expect(context).toContain('\nEngineer\n')
+    expect(context).not.toContain('ten years')
+    for (const name of ['read_blocks', 'get_document_context']) {
+      const exec = await skill.executeTool(call(name, { startBlockIndex: 2, endBlockIndex: 2 }))
+      expect(exec.output).not.toContain('ten years')
+    }
+  })
+
+  it('changes those words only', async () => {
+    const { editor, skill } = wordSkill()
+    const whole = await skill.executeTool(
+      call('replace_blocks', { startBlockIndex: 2, endBlockIndex: 2, html: '<p>Changed</p>' }),
+    )
+    expect(whole.isError).toBe(true)
+    const words = await skill.executeTool(call('replace_selection', { html: 'Architect' }))
+    expect(words.isError, words.output).toBeFalsy()
+    expect(editor.state.doc.child(2).textContent).toBe(
+      'Architect with ten years of experience building web apps.',
+    )
+  })
+})
+
+describe('the guard while a tool waits', () => {
+  it('lets the user type elsewhere, and still refuses a write outside', () => {
+    const editor = createEditor(CV())
+    selectBlock(editor, 2)
+    const skill = skillFor(editor, () => true)
+    skill.buildContext?.()
+    // no panel card here: the call itself must not leave the guard on
+    void skill.executeTool(call('ask_clarification', { questions: [] }))
+    const end = editor.state.doc.content.size - 1
+    editor.view.dispatch(editor.state.tr.insertText('!', end))
+    expect(editor.state.doc.child(4).textContent.endsWith('!')).toBe(true)
+    const refused = writeInAiScope(editor, () =>
+      editor.view.dispatch(editor.state.tr.insertText('?', end)),
+    )
+    expect(refused).toBe(true)
+    expect(editor.state.doc.textContent).not.toContain('?')
+  })
+})
+
+describe('a kept selection', () => {
+  it('follows edits, and is gone once its text is', () => {
+    const editor = createEditor(CV())
+    const id = keepAiScope(editor, { from: 12, to: 16 })!
+    editor.view.dispatch(editor.state.tr.insertText('Dr ', 1))
+    expect(keptAiScope(editor, id)).toEqual({ from: 15, to: 19 })
+    editor.view.dispatch(editor.state.tr.delete(14, 20))
+    expect(keptAiScope(editor, id)).toBeNull()
   })
 })
 

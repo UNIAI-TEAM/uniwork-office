@@ -74,12 +74,12 @@ describe('Selection only pill', () => {
       expect(button).not.toBeNull()
       expect(button!.textContent).toBe(t('aiScopeOnly'))
       expect(button!.getAttribute('aria-pressed')).toBe('false')
-      expect(button!.dataset.tip).toBe(t('aiScopeOnlyOffTitle'))
+      expect(button!.dataset.tip).toContain(t('aiScopeOnlyOffTitle'))
 
       act(() => button!.click())
       expect(pill(container)!.getAttribute('aria-pressed')).toBe('true')
       expect(pill(container)!.classList.contains('on')).toBe(true)
-      expect(pill(container)!.dataset.tip).toBe(t('aiScopeOnlyOnTitle'))
+      expect(pill(container)!.dataset.tip).toContain(t('aiScopeOnlyOnTitle'))
 
       act(() => pill(container)!.click())
       expect(pill(container)!.getAttribute('aria-pressed')).toBe('false')

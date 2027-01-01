@@ -1,7 +1,7 @@
 import type { AgentSkill } from '@genoffice/agent-core'
 import { AGENT_TOOLS, executePdfTool } from './tools'
 import type { PdfAiDeps } from './tools'
-import { SCOPE_OFF_TOOLS, scopeRefusal } from './selection-scope'
+import { pagesPhrase, SCOPE_OFF_TOOLS, scopeRefusal, selectionPages } from './selection-scope'
 
 const SYSTEM_PROMPT = `You are UniWork PDF's assistant, helping the user read, annotate, and organize the currently open PDF document.
 
@@ -138,8 +138,7 @@ const hasScope = (sel: PdfSelection | null): sel is PdfSelection =>
 
 /** where the selection is, and what it holds, as the context states it */
 function selectionLines(sel: PdfSelection, pictureSent: boolean): string[] {
-  const where =
-    sel.lastPage > sel.page ? `on pages ${sel.page}-${sel.lastPage}` : `on page ${sel.page}`
+  const where = `on ${pagesPhrase(selectionPages(sel))}`
   const text =
     sel.text.length > SELECTION_CONTEXT_CHARS
       ? `${sel.text.slice(0, SELECTION_CONTEXT_CHARS)}…`
@@ -161,7 +160,7 @@ function selectionLines(sel: PdfSelection, pictureSent: boolean): string[] {
 
 export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
   /** this run is limited to the selection (set when its context is built) */
-  let scope: { first: number; last: number } | null = null
+  let scope: number[] | null = null
   return {
     id: 'pdf',
     // live like tools: the off-note overrides the prose that still mentions generate_image
@@ -188,16 +187,11 @@ export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
       deps.imageUrls?.beginRun()
       const sel = deps.selection()
       const pictureSent = !!sel?.region && deps.regionPictureSent?.() === true
-      scope =
-        hasScope(sel) && deps.selectionOnly?.() === true
-          ? { first: sel.page, last: sel.lastPage }
-          : null
+      scope = hasScope(sel) && deps.selectionOnly?.() === true ? selectionPages(sel) : null
       // "Selection only": the selection and where it is, nothing about the rest of the document
       if (scope && sel) {
         return [
-          `Selection-only request: the user limited this request to their selection in "${deps.fileName()}" (${deps.pageCount()} pages). The rest of the document is not shown, and only ${
-            scope.last > scope.first ? `pages ${scope.first}-${scope.last}` : `page ${scope.first}`
-          } may be changed. Read other pages only when the request needs them.`,
+          `Selection-only request: the user limited this request to their selection in "${deps.fileName()}" (${deps.pageCount()} pages). The rest of the document is not shown and cannot be read, and only ${pagesPhrase(scope)} may be changed.`,
           ...(deps.readOnly()
             ? ['The document is encrypted and read-only; it cannot be modified.']
             : []),
@@ -252,7 +246,7 @@ export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
           summary: call.name,
         }
       }
-      const refused = scope ? scopeRefusal(call, scope.first, scope.last) : null
+      const refused = scope ? scopeRefusal(call, scope) : null
       return refused ?? executePdfTool(deps, call, signal)
     },
   }

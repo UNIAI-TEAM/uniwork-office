@@ -27,6 +27,8 @@ export const nl = {
   aiScopeOnlyOffTitle:
     'Alleen de selectie verzenden: zonder de rest van het document of eerdere berichten; wijzigingen blijven binnen de selectie',
   aiScopeOnlyQuote: 'Alleen selectie: {words} woorden',
+  aiScopeOnlyLimit:
+    'Een tabel, of een selectie over meerdere alinea’s, wordt in zijn geheel verzonden.',
   aiScopeOnlyGone:
     'Alleen selectie staat aan, maar er is niets meer geselecteerd. Selecteer de tekst opnieuw en verstuur.',
   aiAskBtn: 'Vraag Mind',

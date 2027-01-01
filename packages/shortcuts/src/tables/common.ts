@@ -127,7 +127,7 @@ export const commonUnmapped: readonly UnmappedShortcut[] = [
     id: 'common-07',
     part: 'row',
     reason:
-      'desktop: proposal is conditional: "Windows Ctrl+W (Word, Excel); PowerPoint Windows page prints Ctrl+D (low confidence, see notes) so KEEP Ctrl+W, with Ctrl+F4 (GenOffice #3085); Mac: KEEP Cmd+W (Excel, PowerPoint print Cmd+W; Word Mac prints Cmd+F4, add it as hidden alias only if stage 2 confirms)"; web: proposal has prose: "Ctrl+W / Cmd+W stay the browser\'s close tab (MS: \'press Ctrl+W to close the browser tab\'); in-app Close item: Alt+Shift+W / not documented [Mac"',
+      'desktop: proposal is conditional: "Windows Ctrl+W (Word, Excel); PowerPoint Windows page prints Ctrl+D (low confidence, see notes) so KEEP Ctrl+W, with Ctrl+F4 (upstream #3085); Mac: KEEP Cmd+W (Excel, PowerPoint print Cmd+W; Word Mac prints Cmd+F4, add it as hidden alias only if stage 2 confirms)"; web: proposal has prose: "Ctrl+W / Cmd+W stay the browser\'s close tab (MS: \'press Ctrl+W to close the browser tab\'); in-app Close item: Alt+Shift+W / not documented [Mac"',
   },
   {
     id: 'common-08',

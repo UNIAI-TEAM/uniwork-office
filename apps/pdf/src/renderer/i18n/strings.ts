@@ -323,6 +323,7 @@ export const strings = {
     aiScopeSelection: '已选中第 {page} 页 · {words} 字',
     aiScopeSelectionTip: '提问与改写默认针对选中内容;点击预览',
     aiScopeClearTitle: '取消选中范围',
+    aiScopeOnlyLimit: 'PDF 中，修改限定在选中内容所在的页面。',
     aiScopeOnlyGone: '“仅所选内容”已开启，但所选内容已不在。请重新选择后再发送。',
     aiScopeOnly: '仅选中内容',
     aiScopeOnlyOnTitle:
@@ -773,13 +774,13 @@ export const strings = {
     aiScopeSelection: 'Selected on page {page}: {words} words',
     aiScopeSelectionTip: 'Questions and rewrites target the selection by default; click to preview',
     aiScopeClearTitle: 'Clear the selection scope',
+    aiScopeOnlyLimit: 'Changes stay on the pages the selection is on.',
     aiScopeOnlyGone:
-      'Selection only is on, but nothing is selected any more. Select the text again, then send.',
+      'This message was for a selection that is no longer there. Select it again, then send.',
     aiScopeOnly: 'Selection only',
     aiScopeOnlyOnTitle:
-      'Selection only is on: only the selection is sent, without the rest of the document or earlier messages, and only it can be changed',
-    aiScopeOnlyOffTitle:
-      'Send only the selection: no rest of the document, no earlier messages, and edits stay inside it',
+      'Selection only is on: only the selection is sent, without the rest of the document or earlier messages',
+    aiScopeOnlyOffTitle: 'Send only the selection: no rest of the document, no earlier messages',
     aiScopeOnlyQuote: 'Selection only: {words} words',
     aiSumScopeBlocked: 'Not applied: outside the selection',
     aiRegionTool: 'Select region for AI',
@@ -1251,6 +1252,7 @@ export const strings = {
       'Húzzon egy téglalapot az oldalon, hogy a tartalmát az MI kapja meg; a beszkennelt oldal képként kerül elküldésre',
     aiRegionChip: 'Terület a(z) {page}. oldalon',
     aiRegionPicture: ' (kép)',
+    aiScopeOnlyLimit: 'A módosítások a kijelölés oldalaira korlátozódnak.',
     aiScopeOnlyGone:
       'A Csak a kijelölés be van kapcsolva, de már nincs kijelölés. Jelölje ki újra a szöveget, majd küldje el.',
     aiQuickSummarySelPrompt: 'Foglald össze a kijelölt szöveget.',
@@ -1710,9 +1712,9 @@ export const strings = {
     aiScopeClearTitle: 'Xóa phạm vi đã chọn',
     aiScopeOnly: 'Chỉ vùng chọn',
     aiScopeOnlyOnTitle:
-      'Đang bật Chỉ vùng chọn: chỉ gửi vùng chọn, không gửi phần còn lại của tài liệu hay các tin nhắn trước, và chỉ vùng chọn được thay đổi',
+      'Đang bật Chỉ vùng chọn: chỉ gửi vùng chọn, không gửi phần còn lại của tài liệu hay các tin nhắn trước',
     aiScopeOnlyOffTitle:
-      'Chỉ gửi vùng chọn: không gửi phần còn lại của tài liệu hay các tin nhắn trước, và thay đổi nằm trong vùng chọn',
+      'Chỉ gửi vùng chọn: không gửi phần còn lại của tài liệu hay các tin nhắn trước',
     aiScopeOnlyQuote: 'Chỉ vùng chọn: {words} từ',
     aiSumScopeBlocked: 'Không áp dụng: nằm ngoài vùng chọn',
     aiRegionTool: 'Chọn vùng cho AI',
@@ -1720,8 +1722,9 @@ export const strings = {
       'Kéo một hình chữ nhật trên trang để đưa nội dung bên trong cho AI; trang quét được gửi dưới dạng ảnh',
     aiRegionChip: 'Vùng trên trang {page}',
     aiRegionPicture: ' (ảnh)',
+    aiScopeOnlyLimit: 'Thay đổi chỉ nằm trên các trang có vùng chọn.',
     aiScopeOnlyGone:
-      'Đang bật Chỉ vùng chọn nhưng không còn vùng nào được chọn. Hãy chọn lại rồi gửi.',
+      'Tin nhắn này chỉ dành cho một vùng chọn, và vùng đó không còn được chọn. Hãy chọn lại rồi gửi.',
     aiQuickSummarySelPrompt: 'Vui lòng tóm tắt văn bản đang được chọn.',
     aiQuickKeyPointsSelPrompt:
       'Vui lòng trích xuất các ý chính của văn bản đang được chọn dưới dạng danh sách.',
@@ -2172,6 +2175,7 @@ export const strings = {
     aiScopeSelection: '選択中（{page} ページ）: {words} 文字',
     aiScopeSelectionTip: '質問や書き換えは既定で選択範囲を対象にします。クリックでプレビュー',
     aiScopeClearTitle: '選択範囲を解除',
+    aiScopeOnlyLimit: '変更は選択範囲のあるページに限られます。',
     aiScopeOnlyGone:
       '「選択範囲のみ」がオンですが、選択範囲がなくなりました。選択し直してから送信してください。',
     aiScopeOnly: '選択範囲のみ',
@@ -2636,6 +2640,7 @@ export const strings = {
     aiScopeSelectionTip:
       '질문과 다시 쓰기는 기본적으로 선택 영역을 대상으로 합니다. 클릭하여 미리 보기',
     aiScopeClearTitle: '선택 범위 해제',
+    aiScopeOnlyLimit: '변경은 선택 영역이 있는 페이지로 제한됩니다.',
     aiScopeOnlyGone:
       '선택 영역만 사용이 켜져 있지만 선택된 내용이 없습니다. 다시 선택한 후 보내세요.',
     aiScopeOnly: '선택 영역만',
@@ -3098,6 +3103,7 @@ export const strings = {
     aiScopeSelectionTip:
       'Les questions et réécritures portent par défaut sur la sélection ; cliquez pour prévisualiser',
     aiScopeClearTitle: 'Effacer la portée de la sélection',
+    aiScopeOnlyLimit: 'Les modifications restent sur les pages de la sélection.',
     aiScopeOnlyGone:
       "Sélection uniquement est activé, mais plus rien n'est sélectionné. Sélectionnez à nouveau le texte, puis envoyez.",
     aiScopeOnly: 'Sélection seule',
@@ -3573,6 +3579,7 @@ export const strings = {
     aiScopeSelectionTip:
       'Fragen und Umschreibungen beziehen sich standardmäßig auf die Auswahl; zum Vorschauen klicken',
     aiScopeClearTitle: 'Auswahlbereich aufheben',
+    aiScopeOnlyLimit: 'Änderungen bleiben auf den Seiten der Auswahl.',
     aiScopeOnlyGone:
       'Nur Auswahl ist an, aber es ist nichts mehr ausgewählt. Wählen Sie den Text erneut aus und senden Sie dann.',
     aiScopeOnly: 'Nur Auswahl',
@@ -4046,6 +4053,7 @@ export const strings = {
     aiScopeSelectionTip:
       'Las preguntas y reescrituras se aplican por defecto a la selección; haz clic para previsualizar',
     aiScopeClearTitle: 'Quitar el ámbito de selección',
+    aiScopeOnlyLimit: 'Los cambios se limitan a las páginas de la selección.',
     aiScopeOnlyGone:
       'Solo la selección está activado, pero ya no hay nada seleccionado. Vuelva a seleccionar el texto y envíelo.',
     aiScopeOnly: 'Solo la selección',
@@ -4516,6 +4524,7 @@ export const strings = {
     aiScopeSelectionTip:
       'คำถามและการเขียนใหม่จะมีผลกับส่วนที่เลือกโดยค่าเริ่มต้น คลิกเพื่อดูตัวอย่าง',
     aiScopeClearTitle: 'ยกเลิกขอบเขตที่เลือก',
+    aiScopeOnlyLimit: 'การเปลี่ยนแปลงจำกัดอยู่ในหน้าที่มีส่วนที่เลือก',
     aiScopeOnlyGone:
       'เปิดเฉพาะส่วนที่เลือกอยู่ แต่ไม่มีส่วนที่เลือกแล้ว โปรดเลือกข้อความอีกครั้งแล้วส่ง',
     aiScopeOnly: 'เฉพาะส่วนที่เลือก',
@@ -4977,6 +4986,7 @@ export const strings = {
     aiScopeSelectionTip:
       'Pertanyaan dan penulisan ulang secara default berlaku pada teks terpilih; klik untuk pratinjau',
     aiScopeClearTitle: 'Hapus cakupan pilihan',
+    aiScopeOnlyLimit: 'Perubahan hanya pada halaman tempat pilihan berada.',
     aiScopeOnlyGone:
       'Hanya pilihan aktif, tetapi tidak ada lagi yang dipilih. Pilih teks lagi, lalu kirim.',
     aiScopeOnly: 'Hanya pilihan',
@@ -5446,6 +5456,7 @@ export const strings = {
     aiScopeSelectionTip:
       'Вопросы и переписывание по умолчанию применяются к выделению; нажмите для предпросмотра',
     aiScopeClearTitle: 'Снять область выделения',
+    aiScopeOnlyLimit: 'Изменения ограничены страницами, где находится выделение.',
     aiScopeOnlyGone:
       'Режим «Только выделение» включён, но ничего не выделено. Выделите текст снова и отправьте.',
     aiScopeOnly: 'Только выделение',
@@ -5913,6 +5924,7 @@ export const strings = {
     aiScopeSelection: 'المحدد (صفحة {page}): {words} كلمة',
     aiScopeSelectionTip: 'الأسئلة وإعادة الصياغة تستهدف التحديد افتراضيًا؛ انقر للمعاينة',
     aiScopeClearTitle: 'إلغاء نطاق التحديد',
+    aiScopeOnlyLimit: 'تقتصر التغييرات على الصفحات التي يوجد فيها التحديد.',
     aiScopeOnlyGone: 'التحديد فقط مُفعّل، لكن لم يعد هناك شيء محدد. حدد النص مرة أخرى ثم أرسل.',
     aiScopeOnly: 'التحديد فقط',
     aiScopeOnlyOnTitle:
@@ -6374,6 +6386,7 @@ export const strings = {
     aiScopeSelectionTip:
       'Perguntas e reescritas aplicam-se por padrão à seleção; clique para pré-visualizar',
     aiScopeClearTitle: 'Remover o escopo da seleção',
+    aiScopeOnlyLimit: 'As alterações ficam nas páginas da seleção.',
     aiScopeOnlyGone:
       'Somente seleção está ativado, mas não há mais nada selecionado. Selecione o texto novamente e envie.',
     aiScopeOnly: 'Só a seleção',
@@ -6844,6 +6857,7 @@ export const strings = {
     aiScopeSelectionTip:
       "Domande e riscritture si applicano per impostazione predefinita alla selezione; fai clic per l'anteprima",
     aiScopeClearTitle: "Rimuovi l'ambito della selezione",
+    aiScopeOnlyLimit: 'Le modifiche restano nelle pagine della selezione.',
     aiScopeOnlyGone:
       'Solo selezione è attivo, ma non è più selezionato nulla. Selezionare di nuovo il testo, poi inviare.',
     aiScopeOnly: 'Solo selezione',
@@ -7319,6 +7333,7 @@ export const strings = {
     aiScopeSelectionTip:
       'Pytania i przepisywanie domyślnie dotyczą zaznaczenia; kliknij, aby zobaczyć podgląd',
     aiScopeClearTitle: 'Usuń zakres zaznaczenia',
+    aiScopeOnlyLimit: 'Zmiany ograniczają się do stron z zaznaczeniem.',
     aiScopeOnlyGone:
       'Opcja Tylko zaznaczenie jest włączona, ale nic nie jest już zaznaczone. Zaznacz tekst ponownie i wyślij.',
     aiScopeOnly: 'Tylko zaznaczenie',
@@ -7786,6 +7801,7 @@ export const strings = {
     aiScopeSelectionTip:
       'Dotazy a přepisy se ve výchozím nastavení týkají výběru; kliknutím zobrazíte náhled',
     aiScopeClearTitle: 'Zrušit rozsah výběru',
+    aiScopeOnlyLimit: 'Změny zůstávají na stránkách s výběrem.',
     aiScopeOnlyGone:
       'Jen výběr je zapnutý, ale už není nic vybráno. Vyberte text znovu a odešlete.',
     aiScopeOnly: 'Jen výběr',
@@ -8254,6 +8270,7 @@ export const strings = {
     aiScopeSelectionTip:
       'Vragen en herschrijvingen gelden standaard voor de selectie; klik voor een voorbeeld',
     aiScopeClearTitle: 'Selectiebereik wissen',
+    aiScopeOnlyLimit: 'Wijzigingen blijven op de pagina’s van de selectie.',
     aiScopeOnlyGone:
       'Alleen selectie staat aan, maar er is niets meer geselecteerd. Selecteer de tekst opnieuw en verstuur.',
     aiScopeOnly: 'Alleen selectie',
@@ -8722,6 +8739,7 @@ export const strings = {
     aiScopeSelectionTip:
       'Soalan dan tulisan semula secara lalai terpakai pada pilihan; klik untuk pratonton',
     aiScopeClearTitle: 'Buang skop pilihan',
+    aiScopeOnlyLimit: 'Perubahan terhad pada halaman pilihan itu.',
     aiScopeOnlyGone:
       'Pilihan sahaja dihidupkan, tetapi tiada apa yang dipilih lagi. Pilih teks semula, kemudian hantar.',
     aiScopeOnly: 'Pilihan sahaja',
@@ -9187,6 +9205,7 @@ export const strings = {
     aiScopeSelection: 'נבחרו (עמוד {page}): {words} מילים',
     aiScopeSelectionTip: 'שאלות ושכתוב חלים כברירת מחדל על הבחירה; לחץ לתצוגה מקדימה',
     aiScopeClearTitle: 'ביטול טווח הבחירה',
+    aiScopeOnlyLimit: 'השינויים מוגבלים לעמודים שבהם הבחירה.',
     aiScopeOnlyGone: 'בחירה בלבד מופעלת, אך שום דבר כבר אינו נבחר. בחרו שוב את הטקסט ושלחו.',
     aiScopeOnly: 'הבחירה בלבד',
     aiScopeOnlyOnTitle:
@@ -9642,6 +9661,7 @@ export const strings = {
     aiScopeSelectionTip:
       'प्रश्न और पुनर्लेखन डिफ़ॉल्ट रूप से चयन पर लागू होते हैं; पूर्वावलोकन के लिए क्लिक करें',
     aiScopeClearTitle: 'चयन दायरा हटाएँ',
+    aiScopeOnlyLimit: 'बदलाव चयन वाले पृष्ठों तक सीमित रहते हैं।',
     aiScopeOnlyGone:
       'केवल चयन चालू है, लेकिन अब कुछ भी चयनित नहीं है। टेक्स्ट फिर से चुनें, फिर भेजें।',
     aiScopeOnly: 'केवल चयन',
@@ -10104,6 +10124,7 @@ export const strings = {
     aiScopeSelection: '已選中第 {page} 頁 · {words} 字',
     aiScopeSelectionTip: '提問與改寫預設針對選中內容;點擊預覽',
     aiScopeClearTitle: '取消選中範圍',
+    aiScopeOnlyLimit: 'PDF 中，修改限定在選取內容所在的頁面。',
     aiScopeOnlyGone: '「僅所選內容」已開啟，但所選內容已不在。請重新選取後再傳送。',
     aiScopeOnly: '僅選取內容',
     aiScopeOnlyOnTitle:

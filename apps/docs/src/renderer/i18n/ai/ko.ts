@@ -25,6 +25,7 @@ export const ko = {
   aiScopeOnlyOffTitle:
     '선택한 내용만 보내기: 문서의 나머지 부분과 이전 메시지는 제외하고, 변경은 선택 영역 안에서만 합니다',
   aiScopeOnlyQuote: '선택 영역만: {words}단어',
+  aiScopeOnlyLimit: '표나 여러 단락에 걸친 선택은 전체가 전송됩니다.',
   aiScopeOnlyGone:
     '선택 영역만 사용이 켜져 있지만 선택된 내용이 없습니다. 다시 선택한 후 보내세요.',
   aiAskBtn: 'Mind 수정 요청',

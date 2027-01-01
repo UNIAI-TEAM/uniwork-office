@@ -198,7 +198,7 @@ test('a Selection only request on a picture region sends only that region, with 
     expect(message!.text).not.toContain('What is this report about?')
     expect(message!.images).toBe(1)
     expect(scoped.tools).not.toContain('apply_ops')
-    expect(scoped.tools).toContain('read_pages')
+    expect(scoped.tools).not.toContain('read_pages')
 
     // the sent bubble names the region
     await expect(editor.locator('.ai-msg-user').last()).toContainText('Region on page 2 (picture)')

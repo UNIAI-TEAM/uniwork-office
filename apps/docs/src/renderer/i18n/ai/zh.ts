@@ -23,6 +23,7 @@ export const zh = {
     '仅选中内容已开启：只发送选中的内容，不含文档其余部分和之前的对话，AI 也只能修改选中部分',
   aiScopeOnlyOffTitle: '只发送选中的内容：不含文档其余部分和之前的对话，修改限定在选中部分',
   aiScopeOnlyQuote: '仅选中内容 · {words} 字',
+  aiScopeOnlyLimit: '表格或跨多个段落的选区会整体发送。',
   aiScopeOnlyGone: '“仅所选内容”已开启，但所选内容已不在。请重新选择后再发送。',
   aiAskBtn: 'Mind 修改',
   aiAskTitle: '对选中内容提出修改',

@@ -30,6 +30,8 @@ export const hu = {
   aiScopeOnlyOffTitle:
     'Csak a kijelölés küldése: a dokumentum többi része és a korábbi üzenetek nélkül, a módosítások a kijelölésen belül maradnak',
   aiScopeOnlyQuote: 'Csak a kijelölés: {words} szó',
+  aiScopeOnlyLimit:
+    'A táblázat vagy a több bekezdésre terjedő kijelölés egészben kerül elküldésre.',
   aiScopeOnlyGone:
     'A Csak a kijelölés be van kapcsolva, de már nincs kijelölés. Jelölje ki újra a szöveget, majd küldje el.',
   aiAskBtn: 'Mind kérdezése',

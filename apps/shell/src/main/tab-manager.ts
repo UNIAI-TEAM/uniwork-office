@@ -210,6 +210,7 @@ export class TabManager {
       // Electron leaves child WebContentsView renderers alive after the window closes;
       // a UniWork page would also keep its edit lock.
       this.discardSpareSheetsView()
+      this.dropPendingDocsReveal()
       for (const tab of this.tabs) {
         const view = tab.view
         tab.view = null

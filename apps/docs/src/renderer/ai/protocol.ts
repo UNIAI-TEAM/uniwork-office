@@ -207,9 +207,14 @@ export interface SelectionScope {
   to?: number
 }
 
-export function getSelectionScope(editor: Editor): SelectionScope {
-  const { from, to, empty } = editor.state.selection
+export function getSelectionScope(
+  editor: Editor,
+  /** a selection made earlier instead of the live one */
+  range?: { from: number; to: number },
+): SelectionScope {
   const doc = editor.state.doc
+  const { from, to } = range ?? editor.state.selection
+  const empty = from >= to
   let startIndex = -1
   let endIndex = -1
   let index = 0
@@ -1012,16 +1017,39 @@ function selectionContextLines(editor: Editor, scope: SelectionScope): string[] 
 }
 
 /**
- * Per-turn context of a "Selection only" run (genspark-ai/genoffice#3161): the
- * selected blocks and where they sit, nothing else. No block list of the rest
- * of the document, no headers, footers, page setup or comments. Edits outside
- * the selected blocks are refused for the run (ai-scope-guard.ts), and the
- * model may still read elsewhere with read_blocks when the request needs it.
+ * What a "Selection only" run covers. Words picked inside one paragraph are covered exactly; a
+ * selection over several blocks, or inside a table, covers those blocks whole.
+ */
+export function selectionOnlySpan(
+  editor: Editor,
+  scope: SelectionScope,
+): { from: number; to: number; exact: boolean } {
+  const part = scope.startIndex === scope.endIndex ? partialSelection(editor, scope) : null
+  return part
+    ? { ...part, exact: true }
+    : { ...blockRangePositions(editor, scope.startIndex, scope.endIndex), exact: false }
+}
+
+/**
+ * Per-turn context of a "Selection only" run (genspark-ai/genoffice#3161): the selection and where
+ * it sits, nothing else. No block list of the rest of the document, no headers, footers, page setup
+ * or comments. Edits outside it are refused for the run (ai-scope-guard.ts), and so is reading.
  */
 export function buildSelectionOnlyContext(editor: Editor, scope: SelectionScope): string {
   const total = editor.state.doc.childCount
+  const head = `Selection-only request: the user limited this request to their selection. The rest of the document (${total} top-level blocks, indexes 0-${total - 1}) is not shown and cannot be read.`
+  const span = selectionOnlySpan(editor, scope)
+  if (span.exact) {
+    const words = redactDocRange(editor.state.doc, span.from, span.to)
+    return [
+      `${head} Only the selected text below, a part of block ${scope.startIndex}, may be changed: use replace_selection. Edits to the whole block or anywhere else are refused.`,
+      words.trim()
+        ? `Selected text (${words.length} characters):\n"""\n${clip(words, SELECTION_MAX_CHARS)}\n"""`
+        : 'The selection holds no words (a picture or another object).',
+    ].join('\n\n')
+  }
   return [
-    `Selection-only request: the user limited this request to their selection. The rest of the document (${total} top-level blocks, indexes 0-${total - 1}) is not shown. Only blocks ${scope.startIndex}-${scope.endIndex} may be changed; edits anywhere else are refused. Read other blocks with read_blocks only when the request needs them.`,
+    `${head} Only blocks ${scope.startIndex}-${scope.endIndex} may be changed; edits anywhere else are refused.`,
     selectionContextLines(editor, scope).join('\n'),
   ]
     .filter(Boolean)
@@ -1645,7 +1673,8 @@ export function replaceInlineRange(
     tr.replaceWith(from, to, nodes)
     tr.setSelection(TextSelection.create(tr.doc, from, from + inserted))
     const block = tr.doc.nodeAt(blockPos)
-    if (block) tr.setNodeMarkup(blockPos, undefined, { ...block.attrs, aiChanged: true })
+    // the attribute alone: a "Selection only" run may change these words, not the block around them
+    if (block) tr.setNodeAttribute(blockPos, 'aiChanged', true)
     tr.setMeta(TRACK_AUTHOR, aiRevisionAuthor())
   }
   editor.view.dispatch(tr)

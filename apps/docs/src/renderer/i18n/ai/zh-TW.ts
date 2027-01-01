@@ -24,6 +24,7 @@ export const zhTW = {
     '僅選取內容已開啟：只傳送選取的內容，不含文件其餘部分和先前的對話，AI 也只能修改選取部分',
   aiScopeOnlyOffTitle: '只傳送選取的內容：不含文件其餘部分和先前的對話，修改限定在選取部分',
   aiScopeOnlyQuote: '僅選取內容 · {words} 字',
+  aiScopeOnlyLimit: '表格或跨多個段落的選取範圍會整體傳送。',
   aiScopeOnlyGone: '「僅所選內容」已開啟，但所選內容已不在。請重新選取後再傳送。',
   aiAskBtn: 'Mind 修改',
   aiAskTitle: '對選中內容提出修改',

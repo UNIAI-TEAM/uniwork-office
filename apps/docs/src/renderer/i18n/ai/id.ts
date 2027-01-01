@@ -26,6 +26,7 @@ export const id = {
   aiScopeOnlyOffTitle:
     'Kirim hanya pilihan: tanpa bagian lain dokumen atau pesan sebelumnya, dan perubahan tetap di dalamnya',
   aiScopeOnlyQuote: 'Hanya pilihan: {words} kata',
+  aiScopeOnlyLimit: 'Tabel, atau pilihan di beberapa paragraf, dikirim utuh.',
   aiScopeOnlyGone:
     'Hanya pilihan aktif, tetapi tidak ada lagi yang dipilih. Pilih teks lagi, lalu kirim.',
   aiAskBtn: 'Tanya Mind',

@@ -62,6 +62,10 @@ export function regionDisplayRect(geom: PageGeom, rect: PdfRect): DisplayRect {
 /** Longest edge of a region picture, in pixels: legible for a vision model, small to send */
 const REGION_PICTURE_EDGE = 1600
 
+/** small regions are enlarged up to four times, large ones shrunk: the edge never passes the limit */
+export const regionPictureScale = (display: DisplayRect): number =>
+  Math.min(4, REGION_PICTURE_EDGE / Math.max(display.width, display.height))
+
 /**
  * Render only the region of the page, as displayed, to a PNG (base64). The
  * page is drawn through a viewport shifted to the region's corner, so the
@@ -74,10 +78,7 @@ export async function renderRegionPng(
   display: DisplayRect,
 ): Promise<string | null> {
   if (display.width <= 0 || display.height <= 0) return null
-  const scale = Math.min(
-    4,
-    Math.max(1, REGION_PICTURE_EDGE / Math.max(display.width, display.height)),
-  )
+  const scale = regionPictureScale(display)
   try {
     const page = await doc.getPage(origIdx + 1)
     const viewport = page.getViewport({

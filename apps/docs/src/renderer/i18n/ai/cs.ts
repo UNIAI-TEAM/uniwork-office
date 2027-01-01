@@ -26,6 +26,7 @@ export const cs = {
   aiScopeOnlyOffTitle:
     'Odeslat jen výběr: bez zbytku dokumentu a dřívějších zpráv, úpravy zůstanou uvnitř',
   aiScopeOnlyQuote: 'Jen výběr: {words} slov',
+  aiScopeOnlyLimit: 'Tabulka nebo výběr přes více odstavců se odešle celý.',
   aiScopeOnlyGone: 'Jen výběr je zapnutý, ale už není nic vybráno. Vyberte text znovu a odešlete.',
   aiAskBtn: 'Zeptat se Mind',
   aiAskTitle: 'Zeptat se Mind na výběr',

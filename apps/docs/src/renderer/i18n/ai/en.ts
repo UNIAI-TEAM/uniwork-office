@@ -26,8 +26,9 @@ export const en = {
   aiScopeOnlyOffTitle:
     'Send only the selection: no rest of the document, no earlier messages, and edits stay inside it',
   aiScopeOnlyQuote: 'Selection only: {words} words',
+  aiScopeOnlyLimit: 'A table, or a selection over several paragraphs, is sent whole.',
   aiScopeOnlyGone:
-    'Selection only is on, but nothing is selected any more. Select the text again, then send.',
+    'This message was for a selection that is no longer there. Select it again, then send.',
   aiAskBtn: 'Ask Mind',
   aiAskTitle: 'Ask Mind about the selection',
   aiAskEditTitle: 'Edit this queued instruction',

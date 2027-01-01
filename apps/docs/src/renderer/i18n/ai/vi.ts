@@ -25,8 +25,9 @@ export const vi = {
   aiScopeOnlyOffTitle:
     'Chỉ gửi vùng chọn: không gửi phần còn lại của tài liệu hay các tin nhắn trước, và thay đổi nằm trong vùng chọn',
   aiScopeOnlyQuote: 'Chỉ vùng chọn: {words} từ',
+  aiScopeOnlyLimit: 'Bảng, hoặc vùng chọn qua nhiều đoạn, được gửi trọn cả bảng hay cả đoạn.',
   aiScopeOnlyGone:
-    'Đang bật Chỉ vùng chọn nhưng không còn vùng nào được chọn. Hãy chọn lại rồi gửi.',
+    'Tin nhắn này chỉ dành cho một vùng chọn, và vùng đó không còn được chọn. Hãy chọn lại rồi gửi.',
   aiAskBtn: 'Hỏi Mind',
   aiAskTitle: 'Hỏi Mind về phần đã chọn',
   aiAskEditTitle: 'Chỉnh sửa yêu cầu đang chờ này',

@@ -84,6 +84,7 @@ import { PDF_NAV_SCHEME, parsePdfNavHref } from './pdf-nav'
 import type { FileOpConfirm, PdfAiDeps, PdfAppDeps } from './tools'
 import { RunUndoAction } from './RunUndoAction'
 import { workedStepsLabel } from './worked-steps-label'
+import { pagesLabel, selectionKey, selectionPages } from './selection-scope'
 
 function readUniworkCloudStatus(): UniworkCloudStatusBridge | undefined {
   return (window as Window & { uniworkCloudStatus?: UniworkCloudStatusBridge }).uniworkCloudStatus
@@ -248,7 +249,7 @@ export function AiPanel({
       if (needModelHint !== null || !loop || loop.busy) return false
       // held until the user acknowledges the UniWork disclosure, as Send is
       if (uniworkGate.isBlocked()) return false
-      if (meta.scope?.only && !holdsScope(apiRef.current.selection())) {
+      if (scopeLost(meta.scope)) {
         // held, not retried: the next text selected for another reason is not what it was about
         msgQueue.hold()
         showScopeGone()
@@ -333,7 +334,7 @@ export function AiPanel({
               })),
             }
           : {}),
-        ...(scope ? { scope } : {}),
+        ...(scope ? { scope: { ...scope, keep: undefined } } : {}),
       })
       .catch(() => {
         /* silent */
@@ -759,6 +760,12 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
+  /** "Selection only" was on, and what is selected now is not what the message was about */
+  const scopeLost = (scope: AiScopeQuoteData | null | undefined): boolean => {
+    if (!scope?.only) return false
+    const sel = apiRef.current.selection()
+    return !sel || !holdsScope(sel) || selectionKey(sel) !== scope.keep
+  }
   const showScopeGone = (): void => {
     setScopeGone(true)
     window.setTimeout(() => setScopeGone(false), 5000)
@@ -785,7 +792,7 @@ export function AiPanel({
     const scope = retryScope !== undefined ? (retryScope ?? undefined) : selectionScopeQuote()
     // a retried "Selection only" message whose selection is gone must not go out with the whole
     // document instead
-    if (scope?.only && !holdsScope(apiRef.current.selection())) {
+    if (scopeLost(scope)) {
       showScopeGone()
       return false
     }
@@ -825,7 +832,7 @@ export function AiPanel({
         if (!mountedRef.current || (prepared && !prepared.isCurrent())) return
         // read in the same tick the skill builds its context, from the same selection
         const sel = apiRef.current.selection()
-        if (scope?.only && !holdsScope(sel)) {
+        if (scopeLost(scope)) {
           prepared?.restore()
           setPrompt((current) => current || instruction)
           patchLast({ streaming: false, text: t('aiScopeOnlyGone'), isError: true })
@@ -1049,7 +1056,7 @@ export function AiPanel({
 
   /** the chip's words: a text selection's page and size, or the region's page */
   const scopeLabel = (sel: NonNullable<ReturnType<PdfAppDeps['selection']>>): string => {
-    const page = sel.lastPage > sel.page ? `${sel.page}-${sel.lastPage}` : sel.page
+    const page = pagesLabel(selectionPages(sel))
     if (sel.region)
       return t('aiRegionChip', { page }) + (sel.region.picture ? t('aiRegionPicture') : '')
     return t('aiScopeSelection', { page, words: countWords(sel.text) })
@@ -1063,7 +1070,7 @@ export function AiPanel({
     return {
       label:
         only && !sel.region ? t('aiScopeOnlyQuote', { words: countWords(text) }) : scopeLabel(sel),
-      ...(only ? { only } : {}),
+      ...(only ? { only, keep: selectionKey(sel) } : {}),
       ...(text
         ? { text: text.length > SCOPE_TEXT_MAX ? `${text.slice(0, SCOPE_TEXT_MAX)}…` : text }
         : {}),
@@ -1503,7 +1510,7 @@ export function AiPanel({
                       className={`ai-scope-only-btn${selectionOnly ? ' on' : ''}`}
                       onClick={() => setSelectionOnly((v) => !v)}
                       aria-pressed={selectionOnly}
-                      data-tip={t(selectionOnly ? 'aiScopeOnlyOnTitle' : 'aiScopeOnlyOffTitle')}
+                      data-tip={`${t(selectionOnly ? 'aiScopeOnlyOnTitle' : 'aiScopeOnlyOffTitle')} · ${t('aiScopeOnlyLimit')}`}
                     >
                       <span className="ai-scope-only-dot" aria-hidden />
                       <span>{t('aiScopeOnly')}</span>

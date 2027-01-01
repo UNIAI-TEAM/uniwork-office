@@ -8,7 +8,12 @@ import type { AgentToolCall } from '@genoffice/agent-core'
 import { createPdfSkill } from '../src/renderer/ai/pdf-skill'
 import type { PdfAiDeps } from '../src/renderer/ai/tools'
 import { SCOPE_OFF_TOOLS, scopeRefusal } from '../src/renderer/ai/selection-scope'
-import { regionDisplayRect, regionNeedsPicture, textUnderRect } from '../src/renderer/ai/region'
+import {
+  regionDisplayRect,
+  regionNeedsPicture,
+  regionPictureScale,
+  textUnderRect,
+} from '../src/renderer/ai/region'
 import type { PageEntry } from '../src/renderer/search'
 
 type Sel = ReturnType<PdfAiDeps['selection']>
@@ -75,25 +80,28 @@ describe('the context of a Selection only request', () => {
     const names = skill.tools.map((t) => t.name)
     for (const name of SCOPE_OFF_TOOLS) expect(names).not.toContain(name)
     expect(names).toContain('edit_text')
-    expect(names).toContain('read_pages')
+    expect(names).not.toContain('read_pages')
   })
 })
 
 describe('tools in a Selection only run', () => {
   it('refuses edits on other pages and document-wide tools', () => {
-    expect(scopeRefusal(call('edit_text', { page: 3 }), 2, 2)?.isError).toBe(true)
-    expect(scopeRefusal(call('markup_text', { page: 1 }), 2, 2)?.output).toMatch(/page 2/)
-    expect(scopeRefusal(call('set_watermark', { text: 'X' }), 2, 2)?.isError).toBe(true)
-    expect(scopeRefusal(call('apply_ops', { ops: [] }), 2, 2)?.isError).toBe(true)
+    expect(scopeRefusal(call('edit_text', { page: 3 }), [2])?.isError).toBe(true)
+    expect(scopeRefusal(call('markup_text', { page: 1 }), [2])?.output).toMatch(/page 2/)
+    expect(scopeRefusal(call('set_watermark', { text: 'X' }), [2])?.isError).toBe(true)
+    expect(scopeRefusal(call('apply_ops', { ops: [] }), [2])?.isError).toBe(true)
     // a page tool without a usable page is refused rather than guessed
-    expect(scopeRefusal(call('insert_text', {}), 2, 2)?.isError).toBe(true)
+    expect(scopeRefusal(call('insert_text', {}), [2])?.isError).toBe(true)
   })
 
-  it('allows edits on the selected pages and reading anywhere', () => {
-    expect(scopeRefusal(call('edit_text', { page: 2 }), 2, 3)).toBeNull()
-    expect(scopeRefusal(call('insert_text', { page: 3 }), 2, 3)).toBeNull()
-    expect(scopeRefusal(call('read_pages', { start: 1, end: 4 }), 2, 2)).toBeNull()
-    expect(scopeRefusal(call('search_text', { query: 'x' }), 2, 2)).toBeNull()
+  it('allows edits on the selected pages only, and no reading of the rest', () => {
+    expect(scopeRefusal(call('edit_text', { page: 2 }), [2, 3])).toBeNull()
+    expect(scopeRefusal(call('insert_text', { page: 3 }), [2, 3])).toBeNull()
+    expect(scopeRefusal(call('read_pages', { start: 1, end: 4 }), [2])?.isError).toBe(true)
+    // pages 1 and 3 next to each other after a reorder: page 2 is not part of it
+    expect(scopeRefusal(call('edit_text', { page: 2 }), [1, 3])?.isError).toBe(true)
+    expect(scopeRefusal(call('ask_clarification'), [2])).toBeNull()
+    expect(scopeRefusal(call('search_text', { query: 'x' }), [2])?.isError).toBe(true)
   })
 
   it('the skill applies the refusal before the tool runs', async () => {
@@ -158,6 +166,11 @@ describe('region helpers', () => {
     expect(textUnderRect(entry, [90, 695, 220, 715])).toBe('Hello world')
     expect(textUnderRect(entry, [90, 675, 220, 715])).toBe('Hello worldSecond line')
     expect(textUnderRect(entry, [90, 100, 220, 200])).toBe('')
+  })
+
+  it('keeps the picture of any region within 1600 pixels', () => {
+    expect(regionPictureScale({ x: 0, y: 0, width: 12_000, height: 12_000 }) * 12_000).toBe(1600)
+    expect(regionPictureScale({ x: 0, y: 0, width: 100, height: 50 })).toBe(4)
   })
 
   it('treats a region with next to no text as a picture', () => {

@@ -23,6 +23,8 @@ export interface AiScopeGuardStorage {
   enforcing: boolean
   /** edits refused so far; a caller compares it around a change to tell a refused edit */
   blocked: number
+  /** selections that messages were sent or queued with, followed through every change */
+  kept: Map<string, { from: number; to: number }>
 }
 
 declare module '@tiptap/core' {
@@ -34,6 +36,8 @@ declare module '@tiptap/core' {
 const pluginKey = new PluginKey('aiScopeGuard')
 
 function stepInside(step: Step, range: { from: number; to: number }): boolean {
+  // the "changed by AI" highlight of the block around the selected words: on screen only
+  if (step instanceof AttrStep && step.attr === 'aiChanged') return true
   if (step instanceof AttrStep) return step.pos >= range.from && step.pos < range.to
   const span = step as { from?: unknown; to?: unknown }
   if (typeof span.from === 'number' && typeof span.to === 'number') {
@@ -60,10 +64,29 @@ export function aiScopeAllows(tr: Transaction, range: { from: number; to: number
   return true
 }
 
+/** carry the kept selections through a change; one swallowed by a larger replacement is gone */
+function followKept(kept: AiScopeGuardStorage['kept'], tr: Transaction): void {
+  if (!tr.docChanged || kept.size === 0) return
+  if (tr.getMeta(PERM_REGIONS_LOAD)) return kept.clear()
+  for (const [id, range] of kept) {
+    let { from, to } = range
+    let gone = false
+    for (const map of tr.mapping.maps) {
+      map.forEach((start, end) => {
+        if (start <= from && end >= to && (start < from || end > to)) gone = true
+      })
+      from = map.map(from, -1)
+      to = map.map(to, 1)
+    }
+    if (gone || from >= to) kept.delete(id)
+    else kept.set(id, { from, to })
+  }
+}
+
 export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorage>({
   name: 'aiScopeGuard',
   addStorage() {
-    return { range: null, enforcing: false, blocked: 0 }
+    return { range: null, enforcing: false, blocked: 0, kept: new Map() }
   },
   addProseMirrorPlugins() {
     const storage = this.storage
@@ -78,6 +101,7 @@ export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorag
         },
         // the range follows every change that went through, the user's included
         appendTransaction: (trs) => {
+          for (const tr of trs) followKept(storage.kept, tr)
           const range = storage.range
           if (!range) return null
           let { from, to } = range
@@ -94,21 +118,54 @@ export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorag
   },
 })
 
-/** set up the scope for a run: the span of top-level blocks `startIndex`..`endIndex` (inclusive) */
-export function setAiScope(editor: Editor, startIndex: number, endIndex: number): void {
+/** set up the scope for a run: what may be changed, in document positions */
+export function setAiScope(editor: Editor, range: { from: number; to: number }): void {
   const storage = editor.storage.aiScopeGuard
   if (!storage) return
-  const doc = editor.state.doc
-  let from = -1
-  let to = -1
-  let index = 0
-  doc.forEach((node, offset) => {
-    if (index === startIndex) from = offset
-    if (index === endIndex) to = offset + node.nodeSize
-    index++
-  })
-  storage.range = from >= 0 && to >= from ? { from, to } : null
+  storage.range = { ...range }
   storage.enforcing = false
+}
+
+/**
+ * One write of a tool that waited (a download): the guard is on for the write alone, so the user
+ * can go on typing elsewhere during the wait. True when the write was refused.
+ */
+export function writeInAiScope(editor: Editor, write: () => void): boolean {
+  const storage = editor.storage.aiScopeGuard
+  if (!storage?.range) {
+    write()
+    return false
+  }
+  const before = storage.blocked
+  const was = storage.enforcing
+  storage.enforcing = true
+  try {
+    write()
+  } finally {
+    storage.enforcing = was
+  }
+  return storage.blocked > before
+}
+
+const KEPT_MAX = 100
+let nextKept = 0
+
+/** remember what a message was sent with; the id finds it again after later edits */
+export function keepAiScope(editor: Editor, range: { from: number; to: number }): string | null {
+  const kept = editor.storage.aiScopeGuard?.kept
+  if (!kept) return null
+  const id = `s${++nextKept}`
+  kept.set(id, { ...range })
+  if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value!)
+  return id
+}
+
+/** where a kept selection is now; null once it was deleted, or replaced with more around it */
+export function keptAiScope(
+  editor: Editor,
+  id: string | undefined,
+): { from: number; to: number } | null {
+  return (id && editor.storage.aiScopeGuard?.kept.get(id)) || null
 }
 
 export function clearAiScope(editor: Editor): void {
@@ -121,4 +178,11 @@ export function clearAiScope(editor: Editor): void {
 /** the scoped range now, or null when no scoped run is set up */
 export function aiScopeRange(editor: Editor): { from: number; to: number } | null {
   return editor.storage.aiScopeGuard?.range ?? null
+}
+
+/** the live selection lies inside a kept one: its highlight says what the run is about */
+export function selectionInScope(editor: Editor, id: string | undefined): boolean {
+  const range = keptAiScope(editor, id)
+  const { from, to } = editor.state.selection
+  return range !== null && from >= range.from && to <= range.to
 }

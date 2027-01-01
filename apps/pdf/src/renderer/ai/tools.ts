@@ -91,6 +91,8 @@ export interface PdfAiDeps {
   selection(): {
     page: number
     lastPage: number
+    /** the pages it is on, when they do not follow each other (pages were reordered) */
+    pages?: readonly number[]
     text: string
     /** set when the scope is a dragged region (#3161) rather than a text selection */
     region?: {

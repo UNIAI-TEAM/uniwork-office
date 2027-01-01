@@ -2594,4 +2594,32 @@ describe('isolated runs', () => {
     await flush()
     expect(sent[1]).toMatchObject([{ role: 'user', text: 'scoped\n\nCTX' }])
   })
+
+  it('goes on from the scoped run before it, and no further back', async () => {
+    const { transport, sent } = recordingTransport([answer('a'), answer('b'), answer('c')])
+    const loop = new AgentLoop({ transport, skill: makeSkill() })
+    loop.run('first')
+    await flush()
+    loop.run('scoped', undefined, { isolated: true })
+    await flush()
+    loop.run('go on', undefined, { isolated: true, continued: true })
+    await flush()
+    const words = (m: AgentMessage) => ('text' in m ? m.text.split('\n')[0] : '')
+    expect(sent[2]!.map(words)).toEqual(['scoped', 'b', 'go on'])
+  })
+
+  it('asks for no summary of the earlier conversation', async () => {
+    const { transport, sent } = recordingTransport([answer('x'.repeat(4000)), answer('b')])
+    const loop = new AgentLoop({
+      transport,
+      skill: makeSkill(),
+      compaction: { maxBytes: 1000, keepRecentBytes: 100 },
+    })
+    loop.run('first')
+    await flush()
+    loop.run('scoped', undefined, { isolated: true })
+    await flush()
+    expect(sent).toHaveLength(2)
+    expect(sent[1]).toMatchObject([{ role: 'user', text: 'scoped\n\nCTX' }])
+  })
 })

@@ -5,6 +5,8 @@ export interface AiScopeQuoteData {
   text?: string
   /** sent with "Selection only" on: the request may carry nothing but that selection */
   only?: boolean
+  /** with `only`, for the panel alone: which selection that was */
+  keep?: string
 }
 
 /** Quote block on a user bubble: the document selection the message targeted */

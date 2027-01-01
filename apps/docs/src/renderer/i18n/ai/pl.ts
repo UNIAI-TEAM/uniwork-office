@@ -26,6 +26,7 @@ export const pl = {
   aiScopeOnlyOffTitle:
     'Wyślij tylko zaznaczenie: bez reszty dokumentu i wcześniejszych wiadomości; zmiany pozostają w jego obrębie',
   aiScopeOnlyQuote: 'Tylko zaznaczenie: {words} słów',
+  aiScopeOnlyLimit: 'Tabela lub zaznaczenie kilku akapitów jest wysyłane w całości.',
   aiScopeOnlyGone:
     'Opcja Tylko zaznaczenie jest włączona, ale nic nie jest już zaznaczone. Zaznacz tekst ponownie i wyślij.',
   aiAskBtn: 'Zapytaj Mind',

@@ -27,6 +27,7 @@ export const de = {
   aiScopeOnlyOffTitle:
     'Nur die Auswahl senden: ohne den Rest des Dokuments und frühere Nachrichten; Änderungen bleiben in der Auswahl',
   aiScopeOnlyQuote: 'Nur Auswahl: {words} Wörter',
+  aiScopeOnlyLimit: 'Eine Tabelle oder eine Auswahl über mehrere Absätze wird ganz gesendet.',
   aiScopeOnlyGone:
     'Nur Auswahl ist an, aber es ist nichts mehr ausgewählt. Wählen Sie den Text erneut aus und senden Sie dann.',
   aiAskBtn: 'Mind fragen',

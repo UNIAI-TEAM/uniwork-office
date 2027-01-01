@@ -92,6 +92,8 @@ export interface AgentRunOptions {
    * still kept, so later ordinary runs see the whole conversation.
    */
   isolated?: boolean
+  /** with `isolated`: this run goes on from the isolated run before it, and sends those turns too */
+  continued?: boolean
 }
 
 export interface AgentLoopOptions<TSnapshot = unknown> {
@@ -576,6 +578,8 @@ export class AgentLoop<TSnapshot = unknown> {
   private runUserMsg: AgentMessage | null = null
   /** the in-flight run sends only its own messages (see AgentRunOptions.isolated) */
   private isolatedRun = false
+  /** first message of the isolated run in flight, or of the chain of continued ones it ends */
+  private isolatedFrom: AgentMessage | null = null
   /** Only snapshots this loop attached are rewritten; ordinary/restored user text is not guessed at. */
   private staleContexts: Array<{ msg: AgentMessage; instruction: string; bytes: number }> = []
   private lastRequestAt = 0
@@ -671,6 +675,7 @@ export class AgentLoop<TSnapshot = unknown> {
     if (this.running || !instruction) return
     this.running = true
     this.isolatedRun = options?.isolated === true
+    if (!this.isolatedRun || !options?.continued) this.isolatedFrom = null
     this.cancelled = false
     this.turns = 0
     this.finalizing = false
@@ -764,7 +769,8 @@ export class AgentLoop<TSnapshot = unknown> {
   private async beginRun(userMsg: AgentMessage, contextBytes: number): Promise<void> {
     const generation = this.generation
     try {
-      await this.maybeCompact()
+      // the summary request would carry the very turns an isolated run leaves out
+      if (!this.isolatedRun) await this.maybeCompact()
     } catch {
       // Proceed with the run even if compaction fails (an over-budget history only costs more, it's still correct)
     }
@@ -788,6 +794,7 @@ export class AgentLoop<TSnapshot = unknown> {
       userMsg = { ...userMsg, text: sanitizeAgentPayload(userMsg.text) }
     }
     this.runUserMsg = userMsg
+    if (this.isolatedRun) this.isolatedFrom ??= userMsg
     if (contextBytes > 0 && userMsg.role === 'user' && userMsg.instruction !== undefined) {
       this.staleContexts.push({
         msg: userMsg,
@@ -1143,7 +1150,8 @@ export class AgentLoop<TSnapshot = unknown> {
    */
   private requestMessages(): AgentMessage[] {
     if (this.isolatedRun && this.runUserMsg) {
-      const start = this.history.lastIndexOf(this.runUserMsg)
+      const from = this.isolatedFrom ? this.history.lastIndexOf(this.isolatedFrom) : -1
+      const start = from >= 0 ? from : this.history.lastIndexOf(this.runUserMsg)
       if (start >= 0) return this.history.slice(start)
     }
     return [...this.history]

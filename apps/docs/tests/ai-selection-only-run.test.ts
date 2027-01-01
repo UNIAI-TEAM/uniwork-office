@@ -7,6 +7,7 @@ import { Editor } from '@tiptap/core'
 import { defaultAiSettings } from '@genoffice/ai-provider'
 import { readyUniworkAi, resetUniworkAi } from '../../../packages/ui/tests/helpers/uniwork-ack'
 import { editorExtensions } from '../src/renderer/editor/extensions'
+import { keptAiScope } from '../src/renderer/editor/ai-scope-guard'
 import { t } from '../src/renderer/i18n/locale'
 
 const harness = vi.hoisted(() => ({
@@ -127,7 +128,9 @@ describe('a Selection only message of the Docs panel', () => {
     enter('First')
     await wait()
     enter('Second')
-    select(4, 4)
+    // the selected words are deleted while the first reply runs
+    act(() => void editor.commands.deleteRange({ from: 1, to: 12 }))
+    render()
     act(() => harness.finish!())
     await wait(900)
     expect(harness.runs).toHaveLength(1)
@@ -144,5 +147,18 @@ describe('a Selection only message of the Docs panel', () => {
     act(() => harness.finish!())
     await wait()
     expect(harness.runs.at(-1)).toEqual({ text: 'Second', isolated: true })
+  })
+
+  it('goes with what was selected then, not with what is selected now', async () => {
+    await mount()
+    enter('First')
+    await wait()
+    enter('Second')
+    select(20, 24)
+    act(() => harness.finish!())
+    await wait()
+    expect(harness.runs.at(-1)).toEqual({ text: 'Second', isolated: true })
+    expect(keptAiScope(editor, 'none')).toBeNull()
+    expect(editor.state.selection.from).toBe(20)
   })
 })

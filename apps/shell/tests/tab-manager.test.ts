@@ -2298,6 +2298,22 @@ describe('deferred reveal for dragged-in Docs files (#3457)', () => {
     expect(manager.list().find((t) => t.id === first)?.active).toBe(true)
   })
 
+  it('stops waiting for a dropped document when the window closes', () => {
+    vi.useFakeTimers()
+    try {
+      manager.openDocsTab('/first.docx', { deferReveal: true })
+      for (const [event, handler] of shellWindow.on.mock.calls) {
+        if (event === 'closed') (handler as () => void)()
+      }
+      shellWindow.getContentBounds = () => {
+        throw new Error('Object has been destroyed')
+      }
+      expect(() => vi.advanceTimersByTime(10_000)).not.toThrow()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps the view from before the first of two drops until the last is ready', () => {
     manager.openDocsTab('/open.docx')
     const openView = lastCreatedView(createDocsView)
