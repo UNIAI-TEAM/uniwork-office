@@ -3,6 +3,7 @@ import { Extension } from '@tiptap/core'
 import { Fragment, Mark, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { Step, StepMap, StepResult, type Mappable } from '@tiptap/pm/transform'
+import type { SavePlan } from './convert'
 import { PERM_REGIONS_LOAD } from './perm-regions'
 import { TRACK_IGNORE } from './revisions'
 import { PHASED_APPEND } from './streaming-tail-guard'
@@ -255,35 +256,17 @@ export function buildRebaseIndexMap(
 }
 
 /**
- * Protected blocks the save writes, per kind, in document order. Pictures are
- * left out: a save cannot patch old bytes back into a replaced one, so without
- * an anchor it is rebuilt from its preview instead.
- */
-function writtenProtected(doc: ProseMirrorNode): Map<string, ProseMirrorNode['attrs'][]> {
-  const kinds = new Map<string, ProseMirrorNode['attrs'][]>()
-  doc.forEach(({ type, attrs }) => {
-    if (type.name !== 'docProtected' || attrs.blockType === 'image') return
-    // with neither an anchor nor a generated payload the save has nothing to write
-    if (attrs.docxIndex == null && !attrs.genXml && !attrs.genChart) return
-    const list = kinds.get(attrs.blockType as string)
-    if (list) list.push(attrs)
-    else kinds.set(attrs.blockType as string, [attrs])
-  })
-  return kinds
-}
-
-/**
  * The lineage to keep when a save rewrites the document instead of patching it.
  * The undo history goes, but an AI run snapshot from before the save still holds
  * the old anchors and Roll back must resolve them. An anchor moves to a block
- * with the very XML it had. A protected block whose XML the save changed cannot
- * be written from the model, so it is found by its place among its kind, and the
- * next save patches the old values back into it. Any other anchor is left out
- * and its block written from the model.
+ * with the very XML it had, or with the very XML the save wrote for it (an edited
+ * equation or field cannot be written from the model; the next save patches the
+ * old values back). Any other anchor is left out and its block written from the
+ * model, which is how a replaced picture gets its old bytes back.
  */
 export function lineageAfterRewrite(
   state: EditorState,
-  savedDoc: ProseMirrorNode,
+  plan: Pick<SavePlan, 'saveBlocks' | 'saveBlockIndexByDocx'>,
   oldBlocks: readonly Block[],
   newBlocks: readonly Block[],
   fromEpoch: number | null,
@@ -307,15 +290,12 @@ export function lineageAfterRewrite(
     seen.set(originalXml, nth + 1)
     indexMap.set(docxIndex, at[Math.min(nth, at.length - 1)]!)
   }
-  const saved = writtenProtected(savedDoc)
-  for (const [kind, before] of writtenProtected(state.doc)) {
-    const after = saved.get(kind)
-    if (after?.length !== before.length) continue
-    before.forEach(({ docxIndex }, i) => {
-      if (typeof docxIndex === 'number' && !indexMap.has(docxIndex)) {
-        indexMap.set(docxIndex, after[i]!.docxIndex as number)
-      }
-    })
+  for (const [docxIndex, at] of plan.saveBlockIndexByDocx) {
+    const block = plan.saveBlocks[at]
+    // a replaced picture's XML gets its new reference only inside the engine
+    if (block?.kind !== 'xml' || block.replaceImage) continue
+    const index = written.get(block.xml)?.[0]
+    if (index !== undefined) indexMap.set(docxIndex, index)
   }
   const transitions = new Map(anchorRebaseKey.getState(state)?.transitions)
   transitions.set(fromEpoch, { toEpoch, indexMap })

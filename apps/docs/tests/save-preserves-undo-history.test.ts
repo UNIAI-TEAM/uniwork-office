@@ -1000,7 +1000,10 @@ describe('Docs save preserves undo history and selections via epoch-tagged ancho
     expect(await again.file('word/document.xml')!.async('string')).toContain('c+d')
   })
 
-  it('keeps a protected block edited before a rewriting save when Roll back restores it', async () => {
+  it.each([
+    ['another block deleted', false],
+    ['a chart inserted', true],
+  ])('keeps a protected block edited before a rewriting save (%s)', async (_, chart) => {
     const equation = (v: string): string =>
       `<w:p><m:oMathPara><m:oMath><m:r><m:t>${v}</m:t></m:r></m:oMath></m:oMathPara></w:p>`
     const { editor, ctx, path } = await createDocFixture(
@@ -1019,7 +1022,19 @@ describe('Docs save preserves undo history and selections via epoch-tagged ancho
       }),
     )
     const from = editor.state.doc.child(0).nodeSize
-    editor.view.dispatch(editor.state.tr.delete(from, from + editor.state.doc.child(1).nodeSize))
+    if (chart) {
+      const genChart = {
+        kind: 'bar',
+        categories: ['a'],
+        series: [{ name: 's', values: [1] }],
+      }
+      editor.commands.insertContentAt(from, {
+        type: 'docProtected',
+        attrs: { docxIndex: null, blockType: 'chart', genChart },
+      })
+    } else {
+      editor.view.dispatch(editor.state.tr.delete(from, from + editor.state.doc.child(1).nodeSize))
+    }
     expect(await save(ctx, false, false)).toBe(true)
     expect(await documentXml()).toContain('z+w')
 
@@ -1042,7 +1057,7 @@ describe('Docs save preserves undo history and selections via epoch-tagged ancho
     const { editor } = await createDocFixture('<w:p><w:r><w:t>x</w:t></w:r></w:p>')
     const lineage = lineageAfterRewrite(
       editor.state,
-      editor.state.doc,
+      { saveBlocks: [], saveBlockIndexByDocx: new Map() },
       [block(0, '<a/>'), block(1, '<pic rId="1"/>'), block(2, '<same/>'), block(3, '<same/>')],
       [block(0, '<pic rId="2"/>'), block(1, '<a/>'), block(2, '<same/>')],
       1,

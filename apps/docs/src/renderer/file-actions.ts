@@ -1910,7 +1910,8 @@ async function saveOnce(
           ? undefined
           : lineageAfterRewrite(
               editor.state,
-              savedDoc,
+              // the editor still holds the document this save wrote
+              pmDocToSavePlan(editor.getJSON() as PmNode, doc.parsed.blocks),
               doc.parsed.blocks,
               reparsed.blocks,
               previousEpoch,
