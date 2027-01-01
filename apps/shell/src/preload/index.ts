@@ -70,6 +70,7 @@ import type {
   UniworkResult,
   UniworkSearchPage,
   UniworkSearchQuery,
+  UniworkOtherPage,
   UniworkSourceListPage,
   UniworkSharedPage,
   UniworkSharedQuery,
@@ -1458,6 +1459,11 @@ const homeApi: HomeApi = {
   async uniworkUnfavoriteDocument(documentId: string) {
     return asUniworkActionResult<{ documentId: string }>(
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.unfavoriteDocument, documentId),
+    )
+  },
+  async uniworkListOtherWorkspaces(q) {
+    return asUniworkResult<UniworkOtherPage>(
+      await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.listOtherWorkspaces, q),
     )
   },
   async uniworkListSources(q) {

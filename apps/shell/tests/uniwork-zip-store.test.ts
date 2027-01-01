@@ -343,3 +343,55 @@ describe('absent bridge', () => {
     expect(bridge.files).toEqual([])
   })
 })
+
+describe('runZipDownload: Từ workspace khác (UNI-3045)', () => {
+  const other = (docs: DocumentsHomeDoc[]) =>
+    runZipDownload({ bridge, workspaceId: 'ws-1', screen: 'other-workspaces', docs })
+
+  it('downloads each file on its own, from the workspace of its row', async () => {
+    expect(
+      await other([doc('a', { workspaceId: 'ws-2' }), doc('b', { workspaceId: 'ws-3' })]),
+    ).toBe(true)
+    expect(bridge.starts).toEqual([])
+    expect(bridge.files.map((f) => [f.workspaceId, f.documentId])).toEqual([
+      ['ws-2', 'a'],
+      ['ws-3', 'b'],
+    ])
+  })
+
+  it('a reset in the middle drops the late answer and asks for no further file', async () => {
+    let answer!: () => void
+    const save = bridge.downloadFile.bind(bridge)
+    bridge.downloadFile = async (input) => {
+      const saved = await save(input)
+      await new Promise<void>((resolve) => {
+        answer = resolve
+      })
+      return saved
+    }
+    const pending = other([doc('a', { workspaceId: 'ws-2' }), doc('b', { workspaceId: 'ws-2' })])
+    await tick()
+    resetZipDownloadStore()
+    answer()
+    expect(await pending).toBe(false)
+    expect(bridge.files).toHaveLength(1)
+    expect(zipRuns()).toEqual([])
+    expect(isZipDownloadBusy()).toBe(false)
+  })
+
+  it('a zip start answered after a reset adds no run, and the next download is taken', async () => {
+    let answer!: (r: { ok: true; runId: string }) => void
+    bridge.nextStart = new Promise((resolve) => {
+      answer = resolve
+    })
+    const pending = run(files(2))
+    await tick()
+    resetZipDownloadStore()
+    answer({ ok: true, runId: 'late' })
+    expect(await pending).toBe(false)
+    expect(zipRuns()).toEqual([])
+    expect(isZipDownloadBusy()).toBe(false)
+    expect(await run([doc('a')])).toBe(true)
+    expect(zipRuns()).toHaveLength(1)
+  })
+})

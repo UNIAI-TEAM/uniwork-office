@@ -5,6 +5,9 @@ import type {
   UniworkDocSummary,
   UniworkEntryKind,
   UniworkFolderNode,
+  UniworkOtherItem,
+  UniworkOtherPage,
+  UniworkOtherSource,
   UniworkSourceFile,
   UniworkSourceListPage,
   UniworkStar,
@@ -608,7 +611,76 @@ function sourceFile(value: unknown): UniworkSourceFile {
     canSave: row.can_save === true,
     ...(text(row.document_id, 128) ? { documentId: text(row.document_id, 128) } : {}),
     ...(row.kind === 'page' ? { kind: 'page' as const } : {}),
+    ...unitOf(row.unit),
   }
+}
+
+function unitOf(value: unknown): Pick<UniworkSourceFile, 'unit'> {
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.name !== 'string') return {}
+  return { unit: { id: value.id, name: value.name } }
+}
+
+/**
+ * UNI-3045: `GET /workspaces/{ws}/documents/from-other-workspaces`, read the way the web reads it
+ * (D elsewhere-schema.ts): lenient row by row, a source or a shape the app does not know is left
+ * out, and a body that is not a list fails closed.
+ */
+export function parseOtherWorkspaces(raw: unknown, workspaceId: string): UniworkOtherPage {
+  const body = record(raw)
+  if (!Array.isArray(body.items)) bad()
+  const next = body.next_cursor
+  if (next !== null && next !== undefined && typeof next !== 'string') bad()
+  const items = body.items.flatMap((value) => otherItem(record(value), workspaceId) ?? [])
+  return {
+    items,
+    nextCursor: typeof next === 'string' && next ? next : null,
+    searchable: body.searchable === true,
+  }
+}
+
+const OTHER_SOURCES: readonly UniworkOtherSource[] = ['chat', 'meeting', 'task', 'share']
+
+function otherItem(row: Record<string, unknown>, workspaceId: string): UniworkOtherItem | null {
+  const from = record(row.source)
+  const source = OTHER_SOURCES.find((kind) => kind === from.kind)
+  if (!source) return null
+  const text = (field: unknown, max = 1024) =>
+    typeof field === 'string' && field.length <= max ? field : ''
+  const sent = isRecord(row.sent_by) ? row.sent_by : null
+  const sentBy =
+    sent && text(sent.id, 128) ? { id: text(sent.id, 128), name: text(sent.name, 256) } : null
+  const level = text(row.my_level, 32) || 'view'
+  const facts = { source, title: text(from.title), sentBy, sentAt: text(row.sent_at, 64), level }
+  if (row.kind === 'document') {
+    const doc = isRecord(row.document) ? row.document : null
+    const kind = doc ? kindOf(doc.kind) : null
+    if (!doc || !kind) return null
+    // the list's level is the one that stands: it is what this way here grants
+    return {
+      kind: 'document',
+      document: summaryRow({ ...doc, my_level: level }, workspaceId, kind),
+      facts,
+    }
+  }
+  // a file is served by the source routes of a chat or a task only
+  const fileId = text(row.source_file_id, 128)
+  // an id the download route does not take would show a row that only fails
+  if (row.kind !== 'file' || (source !== 'chat' && source !== 'task')) return null
+  if (!new RegExp(`^${source}:[A-Za-z0-9_-]{1,64}$`).test(fileId)) return null
+  const file = sourceFile({
+    id: fileId,
+    source,
+    parent: { kind: source === 'chat' ? 'chat_channel' : 'task', id: from.id, title: facts.title },
+    name: row.name,
+    mime_type: row.mime_type,
+    extension: row.extension,
+    size_bytes: row.size_bytes,
+    updated_at: row.sent_at,
+    owner: sentBy,
+    can_open_in_app: row.can_open_in_app,
+    can_save: row.can_save,
+  })
+  return { kind: 'file', file, facts }
 }
 
 export function parseUpload(raw: unknown): UploadReceipt {

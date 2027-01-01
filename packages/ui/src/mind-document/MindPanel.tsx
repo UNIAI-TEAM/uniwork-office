@@ -3,9 +3,12 @@
  * conversation the document holds, one box that both asks and edits, and the state the panel is in.
  * It draws with the Ask Mind thread and box, so it looks as Mind does everywhere.
  */
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { ReactElement, ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { DragEvent, ReactElement, ReactNode } from 'react'
+import { isRtlLang } from '@genoffice/i18n'
 import { AiQueueStrip } from '../AiQueueStrip'
+import { MindPlusGlyph } from '../mind-box/MindBox'
+import { SkillAttachmentDraft, SkillAttachmentMenu } from '../skill-attachments'
 import { AI_QUEUE_LABELS } from '../strings-ai-queue'
 import { askUniText } from '../strings-ask-uni'
 import { mindText } from '../strings-mind-document'
@@ -14,6 +17,7 @@ import { AskUniModeButton } from '../ask-uni/AskUniModeButton'
 import { ASKUNI_MAX_QUESTION, AskUniComposerBox } from '../ask-uni/AskUniComposerBox'
 import { AskUniThread } from '../ask-uni/AskUniThread'
 import '../ask-uni/ask-uni.css'
+import { useFitRow } from './fit-row'
 import { MindHeader } from './MindHeader'
 import { MindButton, MindCard, MindState, MindWorkLine, workLineKey } from './MindNotices'
 import { PlanCard } from './plan-card'
@@ -31,6 +35,64 @@ export interface MindPanelProps {
   headerExtra?: ReactNode
   /** the host's model picker, which stands beside the mode button */
   modelPicker?: ReactNode
+  /** the editor's chips of what goes with the question: the selection, attached files */
+  chips?: ReactNode
+  /**
+   * The editor's own control beside the "+", such as Track changes. It holds a mark
+   * (`MindTrackGlyph`) beside its `.ai-track-label`, and its name as `title`: in a narrow panel
+   * only the mark shows.
+   */
+  control?: ReactNode
+  /** opens the editor's file picker: "+" offers files only where the editor takes them */
+  onAddFile?: (() => void) | undefined
+  onPasteFiles?: ((files: File[]) => void) | undefined
+  /** files dropped anywhere on the panel */
+  onDropFiles?: ((files: File[]) => void) | undefined
+  /** the editor's own lines and cards under the running answer: progress, a draft to keep */
+  below?: ReactNode
+  /** a question of the editor's own, such as a clarify card, which stands where the box was */
+  asking?: ReactNode
+  /** what an empty chat offers to start with; `session.compose` puts one in the box */
+  starters?: ReactNode
+}
+
+/** what the host puts in the box and around it */
+type BoxSlots = Pick<
+  MindPanelProps,
+  | 'modelPicker'
+  | 'chips'
+  | 'control'
+  | 'onAddFile'
+  | 'onPasteFiles'
+  | 'below'
+  | 'asking'
+  | 'starters'
+>
+
+/** the "+" of the editors: files, and the installed skills where there are any */
+function Plus({
+  session,
+  onAddFile,
+}: {
+  session: MindSession
+  onAddFile: (() => void) | undefined
+}): ReactElement | null {
+  const { lang, skills } = session
+  if (skills.enabled) {
+    return <SkillAttachmentMenu state={skills} lang={lang} onAddFile={onAddFile} />
+  }
+  if (!onAddFile) return null
+  return (
+    <button
+      type="button"
+      className="mind-icon-btn"
+      onClick={onAddFile}
+      title={mindText(lang, 'attach')}
+      aria-label={mindText(lang, 'attach')}
+    >
+      <MindPlusGlyph />
+    </button>
+  )
 }
 
 function useThreadAdapter(session: MindSession): AskUniAdapter {
@@ -85,14 +147,8 @@ function Queue({
   )
 }
 
-function Composer({
-  session,
-  modelPicker,
-}: {
-  session: MindSession
-  modelPicker: ReactNode
-}): ReactElement {
-  const { lang, value, setValue, queue, stream } = session
+function Composer({ session, slots }: { session: MindSession; slots: BoxSlots }): ReactElement {
+  const { lang, value, setValue, stream, queue, skills, missingSkills, refusal } = session
   return (
     <AskUniComposerBox
       queue={{
@@ -100,18 +156,39 @@ function Composer({
         add: () => {
           // the words stay in the box until they have somewhere to go
           if (session.locked) return
-          queue.enqueue(value, { requestKey: crypto.randomUUID() })
+          session.enqueue(value)
           setValue('')
         },
       }}
       over={<Queue session={session} locked={session.locked} />}
-      rowEnd={modelPicker}
+      above={
+        <>
+          {slots.chips}
+          <SkillAttachmentDraft state={skills} lang={lang} />
+          {refusal ? (
+            <p className="mind-doc-note" role="alert">
+              {mindText(lang, refusal)}
+            </p>
+          ) : null}
+          {missingSkills.length > 0 ? (
+            <p className="mind-doc-note" role="status">
+              {mindText(lang, 'skillMissing', { names: missingSkills.join(', ') })}
+            </p>
+          ) : null}
+        </>
+      }
+      rowStart={
+        <>
+          <Plus session={session} onAddFile={slots.onAddFile} />
+          {slots.control}
+        </>
+      }
+      onPasteFiles={slots.onPasteFiles}
+      rowEnd={slots.modelPicker}
       value={value}
       onValueChange={setValue}
       onSend={() => {
-        if (session.locked) return
-        session.ask(value.trim())
-        setValue('')
+        if (session.ask(value.trim())) setValue('')
       }}
       onStop={() => {
         queue.hold()
@@ -149,13 +226,13 @@ function Chat({
   session,
   documentName,
   elsewhere,
-  modelPicker,
+  slots,
   onStatus,
 }: {
   session: MindSession
   documentName: string
   elsewhere: MindPanelProps['elsewhere']
-  modelPicker: ReactNode
+  slots: BoxSlots
   onStatus(text: string): void
 }): ReactElement {
   const { lang, stream, conversationId, queue, moved } = session
@@ -182,14 +259,24 @@ function Chat({
         </button>
       ) : null}
       {empty ? (
-        <MindState title={mindText(lang, 'emptyTitle')} body={mindText(lang, 'emptyBody')} />
+        <MindState
+          title={mindText(lang, 'emptyTitle')}
+          body={mindText(lang, 'emptyBody')}
+          action={slots.starters}
+        />
       ) : (
         <AskUniThread
           conversationId={conversationId}
           stream={stream}
-          onRegenerate={session.ask}
+          // a stored question asked again takes nothing of what stands in the box
+          onRegenerate={(question, skillNames = []) => session.ask(question, skillNames)}
           canRegenerate={() => !session.locked}
           waiting={session.review !== null}
+          quoteOf={session.quoteOf}
+          rollBack={(messageId) => {
+            const press = session.rollBack(messageId)
+            return press && { label: mindText(lang, 'rollBack'), press }
+          }}
           onStatus={onStatus}
           divider={
             session.openedAfter
@@ -201,12 +288,13 @@ function Chat({
           }
           // the queue or a card growing under the thread shortens it, as the work line does
           tail={{
-            key: `${workKey}:${waiting}:${session.review?.id ?? ''}:${session.otherTurn ?? ''}`,
+            key: `${workKey}:${waiting}:${session.review?.id ?? ''}:${session.otherTurn ?? ''}:${slots.below ? 1 : 0}`,
             node:
-              workKey || session.review ? (
+              workKey || session.review || slots.below ? (
                 <>
                   <MindWorkLine session={session} />
                   <Review session={session} />
+                  {slots.below}
                 </>
               ) : null,
           }}
@@ -231,8 +319,10 @@ function Chat({
           </MindCard>
           <Queue session={session} locked />
         </div>
+      ) : slots.asking ? (
+        <div className="mind-doc-foot">{slots.asking}</div>
       ) : (
-        <Composer session={session} modelPicker={modelPicker} />
+        <Composer session={session} slots={slots} />
       )}
     </>
   )
@@ -257,7 +347,7 @@ function Body(props: MindPanelProps & { onStatus(text: string): void }): ReactEl
         session={session}
         documentName={props.documentName}
         elsewhere={props.elsewhere}
-        modelPicker={props.modelPicker}
+        slots={props}
         onStatus={props.onStatus}
       />
     )
@@ -293,6 +383,7 @@ export function MindPanel(props: MindPanelProps): ReactElement {
   /** what stands where the box was; 'ready' while there is one */
   const view = phase !== 'ready' ? phase : moved ? 'moved' : 'ready'
   const section = useRef<HTMLElement>(null)
+  useFitRow(section)
   const was = useRef(view)
   useLayoutEffect(() => {
     const from = was.current
@@ -311,9 +402,45 @@ export function MindPanel(props: MindPanelProps): ReactElement {
         : session.review
           ? mindText(lang, 'waitingYou')
           : ''
+  const { focusTick } = session
+  const focused = useRef(0)
+  // the box may not be there yet: the call waits for it
+  useEffect(() => {
+    if (focusTick === focused.current) return
+    // the box's own field: a card of the editor's may have fields of its own
+    const box = section.current?.querySelector<HTMLTextAreaElement>('textarea.mind-box-field')
+    if (!box) return
+    focused.current = focusTick
+    box.focus()
+  }, [focusTick, view, props.asking])
+  const [dropping, setDropping] = useState(false)
+  const { onDropFiles } = props
+  /** a drag of files, which this panel takes */
+  const takes = (e: DragEvent): boolean =>
+    !!onDropFiles && view === 'ready' && e.dataTransfer.types.includes('Files')
   return (
     <AskUniAdapterProvider adapter={adapter}>
-      <section ref={section} className="askuni-doc mind-doc" aria-label={mindText(lang, 'region')}>
+      <section
+        ref={section}
+        className={dropping ? 'askuni-doc mind-doc is-dropping' : 'askuni-doc mind-doc'}
+        aria-label={mindText(lang, 'region')}
+        dir={isRtlLang(lang) ? 'rtl' : 'ltr'}
+        data-popover-bounds
+        onDragOver={(e) => {
+          if (!takes(e)) return
+          e.preventDefault()
+          setDropping(true)
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false)
+        }}
+        onDrop={(e) => {
+          if (!takes(e)) return
+          e.preventDefault()
+          setDropping(false)
+          onDropFiles!([...e.dataTransfer.files])
+        }}
+      >
         <MindHeader session={session} documentName={props.documentName} extra={props.headerExtra} />
         <Body {...props} onStatus={setStatus} />
         {/* the turn's status, and what happens to the chat, each said once */}

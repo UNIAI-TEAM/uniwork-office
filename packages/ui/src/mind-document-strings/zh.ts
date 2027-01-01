@@ -49,4 +49,10 @@ export const zh = {
   waitingYou: 'Mind 正在等你确认。',
   otherTurn: 'Mind 正在回答此文件上的另一个请求。',
   stopOther: '停止它',
+  attach: '添加附件',
+  skillsTooLong: '附带的技能太长了。请移除一个后重试。',
+  skillMissing: '技能 {names} 已不再安装。',
+  skillUnreadable: '无法读取附带的技能。请重试。',
+  questionRefused: 'Mind 没有接收这个问题。请修改或缩短后重新发送。',
+  rollBack: '从这一轮撤销',
 }

@@ -2,6 +2,7 @@ import { useId, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { AskUniCitation, AskUniMessage } from '@genoffice/ai-provider/askuni'
 import { Markdown, type MarkdownInlineToken } from '../Markdown'
+import { AiFileChips, AiSkillChips } from '../AiSkillsMenu'
 import '../markdown.css'
 import type { AskUniStringKey } from '../strings-ask-uni'
 import { UniAiMark } from '../UniAiMark'
@@ -18,9 +19,13 @@ const CITE_TOKEN = new RegExp(PLACE_MARKER + '|\\[S\\d+\\]', 'gi')
 
 /** a question or an answer; `notice` is optional so a live turn can carry what it knows so far */
 export type AskUniTurnMessage = Pick<AskUniMessage, 'id' | 'role' | 'content' | 'citations'> &
-  Partial<Pick<AskUniMessage, 'notice' | 'createdAt' | 'proposals' | 'steps'>> & {
+  Partial<
+    Pick<AskUniMessage, 'notice' | 'createdAt' | 'proposals' | 'steps' | 'skillNames' | 'fileNames'>
+  > & {
     /** stands only for its proposal card: its words are not known, so none are said of them */
     cardOnly?: boolean
+    /** what the selection chip said of a question, while the panel remembers */
+    quote?: string
   }
 
 const NOTICE_KEYS: Record<string, AskUniStringKey> = {
@@ -120,6 +125,7 @@ export function AskUniTurn({
   proposalState,
   onRegenerate,
   regenerateDisabled,
+  rollBack,
   feedback,
   onOpenCitation,
   userName,
@@ -133,6 +139,8 @@ export function AskUniTurn({
   proposalState?: { patches: ProposalPatches; readOnly: boolean } | undefined
   onRegenerate?: (() => void) | undefined
   regenerateDisabled?: boolean | undefined
+  /** takes back what this answer's turn changed, where that is still possible */
+  rollBack?: { label: string; press(): void } | undefined
   feedback?: AskUniFeedbackApi | undefined
   /** open a cited source; false = it did not open. Defaults to the adapter's opener, if it has one */
   onOpenCitation?: (c: AskUniCitation) => Promise<boolean>
@@ -157,6 +165,9 @@ export function AskUniTurn({
       <li className="askuni-v2-turn is-user">
         <p className="askuni-v2-meta">{headed(userName || t('askUniYou'))}</p>
         <p className="askuni-v2-question">{message.content}</p>
+        {message.quote ? <p className="askuni-v2-quote">{message.quote}</p> : null}
+        <AiFileChips lang={adapter.lang} names={message.fileNames ?? []} />
+        <AiSkillChips lang={adapter.lang} names={message.skillNames ?? []} />
       </li>
     )
   }
@@ -276,6 +287,7 @@ export function AskUniTurn({
             citations={message.citations}
             onRegenerate={onRegenerate}
             regenerateDisabled={regenerateDisabled}
+            rollBack={rollBack}
             feedback={feedback}
           />
         ) : null}
