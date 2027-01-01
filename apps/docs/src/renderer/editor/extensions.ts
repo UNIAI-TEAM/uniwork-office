@@ -12,6 +12,7 @@ import { textParaLineBox } from '../text-layout/para-line-box'
 import { planStrayTab } from '../text-layout/stray-tab-stop'
 import { inlineSegments, type InlineRun, type InlineSegments } from '../text-layout/inline-segments'
 import { MultiSelect } from './multi-select'
+import { retypedCellParas } from './retyped-cell-paras'
 import { CrossCellDrag } from './cross-cell-drag'
 import { PendingSelection } from './pending-selection'
 import { Editor, Extension, Node } from '@tiptap/core'
@@ -316,6 +317,8 @@ const anchorAttrs = {
   tblPara: { default: null as string | null },
   styleId: { default: null as string | null },
   aiChanged: { default: false },
+  /** accept / reject of the pPrChange this paragraph had: a table cell replays it on save */
+  pPrResolution: { default: null },
   /** user bookmark names starting in this paragraph */
   bookmarks: { default: null as string[] | null },
   /** Word internal bookmarks (_Ref/_Toc…): kept out of the bookmark manager, written back verbatim on paragraph rebuild so cross-references don't break */
@@ -3825,7 +3828,9 @@ export const DocNestedTable = Node.create({
             if (paras.join('\n') === cell.paras.join('\n')) return cell
             changed = true
             const next = { ...cell, paras }
-            delete next.richParas
+            const richParas = retypedCellParas(cell, paras)
+            if (richParas) next.richParas = richParas
+            else delete next.richParas
             return next
           }),
         )

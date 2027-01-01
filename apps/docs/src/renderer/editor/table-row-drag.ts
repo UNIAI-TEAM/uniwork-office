@@ -93,11 +93,48 @@ export function rowChromePx(tr: HTMLElement, heightTwips: number): number {
   return Number.isFinite(chrome) ? chrome : 0
 }
 
+/**
+ * What the paginator put in a row: the page gap inside a row split over two
+ * pages and the fill under its last fragment. They are the page's, and stored
+ * in w:trHeight they would stay in the row for good.
+ */
+export function rowPageExtraPx(tr: HTMLTableRowElement): number {
+  let gaps = 0
+  for (const cell of Array.from(tr.cells)) {
+    let inCell = 0
+    // a row of a nested table cut across pages puts one gap in each of its side-by-side
+    // cells, under one key: the row grows by it once
+    const nested = new Map<Element | null, Map<string, number>>()
+    cell.querySelectorAll<HTMLElement>('.page-gap-inline').forEach((gap) => {
+      if (gap.parentElement?.closest('.page-gap-inline')) return
+      const key = gap.dataset.gapKey
+      if (key === undefined) {
+        inCell += gap.offsetHeight
+        return
+      }
+      const row = gap.closest('tr')
+      const byKey = nested.get(row) ?? new Map<string, number>()
+      nested.set(row, byKey.set(key, Math.max(byKey.get(key) ?? 0, gap.offsetHeight)))
+    })
+    for (const byKey of nested.values()) for (const height of byKey.values()) inCell += height
+    gaps = Math.max(gaps, inCell)
+  }
+  const fill = parseFloat(tr.dataset.splitExtra ?? '')
+  return gaps + (fill > 0 ? fill : 0)
+}
+
+/** a row's painted height without the paginator's part */
+export function ownRowHeight(tr: HTMLTableRowElement): number {
+  const own = tr.offsetHeight - rowPageExtraPx(tr)
+  return own > 0 ? own : tr.offsetHeight
+}
+
 function startDrag(view: EditorView, event: MouseEvent, target: RowTarget): boolean {
   const { tr, pos } = target
   const win = view.dom.ownerDocument.defaultView ?? window
-  const startCss = tr.offsetHeight
-  const screenPerCss = startCss > 0 ? tr.getBoundingClientRect().height / startCss : 1
+  const painted = tr.offsetHeight
+  const startCss = ownRowHeight(tr)
+  const screenPerCss = painted > 0 ? tr.getBoundingClientRect().height / painted : 1
   const startY = event.clientY
   const cssAt = (clientY: number) =>
     Math.max(MIN_ROW_PX, startCss + (clientY - startY) / screenPerCss)

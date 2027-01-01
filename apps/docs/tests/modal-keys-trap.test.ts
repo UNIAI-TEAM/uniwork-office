@@ -126,13 +126,38 @@ describe('useModalKeys Escape fallback', () => {
     }
   })
 
-  it('leaves Escape to the modal handler while focus is inside', () => {
+  it('answers Escape once while focus is inside', () => {
     const { onClose, cleanup } = mountModal()
     try {
       expect(document.activeElement?.textContent).toBe('ok')
-      windowEscape()
+      act(() => {
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        )
+      })
+      expect(onClose).toHaveBeenCalledTimes(1)
+    } finally {
+      cleanup()
+    }
+  })
+
+  it("leaves Escape to an app's own dialog over it", () => {
+    const { onClose, cleanup } = mountModal()
+    const over = document.createElement('div')
+    over.setAttribute('aria-modal', 'true')
+    const button = document.createElement('button')
+    over.appendChild(button)
+    document.body.appendChild(over)
+    try {
+      button.focus()
+      act(() => {
+        button.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        )
+      })
       expect(onClose).not.toHaveBeenCalled()
     } finally {
+      over.remove()
       cleanup()
     }
   })

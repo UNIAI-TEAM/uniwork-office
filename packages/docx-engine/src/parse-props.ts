@@ -92,15 +92,23 @@ export const LAYOUT_RUN_CONTENT_BESIDES_BREAKS =
  * paragraph are handled by run.commentIds; this only catches cross-paragraph ones so a
  * paragraph rebuild does not leave orphaned commentRangeEnd/Start markers.
  */
-export function crossParaCommentMarkers(xml: string): {
+export function crossParaCommentMarkers(
+  xml: string,
+  /** the ids the paragraph's runs carry; without it only cross-paragraph ends are returned */
+  carriedByRuns?: ReadonlySet<string>,
+): {
   commentStarts: string[] | undefined
   commentEnds: string[] | undefined
 } {
   const ids = (re: RegExp) => [...xml.matchAll(re)].map((m) => m[1])
   const starts = ids(/<w:commentRangeStart\b[^>]*\bw:id\s*=\s*["']([^"']+)["']/g)
   const ends = ids(/<w:commentRangeEnd\b[^>]*\bw:id\s*=\s*["']([^"']+)["']/g)
-  const onlyStarts = starts.filter((id) => !ends.includes(id))
-  const onlyEnds = ends.filter((id) => !starts.includes(id))
+  // a range around no run at all has no run to ride on
+  const around = carriedByRuns
+    ? starts.filter((id) => ends.includes(id) && !carriedByRuns.has(id))
+    : []
+  const onlyStarts = [...starts.filter((id) => !ends.includes(id)), ...around]
+  const onlyEnds = [...ends.filter((id) => !starts.includes(id)), ...around]
   return {
     commentStarts: onlyStarts.length ? onlyStarts : undefined,
     commentEnds: onlyEnds.length ? onlyEnds : undefined,
