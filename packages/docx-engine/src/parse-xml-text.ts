@@ -120,8 +120,8 @@ export function previewText(xml: string): string {
   // characters here, same as plainText already keeps w:delText out by only
   // ever matching w:t
   const source = xml
-    .replace(/<w:tabs\b[^>]*>[\s\S]*?<\/w:tabs>/gi, '')
-    .replace(/<w:del\b[^>]*>[\s\S]*?<\/w:del>/gi, '')
+    .replace(/<w:tabs\b[^>]*(?<!\/)>[\s\S]*?<\/w:tabs>/gi, '')
+    .replace(/<w:del\b[^>]*(?<!\/)>[\s\S]*?<\/w:del>/gi, '')
   const re =
     /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:(noBreakHyphen|softHyphen)\s*\/>|<\/w:tc>|<w:ptab\b[^>]*\/?>|<w:tab\b[^>]*\/?>|<w:br\b[^>]*\/?>|<w:cr\b[^>]*\/?>/g
   let m: RegExpExecArray | null

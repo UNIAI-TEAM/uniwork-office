@@ -79,3 +79,19 @@ describe('previewText tabs, breaks and hyphens (display-only)', () => {
     ).toBe('HelloWorld')
   })
 })
+
+describe('previewText and self-closing markers', () => {
+  it('keeps the text between an empty deletion marker and a later deletion', () => {
+    const xml =
+      '<w:pPr><w:rPr><w:del w:id="1"/></w:rPr></w:pPr><w:r><w:t>kept</w:t></w:r>' +
+      '<w:del w:id="2"><w:r><w:delText>gone</w:delText></w:r></w:del>'
+    expect(previewText(xml)).toBe('kept')
+  })
+
+  it('keeps the text between an empty tab list and a later one', () => {
+    const xml =
+      '<w:pPr><w:tabs/></w:pPr><w:r><w:t>kept</w:t></w:r>' +
+      '<w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs></w:pPr>'
+    expect(previewText(xml)).toBe('kept')
+  })
+})
