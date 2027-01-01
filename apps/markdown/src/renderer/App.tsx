@@ -186,6 +186,7 @@ export default function App() {
   // a .txt/.json has no block document behind it: it is edited as source so
   // that saving cannot reinterpret it as markdown
   const [textMode, setTextMode] = useState<TextMode>('markdown')
+  const textModeRef = useRef<TextMode>('markdown')
   const sourceRef = useRef<PlainTextEditorHandle | null>(null)
   const sourceTextRef = useRef('')
   const sourceFormatRef = useRef<SourceTextFormat>({ bom: false, eol: '\n', trailingNewline: true })
@@ -293,10 +294,10 @@ export default function App() {
   // file is loaded or saved, and whenever the pairing could not be established
   const sourceMapRef = useRef<SourceMap | null>(null)
   /** the body a save writes: unchanged blocks verbatim from disk, edited runs re-serialized */
-  const bodyMarkdown = (current: Editor): string => {
+  const bodyMarkdown = useCallback((current: Editor): string => {
     const map = sourceMapRef.current
     return map ? spliceMarkdown(current, current.state.doc, map) : current.getMarkdown()
-  }
+  }, [])
   const filePathRef = useRef<string | null>(null)
   const renameRequest = useRef(0)
   const reloadRevision = useRef(0)
@@ -578,6 +579,7 @@ export default function App() {
       overwriteRef.current = false
       setDiskNotice(null)
       const mode = textModeForPath(path)
+      textModeRef.current = mode
       setTextMode(mode)
       if (sourceApplyTimerRef.current) clearTimeout(sourceApplyTimerRef.current)
       sourceApplyTimerRef.current = null
@@ -745,7 +747,10 @@ export default function App() {
   /** Snapshot the active surface without committing an edit or moving the caret. */
   const currentFileText = useCallback((): string | null => {
     if (statusRef.current !== 'ready') return null
-    if (sourceMode) return writeSourceText(sourceTextRef.current, sourceFormatRef.current)
+    // the ref, not the state: a load is marked ready before React has drawn the new mode
+    if (isSourceMode(textModeRef.current)) {
+      return writeSourceText(sourceTextRef.current, sourceFormatRef.current)
+    }
     const pending = pendingFileText()
     if (pending !== null) return pending
     const current = editorRef.current
@@ -756,7 +761,7 @@ export default function App() {
       () => bodyMarkdown(current),
       originalSourceRef.current,
     )
-  }, [pendingFileText, sourceMode])
+  }, [bodyMarkdown, pendingFileText])
 
   // web bridge: the text a save would write now, read by the draft writer without saving
   useEffect(() => window.markdownApi.provideText?.(currentFileText), [currentFileText])
@@ -856,7 +861,7 @@ export default function App() {
       origin?: 'auto',
       nativeSaveId?: number,
     ): Promise<boolean> => {
-      if (sourceMode) return doSaveSource(mode, origin, nativeSaveId)
+      if (isSourceMode(textModeRef.current)) return doSaveSource(mode, origin, nativeSaveId)
       flushSource()
       const current = editorRef.current
       const allowed = mode === 'saveAs' ? cap('saveAs') : cap('save')
@@ -979,7 +984,7 @@ export default function App() {
         savingRef.current = false
       }
     },
-    [flushSource, sourceMode, doSaveSource],
+    [bodyMarkdown, flushSource, doSaveSource],
   )
 
   /** another program wrote the file: swap the text in, keep caret and scroll, leave undo history alone */
