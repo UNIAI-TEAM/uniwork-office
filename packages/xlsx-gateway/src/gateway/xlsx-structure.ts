@@ -1792,6 +1792,11 @@ function moveRange(
   end: number,
   shift: Shift,
 ): { start: number; end: number } | null {
+  // B10:B2 is the same rows as B2:B10, and stays written from the bottom up
+  if (start > end) {
+    const moved = moveRange(end, start, shift)
+    return moved && { start: moved.end, end: moved.start }
+  }
   if (shift.swap) return moveRangeAroundRows(start, end, shift.swap)
   if (shift.blocks) {
     const above = blockAbove(start, shift)
@@ -2236,7 +2241,10 @@ function shiftRuleFormulas(
 ): string {
   const top = topRow(refs)
   const newTop = topRow(refs.flatMap((ref) => moveRuleRef(ref, shift, axis)))
-  const first = Math.min(...refs.map((ref) => parseA1(ref.split(':')[0] ?? '')?.[axis] ?? Infinity))
+  // either end: a range may be written from the bottom up (A9:A2)
+  const first = Math.min(
+    ...refs.flatMap((ref) => ref.split(':')).map((cell) => parseA1(cell)?.[axis] ?? Infinity),
+  )
   const firstCell = Number.isFinite(first) ? first : STAYS
   return rule.replace(
     /<(formula[12]?)>([\s\S]*?)<\/\1>/g,
