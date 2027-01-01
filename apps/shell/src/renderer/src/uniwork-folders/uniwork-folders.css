@@ -445,6 +445,8 @@
    a floor), the leaf last. */
 .dh-toolbar .uwf-crumbs ol {
   flex-wrap: nowrap;
+  /* a crumb pads its words by 6px: the hover area sticks out, the words keep the page edge */
+  margin-inline-start: -6px;
 }
 
 .uwf-crumb-root {
