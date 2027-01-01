@@ -123,7 +123,7 @@ export function useEscapeToClose(active: boolean, close: () => void): void {
   }, [active])
 }
 
-const escapeLayers: Array<{ close: () => void; yields?: () => boolean }> = []
+const escapeLayers: Array<{ close: () => void; yields?: (() => boolean) | undefined }> = []
 function onLayerEscape(e: KeyboardEvent): void {
   // 229: the key still belongs to an input method, even when isComposing is already false
   if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return
