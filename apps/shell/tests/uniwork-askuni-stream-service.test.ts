@@ -547,25 +547,107 @@ describe('createAskUniFlags', () => {
     expect(await flags.flags()).toEqual({ streamEnabled: true })
   })
 
-  it('records an off that answers after the scope was left', async () => {
-    let scope = 'acc_1:org_a'
-    let fail = false
-    let answer: (off: 'off') => void = () => {}
+  const ON = { streamEnabled: true }
+  const OFF = { streamEnabled: false, mindOff: true }
+
+  /** reads answered by hand, in any order */
+  function byHand() {
+    const at = { scope: 'acc_1:org_a' as string | null, now: 0 }
+    const reads: Array<{ answer(read: boolean | 'off'): void; fail(): void }> = []
     const flags = createAskUniFlags({
-      isSignedIn: () => true,
-      scopeKey: () => scope,
+      isSignedIn: () => at.scope !== null,
+      scopeKey: () => at.scope,
+      now: () => at.now,
       read: () => {
-        if (fail) return Promise.reject(new Error('500'))
-        return new Promise<'off'>((resolve) => (answer = resolve))
+        const { promise, resolve, reject } = Promise.withResolvers<boolean | 'off'>()
+        reads.push({ answer: resolve, fail: () => reject(new Error('500')) })
+        return promise
       },
     })
+    return { at, reads, flags }
+  }
+
+  it.each([
+    ['last', [1, 0]],
+    ['first', [0, 1]],
+  ])('the newest of two overlapping reads wins when the older answers %s', async (_name, order) => {
+    const { at, reads, flags } = byHand()
+    const asked = [flags.flags(), flags.flags()]
+    for (const i of order) {
+      reads[i].answer(i === 0 ? true : 'off')
+      await asked[i]
+    }
+    expect(await asked[1]).toEqual(OFF)
+    // whoever asked first is not told the older answer after the newer one
+    if (order[0] === 1) expect(await asked[0]).toEqual(OFF)
+    expect(await flags.flags()).toEqual(OFF)
+    expect(reads).toHaveLength(2)
+    // and a failed refresh keeps it off
+    at.now += 61_000
+    const refresh = flags.flags()
+    reads[2].fail()
+    expect(await refresh).toEqual(OFF)
+  })
+
+  it('a newer on is not undone by an older off, nor by an older failure', async () => {
+    for (const settle of ['answer', 'fail'] as const) {
+      const { reads, flags } = byHand()
+      const asked = [flags.flags(), flags.flags()]
+      reads[1].answer(true)
+      await asked[1]
+      reads[0][settle]('off')
+      expect(await asked[0]).toEqual(ON)
+      expect(await flags.flags()).toEqual(ON)
+    }
+  })
+
+  it('an older off stands when the newer read fails', async () => {
+    const { reads, flags } = byHand()
+    const asked = [flags.flags(), flags.flags()]
+    reads[0].answer('off')
+    await asked[0]
+    reads[1].fail()
+    expect(await asked[1]).toEqual(OFF)
+    expect(await flags.flags()).toEqual(OFF)
+  })
+
+  it('drops what was asked before the account or organization changed', async () => {
+    const { at, reads, flags } = byHand()
     const first = flags.flags()
-    scope = 'acc_1:org_b'
-    answer('off')
-    await first
-    scope = 'acc_1:org_a'
-    fail = true
-    expect(await flags.flags()).toEqual({ streamEnabled: false, mindOff: true })
+    at.scope = 'acc_1:org_b'
+    const second = flags.flags()
+    at.scope = 'acc_1:org_a'
+    const third = flags.flags()
+    // asked in org_a too, but before it was left
+    reads[0].answer(true)
+    reads[2].answer('off')
+    reads[1].answer(true)
+    expect(await Promise.all([first, second, third])).toEqual([OFF, OFF, OFF])
+    expect(await flags.flags()).toEqual(OFF)
+  })
+
+  it('answers for the organization shown now when it changed during the read', async () => {
+    const { at, reads, flags } = byHand()
+    const first = flags.flags()
+    at.scope = 'acc_1:org_b'
+    reads[0].answer(true)
+    await flush()
+    reads[1].answer('off')
+    expect(await first).toEqual(OFF)
+  })
+
+  it('drops what was asked before a sign-out', async () => {
+    const { at, reads, flags } = byHand()
+    const first = flags.flags()
+    at.scope = null
+    expect(await flags.flags()).toEqual({ streamEnabled: false })
+    at.scope = 'acc_1:org_a'
+    const second = flags.flags()
+    reads[1].answer('off')
+    await second
+    reads[0].answer(true)
+    expect(await first).toEqual(OFF)
+    expect(await flags.flags()).toEqual(OFF)
   })
 
   it('is false when signed out (no read) or the read fails', async () => {
