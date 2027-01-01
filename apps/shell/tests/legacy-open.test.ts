@@ -1113,20 +1113,29 @@ describe('ODF pure-JS fallback when LibreOffice converter is missing (Slice 2a)'
     expect(hWriter.notices).toEqual([
       'Some parts of “native-writer.odt” could not be carried over: comments (1), footnotes (1), text boxes (1, kept as plain text), tracked changes (2). To convert it in full, reinstall the app and open the file again.',
     ])
-    // the notice names no header or footer because both are in the converted file
+    // the notice names no header or footer because the section of the converted file shows both
     const writerDocx = await JSZip.loadAsync(readFileSync(hWriter.opened[0]!.tempPath))
-    const partText = async (kind: 'header' | 'footer') => {
-      const parts = writerDocx.file(new RegExp(`^word/${kind}\\d+\\.xml$`))
-      const xml = (await Promise.all(parts.map((part) => part.async('string')))).join('')
-      return {
-        text: [...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join(''),
-        fields: [...xml.matchAll(/\b(PAGE|NUMPAGES)\b/g)].map((m) => m[1]),
+    const xmlOf = (name: string) => writerDocx.file(`word/${name}`)!.async('string')
+    const documentXml = await xmlOf('document.xml')
+    const relsXml = await xmlOf('_rels/document.xml.rels')
+    /** what the section's default part reads as, each field standing as [INSTRUCTION] */
+    const shown = async (kind: 'header' | 'footer') => {
+      const reference = new RegExp(`<w:${kind}Reference w:type="default" r:id="([^"]+)"/>`)
+      const id = reference.exec(documentXml)![1]
+      const target = new RegExp(`Id="${id}"[^>]*Target="([^"]+)"`).exec(relsXml)![1]!
+      const tokens =
+        /<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:instrText[^>]*>([^<]*)<|w:fldCharType="(separate|end)"/g
+      let inResult = false
+      let read = ''
+      for (const [, text, instruction, mark] of (await xmlOf(target)).matchAll(tokens)) {
+        if (mark) inResult = mark === 'separate'
+        else if (instruction !== undefined) read += `[${instruction.trim()}]`
+        else if (!inResult) read += text
       }
+      return read
     }
-    expect((await partText('header')).text).toBe('TRƯỜNG ĐẠI HỌC — Biểu mẫu ODF (đầu trang)')
-    const footer = await partText('footer')
-    expect(footer.text).toMatch(/^Trang .*\/ /)
-    expect(footer.fields).toEqual(['PAGE', 'NUMPAGES'])
+    expect(await shown('header')).toBe('TRƯỜNG ĐẠI HỌC — Biểu mẫu ODF (đầu trang)')
+    expect(await shown('footer')).toBe('Trang [PAGE] / [NUMPAGES]')
   })
 
   it('runs the real bundled worker-thread OdfFallbackEngine on a fixture and validates worker module handling', async () => {
