@@ -680,7 +680,13 @@ export function createDocsFrameClient(options: DocsFrameClientOptions): DocsFram
     handleDownload: (h) =>
       ep.handle('doc.download', (p, ctx) => h(p as HostRequests['doc.download']['payload'], ctx)),
     handleAiStart: (h) =>
-      ep.handle('ai.start', (p, ctx) => h(p as HostRequests['ai.start']['payload'], ctx)),
+      ep.handle('ai.start', (p, ctx) => {
+        // a host that sends one anyway must not reach the panel: the Mind runs the file's job itself
+        if (session?.capabilities.aiStart !== true) {
+          throw err('unsupported', 'ai.start was not granted')
+        }
+        return h(p as HostRequests['ai.start']['payload'], ctx)
+      }),
     reportSizeWarning: (payload) => guarded(() => ep.emit('size_warning', { ...payload })),
     reportSaveBlocked: (payload) => guarded(() => ep.emit('save_blocked', { ...payload })),
     reportOpenRefused: (payload) => guarded(() => ep.emit('open_refused', payload)),

@@ -2206,3 +2206,75 @@ describe('the document Mind’s events (UNI-3062, additive)', () => {
     expect(env('event', 'mind.moved', { conversationId: null }).ok).toBe(false)
   })
 })
+
+describe('what either side accepts beyond the other’s honesty (UNI-3062)', () => {
+  it('a host takes no Mind from an answer that claims more than it granted', async () => {
+    const { host: hostWin, frame: frameWin } = wirePair()
+    const host = createDocsFrameHost({
+      self: hostWin,
+      frame: () => frameWin,
+      allowedOrigins: [ORIGIN],
+      getInit: async () => baseInit({ capabilities: { save: true } }),
+      refreshToken: async () => ({ token: 't', tokenExpiresAt: NOW }),
+      timeoutMs: 1_000,
+    })
+    const frame = new Endpoint({
+      self: frameWin,
+      peer: () => hostWin,
+      allowedOrigins: [ORIGIN],
+      idPrefix: 'f',
+      timeoutMs: 1_000,
+    })
+    live.push(host, frame)
+    const claimed = { save: true, mindDocument: true }
+    frame.handle('init', () => ({ protocolVersion: PROTOCOL_VERSION, capabilities: claimed }))
+    const placed: unknown[] = []
+    frame.on('mind.place', (p) => placed.push(p))
+    frame.emit('ready', { protocolVersion: PROTOCOL_VERSION, capabilities: claimed })
+    const ack = await host.whenReady()
+    const seen: unknown[] = []
+    host.on('mind.opened', (p) => seen.push(p))
+
+    frame.emit('mind.opened', { conversationId: 'c1', queued: [] })
+    host.placeMind({ conversationId: 'c1', queued: ['private words'] })
+    await flush()
+
+    expect(ack.capabilities.mindDocument).toBe(false)
+    expect(seen).toEqual([])
+    expect(placed).toEqual([])
+  })
+
+  it('a frame with the Mind refuses a job sent to it anyway', async () => {
+    const { host: hostWin, frame: frameWin } = wirePair()
+    const host = new Endpoint({
+      self: hostWin,
+      peer: () => frameWin,
+      allowedOrigins: [ORIGIN],
+      idPrefix: 'h',
+      timeoutMs: 1_000,
+    })
+    const ready = new Promise<void>((resolve) => host.on('ready', () => resolve()))
+    const client = createDocsFrameClient({
+      self: frameWin,
+      parent: hostWin,
+      allowedOrigins: [ORIGIN],
+      capabilities: { save: true, mindDocument: true, aiStart: true },
+      frameVersion: 'test-build',
+      now: () => NOW,
+      timeoutMs: 1_000,
+    })
+    live.push(host, client)
+    const onStart = vi.fn(async () => ({ queued: true as const }))
+    client.handleAiStart(onStart)
+    await ready
+    await host.request('init', {
+      ...baseInit({ capabilities: { save: true, mindDocument: true, aiStart: true } }),
+      protocolVersion: PROTOCOL_VERSION,
+    })
+
+    await expect(
+      host.request('ai.start', { handoffId: 'H01ABC', text: 'Draft the plan' }),
+    ).rejects.toMatchObject({ code: 'unsupported' })
+    expect(onStart).not.toHaveBeenCalled()
+  })
+})

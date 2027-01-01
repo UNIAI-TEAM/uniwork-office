@@ -37,6 +37,7 @@ import {
   MAX_GRID_ROWS,
   type CellEdit,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+import { createSheetsMindPort } from '../src/renderer/ai/mind-port'
 import { anchorTileExpansion } from '../src/renderer/clipboard-anchor-tile'
 import {
   bulkConstantFillValueAt,
@@ -53,6 +54,7 @@ import {
   type LazyWorkbookState,
   type UniverRuntime,
 } from '../src/renderer/univer-state'
+import { undoStackItems } from '../src/renderer/undo-carry'
 import { loadWorkbookSkeleton, MINIMUM_SHEET_COLUMN_COUNT } from '../src/renderer/univer-sync'
 import type { VisualActionContext } from '../src/renderer/visual-actions'
 import { buildStructureFixture } from './fixture-builder'
@@ -672,5 +674,59 @@ describe('UNI-1922: AI write past the current sheet grid grows the grid on apply
       vi.restoreAllMocks()
       delete desktopWindow.desktopApi
     }
+  })
+})
+
+describe('UNI-3062: the Mind takes back only its own applies from a real undo stack', () => {
+  function mind() {
+    installJournalSuppressionUndoFilter()
+    const book = bootWorkbook()
+    const port = createSheetsMindPort(
+      {
+        id: 's',
+        systemPrompt: '',
+        tools: [],
+        executeTool: () => ({ output: '', summary: '' }) as never,
+      },
+      () => ({
+        undoSteps: () => undoStackItems(book.runtime),
+        undo: async (steps) => {
+          for (let step = 0; step < steps; step += 1) await book.univerAPI.undo()
+        },
+        ready: async () => {},
+        runStarted: () => {},
+        runEnded: () => {},
+        preview: async () => [],
+        revision: () => 'r',
+        wrote: () => {},
+      }),
+    )
+    const write = async (address: string, value: number) => {
+      const proposed = book.proposeOnly([{ op: 'set_cell', sheetId: SHEET_ID, address, value }])
+      if (!proposed.ok) throw new Error(proposed.error)
+      port.applied(await book.apply(proposed.plan))
+    }
+    const cell = (address: string) => book.worksheet.getRange(address).getValue()
+    return { ...book, port, write, cell }
+  }
+
+  it('takes back every apply of a turn', async () => {
+    const m = mind()
+    const point = m.port.captureSnapshot!()
+    await m.write('A1', 1)
+    await m.write('B1', 2)
+
+    await m.port.undo!(point)
+    expect([m.cell('A1'), m.cell('B1')]).toEqual([null, null])
+  })
+
+  it('refuses once the person typed after an apply, and leaves both', async () => {
+    const m = mind()
+    const point = m.port.captureSnapshot!()
+    await m.write('A1', 1)
+    m.worksheet.getRange('B1').setValue(2)
+
+    await expect(m.port.undo!(point)).rejects.toThrow('by hand')
+    expect([m.cell('A1'), m.cell('B1')]).toEqual([1, 2])
   })
 })

@@ -39,8 +39,12 @@ export interface SheetsMindPanelProps {
   readonly scopeColumns: readonly string[] | null
   readonly scopeLocked: boolean
   readonly onScopeDismiss: () => void
-  /** keeps the selection of this moment; calling what it answers makes it the turn's */
-  readonly holdScope: () => () => void
+  /** the selection of this moment, as a chip names it; `apply` makes it the turn's */
+  readonly holdScope: () => {
+    readonly range: string | null
+    readonly columns: readonly string[] | null
+    apply(): void
+  }
   /** an `ask_clarification` card the running turn waits on */
   readonly clarify: {
     readonly questions: readonly ClarifyQuestion[]
@@ -61,10 +65,6 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
   const asideRef = useRef<HTMLElement | null>(null)
   const { isOpen, scopeRange, scopeColumns, clarify, askRef } = props
 
-  // read as each question is asked, from the scope the chip shows then
-  const label = useRef<string | null>(null)
-  label.current = scopeRange === null ? null : scopeLabel(scopeRange, scopeColumns, t)
-
   const session = useMindSession({
     host: props.host,
     editor: props.port,
@@ -72,11 +72,15 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
     box: {
       empty: () => true,
       // a question is about the selection it was typed with, however long it waits in the queue
-      take: () => ({
-        ...(label.current === null ? {} : { label: label.current }),
-        apply: props.holdScope(),
-        restore: () => {},
-      }),
+      // one look at the selection gives both the words and the range
+      take: () => {
+        const { range, columns, apply } = props.holdScope()
+        return {
+          ...(range === null ? {} : { label: scopeLabel(range, columns, t) }),
+          apply,
+          restore: () => {},
+        }
+      },
     },
   })
 
@@ -143,7 +147,7 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
                 className={`ai-scope-hint${props.scopeLocked ? ' is-locked' : ''}`}
                 data-tip={t('aiScopeRangeTip')}
               >
-                {label.current}
+                {scopeLabel(scopeRange, scopeColumns, t)}
                 {!props.scopeLocked && (
                   <button
                     type="button"

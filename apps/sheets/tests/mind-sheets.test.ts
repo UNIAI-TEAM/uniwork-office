@@ -42,6 +42,22 @@ describe('what a plan says it would change', () => {
     expect(two[0]).toEqual({ where: 'Doanh số!A1', after: 'aiCellEmpty' })
   })
 
+  it('names the sheet of a range write and of formatting too', () => {
+    const lines = planChanges(
+      plan({
+        structuralChanges: [{ op: { op: 'move_range', sheetId: 's2' } as never, label: 'A1 → C1' }],
+        formatChanges: [{ sheetId: 's2', range: 'A1', format: {}, label: 'bold' }],
+      }),
+      () => 'Kế hoạch',
+      t,
+      true,
+    )
+    expect(lines.map((l) => l.where)).toEqual([
+      'aiChangeStructure · Kế hoạch',
+      'aiChangeFormat · Kế hoạch',
+    ])
+  })
+
   it('counts the cells it does not list', () => {
     const many = Array.from({ length: 53 }, (_, i) => cell('s1', `A${i + 1}`, 'x'))
     const lines = planChanges(plan({ cellChanges: many }), (id) => id, t)
@@ -121,7 +137,7 @@ describe('the preview of a call', () => {
 })
 
 describe('the sheet as the Mind sees it', () => {
-  /** an undo stack the Mind's tool and the person both push on */
+  /** an undo stack that the Mind's applies and the person both push on */
   function sheet() {
     const stack: object[] = [{ by: 'opening' }]
     const undone: number[] = []
@@ -146,41 +162,45 @@ describe('the sheet as the Mind sees it', () => {
       get tools() {
         return readOnly ? [] : [{ name: 'write', description: '', inputSchema: {} }]
       },
-      executeTool: () => {
-        stack.push({ by: 'mind' })
-        return { output: 'ok', summary: 's', write: { sheet: 'x' } } as never
-      },
+      executeTool: () => ({ output: 'ok', summary: 's', write: { sheet: 'x' } }) as never,
     }
     const port = createSheetsMindPort(skill, () => made)
-    const write = () => port.skill.executeTool({ id: 'a', name: 'write', input: {} })
+    /** what the shell reports once an apply of the AI's has landed */
+    const apply = () => {
+      const entry = { by: 'mind' }
+      stack.push(entry)
+      port.applied({ ok: true, undoEntry: entry })
+    }
     const type = () => stack.push({ by: 'person' })
     const lock = () => (readOnly = true)
-    return { port, stack, undone, wrote, write, type, lock }
+    return { port, stack, undone, wrote, apply, type, lock }
   }
 
-  it('takes back the steps its own writes added, and says when none are left', async () => {
+  it('takes back the applies of a turn, and of the turns after it', async () => {
     const s = sheet()
-    const point = s.port.captureSnapshot!()
-    await s.write()
-    await s.write()
+    const first = s.port.captureSnapshot!()
+    s.apply()
+    const second = s.port.captureSnapshot!()
+    s.apply()
+    s.apply()
 
-    await s.port.undo!(point)
-    expect(s.undone).toEqual([2])
-    await expect(s.port.undo!(point)).rejects.toThrow()
-    expect(s.wrote).toHaveLength(2)
+    await s.port.undo!(first)
+    expect(s.undone).toEqual([3])
+    await expect(s.port.undo!(second)).rejects.toThrow()
+    await expect(s.port.undo!(first)).rejects.toThrow()
   })
 
-  it('never takes back what the person typed, between two writes or after them', async () => {
+  it('never takes back what the person typed, between two applies or after them', async () => {
     const between = sheet()
     const first = between.port.captureSnapshot!()
-    await between.write()
+    between.apply()
     between.type()
-    await between.write()
+    between.apply()
     await expect(between.port.undo!(first)).rejects.toThrow('by hand')
 
     const after = sheet()
     const point = after.port.captureSnapshot!()
-    await after.write()
+    after.apply()
     // taken back by hand, and something else typed in its place: the depth is the same again
     after.stack.pop()
     after.type()
@@ -188,19 +208,32 @@ describe('the sheet as the Mind sees it', () => {
     expect([...between.undone, ...after.undone]).toEqual([])
   })
 
-  it('goes back past a later turn of its own', async () => {
+  it('takes back nothing when the stack no longer keeps all of a turn', async () => {
     const s = sheet()
-    const first = s.port.captureSnapshot!()
-    await s.write()
-    s.port.captureSnapshot!()
-    await s.write()
+    const point = s.port.captureSnapshot!()
+    s.apply()
+    s.apply()
+    // the stack is bounded: its oldest steps fall off
+    s.stack.splice(0, 2)
 
-    await s.port.undo!(first)
-    expect(s.undone).toEqual([2])
+    await expect(s.port.undo!(point)).rejects.toThrow()
+    expect(s.undone).toEqual([])
   })
 
-  it('offers the tools the workbook allows now, not those at mount', () => {
+  it('cannot take back a turn with an apply that kept no undo entry', async () => {
     const s = sheet()
+    const point = s.port.captureSnapshot!()
+    s.apply()
+    s.port.applied({ ok: true, undoDropped: true })
+
+    await expect(s.port.undo!(point)).rejects.toThrow()
+    expect(s.undone).toEqual([])
+  })
+
+  it('passes on where a tool wrote, and offers the tools the workbook allows now', async () => {
+    const s = sheet()
+    await s.port.skill.executeTool({ id: 'a', name: 'write', input: {} })
+    expect(s.wrote).toEqual([{ sheet: 'x' }])
     expect(s.port.skill.tools).toHaveLength(1)
     s.lock()
     expect(s.port.skill.tools).toHaveLength(0)

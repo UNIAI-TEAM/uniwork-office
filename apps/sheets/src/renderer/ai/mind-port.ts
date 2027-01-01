@@ -1,9 +1,10 @@
 /**
  * The Sheets editor as the document Mind sees it: the same tools the earlier panel runs, and the
- * workbook's own undo stack as the point a turn can be taken back to. Only steps the Mind's own
- * writes made are ever taken back.
+ * workbook's own undo stack as the point a turn can be taken back to. Only the entries the Mind's
+ * own applies left there are ever taken back, and only all of a turn's, from the top.
  */
 import type { AgentSkill, AgentToolCall, MindChange, MindEditorPort } from '@genoffice/agent-core'
+import type { ApplyOutcome } from '@genoffice/xlsx-gateway/domain/workbook.types'
 
 import type { PlanWrite } from './apply-footprint'
 
@@ -25,8 +26,13 @@ export interface SheetsMindHost {
   wrote(write: PlanWrite): void
 }
 
-/** the undo steps there were before a turn's first change */
-export type SheetsPoint = ReadonlySet<object>
+/** how many applies the Mind had made before a turn's first change */
+export type SheetsPoint = number
+
+export type SheetsMindPort = MindEditorPort<SheetsPoint> & {
+  /** how an apply of the Mind's left the workbook */
+  applied(outcome: ApplyOutcome): void
+}
 
 /**
  * `host` is read at each call, so the port stays one object while the shell re-renders around it.
@@ -34,9 +40,13 @@ export type SheetsPoint = ReadonlySet<object>
 export function createSheetsMindPort(
   skill: AgentSkill,
   host: () => SheetsMindHost,
-): MindEditorPort<SheetsPoint> {
-  const mine = new WeakSet<object>()
+): SheetsMindPort {
+  /** the undo entry of each apply, oldest first; null for one that kept none */
+  const writes: Array<object | null> = []
   return {
+    applied(outcome) {
+      if (outcome.ok || outcome.partiallyApplied) writes.push(outcome.undoEntry ?? null)
+    },
     skill: {
       id: skill.id,
       // read through: a workbook that turns view-only offers other tools from then on
@@ -48,9 +58,7 @@ export function createSheetsMindPort(
       },
       buildContext: () => skill.buildContext?.() ?? '',
       async executeTool(call, signal) {
-        const before = new Set(host().undoSteps())
         const execution = await skill.executeTool(call, signal)
-        for (const step of host().undoSteps()) if (!before.has(step)) mine.add(step)
         // the sheets tools add `write` to the very object they return
         const write = (execution as { write?: PlanWrite }).write
         if (write) host().wrote(write)
@@ -62,18 +70,18 @@ export function createSheetsMindPort(
     ready: () => host().ready(),
     runStarted: () => host().runStarted(),
     runEnded: ({ mutated }) => host().runEnded(mutated),
-    captureSnapshot: () => new Set(host().undoSteps()),
+    captureSnapshot: () => writes.length,
     async undo(point) {
-      const added = host()
-        .undoSteps()
-        .filter((step) => !point.has(step))
-      // the stack keeps a limited number of steps: one that fell off cannot be taken back
-      if (added.length === 0) throw new Error('nothing left on the undo stack to take back')
-      // a step the person made since, or a stack a save rebuilt: undoing would take that too
-      if (added.some((step) => !mine.has(step))) {
+      const owed = writes.slice(point)
+      if (owed.length === 0) throw new Error('nothing to take back')
+      // every one of them, on top and in order: a step of the person's above or between them, one
+      // the stack no longer keeps, or a stack a save rebuilt leaves nothing that can be undone
+      const top = host().undoSteps().slice(-owed.length)
+      if (top.length !== owed.length || owed.some((entry, i) => entry !== top[i])) {
         throw new Error('the workbook was changed by hand since')
       }
-      await host().undo(added.length)
+      await host().undo(owed.length)
+      writes.length = point
     },
   }
 }

@@ -4,11 +4,12 @@
  * earlier panel.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AgentSkill, MindEditorPort } from '@genoffice/agent-core'
+import type { AgentSkill } from '@genoffice/agent-core'
 import type { MindDocumentHost } from '@genoffice/ui'
+import type { ApplyOutcome } from '@genoffice/xlsx-gateway/domain/workbook.types'
 
 import type { ApplyFootprint } from './apply-footprint'
-import { createSheetsMindPort, type SheetsMindHost, type SheetsPoint } from './mind-port'
+import { createSheetsMindPort, type SheetsMindHost, type SheetsMindPort } from './mind-port'
 import type { SheetsMindPanelProps } from './SheetsMindPanel'
 
 export interface SheetsMindOptions {
@@ -33,6 +34,8 @@ export function useSheetsMind(options: SheetsMindOptions): {
   /** false while the panel is not there to take it */
   ask(text: string): boolean
   wrote(footprint: ApplyFootprint | null): void
+  /** how an apply of the AI's left the workbook */
+  applied(outcome: ApplyOutcome): void
 } {
   const [host, setHost] = useState<MindDocumentHost | 'pending' | null>(() =>
     window.desktopApi?.mindHost ? 'pending' : null,
@@ -48,7 +51,7 @@ export function useSheetsMind(options: SheetsMindOptions): {
   const askRef = useRef<((text: string) => void) | null>(null)
   const shell = useRef(options.host)
   shell.current = options.host
-  const port = useRef<MindEditorPort<SheetsPoint> | null>(null)
+  const port = useRef<SheetsMindPort | null>(null)
 
   const ask = useCallback((text: string): boolean => {
     if (!askRef.current) return false
@@ -70,5 +73,6 @@ export function useSheetsMind(options: SheetsMindOptions): {
       askRef,
     }
   }
-  return { panel, ask, wrote }
+  const applied = useCallback((outcome: ApplyOutcome) => port.current?.applied(outcome), [])
+  return { panel, ask, wrote, applied }
 }

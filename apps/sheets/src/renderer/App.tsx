@@ -5719,6 +5719,7 @@ export function App({
       // Lazy path reads lazyPreviewRef (a ref, already set by the caller) —
       // safe to invoke synchronously right after propose.
       const apply = handleLazyApply(state).then((outcome) => {
+        mind.applied(outcome)
         if (outcome.ok || outcome.partiallyApplied) {
           const undoSteps = Math.max(0, undoStackDepth(univerRef.current) - undoDepthBefore)
           // Patch last assistant message with inline undo button.
@@ -7823,7 +7824,9 @@ export function App({
             },
             holdScope: () => {
               const scope = aiScopeDismissed ? null : aiScope
-              return () => setAiRunScope(scope)
+              // what the chip would say of the selection as it is now, not of a running turn's
+              const { range, columns } = resolveScopeChip(undefined, aiScope, aiScopeDismissed)
+              return { range, columns: columns ?? null, apply: () => setAiRunScope(scope) }
             },
             clarify: aiClarifyCard,
           }

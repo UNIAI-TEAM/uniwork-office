@@ -191,7 +191,10 @@ export function createMindWebHost(options: MindWebOptions): MindDocumentHost {
   // a token the host refuses is an answer, not a lost connection to try again
   const request = (path: string, init?: RequestInit): Promise<Response> =>
     fetchMind(path, init).catch((err: unknown) => {
-      if (isWire(err) && err.code === 'unauthorized') throw new MindRouteError('forbidden')
+      // a refresh that only failed to arrive carries the same code, marked retryable
+      if (isWire(err) && err.code === 'unauthorized' && err.retryable !== true) {
+        throw new MindRouteError('forbidden')
+      }
       throw err
     })
   const turn = (id: string): string => `turns/${encodeURIComponent(id)}`

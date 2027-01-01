@@ -625,7 +625,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   /** a lost start is being looked for: nothing else is asked meanwhile */
   const confirming = start?.state === 'finding' || start?.state === 'again'
   const locked = blocked || confirming || mind.restoring
-  const { queue, queueing, carried } = useMindQueue({
+  const { queue, queueing, carried, hold, owner } = useMindQueue({
     stream: mind.stream,
     conversationId: mind.conversationId,
     blocked,
@@ -823,30 +823,26 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const words = JSON.stringify(
     queue.queued.slice(0, MIND_LINKED_MAX).map((m) => m.text.slice(0, MIND_LINKED_TEXT_MAX)),
   )
+  // never one chat with the words of another, which the queue still shows for a render
+  const inStep = owner === `${mind.conversationId ?? ''}:${mind.stream.resets}`
   useEffect(() => {
-    if (!link || phase !== 'ready' || mind.moved) return
+    if (!link || phase !== 'ready' || mind.moved || !inStep) return
     link.opened({ conversationId: mind.conversationId, queued: JSON.parse(words) as string[] })
-  }, [link, phase, mind.moved, mind.conversationId, words])
-  const editing =
-    mind.work.running || (mind.stream.state.status === 'streaming' && mind.work.changes.length > 0)
+  }, [link, phase, mind.moved, mind.conversationId, words, inStep])
+  // from the first change until the run ends: a tool that only reads or asks changes nothing
+  const editing = mind.stream.state.status === 'streaming' && mind.work.changes.length > 0
   useEffect(() => {
     link?.busy(editing)
   }, [link, editing])
   useEffect(() => {
     if (link && mind.moved && mind.conversationId) link.moved(mind.conversationId)
   }, [link, mind.moved, mind.conversationId])
+  const holdRef = useRef(hold)
+  holdRef.current = hold
   useEffect(
     () =>
       link?.onPlace(({ conversationId, queued }) => {
-        if (conversationId !== mindRef.current.conversationId || queued.length === 0) return
-        // they arrive held: nothing of another panel goes out by itself
-        queueRef.current.setPaused(true)
-        for (const text of queued) {
-          queueRef.current.enqueue(text, {
-            requestKey: crypto.randomUUID(),
-            attached: { skills: [], box: null },
-          })
-        }
+        if (conversationId === mindRef.current.conversationId) holdRef.current(queued)
       }),
     [link],
   )

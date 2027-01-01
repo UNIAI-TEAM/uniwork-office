@@ -27,6 +27,7 @@ import {
   type RequestOptions,
 } from './endpoint'
 import {
+  CAPABILITY_KEYS,
   COMMENTS_REVEAL_MIN_TIMEOUT_MS,
   COMMENTS_REVEAL_RETRY_MS,
   DocsProtocolError,
@@ -36,6 +37,7 @@ import {
   toProtocolError,
   type AiStartPayload,
   type AiStartResult,
+  type Capabilities,
   type DiscussionSetPayload,
   type CommentsRevealResult,
   type DocBlockedPayload,
@@ -271,11 +273,18 @@ export function createDocsFrameHost(options: DocsFrameHostOptions): DocsFrameHos
         { signal: abort.signal },
       )) as InitAck
       if (!current()) return
-      ack = result
+      // what the frame may use is what was granted and claimed, whatever its answer says
+      const capabilities: Capabilities = { ...result.capabilities }
+      for (const k of CAPABILITY_KEYS) {
+        const offered = init.capabilities[k] === true && ready.capabilities[k] === true
+        if (capabilities[k] === true && !offered) capabilities[k] = false
+      }
+      const accepted: InitAck = { ...result, capabilities }
+      ack = accepted
       ackedInstance = instanceId
       ackedReady = ready
-      options.onInitialized?.(result, ready)
-      for (const w of [...waiters]) w.resolve(result)
+      options.onInitialized?.(accepted, ready)
+      for (const w of [...waiters]) w.resolve(accepted)
     } catch (e) {
       if (current()) failHandshake(toProtocolError(e))
     } finally {

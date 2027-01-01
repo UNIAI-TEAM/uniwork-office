@@ -2,6 +2,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MindRouteError } from '../../../../packages/agent-core/src/mind-port'
 import type { MindFrame } from '../../../../packages/agent-core/src/mind-types'
+import { createDocsFrameClient } from '../../../docs/protocol/client'
+import { createDocsFrameHost } from '../../../docs/protocol/host'
+import { ORIGIN, wirePair } from '../../../docs/protocol/test/fake-windows'
+import { DocsProtocolError } from '../../../docs/protocol/types'
 import { createMindWebHost, frameMindHost } from './mind-client'
 
 const MOUNT = 'https://app.test/api/v1/office-frame/documents/d1/mind'
@@ -250,5 +254,68 @@ describe('the place', () => {
     expect(await host.routes.stillWaiting('T1', 2)).toBe(true)
     expect(await host.routes.stillWaiting('T1', 1)).toBe(false)
     expect(await host.routes.stillWaiting('T1', 2)).toBe(false)
+  })
+})
+
+describe('a token refresh over the protocol', () => {
+  /** a frame client whose host answers `token.refresh` with `failure` */
+  async function frame(failure: () => never) {
+    const { host: hostWin, frame: frameWin } = wirePair()
+    const host = createDocsFrameHost({
+      self: hostWin,
+      frame: () => frameWin,
+      allowedOrigins: [ORIGIN],
+      getInit: async () => ({
+        token: 'old',
+        tokenExpiresAt: Date.now() + 60 * 60_000,
+        apiBase: '/api',
+        apiMode: 'host-proxy' as const,
+        documentId: 'd1',
+        workspaceId: 'w1',
+        locale: 'vi',
+        theme: 'light' as const,
+        capabilities: { mindDocument: true },
+        user: { id: 'u1', displayName: 'An' },
+      }),
+      refreshToken: async () => failure(),
+      timeoutMs: 1_000,
+    })
+    const client = createDocsFrameClient({
+      self: frameWin,
+      parent: hostWin,
+      allowedOrigins: [ORIGIN],
+      capabilities: { mindDocument: true },
+      frameVersion: 'test',
+      timeoutMs: 1_000,
+    })
+    await client.whenInitialized()
+    const mind = createMindWebHost({
+      apiBase: '/api',
+      documentId: 'd1',
+      origin: 'https://app.test',
+      tokens: client,
+      fetch: async () => json({}, 401),
+    })
+    return {
+      mind,
+      close: () => {
+        client.dispose()
+        host.dispose()
+      },
+    }
+  }
+
+  it('is a lost connection when it only failed to arrive, and a refusal when refused', async () => {
+    const lost = await frame(() => {
+      throw new DocsProtocolError({ code: 'network', message: 'offline', retryable: true })
+    })
+    await expect(lost.mind.routes.stop('T1')).rejects.not.toBeInstanceOf(MindRouteError)
+    lost.close()
+
+    const refused = await frame(() => {
+      throw new DocsProtocolError({ code: 'unauthorized', message: 'signed out' })
+    })
+    await expect(refused.mind.routes.stop('T1')).rejects.toMatchObject({ code: 'forbidden' })
+    refused.close()
   })
 })

@@ -26,9 +26,17 @@ export function planChanges(
   /** the workbook has more than one sheet: an address alone would not say which */
   manySheets = false,
 ): MindChange[] {
+  const on = (what: string, sheetId: unknown): string =>
+    manySheets && typeof sheetId === 'string' ? `${what} · ${sheetName(sheetId)}` : what
   const lines: MindChange[] = [
-    ...plan.structuralChanges.map((c) => ({ where: t('aiChangeStructure'), after: c.label })),
-    ...plan.formatChanges.map((c) => ({ where: t('aiChangeFormat'), after: c.label })),
+    ...plan.structuralChanges.map((c) => ({
+      where: on(t('aiChangeStructure'), 'sheetId' in c.op ? c.op.sheetId : undefined),
+      after: c.label,
+    })),
+    ...plan.formatChanges.map((c) => ({
+      where: on(t('aiChangeFormat'), c.sheetId),
+      after: c.label,
+    })),
   ]
   for (const change of plan.cellChanges.slice(0, MAX_CELLS)) {
     const before = cellText(change.before)
