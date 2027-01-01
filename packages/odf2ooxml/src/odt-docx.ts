@@ -389,7 +389,6 @@ export async function convertOdtToDocx(odt: Uint8Array): Promise<OdtToDocxResult
 
   walkElements(nodeChildren(body), { list: null, depth: 0 })
   for (const render of pendingTables) render()
-  countDroppedMasterPageParts(pack.stylesRoots, drops)
 
   // -- assembly ---------------------------------------------------------------
 
@@ -447,8 +446,10 @@ export async function convertOdtToDocx(odt: Uint8Array): Promise<OdtToDocxResult
     }),
   )
   const opening = openingMasterPage(nodeChildren(body), styles)
-  const header = headerFooterPart(pack.stylesRoots, 'style:header', ctx, opening)
-  const footer = headerFooterPart(pack.stylesRoots, 'style:footer', ctx, opening)
+  const carried = new Set<XNode>()
+  const header = headerFooterPart(pack.stylesRoots, 'style:header', ctx, opening, carried)
+  const footer = headerFooterPart(pack.stylesRoots, 'style:footer', ctx, opening, carried)
+  countDroppedMasterPageParts(pack.stylesRoots, drops, carried)
   const docx = await saveDocx(parsed, blocks, {
     ...(section ? { section } : {}),
     ...(numbering.length > 0 ? { numbering: { newDefs: numbering } } : {}),
@@ -480,13 +481,14 @@ function openingMasterPage(nodes: XNode[], styles: OdfStyles): string | undefine
  * The running header or footer of the master page the body opens on (the first
  * one unless its first block names another) as the engine's default part: its paragraphs with their
  * styles' formatting, page number and count as live fields. Absent, hidden
- * (`style:display="false"`) or empty: none.
+ * (`style:display="false"`) or empty: none. A part that arrives whole is added to `carried`.
  */
 function headerFooterPart(
   stylesRoots: XNode[] | null,
   partName: 'style:header' | 'style:footer',
   ctx: WalkContext,
   masterName: string | undefined,
+  carried: Set<XNode>,
 ): HeaderFooter | undefined {
   const masters: XNode[] = []
   const find = (node: XNode): void => {
@@ -510,6 +512,7 @@ function headerFooterPart(
     }))
   const text = paras.map((para) => para.runs.map((run) => run.text).join('')).join('\n')
   if (text.trim() === '') return undefined
+  if (holdsOnlyText(part)) carried.add(part)
   return {
     text,
     paras,
@@ -538,7 +541,23 @@ const HEADER_FOOTER_ELEMENTS: Record<string, true> = {
   'style:footer-first': true,
 }
 
-function countDroppedMasterPageParts(stylesRoots: XNode[] | null, drops: Drops): void {
+/** nothing but paragraphs and headings, with no drawing or link in them */
+function holdsOnlyText(part: XNode): boolean {
+  // a header or footer keeps a link's words but not its target
+  const lost = (node: XNode): boolean => {
+    const name = nodeName(node) ?? ''
+    return name.startsWith('draw:') || name === 'text:a' || nodeChildren(node).some(lost)
+  }
+  return elements(nodeChildren(part)).every(
+    ({ name, node }) => (name === 'text:p' || name === 'text:h') && !lost(node),
+  )
+}
+
+function countDroppedMasterPageParts(
+  stylesRoots: XNode[] | null,
+  drops: Drops,
+  carried: Set<XNode>,
+): void {
   if (!stylesRoots) return
   const walk = (node: XNode): void => {
     if (nodeName(node) === 'style:master-page') {
@@ -546,7 +565,8 @@ function countDroppedMasterPageParts(stylesRoots: XNode[] | null, drops: Drops):
         if (
           HEADER_FOOTER_ELEMENTS[name] &&
           attr(child, 'style:display') !== 'false' &&
-          childElements(child).length > 0
+          childElements(child).length > 0 &&
+          !carried.has(child)
         ) {
           drops.add('headers-footers')
         }

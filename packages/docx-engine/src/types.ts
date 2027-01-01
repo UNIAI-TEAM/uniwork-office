@@ -1769,6 +1769,9 @@ export interface TableModel {
   tblStyleId?: string
   /** conditional table-style switches (w:tblLook) */
   tableLook?: TableLook
+  /** the table's own band sizes, over its style's; display only, the tblPr keeps them */
+  rowBandSize?: number
+  colBandSize?: number
   /** RTL table (tblPr w:bidiVisual): columns display right to left */
   bidiVisual?: boolean
   /** tracked table-property change (tblPr w:tblPrChange); null = accepted */
@@ -2578,6 +2581,11 @@ export interface TableStyleDisplay {
   band2Horz?: TableCondFormat
   /** rows per horizontal band (style-level w:tblStyleRowBandSize) */
   rowBandSize?: number
+  /** banded-column formats (band1Vert / band2Vert), drawn under the row bands */
+  band1Vert?: TableCondFormat
+  band2Vert?: TableCondFormat
+  /** columns per vertical band (style-level w:tblStyleColBandSize) */
+  colBandSize?: number
   /** style-level table borders (w:tblPr w:tblBorders); fallback when the document level has none */
   borders?: TableBorders
   /** style-level cell margins (w:tblPr w:tblCellMar) */

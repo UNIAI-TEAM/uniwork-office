@@ -3387,6 +3387,8 @@ export const DocTable = Node.create({
       tblStyleId: { default: null as string | null },
       tblLook: { default: null as Record<string, boolean> | null },
       tblLookEdited: { default: false },
+      rowBandSize: { default: null as number | null },
+      colBandSize: { default: null as number | null },
       /** the borders are the table style's, not the table's own: drawn, never saved
        *  (a styled table without w:tblBorders, or one a style was applied to) */
       bordersFromStyle: { default: false },

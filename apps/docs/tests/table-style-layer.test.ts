@@ -38,9 +38,9 @@ afterEach(() => {
   editor = null
 })
 
-async function open(): Promise<{ editor: Editor; display: TableStyleDisplay }> {
+async function open(body = TABLE): Promise<{ editor: Editor; display: TableStyleDisplay }> {
   const parsed = await parseDocx(
-    await buildDocx({ bodyXml: TABLE, extraStylesXml: builtInTableStyle(STYLE)!.xml }),
+    await buildDocx({ bodyXml: body, extraStylesXml: builtInTableStyle(STYLE)!.xml }),
   )
   const styles = parsed.styles as Map<string, StyleInfo>
   const display = styles.get(STYLE)!.tableDisplay!
@@ -119,6 +119,19 @@ describe('table style layer', () => {
     expect(saved.some((tcPr) => tcPr.includes('<w:shd'))).toBe(false)
     // nor are the style's own table lines written as the table's
     expect(generateTableModelXml(pmTableToModel(table(ed)), TABLE)).not.toContain('w:tblBorders')
+  })
+
+  it("keeps the table's own band size when its look is worked out again", async () => {
+    const twoRowBands = TABLE.replace(
+      `<w:tblStyle w:val="${STYLE}"/>`,
+      `<w:tblStyle w:val="${STYLE}"/><w:tblStyleRowBandSize w:val="2"/>`,
+    )
+    const { editor: ed, display } = await open(twoRowBands)
+    caretIn(ed, 'd')
+    insertRowsOrColumns(1, 'below', 600)(ed.state, ed.view.dispatch)
+    const fills = cellsOf(ed).map((row) => row[1]!.styleFill ?? null)
+    // rows 1 and 2 of the body are one band, row 3 starts the other
+    expect(fills.slice(2)).toEqual([display.band1Fill, display.band2Fill ?? null])
   })
 
   it('a row inserted into a styled table takes its band and the last row moves', async () => {
