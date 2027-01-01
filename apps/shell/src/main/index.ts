@@ -6073,10 +6073,6 @@ function registerHomeIpc(): void {
     removeStarredFiles(list.filter((p) => !existsSync(p)))
   })
 
-  // Bulk unstar from the Starred view: every row there is a favorite, so the
-  // selection action is "unstar", not "remove from recents" — removeRecent
-  // keeps existing files' stars on purpose, which made the Starred view's
-  // bulk removal a no-op for anything still on disk
   // "Star all files in this folder" (#3167): the documents the folder's table
   // lists (its own files, not its subfolders'), so Ask AI can answer from them
   guardedIpc.handle(HOME_CHANNELS.starFolderFiles, (_event, dir: unknown): number => {
@@ -6084,6 +6080,10 @@ function registerHomeIpc(): void {
     return addStarredFiles(listFolder(dir, new Set()).files.map((file) => file.path))
   })
 
+  // Bulk unstar from the Starred view: every row there is a favorite, so the
+  // selection action is "unstar", not "remove from recents" — removeRecent
+  // keeps existing files' stars on purpose, which made the Starred view's
+  // bulk removal a no-op for anything still on disk
   guardedIpc.handle(HOME_CHANNELS.unstarPaths, (_event, paths: unknown) => {
     removeStarredFiles(stringPaths(paths))
   })
