@@ -178,6 +178,7 @@ function Chat({
           stream={stream}
           onRegenerate={session.ask}
           canRegenerate={() => !session.locked}
+          waiting={session.review !== null}
           onStatus={onStatus}
           divider={
             session.openedAfter

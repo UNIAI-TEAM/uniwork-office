@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import type { MindChange, MindEditorPort } from '@genoffice/agent-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { askUniText } from '../src/strings-ask-uni'
 import {
   answer,
   clientTools,
@@ -112,6 +113,8 @@ describe('mind document review', () => {
     expect(card()?.textContent).toContain(vt('planTitle'))
     expect(card()?.textContent).toContain('Cột E')
     expect(card()?.textContent).toContain('Thêm tháng 12')
+    // it waits for the person: nothing says Mind is thinking
+    expect(panel.text()).not.toContain(askUniText('vi', 'askUniThinking'))
     await panel.press(vt('follow'))
     expect(server.sent[0]!.results[0]!.content).toMatch(/^The person approved this plan/)
     expect(card()).toBeNull()

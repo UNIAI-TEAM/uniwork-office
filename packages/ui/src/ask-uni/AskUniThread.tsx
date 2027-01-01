@@ -29,6 +29,8 @@ export interface AskUniThreadProps {
   onRegenerate: (question: string) => void
   /** false for a question the panel cannot send as it was first asked: no regenerate for it */
   canRegenerate?: ((question: string) => boolean) | undefined
+  /** the running turn waits for the person: nothing says it is thinking */
+  waiting?: boolean | undefined
   /** defaults to the adapter's feedback calls */
   onFeedback?: AskUniFeedbackApi
   /**
@@ -129,6 +131,7 @@ export function AskUniThread({
   stream,
   onRegenerate,
   canRegenerate: askable,
+  waiting = false,
   onFeedback,
   onStatus,
   userName,
@@ -279,8 +282,9 @@ export function AskUniThread({
   if (sameConversation) {
     if (state.status === 'streaming') {
       // the step in hand once there is one; never the deltas
-      status =
-        state.steps.length > 0
+      status = waiting
+        ? ''
+        : state.steps.length > 0
           ? runningLine(adapter.lang, state.steps, state.draft !== '', state.thinking)
           : t('askUniThinking')
     } else if (state.status === 'done' || recovered) status = t('askUniV2AnswerReady')
@@ -318,7 +322,7 @@ export function AskUniThread({
   }
   // a failed turn keeps the rows it already announced: what Auto applied must not disappear
   const showLiveAnswer =
-    streaming ||
+    (streaming && !waiting) ||
     state.message !== null ||
     state.draft !== '' ||
     state.status === 'stopped' ||
