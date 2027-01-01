@@ -478,10 +478,7 @@ export function addWorksheetOverride(contentTypesXml: string, partPath: string):
 /// drawings, charts, comments, tables). Parts covered by a Default extension
 /// mapping have no Override; the call is a no-op for them.
 export function removePartOverride(contentTypesXml: string, partPath: string): string {
-  return contentTypesXml.replace(
-    new RegExp(`<Override\\b[^>]*PartName="/${escapeRegExp(partPath)}"[^>]*/>\\s*`),
-    '',
-  )
+  return removeElement(contentTypesXml, 'Override', 'PartName', `/${partPath}`)
 }
 
 export function addWorksheetRelationship(
@@ -497,10 +494,39 @@ export function addWorksheetRelationship(
 }
 
 export function removeRelationshipById(relationshipsXml: string, relationshipId: string): string {
-  return relationshipsXml.replace(
-    new RegExp(`<Relationship\\b[^>]*\\bId="${escapeRegExp(relationshipId)}"[^>]*/>\\s*`),
-    '',
+  return removeElement(relationshipsXml, 'Relationship', 'Id', relationshipId)
+}
+
+/// Drops the first `element` whose attribute has this value, in either quoting,
+/// up to its `/>` or its end tag. Tags quoted in a comment, a processing
+/// instruction or CDATA are not tags.
+export function removeElement(
+  xml: string,
+  element: string,
+  attribute: string,
+  value: string,
+): string {
+  const tokens = new RegExp(
+    `<!--[\\s\\S]*?-->|<\\?[\\s\\S]*?\\?>|<!\\[CDATA\\[[\\s\\S]*?\\]\\]>` +
+      `|</?${element}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`,
+    'g',
   )
+  let start = -1
+  let depth = 0
+  for (const { 0: token, index } of xml.matchAll(tokens)) {
+    if (token.startsWith('<!') || token.startsWith('<?')) continue
+    const closes = token.startsWith('</')
+    if (start < 0) {
+      if (closes || readAttribute(token, attribute) !== value) continue
+      start = index
+    }
+    if (closes) depth -= 1
+    else if (!token.endsWith('/>')) depth += 1
+    if (depth > 0) continue
+    const end = index + token.length
+    return xml.slice(0, start) + xml.slice(end).trimStart()
+  }
+  return xml
 }
 
 /// Relationship types whose targets never block a sheet removal: hyperlink

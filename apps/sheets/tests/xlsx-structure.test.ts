@@ -1,3 +1,4 @@
+import { XMLValidator } from 'fast-xml-parser'
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
@@ -19,6 +20,8 @@ import {
   StructuralShiftError,
   type TableColumnInsertion,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+import { removeElement } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
+import { removeTablePart } from '@genoffice/xlsx-gateway/gateway/xlsx-table-edit'
 import { buildStructureFixture } from './fixture-builder'
 
 const SHEET = 'Data'
@@ -1071,6 +1074,102 @@ describe('structural save integration', () => {
     expect(mutation.touchedEntries).toContain('xl/tables/table1.xml')
     const out = await JSZip.loadAsync(mutation.buffer)
     expect(await out.file('xl/tables/table1.xml')?.async('text')).toContain('ref="A1:B4"')
+  })
+
+  async function buildSingleQuotedFixture(): Promise<Buffer> {
+    const zip = await JSZip.loadAsync(await buildAnchoredFixture())
+    const path = 'xl/worksheets/sheet1.xml'
+    const sheet = (await zip.file(path)!.async('text'))
+      .replace('r:id="rIdD"', "r:id='rIdD'")
+      .replace('r:id="rIdT"', "r:id='rIdT'")
+    zip.file(path, sheet, { createFolders: false })
+    return zip.generateAsync({ type: 'nodebuffer' })
+  }
+
+  it('shifts the drawing and table of single-quoted r:id attributes', async () => {
+    const mutation = await applyCellEditsToXlsx(
+      await buildSingleQuotedFixture(),
+      [],
+      [{ sheetName: SHEET, ops: [{ kind: 'insert-rows', index: 1, count: 1 }] }],
+    )
+    const zip = await JSZip.loadAsync(mutation.buffer)
+    const table = await zip.file('xl/tables/table1.xml')?.async('text')
+    expect(table).toContain('ref="A1:B4"')
+    const drawing = await zip.file('xl/drawings/drawing1.xml')?.async('text')
+    expect(drawing).toContain('<xdr:row>6</xdr:row><xdr:rowOff>50</xdr:rowOff>')
+  })
+
+  it.each([
+    ['in single quotes', (xml: string) => xml.replaceAll('"', "'")],
+    ['with spaces around =', (xml: string) => xml.replaceAll('="', " = '").replaceAll('"', "'")],
+    [
+      'with an end tag',
+      (xml: string) =>
+        xml.replace(/<(tablePart|Relationship|Override)\b([^>]*)\/>/g, '<$1$2></$1>'),
+    ],
+    [
+      'with a comment before the end tag',
+      (xml: string) =>
+        xml.replace(
+          /<(tablePart|Relationship|Override)\b([^>]*)\/>/g,
+          '<$1$2>\n<!-- not </$1> yet --> </$1>',
+        ),
+    ],
+  ])('leaves nothing of a table that is deleted whole, written %s', async (_how, rewrite) => {
+    const zip = await JSZip.loadAsync(await buildAnchoredFixture())
+    const paths = [
+      'xl/worksheets/sheet1.xml',
+      'xl/worksheets/_rels/sheet1.xml.rels',
+      '[Content_Types].xml',
+    ]
+    for (const path of paths) {
+      let xml = await zip.file(path)!.async('text')
+      if (path === '[Content_Types].xml')
+        xml = xml.replace(
+          '</Types>',
+          '<Override PartName="/xl/tables/table1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/></Types>',
+        )
+      const declaration = /^<\?xml[^>]*\?>/.exec(xml)?.[0] ?? ''
+      zip.file(path, declaration + rewrite(xml.slice(declaration.length)), { createFolders: false })
+    }
+    const mutation = await applyCellEditsToXlsx(
+      await zip.generateAsync({ type: 'nodebuffer' }),
+      [],
+      [{ sheetName: SHEET, ops: [{ kind: 'remove-cols', index: 0, count: 2 }] }],
+    )
+    const saved = await JSZip.loadAsync(mutation.buffer)
+    expect(saved.file('xl/tables/table1.xml')).toBeNull()
+    for (const path of paths) {
+      const xml = await saved.file(path)!.async('text')
+      expect(xml).not.toMatch(/tablePart|table1\.xml/)
+      expect(XMLValidator.validate(xml)).toBe(true)
+    }
+    expect(await saved.file(paths[1]!)!.async('text')).toContain('drawing1.xml')
+  })
+
+  it('takes no tag for one that a comment, an instruction or CDATA only quotes', () => {
+    const tag = '<Override PartName="/a.xml">'
+    const quoted = [`<!-- ${tag} -->`, `<?note ${tag}?>`, `<![CDATA[${tag}]]>`]
+    const inside = ['<!-- </Override> -->', '<?note </Override>?>', '<![CDATA[</Override>]]>']
+    for (const before of quoted)
+      for (const within of inside)
+        expect(
+          removeElement(
+            `<Types>${before}${tag}${within}</Override><Override PartName="/b.xml"/></Types>`,
+            'Override',
+            'PartName',
+            '/a.xml',
+          ),
+        ).toBe(`<Types>${before}<Override PartName="/b.xml"/></Types>`)
+    const unclosed = `<Types>${tag}</Types>`
+    expect(removeElement(unclosed, 'Override', 'PartName', '/a.xml')).toBe(unclosed)
+  })
+
+  it('counts the table parts that are left', () => {
+    const two = "<tableParts count='2'><tablePart r:id='a'/><tablePart r:id='b'/></tableParts>"
+    expect(removeTablePart(two, 'a')).toBe(
+      `<tableParts count="1"><tablePart r:id='b'/></tableParts>`,
+    )
   })
 
   it('fails closed when the referenced relationship is genuinely missing', async () => {
