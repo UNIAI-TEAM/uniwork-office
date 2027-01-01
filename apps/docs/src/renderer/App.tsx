@@ -3064,7 +3064,7 @@ export function App() {
       unsubscribe()
       offAiPreset?.()
     }
-  }, [commitOpenedFile, editor, loadFile, resetFile])
+  }, [commitOpenedFile, editor, loadFile, resetFile, setAiPreset])
 
   const openFile = useCallback(
     () =>
@@ -7338,7 +7338,7 @@ export function App() {
     localStorage.setItem(AI_REWRITE_ACK_KEY, '1')
     setShowAi(true)
     setAiPreset({ text: t('ribbonEditorPrompt'), nonce: Date.now(), autoRun: true })
-  }, [])
+  }, [setAiPreset])
 
   // "has unsaved changes" check shared by the close guard and autosave; refreshed on every
   // render (all edit paths forceRender), so the guard's query reads the latest value

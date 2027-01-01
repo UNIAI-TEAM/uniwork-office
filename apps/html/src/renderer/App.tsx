@@ -360,7 +360,7 @@ export default function App() {
     }
     void window.htmlApi.consumeAiPreset?.().then(take)
     return window.htmlApi.onAiPreset?.(take)
-  }, [aiEnabled])
+  }, [aiEnabled, setAiPreset])
   // both previews (the web bundle's preview.html and the desktop html-preview:// document) block
   // fetch/XHR and nested frames, so a page using them gets one note
   const previewLimited = useMemo(() => usesBlockedPreviewFeatures(text), [text])

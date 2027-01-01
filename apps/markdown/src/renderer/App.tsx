@@ -410,7 +410,7 @@ export default function App() {
     }
     void window.markdownApi.consumeAiPreset?.().then(take)
     return window.markdownApi.onAiPreset?.(take)
-  }, [aiEnabled])
+  }, [aiEnabled, setAiPreset])
   const canEdit = cap('save')
 
   const markDirty = useCallback(() => {
@@ -1586,10 +1586,13 @@ export default function App() {
     current.view.dispatch(current.state.tr.setSelection(selection).scrollIntoView())
     current.view.focus()
   }, [])
-  const askSendNow = useCallback((text: string): void => {
-    setAiOpen(true)
-    setAiPreset({ text, nonce: Date.now() })
-  }, [])
+  const askSendNow = useCallback(
+    (text: string): void => {
+      setAiOpen(true)
+      setAiPreset({ text, nonce: Date.now() })
+    },
+    [setAiPreset],
+  )
 
   // Ctrl/Cmd+Z / redo of an AI run (or a failed batch) also moves the properties block the run
   // changed: the run's undo step carries it (editor/aiRunHistory.ts)

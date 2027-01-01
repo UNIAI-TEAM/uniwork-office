@@ -1501,7 +1501,7 @@ export function App() {
       off()
       offAiPreset?.()
     }
-  }, [aiEnabled, applyOpen, newBlank])
+  }, [aiEnabled, applyOpen, newBlank, setAiPreset])
 
   // Path changed outside this renderer (shell Home list rename, or an MCP save that
   // wrote the session to disk) → sync the title-bar path and ask the session
@@ -1563,7 +1563,7 @@ export function App() {
         ...(scope ? { scope } : {}),
       })
     },
-    [],
+    [setAiPreset],
   )
 
   // ── AI element edit queue ──────────────────────────────────────────────

@@ -2039,7 +2039,7 @@ export default function App() {
         })
       }
     })()
-  }, [openPath])
+  }, [openPath, setAiPreset])
 
   useEffect(() => window.pdfApi.onReloadRequest?.((path) => void openPath(path)), [openPath])
 
@@ -2057,7 +2057,7 @@ export default function App() {
         ...(platform() === 'web' ? { uniworkOnly: true } : {}),
       })
     })
-  }, [])
+  }, [setAiPreset])
 
   /** UniWork document state of the open file (bound working copy / view only); all false for local files */
   const uniwork = usePdfUniworkState(window.pdfApi as PdfUniworkSeam, filePath)
