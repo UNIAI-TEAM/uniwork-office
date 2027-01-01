@@ -29,6 +29,7 @@ import {
 import type {
   Block,
   CustomNumberingLevel,
+  CellBorder,
   DocDefaults,
   HeaderFooter,
   HfImage,
@@ -157,6 +158,8 @@ import {
   stylePreviewCss,
 } from '../style-gallery'
 import { RibbonColorPalette } from './ribbon-color-palette'
+import { switchBorderPainter } from '../editor/table-border-painter'
+import { LineSample, PEN_WEIGHTS, penStyleLabel, themeBorderPens } from './table-border-pens'
 import { HeaderFooterTab, type HfAction, type HfEditingInfo } from './ribbon-hf-tab'
 import { PasteSpecialDialog } from './PasteSpecialDialog'
 import { FILE_MENU_FIXED_QUERY, closeOnResize, fileMenuAnchor } from './file-menu-anchor'
@@ -246,6 +249,8 @@ import {
   IconRowInsertAbove,
   IconRowInsertBelow,
   IconShading,
+  IconBorderPainter,
+  IconBorderStyles,
   IconChangeCase,
   IconFontColorA,
   IconShrinkFont,
@@ -756,6 +761,7 @@ function RibbonInner({
   onWatermark,
   themeFonts,
   onThemeFonts,
+  themeColors,
   onThemeColors,
   onDesignDefault,
   onThemePick,
@@ -1409,6 +1415,31 @@ function RibbonInner({
     ? Math.max(1, section.pageHeight - section.marginTop - section.marginBottom)
     : 13200
 
+  // the Border Painter works on the table the selection is in
+  const switchPainter = (active: boolean, pen: CellBorder) => {
+    editor.view.focus()
+    enterSelectedTable(editor.state, editor.view.dispatch)
+    const painter = editor.storage.tableBorderPainter
+    painter.pen = pen
+    switchBorderPainter(painter, editor.view, active)
+  }
+  // a pen picked in Borders turns the Border Painter on, as in Word
+  const pickPen = (pen: CellBorder) => {
+    setBorderStyle(pen.style)
+    setBorderSz(pen.szEighths ?? 4)
+    setBorderColor(pen.color && pen.color !== 'auto' ? pen.color : '000000')
+    switchPainter(true, pen)
+  }
+  const [painterActive, setPainterActive] = useState(false)
+  useEffect(() => {
+    const painter = editor?.storage.tableBorderPainter
+    if (!painter) return
+    painter.onChange = setPainterActive
+    setPainterActive(painter.active)
+    return () => {
+      painter.onChange = null
+    }
+  }, [editor])
   const [lastBorderMode, setLastBorderMode] = useState<TableBorderMode>('bottom')
   const LastBorderIcon = TABLE_BORDER_ITEMS[lastBorderMode].Icon
   const applyCellBorders = (mode: TableBorderMode) => {
@@ -3142,22 +3173,24 @@ function RibbonInner({
               </div>
               <div className="table-border-opts">
                 <Dropdown
-                  tip={t('ribbonBorderStyle')}
-                  ariaLabel={t('ribbonBorderStyle')}
+                  tip={t('ribbonBorderLineStyle')}
+                  ariaLabel={t('ribbonBorderLineStyle')}
                   className="table-border-style"
                   value={borderStyle}
                   options={BORDER_STYLE_OPTIONS}
-                  onPick={setBorderStyle}
+                  onPick={(style) => pickPen({ style, szEighths: borderSz, color: borderColor })}
                 />
                 <Dropdown
                   tip={t('ribbonBorderWidth')}
                   ariaLabel={t('ribbonBorderWidth')}
                   value={String(borderSz)}
-                  options={[4, 8, 12, 18, 24].map((sz) => ({
+                  options={PEN_WEIGHTS.map(([sz, n]) => ({
                     value: String(sz),
-                    label: t('ribbonPtValue', { n: sz / 8 }),
+                    label: t('ribbonPtValue', { n }),
                   }))}
-                  onPick={(v) => setBorderSz(Number(v))}
+                  onPick={(v) =>
+                    pickPen({ style: borderStyle, szEighths: Number(v), color: borderColor })
+                  }
                 />
                 <div className="rb-split-wrap">
                   <button
@@ -3179,12 +3212,71 @@ function RibbonInner({
                       current={borderColor}
                       noneLabel={t('ribbonAutomatic')}
                       onPick={(hex) => {
-                        setBorderColor(hex ?? '000000')
+                        pickPen({ style: borderStyle, szEighths: borderSz, color: hex ?? '000000' })
                         setDropdown(null)
                       }}
                     />
                   )}
                 </div>
+              </div>
+              <div className="table-border-opts">
+                <div className="rb-split-wrap">
+                  <button
+                    className={`table-command-row table-command-row-caret${dropdown === 'tableBorderStyles' ? ' active' : ''}`}
+                    aria-expanded={dropdown === 'tableBorderStyles'}
+                    onClick={() =>
+                      setDropdown((current) =>
+                        current === 'tableBorderStyles' ? null : 'tableBorderStyles',
+                      )
+                    }
+                  >
+                    <IconBorderStyles size={17} />
+                    <span>{t('ribbonBorderStyle')}</span>
+                    <IconCaret size={12} />
+                  </button>
+                  {dropdown === 'tableBorderStyles' && (
+                    <div data-rb-panel="" className="tbl-pen-panel">
+                      <div className="tbl-gallery-heading">{t('ribbonThemeBorders')}</div>
+                      {themeBorderPens(themeColors).map((row, r) => (
+                        <div key={r} className="tbl-pen-row">
+                          {row.map((pen) => (
+                            <button
+                              key={`${pen.style}${pen.szEighths}${pen.color}`}
+                              className="tbl-pen-swatch"
+                              style={{ color: `#${pen.color}` }}
+                              aria-label={t('ribbonPenSwatch', {
+                                style: t(penStyleLabel(pen.style)),
+                                weight: (pen.szEighths ?? 4) / 8,
+                                color: `#${pen.color}`,
+                              })}
+                              onClick={() => {
+                                pickPen(pen)
+                                setDropdown(null)
+                              }}
+                            >
+                              <LineSample pen={pen} width={36} />
+                            </button>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button
+                  className={`table-command-row${painterActive ? ' active' : ''}`}
+                  data-tip={t('ribbonBorderPainterTip')}
+                  aria-pressed={painterActive}
+                  onClick={() =>
+                    switchPainter(!painterActive, {
+                      style: borderStyle,
+                      szEighths: borderSz,
+                      color: borderColor,
+                    })
+                  }
+                >
+                  <IconBorderPainter size={17} />
+                  <span>{t('ribbonBorderPainter')}</span>
+                </button>
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupBorders')}</div>
             </div>

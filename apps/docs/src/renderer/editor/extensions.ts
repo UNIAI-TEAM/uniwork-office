@@ -259,6 +259,7 @@ import { autocorrectEnabled } from '../autocorrect-pref'
 import { InactiveSelectionExtension } from './inactive-selection'
 import { FieldCodesExtension } from './field-codes'
 import { FormattingMarksExtension } from './formatting-marks'
+import { TableBorderPainterExtension } from './table-border-painter'
 import { AiQueueAnchorsExtension } from './ai-queue-anchors'
 import { CheckboxToggleExtension } from './checkbox-toggle'
 import { DoubleClickWordExtension } from './dblclick-word'
@@ -8307,6 +8308,7 @@ export const editorExtensions = [
   AiQueueAnchorsExtension,
   CheckboxToggleExtension,
   DoubleClickWordExtension,
+  TableBorderPainterExtension,
   OutlineViewExtension,
   PageGapNavExtension,
   TrailingTableExitExtension,

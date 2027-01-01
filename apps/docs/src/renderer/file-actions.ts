@@ -72,6 +72,7 @@ import { fetchDocBytes } from './doc-bytes'
 import { parseDocxOffThread } from './parse-off-thread'
 import { PHASED_APPEND } from './editor/streaming-tail-guard'
 import { PERM_REGIONS_LOAD } from './editor/perm-regions'
+import { SAME_DOCUMENT_RELOAD } from './editor/table-border-painter'
 import { docTextLength, docWeight, openTierFor, refusalMeasureFor } from './large-document'
 import { documentToMarkdown } from './export-markdown'
 import { collectPdfInternalLinks } from './pdf-internal-links'
@@ -1807,7 +1808,8 @@ async function saveOnce(
       editor.view.dispatch(
         rebaseSavedContent(editor.state, savedDoc)
           .setMeta(TRACK_IGNORE, true)
-          .setMeta(PERM_REGIONS_LOAD, true),
+          .setMeta(PERM_REGIONS_LOAD, true)
+          .setMeta(SAME_DOCUMENT_RELOAD, true),
       )
       resetEditorHistory(editor)
       editor.commands.setTextSelection(range)
