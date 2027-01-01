@@ -44,8 +44,8 @@ export interface IpcStreamChunk {
 /** The request forwarded to the main process to start one streaming turn. */
 export interface IpcStreamStart<S> {
   requestId: string
-  /** Stable for the lifetime of one renderer-side transport. UniWork AI keys its server
-   * conversation by it across the tool loop and follow-ups. */
+  /** Stable for one chat of one renderer-side transport (`newSession` moves it). UniWork AI keys
+   * its server conversation by it across the tool loop and follow-ups. */
   sessionId: string
   settings: S
   system: string
@@ -125,10 +125,16 @@ export const desktopAiRun: AiRunTracker = createAiRunTracker({
  */
 export function createIpcTransport<S>(options: IpcTransportOptions<S>): IpcTransport {
   const timeoutText = () => options.timeoutErrorText?.() ?? options.unknownErrorText()
-  const sessionId = crypto.randomUUID()
+  // moved by newSession: a late answer of the old chat is then stored where nothing reads it
+  let sessionId: string = crypto.randomUUID()
   const aiRun = options.aiRun ?? desktopAiRun
   return {
-    sessionId,
+    get sessionId() {
+      return sessionId
+    },
+    newSession() {
+      sessionId = crypto.randomUUID()
+    },
     stream(request: AgentStreamRequest, cb) {
       const requestId = crypto.randomUUID()
       let settled = false
