@@ -7097,7 +7097,6 @@ export function App({
         openingWorkbook={openingWorkbook}
         {...(workbookFile
           ? {
-              askUniDocumentName: workbookFile.name,
               askUniBindingKey: `${workbookFile.path ?? workbookFile.name}|${workbookFile.uniworkBound ? 'u' : 'l'}`,
             }
           : {})}

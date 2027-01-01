@@ -1,21 +1,21 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
 import { act, createElement as h, useEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { AskUniDocBridge, AskUniDocFlags } from '@genoffice/ai-provider/askuni'
 import {
   AskUniModeBody,
-  AskUniModeToggle,
   askUniChatPaneProps,
   askUniFileName,
   askUniLiveText,
   useAskUniMode,
+  type AskUniMode,
 } from '../src/ask-uni'
 
-// Ask UNI as a mode of an editor AI panel (contract E1): a header toggle that exists only when the
-// editor bridge is there and the stream is on, a body that replaces the chat without unmounting it,
-// and the panel's one polite live region. The renderer never names a workspace or a document.
+// Ask UNI as a mode of an editor AI panel (contract E1): offered only when the editor bridge is there
+// and the stream is on, a body that replaces the chat without unmounting it, and the panel's one
+// polite live region. The renderer never names a workspace or a document. No editor panel mounts it
+// today, so a button of this file stands in for the switch.
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -49,6 +49,15 @@ interface PanelProps {
 /** whether the chat pane was still hidden when the panel moved focus into it (null = never called) */
 let paneHiddenAtFocus: boolean | null = null
 
+function Switch({ mode }: { mode: AskUniMode }) {
+  if (!mode.offered) return null
+  return h(
+    'button',
+    { 'data-ask-uni-toggle': '', 'aria-pressed': mode.active, onClick: mode.toggle },
+    'switch',
+  )
+}
+
 function Panel(props: PanelProps) {
   const lang = props.lang ?? 'en'
   const mode = useAskUniMode(lang, props.bindingKey)
@@ -69,7 +78,7 @@ function Panel(props: PanelProps) {
   return h(
     'aside',
     null,
-    h('div', { className: 'ai-panel-header-actions' }, h(AskUniModeToggle, { mode, lang })),
+    h('div', { className: 'ai-panel-header-actions' }, h(Switch, { mode })),
     h(
       'div',
       { className: 'ai-sr-status', 'aria-live': 'polite' },
@@ -122,7 +131,7 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
     delete (window as unknown as Win).uniworkAskUniDoc
   })
 
-  describe('the toggle', () => {
+  describe('whether the mode is offered', () => {
     it('is not there without the editor bridge (the web build)', async () => {
       await mount()
       expect(toggle()).toBeNull()
@@ -137,24 +146,10 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
       expect(toggle()).toBeNull()
     })
 
-    it('shows up when the bridge is there and the stream is on, labelled Ask UNI, not pressed', async () => {
+    it('is there when the bridge is there and the stream is on, not pressed', async () => {
       ;(window as unknown as Win).uniworkAskUniDoc = fakeBridge(DOC)
       await mount()
-      expect(toggle()?.getAttribute('aria-label')).toBe('Ask Mind')
       expect(toggle()?.getAttribute('aria-pressed')).toBe('false')
-      expect(toggle()?.closest('.ai-panel-header-actions')).not.toBeNull()
-    })
-
-    it('uses the panel language for its label', async () => {
-      ;(window as unknown as Win).uniworkAskUniDoc = fakeBridge(DOC)
-      await mount({ lang: 'vi' })
-      expect(toggle()?.getAttribute('aria-label')).toBe('Hỏi Mind')
-    })
-
-    it("says its act in words, as the web's button: the mark alone is the panel's title", async () => {
-      ;(window as unknown as Win).uniworkAskUniDoc = fakeBridge(DOC)
-      await mount({ lang: 'vi' })
-      expect(toggle()?.textContent).toBe('Hỏi Mind')
     })
 
     it('stays visible for a local file (the body then says to save first)', async () => {
@@ -663,26 +658,5 @@ describe('askUniFileName', () => {
     expect(askUniFileName(null)).toBe('')
     expect(askUniFileName(undefined)).toBe('')
     expect(askUniFileName('')).toBe('')
-  })
-})
-
-describe('the switch beside the panel header styles', () => {
-  // ai-panel.css sets every header button to 28px: a rule of the same weight wins or loses by load order
-  it('sets its own width with more weight than the header button rule', () => {
-    const css = (name: string) =>
-      readFileSync(new URL(name, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-    const classes = (selector: string) =>
-      selector.replace(/:is\(([^,)]+)[^)]*\)/g, '$1').match(/\.[\w-]+|\[[^\]]+\]|:[\w-]+/g)!.length
-    const selectorSetting = (sheet: string, target: string, declaration: string) =>
-      [...sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-        .filter(([, sel, body]) => sel!.trim().endsWith(target) && body!.includes(declaration))
-        .map(([, sel]) => sel!.trim())[0]!
-    const panel = selectorSetting(css('../src/ai-panel.css'), '.ai-header-btn', 'width: 28px')
-    const own = selectorSetting(
-      css('../src/ask-uni/ask-uni-panel-mode.css'),
-      '.ai-askuni-toggle',
-      'width: auto',
-    )
-    expect(classes(own)).toBeGreaterThan(classes(panel))
   })
 })
