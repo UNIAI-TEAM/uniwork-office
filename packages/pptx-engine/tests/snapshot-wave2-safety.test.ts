@@ -196,13 +196,15 @@ describe('build numbers of a kept trigger sequence', () => {
       { ...base, spid: y!, trigger: 'withPrev' as const, triggerSpid: by! },
     ]
     setSlideAnimations(target, triggered)
+    // a number may be written with a leading zero
+    target.bodySuffix = target.bodySuffix.replace(/(<p:cTn\b[^>]*\bgrpId=")0"/g, '$100"')
     setSlideAnimations(target, [{ ...base, spid: x!, trigger: 'onClick' }, ...triggered])
     const trigger = /<p:seq[^>]*><p:cTn[^>]*interactiveSeq[\s\S]*?<\/p:seq>/.exec(
       target.bodySuffix,
     )![0]
     const groupOf = (spid: number) =>
       new RegExp(`grpId="(\\d+)"(?:(?!grpId=)[\\s\\S])*?spid="${spid}"`).exec(trigger)![1]
-    expect([groupOf(x!), groupOf(y!)]).toEqual(['1', '0'])
+    expect([groupOf(x!), groupOf(y!)].map(Number)).toEqual([1, 0])
   })
 })
 

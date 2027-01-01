@@ -1544,7 +1544,7 @@ function renumberBuilds(
       .slice(at, end)
       .replace(
         /\bgrpId="(\d+)"/,
-        (_, id: string) => `grpId="${renamed.get(`${effects[i]!.spid}:${id}`) ?? id}"`,
+        (_, id: string) => `grpId="${renamed.get(`${effects[i]!.spid}:${Number(id)}`) ?? id}"`,
       )
     out = out.slice(0, at) + open + out.slice(end)
   }
