@@ -233,6 +233,27 @@ export function hasRunOutsideChange(blockXml: string, kind: 'ins' | 'del'): bool
 }
 
 /**
+ * The bytes of a block that was deleted whole, as live text: `w:delText` and
+ * `w:delInstrText` become `w:t` and `w:instrText`. A deletion recorded inside
+ * the block keeps its own.
+ */
+export function liveTextOfDeletedBlock(xml: string): string {
+  let depth = 0
+  return xml.replace(
+    /<w:del\b[^>]*>|<\/w:del>|<(\/?)w:del(Text|InstrText)(?=[\s>/])/g,
+    (tag, slash: string | undefined, name: string | undefined) => {
+      if (name === undefined) {
+        if (tag === '</w:del>') depth--
+        else if (!tag.endsWith('/>')) depth++
+        return tag
+      }
+      if (depth > 0) return tag
+      return name === 'Text' ? `<${slash}w:t` : `<${slash}w:instrText`
+    },
+  )
+}
+
+/**
  * The text of a block as deleted text: Word does not open a file with live text
  * inside a deletion, nor one with deleted text in a text box of its own.
  */

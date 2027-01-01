@@ -16,6 +16,7 @@ import {
   dropStoryOwnedRecords,
   readPropChangeXml,
   readTrackedChangeRecords,
+  liveTextOfDeletedBlock,
   splitBlockShell,
 } from './revision-xml'
 import {
@@ -1079,11 +1080,13 @@ async function buildBlockOf(
       (entry) => entry.name === 'w:p' || entry.name === 'w:tbl',
     )
     if (child) {
+      // the wrapper is the deletion: the text it holds reads as the block's own
+      const childXml = el.name === 'w:del' ? liveTextOfDeletedBlock(child.xml) : child.xml
       // wrapper offsets keep sectionAt on the right section for the inner block
       const inner = await buildBlock(
         { name: child.name, start: el.start, end: el.end },
         index,
-        child.xml,
+        childXml,
         ctx,
       )
       let revisionAttrs: Record<string, string> = {}

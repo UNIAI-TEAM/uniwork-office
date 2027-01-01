@@ -19,7 +19,17 @@
  */
 import { escapeXmlAttr } from './xml-utils'
 import { sequenceMatches, sequenceMatchesWithin } from './sequence-matches'
-import { saveDocx, type ParsedDocFull, type SaveBlock } from './patch'
+import { splitContentControlHalves } from './content-control'
+import {
+  isLoneParagraph,
+  markParagraphRevision,
+  revisionAttributes,
+  saveDocx,
+  wrapRuns,
+  type ParsedDocFull,
+  type SaveBlock,
+} from './patch'
+import { applyTrackedChangesXml, countTrackedChangesXml } from './revision-xml'
 import type { Block, GeneratedBlock, RevisionInfo, Run } from './types'
 
 /** at what granularity a changed paragraph is diffed */
@@ -149,6 +159,20 @@ export function compareBlocks(
   const aligned = alignUnits(left, right, rules)
 
   const blocks: SaveBlock[] = []
+  const ofOriginal = new WeakSet<SaveBlock>()
+  // a section break of the original names its headers and footers by ids of that package
+  const taken = (block: SaveBlock): SaveBlock => {
+    ofOriginal.add(block)
+    if (block.kind === 'xml') block.xml = withoutSectionBreaks(block.xml)
+    else if (block.kind === 'generated') {
+      if (block.block.rawPPr) block.block.rawPPr = withoutSectionBreaks(block.block.rawPPr)
+      // its comments stay in the original package
+      delete block.block.commentStarts
+      delete block.block.commentEnds
+      block.block.runs = block.block.runs.map(({ commentIds: _ids, ...run }) => run)
+    }
+    return block
+  }
   const summary: CompareSummary = {
     insertedParagraphs: 0,
     deletedParagraphs: 0,
@@ -208,20 +232,22 @@ export function compareBlocks(
       }
       summary.deletedParagraphs++
       summary.insertedParagraphs++
-      blocks.push(deletedBlock(leftBlock, author, date, ids))
+      blocks.push(taken(deletedBlock(leftBlock, author, date, ids)))
       blocks.push(insertedBlock(rightBlock, author, date, ids))
       continue
     }
     if (entry.kind === 'removed') {
       summary.deletedParagraphs++
       summary.deletions++
-      blocks.push(deletedBlock(entry.left.block, author, date, ids))
+      blocks.push(taken(deletedBlock(entry.left.block, author, date, ids)))
       continue
     }
     summary.insertedParagraphs++
     summary.insertions++
     blocks.push(insertedBlock(entry.right.block, author, date, ids))
   }
+
+  settleControls(blocks, (block) => ofOriginal.has(block))
 
   const end = aligned.at(-1)
   const penultimate = aligned.at(-2)
@@ -248,6 +274,28 @@ export function compareBlocks(
   }
   placeTerminalBreaks(blocks, revised)
   return { blocks, summary, nextRevisionId: ids.peek() }
+}
+
+/** Drops every w:sectPr; a tracked section change nests one inside another. */
+export function withoutSectionBreaks(xml: string): string {
+  const tag = /<(\/?)w:sectPr\b[^>]*?(\/?)>/g
+  let out = ''
+  let depth = 0
+  let kept = 0
+  for (let m = tag.exec(xml); m; m = tag.exec(xml)) {
+    if (m[2]) {
+      if (depth === 0) {
+        out += xml.slice(kept, m.index)
+        kept = tag.lastIndex
+      }
+    } else if (!m[1]) {
+      if (depth === 0) out += xml.slice(kept, m.index)
+      depth++
+    } else if (depth > 0 && --depth === 0) {
+      kept = tag.lastIndex
+    }
+  }
+  return depth > 0 ? xml : out + xml.slice(kept)
 }
 
 /** Two opposing terminal paragraphs share one final mark. For simple direct formatting
@@ -1122,6 +1170,46 @@ function originalPassthrough(block: Block): SaveBlock {
   return { kind: 'generated', block: generatedFrom(block, block.runs ?? []) }
 }
 
+/**
+ * Blocks of the original carry the halves of its content controls: the first
+ * block of a control its opening, the last one its closing. They stay only
+ * where a run of such blocks holds whole controls; a half whose other half the
+ * revised document did not take would leave the control open.
+ */
+function settleControls(blocks: SaveBlock[], fromOriginal: (block: SaveBlock) => boolean): void {
+  const depthOf = (xml: string): number =>
+    xml.split('<w:sdt>').length - xml.split('</w:sdt>').length
+  const halves = (block: SaveBlock): [string, string] => {
+    if (block.kind === 'generated')
+      return [block.block.sdtShell?.openXml ?? '', block.block.sdtShell?.closeXml ?? '']
+    if (block.kind !== 'xml') return ['', '']
+    const { head, tail } = splitContentControlHalves(block.xml)
+    return [head, tail]
+  }
+  for (let start = 0; start < blocks.length;) {
+    let end = start
+    while (end < blocks.length && fromOriginal(blocks[end]!)) end++
+    if (end === start) {
+      start++
+      continue
+    }
+    let depth = 0
+    let whole = true
+    for (const block of blocks.slice(start, end)) {
+      const [open, close] = halves(block)
+      depth += depthOf(open) + depthOf(close)
+      if (depth < 0) whole = false
+    }
+    if (depth !== 0 || !whole) {
+      for (const block of blocks.slice(start, end)) {
+        if (block.kind === 'generated') delete block.block.sdtShell
+        else if (block.kind === 'xml') block.xml = splitContentControlHalves(block.xml).body
+      }
+    }
+    start = end
+  }
+}
+
 /** a block the revised document dropped */
 function deletedBlock(block: Block, author: string, date: string, ids: RevisionIds): SaveBlock {
   const revision: RevisionInfo = { author, date, id: ids.take() }
@@ -1140,11 +1228,60 @@ function deletedBlock(block: Block, author: string, date: string, ids: RevisionI
       revision: { kind: 'del', author, date, id: ids.take() },
     }
   }
-  return {
-    kind: 'xml',
-    xml: withoutForeignObjects(block.originalXml ?? ''),
-    revision: { kind: 'del', author, date, id: ids.take() },
+  const original = block.originalXml ?? ''
+  const { openXml = '', closeXml = '' } = block.sdtShell ?? {}
+  const body = settledXml(
+    withoutForeignObjects(original.slice(openXml.length, original.length - closeXml.length)),
+  )
+  const mark = { kind: 'del' as const, author, date, id: ids.take() }
+  if (isLoneParagraph(body) && /<w:r[\s>]/.test(body)) {
+    const paragraph = markParagraphRevision(
+      struckParagraph(body, revision),
+      'del',
+      revisionAttributes(mark),
+    )
+    return { kind: 'xml', xml: openXml + paragraph + closeXml }
   }
+  return { kind: 'xml', xml: openXml + body + closeXml, revision: mark }
+}
+
+/** a deletion cannot hold another one: what the original still tracked inside the block is accepted */
+function settledXml(xml: string): string {
+  return countTrackedChangesXml(xml) > 0 ? applyTrackedChangesXml(xml, 'accept').xml : xml
+}
+
+/**
+ * A lone paragraph kept as its XML, struck the way Word strikes one: each run
+ * inside a deletion and a link to a bookmark as a HYPERLINK field. Word stops
+ * responding on a table of contents removed under one deletion around its
+ * paragraphs, or with link elements left around the struck runs.
+ */
+function struckParagraph(xml: string, revision: RevisionInfo): string {
+  const open = `<w:del${revisionAttributes(revision)}>`
+  const struck = (runs: string): string => `${open}${runs}</w:del>`
+  return wrapRuns(xml, open, '</w:del>')
+    .replace(/<(\/?)w:(t|instrText)(?=[\s>/])/g, (_, slash: string, name: string) =>
+      name === 't' ? `<${slash}w:delText` : `<${slash}w:delInstrText`,
+    )
+    .replace(
+      /<w:hyperlink\b([^>]*)>([\s\S]*?)<\/w:hyperlink>/g,
+      (_, attrs: string, inner: string) => {
+        const anchor = /\bw:anchor=(?:"([^"]*)"|'([^']*)')/
+          .exec(attrs)
+          ?.slice(1)
+          .find((v) => v !== undefined)
+        if (!anchor) return inner
+        return (
+          struck(
+            '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+              `<w:r><w:delInstrText xml:space="preserve"> HYPERLINK \\l "${anchor}" </w:delInstrText></w:r>` +
+              '<w:r><w:fldChar w:fldCharType="separate"/></w:r>',
+          ) +
+          inner +
+          struck('<w:r><w:fldChar w:fldCharType="end"/></w:r>')
+        )
+      },
+    )
 }
 
 /** a block the revised document added */
@@ -1206,12 +1343,37 @@ function foreignRun(run: Run): Run {
   return { ...rest, text: '[picture]' }
 }
 
-/** drop the drawings, VML pictures and embedded objects of a fragment from the other package */
+const OBJECT_TAG = /<(\/?)w:(?:drawing|pict|object)(?=[\s>/])[^>]*?(\/?)>/g
+
+/** a text box holds drawings of its own, so an object ends at the close that matches its opening */
+function withoutObjects(xml: string): string {
+  let out = ''
+  let kept = 0
+  let depth = 0
+  for (const tag of xml.matchAll(OBJECT_TAG)) {
+    const closing = tag[1] === '/'
+    if (depth === 0) {
+      if (closing) continue
+      out += xml.slice(kept, tag.index)
+    }
+    if (tag[2] !== '/') depth += closing ? -1 : 1
+    if (depth <= 0) {
+      depth = 0
+      kept = tag.index + tag[0].length
+    }
+  }
+  return out + xml.slice(kept)
+}
+
+/** drop the drawings, VML pictures, embedded objects, links and references of a fragment from the other package */
 function withoutForeignObjects(xml: string): string {
-  return xml
-    .replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, '')
-    .replace(/<w:pict(?:\s[^>]*)?>[\s\S]*?<\/w:pict>/g, '')
-    .replace(/<w:object(?:\s[^>]*)?>[\s\S]*?<\/w:object>/g, '')
+  return withoutObjects(xml)
+    .replace(
+      /<w:hyperlink\b([^>]*)>([\s\S]*?)<\/w:hyperlink>/g,
+      (link, attrs: string, inner: string) => (/\br:id=/.test(attrs) ? inner : link),
+    )
+    .replace(/<w:(?:footnote|endnote|comment)Reference\b[^>]*\/>/g, '')
+    .replace(/<w:commentRange(?:Start|End)\b[^>]*\/>/g, '')
 }
 
 /**

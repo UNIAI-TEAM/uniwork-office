@@ -2199,6 +2199,15 @@ export async function saveDocx(
         // wrapped in the file already
       } else if (paragraph && (paragraphMarkOnly || marked)) {
         xml = head + markParagraphRevision(body, kind, attrs) + tail
+      } else if (
+        kind === 'ins' &&
+        isLoneParagraph(body) &&
+        /<w:r[\s>]/.test(body) &&
+        !/<w:ins[\s>]/.test(body)
+      ) {
+        // Word stops responding on a table of contents under one insertion around its paragraphs
+        const open = `<w:ins${attrs}>`
+        xml = head + markParagraphRevision(wrapRuns(body, open, '</w:ins>'), 'ins', attrs) + tail
       } else {
         const held = kind === 'del' ? deletedTextXml(body) : body
         xml = `${head}<w:${kind}${attrs}>${held}</w:${kind}>${tail}`
@@ -3718,7 +3727,34 @@ export function nextBookmarkIdAllocator(documentXml: string): (name: string) => 
   return () => next++
 }
 
-const revisionAttributes = (revision: RevisionInfo): string =>
+const RUN_TAG = /<(\/?)w:r(?=[\s>/])[^>]*?(\/?)>/g
+
+/** one paragraph with no paragraph inside it */
+export function isLoneParagraph(xml: string): boolean {
+  return /^<w:p[\s>]/.test(xml) && !/<w:p[\s>]/.test(xml.slice(4))
+}
+
+/** each outermost run of a fragment between `open` and `close` */
+export function wrapRuns(xml: string, open: string, close: string): string {
+  let out = ''
+  let kept = 0
+  let depth = 0
+  for (const tag of xml.matchAll(RUN_TAG)) {
+    const closing = tag[1] === '/'
+    if (tag[2] === '/' || (closing && depth === 0)) continue
+    if (!closing && depth++ === 0) {
+      out += xml.slice(kept, tag.index) + open
+      kept = tag.index
+    } else if (closing && --depth === 0) {
+      const end = tag.index + tag[0].length
+      out += xml.slice(kept, end) + close
+      kept = end
+    }
+  }
+  return out + xml.slice(kept)
+}
+
+export const revisionAttributes = (revision: RevisionInfo): string =>
   ` w:id="${escapeXmlAttr(revision.id ?? '0')}"` +
   ` w:author="${escapeXmlAttr(revision.author)}"` +
   (revision.date ? ` w:date="${escapeXmlAttr(revision.date)}"` : '') +
