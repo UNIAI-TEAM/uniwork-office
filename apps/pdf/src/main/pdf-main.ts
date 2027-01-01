@@ -1430,6 +1430,13 @@ function registerPdfIpc(): void {
   }
   const printViews = new Map<number, PrintView>()
   let previewSeq = 0
+  /** Lets the waiting preview go on or ends it; false when none waits */
+  const answerWaiting = (view: PrintView, go: boolean): boolean => {
+    const answer = view.waiting
+    view.waiting = undefined
+    answer?.(go)
+    return answer !== undefined
+  }
   const printViewOf = (wc: Electron.WebContents): PrintView => {
     const known = printViews.get(wc.id)
     if (known) return known
@@ -1439,8 +1446,7 @@ function registerPdfIpc(): void {
     // before anything is laid out: the view may close while that runs
     wc.once('destroyed', () => {
       view.gone = true
-      view.waiting?.(false)
-      view.waiting = undefined
+      answerWaiting(view, false)
       printViews.delete(wc.id)
       void view.dir?.then((d) => rm(d, { recursive: true, force: true })).catch(() => undefined)
     })
@@ -1496,8 +1502,7 @@ function registerPdfIpc(): void {
       const wanted = () => !view.gone && view.latest === seq
       const dropped = { ok: false, error: 'pdf: this preview is no longer wanted' }
       // the one that waited is replaced: answer it now, its request holds whole images
-      view.waiting?.(false)
-      view.waiting = undefined
+      answerWaiting(view, false)
       if (req.cancel === true) {
         dropPreview(id, view)
         return dropped
@@ -1517,11 +1522,8 @@ function registerPdfIpc(): void {
         view.shown = path
         return { ok: true, path }
       } finally {
-        const next = view.waiting
-        view.waiting = undefined
         // handed over while still busy, so that no other request slips in between
-        if (next) next(true)
-        else view.busy = false
+        if (!answerWaiting(view, true)) view.busy = false
       }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
