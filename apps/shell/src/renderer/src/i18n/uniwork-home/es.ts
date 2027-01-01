@@ -150,6 +150,12 @@ export const es = {
   uhSourceDownloaded: '{name} descargado',
   uhSourceShowInFolder: 'Mostrar en la carpeta',
   uhSourceDownloadFailed: 'No se pudo descargar el archivo. Inténtalo de nuevo.',
+  uhSourceSave: 'Guardar en carpeta',
+  uhSourceSaveDescription:
+    'Crea una copia de {name} en Documentos. El original se queda donde está.',
+  uhSourceSaved: 'Se guardó una copia en Documentos.',
+  uhSourceSaveFailed: 'No se pudo guardar el archivo en la carpeta. Inténtelo de nuevo.',
+  uhSourceNotSaveable: 'Este archivo no se puede copiar en Documentos.',
   uhSourceOpen: 'Abrir (solo lectura)',
   uhSourceOpening: 'Abriendo {name}…',
   uhSourceOpenFailed: 'No se pudo abrir el archivo. Inténtalo de nuevo.',

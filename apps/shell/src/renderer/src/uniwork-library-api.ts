@@ -15,6 +15,7 @@ import type {
   UniworkSearchPage,
   UniworkSearchQuery,
   UniworkSharedQuery,
+  UniworkSaveSourceInput,
   UniworkSourceDownloadInput,
   UniworkTreeChangedEvent,
 } from '../../shared/home-api'
@@ -143,6 +144,7 @@ interface ActionsBridge {
   uniworkDownloadSource?(
     input: UniworkSourceDownloadInput,
   ): Promise<UniworkResult<{ path: string | null }>>
+  uniworkSaveSource?(input: UniworkSaveSourceInput): Promise<DocActionResult<UniworkDocSummary>>
   uniworkOpenSource?(input: OpenSourceInput): Promise<SourceViewResult<OpenSourceValue>>
   uniworkSourceViewState?(path: string): Promise<SourceViewState | null>
   onUniworkSourceViewHint?(cb: (payload: SourceViewHint) => void): () => void
@@ -323,6 +325,18 @@ export function downloadSource(
   input: UniworkSourceDownloadInput,
 ): Promise<UniworkResult<{ path: string | null }>> {
   return settleRead(actions().uniworkDownloadSource?.(input))
+}
+
+/** whether this shell can copy a source file into a folder (an older preload cannot) */
+export function canSaveSource(): boolean {
+  return typeof actions().uniworkSaveSource === 'function'
+}
+
+/** UNI-3045: a copy of a source file in a folder of the workspace */
+export function saveSource(
+  input: UniworkSaveSourceInput,
+): Promise<DocActionResult<UniworkDocSummary>> {
+  return settleAct(actions().uniworkSaveSource?.(input))
 }
 
 /**

@@ -606,6 +606,16 @@ export interface UniworkSourceDownloadInput {
   name: string
 }
 
+/** UNI-3045: "Lưu vào thư mục": a copy of one source file in a folder of the workspace on screen */
+export interface UniworkSaveSourceInput {
+  workspaceId: string
+  sourceId: string
+  /** null: the root of the workspace */
+  folderId: string | null
+  /** one key per file and folder, so a press tried again copies once */
+  idempotencyKey: string
+}
+
 /**
  * UNI-2066: what putting a folder in the trash would move
  * (`GET /documents/{id}/archive-impact`, behind the same manage gate). A subtree
@@ -817,6 +827,8 @@ export type UniworkDocActionError =
   | 'upload_cancelled'
   | 'my_folder_locked'
   | 'invalid_destination'
+  // UNI-3045: the server will not copy this source file into Documents (422)
+  | 'source_not_saveable'
   | 'first_save_flush_failed'
   | 'first_save_bind_failed'
   | 'first_save_orphaned'
@@ -1609,6 +1621,10 @@ export interface HomeApi {
   uniworkDownloadSource(
     input: UniworkSourceDownloadInput,
   ): Promise<UniworkResult<{ path: string | null }>>
+  /** UNI-3045: a copy of a source file in a folder; absent on a main that predates it */
+  uniworkSaveSource(
+    input: UniworkSaveSourceInput,
+  ): Promise<UniworkDocActionResult<UniworkDocSummary>>
   /**
    * UNI-2068: the bulk bar's Download as one zip (or one plain file); the save dialog opens in
    * main. Absent on a main that predates it: the renderer then hides the action.
@@ -2376,6 +2392,8 @@ export const UNIWORK_DOC_CHANNELS = {
   listOtherWorkspaces: 'uniwork-doc:list-other-workspaces',
   /** invoke(input) -> save one source file through the save dialog (UNI-1961) */
   downloadSource: 'uniwork-doc:download-source',
+  /** invoke(input) -> a copy of one source file in a folder (UNI-3045) */
+  saveSource: 'uniwork-doc:save-source',
   /** invoke(documentId) -> the properties panel of one document */
   documentProperties: 'uniwork-doc:document-properties',
   /** invoke(input) -> create a blank document (S18) */

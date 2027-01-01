@@ -165,6 +165,7 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
       uniworkListOtherWorkspaces: vi.fn(async () => pageOf(FOUR)),
       uniworkOpenSource: vi.fn(async () => ok({})),
       uniworkDownloadSource: vi.fn(async () => ok({ path: null })),
+      uniworkSaveSource: vi.fn(async () => ok({ id: 'd-new' })),
       uniworkSearchDocuments: vi.fn(async () => ok({ items: [], nextCursor: null })),
       uniworkOpenNote: vi.fn(async () => true),
       onUniworkTreeChanged: vi.fn(() => () => {}),
@@ -446,7 +447,10 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
 
     it('a file row offers what the server vouches for', async () => {
       await mount('other-workspaces')
-      expect(await menuOf('chat:att-1')).toEqual(['Mở (chỉ xem)', 'Tải xuống'])
+      expect(await menuOf('chat:att-1')).toEqual(['Mở (chỉ xem)', 'Tải xuống', 'Lưu vào thư mục'])
+      await click(document.body)
+      // the task file says can_save false
+      expect(await menuOf('task:att-2')).toEqual(['Mở (chỉ xem)', 'Tải xuống'])
     })
 
     it('has a search box only when the server said it can search', async () => {
@@ -821,6 +825,41 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
       } finally {
         resetZipDownloadStore()
       }
+    })
+
+    it('saves a file with can_save into the workspace on screen, then reads again', async () => {
+      await mount('other-workspaces')
+      const reads = api.uniworkListOtherWorkspaces!.mock.calls.length
+      await menuOf('chat:att-1')
+      await click(document.querySelector('[data-folder-action="save"]'))
+      await click(document.querySelector('.uwf-picker-confirm'))
+      expect(api.uniworkSaveSource!.mock.calls).toEqual([
+        [
+          {
+            workspaceId: 'ws-1',
+            sourceId: 'chat:att-1',
+            folderId: null,
+            idempotencyKey: expect.any(String),
+          },
+        ],
+      ])
+      expect(host.textContent).toContain('Đã lưu bản sao vào Tài liệu.')
+      expect(api.uniworkListOtherWorkspaces!.mock.calls.length).toBeGreaterThan(reads)
+    })
+
+    it('offers Save on a grid card by the same rule', async () => {
+      await mount('other-workspaces')
+      await click(host.querySelector('.dh-layout-btn[data-layout="grid"]'))
+      const card = async (id: string) => {
+        await click(host.querySelector(`.dh-grid-card[data-source-id="${id}"] .uw-row-menu-btn`))
+        return Array.from(
+          document.querySelectorAll('.uw-row-menu-list [role="menuitem"]'),
+          (item) => item.textContent?.trim(),
+        )
+      }
+      expect(await card('chat:att-1')).toContain('Lưu vào thư mục')
+      await click(document.body)
+      expect(await card('task:att-2')).not.toContain('Lưu vào thư mục')
     })
 
     it('says nothing came yet, and for one source says that', async () => {

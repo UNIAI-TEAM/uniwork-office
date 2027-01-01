@@ -38,6 +38,7 @@ import type {
   UniworkRemoteAction,
   UniworkRemoteBar,
   UniworkResult,
+  UniworkSaveSourceInput,
   UniworkSourceDownloadInput,
   UniworkSourceListPage,
   UniworkOtherPage,
@@ -985,6 +986,7 @@ function actionErrorOf(error: unknown, nameField: boolean): UniworkDocActionErro
     // not. `invalid_destination` (400) is a destination field error.
     if (error.serverCode === 'my_folder_locked') return 'my_folder_locked'
     if (error.serverCode === 'invalid_destination') return 'invalid_destination'
+    if (error.serverCode === 'source_not_saveable') return 'source_not_saveable'
     // B-R1-03 / B-R1-09: `folder_name_taken` stays off UniworkDocErrorCode;
     // create/rename (`nameField: true`) report `folder_name_taken` for the name
     // field, while a move exhausting "(n)" names reports `move_name_taken`
@@ -7457,6 +7459,32 @@ export class UniworkDocsService {
     const ref = await this.api().documentManageRef(documentId)
     if (!this.sessionLive(session)) throw new UniworkDocError('not_signed_in')
     if (ref.myLevel !== 'manage' && !ref.adminScope) throw new UniworkDocError('forbidden')
+  }
+
+  /**
+   * UNI-3045: "Lưu vào thư mục" on a source row, as the web's: a copy of the file in a folder of
+   * the workspace on screen. The server decides who may; its refusal comes back in its own code.
+   */
+  saveSource(input: UniworkSaveSourceInput): Promise<UniworkDocActionResult<UniworkDocSummary>> {
+    return actionResult(async () => {
+      const session = this.captureActionSession()
+      if (!input || typeof input.workspaceId !== 'string' || typeof input.sourceId !== 'string') {
+        throw new UniworkDocError('not_found')
+      }
+      uniworkId(input.workspaceId)
+      uniworkSourceId(input.sourceId)
+      const parentId = input.folderId === null ? null : uniworkId(input.folderId)
+      const given = typeof input.idempotencyKey === 'string' ? input.idempotencyKey : ''
+      const created = await this.api().saveSource(input.workspaceId, input.sourceId, {
+        parentId,
+        idempotencyKey: COPY_KEY_SHAPE.test(given)
+          ? `uniwork-doc-save-source-${given}`
+          : this.newIdempotencyKey(),
+      })
+      if (!this.sessionLive(session)) throw new UniworkDocError('not_signed_in')
+      this.pushTreeChangedFor(session, input.workspaceId)
+      return created
+    }, false)
   }
 
   /**

@@ -55,6 +55,7 @@ import type {
   UniworkDocStatus,
   UniworkFirstSaveNameRequest,
   UniworkDocSummary,
+  UniworkSaveSourceInput,
   UniworkFirstSaveInput,
   UniworkFolderChildren,
   UniworkFolderNode,
@@ -1469,6 +1470,12 @@ const homeApi: HomeApi = {
     return asUniworkResult<{ path: string | null }>(
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.downloadSource, input),
     )
+  },
+  async uniworkSaveSource(input) {
+    return (await ipcRenderer.invoke(
+      UNIWORK_DOC_CHANNELS.saveSource,
+      input,
+    )) as UniworkDocActionResult<UniworkDocSummary>
   },
   // UNI-2068: the Documents bulk bar's Download (a zip of the selected files, or one plain file)
   zipDownload: {

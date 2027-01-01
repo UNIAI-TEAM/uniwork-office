@@ -32,6 +32,7 @@ import {
   type UniworkRemoteAction,
   type UniworkResult,
   type UniworkSearchQuery,
+  type UniworkSaveSourceInput,
   type UniworkSourceDownloadInput,
   type UniworkOtherQuery,
   type UniworkSourceListQuery,
@@ -1230,6 +1231,9 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     if (result.ok) rememberDownload(event?.sender, result.value.path)
     return result
   })
+  ipcMain.handle(UNIWORK_DOC_CHANNELS.saveSource, (_event, input: unknown) =>
+    service.saveSource((input ?? {}) as UniworkSaveSourceInput),
+  )
   ipcMain.handle(ZIP_DOWNLOAD_CHANNELS.start, (event, input: unknown) => {
     const sender = event?.sender
     return zipDownloads.start(input, (progress) => {

@@ -339,6 +339,12 @@ export interface UniworkDocsClient {
     /** the web's first-save share: the server writes the title and the home-workspace row in one transaction */
     visibility?: 'workspace'
   }): Promise<{ summary: UniworkDocSummary; revision: string }>
+  /** UNI-3045: a copy of one source file in a folder (null parent: the workspace root) */
+  saveSource(
+    workspaceId: string,
+    sourceId: string,
+    input: { parentId: string | null; idempotencyKey: string },
+  ): Promise<UniworkDocSummary>
   /**
    * G5-12: `POST /documents/{id}/copies` - a standalone copy that keeps the
    * source's ACL and provenance. `consent: "copy"` is the only accepted value
@@ -1467,6 +1473,18 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         read: json,
       })
       return { summary: parseDocumentSummary(raw), revision: documentRevisionOf(raw) }
+    },
+
+    async saveSource(workspaceId, sourceId, input) {
+      const raw = await send({
+        method: 'POST',
+        route: `/workspaces/${id(workspaceId)}/documents/sources/${uniworkSourceId(sourceId)}/save`,
+        json: parentOf(input.parentId) ? { parent_id: parentOf(input.parentId) } : {},
+        idempotencyKey: input.idempotencyKey,
+        timeoutMs: metadataTimeout,
+        read: json,
+      })
+      return parseDocumentSummary(raw)
     },
 
     async copyDocument(input) {

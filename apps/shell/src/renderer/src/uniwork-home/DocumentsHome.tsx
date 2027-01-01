@@ -217,6 +217,7 @@ import { DocumentsSourceRow } from './DocumentsSourceRow'
 import { FromOtherStrip, isRefusedRead, OtherSourceSegment } from '../doclist/from-other'
 import { SourceGlyph } from '../doclist/source-glyph'
 import { useDocCopy } from './use-doc-copy'
+import { useSaveSource } from './use-save-source'
 import { useBulkMove } from './use-bulk-move'
 import { useDocPurge } from './use-doc-purge'
 import { ListState } from '../doclist/ListState'
@@ -1731,6 +1732,17 @@ export function DocumentsHome({
       },
     })
   }
+
+  // UNI-3045: a source row's Lưu vào thư mục
+  const sourceSave = useSaveSource({
+    workspaceId,
+    onSaved: (message) => {
+      announce(message)
+      setToast({ message, tone: 'ok' })
+      setListTick((n) => n + 1)
+    },
+    onRefused: (message) => setToast({ message, tone: 'error' }),
+  })
 
   // UNI-1993: a source row's Open (view only): main downloads a temp copy and opens it in its
   // editor tab as a view-only source; nothing is said when it works, each failure follows the
@@ -4298,6 +4310,7 @@ export function DocumentsHome({
                             onUnstar={starToggle && ((doc) => void handleFavorite(doc, false))}
                             onOpenSource={(source) => void openSourceFile(source)}
                             onDownloadSource={(source) => void downloadSourceFile(source)}
+                            onSaveSource={sourceSave.open}
                             factsFor={otherView ? (id) => otherFacts.get(id) : undefined}
                             rename={
                               docRename
@@ -4383,6 +4396,7 @@ export function DocumentsHome({
                                 }
                                 onOpen={(src) => void openSourceFile(src)}
                                 onDownload={(src) => void downloadSourceFile(src)}
+                                onSave={sourceSave.open}
                               />
                             )}
                           />
@@ -4518,6 +4532,7 @@ export function DocumentsHome({
       {docCopy.dialog}
 
       {bulkMove.dialog}
+      {sourceSave.dialog}
       {docPurge.dialog}
 
       {shelvedTrashTarget && (

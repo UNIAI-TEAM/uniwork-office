@@ -150,6 +150,12 @@ export const ja = {
   uhSourceDownloaded: '{name} をダウンロードしました',
   uhSourceShowInFolder: 'フォルダーに表示',
   uhSourceDownloadFailed: 'ファイルをダウンロードできませんでした。もう一度お試しください。',
+  uhSourceSave: 'フォルダに保存',
+  uhSourceSaveDescription:
+    'ドキュメントに {name} のコピーを作成します。元のファイルはそのまま残ります。',
+  uhSourceSaved: 'ドキュメントにコピーを保存しました。',
+  uhSourceSaveFailed: 'ファイルをフォルダに保存できませんでした。もう一度お試しください。',
+  uhSourceNotSaveable: 'このファイルはドキュメントにコピーできません。',
   uhSourceOpen: '開く（閲覧のみ）',
   uhSourceOpening: '{name} を開いています…',
   uhSourceOpenFailed: 'ファイルを開けませんでした。もう一度お試しください。',
