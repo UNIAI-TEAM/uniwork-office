@@ -669,4 +669,41 @@ describe('Ask UNI v2 panel', () => {
       expect(mocks.stream.ask.mock.calls[0]![0]).not.toHaveProperty('focus')
     })
   })
+
+  describe('a question the quota refused', () => {
+    const refuse = async (question: string, over: Record<string, unknown> = {}) => {
+      mocks.stream.state = {
+        status: 'error',
+        conversationId: null,
+        ...{ errorCode: 'quota', started: false, question },
+        ...over,
+      }
+      await mount()
+    }
+
+    it('goes back into the box', async () => {
+      await mount()
+      await typeAndSend('What is overdue?')
+      expect(box().value).toBe('')
+      await refuse('What is overdue?')
+      expect(box().value).toBe('What is overdue?')
+    })
+
+    it('does not replace what was typed since', async () => {
+      await mount()
+      await typeAndSend('What is overdue?')
+      await type('Another thought')
+      await refuse('What is overdue?')
+      expect(box().value).toBe('Another thought')
+    })
+
+    it('stays out once the server had taken it, and for other refusals', async () => {
+      await mount()
+      await typeAndSend('What is overdue?')
+      await refuse('What is overdue?', { started: true })
+      expect(box().value).toBe('')
+      await refuse('What is overdue?', { errorCode: 'forbidden' })
+      expect(box().value).toBe('')
+    })
+  })
 })

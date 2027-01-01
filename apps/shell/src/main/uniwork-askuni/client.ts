@@ -59,7 +59,10 @@ const NOTICES: ReadonlySet<string> = new Set<AskUniNotice>(['no_sources', 'empty
 export function askUniCodeOfError(error: unknown): AskUniErrorCode {
   if (!(error instanceof UniworkDocError)) return 'error'
   const { status, serverCode } = error
-  if (status === 402 || serverCode === 'ai_quota_exceeded') return 'quota'
+  // a used-up quota is answered with 403 quota_exceeded, which is not a missing right
+  if (status === 402 || serverCode === 'ai_quota_exceeded' || serverCode === 'quota_exceeded') {
+    return 'quota'
+  }
   if (status === 429) return 'rate_limited'
   if (status === 503 && serverCode === 'ai_disabled') return 'disabled'
   if (status === 403 && serverCode) return 'forbidden'
