@@ -3,7 +3,7 @@
  * its place, the running turn, the queue and the typed words. The host's panel owns it, so that a
  * collapsed dock loses nothing.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MindRouteError, type MindEditorPort } from '@genoffice/agent-core'
 import type {
   AskUniActionsState,
@@ -15,7 +15,7 @@ import type { Lang } from '@genoffice/i18n'
 import type { AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
 import type { ChatRunQueue } from '../chat-run-queue'
 import { mindText } from '../strings-mind-document'
-import { useMindQueue, type MindQueued } from './queue'
+import { useMindQueue, type MindCarriedQueue, type MindQueued } from './queue'
 import type { MindConversation, MindDocumentHost, MindDocumentView } from './types'
 import { useMindStream, type MindCardWaiting, type MindWork } from './use-mind-stream'
 
@@ -27,9 +27,9 @@ export interface MindSessionOptions<S> {
   host: MindDocumentHost | null
   editor: MindEditorPort<S>
   lang: Lang
-  /** words queued for this chat in a panel that is gone */
-  initialQueue?: readonly string[] | undefined
-  onQueueChange?: ((texts: string[]) => void) | undefined
+  /** words queued for a chat in a panel that is gone */
+  initialQueue?: MindCarriedQueue | undefined
+  onQueueChange?: ((queue: MindCarriedQueue) => void) | undefined
 }
 
 const OFF_CODES: Record<string, true> = { mind_disabled: true, ai_disabled: true }
@@ -82,6 +82,8 @@ export interface MindSession {
   queueing: boolean
   /** what came from a panel that is gone left its selection and files behind */
   leftBehind: boolean
+  /** nothing can be sent: the chat is elsewhere or on its way, or Mind cannot answer here */
+  locked: boolean
   ask(question: string): void
   loadMessages(conversationId: string): Promise<AskUniMessagesResult | AskUniMessage[]>
   loadOlder(): Promise<void>
@@ -107,6 +109,16 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const [openedAfter, setOpenedAfter] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [value, setValue] = useState('')
+  /** a chat picked or brought back is not here yet */
+  const [switching, setSwitching] = useState(false)
+  /** the words typed for each chat left, by conversation */
+  const drafts = useRef(new Map<string, string>())
+  const valueRef = useRef(value)
+  valueRef.current = value
+  /** counts the chats this panel has turned to: what was asked for an earlier one is void */
+  const switches = useRef(0)
+  /** one take at a time, so that a late one is given back before the next */
+  const taking = useRef<Promise<unknown>>(Promise.resolve())
   const hostRef = useRef(host)
   hostRef.current = host
   const mindRef = useRef(mind)
@@ -117,7 +129,6 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const holdQueue = useRef(() => {})
   /** the view just read, so that opening does not read it twice */
   const fresh = useRef<MindDocumentView | undefined>(undefined)
-  const alive = useRef(true)
 
   const phase: MindPhase = phaseOf(mind.code) ?? opening
 
@@ -134,6 +145,12 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     setOpening(phaseOf(codeOf(err)) ?? 'failed')
   }, [])
 
+  /** a read that failed closes the panel only when the server refused it for good */
+  const refused = useCallback((err: unknown) => {
+    const phase = phaseOf(codeOf(err))
+    if (phase) setOpening(phase)
+  }, [])
+
   const release = useCallback(() => {
     const { turn } = mindRef.current
     if (turn.epoch > 0) {
@@ -144,62 +161,94 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     turn.epoch = 0
   }, [])
 
-  /** bring a conversation into this panel */
-  const take = useCallback(async (conversationId: string) => {
+  /** bring a conversation into this panel; false once the panel has turned elsewhere */
+  const take = useCallback((conversationId: string, at: number): Promise<boolean> => {
+    const source = hostRef.current!
     const { turn } = mindRef.current
-    const { epoch } = await hostRef.current!.take(turn.placeKey, conversationId)
-    if (alive.current) turn.hold(epoch)
+    const run = taking.current.then(async () => {
+      if (at !== switches.current) return false
+      const { epoch } = await source.take(turn.placeKey, conversationId)
+      if (at === switches.current) {
+        turn.hold(epoch)
+        return true
+      }
+      // nobody here will use it
+      await source.release(turn.placeKey, epoch).catch(() => undefined)
+      return false
+    })
+    taking.current = run.catch(() => undefined)
+    return run
+  }, [])
+
+  /** the panel turns to something else */
+  const turnAway = useCallback(() => {
+    setSwitching(false)
+    return ++switches.current
   }, [])
 
   useEffect(() => {
     const source = hostRef.current
     if (!source) return
-    let current = true
+    const at = turnAway()
+    const stale = (): boolean => at !== switches.current
+    const failed = (err: unknown): void => {
+      if (!stale()) fail(err)
+    }
     setOpening('loading')
     void (async () => {
       const view = await source.open()
-      if (!current) return
+      if (stale()) return
       show(view)
       setOpenedAfter(view.conversation ? (view.messages.at(-1)?.id ?? null) : null)
-      mindRef.current.adopt(view.conversation?.id ?? null)
+      const id = view.conversation?.id
+      mindRef.current.adopt(id ?? null)
       const live = view.liveTurn
-      // the editor it was waiting for is gone, and what it had changed with it
-      if (live && live.state !== 'running') {
-        await source.routes.stop(live.id).catch(() => undefined)
+      // taking the place would stop a turn still running: it is followed to its end first
+      if (live?.state === 'running') {
+        setOpening('ready')
+        mindRef.current.join(live.id, live.segment, async () => {
+          if (id) await take(id, at).catch(failed)
+        })
+        return
       }
-      if (view.conversation) await take(view.conversation.id)
-      if (!current) return
+      // the editor it was waiting for is gone, and what it had changed with it
+      if (live) await source.routes.stop(live.id).catch(() => undefined)
+      if (stale()) return
+      if (id && !(await take(id, at))) return
       setOpening('ready')
-      if (live?.state === 'running') mindRef.current.join(live.id, live.segment)
-      else if (view.pending) {
+      if (view.pending) {
         mindRef.current.runPending(mindText(lang, 'pendingQuestion', { title: view.pending.title }))
       }
-    })().catch((err: unknown) => {
-      if (current) fail(err)
-    })
-    return () => {
-      current = false
-    }
+    })().catch(failed)
     // one opening per attempt: a new host object for the same document is not a new opening
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt])
 
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
+  useEffect(
+    () => () => {
+      switches.current++
       const { turn } = mindRef.current
       // its tools cannot run without this panel
       if (turn.running) void turn.stop()
       release()
-    }
-  }, [release])
+    },
+    [release],
+  )
 
   const loadMessages = useCallback(
     async (conversationId: string): Promise<AskUniMessagesResult | AskUniMessage[]> => {
-      const view = fresh.current ?? (await hostRef.current!.open())
+      const at = switches.current
+      let view = fresh.current
       fresh.current = undefined
-      if (view.conversation?.id !== conversationId) return { ok: false, error: 'error' }
+      try {
+        view ??= await hostRef.current!.open()
+      } catch (err) {
+        if (at === switches.current) refused(err)
+        return { ok: false, error: 'error' }
+      }
+      if (at !== switches.current || view.conversation?.id !== conversationId) {
+        return { ok: false, error: 'error' }
+      }
       setTitle(view.conversation.title)
       setNoWebSearch(view.noWebSearch === true)
       // the organization's ceiling may have come down since
@@ -208,20 +257,33 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       const latest = new Set(view.messages.map((m) => m.id))
       return [...earlier.filter((m) => !latest.has(m.id)), ...view.messages]
     },
-    [],
+    [refused],
   )
 
   const loadOlder = useCallback(async () => {
+    const at = switches.current
     const { cursor, messages } = olderRef.current
     if (!cursor) return
-    const page = await hostRef.current!.older(cursor)
+    let page
+    try {
+      page = await hostRef.current!.older(cursor)
+    } catch (err) {
+      // the button stays, which is how it is tried again
+      if (at === switches.current) refused(err)
+      return
+    }
+    // another chat is shown, or this page is here already
+    if (at !== switches.current || olderRef.current.cursor !== cursor) return
     const next = { cursor: page.older, messages: [...page.messages, ...messages] }
     olderRef.current = next
     setOlder(next)
     mindRef.current.reload()
-  }, [])
+  }, [refused])
 
   const newChat = useCallback(() => {
+    turnAway()
+    drafts.current.set(mindRef.current.conversationId ?? '', valueRef.current)
+    setValue('')
     holdQueue.current()
     mind.stream.reset()
     release()
@@ -230,18 +292,32 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     setNoWebSearch(false)
     setOlder({ messages: [] })
     setOpenedAfter(null)
-  }, [mind.stream, release])
+  }, [mind.stream, release, turnAway])
+
+  /** take `conversationId` for a switch the person asked for; false when it is not to be shown */
+  const switchTo = useCallback(
+    async (conversationId: string): Promise<boolean> => {
+      const at = turnAway()
+      setSwitching(true)
+      try {
+        return await take(conversationId, at)
+      } catch (err) {
+        if (at === switches.current) fail(err)
+        return false
+      } finally {
+        if (at === switches.current) setSwitching(false)
+      }
+    },
+    [take, turnAway, fail],
+  )
 
   const pick = useCallback(
     async (conversation: MindConversation) => {
       holdQueue.current()
       mind.stream.stop()
-      try {
-        await take(conversation.id)
-      } catch (err) {
-        fail(err)
-        return
-      }
+      if (!(await switchTo(conversation.id))) return
+      drafts.current.set(mindRef.current.conversationId ?? '', valueRef.current)
+      setValue(drafts.current.get(conversation.id) ?? '')
       fresh.current = undefined
       mindRef.current.adopt(conversation.id)
       setTitle(conversation.title)
@@ -249,21 +325,15 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       setOlder({ messages: [] })
       setOpenedAfter(null)
     },
-    [mind.stream, take, fail],
+    [mind.stream, switchTo],
   )
 
   const bringBack = useCallback(async () => {
     const id = mindRef.current.conversationId
-    if (!id) return
-    try {
-      await take(id)
-    } catch (err) {
-      fail(err)
-      return
-    }
+    if (!id || !(await switchTo(id))) return
     mindRef.current.back()
     mindRef.current.reload()
-  }, [take, fail])
+  }, [switchTo])
 
   const saveMode = useCallback(async (next: AskUniWriteMode) => {
     setModeFailed(false)
@@ -277,7 +347,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   // the button comes with the preview step, and only for someone who may change the file
   const offered = canEdit && editor.preview !== undefined && mode !== undefined
 
-  const { queue, queueing } = useMindQueue({
+  const { queue, queueing, carried } = useMindQueue({
     stream: mind.stream,
     conversationId: mind.conversationId,
     blocked: mind.moved || phase !== 'ready',
@@ -289,11 +359,28 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   })
   holdQueue.current = queue.hold
 
+  const locked = mind.moved || phase !== 'ready' || switching
+  const lockedRef = useRef(locked)
+  lockedRef.current = locked
+  const queueRef = useRef(queue)
+  queueRef.current = queue
+  const stream = useMemo<AskUniStreamHandle>(
+    () => ({
+      ...mind.stream,
+      // "ask again" sends the message the queue took back, not a copy that leaves it there
+      retry: () => {
+        if (lockedRef.current) return
+        if (!queueRef.current.retry(mind.stream.state.question)) mind.stream.retry()
+      },
+    }),
+    [mind.stream],
+  )
+
   return {
     host,
     lang,
     phase,
-    stream: mind.stream,
+    stream,
     conversationId: mind.conversationId,
     title,
     moved: mind.moved,
@@ -311,8 +398,11 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     setValue,
     queue,
     queueing,
-    leftBehind: !!options.initialQueue?.length,
-    ask: (question) => mind.ask(question, crypto.randomUUID()),
+    leftBehind: carried,
+    locked,
+    ask: (question) => {
+      if (!locked) mind.ask(question, crypto.randomUUID())
+    },
     loadMessages,
     loadOlder,
     newChat,

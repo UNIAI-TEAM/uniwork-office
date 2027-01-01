@@ -3,7 +3,7 @@
  * conversation the document holds, one box that both asks and edits, and the state the panel is in.
  * It draws with the Ask Mind thread and box, so it looks as Mind does everywhere.
  */
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { AiQueueStrip } from '../AiQueueStrip'
 import { AI_QUEUE_LABELS } from '../strings-ai-queue'
@@ -18,7 +18,7 @@ import { MindHeader } from './MindHeader'
 import { MindButton, MindCard, MindState, MindWorkLine, workLineKey } from './MindNotices'
 import { PlanCard } from './plan-card'
 import { ReviewCard } from './review-card'
-import type { MindSession } from './use-mind-session'
+import type { MindPhase, MindSession } from './use-mind-session'
 import './mind-document.css'
 
 export interface MindPanelProps {
@@ -90,6 +90,8 @@ function Composer({ session }: { session: MindSession }): ReactElement {
       queue={{
         on: session.queueing,
         add: () => {
+          // the words stay in the box until they have somewhere to go
+          if (session.locked) return
           queue.enqueue(value, { requestKey: crypto.randomUUID() })
           setValue('')
         },
@@ -98,6 +100,7 @@ function Composer({ session }: { session: MindSession }): ReactElement {
       value={value}
       onValueChange={setValue}
       onSend={() => {
+        if (session.locked) return
         session.ask(value.trim())
         setValue('')
       }}
@@ -174,6 +177,7 @@ function Chat({
           conversationId={conversationId}
           stream={stream}
           onRegenerate={session.ask}
+          canRegenerate={() => !session.locked}
           onStatus={onStatus}
           divider={
             session.openedAfter
@@ -202,7 +206,7 @@ function Chat({
         <p className="mind-doc-note">{mindText(lang, 'leftBehind')}</p>
       ) : null}
       {moved ? (
-        <div className="mind-doc-foot">
+        <div className="mind-doc-foot" tabIndex={-1} data-mind-focus>
           <MindCard text={mindText(lang, 'moved')} detail={unsent}>
             <MindButton primary onClick={() => void session.bringBack()}>
               {mindText(lang, 'bringBack')}
@@ -216,6 +220,15 @@ function Chat({
     </>
   )
 }
+
+/** what a panel that cannot chat says */
+const STATE_TITLE = {
+  loading: 'loading',
+  gone: 'gone',
+  off: 'offTitle',
+  update: 'updateTitle',
+  failed: 'failed',
+} as const satisfies Record<Exclude<MindPhase, 'ready'>, string>
 
 function Body(props: MindPanelProps & { onStatus(text: string): void }): ReactElement {
   const { session } = props
@@ -231,23 +244,19 @@ function Body(props: MindPanelProps & { onStatus(text: string): void }): ReactEl
       />
     )
   }
-  let state: ReactElement
-  if (phase === 'loading') state = <MindState title={words('loading')} />
-  else if (phase === 'gone') state = <MindState title={words('gone')} />
-  else if (phase === 'off') state = <MindState title={words('offTitle')} body={words('offBody')} />
-  else if (phase === 'update') {
-    state = <MindState title={words('updateTitle')} body={words('updateBody')} />
-  } else {
-    state = (
-      <MindState
-        title={words('failed')}
-        action={<MindButton onClick={session.reopen}>{words('retry')}</MindButton>}
-      />
-    )
-  }
+  const why =
+    phase === 'off' ? words('offBody') : phase === 'update' ? words('updateBody') : undefined
   return (
     <>
-      {state}
+      <MindState
+        title={words(STATE_TITLE[phase])}
+        body={why}
+        action={
+          phase === 'failed' ? (
+            <MindButton onClick={session.reopen}>{words('retry')}</MindButton>
+          ) : undefined
+        }
+      />
       {session.queue.queued.length > 0 ? (
         <div className="mind-doc-foot">
           <Queue session={session} locked />
@@ -262,9 +271,31 @@ export function MindPanel(props: MindPanelProps): ReactElement {
   const { lang } = session
   const adapter = useThreadAdapter(session)
   const [status, setStatus] = useState('')
+  const { phase, moved } = session
+  /** what stands where the box was; 'ready' while there is one */
+  const view = phase !== 'ready' ? phase : moved ? 'moved' : 'ready'
+  const section = useRef<HTMLElement>(null)
+  const was = useRef(view)
+  useLayoutEffect(() => {
+    const from = was.current
+    was.current = view
+    if (from !== 'ready' || view === 'ready' || view === 'loading') return
+    // the box that held the keyboard is gone; focus elsewhere in the editor is left alone
+    const at = document.activeElement
+    if (at && at !== document.body && !section.current?.contains(at)) return
+    section.current?.querySelector<HTMLElement>('[data-mind-focus]')?.focus()
+  }, [view])
+  const happened =
+    view === 'moved'
+      ? mindText(lang, 'moved')
+      : view !== 'ready' && view !== 'loading'
+        ? mindText(lang, STATE_TITLE[view])
+        : session.review
+          ? mindText(lang, 'waitingYou')
+          : ''
   return (
     <AskUniAdapterProvider adapter={adapter}>
-      <section className="askuni-doc mind-doc" aria-label={mindText(lang, 'region')}>
+      <section ref={section} className="askuni-doc mind-doc" aria-label={mindText(lang, 'region')}>
         <MindHeader session={session} documentName={props.documentName} extra={props.headerExtra} />
         <Body {...props} onStatus={setStatus} />
         {/* the turn's status, and what happens to the chat, each said once */}
@@ -272,11 +303,7 @@ export function MindPanel(props: MindPanelProps): ReactElement {
           {status}
         </p>
         <p className="askuni-v2-sr" aria-live="polite">
-          {session.moved
-            ? mindText(lang, 'moved')
-            : session.review
-              ? mindText(lang, 'waitingYou')
-              : ''}
+          {happened}
         </p>
       </section>
     </AskUniAdapterProvider>

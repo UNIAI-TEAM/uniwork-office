@@ -108,7 +108,8 @@ export interface MindStream<S> {
   ask(question: string, requestKey: string): void
   /** run the job waiting on the file; `shown` is the question history will hold */
   runPending(shown: string): void
-  join(turnId: string, segment: number): void
+  /** follow a turn left running; it stays `joined` until `settled` is done too */
+  join(turnId: string, segment: number, settled: () => Promise<void>): void
   /** the chat is back in this panel */
   back(): void
   /** read the stored conversation again */
@@ -138,7 +139,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     fresh: false,
     joined: false,
     snapshot: undefined as S | undefined,
-    last: null as { question: string; key: string } | null,
+    last: null as { question: string; key: string; pending: boolean } | null,
     code: null as string | null,
   })
 
@@ -286,21 +287,25 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     [turn, clear],
   )
 
-  const ask = useCallback(
-    (question: string, requestKey: string) => {
-      live.current.last = { question, key: requestKey }
-      begin(question, () => turn.send(question, { requestKey, fresh: live.current.fresh }))
+  /** `pending`: the job waiting on the file, which `question` only names */
+  const send = useCallback(
+    (question: string, key: string, pending: boolean) => {
+      live.current.last = { question, key, pending }
+      begin(question, () =>
+        pending
+          ? turn.runPending('', { requestKey: key })
+          : turn.send(question, { requestKey: key, fresh: live.current.fresh }),
+      )
     },
     [turn, begin],
   )
 
-  const runPending = useCallback(
-    (shown: string) => {
-      const requestKey = crypto.randomUUID()
-      begin(shown, () => turn.runPending('', { requestKey }))
-    },
-    [turn, begin],
+  const ask = useCallback(
+    (question: string, requestKey: string) => send(question, requestKey, false),
+    [send],
   )
+
+  const runPending = useCallback((shown: string) => send(shown, crypto.randomUUID(), true), [send])
 
   const stop = useCallback(() => {
     if (!turn.running) return
@@ -319,8 +324,9 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     const { last, code: failure } = live.current
     if (!last) return
     // a lost connection keeps the key: the turn it opened is followed, and nothing runs twice
-    ask(last.question, failure === 'connection_lost' ? last.key : crypto.randomUUID())
-  }, [ask])
+    const key = failure === 'connection_lost' ? last.key : crypto.randomUUID()
+    send(last.question, key, last.pending)
+  }, [send])
 
   const adopt = useCallback(
     (next: string | null) => {
@@ -343,14 +349,17 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   }, [adopt])
 
   const join = useCallback(
-    (turnId: string, segment: number) => {
+    (turnId: string, segment: number, settled: () => Promise<void>) => {
       if (turn.running) return
       live.current.joined = true
       setJoined(true)
-      void turn.join(turnId, segment).finally(() => {
-        live.current.joined = false
-        setJoined(false)
-      })
+      void turn
+        .join(turnId, segment)
+        .then(settled)
+        .finally(() => {
+          live.current.joined = false
+          setJoined(false)
+        })
     },
     [turn],
   )

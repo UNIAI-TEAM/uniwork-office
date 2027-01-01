@@ -3,7 +3,7 @@
  * belongs to its conversation and never goes into another one; on top of the shared queue's rules
  * it holds when the chat is elsewhere, when Mind cannot answer here, and on a card waiting.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useChatRunQueue, type ChatRunQueue } from '../chat-run-queue'
 import { askUniEnding } from '../ask-uni/queue'
 import type { AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
@@ -11,6 +11,13 @@ import type { AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
 /** one queued message's own request key, so that it is asked once */
 export interface MindQueued {
   requestKey: string
+}
+
+/** the words waiting for one chat, as the host carries them to that chat's next panel */
+export interface MindCarriedQueue {
+  /** null for a chat the server has not named */
+  conversationId: string | null
+  texts: readonly string[]
 }
 
 export interface MindQueueOptions {
@@ -22,10 +29,9 @@ export interface MindQueueOptions {
   /** the last answer left a card waiting for the person */
   cardWaiting: boolean
   /** words that came with the chat from a panel that is gone; `ready` once they can be placed */
-  initial?: readonly string[] | undefined
+  initial?: MindCarriedQueue | undefined
   ready: boolean
-  /** the words waiting, for the host to carry to the chat's next panel */
-  onChange?: ((texts: string[]) => void) | undefined
+  onChange?: ((queue: MindCarriedQueue) => void) | undefined
   submit(question: string, requestKey: string): void
 }
 
@@ -33,12 +39,14 @@ export function useMindQueue(options: MindQueueOptions): {
   queue: ChatRunQueue<MindQueued>
   /** what is typed now joins the queue instead of going out */
   queueing: boolean
+  /** words from a panel that is gone were placed here */
+  carried: boolean
 } {
-  const { stream, blocked, cardWaiting } = options
+  const { stream, blocked, cardWaiting, conversationId, ready } = options
   const busy = stream.state.status === 'streaming' || stream.settling
   const queue = useChatRunQueue<MindQueued>({
     busy,
-    scope: options.conversationId ?? '',
+    scope: conversationId ?? '',
     unnamedScope: '',
     bound: stream.state.conversationId ?? '',
     draft: stream.resets,
@@ -65,22 +73,32 @@ export function useMindQueue(options: MindQueueOptions): {
     if (blocked && waiting > 0) pause.current(true)
   }, [blocked, waiting])
 
+  const [carried, setCarried] = useState(false)
   const seeded = useRef(false)
   useEffect(() => {
-    if (seeded.current || !options.ready || !options.initial?.length) return
+    if (seeded.current || !ready) return
     seeded.current = true
+    const { initial } = options
+    // words written for another chat never become this one's
+    if (!initial?.texts.length || initial.conversationId !== conversationId) return
+    setCarried(true)
     // held before the first is in: nothing that came from elsewhere goes by itself
     queue.setPaused(true)
-    for (const text of options.initial) queue.enqueue(text, { requestKey: crypto.randomUUID() })
-    // only once, when the conversation they belong to is on screen
+    for (const text of initial.texts) queue.enqueue(text, { requestKey: crypto.randomUUID() })
+    // only once, when the chat the document holds is known
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options.ready])
+  }, [ready])
 
   const onChange = useRef(options.onChange)
   onChange.current = options.onChange
+  // nothing is reported for a queue that never held a word: it would erase what the host carries
+  const reported = useRef(false)
   useEffect(() => {
-    onChange.current?.(queue.queued.map((m) => m.text))
-  }, [queue.queued])
+    const texts = queue.queued.map((m) => m.text)
+    if (texts.length === 0 && !reported.current) return
+    reported.current = true
+    onChange.current?.({ conversationId, texts })
+  }, [queue.queued, conversationId])
 
-  return { queue, queueing: busy || (waiting > 0 && !queue.paused) }
+  return { queue, queueing: busy || (waiting > 0 && !queue.paused), carried }
 }

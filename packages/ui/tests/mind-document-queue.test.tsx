@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { askUniText } from '../src/strings-ask-uni'
 import {
   answer,
   done,
@@ -76,7 +77,7 @@ describe('mind document queue', () => {
     panel = await mountPanel({
       host,
       editor: editor(),
-      initialQueue: ['đưa số quý 4 vào điều 3'],
+      initialQueue: { conversationId: 'c1', texts: ['đưa số quý 4 vào điều 3'] },
       onQueueChange,
     })
     await panel.settle(5_000)
@@ -84,7 +85,10 @@ describe('mind document queue', () => {
     expect(waiting()).toEqual(['đưa số quý 4 vào điều 3'])
     expect(asked(server)).toEqual([])
     expect(panel.text()).toContain(vt('leftBehind'))
-    expect(onQueueChange).toHaveBeenLastCalledWith(['đưa số quý 4 vào điều 3'])
+    expect(onQueueChange).toHaveBeenLastCalledWith({
+      conversationId: 'c1',
+      texts: ['đưa số quý 4 vào điều 3'],
+    })
   })
 
   it('a queued message never goes into another conversation', async () => {
@@ -187,6 +191,15 @@ describe('mind document queue', () => {
 
     expect(asked(server)).toEqual(['câu một', 'câu hai'])
     expect(waiting()).toEqual(['câu hai'])
+
+    // asking it again sends the queued one itself, so nothing is left to send twice
+    server.refuse.start = undefined
+    server.segments[0]!.push(answer('hai'))
+    await panel.press(askUniText('vi', 'askUniV2AskAgain'))
+    await panel.settle(5_000)
+    expect(asked(server)).toEqual(['câu một', 'câu hai', 'câu hai'])
+    expect(server.starts[2]!.request_key).toBe(server.starts[1]!.request_key)
+    expect(waiting()).toEqual([])
   })
 
   it.each(['mind_moved', 'mind_disabled', 'forbidden'])(

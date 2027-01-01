@@ -13,7 +13,7 @@ export function MindState({
   action?: ReactNode
 }): ReactElement {
   return (
-    <div className="askuni-doc-state">
+    <div className="askuni-doc-state" tabIndex={-1} data-mind-focus>
       <p className="askuni-doc-state-title">{title}</p>
       {body ? <p className="askuni-doc-state-body">{body}</p> : null}
       {action}
