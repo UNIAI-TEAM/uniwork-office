@@ -49,6 +49,8 @@ import {
   fullScreenAccelerator,
   interfaceScaleAccelerators,
   interfaceScaleAliasAccelerators,
+  matchShellKey,
+  shortcutPlatform,
 } from './shell-shortcuts'
 import menuDocxIcon1x from './assets/menu-docx.png?asset'
 import menuDocxIcon2x from './assets/menu-docx@2x.png?asset'
@@ -4300,6 +4302,25 @@ function moduleViewMenuTemplate(): MenuItemConstructorOptions {
 /// Interface scale (genoffice#1913). Read once at boot, then replaced by the View menu.
 let currentUiScale = 1
 
+/** Ctrl+W and Ctrl+F4 close a detached editor window before its page sees the key; the
+ *  shell window's tabs take theirs in the tab manager. A slide show or a dialog keeps its own. */
+function installDetachedCloseKey(): void {
+  app.on('web-contents-created', (_event, contents) => {
+    contents.on('before-input-event', (event, input) => {
+      const key = matchShellKey(input, {
+        platform: shortcutPlatform(),
+        devTools: false,
+        activeKind: 'home',
+      })
+      if (key?.command !== 'close-tab') return
+      const owner = BrowserWindow.fromWebContents(contents)
+      if (!owner || !isDetachedEditorWindow(owner)) return
+      event.preventDefault()
+      owner.close()
+    })
+  })
+}
+
 /**
  * Stamp the stored interface scale into every renderer — now, and for any
  * window created later.
@@ -8439,6 +8460,7 @@ app.whenReady().then(async () => {
   installUiScale()
   app.on('web-contents-created', (_event, contents) => trackUniworkActivity(contents))
   installEditorSessionReload()
+  installDetachedCloseKey()
   createShellWindow()
   // deferred to ready: labels need currentLang(), which reads app.getLocale()
   if (!app.isPackaged) {

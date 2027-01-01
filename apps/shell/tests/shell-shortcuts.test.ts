@@ -181,6 +181,42 @@ describe('Close tab (common-07)', () => {
   })
 })
 
+describe('Next / previous tab (shell-22, shell-23) and Ctrl+F4', () => {
+  const tab = (over: Partial<ShellKeyInput> = {}) => input({ key: 'Tab', code: 'Tab', ...over })
+  const next = { command: 'adjacent-tab', step: 1 }
+  const previous = { command: 'adjacent-tab', step: -1 }
+
+  it('is Ctrl+Tab / Ctrl+Shift+Tab on Windows, and Ctrl+F4 closes', () => {
+    expect(matchShellKey(tab({ control: true }), ctx())).toEqual(next)
+    expect(matchShellKey(tab({ control: true, shift: true }), ctx())).toEqual(previous)
+    const f4 = { key: 'F4', code: 'F4' }
+    expect(matchShellKey(input({ ...f4, control: true }), ctx())).toEqual({ command: 'close-tab' })
+    expect(matchShellKey(input({ ...f4, alt: true }), ctx())).toBeNull()
+  })
+
+  it('is Shift+Cmd+] / [ on macOS, where Ctrl+Tab stays with the document', () => {
+    const mac = ctx({ platform: MAC })
+    const held = { meta: true, shift: true }
+    expect(matchShellKey(input({ ...held, key: '}', code: 'BracketRight' }), mac)).toEqual(next)
+    expect(matchShellKey(input({ ...held, key: '{', code: 'BracketLeft' }), mac)).toEqual(previous)
+    // without Shift: the font size keys
+    expect(matchShellKey(input({ meta: true, key: ']', code: 'BracketRight' }), mac)).toBeNull()
+    expect(matchShellKey(tab({ control: true }), mac)).toBeNull()
+  })
+
+  it('leaves Ctrl+Shift+Tab to Slides (PowerPoint: outline and thumbnails)', () => {
+    const slides = ctx({ activeKind: 'slides' })
+    expect(matchShellKey(tab({ control: true, shift: true }), slides)).toBeNull()
+    expect(matchShellKey(tab({ control: true }), slides)).toEqual(next)
+  })
+
+  it('ignores key-up, Alt and the Windows key', () => {
+    for (const over of [{ type: 'keyUp' }, { alt: true }, { meta: true }]) {
+      expect(matchShellKey(tab({ control: true, ...over }), ctx())).toBeNull()
+    }
+  })
+})
+
 describe('Region cycling (common-09)', () => {
   it('F6 goes forward and Shift+F6 backward', () => {
     expect(matchShellKey(input({ key: 'F6', code: 'F6' }), ctx())).toEqual({

@@ -402,6 +402,10 @@ export class TabManager {
         case 'cycle-region':
           if (this.cycleRegion(wc, active)) event.preventDefault()
           return
+        case 'adjacent-tab':
+          event.preventDefault()
+          this.activateAdjacentTab(key.step)
+          return
         case 'toggle-devtools':
           if (this.toggleDevTools(wc, active)) event.preventDefault()
           return
@@ -887,6 +891,14 @@ export class TabManager {
     this.refreshActiveTargets()
     this.focusActiveView()
     this.onChanged()
+  }
+
+  /** ⇧⌘] / Ctrl+Tab and back (shell-22, shell-23): the next tab in strip order, wrapping round */
+  activateAdjacentTab(step: 1 | -1): void {
+    if (this.tabs.length < 2) return
+    const index = this.tabs.findIndex((t) => t.id === this.activeId)
+    const next = this.tabs[(index + step + this.tabs.length) % this.tabs.length]!
+    this.activateTab(next.id)
   }
 
   /** Hand keyboard focus to the active tab's view. The click that opened or

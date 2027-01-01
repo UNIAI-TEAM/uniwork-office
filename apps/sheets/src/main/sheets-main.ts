@@ -4860,6 +4860,8 @@ function installApplicationMenu(): void {
             click: () => sendMenuAction('export-csv'),
           },
           { type: 'separator' },
+          // ⌘W / Ctrl+W closes the workbook, as in Excel on both platforms
+          // (Ctrl+F4 too: shell-shortcuts.ts in the shell)
           closeActiveTabHook
             ? {
                 // closes the tab on every platform (the hook only exists in tab mode)
@@ -4867,9 +4869,7 @@ function installApplicationMenu(): void {
                 ...acc('close'),
                 click: () => closeActiveTabHook?.(),
               }
-            : process.platform === 'darwin'
-              ? { role: 'close' as const, label: tm('menuClose') }
-              : { role: 'quit' as const, label: tm('menuQuit') },
+            : { role: 'close' as const, label: tm('menuClose') },
           { type: 'separator' },
           settingsMenuItem(labels, undefined, { accelerator: isMac }),
         ],

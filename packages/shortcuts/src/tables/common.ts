@@ -127,7 +127,7 @@ export const commonUnmapped: readonly UnmappedShortcut[] = [
     id: 'common-07',
     part: 'row',
     reason:
-      'desktop: proposal is conditional: "Windows Ctrl+W (Word, Excel); PowerPoint Windows page prints Ctrl+D (low confidence, see notes) so KEEP Ctrl+W; Mac: KEEP Cmd+W (Excel, PowerPoint print Cmd+W; Word Mac prints Cmd+F4, add it as hidden alias only if stage 2 confirms)"; web: proposal has prose: "Ctrl+W / Cmd+W stay the browser\'s close tab (MS: \'press Ctrl+W to close the browser tab\'); in-app Close item: Alt+Shift+W / not documented [Mac"',
+      'desktop: proposal is conditional: "Windows Ctrl+W (Word, Excel); PowerPoint Windows page prints Ctrl+D (low confidence, see notes) so KEEP Ctrl+W, with Ctrl+F4 (GenOffice #3085); Mac: KEEP Cmd+W (Excel, PowerPoint print Cmd+W; Word Mac prints Cmd+F4, add it as hidden alias only if stage 2 confirms)"; web: proposal has prose: "Ctrl+W / Cmd+W stay the browser\'s close tab (MS: \'press Ctrl+W to close the browser tab\'); in-app Close item: Alt+Shift+W / not documented [Mac"',
   },
   {
     id: 'common-08',
@@ -329,11 +329,12 @@ const manual: readonly ShortcutAction[] = [
     match: 'key',
     guard: { noRepeat: true },
   },
-  // Close document / tab: Cmd+W on macOS (D7); the web build keeps the browser's Ctrl+W
+  // Close document / tab: Cmd+W on macOS (D7), Office's Ctrl+F4 too on
+  // Windows; the web build keeps the browser's Ctrl+W
   {
     id: 'common-07',
     scope: 'common',
-    win: ['Ctrl+W'],
+    win: ['Ctrl+W', 'Ctrl+F4'],
     mac: ['Cmd+W'],
     web: { win: [], mac: [] },
     match: 'key',
