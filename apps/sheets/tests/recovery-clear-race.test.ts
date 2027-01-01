@@ -9,14 +9,17 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { dialog } from 'electron'
+import { app, dialog } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type IpcHandler = (event: unknown, ...args: unknown[]) => unknown
 const { handlers, views, hooks, userData } = vi.hoisted(() => ({
   handlers: new Map<string, IpcHandler>(),
   views: { nextId: 1, lastId: 0 },
-  hooks: { duringWrite: null as null | (() => void) },
+  hooks: {
+    duringWrite: null as null | (() => void),
+    duringOpen: null as null | (() => void),
+  },
   userData: { dir: '' },
 }))
 
@@ -48,7 +51,7 @@ vi.mock('electron', () => {
       webContents = webContentsStub()
     },
     desktopCapturer: {},
-    dialog: { showOpenDialog: vi.fn() },
+    dialog: { showOpenDialog: vi.fn(), showMessageBox: vi.fn() },
     Menu: { buildFromTemplate: vi.fn(), setApplicationMenu: vi.fn() },
     net: {},
     screen: {},
@@ -71,6 +74,7 @@ vi.mock('../src/main/xlsx-sidecar-client', () => ({
     start() {}
     onProcessExit() {}
     async open(path: string) {
+      hooks.duringOpen?.()
       return {
         sessionId: '00000000-0000-4000-8000-000000000001',
         name: path.split(/[\\/]/).pop(),
@@ -116,16 +120,32 @@ vi.mock('@genoffice/xlsx-gateway/gateway/xlsx-package-io', async (importOriginal
   }),
 }))
 
-import { clearWorkbookRecovery, createSheetsView } from '../src/main/sheets-main'
+import {
+  clearWorkbookRecovery,
+  createSheetsView,
+  keepSheetsWork,
+  markSheetsUnsavedNew,
+  pendingUnsavedNewRecoveries,
+  queueWorkbookForView,
+  requestSheetsClose,
+} from '../src/main/sheets-main'
 import { recoveryEpochEntries } from '../src/main/recovery-policy'
 import { IPC_CHANNELS } from '../src/shared/ipc-channels'
 import { workbookSaveRequestSchema } from '../src/shared/desktop-api'
+
+// taken now: what the module registered while it was loaded
+const quitHandlers = vi
+  .mocked(app.on)
+  .mock.calls.filter(([name]) => (name as string) === 'quit')
+  .map(([, run]) => run as unknown as () => void)
+const appQuits = () => quitHandlers.forEach((run) => run())
 
 const SESSION = '00000000-0000-4000-8000-000000000001'
 let dir = ''
 
 afterEach(() => {
   hooks.duringWrite = null
+  hooks.duringOpen = null
   if (dir) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -222,5 +242,70 @@ describe('the clear epoch key and lifetime (G5-11f d3-2, d3-3)', () => {
     await handlers.get(IPC_CHANNELS.writeWorkbookRecovery)!(event, recoveryRequest())
     clearWorkbookRecovery(file)
     expect(recoveryEpochEntries()).toBe(0)
+  })
+})
+
+describe("Don't Save on a new workbook", () => {
+  async function newWorkbook() {
+    dir = mkdtempSync(join(tmpdir(), 'sheets-recovery-new-'))
+    userData.dir = join(dir, 'userData')
+    const tempDir = join(dir, 'genoffice-imports', 'u1')
+    mkdirSync(tempDir, { recursive: true })
+    const backing = join(tempDir, 'Book1.xlsx')
+    writeFileSync(backing, 'PK\u0003\u0004')
+    markSheetsUnsavedNew(backing, join(dir, 'Book1.xlsx'), tempDir)
+    const { webContents } = createSheetsView({ includeAiHandlers: false })
+    queueWorkbookForView(webContents, backing)
+    const event = { sender: webContents }
+    await handlers.get(IPC_CHANNELS.selectWorkbook)!(event)
+    return event
+  }
+  const autoSave = (event: unknown) =>
+    handlers.get(IPC_CHANNELS.saveWorkbook)!(event, {
+      ...recoveryRequest(),
+      origin: 'auto',
+      quiet: true,
+    })
+  const dontSave = async (event: { sender: Electron.WebContents }) => {
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    expect(await requestSheetsClose(event.sender, null)).toBe(true)
+  }
+  const copies = () =>
+    readdirSync(join(userData.dir, 'sheets-autosave')).filter((name) => name.endsWith('.xlsx'))
+
+  it('drops the copy when the app quits, before the view is destroyed', async () => {
+    const event = await newWorkbook()
+    await autoSave(event)
+    expect(copies()).toHaveLength(1)
+    await dontSave(event)
+    // the quit can still be called off
+    expect(copies()).toHaveLength(1)
+    appQuits()
+    expect(copies()).toEqual([])
+    expect(pendingUnsavedNewRecoveries()).toEqual([])
+  })
+
+  it('keeps the copy when the close was called off', async () => {
+    const event = await newWorkbook()
+    await autoSave(event)
+    await dontSave(event)
+    keepSheetsWork([event.sender.id])
+    appQuits()
+    expect(copies()).toHaveLength(1)
+  })
+
+  it('leaves no copy, old or new, when a quiet save was swapping the workbook', async () => {
+    const event = await newWorkbook()
+    await autoSave(event)
+    await dontSave(event)
+    let atQuit: string[] | undefined
+    hooks.duringOpen = () => {
+      appQuits()
+      atQuit = copies()
+    }
+    await autoSave(event)
+    expect(atQuit).toEqual([])
+    expect(copies()).toEqual([])
+    expect(pendingUnsavedNewRecoveries()).toEqual([])
   })
 })
