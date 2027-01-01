@@ -3426,6 +3426,8 @@ interface ImageBlockPatch {
   /** margin-relative align pair (Word position-gallery presets); undefined = keep */
   posH?: 'left' | 'center' | 'right'
   posV?: 'top' | 'center' | 'bottom'
+  /** alternative text (wp:docPr descr); '' takes it off; undefined = keep */
+  altText?: string
   /** rotation (deg clockwise, 0 removes) / mirror flips; undefined = keep */
   rotDeg?: number
   flipH?: boolean
