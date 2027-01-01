@@ -670,10 +670,17 @@ describe('UNI-2275 R1-1 / R2-1..R2-4 shell CSP and main-process avatar fetcher',
 describe('the workspace of a Recent row from another one (UNI-3045)', () => {
   const named = { id: 'ws_2', slug: 'finance', name: 'Phòng Tài chính' }
 
-  it('keeps its name when the person is in it', () => {
+  it('keeps its name and slug when the person is in it', () => {
     const parsed = parseOne({ workspace_id: 'ws_2', workspace: named })
     expect(parsed.workspaceId).toBe('ws_2')
     expect(parsed.workspaceName).toBe('Phòng Tài chính')
+    expect(parsed.workspaceSlug).toBe('finance')
+  })
+
+  it.each([undefined, 7, '', '  '])('keeps the name alone with the slug %j', (slug) => {
+    const parsed = parseOne({ workspace_id: 'ws_2', workspace: { ...named, slug } })
+    expect(parsed.workspaceName).toBe('Phòng Tài chính')
+    expect(parsed.workspaceSlug).toBeUndefined()
   })
 
   it.each([

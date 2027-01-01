@@ -283,13 +283,15 @@ function shareScopeOf(value: unknown): UniworkDocSummary['shareScope'] {
 function otherWorkspaceName(
   row: Record<string, unknown>,
   asked: string,
-): { workspaceName?: string } {
+): { workspaceName?: string; workspaceSlug?: string } {
   const named = row.workspace
   if (!named || typeof named !== 'object') return {}
-  const { id, name } = named as Record<string, unknown>
+  const { id, name, slug } = named as Record<string, unknown>
   if (id !== row.workspace_id || id === asked || typeof name !== 'string') return {}
   const workspaceName = name.trim().slice(0, 200)
-  return workspaceName ? { workspaceName } : {}
+  if (!workspaceName) return {}
+  const workspaceSlug = typeof slug === 'string' ? slug.trim().slice(0, 100) : ''
+  return workspaceSlug ? { workspaceName, workspaceSlug } : { workspaceName }
 }
 
 /** one list row as the renderer's summary (title is the only name the server sends) */

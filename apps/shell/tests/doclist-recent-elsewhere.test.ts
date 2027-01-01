@@ -50,6 +50,7 @@ const NAMED = doc({
   id: 'r-named',
   workspaceId: 'ws-2',
   workspaceName: 'Phòng Tài chính',
+  workspaceSlug: 'finance',
   lastActivity: { kind: 'opened', at: iso(10) },
 })
 // shared from a workspace the person is not in: no name
@@ -136,7 +137,10 @@ describe('DocumentsHome: Recent across workspaces (UNI-3045)', () => {
     vi.restoreAllMocks()
   })
 
-  async function mount(subView: 'recent' | 'workspace' = 'recent') {
+  async function mount(
+    subView: 'recent' | 'workspace' = 'recent',
+    onReadWorkspaces?: () => Promise<void>,
+  ) {
     await act(async () => {
       root.render(
         createElement(
@@ -148,6 +152,7 @@ describe('DocumentsHome: Recent across workspaces (UNI-3045)', () => {
             onOpenDocument,
             sidebarHost: sidebarSlot,
             initialSubView: subView,
+            onReadWorkspaces,
           }),
         ),
       )
@@ -273,9 +278,21 @@ describe('DocumentsHome: Recent across workspaces (UNI-3045)', () => {
   it("takes a seat from the answer of Recent, not from the shell's list", async () => {
     // the shell's list is old: it still holds ws-2 (left since) and not ws-3 (joined since)
     const left = doc({ id: 'r-left', workspaceId: 'ws-2' })
-    const joined = doc({ id: 'r-joined', workspaceId: 'ws-3', workspaceName: 'Khối Kho' })
+    const joined = doc({
+      id: 'r-joined',
+      workspaceId: 'ws-3',
+      workspaceName: 'Khối Kho',
+      workspaceSlug: 'kho',
+    })
+    // the row's own slug stands before a list that still has the old one
+    const renamed = doc({
+      id: 'r-renamed',
+      workspaceId: 'ws-2',
+      workspaceName: 'Phòng Tài chính',
+      workspaceSlug: 'tai-chinh',
+    })
     api.uniworkListDocuments.mockImplementation(async () =>
-      ok({ documents: [left, joined], nextCursor: null }),
+      ok({ documents: [left, joined, renamed], nextCursor: null }),
     )
     await mount()
     const gone = await menuOf('r-left')
@@ -286,11 +303,84 @@ describe('DocumentsHome: Recent across workspaces (UNI-3045)', () => {
     )
     const held = await menuOf('r-joined')
     expect(labels(held)).toContain('Tạo bản sao')
-    // no slug to build its own address with yet: this workspace's opens it
     await click(held.find((item) => item.textContent?.trim() === 'Sao chép link'))
     expect(webUrl).toHaveBeenLastCalledWith(
-      expect.objectContaining({ wsSlug: 'company', id: 'r-joined' }),
+      expect.objectContaining({ orgSlug: 'acme', wsSlug: 'kho', id: 'r-joined' }),
     )
+    const fresh = await menuOf('r-renamed')
+    await click(fresh.find((item) => item.textContent?.trim() === 'Sao chép link'))
+    expect(webUrl).toHaveBeenLastCalledWith(
+      expect.objectContaining({ wsSlug: 'tai-chinh', id: 'r-renamed' }),
+    )
+  })
+
+  describe("a folder of a workspace the shell's list does not have yet", () => {
+    const folder = doc({
+      id: 'r-new-folder',
+      title: 'Kho mới',
+      kind: 'folder',
+      format: null,
+      workspaceId: 'ws-3',
+      workspaceName: 'Khối Kho',
+      workspaceSlug: 'kho',
+      lastActivity: { kind: 'opened', at: iso(11) },
+    })
+    let asked: DocumentsIntent[]
+    let stop: () => void
+    let answer: () => Promise<void>
+    let read: ReturnType<typeof vi.fn>
+
+    beforeEach(() => {
+      api.uniworkListDocuments.mockImplementation(async () =>
+        ok({ documents: [folder], nextCursor: null }),
+      )
+      asked = []
+      stop = onDocumentsIntentRoute((intent) => asked.push(intent))
+      let done!: () => void
+      const held = new Promise<void>((resolve) => {
+        done = resolve
+      })
+      read = vi.fn(() => held)
+      answer = async () => {
+        done()
+        await flush()
+      }
+    })
+    afterEach(() => stop())
+
+    const openRow = () => click(row('r-new-folder').querySelector('.dh-doc-open'))
+    const there = { kind: 'folder', folderId: 'r-new-folder', workspaceId: 'ws-3' }
+
+    it('reads the list again once for several presses, then opens there', async () => {
+      await mount('recent', read)
+      await openRow()
+      await click(card('r-new-folder'))
+      expect(asked).toEqual([])
+      expect(read).toHaveBeenCalledTimes(1)
+      await answer()
+      expect(asked).toEqual([there])
+    })
+
+    it('drops the press when the person went elsewhere meanwhile', async () => {
+      await mount('recent', read)
+      await openRow()
+      await click(
+        Array.from(sidebarSlot.querySelectorAll('button')).find((button) =>
+          button.textContent?.includes('Tài liệu của workspace'),
+        ),
+      )
+      await answer()
+      expect(asked).toEqual([])
+    })
+
+    it('opens at once when the list has it', async () => {
+      workspaces.push({ id: 'ws-3', name: 'Khối Kho', slug: 'kho', orgSlug: 'acme' })
+      await mount('recent', read)
+      await openRow()
+      workspaces.pop()
+      expect(read).not.toHaveBeenCalled()
+      expect(asked).toEqual([there])
+    })
   })
 
   it.each(['recent', 'workspace'] as const)(

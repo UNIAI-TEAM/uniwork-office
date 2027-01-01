@@ -494,6 +494,8 @@ export interface DocumentsHomeProps {
   viewerId?: string
   onOpenDocument: (doc: UniworkDocSummary) => void
   openingId?: string | null
+  /** UNI-3045: read the shell's workspace list again (a row of a workspace joined since) */
+  onReadWorkspaces?: () => Promise<unknown>
   sidebarHost?: HTMLElement | null
   /** the host shows another surface (My AI / Workbench) in the main pane: no nav item reads as current */
   sidebarIdle?: boolean
@@ -549,6 +551,7 @@ export function DocumentsHome({
   viewerId,
   onOpenDocument,
   openingId,
+  onReadWorkspaces,
   sidebarHost,
   sidebarIdle = false,
   onSidebarNavigate,
@@ -1589,13 +1592,40 @@ export function DocumentsHome({
     }
   }, [workspaceId, subView, folderId, resolvedMyFolderId, myFolderLabel, shownPath])
 
+  // UNI-3045: a press held while the workspace list is read again; one read serves several presses,
+  // and the press is dropped when another follows it or the person leaves this screen
+  const workspacesRead = useRef<Promise<unknown> | null>(null)
+  const openPress = useRef(0)
+  const screenEntry = useRef(0)
+  useEffect(
+    () => () => {
+      screenEntry.current += 1
+    },
+    [subView, folderId, sidebarIdle],
+  )
+  /** false: the press no longer stands */
+  const listHasWorkspaceOf = async (doc: DocumentsHomeDoc): Promise<boolean> => {
+    const press = openPress.current
+    const entry = screenEntry.current
+    if (!doc.workspaceName || workspaces.some((ws) => ws.id === doc.workspaceId)) return true
+    workspacesRead.current ??= Promise.resolve(onReadWorkspaces?.()).finally(() => {
+      workspacesRead.current = null
+    })
+    await workspacesRead.current
+    return press === openPress.current && entry === screenEntry.current
+  }
+
   // Pages use the shared UniNote editor; files keep their existing opening flow.
   const openDoc = async (doc: DocumentsHomeDoc): Promise<void> => {
+    openPress.current += 1
     // Recent lists folders (web): opening one goes into it
     if (doc.kind === 'folder') {
       // UNI-3045: a folder of another workspace one is in opens there
       if (inOtherWorkspace(doc, workspaceId) && !doc.noSeat) {
-        openFolderInDocuments({ folderId: doc.id, workspaceId: doc.workspaceId })
+        // Recent says the person is in it: the shell, which routes there, must know it too
+        if (await listHasWorkspaceOf(doc)) {
+          openFolderInDocuments({ folderId: doc.id, workspaceId: doc.workspaceId })
+        }
       } else openFolderInWorkspace(doc.id)
       return
     }
@@ -2750,11 +2780,17 @@ export function DocumentsHome({
     })
 
   const handleCopyLink = async (doc: DocumentsHomeDoc) => {
+    // UNI-3045: the slug the answer of Recent gave stands before the shell's list, which may be
+    // older; the organization is the chosen workspace's
+    const here = workspaces.find((ws) => ws.id === workspaceId)
+    const named =
+      !doc.noSeat && doc.workspaceSlug && here
+        ? { ...here, id: doc.workspaceId, slug: doc.workspaceSlug }
+        : null
     // a row of a workspace one is not in has no address there: this workspace's opens it (web)
-    // and one joined since the shell read its list has no slugs here yet
-    const own = !doc.noSeat && workspaces.some((ws) => ws.id === doc.workspaceId)
-    const at = own ? doc.workspaceId : workspaceId
-    const copied = await copyDocLink(workspaces, at, doc.id)
+    const own = !doc.noSeat && (named || workspaces.some((ws) => ws.id === doc.workspaceId))
+    const known = named ? [named] : workspaces
+    const copied = await copyDocLink(known, own ? doc.workspaceId : workspaceId, doc.id)
     const message = t(copied ? 'dlLinkCopied' : 'dlLinkCopyFailed')
     if (copied) announce(message)
     setToast({ message, tone: copied ? 'ok' : 'error' })

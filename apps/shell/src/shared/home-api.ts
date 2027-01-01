@@ -314,6 +314,8 @@ export interface UniworkDocSummary {
    * main), on Recent the server's `workspace`, sent only to a person who is in it (UNI-3045)
    */
   workspaceName?: string
+  /** UNI-3045: its slug, on a Recent row that names the workspace: the row's web address */
+  workspaceSlug?: string
   /**
    * S18 row actions, derived by main from the server's `my_level`: `edit` or
    * `manage` may rename. Absent on a row whose level the server did not send
