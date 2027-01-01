@@ -1155,12 +1155,13 @@ export async function requestPdfClose(
     onDiscard?.()
     return true
   }
-  return await requestRendererSave(contents, 'user')
+  return await requestRendererSave(contents, 'user', true)
 }
 
 function requestRendererSave(
   contents: WebContents,
   origin: PdfCloseSaveRequest['origin'] = 'user',
+  closing?: true,
 ): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => {
@@ -1171,7 +1172,10 @@ function requestRendererSave(
       clearTimeout(timer)
       resolve(ok)
     })
-    contents.send(PDF_CHANNELS.closeSaveRequest, { origin } satisfies PdfCloseSaveRequest)
+    contents.send(PDF_CHANNELS.closeSaveRequest, {
+      origin,
+      ...(closing && { closing }),
+    } satisfies PdfCloseSaveRequest)
   })
 }
 

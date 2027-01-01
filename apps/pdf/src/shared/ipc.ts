@@ -953,6 +953,8 @@ export interface PdfAttachmentOps {
  */
 export interface PdfCloseSaveRequest {
   origin: 'user' | 'internal'
+  /** the close prompt's Save: a refused write is reported, never taken on to Save As */
+  closing?: true
 }
 
 export interface PdfUniworkState {

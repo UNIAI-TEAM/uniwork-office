@@ -286,6 +286,8 @@ import {
   useAiSidebarEnabled,
   useAccountCut,
   isCommandKey,
+  isWriteRefused,
+  SAVE_REFUSED_LABELS,
 } from '@genoffice/ui'
 import { useI18n } from './i18n/locale'
 import type { StringKey } from './i18n/locale'
@@ -5628,6 +5630,7 @@ export default function App() {
   const friendlySaveError = (error: string): string => {
     const verify = /save-verify-failed pages=([\d,]+)/.exec(error)
     if (verify) return t('saveVerifyFailed', { pages: verify[1]!.split(',').join(', ') })
+    if (isWriteRefused(error)) return SAVE_REFUSED_LABELS[lang]
     return error
   }
 
@@ -5801,6 +5804,9 @@ export default function App() {
       subtractions are queued: the drain effect runs from the render that carries both */
   const [saveSettled, setSaveSettled] = useState(0)
 
+  /** whether the file or its folder refused the last write */
+  const saveRefusedRef = useRef(false)
+
   /** `user` = explicit Save (button, ⌘S, menu, close prompt); `auto` = autosave tick/blur;
       `internal` = flush before a page tool. Main fires the UniWork user-save hook only for `user`. */
   const save = (
@@ -5937,6 +5943,7 @@ export default function App() {
       if (!result.ok) {
         lastWrittenRef.current = null
         lastBakedRef.current = false
+        saveRefusedRef.current = isWriteRefused(result.error)
         // main declining an autosave tick that raced the document's UniWork state is
         // not a failure the user can act on
         if (!(origin === 'auto' && isUniworkRefusal(result.error))) opFailed(result.error)
@@ -6046,6 +6053,18 @@ export default function App() {
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- save is rebuilt every render; only a settled save drains
   }, [saveSettled])
+
+  /**
+   * A Save the user asked for: a write the file or its folder refuses goes on
+   * to the host's Save As. Autosave, close and export saves stay on `save`.
+   */
+  const saveByUser = (): Promise<boolean> => {
+    saveRefusedRef.current = false
+    return save('user').then((ok) => {
+      if (!ok && saveRefusedRef.current) window.pdfApi.requestSaveAs()
+      return ok
+    })
+  }
 
   /**
    * Save As: apply pending edits onto the source bytes and write only to targetPath.
@@ -8647,7 +8666,7 @@ export default function App() {
     savedOnceRef.current = true
     // The card's name is the name the file gets, even if inserts changed since it was shown
     offeredNameRef.current = offeredName || null
-    void save('user').finally(() => {
+    void saveByUser().finally(() => {
       offeredNameRef.current = null
     })
   }
@@ -8951,7 +8970,11 @@ export default function App() {
         window.pdfApi.sendCloseSaveResult(false)
         return
       }
-      void save(request.origin).then((ok) => window.pdfApi.sendCloseSaveResult(ok))
+      // without `closing` and `internal` this is the menu's Save, which the user chose
+      const chosen = request.origin === 'user' && !request.closing
+      void (chosen ? saveByUser() : save(request.origin)).then((ok) =>
+        window.pdfApi.sendCloseSaveResult(ok),
+      )
     })
   })
 
@@ -9029,7 +9052,7 @@ export default function App() {
         if (modalOpen && HELD_BY_DIALOG.has(action.id)) return
         switch (action.id) {
           case 'pdf-01':
-            if (cap('save')) void save()
+            if (cap('save')) void saveByUser()
             break
           case 'pdf-02':
             // Save As: the shell menu (desktop) or the host (web frame) owns the dialog; the key
@@ -9872,7 +9895,7 @@ export default function App() {
                 uniwork.readOnly ||
                 saveState === 'saving'
               }
-              onClick={() => void save()}
+              onClick={() => void saveByUser()}
             >
               <IconSave />
             </button>
