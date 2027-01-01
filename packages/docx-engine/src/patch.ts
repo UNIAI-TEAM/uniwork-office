@@ -45,6 +45,7 @@ import { applyThemeFormat } from './theme'
 import { hfFieldsEditable } from './parse-props'
 import { hfHeldParagraphs, hfWithHeld, type HfHeldContent } from './hf-held-content'
 import {
+  HF_BLOCK_NAMES,
   hfMarkedPlaces,
   hfPlaceBytes,
   hfPlacedContent,
@@ -3333,8 +3334,17 @@ function headerFooterPartXml(
     if (open && closeIdx >= 0) {
       const openIdx = originalXml.indexOf(open)
       const children = splitXmlChildren(originalXml.slice(openIdx + open.length, closeIdx))
+      // a paragraph the reader keeps whole is no place for the text, whatever it holds
+      const fixed = new Set(
+        (readPlaces ?? hfPartPlaces(originalXml)).places.flatMap((p) => (p.fixed ? [p.at] : [])),
+      )
+      let blockAt = 0
+      const keptWhole = new Set(
+        children.filter((c) => HF_BLOCK_NAMES.has(c.name) && fixed.has(String(blockAt++))),
+      )
       const isTextPara = (c: { name: string; xml: string }) =>
         c.name === 'w:p' &&
+        !keptWhole.has(c) &&
         !isWatermarkChild(c) &&
         !/<w:sdt[\s>]/.test(c.xml) &&
         hfFieldsEditable(c.xml) &&
@@ -3375,6 +3385,7 @@ function headerFooterPartXml(
         let ownPara = -1
         const keptOf = (c: { name: string; xml: string }, at: number) =>
           c.name === 'w:p' &&
+          !keptWhole.has(c) &&
           !isWatermarkChild(c) &&
           !/<w:sdt[\s>]/.test(c.xml) &&
           hfFieldsEditable(c.xml)

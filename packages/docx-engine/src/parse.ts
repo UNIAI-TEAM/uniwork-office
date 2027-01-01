@@ -7858,12 +7858,11 @@ function hfParagraphs(
   collectKept(root)
   for (const { node, source } of hfBlocks(root, shape)) {
     const name = nameOf(node)
-    // Such a paragraph keeps its bytes, as does one with a field the strip cannot
-    // rewrite or a control inside its line. Table cells carry their own lock.
+    // Such a block keeps its bytes, as does one with a field the strip cannot
+    // rewrite or a control inside it: the cell writer does not keep wrappers.
     const preserveXml =
       kept.has(node) ||
-      (name === 'w:p' && hasDeepChild(node, new Set(['w:sdt']))) ||
-      hasDeepChild(node, new Set(['uw-hf-opaque'])) ||
+      hasDeepChild(node, new Set(['w:sdt', 'uw-hf-opaque'])) ||
       !hfFieldsEditable(serializeXNode(node))
     const preserve = (para: HfParagraph): HfParagraph => {
       if (preserveXml) para.preserveXml = true

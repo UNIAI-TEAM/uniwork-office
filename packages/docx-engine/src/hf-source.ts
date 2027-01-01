@@ -80,6 +80,16 @@ function comparePaths(a: readonly number[], b: readonly number[]): number {
   return a.length - b.length
 }
 
+/** a control that is locked or bound to a data store: nothing is written into it */
+function isKeptControl(block: Block): boolean {
+  if (block.name !== 'w:sdt') return false
+  const pr = splitXmlChildren(innerOf(block.xml)).find((kid) => kid.name === 'w:sdtPr')?.xml ?? ''
+  return (
+    /<w:lock\b[^>]*\bw:val\s*=\s*["'](?:contentLocked|sdtContentLocked)["']/.test(pr) ||
+    /<w(?:15)?:dataBinding\b/.test(pr)
+  )
+}
+
 /** inline blips beside text are runs of the model, so the paragraph is regenerated like any text */
 const isModelledPictures = (xml: string) =>
   /<w:t[\s>]/.test(xml) &&
@@ -182,19 +192,28 @@ const MARK_RE = / hfAt="([^"]*)"/
 
 /** `inner` with every paragraph a path steps to carrying its path, to follow it through a replay */
 export function hfMarkedPlaces(inner: string): string {
-  const render = (blocks: Block[]): string =>
-    blocks
-      .map((block) =>
-        block.at === undefined
-          ? block.xml
-          : block.name === 'w:p'
-            ? block.xml.replace(/^<w:p\b/, `<w:p hfAt="${block.at}"`)
-            : block.inside && block.wrap
-              ? block.wrap(render(block.inside))
-              : block.xml,
-      )
-      .join('')
-  return render(blocksOf(inner, '', []))
+  // the marks go into the bytes: what stands between the elements stays, so a
+  // replay of the marked XML differs from that of the part in the marks alone
+  const marked: Array<{ from: number; at: string }> = []
+  let cursor = 0
+  const visit = (blocks: Block[]) => {
+    for (const block of blocks) {
+      if (block.name === 'w:p' && block.at) {
+        cursor = inner.indexOf(block.xml, cursor)
+        marked.push({ from: cursor, at: block.at })
+        cursor += block.xml.length
+      } else if (block.inside) visit(block.inside)
+    }
+  }
+  visit(blocksOf(inner, '', []))
+  let out = ''
+  let done = 0
+  for (const { from, at } of marked) {
+    const after = from + '<w:p'.length
+    out += `${inner.slice(done, after)} hfAt="${at}"`
+    done = after
+  }
+  return out + inner.slice(done)
 }
 
 /** the marks read back: the XML without them, each marked path -> where its paragraph is now, and its bytes */
@@ -264,6 +283,14 @@ export function hfPlacedContent(opts: HfPlacedOptions): { xml: string; bare: boo
     }
   }
   collectTables(root)
+  const keptControls = new Set<string>()
+  const collectKept = (blocks: Block[]) => {
+    for (const block of blocks) {
+      if (block.at && isKeptControl(block)) keptControls.add(block.at)
+      if (block.inside) collectKept(block.inside)
+    }
+  }
+  collectKept(root)
 
   const kept = keptPlaces(opts.paras, (at) => flow.get(at)?.fixed === false)
   const keptAt = new Set([...kept.keys()].map((i) => opts.paras[i].source!.at))
@@ -337,7 +364,11 @@ export function hfPlacedContent(opts: HfPlacedOptions): { xml: string; bare: boo
       while (b && shared < a.length - 1 && shared < b.length - 1 && a[shared] === b[shared])
         shared++
       const alone = shared === 0 && a.length > 1 && rootBlocks.length === 1
-      put(after, (alone ? a : a.slice(0, shared + 1)).join('/'), item.xml)
+      let path = alone ? a : a.slice(0, shared + 1)
+      // never into a kept control: the line goes after the outermost one
+      const held = path.findIndex((_, d) => keptControls.has(path.slice(0, d + 1).join('/')))
+      if (held >= 0) path = path.slice(0, held + 1)
+      put(after, path.join('/'), item.xml)
     } else if (b) put(before, String(b[0]), item.xml)
     // with nothing of the model left in place, new lines stand where its first line stood
     else if (firstFlow) put(before, firstFlow.join('/'), item.xml)

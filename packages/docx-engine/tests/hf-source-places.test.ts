@@ -730,6 +730,83 @@ describe.each(['header', 'footer'] as const)('accepted and rejected changes of a
   })
 })
 
+describe.each(['header', 'footer'] as const)('what the save of a %s must not lose', (kind) => {
+  const props = (kept: string, content: string) =>
+    `<w:sdt><w:sdtPr><w:id w:val="9"/>${kept}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`
+  const LOCKED = '<w:lock w:val="contentLocked"/>'
+  const BOUND = '<w:dataBinding w:xpath="/a[1]" w:storeItemID="{1}"/>'
+
+  it.each([
+    ['locked', LOCKED],
+    ['data-bound', BOUND],
+  ])('a %s control inside a table cell, beside a plain paragraph', async (_name, kept) => {
+    const held = props(kept, line('Held'))
+    const cell = (content: string) =>
+      `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${content}</w:tc>`
+    const parsed = await parseDocx(
+      await build(kind, table('A1', 'B1').replace(cell(line('A1')), cell(line('A1') + held))),
+    )
+    const [row] = parasOf(parsed, kind)
+    const edited: HfParagraph = {
+      ...row,
+      cells: row.cells!.map((c, i) =>
+        i === 0 ? { ...c, paras: [[{ text: 'Edited' }], ...c.paras.slice(1)], rewrite: true } : c,
+      ),
+    }
+    const xml = await partOf(await saveDocx(parsed, [], { [kind]: valueOf([edited]) }), kind)
+    expect(xml).toContain(held)
+  })
+
+  it('a field kept whole beside a drawing, when the paragraphs name no places', async () => {
+    const result = '<w:r><w:t>1</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>2</w:t></w:r>'
+    const field = para(picture(7) + PAGE_WITH_RESULT.replace('<w:r><w:t>1</w:t></w:r>', result))
+    const parsed = await parseDocx(await build(kind, field + line('Under')))
+    const value = { text: 'Replaced', paras: [typed('Replaced')], pageNumber: false }
+    const xml = await partOf(await saveDocx(parsed, [], { [kind]: value }), kind)
+    expect(xmlProblem(xml)).toBeNull()
+    expect(xml).toContain(field)
+    expect(xml).toContain('Replaced')
+    expect(xml).not.toContain('Under')
+  })
+
+  it.each([
+    ['locked', LOCKED],
+    ['data-bound', BOUND],
+  ])('a line added to a part that is one %s control stands after it', async (_name, kept) => {
+    const parsed = await parseDocx(await build(kind, props(kept, line('Title'))))
+    const { outline: saved } = await saveEdit(kind, parsed, [
+      ...parasOf(parsed, kind),
+      typed('New'),
+    ])
+    expect(saved).toBe("( 'Title' ) 'New'")
+  })
+
+  it('a line added after a bound control inside an open one stays in the open one', async () => {
+    const parsed = await parseDocx(await build(kind, control(1, props(BOUND, line('Title')))))
+    const { outline: saved } = await saveEdit(kind, parsed, [
+      ...parasOf(parsed, kind),
+      typed('New'),
+    ])
+    expect(saved).toBe("( ( 'Title' ) 'New' )")
+  })
+
+  it('an accepted change in indented XML leaves the places followed', async () => {
+    const inserted =
+      '<w:p><w:ins w:id="1" w:author="A" w:date="2026-01-01T00:00:00Z">' +
+      `${text('Added')}</w:ins></w:p>`
+    const parsed = await parseDocx(
+      await build(kind, `\n  ${control(1, `\n    ${line('Title')}\n  `)}\n  ${inserted}\n`),
+    )
+    const value = {
+      ...valueOf(parasOf(parsed, kind).map((p) => (textOf(p) === 'Title' ? retext(p, 'New') : p))),
+      revisionsResolved: [{ mode: 'accept' as const }],
+    }
+    const xml = await partOf(await saveDocx(parsed, [], { [kind]: value }), kind)
+    expect(xmlProblem(xml)).toBeNull()
+    expect(outline(xml)).toBe("( 'New' ) 'Added'")
+  })
+})
+
 describe('where a line that is no paragraph of the strip stands once it is saved', () => {
   const at = (path: string): HfParagraph => ({ runs: [], source: { at: path } })
   const slots = (paras: HfParagraph[], line: string, lead?: true) =>
