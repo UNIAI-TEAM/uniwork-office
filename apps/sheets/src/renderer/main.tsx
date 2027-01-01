@@ -1,6 +1,6 @@
 import ReactDOM from 'react-dom/client'
 import { htmlDir, htmlLang, type Lang } from '@genoffice/i18n'
-import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import { applyAiPanelPrefs, installDialogDrag, installScreenTips } from '@genoffice/ui'
 import { mirrorUniworkAiFlag } from '@genoffice/ai-provider/browser'
 
 import '@genoffice/ui/tokens.css'
@@ -45,6 +45,7 @@ const root = document.getElementById('root')
 if (!root) throw new Error('Missing application root.')
 
 installScreenTips()
+installDialogDrag()
 // this renderer's model chip and Send guard follow the shell's UniWork AI availability flag
 mirrorUniworkAiFlag()
 installCanvasFontFallback()
