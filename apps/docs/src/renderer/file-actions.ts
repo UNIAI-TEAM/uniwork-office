@@ -151,7 +151,12 @@ import { cap } from './capabilities'
 import { isEncryptedPackage } from './encrypted-package'
 import { buildStandaloneHtml } from './html-export'
 import { carryAiMarks, sameDocIgnoringAiMarks } from './editor/ai-marker'
-import { aiPanelInitiallyOpen, shortFileError } from '@genoffice/ui'
+import {
+  aiPanelInitiallyOpen,
+  isWriteRefused,
+  SAVE_REFUSED_LABELS,
+  shortFileError,
+} from '@genoffice/ui'
 import { isNarrowViewport } from './narrow-viewport'
 
 /** An export waiting for the pagination preview to mount; resolve settles the caller's exportPdf promise. */
@@ -336,6 +341,33 @@ function reportFileFailure(
 ): void {
   console.error('[docs]', key, error)
   const message = t(key, { error: shortFileError(error) })
+  ctx.setStatus(message)
+  if (toast) showToast(message, 'error')
+}
+
+let refusedSave = false
+
+/** Whether the last save to fail since the last call was refused by the file or its folder. */
+export function takeRefusedSave(): boolean {
+  const refused = refusedSave
+  refusedSave = false
+  return refused
+}
+
+/** A refused write says what to do next; any other failure keeps its code. */
+function reportSaveFailure(
+  ctx: Pick<FileActionContext, 'setStatus'>,
+  error: unknown,
+  toast: boolean,
+): void {
+  // the last failure decides: one that was not a refusal clears an earlier one
+  refusedSave = isWriteRefused(error)
+  if (!refusedSave) {
+    reportFileFailure(ctx, 'appSaveFailed', error, toast)
+    return
+  }
+  console.error('[docs] save refused', error)
+  const message = SAVE_REFUSED_LABELS[getLang()]
   ctx.setStatus(message)
   if (toast) showToast(message, 'error')
 }
@@ -1734,7 +1766,7 @@ async function saveOnce(
       )
       if (docGeneration !== generation) return false
       if (!result.ok) {
-        reportFileFailure(ctx, 'appSaveFailed', result.error ?? '', true)
+        reportSaveFailure(ctx, result.error ?? '', true)
         explicitTarget.onError?.(result.error ?? '')
         return false
       }
@@ -1776,7 +1808,7 @@ async function saveOnce(
         if (exportAs && result.path && exportRequest) {
           exportRequest.target = { format: exportAs, path: result.path }
         } else if (result.error) {
-          reportFileFailure(ctx, 'appSaveFailed', result.error, !auto)
+          reportSaveFailure(ctx, result.error, !auto)
         } else dropProgress()
         return false
       }
@@ -1792,7 +1824,7 @@ async function saveOnce(
         // uniwork-*: a UniWork document refused an autosave / a view-only write;
         // cancelled: the host declined the save to run its own dialog (web frame).
         if (!result.reason) {
-          reportFileFailure(ctx, 'appSaveFailed', result.error ?? '', !auto)
+          reportSaveFailure(ctx, result.error ?? '', !auto)
         } else dropProgress()
         return false
       }
@@ -2022,7 +2054,7 @@ async function saveOnce(
     return true
   } catch (err) {
     if (docGeneration !== generation) return false
-    reportFileFailure(ctx, 'appSaveFailed', err, !auto)
+    reportSaveFailure(ctx, err, !auto)
     return false
   } finally {
     ctx.saveInFlightRef.current = false

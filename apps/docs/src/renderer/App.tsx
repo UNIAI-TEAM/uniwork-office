@@ -662,6 +662,7 @@ import {
   type PendingNumbering,
 } from './doc-state'
 import {
+  takeRefusedSave,
   applyAiDocContent as applyAiDocContentImpl,
   buildDocBytes as buildDocBytesImpl,
   autoSavesDocument,
@@ -3206,17 +3207,28 @@ export function App() {
     [],
   )
 
+  /**
+   * A Save the user asked for: a write the file or its folder refuses goes on
+   * to Save As. Autosave, close and tool saves stay on `save` and only report.
+   */
+  const saveByUser = useCallback(async (): Promise<boolean> => {
+    takeRefusedSave()
+    const saved = await save(false)
+    if (saved || !takeRefusedSave()) return saved
+    return save(true)
+  }, [save])
+
   const saveCurrentFile = useCallback(() => {
     if (!fileCtxRef.current.doc && openingSave.current) openingSave.current.requested = true
-    else void save(false)
-  }, [save])
+    else void saveByUser()
+  }, [saveByUser])
 
   useEffect(() => {
     if (!doc) return
     const pending = openingSave.current
     openingSave.current = null
-    if (pending?.requested && pending.path === doc.filePath) void save(false)
-  }, [doc, save])
+    if (pending?.requested && pending.path === doc.filePath) void saveByUser()
+  }, [doc, saveByUser])
 
   // ---- Mailings: the data source and the merge ----
 
@@ -8920,7 +8932,7 @@ export function App() {
     },
     onToggleTableGridlines: toggleTableGridlines,
     onOpen: () => void openFile(),
-    onSave: () => void save(false),
+    onSave: () => void saveByUser(),
     onSaveAs: () => void save(true),
     onNewFromTemplate: () => setShowTemplateGallery(true),
     onSaveAsTemplate: () => void saveAsTemplate(fileCtxRef.current),
@@ -9340,7 +9352,7 @@ export function App() {
               uniwork.readOnly ||
               (!hasUnsavedChanges && !doc?.emptyOnDisk && !uniwork.bound)
             }
-            onClick={() => void save(false)}
+            onClick={() => void saveByUser()}
           >
             <IconSave size={16} />
           </button>
