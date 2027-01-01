@@ -68,7 +68,9 @@ import {
 import { applyMarkdownTheme } from './user-theme'
 import { pageSizeInches, pageViewWidthPx, type MarkdownPageSize } from '../shared/markdown-page'
 import { ImageHostDialog } from './components/ImageHostDialog'
+import { LinkDialog } from './components/LinkDialog'
 import { RedactMenu } from './components/RedactMenu'
+import { isModalOpen, keepInputInModal, modalHoldsShortcut } from './modal-open'
 import { OutlinePane } from './components/OutlinePane'
 import { SourcePane } from './components/SourcePane'
 import { SlashMenu, type SlashMenuHandle } from './components/SlashMenu'
@@ -422,6 +424,7 @@ export default function App() {
   }, [])
 
   const [imageHostOpen, setImageHostOpen] = useState(false)
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false)
 
   const insertImage = useCallback(() => {
     void (async () => {
@@ -1308,8 +1311,12 @@ export default function App() {
   }, [sourceMode, mdPageSize])
 
   useEffect(() => {
-    const offExport = window.markdownApi.onExportRequest((format) => void runExport(format))
-    const offPrint = window.markdownApi.onPrintRequest(() => void printDoc())
+    const offExport = window.markdownApi.onExportRequest((format) => {
+      if (!isModalOpen()) void runExport(format)
+    })
+    const offPrint = window.markdownApi.onPrintRequest(() => {
+      if (!isModalOpen()) void printDoc()
+    })
     return () => {
       offExport()
       offPrint()
@@ -1318,6 +1325,7 @@ export default function App() {
 
   const openFind = useCallback((replace: boolean) => {
     if (statusRef.current !== 'ready') return
+    if (isModalOpen()) return
     setShowFind(true)
     setFindFocus((f) => ({ field: replace ? 'replace' : 'find', nonce: f.nonce + 1 }))
   }, [])
@@ -1435,9 +1443,12 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       // Only window-level commands are claimed here (and only they are preventDefault'ed):
       // text and block keys, Ctrl+Shift+S strikethrough among them, go on to the editor
+      // with a dialog open only Save reaches the page
+      if ((event.ctrlKey || event.metaKey) && modalHoldsShortcut(event)) return
       const command = markdownWindowCommand(event)
       if (!command) return
       event.preventDefault()
+      if (isModalOpen() && command !== 'save' && command !== 'saveAs') return
       switch (command) {
         case 'save':
         case 'saveAs':
@@ -1469,6 +1480,7 @@ export default function App() {
       }
     }
     window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('beforeinput', keepInputInModal, true)
     return () => {
       offSave()
       offReadText()
@@ -1476,6 +1488,7 @@ export default function App() {
       offDisk?.()
       offRenamed()
       window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('beforeinput', keepInputInModal, true)
     }
   }, [
     currentFileText,
@@ -1707,6 +1720,7 @@ export default function App() {
         onMarkdownPageSize={pickMarkdownPageSize}
         onInsertImage={insertImage}
         onImageHost={cap('imageHost') ? () => setImageHostOpen(true) : undefined}
+        onLinkDialog={() => setLinkDialogOpen(true)}
         frontmatterOpen={fmOpen}
         onToggleFrontmatter={() => setFmOpen((v) => !v)}
         sourceViewOpen={sourceViewOpen}
@@ -1965,6 +1979,19 @@ export default function App() {
           onOpen={(path) => {
             setGraphOpen(false)
             void window.markdownApi.openSourcePath(path)
+          }}
+        />
+      )}
+      {linkDialogOpen && editor && (
+        <LinkDialog
+          onCancel={() => setLinkDialogOpen(false)}
+          onSubmit={(href) => {
+            // asked first: a refused edit would still move the focus to the text
+            const made =
+              editor.can().setLink({ href }) &&
+              uiOp(editor, { op: 'setLink', target: 'selection', href })
+            if (made) setLinkDialogOpen(false)
+            return made
           }}
         />
       )}
