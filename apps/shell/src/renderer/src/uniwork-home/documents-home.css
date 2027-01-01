@@ -1381,6 +1381,12 @@
   white-space: nowrap;
 }
 
+/* a time on its own line, in the web's monospaced face */
+.dh-special-sub.dh-special-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
 .dh-days-soon {
   color: var(--danger-text);
 }
@@ -2014,6 +2020,9 @@
   flex: none;
   width: 14px;
   height: 14px;
+  /* the 13px label sits low in its line box: without this the icon stands above its text */
+  position: relative;
+  top: 1px;
 }
 
 .dl-bulk-clear {
@@ -2293,7 +2302,8 @@
 }
 
 .dh-continue-preview[data-type='docx'],
-.dh-continue-preview[data-type='page'] {
+.dh-continue-preview[data-type='page'],
+.dh-continue-preview[data-type='md'] {
   --ct-bg: var(--tint-blue);
 }
 
@@ -2315,10 +2325,6 @@
 
 .dh-continue-preview[data-type='pdf'] {
   --ct-bg: var(--danger-bg);
-}
-
-.dh-continue-preview[data-type='md'] {
-  --ct-bg: var(--tint-violet);
 }
 
 .dh-continue-preview[data-type='html'] {
