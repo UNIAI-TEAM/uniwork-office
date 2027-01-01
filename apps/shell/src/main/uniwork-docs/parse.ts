@@ -611,7 +611,13 @@ function sourceFile(value: unknown): UniworkSourceFile {
     canSave: row.can_save === true,
     ...(text(row.document_id, 128) ? { documentId: text(row.document_id, 128) } : {}),
     ...(row.kind === 'page' ? { kind: 'page' as const } : {}),
+    ...unitOf(row.unit),
   }
+}
+
+function unitOf(value: unknown): Pick<UniworkSourceFile, 'unit'> {
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.name !== 'string') return {}
+  return { unit: { id: value.id, name: value.name } }
 }
 
 /**

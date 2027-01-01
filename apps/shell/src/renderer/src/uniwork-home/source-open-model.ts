@@ -4,12 +4,15 @@ import type { UniworkDocErrorCode, UniworkSourceFile } from '../../../shared/hom
  * The line under a source file's name, as the web's: the channel or conversation of a chat file
  * (only a `chat_channel` gets a "#", unless its title has one). Other parents give none.
  */
-export function sourceLocationOf(source: Pick<UniworkSourceFile, 'parent'>): string | null {
+export function sourceLocationOf(
+  source: Pick<UniworkSourceFile, 'parent' | 'unit'>,
+): string | null {
   const title = source.parent.title.trim()
-  if (!title) return null
-  if (source.parent.kind === 'chat_dm') return title
-  if (source.parent.kind !== 'chat_channel') return null
-  return title.startsWith('#') ? title : `#${title}`
+  if (source.parent.kind === 'chat_dm') return title || null
+  if (source.parent.kind === 'chat_channel' && title) {
+    return title.startsWith('#') ? title : `#${title}`
+  }
+  return source.unit?.name.trim() || null
 }
 
 /**

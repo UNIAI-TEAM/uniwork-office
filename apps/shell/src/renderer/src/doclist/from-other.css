@@ -76,10 +76,11 @@
   font-size: inherit;
 }
 
-/* the source segment: it scrolls in a window too narrow for its five words */
+/* the source segment: in a window too narrow for its five words it scrolls, with no bar */
 .dh-other-segment {
   max-width: 100%;
   overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .dh-other-segment .dh-segment {

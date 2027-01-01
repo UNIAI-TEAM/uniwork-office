@@ -313,6 +313,17 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
     )
   })
 
+  // as the web on a phone: the five words scroll, and no bar is drawn under them
+  it('scrolls the source segment without a bar', () => {
+    const css = readFileSync(
+      resolve(__dirname, '../src/renderer/src/doclist/from-other.css'),
+      'utf8',
+    )
+    expect(css).toMatch(
+      /\.dh-other-segment \{\s*max-width: 100%;\s*overflow-x: auto;\s*scrollbar-width: none;/,
+    )
+  })
+
   describe('the list', () => {
     it("lists the server's rows in its order with the five columns", async () => {
       await mount('other-workspaces')

@@ -515,6 +515,8 @@ export interface UniworkListFilters {
  * source, the parent and the name takes a default when the server omits it.
  */
 export interface UniworkSourceFile {
+  /** the unit on the other side of a task given between two units */
+  unit?: { id: string; name: string }
   id: string
   /** chat | task | meeting | email; kept as sent (a new module is not dropped) */
   source: string
