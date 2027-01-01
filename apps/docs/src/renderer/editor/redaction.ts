@@ -1,6 +1,7 @@
 import { Mark, type Editor } from '@tiptap/core'
 import { REDACT_EL } from '@genoffice/docx-engine'
 import { REDACT_MARK } from '../ai/redact'
+import { modelAttrs } from './pasted-values'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -47,7 +48,7 @@ export const DocRedaction = Mark.create({
   spanning: false,
 
   addAttributes() {
-    return {
+    return modelAttrs({
       label: { default: 'private' },
       /**
        * The complete run properties: the w:bdr Word draws plus the custom
@@ -55,7 +56,7 @@ export const DocRedaction = Mark.create({
        * so the mark needs no separate modelling.
        */
       rawRPr: { default: null as string | null, rendered: false },
-    }
+    })
   },
 
   parseHTML() {
