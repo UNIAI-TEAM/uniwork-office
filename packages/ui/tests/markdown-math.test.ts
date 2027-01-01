@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import katex from 'katex'
+import { describe, expect, it, vi } from 'vitest'
 import { Markdown } from '../src/Markdown'
 
 const html = (text: string): string => renderToStaticMarkup(createElement(Markdown, { text }))
@@ -83,6 +84,10 @@ describe('Markdown math', () => {
     const t = Date.now()
     html('\\('.repeat(50000))
     html('$$'.repeat(25000))
+    html('\\['.repeat(50000))
+    html('['.repeat(50000))
+    html('\\[a\n'.repeat(20000))
+    html('$$a\n'.repeat(20000))
     expect(Date.now() - t).toBeLessThan(5000)
   })
 
@@ -166,6 +171,36 @@ describe('Markdown math', () => {
     expect(out).toContain('href="sheetnav://Data!$B$2"')
     expect(out).toContain('href="sheetnav://S!C3"')
     expect(out).toContain('<sup>cite</sup>')
+  })
+
+  it('reads amounts around a citation or a linking word as prose', () => {
+    const inlineToken = { pattern: /\[S1\]/, render: () => createElement('sup', null, 'cite') }
+    const out = renderToStaticMarkup(
+      createElement(Markdown, { text: 'Estimated $10 [S1], then 20$', inlineToken }),
+    )
+    expect(out).toContain('$10 <sup>cite</sup>, then 20$')
+    expect(html('between $10 and 20$')).not.toContain('katex')
+    expect(html('$a \\to b$ and $x \\text{ and } y$')).not.toContain('$')
+  })
+
+  it('shows no half of a display formula while it streams in', () => {
+    for (const src of ['$$x$', 'so $$x + y$'])
+      expect(html(src)).toBe(`<div class="ai-md"><p>${src}</p></div>`)
+    expect(html('so $$x + y$$')).toContain('ai-md-math-display')
+  })
+
+  it('typesets a formula once while the reply streams in', () => {
+    const render = vi.spyOn(katex, 'renderToString')
+    const src = 'Streamed $q_{17}$ text'
+    for (let end = 1; end <= src.length; end++) html(src.slice(0, end))
+    expect(render).toHaveBeenCalledTimes(1)
+    render.mockRestore()
+  })
+
+  it('stops typesetting past the budget of one reply', () => {
+    const out = html(Array.from({ length: 1000 }, (_, i) => `$x_{${i}}$`).join(' '))
+    expect(mathCount(out)).toBe(300)
+    expect(out).toContain('$x_{999}$')
   })
 
   it('leaves links, images and HTML attributes inert', () => {

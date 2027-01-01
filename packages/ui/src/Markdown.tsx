@@ -42,23 +42,25 @@ const HREF = /(?:[^\s()]|\([^\s()]*\))+/.source
 // `$…$` follows the pandoc rule that keeps prices like `$5 and $10` text: the
 // opening `$` is not followed by whitespace, the closing `$` is not preceded
 // by whitespace and not followed by a word character; the opening `$` is not
-// preceded by one either (a `\$` escape is its own token). That keeps shell
+// preceded by one either (a `\$` escape is its own token), nor by another `$`:
+// that is a display formula still streaming in. That keeps shell
 // variables like `$HOME/bin:$PATH`, cell references like `$A$1` and `$a$b`
-// text. Bodies are length-capped so a long run of unclosed openers cannot make
-// the scan quadratic. A `\\` pair is its own token so that the backslash before
+// text. Bodies are length-capped and stop at the next opener, and a link's text
+// stops at the next `[`, so a long run of unclosed openers cannot make the scan
+// quadratic. A `\\` pair is its own token so that the backslash before
 // a `$` is only an escape when it is not itself escaped.
 const MATH = [
   /\\\\/,
   /\\\$/,
   /\$\$.{1,2000}?\$\$/,
-  /\\\[.{1,2000}?\\\]/,
-  /\\\(.{1,2000}?\\\)/,
-  /(?<!\w)\$(?![\s$])(?:\\.|[^$\\\n]){1,2000}?(?<!\s)\$(?!\w)/,
+  /\\\[(?:(?!\\\[).){1,2000}?\\\]/,
+  /\\\((?:(?!\\\().){1,2000}?\\\)/,
+  /(?<![\w$])\$(?![\s$])(?:\\.|[^$\\\n]){1,2000}?(?<!\s)\$(?!\w)/,
 ]
   .map((r) => r.source)
   .join('|')
 const INLINE_RE = new RegExp(
-  `(\`[^\`\\n]+\`|\\*\\*[^*\\n]+?\\*\\*|\\*[^*\\n]+?\\*|${MATH}|\\[[^\\]\\n]+\\]\\(${HREF}\\))`,
+  `(\`[^\`\\n]+\`|\\*\\*[^*\\n]+?\\*\\*|\\*[^*\\n]+?\\*|${MATH}|\\[[^[\\]\\n]+\\]\\(${HREF}\\))`,
   'g',
 )
 const LINK_RE = new RegExp(`^\\[([^\\]]+)\\]\\((${HREF})\\)$`)
@@ -74,11 +76,16 @@ const TEX_DEFINES =
 
 /**
  * A `$…$` pair can also be two amounts far apart (`giá $10, gói B 20$`) or
- * swallow a link: accented letters outside `\text{}` or a link mean prose.
+ * swallow a link or a citation: accented letters or a linking word outside
+ * `\text{}`, a link or a token of the host mean prose.
  */
 const TEXT_ARG = /\\(?:text[a-z]*|mbox|mathrm|operatorname\*?)\{[^{}]*\}/g
 const PROSE = /[\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u0300-\u036F\u1E00-\u1EFF]|\]\([a-z]+:\/\//
-const isProse = (tex: string): boolean => PROSE.test(tex.replace(TEXT_ARG, ''))
+const WORD = /(?<![\\a-zA-Z])(?:and|or|to|from|per|for|with|the|is|are)(?![a-zA-Z])/
+function isProse(tex: string, token?: MarkdownInlineToken): boolean {
+  const bare = tex.replace(TEXT_ARG, '')
+  return PROSE.test(bare) || WORD.test(bare) || (token != null && bare.search(token.pattern) >= 0)
+}
 
 /**
  * KaTeX markup for a formula, or null when it is refused (caller keeps the
@@ -87,6 +94,23 @@ const isProse = (tex: string): boolean => PROSE.test(tex.replace(TEXT_ARG, ''))
  */
 function typeset(tex: string, displayMode: boolean): string | null {
   if (tex.length > MAX_TEX || TEX_DEFINES.test(tex)) return null
+  const id = `${displayMode ? 'd' : 'i'}${tex}`
+  let html = typesetCache.get(id)
+  if (html === undefined) {
+    html = katexHtml(tex, displayMode)
+    if (typesetCache.size >= TYPESET_CACHE_MAX)
+      typesetCache.delete(typesetCache.keys().next().value!)
+  } else typesetCache.delete(id)
+  // last in the map: the entry dropped first is the one not used for longest
+  typesetCache.set(id, html)
+  return html
+}
+
+/** a streaming reply renders again with every chunk: what is typeset once is kept */
+const typesetCache = new Map<string, string | null>()
+const TYPESET_CACHE_MAX = 400
+
+function katexHtml(tex: string, displayMode: boolean): string | null {
   try {
     return katex.renderToString(tex, {
       throwOnError: true,
@@ -104,9 +128,25 @@ function typeset(tex: string, displayMode: boolean): string | null {
 /** a math token without its n-character delimiters on each side */
 const unwrap = (tok: string, n: number): string => tok.slice(n, -n)
 
-function renderMath(tok: string, tex: string, displayMode: boolean, key: number): ReactNode {
-  const html = tex.trim() ? typeset(tex, displayMode) : null
+/** what one reply may still typeset; the formulas past it show their source */
+interface MathBudget {
+  formulas: number
+  markup: number
+}
+const mathBudget = (): MathBudget => ({ formulas: 300, markup: 1_000_000 })
+
+function renderMath(
+  tok: string,
+  tex: string,
+  displayMode: boolean,
+  key: number,
+  budget: MathBudget,
+): ReactNode {
+  if (!tex.trim() || budget.formulas <= 0 || budget.markup <= 0) return tok
+  budget.formulas -= 1
+  const html = typeset(tex, displayMode)
   if (html === null) return tok
+  budget.markup -= html.length
   return (
     <span
       key={key}
@@ -116,7 +156,12 @@ function renderMath(tok: string, tex: string, displayMode: boolean, key: number)
   )
 }
 
-function renderInline(text: string, nav?: MarkdownNav, token?: MarkdownInlineToken): ReactNode[] {
+function renderInline(
+  text: string,
+  budget: MathBudget,
+  nav?: MarkdownNav,
+  token?: MarkdownInlineToken,
+): ReactNode[] {
   const out: ReactNode[] = []
   let last = 0
   let key = 0
@@ -147,17 +192,17 @@ function renderInline(text: string, nav?: MarkdownNav, token?: MarkdownInlineTok
     else if (tok === '\\\\') out.push(tok)
     else if (tok === '\\$') out.push('$')
     else if (tok.startsWith('$$') || tok.startsWith('\\['))
-      out.push(renderMath(tok, unwrap(tok, 2), true, key++))
-    else if (tok.startsWith('\\(')) out.push(renderMath(tok, unwrap(tok, 2), false, key++))
+      out.push(renderMath(tok, unwrap(tok, 2), true, key++, budget))
+    else if (tok.startsWith('\\(')) out.push(renderMath(tok, unwrap(tok, 2), false, key++, budget))
     else if (tok.startsWith('$')) {
       const tex = unwrap(tok, 1)
       // prose between two dollars keeps its own formatting and links
-      if (isProse(tex))
-        out.push('$', <Fragment key={key++}>{renderInline(tex, nav, token)}</Fragment>, '$')
-      else out.push(renderMath(tok, tex, false, key++))
+      if (isProse(tex, token))
+        out.push('$', <Fragment key={key++}>{renderInline(tex, budget, nav, token)}</Fragment>, '$')
+      else out.push(renderMath(tok, tex, false, key++, budget))
     } else if (tok.startsWith('**')) {
       const inner = tok.slice(2, -2)
-      out.push(<strong key={key++}>{renderInline(inner, nav, token)}</strong>)
+      out.push(<strong key={key++}>{renderInline(inner, budget, nav, token)}</strong>)
     } else if (tok.startsWith('[')) {
       const link = LINK_RE.exec(tok)
       const href = link?.[2] ?? ''
@@ -180,7 +225,7 @@ function renderInline(text: string, nav?: MarkdownNav, token?: MarkdownInlineTok
       }
     } else {
       const inner = tok.slice(1, -1)
-      out.push(<em key={key++}>{renderInline(inner, nav, token)}</em>)
+      out.push(<em key={key++}>{renderInline(inner, budget, nav, token)}</em>)
     }
     last = i + tok.length
   }
@@ -226,6 +271,8 @@ function matchMathBlock(lines: string[], start: number): { end: number; block: M
       body.push(ln.slice(0, -closer.length))
       return { end: j, block: { kind: 'math', tex: body.join('\n'), source } }
     }
+    // another opener: this one never closed, and looking further for each would be quadratic
+    if (MATH_OPEN_RE.test(ln)) return null
     body.push(ln)
   }
   return null
@@ -377,6 +424,7 @@ export function Markdown({
   inlineToken?: MarkdownInlineToken
 }): React.JSX.Element {
   const blocks = parseBlocks(text)
+  const budget = mathBudget()
   const leadsFirstBlock = lead != null && blocks[0]?.kind === 'p'
   return (
     <div className="ai-md">
@@ -385,12 +433,12 @@ export function Markdown({
         if (b.kind === 'h') {
           return (
             <p key={i} className="ai-md-h">
-              {renderInline(b.text, nav, inlineToken)}
+              {renderInline(b.text, budget, nav, inlineToken)}
             </p>
           )
         }
         if (b.kind === 'math') {
-          const node = renderMath(b.source.join('\n'), b.tex, true, 0)
+          const node = renderMath(b.source.join('\n'), b.tex, true, 0, budget)
           return typeof node === 'string' ? (
             <p key={i}>
               {b.source.map((ln, j) => (
@@ -408,7 +456,7 @@ export function Markdown({
         }
         if (b.kind === 'ul' || b.kind === 'ol') {
           const items = b.items.map((it, j) => (
-            <li key={j}>{renderInline(it, nav, inlineToken)}</li>
+            <li key={j}>{renderInline(it, budget, nav, inlineToken)}</li>
           ))
           return b.kind === 'ul' ? <ul key={i}>{items}</ul> : <ol key={i}>{items}</ol>
         }
@@ -429,7 +477,7 @@ export function Markdown({
                   <tr>
                     {b.head.map((c, j) => (
                       <th key={j} style={cellStyle(j)}>
-                        {renderInline(c, nav, inlineToken)}
+                        {renderInline(c, budget, nav, inlineToken)}
                       </th>
                     ))}
                   </tr>
@@ -439,7 +487,7 @@ export function Markdown({
                     <tr key={r}>
                       {row.map((c, j) => (
                         <td key={j} style={cellStyle(j)}>
-                          {renderInline(c, nav, inlineToken)}
+                          {renderInline(c, budget, nav, inlineToken)}
                         </td>
                       ))}
                     </tr>
@@ -455,7 +503,7 @@ export function Markdown({
             {b.lines.map((ln, j) => (
               <Fragment key={j}>
                 {j > 0 && <br />}
-                {renderInline(ln, nav, inlineToken)}
+                {renderInline(ln, budget, nav, inlineToken)}
               </Fragment>
             ))}
           </p>
