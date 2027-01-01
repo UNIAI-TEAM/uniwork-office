@@ -73,6 +73,11 @@ const api: DesktopApi = {
   onAiPanelPrefsChanged: (handler) => onValue('app:ai-panel-prefs-changed', handler),
   onChromePressed: (handler) => onSignal('app:chrome-pressed', handler),
   zoteroCommand: (command) => ipcRenderer.invoke('zotero:command', command),
+  zoteroSearch: (query) => ipcRenderer.invoke('zotero:local-search', query),
+  zoteroCollections: () => ipcRenderer.invoke('zotero:local-collections'),
+  zoteroCollectionItems: (collectionKey, query, start) =>
+    ipcRenderer.invoke('zotero:local-collection-items', collectionKey, query, start ?? 0),
+  zoteroCiteData: (keys, style) => ipcRenderer.invoke('zotero:local-cite-data', keys, style),
   onZoteroRequest: (handler) => onValue('zotero:request', handler),
   respondToZotero: (response) => ipcRenderer.send('zotero:response', response),
   openDocx: () => ipcRenderer.invoke('docs:open'),

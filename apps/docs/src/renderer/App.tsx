@@ -172,6 +172,12 @@ import {
   type MailMergeResponse,
 } from './mail-merge/output'
 import { ZoteroDocumentController } from './zotero/controller'
+import { citeFromZotero, hasZoteroFields } from './zotero/quick-cite'
+import {
+  loadZoteroAutoRefresh,
+  saveZoteroAutoRefresh,
+  shouldAutoRefresh,
+} from './zotero/auto-refresh'
 import { AiPanel, AI_REVISION_AUTHOR } from './ai/AiPanel'
 import { aiProtectionOf } from './ai/docs-skill'
 import type { AiCommentsAccess, AiDocExtras, AiHeaderFooterAccess } from './ai/tools'
@@ -428,6 +434,8 @@ import { useShallowStable, useStableCallbacks } from './use-stable'
 import { FindPanel } from './components/FindPanel'
 import { ZoomDialog } from './components/ZoomDialog'
 import { TrackChangesOptionsDialog } from './components/TrackChangesOptionsDialog'
+import { ZoteroLibraryPane } from './components/ZoteroLibraryPane'
+import { ZoteroQuickCite } from './components/ZoteroQuickCite'
 import {
   loadTrackChangesOptions,
   movesByAuthor,
@@ -541,7 +549,7 @@ import { stepHangingIndent, stepParagraphIndent } from './editor/indent'
 import { AppOnlyDialog } from './components/AppOnlyDialog'
 import { PasswordDialog } from './components/PasswordDialog'
 import { ProtectDialog, type ProtectDialogResult } from './components/ProtectDialog'
-import { getLang, t, statusText, useI18n, type StatusLine } from './i18n/locale'
+import { getLang, t, statusText, useI18n, type StatusLine, type StringKey } from './i18n/locale'
 import {
   getActiveSubEditor,
   setActiveSubEditor,
@@ -663,7 +671,7 @@ import {
   type PendingPdfExport,
 } from './file-actions'
 import { BlockIndex } from './pagination-index'
-import { isPhasedContentPending } from './phased-content'
+import { isPhasedContentPending, waitForFullContent } from './phased-content'
 import { sameSectionInfos } from './pagination-sections'
 import {
   blocksKeepSlicing,
@@ -1370,6 +1378,42 @@ export function App() {
   }, [])
   const [themeFormat, setThemeFormat] = useState<ThemeFormat | null>(null)
   const [themeFormatDirty, setThemeFormatDirty] = useState(false)
+  const zoteroNoteFields =
+    footnotes.some((note) => note.zoteroField) || endnotes.some((note) => note.zoteroField)
+  const [showZoteroQuickCite, setShowZoteroQuickCite] = useState(false)
+  const [showZoteroLibrary, setShowZoteroLibrary] = useState(false)
+  const [zoteroAutoRefresh, setZoteroAutoRefreshState] = useState(loadZoteroAutoRefresh)
+  const zoteroAutoRefreshRef = useRef(zoteroAutoRefresh)
+  zoteroAutoRefreshRef.current = zoteroAutoRefresh
+  const toggleZoteroAutoRefresh = useCallback(() => {
+    setZoteroAutoRefreshState((on) => {
+      saveZoteroAutoRefresh(!on)
+      return !on
+    })
+  }, [])
+  const zoteroNoteFieldsRef = useRef(zoteroNoteFields)
+  zoteroNoteFieldsRef.current = zoteroNoteFields
+  /** Quick Cite and the library pane: cites the items at the caret, or names what went wrong */
+  const citeZoteroItems = useCallback(async (keys: string[]): Promise<StringKey | null> => {
+    const target = editorRef.current
+    if (!target) return 'zoteroCannotInsert'
+    const generation = currentDocGeneration()
+    const result = await citeFromZotero(target, keys, {
+      isCurrent: () => editorRef.current === target && currentDocGeneration() === generation,
+      documentData: zoteroDocumentDataRef.current,
+      noteFields: zoteroNoteFieldsRef.current,
+      citeData: (wanted, style) => window.desktop.zoteroCiteData(wanted, style),
+      refresh: async () => {
+        const refreshed = await window.desktop.zoteroCommand('refresh')
+        if (!refreshed.ok) throw new Error(refreshed.error ?? 'Zotero refresh failed')
+      },
+    })
+    return result.ok ? null : result.error
+  }, [])
+  const closeZoteroQuickCite = useCallback(() => {
+    setShowZoteroQuickCite(false)
+    editorRef.current?.view.focus()
+  }, [])
   const [themeFonts, setThemeFonts] = useState<ThemeFonts | null>(null)
   const [themeFontsDirty, setThemeFontsDirty] = useState(false)
   const [themeColors, setThemeColors] = useState<ThemeColors | null>(null)
@@ -3709,6 +3753,8 @@ export function App() {
             new ZoteroDocumentController(activeEditor, {
               get: () => zoteroDocumentDataRef.current,
               set: (value) => {
+                // a Refresh writes the preferences back unchanged: that is not an edit to save
+                if (value === zoteroDocumentDataRef.current) return
                 setZoteroDocumentData(value)
                 setZoteroDocumentDataDirty(true)
               },
@@ -3726,6 +3772,39 @@ export function App() {
       }),
     [setZoteroDocumentData],
   )
+
+  // Refresh on Open: once per opened document, after all of it has streamed in
+  const zoteroRefreshedGenerationRef = useRef(-1)
+  const zoteroOpenedParsed = doc?.parsed
+  useEffect(() => {
+    if (!zoteroOpenedParsed || !editor || !cap('zotero')) return
+    const generation = currentDocGeneration()
+    if (zoteroRefreshedGenerationRef.current === generation) return
+    let live = true
+    void waitForFullContent().then(() => {
+      if (!live || currentDocGeneration() !== generation || editorRef.current !== editor) return
+      // counted only now: a run cut short while the document streamed in leaves it to the next
+      if (zoteroRefreshedGenerationRef.current === generation) return
+      zoteroRefreshedGenerationRef.current = generation
+      const run = shouldAutoRefresh({
+        enabled: zoteroAutoRefreshRef.current,
+        zoteroInstalled: true,
+        editable: editor.isEditable,
+        hasDocumentData: zoteroDocumentDataRef.current !== '',
+        hasFields: hasZoteroFields(editor),
+        noteFields: zoteroNoteFieldsRef.current,
+      })
+      if (!run) return
+      // Zotero not running, or busy with another document: the user can still press Refresh
+      void window.desktop.zoteroCommand('refresh').then(
+        (result) => !result.ok && console.warn('Zotero Refresh on Open skipped', result.error),
+        (error: unknown) => console.warn('Zotero Refresh on Open skipped', error),
+      )
+    })
+    return () => {
+      live = false
+    }
+  }, [zoteroOpenedParsed, editor])
 
   /** Pasted list items lacking a numId (schema default null; saving would lose list semantics):
    *  reuse the numId of an existing same-kind instance, otherwise fall back to creating a definition */
@@ -9612,9 +9691,12 @@ export function App() {
         inkActiveId={inkActiveId}
         inkCount={inkAnnotations.length}
         sources={sources}
-        zoteroNoteFields={
-          footnotes.some((note) => note.zoteroField) || endnotes.some((note) => note.zoteroField)
-        }
+        zoteroNoteFields={zoteroNoteFields}
+        zoteroLibraryOpen={showZoteroLibrary}
+        zoteroAutoRefresh={zoteroAutoRefresh}
+        onZoteroQuickCite={() => setShowZoteroQuickCite(true)}
+        onZoteroLibrary={() => setShowZoteroLibrary((v) => !v)}
+        onZoteroAutoRefresh={toggleZoteroAutoRefresh}
         zoom={Math.round(zoom)}
         darkPage={darkPage}
         tabRequest={ribbonTabRequest}
@@ -10217,6 +10299,15 @@ export function App() {
                 entries={compareResult.entries}
                 onClose={() => setCompareResult(null)}
               />
+            )}
+            {doc && showZoteroLibrary && (
+              <ZoteroLibraryPane
+                onCite={citeZoteroItems}
+                onClose={() => setShowZoteroLibrary(false)}
+              />
+            )}
+            {doc && showZoteroQuickCite && (
+              <ZoteroQuickCite onCite={citeZoteroItems} onClose={closeZoteroQuickCite} />
             )}
             {doc && showReviewPane && (
               <ReviewingPane

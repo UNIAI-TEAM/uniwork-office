@@ -363,6 +363,11 @@ interface RibbonProps extends ReviewControls, ViewTabProps {
   sources: SourceInfo[]
   /** footnotes/endnotes hold Zotero citation fields the bridge cannot see yet */
   zoteroNoteFields?: boolean
+  zoteroLibraryOpen?: boolean
+  zoteroAutoRefresh?: boolean
+  onZoteroQuickCite?: () => void
+  onZoteroLibrary?: () => void
+  onZoteroAutoRefresh?: () => void
   onAddSource: (source: SourceInfo) => void
   /** TOC page-number backfill: docHeadings in document order → real page numbers (null when not computable) */
   headingPages?: () => number[] | null
@@ -768,6 +773,11 @@ function RibbonInner({
   onInsertNote,
   sources,
   zoteroNoteFields,
+  zoteroLibraryOpen,
+  zoteroAutoRefresh,
+  onZoteroQuickCite,
+  onZoteroLibrary,
+  onZoteroAutoRefresh,
   onAddSource,
   headingPages,
   zoom,
@@ -4798,6 +4808,11 @@ function RibbonInner({
             zoteroNoteFields={zoteroNoteFields}
             onAddSource={onAddSource}
             headingPages={headingPages}
+            zoteroLibraryOpen={zoteroLibraryOpen}
+            zoteroAutoRefresh={zoteroAutoRefresh}
+            onZoteroQuickCite={onZoteroQuickCite}
+            onZoteroLibrary={onZoteroLibrary}
+            onZoteroAutoRefresh={onZoteroAutoRefresh}
           />
         ) : tab === 'mailings' ? (
           <MailingsTab
