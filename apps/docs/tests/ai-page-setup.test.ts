@@ -484,6 +484,35 @@ describe('unsaved section breaks', () => {
       expect(live?.sections.map((s) => s.sectPrXml)).toEqual([wide, LETTER_SECT_PR])
     })
 
+    it('keeps the order of the breaks left when one of them repeats the deleted settings', () => {
+      const wide = LETTER_SECT_PR.replace(/w:left="\d+"/, 'w:left="2880"')
+      const editor = open([[0, 'one'], [0, 'two'], null, [0, 'three'], null, [0, 'four']])
+      let first = true
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name !== 'docProtected' || !first) return
+        first = false
+        editor.view.dispatch(
+          editor.state.tr.setNodeMarkup(pos, undefined, {
+            ...node.attrs,
+            genXml: `<w:p><w:pPr>${wide}</w:pPr></w:p>`,
+          }),
+        )
+      })
+      const pending = (xml: string, first: number): SectionInfo => ({
+        ...sectionFromSectPr(xml, first, 0),
+        pendingBreak: true,
+      })
+      const sections = [
+        pending(LETTER_SECT_PR, 0),
+        pending(wide, 1),
+        pending(LETTER_SECT_PR, 1),
+        sectionFromSectPr(LETTER_SECT_PR, 1, 0),
+      ]
+      const live = dropRemovedPendingSections(editor.state.doc, sections)
+      expect(live?.dropped).toEqual([0])
+      expect(live?.sections.map((s) => s.sectPrXml)).toEqual([wide, LETTER_SECT_PR, LETTER_SECT_PR])
+    })
+
     it('the break undone takes its section out of the model', () => {
       const undone = open([
         [0, 'one'],

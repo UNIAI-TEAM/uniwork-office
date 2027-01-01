@@ -170,6 +170,49 @@ export function rewritePendingSectPrs(
   return next
 }
 
+/** an unsaved break in the document: the original blocks around it and its paragraph */
+interface PageBreakPlace {
+  after: number
+  before: number
+  xml: string
+}
+
+/**
+ * The pending sections whose break is still in the document. Breaks and sections both
+ * run in document order, so each break takes one section without crossing another:
+ * as many as can be, then as many as can by their own sectPr (the model can trail a
+ * patch), then the earliest.
+ */
+function standingBreaks(sections: SectionInfo[], breaks: PageBreakPlace[]): Set<number> {
+  const pending = sections.flatMap((s, i) => (s.pendingBreak ? [i] : []))
+  // one matched break outweighs every sectPr match together
+  const one = breaks.length + 1
+  const score = Array.from({ length: breaks.length + 1 }, () =>
+    new Array<number>(pending.length + 1).fill(0),
+  )
+  const matched = (b: number, p: number): number => {
+    const { after, before, xml } = breaks[b]!
+    const { lastBlockIndex: end, sectPrXml } = sections[pending[p]!]!
+    // a break between the halves of a split paragraph has one docxIndex on both sides
+    const closes = before > after ? after <= end && before > end : after === end
+    if (!closes) return -1
+    return score[b + 1]![p + 1]! + one + (xml.includes(sectPrXml) ? 1 : 0)
+  }
+  for (let b = breaks.length - 1; b >= 0; b--)
+    for (let p = pending.length - 1; p >= 0; p--)
+      score[b]![p] = Math.max(matched(b, p), score[b + 1]![p]!, score[b]![p + 1]!)
+  const standing = new Set<number>()
+  for (let b = 0, p = 0; b < breaks.length && p < pending.length;) {
+    if (matched(b, p) === score[b]![p]) {
+      standing.add(pending[p]!)
+      b++
+      p++
+    } else if (score[b]![p + 1] === score[b]![p]) p++
+    else b++
+  }
+  return standing
+}
+
 /**
  * The model without the unsaved sections whose break paragraph left the
  * document (undo, deletion); the next section takes their blocks back. Breaks
@@ -181,7 +224,7 @@ export function dropRemovedPendingSections(
   sections: SectionInfo[],
 ): { sections: SectionInfo[]; dropped: number[] } | null {
   if (!sections.some((s) => s.pendingBreak)) return null
-  const breaks: Array<{ after: number; before: number; xml: string; taken?: true }> = []
+  const breaks: PageBreakPlace[] = []
   let lastDocx = -1
   pmDoc.forEach((node) => {
     const di = node.attrs?.docxIndex as number | null | undefined
@@ -194,24 +237,7 @@ export function dropRemovedPendingSections(
     if (typeof genXml === 'string' && genXml.includes('<w:sectPr'))
       breaks.push({ after: lastDocx, before: Infinity, xml: genXml })
   })
-  // each break stands for one section: among those of one boundary its sectPr tells
-  // which, and the position when the model trails a patch
-  const standing = new Set<number>()
-  for (const byXml of [true, false])
-    sections.forEach((s, i) => {
-      if (!s.pendingBreak || standing.has(i)) return
-      const end = s.lastBlockIndex
-      const found = breaks.find(
-        (b) =>
-          !b.taken &&
-          // a break between the halves of a split paragraph has one docxIndex on both sides
-          (b.before > b.after ? b.after <= end && b.before > end : b.after === end) &&
-          (!byXml || b.xml.includes(s.sectPrXml)),
-      )
-      if (!found) return
-      found.taken = true
-      standing.add(i)
-    })
+  const standing = standingBreaks(sections, breaks)
   const out: SectionInfo[] = []
   const dropped: number[] = []
   let carry: Pick<SectionInfo, 'firstBlockIndex' | 'startType'> | null = null
