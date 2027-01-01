@@ -935,7 +935,9 @@ describe('mind turn', () => {
     server.lose.stop = 0
     let release = () => {}
     server.holdStop = new Promise<void>((resolve) => (release = resolve))
+    const stops = server.stops.length
     const run = again()
+    await vi.waitUntil(() => server.stops.length > stops)
     const heard = h.turn.stop()
     release()
     await run
