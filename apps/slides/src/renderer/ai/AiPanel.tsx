@@ -7,6 +7,7 @@ import {
   SkillAttachmentDraft,
   SkillAttachmentMenu,
   type PreparedSkillMessage,
+  aiReplyStyleSuffix,
 } from '@genoffice/ui'
 import {
   aiUniworkText,
@@ -1335,7 +1336,7 @@ export function AiPanel({
     accessRef.current = access
     loopRef.current = new AgentLoop({
       transport: chatTransport,
-      systemSuffix: aiLangDirective,
+      systemSuffix: () => aiReplyStyleSuffix(aiLangDirective),
       skill: composeSkills('slides+files', '', [
         createSlidesSkill(access),
         createFilesSkill(availableAttachments, (path) => readAttachmentPathsRef.current.add(path)),
@@ -1923,7 +1924,7 @@ export function AiPanel({
           access,
           transport,
           pageIndex: page,
-          systemSuffix: aiLangDirective,
+          systemSuffix: () => aiReplyStyleSuffix(aiLangDirective),
           signal: controller.signal,
         })
         const batchId = batchOpened ? await window.slidesApi.endHistoryBatch() : null
@@ -2671,6 +2672,7 @@ export function AiPanel({
             {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
             <SkillAttachmentDraft state={skillAttachments} lang={lang} />
             <AiComposer
+              replyStyleLang={lang}
               lang={lang}
               iconOnly
               value={input}

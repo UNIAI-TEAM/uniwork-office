@@ -126,6 +126,7 @@ import {
   clearSentText,
   withoutSentFiles,
   useAccountCut,
+  aiReplyStyleSuffix,
 } from '@genoffice/ui'
 
 import {
@@ -2150,7 +2151,7 @@ export function App({
   if (!agentLoopRef.current) {
     agentLoopRef.current = new AgentLoop({
       transport: createElectronTransport(() => aiSettingsRef.current!),
-      systemSuffix: aiLangDirective,
+      systemSuffix: () => aiReplyStyleSuffix(aiLangDirective),
       skill: composeSkills(
         'sheets+files',
         '',

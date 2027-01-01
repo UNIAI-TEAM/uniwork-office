@@ -8,6 +8,7 @@ import {
   SkillAttachmentDraft,
   SkillAttachmentMenu,
   type PreparedSkillMessage,
+  aiReplyStyleSuffix,
 } from '@genoffice/ui'
 import { insertPictureAtSelection } from '../editor/insert-picture'
 import {
@@ -914,7 +915,7 @@ export function AiPanel({
     })
     loopRef.current = new AgentLoop<AiRunSnapshot>({
       transport: transportRef.current,
-      systemSuffix: aiLangDirective,
+      systemSuffix: () => aiReplyStyleSuffix(aiLangDirective),
       skill: composeSkills('docs+files', '', [
         createDocsSkill(
           () => editorRef.current,
@@ -2250,6 +2251,7 @@ export function AiPanel({
           />
           <SkillAttachmentDraft state={skillAttachments} lang={lang} />
           <AiComposer
+            replyStyleLang={lang}
             queueStrip={
               <AiQueueStrip
                 items={msgQueue.queued}

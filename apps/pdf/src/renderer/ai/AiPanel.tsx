@@ -6,6 +6,7 @@ import {
   SkillAttachmentDraft,
   SkillAttachmentMenu,
   type PreparedSkillMessage,
+  aiReplyStyleSuffix,
 } from '@genoffice/ui'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import {
@@ -597,7 +598,7 @@ export function AiPanel({
     loopRef.current = new AgentLoop({
       transport: createElectronTransport(() => settingsRef.current!),
       skill: createPdfSkill(deps),
-      systemSuffix: () => aiLangDirective(langRef.current),
+      systemSuffix: () => aiReplyStyleSuffix(() => aiLangDirective(langRef.current)),
       events: {
         // every change of a run is ONE undo step of the document (the app closes the group at run end)
         ...runHistoryEvents({
@@ -1422,6 +1423,7 @@ export function AiPanel({
         <div className="ai-composer" style={clarify.active ? { display: 'none' } : undefined}>
           <SkillAttachmentDraft state={skillAttachments} lang={lang} />
           <AiComposer
+            replyStyleLang={lang}
             textareaRef={inputRef}
             queueStrip={
               <AiQueueStrip
