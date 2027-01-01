@@ -2334,6 +2334,15 @@ describe('closing a document this run made blank (UNI-3062)', () => {
     expect(discard).not.toHaveBeenCalled()
   })
 
+  it('keeps when the close found unsaved changes and the user dropped them', async () => {
+    const { id } = opened()
+    pdfIsDirty.mockImplementation(() => true)
+    await close(id)
+    expect(open(id)).toBe(false)
+    expect(blanks.has('d1')).toBe(false)
+    expect(discard).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['runs', ['running']],
     ['ran and finished', ['running', 'idle']],
@@ -2399,5 +2408,206 @@ describe('closing a document this run made blank (UNI-3062)', () => {
     manager.closeTabWithoutPrompt(manager.openPdfTab(BLANK))
     expect(wc.executeJavaScript).not.toHaveBeenCalled()
     expect(discard).not.toHaveBeenCalled()
+  })
+})
+
+describe('a page (UniNote) as a tab', () => {
+  const open = (docKey = 'page-1', title = 'Weekly notes') => {
+    const view = makeFakeView()
+    const id = manager.openNoteTab(view as never, { docKey, title })
+    return { id, view }
+  }
+  beforeEach(() => {
+    noteIsDirty.mockReset().mockReturnValue(false)
+    requestNoteClose.mockReset().mockResolvedValue(true)
+  })
+
+  it('is no editor view to the IPC sender guard', () => {
+    const { view } = open()
+    expect(manager.hasWebContents(view.webContents.id)).toBe(false)
+  })
+
+  it('opens as an active tab of its own, titled by the page', () => {
+    const { id, view } = open()
+    expect(manager.list()[1]).toEqual({
+      id,
+      kind: 'note',
+      title: 'Weekly notes',
+      closable: true,
+      active: true,
+    })
+    expect(shellWindow.contentView.addChildView).toHaveBeenCalledWith(view)
+    expect(applyMenuFor).toHaveBeenLastCalledWith('note')
+    manager.setTabTitleFor(view.webContents.id, 'Renamed')
+    expect(manager.list()[1]?.title).toBe('Renamed')
+  })
+
+  it('a page already open is brought forward instead of opened twice', () => {
+    const { id } = open()
+    manager.activateTab('home')
+    expect(manager.activateByDocKey('page-1')).toBe(true)
+    expect(manager.list().find((t) => t.id === id)?.active).toBe(true)
+    expect(manager.activateByDocKey('page-2')).toBe(false)
+  })
+
+  it('keeps being found after it left for a window of its own and came back', () => {
+    const { id } = open()
+    const record = manager.detachTab(id)!
+    expect(record).toMatchObject({ kind: 'note', title: 'Weekly notes', docKey: 'page-1' })
+    expect(manager.activateByDocKey('page-1')).toBe(false)
+    manager.attachTab(record)
+    expect(manager.activateByDocKey('page-1')).toBe(true)
+  })
+
+  it('asks before closing unsaved words, and only then', async () => {
+    const clean = open('clean')
+    await manager.closeTab(clean.id)
+    expect(requestNoteClose).not.toHaveBeenCalled()
+    expect(clean.view.webContents.close).toHaveBeenCalled()
+
+    const dirty = open('dirty')
+    noteIsDirty.mockReturnValue(true)
+    requestNoteClose.mockResolvedValueOnce(false)
+    await manager.closeTab(dirty.id)
+    expect(requestNoteClose).toHaveBeenCalledTimes(1)
+    expect(manager.list().map((t) => t.id)).toContain(dirty.id)
+    expect(dirty.view.webContents.close).not.toHaveBeenCalled()
+    await manager.closeTab(dirty.id)
+    expect(manager.list().map((t) => t.id)).not.toContain(dirty.id)
+  })
+
+  it('is one of the dirty tabs the closing window asks about', () => {
+    const { id, view } = open()
+    expect(manager.dirtyNoteTabs()).toEqual([])
+    noteIsDirty.mockReturnValue(true)
+    expect(manager.dirtyNoteTabs()).toEqual([{ id, webContents: view.webContents }])
+  })
+
+  it('is no document for agents, is not remembered once closed, and never sleeps', async () => {
+    const closed = vi.fn()
+    manager.setClosedListener(closed)
+    const { id } = open()
+    manager.activateTab('home')
+    expect(await manager.openDocuments()).toEqual([])
+    expect(
+      await manager.sleepIdleTabs({ maxLiveTabs: 0, idleMs: 1 }, Date.now() + 100_000),
+    ).toEqual([])
+    await manager.closeTab(id)
+    expect(closed).not.toHaveBeenCalled()
+  })
+})
+
+describe('deferred reveal for dragged-in Docs files (#3457)', () => {
+  it('keeps the previous view visible until the renderer reports its first paint', () => {
+    const first = manager.openDocsTab('/first.docx')
+    const firstView = lastCreatedView(createDocsView)
+    firstView.setVisible.mockClear()
+
+    const second = manager.openDocsTab('/second.docx', { deferReveal: true })
+    const secondView = lastCreatedView(createDocsView)
+    expect(manager.list().find((t) => t.id === second)).toMatchObject({
+      active: true,
+      loading: true,
+      filePath: '/second.docx',
+    })
+    // neither view was hidden/shown by activation yet: the previous one stays on screen
+    expect(firstView.setVisible).not.toHaveBeenCalledWith(false)
+    expect(secondView.setVisible).not.toHaveBeenCalledWith(true)
+
+    manager.revealReadyTab(secondView.webContents.id)
+    expect(firstView.setVisible).toHaveBeenLastCalledWith(false)
+    expect(secondView.setVisible).toHaveBeenLastCalledWith(true)
+    expect(manager.list().find((t) => t.id === second)?.loading).toBeUndefined()
+    expect(manager.list().find((t) => t.id === first)?.active).toBe(false)
+  })
+
+  // the fork's activateTab touches only the departing and arriving views, so the view
+  // kept on screen has to be the departing one
+  it('hides the view that stayed on screen, whatever ends the wait', async () => {
+    const first = manager.openDocsTab('/first.docx')
+    const firstView = lastCreatedView(createDocsView)
+    const other = manager.openDocsTab('/other.docx')
+    manager.activateTab(first)
+
+    const third = manager.openDocsTab('/third.docx', { deferReveal: true })
+    firstView.setVisible.mockClear()
+    manager.activateTab(other)
+    expect(firstView.setVisible).toHaveBeenLastCalledWith(false)
+
+    manager.activateTab(first)
+    manager.openDocsTab('/fourth.docx', { deferReveal: true })
+    firstView.setVisible.mockClear()
+    await manager.closeTab(manager.list().find((t) => t.active)!.id)
+    expect(manager.list().some((t) => t.loading)).toBe(false)
+    expect(manager.list().find((t) => t.active)?.id).toBe(third)
+    expect(firstView.setVisible).toHaveBeenLastCalledWith(false)
+  })
+
+  it('cancels a pending reveal when the user switches away', () => {
+    const first = manager.openDocsTab('/first.docx')
+    const second = manager.openDocsTab('/second.docx', { deferReveal: true })
+    const secondView = lastCreatedView(createDocsView)
+    manager.activateTab(first)
+    expect(manager.list().find((t) => t.id === second)?.loading).toBeUndefined()
+    manager.revealReadyTab(secondView.webContents.id)
+    expect(manager.list().find((t) => t.id === first)?.active).toBe(true)
+  })
+
+  it('stops waiting for a dropped document when the window closes', () => {
+    vi.useFakeTimers()
+    try {
+      manager.openDocsTab('/first.docx', { deferReveal: true })
+      for (const [event, handler] of shellWindow.on.mock.calls) {
+        if (event === 'closed') (handler as () => void)()
+      }
+      shellWindow.getContentBounds = () => {
+        throw new Error('Object has been destroyed')
+      }
+      expect(() => vi.advanceTimersByTime(10_000)).not.toThrow()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the view from before the first of two drops until the last is ready', () => {
+    manager.openDocsTab('/open.docx')
+    const openView = lastCreatedView(createDocsView)
+    openView.setVisible.mockClear()
+    manager.openDocsTab('/first.docx', { deferReveal: true })
+    manager.openDocsTab('/second.docx', { deferReveal: true })
+    const secondView = lastCreatedView(createDocsView)
+    expect(openView.setVisible).not.toHaveBeenCalled()
+    manager.revealReadyTab(secondView.webContents.id)
+    expect(openView.setVisible).toHaveBeenLastCalledWith(false)
+    expect(secondView.setVisible).toHaveBeenLastCalledWith(true)
+  })
+
+  it('cancels the earlier reveal when two Docs files are dropped together', () => {
+    vi.useFakeTimers()
+    try {
+      const first = manager.openDocsTab('/first.docx', { deferReveal: true })
+      const firstView = lastCreatedView(createDocsView)
+      const second = manager.openDocsTab('/second.docx', { deferReveal: true })
+      const secondView = lastCreatedView(createDocsView)
+
+      expect(manager.list().find((t) => t.id === first)?.loading).toBeUndefined()
+      expect(manager.list().find((t) => t.id === second)).toMatchObject({
+        active: true,
+        loading: true,
+      })
+      // only the newest drop's fallback timer stays armed
+      expect(vi.getTimerCount()).toBe(1)
+
+      manager.revealReadyTab(firstView.webContents.id)
+      expect(manager.list().find((t) => t.id === second)?.active).toBe(true)
+
+      manager.revealReadyTab(secondView.webContents.id)
+      expect(manager.list().find((t) => t.id === second)).toMatchObject({ active: true })
+      expect(manager.list().find((t) => t.id === second)?.loading).toBeUndefined()
+      vi.advanceTimersByTime(9000)
+      expect(manager.list().find((t) => t.id === first)?.loading).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

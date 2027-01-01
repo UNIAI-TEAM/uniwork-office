@@ -1010,6 +1010,8 @@ function setup(
   server: FakeServer,
   options: {
     pathOpen?: boolean
+    /** UNI-3062: a UniNote shown in a tab or window */
+    pageOpen?: boolean
     /** UNI-3062: what giving the offline lease back answers (default true) */
     returnOfflineLease?: () => Promise<boolean>
     /** SAVE-01: a module Save writes these bytes to the path, then fires onUserSave */
@@ -1128,6 +1130,7 @@ function setup(
     fetch: (url, init) => server.fetch(url, init),
     openPath: () => true,
     isPathOpen: () => options.pathOpen === true,
+    isPageOpen: () => options.pageOpen === true,
     forgetFile: (path) => forgotten.push(path),
     returnOfflineLease: options.returnOfflineLease,
     firstSaveFlushTimeoutMs: options.firstSaveFlushTimeoutMs,
@@ -1431,6 +1434,39 @@ describe('a blank document left as it is (UNI-3062)', () => {
     await leaving
     expect(readFileSync(path, 'utf8')).toBe('words that arrived late')
     expect(ctx.forgotten).toEqual([])
+  })
+
+  it('keeps bytes written between the last look at the queue and the removal', async () => {
+    const { ctx, server, path } = await blankOpened()
+    const service = ctx.service as unknown as { holdsUnsent(path: string): Promise<boolean> }
+    const look = service.holdsUnsent.bind(ctx.service)
+    vi.spyOn(service, 'holdsUnsent').mockImplementation(async (of) => {
+      const held = await look(of)
+      if (discards(server).length) writeFileSync(of, 'words that arrived late')
+      return held
+    })
+    await ctx.service.leftBlank({ path })
+    expect(discards(server)).toHaveLength(1)
+    expect(readFileSync(path, 'utf8')).toBe('words that arrived late')
+    expect(ctx.forgotten).toEqual([])
+  })
+
+  it('is not asked about while its copy is open in another tab', async () => {
+    const options: { pathOpen?: boolean } = {}
+    const { ctx, server, path } = await blankOpened(fakeServer(), options)
+    options.pathOpen = true
+    await ctx.service.leftBlank({ path })
+    expect(discards(server)).toEqual([])
+  })
+
+  it('is not asked about a UniNote open elsewhere', async () => {
+    blankDocuments.forget()
+    const server = fakeServer()
+    const ctx = setup(server, { pageOpen: true })
+    const page = await ctx.service.createPage({ workspaceId: WS, folderId: null, name: 'Ghi chú' })
+    if (!page.ok) throw new Error('not created')
+    await ctx.service.leftBlank({ page: { documentId: page.value.id, workspaceId: WS } })
+    expect(discards(server)).toEqual([])
   })
 
   it('asks about a UniNote by its id, and an opening of it waits', async () => {
