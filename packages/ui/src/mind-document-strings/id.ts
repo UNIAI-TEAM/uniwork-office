@@ -50,4 +50,10 @@ export const id = {
   waitingYou: 'Mind menunggu persetujuan Anda.',
   otherTurn: 'Mind masih menjawab permintaan lain pada berkas ini.',
   stopOther: 'Hentikan',
+  attach: 'Lampirkan berkas',
+  skillsTooLong: 'Keterampilan terlampir terlalu panjang. Hapus satu lalu kirim lagi.',
+  skillMissing: 'Keterampilan {names} tidak lagi terpasang.',
+  skillUnreadable: 'Keterampilan terlampir tidak bisa dibaca. Coba lagi.',
+  questionRefused: 'Mind tidak menerima pertanyaan ini. Ubah atau persingkat, lalu kirim lagi.',
+  rollBack: 'Urungkan dari sini',
 } satisfies Record<keyof typeof zh, string>

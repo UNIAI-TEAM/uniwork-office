@@ -50,4 +50,10 @@ export const de = {
   waitingYou: 'Mind wartet auf Ihre Zustimmung.',
   otherTurn: 'Mind beantwortet noch eine andere Anfrage zu dieser Datei.',
   stopOther: 'Stoppen',
+  attach: 'Datei anhängen',
+  skillsTooLong: 'Die angehängten Skills sind zu lang. Entfernen Sie einen und senden Sie erneut.',
+  skillMissing: 'Der Skill {names} ist nicht mehr installiert.',
+  skillUnreadable: 'Die angehängten Skills konnten nicht gelesen werden. Versuchen Sie es erneut.',
+  questionRefused: 'Mind hat diese Frage nicht angenommen. Ändern oder kürzen und erneut senden.',
+  rollBack: 'Ab hier rückgängig machen',
 } satisfies Record<keyof typeof zh, string>

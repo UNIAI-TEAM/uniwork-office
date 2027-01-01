@@ -8,6 +8,16 @@ export interface MindToolSpec {
   function: { name: string; description: string; parameters: Record<string, unknown> }
 }
 
+/** one skill sent with a question; the server takes at most three, `MIND_SKILLS_MAX_BYTES` together */
+/** the server's cap on the attached file names of one question, and on the length of each */
+export const MIND_FILES_MAX = 32
+export const MIND_FILE_NAME_MAX_RUNES = 255
+
+export interface MindSkill {
+  name: string
+  text: string
+}
+
 /** body of `POST …/mind/turns` */
 export interface MindTurnStartRequest {
   /** the same key returns the turn it opened, so a lost response is safe to send again */
@@ -22,6 +32,10 @@ export interface MindTurnStartRequest {
   place_epoch: number
   /** start over: the server binds a new conversation to the document and ignores this on a resend */
   new_conversation?: boolean
+  /** the installed skills the person chose for this question, which history keeps by name */
+  skills?: MindSkill[]
+  /** names of the files that went with the question; history shows them, the model is not told */
+  file_names?: string[]
   model: string
   effort: string
   locale: string
@@ -88,6 +102,7 @@ export const MIND_RESULT_MAX_BYTES = 64 * 1024
 export const MIND_RESULTS_MAX_BYTES = 256 * 1024
 export const MIND_CONTEXT_MAX_BYTES = MIND_RESULTS_MAX_BYTES
 export const MIND_QUESTION_MAX_RUNES = 8000
+export const MIND_SKILLS_MAX_BYTES = 16 * 1024
 
 const CLIPPED = '\n[clipped: the rest is over the size limit]'
 

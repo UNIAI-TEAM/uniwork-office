@@ -92,6 +92,11 @@ const REGENERATE_ICON = (
     <path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" />
   </Icon>
 )
+const ROLL_BACK_ICON = (
+  <Icon>
+    <path d="M5.5 3 2.5 6l3 3M2.5 6H10a3.5 3.5 0 0 1 0 7H7" />
+  </Icon>
+)
 const UP_ICON = (
   <Icon>
     <path d="M5.5 7v6.5h-2V7zM5.5 7l2.2-4.2a1.3 1.3 0 0 1 2.4.8L9.8 6h2.7a1.3 1.3 0 0 1 1.3 1.6l-.9 4.4a1.7 1.7 0 0 1-1.7 1.4H5.5" />
@@ -243,6 +248,7 @@ export function AskUniActions(props: {
   citations: AskUniCitation[]
   onRegenerate?: (() => void) | undefined
   regenerateDisabled?: boolean | undefined
+  rollBack?: { label: string; press(): void } | undefined
   /** defaults to the adapter's feedback calls */
   feedback?: AskUniFeedbackApi | undefined
 }): ReactElement | null {
@@ -267,7 +273,7 @@ export function AskUniActions(props: {
   }
 
   const hasText = props.content.trim() !== ''
-  if (!hasText && !props.onRegenerate) return null
+  if (!hasText && !props.onRegenerate && !props.rollBack) return null
 
   const copy = async () => {
     try {
@@ -326,6 +332,11 @@ export function AskUniActions(props: {
           onClick={props.onRegenerate}
         >
           {REGENERATE_ICON}
+        </ActionButton>
+      ) : null}
+      {props.rollBack ? (
+        <ActionButton label={props.rollBack.label} onClick={props.rollBack.press}>
+          {ROLL_BACK_ICON}
         </ActionButton>
       ) : null}
       {hasText ? (

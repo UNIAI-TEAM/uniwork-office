@@ -77,6 +77,8 @@ export interface UniworkModuleSeam {
    * service records and pushes the S11 lock as a side effect.
    */
   refuseLockedPath(path: string): boolean
+  /** an editor's open was refused: the shell goes where the S11 panel says why. Optional, as below. */
+  openRefused?(): void
   /**
    * UNI-3062: `path` is about to be opened, so a discard of that copy which has not left is called
    * off. Optional: a seam that never discards (older tests) leaves it out.
@@ -189,7 +191,8 @@ export function installUniworkModuleSeams(
         // which does not pass the shell's router: a path it is let into is being opened
         refuseOpen: (path: string) => {
           const refused = seam.refuseLockedPath(path)
-          if (!refused) seam.openingPath?.(path)
+          if (refused) seam.openRefused?.()
+          else seam.openingPath?.(path)
           return refused
         },
         commentAuthor: (path: string) => author(path),

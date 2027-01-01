@@ -73,7 +73,7 @@ function makeDoc(overrides: Partial<DocumentsHomeDoc> = {}): DocumentsHomeDoc {
 }
 
 describe('DH1-W2 documents-home-model', () => {
-  it('defines the 10 sub-nav entries in exact order (UNI-1961: archive shown; UNI-2047 B6: starred shown; UNI-2195: google-drive registered)', () => {
+  it('defines the 11 sub-nav entries in exact order (UNI-1961: archive shown; UNI-2047 B6: starred shown; UNI-2195: google-drive registered; UNI-3045: other workspaces, no row of its own)', () => {
     expect(DOCUMENTS_HOME_NAV_ENTRIES.map((e) => e.id)).toEqual([
       'workspace',
       'my-folder',
@@ -85,6 +85,7 @@ describe('DH1-W2 documents-home-model', () => {
       'archive',
       'trash',
       'elsewhere',
+      'other-workspaces',
     ])
 
     const starred = getDocumentsHomeNavEntry('starred')

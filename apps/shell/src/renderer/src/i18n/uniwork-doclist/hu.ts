@@ -173,4 +173,22 @@ export const hu = {
   dlBulkPurgeDescription:
     'A művelet nem vonható vissza. A kezelési jog nélkül kijelölt elemek kimaradnak.',
   dlBulkDonePurge: 'Végleg törölve: {ok}/{total} dokumentum',
+  dlOtherTitle: 'Más munkaterületekről',
+  dlOtherViewAll: 'Összes megtekintése',
+  dlOtherSearch: 'Keresés név szerint',
+  dlOtherSourceLabel: 'Forrás',
+  dlOtherSourceShare: 'Megosztott',
+  dlOtherLevelView: 'Csak megtekintés',
+  dlColFrom: 'Honnan',
+  dlColSender: 'Küldő',
+  dlColLevel: 'Saját hozzáférésem',
+  dlColSent: 'Küldve',
+  dlOtherEmpty: 'Még semmi nem érkezett más munkaterületekről',
+  dlOtherEmptySource: 'Ebből a forrásból még semmi nem érkezett',
+  dlOtherNoMatch: 'Nincs a szűrőknek megfelelő dokumentum',
+  dlOtherNoMatchTypes: 'Nincs ilyen típusú fájl. A szűrő törlésével minden látható.',
+  dlOtherNoMatchWords: 'Nincs egyező név. Próbáljon más szavakat, vagy törölje a szűrőket.',
+  dlOtherClearFilters: 'Szűrők törlése',
+  dlOtherEmptyHint:
+    'Itt jelennek meg azok a dokumentumok és fájlok, amelyeket mások más munkaterületekről küldenek vagy osztanak meg Önnel.',
 } satisfies Record<keyof typeof zh, string>

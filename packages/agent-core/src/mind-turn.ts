@@ -24,6 +24,7 @@ import {
   MIND_QUESTION_MAX_RUNES,
   clipToBytes,
   type MindMessage,
+  type MindSkill,
   type MindTurnStartRequest,
   type MindTurnStarted,
   type MindUsage,
@@ -60,18 +61,40 @@ export interface MindSendOptions {
   requestKey?: string
   /** the person started a new conversation: this is its first question */
   fresh?: boolean
+  /**
+   * Called before the question is asked, with its key: what goes with it besides its words is
+   * read. Nothing is asked if the run ends meanwhile.
+   */
+  prepare?(requestKey: string): MindPrepared | void | Promise<MindPrepared | void>
+}
+
+export interface MindPrepared {
+  skills?: MindSkill[]
+  fileNames?: string[]
+  /** the panel's own words for what went with it; not sent */
+  label?: string
+  /** called only for a question that goes on, right before its context is read */
+  commit?(): void
+  /** called right before the first try to start: until then nothing of it can reach the server */
+  asked?(): void
 }
 
 const BEAT_MS = 20_000
 
-interface Run {
+interface Run<TSnapshot> {
   id: string
+  /** the editor this run started with: everything of it goes to that one, whatever the host hands over since */
+  editor: MindEditorPort<TSnapshot>
   abort: AbortController
   /** the answer streamed by the segment being followed */
   draft: string
   turnId?: string
   /** its start, once sent; absent for a joined turn */
   start?: MindStart
+  /** what goes with the question is still being read: nothing of it has reached the server */
+  preparing?: boolean
+  /** the editor was told that this run started, and is owed its end */
+  told?: boolean
   /** the server waits for this panel's results */
   parked: boolean
   mutated: boolean
@@ -97,7 +120,7 @@ export class MindTurn<TSnapshot = unknown> {
   readonly placeKey: string
   /** the server's count of the chat's moves as this panel last took it */
   epoch = 0
-  private run: Run | null = null
+  private run: Run<TSnapshot> | null = null
   private beatTimer: ReturnType<typeof setInterval> | undefined
   private runs = 0
   /** counts the panel taking or letting go of the chat */
@@ -136,7 +159,9 @@ export class MindTurn<TSnapshot = unknown> {
    */
   stop(): Promise<boolean> {
     const run = this.run
-    if (!run) {
+    // a question still being prepared has nothing to stop on the server, and is not waited for
+    if (!run || run.preparing) {
+      if (run) this.cut(run)
       if (this.stopping) return this.stopping
       // a turn no stop has reached yet is asked again
       if (this.open) return this.hear(this.stopOnServer(this.open.turnId))
@@ -227,9 +252,10 @@ export class MindTurn<TSnapshot = unknown> {
     return this.begin((run) => this.drive(run, question, pending, options))
   }
 
-  private begin(work: (run: Run) => Promise<void>): Promise<void> {
+  private begin(work: (run: Run<TSnapshot>) => Promise<void>): Promise<void> {
     if (this.run) return Promise.resolve()
-    const run: Run = {
+    const run: Run<TSnapshot> = {
+      editor: this.options.editor,
       id: `mind-${this.placeKey}-${++this.runs}`,
       abort: new AbortController(),
       draft: '',
@@ -254,13 +280,41 @@ export class MindTurn<TSnapshot = unknown> {
   }
 
   private async drive(
-    run: Run,
+    run: Run<TSnapshot>,
     question: string,
     pending: boolean,
     options: MindSendOptions,
   ): Promise<void> {
     const { routes, events } = this.options
-    const request = this.startRequest(question, pending, options)
+    const requestKey = options.requestKey ?? this.newKey()
+    const { editor } = run
+    run.told = true
+    this.tell(() => editor.runStarted?.({ question: pending ? '' : question }))
+    let prepared: MindPrepared | void = undefined
+    if (editor.ready || options.prepare) {
+      const held = this.claim
+      /** stopped, or the panel let go of the chat, before anything was asked */
+      const dropped = (): boolean => {
+        if (!run.abort.signal.aborted && held === this.claim) return false
+        run.stopHeard?.(true)
+        this.cut(run)
+        return true
+      }
+      run.preparing = true
+      if (editor.ready) {
+        await editor.ready()
+        if (dropped()) return
+      }
+      prepared = await options.prepare?.(requestKey)
+      run.preparing = false
+      if (dropped()) return
+      prepared?.commit?.()
+    }
+    const request = this.startRequest(question, pending, { ...options, requestKey }, editor)
+    if (prepared?.skills && prepared.skills.length > 0) request.skills = prepared.skills
+    if (prepared?.fileNames && prepared.fileNames.length > 0) {
+      request.file_names = prepared.fileNames
+    }
     if (options.fresh) {
       // the new conversation has no place yet, and the old one's is not its own
       this.release()
@@ -286,6 +340,7 @@ export class MindTurn<TSnapshot = unknown> {
     // A start on its way is never cut short: its answer names the turn to stop. One that got no
     // answer is not sent again once left, as no route finds its turn without opening one.
     let lost = false
+    prepared?.asked?.()
     const start = this.ledger.asking(request.request_key)
     run.start = start
     const started = await this.persist(
@@ -335,8 +390,9 @@ export class MindTurn<TSnapshot = unknown> {
   }
 
   /** segment after segment to the turn's end, or to a step the ledger refuses */
-  private async followTurn(run: Run, turnId: string, first: number): Promise<void> {
-    const { routes, editor, events } = this.options
+  private async followTurn(run: Run<TSnapshot>, turnId: string, first: number): Promise<void> {
+    const { routes, events } = this.options
+    const { editor } = run
     const { signal } = run.abort
     let segment = first
     for (;;) {
@@ -394,8 +450,9 @@ export class MindTurn<TSnapshot = unknown> {
     question: string,
     pending: boolean,
     options: MindSendOptions,
+    editor: MindEditorPort<TSnapshot>,
   ): MindTurnStartRequest {
-    const { skill } = this.options.editor
+    const { skill } = editor
     const asked = sanitizeAgentPayload(question)
     if ([...asked].length > MIND_QUESTION_MAX_RUNES) throw new MindRouteError('question_too_long')
     const chosen = this.options.model?.()
@@ -404,7 +461,7 @@ export class MindTurn<TSnapshot = unknown> {
       function: { name: tool.name, description: tool.description, parameters: tool.inputSchema },
     }))
     // the plan card needs what the preview cards need: an editor that shows what it would change
-    if (this.options.editor.preview && this.options.events?.onReview) tools.push(PRESENT_PLAN)
+    if (editor.preview && this.options.events?.onReview) tools.push(PRESENT_PLAN)
     return {
       request_key: options.requestKey ?? this.newKey(),
       question: asked,
@@ -424,7 +481,7 @@ export class MindTurn<TSnapshot = unknown> {
   }
 
   /** the segment's stream up to what ends it; null once the run is over */
-  private follow(run: Run, turnId: string, segment: number): Promise<SegmentEnd | null> {
+  private follow(run: Run<TSnapshot>, turnId: string, segment: number): Promise<SegmentEnd | null> {
     const { routes, events } = this.options
     return followSegment(routes, turnId, segment, run.abort.signal, {
       delta: (text) => {
@@ -445,7 +502,7 @@ export class MindTurn<TSnapshot = unknown> {
 
   /** the server stored an answer; `failure` is why the turn behind it did not work */
   private answered(
-    run: Run,
+    run: Run<TSnapshot>,
     message: MindMessage,
     usage: MindUsage | undefined,
     failure?: string,
@@ -468,13 +525,13 @@ export class MindTurn<TSnapshot = unknown> {
   }
 
   /** end a run from outside its own steps: a stop or a move */
-  private cut(run: Run): void {
+  private cut(run: Run<TSnapshot>): void {
     run.abort.abort()
     const result: AgentRunResult = { text: run.draft, cancelled: true, turnLimit: false }
     this.end(run, 'aborted', () => this.options.events?.onDone?.(result))
   }
 
-  private fail(run: Run, err: unknown): void {
+  private fail(run: Run<TSnapshot>, err: unknown): void {
     if (this.run !== run) return
     const code = err instanceof MindRouteError ? err.code : undefined
     if (code === 'mind_moved') return this.moved()
@@ -490,7 +547,7 @@ export class MindTurn<TSnapshot = unknown> {
   }
 
   /** every run ends once: onRunEnd, then onDone or onError */
-  private end(run: Run, outcome: AgentRunEnd['outcome'], report: () => void): void {
+  private end(run: Run<TSnapshot>, outcome: AgentRunEnd['outcome'], report: () => void): void {
     if (this.run !== run) return
     this.run = null
     try {
@@ -502,11 +559,23 @@ export class MindTurn<TSnapshot = unknown> {
       // an editor's history hook must never swallow the run's end
       console.warn('[mind-turn] onRunEnd listener threw', err)
     }
+    if (run.told) {
+      this.tell(() => run.editor.runEnded?.({ mutated: run.mutated || run.toolCutOff }))
+    }
     this.tellLeft(run)
     report()
   }
 
-  private tellLeft(run: Run): void {
+  /** an editor's own bookkeeping must never stop a run, or swallow its end */
+  private tell(hook: () => void): void {
+    try {
+      hook()
+    } catch (err) {
+      console.warn('[mind-turn] an editor hook threw', err)
+    }
+  }
+
+  private tellLeft(run: Run<TSnapshot>): void {
     if (run.left.size === 0) return
     const changes = [...run.left.values()].flat()
     run.left.clear()
@@ -555,11 +624,12 @@ export class MindTurn<TSnapshot = unknown> {
   }
 }
 
-function tokenUsage(usage: MindUsage): AgentTokenUsage {
+/** undefined when the server counted nothing */
+function tokenUsage(usage: MindUsage): AgentTokenUsage | undefined {
   const out: AgentTokenUsage = {}
   if (usage.input_tokens !== undefined) out.inputTokens = usage.input_tokens
   if (usage.output_tokens !== undefined) out.outputTokens = usage.output_tokens
   if (usage.cache_read_tokens !== undefined) out.cacheReadTokens = usage.cache_read_tokens
   if (usage.cache_write_tokens !== undefined) out.cacheWriteTokens = usage.cache_write_tokens
-  return out
+  return Object.keys(out).length > 0 ? out : undefined
 }

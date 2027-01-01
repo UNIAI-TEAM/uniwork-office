@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { useI18n } from './locale'
+import { resetZipDownloadStore } from './uniwork-zip-download/zip-download-store'
 import { currentWorkbenchBucket } from './workbench-bucket'
 import {
   hydrateWorkbenchStore,
@@ -53,7 +54,11 @@ export function WorkbenchAccountGate({ children }: { children: ReactNode }) {
       attempt(0)
     }
     load()
-    const off = window.aiOffice?.wb?.onBucketChanged?.(() => load())
+    const off = window.aiOffice?.wb?.onBucketChanged?.(() => {
+      // UNI-3045: the download lines name files, and Home is taken down before it could drop them
+      resetZipDownloadStore()
+      load()
+    })
     return () => {
       alive = false
       clearTimeout(timer)

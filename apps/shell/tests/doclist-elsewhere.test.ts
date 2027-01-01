@@ -18,6 +18,7 @@ import type {
 } from '../src/shared/home-api'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { DocumentsHome } from '../src/renderer/src/uniwork-home/DocumentsHome'
+import { sourceLocationOf } from '../src/renderer/src/uniwork-home/source-open-model'
 import {
   fetchDocumentsHomePage,
   getDocumentsHomeNavEntry,
@@ -696,6 +697,19 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     expect(api.uniworkListSources.mock.calls.some((c) => 'cursor' in (c[0] as object))).toBe(false)
   })
   // the table has no size column there: the name says it (web documents-library-row)
+  // the web's line under the name: a channel or a person's messages first, else the other unit
+  it('names the other unit of a file of a task given between two units', () => {
+    const unit = { id: 'unit-1', name: 'Ban Điều hành' }
+    const task = { kind: 'task', id: 't-1', title: 'Rà soát hồ sơ' }
+    expect(sourceLocationOf(source({ id: 'a', source: 'task', parent: task, unit }))).toBe(
+      'Ban Điều hành',
+    )
+    expect(sourceLocationOf(source({ id: 'b', source: 'task', parent: task }))).toBeNull()
+    expect(sourceLocationOf(source({ id: 'c', unit }))).toBe('#Phòng dự án')
+    const dm = { kind: 'chat_dm', id: 'dm-1', title: '' }
+    expect(sourceLocationOf(source({ id: 'd', parent: dm, unit }))).toBeNull()
+  })
+
   it('says the size with the name, for the pointer and for a screen reader', async () => {
     await mount()
     const button = host.querySelector<HTMLButtonElement>('[data-source-id="s-old"] .dh-doc-open')!
