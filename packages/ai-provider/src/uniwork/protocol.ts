@@ -24,6 +24,7 @@ import {
   UNIWORK_CONVERSATION_HEADER,
   UNIWORK_RUN_HEADER,
   type UniworkChatTransport,
+  type UniworkFormat,
   type UniworkScope,
   type UniworkTerminal,
   type UniworkToolPolicy,
@@ -149,6 +150,20 @@ function readExtension(raw: unknown, cb: StreamCallbacks): void {
   }
 }
 
+/**
+ * The names the organization route takes for a local file: the editor, not the format (the server's
+ * uniworkPackModules). The document routes derive their own and ignore the field. The conversation
+ * stays keyed by the format here, so an open one is not lost.
+ */
+const ROUTE_MODULES: Record<UniworkFormat, string> = {
+  docx: 'docs',
+  xlsx: 'sheets',
+  pptx: 'slides',
+  pdf: 'pdf',
+  markdown: 'markdown',
+  html: 'html',
+}
+
 function requestBody(slice: UniworkTurnSlice, tools: AgentToolDef[], scope: UniworkScope): string {
   return JSON.stringify({
     messages: slice.messages,
@@ -163,7 +178,7 @@ function requestBody(slice: UniworkTurnSlice, tools: AgentToolDef[], scope: Uniw
     // always a stream; a JSON answer is still read
     stream: true,
     // the organization route keys the conversation by module, so every turn carries it
-    module: scope.format,
+    module: ROUTE_MODULES[scope.format],
   })
 }
 
