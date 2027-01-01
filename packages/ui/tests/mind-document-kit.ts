@@ -56,6 +56,7 @@ export function fakeHost(view: Partial<MindDocumentView> = {}, follows: Follow[]
     take: vi.fn(async (_placeKey: string, _conversationId: string) => ({ epoch: 3 })),
     release: vi.fn(async (_placeKey: string, _epoch: number) => {}),
     recent: vi.fn(async () => [{ id: 'c2', title: 'Việc tuần này' }]),
+    saveMode: vi.fn(async (_mode: string) => {}),
     feedback: {
       set: vi.fn(async () => ({ ok: true as const })),
       clear: vi.fn(async () => ({ ok: true as const })),

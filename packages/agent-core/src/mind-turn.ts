@@ -10,7 +10,7 @@ import {
   type AgentRunEnd,
   type AgentRunResult,
 } from './loop'
-import { MindRouteError, type MindEditorPort, type MindRoutes } from './mind-port'
+import { MindRouteError, type MindEditorPort, type MindReview, type MindRoutes } from './mind-port'
 import { RETRY_DELAYS_MS, delay, followSegment, type SegmentEnd } from './mind-segment'
 import {
   MIND_CONTEXT_MAX_BYTES,
@@ -22,7 +22,7 @@ import {
   type MindTurnStarted,
   type MindUsage,
 } from './mind-types'
-import { runCalls } from './mind-tools'
+import { PRESENT_PLAN, runCalls } from './mind-tools'
 import type { AgentTokenUsage } from './types'
 
 export interface MindTurnEvents<TSnapshot = unknown> extends AgentLoopEvents<TSnapshot> {
@@ -32,6 +32,8 @@ export interface MindTurnEvents<TSnapshot = unknown> extends AgentLoopEvents<TSn
   onMessage?(message: MindMessage): void
   /** the chat is in another panel now: this one says so and runs nothing more */
   onMoved?(): void
+  /** draw the card and resolve with the person's press; the turn waits for it */
+  onReview?(review: MindReview): Promise<boolean>
 }
 
 export interface MindTurnOptions<TSnapshot = unknown> {
@@ -65,6 +67,8 @@ interface Run {
   mutated: boolean
   /** a tool is executing, or was when the run ended: what it changed is unknown */
   toolCutOff: boolean
+  /** the file changed under the last card, which the next one says */
+  fileChanged: boolean
   /** a stop pressed before the server named the turn waits here for its answer */
   stopHeard?: (heard: boolean) => void
 }
@@ -188,6 +192,7 @@ export class MindTurn<TSnapshot = unknown> {
       parked: false,
       mutated: false,
       toolCutOff: false,
+      fileChanged: false,
     }
     this.run = run
     try {
@@ -278,7 +283,8 @@ export class MindTurn<TSnapshot = unknown> {
       }
       if (!results) {
         this.steps.set(key, null)
-        const ran = await runCalls({ editor, events, signal, effects: run }, end.calls)
+        const review = events?.onReview?.bind(events)
+        const ran = await runCalls({ editor, events, signal, effects: run, review }, end.calls)
         if (!ran) return
         results = ran
         this.steps.set(key, results)
@@ -303,6 +309,12 @@ export class MindTurn<TSnapshot = unknown> {
     const asked = sanitizeAgentPayload(question)
     if ([...asked].length > MIND_QUESTION_MAX_RUNES) throw new MindRouteError('question_too_long')
     const chosen = this.options.model?.()
+    const tools: MindTurnStartRequest['tools'] = skill.tools.map((tool) => ({
+      type: 'function',
+      function: { name: tool.name, description: tool.description, parameters: tool.inputSchema },
+    }))
+    // the plan card needs what the preview cards need: an editor that shows what it would change
+    if (this.options.editor.preview && this.options.events?.onReview) tools.push(PRESENT_PLAN)
     return {
       request_key: options.requestKey ?? this.newKey(),
       question: asked,
@@ -311,14 +323,7 @@ export class MindTurn<TSnapshot = unknown> {
         sanitizeAgentPayload(skill.buildContext?.() ?? ''),
         MIND_CONTEXT_MAX_BYTES,
       ),
-      tools: skill.tools.map((tool) => ({
-        type: 'function',
-        function: {
-          name: tool.name,
-          description: tool.description,
-          parameters: tool.inputSchema,
-        },
-      })),
+      tools,
       place_key: this.placeKey,
       place_epoch: this.epoch,
       model: chosen?.model ?? '',

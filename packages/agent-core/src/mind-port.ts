@@ -1,6 +1,26 @@
 /** What the document Mind needs from its host: the routes, and the editor. */
 import type { AgentSkill } from './skill'
 import type { MindFrame, MindToolResult, MindTurnStartRequest, MindTurnStarted } from './mind-types'
+import type { AgentToolCall } from './types'
+
+/** one line of a preview card: where an edit lands, what is there, and what would be */
+export interface MindChange {
+  where: string
+  before?: string
+  after?: string
+}
+
+/** one line of a plan: where, and what would be done there */
+export interface MindPlanStep {
+  where: string
+  what: string
+}
+
+/** what waits for the person's press before anything is changed */
+export type MindReview =
+  /** `fileChanged`: asked again because the file changed while the last card waited */
+  | { kind: 'changes'; changes: MindChange[]; fileChanged: boolean }
+  | { kind: 'plan'; steps: MindPlanStep[] }
 
 /**
  * A refusal the server answered with its code (mind_busy, mind_moved, …). The
@@ -40,6 +60,11 @@ export interface MindEditorPort<TSnapshot = unknown> {
   captureSnapshot?(): TSnapshot
   /** takes back what a turn changed, from the point captured before it */
   undo?(snapshot: TSnapshot): void | Promise<void>
+  /**
+   * What `call` would change, built from it and what is there now, touching nothing. With it the
+   * panel offers the working mode; the same call previews the same while the file does not change.
+   */
+  preview?(call: AgentToolCall): MindChange[] | Promise<MindChange[]>
 }
 
 /** `legacy`: the editor's own AI loop; `update-server`: this server cannot run the document Mind. */

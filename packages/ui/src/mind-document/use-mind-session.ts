@@ -5,14 +5,19 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MindRouteError, type MindEditorPort } from '@genoffice/agent-core'
-import type { AskUniMessage, AskUniMessagesResult } from '@genoffice/ai-provider/askuni'
+import type {
+  AskUniActionsState,
+  AskUniMessage,
+  AskUniMessagesResult,
+  AskUniWriteMode,
+} from '@genoffice/ai-provider/askuni'
 import type { Lang } from '@genoffice/i18n'
 import type { AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
 import type { ChatRunQueue } from '../chat-run-queue'
 import { mindText } from '../strings-mind-document'
 import { useMindQueue, type MindQueued } from './queue'
 import type { MindConversation, MindDocumentHost, MindDocumentView } from './types'
-import { useMindStream, type MindWork } from './use-mind-stream'
+import { useMindStream, type MindCardWaiting, type MindWork } from './use-mind-stream'
 
 /** `update`: this server cannot run the document Mind */
 export type MindPhase = 'loading' | 'ready' | 'failed' | 'off' | 'gone' | 'update'
@@ -58,6 +63,14 @@ export interface MindSession {
   /** a turn left from before this panel opened is still answering */
   joined: boolean
   work: MindWork
+  /** what waits for the person's press before the file is changed */
+  review: MindCardWaiting | null
+  /** what the mode button shows; null where there is none */
+  actions: AskUniActionsState | null
+  /** the organization lets Mind only read and answer */
+  readOnly: boolean
+  modeFailed: boolean
+  saveMode(mode: AskUniWriteMode): Promise<void>
   noWebSearch: boolean
   hasOlder: boolean
   openedAfter: string | null
@@ -86,6 +99,9 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const [opening, setOpening] = useState<MindPhase>(host ? 'loading' : 'update')
   const [title, setTitle] = useState('')
   const [noWebSearch, setNoWebSearch] = useState(false)
+  const [mode, setMode] = useState<MindDocumentView['mode']>(undefined)
+  const [canEdit, setCanEdit] = useState(true)
+  const [modeFailed, setModeFailed] = useState(false)
   const [older, setOlder] = useState<Older>({ messages: [] })
   /** the last turn there was when the chat came to this document */
   const [openedAfter, setOpenedAfter] = useState<string | null>(null)
@@ -108,6 +124,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const show = useCallback((view: MindDocumentView) => {
     setTitle(view.conversation?.title ?? '')
     setNoWebSearch(view.noWebSearch === true)
+    setMode(view.mode)
+    setCanEdit(view.canEdit !== false)
     setOlder({ cursor: view.older, messages: [] })
     fresh.current = view
   }, [])
@@ -184,6 +202,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       if (view.conversation?.id !== conversationId) return { ok: false, error: 'error' }
       setTitle(view.conversation.title)
       setNoWebSearch(view.noWebSearch === true)
+      // the organization's ceiling may have come down since
+      setMode(view.mode)
       const earlier = olderRef.current.messages
       const latest = new Set(view.messages.map((m) => m.id))
       return [...earlier.filter((m) => !latest.has(m.id)), ...view.messages]
@@ -245,6 +265,18 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     mindRef.current.reload()
   }, [take, fail])
 
+  const saveMode = useCallback(async (next: AskUniWriteMode) => {
+    setModeFailed(false)
+    try {
+      await hostRef.current!.saveMode(next)
+      setMode((m) => m && { ...m, mode: next })
+    } catch {
+      setModeFailed(true)
+    }
+  }, [])
+  // the button comes with the preview step, and only for someone who may change the file
+  const offered = canEdit && editor.preview !== undefined && mode !== undefined
+
   const { queue, queueing } = useMindQueue({
     stream: mind.stream,
     conversationId: mind.conversationId,
@@ -267,6 +299,11 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     moved: mind.moved,
     joined: mind.joined,
     work: mind.work,
+    review: mind.review,
+    actions: offered ? { enabled: true, ceiling: mode.ceiling, mode: mode.mode } : null,
+    readOnly: offered && mode.ceiling === 'off',
+    modeFailed,
+    saveMode,
     noWebSearch,
     hasOlder: older.cursor !== undefined,
     openedAfter,

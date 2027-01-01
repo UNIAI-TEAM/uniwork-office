@@ -1,0 +1,152 @@
+/** @vitest-environment jsdom */
+import type { MindChange, MindEditorPort } from '@genoffice/agent-core'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  answer,
+  clientTools,
+  editor,
+  fakeHost,
+  mountPanel,
+  msg,
+  runFrame,
+  vt,
+  type Mounted,
+} from './mind-document-kit'
+import type { Follow } from '../../agent-core/tests/mind-fake-server'
+
+// The cards that wait for a press and the mode button (plan section 1.11).
+
+const BOUND = {
+  conversation: { id: 'c1', title: 'Tổng hợp quý 4' },
+  messages: [msg('m1', 'user', 'câu đầu'), msg('m2', 'assistant', 'Đã tạo tệp.')],
+  mode: { mode: 'ask' as const, ceiling: 'auto' as const },
+}
+
+const step = (calls: Parameters<typeof clientTools>[2]): Follow => ({
+  frames: [runFrame(1), clientTools(2, 1, calls)],
+})
+const editStep = step([{ id: 'a', name: 'add_column', needs_person: true }])
+
+function previewing(): MindEditorPort<string> & { ran: number } {
+  const port = editor(true)
+  const counted = {
+    ...port,
+    ran: 0,
+    preview: (): MindChange[] => [{ where: 'Trang Doanh số, cột E', before: '', after: 'T12' }],
+  }
+  const run = port.skill.executeTool
+  counted.skill = {
+    ...port.skill,
+    executeTool: (call, signal) => {
+      counted.ran++
+      return run(call, signal)
+    },
+  }
+  return counted
+}
+
+let panel: Mounted
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(async () => {
+  await panel.unmount()
+  vi.useRealTimers()
+})
+
+const card = () => panel.el.querySelector('.mind-doc-review')
+
+describe('mind document review', () => {
+  it('draws where, before and after, and edits only once pressed', async () => {
+    const port = previewing()
+    const { host, server } = fakeHost(BOUND, [editStep])
+    server.segments[1] = [answer('Đã thêm.')]
+    panel = await mountPanel({ host, editor: port })
+    await panel.say('Thêm cột tháng 12')
+
+    expect(card()?.textContent).toContain(vt('reviewTitle'))
+    expect(card()?.textContent).toContain('Trang Doanh số, cột E')
+    expect(card()?.querySelector('ins')?.textContent).toContain('T12')
+    expect(port.ran).toBe(0)
+    await panel.press(vt('apply'))
+    expect(port.ran).toBe(1)
+    expect(card()).toBeNull()
+  })
+
+  it('a typed message waits while a card waits', async () => {
+    const { host, server } = fakeHost(BOUND, [editStep])
+    server.segments[1] = [answer('Đã thêm.')]
+    server.segments[0]!.push(answer('Vâng.'))
+    panel = await mountPanel({ host, editor: previewing() })
+    await panel.say('Thêm cột tháng 12')
+    await panel.say('Rồi vẽ biểu đồ')
+    await panel.settle(30_000)
+
+    expect(server.starts).toHaveLength(1)
+    await panel.press(vt('apply'))
+    await panel.settle(5_000)
+    expect(server.starts.map((s) => s.question)).toEqual(['Thêm cột tháng 12', 'Rồi vẽ biểu đồ'])
+  })
+
+  it('locks the card when the chat moves', async () => {
+    const port = previewing()
+    const { host, server } = fakeHost(BOUND, [editStep])
+    panel = await mountPanel({ host, editor: port })
+    await panel.say('Thêm cột')
+    server.refuse.beat = 'mind_moved'
+    await panel.settle(20_000)
+
+    expect(panel.text()).toContain(vt('moved'))
+    expect(panel.button(vt('apply'))?.disabled).toBe(true)
+    expect(port.ran).toBe(0)
+  })
+
+  it('shows a plan once and follows it on one press', async () => {
+    const plan = { steps: [{ where: 'Cột E', what: 'Thêm tháng 12' }] }
+    const { host, server } = fakeHost(BOUND, [
+      step([{ id: 'p', name: 'present_plan', input: plan }]),
+    ])
+    server.segments[1] = [answer('Xong.')]
+    panel = await mountPanel({ host, editor: previewing() })
+    await panel.say('Thêm cột tháng 12')
+
+    expect(card()?.textContent).toContain(vt('planTitle'))
+    expect(card()?.textContent).toContain('Cột E')
+    expect(card()?.textContent).toContain('Thêm tháng 12')
+    await panel.press(vt('follow'))
+    expect(server.sent[0]!.results[0]!.content).toMatch(/^The person approved this plan/)
+    expect(card()).toBeNull()
+  })
+
+  it('saves the mode the person picks', async () => {
+    const { host } = fakeHost(BOUND)
+    panel = await mountPanel({ host, editor: previewing() })
+    const trigger = panel.el.querySelector<HTMLButtonElement>('.askuni-mode-trigger')!
+    expect(trigger.textContent).toContain('Hỏi trước khi sửa')
+    await panel.press(trigger.getAttribute('aria-label')!)
+    const auto = [...panel.el.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].at(-1)!
+    auto.click()
+    await panel.settle()
+
+    expect(host.saveMode).toHaveBeenCalledWith('auto')
+    expect(panel.el.querySelector('.askuni-mode-trigger')?.textContent).toContain('Tự động')
+  })
+
+  it.each([
+    ['no mode button without a preview', BOUND, () => editor(true)],
+    ['no mode button on a file one can only view', { ...BOUND, canEdit: false }, previewing],
+    ['no mode button before the server tells the mode', { ...BOUND, mode: undefined }, previewing],
+  ])('%s', async (_, view, port) => {
+    const { host } = fakeHost(view)
+    panel = await mountPanel({ host, editor: port() })
+
+    expect(panel.el.querySelector('.askuni-mode-trigger')).toBeNull()
+  })
+
+  it('says why when the organization lets Mind only read', async () => {
+    const { host } = fakeHost({ ...BOUND, mode: { mode: 'ask', ceiling: 'off' } })
+    panel = await mountPanel({ host, editor: previewing() })
+
+    expect(panel.el.querySelector('.askuni-mode-trigger')).toBeNull()
+    expect(panel.text()).toContain(vt('readOnly'))
+  })
+})

@@ -4,7 +4,12 @@
  * chat that moved, and a turn left running from before the panel opened.
  */
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { MindTurn, type MindEditorPort, type MindRoutes } from '@genoffice/agent-core'
+import {
+  MindTurn,
+  type MindEditorPort,
+  type MindReview,
+  type MindRoutes,
+} from '@genoffice/agent-core'
 import type { AskUniMessage, AskUniV2ErrorCode } from '@genoffice/ai-provider/askuni'
 import type { Lang } from '@genoffice/i18n'
 import type { AskStreamState, AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
@@ -18,6 +23,13 @@ export interface MindWork {
   undo: (() => Promise<void>) | null
   undone: boolean
   undoFailed: boolean
+}
+
+/** a card of the turn; `answer` is null once it can no longer be pressed */
+export interface MindCardWaiting {
+  id: number
+  review: MindReview
+  answer: ((yes: boolean) => void) | null
 }
 
 const IDLE_WORK: MindWork = {
@@ -84,6 +96,8 @@ export interface MindStream<S> {
   code: string | null
   /** the last answer left a card waiting for the person */
   cardWaiting: boolean
+  /** what waits for the person's press before the file is changed */
+  review: MindCardWaiting | null
   moved: boolean
   work: MindWork
   /** a turn left from before is being followed */
@@ -114,7 +128,11 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   const [cardWaiting, setCardWaiting] = useState(false)
   const [code, setCode] = useState<string | null>(null)
   const [work, setWork] = useState<MindWork>(IDLE_WORK)
+  const [review, setReview] = useState<MindCardWaiting | null>(null)
   const live = useRef({
+    /** the card nobody has pressed yet */
+    asking: null as MindReview | null,
+    cards: 0,
     conversationId: null as string | null,
     /** the next question opens a new conversation */
     fresh: false,
@@ -160,6 +178,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
             }))
           },
           onRunEnd(_, { mutated }) {
+            setReview(null)
             const { editor } = latest.current
             const snapshot = live.current.snapshot
             const undo =
@@ -210,7 +229,32 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
               reloadTick: live.current.conversationId ? s.reloadTick + 1 : s.reloadTick,
             }))
           },
-          onMoved: () => setMoved(true),
+          onReview(next) {
+            const id = ++live.current.cards
+            live.current.asking = next
+            return new Promise<boolean>((resolve) => {
+              setReview({
+                id,
+                review: next,
+                answer(yes) {
+                  live.current.asking = null
+                  setReview(null)
+                  resolve(yes)
+                },
+              })
+            })
+          },
+          // the controller went on without a press: it waited too long
+          onTurnEnd() {
+            live.current.asking = null
+            setReview(null)
+          },
+          onMoved() {
+            setMoved(true)
+            // a card the move cut off stays, locked, so what was asked can still be read
+            const asking = live.current.asking
+            if (asking) setReview({ id: ++live.current.cards, review: asking, answer: null })
+          },
         },
       }),
   )
@@ -218,7 +262,9 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   /** forget what the last turn left on screen */
   const clear = useCallback(() => {
     live.current.snapshot = undefined
+    live.current.asking = null
     live.current.code = null
+    setReview(null)
     setCode(null)
     setCardWaiting(false)
     setWork(IDLE_WORK)
@@ -332,6 +378,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     conversationId,
     code,
     cardWaiting,
+    review,
     moved,
     work,
     joined,

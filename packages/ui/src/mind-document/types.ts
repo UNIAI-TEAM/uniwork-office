@@ -1,6 +1,10 @@
 /** What the Mind panel of a document needs from its host: the web frame, or the desktop app. */
 import type { MindRoutes } from '@genoffice/agent-core'
-import type { AskUniCitationKind, AskUniMessage } from '@genoffice/ai-provider/askuni'
+import type {
+  AskUniCitationKind,
+  AskUniMessage,
+  AskUniWriteMode,
+} from '@genoffice/ai-provider/askuni'
 import type { AskUniFeedbackApi } from '../ask-uni/adapter'
 
 export interface MindConversation {
@@ -22,6 +26,10 @@ export interface MindDocumentView {
   liveTurn?: { id: string; segment: number; state: 'running' | 'waiting_client' | 'waiting_person' }
   /** the chat has read UniWork data, so it cannot search the web yet */
   noWebSearch?: boolean
+  /** false for someone who may only view the file; absent is true */
+  canEdit?: boolean
+  /** the person's working mode and the organization's ceiling, once the server tells them */
+  mode?: { mode: AskUniWriteMode; ceiling: AskUniWriteMode | 'off' }
 }
 
 export interface MindOlderPage {
@@ -43,6 +51,8 @@ export interface MindDocumentHost {
   release(placeKey: string, epoch: number): Promise<void>
   /** recent conversations that may be brought here */
   recent(): Promise<MindConversation[]>
+  /** keep the person's working mode, the one Mind has everywhere */
+  saveMode(mode: AskUniWriteMode): Promise<void>
   feedback: AskUniFeedbackApi
   openCitation?(c: { kind: AskUniCitationKind; href: string }): Promise<boolean>
 }

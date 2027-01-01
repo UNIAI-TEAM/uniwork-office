@@ -10,11 +10,14 @@ import { AI_QUEUE_LABELS } from '../strings-ai-queue'
 import { askUniText } from '../strings-ask-uni'
 import { mindText } from '../strings-mind-document'
 import { AskUniAdapterProvider, type AskUniAdapter } from '../ask-uni/adapter'
+import { AskUniModeButton } from '../ask-uni/AskUniModeButton'
 import { ASKUNI_MAX_QUESTION, AskUniComposerBox } from '../ask-uni/AskUniComposerBox'
 import { AskUniThread } from '../ask-uni/AskUniThread'
 import '../ask-uni/ask-uni.css'
 import { MindHeader } from './MindHeader'
 import { MindButton, MindCard, MindState, MindWorkLine, workLineKey } from './MindNotices'
+import { PlanCard } from './plan-card'
+import { ReviewCard } from './review-card'
 import type { MindSession } from './use-mind-session'
 import './mind-document.css'
 
@@ -103,10 +106,30 @@ function Composer({ session }: { session: MindSession }): ReactElement {
         stream.stop()
       }}
       streaming={stream.state.status === 'streaming' || session.joined}
+      extraControl={
+        <AskUniModeButton
+          actions={session.actions}
+          lang={lang}
+          failed={session.modeFailed}
+          onSave={session.saveMode}
+        />
+      }
       label={mindText(lang, 'composerLabel')}
       placeholder={mindText(lang, 'placeholder')}
       slot="mind-doc-composer"
     />
+  )
+}
+
+/** the card waiting for a press, if any */
+function Review({ session }: { session: MindSession }): ReactElement | null {
+  const waiting = session.review
+  if (!waiting) return null
+  const { review, answer, id } = waiting
+  return review.kind === 'plan' ? (
+    <PlanCard key={id} review={review} lang={session.lang} onAnswer={answer} />
+  ) : (
+    <ReviewCard key={id} review={review} lang={session.lang} onAnswer={answer} />
   )
 }
 
@@ -160,14 +183,21 @@ function Chat({
                 }
               : undefined
           }
-          // the queue growing under the thread shortens it, as the work line does
+          // the queue growing under the thread shortens it, as the work line and a card do
           tail={{
-            key: `${workKey}:${waiting}`,
-            node: workKey ? <MindWorkLine session={session} /> : null,
+            key: `${workKey}:${waiting}:${session.review?.id ?? ''}`,
+            node:
+              workKey || session.review ? (
+                <>
+                  <MindWorkLine session={session} />
+                  <Review session={session} />
+                </>
+              ) : null,
           }}
         />
       )}
       {session.noWebSearch ? <p className="mind-doc-note">{mindText(lang, 'noWeb')}</p> : null}
+      {session.readOnly ? <p className="mind-doc-note">{mindText(lang, 'readOnly')}</p> : null}
       {session.leftBehind && waiting > 0 ? (
         <p className="mind-doc-note">{mindText(lang, 'leftBehind')}</p>
       ) : null}
@@ -242,7 +272,11 @@ export function MindPanel(props: MindPanelProps): ReactElement {
           {status}
         </p>
         <p className="askuni-v2-sr" aria-live="polite">
-          {session.moved ? mindText(lang, 'moved') : ''}
+          {session.moved
+            ? mindText(lang, 'moved')
+            : session.review
+              ? mindText(lang, 'waitingYou')
+              : ''}
         </p>
       </section>
     </AskUniAdapterProvider>

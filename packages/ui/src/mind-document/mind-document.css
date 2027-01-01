@@ -237,6 +237,61 @@
   margin-block-end: 8px;
 }
 
+/* the cards that wait for a press, inside the conversation */
+.mind-doc-review {
+  margin: 8px 0 0;
+}
+
+.mind-doc-card-title {
+  font-weight: 600;
+}
+
+.mind-doc-review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-block-size: 220px;
+  overflow-y: auto;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mind-doc-review-list.is-plan {
+  padding-inline-start: 20px;
+  list-style: decimal;
+}
+
+.mind-doc-where {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.mind-doc-review-list del,
+.mind-doc-review-list ins {
+  display: block;
+  margin-block-start: 2px;
+  padding: 2px 8px;
+  border-radius: var(--radius-8, 8px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mind-doc-review-list del {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.mind-doc-review-list ins {
+  background: var(--surface-subtle);
+  text-decoration: none;
+}
+
+.mind-doc-button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 /* no box stands on the queue's foot here, so it closes by itself */
 .mind-doc-foot .ai-queue-strip {
   margin: 0;
