@@ -251,6 +251,12 @@ export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) =>
         if (judge.refuses(result.data)) {
           applyTimer.current = undefined
           setApplying(false)
+          // a frame still waiting would draw over this verdict: draw it now
+          if (rafRef.current !== null) {
+            cancelAnimationFrame(rafRef.current)
+            rafRef.current = null
+            renderPreview(tolerance)
+          }
           setGuard('block')
           return
         }

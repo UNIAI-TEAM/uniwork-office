@@ -223,6 +223,20 @@ describe('Remove Background about to take the whole picture', () => {
     expect(applyButton().disabled).toBe(true)
   })
 
+  it('keeps the refusal of Apply when the frame of the slider runs after it', async () => {
+    applyTimer()
+    await open([], [{ x: 297, y: 297, w: 6, h: 6, grey: 250 }])
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run))
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => void (frames[id - 1] = () => {}))
+    setTolerance(52)
+    act(() => applyButton().click())
+    act(() => void vi.runAllTimers())
+    act(() => frames.forEach((run) => run(0)))
+    expect(sentence()?.getAttribute('role')).toBe('alert')
+    expect(applyButton().disabled).toBe(true)
+  })
+
   it('still refuses a large picture that is all background', async () => {
     await open([], [])
     expect(sentence()?.getAttribute('role')).toBe('alert')

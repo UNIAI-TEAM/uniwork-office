@@ -55,12 +55,6 @@ export function cutoutGuard({ shown, kept, subject }: CutoutCounts): CutoutGuard
   return null
 }
 
-/**
- * A preview that is a scaled-down copy cannot say whether a subject of fewer pixels than this
- * is still there: scaling blends it into the background, and the picture itself may keep it.
- */
-const PREVIEW_SEES = 16
-
 /** The picture itself, for a dialog whose preview is a scaled-down copy of it. */
 export interface CutoutPicture {
   /** the pixels of the picture */
@@ -102,9 +96,9 @@ export function cutoutGuardOf(
 
   const judge = (result: Uint8ClampedArray): CutoutGuard | null => {
     const said = cutoutGuard({ ...counts, kept: shownPixels(result) })
-    if (said !== 'block' || !picture || counts.subject >= PREVIEW_SEES) return said
-    // the preview shows no subject to speak of: a picture without one is refused as it is,
-    // one with a subject too small for the preview may still keep it
+    if (said !== 'block' || !picture) return said
+    // scaling blends thin and small things into the background, so a scaled-down preview
+    // cannot refuse for a picture that has a subject: Apply judges the picture itself
     return subjectOf() > 0 ? 'warn' : 'block'
   }
   judge.refuses = (applied: Uint8ClampedArray): boolean => {

@@ -180,16 +180,23 @@ describe('cutoutGuardOf with a preview smaller than the picture', () => {
     expect(guard.refuses(30)).toBe(true)
   })
 
-  it('takes the word of the preview for a subject it can show, and leaves the picture uncounted', () => {
+  it('only warns from the preview about a picture that has a subject; Apply decides', () => {
     // 240x180 of the picture, 40x30 of the preview: 50 grey levels off, gone at 30
     const guard = scaled(picture(600, 360, 120, [{ x: 180, y: 90, w: 240, h: 180, grey: 170 }]))
-    expect(guard.shows(30)).toBe('block')
     expect(guard.shows(19)).toBeNull()
     expect(guard.counted()).toBe(0)
-    // plenty is left at 19: what is applied passes without the subject being counted either
+    // plenty is left at 19: what is applied passes without the subject being counted
     expect(guard.refuses(19)).toBe(false)
     expect(guard.counted()).toBe(0)
+    expect(guard.shows(30)).toBe('warn')
     expect(guard.refuses(30)).toBe(true)
+  })
+
+  it('does not refuse from the preview a thin line that scaling has washed out', () => {
+    // one pixel wide: a sixth of the grey in the preview, black in the picture
+    const guard = scaled(picture(600, 360, 255, [{ x: 299, y: 30, w: 1, h: 300, grey: 0 }]))
+    expect(guard.shows(60)).toBe('warn')
+    expect(guard.refuses(60)).toBe(false)
   })
 })
 
