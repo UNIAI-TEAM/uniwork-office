@@ -169,6 +169,7 @@ export function devToolsAccelerator(
 export type ShellKeyCommand =
   | { readonly command: 'close-tab' }
   | { readonly command: 'cycle-region'; readonly backwards: boolean }
+  | { readonly command: 'adjacent-tab'; readonly step: 1 | -1 }
   | { readonly command: 'toggle-devtools' }
 
 /** The `before-input-event` input plus its type. */
@@ -215,6 +216,18 @@ export function matchShellKey(input: ShellKeyInput, ctx: ShellKeyContext): Shell
   }
   if (matchShortcut(event, [row('common', 'common-09')], platform, 'desktop')) {
     return { command: 'cycle-region', backwards: event.shiftKey }
+  }
+  for (const [id, step] of [
+    ['shell-22', 1],
+    ['shell-23', -1],
+  ] as const) {
+    const tab = row('shell', id)
+    // Ctrl+Shift+Tab is PowerPoint's pane switch, so Slides keeps it
+    if (matchShortcut(event, [tab], platform, 'desktop')) {
+      return tab[platform].some((chord) => moduleOwnsChord(ctx.activeKind, chord, platform))
+        ? null
+        : { command: 'adjacent-tab', step }
+    }
   }
   if (ctx.devTools) {
     const devTools = row('common', 'common-21')

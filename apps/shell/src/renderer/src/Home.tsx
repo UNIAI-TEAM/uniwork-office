@@ -25,7 +25,13 @@ import type { IntegrationsApi } from '../../shared/integrations-api'
 import type { UniworkWorkApi } from '../../shared/uniwork-work-api'
 import { markText } from '../../shared/text-marks'
 import { openLocalHint, extensionsForFilter } from '../../shared/open-extensions'
-import { UniAiMark, useDismissablePopover, useEscapeToClose, useMediaMatch } from '@genoffice/ui'
+import {
+  UniAiMark,
+  isCommandKey,
+  useDismissablePopover,
+  useEscapeToClose,
+  useMediaMatch,
+} from '@genoffice/ui'
 import { boxOf, clipBoxesOf, followMenuAnchor } from './folder-menu-anchor'
 import { buttonMenuAnchor, placeMenuAt, type MenuAnchor } from './menu-placement'
 import { HomeSidebar } from './HomeSidebar'
@@ -1804,7 +1810,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
+      if (!isCommandKey(event) || event.altKey || event.shiftKey) return
       if (event.key !== 'f' && event.key !== 'p') return
       const input = searchInputRef.current
       if (!input) return
@@ -2086,6 +2092,12 @@ export function Home({ active = true }: { active?: boolean } = {}) {
 
   const toggleStar = (path: string) => {
     void window.aiOffice.toggleStar(path).then(refresh)
+  }
+
+  /** star the documents in a folder, so Ask AI can answer from all of them (#3167) */
+  const starFolderFiles = (path: string) => {
+    setFolderMenu(null)
+    void window.aiOffice.starFolderFiles?.(path).then(refresh)
   }
 
   const removeRecent = (paths: string[]) => {
@@ -2505,6 +2517,11 @@ export function Home({ active = true }: { active?: boolean } = {}) {
               {t('revealInFolder')}
             </button>
           )}
+          {(rootEntry?.readable ?? true) && (
+            <button role="menuitem" onClick={() => starFolderFiles(entry.path)}>
+              {t('starFolderFiles')}
+            </button>
+          )}
           {!rootEntry && editableAt(entry.path) && (
             <>
               <div className="row-menu-divider" />
@@ -2872,6 +2889,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             renameFolder: () => startRenameFolder(folder, 'table'),
             moveFolder: () => startMove([folder.path]),
             revealFolder: () => void window.aiOffice.revealPath(folder.path),
+            starFolderFiles: () => starFolderFiles(folder.path),
             deleteFolder: () => setConfirmDeleteFolder(folder.path),
           },
           t,

@@ -83,6 +83,7 @@ export type {
   AgentLoopEvents,
   AgentLoopOptions,
   AgentRunEnd,
+  AgentRunOptions,
   AgentRunResult,
   CompactionOptions,
   ToolExecutedEvent,

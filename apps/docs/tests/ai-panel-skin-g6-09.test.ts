@@ -1,8 +1,8 @@
 /**
  * The shared AI panel skin (packages/ui/src/ai-panel.css) is imported after styles.css and
  * outranks the per-app panel rules. Two places where it met the G6-09 panel work:
- *  - the skin lets the Track pill label ellipsize so Send never leaves the box; the forced-tracking
- *    wrapper (.ai-track-wrap) sits between the footer and that pill, so it has to shrink too;
+ *  - the Mind box lets the Track pill give way so Send never leaves the box; the forced-tracking
+ *    wrapper (.ai-track-wrap) sits between the row and that pill, so it has to shrink too;
  *  - the skin fades the log's top and bottom edge, so a keyboard-focused step title or work-group
  *    summary (2px brand ring) must be scrolled clear of the fade, not into it.
  * Source assertions on the stylesheets (jsdom does not compute the cascade).
@@ -13,6 +13,10 @@ import { describe, expect, it } from 'vitest'
 
 const appCss = readFileSync(join(__dirname, '../src/renderer/styles.css'), 'utf8')
 const skinCss = readFileSync(join(__dirname, '../../../packages/ui/src/ai-panel.css'), 'utf8')
+const boxCss = readFileSync(
+  join(__dirname, '../../../packages/ui/src/mind-box/mind-box.css'),
+  'utf8',
+)
 
 function rule(css: string, selector: string): string {
   const start = css.indexOf(`\n${selector} {`)
@@ -21,10 +25,11 @@ function rule(css: string, selector: string): string {
 }
 
 describe('shared AI panel skin vs the G6-09 panel rules (docs)', () => {
-  it('the skin still ellipsizes the Track pill label, so its wrapper may not be a fixed width', () => {
-    const btn = rule(skinCss, ':is(.ai-panel, .copilot) .ai-track-btn')
-    expect(btn).toMatch(/flex-shrink:\s*1/)
+  it('the Track pill still ellipsizes, so its wrapper may not be a fixed width', () => {
+    const btn = rule(boxCss, '.mind-box .mind-pill')
+    expect(btn).toMatch(/flex:\s*0 1 auto/)
     expect(btn).toMatch(/min-width:\s*0/)
+    expect(rule(appCss, '.ai-track-btn .ai-track-label')).toMatch(/text-overflow:\s*ellipsis/)
     const wrap = rule(appCss, '.ai-track-wrap')
     expect(wrap).not.toMatch(/flex-shrink:\s*0/)
     expect(wrap).toMatch(/flex-shrink:\s*1/)

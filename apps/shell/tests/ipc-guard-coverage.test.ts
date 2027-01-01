@@ -419,6 +419,8 @@ const REGISTRAR_FILES: Record<string, string> = {
     'registerAskUniStreamIpc (in registerUniworkAskUni, in createUniworkDocs)',
   'apps/shell/src/main/uniwork-askuni/rest-service.ts':
     'registerAskUniRestIpc (in registerUniworkAskUni, in createUniworkDocs)',
+  'apps/shell/src/main/uniwork-askuni/proposal-service.ts':
+    'registerAskUniProposalIpc (in registerUniworkAskUni, in createUniworkDocs)',
   'apps/shell/src/main/uniwork-askuni/doc-service.ts':
     'registerAskUniDocIpc, the editor family (in registerUniworkAskUni, in createUniworkDocs)',
   'apps/shell/src/main/uniwork-docs/doc-history-service.ts':
@@ -1343,12 +1345,14 @@ function expectedPolicy(channel: string): ExpectedPolicy | null {
   // the markdown editor's wiki links open a path through the shell, so the editor side may call it too
   if (channel === 'home:open-path') return 'shell-or-editor'
   // the six editor preloads call the app-wide alias of home:set-ai-panel-prefs, so the editor side too
-  if (channel === 'app:set-ai-panel-prefs' || channel === 'app:set-measurement-unit') return 'shell-or-editor'
+  if (channel === 'app:set-ai-panel-prefs' || channel === 'app:set-measurement-unit')
+    return 'shell-or-editor'
   if (/^home:./.test(channel)) return 'shell'
   // UNI-2096: the remaining shell families. Every caller is in the shell renderer except where noted
   if (channel.startsWith('tabs:') || channel.startsWith('integrations:')) return 'shell'
   // the shell preload and the six editor preloads install the drop bridge
-  if (channel === 'app:open-dropped-files' || channel === 'app:user-file-paths-seen') return 'shell-or-editor'
+  if (channel === 'app:open-dropped-files' || channel === 'app:user-file-paths-seen')
+    return 'shell-or-editor'
   // only the editor preloads call them; the shell never does
   if (
     channel === 'ai:open-model-settings' ||
@@ -1708,7 +1712,7 @@ describe('registrars under the real guard', () => {
         ...Object.values(ASKUNI_DOC_CHANNELS).filter((c) => c !== ASKUNI_DOC_CHANNELS.streamEvent),
       ].sort(),
     )
-    expect(registered).toHaveLength(20)
+    expect(registered).toHaveLength(27)
   })
 })
 

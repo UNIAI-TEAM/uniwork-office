@@ -19,6 +19,7 @@ import { SHAPE_INLINE_WRAP } from './floating-z-order'
 import { selectBoxAt, selectedBoxPlugin } from './selected-box'
 import { StreamingTailGuardExtension } from './streaming-tail-guard'
 import { PermRegionsExtension } from './perm-regions'
+import { AiScopeGuardExtension } from './ai-scope-guard'
 import { AnchorRebaseExtension, ANCHOR_REBASE_META } from './anchor-rebase'
 import { wrapGroupCss, type WrapPicture } from './wrap-group'
 import type { ChainedCommands, RawCommands } from '@tiptap/core'
@@ -8346,6 +8347,7 @@ export const editorExtensions = [
     // No HTML parse rule: a paste cannot grant editing rights.
     renderHTML: () => ['span', { hidden: '', contenteditable: 'false' }],
   }),
+  AiScopeGuardExtension,
   ScriptFonts,
   DocDocument,
   DocText,

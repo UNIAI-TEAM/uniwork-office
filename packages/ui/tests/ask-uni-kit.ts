@@ -4,6 +4,7 @@ import type {
   AskUniFeedbackRequest,
   AskUniMessage,
   AskUniMessagesResult,
+  AskUniStep,
   AskUniOkResult,
   AskUniStreamEvent,
   AskUniStreamStart,
@@ -40,6 +41,22 @@ export function msg(
   extra: Partial<AskUniMessage> = {},
 ): AskUniMessage {
   return { id, role, content, citations: [], createdAt: '2026-10-22T03:00:00Z', ...extra }
+}
+
+/** one tool step as the stream or a stored answer carries it */
+export function step(over: Partial<AskUniStep> = {}): AskUniStep {
+  return {
+    tool: '',
+    label: '',
+    counts: {},
+    note: '',
+    thought: '',
+    kind: '',
+    pages: [],
+    ref: '',
+    range: '',
+    ...over,
+  }
 }
 
 export const ev = {

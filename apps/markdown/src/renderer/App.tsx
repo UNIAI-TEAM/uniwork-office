@@ -13,6 +13,7 @@ import {
   useImageGenerationOffered,
   UniAiMark,
   useAiSidebarEnabled,
+  useAccountCut,
 } from '@genoffice/ui'
 import {
   pollUntilReady,
@@ -1285,8 +1286,11 @@ export default function App() {
       const fwin = frame.contentWindow
       if (!fdoc || !fwin) return
       // the export path passes printToPDF margins instead; the dialog needs @page
+      const sheet = pageSizeInches(mdPageSize)
       const pageStyle = fdoc.createElement('style')
-      pageStyle.textContent = '@page { margin: 0.6in; }'
+      pageStyle.textContent = sheet
+        ? `@page { size: ${sheet.width}in ${sheet.height}in; margin: 0.6in; }`
+        : '@page { margin: 0.6in; }'
       fdoc.head.appendChild(pageStyle)
       await Promise.all([...fdoc.images].map((img) => img.decode().catch(() => {})))
       // resolve on afterprint so the frame survives until the dialog closes (cancel included)
@@ -1300,7 +1304,7 @@ export default function App() {
       frame.remove()
       printingRef.current = false
     }
-  }, [sourceMode])
+  }, [sourceMode, mdPageSize])
 
   useEffect(() => {
     const offExport = window.markdownApi.onExportRequest((format) => void runExport(format))
@@ -1552,6 +1556,12 @@ export default function App() {
     if (editorRef.current) clearQueueAnchors(editorRef.current)
     setEditQueue([])
   }, [])
+  // another account signed in over this tab: the panel starts over, and what this window holds
+  // for the first one goes with it
+  const accountCut = useAccountCut(() => {
+    queueClear()
+    setAiPreset(null)
+  })
   /** a submission hands its items to the run and drops them from the queue */
   const queueConsume = useCallback((qids: string[]): void => {
     if (editorRef.current) removeQueueAnchors(editorRef.current, qids)
@@ -1769,6 +1779,8 @@ export default function App() {
             {/* mounted only after the file is loaded so chat history resolves against the real path */}
             {status === 'ready' && (
               <AiPanel
+                key={accountCut}
+                restoreHistory={accountCut === 0}
                 deps={aiDeps}
                 filePath={filePath}
                 preset={aiPreset}
@@ -1803,6 +1815,8 @@ export default function App() {
         {tagsOpen && !sourceMode && (
           <TagsPane onOpen={(path) => void window.markdownApi.openSourcePath(path)} />
         )}
+        {/* queued selection edits live here: the tab must not sleep over them, panel shown or not */}
+        {editQueue.length > 0 && <span data-ai-held="" hidden />}
         <div className="app-content">
           {showFind && findTarget && (
             <FindPanel
@@ -1976,6 +1990,8 @@ export default function App() {
       {!sourceMode && <TableMenu editor={editor} scrollRef={scrollRef} zoom={zoom} />}
       {editor && !sourceMode && status === 'ready' && aiEnabled && canEdit && !uniwork.readOnly && (
         <AiAskPopover
+          // its words are one account's: another one gets a new box
+          key={accountCut}
           editor={editor}
           imageGenerationOffered={imageGenerationOffered}
           queueFull={editQueue.length >= EDIT_QUEUE_MAX}

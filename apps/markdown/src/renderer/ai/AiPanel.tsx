@@ -4,6 +4,7 @@ import {
   useSkillAttachments,
   SkillAttachmentMenu,
   type PreparedSkillMessage,
+  aiReplyStyleSuffix,
 } from '@genoffice/ui'
 import { uiOp } from '../editor/ops'
 import { mindMapToMermaid } from '@genoffice/agent-core/mind-map'
@@ -67,6 +68,7 @@ import {
   Markdown,
   uniworkErrorForEntry,
   useChatRunQueue,
+  clearSentText,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   type AiScopeQuoteData,
@@ -83,9 +85,6 @@ import {
   useAskUniMode,
 } from '@genoffice/ui'
 import { cap, platform } from '../capabilities'
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
 import { redoDepth, undoDepth } from '@tiptap/pm/history'
 import { clearAiHighlights } from '../editor/aiHighlight'
 import { onRunHistoryChange, runHistoryOf } from '../editor/aiRunHistory'
@@ -274,6 +273,7 @@ export function AiPanel({
   filePath,
   preset,
   onCollapse,
+  restoreHistory = true,
   editQueue = [],
   onQueueEditInstruction,
   onQueueRemove,
@@ -289,6 +289,8 @@ export function AiPanel({
   preset?: AiPreset | null
   onCollapse: () => void
   /** queued selection-scoped edits (owned by App, which also owns the anchors) */
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   editQueue?: EditQueueItem[]
   onQueueEditInstruction?: (qid: string, instruction: string) => void
   onQueueRemove?: (qid: string) => void
@@ -719,7 +721,7 @@ export function AiPanel({
         createSearchSkill(),
       ]),
       captureSnapshot: () => depsRef.current.getSnapshot(),
-      systemSuffix: () => aiLangDirective(langRef.current),
+      systemSuffix: () => aiReplyStyleSuffix(() => aiLangDirective(langRef.current)),
       events: {
         // every edit of a run is ONE undo step of the editor (the group closes at run end)
         ...runHistoryEvents(runGroup),
@@ -899,7 +901,9 @@ export function AiPanel({
         for (const msg of pendingPersistRef.current.splice(0)) {
           persistMessage(msg.role, msg.text, msg.tools, msg.scope)
         }
-        return api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
@@ -930,6 +934,8 @@ export function AiPanel({
       .catch(() => {
         /* history load failures are silent */
       })
+    // once per mount: another account remounts the panel with a new key
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   /** after an untitled document's first save, bind the unsaved-* history to the real path */
@@ -976,6 +982,8 @@ export function AiPanel({
     retryOf?: Pick<ChatEntry, 'scope' | 'fence'>,
     queueFence?: FenceRange[],
     prepared?: PreparedSkillMessage,
+    /** true only for a send from the box: nothing else may clear its text */
+    fromBox = false,
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
@@ -1021,7 +1029,7 @@ export function AiPanel({
       },
       { role: 'assistant', text: '', streaming: true },
     ])
-    setPrompt('')
+    if (fromBox) setPrompt(clearSentText(instruction))
     setBusy(true)
     // persist what the user saw — a restored transcript must not surface the
     // internal batch protocol text behind a queue submission
@@ -1175,8 +1183,9 @@ export function AiPanel({
       .filter((range): range is FenceRange => range !== null)
     // consumed at send: the run rewrites the anchored passages, which would
     // orphan the anchors anyway; a failed run is retried via the retry action
-    onQueueConsume?.(editQueue.map((item) => item.qid))
-    send(instruction, display, undefined, fence)
+    // a refused send leaves the queue as it was
+    if (send(instruction, display, undefined, fence))
+      onQueueConsume?.(editQueue.map((item) => item.qid))
   }
 
   // ribbon presets auto-send; while a run is active they land in the composer instead
@@ -1357,6 +1366,17 @@ export function AiPanel({
     resizer.setPointerCapture(e.pointerId)
   }
 
+  const newChat = () => {
+    stop()
+    abandonWriter()
+    msgQueue.clear()
+    loopRef.current?.reset()
+    setBusy(false)
+    setSaveOffer(null)
+    setChat([])
+    skillAttachments.clear()
+  }
+
   // The too-long skills notice is announced through the panel's one live region (the banner
   // below is visible only, so it is not announced twice); it clears with the notice.
   const liveText = skillAttachments.tooLong
@@ -1390,16 +1410,7 @@ export function AiPanel({
           {chat.length > 0 && !askUni.active && (
             <button
               className="ai-header-btn"
-              onClick={() => {
-                stop()
-                abandonWriter()
-                msgQueue.clear()
-                loopRef.current?.reset()
-                setBusy(false)
-                setSaveOffer(null)
-                setChat([])
-                skillAttachments.clear()
-              }}
+              onClick={newChat}
               data-tip={t('aiNewChat')}
               aria-label={t('aiNewChat')}
             >
@@ -1806,6 +1817,7 @@ export function AiPanel({
             />
           )}
           <AiComposer
+            replyStyleLang={lang}
             queueStrip={
               <AiQueueStrip
                 items={msgQueue.queued}
@@ -1889,16 +1901,17 @@ export function AiPanel({
             sendLabel={t('aiSend')}
             stopLabel={t('aiStop')}
             iconOnly
-            footerStart={
+            plus={
               <>
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
                 <SkillAttachmentMenu state={skillAttachments} lang={lang} />
               </>
             }
-            sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-            sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-            stopIcon={<img src={sendStop} alt="" aria-hidden />}
+            tools={<>{sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}</>}
+            picker={
+              <>
+                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
+              </>
+            }
             textareaRef={inputRef}
             onChange={(next) => {
               skillAttachments.clearNotice()
@@ -1906,7 +1919,7 @@ export function AiPanel({
             }}
             onSend={() =>
               skillAttachments.send(prompt.trim(), (prepared) =>
-                send(prompt, undefined, undefined, undefined, prepared),
+                send(prompt, undefined, undefined, undefined, prepared, true),
               )
             }
             onStop={stop}

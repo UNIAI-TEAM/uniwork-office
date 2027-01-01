@@ -90,6 +90,8 @@ import {
   asAskUniFlags,
   asAskUniLookupResult,
   asAskUniMessagesResult,
+  asAskUniModeResult,
+  asAskUniProposalResult,
   asAskUniOkResult,
   asAskUniOpenResult,
   asAskUniResult,
@@ -728,6 +730,10 @@ const homeApi: HomeApi = {
   async unstarPaths(paths) {
     await ipcRenderer.invoke(HOME_CHANNELS.unstarPaths, paths)
   },
+  async starFolderFiles(dir) {
+    const count: unknown = await ipcRenderer.invoke(HOME_CHANNELS.starFolderFiles, dir)
+    return typeof count === 'number' ? count : 0
+  },
   async revealPath(path) {
     if (typeof path !== 'string' || !path) throw new Error('Invalid path.')
     await ipcRenderer.invoke(HOME_CHANNELS.revealPath, path)
@@ -1028,6 +1034,13 @@ const homeApi: HomeApi = {
     if (typeof on !== 'boolean') throw new Error('Invalid legacy import preference.')
     return (await ipcRenderer.invoke(HOME_CHANNELS.setLegacyImportPrompt, on)) === true
   },
+  async getStayOnHome() {
+    return (await ipcRenderer.invoke(HOME_CHANNELS.getStayOnHome)) === true
+  },
+  async setStayOnHome(on) {
+    if (typeof on !== 'boolean') throw new Error('Invalid stay-on-Home setting.')
+    await ipcRenderer.invoke(HOME_CHANNELS.setStayOnHome, on)
+  },
   async setRestoreLastSession(on) {
     if (typeof on !== 'boolean') throw new Error('Invalid restore session setting.')
     await ipcRenderer.invoke(HOME_CHANNELS.setRestoreLastSession, on)
@@ -1255,6 +1268,7 @@ const homeApi: HomeApi = {
         : {}),
       ...(r.model !== undefined ? { model: r.model } : {}),
       ...(r.effort !== undefined ? { effort: r.effort } : {}),
+      ...(r.mode !== undefined ? { mode: r.mode } : {}),
     }
     return asAskUniStreamStart(await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.stream, forwarded))
   },
@@ -1331,6 +1345,70 @@ const homeApi: HomeApi = {
         kind: req?.kind,
         query: req?.query,
       }),
+    )
+  },
+  // UNI-3062: Mind's proposals and mode; ids and the person's choices only, main checks each
+  async askUniProposalApply(req) {
+    return asAskUniProposalResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.proposalApply, {
+        conversationId: req?.conversationId,
+        messageId: req?.messageId,
+        proposalId: req?.proposalId,
+        seenUpdatedAt: req?.seenUpdatedAt,
+      }),
+    )
+  },
+  async askUniProposalReject(req) {
+    return asAskUniProposalResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.proposalReject, {
+        conversationId: req?.conversationId,
+        messageId: req?.messageId,
+        proposalId: req?.proposalId,
+        seenUpdatedAt: req?.seenUpdatedAt,
+      }),
+    )
+  },
+  async askUniProposalUndo(req) {
+    return asAskUniProposalResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.proposalUndo, {
+        conversationId: req?.conversationId,
+        messageId: req?.messageId,
+        proposalId: req?.proposalId,
+      }),
+    )
+  },
+  async askUniProposalEdit(req) {
+    return asAskUniProposalResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.proposalEdit, {
+        conversationId: req?.conversationId,
+        messageId: req?.messageId,
+        proposalId: req?.proposalId,
+        changes: req?.changes,
+      }),
+    )
+  },
+  async askUniProposalApplyMany(req) {
+    return asAskUniProposalResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.proposalApplyMany, {
+        conversationId: req?.conversationId,
+        messageId: req?.messageId,
+        ids: req?.ids,
+        shown: req?.shown,
+      }),
+    )
+  },
+  async askUniProposalUndoMany(req) {
+    return asAskUniProposalResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.proposalUndoMany, {
+        conversationId: req?.conversationId,
+        messageId: req?.messageId,
+        ids: req?.ids,
+      }),
+    )
+  },
+  async askUniModeSet(req) {
+    return asAskUniModeResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.modeSet, { mode: req?.mode }),
     )
   },
   async uniworkListWorkspaces() {

@@ -27,6 +27,34 @@ async function docx(text: string): Promise<Buffer> {
   return zip.generateAsync({ type: 'nodebuffer' })
 }
 
+/**
+ * Playwright throws an assertion of its own, outside any call, when a crashed page still answers
+ * an old command. That one is ignored here; every other stray error goes where it went before.
+ */
+const STRAY_EVENTS = ['unhandledRejection', 'uncaughtException'] as const
+type Listener = (error: Error, ...rest: unknown[]) => void
+const ownListeners = new Map<string, Listener[]>()
+
+test.beforeAll(() => {
+  for (const event of STRAY_EVENTS) {
+    const own = process.rawListeners(event) as Listener[]
+    ownListeners.set(event, own)
+    process.removeAllListeners(event)
+    process.on(event, (error: unknown, ...rest: unknown[]) => {
+      const { message, stack } = (error ?? {}) as Partial<Error>
+      if (message === 'Assertion error' && stack?.includes('_CRSession._onMessage')) return
+      for (const listener of own) listener(error as Error, ...rest)
+    })
+  }
+})
+
+test.afterAll(() => {
+  for (const event of STRAY_EVENTS) {
+    process.removeAllListeners(event)
+    for (const listener of ownListeners.get(event) ?? []) process.on(event, listener)
+  }
+})
+
 test('a document whose renderer dies is reported and reopened, not left blank', async () => {
   const dir = test.info().outputPath('files')
   await mkdir(dir, { recursive: true })
@@ -92,11 +120,21 @@ test('a document whose renderer dies is reported and reopened, not left blank', 
         { timeout: 30_000 },
       )
       .toBe(1)
-    const pages = launched.app.windows().filter((p) => p.url().includes('://docs/'))
-    const again = pages[pages.length - 1]!
-    await expect(again.locator('.ProseMirror')).toContainText('Renderer gone marker', {
-      timeout: 30_000,
-    })
+    // read in the page itself: Playwright can lose track of the page that replaces a crashed one
+    await expect
+      .poll(
+        () =>
+          launched.app.evaluate(async ({ webContents }, id) => {
+            const fresh = webContents
+              .getAllWebContents()
+              .find((w) => !w.isDestroyed() && w.getURL().includes('://docs/') && w.id !== id)
+            return fresh?.executeJavaScript(
+              "document.querySelector('.ProseMirror')?.textContent ?? ''",
+            )
+          }, firstId),
+        { timeout: 30_000 },
+      )
+      .toContain('Renderer gone marker')
 
     // and the loss is on record
     const records = (await readdir(userDataDir)).filter((f) => f.startsWith('renderer-gone-'))

@@ -4,6 +4,9 @@ export const nl = {
   setTabSleep: 'Inactieve tabbladen laten slapen',
   setTabSleepDesc:
     'Als er veel tabbladen open zijn, geven tabbladen die u een tijd niet hebt bekeken hun geheugen vrij en openen ze het bestand opnieuw als u terugkeert. Tabbladen met niet-opgeslagen wijzigingen of vastgemaakte tabbladen slapen nooit.',
+  setStayOnHome: 'Op Start blijven bij het openen van een document',
+  setStayOnHomeDesc:
+    'Documenten die vanaf Start worden geopend, worden op de achtergrond als tabbladen toegevoegd zonder ernaar over te schakelen; elk laadt zodra je op het tabblad klikt.',
   tabSleeping: 'Slaapt',
   setGeneralSub: 'Taal, thema, documenten en opstartvoorkeuren.',
   setAboutSub: 'Versie, updates en app-informatie.',

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent, ReactElement } from 'react'
-import { IconSend, IconStop, Markdown } from '@genoffice/ui'
+import type { ReactElement } from 'react'
+import { AskUniComposerBox, Markdown } from '@genoffice/ui'
 import '@genoffice/ui/markdown.css'
 import './askuni.css'
+import { ShellAskUniScope } from './askuni-v2/shell-adapter'
 import { useI18n, type StringKey } from './locale'
 import type {
   AskUniBridge,
@@ -13,10 +14,6 @@ import type {
   AskUniNotice,
   AskUniResult,
 } from '../../shared/askuni-api'
-
-const MAX_QUESTION = 2000
-/** the counter only shows near the cap, so a short question stays uncluttered */
-const COUNTER_FROM = 1800
 
 type Turn =
   | { id: number; kind: 'user'; text: string }
@@ -141,7 +138,6 @@ export function AskUniPane({ visible = true }: { visible?: boolean }): ReactElem
   const [openFailed, setOpenFailed] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const stopRef = useRef<HTMLButtonElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const conversationRef = useRef<string | undefined>(undefined)
   // bumped by Stop, New chat and a workspace switch: an answer for an older request is dropped
@@ -190,21 +186,6 @@ export function AskUniPane({ visible = true }: { visible?: boolean }): ReactElem
   useEffect(() => {
     if (visible) bottomRef.current?.scrollIntoView?.({ block: 'end' })
   }, [turns, pending, visible])
-
-  // the composer is disabled while an ask is pending: focus moves to Stop, and comes back to the
-  // composer when the ask settles, unless the user has put it somewhere else meanwhile
-  const wasPendingRef = useRef(false)
-  useEffect(() => {
-    if (pending && !wasPendingRef.current) {
-      stopRef.current?.focus()
-    } else if (!pending && wasPendingRef.current) {
-      const active = document.activeElement
-      if (!active || active === document.body || active === stopRef.current) {
-        inputRef.current?.focus()
-      }
-    }
-    wasPendingRef.current = pending
-  }, [pending])
 
   const nextId = () => ++turnIdRef.current
   const ctx = context.status === 'ready' ? context.ctx : null
@@ -284,15 +265,6 @@ export function AskUniPane({ visible = true }: { visible?: boolean }): ReactElem
     requestRef.current += 1
     setPending(false)
     setTurns((prev) => [...prev, { id: nextId(), kind: 'stopped' }])
-  }
-
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // an IME commits its syllable on Enter; that keydown must not send
-    if (e.nativeEvent.isComposing || e.keyCode === 229) return
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      void submit()
-    }
   }
 
   const errorText = (turn: Extract<Turn, { kind: 'error' }>): string => {
@@ -467,54 +439,19 @@ export function AskUniPane({ visible = true }: { visible?: boolean }): ReactElem
           </div>
         </div>
 
-        <footer className="new-chat-composer askuni-composer">
-          <div className="new-chat-composer-box">
-            <textarea
-              ref={inputRef}
-              rows={1}
-              value={input}
-              maxLength={MAX_QUESTION}
-              disabled={pending}
-              aria-label={t('askUniPlaceholder')}
-              placeholder={t('askUniPlaceholder')}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={onKeyDown}
-            />
-            <div className="new-chat-composer-actions">
-              <span className="askuni-counter">
-                {input.length >= COUNTER_FROM
-                  ? t('askUniCounter', { used: String(input.length), max: String(MAX_QUESTION) })
-                  : ''}
-              </span>
-              {pending ? (
-                <button
-                  // distinct keys: the Send button must not reuse the focused Stop node
-                  key="stop"
-                  ref={stopRef}
-                  type="button"
-                  className="new-chat-send is-stop"
-                  onClick={stop}
-                  title={t('askUniStop')}
-                  aria-label={t('askUniStop')}
-                >
-                  <IconStop size={14} />
-                </button>
-              ) : (
-                <button
-                  key="send"
-                  type="button"
-                  className="new-chat-send"
-                  disabled={input.trim() === ''}
-                  onClick={() => void submit()}
-                  title={t('askUniSend')}
-                  aria-label={t('askUniSend')}
-                >
-                  <IconSend size={16} />
-                </button>
-              )}
-            </div>
-          </div>
-        </footer>
+        <ShellAskUniScope>
+          <AskUniComposerBox
+            slot="askuni-composer"
+            value={input}
+            streaming={pending}
+            label={t('askUniPlaceholder')}
+            placeholder={t('askUniPlaceholder')}
+            inputRef={inputRef}
+            onValueChange={setInput}
+            onSend={() => void submit()}
+            onStop={stop}
+          />
+        </ShellAskUniScope>
       </>
     )
   }

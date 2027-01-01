@@ -15,6 +15,7 @@ import type {
   AskUniStreamStart,
 } from '@genoffice/ai-provider/askuni'
 import type { AskUniStringKey } from '../strings-ask-uni'
+import type { AskUniProposalApi } from './proposals/api'
 
 /**
  * What a turn is asked with. Home sends the workspace, focus, mentions and model; an editor sends
@@ -51,6 +52,11 @@ export interface AskUniAdapter {
    * leaves it out, and the answer shows its sources as plain chips with no Open action.
    */
   openCitation?(c: { kind: AskUniCitationKind; href: string }): Promise<boolean>
+  /**
+   * The commands of Mind's proposal card. Left out (an editor), rows are not decided here: the
+   * answer says where to do it.
+   */
+  proposals?: AskUniProposalApi
   t(key: AskUniStringKey, params?: Params): string
   lang: Lang
 }

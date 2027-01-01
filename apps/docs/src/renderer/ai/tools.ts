@@ -1,3 +1,4 @@
+import { writeInAiScope } from '../editor/ai-scope-guard'
 import type { Editor } from '@tiptap/core'
 import type { Mark, Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { ChartDisplay, CommentInfo, NewChart, NoteInfo } from '@genoffice/docx-engine'
@@ -1209,6 +1210,9 @@ async function setPictureWatermark(
 }
 
 /** insert_picture: sized, optionally floating picture after a block */
+const OUT_OF_SCOPE =
+  'the request is limited to the user’s selection and the picture would stand outside it; it was not inserted'
+
 async function insertPicture(
   editor: Editor,
   call: AgentToolCall,
@@ -1265,7 +1269,10 @@ async function insertPicture(
   if (editedExternally(editor)) return fail(summary, STALE_DOC_ERROR)
   const pos = insertPosition(editor, call.input.afterBlockIndex)
   if ('error' in pos) return fail(summary, pos.error)
-  editor.chain().insertContentAt(pos.pos, built.node).run()
+  const out = writeInAiScope(editor, () =>
+    editor.chain().insertContentAt(pos.pos, built.node).run(),
+  )
+  if (out) return fail(summary, OUT_OF_SCOPE)
   markDocSeen(editor)
   return {
     output: `Inserted the ${float ? 'floating ' : ''}picture (${built.widthPx}x${built.heightPx}px) after block ${at.after}.`,
@@ -1310,14 +1317,17 @@ async function insertImageFromUrl(
     // freshness baseline stale, so only our own insertion may mark the doc
     // seen. Checked right before the write — there is no async gap after.
     const userEditedDuringFetch = editedExternally(editor)
-    insertPictureAtSelection(editor, {
-      dataUrl,
-      base64: picture.base64,
-      mime: picture.mime,
-      widthPx: w,
-      heightPx: h,
-      label: labels.blockLabel,
-    })
+    const out = writeInAiScope(editor, () =>
+      insertPictureAtSelection(editor, {
+        dataUrl,
+        base64: picture.base64,
+        mime: picture.mime,
+        widthPx: w,
+        heightPx: h,
+        label: labels.blockLabel,
+      }),
+    )
+    if (out) return fail(labels.failLabel, OUT_OF_SCOPE)
     if (!userEditedDuringFetch) markDocSeen(editor)
     return {
       output: `Inserted the image (${w}×${h}px).`,
@@ -2019,7 +2029,13 @@ function executeSyncTool(
       const where = noteInsertPos(editor.state.doc, Number(call.input.blockIndex), afterText)
       if ('error' in where) return fail(summary, where.error)
       const id = notes.add(kind, text)
+      const before = editor.state.doc
       insertNoteRef(editor, kind, id, where.pos)
+      if (editor.state.doc === before) {
+        // refused (a run held to the selection): a note without its mark must not stay
+        notes.remove(kind, id)
+        return fail(summary, 'the reference mark cannot be placed there; no note was added')
+      }
       return {
         output: `Inserted ${kind} ${id} in block ${call.input.blockIndex}.`,
         mutated: true,

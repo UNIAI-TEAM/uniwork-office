@@ -148,6 +148,7 @@ import {
   rememberAiPanelOpen,
   UniAiMark,
   useAiSidebarEnabled,
+  useAccountCut,
   ImageViewer,
 } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from './insert-presets'
@@ -183,7 +184,11 @@ import { StageRuler } from './components/StageRuler'
 import { useMeasurementUnit } from './measurement-unit'
 import { formatRulerValue, type RulerUnit } from './ruler-ticks'
 import * as fileActions from './file-actions'
-import { restoreHistorySelection } from './history-selection'
+import {
+  captureHistorySelection,
+  restoreHistorySelection,
+  type HistorySelection,
+} from './history-selection'
 import * as clipboardActions from './clipboard-actions'
 import * as insertActions from './insert-actions'
 import * as model3dActions from './model3d/actions'
@@ -1235,23 +1240,24 @@ export function App() {
   }
 
   /** Apply the full slides set after undo/redo, keeping the current slide and, when
-   *  the undone/redone object still exists, its selection (so the contextual ribbon
-   *  tab stays on the object instead of dropping back to Home, genoffice#3520). */
+   *  the undone/redone object still exists, its selection and entered group (so the
+   *  contextual ribbon tab stays on the object instead of dropping back to Home,
+   *  genoffice#3520). */
   const applyHistoryResult = useCallback(
     (
       r: RenderSlide[] | null,
       current: number,
-      partPath?: string,
-      restoreIds?: readonly string[],
+      partPath: string | undefined,
+      keep: HistorySelection,
     ) => {
       if (!r) return
       const nextCurrent = currentAfterHistory(r, current, partPath)
       setSlides(r)
       setCurrent(nextCurrent)
       setSelectedSlides([])
-      setSelectedIds(
-        restoreIds?.length ? restoreHistorySelection(r[nextCurrent], restoreIds, partPath) : [],
-      )
+      const restored = restoreHistorySelection(r[nextCurrent], keep, partPath)
+      setSelectedIds(restored.selectedIds)
+      setEnteredGroupId(restored.enteredGroupId)
       setEditing(null)
       setPasteFloater(null) // The paste the floater refers to may have just been undone
       notesDraftRef.current = null // Undo overrides the unsaved draft, avoiding writing an old draft back
@@ -1264,14 +1270,10 @@ export function App() {
   /** One deck undo or redo step that keeps the selected objects selected */
   const stepDeck = useCallback(
     async (kind: 'undo' | 'redo') => {
-      const { current, slide, selectedIds } = ctxRef.current
-      // Reparse can reassign sourceId, so carry durableId too when matching
-      // the object back after the step.
-      const selectedDurable = (slide?.nodes ?? [])
-        .filter((n) => selectedIds.includes(n.sourceId) && n.durableId)
-        .map((n) => n.durableId!)
+      const { current, slide, selectedIds, enteredGroupId } = ctxRef.current
+      const keep = captureHistorySelection(slide, selectedIds, enteredGroupId)
       const r = await window.slidesApi[kind]()
-      applyHistoryResult(r, current, slide?.partPath, [...selectedIds, ...selectedDurable])
+      applyHistoryResult(r, current, slide?.partPath, keep)
     },
     [applyHistoryResult],
   )
@@ -1568,6 +1570,13 @@ export function App() {
 
   /** Open annotation popover; ids are the canvas selection it was opened on */
   const [askState, setAskState] = useState<{ ids: string[]; itemKey?: string } | null>(null)
+  // another account signed in over this tab: the panel starts over, and what this window holds
+  // for the first one goes with it
+  const accountCut = useAccountCut(() => {
+    setEditQueue([])
+    setAiPreset(null)
+    setAskState(null)
+  })
   askOpenRef.current = askState !== null
   /** When the popover last dismissed itself — see the guard in openAskPopover */
   const askClosedAtRef = useRef(0)
@@ -3919,7 +3928,8 @@ export function App() {
             {aiSettings ? (
               <Suspense fallback={null}>
                 <AiPanel
-                  key={aiPanelKey}
+                  key={`${aiPanelKey}:${accountCut}`}
+                  restoreHistory={accountCut === 0}
                   slides={slides}
                   current={current}
                   selectedIds={selectedIds}
@@ -3970,6 +3980,8 @@ export function App() {
             ) : null}
           </div>
         )}
+        {/* queued selection edits live here: the tab must not sleep over them, panel shown or not */}
+        {editQueue.length > 0 && <span data-ai-held="" hidden />}
         <div className="app-content">
           {cap('fontDownload') && missingFonts.length > 0 && (
             <div className="font-missing-banner">

@@ -4,6 +4,9 @@ export const de = {
   setTabSleep: 'Inaktive Tabs schlafen legen',
   setTabSleepDesc:
     'Sind viele Tabs offen, geben länger nicht angesehene ihren Speicher frei und öffnen ihre Datei bei der Rückkehr neu. Tabs mit ungespeicherten Änderungen oder angeheftete Tabs schlafen nie.',
+  setStayOnHome: 'Beim Öffnen eines Dokuments auf der Startseite bleiben',
+  setStayOnHomeDesc:
+    'Von der Startseite geöffnete Dokumente werden im Hintergrund als Tabs hinzugefügt, ohne zu ihnen zu wechseln; jedes lädt, wenn Sie auf seinen Tab klicken.',
   tabSleeping: 'Schläft',
   setGeneralSub: 'Sprache, Design, Dokumente und Starteinstellungen.',
   setAboutSub: 'Version, Updates und App-Informationen.',

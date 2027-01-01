@@ -4,6 +4,9 @@ export const ms = {
   setTabSleep: 'Tidurkan tab tidak aktif',
   setTabSleepDesc:
     'Apabila banyak tab dibuka, tab yang lama tidak dilihat melepaskan memorinya dan membuka semula failnya apabila anda kembali. Tab dengan perubahan belum disimpan atau yang disemat tidak akan tidur.',
+  setStayOnHome: 'Kekal di Laman Utama semasa membuka dokumen',
+  setStayOnHomeDesc:
+    'Dokumen yang dibuka dari Laman Utama ditambah sebagai tab di latar belakang tanpa beralih kepadanya; setiap satu dimuatkan apabila anda mengklik tabnya.',
   tabSleeping: 'Tidur',
   setGeneralSub: 'Bahasa, tema, dokumen dan keutamaan permulaan.',
   setAboutSub: 'Versi, kemas kini dan maklumat aplikasi.',

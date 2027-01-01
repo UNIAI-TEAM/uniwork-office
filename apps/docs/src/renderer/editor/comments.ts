@@ -137,7 +137,8 @@ export function addCommentToRange(editor: Editor, from: number, to: number, id: 
     tr.addMark(start, end, markType.create({ ids: [...ids].sort().join(' ') }))
   })
   editor.view.dispatch(tr)
-  return true
+  // refused (an AI run held to the selection): no anchor, so no comment
+  return !tr.docChanged || editor.state.doc !== state.doc
 }
 
 /** strip `id` from every comment mark in the document (mark removed when it was the last id) */

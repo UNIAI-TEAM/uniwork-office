@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AskUniCitation,
   AskUniMessage,
+  AskUniProposal,
+  AskUniStep,
   AskUniStreamEvent,
+  AskUniWriteMode,
   AskUniV2ErrorCode,
 } from '@genoffice/ai-provider/askuni'
 import type { AskUniAdapter, AskUniAdapterRequest } from './adapter'
@@ -14,10 +17,16 @@ export interface AskStreamState {
   question: string
   /** the conversation the turn was asked in; null until `run` names a new one */
   conversationId: string | null
+  /** the server took the turn up (`run`): only such a turn may be in the history */
+  started: boolean
   /** text of the current model call; cleared on every step */
   draft: string
-  /** step counts summed by tool kind */
-  counts: Record<string, number>
+  /** one entry per tool step, in arrival order */
+  steps: AskUniStep[]
+  /** thinking summary of the current model call; the next step takes it */
+  thinking: string
+  /** the rows Mind proposes in this turn, as the last `proposal` event told them */
+  proposals: AskUniProposal[]
   citations: AskUniCitation[]
   message: AskUniMessage | null
   errorCode: AskUniV2ErrorCode | null
@@ -37,6 +46,8 @@ export interface UseAskUniStreamOptions {
    * editor) the request carries no workspace id at all: main derives it from the asking tab.
    */
   workspaceId?: string | null
+  /** how Mind's changes are approved, read at each send; left out, the host's default applies */
+  mode?: AskUniWriteMode
   /** `run` named the conversation (a new one has no id before): the owner keeps it */
   onConversation?: (conversationId: string) => void
   /** the turn ended (done, Stop or error): refresh history, quota, ... */
@@ -60,16 +71,21 @@ const IDLE: AskStreamState = {
   question: '',
   conversationId: null,
   draft: '',
-  counts: {},
+  steps: [],
+  thinking: '',
+  proposals: [],
   citations: [],
   message: null,
   errorCode: null,
   retryAfterSeconds: null,
+  started: false,
   reloadTick: 0,
 }
 
 /** the server stores a stopped turn only after it notices the cancel */
 const STOP_RELOAD_MS = 1500
+
+const isApplied = (p: AskUniProposal): boolean => p.status === 'applied'
 
 interface Run {
   /** null until askUniStream answered; events that come first wait in `queue` */
@@ -109,21 +125,52 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
     optionsRef.current.onSettled?.({ status, conversationId: turnConversation.current })
   }, [])
 
+  /** a turn that was cut off may still be being stored: read the conversation once more, later */
+  const reloadLater = useCallback(() => {
+    if (!turnConversation.current) return
+    clearReloadTimer()
+    reloadTimer.current = setTimeout(() => {
+      reloadTimer.current = null
+      setState((s) => ({ ...s, reloadTick: s.reloadTick + 1 }))
+    }, STOP_RELOAD_MS)
+  }, [clearReloadTimer])
+
   const apply = useCallback(
     (run: Run, ev: AskUniStreamEvent) => {
       if (runRef.current !== run) return
       switch (ev.type) {
         case 'run':
           turnConversation.current = ev.conversationId
-          setState((s) => ({ ...s, conversationId: ev.conversationId }))
+          setState((s) => ({ ...s, conversationId: ev.conversationId, started: true }))
           optionsRef.current.onConversation?.(ev.conversationId)
           break
         case 'step':
-          setState((s) => {
-            const counts = { ...s.counts }
-            for (const [k, n] of Object.entries(ev.counts)) counts[k] = (counts[k] ?? 0) + n
-            return { ...s, draft: '', counts }
-          })
+          // the call's thinking leads to this step; its text was the note the step now carries
+          setState((s) => ({
+            ...s,
+            draft: '',
+            thinking: '',
+            steps: [
+              ...s.steps,
+              {
+                tool: ev.tool,
+                label: ev.label ?? '',
+                counts: ev.counts,
+                note: ev.note ?? '',
+                thought: s.thinking,
+                kind: '',
+                pages: ev.pages ?? [],
+                ref: ev.ref ?? '',
+                range: ev.range ?? '',
+              },
+            ],
+          }))
+          break
+        case 'reasoning':
+          setState((s) => ({ ...s, thinking: s.thinking + ev.text }))
+          break
+        case 'proposal':
+          setState((s) => ({ ...s, proposals: ev.proposals }))
           break
         case 'delta':
           setState((s) => ({ ...s, draft: s.draft + ev.text }))
@@ -134,7 +181,19 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
         case 'done': {
           runRef.current = null
           const status = ev.message.notice === 'stopped' ? 'stopped' : 'done'
-          setState((s) => ({ ...s, status, message: ev.message, reloadTick: s.reloadTick + 1 }))
+          setState((s) => ({
+            ...s,
+            status,
+            thinking: '',
+            // the finished message has the rows as they ended; of a stopped turn only what is known
+            // to be applied stays, until the store says more
+            proposals:
+              status === 'stopped'
+                ? (ev.message.proposals ?? s.proposals).filter(isApplied)
+                : (ev.message.proposals ?? s.proposals),
+            message: ev.message,
+            reloadTick: s.reloadTick + 1,
+          }))
           settle(status)
           break
         }
@@ -145,12 +204,16 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
             status: 'error',
             errorCode: ev.code,
             retryAfterSeconds: ev.retryAfterSeconds ?? null,
+            // the server stores the turn, and may apply in Auto, before it announces anything:
+            // a turn that named its conversation is read again even with no row announced
+            reloadTick: turnConversation.current ? s.reloadTick + 1 : s.reloadTick,
           }))
+          reloadLater()
           settle('error')
           break
       }
     },
-    [settle],
+    [settle, reloadLater],
   )
 
   // one subscription for the life of the hook; events of other requests are dropped
@@ -211,8 +274,10 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
       }
       const locale = input.locale ?? (host.lang === 'vi' ? 'vi' : 'en')
       // no workspace id when the host has none: the editor request is the question and its options
-      const req: AskUniAdapterRequest =
-        wsId === undefined ? { ...input, locale } : { ...input, workspaceId: wsId, locale }
+      // the mode in force now, so that "ask again" never sends the one of an earlier press
+      const { mode } = optionsRef.current
+      const sent = { ...input, ...(mode ? { mode } : {}), locale }
+      const req: AskUniAdapterRequest = wsId === undefined ? sent : { ...sent, workspaceId: wsId }
       let start: ReturnType<AskUniAdapter['stream']>
       try {
         start = host.stream(req)
@@ -246,17 +311,19 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
     if (!runRef.current) return
     cancelRun()
     setState((s) =>
-      s.status === 'streaming' ? { ...s, status: 'stopped', reloadTick: s.reloadTick + 1 } : s,
+      s.status === 'streaming'
+        ? {
+            ...s,
+            status: 'stopped',
+            proposals: s.proposals.filter(isApplied),
+            reloadTick: s.reloadTick + 1,
+          }
+        : s,
     )
     settle('stopped')
     // the server stores the question and the partial answer with the stopped notice
-    if (turnConversation.current) {
-      reloadTimer.current = setTimeout(() => {
-        reloadTimer.current = null
-        setState((s) => ({ ...s, reloadTick: s.reloadTick + 1 }))
-      }, STOP_RELOAD_MS)
-    }
-  }, [cancelRun, settle])
+    reloadLater()
+  }, [cancelRun, settle, reloadLater])
 
   /** asks the last question again with the same options */
   const retry = useCallback(() => {

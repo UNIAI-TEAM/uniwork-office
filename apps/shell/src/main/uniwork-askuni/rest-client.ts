@@ -84,11 +84,21 @@ function parseCapabilities(raw: unknown): AskUniCapabilitiesResult {
     ]
   })
   const auto = typeof raw.auto_model === 'string' && MODEL_KEYS.has(raw.auto_model)
+  const actions = raw.actions
   return {
     ok: true,
     enabled: raw.enabled,
     models,
     autoModel: auto ? (raw.auto_model as string) : '',
+    ...(isObj(actions)
+      ? {
+          actions: {
+            enabled: actions.enabled === true,
+            ceiling: typeof actions.ceiling === 'string' ? actions.ceiling.slice(0, 8) : '',
+            mode: typeof actions.mode === 'string' ? actions.mode.slice(0, 8) : '',
+          },
+        }
+      : {}),
   }
 }
 
@@ -104,6 +114,7 @@ function parseConversations(raw: unknown): AskUniConversationsResult {
           title: c.title.slice(0, ASKUNI_MAX_TITLE),
           createdAt: typeof c.created_at === 'string' ? c.created_at : '',
           updatedAt: typeof c.updated_at === 'string' ? c.updated_at : '',
+          ...(c.tainted === true ? { tainted: true } : {}),
         },
       ]
     })

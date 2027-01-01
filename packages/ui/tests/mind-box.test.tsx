@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url'
 import { act, createElement as h } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AiComposer } from '../src/AiComposer'
+import { AskUniAdapterProvider, AskUniComposerBox } from '../src/ask-uni'
+import { fakeAdapter } from './ask-uni-kit'
 import { MindBox, MindSend } from '../src/mind-box/MindBox'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -85,6 +88,63 @@ describe('MindBox', () => {
   })
 })
 
+describe('the two composers draw the shared box', () => {
+  it('an editor panel: "+" left, its tools beside it, the picker right, before Send', () => {
+    act(() =>
+      root.render(
+        h(AiComposer, {
+          value: 'x',
+          busy: false,
+          placeholder: 'p',
+          sendLabel: 'Send',
+          stopLabel: 'Stop',
+          iconOnly: true,
+          plus: slot('plus'),
+          tools: slot('tools'),
+          picker: slot('picker'),
+          onChange: () => {},
+          onSend: () => {},
+          onStop: () => {},
+        }),
+      ),
+    )
+    const box = host.querySelector('.mind-box.ai-input-box')!
+    expect(box.querySelector('textarea.mind-box-field')).not.toBeNull()
+    expect(order(box.querySelector('.mind-box-row.ai-input-footer')!)).toEqual([
+      'plus',
+      'tools',
+      'picker',
+      'Send',
+    ])
+    const send = box.querySelector('.mind-send.ai-send-btn')!
+    expect(send.querySelector('[data-glyph="send"]')).not.toBeNull()
+    expect(send.querySelector('img')).toBeNull()
+  })
+
+  it('Ask: the same box and the same Send', () => {
+    act(() =>
+      root.render(
+        h(AskUniAdapterProvider, {
+          adapter: fakeAdapter().adapter,
+          children: h(AskUniComposerBox, {
+            value: 'x',
+            onValueChange: () => {},
+            onSend: () => {},
+            onStop: () => {},
+            streaming: false,
+            rowStart: slot('plus'),
+            rowEnd: slot('picker'),
+          }),
+        }),
+      ),
+    )
+    const box = host.querySelector('.mind-box.askuni2-composer-box')!
+    expect(box.querySelector('textarea.mind-box-field')).not.toBeNull()
+    expect(order(box.querySelector('.mind-box-row')!)).toEqual(['plus', 'picker', 'Send'])
+    expect(box.querySelector('.mind-send [data-glyph="send"]')).not.toBeNull()
+  })
+})
+
 /** the declarations of the first rule whose selector list is exactly `selector` */
 function rule(selector: string): string {
   const start = css.indexOf(`\n${selector} {`)
@@ -116,5 +176,38 @@ describe("the box's look is the web's", () => {
     const tokens = readFileSync(join(here, '../src/tokens.css'), 'utf8')
     expect(tokens.match(/--mind-action:\s*#/g)).toHaveLength(3)
     expect(tokens.match(/--mind-action-text:\s*#/g)).toHaveLength(3)
+  })
+
+  it('every box over selected text is the shared box', () => {
+    const boxes = [
+      'packages/ui/src/SelectionAskPopover.tsx',
+      'apps/pdf/src/renderer/AiAskPopover.tsx',
+      'apps/html/src/renderer/components/AiAskPopover.tsx',
+      'apps/slides/src/renderer/components/AiAskPopover.tsx',
+      'apps/sheets/src/renderer/ai/AiSelectionAsk.tsx',
+    ]
+    for (const file of boxes) {
+      const src = readFileSync(join(here, '../../..', file), 'utf8')
+      expect(src, file).toMatch(/<MindBox\b/)
+      expect(src, file).toContain('mind-box-field ai-ask-pop-input')
+      expect(src, file).toContain('mind-cta ai-ask-confirm')
+      expect(src, file).not.toMatch(/className="ai-ask-(cancel|confirm)"/)
+    }
+  })
+
+  it('no editor styles a composer or a selection box of its own', () => {
+    const own =
+      /\.ai-input-box|\.ai-input(?![\w-])|\.ai-input-hint|\.ai-input-footer|\.ai-send-btn|\.ai-attach-btn|\.ai-ask-pop-input|\.ai-ask-confirm|\.ai-ask-cancel/
+    for (const app of ['docs', 'sheets', 'slides', 'pdf', 'markdown', 'html']) {
+      const sheet = readFileSync(
+        join(here, `../../../apps/${app}/src/renderer/styles.css`),
+        'utf8',
+      ).replace(/\/\*[\s\S]*?\*\//g, '')
+      const selectors = [...sheet.matchAll(/([^{}]+)\{/g)].map((m) => m[1]!.trim())
+      expect(
+        selectors.filter((s) => own.test(s)),
+        app,
+      ).toEqual([])
+    }
   })
 })

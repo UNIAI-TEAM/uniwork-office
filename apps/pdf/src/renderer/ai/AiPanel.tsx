@@ -6,6 +6,7 @@ import {
   SkillAttachmentDraft,
   SkillAttachmentMenu,
   type PreparedSkillMessage,
+  aiReplyStyleSuffix,
 } from '@genoffice/ui'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import {
@@ -59,8 +60,10 @@ import {
   addTokenUsage,
   uniworkErrorForEntry,
   useChatRunQueue,
+  clearSentText,
   useUniworkDisclosureAck,
   useUniworkSendGate,
+  storedScopeQuote,
   type AiScopeQuoteData,
   type AiTokenUsageView,
 } from '@genoffice/ui'
@@ -75,9 +78,6 @@ import {
   useAskUniMode,
 } from '@genoffice/ui'
 import { Markdown } from '@genoffice/ui'
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
 import { createPdfSkill } from './pdf-skill'
 import { createElectronTransport } from './transport'
 import { useClarify } from './use-clarify'
@@ -85,6 +85,7 @@ import { PDF_NAV_SCHEME, parsePdfNavHref } from './pdf-nav'
 import type { FileOpConfirm, PdfAiDeps, PdfAppDeps } from './tools'
 import { RunUndoAction } from './RunUndoAction'
 import { workedStepsLabel } from './worked-steps-label'
+import { pagesLabel, selectionKey, selectionPages } from './selection-scope'
 
 function readUniworkCloudStatus(): UniworkCloudStatusBridge | undefined {
   return (window as Window & { uniworkCloudStatus?: UniworkCloudStatusBridge }).uniworkCloudStatus
@@ -94,6 +95,10 @@ function readUniworkCloudStatus(): UniworkCloudStatusBridge | undefined {
 const ASIAN_RE =
   /[ᄀ-ᇿ⺀-⿟、-\u303f぀-ヿ㄀-ㄯ㄰-㆏㇀-ㇿ㐀-䶿一-鿿가-힯豈-﫿！-｠￠-￦]|[\uD840-\uD87F][\uDC00-\uDFFF]/g
 const NON_ASIAN_WORD_RE = /[A-Za-z0-9À-ɏ]+(?:['-][A-Za-z0-9À-ɏ]+)*/g
+
+/** the selection holds something to send: words, or a dragged region */
+const holdsScope = (sel: ReturnType<PdfAppDeps['selection']>): boolean =>
+  !!sel && (sel.text.trim().length > 0 || !!sel.region)
 
 function countWords(text: string): number {
   return (text.match(ASIAN_RE) ?? []).length + (text.match(NON_ASIAN_WORD_RE) ?? []).length
@@ -173,7 +178,10 @@ export function AiPanel({
   open = true,
   onExpand,
   readOnly = false,
+  restoreHistory = true,
 }: {
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   api: PdfAppDeps
   /** Absolute path of the open PDF (chat history is keyed to it) */
   filePath?: string
@@ -235,14 +243,20 @@ export function AiPanel({
   const [runBusy, setBusy] = useState(false)
   const busy = runBusy || skillAttachments.preparing
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
-  const msgQueue = useChatRunQueue<void>({
+  const msgQueue = useChatRunQueue<{ scope: AiScopeQuoteData | null }>({
     busy,
-    submit: (text) => {
+    submit: (text, meta) => {
       const loop = loopRef.current
       if (needModelHint !== null || !loop || loop.busy) return false
       // held until the user acknowledges the UniWork disclosure, as Send is
       if (uniworkGate.isBlocked()) return false
-      return send(text, null)
+      if (scopeLost(meta.scope)) {
+        // held, not retried: the next text selected for another reason is not what it was about
+        msgQueue.hold()
+        showScopeGone()
+        return false
+      }
+      return send(text, meta.scope)
     },
   })
   const [phase, setPhase] = useState<Phase>('thinking')
@@ -321,7 +335,7 @@ export function AiPanel({
               })),
             }
           : {}),
-        ...(scope ? { scope } : {}),
+        ...(scope ? { scope: storedScopeQuote(scope) } : {}),
       })
       .catch(() => {
         /* silent */
@@ -349,7 +363,9 @@ export function AiPanel({
       .resolveChat({ filePath: filePath || null, tempChatId })
       .then((ids) => {
         chatIdsRef.current = ids
-        return store.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? store.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
@@ -420,6 +436,16 @@ export function AiPanel({
   const langRef = useRef(lang)
   langRef.current = lang
   const apiRef = useRef(api)
+  /** "Selection only" (#3161): off by default; a send with a selection then carries only that selection */
+  const [selectionOnly, setSelectionOnly] = useState(false)
+  const selectionOnlyRef = useRef(selectionOnly)
+  selectionOnlyRef.current = selectionOnly
+  /** the run about to start is limited to the selection; read by the skill as its context is built */
+  const scopedRunRef = useRef(false)
+  /** a "Selection only" message was not sent: its selection is gone */
+  const [scopeGone, setScopeGone] = useState(false)
+  /** the run about to start carries the region's picture */
+  const pictureSentRef = useRef(false)
   apiRef.current = api
   const onRunDoneRef = useRef(onRunDone)
   onRunDoneRef.current = onRunDone
@@ -508,6 +534,9 @@ export function AiPanel({
       capability: (key) => cap(key),
       ocrText: (idx) => apiRef.current.ocrText(idx),
       selection: () => apiRef.current.selection(),
+      selectionOnly: () => scopedRunRef.current,
+      regionPictureSent: () => pictureSentRef.current,
+      regionImage: () => apiRef.current.regionImage?.() ?? null,
       pendingSummary: () => apiRef.current.pendingSummary(),
       outline: () => apiRef.current.outline(),
       searchIndex: () => apiRef.current.searchIndex(),
@@ -571,7 +600,7 @@ export function AiPanel({
     loopRef.current = new AgentLoop({
       transport: createElectronTransport(() => settingsRef.current!),
       skill: createPdfSkill(deps),
-      systemSuffix: () => aiLangDirective(langRef.current),
+      systemSuffix: () => aiReplyStyleSuffix(() => aiLangDirective(langRef.current)),
       events: {
         // every change of a run is ONE undo step of the document (the app closes the group at run end)
         ...runHistoryEvents({
@@ -732,6 +761,17 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
+  /** "Selection only" was on, and what is selected now is not what the message was about */
+  const scopeLost = (scope: AiScopeQuoteData | null | undefined): boolean => {
+    if (!scope?.only) return false
+    const sel = apiRef.current.selection()
+    return !sel || !holdsScope(sel) || selectionKey(sel) !== scope.keep
+  }
+  const showScopeGone = (): void => {
+    setScopeGone(true)
+    window.setTimeout(() => setScopeGone(false), 5000)
+  }
+
   /**
    * retryScope: null = a retry that had no scope; undefined = capture the live selection.
    * displayText: the bubble's words when they differ from the sent text
@@ -741,6 +781,8 @@ export function AiPanel({
     retryScope?: AiScopeQuoteData | null,
     displayText?: string,
     prepared?: PreparedSkillMessage,
+    /** true only for a send from the box: nothing else may clear its text */
+    fromBox = false,
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
@@ -748,12 +790,18 @@ export function AiPanel({
     if (needModelHint !== null || !instruction || !loop || loop.busy) return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
+    const scope = retryScope !== undefined ? (retryScope ?? undefined) : selectionScopeQuote()
+    // a retried "Selection only" message whose selection is gone must not go out with the whole
+    // document instead
+    if (scopeLost(scope)) {
+      showScopeGone()
+      return false
+    }
     runSkillsRef.current = prepared ?? null
     stickToBottomRef.current = true
     runQuestionRef.current = instruction
     offerEpochRef.current++
     setSaveOffer(null)
-    const scope = retryScope !== undefined ? (retryScope ?? undefined) : selectionScopeQuote()
     persistMessage('user', instruction, undefined, scope)
     segTextRef.current = ''
     runTextsRef.current = []
@@ -771,18 +819,38 @@ export function AiPanel({
       },
       { role: 'assistant', text: '', streaming: true },
     ])
-    setPrompt('')
+    if (fromBox) setPrompt(clearSentText(instruction))
     setBusy(true)
     setPhase('thinking')
     runMutatedRef.current = false
     void (async () => {
       try {
+        // a region still being read: its words or its picture must be there before the run
+        await apiRef.current.selectionReady?.()
         const s = await window.pdfApi?.getAiSettings?.()
         if (s) settingsRef.current = s
-        if (prepared && !prepared.isCurrent()) return
-        await loop.run(prepared?.instruction ?? instruction)
+        // the panel went meanwhile (another account): nothing may start
+        if (!mountedRef.current || (prepared && !prepared.isCurrent())) return
+        // read in the same tick the skill builds its context, from the same selection
+        const sel = apiRef.current.selection()
+        if (scopeLost(scope)) {
+          prepared?.restore()
+          setPrompt((current) => current || instruction)
+          patchLast({ streaming: false, text: t('aiScopeOnlyGone'), isError: true })
+          setBusy(false)
+          return
+        }
+        scopedRunRef.current = scope?.only === true
+        // a region with no text goes as a picture
+        const picture = sel?.region ? (apiRef.current.regionImage?.() ?? null) : null
+        pictureSentRef.current = picture !== null
+        await loop.run(
+          prepared?.instruction ?? instruction,
+          picture !== null ? [{ base64: picture, mime: 'image/png' }] : undefined,
+          scope?.only ? { isolated: true } : undefined,
+        )
       } catch (err) {
-        if (prepared && !prepared.isCurrent()) return
+        if (!mountedRef.current || (prepared && !prepared.isCurrent())) return
         prepared?.restore()
         setPrompt((current) => current || instruction)
         patchLast({
@@ -817,7 +885,8 @@ export function AiPanel({
   const enqueueDraft = () => {
     const text = prompt.trim()
     if (!text) return
-    msgQueue.enqueue(text, undefined)
+    // "Selection only" belongs to the message, whatever the pill says when its turn comes
+    msgQueue.enqueue(text, { scope: selectionOnly ? (selectionScopeQuote() ?? null) : null })
     setPrompt('')
   }
 
@@ -984,18 +1053,28 @@ export function AiPanel({
 
   // scope chip data, read per render (App re-renders on every selection change)
   const scopeSel = open ? api.selection() : null
-  const hasScopeSelection = !!scopeSel && scopeSel.text.trim().length > 0
+  const hasScopeSelection = holdsScope(scopeSel)
+
+  /** the chip's words: a text selection's page and size, or the region's page */
+  const scopeLabel = (sel: NonNullable<ReturnType<PdfAppDeps['selection']>>): string => {
+    const page = pagesLabel(selectionPages(sel))
+    if (sel.region)
+      return t('aiRegionChip', { page }) + (sel.region.picture ? t('aiRegionPicture') : '')
+    return t('aiScopeSelection', { page, words: countWords(sel.text) })
+  }
 
   const selectionScopeQuote = (): AiScopeQuoteData | undefined => {
     const sel = api.selection()
     const text = sel?.text.replace(/\s+/g, ' ').trim() ?? ''
-    if (!sel || !text) return undefined
+    if (!sel || (!text && !sel.region)) return undefined
+    const only = selectionOnlyRef.current
     return {
-      label: t('aiScopeSelection', {
-        page: sel.lastPage > sel.page ? `${sel.page}-${sel.lastPage}` : sel.page,
-        words: countWords(text),
-      }),
-      text: text.length > SCOPE_TEXT_MAX ? `${text.slice(0, SCOPE_TEXT_MAX)}…` : text,
+      label:
+        only && !sel.region ? t('aiScopeOnlyQuote', { words: countWords(text) }) : scopeLabel(sel),
+      ...(only ? { only, keep: selectionKey(sel) } : {}),
+      ...(text
+        ? { text: text.length > SCOPE_TEXT_MAX ? `${text.slice(0, SCOPE_TEXT_MAX)}…` : text }
+        : {}),
     }
   }
 
@@ -1013,9 +1092,42 @@ export function AiPanel({
     },
   }
 
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      clarify.dismiss()
+      loopRef.current?.cancel()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only
+  }, [])
+
+  const newChat = () => {
+    stop()
+    loopRef.current?.reset()
+    clarify.dismiss()
+    clarify.clearReceipts()
+    msgQueue.clear()
+    setBusy(false)
+    offerEpochRef.current++
+    setSaveOffer(null)
+    skillAttachments.clear()
+    setChat([])
+  }
+
   // Collapsed: rail is owned by App; keep this instance mounted for chat state
   // but skip building the heavy panel tree on every App re-render.
-  if (!open) return null
+  // a collapsed panel has no box in the page: it says that it holds something unsent (never what),
+  // so the shell does not put the tab to sleep over it
+  if (!open) {
+    const held =
+      prompt.trim() !== '' ||
+      msgQueue.queued.length > 0 ||
+      skillAttachments.selected.length > 0 ||
+      askUni.holds
+    return held ? <span data-ai-held="" hidden /> : null
+  }
 
   const liveText = panelLiveAnnouncement
   return (
@@ -1046,18 +1158,7 @@ export function AiPanel({
           {chat.length > 0 && !askUni.active && (
             <button
               className="ai-header-btn"
-              onClick={() => {
-                stop()
-                loopRef.current?.reset()
-                clarify.dismiss()
-                clarify.clearReceipts()
-                msgQueue.clear()
-                setBusy(false)
-                offerEpochRef.current++
-                setSaveOffer(null)
-                skillAttachments.clear()
-                setChat([])
-              }}
+              onClick={newChat}
               data-tip={t('aiNewChat')}
               aria-label={t('aiNewChat')}
             >
@@ -1330,6 +1431,7 @@ export function AiPanel({
         <div className="ai-composer" style={clarify.active ? { display: 'none' } : undefined}>
           <SkillAttachmentDraft state={skillAttachments} lang={lang} />
           <AiComposer
+            replyStyleLang={lang}
             textareaRef={inputRef}
             queueStrip={
               <AiQueueStrip
@@ -1367,52 +1469,63 @@ export function AiPanel({
               },
             }}
             header={
-              hasScopeSelection && (
-                <div className="ai-scope-row">
-                  <span className="ai-scope-hint">
+              <>
+                {scopeGone && (
+                  <div className="ai-attach-notice" role="status">
+                    {t('aiScopeOnlyGone')}
+                  </div>
+                )}
+                {hasScopeSelection && (
+                  <div className="ai-scope-row">
+                    <span className="ai-scope-hint">
+                      <button
+                        className="ai-scope-label"
+                        onClick={() => setScopePreviewOpen((v) => !v)}
+                        aria-expanded={scopePreviewOpen}
+                        data-tip={t('aiScopeSelectionTip')}
+                      >
+                        {scopeLabel(scopeSel!)}
+                      </button>
+                      <button
+                        className="ai-scope-clear"
+                        onClick={() => {
+                          setScopePreviewOpen(false)
+                          onClearSelection?.()
+                        }}
+                        data-tip={t('aiScopeClearTitle')}
+                        aria-label={t('aiScopeClearTitle')}
+                      >
+                        <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden>
+                          <path
+                            d="M4 4l8 8M12 4l-8 8"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                      </button>
+                    </span>
                     <button
-                      className="ai-scope-label"
-                      onClick={() => setScopePreviewOpen((v) => !v)}
-                      aria-expanded={scopePreviewOpen}
-                      data-tip={t('aiScopeSelectionTip')}
+                      type="button"
+                      className={`ai-scope-only-btn${selectionOnly ? ' on' : ''}`}
+                      onClick={() => setSelectionOnly((v) => !v)}
+                      aria-pressed={selectionOnly}
+                      data-tip={`${t(selectionOnly ? 'aiScopeOnlyOnTitle' : 'aiScopeOnlyOffTitle')} · ${t('aiScopeOnlyLimit')}`}
                     >
-                      {t('aiScopeSelection', {
-                        page:
-                          scopeSel!.lastPage > scopeSel!.page
-                            ? `${scopeSel!.page}-${scopeSel!.lastPage}`
-                            : scopeSel!.page,
-                        words: countWords(scopeSel!.text),
-                      })}
+                      <span className="ai-scope-only-dot" aria-hidden />
+                      <span>{t('aiScopeOnly')}</span>
                     </button>
-                    <button
-                      className="ai-scope-clear"
-                      onClick={() => {
-                        setScopePreviewOpen(false)
-                        onClearSelection?.()
-                      }}
-                      data-tip={t('aiScopeClearTitle')}
-                      aria-label={t('aiScopeClearTitle')}
-                    >
-                      <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden>
-                        <path
-                          d="M4 4l8 8M12 4l-8 8"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                    </button>
-                  </span>
-                  {scopePreviewOpen && (
-                    <div className="ai-scope-preview">
-                      {scopeSel!.text.length > 400
-                        ? `${scopeSel!.text.slice(0, 400)}…`
-                        : scopeSel!.text}
-                    </div>
-                  )}
-                </div>
-              )
+                    {scopePreviewOpen && scopeSel!.text.trim() && (
+                      <div className="ai-scope-preview">
+                        {scopeSel!.text.length > 400
+                          ? `${scopeSel!.text.slice(0, 400)}…`
+                          : scopeSel!.text}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
             }
             placeholder={t('aiComposerPlaceholder')}
             hintIdle={t('aiHintIdle')}
@@ -1420,20 +1533,21 @@ export function AiPanel({
             sendLabel={t('aiSend')}
             stopLabel={t('aiStop')}
             iconOnly
-            footerStart={
+            plus={
               <>
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
                 <SkillAttachmentMenu state={skillAttachments} lang={lang} />
               </>
             }
-            sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-            sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-            stopIcon={<img src={sendStop} alt="" aria-hidden />}
+            tools={<>{sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}</>}
+            picker={
+              <>
+                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
+              </>
+            }
             onChange={setPrompt}
             onSend={() =>
               skillAttachments.send(prompt.trim(), (prepared) =>
-                send(prompt, undefined, undefined, prepared),
+                send(prompt, undefined, undefined, prepared, true),
               )
             }
             onStop={stop}

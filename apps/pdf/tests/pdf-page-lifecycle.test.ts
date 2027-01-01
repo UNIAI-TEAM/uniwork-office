@@ -64,3 +64,68 @@ it('cancels stale text readers, retains the last raster until replacement, and h
     await act(async () => root.unmount())
   }
 })
+
+it('changes bitmap and text together, and gives up the old text when the new one is slow', async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const onRenderState = vi.fn()
+  const onSelectionLost = vi.fn()
+  const pdf = (streamTextContent: () => ReadableStream) =>
+    ({
+      getPage: async () => ({
+        rotate: 0,
+        getViewport: () => ({
+          width: 100,
+          height: 100,
+          scale: 1,
+          rotation: 0,
+          rawDims: { pageWidth: 100, pageHeight: 100, pageX: 0, pageY: 0 },
+        }),
+        render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }),
+        streamTextContent,
+      }),
+    }) as unknown as PDFDocumentProxy
+  const mount = (doc: PDFDocumentProxy) =>
+    act(async () => {
+      root.render(
+        createElement(PdfPage, {
+          doc,
+          pageNo: 1,
+          scale: 1,
+          rotationDelta: 0,
+          visible: true,
+          onRenderState,
+          onSelectionLost,
+        }),
+      )
+    })
+  const parts = () => [host.querySelector('canvas'), host.querySelector('.textLayer')]
+  vi.useFakeTimers()
+  try {
+    await mount(pdf(() => new ReadableStream({ start: (c) => c.close() })))
+    const [bitmap, text] = parts()
+    // the slow page has the same text so far, and more to come
+    text!.textContent = ''
+    document.body.append('before', host, 'after')
+    window.getSelection()!.selectAllChildren(document.body)
+    const slow = pdf(() => new ReadableStream())
+    await mount(slow)
+    await act(async () => vi.advanceTimersByTimeAsync(400))
+    expect(parts()[0]).toBe(bitmap)
+    expect(parts()[1]).toBe(text)
+    expect(onRenderState).not.toHaveBeenCalledWith(slow, 1, false)
+    await act(async () => vi.advanceTimersByTimeAsync(200))
+    expect(parts()[0]).not.toBe(bitmap)
+    expect(parts()[1]).not.toBe(text)
+    expect(host.querySelectorAll('canvas, .textLayer')).toHaveLength(2)
+    expect(window.getSelection()!.toString()).toBe('')
+    expect(onSelectionLost).toHaveBeenCalledOnce()
+    expect(onRenderState).toHaveBeenCalledWith(slow, 1, false)
+  } finally {
+    vi.useRealTimers()
+    await act(async () => root.unmount())
+    document.body.replaceChildren()
+  }
+})

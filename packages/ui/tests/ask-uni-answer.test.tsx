@@ -10,7 +10,7 @@ import {
   type AskUniTurnMessage,
 } from '../src/ask-uni'
 import { askUniText, askUniStrings } from '../src/strings-ask-uni'
-import { fakeAdapter, type FakeAdapter } from './ask-uni-kit'
+import { fakeAdapter, step, type FakeAdapter } from './ask-uni-kit'
 
 // One question or answer, the [Sn] markers, the source chips, notices and the step summary over an
 // injected adapter (ported from the shell answer tests, which keep running through the shell wrapper).
@@ -405,14 +405,18 @@ describe('AskUniSteps (adapter)', () => {
   let host: HTMLDivElement
   let root: Root
 
-  async function mount(counts: Record<string, number>, lang: 'en' | 'vi' = 'en'): Promise<void> {
+  async function mount(
+    props: Parameters<typeof AskUniSteps>[0],
+    lang: 'en' | 'vi' = 'en',
+  ): Promise<void> {
     const fake = fakeAdapter(lang)
     await act(async () => {
       root.render(
-        h(AskUniAdapterProvider, { adapter: fake.adapter, children: h(AskUniSteps, { counts }) }),
+        h(AskUniAdapterProvider, { adapter: fake.adapter, children: h(AskUniSteps, props) }),
       )
     })
   }
+  const toggle = () => host.querySelector('button') as HTMLButtonElement | null
 
   beforeEach(() => {
     host = document.createElement('div')
@@ -424,33 +428,44 @@ describe('AskUniSteps (adapter)', () => {
     host.remove()
   })
 
-  it('summarizes what UNI looked at, with plural forms and the Vietnamese wording', async () => {
-    await mount({ task: 24, meeting: 3, document: 1 })
-    expect(host.querySelector('button')?.textContent).toContain(
-      'Looked at 24 tasks, 3 meetings, 1 document',
-    )
-    await mount({ task: 24, meeting: 3, chat: 1 }, 'vi')
-    expect(host.querySelector('button')?.textContent).toContain(
-      'Đã xem 24 task, 3 cuộc họp, 1 đoạn chat',
-    )
+  it('folds a finished turn into the web’s line, which opens to the steps in order', async () => {
+    const steps = [
+      step({ tool: 'search', label: 'ngân sách', thought: 'Cần số liệu.' }),
+      step({ tool: 'list_tasks', note: 'Now the tasks.' }),
+    ]
+    await mount({ steps }, 'vi')
+    expect(toggle()?.textContent).toBe('Xong sau 2 bước')
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('false')
+    expect(host.querySelectorAll('li')).toHaveLength(0)
+    await act(async () => toggle()!.click())
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('true')
+    const lines = [...host.querySelectorAll('li')].map((li) => li.textContent)
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toContain('Cần số liệu.')
+    expect(lines[0]).toContain('Đã tìm “ngân sách”')
+    expect(lines[1]).toContain('Đã xem danh sách việc')
+    expect(lines[1]).toContain('Now the tasks.')
   })
 
-  it('ignores kinds that mean nothing to a reader, and renders nothing without any', async () => {
-    await mount({ member: 4, workload: 2, task: 0, document: 2 })
-    expect(host.querySelector('button')?.textContent).not.toContain('member')
-    await mount({ member: 4, task: 0 })
+  it('names what was read by kind', async () => {
+    const read = (label: string) => step({ tool: 'read', ref: 'task', label })
+    await mount({ steps: [read('A'), read('B')] })
+    expect(toggle()?.textContent).toBe('Read 2 tasks')
+  })
+
+  it('says what a running turn does now, and names no unknown tool', async () => {
+    await mount({ steps: [step({ tool: 'search' })], running: true })
+    expect(host.textContent).toContain('Searching…')
+    await mount({ steps: [step({ tool: 'search' })], running: true, writing: true })
+    expect(host.textContent).toContain('Writing the answer…')
+    await mount({ steps: [step({ tool: 'brand_new_tool' })], running: true })
+    expect(host.textContent).toContain('Working…')
+    expect(host.textContent).not.toContain('brand_new_tool')
+  })
+
+  it('renders nothing for a finished turn that took no step', async () => {
+    await mount({ steps: [] })
     expect(host.firstChild).toBeNull()
-  })
-
-  it('collapses to a summary and expands to the per-kind lines', async () => {
-    await mount({ task: 2, meeting: 1 })
-    const toggle = host.querySelector('button') as HTMLButtonElement
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    await act(async () => toggle.click())
-    expect([...host.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
-      '2 tasks',
-      '1 meeting',
-    ])
   })
 })
 

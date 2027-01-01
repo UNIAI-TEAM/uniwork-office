@@ -18,7 +18,10 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const skinCss = readFileSync(join(__dirname, '../../../packages/ui/src/ai-panel.css'), 'utf8')
+const boxCss = readFileSync(
+  join(__dirname, '../../../packages/ui/src/mind-box/mind-box.css'),
+  'utf8',
+)
 const appCss = readFileSync(join(__dirname, '../src/renderer/styles.css'), 'utf8')
 const dicts = strings as unknown as Record<string, Record<string, string>>
 const pill = (c: HTMLElement) => c.querySelector('.ai-track-btn') as HTMLButtonElement
@@ -108,11 +111,11 @@ describe('forced Track pill: visible locked cue and keyboard reach (P-1)', () =>
 })
 
 describe('forced Track pill: styles (P-1 cue, P-2 clamp)', () => {
-  it('has a locked style and gets its keyboard focus ring from the shared skin', () => {
-    expect(rule('.ai-track-btn.locked')).toMatch(/border-style:\s*dashed/)
-    // the ring moved into the shared skin's :is() focus-visible list; no private rule stays behind
+  it('has a locked style and gets its keyboard focus ring from the Mind box', () => {
+    expect(rule('.mind-box .ai-track-btn.locked')).toMatch(/border:\s*1px dashed/)
+    // the ring is the box's, for every pill in it; no private rule stays behind
     expect(appCss).not.toMatch(/\.ai-track-btn\s*:focus-visible/)
-    expect(skinCss).toMatch(/:is\([^)]*\.ai-track-btn[^)]*\):focus-visible/)
+    expect(boxCss).toMatch(/\.mind-pill,[^)]*\):focus-visible/)
     expect(rule('.ai-track-wrap.forced')).toMatch(/cursor:\s*not-allowed/)
   })
 
@@ -121,7 +124,7 @@ describe('forced Track pill: styles (P-1 cue, P-2 clamp)', () => {
     expect(r).toMatch(/position:\s*absolute/)
     expect(r).toMatch(/inset-inline-end:\s*\d+px/)
     expect(r).toMatch(/max-width:\s*min\(280px,\s*calc\(100% - \d+px\)\)/)
-    expect(rule('.ai-input-box')).toMatch(/position:\s*relative/)
+    expect(boxCss).toMatch(/\n\.mind-box \{\n\s*position:\s*relative/)
     expect(r).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i)
   })
 })

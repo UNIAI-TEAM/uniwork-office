@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import { act, createElement as h, useEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { AskUniDocBridge, AskUniDocFlags } from '@genoffice/ai-provider/askuni'
 import {
   AskUniModeBody,
@@ -62,7 +63,9 @@ function Panel(props: PanelProps) {
       })
     } else mode.leave()
   }, [props.preset])
-  if (props.open === false) return h('button', { className: 'ai-rail' }, 'rail')
+  if (props.open === false) {
+    return h('button', { className: 'ai-rail', 'data-holds': String(mode.holds) }, 'rail')
+  }
   return h(
     'aside',
     null,
@@ -146,6 +149,12 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
       ;(window as unknown as Win).uniworkAskUniDoc = fakeBridge(DOC)
       await mount({ lang: 'vi' })
       expect(toggle()?.getAttribute('aria-label')).toBe('Hỏi Mind')
+    })
+
+    it("says its act in words, as the web's button: the mark alone is the panel's title", async () => {
+      ;(window as unknown as Win).uniworkAskUniDoc = fakeBridge(DOC)
+      await mount({ lang: 'vi' })
+      expect(toggle()?.textContent).toBe('Hỏi Mind')
     })
 
     it('stays visible for a local file (the body then says to save first)', async () => {
@@ -288,6 +297,8 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
         box.dispatchEvent(new Event('input', { bubbles: true }))
       })
       await mount({ open: false })
+      // the collapsed panel can say that words are waiting, so the tab is not put to sleep
+      expect(host.querySelector('.ai-rail')?.getAttribute('data-holds')).toBe('true')
       await mount({ open: true })
       expect(host.querySelector('.askuni-doc-empty')).toBeNull()
       expect(host.textContent).toContain('Dana owns it.')
@@ -295,6 +306,92 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
         'and the follow-up',
       )
       expect(toggle()?.getAttribute('aria-pressed')).toBe('true')
+    })
+
+    it('proposed changes are decided on the web: it says so, with no button and no mode', async () => {
+      const { bridge, emit } = streamingBridge()
+      const proposal = {
+        id: 'p1',
+        messageId: 'a1',
+        tool: 'create_task',
+        level: 'l1',
+        status: 'pending',
+        updatedAt: '2026-10-22T00:00:00Z',
+        preview: { target: { kind: 'task', id: '', title: 'Follow up' }, fields: [] },
+      }
+      const answer = { id: 'a1', role: 'assistant', content: 'Here.', citations: [] }
+      bridge.askUniDocMessages = vi.fn(async () => ({
+        ok: true as const,
+        messages: [
+          { id: 'u1', role: 'user', content: 'Make a task', citations: [] },
+          { ...answer, proposals: [proposal] },
+        ],
+      })) as never
+      await mount()
+      await click(toggle())
+      await ask('Make a task')
+      await act(async () => {
+        emit({ type: 'run', requestId: 'r1', conversationId: 'c1', runId: 'x' })
+        emit({ type: 'done', requestId: 'r1', message: { ...answer, proposals: [proposal] } })
+      })
+      await act(async () => {
+        for (let i = 0; i < 5; i++) await Promise.resolve()
+      })
+      const where = host.querySelector('.askuni-p-elsewhere')
+      expect(where?.textContent).toContain('Open UniWork on the web')
+      expect(host.querySelector('[class*="askuni-p-"] button')).toBeNull()
+      expect(host.querySelector('.askuni-mode')).toBeNull()
+      const sent = (bridge.askUniDocStream.mock.calls[0] as unknown[])[0]
+      expect(sent).not.toHaveProperty('mode')
+    })
+
+    it('drops the conversation and the typed words when another account signs in', async () => {
+      const heard = new Set<(status: unknown) => void>()
+      const win = window as unknown as { uniworkCloudStatus?: unknown }
+      win.uniworkCloudStatus = {
+        get: async () => ({ accountId: 'first' }),
+        onChange: (handler: (status: unknown) => void) => {
+          heard.add(handler)
+          return () => heard.delete(handler)
+        },
+      }
+      onTestFinished(() => {
+        delete win.uniworkCloudStatus
+      })
+      const signedInAs = async (accountId: string | null) => {
+        await act(async () => {
+          heard.forEach((handler) => handler({ accountId }))
+          for (let i = 0; i < 5; i++) await Promise.resolve()
+        })
+      }
+      const { emit } = streamingBridge()
+      await mount()
+      await click(toggle())
+      await ask('Who owns billing?')
+      await act(async () => {
+        emit({ type: 'run', requestId: 'r1', conversationId: 'c1', runId: 'x' })
+        emit({
+          type: 'done',
+          requestId: 'r1',
+          message: { id: 'a1', role: 'assistant', content: 'Dana owns it.', citations: [] },
+        })
+      })
+      const box = () => host.querySelector('textarea[aria-label]') as HTMLTextAreaElement
+      await act(async () => {
+        const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+        set?.call(box(), 'and the follow-up')
+        box().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+
+      await signedInAs(null)
+      await signedInAs('first')
+      expect(host.textContent).toContain('Dana owns it.')
+      expect(box().value).toBe('and the follow-up')
+
+      await signedInAs('second')
+      expect(host.textContent).not.toContain('Dana owns it.')
+      expect(host.textContent).not.toContain('Who owns billing?')
+      expect(box().value).toBe('')
     })
 
     it('Stop, reload, collapse, expand shows the turn once', async () => {
@@ -566,5 +663,26 @@ describe('askUniFileName', () => {
     expect(askUniFileName(null)).toBe('')
     expect(askUniFileName(undefined)).toBe('')
     expect(askUniFileName('')).toBe('')
+  })
+})
+
+describe('the switch beside the panel header styles', () => {
+  // ai-panel.css sets every header button to 28px: a rule of the same weight wins or loses by load order
+  it('sets its own width with more weight than the header button rule', () => {
+    const css = (name: string) =>
+      readFileSync(new URL(name, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const classes = (selector: string) =>
+      selector.replace(/:is\(([^,)]+)[^)]*\)/g, '$1').match(/\.[\w-]+|\[[^\]]+\]|:[\w-]+/g)!.length
+    const selectorSetting = (sheet: string, target: string, declaration: string) =>
+      [...sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter(([, sel, body]) => sel!.trim().endsWith(target) && body!.includes(declaration))
+        .map(([, sel]) => sel!.trim())[0]!
+    const panel = selectorSetting(css('../src/ai-panel.css'), '.ai-header-btn', 'width: 28px')
+    const own = selectorSetting(
+      css('../src/ask-uni/ask-uni-panel-mode.css'),
+      '.ai-askuni-toggle',
+      'width: auto',
+    )
+    expect(classes(own)).toBeGreaterThan(classes(panel))
   })
 })

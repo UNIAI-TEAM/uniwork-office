@@ -11,6 +11,7 @@ import {
   startNightImageOverlayRender,
 } from './night-image-overlay'
 import type { NightImageOverlayPlan } from './night-image-overlay'
+import { swapTextLayer } from './text-layer-swap'
 import { MAX_PAGE_RENDER_PIXELS } from './view-config'
 
 function smoothPageImageUpscaling(context: CanvasRenderingContext2D): () => void {
@@ -88,6 +89,9 @@ interface RenderedPageBase {
   hasOverlay: boolean
 }
 
+/** How long a finished page bitmap waits for its text; well under the post-save barrier */
+const TEXT_WAIT_MS = 500
+
 function releaseCanvasPixels(canvas: HTMLCanvasElement): void {
   canvas.width = 0
   canvas.height = 0
@@ -117,6 +121,7 @@ export function PdfPage({
   visible,
   nightMode = false,
   onRenderState,
+  onSelectionLost,
 }: {
   doc: PDFDocumentProxy
   pageNo: number
@@ -127,10 +132,14 @@ export function PdfPage({
   /** When true, embedded raster images stay un-inverted in a sibling overlay canvas */
   nightMode?: boolean
   onRenderState: (doc: PDFDocumentProxy, pageNo: number, pending: boolean) => void
+  /** A redraw changed the text of a page the text selection runs through, and cleared it */
+  onSelectionLost?: () => void
 }) {
   const holderRef = useRef<HTMLDivElement>(null)
   const nightModeRef = useRef(nightMode)
   nightModeRef.current = nightMode
+  const selectionLostRef = useRef(onSelectionLost)
+  selectionLostRef.current = onSelectionLost
   const renderedRef = useRef<RenderedPageBase | null>(null)
 
   useEffect(() => {
@@ -200,6 +209,43 @@ export function PdfPage({
         releaseCanvasPixels(canvas)
         return
       }
+      const textDiv = document.createElement('div')
+      textDiv.className = 'textLayer'
+      const fillText = async () => {
+        textLayer = new TextLayer({
+          textContentSource: page.streamTextContent(),
+          container: textDiv,
+          viewport,
+        })
+        try {
+          await textLayer.render()
+        } finally {
+          textLayer = null
+        }
+      }
+      // A redraw fills its text first, so that bitmap and text change in the same step:
+      // old text over the new bitmap could be edited or marked in the wrong place, and
+      // a page without text would clear the user's selection
+      const previousText = holder.querySelector<HTMLElement>(':scope > .textLayer')
+      const filling = previousText ? fillText() : null
+      let textComplete = false
+      if (filling) {
+        // Slow text does not hold the bitmap back for long: the page then changes with
+        // the text read so far, and the old text, which no longer fits, goes
+        let timer = 0
+        await Promise.race([
+          filling.then(
+            () => (textComplete = true),
+            () => {},
+          ),
+          new Promise((resolve) => (timer = window.setTimeout(resolve, TEXT_WAIT_MS))),
+        ])
+        window.clearTimeout(timer)
+        if (cancelled) {
+          releaseCanvasPixels(canvas)
+          return
+        }
+      }
       const plan = opList ? planNightImageOverlay(opList) : null
       let imageCanvas: HTMLCanvasElement | null = null
       if (nightModeRef.current && plan) {
@@ -240,13 +286,11 @@ export function PdfPage({
         releaseCanvasPixels(imageCanvas)
         imageCanvas = null
       }
-      const textDiv = document.createElement('div')
-      textDiv.className = 'textLayer'
-      if (attachOverlay && imageCanvas) {
-        holder.replaceChildren(canvas, imageCanvas, textDiv)
-      } else {
-        holder.replaceChildren(canvas, textDiv)
-      }
+      for (const el of [...holder.children]) if (el !== previousText) el.remove()
+      if (attachOverlay && imageCanvas) holder.prepend(canvas, imageCanvas)
+      else holder.prepend(canvas)
+      if (!previousText) holder.append(textDiv)
+      else if (!swapTextLayer(previousText, textDiv, textComplete)) selectionLostRef.current?.()
       renderedRef.current = {
         page,
         baseCanvas: canvas,
@@ -258,16 +302,7 @@ export function PdfPage({
       // Notify after the bitmap swap, but before the browser paints. A post-save
       // reload uses this to remove the matching edit previews in the same frame.
       onRenderState(doc, pageNo, false)
-      textLayer = new TextLayer({
-        textContentSource: page.streamTextContent(),
-        container: textDiv,
-        viewport,
-      })
-      try {
-        await textLayer.render()
-      } finally {
-        textLayer = null
-      }
+      await (filling ?? fillText())
     })().catch(() => {
       // A destroyed document can reject getPage as well as the raster/text
       // task. Only a real bitmap swap (or leaving the viewport) settles the barrier.

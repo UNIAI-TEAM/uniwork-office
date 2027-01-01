@@ -1,5 +1,6 @@
 import {
   currentShortcutPlatform,
+  isComposingEvent,
   matchShortcut,
   pdfShortcuts,
   type ShortcutKeyEvent,
@@ -137,4 +138,32 @@ export function navKeyAction(
   }
   if (event.shiftKey) return { type: 'scrollViewport', dir: -1 }
   return navAction(event.key, focusInThumbs)
+}
+
+/**
+ * The on-screen move an arrow asks of a picked text box (Shift: ×10), null for any other key.
+ * An arrow pressed during an IME composition belongs to the composition.
+ */
+export function boxNudge(
+  event: Pick<
+    KeyboardEvent,
+    'key' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey' | 'isComposing' | 'keyCode'
+  >,
+  points: number,
+): [number, number] | null {
+  if (event.ctrlKey || event.metaKey || event.altKey) return null
+  if (isComposingEvent(event as ShortcutKeyEvent)) return null
+  const step = points * (event.shiftKey ? 10 : 1)
+  switch (event.key) {
+    case 'ArrowLeft':
+      return [-step, 0]
+    case 'ArrowRight':
+      return [step, 0]
+    case 'ArrowUp':
+      return [0, -step]
+    case 'ArrowDown':
+      return [0, step]
+    default:
+      return null
+  }
 }

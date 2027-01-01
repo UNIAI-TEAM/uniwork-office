@@ -1,4 +1,5 @@
 import {
+  MindPlusGlyph,
   AiWorkGroup,
   ClarifyCard,
   AiSkillChips,
@@ -7,6 +8,7 @@ import {
   SkillAttachmentDraft,
   SkillAttachmentMenu,
   type PreparedSkillMessage,
+  aiReplyStyleSuffix,
 } from '@genoffice/ui'
 import { insertPictureAtSelection } from '../editor/insert-picture'
 import {
@@ -37,6 +39,8 @@ import {
   isAcked as isUniworkDisclosureAcked,
   type AiTokenUsageView,
   useChatRunQueue,
+  clearSentText,
+  withoutSentFiles,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   useOverlayDock,
@@ -79,7 +83,19 @@ import {
   type AiSidePart,
   type AiSideState,
 } from './run-snapshot'
-import { countWords, findNumId, type NumIds } from './protocol'
+import {
+  countWords,
+  findNumId,
+  getSelectionScope,
+  selectionOnlySpan,
+  type NumIds,
+} from './protocol'
+import {
+  keepAiScope,
+  keptAiScope,
+  selectionInScope,
+  type AiScopeRange,
+} from '../editor/ai-scope-guard'
 import { DOC_NAV_SCHEME, navigateToBlock, parseDocNavHref } from './doc-nav'
 import {
   markDocSeen,
@@ -123,7 +139,13 @@ import { workedStepsLabel } from './worked-steps'
 import { docHasAiMarks } from '../editor/ai-marker'
 import { useI18n, t as tModule, aiLangDirective, getLang, type StringKey } from '../i18n/locale'
 import { AiErrorAction, Markdown, uniworkErrorForEntry, useAiModelNeedHint } from '@genoffice/ui'
-import { AiComposer, AiScopeQuote, AiTypingIndicator, type AiScopeQuoteData } from '@genoffice/ui'
+import {
+  AiComposer,
+  AiScopeQuote,
+  AiTypingIndicator,
+  storedScopeQuote,
+  type AiScopeQuoteData,
+} from '@genoffice/ui'
 import { AiSaveDraftCard } from '@genoffice/ui'
 import {
   AskUniModeBody,
@@ -139,10 +161,6 @@ import {
   type AiRunDoneDetail,
   type AiSaveOfferDetail,
 } from './save-offer'
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
-import attachIcon from '../assets/attach-icon.png'
 import { IconNewChat, IconSidebarCollapse } from '../components/icons'
 import { isWebFrame } from '../capabilities'
 import { docsUniworkBoundForAi } from '../uniwork-doc-state'
@@ -325,6 +343,8 @@ interface AiPanelProps {
   onCollapse?: () => void
   /** Absolute path of the currently open file (used for chat-history persistence) */
   filePath?: string | null
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   /** queued selection-scoped edits (owned by App, which also owns the anchors) */
   editQueue?: DocsEditQueueItem[]
   onQueueEditInstruction?: (qid: string, instruction: string) => void
@@ -380,6 +400,7 @@ export function AiPanel({
   onExpand,
   onCollapse,
   filePath,
+  restoreHistory = true,
   editQueue = [],
   onQueueEditInstruction,
   onQueueRemove,
@@ -437,6 +458,12 @@ export function AiPanel({
       if (needModelHint !== null || !loop || loop.busy || pendingSendRef.current) return false
       // held until the user acknowledges the UniWork disclosure, as Send is
       if (uniworkGate.isBlocked()) return false
+      if (scopeGone(meta.scope)) {
+        // held, not retried: the next text selected for another reason is not what it was about
+        msgQueue.hold()
+        showScopeGone()
+        return false
+      }
       return runWith(text, text, meta.attachments, meta.scope)
     },
   })
@@ -593,6 +620,12 @@ export function AiPanel({
   sideStateRef.current = sideState
   const trackChangesRef = useRef(trackChanges)
   trackChangesRef.current = trackChanges
+  /** "Selection only" (#3161): off by default; a send with a selection then carries only that selection */
+  const [selectionOnly, setSelectionOnly] = useState(false)
+  const selectionOnlyRef = useRef(selectionOnly)
+  selectionOnlyRef.current = selectionOnly
+  /** the run about to start is limited to the selection; read by the docs skill as its context is built */
+  const scopedRunRef = useRef<AiScopeRange | null>(null)
   const commentsAccessRef = useRef(commentsAccess)
   commentsAccessRef.current = commentsAccess
   const hfAccessRef = useRef(hfAccess)
@@ -665,7 +698,9 @@ export function AiPanel({
       .resolveChat({ filePath: filePath ?? null, tempChatId })
       .then((ids) => {
         chatRefIds.current = ids
-        return api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
@@ -764,7 +799,7 @@ export function AiPanel({
               })),
             }
           : {}),
-        ...(scope ? { scope } : {}),
+        ...(scope ? { scope: storedScopeQuote(scope) } : {}),
       })
       .catch(() => {
         /* silent */
@@ -861,6 +896,21 @@ export function AiPanel({
     decidePartial(false)
   }
 
+  const mountedRef = useRef(true)
+  // the panel goes (another account, another document): what it started stops with it
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      abandonWriter()
+      clarifyResolverRef.current?.({ answers: '', cancelled: true })
+      clarifyResolverRef.current = null
+      loopRef.current?.cancel()
+    }
+    // unmount only: everything it stops is held in a ref
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   /** folds a run's document changes into one undo step (the loop's run hooks drive it) */
   const runHistoryRef = useRef<DocsRunHistoryGroup | null>(null)
   if (!runHistoryRef.current)
@@ -881,7 +931,7 @@ export function AiPanel({
     })
     loopRef.current = new AgentLoop<AiRunSnapshot>({
       transport: transportRef.current,
-      systemSuffix: aiLangDirective,
+      systemSuffix: () => aiReplyStyleSuffix(aiLangDirective),
       skill: composeSkills('docs+files', '', [
         createDocsSkill(
           () => editorRef.current,
@@ -912,6 +962,7 @@ export function AiPanel({
                 .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
                 .map((a) => a.path),
           }),
+          () => scopedRunRef.current,
         ),
         createFilesSkill(availableAttachments),
       ]),
@@ -1141,9 +1192,20 @@ export function AiPanel({
     const { from, to, empty } = editor.state.selection
     if (empty) return undefined
     const text = redactDocRange(editor.state.doc, from, to, ' ').replace(/\s+/g, ' ').trim()
-    if (!text) return undefined
+    const only = selectionOnlyRef.current
+    // a selected picture has no words, but "Selection only" still holds the run to it
+    if (!text && !only) return undefined
+    const words = countWords(text)
     return {
-      label: t('aiScopeSelection', { words: countWords(text) }),
+      label: only ? t('aiScopeOnlyQuote', { words }) : t('aiScopeSelection', { words }),
+      ...(only
+        ? {
+            only,
+            keep:
+              keepAiScope(editor, selectionOnlySpan(editor, getSelectionScope(editor))) ??
+              undefined,
+          }
+        : {}),
       text: text.length > SCOPE_TEXT_MAX ? `${text.slice(0, SCOPE_TEXT_MAX)}…` : text,
     }
   }
@@ -1186,10 +1248,13 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
-  const run = () =>
+  const run = () => {
+    // the files of this message are those the box holds now, not when the skills are ready
+    const files = attachmentsRef.current
     skillAttachments.send(input.trim(), (prepared) =>
-      runWith(input.trim(), input.trim(), undefined, undefined, prepared),
+      runWith(input.trim(), input.trim(), undefined, undefined, prepared, files),
     )
+  }
 
   /** Image attachments are read as base64 and go multimodal with this user message (≤5MB per image, max 20) */
   const MAX_IMAGES_PER_MESSAGE = 20
@@ -1215,6 +1280,14 @@ export function AiPanel({
     return images
   }
 
+  /** "Selection only" was on, and what was selected then is no longer in the document */
+  const scopeGone = (scope: AiScopeQuoteData | null | undefined): boolean =>
+    scope?.only === true && !keptAiScope(editorRef.current, scope.keep)
+  const showScopeGone = () => {
+    setAttachNotice(t('aiScopeOnlyGone'))
+    window.setTimeout(() => setAttachNotice(null), 5000)
+  }
+
   const runWith = (
     instruction: string,
     displayInstruction = instruction,
@@ -1222,6 +1295,9 @@ export function AiPanel({
     /** null = a retry that had no scope; undefined = capture the live selection */
     retryScope?: AiScopeQuoteData | null,
     prepared?: PreparedSkillMessage,
+    /** the files the box held at Send, from a send from the box alone: nothing else may clear its
+     * text or take its files */
+    boxFiles?: AttachmentMeta[],
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const loop = loopRef.current
@@ -1230,29 +1306,36 @@ export function AiPanel({
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
     runSkillsRef.current = prepared ?? null
-    setInput('')
-    // The message consumes the composer attachments: they ride along (echoed on the
+    if (boxFiles) setInput(clearSentText(instruction))
+    // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
-    const sentAtts = attachmentsOverride ?? attachmentsRef.current
+    const sentAtts = attachmentsOverride ?? boxFiles ?? []
     if (!attachmentsOverride && sentAtts.length > 0) {
       const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
       sentAttachmentsRef.current = [
         ...sentAttachmentsRef.current,
         ...sentAtts.filter((a) => !seen.has(a.path)),
       ]
-      setAttachments([])
+      setAttachments(withoutSentFiles(sentAtts))
     }
     lastAttachmentsRef.current = sentAtts
     // the queue batch and the continue action carry their own display text: no selection quote
     const scope =
       retryScope !== undefined
         ? (retryScope ?? undefined)
-        : displayInstruction === instruction
+        : displayInstruction === instruction || selectionOnlyRef.current
           ? selectionScopeQuote()
           : undefined
+    // a queued or retried "Selection only" message whose selection is gone must not go out with
+    // the whole document instead
+    if (scopeGone(scope)) {
+      showScopeGone()
+      return false
+    }
     lastScopeRef.current = scope
     // the popover input / composer own the DOM selection now: keep the targeted range visible until the run ends
-    if (scope) setInactiveSelectionShown(editor, true)
+    if (scope && (!scope.only || selectionInScope(editor, scope.keep)))
+      setInactiveSelectionShown(editor, true)
     if (instruction !== DOCS_CONTINUE_INSTRUCTION) instructionRef.current = instruction
     lastInstructionRef.current = instruction
     runToolsRef.current = []
@@ -1294,13 +1377,17 @@ export function AiPanel({
         // a newer send (after New chat) owns the panel now: leave its state alone
         if (pendingSendRef.current !== pending) return
         pendingSendRef.current = null
+        // the panel went meanwhile (another account, another document): nothing may start
+        if (!mountedRef.current) return
         // the wait ended because another document replaced this one, or the
         // user stopped / reset the chat meanwhile: nothing to run
         if (
           pending.aborted ||
           currentDocGeneration() !== generation ||
-          (prepared && !prepared.isCurrent())
+          (prepared && !prepared.isCurrent()) ||
+          scopeGone(scope)
         ) {
+          if (!pending.aborted && scope?.only) showScopeGone()
           setChat((prev) =>
             prev.filter(
               (m, i) => !(i === prev.length - 1 && m.role === 'assistant' && m.streaming),
@@ -1309,7 +1396,16 @@ export function AiPanel({
           setBusy(false)
           return
         }
-        return loop.run(prepared?.instruction ?? instruction, images)
+        // read by the docs skill as the run builds its context, from the same selection
+        scopedRunRef.current = scope?.only ? keptAiScope(editorRef.current, scope.keep) : null
+        return loop.run(
+          prepared?.instruction ?? instruction,
+          images,
+          // Continue sends the turns of the scoped run it goes on from, and none before them
+          scope?.only
+            ? { isolated: true, continued: instruction === DOCS_CONTINUE_INSTRUCTION }
+            : undefined,
+        )
       })
     return true
   }
@@ -1336,7 +1432,9 @@ export function AiPanel({
     const display = buildQueueSummary(t('aiQueueSubmitted', { count: entries.length }), entries)
     // consumed at send: the run rewrites the anchored passages, which would
     // orphan the anchors anyway; a failed run is retried via the retry action
-    if (runWith(instruction, display)) onQueueConsume?.(editQueue.map((item) => item.qid))
+    // its passages are marked in the document: the live selection says nothing about them
+    if (runWith(instruction, display, undefined, null))
+      onQueueConsume?.(editQueue.map((item) => item.qid))
   }
 
   const retry = () =>
@@ -1347,7 +1445,14 @@ export function AiPanel({
       lastScopeRef.current ?? null,
     )
 
-  const continueRun = () => runWith(DOCS_CONTINUE_INSTRUCTION, t('aiContinue'))
+  /** goes on with the last run, held to the selection when that one was */
+  const continueRun = () =>
+    runWith(
+      DOCS_CONTINUE_INSTRUCTION,
+      t('aiContinue'),
+      undefined,
+      lastScopeRef.current?.only ? lastScopeRef.current : null,
+    )
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
   const enqueueDraft = () => {
@@ -2175,6 +2280,7 @@ export function AiPanel({
           />
           <SkillAttachmentDraft state={skillAttachments} lang={lang} />
           <AiComposer
+            replyStyleLang={lang}
             queueStrip={
               <AiQueueStrip
                 items={msgQueue.queued}
@@ -2219,6 +2325,16 @@ export function AiPanel({
                           </svg>
                         </button>
                       </span>
+                      <button
+                        type="button"
+                        className={`mind-pill ai-track-btn ai-scope-only-btn${selectionOnly ? ' on' : ''}`}
+                        onClick={() => setSelectionOnly((v) => !v)}
+                        aria-pressed={selectionOnly}
+                        data-tip={`${t(selectionOnly ? 'aiScopeOnlyOnTitle' : 'aiScopeOnlyOffTitle')} · ${t('aiScopeOnlyLimit')}`}
+                      >
+                        <span className="ai-track-dot" aria-hidden />
+                        <span className="ai-track-label">{t('aiScopeOnly')}</span>
+                      </button>
                       {scopePreviewOpen && <div className="ai-scope-preview">{scope.preview}</div>}
                     </div>
                   )}
@@ -2295,9 +2411,6 @@ export function AiPanel({
             sendLabel={t('aiSend')}
             stopLabel={t('aiStop')}
             iconOnly
-            sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-            sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-            stopIcon={<img src={sendStop} alt="" aria-hidden />}
             textareaRef={inputRef}
             onChange={setInput}
             onSend={run}
@@ -2322,10 +2435,8 @@ export function AiPanel({
                 variant: filePath ? 'document' : 'local',
               },
             }}
-            footerStart={
+            plus={
               <>
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
                 {skillAttachments.enabled ? (
                   <SkillAttachmentMenu
                     state={skillAttachments}
@@ -2334,14 +2445,19 @@ export function AiPanel({
                   />
                 ) : (
                   <button
-                    className="ai-attach-btn"
+                    className="mind-icon-btn ai-attach-btn"
                     onClick={pickAttachments}
                     data-tip={t('aiAttachTitle')}
                     aria-label={t('aiAttachTitle')}
                   >
-                    <img src={attachIcon} alt="" aria-hidden />
+                    <MindPlusGlyph />
                   </button>
                 )}
+              </>
+            }
+            tools={
+              <>
+                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
                 {!readOnly && (
                   // under tracked-changes protection the pill is on and locked: aria-disabled (not
                   // disabled) keeps it in the Tab order, and the reason is an in-panel tip that opens on
@@ -2352,7 +2468,7 @@ export function AiPanel({
                     onMouseLeave={trackForced ? () => setTrackTipHover(false) : undefined}
                   >
                     <button
-                      className={`ai-track-btn${trackShown ? ' on' : ''}${trackForced ? ' locked' : ''}`}
+                      className={`mind-pill ai-track-btn${trackShown ? ' on' : ''}${trackForced ? ' locked' : ''}`}
                       onClick={toggleTrackChanges}
                       aria-disabled={trackForced ? true : undefined}
                       aria-describedby={trackForced ? 'ai-track-forced-reason' : undefined}
@@ -2404,6 +2520,11 @@ export function AiPanel({
                     )}
                   </span>
                 )}
+              </>
+            }
+            picker={
+              <>
+                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
               </>
             }
           />
