@@ -91,3 +91,12 @@ what was kept (ours, theirs, or both merged).
   (already fast; ours uses the shared owned-assets module).
 - `StylePanel.tsx`, `BriefCard.tsx`, `ColorField.tsx`: **ours** for now; their
   changes are a restyle on shared controls that develop does not have yet.
+
+## HTML: typing lost in an inline edit begun right after load (our own find)
+
+- `apps/html/src/renderer/preview/inspector.js` (`gx:setMode`): the app answers
+  `gx:ready` with the frame's mode, and the answer can arrive after the person
+  has clicked a text and started typing. It ended the edit, so the rest of the
+  typing was lost (`web/e2e/html-web.spec.ts` "Ctrl+P during an inline text edit"
+  printed part of the typed text). A repeated mode now does nothing. Test:
+  `apps/html/tests/inspector-edit-handshake.test.ts`.
