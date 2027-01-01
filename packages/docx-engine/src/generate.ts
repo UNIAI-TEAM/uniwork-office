@@ -1633,13 +1633,14 @@ function patchesByDrawing<T extends { drawingIndex?: number }>(
   paragraphXml: string,
   drawings: ReadonlyArray<{ start: number; end: number }>,
   patches: ReadonlyArray<T | null | undefined>,
+  counts: (drawingXml: string) => boolean = isBoxDrawing,
 ): Array<T | null | undefined> {
   const named = new Map<number, T>()
   for (const patch of patches)
     if (patch?.drawingIndex !== undefined) named.set(patch.drawingIndex, patch)
   let boxIndex = -1
   return drawings.map((drawing, index) => {
-    const isBox = isBoxDrawing(paragraphXml.slice(drawing.start, drawing.end))
+    const isBox = counts(paragraphXml.slice(drawing.start, drawing.end))
     if (isBox) boxIndex++
     if (named.has(index)) return named.get(index)
     const ordinal = isBox ? patches[boxIndex] : null
@@ -1885,6 +1886,15 @@ function patchGroupMembers(
   return { xml, rest }
 }
 
+/** Any DrawingML shape (wps:wsp with wps:spPr and preset or custom geometry) or box drawing. */
+function isShapeStyleDrawing(drawingXml: string): boolean {
+  if (isBoxDrawing(drawingXml)) return true
+  if (!/<wps:wsp[\s>]/.test(drawingXml)) return false
+  const spPr = WSP_SPPR.exec(drawingXml)?.[0]
+  if (!spPr) return false
+  return /<a:(?:prstGeom|custGeom)[\s/>]/.test(spPr)
+}
+
 /** Recolor floating shapes/textboxes/lines (same drawing set as extractTextboxes). */
 export function patchShapeStyles(
   sourceXml: string,
@@ -1895,7 +1905,8 @@ export function patchShapeStyles(
   const drawings = xmlSegments(paragraphXml, 'w:drawing', 0, paragraphXml.length)
   let out = ''
   let cursor = 0
-  const targets = patchesByDrawing(paragraphXml, drawings, styles)
+  // fill, outline and turn reach a shape without text too (UNI-2297)
+  const targets = patchesByDrawing(paragraphXml, drawings, styles, isShapeStyleDrawing)
   for (const [index, drawing] of drawings.entries()) {
     let drawingXml = paragraphXml.slice(drawing.start, drawing.end)
     const style = targets[index]
