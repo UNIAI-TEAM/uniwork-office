@@ -28,6 +28,7 @@ import type {
   Run,
   SectionInfo,
 } from '@genoffice/docx-engine'
+import { hfDetached } from './editor/hf-text'
 import { hfFromPart, type HfVariantKey, type HfVariantsState, type HfView } from './doc-state'
 
 export type HfKind = 'header' | 'footer'
@@ -518,9 +519,13 @@ export function withHfLink(
     const { [key]: _dropped, ...edits } = state.edits
     return { edits, links: { ...state.links, [key]: true } }
   }
-  const copy = resolveHf(state, si, kind, variant).value ?? { text: '' }
+  const shown = resolveHf(state, si, kind, variant)
+  const own = refOf(sec, kind, variant)
+  const samePart = own !== undefined && own === refOf(state.sections[shown.owner]!, kind, variant)
+  // the copy is saved to another part than the one its paragraphs were read from
+  const copy = samePart ? shown.value : shown.value && hfDetached(shown.value)
   const { [key]: _unlinked, ...links } = state.links
-  return { edits: { ...state.edits, [key]: copy }, links }
+  return { edits: { ...state.edits, [key]: copy ?? { text: '' } }, links }
 }
 
 export interface HfSaveOptions {
