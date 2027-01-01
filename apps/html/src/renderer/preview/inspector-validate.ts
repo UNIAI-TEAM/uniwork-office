@@ -202,13 +202,17 @@ function body(type: string, m: Obj): FromInspectorBody | undefined {
       return id === undefined ? undefined : { type, sid: id }
     }
     case 'gx:rect': {
+      // a scroll sends the geometry alone; styles and the text run are each all there or all absent
       const id = sid(m.sid)
       const r = rect(m.rect)
-      const c = computed(m.computed)
-      const run = textRun(m)
-      return id === undefined || !r || !c || !run
-        ? undefined
-        : { type, sid: id, rect: r, computed: c, ...run }
+      if (id === undefined || !r) return undefined
+      const c = m.computed === undefined ? undefined : computed(m.computed)
+      if (m.computed !== undefined && !c) return undefined
+      const noRun =
+        m.textRun === undefined && m.textRunIndex === undefined && m.inlineEditable === undefined
+      const run = noRun ? undefined : textRun(m)
+      if (!noRun && !run) return undefined
+      return { type, sid: id, rect: r, ...(c && { computed: c }), ...run }
     }
     case 'gx:select': {
       if (typeof m.dynamic !== 'boolean') return undefined
