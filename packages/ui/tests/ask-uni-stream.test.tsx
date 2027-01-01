@@ -118,6 +118,16 @@ describe('Ask UNI stream hook (adapter)', () => {
     })
   })
 
+  it('shows a Stop that never left this computer as stopped, and remembers it', async () => {
+    await mount()
+    await ask()
+    await act(async () => api.stop())
+    await emit({ type: 'error', requestId: 'r1', code: 'cancelled', unconfirmed: true })
+    expect(api.state).toMatchObject({ status: 'stopped', stopUnconfirmed: true })
+    expect(api.state.errorCode).toBeNull()
+    expect(api.settling).toBe(false)
+  })
+
   describe('the mode', () => {
     it('asks again in the mode in force now, not the one of the first press', async () => {
       await mount({ workspaceId: 'ws-1', mode: 'auto' })

@@ -170,7 +170,7 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
     }
   }
 
-  /** `unconfirmed`: a Stop was asked and the server's run may go on */
+  /** `unconfirmed`: a Stop was asked and no end of the run came from the server */
   const cancelRun = (run: Running, unconfirmed = false) => {
     run.controller.abort()
     finish(run, { type: 'error', code: 'cancelled', ...(unconfirmed ? { unconfirmed } : {}) })
@@ -295,8 +295,9 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
       const run = running.get(requestId)
       if (!run) return { ok: true }
       if (run.sender.id !== sender.id) return { ok: false, error: 'forbidden' }
-      // before the client reads, the server holds nothing to stop
-      if ((input as { stop?: unknown }).stop !== true || !run.reading) cancelRun(run)
+      if ((input as { stop?: unknown }).stop !== true) cancelRun(run)
+      // before the client reads, the question is not sent at all: the host keeps what it held for it
+      else if (!run.reading) cancelRun(run, true)
       else if (!run.stopAsked) {
         run.stopAsked = true
         if (run.runId) stopRun(run)

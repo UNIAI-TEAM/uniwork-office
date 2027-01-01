@@ -499,6 +499,23 @@ it('holds the queue when a message typed past it was refused', () => {
   expect(latest.held).toBe('failed')
 })
 
+it.each([
+  ['refused', 'failed'],
+  ['unconfirmed', 'stopped'],
+] as const)(
+  'gives up Send now when a message typed past the queue was never taken up: %s',
+  (end, held) => {
+    const p = panel()
+    p.queue('two')
+    act(() => latest.sendNow('q1'))
+    p.set({ ending: () => end })
+    p.set({ busy: false })
+    expect(p.sent).toEqual([])
+    expect(p.texts()).toEqual(['two'])
+    expect(latest.held).toBe(held)
+  },
+)
+
 it('keeps a sent message the server has not taken up when its conversation is left', () => {
   const p = panel()
   p.queue('one', 'two')

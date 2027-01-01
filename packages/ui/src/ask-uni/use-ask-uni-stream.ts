@@ -33,7 +33,7 @@ export interface AskStreamState {
   retryAfterSeconds: number | null
   /** bumped whenever the stored conversation should be loaded again (done, Stop, ~1.5 s after Stop) */
   reloadTick: number
-  /** the person's Stop went unanswered: the server's run may still be going */
+  /** no answer to the person's Stop: the run may be going on, or the question never left */
   stopUnconfirmed?: boolean
 }
 

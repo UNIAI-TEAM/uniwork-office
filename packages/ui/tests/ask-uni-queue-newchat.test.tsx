@@ -91,3 +91,38 @@ it('puts a queued message back when its start is refused after Send now', async 
   expect(api.queue.held).toBe('failed')
   expect(fake.stream).toHaveBeenCalledTimes(2)
 })
+
+it('sends nothing into the refusal of a typed question after Send now', async () => {
+  let answer!: (r: AskUniStreamStart) => void
+  fake.stream.mockImplementationOnce(
+    () => new Promise<AskUniStreamStart>((resolve) => (answer = resolve)),
+  )
+  await run(() => turns.ask({ question: 'A' }))
+  await run(() => api.queue.enqueue('second', undefined))
+  await run(() => {
+    api.queue.sendNow(api.queue.queued[0]!.id)
+    api.stream.stop()
+  })
+  await run(() => answer({ ok: false, error: 'quota' }))
+  expect(queued()).toEqual(['second'])
+  expect(api.queue.held).toBe('failed')
+  expect(fake.stream).toHaveBeenCalledTimes(1)
+})
+
+it('holds a queued message whose Stop landed before the app posted it', async () => {
+  await run(() => turns.ask({ question: 'A' }))
+  await run(() => api.queue.enqueue('second', undefined))
+  let answer!: (r: AskUniStreamStart) => void
+  fake.stream.mockImplementationOnce(
+    () => new Promise<AskUniStreamStart>((resolve) => (answer = resolve)),
+  )
+  await run(() => fake.emit(ev.run('r1', 'conv-a')))
+  await run(() => fake.emit({ type: 'done', requestId: 'r1', message: message({ content: 'A.' }) }))
+  await run(() => api.stream.stop())
+  await run(() => answer({ ok: true, requestId: 'r2' }))
+  await run(() =>
+    fake.emit({ type: 'error', requestId: 'r2', code: 'cancelled', unconfirmed: true }),
+  )
+  expect(queued()).toEqual(['second'])
+  expect(api.queue.held).toBe('stopped')
+})

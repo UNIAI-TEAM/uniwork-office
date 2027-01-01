@@ -187,18 +187,20 @@ export function useChatRunQueue<M>(args: {
       backRef.current = back
       setAll([back, ...queuedRef.current])
     }
-    // the run may still be going: nothing follows it by itself, not even "send now"
-    if (back || end === 'unconfirmed') {
+    // refused again, or a run that may still be going: nothing follows it by itself, not even
+    // "send now", whether the run was a queued message's or one typed past the queue
+    if (end === 'refused' || end === 'unconfirmed') {
       nowRef.current = null
       if (queuedRef.current.length === 0) return
-      setGate(end === 'refused' ? 'failed' : (heldRef.current ?? 'stopped'))
+      // a queued message that was refused is a failure, whatever held the queue before
+      if (back && end === 'refused') return setGate('failed')
+      setGate(heldRef.current ?? (end === 'refused' ? 'failed' : 'stopped'))
       return
     }
     // the stop that "send now" asked for ends this run: its message goes, whatever the ending
     if (nowRef.current) return tryPump()
-    // the person's own hold keeps its reason; a refusal of a message typed past the queue is a failure
-    if (end !== 'next' && queuedRef.current.length > 0)
-      return setGate(heldRef.current ?? (end === 'refused' ? 'failed' : end))
+    // the person's own hold keeps its reason
+    if (end !== 'next' && queuedRef.current.length > 0) return setGate(heldRef.current ?? end)
     tryPump()
   }
   const settleRef = useRef(settle)

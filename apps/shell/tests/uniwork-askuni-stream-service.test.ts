@@ -557,6 +557,28 @@ describe("the person's Stop ends the run at the server (UNI-3062)", () => {
     expect(calls[0].signal.aborted).toBe(false)
   })
 
+  it('a Stop that lands before the client reads posts nothing and says so', async () => {
+    const { service, calls, stop } = setup()
+    const a = sender(1)
+    await service.start(a, valid())
+    // at once: the renderer's Stop was waiting for the start's answer
+    service.cancel(a, { requestId: 'req_1', stop: true })
+    // the question never reached the server, so the host must keep what it held for it
+    expect(a.sent).toEqual([
+      { type: 'error', requestId: 'req_1', code: 'cancelled', unconfirmed: true },
+    ])
+    await flush()
+    expect(calls).toHaveLength(0)
+    expect(stop).not.toHaveBeenCalled()
+    expect(service.active()).toBe(0)
+
+    // leaving the chat in the same window is still a plain cancel
+    const b = sender(2)
+    await service.start(b, valid())
+    service.cancel(b, { requestId: 'req_2' })
+    expect(b.sent).toEqual([{ type: 'error', requestId: 'req_2', code: 'cancelled' }])
+  })
+
   it('a server that does not take the Stop is dropped', async () => {
     const { service, calls, stop, a } = await streaming()
     stop.mockResolvedValueOnce(false)
