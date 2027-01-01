@@ -75,6 +75,8 @@ export const nl = {
   askUniV2GroupRooms: 'Chatruimtes',
   askUniV2GroupTasks: 'Taken',
   askUniV2History: 'Gespreksgeschiedenis',
+  askUniV2SurfaceWeb: 'Web',
+  askUniV2SurfaceApp: 'App',
   askUniV2HistoryEmpty: 'Nog geen gesprekken',
   askUniV2HistoryFailed: 'Je gesprekken konden niet worden geladen.',
   askUniV2HistoryWith: 'Gespreksgeschiedenis: {title}',

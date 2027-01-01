@@ -74,6 +74,8 @@ export const ru = {
   askUniV2GroupRooms: 'Чат-комнаты',
   askUniV2GroupTasks: 'Задачи',
   askUniV2History: 'История бесед',
+  askUniV2SurfaceWeb: 'Веб',
+  askUniV2SurfaceApp: 'Приложение',
   askUniV2HistoryEmpty: 'Бесед пока нет',
   askUniV2HistoryFailed: 'Не удалось загрузить ваши беседы.',
   askUniV2HistoryWith: 'История бесед: {title}',

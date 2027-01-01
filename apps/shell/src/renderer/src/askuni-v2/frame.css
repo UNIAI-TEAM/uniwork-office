@@ -399,6 +399,15 @@
   white-space: nowrap;
 }
 
+.askuni2-history-surface {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  padding-inline-start: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
 .askuni2-history-failed {
   display: flex;
   flex-direction: column;
