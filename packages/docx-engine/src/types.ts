@@ -1,4 +1,4 @@
-import type { RevisionResolution, TrackedChangeRecord } from './revision-xml'
+import type { RevisionResolution, RevisionXmlMode, TrackedChangeRecord } from './revision-xml'
 import type { DocumentProperties } from './doc-properties'
 import type { EffectivePPr, EffectiveRPr } from './resolve-props'
 
@@ -1582,6 +1582,8 @@ export interface NewChart {
 export interface TableParagraph extends ParaFormat {
   /** A pending tracked paragraph-property change, serialized by the table writer. */
   pPrChange?: string
+  /** the editor's accept / reject of the cell paragraph's w:pPrChange, by the record it had */
+  pPrResolution?: { source: string; mode: RevisionXmlMode }
   runs: Run[]
   /** w:pStyle of the cell paragraph (style CSS: fonts/spacing reach cell content) */
   styleId?: string
@@ -2421,6 +2423,10 @@ export interface GeneratedBlock {
   commentStarts?: string[]
   /** cross-paragraph comment range ends (+reference) to re-emit at paragraph end */
   commentEnds?: string[]
+  /** ids in `runs` whose range goes on into a later paragraph: only its start is written */
+  commentOpens?: string[]
+  /** ids in `runs` whose range began in an earlier paragraph: only its end and reference are */
+  commentCloses?: string[]
   runs: Run[]
   /**
    * When this block was originally wrapped in a w:sdt, re-wrap the generated

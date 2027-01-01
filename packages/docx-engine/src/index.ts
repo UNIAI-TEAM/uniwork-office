@@ -336,6 +336,7 @@ export {
   resolvePropChangeXml,
   type PropChangeRecord,
   type RevisionResolution,
+  type CellParagraphPropertiesPatch,
   type RevisionXmlFilter,
   type RevisionXmlMode,
   type RevisionXmlResult,

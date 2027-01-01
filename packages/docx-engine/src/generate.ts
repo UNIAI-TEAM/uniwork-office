@@ -22,7 +22,11 @@ import {
   markerId,
   restoreParagraphPermMarkers,
 } from './perm-ranges'
-import { resolvePropChangeXml } from './revision-xml'
+import {
+  patchCellParagraphPropertiesXml,
+  resolvePropChangeXml,
+  type CellParagraphPropertiesPatch,
+} from './revision-xml'
 
 export interface GenerateContext {
   /** heading level -> styleId existing in the original styles.xml */
@@ -638,7 +642,7 @@ function patchCellXml(tcXml: string, paras: readonly CellParaPatch[]): string | 
   const originals = xmlSegments(tcXml, 'w:p', openTag.length, tcXml.length).map((seg) =>
     tcXml.slice(seg.start, seg.end),
   )
-  const pPrOf = (pXml: string) => /<w:pPr[\s\S]*?<\/w:pPr>|<w:pPr[^>]*\/>/.exec(pXml)?.[0] ?? ''
+  const pPrOf = rawPprOfParagraph
   const firstPPr = pPrOf(originals[0] ?? '')
   const firstRun = /<w:r(?: [^>]*)?>[\s\S]*?<\/w:r>/.exec(originals[0] ?? '')?.[0] ?? ''
   const rPr = /<w:rPr[\s\S]*?<\/w:rPr>/.exec(firstRun)?.[0] ?? ''
@@ -798,7 +802,9 @@ export type CellTextsPatch =
   | readonly CellParaPatch[]
   | {
       /** this cell's own text (optional; rewriting the outer text of a cell containing a nested table is not supported yet) */
-      paras?: readonly string[] | null
+      paras?: readonly CellParaPatch[]
+      /** accept / reject of paragraph format changes, replayed on the cell's own pPr bytes */
+      pPrPatches?: readonly CellParagraphPropertiesPatch[]
       /** one cell grid per direct nested table (null = leave that nested table untouched) */
       nested?: ReadonlyArray<ReadonlyArray<
         ReadonlyArray<readonly CellParaPatch[] | null | undefined> | null | undefined
@@ -827,10 +833,16 @@ export function patchTableCellTexts(
       const entry = rowTexts[c]
       if (entry == null) return
       const tcXml = tableXml.slice(tc.start, tc.end)
-      const patched = Array.isArray(entry)
-        ? patchCellXml(tcXml, entry as CellParaPatch[])
-        : patchNestedInCell(tcXml, (entry as { nested?: unknown }).nested as never)
-      if (patched === null) return
+      let patched = tcXml
+      if ('pPrPatches' in entry && entry.pPrPatches) {
+        patched = patchCellParagraphPropertiesXml(patched, entry.pPrPatches)
+      }
+      if ('nested' in entry && entry.nested) {
+        patched = patchNestedInCell(patched, entry.nested) ?? patched
+      }
+      const paras = 'paras' in entry ? entry.paras : Array.isArray(entry) ? entry : undefined
+      if (paras) patched = patchCellXml(patched, paras) ?? patched
+      if (patched === tcXml) return
       out += tableXml.slice(cursor, tc.start) + patched
       cursor = tc.end
     })
@@ -2512,7 +2524,7 @@ export function generateParagraphXml(block: GeneratedBlock, ctx: GenerateContext
     bookmarksXml(ctx, block.hiddenBookmarks) +
     bookmarksXml(ctx, block.bookmarks) +
     crossStarts +
-    generateRunsXml(block.runs, ctx) +
+    generateRunsXml(block.runs, ctx, block) +
     crossEnds
   if (block.rawPPr !== undefined) return `<w:p>${block.rawPPr}${content}</w:p>`
 
@@ -3433,14 +3445,17 @@ export function generateIndexFieldXml(terms: string[]): string[] {
   })
 }
 
-function generateRunsXml(runs: Run[], ctx: GenerateContext): string {
-  return runsXml(runs, ctx.allocateHyperlinkRel, ctx.allocateRevisionId)
+function generateRunsXml(runs: Run[], ctx: GenerateContext, halves?: CommentHalves): string {
+  return runsXml(runs, ctx.allocateHyperlinkRel, ctx.allocateRevisionId, halves)
 }
 
 /** OOXML runs without relationship allocation (header/footer parts, ...) */
 export function inlineRunsXml(runs: Run[]): string {
   return runsXml(runs, null)
 }
+
+/** comment ids whose range runs over paragraphs: these runs open it, or close it, not both */
+type CommentHalves = Pick<GeneratedBlock, 'commentOpens' | 'commentCloses'>
 
 /**
  * OOXML runs for a run list. `allocate` mints rIds for new external links;
@@ -3451,6 +3466,7 @@ function runsXml(
   runs: Run[],
   allocate: ((href: string) => string) | null,
   allocateRevisionId?: () => string,
+  halves?: CommentHalves,
 ): string {
   // comment ranges: re-emit start/end/reference markers around the first..last
   // run each id covers, so editing a commented paragraph keeps its comments
@@ -3464,12 +3480,12 @@ function runsXml(
   })
   const startsAt = (i: number) =>
     [...firstOf]
-      .filter(([, at]) => at === i)
+      .filter(([id, at]) => at === i && !halves?.commentCloses?.includes(id))
       .map(([id]) => `<w:commentRangeStart w:id="${escapeXmlAttr(id)}"/>`)
       .join('')
   const endsAt = (i: number) =>
     [...lastOf]
-      .filter(([, at]) => at === i)
+      .filter(([id, at]) => at === i && !halves?.commentOpens?.includes(id))
       .map(
         ([id]) =>
           `<w:commentRangeEnd w:id="${escapeXmlAttr(id)}"/>` +

@@ -25,6 +25,7 @@ import {
   patchMathTokens,
   patchTableCellTexts,
   type CellParaPatch,
+  type CellParagraphPropertiesPatch,
   type CellTextsPatch,
   patchDrawingExtent,
   patchTextboxSizes,
@@ -61,6 +62,7 @@ import {
   type SectionInfo,
   type TableCell,
   type TableModel,
+  type TableParagraph,
   type TextboxDisplay,
   type TextboxParaPatch,
   type TextboxParasPatchSet,
@@ -1006,6 +1008,9 @@ function cellContentNodes(cell: TableCell): PmNode[] {
     const bookmarkAttrs = {
       ...(bookmarks?.length ? { bookmarks } : {}),
       ...(hiddenBookmarks?.length ? { hiddenBookmarks } : {}),
+      ...('pPrChange' in paragraph && paragraph.pPrChange
+        ? { pPrChange: paragraph.pPrChange }
+        : {}),
     }
     return list
       ? {
@@ -1389,6 +1394,7 @@ export function pmTableToModel(table: PmNode): TableModel {
           richParas: cellParas.map((paragraph) => {
             const bookmarks = nodeBookmarks(paragraph, 'bookmarks')
             const hiddenBookmarks = nodeBookmarks(paragraph, 'hiddenBookmarks')
+            const resolution = cellParagraphResolution(paragraph)
             return {
               ...nodeFormat(paragraph),
               // the cell paragraph's w:pStyle rides along (generate.ts writes it
@@ -1397,6 +1403,7 @@ export function pmTableToModel(table: PmNode): TableModel {
               ...(paragraph.attrs?.pPrChange
                 ? { pPrChange: String(paragraph.attrs.pPrChange) }
                 : {}),
+              ...(resolution ? { pPrResolution: resolution } : {}),
               // bookmark names opening inside the cell paragraph (REF/TOC anchors
               // would otherwise disappear when the cell rebuilds)
               ...(bookmarks?.length ? { bookmarks } : {}),
@@ -2305,6 +2312,96 @@ export function pmDocToSavePlan(
     emits.push({ at, idx, open, close })
   }
 
+  // A comment on text now in several paragraphs (a split inside it, part of it moved or pasted)
+  // is anchored once, where it was: each paragraph would write the whole range and reference.
+  // A new one over neighbouring paragraphs is one range: it opens in the first, closes in the last.
+  const commentHolder = new Map<
+    string,
+    { node: PmNode; home: boolean; shared: boolean; end: PmNode | null }
+  >()
+  // ids whose marked text has unmarked text inside it: a range over paragraphs would take that in
+  const broken = new Set<string>()
+  const marked = new Set<string>()
+  const left = new Set<string>()
+  const commentIdsOn = (inline: PmNode) =>
+    (inline.marks ?? [])
+      .filter((mark) => mark.type === 'comment')
+      .flatMap((mark) => String(mark.attrs?.ids ?? '').split(' '))
+      .filter(Boolean)
+  const noteUnmarkedText = (node: PmNode) => {
+    if (node.type === 'text') {
+      const here = commentIdsOn(node)
+      for (const id of marked) if (!here.includes(id)) left.add(id)
+    }
+    node.content?.forEach(noteUnmarkedText)
+  }
+  ;(doc.content ?? []).forEach((node) => {
+    if (node.type === 'docTable' || node.type === 'docProtected') return noteUnmarkedText(node)
+    const ids = new Set<string>()
+    for (const child of node.content ?? []) {
+      for (const id of commentIdsOn(child)) {
+        ids.add(id)
+        marked.add(id)
+        if (left.has(id)) broken.add(id)
+      }
+      noteUnmarkedText(child)
+    }
+    if (ids.size === 0) return
+    const idx = validDocxIndex(node.attrs, expectedEpoch)
+    const runs = idx !== null ? originalByIndex.get(idx)?.runs : undefined
+    for (const id of ids) {
+      const home = !!runs?.some((run) => run.commentIds?.includes(id))
+      const holder = commentHolder.get(id)
+      if (!holder) commentHolder.set(id, { node, home, shared: false, end: node })
+      else {
+        if (home && !holder.home) Object.assign(holder, { node, home, end: null })
+        else if (holder.home) holder.end = null
+        else if (holder.end) holder.end = node
+        holder.shared = true
+      }
+    }
+  })
+  // unmarked text in between makes the later text a copy, not the rest of the range
+  for (const id of broken) {
+    const holder = commentHolder.get(id)
+    if (holder) holder.end = null
+  }
+  /** text of the paragraph itself, not a break or the cached text of an atom */
+  const isTextRun = (run: Run) =>
+    !run.noteRef &&
+    !run.math &&
+    !run.ruby &&
+    [...run.text].some((ch) => !'\n\f\v\u001e'.includes(ch))
+  /** takes the ids this paragraph does not write whole; returns the ends it does write */
+  const dropCommentsHeldElsewhere = (node: PmNode, runs: Run[]) => {
+    const opens: string[] = []
+    const closes: string[] = []
+    // a broken new range is only its first marked piece: it ends before the unmarked text
+    const open = new Set<string>()
+    const ended = new Set<string>()
+    for (const run of runs) {
+      if (isTextRun(run)) for (const id of open) if (!run.commentIds?.includes(id)) ended.add(id)
+      for (const id of run.commentIds ?? []) open.add(id)
+      const kept = run.commentIds?.filter((id) => {
+        const holder = commentHolder.get(id)
+        if (!holder?.shared) return true
+        const first = holder.node === node
+        if (holder.home) return first
+        if (!holder.end) return first && !ended.has(id)
+        if (first) opens.push(id)
+        else if (holder.end === node) closes.push(id)
+        return first || holder.end === node
+      })
+      if (kept === undefined || kept.length === run.commentIds!.length) continue
+      if (kept.length > 0) run.commentIds = kept
+      else delete run.commentIds
+    }
+    return {
+      ...(opens.length ? { commentOpens: [...new Set(opens)] } : {}),
+      ...(closes.length ? { commentCloses: [...new Set(closes)] } : {}),
+    }
+  }
+
   // the halves of a split paragraph share its anchor
   const docxIndexUses = new Map<number, number>()
   for (const node of doc.content ?? []) {
@@ -2817,6 +2914,7 @@ export function pmDocToSavePlan(
       // (anchor already consumed) gets no rawPPr, so revision records and
       // section props are never duplicated.
       const replacesOriginal = original !== undefined && !usedIndexes.has(idx!)
+      Object.assign(generated, dropCommentsHeldElsewhere(node, generated.runs))
       if (replacesOriginal) {
         usedIndexes.add(idx!)
         mapAnchor(idx!)
@@ -3151,6 +3249,66 @@ function patchableCells(row: TableCell[] | undefined): TableCell[] {
   return (row ?? []).filter((cell) => !cell.gridGap)
 }
 
+function cellParagraphResolution(paragraph: PmNode): TableParagraph['pPrResolution'] {
+  const resolution = paragraph.attrs?.pPrResolution
+  if (
+    resolution &&
+    typeof resolution === 'object' &&
+    'source' in resolution &&
+    typeof resolution.source === 'string' &&
+    'mode' in resolution &&
+    (resolution.mode === 'accept' || resolution.mode === 'reject')
+  ) {
+    return { source: resolution.source, mode: resolution.mode }
+  }
+  return undefined
+}
+
+function cellParagraphPropertiesPatch(
+  cell: TableCell,
+  original: TableCell,
+): readonly CellParagraphPropertiesPatch[] | undefined {
+  const current = cell.richParas
+  const before = original.richParas
+  if (!before || !current?.some((p) => p.pPrResolution) || current.length !== before.length) return
+  // a record carries no identity of its own when w:id is absent, so two paragraphs can hold the
+  // same one: each takes the original with its text, else the one in its place, else any left
+  const identityOf = (paragraph: TableParagraph) =>
+    paragraph.pPrChange ?? paragraph.pPrResolution?.source
+  const textOf = (paragraph: TableParagraph) => paragraph.runs.map((run) => run.text).join('')
+  const sources: (number | undefined)[] = current.map(() => undefined)
+  const taken = new Set<number>()
+  const claim = (fits: (candidate: number, index: number) => boolean) =>
+    current.forEach((paragraph, index) => {
+      const identity = identityOf(paragraph)
+      if (identity === undefined || sources[index] !== undefined) return
+      const candidates = before.flatMap((original, candidate) =>
+        original.pPrChange === identity && !taken.has(candidate) && fits(candidate, index)
+          ? [candidate]
+          : [],
+      )
+      const source = candidates.includes(index) ? index : candidates[0]
+      if (source === undefined) return
+      sources[index] = source
+      taken.add(source)
+    })
+  const sameText = (candidate: number, index: number) =>
+    textOf(before[candidate]!) === textOf(current[index]!)
+  // one that has not moved goes first, so an edit that makes two texts alike cannot take its original
+  claim((candidate, index) => candidate === index && sameText(candidate, index))
+  claim(sameText)
+  claim(() => true)
+  const represented = new Set(sources)
+  const patches = current.map((paragraph, index): CellParagraphPropertiesPatch => {
+    const source = sources[index]
+    const mode = paragraph.pPrChange ? undefined : paragraph.pPrResolution?.mode
+    if (source !== index && cell.nestedTables?.length) return null
+    if (source === undefined) return represented.has(index) ? 'clear' : null
+    return source !== index || mode ? { source, mode } : null
+  })
+  return patches.some(Boolean) ? patches : undefined
+}
+
 /** per-cell text changes on an original table block; null when untouched */
 function tableTextsPatch(node: PmNode, original: Block): (string[] | null)[][] | null {
   if (original.type !== 'table' || node.attrs?.blockType !== 'table') return null
@@ -3183,6 +3341,7 @@ function tableTextsPatchFromModel(
       const originalCell = origRow[c]
       // the PM model never carries continuation-cell content: their original bytes stay
       if (!originalCell || cell.vMerge === 'continue') return null
+      const pPrPatches = cellParagraphPropertiesPatch(cell, originalCell)
       // nested tables: diff cell texts per table; changes go through the recursive surgical patch
       if (cell.nestedTables?.length && originalCell.nestedTables?.length) {
         const nested = cell.nestedTables.map((nt, i) => {
@@ -3191,9 +3350,9 @@ function tableTextsPatchFromModel(
           const grid = nestedTextsDiff(nt, origNt)
           return grid
         })
-        if (nested.some((g) => g !== null)) {
+        if (nested.some((g) => g !== null) || pPrPatches) {
           changed = true
-          return { nested }
+          return { nested, pPrPatches }
         }
         return null
       }
@@ -3204,22 +3363,28 @@ function tableTextsPatchFromModel(
         !!rich &&
         rich.length === origTexts.length &&
         rich.some((p, i) => cellParaMathChanged(p.runs, origRich?.[i]?.runs))
-      if (cell.paras.join('\n') === origTexts.join('\n') && !hasMathChange) return null
+      if (cell.paras.join('\n') === origTexts.join('\n') && !hasMathChange) {
+        if (!pPrPatches) return null
+        changed = true
+        return { pPrPatches }
+      }
       changed = true
       // rich paragraph patches keep per-run formatting, hyperlinks and images;
       // untouched paragraphs (per-index text and math match) keep their original bytes
       if (rich && rich.length === cell.paras.length) {
         if (rich.length === origTexts.length) {
-          return rich.map((p, i): CellParaPatch =>
+          const paras = rich.map((p, i): CellParaPatch =>
             p.runs.map((run) => run.text).join('') === origTexts[i] &&
             !cellParaMathChanged(p.runs, origRich?.[i]?.runs)
               ? null
               : { runs: p.runs },
           )
+          return pPrPatches ? { paras, pPrPatches } : paras
         }
-        return rich.map((p): CellParaPatch => ({ runs: p.runs }))
+        const paras = rich.map((p): CellParaPatch => ({ runs: p.runs }))
+        return pPrPatches ? { paras, pPrPatches } : paras
       }
-      return cell.paras
+      return pPrPatches ? { paras: cell.paras, pPrPatches } : cell.paras
     })
   })
   return changed ? texts : null

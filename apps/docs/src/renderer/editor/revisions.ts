@@ -786,13 +786,14 @@ export function applyRevisions(
 
     if (r.kind === 'pPrChange') {
       const $pos = state.doc.resolve(r.from + 1)
-      if ($pos.parent.attrs && $pos.parent.attrs.pPrChange != null) {
+      const source = $pos.parent.attrs?.pPrChange
+      if (typeof source === 'string') {
         const nodePos = $pos.before($pos.depth)
+        const pPrResolution = { source, mode }
         if (mode === 'reject') {
-          const oldFormatStr = $pos.parent.attrs.pPrChange as string
           let old: Record<string, unknown> = {}
           try {
-            const info = JSON.parse(oldFormatStr)
+            const info = JSON.parse(source)
             old = (info?.old ?? {}) as Record<string, unknown>
             if (info?.oldAlign !== undefined) old = { ...old, align: info.oldAlign }
           } catch {
@@ -811,15 +812,25 @@ export function applyRevisions(
             for (const field of PARAGRAPH_STRUCTURE_FIELDS) restore[field] = old[field] ?? null
           }
           const oldTypeName = typeof old.type === 'string' ? old.type : $pos.parent.type.name
-          const oldType = state.schema.nodes[oldTypeName] ?? $pos.parent.type
+          // a cell holds no heading node: its heading is a paragraph with the heading's style
+          const cellHeading =
+            oldTypeName === 'docHeading' && $pos.node($pos.depth - 1).type.name !== 'doc'
+          const oldType = cellHeading
+            ? state.schema.nodes.docParagraph!
+            : (state.schema.nodes[oldTypeName] ?? $pos.parent.type)
           tr.setNodeMarkup(nodePos, oldType, {
             ...$pos.parent.attrs,
             pPrChange: null,
+            pPrResolution,
             ...restore,
           })
         } else {
           // accept: just clear the pPrChange attr (keep current format)
-          tr.setNodeMarkup(nodePos, undefined, { ...$pos.parent.attrs, pPrChange: null })
+          tr.setNodeMarkup(nodePos, undefined, {
+            ...$pos.parent.attrs,
+            pPrChange: null,
+            pPrResolution,
+          })
         }
       }
       continue

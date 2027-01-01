@@ -17,6 +17,7 @@ import {
   dropStoryOwnedRecords,
   readPropChangeXml,
   readTrackedChangeRecords,
+  liveTextOfDeletedBlock,
   splitBlockShell,
 } from './revision-xml'
 import {
@@ -256,6 +257,7 @@ import {
   type ResolveDiff,
 } from './resolve-props'
 import {
+  dropDoctype,
   parseComments,
   parseNumbering,
   parseProtection,
@@ -415,7 +417,7 @@ export async function parseDocx(
       throw new Error(`OpenDocument file (${mime}), not OOXML — save as .docx to open`)
     throw new Error('not a docx: missing word/document.xml')
   }
-  const documentXml = await zip.file(docPath)!.async('string')
+  const documentXml = dropDoctype(await zip.file(docPath)!.async('string'))
 
   const theme = await parseTheme(zip)
   const { styles, docDefaults } = await parseStyles(zip, theme.colors, theme.fonts)
@@ -1080,11 +1082,13 @@ async function buildBlockOf(
       (entry) => entry.name === 'w:p' || entry.name === 'w:tbl',
     )
     if (child) {
+      // the wrapper is the deletion: the text it holds reads as the block's own
+      const childXml = el.name === 'w:del' ? liveTextOfDeletedBlock(child.xml) : child.xml
       // wrapper offsets keep sectionAt on the right section for the inner block
       const inner = await buildBlock(
         { name: child.name, start: el.start, end: el.end },
         index,
-        child.xml,
+        childXml,
         ctx,
       )
       let revisionAttrs: Record<string, string> = {}
@@ -2072,6 +2076,42 @@ function crossParagraphZoteroFields(
   return result
 }
 
+/** The pPrChange (tracked format change) of a pPr, with the format it changed from */
+function pPrChangeInfoOf(pPr: XNode | undefined, ctx: BuildContext): Block['pPrChangeInfo'] {
+  const pPrChangeEl = pPr ? findChild(pPr, 'w:pPrChange') : undefined
+  if (!pPrChangeEl) return undefined
+  const attrs = attrsOf(pPrChangeEl)
+  const info: NonNullable<Block['pPrChangeInfo']> = { author: attrs['w:author'] ?? '' }
+  if (attrs['w:date']) info.date = attrs['w:date']
+  if (attrs['w16du:dateUtc']) info.dateUtc = attrs['w16du:dateUtc']
+  if (attrs['w:id']) info.id = attrs['w:id']
+  const oldPPr = findChild(pPrChangeEl, 'w:pPr')
+  if (!oldPPr) return info
+  const old: NonNullable<NonNullable<Block['pPrChangeInfo']>['old']> = {
+    ...(extractParaFormat(oldPPr) ?? {}),
+  }
+  const oldStyleId = attrsOf(findChild(oldPPr, 'w:pStyle') ?? {})['w:val']
+  if (oldStyleId) old.styleId = oldStyleId
+  const oldNumPr = findChild(oldPPr, 'w:numPr')
+  const oldNumId = oldNumPr ? attrsOf(findChild(oldNumPr, 'w:numId') ?? {})['w:val'] : undefined
+  if (oldNumId) {
+    old.type = 'docListItem'
+    old.numId = oldNumId
+    old.ilvl = parseInt(attrsOf(findChild(oldNumPr!, 'w:ilvl') ?? {})['w:val'] ?? '0', 10) || 0
+    old.kind = listKindOf(ctx, oldNumId, old.ilvl)
+  } else {
+    const oldLevel = headingLevelOf(oldPPr, oldStyleId, ctx)
+    if (oldLevel) {
+      old.type = 'docHeading'
+      old.level = oldLevel
+    } else if (oldStyleId) {
+      old.type = 'docParagraph'
+    }
+  }
+  if (Object.keys(old).length > 0) info.old = old
+  return info
+}
+
 /**
  * Effective heading level 1-9 (Word TOC/outline semantics): direct pPr
  * w:outlineLvl wins (9 = body text), then the style's level, then a built-in
@@ -2721,48 +2761,8 @@ function buildTextParagraph(
   if (/<w:moveFrom[\s/>]/.test(xml)) moveRevision = 'from'
   else if (/<w:moveTo[\s/>]/.test(xml)) moveRevision = 'to'
 
-  // --- pPrChange info extraction ---
-  // When the paragraph has a pPrChange (tracked format change), extract the
-  // revision author/date/id for the review badge and navigation.
-  let pPrChangeInfo: Block['pPrChangeInfo']
-  if (pPr) {
-    const pPrChangeEl = findChild(pPr, 'w:pPrChange')
-    if (pPrChangeEl) {
-      const attrs = attrsOf(pPrChangeEl)
-      pPrChangeInfo = { author: attrs['w:author'] ?? '' }
-      if (attrs['w:date']) pPrChangeInfo.date = attrs['w:date']
-      if (attrs['w16du:dateUtc']) pPrChangeInfo.dateUtc = attrs['w16du:dateUtc']
-      if (attrs['w:id']) pPrChangeInfo.id = attrs['w:id']
-      const oldPPr = findChild(pPrChangeEl, 'w:pPr')
-      if (oldPPr) {
-        const old: NonNullable<NonNullable<Block['pPrChangeInfo']>['old']> = {
-          ...(extractParaFormat(oldPPr) ?? {}),
-        }
-        const oldStyleId = attrsOf(findChild(oldPPr, 'w:pStyle') ?? {})['w:val']
-        if (oldStyleId) old.styleId = oldStyleId
-        const oldNumPr = findChild(oldPPr, 'w:numPr')
-        const oldNumId = oldNumPr
-          ? attrsOf(findChild(oldNumPr, 'w:numId') ?? {})['w:val']
-          : undefined
-        if (oldNumId) {
-          old.type = 'docListItem'
-          old.numId = oldNumId
-          old.ilvl =
-            parseInt(attrsOf(findChild(oldNumPr!, 'w:ilvl') ?? {})['w:val'] ?? '0', 10) || 0
-          old.kind = listKindOf(ctx, oldNumId, old.ilvl)
-        } else {
-          const oldLevel = headingLevelOf(oldPPr, oldStyleId, ctx)
-          if (oldLevel) {
-            old.type = 'docHeading'
-            old.level = oldLevel
-          } else if (oldStyleId) {
-            old.type = 'docParagraph'
-          }
-        }
-        if (old && Object.keys(old).length > 0) pPrChangeInfo.old = old
-      }
-    }
-  }
+  // the badge and navigation of a tracked format change read its author/date/id
+  const pPrChangeInfo = pPrChangeInfoOf(pPr, ctx)
 
   // --- deleted / inserted paragraph mark (w:pPr/w:rPr/w:del, w:pPr/w:rPr/w:ins) ---
   const paraMarkRevision = (tag: string): Block['paraMarkDel'] => {
@@ -6523,8 +6523,10 @@ function extractCell(
     const cellBookmarkNames = hasDeepChild(p, new Set(['w:bookmarkStart']))
       ? bookmarkNamesOf(serializeXNode(p))
       : { bookmarks: undefined, hiddenBookmarks: undefined }
+    const cellPPrChange = pPrChangeInfoOf(pPr, ctx)
     richParas.push({
       ...format,
+      ...(cellPPrChange ? { pPrChange: JSON.stringify(cellPPrChange) } : {}),
       ...(cellStyleId ? { styleId: cellStyleId } : {}),
       ...(cellBookmarkNames.bookmarks ? { bookmarks: cellBookmarkNames.bookmarks } : {}),
       ...(cellBookmarkNames.hiddenBookmarks

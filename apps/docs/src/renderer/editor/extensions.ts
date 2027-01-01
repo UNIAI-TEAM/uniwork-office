@@ -316,6 +316,8 @@ const anchorAttrs = {
   tblPara: { default: null as string | null },
   styleId: { default: null as string | null },
   aiChanged: { default: false },
+  /** accept / reject of the pPrChange this paragraph had: a table cell replays it on save */
+  pPrResolution: { default: null },
   /** user bookmark names starting in this paragraph */
   bookmarks: { default: null as string[] | null },
   /** Word internal bookmarks (_Ref/_Toc…): kept out of the bookmark manager, written back verbatim on paragraph rebuild so cross-references don't break */

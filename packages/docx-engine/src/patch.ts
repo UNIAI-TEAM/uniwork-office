@@ -2230,6 +2230,15 @@ export async function saveDocx(
         // wrapped in the file already
       } else if (paragraph && (paragraphMarkOnly || marked)) {
         xml = head + markParagraphRevision(body, kind, attrs) + tail
+      } else if (
+        kind === 'ins' &&
+        isLoneParagraph(body) &&
+        /<w:r[\s>]/.test(body) &&
+        !/<w:ins[\s>]/.test(body)
+      ) {
+        // Word stops responding on a table of contents under one insertion around its paragraphs
+        const open = `<w:ins${attrs}>`
+        xml = head + markParagraphRevision(wrapRuns(body, open, '</w:ins>'), 'ins', attrs) + tail
       } else {
         const held = kind === 'del' ? deletedTextXml(body) : body
         xml = `${head}<w:${kind}${attrs}>${held}</w:${kind}>${tail}`
@@ -3964,7 +3973,34 @@ export function nextBookmarkIdAllocator(documentXml: string): (name: string) => 
   return () => next++
 }
 
-const revisionAttributes = (revision: RevisionInfo): string =>
+const RUN_TAG = /<(\/?)w:r(?=[\s>/])[^>]*?(\/?)>/g
+
+/** one paragraph with no paragraph inside it */
+export function isLoneParagraph(xml: string): boolean {
+  return /^<w:p[\s>]/.test(xml) && !/<w:p[\s>]/.test(xml.slice(4))
+}
+
+/** each outermost run of a fragment between `open` and `close` */
+export function wrapRuns(xml: string, open: string, close: string): string {
+  let out = ''
+  let kept = 0
+  let depth = 0
+  for (const tag of xml.matchAll(RUN_TAG)) {
+    const closing = tag[1] === '/'
+    if (tag[2] === '/' || (closing && depth === 0)) continue
+    if (!closing && depth++ === 0) {
+      out += xml.slice(kept, tag.index) + open
+      kept = tag.index
+    } else if (closing && --depth === 0) {
+      const end = tag.index + tag[0].length
+      out += xml.slice(kept, end) + close
+      kept = end
+    }
+  }
+  return out + xml.slice(kept)
+}
+
+export const revisionAttributes = (revision: RevisionInfo): string =>
   ` w:id="${escapeXmlAttr(revision.id ?? '0')}"` +
   ` w:author="${escapeXmlAttr(revision.author)}"` +
   (revision.date ? ` w:date="${escapeXmlAttr(revision.date)}"` : '') +
@@ -3977,14 +4013,23 @@ const revisionAttributes = (revision: RevisionInfo): string =>
  * drops the paragraph, reject keeps it. An existing record of the same kind
  * is left alone.
  */
-function markParagraphRevision(paragraphXml: string, kind: 'ins' | 'del', attrs: string): string {
+export function markParagraphRevision(
+  paragraphXml: string,
+  kind: 'ins' | 'del',
+  attrs: string,
+): string {
   const record = `<w:${kind}${attrs}/>`
   // An authored blank may be a self-closing paragraph, including rsid attributes.
   const empty = /^(<w:p(?:\s[^<>]*)?)\/>$/.exec(paragraphXml)
   if (empty) return `${empty[1]}><w:pPr><w:rPr>${record}</w:rPr></w:pPr></w:p>`
   const open = paragraphXml.slice(0, paragraphXml.indexOf('>') + 1)
   const rest = paragraphXml.slice(open.length)
-  const pPrAt = rest.search(/<w:pPr(?:\s|>)/)
+  const pPrAt = rest.search(/<w:pPr(?:\s|>|\/)/)
+  const bare = pPrAt === -1 ? null : /^<w:pPr(?:\s[^<>]*)?\/>/.exec(rest.slice(pPrAt))
+  if (bare) {
+    const after = rest.slice(pPrAt + bare[0].length)
+    return `${open}${rest.slice(0, pPrAt)}<w:pPr><w:rPr>${record}</w:rPr></w:pPr>${after}`
+  }
   if (pPrAt !== -1) {
     // already marked: a redline saved again must not grow a second record
     const marked = new RegExp(`<w:rPr[\\s>]((?:(?!</w:rPr>)[\\s\\S])*)<w:${kind}[\\s/]`).test(rest)
@@ -3998,6 +4043,8 @@ function markParagraphRevision(paragraphXml: string, kind: 'ins' | 'del', attrs:
   if (rPrAt !== -1 && (pPrCloseAt === -1 || rPrAt < pPrCloseAt)) {
     // CT_ParaRPr order: w:ins/w:del come first
     const rPrOpenEnd = rest.indexOf('>', rPrAt) + 1
+    if (rest[rPrOpenEnd - 2] === '/')
+      return `${open}${rest.slice(0, rPrOpenEnd - 2)}>${record}</w:rPr>${rest.slice(rPrOpenEnd)}`
     return open + rest.slice(0, rPrOpenEnd) + record + rest.slice(rPrOpenEnd)
   }
   // no rPr yet: it goes before a pPrChange if one is there (CT_PPr order),
