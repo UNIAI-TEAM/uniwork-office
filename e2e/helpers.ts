@@ -453,6 +453,12 @@ export async function waitForPageWithUrl(
  * needs `includeHidden`, or a folded control is not found at all.
  */
 export async function revealRibbonControl(page: Page, control: Locator): Promise<Locator> {
+  // The groups fold in the frame after a tab switch. Asked before that, a
+  // control that is about to be folded away still counts as visible.
+  await control.waitFor({ state: 'attached' })
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
   if (await control.isVisible()) return control
   await page.locator('.ribbon-group', { has: control }).locator('.ribbon-group-fold').click()
   return control

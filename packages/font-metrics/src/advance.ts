@@ -11,7 +11,7 @@
  */
 import { closeSync, openSync, readFileSync } from 'node:fs'
 
-import { bestStyle, getFontIndex, norm, readTable, readTableDir } from './sfnt'
+import { bestStyle, faceKey, getFontIndex, norm, readTable, readTableDir } from './sfnt'
 import type { FaceRef } from './sfnt'
 import { woff2ToSfnt } from './woff2'
 
@@ -197,7 +197,12 @@ export function evictOldestEntry<K, V>(cache: Map<K, V>, max: number): void {
 }
 
 function faceAdvances(face: FaceRef): ParsedFace | null {
-  const key = `${face.path}#${face.offset}`
+  let key: string
+  try {
+    key = faceKey(face)
+  } catch {
+    return null // same answer as an unreadable file below
+  }
   const hit = faceCache.get(key)
   if (hit !== undefined) return hit
   let parsed: ParsedFace | null
