@@ -29,7 +29,9 @@ export {
   extractMarkdownImageSources,
   rewriteMarkdownImageSources,
 } from '@genoffice/electron-utils/asset-markup'
-export { resolveSafeRelativeImagePath } from '@genoffice/electron-utils/owned-assets'
+import { resolveSafeRelativeImagePath } from '@genoffice/electron-utils/owned-assets'
+
+export { resolveSafeRelativeImagePath }
 
 /** The picture types an AI run can save (renderer/ai/tools.ts sniffImageExt), and nothing else. */
 const AI_RUN_IMAGE_EXTS = new Set(['png', 'jpg', 'gif'])

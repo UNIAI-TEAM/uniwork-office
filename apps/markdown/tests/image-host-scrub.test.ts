@@ -138,7 +138,7 @@ describe('a host that echoes the key', () => {
       const body = JSON.stringify({ message: `Bad credentials: ${echo}` })
       const result = await upload(GITHUB, async () => respond(401, body))
       expectClean(result, SECRET)
-      expect(result.error).toContain('GitHub 401: Bad credentials')
+      expect(result.error).toContain('Repository 401: Bad credentials')
     }
   })
 

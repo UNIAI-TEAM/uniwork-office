@@ -4264,7 +4264,7 @@ export const strings = {
     addressInvalid: 'Este endereço não pode ser usado aqui',
     imageHostKeyUnencrypted:
       'A chave está armazenada sem criptografia neste computador porque a criptografia do sistema não está disponível.',
-    imageHostKeyUnreadable: 'Não foi possível ler a chave salva. Digite-a novamente.',
+    imageHostKeyUnreadable: 'Não foi possível ler a chave salva. Informe-a novamente.',
     imageHostKeyNotSaved:
       'O armazenamento seguro não está disponível neste computador, por isso a chave não foi salva.',
     linkAddress: 'Endereço',

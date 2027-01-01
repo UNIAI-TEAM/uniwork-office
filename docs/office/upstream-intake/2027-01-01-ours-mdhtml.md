@@ -152,3 +152,21 @@ what was kept (ours, theirs, or both merged).
 
 - `packages/ui/src/clarify-card-base.css` (ours, shared by every AI panel):
   **theirs** for the two font sizes.
+
+## What running the tests changed (M04, M06, M08, M02)
+
+- `apps/markdown/src/renderer/editor/linkFollow.ts`: raw HTML is kept as source
+  text here (`rawHtml.ts`, ours), so upstream's anchor node never sees it. A
+  `#fragment` now also finds an `id` / `<a name>` inside that kept source, and a
+  raw HTML block is selected whole. Their cases that expect rendered raw HTML
+  are rewritten or dropped in `link-follow.test.ts`.
+- `apps/markdown/src/renderer/export/docxExport.ts`: pictures are collected
+  after our raw HTML is degraded, so `<img width>` pictures are embedded.
+- Tests changed to ours: `link-dialog.test.ts` (our ⌘K asks the ribbon),
+  `image-host-scrub.test.ts` (our "Repository" wording),
+  `image-host-wording.test.ts` (ours: a one-letter token was masked in every
+  word, as the scrubber should; a token of real length now), the pt string
+  `imageHostKeyUnreadable` (that test forbids "git", which "Digite" contains),
+  `modal-open.test.ts` (our key handler's two gates).
+- Skipped in `docx-export.test.ts`, each saying why: three cases that need the
+  Word engine's half of the snapshot.

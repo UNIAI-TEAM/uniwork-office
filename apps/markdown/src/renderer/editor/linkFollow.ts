@@ -1,7 +1,8 @@
 import { Extension } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
-import { Plugin, TextSelection } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, type Selection, TextSelection } from '@tiptap/pm/state'
 import { dirOf } from './localImage'
+import { RAW_HTML_BLOCK, RAW_HTML_INLINE } from './rawHtml'
 import { wikiFragmentPosition } from './wikilink'
 
 export type LinkTarget =
@@ -62,15 +63,41 @@ function headingSlug(text: string): string {
     .replace(/ /g, '-')
 }
 
+/** Whether raw HTML kept as written names this place: an element with that id, or `<a name>`. */
+function rawHtmlNames(raw: string, id: string): boolean {
+  if (!id || !raw.includes(id)) return false
+  // parsed into a detached document: nothing runs or loads, and comments name nothing
+  const parsed = new DOMParser().parseFromString(raw, 'text/html')
+  return [...parsed.querySelectorAll('[id], a[name]')].some(
+    (el) => el.id === id || (el.tagName === 'A' && el.getAttribute('name') === id),
+  )
+}
+
 function htmlIdPosition(doc: PmNode, id: string): number | null {
   let found: number | null = null
   doc.descendants((node, pos) => {
     if (found !== null) return false
     if (node.type.name === 'htmlAnchor' && node.attrs.id === id) found = pos
     else if (node.type.name === 'heading' && node.attrs.htmlId === id) found = pos + 1
+    // this editor keeps raw HTML as its source text, so the id is read out of that
+    else if (node.type.name === RAW_HTML_BLOCK && rawHtmlNames(String(node.attrs.raw), id))
+      found = pos
+    else if (
+      node.isText &&
+      node.marks.some((mark) => mark.type.name === RAW_HTML_INLINE) &&
+      rawHtmlNames(node.text ?? '', id)
+    )
+      found = pos
     return found === null
   })
   return found
+}
+
+/** The selection that puts the reader at a place found above: a raw HTML block is picked whole. */
+export function linkSelection(doc: PmNode, pos: number): Selection {
+  return doc.nodeAt(pos)?.type.name === RAW_HTML_BLOCK
+    ? NodeSelection.create(doc, pos)
+    : TextSelection.near(doc.resolve(pos))
 }
 
 /** Where `#fragment` lands: the heading with that text, else an explicit HTML id, else the heading whose GitHub-style anchor it is. */
@@ -141,7 +168,7 @@ export const LinkFollow = Extension.create<LinkFollowOptions>({
             else {
               const pos = linkFragmentPosition(view.state.doc, target.fragment)
               if (pos !== null) {
-                const selection = TextSelection.near(view.state.doc.resolve(pos))
+                const selection = linkSelection(view.state.doc, pos)
                 view.dispatch(view.state.tr.setSelection(selection).scrollIntoView())
               } else options.onUnfollowed('fragment', href)
             }

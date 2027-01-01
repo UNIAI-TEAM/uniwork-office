@@ -33,6 +33,15 @@ const clientRects = Range.prototype.getClientRects
 /** Enough of the preload API for the app to open one document. */
 function makeHtmlApi() {
   const explicit: Record<string, unknown> = {
+    // our web frame's methods: absent on the desktop, which this test mounts
+    connectPreview: undefined,
+    consumeRecovered: undefined,
+    onStaticPreview: undefined,
+    provideText: undefined,
+    noteDocumentMounted: undefined,
+    consumeAiPreset: undefined,
+    onAiPreset: undefined,
+    openInDesktopApp: undefined,
     consumePending: () => Promise.resolve('/tmp/page.html'),
     readFile: () => Promise.resolve(PAGE),
     getPreviewInfo: () => Promise.resolve({ url: 'html-preview://test/' }),
@@ -70,6 +79,8 @@ beforeEach(() => {
   }))
   // jsdom lays nothing out; the source editor measures its lines once it is mounted
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+  // our AI panel keeps its chat scrolled to the bottom; jsdom has no scrollTo
+  Element.prototype.scrollTo = () => {}
   localStorage.clear()
   served = ''
   posted = []
@@ -191,16 +202,19 @@ describe('the Find key pressed inside the preview', () => {
     const field = dialog!.querySelector('input')!
     act(() => field.focus())
 
+    // our relay replays a key only while the preview holds the keyboard
+    previewFrame().focus()
     press(win, FIND_KEY)
     // the frame reported the key; it is the app that declines it
     expect(finds()).toHaveLength(1)
     expect(findPanel()).toBeNull()
     expect(openDialog()).toBe(dialog)
-    expect(document.activeElement).toBe(field)
+    expect(document.activeElement).toBe(previewFrame())
     expect(host.querySelector('.workspace')!.className).toContain('view-preview')
 
-    act(() => dialog!.querySelector<HTMLElement>('.modal-actions button')!.click())
+    act(() => dialog!.querySelector<HTMLElement>('.redact-dialog-actions button, .modal-actions button')!.click())
     expect(openDialog()).toBeNull()
+    previewFrame().focus()
     press(win, FIND_KEY)
     expect(findPanel()).not.toBeNull()
     expect(document.activeElement).toBe(findFields()[0])

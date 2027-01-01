@@ -437,8 +437,11 @@ export async function mapDocToSaveBlocks(
   loadImage: ImageLoader,
   renderDiagram?: DiagramRenderer,
 ): Promise<DocxMapping> {
+  // raw HTML kept verbatim in the .md degrades like before: text and semantic
+  // tags carry over, styling and comments do not
+  const plain = degradeRawHtml(doc, rawHtmlDegrader())
   const sources = new Map<string, number>()
-  collectPictureSources(doc, sources)
+  collectPictureSources(plain, sources)
   const pictures = new Map<string, NewImage | null>()
   for (const [src, displayWidthPx] of sources) {
     pictures.set(src, await loadImage(src, displayWidthPx || undefined).catch(() => null))
@@ -453,9 +456,7 @@ export async function mapDocToSaveBlocks(
     newPictures: {},
     pendingDiagrams: [],
   }
-  // raw HTML kept verbatim in the .md degrades like before: text and semantic
-  // tags carry over, styling and comments do not
-  for (const node of degradeRawHtml(doc, rawHtmlDegrader()).content ?? []) walkBlock(ctx, node)
+  for (const node of plain.content ?? []) walkBlock(ctx, node)
 
   for (const pending of ctx.pendingDiagrams) {
     const image = await ctx.renderDiagram!(pending.source, pending.language).catch(() => null)

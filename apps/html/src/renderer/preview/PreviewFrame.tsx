@@ -68,7 +68,7 @@ interface Props {
  * own scripts share the inspector's realm and can forge anything it sends.
  */
 export const PreviewFrame = forwardRef<PreviewFrameHandle, Props>(function PreviewFrame(
-  { url, nonce, zoom, scriptsOff, onMessage, onLoad, draft },
+  { url, nonce, zoom, scriptsOff, onMessage, onLoad, draft, onDraftFindKey },
   ref,
 ) {
   const frameRef = useRef<HTMLIFrameElement>(null)

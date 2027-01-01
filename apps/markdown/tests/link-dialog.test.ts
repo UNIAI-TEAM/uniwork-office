@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { LinkDialog } from '../src/renderer/components/LinkDialog'
+import { OPEN_LINK_EVENT } from '../src/renderer/editor/tableKeymap'
 import { t } from '../src/renderer/i18n/locale'
 
 let root: Root
@@ -134,24 +135,22 @@ describe('an address the link cannot take', () => {
 })
 
 describe('Mod-k', () => {
-  it('asks for an address on plain text and removes the link on a linked one', () => {
-    const onLink = vi.fn()
+  // ours: the key asks the ribbon, which opens its link field (the dialog while folded)
+  it('asks the ribbon for a link', () => {
+    const asked = vi.fn()
+    window.addEventListener(OPEN_LINK_EVENT, asked)
     const editor = new Editor({
       element: document.createElement('div'),
       extensions: buildExtensions({
         slashController: { onOpen() {}, onUpdate() {}, onKeyDown: () => false, onClose() {} },
         slashItems: () => [],
-        onLink,
       }),
       content: '<p>word</p>',
     })
     editor.commands.setTextSelection({ from: 1, to: 5 })
     editor.commands.keyboardShortcut('Mod-k')
-    expect(onLink).toHaveBeenCalledTimes(1)
-    editor.commands.setLink({ href: 'https://example.com' })
-    editor.commands.keyboardShortcut('Mod-k')
-    expect(onLink).toHaveBeenCalledTimes(1)
-    expect(editor.isActive('link')).toBe(false)
+    expect(asked).toHaveBeenCalledTimes(1)
+    window.removeEventListener(OPEN_LINK_EVENT, asked)
     editor.destroy()
   })
 })

@@ -169,7 +169,9 @@ const APP = '../src/renderer/App.tsx'
 it('App.tsx asks before a shortcut, a menu command or an undo reaches the page', async () => {
   // App pulls in the whole editor, so its wiring is pinned by reading the source
   const app = await readFile(fileURLToPath(new URL(APP, import.meta.url)), 'utf8')
-  expect(app).toContain('if (modalHoldsShortcut(event)) return')
+  // ours asks before the shortcut table, and again before any command that is not Save
+  expect(app).toContain('&& modalHoldsShortcut(event)) return')
+  expect(app).toContain("if (isModalOpen() && command !== 'save' && command !== 'saveAs') return")
   expect(app).toContain("addEventListener('beforeinput', keepInputInModal, true)")
   expect(app).toContain('if (!isModalOpen()) void runExport(format)')
   expect(app).toContain('if (!isModalOpen()) void printDoc()')
