@@ -123,6 +123,20 @@ export const desktopAiRun: AiRunTracker = createAiRunTracker({
  * LLM providers (avoids renderer CORS) and streams chunks back per requestId.
  * Each app wires in its own preload bridge and i18n via the options.
  */
+const newSessionListeners = new Set<() => void>()
+
+/**
+ * Hear a panel's chat start over (New chat, another account), at once and before its next request:
+ * what would go on with the old chat by itself has to be dropped. Heard from every IPC transport of
+ * the page; opening a panel or running a preset does not start a chat over.
+ */
+export function onNewSession(listener: () => void): () => void {
+  newSessionListeners.add(listener)
+  return () => {
+    newSessionListeners.delete(listener)
+  }
+}
+
 export function createIpcTransport<S>(options: IpcTransportOptions<S>): IpcTransport {
   const timeoutText = () => options.timeoutErrorText?.() ?? options.unknownErrorText()
   // moved by newSession: a late answer of the old chat is then stored where nothing reads it
@@ -134,6 +148,7 @@ export function createIpcTransport<S>(options: IpcTransportOptions<S>): IpcTrans
     },
     newSession() {
       sessionId = crypto.randomUUID()
+      for (const listener of [...newSessionListeners]) listener()
     },
     stream(request: AgentStreamRequest, cb) {
       const requestId = crypto.randomUUID()
