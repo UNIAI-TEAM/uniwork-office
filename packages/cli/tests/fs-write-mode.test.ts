@@ -72,11 +72,29 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       actual.chmodSync(dir, 0o555)
       let failed = false
       vi.mocked(writeFileSync).mockImplementation((...args) => {
-        if (args[0] === target && !failed) {
+        if (typeof args[0] === 'number' && !failed) {
           failed = true
-          actual.writeFileSync(target, 'ne')
+          actual.writeFileSync(args[0], 'ne')
           throw errno('ENOSPC')
         }
+        return actual.writeFileSync(...(args as Parameters<typeof actual.writeFileSync>))
+      })
+      try {
+        expect(() => writeOutput(target, 'new')).toThrow('ENOSPC: injected')
+      } finally {
+        actual.chmodSync(dir, 0o755)
+      }
+      expect(readFileSync(target, 'utf8')).toBe('old')
+    })
+
+    it('does not open a file it could not back up', () => {
+      const dir = tempDir()
+      dirs.push(dir)
+      const target = join(dir, 'document.docx')
+      actual.writeFileSync(target, 'old')
+      actual.chmodSync(dir, 0o555)
+      vi.mocked(writeFileSync).mockImplementation((...args) => {
+        if (String(args[0]).endsWith('.held-original')) throw errno('ENOSPC')
         return actual.writeFileSync(...(args as Parameters<typeof actual.writeFileSync>))
       })
       try {
@@ -94,7 +112,7 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       actual.writeFileSync(target, 'old')
       actual.chmodSync(dir, 0o555)
       vi.mocked(writeFileSync).mockImplementation((...args) => {
-        if (args[0] === target) throw errno('EIO')
+        if (typeof args[0] === 'number') throw errno('EIO')
         return actual.writeFileSync(...(args as Parameters<typeof actual.writeFileSync>))
       })
       let message = ''
@@ -110,7 +128,7 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       rmSync(join(kept, '..'), { recursive: true, force: true })
     })
 
-    it('keeps the newest finished file when the one on disk is already half-written', () => {
+    it('holds the original and the newest finished file through failed retries', () => {
       const dir = tempDir()
       dirs.push(dir)
       const target = join(dir, 'document.docx')
@@ -118,8 +136,8 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       actual.chmodSync(dir, 0o555)
       let refuse = true
       vi.mocked(writeFileSync).mockImplementation((...args) => {
-        if (args[0] === target && refuse) {
-          actual.writeFileSync(target, 'ne')
+        if (typeof args[0] === 'number' && refuse) {
+          actual.writeFileSync(args[0], 'ne')
           throw errno('EIO')
         }
         return actual.writeFileSync(...(args as Parameters<typeof actual.writeFileSync>))
@@ -135,8 +153,9 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       try {
         const first = keptBy('new 1')
         const second = keptBy('new 2')
+        expect(second).toBe(first)
         expect(readFileSync(second, 'utf8')).toBe('new 2')
-        expect(actual.existsSync(first)).toBe(false)
+        expect(readFileSync(join(second, '..', '.held-original'), 'utf8')).toBe('old')
         refuse = false
         writeOutput(target, 'new 3')
         expect(actual.existsSync(second)).toBe(false)

@@ -2,11 +2,13 @@ import { createHash, randomBytes } from 'node:crypto'
 import {
   accessSync,
   chmodSync,
+  closeSync,
   constants,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
+  openSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -181,60 +183,201 @@ function onlyTheFileTakesWrites(abs: string): boolean {
   }
 }
 
-/** One prefix per file, so a later attempt finds what an earlier one left. */
-const stagedAwayPrefix = (abs: string) =>
-  `uniwork-cli-save-${createHash('sha256').update(abs).digest('hex').slice(0, 12)}-`
+// The app does the same under the same names (electron-utils/src/in-place-save.ts),
+// so the two never write one file at once.
+const ORIGINAL = '.held-original'
+const LEFT = '.held-left'
+const LOCK_WAIT_MS = 50
+const LOCK_GIVE_UP_MS = 30_000
+const LOCK_ABANDONED_MS = 10 * 60_000
 
-function stagedAway(abs: string, except?: string): string[] {
-  const prefix = stagedAwayPrefix(abs)
-  return readdirSync(tmpdir()).filter((name) => name.startsWith(prefix) && name !== except)
+const userId = () => process.getuid?.() ?? 0
+const errorCode = (err: unknown) => (err as NodeJS.ErrnoException).code ?? ''
+const sha256 = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex')
+
+/** cleaning up never turns a write that landed into a failure, nor hides why one did not */
+function discard(path: string): void {
+  try {
+    rmSync(path, { recursive: true, force: true })
+  } catch {
+    // left for the system to clear
+  }
 }
 
-function dropStagedAway(abs: string, keep?: string): void {
-  for (const name of stagedAway(abs, keep))
-    rmSync(join(tmpdir(), name), { recursive: true, force: true })
+function placesFor(abs: string) {
+  let real = abs
+  try {
+    real = realpathSync(abs)
+  } catch {
+    // the name as given stands
+  }
+  const prefix = join(tmpdir(), `uniwork-save-${userId()}-${sha256(real).slice(0, 16)}`)
+  return { stagePrefix: `${prefix}-`, held: `${prefix}.held`, lock: `${prefix}.lock` }
+}
+
+/** False when there is none; a folder someone else made is neither read nor written. */
+function isOwnFolder(path: string): boolean {
+  let found
+  try {
+    found = lstatSync(path)
+  } catch (err) {
+    if (errorCode(err) === 'ENOENT') return false
+    throw err
+  }
+  if (found.isDirectory() && found.uid === userId() && (found.mode & 0o077) === 0) return true
+  throw Object.assign(new Error(`EACCES: not a private folder of this user, ${path}`), {
+    code: 'EACCES',
+  })
+}
+
+function isAbandoned(lock: string): boolean {
+  let pid: number
+  try {
+    if (Date.now() - statSync(lock).mtimeMs > LOCK_ABANDONED_MS) return true
+    pid = Number(readFileSync(join(lock, 'pid'), 'utf8'))
+  } catch {
+    return false
+  }
+  if (!(pid > 0)) return false
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch (err) {
+    return errorCode(err) === 'ESRCH'
+  }
+}
+
+/** one process at a time writes a file in place; returns the release */
+function lockFile(lock: string): () => void {
+  const until = Date.now() + LOCK_GIVE_UP_MS
+  for (;;) {
+    try {
+      mkdirSync(lock, { mode: 0o700 })
+      break
+    } catch (err) {
+      if (errorCode(err) !== 'EEXIST') throw err
+      if (Date.now() > until)
+        throw Object.assign(new Error(`EBUSY: another save of this file is running, ${lock}`), {
+          code: 'EBUSY',
+        })
+      if (isAbandoned(lock)) {
+        // only one waiter gets it away; one made in the meantime is handed back
+        const aside = `${lock}.${randomBytes(4).toString('hex')}`
+        try {
+          renameSync(lock, aside)
+          if (isAbandoned(aside)) discard(aside)
+          else renameSync(aside, lock)
+        } catch {
+          // another waiter was first
+        }
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_WAIT_MS)
+    }
+  }
+  const release = () => discard(lock)
+  try {
+    writeFileSync(join(lock, 'pid'), String(process.pid))
+  } catch (err) {
+    release()
+    throw err
+  }
+  return release
+}
+
+/** A held original stands until someone else has written the file. */
+function heldStillStands(held: string, abs: string): boolean {
+  if (!existsSync(join(held, ORIGINAL))) return false
+  try {
+    return sha256(readFileSync(abs)) === readFileSync(join(held, LEFT), 'utf8')
+  } catch {
+    // no note of what was left: a write stopped in the middle
+    return true
+  }
+}
+
+/** writes `bytes` over `abs`; a failure says whether the file had been opened, so truncated */
+function overwrite(abs: string, bytes: Uint8Array | string): void {
+  const fd = openSync(abs, 'w')
+  try {
+    try {
+      writeFileSync(fd, bytes)
+    } finally {
+      closeSync(fd)
+    }
+  } catch (err) {
+    throw Object.assign(err as Error, { targetOpened: true })
+  }
 }
 
 /**
- * The new bytes are complete in the system temp folder before the file is
- * opened. A write that fails may have left the file half-written, so what it
- * held is put back. Where that fails too, the staged copy stays and the error
- * says where; it replaces the one an earlier failed attempt left.
+ * The new bytes are complete in the system temp folder, and what the file holds
+ * is backed up there, before the file is opened. A write that fails may have
+ * left the file half-written, so what it held is put back. Where that fails too,
+ * the original and the new bytes are held until a later save lands, and the
+ * error says where the finished file is.
  */
 function writeInPlaceFromAway(abs: string, bytes: Uint8Array | string): void {
-  const dir = mkdtempSync(join(tmpdir(), stagedAwayPrefix(abs)))
-  const staged = join(dir, basename(abs))
+  const places = placesFor(abs)
+  const stage = mkdtempSync(places.stagePrefix)
+  let spent = true
   try {
+    const staged = join(stage, basename(abs))
     writeFileSync(staged, bytes)
-  } catch (err) {
-    rmSync(dir, { recursive: true, force: true })
-    throw err
-  }
-  let before: Buffer | undefined
-  try {
-    // a copy an earlier attempt left says the file may already be half-written
-    if (stagedAway(abs, basename(dir)).length === 0 && statSync(abs).isFile())
-      before = readFileSync(abs)
-  } catch {
-    // nothing to put back
-  }
-  try {
-    writeFileSync(abs, bytes)
-  } catch (err) {
-    let putBack = false
+    const unlock = lockFile(places.lock)
     try {
-      if (before) writeFileSync(abs, before)
-      putBack = before !== undefined
-    } catch {
-      // the staged copy is what is left
+      const { held } = places
+      const original = join(held, ORIGINAL)
+      const holding = isOwnFolder(held) && heldStillStands(held, abs)
+      if (!holding) {
+        // a file that cannot be backed up is not opened
+        const copy = join(stage, ORIGINAL)
+        writeFileSync(copy, readFileSync(abs))
+        if (!isOwnFolder(held)) mkdirSync(held, { mode: 0o700 })
+        renameSync(copy, original)
+      }
+      rmSync(join(held, LEFT), { force: true })
+      try {
+        overwrite(abs, bytes)
+      } catch (err) {
+        const opened = (err as { targetOpened?: boolean }).targetOpened === true
+        let putBack = false
+        if (opened) {
+          try {
+            overwrite(abs, readFileSync(original))
+            putBack = true
+          } catch {
+            // the original stays held
+          }
+        }
+        if (putBack) {
+          discard(held)
+          throw err
+        }
+        let kept = join(held, basename(abs))
+        try {
+          renameSync(staged, kept)
+        } catch {
+          kept = staged
+          spent = false
+        }
+        if (!opened && !holding) discard(original)
+        else {
+          try {
+            writeFileSync(join(held, LEFT), sha256(readFileSync(abs)))
+          } catch {
+            // the original then stands whatever the file holds
+          }
+        }
+        if (err instanceof Error) err.message += ` (the finished file was kept at ${kept})`
+        throw err
+      }
+      discard(held)
+    } finally {
+      unlock()
     }
-    if (putBack) rmSync(dir, { recursive: true, force: true })
-    else dropStagedAway(abs, basename(dir))
-    if (!putBack && err instanceof Error)
-      err.message += ` (the finished file was kept at ${staged})`
-    throw err
+  } finally {
+    if (spent) discard(stage)
   }
-  dropStagedAway(abs)
 }
 
 export interface OutputOptions {

@@ -1,4 +1,9 @@
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
+  existsSync,
+  realpathSync,
+  mkdirSync,
   chmodSync,
   fsyncSync,
   mkdtempSync,
@@ -13,7 +18,7 @@ import {
 import { copyFile, link, open, rename, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   atomicCopyFile,
   atomicCopyFileExclusive,
@@ -638,11 +643,42 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       })
     }
 
+    // earlier tests leave refusals behind; these write to a real disk
+    beforeEach(async () => {
+      const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+      vi.mocked(open).mockReset().mockImplementation(actual.open)
+      vi.mocked(rename).mockReset().mockImplementation(actual.rename)
+      vi.mocked(copyFile).mockReset().mockImplementation(actual.copyFile)
+      vi.mocked(writeFile).mockReset().mockImplementation(actual.writeFile)
+    })
+
     afterEach(async () => {
       if (dir) chmodSync(dir, 0o755)
       const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
       vi.mocked(open).mockReset().mockImplementation(actual.open)
+      vi.mocked(copyFile).mockReset().mockImplementation(actual.copyFile)
     })
+
+    /** Writes into `target` stop after it is truncated, as on a full disk, `times` times. */
+    const failWrites = async (target: string, times = Infinity) => {
+      const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+      let left = times
+      vi.mocked(open).mockImplementation(async (...args) => {
+        const handle = await actual.open(...(args as Parameters<typeof actual.open>))
+        if (String(args[0]) === target && args[1] === 'w' && left > 0) {
+          left -= 1
+          handle.write = (async () => {
+            throw errnoError('ENOSPC')
+          }) as typeof handle.write
+        }
+        return handle
+      })
+    }
+    const heldSince = (before: string[]) =>
+      join(
+        tmpdir(),
+        stagedLeft().find((n) => n.endsWith('.held') && !before.includes(n))!,
+      )
 
     it('atomicWriteFile writes into the document', async () => {
       const target = lockedFolder()
@@ -749,6 +785,79 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       expect(order).toEqual(['first staged', 'second staged'])
       expect(readFileSync(target, 'utf8')).toBe('second')
       expect(stagedLeft()).toEqual(staged)
+    })
+
+    it('does not open a document it could not back up', async () => {
+      const target = lockedFolder()
+      const staged = stagedLeft()
+      vi.mocked(copyFile).mockRejectedValue(errnoError('ENOSPC'))
+      await refuseWriteOpen((path) => path.endsWith('.held-original'), 'ENOSPC')
+      await expect(atomicWriteFile(target, Buffer.from('new'))).rejects.toMatchObject({
+        code: 'ENOSPC',
+      })
+      expect(readFileSync(target, 'utf8')).toBe('old')
+      expect(stagedLeft()).toEqual(staged)
+    })
+
+    it('holds the original through failed retries, until it is back', async () => {
+      const target = lockedFolder()
+      const staged = stagedLeft()
+      await failWrites(target)
+      for (const bytes of ['new 0', 'new 1']) {
+        await expect(atomicWriteFile(target, Buffer.from(bytes))).rejects.toMatchObject({
+          code: 'ENOSPC',
+        })
+      }
+      const held = heldSince(staged)
+      expect(readFileSync(join(held, '.held-original'), 'utf8')).toBe('old')
+      expect(readFileSync(join(held, 'a.docx'), 'utf8')).toBe('new 1')
+      await failWrites(target, 1)
+      await expect(atomicWriteFile(target, Buffer.from('new 2'))).rejects.toMatchObject({
+        code: 'ENOSPC',
+      })
+      expect(readFileSync(target, 'utf8')).toBe('old')
+      expect(stagedLeft()).toEqual(staged)
+    })
+
+    it('takes a new backup of a document written by someone else since', async () => {
+      const target = lockedFolder()
+      const staged = stagedLeft()
+      await failWrites(target)
+      await expect(atomicWriteFile(target, Buffer.from('new'))).rejects.toThrow('ENOSPC')
+      writeFileSync(target, 'theirs')
+      await failWrites(target, 1)
+      await expect(atomicWriteFile(target, Buffer.from('newer'))).rejects.toThrow('ENOSPC')
+      expect(readFileSync(target, 'utf8')).toBe('theirs')
+      expect(stagedLeft()).toEqual(staged)
+    })
+
+    const lockOf = (target: string) => {
+      const hash = createHash('sha256').update(realpathSync(target)).digest('hex').slice(0, 16)
+      return join(tmpdir(), `uniwork-save-${process.getuid!()}-${hash}.lock`)
+    }
+
+    it('waits while another process is writing the document', async () => {
+      const target = lockedFolder()
+      mkdirSync(lockOf(target))
+      writeFileSync(join(lockOf(target), 'pid'), String(process.pid))
+      const saving = atomicWriteFile(target, Buffer.from('new'))
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(readFileSync(target, 'utf8')).toBe('old')
+      rmSync(lockOf(target), { recursive: true })
+      await saving
+      expect(readFileSync(target, 'utf8')).toBe('new')
+    })
+
+    it('does not wait for a process that is gone', async () => {
+      const target = lockedFolder()
+      mkdirSync(lockOf(target))
+      writeFileSync(
+        join(lockOf(target), 'pid'),
+        String(spawnSync(process.execPath, ['-e', '']).pid),
+      )
+      await atomicWriteFile(target, Buffer.from('new'))
+      expect(readFileSync(target, 'utf8')).toBe('new')
+      expect(existsSync(lockOf(target))).toBe(false)
     })
 
     it('a document that refuses the write too fails as before', async () => {
