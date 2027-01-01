@@ -79,7 +79,7 @@ export const es = {
   aiWorkedStepsOne: 'Completado · {n} paso',
   aiWorkedStepsFew: 'Completado · {n} pasos',
   aiEditsPaused:
-    'El asistente está trabajando en este documento. Tus ediciones están en pausa; detén al asistente para continuar.',
+    'Mind está trabajando en este documento. Tus ediciones están en pausa; detén Mind para continuar.',
   aiGroupWorking: 'En curso…',
   aiWorking: 'Procesando',
   aiErrorPrefix: 'Error: {error}',

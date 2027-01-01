@@ -5,7 +5,7 @@ export const cs = {
   aiRunUndoDone: 'Běh vrácen',
   aiRunUndoLater:
     'Po tomto běhu následovaly další změny. Nejprve je vraťte zpět a pak vraťte tento běh.',
-  aiRunUndoBusy: 'Dostupné, až asistent skončí.',
+  aiRunUndoBusy: 'Dostupné, až Mind skončí.',
   aiEditsPaused:
-    'Asistent pracuje na tomto dokumentu. Vaše úpravy jsou pozastaveny; pro pokračování asistenta zastavte.',
+    'Mind pracuje na tomto dokumentu. Vaše úpravy jsou pozastaveny; pro pokračování Mind zastavte.',
 } satisfies Record<keyof typeof zh, string>

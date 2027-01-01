@@ -77,7 +77,7 @@ export const vi = {
   aiWorkedStepsOne: 'Đã xử lý · {n} bước',
   aiWorkedStepsFew: 'Đã xử lý · {n} bước',
   aiEditsPaused:
-    'Trợ lý đang làm việc với tài liệu này. Bạn tạm thời không sửa được; hãy dừng trợ lý để tiếp tục.',
+    'Mind đang làm việc với tài liệu này. Bạn tạm thời không sửa được; hãy dừng Mind để tiếp tục.',
   aiGroupWorking: 'Đang xử lý…',
   aiWorking: 'Đang xử lý',
   aiErrorPrefix: 'Lỗi: {error}',
