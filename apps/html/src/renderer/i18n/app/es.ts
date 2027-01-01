@@ -178,6 +178,7 @@ export const es = {
   imageRemoveBg: 'Quitar fondo',
   imageResetSize: 'Restablecer tamaño',
   imageCutoutTolerance: 'Tolerancia',
+  imageCutoutAlmostAll: 'Se quitaría casi toda la imagen; reduzca la tolerancia.',
   imageCutoutHint:
     'El color de fondo se muestrea automáticamente en los bordes de la imagen; cuanto mayor sea la tolerancia, más colores similares se quitarán. En esta vista previa se ha quitado aproximadamente el {pct} % de los píxeles.',
   imageCropHint:

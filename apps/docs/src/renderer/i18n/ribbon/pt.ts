@@ -50,6 +50,7 @@ export const pt = {
   ribbonImageLoadFail: 'Falha ao carregar a imagem',
   ribbonImageProcessFail: 'Falha ao processar a imagem',
   ribbonCutoutTolerance: 'Tolerância',
+  ribbonCutoutAlmostAll: 'Quase toda a imagem seria removida; reduza a tolerância.',
   ribbonCutoutHint:
     'As cores de fundo são amostradas das bordas da imagem; quanto maior a tolerância, mais cores semelhantes são removidas. Cerca de {pct}% dos pixels removidos nesta prévia.',
   ribbonOk: 'OK',

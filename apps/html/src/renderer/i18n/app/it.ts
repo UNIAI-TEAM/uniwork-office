@@ -180,6 +180,7 @@ export const it = {
   imageRemoveBg: 'Rimuovi sfondo',
   imageResetSize: 'Reimposta dimensioni',
   imageCutoutTolerance: 'Tolleranza',
+  imageCutoutAlmostAll: "Verrebbe rimossa quasi tutta l'immagine; riduci la tolleranza.",
   imageCutoutHint:
     "I colori di sfondo vengono campionati dai bordi dell'immagine; una tolleranza più alta rimuove più colori simili. Circa il {pct}% dei pixel rimossi in questa anteprima.",
   imageCropHint:

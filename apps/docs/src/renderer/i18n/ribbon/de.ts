@@ -50,6 +50,7 @@ export const de = {
   ribbonImageLoadFail: 'Bild konnte nicht geladen werden',
   ribbonImageProcessFail: 'Bildverarbeitung fehlgeschlagen',
   ribbonCutoutTolerance: 'Toleranz',
+  ribbonCutoutAlmostAll: 'Fast das gesamte Bild würde entfernt; verringern Sie die Toleranz.',
   ribbonCutoutHint:
     'Die Hintergrundfarbe wird automatisch an den Bildrändern ermittelt; je höher die Toleranz, desto mehr ähnliche Farben werden entfernt. In dieser Vorschau wurden etwa {pct} % der Pixel entfernt.',
   ribbonOk: 'OK',

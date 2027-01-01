@@ -177,6 +177,7 @@ export const ja = {
   imageRemoveBg: '背景の削除',
   imageResetSize: 'サイズのリセット',
   imageCutoutTolerance: '許容値',
+  imageCutoutAlmostAll: '画像のほぼ全体が削除されます。許容値を下げてください。',
   imageCutoutHint:
     '画像の縁から背景色を自動サンプリング。許容値が大きいほど、近い色が多く削除されます。現在のプレビューでは約 {pct}% のピクセルを削除済み。',
   imageCropHint:

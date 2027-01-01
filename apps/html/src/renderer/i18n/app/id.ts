@@ -176,6 +176,7 @@ export const id = {
   imageRemoveBg: 'Hapus Latar Belakang',
   imageResetSize: 'Atur Ulang Ukuran',
   imageCutoutTolerance: 'Toleransi',
+  imageCutoutAlmostAll: 'Hampir seluruh gambar akan dihapus; turunkan toleransi.',
   imageCutoutHint:
     'Warna latar belakang diambil otomatis dari tepi gambar; makin besar toleransinya, makin banyak warna serupa yang dihapus. Sekitar {pct}% piksel telah dihapus pada pratinjau ini.',
   imageCropHint:

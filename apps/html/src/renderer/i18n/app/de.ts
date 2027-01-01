@@ -179,6 +179,7 @@ export const de = {
   imageRemoveBg: 'Hintergrund entfernen',
   imageResetSize: 'Größe zurücksetzen',
   imageCutoutTolerance: 'Toleranz',
+  imageCutoutAlmostAll: 'Fast das gesamte Bild würde entfernt; verringern Sie die Toleranz.',
   imageCutoutHint:
     'Die Hintergrundfarbe wird automatisch an den Bildrändern ermittelt; je höher die Toleranz, desto mehr ähnliche Farben werden entfernt. In dieser Vorschau wurden etwa {pct} % der Pixel entfernt.',
   imageCropHint:
