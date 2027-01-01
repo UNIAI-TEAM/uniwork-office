@@ -426,6 +426,7 @@ export function AskUniThread({
           content: state.question,
           citations: [],
           ...(state.skillNames?.length ? { skillNames: state.skillNames } : {}),
+          ...(state.fileNames?.length ? { fileNames: state.fileNames } : {}),
         }}
       />,
     )

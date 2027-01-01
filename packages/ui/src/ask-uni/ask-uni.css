@@ -36,6 +36,11 @@
   gap: 4px;
 }
 
+/* the chips of what went with it stand under the bubble, on its side */
+.askuni-v2-turn.is-user .ai-skill-chips {
+  justify-content: flex-end;
+}
+
 /* who and when, over a turn */
 .askuni-v2-meta {
   display: flex;

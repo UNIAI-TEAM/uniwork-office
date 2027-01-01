@@ -51,7 +51,7 @@ export const pt = {
   otherTurn: 'O Mind ainda está respondendo a outro pedido sobre este arquivo.',
   stopOther: 'Parar',
   attach: 'Anexar arquivo',
-  skillsTooLong: 'As skills anexadas são longas demais. Remova uma e envie novamente.',
-  skillMissing: 'A skill {names} não está mais instalada.',
-  skillUnreadable: 'Não foi possível ler as skills anexadas. Tente novamente.',
+  skillsTooLong: 'As habilidades anexadas são longas demais. Remova uma e envie novamente.',
+  skillMissing: 'A habilidade {names} não está mais instalada.',
+  skillUnreadable: 'Não foi possível ler as habilidades anexadas. Tente novamente.',
 } satisfies Record<keyof typeof zh, string>

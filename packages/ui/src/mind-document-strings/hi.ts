@@ -51,7 +51,7 @@ export const hi = {
   otherTurn: 'Mind अभी इस फ़ाइल पर एक दूसरे अनुरोध का जवाब दे रहा है।',
   stopOther: 'उसे रोकें',
   attach: 'फ़ाइल जोड़ें',
-  skillsTooLong: 'जोड़े गए स्किल बहुत लंबे हैं। एक हटाकर फिर भेजें।',
-  skillMissing: 'स्किल {names} अब इंस्टॉल नहीं है।',
-  skillUnreadable: 'जोड़े गए स्किल पढ़े नहीं जा सके। फिर कोशिश करें।',
+  skillsTooLong: 'जोड़े गए कौशल बहुत लंबे हैं। एक हटाकर फिर भेजें।',
+  skillMissing: 'कौशल {names} अब इंस्टॉल नहीं है।',
+  skillUnreadable: 'जोड़े गए कौशल पढ़े नहीं जा सके। फिर कोशिश करें।',
 } satisfies Record<keyof typeof zh, string>

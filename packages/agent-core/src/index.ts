@@ -72,6 +72,7 @@ export type {
   MindReview,
   MindRoutes,
 } from './mind-port'
+export { MIND_FILES_MAX, MIND_FILE_NAME_MAX_RUNES } from './mind-types'
 export { MindTurn } from './mind-turn'
 export type { MindPrepared, MindSendOptions, MindTurnEvents, MindTurnOptions } from './mind-turn'
 export type {

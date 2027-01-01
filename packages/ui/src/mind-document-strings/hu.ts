@@ -51,7 +51,7 @@ export const hu = {
   otherTurn: 'A Mind még egy másik kérésre válaszol ebben a fájlban.',
   stopOther: 'Leállítás',
   attach: 'Fájl csatolása',
-  skillsTooLong: 'A csatolt készségek túl hosszúak. Vegyen ki egyet, és küldje újra.',
-  skillMissing: 'A(z) {names} készség már nincs telepítve.',
-  skillUnreadable: 'A csatolt készségek nem olvashatók. Próbálja újra.',
+  skillsTooLong: 'A csatolt képességek túl hosszúak. Vegyen ki egyet, és küldje újra.',
+  skillMissing: 'A(z) {names} képesség már nincs telepítve.',
+  skillUnreadable: 'A csatolt képességek nem olvashatók. Próbálja újra.',
 } satisfies Record<keyof typeof zh, string>

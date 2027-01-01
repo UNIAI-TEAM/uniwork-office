@@ -73,7 +73,13 @@ export function AiSkillsMenu({
     if (!open) {
       const rect = btnRef.current?.getBoundingClientRect()
       // the composer sits at the panel bottom: open upwards, pinned to the button
-      if (rect) setPopStyle({ left: rect.left, bottom: window.innerHeight - rect.top + 6 })
+      if (rect) {
+        const bounds = btnRef.current!.closest('[data-popover-bounds]')?.getBoundingClientRect()
+        setPopStyle({
+          ...insideBounds(rect.left, bounds),
+          bottom: window.innerHeight - rect.top + 6,
+        })
+      }
       if (onAddFile) setPage('root')
       else showSkills()
     }
@@ -281,6 +287,41 @@ export function AiSkillsMenu({
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+const POP_WIDTH = 280
+const POP_MARGIN = 8
+
+/** the menu beside its button, but never past the edges of the panel that holds it */
+function insideBounds(left: number, bounds: DOMRect | undefined): React.CSSProperties {
+  if (!bounds?.width) return { left }
+  const width = Math.min(POP_WIDTH, bounds.width - 2 * POP_MARGIN)
+  const furthest = bounds.right - POP_MARGIN - width
+  return { left: Math.max(bounds.left + POP_MARGIN, Math.min(left, furthest)), width }
+}
+
+/** Names of the files a sent question went with. */
+export function AiFileChips({
+  lang,
+  names,
+}: {
+  readonly lang: Lang
+  readonly names: readonly string[]
+}): React.JSX.Element | null {
+  if (names.length === 0) return null
+  return (
+    <div
+      className="ai-skill-chips ai-skill-chips-sent"
+      aria-label={AI_SKILLS_LABELS[lang].filesTitle}
+    >
+      {names.map((name, i) => (
+        <span key={`${i}:${name}`} className="ai-skill-chip ai-file-chip" title={name}>
+          <ClipIcon />
+          <span className="ai-skill-chip-name">{name}</span>
+        </span>
+      ))}
     </div>
   )
 }

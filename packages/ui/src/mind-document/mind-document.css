@@ -4,6 +4,61 @@
   block-size: 100%;
 }
 
+/* ---- the editor's chips in the box ---- */
+
+/* the box spaces them, and they start on one edge, whatever the editor's own composer does */
+.mind-doc .mind-box :is(.ai-scope-row, .ai-attachments, .ai-skill-chips) {
+  margin: 0;
+  padding: 0;
+  border-inline-width: 0;
+}
+
+.mind-doc .mind-box .mind-doc-note {
+  padding: 0 4px;
+}
+
+/* a file's remove is the quiet x of every other chip, inside the card's corner */
+.mind-doc .mind-box .ai-attachment-card {
+  padding-inline-end: 24px;
+}
+
+.mind-doc .mind-box .ai-attachment-thumb-remove {
+  top: 4px;
+  inset-inline: auto 4px;
+  width: 16px;
+  height: 16px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* on a picture it needs something behind it to be seen */
+.mind-doc .mind-box .ai-attachment-thumb > .ai-attachment-thumb-remove {
+  background: var(--surface);
+}
+
+.mind-doc .mind-box .ai-attachment-thumb-remove:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* a narrow box has no room for the words of the editor's control: its dot says on or off */
+.mind-doc .mind-box {
+  container-type: inline-size;
+}
+
+@container (inline-size < 340px) {
+  .mind-doc .mind-box-start .ai-track-label {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .mind-doc-head {
   position: relative;
   display: flex;

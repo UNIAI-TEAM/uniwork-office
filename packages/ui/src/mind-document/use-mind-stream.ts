@@ -337,7 +337,10 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
               ...prepared,
               commit: () => {
                 prepared.commit?.()
-                patch({ skillNames: prepared.skills?.map((s) => s.name) })
+                patch({
+                  skillNames: prepared.skills?.map((s) => s.name),
+                  fileNames: prepared.fileNames,
+                })
               },
             }
           )

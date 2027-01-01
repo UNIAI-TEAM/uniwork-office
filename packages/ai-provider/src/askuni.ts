@@ -217,6 +217,8 @@ export interface AskUniMessage {
   steps?: AskUniStep[]
   /** a stored question's attached skills, by name: asking it again reads their texts anew */
   skillNames?: string[]
+  /** names of the files the question went with */
+  fileNames?: string[]
 }
 
 export interface AskUniStreamUsage {
@@ -425,11 +427,13 @@ export function asAskUniMessage(raw: unknown): AskUniMessage | null {
   const proposals = asAskUniProposals(raw.proposals)
   const steps = asAskUniSteps(raw.steps)
   const skillNames = Array.isArray(raw.skillNames) ? raw.skillNames.filter(isStr) : []
+  const fileNames = Array.isArray(raw.fileNames) ? raw.fileNames.filter(isStr) : []
   return {
     id: raw.id,
     role: raw.role,
     content: raw.content,
     ...(skillNames.length > 0 ? { skillNames } : {}),
+    ...(fileNames.length > 0 ? { fileNames } : {}),
     ...(proposals.length > 0 ? { proposals } : {}),
     ...(steps.length > 0 ? { steps } : {}),
     citations: Array.isArray(raw.citations)

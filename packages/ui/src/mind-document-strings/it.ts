@@ -51,7 +51,7 @@ export const it = {
   otherTurn: 'Mind sta ancora rispondendo a un’altra richiesta su questo file.',
   stopOther: 'Fermala',
   attach: 'Allega un file',
-  skillsTooLong: 'Le skill allegate sono troppo lunghe. Rimuovine una e invia di nuovo.',
-  skillMissing: 'La skill {names} non è più installata.',
-  skillUnreadable: 'Impossibile leggere le skill allegate. Riprova.',
+  skillsTooLong: 'Le competenze allegate sono troppo lunghe. Rimuovine una e invia di nuovo.',
+  skillMissing: 'La competenza {names} non è più installata.',
+  skillUnreadable: 'Impossibile leggere le competenze allegate. Riprova.',
 } satisfies Record<keyof typeof zh, string>

@@ -35,7 +35,10 @@ export interface MindPanelProps {
   modelPicker?: ReactNode
   /** the editor's chips of what goes with the question: the selection, attached files */
   chips?: ReactNode
-  /** the editor's own control beside the "+", such as Track changes */
+  /**
+   * The editor's own control beside the "+", such as Track changes. In a narrow panel only its
+   * `.ai-track-dot` shows, so it carries its name as `title` too.
+   */
   control?: ReactNode
   /** opens the editor's file picker: "+" offers files only where the editor takes them */
   onAddFile?: (() => void) | undefined
@@ -372,7 +375,12 @@ export function MindPanel(props: MindPanelProps): ReactElement {
           : ''
   return (
     <AskUniAdapterProvider adapter={adapter}>
-      <section ref={section} className="askuni-doc mind-doc" aria-label={mindText(lang, 'region')}>
+      <section
+        ref={section}
+        className="askuni-doc mind-doc"
+        aria-label={mindText(lang, 'region')}
+        data-popover-bounds
+      >
         <MindHeader session={session} documentName={props.documentName} extra={props.headerExtra} />
         <Body {...props} onStatus={setStatus} />
         {/* the turn's status, and what happens to the chat, each said once */}

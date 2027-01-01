@@ -4,6 +4,8 @@
  * texts a question is fixed to is for the owner of its start to keep (`mind-start.ts`).
  */
 import {
+  MIND_FILES_MAX,
+  MIND_FILE_NAME_MAX_RUNES,
   MIND_SKILLS_MAX_BYTES,
   MindRouteError,
   type MindPrepared,
@@ -50,6 +52,13 @@ async function readSkills(
   return { requestKey, found, missing: names.filter((_, i) => read[i] === null) }
 }
 
+/** as the server keeps them: the last segment of a path, cut to its limits */
+const fileNames = (files: readonly string[]): string[] =>
+  files.slice(0, MIND_FILES_MAX).map((file) => {
+    const name = file.split(/[\\/]/).pop() ?? file
+    return [...name].slice(0, MIND_FILE_NAME_MAX_RUNES).join('')
+  })
+
 export function prepareQuestion(
   attached: MindAttached,
   api: () => SkillAttachmentApi | undefined,
@@ -61,6 +70,7 @@ export function prepareQuestion(
       textsOf(attached, requestKey) ?? (await readSkills(api(), requestKey, attached.skills))
     return {
       skills: texts.found,
+      ...(attached.box?.files ? { fileNames: fileNames(attached.box.files) } : {}),
       commit: () => {
         missing(texts.missing)
         attached.box?.apply()

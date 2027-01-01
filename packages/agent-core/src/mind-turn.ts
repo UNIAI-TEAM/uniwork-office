@@ -70,6 +70,7 @@ export interface MindSendOptions {
 
 export interface MindPrepared {
   skills?: MindSkill[]
+  fileNames?: string[]
   /** called only for a question that goes on, right before its context is read */
   commit?(): void
   /** called right before the first try to start: until then nothing of it can reach the server */
@@ -295,6 +296,9 @@ export class MindTurn<TSnapshot = unknown> {
     }
     const request = this.startRequest(question, pending, { ...options, requestKey })
     if (prepared?.skills && prepared.skills.length > 0) request.skills = prepared.skills
+    if (prepared?.fileNames && prepared.fileNames.length > 0) {
+      request.file_names = prepared.fileNames
+    }
     if (options.fresh) {
       // the new conversation has no place yet, and the old one's is not its own
       this.release()

@@ -454,6 +454,29 @@ describe('mind document box', () => {
     })
   })
 
+  it('shows the names of the files a question went with, sent and stored', async () => {
+    const first = gate()
+    const stored = msg('m1', 'user', 'câu cũ', { fileNames: ['cu.pdf'] })
+    const { host, server } = fakeHost(
+      { ...BOUND, messages: [stored, msg('m2', 'assistant', 'X')] },
+      [answer('một', first.promise)],
+    )
+    const box = {
+      empty: () => true,
+      take: () => ({
+        files: [`C:\\việc\\${'a'.repeat(300)}.docx`],
+        apply: () => {},
+        restore: () => {},
+      }),
+    }
+    panel = await mountPanel({ host, editor: editor(), box })
+    await panel.say('tóm tắt tệp')
+
+    expect(server.starts[0]!.file_names).toEqual(['a'.repeat(255)])
+    const sent = [...panel.el.querySelectorAll('.ai-file-chip')].map((c) => c.textContent)
+    expect(sent).toEqual(['cu.pdf', 'a'.repeat(255)])
+  })
+
   it('asks the same question again with the same box and skills', async () => {
     const skills = skillApi({ mau: 'Viết theo mẫu' })
     const box = editorBox()

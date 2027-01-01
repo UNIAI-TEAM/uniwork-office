@@ -51,7 +51,7 @@ export const id = {
   otherTurn: 'Mind masih menjawab permintaan lain pada berkas ini.',
   stopOther: 'Hentikan',
   attach: 'Lampirkan berkas',
-  skillsTooLong: 'Skill terlampir terlalu panjang. Hapus satu lalu kirim lagi.',
-  skillMissing: 'Skill {names} tidak lagi terpasang.',
-  skillUnreadable: 'Skill terlampir tidak bisa dibaca. Coba lagi.',
+  skillsTooLong: 'Keterampilan terlampir terlalu panjang. Hapus satu lalu kirim lagi.',
+  skillMissing: 'Keterampilan {names} tidak lagi terpasang.',
+  skillUnreadable: 'Keterampilan terlampir tidak bisa dibaca. Coba lagi.',
 } satisfies Record<keyof typeof zh, string>
