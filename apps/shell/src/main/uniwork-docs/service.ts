@@ -40,6 +40,8 @@ import type {
   UniworkResult,
   UniworkSourceDownloadInput,
   UniworkSourceListPage,
+  UniworkOtherPage,
+  UniworkOtherQuery,
   UniworkSourceListQuery,
   UniworkSearchPage,
   UniworkSearchQuery,
@@ -7251,6 +7253,58 @@ export class UniworkDocsService {
         ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
         ...(typeof q.sort === 'string' ? { sort: q.sort, order: q.order } : {}),
       })
+    })
+  }
+
+  /** the search of "Từ workspace khác" in flight */
+  private otherSearch: AbortController | null = null
+
+  /** a newer search ends the older request; its answer would be dropped anyway */
+  private nextOtherSearch(): AbortSignal {
+    this.otherSearch?.abort()
+    this.otherSearch = new AbortController()
+    return this.otherSearch.signal
+  }
+
+  /**
+   * UNI-3045: "Từ workspace khác". A document row gets its avatars as the shared list does (no
+   * member list to name anyone from: the row is of another workspace).
+   */
+  listOtherWorkspaces(q: UniworkOtherQuery): Promise<UniworkResult<UniworkOtherPage>> {
+    return result(async () => {
+      if (!q || typeof q.workspaceId !== 'string' || !q.workspaceId) {
+        throw new UniworkDocError('not_found')
+      }
+      const session = this.captureActionSessionOrNull()
+      const types = normalizeTypePicks(q.types)
+      const signal = typeof q.q === 'string' && q.q ? this.nextOtherSearch() : undefined
+      const query: UniworkOtherQuery = {
+        workspaceId: q.workspaceId,
+        ...(typeof q.source === 'string' ? { source: q.source } : {}),
+        ...(types.length > 0 ? { types } : {}),
+        ...(typeof q.q === 'string' ? { q: q.q } : {}),
+        ...(typeof q.cursor === 'string' ? { cursor: q.cursor } : {}),
+        ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
+      }
+      const page = await this.api().listOtherWorkspaces(query, signal)
+      const documents = page.items.flatMap((item) =>
+        item.kind === 'document' ? [item.document] : [],
+      )
+      const rows = this.enrichSharedRows(
+        documents,
+        documents.map((row) => row.workspaceId),
+        session,
+        !isLoadMoreCursor(q.cursor),
+      )
+      const byId = new Map(rows.map((row) => [row.id, row]))
+      return {
+        ...page,
+        items: page.items.map((item) =>
+          item.kind === 'document'
+            ? { ...item, document: byId.get(item.document.id) ?? item.document }
+            : item,
+        ),
+      }
     })
   }
 

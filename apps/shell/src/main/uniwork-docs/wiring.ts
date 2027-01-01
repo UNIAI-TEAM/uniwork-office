@@ -33,6 +33,7 @@ import {
   type UniworkResult,
   type UniworkSearchQuery,
   type UniworkSourceDownloadInput,
+  type UniworkOtherQuery,
   type UniworkSourceListQuery,
   type UniworkUploadDocInput,
   type UniworkSharedQuery,
@@ -1204,6 +1205,9 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     editorPath: (sender) => wiring.commentsPathFor?.(sender) ?? null,
     docBinding: (path) => askUniDocBinding(service, path),
   })
+  ipcMain.handle(UNIWORK_DOC_CHANNELS.listOtherWorkspaces, (_event, query: unknown) =>
+    service.listOtherWorkspaces((query ?? {}) as UniworkOtherQuery),
+  )
   ipcMain.handle(UNIWORK_DOC_CHANNELS.listSources, (_event, query: unknown) =>
     service.listSources((query ?? {}) as UniworkSourceListQuery),
   )

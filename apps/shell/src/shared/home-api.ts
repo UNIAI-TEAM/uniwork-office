@@ -554,6 +554,46 @@ export interface UniworkSourceListPage {
   nextCursor: string | null
 }
 
+/** UNI-3045: where a row of "Từ workspace khác" came from */
+export type UniworkOtherSource = 'chat' | 'meeting' | 'task' | 'share'
+
+/** UNI-3045: what a row of "Từ workspace khác" says about its way here */
+export interface UniworkOtherFacts {
+  source: UniworkOtherSource
+  /** the workspace, channel, meeting or task; empty when the server names none */
+  title: string
+  sentBy: { id: string; name: string } | null
+  sentAt: string
+  /** the level the person holds, as sent (view | comment | edit | manage) */
+  level: string
+}
+
+/**
+ * UNI-3045: one row of "Từ workspace khác"
+ * (`GET /workspaces/{ws}/documents/from-other-workspaces`): a document, or a file of a message or
+ * a task, which the sources routes serve.
+ */
+export type UniworkOtherItem =
+  | { kind: 'document'; document: UniworkDocSummary; facts: UniworkOtherFacts }
+  | { kind: 'file'; file: UniworkSourceFile; facts: UniworkOtherFacts }
+
+export interface UniworkOtherQuery {
+  workspaceId: string
+  source?: string
+  types?: UniworkDocTypePick[]
+  /** the row's name; sent only to a server that answered `searchable` */
+  q?: string
+  cursor?: string
+  limit?: number
+}
+
+export interface UniworkOtherPage {
+  items: UniworkOtherItem[]
+  nextCursor: string | null
+  /** the server takes `q`; only a literal true on the wire says so */
+  searchable: boolean
+}
+
 /** UNI-1961: download one source file to a path the person picks */
 export interface UniworkSourceDownloadInput {
   workspaceId: string
@@ -1559,6 +1599,8 @@ export interface HomeApi {
   ): Promise<UniworkResult<UniworkDocListPage>>
   /** UNI-1961: the Documents home's "other sources" files (paged) */
   uniworkListSources(q: UniworkSourceListQuery): Promise<UniworkResult<UniworkSourceListPage>>
+  /** UNI-3045: what others put in front of the person from other workspaces (paged) */
+  uniworkListOtherWorkspaces(q: UniworkOtherQuery): Promise<UniworkResult<UniworkOtherPage>>
   /** UNI-1961: save one source file through the save dialog; `path` null = cancelled */
   uniworkDownloadSource(
     input: UniworkSourceDownloadInput,
@@ -2326,6 +2368,8 @@ export const UNIWORK_DOC_CHANNELS = {
   listTrash: 'uniwork-doc:list-trash',
   /** invoke(q) -> the Documents home's "other sources" files (UNI-1961) */
   listSources: 'uniwork-doc:list-sources',
+  /** invoke(q) -> "Từ workspace khác" (UNI-3045) */
+  listOtherWorkspaces: 'uniwork-doc:list-other-workspaces',
   /** invoke(input) -> save one source file through the save dialog (UNI-1961) */
   downloadSource: 'uniwork-doc:download-source',
   /** invoke(documentId) -> the properties panel of one document */

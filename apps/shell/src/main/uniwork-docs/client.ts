@@ -9,6 +9,8 @@ import type {
   UniworkListFilters,
   UniworkListSort,
   UniworkSourceListPage,
+  UniworkOtherPage,
+  UniworkOtherQuery,
   UniworkSourceListQuery,
   UniworkWorkspaceRef,
 } from '../../shared/home-api'
@@ -41,6 +43,7 @@ import {
   parseOrgMembers,
   parseProperties,
   parseSharedWithMe,
+  parseOtherWorkspaces,
   parseSourceList,
   parseUpload,
 } from './parse'
@@ -222,6 +225,8 @@ export interface UniworkDocsClient {
    * (`GET /workspaces/{ws}/documents/sources`, paged like the web's list)
    */
   listSources(input: UniworkSourceListQuery): Promise<UniworkSourceListPage>
+  /** UNI-3045: `GET /workspaces/{ws}/documents/from-other-workspaces` ("Từ workspace khác") */
+  listOtherWorkspaces(input: UniworkOtherQuery, signal?: AbortSignal): Promise<UniworkOtherPage>
   /** UNI-1961 / UNI-2525: stream one source file through its download proxy to disk */
   downloadSource(
     workspaceId: string,
@@ -576,6 +581,7 @@ export function uniworkSourceId(value: string): string {
 
 /** UNI-1961: the sources list's filter values (D sources-schema.ts); anything else is not sent */
 const SOURCE_KINDS: ReadonlySet<string> = new Set(['chat', 'task', 'meeting', 'email'])
+const OTHER_SOURCE_KINDS: ReadonlySet<string> = new Set(['chat', 'meeting', 'task', 'share'])
 /** UNI-2047: the sort keys the doclist routes accept (S3 plus the per-list SV-0..SV-3 keys) */
 const LIST_SORTS: ReadonlySet<string> = new Set([
   'updated',
@@ -1187,6 +1193,36 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         read: json,
       })
       return parseSourceList(raw)
+    },
+
+    async listOtherWorkspaces(input, signal) {
+      const params = new URLSearchParams()
+      if (typeof input.source === 'string' && OTHER_SOURCE_KINDS.has(input.source)) {
+        params.set('source', input.source)
+      }
+      applyTypePicks(params, input.types)
+      const q = typeof input.q === 'string' ? input.q.trim().slice(0, 200) : ''
+      if (q) params.set('q', q)
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
+      const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
+      params.set('limit', String(limit))
+      try {
+        const raw = await send({
+          method: 'GET',
+          route: `/workspaces/${id(input.workspaceId)}/documents/from-other-workspaces`,
+          query: params,
+          timeoutMs: metadataTimeout,
+          read: json,
+          ...(signal ? { signal } : {}),
+        })
+        return parseOtherWorkspaces(raw, input.workspaceId)
+      } catch (error) {
+        // a server without the route: nothing came from elsewhere, not a fault (web)
+        if (error instanceof UniworkDocError && error.status === 404) {
+          return { items: [], nextCursor: null, searchable: false }
+        }
+        throw error
+      }
     },
 
     async downloadSource(
