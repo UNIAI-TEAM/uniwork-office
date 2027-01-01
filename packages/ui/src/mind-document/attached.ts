@@ -16,10 +16,18 @@ import type { SkillAttachmentApi } from '../skill-attachments'
 import type { MindSkillTexts, MindStartOwner } from './mind-start'
 import type { MindAttached } from './queue'
 
-/** the failures that keep a question from being asked, as the panel words them */
-export const SKILL_FAILURES: Record<string, 'skillsTooLong' | 'skillUnreadable'> = {
+export type MindRefusal = 'skillsTooLong' | 'skillUnreadable' | 'questionRefused'
+
+/**
+ * The failures that mean a question was never asked, as the panel words them: its words and box
+ * are given back. Anything else keeps the turn on screen, with "ask again".
+ */
+export const REFUSALS: Record<string, MindRefusal> = {
   mind_skills_limit: 'skillsTooLong',
   skill_unreadable: 'skillUnreadable',
+  mind_files_limit: 'questionRefused',
+  question_too_long: 'questionRefused',
+  invalid_request: 'questionRefused',
 }
 
 /** null for a skill that is not installed any more; any other failure keeps the question back */
@@ -71,6 +79,7 @@ export function prepareQuestion(
     return {
       skills: texts.found,
       ...(attached.box?.files ? { fileNames: fileNames(attached.box.files) } : {}),
+      ...(attached.box?.label ? { label: attached.box.label } : {}),
       commit: () => {
         missing(texts.missing)
         attached.box?.apply()

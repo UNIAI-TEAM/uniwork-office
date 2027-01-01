@@ -47,6 +47,16 @@
   margin-block-start: 2px;
 }
 
+/* what the selection chip said of a question, under its bubble */
+.askuni-v2-quote {
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
 /* who and when, over a turn */
 .askuni-v2-meta {
   display: flex;

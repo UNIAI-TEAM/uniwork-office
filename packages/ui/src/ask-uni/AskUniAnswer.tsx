@@ -24,6 +24,8 @@ export type AskUniTurnMessage = Pick<AskUniMessage, 'id' | 'role' | 'content' | 
   > & {
     /** stands only for its proposal card: its words are not known, so none are said of them */
     cardOnly?: boolean
+    /** what the selection chip said of a question, while the panel remembers */
+    quote?: string
   }
 
 const NOTICE_KEYS: Record<string, AskUniStringKey> = {
@@ -123,6 +125,7 @@ export function AskUniTurn({
   proposalState,
   onRegenerate,
   regenerateDisabled,
+  rollBack,
   feedback,
   onOpenCitation,
   userName,
@@ -136,6 +139,8 @@ export function AskUniTurn({
   proposalState?: { patches: ProposalPatches; readOnly: boolean } | undefined
   onRegenerate?: (() => void) | undefined
   regenerateDisabled?: boolean | undefined
+  /** takes back what this answer's turn changed, where that is still possible */
+  rollBack?: { label: string; press(): void } | undefined
   feedback?: AskUniFeedbackApi | undefined
   /** open a cited source; false = it did not open. Defaults to the adapter's opener, if it has one */
   onOpenCitation?: (c: AskUniCitation) => Promise<boolean>
@@ -160,6 +165,7 @@ export function AskUniTurn({
       <li className="askuni-v2-turn is-user">
         <p className="askuni-v2-meta">{headed(userName || t('askUniYou'))}</p>
         <p className="askuni-v2-question">{message.content}</p>
+        {message.quote ? <p className="askuni-v2-quote">{message.quote}</p> : null}
         <AiFileChips lang={adapter.lang} names={message.fileNames ?? []} />
         <AiSkillChips lang={adapter.lang} names={message.skillNames ?? []} />
       </li>
@@ -281,6 +287,7 @@ export function AskUniTurn({
             citations={message.citations}
             onRegenerate={onRegenerate}
             regenerateDisabled={regenerateDisabled}
+            rollBack={rollBack}
             feedback={feedback}
           />
         ) : null}
