@@ -1,4 +1,4 @@
-import { chmodSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +10,7 @@ vi.mock('node:fs', async (importOriginal) => {
   return {
     ...actual,
     chmodSync: vi.fn(actual.chmodSync),
+    openSync: vi.fn(actual.openSync),
     writeFileSync: vi.fn(actual.writeFileSync),
   }
 })
@@ -27,6 +28,7 @@ const dirs: string[] = []
 
 afterEach(() => {
   vi.mocked(chmodSync).mockReset().mockImplementation(actual.chmodSync)
+  vi.mocked(openSync).mockReset().mockImplementation(actual.openSync)
   vi.mocked(writeFileSync).mockReset().mockImplementation(actual.writeFileSync)
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
@@ -186,6 +188,48 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
         expect(readFileSync(second, 'utf8')).toBe('new 2')
         expect(readFileSync(join(second, '..', '.held-original'), 'utf8')).toBe('old')
         refuse = false
+        writeOutput(target, 'new 3')
+        expect(actual.existsSync(second)).toBe(false)
+      } finally {
+        actual.chmodSync(dir, 0o755)
+      }
+      expect(readFileSync(target, 'utf8')).toBe('new 3')
+    })
+
+    it('a failed retry under another name of the file replaces the same held file', () => {
+      const dir = tempDir()
+      dirs.push(dir)
+      const target = join(dir, 'document.docx')
+      const alias = join(dir, 'alias.docx')
+      actual.writeFileSync(target, 'old')
+      actual.symlinkSync(target, alias)
+      actual.chmodSync(dir, 0o555)
+      const keptBy = (path: string, bytes: string): string => {
+        try {
+          writeOutput(path, bytes)
+        } catch (err) {
+          return /kept at (.+)\)$/.exec((err as Error).message)?.[1] ?? ''
+        }
+        return ''
+      }
+      try {
+        vi.mocked(openSync).mockImplementationOnce(() => {
+          throw errno('EIO')
+        })
+        const first = keptBy(alias, 'new 1')
+        let failed = false
+        vi.mocked(writeFileSync).mockImplementation((...args) => {
+          if (typeof args[0] === 'number' && !failed) {
+            failed = true
+            throw errno('ENOSPC')
+          }
+          return actual.writeFileSync(...(args as Parameters<typeof actual.writeFileSync>))
+        })
+        const second = keptBy(target, 'new 2')
+        expect(readFileSync(target, 'utf8')).toBe('old')
+        expect(second).toBe(first)
+        expect(readdirSync(join(second, '..'))).toEqual(['document.docx'])
+        expect(readFileSync(second, 'utf8')).toBe('new 2')
         writeOutput(target, 'new 3')
         expect(actual.existsSync(second)).toBe(false)
       } finally {

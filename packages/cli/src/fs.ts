@@ -226,7 +226,14 @@ function placesFor(abs: string) {
   const root = stateRoot()
   mkdirSync(root, { recursive: true, mode: 0o700 })
   const prefix = join(root, createHash('sha256').update(real).digest('hex').slice(0, 16))
-  return { stagePrefix: `${prefix}-`, held: `${prefix}.held`, lock: `${prefix}.lock` }
+  const held = `${prefix}.held`
+  return {
+    stagePrefix: `${prefix}-`,
+    held,
+    // named after the real file, so a save through a link finds it too
+    finished: join(held, basename(real)),
+    lock: `${prefix}.lock`,
+  }
 }
 
 /** only a missing file is absent: on any doubt the held copy is left alone */
@@ -318,7 +325,7 @@ function overwrite(abs: string, bytes: Uint8Array | string): void {
  * found, since that may be the file an earlier attempt damaged.
  */
 function writeInPlaceFromAway(abs: string, bytes: Uint8Array | string): void {
-  const { stagePrefix, held, lock } = placesFor(abs)
+  const { stagePrefix, held, finished, lock } = placesFor(abs)
   const stage = mkdtempSync(stagePrefix)
   let spent = true
   try {
@@ -333,7 +340,6 @@ function writeInPlaceFromAway(abs: string, bytes: Uint8Array | string): void {
       mkdirSync(held, { recursive: true, mode: 0o700 })
       const first = !isThere(join(held, FIRST))
       const backup = join(held, first ? FIRST : LATEST)
-      const finished = join(held, basename(abs))
       const retry = !first || isThere(finished)
       renameSync(copy, backup)
       try {

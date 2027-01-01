@@ -97,7 +97,14 @@ function placesFor(filePath: string) {
   const root = stateRoot()
   mkdirSync(root, { recursive: true, mode: 0o700 })
   const prefix = join(root, createHash('sha256').update(real).digest('hex').slice(0, 16))
-  return { stagePrefix: `${prefix}-`, held: `${prefix}.held`, lock: `${prefix}.lock` }
+  const held = `${prefix}.held`
+  return {
+    stagePrefix: `${prefix}-`,
+    held,
+    // named after the real file, so a save through a link finds it too
+    finished: join(held, basename(real)),
+    lock: `${prefix}.lock`,
+  }
 }
 
 async function stageAndSave(
@@ -112,7 +119,7 @@ async function stageAndSave(
     await fill(join(stage, basename(filePath)))
     const unlock = await lockDocument(places.lock)
     try {
-      await writeOverDocument(filePath, stage, places.held, sync, () => {
+      await writeOverDocument(filePath, stage, places, sync, () => {
         spent = false
       })
     } finally {
@@ -126,7 +133,7 @@ async function stageAndSave(
 async function writeOverDocument(
   filePath: string,
   stage: string,
-  held: string,
+  { held, finished }: { held: string; finished: string },
   sync: (path: string) => Promise<void>,
   keepStage: () => void,
 ): Promise<void> {
@@ -138,7 +145,6 @@ async function writeOverDocument(
   mkdirSync(held, { recursive: true, mode: 0o700 })
   const first = !isThere(join(held, FIRST))
   const backup = join(held, first ? FIRST : LATEST)
-  const finished = join(held, basename(filePath))
   const retry = !first || isThere(finished)
   await rename(copy, backup)
   try {
