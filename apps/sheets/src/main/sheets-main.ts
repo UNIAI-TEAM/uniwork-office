@@ -88,6 +88,8 @@ import {
   registerRendererScheme,
   rendererUrl,
   observeStandaloneUserFiles,
+  isHiddenExport,
+  setHiddenExport,
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
@@ -2100,6 +2102,7 @@ export async function exportSheetsPdfHeadless(
   const wcId = win.webContents.id
   queueWorkbookForView(win.webContents, input)
   headlessExportTargets.set(wcId, outPath)
+  setHiddenExport(wcId, true)
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const report = await new Promise<HeadlessSheetsReport>((resolve) => {
@@ -2118,6 +2121,7 @@ export async function exportSheetsPdfHeadless(
     if (timer) clearTimeout(timer)
     headlessExportWaiters.delete(wcId)
     headlessExportTargets.delete(wcId)
+    setHiddenExport(wcId, false)
     if (!win.isDestroyed()) win.destroy()
   }
 }
@@ -3505,10 +3509,12 @@ export function registerSheetsIpc(): void {
     // G5-03a: a locked document exports nothing (cancel shape = no UI)
     if (tabHoldsLockedDocument(entry)) return { canceled: true }
     const request = workbookExportPdfRequestSchema.parse(input)
+    // asked before the export: a hidden window is unmarked once its run ends
+    const hidden = isHiddenExport(event.sender.id)
     const result = await exportPdf(event, request)
     // a job sent in parts has its file once the last part is joined, not before
     const written = !request.part || request.part.index === request.part.count - 1
-    if (written && !result.canceled && result.path) openGeneratedFile(result.path)
+    if (!hidden && written && !result.canceled && result.path) openGeneratedFile(result.path)
     return result
   })
 

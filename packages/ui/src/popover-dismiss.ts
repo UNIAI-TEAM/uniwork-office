@@ -123,6 +123,50 @@ export function useEscapeToClose(active: boolean, close: () => void): void {
   }, [active])
 }
 
+const escapeLayers: Array<{ close: () => void; yields?: (() => boolean) | undefined }> = []
+function onLayerEscape(e: KeyboardEvent): void {
+  // 229: the key still belongs to an input method, even when isComposing is already false
+  if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return
+  const top = escapeLayers[escapeLayers.length - 1]
+  if (!top || top.yields?.()) return
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  top.close()
+}
+
+/**
+ * Escape closes this layer and nothing else. Layers stack in the order they
+ * open and the innermost answers, so a submenu closes before its menu. The
+ * key is taken in the window's capture phase: the editor, selection or mode
+ * underneath never sees it. While `yields` answers true the key is left alone
+ * for something lying over the layers that handles it itself.
+ */
+export function pushEscapeLayer(close: () => void, yields?: () => boolean): () => void {
+  const layer = { close, yields }
+  if (escapeLayers.length === 0) window.addEventListener('keydown', onLayerEscape, true)
+  escapeLayers.push(layer)
+  return () => {
+    const at = escapeLayers.indexOf(layer)
+    if (at < 0) return
+    escapeLayers.splice(at, 1)
+    if (escapeLayers.length === 0) window.removeEventListener('keydown', onLayerEscape, true)
+  }
+}
+
+export function useEscapeLayer(open: boolean, close: () => void, yields?: () => boolean): void {
+  const closeRef = useRef(close)
+  closeRef.current = close
+  const yieldsRef = useRef(yields)
+  yieldsRef.current = yields
+  useEffect(() => {
+    if (!open) return
+    return pushEscapeLayer(
+      () => closeRef.current(),
+      () => yieldsRef.current?.() ?? false,
+    )
+  }, [open])
+}
+
 /** React binding: listeners live only while `open` is true. */
 export function useDismissablePopover(
   open: boolean,

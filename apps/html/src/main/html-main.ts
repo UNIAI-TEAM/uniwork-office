@@ -52,6 +52,8 @@ import {
   printHtmlDocument,
   type PrintDialogOutcome,
   observeStandaloneUserFiles,
+  isHiddenExport,
+  setHiddenExport,
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
@@ -1554,7 +1556,9 @@ function registerHtmlIpc(): void {
         BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
       // Headless export has no dialog to authorize a path; the CLI already chose one.
       const picked =
-        isHeadlessMode() && typeof request.outPath === 'string' && request.outPath
+        (isHeadlessMode() || isHiddenExport(e.sender.id)) &&
+        typeof request.outPath === 'string' &&
+        request.outPath
           ? { canceled: false, filePath: request.outPath }
           : await showSaveDialogWithMemory(
               dialog,
@@ -1598,7 +1602,7 @@ function registerHtmlIpc(): void {
           }),
         ]).finally(() => clearTimeout(watchdog))
         await writeFile(picked.filePath, docx)
-        openExportedDocx(picked.filePath)
+        if (!isHiddenExport(e.sender.id)) openExportedDocx(picked.filePath)
         return { ok: true, path: picked.filePath }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -1623,7 +1627,9 @@ function registerHtmlIpc(): void {
         BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
       // Headless export has no dialog to authorize a path; the CLI already chose one.
       const picked =
-        isHeadlessMode() && typeof request.outPath === 'string' && request.outPath
+        (isHeadlessMode() || isHiddenExport(e.sender.id)) &&
+        typeof request.outPath === 'string' &&
+        request.outPath
           ? { canceled: false, filePath: request.outPath }
           : await showSaveDialogWithMemory(
               dialog,
@@ -1639,7 +1645,7 @@ function registerHtmlIpc(): void {
       try {
         const docPath = savePathByWc.get(e.sender.id)
         await writeFile(picked.filePath, await renderPrintPdf(request.html, docPath, workDir))
-        openExportedPdf(picked.filePath)
+        if (!isHiddenExport(e.sender.id)) openExportedPdf(picked.filePath)
         return { ok: true, path: picked.filePath }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -1681,7 +1687,9 @@ function registerHtmlIpc(): void {
         BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
       // Headless export has no dialog to authorize a path; the CLI already chose one.
       const picked =
-        isHeadlessMode() && typeof request.outPath === 'string' && request.outPath
+        (isHeadlessMode() || isHiddenExport(e.sender.id)) &&
+        typeof request.outPath === 'string' &&
+        request.outPath
           ? { canceled: false, filePath: request.outPath }
           : await showSaveDialogWithMemory(
               dialog,
@@ -1701,7 +1709,8 @@ function registerHtmlIpc(): void {
       try {
         const { html, skipped } = await inlineImagesForSingleFile(request.html, docPath)
         await writeFile(picked.filePath, html, 'utf8')
-        if (!isHeadlessMode()) shell.showItemInFolder(picked.filePath)
+        if (!isHeadlessMode() && !isHiddenExport(e.sender.id))
+          shell.showItemInFolder(picked.filePath)
         return skipped.length
           ? { ok: true, path: picked.filePath, skipped }
           : { ok: true, path: picked.filePath }
@@ -1861,6 +1870,7 @@ export async function exportHtmlHeadless(
   const wcId = win.webContents.id
   grantAndTrack(win.webContents, input)
   headlessExportTargets.set(wcId, { outPath, format })
+  setHiddenExport(wcId, true)
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const report = await new Promise<HeadlessHtmlReport>((resolve) => {
@@ -1879,6 +1889,7 @@ export async function exportHtmlHeadless(
     if (timer) clearTimeout(timer)
     headlessExportWaiters.delete(wcId)
     headlessExportTargets.delete(wcId)
+    setHiddenExport(wcId, false)
     if (!win.isDestroyed()) win.destroy()
   }
 }

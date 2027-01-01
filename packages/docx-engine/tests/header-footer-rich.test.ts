@@ -13,6 +13,39 @@ async function base() {
 }
 
 describe('rich header / footer', () => {
+  it('reads a page field whose keyword is written in lower case', async () => {
+    const FOOTER =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' +
+      '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      '<w:p>' +
+      '<w:r><w:t xml:space="preserve">Page </w:t></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+      '<w:r><w:instrText>page</w:instrText></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+      '<w:r><w:t>1</w:t></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="end"/></w:r>' +
+      '<w:r><w:t xml:space="preserve"> of </w:t></w:r>' +
+      '<w:fldSimple w:instr=" numpages "><w:r><w:t>1</w:t></w:r></w:fldSimple>' +
+      '</w:p></w:ftr>'
+    const bytes = await buildDocx({
+      bodyXml: '<w:p><w:r><w:t>body</w:t></w:r></w:p>',
+      extraRels:
+        '<Relationship Id="rId62" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>',
+      extraParts: [
+        {
+          path: 'word/footer1.xml',
+          xml: FOOTER,
+          contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml',
+        },
+      ],
+      sectPrExtra: '<w:footerReference w:type="default" r:id="rId62"/>',
+    })
+    const parsed = await parseDocx(bytes)
+    expect(parsed.footerParas![0].runs.map((r) => r.text).join('')).toBe(
+      `Page ${PAGE_MARK} of ${TOTAL_PAGES_MARK}`,
+    )
+  })
+
   it('keeps an RTL header right-to-left and keeps its alignment side', async () => {
     const { parsed, saveBlocks } = await base()
     const saved = await saveDocx(parsed, saveBlocks, {
@@ -340,12 +373,13 @@ describe('rich header / footer', () => {
     const line = parsed.footerParas!.flatMap((p) => p.runs.map((r) => r.text)).join('')
     expect(line).toBe(`[Course #] | Page ${PAGE_MARK}`)
 
-    // saving the unchanged value keeps the field at its position, not at the literal '#'
+    // a retyped line keeps the field at its position, not at the literal '#'
+    const edited = parsed.footerParas!.map((p) => ({ ...p, runs: [...p.runs, { text: '.' }] }))
     const saveBlocks: SaveBlock[] = parsed.blocks
       .filter((b) => !b.hidden && b.docxIndex !== null)
       .map((b) => ({ kind: 'original', docxIndex: b.docxIndex! }))
     const saved = await saveDocx(parsed, saveBlocks, {
-      footer: { text: parsed.footerText!, pageNumber: true, paras: parsed.footerParas! },
+      footer: { text: parsed.footerText!, pageNumber: true, paras: edited },
     })
     const zip = await (await import('jszip')).default.loadAsync(saved)
     const xml = await zip.file('word/footer1.xml')!.async('string')
@@ -354,7 +388,7 @@ describe('rich header / footer', () => {
     expect(xml).not.toContain(PAGE_MARK)
     const reparsed = await parseDocx(saved)
     expect(reparsed.footerParas!.flatMap((p) => p.runs.map((r) => r.text)).join('')).toBe(
-      `[Course #] | Page ${PAGE_MARK}`,
+      `[Course #] | Page ${PAGE_MARK}.`,
     )
   })
 
@@ -602,7 +636,10 @@ describe('header paragraph borders', () => {
     const parsed = await withNilBorderHeader()
     const blocks: SaveBlock[] = [{ kind: 'original', docxIndex: parsed.blocks[0].docxIndex! }]
     const saved = await saveDocx(parsed, blocks, {
-      header: { text: '', paras: parsed.headerParas ?? [] },
+      header: {
+        text: '',
+        paras: (parsed.headerParas ?? []).map((p) => ({ ...p, runs: [...p.runs, { text: '!' }] })),
+      },
     })
     const header = await (await JSZip.loadAsync(saved)).file('word/header1.xml')!.async('text')
     const pBdr = /<w:pBdr>[\s\S]*?<\/w:pBdr>/.exec(header)?.[0] ?? ''
