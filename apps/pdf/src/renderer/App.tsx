@@ -738,6 +738,7 @@ export default function App() {
     setAiPreset(null)
     // the box about a selection goes with the words in it (declared further down)
     setAskPop(null)
+    askDraftRef.current = ''
   })
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>('home')
   const [spread, setSpread] = useState<1 | 2>(1)
@@ -1324,6 +1325,8 @@ export default function App() {
   }, [drawTool])
   /** Ask-AI popover opened from the markup bar; the anchor rect is captured at open */
   const [askPop, setAskPop] = useState<{ rect: AskAnchorRect; excerpt: string } | null>(null)
+  /** what was typed into that box and left unsent; dropped when another document opens */
+  const askDraftRef = useRef('')
   const attachmentContent = useAttachmentContent(doc, sidebar === 'attachments')
   /** Attachments added in this session, written by the next save */
   const [addedAttachments, setAddedAttachments] = useState<
@@ -1881,7 +1884,10 @@ export default function App() {
         // made the next mark create nothing (UNI-1876 redaction regression).
         resetDocLoadState({
           aiSelection: () => setAiSelection(null),
-          askPop: () => setAskPop(null),
+          askPop: () => {
+            setAskPop(null)
+            askDraftRef.current = ''
+          },
           markups: () => setMarkups([]),
           redactions: () => setRedactions([]),
           redactionApplyConfirmed: () => {
@@ -13204,6 +13210,10 @@ export default function App() {
                 rect={askPop.rect}
                 excerpt={askPop.excerpt}
                 readOnly={readOnly}
+                draft={askDraftRef.current}
+                onDraft={(text) => {
+                  askDraftRef.current = text
+                }}
                 onSend={(text) => {
                   setAskPop(null)
                   runAiPreset(text)
