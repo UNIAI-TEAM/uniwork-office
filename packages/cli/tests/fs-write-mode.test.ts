@@ -1,4 +1,5 @@
 import { chmodSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { userInfo } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { writeOutput } from '../src/fs'
@@ -17,7 +18,7 @@ vi.mock('node:fs', async (importOriginal) => {
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:os')>()
   const home = `${actual.tmpdir()}/cli-save-home-${process.pid}`
-  return { ...actual, userInfo: () => ({ ...actual.userInfo(), homedir: home }) }
+  return { ...actual, userInfo: vi.fn(() => ({ ...actual.userInfo(), homedir: home })) }
 })
 
 const actual = await vi.importActual<typeof import('node:fs')>('node:fs')
@@ -110,6 +111,27 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
         actual.chmodSync(dir, 0o755)
       }
       expect(readFileSync(target, 'utf8')).toBe('old')
+    })
+
+    it('does not guess a folder from HOME when the account cannot be looked up', () => {
+      const dir = tempDir()
+      const home = tempDir()
+      dirs.push(dir, home)
+      const target = join(dir, 'document.docx')
+      actual.writeFileSync(target, 'old')
+      actual.chmodSync(dir, 0o555)
+      vi.stubEnv('HOME', home)
+      vi.mocked(userInfo).mockImplementationOnce(() => {
+        throw new Error('uv_os_get_passwd returned ENOENT')
+      })
+      try {
+        expect(() => writeOutput(target, 'new')).toThrow('uv_os_get_passwd returned ENOENT')
+      } finally {
+        vi.unstubAllEnvs()
+        actual.chmodSync(dir, 0o755)
+      }
+      expect(readFileSync(target, 'utf8')).toBe('old')
+      expect(readdirSync(home)).toEqual([])
     })
 
     it('says where the finished file is when the old one cannot be put back', () => {

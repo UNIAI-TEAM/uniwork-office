@@ -57,7 +57,7 @@ const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:os')>()
   const home = `${actual.tmpdir()}/eu-aw-home-${process.pid}`
-  return { ...actual, userInfo: () => ({ ...actual.userInfo(), homedir: home }) }
+  return { ...actual, userInfo: vi.fn(() => ({ ...actual.userInfo(), homedir: home })) }
 })
 const stateRoot = () => join(userInfo().homedir, '.uniwork-office', 'save-recovery')
 
@@ -846,6 +846,25 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       mkdirSync(lockOf(target), { recursive: true })
       writeFileSync(join(lockOf(target), `owner-${pid}-test`), '')
     }
+
+    it('does not guess a folder from HOME when the account cannot be looked up', async () => {
+      const target = lockedFolder()
+      const home = mkdtempSync(join(tmpdir(), 'eu-ro-home-'))
+      vi.stubEnv('HOME', home)
+      vi.mocked(userInfo).mockImplementationOnce(() => {
+        throw new Error('uv_os_get_passwd returned ENOENT')
+      })
+      try {
+        await expect(atomicWriteFile(target, Buffer.from('new'))).rejects.toThrow(
+          'uv_os_get_passwd returned ENOENT',
+        )
+        expect(readFileSync(target, 'utf8')).toBe('old')
+        expect(readdirSync(home)).toEqual([])
+      } finally {
+        vi.unstubAllEnvs()
+        rmSync(home, { recursive: true, force: true })
+      }
+    })
 
     it('waits while a running process writes the document, however long it takes', async () => {
       const target = lockedFolder()

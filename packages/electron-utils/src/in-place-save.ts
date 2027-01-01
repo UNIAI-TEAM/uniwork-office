@@ -17,7 +17,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { accessSync, constants, mkdirSync, realpathSync, statSync } from 'node:fs'
 import { mkdtemp, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
-import { homedir, userInfo } from 'node:os'
+import { userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { copyFileExclusive, copyFileInPlace } from './copy-file'
 
@@ -75,15 +75,13 @@ export async function writeInPlaceFromAway(
   }
 }
 
-/** The same folder for every process of this user, whatever its TMPDIR or HOME says. */
+/**
+ * The same folder for every process of this user, whatever its TMPDIR or HOME
+ * says. An account that cannot be looked up stops the save: a folder guessed
+ * from HOME would hold another lock.
+ */
 function stateRoot(): string {
-  let home: string
-  try {
-    home = userInfo().homedir
-  } catch {
-    home = homedir()
-  }
-  return join(home, '.uniwork-office', 'save-recovery')
+  return join(userInfo().homedir, '.uniwork-office', 'save-recovery')
 }
 
 /** What every process saving one document agrees on. */

@@ -18,7 +18,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { homedir, userInfo } from 'node:os'
+import { userInfo } from 'node:os'
 import {
   basename,
   delimiter,
@@ -207,15 +207,13 @@ function attempt(step: () => void): boolean {
 }
 const discard = (path: string) => attempt(() => rmSync(path, { recursive: true, force: true }))
 
-/** the same folder for every process of this user, whatever its TMPDIR or HOME says */
+/**
+ * The same folder for every process of this user, whatever its TMPDIR or HOME
+ * says. An account that cannot be looked up stops the write: a folder guessed
+ * from HOME would hold another lock.
+ */
 function stateRoot(): string {
-  let home: string
-  try {
-    home = userInfo().homedir
-  } catch {
-    home = homedir()
-  }
-  return join(home, '.uniwork-office', 'save-recovery')
+  return join(userInfo().homedir, '.uniwork-office', 'save-recovery')
 }
 
 function placesFor(abs: string) {
