@@ -43,7 +43,8 @@
   white-space: nowrap;
 }
 
-@media (max-width: 640px) {
+/* 760: our smallest window is 720 wide, where the longer languages need the second line */
+@media (max-width: 760px) {
   .modal.dlg .pdf-field-error {
     white-space: normal;
   }

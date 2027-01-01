@@ -1538,14 +1538,6 @@ button {
   box-shadow: var(--pdf-shadow-modal-gs);
 }
 
-.pdf-pwd-dialog h2 {
-  margin: 0 0 8px;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--color-text-primary);
-}
-
 .pdf-pwd-desc {
   margin: 0 0 20px;
   font-size: 13px;
@@ -1895,12 +1887,6 @@ button {
   min-width: 0;
 }
 
-/* Two-sided by hand: the prompt to turn the stack over between the passes */
-.pdf-duplex-dialog {
-  width: min(460px, calc(100vw - 32px));
-  margin-top: 120px;
-}
-
 .pdf-duplex-picture {
   align-self: center;
   color: var(--text-secondary);
@@ -1914,12 +1900,6 @@ button {
   gap: 6px;
   font-size: 13px;
   color: var(--text);
-}
-
-/* Page Setup, as macOS draws it: the sheet on the left, the fields on the right */
-.pdf-page-setup {
-  width: min(660px, calc(100vw - 32px));
-  margin-top: 120px;
 }
 
 .pdf-page-setup-title {
@@ -2230,18 +2210,6 @@ button {
 .pdf-bates-dialog .pdf-bates-grid > .pdf-perm-row > span:first-child {
   flex: 0 0 96px;
   min-width: 0;
-}
-
-/* Bates preview: a page outline with the number strips where the position puts them.
- * The preview is a sheet of paper so every ink colour choice stays readable in dark. */
-.pdf-bates-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--pdf-paper);
 }
 
 .pdf-bates-preview-page {
@@ -5439,11 +5407,6 @@ html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled) {
   white-space: nowrap;
 }
 
-.pdf-sig-dialog {
-  min-width: 520px;
-  max-width: 640px;
-}
-
 .pdf-sig-card {
   display: flex;
   flex-direction: column;
@@ -5520,10 +5483,6 @@ html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled) {
   margin-top: 6px;
 }
 
-.pdf-cert-dialog {
-  min-width: 500px;
-}
-
 .pdf-cert-file {
   flex: 1;
   min-width: 0;
@@ -5532,10 +5491,6 @@ html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.pdf-cert-page {
-  flex: 0 0 64px;
 }
 
 .pdf-cert-error {
