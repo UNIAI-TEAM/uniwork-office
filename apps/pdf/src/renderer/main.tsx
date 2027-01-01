@@ -21,7 +21,7 @@ import './styles.css'
 // after styles.css: the shared AI panel skin overrides the per-app panel look
 import '@genoffice/ui/ai-panel.css'
 import '@genoffice/ui/ai-dock-narrow.css'
-import { applyAiPanelPrefs, installScreenTips, registerAiPanelPrefsWriter } from '@genoffice/ui'
+import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
 import { mirrorUniworkAiFlag } from '@genoffice/ai-provider/browser'
 
 installScreenTips()
@@ -47,9 +47,6 @@ void (async () => {
     .then(applyAiPanelPrefs)
     .catch(() => {})
   window.pdfApi?.onAiPanelPrefsChanged?.(applyAiPanelPrefs)
-  registerAiPanelPrefsWriter(
-    (patch) => window.pdfApi?.setAiPanelPrefs?.(patch) ?? Promise.resolve(),
-  )
   createRoot(document.getElementById('root')!).render(
     <LocaleProvider initial={lang}>
       <App />

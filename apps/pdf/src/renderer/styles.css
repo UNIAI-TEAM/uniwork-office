@@ -213,6 +213,8 @@ button {
 /* ================= ribbon (aligned with docs/slides chrome) ================= */
 
 .ribbon {
+  /* the Mind group's squares match this band's tall buttons */
+  --mind-ribbon-side: 64px;
   flex-shrink: 0;
   /* Office's grey chrome; the command band sits on it as a raised card */
   background: var(--ribbon-frame-bg);

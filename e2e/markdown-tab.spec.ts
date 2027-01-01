@@ -201,9 +201,9 @@ test.describe('markdown editor', () => {
       const editorPage = await waitForPageWithUrl(app, '://markdown/')
       await expect(editorPage.locator('.doc-editor h1')).toHaveText('Topic')
 
-      const summarizeBtn = editorPage.locator('.rb-big.ai-entry', {
-        hasText: /Summarize with Mind/,
-      })
+      const summarizeBtn = editorPage
+        .locator('.ribbon')
+        .getByRole('button', { name: 'Summarize with Mind', exact: true })
       await expect(summarizeBtn).toBeEnabled()
       await summarizeBtn.click()
 

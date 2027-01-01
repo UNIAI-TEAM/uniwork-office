@@ -504,6 +504,7 @@ import {
 } from './window-bounds'
 import { installShellCloseGuard } from './window-close-guard'
 import { scrubFileSearchSetting } from './app-settings-scrub'
+import { aiPanelPrefsFromSettings, aiPanelPrefsToSettings } from './app-settings-ai-panel'
 import { openShellSettingsView } from './settings-view'
 import {
   beginEditLockWillQuit,
@@ -838,16 +839,7 @@ let cachedAiPanelPrefs: AiPanelPrefs | null = null
 function currentAiPanelPrefs(): AiPanelPrefs {
   if (cachedAiPanelPrefs) return cachedAiPanelPrefs
   const saved = readAppSettings(APP_SETTINGS_PATH())
-  cachedAiPanelPrefs = normalizeAiPanelPrefs({
-    side: saved.aiPanelSide,
-    fontSize: saved.aiPanelFontSize,
-    customFontSize: saved.aiPanelCustomFontSize,
-    spellcheck: saved.aiPanelSpellcheck,
-    openInNewDocs: saved.aiPanelOpenInNewDocs,
-    showAiSidebar: saved.aiPanelShowSidebar,
-    showAiAskTrigger: saved.aiPanelShowAskTrigger,
-    replyStyle: saved.aiPanelReplyStyle,
-  })
+  cachedAiPanelPrefs = aiPanelPrefsFromSettings(saved)
   return cachedAiPanelPrefs
 }
 
@@ -6531,20 +6523,10 @@ function registerHomeIpc(): void {
       openInNewDocs: 'openInNewDocs' in raw ? raw.openInNewDocs : prev.openInNewDocs,
       showAiSidebar: 'showAiSidebar' in raw ? raw.showAiSidebar : prev.showAiSidebar,
       showAiAskTrigger: 'showAiAskTrigger' in raw ? raw.showAiAskTrigger : prev.showAiAskTrigger,
-      replyStyle: 'replyStyle' in raw ? raw.replyStyle : prev.replyStyle,
     })
     if (sameAiPanelPrefs(next, prev)) return prev
     cachedAiPanelPrefs = next
-    writeAppSettings(APP_SETTINGS_PATH(), {
-      aiPanelSide: next.side,
-      aiPanelFontSize: next.fontSize,
-      aiPanelCustomFontSize: next.customFontSize,
-      aiPanelSpellcheck: next.spellcheck,
-      aiPanelOpenInNewDocs: next.openInNewDocs,
-      aiPanelShowSidebar: next.showAiSidebar,
-      aiPanelShowAskTrigger: next.showAiAskTrigger,
-      aiPanelReplyStyle: next.replyStyle,
-    })
+    writeAppSettings(APP_SETTINGS_PATH(), aiPanelPrefsToSettings(next))
     for (const wc of webContents.getAllWebContents()) wc.send('app:ai-panel-prefs-changed', next)
     return next
   }

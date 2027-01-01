@@ -161,6 +161,19 @@ describe('folded ribbon group popup', () => {
     expect(isOpen('appGroupEditing')).toBe(false)
   })
 
+  it('stays open on a blocked button, which keeps the focus', async () => {
+    await click(fold('appGroupAiAssistant'))
+    // an empty sheet: there is nothing to check yet
+    const check = group('appGroupAiAssistant').querySelector<HTMLButtonElement>(
+      'button[aria-label="Check with Mind"]',
+    )!
+    expect(check.getAttribute('aria-disabled')).toBe('true')
+    check.focus()
+    await click(check)
+    expect(isOpen('appGroupAiAssistant')).toBe(true)
+    expect(document.activeElement).toBe(check)
+  })
+
   it('stays open for the second click that locks the Format Painter', async () => {
     const press = (detail: number): Promise<void> =>
       act(async () => {
