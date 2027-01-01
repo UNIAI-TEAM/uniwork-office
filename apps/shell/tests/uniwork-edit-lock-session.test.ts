@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { blankDocuments } from '../src/main/uniwork-docs/blank-documents'
 import { UniworkDocError } from '../src/main/uniwork-docs/errors'
 import { EditLockSession, type EditLockTransport } from '../src/main/uniwork-edit-lock/session'
 import type {
@@ -106,6 +107,24 @@ describe('EditLockSession', () => {
     await vi.advanceTimersByTimeAsync(30_000)
     expect(t.calls.filter((c) => c === 'R3')).toEqual(['R3'])
     s.dispose()
+  })
+
+  it('every lock given is told to the blank documents, also one given back at once (UNI-3062)', async () => {
+    blankDocuments.created(DOC, 'u1')
+    const s = session(transport())
+    const pending = s.acquire()
+    s.dispose()
+    await pending
+    const sent: string[][] = []
+    await blankDocuments.closed(DOC, {
+      account: () => 'u1',
+      online: () => true,
+      openElsewhere: () => false,
+      pending: async () => false,
+      discard: async (ids) => (sent.push(ids), false),
+      discarded: () => {},
+    })
+    expect(sent).toEqual([[LOCK]])
   })
 
   it('acquire 200 is held (idempotent)', async () => {

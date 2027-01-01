@@ -8,6 +8,7 @@ import {
   ColorPicker,
   isSymbolFontFamily,
   partitionFontFamilies,
+  MindRibbonButton,
   UniAiMark,
   useScrollWindow,
 } from '@genoffice/ui'
@@ -251,56 +252,56 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
       {cap('ai') && (
         <>
           <Group label="Mind">
-            <button
+            <MindRibbonButton
               className={`rb-big ai-entry${aiOpen ? ' active' : ''}`}
-              data-tip={t('aiOpenAssistant')}
-              onClick={onToggleAi}
+              name="Mind"
+              tip={t('aiOpenAssistant')}
+              onPress={onToggleAi}
             >
               <span className="rb-big-icon">
                 <UniAiMark size={26} />
               </span>
-              <span>Mind</span>
-            </button>
-            <button
+            </MindRibbonButton>
+            <MindRibbonButton
               className="rb-big ai-entry"
               disabled={!hasDoc || deckEmpty || uniworkReadOnly}
-              data-tip={uniworkReadOnly ? t('aiViewOnlyNotice') : t('aiBeautifyBtn')}
-              onClick={() => onAiPreset(t('aiBeautifyPrompt'))}
+              name={t('aiBeautifyBtn')}
+              notice={uniworkReadOnly ? t('aiViewOnlyNotice') : undefined}
+              onPress={() => onAiPreset(t('aiBeautifyPrompt'))}
             >
               <span className="rb-big-icon">
                 <span className="ai-feature-icon" aria-hidden="true">
                   <IconAiBeautify />
                 </span>
               </span>
-              <span>{t('aiBeautifyBtn')}</span>
-            </button>
-            <button
+            </MindRibbonButton>
+            <MindRibbonButton
               className="rb-big ai-entry"
               disabled={!hasDoc || deckEmpty || uniworkReadOnly}
-              data-tip={uniworkReadOnly ? t('aiViewOnlyNotice') : t('aiFactCheckBtn')}
-              onClick={() => onAiPreset(t('aiFactCheckPrompt'))}
+              name={t('aiFactCheckBtn')}
+              notice={uniworkReadOnly ? t('aiViewOnlyNotice') : undefined}
+              onPress={() => onAiPreset(t('aiFactCheckPrompt'))}
             >
               <span className="rb-big-icon">
                 <span className="ai-feature-icon" aria-hidden="true">
                   <IconAiFactCheck />
                 </span>
               </span>
-              <span>{t('aiFactCheckBtn')}</span>
-            </button>
+            </MindRibbonButton>
             {imageGenerationOffered && (
-              <button
+              <MindRibbonButton
                 className="rb-big ai-entry"
                 disabled={!hasDoc || deckEmpty || uniworkReadOnly}
-                data-tip={uniworkReadOnly ? t('aiViewOnlyNotice') : t('aiImageBtn')}
-                onClick={() => onAiPreset(t('aiImagePrompt'))}
+                name={t('aiImageBtn')}
+                notice={uniworkReadOnly ? t('aiViewOnlyNotice') : undefined}
+                onPress={() => onAiPreset(t('aiImagePrompt'))}
               >
                 <span className="rb-big-icon">
                   <span className="ai-feature-icon" aria-hidden="true">
                     <IconAiImage />
                   </span>
                 </span>
-                <span>{t('aiImageBtn')}</span>
-              </button>
+              </MindRibbonButton>
             )}
           </Group>
           <div className="ribbon-sep" />

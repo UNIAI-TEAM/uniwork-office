@@ -3,49 +3,31 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-// The html AI panel mounts the shared Ask UNI panel mode (packages/ui, tested there): the toggle in the
-// header actions, the body, the hidden chat pane and the one live region. This only pins the wiring.
+// The html AI panel is the chat alone (UNI-3062): no "Ask Mind" switch in its header and no second
+// view behind it. The button on a selection asks into this same chat.
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
 describe('html panel wiring (source)', () => {
   const panel = readFileSync(resolve(HERE, '../src/renderer/ai/AiPanel.tsx'), 'utf8')
 
-  it('mounts the toggle in the header actions, the body and the hidden chat pane, and routes the live text', () => {
-    expect(panel).toMatch(/import \{[^}]*\buseAskUniMode\b[^}]*\} from '@genoffice\/ui'/)
-    expect(panel).not.toContain('./ask-uni-mode')
-    const header = panel.slice(
-      panel.indexOf('className="ai-panel-header-actions"'),
-      panel.indexOf('className="ai-panel-header-actions"') + 600,
+  it('has no switch in its header and mounts no second view', () => {
+    expect(panel).not.toMatch(
+      /AskUniMode|askUniChatPaneProps|askUniLiveText|\baskUni\b|leaveAskUni/,
     )
-    expect(header).toContain('<AskUniModeToggle')
-    expect(panel).toContain('<AskUniModeBody')
-    expect(panel).toContain('{...askUniChatPaneProps(askUni)}')
-    expect(panel).toContain('askUniLiveText(askUni, liveText)')
   })
 
-  it("re-reads the binding when the file changes and hides the chat's new-chat button while Ask UNI shows", () => {
-    expect(panel).toContain('useAskUniMode(lang, filePath)')
-    expect(panel).toContain('!askUni.active && (')
-  })
-
-  it('keeps one polite live region in the panel render', () => {
+  it('keeps one polite live region, saying what the chat says', () => {
     const start = panel.indexOf('<aside')
     const render = panel.slice(start, panel.indexOf('</aside>', start))
     expect(render.match(/aria-live="polite"/g)).toHaveLength(1)
+    expect(render).toMatch(/aria-live="polite"[^>]*>\s*\{liveText\}/)
   })
 
-  it('names the file by its base name only', () => {
-    expect(panel).toContain('askUniFileName(filePath')
-  })
-
-  it('leaves Ask UNI when an AI action runs, so the chat that carries the run is on screen', () => {
-    expect(panel).toMatch(/\b(askUni\.leave|leaveAskUni)\(\)/)
-  })
-
-  it('ignores file drops on the panel while Ask UNI shows (the chat composer is hidden)', () => {
+  it('takes files dropped on the panel', () => {
     const start = panel.indexOf('onDragOver={')
     const handlers = panel.slice(start, panel.indexOf('onDrop={', start) + 60)
-    expect(handlers.match(/askUni\.active/g)?.length).toBeGreaterThanOrEqual(2)
+    expect(handlers).toContain("if (e.dataTransfer.types.includes('Files')) {")
+    expect(handlers).toContain('void onDrop(e)')
   })
 })

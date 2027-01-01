@@ -136,20 +136,13 @@ function scanParts(bytes: Uint8Array): ScannedPart[] {
   if (end < 0) throw new Error('zip: end of central directory not found')
   let eocd = -1
   for (let i = end; i >= Math.max(0, end - 0xffff); i--) {
-    if (at(i, 4) !== EOCD_SIG) continue
-    // The archive comment can contain the same signature. Only a record whose
-    // comment reaches the end of the file and whose central directory fits
-    // before it is the real EOCD; taking the last bare signature lets a comment
-    // smuggle in an empty directory that skips every part.
-    if (i + 22 + at(i + 20, 2) !== bytes.byteLength) continue
-    const count = at(i + 10, 2)
-    const cdSize = at(i + 12, 4)
-    const cdOffset = at(i + 16, 4)
-    if (cdOffset + cdSize > i) continue
-    if (count > 0 && (cdSize < 46 || at(cdOffset, 4) !== CENTRAL_SIG)) continue
-    if (count === 0 && (cdOffset !== i || cdSize !== 0)) continue
-    eocd = i
-    break
+    // The last signature is the record the readers behind this gate use, so
+    // it is the one to check: skipping it for an earlier, tidier record lets a
+    // comment hide the directory that actually gets read.
+    if (at(i, 4) === EOCD_SIG) {
+      eocd = i
+      break
+    }
   }
   if (eocd < 0) throw new Error('zip: end of central directory not found')
   if (eocd >= 20 && at(eocd - 20, 4) === ZIP64_LOCATOR_SIG) {
@@ -158,10 +151,19 @@ function scanParts(bytes: Uint8Array): ScannedPart[] {
   const count = at(eocd + 10, 2)
   const cdSize = at(eocd + 12, 4)
   const cdOffset = at(eocd + 16, 4)
-  if (count === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) {
+  // Any saturated field, the disk numbers included, sends a reader to a zip64
+  // record anywhere in the file.
+  const saturated = [4, 6, 8, 10].some((field) => at(eocd + field, 2) === 0xffff)
+  if (saturated || cdSize === 0xffffffff || cdOffset === 0xffffffff) {
     throw new Error('zip: zip64 archives are not supported')
   }
-  if (cdOffset > bytes.byteLength || cdSize > bytes.byteLength - cdOffset) {
+  // No reader opens a package without parts; an empty record is how a
+  // signature planted in the archive comment would skip every real entry.
+  if (count === 0) throw new Error('zip: archive has no entries')
+  // The directory ends where this record starts. With a gap, a reader takes it
+  // for data prepended to the archive, shifts every offset by it and reads a
+  // different directory from the one checked here.
+  if (cdOffset + cdSize !== eocd) {
     throw new Error('zip: corrupt central directory')
   }
   const parts: ScannedPart[] = []
@@ -192,6 +194,8 @@ function scanParts(bytes: Uint8Array): ScannedPart[] {
     })
     pos = nameStart + nameLen + extraLen + commentLen
   }
+  // A reader walks the records, not the count: one left over would go unchecked.
+  if (pos !== cdOffset + cdSize) throw new Error('zip: corrupt central directory')
   // The local header's own lengths win: they may differ from the central copy.
   for (const part of parts) {
     if (part.dataStart + 30 > bytes.byteLength || at(part.dataStart, 4) !== LOCAL_SIG) {

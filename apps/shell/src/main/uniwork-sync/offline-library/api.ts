@@ -7,6 +7,7 @@ import type {
   OfflineUnpinResult,
 } from '../../../shared/offline-library'
 import { UNIWORK_SYNC_CENTER_CHANNELS } from '../../../shared/sync-center'
+import { blankDocuments } from '../../uniwork-docs/blank-documents'
 import type { IpcMainLike } from '../sync-center'
 import type { StoreLayer } from '../store'
 import type { OfflineCopyOutcome } from './copies'
@@ -265,6 +266,8 @@ export function createOfflineLibraryApi(deps: OfflineLibraryApiDeps): OfflineLib
       if (!library) return { ok: false, code: 'no_session' }
       const { documentId, workspaceId } = input
       if (!documentId || !workspaceId) return { ok: false, code: 'invalid' }
+      // UNI-3062: a pinned document is wanted: a blank one is no longer removed when left
+      blankDocuments.changed(documentId)
       // main resolves the organization: the pin's own, else the session's active org
       const pinned = await library.row(documentId)
       const orgId = pinned?.orgId ?? input.orgId ?? deps.activeOrgId()

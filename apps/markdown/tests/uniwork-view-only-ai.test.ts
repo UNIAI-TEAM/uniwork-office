@@ -152,7 +152,12 @@ describe('view-only skill (UniWork copy the user may only read)', () => {
   })
 })
 
-function renderRibbon(extra: { uniworkBound?: boolean; readOnly?: boolean; autoSave?: boolean }) {
+function renderRibbon(extra: {
+  uniworkBound?: boolean
+  readOnly?: boolean
+  autoSave?: boolean
+  onAiPreset?: () => void
+}) {
   const editor = createEditor()
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -199,23 +204,43 @@ describe('Ribbon AutoSave switch', () => {
 })
 
 describe('Ribbon AI buttons on a view-only copy', () => {
-  const aiButtons = (c: HTMLElement) =>
-    [...c.querySelectorAll<HTMLButtonElement>('button.ai-entry')].slice(1)
+  // the buttons are icons only, so each is found by its accessible name (zh is the default here)
+  const named = (c: HTMLElement, name: string) => {
+    const button = c.querySelector<HTMLButtonElement>(`button.ai-entry[aria-label="${name}"]`)
+    expect(button, name).not.toBeNull()
+    return button!
+  }
+  const editing = [strings.zh.aiPolishBtn, strings.zh.aiTidyBtn]
+  // these two only read the document, so a view-only copy keeps them
+  const reading = [strings.zh.aiSummarizeBtn, strings.zh.aiMindMapBtn]
+  const all = [...editing, ...reading]
 
   it('keeps summarize and turns the editing presets off with the reason as tooltip', () => {
-    const c = renderRibbon({ uniworkBound: true, readOnly: true })
-    const [summarize, polish, tidy] = aiButtons(c)
-    expect(summarize!.disabled).toBe(false)
-    expect(polish!.disabled).toBe(true)
-    expect(tidy!.disabled).toBe(true)
-    // the ribbon renders in zh by default
-    expect(polish!.getAttribute('data-tip')).toBe(strings.zh.aiViewOnlyNotice)
-    expect(tidy!.getAttribute('data-tip')).toBe(strings.zh.aiViewOnlyNotice)
+    const onAiPreset = vi.fn()
+    const c = renderRibbon({ uniworkBound: true, readOnly: true, onAiPreset })
+    expect(c.querySelectorAll('button.ai-entry')).toHaveLength(5)
+    for (const name of editing) {
+      const button = named(c, name)
+      expect(button.getAttribute('aria-disabled')).toBe('true')
+      expect(button.getAttribute('data-tip')).toBe(name)
+      expect(button.getAttribute('data-tip-detail')).toBe(strings.zh.aiViewOnlyNotice)
+      act(() => button.click())
+    }
+    expect(onAiPreset).not.toHaveBeenCalled()
+    for (const name of reading) {
+      expect(named(c, name).disabled).toBe(false)
+      expect(named(c, name).getAttribute('aria-disabled')).toBeNull()
+      act(() => named(c, name).click())
+    }
+    expect(onAiPreset).toHaveBeenCalledTimes(reading.length)
   })
 
   it('leaves every preset on for an editable copy', () => {
     const c = renderRibbon({ uniworkBound: true })
-    for (const b of aiButtons(c)) expect(b.disabled).toBe(false)
+    for (const name of all) {
+      expect(named(c, name).disabled).toBe(false)
+      expect(named(c, name).getAttribute('aria-disabled')).toBeNull()
+    }
   })
 })
 

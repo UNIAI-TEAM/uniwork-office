@@ -731,6 +731,8 @@ html.genoffice-popover-open .ribbon-tabs {
 /* Ribbon: compact single band, hairline separators between
    groups, no group captions. */
 .ribbon {
+  /* the Mind group's squares match this band's tall buttons */
+  --mind-ribbon-side: 66px;
   display: flex;
   align-items: stretch;
   gap: 2px;
@@ -954,30 +956,23 @@ html.genoffice-popover-open .ribbon-tabs {
   background: transparent;
 }
 
-/* AI Check / AI Analyze: two slim rows beside the tall AI entry. */
-.ai-stack {
-  display: grid;
-  gap: 2px;
-  align-content: center;
+/* Folded into its popup the AI group is a menu of commands: their words show there, which takes
+   back what the compact band does to a tall button's label. */
+.ribbon .ribbon-group.ribbon-collapsed .ribbon-group-content .mind-ribbon-word {
+  display: block;
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip-path: none;
 }
 
-.ribbon-tool.as-button.ai-entry.ai-mini {
-  min-width: 0;
-  height: 28px;
-  gap: 6px;
-  padding: 2px 8px 2px 4px;
-  border-radius: 4px;
-  font-size: 12px;
-}
-
-.ribbon-tool.ai-mini .tool-icon-row {
-  display: contents;
-}
-
-.ribbon-tool.ai-entry.ai-mini .ai-feature-icon,
-.ribbon-tool.ai-entry.ai-mini .ai-feature-icon svg {
-  width: 20px;
-  height: 20px;
+/* in that popup they are as tall as in the full band, compact or not, and as wide as their words */
+.ribbon .ribbon-group.ribbon-collapsed .ribbon-group-content .mind-ribbon-button {
+  --mind-ribbon-side: 66px;
+  width: auto;
+  min-width: var(--mind-ribbon-side);
 }
 
 /* ---- Compact ribbon (⌥⌘K / Ctrl+Alt+K), docs parity, see #362 ----
@@ -1059,11 +1054,10 @@ html.genoffice-popover-open .ribbon-tabs {
   grid-auto-flow: column;
 }
 
-/* Home's stacked rows (AutoSum / Fill / Clear, AI Check / AI Analyze) run
+/* Home's stacked rows (AutoSum / Fill / Clear) run
  * side by side on the short band, and the split Paste drops its label like
  * every other tall button. */
-.ribbon-compact .mini-stack,
-.ribbon-compact .ai-stack {
+.ribbon-compact .mini-stack {
   grid-auto-flow: column;
 }
 
