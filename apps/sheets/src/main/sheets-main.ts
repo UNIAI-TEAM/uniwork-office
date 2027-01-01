@@ -1575,6 +1575,10 @@ export function sheetsFileRenamed(wc: WebContents, oldPath: string, newPath: str
       renamed = withoutUnsavedNew(renamed)
       adoptedByUniwork = true
     }
+    // a saved local workbook moved into UniWork while open: its renderer has to hear it too
+    if (session.path === oldPath && uniworkIsBound(newPath) && !uniworkIsBound(oldPath)) {
+      adoptedByUniwork = true
+    }
     entry.sessions.set(id, renamed)
     matched = true
   }

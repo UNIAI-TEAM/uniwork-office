@@ -461,3 +461,38 @@ describe('adoption of the bound working copy (R1-7)', () => {
     })
   })
 })
+
+describe('a saved local workbook while it is open', () => {
+  async function openedLocal() {
+    dir = mkdtempSync(join(tmpdir(), 'sheets-local-into-uniwork-'))
+    userData.dir = join(dir, 'userData')
+    const local = join(dir, 'Budget.xlsx')
+    writeFileSync(local, 'PK\u0003\u0004 saved')
+    createSheetsView({ includeAiHandlers: false })
+    const event = { sender: views.last as never }
+    queueWorkbookForView(event.sender, local)
+    await handlers.get(IPC_CHANNELS.selectWorkbook)!(event)
+    const bound = join(dir, 'uniwork', 'Budget.xlsx')
+    setUniworkDocumentPolicy({ isBound: (p) => p === bound, isReadOnly: () => false })
+    return { event, local, bound }
+  }
+  const pings = () => hooks.sent.filter((m) => m.channel === 'uniwork:doc-state-changed')
+
+  it('tells the renderer when it is moved into UniWork, by the path the renderer still names', async () => {
+    const { event, local, bound } = await openedLocal()
+
+    sheetsFileRenamed(event.sender as never, local, bound)
+
+    expect(pings()).toEqual([
+      { channel: 'uniwork:doc-state-changed', payload: { path: local, newPath: bound } },
+    ])
+  })
+
+  it('says nothing about UniWork for a plain rename', async () => {
+    const { event, local } = await openedLocal()
+
+    sheetsFileRenamed(event.sender as never, local, join(dir, 'Budget 2027.xlsx'))
+
+    expect(pings()).toEqual([])
+  })
+})
