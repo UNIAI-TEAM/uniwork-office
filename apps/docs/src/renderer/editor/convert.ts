@@ -1,6 +1,7 @@
 import { rewriteSeqResultsXml } from '@genoffice/docx-engine'
 import type { SeqRenumber } from './story-fields'
 import { typedFieldCode } from './field-codes'
+import { inlineDrawingRun } from './inline-drawing-run'
 import { parseOtfAttr } from './run-typography'
 import { newPictureBytes, embeddedPictureToken } from './persistable-image'
 import {
@@ -522,6 +523,10 @@ function blockToPmNode(
           label: block.label ?? block.type,
           previewText: block.previewText ?? '',
           imageDataUrl: block.imageDataUrl ?? null,
+          imageDrawingRun:
+            block.type === 'image' && !block.imageWrap && block.originalXml
+              ? inlineDrawingRun(block.originalXml)
+              : null,
           oleProgId: block.oleProgId ?? null,
           imageWidthPx: block.imageWidthPx ?? null,
           imageHeightPx: block.imageHeightPx ?? null,
@@ -3492,6 +3497,17 @@ function applyRawPPr(generated: GeneratedBlock, original: Block): void {
     (original.level ?? null) === (generated.level ?? null) &&
     (original.styleId ?? null) === (generated.styleId ?? null) &&
     JSON.stringify(original.list ?? null) === JSON.stringify(generated.list ?? null)
+  // the paragraph a picture was dragged out of (pictureIntoLine): an empty
+  // paragraph with the picture paragraph's own properties, as Word leaves it
+  if (
+    original.type === 'image' &&
+    generated.type === 'paragraph' &&
+    !(generated.runs ?? []).some((r) => r.text || r.image)
+  ) {
+    const pPr = original.originalXml ? rawPPrOf(original.originalXml) : undefined
+    if (pPr) generated.rawPPr = pPr
+    return
+  }
   if (original.rawPPr === undefined) {
     // a pPr-less paragraph laid out with the Normal style's character-unit
     // indents: an indent edit must also write their cancel attributes
