@@ -766,6 +766,63 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
       resetZipDownloadStore()
     })
 
+    it('Bỏ bộ lọc here leaves the type chosen in Gần đây', async () => {
+      api.uniworkListOtherWorkspaces!.mockImplementation(async (query: { types?: string[] }) =>
+        pageOf(query.types ? [] : FOUR),
+      )
+      await mount()
+      const nav = (id: string) => sidebarSlot.querySelector(`[data-nav="${id}"]`)
+      const pdf = () => host.querySelector('.dh-chip[data-type="pdf"]')
+      await click(nav('recent'))
+      await click(pdf())
+      await click(nav('workspace'))
+      await click(strip()!.querySelector('.dh-continue-all'))
+      await click(pdf())
+      await click(host.querySelector('.dl-state button'))
+      expect(pdf()!.getAttribute('aria-pressed')).toBe('false')
+      api.uniworkListDocuments!.mockClear()
+      await click(nav('recent'))
+      expect(pdf()!.getAttribute('aria-pressed')).toBe('true')
+      expect(api.uniworkListDocuments!.mock.calls.at(-1)![0]).toEqual(
+        expect.objectContaining({ types: ['pdf'] }),
+      )
+    })
+
+    it('a filtered page with no row and more to come keeps the message and Load more', async () => {
+      api.uniworkListOtherWorkspaces!.mockImplementation(async (query: { types?: string[] }) =>
+        query.types ? pageOf([], { nextCursor: 'c-2' }) : pageOf(FOUR),
+      )
+      await mount('other-workspaces')
+      await click(host.querySelector('.dh-chip[data-type="pdf"]'))
+      expect(text(host.querySelector('.dl-state'))).toContain('Không có tài liệu khớp bộ lọc')
+      expect(Array.from(host.querySelectorAll('.dl-state button'), text)).toEqual(['Bỏ bộ lọc'])
+      expect(text(host.querySelector('.dh-load-more-row button'))).toBeTruthy()
+    })
+
+    it('a row menu offers no second Tải xuống while a download runs', async () => {
+      const bridge = fakeZipBridge()
+      bridge.nextFile = new Promise(() => {})
+      Object.assign(api, { zipDownload: bridge })
+      await mount('other-workspaces')
+      const entry = () =>
+        Array.from(
+          document.querySelectorAll<HTMLButtonElement>('.uw-row-menu-list [role="menuitem"]'),
+        ).find((item) => text(item) === 'Tải xuống')!
+      try {
+        await menuOf('o-meet')
+        expect(entry().getAttribute('aria-disabled')).toBeNull()
+        await click(entry())
+        await menuOf('o-share')
+        expect(entry().getAttribute('aria-disabled')).toBe('true')
+        await click(entry())
+        expect(bridge.files).toHaveLength(1)
+        // it did nothing: the menu stays
+        expect(entry()).toBeTruthy()
+      } finally {
+        resetZipDownloadStore()
+      }
+    })
+
     it('says nothing came yet, and for one source says that', async () => {
       api.uniworkListOtherWorkspaces!.mockResolvedValue(pageOf([]))
       await mount('other-workspaces')

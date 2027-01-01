@@ -124,6 +124,7 @@ import {
 import {
   canManageShelved,
   collectUpdatedByOptions,
+  DEFAULT_DOCUMENTS_HOME_FILTERS,
   fetchDocumentsHomePage,
   fetchDocumentsHomeSources,
   fetchStarred,
@@ -2782,8 +2783,8 @@ export function DocumentsHome({
 
   // UNI-2047 A4: every row menu comes from the shared rules (doclist/row-menu.ts): the model owns
   // order, permissions, the delete-last rule; this host only says what it can run
-  const rowMenuFor = (doc: DocumentsHomeDoc): FolderMenuItem[] =>
-    buildRowMenu({
+  const rowMenuFor = (doc: DocumentsHomeDoc): FolderMenuItem[] => {
+    const items: FolderMenuItem[] = buildRowMenu({
       screen,
       doc,
       label: t,
@@ -2849,6 +2850,11 @@ export function DocumentsHome({
         details: () => showDetails(doc),
       },
     })
+    // one Download at a time, as the bulk bar
+    return zipBusy
+      ? items.map((item) => (item.id === 'download' ? { ...item, disabled: true } : item))
+      : items
+  }
 
   const handleCopyLink = async (doc: DocumentsHomeDoc) => {
     // UNI-3045: the slug the answer of Recent gave stands before the shell's list, which may be
@@ -4176,29 +4182,27 @@ export function DocumentsHome({
                           </p>
                         </div>
                       ) : otherView && (query.length > 0 || otherTypesPicked) ? (
-                        // as the web: one button clears the words and the types, the source stays
-                        page.nextCursor !== null ? null : (
-                          <ListState
-                            kind="empty"
-                            glyph="search"
-                            returnFocus={focusSearch}
-                            title={
-                              query.length > 0
-                                ? t('dlSearchNoResults', { query })
-                                : t('dlOtherNoMatch')
-                            }
-                            hint={t(
-                              query.length > 0 ? 'dlOtherNoMatchWords' : 'dlOtherNoMatchTypes',
-                            )}
-                            action={{
-                              label: t('dlOtherClearFilters'),
-                              onClick: () => {
-                                setSearchDraft('')
-                                resetFilters()
-                              },
-                            }}
-                          />
-                        )
+                        // as the web: one button clears the words and the types, the source stays,
+                        // and so does this when more pages wait (Load more stands under it)
+                        <ListState
+                          kind="empty"
+                          glyph="search"
+                          returnFocus={focusSearch}
+                          title={
+                            query.length > 0
+                              ? t('dlSearchNoResults', { query })
+                              : t('dlOtherNoMatch')
+                          }
+                          hint={t(query.length > 0 ? 'dlOtherNoMatchWords' : 'dlOtherNoMatchTypes')}
+                          action={{
+                            label: t('dlOtherClearFilters'),
+                            onClick: () => {
+                              setSearchDraft('')
+                              // this screen's alone: the other screens keep their choice
+                              setFilters(DEFAULT_DOCUMENTS_HOME_FILTERS)
+                            },
+                          }}
+                        />
                       ) : // V-STATES F-09: a search with no hit is the shared empty state with Xóa tìm kiếm
                       query.length > 0 ? (
                         autoLoadingSearchPages || page.nextCursor !== null ? null : (
