@@ -194,7 +194,12 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
 
   async function mount(
     subView: 'workspace' | 'other-workspaces' = 'workspace',
-    props: { workspaceId?: string; ownerEpoch?: number } = {},
+    props: {
+      workspaceId?: string
+      ownerEpoch?: number
+      accountId?: string
+      organizationId?: string
+    } = {},
   ) {
     await act(async () => {
       root.render(
@@ -207,6 +212,8 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
             onOpenDocument,
             sidebarHost: sidebarSlot,
             initialSubView: subView,
+            accountId: 'acc_1',
+            organizationId: 'org_a',
             ...props,
           }),
         ),
@@ -848,6 +855,8 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
             sourceId: 'chat:att-1',
             folderId: null,
             idempotencyKey: expect.any(String),
+            accountId: 'acc_1',
+            organizationId: 'org_a',
           },
         ],
       ])
@@ -937,6 +946,58 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
         expect(save().mock.calls[0]![0]).toEqual(expect.objectContaining({ folderId: null }))
       })
 
+      it('sends who the picker was opened by, never who is there at the press', async () => {
+        await mount('other-workspaces')
+        await openPicker()
+        await mount('other-workspaces', { accountId: 'acc_2', organizationId: 'org_b' })
+        await click(confirm())
+        expect(save().mock.calls[0]![0]).toEqual(
+          expect.objectContaining({ accountId: 'acc_1', organizationId: 'org_a' }),
+        )
+      })
+
+      it('stays without a choice when the folder comes back, until one is chosen', async () => {
+        const told: ((ev: { workspaceId: string }) => void)[] = []
+        api.onUniworkTreeChanged!.mockImplementation(
+          (cb: (ev: { workspaceId: string }) => void) => {
+            told.push(cb)
+            return () => {}
+          },
+        )
+        const treeBecomes = async (folders: typeof TWO) => {
+          api.uniworkFolderTree!.mockImplementation(async () => ok(folders))
+          await act(async () => told.forEach((cb) => cb({ workspaceId: 'ws-1' })))
+          await flush()
+        }
+        await mount('other-workspaces')
+        await openPicker()
+        await click(row('f-a'))
+        await treeBecomes([TWO[1]!])
+        await click(confirm())
+        await treeBecomes(TWO)
+        expect(row('f-a')!.getAttribute('aria-selected')).toBe('false')
+        expect(confirm().getAttribute('aria-disabled')).toBe('true')
+        await click(confirm())
+        expect(save()).not.toHaveBeenCalled()
+        await click(row('f-a'))
+        await click(confirm())
+        expect(save().mock.calls.map((call) => call[0].folderId)).toEqual(['f-a'])
+      })
+
+      it('keeps one key per file and folder until the copy is made', async () => {
+        // the answer is lost each time, so the dialog stays
+        save().mockImplementation(async () => ({ ok: false, error: 'network' }))
+        await mount('other-workspaces')
+        await openPicker()
+        for (const id of ['f-a', 'f-b', 'f-a']) {
+          await click(row(id))
+          await click(confirm())
+        }
+        const [a, b, again] = save().mock.calls.map((call) => call[0].idempotencyKey)
+        expect(b).not.toBe(a)
+        expect(again).toBe(a)
+      })
+
       it('stays while it saves, shows a refusal in place and takes another folder', async () => {
         await mount('other-workspaces')
         const answer = held()
@@ -969,7 +1030,7 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
       })
 
       it.each([
-        [{ ok: false, error: 'document_shelved' }, 'Tài liệu đã được lưu trữ, chỉ đọc.'],
+        [{ ok: false, error: 'document_shelved' }, 'Thư mục đã được lưu trữ, chỉ đọc.'],
         [{ ok: false, error: 'document_too_deep', max: 7 }, 'Cây tài liệu tối đa 7 cấp.'],
       ])('words the refusal %j', async (refusal, words) => {
         save().mockImplementation(async () => refusal)

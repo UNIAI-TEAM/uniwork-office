@@ -46,6 +46,7 @@ export const de = {
   ufTrashImpactError:
     'Der Inhalt des Ordners konnte nicht gezählt werden. Versuchen Sie es erneut, bevor Sie löschen.',
   ufFolderGone: 'Dieser Ordner ist nicht mehr hier.',
+  ufFolderShelved: 'Dieser Ordner ist archiviert und schreibgeschützt.',
   ufFolderNoAccess: 'Du hast keinen Zugriff mehr auf diesen Ordner.',
   ufNoPermission: 'Du hast keine Berechtigung, diesen Ordner zu ändern.',
   ufEmptyFolder: 'Dieser Ordner ist leer',

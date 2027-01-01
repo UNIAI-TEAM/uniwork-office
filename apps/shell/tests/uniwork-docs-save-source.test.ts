@@ -55,7 +55,7 @@ function serviceWith(
 ) {
   const seen: { method: string; path: string; key: string; body: unknown }[] = []
   const treeChanged = vi.fn()
-  const who = { accountId: 'acc_1', signedIn: true }
+  const who = { accountId: 'acc_1', signedIn: true, orgId: 'org_a' as string | null }
   const ui: ConflictUi = {
     chooseConflict: vi.fn(async () => 'later'),
     confirmDiscard: vi.fn(async () => false),
@@ -75,7 +75,7 @@ function serviceWith(
         ? { accountId: who.accountId, deviceSessionId: 'dev_1', deploymentId: 'default' }
         : null,
     keystoreLocked: () => false,
-    selectedOrg: () => ({ id: 'org_a', slug: 'acme' }),
+    selectedOrg: () => (who.orgId ? { id: who.orgId, slug: 'acme' } : null),
     authorized: async <T>(call: (token: string) => Promise<T>) => {
       try {
         return await call('tok')
@@ -115,7 +115,14 @@ function serviceWith(
   return { service, seen, treeChanged, who }
 }
 
-const input = { workspaceId: WS, sourceId: SOURCE, folderId: null as string | null }
+const input = {
+  workspaceId: WS,
+  sourceId: SOURCE,
+  folderId: null as string | null,
+  // who the picker was opened by
+  accountId: 'acc_1',
+  organizationId: 'org_a',
+}
 
 describe('service.saveSource', () => {
   it('POSTs to the source of that workspace, with the folder, and pushes tree-changed', async () => {
@@ -159,6 +166,62 @@ describe('service.saveSource', () => {
     const { service, seen } = serviceWith()
     expect((await service.saveSource({ ...input, ...bad })).ok).toBe(false)
     expect(seen).toHaveLength(0)
+  })
+
+  // main moved on before Home heard of it: no status was pushed, so the epoch is the old one
+  it.each([
+    ['another account signed in', { accountId: 'acc_2' }],
+    // manager.selectOrg sets the organization before it waits for loadEntitlements
+    ['another organization was selected', { orgId: 'org_b' }],
+    ['no organization is selected', { orgId: null }],
+  ])('sends nothing when %s after the picker opened', async (_name, moved) => {
+    const { service, seen, who } = serviceWith()
+    Object.assign(who, moved)
+    expect(await service.saveSource(input)).toEqual({ ok: false, error: 'not_signed_in' })
+    expect(seen).toHaveLength(0)
+  })
+
+  it.each([
+    { accountId: '' },
+    { accountId: undefined as unknown as string },
+    { organizationId: '' },
+    { organizationId: undefined as unknown as string },
+  ])('sends nothing for an opener that is missing: %j', async (bad) => {
+    const { service, seen, who } = serviceWith()
+    // a missing id must not equal a missing selection
+    if ('organizationId' in bad) who.orgId = null
+    expect(await service.saveSource({ ...input, ...bad })).toEqual({
+      ok: false,
+      error: 'not_signed_in',
+    })
+    expect(seen).toHaveLength(0)
+  })
+
+  it.each([
+    ['the copy', saved],
+    ['the refusal', () => envelope(403, 'forbidden')],
+  ])('tells nothing of %s once another organization is selected', async (_name, result) => {
+    let answer!: (res: Response) => void
+    const { service, seen, treeChanged, who } = serviceWith(
+      () => new Promise<Response>((resolve) => (answer = resolve)),
+    )
+    const pending = service.saveSource(input)
+    await vi.waitFor(() => expect(seen).toHaveLength(1))
+    who.orgId = 'org_b'
+    answer(result())
+    expect(await pending).toEqual({ ok: false, error: 'not_signed_in' })
+    expect(treeChanged).not.toHaveBeenCalled()
+  })
+
+  it('sends nothing again when another organization was selected before the second send', async () => {
+    const who: { change?: () => void } = {}
+    const made = serviceWith(
+      () => envelope(401, 'unauthorized'),
+      () => who.change!(),
+    )
+    who.change = () => void (made.who.orgId = 'org_b')
+    expect(await made.service.saveSource(input)).toEqual({ ok: false, error: 'not_signed_in' })
+    expect(made.seen).toHaveLength(1)
   })
 
   it.each([

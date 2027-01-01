@@ -1957,15 +1957,24 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
       await flush()
     }
     await click('[data-other-strip] .dh-continue-all')
-    await click('.dh-doc-row[data-source-id="chat:att-1"] .uw-row-menu-btn')
-    await click('[data-folder-action="save"]')
-    expect(document.querySelector('.uwf-picker')).not.toBeNull()
+    const openPicker = async () => {
+      await click('.dh-doc-row[data-source-id="chat:att-1"] .uw-row-menu-btn')
+      await click('[data-folder-action="save"]')
+      expect(document.querySelector('.uwf-picker')).not.toBeNull()
+    }
+    // the pick names the account and organization of Home's status, by id
+    await openPicker()
+    await click('.uwf-picker-confirm')
+    expect(save.mock.calls).toEqual([
+      [expect.objectContaining({ accountId: 'acc-1', organizationId: accountStatus.org!.id })],
+    ])
+    await openPicker()
     await act(async () => {
       pushAccountStatus({ ...accountStatus, org: { id: 'org-2', name: 'UniWork Corp' } })
     })
     await flush()
     expect(document.querySelector('.uwf-picker')).toBeNull()
-    expect(save).not.toHaveBeenCalled()
+    expect(save).toHaveBeenCalledTimes(1)
   })
 
   // UNI-3045: the account gate takes Home down in the same pass as the new account's status, so

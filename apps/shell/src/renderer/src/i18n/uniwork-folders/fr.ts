@@ -44,6 +44,7 @@ export const fr = {
     "Le dossier contient trop d'éléments pour être placé dans la corbeille en une seule fois. Supprimez d'abord son contenu par parties.",
   ufTrashImpactError: 'Impossible de compter le contenu du dossier. Réessayez avant de supprimer.',
   ufFolderGone: "Ce dossier n'est plus ici.",
+  ufFolderShelved: 'Ce dossier est archivé et en lecture seule.',
   ufFolderNoAccess: "Vous n'avez plus accès à ce dossier.",
   ufNoPermission: "Vous n'avez pas l'autorisation de modifier ce dossier.",
   ufEmptyFolder: 'Ce dossier est vide',

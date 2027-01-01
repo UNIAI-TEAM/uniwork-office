@@ -459,6 +459,9 @@ export interface DocumentsHomeProps {
   viewerId?: string
   /** steps up when another account or organization takes over; an open save dialog closes */
   ownerEpoch?: number
+  /** the signed-in account and organization by id; a save dialog keeps the pair it opened with */
+  accountId?: string
+  organizationId?: string
   /** false while an editor tab is in front of Home */
   homeActive?: boolean
   onOpenDocument: (doc: UniworkDocSummary) => void
@@ -527,6 +530,8 @@ export function DocumentsHome({
   viewerName,
   viewerId,
   ownerEpoch,
+  accountId = '',
+  organizationId = '',
   homeActive = true,
   onOpenDocument,
   openingId,
@@ -1738,6 +1743,8 @@ export function DocumentsHome({
 
   // UNI-3045: a source row's Lưu vào thư mục
   const sourceSave = useSaveSource({
+    accountId,
+    organizationId,
     ownerEpoch,
     workspaceId,
     onSaved: (message) => {

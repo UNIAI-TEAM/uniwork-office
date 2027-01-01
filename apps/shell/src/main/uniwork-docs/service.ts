@@ -7483,9 +7483,17 @@ export class UniworkDocsService {
         uniworkSourceId(input.sourceId)
         const parentId = input.folderId === null ? null : uniworkId(input.folderId)
         const given = typeof input.idempotencyKey === 'string' ? input.idempotencyKey : ''
+        // Main can move to another account or organization before Home hears of it, so the pick
+        // names who opened the picker. The epoch alone is late: it follows the status push.
+        const openedBy = () =>
+          !!input.accountId &&
+          !!input.organizationId &&
+          this.deps.identity()?.accountId === input.accountId &&
+          this.deps.selectedOrg()?.id === input.organizationId
         // another account's token must not send this person's save, nor hear how it ended
-        const live = () => this.sessionLive(session)
+        const live = () => this.sessionLive(session) && openedBy()
         const ended = () => new UniworkDocError('not_signed_in')
+        if (!live()) throw ended()
         const created = await this.api()
           .saveSource(input.workspaceId, input.sourceId, {
             parentId,

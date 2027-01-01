@@ -3834,6 +3834,8 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             viewerName={accountName || undefined}
             viewerId={recentsAccount || undefined}
             ownerEpoch={ownerEpoch}
+            accountId={accountStatus?.profile?.accountId}
+            organizationId={accountStatus?.org?.id}
             homeActive={active}
             initialFolderId={activeUwFolderId}
             initialSubView={activeUwSubView}

@@ -614,6 +614,9 @@ export interface UniworkSaveSourceInput {
   folderId: string | null
   /** one key per file and folder, so a press tried again copies once */
   idempotencyKey: string
+  /** the account and organization the picker was opened by; main refuses to send for any other */
+  accountId: string
+  organizationId: string
 }
 
 /**

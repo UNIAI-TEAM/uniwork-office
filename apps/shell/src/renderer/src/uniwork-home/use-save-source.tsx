@@ -16,7 +16,7 @@ export interface SaveSourceHandle {
 /** the sentence of a refused save; a bare failure says it failed, as the web's save_source.failed */
 function refusalKeyOf(error: string): StringKey {
   if (error === 'source_not_saveable') return 'uhSourceNotSaveable'
-  if (error === 'document_shelved') return 'shrShelvedBlocked'
+  if (error === 'document_shelved') return 'ufFolderShelved'
   if (error === 'server_error') return 'uhSourceSaveFailed'
   return (UNIWORK_ERROR_KEYS as Partial<Record<string, StringKey>>)[error] ?? 'uhSourceSaveFailed'
 }
@@ -27,12 +27,21 @@ function refusalKeyOf(error: string): StringKey {
  * a refusal in place. One save of a file at a time, and one key per file and folder until it is
  * done, so a press tried again copies once. The dialog belongs to the workspace, account and
  * organization it was opened in: when one changes it closes, and a late answer says nothing.
+ * Their ids are taken as it opens and go with the pick, so main can refuse one it has moved past.
  */
+/** the signed-in account and organization; '' while not known, which main refuses */
+export interface SaveSourceOwner {
+  accountId: string
+  organizationId: string
+}
+
 export function useSaveSource({
   workspaceId,
+  accountId,
+  organizationId,
   ownerEpoch = 0,
   onSaved,
-}: {
+}: SaveSourceOwner & {
   workspaceId: string
   /** steps up when another account or organization takes over */
   ownerEpoch?: number
@@ -40,7 +49,11 @@ export function useSaveSource({
 }): SaveSourceHandle {
   const { t } = useI18n()
   const place = `${ownerEpoch}/${workspaceId}`
-  const [picking, setPicking] = useState<{ source: UniworkSourceFile; place: string } | null>(null)
+  const [picking, setPicking] = useState<{
+    source: UniworkSourceFile
+    place: string
+    owner: SaveSourceOwner
+  } | null>(null)
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   const runningRef = useRef<Set<string>>(new Set())
@@ -62,7 +75,11 @@ export function useSaveSource({
     }
   }, [place])
 
-  const run = async (source: UniworkSourceFile, folderId: string | null) => {
+  const run = async (
+    source: UniworkSourceFile,
+    owner: SaveSourceOwner,
+    folderId: string | null,
+  ) => {
     if (runningRef.current.has(source.id)) return
     runningRef.current.add(source.id)
     setSaving(true)
@@ -76,6 +93,7 @@ export function useSaveSource({
         sourceId: source.id,
         folderId,
         idempotencyKey,
+        ...owner,
       })
       if (result.ok) keysRef.current.delete(target)
       if (placeRef.current !== place) return
@@ -91,19 +109,19 @@ export function useSaveSource({
     }
   }
 
-  const shown = picking?.place === place ? picking.source : null
+  const shown = picking?.place === place ? picking : null
   return {
     open: canSaveSource()
       ? (source) => {
           if (runningRef.current.has(source.id)) return
           close()
-          setPicking({ source, place })
+          setPicking({ source, place, owner: { accountId, organizationId } })
         }
       : undefined,
     dialog: shown ? (
       <UniworkFolderPicker
         title={t('uhSourceSave')}
-        description={t('uhSourceSaveDescription', { name: shown.name })}
+        description={t('uhSourceSaveDescription', { name: shown.source.name })}
         confirmLabel={t('ufSave')}
         workspaceId={workspaceId}
         loadTree={loadFolderTree}
@@ -112,7 +130,7 @@ export function useSaveSource({
         treeLabel={t('uhSourcePickerLabel')}
         busy={saving}
         error={refusal}
-        onPick={({ folderId }) => void run(shown, folderId)}
+        onPick={({ folderId }) => void run(shown.source, shown.owner, folderId)}
         onCancel={close}
       />
     ) : null,
