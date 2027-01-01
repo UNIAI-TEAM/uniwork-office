@@ -36,7 +36,7 @@ interface CutoutProps {
 
 export function CutoutDialog({ dataUrl, onApply, onCancel }: CutoutProps) {
   const { t } = useI18n()
-  const { tolerance, loaded, error, removedPct, applying, canvasRef, onTolerance, apply } =
+  const { tolerance, loaded, error, removedPct, applying, guard, canvasRef, onTolerance, apply } =
     useCutoutPreview(dataUrl, onApply)
   const modalKeys = useModalKeys(onCancel)
 
@@ -110,11 +110,30 @@ export function CutoutDialog({ dataUrl, onApply, onCancel }: CutoutProps) {
         <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
           {t('ribbonCutoutHint', { pct: removedPct })}
         </div>
+        {guard && (
+          <div
+            id="cutout-guard"
+            className="cutout-guard"
+            role={guard === 'block' ? 'alert' : 'status'}
+            style={{
+              fontSize: 12,
+              marginTop: 4,
+              color: guard === 'block' ? 'var(--danger)' : 'var(--text-muted)',
+            }}
+          >
+            {t('ribbonCutoutAlmostAll')}
+          </div>
+        )}
         <div className="modal-actions">
           <button onClick={onCancel} disabled={applying}>
             {t('ribbonCancel')}
           </button>
-          <button className="primary" onClick={apply} disabled={!loaded || !!error || applying}>
+          <button
+            className="primary"
+            onClick={apply}
+            disabled={!loaded || !!error || applying || guard === 'block'}
+            aria-describedby={guard ? 'cutout-guard' : undefined}
+          >
             {applying ? t('ribbonProcessing') : t('ribbonApply')}
           </button>
         </div>

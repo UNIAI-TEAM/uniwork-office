@@ -50,6 +50,7 @@ export const zh = {
   ribbonImageLoadFail: '图片加载失败',
   ribbonImageProcessFail: '图片处理失败',
   ribbonCutoutTolerance: '容差',
+  ribbonCutoutAlmostAll: '几乎整张图片都会被去除，可以调低容差。',
   ribbonCutoutHint:
     '自动从图片边缘采样背景色；容差越大，去除的相近颜色越多。当前预览已移除约 {pct}% 像素。',
   // Common

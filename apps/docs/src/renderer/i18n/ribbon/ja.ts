@@ -50,6 +50,7 @@ export const ja = {
   ribbonImageLoadFail: '画像の読み込みに失敗しました',
   ribbonImageProcessFail: '画像の処理に失敗しました',
   ribbonCutoutTolerance: '許容値',
+  ribbonCutoutAlmostAll: '画像のほぼ全体が削除されます。許容値を下げてください。',
   ribbonCutoutHint:
     '画像の縁から背景色を自動サンプリング。許容値が大きいほど、近い色が多く削除されます。現在のプレビューでは約 {pct}% のピクセルを削除済み。',
   // Common

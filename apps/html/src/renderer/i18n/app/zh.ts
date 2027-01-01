@@ -171,6 +171,7 @@ export const zh = {
   imageRemoveBg: '去除背景',
   imageResetSize: '重置大小',
   imageCutoutTolerance: '容差',
+  imageCutoutAlmostAll: '几乎整张图片都会被去除，可以调低容差。',
   imageCutoutHint:
     '自动从图片边缘采样背景色；容差越大，去除的相近颜色越多。当前预览已移除约 {pct}% 像素。',
   imageCropHint: '拖动手柄或在框内拖动选择保留区域;Enter 应用,Esc 取消',

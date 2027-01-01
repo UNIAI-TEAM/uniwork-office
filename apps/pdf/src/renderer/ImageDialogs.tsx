@@ -44,7 +44,7 @@ export function CutoutDialog({
   onApply: (png: string) => void
   onCancel: () => void
 }): ReactElement {
-  const { tolerance, loaded, error, removedPct, applying, canvasRef, onTolerance, apply } =
+  const { tolerance, loaded, error, removedPct, applying, guard, canvasRef, onTolerance, apply } =
     useCutoutPreview(toDataUrl(image), (url) => onApply(toBase64(url)))
   const dialogRef = useRef<HTMLDivElement>(null)
   const previouslyFocused = useRef<HTMLElement | null>(null)
@@ -139,6 +139,20 @@ export function CutoutDialog({
         <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
           {t('imageCutoutHint', { pct: removedPct })}
         </div>
+        {guard && (
+          <div
+            id="cutout-guard"
+            className="cutout-guard"
+            role={guard === 'block' ? 'alert' : 'status'}
+            style={{
+              fontSize: 12,
+              marginTop: 4,
+              color: guard === 'block' ? 'var(--pdf-error)' : 'var(--text-dim)',
+            }}
+          >
+            {t('imageCutoutAlmostAll')}
+          </div>
+        )}
         <div className="pdf-modal-actions">
           <button className="pdf-modal-btn" onClick={onCancel} disabled={applying}>
             {t('cancel')}
@@ -146,7 +160,8 @@ export function CutoutDialog({
           <button
             className="pdf-modal-btn primary"
             onClick={apply}
-            disabled={!loaded || !!error || applying}
+            disabled={!loaded || !!error || applying || guard === 'block'}
+            aria-describedby={guard ? 'cutout-guard' : undefined}
           >
             {applying ? t('imageProcessing') : t('imageApply')}
           </button>

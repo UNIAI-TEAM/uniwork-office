@@ -177,6 +177,7 @@ export const hi = {
   imageRemoveBg: 'पृष्ठभूमि हटाएँ',
   imageResetSize: 'आकार रीसेट करें',
   imageCutoutTolerance: 'सहनशीलता',
+  imageCutoutAlmostAll: 'लगभग पूरी छवि हट जाएगी; सहनशीलता कम करें।',
   imageCutoutHint:
     'पृष्ठभूमि के रंग छवि के किनारों से लिए जाते हैं; सहनशीलता जितनी अधिक होगी, उतने ही अधिक मिलते-जुलते रंग हटाए जाएँगे। इस पूर्वावलोकन में लगभग {pct}% पिक्सेल हटाए गए हैं।',
   imageCropHint:
