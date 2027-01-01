@@ -18,6 +18,8 @@ actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
 
 let host: HTMLDivElement
 let root: Root
+let askSignOut: (req: unknown) => void
+const answerSignOutPrompt = vi.fn(async () => undefined)
 
 /** the state SidebarFooter keeps, plus a button that opens straight on a tab */
 function Harness() {
@@ -62,6 +64,11 @@ beforeEach(async () => {
     getUpdateChannel: async () => 'stable',
     getAppVersion: async () => '1.0.0',
     getUpdateState: async () => null,
+    onSignOutPrompt: (cb: typeof askSignOut) => {
+      askSignOut = cb
+      return () => undefined
+    },
+    answerSignOutPrompt,
   } as unknown as HomeApi
   host = document.createElement('div')
   document.body.append(host)
@@ -89,6 +96,22 @@ describe('Settings dialog loaded on first open', () => {
     expect(host.querySelector('.account-btn')!.getAttribute('aria-expanded')).not.toBe('true')
     expect(host.querySelector('.account-sub')?.textContent).toBe(inboxStrings.en.inboxError)
     expect(error).toHaveBeenCalled()
+    error.mockRestore()
+    vi.doUnmock('../src/renderer/src/SettingsModal')
+  })
+
+  it('a sign-out that waits for an answer is called off when Settings does not load', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.doMock('../src/renderer/src/SettingsModal', () => {
+      throw new Error('chunk not found')
+    })
+    await act(async () => {
+      askSignOut({ requestId: 'r1', plan: { count: 1, ramOnly: 0 } })
+    })
+    await act(async () => {
+      await vi.dynamicImportSettled()
+    })
+    expect(answerSignOutPrompt).toHaveBeenCalledExactlyOnceWith('r1', false)
     error.mockRestore()
     vi.doUnmock('../src/renderer/src/SettingsModal')
   })

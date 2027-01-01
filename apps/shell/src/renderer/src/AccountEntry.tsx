@@ -117,7 +117,11 @@ export function AccountEntry({
   const { t } = useI18n()
   const account = useAccount({ ownsSignOutPrompt: true })
   const { status, view, error } = account
-  const settings = useSettingsModal(settingsOpen, onCloseSettings)
+  const settings = useSettingsModal(settingsOpen, () => {
+    onCloseSettings()
+    // only Settings can show the prompt: main must not wait for an answer nobody can give
+    if (account.signOutPrompt) account.cancelSignOut?.()
+  })
 
   useEffect(() => {
     onStatusChange?.(status)
