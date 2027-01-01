@@ -452,7 +452,11 @@ export function useCropPreview(
   image: string,
   mime: 'image/png' | 'image/jpeg',
   onApply: (dataUrl: string, crop: CropFractions) => void,
+  /** the box the preview opens with; the whole picture when left out */
+  initial?: CropFractions,
 ) {
+  const initialRef = useRef(initial)
+  initialRef.current = initial
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<ErrorKey | null>(null)
   const [crop, setCrop] = useState<CropFractions>({ l: 0, t: 0, r: 1, b: 1 })
@@ -485,7 +489,7 @@ export function useCropPreview(
     setLoaded(false)
     setError(null)
     setView(null)
-    setCrop({ l: 0, t: 0, r: 1, b: 1 })
+    setCrop(initialRef.current ?? { l: 0, t: 0, r: 1, b: 1 })
     return loadPicture(
       image,
       (img) => {
