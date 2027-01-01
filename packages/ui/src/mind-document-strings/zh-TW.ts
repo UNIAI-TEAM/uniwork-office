@@ -50,4 +50,8 @@ export const zhTW = {
   waitingYou: 'Mind 正在等你確認。',
   otherTurn: 'Mind 正在回答此檔案上的另一個請求。',
   stopOther: '停止它',
+  attach: '新增附件',
+  skillsTooLong: '附帶的技能太長。請移除一個後再傳送。',
+  skillMissing: '技能 {names} 已不再安裝。',
+  skillUnreadable: '無法讀取附帶的技能。請再試一次。',
 } satisfies Record<keyof typeof zh, string>

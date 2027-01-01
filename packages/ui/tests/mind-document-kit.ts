@@ -88,6 +88,8 @@ export interface Mounted {
   text(): string
   button(name: string): HTMLButtonElement | null
   box(): HTMLTextAreaElement | null
+  /** type into the composer */
+  type(text: string): Promise<void>
   /** type into the composer and press Enter */
   say(text: string): Promise<void>
   press(name: string): Promise<void>
@@ -126,12 +128,15 @@ export async function mountPanel(
     text: () => el.textContent ?? '',
     button,
     box,
-    async say(text) {
+    async type(text) {
       await act(async () => {
         const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
         set?.call(box(), text)
         box()!.dispatchEvent(new Event('input', { bubbles: true }))
       })
+    },
+    async say(text) {
+      await mounted.type(text)
       await act(async () => {
         box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
       })

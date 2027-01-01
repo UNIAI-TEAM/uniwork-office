@@ -36,6 +36,17 @@
   gap: 4px;
 }
 
+/* the chips of what went with it stand under the bubble, on its side */
+.askuni-v2-turn.is-user .ai-skill-chips {
+  justify-content: flex-end;
+  padding: 0;
+}
+
+/* the files' row and the skills' row stand as far apart as two chips */
+.askuni-v2-turn.is-user .ai-skill-chips + .ai-skill-chips {
+  margin-block-start: 2px;
+}
+
 /* who and when, over a turn */
 .askuni-v2-meta {
   display: flex;

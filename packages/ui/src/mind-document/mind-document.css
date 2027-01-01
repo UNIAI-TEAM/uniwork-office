@@ -4,6 +4,133 @@
   block-size: 100%;
 }
 
+/* ---- the editor's chips in the box ---- */
+
+/* the box spaces them, and they start on one edge, whatever the editor's own composer does */
+.mind-doc .mind-box :is(.ai-scope-row, .ai-attachments, .ai-skill-chips) {
+  margin: 0;
+  padding: 0;
+  border-inline-width: 0;
+}
+
+.mind-doc .mind-box .mind-doc-note {
+  padding: 0 4px;
+}
+
+/* a long name must not squeeze the mark before it */
+.mind-doc .ai-skill-chip svg {
+  flex-shrink: 0;
+}
+
+/* a file's remove is the quiet x of every other chip, inside the card's corner */
+.mind-doc .mind-box .ai-attachment-card {
+  padding-inline-end: 24px;
+}
+
+.mind-doc .mind-box .ai-attachment-thumb-remove {
+  top: 4px;
+  inset-inline: auto 4px;
+  width: 16px;
+  height: 16px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* on a picture it needs something behind it to be seen */
+.mind-doc .mind-box .ai-attachment-thumb > .ai-attachment-thumb-remove {
+  background: var(--surface);
+}
+
+.mind-doc .mind-box .ai-attachment-thumb-remove:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* ---- the row of keys ---- */
+
+/* nothing is squeezed below its content: what does not fit takes another form (fit-row.ts) */
+.mind-doc .mind-box .mind-box-start {
+  flex: 1 0 auto;
+}
+
+.mind-doc .mind-box .mind-box-end,
+.mind-doc .mind-box :is(.mind-box-start, .mind-box-end) > * {
+  flex-shrink: 0;
+}
+
+.mind-doc .mind-box .mind-control-icon {
+  display: none;
+}
+
+/* no room for the words of the editor's control: its mark stands for them, in the fill that says
+   on or off, and the keys move closer */
+.mind-doc .mind-box .mind-box-row:is([data-fit='mark'], [data-fit='wrap']),
+.mind-doc
+  .mind-box
+  .mind-box-row:is([data-fit='mark'], [data-fit='wrap'])
+  :is(.mind-box-start, .mind-box-end) {
+  gap: 2px;
+}
+
+.mind-doc .mind-box .mind-box-row:is([data-fit='mark'], [data-fit='wrap']) .mind-control-icon {
+  display: inline-flex;
+}
+
+/* a square of the "+"'s size */
+.mind-doc
+  .mind-box
+  .mind-box-row:is([data-fit='mark'], [data-fit='wrap'])
+  .ai-track-btn:has(> .mind-control-icon) {
+  flex: 0 0 28px;
+  justify-content: center;
+  padding: 0;
+}
+
+.mind-doc
+  .mind-box
+  .mind-box-row:is([data-fit='mark'], [data-fit='wrap'])
+  :has(> .mind-control-icon)
+  > .ai-track-dot {
+  display: none;
+}
+
+.mind-doc
+  .mind-box
+  .mind-box-row:is([data-fit='mark'], [data-fit='wrap'])
+  :has(> .mind-control-icon)
+  > .ai-track-label {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mind-doc .mind-box .mind-box-row:is([data-fit='mark'], [data-fit='wrap']) .ai-model-chip {
+  padding-inline: 4px;
+}
+
+/* still too short: the right side takes the line under the left, and the counter a line of its
+   own above the keys */
+.mind-doc .mind-box .mind-box-row[data-fit='wrap'],
+.mind-doc .mind-box .mind-box-row[data-fit='wrap'] .mind-box-end {
+  flex-wrap: wrap;
+}
+
+/* a line of the box's own, no wider than it: its keys wrap inside it */
+.mind-doc .mind-box .mind-box-row[data-fit='wrap'] .mind-box-end {
+  flex: 1 1 100%;
+}
+
+.mind-doc .mind-box .mind-box-row[data-fit='wrap'] .askuni-counter {
+  flex-basis: 100%;
+  order: -1;
+  text-align: end;
+}
+
 .mind-doc-head {
   position: relative;
   display: flex;

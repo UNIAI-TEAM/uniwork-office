@@ -43,16 +43,18 @@ export function planZipDownload(input: {
 
   const foreign = (doc: DocumentsHomeDoc) => !!doc.workspaceId && doc.workspaceId !== workspaceId
   const sendable: DocumentsHomeDoc[] = []
+  // "Gần đây" and "Từ workspace khác" list files of other workspaces
+  const acrossWorkspaces = screen === 'recent' || screen === 'other-workspaces'
   for (const doc of docs) {
     // the job belongs to one workspace: another workspace's id would only come back not_found
-    if (screen !== 'recent' && foreign(doc)) skip(doc, 'other_workspace')
+    if (!acrossWorkspaces && foreign(doc)) skip(doc, 'other_workspace')
     else if (!rowCanDownload(screen, doc)) skip(doc, 'not_a_file')
     else sendable.push(doc)
   }
 
   if (sendable.length === 0) return { mode: 'none', skipped }
-  // "Gần đây" holds files of other workspaces beside one's own, which no single job can read; what
-  // is left out above does not count, as on the web
+  // no single job reads files of two workspaces, and the other list goes one by one always; what is
+  // left out above does not count, as on the web
   const each = sendable.some(foreign)
   if (each) return { mode: 'each', docs: sendable, skipped }
   if (sendable.length === 1) return { mode: 'file', doc: sendable[0]!, skipped }

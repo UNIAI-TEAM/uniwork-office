@@ -7043,6 +7043,11 @@ html[dir='rtl'] .quick-title-row {
   flex: none;
 }
 
+.uw-row-menu-item[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* a divider between the groups of the shared row menu */
 .uw-row-menu-sep {
   height: 1px;

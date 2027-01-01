@@ -50,4 +50,8 @@ export const es = {
   waitingYou: 'Mind espera tu aprobación.',
   otherTurn: 'Mind aún responde a otra solicitud sobre este archivo.',
   stopOther: 'Detenerla',
+  attach: 'Adjuntar un archivo',
+  skillsTooLong: 'Las habilidades adjuntas son demasiado largas. Quita una y vuelve a enviar.',
+  skillMissing: 'La habilidad {names} ya no está instalada.',
+  skillUnreadable: 'No se pudieron leer las habilidades adjuntas. Inténtalo de nuevo.',
 } satisfies Record<keyof typeof zh, string>
