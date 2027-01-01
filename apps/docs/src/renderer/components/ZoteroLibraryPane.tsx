@@ -110,6 +110,7 @@ export function ZoteroLibraryPane({ onCite, onClose }: ZoteroLibraryPaneProps) {
   const loadMore = async () => {
     if (loadingMore || !hasMore) return
     setLoadingMore(true)
+    setCiteError(null)
     try {
       const result = await window.desktop.zoteroCollectionItems(collection, trimmed, fetchedRows)
       if (result.ok) {

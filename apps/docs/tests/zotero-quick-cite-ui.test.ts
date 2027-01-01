@@ -228,6 +228,28 @@ describe('Zotero on the References tab', () => {
     expect(container.textContent).not.toContain(t('zoteroNoResults'))
   })
 
+  it('drops the message of a failed next page when it is asked for again', async () => {
+    vi.useFakeTimers()
+    const page = { ok: true, value: { items: ITEMS, total: 150 } }
+    vi.stubGlobal('desktop', {
+      zoteroCollections: vi.fn().mockResolvedValue({ ok: true, value: [] }),
+      zoteroCollectionItems: vi
+        .fn()
+        .mockResolvedValueOnce(page)
+        .mockResolvedValueOnce({ ok: false, errorCode: 'unreachable', error: 'down' })
+        .mockResolvedValueOnce({ ok: true, value: { items: [], total: 150 } }),
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    act(() => root.render(createElement(ZoteroLibraryPane, { onCite: vi.fn(), onClose: vi.fn() })))
+    await settle()
+    const more = () =>
+      container.querySelector<HTMLButtonElement>('[data-testid="zotero-library-more"]')!
+    await act(async () => more().click())
+    expect(container.textContent).toContain(t('zoteroConnectionError'))
+    await act(async () => more().click())
+    expect(container.textContent).not.toContain(t('zoteroConnectionError'))
+  })
+
   it('keeps the list under the message of a citation that could not go in', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('desktop', {
