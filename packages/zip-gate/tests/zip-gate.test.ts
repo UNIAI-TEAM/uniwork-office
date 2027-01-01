@@ -72,16 +72,109 @@ describe('assertZipInflatesWithinLimits', () => {
     ).resolves.toBeUndefined()
   })
 
-  it('ignores an EOCD signature written inside the archive comment', async () => {
-    // A comment may legally contain the EOCD signature. Taking the last bare
-    // signature reads an empty directory from the comment, skips every real
-    // entry, and lets a lying part through the gate unchecked.
+  it('refuses an empty directory planted in the archive comment', async () => {
     const good = await onePart(1024 * KB, 300)
     const eocd = good.length - 22
     const fake = Buffer.from('PK\u0005\u0006' + '\u0000'.repeat(18), 'latin1')
     const commented = Buffer.concat([good, fake])
     commented.writeUInt16LE(fake.length, eocd + 20)
-    await expect(assertZipInflatesWithinLimits(commented, LIMITS)).rejects.toThrow(/inflates past/)
+    await expect(assertZipInflatesWithinLimits(commented, LIMITS)).rejects.toThrow(/no entries/)
+  })
+
+  it('refuses an archive with no entries', async () => {
+    const empty = (await new JSZip().generateAsync({ type: 'nodebuffer' })) as Buffer
+    await expect(assertZipInflatesWithinLimits(empty, LIMITS)).rejects.toThrow(/no entries/)
+    expect(() => assertDeclaredSizesWithinLimits([], LIMITS)).not.toThrow()
+  })
+
+  // Each crafted archive below is read by JSZip (the reader behind the gate) as holding a part
+  // that lies about its size, so the gate has to see that part too, or refuse the file.
+  const LIAR = 'word/media/big.bin'
+
+  async function readsTheLiar(bytes: Buffer): Promise<void> {
+    expect(Object.keys((await JSZip.loadAsync(bytes)).files)).toContain(LIAR)
+    await expect(assertZipInflatesWithinLimits(bytes, LIMITS)).rejects.toThrow()
+  }
+
+  async function lyingArchive(): Promise<Buffer> {
+    const zip = new JSZip()
+    zip.file(LIAR, Buffer.alloc(1024 * KB), { compression: 'DEFLATE', createFolders: false })
+    const bytes = (await zip.generateAsync({ type: 'nodebuffer' })) as Buffer
+    bytes.writeUInt32LE(300, bytes.lastIndexOf(Buffer.from(LIAR)) - 46 + 24)
+    return bytes
+  }
+
+  /** `first`, with everything in `tail` declared as its archive comment */
+  function swallow(first: Buffer, tail: Buffer): Buffer {
+    const out = Buffer.concat([first, tail])
+    out.writeUInt16LE(tail.length, first.length - 22 + 20)
+    return out
+  }
+
+  it('checks the directory a reader uses when a comment swallows a second archive', async () => {
+    const honest = await onePart(300, 300, { method: 'store' })
+    const tail = Buffer.concat([await lyingArchive(), Buffer.from([0])])
+    await readsTheLiar(swallow(honest, tail))
+  })
+
+  it('is not fooled by an honest directory at the offset the second archive names', async () => {
+    const lying = await lyingArchive()
+    const cdOffset = lying.readUInt32LE(lying.length - 22 + 16)
+    // a stored part `a` sized so the honest directory starts where the lying one says its own does
+    const zip = new JSZip()
+    zip.file('a', Buffer.alloc(cdOffset - 31), { compression: 'STORE' })
+    const honest = (await zip.generateAsync({ type: 'nodebuffer' })) as Buffer
+    expect(honest.readUInt32LE(honest.length - 22 + 16)).toBe(cdOffset)
+    await readsTheLiar(swallow(honest, lying))
+  })
+
+  it('refuses a record count that leaves entries of the directory unchecked', async () => {
+    const zip = new JSZip()
+    zip.file('a', Buffer.alloc(8), { compression: 'STORE' })
+    zip.file(LIAR, Buffer.alloc(1024 * KB), { compression: 'DEFLATE', createFolders: false })
+    const bytes = (await zip.generateAsync({ type: 'nodebuffer' })) as Buffer
+    bytes.writeUInt32LE(300, bytes.lastIndexOf(Buffer.from(LIAR)) - 46 + 24)
+    bytes.writeUInt16LE(1, bytes.length - 22 + 8)
+    bytes.writeUInt16LE(1, bytes.length - 22 + 10)
+    await readsTheLiar(bytes)
+  })
+
+  it('refuses a disk number that sends a reader to a zip64 record', async () => {
+    const zip = new JSZip()
+    zip.file('a', Buffer.alloc(8), { compression: 'STORE' })
+    const honest = (await zip.generateAsync({ type: 'nodebuffer' })) as Buffer
+    const lying = await lyingArchive()
+    const lyingCd = lying.readUInt32LE(lying.length - 22 + 16)
+    const honestCd = honest.readUInt32LE(honest.length - 22 + 16)
+    const honestCdSize = honest.readUInt32LE(honest.length - 22 + 12)
+    // lying part, lying directory, honest part, honest directory, end record
+    const locals = honest.subarray(0, honestCd)
+    const lyingRecord = lying.subarray(0, lying.length - 22)
+    const directory = Buffer.from(honest.subarray(honestCd, honestCd + honestCdSize))
+    directory.writeUInt32LE(lyingRecord.length, 42)
+    const end = Buffer.from(honest.subarray(honest.length - 22))
+    end.writeUInt16LE(0xffff, 4)
+    end.writeUInt32LE(lyingRecord.length + locals.length, 16)
+    const eocd = lyingRecord.length + locals.length + directory.length
+    // the zip64 record and its locator travel in the archive comment
+    const record = Buffer.alloc(56)
+    record.writeUInt32LE(0x06064b50, 0)
+    record.writeUInt32LE(44, 4)
+    record.writeUInt32LE(1, 24)
+    record.writeUInt32LE(1, 32)
+    record.writeUInt32LE(eocd - lyingCd - 76, 40)
+    record.writeUInt32LE(lyingCd, 48)
+    const locator = Buffer.alloc(20)
+    locator.writeUInt32LE(0x07064b50, 0)
+    locator.writeUInt32LE(eocd + 22, 8)
+    locator.writeUInt32LE(1, 16)
+    end.writeUInt16LE(record.length + locator.length, 20)
+    await readsTheLiar(Buffer.concat([lyingRecord, locals, directory, end, record, locator]))
+  })
+
+  it('accepts an honest archive followed by stray bytes', async () => {
+    const padded = Buffer.concat([await onePart(300, 300, { method: 'store' }), Buffer.from([0])])
+    await expect(assertZipInflatesWithinLimits(padded, LIMITS)).resolves.toBeUndefined()
   })
 
   it('accepts an honest archive that has a comment', async () => {

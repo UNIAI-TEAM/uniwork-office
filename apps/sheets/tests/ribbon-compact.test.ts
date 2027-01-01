@@ -39,6 +39,23 @@ describe('sheets ribbon compact density', () => {
     expect(css).not.toMatch(/\.ribbon-compact[^{]*\{[^}]*display: none/s)
   })
 
+  it('the folded Mind group shows its words on tall buttons, compact or not', () => {
+    // the popup takes back what the compact band does to a tall button's label and side
+    expect(css).toMatch(
+      /\.ribbon-collapsed \.ribbon-group-content \.mind-ribbon-word \{[^}]*position: static;[^}]*clip-path: none;/s,
+    )
+    expect(css).toMatch(
+      /\.ribbon-collapsed \.ribbon-group-content \.mind-ribbon-button \{[^}]*--mind-ribbon-side: 66px;/s,
+    )
+  })
+
+  it('Check and Analyze draw their icons at 24px, as the other editors do', () => {
+    expect(css).toMatch(
+      /\.ribbon-tool\.ai-entry \.ai-feature-icon svg \{[^}]*width: 24px;[^}]*height: 24px;/s,
+    )
+    expect(css).not.toMatch(/\.mind-ribbon-button \.ai-feature-icon/)
+  })
+
   it('stacked row/grid groups go side by side so nothing taller than the band remains', () => {
     expect(css).toMatch(/\.ribbon-compact \.ribbon-rows,[^{]*\{[^}]*flex-direction: row;/s)
     expect(css).toMatch(/\.ribbon-compact \.tool-stack \{[^}]*grid-auto-flow: column;/s)

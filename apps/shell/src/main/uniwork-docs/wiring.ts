@@ -160,6 +160,8 @@ export interface UniworkDocsWiring {
    */
   refuseLockedPath(path: string): boolean
   isPathOpen(path: string): boolean
+  /** UNI-3062: a tab or window shows the UniWork page of this id */
+  isPageOpen?(documentId: string): boolean
   /** UNI-2212: the app's legacy converter for a downloaded cloud .doc/.xls/.ppt (absent = not openable) */
   convertLegacy?(input: CloudLegacyConvertInput): Promise<CloudConvertOutcome>
   /** EL-1(b) fix6 (VEL-2): broadcast `{ path }` to every renderer webContents */
@@ -217,6 +219,8 @@ export interface UniworkDocsWiring {
   confirmClosePath(path: string): Promise<boolean>
   /** closes the tab or window showing `path` with no prompt */
   closePathNow(path: string): void
+  /** takes the path out of the recent and starred lists */
+  forgetFile?(path: string): void
   /** every file path the AI chat store knows */
   aiHistoryPaths(): string[]
   /** deletes the AI chat history and project entries of these paths */
@@ -946,6 +950,7 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
       return wiring.openPath(path)
     },
     isPathOpen: (path) => wiring.isPathOpen(path),
+    isPageOpen: (documentId) => wiring.isPageOpen?.(documentId) === true,
     ...(wiring.convertLegacy ? { convertLegacy: (input) => wiring.convertLegacy!(input) } : {}),
     requestModuleSave: (path, onNotWritten, mode) =>
       wiring.requestModuleSave(path, onNotWritten, mode),
@@ -961,6 +966,7 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     // account's views without a prompt too
     stopRuntime: () => stopFeed(),
     openPaths: () => wiring.openPaths(),
+    forgetFile: (path) => wiring.forgetFile?.(path),
     closePathNow: (path) => wiring.closePathNow(path),
     sourceViewStartupSweep: previewStartupSweep,
     aiHistoryPaths: () => wiring.aiHistoryPaths(),

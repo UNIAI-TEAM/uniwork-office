@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { blankDocuments } from '../src/main/uniwork-docs/blank-documents'
 import type { UniworkDocLock } from '../src/shared/home-api'
 import { UNIWORK_SYNC_CENTER_CHANNELS } from '../src/shared/sync-center'
 import type { IpcMainLike } from '../src/main/uniwork-sync/sync-center'
@@ -101,6 +102,14 @@ const pin = (b: Bridge, documentId = 'doc_1') => b.api.pin({ documentId, workspa
 const flushTasks = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 describe('G5-05u B4 offlinePin', () => {
+  it('keeps a blank document once somebody pins it (UNI-3062)', async () => {
+    const b = wiredBridge()
+    addDoc(b.h, 'doc_1', 1)
+    blankDocuments.created('doc_1', 'acc_1')
+    await pin(b)
+    expect(blankDocuments.has('doc_1')).toBe(false)
+  })
+
   it('a failed retry does not detach the next retry waiting for the same row', async () => {
     const b = wiredBridge()
     const id = 'doc_1'

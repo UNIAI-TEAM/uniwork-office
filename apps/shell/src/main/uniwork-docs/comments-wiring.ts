@@ -195,7 +195,11 @@ export function createUniworkComments(
   handle<CommentsCreateInput, unknown>(
     COMMENTS_CHANNELS.create,
     parseCommentsCreateInput,
-    (input) => api().create(binding(input.path), input),
+    (input) => {
+      // UNI-3062: a comment on its way is work on the document
+      deps.service.worked({ path: input.path })
+      return api().create(binding(input.path), input)
+    },
   )
   handle<CommentsUpdateInput, unknown>(
     COMMENTS_CHANNELS.update,
@@ -427,7 +431,10 @@ export function createUniworkComments(
     handleDiscussion<CommentsCreateInput, unknown>(
       DISCUSSION_CHANNELS.create,
       parseDiscussionCreateInput,
-      (bound, input) => api().create(bound, input),
+      (bound, input) => {
+        deps.service.worked({ path: input.path })
+        return api().create(bound, input)
+      },
     )
     handleDiscussion<CommentsUpdateInput, unknown>(
       DISCUSSION_CHANNELS.update,

@@ -38,7 +38,7 @@ export const pt = {
   uhDefaultNameXlsx: 'Untitled spreadsheet.xlsx',
   uhDefaultNamePptx: 'Untitled presentation.pptx',
   uhDefaultNameMd: 'Untitled markdown.md',
-  uhDefaultNameTxt: 'Untitled text.txt',
+  uhDefaultNameTxt: 'Untitled plain text.txt',
   uhDefaultNameHtml: 'Untitled HTML page.html',
   uhDefaultNamePdf: 'Untitled PDF.pdf',
   uhDefaultNamePage: 'New UniNote',

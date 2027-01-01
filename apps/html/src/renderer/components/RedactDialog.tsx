@@ -15,7 +15,7 @@ import { useI18n } from '../i18n/locale'
  * which does not exist in this stylesheet.
  */
 interface Props {
-  /** the selected text, offered as a starting label */
+  /** starting label; never the selected text, which the label stands in for */
   seed: string
   onSubmit: (label: string) => void
   onCancel: () => void
@@ -25,8 +25,6 @@ export function RedactDialog({ seed, onSubmit, onCancel }: Props) {
   const { t } = useI18n()
   const field = useRedactLabelField(seed, onSubmit, onCancel)
   const titleId = useId()
-
-  // The seed is a starting point to replace, not a default to keep
 
   return (
     <div

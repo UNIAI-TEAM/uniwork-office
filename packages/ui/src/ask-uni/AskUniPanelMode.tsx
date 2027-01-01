@@ -4,22 +4,22 @@ import type { ReactElement } from 'react'
 import type { Lang } from '@genoffice/i18n'
 import type { AskUniDocBridge, AskUniDocFlags } from '@genoffice/ai-provider/askuni'
 import { askUniText } from '../strings-ask-uni'
-import { UniAiMark } from '../UniAiMark'
 import { createAskUniDocAdapter, type AskUniAdapter } from './adapter'
 import { AskUniEditorBody, useAskUniSession, type AskUniSession } from './AskUniEditorBody'
 import { useAskUniDocFlags } from './use-ask-uni-doc-flags'
 import './ask-uni-panel-mode.css'
 
-// Ask UNI as a mode of an editor AI panel (contract E1; one component for every editor): a toggle in
-// the panel header, a body that takes the place of the chat while it is on, and the panel's one polite live region. The chat stays mounted but
+// Ask UNI as a mode of an editor AI panel (contract E1; one component for every editor; no panel
+// mounts it today, and the switch that opened it is gone): a body that takes the place of the chat
+// while it is on, and the panel's one polite live region. The chat stays mounted but
 // hidden, so its draft, scroll and any running turn survive. The Ask UNI side survives too, also when
 // the dock collapses and the panel renders a rail in place of everything: its conversation, draft and
 // running turn live in the mode (the panel instance outlives the collapse), not in the body. Everything is behind the editor bridge
-// (`window.uniworkAskUniDoc`, installed by the preload): without it, as in the web build, the toggle
-// is not there. The renderer never names a workspace or a document: main derives both from the tab.
+// (`window.uniworkAskUniDoc`, installed by the preload): without it, as in the web build, the mode
+// is not offered. The renderer never names a workspace or a document: main derives both from the tab.
 
 export interface AskUniMode {
-  /** the editor bridge is there and the stream is on: the panel shows the toggle */
+  /** the editor bridge is there and the stream is on */
   offered: boolean
   /** Ask UNI is showing in place of the chat */
   active: boolean
@@ -153,27 +153,6 @@ export function useAskUniMode(lang: Lang, bindingKey?: string | null): AskUniMod
     session,
     holds: session.value.trim() !== '' || session.queue.queued.length > 0,
   }
-}
-
-/** the header button: not rendered unless Ask UNI is offered for this panel */
-export function AskUniModeToggle(props: { mode: AskUniMode; lang: Lang }): ReactElement | null {
-  const { mode, lang } = props
-  if (!mode.offered) return null
-  const label = askUniText(lang, 'askUniDocRegion')
-  return (
-    <button
-      type="button"
-      className="ai-header-btn ai-askuni-toggle"
-      data-ask-uni-toggle=""
-      data-tip={label}
-      aria-label={label}
-      aria-pressed={mode.active}
-      onClick={mode.toggle}
-    >
-      <UniAiMark size={16} />
-      {label}
-    </button>
-  )
 }
 
 /** the Ask UNI body; kept mounted (hidden) after the first open so its view survives a toggle */
