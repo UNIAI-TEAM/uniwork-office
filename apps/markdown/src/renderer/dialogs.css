@@ -1,5 +1,5 @@
 /* The image host and link dialogs, in the look of Markdown's own dialogs.
-   Their markup is GenOffice's; colors come from the shared tokens. */
+   The markup is upstream's; colors come from the shared tokens. */
 
 .modal-backdrop {
   --md-dialog-dim: rgb(0 0 0 / 35%);
