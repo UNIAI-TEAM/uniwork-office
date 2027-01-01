@@ -1,9 +1,16 @@
 import { Fragment, type ReactNode } from 'react'
+import katex from 'katex'
+// Every chat host renders through this component, so the KaTeX stylesheet
+// rides along here instead of being repeated in each app's entry.
+import 'katex/dist/katex.min.css'
 
 /**
- * Minimal dependency-free markdown for chat bubbles: paragraphs, ul/ol,
- * headings, pipe tables, fenced code, **bold**, *italic*, `inline code`.
- * Tolerates partial (streaming) input — anything unrecognized renders as
+ * Minimal markdown for chat bubbles: paragraphs, ul/ol, headings, pipe
+ * tables, fenced code, **bold**, *italic*, `inline code`, and LaTeX math
+ * (`$…$`, `\(…\)` inline; `$$…$$`, `\[…\]` display, also across lines),
+ * typeset with KaTeX — KaTeX is its only dependency and the only HTML this
+ * component injects. Tolerates partial (streaming) input — anything
+ * unrecognized, an unclosed formula or a formula KaTeX rejects renders as
  * plain text.
  *
  * Markdown links stay literal text unless the host passes `nav` and the href
@@ -30,11 +37,84 @@ export interface MarkdownNav {
 // Hrefs may carry one level of balanced parens (sheet names like `Data (2)`
 // arrive as sheetnav://Data%20(2)!B2), so the href cannot simply stop at ')'.
 const HREF = /(?:[^\s()]|\([^\s()]*\))+/.source
+// Math spans, tried at the same position as the markdown tokens below so that
+// `*` and `_` inside a formula are never emphasis. A `\$` is a literal dollar.
+// `$…$` follows the pandoc rule that keeps prices like `$5 and $10` text: the
+// opening `$` is not followed by whitespace, the closing `$` is not preceded
+// by whitespace and not followed by a word character; the opening `$` is not
+// preceded by one either (a `\$` escape is its own token). That keeps shell
+// variables like `$HOME/bin:$PATH`, cell references like `$A$1` and `$a$b`
+// text. Bodies are length-capped so a long run of unclosed openers cannot make
+// the scan quadratic. A `\\` pair is its own token so that the backslash before
+// a `$` is only an escape when it is not itself escaped.
+const MATH = [
+  /\\\\/,
+  /\\\$/,
+  /\$\$.{1,2000}?\$\$/,
+  /\\\[.{1,2000}?\\\]/,
+  /\\\(.{1,2000}?\\\)/,
+  /(?<!\w)\$(?![\s$])(?:\\.|[^$\\\n]){1,2000}?(?<!\s)\$(?!\w)/,
+]
+  .map((r) => r.source)
+  .join('|')
 const INLINE_RE = new RegExp(
-  `(\`[^\`\\n]+\`|\\*\\*[^*\\n]+?\\*\\*|\\*[^*\\n]+?\\*|\\[[^\\]\\n]+\\]\\(${HREF}\\))`,
+  `(\`[^\`\\n]+\`|\\*\\*[^*\\n]+?\\*\\*|\\*[^*\\n]+?\\*|${MATH}|\\[[^\\]\\n]+\\]\\(${HREF}\\))`,
   'g',
 )
 const LINK_RE = new RegExp(`^\\[([^\\]]+)\\]\\((${HREF})\\)$`)
+
+/**
+ * The reply is model output. A formula is bounded in source length, and one that
+ * defines macros stays source: `maxExpand` counts expansions but not what each one
+ * emits, so a long macro called a few hundred times would freeze the window.
+ */
+const MAX_TEX = 4000
+const TEX_DEFINES =
+  /\\(?:[egx]?def|(?:re)?newcommand|providecommand|(?:future)?let|global|long)(?![a-zA-Z])/
+
+/**
+ * A `$…$` pair can also be two amounts far apart (`giá $10, gói B 20$`) or
+ * swallow a link: accented letters outside `\text{}` or a link mean prose.
+ */
+const TEXT_ARG = /\\(?:text[a-z]*|mbox|mathrm|operatorname\*?)\{[^{}]*\}/g
+const PROSE = /[\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u0300-\u036F\u1E00-\u1EFF]|\]\([a-z]+:\/\//
+const isProse = (tex: string): boolean => PROSE.test(tex.replace(TEXT_ARG, ''))
+
+/**
+ * KaTeX markup for a formula, or null when it is refused (caller keeps the
+ * source). `trust` off leaves links, images and HTML attributes inert, and
+ * `maxSize` keeps a reply from typesetting a box wider than the bubble.
+ */
+function typeset(tex: string, displayMode: boolean): string | null {
+  if (tex.length > MAX_TEX || TEX_DEFINES.test(tex)) return null
+  try {
+    return katex.renderToString(tex, {
+      throwOnError: true,
+      displayMode,
+      strict: 'ignore',
+      trust: false,
+      maxSize: 20,
+      maxExpand: 1000,
+    })
+  } catch {
+    return null
+  }
+}
+
+/** a math token without its n-character delimiters on each side */
+const unwrap = (tok: string, n: number): string => tok.slice(n, -n)
+
+function renderMath(tok: string, tex: string, displayMode: boolean, key: number): ReactNode {
+  const html = tex.trim() ? typeset(tex, displayMode) : null
+  if (html === null) return tok
+  return (
+    <span
+      key={key}
+      className={displayMode ? 'ai-md-math ai-md-math-display' : 'ai-md-math'}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  )
+}
 
 function renderInline(text: string, nav?: MarkdownNav, token?: MarkdownInlineToken): ReactNode[] {
   const out: ReactNode[] = []
@@ -64,7 +144,18 @@ function renderInline(text: string, nav?: MarkdownNav, token?: MarkdownInlineTok
     if (i > last) pushPlain(text.slice(last, i))
     const tok = m[0] ?? ''
     if (tok.startsWith('`')) out.push(<code key={key++}>{tok.slice(1, -1)}</code>)
-    else if (tok.startsWith('**')) {
+    else if (tok === '\\\\') out.push(tok)
+    else if (tok === '\\$') out.push('$')
+    else if (tok.startsWith('$$') || tok.startsWith('\\['))
+      out.push(renderMath(tok, unwrap(tok, 2), true, key++))
+    else if (tok.startsWith('\\(')) out.push(renderMath(tok, unwrap(tok, 2), false, key++))
+    else if (tok.startsWith('$')) {
+      const tex = unwrap(tok, 1)
+      // prose between two dollars keeps its own formatting and links
+      if (isProse(tex))
+        out.push('$', <Fragment key={key++}>{renderInline(tex, nav, token)}</Fragment>, '$')
+      else out.push(renderMath(tok, tex, false, key++))
+    } else if (tok.startsWith('**')) {
       const inner = tok.slice(2, -2)
       out.push(<strong key={key++}>{renderInline(inner, nav, token)}</strong>)
     } else if (tok.startsWith('[')) {
@@ -106,8 +197,40 @@ type MdBlock =
   | { kind: 'h'; text: string }
   | { kind: 'table'; align: CellAlign[]; head: string[]; rows: string[][] }
   | { kind: 'code'; lines: string[] }
+  | { kind: 'math'; tex: string; source: string[] }
 
 const FENCE_RE = /^\s*(`{3,}|~{3,})/
+/** a line that opens a display formula and leaves it open: `$$` or `\[` */
+const MATH_OPEN_RE = /^\s*(\$\$|\\\[)(.*)$/
+
+/**
+ * A display formula that opens on `lines[start]` and closes at the end of a
+ * later line. Null when the opener is already closed on its own line (the
+ * inline pass takes that one) or no closer turns up before a blank line or
+ * within the length cap — a formula still streaming in stays plain text.
+ */
+function matchMathBlock(lines: string[], start: number): { end: number; block: MdBlock } | null {
+  const open = MATH_OPEN_RE.exec((lines[start] ?? '').trimEnd())
+  if (!open) return null
+  const closer = open[1] === '$$' ? '$$' : '\\]'
+  if ((open[2] ?? '').includes(closer)) return null
+  const source = [lines[start] ?? '']
+  const body = [open[2] ?? '']
+  let length = 0
+  for (let j = start + 1; j < lines.length && length <= MAX_TEX; j++) {
+    const ln = (lines[j] ?? '').trimEnd()
+    if (!ln.trim()) return null
+    length += ln.length
+    source.push(ln)
+    if (ln.endsWith(closer)) {
+      body.push(ln.slice(0, -closer.length))
+      return { end: j, block: { kind: 'math', tex: body.join('\n'), source } }
+    }
+    body.push(ln)
+  }
+  return null
+}
+
 const DELIM_CELL_RE = /^\s*:?-+:?\s*$/
 
 /** Splits a table row on pipes that are neither escaped nor inside inline code. */
@@ -197,6 +320,13 @@ function parseBlocks(text: string): MdBlock[] {
         }
       }
     }
+    const math = matchMathBlock(lines, idx)
+    if (math) {
+      flush()
+      blocks.push(math.block)
+      idx = math.end
+      continue
+    }
     const h = /^#{1,6}\s+(.*)$/.exec(line)
     if (h) {
       flush()
@@ -257,6 +387,23 @@ export function Markdown({
             <p key={i} className="ai-md-h">
               {renderInline(b.text, nav, inlineToken)}
             </p>
+          )
+        }
+        if (b.kind === 'math') {
+          const node = renderMath(b.source.join('\n'), b.tex, true, 0)
+          return typeof node === 'string' ? (
+            <p key={i}>
+              {b.source.map((ln, j) => (
+                <Fragment key={j}>
+                  {j > 0 && <br />}
+                  {ln}
+                </Fragment>
+              ))}
+            </p>
+          ) : (
+            <div key={i} className="ai-md-math-block">
+              {node}
+            </div>
           )
         }
         if (b.kind === 'ul' || b.kind === 'ol') {
