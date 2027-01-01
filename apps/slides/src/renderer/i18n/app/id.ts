@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const id = {
-  redactMenuLabel: 'Sembunyikan pilihan dari AI',
+  redactMenuLabel: 'Sembunyikan pilihan dari Mind',
   redactDialogDesc:
     'Konten yang dipilih tetap ada di dokumen dan berkas; model hanya melihat placeholder di bawah. Beri nama agar model tahu apa yang diwakili.',
   redactDialogScope:
-    'Penyembunyian ini hanya berlaku untuk AI di aplikasi ini. CLI, alat MCP, dan ekspor tanpa antarmuka membaca berkas secara langsung, sehingga kata-kata ini tetap terlihat olehnya.',
+    'Penyembunyian ini hanya berlaku untuk Mind di aplikasi ini. CLI, alat MCP, dan ekspor tanpa antarmuka membaca berkas secara langsung, sehingga kata-kata ini tetap terlihat olehnya.',
   redactDialogPlaceholder: 'Nama placeholder, mis. telepon pelanggan',
   redactCancel: 'Batal',
   redactInsert: 'Sembunyikan',
@@ -256,8 +256,8 @@ export const id = {
   appNotesPlaceholder: 'Klik untuk menambahkan catatan pembicara (disimpan ke dalam .pptx)',
   appNotesShow: 'Tampilkan catatan',
   appNotesHide: 'Sembunyikan catatan',
-  appAiRailExpand: 'Perluas asisten AI',
-  appAiRailText: 'AI',
+  appAiRailExpand: 'Perluas Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'Slide {current} dari {total}',
   appStatusBarReady: 'Siap',
   appMediaCloseTitle: 'Tutup (Esc)',

@@ -287,7 +287,7 @@ describe('Settings AI panel preferences', () => {
     await click(general!)
 
     const chipSwitch = Array.from(host.querySelectorAll<HTMLButtonElement>('.set-switch')).find(
-      (button) => button.getAttribute('aria-label') === 'Show Ask UNI on selection',
+      (button) => button.getAttribute('aria-label') === 'Show Ask Mind on selection',
     )
     expect(chipSwitch).toBeDefined()
     expect(chipSwitch!.getAttribute('aria-checked')).toBe('true')

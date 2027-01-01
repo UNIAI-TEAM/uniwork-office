@@ -2,7 +2,12 @@ import { app, BrowserWindow } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createUniworkDocsClient } from '../../apps/shell/src/main/uniwork-docs/client'
-import { openNativeNote } from '../../apps/shell/src/main/uninote/window'
+import {
+  noteIsDirty,
+  openNativeNote,
+  requestNoteClose,
+  type NoteHost,
+} from '../../apps/shell/src/main/uninote/view'
 const ref = { documentId: 'page1', workspaceId: 'ws1' }
 const run = process.env.UNINOTE_SMOKE_RUN
 if (!run) throw Error('Missing test profile directory')
@@ -23,6 +28,46 @@ for (const key of [
   app.setPath(key, dir)
 }
 app.setAppLogsPath(app.getPath('logs'))
+// the shell puts a page in a tab; here each page view gets a bare window of its own
+const windows = new Map<number, { win: BrowserWindow; docKey: string }>()
+const noteHost: NoteHost = {
+  show: (docKey) => [...windows.values()].some((w) => w.docKey === docKey),
+  open: (view, { docKey }) => {
+    const win = new BrowserWindow({ width: 1050, height: 780 })
+    const wc = view.webContents
+    const id = wc.id
+    win.contentView.addChildView(view)
+    const layout = () => {
+      const { width, height } = win.getContentBounds()
+      view.setBounds({ x: 0, y: 0, width, height })
+    }
+    win.on('resize', layout)
+    layout()
+    let allowed = false
+    win.on('close', (event) => {
+      if (allowed || !noteIsDirty(id)) return
+      event.preventDefault()
+      void requestNoteClose(wc, win, () => {}).then((yes) => {
+        if (!yes) return
+        allowed = true
+        win.close()
+      })
+    })
+    win.on('closed', () => {
+      windows.delete(id)
+      if (!wc.isDestroyed()) wc.close()
+    })
+    windows.set(id, { win, docKey })
+  },
+  drop: (id) => windows.get(id)?.win.destroy(),
+  retitle: (id, title) => windows.get(id)?.win.setTitle(title),
+  goToDocuments: () => {},
+  canAskMind: async () => false,
+  askMind: () => {},
+  starred: async () => false,
+  setStar: async () => true,
+  holdLock: (_key, lock) => () => void lock.release().finally(() => lock.dispose()),
+}
 const state = {
   doc: {
     id: 'page1',
@@ -37,7 +82,7 @@ const state = {
   created: false,
   bytes: new Uint8Array(),
   mentions: 0,
-  open: () => openNativeNote(ref, () => 'en'),
+  open: () => openNativeNote(ref, () => 'en', noteHost),
 }
 Object.assign(globalThis, { fixture: state })
 globalThis.fetch = async (url, init) => {
@@ -127,6 +172,7 @@ void app.whenReady().then(async () => {
     !(await openNativeNote(
       { workspaceId: created.workspaceId, documentId: created.id },
       () => 'en',
+      noteHost,
     ))
   )
     throw Error('Failed to open new page')

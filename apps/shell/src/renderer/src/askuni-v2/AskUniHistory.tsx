@@ -141,26 +141,7 @@ function RenameField({
   )
 }
 
-function Chevron(): ReactElement {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      width="12"
-      height="12"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="m4 6 4 4 4-4" />
-    </svg>
-  )
-}
-
-/** The conversation title as a button that opens the history: open, rename inline, delete after a confirmation. */
+/** The history button and its list: open, rename inline, delete after a confirmation. */
 export function AskUniHistory({
   title,
   activeId,
@@ -212,14 +193,29 @@ export function AskUniHistory({
         <button
           ref={anchorRef}
           type="button"
-          className="askuni2-title-btn"
+          className="askuni2-title-btn askuni2-icon-btn"
+          title={t('askUniV2History')}
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-label={t('askUniV2HistoryWith', { title })}
           onClick={() => (open ? close() : setOpen(true))}
         >
-          <span className="askuni2-title-text">{title}</span>
-          <Chevron />
+          <svg
+            viewBox="0 0 16 16"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.5v2.8h2.8M8 5v3.2l2.2 1.3" />
+          </svg>
+          {/* the web shows no title here; it stays for a screen reader */}
+          <span className="askuni2-title-text askuni-sr-only">{title}</span>
         </button>
         {open ? (
           <div

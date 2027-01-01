@@ -79,7 +79,7 @@ export const zh = {
   collabDiscardBody: '你正在写的内容将会丢失。',
   collabDiscard: '放弃',
   collabKeepWriting: '继续写',
-  collabAiDraftLabel: '这是 UniWork AI 建议的草稿。请检查后再发送。',
+  collabAiDraftLabel: '这是 Mind 建议的草稿。请检查后再发送。',
 
   // comments stored in the file (read-only)
   collabInFileSection: '文件中的评论',

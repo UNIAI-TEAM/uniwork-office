@@ -289,7 +289,7 @@ export const pl = {
   uhDriveSubtitleAccount: 'Pliki dodane z tego konta · zawsze otwierane za pomocą tego konta',
   uhDriveSubtitleBroken: 'Połączenie wygasło · połącz ponownie, aby otworzyć te pliki',
   uhDriveFootnote:
-    'Każdy plik jest przypisany do konta Google Drive, z którego został wybrany. Zarówno otwieranie pliku, jak i odczyt przez UNI korzystają z tego konta. Usunięcie powiązania pozostawia plik w Google Drive bez zmian.',
+    'Każdy plik jest przypisany do konta Google Drive, z którego został wybrany. Zarówno otwieranie pliku, jak i odczyt przez Mind korzystają z tego konta. Usunięcie powiązania pozostawia plik w Google Drive bez zmian.',
   uhDriveAddFromDrive: 'Dodaj z Google Drive',
   uhDriveAddFromAccount: 'Dodaj z {email}',
   uhDriveManageConnections: 'Zarządzaj połączeniami',
@@ -333,7 +333,7 @@ export const pl = {
   uhDriveViewerEmailMissing: 'Konto nie jest jeszcze znane',
   uhDriveViewerUnknownTitle: 'UniWork nie może jeszcze odczytać pliku',
   uhDriveViewerUnknownBody:
-    'Powiązał(a) go {name} ze swojego Google Drive. UNI czyta pliki Twoim własnym kontem Google Drive, więc wymaga to jednorazowej zgody.',
+    'Powiązał(a) go {name} ze swojego Google Drive. Mind czyta pliki Twoim własnym kontem Google Drive, więc wymaga to jednorazowej zgody.',
   uhDriveViewerUnknownHint:
     'Jeśli Google zgłasza brak dostępu, poproś właściciela o udostępnienie pliku w Google Drive. UniWork nie udostępnia w Twoim imieniu.',
   uhDriveViewerLost: 'Konto {email} nie ma już dostępu do tego pliku.',
@@ -359,7 +359,7 @@ export const pl = {
   uhDriveActTasksCreated: 'Utworzył(a) zadania z dokumentu',
   uhDriveActOther: 'Zaktualizował(a) plik',
   uhDriveCreateTasks: 'Utwórz zadania z dokumentu',
-  uhDriveAskUni: 'Zapytaj UNI',
+  uhDriveAskUni: 'Zapytaj Mind',
   uhDriveUnlink: 'Usuń powiązanie',
   uhDriveRebind: 'Powiąż ponownie innym kontem',
   uhDriveRecreateWarning:
@@ -367,7 +367,7 @@ export const pl = {
   uhDriveRecreateWarningShort:
     'Z tego dokumentu utworzono już zadania ({count} do tej pory). Tworzenie kolejnych może dać duplikaty.',
   uhDriveRecreateView: 'Zobacz utworzone zadania',
-  uhDriveRecreateContinue: 'Wyślij mimo to do UNI',
+  uhDriveRecreateContinue: 'Wyślij mimo to do Mind',
   uhDriveUnlinkConfirmTitle: 'Usunąć powiązanie z zadaniami ({count})?',
   uhDriveUnlinkConfirmTitleOne: 'Usunąć powiązanie z {count} zadaniem?',
   uhDriveUnlinkConfirmTitleNone: 'Usunąć powiązanie tego pliku?',

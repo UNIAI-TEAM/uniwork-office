@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const ar = {
   ...ribbonCommonAr,
-  ribbonAiCreditNote: 'يستدعي الذكاء الاصطناعي ويستهلك الرصيد',
+  ribbonAiCreditNote: 'يستدعي Mind ويستهلك الرصيد',
   ribbonAiRewriteConfirm:
-    'هذا الإجراء يستدعي الذكاء الاصطناعي: يستهلك الرصيد وقد يعيد كتابة المحتوى بالكامل. هل تريد المتابعة؟ (لن يتم السؤال مرة أخرى.)',
+    'هذا الإجراء يستدعي Mind: يستهلك الرصيد وقد يعيد كتابة المحتوى بالكامل. هل تريد المتابعة؟ (لن يتم السؤال مرة أخرى.)',
   ribbonTabHome: 'الشريط الرئيسي',
   ribbonTabDraw: 'رسم',
   ribbonTabLayout: 'تخطيط',
@@ -62,7 +62,7 @@ export const ar = {
   ribbonOpen: 'فتح…',
   ribbonSave: 'حفظ',
   ribbonSaveAs: 'حفظ باسم…',
-  ribbonNameWithAi: 'تسمية بالذكاء الاصطناعي…',
+  ribbonNameWithAi: 'تسمية باستخدام Mind…',
   ribbonConvert: 'تحويل',
   ribbonConvertTip: 'التحويل إلى PDF أو HTML أو Markdown أو صور',
   ribbonConvertPdf: 'تحويل إلى PDF…',
@@ -187,7 +187,7 @@ export const ar = {
   ribbonReplaceTip: 'البحث عن نص واستبداله',
   ribbonSelectAll: 'تحديد الكل',
   ribbonSelectAllTip: 'تحديد المستند بالكامل',
-  ribbonAiAssistantTip: 'فتح مساعد الذكاء الاصطناعي',
+  ribbonAiAssistantTip: 'فتح Mind',
   ribbonRemoveTableStyleTip: 'إزالة نمط الجدول',
   ribbonNoStyle: 'بلا نمط',
   ribbonApplyTableStyleTip: 'تطبيق نمط الجدول {name}',
@@ -598,7 +598,7 @@ export const ar = {
   ribbonSourceSiteName: 'اسم الموقع',
   ribbonSourcePublisher: 'الناشر',
   ribbonEditorBtn: 'المحرر',
-  ribbonEditorTip: 'يتحقق الذكاء الاصطناعي من الإملاء والقواعد وعلامات الترقيم',
+  ribbonEditorTip: 'يتحقق Mind من الإملاء والقواعد وعلامات الترقيم',
   ribbonEditorPrompt:
     'دقّق المستند بالكامل: صحّح الأخطاء الإملائية وعلامات الترقيم والأخطاء النحوية مع الحفاظ على المعنى الأصلي وبنية الفقرات.',
   ribbonGroupProofing: 'تدقيق',
@@ -606,7 +606,7 @@ export const ar = {
   ribbonSpellcheckTip:
     'التدقيق الإملائي أثناء الكتابة — يضع خطًا أحمر تحت الكلمات التي قد تكون خاطئة',
   ribbonTranslate: 'ترجمة',
-  ribbonTranslateTip: 'يترجم الذكاء الاصطناعي المستند',
+  ribbonTranslateTip: 'يترجم Mind المستند',
   ribbonTranslatePrompt:
     'ترجم المستند بالكامل إلى {lang} مع الحفاظ على بنية الفقرات ومستويات العناوين.',
   ribbonTranslateSelectionPrompt: 'ترجم المحتوى المحدد إلى {lang} مع الحفاظ على بنية الفقرات.',
@@ -651,13 +651,13 @@ export const ar = {
   ribbonPrevCommentTip: 'الانتقال إلى التعليق السابق',
   ribbonNextComment: 'التالي',
   ribbonNextCommentTip: 'الانتقال إلى التعليق التالي',
-  ribbonAiComments: 'معالجة التعليقات بالذكاء الاصطناعي',
-  ribbonAiRevisions: 'ملخص المراجعات بالذكاء الاصطناعي',
+  ribbonAiComments: 'معالجة التعليقات باستخدام Mind',
+  ribbonAiRevisions: 'ملخص المراجعات باستخدام Mind',
   ribbonAiRevisionsTip:
-    'يقرأ الذكاء الاصطناعي {count} مراجعات معلقة ويلخص التغييرات حسب الأقسام ويشير إلى المخاطر',
+    'يقرأ Mind {count} مراجعات معلقة ويلخص التغييرات حسب الأقسام ويشير إلى المخاطر',
   ribbonAiRevisionsPrompt:
     'لخّص جميع المراجعات المعلقة في المستند: ابدأ بإحصاءات عامة (عدد الإدراجات/الحذوفات، المؤلفون، نطاق التواريخ)، ثم اشرح التغييرات قسمًا بقسم (مع ذكر فهارس الكتل)، واختم بقائمة نقاط تستدعي الانتباه (حذف التزامات أو قيود، تغيير أرقام/تواريخ/مبالغ). لخّص فقط — لا تعدّل المستند ولا تقبل أو ترفض أي مراجعة.',
-  ribbonAiCommentsTip: 'يعالج الذكاء الاصطناعي {count} تعليقات غير محلولة: تعديل ثم رد ثم حل',
+  ribbonAiCommentsTip: 'يعالج Mind {count} تعليقات غير محلولة: تعديل ثم رد ثم حل',
   ribbonAiCommentsPrompt:
     'عالج جميع التعليقات غير المحلولة في المستند: لكل تعليق طبّق التعديل المطلوب، ثم رد بوصف ما تغيّر، ثم علّمه كمحلول؛ إذا كان التعليق سؤالًا أو غامضًا فاكتفِ بالرد دون تعديل المستند.',
   ribbonShowCommentsTip: 'إظهار التعليقات ({count})',
@@ -994,8 +994,8 @@ export const ar = {
   ribbonTcColorPalePink: 'وردي باهت',
   ribbonTcColorLightYellow: 'أصفر فاتح',
   ribbonTcColorLightOrange: 'برتقالي فاتح',
-  ribbonAiPanel: 'لوحة الذكاء الاصطناعي',
-  ribbonAiPanelTip: 'إظهار/إخفاء لوحة الذكاء الاصطناعي',
+  ribbonAiPanel: 'لوحة Mind',
+  ribbonAiPanelTip: 'إظهار/إخفاء لوحة Mind',
   ribbonDocDefault: 'الافتراضي…',
   ribbonRenameTitle: 'إعادة تسمية',
   ribbonStyleOrganizer: 'المنظّم…',

@@ -407,13 +407,13 @@ describe('AskUniThread (adapter)', () => {
     it('retry keeps the question and asks it again; some codes offer none', async () => {
       await mount({ state: failed('provider_error') })
       const retry = [...host.querySelectorAll('button')].find(
-        (b) => b.textContent === en('askUniV2Retry'),
+        (b) => b.textContent === en('askUniV2AskAgain'),
       )
       await act(async () => retry!.click())
       expect(stream.retry).toHaveBeenCalledTimes(1)
       await mount({ state: failed('quota') })
       expect(
-        [...host.querySelectorAll('button')].some((b) => b.textContent === en('askUniV2Retry')),
+        [...host.querySelectorAll('button')].some((b) => b.textContent === en('askUniV2AskAgain')),
       ).toBe(false)
     })
   })
@@ -497,6 +497,6 @@ describe('AskUniThread (adapter)', () => {
       lang: 'vi',
       state: { status: 'streaming', question: 'q', conversationId: 'conv-1' },
     })
-    expect(host.querySelector('.askuni-v2-working')?.textContent).toContain('UNI đang suy nghĩ…')
+    expect(host.querySelector('.askuni-v2-working')?.textContent).toContain('Mind đang suy nghĩ…')
   })
 })

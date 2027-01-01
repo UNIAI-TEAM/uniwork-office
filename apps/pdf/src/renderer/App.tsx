@@ -9311,7 +9311,7 @@ export default function App() {
                       <span className="rb-big-icon">
                         <UniAiMark size={26} />
                       </span>
-                      <span>AI</span>
+                      <span>Mind</span>
                     </button>
                     <button
                       className="rb-big ai-entry"
@@ -12436,12 +12436,7 @@ export default function App() {
                     aria-label={t('aiAskBtn')}
                     onClick={openAskPopover}
                   >
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden>
-                      <path
-                        d="M12 3l1.7 4.6L18 9.3l-4.3 1.7L12 15.6l-1.7-4.6L6 9.3l4.3-1.7L12 3zM19 15l.85 2.3L22 18.15l-2.15.85L19 21.3l-.85-2.3-2.15-.85 2.15-.85L19 15z"
-                        fill="currentColor"
-                      />
-                    </svg>
+                    <UniAiMark size={15} />
                     {t('aiAskBtn')}
                   </button>
                 )}

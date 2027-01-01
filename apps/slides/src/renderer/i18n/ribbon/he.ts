@@ -6,7 +6,7 @@ export const he = {
   ...ribbonCommonHe,
   ribbonAiCreditNote: 'משתמש ב-AI וצורך קרדיטים',
   ribbonAiRewriteConfirm:
-    'פעולה זו מפעילה AI: היא צורכת קרדיטים ועשויה לשכתב את כל התוכן. להמשיך? (לא תישאל שוב.)',
+    'פעולה זו מפעילה Mind: היא צורכת קרדיטים ועשויה לשכתב את כל התוכן. להמשיך? (לא תישאל שוב.)',
   ribbonTabHome: 'בית',
   ribbonTabDraw: 'ציור',
   ribbonTabTransitions: 'מעברים',
@@ -167,7 +167,7 @@ export const he = {
   ribbonFlipH: 'היפוך אופקי',
   ribbonFlipV: 'היפוך אנכי',
   ribbonDistributeHint: '{title} (בחר 3 רכיבים או יותר)',
-  ribbonAiAssistantTip: 'הצגה או הסתרה של חלונית עוזר ה-AI',
+  ribbonAiAssistantTip: 'הצגה או הסתרה של חלונית Mind',
   ribbonGroupTable: 'טבלה',
   ribbonInsertTableTip: 'הוספת טבלה (סגנון ברירת מחדל; בחר שורות ועמודות)',
   ribbonTablePickerHint: 'בחר שורות ועמודות',
@@ -350,11 +350,11 @@ export const he = {
   ribbonRecord: 'הקלטה',
   ribbonGroupProofing: 'הגהה',
   ribbonSpellCheck: 'בדיקת איות',
-  ribbonSpellCheckTip: 'ה-AI בודק כל שקופית לאיתור שגיאות כתיב, דקדוק ופיסוק ומתקן אותן ישירות',
+  ribbonSpellCheckTip: 'Mind בודק כל שקופית לאיתור שגיאות כתיב, דקדוק ופיסוק ומתקן אותן ישירות',
   ribbonSpellCheckPrompt:
     'בדוק מצגת זו שקופית אחר שקופית לאיתור שגיאות כתיב, דקדוק ופיסוק: תקן בעיות ישירות באמצעות הכלים תוך שמירה על הפריסה והמשמעות; לבסוף דווח בקצרה על השינויים לפי שקופית, ודלג על שקופיות ללא בעיות.',
   ribbonTranslate: 'תרגום',
-  ribbonTranslateTip: 'ה-AI מתרגם את הטקסט של השקופית הנוכחית לשפה שנבחרה (מחליף את המקור)',
+  ribbonTranslateTip: 'Mind מתרגם את הטקסט של השקופית הנוכחית לשפה שנבחרה (מחליף את המקור)',
   ribbonTranslatePrompt:
     'תרגם את כל הטקסט בשקופית הנוכחית ל{lang}: החלף את המקור באמצעות הכלים, תוך שמירה על הפריסה, גודלי הגופן והצבעים.',
   ribbonLangEnglish: 'אנגלית',

@@ -11,7 +11,7 @@ import {
 } from '../../shared/askuni-api'
 import { createUniworkSend, type UniworkDocsClientOptions } from '../uniwork-docs/client'
 import { UniworkDocError } from '../uniwork-docs/errors'
-import { ASKUNI_MAX_CITATIONS, askUniCodeOfError, parseCitation } from './client'
+import { ASKUNI_MAX_CITATIONS, ASKUNI_MODE, askUniCodeOfError, parseCitation } from './client'
 
 /**
  * Ask UNI v2 in the shell main process: `POST /workspaces/{ws}/ai/ask/stream`
@@ -250,6 +250,7 @@ function bodyOf(req: AskUniStreamRequest): Record<string, unknown> {
     conversation_id: req.conversationId ?? '',
     question: req.question,
     locale: req.locale,
+    mode: ASKUNI_MODE,
     ...(req.focus ? { focus: { kind: req.focus.kind, id: req.focus.id } } : {}),
     ...(req.mentions?.length
       ? { mentions: req.mentions.map((m) => ({ kind: m.kind, id: m.id })) }

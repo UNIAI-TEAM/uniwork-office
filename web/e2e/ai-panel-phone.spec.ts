@@ -28,7 +28,7 @@ const FIXTURE: Record<Mod, string> = {
 
 // the control that opens a collapsed AI panel; en and vi labels
 const OPEN_PANEL =
-  /^(Expand the AI editing pane|Open AI assistant|Expand AI assistant|Mở rộng ngăn chỉnh sửa AI|Mở trợ lý AI|Mở rộng trợ lý AI)$/
+  /^(Expand the Mind pane|Open Mind|Expand Mind|Mở rộng ngăn chỉnh sửa Mind|Mở Mind|Mở rộng Mind)$/
 
 /** the dock element: Sheets' panel is its own dock, the others wrap it in `.ai-dock` */
 const DOCK = (mod: Mod) => (mod === 'sheets' ? '.copilot' : '.ai-dock')

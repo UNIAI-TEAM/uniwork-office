@@ -69,7 +69,7 @@ export const ar = {
   collabDiscardBody: 'سيضيع ما كتبته.',
   collabDiscard: 'تجاهل',
   collabKeepWriting: 'متابعة الكتابة',
-  collabAiDraftLabel: 'مسودة مقترحة من UniWork AI. راجعها ثم أرسلها.',
+  collabAiDraftLabel: 'مسودة مقترحة من Mind. راجعها ثم أرسلها.',
   collabInFileSection: 'التعليقات في الملف',
   collabInFileHint: 'محفوظة في الملف وللقراءة فقط: لا يمكنك التعديل أو الرد هنا.',
   collabMentionWarnTitle: 'الأشخاص المشار إليهم لا يمكنهم عرض هذا المستند',

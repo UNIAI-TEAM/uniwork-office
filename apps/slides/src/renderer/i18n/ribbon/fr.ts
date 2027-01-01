@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const fr = {
   ...ribbonCommonFr,
-  ribbonAiCreditNote: "Fait appel à l'IA et consomme des crédits",
+  ribbonAiCreditNote: 'Fait appel à Mind et consomme des crédits',
   ribbonAiRewriteConfirm:
-    "Cette action fait appel à l'IA : elle consomme des crédits et peut réécrire tout le contenu. Continuer ? (Vous ne serez plus averti.)",
+    'Cette action fait appel à Mind : elle consomme des crédits et peut réécrire tout le contenu. Continuer ? (Vous ne serez plus averti.)',
   // tabs
   ribbonTabHome: 'Accueil',
   ribbonTabDraw: 'Dessin',
@@ -176,7 +176,7 @@ export const fr = {
   ribbonFlipH: 'Miroir horizontal',
   ribbonFlipV: 'Miroir vertical',
   ribbonDistributeHint: '{title} (sélectionnez au moins 3 éléments)',
-  ribbonAiAssistantTip: "Afficher ou masquer le panneau de l'assistant IA",
+  ribbonAiAssistantTip: 'Afficher ou masquer le panneau de Mind',
   ribbonGroupTable: 'Tableau',
   ribbonInsertTableTip: 'Insérer un tableau (style par défaut ; lignes et colonnes au choix)',
   ribbonTablePickerHint: 'Choisir les lignes et colonnes',
@@ -375,12 +375,12 @@ export const fr = {
   ribbonGroupProofing: 'Vérification',
   ribbonSpellCheck: 'Orthographe',
   ribbonSpellCheckTip:
-    "L'IA vérifie chaque diapositive (fautes de frappe, grammaire, ponctuation) et corrige directement",
+    'Mind vérifie chaque diapositive (fautes de frappe, grammaire, ponctuation) et corrige directement',
   ribbonSpellCheckPrompt:
     'Vérifie cette présentation diapositive par diapositive (fautes de frappe, grammaire, ponctuation) : corrige les problèmes directement avec les outils en conservant la mise en page et le sens ; puis signale brièvement les modifications par diapositive, en ignorant celles sans problème.',
   ribbonTranslate: 'Traduire',
   ribbonTranslateTip:
-    "L'IA traduit le texte de la diapositive actuelle dans la langue choisie (remplace l'original)",
+    "Mind traduit le texte de la diapositive actuelle dans la langue choisie (remplace l'original)",
   ribbonTranslatePrompt:
     "Traduis tout le texte de la diapositive actuelle en {lang} : remplace l'original avec les outils, en conservant la mise en page, les tailles de police et les couleurs.",
   ribbonLangEnglish: 'Anglais',

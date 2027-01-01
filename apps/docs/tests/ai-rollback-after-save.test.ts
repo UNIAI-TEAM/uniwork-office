@@ -107,7 +107,7 @@ describe('Roll back after a mid-run Save (docs)', () => {
     await h!.textTurn('Done.')
     await rollBack()
     expect(notice()!.textContent).toBe(
-      'Đã khôi phục nội dung. Tài liệu đã được lưu trong lúc AI trả lời nên không khôi phục được các phần sau: đầu trang và chân trang, hình mờ',
+      'Đã khôi phục nội dung. Tài liệu đã được lưu trong lúc Mind trả lời nên không khôi phục được các phần sau: đầu trang và chân trang, hình mờ',
     )
   })
 

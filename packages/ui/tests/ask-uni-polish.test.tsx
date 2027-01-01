@@ -179,9 +179,11 @@ describe('Ask UNI answer polish', () => {
   })
 
   describe('marker followed by punctuation', () => {
-    it('drops the space before a marker so it sits tight on the word', async () => {
+    it('keeps the words’ own spacing around a source chip', async () => {
       await mount(turn({ content: 'Revenue was 120M [S1], up 4%.' }))
-      expect(host.querySelector('.askuni-v2-body p')!.textContent).toBe('Revenue was 120M1, up 4%.')
+      expect(host.querySelector('.askuni-v2-body p')!.textContent).toBe(
+        'Revenue was 120M Q3 plan.docx, up 4%.',
+      )
     })
 
     it('keeps the space before an unmatched marker that stays text', async () => {

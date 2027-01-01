@@ -252,7 +252,7 @@ const ERROR_TEXT: Record<UniworkCloudErrorCode, string> = {
   no_access:
     'The user no longer has access to the selected UniWork organization; ask them to check the organization under Settings (Account)',
   credits_exhausted:
-    'The UniWork AI credits for this billing period are used up; tell the user their organization is out of credits (an organization admin can add credits)',
+    'The AI credits for this billing period are used up; tell the user their organization is out of credits (an organization admin can add credits)',
   cloud_unavailable: 'This UniWork cloud AI tool is unavailable right now; try again later',
   rate_limited: 'Too many UniWork cloud AI requests; wait a minute and try again',
   invalid_request: 'UniWork cloud AI rejected the request (check the input size and content)',

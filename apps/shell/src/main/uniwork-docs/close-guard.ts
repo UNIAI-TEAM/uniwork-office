@@ -17,9 +17,10 @@ export interface UniworkCloseGuard {
   needsClosePrompt(path: string): boolean
   /**
    * true = the document may close. `keepLock`: the caller may still be stopped by
-   * another question; the edit lock then goes when the view does (notePathsDropped)
+   * another question; the edit lock then goes when the view does (notePathsDropped).
+   * `saveFirst`: the person just chose Save, so the upload runs without asking again
    */
-  confirmClose(path: string, keepLock?: boolean): Promise<boolean>
+  confirmClose(path: string, keepLock?: boolean, saveFirst?: boolean): Promise<boolean>
 }
 
 let guard: UniworkCloseGuard | null = null
@@ -53,7 +54,8 @@ export function uniworkNeedsClosePrompt(path: string | undefined): boolean {
 export async function confirmUniworkClose(
   path: string | undefined,
   keepLock = false,
+  saveFirst = false,
 ): Promise<boolean> {
   if (!path || !guard || !guard.isCloseGuarded(path)) return true
-  return guard.confirmClose(path, keepLock)
+  return guard.confirmClose(path, keepLock, saveFirst)
 }

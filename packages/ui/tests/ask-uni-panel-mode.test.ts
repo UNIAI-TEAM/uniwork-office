@@ -137,7 +137,7 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
     it('shows up when the bridge is there and the stream is on, labelled Ask UNI, not pressed', async () => {
       ;(window as unknown as Win).uniworkAskUniDoc = fakeBridge(DOC)
       await mount()
-      expect(toggle()?.getAttribute('aria-label')).toBe('Ask UNI')
+      expect(toggle()?.getAttribute('aria-label')).toBe('Ask Mind')
       expect(toggle()?.getAttribute('aria-pressed')).toBe('false')
       expect(toggle()?.closest('.ai-panel-header-actions')).not.toBeNull()
     })
@@ -145,7 +145,7 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
     it('uses the panel language for its label', async () => {
       ;(window as unknown as Win).uniworkAskUniDoc = fakeBridge(DOC)
       await mount({ lang: 'vi' })
-      expect(toggle()?.getAttribute('aria-label')).toBe('Hỏi UNI')
+      expect(toggle()?.getAttribute('aria-label')).toBe('Hỏi Mind')
     })
 
     it('stays visible for a local file (the body then says to save first)', async () => {
@@ -520,7 +520,7 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
         for (let i = 0; i < 5; i++) await Promise.resolve()
       })
       expect(host.querySelectorAll('[aria-live]')).toHaveLength(1)
-      expect(host.querySelector('.ai-sr-status')?.textContent).toBe('UNI is thinking…')
+      expect(host.querySelector('.ai-sr-status')?.textContent).toBe('Mind is thinking…')
     })
   })
 

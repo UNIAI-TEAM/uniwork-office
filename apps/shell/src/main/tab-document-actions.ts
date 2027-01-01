@@ -38,7 +38,11 @@ export function runTabDocumentAction(
     contents.isDestroyed()
   )
     return
+  // a page has no Save As and no Print
+  if (kind === 'note' && action !== 'save') return
   deps.tabs.activateTab(id)
+  // and its Save is its own, the one it runs before it closes
+  if (kind === 'note') return contents.send('note:flush')
   const command = action === 'saveAs' ? 'save-as' : action
   switch (tab.kind) {
     case 'docs':

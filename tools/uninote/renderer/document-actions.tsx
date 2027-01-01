@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { Ellipsis, History, MessageSquare, PanelRight, Users } from 'lucide-react'
+import { Ellipsis, History, PanelRight, Users } from 'lucide-react'
 import { Button } from '@uniwork/ui/components/ui/button'
 import {
   DropdownMenu,
@@ -17,7 +17,7 @@ export type NoteActionsHost = Omit<Actions, 'invite'> & {
   invite(query: string, person: string): Promise<string>
 }
 type Result<K extends keyof Actions> = Awaited<ReturnType<Actions[K]>>
-type Panel = 'details' | 'access' | 'discussion' | 'history'
+export type Panel = 'details' | 'access' | 'discussion' | 'history'
 const en = {
   details: 'Details',
   access: 'Share',
@@ -92,16 +92,20 @@ export function NoteDocumentActions({
   language,
   initialDetails,
   onGranted,
+  panel: p,
+  onPanel: panel,
 }: {
   host: NoteActionsHost
   language: string
   initialDetails?: Result<'details'>
   onGranted?: () => void
+  /** which dialog is open: the header bar opens some of them too */
+  panel: Panel | null
+  onPanel: (p: Panel | null) => void
 }) {
   const l = language === 'vi' ? vi : en
   const { t } = useTranslation()
-  const [d, setD] = useState(initialDetails),
-    [p, panel] = useState<Panel | null>(null)
+  const [d, setD] = useState(initialDetails)
   const [capsError, capFail] = useState(false),
     [attempt, retry] = useState(0)
   const dlg = useRef<HTMLDialogElement>(null),
@@ -136,40 +140,6 @@ export function NoteDocumentActions({
     ) : null
   return (
     <div className="note-document-actions">
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={l.discussion}
-        title={l.discussion}
-        aria-haspopup="dialog"
-        onClick={() => panel('discussion')}
-      >
-        <MessageSquare aria-hidden />
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={l.details}
-        title={l.details}
-        className="hidden lg:inline-flex"
-        aria-haspopup="dialog"
-        onClick={() => panel('details')}
-      >
-        <PanelRight aria-hidden />
-      </Button>
-      {d.share && (
-        <Button
-          size="sm"
-          aria-label={l.access}
-          title={l.access}
-          className="max-sm:size-8 max-sm:px-0"
-          aria-haspopup="dialog"
-          onClick={() => panel('access')}
-        >
-          <Users aria-hidden />
-          <span className="max-sm:sr-only">{l.access}</span>
-        </Button>
-      )}
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -190,6 +160,20 @@ export function NoteDocumentActions({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {/* web's order: the menu, then Share */}
+      {d.share && (
+        <Button
+          size="sm"
+          aria-label={l.access}
+          title={l.access}
+          className="max-sm:size-8 max-sm:px-0"
+          aria-haspopup="dialog"
+          onClick={() => panel('access')}
+        >
+          <Users aria-hidden />
+          <span className="max-sm:sr-only">{l.access}</span>
+        </Button>
+      )}
       <dialog ref={dlg} aria-labelledby={heading} onClose={() => panel(null)}>
         {p && (
           <>

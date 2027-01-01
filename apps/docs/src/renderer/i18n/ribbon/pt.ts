@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const pt = {
   ...ribbonCommonPt,
-  ribbonAiCreditNote: 'Usa IA e consome créditos',
+  ribbonAiCreditNote: 'Usa Mind e consome créditos',
   ribbonAiRewriteConfirm:
-    'Esta ação chama a IA: consome créditos e pode reescrever todo o conteúdo. Continuar? (Não será perguntado novamente.)',
+    'Esta ação chama o Mind: consome créditos e pode reescrever todo o conteúdo. Continuar? (Não será perguntado novamente.)',
   ribbonTabHome: 'Página Inicial',
   ribbonTabDraw: 'Desenhar',
   ribbonTabLayout: 'Layout',
@@ -63,7 +63,7 @@ export const pt = {
   ribbonOpen: 'Abrir…',
   ribbonSave: 'Salvar',
   ribbonSaveAs: 'Salvar Como…',
-  ribbonNameWithAi: 'Nomear com IA…',
+  ribbonNameWithAi: 'Nomear com Mind…',
   ribbonConvert: 'Converter',
   ribbonConvertTip: 'Converter para PDF, HTML, Markdown ou imagens',
   ribbonConvertPdf: 'Converter para PDF…',
@@ -189,7 +189,7 @@ export const pt = {
   ribbonReplaceTip: 'Localizar e substituir texto',
   ribbonSelectAll: 'Selecionar tudo',
   ribbonSelectAllTip: 'Selecionar o documento inteiro',
-  ribbonAiAssistantTip: 'Abrir o assistente de IA',
+  ribbonAiAssistantTip: 'Abrir o Mind',
   ribbonRemoveTableStyleTip: 'Remover estilo da tabela',
   ribbonNoStyle: 'Sem Estilo',
   ribbonApplyTableStyleTip: 'Aplicar estilo de tabela {name}',
@@ -597,7 +597,7 @@ export const pt = {
   ribbonSourceSiteName: 'Nome do Site',
   ribbonSourcePublisher: 'Editora',
   ribbonEditorBtn: 'Editor',
-  ribbonEditorTip: 'A IA verifica ortografia, gramática e pontuação',
+  ribbonEditorTip: 'O Mind verifica ortografia, gramática e pontuação',
   ribbonEditorPrompt:
     'Revise todo o documento: corrija erros de digitação, pontuação e gramática mantendo o sentido original e a estrutura dos parágrafos.',
   ribbonGroupProofing: 'Revisão de Texto',
@@ -605,7 +605,7 @@ export const pt = {
   ribbonSpellcheckTip:
     'Verificar a ortografia ao digitar — sublinha em vermelho palavras possivelmente erradas',
   ribbonTranslate: 'Traduzir',
-  ribbonTranslateTip: 'A IA traduz o documento',
+  ribbonTranslateTip: 'O Mind traduz o documento',
   ribbonTranslatePrompt:
     'Traduza todo o documento para {lang}, mantendo a estrutura dos parágrafos e os níveis de títulos.',
   ribbonTranslateSelectionPrompt:
@@ -651,14 +651,14 @@ export const pt = {
   ribbonPrevCommentTip: 'Ir para o comentário anterior',
   ribbonNextComment: 'Próximo',
   ribbonNextCommentTip: 'Ir para o próximo comentário',
-  ribbonAiComments: 'Comentários com IA',
-  ribbonAiRevisions: 'Resumo de revisões com IA',
+  ribbonAiComments: 'Comentários com Mind',
+  ribbonAiRevisions: 'Resumo de revisões com Mind',
   ribbonAiRevisionsTip:
-    'A IA lê as {count} revisões pendentes, resume as mudanças por seção e sinaliza riscos',
+    'O Mind lê as {count} revisões pendentes, resume as mudanças por seção e sinaliza riscos',
   ribbonAiRevisionsPrompt:
     'Resuma todas as revisões pendentes do documento: comece com estatísticas gerais (número de inserções/exclusões, autores, intervalo de datas), depois descreva as mudanças seção por seção (cite os índices de bloco) e termine com os pontos de atenção (obrigações ou ressalvas excluídas, números/datas/valores alterados). Apenas resuma — não modifique o documento nem aceite/rejeite nenhuma revisão.',
   ribbonAiCommentsTip:
-    'A IA processa os {count} comentários não resolvidos: edita, responde e resolve',
+    'O Mind processa os {count} comentários não resolvidos: edita, responde e resolve',
   ribbonAiCommentsPrompt:
     'Trate todos os comentários não resolvidos do documento: para cada um, aplique a alteração pedida, responda descrevendo a mudança e marque-o como resolvido; se um comentário for uma pergunta ou for ambíguo, responda sem alterar o documento.',
   ribbonShowCommentsTip: 'Mostrar comentários ({count})',
@@ -1000,8 +1000,8 @@ export const pt = {
   ribbonTcColorPalePink: 'Rosa pálido',
   ribbonTcColorLightYellow: 'Amarelo claro',
   ribbonTcColorLightOrange: 'Laranja claro',
-  ribbonAiPanel: 'Painel de IA',
-  ribbonAiPanelTip: 'Mostrar/ocultar o painel de IA',
+  ribbonAiPanel: 'Painel de Mind',
+  ribbonAiPanelTip: 'Mostrar/ocultar o painel de Mind',
   ribbonDocDefault: 'Padrão…',
   ribbonRenameTitle: 'Renomear',
   ribbonStyleOrganizer: 'Organizador…',

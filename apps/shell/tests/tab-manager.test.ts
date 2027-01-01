@@ -79,6 +79,13 @@ function makeFakeView(): FakeView {
 
 vi.mock('electron', () => ({ BrowserWindow: class {} }))
 
+const noteIsDirty = vi.fn((_wcId: number) => false)
+const requestNoteClose = vi.fn(() => Promise.resolve(true))
+vi.mock('../src/main/uninote/view', () => ({
+  noteIsDirty: (wcId: number) => noteIsDirty(wcId),
+  requestNoteClose: (...args: unknown[]) => requestNoteClose(...(args as [])),
+}))
+
 const createDocsView = vi.fn(() => makeFakeView())
 const docsQueryDirty = vi.fn(() => Promise.resolve(false))
 const docsQueryEditorDirty = vi.fn((): Promise<boolean | null> => Promise.resolve(false))
@@ -1006,7 +1013,7 @@ describe('closing tabs', () => {
       expect(requestDocsClose).toHaveBeenCalledTimes(2)
       expect(confirmClose).toHaveBeenCalledTimes(3)
       // the lock stays until the tab is really gone: the prompt can still be cancelled
-      expect(confirmClose).toHaveBeenCalledWith('/uw/a.docx', true)
+      expect(confirmClose).toHaveBeenCalledWith('/uw/a.docx', true, true)
       expect(manager.list().map((t) => t.id)).toEqual(['home'])
     })
 
@@ -1237,8 +1244,10 @@ describe('file path bookkeeping', () => {
     // rename case. A Record<TabKind, true> would read better, but apps/shell
     // tsconfig includes src/** only, so nothing under tests/ ever reaches the
     // typecheck CI runs.
-    const openers = Object.getOwnPropertyNames(TabManager.prototype).filter((name) =>
-      /^open[A-Z]\w*Tab$/.test(name),
+    const openers = Object.getOwnPropertyNames(TabManager.prototype).filter(
+      (name) =>
+        // a UniWork page has no file: a rename reaches it by document id, not by path
+        /^open[A-Z]\w*Tab$/.test(name) && name !== 'openNoteTab',
     )
     expect(openers.length).toBeGreaterThanOrEqual(7)
     const opened: string[] = []
@@ -1977,5 +1986,91 @@ describe('sleeping local tabs', () => {
     answer(true)
     expect(await pending).toBe(false)
     expect(view.webContents.close).not.toHaveBeenCalled()
+  })
+})
+
+describe('a page (UniNote) as a tab', () => {
+  const open = (docKey = 'page-1', title = 'Weekly notes') => {
+    const view = makeFakeView()
+    const id = manager.openNoteTab(view as never, { docKey, title })
+    return { id, view }
+  }
+  beforeEach(() => {
+    noteIsDirty.mockReset().mockReturnValue(false)
+    requestNoteClose.mockReset().mockResolvedValue(true)
+  })
+
+  it('is no editor view to the IPC sender guard', () => {
+    const { view } = open()
+    expect(manager.hasWebContents(view.webContents.id)).toBe(false)
+  })
+
+  it('opens as an active tab of its own, titled by the page', () => {
+    const { id, view } = open()
+    expect(manager.list()[1]).toEqual({
+      id,
+      kind: 'note',
+      title: 'Weekly notes',
+      closable: true,
+      active: true,
+    })
+    expect(shellWindow.contentView.addChildView).toHaveBeenCalledWith(view)
+    expect(applyMenuFor).toHaveBeenLastCalledWith('note')
+    manager.setTabTitleFor(view.webContents.id, 'Renamed')
+    expect(manager.list()[1]?.title).toBe('Renamed')
+  })
+
+  it('a page already open is brought forward instead of opened twice', () => {
+    const { id } = open()
+    manager.activateTab('home')
+    expect(manager.activateByDocKey('page-1')).toBe(true)
+    expect(manager.list().find((t) => t.id === id)?.active).toBe(true)
+    expect(manager.activateByDocKey('page-2')).toBe(false)
+  })
+
+  it('keeps being found after it left for a window of its own and came back', () => {
+    const { id } = open()
+    const record = manager.detachTab(id)!
+    expect(record).toMatchObject({ kind: 'note', title: 'Weekly notes', docKey: 'page-1' })
+    expect(manager.activateByDocKey('page-1')).toBe(false)
+    manager.attachTab(record)
+    expect(manager.activateByDocKey('page-1')).toBe(true)
+  })
+
+  it('asks before closing unsaved words, and only then', async () => {
+    const clean = open('clean')
+    await manager.closeTab(clean.id)
+    expect(requestNoteClose).not.toHaveBeenCalled()
+    expect(clean.view.webContents.close).toHaveBeenCalled()
+
+    const dirty = open('dirty')
+    noteIsDirty.mockReturnValue(true)
+    requestNoteClose.mockResolvedValueOnce(false)
+    await manager.closeTab(dirty.id)
+    expect(requestNoteClose).toHaveBeenCalledTimes(1)
+    expect(manager.list().map((t) => t.id)).toContain(dirty.id)
+    expect(dirty.view.webContents.close).not.toHaveBeenCalled()
+    await manager.closeTab(dirty.id)
+    expect(manager.list().map((t) => t.id)).not.toContain(dirty.id)
+  })
+
+  it('is one of the dirty tabs the closing window asks about', () => {
+    const { id, view } = open()
+    expect(manager.dirtyNoteTabs()).toEqual([])
+    noteIsDirty.mockReturnValue(true)
+    expect(manager.dirtyNoteTabs()).toEqual([{ id, webContents: view.webContents }])
+  })
+
+  it('is no document for agents, is not remembered once closed, and never sleeps', async () => {
+    const closed = vi.fn()
+    manager.setClosedListener(closed)
+    const { id } = open()
+    manager.activateTab('home')
+    expect(await manager.openDocuments()).toEqual([])
+    expect(
+      await manager.sleepIdleTabs({ maxLiveTabs: 0, idleMs: 1 }, Date.now() + 100_000),
+    ).toEqual([])
+    await manager.closeTab(id)
+    expect(closed).not.toHaveBeenCalled()
   })
 })

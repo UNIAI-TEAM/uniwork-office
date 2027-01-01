@@ -92,7 +92,7 @@ export const zh = {
   wbProfileManager: '上级',
   wbProfileEmail: '邮箱',
   wbProfileTimezone: '时区',
-  wbProfileHint: 'UniAI 为你起草文档时会用这些信息预先填写。',
+  wbProfileHint: 'Mind 为你起草文档时会用这些信息预先填写。',
   wbProfileEditOnWeb: '在网页上编辑',
   wbProfileSummary: '你的 UniWork 资料',
   wbProfileReadOnly: '只读',

@@ -283,7 +283,7 @@ export const th = {
   uhDriveSubtitleAccount: 'ไฟล์ที่คุณเพิ่มจากบัญชีนี้ · เปิดด้วยบัญชีนี้เสมอ',
   uhDriveSubtitleBroken: 'การเชื่อมต่อหมดอายุ · เชื่อมต่อใหม่เพื่อเปิดไฟล์เหล่านี้',
   uhDriveFootnote:
-    'แต่ละไฟล์ผูกกับบัญชี Google Drive ที่เลือกไฟล์นั้น ทั้งการเปิดไฟล์และการให้ UNI อ่านจะใช้บัญชีเดียวกัน เมื่อยกเลิกการลิงก์ ไฟล์บน Google Drive จะยังคงอยู่เหมือนเดิม',
+    'แต่ละไฟล์ผูกกับบัญชี Google Drive ที่เลือกไฟล์นั้น ทั้งการเปิดไฟล์และการให้ Mind อ่านจะใช้บัญชีเดียวกัน เมื่อยกเลิกการลิงก์ ไฟล์บน Google Drive จะยังคงอยู่เหมือนเดิม',
   uhDriveAddFromDrive: 'เพิ่มจาก Google Drive',
   uhDriveAddFromAccount: 'เพิ่มจาก {email}',
   uhDriveManageConnections: 'จัดการการเชื่อมต่อ',
@@ -327,7 +327,7 @@ export const th = {
   uhDriveViewerEmailMissing: 'ยังไม่ทราบบัญชี',
   uhDriveViewerUnknownTitle: 'UniWork ยังอ่านไฟล์นี้ไม่ได้',
   uhDriveViewerUnknownBody:
-    'ไฟล์นี้ลิงก์โดย {name} จาก Google Drive ของ {name} UNI อ่านไฟล์ด้วยบัญชี Google Drive ของคุณเอง จึงต้องขออนุญาตจากคุณหนึ่งครั้ง',
+    'ไฟล์นี้ลิงก์โดย {name} จาก Google Drive ของ {name} Mind อ่านไฟล์ด้วยบัญชี Google Drive ของคุณเอง จึงต้องขออนุญาตจากคุณหนึ่งครั้ง',
   uhDriveViewerUnknownHint:
     'หาก Google แจ้งว่าคุณไม่มีสิทธิ์ ให้ขอให้เจ้าของแชร์ไฟล์บน Google Drive UniWork ไม่แชร์แทนคุณ',
   uhDriveViewerLost: 'บัญชี {email} ไม่มีสิทธิ์เข้าถึงไฟล์นี้อีกต่อไป',
@@ -353,7 +353,7 @@ export const th = {
   uhDriveActTasksCreated: 'สร้างงานจากเอกสาร',
   uhDriveActOther: 'อัปเดตไฟล์',
   uhDriveCreateTasks: 'สร้างงานจากเอกสาร',
-  uhDriveAskUni: 'ถาม UNI',
+  uhDriveAskUni: 'ถาม Mind',
   uhDriveUnlink: 'ยกเลิกลิงก์',
   uhDriveRebind: 'ลิงก์ใหม่ด้วยบัญชีอื่น',
   uhDriveRecreateWarning:
@@ -361,7 +361,7 @@ export const th = {
   uhDriveRecreateWarningShort:
     'เอกสารนี้ถูกใช้สร้างงานไปแล้ว (ตอนนี้ {count} งาน) การสร้างเพิ่มอาจซ้ำกัน',
   uhDriveRecreateView: 'ดูงานที่สร้างแล้ว',
-  uhDriveRecreateContinue: 'ส่งให้ UNI อยู่ดี',
+  uhDriveRecreateContinue: 'ส่งให้ Mind อยู่ดี',
   uhDriveUnlinkConfirmTitle: 'ยกเลิกลิงก์จาก {count} งานหรือไม่',
   uhDriveUnlinkConfirmTitleOne: 'ยกเลิกลิงก์จาก {count} งานหรือไม่',
   uhDriveUnlinkConfirmTitleNone: 'ยกเลิกลิงก์ไฟล์นี้หรือไม่',

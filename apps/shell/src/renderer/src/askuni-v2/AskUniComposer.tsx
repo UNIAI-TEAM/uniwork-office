@@ -39,10 +39,16 @@ export interface AskUniComposerProps {
   /** a newly chosen conversation puts the caret in the box */
   conversationId?: string | null
   streaming: boolean
+  /** what the empty box says; the opening screen and a conversation ask in different words */
+  placeholder?: string
   selection: AskUniModelSelection
   /** an entry point's focus (the document tab) that becomes the chip once */
   pendingFocus?: { kind: AskUniFocusKind; id: string; label?: string }
   onPendingFocusConsumed?: () => void
+  /** moves when an entry point's question was refused: the page in the box goes */
+  refusedSeq?: number
+  /** told whether a page or a mention chip is in the box */
+  onChips?: (attached: boolean) => void
   onSend: (input: AskUniComposerInput) => void
   onStop: () => void
 }
@@ -92,6 +98,26 @@ function Chip({
   )
 }
 
+/** the web's send glyph: an arrow up in a round button */
+function SendArrow(): ReactElement {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M12 19V5M5 12l7-7 7 7" />
+    </svg>
+  )
+}
+
 /**
  * Ask UNI composer (web P2): the shared plain box (Enter / Shift+Enter / IME, plain-text paste, the
  * 2000 cap, Send and Stop, focus that follows a running turn) plus what only Home has: the "+" scope
@@ -101,11 +127,14 @@ export function AskUniComposer({
   workspaceId,
   conversationId,
   streaming,
+  placeholder,
   selection,
   pendingFocus,
   onPendingFocusConsumed,
+  refusedSeq = 0,
   onSend,
   onStop,
+  onChips,
 }: AskUniComposerProps): ReactElement {
   const { t, lang } = useI18n()
   const box = useRef<HTMLTextAreaElement>(null)
@@ -124,6 +153,11 @@ export function AskUniComposer({
     const key = KIND_KEYS[kind]
     return key ? t(key) : kind
   }
+
+  const attached = focus !== null || mentions.length > 0
+  const chipsRef = useRef(onChips)
+  chipsRef.current = onChips
+  useEffect(() => chipsRef.current?.(attached), [attached])
 
   // a chosen conversation puts the caret in the box
   useEffect(() => {
@@ -148,6 +182,13 @@ export function AskUniComposer({
     // kindLabel only reads the language, which a pending focus does not outlive
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingFocus])
+
+  const lastRefusal = useRef(refusedSeq)
+  useEffect(() => {
+    if (lastRefusal.current === refusedSeq) return
+    lastRefusal.current = refusedSeq
+    setFocus(null)
+  }, [refusedSeq])
 
   const pick = (p: MentionPick) => {
     if (!trigger) return
@@ -190,6 +231,8 @@ export function AskUniComposer({
         slot="askuni-composer"
         value={value}
         streaming={streaming}
+        placeholder={placeholder}
+        sendIcon={<SendArrow />}
         inputRef={box}
         nextCaretRef={nextCaret}
         sendClassName="new-chat-send"

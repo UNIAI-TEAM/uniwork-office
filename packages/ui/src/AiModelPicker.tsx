@@ -400,7 +400,7 @@ export function AiModelPicker({
   const autoShort = uniworkModelShortName(settings.uniworkModel ?? '')
   const autoLabel = autoShort ? `${strings.auto} · ${autoShort}` : strings.auto
   const chipText = !menu
-    ? settings.uniworkModel?.trim() || UNIWORK_LABEL
+    ? uniworkModelShortName(settings.uniworkModel ?? '') || strings.auto
     : selectedModel === ''
       ? autoLabel
       : uniworkModelShortName(selectedModel)
@@ -409,6 +409,8 @@ export function AiModelPicker({
       ? `${strings.title}: ${chipText}, ${effortText(strings, selectedEffort)}`
       : `${strings.title}: ${chipText}`
   const logoSlug = selectedModel === '' ? (settings.uniworkModel ?? '') : selectedModel
+  // without a menu the chip still shows the maker of the model served; unknown, Mind's mark
+  const servedSlug = settings.uniworkModel?.trim() || undefined
 
   return (
     <div
@@ -433,7 +435,7 @@ export function AiModelPicker({
         data-tip={chipLabel}
         aria-label={chipLabel}
       >
-        {menu ? <ProviderLogo slug={logoSlug} /> : <ProviderLogo />}
+        <ProviderLogo slug={menu ? logoSlug : servedSlug} />
         <span className="ai-model-chip-text">{chipText}</span>
         <svg className="ai-model-chip-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden>
           <path
@@ -523,7 +525,7 @@ export function AiModelPicker({
             </>
           ) : (
             <div className="ai-model-current">
-              <ProviderLogo />
+              <ProviderLogo slug={servedSlug} />
               <span className="ai-model-item-body">
                 <span className="ai-model-item-text">{chipText}</span>
                 {creditsVisibleText && (
@@ -549,9 +551,6 @@ export function AiModelPicker({
     </div>
   )
 }
-
-/** the product name; the chip shows the served model instead once the host knows it */
-const UNIWORK_LABEL = 'UniWork AI'
 
 function effectiveZoom(el: HTMLElement | null): number {
   if (!el) return 1

@@ -173,7 +173,7 @@ export const zh = {
   ribbonFlipH: '水平翻转',
   ribbonFlipV: '垂直翻转',
   ribbonDistributeHint: '{title}（需选中 ≥3 个元素）',
-  ribbonAiAssistantTip: '打开/收起 AI 助手面板',
+  ribbonAiAssistantTip: '打开/收起 Mind 面板',
   // Insert
   ribbonGroupTable: '表格',
   ribbonInsertTableTip: '插入表格（默认样式，行列可选）',
@@ -355,11 +355,11 @@ export const zh = {
   // Review
   ribbonGroupProofing: '校对',
   ribbonSpellCheck: '拼写检查',
-  ribbonSpellCheckTip: 'AI 逐页检查错别字、语法和标点并直接修正',
+  ribbonSpellCheckTip: 'Mind 逐页检查错别字、语法和标点并直接修正',
   ribbonSpellCheckPrompt:
     '逐页检查这份演示文稿的错别字、语法和标点：有问题的用工具直接修正，保持版式与原意不变；最后按页简要汇报修改点，没有问题的页跳过。',
   ribbonTranslate: '翻译',
-  ribbonTranslateTip: 'AI 把当前页文本翻译成所选语言（直接替换原文）',
+  ribbonTranslateTip: 'Mind 把当前页文本翻译成所选语言（直接替换原文）',
   ribbonTranslatePrompt:
     '把当前页的所有文本翻译成{lang}：用工具直接替换原文，保持版式、字号和配色不变。',
   ribbonLangEnglish: '英语',

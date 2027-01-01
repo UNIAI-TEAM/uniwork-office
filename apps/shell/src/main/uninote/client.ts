@@ -25,6 +25,8 @@ export interface NativeNote {
   title: string
   content: PageJson
   actions: ReturnType<typeof noteActionDetails>
+  /** the folders above the page that the server let this person read, root first */
+  breadcrumbs: { id: string; title: string }[]
   editable: boolean
   header: NativeNoteHeader
 }
@@ -100,6 +102,11 @@ function parseNote(value: unknown, ref: NoteRef): NativeNote {
     revision: d.revision,
     title: d.title,
     actions: noteActionDetails(d),
+    breadcrumbs: (Array.isArray(d.breadcrumbs) ? d.breadcrumbs : []).flatMap((crumb: unknown) =>
+      object(crumb) && typeof crumb.id === 'string' && typeof crumb.title === 'string'
+        ? [{ id: crumb.id, title: crumb.title }]
+        : [],
+    ),
     content,
     header: {
       icon: typeof d.icon === 'string' && d.icon !== '' ? d.icon : null,

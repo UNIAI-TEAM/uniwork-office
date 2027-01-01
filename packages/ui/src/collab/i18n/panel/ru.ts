@@ -71,7 +71,7 @@ export const ru = {
   collabDiscardBody: 'Написанное будет потеряно.',
   collabDiscard: 'Отказаться',
   collabKeepWriting: 'Продолжить писать',
-  collabAiDraftLabel: 'Черновик от UniWork AI. Проверьте его и отправьте.',
+  collabAiDraftLabel: 'Черновик от Mind. Проверьте его и отправьте.',
   collabInFileSection: 'Комментарии в файле',
   collabInFileHint:
     'Сохранены в файле и доступны только для чтения: здесь их нельзя изменить или ответить на них.',

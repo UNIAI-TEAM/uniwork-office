@@ -3528,7 +3528,7 @@ function RibbonInner({
                       <span className="rb-big-icon">
                         <UniAiMark size={26} />
                       </span>
-                      <span>AI</span>
+                      <span>Mind</span>
                     </button>
                     <button
                       className="rb-big ai-entry"
@@ -3655,7 +3655,7 @@ function RibbonInner({
                       <span>{t('aiMindMapBtn')}</span>
                     </button>
                   </div>
-                  <div className="ribbon-group-label">AI</div>
+                  <div className="ribbon-group-label">Mind</div>
                 </div>
 
                 <div className="ribbon-sep" />

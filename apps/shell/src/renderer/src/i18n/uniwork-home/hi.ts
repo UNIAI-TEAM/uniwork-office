@@ -288,7 +288,7 @@ export const hi = {
   uhDriveSubtitleAccount: 'इस खाते से जोड़ी गई फ़ाइलें · हमेशा इसी खाते से खुलती हैं',
   uhDriveSubtitleBroken: 'कनेक्शन समाप्त हो गया · इन फ़ाइलों को खोलने के लिए फिर से कनेक्ट करें',
   uhDriveFootnote:
-    'प्रत्येक फ़ाइल उस Google Drive खाते से बंधी होती है जिससे उसे चुना गया था। फ़ाइल खोलना और UNI को पढ़ने देना दोनों उसी खाते का उपयोग करते हैं। लिंक हटाने पर Google Drive पर मौजूद फ़ाइल वैसी ही रहती है।',
+    'प्रत्येक फ़ाइल उस Google Drive खाते से बंधी होती है जिससे उसे चुना गया था। फ़ाइल खोलना और Mind को पढ़ने देना दोनों उसी खाते का उपयोग करते हैं। लिंक हटाने पर Google Drive पर मौजूद फ़ाइल वैसी ही रहती है।',
   uhDriveAddFromDrive: 'Google Drive से जोड़ें',
   uhDriveAddFromAccount: '{email} से जोड़ें',
   uhDriveManageConnections: 'कनेक्शन प्रबंधित करें',
@@ -332,7 +332,7 @@ export const hi = {
   uhDriveViewerEmailMissing: 'खाता अभी ज्ञात नहीं',
   uhDriveViewerUnknownTitle: 'UniWork अभी यह फ़ाइल नहीं पढ़ सकता',
   uhDriveViewerUnknownBody:
-    'इसे {name} ने अपने Google Drive से लिंक किया है। UNI फ़ाइलें आपके अपने Google Drive खाते से पढ़ता है, इसलिए आपकी अनुमति एक बार चाहिए।',
+    'इसे {name} ने अपने Google Drive से लिंक किया है। Mind फ़ाइलें आपके अपने Google Drive खाते से पढ़ता है, इसलिए आपकी अनुमति एक बार चाहिए।',
   uhDriveViewerUnknownHint:
     'यदि Google कहे कि आपके पास पहुँच नहीं है, तो मालिक से Google Drive पर फ़ाइल साझा करने को कहें। UniWork आपकी ओर से साझा नहीं करता।',
   uhDriveViewerLost: 'खाते {email} की अब इस फ़ाइल तक पहुँच नहीं है।',
@@ -358,7 +358,7 @@ export const hi = {
   uhDriveActTasksCreated: 'दस्तावेज़ से कार्य बनाए',
   uhDriveActOther: 'फ़ाइल अपडेट की',
   uhDriveCreateTasks: 'दस्तावेज़ से कार्य बनाएँ',
-  uhDriveAskUni: 'UNI से पूछें',
+  uhDriveAskUni: 'Mind से पूछें',
   uhDriveUnlink: 'लिंक हटाएँ',
   uhDriveRebind: 'दूसरे खाते से दोबारा लिंक करें',
   uhDriveRecreateWarning:
@@ -366,7 +366,7 @@ export const hi = {
   uhDriveRecreateWarningShort:
     'इस दस्तावेज़ से पहले ही कार्य बनाए जा चुके हैं (अब तक {count})। और बनाने पर दोहराव हो सकता है।',
   uhDriveRecreateView: 'बनाए गए कार्य देखें',
-  uhDriveRecreateContinue: 'फिर भी UNI को भेजें',
+  uhDriveRecreateContinue: 'फिर भी Mind को भेजें',
   uhDriveUnlinkConfirmTitle: '{count} कार्यों से लिंक हटाएँ?',
   uhDriveUnlinkConfirmTitleOne: '{count} कार्य से लिंक हटाएँ?',
   uhDriveUnlinkConfirmTitleNone: 'इस फ़ाइल का लिंक हटाएँ?',

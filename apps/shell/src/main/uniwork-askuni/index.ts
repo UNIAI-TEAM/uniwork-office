@@ -25,6 +25,8 @@ import {
 } from './stream-service'
 
 export interface UniworkAskUniWiring {
+  /** told the flag reader once it exists: a UniWork page asks it before offering Mind */
+  onFlags?(flags: AskUniFlagsReader): void
   profile(): DeploymentProfile | null
   /** the auth module's authorizedRequest */
   authorized<T>(call: (token: string) => Promise<T>): Promise<T>
@@ -192,6 +194,7 @@ export function registerUniworkAskUni(
     }
   }
   registerAskUniIpc(ipcMain, service)
+  wiring.onFlags?.(flags)
   registerAskUniStreamIpc(ipcMain, {
     stream: createAskUniStreamService({
       isSignedIn,

@@ -1,6 +1,6 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { SignOutPlan } from '../../shared/home-api'
-import type { LastOwner } from './binding-store'
+import type { LastOwner, SessionOwner } from './binding-store'
 
 /**
  * The account boundary of UniWork documents on a shared computer. A working
@@ -261,7 +261,8 @@ export class AccountBoundary {
   async enforce(owner: LastOwner): Promise<void> {
     const last = this.queued[this.queued.length - 1] ?? this.current
     let run = last
-    if (!run || ownerKey(run.owner) !== ownerKey(owner)) {
+    const session = (of: SessionOwner) => `${ownerKey(of)}/${of.deviceSessionId ?? ''}`
+    if (!run || session(run.owner) !== session(owner)) {
       run = newRun(owner)
       this.queued.push(run)
     }
@@ -294,7 +295,11 @@ export class AccountBoundary {
 
   private async enforceOnce(owner: LastOwner): Promise<void> {
     const key = ownerKey(owner)
-    if (this.enforced === key) return
+    if (this.enforced === key) {
+      // the same account signed in again: that is the sign-in a later switch leaves
+      this.lastOwner = owner
+      return
+    }
     const previous = this.lastOwner
     this.lastOwner = owner
     const foreign = this.notOwnedBy(owner)

@@ -3,22 +3,22 @@ import type { zh } from './zh'
 
 export const pl = {
   aiComposerPlaceholderBuild: 'Opisz tabelę, dane lub wykres do utworzenia…',
-  aiEmptyBuildTitle: 'Pozwól AI zbudować ten skoroszyt',
-  aiEmptyBuildBody: 'Opisz potrzebną tabelę, dane lub wykres — AI utworzy je od razu.',
+  aiEmptyBuildTitle: 'Pozwól Mind zbudować ten skoroszyt',
+  aiEmptyBuildBody: 'Opisz potrzebną tabelę, dane lub wykres — Mind utworzy je od razu.',
   aiUndelivered: 'Nie wysłano',
   aiRetry: 'Ponów',
-  aiOpenAssistant: 'Otwórz asystenta AI',
-  aiAskBtn: 'Zapytaj AI',
-  aiCheckBtn: 'Kontrola AI',
+  aiOpenAssistant: 'Otwórz Mind',
+  aiAskBtn: 'Zapytaj Mind',
+  aiCheckBtn: 'Kontrola Mind',
   aiCheckPrompt:
     'Sprawdź ten arkusz pod kątem problemów: 1) błędy formuł (#REF!, #DIV/0! itd.), zakresy nieobejmujące wszystkich danych, brakujące kolumny w wierszach sum; 2) liczby i tekst wymieszane w jednej kolumnie, niespójne formaty dat, wyraźne wartości odstające i zduplikowane wiersze; 3) sumy niezgodne ze szczegółami, kolumny procentowe niesumujące się do 100%. Wypisz znalezione problemy i zaproponuj poprawki',
-  aiAnalyzeBtn: 'Analiza AI',
+  aiAnalyzeBtn: 'Analiza Mind',
   aiAnalyzePrompt: 'Przeanalizuj dane w tym arkuszu i podsumuj kluczowe wnioski, trendy i anomalie',
-  aiSetUp: 'Skonfiguruj AI',
+  aiSetUp: 'Skonfiguruj Mind',
   aiNewChat: 'Nowa rozmowa',
-  aiCollapsePanel: 'Zwiń panel AI',
+  aiCollapsePanel: 'Zwiń panel Mind',
   aiHistorySep: '—— Wcześniejsza rozmowa ——',
-  aiEmptyTitle: 'Zapytaj AI o ten skoroszyt',
+  aiEmptyTitle: 'Zapytaj Mind o ten skoroszyt',
   aiEmptyBodyLine1: 'Opisz zmianę lub zadaj pytanie o dane.',
   aiThinkingAria: 'Myślenie',
   aiThinking: 'Myślenie…',
@@ -31,7 +31,7 @@ export const pl = {
   aiFootprintOverwritten: 'Nadpisane komórki z danymi: {count}',
   aiFootprintOverwrittenMin: 'Nadpisane komórki z danymi: co najmniej {count}',
   aiFootprintNoOverwrite: 'Nie nadpisano istniejących danych',
-  aiUndoTitle: 'Cofnij tę zmianę AI (to samo co {undoKeys})',
+  aiUndoTitle: 'Cofnij tę zmianę Mind (to samo co {undoKeys})',
   aiUndo: 'Cofnij',
   aiPreviewAria: 'Podgląd zmian',
   aiProposedChanges: 'Proponowane zmiany',
@@ -42,13 +42,13 @@ export const pl = {
   aiCellEmpty: 'pusta',
   aiRemoveAttachment: 'Usuń załącznik',
   aiAttachTitle: 'Załącz pliki lokalne (możesz też przeciągnąć je na panel)',
-  aiComposerPlaceholder: 'Poproś AI o analizę lub zmianę tego skoroszytu…',
+  aiComposerPlaceholder: 'Poproś Mind o analizę lub zmianę tego skoroszytu…',
   aiHintIdle: 'Enter, aby wysłać',
   aiHintBusy: 'Esc, aby zatrzymać',
   aiHintIdleTitle: 'Enter, aby wysłać · Shift+Enter — nowy wiersz',
   aiSend: 'Wyślij',
   aiStop: 'Zatrzymaj',
-  aiInstructionAria: 'Instrukcja dla AI',
+  aiInstructionAria: 'Instrukcja dla Mind',
   aiFileTooltip:
     'SHA-256 {sha}\nZapis nadpisuje tylko edytowane wpisy; cała reszta pozostaje bez zmian.',
   aiFileMeta: 'Arkusze: {sheets} · wpisy: {entries}',
@@ -57,10 +57,10 @@ export const pl = {
   aiSave: 'Zapisz',
   aiUnknownError: 'Nieznany błąd',
   aiTimeoutError:
-    'Przekroczono limit czasu żądania AI: brak odpowiedzi sieci, przerwano. Sprawdź połączenie i spróbuj ponownie',
-  aiOverloadedError: 'Usługa AI jest obecnie przeciążona — spróbuj ponownie za chwilę',
+    'Przekroczono limit czasu żądania Mind: brak odpowiedzi sieci, przerwano. Sprawdź połączenie i spróbuj ponownie',
+  aiOverloadedError: 'Mind jest obecnie przeciążony — spróbuj ponownie za chwilę',
   aiNetworkError:
-    'Problem z siecią: nie można połączyć się z usługą AI. Sprawdź połączenie i spróbuj ponownie',
+    'Problem z siecią: nie można połączyć się z Mind. Sprawdź połączenie i spróbuj ponownie',
   aiToolWorkbookContext: 'Odczyt informacji o skoroszycie',
   aiToolReadRange: 'Odczyt zakresu',
   aiToolReadRangeOf: 'Odczyt zakresu {range}',
@@ -109,10 +109,10 @@ export const pl = {
   aiScopeColumn: 'Zaznaczono kolumnę „{name}”',
   aiScopeColumns: 'Zaznaczono: {names} (kolumny: {count})',
   aiScopeRangeTip:
-    'AI rozumie „tę kolumnę / te wiersze / zaznaczoną część” jako ten zakres; po wysłaniu pozostaje on stały przez cały przebieg',
+    'Mind rozumie „tę kolumnę / te wiersze / zaznaczoną część” jako ten zakres; po wysłaniu pozostaje on stały przez cały przebieg',
   aiScopeClearTitle: 'Usuń zakres zaznaczenia i obejmij cały arkusz',
   aiViewOnlyNotice:
-    'Dokument tylko do odczytu: AI może go czytać i odpowiadać na pytania, ale nie może go edytować.',
+    'Dokument tylko do odczytu: Mind może go czytać i odpowiadać na pytania, ale nie może go edytować.',
 
   // U-02 catalogue S9: cells summary under an edited result
   aiResultCellsMeta:

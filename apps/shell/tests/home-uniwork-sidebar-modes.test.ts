@@ -202,6 +202,31 @@ describe('Home UniWork sidebar in Ask UNI / Workbench mode (UNI-1932)', () => {
     expect(workbenchNav()!.getAttribute('aria-current')).toBe('page')
   }
 
+  // a window made for a page's request gets it only after Home says it listens
+  it('says it is ready once it listens to the requests of a page', async () => {
+    api.onUniworkShowDocuments = vi.fn(() => () => {})
+    api.onUniworkShowMind = vi.fn(() => () => {})
+    api.uniworkHomeReady = vi.fn()
+    await mountHome()
+    expect(api.uniworkHomeReady).toHaveBeenCalledTimes(1)
+    const readyAt = api.uniworkHomeReady.mock.invocationCallOrder[0]!
+    expect(api.onUniworkShowDocuments.mock.invocationCallOrder[0]).toBeLessThan(readyAt)
+    expect(api.onUniworkShowMind.mock.invocationCallOrder[0]).toBeLessThan(readyAt)
+  })
+
+  it('keeps the workspace a page asked for until the workspace list has come', async () => {
+    let arrive: (value: UniworkResult<UniworkWorkspaceRef[]>) => void = () => {}
+    api.uniworkListWorkspaces = vi.fn(() => new Promise((resolve) => (arrive = resolve)))
+    let show: (request: { workspaceId: string }) => void = () => {}
+    api.onUniworkShowDocuments = vi.fn((cb: typeof show) => ((show = cb), () => {}))
+    await mountHome()
+    await act(async () => show({ workspaceId: 'ws-2' }))
+    await flush()
+    await act(async () => arrive(ok([...workspaces, { id: 'ws-2', name: 'Design' }])))
+    await flush()
+    expect(api.uniworkFolderTree).toHaveBeenLastCalledWith('ws-2')
+  })
+
   it('baseline: UniWork tab shows the nav with the Workspace documents item current', async () => {
     await mountHome()
     expect(uwNav()).not.toBeNull()

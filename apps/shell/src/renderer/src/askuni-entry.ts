@@ -6,6 +6,7 @@ import {
   type ShortcutPlatform,
 } from '@genoffice/shortcuts'
 import { asAskUniFlags, type AskUniV2Bridge } from '../../shared/askuni-api'
+import type { AccountStatus } from '../../shared/home-api'
 import { hasAskUniBridge } from './AskUniPane'
 
 /**
@@ -30,6 +31,8 @@ interface FlagSnapshot {
 let flagState: { loaded: boolean; enabled: boolean } = { loaded: false, enabled: false }
 let flagStamp = 0
 let flagInFlight: Promise<void> | null = null
+/** moves when the answer on its way is no longer wanted */
+let flagRound = 0
 const flagListeners = new Set<() => void>()
 const SETTLED_OFF: FlagSnapshot = { loaded: true, enabled: false }
 
@@ -55,8 +58,10 @@ export function refreshAskUniFlags(opts: { force?: boolean } = {}): Promise<void
     return Promise.resolve()
   }
   flagStamp = now
+  const round = flagRound
   const run = call().then(
     (raw) => {
+      if (round !== flagRound) return
       const next = { loaded: true, enabled: asAskUniFlags(raw).streamEnabled }
       if (next.enabled !== flagState.enabled || !flagState.loaded) {
         flagState = next
@@ -65,14 +70,14 @@ export function refreshAskUniFlags(opts: { force?: boolean } = {}): Promise<void
     },
     () => {
       // keep what was known; an unanswered first read settles as off
-      if (!flagState.loaded) {
+      if (round === flagRound && !flagState.loaded) {
         flagState = { loaded: true, enabled: false }
         emitFlags()
       }
     },
   )
-  const tracked = run.finally(() => {
-    flagInFlight = null
+  const tracked: Promise<void> = run.finally(() => {
+    if (flagInFlight === tracked) flagInFlight = null
   })
   flagInFlight = tracked
   return tracked
@@ -141,6 +146,175 @@ export function useAskUniOpenRequest(): { seq: number } | null {
   return useSyncExternalStore(subscribeRequests, requestSnap, requestSnap)
 }
 
+// -- a question about a document -----------------------------------------------------------------
+
+/** the document a page's "Hỏi Mind" asked about; held until the composer has it as its chip */
+export interface AskUniAbout {
+  workspaceId: string
+  documentId: string
+  title: string
+}
+
+let about: AskUniAbout | null = null
+const aboutListeners = new Set<() => void>()
+
+function setAbout(next: AskUniAbout | null): void {
+  about = next
+  for (const l of aboutListeners) l()
+}
+
+export function requestAskUniAbout(next: AskUniAbout): void {
+  setAbout(next)
+  requestAskUniOpen()
+}
+
+export function consumeAskUniAbout(): void {
+  setAbout(null)
+}
+
+function subscribeAbout(cb: () => void): () => void {
+  aboutListeners.add(cb)
+  return () => {
+    aboutListeners.delete(cb)
+  }
+}
+const aboutSnap = (): AskUniAbout | null => about
+
+export function useAskUniAbout(): AskUniAbout | null {
+  return useSyncExternalStore(subscribeAbout, aboutSnap, aboutSnap)
+}
+
+// -- the account -------------------------------------------------------------------------------
+
+/** who is signed in, as last pushed; '' = nobody, undefined = not told yet */
+let account: string | undefined
+let accountEpoch = 0
+/** that account's organization; null = main says there is none now, undefined = none read yet */
+let org: string | null | undefined
+const epochListeners = new Set<() => void>()
+
+/** undefined = the status cannot say: the list was not read, or the session is not whole */
+function orgIn(status: AccountStatus): string | null | undefined {
+  if (status.org) return status.org.id
+  return status.state === 'signed-in' && !status.orgsError ? null : undefined
+}
+
+/**
+ * The account status as main pushes it. Mind belongs to one organization of one account: when either
+ * goes or another one comes, what a page asked about is dropped, and the box that may have taken it
+ * starts over. A first organization only starts the box over, which had nothing to read before it.
+ */
+export function noteAskUniAccount(status: AccountStatus): void {
+  // the profile outlives a lost connection or a locked keystore: the same person, whatever the state
+  const next = status.profile?.accountId ?? (status.loggedIn ? (status.email ?? '?') : '')
+  const known = account
+  const another = next !== known
+  if (another) {
+    account = next
+    org = undefined
+  }
+  const was = org
+  const now = next ? orgIn(status) : undefined
+  if (now !== undefined) org = now
+  // naming somebody before anything was taken changes nobody
+  const left = another
+    ? known !== undefined || next === ''
+    : !!was && now !== undefined && now !== was
+  const arrived = !another && !was && !!now
+  if (left) setAbout(null)
+  if (left || arrived) {
+    accountEpoch += 1
+    readFlagsAnew()
+  }
+  if (another || left || arrived) for (const l of epochListeners) l()
+}
+
+/** the flag may differ there: the box waits for the new answer, and one still on its way is dropped */
+function readFlagsAnew(): void {
+  flagRound += 1
+  flagInFlight = null
+  flagState = { loaded: false, enabled: false }
+  emitFlags()
+  void refreshAskUniFlags({ force: true })
+}
+
+function accountCall(): (() => Promise<AccountStatus>) | undefined {
+  const b = (window as unknown as { aiOffice?: { accountStatus?: () => Promise<AccountStatus> } })
+    .aiOffice
+  return typeof b?.accountStatus === 'function' ? b.accountStatus.bind(b) : undefined
+}
+
+/** after a read that failed, this long until it is asked again */
+const READ_AGAIN_MS = 3000
+
+let accountRead: Promise<void> | null = null
+/** moves when the tests start over, so that a read left waiting ends */
+let readRound = 0
+
+/** a push, or else the end of `other`; with none, the time to ask again */
+function pushOr(other?: Promise<void>): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      epochListeners.delete(done)
+      resolve()
+    }
+    const timer = other ? undefined : setTimeout(done, READ_AGAIN_MS)
+    epochListeners.add(done)
+    void other?.then(done)
+  })
+}
+
+async function askAccount(call: () => Promise<AccountStatus>, round: number): Promise<void> {
+  try {
+    const status = await call()
+    // a push that came meanwhile is newer than this answer
+    if (status && account === undefined && round === readRound) noteAskUniAccount(status)
+  } catch {
+    // unread: asked again by the caller
+  }
+}
+
+async function readAccount(): Promise<void> {
+  const call = accountCall()
+  const round = readRound
+  while (call && account === undefined && round === readRound) {
+    // a push settles it too, also while main is slow to answer
+    await pushOr(askAccount(call, round))
+    if (account === undefined) await pushOr()
+  }
+}
+
+/**
+ * Settles once it is known who is signed in: an answer of main, or a push. A question or a context
+ * is taken only after it, so that a push naming somebody else counts as a change.
+ */
+export function knowAskUniAccount(): Promise<void> {
+  return (accountRead ??= readAccount())
+}
+
+// a build whose main cannot be asked takes what the pushes say, as before
+const accountKnown = (): boolean => account !== undefined || !accountCall()
+
+function subscribeEpoch(cb: () => void): () => void {
+  epochListeners.add(cb)
+  return () => {
+    epochListeners.delete(cb)
+  }
+}
+const epochSnap = (): number => accountEpoch
+
+/** false until main has said who is signed in */
+export function useAskUniAccountKnown(): boolean {
+  useEffect(() => void knowAskUniAccount(), [])
+  return useSyncExternalStore(subscribeEpoch, accountKnown, accountKnown)
+}
+
+/** moves with every change of account: a key for what belongs to one */
+export function useAskUniAccountEpoch(): number {
+  return useSyncExternalStore(subscribeEpoch, epochSnap, epochSnap)
+}
+
 // -- shortcut ----------------------------------------------------------------------------------
 
 /** the event is the table's Ask UNI chord on this platform (Ctrl+J / Cmd+J) */
@@ -175,9 +349,16 @@ export function useAskUniShortcut(platform?: ShortcutPlatform): void {
 
 /** tests start from a clean module */
 export function resetAskUniEntryForTests(): void {
+  about = null
+  account = undefined
+  accountEpoch = 0
+  org = undefined
+  accountRead = null
+  readRound += 1
   flagState = { loaded: false, enabled: false }
   flagStamp = 0
   flagInFlight = null
+  flagRound += 1
   requestSeq = 0
   pendingSeq = null
   requestSnapshot = NO_REQUEST

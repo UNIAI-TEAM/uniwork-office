@@ -104,11 +104,11 @@ function pressKey(target: Element, key: string) {
 }
 
 describe('AiModelPicker: a UniWork AI chip', () => {
-  it('names UniWork AI, or the model it serves', async () => {
+  it('reads Auto, or names the model it serves', async () => {
     const plain = await mountPicker({ getCloudStatus: async () => READY() }, 'en')
-    expect(plain.getChip().textContent).toBe('UniWork AI')
+    expect(plain.getChip().textContent).toBe(AI_MODEL_PICKER_STRINGS.en.auto)
     expect(plain.getChip().getAttribute('aria-label')).toBe(
-      `${AI_MODEL_PICKER_STRINGS.en.title}: UniWork AI`,
+      `${AI_MODEL_PICKER_STRINGS.en.title}: ${AI_MODEL_PICKER_STRINGS.en.auto}`,
     )
     act(() => root.unmount())
     root = createRoot(host)

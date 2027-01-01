@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const it = {
   ...ribbonCommonIt,
-  ribbonAiCreditNote: "Usa l'IA e consuma crediti",
+  ribbonAiCreditNote: 'Usa Mind e consuma crediti',
   ribbonAiRewriteConfirm:
-    "Questa azione richiama l'IA: consuma crediti e può riscrivere l'intero contenuto. Continuare? (Non verrà più chiesto.)",
+    "Questa azione richiama Mind: consuma crediti e può riscrivere l'intero contenuto. Continuare? (Non verrà più chiesto.)",
   ribbonTabHome: 'Home',
   ribbonTabDraw: 'Disegno',
   ribbonTabTransitions: 'Transizioni',
@@ -175,7 +175,7 @@ export const it = {
   ribbonFlipH: 'Capovolgi orizzontalmente',
   ribbonFlipV: 'Capovolgi verticalmente',
   ribbonDistributeHint: '{title} (seleziona almeno 3 elementi)',
-  ribbonAiAssistantTip: "Mostra o nascondi il pannello dell'Assistente IA",
+  ribbonAiAssistantTip: "Mostra o nascondi il pannello dell'Mind",
   ribbonGroupTable: 'Tabella',
   ribbonInsertTableTip: 'Inserisci una tabella (stile predefinito; scegli righe e colonne)',
   ribbonTablePickerHint: 'Scegli righe e colonne',
@@ -375,12 +375,12 @@ export const it = {
   ribbonGroupProofing: 'Strumenti di Correzione',
   ribbonSpellCheck: 'Controllo Ortografia',
   ribbonSpellCheckTip:
-    "L'IA controlla ogni diapositiva alla ricerca di refusi, errori grammaticali e di punteggiatura e li corregge direttamente",
+    'Mind controlla ogni diapositiva alla ricerca di refusi, errori grammaticali e di punteggiatura e li corregge direttamente',
   ribbonSpellCheckPrompt:
     'Controlla questa presentazione diapositiva per diapositiva alla ricerca di refusi, errori grammaticali e di punteggiatura: correggi i problemi direttamente con gli strumenti mantenendo invariati il layout e il significato; infine riporta brevemente le modifiche per diapositiva, saltando le diapositive senza problemi.',
   ribbonTranslate: 'Traduci',
   ribbonTranslateTip:
-    "L'IA traduce il testo della diapositiva corrente nella lingua scelta (sostituisce l'originale)",
+    "Mind traduce il testo della diapositiva corrente nella lingua scelta (sostituisce l'originale)",
   ribbonTranslatePrompt:
     "Traduci tutto il testo della diapositiva corrente in {lang}: sostituisci l'originale con gli strumenti, mantenendo invariati layout, dimensioni dei caratteri e colori.",
   ribbonLangEnglish: 'Inglese',

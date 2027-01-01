@@ -3,24 +3,24 @@ import type { zh } from './zh'
 
 export const fr = {
   aiComposerPlaceholderBuild: 'Décrivez le tableau, les données ou le graphique à créer…',
-  aiEmptyBuildTitle: "Laissez l'IA construire ce classeur pour vous",
+  aiEmptyBuildTitle: 'Laissez Mind construire ce classeur pour vous',
   aiEmptyBuildBody:
-    "Décrivez le tableau, les données ou le graphique voulu — l'IA les crée directement.",
+    'Décrivez le tableau, les données ou le graphique voulu — Mind les crée directement.',
   aiUndelivered: 'Non envoyé',
   aiRetry: 'Réessayer',
-  aiOpenAssistant: "Ouvrir l'assistant IA",
-  aiAskBtn: "Demander à l'IA",
-  aiCheckBtn: 'Vérification IA',
+  aiOpenAssistant: 'Ouvrir Mind',
+  aiAskBtn: 'Demander à Mind',
+  aiCheckBtn: 'Vérification Mind',
   aiCheckPrompt:
     'Vérifiez cette feuille : 1) erreurs de formule (#REF!, #DIV/0!, etc.), plages ne couvrant pas toutes les données, colonnes manquantes dans les lignes de total ; 2) nombres et texte mélangés dans une même colonne, formats de date incohérents, valeurs aberrantes et doublons ; 3) totaux ne correspondant pas au détail, colonnes de pourcentages ne totalisant pas 100 %. Listez les problèmes trouvés et proposez des corrections',
-  aiAnalyzeBtn: 'Analyse IA',
+  aiAnalyzeBtn: 'Analyse Mind',
   aiAnalyzePrompt:
     'Analysez les données de cette feuille et résumez les principaux constats, tendances et anomalies',
-  aiSetUp: "Configurer l'IA",
+  aiSetUp: 'Configurer Mind',
   aiNewChat: 'Nouvelle conversation',
-  aiCollapsePanel: 'Réduire le volet IA',
+  aiCollapsePanel: 'Réduire le volet Mind',
   aiHistorySep: '—— Conversation précédente ——',
-  aiEmptyTitle: "Interroger l'IA sur ce classeur",
+  aiEmptyTitle: 'Interroger Mind sur ce classeur',
   aiEmptyBodyLine1: 'Décrivez une modification ou posez une question sur les données.',
   aiThinkingAria: 'Réflexion',
   aiThinking: 'Réflexion…',
@@ -33,7 +33,7 @@ export const fr = {
   aiFootprintOverwritten: 'Cellules avec données écrasées : {count}',
   aiFootprintOverwrittenMin: 'Cellules avec données écrasées : au moins {count}',
   aiFootprintNoOverwrite: 'Aucune donnée existante écrasée',
-  aiUndoTitle: 'Annuler cette modification IA (équivaut à {undoKeys})',
+  aiUndoTitle: 'Annuler cette modification Mind (équivaut à {undoKeys})',
   aiUndo: 'Annuler',
   aiPreviewAria: 'Aperçu des modifications',
   aiProposedChanges: 'Modifications proposées',
@@ -44,13 +44,13 @@ export const fr = {
   aiCellEmpty: 'vide',
   aiRemoveAttachment: 'Supprimer la pièce jointe',
   aiAttachTitle: 'Joindre des fichiers locaux (ou les faire glisser sur le volet)',
-  aiComposerPlaceholder: "Demandez à l'IA d'analyser ou de modifier ce classeur…",
+  aiComposerPlaceholder: "Demandez à Mind d'analyser ou de modifier ce classeur…",
   aiHintIdle: 'Entrée pour envoyer',
   aiHintBusy: 'Échap pour arrêter',
   aiHintIdleTitle: 'Entrée pour envoyer · Maj+Entrée pour un saut de ligne',
   aiSend: 'Envoyer',
   aiStop: 'Arrêter',
-  aiInstructionAria: 'Instruction IA',
+  aiInstructionAria: 'Instruction Mind',
   aiFileTooltip:
     "SHA-256 {sha}\nL'enregistrement ne réécrit que les entrées modifiées ; tout le reste est conservé.",
   aiFileMeta: '{sheets} feuilles · {entries} entrées',
@@ -59,10 +59,10 @@ export const fr = {
   aiSave: 'Enregistrer',
   aiUnknownError: 'Erreur inconnue',
   aiTimeoutError:
-    "Délai de la requête IA dépassé : aucune réponse du réseau, l'exécution a été interrompue. Vérifiez votre connexion et réessayez",
-  aiOverloadedError: "Le service d'IA est actuellement surchargé — réessayez dans un instant",
+    "Délai de la requête Mind dépassé : aucune réponse du réseau, l'exécution a été interrompue. Vérifiez votre connexion et réessayez",
+  aiOverloadedError: 'Mind est actuellement surchargé — réessayez dans un instant',
   aiNetworkError:
-    'Problème réseau : impossible de joindre le service IA. Vérifiez votre connexion et réessayez',
+    'Problème réseau : impossible de joindre Mind. Vérifiez votre connexion et réessayez',
   aiToolWorkbookContext: 'Lire les informations du classeur',
   aiToolReadRange: 'Lire la plage',
   aiToolReadRangeOf: 'Lire la plage {range}',
@@ -112,10 +112,10 @@ export const fr = {
   aiScopeColumn: 'Colonne « {name} » sélectionnée',
   aiScopeColumns: 'Sélection : {names} ({count} colonnes)',
   aiScopeRangeTip:
-    "L'IA interprète « cette colonne / ces lignes / la partie sélectionnée » comme cette plage, figée pendant toute l'exécution dès l'envoi",
+    "Mind interprète « cette colonne / ces lignes / la partie sélectionnée » comme cette plage, figée pendant toute l'exécution dès l'envoi",
   aiScopeClearTitle: 'Retirer la portée de la plage et viser toute la feuille',
   aiViewOnlyNotice:
-    'Document en lecture seule : l’IA peut le lire et répondre à des questions, mais ne peut pas le modifier.',
+    'Document en lecture seule : Mind peut le lire et répondre à des questions, mais ne peut pas le modifier.',
 
   // U-02 catalogue S9: cells summary under an edited result
   aiResultCellsMeta:

@@ -117,6 +117,16 @@ describe('the tab context menu', () => {
     for (const label of ['Save', 'Save As…', 'Print…']) expect(enabled(help.get(label))).toBe(false)
   })
 
+  it('offers a page only what it has: Save, not Save As or Print', () => {
+    const page = tab('p', { kind: 'note' as never })
+    const { items, actions: given } = menu(page, [home, page])
+    expect(enabled(items.get('Save'))).toBe(true)
+    click(items.get('Save'))
+    expect(given.save).toHaveBeenCalledWith('p')
+    expect(items.has('Save As…')).toBe(false)
+    expect(items.has('Print…')).toBe(false)
+  })
+
   it('switches off what needs a file for an untitled document, or one gone from the disk', () => {
     const untitled = menu(b, all).items
     for (const label of [

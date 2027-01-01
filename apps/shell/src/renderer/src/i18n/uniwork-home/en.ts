@@ -283,7 +283,7 @@ export const en = {
   uhDriveSubtitleAccount: 'Files you added from this account · always opened with this account',
   uhDriveSubtitleBroken: 'Connection expired · reconnect to open these files',
   uhDriveFootnote:
-    'Each file is bound to the Google Drive account that picked it. Opening the file and letting UNI read it both use that account. Unlinking leaves the file on Google Drive untouched.',
+    'Each file is bound to the Google Drive account that picked it. Opening the file and letting Mind read it both use that account. Unlinking leaves the file on Google Drive untouched.',
   uhDriveAddFromDrive: 'Add from Google Drive',
   uhDriveAddFromAccount: 'Add from {email}',
   uhDriveManageConnections: 'Manage connections',
@@ -327,7 +327,7 @@ export const en = {
   uhDriveViewerEmailMissing: 'Account not known yet',
   uhDriveViewerUnknownTitle: "You haven't let UniWork read this file yet.",
   uhDriveViewerUnknownBody:
-    "Linked by {name} from {name}'s Google Drive. UNI reads files using your own Google Drive account, so it needs your permission once.",
+    "Linked by {name} from {name}'s Google Drive. Mind reads files using your own Google Drive account, so it needs your permission once.",
   uhDriveViewerUnknownHint:
     "If Google says you don't have access, ask the owner to share it on Google Drive. UniWork does not share files for you.",
   uhDriveViewerLost: 'Account {email} no longer has access to this file.',
@@ -350,10 +350,10 @@ export const en = {
   uhDriveActAccessGranted: 'Let UniWork read this file',
   uhDriveActAccessChanged: 'Changed the reading account',
   uhDriveActAccessLost: 'The bound account lost access to this file on Google Drive',
-  uhDriveActTasksCreated: "Created tasks from UNI's proposal",
+  uhDriveActTasksCreated: "Created tasks from Mind's proposal",
   uhDriveActOther: 'Updated the file',
   uhDriveCreateTasks: 'Create tasks from document',
-  uhDriveAskUni: 'Ask UNI',
+  uhDriveAskUni: 'Ask Mind',
   uhDriveUnlink: 'Unlink',
   uhDriveRebind: 'Rebind with another account',
   uhDriveRecreateWarning:
@@ -361,7 +361,7 @@ export const en = {
   uhDriveRecreateWarningShort:
     'This document has already been used to create tasks ({count} so far). Creating more may create duplicates.',
   uhDriveRecreateView: 'View created tasks',
-  uhDriveRecreateContinue: 'Send to UNI anyway',
+  uhDriveRecreateContinue: 'Send to Mind anyway',
   uhDriveUnlinkConfirmTitle: 'Unlink from {count} tasks?',
   uhDriveUnlinkConfirmTitleOne: 'Unlink from {count} task?',
   uhDriveUnlinkConfirmTitleNone: 'Unlink this file?',

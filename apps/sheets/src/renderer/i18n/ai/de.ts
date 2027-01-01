@@ -3,24 +3,24 @@ import type { zh } from './zh'
 
 export const de = {
   aiComposerPlaceholderBuild: 'Beschreibe die zu erstellende Tabelle, Daten oder Diagramme…',
-  aiEmptyBuildTitle: 'Lass die KI diese Arbeitsmappe für dich aufbauen',
+  aiEmptyBuildTitle: 'Lass Mind diese Arbeitsmappe für dich aufbauen',
   aiEmptyBuildBody:
-    'Beschreibe die gewünschte Tabelle, Daten oder Diagramme — die KI erstellt sie direkt.',
+    'Beschreibe die gewünschte Tabelle, Daten oder Diagramme — Mind erstellt sie direkt.',
   aiUndelivered: 'Nicht gesendet',
   aiRetry: 'Erneut versuchen',
-  aiOpenAssistant: 'KI-Assistenten öffnen',
-  aiAskBtn: 'KI fragen',
-  aiCheckBtn: 'KI-Prüfung',
+  aiOpenAssistant: 'Mind öffnen',
+  aiAskBtn: 'Mind fragen',
+  aiCheckBtn: 'Mind-Prüfung',
   aiCheckPrompt:
     'Prüfe dieses Blatt auf Probleme: 1) Formelfehler (#REF!, #DIV/0! usw.), Bezüge, die nicht alle Daten abdecken, fehlende Spalten in Summenzeilen; 2) Zahlen und Text in derselben Spalte gemischt, uneinheitliche Datumsformate, offensichtliche Ausreißer und doppelte Zeilen; 3) Summen, die nicht zu den Detailzeilen passen, Prozentspalten, die nicht 100 % ergeben. Liste die gefundenen Probleme auf und schlage Korrekturen vor',
-  aiAnalyzeBtn: 'KI-Analyse',
+  aiAnalyzeBtn: 'Mind-Analyse',
   aiAnalyzePrompt:
     'Analysiere die Daten in diesem Blatt und fasse wichtige Erkenntnisse, Trends und Auffälligkeiten zusammen',
-  aiSetUp: 'KI einrichten',
+  aiSetUp: 'Mind einrichten',
   aiNewChat: 'Neue Unterhaltung',
-  aiCollapsePanel: 'KI-Bereich einklappen',
+  aiCollapsePanel: 'Mind-Bereich einklappen',
   aiHistorySep: '—— Frühere Unterhaltung ——',
-  aiEmptyTitle: 'KI zu dieser Arbeitsmappe befragen',
+  aiEmptyTitle: 'Mind zu dieser Arbeitsmappe befragen',
   aiEmptyBodyLine1: 'Beschreiben Sie eine Änderung oder stellen Sie eine Frage zu den Daten.',
   aiThinkingAria: 'Denkt nach',
   aiThinking: 'Denkt nach…',
@@ -33,7 +33,7 @@ export const de = {
   aiFootprintOverwritten: 'Überschriebene Zellen mit Daten: {count}',
   aiFootprintOverwrittenMin: 'Überschriebene Zellen mit Daten: mindestens {count}',
   aiFootprintNoOverwrite: 'Keine vorhandenen Daten überschrieben',
-  aiUndoTitle: 'Diese KI-Änderung rückgängig machen (entspricht {undoKeys})',
+  aiUndoTitle: 'Diese Mind-Änderung rückgängig machen (entspricht {undoKeys})',
   aiUndo: 'Rückgängig',
   aiPreviewAria: 'Änderungsvorschau',
   aiProposedChanges: 'Vorgeschlagene Änderungen',
@@ -44,13 +44,13 @@ export const de = {
   aiCellEmpty: 'leer',
   aiRemoveAttachment: 'Anlage entfernen',
   aiAttachTitle: 'Lokale Dateien anfügen (oder in den Bereich ziehen)',
-  aiComposerPlaceholder: 'Bitten Sie die KI, diese Arbeitsmappe zu analysieren oder zu ändern…',
+  aiComposerPlaceholder: 'Bitten Sie Mind, diese Arbeitsmappe zu analysieren oder zu ändern…',
   aiHintIdle: 'Eingabetaste zum Senden',
   aiHintBusy: 'Esc zum Stoppen',
   aiHintIdleTitle: 'Eingabetaste zum Senden · Umschalt+Eingabetaste für Zeilenumbruch',
   aiSend: 'Senden',
   aiStop: 'Stopp',
-  aiInstructionAria: 'KI-Anweisung',
+  aiInstructionAria: 'Mind-Anweisung',
   aiFileTooltip:
     'SHA-256 {sha}\nBeim Speichern werden nur die bearbeiteten Einträge neu geschrieben; alles andere bleibt erhalten.',
   aiFileMeta: '{sheets} Blätter · {entries} Einträge',
@@ -59,10 +59,10 @@ export const de = {
   aiSave: 'Speichern',
   aiUnknownError: 'Unbekannter Fehler',
   aiTimeoutError:
-    'Zeitüberschreitung der KI-Anfrage: keine Antwort vom Netzwerk, der Vorgang wurde abgebrochen. Prüfe deine Verbindung und versuche es erneut',
-  aiOverloadedError: 'Der KI-Dienst ist derzeit überlastet — bitte gleich erneut versuchen',
+    'Zeitüberschreitung der Mind-Anfrage: keine Antwort vom Netzwerk, der Vorgang wurde abgebrochen. Prüfe deine Verbindung und versuche es erneut',
+  aiOverloadedError: 'Mind ist derzeit überlastet — bitte gleich erneut versuchen',
   aiNetworkError:
-    'Netzwerkproblem: Der KI-Dienst ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut',
+    'Netzwerkproblem: Mind ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut',
   aiToolWorkbookContext: 'Arbeitsmappeninformationen lesen',
   aiToolReadRange: 'Bereich lesen',
   aiToolReadRangeOf: 'Bereich {range} lesen',
@@ -111,10 +111,10 @@ export const de = {
   aiScopeColumn: 'Spalte „{name}“ ausgewählt',
   aiScopeColumns: 'Ausgewählt: {names} ({count} Spalten)',
   aiScopeRangeTip:
-    'Die KI versteht „diese Spalte / diese Zeilen / die Auswahl“ als diesen Bereich; beim Senden wird er für den Lauf fixiert',
+    'Mind versteht „diese Spalte / diese Zeilen / die Auswahl“ als diesen Bereich; beim Senden wird er für den Lauf fixiert',
   aiScopeClearTitle: 'Bereichsvorgabe aufheben und das ganze Blatt verwenden',
   aiViewOnlyNotice:
-    'Schreibgeschütztes Dokument: Die KI kann es lesen und Fragen beantworten, aber nicht bearbeiten.',
+    'Schreibgeschütztes Dokument: Mind kann es lesen und Fragen beantworten, aber nicht bearbeiten.',
 
   // U-02 catalogue S9: cells summary under an edited result
   aiResultCellsMeta:

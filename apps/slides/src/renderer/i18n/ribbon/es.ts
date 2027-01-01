@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const es = {
   ...ribbonCommonEs,
-  ribbonAiCreditNote: 'Usa IA y consume créditos',
+  ribbonAiCreditNote: 'Usa Mind y consume créditos',
   ribbonAiRewriteConfirm:
-    'Esta acción llama a la IA: consume créditos y puede reescribir todo el contenido. ¿Continuar? (No se volverá a preguntar.)',
+    'Esta acción llama a Mind: consume créditos y puede reescribir todo el contenido. ¿Continuar? (No se volverá a preguntar.)',
   // tabs
   ribbonTabHome: 'Inicio',
   ribbonTabDraw: 'Dibujar',
@@ -175,7 +175,7 @@ export const es = {
   ribbonFlipH: 'Voltear horizontalmente',
   ribbonFlipV: 'Voltear verticalmente',
   ribbonDistributeHint: '{title} (seleccione 3 o más elementos)',
-  ribbonAiAssistantTip: 'Mostrar u ocultar el panel del asistente de IA',
+  ribbonAiAssistantTip: 'Mostrar u ocultar el panel de Mind',
   ribbonGroupTable: 'Tabla',
   ribbonInsertTableTip: 'Insertar una tabla (estilo predeterminado; elija filas y columnas)',
   ribbonTablePickerHint: 'Elegir filas y columnas',
@@ -372,12 +372,12 @@ export const es = {
   ribbonGroupProofing: 'Revisión',
   ribbonSpellCheck: 'Ortografía',
   ribbonSpellCheckTip:
-    'La IA revisa cada diapositiva en busca de erratas, gramática y puntuación y las corrige directamente',
+    'Mind revisa cada diapositiva en busca de erratas, gramática y puntuación y las corrige directamente',
   ribbonSpellCheckPrompt:
     'Revisa esta presentación diapositiva por diapositiva en busca de erratas, gramática y puntuación: corrige los problemas directamente con las herramientas manteniendo el diseño y el significado; después informa brevemente de los cambios por diapositiva y omite las que no tengan problemas.',
   ribbonTranslate: 'Traducir',
   ribbonTranslateTip:
-    'La IA traduce el texto de la diapositiva actual al idioma elegido (reemplaza el original)',
+    'Mind traduce el texto de la diapositiva actual al idioma elegido (reemplaza el original)',
   ribbonTranslatePrompt:
     'Traduce todo el texto de la diapositiva actual a {lang}: reemplaza el original con las herramientas, manteniendo el diseño, los tamaños de fuente y los colores.',
   ribbonLangEnglish: 'Inglés',

@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const fr = {
   ...ribbonCommonFr,
-  ribbonAiCreditNote: "Fait appel à l'IA et consomme des crédits",
+  ribbonAiCreditNote: 'Fait appel à Mind et consomme des crédits',
   ribbonAiRewriteConfirm:
-    "Cette action fait appel à l'IA : elle consomme des crédits et peut réécrire tout le contenu. Continuer ? (Vous ne serez plus averti.)",
+    'Cette action fait appel à Mind : elle consomme des crédits et peut réécrire tout le contenu. Continuer ? (Vous ne serez plus averti.)',
   ribbonTabHome: 'Accueil',
   ribbonTabDraw: 'Dessin',
   ribbonTabLayout: 'Mise en page',
@@ -63,7 +63,7 @@ export const fr = {
   ribbonOpen: 'Ouvrir…',
   ribbonSave: 'Enregistrer',
   ribbonSaveAs: 'Enregistrer sous…',
-  ribbonNameWithAi: 'Nommer avec l’IA…',
+  ribbonNameWithAi: 'Nommer avec Mind…',
   ribbonConvert: 'Convertir',
   ribbonConvertTip: 'Convertir en PDF, HTML, Markdown ou images',
   ribbonConvertPdf: 'Convertir en PDF…',
@@ -189,7 +189,7 @@ export const fr = {
   ribbonReplaceTip: 'Rechercher et remplacer du texte',
   ribbonSelectAll: 'Tout sélectionner',
   ribbonSelectAllTip: 'Sélectionner tout le document',
-  ribbonAiAssistantTip: "Ouvrir l'assistant IA",
+  ribbonAiAssistantTip: 'Ouvrir Mind',
   ribbonRemoveTableStyleTip: 'Supprimer le style de tableau',
   ribbonNoStyle: 'Aucun style',
   ribbonApplyTableStyleTip: 'Appliquer le style de tableau {name}',
@@ -607,7 +607,7 @@ export const fr = {
   ribbonSourceSiteName: 'Nom du site',
   ribbonSourcePublisher: 'Éditeur',
   ribbonEditorBtn: 'Éditeur',
-  ribbonEditorTip: "L'IA vérifie l'orthographe, la grammaire et la ponctuation",
+  ribbonEditorTip: "Mind vérifie l'orthographe, la grammaire et la ponctuation",
   ribbonEditorPrompt:
     "Relisez tout le document : corrigez les fautes de frappe, la ponctuation et la grammaire en conservant le sens d'origine et la structure des paragraphes.",
   ribbonGroupProofing: 'Vérification',
@@ -615,7 +615,7 @@ export const fr = {
   ribbonSpellcheckTip:
     "Vérifier l'orthographe au cours de la frappe — souligne en rouge les mots peut-être mal orthographiés",
   ribbonTranslate: 'Traduire',
-  ribbonTranslateTip: "L'IA traduit le document",
+  ribbonTranslateTip: 'Mind traduit le document',
   ribbonTranslatePrompt:
     'Traduisez tout le document en {lang}, en conservant la structure des paragraphes et les niveaux de titres.',
   ribbonTranslateSelectionPrompt:
@@ -661,14 +661,14 @@ export const fr = {
   ribbonPrevCommentTip: 'Aller au commentaire précédent',
   ribbonNextComment: 'Suivant',
   ribbonNextCommentTip: 'Aller au commentaire suivant',
-  ribbonAiComments: 'Commentaires par IA',
-  ribbonAiRevisions: 'Résumé IA des révisions',
+  ribbonAiComments: 'Commentaires par Mind',
+  ribbonAiRevisions: 'Résumé Mind des révisions',
   ribbonAiRevisionsTip:
-    "L'IA lit les {count} révisions en attente, résume les changements par section et signale les risques",
+    'Mind lit les {count} révisions en attente, résume les changements par section et signale les risques',
   ribbonAiRevisionsPrompt:
     "Résumez toutes les révisions en attente du document : commencez par des statistiques globales (nombre d'insertions/suppressions, auteurs, plage de dates), puis décrivez les changements section par section (citez les index de blocs), et terminez par les points de vigilance (obligations ou réserves supprimées, chiffres/dates/montants modifiés). Résumez seulement — ne modifiez pas le document et n'acceptez/rejetez aucune révision.",
   ribbonAiCommentsTip:
-    "L'IA traite les {count} commentaires non résolus : modification, réponse, puis résolution",
+    'Mind traite les {count} commentaires non résolus : modification, réponse, puis résolution',
   ribbonAiCommentsPrompt:
     'Traitez tous les commentaires non résolus du document : pour chacun, appliquez la modification demandée, répondez en décrivant le changement, puis marquez-le comme résolu ; si un commentaire est une question ou est ambigu, répondez sans modifier le document.',
   ribbonShowCommentsTip: 'Afficher les commentaires ({count})',
@@ -1014,8 +1014,8 @@ export const fr = {
   ribbonTcColorPalePink: 'Rose pâle',
   ribbonTcColorLightYellow: 'Jaune clair',
   ribbonTcColorLightOrange: 'Orange clair',
-  ribbonAiPanel: 'Volet IA',
-  ribbonAiPanelTip: 'Afficher/masquer le volet IA',
+  ribbonAiPanel: 'Volet Mind',
+  ribbonAiPanelTip: 'Afficher/masquer le volet Mind',
   ribbonDocDefault: 'Par défaut…',
   ribbonRenameTitle: 'Renommer',
   ribbonStyleOrganizer: 'Organiser…',

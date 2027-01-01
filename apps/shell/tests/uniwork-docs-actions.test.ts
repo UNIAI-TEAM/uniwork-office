@@ -1163,6 +1163,7 @@ function setup(
   })
   return {
     service,
+    ui,
     statuses,
     renamed,
     progress,
@@ -1570,6 +1571,42 @@ describe('UNI-1959 first save of a blank document asks name + folder', () => {
     if (!opened.ok) throw new Error('open failed')
     return { id: created.value.id, path: opened.value.path }
   }
+
+  /** a cloud document with edits the server has not seen, its naming already answered */
+  async function editedCloudDocument(server: FakeServer) {
+    const win = dialogWindow()
+    const ctx = setup(server, {
+      syncStore: true,
+      moduleSaveWrites: 'bytes v2',
+      requestFirstSaveName: win.request,
+    })
+    const doc = await createdAndOpened(ctx)
+    writeFileSync(doc.path, 'edited before close')
+    return { ctx, doc, win }
+  }
+
+  it('saves to UniWork without a second question once the person chose Save', async () => {
+    const server = fakeServer()
+    const { ctx, doc, win } = await editedCloudDocument(server)
+    const closing = ctx.service.confirmClose(doc.path, false, true)
+    await vi.waitFor(() => expect(win.asked).toHaveLength(1), { timeout: 8000 })
+    win.answers[0]!('continue')
+    await expect(closing).resolves.toBe(true)
+    expect(commitsOf(server)).toHaveLength(1)
+    expect(ctx.ui.chooseUnsavedClose).not.toHaveBeenCalled()
+  })
+
+  it('still asks when that upload fails', async () => {
+    const server = fakeServer({
+      versionUploadGate: () => Promise.reject(new TypeError('fetch failed')),
+    })
+    const { ctx, doc, win } = await editedCloudDocument(server)
+    const closing = ctx.service.confirmClose(doc.path, false, true)
+    await vi.waitFor(() => expect(win.asked).toHaveLength(1), { timeout: 8000 })
+    win.answers[0]!('continue')
+    await expect(closing).resolves.toBe(false)
+    expect(ctx.ui.chooseUnsavedClose).toHaveBeenCalledTimes(1)
+  })
 
   it('asks once for a document created blank in this session, holds the upload until answered, never asks twice', async () => {
     const server = fakeServer()

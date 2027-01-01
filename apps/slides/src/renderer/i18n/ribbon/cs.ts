@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const cs = {
   ...ribbonCommonCs,
-  ribbonAiCreditNote: 'Používá AI a spotřebovává kredity',
+  ribbonAiCreditNote: 'Používá Mind a spotřebovává kredity',
   ribbonAiRewriteConfirm:
-    'Tato akce volá asistenta AI: spotřebovává kredity a může přepsat celý obsah. Pokračovat? (Příště se již nebudeme ptát.)',
+    'Tato akce volá Mind: spotřebovává kredity a může přepsat celý obsah. Pokračovat? (Příště se již nebudeme ptát.)',
   ribbonTabHome: 'Domů',
   ribbonTabDraw: 'Kreslení',
   ribbonTabTransitions: 'Přechody',
@@ -168,7 +168,7 @@ export const cs = {
   ribbonFlipH: 'Překlopit vodorovně',
   ribbonFlipV: 'Překlopit svisle',
   ribbonDistributeHint: '{title} (vyberte 3 nebo více prvků)',
-  ribbonAiAssistantTip: 'Zobrazit nebo skrýt panel asistenta AI',
+  ribbonAiAssistantTip: 'Zobrazit nebo skrýt panel Mind',
   ribbonGroupTable: 'Tabulka',
   ribbonInsertTableTip: 'Vložit tabulku (výchozí styl; zvolte počet řádků a sloupců)',
   ribbonTablePickerHint: 'Zvolte počet řádků a sloupců',
@@ -358,12 +358,12 @@ export const cs = {
   ribbonGroupProofing: 'Kontrola pravopisu',
   ribbonSpellCheck: 'Pravopis',
   ribbonSpellCheckTip:
-    'AI zkontroluje na každém snímku překlepy, gramatiku a interpunkci a přímo je opraví',
+    'Mind zkontroluje na každém snímku překlepy, gramatiku a interpunkci a přímo je opraví',
   ribbonSpellCheckPrompt:
     'Zkontroluj tuto prezentaci snímek po snímku na překlepy, gramatiku a interpunkci: chyby oprav přímo pomocí nástrojů a zachovej rozložení i význam; poté stručně shrň změny u každého snímku a snímky bez chyb vynech.',
   ribbonTranslate: 'Přeložit',
   ribbonTranslateTip:
-    'AI přeloží text aktuálního snímku do zvoleného jazyka (nahradí původní text)',
+    'Mind přeloží text aktuálního snímku do zvoleného jazyka (nahradí původní text)',
   ribbonTranslatePrompt:
     'Přelož veškerý text na aktuálním snímku do jazyka {lang}: původní text nahraď pomocí nástrojů a zachovej rozložení, velikosti písma i barvy.',
   ribbonLangEnglish: 'Angličtina',

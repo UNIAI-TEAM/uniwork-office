@@ -107,11 +107,11 @@ export const nl = {
   uwRemoteNewerDirty:
     'Er staat een nieuwere versie op UniWork (versie {n}). Je hebt niet-opgeslagen wijzigingen, dus het document is niet opnieuw geladen.',
   uwRemoteNewerAi:
-    'Er staat een nieuwere versie op UniWork (versie {n}). UniWork AI is bezig, dus het document is niet opnieuw geladen; AI-resultaten gelden alleen voor de geopende kopie.',
+    'Er staat een nieuwere versie op UniWork (versie {n}). Mind is bezig, dus het document is niet opnieuw geladen; Mind-resultaten gelden alleen voor de geopende kopie.',
   uwRemoteNowClean:
     'Je hebt alle wijzigingen ongedaan gemaakt. Versie {n} op UniWork is nieuwer dan de geopende kopie.',
   uwRemoteStopAiConfirm:
-    'De lopende UniWork AI-run stoppen om opnieuw te laden? Wijzigingen die AI al heeft gemaakt horen bij de geopende kopie.',
+    'De lopende Mind-run stoppen om opnieuw te laden? Wijzigingen die Mind al heeft gemaakt horen bij de geopende kopie.',
   uwRemoteWaitCommit: 'Wachten tot de lopende opslag klaar is; daarna kun je opnieuw laden.',
   uwRemoteReload: 'Nieuwste opnieuw laden…',
   uwRemoteLater: 'Later',

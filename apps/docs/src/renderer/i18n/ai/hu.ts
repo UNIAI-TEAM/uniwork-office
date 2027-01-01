@@ -2,20 +2,20 @@ import { clarifyHu } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const hu = {
-  aiEmptyDraftTitle: 'Hadd készítse el az AI a dokumentum piszkozatát',
+  aiEmptyDraftTitle: 'Hadd készítse el a Mind a dokumentum piszkozatát',
   aiEmptyDraftBody1:
     'Írd le a témát és a legfontosabb pontokat, vagy illessz be referenciaanyagot;',
-  aiEmptyDraftBody2: 'Az AI rögtön az oldalra írja az első piszkozatot.',
+  aiEmptyDraftBody2: 'A Mind rögtön az oldalra írja az első piszkozatot.',
   aiStarterSummarize: 'Foglald össze a dokumentum legfontosabb pontjait',
   aiStarterPolishAll:
     'Csiszold át a teljes dokumentumot, hogy professzionálisabb hangvételű legyen',
   aiStarterContinue: 'Folytasd az írást ott, ahol a dokumentum abbahagyta',
   aiStarterFillTemplate: 'Keresd meg és töltsd ki a dokumentum helyőrzőit',
-  aiPanelTitle: 'UniAI',
-  aiOpenAssistant: 'AI-asszisztens megnyitása',
-  aiSummarizeBtn: 'AI-összefoglalás',
+  aiPanelTitle: 'Mind',
+  aiOpenAssistant: 'Mind megnyitása',
+  aiSummarizeBtn: 'Mind-összefoglalás',
   aiSummarizePrompt: 'Foglald össze a dokumentum fő tartalmát és legfontosabb pontjait',
-  aiPolishBtn: 'AI-csiszolás',
+  aiPolishBtn: 'Mind-csiszolás',
   aiPolishPrompt:
     'Csiszold át a teljes dokumentumot, hogy a szöveg világosabb és gördülékenyebb legyen',
   aiPolishSelectionPrompt:
@@ -24,8 +24,8 @@ export const hu = {
   aiScopeSelectionTip:
     'Az átfogalmazás jellegű kérések alapértelmezés szerint a kijelölésre vonatkoznak; kattints az előnézethez',
   aiScopeClearTitle: 'Kijelölési hatókör törlése',
-  aiAskBtn: 'AI kérdezése',
-  aiAskTitle: 'AI kérdezése a kijelölésről',
+  aiAskBtn: 'Mind kérdezése',
+  aiAskTitle: 'Mind kérdezése a kijelölésről',
   aiAskEditTitle: 'Sorban álló utasítás szerkesztése',
   aiAskPlaceholder: 'Írd le a módosítást…',
   aiAskSendNow: 'Küldés most',
@@ -36,7 +36,7 @@ export const hu = {
   aiChipExpand: 'Bővítsd ki ezt a szakaszt',
   aiChipFixGrammar: 'Javítsd a nyelvhelyességet és az elírásokat',
   aiChipReplaceImage: 'Kép cseréje',
-  aiChipRegenImage: 'Újragenerálás AI-val',
+  aiChipRegenImage: 'Újragenerálás Mind-del',
   aiChipImageCaption: 'Képaláírás hozzáadása',
   aiChipChartData: 'Diagramadatok frissítése',
   aiChipChartTitle: 'Diagram címének módosítása',
@@ -64,14 +64,14 @@ export const hu = {
   aiSumReadNotes: 'Jegyzetek elolvasva',
   aiSumAddComment: 'Megjegyzés hozzáadva',
   aiSumDeleteComment: 'Megjegyzés törölve',
-  aiTidyBtn: 'AI-formázás',
+  aiTidyBtn: 'Mind-formázás',
   aiTidyPrompt:
     'Rendezd a dokumentum formázását — például javítsd a címsorok szintjeit, egységesítsd a listák formázását, távolítsd el a felesleges félkövér és dőlt formázást, és alakítsd egységessé a bekezdések behúzását. Csak a formázáson változtass — a szöveges tartalmat ne módosítsd',
-  aiSwitchModelTitle: 'AI-modell váltása',
+  aiSwitchModelTitle: 'Mind-modell váltása',
   aiNewChatTitle: 'Új csevegés',
   aiCollapseTitle: 'Panel összecsukása',
   aiHistorySep: '—— Korábbi beszélgetés ——',
-  aiEmptyTitle: 'Hadd segítson az AI az írásban és szerkesztésben',
+  aiEmptyTitle: 'Hadd segítson a Mind az írásban és szerkesztésben',
   aiEmptyBody1: 'Adj egy utasítást, vagy egyszerűen tegyél fel egy kérdést;',
   aiEmptyBody2: 'kijelölt szöveg esetén az átfogalmazási parancsok a kijelölésre vonatkoznak.',
   aiStarterWeeklyReport: 'Írj nekem heti projektjelentést',
@@ -92,7 +92,7 @@ export const hu = {
   aiSnapshotsTitle: 'Pillanatképek',
   aiRollback: 'Visszaállítás',
   aiAcceptMarked: 'Elfogadás',
-  aiAcceptMarkedTitle: 'Az AI módosításainak megtartása a kiemelés eltávolításával',
+  aiAcceptMarkedTitle: 'A Mind módosításainak megtartása a kiemelés eltávolításával',
   aiRollbackKept:
     'A szöveget visszaállítottuk. A válasz készítése közben a dokumentumot mentették, így ezek a részek nem állíthatók vissza: {parts}',
   aiSidePartComments: 'megjegyzések',
@@ -115,25 +115,25 @@ export const hu = {
   aiRemoveAttachmentTitle: 'Melléklet eltávolítása',
   aiTrackChanges: 'Változáskövetés',
   aiTrackForced:
-    'A dokumentum védett: a változások követése nem kapcsolható ki, ezért az AI módosításai követett változtatásként jelennek meg.',
+    'A dokumentum védett: a változások követése nem kapcsolható ki, ezért a Mind módosításai követett változtatásként jelennek meg.',
   aiTrackOnTitle:
-    'Változáskövetés bekapcsolva: az AI tartalmi módosításai követett módosításként jelennek meg (a beszúrások aláhúzva, a törlések áthúzva); elfogadásuk vagy elutasításuk a Véleményezés lapon',
+    'Változáskövetés bekapcsolva: a Mind tartalmi módosításai követett módosításként jelennek meg (a beszúrások aláhúzva, a törlések áthúzva); elfogadásuk vagy elutasításuk a Véleményezés lapon',
   aiTrackOffTitle:
-    'Változáskövetés kikapcsolva: az AI módosításai azonnal érvényesülnek (pillanatképekkel továbbra is visszaállíthatod)',
+    'Változáskövetés kikapcsolva: a Mind módosításai azonnal érvényesülnek (pillanatképekkel továbbra is visszaállíthatod)',
   aiTurnLimit:
     'A feladat szünetelt, mielőtt minden lépés befejeződött volna. A befejezett módosítások megmaradtak; a hátralévő munka befejezéséhez válaszd a Folytatás lehetőséget.',
   aiStopped: '(Leállítva)',
-  aiNoReply: 'Az AI nem adott vissza tartalmat.',
+  aiNoReply: 'A Mind nem adott vissza tartalmat.',
   aiTruncatedNote: '(A válasz a hosszkorlát miatt megszakadt, és hiányos lehet.)',
   aiImagesSendFailed: 'A képmellékleteket nem sikerült beolvasni; az üzenet képek nélkül ment el',
   aiImageReadFail: '{name}: a beolvasás nem sikerült',
   aiTooManyImages: 'Üzenetenként legfeljebb {max} kép lehet; a többit figyelmen kívül hagytuk',
   aiUnknownError: 'Ismeretlen hiba',
   aiTimeoutError:
-    'Az AI-kérés túllépte az időkorlátot: nem érkezett válasz a hálózatról, ezért a futás leállt. Ellenőrizd a kapcsolatot, és próbáld újra',
-  aiOverloadedError: 'Az AI-szolgáltatás jelenleg elfoglalt — próbáld újra egy pillanat múlva',
+    'A Mind-kérés túllépte az időkorlátot: nem érkezett válasz a hálózatról, ezért a futás leállt. Ellenőrizd a kapcsolatot, és próbáld újra',
+  aiOverloadedError: 'a Mind jelenleg elfoglalt — próbáld újra egy pillanat múlva',
   aiNetworkError:
-    'Hálózati probléma: nem sikerült elérni az AI-szolgáltatást. Ellenőrizd a kapcsolatot, és próbáld újra',
+    'Hálózati probléma: nem sikerült elérni a Mindot. Ellenőrizd a kapcsolatot, és próbáld újra',
   aiSumReadAttachment: 'Melléklet elolvasva',
   aiSumImageAttachment: 'Képmelléklet: {name}',
   aiSumRead: '{name} elolvasva',
@@ -147,7 +147,7 @@ export const hu = {
   aiSumInsertImage: 'Kép beszúrása',
   aiSumInsertWebImage: 'Webes kép beszúrva',
   aiSumGenerateImage: 'Kép generálása',
-  aiSumInsertedGenImage: 'AI által generált kép beszúrva',
+  aiSumInsertedGenImage: 'Mind által generált kép beszúrva',
   aiSumUnknownTool: 'Ismeretlen eszköz',
   aiSumReadDocContext: 'Dokumentumstruktúra beolvasva',
   aiSumReadBlocks: 'Blokkok beolvasva',
@@ -202,12 +202,12 @@ export const hu = {
   aiCmdToc: 'Tartalomjegyzék beszúrva ({count} bejegyzés)',
   aiCmdSkipped: ' ({count} védett blokk kihagyva)',
   aiViewOnlyNotice:
-    'Csak olvasható dokumentum: az AI elolvashatja és válaszolhat a kérdésekre, de nem szerkesztheti.',
+    'Csak olvasható dokumentum: a Mind elolvashatja és válaszolhat a kérdésekre, de nem szerkesztheti.',
   ...clarifyHu,
   aiSumClarify: 'Pontosító kérdések megválaszolva',
   aiSumClarifySkipped: 'Pontosítás kihagyva',
   aiStarterMindMap: 'Készíts gondolattérképet a dokumentumról',
-  aiMindMapBtn: 'AI gondolattérkép',
+  aiMindMapBtn: 'Mind gondolattérkép',
   aiMindMapPrompt:
     'Készíts gondolattérképet a dokumentumról, amely a fő témákat és a kulcsfontosságú fogalmakat a szakaszok struktúrája szerint rendszerezi',
   aiSumMindMap: 'Gondolattérkép készítése',

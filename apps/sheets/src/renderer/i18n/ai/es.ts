@@ -3,24 +3,24 @@ import type { zh } from './zh'
 
 export const es = {
   aiComposerPlaceholderBuild: 'Describe la tabla, los datos o el gráfico a crear…',
-  aiEmptyBuildTitle: 'Deja que la IA construya este libro por ti',
+  aiEmptyBuildTitle: 'Deja que Mind construya este libro por ti',
   aiEmptyBuildBody:
-    'Describe la tabla, los datos o el gráfico que necesitas: la IA los crea directamente.',
+    'Describe la tabla, los datos o el gráfico que necesitas: Mind los crea directamente.',
   aiUndelivered: 'No enviado',
   aiRetry: 'Reintentar',
-  aiOpenAssistant: 'Abrir el asistente de IA',
-  aiAskBtn: 'Pedir a la IA',
-  aiCheckBtn: 'Revisión IA',
+  aiOpenAssistant: 'Abrir Mind',
+  aiAskBtn: 'Pedir a Mind',
+  aiCheckBtn: 'Revisión Mind',
   aiCheckPrompt:
     'Revisa esta hoja en busca de problemas: 1) errores de fórmula (#REF!, #DIV/0!, etc.), rangos que no cubren todos los datos, columnas omitidas en filas de totales; 2) números y texto mezclados en una misma columna, formatos de fecha inconsistentes, valores atípicos evidentes y filas duplicadas; 3) totales que no cuadran con el detalle, columnas de porcentajes que no suman 100%. Enumera los problemas encontrados y sugiere correcciones',
-  aiAnalyzeBtn: 'Análisis IA',
+  aiAnalyzeBtn: 'Análisis Mind',
   aiAnalyzePrompt:
     'Analiza los datos de esta hoja y resume los hallazgos clave, tendencias y anomalías',
-  aiSetUp: 'Configurar IA',
+  aiSetUp: 'Configurar Mind',
   aiNewChat: 'Nueva conversación',
-  aiCollapsePanel: 'Contraer el panel de IA',
+  aiCollapsePanel: 'Contraer el panel de Mind',
   aiHistorySep: '—— Conversación anterior ——',
-  aiEmptyTitle: 'Pregunta a la IA sobre este libro',
+  aiEmptyTitle: 'Pregunta a Mind sobre este libro',
   aiEmptyBodyLine1: 'Describe un cambio o pregunta sobre los datos.',
   aiThinkingAria: 'Pensando',
   aiThinking: 'Pensando…',
@@ -33,7 +33,7 @@ export const es = {
   aiFootprintOverwritten: 'Celdas con datos sobrescritas: {count}',
   aiFootprintOverwrittenMin: 'Celdas con datos sobrescritas: al menos {count}',
   aiFootprintNoOverwrite: 'No se sobrescribieron datos existentes',
-  aiUndoTitle: 'Deshacer este cambio de la IA (igual que {undoKeys})',
+  aiUndoTitle: 'Deshacer este cambio de Mind (igual que {undoKeys})',
   aiUndo: 'Deshacer',
   aiPreviewAria: 'Vista previa de cambios',
   aiProposedChanges: 'Cambios propuestos',
@@ -44,13 +44,13 @@ export const es = {
   aiCellEmpty: 'vacío',
   aiRemoveAttachment: 'Quitar datos adjuntos',
   aiAttachTitle: 'Adjuntar archivos locales (o arrástralos al panel)',
-  aiComposerPlaceholder: 'Pide a la IA que analice o modifique este libro…',
+  aiComposerPlaceholder: 'Pide a Mind que analice o modifique este libro…',
   aiHintIdle: 'Entrar para enviar',
   aiHintBusy: 'Esc para detener',
   aiHintIdleTitle: 'Entrar para enviar · Mayús+Entrar para nueva línea',
   aiSend: 'Enviar',
   aiStop: 'Detener',
-  aiInstructionAria: 'Instrucción de IA',
+  aiInstructionAria: 'Instrucción de Mind',
   aiFileTooltip:
     'SHA-256 {sha}\nAl guardar solo se reescriben las entradas editadas; todo lo demás se conserva.',
   aiFileMeta: '{sheets} hojas · {entries} entradas',
@@ -59,11 +59,10 @@ export const es = {
   aiSave: 'Guardar',
   aiUnknownError: 'Error desconocido',
   aiTimeoutError:
-    'La solicitud de IA agotó el tiempo de espera: no hubo respuesta de la red y se detuvo. Comprueba tu conexión e inténtalo de nuevo',
-  aiOverloadedError:
-    'El servicio de IA está saturado en este momento; inténtalo de nuevo en unos instantes',
+    'La solicitud de Mind agotó el tiempo de espera: no hubo respuesta de la red y se detuvo. Comprueba tu conexión e inténtalo de nuevo',
+  aiOverloadedError: 'Mind está saturado en este momento; inténtalo de nuevo en unos instantes',
   aiNetworkError:
-    'Problema de red: no se pudo conectar con el servicio de IA. Comprueba tu conexión e inténtalo de nuevo',
+    'Problema de red: no se pudo conectar con Mind. Comprueba tu conexión e inténtalo de nuevo',
   aiToolWorkbookContext: 'Leer información del libro',
   aiToolReadRange: 'Leer rango',
   aiToolReadRangeOf: 'Leer rango {range}',
@@ -112,10 +111,10 @@ export const es = {
   aiScopeColumn: 'Columna «{name}» seleccionada',
   aiScopeColumns: 'Seleccionado: {names} ({count} columnas)',
   aiScopeRangeTip:
-    'La IA interpreta «esta columna / estas filas / la parte seleccionada» como este rango, y al enviar queda fijo durante toda la ejecución',
+    'Mind interpreta «esta columna / estas filas / la parte seleccionada» como este rango, y al enviar queda fijo durante toda la ejecución',
   aiScopeClearTitle: 'Quitar el ámbito del rango y usar toda la hoja',
   aiViewOnlyNotice:
-    'Documento de solo lectura: la IA puede leerlo y responder preguntas, pero no puede editarlo.',
+    'Documento de solo lectura: Mind puede leerlo y responder preguntas, pero no puede editarlo.',
 
   // U-02 catalogue S9: cells summary under an edited result
   aiResultCellsMeta:

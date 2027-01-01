@@ -44,6 +44,49 @@ describe('answerPlainText (what Copy puts on the clipboard)', () => {
   })
 })
 
+describe('answerPlainText beside places, code and doubled names', () => {
+  const budget = [{ ...CITES[0]!, title: 'Budget' }]
+
+  it('leaves out the markers that cite a place, with their space', () => {
+    expect(answerPlainText('Grew [S1@p12]. Said [S3@09:15:12, S3@09:16:00].', CITES)).toBe(
+      'Grew. Said.',
+    )
+  })
+
+  it('writes a name once where the answer shows it once', () => {
+    expect(answerPlainText('The Budget [S1] holds.', budget)).toBe('The [Budget] holds.')
+  })
+
+  it('copies a code block with Windows line ends as it is written', () => {
+    const text = 'Run:\r\n```\r\nBudget [S1] [S1@p2]\r\n```\r\nDone.'
+    expect(answerPlainText(text, budget)).toBe(text)
+  })
+
+  it('copies the source name of an answer that is only a place', () => {
+    const at = [{ ...budget[0]!, sourceId: 'S1@p12' }]
+    expect(answerPlainText('[S1@p12]', at)).toBe('[Budget]')
+    expect(answerPlainText(' [S1@p12] ', at)).toBe('[Budget]')
+    // a list mark is a mark of format too
+    expect(answerPlainText('1. [S1@p12]', at)).toBe('[Budget]')
+    expect(answerPlainText('+ [S1@p12]', at)).toBe('[Budget]')
+    // nothing to name: nothing to copy
+    expect(answerPlainText('[S9@p1]', at)).toBe('')
+  })
+
+  it('copies the source names when only marks of format are left around places', () => {
+    const at = [{ ...budget[0]!, sourceId: 'S1@p12' }]
+    expect(answerPlainText('**[S1@p12]**', at)).toBe('[Budget]')
+    expect(answerPlainText('- _[S1@p12]_', at)).toBe('[Budget]')
+    // any word left is the answer, and a name it wrote is not added twice
+    expect(answerPlainText('The **Budget** [S1@p12] holds.', at)).toBe('The **Budget** holds.')
+  })
+
+  it('copies code and links as they are written', () => {
+    const text = 'Type `Budget [S1]` or `[S1@p2]`:\n```\nBudget [S1]\n```'
+    expect(answerPlainText(text, budget)).toBe(text)
+  })
+})
+
 describe('AskUniActions', () => {
   let host: HTMLDivElement
   let root: Root

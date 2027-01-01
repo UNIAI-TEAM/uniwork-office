@@ -4289,7 +4289,7 @@ export function App() {
                                 onClick={toggleAi}
                               >
                                 <UniAiMark variant="glyph" size={14} className="ai-mark" />
-                                <span>AI</span>
+                                <span>Mind</span>
                               </button>
                               {/* Same one-click presets as the Home tab; hidden instead of
                         disabled while the deck has no real content */}
