@@ -2314,34 +2314,58 @@ export function pmDocToSavePlan(
 
   // A comment on text now in several paragraphs (a split inside it, part of it moved or pasted)
   // is anchored once, where it was: each paragraph would write the whole range and reference.
-  const commentHolder = new Map<string, { node: PmNode; home: boolean; shared: boolean }>()
-  for (const node of doc.content ?? []) {
-    if (node.type === 'docTable' || node.type === 'docProtected') continue
+  // A new one over neighbouring paragraphs is one range: it opens in the first, closes in the last.
+  const commentHolder = new Map<
+    string,
+    { node: PmNode; home: boolean; shared: boolean; last: number; end: PmNode | null }
+  >()
+  const hasText = (node: PmNode) => !!node.content?.some((child) => child.type === 'text')
+  ;(doc.content ?? []).forEach((node, at) => {
+    if (node.type === 'docTable' || node.type === 'docProtected') return
     const ids = new Set<string>()
     for (const child of node.content ?? [])
       for (const mark of child.marks ?? [])
         if (mark.type === 'comment')
           for (const id of String(mark.attrs?.ids ?? '').split(' ')) if (id) ids.add(id)
-    if (ids.size === 0) continue
+    if (ids.size === 0) return
     const idx = validDocxIndex(node.attrs, expectedEpoch)
     const runs = idx !== null ? originalByIndex.get(idx)?.runs : undefined
     for (const id of ids) {
       const home = !!runs?.some((run) => run.commentIds?.includes(id))
       const holder = commentHolder.get(id)
-      if (!holder) commentHolder.set(id, { node, home, shared: false })
-      else if (home && !holder.home) commentHolder.set(id, { node, home, shared: true })
-      else holder.shared = true
+      if (!holder) commentHolder.set(id, { node, home, shared: false, last: at, end: node })
+      else {
+        if (home && !holder.home) Object.assign(holder, { node, home, end: null })
+        // unmarked text in between makes the later text a copy, not the rest of the range
+        else if (holder.home || (doc.content ?? []).slice(holder.last + 1, at).some(hasText))
+          holder.end = null
+        else if (holder.end) holder.end = node
+        holder.shared = true
+        holder.last = at
+      }
     }
-  }
+  })
+  /** takes the ids this paragraph does not write whole; returns the ends it does write */
   const dropCommentsHeldElsewhere = (node: PmNode, runs: Run[]) => {
+    const opens: string[] = []
+    const closes: string[] = []
     for (const run of runs) {
       const kept = run.commentIds?.filter((id) => {
         const holder = commentHolder.get(id)
-        return !holder?.shared || holder.node === node
+        if (!holder?.shared) return true
+        const first = holder.node === node
+        if (holder.home || !holder.end) return first
+        if (first) opens.push(id)
+        else if (holder.end === node) closes.push(id)
+        return first || holder.end === node
       })
       if (kept === undefined || kept.length === run.commentIds!.length) continue
       if (kept.length > 0) run.commentIds = kept
       else delete run.commentIds
+    }
+    return {
+      ...(opens.length ? { commentOpens: [...new Set(opens)] } : {}),
+      ...(closes.length ? { commentCloses: [...new Set(closes)] } : {}),
     }
   }
 
@@ -2857,7 +2881,7 @@ export function pmDocToSavePlan(
       // (anchor already consumed) gets no rawPPr, so revision records and
       // section props are never duplicated.
       const replacesOriginal = original !== undefined && !usedIndexes.has(idx!)
-      dropCommentsHeldElsewhere(node, generated.runs)
+      Object.assign(generated, dropCommentsHeldElsewhere(node, generated.runs))
       if (replacesOriginal) {
         usedIndexes.add(idx!)
         mapAnchor(idx!)
@@ -3214,14 +3238,33 @@ function cellParagraphPropertiesPatch(
   const current = cell.richParas
   const before = original.richParas
   if (!before || !current?.some((p) => p.pPrResolution) || current.length !== before.length) return
-  const sourceIndices = new Map<string, number>()
-  before.forEach((paragraph, index) => {
-    if (paragraph.pPrChange) sourceIndices.set(paragraph.pPrChange, index)
-  })
-  const sources = current.map((paragraph) => {
-    const identity = paragraph.pPrChange ?? paragraph.pPrResolution?.source
-    return identity === undefined ? undefined : sourceIndices.get(identity)
-  })
+  // a record carries no identity of its own when w:id is absent, so two paragraphs can hold the
+  // same one: each takes the original with its text, else the one in its place, else any left
+  const identityOf = (paragraph: TableParagraph) =>
+    paragraph.pPrChange ?? paragraph.pPrResolution?.source
+  const textOf = (paragraph: TableParagraph) => paragraph.runs.map((run) => run.text).join('')
+  const sources: (number | undefined)[] = current.map(() => undefined)
+  const taken = new Set<number>()
+  const claim = (fits: (candidate: number, index: number) => boolean) =>
+    current.forEach((paragraph, index) => {
+      const identity = identityOf(paragraph)
+      if (identity === undefined || sources[index] !== undefined) return
+      const candidates = before.flatMap((original, candidate) =>
+        original.pPrChange === identity && !taken.has(candidate) && fits(candidate, index)
+          ? [candidate]
+          : [],
+      )
+      const source = candidates.includes(index) ? index : candidates[0]
+      if (source === undefined) return
+      sources[index] = source
+      taken.add(source)
+    })
+  const sameText = (candidate: number, index: number) =>
+    textOf(before[candidate]!) === textOf(current[index]!)
+  // one that has not moved goes first, so an edit that makes two texts alike cannot take its original
+  claim((candidate, index) => candidate === index && sameText(candidate, index))
+  claim(sameText)
+  claim(() => true)
   const represented = new Set(sources)
   const patches = current.map((paragraph, index): CellParagraphPropertiesPatch => {
     const source = sources[index]

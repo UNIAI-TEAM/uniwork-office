@@ -2404,6 +2404,10 @@ export interface GeneratedBlock {
   commentStarts?: string[]
   /** cross-paragraph comment range ends (+reference) to re-emit at paragraph end */
   commentEnds?: string[]
+  /** ids in `runs` whose range goes on into a later paragraph: only its start is written */
+  commentOpens?: string[]
+  /** ids in `runs` whose range began in an earlier paragraph: only its end and reference are */
+  commentCloses?: string[]
   runs: Run[]
   /**
    * When this block was originally wrapped in a w:sdt, re-wrap the generated

@@ -84,6 +84,36 @@ describe('table property revisions in the editor', () => {
     editor.destroy()
   })
 
+  const cellTable = (paragraphs: string) =>
+    '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>' +
+    `<w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>${paragraphs}</w:tc></w:tr></w:tbl>`
+
+  it('gives each of two alike records its own paragraph', async () => {
+    const paragraph = (after: number) =>
+      `<w:p><w:pPr><w:spacing w:after="${after}"/><w:pPrChange w:author="A">` +
+      '<w:pPr><w:spacing w:after="240"/></w:pPr></w:pPrChange></w:pPr><w:r><w:t>same</w:t></w:r></w:p>'
+    const { editor, parsed } = await open(cellTable(paragraph(0) + paragraph(120)))
+    acceptAllRevisions(editor)
+    const { documentXml } = await saveAndReload(editor, parsed)
+    expect(documentXml).not.toContain('w:pPrChange')
+    expect([...documentXml.matchAll(/w:after="(\d+)"/g)].map((m) => m[1])).toEqual(['0', '120'])
+    editor.destroy()
+  })
+
+  it('rejects a change from a heading style inside a cell', async () => {
+    const { editor, parsed } = await open(
+      cellTable(
+        '<w:p><w:pPr><w:pPrChange w:id="1" w:author="A"><w:pPr><w:pStyle w:val="Heading1"/>' +
+          '</w:pPr></w:pPrChange></w:pPr><w:r><w:t>title</w:t></w:r></w:p>',
+      ),
+    )
+    rejectAllRevisions(editor)
+    const { documentXml } = await saveAndReload(editor, parsed)
+    expect(documentXml).toContain('<w:pStyle w:val="Heading1"/>')
+    expect(documentXml).not.toContain('w:pPrChange')
+    editor.destroy()
+  })
+
   it('enumerates every record as a Formatting revision with author and date', async () => {
     const { editor } = await open(PROP_REVISION_TABLE_XML)
     const revs = collectRevisions(editor.state.doc)

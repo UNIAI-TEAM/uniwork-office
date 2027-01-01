@@ -4,6 +4,7 @@ import JSZip from 'jszip'
 import { parseDocx, saveDocx } from '@genoffice/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
+import { addCommentToRange } from '../src/renderer/editor/comments'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import {
   applyRevisions,
@@ -465,5 +466,35 @@ describe.each([
         expect(out.texts).toEqual([text])
       },
     )
+  })
+})
+
+describe('a new comment over several paragraphs', () => {
+  const PARAGRAPHS = P(R('first')) + P(R('middle')) + P('') + P(R('second'))
+
+  it('is one range from its first marked run to its last', async () => {
+    const out = await saved(
+      PARAGRAPHS,
+      (editor) =>
+        void addCommentToRange(editor, posOf(editor, 'first', 2), posOf(editor, 'second', 3), '7'),
+      COMMENTS,
+    )
+    expect(out.comment).toEqual([1, 1, 1])
+    const at = (needle: string) => out.body.indexOf(needle)
+    expect(at('>fi<')).toBeLessThan(at('commentRangeStart'))
+    expect(at('commentRangeStart')).toBeLessThan(at('>rst<'))
+    expect(at('>sec<')).toBeLessThan(at('commentRangeEnd'))
+    expect(at('commentReference')).toBeLessThan(at('>ond<'))
+    const again = await open(out.body.replace(/<w:sectPr[\s\S]*$/, ''), COMMENTS)
+    const ends: unknown[] = []
+    again.editor.state.doc.forEach((node) =>
+      ends.push([node.attrs.commentStarts, node.attrs.commentEnds]),
+    )
+    expect(ends).toEqual([
+      [['7'], null],
+      [null, null],
+      [null, null],
+      [null, ['7']],
+    ])
   })
 })

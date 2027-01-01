@@ -812,7 +812,12 @@ export function applyRevisions(
             for (const field of PARAGRAPH_STRUCTURE_FIELDS) restore[field] = old[field] ?? null
           }
           const oldTypeName = typeof old.type === 'string' ? old.type : $pos.parent.type.name
-          const oldType = state.schema.nodes[oldTypeName] ?? $pos.parent.type
+          // a cell holds no heading node: its heading is a paragraph with the heading's style
+          const cellHeading =
+            oldTypeName === 'docHeading' && $pos.node($pos.depth - 1).type.name !== 'doc'
+          const oldType = cellHeading
+            ? state.schema.nodes.docParagraph!
+            : (state.schema.nodes[oldTypeName] ?? $pos.parent.type)
           tr.setNodeMarkup(nodePos, oldType, {
             ...$pos.parent.attrs,
             pPrChange: null,
