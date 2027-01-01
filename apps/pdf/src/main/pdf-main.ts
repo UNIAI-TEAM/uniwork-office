@@ -132,6 +132,7 @@ import {
   mergePagesBytes,
   mergePdfBytes,
   readStaticFormFills,
+  applyAndVerifySaveRequest,
   replacePagesBytes,
   setPageSizeBytes,
   splitPagesBytes,
@@ -1370,11 +1371,22 @@ function registerPdfIpc(): void {
     if (req.pages !== undefined && pages === undefined) {
       throw new Error('pdf: malformed page selection')
     }
-    return imposePrintPdf(
-      new Uint8Array(await readFile(req.path)),
-      pages,
-      sanitizePrintLayout(req.layout),
-    )
+    let bytes: Uint8Array = new Uint8Array(await readFile(req.path))
+    // a print saves the pending edits first, so its preview applies them to a copy
+    if (req.preview === true && req.pending) {
+      let pending = req.pending as SavePdfRequest
+      // a password not saved yet would only lock this view out of its own preview
+      if (pending.protectionDirty && pending.encryption) {
+        const { encryption, ...rest } = pending
+        pending = {
+          ...rest,
+          decryption: rest.decryption ?? { userPassword: encryption.userPassword },
+        }
+      }
+      bytes = (await applyAndVerifySaveRequest(bytes, pending)).bytes
+      if (req.asSaved === true) return bytes
+    }
+    return imposePrintPdf(bytes, pages, sanitizePrintLayout(req.layout))
   }
 
   // Page Setup's papers: the queue's own on the Mac (its PPD, as macOS shows
@@ -1406,17 +1418,19 @@ function registerPdfIpc(): void {
 
   const printDirByWc = new Map<number, Promise<string>>()
   let previewSeq = 0
-  const previewByWc = new Map<number, { seq: number; path: string }>()
+  const latestPreviewByWc = new Map<number, number>()
+  const previewByWc = new Map<number, string>()
   ipcMain.handle(PDF_CHANNELS.imposePrint, async (e, request: unknown) => {
     const preview = (request as { preview?: unknown } | null)?.preview === true
+    const id = e.sender.id
     // taken in the order asked: an older preview may finish after a newer one
     const seq = ++previewSeq
+    if (preview) latestPreviewByWc.set(id, seq)
     try {
       const bytes = await imposedFor(e.sender, request)
       // one file for the job and one per preview, so that a preview still being laid
       // out never replaces what prints; all removed with the view, in a directory of
       // its own: a guessable name in the shared temp could be planted
-      const id = e.sender.id
       let dir = printDirByWc.get(id)
       if (!dir) {
         const made = mkdtemp(join(app.getPath('temp'), 'genoffice-print-'))
@@ -1425,19 +1439,27 @@ function registerPdfIpc(): void {
         made.catch(() => printDirByWc.delete(id))
         e.sender.once('destroyed', () => {
           printDirByWc.delete(id)
+          latestPreviewByWc.delete(id)
           previewByWc.delete(id)
           void made.then((d) => rm(d, { recursive: true, force: true })).catch(() => undefined)
         })
       }
       const target = join(await dir, preview ? `preview-${seq}.pdf` : 'print.pdf')
       await writeFile(target, bytes)
-      const last = previewByWc.get(id)
-      if (preview && (!last || last.seq < seq)) {
-        previewByWc.set(id, { seq, path: target })
-        if (last) void rm(last.path, { force: true }).catch(() => undefined)
+      if (preview && latestPreviewByWc.get(id) !== seq) {
+        await rm(target, { force: true }).catch(() => undefined)
+        return { ok: false, error: 'pdf: a newer preview was asked for' }
       }
       let granted = allowedByWc.get(id)
       if (!granted) allowedByWc.set(id, (granted = new Set()))
+      if (preview) {
+        const last = previewByWc.get(id)
+        previewByWc.set(id, target)
+        if (last) {
+          granted.delete(last)
+          void rm(last, { force: true }).catch(() => undefined)
+        }
+      }
       granted.add(target)
       return { ok: true, path: target }
     } catch (err) {

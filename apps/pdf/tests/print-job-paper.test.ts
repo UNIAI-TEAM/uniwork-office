@@ -3,7 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import type { PaperSize } from '../src/shared/ipc'
+import type { PaperSize, SavePdfRequest } from '../src/shared/ipc'
 import type { PrintJobApi, usePrintJob as UsePrintJob } from '../src/renderer/usePrintJob'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -39,7 +39,11 @@ afterEach(() => {
 })
 
 /** Mounts the hook; `api()` reads its latest state */
-function mount(pdfApi: Record<string, unknown>, diskPassword: string | null = null) {
+function mount(
+  pdfApi: Record<string, unknown>,
+  diskPassword: string | null = null,
+  pendingEdits?: () => SavePdfRequest | null,
+) {
   ;(window as unknown as { pdfApi: unknown }).pdfApi = {
     listPrinters: async () => [],
     printerOptions: async () => [],
@@ -56,6 +60,7 @@ function mount(pdfApi: Record<string, unknown>, diskPassword: string | null = nu
       flushThen: async (job) => {
         await job()
       },
+      pendingEdits,
       opFailed: vi.fn(),
       diskPasswordRef: { current: diskPassword },
     })
@@ -204,6 +209,24 @@ describe('print dialog paper', () => {
     act(() => api().setPrintLayout((l) => ({ ...l, mode: 'booklet' })))
     await act(async () => await new Promise((r) => setTimeout(r, 400)))
     expect((imposePrint.mock.calls.at(-1) as unknown[])[0]).toMatchObject({ preview: true })
+  })
+
+  it('previews a plain print with pending edits from a copy that holds them', async () => {
+    const pending = { path: '/doc.pdf', rotations: [{ pageIndex: 0, delta: 90 }] }
+    const imposePrint = vi.fn(async () => ({ ok: true, path: '/tmp/preview-1.pdf' }))
+    const api = mount(
+      { paperSizes: async () => ({ sizes: [A4] }), printerDuplex: async () => true, imposePrint },
+      null,
+      () => pending as unknown as SavePdfRequest,
+    )
+    act(() => api().openPrintDlg())
+    await act(async () => await new Promise((r) => setTimeout(r, 400)))
+    expect((imposePrint.mock.calls.at(-1) as unknown[])[0]).toMatchObject({
+      preview: true,
+      asSaved: true,
+      pending,
+    })
+    expect(api().printPreview).toMatchObject({ path: '/tmp/preview-1.pdf', pages: [1, 2, 3] })
   })
 
   it('ignores the papers and duplex of a printer switched away from before they arrive', async () => {

@@ -5,7 +5,13 @@ import { filterPageParity, maySpoolOriginal, printPdf, type PageParity } from '.
 import { readFileBytes } from './file-bytes'
 import { parsePageRanges } from './view-config'
 import { platform } from './capabilities'
-import type { PaperSize, PrintDuplex, PrinterInfo, PrinterOption } from '../shared/ipc'
+import type {
+  PaperSize,
+  PrintDuplex,
+  PrinterInfo,
+  PrinterOption,
+  SavePdfRequest,
+} from '../shared/ipc'
 import {
   DEFAULT_PRINT_LAYOUT,
   backPassPrints,
@@ -39,6 +45,8 @@ export interface PrintJobInput {
   currentPage: number
   /** Saves pending edits first; undefined = the save failed and the job is off */
   flushThen: (job: () => Promise<void>) => Promise<void | undefined>
+  /** What that save would write, null = nothing pending; the preview shows it unsaved */
+  pendingEdits?: () => SavePdfRequest | null
   opFailed: (error: string) => void
   /** The on-disk file's password; CUPS cannot open encrypted files, so those raster */
   diskPasswordRef: { current: string | null }
@@ -357,7 +365,8 @@ export function usePrintJob(input: PrintJobInput) {
 
   // The dialog's preview: the file's own pages for a plain print, otherwise the
   // laid-out sheets the main process writes for this view (the same file the
-  // raster print route reads). Rebuilt a moment after the last change.
+  // raster print route reads); with edits pending, a copy that holds them.
+  // Rebuilt a moment after the last change.
   const [printPreview, setPrintPreview] = useState<PrintPreviewSource | null>(null)
   const previewLayout = sheetLayoutFor(printLayout)
   const previewKey = printDlg
@@ -372,7 +381,9 @@ export function usePrintJob(input: PrintJobInput) {
         setPrintPreview(null)
         return
       }
-      if (isPlainLayout(previewLayout)) {
+      const plain = isPlainLayout(previewLayout)
+      const pending = input.pendingEdits?.() ?? null
+      if (plain && !pending) {
         setPrintPreview({ path: filePath, pages, version: Date.now() })
         return
       }
@@ -382,10 +393,14 @@ export function usePrintJob(input: PrintJobInput) {
           ...(wholeDocument ? {} : { pages }),
           layout: previewLayout,
           preview: true,
+          ...(pending ? { pending, asSaved: plain } : {}),
         })
         .then((r) => {
           if (stale) return
-          setPrintPreview(r.ok ? { path: r.path, version: Date.now() } : null)
+          // a plain print's copy holds every page: show the picked ones
+          setPrintPreview(
+            r.ok ? { path: r.path, ...(plain ? { pages } : {}), version: Date.now() } : null,
+          )
         })
         .catch(() => {
           if (!stale) setPrintPreview(null)
