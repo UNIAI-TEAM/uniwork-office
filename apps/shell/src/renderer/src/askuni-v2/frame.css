@@ -407,6 +407,25 @@
   padding-inline: 4px;
 }
 
+/* The conversation and the box under it share their edges. A scroll bar takes room from the thread
+ * alone, and how much differs by system, so the thread has a bar of its own width, keeps that room
+ * on both sides, and pads by what is left of the box's 20px. */
+.askuni2-panel .askuni-v2-thread {
+  scrollbar-gutter: stable both-edges;
+  padding-inline: 10px;
+}
+
+.askuni2-panel .askuni-v2-thread::-webkit-scrollbar {
+  inline-size: 10px;
+}
+
+.askuni2-panel .askuni-v2-thread::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--border-strong);
+  background-clip: content-box;
+}
+
 /* composer: the box is @genoffice/ui's (mind-box.css, ask-uni.css); Home sets its width and padding */
 .askuni2-composer {
   padding: 0 20px 16px;

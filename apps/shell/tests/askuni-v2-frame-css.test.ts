@@ -50,6 +50,21 @@ describe('Ask UNI v2 popovers use the scaled viewport lengths as lengths', () =>
   })
 })
 
+describe('the conversation and the box under it', () => {
+  it('share their edges: the thread keeps the same room on both sides as the box, bar or no bar', () => {
+    const px = (body: string, name: RegExp) => Number(name.exec(body)![1])
+    const thread = rule(frame, '.askuni2-panel .askuni-v2-thread')
+    expect(thread).toContain('scrollbar-gutter: stable both-edges;')
+    const gutter = px(
+      rule(frame, '.askuni2-panel .askuni-v2-thread::-webkit-scrollbar'),
+      /inline-size: (\d+)px/,
+    )
+    const padding = px(thread, /padding-inline: (\d+)px/)
+    const box = px(rule(frame, '.askuni2-composer'), /padding: 0 (\d+)px/)
+    expect(gutter + padding).toBe(box)
+  })
+})
+
 describe("the opening screen's buttons under the field", () => {
   it('are all pills, the mode button too', () => {
     const pills = /([^{}]*)\{\s*border: 1px solid var\(--border\);\s*border-radius: 999px;\s*\}/g
