@@ -1463,13 +1463,13 @@ export function Home({ active = true }: { active?: boolean } = {}) {
     setSelectedProjectId(null)
   }
 
-  // UNI-3045: a workspace joined since the list was read (Recent already names it). The pane stays,
-  // and a failed read leaves the list as it was
+  // UNI-3045: a workspace joined since the list was read (Recent already names it). The list goes the way
+  // of a refresh, so a chosen workspace left meanwhile gives way; a failed read leaves all as it was
   const readWorkspacesAgain = async () => {
     const account = uniworkAccountRef.current
     const result = await window.aiOffice.uniworkListWorkspaces?.().catch(() => null)
     if (result?.ok && account === uniworkAccountRef.current) {
-      setUwWsState((prev) => ({ ...prev, workspaces: result.value }))
+      setUwWsState((prev) => afterWorkspaceList(prev, result, readActiveWorkspaceId()))
     }
   }
 

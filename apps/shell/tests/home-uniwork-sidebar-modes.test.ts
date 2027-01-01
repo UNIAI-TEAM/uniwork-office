@@ -262,6 +262,37 @@ describe('Home UniWork sidebar in Ask UNI / Workbench mode (UNI-1932)', () => {
     )
   })
 
+  it('moves off a chosen workspace the list read again no longer holds, as a refresh does (UNI-3045)', async () => {
+    // left elsewhere: the read that a pressed folder asks for holds neither it nor the folder's
+    const design = { id: 'ws-2', name: 'Design' }
+    let lists = 0
+    api.uniworkListWorkspaces = vi.fn(async () => ok(++lists === 1 ? workspaces : [design]))
+    api.uniworkListDocuments = vi.fn(async () =>
+      ok({
+        documents: [
+          {
+            id: 'f-stock',
+            workspaceId: 'ws-3',
+            workspaceName: 'Warehouse',
+            title: 'Stock',
+            format: null,
+            updatedAt: '2026-10-01T10:00:00Z',
+            kind: 'folder' as const,
+            parentId: null,
+            lastActivity: { kind: 'opened', at: '2026-10-01T10:00:00Z' },
+          },
+        ],
+        nextCursor: null,
+      }),
+    )
+    await mountHome()
+    await flush(8)
+    await click(host.querySelector('[data-continue-id="f-stock"]'))
+    await flush(8)
+    expect(lists).toBe(2)
+    expect(api.uniworkFolderTree).toHaveBeenLastCalledWith('ws-2')
+  })
+
   it('baseline: UniWork tab shows the nav with the Workspace documents item current', async () => {
     await mountHome()
     expect(uwNav()).not.toBeNull()
