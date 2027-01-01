@@ -103,8 +103,8 @@ import {
   isHiddenExport,
   isHiddenExportPath,
   setHiddenExport,
-  paintThemeSurfaceWhileLoading,
 } from '@genoffice/electron-utils'
+import { paintThemeSurfaceWhileLoading } from '@genoffice/electron-utils/view-background'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'

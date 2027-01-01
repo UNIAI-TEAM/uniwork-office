@@ -90,8 +90,8 @@ import {
   observeStandaloneUserFiles,
   isHiddenExport,
   setHiddenExport,
-  paintThemeSurfaceWhileLoading,
 } from '@genoffice/electron-utils'
+import { paintThemeSurfaceWhileLoading } from '@genoffice/electron-utils/view-background'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
 import {

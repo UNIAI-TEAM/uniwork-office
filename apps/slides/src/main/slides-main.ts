@@ -78,8 +78,8 @@ import {
   recoveryEpochKey,
   viewHasFile,
   observeStandaloneUserFiles,
-  paintThemeSurfaceWhileLoading,
 } from '@genoffice/electron-utils'
+import { paintThemeSurfaceWhileLoading } from '@genoffice/electron-utils/view-background'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
 import {
   noteDeckContent,
