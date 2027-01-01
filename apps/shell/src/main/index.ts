@@ -411,7 +411,8 @@ import { TABS_CHANNELS } from '../shared/tabs-api'
 import { showErrorDialog } from './error-dialog'
 import { flushPdfForExport } from './pdf-flush'
 import { startRendererWatchdog } from './renderer-watchdog'
-import { handleRendererGone, reopenPathFor } from './renderer-gone'
+import { handleRendererGone, isUnexpectedGone, reopenPathFor } from './renderer-gone'
+import { createTaskLimitProbe, TASK_LIMIT_SAMPLE_MS } from './task-limit'
 import {
   capStatPaths,
   enrichWithUniwork,
@@ -868,6 +869,8 @@ const tMain = createI18n({
     rendererGoneTitle: '文档意外停止',
     rendererGoneBody:
       '“{title}” 意外关闭（{reason}）。很大的文档可能需要比这台电脑剩余更多的内存。', // public-hygiene: allow
+    rendererGoneTaskLimit:
+      '“{title}” 意外关闭（{reason}）。系统拒绝为 UniWork Office 启动新线程，因为已达到任务数上限 {limit}。这个上限由系统或启动 UniWork Office 的程序设置（cgroup pids.max / systemd TasksMax），并不是内存不足。在调高上限或关闭其他文档之前，重新打开还会失败。诊断信息已记录。', // public-hygiene: allow
     rendererGoneRetry: '可以重新打开再试，或关闭它。',
     rendererGoneRecorded: '诊断信息已记录。',
     rendererGoneReopen: '重新打开',
@@ -994,6 +997,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'A document stopped unexpectedly',
     rendererGoneBody:
       '“{title}” closed unexpectedly ({reason}). A very large document can need more memory than this computer has free.',
+    rendererGoneTaskLimit:
+      '“{title}” closed unexpectedly ({reason}). The system refused to start new threads for UniWork Office because a task limit of {limit} was reached. This limit is set on the system or by the program that launched UniWork Office (cgroup pids.max / systemd TasksMax); the computer is not short of memory. Reopening will fail again until the limit is raised or other documents are closed. Diagnostics have been recorded.',
     rendererGoneRetry: 'Reopen it to try again, or close it.',
     rendererGoneRecorded: 'Diagnostics have been recorded.',
     rendererGoneReopen: 'Reopen',
@@ -1129,6 +1134,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Egy dokumentum váratlanul leállt',
     rendererGoneBody:
       '„{title}” váratlanul bezárult ({reason}). Egy nagyon nagy dokumentumnak több memória kellhet, mint amennyi ezen a gépen szabad.',
+    rendererGoneTaskLimit:
+      '„{title}” váratlanul bezárult ({reason}). A rendszer nem engedett új szálakat indítani a UniWork Office számára, mert elérte a {limit} feladatos korlátot. Ezt a korlátot a rendszer vagy a UniWork Office-t indító program állítja be (cgroup pids.max / systemd TasksMax); a gépen nem a memória fogyott el. Az újranyitás mindaddig sikertelen lesz, amíg a korlátot meg nem emelik, vagy más dokumentumokat be nem zárnak. A diagnosztikai adatok rögzítve.',
     rendererGoneRetry: 'Nyissa meg újra, vagy zárja be.',
     rendererGoneRecorded: 'A diagnosztikai adatok rögzítve.',
     rendererGoneReopen: 'Újranyitás',
@@ -1265,6 +1272,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Tài liệu đã dừng đột ngột',
     rendererGoneBody:
       '“{title}” đã đóng đột ngột ({reason}). Một tài liệu rất lớn có thể cần nhiều bộ nhớ hơn mức máy tính này còn trống.',
+    rendererGoneTaskLimit:
+      '“{title}” đã đóng đột ngột ({reason}). Hệ thống từ chối khởi tạo luồng mới cho UniWork Office vì đã chạm giới hạn {limit} tác vụ. Giới hạn này do hệ thống hoặc chương trình khởi chạy UniWork Office đặt ra (cgroup pids.max / systemd TasksMax); máy tính không thiếu bộ nhớ. Mở lại sẽ tiếp tục thất bại cho đến khi nâng giới hạn hoặc đóng các tài liệu khác. Thông tin chẩn đoán đã được ghi lại.',
     rendererGoneRetry: 'Hãy mở lại để thử lần nữa hoặc đóng nó.',
     rendererGoneRecorded: 'Thông tin chẩn đoán đã được ghi lại.',
     rendererGoneReopen: 'Mở lại',
@@ -1400,6 +1409,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'ドキュメントが予期せず停止しました',
     rendererGoneBody:
       '「{title}」が予期せず閉じました（{reason}）。非常に大きなドキュメントは、このコンピューターの空きメモリより多くを必要とする場合があります。',
+    rendererGoneTaskLimit:
+      '「{title}」が予期せず閉じました（{reason}）。タスク数の上限 {limit} に達したため、システムが UniWork Office の新しいスレッドの開始を拒否しました。この上限はシステムまたは UniWork Office を起動したプログラムが設定したもので（cgroup pids.max / systemd TasksMax）、メモリ不足ではありません。上限を引き上げるか他のドキュメントを閉じるまで、開き直しても再び失敗します。診断情報を記録しました。',
     rendererGoneRetry: 'もう一度開くか、閉じてください。',
     rendererGoneRecorded: '診断情報を記録しました。',
     rendererGoneReopen: 'もう一度開く',
@@ -1536,6 +1547,8 @@ const tMain = createI18n({
     rendererGoneTitle: '문서가 예기치 않게 중지됨',
     rendererGoneBody:
       '“{title}” 문서가 예기치 않게 닫혔습니다({reason}). 매우 큰 문서는 이 컴퓨터의 여유 메모리보다 많은 메모리가 필요할 수 있습니다.',
+    rendererGoneTaskLimit:
+      '“{title}” 문서가 예기치 않게 닫혔습니다({reason}). 작업 수 제한 {limit}에 도달하여 시스템이 UniWork Office의 새 스레드 시작을 거부했습니다. 이 제한은 시스템 또는 UniWork Office를 실행한 프로그램이 설정한 것이며(cgroup pids.max / systemd TasksMax), 메모리가 부족한 것이 아닙니다. 제한을 높이거나 다른 문서를 닫기 전에는 다시 열어도 또 실패합니다. 진단 정보가 기록되었습니다.',
     rendererGoneRetry: '다시 열어 시도하거나 닫으세요.',
     rendererGoneRecorded: '진단 정보가 기록되었습니다.',
     rendererGoneReopen: '다시 열기',
@@ -1670,6 +1683,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Un document s’est arrêté de façon inattendue',
     rendererGoneBody:
       '« {title} » s’est fermé de façon inattendue ({reason}). Un très gros document peut demander plus de mémoire que cet ordinateur n’en a de libre.',
+    rendererGoneTaskLimit:
+      '« {title} » s’est fermé de façon inattendue ({reason}). Le système a refusé de démarrer de nouveaux threads pour UniWork Office, car la limite de {limit} tâches a été atteinte. Cette limite est fixée par le système ou par le programme qui a lancé UniWork Office (cgroup pids.max / systemd TasksMax) ; l’ordinateur ne manque pas de mémoire. La réouverture échouera de nouveau tant que la limite n’aura pas été relevée ou que d’autres documents n’auront pas été fermés. Les diagnostics ont été enregistrés.',
     rendererGoneRetry: 'Rouvrez-le pour réessayer, ou fermez-le.',
     rendererGoneRecorded: 'Les diagnostics ont été enregistrés.',
     rendererGoneReopen: 'Rouvrir',
@@ -1809,6 +1824,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Ein Dokument wurde unerwartet beendet',
     rendererGoneBody:
       '„{title}“ wurde unerwartet geschlossen ({reason}). Ein sehr großes Dokument kann mehr Speicher brauchen, als dieser Computer frei hat.',
+    rendererGoneTaskLimit:
+      '„{title}“ wurde unerwartet geschlossen ({reason}). Das System hat UniWork Office keine neuen Threads mehr starten lassen, weil das Limit von {limit} Tasks erreicht war. Dieses Limit wird vom System oder von dem Programm gesetzt, das UniWork Office gestartet hat (cgroup pids.max / systemd TasksMax); dem Computer fehlt kein Speicher. Erneutes Öffnen schlägt wieder fehl, bis das Limit angehoben wird oder andere Dokumente geschlossen werden. Diagnosedaten wurden gespeichert.',
     rendererGoneRetry: 'Öffnen Sie es erneut oder schließen Sie es.',
     rendererGoneRecorded: 'Diagnosedaten wurden gespeichert.',
     rendererGoneReopen: 'Erneut öffnen',
@@ -1947,6 +1964,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Un documento se detuvo inesperadamente',
     rendererGoneBody:
       '«{title}» se cerró inesperadamente ({reason}). Un documento muy grande puede necesitar más memoria de la que este equipo tiene libre.',
+    rendererGoneTaskLimit:
+      '«{title}» se cerró inesperadamente ({reason}). El sistema se negó a iniciar nuevos hilos para UniWork Office porque se alcanzó el límite de {limit} tareas. Este límite lo fija el sistema o el programa que inició UniWork Office (cgroup pids.max / systemd TasksMax); al equipo no le falta memoria. Volver a abrirlo fallará de nuevo hasta que se suba el límite o se cierren otros documentos. Se registraron los diagnósticos.',
     rendererGoneRetry: 'Vuelve a abrirlo para intentarlo de nuevo o ciérralo.',
     rendererGoneRecorded: 'Se registraron los diagnósticos.',
     rendererGoneReopen: 'Volver a abrir',
@@ -2084,6 +2103,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'เอกสารหยุดทำงานโดยไม่คาดคิด',
     rendererGoneBody:
       '“{title}” ปิดลงโดยไม่คาดคิด ({reason}) เอกสารที่ใหญ่มากอาจต้องใช้หน่วยความจำมากกว่าที่คอมพิวเตอร์เครื่องนี้มีว่าง',
+    rendererGoneTaskLimit:
+      '“{title}” ปิดลงโดยไม่คาดคิด ({reason}) ระบบปฏิเสธการเริ่มเธรดใหม่ให้ UniWork Office เพราะถึงขีดจำกัดจำนวนงาน {limit} แล้ว ขีดจำกัดนี้กำหนดโดยระบบหรือโปรแกรมที่เปิด UniWork Office (cgroup pids.max / systemd TasksMax) ไม่ใช่เพราะหน่วยความจำไม่พอ การเปิดใหม่จะล้มเหลวอีกจนกว่าจะเพิ่มขีดจำกัดหรือปิดเอกสารอื่น บันทึกข้อมูลวินิจฉัยไว้แล้ว',
     rendererGoneRetry: 'เปิดใหม่เพื่อลองอีกครั้ง หรือปิดเอกสาร',
     rendererGoneRecorded: 'บันทึกข้อมูลวินิจฉัยไว้แล้ว',
     rendererGoneReopen: 'เปิดใหม่',
@@ -2216,6 +2237,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Dokumen berhenti tiba-tiba',
     rendererGoneBody:
       '“{title}” tertutup tiba-tiba ({reason}). Dokumen yang sangat besar bisa membutuhkan memori lebih banyak daripada yang masih kosong di komputer ini.',
+    rendererGoneTaskLimit:
+      '“{title}” tertutup tiba-tiba ({reason}). Sistem menolak memulai thread baru untuk UniWork Office karena batas {limit} tugas sudah tercapai. Batas ini ditetapkan oleh sistem atau oleh program yang menjalankan UniWork Office (cgroup pids.max / systemd TasksMax); komputer tidak kekurangan memori. Membuka ulang akan gagal lagi sampai batas dinaikkan atau dokumen lain ditutup. Diagnostik sudah dicatat.',
     rendererGoneRetry: 'Buka ulang untuk mencoba lagi, atau tutup.',
     rendererGoneRecorded: 'Diagnostik sudah dicatat.',
     rendererGoneReopen: 'Buka Ulang',
@@ -2352,6 +2375,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Документ неожиданно остановлен',
     rendererGoneBody:
       '«{title}» неожиданно закрылся ({reason}). Очень большому документу может требоваться больше памяти, чем свободно на этом компьютере.',
+    rendererGoneTaskLimit:
+      '«{title}» неожиданно закрылся ({reason}). Система отказалась запускать новые потоки для UniWork Office, потому что достигнут лимит в {limit} задач. Этот лимит задан системой или программой, запустившей UniWork Office (cgroup pids.max / systemd TasksMax); памяти на компьютере достаточно. Повторное открытие снова завершится ошибкой, пока лимит не будет увеличен или не будут закрыты другие документы. Диагностика записана.',
     rendererGoneRetry: 'Откройте его снова или закройте.',
     rendererGoneRecorded: 'Диагностика записана.',
     rendererGoneReopen: 'Открыть снова',
@@ -2488,6 +2513,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'توقف مستند بشكل غير متوقع',
     rendererGoneBody:
       'أُغلق «{title}» بشكل غير متوقع ({reason}). قد يحتاج المستند الكبير جدًا إلى ذاكرة أكثر مما هو متاح على هذا الكمبيوتر.',
+    rendererGoneTaskLimit:
+      'أُغلق «{title}» بشكل غير متوقع ({reason}). رفض النظام بدء خيوط جديدة لـ UniWork Office لأن حد المهام البالغ {limit} قد بُلغ. هذا الحد يضبطه النظام أو البرنامج الذي شغّل UniWork Office (cgroup pids.max / systemd TasksMax)، وليس السبب نقصًا في الذاكرة. ستفشل إعادة الفتح مجددًا إلى أن يُرفع الحد أو تُغلق مستندات أخرى. تم تسجيل معلومات التشخيص.',
     rendererGoneRetry: 'أعد فتحه للمحاولة مجددًا أو أغلقه.',
     rendererGoneRecorded: 'تم تسجيل معلومات التشخيص.',
     rendererGoneReopen: 'إعادة الفتح',
@@ -2620,6 +2647,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Um documento parou inesperadamente',
     rendererGoneBody:
       '“{title}” fechou inesperadamente ({reason}). Um documento muito grande pode precisar de mais memória do que este computador tem livre.',
+    rendererGoneTaskLimit:
+      '“{title}” fechou inesperadamente ({reason}). O sistema se recusou a iniciar novas threads para o UniWork Office porque o limite de {limit} tarefas foi atingido. Esse limite é definido pelo sistema ou pelo programa que iniciou o UniWork Office (cgroup pids.max / systemd TasksMax); não falta memória no computador. Reabrir vai falhar de novo até que o limite seja aumentado ou outros documentos sejam fechados. Os diagnósticos foram registrados.',
     rendererGoneRetry: 'Reabra-o para tentar de novo ou feche-o.',
     rendererGoneRecorded: 'Os diagnósticos foram registrados.',
     rendererGoneReopen: 'Reabrir',
@@ -2756,6 +2785,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Un documento si è interrotto inaspettatamente',
     rendererGoneBody:
       '«{title}» si è chiuso inaspettatamente ({reason}). Un documento molto grande può richiedere più memoria di quella libera su questo computer.',
+    rendererGoneTaskLimit:
+      '«{title}» si è chiuso inaspettatamente ({reason}). Il sistema ha rifiutato di avviare nuovi thread per UniWork Office perché è stato raggiunto il limite di {limit} attività. Questo limite è impostato dal sistema o dal programma che ha avviato UniWork Office (cgroup pids.max / systemd TasksMax); al computer non manca memoria. La riapertura fallirà di nuovo finché il limite non viene alzato o non vengono chiusi altri documenti. La diagnostica è stata registrata.',
     rendererGoneRetry: 'Riaprilo per riprovare oppure chiudilo.',
     rendererGoneRecorded: 'La diagnostica è stata registrata.',
     rendererGoneReopen: 'Riapri',
@@ -2893,6 +2924,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Dokument nieoczekiwanie przestał działać',
     rendererGoneBody:
       '„{title}” zamknął się nieoczekiwanie ({reason}). Bardzo duży dokument może potrzebować więcej pamięci, niż ten komputer ma wolnej.',
+    rendererGoneTaskLimit:
+      '„{title}” zamknął się nieoczekiwanie ({reason}). System odmówił uruchomienia nowych wątków dla UniWork Office, ponieważ osiągnięto limit {limit} zadań. Ten limit ustawia system albo program, który uruchomił UniWork Office (cgroup pids.max / systemd TasksMax); komputerowi nie brakuje pamięci. Ponowne otwarcie znów się nie powiedzie, dopóki limit nie zostanie podniesiony lub inne dokumenty nie zostaną zamknięte. Diagnostyka została zapisana.',
     rendererGoneRetry: 'Otwórz go ponownie albo zamknij.',
     rendererGoneRecorded: 'Diagnostyka została zapisana.',
     rendererGoneReopen: 'Otwórz ponownie',
@@ -3030,6 +3063,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Dokument se neočekávaně zastavil',
     rendererGoneBody:
       '„{title}“ se neočekávaně zavřel ({reason}). Velmi velký dokument může potřebovat víc paměti, než má tento počítač volné.',
+    rendererGoneTaskLimit:
+      '„{title}“ se neočekávaně zavřel ({reason}). Systém odmítl spustit nová vlákna pro UniWork Office, protože byl dosažen limit {limit} úloh. Tento limit nastavuje systém nebo program, který UniWork Office spustil (cgroup pids.max / systemd TasksMax); počítači nechybí paměť. Opětovné otevření znovu selže, dokud se limit nezvýší nebo se nezavřou jiné dokumenty. Diagnostika byla zaznamenána.',
     rendererGoneRetry: 'Otevřete ho znovu, nebo ho zavřete.',
     rendererGoneRecorded: 'Diagnostika byla zaznamenána.',
     rendererGoneReopen: 'Otevřít znovu',
@@ -3164,6 +3199,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Een document is onverwacht gestopt',
     rendererGoneBody:
       '‘{title}’ is onverwacht gesloten ({reason}). Een heel groot document kan meer geheugen nodig hebben dan deze computer vrij heeft.',
+    rendererGoneTaskLimit:
+      '‘{title}’ is onverwacht gesloten ({reason}). Het systeem weigerde nieuwe threads voor UniWork Office te starten omdat de limiet van {limit} taken was bereikt. Deze limiet is ingesteld door het systeem of door het programma dat UniWork Office heeft gestart (cgroup pids.max / systemd TasksMax); de computer heeft geen geheugentekort. Opnieuw openen mislukt weer totdat de limiet is verhoogd of andere documenten zijn gesloten. De diagnose is vastgelegd.',
     rendererGoneRetry: 'Open het opnieuw of sluit het.',
     rendererGoneRecorded: 'De diagnose is vastgelegd.',
     rendererGoneReopen: 'Opnieuw openen',
@@ -3301,6 +3338,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'Dokumen berhenti tanpa diduga',
     rendererGoneBody:
       '“{title}” tertutup tanpa diduga ({reason}). Dokumen yang sangat besar mungkin memerlukan lebih banyak memori daripada yang kosong pada komputer ini.',
+    rendererGoneTaskLimit:
+      '“{title}” tertutup tanpa diduga ({reason}). Sistem enggan memulakan bebenang baharu untuk UniWork Office kerana had {limit} tugas telah dicapai. Had ini ditetapkan oleh sistem atau oleh atur cara yang melancarkan UniWork Office (cgroup pids.max / systemd TasksMax); komputer tidak kekurangan memori. Membuka semula akan gagal lagi sehingga had dinaikkan atau dokumen lain ditutup. Diagnostik telah direkodkan.',
     rendererGoneRetry: 'Buka semula untuk mencuba lagi, atau tutupnya.',
     rendererGoneRecorded: 'Diagnostik telah direkodkan.',
     rendererGoneReopen: 'Buka Semula',
@@ -3436,6 +3475,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'מסמך נעצר באופן בלתי צפוי',
     rendererGoneBody:
       '‏„{title}” נסגר באופן בלתי צפוי ({reason}). מסמך גדול מאוד עשוי לדרוש יותר זיכרון ממה שפנוי במחשב זה.',
+    rendererGoneTaskLimit:
+      '‏„{title}” נסגר באופן בלתי צפוי ({reason}). המערכת סירבה להפעיל תהליכונים חדשים עבור UniWork Office מפני שהושגה מגבלת המשימות של {limit}. את המגבלה הזו קובעת המערכת או התוכנית שהפעילה את UniWork Office (cgroup pids.max / systemd TasksMax); לא חסר זיכרון במחשב. פתיחה מחדש תיכשל שוב עד שהמגבלה תועלה או שמסמכים אחרים ייסגרו. פרטי האבחון נרשמו.',
     rendererGoneRetry: 'פתחו אותו מחדש כדי לנסות שוב, או סגרו אותו.',
     rendererGoneRecorded: 'פרטי האבחון נרשמו.',
     rendererGoneReopen: 'פתיחה מחדש',
@@ -3568,6 +3609,8 @@ const tMain = createI18n({
     rendererGoneTitle: 'दस्तावेज़ अचानक रुक गया',
     rendererGoneBody:
       '“{title}” अचानक बंद हो गया ({reason})। बहुत बड़े दस्तावेज़ को इस कंप्यूटर में खाली मेमोरी से अधिक मेमोरी चाहिए हो सकती है।',
+    rendererGoneTaskLimit:
+      '“{title}” अचानक बंद हो गया ({reason})। सिस्टम ने UniWork Office के लिए नए थ्रेड शुरू करने से मना कर दिया, क्योंकि {limit} कार्यों की सीमा पूरी हो गई थी। यह सीमा सिस्टम या UniWork Office को शुरू करने वाले प्रोग्राम ने तय की है (cgroup pids.max / systemd TasksMax); कंप्यूटर में मेमोरी की कमी नहीं है। जब तक सीमा बढ़ाई नहीं जाती या दूसरे दस्तावेज़ बंद नहीं किए जाते, दोबारा खोलना फिर विफल होगा। निदान जानकारी दर्ज कर ली गई है।',
     rendererGoneRetry: 'फिर से कोशिश करने के लिए इसे दोबारा खोलें, या बंद करें।',
     rendererGoneRecorded: 'निदान जानकारी दर्ज कर ली गई है।',
     rendererGoneReopen: 'फिर से खोलें',
@@ -3705,6 +3748,8 @@ const tMain = createI18n({
     rendererGoneTitle: '文件意外停止',
     rendererGoneBody:
       '「{title}」意外關閉（{reason}）。非常大的文件可能需要比這台電腦剩餘更多的記憶體。', // public-hygiene: allow
+    rendererGoneTaskLimit:
+      '「{title}」意外關閉（{reason}）。系統拒絕為 UniWork Office 啟動新的執行緒，因為已達到工作數上限 {limit}。這個上限由系統或啟動 UniWork Office 的程式設定（cgroup pids.max / systemd TasksMax），並不是記憶體不足。在調高上限或關閉其他文件之前，重新開啟仍會失敗。診斷資訊已記錄。', // public-hygiene: allow
     rendererGoneRetry: '可以重新開啟再試，或關閉它。',
     rendererGoneRecorded: '診斷資訊已記錄。',
     rendererGoneReopen: '重新開啟',
@@ -8611,9 +8656,38 @@ app.whenReady().then(async () => {
     })
     // a document renderer that dies leaves a blank tab: say so, record what is
     // known, and offer to reopen the file or close the tab
+    const taskLimitProbe = createTaskLimitProbe({
+      platform: process.platform,
+      readFile: (path) => readFileSync(path, 'utf8'),
+      childPids: () =>
+        app
+          .getAppMetrics()
+          .map((m) => m.pid)
+          .filter((pid) => pid !== process.pid),
+    })
+    const taskLimit = (): ReturnType<typeof taskLimitProbe.check> => {
+      const hit = taskLimitProbe.check()
+      if (hit?.fresh)
+        console.warn(
+          `[shell] task limit reached: pids.max ${hit.limit}, pids.current ${hit.current}, ` +
+            `${hit.refused} refused, in ${hit.cgroup}. The system refuses new threads and ` +
+            'processes for the app until the limit is raised (cgroup pids.max / systemd TasksMax).',
+        )
+      return hit
+    }
+    // The refusal counters only tell anything against a recent reading: one taken
+    // long ago would blame this loss for a refusal from any time since, of this
+    // app or of a neighbour under the same limit.
+    taskLimitProbe.sample()
+    if (process.platform === 'linux')
+      setInterval(() => taskLimitProbe.sample(), TASK_LIMIT_SAMPLE_MS).unref()
+    app.on('child-process-gone', (_event, details) => {
+      if (isUnexpectedGone(details.reason)) taskLimit()
+    })
     app.on('render-process-gone', (_event, wc, details) => {
       const wcId = wc.id
       void handleRendererGone(wcId, details, {
+        taskLimit,
         describe: (id) => tabManager?.describeWebContents(id) ?? describeDetached(id),
         record: (name, data) =>
           writeFile(join(app.getPath('userData'), name), JSON.stringify(data, null, 2)),
