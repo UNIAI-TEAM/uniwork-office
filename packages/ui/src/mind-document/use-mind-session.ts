@@ -454,7 +454,6 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       setModeFailed(true)
     }
   }, [])
-  // a start nobody answered, or a busy chat: whatever runs is read by name, shown and stoppable
   const unnamed =
     mind.stream.state.status === 'error' &&
     !mind.stream.state.started &&
@@ -464,48 +463,6 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const [confirming, setConfirming] = useState(false)
   /** the key already sent again, so that a connection that stays bad is not asked in a loop */
   const confirmed = useRef<string | null>(null)
-  useEffect(() => {
-    if (!unnamed) return
-    const lost = mindRef.current.code === 'connection_lost'
-    const key = mindRef.current.lastKey()
-    if (lost && key === confirmed.current) return
-    // a late read says nothing once something else was asked or shown
-    let current = true
-    setConfirming(lost)
-    void readView().then(
-      (view) => {
-        if (!current) return
-        setConfirming(false)
-        const live = view.liveTurn
-        if (!live) return
-        // a turn that may be another request's is shown, never joined: joining stops its card
-        if (!lost) return setOtherTurn(live.id)
-        // the same key again: the server answers with the turn it opened, or says the chat is busy
-        confirmed.current = key
-        const { stream } = mindRef.current
-        if (!queueRef.current.retry(stream.state.question)) stream.retry()
-      },
-      // out of reach: the thread keeps its "ask again"
-      () => {
-        if (current) setConfirming(false)
-      },
-    )
-    return () => {
-      current = false
-      setOtherTurn(null)
-      setConfirming(false)
-    }
-  }, [unnamed, readView])
-
-  const stopOther = useCallback(() => {
-    if (!otherTurn) return
-    setOtherTurn(null)
-    void hostRef.current!.routes.stop(otherTurn).then(
-      () => mindRef.current.reload(),
-      () => setOtherTurn(otherTurn),
-    )
-  }, [otherTurn])
-
   // the button comes with the preview step, and only for someone who may change the file
   const offered = canEdit && editor.preview !== undefined && mode !== undefined
 
@@ -527,17 +484,77 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   lockedRef.current = locked
   const queueRef = useRef(queue)
   queueRef.current = queue
+  /** ask the last question again: the queued message only when it is that very request */
+  const askAgain = useCallback(() => {
+    const key = mindRef.current.lastKey()
+    const held = queueRef.current.queued.find((m) => m.meta.requestKey === key)
+    if (!held || !queueRef.current.retry(held.text)) mindRef.current.stream.retry()
+  }, [])
   const stream = useMemo<AskUniStreamHandle>(
     () => ({
       ...mind.stream,
       // "ask again" sends the message the queue took back, not a copy that leaves it there
       retry: () => {
-        if (lockedRef.current) return
-        if (!queueRef.current.retry(mind.stream.state.question)) mind.stream.retry()
+        if (!lockedRef.current) askAgain()
       },
     }),
-    [mind.stream],
+    [mind.stream, askAgain],
   )
+
+  // a start nobody answered, or a busy chat: whatever runs is read by name, shown and stoppable
+  useEffect(() => {
+    if (!unnamed) return
+    const lost = mindRef.current.code === 'connection_lost'
+    const key = mindRef.current.lastKey()
+    if (lost && key === confirmed.current) return
+    /** the same key again: the server answers with the turn it opened, or says the chat is busy */
+    const confirm = (): void => {
+      confirmed.current = key
+      askAgain()
+    }
+    // a chat with no name may exist by now, turn or no turn: only its key says which it is
+    if (lost && mindRef.current.conversationId === null) return confirm()
+    const at = switches.current
+    // a late read says nothing once something else was asked or shown
+    let current = true
+    setConfirming(lost)
+    void readView().then(
+      (view) => {
+        if (!current) return
+        setConfirming(false)
+        const live = view.liveTurn
+        if (!live || at !== switches.current || key !== mindRef.current.lastKey()) return
+        // a turn that may be another request's is shown, never joined: joining stops its card
+        if (lost) confirm()
+        else setOtherTurn(live.id)
+      },
+      // out of reach: the thread keeps its "ask again"
+      () => {
+        if (current) setConfirming(false)
+      },
+    )
+    return () => {
+      current = false
+      setOtherTurn(null)
+      setConfirming(false)
+    }
+  }, [unnamed, readView, askAgain])
+
+  const stopOther = useCallback(() => {
+    if (!otherTurn) return
+    const at = switches.current
+    const key = mindRef.current.lastKey()
+    const still = (): boolean => at === switches.current && key === mindRef.current.lastKey()
+    setOtherTurn(null)
+    void hostRef.current!.routes.stop(otherTurn).then(
+      () => {
+        if (still()) mindRef.current.reload()
+      },
+      () => {
+        if (still()) setOtherTurn((shown) => shown ?? otherTurn)
+      },
+    )
+  }, [otherTurn])
 
   return {
     host,

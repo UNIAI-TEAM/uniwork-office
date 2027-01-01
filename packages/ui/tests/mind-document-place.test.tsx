@@ -360,6 +360,84 @@ describe('mind document place', () => {
     expect(server.starts[10]!.new_conversation).toBeUndefined()
   })
 
+  it('confirms a lost first question by its key though no turn runs any more', async () => {
+    const { host, server } = fakeHost({}, [answer('Xong.')])
+    panel = await mountPanel({ host, editor: editor() })
+    server.lose.start = 9
+    await panel.say('hello')
+    await panel.settle(65_000)
+
+    expect(server.starts).toHaveLength(10)
+    expect(server.starts[9]!.request_key).toBe(server.starts[0]!.request_key)
+  })
+
+  it('confirms nothing once another chat is picked', async () => {
+    const { host, server, view } = fakeHost(BOUND)
+    panel = await mountPanel({ host, editor: editor() })
+    server.lose.start = 9
+    const wait = gate()
+    const running = structuredClone(view)
+    running.liveTurn = { id: 'T1', segment: 0, state: 'running' }
+    // every read from here on answers late, naming the turn
+    host.open.mockImplementation(async () => {
+      await wait.promise
+      return running
+    })
+    await panel.say('hello')
+    await panel.settle(65_000)
+    const late = held(host.take)
+    await pickOther(view)
+    expect(host.take).toHaveBeenLastCalledWith(expect.any(String), 'c2')
+    wait.open()
+    await panel.settle()
+    expect(server.starts).toHaveLength(9)
+    late.open()
+    await panel.settle(5_000)
+
+    expect(server.starts).toHaveLength(9)
+  })
+
+  it('asks a lost question again by its own key, not a queued one with the same words', async () => {
+    const first = gate()
+    const { host, server } = fakeHost(BOUND, [answer('một', first.promise), answer('hai')])
+    panel = await mountPanel({ host, editor: editor() })
+    await panel.say('câu một')
+    await panel.say('câu hai')
+    server.refuse.start = 'mind_busy'
+    first.open()
+    await panel.settle(5_000)
+    server.refuse.start = undefined
+    // the same words typed again while the refused one is held, and their start lost
+    server.lose.start = 9
+    await panel.say('câu hai')
+    await panel.settle(65_000)
+    const typed = server.starts.at(-1)!.request_key
+    expect(typed).not.toBe(server.starts[1]!.request_key)
+
+    await panel.press(askUniText('vi', 'askUniV2AskAgain'))
+    await panel.settle()
+    expect(server.starts.at(-1)!.request_key).toBe(typed)
+  })
+
+  it('puts no card back when stopping a turn no longer shown fails', async () => {
+    const { host, server, view } = fakeHost(BOUND)
+    panel = await mountPanel({ host, editor: editor() })
+    server.refuse.start = 'mind_busy'
+    view.liveTurn = { id: 'T9', segment: 0, state: 'running' }
+    await panel.say('hello')
+    await panel.settle(1_000)
+    let refuse = (): void => {}
+    vi.spyOn(server, 'stop').mockImplementationOnce(
+      () => new Promise((_, reject) => (refuse = () => reject(new Error('network')))),
+    )
+    await panel.press(vt('stopOther'))
+    await panel.press(vt('newChat'))
+    await act(async () => refuse())
+    await panel.settle()
+
+    expect(panel.text()).not.toContain(vt('otherTurn'))
+  })
+
   it('shows another request’s turn without stopping it until asked', async () => {
     const { host, server, view } = fakeHost(BOUND)
     panel = await mountPanel({ host, editor: editor() })
