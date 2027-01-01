@@ -253,12 +253,6 @@ export async function convertOdtToDocx(odt: Uint8Array): Promise<OdtToDocxResult
             : undefined))
     let frame: ListFrame =
       continued ?? (parent && firstStart === null ? parent : freshFrame(firstStart))
-    if (!parent) {
-      const id = attr(list, 'xml:id')
-      if (id) listsById.set(id, frame)
-      const style = attr(list, 'text:style-name')
-      if (style) lastListByStyle.set(style, frame)
-    }
     let seenItem = false
     for (const { name, node } of childElements(list)) {
       if (name === 'text:list-item') {
@@ -317,6 +311,14 @@ export async function convertOdtToDocx(odt: Uint8Array): Promise<OdtToDocxResult
           }
         }
       }
+    }
+    // a later list continues from the numbering this one ended on, which an
+    // item's restart may have changed
+    if (!parent) {
+      const id = attr(list, 'xml:id')
+      if (id) listsById.set(id, frame)
+      const style = attr(list, 'text:style-name')
+      if (style) lastListByStyle.set(style, frame)
     }
   }
 

@@ -134,6 +134,22 @@ it('counts on through a list that names the one it continues', async () => {
   expect(ids[0]).toBe(ids[1])
 })
 
+it('continues from the numbering an item restarted, not the one the list began with', async () => {
+  const document = await part(
+    await convert(
+      '<text:list text:style-name="L"><text:list-item><text:p>One</text:p></text:list-item>' +
+        '<text:list-item text:start-value="7"><text:p>Seven</text:p></text:list-item></text:list>' +
+        '<text:p>Between</text:p>' +
+        '<text:list text:style-name="L" text:continue-numbering="true"><text:list-item><text:p>Eight</text:p></text:list-item></text:list>',
+      { automatic: numbered },
+    ),
+    'word/document.xml',
+  )
+  const ids = [...document.matchAll(/<w:numId w:val="(\d+)"\/>/g)].map((match) => match[1])
+  expect(ids).toHaveLength(3)
+  expect(ids[2]).toBe(ids[1])
+})
+
 it('starts a list afresh when it does not ask to continue', async () => {
   const document = await part(
     await convert(
