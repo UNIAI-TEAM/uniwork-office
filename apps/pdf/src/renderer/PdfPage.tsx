@@ -89,6 +89,9 @@ interface RenderedPageBase {
   hasOverlay: boolean
 }
 
+/** How long a finished page bitmap waits for its text; well under the post-save barrier */
+const TEXT_WAIT_MS = 500
+
 function releaseCanvasPixels(canvas: HTMLCanvasElement): void {
   canvas.width = 0
   canvas.height = 0
@@ -224,8 +227,16 @@ export function PdfPage({
       // old text over the new bitmap could be edited or marked in the wrong place, and
       // a page without text would clear the user's selection
       const previousText = holder.querySelector<HTMLElement>(':scope > .textLayer')
-      if (previousText) {
-        await fillText().catch(() => {})
+      const filling = previousText ? fillText() : null
+      if (filling) {
+        // Slow text does not hold the bitmap back for long: the page then changes with
+        // the text read so far, and the old text, which no longer fits, goes
+        let timer = 0
+        await Promise.race([
+          filling.catch(() => {}),
+          new Promise((resolve) => (timer = window.setTimeout(resolve, TEXT_WAIT_MS))),
+        ])
+        window.clearTimeout(timer)
         if (cancelled) {
           releaseCanvasPixels(canvas)
           return
@@ -287,7 +298,7 @@ export function PdfPage({
       // Notify after the bitmap swap, but before the browser paints. A post-save
       // reload uses this to remove the matching edit previews in the same frame.
       onRenderState(doc, pageNo, false)
-      if (!previousText) await fillText()
+      await (filling ?? fillText())
     })().catch(() => {
       // A destroyed document can reject getPage as well as the raster/text
       // task. Only a real bitmap swap (or leaving the viewport) settles the barrier.
