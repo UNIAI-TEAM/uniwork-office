@@ -127,6 +127,26 @@ describe('Zotero local API', () => {
     })
   })
 
+  it('cites every item of a selection larger than one request holds', async () => {
+    const letters = 'ABCDEFGHIJ'
+    const keys = Array.from(
+      { length: 51 },
+      (_, i) => `KEY${letters[Math.floor(i / 10)]}${letters[i % 10]}222`,
+    )
+    const fetchImpl = vi.fn().mockImplementation(async (url: string) =>
+      reply(
+        new URL(url).searchParams
+          .get('itemKey')!
+          .split(',')
+          .map((key) => ({ key, csljson: { id: key }, citation: `(${key})` })),
+      ),
+    )
+    const result = await zoteroCiteData(keys, 'apa', fetchImpl)
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+    if (!result.ok) throw new Error(result.error)
+    expect(result.value.map((item) => item.key)).toEqual(keys)
+  })
+
   it('reads the CSL-JSON and citation of each item, in the order asked', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(
       reply([

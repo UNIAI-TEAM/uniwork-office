@@ -20,6 +20,8 @@ const TIMEOUT_MS = 8_000
 const PAGE = ZOTERO_LOCAL_PAGE
 /** a library this size is listed whole; past it the pane pages through search */
 const MAX_COLLECTIONS = 2_000
+/** the most items one `itemKey` request names */
+const CITE_BATCH = 50
 /** item keys are 8 characters from Zotero's own alphabet */
 const ITEM_KEY_RE = /^[23456789ABCDEFGHIJKLMNPQRSTUVWXYZ]{8}$/
 /** a CSL style id as Zotero names it (apa, ieee, chicago-author-date, …) */
@@ -196,16 +198,21 @@ export async function zoteroCiteData(
   style: string,
   fetchImpl: Fetch = fetch,
 ): Promise<ZoteroLocalResult<ZoteroLocalCiteData[]>> {
-  const wanted = [...new Set(keys)].filter((key) => ITEM_KEY_RE.test(key)).slice(0, 50)
+  const wanted = [...new Set(keys)].filter((key) => ITEM_KEY_RE.test(key))
   if (wanted.length === 0) return { ok: false, errorCode: 'bad-request', error: 'No items' }
   const styleId = STYLE_RE.test(style) ? style : 'apa'
   try {
-    const { body } = await getJson(
-      `/items?itemKey=${wanted.join(',')}&include=csljson,citation&style=${styleId}`,
-      fetchImpl,
-    )
+    const answered: ApiItem[] = []
+    for (let from = 0; from < wanted.length; from += CITE_BATCH) {
+      const batch = wanted.slice(from, from + CITE_BATCH).join(',')
+      const { body } = await getJson(
+        `/items?itemKey=${batch}&include=csljson,citation&style=${styleId}`,
+        fetchImpl,
+      )
+      answered.push(...asItems(body))
+    }
     const byKey = new Map<string, ZoteroLocalCiteData>()
-    for (const item of asItems(body)) {
+    for (const item of answered) {
       if (typeof item.key !== 'string') continue
       let csl: unknown = item.csljson
       if (typeof csl === 'string') {
