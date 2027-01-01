@@ -2475,7 +2475,12 @@ const docHistoryApi: UniworkDocHistoryApi = {
 contextBridge.exposeInMainWorld('uniworkDocHistory', docHistoryApi)
 
 // open documents dragged from the OS anywhere over Home or the tab strip
-installDropOpenBridge()
+installDropOpenBridge((target) => {
+  if (!(target instanceof Element)) return undefined
+  return (
+    target.closest('[data-docs-drop-tab-id]')?.getAttribute('data-docs-drop-tab-id') ?? undefined
+  )
+})
 
 // G8-11: the Discussion panel lives in the shell renderer and talks to the
 // UniWork comments client through its own bridge (main checks the sender is

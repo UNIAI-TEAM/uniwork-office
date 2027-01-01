@@ -4991,8 +4991,8 @@ async function saveActiveTabToUniWork(): Promise<boolean> {
  * and route through the normal File > Open pipeline; detached editor windows
  * can host the drop target, so the shell must reveal itself after opening.
  */
-const droppedFilesDeps = () => ({
-  openDocumentPath: (path: string) => openDocumentPath(path, false, true),
+const droppedFilesDeps = (placement?: DocsDropPlacement) => ({
+  openDocumentPath: (path: string) => openDocumentPath(path, false, true, placement),
   revealShellWindow,
   showWarning: showAppWarning,
   unsupportedMessage: (exts: string[]) => tm('errUnsupportedExt', { ext: exts.join(', ') }),
@@ -5212,19 +5212,29 @@ function registerDroppedFilesIpc(): void {
   })
   // a new Docs view reports ready, and only then replaces the view on screen (#3457)
   guardedIpc.on('app:tab-ready', (event) => tabManager?.revealReadyTab(event.sender.id))
-  guardedIpc.on(DROP_OPEN_CHANNEL, (_event, raw: unknown) =>
-    handleDroppedFiles(raw, droppedFilesDeps()),
-  )
+  guardedIpc.on(DROP_OPEN_CHANNEL, (event, raw: unknown, afterTabId: unknown) => {
+    // only the shell window's own tab strip names a tab to open behind
+    const placement =
+      event.sender === shellWindow?.webContents && typeof afterTabId === 'string'
+        ? { afterTabId }
+        : undefined
+    handleDroppedFiles(raw, droppedFilesDeps(placement))
+  })
   guardedIpc.on(UNIWORK_DOC_CHANNELS.homeReady, (event) => {
     if (event.sender === shellWindow?.webContents) homeRequests.ready(event.sender)
   })
 }
 
 /** the single router: extension decides which module owns the file; false = nothing opened */
-function openDocumentPath(filePath: string, background = false, deferReveal = false): boolean {
+function openDocumentPath(
+  filePath: string,
+  background = false,
+  deferReveal = false,
+  placement?: DocsDropPlacement,
+): boolean {
   // UNI-3062: a blank document about to be moved to the trash stays once it is opened
   uniworkDocs?.service.openingPath(filePath)
-  return routeDocumentPath(filePath, background, deferReveal)
+  return routeDocumentPath(filePath, background, deferReveal, placement)
 }
 
 /**
@@ -5390,12 +5400,19 @@ const cloudLegacyConverter = createCloudLegacyConverter({
   t: (key, params) => tLegacyOpen(currentLang(), key, params),
 })
 
+/** Tracks the last insertion anchor for one drop of one or more Docs files. */
+interface DocsDropPlacement {
+  afterTabId: string
+}
+
 function routeDocumentPath(
   filePath: string,
   /** add the tab without showing it; an already open one stays where it is (#2990) */
   background = false,
   /** keep the current view on screen until a new Docs view is ready (OS drops, #3457) */
   deferReveal = false,
+  /** dropped on a Docs tab: new Docs tabs go behind it */
+  placement?: DocsDropPlacement,
 ): boolean {
   // G5-04g: every open route (File > Open, recents, argv, drag, MCP, a module
   // asking for another file) passes through here, so a working copy whose folder
@@ -5418,7 +5435,14 @@ function routeDocumentPath(
     if (existing) {
       if (!background) tabManager.activateTab(existing)
     } else if (background) tabManager.addBackgroundTab('docs', filePath)
-    else tabManager.openDocsTab(filePath, { deferReveal })
+    else {
+      const newTabId = tabManager.openDocsTab(filePath, {
+        deferReveal,
+        afterTabId: placement?.afterTabId,
+      })
+      // advance only for new tabs, so files already open keep their positions
+      if (placement) placement.afterTabId = newTabId
+    }
     return true
   }
   if (XLSX_RE.test(filePath)) {
