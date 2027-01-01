@@ -7,7 +7,6 @@ import { inlineDrawingRun, pictureParagraphAttrs } from './inline-drawing-run'
 import { parseOtfAttr } from './run-typography'
 import { newPictureBytes, embeddedPictureToken } from './persistable-image'
 import {
-  liveTextOfDeletedBlock,
   mergePPrFormat,
   parseLazyMediaUrl,
   setPPrChange,
@@ -47,11 +46,8 @@ import {
   resolvePropChangeXml,
   inlinePictureDrawingXml,
   patchRunPictureXml,
-  pictureLinkToken,
   samePictureHyperlink,
   setPictureHyperlink,
-  setRunPictureAlt,
-  withPictureLink,
   type PictureHyperlink,
   type RunPictureGeometry,
   NEW_PICTURE_TOKEN_PREFIX,
@@ -2418,6 +2414,7 @@ export function pmDocToSavePlan(
   const saveBlockIndexByDocx = new Map<number, number>()
   let changedCount = 0
   const usedIndexes = new Set<number>()
+  const newRangeEnds = { commentStarts: new Set<string>(), commentEnds: new Set<string>() }
   /** record where an original anchor ended up in saveBlocks (set before push) */
   const mapAnchor = (idx: number) => saveBlockIndexByDocx.set(idx, saveBlocks.length)
 
@@ -3089,6 +3086,8 @@ export function pmDocToSavePlan(
     ) {
       usedIndexes.add(idx!)
       mapAnchor(idx!)
+      for (const end of ['commentStarts', 'commentEnds'] as const)
+        for (const id of original[end] ?? []) newRangeEnds[end].add(id)
       pushBlock({ kind: 'original', docxIndex: idx! })
     } else {
       changedCount++
@@ -3098,6 +3097,23 @@ export function pmDocToSavePlan(
       // section props are never duplicated.
       const replacesOriginal = original !== undefined && !usedIndexes.has(idx!)
       Object.assign(generated, dropCommentsHeldElsewhere(node, generated.runs))
+      const inPlaceXml =
+        replacesOriginal && !revision ? paragraphTextEditedInPlace(original!, generated) : null
+      if (inPlaceXml !== null) {
+        usedIndexes.add(idx!)
+        mapAnchor(idx!)
+        for (const end of ['commentStarts', 'commentEnds'] as const)
+          for (const id of original![end] ?? []) newRangeEnds[end].add(id)
+        if (inPlaceXml === original!.originalXml) {
+          changedCount--
+          pushBlock({ kind: 'original', docxIndex: idx! })
+          continue
+        }
+        const block: SaveBlock = { kind: 'xml', xml: inPlaceXml, docxIndex: idx! }
+        textInPlace.add(block)
+        pushBlock(block)
+        continue
+      }
       if (replacesOriginal) {
         usedIndexes.add(idx!)
         mapAnchor(idx!)
@@ -3105,17 +3121,23 @@ export function pmDocToSavePlan(
         if (docxIndexUses.get(idx!) === 1) keepRawParagraph(node, generated, original!)
       } else if (original) {
         // A split twin inherits the source node's attrs, but pPrChange and
-        // bookmark/comment anchors belong only to the anchored original.
+        // bookmark anchors belong only to the anchored original.
         delete generated.pPrChange
         delete generated.numberingChange
         delete generated.sectPrChange
         delete generated.bookmarks
         delete generated.hiddenBookmarks
-        delete generated.commentStarts
-        delete generated.commentEnds
         // A grouped shell (partial open/close of a multi-block sdt) must be
         // emitted exactly once, by the anchor.
         if (generated.sdtShell?.group !== undefined) delete generated.sdtShell
+      }
+      // Twins of one paragraph all carry its comment ranges: the first written keeps them.
+      // A range made on a twin after the split (a comment on the new empty line) is its own.
+      for (const end of ['commentStarts', 'commentEnds'] as const) {
+        const fresh = generated[end]?.filter((id) => !newRangeEnds[end].has(id))
+        for (const id of fresh ?? []) newRangeEnds[end].add(id)
+        if (fresh?.length) generated[end] = fresh
+        else delete generated[end]
       }
       pushBlock({
         kind: 'generated',

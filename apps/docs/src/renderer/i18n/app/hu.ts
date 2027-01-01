@@ -511,6 +511,9 @@ export const hu = {
   appParaSpecialHanging: 'Függő',
   appParaBy: 'Érték',
   appParaUnitChars: 'Karakter',
+  appParaDefaultDone:
+    'Az alapértelmezett bekezdésstílus mostantól ezeket a beállításokat használja',
+  appParaDefaultNewDocs: 'Az új üres dokumentumok ezekkel a bekezdésbeállításokkal indulnak',
   appParaDefaultAsk: 'Beállítja az alapértelmezett igazítást, behúzást és térközt a következőhöz:',
   appParaDefaultThisDoc: 'Csak ez a dokumentum',
   appParaDefaultAllNew: 'Minden új üres dokumentum, a szövegiránnyal együtt',

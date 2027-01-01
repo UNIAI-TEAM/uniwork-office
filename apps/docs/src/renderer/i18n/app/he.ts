@@ -496,6 +496,8 @@ export const he = {
   appParaSpecialHanging: 'תלויה',
   appParaBy: 'ב-',
   appParaUnitChars: 'תווים',
+  appParaDefaultDone: 'סגנון הפיסקה המוגדר כברירת מחדל משתמש כעת בהגדרות אלה',
+  appParaDefaultNewDocs: 'מסמכים ריקים חדשים יתחילו בהגדרות פיסקה אלה',
   appParaDefaultAsk: 'האם ברצונך להגדיר את היישור, הכניסה והמרווח המוגדרים כברירת מחדל עבור:',
   appParaDefaultThisDoc: 'מסמך זה בלבד',
   appParaDefaultAllNew: 'כל המסמכים הריקים החדשים, כולל כיוון הטקסט',

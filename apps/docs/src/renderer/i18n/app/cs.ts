@@ -507,6 +507,8 @@ export const cs = {
   appParaSpecialHanging: 'Předsazení',
   appParaBy: 'O kolik',
   appParaUnitChars: 'znaky',
+  appParaDefaultDone: 'Výchozí styl odstavce teď používá toto nastavení',
+  appParaDefaultNewDocs: 'Nové prázdné dokumenty budou začínat s tímto nastavením odstavce',
   appParaDefaultAsk: 'Chcete nastavit výchozí zarovnání, odsazení a mezery pro:',
   appParaDefaultThisDoc: 'Jenom tento dokument',
   appParaDefaultAllNew: 'Všechny nové prázdné dokumenty, včetně směru textu',

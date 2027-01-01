@@ -520,6 +520,8 @@ export const de = {
   appParaSpecialHanging: 'Hängend',
   appParaBy: 'Um',
   appParaUnitChars: 'Zeichen',
+  appParaDefaultDone: 'Die Standard-Absatzformatvorlage verwendet jetzt diese Einstellungen',
+  appParaDefaultNewDocs: 'Neue leere Dokumente beginnen mit diesen Absatzeinstellungen',
   appParaDefaultAsk:
     'Möchten Sie die Standardausrichtung, den Einzug und den Abstand festlegen für:',
   appParaDefaultThisDoc: 'Nur dieses Dokument',

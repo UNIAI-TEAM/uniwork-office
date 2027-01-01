@@ -520,6 +520,9 @@ export const fr = {
   appParaSpecialHanging: 'Négatif',
   appParaBy: 'De',
   appParaUnitChars: 'Caractères',
+  appParaDefaultDone: 'Le style de paragraphe par défaut utilise désormais ces paramètres',
+  appParaDefaultNewDocs:
+    'Les nouveaux documents vierges commenceront avec ces paramètres de paragraphe',
   appParaDefaultAsk:
     "Voulez-vous définir l'alignement, le retrait et l'espacement par défaut pour :",
   appParaDefaultThisDoc: 'Ce document uniquement',

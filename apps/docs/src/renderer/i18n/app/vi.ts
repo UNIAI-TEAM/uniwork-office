@@ -504,6 +504,8 @@ export const vi = {
   appParaSpecialHanging: 'Treo',
   appParaBy: 'Theo',
   appParaUnitChars: 'ký tự',
+  appParaDefaultDone: 'Kiểu đoạn văn mặc định hiện dùng các thiết đặt này',
+  appParaDefaultNewDocs: 'Tài liệu trống mới sẽ bắt đầu bằng các thiết đặt đoạn văn này',
   appParaDefaultAsk: 'Bạn có muốn đặt căn chỉnh, thụt lề và giãn cách mặc định cho:',
   appParaDefaultThisDoc: 'Chỉ tài liệu này',
   appParaDefaultAllNew: 'Tất cả tài liệu trống mới, kèm hướng văn bản',

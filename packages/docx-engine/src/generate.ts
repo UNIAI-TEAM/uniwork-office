@@ -1,6 +1,5 @@
 import { decodeXmlText } from './xml-attributes'
 import { sdtCheckboxGlyphs, sdtCheckboxIsChecked, syncSdtCheckbox } from './checkbox-control'
-import { REFLECTION_END_ALPHA } from './parse-drawing-geometry'
 import type {
   CellMargins,
   CharIndents,
@@ -5132,17 +5131,156 @@ export function buildWordArtParagraphXml(opts: {
   return shapeParagraph(anchor, vmlRect)
 }
 
-/** A new <w:ruby> fragment: `rt` set over `base` at half its size. */
+/**
+ * The same guide with another reading: everything else it says (alignment,
+ * sizes, the formatting of its runs) stays. Null when the fragment has no
+ * reading text to replace.
+ */
+export function setRubyReadingXml(xml: string, rt: string): string | null {
+  return setRubyPartText(xml, 'w:rt', rt)
+}
+
+/** where a reading sits over its base text (w:rubyAlign), the five Word's dialog offers */
+export const RUBY_ALIGNS = [
+  'center',
+  'distributeLetter',
+  'distributeSpace',
+  'left',
+  'right',
+] as const
+export type RubyAlign = (typeof RUBY_ALIGNS)[number]
+
+/** the w:rubyAlign of a guide; null when it has none or one the dialog does not offer */
+export function rubyAlignOf(xml: string): RubyAlign | null {
+  const val = /<w:rubyAlign\b[^>]*\bw:val="([^"]*)"/.exec(xml)?.[1]
+  return (RUBY_ALIGNS as readonly string[]).includes(val ?? '') ? (val as RubyAlign) : null
+}
+
+/** the guide with its alignment changed; null when the fragment has no w:rubyPr to hold one */
+export function setRubyAlignXml(xml: string, align: RubyAlign): string | null {
+  const tag = `<w:rubyAlign w:val="${align}"/>`
+  if (/<w:rubyAlign\b[^>]*\/>/.test(xml)) return xml.replace(/<w:rubyAlign\b[^>]*\/>/, tag)
+  // w:rubyAlign is the first child of w:rubyPr
+  return /<w:rubyPr>/.test(xml) ? xml.replace('<w:rubyPr>', `<w:rubyPr>${tag}`) : null
+}
+
+/** how a guide's reading is set: its font, its size and how far it is raised, in half-points */
+export interface RubyReadingStyle {
+  font?: string
+  sizeHalfPoints?: number
+  raiseHalfPoints?: number
+  baseSizeHalfPoints?: number
+}
+
+const rubyPrInt = (xml: string, tag: string): number | undefined => {
+  const val = new RegExp(`<w:${tag}\\b[^>]*\\bw:val="(\\d+)"`).exec(xml)?.[1]
+  return val === undefined ? undefined : parseInt(val, 10)
+}
+
+export function rubyReadingStyleOf(xml: string): RubyReadingStyle {
+  const rt = /<w:rt>([\s\S]*?)<\/w:rt>/.exec(xml)?.[1] ?? ''
+  const fonts = /<w:rFonts\b[^>]*>/.exec(rt)?.[0] ?? ''
+  const font = /\bw:(?:ascii|eastAsia|hAnsi)="([^"]*)"/.exec(fonts)?.[1]
+  return {
+    font: font ? decodeXmlText(font) : undefined,
+    sizeHalfPoints: rubyPrInt(xml, 'hps'),
+    raiseHalfPoints: rubyPrInt(xml, 'hpsRaise'),
+    baseSizeHalfPoints: rubyPrInt(xml, 'hpsBaseText'),
+  }
+}
+
+/** the guide with its reading set another way; null when the fragment has no w:rubyPr or reading run */
+export function setRubyReadingStyleXml(
+  xml: string,
+  style: Pick<RubyReadingStyle, 'font' | 'sizeHalfPoints' | 'raiseHalfPoints'>,
+): string | null {
+  if (!/<w:rubyPr>/.test(xml)) return null
+  const found = /<w:rt>([\s\S]*?)<\/w:rt>/.exec(xml)
+  if (!found) return null
+  // w:rubyPr holds rubyAlign, hps, hpsRaise, hpsBaseText, lid in that order
+  const setPr = (src: string, tag: string, val: number, before: string): string => {
+    const el = `<w:${tag} w:val="${Math.max(0, Math.round(val))}"/>`
+    const has = new RegExp(`<w:${tag}\\b[^>]*/>`)
+    if (has.test(src)) return src.replace(has, el)
+    const next = new RegExp(`<w:(?:${before})\\b|</w:rubyPr>`)
+    return src.replace(next, (m) => el + m)
+  }
+  let inner = found[1]
+  const { font, sizeHalfPoints: size, raiseHalfPoints: raise } = style
+  if (font !== undefined || size !== undefined) {
+    inner = inner.replace(
+      /<w:r>(\s*<w:rPr>([\s\S]*?)<\/w:rPr>|\s*<w:rPr\/>)?/g,
+      (_m, _whole, pr) => {
+        let rPr: string = pr ?? ''
+        if (font !== undefined) {
+          rPr = rPr.replace(/<w:rFonts\b[^>]*\/>/, '')
+          if (font) {
+            const f = escapeXmlAttr(font)
+            const el = `<w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:eastAsia="${f}" w:cs="${f}"/>`
+            const lead = /^\s*<w:rStyle\b[^>]*\/>/.exec(rPr)?.[0] ?? ''
+            rPr = lead + el + rPr.slice(lead.length)
+          }
+        }
+        if (size !== undefined) {
+          const sz = Math.max(2, Math.round(size))
+          rPr = rPr.replace(/<w:sz(?:Cs)?\b[^>]*\/>/g, '')
+          // sz and szCs sit before the trailing run properties Word writes after them
+          const tail =
+            /<w:(?:highlight|u|effect|bdr|shd|fitText|vertAlign|rtl|cs|em|lang|eastAsianLayout|specVanish|oMath)\b/.exec(
+              rPr,
+            )
+          const at = tail ? tail.index : rPr.length
+          rPr = `${rPr.slice(0, at)}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>${rPr.slice(at)}`
+        }
+        return rPr ? `<w:r><w:rPr>${rPr}</w:rPr>` : '<w:r>'
+      },
+    )
+  }
+  let out =
+    xml.slice(0, found.index) + `<w:rt>${inner}</w:rt>` + xml.slice(found.index + found[0].length)
+  if (size !== undefined) out = setPr(out, 'hps', Math.max(2, size), 'hpsRaise|hpsBaseText|lid')
+  if (raise !== undefined) out = setPr(out, 'hpsRaise', raise, 'hpsBaseText|lid')
+  return out
+}
+
+/** the guide with its base text changed, in the first base run's formatting; null when it has no base run */
+export function setRubyBaseXml(xml: string, base: string): string | null {
+  return setRubyPartText(xml, 'w:rubyBase', base)
+}
+
+function setRubyPartText(xml: string, part: 'w:rt' | 'w:rubyBase', text: string): string | null {
+  const found = new RegExp(`<${part}>([\\s\\S]*?)</${part}>`).exec(xml)
+  if (!found) return null
+  let placed = false
+  const inner = found[1].replace(/<w:t(\s[^>]*)?>[^<]*<\/w:t>|<w:t(\s[^>]*)?\/>/g, () => {
+    if (placed) return ''
+    placed = true
+    return `<w:t xml:space="preserve">${escapeXmlText(text)}</w:t>`
+  })
+  if (!placed) return null
+  return (
+    xml.slice(0, found.index) +
+    `<${part}>${inner}</${part}>` +
+    xml.slice(found.index + found[0].length)
+  )
+}
+
+/**
+ * A phonetic guide (w:ruby) for base text: the reading sits above it at half
+ * the base size, raised clear of it, as Word writes a new one. The fragment
+ * goes inside a w:r.
+ */
 export function generateRubyXml(
   base: string,
   rt: string,
   baseSizeHalfPoints = 21,
   lang = 'zh-CN',
+  align: RubyAlign = 'center',
 ): string {
   const size = Math.max(2, Math.round(baseSizeHalfPoints))
   const reading = Math.max(2, Math.round(size / 2))
   return (
-    `<w:ruby><w:rubyPr><w:rubyAlign w:val="center"/>` +
+    `<w:ruby><w:rubyPr><w:rubyAlign w:val="${align}"/>` +
     `<w:hps w:val="${reading}"/><w:hpsRaise w:val="${Math.max(0, size - 2)}"/>` +
     `<w:hpsBaseText w:val="${size}"/><w:lid w:val="${escapeXmlAttr(lang)}"/></w:rubyPr>` +
     `<w:rt><w:r><w:rPr><w:sz w:val="${reading}"/><w:szCs w:val="${reading}"/></w:rPr>` +

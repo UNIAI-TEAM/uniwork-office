@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDocx } from '../src/parse'
-import { vmlLineSvg, vmlPathSvg, vmlPathToNormD } from '../src/parse-vml'
+import { vmlPathSvg, vmlPathToNormD } from '../src/parse-vml'
 import { buildDocx, TINY_PNG_BASE64 } from './helpers/build-docx'
 
 const V_NS =

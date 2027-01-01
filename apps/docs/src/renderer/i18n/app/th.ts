@@ -505,6 +505,8 @@ export const th = {
   appParaSpecialHanging: 'ลอย',
   appParaBy: 'ระยะ',
   appParaUnitChars: 'ตัวอักษร',
+  appParaDefaultDone: 'สไตล์ย่อหน้าเริ่มต้นใช้การตั้งค่าเหล่านี้แล้ว',
+  appParaDefaultNewDocs: 'เอกสารเปล่าใหม่จะเริ่มด้วยการตั้งค่าย่อหน้านี้',
   appParaDefaultAsk: 'คุณต้องการตั้งค่าการจัดแนว การเยื้อง และระยะห่างเริ่มต้นสำหรับ:',
   appParaDefaultThisDoc: 'เอกสารนี้เท่านั้น',
   appParaDefaultAllNew: 'เอกสารเปล่าใหม่ทั้งหมด รวมทิศทางข้อความ',

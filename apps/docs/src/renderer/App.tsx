@@ -18,7 +18,7 @@ import { permRegionsAllow } from './editor/perm-regions'
 import { combineWithFile } from './combine-actions'
 import { pictureReplacement, selectSubEditorPicture } from './editor/picture-bytes'
 import { readClipboardPayload } from './editor/paste-actions'
-import { imageSizeOf, readImageDataUrl } from './editor/persistable-image'
+import { readImageDataUrl } from './editor/persistable-image'
 import { FloatWatch } from './editor/float-watch'
 import { allSelectedRanges, multiSelectRanges } from './editor/multi-select'
 import { StoryFontPicker } from './components/StoryFontPicker'
@@ -64,9 +64,8 @@ import {
   useAiSidebarEnabled,
   useAccountCut,
 } from '@genoffice/ui'
-import { onSelectedParagraphs, onSelectedText } from './editor/multi-select'
-import { ModalBackdrop } from './components/ModalBackdrop'
-import { isModalOpen, menuCommandRunner } from './modal-open'
+import { onSelectedParagraphs } from './editor/multi-select'
+import { isModalOpen } from './modal-open'
 import {
   commentAnchors,
   commentIdsAt,
@@ -91,7 +90,12 @@ import {
   setStripPictureLinkSource,
   type PictureLinkTarget,
 } from './editor/picture-link'
-import { saveFontDefault, saveDesignDefault, savePageDefault } from './design-default'
+import {
+  saveFontDefault,
+  saveDesignDefault,
+  savePageDefault,
+  saveParagraphDefault,
+} from './design-default'
 import { FieldDialog } from './components/FieldDialog'
 import { formatFieldText, formatSwitchOf, numericPictureOf } from './editor/field-switches'
 import { markdownPasteHtml } from './editor/markdown-paste'
@@ -225,7 +229,6 @@ import {
   insertHfField,
   insertHfInstrField,
   insertHfPicture,
-  hfStoryDoc,
   hfUnstatedSpacingOf,
   mountHfEditor,
   type HfEditorHandle,
@@ -246,7 +249,6 @@ import {
   withHfPictureHyperlink,
   withHfPictureLink,
   type HfSectionState,
-  hfContents,
 } from './hf-sections'
 import {
   hfPictureAt,
@@ -257,6 +259,9 @@ import {
   type HfFloatPick,
 } from './editor/hf-float-edit'
 import { HF_MARGIN_SKIP, hfBandAt, pageMarginBands } from './editor/hf-margin-hit'
+import { PhoneticGuideDialog } from './components/PhoneticGuideDialog'
+import { applyRuby, rubyTargetOf, type RubyTarget } from './editor/phonetic-guide'
+import { loadBuiltInQuickStyleInfos } from './editor/built-in-quick-style-infos'
 import { loadBuiltInTableStyleInfos } from './editor/built-in-table-style-infos'
 import { hfFooterLine, hfLayoutResolved, hfPhantomSpec, hfWithPhantom } from './hf-phantom'
 import { NoteMeasures } from './editor/note-measures'
@@ -273,7 +278,6 @@ import {
   noteRowMetrics,
   type NoteView,
 } from './editor/note-dom'
-import type { NoteColumnsStats } from './pagination-note-columns'
 import { AiAskPopover } from './components/AiAskPopover'
 import { cap, isReadOnlyProfile, isWebFrame } from './capabilities'
 import { installReadModeEscape } from './read-mode-escape'
@@ -343,7 +347,6 @@ import {
   pageAt,
   noteCarryAt,
   pageOfY,
-  endnoteFlowTop,
   singleCutCell,
   splitRowAnchors,
   splitRowEdges,
@@ -471,7 +474,6 @@ import { pageMargins } from './page-margins'
 import { measurePageBoxes, publishPageBoxes } from './editor/page-boxes'
 import { syncLineNumbers } from './editor/line-numbers'
 import { formattingMarksPluginKey, sectionBreakMap } from './editor/formatting-marks'
-import { pageFrames } from './components/NavPageThumbs'
 import {
   COMMENT_AREA_W,
   clearMarginAnnotations,
@@ -535,6 +537,12 @@ import {
 import { blockIndexAtPos, type PageLayout } from './editor/goto'
 import { Ribbon, type ConvertFormat } from './components/Ribbon'
 import {
+  defaultParagraphStyleId,
+  headingStyleId,
+  undefinedBuiltIns,
+  type StyleMap,
+} from './style-gallery'
+import {
   AdjustListIndentsDialog,
   DefineBulletDialog,
   DefineMultilevelDialog,
@@ -564,6 +572,7 @@ import {
   AI_REWRITE_ACK_KEY,
   LinkInsertModal,
   TableInsertModal,
+  applyGalleryStyle,
   applyParagraphStyle,
   clearParagraphFormatting,
   insertImageFromDataUrl,
@@ -646,8 +655,6 @@ import {
   getActiveSubEditor,
   setActiveSubEditor,
   subscribeSubEditorState,
-  textboxEditorsIn,
-  textModeBoxAt,
 } from './editor/active-editor'
 import { installSelectionBar } from './editor/selection-bar'
 import type { CompareEntry } from './editor/compare'
@@ -731,7 +738,7 @@ import { VerticalRuler } from './components/VerticalRuler'
 import { docBodyFont, docHasCjk, docLineFactor, docStyleCss, docThemeCss } from './doc-style-css'
 import { docFontsCoveredBy } from './font-check'
 import { fontAliasAnswers, onFontAliasesChanged } from './system-fonts'
-import { onTableStyleFirstDrawn, tableStylesInUse } from './table-style-use'
+import { onTableStyleFirstDrawn } from './table-style-use'
 import { isDocDirty, runGuardedCandidate, runGuardedDocumentAction } from './doc-dirty'
 import {
   EMPTY_HF_VARIANTS,
@@ -786,7 +793,7 @@ import {
 import { syncReflections } from './editor/text-reflection'
 import { hfDesignValue } from './editor/hf-designs'
 import { openDataOfChart } from './editor/chart-data'
-import { BlockIndex, flowBottomOf } from './pagination-index'
+import { BlockIndex } from './pagination-index'
 import { isPhasedContentPending, waitForFullContent } from './phased-content'
 import { sameSectionInfos } from './pagination-sections'
 import {
@@ -1196,6 +1203,14 @@ const ReplacePictureIconDialog = lazy(() =>
     default: ReplacePictureIconDialog,
   })),
 )
+
+/** the language a new phonetic guide is tagged with, by UI language, when the document names none */
+const RUBY_LANGS: Record<string, string> = {
+  zh: 'zh-CN',
+  'zh-TW': 'zh-TW',
+  ja: 'ja-JP',
+  ko: 'ko-KR',
+}
 
 export function App() {
   // subscribe to language switches for re-render; strings all go through module-level t, so memoized callbacks never capture stale closures
@@ -1625,6 +1640,16 @@ export function App() {
   const [themeColors, setThemeColors] = useState<ThemeColors | null>(null)
   // Word's built-in table styles under the document theme, for Table Design
   const builtInTableStylesRef = useRef<Map<string, StyleInfo> | null>(null)
+  const [builtInQuickStyles, setBuiltInQuickStyles] = useState<StyleMap>(new Map())
+  useEffect(() => {
+    let live = true
+    void loadBuiltInQuickStyleInfos(themeColors, themeFonts).then((infos) => {
+      if (live) setBuiltInQuickStyles(infos)
+    })
+    return () => {
+      live = false
+    }
+  }, [themeColors, themeFonts])
   useEffect(() => {
     let live = true
     void loadBuiltInTableStyleInfos(themeColors).then((infos) => {
@@ -1819,6 +1844,9 @@ export function App() {
   const saveImageAs = useCallback((src: string) => void window.desktop.saveImageAs(src), [])
   const [showFontDialog, setShowFontDialog] = useState(false)
   const [showParaDialog, setShowParaDialog] = useState(false)
+  const [phoneticGuide, setPhoneticGuide] = useState<{ editor: Editor; target: RubyTarget } | null>(
+    null,
+  )
   /** the span the reader is naming to withhold it from the model */
   const [redactTarget, setRedactTarget] = useState<{
     from: number
@@ -8185,7 +8213,9 @@ export function App() {
       const spacing = (lineSpacing: number) =>
         onTarget((ed) => setParaAttrs(ed, { lineSpacing, lineRule: null, lineRawTwips: null }))
       const style = (level: 'p' | 'h1' | 'h2' | 'h3') =>
-        onBody((ed) => applyParagraphStyle(ed, level, ribbonStylesRef.current))
+        onBody(() =>
+          applyHeadingLevelRef.current(level === 'p' ? 0 : (Number(level[1]) as 1 | 2 | 3)),
+        )
       // true: the key is handled and its default suppressed
       const run: Record<AppShortcut, () => boolean> = {
         // Ctrl/Cmd+O stays the browser's own dialog where the host grants no Open
@@ -8824,6 +8854,7 @@ export function App() {
     let saved = Array.from(el.childNodes)
     el.replaceChildren(...hfKeptInEditing(saved))
     el.classList.add('page-hf-editing')
+    let committed = false
     const handle = mountHfEditor(el, {
       value,
       pageNo: page,
@@ -8834,6 +8865,7 @@ export function App() {
       unstatedSpacing: hfUnstatedSpacingOf(fileCtxRef.current.doc?.parsed),
       pictureLines: hfPictureLines(resolved.images).lines,
       onCommit: (next) => {
+        committed = true
         // the ribbon may have unlinked the section since the editor opened
         commitHfAtRef.current(si, kind, variant, next, resolved.owner)
       },
@@ -8841,6 +8873,9 @@ export function App() {
         host.classList.remove('page-hf-editing')
         // the text committed at a pause is drawn already: the next pagination keeps this element
         host.replaceChildren(...saved)
+        // a change of the format alone changes no key of the gap, so what was put back is
+        // from before it: ask for the strips anew
+        if (committed) setGapHfDrawn((n) => n + 1)
         if (hfEditorRef.current === handle) hfEditorRef.current = null
         setHfEditing(null)
       },
@@ -9178,6 +9213,11 @@ export function App() {
   )
   const ribbonStylesRef = useRef(ribbonStyles)
   ribbonStylesRef.current = ribbonStyles
+  /** the built-in styles this document does not define: listed as in Word, defined with their first use */
+  const undefinedStyles = useMemo(
+    () => (ribbonStyles ? undefinedBuiltIns(builtInQuickStyles, ribbonStyles) : builtInQuickStyles),
+    [builtInQuickStyles, ribbonStyles],
+  )
 
   /** every function prop of the memoized Ribbon, with stable identities (dispatches into the latest render's closures) */
   // ---- selection-scoped AI edit queue ----
@@ -9382,6 +9422,47 @@ export function App() {
     ctx.setStyleUpserts(next)
     return null
   }, [])
+  const builtInDefinition = (styleId: string): StyleUpsert | null =>
+    undefinedStyles.has(styleId)
+      ? builtInQuickStyleUpsert(
+          styleId,
+          defaultParagraphStyleId(ribbonStylesRef.current),
+          !!themeFonts,
+        )
+      : null
+  /** changing a built-in style defines it first */
+  const upsertStyle = (up: StyleUpsert): string | null => {
+    const definition = builtInDefinition(up.styleId)
+    if (definition && !up.remove) upsertStyleDef(definition)
+    return upsertStyleDef(up)
+  }
+  /**
+   * What gives the document the definition of a built-in style it does not have,
+   * in the edit that uses it. Unstyled text is in Normal already: that needs none.
+   */
+  const definingStyle = (info: StyleInfo): ((tr: Transaction) => void) | undefined => {
+    const definition = info.isDefault ? null : builtInDefinition(info.styleId)
+    return definition ? () => void upsertStyleDef(definition) : undefined
+  }
+  const applyStyleInfo = (info: StyleInfo) => {
+    if (editor)
+      applyGalleryStyle(
+        editor,
+        getActiveSubEditor(),
+        info,
+        ribbonStylesRef.current,
+        formatState.charStyleId,
+        definingStyle(info),
+      )
+  }
+  applyHeadingLevelRef.current = (level) => {
+    if (!editor) return
+    const styles = ribbonStylesRef.current
+    const builtIn =
+      level && !headingStyleId(styles, level) ? undefinedStyles.get(`Heading${level}`) : undefined
+    if (builtIn) applyGalleryStyle(editor, null, builtIn, styles, null, definingStyle(builtIn))
+    else applyParagraphStyle(editor, level ? `h${level}` : 'p', styles)
+  }
   // Table Design picked a style: a Word built-in the document does not define
   // yet is written into its styles first, as Word does
   const prepareTableStyle = (styleId: string) => {
@@ -9695,6 +9776,12 @@ export function App() {
     },
     onListDialog: (kind: ListDialogKind) => setListDialog(kind),
     onParagraphDialog: () => setShowParaDialog(true),
+    onPhoneticGuide: (target: Editor) => {
+      const ruby = rubyTargetOf(target.state)
+      if (ruby) setPhoneticGuide({ editor: target, target: ruby })
+      else setStatus(t('ribbonPgSelect'))
+    },
+    definingStyle,
     onPasteDefaults: () => {
       setAutoTextList(autoTextEntries())
       setShowAutoCorrect(true)
@@ -10741,6 +10828,7 @@ export function App() {
         }}
         blocks={doc?.parsed.blocks ?? EMPTY_BLOCKS}
         styles={ribbonStyles}
+        builtInStyles={undefinedStyles}
         onStyleContextMenu={(info, x, y) => {
           setShowStylesPane(true)
           // the pane may have been closed: open it first, then show its menu at the click
@@ -11385,13 +11473,16 @@ export function App() {
                 ref={stylesPaneRef}
                 editor={editor}
                 styles={ribbonStyles}
+                builtIns={undefinedStyles}
+                zoom={zoom}
+                onApply={applyStyleInfo}
                 docName={doc.fileName}
                 docBytes={doc.parsed.internal.originalBytes}
                 docDefaults={doc.parsed.docDefaults}
                 fs={formatState}
                 canEdit={formatState.editable && !isProtected && !readMode && !trackChangesForced}
                 pending={styleUpserts}
-                onUpsert={upsertStyleDef}
+                onUpsert={upsertStyle}
                 onNotice={setStatus}
                 onClose={() => setShowStylesPane(false)}
               />
@@ -11750,8 +11841,38 @@ export function App() {
           onClose={() => setShowFontDialog(false)}
         />
       )}
+      {phoneticGuide && (
+        <PhoneticGuideDialog
+          base={phoneticGuide.target.base}
+          rt={phoneticGuide.target.rt}
+          align={phoneticGuide.target.align}
+          reading={phoneticGuide.target.reading}
+          onApply={namedApply('ribbonPhoneticGuide', (edit) =>
+            applyRuby(
+              phoneticGuide.editor,
+              phoneticGuide.target,
+              edit,
+              doc?.parsed.docDefaults?.eastAsiaLang ?? RUBY_LANGS[lang] ?? 'zh-CN',
+            ),
+          )}
+          onClose={() => setPhoneticGuide(null)}
+        />
+      )}
       {doc && showParaDialog && (
         <ParagraphDialog
+          onSetDefault={(pPr, newDocs) => {
+            const kept = !!newDocs && Object.keys(newDocs).length > 0
+            if (kept) saveParagraphDefault(newDocs)
+            if (Object.keys(pPr).length > 0) {
+              const styleId = defaultParagraphStyleId(ribbonStyles) ?? 'Normal'
+              upsertStyleDef({
+                styleId,
+                ...(ribbonStyles?.has(styleId) ? {} : { builtIn: true }),
+                pPr,
+              })
+            } else if (!kept) return
+            setStatus(t(newDocs ? 'appParaDefaultNewDocs' : 'appParaDefaultDone'))
+          }}
           editor={editor}
           styles={ribbonStyles}
           pageWidth={section?.pageWidth}

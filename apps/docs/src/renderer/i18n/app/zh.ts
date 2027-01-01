@@ -514,6 +514,8 @@ export const zh = {
   appParaSpecialHanging: '悬挂缩进',
   appParaBy: '缩进值',
   appParaUnitChars: '字符',
+  appParaDefaultDone: '默认段落样式已采用这些设置',
+  appParaDefaultNewDocs: '新建空白文档将使用这些段落设置',
   appParaDefaultAsk: '是否要为以下对象设置默认的对齐方式、缩进和间距:',
   appParaDefaultThisDoc: '仅此文档',
   appParaDefaultAllNew: '所有新建空白文档(含文字方向)',

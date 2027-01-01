@@ -1,6 +1,13 @@
 import type { ThemeFileTheme } from '@genoffice/docx-engine'
 import { pictureReplacement } from '../editor/picture-bytes'
-import { imageSizeOf } from '../editor/persistable-image'
+import {
+  clampPictureTwips,
+  ownPictureSize,
+  PICTURE_TWIPS_MAX,
+  PICTURE_TWIPS_MIN,
+  pictureHostWidthPx,
+  sizeWithSide,
+} from '../editor/picture-size'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Lang } from '@genoffice/i18n'
@@ -13,7 +20,7 @@ import type {
   ReactNode,
 } from 'react'
 import type { ChainedCommands, Editor } from '@tiptap/core'
-import { NodeSelection, type Command } from '@tiptap/pm/state'
+import { NodeSelection, type Command, type Transaction } from '@tiptap/pm/state'
 import type { Mark, Node as PMNode } from '@tiptap/pm/model'
 import {
   addColumnAfter,
@@ -153,7 +160,7 @@ import {
   collectUsedStyleIds,
   defaultParagraphStyleId,
   headingStyleId,
-  quickStyleEntries,
+  offeredQuickStyles,
   styleKeyOf,
   styleLabel,
   stylePreviewCss,
@@ -223,6 +230,7 @@ import {
   IconColInsertRight,
   IconMultilevel,
   IconClearFormat,
+  IconPhoneticGuide,
   IconCopy,
   IconCut,
   IconFormatPainter,
@@ -274,6 +282,8 @@ import {
   IconSendToBack,
   IconComments,
 } from './icons'
+const NO_STYLES: ReadonlyMap<string, StyleInfo> = new Map()
+
 interface RibbonProps extends ReviewControls, ViewTabProps {
   /** App keyboard shortcuts reuse ribbon closures through here (font-size stepping keeps its coalescing) */
   actionsRef?: React.MutableRefObject<{
@@ -301,10 +311,16 @@ interface RibbonProps extends ReviewControls, ViewTabProps {
   recentListPresets?: Record<ListPresetKind, CustomNumberingLevel[][]>
   /** document character styles, from ParsedDoc.styles (type === 'character') */
   styles?: Map<string, StyleInfo>
+  /** Word's quick styles the document does not define: Heading 1-3 and the like are offered all the same */
+  builtInStyles?: ReadonlyMap<string, StyleInfo>
+  /** what defines such a style in the document with its first use */
+  definingStyle?: (info: StyleInfo) => ((tr: Transaction) => void) | undefined
   /** document-wide text defaults from styles.xml */
   docDefaults?: DocDefaults
   /** Open the paragraph dialog (line-spacing rule / exact value entry lives there) */
   onParagraphDialog?: () => void
+  /** Phonetic Guide for the selection of the editor that holds the caret */
+  onPhoneticGuide?: (target: Editor) => void
   /** Paste ▸ Set Default Paste…: the host's preferences dialog holds the default paste mode */
   onPasteDefaults?: () => void
   /** Word's table dialogs live in App so the right-click menu and the Table menu share them */
@@ -576,11 +592,7 @@ const TAB_LABEL_KEYS: Record<string, StringKey> = {
   headerFooter: 'ribbonTabHeaderFooter',
 }
 
-/** Word's picture size limits in twips (0.01"–22") */
-export const PICTURE_TWIPS_MIN = 14
-export const PICTURE_TWIPS_MAX = 31680
-export const clampPictureTwips = (twips: number) =>
-  Math.min(PICTURE_TWIPS_MAX, Math.max(PICTURE_TWIPS_MIN, twips))
+export { PICTURE_TWIPS_MIN, PICTURE_TWIPS_MAX, clampPictureTwips }
 
 /** Word's top-right document mode: Viewing wins over Reviewing (read mode hides editing state) */
 export type DocMode = 'editing' | 'reviewing' | 'viewing'
@@ -688,6 +700,7 @@ function RibbonInner({
   documentListPresets,
   recentListPresets,
   onParagraphDialog,
+  onPhoneticGuide,
   onPasteDefaults,
   onTableDialog,
   tableGridlines,
@@ -695,6 +708,8 @@ function RibbonInner({
   onFind,
   onReplace,
   styles,
+  builtInStyles = NO_STYLES,
+  definingStyle,
   onStyleContextMenu,
   docDefaults,
   onOpen,
@@ -1298,27 +1313,8 @@ function RibbonInner({
     const w = fs.imageWidthPx ?? 0
     const h = fs.imageHeightPx ?? 0
     if (!w || !h) return
-    const px = twipsToPx(clampPictureTwips(twips))
-    const side = Math.max(1, Math.round(px))
-    const next =
-      dim === 'w'
-        ? { w: side, h: lockAspect ? Math.max(1, Math.round((px * h) / w)) : h }
-        : { w: lockAspect ? Math.max(1, Math.round((px * w) / h)) : w, h: side }
+    const next = sizeWithSide({ w, h }, dim, twips, lockAspect)
     setPicturePx(next.w, next.h)
-  }
-
-  /** a cell picture resets to its cell's width at most (Word clips a wider one): the
-   *  text column stands in for every other host */
-  const inlinePictureHostWidthPx = (): number => {
-    if (!fs.inlinePicture) return sectionContentWidthPx
-    const sel = ed.state.selection
-    const dom =
-      sel instanceof NodeSelection ? (ed.view.nodeDOM(sel.from) as HTMLElement | null) : null
-    const cell = dom?.closest<HTMLElement>('.page-hf-cell, td, th')
-    if (!cell) return sectionContentWidthPx
-    const cs = getComputedStyle(cell)
-    const inner = cell.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
-    return inner > 0 ? inner : sectionContentWidthPx
   }
 
   /** inline run pictures size through their own node; block pictures through docProtected */
@@ -1351,11 +1347,15 @@ function RibbonInner({
     const url = fs.imageDataUrl
     if (!inImage || !url) return
     try {
-      const natural = await imageSizeOf(url)
-      const scale = Math.min(1, inlinePictureHostWidthPx() / natural.width)
+      // a picture its file crops counts the part the crop shows
+      const natural = await ownPictureSize(ed, url)
+      const hostWidthPx = fs.inlinePicture
+        ? pictureHostWidthPx(ed, sectionContentWidthPx)
+        : sectionContentWidthPx
+      const scale = Math.min(1, hostWidthPx / natural.w)
       setPicturePx(
-        Math.max(1, Math.round(natural.width * scale)),
-        Math.max(1, Math.round(natural.height * scale)),
+        Math.max(1, Math.round(natural.w * scale)),
+        Math.max(1, Math.round(natural.h * scale)),
       )
     } catch {
       /* decode failed: leave as is */
@@ -1505,8 +1505,13 @@ function RibbonInner({
     [fs.doc, galleryStyles],
   )
   const galleryEntries = useMemo(
-    () => quickStyleEntries(galleryStyles, new Set(usedKey ? usedKey.split('\u0001') : [])),
-    [galleryStyles, usedKey],
+    () =>
+      offeredQuickStyles(
+        galleryStyles,
+        styles ? builtInStyles : NO_STYLES,
+        new Set(usedKey ? usedKey.split('\u0001') : []),
+      ),
+    [galleryStyles, styles, builtInStyles, usedKey],
   )
   const activeStyleKey = activeStyleKeyOf(fs, styles)
 
@@ -1656,7 +1661,7 @@ function RibbonInner({
 
   const applyStyle = (info: StyleInfo) => {
     if (!canEdit) return
-    applyGalleryStyle(editor, sub, info, styles, activeCharStyleId)
+    applyGalleryStyle(editor, sub, info, styles, activeCharStyleId, definingStyle?.(info))
   }
 
   /** Style cards, shared by the inline gallery and its overflow menu */
@@ -4049,6 +4054,15 @@ function RibbonInner({
                     onClick={() => clearAllFormatting(editor, sub, styles)}
                   >
                     <IconClearFormat />
+                  </button>
+                  <button
+                    className="rb-icon"
+                    disabled={!canEdit}
+                    data-tip={t('ribbonPhoneticGuide')}
+                    aria-label={t('ribbonPhoneticGuide')}
+                    onClick={() => onPhoneticGuide?.(ed)}
+                  >
+                    <IconPhoneticGuide />
                   </button>
                 </div>
                 <div className="rb-row">

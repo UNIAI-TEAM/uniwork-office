@@ -514,6 +514,8 @@ export const it = {
   appParaSpecialHanging: 'Sporgente',
   appParaBy: 'Rientra di',
   appParaUnitChars: 'Caratteri',
+  appParaDefaultDone: 'Lo stile di paragrafo predefinito ora usa queste impostazioni',
+  appParaDefaultNewDocs: 'I nuovi documenti vuoti inizieranno con queste impostazioni di paragrafo',
   appParaDefaultAsk: "Impostare l'allineamento, il rientro e la spaziatura predefiniti per:",
   appParaDefaultThisDoc: 'Solo questo documento',
   appParaDefaultAllNew: 'Tutti i nuovi documenti vuoti, con la direzione del testo',

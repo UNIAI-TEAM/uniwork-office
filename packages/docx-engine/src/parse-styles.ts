@@ -29,12 +29,7 @@ import {
   themeLangEaSlotFont,
   themedRFonts,
 } from './parse-props'
-import {
-  textFillBeyondColor,
-  w14ReflectionOf,
-  w14TextFillOf,
-  w14TextOutlineOf,
-} from './parse-drawing-geometry'
+import { w14ReflectionOf, w14TextOutlineOf } from './parse-drawing-geometry'
 import { xmlFlagOn } from './section'
 import type {
   DocDefaults,

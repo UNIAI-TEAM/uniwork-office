@@ -10,12 +10,6 @@ import { clipboardPicture } from './paste-picture'
 import { readImageDataUrl } from './persistable-image'
 import { insertImageFromDataUrl } from '../components/ribbon-tabs'
 import {
-  imageFileUrl,
-  REDRAWN_PICTURE_MIMES,
-  storablePicture,
-  type StorablePicture,
-} from './picture-decode'
-import {
   beginForeignPaste,
   defaultPasteMode,
   forceNextPasteMode,

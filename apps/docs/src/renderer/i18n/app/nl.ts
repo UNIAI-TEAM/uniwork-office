@@ -518,6 +518,8 @@ export const nl = {
   appParaSpecialHanging: 'Verkeerd-om',
   appParaBy: 'Met',
   appParaUnitChars: 'tekens',
+  appParaDefaultDone: 'De standaardalineastijl gebruikt nu deze instellingen',
+  appParaDefaultNewDocs: 'Nieuwe lege documenten beginnen met deze alinea-instellingen',
   appParaDefaultAsk: 'Wilt u de standaarduitlijning, -inspringing en -afstand instellen voor:',
   appParaDefaultThisDoc: 'Alleen dit document',
   appParaDefaultAllNew: 'Alle nieuwe lege documenten, met de tekstrichting',
