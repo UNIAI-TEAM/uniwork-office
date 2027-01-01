@@ -228,12 +228,16 @@ export function PdfPage({
       // a page without text would clear the user's selection
       const previousText = holder.querySelector<HTMLElement>(':scope > .textLayer')
       const filling = previousText ? fillText() : null
+      let textComplete = false
       if (filling) {
         // Slow text does not hold the bitmap back for long: the page then changes with
         // the text read so far, and the old text, which no longer fits, goes
         let timer = 0
         await Promise.race([
-          filling.catch(() => {}),
+          filling.then(
+            () => (textComplete = true),
+            () => {},
+          ),
           new Promise((resolve) => (timer = window.setTimeout(resolve, TEXT_WAIT_MS))),
         ])
         window.clearTimeout(timer)
@@ -286,7 +290,7 @@ export function PdfPage({
       if (attachOverlay && imageCanvas) holder.prepend(canvas, imageCanvas)
       else holder.prepend(canvas)
       if (!previousText) holder.append(textDiv)
-      else if (!swapTextLayer(previousText, textDiv)) selectionLostRef.current?.()
+      else if (!swapTextLayer(previousText, textDiv, textComplete)) selectionLostRef.current?.()
       renderedRef.current = {
         page,
         baseCanvas: canvas,

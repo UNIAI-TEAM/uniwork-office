@@ -71,6 +71,7 @@ it('changes bitmap and text together, and gives up the old text when the new one
   const host = document.createElement('div')
   const root = createRoot(host)
   const onRenderState = vi.fn()
+  const onSelectionLost = vi.fn()
   const pdf = (streamTextContent: () => ReadableStream) =>
     ({
       getPage: async () => ({
@@ -96,6 +97,7 @@ it('changes bitmap and text together, and gives up the old text when the new one
           rotationDelta: 0,
           visible: true,
           onRenderState,
+          onSelectionLost,
         }),
       )
     })
@@ -104,6 +106,10 @@ it('changes bitmap and text together, and gives up the old text when the new one
   try {
     await mount(pdf(() => new ReadableStream({ start: (c) => c.close() })))
     const [bitmap, text] = parts()
+    // the slow page has the same text so far, and more to come
+    text!.textContent = ''
+    document.body.append('before', host, 'after')
+    window.getSelection()!.selectAllChildren(document.body)
     const slow = pdf(() => new ReadableStream())
     await mount(slow)
     await act(async () => vi.advanceTimersByTimeAsync(400))
@@ -114,9 +120,12 @@ it('changes bitmap and text together, and gives up the old text when the new one
     expect(parts()[0]).not.toBe(bitmap)
     expect(parts()[1]).not.toBe(text)
     expect(host.querySelectorAll('canvas, .textLayer')).toHaveLength(2)
+    expect(window.getSelection()!.toString()).toBe('')
+    expect(onSelectionLost).toHaveBeenCalledOnce()
     expect(onRenderState).toHaveBeenCalledWith(slow, 1, false)
   } finally {
     vi.useRealTimers()
     await act(async () => root.unmount())
+    document.body.replaceChildren()
   }
 })

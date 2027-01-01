@@ -28,9 +28,14 @@ function textPoint(layer: HTMLElement, offset: number, isStart: boolean): [Node,
  * save, and dropping the old layer would drop the text the user selected meanwhile:
  * the selection moves to the same characters of `next` when the page reads the same.
  * When it does not, a selection that runs through the page is cleared as a whole, for it
- * would cover words the user never selected; the result is then false.
+ * would cover words the user never selected; the result is then false. The same goes for
+ * a `next` that is not `complete`: the text still to come would join the selection.
  */
-export function swapTextLayer(previous: HTMLElement, next: HTMLElement): boolean {
+export function swapTextLayer(
+  previous: HTMLElement,
+  next: HTMLElement,
+  complete: boolean,
+): boolean {
   const selection = window.getSelection()
   const { anchorNode, focusNode } = selection ?? {}
   const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null
@@ -38,7 +43,8 @@ export function swapTextLayer(previous: HTMLElement, next: HTMLElement): boolean
     previous.replaceWith(next)
     return true
   }
-  if (range.intersectsNode(previous) && previous.textContent !== next.textContent) {
+  const same = complete && previous.textContent === next.textContent
+  if (!same && range.intersectsNode(previous)) {
     selection.removeAllRanges()
     previous.replaceWith(next)
     return false
