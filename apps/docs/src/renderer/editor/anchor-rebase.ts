@@ -1,7 +1,7 @@
 import type { Block } from '@genoffice/docx-engine'
 import { Extension } from '@tiptap/core'
 import { Fragment, Mark, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { Step, StepMap, StepResult, type Mappable } from '@tiptap/pm/transform'
 import { PERM_REGIONS_LOAD } from './perm-regions'
 import { TRACK_IGNORE } from './revisions'
@@ -26,7 +26,11 @@ export interface AnchorRebaseTransition {
 
 export type AnchorRebaseMeta =
   | ({ readonly kind: 'transition' } & AnchorRebaseTransition)
-  | { readonly kind: 'reset'; readonly epoch: number | null }
+  | {
+      readonly kind: 'reset'
+      readonly epoch: number | null
+      readonly transitions?: AnchorRebaseState['transitions']
+    }
   | { readonly kind: 'remap' }
 
 export interface AnchorRebaseState {
@@ -251,6 +255,31 @@ export function buildRebaseIndexMap(
 }
 
 /**
+ * The lineage to keep when a save rewrites the document instead of patching it.
+ * The undo history goes, but an AI run snapshot from before the save still holds
+ * the old anchors and Roll back must resolve them. A block whose content is not
+ * the saved one is left out, so it is written again from the model.
+ */
+export function lineageAfterRewrite(
+  state: EditorState,
+  savedDoc: ProseMirrorNode,
+  fromEpoch: number | null,
+  toEpoch: number,
+): AnchorRebaseState['transitions'] {
+  const indexMap = buildRebaseIndexMap(state.doc, savedDoc, fromEpoch)
+  for (let i = 0; i < state.doc.childCount && indexMap.size > 0; i++) {
+    const child = state.doc.child(i)
+    const oldIdx = child.attrs.docxIndex
+    if (typeof oldIdx !== 'number') continue
+    const saved = savedDoc.child(i)
+    if (child.type !== saved.type || !child.content.eq(saved.content)) indexMap.delete(oldIdx)
+  }
+  const transitions = new Map(anchorRebaseKey.getState(state)?.transitions)
+  transitions.set(fromEpoch, { toEpoch, indexMap })
+  return transitions
+}
+
+/**
  * Snapshot disk table signatures (`originalStructure`, `originalFormatting`) keyed
  * by `docxIndex` for `expectedEpoch` (first occurrence owns the anchor).
  */
@@ -381,7 +410,7 @@ export const AnchorRebaseExtension = Extension.create({
             if (meta.kind === 'reset') {
               return {
                 currentEpoch: meta.epoch,
-                transitions: new Map(),
+                transitions: meta.transitions ?? new Map(),
                 tableSignatures:
                   meta.epoch !== null ? buildRebaseTableSignatures(tr.doc, meta.epoch) : new Map(),
               }

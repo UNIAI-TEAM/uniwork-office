@@ -962,6 +962,32 @@ describe('Docs save preserves undo history and selections via epoch-tagged ancho
     })
   })
 
+  it('keeps a surviving protected block when Roll back crosses a save that rewrote the document', async () => {
+    const equation = (v: string): string =>
+      `<w:p><m:oMathPara><m:oMath><m:r><m:t>${v}</m:t></m:r></m:oMath></m:oMathPara></w:p>`
+    const { editor, ctx, path } = await createDocFixture(
+      '<w:p><w:r><w:t>Keep me</w:t></w:r></w:p>' + equation('a+b') + equation('c+d'),
+    )
+    const snapshot = editor.getJSON()
+    const from = editor.state.doc.child(0).nodeSize
+    editor.view.dispatch(editor.state.tr.delete(from, from + editor.state.doc.child(1).nodeSize))
+    expect(await save(ctx, false, false)).toBe(true)
+
+    editor
+      .chain()
+      .setMeta(TABLE_TRAILING_SKIP, true)
+      .setMeta(PERM_REGIONS_LOAD, true)
+      .setContent(snapshot as never)
+      .run()
+    expect(await save(ctx, false, false)).toBe(true)
+
+    const zip = await JSZip.loadAsync(await readFile(path))
+    const xml = await zip.file('word/document.xml')!.async('string')
+    expect(xml).toContain('c+d')
+    // the deleted one left the file with the first save: it cannot come back
+    expect(xml).not.toContain('a+b')
+  })
+
   it('preserves unchanged docTable signatures across stale-epoch remap so originalXml survives', async () => {
     const bodyXml =
       '<w:tbl>' +

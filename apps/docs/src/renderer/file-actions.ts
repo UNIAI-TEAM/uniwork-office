@@ -106,7 +106,9 @@ import {
   buildRebaseTableSignatures,
   droppedProtectedAnchor,
   inferDocEpoch,
+  lineageAfterRewrite,
   planAnchorRebase,
+  type AnchorRebaseState,
   type AnchorRebaseTransition,
   type TopLevelAttrPatch,
 } from './editor/anchor-rebase'
@@ -388,6 +390,7 @@ export function commentsPaneOpensOnLoad(
 function resetEditorHistory(
   editor: Editor,
   epoch: number | null = inferDocEpoch(editor.state.doc),
+  transitions?: AnchorRebaseState['transitions'],
 ): void {
   clearCommentHistory(editor)
   const plugin = editor.state.plugins.find((p) =>
@@ -400,7 +403,7 @@ function resetEditorHistory(
   editor.view.dispatch(
     editor.state.tr
       .setMeta('addToHistory', false)
-      .setMeta(ANCHOR_REBASE_META, { kind: 'reset', epoch }),
+      .setMeta(ANCHOR_REBASE_META, { kind: 'reset', epoch, transitions }),
   )
 }
 
@@ -1901,6 +1904,11 @@ async function saveOnce(
           : { from: selection.from, to: selection.from }
       const caretMarks =
         range.from === range.to || editor.state.storedMarks ? caretMarksSnapshot(editor) : null
+      const savedEpoch = anchorEpochOf(reparsed.blocks)
+      const lineage =
+        savedEpoch === null
+          ? undefined
+          : lineageAfterRewrite(editor.state, savedDoc, previousEpoch, savedEpoch)
       // Rebase saved anchors without recording the reload as a user edit.
       editor.view.dispatch(
         rebaseSavedContent(editor.state, savedDoc)
@@ -1908,7 +1916,7 @@ async function saveOnce(
           .setMeta(PERM_REGIONS_LOAD, true)
           .setMeta(SAME_DOCUMENT_RELOAD, true),
       )
-      resetEditorHistory(editor, anchorEpochOf(reparsed.blocks))
+      resetEditorHistory(editor, savedEpoch, lineage)
       editor.commands.setTextSelection(range)
       restoreMarksAfterDocRewrite(editor, caretMarks)
     }
