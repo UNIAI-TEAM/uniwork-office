@@ -82,7 +82,11 @@ import {
 } from '../shared/markdown-theme'
 import { normalizeSourceWrap } from '../shared/source-wrap'
 import { USER_THEMES_DIR_NAME, listUserThemes, readUserTheme, userThemeExists } from './user-themes'
-import { normalizeMarkdownPageSize, type MarkdownPageSize } from '../shared/markdown-page'
+import {
+  normalizeMarkdownPageSize,
+  sheetFromRequest,
+  type MarkdownPageSize,
+} from '../shared/markdown-page'
 import { MARKDOWN_CHANNELS, MAX_PASTED_IMAGE_BYTES } from '../shared/ipc'
 import type {
   ImageHostConfig,
@@ -1259,7 +1263,7 @@ function registerMarkdownIpc(): void {
     },
   )
 
-  // ---- page geometry (view width + PDF export sheet, #2950) ----
+  // ---- page geometry (view width + PDF export sheet, genoffice#2950) ----
   ipcMain.handle(MARKDOWN_CHANNELS.getMarkdownPageSize, async (): Promise<MarkdownPageSize> => {
     try {
       const raw = JSON.parse(await readFile(imageHostConfigPath(), 'utf8'))
@@ -1421,7 +1425,7 @@ function registerMarkdownIpc(): void {
             )
       if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
       try {
-        const pdf = await printMarkdownPdf(request.html, request.pageSize)
+        const pdf = await printMarkdownPdf(request.html, sheetFromRequest(request.pageSize))
         await writeFile(picked.filePath, pdf)
         if (!isHiddenExport(e.sender.id)) openExportedPdf(picked.filePath)
         return { ok: true, path: picked.filePath }

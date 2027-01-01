@@ -348,7 +348,7 @@ function PageSizePicker({
     inside: () => [wrapRef.current],
   })
   const items: Array<{ id: MarkdownPageSize; label: string }> = [
-    { id: 'auto', label: t('imageFitWindow') },
+    { id: 'auto', label: t('mdPageSizeAuto') },
     { id: 'a4', label: `A4 · ${t('mdPageSizePortrait')}` },
     { id: 'a4-landscape', label: `A4 · ${t('mdPageSizeLandscape')}` },
     { id: 'letter', label: `Letter · ${t('mdPageSizePortrait')}` },

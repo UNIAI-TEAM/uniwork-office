@@ -4,7 +4,7 @@ import {
   serializeMarkdown,
   type MarkdownSourceSnapshot,
 } from './markdown/roundtripSerializer'
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ImageViewer,
   aiPanelInitiallyOpen,
@@ -19,7 +19,6 @@ import {
   pollUntilReady,
   runHeadlessRendererExport,
 } from '@genoffice/electron-utils/headless-export'
-import { safeExternalUrl } from '@genoffice/electron-utils/safe-external-url'
 import { EditorContent, useEditor } from '@tiptap/react'
 import {
   FindPanel,
@@ -55,8 +54,9 @@ import { collectOutline, type OutlineItem } from './editor/outline'
 import { rewriteRawHtmlImages } from './editor/rawHtml'
 import { buildSlashItems } from './editor/slashCommand'
 import type { SlashController, SlashMenuState } from './editor/slashCommand'
+import { linkFragmentPosition } from './editor/linkFollow'
 import { invalidateWikiHeads } from './editor/wikiSuggest'
-import { revealWikiFragment, wikiFragmentPosition, wikiTarget } from './editor/wikilink'
+import { revealWikiFragment, wikiTarget } from './editor/wikilink'
 import type { WikiSuggestController, WikiSuggestState } from './editor/wikiSuggest'
 import { dirOf, refreshWebPictures, setImageBaseDir, VIEW_IMAGE_EVENT } from './editor/localImage'
 import { Ribbon } from './components/Ribbon'
@@ -108,6 +108,12 @@ const MIN_ZOOM = 50
 const MAX_ZOOM = 200
 const ZOOM_STEP = 10
 const SOURCE_APPLY_DEBOUNCE_MS = 150
+const LINK_UNFOLLOWED_KEY = {
+  unsaved: 'linkNeedsSave',
+  fragment: 'linkFragmentMissing',
+  missing: 'wikiLinkUnresolved',
+  refused: 'linkNotOpened',
+} as const
 
 const EMPTY_ENVELOPE: DocEnvelope = {
   frontmatter: '',
@@ -173,16 +179,6 @@ export function deriveAutoFileName(editor: Editor): string {
     return cleanDraftName(name)
   }
   return ''
-}
-
-function followEditorLink(event: MouseEvent<HTMLDivElement>): void {
-  if (event.defaultPrevented || !(event.ctrlKey || event.metaKey)) return
-  if (!(event.target instanceof Element)) return
-  const href = event.target.closest('a[href]')?.getAttribute('href')
-  const target = safeExternalUrl(href, { allowedProtocols: ['http:', 'https:', 'mailto:'] })
-  if (!target) return
-  event.preventDefault()
-  window.open(target, '_blank', 'noopener')
 }
 
 export default function App() {
@@ -449,7 +445,7 @@ export default function App() {
     if (typeof window.markdownApi.takeWikiFragment !== 'function') return
     void window.markdownApi.takeWikiFragment(path).then((fragment) => {
       if (!fragment || filePathRef.current !== path) return
-      const pos = wikiFragmentPosition(current.state.doc, fragment)
+      const pos = linkFragmentPosition(current.state.doc, fragment)
       if (pos === null) return
       revealWikiFragment(current.view, pos)
     })
@@ -513,10 +509,13 @@ export default function App() {
       wikiLink: {
         getDocumentPath: () => filePathRef.current ?? '',
         onOpen: (path, fragment) => {
+          // a frame holds one document: a link to another file has nowhere to go there
+          if (!cap('wikiVault')) return Promise.resolve('refused')
           void window.markdownApi.rememberWikiFragment(path, fragment)
-          void window.markdownApi.openSourcePath(path)
+          const opening = window.markdownApi.openSourcePath(path)
           // a link into the note already on screen opens no tab; jump here
           if (filePathRef.current === path) jumpToWikiFragment(path)
+          return opening
         },
         // the module-level `t`, not the hook's: this memo holds the closure for
         // the life of the editor, and the hook's `t` is a new function each render
@@ -530,6 +529,8 @@ export default function App() {
           createWikiNoteAndOpen(wikiTarget(target))
         },
       },
+      onLinkUnfollowed: (reason, href) =>
+        showToast(translate(LINK_UNFOLLOWED_KEY[reason], { href, target: href }), 'error'),
       blockLink: {
         getDocumentPath: () => filePathRef.current ?? '',
         onCopied: (link) => showToast(translate('blockLinkCopied', { link })),
@@ -1868,7 +1869,7 @@ export default function App() {
                       readOnly={!canEdit || uniwork.readOnly}
                     />
                   )}
-                  <EditorContent editor={editor} onClick={followEditorLink} />
+                  <EditorContent editor={editor} />
                 </div>
               </div>
               {sourceViewOpen && (
