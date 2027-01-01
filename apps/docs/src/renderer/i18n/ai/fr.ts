@@ -89,7 +89,7 @@ export const fr = {
   aiWorkedStepsOne: 'Terminé · {n} étape',
   aiWorkedStepsFew: 'Terminé · {n} étapes',
   aiEditsPaused:
-    "L'assistant travaille sur ce document. Vos modifications sont suspendues ; arrêtez l'assistant pour continuer.",
+    'Mind travaille sur ce document. Vos modifications sont suspendues ; arrêtez Mind pour continuer.',
   aiGroupWorking: 'En cours…',
   aiWorking: 'Traitement en cours',
   aiErrorPrefix: 'Erreur : {error}',

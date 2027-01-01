@@ -94,6 +94,7 @@ export {
   createIpcTransport,
   desktopAiRun,
   IPC_STREAM_SILENCE_TIMEOUT_MS,
+  onNewSession,
 } from './electron-transport'
 export { streamText, writerInput } from './stream-text'
 export type { StreamTextOptions, StreamTextOutcome } from './stream-text'

@@ -31,6 +31,8 @@
   width: 100%;
   min-height: 28px;
   max-height: 168px;
+  /* an empty field is as tall as its placeholder: a narrow panel wraps it, with no scroll arrows */
+  field-sizing: content;
   margin: 0;
   padding: 4px;
   border: 0;
@@ -191,11 +193,16 @@
   height: 28px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--mind-action);
   color: var(--mind-action-text);
   font: inherit;
   cursor: pointer;
+}
+
+/* while Mind answers, the web's Stop is round with the ring about it */
+.mind-box .mind-send.is-stop {
+  border-radius: 999px;
 }
 
 .mind-box .mind-send.has-label {

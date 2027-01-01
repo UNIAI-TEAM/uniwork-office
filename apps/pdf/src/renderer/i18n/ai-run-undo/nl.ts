@@ -5,7 +5,7 @@ export const nl = {
   aiRunUndoDone: 'Uitvoering ongedaan gemaakt',
   aiRunUndoLater:
     'Na deze uitvoering zijn er nog andere wijzigingen gedaan. Maak die eerst ongedaan en daarna de uitvoering.',
-  aiRunUndoBusy: 'Beschikbaar zodra de assistent klaar is.',
+  aiRunUndoBusy: 'Beschikbaar zodra Mind klaar is.',
   aiEditsPaused:
-    'De assistent werkt aan dit document. Je bewerkingen zijn gepauzeerd; stop de assistent om door te gaan.',
+    'Mind werkt aan dit document. Je bewerkingen zijn gepauzeerd; stop Mind om door te gaan.',
 } satisfies Record<keyof typeof zh, string>

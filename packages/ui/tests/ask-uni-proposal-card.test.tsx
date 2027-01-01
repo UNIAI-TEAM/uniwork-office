@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { asAskUniProposal, type AskUniProposal } from '@genoffice/ai-provider/askuni'
 import type { AskUniProposalApi } from '../src/ask-uni'
+import type { AskUniCitationKind } from '@genoffice/ai-provider/askuni'
+import { KindIcon } from '../src/ask-uni/AskUniCitation'
 import { AskUniProposalCard } from '../src/ask-uni/proposals/AskUniProposalCard'
 import { useProposalPatches } from '../src/ask-uni/proposals/use-proposal-patches'
 
@@ -192,6 +194,48 @@ describe('a single row (ask)', () => {
       changes: { title: 'Tên mới' },
     })
   })
+})
+
+describe("the kind before a row's name", () => {
+  const chipIcon = async (kind: string, tool = 'create_task') => {
+    await mount([
+      row('r1', { tool, preview: { target: { kind, id: '', title: 'Việc r1' }, fields: [] } }),
+    ])
+    const chip = host.querySelector('.askuni-p-chip')
+    expect(chip?.textContent).toBe('Việc r1')
+    return chip!.querySelector('svg')?.innerHTML ?? null
+  }
+  const iconOf = async (kind: AskUniCitationKind) => {
+    const probe = document.createElement('div')
+    const probeRoot = createRoot(probe)
+    await act(async () => probeRoot.render(h(KindIcon, { kind })))
+    const drawn = probe.querySelector('svg')!.innerHTML
+    act(() => probeRoot.unmount())
+    return drawn
+  }
+
+  it.each([
+    ['task', 'task'],
+    ['meeting', 'meeting'],
+    ['document', 'document'],
+    ['drive_file', 'document'],
+    ['chat', 'chat'],
+    ['room', 'chat'],
+    ['member', 'member'],
+  ] as const)('of a %s target is the %s icon', async (kind, icon) => {
+    expect(await chipIcon(kind)).toBe(await iconOf(icon))
+  })
+
+  it("is the target's, whatever the action is called", async () => {
+    expect(await chipIcon('room', 'add_task_follower')).toBe(await iconOf('chat'))
+  })
+
+  it.each(['project', 'task_view', 'task_status', 'meeting_feedback', ''])(
+    'is left out for a "%s" target, which this app has no icon for',
+    async (kind) => {
+      expect(await chipIcon(kind, 'create_task')).toBeNull()
+    },
+  )
 })
 
 describe('a row this app cannot show', () => {

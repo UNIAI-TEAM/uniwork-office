@@ -5,7 +5,7 @@ export const ja = {
   aiRunUndoDone: '実行を元に戻しました',
   aiRunUndoLater:
     'この実行のあとに別の変更があります。先にそれらを元に戻してから、この実行を元に戻してください。',
-  aiRunUndoBusy: 'アシスタントの処理が終わると使えます。',
+  aiRunUndoBusy: 'Mind の処理が終わると使えます。',
   aiEditsPaused:
-    'アシスタントがこのドキュメントを処理中です。あなたの編集は一時停止されています。続けるにはアシスタントを停止してください。',
+    'Mind がこのドキュメントを処理中です。あなたの編集は一時停止されています。続けるには Mind を停止してください。',
 } satisfies Record<keyof typeof zh, string>

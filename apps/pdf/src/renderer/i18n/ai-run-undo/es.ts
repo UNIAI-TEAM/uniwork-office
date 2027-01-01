@@ -5,7 +5,7 @@ export const es = {
   aiRunUndoDone: 'Ejecución deshecha',
   aiRunUndoLater:
     'Hay cambios posteriores a esta ejecución. Deshazlos primero y luego deshaz la ejecución.',
-  aiRunUndoBusy: 'Disponible cuando el asistente termine.',
+  aiRunUndoBusy: 'Disponible cuando Mind termine.',
   aiEditsPaused:
-    'El asistente está trabajando en este documento. Tus ediciones están en pausa; detén al asistente para continuar.',
+    'Mind está trabajando en este documento. Tus ediciones están en pausa; detén Mind para continuar.',
 } satisfies Record<keyof typeof zh, string>

@@ -5,7 +5,7 @@ export const pl = {
   aiRunUndoDone: 'Uruchomienie cofnięte',
   aiRunUndoLater:
     'Po tym uruchomieniu wprowadzono kolejne zmiany. Najpierw cofnij je, a potem to uruchomienie.',
-  aiRunUndoBusy: 'Dostępne, gdy asystent skończy.',
+  aiRunUndoBusy: 'Dostępne, gdy Mind skończy.',
   aiEditsPaused:
-    'Asystent pracuje nad tym dokumentem. Twoje zmiany są wstrzymane; zatrzymaj asystenta, aby kontynuować.',
+    'Mind pracuje nad tym dokumentem. Twoje zmiany są wstrzymane; zatrzymaj Mind, aby kontynuować.',
 } satisfies Record<keyof typeof zh, string>
