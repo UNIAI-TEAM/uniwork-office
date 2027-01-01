@@ -64,7 +64,7 @@ test('a CSS file in the themes folder is a theme: listed, applied, live, persist
     const before = await looks(page)
 
     // the menu lists it after the built-in themes, with the folder item last
-    await page.locator('.md-theme-wrap > .rb-big').first().click()
+    await page.locator('.md-theme-wrap > .rb-btn').first().click()
     const menu = page.locator('.md-theme-menu')
     await expect(menu.locator('.md-theme-section')).toHaveText('Your themes')
     await expect(menu.locator('.md-theme-item')).toHaveCount(8)
@@ -109,7 +109,7 @@ test('a CSS file in the themes folder is a theme: listed, applied, live, persist
     // the file is removed: back to the default paper, nothing of the theme left
     await unlink(themeFile)
     await expect.poll(() => looks(page), { timeout: 10_000 }).toEqual(before)
-    await page.locator('.md-theme-wrap > .rb-big').first().click()
+    await page.locator('.md-theme-wrap > .rb-btn').first().click()
     await expect(menu.locator('.md-theme-section')).toHaveCount(0)
     await expect(menu.locator('.md-theme-item')).toHaveCount(7)
   } finally {
@@ -173,7 +173,7 @@ test('a theme cannot reach the app chrome, escape its scope or make requests', a
   try {
     const page = await waitForPageWithUrl(launched.app, '://markdown/')
     await page.locator('.ProseMirror').first().waitFor({ timeout: 45_000 })
-    await page.locator('.md-theme-wrap > .rb-big').first().click()
+    await page.locator('.md-theme-wrap > .rb-btn').first().click()
     await page.locator('.md-theme-menu .md-theme-item', { hasText: 'Hostile' }).click()
     await expect
       .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-markdown-theme')))
