@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  cupsPrintToPdfOptions,
   htmlExportPath,
   markdownExportPath,
   pdfExportPath,
@@ -139,5 +140,30 @@ describe('markdownExportPath', () => {
     expect(markdownExportPath('/tmp/report')).toBe('/tmp/report.md')
     expect(markdownExportPath('/tmp/report.v2')).toBe('/tmp/report.v2.md')
     expect(markdownExportPath('/tmp/report.pdf')).toBe('/tmp/report.pdf.md')
+  })
+})
+
+describe('macOS CUPS printToPDF options', () => {
+  it('states portrait paper plus landscape for a wide sheet', () => {
+    const opts = cupsPrintToPdfOptions({ widthTwips: 16_838, heightTwips: 11_906 })
+    expect(opts.landscape).toBe(true)
+    expect(opts.pageSize).toEqual({
+      width: 11_906 / 1440,
+      height: 16_838 / 1440,
+    })
+    expect(opts.printBackground).toBe(true)
+    expect(opts.margins).toEqual({ top: 0, bottom: 0, left: 0, right: 0 })
+  })
+
+  it('does not set landscape for a portrait sheet and passes scale', () => {
+    const opts = cupsPrintToPdfOptions({ widthTwips: 11_906, heightTwips: 16_838 }, 1.5)
+    expect(opts.landscape).toBeUndefined()
+    expect(opts.pageSize).toEqual({ width: 11_906 / 1440, height: 16_838 / 1440 })
+    expect(opts.scale).toBe(1.5)
+  })
+
+  it('omits pageSize for absent or invalid paper', () => {
+    expect(cupsPrintToPdfOptions(undefined).pageSize).toBeUndefined()
+    expect(cupsPrintToPdfOptions({ widthTwips: -1, heightTwips: 16_838 }).pageSize).toBeUndefined()
   })
 })

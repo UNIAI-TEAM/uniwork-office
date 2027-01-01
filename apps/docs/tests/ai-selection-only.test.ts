@@ -29,6 +29,8 @@ import {
   keptAiScope,
   writeInAiScope,
 } from '../src/renderer/editor/ai-scope-guard'
+import { ANCHOR_REBASE_META, BatchTopLevelAttrStep } from '../src/renderer/editor/anchor-rebase'
+import { PERM_REGIONS_LOAD } from '../src/renderer/editor/perm-regions'
 
 interface JsonNode {
   type: string
@@ -454,6 +456,25 @@ describe('a kept selection', () => {
     expect(keptAiScope(editor, id)).toMatchObject({ from: 15, to: 19 })
     editor.view.dispatch(editor.state.tr.delete(14, 20))
     expect(keptAiScope(editor, id)).toBeNull()
+  })
+
+  it.each(['transition', 'remap'])('stays when a save only moves anchors (%s)', (kind) => {
+    const editor = createEditor(CV())
+    const id = keepAiScope(editor, { from: 12, to: 16 })!
+    setAiScope(editor, { from: 12, to: 16 })
+    editor.view.dispatch(
+      editor.state.tr
+        .step(new BatchTopLevelAttrStep([{ pos: 0, attrs: { docxIndex: 7 } }]))
+        .setMeta(ANCHOR_REBASE_META, {
+          kind,
+          fromEpoch: null,
+          toEpoch: 1,
+          indexMap: new Map(),
+        })
+        .setMeta(PERM_REGIONS_LOAD, true),
+    )
+    expect(keptAiScope(editor, id)).toMatchObject({ from: 12, to: 16 })
+    expect(aiScopeRange(editor)?.lost).toBeFalsy()
   })
 
   it.each([

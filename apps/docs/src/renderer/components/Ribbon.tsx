@@ -29,6 +29,8 @@ import {
 import type {
   Block,
   CustomNumberingLevel,
+  CellBorder,
+  TableStyleDisplay,
   DocDefaults,
   HeaderFooter,
   HfImage,
@@ -135,7 +137,6 @@ import {
   type TableBorderMode,
 } from '../editor/table-borders'
 import {
-  applyTablePreset,
   repeatHeaderState,
   setTableAutoFit,
   setTableLookOption,
@@ -158,6 +159,10 @@ import {
   stylePreviewCss,
 } from '../style-gallery'
 import { RibbonColorPalette } from './ribbon-color-palette'
+import { switchBorderPainter } from '../editor/table-border-painter'
+import { LineSample, PEN_WEIGHTS, penStyleLabel, themeBorderPens } from './table-border-pens'
+import { TableStyleGallery } from './table-style-gallery'
+import { applyTableStyle } from '../editor/table-style-apply'
 import { HeaderFooterTab, type HfAction, type HfEditingInfo } from './ribbon-hf-tab'
 import { PasteSpecialDialog } from './PasteSpecialDialog'
 import { FILE_MENU_FIXED_QUERY, closeOnResize, fileMenuAnchor } from './file-menu-anchor'
@@ -247,6 +252,8 @@ import {
   IconRowInsertAbove,
   IconRowInsertBelow,
   IconShading,
+  IconBorderPainter,
+  IconBorderStyles,
   IconChangeCase,
   IconFontColorA,
   IconShrinkFont,
@@ -345,6 +352,8 @@ interface RibbonProps extends ReviewControls, ViewTabProps {
   onThemeFonts: (fonts: ThemeFonts) => void
   themeColors: ThemeColors | null
   onThemeColors: (colors: ThemeColors) => void
+  /** writes a Word built-in table style into the document if it lacks it; answers how it draws */
+  onPrepareTableStyle?: (styleId: string) => TableStyleDisplay | undefined
   onDesignDefault: () => void
   onThemePick?: (theme: ThemeFileTheme) => void
   onThemeSave?: () => void
@@ -364,6 +373,11 @@ interface RibbonProps extends ReviewControls, ViewTabProps {
   sources: SourceInfo[]
   /** footnotes/endnotes hold Zotero citation fields the bridge cannot see yet */
   zoteroNoteFields?: boolean
+  zoteroLibraryOpen?: boolean
+  zoteroAutoRefresh?: boolean
+  onZoteroQuickCite?: () => void
+  onZoteroLibrary?: () => void
+  onZoteroAutoRefresh?: () => void
   onAddSource: (source: SourceInfo) => void
   /** TOC page-number backfill: docHeadings in document order → real page numbers (null when not computable) */
   headingPages?: () => number[] | null
@@ -385,6 +399,8 @@ interface RibbonProps extends ReviewControls, ViewTabProps {
   /** Home > Styles > Styles Pane (Word for Mac) */
   showStylesPane?: boolean
   onShowStylesPane?: (v: boolean) => void
+  /** right-click a Quick Style card: open the Styles pane's Modify/Update/New menu */
+  onStyleContextMenu?: (info: StyleInfo, x: number, y: number) => void
   /** Word-style top-right cluster: Show Comments toggle with its Contextual / List caret */
   showComments: boolean
   onToggleComments: () => void
@@ -541,50 +557,6 @@ type RibbonTab =
   | (typeof SHAPE_TABS)[number]
   | (typeof HF_TABS)[number]
 
-const TABLE_PRESETS = [
-  {
-    label: 'ribbonTablePresetGrid',
-    headerFill: null,
-    band1Fill: null,
-    band2Fill: null,
-    borderColor: '808080',
-  },
-  {
-    label: 'ribbonTablePresetBlueHeader',
-    headerFill: 'D9EAF7',
-    band1Fill: null,
-    band2Fill: null,
-    borderColor: '5B9BD5',
-  },
-  {
-    label: 'ribbonTablePresetBlueBanded',
-    headerFill: 'BDD7EE',
-    band1Fill: 'DDEBF7',
-    band2Fill: 'FFFFFF',
-    borderColor: '9DC3E6',
-  },
-  {
-    label: 'ribbonTablePresetGrayBanded',
-    headerFill: 'D9E1F2',
-    band1Fill: 'E7E6E6',
-    band2Fill: 'FFFFFF',
-    borderColor: 'A5A5A5',
-  },
-  {
-    label: 'ribbonTablePresetGreenHeader',
-    headerFill: 'E2F0D9',
-    band1Fill: null,
-    band2Fill: null,
-    borderColor: '70AD47',
-  },
-] as const satisfies ReadonlyArray<{
-  label: StringKey
-  headerFill: string | null
-  band1Fill: string | null
-  band2Fill: string | null
-  borderColor: string
-}>
-
 // tab values double as internal-state / external tabRequest keys; translated for display via these string keys
 const TAB_LABEL_KEYS: Record<string, StringKey> = {
   file: 'ribbonTabFile',
@@ -723,6 +695,7 @@ function RibbonInner({
   onFind,
   onReplace,
   styles,
+  onStyleContextMenu,
   docDefaults,
   onOpen,
   onSave,
@@ -752,7 +725,9 @@ function RibbonInner({
   onWatermark,
   themeFonts,
   onThemeFonts,
+  themeColors,
   onThemeColors,
+  onPrepareTableStyle,
   onDesignDefault,
   onThemePick,
   onThemeSave,
@@ -769,6 +744,11 @@ function RibbonInner({
   onInsertNote,
   sources,
   zoteroNoteFields,
+  zoteroLibraryOpen,
+  zoteroAutoRefresh,
+  onZoteroQuickCite,
+  onZoteroLibrary,
+  onZoteroAutoRefresh,
   onAddSource,
   headingPages,
   zoom,
@@ -1400,6 +1380,31 @@ function RibbonInner({
     ? Math.max(1, section.pageHeight - section.marginTop - section.marginBottom)
     : 13200
 
+  // the Border Painter works on the table the selection is in
+  const switchPainter = (active: boolean, pen: CellBorder) => {
+    editor.view.focus()
+    enterSelectedTable(editor.state, editor.view.dispatch)
+    const painter = editor.storage.tableBorderPainter
+    painter.pen = pen
+    switchBorderPainter(painter, editor.view, active)
+  }
+  // a pen picked in Borders turns the Border Painter on, as in Word
+  const pickPen = (pen: CellBorder) => {
+    setBorderStyle(pen.style)
+    setBorderSz(pen.szEighths ?? 4)
+    setBorderColor(pen.color && pen.color !== 'auto' ? pen.color : '000000')
+    switchPainter(true, pen)
+  }
+  const [painterActive, setPainterActive] = useState(false)
+  useEffect(() => {
+    const painter = editor?.storage.tableBorderPainter
+    if (!painter) return
+    painter.onChange = setPainterActive
+    setPainterActive(painter.active)
+    return () => {
+      painter.onChange = null
+    }
+  }, [editor])
   const [lastBorderMode, setLastBorderMode] = useState<TableBorderMode>('bottom')
   const LastBorderIcon = TABLE_BORDER_ITEMS[lastBorderMode].Icon
   const applyCellBorders = (mode: TableBorderMode) => {
@@ -1685,6 +1690,12 @@ function RibbonInner({
               data-style-id={info.styleId}
               aria-keyshortcuts={(styleRow(info) && shortcutAria(styleRow(info)!)) || undefined}
               onClick={() => apply(info)}
+              onContextMenu={(e) => {
+                if (!onStyleContextMenu || !canEdit || (!isChar && !!sub)) return
+                e.preventDefault()
+                e.stopPropagation()
+                onStyleContextMenu(info, e.clientX, e.clientY)
+              }}
             >
               <span className="style-card-preview" style={stylePreviewCss(info, docDefaults)}>
                 {isChar ? 'Aa' : t('ribbonStylePreview')}
@@ -2965,66 +2976,19 @@ function RibbonInner({
         ) : tab === 'tableDesign' ? (
           <div className="table-ribbon-body">
             <div className="table-tool-group">
-              <div className="table-style-gallery">
-                <button
-                  className="table-style-card"
-                  data-tip={t('ribbonRemoveTableStyleTip')}
-                  aria-label={t('ribbonNoStyle')}
-                  onClick={() => chain().updateAttributes('docTable', { tblStyleId: null }).run()}
-                >
-                  <span className="table-style-card-grid plain" />
-                  <span>{t('ribbonNoStyle')}</span>
-                </button>
-                {TABLE_PRESETS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    className="table-style-card"
-                    data-tip={t(preset.label)}
-                    aria-label={t(preset.label)}
-                    onClick={() => runTableCommand(applyTablePreset(preset))}
-                  >
-                    <span
-                      className="table-style-card-grid"
-                      style={{
-                        borderColor: `#${preset.borderColor}`,
-                        borderTopColor: `#${preset.headerFill ?? 'FFFFFF'}`,
-                        background: `repeating-linear-gradient(to bottom,#${preset.band1Fill ?? 'FFFFFF'} 0 50%,#${preset.band2Fill ?? preset.band1Fill ?? 'FFFFFF'} 50% 100%)`,
-                      }}
-                    />
-                    <span>{t(preset.label)}</span>
-                  </button>
-                ))}
-                {[...(styles?.values() ?? [])]
-                  .filter((info) => info.type === 'table' && info.styleId !== 'TableNormal')
-                  .map((info) => (
-                    <button
-                      key={info.styleId}
-                      className={
-                        tableAttrs.tblStyleId === info.styleId
-                          ? 'table-style-card active'
-                          : 'table-style-card'
-                      }
-                      data-tip={t('ribbonApplyTableStyleTip', { name: styleLabel(info, t) })}
-                      aria-label={styleLabel(info, t)}
-                      onClick={() =>
-                        chain().updateAttributes('docTable', { tblStyleId: info.styleId }).run()
-                      }
-                    >
-                      <span
-                        className="table-style-card-grid"
-                        style={{
-                          background: info.tableDisplay?.fill
-                            ? `#${info.tableDisplay.fill}`
-                            : undefined,
-                          borderTopColor: info.tableDisplay?.firstRow?.fill
-                            ? `#${info.tableDisplay.firstRow.fill}`
-                            : undefined,
-                        }}
-                      />
-                      <span>{styleLabel(info, t)}</span>
-                    </button>
-                  ))}
-              </div>
+              <TableStyleGallery
+                styles={styles}
+                themeColors={themeColors}
+                look={tableLook}
+                activeStyleId={(tableAttrs.tblStyleId as string | null) ?? null}
+                open={dropdown === 'tableStyles'}
+                onOpenChange={(open) => setDropdown(open ? 'tableStyles' : null)}
+                onPick={(styleId) =>
+                  runTableCommand(
+                    applyTableStyle(styleId, styleId ? onPrepareTableStyle?.(styleId) : undefined),
+                  )
+                }
+              />
               <div className="ribbon-group-label">{t('ribbonGroupTableStyles')}</div>
             </div>
             <div className="ribbon-sep" />
@@ -3133,22 +3097,24 @@ function RibbonInner({
               </div>
               <div className="table-border-opts">
                 <Dropdown
-                  tip={t('ribbonBorderStyle')}
-                  ariaLabel={t('ribbonBorderStyle')}
+                  tip={t('ribbonBorderLineStyle')}
+                  ariaLabel={t('ribbonBorderLineStyle')}
                   className="table-border-style"
                   value={borderStyle}
                   options={BORDER_STYLE_OPTIONS}
-                  onPick={setBorderStyle}
+                  onPick={(style) => pickPen({ style, szEighths: borderSz, color: borderColor })}
                 />
                 <Dropdown
                   tip={t('ribbonBorderWidth')}
                   ariaLabel={t('ribbonBorderWidth')}
                   value={String(borderSz)}
-                  options={[4, 8, 12, 18, 24].map((sz) => ({
+                  options={PEN_WEIGHTS.map(([sz, n]) => ({
                     value: String(sz),
-                    label: t('ribbonPtValue', { n: sz / 8 }),
+                    label: t('ribbonPtValue', { n }),
                   }))}
-                  onPick={(v) => setBorderSz(Number(v))}
+                  onPick={(v) =>
+                    pickPen({ style: borderStyle, szEighths: Number(v), color: borderColor })
+                  }
                 />
                 <div className="rb-split-wrap">
                   <button
@@ -3170,12 +3136,71 @@ function RibbonInner({
                       current={borderColor}
                       noneLabel={t('ribbonAutomatic')}
                       onPick={(hex) => {
-                        setBorderColor(hex ?? '000000')
+                        pickPen({ style: borderStyle, szEighths: borderSz, color: hex ?? '000000' })
                         setDropdown(null)
                       }}
                     />
                   )}
                 </div>
+              </div>
+              <div className="table-border-opts">
+                <div className="rb-split-wrap">
+                  <button
+                    className={`table-command-row table-command-row-caret${dropdown === 'tableBorderStyles' ? ' active' : ''}`}
+                    aria-expanded={dropdown === 'tableBorderStyles'}
+                    onClick={() =>
+                      setDropdown((current) =>
+                        current === 'tableBorderStyles' ? null : 'tableBorderStyles',
+                      )
+                    }
+                  >
+                    <IconBorderStyles size={17} />
+                    <span>{t('ribbonBorderStyle')}</span>
+                    <IconCaret size={12} />
+                  </button>
+                  {dropdown === 'tableBorderStyles' && (
+                    <div data-rb-panel="" className="tbl-pen-panel">
+                      <div className="tbl-gallery-heading">{t('ribbonThemeBorders')}</div>
+                      {themeBorderPens(themeColors).map((row, r) => (
+                        <div key={r} className="tbl-pen-row">
+                          {row.map((pen) => (
+                            <button
+                              key={`${pen.style}${pen.szEighths}${pen.color}`}
+                              className="tbl-pen-swatch"
+                              style={{ color: `#${pen.color}` }}
+                              aria-label={t('ribbonPenSwatch', {
+                                style: t(penStyleLabel(pen.style)),
+                                weight: (pen.szEighths ?? 4) / 8,
+                                color: `#${pen.color}`,
+                              })}
+                              onClick={() => {
+                                pickPen(pen)
+                                setDropdown(null)
+                              }}
+                            >
+                              <LineSample pen={pen} width={36} />
+                            </button>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button
+                  className={`table-command-row${painterActive ? ' active' : ''}`}
+                  data-tip={t('ribbonBorderPainterTip')}
+                  aria-pressed={painterActive}
+                  onClick={() =>
+                    switchPainter(!painterActive, {
+                      style: borderStyle,
+                      szEighths: borderSz,
+                      color: borderColor,
+                    })
+                  }
+                >
+                  <IconBorderPainter size={17} />
+                  <span>{t('ribbonBorderPainter')}</span>
+                </button>
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupBorders')}</div>
             </div>
@@ -4797,6 +4822,11 @@ function RibbonInner({
             zoteroNoteFields={zoteroNoteFields}
             onAddSource={onAddSource}
             headingPages={headingPages}
+            zoteroLibraryOpen={zoteroLibraryOpen}
+            zoteroAutoRefresh={zoteroAutoRefresh}
+            onZoteroQuickCite={onZoteroQuickCite}
+            onZoteroLibrary={onZoteroLibrary}
+            onZoteroAutoRefresh={onZoteroAutoRefresh}
           />
         ) : tab === 'mailings' ? (
           <MailingsTab

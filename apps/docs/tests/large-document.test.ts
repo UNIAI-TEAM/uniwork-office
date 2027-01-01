@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { Block } from '@genoffice/docx-engine'
 import {
+  CELL_BLOCKS,
   CHARS_PER_BLOCK,
   HUGE_DOC_REFUSE_CHARS,
   HUGE_DOC_REFUSE_WEIGHT,
   LARGE_DOC_READ_ONLY_WEIGHT,
   LITE_DOC_WEIGHT,
+  docParagraphCount,
+  docTableCells,
   docTextLength,
   docWeight,
   openTierFor,
@@ -47,7 +50,38 @@ describe('docWeight', () => {
   it('counts blocks plus characters of paragraph runs and table cells, nested tables included', () => {
     const blocks = [para('a'.repeat(220)), table([['bb', 'cc']], table([['dddd']]))]
     expect(docTextLength(blocks)).toBe(220 + 4 + 4 + 4)
-    expect(docWeight(blocks)).toBe(2 + Math.round(232 / CHARS_PER_BLOCK))
+    // two outer cells, each holding the one-cell nested table
+    expect(docTableCells(blocks)).toBe(4)
+    expect(docWeight(blocks)).toBe(2 + 4 * CELL_BLOCKS + Math.round(232 / CHARS_PER_BLOCK))
+  })
+
+  it('weighs a big table by its cells, not as the one block it is', () => {
+    // a correspondence log: one 900-row, 10-column table of short cells
+    const cells = Array.from({ length: 900 }, () => Array.from({ length: 10 }, () => 'reply'))
+    const log = [para('Opening'), table(cells)]
+    expect(docTableCells(log)).toBe(9000)
+    expect(docWeight(log)).toBeGreaterThan(LITE_DOC_WEIGHT * 10)
+    expect(openTierFor(docWeight(log))).toBe('lite')
+    // twice that is past the read-only line: it would not fit the memory an
+    // editable open needs
+    const twice = [para('Opening'), table([...cells, ...cells])]
+    expect(openTierFor(docWeight(twice))).toBe('readOnly')
+  })
+
+  it('counts the paragraphs a reader sees, those in cells included', () => {
+    const blocks = [
+      para('a'),
+      para('b'),
+      table(
+        [
+          ['x', 'y'],
+          ['z', ''],
+        ],
+        table([['n']]),
+      ),
+    ]
+    // 2 top-level + 4 cells (an empty cell still holds its paragraph) + 4 nested
+    expect(docParagraphCount(blocks)).toBe(2 + 4 + 4)
   })
 
   it('a long-paragraph document outweighs a short one with more blocks', () => {
@@ -63,6 +97,20 @@ describe('docWeight', () => {
       value: 10,
       limit: HUGE_DOC_REFUSE_WEIGHT,
     })
+    // table cells weigh in, so a refusal they trip must report past the limit
+    const cells = HUGE_DOC_REFUSE_WEIGHT / CELL_BLOCKS
+    const huge = [
+      {
+        type: 'table',
+        table: { rows: [Array.from({ length: cells }, () => ({ paras: ['x'] }))] },
+      } as unknown as Block,
+    ]
+    expect(openTierFor(docWeight(huge))).toBe('refuse')
+    expect(refusalMeasureFor(huge)).toEqual({
+      kind: 'paragraphs',
+      value: 1 + cells * CELL_BLOCKS,
+      limit: HUGE_DOC_REFUSE_WEIGHT,
+    })
     const longText = [para('x'.repeat(1_000))]
     expect(refusalMeasureFor(longText)).toEqual({
       kind: 'characters',
@@ -71,6 +119,12 @@ describe('docWeight', () => {
     })
   })
 })
+
+/** what dropping the undo history reads: an empty document and a transaction to mark */
+function resettableState() {
+  const tr = { setMeta: () => tr }
+  return { plugins: [], doc: { childCount: 0 }, tr }
+}
 
 describe('loadFile refuse tier (SIZE-F1)', () => {
   it(
@@ -134,7 +188,7 @@ describe('loadFile refuse tier (SIZE-F1)', () => {
       const fakeEditor = {
         isDestroyed: false,
         isEditable: true,
-        state: { plugins: [] },
+        state: resettableState(),
         storage: {
           tabStops: {},
           listNumbering: {},
@@ -150,7 +204,7 @@ describe('loadFile refuse tier (SIZE-F1)', () => {
           editableState = v
           fakeEditor.isEditable = v
         },
-        view: { dom: { setAttribute: () => {}, removeAttribute: () => {} } },
+        view: { dom: { setAttribute: () => {}, removeAttribute: () => {} }, dispatch: () => {} },
       }
       let statusState: unknown = ''
       const ctx = {
@@ -404,12 +458,12 @@ describe('loadFile refuse tier (SIZE-F1)', () => {
     const fakeEditor = {
       isDestroyed: false,
       isEditable: true,
-      state: { plugins: [] },
+      state: resettableState(),
       storage: { tabStops: {}, listNumbering: {}, justifyShrink: {}, cjkPunctShrink: {} },
       chain: () => chainObj,
       commands: { setContent: () => {}, focus: () => {} },
       setEditable: () => {},
-      view: { dom: { setAttribute: () => {}, removeAttribute: () => {} } },
+      view: { dom: { setAttribute: () => {}, removeAttribute: () => {} }, dispatch: () => {} },
     }
     const ctx = {
       editor: fakeEditor as never,

@@ -73,6 +73,11 @@ const api: DesktopApi = {
   onAiPanelPrefsChanged: (handler) => onValue('app:ai-panel-prefs-changed', handler),
   onChromePressed: (handler) => onSignal('app:chrome-pressed', handler),
   zoteroCommand: (command) => ipcRenderer.invoke('zotero:command', command),
+  zoteroSearch: (query) => ipcRenderer.invoke('zotero:local-search', query),
+  zoteroCollections: () => ipcRenderer.invoke('zotero:local-collections'),
+  zoteroCollectionItems: (collectionKey, query, start) =>
+    ipcRenderer.invoke('zotero:local-collection-items', collectionKey, query, start ?? 0),
+  zoteroCiteData: (keys, style) => ipcRenderer.invoke('zotero:local-cite-data', keys, style),
   onZoteroRequest: (handler) => onValue('zotero:request', handler),
   respondToZotero: (response) => ipcRenderer.send('zotero:response', response),
   openDocx: () => ipcRenderer.invoke('docs:open'),
@@ -174,6 +179,8 @@ const api: DesktopApi = {
   fontAliases: (names: readonly string[]) => ipcRenderer.invoke('docs:font-aliases', names),
   print: (scale?: number, job?: PrintJobOptions, paper?: PrintPaper) =>
     ipcRenderer.invoke('docs:print', scale, job, paper),
+  printPreferences: (deviceName?: string) =>
+    ipcRenderer.invoke('docs:print-preferences', deviceName),
   listPrinters: () => ipcRenderer.invoke('docs:printers'),
   exportPdf: (
     defaultName: string,

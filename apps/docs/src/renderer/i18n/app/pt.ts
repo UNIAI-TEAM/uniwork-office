@@ -133,6 +133,7 @@ export const pt = {
   appPrintPrinter: 'Impressora',
   appPrintDefaultPrinter: 'Impressora padrão',
   appPrintSystemDialog: 'Caixa de diálogo de impressão do sistema…',
+  appPrintPreferences: 'Preferências de impressão…',
   appPrintCopies: 'Cópias',
   appPrintCollate: 'Agrupar',
   appPrintDuplex: 'Frente e verso',

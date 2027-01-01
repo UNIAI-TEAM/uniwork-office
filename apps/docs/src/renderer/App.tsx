@@ -5,7 +5,7 @@ import {
   hasHfReferences,
 } from './editor/field-context'
 import { updateStoryNumbering } from './editor/story-fields'
-import { noteAreaPx, noteColumnLayout, noteColumnWidth, noteLines } from './note-columns'
+import { noteAreaPx, noteColumnLayout, noteColumnWidth, noteCutOf, noteLines } from './note-columns'
 import { NotePageSettle } from './note-page-settle'
 import {
   footnotesRestartPerPage,
@@ -141,6 +141,8 @@ import {
   previewFontSettings,
   readDocxStylesXml,
   readDocxThemeFormat,
+  builtInTableStyle,
+  BUILT_IN_TABLE_NORMAL_XML,
   styleSetXmlOf,
   type StyleInfo,
   type StyleUpsert,
@@ -173,6 +175,12 @@ import {
   type MailMergeResponse,
 } from './mail-merge/output'
 import { ZoteroDocumentController } from './zotero/controller'
+import { citeFromZotero, hasZoteroFields } from './zotero/quick-cite'
+import {
+  loadZoteroAutoRefresh,
+  saveZoteroAutoRefresh,
+  shouldAutoRefresh,
+} from './zotero/auto-refresh'
 import { AiPanel, AI_REVISION_AUTHOR } from './ai/AiPanel'
 import { aiProtectionOf } from './ai/docs-skill'
 import type { AiCommentsAccess, AiDocExtras, AiHeaderFooterAccess } from './ai/tools'
@@ -218,9 +226,17 @@ import {
 } from './hf-sections'
 import { installHfFloatEdit, tagHfFloatEl } from './editor/hf-float-edit'
 import { HF_MARGIN_SKIP, hfBandAt, pageMarginBands } from './editor/hf-margin-hit'
+import { loadBuiltInTableStyleInfos } from './editor/built-in-table-style-infos'
 import { hfFooterLine, hfLayoutResolved, hfPhantomSpec, hfWithPhantom } from './hf-phantom'
+import { NoteMeasures } from './editor/note-measures'
 import { hfVariantHeightsPx, sectionHfHeights } from './hf-heights'
-import { makeGapNotesEl, measureNoteHeightDom, noteRowMetrics } from './editor/note-dom'
+import {
+  makeGapNotesEl,
+  measureNoteDom,
+  noteContentOf,
+  noteRowMetrics,
+  type NoteView,
+} from './editor/note-dom'
 import { AiAskPopover } from './components/AiAskPopover'
 import { cap, isReadOnlyProfile, isWebFrame } from './capabilities'
 import { installReadModeEscape } from './read-mode-escape'
@@ -241,8 +257,8 @@ import { useServerMode } from './server-comments/mode'
 import { paraIdResolver } from './server-comments/para-id'
 import { EquationModal, type MathEditTarget } from './components/EquationModal'
 import { HeaderFooterArea } from './components/HeaderFooterArea'
-import { PageFootnotes, PageEndnotes } from './components/PageNoteAreas'
-import type { NoteKind } from './note-format'
+import { PageFootnotes, PageEndnotes, type LastPageNotes } from './components/PageNoteAreas'
+import { noteMarkText, type NoteKind } from './note-format'
 import { PaginationPreview } from './components/PaginationPreview'
 import { imageParaPaginationMeta, paraPaginationMeta, tableWidowOff } from './editor/para-flags'
 import {
@@ -287,6 +303,7 @@ import {
   type BlockMeta,
   type PageNoteItem,
   pageAt,
+  noteCarryAt,
   pageOfY,
   singleCutCell,
   columnLayoutSpecs,
@@ -376,7 +393,7 @@ import { syncWrapObstacles } from './editor/wrap-obstacles'
 import { newObstacleShadow, obstaclePlanDiffs } from './editor/obstacle-plan'
 import { MultipageGrid, snapshotCanvas, type CanvasSnapshot } from './components/MultipageGrid'
 import { layoutMultipage, multipageColumns, multipageZoomForColumns } from './multipage'
-import { setColumnLayout } from './editor/column-layout'
+import { setColumnLayout, turnGap } from './editor/column-layout'
 import { pageMargins } from './page-margins'
 import { syncLineNumbers } from './editor/line-numbers'
 import { formattingMarksPluginKey, sectionBreakMap } from './editor/formatting-marks'
@@ -429,6 +446,8 @@ import { useShallowStable, useStableCallbacks } from './use-stable'
 import { FindPanel } from './components/FindPanel'
 import { ZoomDialog } from './components/ZoomDialog'
 import { TrackChangesOptionsDialog } from './components/TrackChangesOptionsDialog'
+import { ZoteroLibraryPane } from './components/ZoteroLibraryPane'
+import { ZoteroQuickCite } from './components/ZoteroQuickCite'
 import {
   loadTrackChangesOptions,
   movesByAuthor,
@@ -542,7 +561,7 @@ import { stepHangingIndent, stepParagraphIndent } from './editor/indent'
 import { AppOnlyDialog } from './components/AppOnlyDialog'
 import { PasswordDialog } from './components/PasswordDialog'
 import { ProtectDialog, type ProtectDialogResult } from './components/ProtectDialog'
-import { getLang, t, statusText, useI18n, type StatusLine } from './i18n/locale'
+import { getLang, t, statusText, useI18n, type StatusLine, type StringKey } from './i18n/locale'
 import {
   getActiveSubEditor,
   setActiveSubEditor,
@@ -607,7 +626,7 @@ import {
   balloonRevKinds,
   loadBalloonMode,
   markupPrintsIn,
-  noteRunsInView,
+  noteHasRevisions,
   revisionHiddenIn,
   type BalloonMode,
 } from './editor/revision-view'
@@ -622,7 +641,7 @@ import {
   saveCommentsMode,
   type CommentsMode,
 } from './components/comments-mode'
-import { StylesPane } from './components/StylesPane'
+import { StylesPane, type StylesPaneHandle } from './components/StylesPane'
 import { useStoredFlag } from './stored-flag'
 import { Ruler, rulerDims } from './components/Ruler'
 import { RulerBar, rulerBarHeight } from './components/RulerBar'
@@ -664,7 +683,7 @@ import {
   type PendingPdfExport,
 } from './file-actions'
 import { BlockIndex } from './pagination-index'
-import { isPhasedContentPending } from './phased-content'
+import { isPhasedContentPending, waitForFullContent } from './phased-content'
 import { sameSectionInfos } from './pagination-sections'
 import {
   blocksKeepSlicing,
@@ -1282,6 +1301,7 @@ export function App() {
   // Contextual mode opens the panel for a composer or a focus the margin cannot host; it stays until closed
   const [commentPanelOpen, setCommentPanelOpen] = useState(false)
   const [showStylesPane, setShowStylesPane] = useState(false)
+  const stylesPaneRef = useRef<StylesPaneHandle>(null)
   const [commentFocus, setCommentFocus] = useState<{
     id: string
     nonce: number
@@ -1292,6 +1312,8 @@ export function App() {
   const fontSettingsVersionRef = useRef(0)
   const fontSettingsPendingRef = useRef<Promise<void> | null>(null)
   const [styleUpserts, setStyleUpserts] = useState<Record<string, StyleUpsert>>({})
+  const styleUpsertsRef = useRef(styleUpserts)
+  styleUpsertsRef.current = styleUpserts
   const [comments, setCommentsState] = useState<CommentInfo[]>([])
   // Synchronous mirror of the comments state: an agent turn can run several
   // reply_comment calls with no render in between, and each id allocation
@@ -1356,6 +1378,8 @@ export function App() {
   const [footnotes, setFootnotes] = useState<NoteInfo[]>([])
   /** Footnote ids already shown in canvas page gaps (the end-of-document list skips them to avoid duplication) */
   const [gapNoteIds, setGapNoteIds] = useState<Set<string>>(new Set())
+  /** the last page's footnote area: no gap follows that page to hold it */
+  const [lastPageNotes, setLastPageNotes] = useState<LastPageNotes | null>(null)
   const [endnotes, setEndnotes] = useState<NoteInfo[]>([])
   /** Endnote-area anchor: measured flow-end Y (layout px from the page-wrap top); null until measured */
   const [endnotesAreaTop, setEndnotesAreaTop] = useState<number | null>(null)
@@ -1371,9 +1395,56 @@ export function App() {
   }, [])
   const [themeFormat, setThemeFormat] = useState<ThemeFormat | null>(null)
   const [themeFormatDirty, setThemeFormatDirty] = useState(false)
+  const zoteroNoteFields =
+    footnotes.some((note) => note.zoteroField) || endnotes.some((note) => note.zoteroField)
+  const [showZoteroQuickCite, setShowZoteroQuickCite] = useState(false)
+  const [showZoteroLibrary, setShowZoteroLibrary] = useState(false)
+  const [zoteroAutoRefresh, setZoteroAutoRefreshState] = useState(loadZoteroAutoRefresh)
+  const zoteroAutoRefreshRef = useRef(zoteroAutoRefresh)
+  zoteroAutoRefreshRef.current = zoteroAutoRefresh
+  const toggleZoteroAutoRefresh = useCallback(() => {
+    setZoteroAutoRefreshState((on) => {
+      saveZoteroAutoRefresh(!on)
+      return !on
+    })
+  }, [])
+  const zoteroNoteFieldsRef = useRef(zoteroNoteFields)
+  zoteroNoteFieldsRef.current = zoteroNoteFields
+  /** Quick Cite and the library pane: cites the items at the caret, or names what went wrong */
+  const citeZoteroItems = useCallback(async (keys: string[]): Promise<StringKey | null> => {
+    const target = editorRef.current
+    if (!target) return 'zoteroCannotInsert'
+    const generation = currentDocGeneration()
+    const result = await citeFromZotero(target, keys, {
+      isCurrent: () => editorRef.current === target && currentDocGeneration() === generation,
+      documentData: zoteroDocumentDataRef.current,
+      noteFields: zoteroNoteFieldsRef.current,
+      citeData: (wanted, style) => window.desktop.zoteroCiteData(wanted, style),
+      refresh: async () => {
+        const refreshed = await window.desktop.zoteroCommand('refresh')
+        if (!refreshed.ok) throw new Error(refreshed.error ?? 'Zotero refresh failed')
+      },
+    })
+    return result.ok ? null : result.error
+  }, [])
+  const closeZoteroQuickCite = useCallback(() => {
+    setShowZoteroQuickCite(false)
+    editorRef.current?.view.focus()
+  }, [])
   const [themeFonts, setThemeFonts] = useState<ThemeFonts | null>(null)
   const [themeFontsDirty, setThemeFontsDirty] = useState(false)
   const [themeColors, setThemeColors] = useState<ThemeColors | null>(null)
+  // Word's built-in table styles under the document theme, for Table Design
+  const builtInTableStylesRef = useRef<Map<string, StyleInfo> | null>(null)
+  useEffect(() => {
+    let live = true
+    void loadBuiltInTableStyleInfos(themeColors).then((infos) => {
+      if (live) builtInTableStylesRef.current = infos
+    })
+    return () => {
+      live = false
+    }
+  }, [themeColors])
   const [themeColorsDirty, setThemeColorsDirty] = useState(false)
   const [commentComposing, setCommentComposing] = useState(false)
   const [trackChanges, setTrackChanges] = useState(false)
@@ -1609,6 +1680,9 @@ export function App() {
   const zoteroControllerRef = useRef<ZoteroDocumentController | null>(null)
   const editor = useEditor({
     extensions: editorExtensions,
+    // Nothing subscribes to Tiptap's delete event. Computing it replays every
+    // edit and compares all changed ranges against one another after Replace All.
+    enableCoreExtensions: { delete: false },
     content: { type: 'doc', content: [{ type: 'docParagraph' }] },
     editorProps: {
       // Word checks spelling as you type by default; user toggle in Review → Spelling.
@@ -3704,6 +3778,24 @@ export function App() {
   }, [editor, fieldValue, layoutNow, doc, referenceContext])
 
   // editorRef: lets the handlePaste closure (the useEditor config exists before the instance) reach the instance
+  /**
+   * A table style as drawn: the document's own, else Word's built-in one. A
+   * built-in style the gallery wrote into this document in this session reads
+   * as the built-in one (under the document's theme), so it looks the same
+   * before and after the document's style list is read again.
+   */
+  function tableStyleDisplayOf(styleId: string) {
+    const builtIn = builtInTableStylesRef.current?.get(styleId)?.tableDisplay
+    const pending = styleUpsertsRef.current[styleId]
+    if (builtIn && pending?.sourceXml === builtInTableStyle(styleId)?.xml) return builtIn
+    return ribbonStylesRef.current?.get(styleId)?.tableDisplay ?? builtIn
+  }
+
+  // the table style layer reads the same table styles as the gallery's command
+  useEffect(() => {
+    if (!editor) return
+    editor.storage.tableStyleLayer.lookup = (styleId) => tableStyleDisplayOf(styleId)
+  }, [editor])
   useEffect(() => {
     editorRef.current = editor
     zoteroControllerRef.current = null
@@ -3720,6 +3812,8 @@ export function App() {
             new ZoteroDocumentController(activeEditor, {
               get: () => zoteroDocumentDataRef.current,
               set: (value) => {
+                // a Refresh writes the preferences back unchanged: that is not an edit to save
+                if (value === zoteroDocumentDataRef.current) return
                 setZoteroDocumentData(value)
                 setZoteroDocumentDataDirty(true)
               },
@@ -3737,6 +3831,39 @@ export function App() {
       }),
     [setZoteroDocumentData],
   )
+
+  // Refresh on Open: once per opened document, after all of it has streamed in
+  const zoteroRefreshedGenerationRef = useRef(-1)
+  const zoteroOpenedParsed = doc?.parsed
+  useEffect(() => {
+    if (!zoteroOpenedParsed || !editor || !cap('zotero')) return
+    const generation = currentDocGeneration()
+    if (zoteroRefreshedGenerationRef.current === generation) return
+    let live = true
+    void waitForFullContent().then(() => {
+      if (!live || currentDocGeneration() !== generation || editorRef.current !== editor) return
+      // counted only now: a run cut short while the document streamed in leaves it to the next
+      if (zoteroRefreshedGenerationRef.current === generation) return
+      zoteroRefreshedGenerationRef.current = generation
+      const run = shouldAutoRefresh({
+        enabled: zoteroAutoRefreshRef.current,
+        zoteroInstalled: true,
+        editable: editor.isEditable,
+        hasDocumentData: zoteroDocumentDataRef.current !== '',
+        hasFields: hasZoteroFields(editor),
+        noteFields: zoteroNoteFieldsRef.current,
+      })
+      if (!run) return
+      // Zotero not running, or busy with another document: the user can still press Refresh
+      void window.desktop.zoteroCommand('refresh').then(
+        (result) => !result.ok && console.warn('Zotero Refresh on Open skipped', result.error),
+        (error: unknown) => console.warn('Zotero Refresh on Open skipped', error),
+      )
+    })
+    return () => {
+      live = false
+    }
+  }, [zoteroOpenedParsed, editor])
 
   /** Pasted list items lacking a numId (schema default null; saving would lose list semantics):
    *  reuse the numId of an existing same-kind instance, otherwise fall back to creating a definition */
@@ -4416,50 +4543,50 @@ export function App() {
   // height at the renderers' exact styles (DOM wrap truth; the char-width
   // estimate stays as the DOM-less fallback and the parity runner's model)
   const noteRenderInfoOf = useMemo(() => {
-    const cache = new Map<
-      string,
-      { height: number; lineHeightPx: number; fontSizePt: number; fontFamily?: string }
-    >()
+    type NoteRenderInfo = Pick<PageNoteItem, 'height' | 'fontFamily' | 'squeezes'> &
+      Required<Pick<PageNoteItem, 'lineHeightPx' | 'fontSizePt'>>
+    const measures = new NoteMeasures<NoteRenderInfo>()
     return (
       fn: NoteInfo | undefined,
       no: number,
       sec: SectionSettings,
       kind: NoteKind,
-    ): { height: number; lineHeightPx: number; fontSizePt: number; fontFamily?: string } => {
+      view: NoteView = revisionDisplay,
+    ): NoteRenderInfo => {
       const contentW = noteColumnWidth(
         twipsToPx(sec.pageWidth - sec.marginLeft - sec.marginRight),
         kind === 'footnote' ? noteColumnsOf(sec) : null,
       )
-      const key = `${kind}|${fn?.id ?? ''}|${no}|${Math.round(contentW)}|${fn?.styleId ?? ''}|${fn?.text ?? ''}|${revisionDisplay}`
-      let v = cache.get(key)
-      if (!v) {
+      // the grid snaps the line height: sections of one width can differ in it
+      const key = `${kind}|${noteMarkText(kind, no)}|${Math.round(contentW)}|${sec.docGrid?.type ?? ''}:${sec.docGrid?.linePitch ?? ''}|${view}`
+      return measures.get(fn, key, () => {
         const style = noteStyleOf(fn)
         const { lineHeightPx, fontSizePt, fontFamily } = noteRowMetrics(style, sec.docGrid)
-        const richParas = noteRunsInView(revisionDisplay, fn?.richParas)
-        const height =
-          measureNoteHeightDom(
-            {
-              no,
-              text: fn?.text ?? '',
-              ...(richParas ? { richParas } : {}),
-              ...(fn?.noRefMark ? { noRefMark: true as const } : {}),
-            },
-            kind,
+        const content = noteContentOf(fn, view)
+        const measured = measureNoteDom(
+          { no, ...content },
+          kind,
+          contentW,
+          lineHeightPx,
+          fontSizePt,
+          fontFamily,
+          (doc?.parsed.compatibilityMode ?? 0) >= 15,
+        ) ?? {
+          height: estimateFootnoteHeight(
+            content.text,
             contentW,
-            lineHeightPx,
-            fontSizePt,
-            fontFamily,
-          ) ??
-          estimateFootnoteHeight(fn?.text ?? '', contentW, sec.docGrid, undefined, style, richParas)
-        v = { height, lineHeightPx, fontSizePt, ...(fontFamily ? { fontFamily } : {}) }
-        cache.set(key, v)
-      }
-      return v
+            sec.docGrid,
+            undefined,
+            style,
+            content.richParas,
+          ),
+        }
+        return { ...measured, lineHeightPx, fontSizePt, ...(fontFamily ? { fontFamily } : {}) }
+      })
     }
-    // note-list deps only reset the cache (keys carry the note text, but
-    // formatting-only edits keep it — a fresh map re-measures them)
+    // hfMeasureEpoch: the notes wrap anew once a late font has loaded
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [footnotes, endnotes, noteStyleOf, revisionDisplay, noteColumnsOf])
+  }, [noteStyleOf, revisionDisplay, noteColumnsOf, doc?.parsed.compatibilityMode, hfMeasureEpoch])
 
   // the numbers the body shows right now: inserting or deleting a note renumbers
   // its in-text marks in document order, and the note areas must say the same
@@ -4489,11 +4616,11 @@ export function App() {
   // page-bottom heights (px) reserved for footnote references inside a block, one per
   // reference in run order, measured with the marker the page will draw
   const footnoteBandsOf = useCallback(
-    (b: Block): Array<{ heightPx: number; lines?: readonly number[] }> => {
+    (b: Block): NonNullable<BlockMeta['footnoteBands']> => {
       const runs = blockNoteScanRuns(b)
       if (runs.length === 0 || footnotes.length === 0) return []
       const noOf = new Map(footnotes.map((f, i) => [f.id, noteNo('footnote', f.id, i)]))
-      const bands: Array<{ heightPx: number; lines?: readonly number[] }> = []
+      const bands: NonNullable<BlockMeta['footnoteBands']> = []
       for (const run of runs) {
         if (run.noteRef?.kind !== 'footnote') continue
         const sec =
@@ -4501,9 +4628,12 @@ export function App() {
         if (!sec) continue
         const fn = footnotes.find((f) => f.id === run.noteRef!.id)
         const info = noteRenderInfoOf(fn, noOf.get(run.noteRef!.id) ?? 0, sec, 'footnote')
+        const cut = noteCutOf(fn?.paraFormats, info.height, info.lineHeightPx)
         bands.push({
+          id: run.noteRef.id,
           heightPx: info.height,
           ...(hasNoteColumns ? { lines: noteLines(info.height, info.lineHeightPx) } : {}),
+          ...(cut ? { cut } : {}),
         })
       }
       // the once-per-page separator is charged by the pagination engine, not per block
@@ -4704,24 +4834,30 @@ export function App() {
           // paragraph spreads its notes like Word); marker offsets were
           // resolved into noteBands (run order) by applyBlockMeta
           const band = b.noteBands?.length === ids.length ? b.noteBands[ri] : undefined
-          const page = band
-            ? pageOfY(slices, b.top + (b.spaceBeforePx ?? 0) + band.offset)
-            : blockPage
+          const refY = band ? b.top + (b.spaceBeforePx ?? 0) + band.offset : undefined
+          const page = refY === undefined ? blockPage : pageOfY(slices, refY)
           const info = noteRenderInfoOf(fn, noOf.get(id) ?? 0, sec, 'footnote')
-          const richParas = noteRunsInView(revisionDisplay, fn.richParas)
           const cols = hasNoteColumns ? noteColumnsOf(sec) : null
-          out[page]?.push({
+          const item: PageNoteItem = {
             ...(cols ? { cols } : {}),
             no: noOf.get(id) ?? 0,
             id,
-            text: fn.text,
-            ...(richParas ? { richParas } : {}),
-            ...(fn.noRefMark ? { noRefMark: true as const } : {}),
-            height: info.height,
-            lineHeightPx: info.lineHeightPx,
-            fontSizePt: info.fontSizePt,
-            ...(info.fontFamily ? { fontFamily: info.fontFamily } : {}),
-          })
+            ...noteContentOf(fn, revisionDisplay),
+            ...info,
+          }
+          const carry = refY === undefined ? null : noteCarryAt(slices, id, refY)
+          if (!carry) {
+            if (revisionDisplay === 'all' && page === out.length - 1 && noteHasRevisions(fn))
+              item.accepted = {
+                ...noteContentOf(fn, 'accepted'),
+                ...noteRenderInfoOf(fn, item.no, sec, 'footnote', 'accepted'),
+              }
+            out[page]?.push(item)
+          } else {
+            const { headPx, restPx } = carry
+            out[page]?.push({ ...item, height: headPx, part: { fromPx: 0 } })
+            out[carry.page].push({ ...item, height: restPx, part: { fromPx: headPx } })
+          }
         }
       }
       return out
@@ -4740,6 +4876,7 @@ export function App() {
     ],
   )
 
+  const notesBeneathText = doc?.parsed.footnoteProps?.pos === 'beneathText'
   const footnotePerPageRef = useRef(footnotesRestartPerPage(sectionNoteProps))
   footnotePerPageRef.current = footnotesRestartPerPage(sectionNoteProps)
   const noteSettleRef = useRef(new NotePageSettle())
@@ -4800,17 +4937,11 @@ export function App() {
     return endnotes.map((n, i) => {
       const no = noteNo('endnote', n.id, i)
       const info = noteRenderInfoOf(n, no, sec, 'endnote')
-      const richParas = noteRunsInView(revisionDisplay, n.richParas)
       return {
         no,
         id: n.id,
-        text: n.text,
-        ...(richParas ? { richParas } : {}),
-        ...(n.noRefMark ? { noRefMark: true as const } : {}),
-        height: info.height,
-        lineHeightPx: info.lineHeightPx,
-        fontSizePt: info.fontSizePt,
-        ...(info.fontFamily ? { fontFamily: info.fontFamily } : {}),
+        ...noteContentOf(n, revisionDisplay),
+        ...info,
       }
     })
   }, [endnotes, sections, section, noteRenderInfoOf, noteNo, revisionDisplay])
@@ -5395,6 +5526,10 @@ export function App() {
           titlePg,
           // when the canvas column layout is inactive, measure as full-width single flow
           dropCols: colMode === 'none' || viewMode !== 'print',
+          seamCuts: colMode === 'mixed' && viewMode === 'print' && !readMode,
+          // a turn shape keeps one translate per paragraph: mirrored pages
+          // move every other page sideways, so their turns push whole
+          seamTurns: !mirrorMargins,
           blockMetaOf,
           ...(hasNoteColumns ? { noteColumns: { of: noteColumnsOf } } : {}),
           ...(hasVertical ? { inlineExtraOf: blockInlineExtraPx } : {}),
@@ -5531,6 +5666,10 @@ export function App() {
       const tGaps0 = performance.now()
       if (editor) {
         const gaps: PageGapSpec[] = []
+        // mid-paragraph gaps by their paragraph: a paragraph the column layout
+        // turns from a page's last column to the next page's first carries its
+        // gap at the tail's x and with the head's lift (turnGap below)
+        const lineGapOf = new Map<HTMLElement, PageGapSpec>()
         // in-table gap height per split floating table (its anchor paragraph
         // skips the same distance to start beside the last portion)
         const carryGaps = new Map<number, number>()
@@ -5830,8 +5969,7 @@ export function App() {
                     hfKey: `${pageNoTextOf(k)}·${pageNoTextOf(k + 1)}·${visiblePages}·${sectionPages[k]}/${sectionPages[k + 1]}·${gapFooter.section}${gapFooter.variant[0]}·${gapHeader.section}${gapHeader.variant[0]}·${hfSig(gapFooter.value)}·${hfSig(gapHeader.value)}·f${floatSig(gapHeader.floats)}·g${mixedWidths ? 1 : 0}:${stripGeomSig(prevSec, k)}:${stripGeomSig(nextSec, k + 1)}`,
                   }
                 : {}
-            // previous page's footnotes: rendered into the top of the gap (page-bottom area), with the gap enlarged by the reserved height.
-            // in-table gaps carry no footnote area (absolute positioning inside a table-row is unreliable); footnotes stay in the end-of-document list
+            // previous page's footnotes: rendered into the top of the gap (page-bottom area), with the gap enlarged by the reserved height
             let notes: HTMLElement | undefined
             let notesKey: string | undefined
             // the page's text area (footnotes excluded): dropped pictures fit above its bottom
@@ -5854,7 +5992,7 @@ export function App() {
                 (id) => editNote('footnote', id),
                 noteCols,
               )
-              notesKey = `${Math.round(fnH)}:${notesLeft.toFixed(1)}:${items.map((n) => `${n.no}${n.text}`).join('|')}`
+              notesKey = `${Math.round(fnH)}:${notesLeft.toFixed(1)}:${contentW.toFixed(1)}:${items.map((n) => `${n.no}${n.part ? `[${n.part.fromPx.toFixed(1)}+${n.height.toFixed(1)}]` : ''}${n.text}`).join('|')}`
               notesMetrics = {
                 ...notesMetrics,
                 marginBottom: metrics.marginBottom + fnH,
@@ -5862,6 +6000,23 @@ export function App() {
               }
             }
             const markShown = () => items.forEach((n) => gapIds.add(n.id))
+            // the gap of a page that ends at a row boundary, padded to the paper bottom
+            // with the page's notes above it
+            const rowGapPad = Math.max(Math.round(remaining), Math.round(fnH))
+            const rowGapMetrics: GapMetrics =
+              rowGapPad > 0
+                ? {
+                    ...metrics,
+                    marginBottom: metrics.marginBottom + rowGapPad,
+                    bodyMarginBottom: metrics.marginBottom,
+                  }
+                : metrics
+            const rowGapNotes = () => {
+              if (!notes) return {}
+              if (!notesBeneathText) notes.style.top = `${5 + rowGapPad - Math.round(fnH)}px`
+              markShown()
+              return { notes, notesKey }
+            }
             // the page lead comes from the PageCut (I11); the DOM only resolves the
             // ProseMirror position / element behind it. A lead the DOM cannot honour
             // counts as a pageCutMismatch (and the dropped gap as a boundary mismatch)
@@ -5905,6 +6060,7 @@ export function App() {
               // anchor block exists — hang the gap at the document end so the blank
               // sheet paints (min-height extension below covers its paper height)
               if (k + 2 === slices.length) {
+                if (notes && pad > 0 && !notesBeneathText) notes.style.top = `${5 + pad}px`
                 gaps.push({
                   pos: editor.state.doc.content.size,
                   kind: 'inline',
@@ -5920,6 +6076,7 @@ export function App() {
                         }
                       : notesMetrics,
                   ...(pullUp > 0.5 ? { pullUp } : {}),
+                  ...(notes ? { notes, notesKey } : {}),
                   ...hfProps,
                 })
                 markShown()
@@ -5998,8 +6155,6 @@ export function App() {
                   const gridCols = tableGridCols(tr.closest('table'))
                   for (let d = $pos.depth; d > 0; d--) {
                     if ($pos.node(d).type.name === 'docTableRow') {
-                      // no notes area in table gaps: pad the full remainder
-                      const tablePad = Math.round(remaining)
                       gaps.push({
                         pos: $pos.before(d),
                         kind: 'table',
@@ -6008,14 +6163,8 @@ export function App() {
                         boundaryY: slice.start,
                         ...(fsplit ? { floatGap: true } : {}),
                         ...(repeatHeaderPx > 0 ? { repeatHeaderPx } : {}),
-                        metrics:
-                          tablePad > 0
-                            ? {
-                                ...metrics,
-                                marginBottom: metrics.marginBottom + tablePad,
-                                bodyMarginBottom: metrics.marginBottom,
-                              }
-                            : metrics,
+                        metrics: rowGapMetrics,
+                        ...rowGapNotes(),
                         ...hfProps,
                         ...(repeatHeaderEls
                           ? {
@@ -6027,7 +6176,7 @@ export function App() {
                           : {}),
                       })
                       if (fsplit) {
-                        const gapH = metrics.marginBottom + tablePad + GAP_BAND + metrics.marginTop
+                        const gapH = rowGapMetrics.marginBottom + GAP_BAND + metrics.marginTop
                         carryGaps.set(fsplit.blockTop, (carryGaps.get(fsplit.blockTop) ?? 0) + gapH)
                       }
                       break
@@ -6058,7 +6207,6 @@ export function App() {
                 const row = nestedRowAtCut(anchor, NESTED_ROW_TOL_PX * factor)
                 const table = row?.closest('table')
                 if (row && table) {
-                  const tablePad = Math.round(remaining)
                   nestedGaps.push({
                     row,
                     gap: {
@@ -6067,14 +6215,8 @@ export function App() {
                       cols: tableGridCols(table),
                       page: k + 1,
                       boundaryY: slice.start,
-                      metrics:
-                        tablePad > 0
-                          ? {
-                              ...metrics,
-                              marginBottom: metrics.marginBottom + tablePad,
-                              bodyMarginBottom: metrics.marginBottom,
-                            }
-                          : metrics,
+                      metrics: rowGapMetrics,
+                      ...rowGapNotes(),
                       ...hfProps,
                     },
                   })
@@ -6093,9 +6235,18 @@ export function App() {
                 )
                 if (split) {
                   const last = split.cells.length - 1
+                  if (notes && !notesBeneathText)
+                    notes.style.top = `${5 + split.cells[last].liftPx}px`
+                  markShown()
                   nestedGaps.push({
                     row: split.row,
-                    gap: { pos: 0, kind: 'cell', page: k + 1, boundaryY: slice.start, metrics },
+                    gap: {
+                      pos: 0,
+                      kind: 'cell',
+                      page: k + 1,
+                      boundaryY: slice.start,
+                      metrics: notesMetrics,
+                    },
                     cells: split.cells.map(({ mark, liftPx, block }, i) => {
                       const r = block.getBoundingClientRect()
                       return {
@@ -6107,14 +6258,16 @@ export function App() {
                           page: k + 1,
                           boundaryY: slice.start,
                           metrics: {
-                            ...metrics,
-                            marginBottom: metrics.marginBottom + liftPx,
+                            ...notesMetrics,
+                            marginBottom: notesMetrics.marginBottom + liftPx,
                             bodyMarginBottom: metrics.marginBottom,
                             marginLeft: (r.left - pmRect.left) / factor - pageLeftOf(nextSec),
                             marginRight: (pmRect.right - r.right) / factor - pageLeftOf(nextSec),
                           },
-                          // one set of header/footer strips, on the gap painted last
-                          ...(i === last ? hfProps : {}),
+                          // one set of notes and header/footer strips, on the gap painted last
+                          ...(i === last
+                            ? { ...(notes ? { notes, notesKey } : {}), ...hfProps }
+                            : {}),
                         },
                       }
                     }),
@@ -6143,14 +6296,16 @@ export function App() {
                   page: k + 1,
                   boundaryY: slice.start,
                   metrics: {
-                    ...metrics,
+                    ...notesMetrics,
                     // rect offsets from the paper edge already include the page margins
                     marginLeft: (r.left - pmRect.left) / factor - pageLeftOf(nextSec),
                     marginRight: (pmRect.right - r.right) / factor - pageLeftOf(nextSec),
                   },
                   ...(pullUp > 0.5 ? { pullUp } : {}),
+                  ...(notes ? { notes, notesKey } : {}),
                   ...hfProps,
                 })
+                markShown()
               } else {
                 // multi-cell row: keep the zero-height dashed marker (no hfProps — it can't host header/footer strips)
                 gaps.push({ pos, kind: 'cut', page: k + 1, metrics })
@@ -6171,7 +6326,7 @@ export function App() {
             }
             // fold the block's offset from the paper edge (page margin + indent) into negative margins so the gap spans exactly the paper width
             const elRect = b.el.getBoundingClientRect()
-            gaps.push({
+            const lineGap: PageGapSpec = {
               pos,
               page: k + 1,
               boundaryY: slice.start,
@@ -6183,7 +6338,9 @@ export function App() {
               ...(pullUp > 0.5 ? { pullUp } : {}),
               ...(notes ? { notes, notesKey } : {}),
               ...hfProps,
-            })
+            }
+            gaps.push(lineGap)
+            lineGapOf.set(b.el, lineGap)
             markShown()
           })
           // first page has no gap widget; its floating header images ride a
@@ -6355,14 +6512,28 @@ export function App() {
         const ledgered = cuts.some((c) => c.gap)
         setFloatVShifts(editor.view, floatVEls, layoutBatch)
         stage('floatV')
+        // mixed-column canvas: paint the engine's regions via per-block width/translate
+        // decorations. Built while the natural measuring state still holds: a paragraph
+        // cut at column seams resolves where its tail lines start in the plain flow
+        const colSpecs =
+          viewMode === 'print' && !readMode && colMode === 'mixed' && secList
+            ? columnLayoutSpecs(blocks, slices, secList, (el, off) =>
+                lineStartAnchor(el, off, factor, lineRectsOf),
+              )
+            : []
+        for (const spec of colSpecs) {
+          if (!spec.turn) continue
+          const gap = lineGapOf.get(spec.el)
+          if (gap) turnGap(gap, spec, spec.turn)
+          else {
+            // no gap inside the paragraph to carry the turn: paint it whole in the head's column
+            spec.dx += spec.turn.shiftPx
+            delete spec.turn
+          }
+        }
         pm.classList.remove('measuring-natural')
         setPageGaps(editor.view, gaps, firstPageFloats, layoutBatch)
         stage('pageGaps')
-        // mixed-column canvas: paint the engine's regions via per-block width/translate decorations
-        const colSpecs =
-          viewMode === 'print' && !readMode && colMode === 'mixed' && secList
-            ? columnLayoutSpecs(blocks, slices, secList)
-            : []
         // unequal columns: a block's width follows the column it lands in,
         // which follows its measured height — one more pass per change, and a
         // block ping-ponging between columns is pinned to its narrower width
@@ -6549,6 +6720,9 @@ export function App() {
         // extend the canvas to that page's paper bottom, measured from the last gap
         const bands = pagePaperEdges(cuts, mTopPx).filter((e) => e.gap.kind !== 'cut')
         const lastBand = bands[bands.length - 1]
+        // the last page's paper bottom (layout px from the paper's top)
+        let lastPaperBottom: number | undefined =
+          slices.length === 1 ? twipsToPx(section.pageHeight) : undefined
         if (lastBand && slices.length > 1) {
           const last = slices[slices.length - 1]
           const lastSec = secList?.[last.section]?.settings ?? section
@@ -6571,6 +6745,7 @@ export function App() {
           // following gap to pull up over the vacated space: pin the box to the
           // paper bottom (the stacked tail below holds nothing visible)
           const stackedTail = last.regions && colMode === 'mixed' && (last.physHeight ?? 0) > 0
+          lastPaperBottom = paperH
           if (stackedTail) pm.style.height = `${paperH}px`
           else pm.style.removeProperty('height')
         } else {
@@ -6587,6 +6762,45 @@ export function App() {
                 factor,
               )
             : null,
+        )
+        // the last page's footnotes: at its bottom margin, laid out like the areas in the gaps
+        const lastIdx = slices.length - 1
+        // (a note there reads with its changes accepted; the Reviewing pane lists them)
+        let tailNotes: LastPageNotes | null = null
+        const tailItems = (pageNotes[lastIdx] ?? []).map(({ accepted, ...item }) =>
+          accepted ? { ...item, squeezes: undefined, ...accepted } : item,
+        )
+        if (
+          viewMode === 'print' &&
+          !readMode &&
+          tailItems.length > 0 &&
+          lastPaperBottom !== undefined
+        ) {
+          const lastSec = secList?.[slices[lastIdx].section]?.settings ?? section
+          const cols = tailItems[0].cols ?? null
+          const heightPx = noteAreaPx(tailItems, cols) + noteSeparatorPx('footnote')
+          const wrapTop = (pm.closest('.page-wrap') ?? pm).getBoundingClientRect().top
+          const textEnd = notesBeneathText ? endnotesAnchorY(pm, wrapTop, factor) : null
+          const bottomPx = effectiveBottomPx(lastSec, cuts[lastIdx].hf.footerPx)
+          const topPx =
+            textEnd ??
+            (pm.getBoundingClientRect().top - wrapTop) / factor +
+              lastPaperBottom -
+              bottomPx -
+              heightPx
+          const side = pageMargins(lastSec, cuts[lastIdx].pageNo, mirrorMargins)
+          tailNotes = {
+            items: tailItems,
+            cols,
+            topPx: Math.round(topPx * 10) / 10,
+            leftPx: pageLeftOf(lastSec) + twipsToPx(side.left),
+            widthPx: twipsToPx(lastSec.pageWidth - lastSec.marginLeft - lastSec.marginRight),
+            heightPx,
+            lineHeightPx: footnoteLineHeightPx(lastSec.docGrid),
+          }
+        }
+        setLastPageNotes((prev) =>
+          JSON.stringify(prev) === JSON.stringify(tailNotes) ? prev : tailNotes,
         )
         // for real-device verification/troubleshooting: current slices and block geometry (read-only snapshot, no functional dependency)
         ;(window as unknown as Record<string, unknown>).__pageDebug = {
@@ -6853,6 +7067,7 @@ export function App() {
     noteColumnsOf,
     settleFootnotePages,
     endnoteItems,
+    notesBeneathText,
     editNote,
     canvasTop,
     effTopSingle,
@@ -8395,6 +8610,20 @@ export function App() {
     ctx.setStyleUpserts(next)
     return null
   }, [])
+  // Table Design picked a style: a Word built-in the document does not define
+  // yet is written into its styles first, as Word does
+  const prepareTableStyle = (styleId: string) => {
+    const has = (id: string) =>
+      !!ribbonStylesRef.current?.has(id) ||
+      (!!aiStyleUpsertsRef.current[id] && !aiStyleUpsertsRef.current[id].remove)
+    const builtIn = has(styleId) ? undefined : builtInTableStyle(styleId)
+    if (builtIn) {
+      if (!has('TableNormal'))
+        upsertStyleDef({ styleId: 'TableNormal', sourceXml: BUILT_IN_TABLE_NORMAL_XML })
+      upsertStyleDef({ styleId, sourceXml: builtIn.xml })
+    }
+    return tableStyleDisplayOf(styleId)
+  }
   const aiDocExtras = useMemo<AiDocExtras>(
     () => ({
       styles: {
@@ -9599,6 +9828,11 @@ export function App() {
         }}
         blocks={doc?.parsed.blocks ?? EMPTY_BLOCKS}
         styles={ribbonStyles}
+        onStyleContextMenu={(info, x, y) => {
+          setShowStylesPane(true)
+          // the pane may have been closed: open it first, then show its menu at the click
+          setTimeout(() => stylesPaneRef.current?.openMenuFor(info, x, y), 0)
+        }}
         docDefaults={doc?.parsed.docDefaults}
         documentListPresets={documentLists}
         recentListPresets={recentLists}
@@ -9618,14 +9852,18 @@ export function App() {
         }
         themeFonts={themeFonts}
         themeColors={themeColors}
+        onPrepareTableStyle={prepareTableStyle}
         inkTool={inkTool}
         inkPresets={inkPresets}
         inkActiveId={inkActiveId}
         inkCount={inkAnnotations.length}
         sources={sources}
-        zoteroNoteFields={
-          footnotes.some((note) => note.zoteroField) || endnotes.some((note) => note.zoteroField)
-        }
+        zoteroNoteFields={zoteroNoteFields}
+        zoteroLibraryOpen={showZoteroLibrary}
+        zoteroAutoRefresh={zoteroAutoRefresh}
+        onZoteroQuickCite={() => setShowZoteroQuickCite(true)}
+        onZoteroLibrary={() => setShowZoteroLibrary((v) => !v)}
+        onZoteroAutoRefresh={toggleZoteroAutoRefresh}
         zoom={Math.round(zoom)}
         darkPage={darkPage}
         tabRequest={ribbonTabRequest}
@@ -9960,6 +10198,7 @@ export function App() {
                               width: twipsToPx(sec.pageWidth - sec.marginLeft - sec.marginRight),
                             }
                           }}
+                          lastPage={lastPageNotes}
                           numberOf={(n, i) => noteNo('footnote', n.id, i)}
                           onEdit={(id) => editNote('footnote', id)}
                           onDelete={(id) => deleteNote('footnote', id)}
@@ -10214,6 +10453,7 @@ export function App() {
             )}
             {doc && showStylesPane && (
               <StylesPane
+                ref={stylesPaneRef}
                 editor={editor}
                 styles={ribbonStyles}
                 docDefaults={doc.parsed.docDefaults}
@@ -10233,6 +10473,15 @@ export function App() {
                 entries={compareResult.entries}
                 onClose={() => setCompareResult(null)}
               />
+            )}
+            {doc && showZoteroLibrary && (
+              <ZoteroLibraryPane
+                onCite={citeZoteroItems}
+                onClose={() => setShowZoteroLibrary(false)}
+              />
+            )}
+            {doc && showZoteroQuickCite && (
+              <ZoteroQuickCite onCite={citeZoteroItems} onClose={closeZoteroQuickCite} />
             )}
             {doc && showReviewPane && (
               <ReviewingPane
