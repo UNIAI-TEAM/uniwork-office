@@ -12,7 +12,7 @@ import {
 } from './uniwork-policy'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname, extname, join, relative, resolve } from 'node:path'
+import { dirname, extname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
   BrowserWindow,
@@ -62,13 +62,11 @@ import {
   discardPendingOwnedAssetNames,
   discardPendingOwnedAssets,
   extractMarkdownImageSources,
-  isInDocDir,
   pendingOwnedAssetsForDocument,
   prepareAssetsForSaveAs,
   reconcileOwnedAssets,
   renameOwnedAssetDocument,
-  resolveSafeRelativeImagePath,
-  resolveSafeVaultImagePath,
+  resolveServedImagePath,
   vaultRootServesPictures,
   resolveSourcePendingAfterSaveAs,
   restoreOwnedAssetFiles,
@@ -89,6 +87,7 @@ import {
   type MarkdownPageSize,
 } from '../shared/markdown-page'
 import { MARKDOWN_CHANNELS, MAX_PASTED_IMAGE_BYTES } from '../shared/ipc'
+import { localImagePath } from '../shared/local-image-path'
 import type {
   ImageHostSaveResult,
   ImageHostState,
@@ -721,6 +720,21 @@ async function readRemoteImage(url: string): Promise<ImageData | null> {
 }
 
 /**
+ * The open documents' folders, then the vault root the wiki resolver walks (a nested note's
+ * vault attachments/, the Obsidian layout), realpath-resolved so a symlink escape is refused.
+ * The vault is for local documents only: a bound UniWork working copy keeps its own folder.
+ * `asker` is the document reading, where it is known: a bound one reads beside itself alone.
+ */
+function servedImagePath(target: string, asker?: string): Promise<string | null> {
+  const openDocs = new Set([...openPathByWc.values(), ...savePathByWc.values()])
+  if (asker && uniworkIsBound(asker)) return resolveServedImagePath(target, [asker], null)
+  const vaultRoot = vaultRootServesPictures(openDocs, uniworkIsBound)
+    ? configuredDefaultSaveDir(app)
+    : null
+  return resolveServedImagePath(target, openDocs, vaultRoot)
+}
+
+/**
  * Serves authored image paths to the editor DOM. A plain file:// <img> URL is
  * blocked whenever the renderer page is served over http (dev server), so the
  * renderer resolves images to md-asset:// instead. Only image files inside an
@@ -739,27 +753,7 @@ function registerImageProtocol(): void {
     if (!DISPLAY_IMAGE_EXTS.has(extname(target).toLowerCase()) || !existsSync(target)) {
       return new Response(null, { status: 404 })
     }
-    let served: string | null = null
-    const openDocs = new Set([...openPathByWc.values(), ...savePathByWc.values()])
-    for (const doc of openDocs) {
-      const dir = resolve(dirname(doc))
-      // isInDocDir handles filesystem-root docs ("/", "C:\") whose dir
-      // already ends in a separator — dir + sep would 403 every sibling.
-      if (!isInDocDir(target, dir)) continue
-      const safe = await resolveSafeRelativeImagePath(doc, relative(dir, target), { decoded: true })
-      if (safe) {
-        served = safe
-        break
-      }
-    }
-    // a cross-folder embed resolves through the vault root the wiki resolver
-    // walks, so the picture next to the note (vault attachments/ from a
-    // nested note, the Obsidian layout) renders too: the same root decides,
-    // realpath-resolved so a symlink escape is refused. Local documents only:
-    // a bound UniWork working copy keeps the own-directory rule above.
-    if (!served && vaultRootServesPictures(openDocs, uniworkIsBound)) {
-      served = await resolveSafeVaultImagePath(configuredDefaultSaveDir(app), target)
-    }
+    const served = await servedImagePath(target)
     if (!served) return new Response(null, { status: 403 })
     return net.fetch(pathToFileURL(served).toString())
   })
@@ -1310,13 +1304,14 @@ function registerMarkdownIpc(): void {
       if (typeof src !== 'string') return null
       if (/^https?:/i.test(src)) return readRemoteImage(src)
       const docPath = savePathByWc.get(e.sender.id)
-      if (!docPath || /^[a-z][a-z0-9+.-]*:/i.test(src)) return null
-      const target = await resolveSafeRelativeImagePath(docPath, src)
-      if (!target) return null
+      const path = localImagePath(src, docPath ? dirname(docPath) : null)
+      if (path === null) return null
+      const target = resolve(path)
       const mime = EXPORT_IMAGE_MIME_BY_EXT[extname(target).toLowerCase()]
       if (!mime || !existsSync(target)) return null
       try {
-        return { base64: (await readFile(target)).toString('base64'), mime }
+        const served = await servedImagePath(target, docPath)
+        return served ? { base64: (await readFile(served)).toString('base64'), mime } : null
       } catch {
         return null
       }

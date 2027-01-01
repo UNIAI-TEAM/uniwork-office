@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { lstat, realpath, rm, stat, writeFile } from 'node:fs/promises'
-import { basename, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import {
   createAssetLifecycle,
   documentKey,
@@ -226,3 +226,28 @@ export const {
   reconcileOwnedAssets,
   renameOwnedAssetDocument,
 } = lifecycle
+
+/**
+ * The file a picture path may be read from: inside an open document's folder,
+ * or in the vault. The canvas and the DOCX export share this one check, so
+ * the export embeds exactly the pictures the canvas shows.
+ */
+export async function resolveServedImagePath(
+  target: string,
+  documents: Iterable<string>,
+  vaultRoot: string | null,
+): Promise<string | null> {
+  for (const doc of documents) {
+    const dir = resolve(dirname(doc))
+    // isInDocDir handles filesystem-root docs ("/", "C:\") whose dir
+    // already ends in a separator — dir + sep would 403 every sibling.
+    if (!isInDocDir(target, dir)) continue
+    const safe = await resolveSafeRelativeImagePath(doc, relative(dir, target), { decoded: true })
+    if (safe) return safe
+  }
+  // a cross-folder embed resolves through the vault root the wiki resolver
+  // walks, so the picture next to the note (vault attachments/ from a
+  // nested note, the Obsidian layout) renders too: the same root decides,
+  // realpath-resolved so a symlink escape is refused
+  return vaultRoot === null ? null : resolveSafeVaultImagePath(vaultRoot, target)
+}

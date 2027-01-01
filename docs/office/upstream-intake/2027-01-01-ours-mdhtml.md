@@ -131,3 +131,19 @@ what was kept (ours, theirs, or both merged).
   option beside our `screen` use. Nothing here passes `inert` yet: its caller is
   the Word lane (`apps/docs/src/main/docs-main.ts`, the altChunk conversion,
   which still runs the page's scripts).
+
+## Markdown to Word: equations and pictures (M06)
+
+- `apps/markdown/src/main/markdown-main.ts` (`md-asset` protocol, `readImage`):
+  **merged**. Canvas and export now share upstream's `resolveServedImagePath`,
+  with our rule inside it: no vault-root pictures while a bound UniWork copy is
+  open, and an export from a bound copy reads its own folder only.
+- `apps/markdown/src/main/asset-lifecycle.ts` (ours uses the shared
+  owned-assets): **merged**, their function added with our `decoded` read and a
+  vault root that can be off.
+- `apps/markdown/src/renderer/editor/localImage.ts`: **ours** (it already
+  resolves the same way; their remote-picture address is not taken).
+- `apps/markdown/src/renderer/export/docxExport.ts`: theirs, except a linked
+  picture does not keep its link yet: `setPictureHyperlink` is Word-engine work
+  that is on `feature/UNI-3066-snap-word-port`, not in develop. Their test "a
+  linked picture keeps its link" is left out until then.

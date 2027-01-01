@@ -1178,9 +1178,9 @@ export default function App() {
           if (!result.ok) console.error('[markdown] pdf export failed:', result.error)
           return result.ok && !('canceled' in result)
         }
-        const loadImage = async (src: string) => {
+        const loadImage = async (src: string, displayWidthPx?: number) => {
           const data = decodeImageDataUrl(src) ?? (await window.markdownApi.readImage(src))
-          return data ? toDocxImage(data, DOCX_MAX_IMAGE_PX) : null
+          return data ? toDocxImage(data, DOCX_MAX_IMAGE_PX, undefined, displayWidthPx) : null
         }
         const rasterizeDiagram = async (source: string, language: DiagramLanguage) => {
           const result = await renderDiagram(language, source)
