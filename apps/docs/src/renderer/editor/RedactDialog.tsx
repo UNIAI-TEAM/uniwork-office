@@ -51,9 +51,7 @@ export function RedactDialog({ storedLabel, usedLabels, onSubmit, onCancel }: Pr
           onChange={(e) => field.setValue(e.target.value)}
           onCompositionStart={field.onCompositionStart}
           onCompositionEnd={field.onCompositionEnd}
-          onKeyDown={(e) => {
-            if (e.key !== 'Escape') field.onKeyDown(e)
-          }}
+          onKeyDown={field.onKeyDown}
         />
         <div className="modal-actions">
           <button type="button" onClick={onCancel}>

@@ -122,6 +122,25 @@ describe('the label field of a withhold dialog', () => {
     expect(h.onSubmit).not.toHaveBeenCalled()
   })
 
+  it("keeps an input method's Escape from the dialog, and answers its own once", () => {
+    const h = render('client')
+    const escape = (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, ...init })
+      const stop = vi.spyOn(event, 'stopPropagation')
+      act(() => {
+        h.latest!.onKeyDown(Object.assign(event, { nativeEvent: event }) as never)
+      })
+      return { event, stop }
+    }
+    const composing = escape({ isComposing: true })
+    expect(composing.stop).toHaveBeenCalled()
+    expect(composing.event.defaultPrevented).toBe(false)
+    expect(h.onCancel).not.toHaveBeenCalled()
+    const own = escape({})
+    expect(own.stop).toHaveBeenCalled()
+    expect(h.onCancel).toHaveBeenCalledTimes(1)
+  })
+
   it('submits on the next Enter, once the composition is over', async () => {
     const h = render('client')
     h.latest!.onCompositionStart()

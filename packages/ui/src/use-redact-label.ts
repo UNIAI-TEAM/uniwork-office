@@ -61,7 +61,11 @@ export function useRedactLabelField(
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLInputElement>) => {
       // the key still belongs to an input method: Enter picks a candidate, Escape drops it
-      if (ime.isImeConfirm(event.nativeEvent)) return
+      if (ime.isImeConfirm(event.nativeEvent)) {
+        // and nothing above may take its Escape for the dialog's
+        if (event.key === 'Escape') event.stopPropagation()
+        return
+      }
       if (event.key === 'Enter' && sanitizeLabel(value) !== '') {
         // the sanitised label, not the typed one: what the reader typed may
         // carry characters the carrier cannot hold
@@ -69,6 +73,8 @@ export function useRedactLabelField(
         onSubmit(sanitizeLabel(value))
       } else if (event.key === 'Escape') {
         event.preventDefault()
+        // answered here: the dialog around the field must not cancel a second time
+        event.stopPropagation()
         onCancel()
       }
     },

@@ -238,6 +238,18 @@ export function resolveHf(
   return { value: null, owner: start }
 }
 
+/** the headers and footers the document has now: an edit stands for the part it replaces */
+export function hfShownValues(state: HfSectionState): HeaderFooter[] {
+  const out = new Set<HeaderFooter>()
+  for (let si = 0; si < Math.max(1, state.sections.length); si++)
+    for (const kind of ['header', 'footer'] as const)
+      for (const view of ['default', 'first', 'even'] as const) {
+        const { value } = resolveHf(state, si, kind, view)
+        if (value) out.add(value)
+      }
+  return [...out]
+}
+
 /** Word's Link to Previous state; null when there is no previous section */
 export function hfLinked(
   state: HfSectionState,

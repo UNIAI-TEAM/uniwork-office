@@ -53,7 +53,7 @@ import {
   resolveQueueItem,
   type EditQueueItem,
 } from './ai/edit-queue'
-import { buildProjection, collectWithheld } from './ai/redact'
+import { buildProjection, labelsInSource } from './ai/redact'
 import { Breadcrumb, type NodeState } from './components/Breadcrumb'
 import {
   Ribbon,
@@ -768,7 +768,7 @@ export default function App() {
       // the dialog makes its default from the names in the file, never from the selected words
       setRedactDialog({
         ...range,
-        usedLabels: collectWithheld(base, getMap()).map((span) => span.label),
+        usedLabels: labelsInSource(base, getMap()),
       })
     },
     [applyRedaction, flushPending, getMap],

@@ -216,6 +216,7 @@ import {
   hfCommitTarget,
   hfLinked,
   hfPictureLinkRows,
+  hfShownValues,
   hfTextCommit,
   ownHf,
   resolveHf,
@@ -4188,14 +4189,13 @@ export function App() {
     if (!editor) return
     const { from, to } = editor.state.selection
     if (from === to) return
-    const { edits, docStrips, parsed } = hfStateRef.current
     setRedactTarget({
       from,
       to,
       // the dialog makes its default from these names, never from the selected words
       usedLabels: redactLabelsInFile(
         editor.getJSON(),
-        [edits, docStrips, parsed],
+        hfShownValues(hfStateRef.current),
         footnotesLiveRef.current,
         endnotesLiveRef.current,
       ),
