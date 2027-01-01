@@ -76,6 +76,8 @@ export const de = {
   askUniV2GroupRooms: 'Chaträume',
   askUniV2GroupTasks: 'Aufgaben',
   askUniV2History: 'Unterhaltungsverlauf',
+  askUniV2SurfaceWeb: 'Web',
+  askUniV2SurfaceApp: 'App',
   askUniV2HistoryEmpty: 'Noch keine Unterhaltungen',
   askUniV2HistoryFailed: 'Deine Unterhaltungen konnten nicht geladen werden.',
   askUniV2HistoryWith: 'Unterhaltungsverlauf: {title}',

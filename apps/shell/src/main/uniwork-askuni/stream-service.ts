@@ -313,41 +313,93 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
   }
 }
 
-/** the `ask_uni_stream` flag for the signed-in scope */
+/** the Mind flag for the signed-in scope */
 export interface AskUniFlagsReader {
   flags(): Promise<AskUniFlags>
 }
 
 const FLAGS_TTL_MS = 60_000
 
-/** reads the flag once per scope and minute (like the P1 workspace list); off when signed out or on failure */
+/**
+ * Reads the flag once per scope and minute (like the P1 workspace list); off when signed out or on
+ * failure. Reads may overlap: an answer counts unless a newer request was answered already, and
+ * none counts once the account or organization it was asked for was left.
+ */
 export function createAskUniFlags(deps: {
   isSignedIn(): boolean
   scopeKey(): string | null
-  read(): Promise<boolean>
+  /** `off` = the server says Mind is off, which hides the old pane too */
+  read(): Promise<boolean | 'off'>
   now?(): number
 }): AskUniFlagsReader {
   const now = deps.now ?? Date.now
-  let cached: { scope: string | null; at: number; on: boolean } | null = null
-  return {
-    async flags() {
-      if (!deps.isSignedIn()) {
-        cached = null
-        return { streamEnabled: false }
-      }
-      const scope = deps.scopeKey()
-      if (cached && cached.scope === scope && now() - cached.at < FLAGS_TTL_MS) {
-        return { streamEnabled: cached.on }
-      }
-      try {
-        const on = (await deps.read()) === true
-        if (deps.scopeKey() === scope) cached = { scope, at: now(), on }
-        return { streamEnabled: on }
-      } catch {
-        return { streamEnabled: false }
-      }
-    },
+  /** undefined while signed out */
+  let scope: string | null | undefined
+  /** the newest answer for `scope` */
+  let cached: { at: number; flags: AskUniFlags } | null = null
+  /** the newest request for `scope`, while it is not answered */
+  let newest: Promise<AskUniFlags> | null = null
+  /** scopes the server said off for, until it says otherwise: a failed read keeps them off */
+  const off = new Set<string | null>()
+  // requests are numbered as they are sent
+  let asked = 0
+  let answered = 0
+  /** requests up to this one were sent before `scope` was entered */
+  let left = 0
+
+  /** the scope as it is now; a change leaves every request sent so far behind */
+  const enter = (): string | null | undefined => {
+    const current = deps.isSignedIn() ? deps.scopeKey() : undefined
+    if (current !== scope) {
+      scope = current
+      cached = null
+      newest = null
+      left = asked
+    }
+    if (current === undefined) off.clear()
+    return current
   }
+
+  const fresh = (): AskUniFlags | null =>
+    cached && now() - cached.at < FLAGS_TTL_MS ? cached.flags : null
+
+  const ask = async (about: string | null): Promise<AskUniFlags> => {
+    const mine = ++asked
+    let read: boolean | 'off' | null
+    try {
+      read = await deps.read()
+    } catch {
+      read = null
+    }
+    if (enter() !== about || mine <= left) return fresh() ?? newest ?? flags()
+    if (cached && mine < answered) return cached.flags
+    if (read === null) {
+      return off.has(about) ? { streamEnabled: false, mindOff: true } : { streamEnabled: false }
+    }
+    answered = mine
+    if (read === 'off') off.add(about)
+    else off.delete(about)
+    cached = {
+      at: now(),
+      flags: read === 'off' ? { streamEnabled: false, mindOff: true } : { streamEnabled: read },
+    }
+    return cached.flags
+  }
+
+  const flags = async (): Promise<AskUniFlags> => {
+    const current = enter()
+    if (current === undefined) return { streamEnabled: false }
+    const known = fresh()
+    if (known) return known
+    const request = ask(current)
+    newest = request
+    try {
+      return await request
+    } finally {
+      if (newest === request) newest = null
+    }
+  }
+  return { flags }
 }
 
 /**

@@ -69,6 +69,7 @@ import {
   useAskUniShortcut,
   useAskUniStreamFlag,
 } from '../src/renderer/src/askuni-entry'
+import { mindText } from '@genoffice/ui'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -222,6 +223,14 @@ describe('Ask UNI v2 entry points', () => {
       expect(panel()).not.toBeNull()
       expect(panel()!.dataset.ws).toBe('ws-a')
       expect(p1()).toBeNull()
+    })
+
+    it('Mind turned off leaves no box that asks', async () => {
+      flags.mockResolvedValue({ streamEnabled: false, mindOff: true })
+      await mountHost()
+      expect(panel()).toBeNull()
+      expect(p1()).toBeNull()
+      expect(host.textContent).toContain(mindText('en', 'offTitle'))
     })
 
     it('flag off keeps the P1 pane exactly as today', async () => {
