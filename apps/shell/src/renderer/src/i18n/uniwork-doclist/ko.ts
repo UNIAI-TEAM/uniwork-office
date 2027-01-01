@@ -173,6 +173,7 @@ export const ko = {
   dlBulkDonePurge: '문서 {ok}/{total}개를 영구적으로 삭제했습니다',
   dlOtherTitle: '다른 워크스페이스에서',
   dlOtherViewAll: '모두 보기',
+  dlOtherSearch: '이름으로 검색',
   dlOtherSourceLabel: '출처',
   dlOtherSourceShare: '공유',
   dlOtherLevelView: '보기 전용',

@@ -171,6 +171,7 @@ export const zhTW = {
   dlBulkDonePurge: '已永久刪除 {ok}/{total} 份文件',
   dlOtherTitle: '來自其他工作區',
   dlOtherViewAll: '查看全部',
+  dlOtherSearch: '依名稱搜尋',
   dlOtherSourceLabel: '來源',
   dlOtherSourceShare: '共用',
   dlOtherLevelView: '僅檢視',

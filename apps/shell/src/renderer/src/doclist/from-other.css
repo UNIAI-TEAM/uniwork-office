@@ -55,6 +55,12 @@
   gap: 8px;
 }
 
+/* the four tracks are the web's, and so is the 8px at their sides: 12px cuts a name or "Quyền của tôi" */
+.dh-doc-head > :is([data-col='from'], [data-col='sender'], [data-col='level'], [data-col='sent']),
+.dh-doc-row > :is([data-col='from'], [data-col='sender'], [data-col='level'], [data-col='sent']) {
+  padding-inline: 8px;
+}
+
 .dh-cell-from,
 .dh-cell-level,
 .dh-cell-person[data-col='sender'] {

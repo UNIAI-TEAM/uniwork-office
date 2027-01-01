@@ -170,6 +170,7 @@ export const zh = {
   dlBulkDonePurge: '已永久删除 {ok}/{total} 个文档',
   dlOtherTitle: '来自其他工作区',
   dlOtherViewAll: '查看全部',
+  dlOtherSearch: '按名称搜索',
   dlOtherSourceLabel: '来源',
   dlOtherSourceShare: '共享',
   dlOtherLevelView: '仅查看',

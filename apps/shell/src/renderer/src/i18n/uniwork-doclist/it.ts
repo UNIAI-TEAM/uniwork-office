@@ -177,6 +177,7 @@ export const it = {
   dlBulkDonePurge: '{ok}/{total} documenti eliminati definitivamente',
   dlOtherTitle: 'Da altri spazi di lavoro',
   dlOtherViewAll: 'Vedi tutto',
+  dlOtherSearch: 'Cerca per nome',
   dlOtherSourceLabel: 'Origine',
   dlOtherSourceShare: 'Condivisi',
   dlOtherLevelView: 'Solo visualizzazione',

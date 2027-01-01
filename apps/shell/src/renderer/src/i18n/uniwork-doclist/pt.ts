@@ -175,6 +175,7 @@ export const pt = {
   dlBulkDonePurge: '{ok}/{total} documentos excluídos permanentemente',
   dlOtherTitle: 'De outros espaços de trabalho',
   dlOtherViewAll: 'Ver tudo',
+  dlOtherSearch: 'Pesquisar por nome',
   dlOtherSourceLabel: 'Origem',
   dlOtherSourceShare: 'Compartilhado',
   dlOtherLevelView: 'Somente ver',

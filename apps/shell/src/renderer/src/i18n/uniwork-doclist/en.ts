@@ -172,6 +172,7 @@ export const en = {
   dlBulkDonePurge: 'Deleted {ok}/{total} documents forever',
   dlOtherTitle: 'From other workspaces',
   dlOtherViewAll: 'View all',
+  dlOtherSearch: 'Search by name',
   dlOtherSourceLabel: 'Source',
   dlOtherSourceShare: 'Shared',
   dlOtherLevelView: 'View only',

@@ -302,6 +302,17 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
     )
   })
 
+  // the tracks are the web's; with more padding than the web's 8px the names in them are cut
+  it('pads its four columns as the web does', () => {
+    const css = readFileSync(
+      resolve(__dirname, '../src/renderer/src/doclist/from-other.css'),
+      'utf8',
+    )
+    expect(css).toMatch(
+      /\.dh-doc-head > :is\(\[data-col='from'\], \[data-col='sender'\], \[data-col='level'\], \[data-col='sent'\]\),\s*\.dh-doc-row > :is\(\[data-col='from'\], \[data-col='sender'\], \[data-col='level'\], \[data-col='sent'\]\) \{\s*padding-inline: 8px;/,
+    )
+  })
+
   describe('the list', () => {
     it("lists the server's rows in its order with the five columns", async () => {
       await mount('other-workspaces')
@@ -445,6 +456,59 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
       await pause()
       expect(lastQuery()).toEqual({ workspaceId: 'ws-1', q: 'phiếu' })
       expect(rows()).toHaveLength(1)
+    })
+
+    it('names the box for what it searches: the names', async () => {
+      api.uniworkListOtherWorkspaces!.mockResolvedValue(pageOf(FOUR, { searchable: true }))
+      await mount('other-workspaces')
+      expect(box().placeholder).toBe('Tìm theo tên')
+      expect(box().getAttribute('aria-label')).toBe('Tìm theo tên')
+    })
+
+    it('closes the box after one answer without searchable, until the list is opened again', async () => {
+      let searchable = true
+      api.uniworkListOtherWorkspaces!.mockImplementation(async (query: { q?: string }) =>
+        pageOf(FOUR, { searchable: query.q ? false : searchable }),
+      )
+      await mount('other-workspaces')
+      await type('biên')
+      await pause()
+      expect(box()).toBeNull()
+      expect(lastQuery()).toEqual({ workspaceId: 'ws-1' })
+
+      // a later answer that has it again does not flip the box back
+      searchable = true
+      await click(host.querySelectorAll('[data-other-source] button')[2])
+      expect(box()).toBeNull()
+
+      await click(host.querySelector('.uwf-crumbs .uwf-crumb-btn'))
+      await click(strip()!.querySelector('.dh-continue-all'))
+      expect(box().value).toBe('')
+      expect(lastQuery()).toEqual({ workspaceId: 'ws-1' })
+    })
+
+    it.each(['forbidden', 'not_found', 'permission_revoked', 'deleted'])(
+      'takes the rows off when a further page is refused (%s)',
+      async (error) => {
+        api.uniworkListOtherWorkspaces!.mockImplementation(async (query: { cursor?: string }) =>
+          query.cursor ? { ok: false, error } : pageOf(FOUR, { nextCursor: 'c2' }),
+        )
+        await mount('other-workspaces')
+        expect(rows()).toHaveLength(4)
+        await click(host.querySelector('.dh-load-more-row button'))
+        expect(rows()).toHaveLength(0)
+        expect(host.querySelector('.dh-load-more-row')).toBeNull()
+        expect(host.querySelector('.dl-state')).not.toBeNull()
+      },
+    )
+
+    it('keeps the rows when a further page only fails on the network', async () => {
+      api.uniworkListOtherWorkspaces!.mockImplementation(async (query: { cursor?: string }) =>
+        query.cursor ? { ok: false, error: 'network' } : pageOf(FOUR, { nextCursor: 'c2' }),
+      )
+      await mount('other-workspaces')
+      await click(host.querySelector('.dh-load-more-row button'))
+      expect(rows()).toHaveLength(4)
     })
 
     it('says nothing came yet, and for one source says that', async () => {

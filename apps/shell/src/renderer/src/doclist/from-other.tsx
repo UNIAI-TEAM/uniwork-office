@@ -3,6 +3,7 @@
 // the Documents home.
 import { useEffect, useId, useState } from 'react'
 import type {
+  UniworkDocErrorCode,
   UniworkOtherFacts,
   UniworkOtherSource,
   UniworkSourceFile,
@@ -37,6 +38,18 @@ const LEVEL_LABEL_KEY: Record<string, StringKey> = {
   comment: 'dlLevelComment',
   edit: 'dlLevelEdit',
   manage: 'dlLevelManage',
+}
+
+const REFUSED: readonly UniworkDocErrorCode[] = [
+  'forbidden',
+  'not_found',
+  'deleted',
+  'permission_revoked',
+]
+
+/** the server said no: no right, no such place, no route. A network fault says nothing about rights. */
+export function isRefusedRead(error: UniworkDocErrorCode): boolean {
+  return REFUSED.includes(error)
 }
 
 /** the day something was sent: today and yesterday by name, else the list's date */

@@ -175,6 +175,7 @@ export const pl = {
   dlBulkDonePurge: 'Trwale usunięto dokumenty: {ok}/{total}',
   dlOtherTitle: 'Z innych obszarów roboczych',
   dlOtherViewAll: 'Zobacz wszystko',
+  dlOtherSearch: 'Szukaj według nazwy',
   dlOtherSourceLabel: 'Źródło',
   dlOtherSourceShare: 'Udostępnione',
   dlOtherLevelView: 'Tylko podgląd',

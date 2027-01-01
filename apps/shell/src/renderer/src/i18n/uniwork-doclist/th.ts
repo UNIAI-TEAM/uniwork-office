@@ -172,6 +172,7 @@ export const th = {
   dlBulkDonePurge: 'ลบเอกสารถาวรแล้ว {ok}/{total} รายการ',
   dlOtherTitle: 'จากเวิร์กสเปซอื่น',
   dlOtherViewAll: 'ดูทั้งหมด',
+  dlOtherSearch: 'ค้นหาตามชื่อ',
   dlOtherSourceLabel: 'แหล่งที่มา',
   dlOtherSourceShare: 'ที่แชร์',
   dlOtherLevelView: 'ดูได้อย่างเดียว',

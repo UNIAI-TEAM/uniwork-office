@@ -175,6 +175,7 @@ export const hu = {
   dlBulkDonePurge: 'Végleg törölve: {ok}/{total} dokumentum',
   dlOtherTitle: 'Más munkaterületekről',
   dlOtherViewAll: 'Összes megtekintése',
+  dlOtherSearch: 'Keresés név szerint',
   dlOtherSourceLabel: 'Forrás',
   dlOtherSourceShare: 'Megosztott',
   dlOtherLevelView: 'Csak megtekintés',

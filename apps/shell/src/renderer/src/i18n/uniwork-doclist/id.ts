@@ -173,6 +173,7 @@ export const id = {
   dlBulkDonePurge: '{ok}/{total} dokumen dihapus secara permanen',
   dlOtherTitle: 'Dari ruang kerja lain',
   dlOtherViewAll: 'Lihat semua',
+  dlOtherSearch: 'Cari menurut nama',
   dlOtherSourceLabel: 'Sumber',
   dlOtherSourceShare: 'Dibagikan',
   dlOtherLevelView: 'Hanya lihat',

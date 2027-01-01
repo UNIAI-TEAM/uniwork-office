@@ -175,6 +175,7 @@ export const cs = {
   dlBulkDonePurge: 'Trvale smazáno dokumentů: {ok} z {total}',
   dlOtherTitle: 'Z jiných pracovních prostorů',
   dlOtherViewAll: 'Zobrazit vše',
+  dlOtherSearch: 'Hledat podle názvu',
   dlOtherSourceLabel: 'Zdroj',
   dlOtherSourceShare: 'Sdílené',
   dlOtherLevelView: 'Jen zobrazení',

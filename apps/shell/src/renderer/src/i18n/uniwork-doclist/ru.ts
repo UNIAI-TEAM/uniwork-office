@@ -175,6 +175,7 @@ export const ru = {
   dlBulkDonePurge: 'Удалено навсегда документов: {ok} из {total}',
   dlOtherTitle: 'Из других рабочих пространств',
   dlOtherViewAll: 'Показать все',
+  dlOtherSearch: 'Поиск по названию',
   dlOtherSourceLabel: 'Источник',
   dlOtherSourceShare: 'Общий доступ',
   dlOtherLevelView: 'Только просмотр',

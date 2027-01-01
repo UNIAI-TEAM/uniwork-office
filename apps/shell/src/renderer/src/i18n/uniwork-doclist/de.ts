@@ -180,6 +180,7 @@ export const de = {
   dlBulkDonePurge: '{ok}/{total} Dokumente endgültig gelöscht',
   dlOtherTitle: 'Aus anderen Arbeitsbereichen',
   dlOtherViewAll: 'Alle anzeigen',
+  dlOtherSearch: 'Nach Namen suchen',
   dlOtherSourceLabel: 'Quelle',
   dlOtherSourceShare: 'Geteilt',
   dlOtherLevelView: 'Nur ansehen',

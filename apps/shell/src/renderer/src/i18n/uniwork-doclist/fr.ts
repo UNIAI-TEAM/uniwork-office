@@ -179,6 +179,7 @@ export const fr = {
   dlBulkDonePurge: '{ok}/{total} documents supprimés définitivement',
   dlOtherTitle: "D'autres espaces de travail",
   dlOtherViewAll: 'Tout voir',
+  dlOtherSearch: 'Rechercher par nom',
   dlOtherSourceLabel: 'Source',
   dlOtherSourceShare: 'Partagé',
   dlOtherLevelView: 'Lecture seule',

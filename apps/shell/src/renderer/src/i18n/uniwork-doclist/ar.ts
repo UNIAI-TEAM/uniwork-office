@@ -174,6 +174,7 @@ export const ar = {
   dlBulkDonePurge: 'تم حذف {ok} من أصل {total} مستندات نهائيًا',
   dlOtherTitle: 'من مساحات عمل أخرى',
   dlOtherViewAll: 'عرض الكل',
+  dlOtherSearch: 'البحث بالاسم',
   dlOtherSourceLabel: 'المصدر',
   dlOtherSourceShare: 'مشاركة',
   dlOtherLevelView: 'عرض فقط',

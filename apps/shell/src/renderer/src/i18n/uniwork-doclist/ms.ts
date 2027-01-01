@@ -175,6 +175,7 @@ export const ms = {
   dlBulkDonePurge: '{ok}/{total} dokumen dipadam selama-lamanya',
   dlOtherTitle: 'Daripada ruang kerja lain',
   dlOtherViewAll: 'Lihat semua',
+  dlOtherSearch: 'Cari mengikut nama',
   dlOtherSourceLabel: 'Sumber',
   dlOtherSourceShare: 'Dikongsi',
   dlOtherLevelView: 'Lihat sahaja',

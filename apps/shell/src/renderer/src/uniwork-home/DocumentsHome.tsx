@@ -213,7 +213,7 @@ import { useDocListSort } from '../doclist/use-doc-list-sort'
 import { loadedCount, SharedTabs } from './SharedTabs'
 import { TrashHelp } from './TrashHelp'
 import { DocumentsSourceRow } from './DocumentsSourceRow'
-import { FromOtherStrip, OtherSourceSegment } from '../doclist/from-other'
+import { FromOtherStrip, isRefusedRead, OtherSourceSegment } from '../doclist/from-other'
 import { SourceGlyph } from '../doclist/source-glyph'
 import { useDocCopy } from './use-doc-copy'
 import { useBulkMove } from './use-bulk-move'
@@ -541,10 +541,11 @@ export function DocumentsHome({
   const [elsewhereSource, setElsewhereSource] = useState<ElsewhereSource | null>(
     initialSubView === 'elsewhere' ? initialElsewhereSource : null,
   )
-  // UNI-3045: the source picked in "Từ workspace khác", and the workspace whose server said it can
-  // search that list (it stays while a new page loads, so the box does not go as one types)
+  // UNI-3045: the source picked in "Từ workspace khác", and whether the server said it can search
+  // that list (it stays while a new page loads, so the box does not go as one types). One answer
+  // without it turns search off until the list is opened again.
   const [otherSource, setOtherSource] = useState<UniworkOtherSource | null>(null)
-  const [otherSearchableIn, setOtherSearchableIn] = useState('')
+  const [otherSearch, setOtherSearch] = useState({ ws: '', on: false })
   // the workspaces whose sources route answered: the section shows once it has (the web's probe)
   const [sourcesAnswered, setSourcesAnswered] = useState<Readonly<Record<string, boolean>>>({})
   // the Drive node remembers its chevron here beside the folders' (open by default, reset with them)
@@ -904,7 +905,8 @@ export function DocumentsHome({
     return () => clearTimeout(timer)
   }, [query])
   // an emptied box asks at once
-  const otherQuery = otherView && otherSearchableIn === workspaceId && query ? otherWords : ''
+  const otherSearchable = otherSearch.ws === workspaceId && otherSearch.on
+  const otherQuery = otherView && otherSearchable && query ? otherWords : ''
   const serverQuery = screenScopedQuery || otherView ? '' : query
   const listSeqRef = useRef(0)
   // what the last list request asked for: its rows are counted as that, whatever the controls say now
@@ -1003,6 +1005,14 @@ export function DocumentsHome({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [docSort?.column, docSort?.dir, trashDefault, ownOrder],
   )
+
+  const noteOtherSearchable = (searchable: boolean | undefined) => {
+    setOtherSearch((prev) =>
+      prev.ws === workspaceId && !prev.on ? prev : { ws: workspaceId, on: Boolean(searchable) },
+    )
+    // the box goes, and its words with it
+    if (!searchable) setSearchDraft('')
+  }
 
   useEffect(() => {
     if (subView === 'google-drive') return
@@ -1114,9 +1124,7 @@ export function DocumentsHome({
             other: result.value.other,
             otherPick,
           })
-          if (subView === 'other-workspaces') {
-            setOtherSearchableIn(result.value.searchable ? workspaceId : '')
-          }
+          if (subView === 'other-workspaces') noteOtherSearchable(result.value.searchable)
           if (subView !== 'shared-with-me') {
             mergeKnownAuthors(items)
           }
@@ -1420,6 +1428,7 @@ export function DocumentsHome({
         if (listSeqRef.current !== seq) return
         if (result.ok) {
           const nextItems = result.value.items
+          if (subView === 'other-workspaces') noteOtherSearchable(result.value.searchable)
           setPage((prev) => ({
             ...prev,
             items: [...prev.items, ...nextItems],
@@ -1432,6 +1441,17 @@ export function DocumentsHome({
           if (subView !== 'shared-with-me') {
             mergeKnownAuthors(nextItems)
           }
+        } else if (subView === 'other-workspaces' && isRefusedRead(result.error)) {
+          // the right to these rows is gone: none of them stays
+          setPage({
+            status: 'error',
+            items: [],
+            nextCursor: null,
+            loadingMore: false,
+            loadedPages: 0,
+            seq,
+            error: result.error,
+          })
         } else {
           setPage((prev) => ({
             ...prev,
@@ -1471,6 +1491,8 @@ export function DocumentsHome({
     subViewRef.current = next
     setSubView(next)
     if (next !== 'google-drive') setDriveSel(null)
+    // UNI-3045: the list opened anew asks again whether it can be searched
+    if (next === 'other-workspaces') setOtherSearch({ ws: '', on: false })
     if (next === 'workspace') {
       openPathRef.current = []
       folderIdRef.current = null
@@ -3476,7 +3498,9 @@ export function DocumentsHome({
   const recentView = subView === 'recent'
   const driveView = subView === 'google-drive'
   const searchLabel =
-    recentView || driveView ? t('dlSearchIn', { name: currentHeading }) : t('uhSearchPlaceholder')
+    recentView || driveView
+      ? t('dlSearchIn', { name: currentHeading })
+      : t(otherView ? 'dlOtherSearch' : 'uhSearchPlaceholder')
   const subtitleKey: StringKey | null = recentView
     ? 'dlRecentSubtitle'
     : subView === 'starred'
@@ -3914,7 +3938,7 @@ export function DocumentsHome({
                     <RecentSegmentControl value={recentSegment} onChange={setRecentSegment} />
                   ) : undefined
                 }
-                search={otherView && otherSearchableIn !== workspaceId ? undefined : searchBox}
+                search={otherView && !otherSearchable ? undefined : searchBox}
                 typesOnly={otherView}
                 moreActive={shelfView && shelvedBy !== null ? 1 : 0}
                 more={

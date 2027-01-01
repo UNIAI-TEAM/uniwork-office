@@ -178,6 +178,7 @@ export const nl = {
   dlBulkDonePurge: '{ok}/{total} documenten definitief verwijderd',
   dlOtherTitle: 'Uit andere werkruimten',
   dlOtherViewAll: 'Alles bekijken',
+  dlOtherSearch: 'Zoeken op naam',
   dlOtherSourceLabel: 'Bron',
   dlOtherSourceShare: 'Gedeeld',
   dlOtherLevelView: 'Alleen bekijken',

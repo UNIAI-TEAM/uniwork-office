@@ -172,6 +172,7 @@ export const he = {
   dlBulkDonePurge: 'נמחקו {ok} מתוך {total} מסמכים לצמיתות',
   dlOtherTitle: 'ממרחבי עבודה אחרים',
   dlOtherViewAll: 'הצגת הכול',
+  dlOtherSearch: 'חיפוש לפי שם',
   dlOtherSourceLabel: 'מקור',
   dlOtherSourceShare: 'שיתוף',
   dlOtherLevelView: 'צפייה בלבד',

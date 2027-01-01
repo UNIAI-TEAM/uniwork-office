@@ -175,6 +175,7 @@ export const hi = {
   dlBulkDonePurge: '{ok}/{total} दस्तावेज़ हमेशा के लिए हटाए गए',
   dlOtherTitle: 'अन्य वर्कस्पेस से',
   dlOtherViewAll: 'सभी देखें',
+  dlOtherSearch: 'नाम से खोजें',
   dlOtherSourceLabel: 'स्रोत',
   dlOtherSourceShare: 'साझा',
   dlOtherLevelView: 'केवल देखें',

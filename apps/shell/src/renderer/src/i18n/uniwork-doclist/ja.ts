@@ -175,6 +175,7 @@ export const ja = {
   dlBulkDonePurge: '{ok}/{total} 件のドキュメントを完全に削除しました',
   dlOtherTitle: '他のワークスペースから',
   dlOtherViewAll: 'すべて表示',
+  dlOtherSearch: '名前で検索',
   dlOtherSourceLabel: 'ソース',
   dlOtherSourceShare: '共有',
   dlOtherLevelView: '閲覧のみ',

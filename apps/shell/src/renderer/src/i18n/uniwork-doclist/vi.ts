@@ -173,6 +173,7 @@ export const vi = {
   dlBulkDonePurge: 'Đã xóa vĩnh viễn {ok}/{total} tài liệu',
   dlOtherTitle: 'Từ workspace khác',
   dlOtherViewAll: 'Xem tất cả',
+  dlOtherSearch: 'Tìm theo tên',
   dlOtherSourceLabel: 'Nguồn',
   dlOtherSourceShare: 'Chia sẻ',
   dlOtherLevelView: 'Chỉ xem',
