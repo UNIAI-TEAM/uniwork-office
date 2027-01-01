@@ -109,7 +109,7 @@ async function pasteAndSave(html: string) {
   const wellFormed =
     new DOMParser().parseFromString(xml, 'application/xml').getElementsByTagName('parsererror')
       .length === 0
-  return { doc, xml, wellFormed }
+  return { doc, xml, wellFormed, saved }
 }
 
 const attr = (value: unknown) =>
@@ -351,6 +351,31 @@ describe('what a pasted element can put into the saved file', () => {
     expect(String(read(doc) ?? '')).not.toMatch(/[<>"]/)
     expect(xml).not.toContain('<w:evil')
     expect(wellFormed).toBe(true)
+  })
+
+  it('keeps a style ID with an ampersand through a copy, and saves it escaped', async () => {
+    const para = (attrs: Record<string, unknown>, content: unknown[]) => ({
+      type: 'docParagraph',
+      attrs,
+      content,
+    })
+    const run = { type: 'docTextStyle', attrs: { styleId: 'R&D', color: 'FF0000' } }
+    const editor = new Editor({
+      element: document.createElement('div'),
+      extensions: editorExtensions,
+      content: {
+        type: 'doc',
+        content: [para({}, [text()]), para({ styleId: 'R&D' }, [text([run])]), para({}, [text()])],
+      } as never,
+    })
+    const { dom } = editor.view.serializeForClipboard(new Slice(editor.state.doc.content, 1, 1))
+    editor.destroy()
+    const { xml, wellFormed, saved } = await pasteAndSave(dom.innerHTML)
+    expect(wellFormed).toBe(true)
+    expect(xml).toContain('<w:pStyle w:val="R&amp;D"/>')
+    expect(xml).toContain('<w:rStyle w:val="R&amp;D"/>')
+    const reopened = (await parseDocx(saved)).blocks.find((block) => block.styleId === 'R&D')
+    expect(reopened?.runs?.[0]?.styleId).toBe('R&D')
   })
 
   it('tells a plain formatting value from one that holds markup', () => {

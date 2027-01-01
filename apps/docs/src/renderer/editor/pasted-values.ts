@@ -62,5 +62,8 @@ const FONT_KEYS = new Set(['font', 'fontAscii', 'eastAsiaFont', 'csFont', 'empty
 export const isFontName = (value: unknown): boolean =>
   typeof value === 'string' && !/[<>"]/.test(value)
 
-export const isPlainValue = (key: string, value: unknown): boolean =>
-  FONT_KEYS.has(key) ? isFontName(value) : holdsNoMarkup(value)
+export function isPlainValue(key: string, value: unknown): boolean {
+  // any text may name a style (`R&D`): every writer of one escapes it
+  if (key === 'styleId') return true
+  return FONT_KEYS.has(key) ? isFontName(value) : holdsNoMarkup(value)
+}
