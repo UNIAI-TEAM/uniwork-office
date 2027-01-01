@@ -554,11 +554,6 @@ function withUnsupportedFunctions(read: CellRead): CellRead {
   return read
 }
 
-type ReadCells = Record<
-  string,
-  { value: CellScalar; formula?: string; rawValue?: CellScalar | undefined }
->
-
 /// One canonical read for the whole request: the AI and the MCP bridge get the
 /// same text under every UI language and region.
 export function readCells(

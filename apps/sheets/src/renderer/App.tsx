@@ -147,7 +147,6 @@ import {
   mergeLocales,
   RANGE_TYPE,
   ThemeService,
-  UndoCommand,
   UniverInstanceType,
   type ICellData,
   type IRange,
@@ -253,11 +252,7 @@ import {
   toggleOutlineGroup,
 } from './outline-actions'
 import { moveOutlineEntries, shiftOutlineEntries } from './outline-model'
-import type {
-  ApplyOutcome,
-  ChangePlan,
-  CommitReceipt,
-} from '@genoffice/xlsx-gateway/domain/workbook.types'
+import type { ApplyOutcome, ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { createElectronTransport } from './ai/transport'
 import {
   MAX_READ_RANGE_CELLS,
@@ -310,7 +305,7 @@ import type {
   WorkbookFile,
   WorkbookVisualObject,
 } from '../shared/desktop-api'
-import type { RowColumnJournalOp, StructuralJournalOp } from './edit-journal'
+import type { StructuralJournalOp } from './edit-journal'
 import {
   AUTO_FILL_COMMAND,
   AXIS_ATTR_MUTATIONS,
@@ -700,7 +695,6 @@ import {
   fileCellImageAt,
   isSheetRemoved,
   hyperlinkEditAt,
-  journalHasEdits,
   journalSize,
   recordCfChange,
   recordPageSetup,
@@ -738,7 +732,6 @@ import {
   EncryptedWorkbookPasswordDialog,
   type EncryptedPasswordFailure,
 } from './EncryptedWorkbookPasswordDialog'
-import { errorText } from './error-text'
 import { FullLoadDialog } from './FullLoadDialog'
 import { ChangeWorkbookPasswordDialog } from './ChangeWorkbookPasswordDialog'
 import { ToastHost } from './toast'

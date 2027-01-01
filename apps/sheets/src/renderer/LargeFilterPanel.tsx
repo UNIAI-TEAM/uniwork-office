@@ -15,7 +15,6 @@ import {
 } from './large-filter'
 import type { LazyWorkbookState, UniverRuntime, UniverWorksheet } from './univer-state'
 import { useErrorSlot } from './error-slot'
-import { largeFilterSelectValuesMessage } from './i18n/large-filter'
 import { t as appText } from './i18n/locale'
 import { formatNumberForDisplay } from './numfmt-fix'
 

@@ -159,7 +159,7 @@ import {
   type VisualActionContext,
 } from './visual-actions'
 import type { ChartDialogKind, ChartEditData, ShapeEditChanges } from './WorkbookVisuals'
-import { clampZoomPercent, percentFromRatio, ratioFromPercent, stepZoomPercent } from './zoom-range'
+import { clampZoomPercent, percentFromRatio, stepZoomPercent } from './zoom-range'
 import { EXCEL_MAX_COL_WIDTH_CHARS, EXCEL_MAX_ROW_HEIGHT_PT } from './axis-size-limit'
 
 /** The App refs/state the ribbon dispatcher needs; built fresh per call. */
@@ -1116,7 +1116,6 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       const percent = percentFromRatio(
         Math.min(viewWidth / (right - left), viewHeight / (bottom - top)),
       )
-      const ratio = ratioFromPercent(percent)
       // Scroll only after the zoom lands: the scroll target clamps against
       // the viewport extents, and at the old ratio a selection near the grid
       // edge clamps short and ends up off-screen.

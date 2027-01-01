@@ -2358,12 +2358,6 @@ function shiftRuleFormula(
   return [...votes].sort(([a, m], [b, n]) => n - m || losses(a) - losses(b))[0]![0]
 }
 
-function moveRefs(refs: readonly string[], shift: Shift, axis: Axis): string[] {
-  return refs
-    .map((ref) => moveRefRange(ref, shift, axis))
-    .filter((ref): ref is string => ref !== null)
-}
-
 /// Shifts merges and range-scoped feature elements, with the formulas of rules.
 /// Elements whose every range is deleted are removed outright, whatever their
 /// formulas refer to.
