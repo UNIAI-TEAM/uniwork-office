@@ -1357,7 +1357,7 @@ export function AiPanel({
           // the question was not sent: it goes back into the composer for the user to send again
           if (notice.kind === 'conversation-restarted') {
             runSkillsRef.current?.restore()
-            setInput((current) => current || lastInstructionRef.current)
+            giveBackWords((current, words) => current || words)
           }
           patchLastAssistant(
             (last) =>
@@ -1484,7 +1484,7 @@ export function AiPanel({
           // to be shortened or fixed, as the message says
           if (isUniworkRefusalErrorKey(errorKey)) {
             runSkillsRef.current?.restore()
-            setInput((current) => current || lastInstructionRef.current)
+            giveBackWords((current, words) => current || words)
           }
           setChat((prev) => {
             const next = [...prev]
@@ -1585,7 +1585,7 @@ export function AiPanel({
           const sent = runWith(msgs.instruction, msgs.displayText, {
             prepared,
             boxFiles,
-            sent: topic,
+            gallery: { topic, template: galleryTemplateId },
           })
           if (sent) setGalleryTemplateId(null)
           return sent
@@ -1651,6 +1651,18 @@ export function AiPanel({
     return images
   }
 
+  /** what the box held for the last run: a gallery send holds the topic, not the instruction */
+  const sentWordsRef = useRef<{ words: string; template: string | null }>({
+    words: '',
+    template: null,
+  })
+  /** the last send was not answered: its words, and the template they were for, go back */
+  const giveBackWords = (into: (draft: string, words: string) => string) => {
+    const { words, template } = sentWordsRef.current
+    setInput((draft) => into(draft, words))
+    if (template) setGalleryTemplateId((chosen) => chosen ?? template)
+  }
+
   const runWith = (
     instruction: string,
     displayText?: string,
@@ -1663,7 +1675,8 @@ export function AiPanel({
       /** the files the box held at Send, from a send from the box alone: nothing else may clear its
        * text or take its files */
       boxFiles?: AttachmentMeta[]
-      sent?: string
+      /** a gallery send: what was typed, and for which template */
+      gallery?: { topic: string; template: string }
     },
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
@@ -1680,8 +1693,13 @@ export function AiPanel({
       return false
     runSkillsRef.current = opts?.prepared ?? null
     runStartingRef.current = true
-    // what the box held when it was sent: a gallery send holds the topic, not the instruction
-    const inBox = opts?.sent ?? instruction
+    // a retry is of the same words
+    if (!opts?.retry)
+      sentWordsRef.current = {
+        words: opts?.gallery?.topic ?? instruction,
+        template: opts?.gallery?.template ?? null,
+      }
+    const inBox = sentWordsRef.current.words
     if (opts?.boxFiles) setInput(clearSentText(inBox))
     // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
@@ -1770,7 +1788,7 @@ export function AiPanel({
           setBusy(false)
           if (given === 'stranger') return
           opts?.prepared?.restore()
-          setInput((draft) => belowDraft(draft, instruction))
+          giveBackWords((draft, words) => belowDraft(draft, words))
           if (sentAtts.length > 0)
             setAttachments((prev) => [
               ...prev,
@@ -1787,7 +1805,7 @@ export function AiPanel({
         runStartingRef.current = false
         if (opts?.prepared?.isCurrent()) {
           opts.prepared.restore()
-          setInput((current) => current || shown)
+          giveBackWords((current, words) => current || words)
           patchLastAssistant({
             error: err instanceof Error ? err.message : String(err),
             streaming: false,
@@ -1811,6 +1829,7 @@ export function AiPanel({
       }
       runStartingRef.current = true
       instructionRef.current = instruction
+      sentWordsRef.current = { words: instruction, template: null }
       lastInstructionRef.current = instruction
       lastDisplayTextRef.current = undefined
       lastTurnToolsRef.current = []
@@ -1963,7 +1982,8 @@ export function AiPanel({
         if (permit() !== 'same') controller.abort()
         if (controller.signal.aborted) break
         const batchOpened = await window.slidesApi.beginHistoryBatch()
-        if (permit() !== 'same') {
+        // changed, stopped, or the panel went meanwhile
+        if (permit() !== 'same' || !mountedRef.current || controller.signal.aborted) {
           if (batchOpened) await window.slidesApi.endHistoryBatch()
           controller.abort()
           break

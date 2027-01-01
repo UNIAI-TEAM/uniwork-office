@@ -152,6 +152,7 @@ import {
   ImageViewer,
   useHandedFor,
   useHandedLine,
+  discardHanded,
 } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from './insert-presets'
 import { IconAiBeautify, IconAiFactCheck, IconAiImage } from './components/icons'
@@ -602,7 +603,7 @@ export function App() {
   useHandedFor(aiHanded, { path, instance: slides.length > 0 ? aiPanelKey : undefined })
   // false while the window still loads its deck: no question is taken before that
   const [booted, setBooted] = useState(false)
-  const startAskedRef = useRef<Promise<void> | null>(null)
+  const startAskedRef = useRef<Promise<typeof aiPreset> | null>(null)
   const [_recent, setRecent] = useState<string[]>([])
   const consumePendingRef = useRef<ReturnType<typeof window.slidesApi.consumePendingOpen> | null>(
     null,
@@ -1456,28 +1457,34 @@ export function App() {
           showToast(err instanceof Error ? err.message : String(err), 'error')
         })
       })
-    const off = window.slidesApi.onOpened((r) => applyOpen(r))
+    const off = window.slidesApi.onOpened((r) => {
+      // the question of the start was for what the window was opened for, not for this deck
+      void startAskedRef.current?.then((asked) => asked && discardHanded(aiHanded.current, asked))
+      applyOpen(r)
+    })
     consumePendingRef.current ??= window.slidesApi.consumePendingOpen(FIT_WIDTH)
     // into the line the moment it answers, so that a deck or person that changes while the
     // window still loads does not get it
     if (aiEnabled)
       startAskedRef.current ??= window.slidesApi.consumeAiPreset().then(
         (preset) => {
-          if (!preset?.text) return
+          if (!preset?.text) return null
           setShowAi(() => {
             localStorage.setItem('ai-slides-show-ai', '1')
             return true
           })
-          setAiPreset({
+          const asked = {
             text: preset.text,
             nonce: Date.now(),
             autoRun: preset.autoRun !== false,
             delayMs: 120,
             ...(preset.displayText ? { displayText: preset.displayText } : {}),
             ...(isWeb() ? { uniworkOnly: true } : {}),
-          })
+          }
+          setAiPreset(asked)
+          return asked
         },
-        () => {},
+        () => null,
       )
     void consumePendingRef.current
       .then(async (r) => {
@@ -1516,7 +1523,7 @@ export function App() {
       off()
       offAiPreset?.()
     }
-  }, [aiEnabled, applyOpen, newBlank, setAiPreset])
+  }, [aiEnabled, aiHanded, applyOpen, newBlank, setAiPreset])
 
   // Path changed outside this renderer (shell Home list rename, or an MCP save that
   // wrote the session to disk) → sync the title-bar path and ask the session

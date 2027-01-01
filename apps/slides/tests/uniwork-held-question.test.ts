@@ -3,7 +3,7 @@
 // panel, while the notice does not know yet. Nothing here draws the canvas.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterAll, beforeAll, beforeEach, describe, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // react-konva's node entry requires the native 'canvas' package
 vi.mock('react-konva', () => {
@@ -38,6 +38,7 @@ import {
   held,
   heldQuestionScenarios,
   heldSettle,
+  heldWorld,
   startQuestionScenarios,
   typeInto,
   untilShown,
@@ -154,10 +155,14 @@ describe('a question handed over to Slides before the notice knows', () => {
 })
 
 /** the window as the shell opens it: a deck to load and a question queued for it */
-async function starting(world: Parameters<Parameters<typeof startQuestionScenarios>[0]>[0]) {
+async function starting(
+  world: Parameters<Parameters<typeof startQuestionScenarios>[0]>[0],
+  over: Record<string, unknown> = {},
+) {
   const first = held<unknown>()
   const question = held<unknown>()
   let open: (result: unknown) => void
+  let fire: (preset: { text: string; autoRun: boolean }) => void
   const api: Record<string, unknown> = {
     consumePendingOpen: () => first.promise,
     consumeAiPreset: () => question.promise,
@@ -171,10 +176,15 @@ async function starting(world: Parameters<Parameters<typeof startQuestionScenari
     getAnimations: async () => [],
     listFonts: async () => [],
     uniworkState: world.uniworkState,
+    onAiPreset: (handler: typeof fire) => {
+      fire = handler
+      return () => {}
+    },
     onOpened: (handler: typeof open) => {
       open = handler
       return () => {}
     },
+    ...over,
   }
   Object.assign(window, {
     slidesApi: new Proxy(api, {
@@ -192,6 +202,11 @@ async function starting(world: Parameters<Parameters<typeof startQuestionScenari
     answerStart: async (text: string) => {
       await act(async () => question.give({ text, autoRun: true }))
     },
+    push: async (text: string) => {
+      await act(async () => fire({ text, autoRun: true }))
+    },
+    /** nothing to open: the window lays out a blank deck */
+    blank: () => act(async () => first.give(null)),
     load: async () => {
       await act(async () => first.give(deck('C:/d/a.pptx')))
       await untilShown(ready)
@@ -210,5 +225,28 @@ async function starting(world: Parameters<Parameters<typeof startQuestionScenari
 }
 
 describe('the question Slides starts with', () => {
-  startQuestionScenarios(starting)
+  startQuestionScenarios((world) => starting(world))
+
+  it('is dropped when another deck is opened while the blank one cannot be made', async () => {
+    const world = heldWorld()
+    world.confirm()
+    await world.answer()
+    let fail!: () => void
+    const editor = await starting(world, {
+      newBlank: () =>
+        new Promise((_resolve, reject) => (fail = () => reject(new Error('no blank deck')))),
+    })
+    try {
+      await editor.answerStart('start job')
+      await editor.blank()
+      await editor.openOther()
+      await act(async () => fail())
+      await heldSettle()
+      expect(editor.runs()).toEqual([])
+      expect(editor.box()).toBe('')
+    } finally {
+      editor.unmount()
+      world.dispose()
+    }
+  })
 })

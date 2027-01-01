@@ -10,6 +10,7 @@ import { ack, clearUniworkAcks } from '@genoffice/ui'
 const harness = vi.hoisted(() => ({
   runs: [] as string[],
   finishRun: null as (() => void) | null,
+  failRun: null as ((error: string, key: string) => void) | null,
   /** the deck access the panel's own skill was built with */
   access: null as null | Record<string, (...args: unknown[]) => Promise<unknown>>,
   /** the pages the layout check started a loop for */
@@ -19,13 +20,19 @@ vi.mock('@genoffice/agent-core', async (orig) => {
   const real = (await orig()) as Record<string, unknown>
   class FakeLoop {
     busy = false
-    private events: { onDone?: (result: unknown) => void } | undefined
+    private events:
+      | { onDone?: (result: unknown) => void; onError?: (error: string, key: string) => void }
+      | undefined
     constructor(opts?: { events?: FakeLoop['events'] }) {
       this.events = opts?.events
     }
     async run(instruction: string): Promise<void> {
       harness.runs.push(instruction)
       this.busy = true
+      harness.failRun = (error, key) => {
+        this.busy = false
+        this.events?.onError?.(error, key)
+      }
       harness.finishRun = () => {
         this.busy = false
         this.events?.onDone?.({
@@ -83,6 +90,7 @@ vi.mock('react-konva', () =>
 )
 
 import { AiPanel } from '../src/renderer/ai/AiPanel'
+import { typeInto } from '../../../packages/ui/tests/helpers/held-question-journey'
 
 const settings = { provider: 'uniwork' as const, providers: {} }
 
@@ -262,6 +270,66 @@ describe('slides: the later loops of one press', () => {
     expect(harness.checked).toEqual([])
     expect(panel.api.endHistoryBatch.mock.calls.length).toBe(ended + 1)
     expect(panel.busy()).toBe(false)
+  })
+
+  it.each([
+    ['Stop is pressed', () => container.querySelector<HTMLButtonElement>('.ai-stop-btn')!.click()],
+    ['the panel goes', () => root!.unmount()],
+  ])('no check loop starts when %s while its history batch opens', async (_case, end) => {
+    const panel = await generatingRun()
+    let open!: (opened: boolean) => void
+    panel.api.beginHistoryBatch.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (open = resolve)),
+    )
+    await panel.finishRun()
+    const ended = panel.api.endHistoryBatch.mock.calls.length
+    await act(async () => end())
+    await act(async () => open(true))
+    await flush()
+    expect(harness.checked).toEqual([])
+    expect(panel.api.endHistoryBatch.mock.calls.length).toBe(ended + 1)
+  })
+
+  const chosen = () => container.querySelector('.ai-tpl-card.is-selected') !== null
+  const box = () => container.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
+
+  /** a topic typed for a chosen template, with Send pressed and the run not started yet */
+  async function templateSend(hold: (api: Awaited<ReturnType<typeof mount>>['api']) => void) {
+    const panel = await mount({ deckEmpty: true })
+    hold(panel.api)
+    await act(async () => container.querySelector<HTMLButtonElement>('.ai-tpl-card')!.click())
+    await typeInto(box(), 'our spring launch')
+    await act(async () => container.querySelector<HTMLButtonElement>('.ai-send-btn')!.click())
+    await flush()
+    return panel
+  }
+
+  it('a template send that does not run gives back the topic, and the template stays chosen', async () => {
+    let open!: (opened: boolean) => void
+    const panel = await templateSend((api) =>
+      api.beginHistoryBatch.mockImplementationOnce(
+        () => new Promise<boolean>((resolve) => (open = resolve)),
+      ),
+    )
+    await panel.select('org-2')
+    await act(async () => open(false))
+    await flush()
+    expect(harness.runs).toEqual([])
+    expect(box().value).toBe('our spring launch')
+    expect(chosen()).toBe(true)
+  })
+
+  it('a template send the service refuses gives back the topic and the template', async () => {
+    await templateSend(() => {})
+    expect(harness.runs).toHaveLength(1)
+    expect(chosen()).toBe(false)
+    await act(async () => harness.failRun?.('too long', 'aiErrQuestionTooLong'))
+    await flush()
+    expect(box().value).toBe('our spring launch')
+    // the gallery gave way to the conversation: what goes out next says that it is still chosen
+    await act(async () => container.querySelector<HTMLButtonElement>('.ai-send-btn')!.click())
+    await flush()
+    expect(harness.runs).toEqual([harness.runs[0], harness.runs[0]])
   })
 
   it('the next page is not checked for another organization', async () => {

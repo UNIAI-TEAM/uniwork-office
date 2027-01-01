@@ -120,6 +120,9 @@ Fix only objective geometry defects established by the audit and inventory.`
 export function qcSlidePage(opts: QcPageOptions): Promise<QcPageResult> {
   const { access, transport, pageIndex, systemSuffix, signal } = opts
   const slide = access.getSlides()[pageIndex]
+  // stopped before it began: nobody would hear the abort any more
+  if (signal?.aborted)
+    return Promise.resolve({ ok: false, edited: false, reply: '', preIssues: 0, postIssues: 0 })
   if (!slide) {
     return Promise.resolve({
       ok: false,
