@@ -112,6 +112,14 @@ describe('installUniworkAskUniDocBridge', () => {
     ])
   })
 
+  it("the person's Stop travels with the cancel (UNI-3062)", async () => {
+    const { bridge, invoked } = install({ ok: true })
+    await bridge.askUniDocStreamCancel({ requestId: 'r1', stop: true })
+    expect(invoked).toEqual([
+      { channel: ASKUNI_DOC_CHANNELS.streamCancel, args: [{ requestId: 'r1', stop: true }] },
+    ])
+  })
+
   it('validates replies: junk becomes an error / flags off', async () => {
     const { bridge } = install({ ok: 'yes', token: 'x' })
     expect(await bridge.askUniDocStream({ question: 'q' })).toEqual({ ok: false, error: 'error' })

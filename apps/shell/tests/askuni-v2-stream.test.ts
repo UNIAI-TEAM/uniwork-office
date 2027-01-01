@@ -47,7 +47,7 @@ describe('Ask UNI v2 stream hook', () => {
     typeof vi.fn<(req: AskUniStreamRequest) => Promise<AskUniStreamStart>>
   >
   let askUniStreamCancel: ReturnType<
-    typeof vi.fn<(req: { requestId: string }) => Promise<{ ok: true }>>
+    typeof vi.fn<(req: { requestId: string; stop?: boolean }) => Promise<{ ok: true }>>
   >
   let counter: number
 
@@ -394,7 +394,8 @@ describe('Ask UNI v2 stream hook', () => {
       await emit(ev.run())
       await emit(ev.delta('partial answer'))
       await act(async () => api.stop())
-      expect(askUniStreamCancel).toHaveBeenCalledWith({ requestId: 'r1' })
+      // the person's Stop ends the run at the server too (UNI-3062)
+      expect(askUniStreamCancel).toHaveBeenCalledWith({ requestId: 'r1', stop: true })
       expect(api.state.status).toBe('stopped')
       expect(api.state.draft).toBe('partial answer')
       expect(onSettled).toHaveBeenCalledWith({ status: 'stopped', conversationId: 'conv-1' })
@@ -438,7 +439,7 @@ describe('Ask UNI v2 stream hook', () => {
       await act(async () => {
         resolveStart({ ok: true, requestId: 'slow' })
       })
-      expect(askUniStreamCancel).toHaveBeenCalledWith({ requestId: 'slow' })
+      expect(askUniStreamCancel).toHaveBeenCalledWith({ requestId: 'slow', stop: true })
     })
 
     it('Stop outside a running turn does nothing', async () => {

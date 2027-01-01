@@ -446,6 +446,8 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
           await new Promise((r) => setTimeout(r, 350))
         })
         await click(stopButton())
+        // the server ends the stopped run; until then the next question waits in the queue
+        await act(async () => emit({ type: 'done', requestId, message: {} } as never))
       }
       await ask('Who owns billing?')
       stopped('First partial')

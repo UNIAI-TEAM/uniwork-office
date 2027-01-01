@@ -106,7 +106,7 @@ test.describe('withholding a span from the model', () => {
       const dialog = page.locator('.modal', { hasText: 'Hide the selection from Mind' })
       await expect(dialog).toBeVisible()
       const input = dialog.locator('input').first()
-      await expect(input).toHaveValue('')
+      await expect(input).toHaveValue('Hidden content 1')
       await page.screenshot({ path: screenshotPath('docs-3-dialog') })
 
       await input.fill(LABEL)

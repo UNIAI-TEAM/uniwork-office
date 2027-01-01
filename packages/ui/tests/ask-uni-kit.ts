@@ -89,7 +89,7 @@ export const ev = {
 export interface FakeAdapter {
   adapter: AskUniAdapter
   stream: ReturnType<typeof vi.fn<(req: AskUniAdapterRequest) => Promise<AskUniStreamStart>>>
-  cancel: ReturnType<typeof vi.fn<(requestId: string) => Promise<unknown>>>
+  cancel: ReturnType<typeof vi.fn<(requestId: string, stop?: boolean) => Promise<unknown>>>
   loadMessages: ReturnType<
     typeof vi.fn<(id: string) => Promise<AskUniMessagesResult | AskUniMessage[]>>
   >
@@ -115,7 +115,9 @@ export function fakeAdapter(lang: 'en' | 'vi' | 'zh' = 'en'): FakeAdapter {
     ok: true as const,
     requestId: `r${++counter}`,
   }))
-  const cancel = vi.fn<(requestId: string) => Promise<unknown>>(async () => ({ ok: true }))
+  const cancel = vi.fn<(requestId: string, stop?: boolean) => Promise<unknown>>(async () => ({
+    ok: true,
+  }))
   const loadMessages = vi.fn<(id: string) => Promise<AskUniMessagesResult | AskUniMessage[]>>(
     async () => ({ ok: true as const, messages: [] }),
   )
@@ -130,7 +132,7 @@ export function fakeAdapter(lang: 'en' | 'vi' | 'zh' = 'en'): FakeAdapter {
   )
   const adapter: AskUniAdapter = {
     stream: (req) => stream(req),
-    cancel: (id) => cancel(id),
+    cancel: (id, stop) => (stop ? cancel(id, stop) : cancel(id)),
     onEvent: (cb) => {
       subscribeCalls += 1
       listener = cb
