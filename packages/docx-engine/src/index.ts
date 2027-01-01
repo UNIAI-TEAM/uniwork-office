@@ -430,3 +430,4 @@ export {
   pictureParagraphRevision,
   type PictureParagraphRevision,
 } from './picture-paragraph-revision'
+export { tiffToDataUrlAsync } from './tiff'
