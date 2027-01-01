@@ -107,6 +107,8 @@ import {
   toggleDevToolsItem,
   installRendererProtocol,
   uniquePathIn,
+  isHiddenExport,
+  isHiddenExportPath,
 } from '@genoffice/electron-utils'
 import {
   readAppSettings,
@@ -4608,12 +4610,14 @@ function createShellWindow(): void {
   setSheetsLegacyOpenHook(openLegacyFromPicker)
   setSlidesLegacyOpenHook(openLegacyFromPicker)
   setSheetsWorkbookOpenedHook((wc, path) => {
+    if (isHiddenExport(wc.id) || isHiddenExportPath(path)) return
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
     applyPendingProject(wc.id, path)
   })
   setSlidesOpenedHook((wc, path) => {
+    if (isHiddenExport(wc.id) || isHiddenExportPath(path)) return
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
@@ -4632,6 +4636,7 @@ function createShellWindow(): void {
   // contract as the sheets/slides opened hooks (a plain save to the original
   // path never renames the tab, so the open must — r115)
   setDocsFileOpenedHook((wcId, path) => {
+    if (isHiddenExport(wcId) || isHiddenExportPath(path)) return
     manager.setTabFileFor(wcId, path)
     detachedSetFileFor(wcId, path)
     recordRecentFile(path)
@@ -5147,6 +5152,7 @@ function openDocumentPath(filePath: string, background = false, deferReveal = fa
  * overwrite the file we just exported.
  */
 function openGeneratedDocument(filePath: string): boolean {
+  if (isHiddenExportPath(filePath)) return true
   if (tabManager && PDF_RE.test(filePath)) {
     const existing = tabManager.findPdfTabByPath(filePath)
     if (existing) {
