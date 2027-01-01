@@ -7067,6 +7067,7 @@ export function App() {
     noteColumnsOf,
     settleFootnotePages,
     endnoteItems,
+    notesBeneathText,
     editNote,
     canvasTop,
     effTopSingle,

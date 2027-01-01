@@ -274,7 +274,7 @@ import {
   rowGridEdges,
   tableWidthFields,
 } from './table-widths'
-import { paraCsFormat, parseStyles, runBorderOf, w14OpenTypeOf } from './parse-styles'
+import { paraCsFormat, parseStyles, w14OpenTypeOf } from './parse-styles'
 import {
   VML_PICT_RID_RE,
   VML_WORDART_RE,
