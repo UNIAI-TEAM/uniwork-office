@@ -271,7 +271,7 @@ describe('op validation (guided errors)', () => {
 
   it('setTransition rejects unmapped kinds (they would serialize as literal text)', () => {
     const r = runTxn(opened, {
-      ops: [{ op: 'setTransition', target: { slide: 0 }, kind: 'flip' }],
+      ops: [{ op: 'setTransition', target: { slide: 0 }, kind: 'swirl' }],
     })
     expect(r.applied).toBe(false)
     expect(r.failures![0]!.error).toContain('one of')

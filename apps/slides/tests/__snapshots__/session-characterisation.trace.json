@@ -2017,7 +2017,7 @@
    "records": "array(1)",
    "slides": "array(8)"
   },
-  "digest": "c19c94e523be1edf",
+  "digest": "c2dce847c3f0cce6",
   "sent": [
    {
     "wc": 1,
@@ -2264,7 +2264,7 @@
  },
  {
   "saved": "business after save",
-  "bytes": "#bytes:64462:f7a8179aa8a43fdc51d38877014e275b91c1ff48d40c4955b95661f1df94a6ee"
+  "bytes": "#bytes:68031:6c4e7768d62e46b82db80cae4f88c5fc0cda9209c2dce5ee562db6a07760df5d"
  },
  {
   "wc": 1,
@@ -2353,7 +2353,7 @@
  },
  {
   "saved": "business save-as",
-  "bytes": "#bytes:65453:319712b449415921ad5e5fe56bf93a3effe4b2aeaf90a2a653a923f2a2217d18"
+  "bytes": "#bytes:69022:7054253d66e607dc18551100206ea3990303fae85176a5e34d4b65f3153d1dc8"
  },
  {
   "wc": 1,
