@@ -1496,6 +1496,7 @@ function registerSheetsSession(webContents: WebContents, client: XlsxSidecarClie
   })
   activeSheetsWebContents = webContents
   webContents.once('destroyed', () => {
+    if (givenUp.delete(webContents.id)) discardSheetsRecovery(webContents)
     pendingImports.cancel(webContents.id)
     const entry = sheetsTabs.get(webContents.id)
     sheetsTabs.delete(webContents.id)
@@ -2018,10 +2019,14 @@ export async function createSheetsWindow(
     void requestSheetsClose(window.webContents, window).then((proceed) => {
       // destroy() skips this handler on the way out (close() would re-enter
       // with the count possibly still non-zero after a discard).
-      if (proceed && !window.isDestroyed()) window.destroy()
-      // not proceeding vetoes any quit that was in flight: go back to
-      // prompting on later closes (see resetSheetsShuttingDown)
-      else resetSheetsShuttingDown()
+      if (!proceed) {
+        // vetoes any quit that was in flight
+        resetSheetsShuttingDown()
+        return
+      }
+      if (!window.isDestroyed()) window.destroy()
+      // asking cancelled the quit; elsewhere the last window to go quits the app
+      if (shutdownLatch.active && process.platform === 'darwin') app.quit()
     })
   })
   window.on('closed', () => {
@@ -2185,6 +2190,15 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
 const pendingEditCounts = new Map<number, number>()
 const closeSaveWaiters = new Map<number, (ok: boolean) => void>()
 const trackedEditSenders = new Set<number>()
+/** moves with every change of the pending edits a renderer reports */
+const editVersions = new Map<number, number>()
+/** answered Don't Save: their recovery copy goes once they are closed, for the close can still be called off */
+const givenUp = new Set<number>()
+
+/** An answer given about an older version does not cover the edits made since. */
+export function sheetsEditVersion(webContentsId: number): number {
+  return editVersions.get(webContentsId) ?? 0
+}
 
 /**
  * A quiet AutoSave leaves an unsaved new workbook's journal empty, but its work
@@ -2228,6 +2242,7 @@ export function markSheetsShuttingDown(): void {
 /** The quit was vetoed: later closes are ordinary ones again. */
 export function resetSheetsShuttingDown(): void {
   shutdownLatch.reset()
+  givenUp.clear()
 }
 
 app.on('before-quit', markSheetsShuttingDown)
@@ -2260,8 +2275,29 @@ export async function requestSheetsClose(
     if (count > 0) onDiscard?.()
     return true
   }
+  // a tab and its window can close at once: one question, and its answer holds for both
+  let answer = closeAnswers.get(contents.id)
+  if (!answer) {
+    answer = askSheetsClose(contents, parent, count).finally(() => closeAnswers.delete(contents.id))
+    closeAnswers.set(contents.id, answer)
+  }
+  const result = await answer
+  if (result === 'discard') onDiscard?.()
+  return result !== 'stay'
+}
+
+type CloseAnswer = 'saved' | 'discard' | 'stay'
+const closeAnswers = new Map<number, Promise<CloseAnswer>>()
+
+async function askSheetsClose(
+  contents: WebContents,
+  parent: BrowserWindow | null | undefined,
+  count: number,
+): Promise<CloseAnswer> {
+  givenUp.delete(contents.id)
   for (;;) {
     const quitting = shutdownLatch.active
+    const quits = shutdownLatch.count
     const options = {
       // On macOS 'warning' shows the system warning triangle + app-icon badge
       type: 'warning' as const,
@@ -2277,28 +2313,25 @@ export async function requestSheetsClose(
         ? await dialog.showMessageBox(parent, options)
         : await dialog.showMessageBox(options)
     if (response === CLOSE_DISCARD) {
-      discardSheetsRecovery(contents)
-      onDiscard?.()
-      return true
+      givenUp.add(contents.id)
+      return 'discard'
     }
     // a dialog the system took down can answer with no button at all: that is not "Save"
-    if (response !== CLOSE_SAVE) return false
+    if (response !== CLOSE_SAVE) return 'stay'
     // The window went away while the prompt was up: nothing is left to save from
-    if (contents.isDestroyed()) {
-      onDiscard?.()
-      return true
-    }
-    // A quit came while Save was the default: it may have answered for the person
-    if (quitting || !shutdownLatch.active) break
+    if (contents.isDestroyed()) return 'discard'
+    // A quit came while Save was the default, called off since or not: it may have
+    // answered for the person
+    if (quitting || shutdownLatch.count === quits) break
   }
-  return await new Promise<boolean>((resolve) => {
+  return await new Promise<CloseAnswer>((resolve) => {
     const timer = setTimeout(() => {
       closeSaveWaiters.delete(contents.id)
-      resolve(false)
+      resolve('stay')
     }, 120_000)
     closeSaveWaiters.set(contents.id, (ok) => {
       clearTimeout(timer)
-      resolve(ok)
+      resolve(ok ? 'saved' : 'stay')
     })
     contents.send(IPC_CHANNELS.closeSaveRequest)
   })
@@ -2370,12 +2403,17 @@ export function registerSheetsIpc(): void {
   ipcMain.on(IPC_CHANNELS.pendingEditsChanged, (event, count: unknown) => {
     if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) return
     const senderId = event.sender.id
+    if (pendingEditCounts.get(senderId) !== Math.floor(count)) {
+      editVersions.set(senderId, sheetsEditVersion(senderId) + 1)
+      givenUp.delete(senderId)
+    }
     pendingEditCounts.set(senderId, Math.floor(count))
     if (!trackedEditSenders.has(senderId)) {
       trackedEditSenders.add(senderId)
       event.sender.once('destroyed', () => {
         trackedEditSenders.delete(senderId)
         pendingEditCounts.delete(senderId)
+        editVersions.delete(senderId)
         closeSaveWaiters.get(senderId)?.(false)
         closeSaveWaiters.delete(senderId)
       })

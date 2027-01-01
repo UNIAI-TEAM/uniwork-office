@@ -12,6 +12,7 @@ const docsQueryDirty = vi.fn(() => Promise.resolve(false))
 const requestDocsClose = vi.fn(() => Promise.resolve(true))
 const requestSheetsClose = vi.fn(() => Promise.resolve(true))
 const resetSheetsShuttingDown = vi.fn()
+const sheetsEditVersion = vi.fn((_wcId: number) => 0)
 const requestSlidesClose = vi.fn(() => Promise.resolve(true))
 const requestPdfClose = vi.fn(() => Promise.resolve(true))
 const requestMarkdownClose = vi.fn(() => Promise.resolve(true))
@@ -24,6 +25,7 @@ vi.mock('../../docs/src/main/docs-main', () => ({
 
 vi.mock('../../sheets/src/main/sheets-main', () => ({
   requestSheetsClose: (...args: unknown[]) => requestSheetsClose(...(args as [])),
+  sheetsEditVersion: (wcId: number) => sheetsEditVersion(wcId),
   resetSheetsShuttingDown: (...args: unknown[]) => resetSheetsShuttingDown(...(args as [])),
 }))
 
@@ -504,6 +506,29 @@ describe('edits made while another question is open', () => {
     expect(requestSheetsClose).toHaveBeenCalledTimes(1)
     expect(quit.clear).not.toHaveBeenCalled()
     expect(quit.resume).toHaveBeenCalledTimes(1)
+  })
+
+  it('is asked about again when it was edited after "Don\'t save" while an upload ran', async () => {
+    requestSheetsClose.mockReset()
+    requestSheetsClose.mockImplementationOnce(dontSave).mockResolvedValueOnce(false)
+    let version = 1
+    sheetsEditVersion.mockImplementation(() => version)
+    const { docs, uniworkGuardedTabs } = uniworkDoc(() => {
+      version = 2
+    })
+    const quit = { inFlight: vi.fn(() => true), clear: vi.fn(), resume: vi.fn() }
+    const win = new FakeWindow()
+    const sheets = [{ id: 's', webContents: { id: 2 } }]
+    try {
+      install(win as never, { ...fakeManager({ docs, sheets }), uniworkGuardedTabs } as never, quit)
+      win.requestClose()
+      await flush()
+      expect(requestSheetsClose).toHaveBeenCalledTimes(2)
+      expect(quit.clear).toHaveBeenCalled()
+      expect(win.destroyed).toBe(false)
+    } finally {
+      sheetsEditVersion.mockImplementation(() => 0)
+    }
   })
 })
 

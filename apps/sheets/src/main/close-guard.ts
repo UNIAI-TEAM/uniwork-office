@@ -38,15 +38,22 @@ export function closePromptDefault(quitting: boolean): number {
  */
 export class ShutdownLatch {
   private shuttingDown = false
+  private marks = 0
 
   /** before-quit / SIGTERM / SIGINT seen */
   mark(): void {
     this.shuttingDown = true
+    this.marks += 1
   }
 
   /** the quit was vetoed (window close prevented and not proceeding) */
   reset(): void {
     this.shuttingDown = false
+  }
+
+  /** moves with every quit: one that came and was vetoed while a prompt was open still shows */
+  get count(): number {
+    return this.marks
   }
 
   get active(): boolean {

@@ -133,6 +133,7 @@ vi.mock('../../sheets/src/main/sheets-main', () => ({
   queueWorkbookForView: (...args: unknown[]) => queueWorkbookForView(...args),
   requestSheetsClose: (...args: unknown[]) => requestSheetsClose(...(args as [])),
   resetSheetsShuttingDown: () => resetSheetsShuttingDown(),
+  sheetsEditVersion: () => 0,
   setActiveSheetsWebContents: (...args: unknown[]) => setActiveSheetsWebContents(...args),
   setSheetsNewBlank: (...args: unknown[]) => setSheetsNewBlank(...args),
   sheetsPendingEditCount: (...args: unknown[]) => sheetsPendingEditCount(...(args as [])),

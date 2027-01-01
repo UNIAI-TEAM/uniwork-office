@@ -70,6 +70,7 @@ import {
   markSheetsShuttingDown,
   requestSheetsClose,
   resetSheetsShuttingDown,
+  sheetsEditVersion,
 } from '../src/main/sheets-main'
 import { IPC_CHANNELS } from '../src/shared/ipc-channels'
 
@@ -136,6 +137,46 @@ describe('closing a workbook with unsaved edits', () => {
     expect(await requestSheetsClose(contents as never, null)).toBe(false)
     expect(asked().map((options) => options.defaultId)).toEqual([0, 2])
     expect(contents.send).not.toHaveBeenCalledWith(IPC_CHANNELS.closeSaveRequest)
+  })
+
+  it('asks again too when that quit was called off before the answer', async () => {
+    const contents = editedWorkbook() as unknown as { send: ReturnType<typeof vi.fn> }
+    vi.mocked(dialog.showMessageBox)
+      .mockImplementationOnce(async () => {
+        markSheetsShuttingDown()
+        resetSheetsShuttingDown()
+        return answer(0)
+      })
+      .mockResolvedValueOnce(answer(2))
+    expect(await requestSheetsClose(contents as never, null)).toBe(false)
+    expect(contents.send).not.toHaveBeenCalledWith(IPC_CHANNELS.closeSaveRequest)
+  })
+
+  it('asks once when a tab and its window close together, and both follow the answer', async () => {
+    for (const [response, yes] of [
+      [1, true],
+      [2, false],
+    ] as const) {
+      vi.mocked(dialog.showMessageBox).mockClear()
+      const contents = editedWorkbook()
+      vi.mocked(dialog.showMessageBox).mockResolvedValueOnce(answer(response))
+      const discarded = [vi.fn(), vi.fn()]
+      const both = discarded.map((drop) => requestSheetsClose(contents, null, drop))
+      expect(await Promise.all(both)).toEqual([yes, yes])
+      expect(asked()).toHaveLength(1)
+      for (const drop of discarded) expect(drop).toHaveBeenCalledTimes(yes ? 1 : 0)
+    }
+  })
+
+  it('tells edits made after an answer from those it was about', () => {
+    const contents = editedWorkbook() as unknown as { id: number }
+    const before = sheetsEditVersion(contents.id)
+    const report = (count: number) =>
+      handlers.get(IPC_CHANNELS.pendingEditsChanged)!({ sender: contents }, count)
+    report(2)
+    expect(sheetsEditVersion(contents.id)).toBe(before)
+    report(3)
+    expect(sheetsEditVersion(contents.id)).not.toBe(before)
   })
 
   it('does not take an answer that is no button for Save', async () => {

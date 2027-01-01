@@ -177,3 +177,15 @@ test("sheets: Don't Save on closing a new workbook also drops its recovery copy"
     await closeAndSaveVideo(launched, 'sheets-drop-new')
   }
 })
+
+test("sheets: Don't Save on quitting drops the recovery copy of a new workbook too", async () => {
+  test.setTimeout(120_000)
+  const launched = await launchShell({ onboardingSeen: true, videoDir: 'sheets-quit-new', env })
+  try {
+    await autosavedWorkbook(launched)
+  } finally {
+    // answers Don't Save and waits for the process to end
+    await closeAndSaveVideo(launched, 'sheets-quit-new', true)
+  }
+  await expectRecoveryCopies(launched, 0, 1_000)
+})

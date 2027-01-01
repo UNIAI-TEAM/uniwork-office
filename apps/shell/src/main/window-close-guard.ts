@@ -1,7 +1,11 @@
 import type { BrowserWindow } from 'electron'
 
 import { docsQueryDirty, requestDocsClose } from '../../../docs/src/main/docs-main'
-import { requestSheetsClose, resetSheetsShuttingDown } from '../../../sheets/src/main/sheets-main'
+import {
+  requestSheetsClose,
+  resetSheetsShuttingDown,
+  sheetsEditVersion,
+} from '../../../sheets/src/main/sheets-main'
 import { requestSlidesClose } from '../../../slides/src/main/slides-main'
 import { requestPdfClose } from '../../../pdf/src/main/pdf-main'
 import { requestMarkdownClose } from '../../../markdown/src/main/markdown-main'
@@ -99,7 +103,7 @@ export function installShellCloseGuard(
     tabs: Tab[],
     ask: typeof requestSheetsClose,
     query?: typeof docsQueryDirty,
-    // the state of the words, where main knows it: "drop the changes" covers only those
+    // the state of the edits, where main knows it: "drop the changes" covers only those
     version?: (wcId: number) => number,
   ): Check[] =>
     tabs.map(({ id, webContents }) => ({
@@ -122,7 +126,7 @@ export function installShellCloseGuard(
       },
     }))
   const checks = (): Check[] => [
-    ...editor(manager.dirtySheetsTabs(), requestSheetsClose),
+    ...editor(manager.dirtySheetsTabs(), requestSheetsClose, undefined, sheetsEditVersion),
     ...editor(manager.dirtyPdfTabs(), requestPdfClose),
     ...editor(manager.dirtyMarkdownTabs(), requestMarkdownClose),
     ...editor(manager.dirtyHtmlTabs(), requestHtmlClose),
