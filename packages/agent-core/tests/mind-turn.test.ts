@@ -259,9 +259,11 @@ describe('mind turn', () => {
     expect(server.stops).toEqual([])
 
     server.lose.results = 0
+    const tried = server.sent.length
     await h.turn.send('Đổi tên', { requestKey: 'q1' })
 
     expect(h.ran).toEqual(['set_title'])
+    expect(server.sent).toHaveLength(tried + 1)
     expect(server.sent.at(-1)).toEqual(server.sent[0])
     expect(h.spies.onDone).toHaveBeenCalledOnce()
   })
@@ -307,9 +309,12 @@ describe('mind turn', () => {
     expect(h.spies.onError).toHaveBeenLastCalledWith('connection_lost', 'connection_lost')
 
     server.lose.results = 0
+    const tried = server.sent.length
     await h.turn.send('Đổi tên', { requestKey: 'q1' })
     expect(h.ran).toEqual(['set_title'])
+    expect(server.sent).toHaveLength(tried + 1)
     expect(server.sent.at(-1)).toEqual(server.sent[0])
+    expect(h.spies.onDone).toHaveBeenCalledOnce()
   })
 
   it('starts nothing once stopped or let go while the old turn is being stopped', async () => {
@@ -1008,6 +1013,87 @@ describe('mind turn', () => {
       expect(server.follows).toHaveLength(3)
       expect(h.ran).toEqual(['set_title'])
       expect(server.sent).toEqual([])
+    })
+
+    it.each([
+      ['moved', (turn: MindTurn<number>) => turn.moved()],
+      ['stopped', (turn: MindTurn<number>) => void turn.stop()],
+    ])('runs nothing of a turn %s before its start was answered', async (_, leave) => {
+      const server = new FakeMindServer([edit()])
+      let release = () => {}
+      server.holdStart = new Promise<void>((resolve) => (release = resolve))
+      const h = harness(server)
+      h.turn.hold(1)
+      const { run } = await asked(h.turn)
+      leave(h.turn)
+      // the same key is answered first, and the start it repeats only then
+      server.holdStart = undefined
+      await again(h.turn)
+      release()
+      await run
+
+      expect(server.starts).toHaveLength(2)
+      expect(server.follows).toHaveLength(1)
+      expect(h.ran).toEqual([])
+      expect(server.sent).toEqual([])
+    })
+
+    it('runs nothing of a turn whose start was lost before the chat was taken again', async () => {
+      const server = new FakeMindServer([edit()])
+      server.lose.start = 9
+      const h = harness(server)
+      await askUntilGivenUp(h.turn, 'Đổi tên', 'q1')
+      h.turn.hold(5)
+      await again(h.turn, true)
+
+      expect(server.follows).toHaveLength(1)
+      expect(h.ran).toEqual([])
+    })
+
+    it('runs nothing of a turn that moved after the panel let go', async () => {
+      const lost = Array.from({ length: 9 }, () => ({ frames: [], then: 'lost' as const }))
+      const server = new FakeMindServer([...lost, edit()])
+      const h = harness(server)
+      await askUntilGivenUp(h.turn, 'Đổi tên', 'q1')
+      h.turn.release()
+      h.turn.moved()
+      await again(h.turn)
+
+      expect(server.follows).toHaveLength(10)
+      expect(h.ran).toEqual([])
+      expect(h.spies.onMoved).not.toHaveBeenCalled()
+    })
+
+    it('runs a message the server refused once the chat is back', async () => {
+      const server = new FakeMindServer([edit()], answered('Xong'))
+      server.refuse.start = 'mind_moved'
+      const h = harness(server)
+      await h.turn.send('Đổi tên', { requestKey: 'q1' })
+      server.refuse.start = undefined
+      h.turn.hold(5)
+      await again(h.turn)
+
+      expect(h.ran).toEqual(['set_title'])
+      expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ text: 'Xong' }))
+    })
+
+    it('sends kept results after a stop pressed while the turn was asked again', async () => {
+      const server = new FakeMindServer([edit(), edit()], answered('Xong'))
+      server.lose.results = 9
+      const h = harness(server)
+      await askUntilGivenUp(h.turn, 'Đổi tên', 'q1')
+      const tried = server.sent.length
+      server.lose.stop = 9
+      const resent = h.turn.send('Đổi tên', { requestKey: 'q1' })
+      const heard = h.turn.stop()
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      await resent
+      await expect(heard).resolves.toBe(false)
+      await again(h.turn)
+
+      expect(h.ran).toEqual(['set_title'])
+      expect(server.sent).toHaveLength(tried + 1)
+      expect(h.spies.onDone).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'Xong' }))
     })
 
     it('goes on past a replayed step whose results the server took', async () => {

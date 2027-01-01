@@ -10,6 +10,8 @@
  * | `closed`   | its stop was confirmed, the chat moved, or it is over       | never runs             |
  *
  * A turn only ever goes down this list. An id not in it was neither started nor joined here.
+ * A start not answered yet may have opened a turn whose id is unknown: its request key takes the
+ * state meanwhile, and gives it to the turn that answers.
  */
 import type { MindToolResult } from './mind-types'
 
@@ -36,16 +38,50 @@ export type StepOrder =
   | 'refuse'
   | Exclude<Step, 'cut'>
 
+interface Asked {
+  state: TurnState
+  /** the starts sent with this key that may have opened its turn */
+  starts: number
+}
+
 /** the states of a turn that is not over, as the server names them */
 const LIVE: Record<string, true> = { running: true, waiting_client: true, waiting_person: true }
 
 export class MindTurnLedger {
   private readonly turns = new Map<string, Turn>()
+  private readonly keys = new Map<string, Asked>()
+
+  /** a start goes out with this key */
+  asking(requestKey: string): void {
+    const asked = this.keys.get(requestKey)
+    if (asked) asked.starts++
+    else this.keys.set(requestKey, { state: 'started', starts: 1 })
+  }
+
+  /** every try of a start was answered, with a refusal: it opened no turn */
+  refused(requestKey: string): void {
+    const asked = this.keys.get(requestKey)
+    if (asked && --asked.starts === 0) this.keys.delete(requestKey)
+  }
+
+  /** a stop was pressed before the start was answered */
+  stoppingKey(requestKey: string): void {
+    const asked = this.keys.get(requestKey)
+    if (asked?.state === 'started') asked.state = 'stopping'
+  }
 
   /** a start answered with this turn: a new one, or the one its request key opened before */
-  started(turnId: string, segment: number, serverState: string | undefined): void {
+  started(
+    requestKey: string,
+    turnId: string,
+    segment: number,
+    serverState: string | undefined,
+  ): void {
     // a turn is past its first segment only by results, and none of it were sent from here
     if (!this.turns.has(turnId)) this.enter(turnId, segment === 0 ? 'started' : 'joined')
+    const asked = this.keys.get(requestKey)?.state
+    if (asked === 'stopping') this.stopping(turnId)
+    else if (asked === 'closed') this.close(turnId)
     this.heard(turnId, serverState)
   }
 
@@ -75,6 +111,7 @@ export class MindTurnLedger {
   /** the chat left this panel or was taken again: the server ended every turn there was */
   closeAll(): void {
     for (const turnId of this.turns.keys()) this.close(turnId)
+    for (const asked of this.keys.values()) asked.state = 'closed'
   }
 
   /** what to do with the step a segment of the turn stopped at */
