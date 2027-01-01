@@ -177,6 +177,14 @@ register({
     if (typeof op.kind !== 'string' || typeof op.index !== 'number') {
       throw new GuidedError('op "tableStructure" needs "kind" and "index".')
     }
+    if (!['insert-row', 'delete-row', 'insert-col', 'delete-col'].includes(op.kind)) {
+      throw new GuidedError(
+        'op "tableStructure" needs "kind": insert-row, delete-row, insert-col or delete-col.',
+      )
+    }
+    if (op.count !== undefined && !(Number.isInteger(op.count) && (op.count as number) >= 1)) {
+      throw new GuidedError('op "tableStructure": "count" must be a whole number from 1.')
+    }
   },
   apply(op, ctx): OpRecord {
     const { index, el } = resolveElement(ctx, op, { types: ['table'] })
@@ -186,7 +194,7 @@ register({
       )
     // several rows or columns at once: deleted one by one from `index` on, or inserted one by one beside it
     const deleting = op.kind === 'delete-row' || op.kind === 'delete-col'
-    const count = Number.isInteger(op.count) && (op.count as number) > 1 ? op.count : 1
+    const count = op.count ?? 1
     const table = el as TableElement
     const total = op.kind === 'delete-row' ? table.rowHeights.length : table.colWidths.length
     if (deleting && (op.index as number) + (count as number) > total) throw failed()
