@@ -749,18 +749,13 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     )
   })
 
-  // another account signing in calls handleNewChat (the panel's account hook, tested above)
-  it('App.tsx drops what an older conversation started or read: a waiting run and a late history (pinned from source)', () => {
+  // another account signing in calls handleNewChat (the panel's account hook, tested above); what it
+  // lets go is in ai-conversation.test.ts
+  it('App.tsx drops a history read for an older conversation (pinned from source)', () => {
     const app = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/App.tsx'),
       'utf8',
     )
-    expect(app).toMatch(/function handleNewChat\(\): void \{\s+chatGenerationRef\.current\+\+/)
-    const send = app.slice(app.indexOf('void collectImageAttachments(sentAttachments)') - 300)
-    const run = send.slice(0, send.indexOf('function handleNewChat('))
-    expect(run).toContain('chatGenerationRef.current !== generation')
-    // both ways the image read can end are checked before the run starts
-    expect(run.match(/if \(gone\(\)\) \{\s+setAiBusy\(false\)\s+return/g)).toHaveLength(2)
     expect(app).toContain('chatGenerationRef.current !== conversation || msgs.length === 0) return')
   })
 

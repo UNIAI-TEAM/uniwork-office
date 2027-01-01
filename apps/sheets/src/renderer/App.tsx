@@ -198,6 +198,7 @@ import {
   createImageUrlRegistry,
   type AgentImage,
 } from '@genoffice/agent-core'
+import { forThisConversation, startRun } from './ai/conversation'
 import { createRunNotices } from './ai/run-notices'
 import { imageGenerationAvailable, type AiSettings } from '@genoffice/ai-provider/browser'
 import { agentConfigured } from './ai/agent-configured'
@@ -2368,6 +2369,7 @@ export function App({
    * (≤5MB each, max 20; same structure as docs/slides) */
   const MAX_IMAGES_PER_MESSAGE = 20
   async function collectImageAttachments(atts: readonly AttachmentMeta[]): Promise<AgentImage[]> {
+    const asked = chatGenerationRef.current
     const imageAtts = atts.filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
     const images: AgentImage[] = []
     const failures: string[] = []
@@ -2382,7 +2384,8 @@ export function App({
     if (imageAtts.length > MAX_IMAGES_PER_MESSAGE) {
       failures.push(t('appTooManyImages', { max: MAX_IMAGES_PER_MESSAGE }))
     }
-    if (failures.length > 0) {
+    // the notice names files: it is for the conversation that attached them
+    if (failures.length > 0 && chatGenerationRef.current === asked) {
       setAttachNotice(failures.join('；'))
       window.setTimeout(() => setAttachNotice(null), 5000)
     }
@@ -2396,7 +2399,6 @@ export function App({
   ): void {
     const loop = agentLoopRef.current
     if (!instruction.trim() || !loop || loop.busy || runStartingRef.current) return
-    runStartingRef.current = true
     // Freeze the selection scope for the whole run: users go on clicking around
     // while the AI works, so a live read would retarget "this column" mid-run.
     // Released in onDone/onError, which own the rest of the run teardown.
@@ -2410,26 +2412,14 @@ export function App({
     setAiBusy(true)
     if (cap('statusEcho')) setMessage(t('appAiThinking'))
     appendChat({ role: 'assistant', text: '', tools: [], streaming: true })
-    const generation = chatGenerationRef.current
-    const gone = () =>
-      chatGenerationRef.current !== generation || (!!prepared && !prepared.isCurrent())
-    void collectImageAttachments(sentAttachments)
-      .then((images) => {
-        runStartingRef.current = false
-        if (gone()) {
-          setAiBusy(false)
-          return
-        }
-        loop.run(prepared?.instruction ?? instruction, images)
-      })
-      .catch(() => {
-        runStartingRef.current = false
-        if (gone()) {
-          setAiBusy(false)
-          return
-        }
-        loop.run(prepared?.instruction ?? instruction)
-      })
+    void startRun({
+      generation: chatGenerationRef,
+      lock: runStartingRef,
+      load: () => collectImageAttachments(sentAttachments),
+      wanted: () => !prepared || prepared.isCurrent(),
+      go: (images) => void loop.run(prepared?.instruction ?? instruction, images),
+      drop: () => setAiBusy(false),
+    })
   }
 
   const mergeAttachments = (result: AttachmentAddResult | null): void => {
@@ -2447,16 +2437,28 @@ export function App({
   }
 
   async function handlePickAttachments(): Promise<void> {
-    mergeAttachments(await window.desktopApi.pickAttachments())
+    await forThisConversation(
+      chatGenerationRef,
+      window.desktopApi.pickAttachments(),
+      mergeAttachments,
+    )
   }
 
   async function handleAddAttachmentPaths(paths: readonly string[]): Promise<void> {
     if (paths.length === 0) return
-    mergeAttachments(await window.desktopApi.addAttachmentPaths([...paths]))
+    await forThisConversation(
+      chatGenerationRef,
+      window.desktopApi.addAttachmentPaths([...paths]),
+      mergeAttachments,
+    )
   }
 
   async function handleAddPastedImage(data: ArrayBuffer, ext: string): Promise<void> {
-    mergeAttachments(await window.desktopApi.addPastedImage(data, ext))
+    await forThisConversation(
+      chatGenerationRef,
+      window.desktopApi.addPastedImage(data, ext),
+      mergeAttachments,
+    )
   }
 
   function handleRemoveAttachment(path: string): void {
@@ -2479,6 +2481,8 @@ export function App({
 
   function handleNewChat(): void {
     chatGenerationRef.current++
+    // a run of the older conversation still loading holds nothing of this one
+    runStartingRef.current = false
     settleClarify({ answers: '', cancelled: true })
     agentLoopRef.current?.reset()
     setAiRunScope(undefined)
