@@ -31,6 +31,7 @@ export const vi = {
   retry: 'Thử lại',
   working: 'Mind đang sửa tài liệu…',
   changed: 'Đã sửa trong tài liệu',
+  notChanged: 'Chưa sửa trong tài liệu',
   undo: 'Hoàn tác',
   undone: 'Đã hoàn tác',
   undoFailed: 'Không hoàn tác được.',

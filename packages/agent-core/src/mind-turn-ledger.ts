@@ -140,6 +140,12 @@ export class MindTurnLedger {
     return 'next' in known && known.next <= segment ? 'refuse' : known
   }
 
+  /** a step an order let run may still change the file */
+  mayRun(turnId: string, step: number): boolean {
+    const turn = this.turns.get(turnId)
+    return turn?.state === 'started' && turn.steps.get(step) === 'cut'
+  }
+
   /** the step an order let run came to its end */
   ran(turnId: string, step: number, results: MindToolResult[]): void {
     this.keep(turnId, step, { results })

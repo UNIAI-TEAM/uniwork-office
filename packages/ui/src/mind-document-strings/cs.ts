@@ -31,6 +31,7 @@ export const cs = {
   retry: 'Zkusit znovu',
   working: 'Mind upravuje dokument…',
   changed: 'Upraveno v dokumentu',
+  notChanged: 'V dokumentu neupraveno',
   undo: 'Vrátit zpět',
   undone: 'Vráceno',
   undoFailed: 'Nepodařilo se vrátit.',

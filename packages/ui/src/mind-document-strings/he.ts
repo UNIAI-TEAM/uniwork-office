@@ -31,6 +31,7 @@ export const he = {
   retry: 'ניסיון נוסף',
   working: 'Mind משנה את המסמך…',
   changed: 'שונה במסמך',
+  notChanged: 'לא שונה במסמך',
   undo: 'ביטול',
   undone: 'בוטל',
   undoFailed: 'לא ניתן לבטל.',

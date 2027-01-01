@@ -55,21 +55,31 @@ export interface MindRoutes {
   stillWaiting(turnId: string, step: number): Promise<boolean>
 }
 
-/** The editor's part of a turn: its tools, what it shows, and its undo point. */
-export interface MindEditorPort<TSnapshot = unknown> {
+interface MindEditorBase<TSnapshot> {
   skill: AgentSkill
   /** captured before the first tool of a turn that changes the file */
   captureSnapshot?(): TSnapshot
   /** takes back what a turn changed, from the point captured before it */
   undo?(snapshot: TSnapshot): void | Promise<void>
+}
+
+/** an editor that can show an edit before it is made, which the working modes need */
+interface MindEditorPreview {
   /**
    * What `call` would change, built from it and what is there now, touching nothing. With it the
    * panel offers the working mode; the same call previews the same while the file does not change.
    */
-  preview?(call: AgentToolCall): MindChange[] | Promise<MindChange[]>
-  /** the file's block, page or slide counts: a card drawn before they changed runs nothing */
-  structure?(): string
+  preview(call: AgentToolCall): MindChange[] | Promise<MindChange[]>
+  /**
+   * Names the file as it is at this moment: another value after every change of it, whoever made
+   * it. It is read right before each write, and an edit whose card was made from another is not run.
+   */
+  revision(): string
 }
+
+/** The editor's part of a turn: its tools, what it shows, and its undo point. */
+export type MindEditorPort<TSnapshot = unknown> = MindEditorBase<TSnapshot> &
+  (MindEditorPreview | { preview?: undefined; revision?: undefined })
 
 /** `legacy`: the editor's own AI loop; `update-server`: this server cannot run the document Mind. */
 export type MindPath = 'mind' | 'legacy' | 'update-server'

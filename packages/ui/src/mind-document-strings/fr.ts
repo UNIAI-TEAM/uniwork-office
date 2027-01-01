@@ -32,6 +32,7 @@ export const fr = {
   retry: 'Réessayer',
   working: 'Mind modifie le document…',
   changed: 'Modifié dans le document',
+  notChanged: 'Non modifié dans le document',
   undo: 'Annuler',
   undone: 'Annulé',
   undoFailed: 'Impossible d’annuler.',

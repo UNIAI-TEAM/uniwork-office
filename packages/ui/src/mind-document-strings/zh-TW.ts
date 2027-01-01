@@ -31,6 +31,7 @@ export const zhTW = {
   retry: '重試',
   working: 'Mind 正在修改文件…',
   changed: '已在文件中修改',
+  notChanged: '未在文件中修改',
   undo: '復原',
   undone: '已復原',
   undoFailed: '無法復原。',

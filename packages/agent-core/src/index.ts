@@ -63,7 +63,14 @@ export type {
 export { clarificationOptions, composeSkills } from './skill'
 export type { AgentSkill, ExecutedToolCall } from './skill'
 export { MindRouteError, mindPath } from './mind-port'
-export type { MindEditorPort, MindPath, MindRoutes } from './mind-port'
+export type {
+  MindChange,
+  MindEditorPort,
+  MindPath,
+  MindPlanStep,
+  MindReview,
+  MindRoutes,
+} from './mind-port'
 export { MindTurn } from './mind-turn'
 export type { MindSendOptions, MindTurnEvents, MindTurnOptions } from './mind-turn'
 export type {

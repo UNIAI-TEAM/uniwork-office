@@ -31,6 +31,7 @@ export const ru = {
   retry: 'Повторить',
   working: 'Mind изменяет документ…',
   changed: 'Изменено в документе',
+  notChanged: 'Не изменено в документе',
   undo: 'Отменить',
   undone: 'Отменено',
   undoFailed: 'Не удалось отменить.',

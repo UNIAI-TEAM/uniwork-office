@@ -31,6 +31,7 @@ export const it = {
   retry: 'Riprova',
   working: 'Mind sta modificando il documento…',
   changed: 'Modificato nel documento',
+  notChanged: 'Non modificato nel documento',
   undo: 'Annulla',
   undone: 'Annullato',
   undoFailed: 'Impossibile annullare.',

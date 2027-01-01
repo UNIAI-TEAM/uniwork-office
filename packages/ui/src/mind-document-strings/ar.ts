@@ -31,6 +31,7 @@ export const ar = {
   retry: 'إعادة المحاولة',
   working: 'يقوم Mind بتعديل المستند…',
   changed: 'تم التعديل في المستند',
+  notChanged: 'لم يُعدَّل في المستند',
   undo: 'تراجع',
   undone: 'تم التراجع',
   undoFailed: 'تعذّر التراجع.',

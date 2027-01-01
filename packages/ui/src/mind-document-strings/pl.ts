@@ -31,6 +31,7 @@ export const pl = {
   retry: 'Spróbuj ponownie',
   working: 'Mind zmienia dokument…',
   changed: 'Zmieniono w dokumencie',
+  notChanged: 'Nie zmieniono w dokumencie',
   undo: 'Cofnij',
   undone: 'Cofnięto',
   undoFailed: 'Nie udało się cofnąć.',

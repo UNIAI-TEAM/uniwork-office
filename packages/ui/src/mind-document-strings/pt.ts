@@ -31,6 +31,7 @@ export const pt = {
   retry: 'Tentar novamente',
   working: 'O Mind está alterando o documento…',
   changed: 'Alterado no documento',
+  notChanged: 'Não alterado no documento',
   undo: 'Desfazer',
   undone: 'Desfeito',
   undoFailed: 'Não foi possível desfazer.',

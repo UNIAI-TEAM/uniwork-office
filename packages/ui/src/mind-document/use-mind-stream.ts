@@ -19,6 +19,8 @@ export interface MindWork {
   running: boolean
   /** what the editor said of each change, in order */
   changes: string[]
+  /** where the edits agreed to on the last card were not made */
+  left: string[]
   /** takes the turn back; null when there is nothing to take back */
   undo: (() => Promise<void>) | null
   undone: boolean
@@ -35,6 +37,7 @@ export interface MindCardWaiting {
 const IDLE_WORK: MindWork = {
   running: false,
   changes: [],
+  left: [],
   undo: null,
   undone: false,
   undoFailed: false,
@@ -244,6 +247,8 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
           onReview(next) {
             const id = ++live.current.cards
             live.current.asking = next
+            // a new card asks again for what the last one left
+            setWork((w) => (w.left.length > 0 ? { ...w, left: [] } : w))
             return new Promise<boolean>((resolve) => {
               setReview({
                 id,
@@ -256,6 +261,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
               })
             })
           },
+          onEditsLeft: (changes) => setWork((w) => ({ ...w, left: changes.map((c) => c.where) })),
           // the controller went on without a press: it waited too long
           onTurnEnd() {
             live.current.asking = null

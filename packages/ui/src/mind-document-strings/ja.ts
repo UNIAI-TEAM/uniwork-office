@@ -31,6 +31,7 @@ export const ja = {
   retry: '再試行',
   working: 'Mind が文書を変更しています…',
   changed: '文書を変更しました',
+  notChanged: '文書で変更しなかった箇所',
   undo: '元に戻す',
   undone: '元に戻しました',
   undoFailed: '元に戻せませんでした。',

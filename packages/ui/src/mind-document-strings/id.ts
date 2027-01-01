@@ -31,6 +31,7 @@ export const id = {
   retry: 'Coba lagi',
   working: 'Mind sedang mengubah dokumen…',
   changed: 'Diubah di dokumen',
+  notChanged: 'Tidak diubah di dokumen',
   undo: 'Urungkan',
   undone: 'Diurungkan',
   undoFailed: 'Tidak dapat diurungkan.',

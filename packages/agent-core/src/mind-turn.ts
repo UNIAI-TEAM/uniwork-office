@@ -10,7 +10,13 @@ import {
   type AgentRunEnd,
   type AgentRunResult,
 } from './loop'
-import { MindRouteError, type MindEditorPort, type MindReview, type MindRoutes } from './mind-port'
+import {
+  MindRouteError,
+  type MindChange,
+  type MindEditorPort,
+  type MindReview,
+  type MindRoutes,
+} from './mind-port'
 import { RETRY_DELAYS_MS, delay, followSegment, type SegmentEnd } from './mind-segment'
 import { MindTurnLedger, type MindStart } from './mind-turn-ledger'
 import {
@@ -34,6 +40,8 @@ export interface MindTurnEvents<TSnapshot = unknown> extends AgentLoopEvents<TSn
   onMoved?(): void
   /** draw the card and resolve with the person's press; the turn waits for it */
   onReview?(review: MindReview): Promise<boolean>
+  /** of the edits the person agreed to on the last card, these were not made */
+  onEditsLeft?(changes: MindChange[]): void
 }
 
 export interface MindTurnOptions<TSnapshot = unknown> {
@@ -71,6 +79,8 @@ interface Run {
   toolCutOff: boolean
   /** the file changed under the last card, which the next one says */
   fileChanged: boolean
+  /** agreed to on the last card and not made, by call id */
+  left: Map<string, MindChange[]>
   /** a stop pressed before the server named the turn waits here for its answer */
   stopHeard?: (heard: boolean) => void
 }
@@ -227,6 +237,7 @@ export class MindTurn<TSnapshot = unknown> {
       mutated: false,
       toolCutOff: false,
       fileChanged: false,
+      left: new Map(),
     }
     this.run = run
     try {
@@ -354,13 +365,16 @@ export class MindTurn<TSnapshot = unknown> {
           const stillHere = async (): Promise<boolean> => {
             await this.persist(() => routes.beat(this.placeKey, epoch), signal)
             const waits = await this.persist(() => routes.stillWaiting(turnId, end.step), signal)
-            return waits && claim === this.claim
+            return waits
           }
+          const holds = (): boolean =>
+            !signal.aborted && claim === this.claim && this.ledger.mayRun(turnId, end.step)
           results = await runCalls(
-            { editor, events, signal, effects: run, review, deadline, stillHere },
+            { editor, events, signal, effects: run, review, deadline, stillHere, holds },
             end.calls,
           )
           if (!results) return
+          this.tellLeft(run)
           this.ledger.ran(turnId, end.step, results)
         }
         const sent = results
@@ -488,7 +502,15 @@ export class MindTurn<TSnapshot = unknown> {
       // an editor's history hook must never swallow the run's end
       console.warn('[mind-turn] onRunEnd listener threw', err)
     }
+    this.tellLeft(run)
     report()
+  }
+
+  private tellLeft(run: Run): void {
+    if (run.left.size === 0) return
+    const changes = [...run.left.values()].flat()
+    run.left.clear()
+    this.options.events?.onEditsLeft?.(changes)
   }
 
   /** the turn is over on the server */

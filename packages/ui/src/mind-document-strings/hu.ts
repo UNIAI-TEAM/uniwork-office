@@ -31,6 +31,7 @@ export const hu = {
   retry: 'Újra',
   working: 'A Mind módosítja a dokumentumot…',
   changed: 'Módosítva a dokumentumban',
+  notChanged: 'Nem módosult a dokumentumban',
   undo: 'Visszavonás',
   undone: 'Visszavonva',
   undoFailed: 'Nem vonható vissza.',

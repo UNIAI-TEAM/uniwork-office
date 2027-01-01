@@ -30,6 +30,7 @@ export const zh = {
   retry: '重试',
   working: 'Mind 正在修改文档…',
   changed: '已在文档中修改',
+  notChanged: '未在文档中修改',
   undo: '撤销',
   undone: '已撤销',
   undoFailed: '无法撤销。',

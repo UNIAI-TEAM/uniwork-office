@@ -31,6 +31,7 @@ export const nl = {
   retry: 'Opnieuw proberen',
   working: 'Mind wijzigt het document…',
   changed: 'Gewijzigd in het document',
+  notChanged: 'Niet gewijzigd in het document',
   undo: 'Ongedaan maken',
   undone: 'Ongedaan gemaakt',
   undoFailed: 'Ongedaan maken is niet gelukt.',

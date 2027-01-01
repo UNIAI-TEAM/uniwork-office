@@ -31,6 +31,7 @@ export const ms = {
   retry: 'Cuba lagi',
   working: 'Mind sedang mengubah dokumen…',
   changed: 'Diubah dalam dokumen',
+  notChanged: 'Tidak diubah dalam dokumen',
   undo: 'Buat asal',
   undone: 'Dibuat asal',
   undoFailed: 'Tidak dapat dibuat asal.',

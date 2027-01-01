@@ -31,6 +31,7 @@ export const en = {
   retry: 'Try again',
   working: 'Mind is changing the document…',
   changed: 'Changed in the document',
+  notChanged: 'Not changed in the document',
   undo: 'Undo',
   undone: 'Undone',
   undoFailed: 'Couldn’t undo.',

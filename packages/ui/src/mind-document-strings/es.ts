@@ -31,6 +31,7 @@ export const es = {
   retry: 'Reintentar',
   working: 'Mind está cambiando el documento…',
   changed: 'Cambiado en el documento',
+  notChanged: 'Sin cambiar en el documento',
   undo: 'Deshacer',
   undone: 'Deshecho',
   undoFailed: 'No se pudo deshacer.',

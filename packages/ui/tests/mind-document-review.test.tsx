@@ -35,6 +35,7 @@ function previewing(): MindEditorPort<string> & { ran: number } {
     ...port,
     ran: 0,
     preview: (): MindChange[] => [{ where: 'Trang Doanh số, cột E', before: '', after: 'T12' }],
+    revision: (): string => String(counted.ran),
   }
   const run = port.skill.executeTool
   counted.skill = {
@@ -72,6 +73,28 @@ describe('mind document review', () => {
     await panel.press(vt('apply'))
     expect(port.ran).toBe(1)
     expect(card()).toBeNull()
+  })
+
+  it('says which edits of the card were made and which were not', async () => {
+    const port = previewing()
+    const { host, server } = fakeHost(BOUND, [
+      step([
+        { id: 'a', name: 'add_column', needs_person: true },
+        { id: 'b', name: 'add_column', needs_person: true },
+      ]),
+    ])
+    server.segments[1] = [answer('Mới thêm được một cột.')]
+    vi.spyOn(server, 'stillWaiting').mockImplementation(async () => port.ran === 0)
+    panel = await mountPanel({ host, editor: port })
+    await panel.say('Thêm hai cột')
+    await panel.press(vt('apply'))
+
+    expect(port.ran).toBe(1)
+    const work = panel.el.querySelector('.mind-doc-work')!
+    const [made, left] = work.querySelectorAll('ul')
+    expect(made?.textContent).toBe('Đã thêm cột T12')
+    expect(left?.textContent).toBe('Trang Doanh số, cột E')
+    expect(work.textContent).toContain(vt('notChanged'))
   })
 
   it('a typed message waits while a card waits', async () => {

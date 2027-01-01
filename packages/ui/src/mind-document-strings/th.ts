@@ -31,6 +31,7 @@ export const th = {
   retry: 'ลองอีกครั้ง',
   working: 'Mind กำลังแก้ไขเอกสาร…',
   changed: 'แก้ไขในเอกสารแล้ว',
+  notChanged: 'ยังไม่ได้แก้ไขในเอกสาร',
   undo: 'เลิกทำ',
   undone: 'เลิกทำแล้ว',
   undoFailed: 'เลิกทำไม่ได้',

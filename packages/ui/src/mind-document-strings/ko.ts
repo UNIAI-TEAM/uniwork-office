@@ -31,6 +31,7 @@ export const ko = {
   retry: '다시 시도',
   working: 'Mind가 문서를 수정하는 중…',
   changed: '문서에서 수정됨',
+  notChanged: '문서에서 수정되지 않음',
   undo: '실행 취소',
   undone: '취소됨',
   undoFailed: '취소할 수 없습니다.',

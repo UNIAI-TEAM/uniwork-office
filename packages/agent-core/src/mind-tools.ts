@@ -63,9 +63,11 @@ export function pressDeadline(expiresIn: number | undefined): number {
 const NOT_AGREED =
   'The person did not agree to this step. Do not try it again; say what was left out.'
 const FILE_CHANGED =
-  'The file changed while this waited for the person, so nothing was changed. Read it again and propose the change once more.'
+  'The file changed after the person was shown this edit, so it was not made. Read the file again and propose the edit once more.'
 const STEP_GONE =
-  'This step no longer waits for an answer here, or the file may no longer be edited; nothing was changed.'
+  'This step no longer waits for an answer here, or the file may no longer be edited; this edit was not made.'
+const TOO_LATE =
+  'The time the person gave this step ran out, so this edit was not made. Say which edits were made and which were not.'
 const NOT_SHOWN =
   'The editor could not show what these edits would change, so nothing was changed. Read the file again.'
 
@@ -74,25 +76,45 @@ export interface MindToolRun<TSnapshot> {
   events: AgentLoopEvents<TSnapshot> | undefined
   signal: AbortSignal
   /** written as tools run: what the run has changed, and whether one is still running */
-  effects: { mutated: boolean; toolCutOff: boolean; fileChanged: boolean }
+  effects: {
+    mutated: boolean
+    toolCutOff: boolean
+    fileChanged: boolean
+    /** the edits the person agreed to that were not made, as the card showed them, by call id */
+    left: Map<string, MindChange[]>
+  }
   /** draws the card and resolves with the person's press; absent when the panel draws none */
   review: ((review: MindReview) => Promise<boolean>) | undefined
   /** from `pressDeadline`, for the step in hand */
   deadline: number
   /**
-   * Asks the server just before an edit: rejects when the chat is no longer this panel's,
+   * Asks the server before an edit: rejects when the chat is no longer this panel's,
    * false when the step is no longer waiting here
    */
   stillHere(): Promise<boolean>
+  /** what this panel knows of the same without asking: read right before an edit */
+  holds(): boolean
 }
 
-type Verdict = 'yes' | 'no' | 'changed' | 'unshown' | 'gone'
-
-const REFUSALS: Record<Exclude<Verdict, 'yes'>, string> = {
+const REFUSALS = {
   no: NOT_AGREED,
   changed: FILE_CHANGED,
   unshown: NOT_SHOWN,
   gone: STEP_GONE,
+  late: TOO_LATE,
+}
+type Refusal = keyof typeof REFUSALS
+
+/**
+ * The one card of a step. Each edit it covers is made only while the card stands: the server still
+ * waits for the step here, which is asked before every edit, and then, with nothing awaited before
+ * the write, the place, the time and the file are as the card needs them (`fallen`). Once one is
+ * not, no later edit of the card runs.
+ */
+interface Card {
+  refusal: Refusal | undefined
+  /** the file the card stands for: as the person saw it, then as its own edits left it */
+  revision: string
 }
 
 /** the step's results, or null once the run is over */
@@ -109,7 +131,7 @@ export async function runCalls<TSnapshot>(
   }
   // the calls one card covers: every edit of the step that waits for the person
   const held = heldCalls(run, calls)
-  let verdict: Verdict | undefined
+  let card: Card | null = null
   for (const call of calls) {
     if (run.signal.aborted) return null
     if (call.name === PRESENT_PLAN.function.name && run.review && run.editor.preview) {
@@ -121,15 +143,23 @@ export async function runCalls<TSnapshot>(
     const ready = held.get(call.id)
     if (ready) {
       // the reads before it have run: one card now, for all of them
-      verdict ??= (await askChanges(run, [...held.values()])) ?? undefined
-      if (!verdict) return null
-      if (verdict !== 'yes') {
-        add(call, REFUSALS[verdict], true)
+      card ??= await askChanges(run, [...held.values()])
+      if (!card) return null
+      if (!card.refusal) {
+        // last of what is awaited, and for every edit: the one before it took its time
+        const waits = await run.stillHere()
+        if (run.signal.aborted) return null
+        if (!waits) card.refusal = 'gone'
+      }
+      if (card.refusal) {
+        add(call, REFUSALS[card.refusal], true)
         continue
       }
     }
-    const execution = await runCall(run, call, !!ready)
+    const execution = await runCall(run, call, ready && card)
     if (!execution) return null
+    // what this step changed itself does not make the card fall
+    if (card && execution.mutated) card.revision = run.editor.revision!()
     add(call, execution.output, execution.isError)
   }
   return fitResults(results)
@@ -177,15 +207,17 @@ function heldCalls<TSnapshot>(
 async function look<TSnapshot>(
   run: MindToolRun<TSnapshot>,
   calls: AgentToolCall[],
-): Promise<{ changes: MindChange[]; structure: string | undefined } | null> {
-  const changes: MindChange[] = []
+): Promise<{ changes: Array<[id: string, lines: MindChange[]]>; revision: string } | null> {
+  const changes: Array<[string, MindChange[]]> = []
   try {
+    // read first: a change while the editor looks is a change to what it shows
+    const revision = run.editor.revision!()
     for (const call of calls) {
       const lines = await run.editor.preview!(call)
       if (lines.length === 0) return null
-      changes.push(...lines)
+      changes.push([call.id, lines])
     }
-    return { changes, structure: run.editor.structure?.() }
+    return { changes, revision }
   } catch (err) {
     console.warn('[mind-tools] preview failed', err)
     return null
@@ -196,29 +228,37 @@ async function look<TSnapshot>(
 async function askChanges<TSnapshot>(
   run: MindToolRun<TSnapshot>,
   calls: AgentToolCall[],
-): Promise<Verdict | null> {
+): Promise<Card | null> {
+  const fell = (refusal: Refusal): Card => ({ refusal, revision: '' })
   const shown = await look(run, calls)
   // a stop may have come while the editor looked
   if (run.signal.aborted) return null
   // what cannot be shown cannot be agreed to
-  if (!shown) return 'unshown'
+  if (!shown) return fell('unshown')
   const yes = await press(run, {
     kind: 'changes',
-    changes: shown.changes,
+    changes: shown.changes.flatMap(([, lines]) => lines),
     fileChanged: run.effects.fileChanged,
   })
   if (yes === null) return null
-  if (!yes) return 'no'
-  // the server is asked first, so that nothing is awaited on the network once the file is looked at
-  const waits = await run.stillHere()
-  if (run.signal.aborted) return null
-  if (!waits) return 'gone'
+  if (!yes) return fell('no')
+  run.effects.left = new Map(shown.changes)
   // the card is of the file as it was: anything else now, and nothing runs
   const now = await look(run, calls)
   if (run.signal.aborted) return null
   run.effects.fileChanged = JSON.stringify(now) !== JSON.stringify(shown)
-  if (run.effects.fileChanged) return 'changed'
-  return Date.now() < run.deadline ? 'yes' : 'no'
+  return run.effects.fileChanged
+    ? fell('changed')
+    : { refusal: undefined, revision: shown.revision }
+}
+
+/** why an edit of the card may not be made at this moment; nothing may be awaited after it */
+function fallen<TSnapshot>(run: MindToolRun<TSnapshot>, card: Card): Refusal | undefined {
+  if (!run.holds()) return 'gone'
+  if (Date.now() >= run.deadline) return 'late'
+  if (run.editor.revision!() === card.revision) return undefined
+  run.effects.fileChanged = true
+  return 'changed'
 }
 
 async function askPlan<TSnapshot>(
@@ -277,7 +317,8 @@ async function press<TSnapshot>(
 async function runCall<TSnapshot>(
   run: MindToolRun<TSnapshot>,
   call: MindToolCall,
-  agreed: boolean,
+  /** the card the person agreed to, for an edit that needed it */
+  card: Card | undefined | null,
 ): Promise<ToolExecution | null> {
   const { editor, events, signal, effects } = run
   const refuse = (output: string): ToolExecution => {
@@ -287,12 +328,18 @@ async function runCall<TSnapshot>(
   }
   const ready = checked(run, call)
   if ('refusal' in ready) return refuse(ready.refusal)
-  if (call.needs_person && !agreed) {
+  if (call.needs_person && !card) {
     return refuse(
       "This step needs the person's approval, which this panel cannot ask for; it was not run.",
     )
   }
   const toolCall = ready.call
+  if (card) {
+    card.refusal = fallen(run, card)
+    if (card.refusal) return refuse(REFUSALS[card.refusal])
+  }
+  const lines = effects.left.get(call.id)
+  effects.left.delete(call.id)
   events?.onToolStart?.(toolCall)
   const snapshot = effects.mutated ? undefined : editor.captureSnapshot?.()
   effects.toolCutOff = true
@@ -314,6 +361,7 @@ async function runCall<TSnapshot>(
     return null
   }
   effects.toolCutOff = false
+  if (lines && execution.isError && !execution.mutated) effects.left.set(call.id, lines)
   const firstChange = !!execution.mutated && !effects.mutated
   if (execution.mutated) effects.mutated = true
   events?.onToolExecuted?.({
