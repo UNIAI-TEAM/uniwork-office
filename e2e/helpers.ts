@@ -295,6 +295,26 @@ async function waitForDocumentReady(
 }
 
 /**
+ * Every prompt of the closing app is answered with Don't Save. The main process can collect the
+ * promise of an evaluate before Playwright has read it; setting the answer again does no harm.
+ */
+async function answerDontSave(app: ElectronApplication): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await app.evaluate(({ dialog }) => {
+        dialog.showMessageBox = (async () => ({
+          response: 1,
+          checkboxChecked: false,
+        })) as typeof dialog.showMessageBox
+      })
+      return
+    } catch (error) {
+      if (attempt === 3 || !String(error).includes('promise was garbage collected')) throw error
+    }
+  }
+}
+
+/**
  * Close the app and return the recorded video path for the given page.
  *
  * Open editor tabs trigger a native Save/Don't Save/Cancel dialog on close,
@@ -345,12 +365,7 @@ export async function closeAndSaveVideo(
   }
   try {
     try {
-      await launched.app.evaluate(({ dialog }) => {
-        dialog.showMessageBox = (async () => ({
-          response: 1,
-          checkboxChecked: false,
-        })) as typeof dialog.showMessageBox
-      })
+      await answerDontSave(launched.app)
     } finally {
       await close()
     }

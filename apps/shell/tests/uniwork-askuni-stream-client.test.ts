@@ -360,6 +360,11 @@ describe('askUniStream: events', () => {
     expect(unknown.terminal).toEqual({ type: 'error', code: 'error' })
   })
 
+  it('a used-up quota said in the stream is quota', async () => {
+    const { terminal } = await run(async () => sse([frame('error', { code: 'quota_exceeded' })]))
+    expect(terminal).toEqual({ type: 'error', code: 'quota' })
+  })
+
   it('a 2xx that is not an event stream is an error', async () => {
     const { terminal } = await run(
       async () =>
@@ -375,6 +380,8 @@ describe('askUniStream: events', () => {
 describe('askUniStream: errors before the first event', () => {
   it.each([
     [402, 'ai_quota_exceeded', 'quota'],
+    [403, 'quota_exceeded', 'quota'],
+    [403, 'forbidden', 'forbidden'],
     [503, 'ai_disabled', 'disabled'],
     [403, 'ai_context_forbidden', 'forbidden'],
     [403, 'ai_tool_not_allowed', 'tool_not_allowed'],

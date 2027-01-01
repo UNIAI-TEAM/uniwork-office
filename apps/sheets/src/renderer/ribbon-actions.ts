@@ -128,6 +128,7 @@ import {
   pushVisualUndo,
   revealCellBelowFreeze,
   queueSparklineInstall,
+  scrollToCellWhenRendered,
   workbookStructureLocked,
 } from './univer-sync'
 import {
@@ -419,7 +420,8 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
   switch (command) {
     case 'scroll-to-active': {
       const active = worksheet?.getSelection()?.getCurrentCell()
-      if (worksheet && active) worksheet.scrollToCell(active.actualRow, active.actualColumn)
+      if (worksheet && active)
+        void scrollToCellWhenRendered(worksheet, active.actualRow, active.actualColumn)
       return
     }
     case 'dv-dropdown-open': {
