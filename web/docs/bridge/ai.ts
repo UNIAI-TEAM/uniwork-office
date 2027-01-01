@@ -69,6 +69,7 @@ export default {
     // the web frame has no AI sidebar to hide; keep the shipped default
     showAiSidebar: true,
     showAiAskTrigger: true,
+    replyStyle: 'default',
   }),
 
   // resolves after the one terminal chunk, like a real turn that failed to start

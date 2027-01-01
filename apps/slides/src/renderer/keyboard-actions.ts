@@ -10,6 +10,7 @@
  * several commands at once (align, font size steps, zoom, clipboard, nudge,
  * Delete, Tab, Escape) are still read from the event below.
  */
+import { isCommandKey } from '@genoffice/ui/command-key'
 import { deleteSelectedVertex } from './edit-points-actions'
 import type { FontSizeStep } from '@genoffice/pptx-ops/font-size'
 import { isComposingEvent } from '@genoffice/shortcuts'
@@ -126,7 +127,10 @@ export function handleGlobalKeydown(
   if (ctx.slideShow || ctx.presenter) return // In show/presenter view: navigation keys are handled by those views
   // A key the input method is composing is never a shortcut
   if (isComposingEvent(e) || isPictureViewerOpen()) return
-  const mod = e.metaKey || e.ctrlKey
+  // ⌘ on the Mac, Ctrl elsewhere: Control stays with the Mac's text keys (⌃E end of line…)
+  const mod = isCommandKey(e, /mac/i.test(platform))
+  // a plain key has neither, whichever of the two is the command key
+  const held = e.metaKey || e.ctrlKey
   const inField = inTextField()
   const { editing, selectedIds, slide } = ctx
   const id = matchSlidesKey(e, shortcutPlatform(platform))
@@ -328,7 +332,7 @@ export function handleGlobalKeydown(
   }
   // Tab / Shift+Tab: cycle shape selection in z-order. Only take over when
   // focus is on the canvas/body, not hijacking focus navigation in ribbon controls etc.
-  if (e.key === 'Tab' && !mod && !e.altKey && document.activeElement === document.body) {
+  if (e.key === 'Tab' && !held && !e.altKey && document.activeElement === document.body) {
     const ids = (slide?.nodes ?? [])
       .filter((n) => !n.decoration && n.type !== 'placeholder-chip')
       .map((n) => n.sourceId)
@@ -387,7 +391,7 @@ export function handleGlobalKeydown(
   if (selectedIds.length === 0) {
     const railFocus = slideRailHasFocus()
     if (
-      !mod &&
+      !held &&
       !e.altKey &&
       !e.defaultPrevented &&
       !ctx.masterItems &&
@@ -407,7 +411,7 @@ export function handleGlobalKeydown(
     if (!railFocus) return
     // Home/End jump to the first/last slide; with Shift the range grows from the anchor (PowerPoint)
     if (
-      !mod &&
+      !held &&
       !e.altKey &&
       !e.defaultPrevented &&
       !ctx.masterItems &&
@@ -429,7 +433,7 @@ export function handleGlobalKeydown(
     // reading view (both clear the selection), and not with plain-DOM text
     // dragged (AI panel): the key targets that text.
     if (
-      !mod &&
+      !held &&
       !e.altKey &&
       !e.defaultPrevented &&
       !ctx.masterItems &&
@@ -511,7 +515,7 @@ export function handleGlobalKeydown(
     if (!nodeCtx) continue
     const b = nodeCtx.node.box
     const box = { x: b.x, y: b.y, w: b.w, h: b.h, rotationDeg: b.rotationDeg }
-    if (e.shiftKey && !mod) {
+    if (e.shiftKey && !held) {
       if (isConnectorNode(nodeCtx.node)) continue
       if (ux) {
         box.w = resizeBy(b.w, ux)

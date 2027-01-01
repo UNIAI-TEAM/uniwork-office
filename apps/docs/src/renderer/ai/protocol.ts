@@ -207,9 +207,14 @@ export interface SelectionScope {
   to?: number
 }
 
-export function getSelectionScope(editor: Editor): SelectionScope {
-  const { from, to, empty } = editor.state.selection
+export function getSelectionScope(
+  editor: Editor,
+  /** a selection made earlier instead of the live one */
+  range?: { from: number; to: number },
+): SelectionScope {
   const doc = editor.state.doc
+  const { from, to } = range ?? editor.state.selection
+  const empty = from >= to
   let startIndex = -1
   let endIndex = -1
   let index = 0
@@ -986,6 +991,74 @@ export function isBlankDocument(editor: Editor): boolean {
   return first.type.name === 'docParagraph' && first.content.size === 0
 }
 
+/** the selection as the context quotes it: its blocks' HTML, with the exact span marked when partial */
+function selectionContextLines(editor: Editor, scope: SelectionScope): string[] {
+  const partial = partialSelection(editor, scope)
+  const selectionHtml = scope.isRange
+    ? clip(
+        serializeRangeToHtml(editor, scope.startIndex, scope.endIndex, partial),
+        SELECTION_MAX_CHARS,
+      )
+    : ''
+  if (!selectionHtml) return []
+  // `textBetween` would read the words; the context quotes the selection back
+  // to the model, so it has to be the projected read
+  const selectedText = partial ? redactDocRange(editor.state.doc, partial.from, partial.to) : ''
+  return partial
+    ? [
+        `Content selected by the user (blocks ${scope.startIndex}-${scope.endIndex}; ONLY the span inside <sel>…</sel> is selected, the rest of these blocks is shown for context):`,
+        selectionHtml,
+        `Selected text (${selectedText.length} characters): "${clip(selectedText, 1000)}"`,
+      ]
+    : [
+        `Content selected by the user (blocks ${scope.startIndex}-${scope.endIndex}):`,
+        selectionHtml,
+      ]
+}
+
+/**
+ * What a "Selection only" run covers. Words picked inside one paragraph are covered exactly; a
+ * selection over several blocks, or inside a table, covers those blocks whole.
+ */
+export function selectionOnlySpan(
+  editor: Editor,
+  scope: SelectionScope,
+): { from: number; to: number; exact: boolean } {
+  const part = scope.startIndex === scope.endIndex ? partialSelection(editor, scope) : null
+  return part
+    ? { ...part, exact: true }
+    : { ...blockRangePositions(editor, scope.startIndex, scope.endIndex), exact: false }
+}
+
+/**
+ * Per-turn context of a "Selection only" run (genspark-ai/genoffice#3161): the selection and where
+ * it sits, nothing else. No block list of the rest of the document, no headers, footers, page setup
+ * or comments. Edits outside it are refused for the run (ai-scope-guard.ts), and so is reading.
+ */
+export function buildSelectionOnlyContext(
+  editor: Editor,
+  scope: SelectionScope,
+  span = selectionOnlySpan(editor, scope),
+): string {
+  const total = editor.state.doc.childCount
+  const head = `Selection-only request: the user limited this request to their selection. The rest of the document (${total} top-level blocks, indexes 0-${total - 1}) is not shown and cannot be read.`
+  if (span.exact) {
+    const words = redactDocRange(editor.state.doc, span.from, span.to)
+    return [
+      `${head} Only the selected text below, a part of block ${scope.startIndex}, may be changed: use replace_selection. Edits to the whole block or anywhere else are refused.`,
+      words.trim()
+        ? `Selected text (${words.length} characters):\n"""\n${clip(words, SELECTION_MAX_CHARS)}\n"""`
+        : 'The selection holds no words (a picture or another object).',
+    ].join('\n\n')
+  }
+  return [
+    `${head} Only blocks ${scope.startIndex}-${scope.endIndex} may be changed; edits anywhere else are refused.`,
+    selectionContextLines(editor, scope).join('\n'),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
 /**
  * Per-turn context: fresh document skeleton + selection fragment injected
  * as a selection chip. Passing `scope` freezes the selection the prompt
@@ -1000,26 +1073,7 @@ export function buildDocContext(
 ): string {
   const isEmptyDoc = isBlankDocument(editor)
   scope ??= getSelectionScope(editor)
-  const partial = partialSelection(editor, scope)
-  const selectionHtml = scope.isRange
-    ? clip(
-        serializeRangeToHtml(editor, scope.startIndex, scope.endIndex, partial),
-        SELECTION_MAX_CHARS,
-      )
-    : ''
-  // `textBetween` would read the words; the context quotes the selection back
-  // to the model, so it has to be the projected read
-  const selectedText = partial ? redactDocRange(editor.state.doc, partial.from, partial.to) : ''
-  const selectionLines = partial
-    ? [
-        `Content selected by the user (blocks ${scope.startIndex}-${scope.endIndex}; ONLY the span inside <sel>…</sel> is selected, the rest of these blocks is shown for context):`,
-        selectionHtml,
-        `Selected text (${selectedText.length} characters): "${clip(selectedText, 1000)}"`,
-      ]
-    : [
-        `Content selected by the user (blocks ${scope.startIndex}-${scope.endIndex}):`,
-        selectionHtml,
-      ]
+  const selectionLines = selectionContextLines(editor, scope)
   return [
     isEmptyDoc
       ? 'The document is currently blank.'
@@ -1027,7 +1081,7 @@ export function buildDocContext(
     // a blank body can still carry headers/footers (template setup): keep them visible
     isEmptyDoc && hf ? hfContextLines(hf).join('\n') : '',
     sections ? pageSetupContextLines(sections).join('\n') : '',
-    selectionHtml ? selectionLines.join('\n') : '',
+    selectionLines.join('\n'),
     comments && comments.length > 0 ? buildCommentsContext(editor, comments) : '',
   ]
     .filter(Boolean)
@@ -1622,7 +1676,8 @@ export function replaceInlineRange(
     tr.replaceWith(from, to, nodes)
     tr.setSelection(TextSelection.create(tr.doc, from, from + inserted))
     const block = tr.doc.nodeAt(blockPos)
-    if (block) tr.setNodeMarkup(blockPos, undefined, { ...block.attrs, aiChanged: true })
+    // the attribute alone: a "Selection only" run may change these words, not the block around them
+    if (block) tr.setNodeAttribute(blockPos, 'aiChanged', true)
     tr.setMeta(TRACK_AUTHOR, aiRevisionAuthor())
   }
   editor.view.dispatch(tr)

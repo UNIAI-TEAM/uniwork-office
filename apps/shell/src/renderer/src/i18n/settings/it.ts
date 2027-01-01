@@ -4,6 +4,9 @@ export const it = {
   setTabSleep: 'Sospendi le schede inattive',
   setTabSleepDesc:
     'Con molte schede aperte, quelle che non guardi da un po’ liberano la memoria e riaprono il file al tuo ritorno. Le schede con modifiche non salvate o fissate non vengono mai sospese.',
+  setStayOnHome: 'Resta nella Home all’apertura di un documento',
+  setStayOnHomeDesc:
+    'I documenti aperti dalla Home vengono aggiunti come schede in background senza passarvi; ognuno si carica quando fai clic sulla sua scheda.',
   tabSleeping: 'Sospesa',
   setGeneralSub: 'Lingua, tema, documenti e preferenze di avvio.',
   setAboutSub: 'Versione, aggiornamenti e informazioni sull’app.',

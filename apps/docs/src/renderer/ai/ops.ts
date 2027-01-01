@@ -558,7 +558,7 @@ function changedAttrs(ctx: OpContext, attrs: Record<string, unknown>): Record<st
 function markChanged(tr: Transaction, pos: number, ctx: OpContext): void {
   if (!wantsAiMark(ctx)) return
   const node = tr.doc.nodeAt(pos)
-  if (node) tr.setNodeMarkup(pos, undefined, { ...node.attrs, aiChanged: true })
+  if (node) tr.setNodeAttribute(pos, 'aiChanged', true)
 }
 
 /**
