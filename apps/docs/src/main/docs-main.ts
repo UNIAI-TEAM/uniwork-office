@@ -100,6 +100,9 @@ import {
   newerCopyMtime,
   RecoveryClearEpochs,
   observeStandaloneUserFiles,
+  isHiddenExport,
+  isHiddenExportPath,
+  setHiddenExport,
 } from '@genoffice/electron-utils'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
@@ -2968,6 +2971,7 @@ const RECENT_PATH = () => userDataPath('recent.json')
 const RECENT_LIMIT = 100
 
 function pushRecent(filePath: string): void {
+  if (isHiddenExportPath(filePath)) return
   // A kept-draft preview is a temporary decrypted copy opened through loadDocx, which lands
   // here too: it is not a file the user opened, so it never becomes a recent entry.
   if (isDraftPreviewPath(app.getPath('userData'), filePath)) return
@@ -3565,7 +3569,9 @@ async function loadExistingDocx(
   // the archive keeps the on-disk original as-is (encrypted ones included: they
   // reopen with the user's password), so a bad save never loses the source file
   const hash = lazy?.hash ?? sha256Hex(original)
-  await archiveOriginal(filePath, hash, size)
+  // what a hidden export window reads is not a document the user opened
+  const hidden = isHiddenExport(wcId) || isHiddenExportPath(filePath)
+  if (!hidden) await archiveOriginal(filePath, hash, size)
   if (tornDownWcIds.has(wcId)) return null
   // an export window must never ask about, or discard, crash recovery (it exports the saved file)
   const recovery = headlessExportWaiters.has(wcId)
@@ -3588,7 +3594,7 @@ async function loadExistingDocx(
   // Record the disk file, not a restored draft, before publishing any open result.
   await rememberDiskState(wcId, filePath, hash)
   if (tornDownWcIds.has(wcId)) return null
-  pushRecent(filePath)
+  if (!hidden) pushRecent(filePath)
   allowDocWrite(wcId, filePath)
   rememberOpenDoc(wcId, filePath)
   if (fileOpenedHook) fileOpenedHook(wcId, filePath)
@@ -3978,7 +3984,7 @@ export function registerProjectIpc(): void {
       if (!resolvedPath && args.sessionId && sessionPathResolver) {
         resolvedPath = sessionPathResolver(event.sender.id, args.sessionId)
       }
-      if (!resolvedPath) {
+      if (!resolvedPath || isHiddenExportPath(resolvedPath)) {
         return {
           projectId: 'default',
           chatId: args.tempChatId ?? `unsaved-${Date.now()}`,
@@ -5320,7 +5326,9 @@ export function registerDocsIpc(): void {
         })
         const data = await withInternalLinks(printed, links)
         await atomicWriteFile(filePath, data)
-        if (!isImageExportTemp(event.sender.id, filePath)) openGeneratedFile(filePath)
+        if (!isImageExportTemp(event.sender.id, filePath) && !isHiddenExport(event.sender.id)) {
+          openGeneratedFile(filePath)
+        }
         return { ok: true, path: filePath }
       } catch (err) {
         // path is already authorized, so the renderer can retry chunked to the same target
@@ -5426,7 +5434,7 @@ export function registerDocsIpc(): void {
           filePath,
           Buffer.from(await inlineLazyMediaInHtml(html, readLazyMedia), 'utf8'),
         )
-        openGeneratedFile(filePath)
+        if (!isHiddenExport(event.sender.id)) openGeneratedFile(filePath)
         return { ok: true, path: filePath }
       } catch (err) {
         return { ok: false, error: String(err), path: filePath }
@@ -5472,7 +5480,7 @@ export function registerDocsIpc(): void {
           filePath,
           Buffer.from(markdown.split(`${MARKDOWN_MEDIA_DIR_TOKEN}/`).join(`${mediaDir}/`), 'utf8'),
         )
-        openGeneratedFile(filePath)
+        if (!isHiddenExport(event.sender.id)) openGeneratedFile(filePath)
         return { ok: true, path: filePath, imagesDropped: images.length - written }
       } catch (err) {
         return { ok: false, error: String(err), path: filePath }
@@ -5545,7 +5553,9 @@ export function registerDocsIpc(): void {
         }
         if (Array.isArray(links) && links.length > 0) addPdfInternalLinks(merged, links)
         await atomicWriteFile(filePath, Buffer.from(await merged.save()))
-        if (!isImageExportTemp(event.sender.id, filePath)) openGeneratedFile(filePath)
+        if (!isImageExportTemp(event.sender.id, filePath) && !isHiddenExport(event.sender.id)) {
+          openGeneratedFile(filePath)
+        }
         return { ok: true, path: filePath }
       } catch (err) {
         return { ok: false, error: String(err) }
@@ -6169,6 +6179,7 @@ export async function exportDocsHeadless(
   const wcId = win.webContents.id
   pendingWindowOpens.set(wcId, input)
   headlessExportTargets.set(wcId, { outPath, format })
+  setHiddenExport(wcId, true)
   allowPdfWrite(wcId, outPath)
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
@@ -6189,6 +6200,7 @@ export async function exportDocsHeadless(
     headlessExportWaiters.delete(wcId)
     headlessExportTargets.delete(wcId)
     pendingWindowOpens.delete(wcId)
+    setHiddenExport(wcId, false)
     if (!win.isDestroyed()) win.destroy()
   }
 }
