@@ -2608,6 +2608,22 @@ describe('isolated runs', () => {
     expect(sent[2]!.map(words)).toEqual(['scoped', 'b', 'go on'])
   })
 
+  it('goes on from it after a long pause too, when its context was folded', async () => {
+    let now = 1_000_000
+    const { transport, sent } = recordingTransport([answer('a'), answer('b'), answer('c')])
+    const loop = new AgentLoop({ transport, skill: makeSkill(), now: () => now })
+    loop.run('first')
+    await flush()
+    loop.run('scoped', undefined, { isolated: true })
+    await flush()
+    now += 60 * 60_000
+    loop.run('go on', undefined, { isolated: true, continued: true })
+    await flush()
+    expect(sent[2]).toHaveLength(3)
+    expect(sent[2]![0]).toMatchObject({ role: 'user', text: expect.stringMatching(/^scoped/) })
+    expect(sent[2]![0]).not.toMatchObject({ text: expect.stringContaining('CTX') })
+  })
+
   it('asks for no summary of the earlier conversation', async () => {
     const { transport, sent } = recordingTransport([answer('x'.repeat(4000)), answer('b')])
     const loop = new AgentLoop({

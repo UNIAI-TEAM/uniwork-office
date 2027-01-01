@@ -70,6 +70,15 @@ describe('the context of a Selection only request', () => {
     expect(ctx).toContain('"cv.pdf", 4 pages')
   })
 
+  it('offers no reading of the rest in a view-only document either', () => {
+    const skill = createPdfSkill(
+      makeDeps({ selection: () => textSel, selectionOnly: () => true, readOnly: () => true }),
+    )
+    skill.buildContext?.()
+    const names = skill.tools.map((t) => t.name)
+    for (const name of SCOPE_OFF_TOOLS) expect(names).not.toContain(name)
+  })
+
   it('hides the document-wide tools only in a scoped run', () => {
     let on = false
     const skill = createPdfSkill(makeDeps({ selection: () => textSel, selectionOnly: () => on }))

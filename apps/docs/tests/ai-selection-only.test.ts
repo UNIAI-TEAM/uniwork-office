@@ -16,10 +16,15 @@ import {
 } from '@genoffice/agent-core'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { createDocsSkill } from '../src/renderer/ai/docs-skill'
-import { buildSelectionOnlyContext, getSelectionScope } from '../src/renderer/ai/protocol'
-import { SCOPE_OFF_TOOLS } from '../src/renderer/ai/selection-scope'
+import {
+  buildSelectionOnlyContext,
+  getSelectionScope,
+  selectionOnlySpan,
+} from '../src/renderer/ai/protocol'
+import { runScopedTool, SCOPE_OFF_TOOLS } from '../src/renderer/ai/selection-scope'
 import {
   aiScopeRange,
+  setAiScope,
   keepAiScope,
   keptAiScope,
   writeInAiScope,
@@ -233,6 +238,89 @@ describe('a few words picked inside one paragraph', () => {
   })
 })
 
+describe('the limit after the document changes under a run', () => {
+  const read = (index: number) =>
+    call('read_blocks', { startBlockIndex: index, endBlockIndex: index })
+
+  it('does not grow to the paragraphs when the selected word is split', async () => {
+    const editor = createEditor(CV())
+    let at = 0
+    editor.state.doc.forEach((_node, offset, i) => {
+      if (i === 2) at = offset + 1
+    })
+    editor.commands.setTextSelection({ from: at, to: at + 8 })
+    const skill = skillFor(editor, () => true)
+    skill.buildContext?.()
+    editor.view.dispatch(editor.state.tr.split(at + 4))
+    for (const c of [read(2), read(3), call('get_document_context')]) {
+      expect((await skill.executeTool(c)).output).not.toContain('ten years')
+    }
+  })
+
+  it('reads nothing once the selected text is deleted', async () => {
+    const editor = createEditor(CV())
+    let at = 0
+    editor.state.doc.forEach((_node, offset, i) => {
+      if (i === 2) at = offset + 1
+    })
+    editor.commands.setTextSelection({ from: at, to: at + 8 })
+    const skill = skillFor(editor, () => true)
+    skill.buildContext?.()
+    editor.view.dispatch(editor.state.tr.delete(at, at + 8))
+    for (const c of [read(2), call('get_document_context')]) {
+      const exec = await skill.executeTool(c)
+      expect(exec.isError).toBe(true)
+      expect(exec.output).not.toContain('ten years')
+    }
+  })
+
+  it('does not take in a neighbour the selected paragraph was joined with', async () => {
+    const editor = createEditor(CV())
+    selectBlock(editor, 4)
+    const skill = skillFor(editor, () => true)
+    skill.buildContext?.()
+    let end = 0
+    editor.state.doc.forEach((_node, offset, i) => {
+      if (i === 4) end = offset
+    })
+    editor.view.dispatch(editor.state.tr.delete(end - 1, end + 1))
+    for (const c of [read(3), call('get_document_context')]) {
+      expect((await skill.executeTool(c)).output).not.toContain('Experience')
+    }
+  })
+})
+
+describe('writes that do not go through the editor', () => {
+  it('does not offer accepting or rejecting changes', async () => {
+    const editor = createEditor(CV())
+    selectBlock(editor, 2)
+    const skill = skillFor(editor, () => true)
+    skill.buildContext?.()
+    const names = skill.tools.map((tool) => tool.name)
+    for (const name of ['accept_changes', 'reject_changes']) {
+      expect(names).not.toContain(name)
+      expect((await skill.executeTool(call(name, { all: true }))).isError).toBe(true)
+    }
+  })
+
+  it('drafts a comment on the selection only, and quotes nothing else', async () => {
+    const editor = createEditor(CV())
+    selectBlock(editor, 2)
+    setAiScope(editor, selectionOnlySpan(editor, getSelectionScope(editor)))
+    const ran: unknown[] = []
+    const comment = (input: Record<string, unknown>) =>
+      runScopedTool(editor, call('add_comment', { comment: 'x', ...input }), () => {
+        ran.push(input)
+        return { output: 'drafted', mutated: false, summary: '' }
+      }) as { output: string; isError?: boolean }
+    const other = comment({ blockIndex: 4 })
+    expect(other.isError).toBe(true)
+    expect(other.output).not.toContain('Example')
+    expect(ran).toHaveLength(0)
+    expect(comment({ blockIndex: 2 }).output).toBe('drafted')
+  })
+})
+
 describe('the guard while a tool waits', () => {
   it('lets the user type elsewhere, and still refuses a write outside', () => {
     const editor = createEditor(CV())
@@ -259,6 +347,16 @@ describe('a kept selection', () => {
     editor.view.dispatch(editor.state.tr.insertText('Dr ', 1))
     expect(keptAiScope(editor, id)).toEqual({ from: 15, to: 19 })
     editor.view.dispatch(editor.state.tr.delete(14, 20))
+    expect(keptAiScope(editor, id)).toBeNull()
+  })
+
+  it('is gone when the user types over it, and stays when the AI rewrites it', () => {
+    const editor = createEditor(CV())
+    const id = keepAiScope(editor, { from: 1, to: 9 })!
+    setAiScope(editor, { from: 1, to: 9 })
+    writeInAiScope(editor, () => editor.view.dispatch(editor.state.tr.insertText('John Roe', 1, 9)))
+    expect(keptAiScope(editor, id)).toEqual({ from: 1, to: 9 })
+    editor.view.dispatch(editor.state.tr.insertText('Someone', 1, 9))
     expect(keptAiScope(editor, id)).toBeNull()
   })
 })

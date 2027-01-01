@@ -1035,10 +1035,13 @@ export function selectionOnlySpan(
  * it sits, nothing else. No block list of the rest of the document, no headers, footers, page setup
  * or comments. Edits outside it are refused for the run (ai-scope-guard.ts), and so is reading.
  */
-export function buildSelectionOnlyContext(editor: Editor, scope: SelectionScope): string {
+export function buildSelectionOnlyContext(
+  editor: Editor,
+  scope: SelectionScope,
+  span = selectionOnlySpan(editor, scope),
+): string {
   const total = editor.state.doc.childCount
   const head = `Selection-only request: the user limited this request to their selection. The rest of the document (${total} top-level blocks, indexes 0-${total - 1}) is not shown and cannot be read.`
-  const span = selectionOnlySpan(editor, scope)
   if (span.exact) {
     const words = redactDocRange(editor.state.doc, span.from, span.to)
     return [

@@ -26,8 +26,8 @@ import {
   type ToolExecution,
 } from './tools'
 import type { AiNotesAccess } from './note-ops'
-import { SCOPE_OFF_TOOLS, runScopedTool } from './selection-scope'
-import { clearAiScope, setAiScope } from '../editor/ai-scope-guard'
+import { SCOPE_OFF_TOOLS, liveScopeSpan, runScopedTool } from './selection-scope'
+import { clearAiScope, setAiScope, type AiScopeRange } from '../editor/ai-scope-guard'
 
 /** tools that only exist while their platform capability does (hidden on the web build) */
 const CAPABILITY_TOOLS: ReadonlyArray<readonly [tool: string, capability: Capability]> = [
@@ -220,7 +220,7 @@ export function createDocsSkill(
    * "Selection only" (#3161): the run about to start sends and may change only this selection;
    * `true` takes the live one
    */
-  selectionOnly?: () => boolean | { from: number; to: number } | null,
+  selectionOnly?: () => boolean | AiScopeRange | null,
 ): AgentSkill {
   // Selection frozen per run: tools act on the range the prompt described,
   // not on wherever the user's live selection has wandered mid-run. The doc
@@ -292,8 +292,12 @@ export function createDocsSkill(
       }
       scoped = !!only && frozen.scope.isRange
       if (scoped) {
-        setAiScope(editor, selectionOnlySpan(editor, frozen.scope))
-        return buildSelectionOnlyContext(editor, frozen.scope)
+        const span =
+          only !== true && only
+            ? liveScopeSpan(editor, only)
+            : selectionOnlySpan(editor, frozen.scope)
+        setAiScope(editor, span)
+        return buildSelectionOnlyContext(editor, frozen.scope, span)
       }
       clearAiScope(editor)
       return buildDocContext(

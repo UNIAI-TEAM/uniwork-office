@@ -90,7 +90,12 @@ import {
   selectionOnlySpan,
   type NumIds,
 } from './protocol'
-import { keepAiScope, keptAiScope, selectionInScope } from '../editor/ai-scope-guard'
+import {
+  keepAiScope,
+  keptAiScope,
+  selectionInScope,
+  type AiScopeRange,
+} from '../editor/ai-scope-guard'
 import { DOC_NAV_SCHEME, navigateToBlock, parseDocNavHref } from './doc-nav'
 import {
   markDocSeen,
@@ -615,7 +620,7 @@ export function AiPanel({
   const selectionOnlyRef = useRef(selectionOnly)
   selectionOnlyRef.current = selectionOnly
   /** the run about to start is limited to the selection; read by the docs skill as its context is built */
-  const scopedRunRef = useRef<{ from: number; to: number } | null>(null)
+  const scopedRunRef = useRef<AiScopeRange | null>(null)
   const commentsAccessRef = useRef(commentsAccess)
   commentsAccessRef.current = commentsAccess
   const hfAccessRef = useRef(hfAccess)

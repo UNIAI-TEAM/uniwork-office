@@ -762,6 +762,9 @@ export class AgentLoop<TSnapshot = unknown> {
     }
     if (generation !== this.generation) return
     this.history = this.history.map((msg) => replacements.get(msg) ?? msg)
+    // the run goes on from the same message, under its new identity
+    if (this.isolatedFrom)
+      this.isolatedFrom = replacements.get(this.isolatedFrom) ?? this.isolatedFrom
     this.staleContexts = []
   }
 

@@ -16,15 +16,22 @@ import { PHASED_APPEND } from './streaming-tail-guard'
  * while `enforcing` is on: the panel turns it on around each tool call, so the
  * user's own typing elsewhere is never blocked.
  */
+export interface AiScopeRange {
+  from: number
+  to: number
+  /** words inside one paragraph: they stay the limit whatever later happens to the paragraph */
+  exact?: boolean
+}
+
 export interface AiScopeGuardStorage {
   /** the scope in the current document, or null when no scoped run is set up */
-  range: { from: number; to: number } | null
+  range: AiScopeRange | null
   /** refuse edits outside `range` (only while an AI tool runs) */
   enforcing: boolean
   /** edits refused so far; a caller compares it around a change to tell a refused edit */
   blocked: number
   /** selections that messages were sent or queued with, followed through every change */
-  kept: Map<string, { from: number; to: number }>
+  kept: Map<string, AiScopeRange>
 }
 
 declare module '@tiptap/core' {
@@ -35,7 +42,7 @@ declare module '@tiptap/core' {
 
 const pluginKey = new PluginKey('aiScopeGuard')
 
-function stepInside(step: Step, range: { from: number; to: number }): boolean {
+function stepInside(step: Step, range: AiScopeRange): boolean {
   // the "changed by AI" highlight of the block around the selected words: on screen only
   if (step instanceof AttrStep && step.attr === 'aiChanged') return true
   if (step instanceof AttrStep) return step.pos >= range.from && step.pos < range.to
@@ -48,7 +55,7 @@ function stepInside(step: Step, range: { from: number; to: number }): boolean {
 }
 
 /** every step of `tr` stays inside `range` (mapped step by step through the transaction) */
-export function aiScopeAllows(tr: Transaction, range: { from: number; to: number }): boolean {
+export function aiScopeAllows(tr: Transaction, range: AiScopeRange): boolean {
   if (!tr.docChanged) return true
   // a whole-document load (reload, AI rollback) and the streamed tail of a phased open are not edits
   if (tr.getMeta(PERM_REGIONS_LOAD) || tr.getMeta(PHASED_APPEND)) return true
@@ -64,8 +71,12 @@ export function aiScopeAllows(tr: Transaction, range: { from: number; to: number
   return true
 }
 
-/** carry the kept selections through a change; one swallowed by a larger replacement is gone */
-function followKept(kept: AiScopeGuardStorage['kept'], tr: Transaction): void {
+/**
+ * Carry the kept selections through a change. One is gone when a larger replacement swallows it, or
+ * when the user deletes or types over most of it: what stands there then is not what the message
+ * was about. An edit the AI makes inside its own scope (`byAi`) may replace all of it.
+ */
+function followKept(kept: AiScopeGuardStorage['kept'], tr: Transaction, byAi: boolean): void {
   if (!tr.docChanged || kept.size === 0) return
   if (tr.getMeta(PERM_REGIONS_LOAD)) return kept.clear()
   for (const [id, range] of kept) {
@@ -73,13 +84,16 @@ function followKept(kept: AiScopeGuardStorage['kept'], tr: Transaction): void {
     let gone = false
     for (const map of tr.mapping.maps) {
       map.forEach((start, end) => {
-        if (start <= from && end >= to && (start < from || end > to)) gone = true
+        const cut = Math.min(end, to) - Math.max(start, from)
+        if (cut <= 0) return
+        if (byAi ? start <= from && end >= to && (start < from || end > to) : cut * 2 > to - from)
+          gone = true
       })
       from = map.map(from, -1)
       to = map.map(to, 1)
     }
     if (gone || from >= to) kept.delete(id)
-    else kept.set(id, { from, to })
+    else kept.set(id, { ...range, from, to })
   }
 }
 
@@ -101,7 +115,7 @@ export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorag
         },
         // the range follows every change that went through, the user's included
         appendTransaction: (trs) => {
-          for (const tr of trs) followKept(storage.kept, tr)
+          for (const tr of trs) followKept(storage.kept, tr, storage.enforcing)
           const range = storage.range
           if (!range) return null
           let { from, to } = range
@@ -110,7 +124,7 @@ export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorag
             from = tr.mapping.map(from, -1)
             to = tr.mapping.map(to, 1)
           }
-          storage.range = { from, to: Math.max(from, to) }
+          storage.range = { ...range, from, to: Math.max(from, to) }
           return null
         },
       }),
@@ -119,7 +133,7 @@ export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorag
 })
 
 /** set up the scope for a run: what may be changed, in document positions */
-export function setAiScope(editor: Editor, range: { from: number; to: number }): void {
+export function setAiScope(editor: Editor, range: AiScopeRange): void {
   const storage = editor.storage.aiScopeGuard
   if (!storage) return
   storage.range = { ...range }
@@ -151,7 +165,7 @@ const KEPT_MAX = 100
 let nextKept = 0
 
 /** remember what a message was sent with; the id finds it again after later edits */
-export function keepAiScope(editor: Editor, range: { from: number; to: number }): string | null {
+export function keepAiScope(editor: Editor, range: AiScopeRange): string | null {
   const kept = editor.storage.aiScopeGuard?.kept
   if (!kept) return null
   const id = `s${++nextKept}`
@@ -161,10 +175,7 @@ export function keepAiScope(editor: Editor, range: { from: number; to: number })
 }
 
 /** where a kept selection is now; null once it was deleted, or replaced with more around it */
-export function keptAiScope(
-  editor: Editor,
-  id: string | undefined,
-): { from: number; to: number } | null {
+export function keptAiScope(editor: Editor, id: string | undefined): AiScopeRange | null {
   return (id && editor.storage.aiScopeGuard?.kept.get(id)) || null
 }
 
@@ -176,7 +187,7 @@ export function clearAiScope(editor: Editor): void {
 }
 
 /** the scoped range now, or null when no scoped run is set up */
-export function aiScopeRange(editor: Editor): { from: number; to: number } | null {
+export function aiScopeRange(editor: Editor): AiScopeRange | null {
   return editor.storage.aiScopeGuard?.range ?? null
 }
 

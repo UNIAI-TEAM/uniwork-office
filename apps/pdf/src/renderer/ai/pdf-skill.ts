@@ -177,7 +177,10 @@ export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
     },
     // live view: the predicate is re-read before every model request
     get tools() {
-      if (deps.readOnly()) return AGENT_TOOLS.filter((t) => READ_ONLY_TOOLS.has(t.name))
+      if (deps.readOnly())
+        return AGENT_TOOLS.filter(
+          (t) => READ_ONLY_TOOLS.has(t.name) && !(scope && SCOPE_OFF_TOOLS.has(t.name)),
+        )
       const hidden = hiddenTools(deps)
       if (scope) for (const n of SCOPE_OFF_TOOLS) hidden.add(n)
       return hidden.size === 0 ? AGENT_TOOLS : AGENT_TOOLS.filter((t) => !hidden.has(t.name))
