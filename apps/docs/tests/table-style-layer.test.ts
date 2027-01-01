@@ -8,6 +8,12 @@ import {
   type TableStyleDisplay,
 } from '@genoffice/docx-engine'
 import { afterEach, describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { CellSelection } from '@tiptap/pm/tables'
+import { setSelectionBorders } from '../src/renderer/editor/table-borders'
+import { TableStyleThumb } from '../src/renderer/components/table-style-gallery'
+import { DEFAULT_TABLE_LOOK } from '../src/renderer/editor/table-properties'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc, pmTableToModel, type PmNode } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
@@ -169,5 +175,79 @@ describe('table style layer', () => {
     const cells = cellsOf(ed)
     expect(cells[0]![0]!.styleFill).toBe(display.firstRow!.fill)
     expect(cells[1]![1]!.fill).toBeNull()
+  })
+
+  it('No Border on a styled table is saved in the cells, over the lines of the style', async () => {
+    const { editor: ed } = await open()
+    caretIn(ed, 'c')
+    setSelectionBorders('none', { style: 'single', szEighths: 4, color: '000000' })(
+      ed.state,
+      ed.view.dispatch,
+    )
+    const saved = savedTcPrs(ed)
+    expect(saved).toHaveLength(6)
+    for (const tcPr of saved) expect(tcPr).toMatch(/<w:tcBorders>.*<w:top w:val="(none|nil)"/)
+    const xml = generateTableModelXml(pmTableToModel(table(ed)), TABLE)
+    expect(xml).not.toContain('w:tblBorders')
+    // reopened, the table is the one that was saved: the style's lines, the cells' own over them
+    const before = table(ed)
+    ed.destroy()
+    const { editor: reopened } = await open(xml)
+    expect(table(reopened).attrs!.borders).toEqual(before.attrs!.borders)
+    expect(cellsOf(reopened).map((row) => row.map((c) => c.borders))).toEqual(
+      before.content!.map((row) => row.content!.map((c) => c.attrs!.borders)),
+    )
+  })
+
+  it('No Border on some cells of a styled table also clears the facing side of the cells around them', async () => {
+    const { editor: ed } = await open()
+    let at = -1
+    ed.state.doc.descendants((node, pos) => {
+      if (/^docTable(Cell|Header)$/.test(node.type.name) && node.textContent === 'd') at = pos
+    })
+    ed.view.dispatch(ed.state.tr.setSelection(CellSelection.create(ed.state.doc, at)))
+    setSelectionBorders('none', { style: 'single', szEighths: 4, color: '000000' })(
+      ed.state,
+      ed.view.dispatch,
+    )
+    const cells = cellsOf(ed)
+    expect(cells[2]![1]!.borders).toMatchObject({ top: { style: 'nil' }, left: { style: 'nil' } })
+    expect(cells[1]![1]!.borders).toEqual({ bottom: { style: 'nil' } })
+    expect(cells[2]![0]!.borders).toEqual({ right: { style: 'nil' } })
+    expect(cells[0]![0]!.borders).toBeNull()
+    // the lines the table has from its style stay
+    expect(table(ed).attrs!.borders).toMatchObject({ insideH: { style: 'single' } })
+  })
+
+  it("a preview draws the header's underline, a line its style gives the row above", async () => {
+    const id = 'PlainTable2'
+    const parsed = await parseDocx(
+      await buildDocx({ bodyXml: '<w:p/>', extraStylesXml: builtInTableStyle(id)!.xml }),
+    )
+    const display = (parsed.styles as Map<string, StyleInfo>).get(id)!.tableDisplay!
+    const svg = (look: typeof DEFAULT_TABLE_LOOK) =>
+      renderToStaticMarkup(createElement(TableStyleThumb, { display, look }))
+    // the 5 cells of row 2 draw their top edge at y = 9 only for the header's underline
+    const underline = /<line x1="\d+" x2="\d+" y1="9" y2="9" stroke="#7F7F7F"/g
+    expect(
+      svg({ ...DEFAULT_TABLE_LOOK, firstRow: true, bandedRows: false }).match(underline),
+    ).toHaveLength(5)
+    expect(
+      svg({ ...DEFAULT_TABLE_LOOK, firstRow: false, bandedRows: false }).match(underline),
+    ).toBeNull()
+  })
+
+  it("a preview draws the total row's double top over the single bottom of the band above", async () => {
+    const id = 'ListTable3'
+    const parsed = await parseDocx(
+      await buildDocx({ bodyXml: '<w:p/>', extraStylesXml: builtInTableStyle(id)!.xml }),
+    )
+    const display = (parsed.styles as Map<string, StyleInfo>).get(id)!.tableDisplay!
+    const svg = (look: typeof DEFAULT_TABLE_LOOK) =>
+      renderToStaticMarkup(createElement(TableStyleThumb, { display, look }))
+    const doubled = /<line x1="\d+" x2="\d+" y1="(35\.1|36\.9)" y2="\1"/g
+    const look = { ...DEFAULT_TABLE_LOOK, firstRow: true, bandedRows: true }
+    expect(svg({ ...look, lastRow: true }).match(doubled)).toHaveLength(10)
+    expect(svg({ ...look, lastRow: false }).match(doubled)).toBeNull()
   })
 })
