@@ -37,7 +37,7 @@ import { isSlidesScreenRecordingSource } from './display-media-gate'
 import { execFile } from 'node:child_process'
 import { readFile, writeFile, rm, stat, mkdir, open } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { cleanupExpiredGeneratedPages } from './generated-page-temp'
 import { buildExportImagePaths } from './export-images'
@@ -406,6 +406,17 @@ export function readSlidesRecentFiles(): string[] {
     return Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === 'string') : []
   } catch {
     return []
+  }
+}
+
+/** takes a path whose file is gone out of the slides recents */
+export function forgetSlidesRecentFile(path: string): void {
+  const cur = readSlidesRecentFiles()
+  if (!cur.includes(path)) return
+  try {
+    writeFileSync(RECENT_PATH(), JSON.stringify(cur.filter((p) => p !== path)), 'utf8')
+  } catch {
+    // best effort, as pushRecent
   }
 }
 

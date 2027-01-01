@@ -70,6 +70,7 @@ import { paraFrameCss } from './para-frame'
 import { DK_SIDE, dkBackground, dkBorder } from './dark-page'
 import { fillInk } from './shading-ink'
 import { quarterTurnInsetPx } from './image-rotation'
+import { isPlainValue } from './pasted-values'
 
 export type LayoutRunAttrs = {
   font?: string | null
@@ -660,6 +661,7 @@ export function clipboardParaAttrs(el: HTMLElement): Record<string, unknown> | n
     const v = (parsed as Record<string, unknown>)[key]
     if (typeof v !== type && !(key === 'autoSpace' && (v === 'latin' || v === 'digits'))) continue
     if (type === 'number' && !Number.isFinite(v)) continue
+    if (!isPlainValue(key, v)) continue
     attrs[key] = v
   }
   return Object.keys(attrs).length > 0 ? attrs : null

@@ -23,15 +23,17 @@ export const BLANK_DEFAULT_NAMES: Record<'vi' | 'en', Record<BlankDefaultKind, s
     xlsx: 'Untitled spreadsheet.xlsx',
     pptx: 'Untitled presentation.pptx',
     md: 'Untitled markdown.md',
-    txt: 'Untitled text.txt',
+    txt: 'Untitled plain text.txt',
     html: 'Untitled HTML page.html',
     pdf: 'Untitled PDF.pdf',
   },
 }
 
-const ALL_DEFAULTS: ReadonlySet<string> = new Set(
-  Object.values(BLANK_DEFAULT_NAMES).flatMap((names) => Object.values(names)),
-)
+const ALL_DEFAULTS: ReadonlySet<string> = new Set([
+  ...Object.values(BLANK_DEFAULT_NAMES).flatMap((names) => Object.values(names)),
+  // given before UNI-3062: a blank file made then still asks for its name
+  'Untitled text.txt',
+])
 
 /** whether `title` is one of the default blank titles (compared as the server stores it: trimmed, NFC) */
 export function isBlankDefaultTitle(title: string): boolean {

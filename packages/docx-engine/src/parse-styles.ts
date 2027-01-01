@@ -22,6 +22,7 @@ import {
   mergeCharIndents,
   mergedBorderLinesOf,
   paraBorderSidesOf,
+  colBandSizeOf,
   rowBandSizeOf,
   shdDisplayFill,
   tabStopsOf,
@@ -537,6 +538,8 @@ function mergeTableDisplay(
     'lastRow',
     'band1Horz',
     'band2Horz',
+    'band1Vert',
+    'band2Vert',
     'paraSpacing',
   ] as const
   for (const key of DEEP) {
@@ -649,11 +652,20 @@ function tableStyleDisplayOf(
       const tcMar = cellMarginsOf(findChild(tcPr ?? {}, 'w:tcMar'))
       if (tcMar) fmt.cellMarTwips = tcMar
       if (Object.keys(fmt).length > 0) display[type] = fmt
+    } else if (type === 'band1Vert' || type === 'band2Vert') {
+      const fmt: TableCondFormat = {}
+      if (fill) fmt.fill = fill
+      const borders = mergedBorderLinesOf(tcPr, 'w:tcBorders', false)
+      if (borders) fmt.borders = borders
+      // no w:tcMar: a style's margins are merged into the cell's own, which a save writes
+      if (Object.keys(fmt).length > 0) display[type] = fmt
     }
   }
   const styleTblPr = findChild(styleNode, 'w:tblPr')
   const bandSize = rowBandSizeOf(styleTblPr)
   if (bandSize) display.rowBandSize = bandSize
+  const colBandSize = colBandSizeOf(styleTblPr)
+  if (colBandSize) display.colBandSize = colBandSize
   const borders = mergedBorderLinesOf(styleTblPr, 'w:tblBorders', true)
   if (borders) display.borders = borders
   const cellMar = cellMarginsOf(findChild(styleTblPr ?? {}, 'w:tblCellMar'))

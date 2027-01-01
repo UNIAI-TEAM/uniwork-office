@@ -28,6 +28,8 @@ export interface StyledCellAt {
   readonly cols: number
   /** rows per horizontal band: the table's w:tblStyleRowBandSize, else the style's */
   readonly bandSize?: number
+  /** columns per vertical band: the table's w:tblStyleColBandSize, else the style's */
+  readonly colBandSize?: number
 }
 
 /** a table style's look on one cell; null and false where the style gives nothing */
@@ -61,15 +63,26 @@ export function styledCell(
   const bandRow = look.firstRow ? at.row - 1 : at.row
   const band1 = look.bandedRows && bandRow >= 0 && Math.floor(bandRow / bandSize) % 2 === 0
   const band2 = look.bandedRows && bandRow >= 0 && !band1
+  const colBandSize = at.colBandSize ?? display.colBandSize ?? 1
+  const bandCol = look.firstColumn ? at.col - 1 : at.col
+  const banded = look.bandedColumns && bandCol >= 0
+  const colBand = !banded
+    ? undefined
+    : Math.floor(bandCol / colBandSize) % 2 === 0
+      ? display.band1Vert
+      : display.band2Vert
   const conds: Array<TableCondFormat | undefined> = [
     firstRow ? display.firstRow : undefined,
     lastRow ? display.lastRow : undefined,
     look.firstColumn && at.col === 0 ? display.firstCol : undefined,
     look.lastColumn && at.col + at.span === at.cols ? display.lastCol : undefined,
     band1 ? display.band1Horz : band2 ? display.band2Horz : undefined,
+    colBand,
   ]
   const bandFill = band1 ? display.band1Fill : band2 ? display.band2Fill : undefined
-  const fill = conds.find((c) => c?.fill)?.fill ?? bandFill ?? display.fill ?? null
+  // the column band's shading comes after the row band's, which is kept apart
+  const special = conds.slice(0, -1).find((c) => c?.fill)?.fill
+  const fill = special ?? bandFill ?? colBand?.fill ?? display.fill ?? null
   // per side, the first matching condition wins
   const borders = conds.reduceRight<CellBorders>(
     (acc, c) => (c?.borders ? { ...acc, ...c.borders } : acc),

@@ -259,6 +259,7 @@ import { CjkPunctShrinkExtension } from './cjk-punct-shrink'
 import { AutoDirectionExtension } from './direction'
 import { AutoCorrectExtension } from './autocorrect'
 import { autoTextListId, autoTextNoteAttrs } from './autotext-paste'
+import { holdsNoMarkup, htmlAlign, htmlSpan, htmlVAlign, modelAttrs } from './pasted-values'
 import { autocorrectEnabled } from '../autocorrect-pref'
 import { InactiveSelectionExtension } from './inactive-selection'
 import { FieldCodesExtension } from './field-codes'
@@ -324,7 +325,7 @@ const anchorAttrs = {
   /** Endpoints of cross-paragraph comment ranges (only one end in this paragraph); written back on paragraph rebuild to avoid orphan marks */
   commentStarts: { default: null as string[] | null },
   commentEnds: { default: null as string[] | null },
-  align: { default: null as string | null },
+  align: { default: null as string | null, parseHTML: htmlAlign },
   lineSpacing: { default: null as number | null },
   /** Word line-spacing rule (auto/atLeast/exact); null = auto */
   lineRule: { default: null as string | null },
@@ -474,7 +475,7 @@ export const DocNoteRef = Node.create({
   atom: true,
   selectable: true,
   addAttributes() {
-    return {
+    return modelAttrs({
       kind: { default: 'footnote' as 'footnote' | 'endnote' },
       id: { default: '' },
       num: { default: 1 },
@@ -483,7 +484,7 @@ export const DocNoteRef = Node.create({
       // the marker run's own rPr bytes, so a styled reference survives a save
       // that rebuilds its paragraph (same bargain as the inline image's attr)
       rawRPr: { default: null as string | null, rendered: false },
-    }
+    })
   },
   parseHTML() {
     return [
@@ -523,7 +524,7 @@ export const DocXeMark = Node.create({
   atom: true,
   selectable: true,
   addAttributes() {
-    return { term: { default: '' } }
+    return modelAttrs({ term: { default: '' } })
   },
   parseHTML() {
     return [{ tag: 'span[data-xe-term]' }]
@@ -551,11 +552,11 @@ export const DocRuby = Node.create({
   atom: true,
   selectable: true,
   addAttributes() {
-    return {
+    return modelAttrs({
       base: { default: '' },
       rt: { default: '' },
       xml: { default: '' },
-    }
+    })
   },
   parseHTML() {
     return [{ tag: 'ruby[data-doc-ruby]' }]
@@ -584,7 +585,7 @@ export const DocInlineImage = Node.create({
   atom: true,
   selectable: true,
   addAttributes() {
-    return {
+    return modelAttrs({
       dataUrl: { default: '' },
       widthPx: { default: null as number | null },
       heightPx: { default: null as number | null },
@@ -623,7 +624,7 @@ export const DocInlineImage = Node.create({
       leadRule: { default: false },
       /** the rule opens a paragraph with text no larger than itself: a full line of the paragraph's font */
       leadRuleFull: { default: false },
-    }
+    })
   },
   parseHTML() {
     return [
@@ -974,7 +975,7 @@ export const DocInlineMath = Node.create({
   atom: true,
   selectable: true,
   addAttributes() {
-    return {
+    return modelAttrs({
       omml: { default: '' },
       mathml: { default: '' },
       latex: { default: null as string | null },
@@ -991,7 +992,7 @@ export const DocInlineMath = Node.create({
       olePositionHalfPoints: { default: null as number | null, rendered: false },
       /** came from an m:oMathPara (display equation in a table cell) */
       display: { default: false },
-    }
+    })
   },
   parseHTML() {
     return [{ tag: 'span[data-inline-math]' }]
@@ -1071,7 +1072,7 @@ export const DocHardBreak = Node.create({
   // a break-only run (page break with its own rPr) keeps its formatting as marks
   marks: '_',
   addAttributes() {
-    return {
+    return modelAttrs({
       // in-paragraph page break (w:br w:type="page"): the pagination engine turns the page at its line
       pageBreak: { default: false },
       // column break (w:br w:type="column"): next column, or next page in a single-column section
@@ -1080,7 +1081,7 @@ export const DocHardBreak = Node.create({
       wrapBreak: { default: false },
       // display-only twin of a <w:br/> that ends the preceding m:oMath fragment
       mathBreak: { default: false },
-    }
+    })
   },
   parseHTML() {
     return [
@@ -1368,7 +1369,7 @@ export const DocParagraph = Node.create({
   group: 'block',
   content: 'inline*',
   addAttributes() {
-    return { ...anchorAttrs }
+    return modelAttrs({ ...anchorAttrs })
   },
   parseHTML() {
     // getAttrs null = match with defaults (foreign HTML); data-para restores formatting
@@ -1464,12 +1465,12 @@ export const DocHeading = Node.create({
   group: 'block',
   content: 'inline*',
   addAttributes() {
-    return {
+    return modelAttrs({
       ...anchorAttrs,
       level: { default: 1 },
       /** level from a direct w:outlineLvl on a non-heading style (body formatting) */
       outlineOnly: { default: null as boolean | null },
-    }
+    })
   },
   parseHTML() {
     return [1, 2, 3, 4, 5, 6].map((level) => ({
@@ -1491,12 +1492,12 @@ export const DocListItem = Node.create({
   group: 'block',
   content: 'inline*',
   addAttributes() {
-    return {
+    return modelAttrs({
       ...anchorAttrs,
       kind: { default: 'bullet' as 'bullet' | 'ordered' },
       numId: { default: null as string | null, parseHTML: autoTextListId },
       ilvl: { default: 0 },
-    }
+    })
   },
   parseHTML() {
     const ilvlOf = (el: HTMLElement): number => {
@@ -2796,7 +2797,7 @@ export const ListNumberingExtension = Extension.create<object, ListNumberingStor
 const tableCellAttrs = {
   /** the whole cell lies in an editing permission range open to everyone: editable while the document is protected read-only (display only, never written back) */
   permEditable: { default: false },
-  vAlign: { default: null as string | null },
+  vAlign: { default: null as string | null, parseHTML: htmlVAlign },
   borders: { default: null as Record<string, unknown> | null },
   rawTcPr: { default: null as string | null },
   /** tcPr w:cellIns/w:cellDel cell revision ({kind, author, ...} | null) */
@@ -2822,8 +2823,8 @@ const tableCellAttrs = {
   /** inert grid space standing in for a merged-away cell no rowspan covers;
    *  its real cell is rebuilt from the table's continuationCells record */
   mergeGap: { default: false },
-  colspan: { default: 1 },
-  rowspan: { default: 1 },
+  colspan: { default: 1, parseHTML: htmlSpan('colspan') },
+  rowspan: { default: 1, parseHTML: htmlSpan('rowspan') },
   colwidth: { default: null as number[] | null },
   fill: { default: null as string | null },
   /** the table style's shading and lines for this cell under the table's w:tblLook
@@ -2833,7 +2834,7 @@ const tableCellAttrs = {
   styleBorders: { default: null as Record<string, unknown> | null },
   color: { default: null as string | null },
   bold: { default: false },
-  align: { default: null as string | null },
+  align: { default: null as string | null, parseHTML: htmlAlign },
 }
 
 export function borderWidthPx(b: BorderLine): number {
@@ -3343,7 +3344,7 @@ export const DocTable = Node.create({
   selectable: true,
   draggable: true,
   addAttributes() {
-    return {
+    return modelAttrs({
       docxIndex: { default: null as number | null },
       docxEpoch: { default: null as number | null, rendered: false },
       // table-layout: allow — attribute declaration
@@ -3387,6 +3388,8 @@ export const DocTable = Node.create({
       tblStyleId: { default: null as string | null },
       tblLook: { default: null as Record<string, boolean> | null },
       tblLookEdited: { default: false },
+      rowBandSize: { default: null as number | null },
+      colBandSize: { default: null as number | null },
       /** the borders are the table style's, not the table's own: drawn, never saved
        *  (a styled table without w:tblBorders, or one a style was applied to) */
       bordersFromStyle: { default: false },
@@ -3407,7 +3410,7 @@ export const DocTable = Node.create({
        *  and hidden text, keyed row:column (they have no node of their own) */
       continuationCells: { default: null as string | null },
       blockRevision: { default: null as Record<string, string> | null },
-    }
+    })
   },
   parseHTML() {
     return [{ tag: 'table.doc-table' }, { tag: 'table' }]
@@ -3626,7 +3629,7 @@ export const DocTableRow = Node.create({
   name: 'docTableRow',
   content: '(docTableCell | docTableHeader)+',
   addAttributes() {
-    return {
+    return modelAttrs({
       heightTwips: { default: null as number | null },
       heightRule: { default: null as 'atLeast' | 'exact' | null },
       repeatHeader: { default: false },
@@ -3643,7 +3646,7 @@ export const DocTableRow = Node.create({
       rawTblPrEx: { default: null as string | null },
       /** tracked exception change (tblPrEx w:tblPrExChange) */
       tblPrExChange: { default: null as Record<string, string> | null },
-    }
+    })
   },
   parseHTML() {
     return [{ tag: 'tr' }]
@@ -3686,7 +3689,7 @@ export const DocTableCell = Node.create({
   content: '(docParagraph | docListItem | docNestedTable | docCellBoxes)+',
   isolating: true,
   addAttributes() {
-    return tableCellAttrs
+    return modelAttrs(tableCellAttrs)
   },
   parseHTML() {
     return [{ tag: 'td' }]
@@ -3701,7 +3704,7 @@ export const DocTableHeader = Node.create({
   content: '(docParagraph | docListItem | docNestedTable | docCellBoxes)+',
   isolating: true,
   addAttributes() {
-    return tableCellAttrs
+    return modelAttrs(tableCellAttrs)
   },
   parseHTML() {
     return [{ tag: 'th' }]
@@ -3719,7 +3722,7 @@ export const DocCellBoxes = Node.create({
   atom: true,
   selectable: false,
   addAttributes() {
-    return { boxes: { default: null as TextboxDisplay[] | null } }
+    return modelAttrs({ boxes: { default: null as TextboxDisplay[] | null } })
   },
   parseHTML() {
     return []
@@ -3736,7 +3739,7 @@ export const DocNestedTable = Node.create({
   atom: true,
   selectable: false,
   addAttributes() {
-    return { model: { default: null as TableModel | null } }
+    return modelAttrs({ model: { default: null as TableModel | null } })
   },
   parseHTML() {
     return []
@@ -4176,7 +4179,7 @@ export const DocProtected = Node.create({
   draggable: true,
   selectable: true,
   addAttributes() {
-    return {
+    return modelAttrs({
       docxIndex: { default: null as number | null },
       docxEpoch: { default: null as number | null, rendered: false },
       blockRevision: { default: null as Record<string, string> | null },
@@ -4306,7 +4309,7 @@ export const DocProtected = Node.create({
       imageReplace: { default: null as { base64: string; mime: string } | null },
       /** new chart awaiting embedding at save time (data snapshot; edits live in chartDisplay) */
       genChart: { default: null as NewChart | null },
-    }
+    })
   },
   parseHTML() {
     /** a copied picture rebuilds from its inner img + meta payload; other
@@ -4325,7 +4328,7 @@ export const DocProtected = Node.create({
         /* stripped payload: size falls back below */
       }
       const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-      const str = (v: unknown) => (typeof v === 'string' && v ? v : null)
+      const str = (v: unknown) => (typeof v === 'string' && v && holdsNoMarkup(v) ? v : null)
       return {
         blockType: 'image',
         label: 'Image',
@@ -4360,7 +4363,7 @@ export const DocProtected = Node.create({
             /* foreign img without our payload: presentation size below */
           }
           const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-          const str = (v: unknown) => (typeof v === 'string' && v ? v : null)
+          const str = (v: unknown) => (typeof v === 'string' && v && holdsNoMarkup(v) ? v : null)
           return {
             blockType: 'image',
             label: 'Image',
@@ -8053,9 +8056,9 @@ export const TextboxParagraph = Node.create({
   group: 'block',
   content: 'inline*',
   addAttributes() {
-    return {
+    return modelAttrs({
       styleId: { default: null as string | null },
-      align: { default: null as string | null },
+      align: { default: null as string | null, parseHTML: htmlAlign },
       lineSpacing: { default: null as number | null },
       lineRule: { default: null as string | null },
       lineRawTwips: { default: null as number | null },
@@ -8072,7 +8075,7 @@ export const TextboxParagraph = Node.create({
       shadingClear: { default: null as boolean | null },
       borders: { default: null as string | null },
       listMarker: { default: null as TextboxListMarker | null },
-    }
+    })
   },
   parseHTML() {
     return [{ tag: 'div.doc-textbox-para' }, { tag: 'p' }]
@@ -8343,7 +8346,7 @@ export const editorExtensions = [
     group: 'inline',
     atom: true,
     selectable: false,
-    addAttributes: () => ({ id: { default: null }, side: { default: null } }),
+    addAttributes: () => modelAttrs({ id: { default: null }, side: { default: null } }),
     // No HTML parse rule: a paste cannot grant editing rights.
     renderHTML: () => ['span', { hidden: '', contenteditable: 'false' }],
   }),

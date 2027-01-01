@@ -72,6 +72,8 @@ export function restyleTableCells(
           col: area.left,
           span: area.right - area.left,
           cols: map.width,
+          bandSize: (table.attrs.rowBandSize as number | null) ?? undefined,
+          colBandSize: (table.attrs.colBandSize as number | null) ?? undefined,
         })
     const next = {
       styleFill: styled?.fill ?? null,

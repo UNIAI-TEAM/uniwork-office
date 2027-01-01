@@ -1200,10 +1200,16 @@ export function shdDisplayFill(
 
 /** w:tblStyleRowBandSize of a tblPr (instance or style level); undefined when absent or not positive */
 export function rowBandSizeOf(tblPr: XNode | undefined): number | undefined {
-  const n = parseInt(
-    attrsOf(findChild(tblPr ?? {}, 'w:tblStyleRowBandSize') ?? {})['w:val'] ?? '',
-    10,
-  )
+  return bandSizeOf(tblPr, 'w:tblStyleRowBandSize')
+}
+
+/** the same for columns, w:tblStyleColBandSize */
+export function colBandSizeOf(tblPr: XNode | undefined): number | undefined {
+  return bandSizeOf(tblPr, 'w:tblStyleColBandSize')
+}
+
+function bandSizeOf(tblPr: XNode | undefined, tag: string): number | undefined {
+  const n = parseInt(attrsOf(findChild(tblPr ?? {}, tag) ?? {})['w:val'] ?? '', 10)
   return n > 0 ? n : undefined
 }
 

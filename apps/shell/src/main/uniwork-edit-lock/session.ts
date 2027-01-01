@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isUniworkDocError, UniworkDocError } from '../uniwork-docs/errors'
+import { blankDocuments } from '../uniwork-docs/blank-documents'
 import type { EditLockHeartbeat, EditLockTenure, UniworkEditLockClient } from './client'
 
 /**
@@ -351,6 +352,8 @@ export class EditLockSession {
         { documentId: this.documentId, editorId: this.editorId },
         moveFromSelf,
       )
+      // a blank document is discarded only when every lock given for it is named
+      blankDocuments.lockGranted(this.documentId, lock.lockId)
       if (op !== this.op || this.disposed) {
         // the server answers one editor with one tenure: a newer request may be on this very lock
         if (this.disposed || (!this.acquiring && this.lockId() !== lock.lockId)) {
