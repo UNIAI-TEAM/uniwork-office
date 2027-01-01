@@ -185,6 +185,23 @@ export function unshiftRunRect(r: DOMRect, text: Node, zoomFactor: number): DOMR
 }
 const RUN_SHIFT_STOP = 'p, h1, h2, h3, h4, h5, h6, li, td, th, .doc-li, .doc-textbox-para'
 
+/**
+ * An upright inline picture on an exact line rests on the baseline with no flow
+ * height and is cut at the line top (styles.css .doc-lh-exact, the node view
+ * sets --doc-pic-h): only its part inside the line belongs to the flow, the
+ * rest reaches up over the line above.
+ */
+export function exactLinePictureRect(r: DOMRect, im: Element, zoomFactor: number): DOMRect {
+  if (!(im.parentElement as HTMLElement | null)?.style.getPropertyValue('--doc-pic-h')) return r
+  const clip = getComputedStyle(im).getPropertyValue('clip-path')
+  if (!clip || clip === 'none') return r
+  const block = im.closest(RUN_SHIFT_STOP)
+  const lh = block ? parseFloat(getComputedStyle(block).lineHeight) : NaN
+  if (!(lh > 0)) return r
+  const h = Math.min(r.height, 0.8 * lh * zoomFactor)
+  return new DOMRect(r.x, r.bottom - h, r.width, h)
+}
+
 function inFlowRects(el: HTMLElement, range: Range, zoomFactor: number): DOMRect[] {
   const out: DOMRect[] = []
   if (typeof range.getClientRects !== 'function') return out
@@ -204,7 +221,7 @@ function inFlowRects(el: HTMLElement, range: Range, zoomFactor: number): DOMRect
       if ((cs.float && cs.float !== 'none') || cs.position === 'absolute') flow = false
     }
     const r = im.getBoundingClientRect()
-    if (flow && r.height > 0 && r.width > 0) out.push(r)
+    if (flow && r.height > 0 && r.width > 0) out.push(exactLinePictureRect(r, im, zoomFactor))
   }
   return out
 }
