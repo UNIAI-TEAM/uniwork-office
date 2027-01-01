@@ -751,6 +751,7 @@ import {
 } from '@genoffice/xlsx-gateway/gateway/xlsx-connection-refresh'
 import type { WorkbookQueriesResult } from '../shared/desktop-api'
 import { cap, isViewOnly, platform } from './capabilities'
+import { uniworkBoundForAi } from '@genoffice/ui/capabilities'
 import { EngineUnavailableScreen } from './EngineUnavailableScreen'
 import { WorkbookOpeningScreen } from './WorkbookOpeningScreen'
 import { isEngineUnavailableError, isTooLargeError } from './web-engine'
@@ -1446,6 +1447,8 @@ export function App({
   /// AI conversation instead of rehydrating it (which would show the live
   /// turn a second time under "Earlier conversation").
   const chatContinuesRef = useRef(false)
+  /** The file a blank workbook was first saved to: the AI panel's word to keep its answer */
+  const [aiBlankSaved, setAiBlankSaved] = useState<{ readonly path: string } | null>(null)
   /// Bumped per chat resolution; a resolution that awaited past a newer one
   /// must not write ids or history for a workbook that is no longer open.
   const chatResolveGenRef = useRef(0)
@@ -1641,6 +1644,7 @@ export function App({
       lazyWorkbookRef,
       setMessage,
       openLazyWorkbook,
+      onBlankWorkbookSaved: (path) => setAiBlankSaved({ path }),
       setPendingEdits,
       readCells: (addresses, sheetId) => readCellsImpl(readContext(), addresses, sheetId),
       // null until the file's own part has been read: an empty array means
@@ -6070,6 +6074,7 @@ export function App({
     if (!(await commitActiveEditor())) return false
     await untilCellFontsLoaded(registerCellFontAliases(workbookFontFamilies(opened)))
     if (opts?.continueChat) chatContinuesRef.current = true
+    else setAiBlankSaved(null)
     const selected: WorkbookFile = {
       ...opened,
       visuals: opened.visuals.map((visual) =>
@@ -7095,8 +7100,11 @@ export function App({
       <ExcelShell
         onAiPanelOpen={refreshGskStatus}
         openingWorkbook={openingWorkbook}
+        aiBlankSaved={aiBlankSaved}
         {...(workbookFile
           ? {
+              // the words of the disclosure follow the place the question goes to, not the path
+              aiUniworkBound: uniworkBoundForAi(workbookFile.uniworkBound === true, platform()),
               askUniDocumentName: workbookFile.name,
               askUniBindingKey: `${workbookFile.path ?? workbookFile.name}|${workbookFile.uniworkBound ? 'u' : 'l'}`,
               aiFilePath: workbookFile.needsSaveAs

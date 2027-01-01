@@ -184,6 +184,8 @@ const MODEL_BRIDGE: AiModelPickerBridge = {
 export function AiChatPanel({
   isOpen,
   filePath = null,
+  uniworkBound = false,
+  blankSaved = null,
   hideRail = false,
   hasContent,
   chat,
@@ -220,6 +222,10 @@ export function AiChatPanel({
   readonly isOpen: boolean
   /** the open workbook's own file, which the disclosure is acknowledged for; null before a first save */
   readonly filePath?: string | null
+  /** the open file is a UniWork document */
+  readonly uniworkBound?: boolean
+  /** the file a blank workbook was first saved to */
+  readonly blankSaved?: { readonly path: string } | null
   /** the open workbook's file name: the Ask UNI chip shows it (never an id) */
   readonly askUniDocumentName?: string
   /** names the open file for the Ask UNI binding: the workbook path, which a save to UniWork changes */
@@ -475,19 +481,18 @@ export function AiChatPanel({
     org: cloudSnapshot?.orgId ?? '',
     document: filePath ?? 'local',
   })
-  // a new workbook's first save gives it a path: the same workbook is not asked again (as Docs does;
-  // a layout effect, so that the card never paints for the render in between)
-  const ackPathRef = useRef(filePath)
+  // A blank workbook's answer follows it to the file of its first save, once and on the word of
+  // that save alone: this panel outlives the workbook, so a path arriving says nothing by itself
+  const carriedRef = useRef<object | null>(null)
   useLayoutEffect(() => {
-    const previous = ackPathRef.current
-    ackPathRef.current = filePath
-    if (previous || !filePath) return
+    if (!blankSaved || blankSaved === carriedRef.current || blankSaved.path !== filePath) return
+    carriedRef.current = blankSaved
     const account = cloudSnapshot?.accountId ?? ''
     const org = cloudSnapshot?.orgId ?? ''
     if (isUniworkDisclosureAcked({ account, org, document: 'local' })) {
       ackUniworkDisclosure({ account, org, document: filePath })
     }
-  }, [filePath, cloudSnapshot])
+  }, [blankSaved, filePath, cloudSnapshot])
   uniworkGate.setPanelBlocked(!uniworkDisclosureAcked)
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(isOpen, () => {
@@ -1131,7 +1136,7 @@ export function AiChatPanel({
                   org: cloudSnapshot?.orgId ?? '',
                   document: filePath ?? 'local',
                 },
-                variant: filePath ? 'document' : 'local',
+                variant: uniworkBound ? 'document' : 'local',
               },
             }}
             plus={

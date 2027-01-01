@@ -71,6 +71,8 @@ export interface SaveContext {
     opened: WorkbookFile,
     opts?: { continueChat?: boolean; onInitialRangeLoaded?: () => void },
   ) => void | Promise<boolean>
+  /** a blank workbook's first save wrote a file of its own on this computer */
+  onBlankWorkbookSaved?: (path: string) => void
   /** pending-edit badge; the reopen resets it to 0 before late edits are carried over */
   setPendingEdits?: (count: number) => void
   /** live cell readout, for the cached values of formulas an MCP batch wrote (optional in tests) */
@@ -918,6 +920,13 @@ export async function handleSave(
       }
       ctx.setMessage(platform() === 'web' ? '' : t('appSaveCanceled'))
       return { ok: false }
+    }
+    // A blank workbook just got its first file, unless that file is a UniWork document (another
+    // place the AI question goes to). Said before the reopen, so the panel already knows when the
+    // path arrives
+    if (state.file.unsavedNew === true && result.file.needsSaveAs !== true) {
+      const path = result.file.csvPath ?? result.file.path
+      if (path !== undefined && result.file.uniworkBound !== true) ctx.onBlankWorkbookSaved?.(path)
     }
     if (!splitSave) {
       // Cross-save undo: carry the Univer undo stack over the session swap.
