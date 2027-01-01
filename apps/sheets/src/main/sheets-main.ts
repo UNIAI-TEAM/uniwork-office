@@ -2190,10 +2190,15 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
 const pendingEditCounts = new Map<number, number>()
 const closeSaveWaiters = new Map<number, (ok: boolean) => void>()
 const trackedEditSenders = new Set<number>()
-/** moves with every change of the pending edits a renderer reports */
+/** the renderer's own edit revision: it moves with every edit, also one that leaves the count as it is */
 const editVersions = new Map<number, number>()
 /** answered Don't Save: their recovery copy goes once they are closed, for the close can still be called off */
 const givenUp = new Set<number>()
+
+/** The close of these workbooks was called off: what was given up stays, with its recovery copy. */
+export function keepSheetsWork(webContentsIds: readonly number[]): void {
+  for (const id of webContentsIds) givenUp.delete(id)
+}
 
 /** An answer given about an older version does not cover the edits made since. */
 export function sheetsEditVersion(webContentsId: number): number {
@@ -2242,7 +2247,6 @@ export function markSheetsShuttingDown(): void {
 /** The quit was vetoed: later closes are ordinary ones again. */
 export function resetSheetsShuttingDown(): void {
   shutdownLatch.reset()
-  givenUp.clear()
 }
 
 app.on('before-quit', markSheetsShuttingDown)
@@ -2400,11 +2404,11 @@ export function registerSheetsIpc(): void {
     recoveryPromptWaiters.get(event.sender.id)?.(restore === true ? 'restore' : 'discard')
   })
 
-  ipcMain.on(IPC_CHANNELS.pendingEditsChanged, (event, count: unknown) => {
+  ipcMain.on(IPC_CHANNELS.pendingEditsChanged, (event, count: unknown, revision: unknown) => {
     if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) return
     const senderId = event.sender.id
-    if (pendingEditCounts.get(senderId) !== Math.floor(count)) {
-      editVersions.set(senderId, sheetsEditVersion(senderId) + 1)
+    if (typeof revision === 'number' && revision !== sheetsEditVersion(senderId)) {
+      editVersions.set(senderId, revision)
       givenUp.delete(senderId)
     }
     pendingEditCounts.set(senderId, Math.floor(count))

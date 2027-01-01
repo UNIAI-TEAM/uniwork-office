@@ -171,12 +171,17 @@ describe('closing a workbook with unsaved edits', () => {
   it('tells edits made after an answer from those it was about', () => {
     const contents = editedWorkbook() as unknown as { id: number }
     const before = sheetsEditVersion(contents.id)
-    const report = (count: number) =>
-      handlers.get(IPC_CHANNELS.pendingEditsChanged)!({ sender: contents }, count)
-    report(2)
-    expect(sheetsEditVersion(contents.id)).toBe(before)
-    report(3)
-    expect(sheetsEditVersion(contents.id)).not.toBe(before)
+    const report = (count: number, revision: number) =>
+      handlers.get(IPC_CHANNELS.pendingEditsChanged)!({ sender: contents }, count, revision)
+    report(2, 1)
+    const first = sheetsEditVersion(contents.id)
+    expect(first).not.toBe(before)
+    // the same report once more is no edit
+    report(2, 1)
+    expect(sheetsEditVersion(contents.id)).toBe(first)
+    // typed over a cell that was changed already: the count stays
+    report(2, 2)
+    expect(sheetsEditVersion(contents.id)).not.toBe(first)
   })
 
   it('does not take an answer that is no button for Save', async () => {

@@ -21,6 +21,7 @@ vi.mock('../../sheets/src/main/sheets-main', () => ({
   requestSheetsClose: async () => true,
   resetSheetsShuttingDown: () => undefined,
   sheetsEditVersion: () => 0,
+  keepSheetsWork: () => undefined,
 }))
 vi.mock('../../slides/src/main/slides-main', () => ({ requestSlidesClose: async () => true }))
 vi.mock('../../pdf/src/main/pdf-main', () => ({ requestPdfClose: async () => true }))

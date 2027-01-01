@@ -3579,7 +3579,8 @@ export interface DesktopApi {
   /// emits the new file name.
   onWorkbookRenamed(callback: (newName: string) => void): () => void
   /// Mirrors the pending-edit badge to the main process for the close guard.
-  notifyPendingEdits(count: number): void
+  /// `revision` moves with every edit, also one that leaves the count as it is.
+  notifyPendingEdits(count: number, revision?: number): void
   /// Main asks the renderer to save before closing; reply via reportCloseSaveResult.
   onCloseSaveRequest(callback: () => void): () => void
   reportCloseSaveResult(ok: boolean): void

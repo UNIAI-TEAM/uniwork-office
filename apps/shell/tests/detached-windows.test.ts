@@ -94,6 +94,7 @@ vi.mock('../../sheets/src/main/sheets-main', () => ({
   sheetsPendingEditCount: vi.fn(() => 0),
   resetSheetsShuttingDown: vi.fn(),
   sheetsEditVersion: vi.fn(() => 0),
+  keepSheetsWork: vi.fn(),
 }))
 
 vi.mock('../../slides/src/main/slides-main', () => ({

@@ -2,6 +2,7 @@ import type { BrowserWindow } from 'electron'
 
 import { docsQueryDirty, requestDocsClose } from '../../../docs/src/main/docs-main'
 import {
+  keepSheetsWork,
   requestSheetsClose,
   resetSheetsShuttingDown,
   sheetsEditVersion,
@@ -57,17 +58,25 @@ export async function confirmDocumentClose(
     path(): string | undefined
     dirty(): Promise<boolean>
     ask(onDiscard: () => void): Promise<boolean>
+    /** moves with every edit: "Don't save" covers only the edits it was given about */
+    version?(): number
+    /** the close was called off after its save prompt */
+    kept?(): void
   },
   dirty: boolean,
 ): Promise<boolean> {
-  let discarded = false
+  const version = () => doc.version?.() ?? 0
   for (;;) {
-    if (dirty && !(await doc.ask(() => (discarded = true)))) return false
+    let discarded: number | null = null
+    if (dirty && !(await doc.ask(() => (discarded = version())))) return false
     const path = doc.path()
     if (!isUniworkCloseGuarded(path)) return true
     // "Save" was the answer: its upload is not a second question
-    if (!(await confirmUniworkClose(path, true, dirty && !discarded))) return false
-    if (discarded || !(await staysDirty(doc.dirty))) return true
+    if (!(await confirmUniworkClose(path, true, dirty && discarded === null))) {
+      doc.kept?.()
+      return false
+    }
+    if (discarded === null ? !(await staysDirty(doc.dirty)) : discarded === version()) return true
     dirty = true
   }
 }
@@ -163,6 +172,7 @@ export function installShellCloseGuard(
     pending = false
     approval = undefined
     keepNotes(manager.dirtyNoteTabs().map((t) => t.webContents.id))
+    keepSheetsWork(manager.dirtySheetsTabs().map((t) => t.webContents.id))
     resetSheetsShuttingDown()
     quit?.clear()
   }

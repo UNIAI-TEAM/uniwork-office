@@ -13,6 +13,7 @@ const requestDocsClose = vi.fn(() => Promise.resolve(true))
 const requestSheetsClose = vi.fn(() => Promise.resolve(true))
 const resetSheetsShuttingDown = vi.fn()
 const sheetsEditVersion = vi.fn((_wcId: number) => 0)
+const keepSheetsWork = vi.fn((_ids: number[]) => undefined)
 const requestSlidesClose = vi.fn(() => Promise.resolve(true))
 const requestPdfClose = vi.fn(() => Promise.resolve(true))
 const requestMarkdownClose = vi.fn(() => Promise.resolve(true))
@@ -26,6 +27,7 @@ vi.mock('../../docs/src/main/docs-main', () => ({
 vi.mock('../../sheets/src/main/sheets-main', () => ({
   requestSheetsClose: (...args: unknown[]) => requestSheetsClose(...(args as [])),
   sheetsEditVersion: (wcId: number) => sheetsEditVersion(wcId),
+  keepSheetsWork: (ids: number[]) => keepSheetsWork(ids),
   resetSheetsShuttingDown: (...args: unknown[]) => resetSheetsShuttingDown(...(args as [])),
 }))
 
@@ -607,6 +609,8 @@ describe('quit in flight (macOS ⌘Q keeps the app running when the close path i
     )
     expect(win.requestClose()).toBe(true)
     await flush()
+    // only this window's workbooks: another one may still be closing with its own answer
+    expect(keepSheetsWork).toHaveBeenLastCalledWith([7])
     expect(quit.clear).toHaveBeenCalled()
     expect(quit.resume).not.toHaveBeenCalled()
     expect(win.destroyed).toBe(false)

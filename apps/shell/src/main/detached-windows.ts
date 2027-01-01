@@ -12,6 +12,8 @@ import {
   requestSheetsClose,
   resetSheetsShuttingDown,
   setActiveSheetsWebContents,
+  keepSheetsWork,
+  sheetsEditVersion,
   sheetsPendingEditCount,
 } from '../../../sheets/src/main/sheets-main'
 import {
@@ -390,6 +392,10 @@ function confirmDetachedClose(rec: DetachedRecord): Promise<boolean> {
       {
         path: () => rec.filePath,
         dirty: () => detachedIsDirty(rec),
+        ...(rec.kind === 'sheets' && {
+          version: () => sheetsEditVersion(rec.view.webContents.id),
+          kept: () => keepSheetsWork([rec.view.webContents.id]),
+        }),
         ask: (onDiscard) => askModuleClose(rec, onDiscard),
       },
       await detachedIsDirty(rec),
