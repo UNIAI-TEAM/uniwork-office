@@ -329,7 +329,9 @@ export interface SignOutLockResult {
 export interface UniworkDocsServiceDeps {
   userDataDir: string
   /** UNI-3062: gives a document's offline lease back (the server keeps a document with one) */
-  returnOfflineLease?(documentId: string): Promise<void>
+  returnOfflineLease?(documentId: string): Promise<boolean>
+  /** a tab or window shows the UniWork page of this id */
+  isPageOpen?(documentId: string): boolean
   /** UNI-3062: takes a discarded document's copy out of the recent and starred lists */
   forgetFile?(path: string): void
   /**
@@ -4752,15 +4754,35 @@ export class UniworkDocsService {
     return !!doc && blankDocuments.has(doc.binding.documentId)
   }
 
+  /** the same of a UniNote, which has no copy */
+  isBlankPage(documentId: string): boolean {
+    return blankDocuments.has(documentId)
+  }
+
+  /** UNI-3062: somebody did something to this document: it is kept, for good */
+  worked(on: { path?: string; documentId?: string }): void {
+    const id = on.documentId ?? (on.path ? this.store.lookup(on.path)?.binding.documentId : null)
+    if (id) blankDocuments.changed(id)
+  }
+
+  /** UNI-3062: an opening of a document calls off its discard, or waits for its answer */
+  whileOpening<T>(documentId: string, open: () => Promise<T>): Promise<T> {
+    return blankDocuments.whileOpening(documentId, open)
+  }
+
+  /** UNI-3062: the same for a copy opened by its path: what that opening waits for, if anything */
+  openingPath(path: string): Promise<void> | null {
+    const id = this.store.lookup(path)?.binding.documentId
+    return id ? blankDocuments.opening(id) : null
+  }
+
   /**
-   * UNI-3062 point 9: the tab of a file or of a UniNote was closed, or shows something else now.
-   * `clean` is what its editor answered before it went. Never fails, and only a document this run
-   * made blank is ever asked about.
+   * UNI-3062 point 9: the tab of a file or of a UniNote was closed, with proof that nothing was done
+   * to it. Never fails, and only a document this run made blank is ever asked about.
    */
   async leftBlank(left: {
     path?: string
     page?: { documentId: string; workspaceId: string }
-    clean: boolean
   }): Promise<void> {
     const { path } = left
     const doc = path ? this.store.lookup(path) : null
@@ -4773,28 +4795,43 @@ export class UniworkDocsService {
     } catch {
       return
     }
+    const { deploymentId, accountId } = session.identity
     await blankDocuments.closed(documentId, {
-      account: () => {
-        const identity = this.deps.identity()
-        return identity ? `${identity.deploymentId}/${identity.accountId}` : null
-      },
+      account: () => (this.sessionLive(session) ? `${deploymentId}/${accountId}` : null),
       online: () => this.queueOnline !== false,
-      openElsewhere: () => !!path && this.deps.isPathOpen(path),
-      clean: async () => left.clean,
-      // a note has no copy on disk: what it has not saved is part of `clean`
+      openElsewhere: () =>
+        path ? this.deps.isPathOpen(path) : this.deps.isPageOpen?.(documentId) === true,
+      // a note has no copy on disk: what it has not saved was part of the proof
       pending: async () => (path ? this.holdsUnsent(path) : false),
-      returnLease: async () => {
-        await this.deps.returnOfflineLease?.(documentId)
-      },
+      returnLease: async () => (await this.deps.returnOfflineLease?.(documentId)) !== false,
       discard: (editLockIds) => this.api().discardBlank(documentId, editLockIds),
-      removeLocal: async () => {
-        if (path) {
-          await this.store.removeWorkingCopy(dirname(path), basename(path))
-          this.deps.forgetFile?.(path)
+      removeLocal: async (awaited) => {
+        if (path && !(await this.holdsUnsent(path)) && !awaited()) {
+          this.dropDiscardedCopy(session, path)
         }
         this.pushTreeChangedFor(session, workspaceId)
       },
     })
+  }
+
+  /**
+   * The copy of a discarded document, while it is still the untouched one. One step with no wait in
+   * it, so nothing of this process opens or writes the file in between; in doubt it stays.
+   */
+  private dropDiscardedCopy(
+    session: ReturnType<UniworkDocsService['captureActionSession']>,
+    path: string,
+  ): void {
+    const doc = this.store.lookup(path)
+    if (!doc || !this.sessionLive(session) || this.deps.isPathOpen(path)) return
+    if (this.coordinator.isSaving(doc.path) || this.editorDirty.has(doc.path)) return
+    try {
+      if (sha256Hex(readFileSync(path)) !== doc.binding.baseChecksum) return
+      unlinkSync(path)
+    } catch {
+      return
+    }
+    this.deps.forgetFile?.(path)
   }
 
   /** a save or a sync of the copy at `path` is still to come; in doubt it is */
@@ -4805,8 +4842,16 @@ export class UniworkDocsService {
     if (state !== 'ready' && state !== 'saved') return true
     if (this.coordinator.isSaving(doc.path) || this.editorDirty.has(doc.path)) return true
     if (this.firstSaveOps.has(pathKey(doc.path))) return true
-    const record = await this.queueRecordFor(doc)
-    if (record && !isTerminalQueueState(record.state)) return true
+    // a queue that cannot be read is not an empty one
+    if (this.deps.syncStore) {
+      const open = await this.openSyncStore()
+      if (open.kind !== 'ok') return true
+      const held = await open.records(INTENT_STORE_REGISTRATION.name).read(doc.key)
+      if (held.kind !== 'missing') {
+        const record = await this.queueRecordFor(doc)
+        if (!record || !isTerminalQueueState(record.state)) return true
+      }
+    }
     return sha256Hex(new Uint8Array(await readFile(doc.path))) !== baseChecksum
   }
 
@@ -9967,7 +10012,14 @@ export class UniworkDocsService {
   }
 
   /** picker, recents reopen and launch: the one open flow */
-  async openFromServer(
+  openFromServer(
+    documentId: string,
+    launch?: LaunchDescriptor,
+  ): Promise<{ path: string; title: string }> {
+    return this.whileOpening(documentId, () => this.openCopy(documentId, launch))
+  }
+
+  private async openCopy(
     documentId: string,
     launch?: LaunchDescriptor,
   ): Promise<{ path: string; title: string }> {

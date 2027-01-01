@@ -10,9 +10,8 @@ describe('a document made blank and left as it was', () => {
     account: () => state.account,
     online: () => state.online,
     openElsewhere: () => state.elsewhere,
-    clean: async () => (calls.push('clean'), true),
     pending: async () => (calls.push('pending'), false),
-    returnLease: async () => void calls.push('lease'),
+    returnLease: async () => (calls.push('lease'), true),
     discard: vi.fn(async (ids: string[]) => (calls.push('discard ' + ids.join(',')), true)),
     removeLocal: async () => void calls.push('remove'),
     ...over,
@@ -28,7 +27,7 @@ describe('a document made blank and left as it was', () => {
   it('is asked about in order: clean, the offline lease back, the command, then the copy', async () => {
     blanks.lockGranted('d1', 'l1')
     await blanks.closed('d1', close())
-    expect(calls).toEqual(['clean', 'pending', 'lease', 'discard l1', 'remove'])
+    expect(calls).toEqual(['pending', 'lease', 'pending', 'discard l1', 'remove'])
   })
 
   it('sends every edit lock this run got for it, a lost one and the one that replaced it', async () => {
@@ -92,10 +91,24 @@ describe('a document made blank and left as it was', () => {
       expect(calls).toContain('discard ')
     })
 
-    it('when the editor does not answer clean', () => notAsked({ clean: async () => false }))
+    it('when the lease is not confirmed back', async () => {
+      await blanks.closed('d1', close({ returnLease: async () => false }))
+      expect(calls.filter((c) => c.startsWith('discard'))).toEqual([])
+    })
 
-    it('when the editor does not answer at all', () =>
-      notAsked({ clean: async () => Promise.reject(new Error('gone')) }))
+    it('when a save starts while the lease goes back', async () => {
+      let busy = false
+      await blanks.closed(
+        'd1',
+        close({ pending: async () => busy, returnLease: async () => ((busy = true), true) }),
+      )
+      expect(calls.filter((c) => c.startsWith('discard'))).toEqual([])
+    })
+
+    it('when somebody works on it while the lease goes back', async () => {
+      await blanks.closed('d1', close({ returnLease: async () => (blanks.changed('d1'), true) }))
+      expect(calls.filter((c) => c.startsWith('discard'))).toEqual([])
+    })
 
     it.each([
       ['another one', 'u2'],
@@ -105,17 +118,73 @@ describe('a document made blank and left as it was', () => {
       await notAsked()
     })
 
-    it('when the account changes while the editor is being asked', () =>
-      notAsked({ clean: async () => ((state.account = 'u2'), true) }))
+    it('when the account changes while the queue is being read', () =>
+      notAsked({ pending: async () => ((state.account = 'u2'), false) }))
 
     it('when it is opened again while the lease goes back', async () => {
-      await blanks.closed('d1', close({ returnLease: async () => void (state.elsewhere = true) }))
+      await blanks.closed('d1', close({ returnLease: async () => (state.elsewhere = true) }))
       expect(calls.filter((c) => c.startsWith('discard'))).toEqual([])
     })
 
     it('after the app forgot everything, as at sign-out', async () => {
       blanks.forget()
       await notAsked()
+    })
+  })
+
+  describe('is being left, and an opening comes', () => {
+    /** a promise the test settles when it likes */
+    const held = <T>() => {
+      let release!: (value: T) => void
+      const wait = new Promise<T>((resolve) => (release = resolve))
+      return { wait, release }
+    }
+    const tick = () => new Promise((resolve) => setImmediate(resolve))
+
+    it('before the command left: the command is called off, and it is asked again later', async () => {
+      const lease = held<boolean>()
+      const leaving = blanks.closed('d1', close({ returnLease: () => lease.wait }))
+      await tick()
+      const opened = vi.fn(async () => 'view')
+      await expect(blanks.whileOpening('d1', opened)).resolves.toBe('view')
+      lease.release(true)
+      await leaving
+      expect(calls.filter((c) => c.startsWith('discard'))).toEqual([])
+      await blanks.closed('d1', close())
+      expect(calls).toContain('discard ')
+    })
+
+    it('while the command is out: the opening waits for the answer and the cleaning', async () => {
+      const answer = held<boolean>()
+      const leaving = blanks.closed('d1', close({ discard: () => answer.wait }))
+      await tick()
+      const order: string[] = []
+      const opening = blanks.whileOpening('d1', async () => void order.push('open ' + calls.at(-1)))
+      await tick()
+      expect(order).toEqual([])
+      answer.release(true)
+      await Promise.all([leaving, opening])
+      expect(order).toEqual(['open remove'])
+    })
+
+    it('keeps a document that is still on its way to the screen', async () => {
+      const view = held<void>()
+      const opening = blanks.whileOpening('d1', () => view.wait)
+      await blanks.closed('d1', close())
+      expect(calls).toEqual([])
+      view.release()
+      await opening
+      await blanks.closed('d1', close())
+      expect(calls).toContain('discard ')
+    })
+
+    it('one document opening does not hold another back', async () => {
+      const answer = held<boolean>()
+      const leaving = blanks.closed('d1', close({ discard: () => answer.wait }))
+      await tick()
+      await expect(blanks.whileOpening('d2', async () => 'view')).resolves.toBe('view')
+      answer.release(false)
+      await leaving
     })
   })
 })

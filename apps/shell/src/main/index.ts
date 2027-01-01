@@ -1,12 +1,6 @@
 import './stdio-guard'
-import {
-  noteEdits,
-  noteIsDirty,
-  notePageOf,
-  noteRenamed,
-  openNativeNote,
-  type NoteHost,
-} from './uninote/view'
+import { notePageOf, noteRenamed, openNativeNote, type NoteHost } from './uninote/view'
+import { blankLeaving, workedOnShown } from './uniwork-docs/blank-leaving'
 import { createHomeRequests } from './home-requests'
 import { createInstallOnQuit } from './install-on-quit'
 import { execSync } from 'node:child_process'
@@ -301,6 +295,7 @@ import {
   installSlidesMenu,
   isSlidesAudienceWebContents,
   noteSlidesRewrite,
+  forgetSlidesRecentFile,
   readSlidesRecentFiles,
   replaceSlidesRecentFile,
   setSlidesCloseTabHook,
@@ -531,7 +526,9 @@ import {
   detachedSetFileFor,
   detachedWebContentsFor,
   detachedRetitleFile,
+  detachedDocKeys,
   detachedFilePathFor,
+  detachedShownBy,
   captureDetachedQuitPaths,
   setDetachedTitleDecorator,
   detachedSetTitleFor,
@@ -4507,19 +4504,10 @@ function createShellWindow(): void {
   })
   // UNI-3062 point 9: a document made blank from New and closed as it is goes away by itself.
   // Only a close by the user's own hand: never a quit, a sign-out or an update.
-  manager.setLeavingListener(async (tab) => {
-    const service = uniworkDocs?.service
-    const page = tab.kind === 'note' ? notePageOf(tab.docKey) : null
-    if (page) {
-      const wcId = tab.webContents.id
-      const clean = !tab.changed && noteEdits(wcId) === 0 && !noteIsDirty(wcId)
-      return () => void service?.leftBlank({ page, clean })
-    }
-    const path = tab.filePath
-    // only a document this run made blank makes its close wait for the editor
-    if (!path || !service?.isBlankHere(path)) return () => {}
-    const clean = !tab.changed && (await editorStateOfPath(path)).dirty === false
-    return () => void service.leftBlank({ path, clean })
+  manager.setLeavingListener(blankLeaving(() => uniworkDocs?.service))
+  manager.setWorkListener((wc) => {
+    const shown = manager.shownByView(wc.id) ?? detachedShownBy(wc.id)
+    workedOnShown(() => uniworkDocs?.service, shown)
   })
 
   // Docking: a detached window dragged over this window's tab strip hands its
@@ -4624,30 +4612,17 @@ function createShellWindow(): void {
     routeDocumentPath(path)
     return true // the shell handled the choice, including a managed-file refusal
   }
-  /** UNI-3062: the tab of `wcId` is about to show `next`: what it showed is left behind */
-  const leftBehind = (wcId: number, next: string) => {
-    const before = manager.filePathOfView(wcId)
-    return () => {
-      if (!before || canonicalPath(before) === canonicalPath(next)) return
-      // the editor let go of it: every change it ever reported already keeps it
-      void uniworkDocs?.service.leftBlank({ path: before, clean: true })
-    }
-  }
   setDocsLegacyOpenHook(openLegacyFromPicker)
   setSheetsLegacyOpenHook(openLegacyFromPicker)
   setSlidesLegacyOpenHook(openLegacyFromPicker)
   setSheetsWorkbookOpenedHook((wc, path) => {
-    const left = leftBehind(wc.id, path)
     manager.setTabFileFor(wc.id, path)
-    left()
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
     applyPendingProject(wc.id, path)
   })
   setSlidesOpenedHook((wc, path) => {
-    const left = leftBehind(wc.id, path)
     manager.setTabFileFor(wc.id, path)
-    left()
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
     applyPendingProject(wc.id, applyPendingDir(wc.id, path))
@@ -4665,9 +4640,7 @@ function createShellWindow(): void {
   // contract as the sheets/slides opened hooks (a plain save to the original
   // path never renames the tab, so the open must — r115)
   setDocsFileOpenedHook((wcId, path) => {
-    const left = leftBehind(wcId, path)
     manager.setTabFileFor(wcId, path)
-    left()
     detachedSetFileFor(wcId, path)
     recordRecentFile(path)
     applyPendingProject(wcId, applyPendingDir(wcId, path))
@@ -5118,9 +5091,13 @@ function uniworkDocsWiring() {
       tabManager?.closeTabsShowingNow(path)
       closeDetachedByPathNow(path)
     },
+    isPageOpen: (documentId: string) =>
+      tabManager?.hasPage(documentId) === true ||
+      detachedDocKeys().some((key) => notePageOf(key)?.documentId === documentId),
     forgetFile: (path: string) => {
       removeRecentFiles([path])
       removeStarredFiles([path])
+      forgetSlidesRecentFile(path)
     },
     aiHistoryPaths: () => projectFilePaths(),
     forgetAiHistory: (paths: string[]) => projectForgetFiles(paths),
@@ -5165,6 +5142,12 @@ function registerDroppedFilesIpc(): void {
 
 /** the single router: extension decides which module owns the file; false = nothing opened */
 function openDocumentPath(filePath: string, background = false, deferReveal = false): boolean {
+  // UNI-3062: a blank document on its way to the trash is opened once the server has answered
+  const answer = uniworkDocs?.service.openingPath(filePath)
+  if (answer) {
+    void answer.then(() => openDocumentPath(filePath, background, deferReveal))
+    return true
+  }
   return routeDocumentPath(filePath, background, deferReveal)
 }
 
@@ -5729,7 +5712,12 @@ function registerHomeIpc(): void {
   uniworkDocs = createUniworkDocs(guardedIpc, uniworkDocsWiring())
   guardedIpc.handle(UNIWORK_DOC_CHANNELS.openNote, async (_event, ref) => {
     try {
-      return await openNativeNote(ref, currentLang, noteHost())
+      const open = () => openNativeNote(ref, currentLang, noteHost())
+      const documentId = String((ref as { documentId?: unknown } | null)?.documentId ?? '')
+      // UNI-3062: a page being discarded is called off, or waited for, before it opens
+      return await (uniworkDocs && documentId
+        ? uniworkDocs.service.whileOpening(documentId, open)
+        : open())
     } catch {
       return false
     }

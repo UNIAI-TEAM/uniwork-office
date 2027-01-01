@@ -218,6 +218,17 @@ export function closeDetachedViewNow(wcId: number): boolean {
   return closeDetachedWithoutPrompt(ID_PREFIX + wcId)
 }
 
+/** UNI-3062: what a detached window's view shows, a UniWork page included */
+export function detachedShownBy(wcId: number): { filePath?: string; docKey?: string } | undefined {
+  const rec = detached.get(wcId)
+  return rec && { filePath: rec.filePath, docKey: rec.docKey }
+}
+
+/** every page key a window of its own shows */
+export function detachedDocKeys(): string[] {
+  return [...detached.values()].flatMap((rec) => (rec.docKey ? [rec.docKey] : []))
+}
+
 /** the document a detached editor window shows, by its view's webContents id */
 export function detachedFilePathFor(wcId: number): string | undefined {
   return detached.get(wcId)?.filePath

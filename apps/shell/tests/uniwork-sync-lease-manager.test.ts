@@ -914,3 +914,26 @@ describe('uniwork-sync lease manager (G5-08c)', () => {
     expect(state.reason).toBe('session_expired')
   })
 })
+
+// UNI-3062: a discard is sent only when the server is known to hold no lease of this machine
+describe('giving a lease back and saying whether it happened', () => {
+  it('is true with no lease, and once the server took it back', async () => {
+    const h = makeHarness()
+    expect(await h.manager.releaseConfirmed('doc_1')).toBe(true)
+    await h.manager.grant('doc_1')
+    expect(await h.manager.releaseConfirmed('doc_1')).toBe(true)
+    expect(h.releaseCalls).toEqual(['doc_1'])
+    expect((await h.store.get('doc_1')).kind).toBe('missing')
+  })
+
+  it.each([
+    ['the server answers 503', async () => Promise.reject(leaseError('network', 'x', 503)), true],
+    ['the machine is offline', undefined, false],
+  ])('is false and keeps the lease when %s', async (_why, releaseImpl, online) => {
+    const h = makeHarness(releaseImpl ? { releaseImpl } : {})
+    await h.manager.grant('doc_1')
+    h.setOnline(online)
+    expect(await h.manager.releaseConfirmed('doc_1')).toBe(false)
+    expect((await h.store.get('doc_1')).kind).toBe('ok')
+  })
+})

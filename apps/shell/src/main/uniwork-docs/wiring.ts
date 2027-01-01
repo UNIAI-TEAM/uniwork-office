@@ -160,6 +160,8 @@ export interface UniworkDocsWiring {
    */
   refuseLockedPath(path: string): boolean
   isPathOpen(path: string): boolean
+  /** UNI-3062: a tab or window shows the UniWork page of this id */
+  isPageOpen?(documentId: string): boolean
   /** UNI-2212: the app's legacy converter for a downloaded cloud .doc/.xls/.ppt (absent = not openable) */
   convertLegacy?(input: CloudLegacyConvertInput): Promise<CloudConvertOutcome>
   /** EL-1(b) fix6 (VEL-2): broadcast `{ path }` to every renderer webContents */
@@ -948,9 +950,9 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
       return wiring.openPath(path)
     },
     isPathOpen: (path) => wiring.isPathOpen(path),
-    returnOfflineLease: async (documentId) => {
-      await seamRef.runtime?.leases.release(documentId)
-    },
+    isPageOpen: (documentId) => wiring.isPageOpen?.(documentId) === true,
+    returnOfflineLease: async (documentId) =>
+      (await seamRef.runtime?.leases.releaseConfirmed(documentId)) ?? true,
     ...(wiring.convertLegacy ? { convertLegacy: (input) => wiring.convertLegacy!(input) } : {}),
     requestModuleSave: (path, onNotWritten, mode) =>
       wiring.requestModuleSave(path, onNotWritten, mode),

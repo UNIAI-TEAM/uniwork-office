@@ -62,10 +62,10 @@ import {
 } from '../../../slides/src/main/slides-main'
 import type { DocumentTabKind, OpenDocumentTab, TabKind, TabSummary } from '../shared/tabs-api'
 import { isSettledRect, tabStripHeight } from '../shared/tab-drag-geometry'
-import { noteIsDirty, requestNoteClose } from './uninote/view'
+import { noteIsDirty, notePageOf, requestNoteClose } from './uninote/view'
 import { clampDiscussionPanelWidth } from '@genoffice/electron-utils/comments-ipc'
 import { aiEpochOf, clearAiRun, isAiRunning, type EditorState } from './ai-run-registry'
-import { matchShellKey, shortcutPlatform } from './shell-shortcuts'
+import { matchShellKey, shortcutPlatform, isWorkKey } from './shell-shortcuts'
 import {
   DEFAULT_IDLE_MS,
   defaultMaxLiveTabs,
@@ -109,8 +109,6 @@ interface TabRecord {
    * attributes them there (a present tab carries no file of its own).
    */
   ownerWcId?: number
-  /** a close of this tab found unsaved changes at least once */
-  hadChanges?: boolean
   /** file open waiting for the new WebContentsView to be ready before it replaces the old one */
   loading?: boolean
 }
@@ -125,8 +123,17 @@ export interface LeavingTab {
   filePath?: string
   docKey?: string
   webContents: WebContents
-  /** a close of this tab found unsaved changes, saved or dropped since */
-  changed: boolean
+}
+
+/** UNI-3062: the close of a tab whose document may be left behind */
+export interface LeavingWatch {
+  /** whether its view answered, in time, that it is alive and loaded */
+  alive(): Promise<boolean>
+  /**
+   * The close questions are over and the tab goes now, with nothing in between. `proven`: the view
+   * answered and still shows what it showed. The answer runs once the tab is gone.
+   */
+  closing(proven: boolean): () => void
 }
 
 /**
@@ -156,7 +163,8 @@ export class TabManager {
   /** tabs mid unsaved-changes prompt, so a second close click doesn't stack dialogs */
   private readonly closingIds = new Set<string>()
   private closedListener: ((tab: { kind: TabKind; filePath: string }) => void) | null = null
-  private leavingListener: ((tab: LeavingTab) => Promise<() => void>) | null = null
+  private leavingListener: ((tab: LeavingTab) => LeavingWatch | null) | null = null
+  private workListener: ((wc: WebContents) => void) | null = null
   /** views whose HTML-fullscreen listeners are installed: a view that leaves
    *  for a detached window and docks back must not get a second pair */
   private readonly fullScreenTracked = new WeakSet<WebContentsView>()
@@ -410,6 +418,8 @@ export class TabManager {
     if (this.closeChordTracked.has(wc)) return
     this.closeChordTracked.add(wc)
     wc.on('before-input-event', (event, input) => {
+      // UNI-3062: also in a window of its own, where the view takes this listener with it
+      if (isWorkKey(input, shortcutPlatform())) this.workListener?.(wc)
       if (!this.ownsWebContents(wc)) return
       const active = this.tabs.find((t) => t.id === this.activeId)
       if (!active) return
@@ -1201,38 +1211,50 @@ export class TabManager {
     if (id === HOME_ID) return
     const tab = this.tabs.find((t) => t.id === id)
     if (!tab || this.closingIds.has(id)) return
-    if (!(await this.confirmTabClose(tab))) return
-    const gone = options.byShell ? undefined : await this.askLeaving(tab)
+    const watch = options.byShell ? null : this.watchLeaving(tab)
+    if (!watch) {
+      if (await this.confirmTabClose(tab)) this.removeTab(id)
+      return
+    }
+    // UNI-3062: one question before the save question, and none after it
+    const { view, filePath } = tab
+    this.closingIds.add(id)
+    const alive = await watch.alive().catch(() => false)
+    this.closingIds.delete(id)
+    if (!this.tabs.includes(tab) || !(await this.confirmTabClose(tab))) return
+    const left = watch.closing(alive && tab.view === view && tab.filePath === filePath)
     this.removeTab(id)
-    gone?.()
+    left()
   }
 
-  /** asked while the view is still there; a failure says nothing and keeps nothing from closing */
-  private async askLeaving(tab: TabRecord): Promise<(() => void) | undefined> {
-    if (!this.leavingListener || !tab.view || tab.present) return undefined
-    this.closingIds.add(tab.id)
+  private watchLeaving(tab: TabRecord): LeavingWatch | null {
+    if (!this.leavingListener || !tab.view || tab.present) return null
     try {
-      return await this.leavingListener({
-        kind: tab.kind,
-        filePath: tab.filePath,
-        docKey: tab.docKey,
-        webContents: tab.view.webContents,
-        changed: tab.hadChanges === true,
-      })
+      const { kind, filePath, docKey } = tab
+      return this.leavingListener({ kind, filePath, docKey, webContents: tab.view.webContents })
     } catch {
-      return undefined
-    } finally {
-      this.closingIds.delete(tab.id)
+      return null
     }
   }
 
-  setLeavingListener(listener: ((tab: LeavingTab) => Promise<() => void>) | null): void {
+  setLeavingListener(listener: ((tab: LeavingTab) => LeavingWatch | null) | null): void {
     this.leavingListener = listener
   }
 
-  /** the file a view's tab shows now */
-  filePathOfView(webContentsId: number): string | undefined {
-    return this.tabs.find((t) => t.view?.webContents.id === webContentsId)?.filePath
+  /** told of a key that may have put something into a view, and of unsaved changes a close found */
+  setWorkListener(listener: ((wc: WebContents) => void) | null): void {
+    this.workListener = listener
+  }
+
+  /** what a view's tab shows now */
+  shownByView(webContentsId: number): { filePath?: string; docKey?: string } | undefined {
+    const tab = this.tabs.find((t) => t.view?.webContents.id === webContentsId)
+    return tab && { filePath: tab.filePath, docKey: tab.docKey }
+  }
+
+  /** whether a tab shows the UniWork page of this id */
+  hasPage(documentId: string): boolean {
+    return this.tabs.some((t) => notePageOf(t.docKey)?.documentId === documentId)
   }
 
   /**
@@ -1262,16 +1284,24 @@ export class TabManager {
                     ? [() => noteIsDirty(webContents.id), requestNoteClose]
                     : [() => false, null]
     this.closingIds.add(id)
+    // UNI-3062: any answer that says unsaved, now or later in this close, is work on the document
+    const noted = (answer: boolean) => {
+      if (answer) this.workListener?.(webContents)
+      return answer
+    }
+    const readDirty = () => {
+      const answer = isDirty()
+      return typeof answer === 'boolean' ? noted(answer) : answer.then(noted)
+    }
     try {
       const path = tab.filePath
-      const answer = isDirty()
+      const answer = readDirty()
       const dirty = typeof answer === 'boolean' ? answer : await answer
       if (tab.filePath !== path) return false
-      if (dirty) tab.hadChanges = true
       return await confirmDocumentClose(
         {
           path: () => (tab.present ? undefined : tab.filePath),
-          dirty: async () => isDirty(),
+          dirty: async () => readDirty(),
           ...(kind === 'sheets' && {
             version: () => sheetsEditVersion(webContents.id),
             kept: () => keepSheetsWork([webContents.id]),

@@ -159,6 +159,8 @@ function fakeServer(
     nameRefused?: boolean
     /** UNI-3062: what discard-blank answers (default true) */
     discarded?: boolean
+    /** UNI-3062: the discard-blank answer is held until this settles */
+    discardGate?: () => Promise<void>
     /** a conflict on archive/restore */
     lifecycleConflict?: boolean
     /** the archive route answers this status (UNI-2047 A-FIX4: a throttle is marked retryable) */
@@ -571,8 +573,10 @@ function fakeServer(
         next_cursor: null,
       })
     }
-    if (/\/discard-blank$/.test(u.pathname))
+    if (/\/discard-blank$/.test(u.pathname)) {
+      await options.discardGate?.()
       return json(200, { discarded: options.discarded !== false })
+    }
     // archive / restore
     const archive = /^\/api\/v1\/documents\/([A-Za-z0-9_-]+)\/archive$/.exec(u.pathname)
     if (archive) {
@@ -1006,6 +1010,8 @@ function setup(
   server: FakeServer,
   options: {
     pathOpen?: boolean
+    /** UNI-3062: what giving the offline lease back answers (default true) */
+    returnOfflineLease?: () => Promise<boolean>
     /** SAVE-01: a module Save writes these bytes to the path, then fires onUserSave */
     moduleSaveWrites?: string
     /** SAVE-01 r2: the module answers the Save request with this (default true) */
@@ -1123,6 +1129,7 @@ function setup(
     openPath: () => true,
     isPathOpen: () => options.pathOpen === true,
     forgetFile: (path) => forgotten.push(path),
+    returnOfflineLease: options.returnOfflineLease,
     firstSaveFlushTimeoutMs: options.firstSaveFlushTimeoutMs,
     syncStore,
     requestFirstSaveName: options.requestFirstSaveName,
@@ -1217,9 +1224,8 @@ async function discardAsked(documentId: string): Promise<boolean> {
     account: () => 'default/acc_1',
     online: () => true,
     openElsewhere: () => false,
-    clean: async () => true,
     pending: async () => false,
-    returnLease: async () => {},
+    returnLease: async () => true,
     discard: async () => ((asked = true), false),
     removeLocal: async () => {},
   })
@@ -1255,9 +1261,23 @@ describe('a blank document left as it is (UNI-3062)', () => {
   const discards = (server: FakeServer) =>
     server.calls.filter((c) => c.path.endsWith('/discard-blank'))
 
-  async function blankOpened(server = fakeServer()) {
+  /** something that stays unanswered until the test answers it */
+  function held<T>(value: T) {
+    let reached!: () => void
+    let answer!: () => void
+    const asked = new Promise<void>((resolve) => (reached = resolve))
+    const gate = new Promise<void>((resolve) => (answer = resolve))
+    const wait = async () => {
+      reached()
+      await gate
+      return value
+    }
+    return { wait, asked, answer: () => answer() }
+  }
+
+  async function blankOpened(server = fakeServer(), options: Parameters<typeof setup>[1] = {}) {
     blankDocuments.forget()
-    const ctx = setup(server)
+    const ctx = setup(server, options)
     const created = await ctx.service.createDocument({
       workspaceId: WS,
       folderId: null,
@@ -1270,7 +1290,7 @@ describe('a blank document left as it is (UNI-3062)', () => {
     return { ctx, server, id: created.value.id, path: opened.value.path }
   }
 
-  it('is the only kind whose close waits for its editor', async () => {
+  it('is the only kind whose close asks its view', async () => {
     const { ctx, path } = await blankOpened()
     expect(ctx.service.isBlankHere(path)).toBe(true)
     expect(ctx.service.isBlankHere(join(path, '..', 'another.docx'))).toBe(false)
@@ -1280,7 +1300,7 @@ describe('a blank document left as it is (UNI-3062)', () => {
 
   it('is asked to be discarded, and then its local copy goes', async () => {
     const { ctx, server, id, path } = await blankOpened()
-    await ctx.service.leftBlank({ path, clean: true })
+    await ctx.service.leftBlank({ path })
     expect(discards(server).map((c) => c.path)).toEqual([`/api/v1/documents/${id}/discard-blank`])
     expect(existsSync(path)).toBe(false)
     // and no dead row stays in the recent list
@@ -1289,30 +1309,29 @@ describe('a blank document left as it is (UNI-3062)', () => {
 
   it('keeps the local copy when the server keeps the document', async () => {
     const { ctx, server, path } = await blankOpened(fakeServer({ discarded: false }))
-    await ctx.service.leftBlank({ path, clean: true })
+    await ctx.service.leftBlank({ path })
     expect(discards(server)).toHaveLength(1)
     expect(existsSync(path)).toBe(true)
     expect(ctx.forgotten).toEqual([])
   })
 
-  it('is not asked about when the editor did not answer clean', async () => {
+  it.each([
+    ['the editor reported a change, even one undone', 'dirty'],
+    ['something was done to it without a save', 'worked'],
+  ])('is not asked about after %s', async (_why, how) => {
     const { ctx, server, path } = await blankOpened()
-    await ctx.service.leftBlank({ path, clean: false })
-    expect(discards(server)).toEqual([])
-  })
-
-  it('is not asked about after the editor reported a change, even one undone', async () => {
-    const { ctx, server, path } = await blankOpened()
-    ctx.service.noteEditorDirty(path, true)
-    ctx.service.noteEditorDirty(path, false)
-    await ctx.service.leftBlank({ path, clean: true })
+    if (how === 'dirty') {
+      ctx.service.noteEditorDirty(path, true)
+      ctx.service.noteEditorDirty(path, false)
+    } else ctx.service.worked({ path })
+    await ctx.service.leftBlank({ path })
     expect(discards(server)).toEqual([])
   })
 
   it('is not asked about while its copy differs from what the server has', async () => {
     const { ctx, server, path } = await blankOpened()
     writeFileSync(path, 'words saved to disk and not sent')
-    await ctx.service.leftBlank({ path, clean: true })
+    await ctx.service.leftBlank({ path })
     expect(discards(server)).toEqual([])
     expect(existsSync(path)).toBe(true)
   })
@@ -1320,20 +1339,117 @@ describe('a blank document left as it is (UNI-3062)', () => {
   it('is not asked about offline', async () => {
     const { ctx, server, path } = await blankOpened()
     await ctx.service.setQueueOnline(false)
-    await ctx.service.leftBlank({ path, clean: true })
+    await ctx.service.leftBlank({ path })
     expect(discards(server)).toEqual([])
   })
 
-  it('asks about a UniNote by its id', async () => {
+  it('is not asked about when the queue cannot be read', async () => {
+    const { ctx, server, path } = await blankOpened(fakeServer(), { syncStore: true })
+    vi.spyOn(ctx.service, 'openSyncStore').mockResolvedValue({ kind: 'locked' } as never)
+    await ctx.service.leftBlank({ path })
+    expect(discards(server)).toEqual([])
+    expect(existsSync(path)).toBe(true)
+  })
+
+  it('is asked about with a queue that can be read and holds nothing', async () => {
+    const { ctx, server, path } = await blankOpened(fakeServer(), { syncStore: true })
+    await ctx.service.leftBlank({ path })
+    expect(discards(server)).toHaveLength(1)
+  })
+
+  it('is not asked about when the offline lease may still be out', async () => {
+    const { ctx, server, path } = await blankOpened(fakeServer(), {
+      returnOfflineLease: async () => false,
+    })
+    await ctx.service.leftBlank({ path })
+    expect(discards(server)).toEqual([])
+    expect(existsSync(path)).toBe(true)
+  })
+
+  it.each(['organization', 'account'])(
+    'is not asked about when the %s changes while the lease goes back',
+    async (what) => {
+      const lease = held(true)
+      const { ctx, server, path } = await blankOpened(fakeServer(), {
+        returnOfflineLease: lease.wait,
+      })
+      const leaving = ctx.service.leftBlank({ path })
+      await lease.asked
+      if (what === 'organization') ctx.service.noteSelectedOrg('org_b')
+      else
+        ctx.setIdentity({ accountId: 'acc_2', deviceSessionId: 'dev_2', deploymentId: 'default' })
+      lease.answer()
+      await leaving
+      expect(discards(server)).toEqual([])
+      expect(existsSync(path)).toBe(true)
+    },
+  )
+
+  it('is not asked about when it is opened while the lease goes back', async () => {
+    const lease = held(true)
+    const { ctx, server, id, path } = await blankOpened(fakeServer(), {
+      returnOfflineLease: lease.wait,
+    })
+    const leaving = ctx.service.leftBlank({ path })
+    await lease.asked
+    const again = ctx.service.openDocument(id)
+    lease.answer()
+    await leaving
+    expect((await again).ok).toBe(true)
+    expect(discards(server)).toEqual([])
+    expect(existsSync(path)).toBe(true)
+  })
+
+  it.each(['by its id', 'by the path of its copy'])(
+    'an opening %s waits for the answer that is out, and keeps the copy',
+    async (how) => {
+      const answer = held(undefined)
+      const { ctx, server, id, path } = await blankOpened(fakeServer({ discardGate: answer.wait }))
+      const leaving = ctx.service.leftBlank({ path })
+      await answer.asked
+      let open = false
+      const waiting =
+        how === 'by its id' ? ctx.service.openDocument(id) : ctx.service.openingPath(path)!
+      const opened = waiting.then(() => (open = true))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(open).toBe(false)
+      answer.answer()
+      await Promise.all([leaving, opened])
+      expect(discards(server)).toHaveLength(1)
+      expect(existsSync(path)).toBe(true)
+      expect(ctx.forgotten).toEqual([])
+    },
+  )
+
+  it('keeps bytes written while the answer was out', async () => {
+    const answer = held(undefined)
+    const { ctx, path } = await blankOpened(fakeServer({ discardGate: answer.wait }))
+    const leaving = ctx.service.leftBlank({ path })
+    await answer.asked
+    writeFileSync(path, 'words that arrived late')
+    answer.answer()
+    await leaving
+    expect(readFileSync(path, 'utf8')).toBe('words that arrived late')
+    expect(ctx.forgotten).toEqual([])
+  })
+
+  it('asks about a UniNote by its id, and an opening of it waits', async () => {
     blankDocuments.forget()
-    const server = fakeServer()
+    const answer = held(undefined)
+    const server = fakeServer({ discardGate: answer.wait })
     const ctx = setup(server)
     const page = await ctx.service.createPage({ workspaceId: WS, folderId: null, name: 'Ghi chú' })
     if (!page.ok) throw new Error('not created')
-    await ctx.service.leftBlank({
+    const leaving = ctx.service.leftBlank({
       page: { documentId: page.value.id, workspaceId: WS },
-      clean: true,
     })
+    await answer.asked
+    let open = false
+    const opened = ctx.service.whileOpening(page.value.id, async () => (open = true))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(open).toBe(false)
+    answer.answer()
+    await Promise.all([leaving, opened])
     expect(discards(server)).toHaveLength(1)
   })
 })
