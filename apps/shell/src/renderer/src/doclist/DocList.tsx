@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { UniworkSourceFile } from '../../../shared/home-api'
+import type { UniworkOtherFacts, UniworkSourceFile } from '../../../shared/home-api'
 import { useI18n } from '../locale'
 import type { FolderMenuItem } from '../uniwork-folders/FolderMenu'
 import type { DocumentsHomeDoc, DocumentsHomeTableRow } from '../uniwork-home/documents-home-model'
@@ -77,6 +77,8 @@ export interface DocListProps {
   rowPropsFor?: (doc: DocumentsHomeDoc) => DocRowExtra | undefined
   /** the name's text when it is more than the title (a highlighted search hit) */
   titleFor?: (doc: DocumentsHomeDoc) => ReactNode
+  /** UNI-3045: how each row of "Từ workspace khác" came */
+  factsFor?: (doc: DocumentsHomeDoc) => UniworkOtherFacts | undefined
 }
 
 /** the screens whose rows fall in groups under their own column: day / week, or days left in the Trash */
@@ -144,6 +146,7 @@ export function DocList({
   selectableFor,
   rowPropsFor,
   titleFor,
+  factsFor,
 }: DocListProps) {
   const { t } = useI18n()
 
@@ -327,6 +330,7 @@ export function DocList({
         onSelectedChange={(on, range) => toggleOne(doc.id, on, range)}
         opening={openingId === doc.id}
         subline={sublineFor?.(doc) ?? null}
+        facts={factsFor?.(doc)}
         rename={rename && rename.docId === doc.id ? rename : null}
         actions={actionsFor?.(doc)}
         onUnstar={onUnstar}
@@ -353,9 +357,12 @@ export function DocList({
             rangeFrom.current = null
           })}
         >
-          <div className="dh-doc-head" role="row" style={{ gridTemplateColumns: track }}>
-            {columns.map(headerFor)}
-          </div>
+          {/* as the web: too narrow for the column Từ, this list has no header row */}
+          {(screen !== 'other-workspaces' || columns.includes('from')) && (
+            <div className="dh-doc-head" role="row" style={{ gridTemplateColumns: track }}>
+              {columns.map(headerFor)}
+            </div>
+          )}
           {runs
             ? runs.flatMap((run, index) => {
                 const open = run.id === null || !collapsed.has(run.id)

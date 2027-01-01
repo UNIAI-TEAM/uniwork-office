@@ -35,6 +35,12 @@ export interface AskStreamState {
   reloadTick: number
   /** no answer to the person's Stop: the run may be going on, or the question never left */
   stopUnconfirmed?: boolean
+  /** the skills the question went with */
+  skillNames?: string[] | undefined
+  /** the names of the files it went with */
+  fileNames?: string[] | undefined
+  /** what the selection chip said of it */
+  quote?: string | undefined
 }
 
 /** what a turn is asked with: the request minus what the hook knows (workspace) or defaults (locale) */

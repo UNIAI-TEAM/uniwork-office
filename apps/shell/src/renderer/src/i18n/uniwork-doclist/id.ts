@@ -171,4 +171,22 @@ export const id = {
   dlBulkPurgeDescription:
     'Tindakan ini tidak dapat dibatalkan. Item yang tidak dapat Anda kelola akan dilewati.',
   dlBulkDonePurge: '{ok}/{total} dokumen dihapus secara permanen',
+  dlOtherTitle: 'Dari ruang kerja lain',
+  dlOtherViewAll: 'Lihat semua',
+  dlOtherSearch: 'Cari menurut nama',
+  dlOtherSourceLabel: 'Sumber',
+  dlOtherSourceShare: 'Dibagikan',
+  dlOtherLevelView: 'Hanya lihat',
+  dlColFrom: 'Dari',
+  dlColSender: 'Dikirim oleh',
+  dlColLevel: 'Akses saya',
+  dlColSent: 'Tanggal kirim',
+  dlOtherEmpty: 'Belum ada apa pun dari ruang kerja lain',
+  dlOtherEmptySource: 'Belum ada apa pun dari sumber ini',
+  dlOtherNoMatch: 'Tidak ada dokumen yang cocok dengan filter',
+  dlOtherNoMatchTypes: 'Tidak ada file jenis ini. Hapus filter untuk melihat semuanya.',
+  dlOtherNoMatchWords: 'Tidak ada nama yang cocok. Coba kata lain atau hapus filter.',
+  dlOtherClearFilters: 'Hapus filter',
+  dlOtherEmptyHint:
+    'Dokumen dan file yang dikirim atau dibagikan orang lain kepada Anda dari ruang kerja lain muncul di sini.',
 } satisfies Record<keyof typeof zh, string>

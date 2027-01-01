@@ -5108,6 +5108,11 @@ function uniworkDocsWiring() {
     openPath: (path: string) => openDocumentPath(path),
     // G5-04g: a newer-store working copy is locked, never routed to a module
     refuseLockedPath: (path: string) => refuseLockedOpenPath(uniworkDocs?.service, path),
+    // an editor covers Home, where the panel of a refused open is
+    showHome: () => {
+      revealShellWindow()
+      tabManager?.openHomeTab()
+    },
     isPathOpen: (path: string) => webContentsForPath(path) !== undefined,
     convertLegacy: (input: CloudLegacyConvertInput) => cloudLegacyConverter.convert(input),
     // the module's own Save (same path as the menu), which ends in the user-save hook
@@ -5410,7 +5415,10 @@ function routeDocumentPath(
   // declares a store this build does not read is refused in one place: main
   // records the lock, pushes it to the shell renderer and opens nothing. The
   // decision itself lives in refuseLockedOpenPath, which is exercised at runtime.
-  if (refuseLockedOpenPath(uniworkDocs?.service, filePath)) return false
+  if (refuseLockedOpenPath(uniworkDocs?.service, filePath)) {
+    if (!background) uniworkDocs?.service.openRefused()
+    return false
+  }
   if (!existsSync(filePath)) return false
   // a detached editor window already shows this file — focus it, never a second copy
   if (focusDetachedByPath(filePath)) return true

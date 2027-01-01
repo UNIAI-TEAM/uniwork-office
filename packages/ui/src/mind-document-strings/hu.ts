@@ -50,4 +50,10 @@ export const hu = {
   waitingYou: 'A Mind a jóváhagyására vár.',
   otherTurn: 'A Mind még egy másik kérésre válaszol ebben a fájlban.',
   stopOther: 'Leállítás',
+  attach: 'Fájl csatolása',
+  skillsTooLong: 'A csatolt képességek túl hosszúak. Vegyen ki egyet, és küldje újra.',
+  skillMissing: 'A(z) {names} képesség már nincs telepítve.',
+  skillUnreadable: 'A csatolt képességek nem olvashatók. Próbálja újra.',
+  questionRefused: 'A Mind nem fogadta el a kérdést. Módosítsa vagy rövidítse, és küldje újra.',
+  rollBack: 'Visszavonás innen',
 } satisfies Record<keyof typeof zh, string>

@@ -50,4 +50,10 @@ export const ko = {
   waitingYou: 'Mind가 승인을 기다리고 있습니다.',
   otherTurn: 'Mind가 이 파일의 다른 요청에 답하는 중입니다.',
   stopOther: '중지하기',
+  attach: '파일 첨부',
+  skillsTooLong: '첨부한 스킬이 너무 깁니다. 하나를 빼고 다시 보내세요.',
+  skillMissing: '스킬 {names}은(는) 더 이상 설치되어 있지 않습니다.',
+  skillUnreadable: '첨부한 스킬을 읽지 못했습니다. 다시 시도하세요.',
+  questionRefused: 'Mind가 이 질문을 받지 않았습니다. 고치거나 줄여서 다시 보내세요.',
+  rollBack: '여기부터 실행 취소',
 } satisfies Record<keyof typeof zh, string>

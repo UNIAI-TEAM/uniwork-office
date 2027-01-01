@@ -1,4 +1,5 @@
 import type { DragEvent, MouseEvent, ReactNode } from 'react'
+import type { UniworkOtherFacts } from '../../../shared/home-api'
 import { FileBadge } from '../FileBadge'
 import { useId } from 'react'
 import { useI18n } from '../locale'
@@ -37,6 +38,7 @@ import {
   type DocListScreen,
 } from './columns'
 import { formatBytes, formatListDate } from './format'
+import { OtherCellContent, OtherLine } from './from-other'
 import { ScreenLine, SpecialCell } from './special-cells'
 import { editorAvatarUrlOf, editorNameOf } from './table-model'
 
@@ -90,6 +92,8 @@ export interface DocRowProps {
   onSelectedChange: (selected: boolean, range: boolean) => void
   opening: boolean
   subline: DocSubline | null
+  /** UNI-3045: how a row of "Từ workspace khác" came: its own columns */
+  facts?: UniworkOtherFacts
   /** this row is being renamed in place */
   rename: DocRowRename | null
   /** the row's own buttons before its "…" (the shelf's Bỏ lưu trữ) */
@@ -190,6 +194,7 @@ export function DocRow({
   onSelectedChange,
   opening,
   subline,
+  facts,
   rename,
   actions,
   onUnstar,
@@ -222,7 +227,11 @@ export function DocRow({
   const deletedLine = screen === 'trash' && !columns.includes('deleted') && !!doc.archivedAt
   // until "Ai thấy" joins the table the name says it (a trashed row says who deleted it instead)
   const accessLine =
-    !columns.includes('access') && screen !== 'trash' && screen !== 'device' && !folder
+    !columns.includes('access') &&
+    screen !== 'trash' &&
+    screen !== 'device' &&
+    screen !== 'other-workspaces' &&
+    !folder
   const cellFor = (col: ColumnId) => {
     switch (col) {
       case 'select':
@@ -311,6 +320,11 @@ export function DocRow({
                   <ScreenLine column={special} doc={doc} now={now} />
                 )}
                 {accessLine && <AccessLine doc={doc} always={screen === 'shared-by-me'} />}
+                {facts && !columns.includes('from') && (
+                  <span className="dh-doc-subpath dh-other-line">
+                    <OtherLine facts={facts} apart />
+                  </span>
+                )}
                 {subline?.detail}
                 {hint && (
                   <span id={hintId} className="uw-sr-only">
@@ -319,6 +333,15 @@ export function DocRow({
                 )}
               </div>
             )}
+          </Cell>
+        )
+      case 'from':
+      case 'sender':
+      case 'level':
+      case 'sent':
+        return (
+          <Cell key={col} col={col}>
+            {facts && <OtherCellContent col={col} facts={facts} />}
           </Cell>
         )
       case 'access':

@@ -37,6 +37,29 @@ export interface MindOlderPage {
   older?: string
 }
 
+/** what an editor's box held beside the words of one question: a selection, attached files */
+export interface MindBoxContents {
+  /**
+   * What the selection chip says of it ("B2:D9"), shown on the sent question while the panel
+   * stays open; it is sent nowhere and kept nowhere
+   */
+  label?: string | undefined
+  /** the names of the attached files, which the question goes on showing */
+  files?: readonly string[] | undefined
+  /** they go with the question asked now: the editor's context and tools see them */
+  apply(): void
+  /** the question was not asked: back into the box */
+  restore(): void
+}
+
+/** what an editor's box holds beside the words; its chips are the host's to draw */
+export interface MindBoxPort {
+  /** take what is there as a question is sent or queued; null when there is nothing */
+  take(): MindBoxContents | null
+  /** nothing the person put into the box waits for the next message */
+  empty(): boolean
+}
+
 /**
  * One document's Mind. A refusal is thrown as `MindRouteError` with the server's code; anything
  * else is a lost connection.

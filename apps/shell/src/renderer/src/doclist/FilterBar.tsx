@@ -92,6 +92,8 @@ export interface FilterBarProps {
   search?: ReactNode
   /** a rule above the row: the home and a folder, where other parts stand above it */
   divided?: boolean
+  /** UNI-3045: the screen's route takes the types alone: no Người sửa, no Cập nhật */
+  typesOnly?: boolean
 }
 
 /**
@@ -110,6 +112,7 @@ export function FilterBar({
   moreActive = 0,
   search,
   divided,
+  typesOnly = false,
 }: FilterBarProps) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
@@ -235,43 +238,49 @@ export function FilterBar({
             onBlur={closeWhenFocusLeaves}
             onKeyDown={closeOnEscape}
           >
-            <label className="dh-filter-chip">
-              <span className="dh-filter-k">{t('uhFilterModifiedBy')}</span>
-              <select
-                className="dh-filter-select"
-                data-filter="updatedBy"
-                aria-label={t('uhFilterModifiedBy')}
-                value={filters.updatedBy}
-                onChange={(e) => patch({ updatedBy: e.target.value })}
-              >
-                <option value="">{t('uhFilterAnyPerson')}</option>
-                {updatedByOptionsForSelect(authors, filters.updatedBy, t('uwEditLockSomeone')).map(
-                  (author) => (
+            {!typesOnly && (
+              <label className="dh-filter-chip">
+                <span className="dh-filter-k">{t('uhFilterModifiedBy')}</span>
+                <select
+                  className="dh-filter-select"
+                  data-filter="updatedBy"
+                  aria-label={t('uhFilterModifiedBy')}
+                  value={filters.updatedBy}
+                  onChange={(e) => patch({ updatedBy: e.target.value })}
+                >
+                  <option value="">{t('uhFilterAnyPerson')}</option>
+                  {updatedByOptionsForSelect(
+                    authors,
+                    filters.updatedBy,
+                    t('uwEditLockSomeone'),
+                  ).map((author) => (
                     <option key={author.id} value={author.id}>
                       {author.name}
                     </option>
-                  ),
-                )}
-              </select>
-            </label>
-            <label className="dh-filter-chip">
-              <span className="dh-filter-k">{t('uhFilterUpdated')}</span>
-              <select
-                className="dh-filter-select"
-                data-filter="updatedFrom"
-                aria-label={t('uhFilterUpdated')}
-                value={filters.updatedPreset}
-                onChange={(e) =>
-                  patch({ updatedPreset: e.target.value as DocumentsHomeUpdatedPreset })
-                }
-              >
-                {DOCUMENTS_HOME_UPDATED_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {t(opt.labelKey)}
-                  </option>
-                ))}
-              </select>
-            </label>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!typesOnly && (
+              <label className="dh-filter-chip">
+                <span className="dh-filter-k">{t('uhFilterUpdated')}</span>
+                <select
+                  className="dh-filter-select"
+                  data-filter="updatedFrom"
+                  aria-label={t('uhFilterUpdated')}
+                  value={filters.updatedPreset}
+                  onChange={(e) =>
+                    patch({ updatedPreset: e.target.value as DocumentsHomeUpdatedPreset })
+                  }
+                >
+                  {DOCUMENTS_HOME_UPDATED_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {t(opt.labelKey)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {more}
             {otherTypes.length > 0 && (
               <div className="dh-filter-others" role="group" aria-label={t('uhFilterOtherTypes')}>

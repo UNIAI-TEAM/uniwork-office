@@ -173,4 +173,22 @@ export const ms = {
   dlBulkPurgeDescription:
     'Tindakan ini tidak boleh dibatalkan. Item yang tidak dapat anda urus akan dilangkau.',
   dlBulkDonePurge: '{ok}/{total} dokumen dipadam selama-lamanya',
+  dlOtherTitle: 'Daripada ruang kerja lain',
+  dlOtherViewAll: 'Lihat semua',
+  dlOtherSearch: 'Cari mengikut nama',
+  dlOtherSourceLabel: 'Sumber',
+  dlOtherSourceShare: 'Dikongsi',
+  dlOtherLevelView: 'Lihat sahaja',
+  dlColFrom: 'Daripada',
+  dlColSender: 'Dihantar oleh',
+  dlColLevel: 'Akses saya',
+  dlColSent: 'Tarikh dihantar',
+  dlOtherEmpty: 'Belum ada apa-apa daripada ruang kerja lain',
+  dlOtherEmptySource: 'Belum ada apa-apa daripada sumber ini',
+  dlOtherNoMatch: 'Tiada dokumen sepadan dengan penapis',
+  dlOtherNoMatchTypes: 'Tiada fail jenis ini. Kosongkan penapis untuk melihat semuanya.',
+  dlOtherNoMatchWords: 'Tiada nama yang sepadan. Cuba perkataan lain atau kosongkan penapis.',
+  dlOtherClearFilters: 'Kosongkan penapis',
+  dlOtherEmptyHint:
+    'Dokumen dan fail yang dihantar atau dikongsi orang lain kepada anda daripada ruang kerja lain dipaparkan di sini.',
 } satisfies Record<keyof typeof zh, string>
