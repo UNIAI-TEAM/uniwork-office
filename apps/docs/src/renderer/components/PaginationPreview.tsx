@@ -609,6 +609,8 @@ export function PaginationPreview({
         titlePg: hf.titlePg,
         // when the canvas column layout is inactive, measure as full-width single flow
         dropCols: colMode === 'none',
+        seamCuts: colMode === 'mixed',
+        seamTurns: !mirrorMargins,
         blockMetaOf,
         ...(sections.some((s) => sectionVertical(s.settings))
           ? { inlineExtraOf: blockInlineExtraPx }
