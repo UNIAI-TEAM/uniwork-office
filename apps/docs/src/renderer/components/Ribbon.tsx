@@ -1,5 +1,13 @@
 import type { ThemeFileTheme } from '@genoffice/docx-engine'
 import { pictureReplacement } from '../editor/picture-bytes'
+import {
+  clampPictureTwips,
+  ownPictureSize,
+  PICTURE_TWIPS_MAX,
+  PICTURE_TWIPS_MIN,
+  pictureHostWidthPx,
+  sizeWithSide,
+} from '../editor/picture-size'
 import { imageSizeOf } from '../editor/persistable-image'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -585,11 +593,7 @@ const TAB_LABEL_KEYS: Record<string, StringKey> = {
   headerFooter: 'ribbonTabHeaderFooter',
 }
 
-/** Word's picture size limits in twips (0.01"–22") */
-export const PICTURE_TWIPS_MIN = 14
-export const PICTURE_TWIPS_MAX = 31680
-export const clampPictureTwips = (twips: number) =>
-  Math.min(PICTURE_TWIPS_MAX, Math.max(PICTURE_TWIPS_MIN, twips))
+export { PICTURE_TWIPS_MIN, PICTURE_TWIPS_MAX, clampPictureTwips }
 
 /** Word's top-right document mode: Viewing wins over Reviewing (read mode hides editing state) */
 export type DocMode = 'editing' | 'reviewing' | 'viewing'
@@ -1310,27 +1314,8 @@ function RibbonInner({
     const w = fs.imageWidthPx ?? 0
     const h = fs.imageHeightPx ?? 0
     if (!w || !h) return
-    const px = twipsToPx(clampPictureTwips(twips))
-    const side = Math.max(1, Math.round(px))
-    const next =
-      dim === 'w'
-        ? { w: side, h: lockAspect ? Math.max(1, Math.round((px * h) / w)) : h }
-        : { w: lockAspect ? Math.max(1, Math.round((px * w) / h)) : w, h: side }
+    const next = sizeWithSide({ w, h }, dim, twips, lockAspect)
     setPicturePx(next.w, next.h)
-  }
-
-  /** a cell picture resets to its cell's width at most (Word clips a wider one): the
-   *  text column stands in for every other host */
-  const inlinePictureHostWidthPx = (): number => {
-    if (!fs.inlinePicture) return sectionContentWidthPx
-    const sel = ed.state.selection
-    const dom =
-      sel instanceof NodeSelection ? (ed.view.nodeDOM(sel.from) as HTMLElement | null) : null
-    const cell = dom?.closest<HTMLElement>('.page-hf-cell, td, th')
-    if (!cell) return sectionContentWidthPx
-    const cs = getComputedStyle(cell)
-    const inner = cell.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
-    return inner > 0 ? inner : sectionContentWidthPx
   }
 
   /** inline run pictures size through their own node; block pictures through docProtected */
@@ -1363,11 +1348,15 @@ function RibbonInner({
     const url = fs.imageDataUrl
     if (!inImage || !url) return
     try {
-      const natural = await imageSizeOf(url)
-      const scale = Math.min(1, inlinePictureHostWidthPx() / natural.width)
+      // a picture its file crops counts the part the crop shows
+      const natural = await ownPictureSize(ed, url)
+      const hostWidthPx = fs.inlinePicture
+        ? pictureHostWidthPx(ed, sectionContentWidthPx)
+        : sectionContentWidthPx
+      const scale = Math.min(1, hostWidthPx / natural.w)
       setPicturePx(
-        Math.max(1, Math.round(natural.width * scale)),
-        Math.max(1, Math.round(natural.height * scale)),
+        Math.max(1, Math.round(natural.w * scale)),
+        Math.max(1, Math.round(natural.h * scale)),
       )
     } catch {
       /* decode failed: leave as is */
