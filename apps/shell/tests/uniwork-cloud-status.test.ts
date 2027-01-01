@@ -50,12 +50,14 @@ import {
 import {
   configureUniworkAccount,
   currentUniworkCloudStatusSnapshot,
-  hasNoOrganization,
   registerAccountIpc,
   stopUniworkAccount,
   uniworkAccount,
   uniworkCloud,
 } from '../src/main/uniwork-auth'
+import { resolveUniworkAiScope } from '../src/main/uniwork-auth/ai-chat'
+import { serializeUniworkAckKey } from '../../../packages/ui/src/ai-uniwork-composer/ack-store'
+import { uniworkNotice } from '../../../packages/ui/src/ai-uniwork-composer/notice'
 
 function mainFrameEvent(frame: object = {}) {
   return {
@@ -179,6 +181,33 @@ describe('shell account + cloud status integration (RB1-1, RB1-4, RB1-8, RB1-9)'
     expect(snap).not.toHaveProperty('planName')
   })
 
+  // nothing can be asked without an organization, and the notice treats it as signed out
+  it.each([
+    ['belongs to no organization', {}],
+    ['could not read the list', { needsOrgChoice: true, orgsError: 'offline' }],
+    ['has yet to choose', { needsOrgChoice: true }],
+  ])('an account that %s: nothing is sent and nothing stored', async (_case, over) => {
+    vi.spyOn(uniworkAccount(), 'status').mockReturnValue({
+      loggedIn: true,
+      state: 'signed-in',
+      needsOrgChoice: false,
+      profile: { accountId: 'acct-1', email: 'a@example.com', displayName: 'A' },
+      ...over,
+    } as never)
+    await uniworkCloud().refresh()
+    const snapshot = currentUniworkCloudStatusSnapshot()!
+    expect(snapshot).toMatchObject({ signedIn: false, accountId: null, orgId: null })
+    expect(snapshot).not.toHaveProperty('noOrganization')
+    const asked = resolveUniworkAiScope(1, {
+      describe: () => ({ kind: 'docs' }),
+      binding: () => null,
+      orgId: () => uniworkAccount().status().org?.id ?? null,
+    })
+    expect(asked).toEqual({ ok: false, code: 'session_expired' })
+    const { ackKey } = uniworkNotice({ status: snapshot, bound: false, waitedTooLong: false })
+    expect(serializeUniworkAckKey(ackKey)).toBeNull()
+  })
+
   it('calls the injected openHomeTab hook BEFORE sending openSettings on "Chi tiết" and unconfigured "Đăng nhập" (RB1-1)', async () => {
     const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
     const callOrder: string[] = []
@@ -276,25 +305,5 @@ describe('shell account + cloud status integration (RB1-1, RB1-4, RB1-8, RB1-9)'
     await account.logout()
     expect(warnSpy).toHaveBeenCalled()
     warnSpy.mockRestore()
-  })
-})
-
-describe('an account known to have no organization (the Mind notice keeps its confirmation)', () => {
-  const read = {
-    loggedIn: true,
-    state: 'signed-in' as const,
-    needsOrgChoice: false,
-  }
-  const org = { id: 'o1', name: 'Org', slug: 'org', role: 'member', membership: 'active' as const }
-  it.each([
-    ['the list was read and holds none', {}, true],
-    ['still restoring: not read yet', { state: 'refreshing' as const }, false],
-    ['a choice is pending', { needsOrgChoice: true }, false],
-    ['the list could not be read', { needsOrgChoice: true, orgsError: 'offline' }, false],
-    ['memberships, none of them usable', { orgs: [org] }, false],
-    ['an organization', { org, orgs: [org] }, false],
-    ['signed out', { loggedIn: false, state: 'signed-out' as const }, false],
-  ])('%s', (_case, over, expected) => {
-    expect(hasNoOrganization({ ...read, ...over } as never)).toBe(expected)
   })
 })
