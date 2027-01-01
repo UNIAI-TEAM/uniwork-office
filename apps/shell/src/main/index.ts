@@ -4899,7 +4899,7 @@ async function saveActiveTabToUniWork(): Promise<boolean> {
  * can host the drop target, so the shell must reveal itself after opening.
  */
 const droppedFilesDeps = () => ({
-  openDocumentPath,
+  openDocumentPath: (path: string) => openDocumentPath(path, false, true),
   revealShellWindow,
   showWarning: showAppWarning,
   unsupportedMessage: (exts: string[]) => tm('errUnsupportedExt', { ext: exts.join(', ') }),
@@ -5109,6 +5109,8 @@ function registerDroppedFilesIpc(): void {
   guardedIpc.on(USER_FILE_PATHS_SEEN_CHANNEL, (event, raw: unknown) => {
     rememberUserFiles(event.sender, seenFilePaths(raw))
   })
+  // a new Docs view reports ready, and only then replaces the view on screen (#3457)
+  guardedIpc.on('app:tab-ready', (event) => tabManager?.revealReadyTab(event.sender.id))
   guardedIpc.on(DROP_OPEN_CHANNEL, (_event, raw: unknown) =>
     handleDroppedFiles(raw, droppedFilesDeps()),
   )
@@ -5118,8 +5120,8 @@ function registerDroppedFilesIpc(): void {
 }
 
 /** the single router: extension decides which module owns the file; false = nothing opened */
-function openDocumentPath(filePath: string, background = false): boolean {
-  return routeDocumentPath(filePath, background)
+function openDocumentPath(filePath: string, background = false, deferReveal = false): boolean {
+  return routeDocumentPath(filePath, background, deferReveal)
 }
 
 /**
@@ -5288,6 +5290,8 @@ function routeDocumentPath(
   filePath: string,
   /** add the tab without showing it; an already open one stays where it is (#2990) */
   background = false,
+  /** keep the current view on screen until a new Docs view is ready (OS drops, #3457) */
+  deferReveal = false,
 ): boolean {
   // G5-04g: every open route (File > Open, recents, argv, drag, MCP, a module
   // asking for another file) passes through here, so a working copy whose folder
@@ -5310,7 +5314,7 @@ function routeDocumentPath(
     if (existing) {
       if (!background) tabManager.activateTab(existing)
     } else if (background) tabManager.addBackgroundTab('docs', filePath)
-    else tabManager.openDocsTab(filePath)
+    else tabManager.openDocsTab(filePath, { deferReveal })
     return true
   }
   if (XLSX_RE.test(filePath)) {

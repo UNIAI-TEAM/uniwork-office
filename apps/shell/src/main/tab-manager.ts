@@ -107,6 +107,8 @@ interface TabRecord {
    * attributes them there (a present tab carries no file of its own).
    */
   ownerWcId?: number
+  /** file open waiting for the new WebContentsView to be ready before it replaces the old one */
+  loading?: boolean
 }
 
 const HOME_ID = 'home'
@@ -150,6 +152,14 @@ export class TabManager {
   private spareSheetsView: WebContentsView | null = null
   private spareSheetsAttached = false
   private spareSheetsTimer: ReturnType<typeof setTimeout> | null = null
+  /** a dropped Docs file whose view is not ready to be shown yet (genoffice#3457) */
+  private pendingDocsReveal: {
+    tabId: string
+    /** the tab whose view stays on screen meanwhile */
+    fromId: string
+    wcId: number
+    timer: ReturnType<typeof setTimeout>
+  } | null = null
 
   constructor(
     private readonly shellWindow: BrowserWindow,
@@ -447,6 +457,8 @@ export class TabManager {
    *  (they reach no webContents), so focus goes back to the active tab. */
   private refocusIfHidden(wc: WebContents): void {
     if (wc.isDestroyed() || !wc.isFocused() || !this.ownsWebContents(wc)) return
+    const shownId = this.pendingDocsReveal?.fromId
+    if (this.tabs.some((t) => t.id === shownId && t.view?.webContents === wc)) return
     if (this.tabs.find((t) => t.id === this.activeId)?.view?.webContents === wc) return
     this.focusActiveView()
   }
@@ -494,6 +506,7 @@ export class TabManager {
       title: this.decorateTitle(t.filePath, t.title),
       closable: t.id !== HOME_ID,
       ...(t.dormant ? { dormant: true } : {}),
+      ...(t.loading ? { loading: true } : {}),
       ...(t.pinned ? { pinned: true } : {}),
       active: t.id === this.activeId,
       ...(t.filePath ? { filePath: t.filePath } : {}),
@@ -670,7 +683,13 @@ export class TabManager {
 
   openDocsTab(
     openPath?: string,
-    options?: { newBlank?: boolean; aiContent?: AiDocContent; aiPreset?: AiPresetPayload },
+    options?: {
+      newBlank?: boolean
+      aiContent?: AiDocContent
+      aiPreset?: AiPresetPayload
+      /** hold the previous view on screen until this renderer is ready (OS file drops, #3457) */
+      deferReveal?: boolean
+    },
   ): string {
     const view = createDocsView(openPath)
     const id = `t${this.nextId++}`
@@ -688,9 +707,51 @@ export class TabManager {
       view,
       title: openPath ? basename(openPath) : this.untitled('docs', 'UniWork Docs'),
       filePath: openPath,
+      ...(openPath && options?.deferReveal ? { loading: true } : {}),
     })
+    if (openPath && options?.deferReveal) {
+      // A view shown before its renderer has loaded flashes a blank white screen,
+      // so a dropped file keeps the previous view on screen until the Docs
+      // renderer reports ready (#3457). A multi-file drop comes here once per
+      // file: the view on screen is still the one from before the first.
+      const fromId = this.dropPendingDocsReveal() ?? this.activeId
+      const from = this.tabs.find((t) => t.id === fromId)
+      if (from) from.lastActiveAt = Date.now()
+      // lay out at the final size already, so the reveal does not reflow
+      const bounds = this.contentBounds(id)
+      if (isSettledRect(bounds)) view.setBounds(bounds)
+      this.activeId = id
+      const wcId = view.webContents.id
+      this.pendingDocsReveal = {
+        tabId: id,
+        fromId,
+        wcId,
+        timer: setTimeout(() => this.revealReadyTab(wcId), 8000),
+      }
+      this.refreshActiveTargets()
+      this.onChanged()
+      return id
+    }
     this.activateTab(id)
     return id
+  }
+
+  /** Reveal a file-backed Docs tab once its renderer is ready; no-op if the
+   *  user already switched away or the fallback timer fired first. */
+  revealReadyTab(wcId: number): void {
+    const pending = this.pendingDocsReveal
+    if (pending?.wcId === wcId) this.activateTab(pending.tabId)
+  }
+
+  /** Forget the pending reveal; returns the tab whose view was kept on screen for it. */
+  private dropPendingDocsReveal(): string | undefined {
+    const pending = this.pendingDocsReveal
+    if (!pending) return undefined
+    clearTimeout(pending.timer)
+    this.pendingDocsReveal = null
+    const tab = this.tabs.find((t) => t.id === pending.tabId)
+    if (tab) delete tab.loading
+    return pending.fromId
   }
 
   openSheetsTab(
@@ -898,7 +959,9 @@ export class TabManager {
     const target = this.tabs.find((t) => t.id === id)
     if (!target) return
     this.ensureLive(target)
-    const previous = this.tabs.find((t) => t.id === this.activeId)
+    // while a reveal is pending, the view on screen is not the active tab's
+    const shownId = this.dropPendingDocsReveal() ?? this.activeId
+    const previous = this.tabs.find((t) => t.id === shownId)
     if (previous) previous.lastActiveAt = Date.now()
     target.lastActiveAt = Date.now()
     // Newly attached and revived views start hidden. Only the departing and arriving
@@ -1316,6 +1379,7 @@ export class TabManager {
       this.isOfficeTab(tab) &&
       !!tab.filePath &&
       tab.id !== this.activeId &&
+      tab.id !== this.pendingDocsReveal?.fromId &&
       !tab.present &&
       !tab.pinned &&
       !this.closingIds.has(tab.id) &&

@@ -294,6 +294,21 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   font-style: italic;
 }
 
+/* lightweight loading state while a newly opened editor view paints */
+.tab-item.tab-loading .tab-icon {
+  animation: tab-loading-pulse 1s ease-in-out infinite;
+}
+
+@keyframes tab-loading-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
 .tab-title {
   flex: 1 1 auto;
   overflow: hidden;

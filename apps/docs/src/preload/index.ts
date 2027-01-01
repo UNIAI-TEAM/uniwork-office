@@ -164,6 +164,7 @@ const api: DesktopApi = {
   onMcpCommand: (handler) => onValue('docs:mcp-command', handler),
   reportMcpResult: (result) => ipcRenderer.send('docs:mcp-result', result),
   signalMcpReady: () => ipcRenderer.send('docs:mcp-ready'),
+  signalTabReady: () => ipcRenderer.send('app:tab-ready'),
   getRecentFiles: () => ipcRenderer.invoke('docs:recent'),
   pickImage: () => ipcRenderer.invoke('docs:pick-image'),
   pickMergeDataSource: () => ipcRenderer.invoke('docs:merge-data-source'),

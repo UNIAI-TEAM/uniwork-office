@@ -2905,6 +2905,10 @@ export function App() {
 
   useEffect(() => {
     if (!editor) return
+    // The shell holds the previous tab on screen until this view has its editor,
+    // so dropping a .docx never flashes a blank white view. A timer, not
+    // requestAnimationFrame: this view is still hidden and gets no frames.
+    window.setTimeout(() => window.desktop.signalTabReady?.(), 0)
     const unsubscribe = window.desktop.onOpenDocx((result) => {
       void commitOpenedFile(result)
     })
