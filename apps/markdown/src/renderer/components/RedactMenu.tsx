@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useI18n } from '../i18n/locale'
-import { hasRedactionIn } from '../editor/Redaction'
+import { hasRedactionIn, redactionLabelIn } from '../editor/Redaction'
+import { redactLabelsInSource } from '../editor/redact'
 import { RedactDialog } from '../editor/RedactDialog'
 
 interface Props {
@@ -121,9 +122,13 @@ export function RedactMenu({ editor, enabled }: Props) {
       )}
       {dialogOpen && editor && (
         <RedactDialog
-          // Never seed with the selected text: the label is what the model sees, so
-          // pre-filling the hidden value would leak it on a bare Enter press.
-          seed=""
+          // the dialog makes its default from these names, never from the selected words
+          usedLabels={redactLabelsInSource(editor.getMarkdown())}
+          storedLabel={redactionLabelIn(
+            editor,
+            editor.state.selection.from,
+            editor.state.selection.to,
+          )}
           onCancel={() => setDialogOpen(false)}
           onSubmit={(label) => {
             setDialogOpen(false)

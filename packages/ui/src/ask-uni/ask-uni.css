@@ -36,6 +36,17 @@
   gap: 4px;
 }
 
+/* the chips of what went with it stand under the bubble, on its side */
+.askuni-v2-turn.is-user .ai-skill-chips {
+  justify-content: flex-end;
+  padding: 0;
+}
+
+/* the files' row and the skills' row stand as far apart as two chips */
+.askuni-v2-turn.is-user .ai-skill-chips + .ai-skill-chips {
+  margin-block-start: 2px;
+}
+
 /* who and when, over a turn */
 .askuni-v2-meta {
   display: flex;
@@ -77,6 +88,25 @@
   line-height: 1.65;
   color: var(--text);
   overflow-wrap: anywhere;
+}
+
+.askuni-v2-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.askuni-v2-divider::before,
+.askuni-v2-divider::after {
+  content: '';
+  flex: 1;
+  min-inline-size: 12px;
+  block-size: 1px;
+  background: var(--border);
 }
 
 .askuni-v2-notice,
@@ -656,6 +686,13 @@ sup.askuni-v2-cite-wrap {
 }
 
 :where(.askuni2-composer-box) {
+  max-inline-size: var(--askuni-composer-max, 100%);
+  margin-inline: auto;
+}
+
+/* the queue stands on the box, as wide as it */
+.askuni2-composer > .ai-queue-strip {
+  width: 100%;
   max-inline-size: var(--askuni-composer-max, 100%);
   margin-inline: auto;
 }

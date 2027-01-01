@@ -73,6 +73,8 @@ export const it = {
   askUniV2GroupRooms: 'Stanze di chat',
   askUniV2GroupTasks: 'Attività',
   askUniV2History: 'Cronologia conversazioni',
+  askUniV2SurfaceWeb: 'Web',
+  askUniV2SurfaceApp: 'App',
   askUniV2HistoryEmpty: 'Nessuna conversazione ancora',
   askUniV2HistoryFailed: 'Impossibile caricare le tue conversazioni.',
   askUniV2HistoryWith: 'Cronologia conversazioni: {title}',

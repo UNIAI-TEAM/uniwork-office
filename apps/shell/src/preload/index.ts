@@ -1275,7 +1275,10 @@ const homeApi: HomeApi = {
   },
   async askUniStreamCancel(req) {
     return asAskUniOkResult(
-      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.streamCancel, { requestId: req?.requestId }),
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.streamCancel, {
+        requestId: req?.requestId,
+        ...(req?.stop === true ? { stop: true } : {}),
+      }),
     )
   },
   onAskUniStreamEvent(cb: (ev: AskUniStreamEvent) => void) {

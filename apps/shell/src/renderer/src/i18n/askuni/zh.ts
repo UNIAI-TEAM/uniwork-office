@@ -7,6 +7,8 @@ export const zh = {
   askUniV2NewConversation: '新对话',
   askUniV2History: '对话历史',
   askUniV2HistoryWith: '对话历史：{title}',
+  askUniV2SurfaceWeb: '网页',
+  askUniV2SurfaceApp: '应用',
   askUniV2HistoryEmpty: '还没有对话',
   askUniV2HistoryFailed: '无法加载对话。',
   askUniV2RenameConversation: '重命名对话',

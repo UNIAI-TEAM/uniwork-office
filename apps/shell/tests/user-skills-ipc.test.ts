@@ -22,7 +22,7 @@ const usable = vi.fn()
 const readBody = vi.fn()
 vi.mock('../src/main/imported-skills', () => ({
   usableSkills: (...a: unknown[]) => usable(...a),
-  readSkillBody: (...a: unknown[]) => readBody(...a),
+  installedSkillBody: (...a: unknown[]) => readBody(...a),
 }))
 
 import { registerUserSkillsIpc, type UserSkillEntry } from '../src/main/user-skills-ipc'
@@ -47,7 +47,9 @@ beforeEach(() => {
       relevance: { relevant: true, matched: ['pdf'] },
     },
   ])
-  readBody.mockReset().mockReturnValue('the body')
+  readBody
+    .mockReset()
+    .mockImplementation(async (name: string) => (name === 'batch-pdf' ? 'the body' : null))
   registerUserSkillsIpc(fakeIpc)
 })
 
@@ -64,10 +66,10 @@ describe('user-skills-ipc', () => {
     expect(usable).toHaveBeenCalledWith('/app/userData')
   })
 
-  it('resolves skill text by name against the installed list, never a path', async () => {
+  it('resolves skill text by name among the installed ones, never a path', async () => {
     const body = (await invoke('ai:skill-text', 'batch-pdf')) as string
     expect(body).toBe('the body')
-    expect(readBody).toHaveBeenCalledWith('/app/userData/skills/batch-pdf/SKILL.md')
+    expect(readBody).toHaveBeenCalledWith('batch-pdf', '/app/userData')
     await expect(invoke('ai:skill-text', 'nope')).rejects.toThrow('no installed skill named')
     await expect(invoke('ai:skill-text', '/etc/passwd')).rejects.toThrow('no installed skill named')
     await expect(invoke('ai:skill-text', '../batch-pdf')).rejects.toThrow(
