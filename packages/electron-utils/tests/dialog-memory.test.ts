@@ -250,6 +250,22 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       }
     })
 
+    it('does not anchor a bare name in that folder', async () => {
+      const folder = mkdtempSync(join(tmpdir(), 'eu-dialog-ro-'))
+      chmodSync(folder, 0o555)
+      try {
+        const dialog = fakeDialog({ showOpenDialog: pickedOpen([join(folder, 'report.docx')]) })
+        await showOpenDialogWithMemory(dialog, undefined, {})
+        await showSaveDialogWithMemory(dialog, undefined, { defaultPath: 'new.docx' }, '/fallback')
+        expect(dialog.showSaveDialog).toHaveBeenCalledWith({
+          defaultPath: join('/fallback', 'new.docx'),
+        })
+      } finally {
+        chmodSync(folder, 0o755)
+        rmSync(folder, { recursive: true, force: true })
+      }
+    })
+
     it('starts in the folder of the last dialog when that one takes a new file', async () => {
       const folder = mkdtempSync(join(tmpdir(), 'eu-dialog-ro-'))
       const other = mkdtempSync(join(tmpdir(), 'eu-dialog-rw-'))

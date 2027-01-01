@@ -95,29 +95,40 @@ function takesNewFiles(dir: string): boolean {
 }
 
 /**
- * A folder that takes no new file is no place to start a save in (Save As
- * after the document's own folder refused the write): the name moves to the
+ * Where a save dialog starts. A folder that takes no new file is no place to
+ * start in (Save As after the document's own folder refused the write, or the
+ * first save after opening from such a folder): the name moves to the
  * remembered or fallback folder, whichever takes one, or goes on alone.
- * Null when the suggested folder is fine. Windows reports every folder as
- * writable.
+ * Windows reports every folder as writable.
  */
-function awayFromRefusingFolder(
+function saveStartingPoint(
   dialog: Dialog,
   options: SaveDialogOptions,
   fallbackDir?: string | (() => string),
-): SaveDialogOptions | null {
+): SaveDialogOptions {
   const path = options.defaultPath
-  if (path === undefined || basename(path) === path || takesNewFiles(dirname(path))) return null
-  let fallback: string | undefined
+  const inFolder = path !== undefined && basename(path) !== path
+  if (inFolder && takesNewFiles(dirname(path))) return options
+  const dir = dirTakingNewFiles(dialog, fallbackDir)
+  if (inFolder) return { ...options, defaultPath: dir ? join(dir, basename(path)) : basename(path) }
+  if (!dir) return options
+  return { ...options, defaultPath: path === undefined ? dir : join(dir, path) }
+}
+
+/** the remembered folder, else the fallback: asked for only when needed, as it may be made then */
+function dirTakingNewFiles(
+  dialog: Dialog,
+  fallbackDir?: string | (() => string),
+): string | undefined {
+  const last = lastUsedDirectoryByDialog.get(dialog)
+  if (last && takesNewFiles(last)) return last
   try {
-    fallback = typeof fallbackDir === 'function' ? fallbackDir() : fallbackDir
+    const fallback = typeof fallbackDir === 'function' ? fallbackDir() : fallbackDir
+    if (fallback && takesNewFiles(fallback)) return fallback
   } catch {
-    fallback = undefined
+    // only a suggestion: the user picks a location either way
   }
-  const dir = [lastUsedDirectoryByDialog.get(dialog), fallback].find(
-    (candidate) => candidate && takesNewFiles(candidate),
-  )
-  return { ...options, defaultPath: dir ? join(dir, basename(path)) : basename(path) }
+  return undefined
 }
 
 export async function showSaveDialogWithMemory(
@@ -126,9 +137,7 @@ export async function showSaveDialogWithMemory(
   options: SaveDialogOptions,
   fallbackDir?: string | (() => string),
 ): Promise<SaveDialogReturnValue> {
-  const withDir =
-    awayFromRefusingFolder(dialog, options, fallbackDir) ??
-    withRememberedDirectory(dialog, options, fallbackDir)
+  const withDir = saveStartingPoint(dialog, options, fallbackDir)
   const result = parent
     ? await dialog.showSaveDialog(parent, withDir)
     : await dialog.showSaveDialog(withDir)
