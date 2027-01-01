@@ -248,8 +248,10 @@ export function createWebAi(opts: {
       const orgName = (session as { orgName?: string }).orgName?.trim()
       // the scope is '<userId>:<documentId>', and a user id may itself hold a colon
       const scope = session.recovery?.scope ?? ''
-      const account =
-        session.user?.id?.trim() || scope.slice(0, Math.max(scope.lastIndexOf(':'), 0)).trim()
+      const colon = scope.lastIndexOf(':')
+      // a scope that lacks either side names nobody
+      const scoped = colon > 0 && scope.slice(colon + 1).trim() ? scope.slice(0, colon) : ''
+      const account = session.user?.id?.trim() || scoped.trim()
       const module = opts.module ?? sessionModule
       frameSession = {
         documentId: session.documentId,

@@ -1677,11 +1677,15 @@ describe('UniWork AI on the web (G6-05)', () => {
       ).toMatchObject({ accountId: account, orgId: 'org-1' })
     })
 
-    it('takes no account from a scope that does not fit', async () => {
-      expect(
-        await frameIdentity({ recovery: { scope: 'loose' } }, { org_id: 'org-1' }),
-      ).toMatchObject({ accountId: null, identityUnavailable: true })
-    })
+    it.each(['loose', 'team:alice:', 'team:alice: ', ':d1', ' :d1'])(
+      'takes no account from a scope that does not fit: %s',
+      async (scope) => {
+        expect(await frameIdentity({ recovery: { scope } }, { org_id: 'org-1' })).toMatchObject({
+          accountId: null,
+          identityUnavailable: true,
+        })
+      },
+    )
 
     it('never stands a name, a workspace or a document in for the account or the organization', async () => {
       const unnamed = { accountId: null, orgId: null, identityUnavailable: true }
