@@ -95,11 +95,13 @@ test('sheets: a new workbook that was never saved comes back after a crash', asy
   const first = await launchShell({ onboardingSeen: true, videoDir: 'sheets-recover-new', env })
   const child = first.app.process()
   const exited = new Promise((resolve) => child.once('exit', resolve))
+  // on Windows Playwright starts the app through cmd.exe, and `child` is only that
+  const appPid = await first.app.evaluate(() => process.pid)
   try {
     await newWorkbook(first)
     await expectRecoveryCopies(first, 1, 45_000)
   } finally {
-    child.kill('SIGKILL')
+    process.kill(appPid, 'SIGKILL')
     await exited
   }
 
