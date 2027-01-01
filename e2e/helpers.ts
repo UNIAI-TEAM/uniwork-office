@@ -296,21 +296,19 @@ async function waitForDocumentReady(
 
 /**
  * Every prompt of the closing app is answered with Don't Save. The main process can collect the
- * promise of an evaluate before Playwright has read it; setting the answer again does no harm.
+ * promise of an evaluate before Playwright has read it. Only the reply is lost then: the function
+ * has run, so the answer is set. Trying again can lose the reply again.
  */
 async function answerDontSave(app: ElectronApplication): Promise<void> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      await app.evaluate(({ dialog }) => {
-        dialog.showMessageBox = (async () => ({
-          response: 1,
-          checkboxChecked: false,
-        })) as typeof dialog.showMessageBox
-      })
-      return
-    } catch (error) {
-      if (attempt === 3 || !String(error).includes('promise was garbage collected')) throw error
-    }
+  try {
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = (async () => ({
+        response: 1,
+        checkboxChecked: false,
+      })) as typeof dialog.showMessageBox
+    })
+  } catch (error) {
+    if (!String(error).includes('promise was garbage collected')) throw error
   }
 }
 
