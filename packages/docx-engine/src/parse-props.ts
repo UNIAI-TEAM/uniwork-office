@@ -391,6 +391,9 @@ export function ptabDisplayStops(pNode: XNode): import('./types').TabStop[] {
 export const SIMPLE_INLINE_FIELD_RE =
   /^\s*(DATE|TIME|CREATEDATE|SAVEDATE|NUMPAGES|FILENAME|AUTHOR|PAGEREF|NOTEREF|PAGE)\b/
 
+/** Word's formula field (`=SUM(ABOVE)`, a circled number): its cached result is the text */
+export const FORMULA_FIELD_RE = /^\s*=/
+
 /** Header/footer references retain their instruction for page-aware display and F9. */
 export const HF_REFERENCE_FIELD_RE = /^\s*(STYLEREF|REF|PAGEREF|NOTEREF)\b/i
 
@@ -583,7 +586,8 @@ export function onlyXeFields(xml: string): boolean {
   if (!deletedFieldsWhole(xml) || hasDeletionInsideField(xml)) return false
   // an instruction-less field stays editable unless it nests another field,
   // which the empty-instruction run could not carry through a save
-  if (instrs.some((text) => text.trim() === '') && fieldsNested(xml)) return false
+  const nested = fieldsNested(xml)
+  if (nested && instrs.some((text) => text.trim() === '')) return false
   const simpleOk = simple.every((match) => {
     const text = simpleInstruction(match[1])
     if (text === undefined) return false
@@ -607,6 +611,7 @@ export function onlyXeFields(xml: string): boolean {
       /^\s*REF\s/.test(text) ||
       ZOTERO_INLINE_FIELD_RE.test(text) ||
       SIMPLE_INLINE_FIELD_RE.test(text) ||
+      (!nested && FORMULA_FIELD_RE.test(text)) ||
       MERGEFIELD_INSTR_RE.test(text) ||
       convertibleHyperlink(text) !== null
     )

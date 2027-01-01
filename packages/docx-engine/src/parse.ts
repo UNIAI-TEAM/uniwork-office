@@ -189,6 +189,7 @@ import {
   JC_ALIGN,
   MERGEFIELD_INSTR_RE,
   SIMPLE_INLINE_FIELD_RE,
+  FORMULA_FIELD_RE,
   HF_REFERENCE_FIELD_RE,
   hfFieldsEditable,
   ZOTERO_INLINE_FIELD_RE,
@@ -4902,6 +4903,7 @@ function extractRuns(
   let fieldDepth = zoteroField && zoteroField.part !== 'begin' ? 1 : 0
   let fieldInstr = zoteroField?.instruction ?? ''
   let fieldSeparated = zoteroField !== undefined && zoteroField.part !== 'begin'
+  let fieldNested = false
   let fieldCached = ''
   let fieldCachedRuns: Run[] = []
   let fieldBeginRun: XNode | null = null
@@ -4970,7 +4972,9 @@ function extractRuns(
       const type = attrsOf(fldChar)['w:fldCharType']
       if (type === 'begin') {
         fieldDepth++
+        if (fieldDepth > 1) fieldNested = true
         if (fieldDepth === 1) {
+          fieldNested = false
           fieldInstr = ''
           fieldSeparated = false
           fieldCached = ''
@@ -5059,6 +5063,8 @@ function extractRuns(
             )
           } else if (
             SIMPLE_INLINE_FIELD_RE.test(fieldInstr) ||
+            // a formula built from other fields keeps its runs as they are
+            (!fieldNested && FORMULA_FIELD_RE.test(fieldInstr)) ||
             (ctx.hfFields && HF_REFERENCE_FIELD_RE.test(fieldInstr))
           ) {
             // an unformatted result run would drop to the paragraph default size
