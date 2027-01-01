@@ -46,7 +46,8 @@ test('the PDF print dialog validates the range and submits the selected pages on
         .find((w) => w.getURL().includes('://pdf/'))!
         .send(request)
     }, PDF_CHANNELS.printRequest)
-    await dialog.getByRole('combobox').first().selectOption('fixture')
+    await dialog.getByRole('button', { name: 'Printer', exact: true }).click()
+    await page.getByRole('option', { name: 'Test printer', exact: true }).click()
     await dialog.getByRole('spinbutton', { name: 'Copies' }).fill('2')
     await dialog.getByRole('radio', { name: /^Pages/ }).check()
     const range = dialog.getByPlaceholder('e.g. 1,3,5-8')
@@ -56,7 +57,8 @@ test('the PDF print dialog validates the range and submits the selected pages on
     expect(await jobs.jsonValue()).toEqual([])
     await range.fill('1-3')
     await dialog.getByRole('button', { name: 'More options' }).click()
-    await dialog.locator('select:has(option[value="odd"])').selectOption('odd')
+    await dialog.getByRole('button', { name: 'Odd or even pages', exact: true }).click()
+    await page.getByRole('option', { name: 'Odd pages only', exact: true }).click()
     await dialog.getByRole('button', { name: 'Print', exact: true }).click()
     await expect
       .poll(() => jobs.jsonValue())

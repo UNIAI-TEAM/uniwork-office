@@ -2281,13 +2281,17 @@ button {
 
 /* on the web the host's dialogs and the frame dialogs use the brand-blue primary: Sign, Add text and the
    other in-app dialogs follow it (the desktop keeps the Genspark DS black above) */
-html[data-web-frame] .pdf-modal-btn.primary {
+html[data-web-frame] .pdf-modal-btn.primary,
+html[data-web-frame] .modal.dlg > .modal-actions :is(.primary, .btn-primary),
+html[data-web-frame] .gs-controls .gs-btn.primary {
   border-color: var(--color-dialog-primary);
   background: var(--color-dialog-primary);
   color: var(--color-dialog-primary-text);
 }
 
-html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled) {
+html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled),
+html[data-web-frame] .modal.dlg > .modal-actions :is(.primary, .btn-primary):hover:not(:disabled),
+html[data-web-frame] .gs-controls .gs-btn.primary:hover:not(:disabled) {
   border-color: var(--color-dialog-primary-hover);
   background: var(--color-dialog-primary-hover);
   color: var(--color-dialog-primary-text);
