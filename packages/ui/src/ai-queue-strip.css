@@ -1,4 +1,4 @@
-/* Queued-messages strip above the AI composer (see AiQueueStrip.tsx) */
+/* Queued messages on the top edge of an AI composer (see AiQueueStrip.tsx) */
 
 /*
  * Every rule is anchored on .ai-queue-strip. Written unqualified, these names
@@ -10,37 +10,67 @@
  * both directions; keep new rules under the root, because a bare
  * `.ai-queue-head` here is a cross-component edit, not a local one.
  */
+/* a quiet panel behind the top edge of the box: the two read as one piece */
 .ai-queue-strip {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--color-bg-subtle);
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0 0 -20px;
+  padding: 4px 8px 24px;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--surface-subtle);
+  text-align: start;
+  /* a narrow box (an editor's panel) gives each message two lines, as on the web */
+  container: ai-queue / inline-size;
+}
+
+/* the web's icons: the stroke stays 1.5px at every size */
+.ai-queue-strip svg path,
+.ai-queue-strip svg rect,
+.ai-queue-strip svg circle {
+  vector-effect: non-scaling-stroke;
+}
+
+/* the box stands in front of the panel's foot (it is positioned already) */
+.ai-queue-strip + * {
+  position: relative;
+  z-index: 1;
 }
 
 .ai-queue-strip .ai-queue-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   /* declared rather than absent: the apps style a `.ai-queue-head` too, and a
      padding they set would otherwise reach this element by name alone */
   padding: 0;
-  gap: 6px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .ai-queue-strip .ai-queue-toggle {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 5px;
-  padding: 2px 4px;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
   border: none;
-  border-radius: 5px;
+  border-radius: 6px;
   background: none;
+  font: inherit;
   font-size: var(--text-caption);
   font-weight: 500;
   color: var(--color-text-secondary);
+  white-space: nowrap;
   cursor: pointer;
+}
+
+/* down while open, to the side while folded */
+.ai-queue-strip .ai-queue-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
 }
 
 .ai-queue-strip .ai-queue-toggle:hover {
@@ -48,70 +78,100 @@
   color: var(--color-text-primary);
 }
 
-.ai-queue-strip .ai-queue-clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 5px;
-  background: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.ai-queue-strip .ai-queue-clear:hover {
-  background: var(--hover);
-  color: var(--color-text-primary);
-} /* holds the queue where it is; pressed = held */
-
-.ai-queue-strip .ai-queue-pause {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 5px;
-  background: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.ai-queue-strip .ai-queue-pause:hover {
-  background: var(--hover);
-  color: var(--color-text-primary);
-}
-
-.ai-queue-strip .ai-queue-pause[aria-pressed='true'] {
-  background: var(--hover);
-  color: var(--color-text-primary);
-}
-
 .ai-queue-strip .ai-queue-hint {
-  margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--text-caption);
   color: var(--color-text-secondary);
   /* as above: the apps' `.ai-queue-hint` carries a padding of its own */
   padding: 0;
 }
 
+.ai-queue-strip .ai-queue-tools {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.ai-queue-strip .ai-queue-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.ai-queue-strip .ai-queue-pause {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
 .ai-queue-strip .ai-queue-items {
   display: flex;
   flex-direction: column;
-  gap: 3px;
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 120px;
+  max-height: 30vh;
   overflow-y: auto;
 }
 
 .ai-queue-strip .ai-queue-item {
   display: flex;
+  flex: none;
+  flex-direction: column;
+  border-radius: 8px;
+}
+
+.ai-queue-strip .ai-queue-line {
+  display: flex;
   align-items: center;
   gap: 4px;
+  min-height: 24px;
+}
+
+.ai-queue-strip .ai-queue-handle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+}
+
+.ai-queue-strip button.ai-queue-handle {
+  cursor: grab;
+}
+
+.ai-queue-strip .ai-queue-handle span {
+  display: inline-flex;
+}
+
+/* through the handle, or the rule above for its spans would show the grip beside the mark */
+.ai-queue-strip .ai-queue-handle .ai-queue-grip {
+  display: none;
 }
 
 .ai-queue-strip .ai-queue-text {
@@ -120,24 +180,44 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--text-caption);
-  color: var(--color-text-secondary);
-}
-
-.ai-queue-strip .ai-queue-edit {
-  flex: 1;
-  min-width: 0;
-  padding: 2px 6px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--canvas);
+  font-size: 14px;
+  line-height: 20px;
   color: var(--color-text-primary);
-  font-size: var(--text-caption);
 }
 
+@container ai-queue (max-width: 383px) {
+  .ai-queue-strip .ai-queue-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: break-word;
+    white-space: normal;
+  }
+}
+
+/* the whole text, under its line */
+.ai-queue-strip .ai-queue-edit {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 64px;
+  max-height: 160px;
+  field-sizing: content;
+  margin: 4px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  resize: vertical;
+}
+
+/* the caret is a text field's focus mark, as on the web */
 .ai-queue-strip .ai-queue-edit:focus {
   outline: none;
-  border-color: var(--border-strong);
+  box-shadow: none;
 }
 
 .ai-queue-strip .ai-queue-action {
@@ -145,26 +225,100 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   background: none;
   color: var(--text-secondary);
   cursor: pointer;
 }
 
-.ai-queue-strip .ai-queue-action:hover {
-  background: var(--hover);
-  color: var(--color-text-primary);
-} /* reordering: hold a row to pick it up, Alt+arrows for keyboards */
-
-.ai-queue-strip .ai-queue-item {
-  cursor: grab;
+.ai-queue-strip .ai-queue-open[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 
-.ai-queue-strip .ai-queue-item:focus-visible {
-  outline: 1px solid var(--accent);
+.ai-queue-strip .ai-queue-send-now {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-caption);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ai-queue-strip .ai-queue-toggle:hover,
+.ai-queue-strip .ai-queue-clear:hover,
+.ai-queue-strip .ai-queue-pause:hover,
+.ai-queue-strip .ai-queue-action:hover,
+.ai-queue-strip .ai-queue-send-now:hover,
+.ai-queue-strip button.ai-queue-handle:hover {
+  background: var(--hover);
+  color: var(--color-text-primary);
+}
+
+.ai-queue-strip .ai-queue-toggle:focus-visible,
+.ai-queue-strip .ai-queue-clear:focus-visible,
+.ai-queue-strip .ai-queue-pause:focus-visible,
+.ai-queue-strip .ai-queue-action:focus-visible,
+.ai-queue-strip .ai-queue-send-now:focus-visible,
+.ai-queue-strip .ai-queue-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* remove and move stay quiet until the row is pointed at or holds the focus */
+.ai-queue-strip .ai-queue-quiet {
+  opacity: 0;
+}
+
+.ai-queue-strip .ai-queue-item:hover .ai-queue-quiet,
+.ai-queue-strip .ai-queue-item:focus-within .ai-queue-quiet {
+  opacity: 1;
+}
+
+.ai-queue-strip .ai-queue-item:hover button.ai-queue-handle .ai-queue-mark,
+.ai-queue-strip .ai-queue-item:focus-within button.ai-queue-handle .ai-queue-mark {
+  display: none;
+}
+
+.ai-queue-strip .ai-queue-item:hover button.ai-queue-handle .ai-queue-grip,
+.ai-queue-strip .ai-queue-item:focus-within button.ai-queue-handle .ai-queue-grip {
+  display: inline-flex;
+}
+
+/* nothing to point with: always there, and large enough for a finger */
+@media (pointer: coarse) {
+  .ai-queue-strip .ai-queue-quiet {
+    opacity: 1;
+  }
+
+  .ai-queue-strip button.ai-queue-handle .ai-queue-mark {
+    display: none;
+  }
+
+  .ai-queue-strip button.ai-queue-handle .ai-queue-grip {
+    display: inline-flex;
+  }
+
+  .ai-queue-strip .ai-queue-clear,
+  .ai-queue-strip .ai-queue-pause,
+  .ai-queue-strip .ai-queue-action,
+  .ai-queue-strip .ai-queue-send-now,
+  .ai-queue-strip .ai-queue-handle {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .ai-queue-strip .ai-queue-items.ai-queue-dragging,

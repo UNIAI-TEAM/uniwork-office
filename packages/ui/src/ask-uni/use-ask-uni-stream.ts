@@ -33,6 +33,8 @@ export interface AskStreamState {
   retryAfterSeconds: number | null
   /** bumped whenever the stored conversation should be loaded again (done, Stop, ~1.5 s after Stop) */
   reloadTick: number
+  /** the person's Stop went unanswered: the server's run may still be going */
+  stopUnconfirmed?: boolean
 }
 
 /** what a turn is asked with: the request minus what the hook knows (workspace) or defaults (locale) */
@@ -57,10 +59,14 @@ export interface UseAskUniStreamOptions {
   }) => void
 }
 
-/** a cancel is best effort: a host that throws or rejects has nothing left to stop */
-function cancelQuietly(adapter: AskUniAdapter, requestId: string): void {
+/**
+ * A cancel is best effort: a host that throws or rejects has nothing left to stop. `stop` is the
+ * person's Stop: the server ends the run too, and its terminal event still comes.
+ */
+function cancelQuietly(adapter: AskUniAdapter, requestId: string, stop = false): void {
   try {
-    void Promise.resolve(adapter.cancel(requestId)).then(undefined, () => undefined)
+    const sent = stop ? adapter.cancel(requestId, true) : adapter.cancel(requestId)
+    void Promise.resolve(sent).then(undefined, () => undefined)
   } catch {
     /* a host that throws synchronously has nothing left to cancel */
   }
@@ -84,6 +90,8 @@ const IDLE: AskStreamState = {
 
 /** the server stores a stopped turn only after it notices the cancel */
 const STOP_RELOAD_MS = 1500
+/** a stopped run whose end never comes is taken as over */
+export const STOP_SETTLE_MS = 15_000
 
 const isApplied = (p: AskUniProposal): boolean => p.status === 'applied'
 
@@ -91,6 +99,8 @@ interface Run {
   /** null until askUniStream answered; events that come first wait in `queue` */
   requestId: string | null
   queue: AskUniStreamEvent[]
+  /** the person pressed Stop before the start answered */
+  stopped?: boolean
 }
 
 /**
@@ -107,19 +117,40 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
   const turnConversation = useRef<string | null>(null)
   const lastInput = useRef<AskUniAskInput | null>(null)
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // a stopped run the server has not ended yet: a turn asked now would run beside it
+  const [settling, setSettling] = useState(false)
+  const stoppedId = useRef<string | null>(null)
+  /** the stopped run still awaited; anything asked or reset since lets it go */
+  const stopping = useRef<Run | null>(null)
+  // how many times the chat was reset: each new chat is its own
+  const [resets, setResets] = useState(0)
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const clearReloadTimer = useCallback(() => {
     if (reloadTimer.current) clearTimeout(reloadTimer.current)
     reloadTimer.current = null
   }, [])
 
-  const cancelRun = useCallback(() => {
-    const run = runRef.current
-    runRef.current = null
-    clearReloadTimer()
-    // a start that has not answered is cancelled when it does (see ask)
-    if (run?.requestId) cancelQuietly(adapterRef.current, run.requestId)
-  }, [clearReloadTimer])
+  const endSettling = useCallback(() => {
+    if (settleTimer.current) clearTimeout(settleTimer.current)
+    settleTimer.current = null
+    stoppedId.current = null
+    setSettling(false)
+  }, [])
+
+  const cancelRun = useCallback(
+    (stop = false) => {
+      const run = runRef.current
+      runRef.current = null
+      stopping.current = null
+      clearReloadTimer()
+      endSettling()
+      // a start that has not answered is cancelled when it does (see ask)
+      if (run && stop) run.stopped = true
+      if (run?.requestId) cancelQuietly(adapterRef.current, run.requestId, stop)
+    },
+    [clearReloadTimer, endSettling],
+  )
 
   const settle = useCallback((status: 'done' | 'stopped' | 'error') => {
     optionsRef.current.onSettled?.({ status, conversationId: turnConversation.current })
@@ -219,6 +250,24 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
   // one subscription for the life of the hook; events of other requests are dropped
   useEffect(() => {
     const off = adapterRef.current.onEvent((ev) => {
+      if (ev.requestId === stoppedId.current) {
+        if (ev.type === 'done' || ev.type === 'error') {
+          // the server ended the stopped run: its answer is stored now
+          endSettling()
+          const unheard = ev.type === 'error' && ev.unconfirmed === true
+          setState((s) => ({
+            ...s,
+            reloadTick: s.reloadTick + 1,
+            ...(unheard ? { stopUnconfirmed: true } : {}),
+          }))
+        } else if (ev.type === 'run') {
+          // stopped before a new chat had its id: what waits for it goes there, not into a new one
+          turnConversation.current = ev.conversationId
+          setState((s) => ({ ...s, conversationId: ev.conversationId, started: true }))
+          optionsRef.current.onConversation?.(ev.conversationId)
+        }
+        return
+      }
       const run = runRef.current
       if (!run) return
       if (run.requestId === null) run.queue.push(ev)
@@ -228,7 +277,7 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
       off?.()
       cancelRun()
     }
-  }, [apply, cancelRun])
+  }, [apply, cancelRun, endSettling])
 
   // undefined (an editor) and null (not ready) are different scopes, so they differ in the key too
   const workspaceId = options.workspaceId
@@ -276,7 +325,8 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
       // no workspace id when the host has none: the editor request is the question and its options
       // the mode in force now, so that "ask again" never sends the one of an earlier press
       const { mode } = optionsRef.current
-      const sent = { ...input, ...(mode ? { mode } : {}), locale }
+      // a queued message keeps the mode it was written with
+      const sent = { ...(mode ? { mode } : {}), ...input, locale }
       const req: AskUniAdapterRequest = wsId === undefined ? sent : { ...sent, workspaceId: wsId }
       let start: ReturnType<AskUniAdapter['stream']>
       try {
@@ -289,7 +339,11 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
         (res) => {
           if (runRef.current !== run) {
             // replaced or stopped while the start was in flight: the request is still running in main
-            if (res.ok) cancelQuietly(host, res.requestId)
+            const awaited = stopping.current === run
+            if (res.ok) {
+              if (awaited) stoppedId.current = res.requestId
+              cancelQuietly(host, res.requestId, run.stopped)
+            } else if (awaited) endSettling()
             return
           }
           if (!res.ok) {
@@ -301,15 +355,26 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
           run.queue = []
           for (const ev of early) if (ev.requestId === res.requestId) apply(run, ev)
         },
-        () => fail('error'),
+        () => {
+          if (stopping.current === run) endSettling()
+          else fail('error')
+        },
       )
     },
-    [apply, cancelRun, settle],
+    [apply, cancelRun, endSettling, settle],
   )
 
   const stop = useCallback(() => {
-    if (!runRef.current) return
-    cancelRun()
+    const run = runRef.current
+    if (!run) return
+    cancelRun(true)
+    stopping.current = run
+    stoppedId.current = run.requestId
+    setSettling(true)
+    settleTimer.current = setTimeout(() => {
+      endSettling()
+      setState((s) => ({ ...s, stopUnconfirmed: true }))
+    }, STOP_SETTLE_MS)
     setState((s) =>
       s.status === 'streaming'
         ? {
@@ -323,7 +388,7 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
     settle('stopped')
     // the server stores the question and the partial answer with the stopped notice
     reloadLater()
-  }, [cancelRun, settle, reloadLater])
+  }, [cancelRun, endSettling, settle, reloadLater])
 
   /** asks the last question again with the same options */
   const retry = useCallback(() => {
@@ -335,10 +400,11 @@ export function useAskUniStream(adapter: AskUniAdapter, options: UseAskUniStream
     cancelRun()
     lastInput.current = null
     turnConversation.current = null
+    setResets((n) => n + 1)
     setState((s) => ({ ...IDLE, reloadTick: s.reloadTick }))
   }, [cancelRun])
 
-  return { state, ask, stop, retry, reset }
+  return { state, settling, resets, ask, stop, retry, reset }
 }
 
 /** the hook's return, for the panel and the thread to share */

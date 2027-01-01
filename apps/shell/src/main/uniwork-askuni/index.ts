@@ -167,6 +167,10 @@ export function registerUniworkAskUni(
           ? createAskUniStreamClient(opts).stream(req, streamOpts)
           : Promise.resolve({ type: 'error' as const, code: 'signed_out' as const })
       },
+      stop: async (workspaceId, runId) => {
+        const opts = options()
+        return opts ? createAskUniStreamClient(opts).stop(workspaceId, runId) : false
+      },
     }
     flags = createAskUniFlags({
       isSignedIn,

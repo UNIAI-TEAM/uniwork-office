@@ -37,6 +37,8 @@ export function createFakeAskUniStream(
   const store = options.store
   const delayMs = options.delayMs ?? 80
   let counter = 0
+  /** runs a Stop asked the "server" to end: each ends with its partial answer and a stopped notice */
+  const stopped = new Set<string>()
 
   /** waits one tick of the script; false once the request was aborted */
   const pause = (signal: AbortSignal): Promise<boolean> =>
@@ -54,6 +56,11 @@ export function createFakeAskUniStream(
     })
 
   return {
+    async stop(_workspaceId, runId) {
+      stopped.add(runId)
+      return true
+    },
+
     async stream(req: AskUniStreamRequest, { signal, onEvent }) {
       const q = req.question.trim().toLowerCase()
       if (!(await pause(signal))) return CANCELLED
@@ -83,8 +90,9 @@ export function createFakeAskUniStream(
       const answer = docs ? DOCS_ANSWER : q.startsWith('slow:') ? SLOW_ANSWER : PLAIN_ANSWER
       const citations: AskUniCitation[] = docs ? FAKE_CITATIONS : []
 
+      const runId = `fakerun${String(counter).padStart(12, '0')}`
       const script: AskUniStreamPayload[] = [
-        { type: 'run', runId: `fakerun${String(counter).padStart(12, '0')}`, conversationId },
+        { type: 'run', runId, conversationId },
         {
           type: 'step',
           round: 1,
@@ -102,6 +110,7 @@ export function createFakeAskUniStream(
       const words = answer.match(/\S+\s*/g) ?? []
       let streamed = ''
       for (const [i, word] of words.entries()) {
+        if (stopped.has(runId)) return done(message(counter, streamed, [], 'stopped'))
         if (!(await emit({ type: 'delta', text: word }))) return CANCELLED
         streamed += word
         if (i === 4 && q.startsWith('drop:')) return { type: 'error', code: 'stream_ended' }
@@ -117,7 +126,7 @@ function message(
   n: number,
   content: string,
   citations: AskUniCitation[],
-  notice?: 'no_sources',
+  notice?: 'no_sources' | 'stopped',
 ): Extract<AskUniStreamTerminal, { type: 'done' }>['message'] {
   return {
     id: `fakemsg${String(n).padStart(12, '0')}`,

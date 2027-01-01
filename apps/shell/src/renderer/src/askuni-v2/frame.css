@@ -438,9 +438,7 @@
 /* composer: the box is @genoffice/ui's (mind-box.css, ask-uni.css); Home sets its width and padding */
 .askuni2-composer {
   padding: 0 20px 16px;
-}
-
-.askuni2-composer-box {
+  /* here, not on the box: the queue panel beside it takes the same width */
   --askuni-composer-max: var(--new-chat-col, 760px);
 }
 
@@ -655,10 +653,10 @@
 
 .is-opening .askuni2-composer {
   padding: 0;
+  --askuni-composer-max: 100%;
 }
 
 .is-opening .askuni2-composer-box {
-  --askuni-composer-max: 100%;
   padding: 12px;
   border-color: transparent;
   border-radius: 14px;

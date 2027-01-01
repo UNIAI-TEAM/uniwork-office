@@ -301,6 +301,18 @@ describe('Ask UNI stream hook (adapter)', () => {
   })
 
   describe('cancelling', () => {
+    it('still learns the conversation of a new chat stopped before the server named it', async () => {
+      const onConversation = vi.fn()
+      await mount({ workspaceId: 'ws-1', onConversation })
+      await ask()
+      await act(async () => api.stop())
+      await emit(ev.run('r1', 'conv-9'))
+      expect(api.state.conversationId).toBe('conv-9')
+      expect(onConversation).toHaveBeenCalledExactlyOnceWith('conv-9')
+      expect(api.state.status).toBe('stopped')
+      expect(api.settling).toBe(true)
+    })
+
     it('a new ask cancels the old request and drops its late events', async () => {
       await mount()
       await ask('first')
@@ -356,7 +368,7 @@ describe('Ask UNI stream hook (adapter)', () => {
       await emit(ev.run())
       await emit(ev.delta('partial answer'))
       await act(async () => api.stop())
-      expect(fake.cancel).toHaveBeenCalledWith('r1')
+      expect(fake.cancel).toHaveBeenCalledWith('r1', true)
       expect(api.state.status).toBe('stopped')
       expect(api.state.draft).toBe('partial answer')
       expect(onSettled).toHaveBeenCalledWith({ status: 'stopped', conversationId: 'conv-1' })
@@ -399,7 +411,58 @@ describe('Ask UNI stream hook (adapter)', () => {
       await act(async () => {
         resolveStart({ ok: true, requestId: 'slow' })
       })
-      expect(fake.cancel).toHaveBeenCalledWith('slow')
+      expect(fake.cancel).toHaveBeenCalledWith('slow', true)
+    })
+
+    it('a stopped start that answers after the next question selects nothing', async () => {
+      let resolveStart: (s: AskUniStreamStart) => void = () => undefined
+      fake.stream.mockImplementationOnce(
+        () =>
+          new Promise<AskUniStreamStart>((res) => {
+            resolveStart = res
+          }),
+      )
+      const onConversation = vi.fn()
+      await mount({ workspaceId: 'ws-1', onConversation })
+      await ask('A')
+      await act(async () => api.stop())
+      await act(async () => api.reset())
+      await act(async () => resolveStart({ ok: true, requestId: 'slow' }))
+      // the person's Stop still reaches the server, but A's late frames are nobody's
+      expect(fake.cancel).toHaveBeenCalledWith('slow', true)
+      await emit(ev.run('slow', 'conv-A'))
+      expect(onConversation).not.toHaveBeenCalled()
+      expect(api.state.conversationId).toBeNull()
+    })
+
+    it('says a stop nothing confirmed within 15 s, so nothing follows it by itself', async () => {
+      vi.useFakeTimers()
+      await mount()
+      await ask()
+      await emit(ev.run())
+      await act(async () => api.stop())
+      await act(async () => {
+        vi.advanceTimersByTime(15_000)
+      })
+      expect(api.settling).toBe(false)
+      expect(api.state.stopUnconfirmed).toBe(true)
+    })
+
+    it('says a stop the host could not confirm, and nothing of one the server ended', async () => {
+      await mount()
+      await ask()
+      await emit(ev.run())
+      await act(async () => api.stop())
+      await emit({ type: 'error', requestId: 'r1', code: 'cancelled', unconfirmed: true })
+      expect(api.settling).toBe(false)
+      expect(api.state.stopUnconfirmed).toBe(true)
+
+      await ask('next')
+      expect(api.state.stopUnconfirmed).toBeUndefined()
+      await act(async () => api.stop())
+      await emit({ type: 'error', requestId: 'r2', code: 'cancelled' })
+      expect(api.settling).toBe(false)
+      expect(api.state.stopUnconfirmed).toBeUndefined()
     })
 
     it('Stop outside a running turn does nothing', async () => {

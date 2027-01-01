@@ -291,6 +291,46 @@ describe('markdown AI panel skills attach (X4)', () => {
     expect(container!.querySelectorAll('.ai-composer .ai-skill-chip')).toHaveLength(1)
   })
 
+  it('a second Enter while the skills are read queues nothing (UNI-3062)', async () => {
+    const { skillText } = await mountPanel()
+    let resolve!: (body: string) => void
+    skillText.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done
+        }),
+    )
+    click(container!.querySelector('.ai-plus-btn'))
+    await flush()
+    click(container!.querySelector('.ai-plus-skill'))
+    typeInComposer(container!, 'Draft the report')
+    pressEnterInComposer(container!)
+    await flush()
+    pressEnterInComposer(container!)
+    expect(container!.querySelector('.ai-queue-strip')).toBeNull()
+    await act(async () => resolve('Use clear headings.'))
+    await flush()
+    act(() => harness.finishRun?.())
+    await flush()
+    await flush()
+    expect(harness.runs).toHaveLength(1)
+  })
+
+  it('a queued message open for editing is not sent when the run ends (UNI-3062)', async () => {
+    await mountPanel()
+    typeInComposer(container!, 'First')
+    pressEnterInComposer(container!)
+    await flush()
+    typeInComposer(container!, 'Second, unfinished')
+    pressEnterInComposer(container!)
+    click(container!.querySelector('.ai-queue-open'))
+    act(() => harness.finishRun?.())
+    await flush()
+    await flush()
+    expect(harness.runs).toEqual(['First'])
+    expect(container!.querySelector('.ai-queue-edit')).not.toBeNull()
+  })
+
   it('a catalog permission refusal retains the draft without replacing the previous reply', async () => {
     const { skillText } = await mountPanel()
     typeInComposer(container!, 'First')

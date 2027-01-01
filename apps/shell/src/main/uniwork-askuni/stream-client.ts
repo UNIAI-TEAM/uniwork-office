@@ -37,12 +37,20 @@ export interface AskUniStreamClient {
   /** emits the non-terminal events through onEvent and resolves with the terminal one */
   stream(
     req: AskUniStreamRequest,
-    opts: { signal: AbortSignal; onEvent(ev: AskUniStreamPayload): void },
+    opts: {
+      signal: AbortSignal
+      onEvent(ev: AskUniStreamPayload): void
+      /** the terminal came from the server, not from the connection giving out */
+      onServerEnd?(): void
+    },
   ): Promise<AskUniStreamTerminal>
+  /** asks the server to end a run it is answering; false when it did not take the request */
+  stop(workspaceId: string, runId: string): Promise<boolean>
 }
 
 /** no byte for this long (the server pings every 15 s) -> provider_timeout */
 export const ASKUNI_STREAM_IDLE_MS = 45_000
+const STOP_TIMEOUT_MS = 15_000
 /** the whole exchange, however lively: a run never legitimately takes this long */
 const STREAM_CEILING_MS = 10 * 60_000
 const ID = /^[A-Za-z0-9_-]{1,128}$/
@@ -291,7 +299,21 @@ export function createAskUniStreamClient(
   const idleMs = options.idleMs ?? ASKUNI_STREAM_IDLE_MS
 
   return {
-    async stream(req, { signal, onEvent }) {
+    async stop(workspaceId, runId) {
+      try {
+        await send<void>({
+          method: 'POST',
+          route: `/workspaces/${encodeURIComponent(workspaceId)}/ai/runs/${encodeURIComponent(runId)}/stop`,
+          timeoutMs: STOP_TIMEOUT_MS,
+          read: async (response) => void (await response.body?.cancel()),
+        })
+        return true
+      } catch {
+        return false
+      }
+    },
+
+    async stream(req, { signal, onEvent, onServerEnd }) {
       if (signal.aborted) return CANCELLED
       try {
         return await send<AskUniStreamTerminal>({
@@ -305,7 +327,8 @@ export function createAskUniStreamClient(
           signal,
           timeoutMs: idleMs,
           idle: { ceilingMs: STREAM_CEILING_MS },
-          read: (response, progress) => readEvents(response, signal, onEvent, progress, idleMs),
+          read: (response, progress) =>
+            readEvents(response, signal, { onEvent, onServerEnd }, progress, idleMs),
         })
       } catch (error) {
         return signal.aborted ? CANCELLED : failure(error)
@@ -317,7 +340,10 @@ export function createAskUniStreamClient(
 async function readEvents(
   response: Response,
   signal: AbortSignal,
-  onEvent: (ev: AskUniStreamPayload) => void,
+  {
+    onEvent,
+    onServerEnd,
+  }: { onEvent(ev: AskUniStreamPayload): void; onServerEnd?: (() => void) | undefined },
   progress: (() => void) | undefined,
   idleMs: number,
 ): Promise<AskUniStreamTerminal> {
@@ -364,6 +390,7 @@ async function readEvents(
       if (terminal) break
     }
     parser.end()
+    if (terminal) onServerEnd?.()
     return terminal ?? { type: 'error', code: 'stream_ended' }
   } finally {
     clearTimeout(timer)

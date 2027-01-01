@@ -346,6 +346,21 @@ describe('askUniStream: events', () => {
     expect(terminal).toEqual({ type: 'error', code: 'stream_ended' })
   })
 
+  it('tells a terminal the server sent from one the connection made up', async () => {
+    const ends = async (frames: string[]) => {
+      const onServerEnd = vi.fn()
+      await client(async () => sse(frames)).stream(REQ, {
+        signal: new AbortController().signal,
+        onEvent: () => undefined,
+        onServerEnd,
+      })
+      return onServerEnd.mock.calls.length
+    }
+    expect(await ends([frame('done', DONE)])).toBe(1)
+    expect(await ends([frame('error', { code: 'ai_cancelled' })])).toBe(1)
+    expect(await ends([frame('delta', { text: 'half' })])).toBe(0)
+  })
+
   it('maps a mid-stream error event code and stops reading', async () => {
     const { events, terminal } = await run(async () =>
       sse([
