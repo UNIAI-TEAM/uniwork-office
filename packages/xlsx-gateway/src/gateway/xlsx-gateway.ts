@@ -1632,14 +1632,7 @@ export async function planCellEditsToXlsx(
           )
         }
         if (!mutation.edits) return result
-        result = applyCellEdits(
-          result,
-          rowNumber,
-          column,
-          mutation.edits,
-          stylesheet,
-          defaultStyle,
-        )
+        result = applyCellEdits(result, rowNumber, column, mutation.edits, stylesheet, defaultStyle)
         // Mark the final cell here to avoid rewriting the whole sheet once per spill.
         return dynamicArrayCm !== null && anchors?.has(toA1Address(rowNumber - 1, column))
           ? markDynamicArrayAnchor(result, dynamicArrayCm)

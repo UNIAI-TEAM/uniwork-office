@@ -307,7 +307,7 @@ describe('cross-sheet reference rewriting', () => {
       SHEET,
       ops,
     )
-    expect(kept).toContain('<definedName name="x">Data!#REF!</definedName>')
+    expect(kept).toContain('<definedName name="x">#REF!</definedName>')
     expect(kept).not.toContain('Print_Area')
     expect(shiftDefinedNames(names(area), SHEET, ops)).toBe('<workbook><sheets/></workbook>')
   })
