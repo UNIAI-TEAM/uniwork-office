@@ -8362,9 +8362,18 @@ function noteParagraphReader(ctx: BuildContext): NoteParagraphReader {
       : []
     const sp = effectiveSpacingTwips(eff, rctx.compat)
     const line = eff.spacing.line
+    const { left, right, firstLine } = eff.indent
     return {
       runs,
       ...(eff.styleId ? { styleId: eff.styleId } : {}),
+      format: {
+        ...(eff.align ? { align: eff.align } : {}),
+        ...(left ? { indentLeftTwips: left } : {}),
+        ...(right ? { indentRightTwips: right } : {}),
+        ...(firstLine ? { indentFirstLineTwips: firstLine } : {}),
+        ...(eff.widowControl ? {} : { widowControl: false as const }),
+        ...(eff.keepLines ? { keepLines: true as const } : {}),
+      },
       spacing: {
         beforeTwips: sp.before,
         afterTwips: sp.after,

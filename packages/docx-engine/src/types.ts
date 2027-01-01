@@ -1238,6 +1238,19 @@ export interface NoteRun {
   del?: RevisionInfo
 }
 
+/** Paragraph properties of one note paragraph, resolved through its style chain (display only) */
+export interface NoteParaFormat {
+  /** the visual side: w:jc left / right of a w:bidi paragraph arrive swapped */
+  align?: ParaAlign
+  indentLeftTwips?: number
+  indentRightTwips?: number
+  /** negative = hanging */
+  indentFirstLineTwips?: number
+  /** widow/orphan control turned off: a single line may stay on or move to a page */
+  widowControl?: false
+  keepLines?: true
+}
+
 /** One footnote or endnote (display/edit model; separators are preserved separately). */
 export interface NoteInfo {
   /** original w:id, unique within its part */
@@ -1248,8 +1261,12 @@ export interface NoteInfo {
   created?: true
   /** rich display runs (one group per paragraph); gone when an edit rebuilds the note as plain text */
   richParas?: NoteRun[][]
+  /** paragraph properties, one entry per paragraph; absent when every paragraph has the defaults */
+  paraFormats?: NoteParaFormat[]
   /** no w:footnoteRef/w:endnoteRef run in the note body: Word renders the entry without a number mark */
   noRefMark?: true
+  /** the white space between the number mark and the text, where it is not one space */
+  markGap?: string
   /** w:pStyle of the first note paragraph (notes without one render with Normal metrics) */
   styleId?: string
   /** the note body holds a Zotero citation field (note text is displayed flat, so the

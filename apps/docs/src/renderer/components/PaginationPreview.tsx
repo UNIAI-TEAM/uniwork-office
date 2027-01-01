@@ -56,15 +56,11 @@ import type { PageLayout } from '../editor/goto'
 import { hfVariantHeightsPx, sectionHfHeights } from '../hf-heights'
 import { pageMargins } from '../page-margins'
 import { noteSeparatorPx, noteSeparatorRulePx } from '../line-metrics'
-import { cssFontFamily } from '../text-layout/font-rules'
 import { syncPreviewLineNumbers } from '../editor/line-numbers'
 import type { EditorView } from '@tiptap/pm/view'
 import { revWhen, type AnchorBlock } from '../editor/margin-annotations'
 import { pageBorderArtStripStyle, pageBorderStyleOf } from '../editor/pagination-gaps'
-import { textColorValue } from '../editor/text-color'
-import { textOutlineCssValue } from '../editor/text-outline'
-import { noteMarkText } from '../note-format'
-import { noteRowBox, noteRunClass } from '../editor/note-dom'
+import { noteRowBox } from '../editor/note-dom'
 import { useI18n } from '../i18n/locale'
 import {
   hfFloatPagePos,
@@ -75,6 +71,7 @@ import {
   wordArtSvgMarkup,
 } from '../editor/hf-dom'
 import { HeaderFooterArea } from './HeaderFooterArea'
+import { NoteContent } from './NoteContent'
 
 import {
   anchoredBoxesOf,
@@ -1495,46 +1492,7 @@ export function PaginationPreview({
                             ...noteRowBox(n).style,
                           }}
                         >
-                          {!n.noRefMark && <sup>{noteMarkText('footnote', n.no)}</sup>}
-                          {n.richParas
-                            ? n.richParas.map((para, pi) => (
-                                <span key={pi}>
-                                  {pi > 0 && <br />}
-                                  {para.map((run, ri) => (
-                                    <span
-                                      key={ri}
-                                      className={noteRunClass(run)}
-                                      style={{
-                                        fontWeight: run.bold ? 600 : undefined,
-                                        fontStyle: run.italic ? 'italic' : undefined,
-                                        textDecoration:
-                                          [
-                                            run.underline && 'underline',
-                                            run.strike && 'line-through',
-                                          ]
-                                            .filter(Boolean)
-                                            .join(' ') || undefined,
-                                        color: run.color ? textColorValue(run.color) : undefined,
-                                        fontSize: run.sizeHalfPoints
-                                          ? `${run.sizeHalfPoints / 2}pt`
-                                          : undefined,
-                                        fontFamily: run.fontAscii
-                                          ? cssFontFamily(run.fontAscii)
-                                          : undefined,
-                                        WebkitTextStroke: run.textOutline
-                                          ? textOutlineCssValue(run.textOutline)
-                                          : undefined,
-                                        textTransform: run.caps === 'all' ? 'uppercase' : undefined,
-                                        fontVariantCaps:
-                                          run.caps === 'small' ? 'small-caps' : undefined,
-                                      }}
-                                    >
-                                      {run.text}
-                                    </span>
-                                  ))}
-                                </span>
-                              ))
-                            : n.text}
+                          <NoteContent item={n} kind="footnote" />
                         </div>
                       ))}
                     </div>
@@ -1572,46 +1530,7 @@ export function PaginationPreview({
                               style={separatorVars('endnote')}
                             />
                           )}
-                          {!n.noRefMark && <sup>{noteMarkText('endnote', n.no)}</sup>}
-                          {n.richParas
-                            ? n.richParas.map((para, pi) => (
-                                <span key={pi}>
-                                  {pi > 0 && <br />}
-                                  {para.map((run, ri) => (
-                                    <span
-                                      key={ri}
-                                      className={noteRunClass(run)}
-                                      style={{
-                                        fontWeight: run.bold ? 600 : undefined,
-                                        fontStyle: run.italic ? 'italic' : undefined,
-                                        textDecoration:
-                                          [
-                                            run.underline && 'underline',
-                                            run.strike && 'line-through',
-                                          ]
-                                            .filter(Boolean)
-                                            .join(' ') || undefined,
-                                        color: run.color ? textColorValue(run.color) : undefined,
-                                        fontSize: run.sizeHalfPoints
-                                          ? `${run.sizeHalfPoints / 2}pt`
-                                          : undefined,
-                                        fontFamily: run.fontAscii
-                                          ? cssFontFamily(run.fontAscii)
-                                          : undefined,
-                                        WebkitTextStroke: run.textOutline
-                                          ? textOutlineCssValue(run.textOutline)
-                                          : undefined,
-                                        textTransform: run.caps === 'all' ? 'uppercase' : undefined,
-                                        fontVariantCaps:
-                                          run.caps === 'small' ? 'small-caps' : undefined,
-                                      }}
-                                    >
-                                      {run.text}
-                                    </span>
-                                  ))}
-                                </span>
-                              ))
-                            : n.text}
+                          <NoteContent item={n} kind="endnote" />
                         </div>
                       ))}
                     </div>
