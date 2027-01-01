@@ -366,3 +366,22 @@ describe('a block deleted whole, read as live text', () => {
     )
   })
 })
+
+describe('a self-closing hyperlink beside a paired one', () => {
+  const links =
+    '<w:p><w:hyperlink r:id="rId1"/><w:hyperlink w:anchor="a"><w:r><w:t>A</w:t></w:r></w:hyperlink></w:p>'
+  const table =
+    '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
+    `<w:tr><w:tc><w:tcPr/>${links}</w:tc></w:tr></w:tbl>`
+
+  it('leaves the markup balanced when the table was removed', async () => {
+    const { xml } = await compare(UNCHANGED_P + table, UNCHANGED_P)
+    expect(unbalancedTag(xml)).toBeNull()
+    expect(xml).toContain('<w:delText>A</w:delText>')
+  })
+
+  it('leaves the markup balanced when the table was added', async () => {
+    const { xml } = await compare(UNCHANGED_P, UNCHANGED_P + table)
+    expect(unbalancedTag(xml)).toBeNull()
+  })
+})

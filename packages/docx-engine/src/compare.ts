@@ -1263,6 +1263,7 @@ function struckParagraph(xml: string, revision: RevisionInfo): string {
     .replace(/<(\/?)w:(t|instrText)(?=[\s>/])/g, (_, slash: string, name: string) =>
       name === 't' ? `<${slash}w:delText` : `<${slash}w:delInstrText`,
     )
+    .replace(EMPTY_LINK, '')
     .replace(
       /<w:hyperlink\b([^>]*)>([\s\S]*?)<\/w:hyperlink>/g,
       (_, attrs: string, inner: string) => {
@@ -1365,9 +1366,13 @@ function withoutObjects(xml: string): string {
   return out + xml.slice(kept)
 }
 
+/** a link around nothing; a rewrite that pairs link tags would take it for the start of the next */
+const EMPTY_LINK = /<w:hyperlink\b[^>]*\/>/g
+
 /** drop the drawings, VML pictures, embedded objects, links and references of a fragment from the other package */
 function withoutForeignObjects(xml: string): string {
   return withoutObjects(xml)
+    .replace(EMPTY_LINK, '')
     .replace(
       /<w:hyperlink\b([^>]*)>([\s\S]*?)<\/w:hyperlink>/g,
       (link, attrs: string, inner: string) => (/\br:id=/.test(attrs) ? inner : link),
