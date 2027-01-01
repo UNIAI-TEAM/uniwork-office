@@ -953,6 +953,12 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   background: var(--color-dialog-primary-hover);
 }
 
+/* no glow of .btn-primary; a focused button keeps its shadow, which is its ring */
+.uw-lock-panel .uw-lock-action:not(:focus-visible),
+.uw-lock-panel .uw-lock-action:hover:not(:focus-visible):not([aria-disabled='true']) {
+  box-shadow: none;
+}
+
 .uw-lock-action[aria-disabled='true'] {
   /* busy, not disabled: it keeps focus, so no box-shadow reset (the focus ring stays) */
   opacity: 0.55;

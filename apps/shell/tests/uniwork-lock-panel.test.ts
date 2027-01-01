@@ -1063,4 +1063,11 @@ describe('the look of the panel (UNI-3045)', () => {
       'var(--color-dialog-primary-hover)',
     )
   })
+
+  // .btn-primary casts a blue glow, at rest and on hover; the ring of :focus-visible is a shadow too
+  it('casts no glow from its button and leaves the keyboard ring alone', () => {
+    expect(css).toMatch(
+      /\.uw-lock-panel \.uw-lock-action:not\(:focus-visible\),\s*\.uw-lock-panel \.uw-lock-action:hover:not\(:focus-visible\):not\(\[aria-disabled='true'\]\)\s*\{\s*box-shadow: none;\s*\}/,
+    )
+  })
 })
