@@ -2391,20 +2391,28 @@ export function pmDocToSavePlan(
   const broken = new Set<string>()
   const marked = new Set<string>()
   const left = new Set<string>()
+  const commentIdsOn = (inline: PmNode) =>
+    (inline.marks ?? [])
+      .filter((mark) => mark.type === 'comment')
+      .flatMap((mark) => String(mark.attrs?.ids ?? '').split(' '))
+      .filter(Boolean)
+  const noteUnmarkedText = (node: PmNode) => {
+    if (node.type === 'text') {
+      const here = commentIdsOn(node)
+      for (const id of marked) if (!here.includes(id)) left.add(id)
+    }
+    node.content?.forEach(noteUnmarkedText)
+  }
   ;(doc.content ?? []).forEach((node) => {
-    if (node.type === 'docTable' || node.type === 'docProtected') return
+    if (node.type === 'docTable' || node.type === 'docProtected') return noteUnmarkedText(node)
     const ids = new Set<string>()
     for (const child of node.content ?? []) {
-      const here: string[] = []
-      for (const mark of child.marks ?? [])
-        if (mark.type === 'comment')
-          for (const id of String(mark.attrs?.ids ?? '').split(' ')) if (id) here.push(id)
-      for (const id of here) {
+      for (const id of commentIdsOn(child)) {
         ids.add(id)
         marked.add(id)
         if (left.has(id)) broken.add(id)
       }
-      if (child.type === 'text') for (const id of marked) if (!here.includes(id)) left.add(id)
+      noteUnmarkedText(child)
     }
     if (ids.size === 0) return
     const idx = validDocxIndex(node.attrs, expectedEpoch)
@@ -2426,16 +2434,28 @@ export function pmDocToSavePlan(
     const holder = commentHolder.get(id)
     if (holder) holder.end = null
   }
+  /** text of the paragraph itself, not a break or the cached text of an atom */
+  const isTextRun = (run: Run) =>
+    !run.noteRef &&
+    !run.math &&
+    !run.ruby &&
+    [...run.text].some((ch) => !'\n\f\v\u001e'.includes(ch))
   /** takes the ids this paragraph does not write whole; returns the ends it does write */
   const dropCommentsHeldElsewhere = (node: PmNode, runs: Run[]) => {
     const opens: string[] = []
     const closes: string[] = []
+    // a broken new range is only its first marked piece: it ends before the unmarked text
+    const open = new Set<string>()
+    const ended = new Set<string>()
     for (const run of runs) {
+      if (isTextRun(run)) for (const id of open) if (!run.commentIds?.includes(id)) ended.add(id)
+      for (const id of run.commentIds ?? []) open.add(id)
       const kept = run.commentIds?.filter((id) => {
         const holder = commentHolder.get(id)
         if (!holder?.shared) return true
         const first = holder.node === node
-        if (holder.home || !holder.end) return first
+        if (holder.home) return first
+        if (!holder.end) return first && !ended.has(id)
         if (first) opens.push(id)
         else if (holder.end === node) closes.push(id)
         return first || holder.end === node

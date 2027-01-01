@@ -472,7 +472,16 @@ describe.each([
 describe('a new comment over several paragraphs', () => {
   const PARAGRAPHS = P(R('first')) + P(R('middle')) + P('') + P(R('second'))
 
-  it.each([
+  const mark =
+    (...words: string[]): Edit =>
+    (editor) => {
+      for (const word of words) {
+        const at = posOf(editor, word)
+        addCommentToRange(editor, at, at + word.length, '7')
+      }
+    }
+
+  it.each<[string, string, Edit, string]>([
     [
       'part of it moved behind unmarked text of the next paragraph',
       P(R('marked tail')) + P(R('second')),
@@ -480,23 +489,42 @@ describe('a new comment over several paragraphs', () => {
         addCommentToRange(editor, posOf(editor, 'marked'), posOf(editor, 'marked', 6), '7')
         moveToEnd('ked', 0, 3)(editor)
       },
+      'mar',
     ],
     [
       'two marked words with unmarked text between them',
       P(R('one tail')) + P(R('head two')),
-      (editor: Editor) => {
-        addCommentToRange(editor, posOf(editor, 'one'), posOf(editor, 'one', 3), '7')
-        addCommentToRange(editor, posOf(editor, 'two'), posOf(editor, 'two', 3), '7')
-      },
+      mark('one', 'two'),
+      'one',
     ],
-  ])('stays off the unmarked text: %s', async (_what, body, edit) => {
+    [
+      'unmarked text between two marked words of the first paragraph',
+      P(R('one tail two')) + P(R('three')),
+      mark('one', 'two', 'three'),
+      'one',
+    ],
+    [
+      'a line break inside the marked text, before the unmarked text',
+      P(R('one') + '<w:r><w:br/></w:r>' + R('two tail three')) + P(R('four')),
+      mark('one', 'two', 'three', 'four'),
+      'onetwo',
+    ],
+    [
+      'an unmarked table between two marked paragraphs',
+      P(R('one')) +
+        `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>${P(R('tail'))}</w:tc></w:tr></w:tbl>` +
+        P(R('two')),
+      mark('one', 'two'),
+      'one',
+    ],
+  ])('stays off the unmarked text: %s', async (_what, body, edit, kept) => {
     const out = await saved(body, edit, COMMENTS)
     expect(out.comment).toEqual([1, 1, 1])
     const range = out.body.slice(
       out.body.indexOf('commentRangeStart'),
       out.body.indexOf('commentRangeEnd'),
     )
-    expect(range).not.toContain('tail')
+    expect(range.replace(/^[^>]*>|<[^>]*>?/g, '')).toBe(kept)
     expect(range).not.toContain('</w:p>')
   })
 

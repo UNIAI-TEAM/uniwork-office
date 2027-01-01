@@ -264,12 +264,12 @@ export function altChunkPartPath(
   return resolveRelationshipTargetPath(sourcePath, rel.target)
 }
 
-/** what a package may hold beside its one chunk and still be replaced by it: the document
- *  properties (carried over) and the parts that only style the file's own text, of which
- *  there is none. Settings can hold the file's own data (variables, protection, mail
- *  merge), so a package with a settings part is not replaced */
+/** what a package may hold beside its one chunk and still be replaced by it: the parts that
+ *  only style the file's own text, of which there is none. Settings (variables, protection,
+ *  mail merge) and document properties are the file's own data, so a package that has them
+ *  is not replaced */
 const REPLACEABLE_HOST_PART =
-  /^(\[Content_Types\]\.xml|_rels\/\.rels|docProps\/.+|word\/(styles|stylesWithEffects|webSettings|fontTable)\.xml|word\/theme\/[^/]+\.xml)$/
+  /^(\[Content_Types\]\.xml|_rels\/\.rels|word\/(styles|stylesWithEffects|webSettings|fontTable)\.xml|word\/theme\/[^/]+\.xml)$/
 
 /** false when opening the chunk as the document would lose something of the file around it */
 export function hostHoldsOnlyChunk(zip: JSZip, docPath: string, chunkPath: string): boolean {
@@ -277,59 +277,6 @@ export function hostHoldsOnlyChunk(zip: JSZip, docPath: string, chunkPath: strin
   return Object.values(zip.files).every(
     ({ dir, name }) => dir || own.has(name) || REPLACEABLE_HOST_PART.test(name),
   )
-}
-
-/** the `name` elements of a package list part, each as a self-closing tag without a prefix,
- *  and the part without those `drop` picks */
-function listEntries(xml: string, name: string, drop: (tag: string) => boolean) {
-  const element = new RegExp(
-    `<(?:[\\w.-]+:)?${name}\\b([^>]*?)(?:/>|>\\s*</(?:[\\w.-]+:)?${name}\\s*>)`,
-    'g',
-  )
-  const tags: string[] = []
-  const rest = xml.replace(element, (whole, attrs: string) => {
-    const tag = `<${name}${attrs}/>`
-    tags.push(tag)
-    return drop(tag) ? '' : whole
-  })
-  return { tags, rest }
-}
-
-const isPropsRel = (tag: string) => /\bTarget\s*=\s*["']\/?docProps\//.test(tag)
-const isPropsType = (tag: string) => /\bPartName\s*=\s*["']\/docProps\//.test(tag)
-const extensionOf = (tag: string) =>
-  /\bExtension\s*=\s*["']([^"']+)["']/.exec(tag)?.[1]?.toLowerCase() ?? ''
-const keep = () => false
-
-/** the file's document properties (docProps), moved into the package that replaces it */
-export async function carryDocProps(host: JSZip, inner: JSZip): Promise<void> {
-  const props = Object.values(host.files).filter(
-    (file) => !file.dir && file.name.startsWith('docProps/'),
-  )
-  if (props.length === 0) return
-  // the converter's own properties give way: they are not the file's
-  for (const name of Object.keys(inner.files)) if (name.startsWith('docProps/')) inner.remove(name)
-  for (const file of props) inner.file(file.name, await file.async('uint8array'))
-  const hostRels = (await host.file('_rels/.rels')?.async('string')) ?? ''
-  const innerRels = await inner.file('_rels/.rels')?.async('string')
-  if (innerRels) {
-    const added = listEntries(hostRels, 'Relationship', keep)
-      .tags.filter(isPropsRel)
-      .map((tag, i) => tag.replace(/\bId\s*=\s*["'][^"']*["']/, `Id="rIdHostProp${i + 1}"`))
-    const { rest } = listEntries(innerRels, 'Relationship', isPropsRel)
-    inner.file('_rels/.rels', rest.replace('</Relationships>', `${added.join('')}</Relationships>`))
-  }
-  const hostTypes = (await host.file('[Content_Types].xml')?.async('string')) ?? ''
-  const innerTypes = await inner.file('[Content_Types].xml')?.async('string')
-  if (innerTypes) {
-    const known = new Set(listEntries(innerTypes, 'Default', keep).tags.map(extensionOf))
-    const added = [
-      ...listEntries(hostTypes, 'Default', keep).tags.filter((t) => !known.has(extensionOf(t))),
-      ...listEntries(hostTypes, 'Override', keep).tags.filter(isPropsType),
-    ]
-    const { rest } = listEntries(innerTypes, 'Override', isPropsType)
-    inner.file('[Content_Types].xml', rest.replace('</Types>', `${added.join('')}</Types>`))
-  }
 }
 
 /**

@@ -46,7 +46,6 @@ import { assertZipWithinLimits, loadDocxZip } from './zip-load'
 import {
   altChunkPartPath,
   altChunkToDocx,
-  carryDocProps,
   hasAltChunkHtmlConverter,
   hostHoldsOnlyChunk,
 } from './alt-chunk'
@@ -992,7 +991,6 @@ async function wholeBodyChunkDocx(
         (sectPr || innerXml.slice(contentEnd, innerEnd)) +
         innerXml.slice(innerEnd),
     )
-    await carryDocProps(zip, inner)
     return await inner.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
   } catch {
     return null
