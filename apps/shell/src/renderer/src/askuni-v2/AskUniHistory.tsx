@@ -276,6 +276,15 @@ export function AskUniHistory({
                           <span className="askuni2-history-title">
                             {c.title || t('askUniV2Untitled')}
                           </span>
+                          {c.lastSurface ? (
+                            <span className="askuni2-history-surface" data-history-surface>
+                              {t(
+                                c.lastSurface === 'web'
+                                  ? 'askUniV2SurfaceWeb'
+                                  : 'askUniV2SurfaceApp',
+                              )}
+                            </span>
+                          ) : null}
                         </button>
                         <button
                           type="button"

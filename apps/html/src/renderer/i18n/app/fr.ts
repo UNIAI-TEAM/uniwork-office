@@ -178,6 +178,7 @@ export const fr = {
   imageRemoveBg: "Supprimer l'arrière-plan",
   imageResetSize: 'Rétablir la taille',
   imageCutoutTolerance: 'Tolérance',
+  imageCutoutAlmostAll: "Presque toute l'image serait supprimée ; réduisez la tolérance.",
   imageCutoutHint:
     "La couleur d'arrière-plan est échantillonnée automatiquement sur les bords de l'image ; plus la tolérance est élevée, plus les couleurs proches sont supprimées. Environ {pct} % des pixels ont été supprimés dans cet aperçu.",
   imageCropHint:

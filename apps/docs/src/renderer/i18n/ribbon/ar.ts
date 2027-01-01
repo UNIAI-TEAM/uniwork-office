@@ -49,6 +49,7 @@ export const ar = {
   ribbonImageLoadFail: 'فشل تحميل الصورة',
   ribbonImageProcessFail: 'فشلت معالجة الصورة',
   ribbonCutoutTolerance: 'التفاوت',
+  ribbonCutoutAlmostAll: 'ستُزال الصورة كلها تقريبًا؛ جرّب تفاوتًا أقل.',
   ribbonCutoutHint:
     'يتم أخذ عينة من لون الخلفية تلقائيًا من حواف الصورة؛ كلما زاد التفاوت، زادت الألوان المتشابهة التي تتم إزالتها. تمت إزالة نحو {pct}% من وحدات البكسل في هذه المعاينة.',
   ribbonOk: 'موافق',

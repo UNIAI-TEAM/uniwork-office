@@ -174,6 +174,7 @@ export const pl = {
   imageRemoveBg: 'Usuń tło',
   imageResetSize: 'Resetuj rozmiar',
   imageCutoutTolerance: 'Tolerancja',
+  imageCutoutAlmostAll: 'Zostałby usunięty prawie cały obraz; zmniejsz tolerancję.',
   imageCutoutHint:
     'Kolory tła są próbkowane z krawędzi obrazu; większa tolerancja usuwa więcej podobnych kolorów. W tym podglądzie usunięto około {pct}% pikseli.',
   imageCropHint:

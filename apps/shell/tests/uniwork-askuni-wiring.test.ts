@@ -176,7 +176,13 @@ describe('registerUniworkAskUni: a stream client that throws synchronously (UNI-
     expect(start).toMatchObject({ ok: true })
     await new Promise((r) => setTimeout(r, 20))
     expect(sent).toEqual([
-      { type: 'error', code: 'error', requestId: (start as { requestId: string }).requestId },
+      {
+        type: 'error',
+        code: 'error',
+        requestId: (start as { requestId: string }).requestId,
+        // no answer of a server: nothing confirms that no run goes on
+        unconfirmed: true,
+      },
     ])
   })
 })

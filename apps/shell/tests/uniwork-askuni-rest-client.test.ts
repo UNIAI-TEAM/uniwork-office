@@ -114,6 +114,22 @@ describe('conversations and messages', () => {
     })
   })
 
+  it('keeps the surface a conversation was last asked from, and only a known one', async () => {
+    const row = (id: string, last_surface: unknown) => ({ id, title: id, last_surface })
+    const fetch = vi.fn<FetchLike>(async () =>
+      json(200, {
+        conversations: [row('c1', 'web'), row('c2', 'app'), row('c3', 'tv'), row('c4', 7)],
+      }),
+    )
+    const result = await rest(fetch).conversations(WS)
+    expect(result.ok && result.conversations.map((c) => c.lastSurface)).toEqual([
+      'web',
+      'app',
+      undefined,
+      undefined,
+    ])
+  })
+
   it('reads messages bounded like the stream done message', async () => {
     const fetch = vi.fn<FetchLike>(async () =>
       json(200, {

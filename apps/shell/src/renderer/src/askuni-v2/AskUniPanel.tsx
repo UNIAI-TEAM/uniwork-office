@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import './frame.css'
-import { AskUniModeButton, AskUniTaintedNote, UniAiMark, writeModeState } from '@genoffice/ui'
+import {
+  AI_QUEUE_LABELS,
+  AiQueueStrip,
+  ASKUNI_MAX_QUESTION,
+  AskUniModeButton,
+  AskUniTaintedNote,
+  UniAiMark,
+  useAskUniQueue,
+  writeModeState,
+} from '@genoffice/ui'
 import { useI18n, type StringKey } from '../locale'
 import type {
   AskUniFocusKind,
@@ -15,7 +24,13 @@ import { AskUniThread } from './AskUniThread'
 import { frameBridge } from './frame-bridge'
 import { greetingKey, greetingName } from './greeting'
 import { useAskModelSelection } from './model-choice'
-import { useAskUniStream } from './use-ask-uni-stream'
+import { useAskUniStream, type AskUniAskInput } from './use-ask-uni-stream'
+
+/** what a queued message keeps of how it was written */
+interface Queued {
+  input: AskUniComposerInput
+  with: Pick<AskUniAskInput, 'model' | 'effort' | 'mode'>
+}
 
 const SUGGESTIONS: readonly StringKey[] = [
   'askUniV2SuggestionOverdue',
@@ -119,7 +134,15 @@ export function AskUniPanel({
   const onSettled = useCallback(() => setRefreshKey((k) => k + 1), [])
   // the mode the button shows, sent with every question; without one the app sends `ask`
   const mode = writeModeState(selection.actions)?.mode
-  const stream = useAskUniStream({ workspaceId, mode, onConversation, onSettled })
+  const turns = useAskUniStream({ workspaceId, mode, onConversation, onSettled })
+  // each conversation has its own queue; a message is sent into the one it waited in
+  const unnamedScope = `${workspaceId}:`
+  const { queue, stream, queueing } = useAskUniQueue<Queued>({
+    stream: turns,
+    scope: `${workspaceId}:${conversationId ?? ''}`,
+    unnamedScope,
+    submit: (question, meta) => send({ ...meta.input, question }, conversationId, meta.with),
+  })
 
   // another workspace has other conversations: start clean
   const streamRef = useRef(stream)
@@ -161,17 +184,18 @@ export function AskUniPanel({
   }, [])
 
   const locale = lang === 'vi' ? 'vi' : 'en'
-  const ask = (input: AskUniComposerInput, conversation: string | null) => {
+  const chosen = (): Queued['with'] => ({
+    ...(selection.model ? { model: selection.model } : {}),
+    ...(selection.effort ? { effort: selection.effort } : {}),
+  })
+  function send(input: AskUniComposerInput, conversation: string | null, how: Queued['with']) {
     onNoticeDone?.()
     if (conversation) sent.current.set(conversation, input)
     else unnamed.current = input
-    return stream.ask({
-      ...input,
-      conversationId: conversation ?? undefined,
-      ...(selection.model ? { model: selection.model } : {}),
-      ...(selection.effort ? { effort: selection.effort } : {}),
-    })
+    return turns.ask({ ...input, conversationId: conversation ?? undefined, ...how })
   }
+  const ask = (input: AskUniComposerInput, conversation: string | null) =>
+    send(input, conversation, chosen())
   // a conversation that read text the asker did not write holds Auto back
   const tainted = conversations.items.find((c) => c.id === conversationId)?.tainted === true
   /** unknown for an older conversation: its page and mentions are not stored with the messages */
@@ -203,6 +227,7 @@ export function AskUniPanel({
   // running answer is left alone (leaving cancels it here)
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Escape' || e.defaultPrevented || opening || streaming) return
+    if (stream.settling) return
     if (e.currentTarget.querySelector('.askuni2-popover, .wb-confirm')) return
     open(null)
   }
@@ -278,7 +303,42 @@ export function AskUniPanel({
               onSave={selection.saveMode}
             />
           }
-          onStop={stream.stop}
+          onStop={() => {
+            queue.hold()
+            stream.stop()
+          }}
+          // a question waiting to start a new conversation does not join this one's queue
+          queue={
+            nextIsNew.current
+              ? undefined
+              : {
+                  on: queueing,
+                  add: (input) =>
+                    queue.enqueue(input.question, {
+                      input,
+                      // a mode not read yet is Ask: one read later (Auto) is not this message's
+                      with: { ...chosen(), mode: mode ?? 'ask' },
+                    }),
+                }
+          }
+          over={
+            <AiQueueStrip
+              items={queue.queued}
+              labels={AI_QUEUE_LABELS[lang]}
+              held={queue.held}
+              onTogglePause={queue.togglePaused}
+              onUpdate={queue.update}
+              onMove={queue.move}
+              onRemove={queue.remove}
+              onClear={queue.clear}
+              onEditing={queue.setEditing}
+              onSendNow={(id) => {
+                queue.sendNow(id)
+                if (streaming) stream.stop()
+              }}
+              maxLength={ASKUNI_MAX_QUESTION}
+            />
+          }
         />
       </div>
       {opening ? (

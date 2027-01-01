@@ -70,6 +70,8 @@ export const th = {
   askUniV2GroupRooms: 'ห้องแชท',
   askUniV2GroupTasks: 'งาน',
   askUniV2History: 'ประวัติการสนทนา',
+  askUniV2SurfaceWeb: 'เว็บ',
+  askUniV2SurfaceApp: 'แอป',
   askUniV2HistoryEmpty: 'ยังไม่มีการสนทนา',
   askUniV2HistoryFailed: 'โหลดการสนทนาของคุณไม่สำเร็จ',
   askUniV2HistoryWith: 'ประวัติการสนทนา: {title}',

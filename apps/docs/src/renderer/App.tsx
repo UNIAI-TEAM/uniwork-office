@@ -217,6 +217,7 @@ import {
   hfCommitTarget,
   hfLinked,
   hfPictureLinkRows,
+  hfShownValues,
   hfTextCommit,
   ownHf,
   resolveHf,
@@ -508,6 +509,7 @@ import {
   type ContextMenuState,
 } from './components/ContextMenu'
 import { RedactDialog } from './editor/RedactDialog'
+import { redactionLabelIn, redactLabelsInFile } from './editor/redaction'
 import {
   CellMarginsDialog,
   DeleteCellsDialog,
@@ -1635,7 +1637,8 @@ export function App() {
   const [redactTarget, setRedactTarget] = useState<{
     from: number
     to: number
-    seed: string
+    usedLabels: string[]
+    storedLabel: string | null
   } | null>(null)
   /** Word's table dialogs, shared by the ribbon, the right-click menu and the Table menu */
   const [tableDialog, setTableDialog] = useState<TableDialogKind | null>(null)
@@ -4187,12 +4190,17 @@ export function App() {
     if (!editor) return
     const { from, to } = editor.state.selection
     if (from === to) return
-    // Never seed with the selected text: the label is what the model sees, so
-    // pre-filling the hidden value would leak it on a bare Enter press.
     setRedactTarget({
       from,
       to,
-      seed: '',
+      // the dialog makes its default from these names, never from the selected words
+      usedLabels: redactLabelsInFile(
+        editor.getJSON(),
+        hfShownValues(hfStateRef.current),
+        footnotesLiveRef.current,
+        endnotesLiveRef.current,
+      ),
+      storedLabel: redactionLabelIn(editor, from, to),
     })
   }, [editor])
 
@@ -10849,7 +10857,8 @@ export function App() {
       )}
       {doc && redactTarget && (
         <RedactDialog
-          seed={redactTarget.seed}
+          usedLabels={redactTarget.usedLabels}
+          storedLabel={redactTarget.storedLabel}
           onCancel={() => {
             setRedactTarget(null)
             editor?.view.focus()
