@@ -2832,7 +2832,11 @@ export function pmDocToSavePlan(
           if (textboxSizes) xml = patchTextboxSizes(xml, textboxSizes)
           if (textboxStyles) xml = patchShapeStyles(xml, textboxStyles)
           for (const change of [...shapeWrapChanges].sort((a, b) => b.index - a.index)) {
-            const location = { shapeId: change.shapeId, boxIndex: change.index }
+            const location = {
+              shapeId: change.shapeId,
+              boxIndex: change.index,
+              drawingDocPrId: original.textboxes?.[change.index]?.drawingDocPrId,
+            }
             if (change.wrapChanged) {
               xml = applyShapeWrapAt(
                 xml,
@@ -2845,7 +2849,8 @@ export function pmDocToSavePlan(
             }
           }
           for (const { index, shapeId, move } of shapeMoves) {
-            xml = moveShapeAnchorAt(xml, { shapeId, boxIndex: index }, move)
+            const drawingDocPrId = original.textboxes?.[index]?.drawingDocPrId
+            xml = moveShapeAnchorAt(xml, { shapeId, boxIndex: index, drawingDocPrId }, move)
           }
           const mirrored = node.attrs?.imageWrap as ImageWrap | typeof SHAPE_INLINE_WRAP | null
           // an inline shape has no position: a drag that preceded the inline

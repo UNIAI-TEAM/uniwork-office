@@ -437,6 +437,8 @@ export interface ShapeDrawingLocation {
   shapeId?: string
   /** fallback ordinal among box drawings (generated shapes have no id) */
   boxIndex: number
+  /** a shape with neither text nor id: the wp:docPr id of its drawing (TextboxDisplay.drawingDocPrId) */
+  drawingDocPrId?: string
 }
 
 function shapeDrawingSegment(
@@ -453,6 +455,9 @@ function shapeDrawingSegment(
     )
     return found ?? null
   }
+  // such a drawing is not among the box drawings an ordinal counts
+  if (location.drawingDocPrId !== undefined)
+    return drawingByDocPrId(paragraphXml, location.drawingDocPrId)
   return boxDrawingSegments(paragraphXml)[location.boxIndex] ?? null
 }
 
