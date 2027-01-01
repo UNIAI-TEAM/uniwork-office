@@ -68,7 +68,10 @@ describe('ribbon without a host AI grant', () => {
     expect(entry!.getAttribute('aria-disabled')).toBe('true')
     // not `disabled`: a disabled button takes no hover / focus, so the reason could never be read
     expect(entry!.disabled).toBe(false)
-    expect(entry!.dataset.tip).toBe(hint)
+    // the icon alone: the tip names it, with the reason under the name
+    expect(entry!.textContent).toBe('')
+    expect(entry!.dataset.tip).toBe('Mind')
+    expect(entry!.dataset.tipDetail).toBe(hint)
     expect(entry!.getAttribute('aria-label')).toContain(hint)
   })
 
@@ -97,12 +100,44 @@ describe('ribbon without a host AI grant', () => {
   })
 })
 
+describe('the Mind group is icons only', () => {
+  it('shows no words, and names every button in its label and screen tip', () => {
+    const buttons = [...renderRibbon({ showAi: true }).querySelectorAll('button.ai-entry')]
+    const zh = strings.zh
+    expect(buttons.map((b) => b.textContent)).toEqual(['', '', '', ''])
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Mind',
+      zh.aiRestyleBtn,
+      zh.aiThemeBtn,
+      zh.aiSummarizeBtn,
+    ])
+    expect(buttons.slice(1).map((b) => b.getAttribute('data-tip'))).toEqual([
+      zh.aiRestyleBtn,
+      zh.aiThemeBtn,
+      zh.aiSummarizeBtn,
+    ])
+  })
+
+  it('keeps each name on a view-only page, with the notice under it', () => {
+    const onAiPreset = vi.fn()
+    const box = renderRibbon({ showAi: true, readOnly: true, onAiPreset })
+    const restyle = box.querySelector<HTMLButtonElement>(
+      `button[aria-label="${strings.zh.aiRestyleBtn}"]`,
+    )!
+    expect(restyle.dataset.tip).toBe(strings.zh.aiRestyleBtn)
+    expect(restyle.getAttribute('aria-disabled')).toBe('true')
+    expect(restyle.disabled).toBe(false)
+    act(() => restyle.click())
+    expect(onAiPreset).not.toHaveBeenCalled()
+  })
+})
+
 describe('ribbon presets that ask for plan_page (UNI-2326)', () => {
   // no LocaleProvider here: the ribbon speaks the module default, zh
   const zh = strings.zh
   const labels = (box: HTMLElement) =>
     [...box.querySelectorAll<HTMLButtonElement>('button.ai-entry')].map((b) =>
-      b.textContent?.trim(),
+      b.getAttribute('aria-label'),
     )
 
   it('the desktop and the web frame both show Restyle and Theme: both reach the page planner', () => {

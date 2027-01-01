@@ -255,6 +255,7 @@ import {
   rememberAiPanelOpen,
   useDismissablePopover,
   useRibbonCollapse,
+  MindRibbonButton,
   UniAiMark,
   useAiSidebarEnabled,
   useAccountCut,
@@ -9416,20 +9417,20 @@ export default function App() {
               {cap('ai') && (
                 <div className="ribbon-group">
                   <div className="ribbon-group-items">
-                    <button
+                    <MindRibbonButton
                       className={`rb-big ai-entry${aiDock.collapsed ? '' : ' active'}`}
-                      data-tip={t('aiOpenAssistant')}
-                      onClick={() => (aiDock.collapsed ? aiDock.open() : aiDock.collapse())}
+                      name="Mind"
+                      tip={t('aiOpenAssistant')}
+                      onPress={() => (aiDock.collapsed ? aiDock.open() : aiDock.collapse())}
                     >
                       <span className="rb-big-icon">
                         <UniAiMark size={26} />
                       </span>
-                      <span>Mind</span>
-                    </button>
-                    <button
+                    </MindRibbonButton>
+                    <MindRibbonButton
                       className="rb-big ai-entry"
-                      data-tip={t('aiSummarizeBtn')}
-                      onClick={() =>
+                      name={t('aiSummarizeBtn')}
+                      onPress={() =>
                         runAiPreset(
                           t(aiSelection ? 'aiQuickSummarySelPrompt' : 'aiQuickSummaryPrompt'),
                         )
@@ -9440,12 +9441,11 @@ export default function App() {
                           <IconAiSummarize />
                         </span>
                       </span>
-                      <span>{t('aiSummarizeBtn')}</span>
-                    </button>
-                    <button
+                    </MindRibbonButton>
+                    <MindRibbonButton
                       className="rb-big ai-entry"
-                      data-tip={t('aiKeyPointsBtn')}
-                      onClick={() =>
+                      name={t('aiKeyPointsBtn')}
+                      onPress={() =>
                         runAiPreset(
                           t(aiSelection ? 'aiQuickKeyPointsSelPrompt' : 'aiQuickKeyPointsPrompt'),
                         )
@@ -9456,8 +9456,7 @@ export default function App() {
                           <IconAiKeyPoints />
                         </span>
                       </span>
-                      <span>{t('aiKeyPointsBtn')}</span>
-                    </button>
+                    </MindRibbonButton>
                   </div>
                 </div>
               )}

@@ -4,6 +4,7 @@ import {
   RibbonExpandButton,
   useDismissablePopover,
   useRibbonCollapse,
+  MindRibbonButton,
   UniAiMark,
 } from '@genoffice/ui'
 import { findShortcut } from '@genoffice/shortcuts'
@@ -325,8 +326,9 @@ export const Ribbon = memo(function Ribbon(p: Props) {
                 {/* aria-disabled, not disabled: a disabled button gets no hover or focus, so the reason would never show */}
                 <button
                   type="button"
-                  className="rb-big ai-entry ai-off"
-                  data-tip={p.aiOffHint}
+                  className="rb-big ai-entry ai-off mind-ribbon-button"
+                  data-tip="Mind"
+                  data-tip-detail={p.aiOffHint}
                   aria-disabled="true"
                   aria-label={`Mind. ${p.aiOffHint}`}
                   onMouseDown={(e) => e.preventDefault()}
@@ -335,7 +337,6 @@ export const Ribbon = memo(function Ribbon(p: Props) {
                   <span className="rb-big-icon">
                     <UniAiMark variant="glyph" size={26} />
                   </span>
-                  <span>Mind</span>
                 </button>
               </div>
             </div>
@@ -346,53 +347,50 @@ export const Ribbon = memo(function Ribbon(p: Props) {
           <>
             <div className="ribbon-group">
               <div className="ribbon-group-items">
-                <button
-                  type="button"
+                <MindRibbonButton
                   className={`rb-big ai-entry${p.aiOpen ? ' active' : ''}`}
-                  data-tip={t('aiOpenAssistant')}
+                  name="Mind"
+                  tip={t('aiOpenAssistant')}
                   aria-pressed={p.aiOpen}
                   disabled={notReady}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={p.onToggleAi}
+                  onPress={p.onToggleAi}
                 >
                   <span className="rb-big-icon">
                     <UniAiMark size={26} />
                   </span>
-                  <span>Mind</span>
-                </button>
-                <button
-                  type="button"
+                </MindRibbonButton>
+                <MindRibbonButton
                   className="rb-big ai-entry"
-                  data-tip={viewOnlyTip ?? t('aiRestyleBtn')}
+                  name={t('aiRestyleBtn')}
+                  notice={viewOnlyTip}
                   disabled={off}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => p.onAiPreset(t('aiRestylePrompt'))}
+                  onPress={() => p.onAiPreset(t('aiRestylePrompt'))}
                 >
                   <span className="rb-big-icon">
                     <span className="ai-feature-icon" aria-hidden="true">
                       <IconWand size={24} />
                     </span>
                   </span>
-                  <span>{t('aiRestyleBtn')}</span>
-                </button>
+                </MindRibbonButton>
                 <div className="rb-menu-wrap" ref={themeRef}>
-                  <button
-                    type="button"
+                  <MindRibbonButton
                     className={`rb-big ai-entry${themeOpen ? ' active' : ''}`}
-                    data-tip={viewOnlyTip ?? t('aiThemeBtn')}
+                    name={t('aiThemeBtn')}
+                    notice={viewOnlyTip}
                     aria-haspopup="menu"
                     aria-expanded={themeOpen}
                     disabled={off}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => setThemeOpen((v) => !v)}
+                    onPress={() => setThemeOpen((v) => !v)}
                   >
                     <span className="rb-big-icon">
                       <span className="ai-feature-icon" aria-hidden="true">
                         <IconPalette size={24} />
                       </span>
                     </span>
-                    <span>{t('aiThemeBtn')}</span>
-                  </button>
+                  </MindRibbonButton>
                   {themeOpen && (
                     <div className="rb-menu" role="menu">
                       {THEME_DIRECTIONS.map((key) => (
@@ -412,21 +410,19 @@ export const Ribbon = memo(function Ribbon(p: Props) {
                     </div>
                   )}
                 </div>
-                <button
-                  type="button"
+                <MindRibbonButton
                   className="rb-big ai-entry"
-                  data-tip={t('aiSummarizeBtn')}
+                  name={t('aiSummarizeBtn')}
                   disabled={notReady}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => p.onAiPreset(t('aiSummarizePrompt'))}
+                  onPress={() => p.onAiPreset(t('aiSummarizePrompt'))}
                 >
                   <span className="rb-big-icon">
                     <span className="ai-feature-icon" aria-hidden="true">
                       <IconSummarize size={24} />
                     </span>
                   </span>
-                  <span>{t('aiSummarizeBtn')}</span>
-                </button>
+                </MindRibbonButton>
               </div>
             </div>
 

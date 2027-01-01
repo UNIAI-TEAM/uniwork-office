@@ -60,6 +60,7 @@ import {
   isSymbolFontFamily,
   useDismissablePopover,
   useRibbonCollapse,
+  MindRibbonButton,
   UniAiMark,
   useScrollWindow,
 } from '@genoffice/ui'
@@ -3520,21 +3521,21 @@ function RibbonInner({
               <>
                 <div className="ribbon-group">
                   <div className="ribbon-group-items">
-                    <button
+                    <MindRibbonButton
                       className={`rb-big ai-entry ${showAi ? 'active' : ''}`}
-                      data-tip={t('aiOpenAssistant')}
-                      onClick={onToggleAi}
+                      name="Mind"
+                      tip={t('aiOpenAssistant')}
+                      onPress={onToggleAi}
                     >
                       <span className="rb-big-icon">
                         <UniAiMark size={26} />
                       </span>
-                      <span>Mind</span>
-                    </button>
-                    <button
+                    </MindRibbonButton>
+                    <MindRibbonButton
                       className="rb-big ai-entry"
                       disabled={docEmpty}
-                      data-tip={t('aiSummarizeBtn')}
-                      onClick={() => onAiPreset(t('aiSummarizePrompt'))}
+                      name={t('aiSummarizeBtn')}
+                      onPress={() => onAiPreset(t('aiSummarizePrompt'))}
                     >
                       <span className="rb-big-icon">
                         <span className="ai-feature-icon" aria-hidden="true">
@@ -3560,13 +3561,13 @@ function RibbonInner({
                           </svg>
                         </span>
                       </span>
-                      <span>{t('aiSummarizeBtn')}</span>
-                    </button>
-                    <button
+                    </MindRibbonButton>
+                    <MindRibbonButton
                       className="rb-big ai-entry"
                       disabled={docEmpty || aiEditLocked}
-                      data-tip={aiEditLocked ? t('aiViewOnlyNotice') : t('aiPolishBtn')}
-                      onClick={() =>
+                      name={t('aiPolishBtn')}
+                      notice={aiEditLocked ? t('aiViewOnlyNotice') : undefined}
+                      onPress={() =>
                         onAiPreset(
                           t(
                             editor.state.selection.empty
@@ -3598,13 +3599,13 @@ function RibbonInner({
                           </svg>
                         </span>
                       </span>
-                      <span>{t('aiPolishBtn')}</span>
-                    </button>
-                    <button
+                    </MindRibbonButton>
+                    <MindRibbonButton
                       className="rb-big ai-entry"
                       disabled={docEmpty || aiEditLocked}
-                      data-tip={aiEditLocked ? t('aiViewOnlyNotice') : t('aiTidyBtn')}
-                      onClick={() => onAiPreset(t('aiTidyPrompt'))}
+                      name={t('aiTidyBtn')}
+                      notice={aiEditLocked ? t('aiViewOnlyNotice') : undefined}
+                      onPress={() => onAiPreset(t('aiTidyPrompt'))}
                     >
                       <span className="rb-big-icon">
                         <span className="ai-feature-icon" aria-hidden="true">
@@ -3627,13 +3628,12 @@ function RibbonInner({
                           </svg>
                         </span>
                       </span>
-                      <span>{t('aiTidyBtn')}</span>
-                    </button>
-                    <button
+                    </MindRibbonButton>
+                    <MindRibbonButton
                       className="rb-big ai-entry"
                       disabled={docEmpty}
-                      data-tip={t('aiMindMapBtn')}
-                      onClick={() => onAiPreset(t('aiMindMapPrompt'))}
+                      name={t('aiMindMapBtn')}
+                      onPress={() => onAiPreset(t('aiMindMapPrompt'))}
                     >
                       <span className="rb-big-icon">
                         <span className="ai-feature-icon" aria-hidden="true">
@@ -3652,8 +3652,7 @@ function RibbonInner({
                           </svg>
                         </span>
                       </span>
-                      <span>{t('aiMindMapBtn')}</span>
-                    </button>
+                    </MindRibbonButton>
                   </div>
                   <div className="ribbon-group-label">Mind</div>
                 </div>
