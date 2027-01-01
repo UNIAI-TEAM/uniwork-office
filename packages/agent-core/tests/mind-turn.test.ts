@@ -67,7 +67,7 @@ function harness(server: FakeMindServer, run?: Run, events: MindTurnEvents<numbe
     locale: () => 'vi',
     newKey: () => `key-${++key}`,
   })
-  return { turn, spies, log, ran: e.ran }
+  return { turn, spies, log, ran: e.ran, port: e.port }
 }
 
 const answered = (text: string) => [{ frames: [runFrame(1), delta(2, text), done(3, text)] }]
@@ -866,6 +866,45 @@ describe('mind turn', () => {
 
     expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ cancelled: true }))
     expect(h.spies.onError).not.toHaveBeenCalled()
+  })
+
+  it('prepares a question before its context is read, and sends the skills given', async () => {
+    const server = new FakeMindServer(answered('ok'))
+    const h = harness(server)
+    const order: string[] = []
+    const skill = h.port.skill
+    skill.buildContext = () => {
+      order.push('context')
+      return 'OUTLINE'
+    }
+    await h.turn.send('hello', {
+      prepare: async () => {
+        order.push('prepare')
+        return [{ name: 'mau-cong-van', text: 'Viết theo mẫu' }]
+      },
+    })
+
+    expect(order).toEqual(['prepare', 'context'])
+    expect(server.starts[0]!.skills).toEqual([{ name: 'mau-cong-van', text: 'Viết theo mẫu' }])
+  })
+
+  it.each([
+    ['stopped', (turn: MindTurn<number>) => void turn.stop()],
+    ['let go of the chat', (turn: MindTurn<number>) => turn.release()],
+  ])('asks nothing when %s while the question is being prepared', async (_, leave) => {
+    const server = new FakeMindServer(answered('ok'))
+    const h = harness(server)
+    let ready = (): void => {}
+    const run = h.turn.send('hello', {
+      prepare: () => new Promise<void>((resolve) => (ready = resolve)),
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    leave(h.turn)
+    ready()
+    await run
+
+    expect(server.starts).toEqual([])
+    expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ cancelled: true }))
   })
 
   it('tells the panel why the server refused', async () => {

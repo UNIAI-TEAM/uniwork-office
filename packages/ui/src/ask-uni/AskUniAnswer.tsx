@@ -2,6 +2,7 @@ import { useId, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { AskUniCitation, AskUniMessage } from '@genoffice/ai-provider/askuni'
 import { Markdown, type MarkdownInlineToken } from '../Markdown'
+import { AiSkillChips } from '../AiSkillsMenu'
 import '../markdown.css'
 import type { AskUniStringKey } from '../strings-ask-uni'
 import { UniAiMark } from '../UniAiMark'
@@ -157,6 +158,7 @@ export function AskUniTurn({
       <li className="askuni-v2-turn is-user">
         <p className="askuni-v2-meta">{headed(userName || t('askUniYou'))}</p>
         <p className="askuni-v2-question">{message.content}</p>
+        <AiSkillChips lang={adapter.lang} names={message.skillNames ?? []} />
       </li>
     )
   }

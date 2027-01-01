@@ -24,6 +24,7 @@ import {
   MIND_QUESTION_MAX_RUNES,
   clipToBytes,
   type MindMessage,
+  type MindSkill,
   type MindTurnStartRequest,
   type MindTurnStarted,
   type MindUsage,
@@ -60,6 +61,11 @@ export interface MindSendOptions {
   requestKey?: string
   /** the person started a new conversation: this is its first question */
   fresh?: boolean
+  /**
+   * Called before the question's context is read: the editor puts what goes with this question in
+   * place, and the skills chosen for it are read. Nothing is asked if the run ends meanwhile.
+   */
+  prepare?(): MindSkill[] | void | Promise<MindSkill[] | void>
 }
 
 const BEAT_MS = 20_000
@@ -260,7 +266,19 @@ export class MindTurn<TSnapshot = unknown> {
     options: MindSendOptions,
   ): Promise<void> {
     const { routes, events } = this.options
+    let skills: MindSkill[] | void = undefined
+    if (options.prepare) {
+      const held = this.claim
+      skills = await options.prepare()
+      // stopped, or the panel let go of the chat, before anything was asked
+      if (run.abort.signal.aborted || held !== this.claim) {
+        run.stopHeard?.(true)
+        this.cut(run)
+        return
+      }
+    }
     const request = this.startRequest(question, pending, options)
+    if (skills && skills.length > 0) request.skills = skills
     if (options.fresh) {
       // the new conversation has no place yet, and the old one's is not its own
       this.release()

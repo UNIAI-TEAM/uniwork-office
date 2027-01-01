@@ -25,8 +25,9 @@ export interface AskUniThreadProps {
   /** the stored messages of a conversation; a failed load keeps what is shown. Defaults to the adapter's */
   loadMessages?: (conversationId: string) => Promise<AskUniMessagesResult | AskUniMessage[]>
   stream: AskUniStreamHandle
-  /** the panel resends this question (the last stored one) in the same conversation */
-  onRegenerate: (question: string) => void
+  /** the panel resends this question (the last stored one) in the same conversation, with the
+   *  skills it was stored with */
+  onRegenerate: (question: string, skillNames?: string[]) => void
   /** false for a question the panel cannot send as it was first asked: no regenerate for it */
   canRegenerate?: ((question: string) => boolean) | undefined
   /** the running turn waits for the person: nothing says it is thinking */
@@ -247,7 +248,10 @@ export function AskUniThread({
   const lastAssistant = [...stored]
     .reverse()
     .find((m) => m.role === 'assistant' && !m.id.startsWith('pending-'))
-  const lastQuestion = [...stored].reverse().find((m) => m.role === 'user')?.content ?? ''
+  const asked = [...stored].reverse().find((m) => m.role === 'user')
+  const lastQuestion = asked?.content ?? ''
+  const askAgain = (question: string, skillNames: string[] | undefined) =>
+    skillNames ? onRegenerate(question, skillNames) : onRegenerate(question)
   // a finished live turn carries the regenerate itself; while one runs the stored one shows disabled
   const canRegenerate =
     lastQuestion !== '' &&
@@ -373,7 +377,9 @@ export function AskUniThread({
       conversationId={conversationId}
       proposalState={proposalState}
       onRegenerate={
-        canRegenerate && m.id === lastAssistant?.id ? () => onRegenerate(lastQuestion) : undefined
+        canRegenerate && m.id === lastAssistant?.id
+          ? () => askAgain(lastQuestion, asked?.skillNames)
+          : undefined
       }
       regenerateDisabled={streaming}
       feedback={onFeedback}
@@ -428,7 +434,12 @@ export function AskUniThread({
           proposalState={proposalState}
           onRegenerate={
             liveFinished && (askable?.(state.question) ?? true)
-              ? () => onRegenerate(state.question)
+              ? () =>
+                  askAgain(
+                    state.question,
+                    // the history may hold the question by now, with the skills it went with
+                    asked?.content === state.question ? asked.skillNames : undefined,
+                  )
               : undefined
           }
           feedback={onFeedback}

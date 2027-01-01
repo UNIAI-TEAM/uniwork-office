@@ -6,6 +6,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { AiQueueStrip } from '../AiQueueStrip'
+import { MindPlusGlyph } from '../mind-box/MindBox'
+import { SkillAttachmentDraft, SkillAttachmentMenu } from '../skill-attachments'
 import { AI_QUEUE_LABELS } from '../strings-ai-queue'
 import { askUniText } from '../strings-ask-uni'
 import { mindText } from '../strings-mind-document'
@@ -31,6 +33,45 @@ export interface MindPanelProps {
   headerExtra?: ReactNode
   /** the host's model picker, which stands beside the mode button */
   modelPicker?: ReactNode
+  /** the editor's chips of what goes with the question: the selection, attached files */
+  chips?: ReactNode
+  /** the editor's own control beside the "+", such as Track changes */
+  control?: ReactNode
+  /** opens the editor's file picker: "+" offers files only where the editor takes them */
+  onAddFile?: (() => void) | undefined
+  onPasteFiles?: ((files: File[]) => void) | undefined
+}
+
+/** what the host puts in the box */
+type BoxSlots = Pick<
+  MindPanelProps,
+  'modelPicker' | 'chips' | 'control' | 'onAddFile' | 'onPasteFiles'
+>
+
+/** the "+" of the editors: files, and the installed skills where there are any */
+function Plus({
+  session,
+  onAddFile,
+}: {
+  session: MindSession
+  onAddFile: (() => void) | undefined
+}): ReactElement | null {
+  const { lang, skills } = session
+  if (skills.enabled) {
+    return <SkillAttachmentMenu state={skills} lang={lang} onAddFile={onAddFile} />
+  }
+  if (!onAddFile) return null
+  return (
+    <button
+      type="button"
+      className="mind-icon-btn"
+      onClick={onAddFile}
+      title={mindText(lang, 'attach')}
+      aria-label={mindText(lang, 'attach')}
+    >
+      <MindPlusGlyph />
+    </button>
+  )
 }
 
 function useThreadAdapter(session: MindSession): AskUniAdapter {
@@ -85,14 +126,8 @@ function Queue({
   )
 }
 
-function Composer({
-  session,
-  modelPicker,
-}: {
-  session: MindSession
-  modelPicker: ReactNode
-}): ReactElement {
-  const { lang, value, setValue, queue, stream } = session
+function Composer({ session, slots }: { session: MindSession; slots: BoxSlots }): ReactElement {
+  const { lang, value, setValue, stream, queue, skills, missingSkills, attachFailure } = session
   return (
     <AskUniComposerBox
       queue={{
@@ -100,12 +135,35 @@ function Composer({
         add: () => {
           // the words stay in the box until they have somewhere to go
           if (session.locked) return
-          queue.enqueue(value, { requestKey: crypto.randomUUID() })
+          session.enqueue(value)
           setValue('')
         },
       }}
       over={<Queue session={session} locked={session.locked} />}
-      rowEnd={modelPicker}
+      above={
+        <>
+          {slots.chips}
+          <SkillAttachmentDraft state={skills} lang={lang} />
+          {attachFailure ? (
+            <p className="mind-doc-note" role="alert">
+              {mindText(lang, attachFailure)}
+            </p>
+          ) : null}
+          {missingSkills.length > 0 ? (
+            <p className="mind-doc-note" role="status">
+              {mindText(lang, 'skillMissing', { names: missingSkills.join(', ') })}
+            </p>
+          ) : null}
+        </>
+      }
+      rowStart={
+        <>
+          <Plus session={session} onAddFile={slots.onAddFile} />
+          {slots.control}
+        </>
+      }
+      onPasteFiles={slots.onPasteFiles}
+      rowEnd={slots.modelPicker}
       value={value}
       onValueChange={setValue}
       onSend={() => {
@@ -149,13 +207,13 @@ function Chat({
   session,
   documentName,
   elsewhere,
-  modelPicker,
+  slots,
   onStatus,
 }: {
   session: MindSession
   documentName: string
   elsewhere: MindPanelProps['elsewhere']
-  modelPicker: ReactNode
+  slots: BoxSlots
   onStatus(text: string): void
 }): ReactElement {
   const { lang, stream, conversationId, queue, moved } = session
@@ -232,7 +290,7 @@ function Chat({
           <Queue session={session} locked />
         </div>
       ) : (
-        <Composer session={session} modelPicker={modelPicker} />
+        <Composer session={session} slots={slots} />
       )}
     </>
   )
@@ -257,7 +315,7 @@ function Body(props: MindPanelProps & { onStatus(text: string): void }): ReactEl
         session={session}
         documentName={props.documentName}
         elsewhere={props.elsewhere}
-        modelPicker={props.modelPicker}
+        slots={props}
         onStatus={props.onStatus}
       />
     )

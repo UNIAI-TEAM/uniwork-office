@@ -215,6 +215,8 @@ export interface AskUniMessage {
   proposals?: AskUniProposal[]
   /** a stored answer's tool steps; absent when there are none */
   steps?: AskUniStep[]
+  /** a stored question's attached skills, by name: asking it again reads their texts anew */
+  skillNames?: string[]
 }
 
 export interface AskUniStreamUsage {
@@ -422,10 +424,12 @@ export function asAskUniMessage(raw: unknown): AskUniMessage | null {
   if (raw.role !== 'user' && raw.role !== 'assistant') return null
   const proposals = asAskUniProposals(raw.proposals)
   const steps = asAskUniSteps(raw.steps)
+  const skillNames = Array.isArray(raw.skillNames) ? raw.skillNames.filter(isStr) : []
   return {
     id: raw.id,
     role: raw.role,
     content: raw.content,
+    ...(skillNames.length > 0 ? { skillNames } : {}),
     ...(proposals.length > 0 ? { proposals } : {}),
     ...(steps.length > 0 ? { steps } : {}),
     citations: Array.isArray(raw.citations)

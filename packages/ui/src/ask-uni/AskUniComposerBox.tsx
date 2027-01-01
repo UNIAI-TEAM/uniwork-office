@@ -26,6 +26,8 @@ export interface AskUniComposerBoxProps {
   /** the box's text changed (typing or paste); `caret` is where the cursor now is */
   onValueChange: (value: string, caret: number) => void
   onCaretChange?: (caret: number) => void
+  /** files pasted into the box; without it only text is pasted */
+  onPasteFiles?: (files: File[]) => void
   /** Enter or the Send button on a non-blank box while no turn runs; the host reads its own value */
   onSend: () => void
   onStop: () => void
@@ -113,6 +115,8 @@ export function AskUniComposerBox(props: AskUniComposerBoxProps): ReactElement {
   // plain text only, at the caret, within the cap
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     e.preventDefault()
+    const files = Array.from(e.clipboardData.files ?? [])
+    if (files.length > 0 && props.onPasteFiles) return props.onPasteFiles(files)
     const text = e.clipboardData.getData('text/plain')
     if (!text) return
     const el = e.currentTarget

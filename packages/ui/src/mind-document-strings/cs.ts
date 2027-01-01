@@ -50,4 +50,8 @@ export const cs = {
   waitingYou: 'Mind čeká na váš souhlas.',
   otherTurn: 'Mind ještě odpovídá na jiný požadavek k tomuto souboru.',
   stopOther: 'Zastavit',
+  attach: 'Přiložit soubor',
+  skillsTooLong: 'Přiložené dovednosti jsou příliš dlouhé. Jednu odeberte a odešlete znovu.',
+  skillMissing: 'Dovednost {names} už není nainstalovaná.',
+  skillUnreadable: 'Přiložené dovednosti se nepodařilo načíst. Zkuste to znovu.',
 } satisfies Record<keyof typeof zh, string>

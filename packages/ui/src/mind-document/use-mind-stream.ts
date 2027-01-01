@@ -9,6 +9,7 @@ import {
   type MindEditorPort,
   type MindReview,
   type MindRoutes,
+  type MindSendOptions,
 } from '@genoffice/agent-core'
 import {
   ASKUNI_V2_NOTICES,
@@ -124,8 +125,10 @@ export interface MindStream<S> {
   adopt(conversationId: string | null): void
   /** the request key of the last question asked */
   lastKey(): string | null
+  /** forget a turn that never was asked: nothing of it stays in the chat */
+  dismiss(): void
   /** ask with a key the caller keeps, so that one message is asked once */
-  ask(question: string, requestKey: string): void
+  ask(question: string, requestKey: string, prepare?: MindSendOptions['prepare']): void
   /** run the job waiting on the file; `shown` is the question history will hold */
   runPending(shown: string): void
   /** follow a turn left running; it stays `joined` until `settled` is done too */
@@ -160,7 +163,13 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     joined: false,
     moved: false,
     snapshot: undefined as S | undefined,
-    last: null as { question: string; key: string; pending: boolean } | null,
+    last: null as {
+      question: string
+      key: string
+      pending: boolean
+      /** what went with it, put in place again when it is asked again */
+      prepare?: MindSendOptions['prepare']
+    } | null,
     code: null as string | null,
   })
 
@@ -316,19 +325,24 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
 
   /** `pending`: the job waiting on the file, which `question` only names */
   const send = useCallback(
-    (question: string, key: string, pending: boolean) => {
-      live.current.last = { question, key, pending }
+    (question: string, key: string, pending: boolean, prepare?: MindSendOptions['prepare']) => {
+      live.current.last = { question, key, pending, prepare }
       begin(question, () =>
         pending
           ? turn.runPending('', { requestKey: key })
-          : turn.send(question, { requestKey: key, fresh: live.current.fresh }),
+          : turn.send(question, {
+              requestKey: key,
+              fresh: live.current.fresh,
+              ...(prepare ? { prepare } : {}),
+            }),
       )
     },
     [turn, begin],
   )
 
   const ask = useCallback(
-    (question: string, requestKey: string) => send(question, requestKey, false),
+    (question: string, requestKey: string, prepare?: MindSendOptions['prepare']) =>
+      send(question, requestKey, false, prepare),
     [send],
   )
 
@@ -352,7 +366,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     if (!last) return
     // a lost connection keeps the key: the turn it opened is followed, and nothing runs twice
     const key = failure === 'connection_lost' ? last.key : crypto.randomUUID()
-    send(last.question, key, last.pending)
+    send(last.question, key, last.pending, last.prepare)
   }, [send])
 
   const adopt = useCallback(
@@ -396,6 +410,11 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   )
 
   const back = useCallback(() => setMoved(false), [])
+  const dismiss = useCallback(() => {
+    live.current.last = null
+    clear()
+    setState((s) => ({ ...IDLE, reloadTick: s.reloadTick }))
+  }, [clear])
   const lastKey = useCallback(() => live.current.last?.key ?? null, [])
 
   const settling = stopping || joined
@@ -419,6 +438,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     conversationId,
     code,
     lastKey,
+    dismiss,
     cardWaiting,
     review,
     moved,

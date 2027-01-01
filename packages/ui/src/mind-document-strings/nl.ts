@@ -50,4 +50,8 @@ export const nl = {
   waitingYou: 'Mind wacht op uw akkoord.',
   otherTurn: 'Mind beantwoordt nog een andere vraag over dit bestand.',
   stopOther: 'Stoppen',
+  attach: 'Bestand bijvoegen',
+  skillsTooLong: 'De bijgevoegde skills zijn te lang. Verwijder er een en verstuur opnieuw.',
+  skillMissing: 'De skill {names} is niet meer geïnstalleerd.',
+  skillUnreadable: 'De bijgevoegde skills konden niet worden gelezen. Probeer het opnieuw.',
 } satisfies Record<keyof typeof zh, string>

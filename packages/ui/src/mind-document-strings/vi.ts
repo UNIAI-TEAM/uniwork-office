@@ -50,4 +50,8 @@ export const vi = {
   waitingYou: 'Mind đang chờ bạn duyệt.',
   otherTurn: 'Mind đang trả lời một yêu cầu khác trên tệp này.',
   stopOther: 'Dừng lại',
+  attach: 'Đính kèm tệp',
+  skillsTooLong: 'Skill đính kèm quá dài. Bỏ bớt một skill rồi gửi lại.',
+  skillMissing: 'Skill {names} không còn được cài.',
+  skillUnreadable: 'Chưa đọc được skill đính kèm. Thử lại.',
 } satisfies Record<keyof typeof zh, string>

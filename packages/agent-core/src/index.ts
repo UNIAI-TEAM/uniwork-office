@@ -63,6 +63,7 @@ export type {
 export { clarificationOptions, composeSkills } from './skill'
 export type { AgentSkill, ExecutedToolCall } from './skill'
 export { MindRouteError, mindPath } from './mind-port'
+export { MIND_SKILLS_MAX_BYTES } from './mind-types'
 export type {
   MindChange,
   MindEditorPort,
@@ -79,6 +80,7 @@ export type {
   MindToolCall,
   MindToolResult,
   MindToolSpec,
+  MindSkill,
   MindTurnStartRequest,
   MindTurnStarted,
   MindUsage,

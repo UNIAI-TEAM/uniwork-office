@@ -37,6 +37,20 @@ export interface MindOlderPage {
   older?: string
 }
 
+/** what an editor's box held beside the words of one question: a selection, attached files */
+export interface MindBoxContents {
+  /** they go with the question asked now: the editor's context and tools see them */
+  apply(): void
+  /** the question was not asked: back into the box */
+  restore(): void
+}
+
+/** what an editor's box holds beside the words; its chips are the host's to draw */
+export interface MindBoxPort {
+  /** take what is there as a question is sent or queued; null when there is nothing */
+  take(): MindBoxContents | null
+}
+
 /**
  * One document's Mind. A refusal is thrown as `MindRouteError` with the server's code; anything
  * else is a lost connection.
