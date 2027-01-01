@@ -296,7 +296,7 @@ export const TOOLS: ToolSpec[] = [
     verb: 'read',
     readOnly: true,
     description:
-      'Cells of one worksheet as raw values (0.25, date serials) with formulas keyed by A1 address, plus sheet features (panes, filter, charts, tables). Defaults to the active sheet and up to 500x100 cells; the result says when it truncated. stats for counts and the sheet list, formats for styling, column widths and row heights, where to list only cells of one kind. notes lists the cell notes and threaded comments on the cells read (sheet, A1 address, author, text; threads add id, parentId, date, done), at most 1000, texts clipped to 300 characters with truncated: true (full or max-chars for more); the result says when it left some out.',
+      'Cells of one worksheet as raw values (0.25, date serials) with formulas keyed by A1 address, plus sheet features (panes, filter, charts, tables). Defaults to the active sheet and up to 500x100 cells; the result says when it truncated. stats for counts and the sheet list, formats for styling, column widths and row heights, where to list only cells of one kind. notes lists the cell notes and threaded comments on the cells read (sheet, A1 address, author, text; threads add id, parentId, date, done), at most 1000 (a range of one cell lists its whole thread), texts clipped to 300 characters with truncated: true (full or max-chars for more); the result says when it left some out.',
     positionals: [{ key: 'file', description: 'path of the .xlsx' }],
     options: [
       'sheet',
@@ -358,7 +358,7 @@ export const TOOLS: ToolSpec[] = [
     verb: 'read',
     readOnly: true,
     description:
-      'Structure of a .pptx: slides s_<n> with their elements e_* (kind, text preview, EMU geometry, chart data), tables and with full the whole text and speaker notes. The ids are what slides_apply ops target; ids of edited or created elements change, so read again before a second batch. layouts lists the master layouts for addSlideWithLayout. comments lists review comments (slide, slideId, authorId, idx for deleteComment, author, date, text), those of one page with slide, texts clipped like element texts; each page carries commentCount.',
+      'Structure of a .pptx: slides s_<n> with their elements e_* (kind, text preview, EMU geometry, chart data), tables and with full the whole text and speaker notes. The ids are what slides_apply ops target; ids of edited or created elements change, so read again before a second batch. layouts lists the master layouts for addSlideWithLayout. comments lists review comments (slide, slideId, authorId, idx for deleteComment, author, date, text), at most 1000 for the whole deck (the result says when it left some out) and all of one page with slide, texts clipped like element texts; each page carries commentCount.',
     positionals: [{ key: 'file', description: 'path of the .pptx' }],
     options: [
       'slide',
