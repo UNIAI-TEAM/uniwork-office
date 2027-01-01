@@ -33,6 +33,31 @@ describe('centred inline wpg group (#3535 C08-07)', () => {
     expect(boxes.every((b) => b.floating)).toBe(true)
   })
 
+  it('centres an inline group in its column of a two-column section', async () => {
+    // A4 text width 9026 twips, two columns 720 apart: 4153 twips = 2637155 EMU each
+    const expectedShift = Math.round((2637155 - 1440000) / 2)
+    const shape =
+      `<wps:wsp><wps:cNvPr id="1" name="S1"/><wps:cNvSpPr/><wps:spPr>` +
+      `<a:xfrm><a:off x="0" y="0"/><a:ext cx="1440000" cy="900000"/></a:xfrm>` +
+      `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr>` +
+      `<wps:txbx><w:txbxContent><w:p><w:r><w:t>C</w:t></w:r></w:p></w:txbxContent></wps:txbx>` +
+      `<wps:bodyPr/></wps:wsp>`
+    const group =
+      `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline>` +
+      `<wp:extent cx="1440000" cy="900000"/><wp:effectExtent l="0" t="0" r="0" b="0"/>` +
+      `<wp:docPr id="50" name="Group"/><wp:cNvGraphicFramePr/>` +
+      `<a:graphic ${A}><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup">` +
+      `<wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm>` +
+      `<a:off x="0" y="0"/><a:ext cx="1440000" cy="900000"/>` +
+      `<a:chOff x="0" y="0"/><a:chExt cx="1440000" cy="900000"/></a:xfrm></wpg:grpSpPr>` +
+      `${shape}</wpg:wgp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
+    const parsed = await parseDocx(
+      await buildDocx({ bodyXml: group, sectPrExtra: '<w:cols w:num="2" w:space="720"/>' }),
+    )
+    const boxes = parsed.blocks.find((b) => b.textboxes?.length)!.textboxes!
+    expect(boxes[0].offsetXEmu).toBe(expectedShift)
+  })
+
   it('shifts inline group members to the right for a right-aligned paragraph', async () => {
     const expectedShift = 5731510 - 4320000
     const shape =

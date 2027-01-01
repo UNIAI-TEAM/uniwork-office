@@ -3751,8 +3751,14 @@ function extractTextboxes(
       (align === 'center' || align === 'right' || align === 'end') &&
       extentCx > 0
     ) {
-      const colWEmu =
-        (opts.section.pageWidth - opts.section.marginLeft - opts.section.marginRight) * EMU_PER_TWIP
+      const { pageWidth, marginLeft, marginRight, columns, colSpace, colWidths } = opts.section
+      const textWidth = pageWidth - marginLeft - marginRight
+      // which of several unequal columns hosts the paragraph is not known here:
+      // the narrowest never pushes the group past its column
+      const colWidth = colWidths?.length
+        ? Math.min(...colWidths)
+        : (textWidth - (columns - 1) * (colSpace ?? 720)) / columns
+      const colWEmu = colWidth * EMU_PER_TWIP
       if (colWEmu > extentCx) {
         groupShiftEmu =
           align === 'center' ? Math.round((colWEmu - extentCx) / 2) : Math.round(colWEmu - extentCx)
