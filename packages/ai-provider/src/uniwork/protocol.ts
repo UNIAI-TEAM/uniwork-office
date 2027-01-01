@@ -17,13 +17,19 @@ import { consumeOpenAiCompatibleResponse } from '../protocols/openai-sse'
 import type { StreamCallbacks } from '../protocols/shared'
 import { AiTimeoutError, createStreamWatchdog } from '../watchdog'
 import { uniworkConversations, type UniworkConversations } from './conversation'
-import { UNIWORK_RATE_LIMIT_CODES, UniworkError, uniworkErrorFromResponse } from './errors'
+import {
+  UNIWORK_RATE_LIMIT_CODES,
+  UniworkError,
+  uniworkErrorFromResponse,
+  uniworkServerCode,
+} from './errors'
 import { decideRateLimitWait } from './retry-after'
 import { sliceUniworkTurn, type UniworkTurnSlice } from './slice'
 import {
   UNIWORK_CONVERSATION_HEADER,
   UNIWORK_RUN_HEADER,
   type UniworkChatTransport,
+  type UniworkFormat,
   type UniworkScope,
   type UniworkTerminal,
   type UniworkToolPolicy,
@@ -149,6 +155,20 @@ function readExtension(raw: unknown, cb: StreamCallbacks): void {
   }
 }
 
+/**
+ * The names the organization route takes for a local file: the editor, not the format (the server's
+ * uniworkPackModules). The document routes derive their own and ignore the field. The conversation
+ * stays keyed by the format here, so an open one is not lost.
+ */
+const ROUTE_MODULES: Record<UniworkFormat, string> = {
+  docx: 'docs',
+  xlsx: 'sheets',
+  pptx: 'slides',
+  pdf: 'pdf',
+  markdown: 'markdown',
+  html: 'html',
+}
+
 function requestBody(slice: UniworkTurnSlice, tools: AgentToolDef[], scope: UniworkScope): string {
   return JSON.stringify({
     messages: slice.messages,
@@ -163,7 +183,7 @@ function requestBody(slice: UniworkTurnSlice, tools: AgentToolDef[], scope: Uniw
     // always a stream; a JSON answer is still read
     stream: true,
     // the organization route keys the conversation by module, so every turn carries it
-    module: scope.format,
+    module: ROUTE_MODULES[scope.format],
   })
 }
 
@@ -342,9 +362,10 @@ async function attempt(
             })
             return { kind: 'rate-limited', error, retryAfter: cause.terminal.retry_after }
           }
+          const named = uniworkServerCode(cause.terminal.code)
           const code =
-            cause.terminal.code === 'ai_provider_timeout'
-              ? 'ai_provider_timeout'
+            named === 'ai_provider_timeout' || named === 'credits_exhausted'
+              ? named
               : 'ai_provider_error'
           return { kind: 'failed', error: new UniworkError(code, { cause, runId }) }
         }

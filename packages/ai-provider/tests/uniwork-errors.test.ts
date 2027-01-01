@@ -44,6 +44,22 @@ describe('UniWork AI errors branch on the code', () => {
     }
   })
 
+  // the server can also refuse the quota between its first check and its gateway's
+  it.each([
+    [403, 'quota_exceeded'],
+    [402, 'ai_quota_exceeded'],
+  ])('%i %s is a used-up quota, not lost access', async (status, code) => {
+    const err = await uniworkErrorFromResponse(response(status, { code }))
+    expect(err.code).toBe('credits_exhausted')
+    expect(err.status).toBe(status)
+    expect(uniworkErrorKey(err.code)).toBe('aiErrCredits')
+  })
+
+  it('403 forbidden stays lost access', async () => {
+    const err = await uniworkErrorFromResponse(response(403, { code: 'forbidden' }))
+    expect(err.code).toBe('access_revoked')
+  })
+
   it('reads Retry-After, fields and the nested error shape', async () => {
     const busy = await uniworkErrorFromResponse(
       response(429, { code: 'ai_uniwork_busy' }, { 'Retry-After': '5' }),

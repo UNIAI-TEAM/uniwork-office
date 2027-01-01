@@ -961,11 +961,55 @@ function isRtlFacadeSheet(sheet: {
   }
 }
 
+/** The facade scrolls whatever sheet is active, so a delayed scroll must ask whether it still is. */
+function isStillShown(sheet: { getSheetId?(): string }): boolean {
+  const runtime = wrapMeasureGate.runtime
+  if (!runtime || !sheet.getSheetId) return true
+  try {
+    const active = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
+    return active?.getSheetId() === sheet.getSheetId()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * scrollToCell for a jump that can come while the workbook is still opening. Univer creates the
+ * part that scrolls only with the first render; before that the facade throws redi's "expect 1
+ * dependency" error, so the scroll waits for that render. False when there is nothing to scroll:
+ * the grid was taken down, another sheet or workbook is shown by now, or `current` says that the
+ * jump is out of date.
+ */
+export async function scrollToCellWhenRendered(
+  sheet: { scrollToCell(row: number, column: number): unknown; getSheetId?(): string },
+  row: number,
+  column: number,
+  current: () => boolean = () => true,
+): Promise<boolean> {
+  const scroll = (): boolean => {
+    try {
+      sheet.scrollToCell(row, column)
+      return true
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('[redi]')) return false
+      throw error
+    }
+  }
+  if (scroll()) return true
+  const runtime = wrapMeasureGate.runtime
+  await new Promise<void>((resolve) => {
+    if (wrapMeasureGate.ready) setTimeout(resolve, 0)
+    else wrapMeasureGate.deferred.push(resolve)
+  })
+  return current() && wrapMeasureGate.runtime === runtime && isStillShown(sheet) && scroll()
+}
+
 export async function revealCellBelowFreeze(
   sheet: {
     scrollToCell(row: number, column: number): unknown
     getVisibleRange(): IRange | null
     getSheet?(): { getConfig(): { rightToLeft?: BooleanNumber } }
+    getSheetId?(): string
   },
   row: number,
   column: number,
@@ -977,13 +1021,17 @@ export async function revealCellBelowFreeze(
   // compensation folds into one running aim; the scroll and its viewport
   // update settle asynchronously, hence the waits between measurements.
   const generation = ++revealGeneration
+  const runtime = wrapMeasureGate.runtime
+  // asked after every wait: no newer reveal, and the user went to no other sheet or workbook
+  const current = (): boolean =>
+    generation === revealGeneration && wrapMeasureGate.runtime === runtime && isStillShown(sheet)
   if (isRtlFacadeSheet(sheet)) {
     // On an RTL sheet scrollToCell parks the target at the viewport's
     // visually-left (max-column) edge — a full jump, not a reveal. Univer's
     // own minimal reveal (rtl-grid-mirror) has usually just made the target
     // visible; once that scroll has rendered, keep its position.
     await new Promise((resolve) => setTimeout(resolve, 60))
-    if (generation !== revealGeneration) return
+    if (!current()) return
     let visible: IRange | null
     try {
       visible = sheet.getVisibleRange()
@@ -1023,10 +1071,10 @@ export async function revealCellBelowFreeze(
   let scrollColumn = column
   let lastStartRow = -1
   let lastStartColumn = -1
-  sheet.scrollToCell(scrollRow, scrollColumn)
+  if (!(await scrollToCellWhenRendered(sheet, scrollRow, scrollColumn, current))) return
   for (let attempt = 0; attempt < 4; attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 60))
-    if (generation !== revealGeneration) return // superseded by a newer reveal
+    if (!current()) return
     let visible: IRange | null
     try {
       visible = sheet.getVisibleRange()
@@ -1052,7 +1100,7 @@ export async function revealCellBelowFreeze(
     lastStartColumn = visible.startColumn
     scrollRow = Math.max(0, scrollRow - overRows + underRows)
     scrollColumn = Math.max(0, scrollColumn - overColumns + underColumns)
-    sheet.scrollToCell(scrollRow, scrollColumn)
+    if (!(await scrollToCellWhenRendered(sheet, scrollRow, scrollColumn, current))) return
   }
 }
 
