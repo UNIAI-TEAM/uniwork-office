@@ -466,7 +466,7 @@ describe('G8-16 S16: the feed starts only for the chosen org (F-1)', () => {
       statusNow = { ...statusNow, org: ORGS[1] }
       statusListener?.(statusNow)
       releasePost()
-      expect((await secondCreate)).toEqual({ ok: false, error: 'not_signed_in' })
+      expect(await secondCreate).toEqual({ ok: false, error: 'not_signed_in' })
       await vi.advanceTimersByTimeAsync(TREE_CHANGED_WINDOW_MS)
       expect(treeChangedPushes).toEqual([])
     } finally {

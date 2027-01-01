@@ -4083,7 +4083,7 @@ describe('the FD-11 tree-changed push', () => {
     await onPostReached
     ctx.setIdentity(null)
     releasePost()
-    expect((await firstCreate)).toEqual({ ok: false, error: 'not_signed_in' })
+    expect(await firstCreate).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -4110,7 +4110,7 @@ describe('the FD-11 tree-changed push', () => {
     await onPostReached
     ctx.setIdentity({ accountId: 'acc_2', deviceSessionId: 'dev_2', deploymentId: 'default' })
     releasePost()
-    expect((await secondCreate)).toEqual({ ok: false, error: 'not_signed_in' })
+    expect(await secondCreate).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {

@@ -370,6 +370,8 @@ describe('the S18 action IPC', () => {
     )
     try {
       const created = await handlers.get(UNIWORK_DOC_CHANNELS.createFolder)!(null, {
+        accountId: 'acc_1',
+        organizationId: 'org_a',
         workspaceId: 'ws_1',
         parentId: null,
         title: 'Contracts',

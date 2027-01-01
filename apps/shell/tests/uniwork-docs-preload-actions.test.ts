@@ -443,19 +443,20 @@ describe('the archive-impact bridge (UNI-2066)', () => {
 })
 
 describe('SD-D2: the rename call carries the first-save share flag', () => {
-  it('forwards { shareWithWorkspace: true } as the third argument, and nothing when it is not asked for', async () => {
+  it('forwards who asked as the third argument, with shareWithWorkspace only when asked for', async () => {
     const { bridge, invoked } = await loadBridge({
       ok: true,
       value: { id: 'doc_1', title: 'A.docx' },
     })
-    await bridge.uniworkRenameDocument('doc_1', 'A.docx', { shareWithWorkspace: true })
-    await bridge.uniworkRenameDocument('doc_1', 'B.docx')
-    await bridge.uniworkRenameDocument('doc_1', 'C.docx', { shareWithWorkspace: false })
+    const owner = { accountId: 'acc_1', organizationId: 'org_1' }
+    await bridge.uniworkRenameDocument('doc_1', 'A.docx', { ...owner, shareWithWorkspace: true })
+    await bridge.uniworkRenameDocument('doc_1', 'B.docx', owner)
+    await bridge.uniworkRenameDocument('doc_1', 'C.docx', { ...owner, shareWithWorkspace: false })
     const renames = invoked.filter((i) => i.channel === UNIWORK_DOC_CHANNELS.renameDocument)
     expect(renames.map((r) => r.args)).toEqual([
-      ['doc_1', 'A.docx', { shareWithWorkspace: true }],
-      ['doc_1', 'B.docx'],
-      ['doc_1', 'C.docx'],
+      ['doc_1', 'A.docx', { ...owner, shareWithWorkspace: true }],
+      ['doc_1', 'B.docx', owner],
+      ['doc_1', 'C.docx', owner],
     ])
   })
 })

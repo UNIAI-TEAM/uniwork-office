@@ -497,36 +497,42 @@ describe('SIZE-F1 desktop document size limits', () => {
     const MAX = MB_BYTES
 
     function uploadService(requests: string[]) {
-      return asPressed(new UniworkDocsService({
-        userDataDir: dir,
-        profile: () => ({
-          deploymentId: 'default',
-          apiOrigin: 'https://uniwork.example',
-          clientId: 'uniwork-office',
-          channel: 'stable',
+      return asPressed(
+        new UniworkDocsService({
+          userDataDir: dir,
+          profile: () => ({
+            deploymentId: 'default',
+            apiOrigin: 'https://uniwork.example',
+            clientId: 'uniwork-office',
+            channel: 'stable',
+          }),
+          channel: () => 'stable',
+          applyProfile: async () => 'unchanged',
+          identity: () => ({
+            accountId: 'acc_1',
+            deviceSessionId: 'dev_1',
+            deploymentId: 'default',
+          }),
+          selectedOrg: () => ({ id: ORG_ID, slug: 'acme' }),
+          authorized: <T>(call: (token: string) => Promise<T>) => call('tok'),
+          limits: () => parseDocumentLimits({ upload_max_bytes: MAX, save_warn_ratio: 0.9 }),
+          // the server refuses every request: what the two cases below pin is
+          // whether the bytes were read and the POST was attempted at all
+          fetch: (async (url: string) => {
+            requests.push(url)
+            return new Response('{}', { status: 404 })
+          }) as unknown as FetchLike,
+          openPath: () => true,
+          isPathOpen: () => false,
+          requestModuleSave: () => false,
+          reloadPath: () => undefined,
+          activePath: () => undefined,
+          ui: { chooseUnsavedClose: async () => 'cancel' },
+          pushStatus: () => undefined,
+          pushLaunch: () => undefined,
+          reveal: () => undefined,
         }),
-        channel: () => 'stable',
-        applyProfile: async () => 'unchanged',
-        identity: () => ({ accountId: 'acc_1', deviceSessionId: 'dev_1', deploymentId: 'default' }),
-        selectedOrg: () => ({ id: ORG_ID, slug: 'acme' }),
-        authorized: <T>(call: (token: string) => Promise<T>) => call('tok'),
-        limits: () => parseDocumentLimits({ upload_max_bytes: MAX, save_warn_ratio: 0.9 }),
-        // the server refuses every request: what the two cases below pin is
-        // whether the bytes were read and the POST was attempted at all
-        fetch: (async (url: string) => {
-          requests.push(url)
-          return new Response('{}', { status: 404 })
-        }) as unknown as FetchLike,
-        openPath: () => true,
-        isPathOpen: () => false,
-        requestModuleSave: () => false,
-        reloadPath: () => undefined,
-        activePath: () => undefined,
-        ui: { chooseUnsavedClose: async () => 'cancel' },
-        pushStatus: () => undefined,
-        pushLaunch: () => undefined,
-        reveal: () => undefined,
-      }))
+      )
     }
 
     it('refuses a pick of max_bytes + 1 before reading it, and sends exactly max_bytes', async () => {
