@@ -2968,6 +2968,34 @@ textarea:focus {
   font-size: 11px;
 }
 
+.chart-editor input.chart-editor-range.picking {
+  border-color: var(--accent);
+}
+
+/* the line kept for an error: 2px under its field, 5px over what follows, 14px in either place */
+.chart-editor .dlg-error-slot {
+  width: 0;
+  min-width: 100%;
+  height: 11px;
+  margin: -4px 0 1px;
+}
+
+.chart-editor-series .dlg-error-slot {
+  margin-top: -2px;
+}
+
+.chart-editor .dlg-error {
+  margin: 0;
+  /* clear of the field over it and of the buttons that stay at the bottom */
+  scroll-margin-block: 26px 44px;
+  overflow: hidden;
+  color: var(--danger);
+  font-size: 10px;
+  line-height: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chart-editor-error {
   color: var(--danger);
   font-size: 10px;
@@ -3450,6 +3478,40 @@ body:has(.dialog-backdrop, .modal-backdrop) .shape-delete-button {
   pointer-events: none;
   user-select: none;
   overflow: hidden;
+}
+
+.page-break-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.page-break-handle.row {
+  width: 100%;
+  height: 7px;
+  cursor: row-resize;
+}
+
+.page-break-handle.col {
+  width: 7px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+.page-break-drag-guide {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.page-break-drag-guide.row {
+  border-top: 2px solid var(--sheets-excel-blue);
+}
+
+.page-break-drag-guide.col {
+  border-left: 2px solid var(--sheets-excel-blue);
 }
 
 .pie-layout {
@@ -6224,6 +6286,16 @@ body:has(.dialog-backdrop, .modal-backdrop) .shape-delete-button {
   transform: translate(-50%, 0);
 }
 
+.app-toast.top-right {
+  left: auto;
+  right: 16px;
+  transform: translateY(-8px);
+}
+
+.app-toast.top-right.show {
+  transform: translateY(0);
+}
+
 .app-toast.error {
   background: var(--sheets-toast-error-bg);
 }
@@ -8242,6 +8314,22 @@ body:has(.note-pictures-pane) .sheets-server-comments {
   border-color: transparent;
 }
 
+/* the line kept for an error, between the list and the buttons */
+.streamed-filter-panel .dlg-error-slot {
+  height: 15px;
+  margin: -6px 0 5px;
+}
+
+.streamed-filter-panel .dlg-error {
+  margin: 0;
+  overflow: hidden;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---- Excel's shrinking ribbon (ribbon-fit.ts) ----
  * Medium: a group's tall buttons become small labelled rows, three to a
  * column (Excel's Cells: Insert / Delete / Format). */
@@ -8652,4 +8740,68 @@ body:has(.note-pictures-pane) .sheets-server-comments {
   box-sizing: border-box;
   width: 100%;
   resize: vertical;
+}
+
+/* Number-stored-as-text hover card: unlike the comment tooltip it carries
+   buttons, so it takes pointer events and survives the move into itself. */
+.num-text-card {
+  position: fixed;
+  z-index: 130;
+  width: 264px;
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-modal);
+  font-size: 12px;
+}
+
+.num-text-card-title {
+  font-weight: 600;
+}
+
+.num-text-card-body {
+  color: var(--text-secondary);
+}
+
+.num-text-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.num-text-card-actions button {
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.num-text-card-actions button:hover {
+  background: var(--hover);
+}
+
+.num-text-card-actions .num-text-card-convert {
+  border-color: var(--color-btn-primary);
+  background: var(--color-btn-primary);
+  color: var(--color-btn-primary-text);
+}
+
+.num-text-card-actions .num-text-card-convert:hover {
+  border-color: var(--color-btn-primary-hover);
+  background: var(--color-btn-primary-hover);
+}
+
+/* the line glyphs that replaced the typed ✕ / × and emoji in the panels and
+   dialogs the ribbon opens (panel-glyphs.tsx): centred in their button, in
+   the button's own ink */
+.panel-glyph {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
 }
