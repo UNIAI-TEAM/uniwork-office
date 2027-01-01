@@ -162,11 +162,13 @@ describe('slides AI panel: a preset from outside', () => {
   it('a panel remounted for another deck key does not run the preset it already took', async () => {
     readyUniworkAi()
     const render = mount()
-    render({ text: JOB, nonce: 7, autoRun: true })
+    // App keeps one object for one question
+    const preset = { text: JOB, nonce: 7, autoRun: true }
+    render(preset)
     await flush()
     await flush()
     expect(harness.runs).toEqual([JOB])
-    render({ text: JOB, nonce: 7, autoRun: true }, 2)
+    render(preset, 2)
     await flush()
     await flush()
     expect(harness.runs).toEqual([JOB])
