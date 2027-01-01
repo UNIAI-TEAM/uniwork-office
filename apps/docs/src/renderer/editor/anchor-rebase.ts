@@ -30,8 +30,16 @@ export type AnchorRebaseMeta =
       readonly kind: 'reset'
       readonly epoch: number | null
       readonly transitions?: AnchorRebaseState['transitions']
+      /** a save that rewrote the document: where the blocks of the epoch before it went, so a
+       *  snapshot taken before the save (an assistant turn's rollback point) still finds them */
+      readonly carry?: AnchorCarry
     }
   | { readonly kind: 'remap' }
+
+export interface AnchorCarry {
+  readonly fromEpoch: number | null
+  readonly indexMap: ReadonlyMap<number, number>
+}
 
 export interface AnchorRebaseState {
   readonly currentEpoch: number | null
@@ -46,22 +54,6 @@ export const ANCHOR_REBASE_META = 'docAnchorRebase'
 export const anchorRebaseKey = new PluginKey<AnchorRebaseState>('docAnchorRebase')
 
 const BATCH_STEP_ID = 'docAnchorRebase'
-const COMMON_REBASE_ATTRS = new Set([
-  'docxIndex',
-  'docxEpoch',
-  'aiChanged',
-  // Split twins strip anchor-owned metadata on save; allow patching them in place
-  // so saving after splitting a bookmarked/tracked block preserves undo history.
-  'bookmarks',
-  'hiddenBookmarks',
-  'commentStarts',
-  'commentEnds',
-  'pPrChange',
-  'numberingChange',
-  'sectPrChange',
-  'sdtShell',
-])
-const TABLE_REBASE_ATTRS = new Set(['originalStructure', 'originalFormatting'])
 const REGENERABLE_BLOCK_TYPES = new Set(['paragraph', 'heading', 'listItem', 'table'])
 
 /**
@@ -179,16 +171,69 @@ export function attrsEqual(a: unknown, b: unknown): boolean {
   return true
 }
 
-function isRebaseAttr(nodeTypeName: string, key: string): boolean {
-  if (COMMON_REBASE_ATTRS.has(key)) return true
-  return nodeTypeName === 'docTable' && TABLE_REBASE_ATTRS.has(key)
+/** Marks without the run properties the file held for them when it was read. */
+function marksBesidesFileProps(marks: readonly Mark[]): Mark[] {
+  const out: Mark[] = []
+  for (const mark of marks) {
+    if (!('rawRPr' in mark.attrs)) out.push(mark)
+    else {
+      const bare = mark.type.create({ ...mark.attrs, rawRPr: null })
+      if (!bare.eq(mark.type.create())) out.push(bare)
+    }
+  }
+  return out
+}
+
+interface Piece {
+  text: string | null
+  node: ProseMirrorNode | null
+  marks: Mark[]
+}
+
+function piecesOf(content: Fragment): Piece[] {
+  const out: Piece[] = []
+  content.forEach((child) => {
+    const marks = marksBesidesFileProps(child.marks)
+    const last = out[out.length - 1]
+    if (!child.isText) out.push({ text: null, node: child, marks })
+    else if (last?.text != null && Mark.sameSet(last.marks, marks)) last.text += child.text ?? ''
+    else out.push({ text: child.text ?? '', node: null, marks })
+  })
+  return out
+}
+
+/**
+ * Whether the saved content is the live content with nothing but `rawRPr` changed: a run
+ * written for the first time, or written with other formatting, reads back with the
+ * properties the file now holds for it. The live marks are the ones the undo history
+ * names (taking a mark back off needs it attribute for attribute), and a save from them
+ * writes the same file again.
+ */
+function differsInFilePropsOnly(live: Fragment, saved: Fragment): boolean {
+  if (live.size !== saved.size) return false
+  const a = piecesOf(live)
+  const b = piecesOf(saved)
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]
+    const y = b[i]
+    if (x.text !== y.text || !Mark.sameSet(x.marks, y.marks)) return false
+    if (!x.node || !y.node) continue
+    if (x.node.type !== y.node.type) return false
+    const keys = new Set([...Object.keys(x.node.attrs), ...Object.keys(y.node.attrs)])
+    for (const key of keys) {
+      if (key !== 'rawRPr' && !attrsEqual(x.node.attrs[key], y.node.attrs[key])) return false
+    }
+    if (!differsInFilePropsOnly(x.node.content, y.node.content)) return false
+  }
+  return true
 }
 
 /**
  * Compare `liveDoc` and `rebasedDoc` block-for-block.
- * Returns one grouped patch per top-level block whose anchor/rebase attributes
- * changed when the two docs match in structure, marks, child content, and all
- * non-rebase attributes; returns `null` when a full `setContent()` is needed.
+ * Returns one grouped patch per top-level block whose attributes read differently
+ * in the saved file when the content is the same (run properties the file holds
+ * aside); returns `null` when a full `setContent()` is needed.
  */
 export function planAnchorRebase(
   liveDoc: ProseMirrorNode,
@@ -202,7 +247,11 @@ export function planAnchorRebase(
     const rebasedChild = rebasedDoc.child(i)
     if (liveChild.type !== rebasedChild.type) return null
     if (!Mark.sameSet(liveChild.marks, rebasedChild.marks)) return null
-    if (!liveChild.content.eq(rebasedChild.content)) return null
+    if (
+      !liveChild.content.eq(rebasedChild.content) &&
+      !differsInFilePropsOnly(liveChild.content, rebasedChild.content)
+    )
+      return null
 
     const liveAttrs = liveChild.attrs
     const rebasedAttrs = rebasedChild.attrs
@@ -210,13 +259,10 @@ export function planAnchorRebase(
     let changedAttrs: Record<string, unknown> | null = null
     for (const key of keys) {
       if (attrsEqual(liveAttrs[key], rebasedAttrs[key])) continue
-      if (!isRebaseAttr(liveChild.type.name, key)) return null
       changedAttrs ??= {}
       changedAttrs[key] = rebasedAttrs[key]
     }
-    if (changedAttrs) {
-      patches.push({ pos, attrs: changedAttrs })
-    }
+    if (changedAttrs) patches.push({ pos, attrs: changedAttrs })
     pos += liveChild.nodeSize
   }
   return patches
@@ -455,9 +501,20 @@ export const AnchorRebaseExtension = Extension.create({
             const meta = tr.getMeta(ANCHOR_REBASE_META) as AnchorRebaseMeta | undefined
             if (!meta || meta.kind === 'remap') return value
             if (meta.kind === 'reset') {
+              const kept = new Map<
+                number | null,
+                { readonly toEpoch: number; readonly indexMap: ReadonlyMap<number, number> }
+              >()
+              if (meta.carry && meta.epoch !== null && meta.carry.fromEpoch !== meta.epoch) {
+                for (const [from, edge] of value.transitions) kept.set(from, edge)
+                kept.set(meta.carry.fromEpoch, {
+                  toEpoch: meta.epoch,
+                  indexMap: meta.carry.indexMap,
+                })
+              }
               return {
                 currentEpoch: meta.epoch,
-                transitions: meta.transitions ?? new Map(),
+                transitions: meta.transitions ?? kept,
                 tableSignatures:
                   meta.epoch !== null ? buildRebaseTableSignatures(tr.doc, meta.epoch) : new Map(),
               }

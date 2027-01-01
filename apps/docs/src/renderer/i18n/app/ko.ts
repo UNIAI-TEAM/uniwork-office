@@ -5,6 +5,7 @@ export const ko = {
   appChangePictureFromFile: '파일에서…',
   appChangePictureFromIcons: '아이콘에서…',
   appChangePictureFromClipboard: '클립보드에서…',
+  appSizeAndPosition: '크기 및 위치…',
   dlgIconsCatArrows: '화살표',
   dlgIconsCatBusiness: '비즈니스',
   dlgIconsCatCommunication: '커뮤니케이션',
@@ -263,6 +264,9 @@ export const ko = {
   appSaveShortcutTip: '저장 ({keys})',
   appUndo: '실행 취소',
   appRedo: '다시 실행',
+  appUndoNamed: '{name} 실행 취소',
+  appRedoNamed: '{name} 다시 실행',
+  appUndoTyping: '입력',
   // Start screen
   appStartOpening: '여는 중…',
   appDocPwdTitle: '암호로 보호됨',
@@ -321,6 +325,7 @@ export const ko = {
   appStatCharsWithSpaces: '공백을 포함한 문자 수',
   appStatParagraphs: '단락 수',
   appStatLines: '줄 수',
+  appStatIncludeNotes: '각주 및 미주 포함',
   // Navigation pane
   appNavTitle: '탐색',
   appNavNoHeadings: '문서에 제목이 없습니다',
@@ -521,6 +526,9 @@ export const ko = {
   appParaSpecialHanging: '내어쓰기',
   appParaBy: '값',
   appParaUnitChars: '문자',
+  appParaDefaultAsk: '기본 맞춤, 들여쓰기 및 간격을 다음에 대해 설정하시겠습니까?',
+  appParaDefaultThisDoc: '이 문서만',
+  appParaDefaultAllNew: '모든 새 빈 문서 (텍스트 방향 포함)',
   // Equations
   appInsertEquation: '수식 삽입',
   appLatexPlaceholder: '예: x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}',

@@ -543,6 +543,9 @@ export interface PrinterInfo {
   displayName: string
 }
 
+/** the longest display payload a copied picture hands the clipboard bridge (a drawing's XML rides in it) */
+export const MAX_COPY_IMAGE_META_CHARS = 256 * 1024
+
 export interface DesktopApi {
   /** platform capability flags; absent on desktop (see DesktopCapabilities) */
   capabilities?: DesktopCapabilities
@@ -854,6 +857,10 @@ export interface DesktopApi {
     pageHeightTwips: number,
     scale?: number,
   ): Promise<{ ok: boolean; base64?: string; error?: string }>
+  /** Collect the style and layout garbage print jobs leave in this renderer; desktop only */
+  collectPrintGarbage?(): Promise<void>
+  /** What the window shows now, as a JPEG data URL; null when it cannot be taken. Desktop only */
+  captureWindow?(): Promise<string | null>
   /** Merge grouped PDF fragments in order and write to disk (missing outPath opens
    *  the save dialog; a given outPath must come from a previous export dialog) */
   saveMergedPdf(

@@ -5,6 +5,7 @@ export const ja = {
   appChangePictureFromFile: 'ファイルから…',
   appChangePictureFromIcons: 'アイコンから…',
   appChangePictureFromClipboard: 'クリップボードから…',
+  appSizeAndPosition: 'サイズと位置…',
   dlgIconsCatArrows: '矢印',
   dlgIconsCatBusiness: 'ビジネス',
   dlgIconsCatCommunication: 'コミュニケーション',
@@ -265,6 +266,9 @@ export const ja = {
   appSaveShortcutTip: '上書き保存 ({keys})',
   appUndo: '元に戻す',
   appRedo: 'やり直し',
+  appUndoNamed: '元に戻す: {name}',
+  appRedoNamed: 'やり直し: {name}',
+  appUndoTyping: '入力',
   // Start screen
   appStartOpening: '開いています…',
   appDocPwdTitle: 'パスワード保護されています',
@@ -323,6 +327,7 @@ export const ja = {
   appStatCharsWithSpaces: '文字数(スペースを含める)',
   appStatParagraphs: '段落数',
   appStatLines: '行数',
+  appStatIncludeNotes: '脚注と文末脚注を含める',
   // Navigation pane
   appNavTitle: 'ナビゲーション',
   appNavNoHeadings: '文書に見出しがありません',
@@ -523,6 +528,9 @@ export const ja = {
   appParaSpecialHanging: 'ぶら下げ',
   appParaBy: '幅',
   appParaUnitChars: '文字',
+  appParaDefaultAsk: '既定の配置、インデント、間隔を次の対象に設定しますか?',
+  appParaDefaultThisDoc: 'この文書だけ',
+  appParaDefaultAllNew: '新しい白紙の文書すべて (文字の方向を含む)',
   // Equations
   appInsertEquation: '数式の挿入',
   appLatexPlaceholder: '例: x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}',

@@ -2,15 +2,6 @@ import { balanceFieldChars } from './field-balance'
 import { readXmlAttribute } from './xml-attributes'
 import { opaqueMarkupEnd, xmlTagEnd } from './xml-boundaries'
 
-/**
- * Accept / reject tracked changes in a raw WordprocessingML part (headers,
- * footers, footnotes, endnotes): the parts the editor never loads as nodes.
- * Word's Accept All semantics on the markup itself: deleted runs leave,
- * inserted runs stay unwrapped, moved text stays only at its destination,
- * property-change records drop, a deleted paragraph mark joins the paragraph
- * into the next one, a deleted row goes.
- */
-
 export type RevisionXmlMode = 'accept' | 'reject'
 
 export type RevisionXmlType = 'insertion' | 'deletion' | 'formatting' | 'move'
