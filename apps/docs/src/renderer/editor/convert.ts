@@ -2317,34 +2317,47 @@ export function pmDocToSavePlan(
   // A new one over neighbouring paragraphs is one range: it opens in the first, closes in the last.
   const commentHolder = new Map<
     string,
-    { node: PmNode; home: boolean; shared: boolean; last: number; end: PmNode | null }
+    { node: PmNode; home: boolean; shared: boolean; end: PmNode | null }
   >()
-  const hasText = (node: PmNode) => !!node.content?.some((child) => child.type === 'text')
-  ;(doc.content ?? []).forEach((node, at) => {
+  // ids whose marked text has unmarked text inside it: a range over paragraphs would take that in
+  const broken = new Set<string>()
+  const marked = new Set<string>()
+  const left = new Set<string>()
+  ;(doc.content ?? []).forEach((node) => {
     if (node.type === 'docTable' || node.type === 'docProtected') return
     const ids = new Set<string>()
-    for (const child of node.content ?? [])
+    for (const child of node.content ?? []) {
+      const here: string[] = []
       for (const mark of child.marks ?? [])
         if (mark.type === 'comment')
-          for (const id of String(mark.attrs?.ids ?? '').split(' ')) if (id) ids.add(id)
+          for (const id of String(mark.attrs?.ids ?? '').split(' ')) if (id) here.push(id)
+      for (const id of here) {
+        ids.add(id)
+        marked.add(id)
+        if (left.has(id)) broken.add(id)
+      }
+      if (child.type === 'text') for (const id of marked) if (!here.includes(id)) left.add(id)
+    }
     if (ids.size === 0) return
     const idx = validDocxIndex(node.attrs, expectedEpoch)
     const runs = idx !== null ? originalByIndex.get(idx)?.runs : undefined
     for (const id of ids) {
       const home = !!runs?.some((run) => run.commentIds?.includes(id))
       const holder = commentHolder.get(id)
-      if (!holder) commentHolder.set(id, { node, home, shared: false, last: at, end: node })
+      if (!holder) commentHolder.set(id, { node, home, shared: false, end: node })
       else {
         if (home && !holder.home) Object.assign(holder, { node, home, end: null })
-        // unmarked text in between makes the later text a copy, not the rest of the range
-        else if (holder.home || (doc.content ?? []).slice(holder.last + 1, at).some(hasText))
-          holder.end = null
+        else if (holder.home) holder.end = null
         else if (holder.end) holder.end = node
         holder.shared = true
-        holder.last = at
       }
     }
   })
+  // unmarked text in between makes the later text a copy, not the rest of the range
+  for (const id of broken) {
+    const holder = commentHolder.get(id)
+    if (holder) holder.end = null
+  }
   /** takes the ids this paragraph does not write whole; returns the ends it does write */
   const dropCommentsHeldElsewhere = (node: PmNode, runs: Run[]) => {
     const opens: string[] = []

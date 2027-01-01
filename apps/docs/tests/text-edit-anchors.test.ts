@@ -472,6 +472,34 @@ describe.each([
 describe('a new comment over several paragraphs', () => {
   const PARAGRAPHS = P(R('first')) + P(R('middle')) + P('') + P(R('second'))
 
+  it.each([
+    [
+      'part of it moved behind unmarked text of the next paragraph',
+      P(R('marked tail')) + P(R('second')),
+      (editor: Editor) => {
+        addCommentToRange(editor, posOf(editor, 'marked'), posOf(editor, 'marked', 6), '7')
+        moveToEnd('ked', 0, 3)(editor)
+      },
+    ],
+    [
+      'two marked words with unmarked text between them',
+      P(R('one tail')) + P(R('head two')),
+      (editor: Editor) => {
+        addCommentToRange(editor, posOf(editor, 'one'), posOf(editor, 'one', 3), '7')
+        addCommentToRange(editor, posOf(editor, 'two'), posOf(editor, 'two', 3), '7')
+      },
+    ],
+  ])('stays off the unmarked text: %s', async (_what, body, edit) => {
+    const out = await saved(body, edit, COMMENTS)
+    expect(out.comment).toEqual([1, 1, 1])
+    const range = out.body.slice(
+      out.body.indexOf('commentRangeStart'),
+      out.body.indexOf('commentRangeEnd'),
+    )
+    expect(range).not.toContain('tail')
+    expect(range).not.toContain('</w:p>')
+  })
+
   it('is one range from its first marked run to its last', async () => {
     const out = await saved(
       PARAGRAPHS,
