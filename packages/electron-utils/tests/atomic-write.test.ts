@@ -826,6 +826,22 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       expect(stagedLeft()).toEqual(staged)
     })
 
+    it('a failed retry that left the document whole still holds its newer bytes', async () => {
+      const target = lockedFolder()
+      const staged = stagedLeft()
+      await refuseWriteOpen((path) => path === target, 'EIO')
+      await expect(atomicWriteFile(target, Buffer.from('new 0'))).rejects.toThrow('EIO')
+      await failWrites(target, 1)
+      await expect(atomicWriteFile(target, Buffer.from('new 1'))).rejects.toThrow('ENOSPC')
+      expect(readFileSync(target, 'utf8')).toBe('old')
+      const held = heldSince(staged)
+      expect(readdirSync(held)).toEqual(['a.docx'])
+      expect(readFileSync(join(held, 'a.docx'), 'utf8')).toBe('new 1')
+      await failWrites(target, 0)
+      await atomicWriteFile(target, Buffer.from('lands'))
+      expect(stagedLeft()).toEqual(staged)
+    })
+
     it('a failed retry puts back what it found, not an older copy', async () => {
       const target = lockedFolder()
       const staged = stagedLeft()

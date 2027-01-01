@@ -193,5 +193,43 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       }
       expect(readFileSync(target, 'utf8')).toBe('new 3')
     })
+
+    it('holds the newest finished file when the failed write left an empty one', () => {
+      const dir = tempDir()
+      dirs.push(dir)
+      const target = join(dir, 'document.docx')
+      actual.writeFileSync(target, 'old')
+      actual.chmodSync(dir, 0o555)
+      let refuse = true
+      vi.mocked(writeFileSync).mockImplementation((...args) => {
+        // a full disk: the file is truncated, then takes no byte; nothing to write is no failure
+        if (typeof args[0] === 'number' && refuse && (args[1] as string | Uint8Array).length > 0)
+          throw errno('ENOSPC')
+        return actual.writeFileSync(...(args as Parameters<typeof actual.writeFileSync>))
+      })
+      const keptBy = (bytes: string): string => {
+        try {
+          writeOutput(target, bytes)
+        } catch (err) {
+          return /kept at (.+)\)$/.exec((err as Error).message)?.[1] ?? ''
+        }
+        return ''
+      }
+      try {
+        const first = keptBy('new 1')
+        const second = keptBy('new 2')
+        expect(readFileSync(target, 'utf8')).toBe('')
+        expect(readFileSync(first, 'utf8')).toBe('new 2')
+        expect(second).toBe(first)
+        expect(readdirSync(join(first, '..')).sort()).toEqual(['.held-original', 'document.docx'])
+        expect(readFileSync(join(first, '..', '.held-original'), 'utf8')).toBe('old')
+        refuse = false
+        writeOutput(target, 'new 3')
+        expect(actual.existsSync(first)).toBe(false)
+      } finally {
+        actual.chmodSync(dir, 0o755)
+      }
+      expect(readFileSync(target, 'utf8')).toBe('new 3')
+    })
   },
 )

@@ -7,6 +7,8 @@
  * The document is opened for writing only once what it holds is safe elsewhere.
  * A write that fails puts that back. Where this fails too, the document's held
  * folder keeps the copy and the newest finished bytes until a later save lands.
+ * A retry that fails leaves its own bytes there even when it put back what it
+ * found, since that may be the file an earlier attempt damaged.
  * The first copy held is never written over, and never restored by a later
  * attempt, which puts back only what it found itself: nothing has to be guessed
  * about who wrote the document in between.
@@ -136,6 +138,8 @@ async function writeOverDocument(
   mkdirSync(held, { recursive: true, mode: 0o700 })
   const first = !isThere(join(held, FIRST))
   const backup = join(held, first ? FIRST : LATEST)
+  const finished = join(held, basename(filePath))
+  const retry = !first || isThere(finished)
   await rename(copy, backup)
   try {
     await copyFileInPlace(staged, filePath)
@@ -147,13 +151,13 @@ async function writeOverDocument(
         () => true,
         () => false,
       ))
-    if (putBack) {
-      await remove(first ? held : backup)
+    if (putBack && !retry) {
+      await remove(held)
       throw error
     }
-    await rename(staged, join(held, basename(filePath))).catch(keepStage)
-    // a copy of a document nothing touched would only go stale
-    if (!opened) await remove(backup)
+    await rename(staged, finished).catch(keepStage)
+    // a copy of what the document still holds would only go stale
+    if (putBack || !opened) await remove(backup)
     throw error
   }
   await remove(held)

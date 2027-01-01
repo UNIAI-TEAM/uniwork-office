@@ -313,7 +313,9 @@ function overwrite(abs: string, bytes: Uint8Array | string): void {
  * holds is backed up there, before the file is opened. A write that fails puts
  * that back. Where this fails too, the copy and the new bytes are held until a
  * later save lands, and the error says where the finished file is. The first
- * copy held is never written over, and never restored by a later attempt.
+ * copy held is never written over, and never restored by a later attempt. A
+ * retry that fails leaves its own bytes there even when it put back what it
+ * found, since that may be the file an earlier attempt damaged.
  */
 function writeInPlaceFromAway(abs: string, bytes: Uint8Array | string): void {
   const { stagePrefix, held, lock } = placesFor(abs)
@@ -331,22 +333,25 @@ function writeInPlaceFromAway(abs: string, bytes: Uint8Array | string): void {
       mkdirSync(held, { recursive: true, mode: 0o700 })
       const first = !isThere(join(held, FIRST))
       const backup = join(held, first ? FIRST : LATEST)
+      const finished = join(held, basename(abs))
+      const retry = !first || isThere(finished)
       renameSync(copy, backup)
       try {
         overwrite(abs, bytes)
       } catch (err) {
         const opened = (err as { targetOpened?: boolean }).targetOpened === true
-        if (opened && attempt(() => overwrite(abs, before))) {
-          discard(first ? held : backup)
+        const putBack = opened && attempt(() => overwrite(abs, before))
+        if (putBack && !retry) {
+          discard(held)
           throw err
         }
-        let kept = join(held, basename(abs))
+        let kept = finished
         if (!attempt(() => renameSync(staged, kept))) {
           kept = staged
           spent = false
         }
-        // a copy of a file nothing touched would only go stale
-        if (!opened) discard(backup)
+        // a copy of what the file still holds would only go stale
+        if (putBack || !opened) discard(backup)
         if (err instanceof Error) err.message += ` (the finished file was kept at ${kept})`
         throw err
       }
