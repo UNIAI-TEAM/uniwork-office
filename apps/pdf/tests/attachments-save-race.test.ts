@@ -18,7 +18,22 @@ vi.mock('../src/renderer/open-document', async () => {
     return getDocument({ data: bytes.slice() })
   }
   return {
-    loadPdfForView: load,
+    StaleSourceError: class extends Error {},
+    // the app reads the file by ranges: the mock takes it whole through the same bridge
+    loadPdfForView: async (
+      api: {
+        readFileChunk(
+          p: string,
+          s: number,
+          e: number,
+        ): Promise<{ data: Uint8Array; fileSize: number }>
+      },
+      path: () => string,
+    ) => {
+      const { fileSize } = await api.readFileChunk(path(), 0, 0)
+      const { data } = await api.readFileChunk(path(), 0, fileSize)
+      return { task: load(data), fileSize, mtimeMs: 1 }
+    },
     withLoadedPdf: async (bytes: Uint8Array, _: unknown, run: (doc: unknown) => unknown) => {
       const task = load(bytes)
       try {

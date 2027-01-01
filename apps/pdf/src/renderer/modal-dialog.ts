@@ -12,7 +12,9 @@ export function focusWrongField(root: HTMLElement | null): void {
 
 /** Enter in a field presses the default button, or goes to the field that holds it back; a button, a text area and an open list keep the key */
 function pressDefault(root: HTMLElement, event: KeyboardEvent): void {
-  if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return
+  // 229: the key still belongs to an input method, even when isComposing is already false
+  if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return
+  if (event.defaultPrevented) return
   const target = event.target as HTMLElement
   if (target.tagName !== 'INPUT' || target.closest('.gs-dd')) return
   // the opener takes the focus back on close: the same key must not press it

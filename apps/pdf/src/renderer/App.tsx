@@ -1478,6 +1478,7 @@ export default function App() {
     fileSize: number
     mtimeMs: number
   } | null>(null)
+  const staleSourceRef = useRef<(staleDoc: PDFDocumentProxy) => void>(() => undefined)
   const [searchIndexCache] = useState(() =>
     createSearchIndexCache(async (shown) => {
       const source = docSourceRef.current
@@ -1668,7 +1669,6 @@ export default function App() {
     doc: PDFDocumentProxy
     survey: Promise<{ sparse: number[]; widgets: number[] } | null>
   } | null>(null)
-  const staleSourceRef = useRef<(staleDoc: PDFDocumentProxy) => void>(() => undefined)
   const loadsInFlightRef = useRef(0)
   const staleReloadRef = useRef<{
     doc: PDFDocumentProxy | null
@@ -4362,7 +4362,7 @@ export default function App() {
         fontSize: block.fontSize,
       }
       void window.pdfApi
-        .validateTextEdits({ path: filePath, edits: [probe] })
+        .validateTextEdits({ path: filePath, edits: [probe], probe: true })
         .then(([v]) => {
           if (!v) return
           if (v.reason) {
@@ -4574,7 +4574,7 @@ export default function App() {
         fontSize,
       }
       void window.pdfApi
-        .validateTextEdits({ path: filePath, edits: [probe] })
+        .validateTextEdits({ path: filePath, edits: [probe], probe: true })
         .then(([v]) => {
           if (!v) return
           if (v.reason) {

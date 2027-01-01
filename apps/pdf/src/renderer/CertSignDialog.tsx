@@ -495,6 +495,7 @@ export function CertSignDialog({
                     <span className="pdf-number-row">
                       <NumberSpin disabled={busy}>
                         <input
+                          className="pdf-cert-page"
                           type="number"
                           min={1}
                           max={pageCount}
