@@ -1496,6 +1496,12 @@ export default function App() {
     [],
   )
 
+  // The bar and the AI excerpt describe the selection: they go when a redraw clears it
+  const selectionLost = useCallback(() => {
+    setSelPopup(null)
+    setAiSelection(null)
+  }, [])
+
   const loadDoc = useCallback(
     async (
       path: string,
@@ -10910,6 +10916,7 @@ export default function App() {
                                   visible={rowVisible}
                                   nightMode={nightMode}
                                   onRenderState={pageRenderState}
+                                  onSelectionLost={selectionLost}
                                 />
                               )}
                             </>
