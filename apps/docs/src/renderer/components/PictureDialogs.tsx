@@ -10,7 +10,8 @@
  * (png keeps transparency, jpeg stays jpeg). Reuses the .modal-backdrop/.modal styles.
  */
 import React, { useEffect, useRef } from 'react'
-import { useCropPreview, fitCropPreview, useCutoutPreview } from '@genoffice/ui'
+import type { CropWindow } from '../editor/auto-crop'
+import { useCropPreview, fitCropPreview, useCutoutPreview, type CropFractions } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import { useModalKeys } from './modal-keys'
 
@@ -148,17 +149,27 @@ type CropHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'move'
 
 interface CropProps {
   dataUrl: string
+  /** the part of the picture its file shows: the crop box starts on it */
+  shown?: CropWindow | null
   /** Apply: the cropped dataUrl (png/jpeg follows the original format) */
   onApply: (croppedDataUrl: string) => void
   onCancel: () => void
 }
 
-export function CropDialog({ dataUrl, onApply, onCancel }: CropProps) {
+/** The crop box a picture's dialog opens with: what its file shows of it, the whole picture otherwise. */
+export function initialCropRect(shown?: CropWindow | null): CropFractions {
+  const inside = shown && [shown.l, shown.t, shown.r, shown.b].every((share) => share >= 0)
+  if (!inside || shown.l + shown.r >= 1 || shown.t + shown.b >= 1) return { l: 0, t: 0, r: 1, b: 1 }
+  return { l: shown.l, t: shown.t, r: 1 - shown.r, b: 1 - shown.b }
+}
+
+export function CropDialog({ dataUrl, shown, onApply, onCancel }: CropProps) {
   const { t } = useI18n()
   const { loaded, error, crop, view, startDrag, apply } = useCropPreview(
     dataUrl,
     /^data:image\/jpeg/.test(dataUrl) ? 'image/jpeg' : 'image/png',
     (url) => onApply(url),
+    initialCropRect(shown),
   )
   const boxRef = useRef<HTMLDivElement>(null)
 

@@ -1,5 +1,5 @@
 import type { ThemeFileTheme } from '@genoffice/docx-engine'
-import { pictureReplacement } from '../editor/picture-bytes'
+import { pictureEditSource, pictureReplacement } from '../editor/picture-bytes'
 import {
   clampPictureTwips,
   ownPictureSize,
@@ -4940,6 +4940,7 @@ function RibbonInner({
       {pictureDialog === 'crop' && imageDataUrl && (
         <CropDialog
           dataUrl={imageDataUrl}
+          shown={editor && pictureEditSource(editor)?.shown}
           onApply={(cropped) => {
             setPictureDialog(null)
             void applyPictureBytes(cropped)
