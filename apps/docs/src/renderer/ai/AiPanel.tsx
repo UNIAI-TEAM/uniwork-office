@@ -38,7 +38,7 @@ import {
   isAcked as isUniworkDisclosureAcked,
   type AiTokenUsageView,
   useChatRunQueue,
-  useDropOnAccountChange,
+  clearSentText,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   useOverlayDock,
@@ -324,6 +324,8 @@ interface AiPanelProps {
   onCollapse?: () => void
   /** Absolute path of the currently open file (used for chat-history persistence) */
   filePath?: string | null
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   /** queued selection-scoped edits (owned by App, which also owns the anchors) */
   editQueue?: DocsEditQueueItem[]
   onQueueEditInstruction?: (qid: string, instruction: string) => void
@@ -379,6 +381,7 @@ export function AiPanel({
   onExpand,
   onCollapse,
   filePath,
+  restoreHistory = true,
   editQueue = [],
   onQueueEditInstruction,
   onQueueRemove,
@@ -664,7 +667,9 @@ export function AiPanel({
       .resolveChat({ filePath: filePath ?? null, tempChatId })
       .then((ids) => {
         chatRefIds.current = ids
-        return api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
@@ -860,6 +865,19 @@ export function AiPanel({
     writerEpochRef.current++
     decidePartial(false)
   }
+
+  const mountedRef = useRef(true)
+  // the panel goes (another account, another document): what it started stops with it
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      abandonWriter()
+      clarifyResolverRef.current?.({ answers: '', cancelled: true })
+      clarifyResolverRef.current = null
+      loopRef.current?.cancel()
+    }
+  }, [])
 
   /** folds a run's document changes into one undo step (the loop's run hooks drive it) */
   const runHistoryRef = useRef<DocsRunHistoryGroup | null>(null)
@@ -1232,7 +1250,7 @@ export function AiPanel({
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
     runSkillsRef.current = prepared ?? null
-    if (fromBox) setInput('')
+    if (fromBox) setInput(clearSentText(instruction))
     // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
     const sentAtts = attachmentsOverride ?? (fromBox ? attachmentsRef.current : [])
@@ -1296,6 +1314,8 @@ export function AiPanel({
         // a newer send (after New chat) owns the panel now: leave its state alone
         if (pendingSendRef.current !== pending) return
         pendingSendRef.current = null
+        // the panel went meanwhile (another account, another document): nothing may start
+        if (!mountedRef.current) return
         // the wait ended because another document replaced this one, or the
         // user stopped / reset the chat meanwhile: nothing to run
         if (
@@ -1394,13 +1414,6 @@ export function AiPanel({
     sentAttachmentsRef.current = []
     inputRef.current?.focus()
   }
-
-  // another account signed in over this panel: nothing of the first one's stays
-  useDropOnAccountChange(() => {
-    newChat()
-    setInput('')
-    onQueueClear?.()
-  })
 
   const copyMessage = (text: string, idx: number) => {
     void navigator.clipboard.writeText(text)

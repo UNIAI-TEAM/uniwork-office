@@ -732,7 +732,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(body).toMatch(
       /overrideAttachments \?\? \(overrideInstruction === undefined \? attachmentsRef\.current : \[\]\)/,
     )
-    expect(body).toContain("if (!overrideInstruction) setPrompt('')")
+    expect(body).toContain('if (!overrideInstruction) setPrompt(clearSentText(instruction))')
   })
 
   it('App.tsx handleSend sends nothing (no bubble, no regex planner) while the settings are unread or a run is busy or starting (UNI-2264)', () => {
@@ -747,5 +747,20 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(body).toMatch(
       /if \(agentConfigured && \(!loop \|\| loop\.busy \|\| runStartingRef\.current\)\) return false/,
     )
+  })
+
+  // another account signing in calls handleNewChat (the panel's account hook, tested above)
+  it('App.tsx drops what an older conversation started or read: a waiting run and a late history (pinned from source)', () => {
+    const app = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/App.tsx'),
+      'utf8',
+    )
+    expect(app).toMatch(/function handleNewChat\(\): void \{\s+chatGenerationRef\.current\+\+/)
+    const send = app.slice(app.indexOf('void collectImageAttachments(sentAttachments)') - 300)
+    const run = send.slice(0, send.indexOf('function handleNewChat('))
+    expect(run).toContain('chatGenerationRef.current !== generation')
+    // both ways the image read can end are checked before the run starts
+    expect(run.match(/if \(gone\(\)\) \{\s+setAiBusy\(false\)\s+return/g)).toHaveLength(2)
+    expect(app).toContain('chatGenerationRef.current !== conversation || msgs.length === 0) return')
   })
 })

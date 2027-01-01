@@ -121,7 +121,7 @@ import {
   addTokenUsage,
   uniworkErrorForEntry,
   useChatRunQueue,
-  useDropOnAccountChange,
+  clearSentText,
   type AiScopeQuoteData,
   type AiTokenUsageView,
 } from '@genoffice/ui'
@@ -245,6 +245,8 @@ interface AiPanelProps {
   /** Absolute path of the currently open file (for chat history persistence) */
   currentFilePath?: string | null
   /** Pending element-scoped edits; owned by App, which also holds selection/navigation */
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   editQueue?: EditQueueItem[]
   onQueueEditInstruction?: (key: string, instruction: string) => void
   onQueueRemove?: (key: string) => void
@@ -335,6 +337,7 @@ export function AiPanel({
   onBeforeRun,
   onDeckProgress,
   currentFilePath,
+  restoreHistory = true,
   editQueue,
   onQueueEditInstruction,
   onQueueRemove,
@@ -527,7 +530,9 @@ export function AiPanel({
       .resolveChat({ filePath: currentFilePath ?? null, tempChatId })
       .then((ids) => {
         chatRefIds.current = ids
-        return api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
@@ -1564,7 +1569,11 @@ export function AiPanel({
       const msgs = buildGalleryGenerateMessages(galleryTemplateId, topic, lang)
       if (msgs) {
         skillAttachments.send(msgs.instruction, (prepared) => {
-          const sent = runWith(msgs.instruction, msgs.displayText, { prepared, fromBox: true })
+          const sent = runWith(msgs.instruction, msgs.displayText, {
+            prepared,
+            fromBox: true,
+            sent: topic,
+          })
           if (sent) setGalleryTemplateId(null)
           return sent
         })
@@ -1640,6 +1649,7 @@ export function AiPanel({
       prepared?: PreparedSkillMessage
       /** true only for a send from the box: nothing else may clear its text or take its files */
       fromBox?: boolean
+      sent?: string
     },
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
@@ -1656,7 +1666,9 @@ export function AiPanel({
       return false
     runSkillsRef.current = opts?.prepared ?? null
     runStartingRef.current = true
-    if (opts?.fromBox) setInput('')
+    // what the box held when it was sent: a gallery send holds the topic, not the instruction
+    const inBox = opts?.sent ?? instruction
+    if (opts?.fromBox) setInput(clearSentText(inBox))
     // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
     const sentAtts = opts?.attachments ?? (opts?.fromBox ? attachmentsRef.current : [])
@@ -1671,7 +1683,8 @@ export function AiPanel({
     }
     lastAttachmentsRef.current = sentAtts
     // words typed and not sent stay "edited": Ctrl+Z in the box must keep undoing them
-    if (opts?.fromBox || !input) inputEditedSinceRunRef.current = false
+    const typedSince = !!inputRef.current && clearSentText(inBox)(inputRef.current.value) !== ''
+    if ((opts?.fromBox && !typedSince) || !input) inputEditedSinceRunRef.current = false
     instructionRef.current = instruction
     lastInstructionRef.current = instruction
     lastDisplayTextRef.current = displayText
@@ -1709,21 +1722,23 @@ export function AiPanel({
     setBusy(true)
     // Persist the user message (store display text + attachment metadata; loop.restore rebuilds model context on file reopen)
     persistMessage('user', shown, undefined, sentAtts, scope)
+    // cancelled, or the panel went (another account): nothing may start
+    const gone = () => !mountedRef.current || (!!opts?.prepared && !opts.prepared.isCurrent())
     void collectImageAttachments(sentAtts)
       .then(async (images) => {
-        if (opts?.prepared && !opts.prepared.isCurrent()) {
+        if (gone()) {
           runStartingRef.current = false
           setBusy(false)
           return
         }
         await onBeforeRunRef.current?.()
-        if (opts?.prepared && !opts.prepared.isCurrent()) {
+        if (gone()) {
           runStartingRef.current = false
           setBusy(false)
           return
         }
         if (await window.slidesApi.beginHistoryBatch()) historyBatchActiveRef.current = true
-        if (opts?.prepared && !opts.prepared.isCurrent()) {
+        if (gone()) {
           await finishHistoryBatch()
           runStartingRef.current = false
           setBusy(false)
@@ -1776,10 +1791,15 @@ export function AiPanel({
       setBusy(true)
       queueRunResolverRef.current = resolve
       void Promise.resolve(onBeforeRunRef.current?.())
-        .then(() => window.slidesApi.beginHistoryBatch())
-        .then((ok) => {
+        .then(() => mountedRef.current && window.slidesApi.beginHistoryBatch())
+        .then(async (ok) => {
           if (ok) historyBatchActiveRef.current = true
           runStartingRef.current = false
+          if (!mountedRef.current) {
+            await finishHistoryBatch()
+            resolve(false)
+            return
+          }
           loop.run(instruction)
         })
         .catch(() => {
@@ -1856,6 +1876,7 @@ export function AiPanel({
    * into one assistant chat entry.
    */
   const runQcPass = async () => {
+    if (!mountedRef.current) return
     const pages = qcPagesRef.current
     qcPagesRef.current = []
     const access = accessRef.current
@@ -1956,8 +1977,22 @@ export function AiPanel({
     inputRef.current?.focus()
   }
 
-  // Abort a QC pass still running when the panel unmounts (new file / panel remount by key)
-  useEffect(() => () => qcAbortRef.current?.abort(), [])
+  // the panel goes (another account, another deck): what it started stops with it
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      clarifyResolverRef.current?.({ answers: '', cancelled: true })
+      clarifyResolverRef.current = null
+      qcAbortRef.current?.abort()
+      loopRef.current?.cancel()
+      queueRunResolverRef.current?.(false)
+      queueRunResolverRef.current = null
+      void finishHistoryBatch()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only
+  }, [])
 
   const retry = () =>
     runWith(lastInstructionRef.current, lastDisplayTextRef.current, {
@@ -1988,12 +2023,6 @@ export function AiPanel({
     readAttachmentPathsRef.current.clear()
     inputRef.current?.focus()
   }
-
-  // another account signed in over this panel: nothing of the first one's stays
-  useDropOnAccountChange(() => {
-    newChat()
-    setInput('')
-  })
 
   const copyMessage = (text: string, idx: number) => {
     void navigator.clipboard.writeText(text)

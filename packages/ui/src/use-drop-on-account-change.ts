@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 interface AccountStatus {
   readonly accountId?: string | null
@@ -32,10 +32,10 @@ export function useDropOnAccountChange(drop: () => void): void {
       owner = account
     }
     const off = bridge.onChange?.((status) => {
-      pushed = true
+      if (status?.accountId) pushed = true
       see(status)
     })
-    // a push that arrived first is newer than the answer to this read
+    // a push that already named an account is newer than the answer to this read
     void bridge
       .get?.()
       .then((status) => {
@@ -47,4 +47,18 @@ export function useDropOnAccountChange(drop: () => void): void {
       off?.()
     }
   }, [])
+}
+
+/**
+ * How many times another account signed in under this component. Its owner uses the number as the
+ * key of an AI panel, so that everything the panel holds goes at once; `onCut` empties what the
+ * owner holds for it. A panel mounted after a cut must not read back the transcript saved on disk.
+ */
+export function useAccountCut(onCut?: () => void): number {
+  const [cut, setCut] = useState(0)
+  useDropOnAccountChange(() => {
+    onCut?.()
+    setCut((n) => n + 1)
+  })
+  return cut
 }

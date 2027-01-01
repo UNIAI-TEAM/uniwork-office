@@ -59,7 +59,7 @@ import {
   addTokenUsage,
   uniworkErrorForEntry,
   useChatRunQueue,
-  useDropOnAccountChange,
+  clearSentText,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   type AiScopeQuoteData,
@@ -171,7 +171,10 @@ export function AiPanel({
   open = true,
   onExpand,
   readOnly = false,
+  restoreHistory = true,
 }: {
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   api: PdfAppDeps
   /** Absolute path of the open PDF (chat history is keyed to it) */
   filePath?: string
@@ -347,7 +350,9 @@ export function AiPanel({
       .resolveChat({ filePath: filePath || null, tempChatId })
       .then((ids) => {
         chatIdsRef.current = ids
-        return store.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? store.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
@@ -771,7 +776,7 @@ export function AiPanel({
       },
       { role: 'assistant', text: '', streaming: true },
     ])
-    if (fromBox) setPrompt('')
+    if (fromBox) setPrompt(clearSentText(instruction))
     setBusy(true)
     setPhase('thinking')
     runMutatedRef.current = false
@@ -779,10 +784,11 @@ export function AiPanel({
       try {
         const s = await window.pdfApi?.getAiSettings?.()
         if (s) settingsRef.current = s
-        if (prepared && !prepared.isCurrent()) return
+        // the panel went meanwhile (another account): nothing may start
+        if (!mountedRef.current || (prepared && !prepared.isCurrent())) return
         await loop.run(prepared?.instruction ?? instruction)
       } catch (err) {
-        if (prepared && !prepared.isCurrent()) return
+        if (!mountedRef.current || (prepared && !prepared.isCurrent())) return
         prepared?.restore()
         setPrompt((current) => current || instruction)
         patchLast({
@@ -1013,6 +1019,17 @@ export function AiPanel({
     },
   }
 
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      clarify.dismiss()
+      loopRef.current?.cancel()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only
+  }, [])
+
   const newChat = () => {
     stop()
     loopRef.current?.reset()
@@ -1025,12 +1042,6 @@ export function AiPanel({
     skillAttachments.clear()
     setChat([])
   }
-
-  // another account signed in over this panel: nothing of the first one's stays
-  useDropOnAccountChange(() => {
-    newChat()
-    setPrompt('')
-  })
 
   // Collapsed: rail is owned by App; keep this instance mounted for chat state
   // but skip building the heavy panel tree on every App re-render.

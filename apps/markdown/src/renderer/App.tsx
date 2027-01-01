@@ -13,6 +13,7 @@ import {
   useImageGenerationOffered,
   UniAiMark,
   useAiSidebarEnabled,
+  useAccountCut,
 } from '@genoffice/ui'
 import {
   pollUntilReady,
@@ -1465,6 +1466,12 @@ export default function App() {
     if (editorRef.current) clearQueueAnchors(editorRef.current)
     setEditQueue([])
   }, [])
+  // another account signed in over this tab: the panel starts over, and what this window holds
+  // for the first one goes with it
+  const accountCut = useAccountCut(() => {
+    queueClear()
+    setAiPreset(null)
+  })
   /** a submission hands its items to the run and drops them from the queue */
   const queueConsume = useCallback((qids: string[]): void => {
     if (editorRef.current) removeQueueAnchors(editorRef.current, qids)
@@ -1678,6 +1685,8 @@ export default function App() {
             {/* mounted only after the file is loaded so chat history resolves against the real path */}
             {status === 'ready' && (
               <AiPanel
+                key={accountCut}
+                restoreHistory={accountCut === 0}
                 deps={aiDeps}
                 filePath={filePath}
                 preset={aiPreset}
@@ -1712,6 +1721,8 @@ export default function App() {
         {tagsOpen && !sourceMode && (
           <TagsPane onOpen={(path) => void window.markdownApi.openSourcePath(path)} />
         )}
+        {/* queued selection edits live here: the tab must not sleep over them, panel shown or not */}
+        {editQueue.length > 0 && <span data-ai-held="" hidden />}
         <div className="app-content">
           {showFind && findTarget && (
             <FindPanel

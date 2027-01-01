@@ -148,6 +148,7 @@ import {
   rememberAiPanelOpen,
   UniAiMark,
   useAiSidebarEnabled,
+  useAccountCut,
 } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from './insert-presets'
 import { IconAiBeautify, IconAiFactCheck, IconAiImage } from './components/icons'
@@ -1543,6 +1544,13 @@ export function App() {
 
   /** Open annotation popover; ids are the canvas selection it was opened on */
   const [askState, setAskState] = useState<{ ids: string[]; itemKey?: string } | null>(null)
+  // another account signed in over this tab: the panel starts over, and what this window holds
+  // for the first one goes with it
+  const accountCut = useAccountCut(() => {
+    setEditQueue([])
+    setAiPreset(null)
+    setAskState(null)
+  })
   askOpenRef.current = askState !== null
   /** When the popover last dismissed itself — see the guard in openAskPopover */
   const askClosedAtRef = useRef(0)
@@ -3879,7 +3887,8 @@ export function App() {
             {aiSettings ? (
               <Suspense fallback={null}>
                 <AiPanel
-                  key={aiPanelKey}
+                  key={`${aiPanelKey}:${accountCut}`}
+                  restoreHistory={accountCut === 0}
                   slides={slides}
                   current={current}
                   selectedIds={selectedIds}
@@ -3930,6 +3939,8 @@ export function App() {
             ) : null}
           </div>
         )}
+        {/* queued selection edits live here: the tab must not sleep over them, panel shown or not */}
+        {editQueue.length > 0 && <span data-ai-held="" hidden />}
         <div className="app-content">
           {cap('fontDownload') && missingFonts.length > 0 && (
             <div className="font-missing-banner">

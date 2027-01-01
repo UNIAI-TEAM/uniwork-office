@@ -247,6 +247,7 @@ import {
   useRibbonCollapse,
   UniAiMark,
   useAiSidebarEnabled,
+  useAccountCut,
 } from '@genoffice/ui'
 import { useI18n } from './i18n/locale'
 import type { StringKey } from './i18n/locale'
@@ -663,6 +664,11 @@ export default function App() {
     /** a web host's job (`ai.start`): it runs only while the panel is on UniWork AI */
     uniworkOnly?: boolean
   } | null>(null)
+  // another account signed in over this tab: the panel starts over, and what this window holds
+  // for the first one goes with it
+  const accountCut = useAccountCut(() => {
+    setAiPreset(null)
+  })
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>('home')
   const [spread, setSpread] = useState<1 | 2>(1)
   const [nightMode, setNightMode] = useState(false)
@@ -10408,6 +10414,8 @@ export default function App() {
               </button>
             )}
             <AiPanel
+              key={accountCut}
+              restoreHistory={accountCut === 0}
               api={aiApi}
               filePath={filePath}
               preset={status === 'ready' ? aiPreset : null}

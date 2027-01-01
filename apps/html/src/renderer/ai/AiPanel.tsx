@@ -73,7 +73,7 @@ import {
   Markdown,
   uniworkErrorForEntry,
   useChatRunQueue,
-  useDropOnAccountChange,
+  clearSentText,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   type AiScopeQuoteData,
@@ -337,6 +337,7 @@ export function AiPanel({
   deps,
   filePath,
   preset,
+  restoreHistory = true,
   draft,
   editQueue,
   onQueueEditInstruction,
@@ -354,6 +355,8 @@ export function AiPanel({
   filePath: string | null
   preset?: AiPreset | null
   draft?: AiDraft | null
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   editQueue: EditQueueItem[]
   onQueueEditInstruction: (qid: string, instruction: string) => void
   onQueueRemove: (qid: string) => void
@@ -973,7 +976,9 @@ export function AiPanel({
         for (const msg of pendingPersistRef.current.splice(0)) {
           persistMessage(msg.role, msg.text, msg.tools, msg.attachments, msg.scope)
         }
-        return api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
@@ -1113,7 +1118,7 @@ export function AiPanel({
       },
       { role: 'assistant', text: '', streaming: true },
     ])
-    if (fromBox) setPrompt('')
+    if (fromBox) setPrompt(clearSentText(instruction))
     setBusy(true)
     // persist what the user saw — a restored transcript must not surface the
     // internal batch protocol text behind a queue submission
@@ -1456,13 +1461,6 @@ export function AiPanel({
     setAttachNotice(null)
     sentAttachmentsRef.current = []
   }
-
-  // another account signed in over this panel: nothing of the first one's stays
-  useDropOnAccountChange(() => {
-    newChat()
-    setPrompt('')
-    onQueueClear()
-  })
 
   const liveText = panelLiveAnnouncement
   return (

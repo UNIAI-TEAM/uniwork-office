@@ -67,7 +67,7 @@ import {
   Markdown,
   uniworkErrorForEntry,
   useChatRunQueue,
-  useDropOnAccountChange,
+  clearSentText,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   type AiScopeQuoteData,
@@ -272,6 +272,7 @@ export function AiPanel({
   filePath,
   preset,
   onCollapse,
+  restoreHistory = true,
   editQueue = [],
   onQueueEditInstruction,
   onQueueRemove,
@@ -287,6 +288,8 @@ export function AiPanel({
   preset?: AiPreset | null
   onCollapse: () => void
   /** queued selection-scoped edits (owned by App, which also owns the anchors) */
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   editQueue?: EditQueueItem[]
   onQueueEditInstruction?: (qid: string, instruction: string) => void
   onQueueRemove?: (qid: string) => void
@@ -897,7 +900,9 @@ export function AiPanel({
         for (const msg of pendingPersistRef.current.splice(0)) {
           persistMessage(msg.role, msg.text, msg.tools, msg.scope)
         }
-        return api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
@@ -1021,7 +1026,7 @@ export function AiPanel({
       },
       { role: 'assistant', text: '', streaming: true },
     ])
-    if (fromBox) setPrompt('')
+    if (fromBox) setPrompt(clearSentText(instruction))
     setBusy(true)
     // persist what the user saw — a restored transcript must not surface the
     // internal batch protocol text behind a queue submission
@@ -1367,12 +1372,6 @@ export function AiPanel({
     setChat([])
     skillAttachments.clear()
   }
-
-  // another account signed in over this panel: nothing of the first one's stays
-  useDropOnAccountChange(() => {
-    newChat()
-    setPrompt('')
-  })
 
   // The too-long skills notice is announced through the panel's one live region (the banner
   // below is visible only, so it is not announced twice); it clears with the notice.

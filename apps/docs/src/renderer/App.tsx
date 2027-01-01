@@ -57,6 +57,7 @@ import {
   useAutoSavePref,
   useImageGenerationOffered,
   useAiSidebarEnabled,
+  useAccountCut,
 } from '@genoffice/ui'
 import {
   commentAnchors,
@@ -1496,6 +1497,12 @@ export function App() {
   useEffect(() => {
     setEditQueue([])
   }, [aiPanelKey])
+  // another account signed in over this tab: the panel starts over, and what this window holds
+  // for the first one goes with it
+  const accountCut = useAccountCut(() => {
+    queueClear()
+    setAiPreset(null)
+  })
   const [docCss, setDocCss] = useState('')
   // Live CJK-ness of the body while editing; overrides docCss's --doc-line-factor
   const [liveDocCjk, setLiveDocCjk] = useState<boolean | null>(null)
@@ -9674,7 +9681,8 @@ export function App() {
           >
             {/* always mounted: collapse must not drop state or in-flight runs */}
             <AiPanel
-              key={aiPanelKey}
+              key={`${aiPanelKey}:${accountCut}`}
+              restoreHistory={accountCut === 0}
               editor={editor}
               blocks={doc.parsed.blocks}
               settings={settings}
@@ -9708,6 +9716,8 @@ export function App() {
             />
           </div>
         )}
+        {/* queued selection edits live here: the tab must not sleep over them, panel shown or not */}
+        {editQueue.length > 0 && <span data-ai-held="" hidden />}
         <div className="app-content">
           <div className={workspaceClass}>
             {doc && showFind && (

@@ -7,7 +7,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
-import { aiUniworkText, clearUniworkAcks, setAiModelNeedHint } from '@genoffice/ui'
+import { aiUniworkText, clearUniworkAcks, setAiModelNeedHint, useAccountCut } from '@genoffice/ui'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 import { usableAiSettings } from './helpers/ai-settings'
@@ -55,6 +55,17 @@ vi.mock('@genoffice/agent-core', async (orig) => {
 })
 
 import { AiPanel, type MarkdownAiDeps } from '../src/renderer/ai/AiPanel'
+
+/** the panel as its App owns it: another account gives it a new key, and the first one's preset goes */
+function Owned(props: Record<string, unknown>) {
+  const cut = useAccountCut()
+  return createElement(AiPanel, {
+    ...props,
+    key: cut,
+    restoreHistory: cut === 0,
+    ...(cut > 0 ? { preset: null } : {}),
+  } as never)
+}
 
 const flush = async (): Promise<void> => {
   await act(async () => {
@@ -148,7 +159,7 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
           createElement(
             LocaleProvider,
             { initial: 'en' },
-            createElement(AiPanel, {
+            createElement(Owned, {
               deps,
               filePath,
               onCollapse: () => {},
@@ -384,5 +395,138 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
     await flush()
     await panel.firePreset(1, false)
     expect(container!.querySelector('[data-ai-held]')).toBeNull()
+  })
+  /** the shell's account pushes */
+  function accounts() {
+    const heard = new Set<(status: unknown) => void>()
+    ;(window as any).uniworkCloudStatus = {
+      get: async () => null,
+      onChange: (handler: (status: unknown) => void) => {
+        heard.add(handler)
+        return () => heard.delete(handler)
+      },
+    }
+    onTestFinished(() => {
+      delete (window as any).uniworkCloudStatus
+    })
+    return async (accountId: string) => {
+      act(() => heard.forEach((handler) => handler({ signedIn: true, accountId, orgId: 'o' })))
+      await flush()
+    }
+  }
+
+  const typeIn = (words: string) => {
+    const box = container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    act(() => {
+      setter.call(box, words)
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  const enter = async () => {
+    act(() => {
+      container!
+        .querySelector('textarea.ai-input')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    await flush()
+  }
+  const press = async (selector: string) => {
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>(selector)?.click()
+    })
+    await flush()
+  }
+  /** another account has its own disclosure: accept it as a person would */
+  const acknowledge = async () => {
+    typeIn('a first question')
+    await enter()
+    if (container!.querySelector('[role="region"] button')) {
+      await press('[role="region"] button')
+    }
+    act(() => harness.finishRun?.())
+    await flush()
+    harness.runs.length = 0
+  }
+  /** a promise the test answers when it chooses */
+  function held<T>() {
+    let answer!: (value: T) => void
+    const promise = new Promise<T>((resolve) => (answer = resolve))
+    return {
+      promise,
+      answer: async (value: T) => {
+        await act(async () => answer(value))
+        await flush()
+      },
+    }
+  }
+
+  it("the first account's history, answering late, stays out of the second one's panel", async () => {
+    const history = held<unknown[]>()
+    const loadChat = vi.fn(() => history.promise)
+    const store: Record<string, unknown> = {
+      resolveChat: vi.fn(async () => ({ projectId: 'p', chatId: 'c' })),
+      loadChat,
+    }
+    ;(window as any).projectApi = new Proxy(store, {
+      get: (target, prop: string) => (target[prop] ??= vi.fn(async () => undefined)),
+    })
+    onTestFinished(() => {
+      delete (window as any).projectApi
+    })
+    const signedInAs = accounts()
+    await mountThenPreset({ offered: true, acked: true })
+    await signedInAs('first')
+    await signedInAs('second')
+    await history.answer([{ role: 'user', text: 'a question of the first account' }])
+    expect(container!.textContent).not.toContain('a question of the first account')
+    expect(loadChat).toHaveBeenCalledTimes(1)
+  })
+
+  it('a send of the first account still waiting to start runs nothing after the cut', async () => {
+    const signedInAs = accounts()
+    await mountThenPreset({ offered: true, acked: true })
+    await signedInAs('first')
+    act(() => harness.finishRun?.())
+    await flush()
+    await acknowledge()
+    const settings = held<unknown>()
+    ;(window as any).markdownApi.getAiSettings = vi.fn(() => settings.promise)
+    typeIn('start of the first account')
+    await enter()
+    expect((window as any).markdownApi.getAiSettings).toHaveBeenCalled()
+    await signedInAs('second')
+    await settings.answer(undefined)
+    expect(harness.runs).toEqual([])
+  })
+
+  it('words typed while a send prepares its skills stay in the box', async () => {
+    await mountThenPreset({ offered: true, acked: true })
+    act(() => harness.finishRun?.())
+    await flush()
+    const body = held<string>()
+    ;(window as any).markdownApi.skillsList = vi.fn(async () => [
+      { name: 'tables', description: 'Rows', relevant: true },
+    ])
+    ;(window as any).markdownApi.skillText = vi.fn(() => body.promise)
+    typeIn('Draft')
+    await press('.ai-plus-btn')
+    // where files can be attached, the skills sit behind their own row
+    await act(async () => {
+      ;[...container!.querySelectorAll<HTMLButtonElement>('.ai-plus-item')]
+        .find((item) => item.querySelector('.ai-plus-chevron'))
+        ?.click()
+    })
+    await flush()
+    await press('.ai-plus-skill')
+    await enter()
+    typeIn('Draft and one more thing')
+    await body.answer('Add a header row.')
+    await flush()
+    expect(harness.runs).toHaveLength(2)
+    expect(harness.runs[1]).not.toContain('one more thing')
+    expect(container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!.value).toBe(
+      'Draft and one more thing',
+    )
   })
 })

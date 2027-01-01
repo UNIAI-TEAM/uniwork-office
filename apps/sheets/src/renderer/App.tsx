@@ -109,6 +109,7 @@ import {
   ImageViewer,
   type AiTokenUsageView,
   type AiScopeQuoteData,
+  clearSentText,
 } from '@genoffice/ui'
 
 import {
@@ -1669,6 +1670,8 @@ export function App({
   // read_attachment tool, images go multimodal) ──
   const [attachments, setAttachments] = useState<readonly AttachmentMeta[]>([])
   const [attachNotice, setAttachNotice] = useState<string | null>(null)
+  // New chat, or another account: what an older conversation started or read must not land in it
+  const chatGenerationRef = useRef(0)
   const attachmentsRef = useRef(attachments)
   attachmentsRef.current = attachments
   /** Attachments consumed by earlier sends this session: sending clears the composer, but the
@@ -1874,6 +1877,7 @@ export function App({
     const previous = chatRefIdsRef.current
     const generation = ++chatResolveGenRef.current
     const stale = () => chatResolveGenRef.current !== generation
+    const conversation = chatGenerationRef.current
     // Reset (new workbook or new session)
     chatRefIdsRef.current = null
     if (!continues) {
@@ -1910,7 +1914,7 @@ export function App({
           chatId: ids.chatId,
           limit: 200,
         })
-        if (stale() || msgs.length === 0) return
+        if (stale() || chatGenerationRef.current !== conversation || msgs.length === 0) return
         // restored history lands above the live turn: its receipts are view-only, drop them
         setChat(withoutReceipts)
         setHistoricChat(
@@ -2322,10 +2326,13 @@ export function App({
     setAiBusy(true)
     if (cap('statusEcho')) setMessage(t('appAiThinking'))
     appendChat({ role: 'assistant', text: '', tools: [], streaming: true })
+    const generation = chatGenerationRef.current
+    const gone = () =>
+      chatGenerationRef.current !== generation || (!!prepared && !prepared.isCurrent())
     void collectImageAttachments(sentAttachments)
       .then((images) => {
         runStartingRef.current = false
-        if (prepared && !prepared.isCurrent()) {
+        if (gone()) {
           setAiBusy(false)
           return
         }
@@ -2333,7 +2340,7 @@ export function App({
       })
       .catch(() => {
         runStartingRef.current = false
-        if (prepared && !prepared.isCurrent()) {
+        if (gone()) {
           setAiBusy(false)
           return
         }
@@ -2387,6 +2394,7 @@ export function App({
   }
 
   function handleNewChat(): void {
+    chatGenerationRef.current++
     settleClarify({ answers: '', cancelled: true })
     agentLoopRef.current?.reset()
     setAiRunScope(undefined)
@@ -4782,7 +4790,7 @@ export function App({
       ...(sentAtts.length > 0 ? { attachments: sentAtts } : {}),
       ...(scope ? { scope } : {}),
     })
-    if (!overrideInstruction) setPrompt('')
+    if (!overrideInstruction) setPrompt(clearSentText(instruction))
     // the deterministic path consumes the composer too — the bubble already echoes the set
     if (!overrideAttachments && sentAtts.length > 0) {
       const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
