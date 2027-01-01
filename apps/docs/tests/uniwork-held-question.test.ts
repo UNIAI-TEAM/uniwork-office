@@ -6,6 +6,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
+import { applyAiPanelPrefs, DEFAULT_AI_PANEL_PREFS } from '@genoffice/ui'
 import { App } from '../src/renderer/App'
 import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
 import { agentRuns } from '../../../packages/ui/tests/helpers/fake-agent-loop'
@@ -32,10 +33,16 @@ vi.mock('../src/renderer/phased-content', async (orig) => ({
 }))
 
 // an outline queued for a new document is written before its question may run
-const outline = vi.hoisted(() => ({ wait: (): Promise<void> => Promise.resolve() }))
+const outline = vi.hoisted(() => ({
+  wait: (): Promise<void> => Promise.resolve(),
+  written: 0,
+}))
 vi.mock('../src/renderer/file-actions', async (orig) => ({
   ...(await orig<typeof import('../src/renderer/file-actions')>()),
-  applyAiDocContent: () => outline.wait(),
+  applyAiDocContent: () => {
+    outline.written++
+    return outline.wait()
+  },
 }))
 
 beforeAll(() => {
@@ -67,6 +74,7 @@ beforeAll(() => {
 afterAll(() => vi.unstubAllGlobals())
 beforeEach(() => {
   agentRuns.length = 0
+  outline.written = 0
   localStorage.clear()
 })
 
@@ -163,6 +171,7 @@ async function starting(
   const document_ = held<unknown>()
   const question = held<unknown>()
   let open: (result: unknown) => void
+  let fire: (preset: { text: string; autoRun: boolean }) => void
   const api: Record<string, unknown> = {
     consumePendingOpenDocx: () => document_.promise,
     consumeNewBlankDoc: async () => false,
@@ -175,6 +184,10 @@ async function starting(
     listDocsTabs: async () => [],
     provideDocBytes: () => () => {},
     uniworkState: world.uniworkState,
+    onAiPreset: (handler: typeof fire) => {
+      fire = handler
+      return () => {}
+    },
     onOpenDocx: (handler: typeof open) => {
       open = handler
       return () => {}
@@ -206,6 +219,24 @@ async function starting(
       await act(async () => open(other))
       await untilShown(shows('Staff'))
     },
+    /** the document of the start asks for its password */
+    locked: async () => {
+      await act(async () =>
+        document_.give({ needsPassword: true, path: first.path, name: first.name }),
+      )
+      await clockStep(200)
+    },
+    /** B is opened while the document of the start is still parsed or laid out */
+    overtake: async () => {
+      document_.give(pending ? first : null)
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+      await act(async () => open(other))
+      await untilShown(shows('Staff'))
+    },
+    push: async (text: string) => {
+      await act(async () => fire({ text, autoRun: true }))
+    },
+    panelOpen: () => container.querySelector('.ai-dock:not(.collapsed)') !== null,
     runs: () => agentRuns,
     box: () => container.querySelector<HTMLTextAreaElement>('textarea.ai-input')?.value ?? '',
     unmount: () => {
@@ -217,6 +248,70 @@ async function starting(
 
 describe('the question Docs starts with', () => {
   startQuestionScenarios((world) => starting(world))
+
+  async function start(
+    options: Parameters<typeof starting>[1],
+    scenario: (editor: Awaited<ReturnType<typeof starting>>) => Promise<void>,
+  ) {
+    const world = heldWorld()
+    world.confirm()
+    await world.answer()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const editor = await starting(world, options)
+    try {
+      await scenario(editor)
+    } finally {
+      editor.unmount()
+      vi.useRealTimers()
+      world.dispose()
+    }
+  }
+
+  it('is dropped alone when another document takes the place of the one still parsed', () =>
+    start({}, async (editor) => {
+      await editor.answerStart('start job')
+      await editor.overtake()
+      await editor.push('ribbon job')
+      await clockStep(1000)
+      expect(editor.runs()).toEqual(['ribbon job'])
+      expect(editor.box()).toBe('')
+    }))
+
+  it('is not for a document opened while the password of the first one is asked', () =>
+    start({}, async (editor) => {
+      await editor.answerStart('start job')
+      await editor.locked()
+      await editor.openOther()
+      await clockStep(1000)
+      expect(editor.runs()).toEqual([])
+      expect(editor.box()).toBe('')
+    }))
+
+  it('is dropped with its outline when another document takes the place of the blank one', () =>
+    start({ pending: false, content: { title: 'Plan', html: '<p>Goals</p>' } }, async (editor) => {
+      await editor.answerStart('start job')
+      await editor.overtake()
+      for (let i = 0; i < 40; i++) await clockStep(50)
+      expect(editor.runs()).toEqual([])
+      expect(editor.box()).toBe('')
+      expect(outline.written).toBe(0)
+    }))
+
+  it('keeps Mind open on a new document although it does not open by itself', async () => {
+    applyAiPanelPrefs({ ...DEFAULT_AI_PANEL_PREFS, openInNewDocs: false })
+    try {
+      await start({ pending: false }, async (editor) => {
+        await editor.answerStart('start job')
+        await editor.load()
+        await untilShown(() => document.querySelector('.ai-dock') !== null)
+        await clockStep(1000)
+        expect(editor.panelOpen()).toBe(true)
+        expect(editor.runs()).toEqual(['start job'])
+      })
+    } finally {
+      applyAiPanelPrefs(DEFAULT_AI_PANEL_PREFS)
+    }
+  })
 
   it('waits for the outline of a new document to be written', async () => {
     const world = heldWorld()

@@ -60,6 +60,9 @@ import {
   useAccountCut,
   useHandedFor,
   useHandedLine,
+  discardHanded,
+  handedForPath,
+  stillHanded,
 } from '@genoffice/ui'
 import {
   commentAnchors,
@@ -1034,7 +1037,7 @@ export function App() {
   const [docLoading, setDocLoading] = useState(false)
   /** true until the pending-open / new-blank boot checks settle; the start screen stays hidden meanwhile */
   const bootPendingRef = useRef<Promise<
-    [OpenDocxResult, boolean, AiDocContent | null, void]
+    [OpenDocxResult, boolean, AiDocContent | null, typeof aiPreset]
   > | null>(null)
   const bootHandledRef = useRef(false)
   // A plain Save during startup belongs only to the initial named file.
@@ -2951,7 +2954,12 @@ export function App() {
     const outcome = await loadFileImpl(fileCtxRef.current, result)
     // a failed open with no document yet (boot, or the open that superseded the
     // boot open) must land on blank instead of the "Opening…" screen
-    if (outcome === 'failed' && !fileCtxRef.current.doc) await newFileImpl(fileCtxRef.current)
+    if (
+      outcome === 'failed' &&
+      !fileCtxRef.current.doc &&
+      (await newFileImpl(fileCtxRef.current)) === undefined
+    )
+      return 'superseded'
     return outcome
   }, [])
   const resetFile = useCallback(() => newFileImpl(fileCtxRef.current), [])
@@ -3007,21 +3015,23 @@ export function App() {
       // into the line the moment it answers, so that a file or person that changes while the
       // window still loads does not get it
       window.desktop.consumeAiPreset().then((queued) => {
-        if (!queued?.text) return
+        if (!queued?.text) return null
         setShowAi(true)
         localStorage.setItem('aidocs.showAi', '1')
-        setAiPreset({
+        const asked = {
           text: queued.text,
           nonce: Date.now(),
           autoRun: queued.autoRun !== false,
           delayMs: 120,
           ...(queued.displayText ? { displayText: queued.displayText } : {}),
           ...(isWebFrame() ? { uniworkOnly: true } : {}),
-        })
+        }
+        setAiPreset(asked)
+        return asked
       }),
     ])
     void bootPendingRef.current
-      .then(async ([pending, , aiContent]) => {
+      .then(async ([pending, , aiContent, asked]) => {
         if (bootHandledRef.current) return
         bootHandledRef.current = true
         // A failed open (corrupt file etc.) falls back to a blank document —
@@ -3034,14 +3044,24 @@ export function App() {
         const outcome = pending ? await loadFile(pending) : 'canceled'
         if (outcome !== 'ok') openingSave.current = null
         if (outcome === 'ok') window.desktop.noteDocumentMounted?.()
-        if (outcome === 'canceled') await resetFile()
-        if (aiContent && !pending) {
+        // another document took the place of the one the window was opened for
+        let overtaken = outcome === 'superseded'
+        if (outcome === 'canceled') overtaken = (await resetFile()) === undefined
+        if (aiContent && !pending && !overtaken) {
+          const blank = currentDocGeneration()
           // fileCtxRef refreshes per render: wait until resetFile's setDoc landed
           for (let i = 0; i < 100 && !fileCtxRef.current.doc; i++) {
             await new Promise((resolve) => setTimeout(resolve, 20))
           }
-          await applyAiDocContentImpl(fileCtxRef.current, aiContent)
+          overtaken = currentDocGeneration() !== blank
+          if (!overtaken) await applyAiDocContentImpl(fileCtxRef.current, aiContent)
         }
+        // the question of the start goes with the opening it was for
+        if (asked && overtaken) discardHanded(aiHanded.current, asked)
+        if (asked && outcome === 'password' && pending && !pending.template)
+          handedForPath(aiHanded.current, asked, pending.path)
+        // a new document closes the panel where Mind does not open by itself
+        if (asked && outcome !== 'ok' && stillHanded(aiHanded.current, asked)) setShowAi(true)
         setBooted(true)
       })
       // Open failures also land on a blank document, or the tab stays at "Opening…" forever
@@ -3072,7 +3092,7 @@ export function App() {
       unsubscribe()
       offAiPreset?.()
     }
-  }, [commitOpenedFile, editor, loadFile, resetFile, setAiPreset])
+  }, [aiHanded, commitOpenedFile, editor, loadFile, resetFile, setAiPreset])
 
   const openFile = useCallback(
     () =>
