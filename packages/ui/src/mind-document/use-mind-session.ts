@@ -478,8 +478,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     mind.stream.state.status === 'error' &&
     !named &&
     (mind.code === 'connection_lost' || mind.code === 'mind_busy')
-  /** the key already sent again, so that a connection that stays bad is not asked in a loop */
-  const confirmed = useRef<string | null>(null)
+  /** the keys already sent again, so that a connection that stays bad is not asked in a loop */
+  const confirmed = useRef(new Set<string>())
   // the button comes with the preview step, and only for someone who may change the file
   const offered = canEdit && editor.preview !== undefined && mode !== undefined
 
@@ -529,24 +529,27 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   // here, in the render that shows the queue and the place as they are with it
   useEffect(() => {
     if (!start) return
+    // by its id: the queue may have sent the next message since this render
+    const { id, requestKey, conversationId } = start
     if (blocked || named) {
-      endStart()
+      endStart(id)
       return
     }
-    const { id, requestKey, conversationId } = start
     if (start.state === 'again') {
-      endStart()
+      if (!endStart(id)) return
       // its words were taken out of the queue meanwhile: they are not wanted any more
       if (start.queued && !queue.queued.some((m) => m.meta.requestKey === requestKey)) return
       // the same key: the server answers with the turn it opened, or says the chat is busy
-      confirmed.current = requestKey
+      confirmed.current.add(requestKey)
       askAgain()
+      // its words are open for editing: it is theirs to send, not to go by itself once closed
+      if (!mindRef.current.turn.running) queueRef.current.hold()
       return
     }
     if (!unnamed || start.state !== 'asked') return
     const lost = mindRef.current.code === 'connection_lost'
-    if (lost && requestKey === confirmed.current) {
-      endStart()
+    if (lost && confirmed.current.has(requestKey)) {
+      endStart(id)
       return
     }
     // a chat with no name may exist by now, turn or no turn: only its key says which it is

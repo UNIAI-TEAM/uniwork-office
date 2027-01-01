@@ -601,6 +601,67 @@ describe('mind document place', () => {
     expect(panel.text()).not.toContain(vt('otherTurn'))
   })
 
+  it('shows what refused the next message when the answer before it came all at once', async () => {
+    const { host, server, view } = fakeHost(BOUND, [answer('một')])
+    panel = await mountPanel({ host, editor: editor() })
+    const wait = gate()
+    vi.spyOn(server, 'start').mockImplementationOnce(async () => {
+      await wait.promise
+      return { turn_id: 'T1', conversation_id: 'c1', epoch: 3, segment: 0 }
+    })
+    await panel.say('câu một')
+    await panel.say('câu hai')
+    server.refuse.start = 'mind_busy'
+    view.liveTurn = { id: 'T9', segment: 0, state: 'running' }
+    // the start's answer and the turn's end reach the panel in one render
+    await act(async () => {
+      wait.open()
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    await panel.settle(1_000)
+
+    expect(server.starts.map((s) => s.question)).toEqual(['câu hai'])
+    expect(panel.text()).toContain(vt('otherTurn'))
+  })
+
+  it('sends nothing later when the queued copy was open for editing as the read answered', async () => {
+    const { server, read, moved } = await lostStart(true)
+    await panel.press(STRIP.editTitle)
+    await act(async () => read.open())
+    await panel.settle(1_000)
+    await act(async () => moved())
+    await panel.settle(5_000)
+
+    expect(panel.text()).toContain(vt('moved'))
+    expect(server.starts).toHaveLength(10)
+    expect(waiting()).toEqual(['câu hai'])
+  })
+
+  it('confirms each key by itself once, whatever was asked in between', async () => {
+    const { host, server } = fakeHost({})
+    panel = await mountPanel({
+      host,
+      editor: editor(),
+      initialQueue: { conversationId: null, texts: ['một', 'hai'] },
+    })
+    server.lose.start = 99
+    const sendSecond = async () => {
+      const buttons = [...panel.el.querySelectorAll('button')].filter(
+        (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === STRIP.sendNow,
+      )
+      await act(async () => buttons[1]!.click())
+      for (let i = 0; i < 3; i++) await panel.settle(65_000)
+    }
+    await panel.press(STRIP.resumeTitle)
+    for (let i = 0; i < 3; i++) await panel.settle(65_000)
+    expect(server.starts).toHaveLength(18)
+    await sendSecond()
+    expect(server.starts).toHaveLength(36)
+    await sendSecond()
+
+    expect(server.starts.slice(36).map((s) => s.question)).toEqual(Array(9).fill('một'))
+  })
+
   it('puts the card back when the stop of the turn still in the way fails', async () => {
     const { host, server, view } = fakeHost(BOUND)
     panel = await mountPanel({ host, editor: editor() })
