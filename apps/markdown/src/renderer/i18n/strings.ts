@@ -301,6 +301,8 @@ export const strings = {
     mdPageSizeTitle: '纸张大小',
     mdPageSizePortrait: '纵向',
     mdPageSizeLandscape: '横向',
+    mdThemeUserSection: '你的主题',
+    mdThemeOpenFolder: '打开主题文件夹…',
   },
   en: {
     ...genofficeMarkdownStrings.en,
@@ -587,6 +589,8 @@ export const strings = {
     mdPageSizeTitle: 'Paper size',
     mdPageSizePortrait: 'Portrait',
     mdPageSizeLandscape: 'Landscape',
+    mdThemeUserSection: 'Your themes',
+    mdThemeOpenFolder: 'Open themes folder…',
   },
   hu: {
     ...genofficeMarkdownStrings.hu,
@@ -879,6 +883,8 @@ export const strings = {
     mdPageSizeTitle: 'Papírméret',
     mdPageSizePortrait: 'Álló',
     mdPageSizeLandscape: 'Fekvő',
+    mdThemeUserSection: 'Saját témák',
+    mdThemeOpenFolder: 'Témák mappájának megnyitása…',
   },
   vi: {
     ...genofficeMarkdownStrings.vi,
@@ -1164,6 +1170,8 @@ export const strings = {
     mdPageSizeTitle: 'Khổ giấy',
     mdPageSizePortrait: 'Khổ dọc',
     mdPageSizeLandscape: 'Khổ ngang',
+    mdThemeUserSection: 'Chủ đề của bạn',
+    mdThemeOpenFolder: 'Mở thư mục chủ đề…',
   },
   ja: {
     ...genofficeMarkdownStrings.ja,
@@ -1449,6 +1457,8 @@ export const strings = {
     mdPageSizeTitle: '用紙サイズ',
     mdPageSizePortrait: '縦',
     mdPageSizeLandscape: '横',
+    mdThemeUserSection: '自分のテーマ',
+    mdThemeOpenFolder: 'テーマフォルダーを開く…',
   },
   ko: {
     ...genofficeMarkdownStrings.ko,
@@ -1735,6 +1745,8 @@ export const strings = {
     mdPageSizeTitle: '용지 크기',
     mdPageSizePortrait: '세로',
     mdPageSizeLandscape: '가로',
+    mdThemeUserSection: '내 테마',
+    mdThemeOpenFolder: '테마 폴더 열기…',
   },
   fr: {
     ...genofficeMarkdownStrings.fr,
@@ -2028,6 +2040,8 @@ export const strings = {
     mdPageSizeTitle: 'Taille du papier',
     mdPageSizePortrait: 'Portrait',
     mdPageSizeLandscape: 'Paysage',
+    mdThemeUserSection: 'Vos thèmes',
+    mdThemeOpenFolder: 'Ouvrir le dossier des thèmes…',
   },
   de: {
     ...genofficeMarkdownStrings.de,
@@ -2320,6 +2334,8 @@ export const strings = {
     mdPageSizeTitle: 'Papierformat',
     mdPageSizePortrait: 'Hochformat',
     mdPageSizeLandscape: 'Querformat',
+    mdThemeUserSection: 'Eigene Designs',
+    mdThemeOpenFolder: 'Designordner öffnen…',
   },
   es: {
     ...genofficeMarkdownStrings.es,
@@ -2610,6 +2626,8 @@ export const strings = {
     mdPageSizeTitle: 'Tamaño de papel',
     mdPageSizePortrait: 'Vertical',
     mdPageSizeLandscape: 'Horizontal',
+    mdThemeUserSection: 'Tus temas',
+    mdThemeOpenFolder: 'Abrir la carpeta de temas…',
   },
   th: {
     ...genofficeMarkdownStrings.th,
@@ -2892,6 +2910,8 @@ export const strings = {
     mdPageSizeTitle: 'ขนาดกระดาษ',
     mdPageSizePortrait: 'แนวตั้ง',
     mdPageSizeLandscape: 'แนวนอน',
+    mdThemeUserSection: 'ธีมของคุณ',
+    mdThemeOpenFolder: 'เปิดโฟลเดอร์ธีม…',
   },
   id: {
     ...genofficeMarkdownStrings.id,
@@ -3178,6 +3198,8 @@ export const strings = {
     mdPageSizeTitle: 'Ukuran kertas',
     mdPageSizePortrait: 'Potret',
     mdPageSizeLandscape: 'Lanskap',
+    mdThemeUserSection: 'Tema Anda',
+    mdThemeOpenFolder: 'Buka folder tema…',
   },
   ru: {
     ...genofficeMarkdownStrings.ru,
@@ -3465,6 +3487,8 @@ export const strings = {
     mdPageSizeTitle: 'Размер бумаги',
     mdPageSizePortrait: 'Книжная',
     mdPageSizeLandscape: 'Альбомная',
+    mdThemeUserSection: 'Ваши темы',
+    mdThemeOpenFolder: 'Открыть папку тем…',
   },
   ar: {
     ...genofficeMarkdownStrings.ar,
@@ -3747,6 +3771,8 @@ export const strings = {
     mdPageSizeTitle: 'حجم الورق',
     mdPageSizePortrait: 'عمودي',
     mdPageSizeLandscape: 'أفقي',
+    mdThemeUserSection: 'سماتك',
+    mdThemeOpenFolder: 'فتح مجلد السمات…',
   },
   pt: {
     ...genofficeMarkdownStrings.pt,
@@ -4036,6 +4062,8 @@ export const strings = {
     mdPageSizeTitle: 'Tamanho do papel',
     mdPageSizePortrait: 'Retrato',
     mdPageSizeLandscape: 'Paisagem',
+    mdThemeUserSection: 'Seus temas',
+    mdThemeOpenFolder: 'Abrir a pasta de temas…',
   },
   it: {
     ...genofficeMarkdownStrings.it,
@@ -4326,6 +4354,8 @@ export const strings = {
     mdPageSizeTitle: 'Formato carta',
     mdPageSizePortrait: 'Verticale',
     mdPageSizeLandscape: 'Orizzontale',
+    mdThemeUserSection: 'I tuoi temi',
+    mdThemeOpenFolder: 'Apri la cartella dei temi…',
   },
   pl: {
     ...genofficeMarkdownStrings.pl,
@@ -4613,6 +4643,8 @@ export const strings = {
     mdPageSizeTitle: 'Rozmiar papieru',
     mdPageSizePortrait: 'Pionowa',
     mdPageSizeLandscape: 'Pozioma',
+    mdThemeUserSection: 'Twoje motywy',
+    mdThemeOpenFolder: 'Otwórz folder motywów…',
   },
   cs: {
     ...genofficeMarkdownStrings.cs,
@@ -4899,6 +4931,8 @@ export const strings = {
     mdPageSizeTitle: 'Formát papíru',
     mdPageSizePortrait: 'Na výšku',
     mdPageSizeLandscape: 'Na šířku',
+    mdThemeUserSection: 'Vaše motivy',
+    mdThemeOpenFolder: 'Otevřít složku motivů…',
   },
   nl: {
     ...genofficeMarkdownStrings.nl,
@@ -5188,6 +5222,8 @@ export const strings = {
     mdPageSizeTitle: 'Papierformaat',
     mdPageSizePortrait: 'Staand',
     mdPageSizeLandscape: 'Liggend',
+    mdThemeUserSection: 'Je thema’s',
+    mdThemeOpenFolder: 'Themamap openen…',
   },
   ms: {
     ...genofficeMarkdownStrings.ms,
@@ -5474,6 +5510,8 @@ export const strings = {
     mdPageSizeTitle: 'Saiz kertas',
     mdPageSizePortrait: 'Potret',
     mdPageSizeLandscape: 'Landskap',
+    mdThemeUserSection: 'Tema anda',
+    mdThemeOpenFolder: 'Buka folder tema…',
   },
   he: {
     ...genofficeMarkdownStrings.he,
@@ -5754,6 +5792,8 @@ export const strings = {
     mdPageSizeTitle: 'גודל נייר',
     mdPageSizePortrait: 'לאורך',
     mdPageSizeLandscape: 'לרוחב',
+    mdThemeUserSection: 'ערכות הנושא שלך',
+    mdThemeOpenFolder: 'פתיחת תיקיית ערכות הנושא…',
   },
   hi: {
     ...genofficeMarkdownStrings.hi,
@@ -6040,6 +6080,8 @@ export const strings = {
     mdPageSizeTitle: 'कागज़ का आकार',
     mdPageSizePortrait: 'पोर्ट्रेट',
     mdPageSizeLandscape: 'लैंडस्केप',
+    mdThemeUserSection: 'आपकी थीम',
+    mdThemeOpenFolder: 'थीम फ़ोल्डर खोलें…',
   },
   'zh-TW': {
     ...genofficeMarkdownStrings['zh-TW'],
@@ -6317,5 +6359,7 @@ export const strings = {
     mdPageSizeTitle: '紙張大小',
     mdPageSizePortrait: '直向',
     mdPageSizeLandscape: '橫向',
+    mdThemeUserSection: '你的主題',
+    mdThemeOpenFolder: '開啟主題資料夾…',
   },
 } as const
