@@ -76,6 +76,7 @@ const METHODS = [
 const ORIGIN = 'https://uniwork.example'
 const DOC = '01J8X4DOC0N1P2Q3R4S5T6U7'
 const CMT = '01J8X4CMTN0000000000000001'
+const worked = vi.fn()
 const PATH = '/home/u/UniWork/Plan.docx'
 
 interface Api {
@@ -146,6 +147,8 @@ function mainHandlers(server: ReturnType<typeof createFakeCommentServer>) {
         path === PATH
           ? { documentId: DOC, workspaceId: 'ws-1', title: 'Plan', access: 'edit' as const }
           : null,
+      // UNI-3062: a comment keeps a blank document
+      worked,
     } as unknown as Parameters<typeof createUniworkComments>[1]['service'],
     profile: () => ({ apiOrigin: ORIGIN }),
     authorized: <T>(call: (token: string) => Promise<T>) => call('tok'),

@@ -1,5 +1,8 @@
 import { JSDOM } from 'jsdom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { blankLeaving, workedOnShown } from '../src/main/uniwork-docs/blank-leaving'
+import { BlankDocuments } from '../src/main/uniwork-docs/blank-documents'
+import type { UniworkDocsService } from '../src/main/uniwork-docs/service'
 
 vi.mock('node:fs', () => {
   const realpathSync = ((path?: string) => {
@@ -41,6 +44,7 @@ interface FakeWebContents {
   openDevTools: ReturnType<typeof vi.fn>
   closeDevTools: ReturnType<typeof vi.fn>
   isCrashed: ReturnType<typeof vi.fn>
+  executeJavaScript: ReturnType<typeof vi.fn>
   listeners: Map<string, () => void>
 }
 
@@ -74,6 +78,7 @@ function makeFakeView(): FakeView {
       openDevTools: vi.fn(),
       closeDevTools: vi.fn(),
       isCrashed: vi.fn(() => false),
+      executeJavaScript: vi.fn(async () => true),
     },
     setVisible: vi.fn(),
     setBounds: vi.fn(),
@@ -84,8 +89,12 @@ vi.mock('electron', () => ({ BrowserWindow: class {} }))
 
 const noteIsDirty = vi.fn((_wcId: number) => false)
 const requestNoteClose = vi.fn(() => Promise.resolve(true))
+const noteEdits = vi.fn((_wcId: number) => 0)
 vi.mock('../src/main/uninote/view', () => ({
   noteIsDirty: (wcId: number) => noteIsDirty(wcId),
+  noteEdits: (wcId: number) => noteEdits(wcId),
+  notePageOf: (docKey?: string) =>
+    docKey?.startsWith('page:') ? { documentId: docKey.slice(5), workspaceId: 'w1' } : null,
   requestNoteClose: (...args: unknown[]) => requestNoteClose(...(args as [])),
 }))
 
@@ -2153,6 +2162,262 @@ describe('sleeping local tabs', () => {
     answer(true)
     expect(await pending).toBe(false)
     expect(view.webContents.close).not.toHaveBeenCalled()
+  })
+})
+
+// UNI-3062 point 9: through the real listener of the shell, over the real record of what is blank
+describe('closing a document this run made blank (UNI-3062)', () => {
+  const BLANK = '/local/blank.pdf'
+  const documentOf = (on: { path?: string; documentId?: string }) =>
+    on.documentId ?? (on.path === BLANK ? 'd1' : undefined)
+  let blanks: BlankDocuments
+  let discard: ReturnType<typeof vi.fn<() => Promise<boolean>>>
+  let leftFor: Array<Promise<void>>
+
+  beforeEach(() => {
+    blanks = new BlankDocuments()
+    blanks.created('d1', 'u1')
+    discard = vi.fn(async () => true)
+    leftFor = []
+    noteEdits.mockReturnValue(0)
+    noteIsDirty.mockReturnValue(false)
+    const service = {
+      isBlankHere: (path: string) => path === BLANK && blanks.has('d1'),
+      isBlankPage: (id: string) => blanks.has(id),
+      worked: (on: { path?: string; documentId?: string }) => {
+        const id = documentOf(on)
+        if (id) blanks.changed(id)
+      },
+      leftBlank: (left: { path?: string; page?: { documentId: string } }) => {
+        const done = blanks.closed(left.page?.documentId ?? 'd1', {
+          account: () => 'u1',
+          online: () => true,
+          openElsewhere: () => false,
+          pending: async () => false,
+          discard: async (_ids, go) => go() && discard(),
+          discarded: () => {},
+        })
+        leftFor.push(done)
+        return done
+      },
+    } as unknown as UniworkDocsService
+    manager.setLeavingListener(blankLeaving(() => service))
+    manager.setWorkListener((wc) => workedOnShown(() => service, manager.shownByView(wc.id)))
+  })
+
+  const opened = () => {
+    const id = manager.openPdfTab(BLANK)
+    return { id, wc: lastCreatedView(createPdfView).webContents }
+  }
+  const close = async (id: string) => {
+    await manager.closeTab(id)
+    await Promise.all(leftFor)
+  }
+  const press = (wc: FakeWebContents, key: string, over: Record<string, unknown> = {}) => {
+    const handler = wc.listeners.get('before-input-event') as unknown as InputHandler
+    handler(
+      { preventDefault: () => {} } as never,
+      {
+        type: 'keyDown',
+        key,
+        code: '',
+        control: false,
+        alt: false,
+        shift: false,
+        meta: false,
+        ...over,
+      } as never,
+    )
+  }
+  const open = (id: string) => manager.list().some((t) => t.id === id)
+  /** the view's answer held until the test lets it go */
+  const holdAnswer = (wc: FakeWebContents) => {
+    let release!: () => void
+    wc.executeJavaScript.mockImplementation(
+      () => new Promise((resolve) => (release = () => resolve(true))),
+    )
+    return () => release()
+  }
+
+  it('asks the view, then the save question once, and discards after the tab is gone', async () => {
+    const { id, wc } = opened()
+    const seen: string[] = []
+    wc.executeJavaScript.mockImplementation(async () => (seen.push('alive'), true))
+    requestPdfClose.mockClear()
+    pdfIsDirty.mockImplementation(() => (seen.push('dirty?'), false))
+    discard.mockImplementation(async () => (seen.push(`discard ${open(id)}`), true))
+    await close(id)
+    expect(seen[0]).toBe('alive')
+    expect(seen.at(-1)).toBe('discard false')
+    expect(requestPdfClose).not.toHaveBeenCalled()
+    expect(discard).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['answers no', async () => false],
+    ['fails', async () => Promise.reject(new Error('gone'))],
+  ])('closes and keeps when the view %s', async (_why, answer) => {
+    const { id, wc } = opened()
+    wc.executeJavaScript.mockImplementation(answer)
+    await close(id)
+    expect(open(id)).toBe(false)
+    expect(discard).not.toHaveBeenCalled()
+    expect(blanks.has('d1')).toBe(false)
+  })
+
+  it('closes and keeps when the view is silent, after the bound', async () => {
+    vi.useFakeTimers()
+    try {
+      const { id, wc } = opened()
+      wc.executeJavaScript.mockImplementation(() => new Promise(() => {}))
+      const closing = manager.closeTab(id)
+      await vi.advanceTimersByTimeAsync(2100)
+      await closing
+      expect(open(id)).toBe(false)
+      expect(discard).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a view still loading', async () => {
+    const { id, wc } = opened()
+    wc.isLoadingMainFrame.mockReturnValue(true)
+    await close(id)
+    expect(discard).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a letter', 'a', {}],
+    ['a key of an input method', 'Process', {}],
+    ['undo', 'z', { control: true }],
+    ['paste', 'v', { control: true }],
+    ['delete', 'Backspace', {}],
+    ['AltGr', 'w', { control: true, alt: true }],
+  ])('keeps after %s pressed while the view is being asked', async (_why, key, over) => {
+    const { id, wc } = opened()
+    const answer = holdAnswer(wc)
+    const closing = close(id)
+    press(wc, key, over)
+    answer()
+    await closing
+    expect(open(id)).toBe(false)
+    expect(discard).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a lone modifier', 'Shift', {}],
+    ['Alt+F4', 'F4', { alt: true }],
+    ['the close-tab key F4', 'F4', { control: true, meta: process.platform === 'darwin' }],
+    ['the close chord', 'w', { control: true, meta: process.platform === 'darwin' }],
+    ['the quit chord', 'q', { control: true, meta: process.platform === 'darwin' }],
+    ['a key coming up', 'a', { type: 'keyUp' }],
+  ])('does not count %s as work', async (_why, key, over) => {
+    const { id, wc } = opened()
+    const answer = holdAnswer(wc)
+    const closing = close(id)
+    press(wc, key, over)
+    answer()
+    await closing
+    expect(discard).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['keeps it after a key in the shell while the discussion panel is open', true, 0],
+    ['still asks about it after a key in the shell with no discussion panel', false, 1],
+  ])('%s', async (_how, panel, asked) => {
+    const { id } = opened()
+    manager.setDiscussionPanel({ open: panel, width: 320 })
+    press(shellWindow.webContents as unknown as FakeWebContents, 'a')
+    await close(id)
+    expect(discard).toHaveBeenCalledTimes(asked)
+  })
+
+  it('keeps for good once the close found unsaved changes, also when the tab stayed', async () => {
+    const { id } = opened()
+    pdfIsDirty.mockImplementation(() => true)
+    requestPdfClose.mockResolvedValueOnce(false)
+    await close(id)
+    expect(open(id)).toBe(true)
+    pdfIsDirty.mockImplementation(() => false)
+    await close(id)
+    expect(discard).not.toHaveBeenCalled()
+  })
+
+  it('keeps when the close found unsaved changes and the user dropped them', async () => {
+    const { id } = opened()
+    pdfIsDirty.mockImplementation(() => true)
+    await close(id)
+    expect(open(id)).toBe(false)
+    expect(blanks.has('d1')).toBe(false)
+    expect(discard).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['runs', ['running']],
+    ['ran and finished', ['running', 'idle']],
+  ] as const)('keeps when a Mind turn %s in the view', async (_why, states) => {
+    const { id, wc } = opened()
+    for (const state of states) noteAiRun(wc as never, { state })
+    await close(id)
+    expect(discard).not.toHaveBeenCalled()
+    expect(blanks.has('d1')).toBe(false)
+  })
+
+  it('takes one of two closes at once', async () => {
+    const { id, wc } = opened()
+    const answer = holdAnswer(wc)
+    const first = manager.closeTab(id)
+    const second = manager.closeTab(id)
+    await second
+    expect(open(id)).toBe(true)
+    answer()
+    await first
+    await Promise.all(leftFor)
+    expect(wc.executeJavaScript).toHaveBeenCalledTimes(1)
+    expect(discard).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps when the view shows another file by the time it answers', async () => {
+    const { id, wc } = opened()
+    const answer = holdAnswer(wc)
+    const closing = close(id)
+    manager.setTabFileFor(wc.id, '/local/other.pdf')
+    answer()
+    await closing
+    expect(discard).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['nothing was typed', 0, false, 1],
+    ['the page reported typed work', 1, false, 0],
+    ['the page holds unsaved words', 0, true, 0],
+  ])('of a UniNote where %s', async (_why, edits, dirty, calls) => {
+    blanks.created('n1', 'u1')
+    noteEdits.mockReturnValue(edits)
+    noteIsDirty.mockReturnValue(dirty)
+    const id = manager.openNoteTab(makeFakeView() as never, { docKey: 'page:n1', title: 'n' })
+    expect(manager.hasPage('n1')).toBe(true)
+    await close(id)
+    expect(discard).toHaveBeenCalledTimes(calls)
+  })
+
+  it('asks no other tab anything', async () => {
+    const id = manager.openPdfTab('/local/other.pdf')
+    const wc = lastCreatedView(createPdfView).webContents
+    await close(id)
+    expect(wc.executeJavaScript).not.toHaveBeenCalled()
+    expect(open(id)).toBe(false)
+  })
+
+  it('says nothing when the shell closes: a stale tab, a sign-out, no prompt', async () => {
+    const { id, wc } = opened()
+    await manager.closeTab(id, { byShell: true })
+    opened()
+    await manager.closeTabsShowing(BLANK)
+    manager.closeTabWithoutPrompt(manager.openPdfTab(BLANK))
+    expect(wc.executeJavaScript).not.toHaveBeenCalled()
+    expect(discard).not.toHaveBeenCalled()
   })
 })
 

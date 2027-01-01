@@ -200,6 +200,29 @@ function moduleOwnsChord(kind: TabKind, chord: string, platform: ShortcutPlatfor
   )
 }
 
+const MODIFIER_KEYS = new Set([
+  'Shift',
+  'Control',
+  'Alt',
+  'Meta',
+  'AltGraph',
+  'CapsLock',
+  'NumLock',
+])
+
+/**
+ * UNI-3062: a key down that may put something into a document. Not a lone modifier and not the
+ * chords that close a tab or the app; any other key counts, one of a composition too.
+ */
+export function isWorkKey(input: ShellKeyInput, platform: ShortcutPlatform): boolean {
+  if (input.type !== 'keyDown' || MODIFIER_KEYS.has(input.key)) return false
+  const key = input.key.toLowerCase()
+  if (input.alt && key === 'f4') return false
+  const primary = platform === 'mac' ? input.meta : input.control
+  // AltGr arrives as Ctrl+Alt and types a letter: it counts
+  return !(primary && !input.alt && !input.shift && ['w', 'q', 'f4'].includes(key))
+}
+
 /**
  * Which shell command, if any, a key event is. Composition (Telex, VNI, IME),
  * auto-repeat of a no-repeat row and an AltGr-style Ctrl+Alt never match.
