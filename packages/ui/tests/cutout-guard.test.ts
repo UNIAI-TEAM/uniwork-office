@@ -163,7 +163,7 @@ describe('cutoutGuardOf with a preview smaller than the picture', () => {
     const guard = scaled(small)
     expect(guard.shows(10)).toBeNull()
     expect(guard.shows(30)).toBe('warn')
-    expect(guard.counted()).toBe(1)
+    expect(guard.counted()).toBe(0)
   })
 
   it('judges what is applied on the picture itself', () => {
@@ -174,13 +174,13 @@ describe('cutoutGuardOf with a preview smaller than the picture', () => {
     expect(guard.refuses(52)).toBe(true)
   })
 
-  it('still refuses a picture that is all background', () => {
+  it('still refuses a picture that is all background, at Apply', () => {
     const guard = scaled(picture(600, 360, 255))
-    expect(guard.shows(30)).toBe('block')
+    expect(guard.shows(30)).toBe('warn')
     expect(guard.refuses(30)).toBe(true)
   })
 
-  it('only warns from the preview about a picture that has a subject; Apply decides', () => {
+  it('only warns from the preview; the picture itself decides at Apply', () => {
     // 240x180 of the picture, 40x30 of the preview: 50 grey levels off, gone at 30
     const guard = scaled(picture(600, 360, 120, [{ x: 180, y: 90, w: 240, h: 180, grey: 170 }]))
     expect(guard.shows(19)).toBeNull()
@@ -190,6 +190,12 @@ describe('cutoutGuardOf with a preview smaller than the picture', () => {
     expect(guard.counted()).toBe(0)
     expect(guard.shows(30)).toBe('warn')
     expect(guard.refuses(30)).toBe(true)
+  })
+
+  it('does not refuse a faint line at a tolerance under the one for the subject', () => {
+    const guard = scaled(picture(600, 360, 120, [{ x: 299, y: 30, w: 1, h: 300, grey: 140 }]))
+    expect(guard.shows(5)).toBe('warn')
+    expect(guard.refuses(5)).toBe(false)
   })
 
   it('does not refuse from the preview a thin line that scaling has washed out', () => {

@@ -78,8 +78,8 @@ export interface CutoutJudge {
 /**
  * The guard of one picture, for a dialog to ask as its slider moves: what the preview shows
  * and what SUBJECT_TOLERANCE leaves of it are counted once, here; each result is then judged
- * against them. `picture` is given when the preview is a scaled-down copy: a refusal such a
- * preview cannot be sure of becomes a notice, and Apply is judged on the picture itself.
+ * against them. `picture` is given when the preview is a scaled-down copy: such a preview
+ * only warns, and Apply is judged on the picture itself.
  */
 export function cutoutGuardOf(
   preview: Uint8ClampedArray,
@@ -96,10 +96,9 @@ export function cutoutGuardOf(
 
   const judge = (result: Uint8ClampedArray): CutoutGuard | null => {
     const said = cutoutGuard({ ...counts, kept: shownPixels(result) })
-    if (said !== 'block' || !picture) return said
-    // scaling blends thin and small things into the background, so a scaled-down preview
-    // cannot refuse for a picture that has a subject: Apply judges the picture itself
-    return subjectOf() > 0 ? 'warn' : 'block'
+    // scaling blends thin and small things into the background, so what a scaled-down preview
+    // has lost may well be in the picture, at this tolerance or a lower one: it cannot refuse
+    return said === 'block' && picture ? 'warn' : said
   }
   judge.refuses = (applied: Uint8ClampedArray): boolean => {
     const kept = shownPixels(applied)

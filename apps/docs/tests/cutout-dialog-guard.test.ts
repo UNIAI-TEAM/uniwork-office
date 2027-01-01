@@ -237,8 +237,13 @@ describe('Remove Background about to take the whole picture', () => {
     expect(applyButton().disabled).toBe(true)
   })
 
-  it('still refuses a large picture that is all background', async () => {
+  it('refuses a large picture that is all background at Apply', async () => {
+    applyTimer()
     await open([], [])
+    expect(sentence()?.getAttribute('role')).toBe('status')
+    act(() => applyButton().click())
+    act(() => void vi.runAllTimers())
+    expect(onApply).not.toHaveBeenCalled()
     expect(sentence()?.getAttribute('role')).toBe('alert')
     expect(applyButton().disabled).toBe(true)
   })
