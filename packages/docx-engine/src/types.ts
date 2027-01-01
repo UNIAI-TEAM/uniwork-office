@@ -407,6 +407,10 @@ export interface Run {
     lineSizeHalfPoints?: number
     /** the embedded part is an EMF / WMF: dataUrl is its raster */
     metafile?: boolean
+    /** stacking rank of a floating picture (wp:anchor relativeHeight above Word's base); absent is the base */
+    zOrder?: number
+    /** the rank was compressed from a wild relativeHeight the xml still carries */
+    zOrderNormalized?: boolean
     /** pictures of a picture-only wpg group stacked bottom first, each placed in
      *  fractions of the image box; dataUrl is the first of them (display-only) */
     layers?: { dataUrl: string; x: number; y: number; w: number; h: number }[]
@@ -2040,6 +2044,8 @@ export interface AnchorWrapDistances {
 
 /** A new image to embed at save time (becomes word/media/... + relationship). */
 export interface NewImage {
+  /** Word's Link to File: the outside file the picture also names (`r:link`, an external relationship) */
+  linkTarget?: string
   /** raw image bytes, base64 encoded (empty when sourcePart is set) */
   base64: string
   mime: 'image/png' | 'image/jpeg' | 'image/gif'
@@ -2280,6 +2286,8 @@ export interface Block {
   /** picture mirror flips (pic a:xfrm flipH/flipV) */
   imageFlipH?: boolean
   imageFlipV?: boolean
+  /** alternative text (wp:docPr descr) */
+  imageAlt?: string
   /** where the picture leads when followed: its own a:hlinkClick, else the w:hyperlink it stands in */
   imageHlink?: PictureHyperlink
   /** the picture is no DrawingML drawing (a VML one): it has no wp:docPr to keep a hyperlink on */

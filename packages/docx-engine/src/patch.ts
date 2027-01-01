@@ -1037,6 +1037,12 @@ export async function saveDocx(
     newRels.push({ rId, type: HYPERLINK_REL_TYPE, target: href, external: true })
     return rId
   }
+  /** a picture linked to a file names it through an external relationship */
+  const linkImageFile = (target: string): string => {
+    const rId = `rId${nextRelNum++}`
+    newRels.push({ rId, type: IMAGE_REL_TYPE, target, external: true })
+    return rId
+  }
   /** a picture's hyperlink: an address is an external target, `#name` a place in this document */
   const relatePictureHyperlink = (href: string): string => {
     if (!href.startsWith('#')) return allocateHyperlinkRel(href)
@@ -2242,9 +2248,10 @@ export async function saveDocx(
       xml = embedImages(fb.images)
     } else {
       xml = embedImage(fb.image)
+      if (fb.image.linkTarget) xml = withPictureLink(xml, linkImageFile(fb.image.linkTarget))
       if (fb.image.hyperlink) xml = setPictureHyperlink(xml, fb.image.hyperlink)
     }
-    xml = resolveNewPictures(xml)
+    xml = resolvePictureLinkTokens(resolveNewPictures(xml), linkImageFile)
     xml = resolvePictureHyperlinkTokens(xml, relatePictureHyperlink)
     // Inject newly created per-section header/footer references into the section's sectPr
     // (the reference must be the first sectPr child)

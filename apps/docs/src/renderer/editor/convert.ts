@@ -46,6 +46,9 @@ import {
   resolvePropChangeXml,
   inlinePictureDrawingXml,
   patchRunPictureXml,
+  pictureLinkToken,
+  setRunPictureAlt,
+  withPictureLink,
   samePictureHyperlink,
   setPictureHyperlink,
   type PictureHyperlink,
@@ -579,7 +582,12 @@ function blockToPmNode(
           vmlExtraPictures: block.vmlExtraPictures ?? null,
           imageDrawingRun:
             block.type === 'image' && block.originalXml
-              ? inlineDrawingRun(block.originalXml, null, null, block.imageHlink ?? null)
+              ? inlineDrawingRun(
+                  block.originalXml,
+                  block.imageAlt ?? null,
+                  null,
+                  block.imageHlink ?? null,
+                )
               : null,
           imageMetafile: block.imageMetafile ?? false,
           oleProgId: block.oleProgId ?? null,
@@ -626,6 +634,7 @@ function blockToPmNode(
           imagePosH: block.imagePosH ?? null,
           imagePosV: block.imagePosV ?? null,
           imageRotDeg: block.imageRotDeg ?? null,
+          imageAlt: block.imageAlt ?? null,
           imageHlink: block.imageHlink ?? null,
           imageNoHlink: block.imageNoHlink ?? false,
           imageFlipH: block.imageFlipH ?? false,
@@ -1835,6 +1844,10 @@ export function runsToInline(runs: Run[]): PmNode[] {
           rotDeg: run.image.rotDeg ?? null,
           flipH: run.image.flipH ?? false,
           flipV: run.image.flipV ?? false,
+          link: run.image.linkTarget ?? null,
+          zOrder: run.image.zOrder ?? null,
+          zOrderWas: run.image.zOrder ?? null,
+          zNormalized: !!run.image.zOrderNormalized,
           layers: run.image.layers ?? null,
           effects: run.image.effects ?? null,
           fillRect: run.image.fillRect ?? null,
@@ -2374,12 +2387,21 @@ export function pmDocToSavePlan(
             return true
         }
       }
+      if (n.type === 'docInlineImage' && runPictureRankEdited(n)) return true
       if (hasZOrderEdit(n.content)) return true
     }
     return false
   }
+  const hasNormalizedRunPicture = (nodes: PmNode[] | undefined): boolean =>
+    (nodes ?? []).some(
+      (n) =>
+        (n.type === 'docInlineImage' && !!n.attrs?.zNormalized) ||
+        hasNormalizedRunPicture(n.content),
+    )
   const harmonizeZOrders =
-    originalBlocks.some((b) => b.imageZOrderNormalized) && hasZOrderEdit(doc.content)
+    (originalBlocks.some((b) => b.imageZOrderNormalized) || hasNormalizedRunPicture(doc.content)) &&
+    hasZOrderEdit(doc.content)
+  harmonizeRunPictureRanks = harmonizeZOrders
 
   // Multi-block sdt groups (one w:sdt split into N blocks): the shell open/close
   // bytes live on the first/last member. Track which surviving member emits
@@ -3046,6 +3068,8 @@ export function pmDocToSavePlan(
         if (node.attrs.imageFlipH) image.flipH = true
         if (node.attrs.imageFlipV) image.flipV = true
         if (node.attrs.imageHlink) image.hyperlink = node.attrs.imageHlink as PictureHyperlink
+        if (node.attrs.imageAlt) image.altText = String(node.attrs.imageAlt)
+        if (node.attrs.imageLink) image.linkTarget = String(node.attrs.imageLink)
         pushBlock({ kind: 'image', image })
       } else if (node.attrs?.genChart) {
         // in-place edits live in chartDisplay; the saved part reflects them
@@ -3318,6 +3342,7 @@ function imageFromProtectedAttrs(node: PmNode): NewImage | null {
     : { base64: m![2], mime: m![1] as NewImage['mime'], widthPx, heightPx }
   const align = node.attrs?.imageAlign as NewImage['align'] | null
   if (align) image.align = align
+  if (node.attrs?.imageAlt) image.altText = String(node.attrs.imageAlt)
   applyImageFloatAttrs(image, node.attrs)
   if (node.attrs?.imageZOrder != null) image.zOrder = Number(node.attrs.imageZOrder)
   if (node.attrs?.imageRotDeg) image.rotDeg = Number(node.attrs.imageRotDeg)
@@ -3488,6 +3513,8 @@ function imagePatchOf(node: PmNode, original: Block): ImageBlockPatch | null {
   const flipV = !!node.attrs?.imageFlipV
   if (flipH !== (original.imageFlipH ?? false)) patch.flipH = flipH
   if (flipV !== (original.imageFlipV ?? false)) patch.flipV = flipV
+  const altText = String(node.attrs?.imageAlt ?? '')
+  if (altText !== (original.imageAlt ?? '')) patch.altText = altText
   const hyperlink = (node.attrs?.imageHlink as PictureHyperlink | null) ?? null
   if (!samePictureHyperlink(hyperlink, original.imageHlink)) patch.hyperlink = hyperlink
   // new bytes drop the file's crop with the old ones; a crop on the same bytes is written
@@ -4611,6 +4638,12 @@ export function heldPictureXml(picture: {
 
 /** a cell picture inserted by the editor has bytes but no drawing yet: emit one
  *  around a placeholder the save resolves once the media part exists */
+/** set per save: wild relativeHeights are re-encoded together once any rank or wrap was edited */
+let harmonizeRunPictureRanks = false
+
+const runPictureRankEdited = (node: PmNode): boolean =>
+  !!node.attrs?.wrap && Number(node.attrs.zOrder ?? 0) !== Number(node.attrs.zOrderWas ?? 0)
+
 function newPictureXml(node: PmNode): string {
   const widthPx = Number(node.attrs?.widthPx)
   const heightPx = Number(node.attrs?.heightPx)
@@ -4799,11 +4832,21 @@ export function inlineToRuns(inline: PmNode[]): Run[] {
           lineCenterV: !!a.lineCenterV,
           posH: (a.posH as RunPictureGeometry['posH']) ?? null,
           posV: (a.posV as RunPictureGeometry['posV']) ?? null,
+          rotDeg: Number(a.rotDeg) || 0,
+          flipH: !!a.flipH,
+          flipV: !!a.flipV,
           wrapDistTopEmu: (a.wrapDistTopEmu as number | null) ?? null,
           wrapDistBottomEmu: (a.wrapDistBottomEmu as number | null) ?? null,
           wrapDistLeftEmu: (a.wrapDistLeftEmu as number | null) ?? null,
           wrapDistRightEmu: (a.wrapDistRightEmu as number | null) ?? null,
+          // a rank nobody changed keeps the file's bytes, unless this save re-encodes every wild one
+          ...(runPictureRankEdited(node) || (harmonizeRunPictureRanks && a.zNormalized)
+            ? { zOrder: Number(a.zOrder ?? 0) }
+            : {}),
         })
+        if (a.altText != null) xml = setRunPictureAlt(xml, String(a.altText))
+        // a picture put in with Link to File gets its drawing here: it names the file from now on
+        if (!a.xml && a.link) xml = withPictureLink(xml, pictureLinkToken(String(a.link)))
         // a hyperlink set, changed or taken off in this session; an untouched one keeps the bytes
         const hlink = (a.hlink as PictureHyperlink | null) ?? null
         if (!samePictureHyperlink(hlink, a.hlinkWas as PictureHyperlink | null))
@@ -4829,6 +4872,7 @@ export function inlineToRuns(inline: PmNode[]): Run[] {
           image: {
             dataUrl,
             xml,
+            ...(node.attrs?.link ? { linkTarget: String(node.attrs.link) } : {}),
             ...(node.attrs?.hlink && !rule
               ? { hyperlink: node.attrs.hlink as PictureHyperlink }
               : {}),

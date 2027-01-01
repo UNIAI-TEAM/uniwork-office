@@ -122,6 +122,7 @@ export function setDrawingAltText(xml: string, alt: string): string {
  */
 export function patchImageParagraphXml(xml: string, patch: ImagePatch): string {
   let out = xml
+  if (patch.altText !== undefined) out = setDrawingAltText(out, patch.altText)
   if (patch.hyperlink !== undefined) out = setPictureHyperlink(out, patch.hyperlink)
   if (patch.crop) out = setPictureCrop(out, patch.crop)
   if (patch.rotDeg !== undefined || patch.flipH !== undefined || patch.flipV !== undefined) {

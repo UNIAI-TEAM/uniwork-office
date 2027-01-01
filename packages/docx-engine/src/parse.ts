@@ -9329,6 +9329,7 @@ type ImageMeta = Pick<
   | 'imageRotDeg'
   | 'imageFlipH'
   | 'imageFlipV'
+  | 'imageAlt'
   | 'imageCrop'
   | 'imageEffects'
   | 'imageFillRect'
@@ -9479,6 +9480,7 @@ export type RunPictureAnchor = Pick<
   | 'wrapDistRightEmu'
   | 'lineCenterV'
   | 'noOverlap'
+  | 'zOrder'
 >
 
 /**
@@ -9511,6 +9513,7 @@ export function runPictureAnchorOf(drawingXml: string): RunPictureAnchor {
   )
     anchor.lineCenterV = true
   if (meta.imageNoOverlap) anchor.noOverlap = true
+  if (meta.imageZOrder !== undefined) anchor.zOrder = meta.imageZOrder
   return anchor
 }
 
@@ -9640,6 +9643,8 @@ function imageMeta(xml: string, ctx?: BuildContext): ImageMeta {
   if (xf.rotDeg !== undefined) meta.imageRotDeg = xf.rotDeg
   if (xf.flipH) meta.imageFlipH = true
   if (xf.flipV) meta.imageFlipV = true
+  const descr = /<wp:docPr\b[^>]*?\bdescr="([^"]*)"/.exec(xml)?.[1]
+  if (descr) meta.imageAlt = decodeEntities(descr)
   const border = picBorderOf(xml)
   if (border) meta.imageBorder = border
   // source crop (a:srcRect) and fill placement (a:stretch/a:fillRect): applied

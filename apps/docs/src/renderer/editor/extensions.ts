@@ -709,6 +709,10 @@ export const DocInlineImage = Node.create({
       widthPx: { default: null as number | null },
       heightPx: { default: null as number | null },
       xml: { default: '' },
+      /** alternative text set in this session; null = what the xml carries */
+      altText: { default: null as string | null, rendered: false },
+      /** Word's Link to File: the outside file the picture also names */
+      link: { default: null as string | null, rendered: false },
       /** where the picture leads when followed; the save writes it where it differs from hlinkWas, the one the file gave */
       hlink: { default: null as PictureHyperlink | null, rendered: false },
       hlinkWas: { default: null as PictureHyperlink | null, rendered: false },
@@ -728,10 +732,15 @@ export const DocInlineImage = Node.create({
       border: { default: null as { color: string; widthPt: number } | null },
       /** positionV line/center: the picture centers on its anchor line (display only) */
       lineCenterV: { default: false },
-      /** pic a:xfrm rot (deg clockwise) / mirror flips (display only; the xml saves verbatim) */
+      /** pic a:xfrm rot (deg clockwise) / mirror flips; the save writes them where they differ from the xml */
       rotDeg: { default: null as number | null },
       flipH: { default: false },
       flipV: { default: false },
+      /** stacking rank of a floating picture; the save writes it where it differs from zOrderWas, the rank the file gave */
+      zOrder: { default: null as number | null },
+      zOrderWas: { default: null as number | null, rendered: false },
+      /** the file's relativeHeight is a wild value the rank was compressed from */
+      zNormalized: { default: false, rendered: false },
       /** pictures of a picture-only group, bottom first, in fractions of the box (display only) */
       layers: { default: null as PictureLayer[] | null },
       /** recolor (a:lum / a:grayscl / a:biLevel) and fill placement (a:fillRect) the xml carries (display only) */
@@ -825,6 +834,11 @@ export const DocInlineImage = Node.create({
       // page-wide picture's static box right would create that same overflow.
       const lx = Math.min(left, 0)
       const ty = Math.min(top, 0)
+      // the bands and ranks of a floating picture block: under the text or over it, by rank within
+      const rank = Number(node.attrs.zOrder ?? 0)
+      styles.push(
+        `z-index:${wrap === 'behind' ? Math.min(-1, -1000 + rank) : Math.max(1, 2 + rank)}`,
+      )
       // page-relative Y in content-area coordinates; pagination re-pins it on
       // the anchor's page. A paragraph-relative offset counts from above the
       // paragraph's spacing-before (Word), which the host's margin-top keeps
