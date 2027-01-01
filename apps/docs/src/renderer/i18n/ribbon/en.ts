@@ -49,6 +49,7 @@ export const en = {
   ribbonImageLoadFail: 'Failed to load image',
   ribbonImageProcessFail: 'Image processing failed',
   ribbonCutoutTolerance: 'Tolerance',
+  ribbonCutoutAlmostAll: 'Almost the whole picture would be removed; try a lower tolerance.',
   ribbonCutoutHint:
     'Background colors are sampled from the image edges; a higher tolerance removes more similar colors. About {pct}% of pixels removed in this preview.',
   ribbonOk: 'OK',

@@ -173,6 +173,7 @@ export const he = {
   imageRemoveBg: 'הסרת רקע',
   imageResetSize: 'איפוס גודל',
   imageCutoutTolerance: 'סבילות',
+  imageCutoutAlmostAll: 'כמעט כל התמונה תוסר; אפשר להקטין את הסבילות.',
   imageCutoutHint:
     'צבעי הרקע נדגמים משולי התמונה; סבילות גבוהה יותר מסירה יותר צבעים דומים. כ-{pct}% מהפיקסלים הוסרו בתצוגה מקדימה זו.',
   imageCropHint:

@@ -51,6 +51,7 @@ export const it = {
   ribbonImageLoadFail: "Impossibile caricare l'immagine",
   ribbonImageProcessFail: "Elaborazione dell'immagine non riuscita",
   ribbonCutoutTolerance: 'Tolleranza',
+  ribbonCutoutAlmostAll: "Verrebbe rimossa quasi tutta l'immagine; riduci la tolleranza.",
   ribbonCutoutHint:
     "I colori di sfondo vengono campionati dai bordi dell'immagine; una tolleranza più alta rimuove più colori simili. Circa il {pct}% dei pixel rimossi in questa anteprima.",
   ribbonOk: 'OK',
