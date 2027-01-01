@@ -35,6 +35,10 @@ import {
   applyThemeToArchive,
   readThemeScheme,
   reparseDeck,
+  elementSpid,
+  resolveElementRefs,
+  materializeSlide,
+  remapDeckColors,
   commitSaved,
   deleteSlide,
   deleteSlideComment,
@@ -679,12 +683,25 @@ register({
     const { slide } = resolveSlide(ctx, op)
     const anims: SlideAnimation[] = []
     const unresolved: string[] = []
-    for (const raw of op.items as Array<Record<string, unknown>>) {
+    const items = op.items as Array<Record<string, unknown>>
+    // Top-level refs are looked up in one pass; members of a group one by one
+    const topLevel = resolveElementRefs(
+      slide.elements,
+      items.map((raw) => String(raw.sourceId)),
+    )
+    for (const [index, raw] of items.entries()) {
       // Refs resolve like every other op — durable e_<guid8>/e_<cNvPr id> included,
       // and a member of a group by its top-level group's id.
       // Silent dropping is not an option: a full-replace op that drops every item
       // would wipe the slide's existing animations while reporting success.
-      const target = resolveAnimTarget(slide, String(raw.sourceId), groupRef(raw.groupId))
+      const group = groupRef(raw.groupId)
+      const el0 = group ? undefined : topLevel[index]
+      const spid0 = el0 ? elementSpid(el0) : null
+      const target = group
+        ? resolveAnimTarget(slide, String(raw.sourceId), group)
+        : el0 && spid0 != null
+          ? { spid: spid0, el: el0 }
+          : null
       if (!target) {
         unresolved.push(String(raw.sourceId))
         continue
@@ -1251,9 +1268,10 @@ register({
 
 // ── applyTheme ──────────────────────────────────────────────────────────
 // Theme swap as entry surgery: bake unsaved edits first (dirty slices saved
-// later would overwrite the surgery), then patch the theme parts. Slides keep
-// their authored colors, fonts and backgrounds, as in PowerPoint. The reparse
-// that refreshes resolved colors afterwards stays in the shim.
+// later would overwrite the surgery), patch the theme parts, remap explicit
+// colors, and give slides without their own background the new lt1 so dark
+// themes don't leave white pages. The whole-deck reparse that refreshes
+// resolved colors afterwards is a derived view rebuild and stays in the shim.
 register({
   name: 'applyTheme',
   validate(op) {
@@ -1281,8 +1299,22 @@ register({
     }
     commitSaved(ctx.opened)
     const patched = applyThemeToArchive(ctx.opened, spec)
-    // Callers other than the ribbon shim never reparse: resolved colors must not stay on the old theme
-    if (patched > 0) ctx.opened.deck.slides = reparseDeck(ctx.opened).deck.slides
-    return { op, after: { patched } }
+    const remapped = remapDeckColors(ctx.opened, spec)
+    // Both are entry surgery only, and callers other than the ribbon shim never reparse. The
+    // model has to follow first, or a background materialized below would undo the remap
+    if (patched > 0 || remapped > 0) ctx.opened.deck.slides = reparseDeck(ctx.opened).deck.slides
+    let backgrounds = 0
+    const lt1 = spec.colors.lt1
+    if ((patched > 0 || remapped > 0) && lt1) {
+      const slides = ctx.opened.deck.slides
+      for (let i = 0; i < slides.length; i++) {
+        const s = slides[i]!
+        if (s.background) continue
+        setSlideBackground(ctx.opened, s, `#${lt1.replace(/^#/, '')}`)
+        materializeSlide(ctx.opened, i)
+        backgrounds++
+      }
+    }
+    return { op, after: { patched, remapped, backgrounds } }
   },
 })

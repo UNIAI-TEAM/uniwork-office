@@ -104,8 +104,8 @@ Related: `addSection`, `renameSection`, `removeSection`, `moveSection` for singl
 `{name,colors:{dk1?,lt1?,dk2?,lt2?,accent1?..accent6?,hlink?,folHlink?},majorFont?,minorFont?} — "#RRGGBB" slots, whole deck`
 
 Rewrites the theme color scheme (and optionally the heading/body fonts) of the
-whole deck. Content that references scheme colors or theme fonts follows;
-explicit colors, fonts and page backgrounds stay as authored.
+whole deck, remapping explicit colors that matched the old scheme. Pages
+without their own background get the new `lt1` color.
 
 | Field     | Type                                  | Notes                                                                                                  |
 | --------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------ |
