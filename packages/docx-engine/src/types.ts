@@ -884,13 +884,30 @@ export interface HfParagraph extends ParaFormat {
   runs: Run[]
   /** the flow line of a paragraph whose only content is a protected drawing
    *  (anchored logo, textbox, picture watermark). Display-only — saving keeps
-   *  that paragraph's original bytes, so the writer must not emit it again. */
+   *  that paragraph's bytes; text typed in the line is a paragraph after it. */
   lineOnly?: boolean
+  /** saving writes the paragraph back there; one without it is new */
+  source?: HfSource
+  /** typed after the paragraph before it, not yet a paragraph of the part: it
+   *  stands in that one's place, so what follows there stays below it */
+  samePlace?: true
   /** layout-table row: one entry per cell, rendered as columns. Saving keeps the
    *  part's original w:tbl bytes and only regenerates cells flagged `rewrite`. */
   cells?: HfTableCell[]
   /** geometry of the layout-table row the cells belong to */
   row?: HfTableRow
+}
+
+export interface HfSource {
+  /** steps from the part's root to the w:p, joined by '/': the index among the
+   *  w:p / w:tbl / w:sdt / w:customXml there; a w:sdt steps into its content */
+  at: string
+  /** text of a text box in that paragraph: shown, never written */
+  box?: true
+  /** in a content control or a field the strip cannot rewrite: its bytes stay */
+  bound?: true
+  /** split off the paragraph at `at`: saved right before / after it, in its control */
+  half?: 'before' | 'after'
 }
 
 /** display geometry of a header/footer layout-table row */
@@ -1097,6 +1114,8 @@ export interface HeaderFooter {
    * set). Absent = legacy single centered line.
    */
   paras?: HfParagraph[]
+  /** set by an edit: `paras` save by source even when none kept one */
+  sourcePlaces?: true
   /** editor-side: bytes of pictures inserted into the part, keyed by the
    *  placeholder token their drawing XML carries (see SaveOptions.newPictures) */
   newPictures?: Record<string, { base64: string; mime: NewImage['mime'] }>

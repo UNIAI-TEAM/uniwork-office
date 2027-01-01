@@ -377,11 +377,13 @@ export function EditorContent({ doc }: { doc: DocumentsHomeDoc }) {
 }
 
 /** two lines: the main text and a muted 12px line under it */
-export function Stack({ main, sub }: { main: ReactNode; sub?: ReactNode }) {
+export function Stack({ main, sub, mono }: { main: ReactNode; sub?: ReactNode; mono?: boolean }) {
   return (
     <span className="dh-special">
       <span className="dh-special-main">{main}</span>
-      {sub ? <span className="dh-special-sub">{sub}</span> : null}
+      {sub ? (
+        <span className={`dh-special-sub${mono ? ' dh-special-mono' : ''}`}>{sub}</span>
+      ) : null}
     </span>
   )
 }

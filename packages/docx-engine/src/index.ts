@@ -432,3 +432,4 @@ export {
   type PictureParagraphRevision,
 } from './picture-paragraph-revision'
 export { tiffToDataUrlAsync } from './tiff'
+export { hfLineSlots } from './hf-source'
