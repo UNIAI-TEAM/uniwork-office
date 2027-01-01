@@ -55,4 +55,7 @@ export const fr = {
   skillsTooLong: 'Les compétences jointes sont trop longues. Retirez-en une puis renvoyez.',
   skillMissing: 'La compétence {names} n’est plus installée.',
   skillUnreadable: 'Impossible de lire les compétences jointes. Réessayez.',
+  questionRefused:
+    'Mind n’a pas pris cette question. Modifiez-la ou raccourcissez-la, puis renvoyez.',
+  rollBack: 'Annuler à partir d’ici',
 } satisfies Record<keyof typeof zh, string>

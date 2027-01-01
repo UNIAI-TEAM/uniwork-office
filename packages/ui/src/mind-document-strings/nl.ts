@@ -54,4 +54,6 @@ export const nl = {
   skillsTooLong: 'De bijgevoegde vaardigheden zijn te lang. Verwijder er een en verstuur opnieuw.',
   skillMissing: 'De vaardigheid {names} is niet meer geïnstalleerd.',
   skillUnreadable: 'De bijgevoegde vaardigheden konden niet worden gelezen. Probeer het opnieuw.',
+  questionRefused: 'Mind nam deze vraag niet aan. Pas hem aan of kort hem in en verstuur opnieuw.',
+  rollBack: 'Vanaf hier ongedaan maken',
 } satisfies Record<keyof typeof zh, string>

@@ -54,4 +54,6 @@ export const ar = {
   skillsTooLong: 'المهارات المرفقة طويلة جدًا. أزل واحدة ثم أرسل مجددًا.',
   skillMissing: 'المهارة {names} لم تعد مثبّتة.',
   skillUnreadable: 'تعذّرت قراءة المهارات المرفقة. حاول مجددًا.',
+  questionRefused: 'لم يقبل Mind هذا السؤال. عدّله أو اختصره ثم أرسله مجددًا.',
+  rollBack: 'التراجع من هذه الجولة',
 } satisfies Record<keyof typeof zh, string>

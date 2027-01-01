@@ -42,7 +42,8 @@ export interface MindQueueOptions {
   initial?: MindCarriedQueue | undefined
   ready: boolean
   onChange?: ((queue: MindCarriedQueue) => void) | undefined
-  submit(question: string, message: MindQueued): void
+  /** false when it cannot go just now, and stays queued */
+  submit(question: string, message: MindQueued): boolean | void
 }
 
 export function useMindQueue(options: MindQueueOptions): {
@@ -70,8 +71,7 @@ export function useMindQueue(options: MindQueueOptions): {
     },
     submit: (text, meta) => {
       if (blocked) return false
-      options.submit(text, meta)
-      return true
+      return options.submit(text, meta) !== false
     },
   })
 
