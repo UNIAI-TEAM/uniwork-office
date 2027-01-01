@@ -10,7 +10,12 @@ const read = (file: string) => readFileSync(join(__dirname, '../../..', file), '
 describe('the places that draw the AI mark', () => {
   it.each([
     'packages/ui/src/SelectionAskPopover.tsx',
-    'packages/ui/src/ask-uni/AskUniPanelMode.tsx',
+    'apps/docs/src/renderer/ai/AiPanel.tsx',
+    'apps/sheets/src/renderer/ai/AiChatPanel.tsx',
+    'apps/slides/src/renderer/ai/AiPanel.tsx',
+    'apps/pdf/src/renderer/ai/AiPanel.tsx',
+    'apps/markdown/src/renderer/ai/AiPanel.tsx',
+    'apps/html/src/renderer/ai/AiPanel.tsx',
     'apps/sheets/src/renderer/ai/AiSelectionAsk.tsx',
     'apps/slides/src/renderer/components/AiAskPopover.tsx',
     'apps/pdf/src/renderer/App.tsx',
