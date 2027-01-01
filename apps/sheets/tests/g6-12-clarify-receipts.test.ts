@@ -162,7 +162,7 @@ describe('App wiring', () => {
 
   it('drops the receipts when restored history lands', () => {
     expect(app).toMatch(
-      /if \(stale\(\) \|\| msgs\.length === 0\) return\s*(?:\/\/[^\n]*\s*)?setChat\(withoutReceipts\)/,
+      /if \(stale\(\) \|\| chatGenerationRef\.current !== conversation \|\| msgs\.length === 0\) return\s*(?:\/\/[^\n]*\s*)?setChat\(withoutReceipts\)/,
     )
   })
 })

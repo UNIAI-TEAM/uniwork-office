@@ -55,6 +55,17 @@
   opacity: 0.6;
 }
 
+/* the line of keys under the field, where a panel says one */
+.mind-box .ai-input-hint {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---- the row ---- */
 
 .mind-box-row {
@@ -350,6 +361,12 @@
 .ai-ask-chip:hover {
   border-color: var(--mind-action);
   background: var(--hover);
+}
+
+.ai-ask-pop-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* the box's buttons in words: the quiet one and the main one */

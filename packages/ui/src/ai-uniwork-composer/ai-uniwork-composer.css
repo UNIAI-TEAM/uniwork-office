@@ -14,26 +14,27 @@
   border: 0;
 }
 
+/* the web's composer notes: a strip tucked on the box's top edge */
 .ai-uniwork-composer-note {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px;
-  margin-bottom: 6px;
-  border-radius: 8px;
+  margin: 0 16px;
+  padding: 6px 10px;
   border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
   background: var(--surface-subtle);
-  color: var(--text-primary);
+  color: var(--text-secondary);
   font-family: var(--gs-font-sans);
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 16px;
 }
 
 .ai-uniwork-composer-note-text {
   flex: 1 1 auto;
   min-width: 0;
-  color: var(--text-primary);
 }
 
 .ai-uniwork-composer-note-action {
@@ -157,18 +158,7 @@
   line-height: 1.4;
 }
 
-.ai-send-btn[aria-disabled='true'] {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.ai-send-btn[aria-disabled='true'] img {
-  filter: var(--ai-send-off-filter);
-}
-
 @media (pointer: coarse) {
-  .ai-send-btn,
-  .ai-stop-btn,
   .ai-uniwork-composer-note-action,
   .ai-uniwork-disclosure-ack,
   .ai-uniwork-disclosure-learn {

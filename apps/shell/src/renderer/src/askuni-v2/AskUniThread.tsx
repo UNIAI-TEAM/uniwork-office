@@ -14,7 +14,7 @@ export interface AskUniThreadProps extends Omit<SharedProps, 'workspaceId' | 'lo
 /** The scrollable message area of Ask UNI on Home: the shared thread over the shell adapter. */
 export function AskUniThread(props: AskUniThreadProps): ReactElement {
   return (
-    <ShellAskUniScope>
+    <ShellAskUniScope workspaceId={props.workspaceId}>
       <SharedThread {...props} />
     </ShellAskUniScope>
   )

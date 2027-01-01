@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('node:fs', () => {
@@ -1968,6 +1969,22 @@ describe('sleeping local tabs', () => {
         .filter((t) => t.dormant)
         .map((t) => t.id),
     ).toEqual([clean])
+  })
+
+  it('reads a collapsed panel that says it holds something as not idle', async () => {
+    const id = manager.openPdfTab('/local/a.pdf')
+    const view = lastCreatedView(createPdfView)
+    manager.openHomeTab()
+    view.webContents.executeJavaScriptInIsolatedWorld.mockResolvedValue(false)
+    await manager.sleepTab(id)
+    const [, [{ code }]] = view.webContents.executeJavaScriptInIsolatedWorld.mock.calls[0]!
+    const idle = (html: string): boolean => {
+      const { document } = new JSDOM(html).window
+      Object.defineProperty(document, 'readyState', { value: 'complete' })
+      return new Function('document', `return ${code as string}`)(document) as boolean
+    }
+    expect(idle('<button class="ai-rail"></button>')).toBe(true)
+    expect(idle('<button class="ai-rail" data-ai-held=""></button>')).toBe(false)
   })
 
   it('keeps a view that is reactivated while its renderer is answering', async () => {

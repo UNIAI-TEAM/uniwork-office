@@ -17,14 +17,9 @@ import {
   useCloudSignedIn,
   type AiModelPickerBridge,
   UniAiMark,
-  UniworkComposerNote,
-  UniworkDisclosure,
-  UniworkDisclosureShort,
   composerNoteFor,
-  isComposerPopupOpen,
   useUniworkDisclosureAck,
   useOverlayDock,
-  useImeEnterGuard,
 } from '@genoffice/ui'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
@@ -115,24 +110,22 @@ import {
 import { useI18n, t as tGlobal, aiLangDirective, getLang, type TFunc } from '../i18n/locale'
 import {
   AiErrorAction,
+  AiComposer,
   AiQueueStrip,
+  MindPlusGlyph,
   AI_QUEUE_LABELS,
   AiScopeQuote,
   AiUsageChip,
   Markdown,
-  useAiModelNeedAction,
   useAiModelNeedHint,
   addTokenUsage,
   uniworkErrorForEntry,
-  useAiPanelPrefs,
   useChatRunQueue,
+  clearSentText,
+  withoutSentFiles,
   type AiScopeQuoteData,
   type AiTokenUsageView,
 } from '@genoffice/ui'
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
-import attachIcon from '../assets/attach-icon.png'
 import { IconNewChat, IconSidebarCollapseLeft } from '../components/icons'
 import { cap } from '../capabilities'
 
@@ -253,6 +246,8 @@ interface AiPanelProps {
   /** Absolute path of the currently open file (for chat history persistence) */
   currentFilePath?: string | null
   /** Pending element-scoped edits; owned by App, which also holds selection/navigation */
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   editQueue?: EditQueueItem[]
   onQueueEditInstruction?: (key: string, instruction: string) => void
   onQueueRemove?: (key: string) => void
@@ -343,6 +338,7 @@ export function AiPanel({
   onBeforeRun,
   onDeckProgress,
   currentFilePath,
+  restoreHistory = true,
   editQueue,
   onQueueEditInstruction,
   onQueueRemove,
@@ -359,12 +355,11 @@ export function AiPanel({
   const [input, setInput] = useState('')
   /** Built-in gallery template selected on an empty deck (cleared after a successful send). */
   const [galleryTemplateId, setGalleryTemplateId] = useState<string | null>(null)
-  // Shared AI panel pref (Settings → General): the bespoke slides composer
-  // must honor it like the shared AiComposer does.
-  const { spellcheck } = useAiPanelPrefs()
   // UniWork AI not offered here: send stays off and the hint says why, as in AiComposer
   const needModelHint = useAiModelNeedHint()
-  const needModelAction = useAiModelNeedAction()
+  // read by a queue submission between its pages, after the click's own render
+  const needModelHintRef = useRef(needModelHint)
+  needModelHintRef.current = needModelHint
   // the panel's own composer gates Send on the UniWork disclosure and on a UniWork composer note
   // (both set below, once the ack hook has run). Every send entry honours the same gate: the queue
   // pump reads the flag silently, and runWith (presets, retry, continue, start screen) refuses
@@ -462,7 +457,6 @@ export function AiPanel({
   >([])
   const logRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const ime = useImeEnterGuard()
   /** Stop following once the user scrolls up; re-attach when near the bottom */
   const stickToBottomRef = useRef(true)
   /** Current chat's projectId/chatId, set after resolve succeeds */
@@ -540,7 +534,9 @@ export function AiPanel({
       .resolveChat({ filePath: currentFilePath ?? null, tempChatId })
       .then((ids) => {
         chatRefIds.current = ids
-        return api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
@@ -1509,6 +1505,15 @@ export function AiPanel({
     })
   }
 
+  /** files that left with a message stay readable by the files skill */
+  const rememberSent = (files: readonly AttachmentMeta[]) => {
+    const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
+    sentAttachmentsRef.current = [
+      ...sentAttachmentsRef.current,
+      ...files.filter((a) => !seen.has(a.path)),
+    ]
+  }
+
   // one question per preset: StrictMode's second effect run and a remount find it taken
   const ownPresetSeen = useRef<number | null>(null)
   const presetNonceRef = presetSeen ?? ownPresetSeen
@@ -1517,20 +1522,18 @@ export function AiPanel({
     presetNonceRef.current = preset.nonce
     // the run lands in the chat: leave Ask UNI so it is the one on screen
     askUni.leave()
-    // Attachments from the start screen: merge into attachments first (ref updated synchronously so this runWith can read them),
-    // then trigger the run. Deduplicated by path, safe under StrictMode double runs.
-    if (preset.attachments && preset.attachments.length > 0) {
-      const seen = new Set(attachmentsRef.current.map((a) => a.path))
-      const merged = [
-        ...attachmentsRef.current,
-        ...preset.attachments.filter((a) => !seen.has(a.path)),
-      ]
-      attachmentsRef.current = merged
-      setAttachments(merged)
-    }
-    // a preset that does not run waits in the composer, word for word; the composer takes focus once
-    // the chat pane shows, unless a refusal moved it to the UniWork AI disclosure (acknowledge first)
+    // Files from the start screen leave with the preset; the box keeps its own.
+    const files = preset.attachments?.length ? preset.attachments : undefined
+    // a preset that does not run waits in the composer, word for word and with its files; the composer
+    // takes focus once the chat pane shows, unless a refusal moved it to the UniWork AI disclosure
+    // (acknowledge first)
     const toComposer = (refused: boolean) => {
+      if (files) {
+        const seen = new Set(attachmentsRef.current.map((a) => a.path))
+        const merged = [...attachmentsRef.current, ...files.filter((a) => !seen.has(a.path))]
+        attachmentsRef.current = merged
+        setAttachments(merged)
+      }
       setInput(preset.text)
       if (!(refused && uniworkSendBlockedRef.current)) askUni.leave(() => inputRef.current?.focus())
     }
@@ -1539,13 +1542,10 @@ export function AiPanel({
     const take = () => {
       if (preset.autoRun !== true) toComposer(false)
       else if (
-        !runWith(
-          preset.text,
-          preset.displayText,
-          preset.scope ? { scope: preset.scope } : undefined,
-        )
+        !runWith(preset.text, preset.displayText, { scope: preset.scope, attachments: files })
       )
         toComposer(true)
+      else if (files) rememberSent(files)
     }
     // a host job runs on UniWork AI, the one provider
     take()
@@ -1566,36 +1566,27 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
-  // Input box auto-sizes, up to seven lines (keep in sync with the CSS max-height);
-  // empty clears the inline height outright so the CSS min-height governs
-  // (a hidden-at-measure pass can leave a stale value), same as the shared AiComposer.
-  useEffect(() => {
-    const ta = inputRef.current
-    if (!ta) return
-    if (input === '') {
-      ta.style.height = ''
-      return
-    }
-    ta.style.height = 'auto'
-    ta.style.height = `${Math.min(ta.scrollHeight, 168)}px`
-    // `open` dep: re-measure after expand restores a draft
-  }, [input, open])
-
   const run = () => {
     const topic = input.trim()
     if (!topic || needModelHint !== null) return
+    // the files of this message are those the box holds now, not when the skills are ready
+    const boxFiles = attachmentsRef.current
     if (deckEmpty && galleryTemplateId) {
       const msgs = buildGalleryGenerateMessages(galleryTemplateId, topic, lang)
       if (msgs) {
         skillAttachments.send(msgs.instruction, (prepared) => {
-          const sent = runWith(msgs.instruction, msgs.displayText, { prepared })
+          const sent = runWith(msgs.instruction, msgs.displayText, {
+            prepared,
+            boxFiles,
+            sent: topic,
+          })
           if (sent) setGalleryTemplateId(null)
           return sent
         })
         return
       }
     }
-    skillAttachments.send(topic, (prepared) => runWith(topic, undefined, { prepared }))
+    skillAttachments.send(topic, (prepared) => runWith(topic, undefined, { prepared, boxFiles }))
   }
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
@@ -1660,6 +1651,10 @@ export function AiPanel({
       /** resend of the last message: quote what it quoted */
       retry?: boolean
       prepared?: PreparedSkillMessage
+      /** the files the box held at Send, from a send from the box alone: nothing else may clear its
+       * text or take its files */
+      boxFiles?: AttachmentMeta[]
+      sent?: string
     },
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
@@ -1676,21 +1671,27 @@ export function AiPanel({
       return false
     runSkillsRef.current = opts?.prepared ?? null
     runStartingRef.current = true
-    setInput('')
-    // The message consumes the composer attachments: they ride along (echoed on the
+    // what the box held when it was sent: a gallery send holds the topic, not the instruction
+    const inBox = opts?.sent ?? instruction
+    if (opts?.boxFiles) setInput(clearSentText(inBox))
+    // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
-    const sentAtts = opts?.attachments ?? attachmentsRef.current
+    const sentAtts = opts?.attachments ?? opts?.boxFiles ?? []
     if (!opts?.attachments && sentAtts.length > 0) {
       const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
       sentAttachmentsRef.current = [
         ...sentAttachmentsRef.current,
         ...sentAtts.filter((a) => !seen.has(a.path)),
       ]
-      setAttachments([])
-      attachmentsRef.current = []
+      // the ref is read before the next render; the state takes a function, so that a file
+      // landing and not yet drawn is not written over
+      attachmentsRef.current = withoutSentFiles(sentAtts)(attachmentsRef.current)
+      setAttachments(withoutSentFiles(sentAtts))
     }
     lastAttachmentsRef.current = sentAtts
-    inputEditedSinceRunRef.current = false
+    // words typed and not sent stay "edited": Ctrl+Z in the box must keep undoing them
+    const typedSince = !!inputRef.current && clearSentText(inBox)(inputRef.current.value) !== ''
+    if ((opts?.boxFiles && !typedSince) || !input) inputEditedSinceRunRef.current = false
     instructionRef.current = instruction
     lastInstructionRef.current = instruction
     lastDisplayTextRef.current = displayText
@@ -1728,21 +1729,23 @@ export function AiPanel({
     setBusy(true)
     // Persist the user message (store display text + attachment metadata; loop.restore rebuilds model context on file reopen)
     persistMessage('user', shown, undefined, sentAtts, scope)
+    // cancelled, or the panel went (another account): nothing may start
+    const gone = () => !mountedRef.current || (!!opts?.prepared && !opts.prepared.isCurrent())
     void collectImageAttachments(sentAtts)
       .then(async (images) => {
-        if (opts?.prepared && !opts.prepared.isCurrent()) {
+        if (gone()) {
           runStartingRef.current = false
           setBusy(false)
           return
         }
         await onBeforeRunRef.current?.()
-        if (opts?.prepared && !opts.prepared.isCurrent()) {
+        if (gone()) {
           runStartingRef.current = false
           setBusy(false)
           return
         }
         if (await window.slidesApi.beginHistoryBatch()) historyBatchActiveRef.current = true
-        if (opts?.prepared && !opts.prepared.isCurrent()) {
+        if (gone()) {
           await finishHistoryBatch()
           runStartingRef.current = false
           setBusy(false)
@@ -1767,11 +1770,14 @@ export function AiPanel({
     return true
   }
 
+  // as Send asks: a model, the UniWork disclosure and no composer note
+  const queueRefused = () => needModelHintRef.current !== null || refuseUniworkSendRef.current()
+
   /** One page of a queue submission — runWith's bookkeeping minus the composer and the user bubble */
   const runQueuePage = (instruction: string) =>
     new Promise<boolean>((resolve) => {
       const loop = loopRef.current
-      if (!loop || loop.busy || runStartingRef.current || qcRunningRef.current) {
+      if (!loop || loop.busy || runStartingRef.current || qcRunningRef.current || queueRefused()) {
         resolve(false)
         return
       }
@@ -1795,10 +1801,15 @@ export function AiPanel({
       setBusy(true)
       queueRunResolverRef.current = resolve
       void Promise.resolve(onBeforeRunRef.current?.())
-        .then(() => window.slidesApi.beginHistoryBatch())
-        .then((ok) => {
+        .then(() => mountedRef.current && window.slidesApi.beginHistoryBatch())
+        .then(async (ok) => {
           if (ok) historyBatchActiveRef.current = true
           runStartingRef.current = false
+          if (!mountedRef.current) {
+            await finishHistoryBatch()
+            resolve(false)
+            return
+          }
           loop.run(instruction)
         })
         .catch(() => {
@@ -1829,6 +1840,8 @@ export function AiPanel({
     const loop = loopRef.current
     if (items.length === 0 || !loop || loop.busy || runStartingRef.current || qcRunningRef.current)
       return
+    // refused: nothing is posted and nothing leaves the queue
+    if (queueRefused()) return
     const resolved = resolveQueue(slidesRef.current, items)
     const groups = groupByPage(resolved)
     const skipped = resolved.filter((r) => !r.ok)
@@ -1875,6 +1888,7 @@ export function AiPanel({
    * into one assistant chat entry.
    */
   const runQcPass = async () => {
+    if (!mountedRef.current) return
     const pages = qcPagesRef.current
     qcPagesRef.current = []
     const access = accessRef.current
@@ -1975,8 +1989,22 @@ export function AiPanel({
     inputRef.current?.focus()
   }
 
-  // Abort a QC pass still running when the panel unmounts (new file / panel remount by key)
-  useEffect(() => () => qcAbortRef.current?.abort(), [])
+  // the panel goes (another account, another deck): what it started stops with it
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      clarifyResolverRef.current?.({ answers: '', cancelled: true })
+      clarifyResolverRef.current = null
+      qcAbortRef.current?.abort()
+      loopRef.current?.cancel()
+      queueRunResolverRef.current?.(false)
+      queueRunResolverRef.current = null
+      void finishHistoryBatch()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only
+  }, [])
 
   const retry = () =>
     runWith(lastInstructionRef.current, lastDisplayTextRef.current, {
@@ -2187,9 +2215,18 @@ export function AiPanel({
 
   // collapsed: rail only — after all hooks, so the instance and its state survive
   if (!open) {
+    // a collapsed panel has no box in the page: it says that it holds something unsent (never what),
+    // so the shell does not put the tab to sleep over it
+    const held =
+      input.trim() !== '' ||
+      attachments.length > 0 ||
+      msgQueue.queued.length > 0 ||
+      skillAttachments.selected.length > 0 ||
+      askUni.holds
     return (
       <button
         className="ai-rail"
+        data-ai-held={held ? '' : undefined}
         data-tip={t('appAiRailExpand')}
         aria-label={t('appAiRailExpand')}
         onClick={onExpand}
@@ -2633,160 +2670,113 @@ export function AiPanel({
             )}
             {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
             <SkillAttachmentDraft state={skillAttachments} lang={lang} />
-            <div className="ai-input-box">
-              <UniworkComposerNote
-                note={composerNoteState}
-                lang={lang}
-                onSignIn={() => void readUniworkCloudStatus()?.signIn?.()}
-                onAnnounce={setComposerAnnouncement}
-              />
-              {disclosureUnacked && (
-                <UniworkDisclosure
-                  ackKey={ackKey}
-                  orgName={cloudSnapshot?.orgName ?? undefined}
-                  variant={currentFilePath ? 'document' : 'local'}
-                  lang={lang}
-                  regionRef={disclosureRegionRef}
-                  onAnnounce={setComposerAnnouncement}
+            <AiComposer
+              lang={lang}
+              iconOnly
+              value={input}
+              busy={busy}
+              textareaRef={inputRef}
+              inputProps={{
+                'data-slides-ai-input': 'true',
+                'data-deck-undo-ready': !busy && !inputEditedSinceRunRef.current ? 'true' : 'false',
+              }}
+              placeholder={t(
+                !readOnly && deckEmpty && galleryTemplateId
+                  ? 'aiTplTopicPlaceholder'
+                  : !readOnly && deckEmpty
+                    ? 'aiInputPlaceholderGen'
+                    : 'aiInputPlaceholder',
+              )}
+              queuePlaceholder={AI_QUEUE_LABELS[lang].queuePlaceholder}
+              sendLabel={t('aiSend')}
+              stopLabel={t('aiStop')}
+              screenTip={needModelHint ?? t('aiSend')}
+              stopTip={t('aiStopGeneration')}
+              onChange={(next) => {
+                inputEditedSinceRunRef.current = true
+                setInput(next)
+              }}
+              onSend={run}
+              onQueue={enqueueDraft}
+              onStop={cancel}
+              onPasteFiles={(files) => void onPasteFiles(files)}
+              queueStrip={
+                <AiQueueStrip
+                  items={msgQueue.queued}
+                  labels={AI_QUEUE_LABELS[lang]}
+                  onUpdate={msgQueue.update}
+                  onRemove={msgQueue.remove}
+                  onClear={msgQueue.clear}
+                  paused={msgQueue.paused}
+                  onTogglePause={msgQueue.togglePaused}
+                  onMove={msgQueue.move}
                 />
-              )}
-              <AiQueueStrip
-                items={msgQueue.queued}
-                labels={AI_QUEUE_LABELS[lang]}
-                onUpdate={msgQueue.update}
-                onRemove={msgQueue.remove}
-                onClear={msgQueue.clear}
-                paused={msgQueue.paused}
-                onTogglePause={msgQueue.togglePaused}
-                onMove={msgQueue.move}
-              />
-              {attachments.length > 0 && (
-                <div className="ai-attachments" onScroll={onAttachmentsScroll}>
-                  {attachments.map((a) =>
-                    ATTACHMENT_IMAGE_EXTS.has(a.ext) ? (
-                      <span key={a.path} className="ai-attachment-thumb" data-tip={a.path}>
-                        {attachmentPreviews[a.path] ? (
-                          <img src={attachmentPreviews[a.path]} alt={a.name} />
-                        ) : (
-                          <span className="ai-attachment-thumb-pending" aria-hidden>
-                            <img src={fileImageIcon} alt="" />
-                          </span>
-                        )}
-                        <button
-                          className="ai-attachment-thumb-remove"
-                          onClick={() => removeAttachment(a.path)}
-                          data-tip={t('aiRemoveAttachment')}
-                          aria-label={t('aiRemoveAttachment')}
-                        >
-                          <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-                            <path
-                              d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                              fill="currentColor"
-                              stroke="currentColor"
-                              strokeWidth="0.25"
-                            />
-                          </svg>
-                        </button>
-                      </span>
-                    ) : (
-                      <span key={a.path} className="ai-attachment-card" data-tip={a.path}>
-                        <span className="ai-attachment-card-icon">
-                          <AttachmentCardIcon ext={a.ext} />
+              }
+              header={
+                attachments.length > 0 && (
+                  <div className="ai-attachments" onScroll={onAttachmentsScroll}>
+                    {attachments.map((a) =>
+                      ATTACHMENT_IMAGE_EXTS.has(a.ext) ? (
+                        <span key={a.path} className="ai-attachment-thumb" data-tip={a.path}>
+                          {attachmentPreviews[a.path] ? (
+                            <img src={attachmentPreviews[a.path]} alt={a.name} />
+                          ) : (
+                            <span className="ai-attachment-thumb-pending" aria-hidden>
+                              <img src={fileImageIcon} alt="" />
+                            </span>
+                          )}
+                          <button
+                            className="ai-attachment-thumb-remove"
+                            onClick={() => removeAttachment(a.path)}
+                            data-tip={t('aiRemoveAttachment')}
+                            aria-label={t('aiRemoveAttachment')}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
+                              <path
+                                d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
+                                fill="currentColor"
+                                stroke="currentColor"
+                                strokeWidth="0.25"
+                              />
+                            </svg>
+                          </button>
                         </span>
-                        <span className="ai-attachment-card-meta">
-                          <span className="ai-attachment-card-name">
-                            {truncateCardName(a.name)}
+                      ) : (
+                        <span key={a.path} className="ai-attachment-card" data-tip={a.path}>
+                          <span className="ai-attachment-card-icon">
+                            <AttachmentCardIcon ext={a.ext} />
                           </span>
-                          <span className="ai-attachment-card-size">
-                            {formatAttachmentSize(a.sizeBytes)}
+                          <span className="ai-attachment-card-meta">
+                            <span className="ai-attachment-card-name">
+                              {truncateCardName(a.name)}
+                            </span>
+                            <span className="ai-attachment-card-size">
+                              {formatAttachmentSize(a.sizeBytes)}
+                            </span>
                           </span>
+                          <button
+                            className="ai-attachment-thumb-remove"
+                            onClick={() => removeAttachment(a.path)}
+                            data-tip={t('aiRemoveAttachment')}
+                            aria-label={t('aiRemoveAttachment')}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
+                              <path
+                                d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
+                                fill="currentColor"
+                                stroke="currentColor"
+                                strokeWidth="0.25"
+                              />
+                            </svg>
+                          </button>
                         </span>
-                        <button
-                          className="ai-attachment-thumb-remove"
-                          onClick={() => removeAttachment(a.path)}
-                          data-tip={t('aiRemoveAttachment')}
-                          aria-label={t('aiRemoveAttachment')}
-                        >
-                          <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-                            <path
-                              d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                              fill="currentColor"
-                              stroke="currentColor"
-                              strokeWidth="0.25"
-                            />
-                          </svg>
-                        </button>
-                      </span>
-                    ),
-                  )}
-                </div>
-              )}
-              <textarea
-                ref={inputRef}
-                value={input}
-                dir="auto"
-                spellCheck={spellcheck}
-                data-slides-ai-input="true"
-                data-deck-undo-ready={!busy && !inputEditedSinceRunRef.current ? 'true' : 'false'}
-                placeholder={
-                  busy
-                    ? AI_QUEUE_LABELS[lang].queuePlaceholder
-                    : t(
-                        !readOnly && deckEmpty && galleryTemplateId
-                          ? 'aiTplTopicPlaceholder'
-                          : !readOnly && deckEmpty
-                            ? 'aiInputPlaceholderGen'
-                            : 'aiInputPlaceholder',
-                      )
-                }
-                onChange={(e) => {
-                  inputEditedSinceRunRef.current = true
-                  setInput(e.target.value)
-                }}
-                onCompositionStart={ime.handleCompositionStart}
-                onCompositionEnd={ime.handleCompositionEnd}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    if (ime.isImeConfirm(e.nativeEvent)) return
-                    if (disclosureUnacked) {
-                      setComposerAnnouncement(aiUniworkText(lang, 'aiUniworkSendNeedsAck'))
-                      disclosureRegionRef.current?.focus()
-                      return
-                    }
-                    if (busy) enqueueDraft()
-                    else run()
-                  } else if (e.key === 'Escape' && busy && !isComposerPopupOpen(e.currentTarget)) {
-                    e.preventDefault()
-                    cancel()
-                  }
-                }}
-                onPaste={(e) => {
-                  const files = Array.from(e.clipboardData.files)
-                  if (files.length === 0) return
-                  e.preventDefault()
-                  void onPasteFiles(files)
-                }}
-                rows={1}
-              />
-              {needModelHint !== null && !busy && (
-                // own full-width row above the footer (as in AiComposer): beside the chip it clipped.
-                // It is the idle composer's own status line (as in AiComposer) and its text never goes
-                // through the panel live region, so role=status does not announce it twice.
-                <div className="ai-input-need" role="status">
-                  {needModelAction ? (
-                    <button type="button" className="ai-input-need-link" onClick={needModelAction}>
-                      {needModelHint}
-                    </button>
-                  ) : (
-                    needModelHint
-                  )}
-                </div>
-              )}
-              <div className="ai-input-footer">
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
-                {skillAttachments.enabled ? (
+                      ),
+                    )}
+                  </div>
+                )
+              }
+              plus={
+                skillAttachments.enabled ? (
                   <SkillAttachmentMenu
                     state={skillAttachments}
                     lang={lang}
@@ -2794,74 +2784,32 @@ export function AiPanel({
                   />
                 ) : (
                   <button
-                    className="ai-attach-btn"
+                    className="mind-icon-btn ai-attach-btn"
                     onClick={pickAttachments}
                     data-tip={t('aiAttachTitle')}
                     aria-label={t('aiAttachTitle')}
                   >
-                    <img src={attachIcon} alt="" aria-hidden />
+                    <MindPlusGlyph />
                   </button>
-                )}
-                {busy ? (
-                  <button
-                    className="ai-send-btn ai-stop-btn"
-                    onClick={cancel}
-                    data-tip={t('aiStopGeneration')}
-                    aria-label={t('aiStop')}
-                  >
-                    <img src={sendStop} alt="" aria-hidden />
-                  </button>
-                ) : (
-                  <button
-                    className="ai-send-btn"
-                    onClick={() => {
-                      if (disclosureUnacked) {
-                        setComposerAnnouncement(aiUniworkText(lang, 'aiUniworkSendNeedsAck'))
-                        disclosureRegionRef.current?.focus()
-                        return
-                      }
-                      if (composerNoteState !== null) return
-                      run()
-                    }}
-                    disabled={
-                      !disclosureUnacked &&
-                      composerNoteState === null &&
-                      (!input.trim() || needModelHint !== null)
-                    }
-                    aria-disabled={
-                      disclosureUnacked || composerNoteState !== null ? 'true' : undefined
-                    }
-                    data-tip={needModelHint ?? t('aiSend')}
-                    aria-label={t('aiSend')}
-                  >
-                    <img
-                      src={
-                        input.trim() &&
-                        needModelHint === null &&
-                        !disclosureUnacked &&
-                        composerNoteState === null
-                          ? sendEnterOn
-                          : sendEnterOff
-                      }
-                      alt=""
-                      aria-hidden
-                    />
-                  </button>
-                )}
-              </div>
-              {!disclosureUnacked && (
-                <UniworkDisclosureShort
-                  orgName={cloudSnapshot?.orgName ?? undefined}
-                  variant={currentFilePath ? 'document' : 'local'}
-                  lang={lang}
-                />
-              )}
-              {readOnly && (
-                <div className="ai-uniwork-view-only">
-                  {aiUniworkText(lang, 'aiUniworkViewOnly')}
-                </div>
-              )}
-            </div>
+                )
+              }
+              tools={sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
+              picker={<AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />}
+              viewOnly={readOnly || undefined}
+              uniwork={{
+                lang,
+                note: composerNoteState,
+                noteKeepsSendFocusable: true,
+                onSignIn: () => void readUniworkCloudStatus()?.signIn?.(),
+                onAnnounce: setComposerAnnouncement,
+                disclosure: {
+                  orgName: cloudSnapshot?.orgName ?? undefined,
+                  ackKey,
+                  variant: currentFilePath ? 'document' : 'local',
+                  regionRef: disclosureRegionRef,
+                },
+              }}
+            />
           </div>
         )}
       </div>

@@ -123,6 +123,9 @@ import {
   ImageViewer,
   type AiTokenUsageView,
   type AiScopeQuoteData,
+  clearSentText,
+  withoutSentFiles,
+  useAccountCut,
 } from '@genoffice/ui'
 
 import {
@@ -196,6 +199,7 @@ import {
   createImageUrlRegistry,
   type AgentImage,
 } from '@genoffice/agent-core'
+import { forThisConversation, startRun, storePasted } from './ai/conversation'
 import { createRunNotices } from './ai/run-notices'
 import { imageGenerationAvailable, type AiSettings } from '@genoffice/ai-provider/browser'
 import { agentConfigured } from './ai/agent-configured'
@@ -1141,6 +1145,8 @@ export function App({
   /// only a range the user deliberately dragged or shift-selected does.
   const [aiScope, setAiScope] = useState<FrozenSelection | null>(null)
   const [aiSelectionAskAnchor, setAiSelectionAskAnchor] = useState<SelectionAskAnchor | null>(null)
+  // another account signed in: the box about the selection goes with the words in it
+  useAccountCut(() => setAiSelectionAskAnchor(null))
   const selectionDragRef = useRef<{
     start: Point
     initialRangeKey: string | null
@@ -1750,6 +1756,8 @@ export function App({
   // read_attachment tool, images go multimodal) ──
   const [attachments, setAttachments] = useState<readonly AttachmentMeta[]>([])
   const [attachNotice, setAttachNotice] = useState<string | null>(null)
+  // New chat, or another account: what an older conversation started or read must not land in it
+  const chatGenerationRef = useRef(0)
   const attachmentsRef = useRef(attachments)
   attachmentsRef.current = attachments
   /** Attachments consumed by earlier sends this session: sending clears the composer, but the
@@ -1955,6 +1963,7 @@ export function App({
     const previous = chatRefIdsRef.current
     const generation = ++chatResolveGenRef.current
     const stale = () => chatResolveGenRef.current !== generation
+    const conversation = chatGenerationRef.current
     // Reset (new workbook or new session)
     chatRefIdsRef.current = null
     if (!continues) {
@@ -1991,7 +2000,7 @@ export function App({
           chatId: ids.chatId,
           limit: 200,
         })
-        if (stale() || msgs.length === 0) return
+        if (stale() || chatGenerationRef.current !== conversation || msgs.length === 0) return
         // restored history lands above the live turn: its receipts are view-only, drop them
         setChat(withoutReceipts)
         setHistoricChat(
@@ -2361,6 +2370,7 @@ export function App({
    * (≤5MB each, max 20; same structure as docs/slides) */
   const MAX_IMAGES_PER_MESSAGE = 20
   async function collectImageAttachments(atts: readonly AttachmentMeta[]): Promise<AgentImage[]> {
+    const asked = chatGenerationRef.current
     const imageAtts = atts.filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
     const images: AgentImage[] = []
     const failures: string[] = []
@@ -2375,7 +2385,8 @@ export function App({
     if (imageAtts.length > MAX_IMAGES_PER_MESSAGE) {
       failures.push(t('appTooManyImages', { max: MAX_IMAGES_PER_MESSAGE }))
     }
-    if (failures.length > 0) {
+    // the notice names files: it is for the conversation that attached them
+    if (failures.length > 0 && chatGenerationRef.current === asked) {
       setAttachNotice(failures.join('；'))
       window.setTimeout(() => setAttachNotice(null), 5000)
     }
@@ -2389,7 +2400,6 @@ export function App({
   ): void {
     const loop = agentLoopRef.current
     if (!instruction.trim() || !loop || loop.busy || runStartingRef.current) return
-    runStartingRef.current = true
     // Freeze the selection scope for the whole run: users go on clicking around
     // while the AI works, so a live read would retarget "this column" mid-run.
     // Released in onDone/onError, which own the rest of the run teardown.
@@ -2403,23 +2413,14 @@ export function App({
     setAiBusy(true)
     if (cap('statusEcho')) setMessage(t('appAiThinking'))
     appendChat({ role: 'assistant', text: '', tools: [], streaming: true })
-    void collectImageAttachments(sentAttachments)
-      .then((images) => {
-        runStartingRef.current = false
-        if (prepared && !prepared.isCurrent()) {
-          setAiBusy(false)
-          return
-        }
-        loop.run(prepared?.instruction ?? instruction, images)
-      })
-      .catch(() => {
-        runStartingRef.current = false
-        if (prepared && !prepared.isCurrent()) {
-          setAiBusy(false)
-          return
-        }
-        loop.run(prepared?.instruction ?? instruction)
-      })
+    void startRun({
+      generation: chatGenerationRef,
+      lock: runStartingRef,
+      load: () => collectImageAttachments(sentAttachments),
+      wanted: () => !prepared || prepared.isCurrent(),
+      go: (images) => void loop.run(prepared?.instruction ?? instruction, images),
+      drop: () => setAiBusy(false),
+    })
   }
 
   const mergeAttachments = (result: AttachmentAddResult | null): void => {
@@ -2437,16 +2438,29 @@ export function App({
   }
 
   async function handlePickAttachments(): Promise<void> {
-    mergeAttachments(await window.desktopApi.pickAttachments())
+    await forThisConversation(
+      chatGenerationRef,
+      window.desktopApi.pickAttachments(),
+      mergeAttachments,
+    )
   }
 
   async function handleAddAttachmentPaths(paths: readonly string[]): Promise<void> {
     if (paths.length === 0) return
-    mergeAttachments(await window.desktopApi.addAttachmentPaths([...paths]))
+    await forThisConversation(
+      chatGenerationRef,
+      window.desktopApi.addAttachmentPaths([...paths]),
+      mergeAttachments,
+    )
   }
 
-  async function handleAddPastedImage(data: ArrayBuffer, ext: string): Promise<void> {
-    mergeAttachments(await window.desktopApi.addPastedImage(data, ext))
+  async function handleAddPastedImage(bytes: Promise<ArrayBuffer>, ext: string): Promise<void> {
+    await storePasted(
+      chatGenerationRef,
+      bytes,
+      (data) => window.desktopApi.addPastedImage(data, ext),
+      mergeAttachments,
+    )
   }
 
   function handleRemoveAttachment(path: string): void {
@@ -2468,6 +2482,9 @@ export function App({
   }
 
   function handleNewChat(): void {
+    chatGenerationRef.current++
+    // a run of the older conversation still loading holds nothing of this one
+    runStartingRef.current = false
     settleClarify({ answers: '', cancelled: true })
     agentLoopRef.current?.reset()
     setAiRunScope(undefined)
@@ -5094,6 +5111,8 @@ export function App({
     /** the bubble's words when they differ from the sent instruction (a preset, its Retry) */
     displayText?: string,
     prepared?: PreparedSkillMessage,
+    /** the files the box held when Send was pressed, before the skills were prepared */
+    boxFiles?: readonly AttachmentMeta[],
   ): boolean {
     const instruction = (overrideInstruction ?? prompt).trim()
     if (!instruction || aiBusy) return false
@@ -5109,10 +5128,12 @@ export function App({
     runSkillsRef.current = prepared ?? null
     runToolsRef.current = []
     runUsageRef.current = undefined
-    // The message consumes the composer attachments: they ride along (echoed on the
+    // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
-    // Retry passes the failed message's original set instead.
-    const sentAtts = overrideAttachments ?? attachmentsRef.current
+    // Retry and the queue pass their own set; a preset, ribbon run or selection ask takes none.
+    const sentAtts =
+      overrideAttachments ??
+      (overrideInstruction === undefined ? (boxFiles ?? attachmentsRef.current) : [])
     // Retry re-sends in place: drop the failed bubble and its error reply instead
     // of stacking a "Not sent" duplicate above the resent copy.
     const alreadyPersisted = retryIndex !== undefined && chat[retryIndex]?.persisted === true
@@ -5142,7 +5163,7 @@ export function App({
       ...(sentAtts.length > 0 ? { attachments: sentAtts } : {}),
       ...(scope ? { scope } : {}),
     })
-    if (!overrideInstruction) setPrompt('')
+    if (!overrideInstruction) setPrompt(clearSentText(instruction))
     // the deterministic path consumes the composer too — the bubble already echoes the set
     if (!overrideAttachments && sentAtts.length > 0) {
       const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
@@ -5150,7 +5171,7 @@ export function App({
         ...sentAttachmentsRef.current,
         ...sentAtts.filter((a) => !seen.has(a.path)),
       ]
-      setAttachments([])
+      setAttachments(withoutSentFiles(sentAtts))
     }
     // UniWork AI offered → let the agent read context and propose operations;
     // otherwise fall back to the local, deterministic regex planner

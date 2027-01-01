@@ -12,6 +12,7 @@ import {
   rememberAiPanelOpen,
   UniAiMark,
   useAiSidebarEnabled,
+  useAccountCut,
 } from '@genoffice/ui'
 import {
   pollUntilReady,
@@ -193,6 +194,13 @@ export default function App() {
   const [aiPreset, setAiPreset] = useState<AiPreset | null>(null)
   const [editQueue, setEditQueue] = useState<EditQueueItem[]>([])
   const [askMode, setAskMode] = useState<AskMode | null>(null)
+  // another account signed in over this tab: the panel starts over, and what this window holds
+  // for the first one goes with it
+  const accountCut = useAccountCut(() => {
+    setEditQueue([])
+    setAiPreset(null)
+    setAskMode(null)
+  })
   const [selectedSid, setSelectedSid] = useState<number | null>(null)
   const [selectedState, setSelectedState] = useState<NodeState>('static')
   const [textSel, setTextSel] = useState<TextSel | null>(null)
@@ -2039,6 +2047,8 @@ export default function App() {
             )}
             {/* stays mounted while collapsed: an in-flight run, its snapshots and the loop context survive */}
             <AiPanel
+              key={accountCut}
+              restoreHistory={accountCut === 0}
               deps={aiDeps}
               filePath={path}
               preset={aiPreset}
@@ -2056,6 +2066,8 @@ export default function App() {
             />
           </div>
         )}
+        {/* queued selection edits live here: the tab must not sleep over them, panel shown or not */}
+        {editQueue.length > 0 && <span data-ai-held="" hidden />}
         <div className="app-content">
           {diskNotice && (
             <div className="disk-notice" role="status">

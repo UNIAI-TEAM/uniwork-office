@@ -1,5 +1,6 @@
 import {
   ASKUNI_MAX_RETRY_AFTER_SEC,
+  ASKUNI_MAX_THOUGHT,
   ASKUNI_V2_NOTICES,
   type AskUniCitation,
   type AskUniMessage,
@@ -12,6 +13,7 @@ import {
 import { createUniworkSend, type UniworkDocsClientOptions } from '../uniwork-docs/client'
 import { UniworkDocError } from '../uniwork-docs/errors'
 import { ASKUNI_MAX_CITATIONS, ASKUNI_MODE, askUniCodeOfError, parseCitation } from './client'
+import { proposalsOf, stepsOf } from './proposal-parse'
 
 /**
  * Ask UNI v2 in the shell main process: `POST /workspaces/{ws}/ai/ask/stream`
@@ -156,10 +158,14 @@ const citationsOf = (raw: unknown): AskUniCitation[] =>
 export function parseMessage(raw: unknown): AskUniMessage | null {
   if (!isObj(raw)) return null
   if (typeof raw.id !== 'string' || !ID.test(raw.id) || typeof raw.content !== 'string') return null
+  const proposals = proposalsOf(raw.proposals)
+  const steps = stepsOf(raw.steps)
   return {
     id: raw.id,
     role: raw.role === 'user' ? 'user' : 'assistant',
     content: raw.content.slice(0, MAX_CONTENT),
+    ...(proposals.length > 0 ? { proposals } : {}),
+    ...(steps.length > 0 ? { steps } : {}),
     citations: citationsOf(raw.citations),
     ...(typeof raw.notice === 'string' && ASKUNI_V2_NOTICES.has(raw.notice)
       ? { notice: raw.notice as AskUniV2Notice }
@@ -208,14 +214,28 @@ function parseFrame(
           if (isCount(value) && key.length <= MAX_COUNT_KEY) counts[key] = Math.floor(value)
         }
       }
+      const [step] = stepsOf([raw])
       return {
         type: 'step',
         round: Math.floor(raw.round),
         phase: raw.phase,
         tool: typeof raw.tool === 'string' ? raw.tool.slice(0, MAX_TOOL) : '',
         counts,
+        ...(step?.label ? { label: step.label } : {}),
+        ...(step?.note ? { note: step.note } : {}),
+        ...(step?.pages.length ? { pages: step.pages } : {}),
+        ...(step?.ref ? { ref: step.ref } : {}),
+        ...(step?.range ? { range: step.range } : {}),
       }
     }
+    case 'proposal':
+      return Array.isArray(raw.proposals)
+        ? { type: 'proposal', proposals: proposalsOf(raw.proposals) }
+        : null
+    case 'reasoning':
+      return typeof raw.text === 'string' && raw.text
+        ? { type: 'reasoning', text: raw.text.slice(0, ASKUNI_MAX_THOUGHT) }
+        : null
     case 'delta': {
       if (typeof raw.text !== 'string' || budget.left <= 0) return null
       const text = raw.text.slice(0, budget.left)
@@ -250,7 +270,8 @@ function bodyOf(req: AskUniStreamRequest): Record<string, unknown> {
     conversation_id: req.conversationId ?? '',
     question: req.question,
     locale: req.locale,
-    mode: ASKUNI_MODE,
+    // only the surface with the proposal card names another mode (Home)
+    mode: req.mode ?? ASKUNI_MODE,
     ...(req.focus ? { focus: { kind: req.focus.kind, id: req.focus.id } } : {}),
     ...(req.mentions?.length
       ? { mentions: req.mentions.map((m) => ({ kind: m.kind, id: m.id })) }

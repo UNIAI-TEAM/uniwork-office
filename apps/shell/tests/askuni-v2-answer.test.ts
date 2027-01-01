@@ -4,7 +4,6 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { AskUniTurn, type AskUniTurnMessage } from '../src/renderer/src/askuni-v2/AskUniAnswer'
-import { AskUniSteps } from '../src/renderer/src/askuni-v2/AskUniSteps'
 import { en } from '../src/renderer/src/i18n/askuni/en'
 import { vi as viStrings } from '../src/renderer/src/i18n/askuni/vi'
 import { zh } from '../src/renderer/src/i18n/askuni/zh'
@@ -317,13 +316,23 @@ describe('Ask UNI v2 answer', () => {
       expect(host.querySelector('.askuni-v2-working')?.textContent).toContain(en.askUniThinking)
     })
 
-    it('shows the working state between steps (draft cleared, counts present)', async () => {
-      await mount(turn({ id: 'live', content: '', citations: [] }), {
+    it('shows the working state between steps (draft cleared, steps present)', async () => {
+      const step = {
+        tool: 'list_tasks',
+        label: '',
+        counts: {},
+        note: '',
+        thought: '',
+        kind: '',
+        pages: [],
+        ref: '',
+        range: '',
+      }
+      await mount(turn({ id: 'live', content: '', citations: [], steps: [step] }), {
         streaming: true,
-        counts: { task: 2 },
       })
       expect(host.querySelector('.askuni-v2-working')).not.toBeNull()
-      expect(host.textContent).toContain('Looked at 2 tasks')
+      expect(host.textContent).toContain('Looking through tasks…')
     })
 
     it('shows the text as it streams without the working state, and no actions', async () => {
@@ -364,73 +373,6 @@ describe('Ask UNI v2 answer', () => {
       await click(host.querySelector('button[aria-label="Regenerate"]'))
       expect(onRegenerate).toHaveBeenCalledTimes(1)
     })
-  })
-})
-
-describe('AskUniSteps', () => {
-  let host: HTMLDivElement
-  let root: Root
-
-  async function mount(counts: Record<string, number>, lang: 'en' | 'vi' = 'en'): Promise<void> {
-    await act(async () => {
-      root.render(h(LocaleProvider, { initial: lang, children: h(AskUniSteps, { counts }) }))
-    })
-  }
-
-  beforeEach(() => {
-    host = document.createElement('div')
-    document.body.appendChild(host)
-    root = createRoot(host)
-  })
-  afterEach(async () => {
-    await act(async () => root.unmount())
-    host.remove()
-  })
-
-  it('summarizes what UNI looked at, with plural forms', async () => {
-    await mount({ task: 24, meeting: 3, document: 1 })
-    expect(host.querySelector('button')?.textContent).toContain(
-      'Looked at 24 tasks, 3 meetings, 1 document',
-    )
-  })
-
-  it('uses the singular for one', async () => {
-    await mount({ project: 1, chat: 2 })
-    expect(host.querySelector('button')?.textContent).toContain('Looked at 1 project, 2 chats')
-  })
-
-  it('uses the web Vietnamese wording', async () => {
-    await mount({ task: 24, meeting: 3, chat: 1 }, 'vi')
-    expect(host.querySelector('button')?.textContent).toContain(
-      'Đã xem 24 task, 3 cuộc họp, 1 đoạn chat',
-    )
-  })
-
-  it('ignores kinds that mean nothing to a reader and zero counts', async () => {
-    await mount({ member: 4, workload: 2, task: 0, document: 2 })
-    const text = host.querySelector('button')?.textContent ?? ''
-    expect(text).toContain('Looked at 2 documents')
-    expect(text).not.toContain('member')
-  })
-
-  it('renders nothing when there is nothing to say', async () => {
-    await mount({ member: 4, task: 0 })
-    expect(host.firstChild).toBeNull()
-  })
-
-  it('collapses to a summary and expands to the per-kind lines', async () => {
-    await mount({ task: 2, meeting: 1 })
-    const toggle = host.querySelector('button') as HTMLButtonElement
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(host.querySelectorAll('li')).toHaveLength(0)
-    await act(async () => toggle.click())
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect([...host.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
-      '2 tasks',
-      '1 meeting',
-    ])
-    await act(async () => toggle.click())
-    expect(host.querySelectorAll('li')).toHaveLength(0)
   })
 })
 

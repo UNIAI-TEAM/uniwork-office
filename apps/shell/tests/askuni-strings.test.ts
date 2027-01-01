@@ -86,16 +86,10 @@ describe('askuni string shard', () => {
       askUniV2ModelSonnet: ALL,
       askUniV2ModelOpus: ALL,
       askUniV2KindTask: ['vi'], // vi keeps the loan word "task" (web wording, as in the ui shard)
-      askUniV2StepTaskOne: ['vi'],
-      askUniV2StepChatOne: ['cs', 'es', 'id', 'it', 'nl'], // "chat" is the same word here
-      askUniV2StepChatMany: ['es', 'nl'],
       askUniV2KindEmail: ['it', 'id', 'vi'], // "Email" is the same word here
       askUniV2KindDocument: ['fr', 'nl'], // "document" / "project" are the same words here
-      askUniV2StepDocumentOne: ['fr', 'nl'],
       askUniV2GroupDocuments: ['fr'],
-      askUniV2StepDocumentMany: ['fr'],
       askUniV2KindProject: ['nl'],
-      askUniV2StepProjectOne: ['nl'],
       askUniV2MentionCount: ['fr'], // "suggestions" is the same word in fr
       askUniV2ModelEffort: ['fr'], // "Effort" and "Intelligence" are the same words in fr
       askUniV2ModelIntelligence: ['fr'],

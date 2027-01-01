@@ -84,7 +84,6 @@
     .ai-starter,
     .ai-quick-btn,
     .ai-msg-tool-btn,
-    .ai-track-btn,
     .ai-result-view-changes
   ):focus-visible {
   outline: 2px solid var(--accent);
@@ -323,72 +322,11 @@
   text-transform: none;
 }
 
-/* ---- composer ---- */
+/* ---- composer ---- the box itself is Mind's (mind-box.css) */
 
 :is(.ai-panel, .copilot) .ai-composer {
   padding: 4px 12px 12px;
   background: transparent;
-}
-
-:is(.ai-panel, .copilot) .ai-input-box {
-  border-radius: 18px;
-  box-shadow: var(--ai-composer-shadow);
-  transition:
-    border-color 200ms var(--ai-ease-out),
-    box-shadow 200ms var(--ai-ease-out);
-}
-
-:is(.ai-panel, .copilot) .ai-input-box:hover {
-  border-color: var(--border-hover);
-}
-
-:is(.ai-panel, .copilot) .ai-input-box:focus-within {
-  border-color: var(--ai-accent-line);
-  box-shadow:
-    0 0 0 3px var(--ai-ring),
-    var(--ai-composer-shadow);
-}
-
-:is(.ai-panel, .copilot) .ai-input-box textarea {
-  font-size: 15px;
-  line-height: 22px;
-  min-height: 44px;
-}
-
-/* Send never leaves the box: at narrow widths the track-changes label ellipsizes instead */
-:is(.ai-panel, .copilot) .ai-input-footer {
-  gap: 4px;
-  min-width: 0;
-  /* 8px + the model chip's own 6px lines its label up with the textarea text (14px) */
-  padding-inline: 8px;
-}
-
-:is(.ai-panel, .copilot) .ai-track-btn {
-  flex-shrink: 1;
-  min-width: 0;
-  padding: 0 8px;
-}
-
-:is(.ai-panel, .copilot) .ai-track-dot {
-  flex-shrink: 0;
-}
-
-:is(.ai-panel, .copilot) .ai-track-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-:is(.ai-panel, .copilot) .ai-send-btn {
-  flex-shrink: 0;
-  transition:
-    filter 160ms var(--ai-ease-out),
-    transform 160ms var(--ai-ease-out);
-}
-
-:is(.ai-panel, .copilot) .ai-send-btn:active:not(:disabled) {
-  transform: scale(0.92);
 }
 
 /* ---- collapsed rail ---- */

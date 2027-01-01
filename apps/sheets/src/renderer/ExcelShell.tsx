@@ -294,7 +294,7 @@ interface ExcelShellProps {
   readonly attachNotice: string | null
   readonly onPickAttachments: () => void
   readonly onAddAttachmentPaths: (paths: readonly string[]) => void
-  readonly onAddPastedImage: (data: ArrayBuffer, ext: string) => void
+  readonly onAddPastedImage: (data: Promise<ArrayBuffer>, ext: string) => void
   readonly onRemoveAttachment: (path: string) => void
   readonly onPromptChange: (prompt: string) => void
   /** Send the composer text, or the given instruction when provided (Retry also
@@ -317,6 +317,7 @@ interface ExcelShellProps {
     retryIndex?: number,
     displayText?: string,
     prepared?: PreparedSkillMessage,
+    boxFiles?: readonly AttachmentMeta[],
   ) => boolean | void
   readonly onStop: () => void
   readonly onNewChat: () => void
@@ -739,10 +740,11 @@ export function ExcelShell({
     retryIndex,
     displayText,
     prepared,
+    boxFiles,
   ) => {
     if (uniworkSendGate.refuse()) return false
     return prepared
-      ? onSendRaw(instruction, attachments, retryIndex, displayText, prepared)
+      ? onSendRaw(instruction, attachments, retryIndex, displayText, prepared, boxFiles)
       : onSendRaw(instruction, attachments, retryIndex, displayText)
   }
   useEffect(() => {
@@ -1279,8 +1281,7 @@ export function ExcelShell({
             sendGate={uniworkSendGate}
             onSendQueued={(text, atts) => {
               if (aiBusy) return false
-              onSend(text, atts)
-              return true
+              return onSend(text, atts) === true
             }}
             onStop={onStop}
             onNewChat={onNewChat}

@@ -105,7 +105,7 @@ describe('AiPanel model need (slides)', () => {
     expect(textarea.value).toBe('make a deck')
   })
 
-  it('the hint has its own full-width row above the footer, not a slot beside the model chip', () => {
+  it('the hint is a strip of its own on top of the box, not a slot beside the model chip', () => {
     // UNI-1395 visual F1: in the 360px panel the chip row left the hint no room, so it clipped
     const container = mount()
     act(() => setAiModelNeedHint(HINT))
@@ -114,7 +114,7 @@ describe('AiPanel model need (slides)', () => {
     const footer = container.querySelector('.ai-input-footer')!
     expect(footer.contains(need)).toBe(false)
     expect(container.querySelector('.ai-input-footer .ai-input-hint')).toBeNull()
-    expect(need.nextElementSibling).toBe(footer)
+    expect(need.nextElementSibling).toBe(container.querySelector('.ai-input-box'))
   })
 
   it('the hint is the one status line of the idle composer and is not repeated in the panel live region (C2-2)', () => {

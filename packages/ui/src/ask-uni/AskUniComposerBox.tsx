@@ -7,7 +7,7 @@ import type {
   RefObject,
   TextareaHTMLAttributes,
 } from 'react'
-import { IconSend, IconStop } from '../icons'
+import { MindBox, MindSend } from '../mind-box/MindBox'
 import { useAskUniAdapter } from './adapter'
 import './ask-uni.css'
 
@@ -41,12 +41,10 @@ export interface AskUniComposerBoxProps {
   above?: ReactNode
   /** left of the row under the text (a scope button) */
   rowStart?: ReactNode
+  /** one more control of the host's, right of the row before the model picker (the mode button) */
+  extraControl?: ReactNode
   /** right side of the row, before Send (a model picker) */
   rowEnd?: ReactNode
-  /** replaces the default look of the Send / Stop button (Home styles its own) */
-  sendClassName?: string
-  /** replaces the Send button's glyph */
-  sendIcon?: ReactNode
   /** data-slot of the footer, for the host's tests and styles */
   slot?: string
 }
@@ -59,15 +57,7 @@ export interface AskUniComposerBoxProps {
  */
 export function AskUniComposerBox(props: AskUniComposerBoxProps): ReactElement {
   const { t } = useAskUniAdapter()
-  const {
-    value,
-    onValueChange,
-    onCaretChange,
-    onSend,
-    onStop,
-    streaming,
-    sendClassName = 'askuni-v2-send',
-  } = props
+  const { value, onValueChange, onCaretChange, onSend, onStop, streaming } = props
   const ownBox = useRef<HTMLTextAreaElement>(null)
   const box = props.inputRef ?? ownBox
   const stopRef = useRef<HTMLButtonElement>(null)
@@ -116,12 +106,61 @@ export function AskUniComposerBox(props: AskUniComposerBoxProps): ReactElement {
     onValueChange(value.slice(0, from) + piece + value.slice(to), nextCaret.current)
   }
 
+  const action = streaming ? (
+    <MindSend
+      // distinct keys: the Send button must not reuse the focused Stop node
+      key="stop"
+      ref={stopRef}
+      stop
+      onKeyDown={(e) => {
+        // a held Enter repeats keydown; each repeat would click Stop again once the 300 ms are over
+        if (e.repeat) e.preventDefault()
+      }}
+      onClick={(e) => {
+        // a key repeat or a second Enter right after the send must not stop the new turn
+        // (a pointer click has detail >= 1 and is never held back)
+        if (e.detail === 0 && Date.now() - stopFocusedAt.current < STOP_GUARD_MS) return
+        onStop()
+      }}
+      title={t('askUniStop')}
+      aria-label={t('askUniStop')}
+    />
+  ) : (
+    <MindSend
+      key="send"
+      disabled={!canSend}
+      onClick={send}
+      title={t('askUniSend')}
+      aria-label={t('askUniSend')}
+    />
+  )
+
   return (
     <footer className="askuni2-composer" data-slot={props.slot}>
-      <div className="askuni2-composer-box">
-        {props.above}
+      <MindBox
+        className="askuni2-composer-box"
+        rowClassName="askuni2-composer-row"
+        above={props.above}
+        plus={props.rowStart}
+        end={
+          <>
+            {value.length >= ASKUNI_COUNTER_FROM ? (
+              <span className="askuni-counter">
+                {t('askUniCounter', {
+                  used: String(value.length),
+                  max: String(ASKUNI_MAX_QUESTION),
+                })}
+              </span>
+            ) : null}
+            {props.extraControl}
+            {props.rowEnd}
+          </>
+        }
+        send={action}
+      >
         <textarea
           ref={box}
+          className="mind-box-field"
           rows={1}
           value={value}
           maxLength={ASKUNI_MAX_QUESTION}
@@ -140,56 +179,7 @@ export function AskUniComposerBox(props: AskUniComposerBoxProps): ReactElement {
             send()
           }}
         />
-        <div className="askuni2-composer-row">
-          {props.rowStart ?? <span />}
-          <span className="askuni2-composer-end">
-            {value.length >= ASKUNI_COUNTER_FROM ? (
-              <span className="askuni-counter">
-                {t('askUniCounter', {
-                  used: String(value.length),
-                  max: String(ASKUNI_MAX_QUESTION),
-                })}
-              </span>
-            ) : null}
-            {props.rowEnd}
-            {streaming ? (
-              <button
-                // distinct keys: the Send button must not reuse the focused Stop node
-                key="stop"
-                ref={stopRef}
-                type="button"
-                className={`${sendClassName} is-stop`}
-                onKeyDown={(e) => {
-                  // a held Enter repeats keydown; each repeat would click Stop again once the 300 ms are over
-                  if (e.repeat) e.preventDefault()
-                }}
-                onClick={(e) => {
-                  // a key repeat or a second Enter right after the send must not stop the new turn
-                  // (a pointer click has detail >= 1 and is never held back)
-                  if (e.detail === 0 && Date.now() - stopFocusedAt.current < STOP_GUARD_MS) return
-                  onStop()
-                }}
-                title={t('askUniStop')}
-                aria-label={t('askUniStop')}
-              >
-                <IconStop size={14} />
-              </button>
-            ) : (
-              <button
-                key="send"
-                type="button"
-                className={sendClassName}
-                disabled={!canSend}
-                onClick={send}
-                title={t('askUniSend')}
-                aria-label={t('askUniSend')}
-              >
-                {props.sendIcon ?? <IconSend size={16} />}
-              </button>
-            )}
-          </span>
-        </div>
-      </div>
+      </MindBox>
     </footer>
   )
 }

@@ -59,6 +59,7 @@ import {
   addTokenUsage,
   uniworkErrorForEntry,
   useChatRunQueue,
+  clearSentText,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   type AiScopeQuoteData,
@@ -75,9 +76,6 @@ import {
   useAskUniMode,
 } from '@genoffice/ui'
 import { Markdown } from '@genoffice/ui'
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
 import { createPdfSkill } from './pdf-skill'
 import { createElectronTransport } from './transport'
 import { useClarify } from './use-clarify'
@@ -173,7 +171,10 @@ export function AiPanel({
   open = true,
   onExpand,
   readOnly = false,
+  restoreHistory = true,
 }: {
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   api: PdfAppDeps
   /** Absolute path of the open PDF (chat history is keyed to it) */
   filePath?: string
@@ -349,7 +350,9 @@ export function AiPanel({
       .resolveChat({ filePath: filePath || null, tempChatId })
       .then((ids) => {
         chatIdsRef.current = ids
-        return store.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? store.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
@@ -741,6 +744,8 @@ export function AiPanel({
     retryScope?: AiScopeQuoteData | null,
     displayText?: string,
     prepared?: PreparedSkillMessage,
+    /** true only for a send from the box: nothing else may clear its text */
+    fromBox = false,
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
@@ -771,7 +776,7 @@ export function AiPanel({
       },
       { role: 'assistant', text: '', streaming: true },
     ])
-    setPrompt('')
+    if (fromBox) setPrompt(clearSentText(instruction))
     setBusy(true)
     setPhase('thinking')
     runMutatedRef.current = false
@@ -779,10 +784,11 @@ export function AiPanel({
       try {
         const s = await window.pdfApi?.getAiSettings?.()
         if (s) settingsRef.current = s
-        if (prepared && !prepared.isCurrent()) return
+        // the panel went meanwhile (another account): nothing may start
+        if (!mountedRef.current || (prepared && !prepared.isCurrent())) return
         await loop.run(prepared?.instruction ?? instruction)
       } catch (err) {
-        if (prepared && !prepared.isCurrent()) return
+        if (!mountedRef.current || (prepared && !prepared.isCurrent())) return
         prepared?.restore()
         setPrompt((current) => current || instruction)
         patchLast({
@@ -1013,9 +1019,42 @@ export function AiPanel({
     },
   }
 
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      clarify.dismiss()
+      loopRef.current?.cancel()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only
+  }, [])
+
+  const newChat = () => {
+    stop()
+    loopRef.current?.reset()
+    clarify.dismiss()
+    clarify.clearReceipts()
+    msgQueue.clear()
+    setBusy(false)
+    offerEpochRef.current++
+    setSaveOffer(null)
+    skillAttachments.clear()
+    setChat([])
+  }
+
   // Collapsed: rail is owned by App; keep this instance mounted for chat state
   // but skip building the heavy panel tree on every App re-render.
-  if (!open) return null
+  // a collapsed panel has no box in the page: it says that it holds something unsent (never what),
+  // so the shell does not put the tab to sleep over it
+  if (!open) {
+    const held =
+      prompt.trim() !== '' ||
+      msgQueue.queued.length > 0 ||
+      skillAttachments.selected.length > 0 ||
+      askUni.holds
+    return held ? <span data-ai-held="" hidden /> : null
+  }
 
   const liveText = panelLiveAnnouncement
   return (
@@ -1046,18 +1085,7 @@ export function AiPanel({
           {chat.length > 0 && !askUni.active && (
             <button
               className="ai-header-btn"
-              onClick={() => {
-                stop()
-                loopRef.current?.reset()
-                clarify.dismiss()
-                clarify.clearReceipts()
-                msgQueue.clear()
-                setBusy(false)
-                offerEpochRef.current++
-                setSaveOffer(null)
-                skillAttachments.clear()
-                setChat([])
-              }}
+              onClick={newChat}
               data-tip={t('aiNewChat')}
               aria-label={t('aiNewChat')}
             >
@@ -1420,20 +1448,21 @@ export function AiPanel({
             sendLabel={t('aiSend')}
             stopLabel={t('aiStop')}
             iconOnly
-            footerStart={
+            plus={
               <>
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
                 <SkillAttachmentMenu state={skillAttachments} lang={lang} />
               </>
             }
-            sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-            sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-            stopIcon={<img src={sendStop} alt="" aria-hidden />}
+            tools={<>{sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}</>}
+            picker={
+              <>
+                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
+              </>
+            }
             onChange={setPrompt}
             onSend={() =>
               skillAttachments.send(prompt.trim(), (prepared) =>
-                send(prompt, undefined, undefined, prepared),
+                send(prompt, undefined, undefined, prepared, true),
               )
             }
             onStop={stop}

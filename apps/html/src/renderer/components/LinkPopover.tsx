@@ -38,15 +38,15 @@ export function LinkPopover({ onApply, onCancel }: Props) {
   useEffect(() => inputRef.current?.focus(), [])
   return (
     <div
-      className="ai-ask-pop link-pop"
+      className="link-pop"
       role="dialog"
       aria-label={t('insertLink')}
       style={{ top: 96, left: '50%', width: 340, transform: 'translateX(-50%)' }}
     >
-      <div className="ai-ask-pop-title">{t('insertLink')}</div>
+      <div className="link-pop-title">{t('insertLink')}</div>
       <input
         ref={inputRef}
-        className="ai-ask-pop-input"
+        className="link-pop-input"
         type="url"
         value={href}
         placeholder={t('linkPlaceholder')}

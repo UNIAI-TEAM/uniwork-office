@@ -83,6 +83,11 @@ export class UniworkDocError extends Error {
   readonly rejected?: ShareRejectedItem[]
   /** UNI-2068: the zip download job's verdict of a 422 / 410 / 429 answer (see UniworkZipVerdict) */
   readonly zip?: UniworkZipVerdict
+  /**
+   * UNI-3062: the rows a refused proposal command carries (`fields.proposal` or `fields.proposals`),
+   * unparsed. Main only; `fields` stays flat.
+   */
+  readonly proposalRows?: readonly unknown[]
 
   constructor(
     code: UniworkDocErrorCode,
@@ -105,6 +110,7 @@ export class UniworkDocError extends Error {
       fields?: Record<string, unknown>
       rejected?: ShareRejectedItem[]
       zip?: UniworkZipVerdict
+      proposalRows?: readonly unknown[]
     } = {},
   ) {
     super(`uniwork document request failed: ${code}`)
@@ -128,6 +134,7 @@ export class UniworkDocError extends Error {
     this.fields = extra.fields
     this.rejected = extra.rejected
     this.zip = extra.zip
+    this.proposalRows = extra.proposalRows
   }
 }
 
@@ -240,7 +247,14 @@ export function errorFromResponse(
   const envelope = readEnvelope(body)
   const serverCode = envelope?.code
   const fields = flatFields(envelope?.fields)
-  const at = { status, ...(serverCode ? { serverCode } : {}), ...(fields ? { fields } : {}) }
+  const rows = envelope?.fields?.proposals ?? envelope?.fields?.proposal
+  const proposalRows = Array.isArray(rows) ? rows : rows ? [rows] : undefined
+  const at = {
+    status,
+    ...(serverCode ? { serverCode } : {}),
+    ...(fields ? { fields } : {}),
+    ...(proposalRows ? { proposalRows } : {}),
+  }
   // BIGUP-A1: an upload-session refusal carries its delay in
   // `fields.retry_after` (seconds) as well as in the `Retry-After` header the
   // server sets for its 429s; either spelling gives the same wait, and the
