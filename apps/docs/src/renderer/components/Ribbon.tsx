@@ -8,7 +8,6 @@ import {
   pictureHostWidthPx,
   sizeWithSide,
 } from '../editor/picture-size'
-import { imageSizeOf } from '../editor/persistable-image'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Lang } from '@genoffice/i18n'

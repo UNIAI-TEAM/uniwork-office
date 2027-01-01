@@ -18,7 +18,7 @@ import { permRegionsAllow } from './editor/perm-regions'
 import { combineWithFile } from './combine-actions'
 import { pictureReplacement, selectSubEditorPicture } from './editor/picture-bytes'
 import { readClipboardPayload } from './editor/paste-actions'
-import { imageSizeOf, readImageDataUrl } from './editor/persistable-image'
+import { readImageDataUrl } from './editor/persistable-image'
 import { FloatWatch } from './editor/float-watch'
 import { allSelectedRanges, multiSelectRanges } from './editor/multi-select'
 import { StoryFontPicker } from './components/StoryFontPicker'
@@ -64,9 +64,8 @@ import {
   useAiSidebarEnabled,
   useAccountCut,
 } from '@genoffice/ui'
-import { onSelectedParagraphs, onSelectedText } from './editor/multi-select'
-import { ModalBackdrop } from './components/ModalBackdrop'
-import { isModalOpen, menuCommandRunner } from './modal-open'
+import { onSelectedParagraphs } from './editor/multi-select'
+import { isModalOpen } from './modal-open'
 import {
   commentAnchors,
   commentIdsAt,
@@ -230,7 +229,6 @@ import {
   insertHfField,
   insertHfInstrField,
   insertHfPicture,
-  hfStoryDoc,
   hfUnstatedSpacingOf,
   mountHfEditor,
   type HfEditorHandle,
@@ -251,7 +249,6 @@ import {
   withHfPictureHyperlink,
   withHfPictureLink,
   type HfSectionState,
-  hfContents,
 } from './hf-sections'
 import {
   hfPictureAt,
@@ -281,7 +278,6 @@ import {
   noteRowMetrics,
   type NoteView,
 } from './editor/note-dom'
-import type { NoteColumnsStats } from './pagination-note-columns'
 import { AiAskPopover } from './components/AiAskPopover'
 import { cap, isReadOnlyProfile, isWebFrame } from './capabilities'
 import { installReadModeEscape } from './read-mode-escape'
@@ -351,7 +347,6 @@ import {
   pageAt,
   noteCarryAt,
   pageOfY,
-  endnoteFlowTop,
   singleCutCell,
   splitRowAnchors,
   splitRowEdges,
@@ -479,7 +474,6 @@ import { pageMargins } from './page-margins'
 import { measurePageBoxes, publishPageBoxes } from './editor/page-boxes'
 import { syncLineNumbers } from './editor/line-numbers'
 import { formattingMarksPluginKey, sectionBreakMap } from './editor/formatting-marks'
-import { pageFrames } from './components/NavPageThumbs'
 import {
   COMMENT_AREA_W,
   clearMarginAnnotations,
@@ -661,8 +655,6 @@ import {
   getActiveSubEditor,
   setActiveSubEditor,
   subscribeSubEditorState,
-  textboxEditorsIn,
-  textModeBoxAt,
 } from './editor/active-editor'
 import { installSelectionBar } from './editor/selection-bar'
 import type { CompareEntry } from './editor/compare'
@@ -746,7 +738,7 @@ import { VerticalRuler } from './components/VerticalRuler'
 import { docBodyFont, docHasCjk, docLineFactor, docStyleCss, docThemeCss } from './doc-style-css'
 import { docFontsCoveredBy } from './font-check'
 import { fontAliasAnswers, onFontAliasesChanged } from './system-fonts'
-import { onTableStyleFirstDrawn, tableStylesInUse } from './table-style-use'
+import { onTableStyleFirstDrawn } from './table-style-use'
 import { isDocDirty, runGuardedCandidate, runGuardedDocumentAction } from './doc-dirty'
 import {
   EMPTY_HF_VARIANTS,
@@ -801,7 +793,7 @@ import {
 import { syncReflections } from './editor/text-reflection'
 import { hfDesignValue } from './editor/hf-designs'
 import { openDataOfChart } from './editor/chart-data'
-import { BlockIndex, flowBottomOf } from './pagination-index'
+import { BlockIndex } from './pagination-index'
 import { isPhasedContentPending, waitForFullContent } from './phased-content'
 import { sameSectionInfos } from './pagination-sections'
 import {
@@ -8862,6 +8854,7 @@ export function App() {
     let saved = Array.from(el.childNodes)
     el.replaceChildren(...hfKeptInEditing(saved))
     el.classList.add('page-hf-editing')
+    let committed = false
     const handle = mountHfEditor(el, {
       value,
       pageNo: page,
@@ -8872,6 +8865,7 @@ export function App() {
       unstatedSpacing: hfUnstatedSpacingOf(fileCtxRef.current.doc?.parsed),
       pictureLines: hfPictureLines(resolved.images).lines,
       onCommit: (next) => {
+        committed = true
         // the ribbon may have unlinked the section since the editor opened
         commitHfAtRef.current(si, kind, variant, next, resolved.owner)
       },
@@ -8879,6 +8873,9 @@ export function App() {
         host.classList.remove('page-hf-editing')
         // the text committed at a pause is drawn already: the next pagination keeps this element
         host.replaceChildren(...saved)
+        // a change of the format alone changes no key of the gap, so what was put back is
+        // from before it: ask for the strips anew
+        if (committed) setGapHfDrawn((n) => n + 1)
         if (hfEditorRef.current === handle) hfEditorRef.current = null
         setHfEditing(null)
       },
