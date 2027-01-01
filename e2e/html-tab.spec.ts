@@ -529,13 +529,17 @@ test.describe('html editor', () => {
       await expect(frame.locator('p.note')).toHaveText('Beta')
       await expect(undoBtn).toBeDisabled()
 
-      // Delete inside the frame removes the element; the frame reloads without it
-      await frame.locator('p.note').click()
+      // Delete inside the frame removes the element; the frame reloads without it.
       // the frame's Delete is a command for the host's selection: a key that lands before the host
-      // took the click's selection (its toolbar shows) is dropped, so wait for the host to hold it
-      await expect(
-        editorPage.locator('.hx-float').getByRole('button', { name: /Delete element/ }),
-      ).toBeEnabled()
+      // took the click's selection (its toolbar shows) is dropped, so wait for the host to hold it.
+      // Right after the frame has loaded, a click on it can still go to the page around it, so
+      // click until the element is selected.
+      await expect(async () => {
+        await frame.locator('p.note').click()
+        await expect(
+          editorPage.locator('.hx-float').getByRole('button', { name: /Delete element/ }),
+        ).toBeEnabled({ timeout: 2_000 })
+      }).toPass({ timeout: 15_000 })
       await frame.locator('body').press('Delete')
       await expect(frame.locator('p.note')).toHaveCount(0)
       await expect(undoBtn).toBeEnabled()
