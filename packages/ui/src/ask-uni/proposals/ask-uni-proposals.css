@@ -95,6 +95,15 @@
   overflow-wrap: anywhere;
 }
 
+/* the kind before a target's name, sized to the words beside it */
+.askuni-p-chip > svg,
+.askuni-p-target > svg {
+  inline-size: 12px;
+  block-size: 12px;
+  margin-inline-end: 4px;
+  vertical-align: -2px;
+}
+
 .askuni-p-line {
   display: flex;
   align-self: stretch;

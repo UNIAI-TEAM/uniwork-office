@@ -5,7 +5,7 @@ export const id = {
   aiRunUndoDone: 'Proses diurungkan',
   aiRunUndoLater:
     'Ada perubahan setelah proses ini. Urungkan perubahan itu dulu, baru urungkan proses ini.',
-  aiRunUndoBusy: 'Tersedia setelah asisten selesai.',
+  aiRunUndoBusy: 'Tersedia setelah Mind selesai.',
   aiEditsPaused:
-    'Asisten sedang mengerjakan dokumen ini. Suntingan Anda dijeda; hentikan asisten untuk melanjutkan.',
+    'Mind sedang mengerjakan dokumen ini. Suntingan Anda dijeda; hentikan Mind untuk melanjutkan.',
 } satisfies Record<keyof typeof zh, string>

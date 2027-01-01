@@ -86,7 +86,7 @@ export const cs = {
   aiWorkedStepsOne: 'Hotovo · {n} krok',
   aiWorkedStepsFew: 'Hotovo · {n} kroky',
   aiEditsPaused:
-    'Asistent pracuje na tomto dokumentu. Vaše úpravy jsou pozastaveny; pro pokračování asistenta zastavte.',
+    'Mind pracuje na tomto dokumentu. Vaše úpravy jsou pozastaveny; pro pokračování Mind zastavte.',
   aiGroupWorking: 'Pracuje…',
   aiWorking: 'Pracuje',
   aiErrorPrefix: 'Chyba: {error}',

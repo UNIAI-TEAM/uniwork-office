@@ -85,8 +85,7 @@ export const en = {
   aiWorkedSteps: 'Worked · {n} steps',
   aiWorkedStepsOne: 'Worked · {n} step',
   aiWorkedStepsFew: 'Worked · {n} steps',
-  aiEditsPaused:
-    'The assistant is working on this document. Your edits are paused; stop the assistant to continue.',
+  aiEditsPaused: 'Mind is working on this document. Your edits are paused; stop Mind to continue.',
   aiGroupWorking: 'Working…',
   aiWorking: 'Working',
   aiErrorPrefix: 'Error: {error}',

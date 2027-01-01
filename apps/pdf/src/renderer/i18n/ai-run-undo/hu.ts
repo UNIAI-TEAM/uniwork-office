@@ -5,7 +5,7 @@ export const hu = {
   aiRunUndoDone: 'Műveletsor visszavonva',
   aiRunUndoLater:
     'Azóta újabb módosítások történtek. Először azokat vonja vissza, majd ezt a műveletsort.',
-  aiRunUndoBusy: 'Az asszisztens munkájának befejezése után érhető el.',
+  aiRunUndoBusy: 'A Mind munkájának befejezése után érhető el.',
   aiEditsPaused:
-    'Az asszisztens ezen a dokumentumon dolgozik, ezért a szerkesztés szünetel. A folytatáshoz állítsa le az asszisztenst.',
+    'A Mind ezen a dokumentumon dolgozik, ezért a szerkesztés szünetel. A folytatáshoz állítsa le a Mindot.',
 } satisfies Record<keyof typeof zh, string>

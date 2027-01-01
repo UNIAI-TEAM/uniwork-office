@@ -86,7 +86,7 @@ export const ja = {
   aiWorkedStepsOne: '完了 · {n} ステップ',
   aiWorkedStepsFew: '完了 · {n} ステップ',
   aiEditsPaused:
-    'アシスタントがこのドキュメントを処理中です。あなたの編集は一時停止されています。続けるにはアシスタントを停止してください。',
+    'Mind がこのドキュメントを処理中です。あなたの編集は一時停止されています。続けるには Mind を停止してください。',
   aiGroupWorking: '処理中…',
   aiWorking: '処理中',
   aiErrorPrefix: 'エラー: {error}',
