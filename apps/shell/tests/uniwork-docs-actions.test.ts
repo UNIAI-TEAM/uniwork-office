@@ -25,7 +25,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createModuleSaveRequester } from '../src/main/uniwork-docs/module-save'
 import type { UniworkDocSummary, UniworkDocStatus } from '../src/shared/home-api'
 import type { DeploymentProfile } from '../src/main/uniwork-auth/deployment'
-import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
+import {
+  refuseLockedOrNoteOpening,
+  UniworkDocsService,
+  type ConflictUi,
+} from '../src/main/uniwork-docs/service'
 import { blankDocuments } from '../src/main/uniwork-docs/blank-documents'
 import { BINDING_FILE, BindingStore, LAST_OWNER_FILE } from '../src/main/uniwork-docs/binding-store'
 import type { FetchLike } from '../src/main/uniwork-docs/client'
@@ -1444,6 +1448,7 @@ describe('a blank document left as it is (UNI-3062)', () => {
   it.each([
     'an opening by its id',
     'an opening by the path of its copy',
+    'an editor asking to open its copy',
     'another account',
     'another organization',
   ])('is not sent when %s comes while the sign-in is renewed', async (what) => {
@@ -1454,12 +1459,40 @@ describe('a blank document left as it is (UNI-3062)', () => {
     await renewal.asked
     if (what === 'an opening by its id') expect((await ctx.service.openDocument(id)).ok).toBe(true)
     else if (what === 'an opening by the path of its copy') ctx.service.openingPath(path)
+    // File > Open inside an editor: the seam is all the shell hears before the file is read
+    else if (what === 'an editor asking to open its copy')
+      expect(refuseLockedOrNoteOpening(ctx.service, path)).toBe(false)
     else if (what === 'another organization') ctx.service.noteSelectedOrg('org_b')
     else ctx.setIdentity({ accountId: 'acc_2', deviceSessionId: 'dev_2', deploymentId: 'default' })
     renewal.answer()
     await leaving
     expect(discards(server)).toEqual([])
     expect(ctx.forgotten).toEqual([])
+  })
+
+  it('is still sent when what an editor asks to open is refused', async () => {
+    const { options, arm } = renewing()
+    const { ctx, server, path } = await blankOpened(fakeServer(), options)
+    const renewal = arm()
+    const leaving = ctx.service.leftBlank({ path })
+    await renewal.asked
+    vi.spyOn(ctx.service, 'refuseLockedPath').mockReturnValue(true)
+    expect(refuseLockedOrNoteOpening(ctx.service, path)).toBe(true)
+    renewal.answer()
+    await leaving
+    expect(discards(server)).toHaveLength(1)
+  })
+
+  it('keeps bytes written to the copy while the command is out', async () => {
+    const answer = held(undefined)
+    const { ctx, server, path } = await blankOpened(fakeServer({ discardGate: answer.wait }))
+    const leaving = ctx.service.leftBlank({ path })
+    await answer.asked
+    writeFileSync(path, 'words that arrived late')
+    answer.answer()
+    await leaving
+    expect(discards(server)).toHaveLength(1)
+    expect(readFileSync(path, 'utf8')).toBe('words that arrived late')
   })
 
   it.each(['organization', 'account'])(

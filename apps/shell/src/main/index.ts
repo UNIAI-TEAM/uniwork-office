@@ -174,7 +174,7 @@ import type { OfflineLibraryApi } from './uniwork-sync/offline-library/api'
 import { registerUniworkWork } from './uniwork-work/wiring'
 import { registerUniworkDrive } from './uniwork-drive/wiring'
 import { NEVER_READ_CAPABILITIES } from './uniwork-sync/capability/cache'
-import { refuseLockedOpenPath } from './uniwork-docs/service'
+import { refuseLockedOpenPath, refuseLockedOrNoteOpening } from './uniwork-docs/service'
 import {
   COMMENT_AUTHOR_CHANGED_CHANNEL,
   UNIWORK_DOC_STATE_CHANGED_CHANNEL,
@@ -5019,7 +5019,7 @@ function uniworkDocsWiring() {
     },
     openPath: (path: string) => openDocumentPath(path),
     // G5-04g: a newer-store working copy is locked, never routed to a module
-    refuseLockedPath: (path: string) => refuseLockedOpenPath(uniworkDocs?.service, path),
+    refuseLockedPath: (path: string) => refuseLockedOrNoteOpening(uniworkDocs?.service, path),
     isPathOpen: (path: string) => webContentsForPath(path) !== undefined,
     convertLegacy: (input: CloudLegacyConvertInput) => cloudLegacyConverter.convert(input),
     // the module's own Save (same path as the menu), which ends in the user-save hook
