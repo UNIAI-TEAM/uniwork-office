@@ -367,6 +367,8 @@ export function AiPanel({
   // through the function, which announces and focuses the disclosure as Send does
   const uniworkSendBlockedRef = useRef(false)
   const refuseUniworkSendRef = useRef<() => boolean>(() => false)
+  /** only its permit: what Send was pressed for, asked again as a run starts */
+  const permitGate = useUniworkSendGate()
   const skillAttachments = useSkillAttachments({
     api: () => window.slidesApi,
     enabled: platform() !== 'web',
@@ -388,6 +390,7 @@ export function AiPanel({
     scope: AiScopeQuoteData | undefined
   }>({
     busy,
+    gate: permitGate,
     submit: (text, meta) => {
       // the QC pass edits the deck with busy=false: refuse and let the pump retry
       if (needModelHint !== null || qcRunningRef.current || runStartingRef.current) return false
@@ -1526,7 +1529,7 @@ export function AiPanel({
     store: handed,
     notice,
     ready: presetReady,
-    delayMs: preset?.delayMs,
+    delayMs: (first) => first.delayMs,
     take: (preset, { held, mayRun }) => {
       // Files from the start screen leave with the preset; the box keeps its own.
       const files = preset.attachments?.length ? preset.attachments : undefined
@@ -2173,8 +2176,6 @@ export function AiPanel({
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
   const [refusalAnnouncement, setRefusalAnnouncement] = useState('')
   const pendingRefusalRef = useRef(false)
-  /** only its permit: what Send was pressed for, asked again as a run starts */
-  const permitGate = useUniworkSendGate()
   const disclosureRegionRef = useRef<HTMLElement | null>(null)
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,

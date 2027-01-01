@@ -3,9 +3,11 @@ import type { UniworkSubject } from './notice'
 
 /**
  * What became of what a permission was given for: `changed` (organization, file, signed out) gives
- * the text back to the box, `stranger` (another account) gives nothing back to anybody
+ * the text back to the box, `stranger` (another account) gives nothing back to anybody.
+ * `unsettled`: the account's organization is being read or chosen again; nothing starts, and what
+ * can wait waits
  */
-export type UniworkPermit = 'same' | 'changed' | 'stranger'
+export type UniworkPermit = 'same' | 'changed' | 'stranger' | 'unsettled'
 
 /**
  * The UniWork disclosure gate of one AI panel, shared by every way a message can leave for UniWork
@@ -38,6 +40,11 @@ export interface UniworkSendGate {
    */
   readonly permit: () => () => UniworkPermit
   /**
+   * Runs `act` under a permit given earlier (Enter into the queue): the `permit` taken in it is
+   * that one.
+   */
+  readonly under: <T>(given: () => UniworkPermit, act: () => T) => T
+  /**
    * The panel's visibility and how to expand it (a no-op for an open panel). Call it during render,
    * as `setPanelBlocked`.
    */
@@ -61,6 +68,7 @@ export function createUniworkSendGate(): UniworkSendGate {
   let composerBlocked = false
   let panelBlocked = false
   let shown: UniworkSubject | undefined
+  let carried: (() => UniworkPermit) | undefined
   let handler: (() => void) | null = null
   let panelOpen = true
   let expand: (() => void) | undefined
@@ -71,14 +79,25 @@ export function createUniworkSendGate(): UniworkSendGate {
     },
     setPanelBlocked: (next, subject) => {
       panelBlocked = next
-      shown = subject
+      // unsettled: a permit taken meanwhile is for whom and what was shown before
+      shown = subject?.unsettled && shown ? { ...shown, unsettled: true } : subject
       // acknowledged before the panel opened: nothing left to announce
       if (!next && !composerBlocked) pendingRefusal = false
     },
+    under: (given, act) => {
+      carried = given
+      try {
+        return act()
+      } finally {
+        carried = undefined
+      }
+    },
     permit: () => {
+      if (carried) return carried
       const given = shown
       return () => {
         if (!given || !shown) return 'same'
+        if (shown.unsettled) return 'unsettled'
         const { account, org, path } = shown
         if (given.account && account !== given.account) return account ? 'stranger' : 'changed'
         // an organization is empty while it is asked again, which is not another one

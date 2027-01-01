@@ -34,6 +34,29 @@ describe('a permission to send', () => {
     expect(permitThen({ org: '' })).toBe('same')
   })
 
+  it('waits while it is unsettled, and is then for what was known before', () => {
+    const gate = createUniworkSendGate()
+    const unsettled = { account: '', org: '', path: given.path, unsettled: true }
+    gate.setPanelBlocked(false, given)
+    const before = gate.permit()
+    gate.setPanelBlocked(true, unsettled)
+    const meanwhile = gate.permit()
+    expect([before(), meanwhile()]).toEqual(['unsettled', 'unsettled'])
+    gate.setPanelBlocked(false, given)
+    expect([before(), meanwhile()]).toEqual(['same', 'same'])
+    gate.setPanelBlocked(false, { ...given, org: 'org-2' })
+    expect([before(), meanwhile()]).toEqual(['changed', 'changed'])
+  })
+
+  it('goes along with what a queued message starts', () => {
+    const gate = createUniworkSendGate()
+    gate.setPanelBlocked(false, given)
+    const entered = gate.permit()
+    gate.setPanelBlocked(false, { ...given, org: 'org-2' })
+    expect(gate.under(entered, () => gate.permit()())).toBe('changed')
+    expect(gate.permit()()).toBe('same')
+  })
+
   it('has nothing to compare in a panel that never said what it shows', () => {
     const gate = createUniworkSendGate()
     gate.setPanelBlocked(false)

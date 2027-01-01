@@ -451,6 +451,7 @@ export function AiPanel({
     scope: AiScopeQuoteData | null
   }>({
     busy,
+    gate: uniworkGate,
     submit: (text, meta) => {
       const loop = loopRef.current
       if (needModelHint !== null || !loop || loop.busy || pendingSendRef.current) return false
@@ -1130,7 +1131,7 @@ export function AiPanel({
     store: handed,
     notice,
     ready: presetReady,
-    delayMs: preset?.delayMs,
+    delayMs: (first) => first.delayMs,
     take: (preset, { held, mayRun }) => {
       // a preset that does not run waits in the composer, word for word (below a draft if it was
       // held); the composer takes focus once the chat pane shows, unless a refusal moved it to the

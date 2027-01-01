@@ -44,6 +44,21 @@ function put<Q extends object>(line: HandedQuestions<Q>, question: Q): void {
   line.queue.push({ question, held: line.queue.length > 0, for: line.now })
 }
 
+/** it has not been taken, nor discarded */
+export const stillHanded = <Q>(line: HandedQuestions<Q>, question: Q): boolean =>
+  line.queue.some((entry) => entry.question === question)
+
+/** discards this one; what came before and behind it stays */
+export function discardHanded<Q>(line: HandedQuestions<Q>, question: Q): void {
+  line.queue = line.queue.filter((entry) => entry.question !== question)
+}
+
+/** this one is for the file at `path`, which the window does not show yet (a password is asked) */
+export function handedForPath<Q>(line: HandedQuestions<Q>, question: Q, path: string): void {
+  for (const entry of line.queue)
+    if (entry.question === question) entry.for = { ...entry.for, path }
+}
+
 /** a held question that ends in the box goes below what was written there meanwhile */
 export const belowDraft = (draft: string, text: string): string =>
   draft.trim() ? `${draft}\n\n${text}` : text
@@ -51,13 +66,16 @@ export const belowDraft = (draft: string, text: string): string =>
 const FIELDS = ['path', 'instance', 'signedIn', 'account', 'org'] as const
 
 /** something the question was handed over for is now something else */
-const moved = (was: HandedFor, now: HandedFor): boolean =>
-  FIELDS.some((field) => {
+const moved = (was: HandedFor, now: HandedFor): boolean => {
+  const shows = now.path !== undefined || now.instance !== undefined
+  return FIELDS.some((field) => {
     if (was[field] === undefined) return false
-    // the document the window shows is always its own; who is signed in may be unread for a while
+    // the document the window shows, once it shows one, is always its own; who is signed in may be
+    // unread for a while
     const isDocument = field === 'path' || field === 'instance'
-    return (isDocument || now[field] !== undefined) && now[field] !== was[field]
+    return (isDocument ? shows : now[field] !== undefined) && now[field] !== was[field]
   })
+}
 
 const learnt = (was: HandedFor, now: HandedFor): HandedFor => ({
   path: was.path ?? now.path,
@@ -96,10 +114,12 @@ export function useHandedFor<Q>(
 ): void {
   const status = useUniworkCloudStatus<UniworkNoticeStatus>()
   const named = status?.identityUnavailable !== true
+  // which organization is being read or chosen again: nobody signed out
+  const settled = status?.unsettled !== true
   const now: HandedFor = {
     path: document.path || undefined,
     instance: document.instance ?? undefined,
-    signedIn: status?.signedIn,
+    signedIn: settled ? status?.signedIn : undefined,
     account: (named && status?.accountId) || undefined,
     org: (named && status?.orgId) || undefined,
   }
@@ -121,18 +141,18 @@ export function useHandedQuestion<Q extends object>({
   store,
   notice,
   ready = true,
-  delayMs = 0,
+  delayMs,
   arrived,
   take,
 }: {
   readonly question: Q | null | undefined
   /** the window's line; without one the questions live as long as this component */
   readonly store?: MutableRefObject<HandedQuestions<Q>> | undefined
-  readonly notice: Pick<UniworkNotice, 'disclosure' | 'known'>
-  /** false while the editor cannot take a question (a file is opening) */
-  readonly ready?: boolean
-  /** let the panel open first */
-  readonly delayMs?: number
+  readonly notice: Pick<UniworkNotice, 'disclosure' | 'known' | 'subject'>
+  /** false while the editor cannot take the first in line (a file is opening) */
+  readonly ready?: boolean | ((first: Q) => boolean)
+  /** how long the first in line lets the panel open; what comes behind it does not change it */
+  readonly delayMs?: (first: Q) => number | undefined
   /** a preset was just seen here, run or not */
   readonly arrived?: () => void
   /** run it, or put it into the box */
@@ -145,8 +165,19 @@ export function useHandedQuestion<Q extends object>({
   const [turn, setTurn] = useState(0)
   const takeRef = useRef(take)
   takeRef.current = take
-  const waiting = !ready || notice.disclosure.waiting
-  const { known } = notice
+  const first = (store ?? own).current.queue[0]?.question ?? question
+  const waiting =
+    !(typeof ready === 'function' ? !first || ready(first) : ready) ||
+    notice.disclosure.waiting ||
+    notice.subject.unsettled === true
+  const known = useRef(notice.known)
+  known.current = notice.known
+  /** the first in line, and its time */
+  const due = useRef<{ entry: object; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const stopTime = (): void => {
+    if (due.current) clearTimeout(due.current.timer)
+    due.current = null
+  }
   useEffect(() => {
     const line = (store ?? own).current
     if (question && question !== seen.current) {
@@ -155,22 +186,26 @@ export function useHandedQuestion<Q extends object>({
       arrived?.()
     }
     if (waiting) for (const entry of line.queue) entry.held = true
+    const next = line.queue[0]
+    if (due.current && due.current.entry === next && !waiting) return
+    stopTime()
     // a panel that was handed nothing takes nothing (the editor is not ready for it)
-    if (waiting || !question || line.queue.length === 0) return undefined
+    if (waiting || !question || !next) return
     const run = (): void => {
-      const next = line.queue.shift()
-      if (!next) return
-      takeRef.current(next.question, { held: next.held, mayRun: !next.held || known })
+      due.current = null
+      // discarded meanwhile: the next one has its own time
+      if (line.queue[0] === next) {
+        line.queue.shift()
+        takeRef.current(next.question, { held: next.held, mayRun: !next.held || known.current })
+      }
       if (line.queue.length > 0) setTurn((n) => n + 1)
     }
-    if (!delayMs) {
-      run()
-      return undefined
-    }
-    const timer = setTimeout(run, delayMs)
-    return () => clearTimeout(timer)
+    const wait = delayMs?.(next.question)
+    if (wait) due.current = { entry: next, timer: setTimeout(run, wait) }
+    else run()
     // once per preset, then per change: the line and `take` are read as they are then
-  }, [question, waiting, known, turn])
+  }, [question, waiting, turn])
+  useEffect(() => stopTime, [])
   return useCallback(() => {
     ;(store ?? own).current.queue = []
   }, [store])

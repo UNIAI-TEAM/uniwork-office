@@ -5,13 +5,15 @@ import { act } from 'react'
 import { expect, it, vi } from 'vitest'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
 import { ack, clearUniworkAcks } from '@genoffice/ui'
+import { finishAgentRun } from './fake-agent-loop'
 
 interface Status {
-  state: 'ready'
+  state: 'ready' | 'signed-out'
   signedIn: boolean
   accountId: string | null
   orgId: string | null
   orgName: string
+  unsettled?: boolean
 }
 
 /** the shell, whose answer about the open file comes when the test says so */
@@ -74,17 +76,28 @@ export function heldWorld() {
     /** the shell cannot name the signed-in person for a moment, then can again */
     identityUnread: () => push({ accountId: null, orgId: null }),
     identityRead: () => push({ accountId: 'acct-1', orgId: 'org-1' }),
+    /** signed in, but the organizations cannot be read or one is still to be chosen */
+    unsettled: () =>
+      push({
+        state: 'signed-out',
+        signedIn: false,
+        accountId: null,
+        orgId: null,
+        unsettled: true,
+      }),
+    settled: (accountId = 'acct-1', orgId = 'org-1') =>
+      push({ state: 'ready', signedIn: true, accountId, orgId, unsettled: false }),
     /** another account signs in, with no time passing */
     switchAccount() {
       status = { ...status, accountId: 'acct-2' }
       act(() => statusListeners.forEach((handler) => handler(status)))
     },
-    signOut: () => push({ signedIn: false, accountId: null, orgId: null }),
-    /** the person has confirmed in both organizations */
-    confirm() {
+    signOut: () => push({ signedIn: false, accountId: null, orgId: null, unsettled: false }),
+    /** the person has confirmed in these organizations */
+    confirm(...orgs: string[]) {
       act(() => {
-        ack({ account: 'acct-1', org: 'org-1' })
-        ack({ account: 'acct-1', org: 'org-2' })
+        for (const org of orgs.length > 0 ? orgs : ['org-1', 'org-2'])
+          ack({ account: 'acct-1', org })
       })
     },
     dispose() {
@@ -173,6 +186,42 @@ export function heldQuestionScenarios(
       nothingHappens(editor)
     }))
 
+  it('waits while the organization is unsettled, and goes on with the same one', () =>
+    on(async (editor, world) => {
+      await editor.fire('question one')
+      await world.unsettled()
+      await world.answer()
+      nothingHappens(editor)
+      await world.settled()
+      expect(editor.runs()).toEqual(['question one'])
+      expect(editor.box()).toBe('')
+    }))
+
+  it.each([
+    ['another organization', 'acct-1', 'org-2'],
+    ['another account', 'acct-2', 'org-1'],
+  ])('goes for good when an unsettled organization becomes %s', (_case, account, org) =>
+    on(async (editor, world) => {
+      await editor.fire('question one')
+      await world.unsettled()
+      await world.answer()
+      await world.settled(account, org)
+      nothingHappens(editor)
+    }),
+  )
+
+  it('goes for good when an unsettled account signs out', () =>
+    on(async (editor, world) => {
+      await editor.fire('question one')
+      await world.unsettled()
+      await world.answer()
+      await world.signOut()
+      await world.settled()
+      nothingHappens(editor)
+    }))
+
+  if (startsRuns) queuedMessageScenarios(mount)
+
   it.runIf(startsRuns)(
     'does not start when the organization changes between Send and the run',
     () =>
@@ -239,6 +288,81 @@ export function heldQuestionScenarios(
     }, false))
 }
 
+/** a message queued with Enter while an answer runs belongs to the organization of that Enter */
+export function queuedMessageScenarios(
+  mount: (
+    world: ReturnType<typeof heldWorld>,
+  ) => Promise<Pick<HeldEditor, 'fire' | 'runs' | 'box' | 'unmount'>>,
+): void {
+  const strip = () => document.querySelector('.ai-queue-strip')
+  const held = () => strip()?.getAttribute('data-paused') === 'true'
+  const press = async (selector: string) => {
+    const button = document.querySelector<HTMLButtonElement>(selector)
+    expect(button, selector).not.toBeNull()
+    await act(async () => button!.click())
+    await heldSettle(120)
+  }
+  const on = async (
+    confirmed: string[],
+    scenario: (runs: () => string[], world: ReturnType<typeof heldWorld>) => Promise<void>,
+  ) => {
+    const world = heldWorld()
+    world.confirm(...confirmed)
+    await world.answer()
+    const editor = await mount(world)
+    try {
+      await editor.fire('question one')
+      expect(editor.runs()).toEqual(['question one'])
+      const box = document.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
+      await typeInto(box, 'follow-up')
+      await act(async () => {
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+      expect(strip()?.textContent).toContain('follow-up')
+      await scenario(editor.runs, world)
+    } finally {
+      editor.unmount()
+      world.dispose()
+    }
+  }
+  const answered = async () => {
+    await act(async () => finishAgentRun())
+    await heldSettle(120)
+  }
+
+  it('a message queued for one organization stays in the strip in another, until the person resumes it', () =>
+    on(['org-1', 'org-2'], async (runs, world) => {
+      await world.organization('org-2')
+      await answered()
+      expect(runs()).toEqual(['question one'])
+      expect(strip()?.textContent).toContain('follow-up')
+      expect(held()).toBe(true)
+      await press('.ai-queue-pause')
+      expect(runs()).toEqual(['question one', 'follow-up'])
+      expect(strip()).toBeNull()
+    }))
+
+  it('confirming in the other organization releases no message queued before', () =>
+    on(['org-1'], async (runs, world) => {
+      await world.organization('org-2')
+      await answered()
+      world.confirm('org-2')
+      await heldSettle(120)
+      expect(runs()).toEqual(['question one'])
+      expect(strip()?.textContent).toContain('follow-up')
+    }))
+
+  it('a queued message goes out by itself where it was written, also after an unsettled moment', () =>
+    on(['org-1'], async (runs, world) => {
+      await world.unsettled()
+      await answered()
+      expect(runs()).toEqual(['question one'])
+      await world.settled()
+      await heldSettle(120)
+      expect(runs()).toEqual(['question one', 'follow-up'])
+    }))
+}
+
 async function pressNewChat(): Promise<void> {
   const button = [...document.querySelectorAll<HTMLButtonElement>('button[aria-label]')].find(
     (found) =>
@@ -287,6 +411,8 @@ export interface StartingEditor {
   load(): Promise<void>
   /** the window shows another document, B */
   openOther(): Promise<void>
+  /** another question is handed over meanwhile, as the ribbon does */
+  push?(text: string): Promise<void>
   runs(): string[]
   box(): string
   unmount(): void
@@ -345,6 +471,31 @@ export function startQuestionScenarios(
       await editor.load()
       await clockStep(20)
       world.switchAccount()
+      await dropped(editor)
+    }),
+  )
+
+  it.runIf(waitsBeforeTaking)('keeps its own time when another question is handed over', () =>
+    on(async (editor) => {
+      await editor.answerStart('start job')
+      await editor.load()
+      await clockStep(20)
+      await editor.push!('ribbon job')
+      await clockStep(60)
+      expect(editor.runs()).toEqual([])
+      await clockStep(1000)
+      expect(editor.runs()).toEqual(['start job'])
+      expect(editor.box()).toBe('ribbon job')
+    }),
+  )
+
+  it.runIf(waitsBeforeTaking)('is dropped in the rest of its time, whatever came behind it', () =>
+    on(async (editor) => {
+      await editor.answerStart('start job')
+      await editor.load()
+      await clockStep(20)
+      await editor.push!('ribbon job')
+      await editor.openOther()
       await dropped(editor)
     }),
   )

@@ -9,6 +9,7 @@ import {
   held,
   heldSettle,
   heldWorld,
+  queuedMessageScenarios,
 } from '../../../packages/ui/tests/helpers/held-question-journey'
 
 /** the selection scope App froze for a run, as it last rendered: undefined = no run owns one */
@@ -139,6 +140,38 @@ describe('a question of Sheets while the AI settings are read', () => {
     on(async (world) => {
       const app = await sheets(world, { getAiSettings: () => new Promise(() => {}) })
       await app.hand('fill the box', false)
+      expect(app.box()).toBe('fill the box')
+      expect(agentRuns).toEqual([])
+    }))
+})
+
+describe('a message queued in Sheets', () => {
+  queuedMessageScenarios(async (world) => {
+    const app = await sheets(world)
+    return { fire: app.hand, runs: () => agentRuns, box: app.box, unmount: () => {} }
+  })
+})
+
+describe('two questions of Sheets while the AI settings are read', () => {
+  it('a question for the box behind one that runs does not release it', () =>
+    on(async (world) => {
+      const settings = held<typeof SETTINGS>()
+      const app = await sheets(world, { getAiSettings: () => settings.promise })
+      await app.hand('run me')
+      await app.hand('fill the box', false)
+      expect(agentRuns).toEqual([])
+      expect(app.box()).toBe('')
+      await act(async () => settings.give(SETTINGS))
+      await heldSettle()
+      expect(agentRuns).toEqual(['run me'])
+      expect(app.box()).toBe('fill the box')
+    }))
+
+  it('one that runs does not hold a question for the box before it', () =>
+    on(async (world) => {
+      const app = await sheets(world, { getAiSettings: () => new Promise(() => {}) })
+      await app.hand('fill the box', false)
+      await app.hand('run me')
       expect(app.box()).toBe('fill the box')
       expect(agentRuns).toEqual([])
     }))

@@ -414,6 +414,7 @@ export const AiPanel = memo(function AiPanel({
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
   const msgQueue = useChatRunQueue<AttachmentMeta[]>({
     busy,
+    gate: uniworkGate,
     submit: (text, atts) => {
       const loop = loopRef.current
       if (needModelHint !== null || !loop || loop.busy) return false

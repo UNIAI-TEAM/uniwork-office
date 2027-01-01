@@ -298,6 +298,7 @@ export function AiChatPanel({
   /** messages queued while a reply runs; the pump re-sends them through onSend on settle */
   const msgQueue = useChatRunQueue<readonly AttachmentMeta[]>({
     busy: composerBusy,
+    gate: uniworkGate,
     submit: (text, atts) => {
       // held until the user acknowledges the UniWork disclosure, as Send is
       if (uniworkGate.isBlocked()) return false

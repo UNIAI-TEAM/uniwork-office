@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { UniworkPermit, UniworkSendGate } from './ai-uniwork-composer/send-gate'
 
 /**
  * The chat message queue behind "Enter queues while a reply is running"
@@ -28,6 +29,9 @@ import { useEffect, useRef, useState } from 'react'
  *   chats keep a queue each, shown one at a time, the latest first;
  * - `ending` lets a panel hold the queue by how the run ended (a question or a
  *   card waiting, an error), and take back a message the run was refused for;
+ * - Enter is a press: a message keeps the permit of that moment (`gate`), compared before it is
+ *   taken out. For another organization or file it stays, and the queue holds; their resume or
+ *   "send now" is a new press;
  * - the queue lives in memory only, same footing as the composer draft.
  */
 export interface QueuedChatMessage<M> {
@@ -35,6 +39,8 @@ export interface QueuedChatMessage<M> {
   readonly text: string
   /** panel-defined snapshot taken when the message was queued (attachments, scope, …) */
   readonly meta: M
+  /** what the last press for it (Enter, resume, send now) was allowed for */
+  readonly permit?: (() => UniworkPermit) | undefined
 }
 
 export interface ChatRunQueue<M> {
@@ -112,9 +118,11 @@ export function useChatRunQueue<M>(args: {
   accepted?: boolean
   /** read as a run settles; left out, the next message goes */
   ending?: () => ChatRunEnding
+  /** the panel's send gate: what it allowed at Enter is what the run is started under */
+  gate?: Pick<UniworkSendGate, 'permit' | 'under'>
 }): ChatRunQueue<M> {
   const { busy, submit, resetKey, scope = '', unnamedScope, ending } = args
-  const { bound, draft, accepted } = args
+  const { bound, draft, accepted, gate } = args
   const [queued, setQueued] = useState<QueuedChatMessage<M>[]>([])
   const [held, setHeld] = useState<ChatQueueHold | null>(null)
   const paused = held !== null
@@ -153,6 +161,16 @@ export function useChatRunQueue<M>(args: {
     setHeld(why)
   }
 
+  /** the person's press for these waiting messages (all of them: a resume) */
+  const pressed = (id?: string) => {
+    if (gate)
+      setAll(
+        queuedRef.current.map((m) =>
+          id === undefined || m.id === id ? { ...m, permit: gate.permit() } : m,
+        ),
+      )
+  }
+
   const keep = (key: string, kept: Kept<M>) => {
     if (kept.queued.length === 0) return
     keptRef.current.set(key, [...(keptRef.current.get(key) ?? []), kept])
@@ -170,7 +188,16 @@ export function useChatRunQueue<M>(args: {
         ? undefined
         : queuedRef.current[0]
     if (!next || next.id === editingRef.current) return
-    if (!submitRef.current(next.text, next.meta)) return
+    const allowed = next.permit?.() ?? 'same'
+    // asked again in a moment
+    if (allowed === 'unsettled') return
+    if (allowed !== 'same') {
+      nowRef.current = null
+      setGate('stopped')
+      return
+    }
+    const start = () => submitRef.current(next.text, next.meta)
+    if (!(gate && next.permit ? gate.under(next.permit, start) : start())) return
     nowRef.current = null
     sentRef.current = next
     detachedRef.current = false
@@ -211,7 +238,9 @@ export function useChatRunQueue<M>(args: {
   const setPaused = (next: boolean, why: ChatQueueHold = 'paused') => {
     if (next) nowRef.current = null
     setGate(next ? why : null)
-    if (!next) tryPump()
+    if (next) return
+    pressed()
+    tryPump()
   }
 
   useEffect(() => {
@@ -313,12 +342,14 @@ export function useChatRunQueue<M>(args: {
     sendNow: (id) => {
       if (!queuedRef.current.some((m) => m.id === id)) return
       nowRef.current = id
+      pressed(id)
       tryPump()
     },
     retry: (text) => {
       const back = queuedRef.current.find((m) => m.id === backRef.current?.id)
       if (!back || back.text !== text) return false
       nowRef.current = back.id
+      pressed(back.id)
       tryPump()
       return true
     },
@@ -344,7 +375,7 @@ export function useChatRunQueue<M>(args: {
       const trimmed = text.trim()
       if (!trimmed) return
       const id = `q${++nextIdRef.current}`
-      setAll([...queuedRef.current, { id, text: trimmed, meta }])
+      setAll([...queuedRef.current, { id, text: trimmed, meta, permit: gate?.permit() }])
       // a race can leave the panel idle at enqueue time (busy flipped between
       // render and keypress): pump straight away instead of stranding the message
       tryPump()
@@ -352,7 +383,7 @@ export function useChatRunQueue<M>(args: {
     holdFirst: (text, meta) => {
       const id = `q${++nextIdRef.current}`
       nowRef.current = null
-      setAll([{ id, text: text.trim(), meta }, ...queuedRef.current])
+      setAll([{ id, text: text.trim(), meta, permit: gate?.permit() }, ...queuedRef.current])
       setGate('failed')
     },
     update: (id, text) => {

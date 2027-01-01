@@ -3,7 +3,15 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { useHandedLine, useHandedQuestion, type HandedQuestions } from '../src/use-handed-question'
+import {
+  discardHanded,
+  handedForPath,
+  useHandedFor,
+  useHandedLine,
+  useHandedQuestion,
+  type HandedDocument,
+  type HandedQuestions,
+} from '../src/use-handed-question'
 
 beforeAll(() => vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true))
 afterAll(() => vi.unstubAllGlobals())
@@ -15,6 +23,7 @@ interface Preset {
 
 const notice = {
   known: true,
+  subject: { account: '', org: '', path: '' },
   disclosure: {
     ackKey: { account: '', org: '' },
     variant: 'local' as const,
@@ -26,6 +35,7 @@ const notice = {
 function mountWindow() {
   const taken: string[] = []
   let hand: (preset: Preset | null) => void
+  let kept: { current: HandedQuestions<Preset> }
   function Panel(props: { preset: Preset | null; line: { current: HandedQuestions<Preset> } }) {
     useHandedQuestion({
       question: props.preset,
@@ -35,17 +45,21 @@ function mountWindow() {
     })
     return null
   }
-  function Window({ panel }: { panel: boolean }) {
+  function Window({ panel, shown }: { panel: boolean; shown: HandedDocument }) {
     const [preset, setPreset, line] = useHandedLine<Preset>()
+    useHandedFor(line, shown)
     hand = setPreset
+    kept = line
     return panel ? createElement(Panel, { preset, line }) : null
   }
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
-  const show = (panel: boolean) => act(async () => root.render(createElement(Window, { panel })))
+  const show = (panel: boolean, shown: HandedDocument = {}) =>
+    act(async () => root.render(createElement(Window, { panel, shown })))
   return {
     taken,
     show,
+    line: () => kept.current,
     hand: (preset: Preset | null) => act(async () => hand(preset)),
     unmount: () => {
       act(() => root.unmount())
@@ -82,6 +96,33 @@ describe('the line of handed-over questions', () => {
     await shown.show(false)
     await shown.show(true)
     expect(shown.taken).toEqual(['one'])
+    shown.unmount()
+  })
+
+  it('discards one and keeps the others', async () => {
+    const shown = mountWindow()
+    await shown.show(false)
+    const one = { text: 'one', nonce: 1 }
+    await shown.hand(one)
+    await shown.hand({ text: 'two', nonce: 2 })
+    discardHanded(shown.line(), one)
+    await shown.show(true)
+    expect(shown.taken).toEqual(['two'])
+    shown.unmount()
+  })
+
+  it.each([
+    ['/a', ['one']],
+    ['/b', []],
+  ])('one for /a that is not shown yet, when %s is: %j', async (path, taken) => {
+    const shown = mountWindow()
+    await shown.show(false)
+    const one = { text: 'one', nonce: 1 }
+    await shown.hand(one)
+    handedForPath(shown.line(), one, '/a')
+    await shown.show(false)
+    await shown.show(true, { path, instance: 1 })
+    expect(shown.taken).toEqual(taken)
     shown.unmount()
   })
 

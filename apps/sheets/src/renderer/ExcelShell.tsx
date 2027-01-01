@@ -784,9 +784,9 @@ export function ExcelShell({
     question: aiPreset?.text ? aiPreset : null,
     store: line,
     notice,
-    ready: !openingWorkbook && !(aiSettingsReading && aiPreset?.autoRun !== false),
+    ready: (first) => !openingWorkbook && !(aiSettingsReading && first.autoRun !== false),
     // the panel opens first and tells the gate where it stands
-    delayMs: aiPreset?.autoRun === false ? 0 : 120,
+    delayMs: (first) => (first.autoRun === false ? 0 : 120),
     arrived: () => setIsCopilotOpen(true),
     take: (preset, { held, mayRun }) => {
       const toComposer = () =>

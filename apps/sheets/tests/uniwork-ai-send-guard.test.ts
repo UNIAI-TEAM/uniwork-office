@@ -143,7 +143,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(textarea.value).toBe('still typing')
   })
 
-  it('a queued item stays queued while the disclosure is unacknowledged, and sends after the ack (RF4-1)', async () => {
+  it('a queued item stays queued while the disclosure is unacknowledged, and the ack alone does not send it to another organization (RF4-1)', async () => {
     const runs: string[] = []
     setUniworkAiAvailable(true)
     const snapshot = (orgId: string) => ({
@@ -265,6 +265,10 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 900))
     })
+    // written for the first organisation: it goes to the second one only when the person resumes it
+    expect(runs).toEqual([])
+    act(() => container!.querySelector<HTMLButtonElement>('.ai-queue-pause')!.click())
+    await flush()
     expect(runs).toEqual(['queued follow-up'])
   })
 
