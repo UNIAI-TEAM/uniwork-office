@@ -329,28 +329,34 @@ export function createAskUniFlags(deps: {
   let cached: { scope: string | null; at: number; flags: AskUniFlags } | null = null
   /** scopes the server said off for, until it says otherwise: a failed read keeps them off */
   const off = new Set<string | null>()
+  /** the latest read sent for each scope since sign-in: only its answer changes `off` */
+  const sent = new Map<string | null, symbol>()
   return {
     async flags() {
       if (!deps.isSignedIn()) {
         cached = null
         off.clear()
+        sent.clear()
         return { streamEnabled: false }
       }
       const scope = deps.scopeKey()
       if (cached && cached.scope === scope && now() - cached.at < FLAGS_TTL_MS) {
         return cached.flags
       }
+      const mine = Symbol()
+      sent.set(scope, mine)
       try {
         const read = await deps.read()
         const flags: AskUniFlags =
           read === 'off'
             ? { streamEnabled: false, mindOff: true }
             : { streamEnabled: read === true }
-        if (deps.scopeKey() === scope) {
-          cached = { scope, at: now(), flags }
+        // the answer is about the scope it was asked for, wherever the person is by now
+        if (sent.get(scope) === mine) {
           if (flags.mindOff) off.add(scope)
           else off.delete(scope)
         }
+        if (deps.scopeKey() === scope) cached = { scope, at: now(), flags }
         return flags
       } catch {
         return off.has(scope) ? { streamEnabled: false, mindOff: true } : { streamEnabled: false }

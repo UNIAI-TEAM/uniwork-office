@@ -205,6 +205,8 @@ export class MindTurn<TSnapshot = unknown> {
   join(turnId: string, segment: number): Promise<void> {
     return this.begin((run) => {
       run.turnId = turnId
+      // a chat runs one turn at a time: a start nobody answered can be no other
+      this.unsure = false
       this.ledger.joined(turnId)
       this.open = { requestKey: undefined, turnId }
       return this.followTurn(run, turnId, segment)

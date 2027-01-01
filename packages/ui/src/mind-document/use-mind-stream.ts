@@ -88,8 +88,11 @@ export interface MindStreamOptions<S> {
   model?: (() => { model: string; effort: string }) | undefined
 }
 
-/** how following a turn ended: `lost` may have left it running, `moved` took the chat away */
-export type MindJoinEnd = 'over' | 'lost' | 'moved'
+/**
+ * How following a turn ended: `over` for sure; `error` may be a refused follow of a turn that still
+ * runs; `lost` out of touch; `moved` took the chat away
+ */
+export type MindJoinEnd = 'over' | 'error' | 'lost' | 'moved'
 
 export interface MindStream<S> {
   turn: MindTurn<S>
@@ -365,7 +368,8 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
         .join(turnId, segment)
         .then(() => {
           const { code: failure, moved: gone } = live.current
-          return settled(failure === 'connection_lost' ? 'lost' : gone ? 'moved' : 'over')
+          if (gone) return settled('moved')
+          return settled(failure === 'connection_lost' ? 'lost' : failure ? 'error' : 'over')
         })
         .finally(() => {
           live.current.joined = false

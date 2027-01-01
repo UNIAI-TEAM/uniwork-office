@@ -126,6 +126,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const switches = useRef(0)
   /** one take at a time, so that a late one is given back before the next */
   const taking = useRef<Promise<unknown>>(Promise.resolve())
+  /** counts the reads of the stored chat: only the latest one says how things are */
+  const reads = useRef(0)
   const hostRef = useRef(host)
   hostRef.current = host
   const mindRef = useRef(mind)
@@ -228,9 +230,22 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       if (live?.state === 'running') {
         setOpening('ready')
         mindRef.current.join(live.id, live.segment, async (end) => {
-          // out of touch, it may still be running: opening again reads what became of it
-          if (end === 'lost' && !stale()) setOpening('failed')
-          if (end === 'over' && id) await take(id, at).catch(failed)
+          if (stale() || end === 'moved') return
+          // nothing is asked between the turn's end and the place
+          setSwitching(true)
+          try {
+            // taking the place would stop a turn that only could not be followed
+            if (
+              end === 'lost' ||
+              (end === 'error' && (await source.open()).liveTurn?.state === 'running')
+            ) {
+              if (!stale()) setOpening('failed')
+            } else if (id) await take(id, at)
+          } catch (err) {
+            failed(err)
+          } finally {
+            if (!stale()) setSwitching(false)
+          }
         })
         return
       }
@@ -261,15 +276,17 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const loadMessages = useCallback(
     async (conversationId: string): Promise<AskUniMessagesResult | AskUniMessage[]> => {
       const at = switches.current
+      const read = ++reads.current
+      const superseded = (): boolean => at !== switches.current || read !== reads.current
       let view = fresh.current
       fresh.current = undefined
       try {
         view ??= await hostRef.current!.open()
       } catch (err) {
-        if (at === switches.current) refused(err)
+        if (!superseded()) refused(err)
         return { ok: false, error: 'error' }
       }
-      if (at !== switches.current || view.conversation?.id !== conversationId) {
+      if (superseded() || view.conversation?.id !== conversationId) {
         return { ok: false, error: 'error' }
       }
       setTitle(view.conversation.title)
@@ -372,6 +389,25 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       setModeFailed(true)
     }
   }, [])
+  // a start nobody answered, or a busy chat: whatever runs is read by name, shown and stoppable
+  const unnamed =
+    mind.stream.state.status === 'error' &&
+    !mind.stream.state.started &&
+    (mind.code === 'connection_lost' || mind.code === 'mind_busy')
+  useEffect(() => {
+    if (!unnamed) return
+    const at = switches.current
+    void hostRef.current!.open().then(
+      (view) => {
+        const live = view.liveTurn
+        if (!live || at !== switches.current) return
+        mindRef.current.join(live.id, live.segment, async () => mindRef.current.reload())
+      },
+      // out of reach: the thread keeps its "ask again"
+      () => undefined,
+    )
+  }, [unnamed])
+
   // the button comes with the preview step, and only for someone who may change the file
   const offered = canEdit && editor.preview !== undefined && mode !== undefined
 

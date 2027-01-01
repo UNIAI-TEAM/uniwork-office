@@ -1,7 +1,10 @@
 /** @vitest-environment jsdom */
 import { act } from 'react'
+import { MindRouteError } from '@genoffice/agent-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FakeMindServer } from '../../agent-core/tests/mind-fake-server'
 import { AI_QUEUE_LABELS } from '../src/strings-ai-queue'
+import { askUniText } from '../src/strings-ask-uni'
 import {
   answer,
   editor,
@@ -103,6 +106,61 @@ describe('mind document place', () => {
     expect(panel.box()!.value).toBe('')
   })
 
+  it('sends nothing while the place of a followed turn is being taken', async () => {
+    const { host, server } = fakeHost({
+      ...BOUND,
+      liveTurn: { id: 'T0', segment: 0, state: 'running' },
+    })
+    server.segments[0] = [answer('Xong rồi.')]
+    const late = held(host.take)
+    panel = await mountPanel({ host, editor: editor() })
+    await panel.settle(1_000)
+
+    expect(host.take).toHaveBeenCalled()
+    expect(panel.button(askUniText('vi', 'askUniV2Regenerate'))).toBeNull()
+    await panel.say('câu mới')
+    expect(server.starts).toEqual([])
+    late.open()
+    await panel.settle()
+    await panel.say('câu mới')
+    expect(server.starts).toHaveLength(1)
+  })
+
+  it('takes no place after a refused follow while the server still runs the turn', async () => {
+    const { host, server } = fakeHost({
+      ...BOUND,
+      liveTurn: { id: 'T0', segment: 0, state: 'running' },
+    })
+    vi.spyOn(server, 'events').mockImplementation(() => {
+      throw new MindRouteError('ai_rate_limited')
+    })
+    panel = await mountPanel({ host, editor: editor() })
+    await panel.settle(1_000)
+
+    expect(host.take).not.toHaveBeenCalled()
+    expect(panel.text()).toContain(vt('failed'))
+  })
+
+  it('keeps the newest read of the chat when an older one answers last', async () => {
+    const mode = { mode: 'ask' as const, ceiling: 'auto' as const }
+    const { host, view } = fakeHost({ ...BOUND, mode }, [answer('một'), answer('hai')])
+    const port = { ...editor(), preview: () => [] }
+    panel = await mountPanel({ host, editor: port })
+    const wait = gate()
+    const before = structuredClone(view)
+    host.open.mockImplementationOnce(async () => {
+      await wait.promise
+      return before
+    })
+    await panel.say('câu một')
+    view.canEdit = false
+    await panel.say('câu hai')
+    wait.open()
+    await panel.settle()
+
+    expect(panel.el.querySelector('.askuni-mode-trigger')).toBeNull()
+  })
+
   it('takes no place from a running turn it lost touch with', async () => {
     const { host, server } = fakeHost({
       ...BOUND,
@@ -117,6 +175,26 @@ describe('mind document place', () => {
 
     expect(host.take).not.toHaveBeenCalled()
     expect(panel.text()).toContain(vt('failed'))
+  })
+
+  it.each([
+    ['a start nobody answered', (server: FakeMindServer) => void (server.lose.start = 100)],
+    ['a busy chat', (server: FakeMindServer) => void (server.refuse.start = 'mind_busy')],
+  ])('names the turn running behind %s, and stops it', async (_, fail) => {
+    const { host, server, view } = fakeHost(BOUND)
+    panel = await mountPanel({ host, editor: editor() })
+    fail(server)
+    server.segments[0] = [{ frames: [runFrame(1)], then: 'hang' }]
+    view.liveTurn = { id: 'T9', segment: 0, state: 'running' }
+    await panel.say('hello')
+    // past the start's tries, before the follow of what was found is given up
+    await panel.settle(65_000)
+
+    // the box holds back a Stop pressed on the heels of its appearing
+    await panel.settle(1_000)
+    expect(server.follows.at(-1)).toMatchObject({ segment: 0 })
+    await panel.press(askUniText('vi', 'askUniStop'))
+    expect(server.stops).toContain('T9')
   })
 
   it('drops the mode button once a read says the file is view only', async () => {

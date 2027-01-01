@@ -547,6 +547,27 @@ describe('createAskUniFlags', () => {
     expect(await flags.flags()).toEqual({ streamEnabled: true })
   })
 
+  it('records an off that answers after the scope was left', async () => {
+    let scope = 'acc_1:org_a'
+    let fail = false
+    let answer: (off: 'off') => void = () => {}
+    const flags = createAskUniFlags({
+      isSignedIn: () => true,
+      scopeKey: () => scope,
+      read: () => {
+        if (fail) return Promise.reject(new Error('500'))
+        return new Promise<'off'>((resolve) => (answer = resolve))
+      },
+    })
+    const first = flags.flags()
+    scope = 'acc_1:org_b'
+    answer('off')
+    await first
+    scope = 'acc_1:org_a'
+    fail = true
+    expect(await flags.flags()).toEqual({ streamEnabled: false, mindOff: true })
+  })
+
   it('is false when signed out (no read) or the read fails', async () => {
     const read = vi.fn(async (): Promise<boolean> => {
       throw new Error('offline')
