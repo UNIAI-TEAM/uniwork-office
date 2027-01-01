@@ -372,7 +372,7 @@ test.describe('MCP open documents', () => {
   })
 
   test('reads and saves a source-mode .json document with BOM, CRLF and unsaved edits', async () => {
-    const port = await freeMcpPort()
+    const port = await freePort()
     const outDir = await mkdtemp(join(tmpdir(), 'genoffice-open-docs-json-'))
     const jsonPath = join(outDir, 'config.json')
     const initialRaw = '\uFEFF{\r\n  "name": "genoffice",\r\n  "count": 1\r\n}'
@@ -455,7 +455,7 @@ test.describe('MCP open documents', () => {
   })
 
   test('reads pending edits made in the Markdown source view', async () => {
-    const port = await freeMcpPort()
+    const port = await freePort()
     const outDir = await mkdtemp(join(tmpdir(), 'genoffice-open-docs-sourceview-'))
     const docPath = join(outDir, 'sourceview.md')
     await writeFile(docPath, '# Source View\n\nOriginal line.\n')
