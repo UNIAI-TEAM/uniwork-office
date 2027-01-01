@@ -946,6 +946,9 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
       return wiring.openPath(path)
     },
     isPathOpen: (path) => wiring.isPathOpen(path),
+    returnOfflineLease: async (documentId) => {
+      await seamRef.runtime?.leases.release(documentId)
+    },
     ...(wiring.convertLegacy ? { convertLegacy: (input) => wiring.convertLegacy!(input) } : {}),
     requestModuleSave: (path, onNotWritten, mode) =>
       wiring.requestModuleSave(path, onNotWritten, mode),

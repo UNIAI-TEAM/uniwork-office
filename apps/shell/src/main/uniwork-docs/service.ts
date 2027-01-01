@@ -328,6 +328,8 @@ export interface SignOutLockResult {
 
 export interface UniworkDocsServiceDeps {
   userDataDir: string
+  /** UNI-3062: gives a document's offline lease back (the server keeps a document with one) */
+  returnOfflineLease?(documentId: string): Promise<void>
   /**
    * The session's durable sync store (wiring): intents, feed cursors and the
    * doc index live here. Absent = no store-backed saves (tests that never
@@ -2195,6 +2197,8 @@ export class UniworkDocsService {
    */
   noteEditorDirty(path: string, dirty: boolean, mark?: number): void {
     const doc = typeof path === 'string' ? this.store.lookup(path) : null
+    // UNI-3062: once the editor held words, the document is never asked to be discarded
+    if (dirty && doc) blankDocuments.changed(doc.binding.documentId)
     if (!doc || !this.ownsLocally(doc) || doc.binding.access !== 'edit') return
     // a poll pass that began before the last Save still sees the pre-Save
     // edits: the next pass reads the editor again
@@ -4738,6 +4742,61 @@ export class UniworkDocsService {
     if (!this.sessionLive(session)) return
     const { deploymentId, accountId } = session.identity
     blankDocuments.created(documentId, `${deploymentId}/${accountId}`)
+  }
+
+  /**
+   * UNI-3062 point 9: the tab of a file or of a UniNote was closed, or shows something else now.
+   * `clean` is what its editor answered before it went. Never fails, and only a document this run
+   * made blank is ever asked about.
+   */
+  async leftBlank(left: {
+    path?: string
+    page?: { documentId: string; workspaceId: string }
+    clean: boolean
+  }): Promise<void> {
+    const { path } = left
+    const doc = path ? this.store.lookup(path) : null
+    const documentId = left.page?.documentId ?? doc?.binding.documentId
+    const workspaceId = left.page?.workspaceId ?? doc?.binding.workspaceId
+    if (!documentId || !workspaceId) return
+    let session: ReturnType<UniworkDocsService['captureActionSession']>
+    try {
+      session = this.captureActionSession()
+    } catch {
+      return
+    }
+    await blankDocuments.closed(documentId, {
+      account: () => {
+        const identity = this.deps.identity()
+        return identity ? `${identity.deploymentId}/${identity.accountId}` : null
+      },
+      online: () => this.queueOnline !== false,
+      openElsewhere: () => !!path && this.deps.isPathOpen(path),
+      clean: async () => left.clean,
+      // a note has no copy on disk: what it has not saved is part of `clean`
+      pending: async () => (path ? this.holdsUnsent(path) : false),
+      returnLease: async () => {
+        await this.deps.returnOfflineLease?.(documentId)
+      },
+      discard: (editLockIds) => this.api().discardBlank(documentId, editLockIds),
+      removeLocal: async () => {
+        if (path) await this.store.removeWorkingCopy(dirname(path), basename(path))
+        this.pushTreeChangedFor(session, workspaceId)
+      },
+    })
+  }
+
+  /** a save or a sync of the copy at `path` is still to come; in doubt it is */
+  private async holdsUnsent(path: string): Promise<boolean> {
+    const doc = this.store.lookup(path)
+    if (!doc) return true
+    const { state, baseChecksum } = doc.binding
+    if (state !== 'ready' && state !== 'saved') return true
+    if (this.coordinator.isSaving(doc.path) || this.editorDirty.has(doc.path)) return true
+    if (this.firstSaveOps.has(pathKey(doc.path))) return true
+    const record = await this.queueRecordFor(doc)
+    if (record && !isTerminalQueueState(record.state)) return true
+    return sha256Hex(new Uint8Array(await readFile(doc.path))) !== baseChecksum
   }
 
   /** `firstSaveNamed` / `createdBlank` are keyed by account too: a shared document is another account's own question */

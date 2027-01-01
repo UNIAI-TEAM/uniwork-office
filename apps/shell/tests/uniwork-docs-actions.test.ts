@@ -157,6 +157,8 @@ function fakeServer(
     nameTaken?: boolean
     /** D's bare 400 `invalid_request` for a title over 500 runes, on create/rename */
     nameRefused?: boolean
+    /** UNI-3062: what discard-blank answers (default true) */
+    discarded?: boolean
     /** a conflict on archive/restore */
     lifecycleConflict?: boolean
     /** the archive route answers this status (UNI-2047 A-FIX4: a throttle is marked retryable) */
@@ -569,6 +571,8 @@ function fakeServer(
         next_cursor: null,
       })
     }
+    if (/\/discard-blank$/.test(u.pathname))
+      return json(200, { discarded: options.discarded !== false })
     // archive / restore
     const archive = /^\/api\/v1\/documents\/([A-Za-z0-9_-]+)\/archive$/.exec(u.pathname)
     if (archive) {
@@ -1240,6 +1244,82 @@ describe('a blank document this run made (UNI-3062)', () => {
     if (!file.ok) throw new Error('not created')
     await ctx.service.lockSession()
     expect(await discardAsked(file.value.id)).toBe(false)
+  })
+})
+
+describe('a blank document left as it is (UNI-3062)', () => {
+  const discards = (server: FakeServer) =>
+    server.calls.filter((c) => c.path.endsWith('/discard-blank'))
+
+  async function blankOpened(server = fakeServer()) {
+    blankDocuments.forget()
+    const ctx = setup(server)
+    const created = await ctx.service.createDocument({
+      workspaceId: WS,
+      folderId: null,
+      name: 'Untitled document.docx',
+      format: 'docx',
+    })
+    if (!created.ok) throw new Error('create failed')
+    const opened = await ctx.service.openDocument(created.value.id)
+    if (!opened.ok) throw new Error('open failed')
+    return { ctx, server, id: created.value.id, path: opened.value.path }
+  }
+
+  it('is asked to be discarded, and then its local copy goes', async () => {
+    const { ctx, server, id, path } = await blankOpened()
+    await ctx.service.leftBlank({ path, clean: true })
+    expect(discards(server).map((c) => c.path)).toEqual([`/api/v1/documents/${id}/discard-blank`])
+    expect(existsSync(path)).toBe(false)
+  })
+
+  it('keeps the local copy when the server keeps the document', async () => {
+    const { ctx, server, path } = await blankOpened(fakeServer({ discarded: false }))
+    await ctx.service.leftBlank({ path, clean: true })
+    expect(discards(server)).toHaveLength(1)
+    expect(existsSync(path)).toBe(true)
+  })
+
+  it('is not asked about when the editor did not answer clean', async () => {
+    const { ctx, server, path } = await blankOpened()
+    await ctx.service.leftBlank({ path, clean: false })
+    expect(discards(server)).toEqual([])
+  })
+
+  it('is not asked about after the editor reported a change, even one undone', async () => {
+    const { ctx, server, path } = await blankOpened()
+    ctx.service.noteEditorDirty(path, true)
+    ctx.service.noteEditorDirty(path, false)
+    await ctx.service.leftBlank({ path, clean: true })
+    expect(discards(server)).toEqual([])
+  })
+
+  it('is not asked about while its copy differs from what the server has', async () => {
+    const { ctx, server, path } = await blankOpened()
+    writeFileSync(path, 'words saved to disk and not sent')
+    await ctx.service.leftBlank({ path, clean: true })
+    expect(discards(server)).toEqual([])
+    expect(existsSync(path)).toBe(true)
+  })
+
+  it('is not asked about offline', async () => {
+    const { ctx, server, path } = await blankOpened()
+    await ctx.service.setQueueOnline(false)
+    await ctx.service.leftBlank({ path, clean: true })
+    expect(discards(server)).toEqual([])
+  })
+
+  it('asks about a UniNote by its id', async () => {
+    blankDocuments.forget()
+    const server = fakeServer()
+    const ctx = setup(server)
+    const page = await ctx.service.createPage({ workspaceId: WS, folderId: null, name: 'Ghi chú' })
+    if (!page.ok) throw new Error('not created')
+    await ctx.service.leftBlank({
+      page: { documentId: page.value.id, workspaceId: WS },
+      clean: true,
+    })
+    expect(discards(server)).toHaveLength(1)
   })
 })
 
