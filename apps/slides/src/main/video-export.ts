@@ -94,7 +94,9 @@ export function createVideoExporter(deps: ExportDeps) {
     const job = jobs.get(id)
     if (!job || job.owner !== owner) return
     job.cancelled = true
-    job.child.kill()
+    // FFmpeg only acts on SIGTERM once its blocked read of stdin returns, and no more frames
+    // come after a cancel. The output is thrown away, so there is nothing to let it finish.
+    job.child.kill('SIGKILL')
     await job.done
     // A finishing pass owns cleanup after its muxer has also stopped.
     if (job.finishing) await job.finishing.catch(() => undefined)

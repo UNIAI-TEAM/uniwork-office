@@ -37,9 +37,9 @@ import './dialogs-pages.css'
 import { applyAiPanelPrefs, installDialogDrag, installScreenTips } from '@genoffice/ui'
 
 installScreenTips()
+installDialogDrag()
 // this renderer's model chip and Send guard follow the shell's UniWork AI availability flag
 mirrorUniworkAiFlag()
-installDialogDrag()
 
 function applyTheme(theme: UiTheme): void {
   if (theme === 'system') document.documentElement.removeAttribute('data-theme')

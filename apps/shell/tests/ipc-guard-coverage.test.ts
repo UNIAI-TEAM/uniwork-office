@@ -1782,9 +1782,9 @@ describe('every channel of the remaining shell families is accounted for and gua
       neither: FAMILY_VALUES.filter((c) => !registered.has(c) && !FAMILY_PUSH_ONLY.includes(c)),
       both: FAMILY_PUSH_ONLY.filter((c) => registered.has(c)),
     }).toEqual({ neither: [], both: [] })
-    // tabs 16, integrations 14, update 6, pdf-password 3, the drop, its path receipt and the model settings opener
-    expect(FAMILY_REGISTERED).toHaveLength(42)
-    expect(registered.size).toBe(42)
+    // tabs 17, integrations 14, update 6, pdf-password 3, the drop, its path receipt and the model settings opener
+    expect(FAMILY_REGISTERED).toHaveLength(43)
+    expect(registered.size).toBe(43)
   })
 
   it('is registered once', () => {
@@ -1806,7 +1806,7 @@ describe('every channel of the remaining shell families is accounted for and gua
     expect(wrong).toEqual([])
   })
 
-  it('is registered on no raw ipcMain: none of the 42 channels stays unguarded', () => {
+  it('is registered on no raw ipcMain: none of the 43 channels stays unguarded', () => {
     expect(rawFamilyRegistrations(sources)).toEqual([])
   })
 
@@ -1839,9 +1839,9 @@ describe('policy of every channel of the remaining shell families', () => {
   const policyOf = (table: Record<string, string>, push: readonly string[] = []): string[] =>
     Object.values(table).filter((channel) => !push.includes(channel))
 
-  it('TABS_CHANNELS: shell (16 handlers; changed, dockPreview and startRename are pushes)', () => {
+  it('TABS_CHANNELS: shell (17 handlers; changed, dockPreview and startRename are pushes)', () => {
     const values = policyOf(TABS_CHANNELS, FAMILY_PUSH_ONLY)
-    expect(values).toHaveLength(16)
+    expect(values).toHaveLength(17)
     for (const channel of values) expect(policyForChannel(channel), channel).toBe('shell')
   })
 

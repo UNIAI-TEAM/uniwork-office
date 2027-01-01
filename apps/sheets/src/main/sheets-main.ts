@@ -91,6 +91,7 @@ import {
   isHiddenExport,
   setHiddenExport,
 } from '@genoffice/electron-utils'
+import { paintThemeSurfaceWhileLoading } from '@genoffice/electron-utils/view-background'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
 import {
@@ -1750,6 +1751,28 @@ export function pendingUnsavedNewRecoveries(): string[] {
   return live
 }
 
+/**
+ * A new workbook's recovery copy is only found again through the index, so the name is listed
+ * before the copy is written: a crash right after the write must not orphan it. A listed name
+ * with no copy is dropped by the next launch's read.
+ */
+async function writeNewWorkbookRecovery(
+  name: string,
+  target: string,
+  write: () => Promise<unknown>,
+): Promise<boolean> {
+  const listed = readUnsavedNewIndex().includes(name)
+  rememberUnsavedNewRecovery(name)
+  let kept = false
+  try {
+    kept = await writeRecoveryFile(name, target, write)
+    return kept
+  } finally {
+    if (!kept && !listed && !existsSync(target))
+      writeUnsavedNewIndex(readUnsavedNewIndex().filter((p) => p !== name))
+  }
+}
+
 /** the would-be name changed: the crash copy keyed on it follows (false = copy stays under the old key) */
 function retargetUnsavedNewRecovery(from: string, to: string): boolean {
   if (!pendingUnsavedNewRecoveryFor(from)) return true
@@ -1775,8 +1798,7 @@ async function copyToNewWorkbookRecovery(
   if (name === undefined || entry.workDropped) return
   try {
     const target = recoveryPathFor(name)
-    if (await writeRecoveryFile(name, target, () => copyFile(savedPath, target)))
-      rememberUnsavedNewRecovery(name)
+    await writeNewWorkbookRecovery(name, target, () => copyFile(savedPath, target))
   } catch (error) {
     console.warn('[sheets] recovery copy of an unsaved new workbook failed:', error)
   }
@@ -2142,6 +2164,7 @@ export function createSheetsView(
       backgroundThrottling: false,
     },
   })
+  paintThemeSurfaceWhileLoading(view)
   registerSheetsIpc()
   if (options.includeAiHandlers ?? true) registerSheetsAiIpc()
   registerSheetsSession(view.webContents, client)
@@ -4000,12 +4023,11 @@ export function registerSheetsIpc(): void {
         : session.path
     try {
       const target = recoveryPathFor(recoveryKey)
-      const kept = await writeRecoveryFile(recoveryKey, target, () =>
-        writeWorkbookTo(entry.client, session, request, target),
-      )
-      if (!kept) return { ok: false }
-      if (session.unsavedNew) rememberUnsavedNewRecovery(recoveryKey)
-      return { ok: true }
+      const write = () => writeWorkbookTo(entry.client, session, request, target)
+      const kept = session.unsavedNew
+        ? await writeNewWorkbookRecovery(recoveryKey, target, write)
+        : await writeRecoveryFile(recoveryKey, target, write)
+      return { ok: kept }
     } catch (error) {
       console.warn('[sheets] recovery copy failed:', error)
       return { ok: false }
@@ -5063,7 +5085,6 @@ export function startSheetsStandalone(): void {
   app.whenReady().then(() => {
     installRendererProtocol({ sheets: join(__dirname, '../renderer') })
     setUiLang(normalizeLang(process.env.GENOFFICE_LANG ?? app.getLocale()))
-    app.setAccessibilitySupportEnabled(true)
     installApplicationMenu()
     startCaptureServer()
     return createSheetsWindow()

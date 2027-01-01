@@ -163,6 +163,10 @@
   /* Mind's own blue: the web's --primary, for the round Send and the buttons of its box */
   --mind-action: #0a52e6;
   --mind-action-text: #ffffff;
+  /* the Draw tab pens (ink-pens.css) */
+  --toolbar-ink: #5a5c5f;
+  --wd-ico-tan: #f8db8f;
+  --wd-ico-paper: #fafafa;
 }
 
 [data-theme='dark'] {
@@ -282,6 +286,10 @@
   /* Mind's own blue: the web's --primary, for the round Send and the buttons of its box */
   --mind-action: #5a96ff;
   --mind-action-text: #0d1220;
+  /* the Draw tab pens (ink-pens.css) */
+  --toolbar-ink: #c2c2c2;
+  --wd-ico-tan: #b8955a;
+  --wd-ico-paper: #3a3a3a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -402,5 +410,9 @@
     /* Mind's own blue: the web's --primary, for the round Send and the buttons of its box */
     --mind-action: #5a96ff;
     --mind-action-text: #0d1220;
+    /* the Draw tab pens (ink-pens.css) */
+    --toolbar-ink: #c2c2c2;
+    --wd-ico-tan: #b8955a;
+    --wd-ico-paper: #3a3a3a;
   }
 }

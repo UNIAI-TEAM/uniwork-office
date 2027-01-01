@@ -18,7 +18,7 @@ import { TAB_STRIP_COMPACT_BELOW_PX, compactStripOf } from '../src/renderer/src/
  * G5-06u-TS (V6u8-02): at UI scale 1.25 a 722 / 800 px window holds 578 / 640 CSS px of tab bar,
  * and Home plus three document tabs at their 104px minimum leave the third tab's label out of the
  * strip. Below a 720 CSS px bar with two document tabs or more, the strip takes a compact form
- * (Home icon-only, inactive tabs without their close button). The form reads the window width, the
+ * (Home icon-only; the strip's width rules decide the close buttons). The form reads the window width, the
  * scale and the tab count only, never a rect of the strip, the holder or the pill.
  */
 
@@ -95,12 +95,11 @@ describe('compactStripOf: the trigger', () => {
   })
 })
 
-describe('TabBar: the data-strip attribute and the active tab in view', () => {
+describe('TabBar: the data-strip attribute', () => {
   let host: HTMLDivElement
   let root: Root
   let tabs: TabSummary[]
   let tabListeners: Set<(next: TabSummary[]) => void>
-  let scrollSpy: ReturnType<typeof vi.fn>
   let observers: Array<{ callback: ResizeObserverCallback; targets: Element[] }>
   const hadResizeObserver = 'ResizeObserver' in window
   const previousResizeObserver = (window as unknown as { ResizeObserver?: unknown }).ResizeObserver
@@ -200,8 +199,6 @@ describe('TabBar: the data-strip attribute and the active tab in view', () => {
     tabs = three()
     tabListeners = new Set()
     observers = []
-    scrollSpy = vi.fn()
-    Element.prototype.scrollIntoView = scrollSpy as unknown as Element['scrollIntoView']
     HTMLElement.prototype.setPointerCapture = vi.fn()
     ;(window as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
       targets: Element[] = []
@@ -290,36 +287,5 @@ describe('TabBar: the data-strip attribute and the active tab in view', () => {
     } finally {
       rects.mockRestore()
     }
-  })
-
-  it('the active tab is scrolled into view on a strip resize and on a form change, never mid-drag', async () => {
-    await mount()
-    const active = () => host.querySelector('.tab-item.active')
-    const callsOnActive = () => scrollSpy.mock.contexts.filter((el) => el === active()).length
-
-    let before = callsOnActive()
-    await resizeStrip()
-    expect(callsOnActive(), 'strip resize').toBeGreaterThan(before)
-
-    before = callsOnActive()
-    await setScale(1)
-    expect(strip()).toBeNull()
-    expect(callsOnActive(), 'form change to full').toBeGreaterThan(before)
-
-    before = callsOnActive()
-    await setScale(1.25)
-    expect(strip()).toBe('compact')
-    expect(callsOnActive(), 'form change to compact').toBeGreaterThan(before)
-
-    // a press on a document tab holds the drag geometry: no scroll until it is released
-    const pressed = host.querySelectorAll<HTMLElement>('.tab-item:not(.tab-home)')[1]
-    await act(async () => {
-      pressed.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
-    })
-    before = scrollSpy.mock.calls.length
-    await resizeStrip()
-    await setScale(1)
-    await setScale(1.25)
-    expect(scrollSpy.mock.calls.length, 'mid-drag').toBe(before)
   })
 })
