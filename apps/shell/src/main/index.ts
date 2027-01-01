@@ -5776,6 +5776,10 @@ function registerHomeIpc(): void {
       onSourceSave: (path) => sourceViewHint(path),
       onSourceLocked: (path) => sourceViewHint(path, true),
     },
+    (orgId) =>
+      uniworkAccount()
+        .status()
+        .orgs?.find((org) => org.id === orgId)?.name,
   )
   // the chip reads "Unsaved changes" while an editor holds edits not saved yet
   startEditorStatePoll({

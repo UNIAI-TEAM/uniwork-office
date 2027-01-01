@@ -12,6 +12,7 @@ import {
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkIsBound,
+  uniworkDocOrg,
   uniworkIsLocked,
   uniworkIsReadOnly,
   uniworkRefusesOpen,
@@ -1215,6 +1216,7 @@ export function registerSlidesIpc(): void {
     return {
       bound: uniworkIsBound(path),
       readOnly: uniworkIsReadOnly(path),
+      ...uniworkDocOrg(path),
       converted: path ? convertedDocumentFor(path) !== undefined : false,
     }
   })

@@ -3,6 +3,7 @@ import {
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkIsBound,
+  uniworkDocOrg,
   uniworkIsLocked,
   uniworkIsReadOnly,
   uniworkRefusesOpen,
@@ -2403,7 +2404,11 @@ export function registerSheetsIpc(): void {
     const entry = sheetsTabs.get(event.sender.id)
     const session = entry ? displayedSession(entry) : undefined
     const path = session ? sessionDocumentPath(session) : null
-    return { bound: uniworkIsBound(path), readOnly: uniworkIsReadOnly(path) }
+    return {
+      bound: uniworkIsBound(path),
+      readOnly: uniworkIsReadOnly(path),
+      ...uniworkDocOrg(path),
+    }
   })
 
   // EL-1(b) fix6 (VEL-1): explicit Save on a read-only bound workbook asks the

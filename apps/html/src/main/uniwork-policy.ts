@@ -11,6 +11,7 @@ export { uniworkSamePath }
 
 export interface UniworkDocumentPolicy {
   isBound(path: string): boolean
+  docOrg?(path: string): { orgId: string; orgName?: string } | null
   isReadOnly(path: string): boolean
   /**
    * G5-03a: the server revoked or deleted this open working copy, so it may not
@@ -42,6 +43,7 @@ export const {
   setUniworkUserSaveHook,
   uniworkReadOnlySave,
   uniworkIsBound,
+  uniworkDocOrg,
   uniworkIsReadOnly,
   uniworkIsLocked,
   uniworkPeekLocked,

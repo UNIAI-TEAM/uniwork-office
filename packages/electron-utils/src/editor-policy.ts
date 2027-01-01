@@ -5,6 +5,8 @@ type FilePath = string | null | undefined
 /** Optional hooks are installed by the desktop shell. Standalone editors have no policy. */
 interface PolicyCallbacks {
   isBound(path: string): boolean
+  /** the organization of a UniWork document, for the Mind notice */
+  docOrg?(path: string): UniworkDocOrg | null
   isReadOnly(path: string): boolean
   isLocked?(path: string): boolean
   peekLocked?(path: string): boolean
@@ -15,6 +17,11 @@ interface PolicyCallbacks {
 }
 
 export const NEUTRAL_COMMENT_AUTHOR = 'User'
+
+export interface UniworkDocOrg {
+  orgId: string
+  orgName?: string
+}
 
 export function uniworkSamePath(a: FilePath, b: FilePath): boolean {
   if (!a || !b) return false
@@ -45,6 +52,16 @@ export function createEditorPolicy<P extends PolicyCallbacks>() {
       return policy.isBound(path)
     } catch {
       return false
+    }
+  }
+
+  /** spread into a binding answer: nothing when the organization cannot be named */
+  function uniworkDocOrg(path: FilePath): Partial<UniworkDocOrg> {
+    if (!path || !policy?.docOrg) return {}
+    try {
+      return policy.docOrg(path) ?? {}
+    } catch {
+      return {}
     }
   }
 
@@ -126,6 +143,7 @@ export function createEditorPolicy<P extends PolicyCallbacks>() {
     setUniworkDocumentPolicy,
     setUniworkUserSaveHook,
     uniworkIsBound,
+    uniworkDocOrg,
     uniworkIsReadOnly,
     uniworkIsLocked,
     uniworkPeekLocked,

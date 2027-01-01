@@ -7,7 +7,12 @@ import type { EditableWorkbook, ViewOnlyLock } from './view-only-lock'
  * test harnesses keep working without them.
  */
 export interface SheetsUniworkSeam {
-  uniworkState?(): Promise<{ bound: boolean; readOnly: boolean }>
+  uniworkState?(): Promise<{
+    bound: boolean
+    readOnly: boolean
+    orgId?: string
+    orgName?: string
+  } | null>
   onUniworkStateChanged?(cb: (path: string, newPath?: string) => void): () => void
   uniworkReadOnlySave?(path?: string): Promise<void>
 }
