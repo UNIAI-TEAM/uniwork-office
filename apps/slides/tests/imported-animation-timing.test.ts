@@ -37,7 +37,7 @@ const PLAY = block(
 )
 /** A diagonal Fly In has no counterpart in the app. */
 const DIAGONAL = block(
-  'presetID="2" presetClass="entr" presetSubtype="9"',
+  'presetID="2" presetClass="entr" presetSubtype="5"',
   `<p:set><p:cBhvr><p:cTn id="4" dur="1" fill="hold"/>${TARGET}<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set>`,
 )
 /** Starts when the behavior with timing node id 4 ends. */
@@ -57,11 +57,9 @@ async function deckWith(group: string): Promise<OpenedPptx> {
   return opened
 }
 const items = (opened: OpenedPptx): AnimationItem[] =>
-  getSlideAnimations(opened.deck.slides[0]!).map(({ spid: _s, ...a }) => ({
-    ...a,
-    sourceId: 'shape',
-    targetName: 'Shape',
-  }))
+  getSlideAnimations(opened.deck.slides[0]!).map(
+    ({ spid: _s, ...a }) => ({ ...a, sourceId: 'shape', targetName: 'Shape' }) as AnimationItem,
+  )
 
 describe('animations imported from PowerPoint', () => {
   let root: Root

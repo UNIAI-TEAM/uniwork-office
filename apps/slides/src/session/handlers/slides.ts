@@ -2,6 +2,9 @@
 import {
   BUILTIN_LAYOUT_PREFIX,
   builtinLayoutInfos,
+  animClassOf,
+  animPresetOf,
+  animTargets,
   createBlankPptx,
   elementSpid,
   ensureBuiltinLayout,
@@ -15,6 +18,8 @@ import {
   openPptx,
   setSlideSize,
   shouldOfferBuiltinLayouts,
+  type Slide,
+  type SlideAnimation,
 } from '@genoffice/pptx-engine'
 import { runTxn } from '@genoffice/pptx-ops'
 import { tm } from '../../main/i18n-main'
@@ -24,6 +29,7 @@ import type {
   AddSlideWithLayoutOp,
   DeleteSlidesOp,
   DuplicateSlidesOp,
+  AnimEffectKind,
   AnimationItem,
   MoveSlideOp,
   MoveSlidesOp,
@@ -62,6 +68,84 @@ const resolveLayoutPath = (session: Session, layoutPath?: string): string | unde
 const replacedSlides = (session: Session, previous: Session['opened']['deck']['slides']) => {
   const kept = new Set(previous)
   return session.opened.deck.slides.flatMap((s, i) => (kept.has(s) ? [] : [i]))
+}
+
+/** The effects the app lists: its gallery, pane and player know these and no others. */
+const LISTED: Record<AnimEffectKind, true> = {
+  appear: true,
+  fade: true,
+  flyIn: true,
+  wipe: true,
+  wipeDown: true,
+  splitIn: true,
+  bounce: true,
+  flipIn: true,
+  zoom: true,
+  pulse: true,
+  spin: true,
+  grow: true,
+  teeter: true,
+  disappear: true,
+  fadeOut: true,
+  flyOut: true,
+  wipeOut: true,
+  shrink: true,
+  zoomOut: true,
+  motionPath: true,
+  mediaPlay: true,
+  mediaPause: true,
+  mediaStop: true,
+}
+
+const isListed = (effect: string): effect is AnimEffectKind => effect in LISTED
+
+/** What stands in for an effect of the file that the app does not list: one of the same class. */
+function standIn(effect: SlideAnimation['effect']): AnimEffectKind {
+  const kind = animClassOf(effect)
+  return kind === 'exit' ? 'fadeOut' : kind === 'emphasis' ? 'pulse' : 'fade'
+}
+
+function listedEffect(a: SlideAnimation): Pick<AnimationItem, 'effect' | 'heldEffect' | 'preset'> {
+  if (isListed(a.effect)) return { effect: a.effect }
+  const def = animPresetOf(a.effect, a.variant)
+  return {
+    effect: standIn(a.effect),
+    heldEffect: a.effect,
+    ...(def ? { preset: { id: def.id, cls: def.cls, sub: def.sub } } : {}),
+  }
+}
+
+/** A row the user left as its stand-in is written as the effect of the file again. */
+function effectOfFile({ heldEffect, ...item }: SetAnimationsOp['items'][number]) {
+  return heldEffect && item.effect === standIn(heldEffect) ? { ...item, effect: heldEffect } : item
+}
+
+/** The slide's click-a-shape effects as setAnimations items, so that a new list keeps them. */
+function triggeredItems(slide: Slide | undefined) {
+  if (!slide) return []
+  const targets = animTargets(slide)
+  const ref = (spid: number) => {
+    const target = targets.get(spid)
+    if (!target) return null
+    const top = target.groups[0]
+    return top ? { id: `nv:${spid}`, groupId: top.id } : { id: target.el.id, groupId: undefined }
+  }
+  return getSlideAnimations(slide).flatMap((a) => {
+    const { spid, triggerSpid, preset: _preset, mediaKind: _media, ...rest } = a
+    if (triggerSpid == null) return []
+    const on = ref(spid)
+    const by = ref(triggerSpid)
+    if (!on || !by) return []
+    return [
+      {
+        ...rest,
+        sourceId: on.id,
+        ...(on.groupId ? { groupId: on.groupId } : {}),
+        triggerId: by.id,
+        ...(by.groupId ? { triggerGroupId: by.groupId } : {}),
+      },
+    ]
+  })
 }
 
 export const slideHandlers = {
@@ -361,16 +445,21 @@ export const slideHandlers = {
     }
     const out: AnimationItem[] = []
     for (const a of getSlideAnimations(slide)) {
+      // started by a click on a shape: the app has no row for these, and set-animations keeps them
+      if (a.triggerSpid != null) continue
       const el = bySpid.get(a.spid)
       if (!el) continue // Leftover animations whose target shape was deleted are not echoed back
       out.push({
         sourceId: el.id,
         targetName: el.name || typeLabel[el.type] || tm('labelObject'),
-        effect: a.effect,
+        ...listedEffect(a),
         trigger: a.trigger,
         durationMs: a.durationMs,
         delayMs: a.delayMs,
         ...(a.presetXml ? { presetXml: a.presetXml, preset: a.preset } : {}),
+        ...(a.variant ? { variant: a.variant } : {}),
+        ...(a.pathPreset != null ? { pathPreset: a.pathPreset } : {}),
+        ...(a.pathLocked ? { pathLocked: true } : {}),
         // a modelled directional effect carries its own direction; a top wipe must not
         // come back to the player as a bare 'wipe' and play bottom-up
         ...(a.direction != null ? { direction: a.direction } : {}),
@@ -397,7 +486,16 @@ export const slideHandlers = {
     const session = sessions.get(ctx.clientId)
     if (!session) return false
     const r = sessionTxn(session, {
-      ops: [{ op: 'setAnimations', target: { slide: op.slideIndex }, items: op.items }],
+      ops: [
+        {
+          op: 'setAnimations',
+          target: { slide: op.slideIndex },
+          items: [
+            ...op.items.map(effectOfFile),
+            ...triggeredItems(session.opened.deck.slides[op.slideIndex]),
+          ],
+        },
+      ],
     })
     return r !== null
   },

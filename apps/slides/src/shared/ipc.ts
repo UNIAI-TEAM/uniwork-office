@@ -580,7 +580,7 @@ export type TransitionKind =
 // ── Shape animations (the "Animations" tab) ──────────────────────────
 
 /** Reveal direction for the directional effects. 'bottom' reveals upward (default). */
-export type AnimDirection = 'top' | 'bottom' | 'left' | 'right'
+export type AnimDirection = NonNullable<SlideAnimation['direction']>
 
 export type AnimEffectKind =
   | 'appear'
@@ -611,7 +611,12 @@ export type AnimEffectKind =
 export type AnimTrigger = 'onClick' | 'withPrev' | 'afterPrev'
 
 /** One animation (list order = play order); sourceId locates the target element. */
-export interface AnimationItem extends Pick<SlideAnimation, 'presetXml' | 'preset'> {
+export interface AnimationItem extends Pick<
+  SlideAnimation,
+  'presetXml' | 'preset' | 'variant' | 'pathPreset' | 'pathLocked'
+> {
+  /** The effect as the file has it, when the app lists no such effect and `effect` stands in */
+  heldEffect?: SlideAnimation['effect']
   sourceId: string
   /** Target element display name (shown in the animation pane, filled by the main process) */
   targetName: string
