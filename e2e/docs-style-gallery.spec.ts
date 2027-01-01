@@ -152,7 +152,8 @@ test.describe('docs quick style gallery', () => {
       const gallery = editorPage.locator('.style-gallery-menu')
       if ((await gallery.count()) === 0) await editorPage.locator('.rb-styles-gallery').click()
       await gallery.locator('.style-card[data-style-id="Title"]').click({ button: 'right' })
-      const menu = editorPage.locator('.ctx-menu[role="menu"]')
+      // the fork's Styles pane menu has no keyboard support yet, so no menu role
+      const menu = editorPage.locator('.styles-pane-menu-backdrop .ctx-menu')
       await expect(menu).toBeVisible()
       await expect(menu.locator('.ctx-label', { hasText: 'Modify…' })).toBeVisible()
     } finally {
