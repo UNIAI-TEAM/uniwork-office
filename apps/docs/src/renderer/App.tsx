@@ -10453,7 +10453,6 @@ export function App() {
             {doc && showStylesPane && (
               <StylesPane
                 ref={stylesPaneRef}
-                ref={stylesPaneRef}
                 editor={editor}
                 styles={ribbonStyles}
                 docDefaults={doc.parsed.docDefaults}
