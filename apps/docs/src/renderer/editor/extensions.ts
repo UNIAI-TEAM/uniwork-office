@@ -38,6 +38,7 @@ import {
 import { SHAPE_INLINE_WRAP } from './floating-z-order'
 import { selectBoxAt, selectedBoxPlugin } from './selected-box'
 import { typeIntoShapePlugin } from './type-into-shape'
+import { objectMultiSelectPlugin, type ObjectUnit } from './object-multi-select'
 import { StreamingTailGuardExtension } from './streaming-tail-guard'
 import { PermRegionsExtension } from './perm-regions'
 import { AiScopeGuardExtension } from './ai-scope-guard'
@@ -4761,6 +4762,7 @@ export const DocProtected = Node.create({
       floatingObjectDragPlugin(),
       selectedBoxPlugin(),
       typeIntoShapePlugin(),
+      objectMultiSelectPlugin(floatingObjectUnitAt),
     ]
   },
 })
@@ -7869,6 +7871,33 @@ export function findBehindBoxAt(x: number, y: number): HTMLElement | null {
     }
   }
   return null
+}
+
+/**
+ * The picture, shape or text box a press landed on, behind-text ones
+ * included: its node, and which of the node's boxes when it is one.
+ */
+export function floatingObjectUnitAt(view: EditorView, event: MouseEvent): ObjectUnit | null {
+  const run = runPictureAtEvent(view, event.target, event.clientX, event.clientY)
+  if (run) return { pos: run.pos, box: null }
+  const target = event.target as HTMLElement | null
+  const hit =
+    (target?.closest?.('.doc-textbox, .doc-img-wrap') as HTMLElement | null) ??
+    findFloatImageAt(event.clientX, event.clientY) ??
+    findBehindBoxAt(event.clientX, event.clientY)
+  const wrapper = hit?.closest('.doc-protected')
+  if (!wrapper || !view.dom.contains(wrapper)) return null
+  let pos: number | null = null
+  view.state.doc.descendants((node, p) => {
+    if (pos !== null) return false
+    if (node.type.name === 'docProtected' && view.nodeDOM(p) === wrapper) pos = p
+    return pos === null
+  })
+  if (pos === null) return null
+  const box = hit!.classList.contains('doc-textbox')
+    ? Array.from(wrapper.querySelectorAll('.doc-textbox')).indexOf(hit!)
+    : -1
+  return { pos, box: box >= 0 ? box : null }
 }
 
 export interface ImageParagraphAnchor {
