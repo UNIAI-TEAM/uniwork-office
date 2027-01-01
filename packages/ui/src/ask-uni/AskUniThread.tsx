@@ -420,7 +420,13 @@ export function AskUniThread({
       <AskUniTurn
         key="live-question"
         userName={userName}
-        message={{ id: 'live-question', role: 'user', content: state.question, citations: [] }}
+        message={{
+          id: 'live-question',
+          role: 'user',
+          content: state.question,
+          citations: [],
+          ...(state.skillNames?.length ? { skillNames: state.skillNames } : {}),
+        }}
       />,
     )
     if (showLiveAnswer) {
@@ -434,12 +440,7 @@ export function AskUniThread({
           proposalState={proposalState}
           onRegenerate={
             liveFinished && (askable?.(state.question) ?? true)
-              ? () =>
-                  askAgain(
-                    state.question,
-                    // the history may hold the question by now, with the skills it went with
-                    asked?.content === state.question ? asked.skillNames : undefined,
-                  )
+              ? () => askAgain(state.question, state.skillNames)
               : undefined
           }
           feedback={onFeedback}

@@ -878,14 +878,19 @@ describe('mind turn', () => {
       return 'OUTLINE'
     }
     await h.turn.send('hello', {
-      prepare: async () => {
-        order.push('prepare')
-        return [{ name: 'mau-cong-van', text: 'Viết theo mẫu' }]
+      requestKey: 'key-1',
+      prepare: async (key) => {
+        order.push(`prepare ${key}`)
+        return {
+          skills: [{ name: 'mau-cong-van', text: 'Viết theo mẫu' }],
+          commit: () => void order.push('commit'),
+        }
       },
     })
 
-    expect(order).toEqual(['prepare', 'context'])
+    expect(order).toEqual(['prepare key-1', 'commit', 'context'])
     expect(server.starts[0]!.skills).toEqual([{ name: 'mau-cong-van', text: 'Viết theo mẫu' }])
+    expect(server.starts[0]!.request_key).toBe('key-1')
   })
 
   it.each([
@@ -895,14 +900,16 @@ describe('mind turn', () => {
     const server = new FakeMindServer(answered('ok'))
     const h = harness(server)
     let ready = (): void => {}
+    const commit = vi.fn()
     const run = h.turn.send('hello', {
-      prepare: () => new Promise<void>((resolve) => (ready = resolve)),
+      prepare: () => new Promise((resolve) => (ready = () => resolve({ commit }))),
     })
     await vi.advanceTimersByTimeAsync(0)
     leave(h.turn)
     ready()
     await run
 
+    expect(commit).not.toHaveBeenCalled()
     expect(server.starts).toEqual([])
     expect(h.spies.onDone).toHaveBeenCalledWith(expect.objectContaining({ cancelled: true }))
   })

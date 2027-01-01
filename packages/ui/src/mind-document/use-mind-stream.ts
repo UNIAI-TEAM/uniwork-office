@@ -327,17 +327,32 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   const send = useCallback(
     (question: string, key: string, pending: boolean, prepare?: MindSendOptions['prepare']) => {
       live.current.last = { question, key, pending, prepare }
+      // the question on screen names the skills it went with
+      const named: MindSendOptions['prepare'] =
+        prepare &&
+        (async (requestKey) => {
+          const prepared = await prepare(requestKey)
+          return (
+            prepared && {
+              ...prepared,
+              commit: () => {
+                prepared.commit?.()
+                patch({ skillNames: prepared.skills?.map((s) => s.name) })
+              },
+            }
+          )
+        })
       begin(question, () =>
         pending
           ? turn.runPending('', { requestKey: key })
           : turn.send(question, {
               requestKey: key,
               fresh: live.current.fresh,
-              ...(prepare ? { prepare } : {}),
+              ...(named ? { prepare: named } : {}),
             }),
       )
     },
-    [turn, begin],
+    [turn, begin, patch],
   )
 
   const ask = useCallback(

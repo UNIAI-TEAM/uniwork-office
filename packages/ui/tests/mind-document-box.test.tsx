@@ -53,6 +53,7 @@ function editorBox() {
     used,
     back,
     held,
+    empty: () => held.now === null,
     take(): MindBoxContents | null {
       const taken = held.now
       if (!taken) return null
@@ -214,6 +215,144 @@ describe('mind document box', () => {
     expect(server.starts.map((s) => s.question)).toEqual(['câu một'])
     expect(panel.el.querySelector('.ai-queue-text')?.textContent).toBe('câu hai')
     expect(panel.text()).toContain(vt('skillUnreadable'))
+  })
+
+  it('asks a stored question with no skills without taking what stands in the box', async () => {
+    const skills = skillApi({ mau: 'Viết theo mẫu' })
+    const box = editorBox()
+    const { host, server } = fakeHost(BOUND, [answer('một')])
+    panel = await mountPanel({ host, editor: editor(), skills, box })
+    await choose('mau')
+    await panel.press(askUniText('vi', 'askUniV2Regenerate'))
+
+    expect(server.starts[0]!.skills).toBeUndefined()
+    expect(box.held.now).toBe('Vùng A')
+    expect(panel.el.querySelector('.ai-skill-chip')?.textContent).toContain('mau')
+  })
+
+  /** a skill read that answers when the test says */
+  function slowRead(skills: ReturnType<typeof skillApi>) {
+    const read = { fail: () => {}, done: () => {} }
+    skills.skillText.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve, reject) => {
+          read.done = () => resolve('Viết theo mẫu')
+          read.fail = () => reject(new Error('denied'))
+        }),
+    )
+    return read
+  }
+
+  it('holds a question that cannot go first in line when the box has the next one', async () => {
+    const skills = skillApi({ mau: 'Viết theo mẫu' })
+    const box = editorBox()
+    const { host, server } = fakeHost(BOUND, [answer('một')])
+    panel = await mountPanel({ host, editor: editor(), skills, box })
+    await choose('mau')
+    const read = slowRead(skills)
+    await panel.say('câu A')
+    await panel.type('câu B')
+    await act(async () => read.fail())
+    await panel.settle(2_000)
+
+    expect(server.starts).toEqual([])
+    expect(panel.box()!.value).toBe('câu B')
+    expect(box.back).toEqual([])
+    expect(panel.el.querySelector('.ai-queue-text')?.textContent).toBe('câu A')
+    expect(panel.el.querySelector('.ai-skill-chip-remove')).toBeNull()
+  })
+
+  it('leaves the box alone when a queued message fails after a refused one', async () => {
+    const skills = skillApi({ mau: 'Viết theo mẫu' })
+    const first = gate()
+    const { host, server } = fakeHost(BOUND, [answer('một', first.promise)])
+    server.refuse.start = 'ai_provider_error'
+    panel = await mountPanel({ host, editor: editor(), skills })
+    await choose('mau')
+    await panel.say('câu đã bị từ chối')
+    server.refuse.start = undefined
+    await panel.say('câu chạy')
+    await choose('mau')
+    await panel.say('câu chờ')
+    skills.skillText.mockRejectedValue(new Error('denied'))
+    first.open()
+    await panel.settle(5_000)
+
+    expect(panel.box()!.value).toBe('')
+    expect(panel.el.querySelector('.ai-queue-text')?.textContent).toBe('câu chờ')
+  })
+
+  it('says nothing and changes nothing when stopped while a skill is read', async () => {
+    const skills = skillApi({ mau: 'Viết theo mẫu' })
+    const box = editorBox()
+    const { host, server } = fakeHost(BOUND)
+    panel = await mountPanel({ host, editor: editor(), skills, box })
+    await choose('mau')
+    const read = slowRead(skills)
+    await panel.say('câu A')
+    // Stop ignores a press that comes right with the send
+    await panel.settle(1_000)
+    await panel.press(askUniText('vi', 'askUniStop'))
+    await act(async () => read.done())
+    await panel.settle(2_000)
+
+    expect(server.starts).toEqual([])
+    expect(box.used).toEqual([])
+  })
+
+  it('confirms a lost start with the texts it went with', async () => {
+    const skills = skillApi({ mau: 'Viết theo mẫu' })
+    const { host, server } = fakeHost({ conversation: null, messages: [] }, [answer('một')])
+    server.lose.start = 100
+    panel = await mountPanel({ host, editor: editor(), skills })
+    await choose('mau')
+    await panel.say('viết giúp')
+    skills.skillText.mockRejectedValue(new Error('denied'))
+    server.lose.start = 0
+    await panel.settle(20_000)
+
+    expect(skills.skillText).toHaveBeenCalledTimes(1)
+    expect(server.starts.at(-1)!.skills).toEqual([{ name: 'mau', text: 'Viết theo mẫu' }])
+    expect(panel.text()).not.toContain(vt('skillUnreadable'))
+  })
+
+  it('keeps the chosen skills with the chat they were chosen in', async () => {
+    const skills = skillApi({ mau: 'Viết theo mẫu' })
+    const { host } = fakeHost(BOUND)
+    panel = await mountPanel({ host, editor: editor(), skills })
+    await choose('mau')
+    await panel.press(vt('newChat'))
+
+    expect(panel.el.querySelector('.ai-skill-chip')).toBeNull()
+  })
+
+  it('will not send more than three skills', async () => {
+    const skills = skillApi({ a: '1', b: '2', c: '3', d: '4' })
+    const asked = msg('m1', 'user', 'viết giúp', { skillNames: ['a', 'b', 'c', 'd'] })
+    const { host, server } = fakeHost({ ...BOUND, messages: [asked, msg('m2', 'assistant', 'X')] })
+    panel = await mountPanel({ host, editor: editor(), skills })
+    await panel.press(askUniText('vi', 'askUniV2Regenerate'))
+
+    expect(server.starts).toEqual([])
+    expect(panel.text()).toContain(vt('skillsTooLong'))
+  })
+
+  it('asks the turn just answered again with its own skills', async () => {
+    const skills = skillApi({ mau: 'Viết theo mẫu' })
+    const { host, server } = fakeHost(BOUND, [answer('một'), answer('hai')])
+    panel = await mountPanel({ host, editor: editor(), skills })
+    await choose('mau')
+    await panel.say('viết giúp')
+    const regenerate = [...panel.el.querySelectorAll<HTMLButtonElement>('button')].filter(
+      (b) => b.getAttribute('aria-label') === askUniText('vi', 'askUniV2Regenerate'),
+    )
+    await act(async () => regenerate.at(-1)!.click())
+    await panel.settle()
+
+    expect(server.starts[1]).toMatchObject({
+      question: 'viết giúp',
+      skills: [{ name: 'mau', text: 'Viết theo mẫu' }],
+    })
   })
 
   it('asks the same question again with the same box and skills', async () => {

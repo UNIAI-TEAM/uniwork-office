@@ -2,7 +2,13 @@
  * What goes with a question besides its words, put in place as it is sent: the editor's box
  * contents, and the texts of the chosen skills, which are read from the host at that moment.
  */
-import { MIND_SKILLS_MAX_BYTES, MindRouteError, type MindSkill } from '@genoffice/agent-core'
+import {
+  MIND_SKILLS_MAX_BYTES,
+  MindRouteError,
+  type MindPrepared,
+  type MindSkill,
+} from '@genoffice/agent-core'
+import { MAX_ATTACHED_SKILLS } from '../AiSkillsMenu'
 import type { SkillAttachmentApi } from '../skill-attachments'
 import type { MindAttached } from './queue'
 
@@ -17,29 +23,59 @@ async function readSkill(
   api: SkillAttachmentApi | undefined,
   name: string,
 ): Promise<MindSkill | null> {
+  let text: string
   try {
-    const text = await api!.skillText!(name)
-    return text ? { name, text } : null
+    text = await api!.skillText!(name)
   } catch (err) {
     if (/no installed skill named/.test(String(err))) return null
     throw new MindRouteError('skill_unreadable')
   }
+  if (!text.trim()) throw new MindRouteError('skill_unreadable')
+  return { name, text }
 }
 
+interface Read {
+  /** the request key the skills were read for */
+  key: string
+  found: MindSkill[]
+  missing: string[]
+}
+
+async function readSkills(
+  api: SkillAttachmentApi | undefined,
+  key: string,
+  names: readonly string[],
+): Promise<Read> {
+  if (names.length > MAX_ATTACHED_SKILLS) throw new MindRouteError('mind_skills_limit')
+  const read = await Promise.all(names.map((name) => readSkill(api, name)))
+  const found = read.filter((s): s is MindSkill => s !== null)
+  const encoder = new TextEncoder()
+  const size = found.reduce((total, s) => total + encoder.encode(s.text).length, 0)
+  if (size > MIND_SKILLS_MAX_BYTES) throw new MindRouteError('mind_skills_limit')
+  return { key, found, missing: names.filter((_, i) => read[i] === null) }
+}
+
+/** a message asked once more under its key goes with the texts it went with, not with new ones */
+const lastRead = new WeakMap<MindAttached, Read>()
+
 export function prepareQuestion(
-  { skills, box }: MindAttached,
+  attached: MindAttached,
   api: () => SkillAttachmentApi | undefined,
   missing: (names: string[]) => void,
-): () => Promise<MindSkill[]> {
-  return async () => {
-    const read = await Promise.all(skills.map((name) => readSkill(api(), name)))
-    const found = read.filter((s): s is MindSkill => s !== null)
-    missing(skills.filter((_, i) => read[i] === null))
-    const encoder = new TextEncoder()
-    const size = found.reduce((total, s) => total + encoder.encode(s.text).length, 0)
-    if (size > MIND_SKILLS_MAX_BYTES) throw new MindRouteError('mind_skills_limit')
-    // last, right before the context is read: another question may have been prepared meanwhile
-    box?.apply()
-    return found
+): (requestKey: string) => Promise<MindPrepared> {
+  return async (requestKey) => {
+    let read = lastRead.get(attached)
+    if (read?.key !== requestKey) {
+      read = await readSkills(api(), requestKey, attached.skills)
+      lastRead.set(attached, read)
+    }
+    const { found, missing: gone } = read
+    return {
+      skills: found,
+      commit: () => {
+        missing(gone)
+        attached.box?.apply()
+      },
+    }
   }
 }

@@ -49,6 +49,8 @@ export interface MindBoxContents {
 export interface MindBoxPort {
   /** take what is there as a question is sent or queued; null when there is nothing */
   take(): MindBoxContents | null
+  /** nothing the person put into the box waits for the next message */
+  empty(): boolean
 }
 
 /**

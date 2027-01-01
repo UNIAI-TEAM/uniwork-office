@@ -245,7 +245,8 @@ function Chat({
         <AskUniThread
           conversationId={conversationId}
           stream={stream}
-          onRegenerate={session.ask}
+          // a stored question asked again takes nothing of what stands in the box
+          onRegenerate={(question, skillNames = []) => session.ask(question, skillNames)}
           canRegenerate={() => !session.locked}
           waiting={session.review !== null}
           onStatus={onStatus}
