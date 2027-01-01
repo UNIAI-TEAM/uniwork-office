@@ -425,7 +425,8 @@ describe('save', () => {
     const call = t.mock.calls.find((c) => c.type === 'api.saveAs')!
     expect(call.payload).toMatchObject({ name: 'Budget.xlsx', sourceFileId: t.file.fileId })
     expect(result.canceled).toBe(false)
-    if (!result.canceled && 'file' in result) expect(result.file.path).toMatch(/^uniwork:\/\/files\/f2\/Budget\.xlsx$/)
+    if (!result.canceled && 'file' in result)
+      expect(result.file.path).toMatch(/^uniwork:\/\/files\/f2\/Budget\.xlsx$/)
 
     t.mock.override('api.saveAs', () => Promise.reject(protocolError('cancelled')))
     const after = (result as { file: WorkbookFile }).file
@@ -1351,7 +1352,8 @@ describe('draft recovery (C18)', () => {
     expect(save.payload).toMatchObject({ fileId: t.file.fileId, etag: t.file.etag })
     expect(dec(t.mock.bytesOf(t.file.fileId))).toBe('v1|0:0=5|')
     expect(result.canceled).toBe(false)
-    if (!result.canceled && 'file' in result) expect(result.file.restoredFromRecovery).not.toBe(true)
+    if (!result.canceled && 'file' in result)
+      expect(result.file.restoredFromRecovery).not.toBe(true)
     expect(t.api.state.isDirty()).toBe(false)
     t.desktop.notifyPendingEdits(0)
     expect(t.api.state.isDirty()).toBe(false)
