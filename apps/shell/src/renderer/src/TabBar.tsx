@@ -458,6 +458,21 @@ export function TabBar() {
     return () => strip.removeEventListener('wheel', onWheel)
   }, [])
 
+  // Home sticks at the strip's start (#2990): scrolling a tab into view keeps
+  // it clear of Home instead of parking it underneath
+  useEffect(() => {
+    const strip = stripRef.current
+    const home = strip?.querySelector<HTMLElement>('.tab-item.tab-home')
+    if (!strip || !home) return
+    const pad = (): void => {
+      strip.style.scrollPaddingInlineStart = `${home.offsetWidth + 10}px`
+    }
+    pad()
+    const observer = new ResizeObserver(pad)
+    observer.observe(home)
+    return () => observer.disconnect()
+  }, [])
+
   // G5-06u-TS: a narrow bar (a high UI scale) draws the compact strip, see
   // tab-strip-compact.ts. Read off the window, the scale and the tab count
   // only, so no pill or toggle form can flip it back.

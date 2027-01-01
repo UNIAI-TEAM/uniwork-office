@@ -4,6 +4,9 @@ export const id = {
   setTabSleep: 'Tidurkan tab tidak aktif',
   setTabSleepDesc:
     'Saat banyak tab terbuka, tab yang lama tidak dilihat melepaskan memorinya dan membuka kembali berkasnya saat Anda kembali. Tab dengan perubahan belum disimpan atau yang disematkan tidak pernah tidur.',
+  setStayOnHome: 'Tetap di Beranda saat membuka dokumen',
+  setStayOnHomeDesc:
+    'Dokumen yang dibuka dari Beranda ditambahkan sebagai tab di latar belakang tanpa beralih ke sana; masing-masing dimuat saat Anda mengeklik tabnya.',
   tabSleeping: 'Tidur',
   setGeneralSub: 'Bahasa, tema, dokumen, dan preferensi saat mulai.',
   setAboutSub: 'Versi, pembaruan, dan informasi aplikasi.',

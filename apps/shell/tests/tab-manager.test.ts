@@ -2023,6 +2023,28 @@ describe('sleeping local tabs', () => {
     })
   })
 
+  it('adds a background tab with no view and loads it when first shown (#2990)', () => {
+    const docsBefore = createDocsView.mock.calls.length
+    const doc = manager.addBackgroundTab('docs', '/local/a.docx')
+    const sheet = manager.addBackgroundTab('sheets', '/local/b.xlsx')
+    expect(manager.homeIsActive()).toBe(true)
+    expect(createDocsView.mock.calls.length).toBe(docsBefore)
+    expect(manager.findDocsTabByPath('/local/a.docx')).toBe(doc)
+    expect(
+      manager
+        .list()
+        .filter((t) => t.dormant)
+        .map((t) => t.id),
+    ).toEqual([doc, sheet])
+    // docs never sleeps, yet a background docs tab still has to wake
+    manager.activateTab(doc)
+    expect(createDocsView).toHaveBeenLastCalledWith('/local/a.docx')
+    expect(lastCreatedView(createDocsView).setVisible).toHaveBeenLastCalledWith(true)
+    expect(manager.list().find((t) => t.id === doc)).toMatchObject({ active: true })
+    expect(manager.list().find((t) => t.id === doc)?.dormant).toBeUndefined()
+    expect(manager.homeIsActive()).toBe(false)
+  })
+
   it('skips managed, pinned, dirty, drafting, AI and active views even under pressure', async () => {
     manager.openPdfTab('/workspace/bound.pdf')
     manager.setPinned(manager.openPdfTab('/local/pin.pdf'), true)

@@ -790,6 +790,12 @@ function currentCsvImportLimitMb(): number {
   return csvImportLimitMb(readAppSettings(APP_SETTINGS_PATH()))
 }
 
+/** "Stay on Home when opening a document" (#2990); off unless turned on */
+let cachedStayOnHome: boolean | undefined
+function stayOnHomeEnabled(): boolean {
+  return (cachedStayOnHome ??= readAppSettings(APP_SETTINGS_PATH()).stayOnHomeWhenOpening === true)
+}
+
 let cachedTabSleep: boolean | undefined
 function tabSleepEnabled(): boolean {
   return (cachedTabSleep ??= readAppSettings(APP_SETTINGS_PATH()).tabSleepEnabled !== false)
@@ -5112,8 +5118,8 @@ function registerDroppedFilesIpc(): void {
 }
 
 /** the single router: extension decides which module owns the file; false = nothing opened */
-function openDocumentPath(filePath: string): boolean {
-  return routeDocumentPath(filePath)
+function openDocumentPath(filePath: string, background = false): boolean {
+  return routeDocumentPath(filePath, background)
 }
 
 /**
@@ -5278,7 +5284,11 @@ const cloudLegacyConverter = createCloudLegacyConverter({
   t: (key, params) => tLegacyOpen(currentLang(), key, params),
 })
 
-function routeDocumentPath(filePath: string): boolean {
+function routeDocumentPath(
+  filePath: string,
+  /** add the tab without showing it; an already open one stays where it is (#2990) */
+  background = false,
+): boolean {
   // G5-04g: every open route (File > Open, recents, argv, drag, MCP, a module
   // asking for another file) passes through here, so a working copy whose folder
   // declares a store this build does not read is refused in one place: main
@@ -5297,7 +5307,9 @@ function routeDocumentPath(filePath: string): boolean {
   if (DOCX_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findDocsTabByPath(filePath)
-    if (existing) tabManager.activateTab(existing)
+    if (existing) {
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) tabManager.addBackgroundTab('docs', filePath)
     else tabManager.openDocsTab(filePath)
     return true
   }
@@ -5305,7 +5317,9 @@ function routeDocumentPath(filePath: string): boolean {
     recordRecentFile(filePath)
     const existing = tabManager.findSheetsTabByPath(filePath)
     if (existing) {
-      tabManager.activateTab(existing)
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) {
+      tabManager.addBackgroundTab('sheets', filePath)
     } else {
       tabManager.openSheetsTab(filePath)
       startQueuedWorkbookNudge()
@@ -5316,7 +5330,9 @@ function routeDocumentPath(filePath: string): boolean {
     recordRecentFile(filePath)
     const existing = tabManager.findSlidesTabByPath(filePath)
     if (existing) {
-      tabManager.activateTab(existing)
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) {
+      tabManager.addBackgroundTab('slides', filePath)
     } else {
       // For a new tab the path goes through the pending queue; the renderer consumes it after mounting
       tabManager.openSlidesTab(filePath)
@@ -5326,21 +5342,27 @@ function routeDocumentPath(filePath: string): boolean {
   if (PDF_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findPdfTabByPath(filePath)
-    if (existing) tabManager.activateTab(existing)
+    if (existing) {
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) tabManager.addBackgroundTab('pdf', filePath)
     else tabManager.openPdfTab(filePath)
     return true
   }
   if (TEXT_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findMarkdownTabByPath(filePath)
-    if (existing) tabManager.activateTab(existing)
+    if (existing) {
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) tabManager.addBackgroundTab('markdown', filePath)
     else tabManager.openMarkdownTab(filePath)
     return true
   }
   if (HTML_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findHtmlTabByPath(filePath)
-    if (existing) tabManager.activateTab(existing)
+    if (existing) {
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) tabManager.addBackgroundTab('html', filePath)
     else tabManager.openHtmlTab(filePath)
     return true
   }
@@ -5852,7 +5874,13 @@ function registerHomeIpc(): void {
       !canReadAttachment(event.sender, path, ownDoc, isUniworkBoundPath)
     )
       return
-    openDocumentPath(path)
+    // "Stay on Home when opening a document" (#2990): a document opened from the
+    // Home page while Home is on screen is added as a tab without switching to it
+    const background =
+      stayOnHomeEnabled() &&
+      event.sender === shellWindow?.webContents &&
+      tabManager?.homeIsActive() === true
+    openDocumentPath(path, background)
     fileIndexer?.refresh()
   })
 
@@ -6330,6 +6358,13 @@ function registerHomeIpc(): void {
     writeAppSettings(APP_SETTINGS_PATH(), { tabSleepEnabled: on })
     cachedTabSleep = on
   })
+  guardedIpc.handle(HOME_CHANNELS.getStayOnHome, stayOnHomeEnabled)
+  guardedIpc.handle(HOME_CHANNELS.setStayOnHome, (_event, on: unknown) => {
+    if (typeof on !== 'boolean') return
+    writeAppSettings(APP_SETTINGS_PATH(), { stayOnHomeWhenOpening: on })
+    cachedStayOnHome = on
+  })
+
   guardedIpc.handle(HOME_CHANNELS.getAutoSaveDefault, (): AutoSaveDefault =>
     currentAutoSaveDefault(),
   )
