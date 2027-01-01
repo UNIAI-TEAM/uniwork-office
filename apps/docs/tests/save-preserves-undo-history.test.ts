@@ -1000,64 +1000,82 @@ describe('Docs save preserves undo history and selections via epoch-tagged ancho
     expect(await again.file('word/document.xml')!.async('string')).toContain('c+d')
   })
 
-  it.each([
-    ['another block deleted', false],
-    ['a chart inserted', true],
-  ])('keeps a protected block edited before a rewriting save (%s)', async (_, chart) => {
-    const equation = (v: string): string =>
-      `<w:p><m:oMathPara><m:oMath><m:r><m:t>${v}</m:t></m:r></m:oMath></m:oMathPara></w:p>`
-    const { editor, ctx, path } = await createDocFixture(
-      '<w:p><w:r><w:t>Keep me</w:t></w:r></w:p>' + equation('a+b') + equation('c+d'),
-    )
-    const documentXml = async () =>
-      (await JSZip.loadAsync(await readFile(path))).file('word/document.xml')!.async('string')
-    const snapshot = editor.getJSON()
+  it.each(['another block deleted', 'a chart inserted', 'its ink erased', 'two edited alike'])(
+    'keeps a protected block edited before a rewriting save (%s)',
+    async (scenario) => {
+      const equation = (v: string): string =>
+        `<w:p><m:oMathPara><m:oMath><m:r><m:t>${v}</m:t></m:r></m:oMath></m:oMathPara></w:p>`
+      const ink =
+        '<w:r><w:drawing><wp:anchor><wp:docPr id="7" name="aidocs-ink-1"/></wp:anchor></w:drawing></w:r>'
+      const inked =
+        scenario === 'its ink erased'
+          ? equation('c+d').replace('</w:p>', () => ink + '</w:p>')
+          : equation('c+d')
+      const { editor, ctx, path, state } = await createDocFixture(
+        '<w:p><w:r><w:t>Keep me</w:t></w:r></w:p>' + equation('a+b') + inked + equation('e+f'),
+      )
+      const documentXml = async () =>
+        (await JSZip.loadAsync(await readFile(path))).file('word/document.xml')!.async('string')
+      const snapshot = editor.getJSON()
 
-    const editedAt = editor.state.doc.child(0).nodeSize + editor.state.doc.child(1).nodeSize
-    const edited = editor.state.doc.child(2)
-    editor.view.dispatch(
-      editor.state.tr.setNodeMarkup(editedAt, undefined, {
-        ...edited.attrs,
-        formulaDisplay: { ...edited.attrs.formulaDisplay, tokens: ['z+w'] },
-      }),
-    )
-    const from = editor.state.doc.child(0).nodeSize
-    if (chart) {
-      const genChart = {
-        kind: 'bar',
-        categories: ['a'],
-        series: [{ name: 's', values: [1] }],
+      const at = (child: number) => {
+        let pos = 0
+        for (let i = 0; i < child; i++) pos += editor.state.doc.child(i).nodeSize
+        return pos
       }
-      editor.commands.insertContentAt(from, {
-        type: 'docProtected',
-        attrs: { docxIndex: null, blockType: 'chart', genChart },
-      })
-    } else {
-      editor.view.dispatch(editor.state.tr.delete(from, from + editor.state.doc.child(1).nodeSize))
-    }
-    expect(await save(ctx, false, false)).toBe(true)
-    expect(await documentXml()).toContain('z+w')
+      const retype = (child: number) => {
+        const { attrs } = editor.state.doc.child(child)
+        editor.view.dispatch(
+          editor.state.tr.setNodeMarkup(at(child), undefined, {
+            ...attrs,
+            formulaDisplay: { ...attrs.formulaDisplay, tokens: ['z+w'] },
+          }),
+        )
+      }
+      retype(2)
+      if (scenario === 'two edited alike') retype(1)
+      // an erased ink layer is stripped from the XML after the save plan is made
+      if (scenario === 'its ink erased') Object.assign(state, { inksDirty: true })
+      const from = at(1)
+      if (scenario === 'a chart inserted') {
+        const genChart = {
+          kind: 'bar',
+          categories: ['a'],
+          series: [{ name: 's', values: [1] }],
+        }
+        editor.commands.insertContentAt(from, {
+          type: 'docProtected',
+          attrs: { docxIndex: null, blockType: 'chart', genChart },
+        })
+      } else {
+        const gone = scenario === 'another block deleted' ? 1 : 3
+        editor.view.dispatch(editor.state.tr.delete(at(gone), at(gone + 1)))
+      }
+      expect(await save(ctx, false, false)).toBe(true)
+      expect(await documentXml()).toContain('z+w')
 
-    editor
-      .chain()
-      .setMeta(TABLE_TRAILING_SKIP, true)
-      .setMeta(PERM_REGIONS_LOAD, true)
-      .setContent(snapshot as never)
-      .run()
-    expect(await save(ctx, false, false)).toBe(true)
+      editor
+        .chain()
+        .setMeta(TABLE_TRAILING_SKIP, true)
+        .setMeta(PERM_REGIONS_LOAD, true)
+        .setContent(snapshot as never)
+        .run()
+      expect(await save(ctx, false, false)).toBe(true)
 
-    const xml = await documentXml()
-    expect(xml).toContain('c+d')
-    expect(xml).not.toContain('z+w')
-  })
+      const xml = await documentXml()
+      expect(xml).toContain('c+d')
+      expect(xml).not.toContain('z+w')
+      if (scenario === 'two edited alike') expect(xml).toContain('a+b')
+    },
+  )
 
   it('maps a block across a rewrite only when the file kept its XML', async () => {
-    const block = (docxIndex: number, originalXml: string) =>
-      ({ docxIndex, originalXml }) as unknown as Block
+    const block = (docxIndex: number, originalXml: string, type = 'paragraph') =>
+      ({ docxIndex, originalXml, type }) as unknown as Block
     const { editor } = await createDocFixture('<w:p><w:r><w:t>x</w:t></w:r></w:p>')
     const lineage = lineageAfterRewrite(
       editor.state,
-      { saveBlocks: [], saveBlockIndexByDocx: new Map() },
+      new Map(),
       [block(0, '<a/>'), block(1, '<pic rId="1"/>'), block(2, '<same/>'), block(3, '<same/>')],
       [block(0, '<pic rId="2"/>'), block(1, '<a/>'), block(2, '<same/>')],
       1,
@@ -1067,6 +1085,23 @@ describe('Docs save preserves undo history and selections via epoch-tagged ancho
       [0, 1],
       [2, 2],
       [3, 2],
+    ])
+
+    // two edited fields saved alike: each keeps a block of its own
+    const alike = lineageAfterRewrite(
+      editor.state,
+      new Map([
+        [0, '<c/>'],
+        [1, '<c/>'],
+      ]),
+      [block(0, '<a/>', 'passthrough'), block(1, '<b/>', 'passthrough')],
+      [block(0, '<c/>', 'passthrough'), block(1, '<c/>', 'passthrough')],
+      1,
+      2,
+    )
+    expect([...alike.get(1)!.indexMap]).toEqual([
+      [0, 0],
+      [1, 1],
     ])
   })
 

@@ -1100,6 +1100,8 @@ export function firstSaveName(ctx: FileActionContext): string | null {
 export async function buildDocBytes(
   ctx: FileActionContext,
   pmOverride?: PmNode,
+  /** filled with the XML the file got for each anchored block, keyed by its docxIndex */
+  writtenXml?: Map<number, string>,
 ): Promise<Uint8Array | null> {
   const generation = docGeneration
   if (ctx.settleFontSettings) ctx = await ctx.settleFontSettings()
@@ -1180,7 +1182,11 @@ export async function buildDocBytes(
     ctx.sections.at(-1)?.lastBlockIndex,
     ctx.hfPage,
   )
+  const blockXml: string[] = []
   const bytes = await saveDocx(doc.parsed, saveBlocks, {
+    onBlockXml: (index, xml) => {
+      blockXml[index] = xml
+    },
     pageCount: ctx.pageCount,
     newPictures: Object.keys(plan.newPictures).length > 0 ? plan.newPictures : undefined,
     trailingSectPrChange: plan.trailingSectPrChange,
@@ -1218,6 +1224,9 @@ export async function buildDocBytes(
     themeFonts: ctx.themeFontsDirty && ctx.themeFonts ? ctx.themeFonts : undefined,
     themeColors: ctx.themeColorsDirty && ctx.themeColors ? ctx.themeColors : undefined,
   })
+  for (const [docxIndex, at] of plan.saveBlockIndexByDocx) {
+    if (blockXml[at] !== undefined) writtenXml?.set(docxIndex, blockXml[at])
+  }
   return bytes
 }
 
@@ -1697,7 +1706,8 @@ async function saveOnce(
       ? { ...(await ctx.settleFontSettings()), settleFontSettings: undefined }
       : ctx
     if (docGeneration !== generation) return false
-    const bytes = await buildDocBytes(written)
+    const writtenXml = new Map<number, string>()
+    const bytes = await buildDocBytes(written, undefined, writtenXml)
     if (docGeneration !== generation) return false
     if (!bytes) {
       dropProgress()
@@ -1910,8 +1920,7 @@ async function saveOnce(
           ? undefined
           : lineageAfterRewrite(
               editor.state,
-              // the editor still holds the document this save wrote
-              pmDocToSavePlan(editor.getJSON() as PmNode, doc.parsed.blocks),
+              writtenXml,
               doc.parsed.blocks,
               reparsed.blocks,
               previousEpoch,

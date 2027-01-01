@@ -3,7 +3,6 @@ import { Extension } from '@tiptap/core'
 import { Fragment, Mark, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { Step, StepMap, StepResult, type Mappable } from '@tiptap/pm/transform'
-import type { SavePlan } from './convert'
 import { PERM_REGIONS_LOAD } from './perm-regions'
 import { TRACK_IGNORE } from './revisions'
 import { PHASED_APPEND } from './streaming-tail-guard'
@@ -259,44 +258,48 @@ export function buildRebaseIndexMap(
  * The lineage to keep when a save rewrites the document instead of patching it.
  * The undo history goes, but an AI run snapshot from before the save still holds
  * the old anchors and Roll back must resolve them. An anchor moves to a block
- * with the very XML it had, or with the very XML the save wrote for it (an edited
- * equation or field cannot be written from the model; the next save patches the
- * old values back). Any other anchor is left out and its block written from the
- * model, which is how a replaced picture gets its old bytes back.
+ * with the very XML it had. A block the model cannot write (an equation, a
+ * field) moves to the XML the save wrote for it, and the next save patches the
+ * old values back. A replaced picture is not followed: it is rebuilt from its
+ * preview, which gives it its old bytes. Any other anchor is left out and its
+ * block written from the model.
  */
 export function lineageAfterRewrite(
   state: EditorState,
-  plan: Pick<SavePlan, 'saveBlocks' | 'saveBlockIndexByDocx'>,
+  writtenXml: ReadonlyMap<number, string>,
   oldBlocks: readonly Block[],
   newBlocks: readonly Block[],
   fromEpoch: number | null,
   toEpoch: number,
 ): AnchorRebaseState['transitions'] {
-  const written = new Map<string, number[]>()
+  const inFile = new Map<string, number[]>()
   for (const { docxIndex, originalXml } of newBlocks) {
     if (docxIndex === null || originalXml === null) continue
-    const at = written.get(originalXml)
+    const at = inFile.get(originalXml)
     if (at) at.push(docxIndex)
-    else written.set(originalXml, [docxIndex])
+    else inFile.set(originalXml, [docxIndex])
   }
   const indexMap = new Map<number, number>()
-  const seen = new Map<string, number>()
-  for (const { docxIndex, originalXml } of oldBlocks) {
-    if (docxIndex === null || originalXml === null) continue
-    const at = written.get(originalXml)
-    if (!at) continue
-    // equal blocks pair in order; one written once serves them all
-    const nth = seen.get(originalXml) ?? 0
-    seen.set(originalXml, nth + 1)
+  const taken = new Map<string, number>()
+  // equal blocks pair in order; one written once serves them all
+  const follow = (docxIndex: number, xml: string | null | undefined): boolean => {
+    const at = xml ? inFile.get(xml) : undefined
+    if (!at) return false
+    const nth = taken.get(xml!) ?? 0
+    taken.set(xml!, nth + 1)
     indexMap.set(docxIndex, at[Math.min(nth, at.length - 1)]!)
+    return true
   }
-  for (const [docxIndex, at] of plan.saveBlockIndexByDocx) {
-    const block = plan.saveBlocks[at]
-    // a replaced picture's XML gets its new reference only inside the engine
-    if (block?.kind !== 'xml' || block.replaceImage) continue
-    const index = written.get(block.xml)?.[0]
-    if (index !== undefined) indexMap.set(docxIndex, index)
+  // the blocks found by what was written go first: they own those places
+  const byOldXml: Block[] = []
+  for (const block of oldBlocks) {
+    if (block.docxIndex === null) continue
+    const modelCanWrite = block.type === 'image' || REGENERABLE_BLOCK_TYPES.has(block.type)
+    if (modelCanWrite || !follow(block.docxIndex, writtenXml.get(block.docxIndex))) {
+      byOldXml.push(block)
+    }
   }
+  for (const { docxIndex, originalXml } of byOldXml) follow(docxIndex!, originalXml)
   const transitions = new Map(anchorRebaseKey.getState(state)?.transitions)
   transitions.set(fromEpoch, { toEpoch, indexMap })
   return transitions

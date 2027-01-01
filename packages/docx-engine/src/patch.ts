@@ -498,6 +498,8 @@ export type SaveBlock = (
 }
 
 export interface SaveOptions {
+  /** told the XML each final block got in the body, when the body is rebuilt */
+  onBlockXml?: (index: number, xml: string) => void
   /** save timestamp (ISO), written to docProps/core.xml dcterms:modified; default = now */
   savedAt?: string
   /**
@@ -2212,6 +2214,7 @@ export async function saveDocx(
         if (missing) xml = insertBeforeClosingTag(xml, missing)
       }
     }
+    options.onBlockXml?.(i, xml)
     if (fbDocxIndex !== undefined) {
       const leadingOpaque = (opaqueBefore.get(fbDocxIndex) ?? []).join('')
       const trailingOpaque = (opaqueAfter.get(fbDocxIndex) ?? []).join('')
