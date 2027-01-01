@@ -15,6 +15,7 @@ import type { Lang } from '@genoffice/i18n'
 import type { AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
 import type { ChatRunQueue } from '../chat-run-queue'
 import { mindText } from '../strings-mind-document'
+import { useMindStart } from './mind-start'
 import { useMindQueue, type MindCarriedQueue, type MindQueued } from './queue'
 import type { MindConversation, MindDocumentHost, MindDocumentView } from './types'
 import { useMindStream, type MindCardWaiting, type MindWork } from './use-mind-stream'
@@ -113,6 +114,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     lang,
     model: options.model,
   })
+  const { start, asked: startAsked, update: updateStart, end: endStart } = useMindStart()
   const [opening, setOpening] = useState<MindPhase>(host ? 'loading' : 'update')
   const [title, setTitle] = useState('')
   const [noWebSearch, setNoWebSearch] = useState(false)
@@ -253,13 +255,28 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     [],
   )
 
+  /** every question goes out through here: `go` asks it, `queued` when the queue sent it */
+  const send = useCallback(
+    (
+      go: () => void,
+      queued: boolean,
+      conversationId: string | null = mindRef.current.conversationId,
+    ) => {
+      go()
+      const requestKey = mindRef.current.lastKey()
+      if (requestKey) startAsked({ requestKey, conversationId, queued })
+    },
+    [startAsked],
+  )
+
   /** the panel turns to something else */
   const turnAway = useCallback(() => {
     setSwitching(false)
     switches.current++
     wake.current()
+    endStart()
     return switches.current
-  }, [])
+  }, [endStart])
 
   /** show the words typed for the chat about to be shown, keeping those of the one left */
   const swapDraft = useCallback((to: string | null) => {
@@ -321,7 +338,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       if (!(await take(id, at, { over }))) return
       setOpening('ready')
       if (view.pending) {
-        mindRef.current.runPending(mindText(lang, 'pendingQuestion', { title: view.pending.title }))
+        const shown = mindText(lang, 'pendingQuestion', { title: view.pending.title })
+        send(() => mindRef.current.runPending(shown), false, id)
       }
     })().catch(failed)
     // one opening per attempt: a new host object for the same document is not a new opening
@@ -454,19 +472,20 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       setModeFailed(true)
     }
   }, [])
+  /** the server took the last question up */
+  const named = mind.stream.state.started
   const unnamed =
     mind.stream.state.status === 'error' &&
-    !mind.stream.state.started &&
+    !named &&
     (mind.code === 'connection_lost' || mind.code === 'mind_busy')
-  const [otherTurn, setOtherTurn] = useState<string | null>(null)
-  /** a lost start is being looked for: nothing else is asked meanwhile */
-  const [confirming, setConfirming] = useState(false)
   /** the key already sent again, so that a connection that stays bad is not asked in a loop */
   const confirmed = useRef<string | null>(null)
   // the button comes with the preview step, and only for someone who may change the file
   const offered = canEdit && editor.preview !== undefined && mode !== undefined
 
   const blocked = mind.moved || phase !== 'ready' || switching
+  /** a lost start is being looked for: nothing else is asked meanwhile */
+  const confirming = start?.state === 'finding' || start?.state === 'again'
   const locked = blocked || confirming
   const { queue, queueing, carried } = useMindQueue({
     stream: mind.stream,
@@ -476,7 +495,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     initial: options.initialQueue,
     ready: phase === 'ready',
     onChange: options.onQueueChange,
-    submit: mind.ask,
+    submit: (question, key) => send(() => mind.ask(question, key), true),
   })
   holdQueue.current = queue.hold
 
@@ -484,77 +503,81 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   lockedRef.current = locked
   const queueRef = useRef(queue)
   queueRef.current = queue
-  /** ask the last question again: the queued message only when it is that very request */
+  /** ask the last question again: the queue sends its own copy, so that none stays behind */
   const askAgain = useCallback(() => {
     const key = mindRef.current.lastKey()
     const held = queueRef.current.queued.find((m) => m.meta.requestKey === key)
-    if (!held || !queueRef.current.retry(held.text)) mindRef.current.stream.retry()
-  }, [])
+    if (held) queueRef.current.sendNow(held.id)
+    else send(() => mindRef.current.stream.retry(), false)
+  }, [send])
   const stream = useMemo<AskUniStreamHandle>(
     () => ({
       ...mind.stream,
+      stop: () => {
+        endStart()
+        mind.stream.stop()
+      },
       // "ask again" sends the message the queue took back, not a copy that leaves it there
       retry: () => {
         if (!lockedRef.current) askAgain()
       },
     }),
-    [mind.stream, askAgain],
+    [mind.stream, askAgain, endStart],
   )
 
-  // a start nobody answered, or a busy chat: whatever runs is read by name, shown and stoppable
+  // what becomes of a start nobody answered, or one a busy chat refused: each state is acted on
+  // here, in the render that shows the queue and the place as they are with it
   useEffect(() => {
-    if (!unnamed) return
-    const lost = mindRef.current.code === 'connection_lost'
-    const key = mindRef.current.lastKey()
-    if (lost && key === confirmed.current) return
-    /** the same key again: the server answers with the turn it opened, or says the chat is busy */
-    const confirm = (): void => {
-      confirmed.current = key
+    if (!start) return
+    if (blocked || named) {
+      endStart()
+      return
+    }
+    const { id, requestKey, conversationId } = start
+    if (start.state === 'again') {
+      endStart()
+      // its words were taken out of the queue meanwhile: they are not wanted any more
+      if (start.queued && !queue.queued.some((m) => m.meta.requestKey === requestKey)) return
+      // the same key: the server answers with the turn it opened, or says the chat is busy
+      confirmed.current = requestKey
       askAgain()
+      return
+    }
+    if (!unnamed || start.state !== 'asked') return
+    const lost = mindRef.current.code === 'connection_lost'
+    if (lost && requestKey === confirmed.current) {
+      endStart()
+      return
     }
     // a chat with no name may exist by now, turn or no turn: only its key says which it is
-    if (lost && mindRef.current.conversationId === null) return confirm()
-    const at = switches.current
-    // a late read says nothing once something else was asked or shown
-    let current = true
-    setConfirming(lost)
+    if (lost && conversationId === null) {
+      updateStart(id, { state: 'again' })
+      return
+    }
+    updateStart(id, { state: lost ? 'finding' : 'busy' })
     void readView().then(
       (view) => {
-        if (!current) return
-        setConfirming(false)
-        const live = view.liveTurn
-        if (!live || at !== switches.current || key !== mindRef.current.lastKey()) return
+        const elsewhere = conversationId !== null && view.conversation?.id !== conversationId
+        if (elsewhere || !view.liveTurn) endStart(id)
         // a turn that may be another request's is shown, never joined: joining stops its card
-        if (lost) confirm()
-        else setOtherTurn(live.id)
+        else updateStart(id, lost ? { state: 'again' } : { other: view.liveTurn.id })
       },
       // out of reach: the thread keeps its "ask again"
-      () => {
-        if (current) setConfirming(false)
-      },
+      () => void endStart(id),
     )
-    return () => {
-      current = false
-      setOtherTurn(null)
-      setConfirming(false)
-    }
-  }, [unnamed, readView, askAgain])
+  }, [start, blocked, named, unnamed, queue.queued, askAgain, endStart, updateStart, readView])
 
   const stopOther = useCallback(() => {
-    if (!otherTurn) return
-    const at = switches.current
-    const key = mindRef.current.lastKey()
-    const still = (): boolean => at === switches.current && key === mindRef.current.lastKey()
-    setOtherTurn(null)
-    void hostRef.current!.routes.stop(otherTurn).then(
+    if (!start?.other) return
+    const { id, other } = start
+    updateStart(id, { other: null })
+    void hostRef.current!.routes.stop(other).then(
       () => {
-        if (still()) mindRef.current.reload()
+        if (endStart(id)) mindRef.current.reload()
       },
-      () => {
-        if (still()) setOtherTurn((shown) => shown ?? otherTurn)
-      },
+      () => updateStart(id, { other }),
     )
-  }, [otherTurn])
+  }, [start, updateStart])
 
   return {
     host,
@@ -580,10 +603,10 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     queueing,
     leftBehind: carried,
     locked,
-    otherTurn,
+    otherTurn: start?.other ?? null,
     stopOther,
     ask: (question) => {
-      if (!locked) mind.ask(question, crypto.randomUUID())
+      if (!locked) send(() => mind.ask(question, crypto.randomUUID()), false)
     },
     loadMessages,
     loadOlder,
