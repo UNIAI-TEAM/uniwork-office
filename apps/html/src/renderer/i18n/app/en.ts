@@ -176,6 +176,7 @@ export const en = {
   imageRemoveBg: 'Remove Background',
   imageResetSize: 'Reset Size',
   imageCutoutTolerance: 'Tolerance',
+  imageCutoutAlmostAll: 'Almost the whole picture would be removed; try a lower tolerance.',
   imageCutoutHint:
     'Background colors are sampled from the image edges; a higher tolerance removes more similar colors. About {pct}% of pixels removed in this preview.',
   imageCropHint:

@@ -179,6 +179,7 @@ export const nl = {
   imageRemoveBg: 'Achtergrond verwijderen',
   imageResetSize: 'Grootte opnieuw instellen',
   imageCutoutTolerance: 'Tolerantie',
+  imageCutoutAlmostAll: 'Bijna de hele afbeelding wordt verwijderd; verlaag de tolerantie.',
   imageCutoutHint:
     'Achtergrondkleuren worden bemonsterd langs de randen van de afbeelding; een hogere tolerantie verwijdert meer vergelijkbare kleuren. Ongeveer {pct}% van de pixels verwijderd in deze voorbeeldweergave.',
   imageCropHint:

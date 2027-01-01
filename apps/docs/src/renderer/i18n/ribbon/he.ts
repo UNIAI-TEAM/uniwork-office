@@ -49,6 +49,7 @@ export const he = {
   ribbonImageLoadFail: 'טעינת התמונה נכשלה',
   ribbonImageProcessFail: 'עיבוד התמונה נכשל',
   ribbonCutoutTolerance: 'סבילות',
+  ribbonCutoutAlmostAll: 'כמעט כל התמונה תוסר; אפשר להקטין את הסבילות.',
   ribbonCutoutHint:
     'צבעי הרקע נדגמים משולי התמונה; סבילות גבוהה יותר מסירה יותר צבעים דומים. כ-{pct}% מהפיקסלים הוסרו בתצוגה מקדימה זו.',
   ribbonOk: 'אישור',
