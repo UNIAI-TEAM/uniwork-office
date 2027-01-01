@@ -303,6 +303,7 @@ export const strings = {
     mdPageSizeLandscape: '横向',
     mdThemeUserSection: '你的主题',
     mdThemeOpenFolder: '打开主题文件夹…',
+    sourceWrap: '自动换行',
   },
   en: {
     ...genofficeMarkdownStrings.en,
@@ -591,6 +592,7 @@ export const strings = {
     mdPageSizeLandscape: 'Landscape',
     mdThemeUserSection: 'Your themes',
     mdThemeOpenFolder: 'Open themes folder…',
+    sourceWrap: 'Wrap lines',
   },
   hu: {
     ...genofficeMarkdownStrings.hu,
@@ -885,6 +887,7 @@ export const strings = {
     mdPageSizeLandscape: 'Fekvő',
     mdThemeUserSection: 'Saját témák',
     mdThemeOpenFolder: 'Témák mappájának megnyitása…',
+    sourceWrap: 'Sorok tördelése',
   },
   vi: {
     ...genofficeMarkdownStrings.vi,
@@ -1172,6 +1175,7 @@ export const strings = {
     mdPageSizeLandscape: 'Khổ ngang',
     mdThemeUserSection: 'Chủ đề của bạn',
     mdThemeOpenFolder: 'Mở thư mục chủ đề…',
+    sourceWrap: 'Tự động xuống dòng',
   },
   ja: {
     ...genofficeMarkdownStrings.ja,
@@ -1459,6 +1463,7 @@ export const strings = {
     mdPageSizeLandscape: '横',
     mdThemeUserSection: '自分のテーマ',
     mdThemeOpenFolder: 'テーマフォルダーを開く…',
+    sourceWrap: '行を折り返す',
   },
   ko: {
     ...genofficeMarkdownStrings.ko,
@@ -1747,6 +1752,7 @@ export const strings = {
     mdPageSizeLandscape: '가로',
     mdThemeUserSection: '내 테마',
     mdThemeOpenFolder: '테마 폴더 열기…',
+    sourceWrap: '줄 바꿈',
   },
   fr: {
     ...genofficeMarkdownStrings.fr,
@@ -2042,6 +2048,7 @@ export const strings = {
     mdPageSizeLandscape: 'Paysage',
     mdThemeUserSection: 'Vos thèmes',
     mdThemeOpenFolder: 'Ouvrir le dossier des thèmes…',
+    sourceWrap: 'Retour automatique à la ligne',
   },
   de: {
     ...genofficeMarkdownStrings.de,
@@ -2336,6 +2343,7 @@ export const strings = {
     mdPageSizeLandscape: 'Querformat',
     mdThemeUserSection: 'Eigene Designs',
     mdThemeOpenFolder: 'Designordner öffnen…',
+    sourceWrap: 'Zeilen umbrechen',
   },
   es: {
     ...genofficeMarkdownStrings.es,
@@ -2628,6 +2636,7 @@ export const strings = {
     mdPageSizeLandscape: 'Horizontal',
     mdThemeUserSection: 'Tus temas',
     mdThemeOpenFolder: 'Abrir la carpeta de temas…',
+    sourceWrap: 'Ajuste de línea',
   },
   th: {
     ...genofficeMarkdownStrings.th,
@@ -2912,6 +2921,7 @@ export const strings = {
     mdPageSizeLandscape: 'แนวนอน',
     mdThemeUserSection: 'ธีมของคุณ',
     mdThemeOpenFolder: 'เปิดโฟลเดอร์ธีม…',
+    sourceWrap: 'ตัดบรรทัดอัตโนมัติ',
   },
   id: {
     ...genofficeMarkdownStrings.id,
@@ -3200,6 +3210,7 @@ export const strings = {
     mdPageSizeLandscape: 'Lanskap',
     mdThemeUserSection: 'Tema Anda',
     mdThemeOpenFolder: 'Buka folder tema…',
+    sourceWrap: 'Bungkus baris',
   },
   ru: {
     ...genofficeMarkdownStrings.ru,
@@ -3489,6 +3500,7 @@ export const strings = {
     mdPageSizeLandscape: 'Альбомная',
     mdThemeUserSection: 'Ваши темы',
     mdThemeOpenFolder: 'Открыть папку тем…',
+    sourceWrap: 'Перенос строк',
   },
   ar: {
     ...genofficeMarkdownStrings.ar,
@@ -3773,6 +3785,7 @@ export const strings = {
     mdPageSizeLandscape: 'أفقي',
     mdThemeUserSection: 'سماتك',
     mdThemeOpenFolder: 'فتح مجلد السمات…',
+    sourceWrap: 'التفاف الأسطر',
   },
   pt: {
     ...genofficeMarkdownStrings.pt,
@@ -4064,6 +4077,7 @@ export const strings = {
     mdPageSizeLandscape: 'Paisagem',
     mdThemeUserSection: 'Seus temas',
     mdThemeOpenFolder: 'Abrir a pasta de temas…',
+    sourceWrap: 'Quebra de linha automática',
   },
   it: {
     ...genofficeMarkdownStrings.it,
@@ -4356,6 +4370,7 @@ export const strings = {
     mdPageSizeLandscape: 'Orizzontale',
     mdThemeUserSection: 'I tuoi temi',
     mdThemeOpenFolder: 'Apri la cartella dei temi…',
+    sourceWrap: 'A capo automatico',
   },
   pl: {
     ...genofficeMarkdownStrings.pl,
@@ -4645,6 +4660,7 @@ export const strings = {
     mdPageSizeLandscape: 'Pozioma',
     mdThemeUserSection: 'Twoje motywy',
     mdThemeOpenFolder: 'Otwórz folder motywów…',
+    sourceWrap: 'Zawijanie wierszy',
   },
   cs: {
     ...genofficeMarkdownStrings.cs,
@@ -4933,6 +4949,7 @@ export const strings = {
     mdPageSizeLandscape: 'Na šířku',
     mdThemeUserSection: 'Vaše motivy',
     mdThemeOpenFolder: 'Otevřít složku motivů…',
+    sourceWrap: 'Zalamovat řádky',
   },
   nl: {
     ...genofficeMarkdownStrings.nl,
@@ -5224,6 +5241,7 @@ export const strings = {
     mdPageSizeLandscape: 'Liggend',
     mdThemeUserSection: 'Je thema’s',
     mdThemeOpenFolder: 'Themamap openen…',
+    sourceWrap: 'Regels afbreken',
   },
   ms: {
     ...genofficeMarkdownStrings.ms,
@@ -5512,6 +5530,7 @@ export const strings = {
     mdPageSizeLandscape: 'Landskap',
     mdThemeUserSection: 'Tema anda',
     mdThemeOpenFolder: 'Buka folder tema…',
+    sourceWrap: 'Balut baris',
   },
   he: {
     ...genofficeMarkdownStrings.he,
@@ -5794,6 +5813,7 @@ export const strings = {
     mdPageSizeLandscape: 'לרוחב',
     mdThemeUserSection: 'ערכות הנושא שלך',
     mdThemeOpenFolder: 'פתיחת תיקיית ערכות הנושא…',
+    sourceWrap: 'גלישת שורות',
   },
   hi: {
     ...genofficeMarkdownStrings.hi,
@@ -6082,6 +6102,7 @@ export const strings = {
     mdPageSizeLandscape: 'लैंडस्केप',
     mdThemeUserSection: 'आपकी थीम',
     mdThemeOpenFolder: 'थीम फ़ोल्डर खोलें…',
+    sourceWrap: 'पंक्तियाँ लपेटें',
   },
   'zh-TW': {
     ...genofficeMarkdownStrings['zh-TW'],
@@ -6361,5 +6382,6 @@ export const strings = {
     mdPageSizeLandscape: '橫向',
     mdThemeUserSection: '你的主題',
     mdThemeOpenFolder: '開啟主題資料夾…',
+    sourceWrap: '自動換行',
   },
 } as const
