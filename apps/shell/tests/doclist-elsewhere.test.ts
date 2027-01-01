@@ -217,6 +217,8 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
             onOpenDocument,
             sidebarHost: sidebarSlot,
             initialSubView: subView,
+            accountId: 'acc_1',
+            organizationId: 'org_a',
           }),
         ),
       )
@@ -798,6 +800,8 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
             sourceId: 's-yes',
             folderId: 'f-hd',
             idempotencyKey: expect.any(String),
+            accountId: 'acc_1',
+            organizationId: 'org_a',
           },
         ],
       ])
