@@ -7421,13 +7421,13 @@ function renderField(xml: string, field: FieldFrame, page: { hasPageNumber: bool
   // DOCPROPERTY instruction must not make the parent a PAGE field
   // (genoffice#2458 — the span is matched by nesting depth, so the parent's
   // instruction is its own and the child's instruction stays the child's)
-  if (/^\s*SECTIONPAGES\b/.test(field.instr)) {
+  if (/^\s*SECTIONPAGES\b/i.test(field.instr)) {
     return emit(`<w:r>${rPr}<w:t>${SECTION_PAGES_MARK}</w:t></w:r>`)
   }
-  if (/^\s*NUMPAGES\b/.test(field.instr)) {
+  if (/^\s*NUMPAGES\b/i.test(field.instr)) {
     return emit(`<w:r>${rPr}<w:t>${TOTAL_PAGES_MARK}</w:t></w:r>`)
   }
-  if (/^\s*PAGE\b/.test(field.instr)) {
+  if (/^\s*PAGE\b/i.test(field.instr)) {
     page.hasPageNumber = true
     return emit(`<w:r>${rPr}<w:t>${PAGE_MARK}</w:t></w:r>`)
   }
@@ -7503,10 +7503,10 @@ function hfContentFromXml(
       if (/\bw:fldLock\s*=\s*["'](?:true|1|on)["']/i.test(whole.slice(0, whole.indexOf('>') + 1)))
         return whole
       const rPr = inner ? (/<w:rPr>[\s\S]*?<\/w:rPr>/.exec(inner)?.[0] ?? '') : ''
-      if (/^\s*SECTIONPAGES\b/.test(instr))
+      if (/^\s*SECTIONPAGES\b/i.test(instr))
         return `<w:r>${rPr}<w:t>${SECTION_PAGES_MARK}</w:t></w:r>`
-      if (/^\s*NUMPAGES\b/.test(instr)) return `<w:r>${rPr}<w:t>${TOTAL_PAGES_MARK}</w:t></w:r>`
-      if (/^\s*PAGE\b/.test(instr)) {
+      if (/^\s*NUMPAGES\b/i.test(instr)) return `<w:r>${rPr}<w:t>${TOTAL_PAGES_MARK}</w:t></w:r>`
+      if (/^\s*PAGE\b/i.test(instr)) {
         hasPageNumber = true
         return `<w:r>${rPr}<w:t>${PAGE_MARK}</w:t></w:r>`
       }
