@@ -956,13 +956,6 @@ html.genoffice-popover-open .ribbon-tabs {
   background: transparent;
 }
 
-/* Check and Analyze draw at 20px: their squares are no bigger than the words' rows were. */
-.ribbon-tool.mind-ribbon-button .ai-feature-icon,
-.ribbon-tool.mind-ribbon-button .ai-feature-icon svg {
-  width: 20px;
-  height: 20px;
-}
-
 /* Folded into its popup the AI group is a menu of commands: their words show there, which takes
    back what the compact band does to a tall button's label. */
 .ribbon .ribbon-group.ribbon-collapsed .ribbon-group-content .mind-ribbon-word {
