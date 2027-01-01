@@ -4,12 +4,15 @@
  * Phase 1 scope: openPptx (parsing) + savePptx's "no changes = byte identical"
  * path (proving fidelity). Element-level patch regeneration is left for Phase 3.
  */
+import { dropSlideFromCustomShows, parseCustomShows } from './custom-shows'
+import { readShowSetup, setShowSetup } from './show-setup'
 import { isLockedXml, patchAspectLockXml, patchLockXml } from './object-lock'
 import { stripRedactExt, syncRedactExt } from './redaction-xml'
 import { MARKUP_TAG } from './scan'
 import JSZip from 'jszip'
 import { PackageArchive, relsPathFor, resolveTarget, type Relationship } from './zip'
-import { parseClrMap, parseTheme, themeWithOverride, type Theme } from './theme'
+import { withThumbnailParts } from './thumbnail'
+import { eaScriptOfLang, parseClrMap, parseTheme, themeWithOverride, type Theme } from './theme'
 import {
   ownDiagramShapes,
   resolveDiagramColor,
@@ -21,6 +24,7 @@ import {
   unheldGroupBlocks,
   isMathChoiceBlock,
   isObjectBlock,
+  CJK_RE,
   type ParseContext,
 } from './parse'
 import { parsePlaceholderMap, parseMasterTextStyles, presentationTextDefaults } from './placeholder'
@@ -55,22 +59,30 @@ import {
   patchElementStroke,
   patchElementXfrm,
   patchPictureSrcRect,
+  copySlideTransitionXml,
+  patchSlideAdvanceOnClickXml,
   patchSlideAdvanceTimeXml,
   patchSlideBackgroundXml,
   patchSlideHiddenXml,
   patchSlideShowMasterSpXml,
+  patchSlideTransitionDurationXml,
+  patchSlideTransitionVariantXml,
   patchSlideTransitionXml,
   patchTextElementXml,
   rebuildTxBody,
   keepFieldParagraphProps,
+  readSlideAdvanceOnClickXml,
   readSlideAdvanceTimeXml,
   readSlideHiddenXml,
+  readSlideTransitionDurationXml,
+  readSlideTransitionVariantXml,
   readSlideTransitionXml,
   removeSlideBackgroundXml,
   topLevelChildren,
   type FillPatch,
   type GradientFillPatch,
   type SlideTransitionKind,
+  type SlideTransitionVariant,
   type StrokePatch,
 } from './generate'
 import {
@@ -104,12 +116,12 @@ import {
 } from './insert'
 import { BLANK_SLIDE_XML } from './blank'
 import { escapeXmlAttr, maxRelationshipIdNumber } from './xml-utils'
-import { cNvPrIdsInXml, elementSpid, pruneTimingForSpids } from './animation'
+import { cNvPrIdsInXml, dropMediaEffects, elementSpid, pruneTimingForSpids } from './animation'
 import { stripStaleEmbeddedFonts } from './embedded-fonts'
 import { pruneDanglingContentTypeOverrides } from './resource-cleanup'
 import { placeConnectorsGluedTo, unglueConnectorsFrom } from './connector-follow'
 import { patchObjectBlock } from './member-block'
-import { ensureCreationId, resolveElementRefs } from './identity'
+import { canGroupElement, ensureCreationId, resolveElementRefs } from './identity'
 import { isMasterPartPath, listMasterParts, parseMasterPart, partTheme } from './master-edit'
 import type {
   EmuRect,
@@ -133,6 +145,8 @@ import type {
   ReflectionEffect,
 } from './types'
 import { patchTableStyleXml, ensureTableStyleXml, type TableStyleEdit } from './table-edit'
+import { splitTableCellsXml } from './table-split'
+import { clearTcText, tableStructureXml, type TableStructureOp } from './table-structure'
 import type { ChartBarShape } from './chart'
 import {
   CHART_REL_TYPE,
@@ -270,7 +284,9 @@ export { DGM_CONTENT_TYPES, DGM_REL_TYPES } from './dgm-parts'
 export type { ResourceCleanupStats } from './resource-cleanup'
 export {
   animClassOf,
+  animDefaultDuration,
   isMediaEffect,
+  mediaCallSpids,
   buildTimingXml,
   DEFAULT_MOTION_PATH,
   elementSpid,
@@ -284,12 +300,22 @@ export {
   ANIM_EFFECTS,
   ANIM_TRIGGERS,
   ANIM_DIRECTIONS,
+  animDirectionFits,
   type AnimDirection,
   type AnimClass,
   type AnimEffectKind,
   type AnimTrigger,
   type SlideAnimation,
+  lockedPathOrigins,
+  holdLockedPaths,
+  animTargets,
+  animTargetCentre,
+  animDiagramPart,
+  animOnDiagramPart,
+  animEffectSound,
+  type AnimTarget,
 } from './animation'
+export { animOptionSections, animPresetOf, animVariantOf } from './anim-presets'
 export { PackageArchive, PPTX_ZIP_LIMITS, assertZipWithinLimits } from './zip'
 export {
   connectionSiteForSide,
@@ -339,9 +365,11 @@ export {
   generateXfrmXml,
   isConnectorXml,
   TRANSITION_KINDS,
+  transitionVariantsOf,
   type GradientFillPatch,
   type BackgroundImagePatch,
   type SlideTransitionKind,
+  type SlideTransitionVariant,
   type StrokePatch,
 } from './generate'
 export {
@@ -396,6 +424,9 @@ export {
   slideDurableId,
 } from './identity'
 export { promoteSlideBackground, isBackgroundLikeElement } from './background-promote'
+export { listReplaceableFonts, replaceFontInArchive, replaceFontInXml } from './font-replace'
+import { contentTypesAs } from './package-kind'
+export { packageKind, setPackageKind, type PackageKind } from './package-kind'
 export {
   ARTISTIC_EFFECTS,
   hasImageEffects,
@@ -415,6 +446,7 @@ export {
   buildColorMap,
   collectExplicitColors,
   patchThemeXml,
+  readThemeScheme,
   recolorXml,
   remapDeckColors,
   type ThemeSpec,
@@ -473,7 +505,14 @@ export {
   type ChartWall,
 } from './chart'
 export { parseChartExXml } from './chartex'
-export { getSlideNotes, setSlideNotes, notesPathForSlide, unescapeXml } from './notes'
+export {
+  getSlideNotes,
+  getSlideNotesEquations,
+  setSlideNotes,
+  notesPathForSlide,
+  unescapeXml,
+  type NotesEquation,
+} from './notes'
 import { getSlideNotes, setSlideNotes, unescapeXml } from './notes'
 export { isPresetShapeType } from './preset-shape-types'
 export {
@@ -485,6 +524,7 @@ export {
 export {
   setElementLink,
   getElementLink,
+  isFileLinkTarget,
   getSlideLinks,
   getRunLinks,
   ensureRunLinkRels,
@@ -493,6 +533,20 @@ export {
   type LinkTarget,
 } from './hyperlink'
 export { NAMED_ACTIONS, namedActionOf, type NamedAction } from './named-action'
+export {
+  getElementActions,
+  getSlideActions,
+  readActionSoundBytes,
+  setElementActions,
+  type ActionEvent,
+  type ActionTarget,
+  type CustomShowTarget,
+  type FileTarget,
+  type PresentationTarget,
+  type ElementAction,
+  type ElementActions,
+  type NewElementAction,
+} from './element-action'
 export {
   addChart,
   buildChartSpaceXml,
@@ -545,12 +599,29 @@ export { glbBounds, isGlbContainer, type GlbBounds } from './glb-bounds'
 export {
   addMedia,
   addModel3d,
+  addInk,
   setModel3dView,
   model3dPartOf,
   solidPng,
   type NewMediaOptions,
   type NewModel3dOptions,
+  type NewInkOptions,
 } from './media-insert'
+export {
+  addOleObject,
+  blankOlePackage,
+  findOleObject,
+  isOlePackageExt,
+  oleShowsContent,
+  readOlePackage,
+  setOleObjectData,
+  NEW_OLE_EXTS,
+  OLE_PACKAGE_KINDS,
+  type NewOleExt,
+  type NewOleObjectOptions,
+  type OlePreview,
+  type OlePackageExt,
+} from './ole-insert'
 export {
   addNarration,
   clearNarration,
@@ -568,6 +639,64 @@ export {
   type GroupMemberRow,
 } from './group-member'
 export { addContentTypeOverride, appendRelationship } from './part-registry'
+export {
+  parseCustomShows,
+  readCustomShows,
+  setCustomShows,
+  type CustomShowDef,
+} from './custom-shows'
+export {
+  readSlideTransitionSoundBytes,
+  readSlideSoundBytes,
+  setSlideTransitionSound,
+  setSlideTransitionSoundLoop,
+  type NewTransitionSound,
+} from './transition-sound'
+export { readSlideTransitionSoundXml, type SlideTransitionSound } from './generate'
+export {
+  defaultTransitionVariant,
+  resolveTransitionKind,
+  TRANSITION_DEFAULT_MS,
+  TRANSITION_GALLERY,
+  type TransitionCategory,
+} from './transition-kinds'
+export {
+  DEFAULT_GRID_SPACING,
+  GUIDE_COLOURS,
+  guideColour,
+  guideColourXml,
+  guidePartKind,
+  parsePartGuides,
+  parseViewSettings,
+  readViewSettings,
+  setViewSettings,
+  samePartGuides,
+  writeGuidesXml,
+  writePartGuidesXml,
+  writeViewPropsXml,
+  type DeckGuide,
+  type GuidePartKind,
+  type ViewSettings,
+} from './view-settings'
+export { readPackageThumbnail } from './thumbnail'
+export {
+  parseReadOnlyRecommended,
+  readReadOnlyRecommended,
+  setReadOnlyRecommended,
+  writeReadOnlyRecommendedXml,
+} from './read-only-recommended'
+export {
+  DEFAULT_SHOW_SETUP,
+  parseShowSetup,
+  readShowSetup,
+  readHandoutSetup,
+  setHandoutSetup,
+  setShowSetup,
+  writeShowSetupXml,
+  type HandoutSetup,
+  type ShowSetup,
+  type ShowType,
+} from './show-setup'
 export {
   getSections,
   setSections,
@@ -599,6 +728,34 @@ export {
   type TableStylePreset,
 } from './table-edit'
 export { listMasterParts, parseMasterPart, type MasterPartInfo } from './master-edit'
+export {
+  HANDOUT_SLIDES_PER_PAGE,
+  PAGE_MASTER_PLACEHOLDERS,
+  defaultNotesPageFrames,
+  firstSlideNumber,
+  handoutSlidesPerPage,
+  notesPageOrientation,
+  notesPageTexts,
+  handoutPageTexts,
+  readPageHeaderFooter,
+  applyPageHeaderFooter,
+  type PageHeaderFooter,
+  setNotesPageOrientation,
+  type HandoutSlidesPerPage,
+  type NotesPageText,
+  type DateFieldText,
+  type PageOrientation,
+  ensurePageMaster,
+  notesPageFrames,
+  notesPageSize,
+  pageMasterPath,
+  pageMasterPlaceholders,
+  setPageMasterPlaceholder,
+  type NotesPageFrames,
+  type PageBox,
+  type PageMasterKind,
+  type PageMasterPlaceholder,
+} from './page-master'
 
 // The following functions are implemented in this file and exposed directly via
 // export function (see below): editPictureSrcRect, setSlideBackground,
@@ -1125,10 +1282,11 @@ export async function savePptx(opened: OpenedPptx): Promise<Uint8Array> {
  *
  * Prefer this for anything that lands on disk: savePptx has to assemble the whole
  * package into one contiguous buffer, which on a large deck fails outright with
- * "Array buffer allocation failed". Streaming keeps peak memory to a chunk at a
- * time. JSZip throws stream errors from inside its own scheduled callbacks, so the
- * stream's 'error' event — not just the returned promise — has to be handled or the
- * throw escapes as an uncaught exception and takes the process down.
+ * "Array buffer allocation failed". Streaming entry-by-entry avoids allocating
+ * one contiguous buffer for the entire package. JSZip throws stream errors from
+ * inside its own scheduled callbacks, so the stream's 'error' event — not just
+ * the returned promise — has to be handled or the throw escapes as an uncaught
+ * exception and takes the process down.
  *
  * The stream truncates `filePath` before its first chunk lands, so a caller that
  * replaces an existing deck hands this a sibling temp path and renames it over the
@@ -1153,6 +1311,41 @@ export async function savePptxToFile(opened: OpenedPptx, filePath: string): Prom
     saveSnapshot.delete(opened)
     throw err
   }
+}
+
+/**
+ * Writes a .potx; the template content type exists in the written bytes only, never in `opened`.
+ * `thumbnailJpeg` becomes the template's preview picture when the deck carries none.
+ */
+export async function saveTemplateToFile(
+  opened: OpenedPptx,
+  filePath: string,
+  thumbnailJpeg?: Uint8Array,
+): Promise<void> {
+  // the copy below replaces the archive's content types, so it has to start from the pruned ones
+  pruneDanglingContentTypeOverrides(opened.archive)
+  const types = contentTypesAs(opened.archive.readText('[Content_Types].xml') ?? '', 'template')
+  if (types === null) throw new Error('not a presentation')
+  const { createWriteStream } = await import('node:fs')
+  const { pipeline } = await import('node:stream/promises')
+  const copy = new Map([['[Content_Types].xml', types]])
+  const thumb = thumbnailJpeg?.length
+    ? withThumbnailParts(types, opened.archive.readText('_rels/.rels') ?? '')
+    : null
+  if (thumb) {
+    copy.set('[Content_Types].xml', thumb.contentTypes)
+    copy.set('_rels/.rels', thumb.rootRels)
+  }
+  const zip = buildZip(opened, copy)
+  if (thumb && thumbnailJpeg) zip.file(thumb.path, thumbnailJpeg, { compression: 'STORE' })
+  // streamFiles: false avoids bit 3 data descriptors so PowerPoint 2007/2010 and LibreOffice accept the package.
+  const source = zip.generateNodeStream({
+    type: 'nodebuffer',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+    streamFiles: false,
+  })
+  await pipeline(source, createWriteStream(filePath))
 }
 
 /**
@@ -3508,13 +3701,36 @@ export function deleteSlide(opened: OpenedPptx, index: number): boolean {
   const slide = deck.slides[index]
   if (!slide || deck.slides.length <= 1) return false
 
+  // A custom show left without slides goes with its last one, and so does the
+  // setting that plays only that show
+  const shownOnce = !deck.slides.some((other, i) => i !== index && other.path === slide.path)
+  const rid = shownOnce ? presentationRelId(archive, slide.path) : undefined
+  const pres = rid ? archive.readText('ppt/presentation.xml') : null
+  const pruned = rid && pres ? dropSlideFromCustomShows(pres, rid) : pres
+  if (pruned && pruned !== pres) {
+    archive.entries.set('ppt/presentation.xml', Buffer.from(pruned, 'utf8'))
+  }
   if (!unregisterSlideReference(archive, slide.path, index)) return false
   deck.slides.splice(index, 1)
+  if (pruned && pruned !== pres) {
+    const setup = readShowSetup(opened)
+    const shows = parseCustomShows(archive.readText('ppt/presentation.xml'), () => undefined)
+    if (setup.customShow !== null && !shows.some((show) => show.id === setup.customShow)) {
+      setShowSetup(opened, { ...setup, customShow: null })
+    }
+  }
   if (!deck.slides.some((other) => other.path === slide.path)) {
     removePartWithOwnedResources(archive, slide.path)
     dropLinksToRemovedSlide(opened, slide.path)
   }
   return true
+}
+
+function presentationRelId(archive: PackageArchive, partPath: string): string | undefined {
+  const presPath = 'ppt/presentation.xml'
+  return [...archive.readRels(presPath).values()].find(
+    (rel) => resolveTarget(presPath, rel.target) === partPath,
+  )?.id
 }
 
 /**
@@ -4796,16 +5012,77 @@ export interface ElementFontPatch {
   underline?: boolean
   /** #RRGGBB (explicit color: clears theme-link/inheritance flags) */
   color?: string
+  /** A theme-linked pick, written as a schemeClr node; `color` must be its `resolveSchemePick` value. */
+  colorScheme?: SchemeColorSpec
+  /** a:rPr cap; 'none' is written explicitly so it overrides an inherited casing */
+  cap?: 'none' | 'small' | 'all'
+  /** a:rPr spc in points (0 = normal, negative = condensed) */
+  letterSpacingPt?: number
+  /** a:rPr kern in points: pairs are kerned from this size up; 0 turns kerning off */
+  kernPt?: number
+  /** a:rPr u value (sng, dbl, heavy, dotted, dash, wavy…); turns the underline on */
+  underlineStyle?: string
+  /** #RRGGBB for a:uFill, or null for an underline that follows the text colour */
+  underlineColor?: string | null
+  /** a:rPr strike value; turns the strikethrough on */
+  strikeStyle?: 'sngStrike' | 'dblStrike'
+  /** a:rPr baseline in percent (30 = superscript, -25 = subscript, 0 = none) */
+  baselinePct?: number
+  /** a:ea typeface, leaving the Latin and complex-script faces as they are */
+  eaFontFamily?: string
+  /** a:rPr lang: the language the text is proofed as (a BCP 47 tag) */
+  lang?: string
+  /** a:rPr noProof: true keeps the spelling check off the text */
+  noProof?: boolean
+  /** Text outline <a:rPr><a:ln>; null removes it. A part left out keeps the run's own; a new outline states no width (drawn at 0.75 pt), as PowerPoint writes a colour picked on plain text */
+  outline?: { color?: string; widthEmu?: number } | null
+  /** Text effects <a:rPr><a:effectLst>; null removes one, a key left out keeps the run's own */
+  shadow?: ShadowPatch | null
+  glow?: { color: string; radius: number } | null
+  reflection?: ReflectionPatch | null
+}
+
+/** Give a run an East Asian face of its own (a:ea), leaving its Latin face as it is. */
+export function setRunEaFont(r: TextRun, family: string, latinChanged = false): void {
+  const latin = r.latinFamily ?? r.fontFamily
+  // a rebuilt run writes the slots it holds, so the Latin face has to be one of them
+  if (!r.latinFont && !r.fontImplicit && latin) {
+    r.latinFont = latin
+    if (latinChanged) r.latinFontDirty = true
+  }
+  r.eaFont = family
+  r.eaFontDirty = true
+  // what parse does on reopening: East Asian text draws with a:ea, its Latin characters with a:latin
+  if (CJK_RE.test(r.text)) {
+    if (latin && latin !== family) r.latinFamily = latin
+    else delete r.latinFamily
+    r.fontFamily = family
+  }
+}
+
+/** Mark a run as text of `lang`; its East Asian line breaking follows, as a reparse would read it. */
+export function setRunLang(r: TextRun, lang: string): void {
+  r.lang = lang
+  r.eaLang = eaScriptOfLang(r.altLang) ?? eaScriptOfLang(lang) ?? 'none'
 }
 
 /** Per-run size rewrite (relative grow/shrink); undefined = the run inherits its size. */
 export type FontSizeMap = (pt: number | undefined) => number
+
+function checkFontColorScheme(patch: ElementFontPatch): void {
+  if (!patch.colorScheme) return
+  if (typeof patch.color !== 'string' || !/^#?[0-9a-f]{6}$/i.test(patch.color)) {
+    throw new Error('colorScheme needs color, its resolveSchemePick value')
+  }
+  schemeClrNodeXml(patch.colorScheme)
+}
 
 function applyFontPatch(
   paragraphs: Paragraph[],
   patch: ElementFontPatch,
   sizeMap?: FontSizeMap,
 ): void {
+  const colorNodeXml = patch.colorScheme ? schemeClrNodeXml(patch.colorScheme) : undefined
   for (const p of paragraphs) {
     // Empty paragraph (e.g. a blank table cell): leave an empty marker run so the
     // format persists and text typed later inherits it
@@ -4858,6 +5135,74 @@ function applyFontPatch(
         delete r.colorFollowsTheme
         delete r.colorInherited
         delete r.colorNodeXml
+        if (colorNodeXml) r.colorNodeXml = colorNodeXml
+      }
+      if (patch.cap !== undefined) {
+        r.capExplicit = patch.cap
+        if (patch.cap === 'none') delete r.cap
+        else r.cap = patch.cap
+      }
+      if (patch.letterSpacingPt !== undefined) r.letterSpacing = patch.letterSpacingPt
+      if (patch.kernPt !== undefined) r.kern = patch.kernPt
+      if (patch.lang !== undefined) setRunLang(r, patch.lang)
+      if (patch.noProof !== undefined) r.noProof = patch.noProof
+      if (patch.underlineStyle !== undefined) {
+        r.underline = true
+        r.underlineStyle = patch.underlineStyle
+        delete r.underlineExplicitNone
+        delete r.underlineImplicit
+      }
+      if (patch.underlineColor !== undefined || (patch.underline === false && r.underlineColor)) {
+        if (patch.underlineColor && r.underline) r.underlineColor = patch.underlineColor
+        else delete r.underlineColor
+        r.underlineColorDirty = true
+      }
+      if (patch.strikeStyle !== undefined) {
+        r.strike = true
+        r.strikeStyle = patch.strikeStyle
+        delete r.strikeExplicitNone
+      }
+      if (patch.baselinePct !== undefined) {
+        if (patch.baselinePct) r.baseline = patch.baselinePct
+        else if (r.baseline != null) r.baseline = 0
+      }
+      if (patch.eaFontFamily !== undefined)
+        setRunEaFont(r, patch.eaFontFamily, patch.fontFamily !== undefined)
+      if (patch.outline !== undefined) {
+        if (patch.outline)
+          r.outline = {
+            color: patch.outline.color ?? r.outline?.color ?? r.color ?? '#000000',
+            widthEmu: patch.outline.widthEmu ?? r.outline?.widthEmu ?? 9525,
+            ...(patch.outline.widthEmu === undefined && (!r.outline || r.outline.noWidth)
+              ? { noWidth: true }
+              : {}),
+          }
+        else delete r.outline
+        delete r.outlineInherited
+        r.outlineDirty = true
+      }
+      if (
+        patch.shadow !== undefined ||
+        patch.glow !== undefined ||
+        patch.reflection !== undefined
+      ) {
+        const fx: EffectLstPatch = {
+          ...(patch.shadow !== undefined ? { shadow: patch.shadow } : {}),
+          ...(patch.glow !== undefined ? { glow: patch.glow } : {}),
+          ...(patch.reflection !== undefined ? { reflection: patch.reflection } : {}),
+        }
+        r.effectsPatch = { ...r.effectsPatch, ...fx }
+        const model: { shadow?: ShadowEffect; glow?: GlowEffect } = {}
+        mirrorEffects(model as SlideElement, fx)
+        if (fx.shadow !== undefined) {
+          if (model.shadow) r.shadow = model.shadow
+          else delete r.shadow
+        }
+        if (fx.glow !== undefined) {
+          if (model.glow) r.glow = model.glow
+          else delete r.glow
+        }
+        if (fx.reflection !== undefined) r.reflection = fx.reflection !== null
       }
     }
   }
@@ -4868,7 +5213,10 @@ export function setElementFont(
   elementId: string,
   patch: ElementFontPatch,
   sizeMap?: FontSizeMap,
+  /** a table: only these cells (default every cell) */
+  cells?: ReadonlyArray<{ row: number; col: number }>,
 ): boolean {
+  checkFontColorScheme(patch)
   const el = slide.elements.find((e) => e.id === elementId)
   if (!el) return false
   const apply = (paragraphs: Paragraph[]) => applyFontPatch(paragraphs, patch, sizeMap)
@@ -4887,6 +5235,7 @@ export function setElementFont(
       for (let c = 0; c < row.length; c++) {
         const cell = row[c]!
         if (cell.merged || !cell.text?.paragraphs.length) continue
+        if (cells && !cells.some((x) => x.row === r && x.col === c)) continue
         apply(cell.text.paragraphs)
         if (editTableCellText(slide, elementId, r, c, cell.text.paragraphs)) changed = true
       }
@@ -4913,8 +5262,8 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * Deck-wide replace (a match may span consecutive runs of a paragraph: the
  * replacement lands in the run holding its first character and the matched text
  * is cut from the runs it covers, so untouched text keeps its own rPr). Covers
- * text/shape, table cells, and direct group children; dynamic field runs are
- * skipped and no match spans one.
+ * text/shape, table cells, and direct group children; dynamic field runs and
+ * equations are skipped and no match spans one.
  * Returns the replacement count; elements on changed slides are flagged dirty.
  */
 export function replaceAllInDeck(
@@ -4929,9 +5278,10 @@ export function replaceAllInDeck(
   let count = 0
   const changed = new Set<number>()
 
-  // A field run or an <a:br/> soft-break sentinel is a hard barrier: matches may
-  // only span the consecutive plain runs between them.
-  const isBarrier = (r: TextRun): boolean => !!r.field || r.text === '\n'
+  // A field run, an equation or an <a:br/> soft-break sentinel is a hard barrier: matches
+  // may only span the consecutive plain runs between them. An equation's text is a reading
+  // of its math, not text of the slide: replacing in it would leave plain text behind.
+  const isBarrier = (r: TextRun): boolean => !!r.field || !!r.rawXml || r.text === '\n'
   const segmentsOf = (p: Paragraph): TextRun[][] => {
     const segments: TextRun[][] = []
     let current: TextRun[] = []
@@ -5067,9 +5417,14 @@ export interface ParagraphFormatPatch {
   bulletColor?: string
   /** Line spacing (%, 100 = single) */
   lineSpacingPct?: number
+  /** Exact line spacing (pt); replaces a percentage */
+  lineSpacingPt?: number
   /** Space before / after (pt) */
   spaceBeforePt?: number
   spaceAfterPt?: number
+  /** a:pPr marL / indent (EMU; a negative indent hangs the first line) */
+  marLEmu?: number
+  indentEmu?: number
   align?: Paragraph['align']
   /** Paragraph base direction (a:pPr rtl); false writes an explicit rtl="0" */
   rtl?: boolean
@@ -5191,6 +5546,22 @@ export function applyParagraphFormat(
       mark('lnSpc')
       dirty.lnSpc = true
     }
+    if (patch.lineSpacingPt != null) {
+      p.lineExact = patch.lineSpacingPt
+      delete p.lineHeight
+      mark('lnSpc')
+      dirty.lnSpc = true
+    }
+    if (patch.marLEmu != null) {
+      p.marL = patch.marLEmu
+      mark('marL')
+      dirty.indents = true
+    }
+    if (patch.indentEmu != null) {
+      p.indent = patch.indentEmu
+      mark('indent')
+      dirty.indents = true
+    }
     if (patch.spaceBeforePt != null) {
       p.spaceBefore = patch.spaceBeforePt
       delete p.spaceBeforePct
@@ -5254,6 +5625,8 @@ export function setElementParagraphFormat(
   elementId: string,
   patch: ParagraphFormatPatch,
   paraIndices?: number[],
+  /** a table: only these cells (default every cell) */
+  cells?: ReadonlyArray<{ row: number; col: number }>,
 ): boolean {
   const el = slide.elements.find((e) => e.id === elementId)
   if (!el) return false
@@ -5277,6 +5650,7 @@ export function setElementParagraphFormat(
       for (let c = 0; c < row.length; c++) {
         const cell = row[c]!
         if (cell.merged || !cell.text?.paragraphs.length) continue
+        if (cells && !cells.some((x) => x.row === r && x.col === c)) continue
         applyParagraphFormat(cell.text.paragraphs, patch)
         if (editTableCellText(slide, elementId, r, c, cell.text.paragraphs)) changed = true
       }
@@ -5286,7 +5660,7 @@ export function setElementParagraphFormat(
   return false
 }
 
-/** Paragraph formatting for a group child (same semantics as setGroupChildFont; the pPr patch is baked straight into the group bytes). */
+/** Paragraph formatting for a group member at any depth (same semantics as setGroupChildFont; the pPr patch is baked straight into the group bytes). */
 export function setGroupChildParagraphFormat(
   slide: Slide,
   groupId: string,
@@ -5294,8 +5668,8 @@ export function setGroupChildParagraphFormat(
   patch: ParagraphFormatPatch,
   paraIndices?: number[],
 ): boolean {
-  const found = findGroupChild(slide, groupId, childId)
-  const child = found?.child
+  const found = findGroupMember(slide, groupId, childId)
+  const child = found?.chain.at(-1)
   if (!child || (child.type !== 'text' && child.type !== 'shape')) return false
   const t = child as TextElement
   if (!t.text?.paragraphs.length) return false
@@ -5307,9 +5681,9 @@ export function setGroupChildParagraphFormat(
   if (!Object.keys(dirty).length) return false
   if (paraIndices) dirty.paraIndices = paraIndices
   if (
-    !patchGroupChildXml(
+    !patchGroupMemberXml(
       found!.grp,
-      t,
+      found!.chain,
       (xml) => patchElementPPr(t, xml, dirty) ?? rebuildTxBody(t, xml),
     )
   ) {
@@ -5321,24 +5695,7 @@ export function setGroupChildParagraphFormat(
 
 // ── Table row/column structure editing ──────────────────────────────────
 
-export type TableStructureOp =
-  | { kind: 'insert-row'; index: number; before?: boolean }
-  | { kind: 'delete-row'; index: number }
-  | { kind: 'insert-col'; index: number; before?: boolean }
-  | { kind: 'delete-col'; index: number }
-
-/** Row/column surgery is unsafe when the table has merged cells (gridSpan/rowSpan/hMerge/vMerge); refuse. */
-function tableHasMerges(xml: string): boolean {
-  return /\b(?:gridSpan|rowSpan|hMerge|vMerge)="/.test(xml)
-}
-
-/** Clear the text of every tc in a table XML fragment (keeping tcPr formatting), used when cloning a reference row/column. */
-function clearTcText(xml: string): string {
-  return xml.replace(
-    /<a:txBody(\s[^>]*)?>[\s\S]*?<\/a:txBody>/g,
-    '<a:txBody><a:bodyPr/><a:lstStyle/><a:p/></a:txBody>',
-  )
-}
+export type { TableStructureOp } from './table-structure'
 
 /** Adjust one dimension of the graphicFrame <p:xfrm><a:ext> (cx/cy delta, EMU). */
 function bumpFrameExt(xml: string, attr: 'cx' | 'cy', delta: number): string {
@@ -5355,8 +5712,8 @@ function bumpFrameExt(xml: string, attr: 'cx' | 'cy', delta: number): string {
  * Table row/column insert/delete (XML surgery + materialize/reparse):
  * - Inserted rows/columns clone the reference row/column's formatting with text
  *   cleared; the table frame grows/shrinks with the total row height/column width.
- * - Deleting is refused when only 1 row/column remains; tables with merged cells
- *   are always refused.
+ * - Merged cells follow PowerPoint (see table-structure.ts).
+ * - Deleting is refused when only 1 row/column remains.
  * After reparse element ids change; the new table id is found back by element position.
  */
 export function editTableStructure(
@@ -5372,83 +5729,11 @@ export function editTableStructure(
   if (!el || el.type !== 'table') return null
 
   // Bake the element's unsaved patches into the slice first; the surgery works on the latest bytes
-  let xml = patchedElementXml(el)
-  if (tableHasMerges(xml)) return null
-
-  const trSpans: Array<{ start: number; end: number }> = []
-  for (let i = 0; ; i++) {
-    const span = nthTagSpan(xml, 'a:tr', i)
-    if (!span) break
-    trSpans.push(span)
-  }
-  const nRows = trSpans.length
-  const gridCols = gridColSpans(xml)
-  const nCols = gridCols.length
-  if (!nRows || !nCols) return null
-
-  if (op.kind === 'insert-row' || op.kind === 'delete-row') {
-    const at = op.index
-    const ref = trSpans[at]
-    if (!ref) return null
-    const refXml = xml.slice(ref.start, ref.end)
-    const rowH = Number(/<a:tr\s[^>]*\bh="(\d+)"/.exec(refXml)?.[1] ?? 0)
-    if (op.kind === 'insert-row') {
-      const clone = clearTcText(refXml)
-      const insertAt = op.before ? ref.start : ref.end
-      xml = xml.slice(0, insertAt) + clone + xml.slice(insertAt)
-      xml = bumpFrameExt(xml, 'cy', rowH)
-    } else {
-      if (nRows <= 1) return null
-      xml = xml.slice(0, ref.start) + xml.slice(ref.end)
-      xml = bumpFrameExt(xml, 'cy', -rowH)
-    }
-  } else {
-    const at = op.index
-    const refCol = gridCols[at]
-    if (!refCol) return null
-    const colW = Number(/\bw="(\d+)"/.exec(refCol.open)?.[1] ?? 0)
-    if (op.kind === 'delete-col' && nCols <= 1) return null
-
-    // Process tc row by row (replace back-to-front so offsets stay valid)
-    for (let r = nRows - 1; r >= 0; r--) {
-      const tr = nthTagSpan(xml, 'a:tr', r)
-      if (!tr) return null
-      const trXml = xml.slice(tr.start, tr.end)
-      const tc = nthTagSpan(trXml, 'a:tc', at)
-      if (!tc) return null
-      let newTr: string
-      if (op.kind === 'insert-col') {
-        const clone = clearTcText(trXml.slice(tc.start, tc.end))
-        const insertAt = op.before ? tc.start : tc.end
-        newTr = trXml.slice(0, insertAt) + clone + trXml.slice(insertAt)
-      } else {
-        newTr = trXml.slice(0, tc.start) + trXml.slice(tc.end)
-      }
-      xml = xml.slice(0, tr.start) + newTr + xml.slice(tr.end)
-    }
-    // gridCol and frame width
-    const gc = gridColSpans(xml)[at]!
-    if (op.kind === 'insert-col') {
-      // Fresh self-closing clone: copying the full span would duplicate the
-      // reference column's a16:colId, which must stay unique per column
-      const insertAt = op.before ? gc.start : gc.end
-      xml = xml.slice(0, insertAt) + `<a:gridCol w="${colW}"/>` + xml.slice(insertAt)
-      xml = bumpFrameExt(xml, 'cx', colW)
-    } else {
-      xml = xml.slice(0, gc.start) + xml.slice(gc.end)
-      xml = bumpFrameExt(xml, 'cx', -colW)
-    }
-  }
-
-  el.dirty = el.dirtyTransform = el.dirtyFill = el.dirtyStroke = false
-  el.dirtyPPr = undefined
-  el.anchor.originalXml = xml
-  slide.structureDirty = true
-  const fresh = materializeSlide(opened, slideIndex)
-  if (!fresh) return null
-  const newEl = fresh.elements[elIndex]
-  if (!newEl) return null
-  return { slide: fresh, elementId: newEl.id }
+  const edited = tableStructureXml(patchedElementXml(el), op)
+  if (!edited) return null
+  const byRow = op.kind === 'insert-row' || op.kind === 'delete-row'
+  const xml = bumpFrameExt(edited.xml, byRow ? 'cy' : 'cx', edited.delta)
+  return reparseTable(opened, slideIndex, elIndex, xml)
 }
 
 // ── Table merge/split cells ─────────────────────────────────────────────
@@ -5456,7 +5741,17 @@ export function editTableStructure(
 export type TableMergeOp =
   | { kind: 'merge-right'; row: number; col: number }
   | { kind: 'merge-down'; row: number; col: number }
-  | { kind: 'split'; row: number; col: number }
+  /** the rectangle from (row, col) to (row2, col2), both inclusive */
+  | { kind: 'merge-range'; row: number; col: number; row2: number; col2: number }
+  /** no cols/rows: a merged cell goes back to its grid cells; with them, each cell given is divided into cols × rows */
+  | {
+      kind: 'split'
+      row: number
+      col: number
+      cols?: number
+      rows?: number
+      cells?: Array<{ row: number; col: number }>
+    }
 
 const tcAttr = (tcOpen: string, name: string): number => {
   const m = new RegExp(`\\b${name}="(\\d+)"`).exec(tcOpen)
@@ -5498,6 +5793,20 @@ export function mergeTableCells(
   if (!el || el.type !== 'table') return null
 
   let xml = patchedElementXml(el)
+  if (op.kind === 'merge-range') {
+    const merged = mergeTableRangeXml(xml, op)
+    if (!merged) return null
+    return reparseTable(opened, slideIndex, elIndex, merged)
+  }
+  if (op.kind === 'split' && (op.cols !== undefined || op.rows !== undefined)) {
+    const split = splitTableCellsXml(
+      xml,
+      op.cells ?? [{ row: op.row, col: op.col }],
+      op.cols ?? 1,
+      op.rows ?? 1,
+    )
+    return split ? reparseTable(opened, slideIndex, elIndex, split) : null
+  }
   const tr = nthTagSpan(xml, 'a:tr', op.row)
   if (!tr) return null
   let trXml = xml.slice(tr.start, tr.end)
@@ -5569,7 +5878,9 @@ export function mergeTableCells(
         if (r === op.row && c === op.col) {
           tcXml = setTcAttrXml(setTcAttrXml(tcXml, 'gridSpan', null), 'rowSpan', null)
         } else {
-          tcXml = setTcAttrXml(setTcAttrXml(tcXml, 'hMerge', null), 'vMerge', null)
+          for (const name of ['hMerge', 'vMerge', 'gridSpan', 'rowSpan']) {
+            tcXml = setTcAttrXml(tcXml, name, null)
+          }
         }
         rowXml = rowXml.slice(0, span.start) + tcXml + rowXml.slice(span.end)
       }
@@ -5577,6 +5888,17 @@ export function mergeTableCells(
     }
   }
 
+  return reparseTable(opened, slideIndex, elIndex, xml)
+}
+
+function reparseTable(
+  opened: OpenedPptx,
+  slideIndex: number,
+  elIndex: number,
+  xml: string,
+): { slide: Slide; elementId: string } | null {
+  const slide = opened.deck.slides[slideIndex]!
+  const el = slide.elements[elIndex]!
   el.dirty = el.dirtyTransform = el.dirtyFill = el.dirtyStroke = false
   el.dirtyPPr = undefined
   el.anchor.originalXml = xml
@@ -5586,6 +5908,89 @@ export function mergeTableCells(
   const newEl = fresh.elements[elIndex]
   if (!newEl) return null
   return { slide: fresh, elementId: newEl.id }
+}
+
+/**
+ * Merge a rectangle of cells into its top-left one, the way PowerPoint writes it:
+ * the anchor carries gridSpan and rowSpan, the rest of its row hMerge (and the
+ * rowSpan), the rest of its column vMerge (and the gridSpan), everything else both.
+ * A merge already inside the rectangle is absorbed; one that crosses its edge refuses.
+ */
+function mergeTableRangeXml(
+  xml: string,
+  op: { row: number; col: number; row2: number; col2: number },
+): string | null {
+  const r1 = Math.min(op.row, op.row2)
+  const r2 = Math.max(op.row, op.row2)
+  const c1 = Math.min(op.col, op.col2)
+  const c2 = Math.max(op.col, op.col2)
+  if (r1 === r2 && c1 === c2) return null
+  const rows: string[][] = []
+  const rowSpans: Array<{
+    start: number
+    end: number
+    tcs: Array<{ start: number; end: number }>
+  }> = []
+  for (let r = 0; ; r++) {
+    const tr = nthTagSpan(xml, 'a:tr', r)
+    if (!tr) break
+    const trXml = xml.slice(tr.start, tr.end)
+    const tcs: Array<{ start: number; end: number }> = []
+    for (let c = 0; ; c++) {
+      const tc = nthTagSpan(trXml, 'a:tc', c)
+      if (!tc) break
+      tcs.push(tc)
+    }
+    rowSpans.push({ ...tr, tcs })
+    rows.push(tcs.map((tc) => trXml.slice(tc.start, tc.end)))
+  }
+  if (r1 < 0 || c1 < 0 || r2 >= rows.length || rows.some((row) => c2 >= row.length)) return null
+  const open = (tcXml: string) => /<a:tc(\s[^>]*)?>/.exec(tcXml)![0]
+  // every merge touching the rectangle must lie inside it
+  for (let r = 0; r < rows.length; r++) {
+    for (let c = 0; c < rows[r]!.length; c++) {
+      const o = open(rows[r]![c]!)
+      if (/\b[hv]Merge="/.test(o)) continue
+      const g = tcAttr(o, 'gridSpan') || 1
+      const v = tcAttr(o, 'rowSpan') || 1
+      if (g === 1 && v === 1) continue
+      const overlaps = r <= r2 && r + v - 1 >= r1 && c <= c2 && c + g - 1 >= c1
+      const inside = r >= r1 && r + v - 1 <= r2 && c >= c1 && c + g - 1 <= c2
+      if (overlaps && !inside) return null
+    }
+  }
+  let folded = ''
+  for (let r = r1; r <= r2; r++) {
+    for (let c = c1; c <= c2; c++) {
+      if (r === r1 && c === c1) continue
+      folded += tcParagraphsXml(rows[r]![c]!)
+      let tcXml = clearTcText(rows[r]![c]!)
+      for (const name of ['gridSpan', 'rowSpan', 'hMerge', 'vMerge']) {
+        tcXml = setTcAttrXml(tcXml, name, null)
+      }
+      if (r > r1) tcXml = setTcAttrXml(tcXml, 'vMerge', 1)
+      if (c > c1) tcXml = setTcAttrXml(tcXml, 'hMerge', 1)
+      if (r === r1 && r2 > r1) tcXml = setTcAttrXml(tcXml, 'rowSpan', r2 - r1 + 1)
+      if (c === c1 && c2 > c1) tcXml = setTcAttrXml(tcXml, 'gridSpan', c2 - c1 + 1)
+      rows[r]![c] = tcXml
+    }
+  }
+  let anchor = rows[r1]![c1]!
+  anchor = setTcAttrXml(anchor, 'rowSpan', r2 > r1 ? r2 - r1 + 1 : null)
+  anchor = setTcAttrXml(anchor, 'gridSpan', c2 > c1 ? c2 - c1 + 1 : null)
+  if (folded) anchor = anchor.replace(/<\/a:txBody>/, `${folded}</a:txBody>`)
+  rows[r1]![c1] = anchor
+  // back to front so the earlier offsets stay valid
+  for (let r = r2; r >= r1; r--) {
+    const tr = rowSpans[r]!
+    let trXml = xml.slice(tr.start, tr.end)
+    for (let c = c2; c >= c1; c--) {
+      const tc = tr.tcs[c]!
+      trXml = trXml.slice(0, tc.start) + rows[r]![c]! + trXml.slice(tc.end)
+    }
+    xml = xml.slice(0, tr.start) + trXml + xml.slice(tr.end)
+  }
+  return xml
 }
 
 /**
@@ -5747,6 +6152,8 @@ export function setTableCellAnchor(
   row: number,
   col: number,
   anchor: 'top' | 'middle' | 'bottom',
+  /** true = the text block centred in the cell too (anchorCtr="1"), false takes that away; undefined leaves it */
+  centered?: boolean,
 ): boolean {
   const el = slide.elements.find((e) => e.id === elementId)
   if (!el || el.type !== 'table') return false
@@ -5765,10 +6172,14 @@ export function setTableCellAnchor(
   const tcPr = /<a:tcPr(\s[^>]*)?\/?>/.exec(tcXml)
   if (tcPr) {
     let tag = tcPr[0].replace(/\s+anchor="[^"]*"/, '')
-    tag = tag.replace(/^<a:tcPr/, `<a:tcPr anchor="${val}"`)
+    if (centered !== undefined) tag = tag.replace(/\s+anchorCtr="[^"]*"/, '')
+    tag = tag.replace(/^<a:tcPr/, `<a:tcPr anchor="${val}"${centered ? ' anchorCtr="1"' : ''}`)
     tcXml = tcXml.slice(0, tcPr.index) + tag + tcXml.slice(tcPr.index + tcPr[0].length)
   } else {
-    tcXml = tcXml.replace(/<\/a:tc>$/, `<a:tcPr anchor="${val}"/></a:tc>`)
+    tcXml = tcXml.replace(
+      /<\/a:tc>$/,
+      `<a:tcPr anchor="${val}"${centered ? ' anchorCtr="1"' : ''}/></a:tc>`,
+    )
   }
   trXml = trXml.slice(0, tc.start) + tcXml + trXml.slice(tc.end)
   xml = xml.slice(0, tr.start) + trXml + xml.slice(tr.end)
@@ -5776,7 +6187,122 @@ export function setTableCellAnchor(
   el.dirty = el.dirtyTransform = el.dirtyFill = el.dirtyStroke = false
   el.dirtyPPr = undefined
   el.anchor.originalXml = xml
-  if (cell.text) cell.text.anchor = anchor
+  if (cell.text) {
+    cell.text.anchor = anchor
+    if (centered) cell.text.anchorCtr = true
+    else if (centered === false) delete cell.text.anchorCtr
+  }
+  slide.structureDirty = true
+  return true
+}
+
+/** PowerPoint's own cell margins: what a tcPr with no marL/marR/marT/marB means */
+export const DEFAULT_CELL_MARGINS_EMU = { l: 91440, r: 91440, t: 45720, b: 45720 }
+
+/**
+ * Cell margins (tcPr marL / marR / marT / marB, EMU) on each cell given. A side left out
+ * keeps what each cell has; null takes the four attributes away, which is PowerPoint's
+ * Normal. Byte surgery + model sync.
+ */
+export function setTableCellMargins(
+  slide: Slide,
+  elementId: string,
+  cells: ReadonlyArray<{ row: number; col: number }>,
+  margins: Partial<Record<'l' | 'r' | 't' | 'b', number>> | null,
+): boolean {
+  const el = slide.elements.find((e) => e.id === elementId)
+  if (!el || el.type !== 'table' || !cells.length) return false
+  const table = el as TableElement
+  if (cells.some((c) => !table.rows[c.row]?.[c.col])) return false
+  const emu = (v: number) => Math.max(0, Math.round(v))
+
+  let xml = patchedElementXml(el)
+  const written: Array<typeof DEFAULT_CELL_MARGINS_EMU> = []
+  for (const { row, col } of cells) {
+    const tr = nthTagSpan(xml, 'a:tr', row)
+    if (!tr) return false
+    let trXml = xml.slice(tr.start, tr.end)
+    const tc = nthTagSpan(trXml, 'a:tc', col)
+    if (!tc) return false
+    let tcXml = trXml.slice(tc.start, tc.end)
+    const own = table.rows[row]![col]!.text?.insets ?? DEFAULT_CELL_MARGINS_EMU
+    const m = margins
+      ? {
+          l: emu(margins.l ?? own.l),
+          r: emu(margins.r ?? own.r),
+          t: emu(margins.t ?? own.t),
+          b: emu(margins.b ?? own.b),
+        }
+      : DEFAULT_CELL_MARGINS_EMU
+    written.push(m)
+    const attrs = margins ? ` marL="${m.l}" marR="${m.r}" marT="${m.t}" marB="${m.b}"` : ''
+    const tcPr = /<a:tcPr(\s[^>]*)?\/?>/.exec(tcXml)
+    if (tcPr) {
+      const tag = tcPr[0]
+        .replace(/\s+mar[LRTB]="[^"]*"/g, '')
+        .replace(/^<a:tcPr/, `<a:tcPr${attrs}`)
+      tcXml = tcXml.slice(0, tcPr.index) + tag + tcXml.slice(tcPr.index + tcPr[0].length)
+    } else if (attrs) {
+      tcXml = tcXml.replace(/<\/a:tc>$/, `<a:tcPr${attrs}/></a:tc>`)
+    }
+    trXml = trXml.slice(0, tc.start) + tcXml + trXml.slice(tc.end)
+    xml = xml.slice(0, tr.start) + trXml + xml.slice(tr.end)
+  }
+
+  el.dirty = el.dirtyTransform = el.dirtyFill = el.dirtyStroke = false
+  el.dirtyPPr = undefined
+  el.anchor.originalXml = xml
+  cells.forEach(({ row, col }, i) => {
+    const text = table.rows[row]![col]!.text
+    if (text) text.insets = { ...written[i]! }
+  })
+  slide.structureDirty = true
+  return true
+}
+
+export type TableCellVert = 'horz' | 'vert' | 'vert270' | 'wordArtVert' | 'eaVert'
+
+/** Cell text direction (tcPr vert) on each cell given; 'horz' takes the attribute away. Byte surgery + model sync. */
+export function setTableCellVert(
+  slide: Slide,
+  elementId: string,
+  cells: ReadonlyArray<{ row: number; col: number }>,
+  vert: TableCellVert,
+): boolean {
+  const el = slide.elements.find((e) => e.id === elementId)
+  if (!el || el.type !== 'table' || !cells.length) return false
+  const table = el as TableElement
+  if (cells.some((c) => !table.rows[c.row]?.[c.col])) return false
+  const attr = vert === 'horz' ? '' : ` vert="${vert}"`
+
+  let xml = patchedElementXml(el)
+  for (const { row, col } of cells) {
+    const tr = nthTagSpan(xml, 'a:tr', row)
+    if (!tr) return false
+    let trXml = xml.slice(tr.start, tr.end)
+    const tc = nthTagSpan(trXml, 'a:tc', col)
+    if (!tc) return false
+    let tcXml = trXml.slice(tc.start, tc.end)
+    const tcPr = /<a:tcPr(\s[^>]*)?\/?>/.exec(tcXml)
+    if (tcPr) {
+      const tag = tcPr[0].replace(/\s+vert="[^"]*"/, '').replace(/^<a:tcPr/, `<a:tcPr${attr}`)
+      tcXml = tcXml.slice(0, tcPr.index) + tag + tcXml.slice(tcPr.index + tcPr[0].length)
+    } else if (attr) {
+      tcXml = tcXml.replace(/<\/a:tc>$/, `<a:tcPr${attr}/></a:tc>`)
+    }
+    trXml = trXml.slice(0, tc.start) + tcXml + trXml.slice(tc.end)
+    xml = xml.slice(0, tr.start) + trXml + xml.slice(tr.end)
+  }
+
+  el.dirty = el.dirtyTransform = el.dirtyFill = el.dirtyStroke = false
+  el.dirtyPPr = undefined
+  el.anchor.originalXml = xml
+  for (const { row, col } of cells) {
+    const text = table.rows[row]![col]!.text
+    if (!text) continue
+    if (vert === 'horz') delete text.vert
+    else text.vert = vert
+  }
   slide.structureDirty = true
   return true
 }
@@ -6016,23 +6542,81 @@ export function pasteElements(
         `${pre}{${globalThis.crypto.randomUUID().toUpperCase()}}${post}`,
     )
     // Offset only the outermost xfrm's off (group child coordinate systems stay put)
-    xml = xml.replace(/<a:off\b[^>]*\/>/, (tag) =>
+    const shift = (tag: string) =>
       tag
         .replace(/\bx="(-?\d+)"/, (_m, v: string) => `x="${Number(v) + shiftEmu.dx}"`)
-        .replace(/\by="(-?\d+)"/, (_m, v: string) => `y="${Number(v) + shiftEmu.dy}"`),
-    )
+        .replace(/\by="(-?\d+)"/, (_m, v: string) => `y="${Number(v) + shiftEmu.dy}"`)
+    xml = xml.replace(/<a:off\b[^>]*\/>/, shift)
+    // a 3D model is placed by its Fallback picture
+    if (xml.startsWith('<mc:AlternateContent') && xml.includes('<am3d:model3d')) {
+      xml = xml.replace(
+        /(<mc:Fallback\b[^>]*>[\s\S]*?)(<a:off\b[^>]*\/>)/,
+        (_m, head: string, tag: string) => head + shift(tag),
+      )
+    }
     return xml
   })
 
   if (relsDirty) archive.entries.set(relsPath, Buffer.from(relsXml, 'utf8'))
-  return appendRawElements(opened, slideIndex, xmls)
+  // a copied connector is glued to the copy of its shape; with the shape left behind it is not glued
+  // an id copied twice: the copy in the connector's own item is the one it is glued to
+  const reglued = xmls.map((xml, i) =>
+    xml.replace(/<a:(?:st|end)Cxn\b[^>]*\/>/g, (tag) => {
+      const old = /\bid=["'](\d+)["']/.exec(tag)?.[1] ?? ''
+      const to = ownIds[i]!.get(old) ?? renumbered.get(old)
+      return to == null ? '' : tag.replace(/\bid=["']\d+["']/, `id="${to}"`)
+    }),
+  )
+  return appendRawElements(opened, slideIndex, reglued)
 }
 
 // ── Slide transitions ───────────────────────────────────────────────────
 
 /** Set/clear the transition (writes bodySuffix, persisted with the whole-slide rebuild on save). */
-export function setSlideTransition(slide: Slide, kind: SlideTransitionKind): void {
-  slide.bodySuffix = patchSlideTransitionXml(slide.bodySuffix, kind)
+export function setSlideTransition(
+  slide: Slide,
+  kind: SlideTransitionKind,
+  variant?: SlideTransitionVariant,
+): void {
+  slide.bodySuffix = patchSlideTransitionXml(slide.bodySuffix, kind, variant)
+  slide.structureDirty = true
+}
+
+/** Give `to` the transition of `from` as the file has it, a direction the model does not list included. */
+export function copySlideTransition(from: Slide, to: Slide): void {
+  const body = copySlideTransitionXml(from.bodySuffix, to.bodySuffix)
+  if (body === to.bodySuffix) return
+  to.bodySuffix = body
+  to.structureDirty = true
+}
+
+export interface SlideTransitionOptions {
+  /** null when the transition has none of PowerPoint's choices, or one the model does not list */
+  variant: SlideTransitionVariant | null
+  /** ms; null when the file leaves it to the effect's own default */
+  durationMs: number | null
+  advanceOnClick: boolean
+}
+
+export function getSlideTransitionOptions(slide: Slide): SlideTransitionOptions {
+  return {
+    variant: readSlideTransitionVariantXml(slide.bodySuffix),
+    durationMs: readSlideTransitionDurationXml(slide.bodySuffix),
+    advanceOnClick: readSlideAdvanceOnClickXml(slide.bodySuffix),
+  }
+}
+
+/** Change the direction, duration or click advance of the slide's transition; absent keys stay as they are. */
+export function setSlideTransitionOptions(
+  slide: Slide,
+  patch: { variant?: SlideTransitionVariant; durationMs?: number; advanceOnClick?: boolean },
+): void {
+  let body = slide.bodySuffix
+  if (patch.variant) body = patchSlideTransitionVariantXml(body, patch.variant)
+  if (patch.durationMs != null) body = patchSlideTransitionDurationXml(body, patch.durationMs)
+  if (patch.advanceOnClick != null) body = patchSlideAdvanceOnClickXml(body, patch.advanceOnClick)
+  if (body === slide.bodySuffix) return
+  slide.bodySuffix = body
   slide.structureDirty = true
 }
 
@@ -6083,7 +6667,7 @@ export function reassembleSlideXml(slide: Slide): string {
 // ── Element group / ungroup ───────────────────────────────────────────────
 
 /**
- * Group multiple editable elements (text/shape/picture) into one p:grpSp.
+ * Group multiple elements into one p:grpSp.
  *
  * - Removes the selected elements from slide.elements, builds the p:grpSp XML and puts it at the level of the topmost one
  * - Goes through the materialize path (structureDirty=true, rebuilt on save)
@@ -6100,18 +6684,16 @@ export function groupElements(
   const slide = opened.deck.slides[slideIndex]
   if (!slide || sourceIds.length < 2) return null
 
-  // Validate: only text/shape/picture allowed. Refs resolve like every other
-  // op (parse-time id, durable e_<guid8>, e_<cNvPr id>), deduplicated in case
-  // two forms name the same element.
-  const GROUPABLE = new Set(['text', 'shape', 'picture'])
+  // Refs resolve like every other op (parse-time id, durable e_<guid8>,
+  // e_<cNvPr id>), deduplicated in case two forms name the same element.
   const members = new Set(resolveElementRefs(slide.elements, sourceIds))
   // Slide order, not request order: the members keep their stacking inside the group
   const targets = slide.elements.filter((el) => members.has(el))
   if (targets.length < 2) return null
-  if (targets.some((e) => !GROUPABLE.has(e.type))) return null
+  if (targets.some((e) => !canGroupElement(e))) return null
 
   // Compute the bounding box
-  const bbox = calcBoundingBox(targets)
+  const bbox = calcBoundingBox(targets.map((e) => ({ ...e, transform: framed(e) })))
 
   // Child XML: keep original bytes (patchedElementXml equals originalXml when clean)
   const childrenXml = targets.map((e) => patchedElementXml(e)).join('')
@@ -6132,7 +6714,10 @@ export function groupElements(
   }
   slide.structureDirty = true
   const fresh = materializeSlide(opened, slideIndex)
-  return fresh ? { slide: fresh, groupId: fresh.elements[at]!.id } : null
+  if (!fresh) return null
+  const media = targets.filter((e) => e.type === 'picture' && e.media).map((e) => elementSpid(e))
+  dropMediaEffects(fresh, new Set(media.filter((spid) => spid != null)))
+  return { slide: fresh, groupId: fresh.elements[at]!.id }
 }
 
 /**
@@ -6217,6 +6802,8 @@ export function ungroupElement(
     )
     liftedXmls.push(withGroupNamespaces(lifted, source))
   }
+  // a block that is no member this model reads leaves the group as it is, not with it
+  liftedXmls.push(...unheldGroupBlocks(grp.anchor.originalXml))
 
   // Replace at the group's stacking position. Keep the untouched XML between
   // siblings, and the group's own trailing gap, until fresh anchors are scanned.
@@ -7033,6 +7620,7 @@ export function setGroupChildFont(
   patch: ElementFontPatch,
   sizeMap?: FontSizeMap,
 ): boolean {
+  checkFontColorScheme(patch)
   const found = findGroupMember(slide, groupId, childId)
   const child = found?.chain.at(-1)
   if (!child || (child.type !== 'text' && child.type !== 'shape')) return false
@@ -7206,4 +7794,11 @@ export function setGroupChildShapeCustomGeometry(
   applyCustomGeometryModel(child as TextElement, written)
   slide.structureDirty = true
   return true
+}
+
+/** What one piece of a Merge Shapes result is: where it sits, its outline, and for a picture its crop. */
+export interface MergedPieceEdit {
+  transform: SlideElement['transform']
+  geom: CustGeomPath
+  srcRect?: PictureSrcRect | null
 }

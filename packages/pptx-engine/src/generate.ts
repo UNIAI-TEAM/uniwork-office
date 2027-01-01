@@ -34,6 +34,17 @@ import { schemeClrWithAlpha } from './scheme-color'
 import { ommlToText } from './omml-text'
 import { hasRedactExtIn, redactExtXml, syncRedactExt } from './redaction-xml'
 import { patchEffectLstInner, type EffectLstPatch } from './effects-xml'
+import {
+  MORPH_OPTIONS,
+  TRANSITION_DEFAULT_MS,
+  TRANSITION_RANDOM_MS,
+  TRANSITION_SPEED_ONLY,
+  readTransitionElement,
+  transitionElement,
+  transitionVariantsOf,
+  type SlideTransitionKind,
+  type SlideTransitionVariant,
+} from './transition-kinds'
 
 type BulletModel = NonNullable<Paragraph['bullet']>
 /** buSzPts wins over buSzPct (both never round-trip together). */
@@ -1840,59 +1851,60 @@ export function patchSlideShowMasterSpXml(bodyPrefix: string, hidden: boolean): 
 
 // ── Slide transition patch ──────────────────────────────────────────────
 
-export type SlideTransitionKind =
-  | 'none'
-  | 'morph'
-  | 'fade'
-  | 'push'
-  | 'wipe'
-  | 'split'
-  | 'circle'
-  | 'cover'
-  | 'pull'
-  | 'dissolve'
-  | 'zoom'
-  | 'random'
-
-export const TRANSITION_KINDS = [
-  'none',
-  'morph',
-  'fade',
-  'push',
-  'wipe',
-  'split',
-  'circle',
-  'cover',
-  'pull',
-  'dissolve',
-  'zoom',
-  'random',
-] as const satisfies readonly SlideTransitionKind[]
-
-const TRANSITION_INNER: Record<Exclude<SlideTransitionKind, 'none' | 'morph'>, string> = {
-  fade: '<p:fade/>',
-  push: '<p:push dir="u"/>',
-  wipe: '<p:wipe dir="l"/>',
-  split: '<p:split orient="horz" dir="out"/>',
-  circle: '<p:circle/>',
-  cover: '<p:cover dir="l"/>',
-  pull: '<p:pull dir="l"/>',
-  dissolve: '<p:dissolve/>',
-  zoom: '<p:zoom/>',
-  random: '<p:random/>',
-}
+export {
+  TRANSITION_KINDS,
+  transitionVariantsOf,
+  type SlideTransitionKind,
+  type SlideTransitionVariant,
+} from './transition-kinds'
 
 /**
- * Morph transition: PowerPoint 2019+'s <p159:morph> (2015/main namespace), wrapped
+ * Morph transition: PowerPoint 2019+'s <p159:morph> (2015/09/main namespace), wrapped
  * in mc:AlternateContent — older PowerPoint uses the Fallback fade without erroring.
  */
-const MORPH_TRANSITION_XML =
+const morphTransitionXml = (option: SlideTransitionVariant | undefined): string =>
   '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">' +
-  '<mc:Choice xmlns:p159="http://schemas.microsoft.com/office/powerpoint/2015/main" Requires="p159">' +
-  '<p:transition xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" spd="slow" p14:dur="800">' +
-  '<p159:morph option="byObject"/></p:transition></mc:Choice>' +
+  '<mc:Choice xmlns:p159="http://schemas.microsoft.com/office/powerpoint/2015/09/main" Requires="p159">' +
+  `<p:transition spd="slow" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" p14:dur="${TRANSITION_DEFAULT_MS.morph}">` +
+  `<p159:morph option="${option && MORPH_OPTIONS.includes(option) ? option : 'byObject'}"/></p:transition></mc:Choice>` +
   '<mc:Fallback><p:transition spd="slow"><p:fade/></p:transition></mc:Fallback>' +
   '</mc:AlternateContent>'
+
+const P14_NS = 'http://schemas.microsoft.com/office/powerpoint/2010/main'
+const P15_NS = 'http://schemas.microsoft.com/office/powerpoint/2012/main'
+
+/**
+ * A new transition as PowerPoint writes it: the 2006 effects bare, the 2010 and 2012
+ * ones in an AlternateContent Choice with their duration, a fade as the Fallback.
+ */
+function transitionXml(
+  kind: Exclude<SlideTransitionKind, 'none' | 'morph'>,
+  variant?: SlideTransitionVariant | null,
+): string {
+  const { ns, xml } = transitionElement(kind, variant)
+  const speedOnly = TRANSITION_SPEED_ONLY[kind]
+  if (ns === 'p' && speedOnly) return `<p:transition spd="${speedOnly}">${xml}</p:transition>`
+  const dur = speedOnly
+    ? null
+    : kind === 'random'
+      ? TRANSITION_RANDOM_MS
+      : TRANSITION_DEFAULT_MS[kind]
+  const speed = speedOnly ?? speedOf(dur!)
+  // fast is the schema default, which PowerPoint leaves out
+  const spd = speed === 'fast' ? '' : ` spd="${speed}"`
+  const p14dur = dur == null ? '' : ` p14:dur="${dur}"`
+  const open =
+    ns === 'p15'
+      ? `<mc:Choice xmlns:p15="${P15_NS}" Requires="p15"><p:transition${spd} xmlns:p14="${P14_NS}"${p14dur}>`
+      : `<mc:Choice xmlns:p14="${P14_NS}" Requires="p14"><p:transition${spd}${p14dur}>`
+  // a reader without the 2010 duration plays an effect of its own time: the same one when
+  // it is a 2006 effect, a fade otherwise
+  const fallback = ns === 'p' ? xml : '<p:fade/>'
+  return (
+    `<mc:AlternateContent xmlns:mc="${MC_NS}">${open}${xml}</p:transition></mc:Choice>` +
+    `<mc:Fallback><p:transition${spd}>${fallback}</p:transition></mc:Fallback></mc:AlternateContent>`
+  )
+}
 
 const TRANSITION_RE = /<p:transition\b[^>]*\/>|<p:transition\b[^>]*>[\s\S]*?<\/p:transition>/
 /** AlternateContent-wrapped transition (only counts when Choice is immediately followed by p:transition, avoiding other AC blocks). */
@@ -1914,28 +1926,221 @@ function transitionInsertPos(body: string): number {
  * kept when switching effects. Returns
  * the new bodySuffix.
  */
-export function patchSlideTransitionXml(bodySuffix: string, kind: SlideTransitionKind): string {
+export function patchSlideTransitionXml(
+  bodySuffix: string,
+  kind: SlideTransitionKind,
+  variant?: SlideTransitionVariant,
+): string {
   const advTm = readSlideAdvanceTimeXml(bodySuffix)
+  const onClick = readSlideAdvanceOnClickXml(bodySuffix)
+  const keepAdvance = (body: string): string => {
+    const timed = advTm == null ? body : patchSlideAdvanceTimeXml(body, advTm)
+    return onClick ? timed : patchSlideAdvanceOnClickXml(timed, false)
+  }
+  // the sound belongs to the slide change, whatever effect draws it
+  const sound = SND_AC_RE.exec(
+    (AC_TRANSITION_RE.exec(bodySuffix) ?? TRANSITION_RE.exec(bodySuffix))?.[0] ?? '',
+  )?.[0]
+  const keepSound = (body: string): string =>
+    sound ? patchSlideTransitionSoundXml(body, sound) : body
   const stripped = bodySuffix.replace(AC_TRANSITION_RE, '').replace(TRANSITION_RE, '')
-  if (kind === 'none') return advTm == null ? stripped : patchSlideAdvanceTimeXml(stripped, advTm)
-  const xml =
-    kind === 'morph'
-      ? MORPH_TRANSITION_XML
-      : `<p:transition>${TRANSITION_INNER[kind]}</p:transition>`
+  if (kind === 'none') return keepSound(keepAdvance(stripped))
+  const xml = kind === 'morph' ? morphTransitionXml(variant) : transitionXml(kind, variant)
   const at = transitionInsertPos(stripped)
   if (at < 0) return stripped
-  const out = stripped.slice(0, at) + xml + stripped.slice(at)
-  return advTm == null ? out : patchSlideAdvanceTimeXml(out, advTm)
+  return keepSound(keepAdvance(stripped.slice(0, at) + xml + stripped.slice(at)))
+}
+
+// ── Transition sound (<p:sndAc> inside <p:transition>) ──────────────────
+
+const SND_AC_RE = /<p:sndAc\s*\/>|<p:sndAc\b[^>]*>[\s\S]*?<\/p:sndAc>/
+
+export type SlideTransitionSound =
+  { kind: 'none' } | { kind: 'stop' } | { kind: 'file'; name: string; loop: boolean; rId: string }
+
+/** The sound the slide's transition starts, or its "stop previous sound". */
+export function readSlideTransitionSoundXml(bodySuffix: string): SlideTransitionSound {
+  const block = (AC_TRANSITION_RE.exec(bodySuffix) ?? TRANSITION_RE.exec(bodySuffix))?.[0] ?? ''
+  const snd = SND_AC_RE.exec(block)?.[0] ?? ''
+  if (/<p:endSnd\b/.test(snd)) return { kind: 'stop' }
+  const start = /<p:stSnd\b([^>]*)>\s*<p:snd\b([^>]*)\/?>/.exec(snd)
+  const rId = start && /\br:embed="([^"]*)"/.exec(start[2]!)?.[1]
+  if (!start || !rId) return { kind: 'none' }
+  const name = /\bname="([^"]*)"/.exec(start[2]!)?.[1] ?? ''
+  return {
+    kind: 'file',
+    name: name
+      .replace(/&quot;/g, '"')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&'),
+    loop: /\bloop="(?:1|true)"/.test(start[1]!),
+    rId,
+  }
+}
+
+/**
+ * Put `sndAc` (a whole <p:sndAc> element, or null for no sound) into every
+ * <p:transition> of the slide: after the effect, ahead of an extLst. A slide
+ * without a transition gets one that carries the sound alone, as PowerPoint
+ * writes it; one left with nothing in it is removed.
+ */
+export function patchSlideTransitionSoundXml(bodySuffix: string, sndAc: string | null): string {
+  const m = AC_TRANSITION_RE.exec(bodySuffix) ?? TRANSITION_RE.exec(bodySuffix)
+  if (!m) {
+    const at = transitionInsertPos(bodySuffix)
+    if (!sndAc || at < 0) return bodySuffix
+    return `${bodySuffix.slice(0, at)}<p:transition>${sndAc}</p:transition>${bodySuffix.slice(at)}`
+  }
+  const block = m[0].replace(
+    /<p:transition\b([^>]*?)(?:\/>|>([\s\S]*?)<\/p:transition>)/g,
+    (_all, attrs: string, inner: string | undefined) => {
+      const rest = (inner ?? '').replace(SND_AC_RE, '')
+      const ext = rest.indexOf('<p:extLst')
+      const at = ext >= 0 ? ext : rest.length
+      const next = rest.slice(0, at) + (sndAc ?? '') + rest.slice(at)
+      return next ? `<p:transition${attrs}>${next}</p:transition>` : `<p:transition${attrs}/>`
+    },
+  )
+  const bare = block === '<p:transition/>'
+  return (
+    bodySuffix.slice(0, m.index) + (bare ? '' : block) + bodySuffix.slice(m.index + m[0].length)
+  )
+}
+
+const EFFECT_RE = /<([\w.]+):(?!transition\b|sndAc\b|extLst\b)(\w+)\b([^>]*?)\/?>/
+
+/** The effect element of the slide's transition (the Choice's, when it is wrapped). */
+function readEffect(bodySuffix: string): ReturnType<typeof readTransitionElement> {
+  const m = AC_TRANSITION_RE.exec(bodySuffix) ?? TRANSITION_RE.exec(bodySuffix)
+  const open = m && /<p:transition\b[^>]*>/.exec(m[0])
+  if (!m || !open || open[0].endsWith('/>')) return null
+  const inner = m[0].slice(open.index + open[0].length)
+  const el = EFFECT_RE.exec(inner.slice(0, inner.indexOf('</p:transition>')))
+  if (!el) return null
+  const attrs: Record<string, string> = {}
+  for (const a of el[3]!.matchAll(/([\w:]+)="([^"]*)"/g)) attrs[a[1]!] = a[2]!
+  return readTransitionElement(el[2]!, attrs)
 }
 
 /** Read the current transition from the bodySuffix (for UI echo; unmodeled effects map to 'none'). */
 export function readSlideTransitionXml(bodySuffix: string): SlideTransitionKind {
-  // AlternateContent wrapper first (morph, or PowerPoint's newer form with p14:dur)
+  return readEffect(bodySuffix)?.kind ?? 'none'
+}
+
+/** The variant the slide's transition is set to; null when it has none or one the model does not list. */
+export function readSlideTransitionVariantXml(bodySuffix: string): SlideTransitionVariant | null {
+  return readEffect(bodySuffix)?.variant ?? null
+}
+
+/** Change only the choice of the transition already set, keeping how long it runs; other kinds are left as they are. */
+export function patchSlideTransitionVariantXml(
+  bodySuffix: string,
+  variant: SlideTransitionVariant,
+): string {
+  const kind = readSlideTransitionXml(bodySuffix)
+  if (!transitionVariantsOf(kind).includes(variant)) return bodySuffix
+  const dur = readSlideTransitionDurationXml(bodySuffix)
+  const next = patchSlideTransitionXml(bodySuffix, kind, variant)
+  return dur == null ? next : patchSlideTransitionDurationXml(next, dur)
+}
+
+/**
+ * Give one slide the transition of another exactly as the file has it: effect,
+ * direction (listed or not), duration and advance settings. A source without a
+ * transition clears the target's.
+ */
+export function copySlideTransitionXml(fromSuffix: string, toSuffix: string): string {
+  const block = AC_TRANSITION_RE.exec(fromSuffix) ?? TRANSITION_RE.exec(fromSuffix)
+  // a sound names a part through the slide's own relationships: each slide keeps its own
+  const own = SND_AC_RE.exec(
+    (AC_TRANSITION_RE.exec(toSuffix) ?? TRANSITION_RE.exec(toSuffix))?.[0] ?? '',
+  )?.[0]
+  const stripped = toSuffix.replace(AC_TRANSITION_RE, '').replace(TRANSITION_RE, '')
+  const at = transitionInsertPos(stripped)
+  if (at < 0) return stripped
+  const copied = block ? stripped.slice(0, at) + block[0] + stripped.slice(at) : stripped
+  return patchSlideTransitionSoundXml(copied, own ?? null)
+}
+
+// ── Transition duration (<p:transition spd p14:dur>) and click advance (advClick) ────
+
+const SPEED_MS = { fast: 500, med: 750, slow: 1000 } as const
+
+function speedOf(ms: number): keyof typeof SPEED_MS {
+  return ms <= SPEED_MS.fast ? 'fast' : ms <= SPEED_MS.med ? 'med' : 'slow'
+}
+
+/** Duration in ms: the exact p14:dur when the file has one, else what spd stands for; null when neither is set. */
+export function readSlideTransitionDurationXml(bodySuffix: string): number | null {
   const m = AC_TRANSITION_RE.exec(bodySuffix) ?? TRANSITION_RE.exec(bodySuffix)
-  if (!m) return 'none'
-  if (/<[\w.]+:morph[\s/>]/.test(m[0])) return 'morph'
-  const kind = /<p:(fade|push|wipe|split|circle|cover|pull|dissolve|zoom|random)\b/.exec(m[0])?.[1]
-  return (kind as SlideTransitionKind | undefined) ?? 'none'
+  if (!m) return null
+  const dur = /\bp14:dur="(\d+)"/.exec(m[0])
+  if (dur) return Number(dur[1])
+  const spd = /\bspd="(fast|med|slow)"/.exec(m[0])
+  return spd ? SPEED_MS[spd[1] as keyof typeof SPEED_MS] : null
+}
+
+/**
+ * Set how long the transition runs. The exact time is a PowerPoint 2010 attribute,
+ * so it goes in an AlternateContent Choice; the Fallback keeps the nearest spd.
+ * A slide with no effect has nothing to time and is returned unchanged.
+ */
+export function patchSlideTransitionDurationXml(bodySuffix: string, ms: number): string {
+  if (readSlideTransitionXml(bodySuffix) === 'none') return bodySuffix
+  const dur = clampInt(ms, 0, 4294967295)
+  const withSpeed = (tag: string) =>
+    tag
+      .replace(/\s+spd="[^"]*"/, '')
+      .replace(/\s+p14:dur="[^"]*"/, '')
+      .replace(/^<p:transition/, `<p:transition spd="${speedOf(dur)}"`)
+  const ac = AC_TRANSITION_RE.exec(bodySuffix)
+  if (ac) {
+    let seen = 0
+    const block = ac[0].replace(/<p:transition\b[^>]*>/g, (tag, at: number) => {
+      const out = withSpeed(tag)
+      if (seen++ > 0) return out
+      const declared = /xmlns:p14=/.test(ac[0].slice(0, at) + tag)
+      return out.replace(
+        /^<p:transition/,
+        `<p:transition${declared ? '' : ` xmlns:p14="${P14_NS}"`} p14:dur="${dur}"`,
+      )
+    })
+    return bodySuffix.slice(0, ac.index) + block + bodySuffix.slice(ac.index + ac[0].length)
+  }
+  const bare = TRANSITION_RE.exec(bodySuffix)
+  if (!bare) return bodySuffix
+  const open = /^<p:transition\b[^>]*>/.exec(bare[0])![0]
+  const rest = bare[0].slice(open.length)
+  const fallback = withSpeed(open) + rest
+  const choice = withSpeed(open).replace(/^<p:transition/, `<p:transition p14:dur="${dur}"`) + rest
+  const block =
+    '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">' +
+    `<mc:Choice xmlns:p14="${P14_NS}" Requires="p14">${choice}</mc:Choice>` +
+    `<mc:Fallback>${fallback}</mc:Fallback></mc:AlternateContent>`
+  return bodySuffix.slice(0, bare.index) + block + bodySuffix.slice(bare.index + bare[0].length)
+}
+
+/** Whether a mouse click moves on from this slide (advClick, true when unset). */
+export function readSlideAdvanceOnClickXml(bodySuffix: string): boolean {
+  const m = AC_TRANSITION_RE.exec(bodySuffix) ?? TRANSITION_RE.exec(bodySuffix)
+  return !(m && /\badvClick="(0|false)"/.test(m[0]))
+}
+
+/** Turn click advance off (advClick="0") or back on (attribute removed). */
+export function patchSlideAdvanceOnClickXml(bodySuffix: string, onClick: boolean): string {
+  const setAttr = (block: string) =>
+    block.replace(/<p:transition\b[^>]*>/g, (tag) => {
+      const cleaned = tag.replace(/\s+advClick="[^"]*"/, '')
+      return onClick ? cleaned : cleaned.replace(/^<p:transition/, '<p:transition advClick="0"')
+    })
+  const m = AC_TRANSITION_RE.exec(bodySuffix) ?? TRANSITION_RE.exec(bodySuffix)
+  if (m)
+    return bodySuffix.slice(0, m.index) + setAttr(m[0]) + bodySuffix.slice(m.index + m[0].length)
+  if (onClick) return bodySuffix
+  const at = transitionInsertPos(bodySuffix)
+  if (at < 0) return bodySuffix
+  return bodySuffix.slice(0, at) + '<p:transition advClick="0"/>' + bodySuffix.slice(at)
 }
 
 // ── Auto-advance time patch (<p:transition advTm="ms">, for saving rehearsed timings) ────

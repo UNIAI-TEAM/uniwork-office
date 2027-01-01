@@ -90,6 +90,38 @@ export function applyThemeToArchive(opened: OpenedPptx, spec: ThemeSpec): number
   return patched
 }
 
+/** The colour scheme of the deck's first theme part: its name and the twelve slots as RRGGBB */
+export function readThemeScheme(
+  opened: OpenedPptx,
+): { name: string; colors: Record<string, string> } | null {
+  const { archive } = opened
+  const path = [...archive.entries.keys()]
+    .filter((p) => THEME_PART_RE.test(p))
+    .sort((a, b) => Number(/(\d+)\.xml$/.exec(a)![1]) - Number(/(\d+)\.xml$/.exec(b)![1]))[0]
+  const xml = path ? archive.readText(path) : null
+  const scheme = xml ? /<a:clrScheme\b[^>]*>[\s\S]*?<\/a:clrScheme>/.exec(xml)?.[0] : undefined
+  if (!scheme) return null
+  const colors: Record<string, string> = {}
+  for (const key of SCHEME_KEYS) {
+    const slot = new RegExp(`<a:${key}>([\\s\\S]*?)</a:${key}>`).exec(scheme)?.[1]
+    const hex =
+      (slot && /<a:srgbClr\b[^>]*\bval="([0-9A-Fa-f]{6})"/.exec(slot)?.[1]) ||
+      (slot && /<a:sysClr\b[^>]*\blastClr="([0-9A-Fa-f]{6})"/.exec(slot)?.[1])
+    if (!hex) return null
+    colors[key] = hex.toUpperCase()
+  }
+  const name = /<a:clrScheme\b[^>]*\bname="([^"]*)"/.exec(scheme)?.[1] ?? ''
+  return {
+    name: name
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&'),
+    colors,
+  }
+}
+
 // ── Explicit color remapping ──────────────────────────────────────────
 // Real-world decks (especially AI-generated/exported ones) use almost exclusively
 // explicit srgbClr colors that never reference the scheme — swapping only the theme
