@@ -29,5 +29,5 @@ export async function offerUniworkAi(app: ElectronApplication): Promise<void> {
 
 /** the disclosure above the composer, accepted once per document before the first send */
 export async function acceptUniworkDisclosure(page: Page): Promise<void> {
-  await page.locator('.ai-panel [role="region"] button').first().click()
+  await page.locator('.ai-uniwork-disclosure button').first().click()
 }
