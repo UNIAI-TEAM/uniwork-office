@@ -24,6 +24,7 @@ import {
   setSlideNotes,
 } from '../src/index'
 import type { TextElement } from '../src/types'
+import { resolveTarget } from '../src/zip'
 
 const NS =
   'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
@@ -198,6 +199,28 @@ describe('a deck without the masters', () => {
     expect(pageMasterPath(archive, 'notes')).toBeNull()
     ensurePageMaster(archive, 'notes')
     expect(notesPageFrames(archive)).toEqual(frames)
+  })
+
+  it('copies a theme kept outside ppt/ to a free name beside it, never over the deck own', async () => {
+    const zip = await JSZip.loadAsync(await createBlankPptx())
+    const theme = await zip.file('ppt/theme/theme1.xml')!.async('string')
+    const rels = 'ppt/slideMasters/_rels/slideMaster1.xml.rels'
+    zip.file('my_theme/theme1.xml', theme)
+    zip.file(
+      rels,
+      (await zip.file(rels)!.async('string')).replace(
+        '../theme/theme1.xml',
+        '/my_theme/theme1.xml',
+      ),
+    )
+    const { archive } = await openPptx(await zip.generateAsync({ type: 'uint8array' }))
+    const before = archive.readText('my_theme/theme1.xml')
+    ensurePageMaster(archive, 'notes')
+    const rel = [...archive.readRels(NOTES).values()][0]!
+    const copy = resolveTarget(NOTES, rel.target)
+    expect(copy).toBe('my_theme/theme2.xml')
+    expect(archive.readText(copy)).toBe(before)
+    expect(archive.readText('my_theme/theme1.xml')).toBe(before)
   })
 
   it("gets PowerPoint's default masters: parts, own themes, content types, presentation lists", async () => {

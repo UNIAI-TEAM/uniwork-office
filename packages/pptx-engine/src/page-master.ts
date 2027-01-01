@@ -237,13 +237,17 @@ function addThemeCopy(archive: PackageArchive, masterPath: string): void {
   if (!bytes) return
   // beside its source, so that the targets of its relationships still hold
   const folder = from.slice(0, from.lastIndexOf('/'))
-  const path = `${folder}/theme${Math.max(0, ...themes.map(partNum)) + 1}.xml`
+  let num = Math.max(0, ...themes.map(partNum)) + 1
+  while (archive.entries.has(`${folder}/theme${num}.xml`)) num++
+  const path = `${folder}/theme${num}.xml`
   archive.entries.set(path, bytes.slice())
   // the images the theme embeds, by the same ids
   const rels = archive.readBytes(relsPathFor(from))
   if (rels) archive.entries.set(relsPathFor(path), rels.slice())
   addContentTypeOverride(archive, path, `${CT_BASE}.theme+xml`)
-  appendRelationship(archive, masterPath, `${REL_BASE}/theme`, `../${path.slice(4)}`)
+  // masters sit one folder under ppt/; a theme kept elsewhere is named from the package root
+  const target = path.startsWith('ppt/') ? `../${path.slice(4)}` : `/${path}`
+  appendRelationship(archive, masterPath, `${REL_BASE}/theme`, target)
 }
 
 /** <p:notesMasterIdLst> follows the slide masters; <p:handoutMasterIdLst> follows it. */
