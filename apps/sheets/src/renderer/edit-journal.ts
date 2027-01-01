@@ -56,6 +56,10 @@ export interface JournalEntry {
   /// Clear Formats / Clear All: the cell returns to the default style before
   /// any remaining `style` delta applies.
   readonly styleReset?: boolean
+  /// The cell has no horizontal alignment of its own (one was undone, or its
+  /// format was cleared or moved in without one) and shows its row's or
+  /// column's; a save writes whatever that is at the time.
+  readonly followsHorizontal?: boolean
 }
 
 interface JournalBulkConstantFill extends WorkbookBulkConstantFill {
@@ -109,6 +113,8 @@ export type StructuralJournalOp =
       /// File units: points for rows, character width for columns. null resets
       /// to the sheet default (auto height / default width).
       readonly size: number | null
+      /// Save payload only: `size` is the row's auto-fit height.
+      readonly fitted?: boolean
     }
   | {
       readonly kind: 'set-rows-hidden' | 'set-cols-hidden'
@@ -1675,8 +1681,10 @@ function shiftSeriesRef(ref: string, sheetName: string, shift: RowColumnShift): 
   } else if (end >= index) {
     // An insert above shifts the range, an insert inside extends it, but not
     // past the end of the sheet.
+    const last = (shift.axis === 'row' ? MAX_GRID_ROWS : MAX_GRID_COLUMNS) - 1
     if (start >= index) start += count
-    end = Math.min(end + count, (shift.axis === 'row' ? MAX_GRID_ROWS : MAX_GRID_COLUMNS) - 1)
+    if (start > last) return null
+    end = Math.min(end + count, last)
   }
   const moved =
     shift.axis === 'row'
@@ -2333,13 +2341,139 @@ export function structuralOpCount(journal: EditJournal): number {
   return total
 }
 
-export function toSaveStructuralOps(journal: EditJournal): WorkbookStructuralOp[] {
-  const ops: WorkbookStructuralOp[] = []
-  for (const [sheetId, sheetOps] of journal.structuralOps) {
-    if (isSheetRemoved(journal, sheetId)) continue
-    for (const op of sheetOps) ops.push({ sheetId, ...op })
+type AxisValueOp = Extract<StructuralJournalOp, { size: number | null } | { hidden: boolean }>
+
+const MAX_AXIS_SPAN = 100_000
+
+function isAxisValueOp(op: StructuralJournalOp): op is AxisValueOp {
+  return 'size' in op || 'hidden' in op
+}
+
+/// Last write wins per line, equal neighbours join into one span.
+function compactAxisValueOps(ops: readonly AxisValueOp[]): AxisValueOp[] {
+  if (ops.length < 2) return [...ops]
+  const points = [...new Set(ops.flatMap((op) => [op.start, op.end + 1]))].sort((a, b) => a - b)
+  const cellOf = new Map(points.map((point, index) => [point, index]))
+  const winner: Array<AxisValueOp | undefined> = new Array(points.length - 1)
+  const next = points.map((_, index) => index)
+  const unpainted = (cell: number): number => {
+    let at = cell
+    while (next[at] !== at) at = next[at]!
+    while (cell !== at) {
+      const after = next[cell]!
+      next[cell] = at
+      cell = after
+    }
+    return at
   }
-  return ops
+  for (let index = ops.length - 1; index >= 0; index -= 1) {
+    const op = ops[index]!
+    const stop = cellOf.get(op.end + 1)!
+    for (let cell = unpainted(cellOf.get(op.start)!); cell < stop; cell = unpainted(cell)) {
+      winner[cell] = op
+      next[cell] = cell + 1
+    }
+  }
+  const valueOf = (op: AxisValueOp): unknown => ('size' in op ? op.size : op.hidden)
+  const out: AxisValueOp[] = []
+  winner.forEach((op, cell) => {
+    if (!op) return
+    const start = points[cell]!
+    const end = points[cell + 1]! - 1
+    const last = out[out.length - 1]
+    if (
+      last &&
+      last.end + 1 === start &&
+      valueOf(last) === valueOf(op) &&
+      end - last.start < MAX_AXIS_SPAN
+    ) {
+      out[out.length - 1] = { ...last, end }
+    } else {
+      out.push({ ...op, start, end })
+    }
+  })
+  return out
+}
+
+/// Undo replays sizes one line at a time, so the journal can hold thousands
+/// of ops for what is a handful of spans. Line numbers only mean the same
+/// thing between two row/column shifts, so each stretch compacts on its own.
+function compactStructuralOps(ops: readonly StructuralJournalOp[]): StructuralJournalOp[] {
+  const out: StructuralJournalOp[] = []
+  let pending = new Map<AxisValueOp['kind'], AxisValueOp[]>()
+  const flush = (): void => {
+    for (const group of pending.values()) out.push(...compactAxisValueOps(group))
+    pending = new Map()
+  }
+  for (const op of ops) {
+    if (isAxisValueOp(op)) {
+      const group = pending.get(op.kind)
+      if (group) group.push(op)
+      else pending.set(op.kind, [op])
+      continue
+    }
+    if ('index' in op) flush()
+    out.push(op)
+  }
+  flush()
+  return out
+}
+
+/// A row reset to auto height carries no size of its own; Excel still stores
+/// the fitted height (ht without customHeight) and shows that on open. Only
+/// rows past the last row shift are still at their live line numbers.
+function withFittedRowHeights(
+  ops: readonly StructuralJournalOp[],
+  fittedHeight: (row: number) => number | undefined,
+): StructuralJournalOp[] {
+  let lastShift = -1
+  ops.forEach((op, index) => {
+    if (op.kind === 'insert-rows' || op.kind === 'remove-rows' || op.kind === 'move-rows') {
+      lastShift = index
+    }
+  })
+  return ops.flatMap((op, index) => {
+    if (index <= lastShift || op.kind !== 'set-row-size' || op.size !== null) return [op]
+    const runs: AxisValueOp[] = []
+    for (let row = op.start; row <= op.end; row += 1) {
+      const height = fittedHeight(row)
+      const last = runs[runs.length - 1]
+      const size = height === undefined ? null : height
+      if (last && 'size' in last && last.size === size)
+        runs[runs.length - 1] = { ...last, end: row }
+      else if (size === null) runs.push({ kind: op.kind, start: row, end: row, size })
+      else runs.push({ kind: op.kind, start: row, end: row, size, fitted: true })
+    }
+    return runs
+  })
+}
+
+/// The save request refuses more structural operations than this.
+export const MAX_SAVE_STRUCTURAL_OPS = 1_000
+
+export function toSaveStructuralOps(
+  journal: EditJournal,
+  /// Live auto-fit height of a row in points, when the grid has measured one.
+  fittedRowHeight?: (sheetId: string, row: number) => number | undefined,
+): WorkbookStructuralOp[] {
+  const build = (fit: boolean): WorkbookStructuralOp[] => {
+    const ops: WorkbookStructuralOp[] = []
+    for (const [sheetId, sheetOps] of journal.structuralOps) {
+      if (isSheetRemoved(journal, sheetId)) continue
+      const compacted = compactStructuralOps(sheetOps)
+      const resolved =
+        fit && fittedRowHeight
+          ? withFittedRowHeights(compacted, (row) => fittedRowHeight(sheetId, row))
+          : compacted
+      for (const op of resolved) ops.push({ sheetId, ...op })
+    }
+    return ops
+  }
+  if (!fittedRowHeight) return build(false)
+  const fitted = build(true)
+  // Many differently fitted rows must not cost the save: they fall back to
+  // plain auto rows, which reopen at the default height.
+  return fitted.length > MAX_SAVE_STRUCTURAL_OPS ? build(false) : fitted
 }
 
 export interface BulkConstantFillRecord {
@@ -2379,7 +2513,7 @@ export function recordBulkConstantFill(
       )
         continue
       purgedCells.push(cell)
-      if (cell.style !== undefined || cell.styleReset !== undefined) {
+      if (cell.style !== undefined || cell.styleReset !== undefined || cell.followsHorizontal) {
         cells.set(key, {
           row: cell.row,
           column: cell.column,
@@ -2387,6 +2521,7 @@ export function recordBulkConstantFill(
           value: null,
           ...(cell.style === undefined ? {} : { style: cell.style }),
           ...(cell.styleReset === undefined ? {} : { styleReset: cell.styleReset }),
+          ...(cell.followsHorizontal ? { followsHorizontal: true } : {}),
         })
       } else {
         cells.delete(key)
@@ -2659,7 +2794,7 @@ function mergeCellIntoEntry(
 ): JournalEntry | null {
   // A null cell is a full delete: content cleared, style reset to default.
   if (cell === null || cell === undefined) {
-    return { row, column, hasValue: true, value: null, styleReset: true }
+    return { row, column, hasValue: true, value: null, styleReset: true, followsHorizontal: true }
   }
   if (typeof cell !== 'object') return null
   const data = cell as Record<string, unknown>
@@ -2670,11 +2805,22 @@ function mergeCellIntoEntry(
       : undefined
   let style = styleDelta ? { ...previous?.style, ...styleDelta } : previous?.style
   let styleReset = previous?.styleReset === true
+  let followsHorizontal = previous?.followsHorizontal === true
+  if (styleDelta?.horizontalAlignment !== undefined) followsHorizontal = false
+  else if (typeof data.s === 'object' && data.s !== null && 'ht' in data.s && data.s.ht === null) {
+    followsHorizontal = true
+    if (style?.horizontalAlignment !== undefined) {
+      const rest = { ...style }
+      delete rest.horizontalAlignment
+      style = Object.keys(rest).length === 0 ? undefined : rest
+    }
+  }
   // Clear Formats sends an explicit `s: null`: earlier deltas are pre-reset
   // and drop; later deltas stack on the default style.
   if ('s' in data && data.s === null) {
     styleReset = true
     style = undefined
+    followsHorizontal = true
   }
 
   let hasValue = previous?.hasValue ?? false
@@ -2723,7 +2869,7 @@ function mergeCellIntoEntry(
     }
   }
 
-  if (!hasValue && !style && !styleReset) return null
+  if (!hasValue && !style && !styleReset && !followsHorizontal) return null
   const contentWritten = formulaText !== undefined || richText !== undefined || 'v' in data
   const heldFormula = contentWritten ? undefined : previous?.heldFormula
   return {
@@ -2736,6 +2882,7 @@ function mergeCellIntoEntry(
     ...(style === undefined ? {} : { style }),
     ...(rich === undefined ? {} : { rich }),
     ...(styleReset ? { styleReset: true } : {}),
+    ...(followsHorizontal ? { followsHorizontal: true } : {}),
   }
 }
 
@@ -2884,6 +3031,7 @@ function univerBorderEdgeToNeutral(edge: unknown): NeutralBorderEdge | undefined
 }
 
 const UNIVER_HORIZONTAL: Record<number, WorkbookStyleEdit['horizontalAlignment']> = {
+  0: 'general',
   1: 'left',
   2: 'center',
   3: 'right',
@@ -2946,6 +3094,10 @@ export function toNeutralStyle(s: Record<string, unknown>): WorkbookStyleEdit | 
   }
   if (typeof s.vt === 'number' && UNIVER_VERTICAL[s.vt]) {
     style.verticalAlignment = UNIVER_VERTICAL[s.vt]
+  } else if (s.vt === 0) {
+    // Univer's UNSPECIFIED, as horizontal 0 is 'general': the row's or
+    // column's vertical alignment does not show through it.
+    style.verticalAlignment = null
   }
   if ('tb' in s && typeof s.tb === 'number') style.wrapText = s.tb === 3
   if ('tr' in s) {
@@ -3016,7 +3168,10 @@ function isColorClear(value: unknown): boolean {
   return rgb === null || rgb === ''
 }
 
+// General is the cell's own value (0), so a row's or column's alignment
+// does not show through it.
 const XLSX_HORIZONTAL_TO_UNIVER: Record<string, number> = {
+  general: 0,
   left: 1,
   center: 2,
   right: 3,
@@ -3031,6 +3186,16 @@ const XLSX_VERTICAL_TO_UNIVER: Record<string, number> = {
 
 /// Converts a neutral style delta back to a Univer IStyleData patch, used to
 /// re-apply journaled style edits after a streamed viewport re-install.
+/// What replaying a journaled cell patches onto its style; a cell that
+/// follows its row or column gets its `ht` key taken away, not a value.
+export function journalStylePatch(entry: JournalEntry): Record<string, unknown> | undefined {
+  if (!entry.style && !entry.followsHorizontal) return undefined
+  return {
+    ...(entry.style ? fromNeutralStyle(entry.style) : {}),
+    ...(entry.followsHorizontal ? { ht: null } : {}),
+  }
+}
+
 export function fromNeutralStyle(style: WorkbookStyleEdit): Record<string, unknown> {
   const s: Record<string, unknown> = {}
   if (style.bold !== undefined) s.bl = style.bold ? 1 : null
@@ -3068,7 +3233,7 @@ export function fromNeutralStyle(style: WorkbookStyleEdit): Record<string, unkno
     s.ht = XLSX_HORIZONTAL_TO_UNIVER[style.horizontalAlignment]
   }
   if (style.verticalAlignment !== undefined) {
-    s.vt = XLSX_VERTICAL_TO_UNIVER[style.verticalAlignment]
+    s.vt = style.verticalAlignment === null ? 0 : XLSX_VERTICAL_TO_UNIVER[style.verticalAlignment]
   }
   if (style.wrapText !== undefined) s.tb = style.wrapText ? 3 : null
   if (style.textRotation !== undefined) {
@@ -3244,12 +3409,21 @@ export function toRecalcUserInput(entry: JournalEntry): string {
   return value.startsWith('=') || value.startsWith("'") ? `'${value}` : value
 }
 
-export function toSaveEdits(journal: EditJournal): WorkbookCellEdit[] {
+/// `shownHorizontal` is the grid's `ht` for a cell with none of its own (its
+/// row's or column's): a cell in the file has its own format and inherits
+/// nothing, so one that follows them is written as what it shows.
+export function toSaveEdits(
+  journal: EditJournal,
+  shownHorizontal?: (sheetId: string, row: number, column: number) => unknown,
+): WorkbookCellEdit[] {
   const edits: WorkbookCellEdit[] = []
   for (const [sheetId, sheetEntries] of journal.cells) {
     if (isSheetRemoved(journal, sheetId)) continue
     for (const entry of sheetEntries.values()) {
       const formula = entry.formula ?? entry.heldFormula
+      const style = entry.followsHorizontal
+        ? withShownHorizontal(entry, shownHorizontal?.(sheetId, entry.row, entry.column))
+        : entry.style
       edits.push({
         sheetId,
         row: entry.row,
@@ -3257,11 +3431,19 @@ export function toSaveEdits(journal: EditJournal): WorkbookCellEdit[] {
         writeValue: entry.hasValue,
         value: entry.value,
         ...(formula === undefined ? {} : { formula }),
-        ...(entry.style === undefined ? {} : { style: entry.style }),
+        ...(style === undefined ? {} : { style }),
         ...(entry.rich === undefined ? {} : { rich: [...entry.rich] }),
         ...(entry.styleReset ? { styleReset: true } : {}),
       })
     }
   }
   return edits
+}
+
+function withShownHorizontal(entry: JournalEntry, shown: unknown): WorkbookStyleEdit | undefined {
+  const horizontalAlignment =
+    (typeof shown === 'number' ? UNIVER_HORIZONTAL[shown] : undefined) ?? 'general'
+  // a reset cell starts from the default format, which is General already
+  if (entry.styleReset && horizontalAlignment === 'general') return entry.style
+  return { ...entry.style, horizontalAlignment }
 }

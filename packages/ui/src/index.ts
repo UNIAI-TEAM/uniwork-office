@@ -55,6 +55,9 @@ export {
 } from './ai-panel-prefs-store'
 export {
   ColorPicker,
+  ColorPickerThemeContext,
+  type ThemeColorPick,
+  type ThemePaletteCell,
   THEME_COLORS,
   THEME_COLOR_SHADES,
   STANDARD_COLORS,
@@ -265,3 +268,12 @@ export { StepIcon } from './StepIcon'
 export { AiWorkGroup } from './AiWorkGroup'
 export { ClarifyCard } from './ClarifyCard'
 export { IS_MAC_PLATFORM, isCommandKey } from './command-key'
+
+// dialog shell and the fields of the restyled dialogs
+export { installDialogDrag } from './dialog-drag'
+export { ColorDropdown } from './color-dropdown'
+export { SpinField, stepOnGrid, type StepDirection } from './spin-field'
+export { NumberSpin } from './number-spin'
+export { PaneResizer, usePaneWidth } from './pane-resizer'
+export { dialogTitle, fieldLabel } from './dialog-labels'
+export { rangeAt } from './range-at'

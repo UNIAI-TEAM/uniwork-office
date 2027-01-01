@@ -32,9 +32,11 @@ describe('applyFormatPatchToRange horizontal alignment', () => {
     expect(calls.align).toBe('normal')
   })
 
-  it('keeps the null fallback to normal', () => {
+  it('null sets General on the cell itself instead of falling back to normal (= right)', () => {
     const { range, calls } = makeRange()
     applyFormatPatchToRange(range, { horizontalAlign: null })
-    expect(calls.align).toBe('normal')
+    expect(calls.align).toBeUndefined()
+    // 0, not a removed key: the row's or column's alignment must not show through
+    expect(calls.value).toEqual({ s: { ht: 0 } })
   })
 })
