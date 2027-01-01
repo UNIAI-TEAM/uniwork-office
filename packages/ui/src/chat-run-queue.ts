@@ -45,6 +45,8 @@ export interface ChatRunQueue<M> {
   readonly held: ChatQueueHold | null
   /** queue a typed draft; called while the panel is busy (the composer routes Enter here) */
   enqueue: (text: string, meta: M) => void
+  /** a message that could not go: kept first in line, and the queue waits for the person */
+  holdFirst: (text: string, meta: M) => void
   /** edit a queued message's text in place (attachments/scope stay as queued) */
   update: (id: string, text: string) => void
   /** move a queued message to another position; out-of-range targets clamp to the ends */
@@ -346,6 +348,12 @@ export function useChatRunQueue<M>(args: {
       // a race can leave the panel idle at enqueue time (busy flipped between
       // render and keypress): pump straight away instead of stranding the message
       tryPump()
+    },
+    holdFirst: (text, meta) => {
+      const id = `q${++nextIdRef.current}`
+      nowRef.current = null
+      setAll([{ id, text: text.trim(), meta }, ...queuedRef.current])
+      setGate('failed')
     },
     update: (id, text) => {
       const trimmed = text.trim()

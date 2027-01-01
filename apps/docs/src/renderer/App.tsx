@@ -10905,8 +10905,8 @@ export function App() {
             {/* the selection popover queues edit instructions: none on a view-only document */}
             {doc && aiEnabled && !uniwork.readOnly && (
               <AiAskPopover
-                // its words are one account's: another one gets a new box
-                key={accountCut}
+                // its words are one account's, and an unsent note is one document's
+                key={`ask-${accountCut}-${aiPanelKey}`}
                 editor={editor}
                 imageGenerationOffered={imageGenerationOffered}
                 queueFull={editQueue.length >= EDIT_QUEUE_MAX}

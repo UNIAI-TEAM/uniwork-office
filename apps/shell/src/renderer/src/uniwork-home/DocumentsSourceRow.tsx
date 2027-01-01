@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import type { UniworkSourceFile } from '../../../shared/home-api'
+import type { UniworkOtherFacts, UniworkSourceFile } from '../../../shared/home-api'
 import { FileBadge } from '../FileBadge'
 import { useI18n } from '../locale'
 import { FolderMenu, type FolderMenuItem } from '../uniwork-folders/FolderMenu'
@@ -13,6 +13,7 @@ import {
   useEditorFace,
 } from '../doclist/cells'
 import type { ColumnId } from '../doclist/columns'
+import { OtherCellContent, OtherLine } from '../doclist/from-other'
 import { formatBytes, formatListDate } from '../doclist/format'
 import { sourceLocationOf, sourceOpenAction } from './source-open-model'
 
@@ -76,8 +77,11 @@ export function DocumentsSourceRow({
   onMenuOpenChange,
   onOpen,
   onDownload,
+  facts,
 }: {
   source: UniworkSourceFile
+  /** UNI-3045: a file of "Từ workspace khác": its own columns instead of editor and date */
+  facts?: UniworkOtherFacts
   /** the columns of the table it sits in, in order */
   columns: readonly ColumnId[]
   menuOpen: boolean
@@ -90,7 +94,8 @@ export function DocumentsSourceRow({
   // null: the Từ nơi khác page, with its own editor, date and size columns
   const face = useEditorFace()
   const owner = source.owner?.name.trim() ?? ''
-  const location = sourceLocationOf(source)
+  // that list says where a file came from in its own column or line
+  const location = facts ? null : sourceLocationOf(source)
   const primary = () => sourcePrimary(source, onOpen, onDownload)
   // without a size column the name says it, for the pointer and a screen reader (web)
   const hintId = useId()
@@ -119,12 +124,26 @@ export function DocumentsSourceRow({
                   {size}
                 </span>
               )}
+              {facts && !columns.includes('from') && (
+                <span className="dh-doc-subpath dh-other-line">
+                  <OtherLine facts={facts} apart />
+                </span>
+              )}
               {location && (
                 <span className="dh-doc-subpath" title={location}>
                   <bdi>{location}</bdi>
                 </span>
               )}
             </div>
+          </Cell>
+        )
+      case 'from':
+      case 'sender':
+      case 'level':
+      case 'sent':
+        return (
+          <Cell key={col} col={col}>
+            {facts && <OtherCellContent col={col} facts={facts} />}
           </Cell>
         )
       case 'editor':
@@ -193,7 +212,7 @@ export function DocumentsSourceRow({
       style={{
         gridTemplateColumns: trackOf(
           columns,
-          face === null ? undefined : 'workspace',
+          facts ? 'other-workspaces' : face === null ? undefined : 'workspace',
           false,
           compact,
           face === true,

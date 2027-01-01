@@ -9,7 +9,7 @@ export { clearSentText, withoutSentFiles } from './clear-sent-text'
 export { useCloudSignedIn } from './use-cloud-signed-in'
 export { useImageGenerationOffered } from './use-image-generation-offered'
 export { AiComposer } from './AiComposer'
-export { MindBox, MindPlusGlyph, MindSend } from './mind-box/MindBox'
+export { MindBox, MindPlusGlyph, MindSend, MindTrackGlyph } from './mind-box/MindBox'
 export { MindRibbonButton, type MindRibbonButtonProps } from './mind-ribbon/MindRibbonButton'
 export { SelectionAskPopover, type SelectionAskProps } from './SelectionAskPopover'
 export {
@@ -285,11 +285,13 @@ export type {
   AiModelPickerCloudStatus,
 } from './AiModelPicker'
 export * from './ask-uni'
+export * from './mind-document'
 export {
   askUniStrings as askUniUiStrings,
   askUniText,
   type AskUniStringKey,
 } from './strings-ask-uni'
+export { mindDocumentStrings, mindText, type MindStringKey } from './strings-mind-document'
 export { useScrollWindow } from './scroll-window'
 export { createImeEnterGuard, useImeEnterGuard, type ImeEnterGuard } from './ime-enter'
 

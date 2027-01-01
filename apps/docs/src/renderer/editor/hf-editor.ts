@@ -1202,5 +1202,8 @@ export function mountHfEditor(
   window.addEventListener(HF_COMMIT_EVENT, exit)
   openStrips += 1
   editor.commands.focus('end')
+  // that command takes the focus on the next frame only: keys typed before it went
+  // nowhere, and under load the frame is late enough to lose words
+  editor.view.focus()
   return { editor, changed, exit, discard: () => close(false) }
 }

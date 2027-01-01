@@ -26,9 +26,11 @@ const SHORTCUT_ROW = 'shell-21'
 interface FlagSnapshot {
   loaded: boolean
   enabled: boolean
+  /** Mind is turned off: neither pane */
+  off?: boolean
 }
 
-let flagState: { loaded: boolean; enabled: boolean } = { loaded: false, enabled: false }
+let flagState: FlagSnapshot = { loaded: false, enabled: false }
 let flagStamp = 0
 let flagInFlight: Promise<void> | null = null
 /** moves when the answer on its way is no longer wanted */
@@ -62,8 +64,9 @@ export function refreshAskUniFlags(opts: { force?: boolean } = {}): Promise<void
   const run = call().then(
     (raw) => {
       if (round !== flagRound) return
-      const next = { loaded: true, enabled: asAskUniFlags(raw).streamEnabled }
-      if (next.enabled !== flagState.enabled || !flagState.loaded) {
+      const flags = asAskUniFlags(raw)
+      const next = { loaded: true, enabled: flags.streamEnabled, off: flags.mindOff === true }
+      if (next.enabled !== flagState.enabled || next.off !== flagState.off || !flagState.loaded) {
         flagState = next
         emitFlags()
       }

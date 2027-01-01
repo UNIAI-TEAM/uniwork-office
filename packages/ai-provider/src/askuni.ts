@@ -215,6 +215,10 @@ export interface AskUniMessage {
   proposals?: AskUniProposal[]
   /** a stored answer's tool steps; absent when there are none */
   steps?: AskUniStep[]
+  /** a stored question's attached skills, by name: asking it again reads their texts anew */
+  skillNames?: string[]
+  /** names of the files the question went with */
+  fileNames?: string[]
 }
 
 export interface AskUniStreamUsage {
@@ -275,8 +279,10 @@ export interface AskUniStreamCancelRequest {
 export type AskUniOkResult = { ok: true } | AskUniFailure
 
 export interface AskUniFlags {
-  /** the public `ask_uni_stream` flag of GET /api/v1/config; false when unknown */
+  /** the Mind flag (`ask_uni_agent`, or `ask_uni_stream` from an old server); false when unknown */
   streamEnabled: boolean
+  /** the server says Mind is off: nothing asks, not the old pane either */
+  mindOff?: boolean
 }
 
 // REST (main: S2)
@@ -296,7 +302,12 @@ export interface AskUniCapabilities {
   /** absent when the server says nothing about proposals */
   actions?: AskUniActionsState
 }
+/** where a conversation was last asked from: the server takes it from the session */
+export type AskUniSurface = 'web' | 'app'
+
 export interface AskUniConversation {
+  /** absent for a conversation from before the server kept it */
+  lastSurface?: AskUniSurface
   id: string
   title: string
   createdAt: string
@@ -415,10 +426,14 @@ export function asAskUniMessage(raw: unknown): AskUniMessage | null {
   if (raw.role !== 'user' && raw.role !== 'assistant') return null
   const proposals = asAskUniProposals(raw.proposals)
   const steps = asAskUniSteps(raw.steps)
+  const skillNames = Array.isArray(raw.skillNames) ? raw.skillNames.filter(isStr) : []
+  const fileNames = Array.isArray(raw.fileNames) ? raw.fileNames.filter(isStr) : []
   return {
     id: raw.id,
     role: raw.role,
     content: raw.content,
+    ...(skillNames.length > 0 ? { skillNames } : {}),
+    ...(fileNames.length > 0 ? { fileNames } : {}),
     ...(proposals.length > 0 ? { proposals } : {}),
     ...(steps.length > 0 ? { steps } : {}),
     citations: Array.isArray(raw.citations)
@@ -523,7 +538,10 @@ export function asAskUniStreamEvent(raw: unknown): AskUniStreamEvent | null {
 }
 
 export function asAskUniFlags(raw: unknown): AskUniFlags {
-  return { streamEnabled: isObj(raw) && raw.streamEnabled === true }
+  return {
+    streamEnabled: isObj(raw) && raw.streamEnabled === true,
+    ...(isObj(raw) && raw.mindOff === true ? { mindOff: true } : {}),
+  }
 }
 
 export function asAskUniOkResult(raw: unknown): AskUniOkResult {
@@ -581,6 +599,9 @@ export function asAskUniConversationsResult(raw: unknown): AskUniConversationsRe
             createdAt: c.createdAt,
             updatedAt: c.updatedAt,
             ...(c.tainted === true ? { tainted: true } : {}),
+            ...(c.lastSurface === 'web' || c.lastSurface === 'app'
+              ? { lastSurface: c.lastSurface }
+              : {}),
           },
         ]
       : [],

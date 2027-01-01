@@ -133,12 +133,14 @@ describe('uniworkRefusesOpen (one helper per module)', () => {
 describe('installUniworkModuleSeams forwards refuseLockedPath (R1-be-3)', () => {
   it('every module policy asks the service through refuseOpen', () => {
     const refuseLockedPath = vi.fn((path: string) => path === LOCKED)
+    const openRefused = vi.fn()
     setters.policies.length = 0
     installUniworkModuleSeams({
       isBound: () => false,
       isReadOnly: () => false,
       onUserSave: () => undefined,
       refuseLockedPath,
+      openRefused,
     })
     // docs, sheets, slides, pdf, markdown, html
     expect(setters.policies).toHaveLength(6)
@@ -148,9 +150,35 @@ describe('installUniworkModuleSeams forwards refuseLockedPath (R1-be-3)', () => 
       expect(forwarded.refuseOpen(OTHER)).toBe(false)
     }
     expect(refuseLockedPath).toHaveBeenCalledTimes(12)
+    // an editor's own File > Open: each refusal brings the person to the panel, an open let in does not
+    expect(openRefused).toHaveBeenCalledTimes(6)
     // null restores genoffice behaviour: no policy, so nothing is refused
     installUniworkModuleSeams(null)
     expect(setters.policies.slice(6)).toEqual([null, null, null, null, null, null])
+  })
+
+  it('the shell installs it over the source views, which keep telling of a refused open', () => {
+    const openRefused = vi.fn()
+    setters.policies.length = 0
+    installUniworkModuleSeams(
+      {
+        isBound: () => false,
+        isReadOnly: () => false,
+        onUserSave: () => undefined,
+        refuseLockedPath: (path: string) => path === LOCKED,
+        openRefused,
+      },
+      null,
+      {
+        registry: { has: () => false } as never,
+        onSourceSave: () => undefined,
+        onSourceLocked: () => undefined,
+      },
+    )
+    const policy = setters.policies[0] as { refuseOpen(path: string): boolean }
+    expect(policy.refuseOpen(LOCKED)).toBe(true)
+    expect(openRefused).toHaveBeenCalledTimes(1)
+    installUniworkModuleSeams(null)
   })
 
   it('the seam is the service itself, installed once by index.ts', () => {

@@ -12,6 +12,8 @@ export interface FolderMenuItem {
   group?: number
   /** the destructive entry: danger colors */
   danger?: boolean
+  /** it cannot run now: still reached by the keys, and choosing it does nothing */
+  disabled?: boolean
 }
 
 /** A factory is for menus known to have actions: build only the currently open one. */
@@ -160,7 +162,9 @@ export function FolderMenu({
                   tabIndex={-1}
                   className={`uw-row-menu-item${item.danger ? ' danger' : ''}`}
                   data-folder-action={item.id}
+                  aria-disabled={item.disabled || undefined}
                   onClick={() => {
+                    if (item.disabled) return
                     onOpenChange(false)
                     // park focus on the button so a modal opened by the item gives it back
                     buttonRef.current?.focus()

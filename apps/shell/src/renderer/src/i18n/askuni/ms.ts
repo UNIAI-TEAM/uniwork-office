@@ -74,6 +74,8 @@ export const ms = {
   askUniV2GroupRooms: 'Bilik sembang',
   askUniV2GroupTasks: 'Tugasan',
   askUniV2History: 'Sejarah perbualan',
+  askUniV2SurfaceWeb: 'Web',
+  askUniV2SurfaceApp: 'App',
   askUniV2HistoryEmpty: 'Belum ada perbualan',
   askUniV2HistoryFailed: 'Perbualan anda tidak dapat dimuatkan.',
   askUniV2HistoryWith: 'Sejarah perbualan: {title}',

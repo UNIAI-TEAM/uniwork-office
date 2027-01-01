@@ -93,6 +93,9 @@ describe('askuni string shard', () => {
       askUniV2MentionCount: ['fr'], // "suggestions" is the same word in fr
       askUniV2ModelEffort: ['fr'], // "Effort" and "Intelligence" are the same words in fr
       askUniV2ModelIntelligence: ['fr'],
+      // "Web" and "App" are what these locales call the two places a chat runs
+      askUniV2SurfaceWeb: ['cs', 'de', 'es', 'fr', 'hu', 'id', 'it', 'ms', 'nl', 'pl', 'pt', 'vi'],
+      askUniV2SurfaceApp: ['cs', 'de', 'es', 'fr', 'hu', 'id', 'it', 'ms', 'nl', 'pl', 'pt', 'vi'],
     }
     for (const lang of LANGS) {
       if (lang === 'en') continue
