@@ -132,6 +132,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const taking = useRef<Promise<unknown>>(Promise.resolve())
   /** counts the reads of the stored chat: only the latest one says how things are */
   const reads = useRef(0)
+  /** the newest read of the document's chat, whoever sent it */
+  const newest = useRef<Promise<MindDocumentView> | null>(null)
   const hostRef = useRef(host)
   hostRef.current = host
   const mindRef = useRef(mind)
@@ -179,6 +181,15 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     }
   }, [])
 
+  /** every read of the document's chat goes through here, so that the newest is known */
+  const readView = useCallback((): Promise<MindDocumentView> => {
+    const read = hostRef.current!.open()
+    newest.current = read
+    // whoever waits for it hears of a failure
+    read.catch(() => undefined)
+    return read
+  }, [])
+
   /** bring a conversation into this panel; false once the panel has turned elsewhere */
   const take = useCallback((conversationId: string, at: number): Promise<boolean> => {
     const source = hostRef.current!
@@ -197,6 +208,36 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     taking.current = run.catch(() => undefined)
     return run
   }, [])
+
+  /**
+   * The one place where the panel takes a place on its own. Taking a place stops whatever runs for
+   * the chat, so a panel takes one only
+   * - when the person asks for it: a chat picked or brought back (`switchTo`), or
+   * - here, when the newest read still shows the conversation on screen, `shown`, and no live turn.
+   *   `over` is a turn known to have ended, which a read may still name.
+   * Anything else throws, and the person opens the chat again. False once the panel turned away.
+   */
+  const takeUnasked = useCallback(
+    async (shown: string | null, over: string | null, at: number): Promise<boolean> => {
+      // what was asked of the place before this comes first, as the read must be the last word
+      await taking.current
+      let view: MindDocumentView | undefined
+      while (!view) {
+        const read = newest.current!
+        try {
+          const answer = await read
+          if (read === newest.current) view = answer
+        } catch (err) {
+          if (read === newest.current) throw err
+        }
+      }
+      if (at !== switches.current) return false
+      if ((view.conversation?.id ?? null) !== shown || (view.liveTurn && view.liveTurn.id !== over))
+        throw new Error('the place is not free')
+      return shown === null || take(shown, at)
+    },
+    [take],
+  )
 
   /** the panel turns to something else */
   const turnAway = useCallback(() => {
@@ -222,15 +263,15 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     }
     setOpening('loading')
     void (async () => {
-      const view = await source.open()
+      const view = await readView()
       if (stale()) return
       show(view)
       setOpenedAfter(view.conversation ? (view.messages.at(-1)?.id ?? null) : null)
-      const id = view.conversation?.id
-      swapDraft(id ?? null)
-      mindRef.current.adopt(id ?? null)
+      const id = view.conversation?.id ?? null
+      swapDraft(id)
+      mindRef.current.adopt(id)
       const live = view.liveTurn
-      // taking the place would stop a turn still running: it is followed to its end first
+      // a turn still running is followed to its end first
       if (live?.state === 'running') {
         setOpening('ready')
         mindRef.current.join(live.id, live.segment, async (end) => {
@@ -238,13 +279,11 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
           // nothing is asked between the turn's end and the place
           setSwitching(true)
           try {
-            // taking the place would stop a turn that only could not be followed
-            if (
-              end === 'lost' ||
-              (end === 'error' && (await source.open()).liveTurn?.state === 'running')
-            ) {
-              if (!stale()) setOpening('failed')
-            } else if (id) await take(id, at)
+            // one that was stopped is over once the server took the stop
+            const over = end === 'over' && (await mindRef.current.turn.stop())
+            if (stale()) return
+            void readView()
+            await takeUnasked(id, over ? live.id : null, at)
           } catch (err) {
             failed(err)
           } finally {
@@ -254,16 +293,22 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
         return
       }
       // the editor it was waiting for is gone, and what it had changed with it
-      if (live) await source.routes.stop(live.id).catch(() => undefined)
-      if (stale()) return
-      if (id && !(await take(id, at))) return
+      let over: string | null = null
+      if (live) {
+        await source.routes.stop(live.id).then(
+          () => (over = live.id),
+          () => undefined,
+        )
+        if (stale()) return
+        void readView()
+      }
+      if (!(await takeUnasked(id, over, at))) return
       setOpening('ready')
       if (view.pending) {
         mindRef.current.runPending(mindText(lang, 'pendingQuestion', { title: view.pending.title }))
       }
     })().catch(failed)
     // one opening per attempt: a new host object for the same document is not a new opening
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt])
 
   useEffect(
@@ -285,7 +330,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       let view = fresh.current
       fresh.current = undefined
       try {
-        view ??= await hostRef.current!.open()
+        view ??= await readView()
       } catch (err) {
         if (!superseded()) refused(err)
         return { ok: false, error: 'error' }
@@ -302,7 +347,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       const latest = new Set(view.messages.map((m) => m.id))
       return [...earlier.filter((m) => !latest.has(m.id)), ...view.messages]
     },
-    [refused],
+    [refused, readView],
   )
 
   const loadOlder = useCallback(async () => {
@@ -411,7 +456,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     // a late read says nothing once something else was asked or shown
     let current = true
     setConfirming(lost)
-    void hostRef.current!.open().then(
+    void readView().then(
       (view) => {
         if (!current) return
         setConfirming(false)
@@ -434,7 +479,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       setOtherTurn(null)
       setConfirming(false)
     }
-  }, [unnamed])
+  }, [unnamed, readView])
 
   const stopOther = useCallback(() => {
     if (!otherTurn) return
