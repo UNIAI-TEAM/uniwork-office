@@ -862,7 +862,7 @@ async function readMetaPart(zip: JSZip, path: string): Promise<string> {
  * (rules, filter, notes) so existing content is carried or the op refused.
  */
 async function readWorkbookMeta(source: Buffer): Promise<WorkbookMeta> {
-@ours
+  const zip = await loadSafeZip(source)
   const workbook = await readMetaPart(zip, 'xl/workbook.xml')
   const rels = await readMetaPart(zip, 'xl/_rels/workbook.xml.rels')
   const targets = new Map(
