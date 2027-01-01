@@ -74,7 +74,7 @@ fn load_model_in(path: &Path, time_zone: &str) -> Result<Model<'static>, Sidecar
             Model::from_workbook(workbook, "en").map_err(import_error)?
         }
     };
-    crate::valueless_cells::blank_valueless_cells(&mut model, path)?;
+    crate::valueless_cells::blank_valueless_cells(&mut model, path);
     Ok(model)
 }
 
