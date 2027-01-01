@@ -83,6 +83,10 @@ describe('AiSkillsMenu', () => {
     const { left, width, maxHeight } = host.querySelector<HTMLElement>('.ai-plus-pop')!.style
 
     expect([left, width, maxHeight]).toEqual(['908px', '264px', '286px'])
+
+    // its place was measured for that window
+    act(() => void window.dispatchEvent(new Event('resize')))
+    expect(host.querySelector('.ai-plus-pop')).toBeNull()
     host.removeAttribute('data-popover-bounds')
   })
 

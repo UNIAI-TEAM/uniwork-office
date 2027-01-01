@@ -90,6 +90,13 @@ export function AiSkillsMenu({
     if (open && page === 'skills') searchRef.current?.focus()
   }, [open, page])
 
+  // a menu held inside a panel is placed for the window as it was: another size closes it
+  useEffect(() => {
+    if (!open || !btnRef.current?.closest('[data-popover-bounds]')) return
+    window.addEventListener('resize', close)
+    return () => window.removeEventListener('resize', close)
+  }, [open, close])
+
   const shown = useMemo(() => {
     if (!skills) return null
     const q = query.trim().toLowerCase()

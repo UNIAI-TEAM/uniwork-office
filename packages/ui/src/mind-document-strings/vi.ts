@@ -50,7 +50,7 @@ export const vi = {
   waitingYou: 'Mind đang chờ bạn duyệt.',
   otherTurn: 'Mind đang trả lời một yêu cầu khác trên tệp này.',
   stopOther: 'Dừng lại',
-  attach: 'Đính kèm tệp',
+  attach: 'Thêm tệp',
   skillsTooLong: 'Kỹ năng đính kèm quá dài. Hãy bỏ bớt một kỹ năng rồi gửi lại.',
   skillMissing: 'Kỹ năng {names} không còn được cài.',
   skillUnreadable: 'Chưa đọc được kỹ năng đính kèm. Thử lại.',
