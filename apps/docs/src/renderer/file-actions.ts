@@ -19,7 +19,6 @@ import { createDocument, type Editor } from '@tiptap/core'
 import { rebaseSavedContent } from './editor/saved-content'
 import { keepLayoutOnAnchorRebase } from './editor/pagination-gaps'
 import { history } from '@tiptap/pm/history'
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import { canvasColumnMode, readModeColumnFlow } from './pagination-sections'
 import {
@@ -109,7 +108,6 @@ import {
 } from './editor/convert'
 import {
   ANCHOR_REBASE_META,
-  type AnchorCarry,
   BatchTopLevelAttrStep,
   buildRebaseIndexMap,
   buildRebaseTableSignatures,

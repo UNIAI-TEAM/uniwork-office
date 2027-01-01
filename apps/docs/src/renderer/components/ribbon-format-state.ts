@@ -8,7 +8,7 @@ import { getActiveSubEditor } from '../editor/active-editor'
 import { shapeWrapOf } from '../editor/floating-z-order'
 import { changePictureEditor, pictureEditSource } from '../editor/picture-bytes'
 import { selectedBoxIndex } from '../editor/selected-box'
-import { commandCellsSelection, splitTableAtSelection } from '../editor/table-ops'
+import { commandCellsSelection } from '../editor/table-ops'
 import { effectiveBidi, selectionHasBidi } from '../editor/direction'
 import {
   effectiveSizeHalfPoints,

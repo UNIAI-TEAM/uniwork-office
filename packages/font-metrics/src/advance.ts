@@ -9,7 +9,7 @@
  * (Arabic joining, complex scripts) is out of scope — callers should not
  * measure those scripts here.
  */
-import { closeSync, openSync, readFileSync, statSync } from 'node:fs'
+import { closeSync, openSync, readFileSync } from 'node:fs'
 
 import { bestStyle, faceKey, getFontIndex, norm, readTable, readTableDir } from './sfnt'
 import type { FaceRef } from './sfnt'

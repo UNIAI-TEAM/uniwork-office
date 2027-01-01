@@ -150,6 +150,10 @@ function writeGridWidths(
   const { table, tableStart } = target
   tr = writeCellWidths(state, tr, target, widths)
   const total = widths.reduce((sum, width) => sum + width, 0)
+  const colWidthsPct = widths.map((width) => (width / total) * 100)
+  // the shares moved inside a table that stays a share of the page
+  if (keepPctTable && table.attrs.widthPct)
+    return tr.setNodeMarkup(tableStart - 1, undefined, { ...table.attrs, colWidthsPct })
   // Word turns an AutoFit table into a fixed grid the moment a border is
   // dragged; leaving 'window' would keep rendering it at the full content width
   const autoFit =
@@ -167,7 +171,7 @@ function writeGridWidths(
     ...preferred,
     widthPx: total,
     widthPct: null,
-    colWidthsPct: widths.map((width) => (width / total) * 100),
+    colWidthsPct,
   })
   return tr
 }

@@ -1,6 +1,5 @@
 import { decodeXmlText } from './xml-attributes'
 import { sdtCheckboxGlyphs, sdtCheckboxIsChecked, syncSdtCheckbox } from './checkbox-control'
-import { REFLECTION_END_ALPHA } from './parse-drawing-geometry'
 import type {
   CellMargins,
   CharIndents,

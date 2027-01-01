@@ -7,7 +7,6 @@ import { inlineDrawingRun, pictureParagraphAttrs } from './inline-drawing-run'
 import { parseOtfAttr } from './run-typography'
 import { newPictureBytes, embeddedPictureToken } from './persistable-image'
 import {
-  liveTextOfDeletedBlock,
   mergePPrFormat,
   parseLazyMediaUrl,
   setPPrChange,
@@ -47,11 +46,8 @@ import {
   resolvePropChangeXml,
   inlinePictureDrawingXml,
   patchRunPictureXml,
-  pictureLinkToken,
   samePictureHyperlink,
   setPictureHyperlink,
-  setRunPictureAlt,
-  withPictureLink,
   type PictureHyperlink,
   type RunPictureGeometry,
   NEW_PICTURE_TOKEN_PREFIX,

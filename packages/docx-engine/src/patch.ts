@@ -165,7 +165,6 @@ import { escapeXmlAttr, escapeXmlText } from './xml-utils'
 import {
   buildContentControlXml,
   nextContentControlId,
-  splitContentControlHalves,
   type ContentControlSpec,
 } from './content-control'
 import {
@@ -1516,8 +1515,6 @@ export async function saveDocx(
     relsXml = relsXml.replace(/<Relationships\b([^>]*)\/>/, '<Relationships$1></Relationships>')
     const rIds = new Map<string, string>()
     const docPrIds = new Map<string, number>()
-    // a Target resolves against the part's folder, and media sits under word/
-    const up = '../'.repeat(Math.max(0, partPath.split('/').length - 2))
     const relate = (key: string, mediaPath: string): string => {
       let rId = rIds.get(key)
       if (rId === undefined) {
