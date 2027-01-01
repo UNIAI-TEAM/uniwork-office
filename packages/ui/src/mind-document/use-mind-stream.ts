@@ -85,7 +85,11 @@ export interface MindStreamOptions<S> {
   routes: MindRoutes | null
   editor: MindEditorPort<S>
   lang: Lang
+  model?: (() => { model: string; effort: string }) | undefined
 }
+
+/** how following a turn ended: `lost` may have left it running, `moved` took the chat away */
+export type MindJoinEnd = 'over' | 'lost' | 'moved'
 
 export interface MindStream<S> {
   turn: MindTurn<S>
@@ -109,7 +113,7 @@ export interface MindStream<S> {
   /** run the job waiting on the file; `shown` is the question history will hold */
   runPending(shown: string): void
   /** follow a turn left running; it stays `joined` until `settled` is done too */
-  join(turnId: string, segment: number, settled: () => Promise<void>): void
+  join(turnId: string, segment: number, settled: (end: MindJoinEnd) => Promise<void>): void
   /** the chat is back in this panel */
   back(): void
   /** read the stored conversation again */
@@ -138,6 +142,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     /** the next question opens a new conversation */
     fresh: false,
     joined: false,
+    moved: false,
     snapshot: undefined as S | undefined,
     last: null as { question: string; key: string; pending: boolean } | null,
     code: null as string | null,
@@ -159,6 +164,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
           return latest.current.editor
         },
         locale: () => latest.current.lang,
+        model: () => latest.current.model?.() ?? { model: '', effort: '' },
         events: {
           onStarted(started) {
             live.current.conversationId = started.conversation_id
@@ -251,6 +257,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
             setReview(null)
           },
           onMoved() {
+            live.current.moved = true
             setMoved(true)
             // a card the move cut off stays, locked, so what was asked can still be read
             const asking = live.current.asking
@@ -262,6 +269,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
 
   /** forget what the last turn left on screen */
   const clear = useCallback(() => {
+    live.current.moved = false
     live.current.snapshot = undefined
     live.current.asking = null
     live.current.code = null
@@ -349,13 +357,16 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   }, [adopt])
 
   const join = useCallback(
-    (turnId: string, segment: number, settled: () => Promise<void>) => {
+    (turnId: string, segment: number, settled: (end: MindJoinEnd) => Promise<void>) => {
       if (turn.running) return
       live.current.joined = true
       setJoined(true)
       void turn
         .join(turnId, segment)
-        .then(settled)
+        .then(() => {
+          const { code: failure, moved: gone } = live.current
+          return settled(failure === 'connection_lost' ? 'lost' : gone ? 'moved' : 'over')
+        })
         .finally(() => {
           live.current.joined = false
           setJoined(false)

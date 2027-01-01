@@ -27,6 +27,8 @@ export interface MindSessionOptions<S> {
   host: MindDocumentHost | null
   editor: MindEditorPort<S>
   lang: Lang
+  /** the model and effort chosen in the host's picker, read as each question is asked */
+  model?: (() => { model: string; effort: string }) | undefined
   /** words queued for a chat in a panel that is gone */
   initialQueue?: MindCarriedQueue | undefined
   onQueueChange?: ((queue: MindCarriedQueue) => void) | undefined
@@ -97,7 +99,12 @@ export interface MindSession {
 
 export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const { host, editor, lang } = options
-  const mind = useMindStream<S>({ routes: host?.routes ?? null, editor, lang })
+  const mind = useMindStream<S>({
+    routes: host?.routes ?? null,
+    editor,
+    lang,
+    model: options.model,
+  })
   const [opening, setOpening] = useState<MindPhase>(host ? 'loading' : 'update')
   const [title, setTitle] = useState('')
   const [noWebSearch, setNoWebSearch] = useState(false)
@@ -151,14 +158,19 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     if (phase) setOpening(phase)
   }, [])
 
+  /** give the place back, before any take asked for after this */
   const release = useCallback(() => {
     const { turn } = mindRef.current
-    if (turn.epoch > 0) {
-      // a place already taken elsewhere refuses this, which is as good
-      void hostRef.current?.release(turn.placeKey, turn.epoch).catch(() => undefined)
-    }
+    const { placeKey, epoch } = turn
+    const source = hostRef.current
     turn.release()
     turn.epoch = 0
+    if (epoch > 0 && source) {
+      // a place already taken elsewhere refuses this, which is as good
+      taking.current = taking.current
+        .then(() => source.release(placeKey, epoch))
+        .catch(() => undefined)
+    }
   }, [])
 
   /** bring a conversation into this panel; false once the panel has turned elsewhere */
@@ -186,6 +198,14 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     return ++switches.current
   }, [])
 
+  /** show the words typed for the chat about to be shown, keeping those of the one left */
+  const swapDraft = useCallback((to: string | null) => {
+    const from = mindRef.current.conversationId
+    if (from === to) return
+    drafts.current.set(from ?? '', valueRef.current)
+    setValue(drafts.current.get(to ?? '') ?? '')
+  }, [])
+
   useEffect(() => {
     const source = hostRef.current
     if (!source) return
@@ -201,13 +221,16 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       show(view)
       setOpenedAfter(view.conversation ? (view.messages.at(-1)?.id ?? null) : null)
       const id = view.conversation?.id
+      swapDraft(id ?? null)
       mindRef.current.adopt(id ?? null)
       const live = view.liveTurn
       // taking the place would stop a turn still running: it is followed to its end first
       if (live?.state === 'running') {
         setOpening('ready')
-        mindRef.current.join(live.id, live.segment, async () => {
-          if (id) await take(id, at).catch(failed)
+        mindRef.current.join(live.id, live.segment, async (end) => {
+          // out of touch, it may still be running: opening again reads what became of it
+          if (end === 'lost' && !stale()) setOpening('failed')
+          if (end === 'over' && id) await take(id, at).catch(failed)
         })
         return
       }
@@ -251,8 +274,9 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       }
       setTitle(view.conversation.title)
       setNoWebSearch(view.noWebSearch === true)
-      // the organization's ceiling may have come down since
+      // the organization's ceiling, or the right to edit, may have come down since
       setMode(view.mode)
+      setCanEdit(view.canEdit !== false)
       const earlier = olderRef.current.messages
       const latest = new Set(view.messages.map((m) => m.id))
       return [...earlier.filter((m) => !latest.has(m.id)), ...view.messages]
@@ -281,12 +305,17 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   }, [refused])
 
   const newChat = useCallback(() => {
-    turnAway()
+    const at = turnAway()
     drafts.current.set(mindRef.current.conversationId ?? '', valueRef.current)
     setValue('')
     holdQueue.current()
     mind.stream.reset()
     release()
+    // nothing is asked until a place still being taken or given back has settled
+    setSwitching(true)
+    void taking.current.then(() => {
+      if (at === switches.current) setSwitching(false)
+    })
     fresh.current = undefined
     setTitle('')
     setNoWebSearch(false)
@@ -316,8 +345,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       holdQueue.current()
       mind.stream.stop()
       if (!(await switchTo(conversation.id))) return
-      drafts.current.set(mindRef.current.conversationId ?? '', valueRef.current)
-      setValue(drafts.current.get(conversation.id) ?? '')
+      swapDraft(conversation.id)
       fresh.current = undefined
       mindRef.current.adopt(conversation.id)
       setTitle(conversation.title)
@@ -325,7 +353,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       setOlder({ messages: [] })
       setOpenedAfter(null)
     },
-    [mind.stream, switchTo],
+    [mind.stream, switchTo, swapDraft],
   )
 
   const bringBack = useCallback(async () => {
@@ -347,10 +375,11 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   // the button comes with the preview step, and only for someone who may change the file
   const offered = canEdit && editor.preview !== undefined && mode !== undefined
 
+  const locked = mind.moved || phase !== 'ready' || switching
   const { queue, queueing, carried } = useMindQueue({
     stream: mind.stream,
     conversationId: mind.conversationId,
-    blocked: mind.moved || phase !== 'ready',
+    blocked: locked,
     cardWaiting: mind.cardWaiting,
     initial: options.initialQueue,
     ready: phase === 'ready',
@@ -359,7 +388,6 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   })
   holdQueue.current = queue.hold
 
-  const locked = mind.moved || phase !== 'ready' || switching
   const lockedRef = useRef(locked)
   lockedRef.current = locked
   const queueRef = useRef(queue)

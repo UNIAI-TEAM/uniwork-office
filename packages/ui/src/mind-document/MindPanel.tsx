@@ -29,6 +29,8 @@ export interface MindPanelProps {
   elsewhere?: { id: string; title: string; onGoBack(): void } | undefined
   /** the host's own header controls (the side switch) */
   headerExtra?: ReactNode
+  /** the host's model picker, which stands beside the mode button */
+  modelPicker?: ReactNode
 }
 
 function useThreadAdapter(session: MindSession): AskUniAdapter {
@@ -83,7 +85,13 @@ function Queue({
   )
 }
 
-function Composer({ session }: { session: MindSession }): ReactElement {
+function Composer({
+  session,
+  modelPicker,
+}: {
+  session: MindSession
+  modelPicker: ReactNode
+}): ReactElement {
   const { lang, value, setValue, queue, stream } = session
   return (
     <AskUniComposerBox
@@ -96,7 +104,8 @@ function Composer({ session }: { session: MindSession }): ReactElement {
           setValue('')
         },
       }}
-      over={<Queue session={session} />}
+      over={<Queue session={session} locked={session.locked} />}
+      rowEnd={modelPicker}
       value={value}
       onValueChange={setValue}
       onSend={() => {
@@ -140,11 +149,13 @@ function Chat({
   session,
   documentName,
   elsewhere,
+  modelPicker,
   onStatus,
 }: {
   session: MindSession
   documentName: string
   elsewhere: MindPanelProps['elsewhere']
+  modelPicker: ReactNode
   onStatus(text: string): void
 }): ReactElement {
   const { lang, stream, conversationId, queue, moved } = session
@@ -216,7 +227,7 @@ function Chat({
           <Queue session={session} locked />
         </div>
       ) : (
-        <Composer session={session} />
+        <Composer session={session} modelPicker={modelPicker} />
       )}
     </>
   )
@@ -241,6 +252,7 @@ function Body(props: MindPanelProps & { onStatus(text: string): void }): ReactEl
         session={session}
         documentName={props.documentName}
         elsewhere={props.elsewhere}
+        modelPicker={props.modelPicker}
         onStatus={props.onStatus}
       />
     )

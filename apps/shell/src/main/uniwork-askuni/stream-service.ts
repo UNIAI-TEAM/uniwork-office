@@ -327,10 +327,13 @@ export function createAskUniFlags(deps: {
 }): AskUniFlagsReader {
   const now = deps.now ?? Date.now
   let cached: { scope: string | null; at: number; flags: AskUniFlags } | null = null
+  /** scopes the server said off for, until it says otherwise: a failed read keeps them off */
+  const off = new Set<string | null>()
   return {
     async flags() {
       if (!deps.isSignedIn()) {
         cached = null
+        off.clear()
         return { streamEnabled: false }
       }
       const scope = deps.scopeKey()
@@ -343,12 +346,14 @@ export function createAskUniFlags(deps: {
           read === 'off'
             ? { streamEnabled: false, mindOff: true }
             : { streamEnabled: read === true }
-        if (deps.scopeKey() === scope) cached = { scope, at: now(), flags }
+        if (deps.scopeKey() === scope) {
+          cached = { scope, at: now(), flags }
+          if (flags.mindOff) off.add(scope)
+          else off.delete(scope)
+        }
         return flags
       } catch {
-        // a server that said off stays off until it says otherwise
-        if (cached?.scope === scope && cached.flags.mindOff) return cached.flags
-        return { streamEnabled: false }
+        return off.has(scope) ? { streamEnabled: false, mindOff: true } : { streamEnabled: false }
       }
     },
   }

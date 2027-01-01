@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import type { MindChange, MindEditorPort } from '@genoffice/agent-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
 import { askUniText } from '../src/strings-ask-uni'
 import {
   answer,
@@ -118,6 +119,22 @@ describe('mind document review', () => {
     await panel.press(vt('follow'))
     expect(server.sent[0]!.results[0]!.content).toMatch(/^The person approved this plan/)
     expect(card()).toBeNull()
+  })
+
+  it('stands the mode button beside the model picker, and asks with the chosen model', async () => {
+    const { host, server } = fakeHost(BOUND, [answer('x')])
+    const picker = createElement('button', { type: 'button', className: 'picker' }, 'Tự động')
+    panel = await mountPanel(
+      { host, editor: previewing(), model: () => ({ model: 'sonnet', effort: 'high' }) },
+      { modelPicker: picker },
+    )
+    const row = panel.el.querySelector('.mind-box-end')!
+    const mode = row.querySelector('.askuni-mode-trigger')!
+    const model = row.querySelector('.picker')!
+
+    expect(mode.compareDocumentPosition(model) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await panel.say('hello')
+    expect(server.starts[0]).toMatchObject({ model: 'sonnet', effort: 'high' })
   })
 
   it('saves the mode the person picks', async () => {
