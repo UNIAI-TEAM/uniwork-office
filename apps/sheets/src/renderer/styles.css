@@ -2598,7 +2598,7 @@ button.check-item:hover {
   padding-inline: 10px 8px;
   border-start-start-radius: var(--radius-30);
   border-end-start-radius: var(--radius-30);
-  color: var(--color-ai-action);
+  color: var(--mind-action);
 }
 
 .ai-ask-entry > .ai-ask-dismiss {

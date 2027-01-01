@@ -200,6 +200,23 @@ describe("the box's look is the web's", () => {
     }
   })
 
+  it("the button at a selection says Hỏi Mind in Mind's blue in every editor", () => {
+    const buttons = {
+      docs: '.ai-ask-trigger',
+      sheets: '.ai-ask-trigger',
+      slides: '.ai-ask-trigger',
+      markdown: '.ai-ask-trigger',
+      html: '.hx-float-btn.ask',
+      pdf: '.pdf-sel-popup button.pdf-sel-ask',
+    }
+    for (const [app, selector] of Object.entries(buttons)) {
+      const src = readFileSync(join(here, '../../../apps', app, 'src/renderer/styles.css'), 'utf8')
+      const start = src.indexOf(`\n${selector} {`)
+      expect(start, `${app} styles ${selector}`).toBeGreaterThanOrEqual(0)
+      expect(src.slice(start, src.indexOf('}', start)), app).toContain('color: var(--mind-action)')
+    }
+  })
+
   it('no editor styles a composer or a selection box of its own', () => {
     const own =
       /\.ai-input-box|\.ai-input(?![\w-])|\.ai-input-hint|\.ai-input-footer|\.ai-send-btn|\.ai-attach-btn|\.ai-ask-pop-input|\.ai-ask-confirm|\.ai-ask-cancel/
