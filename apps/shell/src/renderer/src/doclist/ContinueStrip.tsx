@@ -7,6 +7,7 @@ import { docExtension } from '../uniwork-docs-model'
 import { isFolderEntry } from '../uniwork-folders/uniwork-folders-model'
 import {
   fetchDocumentsHomePage,
+  seatRecentDoc,
   type DocumentsHomeApiAdapter,
   type DocumentsHomeDoc,
 } from '../uniwork-home/documents-home-model'
@@ -115,6 +116,7 @@ export function ContinueStrip({
           const activity = doc.lastActivity
           const when = activity ? formatListDate(activity.at, now, dateLocale, t) : ''
           const by = activity ? CONTINUE_BY[activity.kind] : undefined
+          const did = by ? t(by, { when }) : when
           return (
             <button
               key={doc.id}
@@ -143,7 +145,10 @@ export function ContinueStrip({
                     {viewerName && (
                       <Person name={viewerName} userId={viewerId} faceOnly oneLetter />
                     )}
-                    <span className="dh-continue-by">{by ? t(by, { when }) : when}</span>
+                    {/* UNI-3045: a document of another workspace says which, when named */}
+                    <span className="dh-continue-by">
+                      {doc.workspaceName ? `${did} · ${doc.workspaceName}` : did}
+                    </span>
                   </span>
                 </span>
               </span>
@@ -185,7 +190,8 @@ export function HomeContinue({
       filters: {},
     })
       .then(({ result }) => {
-        if (live) setDocs(result.ok ? continueDocsOf(result.value.items) : [])
+        const cards = result.ok ? continueDocsOf(result.value.items) : []
+        if (live) setDocs(cards.map((doc) => seatRecentDoc(doc, workspaceId)))
       })
       .catch(() => {
         if (live) setDocs([])
