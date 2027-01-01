@@ -242,6 +242,7 @@ export function AiPanel({
       !!loopRef.current &&
       !loopRef.current.busy &&
       !uniworkGate.refuse(),
+    permit: () => uniworkGate.permit(),
   })
   const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
   const [runBusy, setBusy] = useState(false)
@@ -794,7 +795,7 @@ export function AiPanel({
     if (needModelHint !== null || !instruction || !loop || loop.busy) return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
-    const permit = uniworkGate.permit()
+    const permit = prepared?.permit ?? uniworkGate.permit()
     const scope = retryScope !== undefined ? (retryScope ?? undefined) : selectionScopeQuote()
     // a retried "Selection only" message whose selection is gone must not go out with the whole
     // document instead

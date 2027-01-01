@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { readyUniworkAi, resetUniworkAi } from './helpers/uniwork-ack'
+import { ack } from '../src/ai-uniwork-composer/ack-store'
 import type { PreparedSkillMessage } from '../src/skill-attachments'
 
 const harness = vi.hoisted(() => ({ runs: [] as string[] }))
@@ -54,6 +55,12 @@ import { AiPanel as PdfPanel } from '../../../apps/pdf/src/renderer/ai/AiPanel'
 import { LocaleProvider as PdfLocale } from '../../../apps/pdf/src/renderer/i18n/locale'
 import { AiPanel as SlidesPanel } from '../../../apps/slides/src/renderer/ai/AiPanel'
 import { LocaleProvider as SlidesLocale } from '../../../apps/slides/src/renderer/i18n/locale'
+import {
+  AiPanel as MarkdownPanel,
+  type MarkdownAiDeps,
+} from '../../../apps/markdown/src/renderer/ai/AiPanel'
+import { LocaleProvider as MarkdownLocale } from '../../../apps/markdown/src/renderer/i18n/locale'
+import { buildExtensions } from '../../../apps/markdown/src/renderer/editor/extensions'
 import { NoticedChatPanel as SheetsPanel } from '../../../apps/sheets/tests/helpers/noticed-chat-panel'
 import { LocaleProvider as SheetsLocale } from '../../../apps/sheets/src/renderer/i18n/locale'
 
@@ -86,7 +93,7 @@ afterEach(() => {
 async function mount(app: string, read: (name: string) => Promise<string>) {
   const file =
     '/docs/ordinary.' +
-    { docs: 'docx', html: 'html', pdf: 'pdf', slides: 'pptx', sheets: 'xlsx' }[app]
+    { docs: 'docx', html: 'html', markdown: 'md', pdf: 'pdf', slides: 'pptx', sheets: 'xlsx' }[app]
   readyUniworkAi()
   const stubs: Record<string, unknown> = {
     capabilities: { platform: 'desktop' },
@@ -113,6 +120,7 @@ async function mount(app: string, read: (name: string) => Promise<string>) {
     pdfApi: bridge,
     slidesApi: bridge,
     desktopApi: bridge,
+    markdownApi: bridge,
   })
   let panel
   if (app === 'docs') {
@@ -172,6 +180,32 @@ async function mount(app: string, read: (name: string) => Promise<string>) {
         onQueueClear: noop,
         onQueueFocus: noop,
         onQueueConsume: noop,
+      }),
+    })
+  } else if (app === 'markdown') {
+    editor = new Editor({
+      extensions: buildExtensions({
+        slashController: { onOpen() {}, onUpdate() {}, onKeyDown: () => false, onClose() {} },
+        slashItems: () => [],
+      }),
+      content: '<p>Ordinary report</p>',
+    })
+    const deps = {
+      getEditor: () => editor,
+      getFrontmatter: () => '',
+      setFrontmatter: noop,
+      getSnapshot: () => ({}),
+      restoreSnapshot: noop,
+      onRunDone: () => null,
+    } as unknown as MarkdownAiDeps
+    panel = createElement(MarkdownLocale, {
+      initial: 'en',
+      children: createElement(MarkdownPanel, {
+        deps,
+        filePath: file,
+        open: true,
+        onCollapse: noop,
+        onExpand: noop,
       }),
     })
   } else if (app === 'pdf') {
@@ -314,9 +348,58 @@ it('Slides retains the draft and skills when the pre-run history request is refu
   expect(container.querySelectorAll('.ai-msg-assistant.ai-msg-streaming')).toHaveLength(0)
 })
 
-describe.each(['docs', 'html', 'pdf', 'slides', 'sheets'])(
+/** a signed-in account whose selected organization the test moves; confirmed in both */
+function organizations() {
+  const listeners = new Set<(next: unknown) => void>()
+  let status = { state: 'ready', signedIn: true, accountId: 'acct-1', orgId: 'org-1' }
+  Object.assign(window, {
+    uniworkCloudStatus: {
+      get: async () => status,
+      onChange: (listener: (next: unknown) => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    },
+  })
+  act(() => {
+    ack({ account: 'acct-1', org: 'org-1' })
+    ack({ account: 'acct-1', org: 'org-2' })
+  })
+  return (orgId: string) =>
+    act(() => {
+      status = { ...status, orgId }
+      listeners.forEach((listener) => listener(status))
+    })
+}
+
+describe.each(['docs', 'html', 'markdown', 'pdf', 'slides', 'sheets'])(
   '%s composer installed skills',
   (app) => {
+    it('an organization changed while the body loads: nothing is sent, the question stays', async () => {
+      const select = organizations()
+      let resolve!: (body: string) => void
+      await mount(
+        app,
+        () =>
+          new Promise((done) => {
+            resolve = done
+          }),
+      )
+      await selectAndSend()
+      select('org-2')
+      await act(async () => resolve('Use clear headings.'))
+      await flush()
+      await flush()
+      expect(harness.runs).toEqual([])
+      expect(
+        container.querySelector<HTMLTextAreaElement>(
+          'textarea.ai-input, textarea[data-slides-ai-input]',
+        )!.value,
+      ).toBe('Draft the report')
+      expect(container.querySelectorAll('.ai-composer .ai-skill-chip')).toHaveLength(1)
+      expect(container.querySelector('.ai-msg-user')).toBeNull()
+    })
+
     it('sends the selected body once, keeps the visible question plain and consumes the chips', async () => {
       await mount(app, async () => 'Use clear headings.')
       await selectAndSend()

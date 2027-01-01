@@ -8,6 +8,7 @@ import {
   type AiSkillsMenuEntry,
 } from './AiSkillsMenu'
 import { AI_SKILLS_LABELS } from './strings-ai-skills'
+import type { UniworkPermit } from './ai-uniwork-composer/send-gate'
 
 /** Only the shell's guarded, installed-skill catalog is accepted here. */
 export interface SkillAttachmentApi {
@@ -23,6 +24,8 @@ export interface PreparedSkillMessage {
   isCurrent(): boolean
   /** Restore the selection when the backend refuses the unsent question. */
   restore(): void
+  /** the permission this press was given: the app asks it, it takes no other */
+  permit?: (() => UniworkPermit) | undefined
 }
 
 const MAX_QUESTION_RUNES = 8000
@@ -31,6 +34,8 @@ export function useSkillAttachments(options: {
   api: () => SkillAttachmentApi | undefined
   enabled: boolean
   canSend: () => boolean
+  /** the gate's permit, taken once when a press is allowed */
+  permit?: (() => () => UniworkPermit) | undefined
   scopeKey?: string | null | undefined
 }) {
   const latest = useRef(options)
@@ -93,6 +98,7 @@ export function useSkillAttachments(options: {
     if (pending.current || !instruction.trim() || !latest.current.canSend()) return false
     const names = enabled ? selectedRef.current.slice(0, MAX_ATTACHED_SKILLS) : []
     if (names.length === 0) return submit() !== false
+    const permit = latest.current.permit?.()
     const turn = ++epoch.current
     const isCurrent = () => mounted.current && epoch.current === turn
     pending.current = true
@@ -123,7 +129,8 @@ export function useSkillAttachments(options: {
           setTooLong(true)
           return
         }
-        if (!latest.current.canSend()) return
+        // the organization or the file changed while the bodies were read
+        if ((permit && permit() !== 'same') || !latest.current.canSend()) return
         pending.current = false
         setPreparing(false)
         let restored = false
@@ -137,7 +144,7 @@ export function useSkillAttachments(options: {
           selectedRef.current = restoredNames
           setSelected(restoredNames)
         }
-        if (submit({ instruction: text, names, isCurrent, restore }) === false) return
+        if (submit({ instruction: text, names, isCurrent, restore, permit }) === false) return
         if (restored) return
         const next = selectedRef.current.filter((name) => !names.includes(name))
         selectedRef.current = next

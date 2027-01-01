@@ -374,6 +374,7 @@ export function AiPanel({
       !!loopRef.current &&
       !loopRef.current.busy &&
       !refuseUniworkSendRef.current(),
+    permit: () => permitGate.permit(),
   })
   const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
   const [runBusy, setBusy] = useState(false)
@@ -1691,7 +1692,7 @@ export function AiPanel({
     lastAttachmentsRef.current = sentAtts
     // words typed and not sent stay "edited": Ctrl+Z in the box must keep undoing them
     const typedSince = !!inputRef.current && clearSentText(inBox)(inputRef.current.value) !== ''
-    const permit = permitGate.permit()
+    const permit = opts?.prepared?.permit ?? permitGate.permit()
     if ((opts?.boxFiles && !typedSince) || !input) inputEditedSinceRunRef.current = false
     instructionRef.current = instruction
     lastInstructionRef.current = instruction

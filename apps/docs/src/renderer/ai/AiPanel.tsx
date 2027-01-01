@@ -433,6 +433,7 @@ export function AiPanel({
       !!loopRef.current &&
       !loopRef.current.busy &&
       !uniworkGate.refuse(),
+    permit: () => uniworkGate.permit(),
   })
   const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
   const [runBusy, setBusy] = useState(false)
@@ -1300,7 +1301,7 @@ export function AiPanel({
       return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
-    const permit = uniworkGate.permit()
+    const permit = prepared?.permit ?? uniworkGate.permit()
     runSkillsRef.current = prepared ?? null
     if (boxFiles) setInput(clearSentText(instruction))
     // A send from the box consumes the composer attachments: they ride along (echoed on the

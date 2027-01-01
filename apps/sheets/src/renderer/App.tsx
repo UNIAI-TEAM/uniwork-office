@@ -2421,7 +2421,7 @@ export function App({
   ): void {
     const loop = agentLoopRef.current
     if (!instruction.trim() || !loop || loop.busy || runStartingRef.current) return
-    const permit = uniworkSendGate.permit()
+    const permit = prepared?.permit ?? uniworkSendGate.permit()
     // Freeze the selection scope for the whole run: users go on clicking around
     // while the AI works, so a live read would retarget "this column" mid-run.
     // Released in onDone/onError, which own the rest of the run teardown.

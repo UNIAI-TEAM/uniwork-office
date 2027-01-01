@@ -406,6 +406,7 @@ export const AiPanel = memo(function AiPanel({
       !!loopRef.current &&
       !loopRef.current.busy &&
       !uniworkGate.refuse(),
+    permit: () => uniworkGate.permit(),
   })
   const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
   const [runBusy, setBusy] = useState(false)
@@ -1092,7 +1093,7 @@ export const AiPanel = memo(function AiPanel({
     if (needModelHint !== null || !instruction || !loop || loop.busy) return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
-    const permit = uniworkGate.permit()
+    const permit = prepared?.permit ?? uniworkGate.permit()
     // a send from the box consumes the composer attachments: echoed on the bubble, images multimodal, files via the skill
     const sentAtts = attachmentsOverride ?? boxFiles ?? []
     if (sentAtts.length > 0) {

@@ -292,6 +292,7 @@ export function AiChatPanel({
     enabled: platform() !== 'web',
     scopeKey: askUniBindingKey,
     canSend: () => !aiBusy && !uniworkGate.refuse(),
+    permit: () => uniworkGate.permit(),
   })
   const composerBusy = aiBusy || skillAttachments.preparing
   /** messages queued while a reply runs; the pump re-sends them through onSend on settle */
