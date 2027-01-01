@@ -207,9 +207,20 @@ function WorkspaceFolderPicker({
   // (a starting folder the tree never held still means the root)
   const [seen, setSeen] = useState<string | null>(null)
   if (chosen !== null && index.has(chosen) && seen !== chosen) setSeen(chosen)
-  const lost = !!nodes && chosen !== null && seen === chosen && !index.has(chosen)
-  const chosenId = chosen !== null && !index.has(chosen) && nodes ? null : chosen
+  // it stays lost even if the folder comes back: only a choice ends it
+  const [lost, setLost] = useState(false)
+  if (!lost && !!nodes && chosen !== null && seen === chosen && !index.has(chosen)) setLost(true)
+  const choose = (folderId: string | null) => {
+    setLost(false)
+    setChosen(folderId)
+  }
+  const chosenId = lost || (chosen !== null && !index.has(chosen) && nodes) ? null : chosen
   const blocked = !nodes || lost || blockOf(chosenId) !== null
+  // the second confirm holds its destination: it closes once that folder is lost or blocked
+  const outStale =
+    confirmingOut !== null &&
+    (blocked || chosenId !== confirmingOut.folderId || blockOf(confirmingOut.folderId) !== null)
+  if (outStale) setConfirmingOut(null)
   const path = folderPath(index, chosenId)
   const rootName = rootTitle ?? t('ufRoot')
   const chosenTitle = path[path.length - 1]?.title ?? rootName
@@ -321,7 +332,7 @@ function WorkspaceFolderPicker({
               expanded={shownExpanded}
               onExpandedChange={setExpanded}
               selectedKey={lost ? NO_KEY : (chosenId ?? ROOT_KEY)}
-              onOpen={setChosen}
+              onOpen={choose}
               blockOf={blockOf}
               rootTitle={rootName}
               tagOf={tagOf}
@@ -380,13 +391,13 @@ function WorkspaceFolderPicker({
           </button>
         </div>
       </ActionModal>
-      {confirmingOut && (
+      {confirmingOut && !outStale && (
         <MoveOutConfirm
           onCancel={() => setConfirmingOut(null)}
           onConfirm={() => {
             const picked = confirmingOut
             setConfirmingOut(null)
-            onPick(picked)
+            if (!outStale) onPick(picked)
           }}
         />
       )}
