@@ -32,6 +32,8 @@ export interface AskUniThreadProps {
   canRegenerate?: ((question: string) => boolean) | undefined
   /** the running turn waits for the person: nothing says it is thinking */
   waiting?: boolean | undefined
+  /** for an answer whose changes to the file can still be taken back: what its button says and does */
+  rollBack?: ((messageId: string) => { label: string; press(): void } | undefined) | undefined
   /** defaults to the adapter's feedback calls */
   onFeedback?: AskUniFeedbackApi
   /**

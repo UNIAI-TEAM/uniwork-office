@@ -30,7 +30,12 @@ import type {
   MindDocumentView,
 } from './types'
 import { REFUSALS, prepareQuestion, type MindRefusal } from './attached'
-import { useMindStream, type MindCardWaiting, type MindWork } from './use-mind-stream'
+import {
+  useMindStream,
+  type MindCardWaiting,
+  type MindUsageTotals,
+  type MindWork,
+} from './use-mind-stream'
 
 /** `update`: this server cannot run the document Mind */
 export type MindPhase = 'loading' | 'ready' | 'failed' | 'off' | 'gone' | 'update'
