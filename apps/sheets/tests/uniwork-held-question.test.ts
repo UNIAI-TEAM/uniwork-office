@@ -193,7 +193,7 @@ describe('a question handed over to Sheets before the notice knows', () => {
     )
     expect(app).toContain('sendGate={uniworkSendGate}')
     expect(app).toMatch(
-      /const permit = uniworkSendGate\.permit\(\)[\s\S]*?wanted: \([^\n]*permit\(\) === 'same',/,
+      /const permit = prepared\?\.permit \?\? uniworkSendGate\.permit\(\)[\s\S]*?wanted: \([^\n]*permit\(\) === 'same',/,
     )
   })
 

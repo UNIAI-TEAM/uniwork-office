@@ -1123,7 +1123,7 @@ export function AiPanel({
   const notice = useUniworkNotice<UniworkCloudSnapshotLike>(window.desktop, filePath)
   const cloudSnapshot = notice.status
 
-  useHandedQuestion({
+  const dropHandedQuestions = useHandedQuestion({
     question: preset,
     store: handed,
     notice,
@@ -1489,6 +1489,7 @@ export function AiPanel({
   }
 
   const newChat = () => {
+    dropHandedQuestions()
     skillAttachments.clear()
     msgQueue.clear()
     if (pendingSendRef.current) {

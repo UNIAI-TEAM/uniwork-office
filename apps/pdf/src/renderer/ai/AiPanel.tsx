@@ -913,7 +913,7 @@ export function AiPanel({
 
   // One-click AI actions from the ribbon / Ask popover; while a run is active the
   // preset lands in the composer instead of being dropped silently (markdown parity)
-  useHandedQuestion({
+  const dropHandedQuestions = useHandedQuestion({
     question: preset,
     store: handed,
     notice,
@@ -1097,6 +1097,7 @@ export function AiPanel({
   }, [])
 
   const newChat = () => {
+    dropHandedQuestions()
     stop()
     loopRef.current?.reset()
     clarify.dismiss()

@@ -1204,7 +1204,7 @@ export function AiPanel({
   const cloudSnapshot = notice.status
 
   // ribbon presets auto-send; while a run is active they land in the composer instead
-  useHandedQuestion({
+  const dropHandedQuestions = useHandedQuestion({
     question: preset,
     store: handed,
     notice,
@@ -1355,6 +1355,7 @@ export function AiPanel({
   }
 
   const newChat = () => {
+    dropHandedQuestions()
     stop()
     abandonWriter()
     msgQueue.clear()

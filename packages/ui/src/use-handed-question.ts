@@ -137,7 +137,8 @@ export function useHandedQuestion<Q extends object>({
   readonly arrived?: () => void
   /** run it, or put it into the box */
   readonly take: (question: Q, how: HandedTake) => void
-}): void {
+  /** returns what New chat calls: a question that still waits goes with the conversation */
+}): () => void {
   const own = useRef(handedQuestions<Q>())
   const seen = useRef<Q | null>(null)
   // one question per pass, so the second one sees what the first one started
@@ -170,4 +171,7 @@ export function useHandedQuestion<Q extends object>({
     return () => clearTimeout(timer)
     // once per preset, then per change: the line and `take` are read as they are then
   }, [question, waiting, known, turn])
+  return useCallback(() => {
+    ;(store ?? own).current.queue = []
+  }, [store])
 }

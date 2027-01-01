@@ -71,6 +71,9 @@ export function heldWorld() {
       await heldSettle()
     },
     organization: (orgId: string) => push({ orgId }),
+    /** the shell cannot name the signed-in person for a moment, then can again */
+    identityUnread: () => push({ accountId: null, orgId: null }),
+    identityRead: () => push({ accountId: 'acct-1', orgId: 'org-1' }),
     /** another account signs in, with no time passing */
     switchAccount() {
       status = { ...status, accountId: 'acct-2' }
@@ -213,6 +216,19 @@ export function heldQuestionScenarios(
       expect(editor.box()).toBe('question two')
     }))
 
+  it.runIf(startsRuns)('goes for good when New chat empties the conversation', () =>
+    on(async (editor, world) => {
+      await world.answer()
+      await editor.fire('question one')
+      await world.identityUnread()
+      await editor.fire('question two')
+      await pressNewChat()
+      await world.identityRead()
+      expect(editor.runs()).toEqual(['question one'])
+      expect(editor.box()).toBe('')
+    }),
+  )
+
   it('goes below a draft when it ends in the box', () =>
     on(async (editor, world) => {
       await editor.fire('question one')
@@ -221,6 +237,16 @@ export function heldQuestionScenarios(
       expect(editor.runs()).toEqual([])
       expect(editor.box()).toBe('my draft\n\nquestion one')
     }, false))
+}
+
+async function pressNewChat(): Promise<void> {
+  const button = [...document.querySelectorAll<HTMLButtonElement>('button[aria-label]')].find(
+    (found) =>
+      /new (chat|conversation)|新对话/i.test(found.ariaLabel ?? found.getAttribute('aria-label')!),
+  )
+  expect(button, 'there is a conversation to leave').toBeDefined()
+  await act(async () => button!.click())
+  await heldSettle()
 }
 
 /** types into a React-controlled textarea */

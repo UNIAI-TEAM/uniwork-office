@@ -1304,7 +1304,7 @@ export const AiPanel = memo(function AiPanel({
   imageStatus.current = cloudSnapshot
 
   // ribbon presets auto-send; while a run is active they land in the composer instead
-  useHandedQuestion({
+  const dropHandedQuestions = useHandedQuestion({
     question: preset,
     store: handed,
     notice,
@@ -1454,6 +1454,7 @@ export const AiPanel = memo(function AiPanel({
       : composerAnnouncement
 
   const newChat = () => {
+    dropHandedQuestions()
     msgQueue.clear()
     stop()
     loopRef.current?.reset()
