@@ -4007,6 +4007,8 @@ function textboxStylesPatch(node: PmNode, original: Block): (ShapeStylePatch | n
       !arrows &&
       borderHex === undefined &&
       rotDeg === undefined &&
+      !toggleFlipH &&
+      !toggleFlipV &&
       borderWidthPx === undefined
     )
       return null
@@ -4022,6 +4024,7 @@ function textboxStylesPatch(node: PmNode, original: Block): (ShapeStylePatch | n
       toggleFlipH,
       toggleFlipV,
       borderWidthPx,
+      ...(was.grouped && was.shapeId ? { memberId: was.shapeId } : {}),
     }
   })
   return changed ? styles : null
