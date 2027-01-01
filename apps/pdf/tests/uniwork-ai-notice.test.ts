@@ -110,7 +110,7 @@ describe('UniWork AI notices (pdf panel)', () => {
   /** mount, let the preset start its turn, return once the loop has handed over its events */
   async function started() {
     harness.events = null
-    readyUniworkAi('/docs/a.pdf')
+    readyUniworkAi()
     const m = mount()
     m.render('/docs/a.pdf')
     await flush()

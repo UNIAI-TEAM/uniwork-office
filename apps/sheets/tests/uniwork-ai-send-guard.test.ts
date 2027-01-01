@@ -163,7 +163,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
       signIn: vi.fn(),
     })
     // the account has acknowledged the disclosure for the workbook in its first organisation
-    ack({ account: 'acc-1', org: 'org-1', document: 'local' })
+    ack({ account: 'acc-1', org: 'org-1' })
     vi.stubGlobal(
       'desktopApi',
       new Proxy(

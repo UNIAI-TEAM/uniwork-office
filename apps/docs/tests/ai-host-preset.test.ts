@@ -208,7 +208,7 @@ describe('docs AI panel: a preset that cannot run waits in the composer', () => 
 describe('docs AI panel: one question per preset', () => {
   it('a panel remounted for another document key does not run the preset it already took', async () => {
     setUniworkAiAvailable(true)
-    ackUniworkDisclosureInFile('local')
+    ackUniworkDisclosureInFile()
     const settings = settingsFor('uniwork')
     stubDesktop({
       capabilities: { platform: 'desktop' },
@@ -283,7 +283,7 @@ describe('docs app: a preset that arrives before the document has loaded', () =>
     const settings = settingsFor('uniwork')
     // every turn runs on UniWork AI: offered here, its disclosure acknowledged for the document
     setUniworkAiAvailable(true)
-    ackUniworkDisclosureInFile('/docs/job.docx')
+    ackUniworkDisclosureInFile()
     ;(window as unknown as { desktop?: unknown }).desktop = {
       ...(web ? { capabilities: { platform: 'web' } } : {}),
       consumePendingOpenDocx: () => opened,

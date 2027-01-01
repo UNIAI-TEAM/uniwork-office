@@ -66,7 +66,7 @@ describe('the desktop docs panel offers and runs write_document (UNI-2326)', () 
   it('offers it, says nothing about it being unavailable, and sends its one-shot writer', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     Element.prototype.scrollTo = () => {}
-    readyUniworkAi('/docs/a.docx')
+    readyUniworkAi()
     // no capabilities object: the desktop
     vi.stubGlobal('desktop', {
       onAiStream: () => () => {},

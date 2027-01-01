@@ -18,7 +18,9 @@ import {
   type AiModelPickerBridge,
   UniAiMark,
   composerNoteFor,
-  useUniworkDisclosureAck,
+  useUniworkBinding,
+  useUniworkNotice,
+  UniworkDisclosureShort,
   useOverlayDock,
 } from '@genoffice/ui'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -1504,10 +1506,36 @@ export function AiPanel({
     ]
   }
 
+  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
+  useEffect(() => {
+    const bridge = readUniworkCloudStatus()
+    if (!bridge) return
+    let cancelled = false
+    void bridge
+      .get()
+      .then((snap) => {
+        if (!cancelled) setCloudSnapshot(snap)
+      })
+      .catch(() => {})
+    const off = bridge.onChange?.((snap) => {
+      if (!cancelled) setCloudSnapshot(snap)
+    })
+    return () => {
+      cancelled = true
+      off?.()
+    }
+  }, [])
+  const notice = useUniworkNotice(
+    cloudSnapshot,
+    useUniworkBinding(window.slidesApi, currentFilePath),
+  )
+
   // one question per preset: StrictMode's second effect run and a remount find it taken
   const ownPresetSeen = useRef<number | null>(null)
   const presetNonceRef = presetSeen ?? ownPresetSeen
   useEffect(() => {
+    // Send waits for account, organization and binding: the preset is taken once they are known
+    if (notice.disclosure.waiting) return
     if (!preset || presetNonceRef.current === preset.nonce) return
     presetNonceRef.current = preset.nonce
     // Files from the start screen leave with the preset; the box keeps its own.
@@ -1538,7 +1566,7 @@ export function AiPanel({
     // a host job runs on UniWork AI, the one provider
     take()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset?.nonce])
+  }, [preset?.nonce, notice.disclosure.waiting])
 
   // `open` dep: re-expanding lands on messages streamed while collapsed
   useEffect(() => {
@@ -2111,46 +2139,20 @@ export function AiPanel({
     resizer.setPointerCapture(e.pointerId)
   }
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
   const [refusalAnnouncement, setRefusalAnnouncement] = useState('')
   const pendingRefusalRef = useRef(false)
   const disclosureRegionRef = useRef<HTMLElement | null>(null)
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [])
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
     cloudState: cloudSnapshot?.state ?? null,
     signedOut: cloudSnapshot ? !cloudSnapshot.signedIn : undefined,
   })
-  const ackKey = {
-    account: cloudSnapshot?.accountId ?? '',
-    org: cloudSnapshot?.orgId ?? '',
-    document: currentFilePath ?? 'local',
-  }
-  const { acked: disclosureAcked } = useUniworkDisclosureAck(ackKey)
-  const disclosureUnacked = !disclosureAcked
-  uniworkSendBlockedRef.current = disclosureUnacked || composerNoteState !== null
+  uniworkSendBlockedRef.current = notice.blocked || composerNoteState !== null
   refuseUniworkSendRef.current = () => {
     if (!uniworkSendBlockedRef.current) return false
     // a composer note alone only keeps Send off (as in the composer); the disclosure also speaks
-    if (disclosureUnacked) {
+    if (notice.needsAck) {
       if (!open) {
         // collapsed to the rail: nothing to speak to or focus yet, so expand and replay once open
         pendingRefusalRef.current = true
@@ -2168,13 +2170,13 @@ export function AiPanel({
   useEffect(() => {
     if (!pendingRefusalRef.current || !open) return
     pendingRefusalRef.current = false
-    if (!disclosureUnacked) return
+    if (!notice.needsAck) return
     disclosureRegionRef.current?.focus()
     setRefusalAnnouncement(aiUniworkText(lang, 'aiUniworkSendNeedsAck'))
-  }, [open, disclosureUnacked, lang])
+  }, [open, notice.needsAck, lang])
   useEffect(() => {
-    if (!disclosureUnacked) setRefusalAnnouncement('')
-  }, [disclosureUnacked])
+    if (!notice.needsAck) setRefusalAnnouncement('')
+  }, [notice.needsAck])
 
   // Restored entries are read-only. Draft keystrokes should not reparse their Markdown or
   // rebuild their tool and attachment views. The live conversation is rendered separately.
@@ -2633,6 +2635,7 @@ export function AiPanel({
               setActiveClarify(null)
             }}
           />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       ) : (
         <div className="ai-composer">
@@ -2782,12 +2785,7 @@ export function AiPanel({
               noteKeepsSendFocusable: true,
               onSignIn: () => void readUniworkCloudStatus()?.signIn?.(),
               onAnnounce: setComposerAnnouncement,
-              disclosure: {
-                orgName: cloudSnapshot?.orgName ?? undefined,
-                ackKey,
-                variant: currentFilePath ? 'document' : 'local',
-                regionRef: disclosureRegionRef,
-              },
+              disclosure: { ...notice.disclosure, regionRef: disclosureRegionRef },
             }}
           />
         </div>

@@ -68,7 +68,9 @@ import {
   uniworkErrorForEntry,
   useChatRunQueue,
   clearSentText,
-  useUniworkDisclosureAck,
+  useUniworkBinding,
+  useUniworkNotice,
+  UniworkDisclosureShort,
   useUniworkSendGate,
   type AiScopeQuoteData,
   type AiTokenUsageView,
@@ -1177,9 +1179,32 @@ export function AiPanel({
       onQueueConsume?.(editQueue.map((item) => item.qid))
   }
 
+  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
+  useEffect(() => {
+    const bridge = readUniworkCloudStatus()
+    if (!bridge) return
+    let cancelled = false
+    void bridge
+      .get()
+      .then((snap) => {
+        if (!cancelled) setCloudSnapshot(snap)
+      })
+      .catch(() => {})
+    const off = bridge.onChange?.((snap) => {
+      if (!cancelled) setCloudSnapshot(snap)
+    })
+    return () => {
+      cancelled = true
+      off?.()
+    }
+  }, [open])
+  const notice = useUniworkNotice(cloudSnapshot, useUniworkBinding(window.markdownApi, filePath))
+
   // ribbon presets auto-send; while a run is active they land in the composer instead
   const presetNonceRef = useRef(0)
   useEffect(() => {
+    // Send waits for account, organization and binding: the preset is taken once they are known
+    if (notice.disclosure.waiting) return
     if (!preset || preset.nonce === presetNonceRef.current) return
     presetNonceRef.current = preset.nonce
     // a preset that does not run waits in the composer, word for word, and takes focus there unless a
@@ -1197,7 +1222,7 @@ export function AiPanel({
     // a host job runs on UniWork AI, the one provider
     take()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset])
+  }, [preset, notice.disclosure.waiting])
 
   const copyMessage = (text: string, idx: number): void => {
     void navigator.clipboard.writeText(text)
@@ -1248,31 +1273,12 @@ export function AiPanel({
     }
   }, [open])
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
   /** a redo was refused because the run's picture could not be put back: say why nothing happened */
   const [redoRefused, setRedoRefused] = useState(false)
   useEffect(() => {
     if (busy) setRedoRefused(false)
   }, [busy])
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [open])
 
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
@@ -1281,12 +1287,7 @@ export function AiPanel({
   })
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
-  const { acked: uniworkDisclosureAcked } = useUniworkDisclosureAck({
-    account: cloudSnapshot?.accountId ?? '',
-    org: cloudSnapshot?.orgId ?? '',
-    document: filePath ?? 'local',
-  })
-  uniworkGate.setPanelBlocked(!uniworkDisclosureAcked)
+  uniworkGate.setPanelBlocked(notice.blocked)
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   const panelOpen = open !== false
   uniworkGate.setPanelOpen(panelOpen, onExpand)
@@ -1747,6 +1748,7 @@ export function AiPanel({
             }}
             onSkip={dismissClarify}
           />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       )}
       <div className="ai-composer" style={activeClarify ? { display: 'none' } : undefined}>
@@ -1825,15 +1827,7 @@ export function AiPanel({
             onAnnounce: setComposerAnnouncement,
             onSendBlockedChange: uniworkGate.onSendBlockedChange,
             registerBlockedHandler: uniworkGate.registerBlockedHandler,
-            disclosure: {
-              orgName: cloudSnapshot?.orgName ?? undefined,
-              ackKey: {
-                account: cloudSnapshot?.accountId ?? '',
-                org: cloudSnapshot?.orgId ?? '',
-                document: filePath ?? 'local',
-              },
-              variant: filePath ? 'document' : 'local',
-            },
+            disclosure: notice.disclosure,
           }}
           header={
             (scope || skillAttachments.selected.length > 0) && (

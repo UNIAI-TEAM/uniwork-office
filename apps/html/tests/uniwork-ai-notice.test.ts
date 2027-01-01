@@ -135,7 +135,7 @@ describe('UniWork AI notices (html panel)', () => {
   /** mount, let the preset start its turn, return once the loop has handed over its events */
   async function started() {
     harness.events = null
-    readyUniworkAi('/docs/a.html')
+    readyUniworkAi()
     const m = mount()
     m.render('/docs/a.html')
     await flush()

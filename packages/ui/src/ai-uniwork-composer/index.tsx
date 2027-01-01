@@ -16,6 +16,15 @@ export {
   type UniworkAckKey,
 } from './ack-store'
 export { createUniworkSendGate, useUniworkSendGate, type UniworkSendGate } from './send-gate'
+export {
+  UNIWORK_NOTICE_WAIT_MS,
+  uniworkNotice,
+  useUniworkBinding,
+  useUniworkNotice,
+  type UniworkBindingApi,
+  type UniworkNoticeFacts,
+  type UniworkNoticeStatus,
+} from './notice'
 
 export type UniworkDisclosureVariant = 'document' | 'local'
 
@@ -106,7 +115,7 @@ export function UniworkComposerNote({
 }
 
 export interface UniworkDisclosureProps {
-  /** Ack key `{ account, org, document | 'local' }`; when provided, reads/updates the ack store */
+  /** Ack key `{ account, org }`; when provided, reads/updates the ack store */
   readonly ackKey?: UniworkAckKey | null | undefined
   /** Explicit override for whether acknowledgment is still required */
   readonly needsAck?: boolean | undefined
@@ -271,10 +280,15 @@ export function UniworkDisclosureShort({
 }
 
 export interface AiComposerUniworkDisclosureConfig {
-  /** Ack key `{ account, org, document | 'local' }`; when provided, `AiComposer` tracks `isAcked`/`ack` */
+  /** Ack key `{ account, org }`; when provided, `AiComposer` tracks `isAcked`/`ack` */
   readonly ackKey?: UniworkAckKey | null | undefined
   /** Explicit unacked state override (when `ackKey` is not used or controlled externally) */
   readonly needsAck?: boolean | undefined
+  /**
+   * The account, the organization or the binding is not known yet: the sentence is in view, there
+   * is nothing to confirm and Send waits
+   */
+  readonly waiting?: boolean | undefined
   /** Organization display name for `{org}` */
   readonly orgName?: string | undefined
   /** `'document'` (default) or `'local'` (`aiUniworkLocalFile` + G05BE-6 restart notice) */

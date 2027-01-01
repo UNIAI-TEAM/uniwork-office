@@ -25,34 +25,35 @@ describe('UniWork AI disclosure acknowledgement store (G6-05u S8)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('returns false before ack and true after ack for a { account, org, document } tuple', () => {
-    const key: UniworkAckKey = { account: 'acc-1', org: 'org-1', document: 'doc-1' }
+  it('returns false before ack and true after ack for an { account, org } pair', () => {
+    const key: UniworkAckKey = { account: 'acc-1', org: 'org-1' }
     expect(isAcked(key)).toBe(false)
     ack(key)
     expect(isAcked(key)).toBe(true)
   })
 
-  it('scopes acknowledgements per { account, org, document | "local" } and re-prompts when document, org or account changes', () => {
-    const base: UniworkAckKey = { account: 'acc-1', org: 'org-1', document: 'doc-1' }
+  it('scopes acknowledgements per { account, org } and re-prompts when the org or account changes', () => {
+    const base: UniworkAckKey = { account: 'acc-1', org: 'org-1' }
     ack(base)
 
     expect(isAcked(base)).toBe(true)
-    expect(isAcked({ account: 'acc-1', org: 'org-1', document: 'doc-2' })).toBe(false)
-    expect(isAcked({ account: 'acc-1', org: 'org-1', document: 'local' })).toBe(false)
-    expect(isAcked({ account: 'acc-1', org: 'org-2', document: 'doc-1' })).toBe(false)
-    expect(isAcked({ account: 'acc-2', org: 'org-1', document: 'doc-1' })).toBe(false)
+    expect(isAcked({ account: 'acc-1', org: 'org-2' })).toBe(false)
+    expect(isAcked({ account: 'acc-2', org: 'org-1' })).toBe(false)
   })
 
-  it('remembers the "local" bucket across local files in the same account and organization', () => {
-    const localKey: UniworkAckKey = { account: 'acc-1', org: 'org-1', document: 'local' }
-    expect(isAcked(localKey)).toBe(false)
-    ack(localKey)
-    expect(isAcked({ account: 'acc-1', org: 'org-1', document: 'local' })).toBe(true)
-    expect(isAcked({ account: 'acc-1', org: 'org-2', document: 'local' })).toBe(false)
+  it('counts an old { account, org, file } entry for that account and organization only', () => {
+    localStorage.setItem(
+      'uniwork.office.ai.disclosure.ack.v1',
+      JSON.stringify(['acc-1|org-1|local', 'acc-2|org-2|C:\\docs\\a.docx']),
+    )
+    expect(isAcked({ account: 'acc-1', org: 'org-1' })).toBe(true)
+    expect(isAcked({ account: 'acc-2', org: 'org-2' })).toBe(true)
+    expect(isAcked({ account: 'acc-1', org: 'org-2' })).toBe(false)
+    expect(isAcked({ account: 'acc-2', org: 'org-1' })).toBe(false)
   })
 
   it('persists acknowledgements in localStorage and survives corrupted storage entries', () => {
-    const key: UniworkAckKey = { account: 'acc-1', org: 'org-1', document: 'doc-9' }
+    const key: UniworkAckKey = { account: 'acc-1', org: 'org-1' }
     ack(key)
     const raw = localStorage.getItem('uniwork.office.ai.disclosure.ack.v1')
     expect(raw).toBeTruthy()
@@ -65,7 +66,7 @@ describe('UniWork AI disclosure acknowledgement store (G6-05u S8)', () => {
   it('notifies subscribers and updates useUniworkDisclosureAck when acked or cleared', () => {
     const listener = vi.fn()
     const unsub = subscribeUniworkAck(listener)
-    const key: UniworkAckKey = { account: 'acc-1', org: 'org-1', document: 'doc-1' }
+    const key: UniworkAckKey = { account: 'acc-1', org: 'org-1' }
 
     const host = document.createElement('div')
     document.body.append(host)
@@ -84,7 +85,7 @@ describe('UniWork AI disclosure acknowledgement store (G6-05u S8)', () => {
     expect(latest.acked).toBe(true)
     expect(listener).toHaveBeenCalledTimes(1)
 
-    act(() => root.render(createElement(Probe, { k: { ...key, document: 'doc-2' } })))
+    act(() => root.render(createElement(Probe, { k: { ...key, org: 'org-2' } })))
     expect(latest.acked).toBe(false)
 
     act(() => clearUniworkAcks())
@@ -96,35 +97,31 @@ describe('UniWork AI disclosure acknowledgement store (G6-05u S8)', () => {
     host.remove()
   })
 
-  it('RF2-5: an empty account is never stored and always needs an ack, while an empty org or document keeps the documented fallback scope', () => {
+  it('RF2-5: an empty account is never stored and always needs an ack, while an empty org keeps the documented fallback scope', () => {
     for (const account of ['', '  ']) {
-      const noAccount: UniworkAckKey = { account, org: 'org-1', document: 'doc-2' }
+      const noAccount: UniworkAckKey = { account, org: 'org-1' }
       expect(isAcked(noAccount)).toBe(false)
       ack(noAccount)
       expect(isAcked(noAccount)).toBe(false)
       // nothing leaked into the shared bucket: neither storage nor another empty-account key
       expect(localStorage.getItem('uniwork.office.ai.disclosure.ack.v1')).toBeNull()
-      expect(isAcked({ account, org: 'org-1', document: 'doc-2' })).toBe(false)
-      expect(isAcked({ account: 'local-account', org: 'org-1', document: 'doc-2' })).toBe(false)
+      expect(isAcked({ account, org: 'org-1' })).toBe(false)
+      expect(isAcked({ account: 'local-account', org: 'org-1' })).toBe(false)
     }
-    expect(serializeUniworkAckKey({ account: '', org: '', document: '' })).toBeNull()
+    expect(serializeUniworkAckKey({ account: '', org: '' })).toBeNull()
 
     // A personal account without an org is valid: org falls back to local-org and persists
-    const noOrg: UniworkAckKey = { account: 'acc-1', org: '', document: 'doc-3' }
+    const noOrg: UniworkAckKey = { account: 'acc-1', org: '' }
     expect(isAcked(noOrg)).toBe(false)
     ack(noOrg)
     expect(isAcked(noOrg)).toBe(true)
-    expect(isAcked({ account: 'acc-1', org: '  ', document: 'doc-3' })).toBe(true)
-    expect(isAcked({ account: 'acc-1', org: 'org-1', document: 'doc-3' })).toBe(false)
-    expect(isAcked({ account: 'acc-1', org: '', document: 'doc-4' })).toBe(false)
-    // an empty document falls back to the local bucket of that account + org
-    ack({ account: 'acc-1', org: 'org-1', document: '' })
-    expect(isAcked({ account: 'acc-1', org: 'org-1', document: 'local' })).toBe(true)
+    expect(isAcked({ account: 'acc-1', org: '  ' })).toBe(true)
+    expect(isAcked({ account: 'acc-1', org: 'org-1' })).toBe(false)
   })
 
   it('parses localStorage once rather than on every render when unacked, and reacts to window storage events (RF1-17)', () => {
-    const key: UniworkAckKey = { account: 'acc-1', org: 'org-1', document: 'doc-storage' }
-    localStorage.setItem('uniwork.office.ai.disclosure.ack.v1', JSON.stringify(['other|org|doc']))
+    const key: UniworkAckKey = { account: 'acc-1', org: 'org-1' }
+    localStorage.setItem('uniwork.office.ai.disclosure.ack.v1', JSON.stringify(['other|org']))
 
     const getItemSpy = vi.spyOn(Storage.prototype, 'getItem')
 
@@ -150,7 +147,7 @@ describe('UniWork AI disclosure acknowledgement store (G6-05u S8)', () => {
     expect(getItemSpy.mock.calls.length).toBe(1)
 
     // Simulate another tab acknowledging the key via a window storage event
-    const nextRaw = JSON.stringify(['other|org|doc', 'acc-1|org-1|doc-storage'])
+    const nextRaw = JSON.stringify(['other|org', 'acc-1|org-1'])
     localStorage.setItem('uniwork.office.ai.disclosure.ack.v1', nextRaw)
     act(() => {
       window.dispatchEvent(

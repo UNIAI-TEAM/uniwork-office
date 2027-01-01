@@ -33,18 +33,18 @@ import {
   AiQueueStrip,
   AI_QUEUE_LABELS,
   AiUsageChip,
-  ack as ackUniworkDisclosure,
   addTokenUsage,
-  isAcked as isUniworkDisclosureAcked,
   type AiTokenUsageView,
   useChatRunQueue,
   clearSentText,
   withoutSentFiles,
-  useUniworkDisclosureAck,
+  useUniworkBinding,
+  useUniworkNotice,
+  UniworkDisclosureShort,
   useUniworkSendGate,
   useOverlayDock,
 } from '@genoffice/ui'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import type { Editor } from '@tiptap/core'
 import type { Block } from '@genoffice/docx-engine'
@@ -1114,10 +1114,33 @@ export function AiPanel({
     })
   }
 
+  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudSnapshotLike | null>(null)
+  useEffect(() => {
+    const bridge = readUniworkCloudStatus()
+    if (!bridge) return
+    let cancelled = false
+    void bridge
+      .get()
+      .then((snap) => {
+        if (!cancelled) setCloudSnapshot(snap)
+      })
+      .catch(() => {})
+    const off = bridge.onChange?.((snap) => {
+      if (!cancelled) setCloudSnapshot(snap)
+    })
+    return () => {
+      cancelled = true
+      off?.()
+    }
+  }, [])
+  const notice = useUniworkNotice(cloudSnapshot, useUniworkBinding(window.desktop, filePath))
+
   // one question per preset: StrictMode's second effect run and a remount find it taken
   const ownPresetSeen = useRef<number | null>(null)
   const presetNonceRef = presetSeen ?? ownPresetSeen
   useEffect(() => {
+    // Send waits for account, organization and binding: the preset is taken once they are known
+    if (notice.disclosure.waiting) return
     if (!preset || presetNonceRef.current === preset.nonce) return
     presetNonceRef.current = preset.nonce
     // a preset that does not run waits in the composer, word for word; the composer takes focus once
@@ -1135,7 +1158,7 @@ export function AiPanel({
     // a host job runs on UniWork AI, the one provider
     take()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset?.nonce])
+  }, [preset?.nonce, notice.disclosure.waiting])
 
   // keep the scope hint & quick actions in sync with the editor selection
   // (skip while collapsed — dock stays mounted but must not re-render per keystroke)
@@ -1647,26 +1670,7 @@ export function AiPanel({
     resizer.setPointerCapture(e.pointerId)
   }
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudSnapshotLike | null>(null)
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [])
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
     cloudState: cloudSnapshot?.state ?? null,
@@ -1674,26 +1678,7 @@ export function AiPanel({
   })
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
-  const { acked: uniworkDisclosureAcked } = useUniworkDisclosureAck({
-    account: cloudSnapshot?.accountId ?? '',
-    org: cloudSnapshot?.orgId ?? '',
-    document: filePath ?? 'local',
-  })
-  // The ack key holds the document path, and an untitled document's first Save gives it one: the
-  // same document must not be asked again, so the ack of the untitled key moves to the new path
-  // (layout effect: the card never paints for the one render in between)
-  const ackPathRef = useRef(filePath)
-  useLayoutEffect(() => {
-    const previous = ackPathRef.current
-    ackPathRef.current = filePath
-    if (previous || !filePath) return
-    const account = cloudSnapshot?.accountId ?? ''
-    const org = cloudSnapshot?.orgId ?? ''
-    if (isUniworkDisclosureAcked({ account, org, document: 'local' })) {
-      ackUniworkDisclosure({ account, org, document: filePath })
-    }
-  }, [filePath, cloudSnapshot])
-  uniworkGate.setPanelBlocked(!uniworkDisclosureAcked)
+  uniworkGate.setPanelBlocked(notice.blocked)
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(open, onExpand)
   useEffect(() => {
@@ -2221,6 +2206,7 @@ export function AiPanel({
             }}
             onSkip={dismissClarify}
           />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       )}
       <div className="ai-composer" style={activeClarify ? { display: 'none' } : undefined}>
@@ -2408,15 +2394,7 @@ export function AiPanel({
             onAnnounce: setComposerAnnouncement,
             onSendBlockedChange: uniworkGate.onSendBlockedChange,
             registerBlockedHandler: uniworkGate.registerBlockedHandler,
-            disclosure: {
-              orgName: cloudSnapshot?.orgName ?? undefined,
-              ackKey: {
-                account: cloudSnapshot?.accountId ?? '',
-                org: cloudSnapshot?.orgId ?? '',
-                document: filePath ?? 'local',
-              },
-              variant: filePath ? 'document' : 'local',
-            },
+            disclosure: notice.disclosure,
           }}
           plus={
             <>

@@ -60,7 +60,9 @@ import {
   uniworkErrorForEntry,
   useChatRunQueue,
   clearSentText,
-  useUniworkDisclosureAck,
+  useUniworkBinding,
+  useUniworkNotice,
+  UniworkDisclosureShort,
   useUniworkSendGate,
   storedScopeQuote,
   type AiScopeQuoteData,
@@ -879,11 +881,34 @@ export function AiPanel({
     setPrompt('')
   }
 
+  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
+  useEffect(() => {
+    const bridge = readUniworkCloudStatus()
+    if (!bridge) return
+    let cancelled = false
+    void bridge
+      .get()
+      .then((snap) => {
+        if (!cancelled) setCloudSnapshot(snap)
+      })
+      .catch(() => {})
+    const off = bridge.onChange?.((snap) => {
+      if (!cancelled) setCloudSnapshot(snap)
+    })
+    return () => {
+      cancelled = true
+      off?.()
+    }
+  }, [open])
+  const notice = useUniworkNotice(cloudSnapshot, useUniworkBinding(window.pdfApi, filePath))
+
   // One-click AI actions from the ribbon / Ask popover; while a run is active the
   // preset lands in the composer instead of being dropped silently (markdown parity)
   // one question per preset, also when StrictMode runs the effect twice
   const presetNonceRef = useRef<number | null>(null)
   useEffect(() => {
+    // Send waits for account, organization and binding: the preset is taken once they are known
+    if (notice.disclosure.waiting) return
     if (!preset || presetNonceRef.current === preset.nonce) return
     presetNonceRef.current = preset.nonce
     // a preset that does not run waits in the composer, word for word, and takes focus there unless a
@@ -901,7 +926,7 @@ export function AiPanel({
     // a host job runs on UniWork AI, the one provider
     take()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per nonce
-  }, [preset?.nonce])
+  }, [preset?.nonce, notice.disclosure.waiting])
 
   // Re-derive the display width on window resize (max is 60% of the window);
   // growing the window back restores the preferred width
@@ -935,27 +960,8 @@ export function AiPanel({
     }
   }, [open])
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
-  const [composerAnnouncement, setComposerAnnouncement] = useState('')
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [open])
 
+  const [composerAnnouncement, setComposerAnnouncement] = useState('')
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
     cloudState: cloudSnapshot?.state ?? null,
@@ -963,12 +969,7 @@ export function AiPanel({
   })
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
-  const { acked: uniworkDisclosureAcked } = useUniworkDisclosureAck({
-    account: cloudSnapshot?.accountId ?? '',
-    org: cloudSnapshot?.orgId ?? '',
-    document: filePath ?? 'local',
-  })
-  uniworkGate.setPanelBlocked(!uniworkDisclosureAcked)
+  uniworkGate.setPanelBlocked(notice.blocked)
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(open, onExpand)
   useEffect(() => {
@@ -1407,6 +1408,7 @@ export function AiPanel({
             }
             onSkip={clarify.skip}
           />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       )}
       <div className="ai-composer" style={clarify.active ? { display: 'none' } : undefined}>
@@ -1438,15 +1440,7 @@ export function AiPanel({
             onAnnounce: setComposerAnnouncement,
             onSendBlockedChange: uniworkGate.onSendBlockedChange,
             registerBlockedHandler: uniworkGate.registerBlockedHandler,
-            disclosure: {
-              orgName: cloudSnapshot?.orgName ?? undefined,
-              ackKey: {
-                account: cloudSnapshot?.accountId ?? '',
-                org: cloudSnapshot?.orgId ?? '',
-                document: filePath ?? 'local',
-              },
-              variant: filePath ? 'document' : 'local',
-            },
+            disclosure: notice.disclosure,
           }}
           header={
             <>

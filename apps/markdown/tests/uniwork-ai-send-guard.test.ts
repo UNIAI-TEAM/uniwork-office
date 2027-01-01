@@ -7,7 +7,13 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
-import { aiUniworkText, clearUniworkAcks, setAiModelNeedHint, useAccountCut } from '@genoffice/ui'
+import {
+  ack,
+  aiUniworkText,
+  clearUniworkAcks,
+  setAiModelNeedHint,
+  useAccountCut,
+} from '@genoffice/ui'
 import { addQueueAnchor } from '../src/renderer/editor/aiQueueAnchors'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
@@ -116,7 +122,7 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
     Element.prototype.scrollTo = () => {}
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
     setUniworkAiAvailable(opts.offered)
-    if (opts.acked) ackUniworkDisclosureInFile('/docs/a.md')
+    if (opts.acked) ackUniworkDisclosureInFile()
     const stubs: Record<string, ReturnType<typeof vi.fn>> = {}
     vi.stubGlobal(
       'markdownApi',
@@ -194,12 +200,6 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
         await flush()
         await flush()
       },
-      /** another document opens in the panel: its disclosure is not acknowledged yet */
-      openDocument: async (path: string) => {
-        filePath = path
-        render(null)
-        await flush()
-      },
     }
   }
 
@@ -207,6 +207,25 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
     await mountThenPreset({ offered: false, acked: true })
     expect(harness.runs).toEqual([])
     expect(container!.querySelector('.ai-msg-user')).toBeNull()
+  })
+
+  it('holds a preset that arrives before the account is read, and runs it then', async () => {
+    const reads: ((status: unknown) => void)[] = []
+    ;(window as any).uniworkCloudStatus = {
+      get: () => new Promise((resolve) => reads.push(resolve)),
+      onChange: () => () => {},
+    }
+    onTestFinished(() => {
+      delete (window as any).uniworkCloudStatus
+    })
+    // a person who has confirmed before
+    ack({ account: 'first', org: 'org-1' })
+    await mountThenPreset({ offered: true, acked: false })
+    expect(harness.runs).toEqual([])
+    const status = { state: 'ready', signedIn: true, accountId: 'first', orgId: 'org-1' }
+    await act(async () => reads.forEach((read) => read(status)))
+    await flush()
+    expect(harness.runs).toEqual(['rewrite it'])
   })
 
   it('offered and acknowledged: the same preset runs (the guard is the hint, nothing else)', async () => {
@@ -236,12 +255,12 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
     expect(harness.runs).toEqual(['rewrite it'])
     enqueueInComposer(container!, 'queued follow-up')
 
-    // the hint holds the item while the run settles, then a document the user has not
-    // acknowledged opens in the panel
+    // the hint holds the item while the run settles, then the confirmation stops holding
+    // (as on another organization)
     act(() => setAiModelNeedHint('UniWork AI is not on here'))
     act(() => harness.finishRun?.())
     await flush()
-    await panel.openDocument('/docs/b.md')
+    act(() => clearUniworkAcks())
     act(() => setAiModelNeedHint(null))
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 900))
@@ -348,6 +367,7 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
       )
       await flush()
     }
+    ack({ account: 'first', org: 'org-1' })
     await mountThenPreset({ offered: true, acked: true })
     await signedInAs('first')
     act(() => harness.finishRun?.())

@@ -34,7 +34,9 @@ import {
   uniworkErrorForEntry,
   useChatRunQueue,
   useDropOnAccountChange,
-  useUniworkDisclosureAck,
+  useUniworkBinding,
+  useUniworkNotice,
+  UniworkDisclosureShort,
   useUniworkSendGate,
   type UniworkSendGate,
 } from '@genoffice/ui'
@@ -447,12 +449,8 @@ export function AiChatPanel({
     signedOut: cloudSnapshot ? !cloudSnapshot.signedIn : undefined,
   })
   // the gate must not depend on the composer being mounted (collapsed rail): read the ack key here
-  const { acked: uniworkDisclosureAcked } = useUniworkDisclosureAck({
-    account: cloudSnapshot?.accountId ?? '',
-    org: cloudSnapshot?.orgId ?? '',
-    document: 'local',
-  })
-  uniworkGate.setPanelBlocked(!uniworkDisclosureAcked)
+  const notice = useUniworkNotice(cloudSnapshot, useUniworkBinding(window.desktopApi, askUniBindingKey))
+  uniworkGate.setPanelBlocked(notice.blocked)
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(isOpen, onExpand)
   useEffect(() => {
@@ -924,6 +922,7 @@ export function AiChatPanel({
             onSubmit={(answers, qa) => clarify.onSubmit(answers, qa)}
             onSkip={clarify.onSkip}
           />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       )}
       {/* the composer stays mounted (draft, attachments) while the card holds the run */}
@@ -1069,15 +1068,7 @@ export function AiChatPanel({
             onAnnounce: setComposerAnnouncement,
             onSendBlockedChange: uniworkGate.onSendBlockedChange,
             registerBlockedHandler: uniworkGate.registerBlockedHandler,
-            disclosure: {
-              orgName: cloudSnapshot?.orgName ?? undefined,
-              ackKey: {
-                account: cloudSnapshot?.accountId ?? '',
-                org: cloudSnapshot?.orgId ?? '',
-                document: 'local',
-              },
-              variant: 'local',
-            },
+            disclosure: notice.disclosure,
           }}
           plus={
             <>

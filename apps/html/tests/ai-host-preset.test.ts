@@ -125,7 +125,7 @@ describe('html AI panel: a preset from outside', () => {
   }
 
   it('runs the text word for word and shows the display words', async () => {
-    readyUniworkAi('/tmp/page.html')
+    readyUniworkAi()
     const render = mount()
     render(null)
     await flush()
@@ -153,7 +153,7 @@ describe('html AI panel: a preset from outside', () => {
   })
 
   it('a host job runs on UniWork AI; a preset refused while that run is going waits in the focused composer', async () => {
-    readyUniworkAi('/tmp/page.html')
+    readyUniworkAi()
     const render = mount()
     render(null)
     await flush()

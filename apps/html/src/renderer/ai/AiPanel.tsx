@@ -75,7 +75,9 @@ import {
   useChatRunQueue,
   clearSentText,
   withoutSentFiles,
-  useUniworkDisclosureAck,
+  useUniworkBinding,
+  useUniworkNotice,
+  UniworkDisclosureShort,
   useUniworkSendGate,
   type AiScopeQuoteData,
   type AiTokenUsageView,
@@ -1270,9 +1272,40 @@ export const AiPanel = memo(function AiPanel({
     inputRef.current?.focus()
   }, [draft])
 
+  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
+  useEffect(() => {
+    const bridge = readUniworkCloudStatus()
+    if (!bridge) return
+    let cancelled = false
+    let sawChange = false
+    void bridge
+      .get()
+      .then((snap) => {
+        if (!cancelled && !sawChange) {
+          imageStatus.current = snap
+          setCloudSnapshot(snap)
+        }
+      })
+      .catch(() => {})
+    const off = bridge.onChange?.((snap) => {
+      sawChange = true
+      if (!cancelled) {
+        imageStatus.current = snap
+        setCloudSnapshot(snap)
+      }
+    })
+    return () => {
+      cancelled = true
+      off?.()
+    }
+  }, [])
+  const notice = useUniworkNotice(cloudSnapshot, useUniworkBinding(window.htmlApi, filePath))
+
   // ribbon presets auto-send; while a run is active they land in the composer instead
   const presetNonceRef = useRef(0)
   useEffect(() => {
+    // Send waits for account, organization and binding: the preset is taken once they are known
+    if (notice.disclosure.waiting) return
     if (!preset || preset.nonce === presetNonceRef.current) return
     presetNonceRef.current = preset.nonce
     // a preset that does not run waits in the composer, word for word, and takes focus there unless a
@@ -1295,7 +1328,7 @@ export const AiPanel = memo(function AiPanel({
     // a host job runs on UniWork AI, the one provider
     take()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset])
+  }, [preset, notice.disclosure.waiting])
 
   const copyMessage = (text: string, idx: number): void => {
     void navigator.clipboard.writeText(text)
@@ -1373,34 +1406,7 @@ export const AiPanel = memo(function AiPanel({
     }
   }, [])
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    let sawChange = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled && !sawChange) {
-          imageStatus.current = snap
-          setCloudSnapshot(snap)
-        }
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      sawChange = true
-      if (!cancelled) {
-        imageStatus.current = snap
-        setCloudSnapshot(snap)
-      }
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [])
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
     cloudState: cloudSnapshot?.state ?? null,
@@ -1408,12 +1414,7 @@ export const AiPanel = memo(function AiPanel({
   })
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
-  const { acked: uniworkDisclosureAcked } = useUniworkDisclosureAck({
-    account: cloudSnapshot?.accountId ?? '',
-    org: cloudSnapshot?.orgId ?? '',
-    document: filePath ?? 'local',
-  })
-  uniworkGate.setPanelBlocked(!uniworkDisclosureAcked)
+  uniworkGate.setPanelBlocked(notice.blocked)
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(open, onExpand)
   useEffect(() => {
@@ -1854,6 +1855,7 @@ export const AiPanel = memo(function AiPanel({
               setActiveClarify(null)
             }}
           />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       )}
       {activeBrief && !activeClarify && (
@@ -1872,6 +1874,7 @@ export const AiPanel = memo(function AiPanel({
               setActiveBrief(null)
             }}
           />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       )}
       {activePartial && !activeClarify && !activeBrief && (
@@ -1894,6 +1897,7 @@ export const AiPanel = memo(function AiPanel({
               </button>
             </div>
           </div>
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       )}
       <div
@@ -2016,15 +2020,7 @@ export const AiPanel = memo(function AiPanel({
             onAnnounce: setComposerAnnouncement,
             onSendBlockedChange: uniworkGate.onSendBlockedChange,
             registerBlockedHandler: uniworkGate.registerBlockedHandler,
-            disclosure: {
-              orgName: cloudSnapshot?.orgName ?? undefined,
-              ackKey: {
-                account: cloudSnapshot?.accountId ?? '',
-                org: cloudSnapshot?.orgId ?? '',
-                document: filePath ?? 'local',
-              },
-              variant: filePath ? 'document' : 'local',
-            },
+            disclosure: notice.disclosure,
           }}
           plus={
             <>

@@ -87,7 +87,7 @@ async function mount(app: string, read: (name: string) => Promise<string>) {
   const file =
     '/docs/ordinary.' +
     { docs: 'docx', html: 'html', pdf: 'pdf', slides: 'pptx', sheets: 'xlsx' }[app]
-  readyUniworkAi(app === 'sheets' ? 'local' : file, null)
+  readyUniworkAi()
   const stubs: Record<string, unknown> = {
     capabilities: { platform: 'desktop' },
     getAiSettings: async () => settings,

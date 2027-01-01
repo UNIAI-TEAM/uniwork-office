@@ -131,9 +131,13 @@ export function AiComposer({
   const { acked, acknowledge: acknowledgeDisclosure } = useUniworkDisclosureAck(
     disclosureCfg?.ackKey,
   )
+  // not all known yet: Send waits, with nothing to confirm
+  const waiting = Boolean(disclosureCfg?.waiting)
   const unacked = Boolean(
-    disclosureCfg && (disclosureCfg.needsAck ?? (disclosureCfg.ackKey ? !acked : false)),
+    disclosureCfg &&
+    (waiting || (disclosureCfg.needsAck ?? (disclosureCfg.ackKey ? !acked : false))),
   )
+  const asksAck = unacked && !waiting
   const renderInlineDisclosure = Boolean(disclosureCfg && (disclosureCfg.renderInline ?? true))
   const sentenceId = disclosureCfg?.sentenceId ?? autoSentenceId
 
@@ -202,11 +206,12 @@ export function AiComposer({
   }, [acknowledgeDisclosure, disclosureOnAck])
 
   const handleBlockedByAck = useCallback(() => {
+    if (waiting) return
     announce(aiUniworkText(resolvedLang, 'aiUniworkSendNeedsAck'))
     const regionNode = disclosureCfg?.regionRef?.current ?? internalDisclosureRegionRef.current
     regionNode?.focus()
     disclosureCfg?.onRequestFocus?.()
-  }, [announce, resolvedLang, disclosureCfg])
+  }, [announce, resolvedLang, disclosureCfg, waiting])
 
   // a panel's presets, retry and continue refuse through this same handler; it is registered once
   // and reads the latest closure, so a re-render never re-registers it
@@ -254,10 +259,10 @@ export function AiComposer({
   ) : (
     <MindSend
       className={iconOnly ? 'ai-send-btn' : 'ai-send-btn has-label'}
-      onClick={unacked ? handleBlockedByAck : heldInTabOrder ? undefined : onSend}
-      disabled={!unacked && !heldInTabOrder && !canSend}
-      aria-disabled={unacked || heldInTabOrder ? 'true' : undefined}
-      aria-describedby={unacked ? `${autoNeedsAckId} ${sentenceId}` : undefined}
+      onClick={asksAck ? handleBlockedByAck : heldInTabOrder ? undefined : onSend}
+      disabled={!asksAck && !heldInTabOrder && !canSend}
+      aria-disabled={asksAck || heldInTabOrder ? 'true' : undefined}
+      aria-describedby={asksAck ? `${autoNeedsAckId} ${sentenceId}` : undefined}
       title={screenTip ? undefined : (needModelHint ?? effectiveSendLabel)}
       aria-label={effectiveSendLabel}
       data-tip={screenTip}
@@ -352,12 +357,12 @@ export function AiComposer({
           {liveText}
         </div>
       )}
-      {unacked && (
+      {asksAck && (
         <span id={autoNeedsAckId} className="ai-uniwork-sr-only">
           {aiUniworkText(resolvedLang, 'aiUniworkSendNeedsAck')}
         </span>
       )}
-      {renderInlineDisclosure && unacked && disclosureCfg && (
+      {renderInlineDisclosure && asksAck && disclosureCfg && (
         <UniworkDisclosure
           ackKey={disclosureCfg.ackKey}
           needsAck={disclosureCfg.needsAck}
@@ -382,7 +387,7 @@ export function AiComposer({
       )}
       {needStrip}
       {inputBox}
-      {renderInlineDisclosure && !unacked && disclosureCfg && (
+      {renderInlineDisclosure && !asksAck && disclosureCfg && (
         <UniworkDisclosureShort
           orgName={disclosureCfg.orgName}
           variant={disclosureCfg.variant}

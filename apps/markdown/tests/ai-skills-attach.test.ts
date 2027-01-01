@@ -141,7 +141,7 @@ describe('markdown AI panel skills attach (X4)', () => {
     Element.prototype.scrollTo = () => {}
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
     // every turn runs on UniWork AI: offered, and its disclosure acknowledged for the document
-    readyUniworkAi('/docs/a.md')
+    readyUniworkAi()
     const skills = opts.skills ?? [
       { name: 'tables', description: 'Header rows and totals', relevant: true },
       { name: 'tone', description: 'Write plainly', relevant: true },

@@ -69,7 +69,7 @@ describe('the desktop markdown panel offers and runs write_document (UNI-2326)',
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     Element.prototype.scrollTo = () => {}
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
-    readyUniworkAi('/docs/a.md')
+    readyUniworkAi()
     // no capabilities object: the desktop
     const stubs: Record<string, unknown> = { getAiSettings: vi.fn(async () => usableAiSettings()) }
     vi.stubGlobal(
