@@ -20,7 +20,7 @@ held a change of our own in it. `theirs` means the file is now GenOffice's, `bot
 - `apps/sheets/src/renderer/FindReplacePanel.tsx` — both: ours kept ("Keep typed replacement text when the Sheets search session updates").
 - `apps/sheets/src/renderer/NotePicturesPane.tsx` — both: our pane; no remove button when view-only.
 - `apps/sheets/src/renderer/PivotFieldPane.tsx` — both: ours kept ("feat(web): honour capability flags, readOnly profile, and local Escape in sheets, slides, and pdf (UNI-1876)").
-- `apps/sheets/src/renderer/PrintDialog.tsx` — both: restyled; PDF export still behind our `exportPdf` capability.
+- `apps/sheets/src/renderer/PrintDialog.tsx` — both: restyled; PDF export still behind our `exportPdf` capability; the two-sided choice is hidden in the web frame (`splitExport`), where the browser's print dialog decides.
 - `apps/sheets/src/renderer/RecoveryDialog.tsx` — both: restyled; Escape still discards through `useModalDialog`.
 - `apps/sheets/src/renderer/SheetTabContextMenu.tsx` — both: ours kept ("feat(web): honour capability flags, readOnly profile, and local Escape in sheets, slides, and pdf (UNI-1876)").
 - `apps/sheets/src/renderer/SpellingDialog.tsx` — both: our design (learned and session-ignored words) with upstream behaviour.
