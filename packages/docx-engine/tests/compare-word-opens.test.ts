@@ -2,25 +2,13 @@ import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 import { compareDocuments, parseDocx, type CompareOptions } from '../src/index'
 import { withoutSectionBreaks } from '../src/compare'
-import {
-  applyTrackedChangesXml,
-  countTrackedChangesXml,
-  liveTextOfDeletedBlock,
-} from '../src/revision-xml'
+import { applyTrackedChangesXml, liveTextOfDeletedBlock } from '../src/revision-xml'
 import { buildDocx, wrappedToc } from './helpers/build-docx'
 
 /** the paragraph both documents share, unchanged */
 const UNCHANGED_P = '<w:p><w:r><w:t>Hello world</w:t></w:r></w:p>'
-/** the paragraph the revised document edited in the middle */
-const CHANGED_P = '<w:p><w:r><w:t>The quick brown fox jumps.</w:t></w:r></w:p>'
-const CHANGED_EDITED_P = '<w:p><w:r><w:t>The quick red fox jumps.</w:t></w:r></w:p>'
 /** a paragraph only the original has */
 const REMOVED_P = '<w:p><w:r><w:t>This paragraph was removed entirely.</w:t></w:r></w:p>'
-/** a paragraph only the revised document has */
-const ADDED_P = '<w:p><w:r><w:t>A brand new paragraph appears here.</w:t></w:r></w:p>'
-
-const ORIGINAL_BODY = UNCHANGED_P + CHANGED_P + REMOVED_P
-const REVISED_BODY = UNCHANGED_P + CHANGED_EDITED_P + ADDED_P
 
 const AUTHOR = 'Opposing Counsel'
 const DATE = '2026-10-16T00:00:00Z'
@@ -39,11 +27,6 @@ function unbalancedTag(xml: string): string | null {
     else if (open.pop() !== m[2]) return m[0]
   }
   return open.length > 0 ? open[open.length - 1]! : null
-}
-
-/** the revision ids on the w:ins / w:del elements of a document */
-function revisionIds(xml: string): string[] {
-  return [...xml.matchAll(/<w:(?:ins|del)\b[^>]*\bw:id="(\d+)"/g)].map((m) => m[1]!)
 }
 
 async function compare(
