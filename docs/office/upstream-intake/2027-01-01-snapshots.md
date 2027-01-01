@@ -40,7 +40,9 @@ Left out by decision: Genspark sign-in, credits, account, telemetry; voice cloni
 
 ## Plan: two writers, two lanes that share no module
 
-Writer A does PowerPoint alone; writer B does everything else. `packages/ui`, `packages/electron-utils` and `packages/cli` belong to writer B; writer A asks for what it needs there. One pull request per module and wave, one fixed reviewer. Files of lane A (AiComposer, Mind panels, mind-ribbon, AiPanel, AiChatPanel, the shell's Mind queue) are not touched; rows marked needs-lane-A wait for it.
+Writer A does PowerPoint alone; writer B does everything else. `packages/ui`, `packages/electron-utils` and `packages/cli` belong to writer B; writer A asks for what it needs there. One pull request per module and wave, one fixed reviewer. Files of lane A (AiComposer, Mind panels, mind-ribbon, AiPanel, AiChatPanel, the shell's Mind queue) are not touched. The rows marked needs-lane-A (P25-P27, D33, D34, X41, X42, H08, M10, S28, S37) have left this list: the One Mind tasks (UNI-3062) decide each of them.
+
+**Order for writer B** (One Mind starts in an editor only when that editor's snapshot parts are in `develop`): waves 1, 2, 3, 4, 6, then the Word and Excel dialogs of 7, then 5, the PDF dialogs of 7, and 8. Where one piece needs another, that order wins.
 
 | Wave | Writer A: PowerPoint                                            |      h | Writer B: the rest                                                                                                                     |      h |
 | ---- | --------------------------------------------------------------- | -----: | -------------------------------------------------------------------------------------------------------------------------------------- | -----: |
@@ -67,7 +69,9 @@ The port meets them as follows; the full table with files is in [Our own Slides 
 - PR 61 (group kept on undo): `history-selection.ts` stays and is extended to nested groups.
 - Older: session handlers for web, save and recovery safety, capability flags, animation preservation, Mind naming and our ribbon stay; upstream handler edits are moved by hand into `session/handlers`.
 
-## Questions for the owner
+## Questions and answers
+
+**Answered 01/01:** 1 no, only the pieces a listed item needs. 2 yes, wave 7, with before and after pictures (light and dark) to the owner before it merges. 3 not ported. 4 Office files only. 5 one exact allowlist line; the check still fails on any other genspark host. 6 no. 7 the defaults. Merge Shapes is dropped. The 21 commits after `9a180767d` stay out. The questions as asked:
 
 1. **Older Word base.** About 190 Word source files of `a10ba6203` (19/11) and `c57dc1a2a` (24/11) were never imported, although `snapshot-remainders.md` calls both closed in the chosen scope (borders, columns, symbols, links, index and citations, text effects, equations, about 45 dialogs): 30,000 to 50,000 lines. Only selected features were taken, and they were not removed on purpose. Rows D39, D40, D44, D62, D64-D68, D70 depend on it heavily. Also port it? Recommended: not in this release; take only the pieces a listed item needs (as for `6358fda21` and `567ccf807`) and drop the dependent parts.
 2. **Dialog restyle** (Word D40, Excel X40, PDF F18, PowerPoint A15, about 25,000 lines): the same visual pass as the new ribbon, but not the ribbon. Default: in, last but one wave.
