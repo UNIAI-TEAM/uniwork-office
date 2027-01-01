@@ -501,6 +501,35 @@ describe('mind document box', () => {
     content.mockRestore()
   })
 
+  it('fits the row again when a key arrives on its own, as the model picker does', async () => {
+    const row = (el: HTMLElement): boolean => el.classList.contains('mind-box-row')
+    const width = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return row(this) ? 300 : 0
+      })
+    const content = vi
+      .spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        if (!row(this)) return 0
+        return this.dataset['fit'] === 'words' && this.querySelector('.late') ? 360 : 300
+      })
+    const { host } = fakeHost(BOUND)
+    panel = await mountPanel({ host, editor: editor() })
+    const keys = panel.el.querySelector<HTMLElement>('.mind-box-row')!
+    expect(keys.dataset['fit']).toBe('words')
+
+    await act(async () => {
+      const late = document.createElement('div')
+      late.className = 'late'
+      keys.querySelector('.mind-box-end')!.prepend(late)
+    })
+
+    expect(keys.dataset['fit']).toBe('mark')
+    width.mockRestore()
+    content.mockRestore()
+  })
+
   it('asks the same question again with the same box and skills', async () => {
     const skills = skillApi({ mau: 'Viết theo mẫu' })
     const box = editorBox()

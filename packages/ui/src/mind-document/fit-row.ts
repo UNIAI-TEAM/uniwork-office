@@ -23,13 +23,26 @@ export function useFitRow(panel: RefObject<HTMLElement | null>): void {
     const el = panel.current
     if (!el) return
     fit(el)
-    if (typeof ResizeObserver === 'undefined') return
-    // and without a render of this panel: a dragged dock, a model name that arrives. Each key is
-    // watched itself, as a side that has a line of its own keeps its width whatever they do
-    const seen = new ResizeObserver(() => fit(el))
-    el.querySelectorAll('.mind-box-row, .mind-box-start > *, .mind-box-end > *').forEach((key) =>
-      seen.observe(key),
+    // and without a render of this panel: a dragged dock, a model picker that arrives. Each key
+    // is watched itself, as a side that has a line of its own keeps its width whatever they do
+    const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => fit(el))
+    const watch = (): void => {
+      sized?.disconnect()
+      el.querySelectorAll('.mind-box-row, .mind-box-start > *, .mind-box-end > *').forEach((key) =>
+        sized?.observe(key),
+      )
+    }
+    const keys = new MutationObserver(() => {
+      watch()
+      fit(el)
+    })
+    el.querySelectorAll('.mind-box-start, .mind-box-end').forEach((side) =>
+      keys.observe(side, { childList: true }),
     )
-    return () => seen.disconnect()
+    watch()
+    return () => {
+      keys.disconnect()
+      sized?.disconnect()
+    }
   })
 }
