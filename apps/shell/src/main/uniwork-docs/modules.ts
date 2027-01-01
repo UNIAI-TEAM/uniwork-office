@@ -34,7 +34,7 @@ export { clearDocsRecoveryCopy, clearWorkbookRecovery }
 export interface UniworkModuleSeam {
   isBound(path: string): boolean
   /** the organization of the account's document at this path */
-  docOrg?(path: string): { orgId: string; orgName?: string } | null
+  docOrg?(path: string): { orgId: string | null; orgName?: string } | null
   isReadOnly(path: string): boolean
   /**
    * G5-03a: the server revoked or deleted this open working copy, so its module
@@ -185,7 +185,7 @@ export function installUniworkModuleSeams(
         docOrg: (path: string) => {
           const doc = seam.docOrg?.(path)
           if (!doc) return null
-          const name = orgName(doc.orgId)
+          const name = doc.orgId ? orgName(doc.orgId) : undefined
           return name ? { ...doc, orgName: name } : doc
         },
         isReadOnly: (path: string) => seam.isReadOnly(path),

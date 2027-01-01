@@ -745,7 +745,7 @@ const desktopApi: DesktopApi = {
       return {
         bound: result.bound,
         readOnly: result.readOnly,
-        ...(typeof org.orgId === 'string' ? { orgId: org.orgId } : {}),
+        ...(typeof org.orgId === 'string' || org.orgId === null ? { orgId: org.orgId } : {}),
         ...(typeof org.orgName === 'string' ? { orgName: org.orgName } : {}),
       }
     }

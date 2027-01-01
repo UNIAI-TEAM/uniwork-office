@@ -10,7 +10,7 @@ export interface SheetsUniworkSeam {
   uniworkState?(): Promise<{
     bound: boolean
     readOnly: boolean
-    orgId?: string
+    orgId?: string | null
     orgName?: string
   } | null>
   onUniworkStateChanged?(cb: (path: string, newPath?: string) => void): () => void

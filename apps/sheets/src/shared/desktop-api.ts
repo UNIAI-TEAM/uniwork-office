@@ -3628,7 +3628,7 @@ export interface DesktopApi {
   uniworkState?(): Promise<{
     bound: boolean
     readOnly: boolean
-    orgId?: string
+    orgId?: string | null
     orgName?: string
   } | null>
   /// EL-1(b) fix6: pushed (`{ path }`) when `isReadOnly(path)` or `isBound(path)` may have changed

@@ -19,7 +19,8 @@ interface PolicyCallbacks {
 export const NEUTRAL_COMMENT_AUTHOR = 'User'
 
 export interface UniworkDocOrg {
-  orgId: string
+  /** `null`: the file is no document, so its question goes to the selected organization */
+  orgId: string | null
   orgName?: string
 }
 

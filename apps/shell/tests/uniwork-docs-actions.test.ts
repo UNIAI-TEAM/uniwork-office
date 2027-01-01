@@ -1537,7 +1537,9 @@ describe('a blank document left as it is (UNI-3062)', () => {
   // UNI-3062: the Mind notice names the organization the question goes to, the document's own
   it("tells an editor the document's organization and its name", async () => {
     const { ctx, path } = await blankOpened()
-    installUniworkModuleSeams(ctx.service, null, null, (orgId) => `name of ${orgId}`)
+    // installed as the shell does it, with the view-only sources merged in
+    const views = { registry: ctx.service.sourceViews }
+    installUniworkModuleSeams(ctx.service, null, views, (orgId) => `name of ${orgId}`)
     const policy = editors.docsPolicies.at(-1) as { docOrg(path: string): unknown }
     const owned = ctx.service.docOrg(path)!
     expect(owned.orgId).toBeTruthy()
@@ -1547,6 +1549,10 @@ describe('a blank document left as it is (UNI-3062)', () => {
     ctx.service.noteSelectedOrg('org_b')
     expect(policy.docOrg(path)).toEqual(answer)
     expect(policy.docOrg(join(dirname(path), 'other.docx'))).toBeNull()
+    // a view-only source is no document: its question goes to the selected organization
+    const source = join(dirname(path), 'source.docx')
+    ctx.service.sourceViews.add(source, {} as never)
+    expect(policy.docOrg(source)).toEqual({ orgId: null })
   })
 
   it('keeps bytes written to the copy while the command is out', async () => {

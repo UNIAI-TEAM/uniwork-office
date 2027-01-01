@@ -143,7 +143,7 @@ export interface UniworkBindingApi {
   uniworkState?(path: string): Promise<
     | {
         readonly bound: boolean
-        readonly orgId?: string | undefined
+        readonly orgId?: string | null | undefined
         readonly orgName?: string | undefined
       }
     | null
@@ -172,13 +172,15 @@ interface UniworkBinding {
 }
 
 const ELSEWHERE_NOT: UniworkBinding = { bound: false }
-const WEB_FRAME: UniworkBinding = { bound: true }
+const TO_THE_SELECTED: UniworkBinding = { bound: true }
 
 function readBinding(
   state: Awaited<ReturnType<NonNullable<UniworkBindingApi['uniworkState']>>>,
 ): UniworkBinding | null {
   if (typeof state?.bound !== 'boolean') return null
   if (!state.bound) return ELSEWHERE_NOT
+  // a view-only source, which is no document
+  if (state.orgId === null) return TO_THE_SELECTED
   return { bound: true, documentOrg: { id: state.orgId ?? '', name: state.orgName } }
 }
 
@@ -218,7 +220,7 @@ function useBindingAnswer(
       if (typeof off === 'function') off()
     }
   }, [askable, path])
-  if (web) return WEB_FRAME
+  if (web) return TO_THE_SELECTED
   if (!askable) return ELSEWHERE_NOT
   return answer && answer.path === path ? answer.binding : null
 }

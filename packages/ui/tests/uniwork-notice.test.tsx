@@ -270,6 +270,18 @@ describe('useUniworkNotice', () => {
     expect(seen.disclosure.orgName).toBe('Org One')
   })
 
+  it('a file that reads as bound but is no document goes to the selected organization', async () => {
+    const bridge = statusBridge()
+    const state = stateApi()
+    mount(probe(state.api, '/a'))
+    await bridge.answer(signedIn)
+    await state.answer('/a', { bound: true, orgId: null })
+    expect(seen.known).toBe(true)
+    expect(seen.disclosure.waiting).toBe(false)
+    expect(seen.disclosure.orgName).toBe('Org One')
+    expect(seen.disclosure.ackKey).toEqual(key)
+  })
+
   it('has nothing to wait for without a status bridge', () => {
     mount(probe(undefined, null))
     expect(seen.disclosure.waiting).toBe(false)
