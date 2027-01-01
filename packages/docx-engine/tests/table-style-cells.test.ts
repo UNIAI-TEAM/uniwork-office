@@ -88,6 +88,22 @@ describe('styledCell', () => {
     expect(cells.map((cell) => cell.styleFill ?? null)).toEqual(['F2F2F2', null])
   })
 
+  it("takes no cell margins from a column band, which would be saved as the cell's own", async () => {
+    const style =
+      '<w:style w:type="table" w:styleId="Banded"><w:name w:val="Banded"/>' +
+      '<w:tblStylePr w:type="band1Vert"><w:tcPr><w:tcMar><w:left w:w="400" w:type="dxa"/></w:tcMar>' +
+      '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/></w:tcPr></w:tblStylePr></w:style>'
+    const table =
+      '<w:tbl><w:tblPr><w:tblStyle w:val="Banded"/><w:tblW w:w="0" w:type="auto"/>' +
+      '<w:tblLook w:firstRow="0" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="0"/>' +
+      '</w:tblPr><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>' +
+      '<w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>'
+    const parsed = await parseDocx(await buildDocx({ bodyXml: table, extraStylesXml: style }))
+    const cell = parsed.blocks.find((block) => block.table)!.table!.rows[0]![0]!
+    expect(cell.styleFill).toBe('F2F2F2')
+    expect(cell.cellMarTwips).toBeUndefined()
+  })
+
   it('gives nothing without a style', () => {
     expect(styledCell(undefined, LOOK, { row: 0, rows: 1, col: 0, span: 1, cols: 1 })).toEqual({
       fill: null,

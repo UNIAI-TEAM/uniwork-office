@@ -541,12 +541,15 @@ const HEADER_FOOTER_ELEMENTS: Record<string, true> = {
   'style:footer-first': true,
 }
 
-/** nothing but paragraphs and headings, with no drawing in them */
+/** nothing but paragraphs and headings, with no drawing or link in them */
 function holdsOnlyText(part: XNode): boolean {
-  const drawing = (node: XNode): boolean =>
-    (nodeName(node) ?? '').startsWith('draw:') || nodeChildren(node).some(drawing)
+  // a header or footer keeps a link's words but not its target
+  const lost = (node: XNode): boolean => {
+    const name = nodeName(node) ?? ''
+    return name.startsWith('draw:') || name === 'text:a' || nodeChildren(node).some(lost)
+  }
   return elements(nodeChildren(part)).every(
-    ({ name, node }) => (name === 'text:p' || name === 'text:h') && !drawing(node),
+    ({ name, node }) => (name === 'text:p' || name === 'text:h') && !lost(node),
   )
 }
 

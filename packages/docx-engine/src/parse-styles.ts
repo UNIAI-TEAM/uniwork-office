@@ -657,8 +657,7 @@ function tableStyleDisplayOf(
       if (fill) fmt.fill = fill
       const borders = mergedBorderLinesOf(tcPr, 'w:tcBorders', false)
       if (borders) fmt.borders = borders
-      const tcMar = cellMarginsOf(findChild(tcPr ?? {}, 'w:tcMar'))
-      if (tcMar) fmt.cellMarTwips = tcMar
+      // no w:tcMar: a style's margins are merged into the cell's own, which a save writes
       if (Object.keys(fmt).length > 0) display[type] = fmt
     }
   }

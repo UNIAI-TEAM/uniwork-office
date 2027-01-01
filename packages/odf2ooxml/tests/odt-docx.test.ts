@@ -471,22 +471,29 @@ describe('convertOdtToDocx', () => {
     expect(document).not.toContain('deleted words')
   })
 
-  it('still reports a carried header or footer that loses a table or a drawing', async () => {
+  it.each([
+    [
+      'a table',
+      '<text:p>Title</text:p>' +
+        '<table:table><table:table-column/><table:table-row><table:table-cell><text:p>cell</text:p></table:table-cell></table:table-row></table:table>',
+    ],
+    ['a drawing', '<text:p>Title<draw:frame><draw:image/></draw:frame></text:p>'],
+    ['a link target', '<text:p><text:a xlink:href="https://example.com">Title</text:a></text:p>'],
+  ])('reports a header that loses %s and not the footer beside it', async (_, header) => {
     const styles =
       `<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${NAMESPACES} office:version="1.2">` +
       '<office:master-styles>' +
       '<style:master-page style:name="Standard" style:page-layout-name="PM1">' +
-      '<style:header><text:p>Title</text:p>' +
-      '<table:table><table:table-column/><table:table-row><table:table-cell><text:p>cell</text:p></table:table-cell></table:table-row></table:table>' +
-      '</style:header>' +
-      '<style:footer><text:p>Page<draw:frame><draw:image/></draw:frame></text:p></style:footer>' +
+      `<style:header>${header}</style:header>` +
+      '<style:footer><text:p>Footer text</text:p></style:footer>' +
       '</style:master-page>' +
       '</office:master-styles>' +
       '</office:document-styles>'
     const result = await convertOdtToDocx(
       await buildOdt(contentXml('<text:p>body</text:p>'), styles),
     )
-    expect(result.dropped).toContainEqual({ what: 'headers-footers', count: 2 })
+    expect(result.dropped).toContainEqual({ what: 'headers-footers', count: 1 })
+    expect((await readDocxEntry(result.docx, 'word/header1.xml')) ?? '').toContain('Title')
   })
 
   it('flattens a text frame into the flow and says so', async () => {
