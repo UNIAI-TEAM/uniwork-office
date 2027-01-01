@@ -1,4 +1,4 @@
-import type { RevisionResolution, TrackedChangeRecord } from './revision-xml'
+import type { RevisionResolution, RevisionXmlMode, TrackedChangeRecord } from './revision-xml'
 import type { DocumentProperties } from './doc-properties'
 import type { EffectivePPr, EffectiveRPr } from './resolve-props'
 
@@ -1563,6 +1563,8 @@ export interface NewChart {
 export interface TableParagraph extends ParaFormat {
   /** A pending tracked paragraph-property change, serialized by the table writer. */
   pPrChange?: string
+  /** the editor's accept / reject of the cell paragraph's w:pPrChange, by the record it had */
+  pPrResolution?: { source: string; mode: RevisionXmlMode }
   runs: Run[]
   /** w:pStyle of the cell paragraph (style CSS: fonts/spacing reach cell content) */
   styleId?: string
