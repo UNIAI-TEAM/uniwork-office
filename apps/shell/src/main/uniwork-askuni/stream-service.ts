@@ -310,7 +310,7 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
   }
 }
 
-/** the `ask_uni_stream` flag for the signed-in scope */
+/** the Mind flag for the signed-in scope */
 export interface AskUniFlagsReader {
   flags(): Promise<AskUniFlags>
 }
@@ -321,11 +321,12 @@ const FLAGS_TTL_MS = 60_000
 export function createAskUniFlags(deps: {
   isSignedIn(): boolean
   scopeKey(): string | null
-  read(): Promise<boolean>
+  /** `off` = the server says Mind is off, which hides the old pane too */
+  read(): Promise<boolean | 'off'>
   now?(): number
 }): AskUniFlagsReader {
   const now = deps.now ?? Date.now
-  let cached: { scope: string | null; at: number; on: boolean } | null = null
+  let cached: { scope: string | null; at: number; flags: AskUniFlags } | null = null
   return {
     async flags() {
       if (!deps.isSignedIn()) {
@@ -334,12 +335,16 @@ export function createAskUniFlags(deps: {
       }
       const scope = deps.scopeKey()
       if (cached && cached.scope === scope && now() - cached.at < FLAGS_TTL_MS) {
-        return { streamEnabled: cached.on }
+        return cached.flags
       }
       try {
-        const on = (await deps.read()) === true
-        if (deps.scopeKey() === scope) cached = { scope, at: now(), on }
-        return { streamEnabled: on }
+        const read = await deps.read()
+        const flags: AskUniFlags =
+          read === 'off'
+            ? { streamEnabled: false, mindOff: true }
+            : { streamEnabled: read === true }
+        if (deps.scopeKey() === scope) cached = { scope, at: now(), flags }
+        return flags
       } catch {
         return { streamEnabled: false }
       }

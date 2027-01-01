@@ -262,6 +262,7 @@ export {
   askUniText,
   type AskUniStringKey,
 } from './strings-ask-uni'
+export { mindDocumentStrings, mindText, type MindStringKey } from './strings-mind-document'
 export { useScrollWindow } from './scroll-window'
 export { createImeEnterGuard, useImeEnterGuard, type ImeEnterGuard } from './ime-enter'
 

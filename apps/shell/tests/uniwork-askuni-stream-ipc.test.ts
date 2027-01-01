@@ -199,7 +199,7 @@ describe('registerUniworkAskUni (v2 wiring)', () => {
   })
 
   it('the Mind flag wins over the old keys', async () => {
-    const answer = async (flags: Record<string, boolean>, scope: string) => {
+    const answer = async (flags: Record<string, unknown>, scope: string) => {
       handlers.clear()
       vi.stubGlobal(
         'fetch',
@@ -210,6 +210,12 @@ describe('registerUniworkAskUni (v2 wiring)', () => {
     }
     expect(await answer({ ask_uni_agent: false, ask_uni_stream: true }, 'a')).toEqual({
       streamEnabled: false,
+      mindOff: true,
+    })
+    // present and anything but true is off: only a missing key asks the old one
+    expect(await answer({ ask_uni_agent: null, ask_uni_stream: true }, 'n')).toEqual({
+      streamEnabled: false,
+      mindOff: true,
     })
     expect(await answer({ ask_uni_agent: true, ask_uni_stream: false }, 'b')).toEqual({
       streamEnabled: true,

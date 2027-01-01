@@ -58,12 +58,13 @@ export interface UniworkAskUniWiring {
 
 /**
  * `GET /api/v1/config` for the selected org: the Mind's one public flag, `ask_uni_agent`
- * (ADR 0114). A server that does not publish it still names the old `ask_uni_stream`.
+ * (ADR 0114). Published and not true is Mind off. A server that does not publish it still names
+ * the old `ask_uni_stream`, which only picks the pane.
  */
 async function readMindFlag(
   options: UniworkDocsClientOptions,
   orgId: string | null,
-): Promise<boolean> {
+): Promise<boolean | 'off'> {
   const query = new URLSearchParams()
   if (orgId) query.set('organization_id', orgId)
   return createUniworkSend(options)({
@@ -74,9 +75,8 @@ async function readMindFlag(
     read: async (response) => {
       const body = (await response.json()) as { flags?: Record<string, unknown> } | null
       const flags = body?.flags
-      return typeof flags?.ask_uni_agent === 'boolean'
-        ? flags.ask_uni_agent
-        : flags?.ask_uni_stream === true
+      if (flags?.ask_uni_agent === undefined) return flags?.ask_uni_stream === true
+      return flags.ask_uni_agent === true ? true : 'off'
     },
   })
 }

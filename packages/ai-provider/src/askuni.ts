@@ -275,8 +275,10 @@ export interface AskUniStreamCancelRequest {
 export type AskUniOkResult = { ok: true } | AskUniFailure
 
 export interface AskUniFlags {
-  /** the public `ask_uni_stream` flag of GET /api/v1/config; false when unknown */
+  /** the Mind flag (`ask_uni_agent`, or `ask_uni_stream` from an old server); false when unknown */
   streamEnabled: boolean
+  /** the server says Mind is off: nothing asks, not the old pane either */
+  mindOff?: boolean
 }
 
 // REST (main: S2)
@@ -528,7 +530,10 @@ export function asAskUniStreamEvent(raw: unknown): AskUniStreamEvent | null {
 }
 
 export function asAskUniFlags(raw: unknown): AskUniFlags {
-  return { streamEnabled: isObj(raw) && raw.streamEnabled === true }
+  return {
+    streamEnabled: isObj(raw) && raw.streamEnabled === true,
+    ...(isObj(raw) && raw.mindOff === true ? { mindOff: true } : {}),
+  }
 }
 
 export function asAskUniOkResult(raw: unknown): AskUniOkResult {
