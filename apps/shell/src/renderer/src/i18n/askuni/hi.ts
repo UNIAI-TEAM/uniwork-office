@@ -74,6 +74,8 @@ export const hi = {
   askUniV2GroupRooms: 'चैट रूम',
   askUniV2GroupTasks: 'कार्य',
   askUniV2History: 'बातचीत का इतिहास',
+  askUniV2SurfaceWeb: 'वेब',
+  askUniV2SurfaceApp: 'ऐप',
   askUniV2HistoryEmpty: 'अभी कोई बातचीत नहीं है',
   askUniV2HistoryFailed: 'आपकी बातचीत लोड नहीं हो सकी।',
   askUniV2HistoryWith: 'बातचीत का इतिहास: {title}',

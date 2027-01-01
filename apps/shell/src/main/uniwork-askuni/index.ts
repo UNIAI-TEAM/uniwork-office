@@ -56,8 +56,11 @@ export interface UniworkAskUniWiring {
   fakeStreamDelayMs?: number
 }
 
-/** `GET /api/v1/config` for the selected org: the public `ask_uni_stream` flag */
-async function readStreamFlag(
+/**
+ * `GET /api/v1/config` for the selected org: the Mind's one public flag, `ask_uni_agent`
+ * (ADR 0114). A server that does not publish it still names the old `ask_uni_stream`.
+ */
+async function readMindFlag(
   options: UniworkDocsClientOptions,
   orgId: string | null,
 ): Promise<boolean> {
@@ -70,7 +73,10 @@ async function readStreamFlag(
     timeoutMs: METADATA_TIMEOUT_MS,
     read: async (response) => {
       const body = (await response.json()) as { flags?: Record<string, unknown> } | null
-      return body?.flags?.ask_uni_stream === true
+      const flags = body?.flags
+      return typeof flags?.ask_uni_agent === 'boolean'
+        ? flags.ask_uni_agent
+        : flags?.ask_uni_stream === true
     },
   })
 }
@@ -167,7 +173,7 @@ export function registerUniworkAskUni(
       scopeKey,
       read: async () => {
         const opts = options()
-        return opts ? readStreamFlag(opts, wiring.selectedOrgId()) : false
+        return opts ? readMindFlag(opts, wiring.selectedOrgId()) : false
       },
     })
     // the service checks the sign-in first; a profile lost on the way is signed_out

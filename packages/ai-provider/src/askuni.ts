@@ -284,7 +284,12 @@ export interface AskUniCapabilities {
   /** absent when the server says nothing about proposals */
   actions?: AskUniActionsState
 }
+/** where a conversation was last asked from: the server takes it from the session */
+export type AskUniSurface = 'web' | 'app'
+
 export interface AskUniConversation {
+  /** absent for a conversation from before the server kept it */
+  lastSurface?: AskUniSurface
   id: string
   title: string
   createdAt: string
@@ -568,6 +573,9 @@ export function asAskUniConversationsResult(raw: unknown): AskUniConversationsRe
             createdAt: c.createdAt,
             updatedAt: c.updatedAt,
             ...(c.tainted === true ? { tainted: true } : {}),
+            ...(c.lastSurface === 'web' || c.lastSurface === 'app'
+              ? { lastSurface: c.lastSurface }
+              : {}),
           },
         ]
       : [],

@@ -7,6 +7,8 @@ export const vi = {
   askUniV2NewConversation: 'Hội thoại mới',
   askUniV2History: 'Lịch sử hội thoại',
   askUniV2HistoryWith: 'Lịch sử hội thoại: {title}',
+  askUniV2SurfaceWeb: 'Web',
+  askUniV2SurfaceApp: 'App',
   askUniV2HistoryEmpty: 'Chưa có hội thoại nào',
   askUniV2HistoryFailed: 'Không tải được các hội thoại.',
   askUniV2RenameConversation: 'Đổi tên hội thoại',

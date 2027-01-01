@@ -198,6 +198,26 @@ describe('registerUniworkAskUni (v2 wiring)', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
+  it('the Mind flag wins over the old keys', async () => {
+    const answer = async (flags: Record<string, boolean>, scope: string) => {
+      handlers.clear()
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => json({ flags })),
+      )
+      registerUniworkAskUni(ipcMain, wiring({ scopeKey: () => scope }))
+      return call(ASKUNI_V2_CHANNELS.flags, fromShell())
+    }
+    expect(await answer({ ask_uni_agent: false, ask_uni_stream: true }, 'a')).toEqual({
+      streamEnabled: false,
+    })
+    expect(await answer({ ask_uni_agent: true, ask_uni_stream: false }, 'b')).toEqual({
+      streamEnabled: true,
+    })
+    // a server that does not publish the Mind flag
+    expect(await answer({ ask_uni_stream: true }, 'c')).toEqual({ streamEnabled: true })
+  })
+
   it('a config without the flag, a failed read or no profile is off', async () => {
     vi.stubGlobal(
       'fetch',
