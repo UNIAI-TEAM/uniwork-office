@@ -2733,6 +2733,7 @@ export function AiPanel({
               uniwork={{
                 lang,
                 note: composerNoteState,
+                noteKeepsSendFocusable: true,
                 onSignIn: () => void readUniworkCloudStatus()?.signIn?.(),
                 onAnnounce: setComposerAnnouncement,
                 disclosure: {

@@ -142,6 +142,7 @@ export function AiComposer({
   const noteBlocksSend = Boolean(uniwork?.note) && uniwork?.noteGatesSend !== false
   const canSend =
     value.trim().length > 0 && !busy && needModelHint === null && !unacked && !noteBlocksSend
+  const heldInTabOrder = noteBlocksSend && Boolean(uniwork?.noteKeepsSendFocusable)
 
   // the panel's queue honours the same disclosure gate as Send: a held message must not reach
   // UniWork AI before the user has acknowledged the disclosure
@@ -253,9 +254,9 @@ export function AiComposer({
   ) : (
     <MindSend
       className={iconOnly ? 'ai-send-btn' : 'ai-send-btn has-label'}
-      onClick={unacked ? handleBlockedByAck : onSend}
-      disabled={!unacked && !canSend}
-      aria-disabled={unacked ? 'true' : undefined}
+      onClick={unacked ? handleBlockedByAck : heldInTabOrder ? undefined : onSend}
+      disabled={!unacked && !heldInTabOrder && !canSend}
+      aria-disabled={unacked || heldInTabOrder ? 'true' : undefined}
       aria-describedby={unacked ? `${autoNeedsAckId} ${sentenceId}` : undefined}
       title={screenTip ? undefined : (needModelHint ?? effectiveSendLabel)}
       aria-label={effectiveSendLabel}

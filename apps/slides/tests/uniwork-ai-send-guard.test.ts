@@ -324,4 +324,42 @@ describe('slides panel send entry while UniWork AI cannot send', () => {
     })
     expect(harness.runs).toEqual(['rewrite it', 'queued follow-up'])
   })
+
+  it('a note that holds Send leaves it in the tab order, and neither click nor Enter sends', async () => {
+    ;(window as any).uniworkCloudStatus = {
+      get: vi.fn(async () => ({
+        state: 'signed-out',
+        signedIn: false,
+        accountId: 'acc-1',
+        orgId: 'org-1',
+        orgName: 'Acme',
+      })),
+      onChange: () => () => {},
+      signIn: vi.fn(),
+    }
+    ack({ account: 'acc-1', org: 'org-1', document: 'local' })
+    await mountThenPreset({ offered: true, acked: false })
+    const box = container!.querySelector<HTMLTextAreaElement>('.ai-input-box textarea')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        box,
+        'a draft',
+      )
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    const send = container!.querySelector<HTMLButtonElement>('.ai-send-btn')!
+    expect(send.disabled).toBe(false)
+    expect(send.getAttribute('aria-disabled')).toBe('true')
+
+    await act(async () => send.click())
+    await act(async () => {
+      box.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
+    })
+    await flush()
+    expect(harness.runs).toEqual([])
+    expect(box.value).toBe('a draft')
+  })
 })
