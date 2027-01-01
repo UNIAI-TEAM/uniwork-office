@@ -254,6 +254,7 @@ import {
   type ResolveDiff,
 } from './resolve-props'
 import {
+  dropDoctype,
   parseComments,
   parseNumbering,
   parseProtection,
@@ -413,7 +414,7 @@ export async function parseDocx(
       throw new Error(`OpenDocument file (${mime}), not OOXML — save as .docx to open`)
     throw new Error('not a docx: missing word/document.xml')
   }
-  const documentXml = await zip.file(docPath)!.async('string')
+  const documentXml = dropDoctype(await zip.file(docPath)!.async('string'))
 
   const theme = await parseTheme(zip)
   const { styles, docDefaults } = await parseStyles(zip, theme.colors, theme.fonts)
