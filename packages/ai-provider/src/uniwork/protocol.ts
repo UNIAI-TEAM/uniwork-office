@@ -17,7 +17,12 @@ import { consumeOpenAiCompatibleResponse } from '../protocols/openai-sse'
 import type { StreamCallbacks } from '../protocols/shared'
 import { AiTimeoutError, createStreamWatchdog } from '../watchdog'
 import { uniworkConversations, type UniworkConversations } from './conversation'
-import { UNIWORK_RATE_LIMIT_CODES, UniworkError, uniworkErrorFromResponse } from './errors'
+import {
+  UNIWORK_RATE_LIMIT_CODES,
+  UniworkError,
+  uniworkErrorFromResponse,
+  uniworkServerCode,
+} from './errors'
 import { decideRateLimitWait } from './retry-after'
 import { sliceUniworkTurn, type UniworkTurnSlice } from './slice'
 import {
@@ -357,9 +362,10 @@ async function attempt(
             })
             return { kind: 'rate-limited', error, retryAfter: cause.terminal.retry_after }
           }
+          const named = uniworkServerCode(cause.terminal.code)
           const code =
-            cause.terminal.code === 'ai_provider_timeout'
-              ? 'ai_provider_timeout'
+            named === 'ai_provider_timeout' || named === 'credits_exhausted'
+              ? named
               : 'ai_provider_error'
           return { kind: 'failed', error: new UniworkError(code, { cause, runId }) }
         }

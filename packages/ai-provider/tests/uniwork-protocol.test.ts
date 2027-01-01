@@ -455,6 +455,33 @@ describe('streamUniwork: run limits and errors', () => {
     })
   })
 
+  it('a turn refused for the quota keeps its conversation for the next one', async () => {
+    const conversations = new UniworkConversations()
+    const fake = createUniworkFake()
+    fake.enqueue(oneChunk('Hi.', { ids: { conversation: 'conv-1', run: 'run-1' } }))
+    fake.enqueue(error(403, 'quota_exceeded', { ids: false }))
+    fake.enqueue(oneChunk('Back.', { ids: { conversation: 'conv-1', run: 'run-2' } }))
+    await streamUniwork(fake, turn(q('one')), recorder().cb, { conversations })
+    const err = await streamUniwork(fake, turn(q('two')), recorder().cb, { conversations }).catch(
+      (e) => e,
+    )
+    expect((err as UniworkError).code).toBe('credits_exhausted')
+    await streamUniwork(fake, turn(q('three')), recorder().cb, { conversations })
+    expect(fake.requests[2]!.headers['X-UniWork-AI-Conversation']).toBe('conv-1')
+  })
+
+  it.each(['quota_exceeded', 'ai_quota_exceeded'])(
+    'a terminal %s is a used-up quota',
+    async (code) => {
+      const fake = createUniworkFake()
+      fake.enqueue(terminal(code, { before: ['half'] }))
+      const err = await streamUniwork(fake, turn(q('x')), recorder().cb, {
+        conversations: new UniworkConversations(),
+      }).catch((e) => e)
+      expect((err as UniworkError).code).toBe('credits_exhausted')
+    },
+  )
+
   it('office_capability_off before any run id reports uniwork-off', async () => {
     const fake = createUniworkFake()
     fake.enqueue(
