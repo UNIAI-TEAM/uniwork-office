@@ -6350,14 +6350,29 @@ function mountTextboxEditors(
       if (box.paras.length === 0 && paras.every((p) => p.runs.every((r) => r.text === ''))) {
         return box
       }
-      const same =
-        paras.length === box.paras.length &&
-        paras.every((p, j) => textboxParaSignature(p) === textboxParaSignature(box.paras[j]))
+      // the editor drops what it cannot show, such as a formatted run without text: a line is
+      // unchanged when the stored one, taken through the same conversion, comes out the same
+      const unchanged = (p: TextboxPara, stored: TextboxPara) => {
+        const now = textboxParaSignature(p)
+        return (
+          now === textboxParaSignature(stored) ||
+          now ===
+            textboxParaSignature({
+              ...stored,
+              runs: inlineToRuns(runsToInline(stored.runs) as PmJson[]),
+            })
+        )
+      }
+      const kept = paras.map((p, j) => {
+        const stored = box.paras[j]
+        return stored && unchanged(p, stored) ? stored : p
+      })
+      const same = paras.length === box.paras.length && kept.every((p, j) => p === box.paras[j])
       const measuredHeight = minHeights[i] ? measuredHeights[i] : box.heightPx
       const sameHeight = measuredHeight === box.heightPx
       if (same && sameHeight) return box
       changed = true
-      return { ...box, paras, heightPx: measuredHeight }
+      return { ...box, paras: kept, heightPx: measuredHeight }
     })
     if (!changed) return
     const pos = getPos()
