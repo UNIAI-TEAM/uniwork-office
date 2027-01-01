@@ -134,6 +134,7 @@ export const es = {
   appPrintPrinter: 'Impresora',
   appPrintDefaultPrinter: 'Impresora predeterminada',
   appPrintSystemDialog: 'Diálogo de impresión del sistema…',
+  appPrintPreferences: 'Preferencias de impresión…',
   appPrintCopies: 'Copias',
   appPrintCollate: 'Intercalar',
   appPrintDuplex: 'Doble cara',

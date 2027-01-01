@@ -1,4 +1,5 @@
 import type { TextEffect, TextGlow } from '@genoffice/docx-engine'
+import { textHasCjk } from '../line-metrics'
 
 const TEXT_EFFECTS: ReadonlySet<string> = new Set(['outline', 'emboss', 'imprint', 'shadow'])
 
@@ -68,6 +69,15 @@ export function positionDecl(halfPoints: number): string {
 export interface CharScaleX {
   s: number
   gapEm: number
+}
+
+/** East Asian text breaks between any two glyphs; one box that long overflows the line or strands the run */
+const SCALE_X_MAX_BREAKABLE_CHARS = 8
+
+/** the inline-block cannot wrap: only a run short of break opportunities takes it */
+export function charScaleXFits(text: string): boolean {
+  if (/\s/.test(text)) return false
+  return [...text].length <= SCALE_X_MAX_BREAKABLE_CHARS || !textHasCjk(text)
 }
 
 export function charScaleXAttr(text: string, scalePct: number, perCharEm: number): string {

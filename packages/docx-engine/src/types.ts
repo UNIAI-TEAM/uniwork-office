@@ -495,6 +495,8 @@ export type ParaBorderSides = Partial<Record<'t' | 'b' | 'l' | 'r', ParaBorderLi
  * instead of clipping.
  */
 export interface ParaFrame {
+  /** Auto-height, unwrapped frame with explicit page coordinates (including zero). */
+  pagePositioned?: true
   /** frame width (w:w); text wraps inside it */
   wTwips: number
   /** frame height (w:h); omit for auto height */
@@ -1238,6 +1240,19 @@ export interface NoteRun {
   del?: RevisionInfo
 }
 
+/** Paragraph properties of one note paragraph, resolved through its style chain (display only) */
+export interface NoteParaFormat {
+  /** the visual side: w:jc left / right of a w:bidi paragraph arrive swapped */
+  align?: ParaAlign
+  indentLeftTwips?: number
+  indentRightTwips?: number
+  /** negative = hanging */
+  indentFirstLineTwips?: number
+  /** widow/orphan control turned off: a single line may stay on or move to a page */
+  widowControl?: false
+  keepLines?: true
+}
+
 /** One footnote or endnote (display/edit model; separators are preserved separately). */
 export interface NoteInfo {
   /** original w:id, unique within its part */
@@ -1248,8 +1263,12 @@ export interface NoteInfo {
   created?: true
   /** rich display runs (one group per paragraph); gone when an edit rebuilds the note as plain text */
   richParas?: NoteRun[][]
+  /** paragraph properties, one entry per paragraph; absent when every paragraph has the defaults */
+  paraFormats?: NoteParaFormat[]
   /** no w:footnoteRef/w:endnoteRef run in the note body: Word renders the entry without a number mark */
   noRefMark?: true
+  /** the white space between the number mark and the text, where it is not one space */
+  markGap?: string
   /** w:pStyle of the first note paragraph (notes without one render with Normal metrics) */
   styleId?: string
   /** the note body holds a Zotero citation field (note text is displayed flat, so the
@@ -1618,6 +1637,11 @@ export interface TableCell {
   /** text colour every run shares, else the table style's; hex without '#' */
   color?: string
   bold?: boolean
+  /** the table style's shading and conditional lines for this cell under the table's
+   *  w:tblLook (table-style-cells.ts): drawn under the cell's own fill / borders and
+   *  never saved, since Word keeps them in the style */
+  styleFill?: string
+  styleBorders?: CellBorders
   /** what the table style's conditional formatting hands to runs without their own rPr;
    *  the cell paints only these (the aggregates above are already carried by the runs) */
   styleColor?: string
@@ -1687,6 +1711,10 @@ export interface TableModel {
   /** literal w:tblLayout type="fixed": Word keeps the declared column widths even when the
    * table runs past the paper edge (content clips there), so display must never narrow them */
   fixedLayout?: boolean
+  /** display only, never saved: an autofit table drawn at the grid Word saved (a pct
+   *  table whose grid is Word's own layout), so the page breaks a too-long word inside
+   *  its column like Word instead of widening the column */
+  drawFixed?: boolean
   /** sum of the column widths w:noWrap cells pin at their w:tcW (twips): over the text column,
    *  Word shrinks every pinned column proportionally and the noWrap cells wrap after all */
   noWrapPinnedTwips?: number
@@ -1698,6 +1726,8 @@ export interface TableModel {
   fill?: string
   /** table-level borders (w:tblBorders); undefined = not declared (default gridlines apply) */
   borders?: TableBorders
+  /** the borders are the table style's (no w:tblBorders of its own): drawn, never saved */
+  bordersFromStyle?: true
   /** table horizontal alignment (tblPr w:jc); default left */
   align?: 'left' | 'center' | 'right'
   /** table left indent (w:tblInd, twips; effective only with left alignment) */
@@ -1739,6 +1769,9 @@ export interface TableModel {
   tblStyleId?: string
   /** conditional table-style switches (w:tblLook) */
   tableLook?: TableLook
+  /** the table's own band sizes, over its style's; display only, the tblPr keeps them */
+  rowBandSize?: number
+  colBandSize?: number
   /** RTL table (tblPr w:bidiVisual): columns display right to left */
   bidiVisual?: boolean
   /** tracked table-property change (tblPr w:tblPrChange); null = accepted */
@@ -1935,6 +1968,17 @@ export interface Block {
   revisionRecords?: TrackedChangeRecord[]
   /** data URL for inline display (type === 'image', or the packaged OLE preview on passthrough) */
   imageDataUrl?: string
+  /** further VML pictures sharing one paragraph (PDF-to-DOCX page-anchored table grids), display-only */
+  vmlExtraPictures?: Array<{
+    imageDataUrl: string
+    imageWidthPx: number
+    imageHeightPx: number
+    imageOffsetXEmu: number
+    imageOffsetYEmu: number
+    imageWrap: 'behind' | 'front'
+    imageRelH: 'page' | 'margin'
+    imageRelV: 'page' | 'margin'
+  }>
   /** OLE embed ProgID (o:OLEObject), e.g. "Excel.Sheet.12"; drives the friendly type caption */
   oleProgId?: string
   /** display size from wp:extent in CSS px (type === 'image') */
@@ -2388,6 +2432,8 @@ export interface StyleDisplay {
   sizeHalfPoints?: number
   /** w:kern threshold in half-points (0 = explicitly off) */
   kernHalfPoints?: number
+  /** w14 OpenType typography (ligatures, number forms, stylistic sets, contextual alternates) */
+  otf?: RunOpenType
   /** hex without '#', or 'auto' (explicit w:color auto resetting a basedOn colour) */
   color?: string
   bold?: boolean
@@ -2535,6 +2581,11 @@ export interface TableStyleDisplay {
   band2Horz?: TableCondFormat
   /** rows per horizontal band (style-level w:tblStyleRowBandSize) */
   rowBandSize?: number
+  /** banded-column formats (band1Vert / band2Vert), drawn under the row bands */
+  band1Vert?: TableCondFormat
+  band2Vert?: TableCondFormat
+  /** columns per vertical band (style-level w:tblStyleColBandSize) */
+  colBandSize?: number
   /** style-level table borders (w:tblPr w:tblBorders); fallback when the document level has none */
   borders?: TableBorders
   /** style-level cell margins (w:tblPr w:tblCellMar) */
@@ -2597,6 +2648,8 @@ export interface DocDefaults {
   indentChars?: CharIndents
   /** rPrDefault w:kern threshold in half-points (0 = explicitly off) */
   kernHalfPoints?: number
+  /** rPrDefault w14 OpenType typography */
+  otf?: RunOpenType
   /** default Latin font (rPrDefault w:rFonts w:ascii) */
   asciiFont?: string
   /** default Chinese font (rPrDefault w:rFonts w:eastAsia) — determines the CJK line-height factor */

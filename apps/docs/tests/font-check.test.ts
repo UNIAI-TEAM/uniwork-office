@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parseDocx } from '@genoffice/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
-import { checkMissingFonts, collectDocFonts } from '../src/renderer/font-check'
+import { checkMissingFonts, collectDocFonts, collectDocTextFonts } from '../src/renderer/font-check'
+import {
+  prefetchFaces,
+  setFontMetricsProvider,
+  setResolverEmbeddedFaces,
+} from '../src/renderer/font-resolve'
 
 /** fake 2d context: known families get distinct widths, unknown ones inherit the generic fallback */
 function stubCanvas(availableFamilies: string[]) {
@@ -24,8 +29,34 @@ function stubCanvas(availableFamilies: string[]) {
   )
 }
 
+/** fake installed-font index: these families are on the machine, every other one is not */
+async function stubInstalledFonts(families: string[], asked: string[]) {
+  const installed = new Set(families.map((f) => f.toLowerCase()))
+  setFontMetricsProvider(async (family) =>
+    installed.has(family)
+      ? {
+          unitsPerEm: 2048,
+          hheaAscender: 1825,
+          hheaDescender: -443,
+          hheaLineGap: 87,
+          typoAscender: null,
+          typoDescender: null,
+          typoLineGap: null,
+          winAscent: 1825,
+          winDescent: 443,
+          xAvgCharWidth: 1000,
+          codePageRange1: 0,
+          useTypoMetrics: false,
+        }
+      : null,
+  )
+  await prefetchFaces(asked)
+}
+
 afterEach(() => {
   vi.restoreAllMocks()
+  setFontMetricsProvider(undefined)
+  setResolverEmbeddedFaces([])
 })
 
 describe('collectDocFonts', () => {
@@ -72,6 +103,50 @@ describe('checkMissingFonts', () => {
       { name: 'Noto Sans CJK SC', substitute: 'STSong' },
     ])
   })
+
+  it('says nothing about a font that is installed under the name of a bundled one', async () => {
+    const names = ['Liberation Serif', 'liberation sans', 'Caladea', 'Noto Sans CJK SC']
+    stubCanvas(names)
+    await stubInstalledFonts(names, names)
+    expect(checkMissingFonts(names)).toEqual([])
+  })
+
+  it('still reports a bundled name the installed-font index does not know', async () => {
+    const names = ['Liberation Serif', 'Liberation Mono']
+    stubCanvas([...names, 'Times New Roman'])
+    await stubInstalledFonts(['Liberation Mono'], names)
+    expect(checkMissingFonts(names)).toEqual([
+      { name: 'Liberation Serif', substitute: 'Times New Roman' },
+    ])
+  })
+
+  it('says nothing about a bundled name the document embeds', async () => {
+    const names = ['Liberation Serif']
+    stubCanvas(names)
+    await stubInstalledFonts([], names)
+    setResolverEmbeddedFaces([
+      {
+        family: 'Liberation Serif',
+        ascent: 0.891,
+        descent: 0.216,
+        lineGap: 0.042,
+        eastAsian: false,
+      },
+    ])
+    expect(checkMissingFonts(names)).toEqual([])
+  })
+
+  it('treats every name in a semicolon-joined font as an alias', () => {
+    stubCanvas(['SimSun'])
+    expect(checkMissingFonts(['\u5b8b\u4f53;SimSun'])).toEqual([])
+  })
+
+  it('reports a semicolon-joined font once when none of its names resolve', () => {
+    stubCanvas([])
+    const missing = checkMissingFonts(['\u5b8b\u4f53;SimSun'])
+    expect(missing).toHaveLength(1)
+    expect(missing[0]?.name).toBe('\u5b8b\u4f53;SimSun')
+  })
 })
 
 describe('collectDocFonts', () => {
@@ -93,5 +168,55 @@ describe('collectDocFonts', () => {
       'Georgia',
       'Noto Sans CJK SC',
     ])
+  })
+})
+
+describe('collectDocTextFonts: only faces that draw text', () => {
+  const codeStyle =
+    '<w:style w:type="character" w:styleId="VerbatimChar"><w:name w:val="Verbatim Char"/>' +
+    '<w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/></w:rPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/>' +
+    '<w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/></w:rPr></w:style>'
+
+  it('a style no paragraph or run uses is declared but draws nothing', async () => {
+    const parsed = await parseDocx(
+      await buildDocx({
+        bodyXml: '<w:p><w:r><w:t>plain body</w:t></w:r></w:p>',
+        extraStylesXml: codeStyle,
+      }),
+    )
+    expect(collectDocFonts(parsed)).toContain('Consolas')
+    expect(collectDocTextFonts(parsed)).not.toContain('Consolas')
+    expect(collectDocTextFonts(parsed)).not.toContain('Georgia')
+  })
+
+  it('a used paragraph or character style and a run font are reported', async () => {
+    const parsed = await parseDocx(
+      await buildDocx({
+        bodyXml:
+          '<w:p><w:pPr><w:pStyle w:val="Quote"/></w:pPr><w:r><w:t>quoted</w:t></w:r></w:p>' +
+          '<w:p><w:r><w:rPr><w:rStyle w:val="VerbatimChar"/></w:rPr><w:t>code</w:t></w:r>' +
+          '<w:r><w:rPr><w:rFonts w:ascii="Corbel" w:hAnsi="Corbel"/></w:rPr><w:t>label</w:t></w:r></w:p>',
+        extraStylesXml: codeStyle,
+      }),
+    )
+    const fonts = collectDocTextFonts(parsed)
+    expect(fonts).toContain('Georgia')
+    expect(fonts).toContain('Consolas')
+    expect(fonts).toContain('Corbel')
+  })
+
+  it('an East Asian slot counts only when the document has East Asian text', async () => {
+    const ea =
+      '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="ＭＳ ゴシック"/></w:rPr>'
+    const latinOnly = await parseDocx(
+      await buildDocx({ bodyXml: `<w:p><w:r>${ea}<w:t>Introduction</w:t></w:r></w:p>` }),
+    )
+    expect(collectDocTextFonts(latinOnly)).toContain('Times New Roman')
+    expect(collectDocTextFonts(latinOnly)).not.toContain('ＭＳ ゴシック')
+    const japanese = await parseDocx(
+      await buildDocx({ bodyXml: `<w:p><w:r>${ea}<w:t>日本語の本文</w:t></w:r></w:p>` }),
+    )
+    expect(collectDocTextFonts(japanese)).toContain('ＭＳ ゴシック')
   })
 })

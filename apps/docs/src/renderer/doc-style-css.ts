@@ -37,6 +37,7 @@ import {
   cssFontFamily,
   docLatinChainCss,
   declaredFaceMissing,
+  wordKernsFace,
   missingCjkFace,
   isEaLayoutFace,
   isKoreanLayoutFace,
@@ -125,6 +126,9 @@ const CELL_BLOCK = '.doc-table :is(td, th, .cell-clip, .cell-vert) > '
 const CELL_FIRST = ':nth-child(1 of :not(.doc-cell-boxes))'
 const CELL_LAST = ':nth-last-child(1 of :not(.doc-cell-boxes))'
 
+/** what draws document text: the canvas, the preview sheets, the hidden row that measures notes */
+const DOC_ROOTS = '.page-wrap, .note-measure, .doc-page, .pv-page'
+
 /**
  * CSS for the document theme (Design ▸ Themes / Fonts / Colors). Kept separate from
  * docStyleCss so the page reflects a theme pick immediately instead of only after
@@ -148,9 +152,7 @@ export function docThemeCss(
       `.doc-page, .pv-page, .page-wrap > .page-hf { font-family:${cssFontFamily(fonts.minor)} }`,
     )
     // .page-wrap too: header/footer areas are .doc-page siblings inside it
-    rules.push(
-      `.page-wrap, .doc-page, .pv-page { --doc-latin-chain:${docLatinChainCss(fonts.minor)} }`,
-    )
+    rules.push(`${DOC_ROOTS} { --doc-latin-chain:${docLatinChainCss(fonts.minor)} }`)
   }
   // No blanket heading rule: Word gives a heading the theme major face only
   // through an asciiTheme/hAnsiTheme reference in its style chain, which
@@ -369,6 +371,12 @@ function rowClosing(closingSel: string): string {
   return cellClosingWith(closingSel, ':is(td, th):last-child')
 }
 
+/** text runs an exact line rule takes out of the line box (styles.css .doc-lh-exact):
+ *  a run laid out as a box of its own and the rows of combined characters keep theirs */
+const EXACT_RUN = "span[data-doc-style]:not([data-ea-vert], [style*='inline-block'])"
+/** an upright inline picture on the baseline (the node view sets --doc-pic-h only there) */
+const EXACT_PIC = ".doc-inline-pic[style*='--doc-pic-h']"
+
 export function docStyleCss(parsed: ParsedDocFull): string {
   const rules: string[] = []
   const additive = parsed.doNotUseHTMLParagraphAutoSpacing === true
@@ -485,9 +493,23 @@ export function docStyleCss(parsed: ParsedDocFull): string {
   const normal = defaultParaDisplay(parsed)
   const docSizeHalf = normal?.sizeHalfPoints ?? dd?.sizeHalfPoints ?? 20
   const docKernHalf = normal?.kernHalfPoints ?? dd?.kernHalfPoints
+  // w14 typography exists from Word 2010 layout on (compat 14)
+  const otfLayout = (parsed.compatibilityMode ?? 0) >= 14
+  const docFace = normal?.fontAscii ?? dd?.asciiFont
+  const docOtf = dd?.otf || normal?.otf ? { ...dd?.otf, ...normal?.otf } : undefined
+  const kernsIn = (
+    kernHalf: number | undefined,
+    sizeHalf: number,
+    face: string | undefined,
+    otf: typeof docOtf,
+    bold?: boolean,
+    italic?: boolean,
+  ) => wordKernsFace(kernHalf, sizeHalf, face, otfLayout ? otf : undefined, bold, italic)
+  const docKerns =
+    kernsIn(docKernHalf, docSizeHalf, docFace, docOtf, normal?.bold, normal?.italic) === true
   // styles.css defaults document text to font-kerning:none (Word kerns only under w:kern)
-  if (wordKerns(docKernHalf, docSizeHalf)) {
-    rules.push('.page-wrap, .doc-page, .pv-page { font-kerning:normal }')
+  if (docKerns) {
+    rules.push(`${DOC_ROOTS} { font-kerning:normal }`)
   }
   // settings.xml w:autoHyphenation: Word breaks words at line ends document-wide,
   // except paragraphs opted out via w:suppressAutoHyphens (pPrDefault/Normal decide
@@ -501,9 +523,7 @@ export function docStyleCss(parsed: ParsedDocFull): string {
   // the .doc-autospace-pad margins); .page-wrap/.pv-page reach the hf strips
   // and preview clones outside .doc-page
   if (docAutospaceOff(parsed)) {
-    rules.push(
-      '.page-wrap, .doc-page, .pv-page { text-autospace:no-autospace; --doc-autospace-pad:0 }',
-    )
+    rules.push(`${DOC_ROOTS} { text-autospace:no-autospace; --doc-autospace-pad:0 }`)
   }
   {
     const decls: string[] = []
@@ -580,22 +600,20 @@ export function docStyleCss(parsed: ParsedDocFull): string {
     decls.push(`--doc-grid-strut-tail:${baseFamily}`)
     // inherited ascii chain for eastAsia-only runs (cssEaOnlyFontFamily);
     // .page-wrap too: header/footer areas are .doc-page siblings inside it
-    rules.push(
-      `.page-wrap, .doc-page, .pv-page { --doc-latin-chain:${docLatinChainCss(baseLatin)} }`,
-    )
+    rules.push(`${DOC_ROOTS} { --doc-latin-chain:${docLatinChainCss(baseLatin)} }`)
     // no size anywhere (HWP exports): Word's built-in default is 10pt, not the editor's 11pt
     const sizeHalf = normal?.sizeHalfPoints ?? dd?.sizeHalfPoints ?? 20
     if (sizeHalf) {
       decls.push(`font-size:${sizeHalf / 2}pt`)
       // rule runs without w:sz size their line by this; .page-wrap too — the
       // first-page header/footer strips are .doc-page siblings
-      rules.push(`.page-wrap, .doc-page, .pv-page { --doc-base-fs:${sizeHalf / 2}pt }`)
+      rules.push(`${DOC_ROOTS} { --doc-base-fs:${sizeHalf / 2}pt }`)
       // Header/footer strips (.page-hf) resolve their default run size through
       // this var: Word's Header/Footer styles are based on Normal, so runs
       // without their own w:sz take the document default (a 12pt default wraps
       // a long header line one line earlier than the old 10.5pt guess).
       // .page-wrap too — the canvas strips are .doc-page siblings.
-      rules.push(`.page-wrap, .doc-page, .pv-page { --hf-default-fs:${sizeHalf / 2}pt }`)
+      rules.push(`${DOC_ROOTS} { --hf-default-fs:${sizeHalf / 2}pt }`)
     }
     const color = normal?.color ?? dd?.color
     // auto = the paper ink the page already uses
@@ -767,6 +785,9 @@ export function docStyleCss(parsed: ParsedDocFull): string {
   }
   // table styles: tables carrying data-tbl-style are colored by style (explicit cell shading
   // is inline style and naturally overrides these rules; parse gives exact display after save)
+  // paragraphs that take a line rule other than the document's own from a style
+  // or a table style: a document-level exact rule must not reach their runs
+  const ownLineScopes: string[] = []
   for (const info of parsed.styles.values()) {
     const t = info.tableDisplay
     if (info.type !== 'table' || !t) continue
@@ -861,6 +882,7 @@ export function docStyleCss(parsed: ParsedDocFull): string {
       const normalLh = cssLineHeight(normal?.lineRule, normal?.lineRawTwips, normal?.lineSpacing)
       if (psLh && !normalLh) {
         decls.push(`line-height:${psLh}`)
+        if (ps?.lineRule !== 'exact') ownLineScopes.push(`${sel} :is(td, th) *`)
         // --doc-line-max reads the multiple from this var
         const psMult = cssAutoLineMult(ps?.lineRule, ps?.lineRawTwips, ps?.lineSpacing)
         if (psMult) decls.push(`--doc-line-mult:${psMult}`)
@@ -986,9 +1008,19 @@ export function docStyleCss(parsed: ParsedDocFull): string {
     if (d.charSpacingTwips !== undefined) decls.push(`letter-spacing:${d.charSpacingTwips / 20}pt`)
     // the inherited threshold is re-tested against the style's own size
     const kernHalf = d.kernHalfPoints ?? docKernHalf
-    if (kernHalf !== undefined && (d.kernHalfPoints !== undefined || d.sizeHalfPoints)) {
-      const on = wordKerns(kernHalf, d.sizeHalfPoints ?? docSizeHalf)
-      decls.push(`font-kerning:${on ? 'normal' : 'none'}`)
+    if (kernHalf !== undefined) {
+      // a style's own face or w14 typography can take kerning on or off against the document's
+      const on =
+        kernsIn(
+          kernHalf,
+          d.sizeHalfPoints ?? docSizeHalf,
+          d.fontAscii ?? docFace,
+          d.otf ? { ...docOtf, ...d.otf } : docOtf,
+          d.bold ?? normal?.bold,
+          d.italic ?? normal?.italic,
+        ) === true
+      if (d.kernHalfPoints !== undefined || d.sizeHalfPoints || on !== docKerns)
+        decls.push(`font-kerning:${on ? 'normal' : 'none'}`)
     }
     if (d.caps === 'all') decls.push('text-transform:uppercase')
     else if (d.caps === 'small') decls.push('font-variant-caps:small-caps')
@@ -1024,6 +1056,8 @@ export function docStyleCss(parsed: ParsedDocFull): string {
       ? cssLeadTop(lineSrc.lineRule, lineSrc.lineRawTwips, lineSrc.lineSpacing)
       : null
     if (styleLeadTop) decls.push(`--doc-lead-top:${styleLeadTop}`)
+    if (styleLh && lineSrc?.lineRule !== 'exact')
+      ownLineScopes.push(`[data-style="${CSS.escape(info.styleId)}"]`)
     const styleCap = lineSrc ? cssExactLineCap(lineSrc.lineRule, lineSrc.lineRawTwips) : null
     if (styleCap) decls.push(`--doc-lh-cap:${styleCap}`)
     // grid span snapping scales by the style's multiple (an explicit single
@@ -1046,10 +1080,16 @@ export function docStyleCss(parsed: ParsedDocFull): string {
     // auto multiple out of their full-height line box (breakOnlyLineH)
     // (atLeast includes the line="0" natural-height form, like extensions.ts)
     if (d.lineRule === 'exact' && d.lineRawTwips) {
-      // An exact rule is a hard cap: every run sits on the fixed line box.
+      // An exact rule is a hard cap: no run or inline picture may grow the
+      // line, the same as styles.css .doc-lh-exact (genoffice#2798). A direct
+      // auto rule (inline --doc-line-mult) lets its runs grow the line again
       decls.push('--doc-line-fixed:1')
+      const exactPara = `.doc-page [data-style="${CSS.escape(info.styleId)}"]:not(.doc-lh-fixed):not([style*="--doc-line-mult"])`
       rules.push(
         `.doc-page [data-style="${CSS.escape(info.styleId)}"]:not(.doc-lh-fixed) span { line-height:inherit }`,
+        `${exactPara} ${EXACT_RUN} { line-height:0 }`,
+        `${exactPara}:not(.doc-p-pic) ${EXACT_PIC} { margin-top:calc(-1 * var(--doc-pic-h)) }`,
+        `${exactPara}:not(.doc-p-pic) ${EXACT_PIC} > img { clip-path:inset(max(0px, calc(100% - 0.8 * var(--doc-lh-cap, 9999px))) 0 0 0) }`,
       )
     } else if (d.lineRule === 'atLeast') {
       // A minimum rule is not a cap: let each run keep its natural font-relative
@@ -1189,6 +1229,26 @@ export function docStyleCss(parsed: ParsedDocFull): string {
           `${rowClosing(':is(p, .doc-li):not([data-style], .ctx-sp-off)')} { margin-bottom:0 !important }`,
         )
       }
+    }
+  }
+  // an exact rule from Normal or docDefaults holds the same pitch as a direct or
+  // style-level one (styles.css .doc-lh-exact, genoffice#2798) on every paragraph
+  // that inherits it: not a direct rule (doc-lh-fixed, inline --doc-line-mult),
+  // not a style or table style with a line rule of its own
+  {
+    const docLine = cssLineHeight(normal?.lineRule, normal?.lineRawTwips, normal?.lineSpacing)
+      ? normal
+      : cssLineHeight(dd?.lineRule, dd?.lineRawTwips, dd?.lineSpacing)
+        ? dd
+        : undefined
+    if (docLine?.lineRule === 'exact' && docLine.lineRawTwips) {
+      const own = ownLineScopes.length ? `:not(${ownLineScopes.join(', ')})` : ''
+      const para = `.doc-page :is(p, h1, h2, h3, h4, h5, h6, .doc-li, .doc-textbox-para):not(.doc-lh-fixed):not([style*="--doc-line-mult"])${own}`
+      rules.push(
+        `${para} ${EXACT_RUN} { line-height:0 }`,
+        `${para}:not(.doc-p-pic) ${EXACT_PIC} { margin-top:calc(-1 * var(--doc-pic-h)) }`,
+        `${para}:not(.doc-p-pic) ${EXACT_PIC} > img { clip-path:inset(max(0px, calc(100% - 0.8 * var(--doc-lh-cap, 9999px))) 0 0 0) }`,
+      )
     }
   }
   // .doc-cs gate: an rtl run reads the Cs size of its chain (w:szCs, paraCsFormat),

@@ -455,16 +455,45 @@ describe('convertOdtToDocx', () => {
       '<style:footer><text:p>Footer text</text:p></style:footer>' +
       '<style:header-left style:display="false"><text:p>Hidden</text:p></style:header-left>' +
       '</style:master-page>' +
+      '<style:master-page style:name="Other" style:page-layout-name="PM1">' +
+      '<style:header><text:p>Another header</text:p></style:header>' +
+      '</style:master-page>' +
       '</office:master-styles>' +
       '</office:document-styles>'
     const result = await convertOdtToDocx(await buildOdt(contentXml(body), styles))
+    // the header and footer of the page the body opens on are carried, not dropped
     expect(result.dropped).toEqual([
-      { what: 'headers-footers', count: 2 },
+      { what: 'headers-footers', count: 1 },
       { what: 'tracked-changes', count: 2 },
     ])
     const document = (await readDocxEntry(result.docx, 'word/document.xml')) ?? ''
     expect(document).toContain('body with inserted and text')
     expect(document).not.toContain('deleted words')
+  })
+
+  it.each([
+    [
+      'a table',
+      '<text:p>Title</text:p>' +
+        '<table:table><table:table-column/><table:table-row><table:table-cell><text:p>cell</text:p></table:table-cell></table:table-row></table:table>',
+    ],
+    ['a drawing', '<text:p>Title<draw:frame><draw:image/></draw:frame></text:p>'],
+    ['a link target', '<text:p><text:a xlink:href="https://example.com">Title</text:a></text:p>'],
+  ])('reports a header that loses %s and not the footer beside it', async (_, header) => {
+    const styles =
+      `<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${NAMESPACES} office:version="1.2">` +
+      '<office:master-styles>' +
+      '<style:master-page style:name="Standard" style:page-layout-name="PM1">' +
+      `<style:header>${header}</style:header>` +
+      '<style:footer><text:p>Footer text</text:p></style:footer>' +
+      '</style:master-page>' +
+      '</office:master-styles>' +
+      '</office:document-styles>'
+    const result = await convertOdtToDocx(
+      await buildOdt(contentXml('<text:p>body</text:p>'), styles),
+    )
+    expect(result.dropped).toContainEqual({ what: 'headers-footers', count: 1 })
+    expect((await readDocxEntry(result.docx, 'word/header1.xml')) ?? '').toContain('Title')
   })
 
   it('flattens a text frame into the flow and says so', async () => {

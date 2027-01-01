@@ -2,6 +2,7 @@ import type { NoteColumns } from './note-columns'
 // Records shared by the pagination modules: measured blocks, page slices,
 // section geometry and the patch outputs of a slicing pass.
 import type {
+  NoteParaFormat,
   RevisionInfo,
   SectionInfo,
   TextFlowDirection,
@@ -141,6 +142,12 @@ export interface BlockBox {
    *  of the remaining text rewrapped at tailWidthPx; k runs 0..n (n = line
    *  count at the head width). Same coordinate space as lineBoxes offsets. */
   colWraps?: ColWrapTable[]
+  /** the mixed-column painter has no cut or turn shape for this block's kind
+   *  (markSeamCutBlocks: a heading, list item, shaded/bordered or RTL paragraph,
+   *  a node view): a seamCuts/seamTurns section moves it whole at a column
+   *  seam or page turn like a uniform-multicol one, so the engine never
+   *  reserves a tail the painter would paint in the head column */
+  noSeamCut?: true
 
   // ── F2 line-level page-split extensions ─────────────────────────────────
   /**
@@ -337,6 +344,8 @@ export interface PageSlice {
   /** px the page's clip window opens above `start` (a lifted block hanging
    *  into the top margin, capped at the margin) */
   liftTop?: number
+  /** the page's footnote area opens with the rest of a note begun on the page before */
+  noteCarry?: NoteCarry
   /**
    * Column flow: provided when this page has cols>1 regions (omitted for single-column
    * pages; consumers use the original path). start/end is still the whole-page flow
@@ -412,6 +421,15 @@ export interface SectionGeom {
   colWidths?: number[]
   /** nextColumn start with the same column count as the previous section: advance one column at the boundary */
   colBreakStart?: boolean
+  /** the canvas paints this section's equal-width columns through the
+   *  mixed-column painter, which realizes a paragraph cut at a column seam
+   *  inside a page (editor/column-layout.ts): paragraphs split line by line
+   *  there like Word */
+  seamCuts?: true
+  /** with seamCuts: the painter also realizes a cut at the page turn from the
+   *  section's last column to the first column of its next page (ColumnTurnShape),
+   *  so paragraphs split line by line there too instead of moving whole */
+  seamTurns?: true
   /** sectPr w:textDirection vertical flow: the flow axis is horizontal, so
    *  contentHeight is the page's side-margin width (fill extent) and
    *  contentWidth the body height (line length) */
@@ -626,9 +644,77 @@ export interface ColumnBlockPlacement {
   /** paragraph straddling two columns of different widths: widthPx is the wider
    *  one and a leading float shape narrows the head or the tail lines */
   split?: ColumnSplitShape
+  /** paragraph the engine cut line by line across consecutive equal-width
+   *  columns of one region: painted as one multicol box (see ColumnCutShape) */
+  cut?: ColumnCutShape
+  /** paragraph the engine cut at a page turn, from its section's last column
+   *  to the first column of the next page: dx is the tail's column, dy the
+   *  head's (see ColumnTurnShape) */
+  turn?: ColumnTurnShape
   /** first block of a section that opens a new page: clears the previous
    *  section's CSS floats so a page-bottom floating table cannot push it */
   sectionPageStart?: true
+}
+
+/**
+ * Paint geometry of a paragraph cut at the seams of consecutive equal-width
+ * columns (px). The element becomes a CSS multicol box of `count` fragments,
+ * one per column: the fragment pitch (lineWidthPx + gapPx) is the column
+ * pitch, and the box keeps its measured content height, so the flow below it
+ * stays where the engine measured it. Each cut is a forced column break that
+ * lifts the line after it onto its column's top.
+ */
+export interface ColumnCutShape {
+  /** column fragments (cuts + 1) */
+  count: number
+  /** the paragraph's line width (content box) in one column */
+  lineWidthPx: number
+  /** fragment gap: column pitch minus the line width */
+  gapPx: number
+  /** measured content-box height: the multicol height */
+  heightPx: number
+  /** per cut: element-relative Y of the first line after it (lineBoxes space) */
+  offsetsPx: number[]
+  /** per cut: margin-top of the forced break (negative: up to the column top) */
+  liftsPx: number[]
+  /** per cut: DOM position where that line starts, resolved in the unsplit
+   *  (measuring) state; the painter turns these into editor positions */
+  anchors?: Array<{ node: Node; charOffset: number } | null>
+}
+
+/**
+ * Paint geometry of a paragraph cut at a page turn of equal-width columns
+ * (px): head lines at the bottom of the page's last column, tail lines at the
+ * top of the next page's first column, the page gap between them inside the
+ * paragraph. The element spans from the tail's column to the head's
+ * (shiftPx wider) and is translated by the tail's column dx and the head's
+ * column dy. A left float as tall as the head pushes the head lines over
+ * into their column; a right float as tall as the tail, placed after the gap,
+ * keeps the tail lines in theirs. The page gap inside takes liftPx less pull
+ * (the tail lays out that much lower, so it paints at its own page top, the
+ * gap where a block gap would be), and the element's bottom margin gives the
+ * same distance back, so the next block stays where the engine measured it.
+ */
+export interface ColumnTurnShape {
+  /** head column's left minus the tail column's left (a paragraph split off
+   *  the turned one goes back to the head's column: dx + shiftPx) */
+  shiftPx: number
+  /** content-box heights of the head lines and of the tail lines */
+  headPx: number
+  tailPx: number
+  /** how far the head's column paints above its stacked flow place (−dy) */
+  liftPx: number
+  /** margin-bottom that returns liftPx to the flow (collapsing with the next
+   *  block's margin-top as the measured margins did) */
+  marginBottomPx: number
+  /** element-relative Y of the first tail line (lineBoxes space) */
+  offsetPx: number
+  /** DOM position where the first tail line starts, resolved in the unsplit
+   *  (measuring) state */
+  anchor?: { node: Node; charOffset: number } | null
+  /** editor position of the tail start, when resolved before the page gaps
+   *  change the paragraph's DOM (the gap at the turn sits there) */
+  pos?: number
 }
 
 /** Geometry of the float that rewraps part of a straddling paragraph (px,
@@ -678,19 +764,47 @@ export interface FloatBox {
   noSpill?: boolean
 }
 
-/** Page-bottom footnote entry (number/text/estimated height): shared by canvas page gaps and the pagination preview */
+/** a footnote continued on the next page: which one, and the px of it on each page */
+export interface NoteCarry {
+  /** the note's w:id: other notes of its line have the same refY, and stay whole */
+  id?: string
+  /** its reference's flow Y */
+  refY: number
+  headPx: number
+  restPx: number
+}
+
+/** how a footnote may be divided between two pages: equal lines, at least `keep` on either */
+export interface NoteCut {
+  linePx: number
+  count: number
+  keep: number
+}
+
 /** one footnote reference's reservation inside its block */
 export interface NoteBand {
+  /** the note's w:id */
+  id?: string
   offset: number
   /** px charged with the reference's line: the note's own height, or what it adds
    *  to a footnote area laid out in columns (pagination-note-columns) */
   height: number
   /** the note's line boxes, on pages whose footnote area can have columns */
   lines?: readonly number[]
+  /** absent = the note stays on one page */
+  cut?: NoteCut
   /** table blocks: the row holding the reference */
   row?: number
 }
 
+/** spaces of a note paragraph drawn `px` narrower each: [from, to) in the paragraph's text */
+export interface NoteSqueeze {
+  from: number
+  to: number
+  px: number
+}
+
+/** Page-bottom footnote entry (number/text/estimated height): shared by canvas page gaps and the pagination preview */
 export interface PageNoteItem {
   cols?: NoteColumns
   fmt?: string
@@ -699,7 +813,16 @@ export interface PageNoteItem {
   text: string
   /** note body has no self-reference mark run: Word draws the entry without a numeral */
   noRefMark?: true
+  /** white space the file has between the number and the text (absent = one space) */
+  markGap?: string
   height: number
+  /** per paragraph, what its justified lines narrow (editor/note-squeeze) */
+  squeezes?: NoteSqueeze[][]
+  /** on the last page, a note with tracked changes as it reads with them accepted: what the
+   *  canvas shows there, while the sheets that print keep the markup */
+  accepted?: Omit<PageNoteItem, 'no' | 'id' | 'fmt' | 'cols' | 'part' | 'accepted'>
+  /** the part of a note divided between two pages: `height` px of it from `fromPx` down */
+  part?: { fromPx: number }
   /** resolved note-style line height (px): the renderers set it inline so the entry's line boxes match the reservation model */
   lineHeightPx?: number
   /** resolved note-style base font size (pt) */
@@ -721,8 +844,12 @@ export interface PageNoteItem {
       textOutline?: TextOutline
       ins?: RevisionInfo
       del?: RevisionInfo
+      /** stands where the note draws its number */
+      refMark?: true
     }>
   >
+  /** alignment and indents, one entry per paragraph; absent when every paragraph has the defaults */
+  paraFormats?: NoteParaFormat[]
 }
 
 /**
@@ -765,7 +892,12 @@ export interface BlockMeta {
   footnoteExtraPx?: number
   /** per-reference reservation heights in run order (matched to the block's
    *  marker elements so a split paragraph charges each note at its line) */
-  footnoteBands?: Array<{ heightPx: number; lines?: readonly number[] }>
+  footnoteBands?: Array<{
+    id?: string
+    heightPx: number
+    lines?: readonly number[]
+    cut?: NoteCut
+  }>
 }
 
 export type BlockMetaOf = (docxIndex: number) => BlockMeta | undefined

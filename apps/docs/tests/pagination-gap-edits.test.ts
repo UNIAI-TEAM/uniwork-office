@@ -70,6 +70,21 @@ describe('page layout when saving', () => {
     expect(editor.view.dom.querySelector('.page-gap')).toBe(gap)
   })
 
+  // a save tags every anchor with a new epoch, also where the index stays
+  it.each([0, 1])('keeps the boundary when a save only moves the anchors by %i', (shift) => {
+    const blocks = [para('page one'), para('page two'), para('last')]
+    const anchored = (epoch: number, by: number) =>
+      blocks.map((b, i) => ({ ...b, attrs: { docxIndex: i + by, docxEpoch: epoch } }))
+    const editor = createEditor(anchored(1, 0))
+    setPageGaps(editor.view, [{ el: editor.view.dom.children[1] as HTMLElement, metrics: m }])
+    const gap = editor.view.dom.querySelector('.page-gap')
+    expect(gap).not.toBeNull()
+    const saved = editor.schema.nodeFromJSON({ type: 'doc', content: anchored(2, shift) })
+    editor.view.dispatch(rebaseSavedContent(editor.state, saved))
+    expect(editor.state.doc.eq(saved)).toBe(true)
+    expect(editor.view.dom.querySelector('.page-gap')).toBe(gap)
+  })
+
   it.each(['text', 'indent'])(
     'does not reuse an old boundary for changed %s at the same positions',
     (change) => {
