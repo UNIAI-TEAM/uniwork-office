@@ -29,7 +29,12 @@ import {
   themeLangEaSlotFont,
   themedRFonts,
 } from './parse-props'
-import { w14TextOutlineOf } from './parse-drawing-geometry'
+import {
+  textFillBeyondColor,
+  w14ReflectionOf,
+  w14TextFillOf,
+  w14TextOutlineOf,
+} from './parse-drawing-geometry'
 import { xmlFlagOn } from './section'
 import type {
   DocDefaults,
@@ -51,6 +56,13 @@ const BUILT_IN_PARA_DEFAULTS: Pick<
   DocDefaults,
   'spaceAfterTwips' | 'lineRawTwips' | 'lineRule' | 'lineSpacing'
 > = { spaceAfterTwips: 160, lineRawTwips: 276, lineRule: 'auto', lineSpacing: 1.15 }
+
+const WORD_RPR_DEFAULT_RFONTS: Record<string, string | undefined> = {
+  'w:asciiTheme': 'minorHAnsi',
+  'w:hAnsiTheme': 'minorHAnsi',
+  'w:eastAsiaTheme': 'minorEastAsia',
+  'w:cstheme': 'minorBidi',
+}
 
 /** Word probe 2026-09-12 (Word 365): a package with no styles part at all lays its
  *  text out in Word's built-in Normal — Aptos 12pt on top of the spacing above. */
@@ -172,17 +184,31 @@ export async function parseStyles(
   if (!defaultsNode) docDefaults = { ...BUILT_IN_PARA_DEFAULTS }
   else {
     const dd: DocDefaults = {}
-    const rPr = findChild(findChild(defaultsNode, 'w:rPrDefault') ?? {}, 'w:rPr')
-    const sz = rPr ? attrsOf(findChild(rPr, 'w:sz') ?? {})['w:val'] : undefined
+    const rPrDefault = findChild(defaultsNode, 'w:rPrDefault')
+    const rPr = findChild(rPrDefault ?? {}, 'w:rPr')
+    // no rPrDefault element: Word supplies its own, the theme body faces at 12 pt
+    const sz = rPrDefault
+      ? rPr
+        ? attrsOf(findChild(rPr, 'w:sz') ?? {})['w:val']
+        : undefined
+      : '24'
     if (sz) dd.sizeHalfPoints = parseInt(sz, 10) || undefined
-    const szCs = rPr ? attrsOf(findChild(rPr, 'w:szCs') ?? {})['w:val'] : undefined
+    const szCs = rPrDefault
+      ? rPr
+        ? attrsOf(findChild(rPr, 'w:szCs') ?? {})['w:val']
+        : undefined
+      : '24'
     if (szCs) dd.sizeCsHalfPoints = parseInt(szCs, 10) || undefined
-    const rfAttrs = rPr ? attrsOf(findChild(rPr, 'w:rFonts') ?? {}) : {}
+    const rfAttrs = !rPrDefault
+      ? WORD_RPR_DEFAULT_RFONTS
+      : rPr
+        ? attrsOf(findChild(rPr, 'w:rFonts') ?? {})
+        : {}
     const ddRf = themedRFonts(rfAttrs, themeFonts)
     if (ddRf.ascii ?? ddRf.hAnsi) dd.asciiFont = ddRf.ascii ?? ddRf.hAnsi
-    // no Latin slot at all and no theme to take it from (docx-npm output):
-    // Word falls back to its legacy Times New Roman, not the Office theme body face
-    else if (!themeFonts?.minor && !rfAttrs['w:asciiTheme'] && !rfAttrs['w:hAnsiTheme']) {
+    // an rPrDefault naming no Latin slot is Times New Roman in Word (10 pt without
+    // w:sz): the theme body face applies only through a theme reference
+    else if (!rfAttrs['w:asciiTheme'] && !rfAttrs['w:hAnsiTheme']) {
       dd.asciiFont = 'Times New Roman'
       if (!sz) dd.sizeHalfPoints = 20
     }
@@ -202,10 +228,7 @@ export async function parseStyles(
       if (eaDefault) {
         const ddEaTheme =
           ddRf.eaSlotEmpty && themeFonts
-            ? themeLangEaSlotFont(
-                themeFonts,
-                rPr ? attrsOf(findChild(rPr, 'w:rFonts') ?? {})['w:eastAsiaTheme'] : undefined,
-              )
+            ? themeLangEaSlotFont(themeFonts, rfAttrs['w:eastAsiaTheme'])
             : undefined
         dd.eastAsiaFont = ddEaTheme ?? eaDefault
         dd.eaFromLang = true
@@ -496,6 +519,7 @@ export async function parseStyles(
     'bdr',
     'shading',
     'textOutline',
+    'textReflection',
   ] as const
   for (const [fromId, toId] of linkedIds) {
     const a = styles.get(fromId)
@@ -773,6 +797,8 @@ function styleDisplayOf(
     if (kern !== undefined) display.kernHalfPoints = parseInt(kern, 10) || 0
     const otf = w14OpenTypeOf(rPr)
     if (otf) display.otf = otf
+    const otf = w14OpenTypeOf(rPr)
+    if (otf) display.otf = otf
     const eaLang = attrsOf(findChild(rPr, 'w:lang') ?? {})['w:eastAsia']
     if (eaLang) display.eastAsiaLang = eaLang
     const capsOn = onOffOf(rPr, 'w:caps')
@@ -784,6 +810,7 @@ function styleDisplayOf(
     if (shading) display.shading = shading
     const outline = w14TextOutlineOf(rPr, theme)
     if (outline) display.textOutline = outline
+    if (findChild(rPr, 'w14:reflection')) display.textReflection = w14ReflectionOf(rPr) ?? null
     // w:specVanish marks a style separator, not hidden text
     const vanish = onOffOf(rPr, 'w:vanish')
     if (vanish !== undefined && onOffOf(rPr, 'w:specVanish') !== true) display.vanish = vanish

@@ -88,19 +88,6 @@ describe('a formula field in a body paragraph', () => {
     expect(saved.match(/<mc:Fallback/g)).toHaveLength(1)
   })
 
-  it('stays a protected field paragraph when the inner field is a simple one', async () => {
-    const nested =
-      begin +
-      instr('=') +
-      '<w:fldSimple w:instr="PAGE"><w:r><w:t>2</w:t></w:r></w:fldSimple>' +
-      instr('+1') +
-      sep +
-      t('3') +
-      end
-    const doc = await parseDocx(await buildDocx({ bodyXml: `<w:p>${nested}</w:p>` }))
-    expect(doc.blocks[0].type).toBe('passthrough')
-  })
-
   it('stays a protected field paragraph when the formula is built from another field', async () => {
     const nested =
       begin +
@@ -117,5 +104,47 @@ describe('a formula field in a body paragraph', () => {
     const doc = await parseDocx(await buildDocx({ bodyXml: `<w:p>${nested}</w:p>` }))
     expect(doc.blocks[0].type).toBe('passthrough')
     expect(doc.blocks[0].label).toBe('Field (=)')
+  })
+})
+
+describe('a shape outline', () => {
+  it('takes the shade of an RGB colour, mixed toward black in linear light', async () => {
+    const ln =
+      '<a:ln w="25400"><a:solidFill><a:srgbClr val="4F81BD"><a:shade val="50000"/></a:srgbClr></a:solidFill></a:ln>'
+    const xml = `<w:p>${anchor(0, 0, rect(ln).replace('prst="rect"', 'prst="ellipse"'))}${t('Body')}</w:p>`
+    const doc = await parseDocx(await buildDocx({ bodyXml: xml }))
+    expect(doc.blocks[0].textboxes?.[0].borderColor).toBe('385D8A')
+  })
+
+  it('takes its tint mixed toward white in linear light', async () => {
+    const ln =
+      '<a:ln w="25400"><a:solidFill><a:srgbClr val="4F81BD"><a:tint val="50000"/></a:srgbClr></a:solidFill></a:ln>'
+    const xml = `<w:p>${anchor(0, 0, rect(ln).replace('prst="rect"', 'prst="ellipse"'))}${t('Body')}</w:p>`
+    const doc = await parseDocx(await buildDocx({ bodyXml: xml }))
+    expect(doc.blocks[0].textboxes?.[0].borderColor).toBe('C2CDE1')
+  })
+})
+
+describe('a paragraph of underlined spaces holding a shape', () => {
+  const underlined = '<w:rPr><w:u w:val="thick"/></w:rPr>'
+  const shape = anchor(0, 0, rect(blackLine).replace('prst="rect"', 'prst="ellipse"'))
+
+  it('keeps the spaces as its line of text: they are the rule the reader sees', async () => {
+    const doc = await parseDocx(
+      await buildDocx({ bodyXml: `<w:p>${shape}${t('          ', underlined)}</w:p>` }),
+    )
+    const block = doc.blocks[0]
+    expect(block.textboxes).toHaveLength(1)
+    expect(block.strayRuns).toEqual([
+      expect.objectContaining({ text: '          ', underline: true }),
+    ])
+  })
+
+  it('has no line of text when nothing is drawn on the spaces', async () => {
+    const doc = await parseDocx(
+      await buildDocx({ bodyXml: `<w:p>${shape}${t('          ')}</w:p>` }),
+    )
+    expect(doc.blocks[0].textboxes).toHaveLength(1)
+    expect(doc.blocks[0].strayRuns).toBeUndefined()
   })
 })

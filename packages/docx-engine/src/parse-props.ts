@@ -34,7 +34,9 @@ import type {
   ThemeFonts,
 } from './types'
 import type { AutoSpace } from './types'
-import { resolveThemeColor } from './theme'
+import { BUILT_IN_THEME_FONTS, resolveThemeColor } from './theme'
+
+export { BUILT_IN_THEME_FONTS }
 import { isOn } from './checkbox-control'
 
 /** No run un-hides itself and nothing anchors here (bookmarks, comments, sectPr,
@@ -781,9 +783,19 @@ export function resolveCharIndents(
 
 /**
  * w:sz governing a run-less paragraph's line height: the paragraph-mark rPr
- * (pPr/w:rPr), else the last run's rPr — those runs are all empty and get
- * dropped, but Word still sizes the empty line by them (1pt spacer lines).
+ * (pPr/w:rPr), else the last break run's rPr. A run holding nothing (an empty
+ * w:t, a page-break hint) never sizes the line (Word probe 2026-11-26: sz 40 / sz 4 empty
+ * runs under an 11pt mark lay the 11pt line, in a cell too).
  */
+function isEmptyRun(r: XNode): boolean {
+  return childrenOf(r).every((c) => {
+    const name = nameOf(c)
+    return (
+      name === 'w:rPr' || name === 'w:lastRenderedPageBreak' || (name === 'w:t' && textOf(c) === '')
+    )
+  })
+}
+
 export function emptyParaSizeHalfPoints(
   pNode: XNode,
   pPr: XNode | undefined,
@@ -806,6 +818,7 @@ export function emptyParaSizeHalfPoints(
   let sz = pPr ? sizeOf(findChild(pPr, 'w:rPr'), true) : undefined
   if (!sz && !markOnly) {
     for (const r of findChildren(pNode, 'w:r')) {
+      if (isEmptyRun(r)) continue
       const v = sizeOf(findChild(r, 'w:rPr'))
       if (v) sz = v
     }
@@ -836,6 +849,7 @@ export function emptyParaMarkFont(
   let font = pPr ? pick(findChild(pPr, 'w:rPr')) : undefined
   if (!font && !markOnly) {
     for (const r of findChildren(pNode, 'w:r')) {
+      if (isEmptyRun(r)) continue
       const v = pick(findChild(r, 'w:rPr'))
       if (v) font = v
     }
@@ -1030,6 +1044,15 @@ export function themeLangEaSlotFont(
   return byLang ? (eaRef === 'majorEastAsia' ? byLang.major : byLang.minor) : undefined
 }
 
+/** BUILT_IN_THEME_FONTS under the document's w:themeFontLang */
+export function builtInThemeFonts(lang?: Pick<ThemeFonts, 'eaLang' | 'bidiLang'>): ThemeFonts {
+  return {
+    ...BUILT_IN_THEME_FONTS,
+    ...(lang?.eaLang ? { eaLang: lang.eaLang } : {}),
+    ...(lang?.bidiLang ? { bidiLang: lang.bidiLang } : {}),
+  }
+}
+
 /** w:rFonts with theme references resolved: theme attrs supersede same-slot literal
  * values (ECMA-376 §17.3.2.26). Unresolvable references fall back to the literal,
  * except an empty eastAsia theme slot: Word keeps the theme's authority and renders
@@ -1037,7 +1060,7 @@ export function themeLangEaSlotFont(
  * A filled EA slot still yields to the script table's themeFontLang face (themeScriptEaFont). */
 export function themedRFonts(
   attrs: Record<string, string | undefined>,
-  fonts: ThemeFonts | null | undefined,
+  docFonts: ThemeFonts | null | undefined,
 ): {
   ascii?: string
   hAnsi?: string
@@ -1046,6 +1069,7 @@ export function themedRFonts(
   eaSlotEmpty?: boolean
   themed?: { ascii?: boolean; hAnsi?: boolean; eastAsia?: boolean }
 } {
+  const fonts = docFonts ?? BUILT_IN_THEME_FONTS
   const themeVal = (ref: string | undefined): string | undefined => {
     if (!ref || !fonts) return undefined
     switch (ref) {
@@ -1140,6 +1164,7 @@ function sameStyle(a: Run, b: Run): boolean {
     a.sizeHalfPoints === b.sizeHalfPoints &&
     a.font === b.font &&
     a.fontAscii === b.fontAscii &&
+    a.metricFace === b.metricFace &&
     a.csFont === b.csFont &&
     a.highlight === b.highlight &&
     a.vertAlign === b.vertAlign &&

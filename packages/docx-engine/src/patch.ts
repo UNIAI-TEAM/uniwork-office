@@ -1,6 +1,18 @@
 import { opaqueMarkupEnd, xmlTagEnd } from './xml-boundaries'
 import { scanBody } from './scan'
-import { pictureLinkToken, resolvePictureLinkTokens, withPictureLink } from './link-fields'
+import {
+  applyLinkFieldEdits,
+  pictureLinkToken,
+  resolvePictureLinkTokens,
+  withPictureLink,
+} from './link-fields'
+import {
+  hasPictureHyperlinkToken,
+  pictureLinkScope,
+  resolvePictureHyperlinkTokens,
+  setPictureHyperlink,
+  type PictureHyperlink,
+} from './picture-hyperlink'
 import { bindUnboundPrefixes, rootNamespaces } from './xml-namespaces'
 import JSZip from 'jszip'
 import {
@@ -16,6 +28,7 @@ import {
   applyImageWrap,
   buildAnchoredTextboxParagraphXml,
   type AnchoredTextboxOptions,
+  setAnchorWrapDistances,
   generateParagraphXml,
   inlineRunsXml,
   mergePPrFormat,
@@ -25,6 +38,14 @@ import {
   patchTableCellTexts,
   type CellParaPatch,
 } from './generate'
+import { hfHeldParagraphs, hfWithHeld, type HfHeldContent } from './hf-held-content'
+import {
+  hfMarkedPlaces,
+  hfPlaceBytes,
+  hfPlacedContent,
+  hfReadMarks,
+  isHfProtectedPara,
+} from './hf-source'
 import {
   NOTE_CONTENT_TYPE,
   NOTE_PART_PATH,
@@ -61,6 +82,7 @@ import {
 import {
   assertZipWithinLimits,
   HF_DRAWING_RE,
+  hfHyperlinkPictureFrag,
   hfPartPlaces,
   hfSinglePictureFrag,
   resolveMainDocumentPath,
@@ -134,14 +156,15 @@ import { PAGE_MARK, SECTION_PAGES_MARK, TOTAL_PAGES_MARK } from './types'
 import { patchParagraphTexts } from './text-patch'
 import { balanceFieldChars } from './field-balance'
 import {
-  builtInHeadingStyleUpsert,
   builtInHfStyleUpsert,
+  NEW_STYLES_XML,
   mergeDefaultFontsXml,
   dropStyleRefsXml,
   applyStyleUpserts,
   type DefaultFonts,
   type StyleUpsert,
 } from './style-upsert'
+import { builtInHeadingStyleUpsert } from './builtin-quick-styles'
 import {
   WATERMARK_NS,
   isPictureWatermark,
@@ -155,6 +178,7 @@ import { escapeXmlAttr, escapeXmlText } from './xml-utils'
 import {
   buildContentControlXml,
   nextContentControlId,
+  splitContentControlHalves,
   type ContentControlSpec,
 } from './content-control'
 import {
@@ -170,6 +194,7 @@ import {
   paragraphPermMarkers,
   restoreParagraphPermMarkers,
 } from './perm-ranges'
+import { restoreLostInlineControls } from './inline-sdt-restore'
 import { restoreLostInlineControls } from './inline-sdt-restore'
 
 /**
@@ -1027,6 +1052,17 @@ export async function saveDocx(
     newRels.push({ rId, type: HYPERLINK_REL_TYPE, target: href, external: true })
     return rId
   }
+  /** a picture's hyperlink: an address is an external target, `#name` a place in this document */
+  const relatePictureHyperlink = (href: string): string => {
+    if (!href.startsWith('#')) return allocateHyperlinkRel(href)
+    const existing = newRels.find(
+      (r) => !r.external && r.type === HYPERLINK_REL_TYPE && r.target === href,
+    )
+    if (existing) return existing.rId
+    const rId = `rId${nextRelNum++}`
+    newRels.push({ rId, type: HYPERLINK_REL_TYPE, target: href, external: false })
+    return rId
+  }
 
   // A heading the editor made in a document whose styles.xml has no heading
   // style for that level (converter output, lean generators) would otherwise
@@ -1035,9 +1071,18 @@ export async function saveDocx(
   // empty for a level the document does not define. Create Word's built-in
   // definition for each such level so the paragraph carries it.
   const headingStyleIds = new Map(parsed.headingStyleIds)
+  // one defined in this session is the document's own, not a missing one
+  for (const { styleId, remove } of options.styleUpserts ?? []) {
+    const level = Number(/^Heading([1-9])$/.exec(styleId)?.[1])
+    if (level && !remove && !headingStyleIds.has(level)) headingStyleIds.set(level, styleId)
+  }
   const headingUpserts: StyleUpsert[] = []
   for (const level of missingHeadingLevels(finalBlocks, headingStyleIds)) {
-    const up = builtInHeadingStyleUpsert(level, defaultParagraphStyleId(parsed.styles))
+    const up = builtInHeadingStyleUpsert(
+      level,
+      defaultParagraphStyleId(parsed.styles),
+      !!(parsed.themeFonts ?? options.themeFonts),
+    )
     headingUpserts.push(up)
     headingStyleIds.set(level, up.styleId)
   }
@@ -1144,9 +1189,9 @@ export async function saveDocx(
       image.posOffsetEmu === undefined && image.posH && image.posV
         ? { h: image.posH, v: image.posV }
         : undefined
-    return image.wrap
-      ? applyImageWrap(xml, image.wrap, image.posOffsetEmu, marginAlign, image.zOrder)
-      : xml
+    if (!image.wrap) return xml
+    const anchored = applyImageWrap(xml, image.wrap, image.posOffsetEmu, marginAlign, image.zOrder)
+    return image.wrapDistEmu ? setAnchorWrapDistances(anchored, image.wrapDistEmu) : anchored
   }
   /** Pictures the editor inserted into existing paragraphs (table cells) carry
    *  a placeholder token for r:embed and the docPr id; land their bytes and
@@ -1176,7 +1221,9 @@ export async function saveDocx(
   const newPictureDocPrIds = new Map<string, number>()
   /** the pictures' runs collected into the first picture's holder paragraph */
   const embedImages = (images: NewImage[]): string => {
-    const paras = images.map(embedImage)
+    const paras = images.map((image) =>
+      image.hyperlink ? setPictureHyperlink(embedImage(image), image.hyperlink) : embedImage(image),
+    )
     if (paras.length <= 1) return paras[0] ?? ''
     const runOf = (para: string) => para.slice(para.indexOf('<w:r>'), para.lastIndexOf('</w:p>'))
     const first = paras[0]
@@ -1472,7 +1519,8 @@ export async function saveDocx(
       ...hfPictureLinkBytes(hf),
     }
     const linked = xml.includes('r:link="aidocs-link:')
-    if (!linked && !xml.includes(NEW_PICTURE_TOKEN_PREFIX)) return xml
+    if (!linked && !xml.includes(NEW_PICTURE_TOKEN_PREFIX) && !hasPictureHyperlinkToken(xml))
+      return xml
     const relsPath = partPath.replace(/([^/]+)$/, '_rels/$1.rels')
     let relsXml =
       hfRelsOut.get(relsPath) ??
@@ -1482,6 +1530,8 @@ export async function saveDocx(
     relsXml = relsXml.replace(/<Relationships\b([^>]*)\/>/, '<Relationships$1></Relationships>')
     const rIds = new Map<string, string>()
     const docPrIds = new Map<string, number>()
+    // a Target resolves against the part's folder, and media sits under word/
+    const up = '../'.repeat(Math.max(0, partPath.split('/').length - 2))
     const relate = (key: string, mediaPath: string): string => {
       let rId = rIds.get(key)
       if (rId === undefined) {
@@ -1506,7 +1556,20 @@ export async function saveDocx(
       }
       return rId
     })
-    const out = withLinks.replace(
+    // a picture that leads somewhere names the place through a relationship of this part too
+    const withClicks = resolvePictureHyperlinkTokens(withLinks, (href) => {
+      const key = `hlink:${href}`
+      let rId = rIds.get(key)
+      if (rId === undefined) {
+        rId = nextFreeRelId(relsXml)
+        const mode = href.startsWith('#') ? '' : ' TargetMode="External"'
+        const rel = `<Relationship Id="${rId}" Type="${HYPERLINK_REL_TYPE}" Target="${escapeXmlAttr(href)}"${mode}/></Relationships>`
+        relsXml = relsXml.replace('</Relationships>', () => rel)
+        rIds.set(key, rId)
+      }
+      return rId
+    })
+    const out = withClicks.replace(
       new RegExp(`(r:embed|id|name)="(Picture )?(${NEW_PICTURE_TOKEN_PREFIX}[0-9]+)"`, 'g'),
       (whole, attr: string, prefix: string | undefined, token: string) => {
         const picture = pictures[token]
@@ -1535,8 +1598,14 @@ export async function saveDocx(
       originalXml && hf.pictureEdits
         ? patchHfPicturesXml(originalXml, hf.pictureEdits)
         : originalXml
-    const base = moved && hf.pictureLinks ? patchHfPictureLinksXml(moved, hf.pictureLinks) : moved
+    const linked = moved && hf.pictureLinks ? patchHfPictureLinksXml(moved, hf.pictureLinks) : moved
+    const led =
+      linked && hf.pictureHyperlinks
+        ? patchHfPictureHyperlinksXml(linked, hf.pictureHyperlinks)
+        : linked
+    const base = led && hf.linkFieldEdits ? applyLinkFieldEdits(led, hf.linkFieldEdits) : led
     if (base && (hf.pictureOnly || hf.keepContent)) return base
+    if (base && hf.replaces) return replacedHfPartXml(kind, hf, base, options.pageCount)
     return headerFooterPartXml(kind, hf, undefined, base, options.pageCount, basis)
   }
   const planHeaderFooter = async (
@@ -1779,8 +1848,7 @@ export async function saveDocx(
     const file = zip.file(stylesPath)
     let xml = file
       ? await file.async('string')
-      : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' +
-        '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"></w:styles>'
+      : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + NEW_STYLES_XML
     xml = applyStyleUpserts(xml, styleUpserts, removedStyleIds)
     stylesXmlOut = options.defaultFonts ? mergeDefaultFontsXml(xml, options.defaultFonts) : xml
   }
@@ -2191,8 +2259,10 @@ export async function saveDocx(
       xml = embedImages(fb.images)
     } else {
       xml = embedImage(fb.image)
+      if (fb.image.hyperlink) xml = setPictureHyperlink(xml, fb.image.hyperlink)
     }
     xml = resolveNewPictures(xml)
+    xml = resolvePictureHyperlinkTokens(xml, relatePictureHyperlink)
     // Inject newly created per-section header/footer references into the section's sectPr
     // (the reference must be the first sectPr child)
     const refTags = fbDocxIndex !== undefined ? sectionRefTags.get(fbDocxIndex) : undefined
@@ -2989,6 +3059,31 @@ function patchHfPictureLinksXml(partXml: string, links: Record<number, HfPicture
   })
 }
 
+/**
+ * Where pictures of a header/footer part lead from now on, written into the
+ * part: each <w:drawing> (by its ordinal, HfImage.hlinkDrawing) takes the link
+ * on its wp:docPr, as a placeholder the save turns into a relationship of the
+ * part, or loses it; a <w:hyperlink> around a picture alone in its paragraph
+ * follows. Every other byte of the part is kept.
+ */
+export function patchHfPictureHyperlinksXml(
+  partXml: string,
+  links: Record<number, PictureHyperlink | null>,
+): string {
+  const edits: Array<{ from: number; to: number; xml: string }> = []
+  let ordinal = -1
+  for (const m of partXml.matchAll(HF_DRAWING_RE)) {
+    ordinal++
+    const link = links[ordinal]
+    if (link === undefined || !hfHyperlinkPictureFrag(m[0])) continue
+    const { from, to } = pictureLinkScope(partXml, m.index, m[0])
+    edits.push({ from, to, xml: setPictureHyperlink(partXml.slice(from, to), link) })
+  }
+  let out = partXml
+  for (const edit of edits.reverse()) out = out.slice(0, edit.from) + edit.xml + out.slice(edit.to)
+  return out
+}
+
 interface HfBasis {
   originalXml: string | null
   hf: HeaderFooter
@@ -3440,6 +3535,24 @@ function headerFooterPartXml(
     }
   }
   return hfNewPartXml(root, body)
+}
+
+/** the part written anew, with the watermark it carried: a gallery pick leaves that alone */
+function replacedHfPartXml(
+  kind: 'header' | 'footer',
+  hf: HeaderFooter,
+  originalXml: string,
+  pageCount: number | undefined,
+): string {
+  const fresh = headerFooterPartXml(kind, hf, undefined, null, pageCount)
+  const was = hfInnerSpan(originalXml)
+  const now = hfInnerSpan(fresh)
+  if (!was || !now) return fresh
+  const marks = splitXmlChildren(originalXml.slice(was[0], was[1])).filter(isWatermarkChild)
+  if (marks.length === 0) return fresh
+  // the watermark's bytes need the namespaces of the root they were read under
+  const kept = marks.map((child) => child.xml).join('')
+  return `${originalXml.slice(0, was[0])}${kept}${fresh.slice(now[0], now[1])}${originalXml.slice(was[1])}`
 }
 
 function hfNewPartXml(root: string, body: string): string {

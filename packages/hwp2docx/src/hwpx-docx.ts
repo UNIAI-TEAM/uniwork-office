@@ -13,7 +13,7 @@
  * borders/fills/margins/vertical alignment, nested tables), pictures (inline
  * or floating → inline, also inside cells; BMP re-encoded as PNG), text boxes
  * flattened into the flow, captions as paragraphs above or below their object,
- * annotated and overlaid characters (./objects), and the first section's page
+ * enclosed and annotated characters (./objects), and the first section's page
  * geometry.
  * Notes, equations, shapes, OLE objects, auto-numbering markers and any other
  * object the filter has no counterpart for are counted in `dropped` instead of
@@ -238,7 +238,7 @@ export async function convertHwpxToDocx(hwpx: Uint8Array): Promise<HwpxToDocxRes
     blocks.push({ kind: 'xml', xml: TABLE_END_PARAGRAPH })
   }
 
-  const parsed = await parseDocx(await buildBlankDocx())
+  const parsed = await parseDocx(await buildBlankDocx({ plainHeadings: true }))
   const saved = await saveDocx(parsed, blocks, {
     ...((ended ?? ctx.section) ? { section: (ended ?? ctx.section)! } : {}),
     ...(Object.keys(ctx.pictures).length > 0 ? { newPictures: ctx.pictures } : {}),
@@ -590,9 +590,9 @@ function autoNumberRuns(node: XNode, char: CharShape, ctx: Ctx): Run[] {
 /** append a run, merged into the previous one when the formatting matches (fewer w:r) */
 function pushRun(segments: Segment[], run: Run): void {
   const last = segments[segments.length - 1]
-  // a run drawn through a phonetic guide is whole by itself
-  if (last && last.kind === 'run' && !run.ruby && sameFormat(last.run, run))
-    last.run.text += run.text
+  // a run drawn through a field or a phonetic guide is whole by itself
+  const whole = run.eqLayout || run.ruby
+  if (last && last.kind === 'run' && !whole && sameFormat(last.run, run)) last.run.text += run.text
   else segments.push({ kind: 'run', run })
 }
 

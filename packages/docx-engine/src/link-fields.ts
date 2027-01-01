@@ -1,3 +1,37 @@
+/** what Edit > Links did to a link field of a part kept as XML */
+export interface LinkFieldEdit {
+  instr?: string
+  locked?: boolean
+  /** Break Link: the field is gone, its result stays */
+  broken?: true
+}
+
+/** by the place of the field among the link fields of the XML as the file has it */
+export type LinkFieldEdits = Record<number, LinkFieldEdit>
+
+/** the link fields of `xml` as the edits leave them: a broken one is not listed */
+export function editedBlockLinkFields(xml: string, edits?: LinkFieldEdits): BlockLinkField[] {
+  return blockLinkFields(xml).flatMap((field) => {
+    const edit = edits?.[field.index]
+    if (!edit) return [field]
+    if (edit.broken) return []
+    return [{ ...field, instr: edit.instr ?? field.instr, locked: edit.locked ?? field.locked }]
+  })
+}
+
+/** `xml` with the edits made in it; one that finds no field leaves the XML as it is */
+export function applyLinkFieldEdits(xml: string, edits: LinkFieldEdits): string {
+  let out = xml
+  // from the last: a field taken out leaves the ones before it their places
+  for (const index of Object.keys(edits)
+    .map(Number)
+    .sort((a, b) => b - a)) {
+    const { broken, ...change } = edits[index]
+    out = (broken ? breakBlockLinkField(out, index) : editBlockLinkField(out, index, change)) ?? out
+  }
+  return out
+}
+
 /** the outside file the first picture of a block is linked to, when its blip names one */
 export function pictureLinkTarget(
   xml: string,

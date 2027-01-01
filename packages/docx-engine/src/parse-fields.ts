@@ -337,7 +337,11 @@ export function fieldDisplayOf(
     // result runs' rPr (a Times bold TOC under a Calibri body), the paragraph
     // style alone often says nothing
     const lead = runs[0]
-    const font = lead ? (leadingRunFont(lead.run, lead.text) ?? '') : undefined
+    // a number run's own face draws the number only (Word: an Arial number before an
+    // Aptos title leaves the title and the line pitch on Aptos)
+    const titleLead = num ? tocTitleLead(runs, num) : lead
+    const font = titleLead ? (leadingRunFont(titleLead.run, titleLead.text) ?? '') : undefined
+    const numFont = num && lead ? leadingRunFont(lead.run, lead.text) : undefined
     const bold = lead?.run.source.bold === 'direct' && lead.run.bold
     const runStyleId = lead?.run.styleId
     let eaFont = runs.map((r) => cjkRunFont(r.run, r.text)).find((f) => f !== undefined)
@@ -361,10 +365,12 @@ export function fieldDisplayOf(
       ...(font ? { fontFamily: font } : {}),
       ...(font && eaFont ? { eaFontFamily: eaFont } : {}),
       ...(font && pageFont && pageFont !== font ? { pageFontFamily: pageFont } : {}),
+      ...(numFont && numFont !== font ? { numFontFamily: numFont } : {}),
       ...(bold ? { bold } : {}),
       ...(runStyleId ? { runStyleId } : {}),
       ...(leader ? { leader } : {}),
       ...(rightTab?.pos ? { rightTabTwips: rightTab.pos } : {}),
+      ...(eff.bidi ? { bidi: true } : {}),
       ...tocLineOf(eff),
       ...geometry,
       ...additive,

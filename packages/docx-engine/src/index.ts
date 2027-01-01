@@ -21,6 +21,7 @@ export {
   isSfnt,
   parseFontTable,
   readEmbeddedFonts,
+  sfntCodePoints,
   sfntLineMetrics,
 } from './font-table'
 export { decodeEntities } from './parse-xml-text'
@@ -74,11 +75,36 @@ export {
 } from './mail-merge'
 export { assertZipInflatesWithinLimits, assertZipWithinLimits, DOCX_ZIP_LIMITS } from './zip-load'
 export { LAZY_MEDIA_SCHEME, isLazyMediaPart, lazyMediaUrl, parseLazyMediaUrl } from './lazy-media'
+export {
+  croppedPixelRect,
+  planMediaReduction,
+  rasterInfo,
+  reducedPixelSize,
+  replaceDocxParts,
+  type MediaCrop,
+  type MediaKeepReason,
+  type MediaReductionPlan,
+  type MediaReductionTarget,
+  type RasterInfo,
+  type RasterMime,
+} from './media-reduce'
+export { tiffToDataUrlAsync } from './tiff'
+export { pictureCropOf, type PictureCrop } from './picture-crop'
+export {
+  KCM_ALT,
+  KCM_COMMAND,
+  KCM_CONTROL,
+  KCM_SHIFT,
+  readKeymaps,
+  writeKeymaps,
+  type KeymapEntry,
+} from './key-customizations'
 export { setAltChunkHtmlConverter, type AltChunkHtmlConverter } from './alt-chunk'
 export { tocLevelOf } from './parse-fields'
 export {
   EMPTY_EA_THEME_FONT,
   mergeStyleBorders,
+  rawPPrOf,
   rawPPrOf,
   themeLangEaSlotFont,
 } from './parse-props'
@@ -131,15 +157,22 @@ export {
   type RemovePartsPlan,
   type RemovedPartBinding,
 } from './remove-parts'
+export { anchorWrapOf } from './anchor-wrap'
 export {
   TABLE_HEADER_FILL,
   applyImageWrap,
   applyImageZOrder,
+  anchorFramesOf,
+  setAnchorWrapDistances,
+  swapAnchorWrap,
   applyShapeWrapAt,
   applyShapeZOrderAt,
+  moveShapeAnchorAt,
+  type ShapeAnchorMove,
   type ShapeDrawingLocation,
   buildAnchoredTextboxParagraphXml,
   buildShapeParagraphXml,
+  NEW_SHAPE_OUTLINE_EMU,
   buildTextboxParagraphXml,
   buildWordArtParagraphXml,
   type AnchoredTextboxOptions,
@@ -184,6 +217,7 @@ export {
   type TextboxParasPatchSet,
   inlinePictureDrawingXml,
   resizeInlinePictureXml,
+  setPictureCrop,
   NEW_PICTURE_TOKEN_PREFIX,
   type InlinePictureXmlOptions,
   type TableGenOptions,
@@ -211,7 +245,15 @@ export {
   ommlToMathML,
 } from './math'
 export { extractEquationNativeStream, isMathTypeProgId, mtefToOmml, oleBytesToOmml } from './mtef'
+export { turnedBoxOf } from './picture-turn'
 export { patchHfPicturesXml, patchRunPictureXml, type RunPictureGeometry } from './run-picture'
+export {
+  pictureHyperlinkOf,
+  pictureHyperlinkToken,
+  samePictureHyperlink,
+  setPictureHyperlink,
+  type PictureHyperlink,
+} from './picture-hyperlink'
 export { scanBody, type BodyElement, type BodyScan } from './scan'
 export {
   BLANK_BULLET_NUM_ID,
@@ -249,6 +291,7 @@ export {
   readSections,
   readSectionSettings,
   sectionSettingsFromXml,
+  gutterSide,
   pageBordersXml,
   LINE_BORDER_VALS,
   notePropsFromXml,
@@ -268,8 +311,12 @@ export {
   type WatermarkSpec,
 } from './watermark'
 export {
-  BUILT_IN_HF_TAB_STOPS,
   builtInHeadingStyleUpsert,
+  builtInQuickStyleInfos,
+  builtInQuickStyleUpsert,
+} from './builtin-quick-styles'
+export {
+  BUILT_IN_HF_TAB_STOPS,
   mergeStyleXml,
   mergeDefaultFontsXml,
   type DefaultFonts,
@@ -287,6 +334,7 @@ export {
 } from './ink'
 export { bibliographyLine, citationText, parseSourcesXml } from './sources'
 export { parseZoteroDocumentDataXml, patchZoteroDocumentDataXml } from './zotero-doc-props'
+export { glowPresetColor } from './parse-drawing-geometry'
 export { readThemeColors, readThemeFonts, readThemeFormat, type ThemeFormat } from './theme'
 export {
   DEFAULT_SPIN_COUNT,
@@ -339,16 +387,26 @@ export {
   type CellParagraphPropertiesPatch,
   type RevisionXmlFilter,
   type RevisionXmlMode,
+  type CellParagraphPropertiesPatch,
   type RevisionXmlResult,
   type RevisionXmlType,
   type TrackedChangeRecord,
+  liveTextOfDeletedBlock,
 } from './revision-xml'
 export { patchParagraphText } from './paragraph-text-patch'
+export { findReplaceStoryXml, type StoryFindReplaceResult } from './story-find-replace'
+export {
+  mapParagraphText,
+  type ParagraphTextEdit,
+  type ParagraphTextMap,
+  type ParagraphTextPiece,
+} from './paragraph-text-map'
 export {
   resolveParagraphProps,
   resolveCtxOf,
   resolveParagraphPropsXml,
   resolveRunProps,
+  unstatedParaSpacing,
   shadowCompare,
   type EffectivePPr,
   type EffectiveRPr,
@@ -402,6 +460,7 @@ export {
 export { docxAutoTextEntries, docxAutoTextBody, type GlossaryAutoText } from './glossary-autotext'
 export { fieldNumberText, isFieldNumberFormat } from './field-number-format'
 
+export { rebuildChartPart } from './chart-rebuild'
 export {
   themeOfXml,
   themeXmlOf,
@@ -432,4 +491,10 @@ export {
   type PictureParagraphRevision,
 } from './picture-paragraph-revision'
 export { tiffToDataUrlAsync } from './tiff'
+export { hfLineSlots } from './hf-source'
+export {
+  dropPictureParagraphRevision,
+  pictureParagraphRevision,
+  type PictureParagraphRevision,
+} from './picture-paragraph-revision'
 export { hfLineSlots } from './hf-source'
