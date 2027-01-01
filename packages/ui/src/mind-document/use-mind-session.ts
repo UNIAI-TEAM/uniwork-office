@@ -125,7 +125,7 @@ export interface MindSession {
   stopOther(): void
   /**
    * `skills`: ask a stored question again with the skills it names, not with what the box holds.
-   * False when it cannot go just now: the words stay where they are
+   * False when it is blank or cannot go just now: the words stay where they are
    */
   ask(question: string, skills?: readonly string[]): boolean
   /**
@@ -850,7 +850,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     otherTurn: start?.other ?? null,
     stopOther,
     ask: (question, names) => {
-      if (locked || mind.held()) return false
+      if (!question.trim() || locked || mind.held()) return false
       if (names) {
         askBare(question, names)
         return true
@@ -864,6 +864,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       return true
     },
     enqueue: (question) => {
+      if (!question.trim()) return
       setMissingSkills([])
       setRefusal(null)
       queue.enqueue(question, { requestKey: crypto.randomUUID(), attached: takeAttached() })

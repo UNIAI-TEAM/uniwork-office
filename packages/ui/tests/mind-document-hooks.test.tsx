@@ -127,6 +127,27 @@ describe('a question the server will not have', () => {
   })
 })
 
+describe('a blank question from the editor', () => {
+  it('asks and queues nothing, and takes nothing from the box', async () => {
+    const box = { empty: () => false, take: vi.fn(() => null) }
+    const { host, server } = fakeHost(BOUND, [answer('một')])
+    panel = await mountPanel({ host, editor: editor(), box })
+
+    for (const names of [undefined, []]) {
+      let took = true
+      await act(async () => void (took = panel.session().ask('   ', names)))
+      await panel.settle()
+      expect(took).toBe(false)
+      expect(panel.session().stream.state.status).not.toBe('streaming')
+    }
+    expect(server.starts).toEqual([])
+
+    await act(async () => panel.session().enqueue('   '))
+    expect(panel.session().queue.queued).toEqual([])
+    expect(box.take).not.toHaveBeenCalled()
+  })
+})
+
 describe('what the editor draws in the panel', () => {
   it('offers its starters in an empty chat', async () => {
     const { host } = fakeHost({ conversation: null, messages: [] })
