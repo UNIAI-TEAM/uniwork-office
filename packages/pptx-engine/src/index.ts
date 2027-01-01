@@ -16,6 +16,7 @@ import {
   parseSlide,
   parseDecorations,
   parseBackground,
+  isMemberBlock,
   sliceGroupChildren,
   unheldGroupBlocks,
   isMathChoiceBlock,
@@ -6243,7 +6244,11 @@ export interface GroupChildSlice {
 
 /** Direct child slices of the group XML (document order; a nested group's inner elements are not double-counted). */
 export function groupChildSlices(grpXml: string): GroupChildSlice[] {
-  return sliceGroupChildren(grpXml).map(({ start, xml }) => {
+  // a markup-compatibility block the model does not hold is no member: it stays between them
+  const members = sliceGroupChildren(grpXml).filter(
+    (s) => s.name !== 'mc:AlternateContent' || isMemberBlock(s.xml),
+  )
+  return members.map(({ start, xml }) => {
     const nvId = /<p:cNvPr\b[^>]*\bid="([^"]+)"/.exec(xml)?.[1]
     return { start, end: start + xml.length, xml, ...(nvId != null ? { nvId } : {}) }
   })

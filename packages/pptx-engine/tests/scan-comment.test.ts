@@ -29,7 +29,6 @@ it('preserves non-element XML containing example shape markup', () => {
   expect(scan.elements.map((s) => xml.slice(s.start, s.end))).toEqual([SP(2), SP(3)])
   expect(scan.elements[0]!.gapAfter).toBe(gap)
   const nested = '<p:grpSp><p:grpSpPr/>' + SP(8) + '</p:grpSp>'
-  const block = '<mc:AlternateContent><mc:Choice>' + SP(7) + '</mc:Choice></mc:AlternateContent>'
   const grp =
     '<p:grpSp><p:grpSpPr/>' +
     SP(2) +
@@ -38,14 +37,14 @@ it('preserves non-element XML containing example shape markup', () => {
     '-->' +
     gap +
     nested +
-    block +
+    '<mc:AlternateContent><mc:Choice>' +
+    SP(7) +
+    '</mc:Choice></mc:AlternateContent>' +
     SP(3) +
     '</p:grpSp>'
   const slices = groupChildSlices(grp)
-  // a markup-compatibility block has its place among the slices, and is a member only when
-  // the model holds it
-  expect(slices.map((s) => grp.slice(s.start, s.end))).toEqual([SP(2), nested, block, SP(3)])
-  expect(sliceGroupChildXmls(grp)).toEqual([SP(2), nested, SP(3)])
+  expect(slices.map((s) => grp.slice(s.start, s.end))).toEqual([SP(2), nested, SP(3)])
+  expect(sliceGroupChildXmls(grp)).toEqual(slices.map((s) => s.xml))
 })
 
 const SLIDE_XML =
