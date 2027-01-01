@@ -86,7 +86,6 @@ export function useMindQueue(options: MindQueueOptions): {
     queue.setPaused(true)
     for (const text of initial.texts) queue.enqueue(text, { requestKey: crypto.randomUUID() })
     // only once, when the chat the document holds is known
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready])
 
   const onChange = useRef(options.onChange)
