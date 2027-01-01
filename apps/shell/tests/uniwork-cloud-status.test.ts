@@ -55,6 +55,7 @@ import {
   uniworkAccount,
   uniworkCloud,
 } from '../src/main/uniwork-auth'
+import { UNIWORK_CLOUD_SIGNED_OUT } from '@genoffice/ai-provider'
 import { resolveUniworkAiScope } from '../src/main/uniwork-auth/ai-chat'
 import { serializeUniworkAckKey } from '../../../packages/ui/src/ai-uniwork-composer/ack-store'
 import { uniworkNotice } from '../../../packages/ui/src/ai-uniwork-composer/notice'
@@ -179,6 +180,49 @@ describe('shell account + cloud status integration (RB1-1, RB1-4, RB1-8, RB1-9)'
     expect(snap?.signedIn).toBe(false)
     expect(snap).not.toHaveProperty('email')
     expect(snap).not.toHaveProperty('planName')
+  })
+
+  // every change of the account is pushed to the editors, before the cloud has been read again
+  it('an organization lost while a document is open: signed out at once', () => {
+    const cloud = uniworkCloud()
+    vi.spyOn(cloud, 'hasCompletedRead').mockReturnValue(true)
+    vi.spyOn(cloud, 'status').mockReturnValue({
+      ...UNIWORK_CLOUD_SIGNED_OUT,
+      state: 'ready',
+      enabled: true,
+    })
+    const refresh = vi.spyOn(cloud, 'refresh')
+    const within = {
+      loggedIn: true,
+      state: 'signed-in',
+      needsOrgChoice: false,
+      profile: { accountId: 'acct-1', email: 'a@example.com', displayName: 'A' },
+      org: { id: 'org-1', name: 'Org One' },
+    }
+    const status = vi.spyOn(uniworkAccount(), 'status').mockReturnValue(within as never)
+    expect(currentUniworkCloudStatusSnapshot()).toMatchObject({
+      state: 'ready',
+      accountId: 'acct-1',
+      orgId: 'org-1',
+    })
+
+    status.mockReturnValue({ ...within, org: undefined, needsOrgChoice: true } as never)
+    const snapshot = currentUniworkCloudStatusSnapshot()!
+    expect(snapshot).toMatchObject({
+      state: 'signed-out',
+      signedIn: false,
+      enabled: false,
+      accountId: null,
+      orgId: null,
+    })
+    const { ackKey } = uniworkNotice({
+      status: snapshot,
+      bound: true,
+      documentOrg: { id: 'org-1', name: 'Org One' },
+      waitedTooLong: false,
+    })
+    expect(serializeUniworkAckKey(ackKey)).toBeNull()
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   // nothing can be asked without an organization, and the notice treats it as signed out
