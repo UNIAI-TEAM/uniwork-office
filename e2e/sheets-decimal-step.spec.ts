@@ -3,7 +3,7 @@ import JSZip from 'jszip'
 import { copyFile, mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { closeAndSaveVideo, launchShell, waitForPageWithUrl } from './helpers'
+import { closeAndSaveVideo, launchShell, revealRibbonControl, waitForPageWithUrl } from './helpers'
 import type { UniverRuntime } from '../apps/sheets/src/renderer/univer-state'
 
 const fixture = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
@@ -53,12 +53,14 @@ test('Sheets decimal buttons change General precision by one and save it with th
       amount.activate()
     })
     await expect.poll(() => formatOfB1(sheets)).toBe('General')
-    const increase = sheets.getByRole('button', { name: 'Increase decimal', exact: true })
-    await increase.click()
+    const decimal = (name: string) =>
+      sheets.getByRole('button', { name, exact: true, includeHidden: true })
+    const increase = decimal('Increase decimal')
+    await (await revealRibbonControl(sheets, increase)).click()
     await expect.poll(() => formatOfB1(sheets)).toBe('0.000')
-    await sheets.getByRole('button', { name: 'Decrease decimal', exact: true }).click()
+    await (await revealRibbonControl(sheets, decimal('Decrease decimal'))).click()
     await expect.poll(() => formatOfB1(sheets)).toBe('0.00')
-    await increase.click()
+    await (await revealRibbonControl(sheets, increase)).click()
     await expect.poll(() => formatOfB1(sheets)).toBe('0.000')
     await launched.app.evaluate(({ webContents }) => {
       webContents
@@ -82,12 +84,13 @@ test('Sheets decimal buttons change General precision by one and save it with th
   try {
     const sheets = await waitForPageWithUrl(reopened.app, '://sheets/')
     await expect.poll(() => formatOfB1(sheets)).toBe('0.000')
-    const value = await sheets.evaluate(() =>
-      (window as DebugWindow)
-        .__genofficeDebug!.univerAPI.getActiveWorkbook()!
-        .getActiveSheet()!
-        .getSheet()
-        .getCellRaw(0, 1)?.v,
+    const value = await sheets.evaluate(
+      () =>
+        (window as DebugWindow)
+          .__genofficeDebug!.univerAPI.getActiveWorkbook()!
+          .getActiveSheet()!
+          .getSheet()
+          .getCellRaw(0, 1)?.v,
     )
     expect(value).toBe(341504.77)
   } finally {

@@ -1,4 +1,5 @@
 import {
+  MindPlusGlyph,
   AiWorkGroup,
   AiSkillChips,
   useAttachmentPreviews,
@@ -32,6 +33,7 @@ import {
   type AiTokenUsageView,
   uniworkErrorForEntry,
   useChatRunQueue,
+  useDropOnAccountChange,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   type UniworkSendGate,
@@ -77,10 +79,6 @@ import {
 function readUniworkCloudStatus(): UniworkCloudStatusBridge | undefined {
   return (window as Window & { uniworkCloudStatus?: UniworkCloudStatusBridge }).uniworkCloudStatus
 }
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
-import attachIcon from '../assets/attach-icon.png'
 
 const readAttachmentPreview = (path: string) => window.desktopApi.readAttachmentImage(path)
 
@@ -235,7 +233,7 @@ export function AiChatPanel({
   readonly onAddAttachmentPaths: (paths: readonly string[]) => void
   /// Clipboard-pasted bitmaps (screenshots etc. without a local path): bytes +
   /// extension
-  readonly onAddPastedImage: (data: ArrayBuffer, ext: string) => void
+  readonly onAddPastedImage: (data: Promise<ArrayBuffer>, ext: string) => void
   readonly onRemoveAttachment: (path: string) => void
   readonly prompt: string
   readonly preview: ChangePlan | null
@@ -252,6 +250,8 @@ export function AiChatPanel({
     retryIndex?: number,
     displayText?: string,
     prepared?: PreparedSkillMessage,
+    /** the files the box held when Send was pressed */
+    boxFiles?: readonly AttachmentMeta[],
   ) => boolean | void
   /** a queued message is ready to run: return false to keep it queued (panel busy some other way) */
   readonly onSendQueued?: (instruction: string, attachments: readonly AttachmentMeta[]) => boolean
@@ -485,11 +485,29 @@ export function AiChatPanel({
     if (aiBusy) leaveAskUni()
   }, [aiBusy, leaveAskUni])
 
+  // another account signed in over this panel: nothing of the first one's stays
+  useDropOnAccountChange(() => {
+    msgQueue.clear()
+    skillAttachments.clear()
+    onNewChat()
+    onPromptChange('')
+  })
+
   if (!isOpen) {
+    // a collapsed panel has no box in the page: it says that it holds something unsent (never what),
+    // so the shell does not put the tab to sleep over it
+    const held =
+      prompt.trim() !== '' ||
+      attachments.length > 0 ||
+      msgQueue.queued.length > 0 ||
+      skillAttachments.selected.length > 0 ||
+      askUni.holds
+        ? ''
+        : undefined
     // the sidebar setting is off: nothing to show until an explicit AI action opens the panel
-    if (hideRail) return <></>
+    if (hideRail) return held === '' ? <span data-ai-held="" hidden /> : <></>
     return (
-      <aside className="copilot collapsed">
+      <aside className="copilot collapsed" data-ai-held={held}>
         <button
           className="expand-copilot"
           onClick={onExpand}
@@ -511,8 +529,10 @@ export function AiChatPanel({
     if (!canSend) return
     if (uniworkGate.refuse()) return
     stickToBottomRef.current = true
+    // the files of this message are those the box holds now, not when the skills are ready
+    const files = attachments
     skillAttachments.send(prompt.trim(), (prepared) =>
-      prepared ? onSend(undefined, undefined, undefined, undefined, prepared) : onSend(),
+      onSend(undefined, undefined, undefined, undefined, prepared, files),
     )
   }
 
@@ -548,7 +568,8 @@ export function AiChatPanel({
         continue
       }
       const ext = PASTE_MIME_EXT[f.type] ?? f.name.split('.').pop()?.toLowerCase() ?? 'bin'
-      void f.arrayBuffer().then((buf) => onAddPastedImage(buf, ext))
+      // handed over unread: the conversation it belongs to is the one of this moment
+      onAddPastedImage(f.arrayBuffer(), ext)
     }
     if (paths.length > 0) onAddAttachmentPaths(paths)
   }
@@ -1073,9 +1094,6 @@ export function AiChatPanel({
             stopLabel={t('aiStop')}
             ariaLabel={t('aiInstructionAria')}
             iconOnly
-            sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-            sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-            stopIcon={<img src={sendStop} alt="" aria-hidden />}
             lang={lang}
             viewOnly={viewOnly ? true : undefined}
             uniwork={{
@@ -1097,11 +1115,8 @@ export function AiChatPanel({
                 variant: 'local',
               },
             }}
-            footerStart={
+            plus={
               <>
-                {/* UniWork AI not offered never closes a send entry here: the fixed planner answers */}
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} gatesSend={false} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
                 {skillAttachments.enabled ? (
                   <SkillAttachmentMenu
                     state={skillAttachments}
@@ -1111,15 +1126,22 @@ export function AiChatPanel({
                 ) : (
                   cap('attachments') && (
                     <button
-                      className="ai-attach-btn"
+                      className="mind-icon-btn ai-attach-btn"
                       onClick={onPickAttachments}
                       data-tip={t('aiAttachTitle')}
                       aria-label={t('aiAttachTitle')}
                     >
-                      <img src={attachIcon} alt="" aria-hidden />
+                      <MindPlusGlyph />
                     </button>
                   )
                 )}
+              </>
+            }
+            tools={<>{sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}</>}
+            picker={
+              <>
+                {/* UniWork AI not offered never closes a send entry here: the fixed planner answers */}
+                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} gatesSend={false} />
               </>
             }
             textareaRef={inputRef}

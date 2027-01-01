@@ -9,10 +9,20 @@ interface Props {
   onFocusChange: () => void
   /** view-only: the text can be read and selected but not edited */
   readOnly?: boolean
+  /** fold long lines inside the pane instead of scrolling sideways (#3098) */
+  wrap?: boolean
+  onToggleWrap?: () => void
 }
 
 /** Raw Markdown surface: a bare textarea (native undo, no highlighting) over the exact file text. */
-export function SourcePane({ value, onChange, onFocusChange, readOnly = false }: Props) {
+export function SourcePane({
+  value,
+  onChange,
+  onFocusChange,
+  readOnly = false,
+  wrap = false,
+  onToggleWrap,
+}: Props) {
   const { t } = useI18n()
   const ref = useRef<HTMLTextAreaElement>(null)
 
@@ -25,13 +35,25 @@ export function SourcePane({ value, onChange, onFocusChange, readOnly = false }:
       <div className="source-head">
         <span className="source-title">{t('sourceView')}</span>
         <span className="source-hint">{t('sourceViewHint')}</span>
+        {onToggleWrap && (
+          <button
+            type="button"
+            className="source-wrap-toggle"
+            aria-pressed={wrap}
+            // keep the caret in the text: a click here must not read as leaving the editor
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={onToggleWrap}
+          >
+            {t('sourceWrap')}
+          </button>
+        )}
       </div>
       <textarea
         ref={ref}
-        className="source-textarea"
+        className={`source-textarea${wrap ? ' wrap' : ''}`}
         value={value}
         spellCheck={false}
-        wrap="off"
+        wrap={wrap ? undefined : 'off'}
         readOnly={readOnly}
         onFocus={onFocusChange}
         onBlur={onFocusChange}

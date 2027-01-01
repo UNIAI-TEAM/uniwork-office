@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const en = {
+  appImageZoomIn: 'Zoom in',
+  appImageZoomOut: 'Zoom out',
+  appImageActualSize: 'Actual Size',
+  appImageFitWindow: 'Fit to Window',
+  appImageCloseEsc: 'Close (Esc)',
   redactMenuLabel: 'Hide the selection from Mind',
   redactDialogDesc:
     'The selection stays in the document and in the file; the model sees the placeholder below instead. Name it so the model knows what it stands for.',
@@ -208,6 +213,7 @@ export const en = {
   appCtxResetSlide: 'Reset Slide',
   appCtxSizePosition: 'Size and Position…',
   appCtxSetDefaultShape: 'Set as Default Shape',
+  appCtxViewPicture: 'View Picture',
   appCtxChangeShape: 'Change Shape…',
   appCtxEditPoints: 'Edit Points',
   appCtxGroup: 'Group',

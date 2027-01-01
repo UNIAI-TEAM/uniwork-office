@@ -137,6 +137,7 @@ import { removeBackground, type PixelImage } from '@genoffice/ui'
 import {
   clickMarkupTool,
   navKeyAction,
+  boxNudge,
   resetDocLoadState,
   shouldHandleDocumentUndo,
 } from './keyNav'
@@ -247,6 +248,7 @@ import {
   useRibbonCollapse,
   UniAiMark,
   useAiSidebarEnabled,
+  useAccountCut,
 } from '@genoffice/ui'
 import { useI18n } from './i18n/locale'
 import type { StringKey } from './i18n/locale'
@@ -663,6 +665,13 @@ export default function App() {
     /** a web host's job (`ai.start`): it runs only while the panel is on UniWork AI */
     uniworkOnly?: boolean
   } | null>(null)
+  // another account signed in over this tab: the panel starts over, and what this window holds
+  // for the first one goes with it
+  const accountCut = useAccountCut(() => {
+    setAiPreset(null)
+    // the box about a selection goes with the words in it (declared further down)
+    setAskPop(null)
+  })
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>('home')
   const [spread, setSpread] = useState<1 | 2>(1)
   const [nightMode, setNightMode] = useState(false)
@@ -1495,6 +1504,12 @@ export default function App() {
     },
     [],
   )
+
+  // The bar and the AI excerpt describe the selection: they go when a redraw clears it
+  const selectionLost = useCallback(() => {
+    setSelPopup(null)
+    setAiSelection(null)
+  }, [])
 
   const loadDoc = useCallback(
     async (
@@ -7666,6 +7681,9 @@ export default function App() {
     pageCount,
     currentPage,
     flushThen,
+    // the same condition flushThen saves on; the web frame lays nothing out to preview them
+    pendingEdits: () =>
+      dirty && cap('save') && cap('printLayouts') ? saveRequestRef.current() : null,
     opFailed,
     diskPasswordRef,
     passwordRef,
@@ -8542,17 +8560,10 @@ export default function App() {
           setBlockSel(null)
           return
         }
-        if (e.key.startsWith('Arrow') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const nudge = boxNudge(e, NUDGE_PTS)
+        if (nudge) {
           e.preventDefault()
-          const step = NUDGE_PTS * (e.shiftKey ? 10 : 1)
-          const [vx, vy] =
-            e.key === 'ArrowLeft'
-              ? [-step, 0]
-              : e.key === 'ArrowRight'
-                ? [step, 0]
-                : e.key === 'ArrowUp'
-                  ? [0, -step]
-                  : [0, step]
+          const [vx, vy] = nudge
           const geom = pageGeom(blockSel.origIdx)
           const [ax, ay] = viewToPdf(geom, 0, 0)
           const [bx, by] = viewToPdf(geom, vx, vy)
@@ -10408,6 +10419,8 @@ export default function App() {
               </button>
             )}
             <AiPanel
+              key={accountCut}
+              restoreHistory={accountCut === 0}
               api={aiApi}
               filePath={filePath}
               preset={status === 'ready' ? aiPreset : null}
@@ -10910,6 +10923,7 @@ export default function App() {
                                   visible={rowVisible}
                                   nightMode={nightMode}
                                   onRenderState={pageRenderState}
+                                  onSelectionLost={selectionLost}
                                 />
                               )}
                             </>

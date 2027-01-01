@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { UniAiMark, useAiPanelPrefs } from '@genoffice/ui'
+import { UniAiMark, useAiPanelPrefs, MindBox } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import {
   selectionAskPosition,
@@ -36,7 +36,7 @@ export function AiSelectionAsk({
     width: number
     height: number
   } | null>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
+  const triggerRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const askLabel = t('aiAskBtn')
@@ -65,21 +65,29 @@ export function AiSelectionAsk({
   if (!open) {
     if (!showAskTrigger) return null
     return (
-      <button
+      <div
         ref={triggerRef}
-        type="button"
-        className="ai-ask-trigger"
+        className="ai-ask-entry"
         style={{
           left: triggerPlacement?.position.left ?? anchor.pointer.x,
           top: triggerPlacement?.position.top ?? anchor.pointer.y,
           visibility: triggerPlacement ? 'visible' : 'hidden',
         }}
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => setOpen(true)}
       >
-        <UniAiMark size={15} />
-        {askLabel}
-      </button>
+        <button type="button" className="ai-ask-trigger" onClick={() => setOpen(true)}>
+          <UniAiMark size={15} />
+          {askLabel}
+        </button>
+        <button
+          type="button"
+          className="ai-ask-dismiss"
+          aria-label={t('appClose')}
+          onClick={onDismiss}
+        >
+          ×
+        </button>
+      </div>
     )
   }
 
@@ -108,7 +116,7 @@ export function AiSelectionAsk({
   }
 
   return (
-    <div
+    <MindBox
       ref={boxRef}
       className="ai-ask-pop"
       style={{ left, top, width: WIDTH }}
@@ -125,7 +133,7 @@ export function AiSelectionAsk({
       <div className="ai-ask-pop-sub">{range}</div>
       <input
         ref={inputRef}
-        className="ai-ask-pop-input"
+        className="mind-box-field ai-ask-pop-input"
         value={text}
         maxLength={MAX_INSTRUCTION}
         placeholder={t('aiComposerPlaceholder')}
@@ -158,13 +166,13 @@ export function AiSelectionAsk({
         </button>
       </div>
       <div className="ai-ask-pop-foot">
-        <button className="ai-ask-cancel" onClick={onDismiss}>
+        <button className="mind-pill ai-ask-cancel" onClick={onDismiss}>
           {t('aiCancel')}
         </button>
-        <button className="ai-ask-confirm" disabled={!canSubmit} onClick={submit}>
+        <button className="mind-cta ai-ask-confirm" disabled={!canSubmit} onClick={submit}>
           {t('aiSend')}
         </button>
       </div>
-    </div>
+    </MindBox>
   )
 }

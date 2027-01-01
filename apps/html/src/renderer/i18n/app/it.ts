@@ -198,4 +198,6 @@ export const it = {
   presentNewTab: 'Nuova scheda',
   aiNotEnabled: 'Mind non è attivo per il tuo spazio di lavoro',
   viewOnly: 'Sola lettura',
+  base64Badge: '[dati Base64 · {size}]',
+  base64Tooltip: 'Dati Base64 (circa {size})',
 } satisfies Record<keyof typeof zh, string>

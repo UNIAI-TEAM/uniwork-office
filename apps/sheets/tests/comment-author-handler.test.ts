@@ -78,6 +78,7 @@ vi.mock('electron', () => {
 
 // the sidecar process: open answers a one-sheet workbook with a fresh session
 vi.mock('../src/main/xlsx-sidecar-client', () => ({
+  WorkbookPasswordError: class extends Error {},
   XlsxSidecarClient: class {
     private next = 0
     start() {}

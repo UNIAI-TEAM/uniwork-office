@@ -557,6 +557,7 @@ Proposed Sheets capability keys (renderer-local; host protocol grants stay `save
 | `recoveryCopy`     | 30 s crash-recovery copy + restore prompt                                                                                                            | general (uses S6 path)   |
 | `open`             | File > Open / Ctrl+O (on only with the host's `filePick` grant)                                                                                      | general                  |
 | `exportCsv`        | File > Export CSV / CSV Save As (on: BROWSER download)                                                                                               | general                  |
+| `splitExport`      | PDF export in parts joined by the Electron main; refusal of a system print past the request cap (web: one print job in the browser, no cap)          | general (desktop-only)   |
 | `xlsxEngine`       | **the whole workbook surface** (S1–S6, S10): off means the frame shows "engine unavailable"; the host never routes xlsx to the frame while it is off | **sidecar-only (GO-D3)** |
 | `recalcFallback`   | IronCalc recalc fallback (S8)                                                                                                                        | **sidecar-only (GO-D3)** |
 | `xlsImport`        | `.xls` open (S9)                                                                                                                                     | **sidecar-only (GO-D3)** |

@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
@@ -131,33 +131,38 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(container.querySelector('.ai-queue-strip')).not.toBeNull()
     expect(runs).toEqual([])
 
-    render(false, '')
+    // words typed while the run goes on are still in the box after the queued item leaves
+    render(true, 'still typing')
+    render(false)
     await flush()
     await flush()
 
     expect(runs).toEqual(['queued follow-up'])
+    expect(currentPrompt).toBe('still typing')
+    expect(textarea.value).toBe('still typing')
   })
 
   it('a queued item stays queued while the disclosure is unacknowledged, and sends after the ack (RF4-1)', async () => {
     const runs: string[] = []
     setUniworkAiAvailable(true)
-    const snapshot = (accountId: string) => ({
+    const snapshot = (orgId: string) => ({
       state: 'ready',
       signedIn: true,
-      accountId,
-      orgId: 'org-1',
+      accountId: 'acc-1',
+      orgId,
       orgName: 'Acme',
     })
-    let push: ((snap: unknown) => void) | null = null
+    const heard = new Set<(snap: unknown) => void>()
+    const push = (snap: unknown) => heard.forEach((handler) => handler(snap))
     vi.stubGlobal('uniworkCloudStatus', {
-      get: vi.fn(async () => snapshot('acc-1')),
+      get: vi.fn(async () => snapshot('org-1')),
       onChange: (handler: (snap: unknown) => void) => {
-        push = handler
-        return () => {}
+        heard.add(handler)
+        return () => heard.delete(handler)
       },
       signIn: vi.fn(),
     })
-    // the first account has acknowledged the disclosure for the workbook
+    // the account has acknowledged the disclosure for the workbook in its first organisation
     ack({ account: 'acc-1', org: 'org-1', document: 'local' })
     vi.stubGlobal(
       'desktopApi',
@@ -240,8 +245,9 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(container.querySelector('.ai-queue-strip')).not.toBeNull()
     expect(runs).toEqual([])
 
-    // another account signs in while the run is going: its disclosure is not acknowledged yet
-    act(() => push?.(snapshot('acc-2')))
+    // another organisation is selected while the run is going: its disclosure is not acknowledged yet
+    // (another account would drop the queue instead)
+    act(() => push(snapshot('org-2')))
     await flush()
     render(false, '')
     await act(async () => {
@@ -440,6 +446,161 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(shell.replace(send, '')).not.toContain('onSendRaw(')
   })
 
+  it('another account signing in empties the box and starts a new chat, a sign-out alone does not', async () => {
+    const heard = new Set<(status: unknown) => void>()
+    ;(window as any).uniworkCloudStatus = {
+      get: async () => null,
+      onChange: (handler: (status: unknown) => void) => {
+        heard.add(handler)
+        return () => heard.delete(handler)
+      },
+    }
+    onTestFinished(() => {
+      delete (window as any).uniworkCloudStatus
+    })
+    const signedInAs = async (accountId: string | null) => {
+      act(() =>
+        heard.forEach((handler) =>
+          handler({
+            state: accountId ? 'ready' : 'signed-out',
+            signedIn: accountId !== null,
+            accountId,
+            orgId: 'org-1',
+            orgName: 'Acme',
+          }),
+        ),
+      )
+      await flush()
+    }
+    vi.stubGlobal(
+      'desktopApi',
+      new Proxy(
+        {},
+        {
+          get: (_t, prop: string) =>
+            /^on[A-Z]/.test(prop) ? () => () => {} : () => Promise.resolve(undefined),
+        },
+      ),
+    )
+    const onNewChat = vi.fn()
+    const onPromptChange = vi.fn()
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    act(() =>
+      root!.render(
+        createElement(
+          LocaleProvider,
+          { initial: 'en', children: null },
+          createElement(AiChatPanel, {
+            isOpen: true,
+            hasContent: true,
+            chat: [],
+            attachments: [],
+            attachNotice: null,
+            onPickAttachments: () => {},
+            onAddAttachmentPaths: () => {},
+            onAddPastedImage: () => {},
+            onRemoveAttachment: () => {},
+            prompt: 'words of the first account',
+            preview: null,
+            aiBusy: false,
+            onPromptChange,
+            onSend: () => {},
+            onStop: () => {},
+            onNewChat,
+            onUndo: () => {},
+            scopeRange: null,
+            scopeColumns: null,
+            scopeLocked: false,
+            onScopeDismiss: () => {},
+            onCitation: () => {},
+            onExpand: () => {},
+            onCollapse: () => {},
+          }),
+        ),
+      ),
+    )
+    await flush()
+    await signedInAs('first')
+    await signedInAs(null)
+    await signedInAs('first')
+    expect(onNewChat).not.toHaveBeenCalled()
+    expect(onPromptChange).not.toHaveBeenCalled()
+    await signedInAs('second')
+    expect(onNewChat).toHaveBeenCalledTimes(1)
+    expect(onPromptChange).toHaveBeenCalledWith('')
+  })
+
+  it('a collapsed panel says that it holds a draft or a file, never the words', async () => {
+    vi.stubGlobal(
+      'desktopApi',
+      new Proxy(
+        {},
+        {
+          get: (_t, prop: string) =>
+            /^on[A-Z]/.test(prop) ? () => () => {} : () => Promise.resolve(undefined),
+        },
+      ),
+    )
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    const render = (prompt: string, files: string[], hideRail = false) =>
+      act(() =>
+        root!.render(
+          createElement(
+            LocaleProvider,
+            { initial: 'en', children: null },
+            createElement(AiChatPanel, {
+              isOpen: false,
+              hideRail,
+              hasContent: true,
+              chat: [],
+              attachments: files.map((name) => ({
+                path: `/tmp/${name}`,
+                name,
+                ext: 'txt',
+                sizeBytes: 4,
+              })),
+              attachNotice: null,
+              onPickAttachments: () => {},
+              onAddAttachmentPaths: () => {},
+              onAddPastedImage: () => {},
+              onRemoveAttachment: () => {},
+              prompt,
+              preview: null,
+              aiBusy: false,
+              onPromptChange: () => {},
+              onSend: () => {},
+              onStop: () => {},
+              onNewChat: () => {},
+              onUndo: () => {},
+              scopeRange: null,
+              scopeColumns: null,
+              scopeLocked: false,
+              onScopeDismiss: () => {},
+              onCitation: () => {},
+              onExpand: () => {},
+              onCollapse: () => {},
+            }),
+          ),
+        ),
+      )
+    const held = () => container!.querySelector('[data-ai-held]')
+
+    render('', [])
+    await flush()
+    expect(held()).toBeNull()
+    render('unsent words', [])
+    expect(held()).not.toBeNull()
+    expect(container.innerHTML).not.toContain('unsent')
+    render('', ['notes.txt'])
+    expect(held()).not.toBeNull()
+    render('unsent words', [], true)
+    expect(held()).not.toBeNull()
+  })
+
   it('App.tsx handleSend reads no need hint: without UniWork AI the fixed planner answers (App.tsx cannot be mounted in jsdom)', () => {
     const app = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/App.tsx'),
@@ -560,6 +721,20 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(container.querySelector('.ai-msg-answer')?.textContent).toContain(replies[0]!.text)
   })
 
+  it('App.tsx handleSend takes the box files and text only for a send from the box (pinned from source)', () => {
+    const app = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/App.tsx'),
+      'utf8',
+    )
+    const start = app.indexOf('  function handleSend(')
+    const body = app.slice(start, app.indexOf('runAgent(instruction, sentAtts', start))
+    // a preset, a ribbon run and a selection ask name their instruction: the box is not theirs
+    expect(body).toMatch(
+      /overrideAttachments \?\?\s+\(overrideInstruction === undefined \? \(boxFiles \?\? attachmentsRef\.current\) : \[\]\)/,
+    )
+    expect(body).toContain('if (!overrideInstruction) setPrompt(clearSentText(instruction))')
+  })
+
   it('App.tsx handleSend sends nothing (no bubble, no regex planner) while the settings are unread or a run is busy or starting (UNI-2264)', () => {
     const app = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/App.tsx'),
@@ -572,5 +747,183 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(body).toMatch(
       /if \(agentConfigured && \(!loop \|\| loop\.busy \|\| runStartingRef\.current\)\) return false/,
     )
+  })
+
+  // another account signing in calls handleNewChat (the panel's account hook, tested above); what it
+  // lets go is in ai-conversation.test.ts
+  it('App.tsx drops a history read for an older conversation (pinned from source)', () => {
+    const app = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/App.tsx'),
+      'utf8',
+    )
+    expect(app).toContain('chatGenerationRef.current !== conversation || msgs.length === 0) return')
+  })
+
+  it('ExcelShell tells the message queue what onSend answered: a refused message stays queued (pinned from source)', () => {
+    const shell = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/ExcelShell.tsx'),
+      'utf8',
+    )
+    expect(shell).toMatch(/if \(aiBusy\) return false\s+return onSend\(text, atts\) === true/)
+  })
+
+  it('another account takes the box about a selection with it (pinned from source: App cannot be mounted here)', () => {
+    const app = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/App.tsx'),
+      'utf8',
+    )
+    expect(app).toMatch(/useAccountCut\(\(\) => setAiSelectionAskAnchor\(null\)\)/)
+  })
+
+  it('the panel sends the files the box held at Send, not one added while the skills are read', async () => {
+    ackUniworkDisclosureInFile()
+    let answer!: (text: string) => void
+    const body = new Promise<string>((resolve) => (answer = resolve))
+    vi.stubGlobal(
+      'desktopApi',
+      new Proxy(
+        {},
+        {
+          get: (_t, prop: string) => {
+            if (prop === 'getAiSettings')
+              return () => Promise.resolve({ provider: 'uniwork', providers: {} })
+            if (prop === 'skillsList')
+              return async () => [{ name: 'tables', description: 'Rows', relevant: true }]
+            if (prop === 'skillText') return () => body
+            if (prop === 'capabilities') return undefined
+            return /^on[A-Z]/.test(prop) ? () => () => {} : () => Promise.resolve(undefined)
+          },
+        },
+      ),
+    )
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    const file = (name: string) => ({ path: '/f/' + name, name, ext: 'txt', sizeBytes: 1 })
+    const onSend = vi.fn(() => true)
+    const render = (attachments: ReturnType<typeof file>[]) =>
+      act(() =>
+        root!.render(
+          createElement(
+            LocaleProvider,
+            { initial: 'en', children: null },
+            createElement(AiChatPanel, {
+              isOpen: true,
+              hasContent: true,
+              chat: [],
+              attachments,
+              attachNotice: null,
+              onPickAttachments: () => {},
+              onAddAttachmentPaths: () => {},
+              onAddPastedImage: () => {},
+              onRemoveAttachment: () => {},
+              prompt: 'Draft',
+              preview: null,
+              aiBusy: false,
+              onPromptChange: () => {},
+              onSend,
+              onStop: () => {},
+              onNewChat: () => {},
+              onUndo: () => {},
+              scopeRange: null,
+              scopeColumns: null,
+              scopeLocked: false,
+              onScopeDismiss: () => {},
+              onCitation: () => {},
+              onExpand: () => {},
+              onCollapse: () => {},
+            }),
+          ),
+        ),
+      )
+    const click = async (selector: string, which: (item: Element) => boolean = () => true) => {
+      await act(async () => {
+        ;[...container!.querySelectorAll<HTMLButtonElement>(selector)].find(which)!.click()
+      })
+      await flush()
+    }
+    render([file('old.txt')])
+    await flush()
+    await flush()
+    await click('.ai-plus-btn')
+    await click('.ai-plus-item', (item) => !!item.querySelector('.ai-plus-chevron'))
+    await click('.ai-plus-skill')
+    await click('.ai-send-btn')
+    expect(onSend).not.toHaveBeenCalled()
+
+    render([file('old.txt'), file('later.txt')])
+    await act(async () => answer('Add a header row.'))
+    await flush()
+
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect((onSend.mock.calls[0] as unknown[])[5]).toEqual([file('old.txt')])
+  })
+
+  it('a pasted picture is handed over at the paste, before its bytes are read', async () => {
+    vi.stubGlobal(
+      'desktopApi',
+      new Proxy(
+        {},
+        {
+          get: (_t, prop: string) => {
+            if (prop === 'getPathForFile') return () => ''
+            if (prop === 'capabilities') return undefined
+            return /^on[A-Z]/.test(prop) ? () => () => {} : () => Promise.resolve(undefined)
+          },
+        },
+      ),
+    )
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    const onAddPastedImage = vi.fn()
+    act(() =>
+      root!.render(
+        createElement(
+          LocaleProvider,
+          { initial: 'en', children: null },
+          createElement(AiChatPanel, {
+            isOpen: true,
+            hasContent: true,
+            chat: [],
+            attachments: [],
+            attachNotice: null,
+            onPickAttachments: () => {},
+            onAddAttachmentPaths: () => {},
+            onAddPastedImage,
+            onRemoveAttachment: () => {},
+            prompt: '',
+            preview: null,
+            aiBusy: false,
+            onPromptChange: () => {},
+            onSend: () => true,
+            onStop: () => {},
+            onNewChat: () => {},
+            onUndo: () => {},
+            scopeRange: null,
+            scopeColumns: null,
+            scopeLocked: false,
+            onScopeDismiss: () => {},
+            onCitation: () => {},
+            onExpand: () => {},
+            onCollapse: () => {},
+          }),
+        ),
+      ),
+    )
+    await flush()
+    const picture = new File(['x'], 'shot.png', { type: 'image/png' })
+    // still being read when another account signs in
+    picture.arrayBuffer = () => new Promise<ArrayBuffer>(() => {})
+    await act(async () => {
+      const paste = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(paste, 'clipboardData', {
+        value: { files: [picture], getData: () => '' },
+      })
+      container!.querySelector('textarea.ai-input')!.dispatchEvent(paste)
+    })
+
+    expect(onAddPastedImage).toHaveBeenCalledTimes(1)
+    expect(onAddPastedImage.mock.calls[0]![0]).toBeInstanceOf(Promise)
   })
 })

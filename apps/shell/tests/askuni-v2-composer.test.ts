@@ -453,6 +453,19 @@ describe('Ask UNI v2 composer', () => {
       expect(row.firstElementChild?.contains(plus)).toBe(true)
     })
 
+    it('hands one more control to the row, before the model picker', async () => {
+      const rightSide = () =>
+        [...host.querySelector('.mind-box-end')!.children].map((el) =>
+          el.querySelector('button[aria-haspopup="menu"]')
+            ? 'model'
+            : (el.getAttribute('data-test') ?? el.getAttribute('aria-label')),
+        )
+      await mount()
+      expect(rightSide()).toEqual(['model', en.askUniSend])
+      await mount({ extraControl: h('button', { 'data-test': 'extra' }, 'mode') })
+      expect(rightSide()).toEqual(['extra', 'model', en.askUniSend])
+    })
+
     it('focuses the box when a conversation is chosen', async () => {
       await mount({ conversationId: null })
       const other = document.createElement('button')

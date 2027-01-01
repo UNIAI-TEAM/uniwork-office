@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const cs = {
+  appImageZoomIn: 'Přiblížit',
+  appImageZoomOut: 'Oddálit',
+  appImageActualSize: 'Skutečná velikost',
+  appImageFitWindow: 'Přizpůsobit oknu',
+  appImageCloseEsc: 'Zavřít (Esc)',
   redactMenuLabel: 'Skrýt výběr před Mind',
   redactDialogDesc:
     'Vybraný obsah zůstane v dokumentu i v souboru; model uvidí jen zástupný symbol. Pojmenujte ho, aby věděl, co zastupuje.',
@@ -210,6 +215,7 @@ export const cs = {
   appCtxResetSlide: 'Obnovit snímek',
   appCtxSizePosition: 'Velikost a umístění…',
   appCtxSetDefaultShape: 'Nastavit jako výchozí obrazec',
+  appCtxViewPicture: 'Zobrazit obrázek',
   appCtxChangeShape: 'Změnit obrazec…',
   appCtxEditPoints: 'Upravit body',
   appCtxGroup: 'Seskupit',

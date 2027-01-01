@@ -195,4 +195,6 @@ export const hi = {
   presentNewTab: 'नया टैब',
   aiNotEnabled: 'आपके वर्कस्पेस में Mind चालू नहीं है',
   viewOnly: 'केवल देखें',
+  base64Badge: '[Base64 डेटा · {size}]',
+  base64Tooltip: 'Base64 डेटा (लगभग {size})',
 } satisfies Record<keyof typeof zh, string>

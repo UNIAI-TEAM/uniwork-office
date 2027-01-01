@@ -17,7 +17,17 @@ import appSource from '../src/renderer/App.tsx?raw'
 const translate = createI18n(strings)
 type Key = keyof typeof strings.zh
 
-/** property -> i18n key of the `const findStrings: FindPanelStrings = { ... }` literal in App.tsx */
+/** property -> i18n key of the object literal behind `const findStrings` (memoised) in App.tsx */
+/** `useMemo(() => ({ ... }), deps)` -> the `{ ... }` literal; anything else as it is */
+function literalOf(node: ts.Expression): ts.Expression {
+  if (ts.isCallExpression(node) && ts.isArrowFunction(node.arguments[0]!)) {
+    let body = node.arguments[0].body as ts.Expression
+    while (ts.isParenthesizedExpression(body)) body = body.expression
+    return body
+  }
+  return node
+}
+
 function findStringKeys(): Record<string, string> {
   const source = ts.createSourceFile(
     'App.tsx',
@@ -28,17 +38,15 @@ function findStringKeys(): Record<string, string> {
   )
   const keys: Record<string, string> = {}
   const visit = (node: ts.Node): void => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      node.name.getText(source) === 'findStrings' &&
-      node.initializer &&
-      ts.isObjectLiteralExpression(node.initializer)
-    ) {
-      for (const prop of node.initializer.properties) {
-        if (!ts.isPropertyAssignment(prop)) continue
-        const call = prop.initializer
-        if (ts.isCallExpression(call) && ts.isStringLiteralLike(call.arguments[0]!)) {
-          keys[prop.name.getText(source)] = call.arguments[0]!.text
+    if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'findStrings') {
+      const literal = node.initializer && literalOf(node.initializer)
+      if (literal && ts.isObjectLiteralExpression(literal)) {
+        for (const prop of literal.properties) {
+          if (!ts.isPropertyAssignment(prop)) continue
+          const call = prop.initializer
+          if (ts.isCallExpression(call) && ts.isStringLiteralLike(call.arguments[0]!)) {
+            keys[prop.name.getText(source)] = call.arguments[0]!.text
+          }
         }
       }
     }

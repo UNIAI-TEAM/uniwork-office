@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement } from 'react'
+import { ProviderLogo } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../locale'
 import type { AskUniEffort, AskUniModel } from '../../../shared/askuni-api'
 import type { AskUniModelSelection } from './model-choice'
@@ -18,6 +19,11 @@ const EFFORT_KEYS: Record<AskUniEffort | '', StringKey> = {
   high: 'askUniV2EffortHigh',
 }
 const STEPS = [1, 2, 3, 4, 5]
+
+/** as the web: Mind's mark for Auto; the organization's named models are Claude's */
+function Mark({ model }: { model: AskUniModel }): ReactElement {
+  return <ProviderLogo className="askuni2-mark" slug={model ? 'anthropic/' + model : undefined} />
+}
 
 function Bar({ label, value }: { label: string; value: number }): ReactElement {
   const { t } = useI18n()
@@ -134,6 +140,7 @@ export function AskUniModelPicker({
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
       >
+        <Mark model={model} />
         <span className="askuni2-pill-text">{current}</span>
         <Chevron />
       </button>
@@ -155,6 +162,7 @@ export function AskUniModelPicker({
             onClick={() => pickModel('')}
           >
             <span className="askuni2-radio-main">
+              <Mark model="" />
               {autoModel
                 ? t('askUniV2ModelAutoCurrent', { model: nameOf(autoModel) })
                 : t('askUniV2ModelAuto')}
@@ -170,7 +178,10 @@ export function AskUniModelPicker({
               className="askuni2-radio"
               onClick={() => pickModel(m.key)}
             >
-              <span className="askuni2-radio-main">{nameOf(m.key)}</span>
+              <span className="askuni2-radio-main">
+                <Mark model={m.key} />
+                {nameOf(m.key)}
+              </span>
               {MODEL_KEYS[m.key] ? (
                 <span className="askuni2-radio-desc">{t(MODEL_KEYS[m.key]!.desc)}</span>
               ) : null}

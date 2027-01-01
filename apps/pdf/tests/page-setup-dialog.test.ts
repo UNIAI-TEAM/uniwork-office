@@ -190,3 +190,39 @@ describe('PageSetupDialog', () => {
     expect(latest!.layoutIsPlain).toBe(false)
   })
 })
+
+describe('PrintDialog keyboard and names', () => {
+  const press = (key: string) =>
+    act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    })
+
+  it('moves the layout choice with the arrows, one tab stop for the group', async () => {
+    await openPrint()
+    render('print')
+    await settle()
+    const radios = [...document.querySelectorAll<HTMLButtonElement>('.pdf-print-mode')]
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1])
+    act(() => radios[0]!.focus())
+    press('ArrowRight')
+    expect(latest!.printLayout.mode).toBe('poster')
+    expect(document.activeElement).toBe(radios[1])
+    expect(radios.map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1])
+    press('ArrowUp')
+    press('ArrowLeft')
+    expect(latest!.printLayout.mode).toBe('booklet')
+    press('Home')
+    expect(latest!.printLayout.mode).toBe('size')
+    expect(document.activeElement).toBe(radios[0])
+  })
+
+  it('names the comments and forms list', async () => {
+    await openPrint()
+    render('print')
+    await settle()
+    const list = [...document.querySelectorAll('select')].find(
+      (s) => [...s.options].some((o) => o.value === 'off') && s.options.length === 2,
+    )!
+    expect(list.getAttribute('aria-label')).toMatch(/^Comments/)
+  })
+})

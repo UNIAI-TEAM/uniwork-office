@@ -440,4 +440,33 @@ describe('picture context menu', () => {
     find(items, t('ribbonReplacePicture'))?.onClick?.()
     expect(pictureEditActions.replacePicture).toHaveBeenCalledWith(ctx)
   })
+
+  it('has View Picture only for a picture with image data that is not a media poster frame', () => {
+    const openPictureViewer = vi.fn()
+    const menu = (node: Record<string, unknown>) =>
+      buildCtxItems(
+        makeCtx({
+          ctxMenu: { kind: 'element', x: 0, y: 0, targetId: 'p1' },
+          selectedIds: ['p1'],
+          slide: { nodes: [{ ...node, type: 'picture', sourceId: 'p1' }] },
+          openPictureViewer,
+        }),
+      )
+    const dataUrl = 'data:image/png;base64,AAAA'
+    // a plain picture: the row opens the viewer on the picture's own image
+    const plain = menu({ dataUrl })
+    const row = find(plain, t('appCtxViewPicture'))
+    expect(row).toBeDefined()
+    row!.onClick?.()
+    expect(openPictureViewer).toHaveBeenCalledWith('p1', dataUrl)
+    // it sits with Change Picture
+    const l = labels(plain)
+    expect(l[l.indexOf(t('ribbonReplacePicture')) + 1]).toBe(t('appCtxViewPicture'))
+    // a media poster frame plays instead
+    expect(
+      find(menu({ dataUrl, media: { kind: 'video' } }), t('appCtxViewPicture')),
+    ).toBeUndefined()
+    // a picture nothing has loaded image data for has nothing to show
+    expect(find(menu({}), t('appCtxViewPicture'))).toBeUndefined()
+  })
 })

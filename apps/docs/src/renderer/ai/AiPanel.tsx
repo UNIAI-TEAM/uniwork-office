@@ -1,4 +1,5 @@
 import {
+  MindPlusGlyph,
   AiWorkGroup,
   ClarifyCard,
   AiSkillChips,
@@ -37,6 +38,8 @@ import {
   isAcked as isUniworkDisclosureAcked,
   type AiTokenUsageView,
   useChatRunQueue,
+  clearSentText,
+  withoutSentFiles,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   useOverlayDock,
@@ -140,10 +143,6 @@ import {
   type AiRunDoneDetail,
   type AiSaveOfferDetail,
 } from './save-offer'
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
-import attachIcon from '../assets/attach-icon.png'
 import { IconNewChat, IconSidebarCollapse } from '../components/icons'
 import { isWebFrame } from '../capabilities'
 import { docsUniworkBoundForAi } from '../uniwork-doc-state'
@@ -326,6 +325,8 @@ interface AiPanelProps {
   onCollapse?: () => void
   /** Absolute path of the currently open file (used for chat-history persistence) */
   filePath?: string | null
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   /** queued selection-scoped edits (owned by App, which also owns the anchors) */
   editQueue?: DocsEditQueueItem[]
   onQueueEditInstruction?: (qid: string, instruction: string) => void
@@ -381,6 +382,7 @@ export function AiPanel({
   onExpand,
   onCollapse,
   filePath,
+  restoreHistory = true,
   editQueue = [],
   onQueueEditInstruction,
   onQueueRemove,
@@ -666,7 +668,9 @@ export function AiPanel({
       .resolveChat({ filePath: filePath ?? null, tempChatId })
       .then((ids) => {
         chatRefIds.current = ids
-        return api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
@@ -862,6 +866,21 @@ export function AiPanel({
     writerEpochRef.current++
     decidePartial(false)
   }
+
+  const mountedRef = useRef(true)
+  // the panel goes (another account, another document): what it started stops with it
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      abandonWriter()
+      clarifyResolverRef.current?.({ answers: '', cancelled: true })
+      clarifyResolverRef.current = null
+      loopRef.current?.cancel()
+    }
+    // unmount only: everything it stops is held in a ref
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   /** folds a run's document changes into one undo step (the loop's run hooks drive it) */
   const runHistoryRef = useRef<DocsRunHistoryGroup | null>(null)
@@ -1188,10 +1207,13 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
-  const run = () =>
+  const run = () => {
+    // the files of this message are those the box holds now, not when the skills are ready
+    const files = attachmentsRef.current
     skillAttachments.send(input.trim(), (prepared) =>
-      runWith(input.trim(), input.trim(), undefined, undefined, prepared),
+      runWith(input.trim(), input.trim(), undefined, undefined, prepared, files),
     )
+  }
 
   /** Image attachments are read as base64 and go multimodal with this user message (≤5MB per image, max 20) */
   const MAX_IMAGES_PER_MESSAGE = 20
@@ -1224,6 +1246,9 @@ export function AiPanel({
     /** null = a retry that had no scope; undefined = capture the live selection */
     retryScope?: AiScopeQuoteData | null,
     prepared?: PreparedSkillMessage,
+    /** the files the box held at Send, from a send from the box alone: nothing else may clear its
+     * text or take its files */
+    boxFiles?: AttachmentMeta[],
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const loop = loopRef.current
@@ -1232,17 +1257,17 @@ export function AiPanel({
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
     runSkillsRef.current = prepared ?? null
-    setInput('')
-    // The message consumes the composer attachments: they ride along (echoed on the
+    if (boxFiles) setInput(clearSentText(instruction))
+    // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
-    const sentAtts = attachmentsOverride ?? attachmentsRef.current
+    const sentAtts = attachmentsOverride ?? boxFiles ?? []
     if (!attachmentsOverride && sentAtts.length > 0) {
       const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
       sentAttachmentsRef.current = [
         ...sentAttachmentsRef.current,
         ...sentAtts.filter((a) => !seen.has(a.path)),
       ]
-      setAttachments([])
+      setAttachments(withoutSentFiles(sentAtts))
     }
     lastAttachmentsRef.current = sentAtts
     // the queue batch and the continue action carry their own display text: no selection quote
@@ -1296,6 +1321,8 @@ export function AiPanel({
         // a newer send (after New chat) owns the panel now: leave its state alone
         if (pendingSendRef.current !== pending) return
         pendingSendRef.current = null
+        // the panel went meanwhile (another account, another document): nothing may start
+        if (!mountedRef.current) return
         // the wait ended because another document replaced this one, or the
         // user stopped / reset the chat meanwhile: nothing to run
         if (
@@ -2297,9 +2324,6 @@ export function AiPanel({
             sendLabel={t('aiSend')}
             stopLabel={t('aiStop')}
             iconOnly
-            sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-            sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-            stopIcon={<img src={sendStop} alt="" aria-hidden />}
             textareaRef={inputRef}
             onChange={setInput}
             onSend={run}
@@ -2324,10 +2348,8 @@ export function AiPanel({
                 variant: filePath ? 'document' : 'local',
               },
             }}
-            footerStart={
+            plus={
               <>
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
                 {skillAttachments.enabled ? (
                   <SkillAttachmentMenu
                     state={skillAttachments}
@@ -2336,14 +2358,19 @@ export function AiPanel({
                   />
                 ) : (
                   <button
-                    className="ai-attach-btn"
+                    className="mind-icon-btn ai-attach-btn"
                     onClick={pickAttachments}
                     data-tip={t('aiAttachTitle')}
                     aria-label={t('aiAttachTitle')}
                   >
-                    <img src={attachIcon} alt="" aria-hidden />
+                    <MindPlusGlyph />
                   </button>
                 )}
+              </>
+            }
+            tools={
+              <>
+                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
                 {!readOnly && (
                   // under tracked-changes protection the pill is on and locked: aria-disabled (not
                   // disabled) keeps it in the Tab order, and the reason is an in-panel tip that opens on
@@ -2354,7 +2381,7 @@ export function AiPanel({
                     onMouseLeave={trackForced ? () => setTrackTipHover(false) : undefined}
                   >
                     <button
-                      className={`ai-track-btn${trackShown ? ' on' : ''}${trackForced ? ' locked' : ''}`}
+                      className={`mind-pill ai-track-btn${trackShown ? ' on' : ''}${trackForced ? ' locked' : ''}`}
                       onClick={toggleTrackChanges}
                       aria-disabled={trackForced ? true : undefined}
                       aria-describedby={trackForced ? 'ai-track-forced-reason' : undefined}
@@ -2406,6 +2433,11 @@ export function AiPanel({
                     )}
                   </span>
                 )}
+              </>
+            }
+            picker={
+              <>
+                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
               </>
             }
           />

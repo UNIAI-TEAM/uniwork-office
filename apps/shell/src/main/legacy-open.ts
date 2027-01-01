@@ -21,6 +21,7 @@ import {
   type OdfSourceFormat,
   type LegacyTargetFormat,
   LEGACY_TARGET_FOR_SOURCE as LEGACY_TARGET,
+  XLS_FILEPASS_DETAIL,
 } from './legacy-converter'
 import type { LegacyOpenStringKey } from './legacy-open-strings'
 import type { CloudConvertOutcome, CloudLegacyConvertInput } from './uniwork-docs/legacy-cloud-open'
@@ -718,6 +719,15 @@ export function createLegacyOpener(deps: LegacyOpenDeps) {
       if (controller.signal.aborted || disposed) return
       if (err instanceof LegacyConvertError) {
         if (err.code === 'cancelled') return
+        // the converter takes no password; the Sheets reader asks for it
+        if (err.detail === XLS_FILEPASS_DETAIL && source === 'xls') {
+          if (deps.openXlsValuesOnly(filePath)) {
+            deps.notice(
+              deps.t('legacyXlsProtectedValuesOnly', { name: fileName, ext: extname(fileName) }),
+            )
+            return
+          }
+        }
         if (err.code === 'converter_missing' && source === 'xls') {
           // the values-only reader still opens the cached cell values; say what it drops
           if (deps.openXlsValuesOnly(filePath)) {

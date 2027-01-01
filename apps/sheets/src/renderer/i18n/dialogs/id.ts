@@ -11,7 +11,7 @@ export const id = {
   dlgQueriesLoaded: '{rows} baris → {target}',
   dlgQueriesConnectionOnly: 'Hanya koneksi',
   dlgQueriesNote:
-    'Penyegaran kueri belum didukung. Kueri tetap tersimpan di file sehingga Excel masih bisa menyegarkannya; baris yang ditampilkan adalah hasil simpanan terakhir.',
+    'Kueri yang tidak dapat disegarkan di sini tetap disimpan di dalam berkas, sehingga Excel masih dapat menyegarkannya.',
   dlgQueriesGoHint: 'Klik untuk memilih baris yang dimuat',
   dlgQueriesError: 'Koneksi buku kerja tidak dapat dibaca: {error}',
   dlgAllowEditRangesTitle: 'Izinkan Edit Rentang',

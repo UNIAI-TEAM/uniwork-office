@@ -72,9 +72,12 @@ import {
   MAX_CREATE_DOCUMENT_CONTENT_CHARS,
   MAX_CREATE_DOCUMENT_TITLE_CHARS,
   MAX_CSV_EXPORT_CHARS,
+  MAX_PDF_EXPORT_PARTS,
   MAX_PDF_TEMPLATE_CHARS,
+  MAX_PRINT_HTML_CHARS,
   MAX_SAVE_EDITS,
   MAX_SAVE_EDITS_TOTAL,
+  MAX_SAVE_STRUCTURAL_OPS,
   SAVE_EDITS_CHUNK_JSON_MAX,
 } from '../shared/ipc-channels'
 import { installAiRunBridge } from '@genoffice/electron-utils/ai-run-bridge'
@@ -686,9 +689,9 @@ const desktopApi: DesktopApi = {
     ipcRenderer.on(IPC_CHANNELS.workbookRenamed, listener)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.workbookRenamed, listener)
   },
-  notifyPendingEdits(count) {
+  notifyPendingEdits(count, revision) {
     if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) return
-    ipcRenderer.send(IPC_CHANNELS.pendingEditsChanged, Math.floor(count))
+    ipcRenderer.send(IPC_CHANNELS.pendingEditsChanged, Math.floor(count), revision)
   },
   onCloseSaveRequest(callback) {
     const listener = (): void => callback()
@@ -1071,6 +1074,7 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     path,
     sha256,
     fileBytes,
+    fullCalcOnLoad,
     entryCount,
     sheets,
     styles,
@@ -1079,10 +1083,12 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     definedNames,
     readOnly,
     needsSaveAs,
+    unsavedNew,
     csvPath,
     emptyCsv,
     restoredFromRecovery,
     uniworkBound,
+    automaticRecoveryDisabled,
     passwordProtected,
   } = input
   if (
@@ -1092,6 +1098,7 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     typeof sha256 !== 'string' ||
     !/^[a-f0-9]{64}$/.test(sha256) ||
     (fileBytes !== undefined && !isNonnegativeInteger(fileBytes)) ||
+    (fullCalcOnLoad !== undefined && typeof fullCalcOnLoad !== 'boolean') ||
     !isNonnegativeInteger(entryCount) ||
     !Array.isArray(sheets) ||
     !Array.isArray(styles) ||
@@ -1100,10 +1107,12 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     !Array.isArray(definedNames) ||
     typeof readOnly !== 'boolean' ||
     (needsSaveAs !== undefined && typeof needsSaveAs !== 'boolean') ||
+    (unsavedNew !== undefined && typeof unsavedNew !== 'boolean') ||
     (csvPath !== undefined && (typeof csvPath !== 'string' || csvPath.length === 0)) ||
     (emptyCsv !== undefined && typeof emptyCsv !== 'boolean') ||
     (restoredFromRecovery !== undefined && typeof restoredFromRecovery !== 'boolean') ||
     (uniworkBound !== undefined && typeof uniworkBound !== 'boolean') ||
+    (automaticRecoveryDisabled !== undefined && typeof automaticRecoveryDisabled !== 'boolean') ||
     (passwordProtected !== undefined && typeof passwordProtected !== 'boolean')
   ) {
     throw new Error('Invalid workbook response.')
@@ -1150,6 +1159,18 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
         typeof table.showRowStripes !== 'boolean' ||
         typeof table.showColumnStripes !== 'boolean' ||
         (table.filterActive !== undefined && typeof table.filterActive !== 'boolean') ||
+        (table.filterColumns !== undefined &&
+          (!Array.isArray(table.filterColumns) ||
+            table.filterColumns.length > 1_000 ||
+            table.filterColumns.some((column: unknown) => {
+              // reuse the worksheet criteria guard: same shape, throw on junk
+              try {
+                parseAutoFilterColumn(column)
+                return false
+              } catch {
+                return true
+              }
+            }))) ||
         !isOptionalString(table.styleName) ||
         !isOptionalString(table.name) ||
         (table.columns !== undefined &&
@@ -1189,6 +1210,9 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
         showRowStripes: table.showRowStripes,
         showColumnStripes: table.showColumnStripes,
         ...(table.filterActive === undefined ? {} : { filterActive: table.filterActive }),
+        ...(table.filterColumns === undefined
+          ? {}
+          : { filterColumns: table.filterColumns.map(parseAutoFilterColumn) }),
         ...(table.name === undefined ? {} : { name: table.name }),
         // The reader reports a name as stored; cells spell its line break as LF.
         ...(table.columns === undefined
@@ -1403,6 +1427,7 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     ...(path === undefined ? {} : { path }),
     sha256,
     ...(fileBytes === undefined ? {} : { fileBytes }),
+    ...(fullCalcOnLoad === undefined ? {} : { fullCalcOnLoad }),
     entryCount,
     sheets: parsedSheets,
     activeTab,
@@ -1412,10 +1437,12 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     definedNames: parsedDefinedNames,
     readOnly,
     ...(needsSaveAs === undefined ? {} : { needsSaveAs }),
+    ...(unsavedNew === undefined ? {} : { unsavedNew }),
     ...(csvPath === undefined ? {} : { csvPath }),
     ...(emptyCsv === undefined ? {} : { emptyCsv }),
     ...(restoredFromRecovery === undefined ? {} : { restoredFromRecovery }),
     ...(uniworkBound === undefined ? {} : { uniworkBound }),
+    ...(automaticRecoveryDisabled === undefined ? {} : { automaticRecoveryDisabled }),
     ...(passwordProtected === undefined ? {} : { passwordProtected }),
     ...(themeColors === undefined ? {} : { themeColors: themeColors as string[] }),
     ...(parsedThemeFonts === undefined ? {} : { themeFonts: parsedThemeFonts }),
@@ -2636,7 +2663,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
   if (input.editsTransferId !== undefined && input.edits.length > 0)
     invalid('cell edits: inline edits mixed with a transfer')
   cappedArray('bulk constant fills', input.bulkConstantFills ?? [], 1_000)
-  cappedArray('structural operations', input.structuralOps, 1_000)
+  cappedArray('structural operations', input.structuralOps, MAX_SAVE_STRUCTURAL_OPS)
   cappedArray('chart edits', input.chartEdits, 100)
   cappedArray('visual edits', input.visualEdits, 100)
   cappedArray('visual additions', input.visualAdditions, 100)
@@ -3184,7 +3211,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
         !isNonnegativeInteger(index) ||
         !isNonnegativeInteger(count) ||
         count === 0 ||
-        count > 10_000 ||
+        count > 1_048_576 ||
         !isNonnegativeInteger(op.before) ||
         (op.before >= index && op.before <= index + count)
       ) {
@@ -3197,7 +3224,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
       !isNonnegativeInteger(index) ||
       !isNonnegativeInteger(count) ||
       count === 0 ||
-      count > 10_000
+      count > 1_048_576
     ) {
       throw new Error('Invalid workbook structural operation.')
     }
@@ -3290,7 +3317,7 @@ function isPdfExportRequest(request: unknown): boolean {
     request.fileName.length > 255 ||
     typeof request.html !== 'string' ||
     request.html.length === 0 ||
-    request.html.length > 20_000_000 ||
+    request.html.length > MAX_PRINT_HTML_CHARS ||
     typeof request.landscape !== 'boolean' ||
     !isPdfPageSize(request.pageSize) ||
     !isRecord(request.margins) ||
@@ -3316,7 +3343,25 @@ function isPdfExportRequest(request: unknown): boolean {
         !Number.isInteger(request.copies) ||
         request.copies < 1 ||
         request.copies > 999)) ||
-    (request.collate !== undefined && typeof request.collate !== 'boolean')
+    (request.collate !== undefined && typeof request.collate !== 'boolean') ||
+    (request.part !== undefined && !isPdfExportPart(request.part))
+  )
+}
+
+function isPdfExportPart(input: unknown): boolean {
+  return (
+    isRecord(input) &&
+    typeof input.id === 'string' &&
+    input.id.length > 0 &&
+    input.id.length <= 64 &&
+    typeof input.count === 'number' &&
+    Number.isInteger(input.count) &&
+    input.count >= 1 &&
+    input.count <= MAX_PDF_EXPORT_PARTS &&
+    typeof input.index === 'number' &&
+    Number.isInteger(input.index) &&
+    input.index >= 0 &&
+    input.index < input.count
   )
 }
 
@@ -3572,10 +3617,16 @@ function isDefinedNamesState(input: unknown): boolean {
   const { names, preserveNames } = input
   if (
     !Array.isArray(names) ||
-    names.length > 2_000 ||
+    names.length > 100_000 ||
     !Array.isArray(preserveNames) ||
-    preserveNames.length > 2_000 ||
-    preserveNames.some((name) => typeof name !== 'string' || name.length === 0)
+    preserveNames.length > 100_000 ||
+    !preserveNames.every(
+      (entry) =>
+        isRecord(entry) &&
+        typeof entry.name === 'string' &&
+        entry.name.length > 0 &&
+        (entry.sheetIndex === undefined || isNonnegativeInteger(entry.sheetIndex)),
+    )
   ) {
     return false
   }

@@ -32,7 +32,7 @@ describe('undo of a row delete', () => {
   it('leaves the file its formula', () => {
     const state = open()
     recordStructuralOp(state.editJournal, 's1', remove)
-    expect(recordStructuralOp(state.editJournal, 's1', insert, undefined, true)).toBe(false)
+    expect(recordStructuralOp(state.editJournal, 's1', insert, undefined, true)).not.toBeNull()
     undoWrite(state, { 3: { 0: { v: 'x' }, 3: { v: 6, t: 2 } } }, undone)
     expect(state.editJournal.cells.get('s1')?.size ?? 0).toBe(0)
     expect(state.editJournal.structuralOps.size).toBe(0)

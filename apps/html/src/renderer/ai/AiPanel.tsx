@@ -1,4 +1,5 @@
 import {
+  MindPlusGlyph,
   AiWorkGroup,
   ClarifyCard,
   AiSkillChips,
@@ -30,7 +31,7 @@ import {
   loadAiPanelWidth,
   saveAiPanelWidth,
 } from '@genoffice/ui'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import type { PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react'
 import {
@@ -72,6 +73,8 @@ import {
   Markdown,
   uniworkErrorForEntry,
   useChatRunQueue,
+  clearSentText,
+  withoutSentFiles,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   type AiScopeQuoteData,
@@ -87,10 +90,6 @@ import {
   useAskUniMode,
 } from '@genoffice/ui'
 import { workedStepsLabel } from './worked-steps'
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
-import attachIcon from '../assets/attach-icon.png'
 import { createDocumentSkill } from './html-skill'
 import { createFilesSkill } from './files-skill'
 import { createIntentSkill, type PageIntent } from './intent'
@@ -216,7 +215,21 @@ function AttachmentList({
 
 const PANEL_WIDTH_KEY = 'html-ai-panel-width'
 const MAX_SNAPSHOTS = 20
+const MAX_SNAPSHOT_BYTES = 25 * 1024 * 1024
+const MIN_SNAPSHOTS = 3
 const TOOL_OUTPUT_MAX_CHARS = 2000
+
+function trimSnapshots<T extends { doc: { text: string } }>(next: T[]): T[] {
+  const capped = next.slice(-MAX_SNAPSHOTS)
+  let totalBytes = 0
+  for (let i = capped.length - 1; i >= 0; i--) {
+    totalBytes += capped[i].doc.text.length * 2
+    if (totalBytes > MAX_SNAPSHOT_BYTES && capped.length - i > MIN_SNAPSHOTS) {
+      return capped.slice(i + 1)
+    }
+  }
+  return capped
+}
 
 interface ToolActivity {
   name: string
@@ -335,10 +348,11 @@ const MODEL_BRIDGE: AiModelPickerBridge = {
   },
 }
 
-export function AiPanel({
+export const AiPanel = memo(function AiPanel({
   deps,
   filePath,
   preset,
+  restoreHistory = true,
   draft,
   editQueue,
   onQueueEditInstruction,
@@ -356,6 +370,8 @@ export function AiPanel({
   filePath: string | null
   preset?: AiPreset | null
   draft?: AiDraft | null
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   editQueue: EditQueueItem[]
   onQueueEditInstruction: (qid: string, instruction: string) => void
   onQueueRemove: (qid: string) => void
@@ -853,9 +869,7 @@ export function AiPanel({
               hour: '2-digit',
               minute: '2-digit',
             })
-            setSnapshots((prev) =>
-              [...prev, { label, time, doc: snapshotBefore }].slice(-MAX_SNAPSHOTS),
-            )
+            setSnapshots((prev) => trimSnapshots([...prev, { label, time, doc: snapshotBefore }]))
           }
           const activity: ToolActivity = {
             name: call.name,
@@ -975,7 +989,9 @@ export function AiPanel({
         for (const msg of pendingPersistRef.current.splice(0)) {
           persistMessage(msg.role, msg.text, msg.tools, msg.attachments, msg.scope)
         }
-        return api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
@@ -1022,6 +1038,8 @@ export function AiPanel({
       .catch(() => {
         /* history load failures are silent */
       })
+    // once per mount: another account remounts the panel with a new key
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // answered receipts belong to the document they were given for: drop them when another
@@ -1067,6 +1085,9 @@ export function AiPanel({
     scope?: AiScopeQuoteData,
     fenceSids: readonly number[] | null = null,
     prepared?: PreparedSkillMessage,
+    /** the files the box held at Send, from a send from the box alone: nothing else may clear its
+     * text or take its files */
+    boxFiles?: AttachmentMeta[],
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
@@ -1074,15 +1095,15 @@ export function AiPanel({
     if (needModelHint !== null || !instruction || !loop || loop.busy) return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
-    // the message consumes the composer attachments: echoed on the bubble, images multimodal, files via the skill
-    const sentAtts = attachmentsOverride ?? attachmentsRef.current
+    // a send from the box consumes the composer attachments: echoed on the bubble, images multimodal, files via the skill
+    const sentAtts = attachmentsOverride ?? boxFiles ?? []
     if (sentAtts.length > 0) {
       const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
       sentAttachmentsRef.current = [
         ...sentAttachmentsRef.current,
         ...sentAtts.filter((a) => !seen.has(a.path)),
       ]
-      if (!attachmentsOverride) setAttachments([])
+      if (!attachmentsOverride) setAttachments(withoutSentFiles(sentAtts))
     }
     runSkillsRef.current = prepared ?? null
     stickToBottomRef.current = true
@@ -1113,7 +1134,7 @@ export function AiPanel({
       },
       { role: 'assistant', text: '', streaming: true },
     ])
-    setPrompt('')
+    if (boxFiles) setPrompt(clearSentText(instruction))
     setBusy(true)
     // persist what the user saw — a restored transcript must not surface the
     // internal batch protocol text behind a queue submission
@@ -1443,6 +1464,20 @@ export function AiPanel({
         })
       : composerAnnouncement
 
+  const newChat = () => {
+    msgQueue.clear()
+    stop()
+    loopRef.current?.reset()
+    setBusy(false)
+    setSaveOffer(null)
+    skillAttachments.clear()
+    setChat([])
+    setReceipts([])
+    setAttachments([])
+    setAttachNotice(null)
+    sentAttachmentsRef.current = []
+  }
+
   const liveText = panelLiveAnnouncement
   return (
     <aside
@@ -1486,19 +1521,7 @@ export function AiPanel({
           {chat.length > 0 && !askUni.active && (
             <button
               className="ai-header-btn"
-              onClick={() => {
-                msgQueue.clear()
-                stop()
-                loopRef.current?.reset()
-                setBusy(false)
-                setSaveOffer(null)
-                skillAttachments.clear()
-                setChat([])
-                setReceipts([])
-                setAttachments([])
-                setAttachNotice(null)
-                sentAttachmentsRef.current = []
-              }}
+              onClick={newChat}
               data-tip={t('aiNewChat')}
               aria-label={t('aiNewChat')}
             >
@@ -1994,16 +2017,15 @@ export function AiPanel({
             sendLabel={t('aiSend')}
             stopLabel={t('aiStop')}
             iconOnly
-            sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-            sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-            stopIcon={<img src={sendStop} alt="" aria-hidden />}
             textareaRef={inputRef}
             onChange={setPrompt}
-            onSend={() =>
+            onSend={() => {
+              // the files of this message are those the box holds now, not when the skills are ready
+              const files = attachmentsRef.current
               skillAttachments.send(prompt.trim(), (prepared) =>
-                send(prompt, undefined, false, undefined, undefined, null, prepared),
+                send(prompt, undefined, false, undefined, undefined, null, prepared, files),
               )
-            }
+            }}
             onStop={stop}
             onPasteFiles={(files) => void onPasteFiles(files)}
             onPasteText={onPasteText}
@@ -2026,10 +2048,8 @@ export function AiPanel({
                 variant: filePath ? 'document' : 'local',
               },
             }}
-            footerStart={
+            plus={
               <>
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
                 {skillAttachments.enabled ? (
                   <SkillAttachmentMenu
                     state={skillAttachments}
@@ -2039,14 +2059,20 @@ export function AiPanel({
                 ) : (
                   <button
                     type="button"
-                    className="ai-attach-btn"
+                    className="mind-icon-btn ai-attach-btn"
                     onClick={() => void pickAttachments()}
                     data-tip={t('aiAttachTitle')}
                     aria-label={t('aiAttachTitle')}
                   >
-                    <img src={attachIcon} alt="" aria-hidden />
+                    <MindPlusGlyph />
                   </button>
                 )}
+              </>
+            }
+            tools={<>{sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}</>}
+            picker={
+              <>
+                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
               </>
             }
           />
@@ -2054,7 +2080,7 @@ export function AiPanel({
       </div>
     </aside>
   )
-}
+})
 
 /** Tool activity group (docs parity): auto-opens while tools run, auto-collapses into
  *  "Worked · N steps" when they finish; a manual toggle always wins */

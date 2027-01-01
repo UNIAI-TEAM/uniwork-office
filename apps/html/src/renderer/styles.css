@@ -536,6 +536,7 @@ html.genoffice-popover-open .ribbon-tabs {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  contain: layout style paint;
 }
 
 .source-editor .cm-editor {
@@ -857,12 +858,6 @@ html.genoffice-popover-open .ribbon-tabs {
   }
 }
 
-/* the no-key hint link: this module's accent is near-black / near-white, so on the accent it read as
-   plain text; the info blue marks it as a link (shared rule: @genoffice/ui ai-model-picker.css) */
-.ai-input-need-link {
-  color: var(--info);
-}
-
 /* collapsed AI sidebar: thin rail on the left edge (same as docs) */
 .ai-rail {
   display: flex;
@@ -1102,6 +1097,15 @@ html.genoffice-popover-open .ribbon-tabs {
   margin: 0 0 16px;
 }
 
+.ai-md .ai-md-math-display {
+  display: block;
+  margin: 0 0 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.ai-md .ai-md-math-display .katex-display {
+  margin: 0;
+}
 .ai-md :last-child {
   margin-bottom: 0;
 }
@@ -1794,31 +1798,6 @@ html.genoffice-popover-open .ribbon-tabs {
   stroke-linejoin: round;
 }
 
-/* attachments (same contract as the docs panel): paperclip in the composer footer,
-   chips above the textarea, read-only echo on the sent bubble */
-.ai-attach-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-}
-
-.ai-attach-btn img {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.ai-attach-btn:hover {
-  filter: brightness(0.7);
-}
-
 .ai-attachments {
   display: flex;
   gap: 8px;
@@ -1981,103 +1960,6 @@ html.genoffice-popover-open .ribbon-tabs {
   font-family: var(--gs-font-sans);
 }
 
-/* composer card — 16px radius, default border, production float shadow */
-.ai-input-box {
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-16);
-  background: var(--color-bg-page);
-  box-shadow: 0 6px 30px var(--hx-shadow-soft);
-  transition:
-    border-color var(--transition-fast),
-    box-shadow var(--transition-fast);
-}
-
-.ai-input-box textarea {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  resize: none;
-  border: none;
-  background: none;
-  border-radius: var(--radius-16) var(--radius-16) 0 0;
-  /* vertical gaps live on margin, not padding (as docs/pdf): padding eats into the min-height, so a
-   * placeholder wrapped to two lines (narrow panel) ran under the hint below the box */
-  padding: 0 14px;
-  margin: 12px 0 4px;
-  font-size: 16px;
-  font-family: inherit;
-  line-height: 24px;
-  outline: none;
-  color: var(--color-text-primary);
-  min-height: 64px;
-  max-height: 147px;
-  overflow-y: auto;
-}
-
-.ai-input-box textarea::placeholder {
-  color: var(--color-text-tertiary);
-}
-
-.ai-input-footer {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px 8px 10px;
-}
-
-.ai-input-hint {
-  font-size: var(--text-caption);
-  color: var(--color-text-tertiary);
-  user-select: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ai-send-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  margin-left: auto;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 35%;
-  background: transparent;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.ai-send-btn img {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.ai-send-btn:hover:not(:disabled) {
-  filter: brightness(0.92);
-}
-
-.ai-send-btn:active:not(:disabled) {
-  filter: brightness(0.88);
-  transform: scale(0.98);
-}
-
-.ai-send-btn:disabled {
-  cursor: default;
-}
-
-/* Stop button while generating: brand-supplied art (white square on black), transparent button chrome */
-.ai-send-btn.ai-stop-btn {
-  background: transparent;
-}
-
-.ai-send-btn.ai-stop-btn:hover {
-  filter: brightness(0.92);
-}
-
 .ai-msg-undelivered {
   margin-top: 6px;
   display: flex;
@@ -2197,8 +2079,8 @@ html.genoffice-popover-open .ribbon-tabs {
   cursor: pointer;
 }
 
-/* anchored ask popover (shared look with docs/slides, markdown tokens) */
-.ai-ask-pop {
+/* the link address popover */
+.link-pop {
   position: fixed;
   z-index: 60;
   display: flex;
@@ -2211,50 +2093,13 @@ html.genoffice-popover-open .ribbon-tabs {
   box-shadow: var(--hx-pop-shadow);
 }
 
-.ai-ask-pop-close {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-
-.ai-ask-pop-close:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.ai-ask-pop-close:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.ai-ask-pop-title {
-  padding-right: 24px;
+.link-pop-title {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text);
 }
 
-.ai-ask-pop-sub {
-  margin-top: -4px;
-  font-size: 11.5px;
-  color: var(--text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ai-ask-pop-input {
+.link-pop-input {
   width: 100%;
   box-sizing: border-box;
   padding: 7px 10px;
@@ -2267,11 +2112,11 @@ html.genoffice-popover-open .ribbon-tabs {
   outline: none;
 }
 
-.ai-ask-pop-input:focus {
+.link-pop-input:focus {
   border-color: var(--accent);
 }
 
-.ai-ask-pop-input[aria-invalid='true'] {
+.link-pop-input[aria-invalid='true'] {
   border-color: var(--danger);
 }
 
@@ -2279,71 +2124,6 @@ html.genoffice-popover-open .ribbon-tabs {
   margin-top: 6px;
   font-size: 11.5px;
   color: var(--danger-text);
-}
-
-.ai-ask-pop-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.ai-ask-chip {
-  padding: 3px 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-
-.ai-ask-chip:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.ai-ask-pop-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.ai-ask-cancel,
-.ai-ask-confirm {
-  padding: 5px 12px;
-  border-radius: var(--radius-6);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.ai-ask-cancel {
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--color-text-secondary);
-}
-
-.ai-ask-cancel:hover {
-  background: var(--hover);
-}
-
-.ai-ask-cancel:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.ai-ask-confirm {
-  border: 1px solid transparent;
-  background: var(--color-ai-action);
-  color: var(--color-ai-action-text);
-}
-
-.ai-ask-confirm:hover:not(:disabled) {
-  background: var(--color-ai-action-hover);
-}
-
-.ai-ask-confirm:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 /* ---- queue card above the composer ---- */

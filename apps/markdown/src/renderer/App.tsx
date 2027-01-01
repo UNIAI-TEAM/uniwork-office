@@ -4,7 +4,7 @@ import {
   serializeMarkdown,
   type MarkdownSourceSnapshot,
 } from './markdown/roundtripSerializer'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   ImageViewer,
   aiPanelInitiallyOpen,
@@ -13,11 +13,13 @@ import {
   useImageGenerationOffered,
   UniAiMark,
   useAiSidebarEnabled,
+  useAccountCut,
 } from '@genoffice/ui'
 import {
   pollUntilReady,
   runHeadlessRendererExport,
 } from '@genoffice/electron-utils/headless-export'
+import { safeExternalUrl } from '@genoffice/electron-utils/safe-external-url'
 import { EditorContent, useEditor } from '@tiptap/react'
 import {
   FindPanel,
@@ -58,7 +60,13 @@ import { revealWikiFragment, wikiFragmentPosition, wikiTarget } from './editor/w
 import type { WikiSuggestController, WikiSuggestState } from './editor/wikiSuggest'
 import { dirOf, refreshWebPictures, setImageBaseDir, VIEW_IMAGE_EVENT } from './editor/localImage'
 import { Ribbon } from './components/Ribbon'
-import type { MarkdownTheme } from '../shared/markdown-theme'
+import {
+  isUserMarkdownTheme,
+  type MarkdownTheme,
+  type UserMarkdownThemeInfo,
+} from '../shared/markdown-theme'
+import { applyMarkdownTheme } from './user-theme'
+import { pageSizeInches, pageViewWidthPx, type MarkdownPageSize } from '../shared/markdown-page'
 import { ImageHostDialog } from './components/ImageHostDialog'
 import { RedactMenu } from './components/RedactMenu'
 import { OutlinePane } from './components/OutlinePane'
@@ -167,6 +175,16 @@ export function deriveAutoFileName(editor: Editor): string {
   return ''
 }
 
+function followEditorLink(event: MouseEvent<HTMLDivElement>): void {
+  if (event.defaultPrevented || !(event.ctrlKey || event.metaKey)) return
+  if (!(event.target instanceof Element)) return
+  const href = event.target.closest('a[href]')?.getAttribute('href')
+  const target = safeExternalUrl(href, { allowedProtocols: ['http:', 'https:', 'mailto:'] })
+  if (!target) return
+  event.preventDefault()
+  window.open(target, '_blank', 'noopener')
+}
+
 export default function App() {
   const { lang, t } = useI18n()
   const [status, setStatus] = useState<LoadStatus>('loading')
@@ -174,6 +192,7 @@ export default function App() {
   // a .txt/.json has no block document behind it: it is edited as source so
   // that saving cannot reinterpret it as markdown
   const [textMode, setTextMode] = useState<TextMode>('markdown')
+  const textModeRef = useRef<TextMode>('markdown')
   const sourceRef = useRef<PlainTextEditorHandle | null>(null)
   const sourceTextRef = useRef('')
   const sourceFormatRef = useRef<SourceTextFormat>({ bom: false, eol: '\n', trailingNewline: true })
@@ -221,11 +240,29 @@ export default function App() {
   const pendingSourceRef = useRef<string | null>(null)
   const sourceApplyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const syncSourceFromEditorRef = useRef<() => void>(() => {})
+  // the source view folds long lines only when the reader asks for it (#3098);
+  // the choice is kept with the paper theme
+  const [sourceWrap, setSourceWrap] = useState(false)
+  useEffect(() => {
+    window.markdownApi
+      .getSourceWrap?.()
+      .then(setSourceWrap)
+      .catch(() => {})
+  }, [])
+  const toggleSourceWrap = (): void => {
+    const next = !sourceWrap
+    setSourceWrap(next)
+    window.markdownApi.setSourceWrap(next).catch(() => {})
+  }
   const [spellcheck, setSpellcheck] = useState(
     () => localStorage.getItem('mdapp.spellcheck') !== '0',
   )
   // paper theme (markdown-themes.css scopes the palette on data-markdown-theme)
   const [mdTheme, setMdTheme] = useState<MarkdownTheme>('default')
+  const mdThemeRef = useRef(mdTheme)
+  mdThemeRef.current = mdTheme
+  /** themes the user added as CSS files (genoffice#3170), listed after the built-in ones */
+  const [userThemes, setUserThemes] = useState<UserMarkdownThemeInfo[]>([])
   useEffect(() => {
     window.markdownApi
       .getMarkdownTheme?.()
@@ -234,11 +271,52 @@ export default function App() {
   }, [])
   const pickMarkdownTheme = (theme: MarkdownTheme): void => {
     setMdTheme(theme)
-    // the boot path sets this once; live picks re-scope it here
-    if (theme === 'default') document.documentElement.removeAttribute('data-markdown-theme')
-    else document.documentElement.setAttribute('data-markdown-theme', theme)
+    // the boot path applies the saved theme once; live picks apply here
+    void applyMarkdownTheme(theme).then((ok) => {
+      // the theme's file vanished between listing and picking: back to the default paper
+      if (!ok && mdThemeRef.current === theme) pickMarkdownTheme('default')
+    })
     window.markdownApi.setMarkdownTheme(theme).catch(() => {})
   }
+  const pickMarkdownThemeRef = useRef(pickMarkdownTheme)
+  pickMarkdownThemeRef.current = pickMarkdownTheme
+  // the themes folder changed: re-list, and re-read the picked user theme so an edit shows at once
+  useEffect(() => {
+    const refresh = (): void => {
+      void window.markdownApi
+        .listUserThemes?.()
+        .then((themes) => {
+          setUserThemes(themes)
+          const current = mdThemeRef.current
+          if (!isUserMarkdownTheme(current)) return
+          if (themes.some((theme) => theme.id === current)) void applyMarkdownTheme(current)
+          else pickMarkdownThemeRef.current('default')
+        })
+        .catch(() => {})
+    }
+    refresh()
+    return window.markdownApi.onUserThemesChanged?.(refresh)
+  }, [])
+  // page geometry (genoffice#2950): the view shows the picked sheet, the PDF exports on it
+  const [mdPageSize, setMdPageSize] = useState<MarkdownPageSize>('auto')
+  // the headless export runs before React draws again: it reads the size from the ref
+  const mdPageSizeRef = useRef(mdPageSize)
+  mdPageSizeRef.current = mdPageSize
+  const savedPageSizeRef = useRef<Promise<void> | undefined>(undefined)
+  useEffect(() => {
+    savedPageSizeRef.current = window.markdownApi
+      .getMarkdownPageSize?.()
+      .then((size) => {
+        mdPageSizeRef.current = size
+        setMdPageSize(size)
+      })
+      .catch(() => {})
+  }, [])
+  const pickMarkdownPageSize = (size: MarkdownPageSize): void => {
+    setMdPageSize(size)
+    window.markdownApi.setMarkdownPageSize(size).catch(() => {})
+  }
+  const mdPageWidthPx = pageViewWidthPx(mdPageSize)
   // off by default: it takes over the editor's right-click menu, and a reader
   // should opt into that rather than discover it
   const [redactEnabled, setRedactEnabled] = useState(
@@ -268,10 +346,10 @@ export default function App() {
   // file is loaded or saved, and whenever the pairing could not be established
   const sourceMapRef = useRef<SourceMap | null>(null)
   /** the body a save writes: unchanged blocks verbatim from disk, edited runs re-serialized */
-  const bodyMarkdown = (current: Editor): string => {
+  const bodyMarkdown = useCallback((current: Editor): string => {
     const map = sourceMapRef.current
     return map ? spliceMarkdown(current, current.state.doc, map) : current.getMarkdown()
-  }
+  }, [])
   const filePathRef = useRef<string | null>(null)
   const renameRequest = useRef(0)
   const reloadRevision = useRef(0)
@@ -553,6 +631,7 @@ export default function App() {
       overwriteRef.current = false
       setDiskNotice(null)
       const mode = textModeForPath(path)
+      textModeRef.current = mode
       setTextMode(mode)
       if (sourceApplyTimerRef.current) clearTimeout(sourceApplyTimerRef.current)
       sourceApplyTimerRef.current = null
@@ -720,7 +799,10 @@ export default function App() {
   /** Snapshot the active surface without committing an edit or moving the caret. */
   const currentFileText = useCallback((): string | null => {
     if (statusRef.current !== 'ready') return null
-    if (sourceMode) return writeSourceText(sourceTextRef.current, sourceFormatRef.current)
+    // the ref, not the state: a load is marked ready before React has drawn the new mode
+    if (isSourceMode(textModeRef.current)) {
+      return writeSourceText(sourceTextRef.current, sourceFormatRef.current)
+    }
     const pending = pendingFileText()
     if (pending !== null) return pending
     const current = editorRef.current
@@ -731,12 +813,14 @@ export default function App() {
       () => bodyMarkdown(current),
       originalSourceRef.current,
     )
-  }, [pendingFileText, sourceMode])
+  }, [bodyMarkdown, pendingFileText])
 
   // web bridge: the text a save would write now, read by the draft writer without saving
   useEffect(() => window.markdownApi.provideText?.(currentFileText), [currentFileText])
 
   const openSource = useCallback(() => {
+    // a plain text file is its source already
+    if (isSourceMode(textModeRef.current)) return
     const text = currentFileText()
     if (text === null) return
     setSourceText(text)
@@ -831,7 +915,7 @@ export default function App() {
       origin?: 'auto',
       nativeSaveId?: number,
     ): Promise<boolean> => {
-      if (sourceMode) return doSaveSource(mode, origin, nativeSaveId)
+      if (isSourceMode(textModeRef.current)) return doSaveSource(mode, origin, nativeSaveId)
       flushSource()
       const current = editorRef.current
       const allowed = mode === 'saveAs' ? cap('saveAs') : cap('save')
@@ -954,7 +1038,7 @@ export default function App() {
         savingRef.current = false
       }
     },
-    [flushSource, sourceMode, doSaveSource],
+    [bodyMarkdown, flushSource, doSaveSource],
   )
 
   /** another program wrote the file: swap the text in, keep caret and scroll, leave undo history alone */
@@ -1076,10 +1160,12 @@ export default function App() {
       try {
         if (format === 'pdf') {
           const html = buildPrintHtml(current.view.dom, suggestedName)
+          const sheet = pageSizeInches(mdPageSizeRef.current)
           const result = await window.markdownApi.exportPdf({
             html,
             suggestedName,
             ...(outPath ? { outPath } : {}),
+            ...(sheet ? { pageSize: sheet } : {}),
           })
           if (!result.ok) console.error('[markdown] pdf export failed:', result.error)
           return result.ok && !('canceled' in result)
@@ -1130,11 +1216,13 @@ export default function App() {
       if (!outPath) return
       const report = await runHeadlessRendererExport(
         outPath,
-        () =>
-          pollUntilReady(() => {
+        async () => {
+          await savedPageSizeRef.current
+          await pollUntilReady(() => {
             if (statusRef.current === 'error') throw new Error('the input document did not open')
             return statusRef.current === 'ready'
-          }, 'no document opened'),
+          }, 'no document opened')
+        },
         (target) => runExport('pdf', target),
       )
       window.markdownApi.headlessExportDone(report)
@@ -1465,6 +1553,12 @@ export default function App() {
     if (editorRef.current) clearQueueAnchors(editorRef.current)
     setEditQueue([])
   }, [])
+  // another account signed in over this tab: the panel starts over, and what this window holds
+  // for the first one goes with it
+  const accountCut = useAccountCut(() => {
+    queueClear()
+    setAiPreset(null)
+  })
   /** a submission hands its items to the run and drops them from the queue */
   const queueConsume = useCallback((qids: string[]): void => {
     if (editorRef.current) removeQueueAnchors(editorRef.current, qids)
@@ -1603,6 +1697,10 @@ export default function App() {
         imageEnabled={Boolean(filePath)}
         mdTheme={mdTheme}
         onMarkdownTheme={pickMarkdownTheme}
+        userThemes={userThemes}
+        onOpenThemesFolder={() => void window.markdownApi.openUserThemesFolder?.()}
+        mdPageSize={mdPageSize}
+        onMarkdownPageSize={pickMarkdownPageSize}
         onInsertImage={insertImage}
         onImageHost={cap('imageHost') ? () => setImageHostOpen(true) : undefined}
         frontmatterOpen={fmOpen}
@@ -1678,6 +1776,8 @@ export default function App() {
             {/* mounted only after the file is loaded so chat history resolves against the real path */}
             {status === 'ready' && (
               <AiPanel
+                key={accountCut}
+                restoreHistory={accountCut === 0}
                 deps={aiDeps}
                 filePath={filePath}
                 preset={aiPreset}
@@ -1712,6 +1812,8 @@ export default function App() {
         {tagsOpen && !sourceMode && (
           <TagsPane onOpen={(path) => void window.markdownApi.openSourcePath(path)} />
         )}
+        {/* queued selection edits live here: the tab must not sleep over them, panel shown or not */}
+        {editQueue.length > 0 && <span data-ai-held="" hidden />}
         <div className="app-content">
           {showFind && findTarget && (
             <FindPanel
@@ -1749,7 +1851,13 @@ export default function App() {
                 className={`editor-scroll${sourceViewOpen ? ' source-off' : ''}`}
                 ref={scrollRef}
               >
-                <div className="doc-page" style={{ zoom: zoom / 100 }}>
+                <div
+                  className="doc-page"
+                  style={{
+                    zoom: zoom / 100,
+                    ...(mdPageWidthPx ? { '--md-page-width': `${mdPageWidthPx}px` } : {}),
+                  }}
+                >
                   {fmOpen && (
                     <FrontmatterPanel
                       value={fmText}
@@ -1757,7 +1865,7 @@ export default function App() {
                       readOnly={!canEdit || uniwork.readOnly}
                     />
                   )}
-                  <EditorContent editor={editor} />
+                  <EditorContent editor={editor} onClick={followEditorLink} />
                 </div>
               </div>
               {sourceViewOpen && (
@@ -1766,6 +1874,8 @@ export default function App() {
                   onChange={onSourceChange}
                   onFocusChange={onSourceFocusChange}
                   readOnly={!canEdit || uniwork.readOnly}
+                  wrap={sourceWrap}
+                  onToggleWrap={toggleSourceWrap}
                 />
               )}
             </>
@@ -1877,6 +1987,8 @@ export default function App() {
       {!sourceMode && <TableMenu editor={editor} scrollRef={scrollRef} zoom={zoom} />}
       {editor && !sourceMode && status === 'ready' && aiEnabled && canEdit && !uniwork.readOnly && (
         <AiAskPopover
+          // its words are one account's: another one gets a new box
+          key={accountCut}
           editor={editor}
           imageGenerationOffered={imageGenerationOffered}
           queueFull={editQueue.length >= EDIT_QUEUE_MAX}

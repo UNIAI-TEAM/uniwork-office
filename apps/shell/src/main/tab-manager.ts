@@ -44,7 +44,9 @@ import {
   nudgeQueuedWorkbook,
   queueSheetsAiPreset,
   queueWorkbookForView,
+  keepSheetsWork,
   requestSheetsClose,
+  sheetsEditVersion,
   setActiveSheetsWebContents,
   setSheetsNewBlank,
   sheetsPendingEditCount,
@@ -1139,9 +1141,12 @@ export class TabManager {
       if (tab.filePath !== path) return false
       return await confirmDocumentClose(
         {
-          kind,
           path: () => (tab.present ? undefined : tab.filePath),
           dirty: async () => isDirty(),
+          ...(kind === 'sheets' && {
+            version: () => sheetsEditVersion(webContents.id),
+            kept: () => keepSheetsWork([webContents.id]),
+          }),
           ask: async (onDiscard) => {
             // Bring the tab into view so the save prompt has visible context.
             if (this.activeId !== id) this.activateTab(id)
@@ -1569,7 +1574,7 @@ async function idleEditorView(wc: WebContents): Promise<boolean> {
     const idle: unknown = await wc.executeJavaScriptInIsolatedWorld(1001, [
       {
         code: `document.readyState === 'complete' &&
-        !document.querySelector('dialog[open], [role="dialog"], .ai-msg, .ai-queue-strip, .ai-skill-chip, .ai-attachments') &&
+        !document.querySelector('dialog[open], [role="dialog"], .ai-msg, .ai-queue-strip, .ai-skill-chip, .ai-attachments, [data-ai-held]') &&
         !Array.from(document.querySelectorAll('textarea')).some(el => el.value.trim()) &&
         !Array.from(document.querySelectorAll('input:not([type]), input[type="text"], input[type="search"]')).some(el => el.value !== el.defaultValue)`,
       },

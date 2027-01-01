@@ -1527,6 +1527,14 @@ export interface HomeApi {
   askUniFeedbackSet: AskUniV2Bridge['askUniFeedbackSet']
   askUniFeedbackClear: AskUniV2Bridge['askUniFeedbackClear']
   askUniLookup: AskUniV2Bridge['askUniLookup']
+  /** UNI-3062: Mind's proposal card and mode (the web's commands, sent by main) */
+  askUniProposalApply: AskUniV2Bridge['askUniProposalApply']
+  askUniProposalReject: AskUniV2Bridge['askUniProposalReject']
+  askUniProposalUndo: AskUniV2Bridge['askUniProposalUndo']
+  askUniProposalEdit: AskUniV2Bridge['askUniProposalEdit']
+  askUniProposalApplyMany: AskUniV2Bridge['askUniProposalApplyMany']
+  askUniProposalUndoMany: AskUniV2Bridge['askUniProposalUndoMany']
+  askUniModeSet: AskUniV2Bridge['askUniModeSet']
   uniworkListWorkspaces(): Promise<UniworkResult<UniworkWorkspaceRef[]>>
   uniworkListDocuments(query: UniworkDocListQuery): Promise<UniworkResult<UniworkDocListPage>>
   /** documents shared directly with me, aggregated across the selected org's workspaces (S17) */

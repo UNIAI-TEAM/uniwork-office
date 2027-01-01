@@ -7,7 +7,7 @@
  * coordinates and refreshed while the canvas scrolls or zooms.
  */
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { UniAiMark, useAiPanelPrefs, useImeEnterGuard } from '@genoffice/ui'
+import { UniAiMark, useAiPanelPrefs, useImeEnterGuard, MindBox } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../i18n/locale'
 import {
   EDIT_INSTRUCTION_MAX,
@@ -248,7 +248,7 @@ export function AiAskPopover({
   const canSubmit = text.trim().length > 0
 
   return (
-    <div
+    <MindBox
       ref={boxRef}
       className="ai-ask-pop"
       style={{ left, top, width: WIDTH }}
@@ -292,7 +292,7 @@ export function AiAskPopover({
       {preview && <div className="ai-ask-pop-sub">{truncate(preview, 60)}</div>}
       <input
         ref={inputRef}
-        className="ai-ask-pop-input"
+        className="mind-box-field ai-ask-pop-input"
         value={text}
         maxLength={EDIT_INSTRUCTION_MAX}
         placeholder={t('aiAskPlaceholder')}
@@ -327,14 +327,14 @@ export function AiAskPopover({
         {onSendNow ? (
           <>
             <button
-              className="ai-ask-cancel"
+              className="mind-pill ai-ask-cancel"
               disabled={!canSubmit}
               onClick={() => canSubmit && onSendNow(text.trim())}
             >
               {t('aiAskSendNow')}
             </button>
             <button
-              className="ai-ask-confirm"
+              className="mind-cta ai-ask-confirm"
               disabled={!canSubmit || queueFull}
               data-tip={queueFull ? t('aiAskQueueFull', { max: EDIT_QUEUE_MAX }) : undefined}
               onClick={() => canSubmit && !queueFull && onSubmit(text.trim())}
@@ -344,11 +344,11 @@ export function AiAskPopover({
           </>
         ) : (
           <>
-            <button className="ai-ask-cancel" onClick={onCancel}>
+            <button className="mind-pill ai-ask-cancel" onClick={onCancel}>
               {t('paneCancel')}
             </button>
             <button
-              className="ai-ask-confirm"
+              className="mind-cta ai-ask-confirm"
               disabled={!canSubmit}
               onClick={() => canSubmit && onSubmit(text.trim())}
             >
@@ -357,6 +357,6 @@ export function AiAskPopover({
           </>
         )}
       </div>
-    </div>
+    </MindBox>
   )
 }

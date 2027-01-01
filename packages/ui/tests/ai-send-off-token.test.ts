@@ -1,30 +1,26 @@
-// A disabled Send button shows a pale brand square; in dark themes it must be dimmed through a
-// token defined in all three tokens.css blocks (light, dark, system-dark fallback), shared by
-// every module's AI panel via ai-model-picker.css.
+// A disabled Send must look off in every theme. Send is a glyph on Mind's blue now (no art to
+// dim), so the shared box fades it; the filter token and the image rules that dimmed the old art
+// are gone.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const src = (name: string) => readFileSync(resolve(__dirname, '../src', name), 'utf8')
 
-describe('disabled Send button token', () => {
-  const tokens = src('tokens.css')
-  const blocks = tokens.split(/\n(?=\[data-theme='dark'\]|@media \(prefers-color-scheme: dark\))/)
-
-  it('has a value in the light, dark and system-dark blocks', () => {
-    expect(blocks).toHaveLength(3)
-    for (const block of blocks) expect(block).toMatch(/--ai-send-off-filter:\s*[^;]+;/)
+describe('disabled Send button', () => {
+  it('is faded by the shared box, on the same token colours in every theme', () => {
+    const css = src('mind-box/mind-box.css')
+    const off = css.slice(css.indexOf(".mind-box .mind-send:is(:disabled, [aria-disabled='true'])"))
+    expect(off.slice(0, off.indexOf('}'))).toMatch(/opacity:\s*0\.5/)
   })
 
-  it('dims the art in both dark blocks and leaves it alone in light', () => {
-    expect(blocks[0]).toMatch(/--ai-send-off-filter:\s*none;/)
-    expect(blocks[1]).toMatch(/--ai-send-off-filter:\s*brightness\(/)
-    expect(blocks[2]).toMatch(/--ai-send-off-filter:\s*brightness\(/)
+  it('keeps no token for dimming art', () => {
+    expect(src('tokens.css')).not.toContain('--ai-send-off-filter')
   })
 
-  it('the shared AI footer stylesheet applies it to a disabled Send button', () => {
-    expect(src('ai-model-picker.css')).toMatch(
-      /\.ai-send-btn:disabled img\s*{[^}]*var\(--ai-send-off-filter/,
-    )
+  it('keeps no sheet that dims an image in Send', () => {
+    for (const sheet of ['ai-model-picker.css', 'ai-uniwork-composer/ai-uniwork-composer.css']) {
+      expect(src(sheet), sheet).not.toMatch(/\.ai-send-btn[^{]*\bimg\b/)
+    }
   })
 })

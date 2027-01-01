@@ -11,7 +11,7 @@ export const ar = {
   dlgQueriesLoaded: '{rows} صفوف ← {target}',
   dlgQueriesConnectionOnly: 'اتصال فقط',
   dlgQueriesNote:
-    'تحديث الاستعلامات غير مدعوم بعد. تبقى الاستعلامات في الملف ليتمكن Excel من تحديثها؛ والصفوف المعروضة هي آخر نتائج محفوظة.',
+    'تُحفظ الاستعلامات التي لا يمكن تحديثها هنا في الملف، ويظل Excel قادرًا على تحديثها.',
   dlgQueriesGoHint: 'انقر لتحديد الصفوف المحمّلة',
   dlgQueriesError: 'تعذّرت قراءة اتصالات المصنف: {error}',
   dlgAllowEditRangesTitle: 'السماح بتحرير النطاقات',

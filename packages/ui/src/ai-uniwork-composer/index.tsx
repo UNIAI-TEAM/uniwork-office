@@ -295,6 +295,11 @@ export interface AiComposerUniworkProps {
    * fixed planner). Default true
    */
   readonly noteGatesSend?: boolean | undefined
+  /**
+   * true: while the note holds Send, it is `aria-disabled` and stays in the tab order, as Slides
+   * has it. Default false: it is disabled
+   */
+  readonly noteKeepsSendFocusable?: boolean | undefined
   /** Invoked when the user clicks the composer note's action button */
   readonly onNoteAction?: ((action: ComposerNoteAction, note: ComposerNote) => void) | undefined
   /** Invoked when the user clicks "Đăng nhập" on a `signed-out` composer note */

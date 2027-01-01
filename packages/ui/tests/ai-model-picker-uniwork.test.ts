@@ -53,7 +53,7 @@ async function mountPickerAndComposer(
         hintBusy: 'Esc to stop',
         sendLabel: 'Send',
         stopLabel: 'Stop',
-        footerStart: createElement(AiModelPicker, { bridge, lang: 'en', gatesSend }),
+        picker: createElement(AiModelPicker, { bridge, lang: 'en', gatesSend }),
         onChange: () => {},
         onSend: () => {},
         onStop: () => {},

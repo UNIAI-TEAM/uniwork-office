@@ -11,6 +11,7 @@ import type {
   AskUniConversation,
   AskUniConversationsResult,
   AskUniMessagesResult,
+  AskUniModeResult,
   AskUniOkResult,
 } from '../src/shared/askuni-api'
 
@@ -560,6 +561,91 @@ describe('Ask UNI v2 panel', () => {
       expect(host.querySelector('[role="alert"]')?.textContent).toBe('You may not see this.')
       await typeAndSend('Something else')
       expect(done).toHaveBeenCalled()
+    })
+  })
+
+  describe('the mode and the note of outside text', () => {
+    const modeButton = () =>
+      host.querySelector('.mind-box-end .askuni-mode-trigger') as HTMLButtonElement | null
+    const note = () => host.querySelector('.askuni-mode-note')
+    const withMode = (mode: 'ask' | 'auto') =>
+      capabilities.mockResolvedValue({
+        ok: true,
+        enabled: true,
+        autoModel: 'sonnet',
+        models: [],
+        actions: { enabled: true, ceiling: 'auto', mode },
+      })
+    const saveMode = (result: AskUniModeResult) => {
+      const save = vi.fn(async () => result)
+      Object.assign((window as unknown as { aiOffice: object }).aiOffice, {
+        askUniModeSet: save,
+      })
+      return save
+    }
+    async function choose(index: number): Promise<void> {
+      await act(async () => modeButton()!.click())
+      const items = host.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')
+      await act(async () => items[index]!.click())
+      await flush()
+    }
+
+    const sentMode = () => (hookArgs() as { mode?: string }).mode
+
+    it('has no button and names no mode while actions are not there', async () => {
+      await mount()
+      expect(modeButton()).toBeNull()
+      expect(sentMode()).toBeUndefined()
+    })
+
+    it('sends the mode it shows, and the newly saved one after a change', async () => {
+      withMode('ask')
+      const save = saveMode({ ok: true, mode: 'auto' })
+      await mount()
+      expect(sentMode()).toBe('ask')
+      await choose(2)
+      expect(save).toHaveBeenCalledExactlyOnceWith({ mode: 'auto' })
+      expect(sentMode()).toBe('auto')
+    })
+
+    it('keeps sending the old mode when the server did not save the new one', async () => {
+      withMode('ask')
+      saveMode({ ok: false, error: 'error' })
+      await mount()
+      await choose(2)
+      expect(host.querySelector('.askuni-mode-failed')).not.toBeNull()
+      expect(sentMode()).toBe('ask')
+    })
+
+    it('reads the next workspace only after a save still out, and says one that failed there', async () => {
+      withMode('auto')
+      const save = Promise.withResolvers<AskUniModeResult>()
+      Object.assign((window as unknown as { aiOffice: object }).aiOffice, {
+        askUniModeSet: () => save.promise,
+      })
+      await mount()
+      await choose(0)
+      capabilities.mockClear()
+      await mount({ workspaceId: 'ws-2' })
+      expect(capabilities).not.toHaveBeenCalled()
+      await act(async () => save.resolve({ ok: false, error: 'error' }))
+      await flush()
+      expect(capabilities).toHaveBeenCalledWith({ workspaceId: 'ws-2' })
+      expect(host.querySelector('.askuni-mode-failed')).not.toBeNull()
+    })
+
+    it('notes that Auto is held back only in a conversation that read outside text', async () => {
+      withMode('auto')
+      conversations.mockResolvedValue({
+        ok: true,
+        conversations: [{ ...CONVS[0]!, tainted: true }, CONVS[1]!],
+      })
+      mocks.stream.state = { status: 'done', conversationId: 'c2' }
+      await mount()
+      await adopt('c2')
+      expect(note()).toBeNull()
+      await adopt('c1')
+      expect(note()).not.toBeNull()
     })
   })
 

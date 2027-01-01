@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const nl = {
+  appImageZoomIn: 'Inzoomen',
+  appImageZoomOut: 'Uitzoomen',
+  appImageActualSize: 'Werkelijke grootte',
+  appImageFitWindow: 'Aan venster aanpassen',
+  appImageCloseEsc: 'Sluiten (Esc)',
   redactMenuLabel: 'Selectie verbergen voor Mind',
   redactDialogDesc:
     'De selectie blijft in het document en het bestand; het model ziet alleen de placeholder. Geef hem een naam.',
@@ -221,6 +226,7 @@ export const nl = {
   appCtxResetSlide: 'Dia opnieuw instellen',
   appCtxSizePosition: 'Grootte en positie…',
   appCtxSetDefaultShape: 'Instellen als standaardvorm',
+  appCtxViewPicture: 'Afbeelding weergeven',
   appCtxChangeShape: 'Vorm wijzigen…',
   appCtxEditPoints: 'Punten bewerken',
   appCtxGroup: 'Groeperen',

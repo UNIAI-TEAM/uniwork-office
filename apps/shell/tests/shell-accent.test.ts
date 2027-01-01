@@ -1,6 +1,6 @@
 // Shell chrome uses the UniWork brand blue: #0a52e6 under white text in light, #5a96ff under a
 // dark ink in both dark blocks (white on #5a96ff is under 3:1). --on-accent is the text token
-// .btn-primary and .new-chat-send paint on --accent.
+// .btn-primary paints on --accent.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'

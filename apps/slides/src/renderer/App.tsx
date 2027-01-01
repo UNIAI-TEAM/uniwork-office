@@ -148,6 +148,8 @@ import {
   rememberAiPanelOpen,
   UniAiMark,
   useAiSidebarEnabled,
+  useAccountCut,
+  ImageViewer,
 } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from './insert-presets'
 import { IconAiBeautify, IconAiFactCheck, IconAiImage } from './components/icons'
@@ -182,6 +184,11 @@ import { StageRuler } from './components/StageRuler'
 import { useMeasurementUnit } from './measurement-unit'
 import { formatRulerValue, type RulerUnit } from './ruler-ticks'
 import * as fileActions from './file-actions'
+import {
+  captureHistorySelection,
+  restoreHistorySelection,
+  type HistorySelection,
+} from './history-selection'
 import * as clipboardActions from './clipboard-actions'
 import * as insertActions from './insert-actions'
 import * as model3dActions from './model3d/actions'
@@ -199,7 +206,7 @@ import * as redactActions from './redact-actions'
 import * as arrangeActions from './arrange-actions'
 import * as tableActions from './table-actions'
 import * as styleActions from './style-actions'
-import { handleGlobalKeydown, slideRailHasFocus } from './keyboard-actions'
+import { handleGlobalKeydown, slideRailHasFocus, isPictureViewerOpen } from './keyboard-actions'
 import { readingNavKey } from './show-keys'
 import { shortcutPlatform, shortcutSurface } from './shortcuts'
 import { clickSelection, currentAfterHistory, normalizeSelection } from '../shared/slide-selection'
@@ -1232,14 +1239,25 @@ export function App() {
     return !!sel && !sel.isCollapsed
   }
 
-  /** Apply the full slides set after undo/redo, keeping the current slide when it still exists. */
+  /** Apply the full slides set after undo/redo, keeping the current slide and, when
+   *  the undone/redone object still exists, its selection and entered group (so the
+   *  contextual ribbon tab stays on the object instead of dropping back to Home,
+   *  genoffice#3520). */
   const applyHistoryResult = useCallback(
-    (r: RenderSlide[] | null, current: number, partPath?: string) => {
+    (
+      r: RenderSlide[] | null,
+      current: number,
+      partPath: string | undefined,
+      keep: HistorySelection,
+    ) => {
       if (!r) return
+      const nextCurrent = currentAfterHistory(r, current, partPath)
       setSlides(r)
-      setCurrent(currentAfterHistory(r, current, partPath))
+      setCurrent(nextCurrent)
       setSelectedSlides([])
-      setSelectedIds([])
+      const restored = restoreHistorySelection(r[nextCurrent], keep, partPath)
+      setSelectedIds(restored.selectedIds)
+      setEnteredGroupId(restored.enteredGroupId)
       setEditing(null)
       setPasteFloater(null) // The paste the floater refers to may have just been undone
       notesDraftRef.current = null // Undo overrides the unsaved draft, avoiding writing an old draft back
@@ -1249,6 +1267,17 @@ export function App() {
     [],
   )
 
+  /** One deck undo or redo step that keeps the selected objects selected */
+  const stepDeck = useCallback(
+    async (kind: 'undo' | 'redo') => {
+      const { current, slide, selectedIds, enteredGroupId } = ctxRef.current
+      const keep = captureHistorySelection(slide, selectedIds, enteredGroupId)
+      const r = await window.slidesApi[kind]()
+      applyHistoryResult(r, current, slide?.partPath, keep)
+    },
+    [applyHistoryResult],
+  )
+
   const undo = useCallback(async () => {
     // Preserve native undo while typing. The cleared AI composer explicitly yields to deck undo.
     const target = document.activeElement as HTMLElement | null
@@ -1256,9 +1285,8 @@ export function App() {
       document.execCommand('undo')
       return
     }
-    const { current, slide } = ctxRef.current
-    applyHistoryResult(await window.slidesApi.undo(), current, slide?.partPath)
-  }, [editing, applyHistoryResult])
+    await stepDeck('undo')
+  }, [editing, stepDeck])
 
   const redo = useCallback(async () => {
     const target = document.activeElement as HTMLElement | null
@@ -1266,9 +1294,8 @@ export function App() {
       document.execCommand('redo')
       return
     }
-    const { current, slide } = ctxRef.current
-    applyHistoryResult(await window.slidesApi.redo(), current, slide?.partPath)
-  }, [editing, applyHistoryResult])
+    await stepDeck('redo')
+  }, [editing, stepDeck])
 
   // Global shortcuts (keyboard-actions.ts): the handler reads the latest state via ctxRef, so attach once
   useEffect(() => {
@@ -1543,6 +1570,13 @@ export function App() {
 
   /** Open annotation popover; ids are the canvas selection it was opened on */
   const [askState, setAskState] = useState<{ ids: string[]; itemKey?: string } | null>(null)
+  // another account signed in over this tab: the panel starts over, and what this window holds
+  // for the first one goes with it
+  const accountCut = useAccountCut(() => {
+    setEditQueue([])
+    setAiPreset(null)
+    setAskState(null)
+  })
   askOpenRef.current = askState !== null
   /** When the popover last dismissed itself — see the guard in openAskPopover */
   const askClosedAtRef = useRef(0)
@@ -2580,6 +2614,7 @@ export function App() {
         else if (cmd === 'save-in-place') void save(false, 'in-place')
         return
       }
+      if (['undo', 'redo', 'cut', 'copy', 'paste'].includes(cmd) && isPictureViewerOpen()) return
       if (cmd === 'open') void openDialog()
       else if (cmd === 'save') void save()
       else if (cmd === 'save-in-place') void save(false, 'in-place')
@@ -2686,7 +2721,20 @@ export function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [mediaPlay])
-  useEscOverlay(!!mediaPlay || !!drawKind || (viewMode === 'reading' && !uniwork.readOnly))
+  // Picture viewer overlay: the picture's right-click menu, closed on page switch/Escape
+  const [viewImage, setViewImage] = useState<{ sourceId: string; dataUrl: string } | null>(null)
+  useEffect(() => setViewImage(null), [current])
+  useEffect(() => {
+    if (!viewImage) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setViewImage(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [viewImage])
+  useEscOverlay(
+    !!mediaPlay || !!viewImage || !!drawKind || (viewMode === 'reading' && !uniwork.readOnly),
+  )
   const overlayOpen = useEscOverlayOpen()
 
   const startEditCell = useCallback((sourceId: string, row: number, col: number) => {
@@ -3438,6 +3486,7 @@ export function App() {
     openFormat,
     newComment,
     openChangeShape: (targetId, x, y) => setShapeGalleryAt({ targetId, x, y }),
+    openPictureViewer: (sourceId, dataUrl) => setViewImage({ sourceId, dataUrl }),
   }
 
   // Context menu items (context-menu-items.ts); the deps list covers all state the builder reads
@@ -3879,7 +3928,8 @@ export function App() {
             {aiSettings ? (
               <Suspense fallback={null}>
                 <AiPanel
-                  key={aiPanelKey}
+                  key={`${aiPanelKey}:${accountCut}`}
+                  restoreHistory={accountCut === 0}
                   slides={slides}
                   current={current}
                   selectedIds={selectedIds}
@@ -3930,6 +3980,8 @@ export function App() {
             ) : null}
           </div>
         )}
+        {/* queued selection edits live here: the tab must not sleep over them, panel shown or not */}
+        {editQueue.length > 0 && <span data-ai-held="" hidden />}
         <div className="app-content">
           {cap('fontDownload') && missingFonts.length > 0 && (
             <div className="font-missing-banner">
@@ -4908,6 +4960,24 @@ export function App() {
           dataUrl={cutoutTarget.dataUrl}
           onApply={(png) => void applyCutout(png)}
           onCancel={() => setCutoutTarget(null)}
+        />
+      )}
+
+      {viewImage && (
+        <ImageViewer
+          // a metafile shows as its rasterized copy: Chromium cannot decode the original
+          src={images.get(viewImage.dataUrl)?.src ?? viewImage.dataUrl}
+          lang={lang}
+          labels={{
+            zoomIn: t('appImageZoomIn'),
+            zoomOut: t('appImageZoomOut'),
+            actualSize: t('appImageActualSize'),
+            fitToWindow: t('appImageFitWindow'),
+            save: '',
+            close: t('appImageCloseEsc'),
+            closeName: t('appMediaCloseName'),
+          }}
+          onClose={() => setViewImage(null)}
         />
       )}
 

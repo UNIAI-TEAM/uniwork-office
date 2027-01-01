@@ -3,7 +3,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
-import { launchShell, waitForPageWithUrl } from './helpers'
+import { closeAndSaveVideo, launchShell, waitForPageWithUrl } from './helpers'
 
 process.env.GENOFFICE_DEBUG_HOOKS = '1'
 
@@ -273,6 +273,6 @@ test('Sheets keys extend/reveal, copy, redo-or-repeat and respect editor/modal/p
     expect((await cell(page, 1, 0)).value).toBe(2)
     expect((await cell(page, 1, 0)).style?.bl ?? 0).toBe(0)
   } finally {
-    await launched.app.close()
+    await closeAndSaveVideo(launched, 'sheets-shortcut-integration')
   }
 })

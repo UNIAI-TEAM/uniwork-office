@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { ASKUNI_MAX_QUESTION as MAX_QUESTION, AskUniComposerBox } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../locale'
 import {
@@ -42,6 +42,8 @@ export interface AskUniComposerProps {
   /** what the empty box says; the opening screen and a conversation ask in different words */
   placeholder?: string
   selection: AskUniModelSelection
+  /** one more control for the row, shown before the model picker; nothing is drawn without it */
+  extraControl?: ReactNode
   /** an entry point's focus (the document tab) that becomes the chip once */
   pendingFocus?: { kind: AskUniFocusKind; id: string; label?: string }
   onPendingFocusConsumed?: () => void
@@ -98,26 +100,6 @@ function Chip({
   )
 }
 
-/** the web's send glyph: an arrow up in a round button */
-function SendArrow(): ReactElement {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M12 19V5M5 12l7-7 7 7" />
-    </svg>
-  )
-}
-
 /**
  * Ask UNI composer (web P2): the shared plain box (Enter / Shift+Enter / IME, plain-text paste, the
  * 2000 cap, Send and Stop, focus that follows a running turn) plus what only Home has: the "+" scope
@@ -129,6 +111,7 @@ export function AskUniComposer({
   streaming,
   placeholder,
   selection,
+  extraControl,
   pendingFocus,
   onPendingFocusConsumed,
   refusedSeq = 0,
@@ -232,10 +215,8 @@ export function AskUniComposer({
         value={value}
         streaming={streaming}
         placeholder={placeholder}
-        sendIcon={<SendArrow />}
         inputRef={box}
         nextCaretRef={nextCaret}
-        sendClassName="new-chat-send"
         textareaProps={
           pickerOpen
             ? {
@@ -312,6 +293,7 @@ export function AskUniComposer({
             }
           />
         }
+        extraControl={extraControl}
         rowEnd={<AskUniModelPicker selection={selection} disabled={streaming} />}
       />
     </ShellAskUniScope>

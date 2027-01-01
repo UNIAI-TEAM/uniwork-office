@@ -19,6 +19,8 @@
  * | open             | File > Open / Ctrl+O (on with the host's `filePick` grant)                        |
  * | save / saveAs    | Save, Ctrl+S / Save As (on with the host's grants; no `save` = view-only)        |
  * | exportCsv        | CSV export                                                                       |
+ * | splitExport      | a PDF export too large for one request goes in parts joined by the Electron      |
+ * |                  | main, and a system print past the request cap is refused; the web prints one job |
  * | viewOnlyChip     | the renderer's own "view only" status text + toast (one host banner owns it)     |
  * | statusEcho       | the ribbon-row copy of the status bar message and the AI run states ("AI is      |
  * |                  | thinking…" / "AI finished") that the AI panel already shows                      |
@@ -53,6 +55,7 @@ export type SheetsCapability =
   | 'exportPdf'
   | 'exportHtml'
   | 'exportCsv'
+  | 'splitExport'
   | 'xlsxEngine'
   | 'recalcFallback'
   | 'xlsImport'

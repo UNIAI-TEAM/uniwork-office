@@ -46,7 +46,7 @@ async function mount(opts: { iconOnly?: boolean; openModelSettings?: () => void 
         hintBusy: 'Esc to stop',
         sendLabel: 'Send',
         stopLabel: 'Stop',
-        footerStart: createElement(AiModelPicker, { bridge, lang: 'en' }),
+        picker: createElement(AiModelPicker, { bridge, lang: 'en' }),
         ...(opts.iconOnly ? { iconOnly: true } : {}),
         onChange: () => {},
         onSend: () => {},

@@ -193,4 +193,6 @@ export const ko = {
   presentNewTab: '새 탭',
   aiNotEnabled: '작업 공간에서 Mind가 켜져 있지 않습니다',
   viewOnly: '보기 전용',
+  base64Badge: '[Base64 데이터 · {size}]',
+  base64Tooltip: 'Base64 데이터 (약 {size})',
 } satisfies Record<keyof typeof zh, string>

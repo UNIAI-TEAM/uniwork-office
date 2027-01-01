@@ -11,7 +11,7 @@ export const cs = {
   dlgQueriesLoaded: '{rows} řádků → {target}',
   dlgQueriesConnectionOnly: 'Pouze připojení',
   dlgQueriesNote:
-    'Aktualizace dotazů zatím není podporována. Dotazy zůstávají v souboru, takže je Excel stále může aktualizovat; zobrazené řádky jsou poslední uložené výsledky.',
+    'Dotazy, které se zde nedají obnovit, zůstanou v souboru, takže je Excel může dál obnovovat.',
   dlgQueriesGoHint: 'Kliknutím vyberete načtené řádky',
   dlgQueriesError: 'Připojení sešitu nelze přečíst: {error}',
   dlgAllowEditRangesTitle: 'Povolit úpravy oblastí',
