@@ -30,6 +30,23 @@
   margin-inline-start: -2px;
 }
 
+/* a strip card too narrow for both keeps the source: the day wraps out of the one line shown */
+[data-other-strip] .dh-continue-card {
+  container: other-card / inline-size;
+}
+
+@container other-card (max-width: 224px) {
+  .dh-continue-when {
+    flex-wrap: wrap;
+    height: 1lh;
+    overflow: hidden;
+  }
+
+  .dh-continue-when .dh-other-source {
+    max-width: 100%;
+  }
+}
+
 /* under a narrow row's name the day stands at the far end */
 .dh-doc-subpath.dh-other-line {
   display: flex;

@@ -5,6 +5,8 @@
  * with its source segment, type chips and five columns. A server without the route, an error or
  * nothing to show draws no strip.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -284,6 +286,20 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
       await mount()
       expect(strip()).toBeNull()
     })
+  })
+
+  // jsdom lays nothing out: these are the rules that drop the day out of sight on a narrow card.
+  it('lets the day of a narrow strip card give way to the source', () => {
+    const css = readFileSync(
+      resolve(__dirname, '../src/renderer/src/doclist/from-other.css'),
+      'utf8',
+    )
+    expect(css).toMatch(
+      /\[data-other-strip\] \.dh-continue-card \{\s*container: other-card \/ inline-size;/,
+    )
+    expect(css).toMatch(
+      /@container other-card \(max-width: 224px\) \{\s*\.dh-continue-when \{\s*flex-wrap: wrap;\s*height: 1lh;\s*overflow: hidden;/,
+    )
   })
 
   describe('the list', () => {
