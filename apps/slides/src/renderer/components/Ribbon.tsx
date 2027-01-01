@@ -112,7 +112,7 @@ import texDenim from '../assets/textures/denim.png'
 import texCork from '../assets/textures/cork.png'
 import texParchment from '../assets/textures/parchment.png'
 import iconCrop from '../assets/icon-crop.png'
-import { ChartTypeDialog, offeredChartKind } from './ChartTypeDialog'
+import { ChartTypeDialog } from './ChartTypeDialog'
 import {
   BIG,
   Group,
@@ -122,6 +122,7 @@ import {
   type Props,
   type RibbonPanelKey,
   type RibbonTabCtx,
+  type InsertDropKey,
 } from './ribbon-shared'
 export type { FormatCmd, SlidesViewMode } from './ribbon-shared'
 import type { FormatCmd } from './ribbon-shared'
@@ -201,9 +202,11 @@ const TAB_LABEL: Record<MainTab | ContextTab, StringKey> = {
   review: 'ribbonTabReview',
   view: 'ribbonTabView',
   tableDesign: 'ribbonTabTableDesign',
+  tableLayout: 'ribbonTabTableLayout',
   chartDesign: 'ribbonTabChartDesign',
   pictureFormat: 'ribbonTabPictureFormat',
   model3dFormat: 'ribbonTabModel3d',
+  smartArtDesign: 'ribbonTabSmartArtDesign',
   shapeFormat: 'ribbonTabShapeFormat',
 }
 
@@ -222,7 +225,7 @@ const themeDisplayName = (tp: SlideThemePreset, t: (key: StringKey) => string): 
   THEME_NAME[tp.id] ? t(THEME_NAME[tp.id]) : tp.name
 
 /** Translation target languages (for AI proofread/translate presets) */
-const TRANSLATE_TARGETS: StringKey[] = [
+export const TRANSLATE_TARGETS: StringKey[] = [
   'ribbonLangEnglish',
   'ribbonLangSimplifiedChinese',
   'ribbonLangJapanese',
@@ -257,7 +260,7 @@ const TRANSITIONS: Array<{ kind: TransitionKind; label: StringKey; icon: React.R
   { kind: 'push', label: 'ribbonTransPush', icon: <IconTransPush size={BIG} /> },
   { kind: 'wipe', label: 'ribbonTransWipe', icon: <IconTransWipe size={BIG} /> },
   { kind: 'split', label: 'ribbonTransSplit', icon: <IconTransSplit size={BIG} /> },
-  { kind: 'circle', label: 'ribbonTransCircle', icon: <IconTransCircle size={BIG} /> },
+  { kind: 'shape', label: 'ribbonTransCircle', icon: <IconTransCircle size={BIG} /> },
   { kind: 'cover', label: 'ribbonTransCover', icon: <IconTransCover size={BIG} /> },
   { kind: 'pull', label: 'ribbonTransPull', icon: <IconTransPull size={BIG} /> },
   { kind: 'dissolve', label: 'ribbonTransDissolve', icon: <IconTransDissolve size={BIG} /> },
@@ -1340,9 +1343,7 @@ export function Ribbon({
   const [recordOpen, setRecordOpen] = useState(false)
   const [slideShowFromStart, setSlideShowFromStart] = useState(false)
   // Insert tab dropdown galleries (at most one open at a time)
-  const [insertDrop, setInsertDrop] = useState<
-    'shapes' | 'icons' | 'chart' | 'smartart' | 'wordart' | 'zoom' | 'addanim' | null
-  >(null)
+  const [insertDrop, setInsertDrop] = useState<InsertDropKey | null>(null)
   // Chart design: dropdown panels (add chart element / change colors, at most one open at a time)
   const [chartDrop, setChartDrop] = useState<'elements' | 'colors' | null>(null)
   const [penPanel, setPenPanel] = useState<PenPanel | null>(null)
@@ -3148,7 +3149,7 @@ export function Ribbon({
             </Group>
             {chartTypeDlgOpen && (
               <ChartTypeDialog
-                current={offeredChartKind(contextChartStyle?.kind)}
+                info={contextChartStyle}
                 onClose={() => setChartTypeDlgOpen(false)}
                 onConfirm={(kind) => {
                   setChartTypeDlgOpen(false)
@@ -3179,7 +3180,7 @@ export function Ribbon({
                 className="rb-big"
                 data-tip={t('ribbonReplacePicture')}
                 disabled={!onPictureReplace || contextElementType !== 'picture'}
-                onClick={onPictureReplace}
+                onClick={() => onPictureReplace?.()}
               >
                 <span className="rb-big-icon">
                   <IconReplacePicture size={BIG} />

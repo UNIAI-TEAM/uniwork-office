@@ -5,7 +5,7 @@
  * denied, unsupported). The windows are fakes; the ports are real MessageChannels.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ShowSyncState } from '../../../apps/slides/src/shared/ipc'
+import type { AudienceNavAction, ShowSyncState } from '../../../apps/slides/src/shared/ipc'
 import { createAudienceBridge } from './audience-bridge'
 import {
   AUDIENCE_METHODS,
@@ -442,7 +442,7 @@ describe('presenter window', () => {
 
   it('sends audience clicks and keys back as navigation', async () => {
     const r = rig()
-    const nav: string[] = []
+    const nav: AudienceNavAction[] = []
     r.presenter.api.onAudienceNav((a) => nav.push(a))
     await r.presenter.api.presenterStart()
     await r.presenter.api.presenterOpenAudience!()

@@ -3,6 +3,7 @@
  * export. Each function takes the ActionCtx built fresh per call.
  * (Printing lives in components/PrintDialog.tsx — preview + options dialog.)
  */
+import { shortFileError } from '@genoffice/ui'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import type { ExportPdfLink } from '../shared/ipc'
 import { baseName } from '../shared/base-name'
@@ -16,11 +17,12 @@ import {
   type VideoExportResult,
 } from './video-export/export-video'
 import { t } from './i18n/locale'
-import { shortFileError } from '@genoffice/ui'
 import { showToast } from './components/toast-bus'
 import { flushActiveEdit } from './active-edit'
 export { flushActiveEdit }
 import { videoExportApi, cap, isViewOnly, isWeb } from './capabilities'
+
+/** A refused write says what to do next; any other failure keeps its code. */
 
 /**
  * After save, the main process reopens the file with all-new element ids: swap
@@ -121,16 +123,49 @@ export async function save(
   })
 }
 
+/** File > Rename… and Move… wait for a save in flight: its write still names the old path */
+export const afterSaves = <T>(pass: () => Promise<T>): Promise<T> => runSerialized(pass)
+
 export async function saveAs(getCtx: () => ActionCtx): Promise<void> {
   if (!cap('saveAs')) return
+  await saveAsWithName(getCtx, null)
+}
+
+/** File > Save as Template…: a .potx copy; the deck keeps its own file and its unsaved state */
+export async function saveAsTemplate(getCtx: () => ActionCtx): Promise<void> {
+  await runSerialized(async () => {
+    const ctx = getCtx()
+    await flushActiveEdit(ctx)
+    await ctx.flushNotes()
+    // the first slide becomes the preview picture of a template that carries none
+    const now = getCtx()
+    const preview = now.slides[0]
+      ? await renderSlidesToImageBase64([now.slides[0]], now.images, {
+          format: 'png',
+          pixelRatio: 0.5,
+        }).catch((): string[] => [])
+      : []
+    const r = await window.slidesApi.saveAsTemplate(exportBaseName(now), preview[0])
+    if (r.ok && r.path) ctx.setStatus(t('appStatusTemplateSaved', { path: r.path }))
+    else if (r.error) ctx.setStatus(t('appStatusSaveFailed', { error: r.error }))
+  })
+}
+
+/**
+ * Save As with the name the reader chose.
+ *
+ * A null name means "the deck's current name", which is read inside the queue:
+ * a save that landed while this call was waiting may have changed it.
+ */
+export async function saveAsWithName(getCtx: () => ActionCtx, name: string | null): Promise<void> {
   // Same queue as save(): Save + Save As (or double Save As) write through
   // the same main-process pipe and would interleave without it.
   await runSerialized(async () => {
     const ctx = getCtx()
     await flushActiveEdit(ctx)
     await ctx.flushNotes()
-    const name = baseName(ctx.path ?? '') || 'presentation.pptx'
-    const r = await window.slidesApi.saveAs(name)
+    const target = name ?? (baseName(ctx.path ?? '') || 'presentation.pptx')
+    const r = await window.slidesApi.saveAs(target)
     if (r.ok) {
       if (r.slides) adoptSavedSlides(ctx, r.slides)
       ctx.setPath(r.path ?? ctx.path)

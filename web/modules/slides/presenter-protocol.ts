@@ -127,6 +127,33 @@ export type ToPresenter =
 const NAV_ACTIONS: readonly AudienceNavAction[] = ['next', 'prev', 'exit']
 const SHOW_ID = /^[0-9A-Za-z_-]{8,64}$/
 
+/** what the audience's context menu may ask for (ShowMenuPick) */
+const MENU_PICKS = new Set<unknown>([
+  'lastViewed',
+  'goTo',
+  'customShow',
+  'screen',
+  'pointer',
+  'penColor',
+  'laserColor',
+  'eraseInk',
+  'swapDisplays',
+  'useSlideShow',
+])
+
+/** a step, a click on the slide (0..1 of its size) or a menu pick; anything else is dropped */
+function parseNavAction(x: unknown): AudienceNavAction | null {
+  if ((NAV_ACTIONS as readonly unknown[]).includes(x)) return x as AudienceNavAction
+  if (!isObj(x)) return null
+  if (isObj(x.click)) {
+    const { x: cx, y: cy } = x.click
+    return Number.isFinite(cx) && Number.isFinite(cy)
+      ? { click: { x: cx as number, y: cy as number } }
+      : null
+  }
+  return isObj(x.menu) && MENU_PICKS.has(x.menu.type) ? (x as AudienceNavAction) : null
+}
+
 type Obj = Record<string, unknown>
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x)
 const isInt = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0
@@ -227,10 +254,10 @@ export function parseToPresenter(x: unknown): ToPresenter | null {
       if (!isInt(x.id) || !Array.isArray(x.args) || x.args.length > 4) return null
       if (!(AUDIENCE_METHODS as readonly unknown[]).includes(x.method)) return null
       return { t: 'req', id: x.id, method: x.method as AudienceMethod, args: x.args }
-    case 'nav':
-      return (NAV_ACTIONS as readonly unknown[]).includes(x.action)
-        ? { t: 'nav', action: x.action as AudienceNavAction }
-        : null
+    case 'nav': {
+      const action = parseNavAction(x.action)
+      return action ? { t: 'nav', action } : null
+    }
     case 'bye':
       return { t: 'bye' }
     default:

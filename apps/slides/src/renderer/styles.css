@@ -1,5 +1,4 @@
 @import '@genoffice/ui/edit-queue-card.css';
-
 /* Bundled metric substitutes for fonts most decks assume but macOS/Linux lack:
  * Carlito ↔ Calibri (document content rendering — the canvas font chains in
  * konva-adapter.ts list Carlito right after Calibri). The files are the suite's
@@ -67,13 +66,18 @@
  * Chrome tokens (surface/text/border/…, AI panel --color-*) come from
  * @genoffice/ui/tokens.css; nothing here may shadow those names. */
 :root {
-  --accent: #c43e1c;
-  --accent-dark: #a33517;
+  /* the Slides app icon's red (shell tab / file-pptx badge), so the selected
+     tab and toggled controls wear the same red as the icon */
+  --accent: #d33922;
+  --accent-dark: #b3301d;
   --accent-soft: #fbeae5;
 
   /* slides-local chrome shades */
   --slides-statusbar-bg: #f3f4f6;
-  --slides-rail-bg: #ececec;
+  /* PowerPoint for Mac paints the rail, canvas and notes one grey, the same as
+     its ribbon band */
+  --slides-rail-bg: #f5f5f5;
+  --slides-canvas-bg: #f5f5f5;
   --slides-statusbar-border: #e1e4e8;
   --slides-statusbar-hover: rgb(0 0 0 / 8%);
   /* same relative darkening as the ribbon's --active-bg selected gray on white */
@@ -83,7 +87,6 @@
   --slides-text-disabled: #b0b0b0;
   --slides-hover-wash: color-mix(in srgb, var(--accent) 10%, transparent);
   --slides-hover-wash-soft: color-mix(in srgb, var(--accent) 8%, transparent);
-  --slides-stagebar-ink: #374151;
   --slides-comment-bg: #fffdfa;
   --slides-chip-bg: #f6f8fc;
   --slides-att-bg: #fafafa;
@@ -121,6 +124,8 @@
    * placeholders are paper; grid/guide/crop/laser overlays draw on the slide
    * itself — none of these follow the theme */
   --slides-paper: #fff;
+  --slides-notes-ink: #202124;
+  --slides-notes-frame: #bbb;
   --slides-on-accent: #fff;
   --slides-on-accent-border: rgb(255 255 255 / 60%);
   --slides-on-accent-bg: rgb(255 255 255 / 12%);
@@ -147,7 +152,6 @@
 
   /* black playback chrome (slideshow / presenter / reading view) holds in
    * both themes; numeric suffix = white alpha % */
-  --slides-mask-opaque: #000; /* mask-image stops: only the alpha matters */
   --slides-show-black: #000;
   --slides-show-white: #fff;
   --slides-show-ink: #fff;
@@ -185,7 +189,6 @@
   --slides-toast-error-bg: rgb(196 49 75 / 95%);
   --slides-toast-ink: #fff;
   --slides-toast-ok: #34c759;
-  --slides-mask-bg: rgb(0 0 0 / 50%);
   --slides-copilot-grad: linear-gradient(135deg, #6a5cff 0%, #2b88f8 55%, #29c3a6 120%);
   --slides-shadow-badge: 0 2px 6px rgb(74 92 255 / 35%);
   --slides-shadow-badge-soft: 0 2px 6px rgb(74 92 255 / 25%);
@@ -193,15 +196,13 @@
   --slides-shadow-drop: 0 6px 20px rgb(0 0 0 / 14%), 0 1px 3px rgb(0 0 0 / 8%);
   --slides-shadow-popup: 0 6px 20px rgb(0 0 0 / 15%);
   --slides-shadow-float: 0 1px 4px rgb(0 0 0 / 18%);
-  --slides-shadow-modal: 0 3px 30px rgb(0 0 0 / 8%);
-  --slides-shadow-toolbar: 0 2px 8px rgb(0 0 0 / 6%);
   --slides-shadow-card: 0 1px 2px rgb(0 0 0 / 4%), 0 2px 6px rgb(0 0 0 / 3%);
   --slides-shadow-tip: 0 4px 6px rgb(0 0 0 / 10%);
   --slides-shadow-toast: 0 4px 16px rgb(0 0 0 / 18%);
   --slides-shadow-copilot: 4px 0 16px rgb(82 41 31 / 5%);
-  --slides-shadow-composer: 0 6px 30px rgb(0 0 0 / 8%);
   --slides-shadow-stage: 0 2px 14px rgb(0 0 0 / 18%);
   --slides-shadow-reading: 0 10px 36px rgb(0 0 0 / 50%);
+  --slides-mask-opaque: #000;
 }
 
 [data-theme='dark'] {
@@ -210,6 +211,7 @@
   --accent-soft: #43261d;
   --slides-statusbar-bg: #252525;
   --slides-rail-bg: #252525;
+  --slides-canvas-bg: #2b2b2b;
   --slides-statusbar-border: #3a3a3a;
   --slides-statusbar-hover: rgb(255 255 255 / 10%);
   --slides-statusbar-active: rgb(255 255 255 / 12%);
@@ -218,7 +220,6 @@
   --slides-text-disabled: #666;
   --slides-hover-wash: color-mix(in srgb, var(--accent) 15%, transparent);
   --slides-hover-wash-soft: color-mix(in srgb, var(--accent) 12%, transparent);
-  --slides-stagebar-ink: #d0d0d0;
   --slides-comment-bg: #2b2a26;
   --slides-chip-bg: #2a2f36;
   --slides-att-bg: #2a2a2a;
@@ -259,6 +260,7 @@
     --accent-soft: #43261d;
     --slides-statusbar-bg: #252525;
     --slides-rail-bg: #252525;
+    --slides-canvas-bg: #2b2b2b;
     --slides-statusbar-border: #3a3a3a;
     --slides-statusbar-hover: rgb(255 255 255 / 10%);
     --slides-statusbar-active: rgb(255 255 255 / 12%);
@@ -267,7 +269,6 @@
     --slides-text-disabled: #666;
     --slides-hover-wash: color-mix(in srgb, var(--accent) 15%, transparent);
     --slides-hover-wash-soft: color-mix(in srgb, var(--accent) 12%, transparent);
-    --slides-stagebar-ink: #d0d0d0;
     --slides-comment-bg: #2b2a26;
     --slides-chip-bg: #2a2f36;
     --slides-att-bg: #2a2a2a;
@@ -363,13 +364,15 @@ button {
 
 /* ================= title bar ================= */
 
+/* AutoSave leads the tab row, as in Office: label, then knob */
 .autosave-toggle {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   cursor: pointer;
-  margin-left: 4px;
-  margin-right: 4px;
+  margin-left: 8px;
+  margin-right: 6px;
   -webkit-app-region: no-drag;
   user-select: none;
 }
@@ -447,8 +450,6 @@ button {
 /* ================= ribbon ================= */
 
 .ribbon {
-  /* the Mind group's squares match this band's tall buttons */
-  --mind-ribbon-side: 64px;
   flex-shrink: 0;
   /* Office's grey chrome; the command band sits on it as a raised card */
   background: var(--ribbon-frame-bg);
@@ -456,6 +457,7 @@ button {
   user-select: none;
   /* shared toolbar ink (glyphs, letterforms, labels) — same as the sheets ribbon */
   color: var(--text-primary);
+  --mind-ribbon-side: 64px;
 }
 
 .ribbon-tabs {
@@ -499,7 +501,23 @@ button {
   margin-right: 4px;
 }
 
+/* the tabs scroll sideways (no bar) when the window is narrower than the row */
+.ribbon-tab-scroller {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-app-region: no-drag;
+}
+
+.ribbon-tab-scroller::-webkit-scrollbar {
+  display: none;
+}
+
 .ribbon-tab {
+  flex-shrink: 0;
+  white-space: nowrap;
   position: relative;
   border: none;
   background: none;
@@ -598,9 +616,6 @@ button {
 .ribbon-tabs-spacer {
   flex: 1;
 }
-
-/* the tab buttons: scroll sideways when the frame is too narrow (the File menu and the quick
- * buttons sit outside); an edge fade (data-fade-*, set by RibbonTabScroller) is the cue */
 /* the wrapper carries the chevron cues, which cannot sit inside the scroll container */
 .ribbon-tab-scroll-wrap {
   position: relative;
@@ -671,8 +686,6 @@ button {
   flex: none;
   white-space: nowrap;
 }
-
-/* phone width: the tabs reach the 44 px touch target */
 @media (max-width: 719px) {
   .ribbon-tab-scroll .ribbon-tab {
     min-height: 44px;
@@ -818,6 +831,25 @@ button {
      tallest group content (the two 30px font rows) instead of stopping short
      of it — same inset across all three apps */
   margin: 2px 6px;
+}
+
+/* near the minimum window width the gaps between groups give way, and the
+   AutoSave label before the tabs do */
+@media (max-width: 760px) {
+  .ribbon-body {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .ribbon-sep {
+    margin: 2px;
+  }
+}
+
+@media (max-width: 960px) {
+  .autosave-text {
+    display: none;
+  }
 }
 
 .ribbon-placeholder {
@@ -969,6 +1001,7 @@ button {
    Scoped to .rb-clip-col — .rb-col is also the font group's row container and must keep normal sizing. */
 .rb-clip-col {
   gap: 0;
+  align-items: flex-start;
 }
 .rb-clip-col .rb-icon {
   height: 20px;
@@ -999,6 +1032,38 @@ button {
 .rb-slides-col .rb-small .rb-caret {
   width: 10px;
   height: 10px;
+}
+
+/* Copy keeps the cell of the icons above and below it, so the three line up; its menu caret hangs beside it */
+.rb-clip-split {
+  display: flex;
+}
+.rb-clip-split .rb-clip-caret {
+  width: 12px;
+  min-width: 0;
+  padding: 0;
+}
+
+/* PowerPoint-style stacked rows beside a big button (layout / reset /
+   section, the Home insert and shape-style rows): three 19px rows line up
+   with a big button (57px) */
+.rb-stack3 {
+  align-items: stretch;
+  align-self: stretch;
+  justify-content: space-between;
+  gap: 0;
+}
+.rb-stack3 .rb-small {
+  height: 19px;
+  padding: 0 6px;
+}
+.rb-stack3 .rb-small .rb-caret {
+  width: 10px;
+  height: 10px;
+}
+.rb-arrange-menu {
+  max-height: min(560px, calc(100vh - 140px));
+  overflow-y: auto;
 }
 
 /* ---- Compact ribbon (⌥⌘K / Ctrl+Alt+K), docs parity, see #362 ----
@@ -1086,6 +1151,30 @@ button {
   padding: 0;
 }
 
+/* the stacked rows have no big button to track in compact, and drop to
+ * icon-only like the rest of the band */
+.ribbon-compact .rb-stack3 {
+  align-items: center;
+  align-self: auto;
+  justify-content: center;
+}
+.ribbon-compact .rb-stack3 .rb-small {
+  position: relative;
+  height: auto;
+  padding: 3px 5px;
+}
+.ribbon-compact .rb-stack3 .rb-small > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Pen slots stack a 28px glyph over the stroke bar: 58px in a 40px band. */
 .ribbon-compact .ink-pen-slot {
   flex-direction: row;
@@ -1108,6 +1197,12 @@ button {
   margin-right: 0;
 }
 
+/* the armed slot's caret follows the glyph */
+.ribbon-compact .ink-pen-caret {
+  display: inline-flex;
+  align-items: center;
+}
+
 /* Animations' Timing block stacks three 22px rows (trigger / duration /
  * delay = 70px); side by side like the docs compact band. */
 .ribbon-compact .rb-anim-timing {
@@ -1121,6 +1216,58 @@ button {
 .ribbon-compact .rb-check-grid {
   grid-template-rows: none;
   column-gap: 10px;
+}
+
+.variant-gallery {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 4px;
+  padding: 2px;
+}
+
+.variant-card {
+  width: 52px;
+  height: 27px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.variant-card:hover {
+  border-color: var(--accent);
+}
+
+.variant-card.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.variant-swatch {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  padding: 4px 5px;
+  box-sizing: border-box;
+}
+
+.variant-swatch-bar {
+  flex: 1 1 0;
+  height: 100%;
+  border-radius: 1px;
+}
+
+.ribbon-compact .variant-gallery {
+  grid-template-columns: repeat(4, auto);
+}
+
+.ribbon-compact .variant-card {
+  width: 34px;
+  height: 22px;
 }
 
 /* Design tab theme cards: 62px preview cards shrink like the docs style
@@ -1314,13 +1461,14 @@ button {
   flex: 1;
   display: flex;
   overflow: hidden;
-  background: var(--canvas);
+  background: var(--slides-canvas-bg);
 }
 
 .slide-list {
+  outline: none;
   width: 120px; /* fallback; App drives the actual width via inline style (drag-resizable) */
   flex-shrink: 0;
-  background: var(--surface);
+  background: var(--slides-rail-bg);
   border-right: 1px solid var(--border);
   overflow-y: auto;
   padding: 10px;
@@ -1346,19 +1494,20 @@ body.vib {
 }
 
 body.vib .workspace {
-  background: var(--canvas);
+  background: var(--slides-canvas-bg);
 }
 
 body.vib .stage-col,
 body.vib .sorter-view {
-  background: var(--canvas);
+  background: var(--slides-canvas-bg);
 }
 
 body.vib .slide-list {
   background: var(--slides-rail-bg);
 }
 
-.thumb {
+.thumb,
+.thumb-draft {
   background: var(--slides-paper);
   border: 2px solid var(--border-strong);
   border-radius: 4px;
@@ -1388,8 +1537,13 @@ body.vib .slide-list {
   border-style: dashed;
 }
 
-.thumb.active {
+.thumb.active,
+.thumb-draft.active {
   border-color: var(--accent);
+}
+
+.thumb-draft {
+  cursor: default;
 }
 
 .thumb-num {
@@ -1447,7 +1601,7 @@ body.vib .slide-list {
 }
 
 .section-header:hover {
-  background: var(--hover);
+  background: var(--toolbar-hover);
 }
 
 .section-header-none {
@@ -1501,9 +1655,8 @@ body.vib .slide-list {
   direction: ltr;
   flex: 1;
   overflow: auto;
-  outline: none;
-  /* 48px top: headroom for the .stage-ai-bar overhanging the slide card, so it
-     is never clipped by the pane edge at any window/zoom size */
+  /* 48px top: headroom for the rotate handle of an element at the slide's top
+     edge, which sits above the slide card */
   padding: 48px 32px 32px;
   display: flex;
   /* flex-start + auto margins on the zoom-box: centered (both axes) while it
@@ -1511,6 +1664,7 @@ body.vib .slide-list {
    * (justify-content/align-items: center makes the leading overflow unreachable) */
   justify-content: flex-start;
   align-items: flex-start;
+  outline: none;
 }
 
 /* SlideCanvas carries a transparent 160px Konva bleed for off-page objects.
@@ -1519,8 +1673,6 @@ body.vib .slide-list {
 .stage-wrap.stage-fits-viewport {
   overflow: hidden;
 }
-
-/* phone-width frame: the slide takes the width (App.tsx rawFit pads 12px a side here too) */
 @media (max-width: 719px) {
   .stage-wrap {
     padding: 48px 12px 12px;
@@ -1591,20 +1743,6 @@ body.vib .slide-list {
 .btn-secondary:hover {
   border-color: var(--accent);
   color: var(--accent);
-}
-
-.btn-ghost {
-  border: none;
-  background: none;
-  color: var(--accent);
-  font-size: 13px;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 12px;
-}
-
-.btn-ghost:hover {
-  background: var(--hover);
 }
 
 .recent {
@@ -1853,15 +1991,16 @@ body.vib .slide-list {
   flex-shrink: 0;
   border: none;
   background: none;
-  border-radius: 6px;
-  color: var(--text-dim);
+  border-radius: var(--radius-8);
+  color: var(--color-text-secondary);
   cursor: pointer;
   padding: 0;
+  transition: all var(--transition-fast);
 }
 
 .ai-header-btn:hover {
-  background: var(--hover);
-  color: var(--text);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-primary);
 }
 
 .ai-header-btn.ai-undo-btn {
@@ -2121,11 +2260,11 @@ body.vib .slide-list {
 .ai-md ul,
 .ai-md ol {
   margin-bottom: 20px;
-  padding-left: 20px;
+  padding-inline-start: 20px;
 }
 
 .ai-md li {
-  margin-left: 20px;
+  margin-inline-start: 20px;
   line-height: 28px;
 }
 
@@ -2217,16 +2356,6 @@ body.vib .slide-list {
   animation: ai-summary-pulse 1500ms linear infinite;
 }
 
-@keyframes ai-summary-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.45;
-  }
-}
-
 .ai-work-group-body {
   align-self: stretch;
   display: grid;
@@ -2294,21 +2423,6 @@ body.vib .slide-list {
 
 .ai-step-icon.running svg {
   animation: ai-hourglass-flip 1.8s ease-in-out infinite;
-}
-
-@keyframes ai-hourglass-flip {
-  0%,
-  12% {
-    transform: rotate(0);
-  }
-  44%,
-  56% {
-    transform: rotate(180deg);
-  }
-  88%,
-  100% {
-    transform: rotate(360deg);
-  }
 }
 
 .ai-step-content {
@@ -2389,30 +2503,6 @@ body.vib .slide-list {
   animation: ai-tool-dot-shrink 2s infinite;
 }
 
-@keyframes ai-tool-dot-grow {
-  0%,
-  100% {
-    transform: scale(0.333);
-    opacity: 0.45;
-  }
-  50% {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-
-@keyframes ai-tool-dot-shrink {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(0.333);
-    opacity: 0.45;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .ai-tool-chip-spinner::before,
   .ai-tool-chip-spinner::after {
@@ -2444,18 +2534,6 @@ body.vib .slide-list {
 
 .ai-tool-chip-caret.open {
   transform: rotate(90deg);
-}
-
-/* stream rows ease in */
-@keyframes ai-row-ease-in {
-  from {
-    opacity: 0;
-    transform: translateY(5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 /* Generic tool output container: subtle gray card, no border */
@@ -2659,7 +2737,7 @@ body.vib .slide-list {
   display: inline-block;
   width: 6px;
   height: 1em;
-  margin-left: 2px;
+  margin-inline-start: 2px;
   border-radius: 1px;
   background: var(--color-text-secondary);
   vertical-align: text-bottom;
@@ -2709,8 +2787,8 @@ body.vib .slide-list {
 }
 
 .ai-msg-tool-btn svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
 }
 
 .ai-msg-tool-btn:hover:not(:disabled) {
@@ -3066,7 +3144,7 @@ body.vib .slide-list {
   gap: 5px;
   padding: 5px 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-8);
   background: var(--surface);
   color: var(--mind-action);
   font-size: 14px;
@@ -3135,47 +3213,6 @@ body.vib .slide-list {
   outline-offset: -4px;
 }
 
-/* ================= modal (AI settings) ================= */
-
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: var(--slides-mask-bg);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-}
-
-.modal {
-  width: 440px;
-  background: var(--surface);
-  border-radius: 16px;
-  padding: 22px 24px;
-  box-shadow: var(--slides-shadow-modal);
-}
-
-.modal h2 {
-  margin: 0 0 16px;
-  font-size: 17px;
-}
-
-.modal label {
-  display: block;
-  font-size: 12px;
-  color: var(--text-dim);
-  margin-bottom: 12px;
-}
-
-/* Explanatory sentence under a dialog heading, above its controls */
-.modal-note {
-  margin: -6px 0 12px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-dim);
-}
-
 /* The `{{label}}` the model will read in place of the words, shown as it is typed */
 .redact-preview {
   margin-bottom: 12px;
@@ -3190,99 +3227,228 @@ body.vib .slide-list {
   user-select: all;
 }
 
+.reuse-source {
+  padding: 8px 12px 0;
+  font-size: 12px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.reuse-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.reuse-keep {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.reuse-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  overflow-y: auto;
+  padding: 12px;
+}
+
+.reuse-thumb {
+  position: relative;
+  flex-shrink: 0;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+}
+
+.reuse-thumb:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.reuse-thumb-no {
+  position: absolute;
+  left: 7px;
+  bottom: 7px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+/* gives way before it is cut off: beside the assistant a narrow window has less than its width left */
+.comments-pane.thesaurus-pane {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.thesaurus-search {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.thesaurus-search input {
+  flex: 1;
+  min-width: 0;
+}
+
+.thesaurus-search button,
+.thesaurus-footer button {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.thesaurus-search button {
+  display: flex;
+  align-items: center;
+  padding: 4px 6px;
+}
+
+.thesaurus-footer button:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.thesaurus-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 8px;
+}
+
+.thesaurus-head {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+.thesaurus-word {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.thesaurus-sense > div:not(.thesaurus-head) {
+  padding-inline-start: 14px;
+}
+
+.thesaurus-word:hover {
+  background: var(--hover);
+}
+
+.thesaurus-empty {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.thesaurus-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.thesaurus-footer span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thesaurus-note {
+  margin: 0;
+  padding: 8px;
+  border-top: 1px solid var(--border-subtle);
+  line-height: 1.4;
+}
+
+/* a deck opened read-only: the ribbon and the slide are locked, this bar offers the way out */
+.ribbon-body[inert] {
+  opacity: 0.5;
+}
+
+.read-only-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--accent-soft);
+  font-size: 12px;
+}
+
+.read-only-bar button {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Super/subscript set from the Font dialog while typing: the reduced size is shown here and not
+   on the element, where the commit would read it back as the run's size. */
+.slide-text-editor [data-script-shift='down'] {
+  font-size: 66.667%;
+}
+.slide-text-editor [data-script-shift='up'] {
+  font-size: 150%;
+}
+
+/* A fixed-advance cell is an inline-block, which its run's underline and strikethrough do not
+   reach: it takes them over until an edit releases it back into the line. */
+.slide-text-editor [data-layout-fragment][style*='inline-block'] {
+  text-decoration: inherit;
+}
+
 /* A withheld run while editing: the underline the mark stands for, plus a tint so a long
    withheld span reads as one thing. The canvas draws the underline from the model. */
 .slide-text-editor [data-redact] {
   background: var(--surface-subtle);
   border-bottom: 1px solid var(--border-strong);
-}
-
-.modal input,
-.modal select {
-  display: block;
-  width: 100%;
-  margin-top: 4px;
-  height: 34px;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  padding: 0 10px;
-  font-size: 13px;
-  outline: none;
-  background: var(--surface);
-}
-
-.modal input:focus,
-.modal select:focus {
-  border-color: var(--accent);
-}
-
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 18px;
-}
-
-/* Genspark DS modal footer buttons: secondary = bg-subtle, primary = black (#232425) */
-.modal-actions button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 32px;
-  padding: 0 14px;
-  border: 1px solid var(--color-border-default);
-  border-radius: 12px;
-  background: var(--color-bg-page);
-  color: var(--color-text-primary);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.modal-actions button:hover:not(:disabled) {
-  background: var(--color-bg-subtle);
-  color: var(--color-text-primary);
-}
-
-.modal-actions button:active:not(:disabled) {
-  filter: brightness(0.88);
-  transform: scale(0.98);
-}
-
-.modal-actions button:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--slides-focus-ring);
-}
-
-.modal-actions button:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.modal-actions button.primary,
-.modal-actions .btn-primary {
-  border-color: var(--color-btn-primary);
-  background: var(--color-btn-primary);
-  color: var(--color-btn-primary-text);
-}
-
-.modal-actions button.primary:hover:not(:disabled),
-.modal-actions .btn-primary:hover:not(:disabled) {
-  border-color: var(--color-btn-primary-hover);
-  background: var(--color-btn-primary-hover);
-  color: var(--color-btn-primary-text);
-}
-
-.modal-actions .dlg-danger {
-  background: none;
-  color: var(--color-error);
-}
-
-.modal-actions .dlg-danger:hover:not(:disabled) {
-  filter: none;
-  background: var(--slides-error-bg);
-  color: var(--color-error);
 }
 
 .provider-tabs {
@@ -3326,13 +3492,26 @@ body.vib .slide-list {
 /* ================= format pane ================= */
 
 .format-pane {
-  width: 260px;
+  position: relative;
+  width: 296px; /* fallback; the pane sets its dragged width inline */
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   background: var(--surface);
   border-left: 1px solid var(--border);
   font-family: 'Segoe UI', var(--ui-cjk), sans-serif;
+  font-size: 13px;
+
+  /* the controls themselves are .gs-controls (dialog.css); short ones are one width */
+  --fp-control: 92px;
+  --fp-bar: color-mix(in srgb, var(--text) 5.5%, var(--surface));
+  --fp-bar-open: color-mix(in srgb, var(--text) 12%, var(--surface));
+  --fp-line: color-mix(in srgb, var(--text) 18%, var(--surface));
+}
+
+/* two buttons side by side */
+.format-pane.gs-controls {
+  --ctl-button-inset: 8px;
 }
 
 .fp-empty {
@@ -3348,11 +3527,50 @@ body.vib .slide-list {
   overflow-y: auto;
 }
 
-/* First section heading in the body: tightened subtabs → content gap
- * (10px body pad + 5.6px margin ≈ 15.6px instead of 10 + 14 = 24) */
-.fp-body > .fp-sec:first-child,
 .fp-body > .fp-section:first-child {
   margin-top: 5.6px;
+}
+
+/* the title and a round close button, as on the Docs format panes */
+.fp-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding-inline: 16px;
+}
+
+.fp-title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fp-close {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  margin-inline-end: -3px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.fp-close circle {
+  fill: var(--text-dim);
+}
+
+.fp-close:hover circle {
+  fill: var(--text);
+}
+
+.fp-close path {
+  stroke: var(--surface);
+  stroke-width: 1.3;
+  stroke-linecap: round;
 }
 
 /* 形状选项 / 文本选项 primary tabs under the pane header (Genspark style:
@@ -3389,43 +3607,54 @@ body.vib .slide-list {
   border-bottom-color: var(--accent);
 }
 
-/* Second-level tabs (填充与线条 / 效果 / 大小与属性 …): Genspark segmented pill track —
-   pills sit in one rounded gray track; active = accent-filled pill. Long locales
-   (fr/de/es labels exceed the 260px pane) wrap onto a second row instead of
-   clipping at the pane edge; 16px ≈ the stadium radius at single-row height. */
+/* Second-level tabs: a row of icons, the chosen one open into the page below */
 .fp-subtabs {
   display: flex;
-  flex-shrink: 0;
-  flex-wrap: wrap;
+  flex: none;
   gap: 2px;
-  width: fit-content;
-  max-width: calc(100% - 12px);
-  margin: 10px 6px 0;
-  padding: 3px;
-  border-radius: 16px;
-  background: var(--hover);
+  margin-top: 10px;
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--fp-line);
 }
 
 .fp-subtab {
-  padding: 4px 14px;
-  white-space: nowrap;
-  border: none;
-  border-radius: 999px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 36px;
+  margin-bottom: -1px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-bottom-color: var(--fp-line);
+  border-radius: 2px 2px 0 0;
   background: none;
-  color: var(--text-dim);
-  font-size: 12.5px;
-  line-height: 1.5;
-  font-family: inherit;
+  color: var(--toolbar-ink);
   cursor: pointer;
 }
 
 .fp-subtab:hover:not(.active) {
-  background: var(--active-bg);
+  background: var(--toolbar-hover);
 }
 
 .fp-subtab.active {
-  background: var(--accent);
-  color: var(--slides-on-accent);
+  border-color: var(--fp-line);
+  border-bottom-color: var(--fp-bar);
+  background: linear-gradient(var(--surface), var(--fp-bar));
+}
+
+.fp-subtabs + .fp-body {
+  flex: 1;
+  min-height: 0;
+  padding-top: 6px;
+  background: linear-gradient(var(--fp-bar) 6px, transparent 6px);
+}
+
+.fp-subtab:focus-visible,
+.fp-sec:focus-visible,
+.fp-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .fp-section {
@@ -3437,31 +3666,49 @@ body.vib .slide-list {
   border-bottom: 1px solid var(--border);
 }
 
-/* Collapsible PPT-style section header (填充 / 线条): chevron + label over a divider */
+/* Collapsible PPT-style section header: a bar across the pane, closed ones stacked on one line */
 .fp-sec {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 100%;
-  margin: 27.8px 0 6px;
-  padding: 0 0 3px;
-  border: none;
-  background: none;
+  width: calc(100% + 28px);
+  height: 26px;
+  margin: 10px -14px 8px;
+  padding-inline: 9px 14px;
+  border: 0;
+  border-block: 1px solid var(--fp-line);
+  background: var(--fp-bar);
   color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
-  font-family: inherit;
-  text-align: left;
+  font: inherit;
+  text-align: start;
   cursor: pointer;
 }
 
-.fp-sec:hover {
-  color: var(--accent);
+.fp-body > .fp-sec:first-child {
+  margin-top: 0;
 }
 
-.fp-sec-caret {
-  font-size: 10px;
+/* takes back the margin of the closed header above, and shares its line */
+.fp-sec + .fp-sec {
+  margin-top: -9px;
+}
+
+.fp-sec[aria-expanded='true'] {
+  background: var(--fp-bar-open);
+}
+
+.fp-sec:hover {
+  background: color-mix(in srgb, var(--text) 16%, var(--surface));
+}
+
+.fp-sec svg {
+  flex: none;
   color: var(--text-dim);
+}
+
+[dir='rtl'] .fp-sec[aria-expanded='false'] svg {
+  transform: scaleX(-1);
 }
 
 /* PPT-style fill/line mode radio list */
@@ -3480,19 +3727,12 @@ body.vib .slide-list {
   color: var(--text);
 }
 
-.fp-radio input {
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-
 .fp-btnrow {
   display: flex;
   gap: 6px;
 }
 
-/* PPT-style checkbox option row (锁定纵横比 / 相对于图片原始尺寸 …); one per line,
-   unlike the inline .fp-check used by the background pane */
+/* a check box with its text: Lock aspect ratio, Relative to original picture size; one per line */
 .fp-checkrow {
   display: flex;
   align-items: center;
@@ -3500,22 +3740,6 @@ body.vib .slide-list {
   margin-bottom: 10px;
   font-size: 12.5px;
   color: var(--text);
-  cursor: pointer;
-}
-
-.fp-checkrow input {
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-
-.fp-checkrow:has(input:disabled) {
-  color: var(--text-dim);
-  cursor: default;
-}
-
-.fp-checkrow input:disabled {
-  cursor: default;
 }
 
 /* 预设渐变 tiles (gradients themselves are document fill previews, painted inline) */
@@ -3524,29 +3748,26 @@ body.vib .slide-list {
   height: 26px;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: 4px;
   cursor: pointer;
 }
 
 .fp-gpreset:hover {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--border-strong);
   outline-offset: 1px;
 }
 
-.fp-gpreset.sel {
-  outline: 2px solid var(--accent);
+.fp-gpreset.sel,
+.fp-gstop.sel {
+  outline: 2px solid var(--text);
   outline-offset: 1px;
 }
 
-/* 角度 row: rotation dial + −/value°/+ stepper (PPT Mac style) */
+/* the angle: a dial and the number of degrees */
 .fp-angle {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.fp-angle.off {
-  opacity: 0.45;
 }
 
 .fp-dial {
@@ -3558,10 +3779,6 @@ body.vib .slide-list {
   border-radius: 50%;
   background: var(--surface);
   cursor: pointer;
-}
-
-.fp-dial:disabled {
-  cursor: default;
 }
 
 /* hollow ring indicator orbiting the dial center at the current angle */
@@ -3578,119 +3795,14 @@ body.vib .slide-list {
   pointer-events: none;
 }
 
-/* one seamless rounded box: − | value° (centered) | + */
-.fp-stepper {
-  display: flex;
-  align-items: center;
-  height: 26px;
-  min-width: 128px;
-  border: 1px solid var(--border-strong);
-  border-radius: 7px;
-  background: var(--surface);
-}
-
-.fp-stepper button {
-  width: 26px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--text);
-  font-size: 14px;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.fp-stepper button:disabled {
-  color: var(--text-dim);
-  cursor: default;
-}
-
-.fp-stepper button:hover:not(:disabled) {
-  background: var(--hover);
-}
-
-/* beat the generic .fp-prow input box (declared later in this file) */
-.fp-prow .fp-stepper input {
-  width: 5ch; /* fallback; the component sets width to fit the value */
-  height: auto;
-  margin-left: auto;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: none;
-  color: var(--text);
-  font-size: 12.5px;
-  text-align: right;
-  -moz-appearance: textfield;
-  appearance: textfield;
-}
-
-.fp-stepper input::-webkit-outer-spin-button,
-.fp-stepper input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
-.fp-stepper-deg {
-  margin-right: auto;
-  padding: 3px 0 0 2px;
-  align-self: flex-start;
-  color: var(--text);
-  font-size: 10px;
-}
-
-/* Value + trailing unit + stacked ▴▾ spinner (PPT-style "0.75 pt ↕" width box; same size as the % boxes) */
-.fp-prow .fp-unitstep {
-  position: relative;
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  width: 74px;
-  height: 26px;
-  border: 1px solid var(--border-strong);
-  border-radius: 3px;
-  background: var(--surface);
-}
-
-/* beat the generic .fp-prow input box (declared later in this file).
-   The value hugs its content; 1:3 flex spacers around the value+unit group
-   pin it to a fixed 5px left inset. */
-.fp-prow .fp-unitstep::before {
-  content: '';
-  /* fixed left inset: the value group pins left, spare space goes right */
+.fp-prow .spin-field {
   flex: none;
-  width: 5px;
+  width: var(--fp-control);
 }
 
-.fp-prow .fp-unitstep::after {
-  content: '';
-  flex: 1;
-  order: 0;
-}
-
-.fp-prow .fp-unitstep .fp-unitstep-btns {
-  order: 1;
-}
-
-.fp-prow .fp-unitstep input {
-  flex: 0 1 auto;
-  field-sizing: content;
-  min-width: 2ch;
-  width: auto;
-  height: auto;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: none;
-  color: var(--text);
-  text-align: left;
-}
-
-.fp-unitstep input::-webkit-outer-spin-button,
-.fp-unitstep input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
+.fp-limit {
+  position: relative;
+  flex: none;
 }
 
 /* Over-limit balloon above the width box, in the shared ScreenTip visual language */
@@ -3710,41 +3822,6 @@ body.vib .slide-list {
   line-height: 1.45;
   box-shadow: var(--shadow-modal-strong);
   pointer-events: none;
-}
-
-/* right pad 1.5px: chevron glyph right edge lands 6px from the box's outer
- * edge (1px border + 1.5px + 3.5px glyph inset), on the shared caret line */
-.fp-unitstep-btns {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  justify-content: center;
-  gap: 1px;
-  padding: 2px 1.5px 2px 0;
-}
-
-.fp-unitstep-btns button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 10px;
-  padding: 0;
-  border: none;
-  border-radius: 3px;
-  background: none;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-
-.fp-unitstep-btns button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.fp-unitstep-btns button:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--text);
 }
 
 /* Focus popover, anchored under the 射线/矩形 style tile */
@@ -3792,48 +3869,19 @@ body.vib .slide-list {
   touch-action: none;
 }
 
-.fp-gstop.sel {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-/* Per-stop transparency slider */
 .fp-slider {
   display: flex;
+  /* a long name takes room from the slider before it breaks */
+  flex: 0 1000 auto;
+  min-width: 0;
   align-items: center;
   gap: 6px;
-  /* narrower % box with the same track length: the whole control shifts right */
-  width: 163px;
 }
 
-/* thin custom slider: accent-filled elapsed track (--fp-pct set inline by
-   PctControl), quiet gray remainder and thumb (the generic .fp-prow input box
-   rules would otherwise inflate the native thumb to 26px) */
-.fp-prow .fp-slider input[type='range'] {
-  appearance: none;
-  flex: 1;
-  min-width: 0;
-  width: auto;
-  height: 3px;
-  padding: 0;
-  border: none;
-  border-radius: 2px;
-  background: linear-gradient(
-    to right,
-    var(--accent) var(--fp-pct, 0%),
-    var(--slides-swatch-ring) var(--fp-pct, 0%)
-  );
-}
-
-.fp-prow .fp-slider input[type='range']::-webkit-slider-thumb {
-  appearance: none;
-  width: 14px;
-  height: 14px;
-  border: none;
-  border-radius: 50%;
-  background: var(--surface);
-  /* crisp 1px contact ring + short drop so the knob pops off the light pane */
-  box-shadow: var(--slides-thumb-shadow);
+.fp-slider input[type='range'] {
+  flex: 0 1 62px;
+  width: 62px;
+  min-width: 44px;
 }
 
 /* Shared dropdown (@genoffice/ui gs-dd) app sizing: format-pane rows, the
@@ -3843,63 +3891,36 @@ body.vib .slide-list {
   flex-shrink: 0;
 }
 
-/* position "From" pickers: same width as the value spinners above them (fp-unitstep) */
-.fp-prow .gs-dd.fp-dd-narrow {
-  width: 74px;
+/* a short name leaves its long choices the room they need */
+.fp-prow .gs-dd.fp-dd-wide {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 120px;
 }
 
-/* PPT-style shadow preset gallery: thumbnail trigger + grouped grid of live shadow tiles */
-.fp-shadowgal {
-  position: relative;
-  display: inline-flex;
-  anchor-name: --fp-shadowgal;
-  anchor-scope: --fp-shadowgal;
+/* a field of the shared lists with a picture on it and picture tiles in its list */
+.fp-prow .gs-dd.fp-gal {
+  width: var(--fp-control);
 }
 
-.fp-shadowgal-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 5px 0 4px;
-  border: 1px solid var(--border-strong);
-  border-radius: 3px;
-  background: var(--surface);
-  color: var(--text-dim);
-  cursor: pointer;
+.fp-gal .gs-dd-caret {
+  margin-inline-start: auto;
 }
 
-.fp-shadowgal-btn:focus-visible {
-  border-color: var(--accent);
-  outline: none;
-}
-
-/* fixed + anchored (same technique as gs-dd-pop) so pane scroll overflow never clips it;
- * right-aligned to the trigger because the pane hugs the window's right edge */
-.fp-shadowgal-pop {
-  position: fixed;
-  position-anchor: --fp-shadowgal;
-  top: calc(anchor(bottom) + 2px);
-  right: anchor(right);
-  position-try-fallbacks: flip-block;
-  position-visibility: anchors-visible;
-  z-index: 80;
-  box-sizing: border-box;
+.format-pane .gs-dd-pop.fp-gal-pop {
+  display: block;
   width: 176px;
+  max-height: none;
   padding: 6px;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  box-shadow: var(--shadow-menu);
 }
 
-.fp-shadowgal-group {
+.fp-gal-group {
   margin: 4px 2px 6px;
   font-size: 11px;
   color: var(--text-dim);
 }
 
-.fp-shadowgal-grid {
+.fp-gal-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
@@ -3910,19 +3931,18 @@ body.vib .slide-list {
   align-items: center;
   justify-content: center;
   padding: 8px;
-  border: 1px solid transparent;
-  border-radius: 3px;
+  border: 0;
+  border-radius: 6px;
   background: none;
   cursor: pointer;
 }
 
 .fp-galopt:hover {
-  background: var(--hover);
+  background: var(--color-bg-subtle);
 }
 
 .fp-galopt.selected {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--text);
 }
 
 /* tile face: a miniature preview of the document effect, deliberately theme-static */
@@ -4004,28 +4024,12 @@ body.vib .slide-list {
   width: 110px;
 }
 
+.rb-trans-timing .gs-dd {
+  width: 96px;
+}
+
 .rb-anim-timing .gs-dd-btn {
   height: 22px;
-}
-
-.modal .gs-dd {
-  display: flex;
-  width: 100%;
-  margin-top: 4px;
-}
-
-.modal .gs-dd-btn {
-  height: 34px;
-  border-radius: 4px;
-  padding: 0 6px 0 10px;
-  font-size: 13px;
-}
-
-/* the numeric % box beside a transparency slider (narrower than the width box;
-   44px is the floor that still fits "100 %" plus the chevron column) */
-.fp-prow .fp-slider .fp-unitstep.fp-unitstep-pct {
-  width: 74px;
-  flex-shrink: 0;
 }
 
 /* PPT-style property row: label on the left, control right-aligned */
@@ -4039,39 +4043,24 @@ body.vib .slide-list {
   color: var(--text-dim);
 }
 
-.fp-prow > span {
-  flex-shrink: 0;
-  text-align: left;
-  white-space: nowrap;
+/* a long name goes on a second line; the control stays in the pane */
+.fp-prow > span:first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+  text-align: start;
 }
 
 /* label-less rows (button clusters, gradient directions) hug the right edge */
 .fp-prow-end {
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
 }
 
-.fp-prow input,
-.fp-prow select {
-  box-sizing: border-box;
-  width: 120px;
-  min-width: 0;
-  height: 26px;
-  border: 1px solid var(--border-strong);
-  border-radius: 3px;
-  padding: 0 6px;
-  font-size: 12px;
-  color: var(--text);
-  outline: none;
-}
-
-.fp-prow input:focus,
-.fp-prow select:focus {
-  border-color: var(--accent);
-}
-
 .fp-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -4099,77 +4088,14 @@ body.vib .slide-list {
   font-size: 12px;
 }
 
-/* Color well trigger + shared palette popover in the format pane. The popover
-   is fixed + anchored so it escapes the pane's scroll clip; it right-aligns to
-   the well and opens leftwards (the pane hugs the window's right edge). */
-.fp-color-well-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  anchor-name: --fp-color-well;
-  anchor-scope: --fp-color-well;
+.fp-color {
+  flex: none;
+  width: var(--fp-control);
 }
 
-/* Framed like the % box beside the transparency slider (74×26, same border):
- * stretched swatch + dropdown caret, PPT color-well style */
-.fp-color-well {
-  box-sizing: border-box;
+.format-pane .fp-color .gs-dd {
   display: flex;
-  align-items: center;
-  gap: 4px;
-  width: 74px;
-  height: 26px;
-  padding: 0 5px 0 3px;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.fp-color-well-swatch {
-  display: block;
-  flex: 1;
-  min-width: 0;
-  /* 18px + 1px borders = 20px box in the 24px inner height → exactly 2px top/bottom */
-  height: 18px;
-  border: 1px solid var(--slides-swatch-ring);
-  border-radius: 2px;
-}
-
-.fp-color-well-caret {
-  flex-shrink: 0;
-  display: flex;
-  color: var(--text-dim);
-}
-
-.fp-color-pop {
-  position: fixed;
-  position-anchor: --fp-color-well;
-  top: calc(anchor(bottom) + 4px);
-  right: anchor(right);
-  position-try-fallbacks: flip-block;
-  position-visibility: anchors-visible;
-  z-index: 80;
-}
-
-/* Format-background pane: fill-type buttons wrap their two-word labels */
-.fp-btn.fp-btn-wrap {
-  flex: 1;
-  height: auto;
-  min-height: 26px;
-  padding: 4px 8px;
-  white-space: normal;
-  line-height: 1.3;
-}
-
-/* Format-background pane: hide-background-graphics checkbox + picture preview */
-.fp-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text);
-  cursor: pointer;
+  width: auto;
 }
 
 .fp-bg-preview {
@@ -4178,28 +4104,6 @@ body.vib .slide-list {
   border: 1px solid var(--border);
   border-radius: 4px;
   object-fit: contain;
-}
-
-.fp-btn {
-  height: 26px;
-  padding: 0 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  background: var(--surface);
-  font-size: 12px;
-  color: var(--text);
-  cursor: pointer;
-}
-
-.fp-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.fp-btn.active {
-  border-color: var(--accent);
-  background: var(--active-bg);
-  color: var(--accent);
 }
 
 /* Color strip on ribbon large buttons (colored buttons such as background fill) */
@@ -4237,29 +4141,38 @@ body.vib .slide-list {
   anchor-scope: --rb-drop-wrap;
 }
 
-/* Ribbon dropdown menu (translation language etc.) */
+/* Ribbon dropdown menu, at the measures of the suite's shared menus
+   (@genoffice/ui ribbon-menu.css); .rb-drop below places it */
 .rb-menu {
   display: flex;
   flex-direction: column;
   min-width: 120px;
-  padding: 4px;
+  padding: 5px;
 }
 
 .rb-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   border: none;
   background: none;
   text-align: left;
-  font-size: 12.5px;
-  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 400;
+  /* a plain row is 24px high */
+  line-height: 18px;
+  padding: 3px 12px 3px 9px;
   border-radius: 4px;
   cursor: pointer;
   color: var(--text);
   white-space: nowrap;
 }
 
+/* with its margins the rule takes an 11px band */
 .rb-menu-sep {
+  flex: none;
   height: 1px;
-  margin: 4px 2px;
+  margin: 5px 0;
   background: var(--border);
 }
 
@@ -4267,14 +4180,14 @@ body.vib .slide-list {
 .rb-menu-input {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 10px;
-  font-size: 12px;
+  gap: 9px;
+  padding: 1px 12px 1px 9px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
 .rb-menu-input input {
+  margin-inline-start: auto;
   box-sizing: border-box;
   width: 52px;
   height: 22px;
@@ -4309,7 +4222,7 @@ body.vib .slide-list {
 }
 
 .rb-menu button:disabled {
-  color: var(--slides-text-disabled);
+  opacity: 0.4;
   cursor: default;
 }
 
@@ -4319,17 +4232,121 @@ body.vib .slide-list {
   background: var(--border);
 }
 
+/* the current row, whichever of the two names its menu gives it */
+.rb-menu button:is(.active, .on) {
+  background: var(--active-bg);
+}
+
+.rb-menu .rb-drop-title {
+  padding: 6px 12px 3px;
+  font-weight: 400;
+}
+
+/* a choice of a size, a line or margins stands a little taller than a command */
+.rb-menu button.rb-choice-row {
+  min-height: 29px;
+}
+
+/* a tall row led by a framed preview of what it arranges */
+.rb-menu button.rb-preview-row {
+  min-height: 54px;
+}
+
+.rb-menu-preview {
+  flex: none;
+  width: 44px;
+  height: 32px;
+}
+
+.rb-menu button.rb-preview-row.rb-preview-small {
+  min-height: 38px;
+}
+
+/* drawn smaller, its lines still 1px */
+.rb-preview-small .rb-menu-preview {
+  width: 36px;
+  height: 26px;
+  stroke-width: 1.22;
+}
+
+/* "No Fill" / "No Outline": one row in every colour menu, led by a crossed swatch */
+.ribbon .gcp-palette.gcp-palette .gcp-auto {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: calc(100% + 2 * var(--rb-row-inset, 5px));
+  height: auto;
+  margin: 0 calc(-1 * var(--rb-row-inset, 5px));
+  padding: 3px var(--rb-row-inset, 5px);
+  line-height: 18px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.ribbon .gcp-palette.gcp-palette .gcp-auto:hover {
+  background: var(--hover);
+}
+
+.ribbon .gcp-palette.gcp-palette .gcp-auto.selected {
+  background: var(--active-bg);
+}
+
+.rb-none-row::before,
+.ribbon .gcp-palette .gcp-auto::before {
+  content: '';
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(
+      to top right,
+      transparent calc(50% - 0.7px),
+      var(--wd-ico-red) calc(50% - 0.7px),
+      var(--wd-ico-red) calc(50% + 0.7px),
+      transparent calc(50% + 0.7px)
+    )
+    var(--wd-ico-paper);
+}
+
+/* a colour palette inside a menu is part of its panel; swatches start on the glyph column */
+.rb-menu > .gcp-palette {
+  --rb-row-inset: 9px;
+  padding: 0 9px 4px;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+
+.rb-menu > .gcp-palette.gcp-palette .gcp-more {
+  margin: 8px -9px -4px;
+  padding: 3px 9px;
+  line-height: 18px;
+  border-top: none;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+/* Outline weight and dashes: the line as it will be drawn, at the row's end */
+.rb-line-preview {
+  flex: none;
+  margin-inline-start: auto;
+}
+
 .rb-drop {
   /* Fixed + anchored to the parent .rb-drop-wrap (same geometry as the old
      absolute top:100%/left:0), so the panel escapes the ribbon-body scroll
      clip while still tracking its trigger through ribbon scrolling. */
   position: fixed;
   position-anchor: --rb-drop-wrap;
-  top: calc(anchor(bottom) + 6px);
+  top: calc(anchor(bottom) + 4px);
   left: anchor(left);
   /* near the right window edge, right-align to the trigger instead of
-     spilling past the (now clipped) viewport; near the bottom edge (e.g. a
-     collapsed-group flyout on a short window), open above the trigger */
+     spilling past the (now clipped) viewport; near the bottom edge (a short
+     window), open above the trigger */
   position-try-fallbacks:
     flip-inline,
     flip-block,
@@ -4339,8 +4356,8 @@ body.vib .slide-list {
   z-index: 60;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  box-shadow: var(--slides-shadow-drop);
+  border-radius: 6px;
+  box-shadow: var(--shadow-menu);
   padding: 8px;
 }
 
@@ -4364,6 +4381,15 @@ body.vib .slide-list {
   border-top: 1px solid var(--border-strong);
   border-top-left-radius: 2px;
   transform: rotate(45deg);
+}
+
+.rb-drop.rb-menu {
+  padding: 5px;
+}
+
+/* a panel that holds nothing but a menu: the menu brings the padding */
+.rb-drop:has(> .rb-menu:only-child) {
+  padding: 0;
 }
 
 .rb-font-color {
@@ -4494,6 +4520,9 @@ body.vib .slide-list {
 /* collapsed Paragraph group (MS-style): big button opens a two-row tool panel */
 .rb-para-drop {
   padding: 12px 14px;
+  /* a short window: the panel scrolls instead of running past the bottom edge */
+  max-height: calc(100vh - 140px);
+  overflow-y: auto;
 }
 .rb-para-drop .rb-col {
   gap: 8px;
@@ -4606,7 +4635,7 @@ body.vib .slide-list {
 .rb-color-pop {
   position: fixed;
   position-anchor: --rb-drop-wrap;
-  top: calc(anchor(bottom) + 6px);
+  top: calc(anchor(bottom) + 4px);
   left: anchor(left);
   position-try-fallbacks: flip-inline;
   position-visibility: anchors-visible;
@@ -4652,6 +4681,11 @@ body.vib .slide-list {
   cursor: pointer;
 }
 
+/* ten 22px cells across: 248px with the border */
+.rb-table-picker {
+  padding: 4px;
+}
+
 .rb-table-picker-label {
   font-size: 12px;
   color: var(--text-dim);
@@ -4662,13 +4696,15 @@ body.vib .slide-list {
 
 .rb-table-grid {
   display: grid;
-  grid-template-columns: repeat(10, 18px);
-  gap: 3px;
+  grid-template-columns: repeat(10, 22px);
+  gap: 2px;
 }
 
 /* "Insert Table…" entry under the hover grid (opens the rows/cols dialog) */
 .rb-table-custom {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 9px;
   width: 100%;
   margin-top: 8px;
   padding: 5px 6px;
@@ -4677,7 +4713,7 @@ body.vib .slide-list {
   border-radius: 0 0 4px 4px;
   background: none;
   color: var(--text);
-  font-size: 12px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
@@ -4687,8 +4723,9 @@ body.vib .slide-list {
 }
 
 .rb-table-cell {
-  width: 18px;
-  height: 16px;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
   border: 1px solid var(--border-strong);
   border-radius: 2px;
   background: var(--surface);
@@ -4712,17 +4749,17 @@ body.vib .slide-list {
  * three "bullet + text bar" lines; the first tile is the None reset */
 .rb-bullet-grid {
   display: grid;
-  grid-template-columns: repeat(5, 44px);
-  gap: 4px;
+  grid-template-columns: repeat(5, 92px);
 }
 
 .rb-bullet-tile {
-  height: 44px;
+  box-sizing: border-box;
+  height: 92px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
-  padding: 0 6px;
+  gap: 10px;
+  padding: 0 14px;
   border: 1px solid var(--border-strong);
   border-radius: 3px;
   background: var(--surface);
@@ -4731,6 +4768,11 @@ body.vib .slide-list {
 
 .rb-bullet-tile:hover:not(:disabled) {
   background: var(--active-bg);
+  border-color: var(--accent);
+}
+
+.rb-bullet-tile:hover:not(:disabled, .on) {
+  background: var(--hover);
   border-color: var(--accent);
 }
 
@@ -4746,7 +4788,7 @@ body.vib .slide-list {
 }
 
 .rb-bullet-tile-none {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-dim);
   align-items: center;
 }
@@ -4758,9 +4800,9 @@ body.vib .slide-list {
 }
 
 .rb-bullet-tile-glyph {
-  font-size: 10px;
+  font-size: 16px;
   line-height: 1;
-  width: 10px;
+  width: 16px;
   text-align: center;
   flex-shrink: 0;
 }
@@ -4786,6 +4828,11 @@ body.vib .slide-list {
   border-color: var(--accent);
 }
 
+.rb-bullet-hang:hover:not(:disabled, .on) {
+  background: var(--hover);
+  border-color: var(--accent);
+}
+
 .rb-bullet-hang:disabled {
   opacity: 0.45;
   cursor: default;
@@ -4803,12 +4850,16 @@ body.vib .slide-list {
   background: var(--surface);
 }
 
+.rb-bullet-hang.rb-bullet-hang-input:hover:not(:disabled) {
+  background: var(--surface);
+}
+
 /* Extra symbols + custom character + picture bullet */
 .rb-bullet-custom {
   flex-wrap: wrap;
   align-items: center;
   gap: 3px;
-  max-width: 236px;
+  max-width: 460px;
 }
 
 .rb-bullet-sym {
@@ -4824,6 +4875,17 @@ body.vib .slide-list {
 }
 
 .rb-bullet-sym:hover:not(:disabled),
+.rb-bullet-sym.on,
+.rb-bullet-hang.on {
+  background: var(--active-bg);
+  border-color: var(--accent);
+}
+
+.rb-bullet-sym:hover:not(:disabled, .on) {
+  background: var(--hover);
+  border-color: var(--accent);
+}
+
 .rb-bullet-sym.on,
 .rb-bullet-hang.on {
   background: var(--active-bg);
@@ -4848,11 +4910,17 @@ body.vib .slide-list {
   width: 108px;
 }
 
+/* one cell of the tile grid, at its own height */
+.rb-bullet-start-input {
+  align-self: center;
+  justify-self: center;
+}
+
 /* Numbering tiles: "1." / "II." / "iii." samples are wider than a bullet glyph */
 .rb-bullet-tile-num {
   width: auto;
-  min-width: 10px;
-  font-size: 8px;
+  min-width: 16px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -4873,6 +4941,37 @@ body.vib .slide-list {
 .rb-trans-glyph {
   font-size: 18px;
   line-height: 22px;
+}
+
+.rb-gallery-more {
+  align-self: stretch;
+  width: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.rb-gallery-more:hover:not(:disabled),
+.rb-gallery-more.active {
+  background: var(--hover);
+}
+.rb-gallery-more:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.rb-trans-gallery {
+  width: 468px;
+  max-height: min(420px, calc(100vh - 160px));
+  overflow-y: auto;
+}
+.rb-trans-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  margin-bottom: 4px;
 }
 
 /* ── Animations tab ──────────────────────────────────────────────────────── */
@@ -4913,10 +5012,8 @@ body.vib .slide-list {
 }
 
 .rb-anim-menu .rb-anim-glyph {
-  display: inline-flex;
-  width: 20px;
-  font-size: 13px;
-  vertical-align: -3px;
+  flex: none;
+  width: 16px;
 }
 
 .rb-anim-timing {
@@ -4948,6 +5045,300 @@ body.vib .slide-list {
 
 .rb-anim-timing input {
   width: 58px;
+}
+
+.rb-trans-timing .rb-check {
+  padding: 1px 6px 1px 0;
+}
+
+.rb-trans-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* ── Selection pane (reuses the comments-pane skeleton) ───────────────── */
+
+.selection-pane-bar {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.selection-pane-order {
+  border-bottom: none;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.selection-pane-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.selection-pane-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.selection-pane-btn:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.selection-pane-list {
+  padding: 8px;
+}
+
+.selection-pane-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border-radius: 5px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: default;
+  user-select: none;
+}
+
+.selection-pane-row:hover {
+  background: var(--hover);
+}
+
+.selection-pane-row.selected {
+  background: var(--accent-soft);
+}
+
+.selection-pane-row.is-hidden .selection-pane-name {
+  color: var(--text-dim);
+}
+
+.selection-pane-name,
+.selection-pane-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.selection-pane-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selection-pane-input {
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+.selection-pane-eye,
+.selection-pane-lock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.selection-pane-eye:hover,
+.selection-pane-lock:hover:not(:disabled) {
+  background: var(--pressed);
+}
+
+/* an unlocked object shows a faint open padlock; a locked one a solid closed one */
+.selection-pane-lock {
+  color: var(--text-dim);
+}
+.selection-pane-lock.is-on {
+  color: var(--text);
+}
+.selection-pane-lock:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.selection-pane-twisty {
+  flex: none;
+  width: 14px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 10px;
+  line-height: 22px;
+  text-align: center;
+}
+button.selection-pane-twisty {
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+button.selection-pane-twisty.open {
+  transform: rotate(90deg);
+}
+
+.selection-pane-row.dragging {
+  opacity: 0.45;
+}
+.selection-pane-row.drop-before {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+.selection-pane-list:has(.dragging) {
+  padding-bottom: 28px;
+}
+
+/* ── Cascading submenu of a ribbon dropdown ───────────────────────────── */
+
+.rb-sub-host {
+  display: flex;
+  flex-direction: column;
+}
+.rb-sub-label {
+  flex: 1;
+}
+.rb-sub-caret {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 12px;
+  color: var(--text-dim);
+}
+/* Transitions ▸ Sound ▸ Loop until next sound: Docs' check in a fixed slot */
+.rb-sound-loop {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.rb-sound-loop-check {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+}
+.rb-menu button.rb-sub-open:not(:disabled) {
+  background: var(--hover);
+}
+.rb-submenu {
+  position: fixed;
+  z-index: 61;
+  max-width: calc(100vw - 8px);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  box-shadow: var(--shadow-menu);
+}
+
+/* ── Reorder Objects: the slide's layers pulled apart ─────────────────── */
+
+.reorder-view {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.reorder-view-card {
+  width: min(1100px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  overflow: hidden auto;
+  padding: 18px 24px 20px;
+  /* the card stands on the undimmed window, as .modal does */
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--dlg-shadow);
+}
+.reorder-view-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+.reorder-view-hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text-dim);
+  text-align: center;
+}
+.reorder-view-row {
+  position: relative;
+  perspective: 1400px;
+  perspective-origin: 50% 40%;
+  overflow: hidden;
+}
+.reorder-layer {
+  position: absolute;
+  left: 0;
+  top: 24px;
+  transform-origin: left center;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  box-shadow: var(--slides-shadow-drop);
+  opacity: 0.94;
+  cursor: grab;
+  touch-action: none;
+  transition: transform 0.14s ease-out;
+  outline: none;
+}
+.reorder-layer.active,
+.reorder-layer:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.reorder-layer.dragging {
+  cursor: grabbing;
+  transition: none;
+  opacity: 1;
+}
+.reorder-layer-num {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: var(--slides-on-accent, var(--surface));
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.reorder-view-name {
+  min-height: 18px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+.reorder-view-actions {
+  margin-top: 16px;
+}
+.reorder-view-actions button {
+  height: 30px;
+  border-radius: 8px;
+}
+.reorder-view-actions .primary {
+  min-width: 68px;
+}
+
+.selection-pane-row.is-hidden .selection-pane-eye {
+  color: var(--text-dim);
 }
 
 /* ── Animation pane (reuses the comments-pane skeleton) ───────────────── */
@@ -4993,6 +5384,32 @@ body.vib .slide-list {
 
 .anim-row.anim-media {
   border-left-color: var(--slides-anim-media);
+}
+
+.anim-trigger-head {
+  padding: 8px 4px 2px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.anim-row-twisty {
+  flex: none;
+  width: 12px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 10px;
+  text-align: center;
+}
+
+button.anim-row-twisty {
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+
+button.anim-row-twisty.open {
+  transform: rotate(90deg);
 }
 
 .anim-row-no {
@@ -5068,6 +5485,18 @@ body.vib .slide-list {
   inset: 0;
   z-index: 30;
   cursor: pointer;
+  line-height: 0;
+  background: var(--slides-paper);
+}
+.anim-preview-passive {
+  pointer-events: none;
+}
+
+/* the page being written, drawn over the canvas until it lands */
+.page-draft-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
   line-height: 0;
   background: var(--slides-paper);
 }
@@ -5172,6 +5601,7 @@ body.vib .slide-list {
 
 .ctx-swatches-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -5233,16 +5663,15 @@ body.vib .slide-list {
 }
 
 .rb-fill-menu .rbf-actions {
-  margin: 10px -12px 0;
-  padding: 3px 0;
+  margin: 3px -5px 0;
 }
 
-/* inset separator above each action block (same look as .rb-menu-sep, not full-bleed) */
+/* the rule above each block of rows */
 .rb-fill-menu .rbf-actions::before {
   content: '';
   display: block;
   height: 1px;
-  margin: 0 12px 3px;
+  margin: 5px;
   background: var(--border);
 }
 
@@ -5254,16 +5683,18 @@ body.vib .slide-list {
   position: relative;
   display: flex;
   align-items: center;
+  gap: 9px;
   box-sizing: border-box;
   min-width: 0;
   width: 100%;
   height: auto;
-  padding: 6px 14px;
+  padding: 3px 5px;
+  line-height: 18px;
   border: none;
-  border-radius: 0;
+  border-radius: 4px;
   background: none;
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 400;
   font-family: inherit;
   text-align: left;
@@ -5332,12 +5763,8 @@ body.vib .slide-list {
   outline-offset: 1px;
 }
 
-/* the menu's bottom action block bleeds into the panel's rounded bottom */
 .rb-fill-menu > .rbf-actions {
-  margin-bottom: -10px;
-  padding-bottom: 6px;
-  border-radius: 0 0 8px 8px;
-  overflow: hidden;
+  margin-bottom: -3px;
 }
 
 .rb-fill-menu.rb-fill-menu .rbf-row-sub {
@@ -5345,6 +5772,7 @@ body.vib .slide-list {
 }
 
 .rbf-sub-caret {
+  margin-inline-start: auto;
   color: var(--text-dim);
 }
 
@@ -5352,11 +5780,11 @@ body.vib .slide-list {
 .rb-fill-menu .rbf-flyout {
   position: fixed;
   z-index: 70;
-  padding: 10px;
+  padding: 8px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  box-shadow: var(--slides-shadow-popup);
+  border-radius: 6px;
+  box-shadow: var(--shadow-menu);
 }
 
 .rb-fill-menu .rbf-flyout .rbf-textures {
@@ -5373,20 +5801,16 @@ body.vib .slide-list {
 }
 
 .rb-fill-menu .rbf-flyout .rbf-actions {
-  margin: 8px -10px -10px;
-  padding: 3px 0 4px;
+  margin-bottom: -3px;
 }
 
 .rb-fill-menu .rbf-flyout .rbf-actions::before {
   margin: 0 10px 3px;
 }
 
-/* flyout's leading row (无渐变): bleeds to the top rounding, no separator line */
+/* the leading row (No Gradient) has no rule over it */
 .rb-fill-menu .rbf-flyout .rbf-actions-top {
-  margin: -10px -10px 0;
-  padding: 4px 0 3px;
-  border-radius: 8px 8px 0 0;
-  overflow: hidden;
+  margin: -3px -5px 0;
 }
 
 .rb-fill-menu .rbf-flyout .rbf-actions-top::before {
@@ -5425,6 +5849,10 @@ body.vib .slide-list {
     url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22"><g fill="none" stroke="%23333" stroke-width="1.375" stroke-linejoin="round" stroke-linecap="round"><path fill="white" d="M13 3.9 18.1 9a1.8 1.8 0 0 1 0 2.5l-5.4 5.4H8.9L3.9 11.8a1.8 1.8 0 0 1 0-2.5l6.6-6.6a1.8 1.8 0 0 1 2.5 0Z"/><path d="M7.2 8.5 13.5 14.8"/><path d="M9 18.4h9.5"/></g></svg>')
       11 11,
     cell;
+}
+
+.ink-tool-lasso {
+  cursor: crosshair;
 }
 
 .ink-svg {
@@ -5629,11 +6057,6 @@ body.vib .slide-list {
 .stage-col .stage-wrap {
   flex: 1;
 }
-
-/* AI quick actions anchored right above the slide card (mirrors the Home-tab
-   Genspark AI group); absolute so it doesn't distort the zoom-box extent.
-   z-index lifts it over the Konva stage's transparent 160px bleed, which
-   otherwise swallows the clicks */
 /* Genspark SAS floating toolbar, matched to the reference stage-toolbar:
    white bar (padding 3px 5px, ~35px tall); 24px borderless tool buttons
    with 12px #374151 labels; thin span dividers separate the groups; the
@@ -5651,8 +6074,6 @@ body.vib .slide-list {
   margin-bottom: 6px;
   white-space: nowrap;
 }
-
-/* phone width: the deck-wide and selection pills wrap instead of running off the frame */
 @media (max-width: 719px) {
   .stage-ai-bar {
     flex-wrap: wrap;
@@ -5726,7 +6147,7 @@ body.vib .slide-list {
   height: 118px;
   /* stage gray, not card white: the bar reads as part of the work area;
    * the divider needs --border-strong to stay visible on that gray */
-  background: var(--canvas);
+  background: var(--slides-canvas-bg);
   border-top: 1px solid var(--border-strong);
   display: flex;
   flex-direction: column;
@@ -5752,6 +6173,40 @@ body.vib .slide-list {
     sans-serif;
   color: var(--text);
   background: transparent;
+}
+
+.notes-pane .notes-rich {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  outline: none;
+  font:
+    13px/1.5 'Segoe UI',
+    var(--ui-cjk),
+    sans-serif;
+  color: var(--text);
+}
+
+.notes-rich {
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+}
+
+.notes-rich:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-tertiary);
+}
+
+.notes-page-text.notes-rich {
+  overflow: hidden;
+}
+
+/* an equation in the notes is one thing: it is stepped over and deleted whole */
+.notes-eq {
+  display: inline-block;
+  vertical-align: middle;
+  user-select: all;
 }
 
 .notes-pane textarea::placeholder {
@@ -5810,6 +6265,11 @@ body.vib .slide-list {
   pointer-events: none;
 }
 
+/* ── Transitions tab: one-shot preview played when an effect is clicked ── */
+.stage-rel[data-transition-preview] {
+  pointer-events: none;
+}
+
 .tp-morph {
   animation: tp-morph 400ms ease-out;
 }
@@ -5817,100 +6277,6 @@ body.vib .slide-list {
   from {
     opacity: 0;
     transform: scale(0.96);
-  }
-}
-
-.tp-fade {
-  animation: tp-fade 500ms ease-out;
-}
-@keyframes tp-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-.tp-push {
-  animation: tp-push 500ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-@keyframes tp-push {
-  from {
-    transform: translateY(-100%);
-  }
-}
-
-.tp-wipe {
-  animation: tp-wipe 500ms ease-out;
-}
-@keyframes tp-wipe {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-.tp-split {
-  animation: tp-split 500ms ease-out;
-}
-@keyframes tp-split {
-  from {
-    clip-path: inset(0 50%);
-  }
-  to {
-    clip-path: inset(0 0);
-  }
-}
-
-.tp-circle {
-  animation: tp-circle 550ms ease-out;
-}
-@keyframes tp-circle {
-  from {
-    clip-path: circle(0% at 50% 50%);
-  }
-  to {
-    clip-path: circle(75% at 50% 50%);
-  }
-}
-
-.tp-cover {
-  animation: tp-cover 500ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-@keyframes tp-cover {
-  from {
-    transform: translateX(-100%);
-  }
-}
-
-.tp-pull {
-  animation: tp-pull 500ms ease-out;
-}
-@keyframes tp-pull {
-  from {
-    clip-path: inset(0 0 0 100%);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-.tp-dissolve {
-  animation: tp-dissolve 600ms steps(9);
-}
-@keyframes tp-dissolve {
-  from {
-    opacity: 0;
-  }
-}
-
-.tp-zoom {
-  animation: tp-zoom 450ms cubic-bezier(0.34, 1.2, 0.64, 1);
-}
-@keyframes tp-zoom {
-  from {
-    opacity: 0;
-    transform: scale(0.5);
   }
 }
 
@@ -6039,8 +6405,16 @@ body.vib .slide-list {
   pointer-events: none;
   z-index: 5;
   background-image:
-    repeating-linear-gradient(to right, var(--slides-grid-line) 0 1px, transparent 1px 48px),
-    repeating-linear-gradient(to bottom, var(--slides-grid-line) 0 1px, transparent 1px 48px);
+    repeating-linear-gradient(
+      to right,
+      var(--slides-grid-line) 0 1px,
+      transparent 1px var(--slides-grid-step, 48px)
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      var(--slides-grid-line) 0 1px,
+      transparent 1px var(--slides-grid-step, 48px)
+    );
 }
 
 .guide-line {
@@ -6053,14 +6427,14 @@ body.vib .slide-list {
   left: 50%;
   top: 0;
   bottom: 0;
-  border-left: 1px dashed var(--slides-guide);
+  border-left: 1px dashed var(--slides-guide-color, var(--slides-guide));
 }
 
 .guide-h {
   top: 50%;
   left: 0;
   right: 0;
-  border-top: 1px dashed var(--slides-guide);
+  border-top: 1px dashed var(--slides-guide-color, var(--slides-guide));
 }
 
 /* Draggable guides: widened hit area (border is still a 1px visual line); double-click or drag off canvas to delete */
@@ -6080,6 +6454,7 @@ body.vib .slide-list {
 
 /* Outline view (replaces the left thumbnail bar) */
 .outline-pane {
+  outline: none;
   width: 280px;
   flex-shrink: 0;
   background: var(--surface);
@@ -6141,6 +6516,7 @@ body.vib .slide-list {
 
 /* Slide sorter (grid overview) */
 .sorter-view {
+  outline: none;
   flex: 1;
   overflow-y: auto;
   padding: 24px;
@@ -6148,7 +6524,7 @@ body.vib .slide-list {
   flex-wrap: wrap;
   gap: 18px;
   align-content: flex-start;
-  background: var(--canvas);
+  background: var(--slides-canvas-bg);
 }
 
 .sorter-item {
@@ -6201,6 +6577,61 @@ body.vib .slide-list {
 }
 
 /* Reading view (full-area page-by-page browsing) */
+/* View > Notes Page: the page is document content and stays paper in both themes */
+.notes-page-view {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--slides-canvas-bg);
+}
+
+.notes-page {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  position: relative;
+  background: var(--slides-paper);
+  box-shadow: var(--slides-shadow-reading);
+}
+
+.notes-page-slide {
+  position: absolute;
+  line-height: 0;
+  outline: 1px solid var(--slides-notes-frame);
+}
+
+.notes-page-text {
+  position: absolute;
+  box-sizing: border-box;
+  border: none;
+  outline: none;
+  resize: none;
+  padding: 0;
+  line-height: 1.5;
+  font-family: -apple-system, 'Segoe UI', var(--ui-cjk), sans-serif;
+  color: var(--slides-notes-ink);
+  background: transparent;
+}
+
+.notes-page-furniture {
+  position: absolute;
+  display: flex;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 0.3em 0.6em;
+  white-space: pre-wrap;
+  line-height: 1.2;
+  font-family: -apple-system, 'Segoe UI', var(--ui-cjk), sans-serif;
+  color: var(--slides-notes-ink);
+  pointer-events: none;
+}
+
+.notes-page-text::placeholder {
+  color: var(--slides-notes-frame);
+}
+
 .reading-view {
   flex: 1;
   display: flex;
@@ -6430,6 +6861,8 @@ body.vib .slide-list {
   padding: 2px;
 }
 
+/* ---- Design tab: theme gallery ---- */
+
 .theme-card {
   flex: 0 0 auto;
   width: 74px;
@@ -6509,6 +6942,35 @@ body.show-curtain::after {
   user-select: none;
 }
 
+.slideshow.ss-pointer-hidden {
+  cursor: none;
+}
+/* a link under the resting pointer sets its own cursor inline */
+.slideshow.ss-pointer-idle,
+.slideshow.ss-pointer-idle * {
+  cursor: none !important;
+}
+
+.slideshow .ss-ink-input {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  touch-action: none;
+}
+
+.slideshow .ss-ink-pen,
+.slideshow .ss-ink-highlighter {
+  cursor: crosshair;
+}
+
+.slideshow .ss-ink-eraser {
+  cursor: cell;
+}
+
+.slideshow .ss-ink-laser {
+  cursor: none;
+}
+
 .slideshow .ss-frame {
   line-height: 0;
 }
@@ -6519,70 +6981,23 @@ body.show-curtain::after {
   cursor: none !important;
 }
 
-/* Page transition animations: CSS approximations of the Transitions-tab PowerPoint effects (applied to the entering page) */
-.slideshow .ss-anim-fade {
-  animation: ss-fade 0.5s ease both;
+/* Highlight click: the object's box shown inverted for a moment, over the slide */
+.ss-action-flash {
+  --ss-action-flash: #ffffff;
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  background: var(--ss-action-flash);
+  mix-blend-mode: difference;
 }
 
-.slideshow .ss-anim-push {
-  animation: ss-push 0.5s ease-out both;
-}
-
-.slideshow .ss-anim-wipe {
-  animation: ss-wipe 0.6s ease-out both;
-}
-
-.slideshow .ss-anim-split {
-  animation: ss-split 0.55s ease-out both;
-}
-
-.slideshow .ss-anim-circle {
-  animation: ss-circle 0.6s ease-out both;
-}
-
-@keyframes ss-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes ss-push {
-  from {
-    transform: translateY(100%);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-@keyframes ss-wipe {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-@keyframes ss-split {
-  from {
-    clip-path: inset(50% 0 50% 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-@keyframes ss-circle {
-  from {
-    clip-path: circle(0% at 50% 50%);
-  }
-  to {
-    clip-path: circle(75% at 50% 50%);
-  }
+/* A page transition is composited on this canvas, laid over the stage of the page entered */
+.ss-transition {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
 }
 
 .slideshow .ss-counter {
@@ -6639,51 +7054,6 @@ body.show-curtain::after {
   white-space: nowrap;
 }
 
-/* "See All Slides" overlay: numbered thumbnails of the play order, click to jump */
-.slideshow .ss-grid {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  overflow-y: auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  gap: 18px;
-  padding: 28px;
-  background: var(--slides-show-black);
-}
-
-.slideshow .ss-grid-item {
-  position: relative;
-  flex: none;
-  line-height: 0;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: 4px;
-  overflow: hidden;
-  background: none;
-  cursor: pointer;
-  opacity: 0.8;
-}
-
-.slideshow .ss-grid-item:hover,
-.slideshow .ss-grid-item.ss-grid-cur {
-  opacity: 1;
-  border-color: var(--slides-show-ink-75);
-}
-
-.slideshow .ss-grid-num {
-  position: absolute;
-  left: 6px;
-  bottom: 6px;
-  font-size: 12px;
-  line-height: 1;
-  color: var(--slides-show-ink);
-  background: var(--slides-show-pill-bg);
-  border-radius: 4px;
-  padding: 3px 7px;
-}
-
 /* Show ink overlay (presenter pen/laser pointer, mirrored for the audience) */
 .ink-layer {
   position: absolute;
@@ -6738,165 +7108,7 @@ body.show-curtain::after {
   font-size: 12px;
 }
 
-/* ── Custom show management dialog ──────────────────────────────── */
-
-.modal.csd {
-  width: 580px;
-}
-
-.csd-body {
-  display: flex;
-  gap: 14px;
-  min-height: 260px;
-}
-
-.csd-shows {
-  width: 170px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.csd-detail {
-  flex: 1;
-  min-width: 0;
-}
-
-.csd-list {
-  flex: 1;
-  overflow-y: auto;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  padding: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.csd-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-  border: none;
-  background: none;
-  border-radius: 3px;
-  padding: 5px 8px;
-  font-size: 12.5px;
-  text-align: left;
-  cursor: pointer;
-  color: inherit;
-}
-
-.csd-item:hover {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-}
-
-.csd-item.active {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.csd-item-count {
-  font-size: 11px;
-  color: var(--text-dim);
-  font-weight: 400;
-}
-
-.csd-list-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.csd-list-actions button {
-  flex: 1;
-}
-
-.csd-columns {
-  display: flex;
-  gap: 10px;
-}
-
-.csd-col {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.csd-col-title {
-  font-size: 12px;
-  color: var(--text-dim);
-  margin-bottom: 4px;
-}
-
-.csd-pages {
-  height: 180px;
-}
-
-/* Override .modal input's full-row style: keep checkboxes inline */
-.csd-page {
-  display: flex !important;
-  align-items: center;
-  gap: 6px;
-  margin: 0 !important;
-  padding: 3px 4px;
-  font-size: 12.5px;
-  color: inherit !important;
-}
-
-.csd-page input[type='checkbox'] {
-  display: inline-block;
-  width: auto;
-  height: auto;
-  margin: 0;
-}
-
-.csd-order-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 3px 4px;
-  font-size: 12.5px;
-}
-
-.csd-order-btns {
-  display: flex;
-  gap: 3px;
-}
-
-.csd-order-btns button {
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  border-radius: 3px;
-  width: 20px;
-  height: 20px;
-  line-height: 1;
-  font-size: 11px;
-  cursor: pointer;
-  padding: 0;
-}
-
-.csd-order-btns button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.csd-empty {
-  color: var(--text-dim);
-  font-size: 12px;
-  padding: 10px 8px;
-}
-
 /* Rehearsal-timing save confirmation body text */
-.rehearse-summary {
-  margin: 0 0 6px;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
 /* ── Hidden slides (marked in thumbnails/slide sorter) ────────────── */
 
 .thumb.thumb-hidden canvas,
@@ -6974,7 +7186,6 @@ body.show-curtain::after {
 
 .presenter .pv-top-hint {
   font-size: 14px;
-  /* white at 75% on the black chrome: 9.4:1 (the old 40% was 3.7:1) */
   color: var(--slides-show-ink-75);
 }
 
@@ -7044,8 +7255,34 @@ body.show-curtain::after {
   line-height: 0;
 }
 
-.presenter .pv-stagebox.pv-tool-pen {
+.presenter .pv-stagebox.pv-tool-pen,
+.presenter .pv-stagebox.pv-tool-highlighter {
   cursor: crosshair;
+}
+
+.presenter .pv-stagebox.pv-tool-eraser {
+  cursor: cell;
+}
+
+.presenter .pv-pen-colors {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 4px;
+}
+
+.presenter .pv-pen-color {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--slides-show-ink-85);
+  cursor: pointer;
+}
+
+.presenter .pv-pen-color-on {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .presenter .pv-stagebox.pv-tool-laser {
@@ -7310,9 +7547,7 @@ body.show-curtain::after {
 .rb-icon-colors {
   display: flex;
   gap: 5px;
-  /* 3px headroom: the panel's bubble-tail diamond (.rb-drop::before) dips
-     ~7px into the panel and would otherwise cover the first swatch's
-     selection outline (2px + 1px offset above the 8px panel padding) */
+  /* room for the picked swatch's outline */
   padding-top: 3px;
   padding-bottom: 6px;
   margin-bottom: 6px;
@@ -7351,17 +7586,17 @@ body.show-curtain::after {
 
 .rb-wordart-grid {
   display: grid;
-  grid-template-columns: repeat(4, 44px);
-  gap: 5px;
+  grid-template-columns: repeat(5, 60px);
 }
 
 .rb-wordart-cell {
-  width: 44px;
-  height: 44px;
+  box-sizing: border-box;
+  width: 60px;
+  height: 60px;
   border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--surface);
-  font-size: 26px;
+  font-size: 36px;
   font-family: Georgia, serif;
   cursor: pointer;
   display: flex;
@@ -7375,6 +7610,9 @@ body.show-curtain::after {
 
 .rb-menu-wide {
   min-width: 180px;
+  /* the chart gallery is taller than a small window */
+  max-height: calc(100vh - 160px);
+  overflow-y: auto;
 }
 
 .rb-menu-wide button {
@@ -7383,17 +7621,36 @@ body.show-curtain::after {
   gap: 8px;
 }
 
+/* twenty layouts under a trigger at the foot of the Paragraph panel: no taller than fits
+   above it, the rest scrolls */
+.rb-convert-smartart {
+  max-height: min(calc(100vh - 160px), 600px);
+}
+
+.rb-menu-cat {
+  padding: 8px 10px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.rb-menu-cat:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.rb-menu-subhead {
+  padding: 4px 10px 2px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+/* one glyph column in every menu, held open by a row that has none to show */
 .rb-menu-glyph {
   display: inline-flex;
-  width: 30px;
+  flex: none;
+  width: 16px;
+  height: 16px;
   justify-content: center;
   align-items: center;
-  /* inline-flex sits on the text baseline, riding the icon high — middle-align it to the label,
-     then nudge 1px up for optical centering against the label's cap height */
-  vertical-align: middle;
-  position: relative;
-  top: -1px;
-  font-size: 14px;
   /* neutral glyphs — no accent tint in menus */
   color: var(--text);
 }
@@ -7401,182 +7658,12 @@ body.show-curtain::after {
 /* SmartArt / chart menu entries carry an SVG thumbnail instead of a text glyph */
 .rb-menu-thumb {
   width: 44px;
-  align-items: center;
-  flex-shrink: 0;
+  height: auto;
 }
 
 .rb-menu-scroll {
   max-height: 260px;
   overflow-y: auto;
-}
-
-/* ── Insert dialogs: hyperlink / header & footer / equation ────────────── */
-
-.modal.modal-wide {
-  width: 460px;
-  max-width: 90vw;
-}
-
-.modal.zoom-dlg {
-  width: 720px;
-  max-width: 90vw;
-}
-
-.zoom-dlg-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, 164px);
-  justify-content: center;
-  gap: 12px;
-  max-height: 60vh;
-  overflow-y: auto;
-  padding: 4px;
-}
-
-.zoom-dlg-item {
-  padding: 0;
-  border: 2px solid var(--border-strong);
-  border-radius: 4px;
-  background: var(--slides-paper);
-  overflow: hidden;
-  line-height: 0;
-  text-align: left;
-  cursor: pointer;
-}
-
-.zoom-dlg-item:hover:not(:disabled) {
-  border-color: var(--text-dim);
-}
-
-.zoom-dlg-item.selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-}
-
-.zoom-dlg-item:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.zoom-dlg-caption {
-  display: block;
-  padding: 4px 6px;
-  font-size: 11.5px;
-  line-height: 1.3;
-  color: var(--text-dim);
-  background: var(--surface);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.zoom-dlg-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 14px;
-}
-
-.zoom-dlg-footer .modal-actions {
-  margin-top: 0;
-}
-
-.zoom-dlg-count {
-  font-size: 12.5px;
-  color: var(--text-dim);
-}
-
-.dlg-radio-row {
-  display: flex;
-  gap: 18px;
-  margin-bottom: 12px;
-}
-
-.dlg-two-col {
-  display: flex;
-  gap: 12px;
-}
-
-.dlg-two-col > label {
-  flex: 1;
-  min-width: 0;
-}
-
-/* a validation hint under a dialog's fields (Custom Slide Size) */
-.modal .dlg-note {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: var(--danger-text);
-}
-
-/* Override .modal label / .modal input full-row styles: checkbox/radio rows lay out inline */
-.modal label.dlg-radio,
-.modal label.dlg-check {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  color: var(--text);
-  cursor: pointer;
-  margin: 0;
-}
-
-.modal label.dlg-check {
-  margin: 10px 0;
-}
-
-.modal .dlg-radio input[type='radio'],
-.modal .dlg-check input[type='checkbox'] {
-  display: inline-block;
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  padding: 0;
-  flex: none;
-  accent-color: var(--accent);
-}
-
-.dlg-indent {
-  margin: 6px 0 10px 21px;
-}
-
-.modal .dlg-indent input[type='text'] {
-  margin-top: 6px;
-}
-
-.dlg-danger {
-  color: var(--slides-error);
-}
-
-.eq-gallery {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin: 10px 0;
-}
-
-.eq-item {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  padding: 8px 10px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.eq-item:hover {
-  border-color: var(--accent);
-}
-
-.eq-preview {
-  font-family: 'Cambria Math', 'STIX Two Math', Georgia, serif;
-  font-style: italic;
-  font-size: 16px;
-  display: block;
-}
-
-.eq-label {
-  font-size: 11px;
-  color: var(--text-dim);
 }
 
 /* Starting up (while pending file parsing): lightweight placeholder, don't flash the start screen */
@@ -7586,7 +7673,6 @@ body.show-curtain::after {
   font-size: 13px;
 }
 
-/* Editor-specific focus rings and selected checkmark. */
 .ai-clarify-head-arrow:focus-visible {
   box-shadow: 0 0 0 2px var(--slides-focus-ring-soft);
 }
@@ -7600,7 +7686,6 @@ body.show-curtain::after {
 }
 
 .ai-clarify-other:focus {
-  box-shadow: 0 0 0 3px var(--slides-focus-ring);
 }
 
 .ai-clarify-next:focus-visible {
@@ -7952,6 +8037,10 @@ body.show-curtain::after {
   border-color: var(--slides-select-border);
   background: var(--slides-select-hover-bg);
 }
+.rb-chart-scheme-card.active {
+  border-color: var(--slides-select-border);
+  background: var(--active-bg);
+}
 .rb-chart-scheme-card:disabled {
   opacity: 0.4;
   cursor: default;
@@ -8002,119 +8091,6 @@ body.show-curtain::after {
   background: var(--slides-select-active-bg);
   font-weight: 600;
 }
-
-/* Change chart type dialog */
-.chart-type-modal {
-  width: min(460px, 92vw);
-}
-.chart-type-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-.chart-type-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 4px 6px;
-  border: 1.5px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  cursor: pointer;
-  color: var(--text);
-  transition:
-    border-color 0.12s,
-    background 0.12s;
-}
-.chart-type-card:hover {
-  border-color: var(--slides-select-border);
-  background: var(--slides-select-hover-bg);
-}
-.chart-type-card.active {
-  border-color: var(--slides-select-border);
-  background: var(--slides-select-active-bg);
-}
-.chart-type-label {
-  font-size: 12px;
-}
-
-/* Chart data edit dialog */
-.chart-data-modal {
-  width: min(760px, 92vw);
-}
-.chart-data-scroll {
-  max-height: 60vh;
-  overflow: auto;
-}
-.chart-data-grid {
-  border-collapse: collapse;
-  width: 100%;
-}
-.chart-data-grid th,
-.chart-data-grid td {
-  border: 1px solid var(--border);
-  padding: 0;
-}
-.chart-data-grid input {
-  width: 110px;
-  height: 28px;
-  margin: 0;
-  border: none;
-  padding: 0 8px;
-  font-size: 12px;
-  background: transparent;
-  outline: none;
-}
-.chart-data-grid thead input {
-  font-weight: 600;
-}
-.chart-data-grid tbody th input {
-  font-weight: 600;
-}
-.chart-data-grid input:focus {
-  background: var(--slides-cell-focus-bg);
-}
-.chart-data-corner,
-.chart-data-addcol {
-  border: none !important;
-  background: transparent;
-}
-.chart-data-ser-head {
-  display: flex;
-  align-items: center;
-}
-.chart-data-del {
-  border: none;
-  background: transparent;
-  color: var(--text-dim);
-  cursor: pointer;
-  font-size: 13px;
-  padding: 0 6px;
-}
-.chart-data-del:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-.chart-data-del:hover:not(:disabled) {
-  color: var(--slides-error);
-}
-.chart-data-add {
-  border: 1px dashed var(--border-strong);
-  background: transparent;
-  border-radius: 4px;
-  color: var(--text-dim);
-  cursor: pointer;
-  font-size: 12px;
-  padding: 4px 8px;
-  margin: 2px 4px;
-  white-space: nowrap;
-}
-.chart-data-add:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
 /* Chart style gallery */
 .rb-chart-style-row {
   display: flex;
@@ -8150,13 +8126,42 @@ body.show-curtain::after {
   cursor: default;
 }
 
+/* Set Transparent Color: the armed picture takes the next click */
+.pic-transparent-pick {
+  position: absolute;
+  z-index: 20;
+  cursor: crosshair;
+}
+
 /* ---- Picture crop overlay ---- */
+
+.smartart-inline-edit {
+  position: absolute;
+  z-index: 20;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 2px 4px;
+  border: 0;
+  outline: 2px solid var(--accent);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  line-height: 1.2;
+  text-align: center;
+  resize: none;
+  overflow: hidden;
+}
 
 .crop-overlay {
   position: absolute;
   inset: 0;
   z-index: 20;
   user-select: none;
+}
+
+.crop-pan {
+  position: absolute;
+  cursor: move;
 }
 
 .crop-mask {
@@ -8221,10 +8226,8 @@ body.show-curtain::after {
 }
 
 /* ── Split button (main action + caret dropdown) ─────────────────────── */
-/* Two hit zones tiling one big button (PowerPoint split button, measured
- * from PPT: non-hovered half light, hovered half a step darker, the halves
- * seamlessly forming one rounded block) — the zones replace the icon-row
- * wash instead of floating inside it */
+/* Two hit zones tiling one big button: they replace the icon-row wash, and
+ * only the one under the pointer lights up */
 .rb-split .rb-big-icon {
   gap: 0;
   padding: 0;
@@ -8236,14 +8239,12 @@ body.show-curtain::after {
   align-items: center;
   align-self: stretch;
   padding: 3px 4px 3px 6px;
-  border-radius: 4px 0 0 4px;
 }
 .rb-caret-hit {
   display: inline-flex;
   align-items: center;
   align-self: stretch;
   padding: 3px 5px 3px 2px;
-  border-radius: 0 4px 4px 0;
 }
 /* the two zones paint the hover themselves, edge to edge */
 .rb-split:hover:not(:disabled) .rb-big-icon {
@@ -8271,33 +8272,39 @@ body.show-curtain::after {
 
 /* ── Layout picker panel ──────────────────────────────────────────────── */
 .rb-layout-panel {
-  width: 320px;
-  max-height: 360px;
+  max-height: min(460px, calc(100vh - 210px));
+}
+
+.rb-layout-more {
+  padding: 0;
 }
 
 .rb-layout-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(3, 100px);
   overflow-y: auto;
-  max-height: 300px;
-  padding: 2px;
+  /* four rows, fewer in a short window */
+  max-height: min(308px, calc(100vh - 340px));
+  scrollbar-gutter: stable;
 }
 
 .rb-layout-item {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--border);
+  justify-content: center;
+  gap: 3px;
+  box-sizing: border-box;
+  padding: 2px;
+  border: 1px solid transparent;
   border-radius: 4px;
   background: var(--surface);
   cursor: pointer;
   transition:
     border-color 0.12s,
     background 0.12s;
-  width: 136px;
+  width: 100px;
+  height: 77px;
 }
 
 .rb-layout-item:hover {
@@ -8309,6 +8316,8 @@ body.show-curtain::after {
   position: relative;
   width: 120px;
   height: 68px;
+  /* the sketch is laid out at 120 x 68 and shown at 88 x 50 */
+  zoom: 0.735;
   background: var(--slides-paper);
   border: 1px solid var(--border);
   border-radius: 2px;
@@ -8332,7 +8341,7 @@ body.show-curtain::after {
 .rb-layout-name {
   font-size: 11px;
   color: var(--text);
-  max-width: 128px;
+  max-width: 94px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -8345,90 +8354,6 @@ body.show-curtain::after {
   padding: 8px;
 }
 
-/* ── Find/replace floating panel ─────────────────────────────────── */
-.find-panel {
-  position: absolute;
-  top: 8px;
-  right: 16px;
-  z-index: 40;
-  /* the panel overlaps the ribbon-tabs row, which is a window drag region;
-   * drag regions hit-test by rectangle regardless of z-order and would
-   * swallow every click (notably the × close button) */
-  -webkit-app-region: no-drag;
-  width: 280px;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  box-shadow: var(--slides-shadow-menu);
-  padding: 10px 12px;
-  font-size: 13px;
-}
-.find-panel-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-.find-panel-close {
-  border: none;
-  background: none;
-  font-size: 16px;
-  cursor: pointer;
-  color: var(--text-dim);
-  padding: 0 4px;
-}
-.find-panel-close:hover {
-  color: var(--text);
-}
-.find-panel-row {
-  margin-bottom: 6px;
-}
-.find-panel-row input[type='text'],
-.find-panel-row input:not([type]) {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 5px 8px;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  font-size: 13px;
-}
-.find-panel-opts {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: var(--text);
-}
-.find-panel-opts label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.find-panel-status {
-  color: var(--text-muted);
-  font-size: 12px;
-}
-.find-panel-actions {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
-  margin-bottom: 0;
-}
-.find-panel-actions button {
-  padding: 4px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  background: var(--surface-subtle);
-  cursor: pointer;
-}
-.find-panel-actions button:hover:not(:disabled) {
-  background: var(--pressed);
-}
-.find-panel-actions button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 /* ── Slide master editing view (full-screen overlay) ── */
 .master-view {
   position: fixed;
@@ -8436,7 +8361,7 @@ body.show-curtain::after {
   z-index: 60;
   display: flex;
   flex-direction: column;
-  background: var(--canvas);
+  background: var(--slides-canvas-bg);
 }
 .master-bar {
   display: flex;
@@ -8451,9 +8376,72 @@ body.show-curtain::after {
    * real click on this bar (notably the Close Master View button) */
   -webkit-app-region: no-drag;
 }
+/* The bar fits by construction: its title and Close Master keep their width, and
+ * the control groups between them give way, their names cut short with the full
+ * name in the tooltip. Nothing here is sized to one font. */
+.master-bar > * {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.master-bar > .master-bar-title,
+.master-bar > .master-tool-anchor,
+.master-bar > .master-tools,
+.master-bar > .master-close-btn {
+  flex: none;
+}
 .master-bar-title {
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+}
+/* the caret sits in the bar's own gap, so the bar is no wider than with a plain title */
+.master-switch {
+  margin: 0 -16px 0 -4px;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.master-switch::after {
+  content: '';
+  display: inline-block;
+  margin-left: 4px;
+  border: 4px solid transparent;
+  border-top-color: currentColor;
+  border-bottom-width: 0;
+  vertical-align: middle;
+}
+.master-switch:hover {
+  background: var(--slides-on-accent-hover);
+}
+.master-switch-menu {
+  display: flex;
+  flex-direction: column;
+  padding: 5px;
+}
+.master-switch-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 12px 3px 9px;
+  line-height: 18px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.master-switch-menu button:hover {
+  background: var(--hover);
+}
+.master-switch-menu button[aria-checked='true'] {
+  background: var(--active-bg);
 }
 .master-close-btn {
   margin-left: auto;
@@ -8463,6 +8451,7 @@ body.show-curtain::after {
   background: var(--slides-on-accent-bg);
   color: var(--slides-on-accent);
   font-size: 12px;
+  white-space: nowrap;
   cursor: pointer;
 }
 .master-close-btn:hover {
@@ -8470,6 +8459,102 @@ body.show-curtain::after {
 }
 /* Insert controls (text box / shapes gallery) in the master bar; the accent
  * background needs its own on-accent tokens, same as the close button */
+.master-placeholders {
+  display: grid;
+  grid-template-rows: repeat(3, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, max-content);
+  gap: 2px 14px;
+  font-size: 12px;
+}
+.master-placeholder {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.master-placeholder input {
+  flex: none;
+}
+.master-placeholder span,
+.master-page-setup label span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.master-view[data-master='handout'] .master-placeholders {
+  grid-template-rows: repeat(2, auto);
+}
+.master-page-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+.master-page-setup label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.master-handout-picks {
+  display: grid;
+  grid-template-rows: repeat(3, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, max-content);
+  gap: 2px;
+}
+.master-handout-picks button {
+  padding: 0 5px;
+  line-height: 16px;
+  border: 1px solid var(--slides-on-accent-border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.master-handout-picks button.active {
+  background: var(--slides-on-accent-bg);
+  font-weight: 600;
+}
+.master-page-setup select {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12px;
+}
+/* marks drawn over the page, which is white in both themes */
+.master-page-marks {
+  --slides-master-mark: #8e8e93;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.master-ph-mark,
+.master-handout-slide {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed var(--slides-master-mark);
+}
+.master-ph-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--slides-master-mark);
+}
+.master-tools[hidden],
+.master-list[hidden] {
+  display: none;
+}
 .master-tools {
   display: flex;
   align-items: center;
@@ -8503,9 +8588,9 @@ body.show-curtain::after {
   z-index: 60;
   padding: 6px;
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--surface);
-  box-shadow: var(--slides-shadow-drop);
+  box-shadow: var(--shadow-menu);
   color: var(--text);
 }
 .master-body {
@@ -8548,175 +8633,6 @@ body.show-curtain::after {
   box-shadow: var(--slides-shadow-stage);
 }
 
-/* CSS approximations of the newly added transition effects */
-.slideshow .ss-anim-cover {
-  animation: ss-cover 0.5s ease both;
-}
-.slideshow .ss-anim-pull {
-  animation: ss-pull 0.5s ease both;
-}
-.slideshow .ss-anim-dissolve {
-  animation: ss-fade 0.6s steps(12) both;
-}
-.slideshow .ss-anim-zoom {
-  animation: ss-zoomin 0.5s ease both;
-}
-@keyframes ss-cover {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-@keyframes ss-pull {
-  from {
-    clip-path: inset(0 0 0 100%);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-@keyframes ss-zoomin {
-  from {
-    transform: scale(0.2);
-    opacity: 0;
-  }
-  to {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-
-/* Print dialog (PowerPoint-style: preview pane + options column) */
-.modal.print-dialog {
-  width: min(880px, calc(100vw - 64px));
-}
-.print-dialog-body {
-  display: flex;
-  gap: 18px;
-  height: min(560px, calc(100vh - 220px));
-}
-.print-preview-pane {
-  flex: 1;
-  min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--hover);
-  overflow: hidden;
-}
-.print-preview-pane iframe {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border: 0;
-}
-.print-preview-empty {
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-dim);
-  font-size: 13px;
-}
-.print-options {
-  width: 240px;
-  flex-shrink: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.print-options fieldset {
-  margin: 0;
-  padding: 8px 10px 6px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-.print-options legend {
-  padding: 0 4px;
-  font-size: 12px;
-  color: var(--text-dim);
-}
-.print-options .print-radio {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 0 7px;
-  font-size: 13px;
-  color: var(--text);
-  cursor: pointer;
-}
-.print-options .print-radio input {
-  display: inline-block;
-  width: auto;
-  height: auto;
-  margin: 0;
-  accent-color: var(--accent);
-}
-.print-options .print-radio:has(input:disabled) {
-  opacity: 0.45;
-  cursor: default;
-}
-.print-options .print-range-input {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  height: 28px;
-  margin: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  padding: 0 8px;
-  font-size: 12px;
-  outline: none;
-  background: var(--surface);
-}
-.print-options .print-range-input:focus {
-  border-color: var(--accent);
-}
-.print-options .print-range-input.invalid {
-  border-color: var(--danger);
-}
-.print-options .print-select {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  height: 28px;
-  margin: 2px 0 6px;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  padding: 0 6px;
-  font-size: 12px;
-  outline: none;
-  background: var(--surface);
-  color: inherit;
-}
-.print-options .print-select:focus {
-  border-color: var(--accent);
-}
-.print-options .print-copies-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 4px 0;
-}
-.print-options .print-copies-row label:first-child {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-}
-.print-options .print-copies-row .print-range-input {
-  width: 64px;
-}
-.print-page-count {
-  margin-top: auto;
-  padding: 2px 2px 0;
-  font-size: 12px;
-  color: var(--text-dim);
-  text-align: right;
-}
-
 /* Sliding AI dock: one persistent wrapper animates between the panel width and
  * the 34px collapsed rail (Excel-parity 180ms ease); --ai-panel-width tracks
  * the panel's drag-resizer */
@@ -8753,20 +8669,12 @@ body.show-curtain::after {
   .ai-dock {
     transition: none;
   }
-
-  /* full-viewport slideshow transitions are the highest vestibular risk */
-  .slideshow [class*='ss-anim-'] {
-    animation-duration: 0.01ms !important;
-  }
 }
 
 /* ================= transient toast (save feedback) ================= */
-/* bottom-centre, 8px over the 24px status bar (or the notes pane while shown, App sets
-   --slides-toast-bottom): the ribbon is taller than any fixed top offset */
 
 .app-toast {
   position: fixed;
-  bottom: var(--slides-toast-bottom, 32px);
   left: 50%;
   transform: translate(-50%, 8px);
   z-index: 2000;
@@ -8788,6 +8696,7 @@ body.show-curtain::after {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  bottom: var(--slides-toast-bottom, 32px);
 }
 
 .app-toast.show {
@@ -8830,9 +8739,11 @@ body.show-curtain::after {
 .slide-text-editor > div[data-bullet-text]::before {
   content: attr(data-bullet-text);
   display: inline-block;
-  /* hangs into the left margin like the canvas bullet; the width past the hang pushes the text */
-  margin-left: calc(-1 * var(--bullet-hang));
+  /* hangs into the start margin like the canvas bullet (the right one of a right-to-left
+   * paragraph); the width past the hang pushes the text */
+  margin-inline-start: calc(-1 * var(--bullet-hang));
   width: var(--bullet-w);
+  text-align: start;
   /* zero line box: a glyph larger than the text keeps the baseline without growing the line */
   line-height: 0;
   font-family: var(--bullet-font, inherit);
@@ -8850,7 +8761,7 @@ body.show-curtain::after {
 .slide-text-editor > div[data-bullet-img]::after {
   content: '';
   position: absolute;
-  left: var(--bullet-x);
+  inset-inline-start: var(--bullet-x);
   top: var(--bullet-y);
   width: var(--bullet-img-w);
   height: var(--bullet-h);
@@ -8990,6 +8901,7 @@ body.show-curtain::after {
   color: var(--color-text-secondary);
   padding: 4px 2px 0;
 }
+
 /* ── Slide Show > Record: the recording bar ─────────────────────── */
 
 .slideshow .ss-record {
@@ -9092,41 +9004,1149 @@ body.show-curtain::after {
   cursor: grabbing;
 }
 
-/* Export as Video: the checkbox row and the encoding progress bar */
-.export-video-dialog .export-video-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+/* Picture Format galleries. The thumbnails show the selected picture itself:
+   document content, so their frame colours come from the preset, never from tokens. */
+.rb-pic-menu {
+  --rb-pic-thumb-shadow: rgba(0, 0, 0, 0.45);
+  padding: 4px 6px 6px;
+}
+.rb-pic-grid {
+  display: grid;
+  gap: 6px;
+}
+.rb-pic-grid-5 {
+  grid-template-columns: repeat(5, 44px);
+}
+.rb-pic-grid-4 {
+  grid-template-columns: repeat(4, 56px);
+}
+.rb-pic-grid-7 {
+  grid-template-columns: repeat(7, 48px);
+}
+.rb-pic-color,
+.rb-pic-artistic {
+  max-height: min(520px, calc(100vh - 150px));
+  overflow-y: auto;
+}
+.rb-pic-artistic .rb-pic-grid-5 {
+  grid-template-columns: repeat(5, 56px);
+}
+.rb-pic-artistic .rb-pic-cell {
+  height: 46px;
+}
+.rb-pic-duotone {
+  position: relative;
+}
+/* the theme colour laid over the grey miniature: multiplied for the Dark row, screened for the Light one */
+.rb-pic-tint {
+  position: absolute;
+  inset: 3px;
+  pointer-events: none;
+}
+.rb-pic-tint-dark {
+  mix-blend-mode: multiply;
+}
+.rb-pic-tint-light {
+  mix-blend-mode: screen;
+}
+.rb-pic-checker {
+  background-image:
+    linear-gradient(45deg, var(--border) 25%, transparent 25%, transparent 75%, var(--border) 75%),
+    linear-gradient(45deg, var(--border) 25%, transparent 25%, transparent 75%, var(--border) 75%);
+  background-position:
+    0 0,
+    4px 4px;
+  background-size: 8px 8px;
+}
+.rb-pic-border {
+  max-height: min(520px, calc(100vh - 150px));
+  overflow-y: auto;
+}
+.rb-pic-menu-items {
+  padding: 0;
+}
+.rb-pic-crop {
+  min-width: 190px;
+}
+/* the gallery scrolls, not the panel round it */
+.rb-pic-crop-shapes {
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+}
+.rb-pic-cell {
+  box-sizing: border-box;
+  height: 40px;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+.rb-pic-grid.rb-pic-styles {
+  grid-template-columns: repeat(5, 56px);
+}
+.rb-pic-styles .rb-pic-cell {
+  height: 50px;
+  padding: 6px;
+}
+.rb-pic-cell:hover {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.rb-pic-cell.active {
+  border-color: var(--accent);
+  background: var(--active-bg);
+}
+.rb-pic-thumb {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  background-color: var(--surface-2, var(--hover));
+  background-position: center;
+  background-size: cover;
+}
+.rb-pic-accents {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 2px 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.rb-pic-accents button {
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.rb-pic-accents button:first-child {
+  grid-column: 1 / -1;
+}
+.rb-pic-accents button:hover {
+  background: var(--hover);
+}
+.rb-pic-effects {
+  max-height: min(420px, calc(100vh - 150px));
+  overflow-y: auto;
+}
+/* the three reflection columns are wider than the room on either side of the
+   trigger in a narrow window: there the panel sits against the window edge */
+@position-try --rb-drop-window-end {
+  left: auto;
+  right: 8px;
+}
+.rb-drop:has(> .rb-pic-effects) {
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-block flip-inline,
+    --rb-drop-window-end;
+}
+.rb-pic-effects-grid {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
 }
 
-.export-video-dialog .export-video-check input {
-  display: inline-block;
+.rb-pic-size-col {
+  gap: 2px;
+}
+.rb-pic-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text);
+}
+.rb-pic-size > span {
+  min-width: 40px;
+}
+.rb-pic-size .rb-input-sm {
+  width: 64px;
+  padding: 1px 4px;
+}
+.rb-pic-lock > span {
+  min-width: 0;
+  white-space: nowrap;
+}
+/* Change Colors and SmartArt Styles: pictures of a choice in the colours of the document */
+.rb-sa-colors {
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+}
+.rb-sa-swatches {
   width: auto;
+  min-width: 44px;
+  gap: 2px;
+  margin-inline-end: 8px;
+}
+.rb-sa-swatches > span {
+  width: 11px;
+  height: 11px;
+  border: 1px solid;
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+.rb-sa-style {
+  display: inline-block;
+  width: 26px;
+  height: 18px;
+  border-radius: 3px;
+  box-sizing: border-box;
+  background: var(--rb-sa-sample);
+  border: 1px solid var(--surface);
+}
+.rb-sa-style[data-line='3'] {
+  border-width: 2px;
+}
+.rb-sa-style[data-line='0'] {
+  border-width: 0;
+}
+.rb-sa-style[data-fill='2'] {
+  background: linear-gradient(
+    color-mix(in srgb, var(--rb-sa-sample), var(--surface) 30%),
+    var(--rb-sa-sample)
+  );
+  box-shadow: 0 1px 2px var(--border);
+}
+.rb-sa-style[data-fill='3'] {
+  background: linear-gradient(
+    color-mix(in srgb, var(--rb-sa-sample), var(--surface) 45%),
+    var(--rb-sa-sample)
+  );
+  box-shadow: 0 2px 3px var(--border);
+}
+.rb-sa-style[data-depth='bevel'] {
+  box-shadow:
+    inset 2px 2px 2px color-mix(in srgb, var(--rb-sa-sample), var(--surface) 55%),
+    inset -2px -2px 2px color-mix(in srgb, var(--rb-sa-sample), var(--text) 35%);
+}
+.rb-sa-style[data-depth='scene'] {
+  transform: perspective(60px) rotateX(38deg);
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--rb-sa-sample), var(--text) 35%);
+}
+
+/* The Text Pane of a diagram: fixed-size, at the app root so the canvas zoom never scales it */
+.smartart-pane {
+  position: fixed;
+  z-index: 58;
+  display: flex;
+  flex-direction: column;
+  max-height: min(60vh, 420px);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--slides-shadow-popup);
+  font-size: 13px;
+}
+.smartart-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 6px 10px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+.smartart-pane-close {
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.smartart-pane-close:hover {
+  background: var(--hover);
+}
+.smartart-pane-lines {
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.smartart-pane-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-end: 8px;
+}
+.smartart-pane-line.picked {
+  background: var(--accent-soft);
+}
+.smartart-pane-bullet {
+  color: var(--text-dim);
+}
+.smartart-pane-line input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 4px 0;
+}
+
+/* ================= Pages-flavoured chrome =================
+ * The same pass the Docs and Sheets ribbons got: a flat band instead of the
+ * raised card, grey glyphs with small grey captions, one 1.15px line on every
+ * glyph, quiet rules, and every control on the shared row grid. Colours come
+ * from the shared --toolbar-* tokens. Glyphs are sized INSIDE their old boxes,
+ * so ribbon-fit's width ladder only sees the smaller captions. stroke-width is
+ * in viewBox units on the 24 canvas: 1.15px x 24 / rendered size.
+ *
+ * A drop-down panel is a DOM descendant of the band. Rules for .rb-big skip
+ * panels (galleries reuse the class for their cells). */
+
+.ribbon {
+  border-bottom-color: var(--toolbar-hairline);
+  /* macOS' native smoothing, as on the Docs and Sheets ribbons: the app-wide
+     grayscale `antialiased` drew tab and button captions visibly thinner */
+  -webkit-font-smoothing: auto;
+}
+
+.ribbon-body {
+  margin: 0 8px 2px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ---- tab row ---- */
+.ribbon-tab:not(.ribbon-tab-file) {
+  font-weight: 500;
+  color: var(--toolbar-label);
+}
+
+.ribbon-tab:not(.ribbon-tab-file):hover {
+  color: var(--text-primary);
+}
+
+.ribbon-tab:not(.ribbon-tab-file).active {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* the quick-access glyphs (save, undo, redo) drew a 1px line in full text ink
+   beside the band's 1.15px grey glyphs: 16px on a 24 grid, 1.15 x 24 / 16 */
+.ribbon-tabs .qa-btn {
+  border-radius: 5px;
+}
+
+.ribbon-tabs .qa-btn svg:is([viewBox='0 0 24 24'], [viewBox='0 0 24 24'] *) {
+  stroke-width: 1.725;
+}
+
+.ribbon-tabs .qa-btn:not(:disabled) {
+  color: var(--toolbar-ink);
+}
+
+.ribbon-tabs .qa-btn:hover:not(:disabled) {
+  background: var(--toolbar-hover);
+}
+
+/* ---- ink ---- */
+.ribbon-body .rb-big:not(.rb-drop *),
+.ribbon-body .rb-small,
+.ribbon-body .rb-check,
+.ribbon-body .rb-anim-timing {
+  color: var(--toolbar-label);
+}
+
+/* (the Animations galleries keep PowerPoint's category colours on their
+   glyphs: entrance green, emphasis yellow, exit red, motion path blue) */
+.ribbon-body .rb-big:not(.rb-drop *) .rb-big-icon:not(.rb-anim-glyph),
+.ribbon-body .rb-small svg,
+.ribbon-body .rb-icon,
+.ribbon-body .ink-pen-slot {
+  color: var(--toolbar-ink);
+}
+
+.ribbon-body .rb-big-icon .rb-caret,
+.ribbon-body .rb-small .rb-caret,
+.ribbon-body .rb-icon .rb-caret,
+.ribbon-body .rb-size-caret,
+.ribbon-body .rb-gallery-more {
+  color: var(--toolbar-label);
+}
+
+/* The Genspark mark is a solid brand badge, not a line glyph: in the grey
+   glyph ink it read as a disabled control. It keeps full-strength text ink. */
+.ribbon-body .rb-big.ai-entry .rb-big-icon > svg {
+  color: var(--text);
+}
+
+/* ---- plates: 5px corners, the shared translucent tints ---- */
+.ribbon-body .rb-big:not(.rb-drop *),
+.ribbon-body .rb-big:not(.rb-drop *) .rb-big-icon,
+.ribbon-body .rb-small,
+.ribbon-body .rb-icon,
+.ribbon-body .rb-check,
+.ribbon-body .rb-gallery-more,
+.ribbon-body .ink-pen-slot,
+.ribbon-body .theme-card,
+.ribbon-body .variant-card {
+  border-radius: 5px;
+}
+
+.ribbon-body .rb-big:not(.rb-split, .rb-drop *):hover:not(:disabled) .rb-big-icon,
+.ribbon-body .rb-small:hover:not(:disabled),
+.ribbon-body .rb-icon:hover:not(:disabled),
+.ribbon-body .rb-check:hover:not(:disabled),
+.ribbon-body .rb-gallery-more:hover:not(:disabled),
+.ribbon-body .ink-pen-slot:not(:disabled):hover {
+  background: var(--toolbar-hover);
+}
+
+.ribbon-body .rb-big:not(.rb-drop *).active .rb-big-icon,
+.ribbon-body .rb-small.active,
+.ribbon-body .rb-gallery-more.active,
+.ribbon-body .ink-pen-slot.active {
+  background: var(--toolbar-pressed);
+}
+
+/* a pressed big or small button keeps the caption grey and the glyph ink:
+   the plate alone says it is on */
+.ribbon-body .rb-big:not(.rb-drop *).active {
+  color: var(--toolbar-label);
+}
+
+.ribbon-body .rb-small.active svg:not(.rb-caret) {
+  color: var(--toolbar-ink);
+}
+
+/* a toggled-on icon button is filled with the app accent, glyph in white */
+.ribbon-body .rb-icon.active,
+.ribbon-body .rb-icon.active:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--slides-on-accent);
+}
+
+.ribbon-body .rb-icon.active .rb-caret {
+  color: var(--slides-on-accent);
+}
+
+/* the AI entries hover like every other big button: the plate sits on the
+   glyph row only, where they used to tint glyph and caption as one piece */
+.ribbon-body .rb-big.ai-entry:hover:not(:disabled),
+.ribbon-body .rb-big.ai-entry.active {
+  background: transparent;
+}
+
+.ribbon-body .rb-big.ai-entry:hover:not(:disabled) .rb-big-icon {
+  background: var(--toolbar-hover);
+}
+
+.ribbon-body .rb-big.ai-entry.active .rb-big-icon {
+  background: var(--toolbar-pressed);
+}
+
+/* ---- group rules ---- */
+.ribbon-body .rb-mini-sep {
+  background: var(--toolbar-divider);
+}
+
+/* ---- glyph sizes and the one 1.15px line ---- */
+
+/* big buttons: 28px -> 22px, inside the same 28px box */
+.ribbon-body
+  .rb-big:not(
+    .rb-drop *,
+    :is([data-fit='rows'], [data-fit='icons']) :is([data-fit-row], [data-fit-row] *)
+  )
+  .rb-big-icon
+  svg[width='28'],
+.ribbon-body .ink-pen-glyph > svg[width='28'] {
+  width: 22px;
+  height: 22px;
+  margin: 0 3px;
+  stroke-width: 1.255;
+}
+
+/* the AI feature glyphs fill their 24-unit grid edge to edge: 19px sits level
+   with the padded 22px glyphs beside them */
+.ribbon-body .rb-big-icon .ai-feature-icon {
   height: auto;
+}
+
+.ribbon-body .rb-big-icon .ai-feature-icon svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.45;
+}
+
+/* the Genspark mark is a solid square: at the line glyphs' size it outweighs
+   their ~14px of ink, so it is drawn a size down (box width unchanged) */
+.ribbon-body .rb-big-icon > svg.genspark-mark {
+  width: 18px;
+  height: 18px;
+  margin: 0 4px;
+}
+
+/* inline icon buttons: 18px on the 1.15px line; the odd 20px one joins them */
+.ribbon-body .rb-icon svg:not(.rb-caret) {
+  stroke-width: 1.533;
+}
+
+.ribbon-body .rb-icon svg[width='20']:not(.rb-caret) {
+  width: 18px;
+  height: 18px;
+  margin: 0 1px;
+}
+
+/* stacked rows and the clipboard column: 14px -> 16px */
+.ribbon-body .rb-small svg:not(.rb-caret),
+.ribbon-body .rb-clip-col .rb-icon svg:not(.rb-caret) {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.725;
+}
+
+/* dropdown chevrons: 10px -> 8px on a 1px line */
+.ribbon-body .rb-caret:not(.rb-drop:not(.rb-para-drop) *) {
+  width: 8px;
+  height: 8px;
+}
+
+.ribbon-body .rb-caret:not(.rb-drop:not(.rb-para-drop) *) path {
+  stroke-width: 3;
+}
+
+.ribbon-body .rb-big-icon .rb-caret {
+  margin-right: 1px;
+  margin-left: 4px;
+}
+
+/* letterform glyphs (B I U ab) sit with the 18px line glyphs */
+.ribbon-body .rb-icon {
+  height: 26px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* the bold glyph: 600 beside the 1.15px line glyphs, 700 read as a blot */
+.ribbon-body .rb-icon b {
+  font-weight: 600;
+}
+
+/* text boxes took the browser's Arial instead of the interface font */
+.ribbon input,
+.ribbon select {
+  font-family: inherit;
+}
+
+/* ---- captions: 11px ---- */
+.ribbon-body .rb-big:not(.rb-drop *),
+.ribbon-body .rb-small,
+.ribbon-body .rb-check,
+.ribbon-body .rb-anim-timing {
+  font-size: 11px;
+}
+
+/* ---- fields: one flat rounded field, hairline border only ---- */
+.ribbon-body .rb-font-btn {
+  height: 26px;
+  border-color: var(--toolbar-field-border);
+  border-radius: 5px;
+  box-shadow: none;
+  font-size: 12px;
+}
+
+/* a value field keeps its surface on hover, as the Docs font fields do */
+.ribbon-body .rb-font-btn.active,
+.ribbon-body .rb-font-btn:not(:disabled):hover {
+  background: var(--surface);
+}
+
+.ribbon-body .rb-anim-timing select,
+.ribbon-body .rb-anim-timing input,
+.ribbon-body .rb-anim-timing .gs-dd-btn {
+  border-color: var(--toolbar-field-border);
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+/* ---- big buttons sit on the Docs ribbon's two lines ----
+ * 3px pad, a 28px glyph plate, 5px, then a caption block of two 13px lines:
+ * 65px in all, centred on the band. The plate used to grow with the button
+ * (34px) and the caption rode on a default line box. Compact density has its
+ * own icon-only geometry and is left alone.
+ *
+ * A caption here is always one line, so centred on the band the glyph and its
+ * caption stood 6.5px above the band's middle, and above the rules between
+ * groups. The button stands 3px lower: its glyph line 27.5px and its caption
+ * line 53px under the band's top, and every two-row stack keeps to those two
+ * lines. With its caption gone it is centred on the band again. */
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
+  .rb-big:not(
+    .rb-drop *,
+    :is([data-fit='rows'], [data-fit='icons']) :is([data-fit-row], [data-fit-row] *)
+  ) {
+  position: relative;
+  top: 3px;
+  gap: 5px;
+  padding: 3px 7px;
+}
+
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
+  .rb-big:not(
+    .rb-drop *,
+    :is([data-fit='rows'], [data-fit='icons']) :is([data-fit-row], [data-fit-row] *)
+  )
+  .rb-big-icon {
+  flex: none;
+  height: 28px;
+  min-height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
+  .rb-big:not(
+    .rb-drop *,
+    :is([data-fit='rows'], [data-fit='icons']) :is([data-fit-row], [data-fit-row] *)
+  )
+  > span:not(.rb-big-icon) {
+  min-height: 26px;
+  margin-top: 0;
+  line-height: 13px;
+}
+
+/* ---- split big buttons (Paste, New Slide, Eraser, Preview): as in Docs ----
+ * The glyph half and the 14px chevron half do two different things, so only the
+ * half under the pointer lights up, on a plate of its own with four round
+ * corners (the caption belongs to the glyph half); the ⌄ stays pressed while its
+ * menu is open. */
+.ribbon-body .rb-split .rb-split-main {
+  padding: 0 4px;
+  border-radius: 5px;
+}
+
+.ribbon-body .rb-split .rb-caret-hit {
+  justify-content: center;
+  width: 14px;
+  padding: 0;
+  border-radius: 5px;
+}
+
+.ribbon-body .rb-split .rb-caret-hit .rb-caret {
   margin: 0;
 }
 
-.export-video-progress {
-  position: relative;
-  height: 28px;
-  border-radius: 6px;
-  background: var(--surface-subtle);
-  overflow: hidden;
+/* a tool that is on (Eraser) keeps its plate under the halves */
+.ribbon-body .rb-big.rb-split:not(.active):hover:not(:disabled) .rb-big-icon {
+  background: none;
+}
+
+.ribbon-body .rb-split:hover:not(:disabled, :has(.rb-caret-hit:hover)) .rb-split-main,
+.ribbon-body .rb-split:not(:disabled) .rb-caret-hit:hover {
+  background: var(--toolbar-hover);
+}
+
+.ribbon-body .rb-split .rb-caret-hit.active,
+.ribbon-body .rb-split:not(:disabled) .rb-caret-hit.active:hover {
+  background: var(--toolbar-pressed);
+}
+
+/* ---- every stack sits on the ribbon's shared row grid ----
+ * The Docs band has two sets of lines and nothing else: a big button's glyph
+ * line and caption line (centres 27.5px and 53px below the band top), which
+ * every two-row stack shares, rows of icon buttons included, and three 20px
+ * rows centred on the band (20 / 40 / 60).
+ * Compact density lays stacks out as single rows and is left alone. */
+
+/* three rows: 20px each, no gap */
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-stack3 {
+  justify-content: center;
+  gap: 0;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-clip-col .rb-icon {
+  height: 20px;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-check-grid {
+  grid-template-rows: repeat(3, 20px);
+  row-gap: 0;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-check-grid .rb-check {
+  height: 20px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* ---- groups stand apart by space ----
+ * The same flexible cell as on the Docs ribbon: with no group captions and no
+ * card, a 13px cell around a faint rule was all that told one group from the
+ * next. A darker rule would add one more line to a band already full of them,
+ * so the cell grows instead: 24px ink to ink where the band has room (16px
+ * plus the 4px each group pads), never less than 16px. It is the one thing on
+ * the row that may shrink, so it gives the room back before ribbon-fit takes
+ * a step. The rule stays in the middle of the cell and is as tall as the two
+ * icon rows (6px in from the band's content edge). */
+.ribbon-body > .ribbon-sep {
+  flex: 0 1 16px;
+  width: auto;
+  min-width: 8px;
+  margin: 2px 0;
+  background: linear-gradient(var(--toolbar-divider), var(--toolbar-divider)) center / 1px 100%
+    no-repeat;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body > .ribbon-sep {
+  margin-top: 6px;
+  margin-bottom: 6px;
+}
+
+/* The compact band has no tight step to hand the cells their smaller floor, so
+   they keep the Docs compact band's: never under 13px, 19px ink to ink with
+   the groups' 3px insets (8px left them 14px apart). */
+.ribbon-compact .ribbon-body > .ribbon-sep {
+  min-width: 13px;
+}
+
+/* ---- no scrollbar under the band ----
+ * An overflowing band is reached through the edge arrows
+ * (@genoffice/ui ribbon-edge-scroll), the trackpad or the wheel. The 5px lane
+ * the scrollbar kept reserved goes back into the bottom padding, so the
+ * content box, and with it every row line, stays where it was. */
+.ribbon-body::-webkit-scrollbar {
+  display: none;
+}
+
+.ribbon-body,
+.ribbon-compact .ribbon-body {
+  padding-bottom: 6px;
+}
+
+/* Animations ▸ Timing: three 20px rows; the fields stand 18px in them */
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-anim-timing {
+  gap: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-anim-timing > * {
+  height: 20px;
+}
+
+.ribbon-body .rb-anim-timing input,
+.ribbon-body .rb-anim-timing .gs-dd-btn {
+  height: 18px;
+}
+
+/* Transitions ▸ Timing: two rows of text and fields, on the big buttons'
+   glyph line and caption line like the Docs two-row stacks with captions */
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-anim-timing.rb-trans-timing {
+  gap: 3.5px;
+  margin-top: 0.5px;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-anim-timing.rb-trans-timing > * {
+  height: 22px;
+}
+
+.ribbon-body .rb-trans-timing input,
+.ribbon-body .rb-trans-timing .gs-dd-btn {
+  height: 22px;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-trans-timing .rb-check {
+  height: 22px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* Design ▸ Variants: two 22px rows on the icon rows' lines, which are the
+   glyph line and the caption line */
+.ribbon:not(.ribbon-compact) .ribbon-body .variant-gallery {
+  row-gap: 3.5px;
+  margin-top: 0.5px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body .variant-card {
+  height: 22px;
+}
+
+/* ---- columns of small rows ----
+ * A column that stacks small labelled rows (not the Font group's rows of icon
+ * buttons) takes one of the two grids by how many rows it holds. The stacks
+ * each had their own pitch (19px or 22px rows, 0-4px gaps); three 22px rows
+ * with gaps stood 74px tall in a 68px band. */
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
+  .rb-col:not(.rb-clip-col, .rb-drop *):not(:has(> div.rb-row)) {
+  justify-content: center;
+  gap: 0;
+}
+
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
+  .rb-col:not(.rb-clip-col, .rb-drop *):not(:has(> div.rb-row))
+  > :is(.rb-small, .rb-drop-wrap, label),
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
+  .rb-col:not(.rb-clip-col, .rb-drop *):not(:has(> div.rb-row))
+  > .rb-drop-wrap
+  > .rb-small {
+  box-sizing: border-box;
+  height: 20px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
+  .rb-col:not(.rb-clip-col, .rb-drop *):not(:has(> div.rb-row))
+  .rb-input-sm {
+  box-sizing: border-box;
+  height: 18px;
+}
+
+/* two rows: on the big buttons' glyph line and caption line, like the Docs
+   two-row stacks with captions (22px rows, 25.5px apart) */
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
+  .rb-col:not(.rb-clip-col, .rb-drop *):not(:has(> div.rb-row)):has(> * + *):not(
+    :has(> * + * + *)
+  ) {
+  gap: 3.5px;
+  /* the 47.5px stack is centred on the band; half a pixel over it sets the
+     rows on whole device pixels (55.5 -> 77.5 and 81 -> 103) */
+  margin-top: 0.5px;
+}
+
+/* ---- rows of icon buttons are two-row stacks too ----
+ * Home ▸ Font stood on its own lines (26px rows 4px apart, centred on the
+ * band), so its second row of glyphs hung 5px under the big buttons'
+ * captions. It takes the two-row lines like every other stack: 22px rows
+ * 25.5px apart around the same 18px glyphs, the fields as tall as their row. */
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
+  .rb-col:not(.rb-clip-col, .rb-drop *):has(> div.rb-row + div.rb-row):not(
+    :has(> div.rb-row + div.rb-row + div.rb-row)
+  ) {
+  gap: 3.5px;
+  margin-top: 0.5px;
+}
+
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
+  .rb-col:not(.rb-clip-col, .rb-drop *):has(> div.rb-row + div.rb-row):not(
+    :has(> div.rb-row + div.rb-row + div.rb-row)
+  )
+  > .rb-row
+  :is(.rb-icon, .rb-font-btn):not(.rb-drop *) {
+  height: 22px;
+}
+
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
+  .rb-col:not(.rb-clip-col, .rb-drop *):has(> div.rb-row + div.rb-row):not(
+    :has(> div.rb-row + div.rb-row + div.rb-row)
+  )
+  > .rb-row
+  .rb-font-btn
+  > :is(input, button) {
+  height: 20px;
+}
+
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
+  .rb-col:not(.rb-clip-col, .rb-drop *):not(:has(> div.rb-row)):has(> * + *):not(:has(> * + * + *))
+  > :is(.rb-small, .rb-drop-wrap, label),
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
+  .rb-col:not(.rb-clip-col, .rb-drop *):not(:has(> div.rb-row)):has(> * + *):not(:has(> * + * + *))
+  > .rb-drop-wrap
+  > .rb-small,
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
+  .rb-col:not(.rb-clip-col, .rb-drop *):not(:has(> div.rb-row)):has(> * + *):not(:has(> * + * + *))
+  .rb-input-sm {
+  height: 22px;
+}
+
+/* ---- contextual tabs: captions, fields and cards in the band's ink ---- */
+.ribbon-body .rb-label:not(.rb-drop *),
+.ribbon-body .rb-pic-size:not(.rb-drop *) {
+  color: var(--toolbar-label);
+}
+
+.ribbon-body .rb-label:not(.rb-drop *) svg {
+  width: 16px;
+  height: 16px;
+  color: var(--toolbar-ink);
+  stroke-width: 1.725;
+}
+
+.ribbon-body .rb-input-sm:not(.rb-drop *),
+.ribbon-body .rb-color-input:not(.rb-drop *) {
+  border-color: var(--toolbar-field-border);
+  border-radius: 5px;
+}
+
+.ribbon-body .rb-input-sm:not(.rb-drop *) {
   font-size: 12px;
-  color: var(--text-dim);
 }
 
-.export-video-progress-bar {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: var(--accent-soft);
-  transition: width 0.15s linear;
+.ribbon-body .rb-table-style-card:not(.rb-drop *),
+.ribbon-body .rb-chart-style-card:not(.rb-drop *, .active),
+.ribbon-body .theme-card {
+  border-color: var(--toolbar-field-border);
 }
 
-.export-video-progress span {
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: 100%;
-  padding: 0 10px;
+.ribbon-body .rb-table-style-label:not(.rb-drop *),
+.ribbon-body .rb-chart-style-card:not(.rb-drop *) .rb-chart-scheme-label {
+  color: var(--toolbar-label);
+}
+
+/* a toggle that is a word, not a glyph (Table Design ▸ Header Row, Banded
+   Rows): a caption on a plate, pressed grey when on, like a small button.
+   The accent fill is for glyph toggles; a filled word read as a call to
+   action. */
+.ribbon-body .rb-icon:not(:has(*)) {
+  padding: 0 8px;
+  color: var(--toolbar-label);
+  font-size: 11px;
+}
+
+.ribbon-body .rb-icon.active:not(:has(*)),
+.ribbon-body .rb-icon.active:not(:has(*)):hover:not(:disabled) {
+  background: var(--toolbar-pressed);
+  color: var(--toolbar-label);
+}
+
+/* Table Design ▸ Shading: two rows of chips on the glyph and caption lines */
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-table-shading:not(.rb-drop *) {
+  gap: 5.5px 3px;
+  max-width: 142px;
+  margin-top: 0.5px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-table-shading:not(.rb-drop *) .rb-color-swatch {
+  width: 20px;
+  height: 20px;
+}
+
+/* Table Design ▸ Borders: one row, on the band's middle line */
+.ribbon-body .rb-table-border-row:not(.rb-drop *) {
+  margin-top: 0;
+}
+
+/* the size fields hold "22.57 cm" at the fields' 12px */
+.ribbon-body .rb-pic-size:not(.rb-drop *) .rb-input-sm {
+  width: 72px;
+}
+
+/* ---- one line weight per ribbon glyph ----
+ * The ribbon pins each icon's outline stroke on the <svg>, but a child that
+ * carries its own stroke-width attribute escapes that and painted a second
+ * weight inside the same glyph (Notes Page's text lines, a transition's
+ * bars). Those children follow the outline. */
+.ribbon-body
+  :is(.rb-big-icon, .rb-icon, .rb-small)
+  svg[viewBox='0 0 24 24']:not(.rb-caret)
+  :is([stroke-width='1'], [stroke-width='1.5'], [stroke-width='2.2']) {
+  stroke-width: inherit;
+}
+
+/* ---- font colour: the letter and its bar, as on the Docs band ----
+ * The bar hangs off the glyph box: 16px wide, 4px tall, 20.5px down the 26px
+ * plate, the line the Docs colour bars sit on. */
+.ribbon-body .rb-font-color {
+  min-width: 16px;
+  height: 18px;
+  padding-bottom: 0;
+  line-height: 18px;
+  text-align: center;
+}
+
+.ribbon-body .rb-font-color .rb-color-underbar {
+  top: calc(100% - 1.5px);
+  right: auto;
+  bottom: auto;
+  left: 50%;
+  width: 16px;
+  height: 4px;
+  margin-left: -8px;
+}
+
+/* ---- colour bars: the glyph and its bar are centred as one ----
+ * A glyph that carries a colour bar is one glyph. The glyph used to stand on
+ * the row's line like its neighbours with the bar hung under it, 3px clear,
+ * so the pair ran 3.5px below the row's middle and the bar stood under every
+ * neighbour's ink (and, on a 22px row, half a pixel out of the plate). Word
+ * centres the pair on the row instead: the glyph a little higher, the bar
+ * close under it. Here the glyph box stands 2.5px higher and the bar 1px
+ * closer to it, a pixel clear of the glyph's ink: the pair runs 8px either
+ * side of the row's middle, inside the 22px plate. Compact density is left
+ * alone. */
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-font-color {
+  top: -2.5px;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-font-color .rb-color-underbar {
+  top: calc(100% - 2.5px);
+}
+
+/* ---- gallery "more" (Transitions, Animations, SmartArt) ----
+ * The chevron was its own 10px-tall target floating beside the gallery. It
+ * stands as tall as the icon rows and the group rules, and takes the plate
+ * of every other control. */
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-gallery-more {
+  height: 56px;
+}
+
+/* the chevron of the band's field drop-downs: 8px, like every other one */
+.ribbon-body :is(.rb-anim-timing, .rb-table-border-row) .gs-dd-caret svg {
+  width: 8px;
+  height: 8px;
+}
+
+.ribbon-body .rb-gallery-more {
+  display: grid;
+  place-items: center;
+}
+
+/* near the minimum window width the cells between groups give way further,
+   as the old fixed margins did */
+@media (max-width: 760px) {
+  .ribbon-body > .ribbon-sep {
+    min-width: 5px;
+  }
+}
+
+/* a group whose edge is a padded block stood 2-4px further from the rule than
+   its neighbours: the block gives that padding up, so every cell between
+   groups measures the same ink to ink */
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-anim-timing,
+.ribbon:not(.ribbon-compact) .ribbon-body .variant-gallery,
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-table-shading:not(.rb-drop *) {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+/* two such blocks side by side (Transitions ▸ Timing) keep the 8px their
+   paddings used to put between them */
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-anim-timing + .rb-anim-timing {
+  margin-left: 8px;
+}
+
+/* ---- the Font group's two rows end on one edge ----
+ * The name and size fields take the Docs ribbon's widths (146 / 63px), Clear
+ * Formatting closes the second row, and the few pixels the rows still differ
+ * by are shared out between the second row's buttons. */
+.ribbon-body .rb-font-name {
+  width: 146px;
+}
+
+.ribbon-body .rb-font-size {
+  width: 63px;
+}
+
+.ribbon-body .rb-col > .rb-row:has(.rb-font-color) {
+  justify-content: space-between;
+}
+
+/* ---- a band short of room gives up spacing before labels ----
+ * The narrowing ladder of the Docs and Sheets ribbons (components/ribbon-fit.ts):
+ * the band goes tight, small rows lose their labels group by group, the cells
+ * between groups squeeze, the big buttons lose their captions, and only then
+ * does the band scroll under its edge arrows. No group folds into a menu
+ * button. Each rung is set only while the band would otherwise overflow, and
+ * only horizontal values change, so every row line stays where it is. Compact
+ * density is icons only and takes no rung. */
+
+/* tight: the band's own inset, the big buttons' side padding, icon buttons and
+   their gaps each give a few pixels (the Docs numbers) */
+.ribbon:not(.ribbon-compact) .ribbon-body.rb-band-tight {
+  padding-right: 6px;
+  padding-left: 6px;
+}
+
+.ribbon:not(.ribbon-compact)
+  .ribbon-body.rb-band-tight
+  .rb-big:not(
+    .rb-drop *,
+    :is([data-fit='rows'], [data-fit='icons']) :is([data-fit-row], [data-fit-row] *)
+  ) {
+  padding-right: 5px;
+  padding-left: 5px;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body.rb-band-tight .rb-icon:not(.rb-clip-col *, .rb-drop *) {
+  min-width: 24px;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body.rb-band-tight .rb-row:not(.rb-drop *) {
+  gap: 2px;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body.rb-band-tight .rb-mini-sep:not(.rb-drop *) {
+  margin-right: 3px;
+  margin-left: 3px;
+}
+
+/* snug: before a group has to shrink, the cells between groups squeeze from
+   16px to 10px ink to ink */
+.ribbon-body.rb-band-snug > .ribbon-sep {
+  min-width: 2px;
+}
+
+/* ---- a column of check boxes ends on its tab's bottom line ----
+ * View ▸ Show is three rows of check boxes on a tab of big buttons. On the
+ * 20px pitch its last row hung 9px below everything else on the tab. A check
+ * row is a 13px box and a label, not a glyph, and has room to spare: three
+ * 17px rows run from the top of the big buttons' glyph row to the bottom of
+ * their caption row (52 -> 103). On a band whose captions are gone the column
+ * is centred like the bare glyphs, on the same 17px rows.
+ * Rows that carry glyphs keep the 20px pitch, and so does a check box that
+ * shares its tab with them (Table Layout ▸ View Gridlines), so one tab never
+ * shows two pitches. Compact density lays the column out as one row and is
+ * left alone. */
+.ribbon:not(.ribbon-compact)
+  .ribbon-body:not(:has(.rb-col > * + * + *, [data-fit='rows'], [data-fit='icons']))
+  .rb-check-grid {
+  grid-template-rows: repeat(3, 17px);
+}
+
+.ribbon:not(.ribbon-compact)
+  .ribbon-body:not(:has(.rb-col > * + * + *, [data-fit='rows'], [data-fit='icons']))
+  .rb-check-grid
+  .rb-check {
+  height: 17px;
+}
+
+.ribbon:not(.ribbon-compact)
+  .ribbon-body:not(:has(.rb-col > * + * + *, [data-fit='rows'], [data-fit='icons']))
+  .rb-check-grid {
+  margin-bottom: 3px;
+}
+
+/* ---- AI pane edges, as on the Docs and Sheets chrome ----
+ * The pane is a white reading surface; its outer edge and the rule under
+ * its header are the chrome's hairline. */
+.ai-panel {
+  border-left-color: var(--toolbar-hairline);
+  border-right-color: var(--toolbar-hairline);
+}
+
+.ai-panel .ai-panel-header {
+  border-bottom-color: var(--toolbar-hairline);
 }

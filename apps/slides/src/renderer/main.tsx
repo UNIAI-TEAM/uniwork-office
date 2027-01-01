@@ -15,18 +15,28 @@ import '@genoffice/ui/color-picker.css'
 import '@genoffice/ui/dropdown.css'
 import '@genoffice/ui/image-viewer.css'
 import '@genoffice/ui/ribbon-collapse.css'
+import '@genoffice/ui/ribbon-edge-scroll.css'
 import '@genoffice/ui/markdown.css'
+import 'katex/dist/katex.min.css'
 import '@genoffice/ui/ai-panel-prefs.css'
 import '@genoffice/ui/ai-scope-quote.css'
 import '@genoffice/ui/collab.css'
 import '@genoffice/ui/clarify-card-base.css'
 import '@genoffice/ui/clarify-chip.css'
+import '@genoffice/ui/dialog-base.css'
 import './styles.css'
 // after styles.css: the shared AI panel skin overrides the per-app panel look
 import '@genoffice/ui/ai-panel.css'
 import '@genoffice/ui/ai-dock-narrow.css'
+import '@genoffice/ui/dialog.css'
+import './dialogs.css'
+import './dialogs-text.css'
+import './dialogs-insert.css'
+import './dialogs-page.css'
+import './dialogs-files.css'
+import './dialogs-objects.css'
 import { isWeb } from './capabilities'
-import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import { applyAiPanelPrefs, installDialogDrag, installScreenTips } from '@genoffice/ui'
 import { connectMeasurementUnit } from './measurement-unit'
 import { mirrorUniworkAiFlag } from '@genoffice/ai-provider/browser'
 
@@ -34,6 +44,7 @@ installCanvasKerning()
 installScreenTips()
 // this renderer's model chip and Send guard follow the shell's UniWork AI availability flag
 mirrorUniworkAiFlag()
+installDialogDrag()
 
 // Canvas fillText never triggers @font-face downloads, so the bundled document fonts
 // (Carlito ↔ Calibri) must be loaded explicitly or Konva silently draws the fallback face.

@@ -1,5 +1,7 @@
 /** Session handlers: In-app slide/element clipboard and the system clipboard probes (through HostIO). */
-import { copyElementData, copySlide, type SlideBundle } from '@genoffice/pptx-engine'
+import { clipboardItems, pastedElements } from '../groups'
+import { ClipboardContents } from '../../shared/ipc'
+import { copySlide, type SlideBundle } from '@genoffice/pptx-engine'
 import { EMU_PER_PX_96 } from '@genoffice/pptx-render'
 import { newPasteCascade, pageKey, pasteShiftPx, recordPaste } from '../../main/paste-cascade'
 import type {
@@ -19,7 +21,7 @@ import {
 } from '../app-clipboard'
 import { bytesToBase64 } from '../bytes'
 import type { HandlerContext } from '../host-io'
-import { buildSlideUpdate, rebuildSlide } from '../render'
+import { buildSlideUpdate } from '../render'
 import { markMetaDirty, pushHistory, restoreSnapshot, sessions, type Session } from '../state'
 import { journaledTxn, sessionTxn } from '../txn'
 
@@ -69,10 +71,7 @@ export const clipboardHandlers = {
     if (!session) return 0
     const slide = session.opened.deck.slides[op.slideIndex]
     if (!slide) return 0
-    const items = op.sourceIds
-      .map((id) => slide.elements.find((el) => el.id === id))
-      .filter((el): el is NonNullable<typeof el> => !!el)
-      .map((el) => copyElementData(session.opened, slide, el))
+    const items = clipboardItems(session, op)
     if (items.length) {
       const token = isElementClipboardToken(op.clipboardToken)
         ? op.clipboardToken
@@ -102,12 +101,13 @@ export const clipboardHandlers = {
     const target = pageKey(ctx.clientId, op.slideIndex)
     const shiftPx = pasteShiftPx(clip.cascade, target)
     const shift = Math.round((shiftPx / scale) * EMU_PER_PX_96)
+    // a copy of a group member lands on the slide as it stood there; only Duplicate stays in the group
     const r = sessionTxn(session, {
       ops: [
         {
           op: 'pasteElements',
           target: { slide: op.slideIndex },
-          items: clip.items,
+          items: clip.items.map(({ member: _member, ...item }) => item),
           dx: shift,
           dy: shift,
         },
@@ -116,8 +116,7 @@ export const clipboardHandlers = {
     if (!r) return null
     recordPaste(clip.cascade, target)
     session.fitWidthPx = op.fitWidthPx
-    const rebuilt = rebuildSlide(session, op.slideIndex)
-    return rebuilt ? { slide: rebuilt, sourceIds: r.records![0]!.created! } : null
+    return pastedElements(session, op.slideIndex, r)
   },
 
   // Menu-enable probe: is there anything a paste would act on? (no image decode)
@@ -130,17 +129,38 @@ export const clipboardHandlers = {
     return clipboard.readText().trim().length > 0
   },
 
-  'slides:clipboard-external': (ctx: HandlerContext) => {
+  'slides:clipboard-external': (ctx: HandlerContext, only?: 'image' | 'text') => {
+    const clipboard = ctx.host.clipboard
+    if (!only) {
+      if (appClipboard.slide && clipboard.hasMarker(SLIDE_MARKER)) return { kind: 'slide' }
+      const elements = appClipboard.elements
+      if (elements && clipboard.hasMarker(ELEMENTS_MARKER, elements.token))
+        return { kind: 'internal' }
+    }
+    if (only !== 'text') {
+      const png = clipboard.readImagePng()
+      if (png) return { kind: 'image', base64: bytesToBase64(png), ext: 'png' }
+    }
+    if (only !== 'image') {
+      const text = clipboard.readText()
+      if (text.trim()) return { kind: 'text', text }
+    }
+    return { kind: 'none' }
+  },
+
+  'slides:clipboard-contents': (ctx: HandlerContext): ClipboardContents => {
     const clipboard = ctx.host.clipboard
     const elements = appClipboard.elements
-    if (appClipboard.slide && clipboard.hasMarker(SLIDE_MARKER)) return { kind: 'slide' }
-    if (elements && clipboard.hasMarker(ELEMENTS_MARKER, elements.token))
-      return { kind: 'internal' }
-    const png = clipboard.readImagePng()
-    if (png) return { kind: 'image', base64: bytesToBase64(png), ext: 'png' }
-    const text = clipboard.readText()
-    if (text.trim()) return { kind: 'text', text }
-    return { kind: 'none' }
+    const slide = appClipboard.slide && clipboard.hasMarker(SLIDE_MARKER)
+    return {
+      source: slide
+        ? 'slide'
+        : elements && clipboard.hasMarker(ELEMENTS_MARKER, elements.token)
+          ? 'elements'
+          : 'external',
+      image: clipboard.hasImage(),
+      text: clipboard.readText().trim().length > 0,
+    }
   },
 
   // App-wide, so slides copied in one tab can be pasted into another deck.

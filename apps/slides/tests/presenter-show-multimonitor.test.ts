@@ -20,6 +20,8 @@ const { FakeBrowserWindow, DISPLAY_1, DISPLAY_2, screenState, screenEmitter, han
     class FakeBrowserWindow extends EE {
       static fromWebContents = vi.fn(() => null as FakeBrowserWindow | null)
       static instances: FakeBrowserWindow[] = []
+      static focused: FakeBrowserWindow | null = null
+      static getFocusedWindow = () => FakeBrowserWindow.focused
 
       webContents: { id: number; isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
       bounds: Rect
@@ -41,6 +43,10 @@ const { FakeBrowserWindow, DISPLAY_1, DISPLAY_2, screenState, screenEmitter, han
         FakeBrowserWindow.instances.push(this)
       }
 
+      focuses = 0
+      focus(): void {
+        this.focuses += 1
+      }
       getBounds(): Rect {
         return { ...this.bounds }
       }
@@ -163,6 +169,7 @@ describe('presenter-show multi-monitor handling', () => {
 
   beforeEach(() => {
     FakeBrowserWindow.instances = []
+    FakeBrowserWindow.focused = null
     FakeBrowserWindow.fromWebContents.mockReset()
     FakeBrowserWindow.fromWebContents.mockReturnValue(null)
     screenState.displays = [DISPLAY_1, DISPLAY_2]

@@ -1,5 +1,13 @@
 /** Session handlers: Master edit view: only parts the user actively changed are written back. */
 import {
+  buildMasterRenderSlide,
+  enterPageMaster,
+  inMasterStep,
+  masterEditDone,
+  masterSize,
+} from '../masters'
+import { MasterViewKind } from '../../shared/ipc'
+import {
   EMU_PER_PT,
   listMasterParts,
   parseMasterPart,
@@ -7,7 +15,7 @@ import {
   type Slide,
 } from '@genoffice/pptx-engine'
 import { runTxn, type Op } from '@genoffice/pptx-ops'
-import { EMU_PER_PX_96, buildRenderSlide, type RenderSlide } from '@genoffice/pptx-render'
+import { EMU_PER_PX_96, buildRenderSlide } from '@genoffice/pptx-render'
 import type {
   MasterAddElementOp,
   MasterDeleteElementOp,
@@ -21,13 +29,7 @@ import { gradientFillTo, gradientPathKind, gradientStops } from '../fill'
 import type { HandlerContext } from '../host-io'
 import { getFontMetrics } from '../platform'
 import { buildAllRenderSlides, makeMediaResolver } from '../render'
-import {
-  cancelTransformPreview,
-  markMetaDirty,
-  sessions,
-  withTransformHistory,
-  type Session,
-} from '../state'
+import { cancelTransformPreview, sessions, withTransformHistory, type Session } from '../state'
 import { journaledTxn, sessionTxn } from '../txn'
 
 // Exception to the fidelity rule: only parts the user actively changed in master view are
@@ -35,32 +37,26 @@ import { journaledTxn, sessionTxn } from '../txn'
 // reparses all slides — inheritance takes effect immediately, and each undo snapshot's
 // (slides model, entries) pair stays self-consistent (rendering and file don't diverge after
 // undo).
-const buildMasterRenderSlide = (session: Session): RenderSlide | null => {
-  const me = session.masterEdit
-  if (!me) return null
-  return buildRenderSlide(me.slide, session.opened.deck.size, {
-    fitWidthPx: session.fitWidthPx,
-    media: makeMediaResolver(session.opened),
-    metrics: getFontMetrics(),
-  })
-}
-
 // Master edits run as part-addressed op transactions seeded with the live
 // master slide: ops mutate me.slide itself (parse-time ids stay stable for
 // the renderer's selection/editing state — a fresh parse would re-mint them)
 // and the executor's flush serializes that same object to the entry.
 const masterTxn = (session: Session, me: { partPath: string; slide: Slide }, op: Op) =>
-  sessionTxn(session, { ops: [op], parts: new Map([[me.partPath, me.slide]]) })
-
-const masterEditDone = (session: Session): RenderSlide | null => {
-  markMetaDirty(session)
-  return buildMasterRenderSlide(session)
-}
+  inMasterStep(session, () =>
+    sessionTxn(session, { ops: [op], parts: new Map([[me.partPath, me.slide]]) }),
+  )
 
 export const masterHandlers = {
-  'slides:master-enter': (ctx: HandlerContext, fitWidthPx: number): MasterEnterResult | null => {
+  'slides:master-enter': (
+    ctx: HandlerContext,
+    fitWidthPx: number,
+    view: MasterViewKind = 'slide',
+  ): MasterEnterResult | null => {
     const session = sessions.get(ctx.clientId)
     if (!session) return null
+    // coming from another master view, that one's edit target is dropped first
+    session.masterEdit = null
+    if (view !== 'slide') return enterPageMaster(session, view, fitWidthPx)
     session.fitWidthPx = fitWidthPx
     const items: MasterEnterResult['items'] = []
     for (const p of listMasterParts(session.opened.archive)) {
@@ -70,16 +66,20 @@ export const masterHandlers = {
         fitWidthPx,
         media: makeMediaResolver(session.opened),
         metrics: getFontMetrics(),
+        now: new Date(),
       })
       items.push({ partPath: p.partPath, kind: p.kind, name: p.name, slide: rendered })
       if (!session.masterEdit) session.masterEdit = { partPath: p.partPath, slide }
     }
-    return items.length ? { items } : null
+    return items.length ? { view: 'slide', items } : null
   },
 
   'slides:master-open': (ctx: HandlerContext, partPath: string) => {
     const session = sessions.get(ctx.clientId)
     if (!session) return null
+    // a page master not written yet has no part to read: the one being shown stays
+    const now = session.masterEdit
+    if (now?.page && now.partPath === partPath) return buildMasterRenderSlide(session)
     const slide = parseMasterPart(session.opened.archive, partPath)
     if (!slide) return null
     session.masterEdit = { partPath, slide }
@@ -113,7 +113,7 @@ export const masterHandlers = {
     if (!session || !me) return null
     const el = me.slide.elements.find((x) => x.id === op.sourceId)
     if (!el) return null
-    const baseWidthPx = session.opened.deck.size.cx / EMU_PER_PX_96
+    const baseWidthPx = masterSize(session).cx / EMU_PER_PX_96
     const scale = op.fitWidthPx / baseWidthPx
     const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
     const box = { x: toEmu(op.xPx), y: toEmu(op.yPx), cx: toEmu(op.wPx), cy: toEmu(op.hPx) }
@@ -132,7 +132,14 @@ export const masterHandlers = {
       `master:${me.partPath}:${op.sourceId}`,
       op.preview,
       () => {
-        if (!op.preview) return journaledTxn(session, 'edit', { ops: [payload], parts })
+        if (!op.preview)
+          return (
+            inMasterStep(session, () =>
+              journaledTxn(session, 'edit', { ops: [payload], parts }),
+            ) ?? {
+              applied: false,
+            }
+          )
         // Master previews stay in the live part; only the final transaction persists it.
         el.transform = { ...el.transform, offset: box, rot: Math.round(op.rotationDeg * 60000) }
         return { applied: true }
@@ -214,7 +221,7 @@ export const masterHandlers = {
     const session = sessions.get(ctx.clientId)
     const me = session?.masterEdit
     if (!session || !me) return null
-    const baseWidthPx = session.opened.deck.size.cx / EMU_PER_PX_96
+    const baseWidthPx = masterSize(session).cx / EMU_PER_PX_96
     const scale = op.fitWidthPx / baseWidthPx
     const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
     const r = masterTxn(session, me, {

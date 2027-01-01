@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   computePlayOrder,
+  hiddenSlideAfter,
   finishRehearse,
   formatClock,
   startRehearse,
@@ -39,6 +40,23 @@ describe('computePlayOrder (playback order)', () => {
 
   it('falls back to the starting slide when the result is empty', () => {
     expect(computePlayOrder([{ hidden: true }], 0, [99])).toEqual([0])
+  })
+
+  it('a hidden slide revealed with H joins the order in deck position', () => {
+    expect(computePlayOrder(slides, 0, undefined, new Set([1]))).toEqual([0, 1, 2, 3])
+    expect(computePlayOrder(slides, 3, [3, 1, 0], new Set([1]))).toEqual([3, 1, 0])
+  })
+
+  it('H finds the hidden slide right after the current one, once', () => {
+    const order = computePlayOrder(slides, 0)
+    expect(hiddenSlideAfter(slides, 0, order)).toBe(1)
+    expect(hiddenSlideAfter(slides, 2, order)).toBeNull()
+    expect(hiddenSlideAfter(slides, 3, order)).toBe(4)
+    expect(hiddenSlideAfter(slides, 0, computePlayOrder(slides, 0, undefined, new Set([1])))).toBe(
+      null,
+    )
+    expect(hiddenSlideAfter(slides, 3, [3, 0], [3, 1, 0])).toBe(1)
+    expect(hiddenSlideAfter(slides, 0, [3, 0], [3, 1, 0])).toBeNull()
   })
 
   it('returns no order for an out-of-range start slide', () => {

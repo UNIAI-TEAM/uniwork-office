@@ -1711,7 +1711,6 @@ export function registerSlidesIpc(): void {
         layout: op.layout ?? 'full',
         ...(op.notes ? { notes: op.notes } : {}),
         ...(op.orientation ? { orientation: op.orientation } : {}),
-        ...(op.order ? { order: op.order } : {}),
         ...(op.frame ? { frame: true } : {}),
       })
       const owner = hostWindowFor(e.sender) ?? dialogParent()
@@ -1854,6 +1853,7 @@ export function registerSlidesIpc(): void {
 
   // ── Presenter-view multi-screen show (registered inside registerSlidesIpc: shell
   // aggregate mode only calls this function) ──
+  // a show's audience window reads through its presenter (linked presentations)
   registerPresenterIpc()
 
   registerSlidesOnlyAiIpc()
