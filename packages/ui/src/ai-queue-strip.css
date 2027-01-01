@@ -138,7 +138,8 @@
   display: inline-flex;
 }
 
-.ai-queue-strip .ai-queue-grip {
+/* through the handle, or the rule above for its spans would show the grip beside the mark */
+.ai-queue-strip .ai-queue-handle .ai-queue-grip {
   display: none;
 }
 

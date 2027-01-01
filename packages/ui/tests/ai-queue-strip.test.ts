@@ -354,3 +354,31 @@ it('tells which message is open, and saves it when another one is opened', () =>
   press(row(1).querySelector('textarea')!, 'Escape')
   expect(onEditing).toHaveBeenLastCalledWith(null)
 })
+
+it('a row shows the queue mark alone, the grip waits for the pointer', () => {
+  const style = document.createElement('style')
+  style.textContent = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '../src/ai-queue-strip.css'),
+    'utf8',
+  )
+  document.head.append(style)
+  act(() =>
+    root.render(
+      createElement(AiQueueStrip, {
+        items: [
+          { id: 'q1', text: 'first' },
+          { id: 'q2', text: 'second' },
+        ],
+        labels,
+        onMove: () => {},
+        onUpdate: () => {},
+        onRemove: () => {},
+        onClear: () => {},
+      }),
+    ),
+  )
+  const shown = (name: string) => getComputedStyle(host.querySelector(name)!).display
+  expect(shown('.ai-queue-mark')).toBe('inline-flex')
+  expect(shown('.ai-queue-grip')).toBe('none')
+  style.remove()
+})
