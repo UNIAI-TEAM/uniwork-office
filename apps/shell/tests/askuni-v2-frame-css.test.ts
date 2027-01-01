@@ -63,6 +63,12 @@ describe('the conversation and the box under it', () => {
     const box = px(rule(frame, '.askuni2-composer'), /padding: 0 (\d+)px/)
     expect(gutter + padding).toBe(box)
   })
+
+  it('draws the thumb in a colour that can be seen on the panel, not a border shade', () => {
+    expect(rule(frame, '.askuni2-panel .askuni-v2-thread::-webkit-scrollbar-thumb')).toContain(
+      'background: var(--text-secondary);',
+    )
+  })
 })
 
 describe("the opening screen's buttons under the field", () => {

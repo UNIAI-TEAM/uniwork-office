@@ -422,7 +422,7 @@
 .askuni2-panel .askuni-v2-thread::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 999px;
-  background: var(--border-strong);
+  background: var(--text-secondary);
   background-clip: content-box;
 }
 
