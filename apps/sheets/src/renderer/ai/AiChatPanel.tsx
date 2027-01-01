@@ -33,6 +33,7 @@ import {
   type AiTokenUsageView,
   uniworkErrorForEntry,
   useChatRunQueue,
+  useDropOnAccountChange,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   type UniworkSendGate,
@@ -481,6 +482,14 @@ export function AiChatPanel({
   useEffect(() => {
     if (aiBusy) leaveAskUni()
   }, [aiBusy, leaveAskUni])
+
+  // another account signed in over this panel: nothing of the first one's stays
+  useDropOnAccountChange(() => {
+    msgQueue.clear()
+    skillAttachments.clear()
+    onNewChat()
+    onPromptChange('')
+  })
 
   if (!isOpen) {
     // the sidebar setting is off: nothing to show until an explicit AI action opens the panel

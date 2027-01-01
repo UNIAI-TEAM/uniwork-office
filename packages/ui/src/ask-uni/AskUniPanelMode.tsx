@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useDropOnAccountChange } from '../use-drop-on-account-change'
 import type { ReactElement } from 'react'
 import type { Lang } from '@genoffice/i18n'
 import type { AskUniDocBridge, AskUniDocFlags } from '@genoffice/ai-provider/askuni'
@@ -98,6 +99,13 @@ export function useAskUniMode(lang: Lang, bindingKey?: string | null): AskUniMod
     setConversationId(null)
     setValue('')
   }, [chatUnavailable, resetStream, setConversationId, setValue])
+  // a local file's tab outlives a sign-out: the next account starts empty, and the binding is read again
+  useDropOnAccountChange(() => {
+    resetStream()
+    setConversationId(null)
+    setValue('')
+    setTick((n) => n + 1)
+  })
   const offered = adapter !== null && flags?.streamEnabled === true
   const active = on && offered
   const toggle = useCallback(() => {

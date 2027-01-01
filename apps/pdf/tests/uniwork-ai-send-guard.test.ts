@@ -2,7 +2,7 @@
 // Send off; a ribbon preset, retry or queue run goes through the same panel send() and must not
 // start a turn (no bubble, no loop run) while the model-need hint is on. UniWork AI is the one
 // provider (UNI-2309), so its disclosure gates every send entry too.
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
@@ -275,5 +275,53 @@ describe('pdf panel send entry while UniWork AI cannot send', () => {
     await panel.firePreset(2)
     expect(harness.runs).toHaveLength(3)
     expect(box.value).toBe('still typing')
+  })
+
+  it('drops the box and the chat when another account signs in, not on a sign-out alone', async () => {
+    const heard = new Set<(status: unknown) => void>()
+    ;(window as any).uniworkCloudStatus = {
+      get: async () => null,
+      onChange: (handler: (status: unknown) => void) => {
+        heard.add(handler)
+        return () => heard.delete(handler)
+      },
+    }
+    onTestFinished(() => {
+      delete (window as any).uniworkCloudStatus
+    })
+    const signedInAs = async (accountId: string | null) => {
+      act(() =>
+        heard.forEach((handler) =>
+          handler({
+            state: accountId ? 'ready' : 'signed-out',
+            signedIn: accountId !== null,
+            accountId,
+            orgId: 'org-1',
+            orgName: 'Acme',
+          }),
+        ),
+      )
+      await flush()
+    }
+    await mountThenPreset({ offered: true, acked: true })
+    await signedInAs('first')
+    act(() => harness.finishRun?.())
+    await flush()
+    const box = () => container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    act(() => {
+      setter.call(box(), 'words of the first account')
+      box().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    await signedInAs(null)
+    await signedInAs('first')
+    expect(box().value).toBe('words of the first account')
+    expect(container!.querySelector('.ai-msg-user')).not.toBeNull()
+
+    await signedInAs(null)
+    await signedInAs('second')
+    expect(box().value).toBe('')
+    expect(container!.querySelector('.ai-msg-user')).toBeNull()
   })
 })

@@ -59,6 +59,7 @@ import {
   addTokenUsage,
   uniworkErrorForEntry,
   useChatRunQueue,
+  useDropOnAccountChange,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   type AiScopeQuoteData,
@@ -1012,6 +1013,25 @@ export function AiPanel({
     },
   }
 
+  const newChat = () => {
+    stop()
+    loopRef.current?.reset()
+    clarify.dismiss()
+    clarify.clearReceipts()
+    msgQueue.clear()
+    setBusy(false)
+    offerEpochRef.current++
+    setSaveOffer(null)
+    skillAttachments.clear()
+    setChat([])
+  }
+
+  // another account signed in over this panel: nothing of the first one's stays
+  useDropOnAccountChange(() => {
+    newChat()
+    setPrompt('')
+  })
+
   // Collapsed: rail is owned by App; keep this instance mounted for chat state
   // but skip building the heavy panel tree on every App re-render.
   if (!open) return null
@@ -1045,18 +1065,7 @@ export function AiPanel({
           {chat.length > 0 && !askUni.active && (
             <button
               className="ai-header-btn"
-              onClick={() => {
-                stop()
-                loopRef.current?.reset()
-                clarify.dismiss()
-                clarify.clearReceipts()
-                msgQueue.clear()
-                setBusy(false)
-                offerEpochRef.current++
-                setSaveOffer(null)
-                skillAttachments.clear()
-                setChat([])
-              }}
+              onClick={newChat}
               data-tip={t('aiNewChat')}
               aria-label={t('aiNewChat')}
             >

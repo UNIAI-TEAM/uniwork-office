@@ -38,6 +38,7 @@ import {
   isAcked as isUniworkDisclosureAcked,
   type AiTokenUsageView,
   useChatRunQueue,
+  useDropOnAccountChange,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   useOverlayDock,
@@ -1393,6 +1394,13 @@ export function AiPanel({
     sentAttachmentsRef.current = []
     inputRef.current?.focus()
   }
+
+  // another account signed in over this panel: nothing of the first one's stays
+  useDropOnAccountChange(() => {
+    newChat()
+    setInput('')
+    onQueueClear?.()
+  })
 
   const copyMessage = (text: string, idx: number) => {
     void navigator.clipboard.writeText(text)

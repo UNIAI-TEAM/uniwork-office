@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
@@ -145,23 +145,24 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
   it('a queued item stays queued while the disclosure is unacknowledged, and sends after the ack (RF4-1)', async () => {
     const runs: string[] = []
     setUniworkAiAvailable(true)
-    const snapshot = (accountId: string) => ({
+    const snapshot = (orgId: string) => ({
       state: 'ready',
       signedIn: true,
-      accountId,
-      orgId: 'org-1',
+      accountId: 'acc-1',
+      orgId,
       orgName: 'Acme',
     })
-    let push: ((snap: unknown) => void) | null = null
+    const heard = new Set<(snap: unknown) => void>()
+    const push = (snap: unknown) => heard.forEach((handler) => handler(snap))
     vi.stubGlobal('uniworkCloudStatus', {
-      get: vi.fn(async () => snapshot('acc-1')),
+      get: vi.fn(async () => snapshot('org-1')),
       onChange: (handler: (snap: unknown) => void) => {
-        push = handler
-        return () => {}
+        heard.add(handler)
+        return () => heard.delete(handler)
       },
       signIn: vi.fn(),
     })
-    // the first account has acknowledged the disclosure for the workbook
+    // the account has acknowledged the disclosure for the workbook in its first organisation
     ack({ account: 'acc-1', org: 'org-1', document: 'local' })
     vi.stubGlobal(
       'desktopApi',
@@ -244,8 +245,9 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(container.querySelector('.ai-queue-strip')).not.toBeNull()
     expect(runs).toEqual([])
 
-    // another account signs in while the run is going: its disclosure is not acknowledged yet
-    act(() => push?.(snapshot('acc-2')))
+    // another organisation is selected while the run is going: its disclosure is not acknowledged yet
+    // (another account would drop the queue instead)
+    act(() => push(snapshot('org-2')))
     await flush()
     render(false, '')
     await act(async () => {
@@ -444,6 +446,92 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(shell.replace(send, '')).not.toContain('onSendRaw(')
   })
 
+  it('another account signing in empties the box and starts a new chat, a sign-out alone does not', async () => {
+    const heard = new Set<(status: unknown) => void>()
+    ;(window as any).uniworkCloudStatus = {
+      get: async () => null,
+      onChange: (handler: (status: unknown) => void) => {
+        heard.add(handler)
+        return () => heard.delete(handler)
+      },
+    }
+    onTestFinished(() => {
+      delete (window as any).uniworkCloudStatus
+    })
+    const signedInAs = async (accountId: string | null) => {
+      act(() =>
+        heard.forEach((handler) =>
+          handler({
+            state: accountId ? 'ready' : 'signed-out',
+            signedIn: accountId !== null,
+            accountId,
+            orgId: 'org-1',
+            orgName: 'Acme',
+          }),
+        ),
+      )
+      await flush()
+    }
+    vi.stubGlobal(
+      'desktopApi',
+      new Proxy(
+        {},
+        {
+          get: (_t, prop: string) =>
+            /^on[A-Z]/.test(prop) ? () => () => {} : () => Promise.resolve(undefined),
+        },
+      ),
+    )
+    const onNewChat = vi.fn()
+    const onPromptChange = vi.fn()
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    act(() =>
+      root!.render(
+        createElement(
+          LocaleProvider,
+          { initial: 'en', children: null },
+          createElement(AiChatPanel, {
+            isOpen: true,
+            hasContent: true,
+            chat: [],
+            attachments: [],
+            attachNotice: null,
+            onPickAttachments: () => {},
+            onAddAttachmentPaths: () => {},
+            onAddPastedImage: () => {},
+            onRemoveAttachment: () => {},
+            prompt: 'words of the first account',
+            preview: null,
+            aiBusy: false,
+            onPromptChange,
+            onSend: () => {},
+            onStop: () => {},
+            onNewChat,
+            onUndo: () => {},
+            scopeRange: null,
+            scopeColumns: null,
+            scopeLocked: false,
+            onScopeDismiss: () => {},
+            onCitation: () => {},
+            onExpand: () => {},
+            onCollapse: () => {},
+          }),
+        ),
+      ),
+    )
+    await flush()
+    await signedInAs('first')
+    await signedInAs(null)
+    await signedInAs('first')
+    expect(onNewChat).not.toHaveBeenCalled()
+    expect(onPromptChange).not.toHaveBeenCalled()
+    await signedInAs('second')
+    expect(onNewChat).toHaveBeenCalledTimes(1)
+    expect(onPromptChange).toHaveBeenCalledWith('')
+  })
+
   it('App.tsx handleSend reads no need hint: without UniWork AI the fixed planner answers (App.tsx cannot be mounted in jsdom)', () => {
     const app = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/App.tsx'),
@@ -575,7 +663,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(body).toMatch(
       /overrideAttachments \?\? \(overrideInstruction === undefined \? attachmentsRef\.current : \[\]\)/,
     )
-    expect(body).toContain('if (!overrideInstruction) setPrompt(\'\')')
+    expect(body).toContain("if (!overrideInstruction) setPrompt('')")
   })
 
   it('App.tsx handleSend sends nothing (no bubble, no regex planner) while the settings are unread or a run is busy or starting (UNI-2264)', () => {

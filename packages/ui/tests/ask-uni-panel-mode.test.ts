@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { act, createElement as h, useEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { AskUniDocBridge, AskUniDocFlags } from '@genoffice/ai-provider/askuni'
 import {
   AskUniModeBody,
@@ -302,6 +302,55 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
         'and the follow-up',
       )
       expect(toggle()?.getAttribute('aria-pressed')).toBe('true')
+    })
+
+    it('drops the conversation and the typed words when another account signs in', async () => {
+      const heard = new Set<(status: unknown) => void>()
+      const win = window as unknown as { uniworkCloudStatus?: unknown }
+      win.uniworkCloudStatus = {
+        get: async () => ({ accountId: 'first' }),
+        onChange: (handler: (status: unknown) => void) => {
+          heard.add(handler)
+          return () => heard.delete(handler)
+        },
+      }
+      onTestFinished(() => {
+        delete win.uniworkCloudStatus
+      })
+      const signedInAs = async (accountId: string | null) => {
+        await act(async () => {
+          heard.forEach((handler) => handler({ accountId }))
+          for (let i = 0; i < 5; i++) await Promise.resolve()
+        })
+      }
+      const { emit } = streamingBridge()
+      await mount()
+      await click(toggle())
+      await ask('Who owns billing?')
+      await act(async () => {
+        emit({ type: 'run', requestId: 'r1', conversationId: 'c1', runId: 'x' })
+        emit({
+          type: 'done',
+          requestId: 'r1',
+          message: { id: 'a1', role: 'assistant', content: 'Dana owns it.', citations: [] },
+        })
+      })
+      const box = () => host.querySelector('textarea[aria-label]') as HTMLTextAreaElement
+      await act(async () => {
+        const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+        set?.call(box(), 'and the follow-up')
+        box().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+
+      await signedInAs(null)
+      await signedInAs('first')
+      expect(host.textContent).toContain('Dana owns it.')
+      expect(box().value).toBe('and the follow-up')
+
+      await signedInAs('second')
+      expect(host.textContent).not.toContain('Dana owns it.')
+      expect(host.textContent).not.toContain('Who owns billing?')
+      expect(box().value).toBe('')
     })
 
     it('Stop, reload, collapse, expand shows the turn once', async () => {

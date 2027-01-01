@@ -73,6 +73,7 @@ import {
   Markdown,
   uniworkErrorForEntry,
   useChatRunQueue,
+  useDropOnAccountChange,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   type AiScopeQuoteData,
@@ -1442,6 +1443,27 @@ export function AiPanel({
         })
       : composerAnnouncement
 
+  const newChat = () => {
+    msgQueue.clear()
+    stop()
+    loopRef.current?.reset()
+    setBusy(false)
+    setSaveOffer(null)
+    skillAttachments.clear()
+    setChat([])
+    setReceipts([])
+    setAttachments([])
+    setAttachNotice(null)
+    sentAttachmentsRef.current = []
+  }
+
+  // another account signed in over this panel: nothing of the first one's stays
+  useDropOnAccountChange(() => {
+    newChat()
+    setPrompt('')
+    onQueueClear()
+  })
+
   const liveText = panelLiveAnnouncement
   return (
     <aside
@@ -1485,19 +1507,7 @@ export function AiPanel({
           {chat.length > 0 && !askUni.active && (
             <button
               className="ai-header-btn"
-              onClick={() => {
-                msgQueue.clear()
-                stop()
-                loopRef.current?.reset()
-                setBusy(false)
-                setSaveOffer(null)
-                skillAttachments.clear()
-                setChat([])
-                setReceipts([])
-                setAttachments([])
-                setAttachNotice(null)
-                sentAttachmentsRef.current = []
-              }}
+              onClick={newChat}
               data-tip={t('aiNewChat')}
               aria-label={t('aiNewChat')}
             >

@@ -2,7 +2,7 @@
 // Send off; a ribbon preset, retry, continue or queue run goes through the same panel runWith() and
 // must not start a turn (no bubble, no loop run) while the model-need hint is on. UniWork AI is the
 // one provider (UNI-2309), so its disclosure gates every send entry too.
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
@@ -346,5 +346,67 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
     expect(harness.runs).toHaveLength(3)
     expect(box.value).toBe('still typing')
     expect(container!.querySelector('.ai-attachments')).not.toBeNull()
+  })
+
+  it('drops the box and the chat when another account signs in, not on a sign-out alone', async () => {
+    const heard = new Set<(status: unknown) => void>()
+    ;(window as any).uniworkCloudStatus = {
+      get: async () => null,
+      onChange: (handler: (status: unknown) => void) => {
+        heard.add(handler)
+        return () => heard.delete(handler)
+      },
+    }
+    onTestFinished(() => {
+      delete (window as any).uniworkCloudStatus
+    })
+    const signedInAs = async (accountId: string | null) => {
+      act(() =>
+        heard.forEach((handler) =>
+          handler({
+            state: accountId ? 'ready' : 'signed-out',
+            signedIn: accountId !== null,
+            accountId,
+            orgId: 'org-1',
+            orgName: 'Acme',
+          }),
+        ),
+      )
+      await flush()
+    }
+    await mountThenPreset({ offered: true, acked: true })
+    await signedInAs('first')
+    act(() => harness.finishRun?.())
+    await flush()
+    ;(window as any).desktop.pickAttachments = vi.fn(async () => ({
+      accepted: [{ path: '/tmp/notes.txt', name: 'notes.txt', ext: '.txt', sizeBytes: 4 }],
+      rejected: [],
+    }))
+    const click = async (selector: string) =>
+      act(async () => {
+        container!.querySelector<HTMLButtonElement>(selector)?.click()
+      })
+    await click('button.ai-plus-btn')
+    await click('.ai-plus-pop .ai-plus-item')
+    await click('button.ai-attach-btn')
+    expect(container!.querySelector('.ai-attachments')).not.toBeNull()
+    const box = () => container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    act(() => {
+      setter.call(box(), 'words of the first account')
+      box().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    await signedInAs(null)
+    await signedInAs('first')
+    expect(box().value).toBe('words of the first account')
+    expect(container!.querySelector('.ai-msg-user')).not.toBeNull()
+    expect(container!.querySelector('.ai-attachments') !== null).toBe(true)
+
+    await signedInAs(null)
+    await signedInAs('second')
+    expect(box().value).toBe('')
+    expect(container!.querySelector('.ai-msg-user')).toBeNull()
+    expect(container!.querySelector('.ai-attachments') !== null).toBe(false)
   })
 })

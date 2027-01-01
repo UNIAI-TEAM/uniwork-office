@@ -121,6 +121,7 @@ import {
   addTokenUsage,
   uniworkErrorForEntry,
   useChatRunQueue,
+  useDropOnAccountChange,
   type AiScopeQuoteData,
   type AiTokenUsageView,
 } from '@genoffice/ui'
@@ -1987,6 +1988,12 @@ export function AiPanel({
     readAttachmentPathsRef.current.clear()
     inputRef.current?.focus()
   }
+
+  // another account signed in over this panel: nothing of the first one's stays
+  useDropOnAccountChange(() => {
+    newChat()
+    setInput('')
+  })
 
   const copyMessage = (text: string, idx: number) => {
     void navigator.clipboard.writeText(text)

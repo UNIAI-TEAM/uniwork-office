@@ -67,6 +67,7 @@ import {
   Markdown,
   uniworkErrorForEntry,
   useChatRunQueue,
+  useDropOnAccountChange,
   useUniworkDisclosureAck,
   useUniworkSendGate,
   type AiScopeQuoteData,
@@ -1356,6 +1357,23 @@ export function AiPanel({
     resizer.setPointerCapture(e.pointerId)
   }
 
+  const newChat = () => {
+    stop()
+    abandonWriter()
+    msgQueue.clear()
+    loopRef.current?.reset()
+    setBusy(false)
+    setSaveOffer(null)
+    setChat([])
+    skillAttachments.clear()
+  }
+
+  // another account signed in over this panel: nothing of the first one's stays
+  useDropOnAccountChange(() => {
+    newChat()
+    setPrompt('')
+  })
+
   // The too-long skills notice is announced through the panel's one live region (the banner
   // below is visible only, so it is not announced twice); it clears with the notice.
   const liveText = skillAttachments.tooLong
@@ -1389,16 +1407,7 @@ export function AiPanel({
           {chat.length > 0 && !askUni.active && (
             <button
               className="ai-header-btn"
-              onClick={() => {
-                stop()
-                abandonWriter()
-                msgQueue.clear()
-                loopRef.current?.reset()
-                setBusy(false)
-                setSaveOffer(null)
-                setChat([])
-                skillAttachments.clear()
-              }}
+              onClick={newChat}
               data-tip={t('aiNewChat')}
               aria-label={t('aiNewChat')}
             >
