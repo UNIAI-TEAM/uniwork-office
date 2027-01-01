@@ -122,3 +122,12 @@ what was kept (ours, theirs, or both merged).
 - `apps/markdown/src/renderer/user-theme-css.ts`, its test and
   `e2e/markdown-user-themes.spec.ts`: **theirs**, whole files (ours were still
   their previous version). `docs/markdown-user-themes.md`: by hunk.
+
+## Word export from HTML: floats (H03) and the `inert` window (H07)
+
+- `packages/html2docx/src/browser/core/paragraphs-document.js`: **theirs**, by
+  hunk.
+- `packages/html2docx/src/drivers/electron.ts`: **merged**, their `inert`
+  option beside our `screen` use. Nothing here passes `inert` yet: its caller is
+  the Word lane (`apps/docs/src/main/docs-main.ts`, the altChunk conversion,
+  which still runs the page's scripts).
