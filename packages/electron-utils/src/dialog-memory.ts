@@ -4,6 +4,7 @@
 /// restore the pre-43 behavior the way the Electron breaking-changes guide
 /// recommends: remember the directory of the last confirmed pick and thread
 /// it into the next dialog's `defaultPath`.
+import { accessSync, constants } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 import type {
@@ -83,13 +84,60 @@ export function saveAsSuggestion(
   return sourcePath ? join(dirname(sourcePath), defaultName) : defaultName
 }
 
+function takesNewFiles(dir: string): boolean {
+  try {
+    accessSync(dir, constants.W_OK)
+    return true
+  } catch (error) {
+    // a folder that is not there yet is left to the caller
+    return (error as NodeJS.ErrnoException).code === 'ENOENT'
+  }
+}
+
+/**
+ * Where a save dialog starts. A folder that takes no new file is no place to
+ * start in (Save As after the document's own folder refused the write, or the
+ * first save after opening from such a folder): the name moves to the
+ * remembered or fallback folder, whichever takes one, or goes on alone.
+ * Windows reports every folder as writable.
+ */
+function saveStartingPoint(
+  dialog: Dialog,
+  options: SaveDialogOptions,
+  fallbackDir?: string | (() => string),
+): SaveDialogOptions {
+  const path = options.defaultPath
+  const inFolder = path !== undefined && basename(path) !== path
+  if (inFolder && takesNewFiles(dirname(path))) return options
+  const dir = dirTakingNewFiles(dialog, fallbackDir)
+  if (inFolder) return { ...options, defaultPath: dir ? join(dir, basename(path)) : basename(path) }
+  if (!dir) return options
+  return { ...options, defaultPath: path === undefined ? dir : join(dir, path) }
+}
+
+/** the remembered folder, else the fallback: asked for only when needed, as it may be made then */
+function dirTakingNewFiles(
+  dialog: Dialog,
+  fallbackDir?: string | (() => string),
+): string | undefined {
+  const last = lastUsedDirectoryByDialog.get(dialog)
+  if (last && takesNewFiles(last)) return last
+  try {
+    const fallback = typeof fallbackDir === 'function' ? fallbackDir() : fallbackDir
+    if (fallback && takesNewFiles(fallback)) return fallback
+  } catch {
+    // only a suggestion: the user picks a location either way
+  }
+  return undefined
+}
+
 export async function showSaveDialogWithMemory(
   dialog: Dialog,
   parent: BrowserWindow | null | undefined,
   options: SaveDialogOptions,
   fallbackDir?: string | (() => string),
 ): Promise<SaveDialogReturnValue> {
-  const withDir = withRememberedDirectory(dialog, options, fallbackDir)
+  const withDir = saveStartingPoint(dialog, options, fallbackDir)
   const result = parent
     ? await dialog.showSaveDialog(parent, withDir)
     : await dialog.showSaveDialog(withDir)

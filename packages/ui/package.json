@@ -8,6 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./ai-panel-prefs": "./src/ai-panel-prefs.ts",
+    "./file-error": "./src/file-error.ts",
+    "./save-refused-labels": "./src/strings-save-refused.ts",
     "./icon-gallery": "./src/icon-gallery.tsx",
     "./ink-presets": "./src/ink-presets.ts",
     "./command-key": "./src/command-key.ts",

@@ -1,15 +1,24 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import {
+  accessSync,
   chmodSync,
+  closeSync,
+  constants,
   existsSync,
   mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { userInfo } from 'node:os'
 import {
   basename,
   delimiter,
@@ -122,6 +131,7 @@ const RENAME_RETRIES = 4
  * failing that, overwritten in place so a finished edit is never dropped.
  */
 export function writeOutput(abs: string, bytes: Uint8Array | string): void {
+  if (onlyTheFileTakesWrites(abs)) return writeInPlaceFromAway(abs, bytes)
   const tmp = join(dirname(abs), `.${basename(abs)}.${randomBytes(6).toString('hex')}.tmp`)
   const mode = existsSync(abs) ? statSync(abs).mode & 0o7777 : undefined
   try {
@@ -151,6 +161,212 @@ export function writeOutput(abs: string, bytes: Uint8Array | string): void {
   } catch (err) {
     rmSync(tmp, { force: true })
     throw err
+  }
+}
+
+/**
+ * A folder that takes no new file around a file that still takes a write: no
+ * temp can be created beside it, yet the edit can go into it. Windows reports
+ * every folder as writable here, so nothing changes there.
+ */
+function onlyTheFileTakesWrites(abs: string): boolean {
+  if (process.platform === 'win32') return false
+  try {
+    accessSync(dirname(abs), constants.W_OK)
+    return false
+  } catch {
+    // the folder refuses; the file decides
+  }
+  try {
+    accessSync(abs, constants.W_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// The app does the same under the same names (electron-utils/src/in-place-save.ts),
+// so the two never write one file at once.
+const FIRST = '.held-original'
+const LATEST = '.held-latest'
+const BEFORE = '.held-before'
+const OWNER = 'owner-'
+const LOCK_WAIT_MS = 50
+const LOCK_GIVE_UP_MS = 30_000
+
+const errorCode = (err: unknown) => (err as NodeJS.ErrnoException).code ?? ''
+
+/** cleaning up never turns a write that landed into a failure, nor hides why one did not */
+function attempt(step: () => void): boolean {
+  try {
+    step()
+    return true
+  } catch {
+    return false
+  }
+}
+const discard = (path: string) => attempt(() => rmSync(path, { recursive: true, force: true }))
+
+/**
+ * The same folder for every process of this user, whatever its TMPDIR or HOME
+ * says. An account that cannot be looked up stops the write: a folder guessed
+ * from HOME would hold another lock.
+ */
+function stateRoot(): string {
+  return join(userInfo().homedir, '.uniwork-office', 'save-recovery')
+}
+
+function placesFor(abs: string) {
+  let real = abs
+  try {
+    real = realpathSync(abs)
+  } catch {
+    // the name as given stands
+  }
+  const root = stateRoot()
+  mkdirSync(root, { recursive: true, mode: 0o700 })
+  const prefix = join(root, createHash('sha256').update(real).digest('hex').slice(0, 16))
+  const held = `${prefix}.held`
+  return {
+    stagePrefix: `${prefix}-`,
+    held,
+    // named after the real file, so a save through a link finds it too
+    finished: join(held, basename(real)),
+    lock: `${prefix}.lock`,
+  }
+}
+
+/** only a missing file is absent: on any doubt the held copy is left alone */
+function isThere(path: string): boolean {
+  try {
+    statSync(path)
+    return true
+  } catch (err) {
+    return errorCode(err) !== 'ENOENT'
+  }
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return errorCode(err) !== 'ESRCH'
+  }
+}
+
+function dropDeadOwner(lock: string): void {
+  attempt(() => {
+    for (const name of readdirSync(lock)) {
+      const pid = name.startsWith(OWNER) ? Number(name.slice(OWNER.length).split('-')[0]) : 0
+      if (pid > 0 && !isRunning(pid)) attempt(() => unlinkSync(join(lock, name)))
+    }
+  })
+}
+
+/**
+ * One process at a time writes a file in place. The lock is a folder that
+ * arrives by rename with its owner's file already in it, so it is never held
+ * without one, and an empty folder is free. A lock is broken only when its
+ * process is gone, by removing that owner's own file. Returns the release.
+ */
+function lockFile(lock: string): () => void {
+  const owner = `${OWNER}${process.pid}-${randomBytes(4).toString('hex')}`
+  const claim = mkdtempSync(`${lock}-`)
+  const until = Date.now() + LOCK_GIVE_UP_MS
+  try {
+    writeFileSync(join(claim, owner), '')
+    for (;;) {
+      try {
+        renameSync(claim, lock)
+        break
+      } catch (err) {
+        if (!['ENOTEMPTY', 'EEXIST'].includes(errorCode(err))) throw err
+        if (Date.now() > until)
+          throw Object.assign(new Error(`EBUSY: another save of this file is running, ${lock}`), {
+            code: 'EBUSY',
+          })
+        dropDeadOwner(lock)
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_WAIT_MS)
+      }
+    }
+  } catch (err) {
+    discard(claim)
+    throw err
+  }
+  return () => {
+    attempt(() => unlinkSync(join(lock, owner)))
+    // fails, harmlessly, when the next owner is already in
+    attempt(() => rmdirSync(lock))
+  }
+}
+
+/** writes `bytes` over `abs`; a failure says whether the file had been opened, so truncated */
+function overwrite(abs: string, bytes: Uint8Array | string): void {
+  const fd = openSync(abs, 'w')
+  try {
+    try {
+      writeFileSync(fd, bytes)
+    } finally {
+      closeSync(fd)
+    }
+  } catch (err) {
+    throw Object.assign(err as Error, { targetOpened: true })
+  }
+}
+
+/**
+ * The new bytes are complete in a folder of the user's own, and what the file
+ * holds is backed up there, before the file is opened. A write that fails puts
+ * that back. Where this fails too, the copy and the new bytes are held until a
+ * later save lands, and the error says where the finished file is. The first
+ * copy held is never written over, and never restored by a later attempt. A
+ * retry that fails leaves its own bytes there even when it put back what it
+ * found, since that may be the file an earlier attempt damaged.
+ */
+function writeInPlaceFromAway(abs: string, bytes: Uint8Array | string): void {
+  const { stagePrefix, held, finished, lock } = placesFor(abs)
+  const stage = mkdtempSync(stagePrefix)
+  let spent = true
+  try {
+    const staged = join(stage, basename(abs))
+    writeFileSync(staged, bytes)
+    const unlock = lockFile(lock)
+    try {
+      // a file that cannot be backed up is not opened
+      const before = readFileSync(abs)
+      const copy = join(stage, BEFORE)
+      writeFileSync(copy, before)
+      mkdirSync(held, { recursive: true, mode: 0o700 })
+      const first = !isThere(join(held, FIRST))
+      const backup = join(held, first ? FIRST : LATEST)
+      const retry = !first || isThere(finished)
+      renameSync(copy, backup)
+      try {
+        overwrite(abs, bytes)
+      } catch (err) {
+        const opened = (err as { targetOpened?: boolean }).targetOpened === true
+        const putBack = opened && attempt(() => overwrite(abs, before))
+        if (putBack && !retry) {
+          discard(held)
+          throw err
+        }
+        let kept = finished
+        if (!attempt(() => renameSync(staged, kept))) {
+          kept = staged
+          spent = false
+        }
+        // a copy of what the file still holds would only go stale
+        if (putBack || !opened) discard(backup)
+        if (err instanceof Error) err.message += ` (the finished file was kept at ${kept})`
+        throw err
+      }
+      discard(held)
+    } finally {
+      unlock()
+    }
+  } finally {
+    if (spent) discard(stage)
   }
 }
 
