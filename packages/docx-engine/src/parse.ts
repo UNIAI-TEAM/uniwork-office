@@ -959,7 +959,7 @@ async function wholeBodyChunkDocx(
   try {
     const rels = await parseRels(zip, docPath.replace(/([^/]+)$/, '_rels/$1.rels'))
     const chunkPath = altChunkPartPath(rels, rId, docPath)
-    if (!chunkPath || !(await hostHoldsOnlyChunk(zip, docPath, chunkPath))) return null
+    if (!chunkPath || !hostHoldsOnlyChunk(zip, docPath, chunkPath)) return null
     const bytes = await altChunkToDocx(
       zip,
       rels,
