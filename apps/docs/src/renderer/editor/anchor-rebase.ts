@@ -279,32 +279,46 @@ export function lineageAfterRewrite(
   const inFile = new Map<string, number[]>()
   for (const { docxIndex, originalXml } of newBlocks) {
     if (docxIndex === null || originalXml === null) continue
-    const key = blockKey(originalXml)
-    const at = inFile.get(key)
+    const at = inFile.get(originalXml)
     if (at) at.push(docxIndex)
-    else inFile.set(key, [docxIndex])
+    else inFile.set(originalXml, [docxIndex])
   }
   const indexMap = new Map<number, number>()
   const taken = new Map<string, number>()
   // equal blocks pair in order; one written once serves them all
   const follow = (docxIndex: number, xml: string | null | undefined): boolean => {
-    if (!xml) return false
-    const key = blockKey(xml)
-    const at = inFile.get(key)
+    const at = xml ? inFile.get(xml) : undefined
     if (!at) return false
-    const nth = taken.get(key) ?? 0
-    taken.set(key, nth + 1)
+    const nth = taken.get(xml!) ?? 0
+    taken.set(xml!, nth + 1)
     indexMap.set(docxIndex, at[Math.min(nth, at.length - 1)]!)
     return true
   }
   // the blocks found by what was written go first: they own those places
   const byOldXml: Block[] = []
+  const unfound: Array<{ block: Block; xml: string }> = []
   for (const block of oldBlocks) {
     if (block.docxIndex === null) continue
     const modelCanWrite = block.type === 'image' || REGENERABLE_BLOCK_TYPES.has(block.type)
-    if (modelCanWrite || !follow(block.docxIndex, writtenXml.get(block.docxIndex))) {
-      byOldXml.push(block)
-    }
+    const xml = modelCanWrite ? undefined : writtenXml.get(block.docxIndex)
+    if (!xml) byOldXml.push(block)
+    else if (!follow(block.docxIndex, xml)) unfound.push({ block, xml })
+  }
+  // once the exact ones have their places: one the engine changed to balance a field
+  const placed = new Set(indexMap.values())
+  for (const { block, xml } of unfound) {
+    const key = blockKey(xml)
+    const found = newBlocks.find(
+      ({ docxIndex, originalXml }) =>
+        docxIndex !== null &&
+        !placed.has(docxIndex) &&
+        originalXml !== null &&
+        blockKey(originalXml) === key,
+    )
+    if (found) {
+      indexMap.set(block.docxIndex!, found.docxIndex!)
+      placed.add(found.docxIndex!)
+    } else byOldXml.push(block)
   }
   for (const { docxIndex, originalXml } of byOldXml) follow(docxIndex!, originalXml)
   const transitions = new Map(anchorRebaseKey.getState(state)?.transitions)

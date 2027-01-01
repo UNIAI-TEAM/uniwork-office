@@ -1132,6 +1132,15 @@ describe('Docs save preserves undo history and selections via epoch-tagged ancho
       [0, 0],
       [1, 1],
     ])
+
+    // a paragraph that only closes a field is not the blank one before it
+    const closer = '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
+    const blocks = [block(0, '<w:p></w:p>'), block(1, closer, 'passthrough')]
+    const closed = lineageAfterRewrite(editor.state, new Map([[1, closer]]), blocks, blocks, 1, 2)
+    expect([...closed.get(1)!.indexMap].sort()).toEqual([
+      [0, 0],
+      [1, 1],
+    ])
   })
 
   it('preserves unchanged docTable signatures across stale-epoch remap so originalXml survives', async () => {
