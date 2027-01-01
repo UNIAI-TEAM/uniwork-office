@@ -107,7 +107,7 @@ import { clearCommentHistory } from './editor/comments'
 import { pruneUnreferencedNumbering } from './numbering-actions'
 import { applySectPrRewrites, type SectPrRewrite } from './sectpr-rewrite'
 import { createSaveSerializer } from './save-until-persisted'
-import { checkMissingFonts, collectDocFonts } from './font-check'
+import { checkMissingFonts, collectDocFonts, collectDocTextFonts } from './font-check'
 import { loadBundledStandIns } from './line-metrics'
 import { isBundledFont, isFontAvailable, setDocFontTable } from './text-layout/font-rules'
 import { loadSystemFontFamilies, resolveFontAliases } from './system-fonts'
@@ -789,7 +789,7 @@ export async function loadFile(
     // Recovery content still only exists in the autosave copy. Keep it dirty
     // until an explicit/automatic save lands it on the original path.
     ctx.dirtyRef.current = openedFileStartsDirty(result)
-    const missing = checkMissingFonts(collectDocFonts(parsed))
+    const missing = checkMissingFonts(collectDocTextFonts(parsed))
     // one status line per open: the Read Mode explanation outranks the rest
     if (tier === 'readOnly') {
       ctx.setStatus(t('appDocLargeReadOnly', { blocks: parsed.blocks.length }))
