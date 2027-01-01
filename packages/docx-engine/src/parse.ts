@@ -147,6 +147,7 @@ import {
   mathTokens,
   onOffOf,
   plainText,
+  previewText,
   stripHash,
   type RelInfo,
 } from './parse-xml-text'
@@ -1187,11 +1188,12 @@ async function buildBlockOf(
     // No usable paragraph found → passthrough; keep the text visible at least.
     // A content-less sdt (w:sdtPr only, or empty sdtContent) renders as nothing
     // in Word, so it must not produce a visible placeholder chip.
-    const sdtPreview = plainText(xml)
-    if (!sdtPreview.trim() && !xml.includes('<w:drawing') && !/<w:pict[\s>]/.test(xml)) {
+    // the emptiness check stays on plainText: a lone tab or break with no
+    // real text would otherwise flip this from invisible to a visible chip
+    if (!plainText(xml).trim() && !xml.includes('<w:drawing') && !/<w:pict[\s>]/.test(xml)) {
       return { ...base, type: 'passthrough', label: 'Content control', invisibleMarker: true }
     }
-    return { ...base, type: 'passthrough', label: 'Content control', previewText: sdtPreview }
+    return { ...base, type: 'passthrough', label: 'Content control', previewText: previewText(xml) }
   }
   if (INVISIBLE_BODY_MARKERS.has(el.name)) {
     return { ...base, type: 'passthrough', label: el.name, invisibleMarker: true }
@@ -1311,7 +1313,7 @@ async function buildBlockOf(
       ...base,
       type: 'passthrough',
       label: fieldLabel(xml),
-      previewText: plainText(xml),
+      previewText: previewText(xml),
       fieldDisplay,
       ...(pStyle ? { styleId: pStyle } : {}),
     }
@@ -1328,7 +1330,7 @@ async function buildBlockOf(
         ...base,
         type: 'passthrough',
         label: 'Embedded object',
-        previewText: plainText(detect),
+        previewText: previewText(detect),
         ...(await oleDisplay(detect, ctx)),
       }
     }
@@ -1347,7 +1349,7 @@ async function buildBlockOf(
       ...base,
       type: 'passthrough',
       label: 'TOC entry',
-      previewText: plainText(xml),
+      previewText: previewText(xml),
       fieldDisplay: fieldDisplayOf(xml, ctx.styles, ctx.resolver),
       styleId: tocStyleId,
     }
@@ -1368,7 +1370,7 @@ async function buildBlockOf(
       ...base,
       type: 'passthrough',
       label: 'Revised paragraph',
-      previewText: plainText(detect),
+      previewText: previewText(detect),
     }
   }
   // display equations (oMathPara / math-only paragraphs) stay protected as a
@@ -1644,7 +1646,7 @@ async function buildBlockOf(
       ...base,
       type: 'passthrough',
       label: ole.formulaDisplay ? 'Equation' : 'Embedded object',
-      previewText: ole.formulaDisplay ? ole.formulaDisplay.tokens.join('') : plainText(detect),
+      previewText: ole.formulaDisplay ? ole.formulaDisplay.tokens.join('') : previewText(detect),
       ...ole,
     }
   }
@@ -2589,7 +2591,7 @@ function buildTextParagraph(
   }
   const pNode = parsed.find((n) => nameOf(n) === 'w:p')
   if (!pNode) {
-    return { ...base, type: 'passthrough', label: 'Unknown paragraph', previewText: plainText(xml) }
+    return { ...base, type: 'passthrough', label: 'Unknown paragraph', previewText: previewText(xml) }
   }
 
   const pPr = findChild(pNode, 'w:pPr')
@@ -4631,7 +4633,7 @@ function foldFieldCodeParagraphs(blocks: Block[], ctx: BuildContext): void {
       if (runs) fieldDisplay.runs = runs
     }
     tail.fieldDisplay = fieldDisplay
-    tail.previewText = plainText(joined)
+    tail.previewText = previewText(joined)
     tail.label = fieldLabel(joined)
     for (let k = i; k < end; k++) {
       blocks[k].invisibleMarker = true
@@ -5658,7 +5660,7 @@ function tableSummary(xml: string): { label: string; previewText: string } {
   const rows = (xml.match(/<w:tr[\s>]/g) ?? []).length
   const firstRow = /<w:tr[\s>][\s\S]*?<\/w:tr>/.exec(xml)?.[0] ?? ''
   const cols = (firstRow.match(/<w:tc[\s>]/g) ?? []).length
-  return { label: `Table ${rows}×${cols}`, previewText: plainText(xml).slice(0, 120) }
+  return { label: `Table ${rows}×${cols}`, previewText: previewText(xml).slice(0, 120) }
 }
 
 /**
