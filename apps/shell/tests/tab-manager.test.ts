@@ -1038,19 +1038,15 @@ describe('closing tabs', () => {
       expect(manager.list().map((t) => t.id)).toEqual(['home'])
     })
 
-    it('asks about a workbook even when a quit had silenced its prompt', async () => {
-      let quitting = false
-      resetSheetsShuttingDown.mockImplementation(() => {
-        quitting = false
-      })
+    it('asks about a workbook edited while its upload ran', async () => {
       sheetsPendingEditCount.mockImplementation(() => (dirty ? 1 : 0))
-      requestSheetsClose.mockImplementation(async () => quitting)
+      requestSheetsClose.mockImplementation(async () => false)
       uploading(() => {
         dirty = true
-        quitting = true
       })
       const id = manager.openSheetsTab('/uw/a.xlsx')
       await manager.closeTab(id)
+      expect(requestSheetsClose).toHaveBeenCalledTimes(1)
       expect(manager.list().map((t) => t.id)).toEqual(['home', id])
     })
   })

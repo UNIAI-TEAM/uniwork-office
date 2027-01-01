@@ -1,35 +1,40 @@
 /**
- * Close-guard decision, kept free of Electron so it can be reasoned about (and
- * tested) on its own.
+ * Close-guard decisions, kept free of Electron so they can be reasoned about (and
+ * tested) on their own.
  *
  * 'proceed' lets the window go without writing anything; 'prompt' asks the user
- * Save / Don't Save / Cancel. Shutdown must always be 'proceed': a dialog raised
- * while the app is quitting resolves to its default button, and with Save as the
- * default that silently overwrote the user's original file on SIGTERM — a restart,
- * an installer, or killall could rewrite a model nobody chose to save.
- * Unsaved work is covered by the periodic recovery copy, which the next launch
- * offers to restore.
+ * Save / Don't Save / Cancel, also while the app quits or installs an update.
  */
 export function closeGuardDecision(state: {
   /** Pending edits the renderer last reported */
   pendingEdits: number
   /** The renderer is already gone */
   destroyed: boolean
-  /** before-quit / SIGTERM / SIGINT seen */
-  shuttingDown: boolean
 }): 'proceed' | 'prompt' {
   if (state.pendingEdits <= 0) return 'proceed'
   if (state.destroyed) return 'proceed'
-  if (state.shuttingDown) return 'proceed'
   return 'prompt'
 }
 
+/** The buttons of the close prompt, in their order */
+export const CLOSE_SAVE = 0
+export const CLOSE_DISCARD = 1
+export const CLOSE_CANCEL = 2
+
 /**
- * Tracks an in-flight quit for the close guard. Set by before-quit / SIGTERM /
- * SIGINT; MUST be reset when the quit is vetoed (a prevented window close that
- * ends up not proceeding). Left set after a cancelled quit, every later
- * interactive close would read `shuttingDown: true` and silently discard the
- * user's unsaved edits.
+ * The button the prompt falls back to. SIGTERM (a restart, an installer, killall)
+ * reaches the app as an ordinary quit, and a prompt nobody answers can then resolve
+ * to its default button: with Save there, that silently overwrote the user's
+ * original file. So during a quit it is Cancel, which writes and drops nothing.
+ */
+export function closePromptDefault(quitting: boolean): number {
+  return quitting ? CLOSE_CANCEL : CLOSE_SAVE
+}
+
+/**
+ * Tracks an in-flight quit for the close prompt. Set by before-quit / SIGTERM /
+ * SIGINT, reset when the quit is vetoed (a prevented window close that ends up not
+ * proceeding): later closes are ordinary ones again.
  */
 export class ShutdownLatch {
   private shuttingDown = false

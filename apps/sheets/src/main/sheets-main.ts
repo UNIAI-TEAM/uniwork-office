@@ -201,7 +201,14 @@ import { createOpenRetryPaths } from './open-retry-paths'
 import { fetchAiImage } from './ai-fetch-image'
 import { atomicWriteFile } from './atomic-write'
 import { atomicCopyFileExclusive } from '@genoffice/electron-utils/atomic-write'
-import { closeGuardDecision, ShutdownLatch } from './close-guard'
+import {
+  CLOSE_CANCEL,
+  CLOSE_DISCARD,
+  CLOSE_SAVE,
+  closeGuardDecision,
+  closePromptDefault,
+  ShutdownLatch,
+} from './close-guard'
 import { SaveEditsTransferStore } from '../shared/save-edits-transfer'
 import { exportPdf, printWorkbook } from './pdf-export'
 import { recoveryCopyInfo } from './recovery-copy'
@@ -2208,17 +2215,9 @@ export function discardSheetsRecovery(contents: WebContents): void {
 }
 
 /**
- * Close guard for a sheets renderer: true means proceed with the close.
- * Clean → true; dirty → Save/Don't Save/Cancel dialog. Save asks the renderer to run
- * its journal save and waits for the outcome — a failed or canceled save
- * keeps the window open (the renderer already surfaced the error).
- */
-/**
- * The app is shutting down (quit menu, SIGTERM from a restart/installer/killall,
- * SIGINT from a terminal). The close guard must not save then: nobody answered the
- * prompt, and a dialog raised during shutdown resolves to its default button, which
- * silently overwrote the user's original file. Unsaved work is covered
- * by the 30s recovery copy instead — the next launch offers to restore it.
+ * The app is quitting (quit menu, an update, SIGTERM from a restart/installer/killall,
+ * SIGINT from a terminal). The close prompt then falls back to Cancel, never to Save
+ * (see closePromptDefault).
  */
 const shutdownLatch = new ShutdownLatch()
 
@@ -2226,12 +2225,7 @@ export function markSheetsShuttingDown(): void {
   shutdownLatch.mark()
 }
 
-/**
- * The quit was vetoed (a prevented window close that ended up not proceeding).
- * The latch must go back down: from now on closes are interactive again and
- * the save prompt must run — leaving it set would silently discard unsaved
- * edits on every later close.
- */
+/** The quit was vetoed: later closes are ordinary ones again. */
 export function resetSheetsShuttingDown(): void {
   shutdownLatch.reset()
 }
@@ -2244,6 +2238,12 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   })
 }
 
+/**
+ * Close guard for a sheets renderer: true means proceed with the close.
+ * Clean → true; dirty → Save/Don't Save/Cancel dialog, during a quit too. Save asks the
+ * renderer to run its journal save and waits for the outcome — a failed or canceled save
+ * keeps the window open (the renderer already surfaced the error).
+ */
 export async function requestSheetsClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
@@ -2254,37 +2254,42 @@ export async function requestSheetsClose(
   const decision = closeGuardDecision({
     pendingEdits: count,
     destroyed: contents.isDestroyed(),
-    shuttingDown: shutdownLatch.active,
   })
   if (decision === 'proceed') {
-    // a quit asks nothing: its yes leaves the edits unsaved, it is not "Save"
+    // the renderer is gone: this yes leaves the edits unsaved, it is not "Save"
     if (count > 0) onDiscard?.()
     return true
   }
-  const options = {
-    // On macOS 'warning' shows the system warning triangle + app-icon badge
-    type: 'warning' as const,
-    message: tm('closeUnsavedMsg', { count }),
-    detail: tm('closeUnsavedDetail'),
-    buttons: [tm('menuSave'), tm('btnDontSave'), tm('btnCancel')],
-    defaultId: 0,
-    cancelId: 2,
-    noLink: true,
-  }
-  const { response } =
-    parent && !parent.isDestroyed()
-      ? await dialog.showMessageBox(parent, options)
-      : await dialog.showMessageBox(options)
-  if (response === 2) return false
-  if (response === 1) {
-    discardSheetsRecovery(contents)
-    onDiscard?.()
-    return true
-  }
-  // The window went away (or a quit started) while the prompt was up: don't save
-  if (shutdownLatch.active || contents.isDestroyed()) {
-    onDiscard?.()
-    return true
+  for (;;) {
+    const quitting = shutdownLatch.active
+    const options = {
+      // On macOS 'warning' shows the system warning triangle + app-icon badge
+      type: 'warning' as const,
+      message: tm('closeUnsavedMsg', { count }),
+      detail: tm('closeUnsavedDetail'),
+      buttons: [tm('menuSave'), tm('btnDontSave'), tm('btnCancel')],
+      defaultId: closePromptDefault(quitting),
+      cancelId: CLOSE_CANCEL,
+      noLink: true,
+    }
+    const { response } =
+      parent && !parent.isDestroyed()
+        ? await dialog.showMessageBox(parent, options)
+        : await dialog.showMessageBox(options)
+    if (response === CLOSE_DISCARD) {
+      discardSheetsRecovery(contents)
+      onDiscard?.()
+      return true
+    }
+    // a dialog the system took down can answer with no button at all: that is not "Save"
+    if (response !== CLOSE_SAVE) return false
+    // The window went away while the prompt was up: nothing is left to save from
+    if (contents.isDestroyed()) {
+      onDiscard?.()
+      return true
+    }
+    // A quit came while Save was the default: it may have answered for the person
+    if (quitting || !shutdownLatch.active) break
   }
   return await new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => {
@@ -4907,7 +4912,7 @@ function installApplicationMenu(): void {
   )
 }
 
-/** stop the Rust sidecar (shell calls this from its own before-quit hook) */
+/** stop the Rust sidecar; only once every window has closed, for Save in a close prompt needs it */
 export function stopSheetsSidecar(): void {
   sidecar?.stop()
   sidecar = null
@@ -4977,7 +4982,7 @@ export function startSheetsStandalone(): void {
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()
   })
-  app.on('before-quit', () => {
+  app.on('will-quit', () => {
     stopSheetsSidecar()
   })
   app.on('activate', () => {

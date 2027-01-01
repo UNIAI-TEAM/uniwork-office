@@ -1,6 +1,6 @@
 /**
- * The answer of the close prompt names whether the changes stay unsaved: a quit asks
- * nothing, and the shell must not read its yes as "Save".
+ * The close prompt asks during a quit too, and its answer names whether the changes stay
+ * unsaved: the shell must not read such a yes as "Save".
  */
 import { tmpdir } from 'node:os'
 import { dialog } from 'electron'
@@ -73,7 +73,14 @@ import {
 } from '../src/main/sheets-main'
 import { IPC_CHANNELS } from '../src/shared/ipc-channels'
 
-afterEach(() => resetSheetsShuttingDown())
+afterEach(() => {
+  resetSheetsShuttingDown()
+  vi.mocked(dialog.showMessageBox).mockReset()
+})
+
+const answer = (response: number) => ({ response, checkboxChecked: false })
+const asked = () =>
+  vi.mocked(dialog.showMessageBox).mock.calls.map((call) => call.at(-1) as { defaultId: number })
 
 /** a workbook view holding unsaved edits */
 function editedWorkbook() {
@@ -83,23 +90,59 @@ function editedWorkbook() {
 }
 
 describe('closing a workbook with unsaved edits', () => {
-  it('says the edits stay unsaved when a quit answers for the person', async () => {
+  it('asks during a quit, and Cancel keeps the workbook', async () => {
     const contents = editedWorkbook()
     markSheetsShuttingDown()
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce(answer(2))
+    const discarded = vi.fn()
+    expect(await requestSheetsClose(contents, null, discarded)).toBe(false)
+    expect(asked()).toHaveLength(1)
+    // nobody may be there to answer a shutdown: it must not fall back to Save
+    expect(asked()[0]!.defaultId).toBe(2)
+    expect(discarded).not.toHaveBeenCalled()
+  })
+
+  it("says the edits stay unsaved on Don't Save during a quit", async () => {
+    const contents = editedWorkbook()
+    markSheetsShuttingDown()
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce(answer(1))
     const discarded = vi.fn()
     expect(await requestSheetsClose(contents, null, discarded)).toBe(true)
     expect(discarded).toHaveBeenCalled()
   })
 
-  it('says so too when the quit comes while the prompt is open', async () => {
-    const contents = editedWorkbook()
-    vi.mocked(dialog.showMessageBox).mockImplementationOnce(async () => {
-      markSheetsShuttingDown()
-      return { response: 0, checkboxChecked: false }
-    })
+  it('saves on Save during a quit, and waits for the outcome', async () => {
+    const contents = editedWorkbook() as unknown as { send: ReturnType<typeof vi.fn> }
+    markSheetsShuttingDown()
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce(answer(0))
     const discarded = vi.fn()
-    expect(await requestSheetsClose(contents, null, discarded)).toBe(true)
-    expect(discarded).toHaveBeenCalled()
+    const closing = requestSheetsClose(contents as never, null, discarded)
+    await vi.waitFor(() =>
+      expect(contents.send).toHaveBeenCalledWith(IPC_CHANNELS.closeSaveRequest),
+    )
+    handlers.get(IPC_CHANNELS.closeSaveResult)!({ sender: contents }, true)
+    expect(await closing).toBe(true)
+    expect(discarded).not.toHaveBeenCalled()
+  })
+
+  it('asks again when a quit came while Save was the default button', async () => {
+    const contents = editedWorkbook() as unknown as { send: ReturnType<typeof vi.fn> }
+    vi.mocked(dialog.showMessageBox)
+      .mockImplementationOnce(async () => {
+        markSheetsShuttingDown()
+        return answer(0)
+      })
+      .mockResolvedValueOnce(answer(2))
+    expect(await requestSheetsClose(contents as never, null)).toBe(false)
+    expect(asked().map((options) => options.defaultId)).toEqual([0, 2])
+    expect(contents.send).not.toHaveBeenCalledWith(IPC_CHANNELS.closeSaveRequest)
+  })
+
+  it('does not take an answer that is no button for Save', async () => {
+    const contents = editedWorkbook() as unknown as { send: ReturnType<typeof vi.fn> }
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce(answer(-1000))
+    expect(await requestSheetsClose(contents as never, null)).toBe(false)
+    expect(contents.send).not.toHaveBeenCalledWith(IPC_CHANNELS.closeSaveRequest)
   })
 
   it('has nothing to say about a clean workbook', async () => {

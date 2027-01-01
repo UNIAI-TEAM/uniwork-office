@@ -81,6 +81,7 @@ const ID_PREFIX = 'detached:'
 
 let onChanged: () => void = () => {}
 let onQuitVetoed: () => void = () => {}
+let onClosed: () => void = () => {}
 
 /** fires whenever a detached window opens, closes, or changes file (open-documents publishing) */
 export function setDetachedChangedListener(listener: () => void): void {
@@ -90,6 +91,11 @@ export function setDetachedChangedListener(listener: () => void): void {
 /** fires when a detached close prompt is cancelled or fails, vetoing any quit in flight */
 export function setDetachedQuitVetoedListener(listener: () => void): void {
   onQuitVetoed = listener
+}
+
+/** fires when a detached window has closed after its questions: a quit it held up can go on */
+export function setDetachedClosedListener(listener: () => void): void {
+  onClosed = listener
 }
 
 /**
@@ -382,7 +388,6 @@ function confirmDetachedClose(rec: DetachedRecord): Promise<boolean> {
   rec.closing ??= (async () =>
     confirmDocumentClose(
       {
-        kind: rec.kind,
         path: () => rec.filePath,
         dirty: () => detachedIsDirty(rec),
         ask: (onDiscard) => askModuleClose(rec, onDiscard),
@@ -760,15 +765,20 @@ export function createDetachedEditorWindow(options: {
   }
 
   // Unsaved-changes guard, same helpers as the tab close path.
+  let asking = false
   win.on('close', (event) => {
     if (closeConfirmed || rec.released) return
     event.preventDefault()
+    // the first close answers for this one too, and goes on with the quit once
+    if (asking) return
+    asking = true
     void (async () => {
       try {
-        // a denied close vetoes any quit that was in flight: the sheets close
-        // guard must prompt again on later closes instead of silently proceeding
-        if (await confirmDetachedClose(rec)) tearDown()
-        else {
+        // a denied close vetoes any quit that was in flight
+        if (await confirmDetachedClose(rec)) {
+          tearDown()
+          onClosed()
+        } else {
           resetSheetsShuttingDown()
           onQuitVetoed()
         }
@@ -776,6 +786,8 @@ export function createDetachedEditorWindow(options: {
         console.error('[shell] detached window close prompt failed:', err)
         resetSheetsShuttingDown()
         onQuitVetoed()
+      } finally {
+        asking = false
       }
     })()
   })

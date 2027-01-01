@@ -87,61 +87,56 @@ async function answerSaveAs(launched: LaunchedApp): Promise<() => Promise<void>>
 
 /**
  * A new workbook has no file yet, so after a crash the recovery copy is all that is left.
- * Quitting asks nothing in Sheets, because the next launch offers the work again.
+ * (Quitting asks: see sheets-quit-unsaved.spec.ts.)
  */
-for (const end of ['a crash', 'quitting'] as const)
-  test(`sheets: a new workbook that was never saved comes back after ${end}`, async () => {
-    // the copy is written every 30 seconds
-    test.setTimeout(150_000)
-    const first = await launchShell({ onboardingSeen: true, videoDir: 'sheets-recover-new', env })
-    const child = first.app.process()
-    const exited = new Promise((resolve) => child.once('exit', resolve))
-    try {
-      await newWorkbook(first)
-      await expectRecoveryCopies(first, 1, 45_000)
-      if (end === 'quitting') {
-        await first.app.evaluate(({ app }) => app.quit())
-        await exited
-      }
-    } finally {
-      child.kill('SIGKILL')
-      await exited
-    }
+test('sheets: a new workbook that was never saved comes back after a crash', async () => {
+  // the copy is written every 30 seconds
+  test.setTimeout(150_000)
+  const first = await launchShell({ onboardingSeen: true, videoDir: 'sheets-recover-new', env })
+  const child = first.app.process()
+  const exited = new Promise((resolve) => child.once('exit', resolve))
+  try {
+    await newWorkbook(first)
+    await expectRecoveryCopies(first, 1, 45_000)
+  } finally {
+    child.kill('SIGKILL')
+    await exited
+  }
 
-    let { userDataDir } = first
-    if (process.platform === 'win32' && end === 'a crash') {
-      // Windows can keep a killed app's lock file for minutes, and a launch on
-      // that profile quits at once: go on with a copy of what the crash left
-      const left = userDataDir
-      userDataDir = await mkdtemp(join(tmpdir(), 'genoffice-e2e-crashed-'))
-      for (const entry of await readdir(left))
-        // Chromium's own files may still be locked; the app's are what matters here
-        await cp(join(left, entry), join(userDataDir, entry), { recursive: true }).catch(() => {})
-      expect(await readdir(join(userDataDir, 'sheets-autosave'))).toEqual(
-        await readdir(join(left, 'sheets-autosave')),
-      )
-    }
-    const next = await launchShell({ videoDir: 'sheets-recover-new-next', userDataDir, env })
-    try {
-      const sheets = await waitForPageWithUrl(next.app, '://sheets/')
-      const restore = sheets.locator('.recovery-dialog .primary-action')
-      await restore.waitFor({ timeout: 30_000 })
-      const shell = await waitForPageWithUrl(next.app, 'shell/out')
-      await expect(shell.locator('.tab-close')).toHaveCount(1)
-      await sheets.screenshot({ path: screenshotPath('sheets-recover-new-workbook') })
-      await restore.click()
-      await expect.poll(() => cellA1(sheets), { timeout: 30_000 }).toBe(WORK)
+  let { userDataDir } = first
+  if (process.platform === 'win32') {
+    // Windows can keep a killed app's lock file for minutes, and a launch on
+    // that profile quits at once: go on with a copy of what the crash left
+    const left = userDataDir
+    userDataDir = await mkdtemp(join(tmpdir(), 'genoffice-e2e-crashed-'))
+    for (const entry of await readdir(left))
+      // Chromium's own files may still be locked; the app's are what matters here
+      await cp(join(left, entry), join(userDataDir, entry), { recursive: true }).catch(() => {})
+    expect(await readdir(join(userDataDir, 'sheets-autosave'))).toEqual(
+      await readdir(join(left, 'sheets-autosave')),
+    )
+  }
+  const next = await launchShell({ videoDir: 'sheets-recover-new-next', userDataDir, env })
+  try {
+    const sheets = await waitForPageWithUrl(next.app, '://sheets/')
+    const restore = sheets.locator('.recovery-dialog .primary-action')
+    await restore.waitFor({ timeout: 30_000 })
+    const shell = await waitForPageWithUrl(next.app, 'shell/out')
+    await expect(shell.locator('.tab-close')).toHaveCount(1)
+    await sheets.screenshot({ path: screenshotPath('sheets-recover-new-workbook') })
+    await restore.click()
+    await expect.poll(() => cellA1(sheets), { timeout: 30_000 }).toBe(WORK)
 
-      const saved = await answerSaveAs(next)
-      await next.app.evaluate(({ webContents }) => {
-        const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('://sheets/'))
-        wc?.send('menu:action', 'save')
-      })
-      await saved()
-    } finally {
-      await closeAndSaveVideo(next, 'sheets-recover-new-next')
-    }
-  })
+    const saved = await answerSaveAs(next)
+    await next.app.evaluate(({ webContents }) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('://sheets/'))
+      wc?.send('menu:action', 'save')
+    })
+    await saved()
+  } finally {
+    await closeAndSaveVideo(next, 'sheets-recover-new-next')
+  }
+})
 
 test('sheets: Save on closing a new workbook after an AutoSave gives it a file', async () => {
   test.setTimeout(120_000)

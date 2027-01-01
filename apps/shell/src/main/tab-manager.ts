@@ -1097,7 +1097,6 @@ export class TabManager {
       if (tab.filePath !== path) return false
       return await confirmDocumentClose(
         {
-          kind,
           path: () => (tab.present ? undefined : tab.filePath),
           dirty: async () => isDirty(),
           ask: async (onDiscard) => {

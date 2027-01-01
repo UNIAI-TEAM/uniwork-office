@@ -8,7 +8,6 @@ import { requestMarkdownClose } from '../../../markdown/src/main/markdown-main'
 import { requestHtmlClose } from '../../../html/src/main/html-main'
 import { keepNotes, noteEdits, requestNoteClose } from './uninote/view'
 import type { TabManager } from './tab-manager'
-import type { TabKind } from '../shared/tabs-api'
 import {
   confirmUniworkClose,
   isUniworkCloseGuarded,
@@ -51,7 +50,6 @@ async function staysDirty(dirty: () => Promise<boolean>): Promise<boolean> {
  */
 export async function confirmDocumentClose(
   doc: {
-    kind: TabKind
     path(): string | undefined
     dirty(): Promise<boolean>
     ask(onDiscard: () => void): Promise<boolean>
@@ -67,8 +65,6 @@ export async function confirmDocumentClose(
     if (!(await confirmUniworkClose(path, true, dirty && !discarded))) return false
     if (discarded || !(await staysDirty(doc.dirty))) return true
     dirty = true
-    // Sheets says yes without a question once a quit is on, also about this new edit
-    if (doc.kind === 'sheets') resetSheetsShuttingDown()
   }
 }
 
@@ -94,7 +90,6 @@ export function installShellCloseGuard(
     key: string
     /** the tab itself: its key moves on when more is typed into it */
     tab?: string
-    ask?: typeof requestSheetsClose
     dirty(): Promise<boolean>
     confirm(onDiscard: () => void): Promise<boolean>
   }
@@ -110,7 +105,6 @@ export function installShellCloseGuard(
     tabs.map(({ id, webContents }) => ({
       key: id + ':' + webContents.id + (version ? ':' + version(webContents.id) : ''),
       tab: id + ':' + webContents.id,
-      ask,
       dirty: async () => !query || query(webContents),
       async confirm(onDiscard) {
         let gaveUp = false
@@ -118,8 +112,6 @@ export function installShellCloseGuard(
           gaveUp = true
           onDiscard()
         }
-        // Sheets says yes without a question once a quit is on (it keeps a recovery copy)
-        if (ask === requestSheetsClose && quit?.inFlight()) giveUp()
         if (query && !(await query(webContents))) return true
         manager.activateTab(id)
         const yes = await ask(webContents, win, giveUp)
@@ -207,14 +199,6 @@ export function installShellCloseGuard(
         // Answering can bring up a new question: a UniWork document saved from its
         // prompt now waits for the upload, and anything can be edited during that wait.
         for (let open = targets; open.length; open = await unanswered()) {
-          // Sheets would not ask about an edit made since the quit began, so it can
-          // only be kept by dropping the quit
-          const late = open.some(
-            (t) =>
-              t.ask === requestSheetsClose &&
-              (open !== targets || (replay && !replay.keys.has(t.key))),
-          )
-          if (late && quit?.inFlight()) return veto()
           const saved: Promise<unknown>[] = []
           for (const item of open) {
             // the words asked about are those held now, not those of when the walk began

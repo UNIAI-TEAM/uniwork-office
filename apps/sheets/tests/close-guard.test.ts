@@ -1,11 +1,17 @@
 /**
- * On SIGTERM the close prompt resolved to its default button ("Save")
- * with nobody answering, so a restart / installer / killall silently overwrote the
- * user's original workbook. The guard must proceed without writing while the app is
- * shutting down — unsaved work is covered by the periodic recovery copy.
+ * A quit asks about unsaved work like any other close. On SIGTERM, which looks like a
+ * quit, the prompt once resolved to its default button ("Save") with nobody answering,
+ * so a restart / installer / killall silently overwrote the user's original workbook:
+ * during a quit the default is Cancel.
  */
 import { describe, expect, it, vi } from 'vitest'
-import { closeGuardDecision, ShutdownLatch } from '../src/main/close-guard'
+import {
+  CLOSE_CANCEL,
+  CLOSE_SAVE,
+  closeGuardDecision,
+  closePromptDefault,
+  ShutdownLatch,
+} from '../src/main/close-guard'
 import {
   commitActiveCellEditor,
   pendingEditsForClose,
@@ -14,65 +20,24 @@ import {
 } from '../src/renderer/univer-state'
 
 describe('closeGuardDecision', () => {
-  it('prompts only when there are pending edits and the app is staying up', () => {
-    expect(closeGuardDecision({ pendingEdits: 3, destroyed: false, shuttingDown: false })).toBe(
-      'prompt',
-    )
-  })
-
-  it('never prompts (and so never saves) while shutting down', () => {
-    expect(closeGuardDecision({ pendingEdits: 3, destroyed: false, shuttingDown: true })).toBe(
-      'proceed',
-    )
+  it('prompts when there are pending edits', () => {
+    expect(closeGuardDecision({ pendingEdits: 3, destroyed: false })).toBe('prompt')
   })
 
   it('a clean workbook or a dead renderer just proceeds', () => {
-    expect(closeGuardDecision({ pendingEdits: 0, destroyed: false, shuttingDown: false })).toBe(
-      'proceed',
-    )
-    expect(closeGuardDecision({ pendingEdits: 5, destroyed: true, shuttingDown: false })).toBe(
-      'proceed',
-    )
-  })
-
-  it('shutdown wins over every other input', () => {
-    for (const pendingEdits of [0, 1, 9999]) {
-      for (const destroyed of [false, true]) {
-        expect(closeGuardDecision({ pendingEdits, destroyed, shuttingDown: true })).toBe('proceed')
-      }
-    }
+    expect(closeGuardDecision({ pendingEdits: 0, destroyed: false })).toBe('proceed')
+    expect(closeGuardDecision({ pendingEdits: 5, destroyed: true })).toBe('proceed')
   })
 })
 
-describe('ShutdownLatch', () => {
-  // regression: the latch used to be set-once — after one quit was vetoed
-  // (prevented close that did not proceed), every later interactive close
-  // still read shuttingDown=true and silently discarded unsaved edits.
-  it('prompts again after a vetoed quit resets the latch', () => {
+describe('the default button during a quit', () => {
+  it('is Cancel while the quit is on, and Save again once it was vetoed', () => {
     const latch = new ShutdownLatch()
-    expect(latch.active).toBe(false)
+    expect(closePromptDefault(latch.active)).toBe(CLOSE_SAVE)
     latch.mark()
-    expect(latch.active).toBe(true)
-    // designed quit-time behavior: proceed without prompting
-    expect(
-      closeGuardDecision({ pendingEdits: 3, destroyed: false, shuttingDown: latch.active }),
-    ).toBe('proceed')
-    // quit vetoed (user hit Cancel on a prompt) → later closes are interactive
+    expect(closePromptDefault(latch.active)).toBe(CLOSE_CANCEL)
     latch.reset()
-    expect(latch.active).toBe(false)
-    expect(
-      closeGuardDecision({ pendingEdits: 3, destroyed: false, shuttingDown: latch.active }),
-    ).toBe('prompt')
-  })
-
-  it('re-arms for the next quit after a reset', () => {
-    const latch = new ShutdownLatch()
-    latch.mark()
-    latch.reset()
-    latch.mark()
-    expect(
-      closeGuardDecision({ pendingEdits: 1, destroyed: false, shuttingDown: latch.active }),
-    ).toBe('proceed')
+    expect(closePromptDefault(latch.active)).toBe(CLOSE_SAVE)
   })
 })
 
