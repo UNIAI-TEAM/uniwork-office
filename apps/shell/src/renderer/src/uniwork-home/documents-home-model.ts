@@ -35,6 +35,13 @@ export interface UniworkListFilters {
 }
 
 export type DocumentsHomeDoc = UniworkDocSummary & {
+  /** UNI-3045: a row of "Gần đây" of another workspace than the chosen one: no move, as the web */
+  elsewhere?: boolean
+  /**
+   * UNI-3045: a row of a workspace the person is not in (the answer of Recent names none). What
+   * needs a place there (a copy, a link through it) is not offered.
+   */
+  noSeat?: boolean
   position?: number
   visibility?: UniworkDocVisibility
   /** web Access cell source: the server's `share_scope` (absent = no scope label) */
@@ -42,6 +49,15 @@ export type DocumentsHomeDoc = UniworkDocSummary & {
   myLevel?: UniworkDocAccessLevel
   updatedById?: string
   updatedByName?: string
+}
+
+/**
+ * UNI-3045: what a document of Recent, row or card, is to the chosen workspace. The answer names its
+ * workspace only to a person in it, so one of another that names none has no seat there.
+ */
+export function seatRecentDoc(doc: DocumentsHomeDoc, workspaceId: string): DocumentsHomeDoc {
+  if (!doc.workspaceId || doc.workspaceId === workspaceId) return doc
+  return { ...doc, elsewhere: true, ...(doc.workspaceName ? {} : { noSeat: true }) }
 }
 
 export type DocumentsHomeSubViewId =
