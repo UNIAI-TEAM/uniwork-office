@@ -199,9 +199,9 @@ function Chat({
                 }
               : undefined
           }
-          // the queue growing under the thread shortens it, as the work line and a card do
+          // the queue or a card growing under the thread shortens it, as the work line does
           tail={{
-            key: `${workKey}:${waiting}:${session.review?.id ?? ''}`,
+            key: `${workKey}:${waiting}:${session.review?.id ?? ''}:${session.otherTurn ?? ''}`,
             node:
               workKey || session.review ? (
                 <>

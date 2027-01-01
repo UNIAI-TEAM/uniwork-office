@@ -76,12 +76,6 @@ export function MindWorkLine({ session }: { session: MindSession }): ReactElemen
   return (
     <div className="mind-doc-work">
       <Places places={work.changes} />
-      {work.left.length > 0 ? (
-        <>
-          <span role="status">{mindText(lang, 'notChanged')}</span>
-          <Places places={work.left} />
-        </>
-      ) : null}
       {running ? (
         <Working text={mindText(lang, 'working')} />
       ) : work.changes.length === 0 ? null : (
@@ -93,6 +87,13 @@ export function MindWorkLine({ session }: { session: MindSession }): ReactElemen
           {work.undoFailed ? <span role="alert">{mindText(lang, 'undoFailed')}</span> : null}
         </div>
       )}
+      {/* after what was done and its undo, so that neither reads as the other's */}
+      {work.left.length > 0 ? (
+        <>
+          <span role="status">{mindText(lang, 'notChanged')}</span>
+          <Places places={work.left} />
+        </>
+      ) : null}
     </div>
   )
 }
