@@ -666,3 +666,24 @@ describe('UNI-2275 R1-1 / R2-1..R2-4 shell CSP and main-process avatar fetcher',
     expect(resolved[0]!.updatedByUser).toEqual({ name: 'Minh' })
   })
 })
+
+describe('the workspace of a Recent row from another one (UNI-3045)', () => {
+  const named = { id: 'ws_2', slug: 'finance', name: 'Phòng Tài chính' }
+
+  it('keeps its name when the person is in it', () => {
+    const parsed = parseOne({ workspace_id: 'ws_2', workspace: named })
+    expect(parsed.workspaceId).toBe('ws_2')
+    expect(parsed.workspaceName).toBe('Phòng Tài chính')
+  })
+
+  it.each([
+    ['no block (the person is not in it, or an older server)', { workspace_id: 'ws_2' }],
+    ['a block of another workspace', { workspace_id: 'ws_3', workspace: named }],
+    ['the workspace that was asked', { workspace: { ...named, id: 'ws_1' } }],
+    ['a blank name', { workspace_id: 'ws_2', workspace: { ...named, name: '  ' } }],
+    ['a name that is no text', { workspace_id: 'ws_2', workspace: { ...named, name: 7 } }],
+    ['a block that is no object', { workspace_id: 'ws_2', workspace: 'finance' }],
+  ])('names nothing with %s', (_what, extra) => {
+    expect(parseOne(extra).workspaceName).toBeUndefined()
+  })
+})

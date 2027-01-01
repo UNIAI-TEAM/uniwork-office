@@ -115,6 +115,7 @@ export function ContinueStrip({
           const activity = doc.lastActivity
           const when = activity ? formatListDate(activity.at, now, dateLocale, t) : ''
           const by = activity ? CONTINUE_BY[activity.kind] : undefined
+          const did = by ? t(by, { when }) : when
           return (
             <button
               key={doc.id}
@@ -143,7 +144,10 @@ export function ContinueStrip({
                     {viewerName && (
                       <Person name={viewerName} userId={viewerId} faceOnly oneLetter />
                     )}
-                    <span className="dh-continue-by">{by ? t(by, { when }) : when}</span>
+                    {/* UNI-3045: a document of another workspace says which, when named */}
+                    <span className="dh-continue-by">
+                      {doc.workspaceName ? `${did} · ${doc.workspaceName}` : did}
+                    </span>
                   </span>
                 </span>
               </span>

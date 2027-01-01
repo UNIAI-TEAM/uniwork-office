@@ -116,6 +116,7 @@ import {
 } from '../uniwork-share/share-dialog-target'
 import {
   onDocumentsIntent,
+  openFolderInDocuments,
   type DocumentsIntent,
   type DocumentsShareSection,
 } from '../documents-intent-bus'
@@ -1588,10 +1589,13 @@ export function DocumentsHome({
   }, [workspaceId, subView, folderId, resolvedMyFolderId, myFolderLabel, shownPath])
 
   // Pages use the shared UniNote editor; files keep their existing opening flow.
-  const openDoc = async (doc: UniworkDocSummary): Promise<void> => {
+  const openDoc = async (doc: DocumentsHomeDoc): Promise<void> => {
     // Recent lists folders (web): opening one goes into it
     if (doc.kind === 'folder') {
-      openFolderInWorkspace(doc.id)
+      // UNI-3045: a folder of another workspace one is in opens there
+      if (inOtherWorkspace(doc, workspaceId) && !doc.noSeat) {
+        openFolderInDocuments({ folderId: doc.id, workspaceId: doc.workspaceId })
+      } else openFolderInWorkspace(doc.id)
       return
     }
     if (doc.kind !== 'page') {
@@ -2693,7 +2697,8 @@ export function DocumentsHome({
         : {}),
       run: {
         open: () => void openDoc(doc),
-        ...(doc.kind === 'folder'
+        // a new folder is made in this workspace: not inside a folder of another one
+        ...(doc.kind === 'folder' && !inOtherWorkspace(doc, workspaceId)
           ? {
               'new-subfolder': () => folderActions.openCreate(doc.id, true, { parentRow: doc }),
             }
@@ -2742,7 +2747,9 @@ export function DocumentsHome({
     })
 
   const handleCopyLink = async (doc: DocumentsHomeDoc) => {
-    const copied = await copyDocLink(workspaces, doc.workspaceId || workspaceId, doc.id)
+    // a row of a workspace one is not in has no address there: this workspace's opens it (web)
+    const at = doc.noSeat ? workspaceId : doc.workspaceId || workspaceId
+    const copied = await copyDocLink(workspaces, at, doc.id)
     const message = t(copied ? 'dlLinkCopied' : 'dlLinkCopyFailed')
     if (copied) announce(message)
     setToast({ message, tone: copied ? 'ok' : 'error' })
@@ -2828,6 +2835,11 @@ export function DocumentsHome({
     // as the web, on every collection screen: the folder the document sits in; nothing for the
     // root, and a folder the loaded tree does not hold is not guessed
     if (subView === 'workspace' || subView === 'my-folder') return null
+    // UNI-3045: a Recent row of another workspace has no folder here; its workspace stands there
+    if (subView === 'recent' && inOtherWorkspace(doc, workspaceId)) {
+      const name = doc.workspaceName
+      return name ? { short: name, full: name } : null
+    }
     const parent = doc.parentId ? index.get(doc.parentId)?.title : undefined
     return parent ? { short: parent, full: parent } : null
   }
@@ -2856,7 +2868,14 @@ export function DocumentsHome({
         : stars.ws === workspaceId
           ? stars.at.get(doc.id)
           : undefined
-      return at === undefined ? doc : { ...doc, favoritedAt: at }
+      // Recent says it all: a row of a workspace one is not in (shared-with-me keeps its commands)
+      const noSeat =
+        subView === 'recent' &&
+        workspaces.length > 0 &&
+        inOtherWorkspace(doc, workspaceId) &&
+        !workspaces.some((ws) => ws.id === doc.workspaceId)
+      const seated = noSeat ? { ...doc, noSeat } : doc
+      return at === undefined ? seated : { ...seated, favoritedAt: at }
     })
     // only the home and a folder draw cards; a collection screen lists its folders among the
     // files, as the web's
@@ -2873,6 +2892,7 @@ export function DocumentsHome({
     return { folders: myFolderFirst(ordered), files: split.files }
   }, [
     page.items,
+    workspaces,
     query,
     screenScopedQuery,
     wireFilters,

@@ -1,0 +1,272 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * UNI-3045: "Gần đây" keeps what one opened in other workspaces. Such a row says its own
+ * workspace, names it only when the person is in it, and has no folder.
+ */
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { UniworkResult, UniworkWorkspaceRef } from '../src/shared/home-api'
+import { LocaleProvider } from '../src/renderer/src/locale'
+import { DocumentsHome } from '../src/renderer/src/uniwork-home/DocumentsHome'
+import type { DocumentsHomeDoc } from '../src/renderer/src/uniwork-home/documents-home-model'
+import {
+  onDocumentsIntentRoute,
+  resetDocumentsIntentBusForTests,
+  type DocumentsIntent,
+} from '../src/renderer/src/documents-intent-bus'
+
+const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
+
+const NOW = new Date(2026, 9, 21, 12, 0, 0)
+const iso = (h: number) => new Date(2026, 9, 21, h, 0, 0).toISOString()
+const ok = <T>(value: T): UniworkResult<T> => ({ ok: true, value })
+
+const doc = (partial: Partial<DocumentsHomeDoc> & { id: string }): DocumentsHomeDoc => ({
+  workspaceId: 'ws-1',
+  title: `${partial.id}.docx`,
+  format: 'docx',
+  updatedAt: iso(9),
+  kind: 'file',
+  parentId: null,
+  myLevel: 'manage',
+  canEdit: true,
+  canManage: true,
+  ...partial,
+})
+
+const OWN = doc({
+  id: 'r-own',
+  parentId: 'f-plan',
+  lastActivity: { kind: 'opened', at: iso(11) },
+})
+// of a workspace the person is in: the server names it
+const NAMED = doc({
+  id: 'r-named',
+  workspaceId: 'ws-2',
+  workspaceName: 'Phòng Tài chính',
+  lastActivity: { kind: 'opened', at: iso(10) },
+})
+// shared from a workspace the person is not in: no name
+const UNNAMED = doc({
+  id: 'r-unnamed',
+  workspaceId: 'ws-9',
+  myLevel: 'edit',
+  canManage: false,
+  lastActivity: { kind: 'opened', at: iso(8) },
+})
+
+describe('DocumentsHome: Recent across workspaces (UNI-3045)', () => {
+  let host: HTMLDivElement
+  let sidebarSlot: HTMLDivElement
+  let root: Root
+  let api: Record<string, ReturnType<typeof vi.fn>>
+  let webUrl: ReturnType<typeof vi.fn>
+  let onOpenDocument: ReturnType<typeof vi.fn>
+  const workspaces: UniworkWorkspaceRef[] = [
+    { id: 'ws-1', name: 'Công ty', slug: 'company', orgSlug: 'acme' },
+    { id: 'ws-2', name: 'Phòng Tài chính', slug: 'finance', orgSlug: 'acme' },
+  ]
+
+  async function flush(): Promise<void> {
+    for (let i = 0; i < 6; i++) {
+      await act(async () => {
+        await Promise.resolve()
+      })
+    }
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    resetDocumentsIntentBusForTests()
+    localStorage.setItem('genoffice.lang', 'vi')
+    document.documentElement.lang = 'vi'
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+    onOpenDocument = vi.fn()
+    const empty = () => ok({ documents: [], nextCursor: null })
+    api = {
+      uniworkFolderTree: vi.fn(async () =>
+        ok([{ id: 'f-plan', parentId: null, title: 'Kế hoạch', position: 0, children: [] }]),
+      ),
+      uniworkListChildren: vi.fn(async () => ok({ items: [], nextCursor: null })),
+      uniworkListDocuments: vi.fn(async () =>
+        ok({ documents: [OWN, NAMED, UNNAMED], nextCursor: null }),
+      ),
+      uniworkListSharedWithMe: vi.fn(async () => empty()),
+      uniworkListSharedByMe: vi.fn(async () => empty()),
+      uniworkListTrash: vi.fn(async () => empty()),
+      uniworkListShelved: vi.fn(async () => empty()),
+      uniworkListSources: vi.fn(async () => ok({ items: [], nextCursor: null })),
+      uniworkSearchDocuments: vi.fn(async () => ok({ items: [], nextCursor: null })),
+      uniworkMoveDocument: vi.fn(async () => ok({})),
+      uniworkCopyDocument: vi.fn(async () => ok({})),
+      uniworkOpenNote: vi.fn(async () => true),
+      onUniworkTreeChanged: vi.fn(() => () => {}),
+      onUniworkDocRenamed: vi.fn(() => () => {}),
+      onUniworkUploadProgress: vi.fn(() => () => {}),
+    }
+    webUrl = vi.fn(async () => 'https://app.example.com/link')
+    const w = window as unknown as { aiOffice: unknown; home: unknown; uniworkWork: unknown }
+    w.aiOffice = api
+    w.home = api
+    w.uniworkWork = { webUrl }
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn(async () => {}) },
+    })
+    host = document.createElement('div')
+    sidebarSlot = document.createElement('div')
+    document.body.appendChild(sidebarSlot)
+    document.body.appendChild(host)
+    root = createRoot(host)
+  })
+
+  afterEach(async () => {
+    await act(async () => {
+      root.unmount()
+    })
+    host.remove()
+    sidebarSlot.remove()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  async function mount(subView: 'recent' | 'workspace' = 'recent') {
+    await act(async () => {
+      root.render(
+        createElement(
+          LocaleProvider,
+          { initial: 'vi' },
+          createElement(DocumentsHome, {
+            workspaceId: 'ws-1',
+            workspaces,
+            onOpenDocument,
+            sidebarHost: sidebarSlot,
+            initialSubView: subView,
+          }),
+        ),
+      )
+    })
+    await flush()
+  }
+  const click = async (el: Element | null | undefined) => {
+    expect(el).toBeTruthy()
+    await act(async () => {
+      ;(el as HTMLElement).click()
+    })
+    await flush()
+  }
+  const row = (id: string) => host.querySelector<HTMLElement>(`[role="row"][data-doc-id="${id}"]`)!
+  const secondLine = (id: string) => row(id).querySelector('.dh-doc-subpath')?.textContent ?? null
+  const card = (id: string) =>
+    host.querySelector<HTMLElement>(`.dh-continue-card[data-continue-id="${id}"]`)!
+  const menuOf = async (id: string) => {
+    await click(row(id).querySelector('.uw-row-menu-btn'))
+    return Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.uw-row-menu-list [role="menuitem"]'),
+    )
+  }
+  const labels = (items: HTMLButtonElement[]) => items.map((item) => item.textContent?.trim())
+
+  it("shows a row's own workspace where the folder stands, and nothing when unnamed", async () => {
+    await mount()
+    expect(secondLine('r-own')).toBe('Kế hoạch')
+    expect(secondLine('r-named')).toBe('Phòng Tài chính')
+    expect(secondLine('r-unnamed')).toBeNull()
+  })
+
+  it('names the workspace on the Continue card too, after what happened', async () => {
+    await mount()
+    const when = (id: string) => card(id).querySelector('.dh-continue-by')?.textContent
+    expect(when('r-named')).toBe('Bạn mở · 10:00 · Phòng Tài chính')
+    expect(when('r-own')).toBe('Bạn mở · 11:00')
+    expect(when('r-unnamed')).toBe('Bạn mở · 08:00')
+  })
+
+  it('names it on the strip of the workspace screen as well', async () => {
+    await mount('workspace')
+    expect(card('r-named').querySelector('.dh-continue-by')?.textContent).toBe(
+      'Bạn mở · 10:00 · Phòng Tài chính',
+    )
+  })
+
+  it('opens a row of another workspace with its own workspace', async () => {
+    await mount()
+    await click(card('r-unnamed'))
+    expect(onOpenDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'r-unnamed', workspaceId: 'ws-9' }),
+    )
+  })
+
+  it('links to the workspace of the row when the person is in it', async () => {
+    await mount()
+    const items = await menuOf('r-named')
+    await click(items.find((item) => item.textContent?.trim() === 'Sao chép link'))
+    expect(webUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ wsSlug: 'finance', id: 'r-named' }),
+    )
+  })
+
+  it('links through this workspace when the person is not in that one', async () => {
+    await mount()
+    const items = await menuOf('r-unnamed')
+    await click(items.find((item) => item.textContent?.trim() === 'Sao chép link'))
+    expect(webUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ wsSlug: 'company', id: 'r-unnamed' }),
+    )
+  })
+
+  it('offers no move and no copy where the person has no place in that workspace', async () => {
+    await mount()
+    const unnamed = labels(await menuOf('r-unnamed'))
+    expect(unnamed).toContain('Đổi tên')
+    expect(unnamed).not.toContain('Di chuyển')
+    expect(unnamed).not.toContain('Tạo bản sao')
+  })
+
+  it('keeps move and copy on a row of another workspace one is in, as Shared with me', async () => {
+    await mount()
+    const named = labels(await menuOf('r-named'))
+    expect(named).toContain('Di chuyển')
+    expect(named).toContain('Tạo bản sao')
+  })
+
+  it('opens a folder of another workspace in that workspace, and makes nothing in it here', async () => {
+    const folder = doc({
+      id: 'r-folder',
+      title: 'Hợp đồng',
+      kind: 'folder',
+      format: null,
+      workspaceId: 'ws-2',
+      workspaceName: 'Phòng Tài chính',
+    })
+    api.uniworkListDocuments.mockImplementation(async () =>
+      ok({ documents: [folder], nextCursor: null }),
+    )
+    const asked: DocumentsIntent[] = []
+    const stop = onDocumentsIntentRoute((intent) => asked.push(intent))
+    await mount()
+    expect(labels(await menuOf('r-folder'))).not.toContain('Thư mục con mới')
+    await click(row('r-folder').querySelector('.dh-doc-open'))
+    stop()
+    expect(asked).toContainEqual({ kind: 'folder', folderId: 'r-folder', workspaceId: 'ws-2' })
+  })
+
+  it('offers the next page of a short one that has a cursor', async () => {
+    api.uniworkListDocuments.mockImplementation(async (q: { cursor?: string }) =>
+      q.cursor
+        ? ok({ documents: [NAMED], nextCursor: null })
+        : ok({ documents: [OWN], nextCursor: 'c2' }),
+    )
+    await mount()
+    await click(
+      Array.from(host.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === 'Tải thêm',
+      ),
+    )
+    expect(api.uniworkListDocuments).toHaveBeenCalledWith(expect.objectContaining({ cursor: 'c2' }))
+    expect(row('r-named')).toBeTruthy()
+  })
+})

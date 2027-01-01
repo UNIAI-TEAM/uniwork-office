@@ -276,6 +276,22 @@ function shareScopeOf(value: unknown): UniworkDocSummary['shareScope'] {
   }
 }
 
+/**
+ * UNI-3045: `workspace` names the workspace of a row from another one than was asked, and only to
+ * a person who is in it.
+ */
+function otherWorkspaceName(
+  row: Record<string, unknown>,
+  asked: string,
+): { workspaceName?: string } {
+  const named = row.workspace
+  if (!named || typeof named !== 'object') return {}
+  const { id, name } = named as Record<string, unknown>
+  if (id !== row.workspace_id || id === asked || typeof name !== 'string') return {}
+  const workspaceName = name.trim().slice(0, 200)
+  return workspaceName ? { workspaceName } : {}
+}
+
 /** one list row as the renderer's summary (title is the only name the server sends) */
 function summaryRow(
   row: Record<string, unknown>,
@@ -311,6 +327,7 @@ function summaryRow(
     ...shelvedFieldsOf(row),
     ...doclistFieldsOf(row),
     ...fileSizeOf(row, kind),
+    ...otherWorkspaceName(row, workspaceId),
     ...(row.origin === 'upload' || row.origin === 'created' ? { origin: row.origin } : {}),
   }
 }

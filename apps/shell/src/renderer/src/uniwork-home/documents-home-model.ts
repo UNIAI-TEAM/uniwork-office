@@ -35,6 +35,11 @@ export interface UniworkListFilters {
 }
 
 export type DocumentsHomeDoc = UniworkDocSummary & {
+  /**
+   * UNI-3045: a row of a workspace the person is not in. What needs a place there (move, copy) is
+   * not offered.
+   */
+  noSeat?: boolean
   position?: number
   visibility?: UniworkDocVisibility
   /** web Access cell source: the server's `share_scope` (absent = no scope label) */
