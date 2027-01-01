@@ -1,11 +1,5 @@
-import {
-  noteColumnWidth,
-  noteColumnsClass,
-  noteColumnsStyle,
-  type NoteColumns,
-} from '../note-columns'
-import type { DocGrid, NoteRun } from '@genoffice/docx-engine'
-import type { PageNoteItem } from '../pagination-types'
+import type { DocGrid, NoteInfo, NoteParaFormat, NoteRun } from '@genoffice/docx-engine'
+import type { NoteSqueeze, PageNoteItem } from '../pagination-types'
 import { noteMarkText, type NoteKind } from '../note-format'
 import { t } from '../i18n/locale'
 import { textColorValue } from './text-color'
@@ -18,12 +12,101 @@ import {
   type NoteStyleOpts,
 } from '../line-metrics'
 import { cssFontFamily } from '../text-layout/font-rules'
+import {
+  noteColumnWidth,
+  noteColumnsClass,
+  noteColumnsStyle,
+  type NoteColumns,
+} from '../note-columns'
 import { fromNoteRuns, toStyleRecord } from './para-layout-spec'
+import { effectivePPrStyle } from './effective-css'
+import { acceptedNoteRuns, noteRunsInView, type RevisionDisplayMode } from './revision-view'
+import { settleNoteSqueezes, squeezedPieces } from './note-squeeze'
+
+/** a Markup view, or a note as it reads with its changes accepted */
+export type NoteView = RevisionDisplayMode | 'accepted'
+
+/** what a note entry shows of its note: text, runs as the view shows them, paragraph formats */
+export function noteContentOf(
+  note: NoteInfo | undefined,
+  view: NoteView,
+): Pick<PageNoteItem, 'text' | 'richParas' | 'paraFormats' | 'noRefMark' | 'markGap'> {
+  const richParas =
+    view === 'accepted' ? acceptedNoteRuns(note?.richParas) : noteRunsInView(view, note?.richParas)
+  return {
+    text: note?.text ?? '',
+    ...(richParas ? { richParas } : {}),
+    ...(note?.paraFormats ? { paraFormats: note.paraFormats } : {}),
+    ...(note?.noRefMark ? { noRefMark: true as const } : {}),
+    ...(note?.markGap !== undefined ? { markGap: note.markGap } : {}),
+  }
+}
+
+/** class of one paragraph of a note entry */
+export const NOTE_PARA_CLASS = 'note-para'
+
+function noteParaStyle(format: NoteParaFormat | undefined): Record<string, string> {
+  if (!format) return {}
+  const { align, indentLeftTwips, indentRightTwips, indentFirstLineTwips } = format
+  return {
+    ...effectivePPrStyle({ indentLeftTwips, indentRightTwips, indentFirstLineTwips }),
+    ...(align === 'distribute'
+      ? { textAlign: 'justify', textAlignLast: 'justify', textJustify: 'distribute' }
+      : align
+        ? { textAlign: align }
+        : {}),
+  }
+}
+
+type NoteItemRun = NonNullable<PageNoteItem['richParas']>[number][number] & {
+  /** the space between the number and the text */
+  markGap?: true
+  /** stands where the note draws its number */
+  refMark?: true
+}
+
+type NoteContentItem = Pick<
+  PageNoteItem,
+  'text' | 'richParas' | 'paraFormats' | 'noRefMark' | 'markGap' | 'part'
+>
+
+/** the paragraphs of a note entry with their inline styles, the number a run of its own ahead
+ *  of the first text and the space the file has there. A note whose paragraphs were added or
+ *  removed since is written back without its formats, so it shows none either. */
+export function noteParagraphs(
+  item: NoteContentItem,
+): Array<{ runs: NoteItemRun[]; style: Record<string, string> }> {
+  let paras: NoteItemRun[][] =
+    item.richParas ?? item.text.split('\n').map((text): NoteItemRun[] => [{ text }])
+  if (!item.noRefMark) {
+    const gap = item.markGap?.replace(/\t/g, ' ') ?? ' '
+    const [first = [], ...rest] = paras
+    paras = [
+      [
+        { text: '', refMark: true },
+        ...(gap ? [{ text: gap, markGap: true as const }] : []),
+        ...first,
+      ],
+      ...rest,
+    ]
+  }
+  const formats = item.paraFormats?.length === paras.length ? item.paraFormats : undefined
+  const above = item.part?.fromPx
+  return paras.map((runs, i) => ({
+    runs,
+    style: {
+      ...noteParaStyle(formats?.[i]),
+      // the lines on the page before stay out of the row, which clips to its part
+      ...(i === 0 && above ? { marginTop: `${-above}px` } : {}),
+    },
+  }))
+}
 
 /** classes and inline style of one note row: the first paragraph's line box
  *  (para-layout-spec) under the reservation model's line height, size and face */
 export function noteRowBox(
-  item: Pick<PageNoteItem, 'richParas' | 'lineHeightPx' | 'fontSizePt' | 'fontFamily'>,
+  item: Pick<PageNoteItem, 'richParas' | 'lineHeightPx' | 'fontSizePt' | 'fontFamily'> &
+    Partial<Pick<PageNoteItem, 'part' | 'height'>>,
 ): { classes: string[]; style: Record<string, string> } {
   const box = fromNoteRuns(item.richParas?.[0] ?? [])
   const style = toStyleRecord(box)
@@ -31,6 +114,10 @@ export function noteRowBox(
   if (item.fontSizePt) style.fontSize = `${item.fontSizePt}pt`
   // the model's face (style chain, then the entry's runs) stands in for a strut face the runs do not settle
   if (item.fontFamily && !style.fontFamily) style.fontFamily = item.fontFamily
+  if (item.part && item.height !== undefined) {
+    style.height = `${item.height}px`
+    style.overflow = 'hidden'
+  }
   return { classes: box.classes, style }
 }
 
@@ -55,46 +142,71 @@ export function noteRunClass(run: Pick<NoteRun, 'ins' | 'del'>): string | undefi
   return cls || undefined
 }
 
+/** the number of a note entry: raised, and its line no taller for it (Word) */
+export const NOTE_MARK_STYLE = { fontSize: '0.65em', lineHeight: '0', marginInlineEnd: '0' }
+
 export function appendNoteRuns(
   row: HTMLElement,
   it: Omit<PageNoteItem, 'height' | 'id'>,
   kind: NoteKind,
 ): void {
-  if (!it.noRefMark) {
-    const sup = document.createElement('sup')
-    sup.textContent = noteMarkText(kind, it.no, it.fmt)
-    row.append(sup)
-  }
-  if (it.richParas) {
-    it.richParas.forEach((para, pi) => {
-      if (pi > 0) row.append(document.createElement('br'))
-      for (const run of para) {
-        const span = document.createElement('span')
-        span.textContent = run.text
-        const revClass = noteRunClass(run)
-        if (revClass) span.className = revClass
-        if (run.bold) span.style.fontWeight = '600'
-        if (run.italic) span.style.fontStyle = 'italic'
-        const deco = [run.underline && 'underline', run.strike && 'line-through'].filter(Boolean)
-        if (deco.length > 0) span.style.textDecoration = deco.join(' ')
-        if (run.color) {
-          span.style.color = textColorValue(run.color)
-          // dark-page twin; the authored color stays the declaration
-          if (run.color !== 'auto') setDkColor(span, run.color)
-        }
-        if (run.sizeHalfPoints) span.style.fontSize = `${run.sizeHalfPoints / 2}pt`
-        if (run.fontAscii) span.style.fontFamily = cssFontFamily(run.fontAscii)
-        if (run.textOutline) span.style.webkitTextStroke = textOutlineCssValue(run.textOutline)
-        if (run.caps === 'all') span.style.textTransform = 'uppercase'
-        else if (run.caps === 'small') span.style.fontVariantCaps = 'small-caps'
-        row.append(span)
+  noteParagraphs(it).forEach(({ runs, style }, pi) => {
+    const block = document.createElement('div')
+    block.className = NOTE_PARA_CLASS
+    Object.assign(block.style, style)
+    let at = 0
+    for (const run of runs) {
+      const start = at
+      if (!run.refMark) at += run.text.length
+      if (run.refMark) {
+        if (pi > 0 || it.noRefMark) continue
+        const sup = document.createElement('sup')
+        sup.textContent = noteMarkText(kind, it.no, it.fmt)
+        Object.assign(sup.style, NOTE_MARK_STYLE)
+        block.append(sup)
+        continue
       }
-    })
-  } else {
-    const span = document.createElement('span')
-    span.textContent = it.text
-    row.append(span)
-  }
+      const squeezed = squeezedPieces(run.text, start, it.squeezes?.[pi])
+      if (run.markGap) {
+        block.append(squeezed ? squeezeEl(run.text, squeezed[0].px ?? 0) : run.text)
+        continue
+      }
+      const span = document.createElement('span')
+      if (squeezed) {
+        for (const { text, px } of squeezed) {
+          const part = px === undefined ? document.createTextNode(text) : squeezeEl(text, px)
+          span.append(part)
+        }
+      } else span.textContent = run.text
+      const revClass = noteRunClass(run)
+      if (revClass) span.className = revClass
+      if (run.bold) span.style.fontWeight = '600'
+      if (run.italic) span.style.fontStyle = 'italic'
+      const deco = [run.underline && 'underline', run.strike && 'line-through'].filter(Boolean)
+      if (deco.length > 0) span.style.textDecoration = deco.join(' ')
+      if (run.color) {
+        span.style.color = textColorValue(run.color)
+        // dark-page twin; the authored color stays the declaration
+        if (run.color !== 'auto') setDkColor(span, run.color)
+      }
+      if (run.sizeHalfPoints) span.style.fontSize = `${run.sizeHalfPoints / 2}pt`
+      if (run.fontAscii) span.style.fontFamily = cssFontFamily(run.fontAscii)
+      if (run.textOutline) span.style.webkitTextStroke = textOutlineCssValue(run.textOutline)
+      if (run.caps === 'all') span.style.textTransform = 'uppercase'
+      else if (run.caps === 'small') span.style.fontVariantCaps = 'small-caps'
+      block.append(span)
+    }
+    // an empty paragraph keeps its line
+    if (!block.textContent) block.append(document.createElement('br'))
+    row.append(block)
+  })
+}
+
+function squeezeEl(text: string, px: number): HTMLElement {
+  const el = document.createElement('span')
+  el.style.wordSpacing = `${-px}px`
+  el.textContent = text
+  return el
 }
 
 /**
@@ -103,17 +215,23 @@ export function appendNoteRuns(
  * overprinted each other), so reservation and drawing share the DOM wrap truth.
  */
 let noteMeasureHost: HTMLDivElement | null = null
-export function measureNoteHeightDom(
-  entry: Pick<PageNoteItem, 'no' | 'text' | 'richParas' | 'noRefMark'>,
+export function measureNoteDom(
+  entry: Pick<
+    PageNoteItem,
+    'no' | 'fmt' | 'text' | 'richParas' | 'paraFormats' | 'noRefMark' | 'markGap'
+  >,
   kind: NoteKind,
   widthPx: number,
   lineHeightPx: number,
   fontSizePt: number,
   fontFamily?: string,
-): number | null {
+  /** Word 2013+ layout: justified lines narrow their spaces to take one more word */
+  squeeze = false,
+): { height: number; squeezes?: NoteSqueeze[][] } | null {
   if (typeof document === 'undefined' || !document.body || widthPx <= 0) return null
   if (!noteMeasureHost || !noteMeasureHost.isConnected) {
     noteMeasureHost = document.createElement('div')
+    noteMeasureHost.className = 'note-measure'
     noteMeasureHost.style.cssText =
       'position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none;text-align:left;text-indent:0;'
     document.body.appendChild(noteMeasureHost)
@@ -123,23 +241,24 @@ export function measureNoteHeightDom(
   noteMeasureHost.style.width = `${widthPx}px`
   noteMeasureHost.style.fontSize = `${fontSizePt}pt`
   noteMeasureHost.style.lineHeight = `${lineHeightPx}px`
+  const host = noteMeasureHost
   const row = document.createElement('div')
   // the same row box as the renderers (direction and wrapping decide the wrap)
-  for (const [k, v] of Object.entries(noteRowBox({ richParas: entry.richParas }).style)) {
+  for (const [k, v] of Object.entries(noteRowBox(entry).style)) {
     if (k.startsWith('--')) row.style.setProperty(k, v)
     else row.style[k as 'direction'] = v
   }
-  appendNoteRuns(row, entry, kind)
-  // the renderers' sup style (CSS classes don't reach the detached host)
-  const sup = row.querySelector('sup')
-  if (sup) {
-    sup.style.fontSize = '0.65em'
-    sup.style.marginRight = '4px'
+  const draw = (squeezes?: NoteSqueeze[][]) => {
+    row.replaceChildren()
+    appendNoteRuns(row, { ...entry, squeezes }, kind)
+    if (!row.isConnected) host.replaceChildren(row)
+    return row.children as HTMLCollectionOf<HTMLElement>
   }
-  noteMeasureHost.replaceChildren(row)
-  const h = row.getBoundingClientRect().height
-  noteMeasureHost.replaceChildren()
-  return h > 0 ? h : null
+  draw()
+  const squeezes = squeeze ? settleNoteSqueezes(noteParagraphs(entry), draw) : undefined
+  const height = row.getBoundingClientRect().height
+  host.replaceChildren()
+  return height > 0 ? { height, ...(squeezes ? { squeezes } : {}) } : null
 }
 
 /** Footnote area at the top of a page gap (previous page's bottom): absolutely positioned in the content area, double-click an entry to edit */

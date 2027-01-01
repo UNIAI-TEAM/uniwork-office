@@ -9,6 +9,36 @@
 import { XNode, attr, firstChild, nodeAttrs, nodeChildren, nodeName } from './xml'
 import { emuToPt, emuToTwips, odfColorToHex, odfLengthToEmu } from './units'
 
+export type CellSide = 'top' | 'left' | 'bottom' | 'right'
+const CELL_SIDES: readonly CellSide[] = ['top', 'left', 'bottom', 'right']
+
+/** one cell edge in docx terms: w:val, w:sz (eighths of a point), w:color */
+export interface CellBorder {
+  val: 'single' | 'double' | 'dashed' | 'dotted'
+  sz: number
+  color: string
+}
+
+/** `fo:border` ("0.05pt solid #b2b2b2", "none") as a docx edge; null for none */
+export function odfBorder(text: string): CellBorder | null {
+  const parts = text.trim().split(/\s+/)
+  if (parts.length === 0 || parts[0] === 'none' || parts.includes('none')) return null
+  let widthPt = 0.5
+  let val: CellBorder['val'] = 'single'
+  let color = '000000'
+  for (const part of parts) {
+    const width = odfLengthToEmu(part)
+    if (width !== null) widthPt = width / 12_700
+    else if (part === 'double') val = 'double'
+    else if (part === 'dashed') val = 'dashed'
+    else if (part === 'dotted') val = 'dotted'
+    else if (part.startsWith('#')) color = odfColorToHex(part) ?? color
+  }
+  if (widthPt <= 0) return null
+  // w:sz is eighths of a point, 2 (a quarter point) the thinnest Word draws
+  return { val, sz: Math.max(2, Math.min(96, Math.round(widthPt * 8))), color }
+}
+
 export interface OdfTextProps {
   bold?: boolean
   italic?: boolean
@@ -49,6 +79,12 @@ export interface OdfParaProps {
   keepNext?: boolean
   /** `fo:keep-together="always"` — never split the paragraph across pages */
   keepLines?: boolean
+  /** `style:contextual-spacing` (LibreOffice: `loext:contextual-spacing`):
+   *  drop the space between paragraphs of the same style */
+  contextualSpacing?: boolean
+  /** `fo:widows` / `fo:orphans`: at least two lines kept together at a page
+   *  turn (docx widow control); false when the style asks for fewer */
+  widowControl?: boolean
 }
 
 export interface OdfListLevel {
@@ -70,6 +106,10 @@ interface StyleProps {
     fill?: string | null
     align?: 'center' | 'right' | null
     vertical?: 'center' | 'bottom' | null
+    /** the edges the cell style states (`null`: none) */
+    borders?: Partial<Record<CellSide, CellBorder | null>>
+    /** the padding the cell style states, twips */
+    padding?: Partial<Record<CellSide, number>>
   }
 }
 
@@ -77,6 +117,8 @@ interface StyleDef extends StyleProps {
   family: string
   fontSizePercent?: number
   parent?: string
+  /** the page style a paragraph or table of this style starts on */
+  masterPage?: string
 }
 
 export class OdfStyles {
@@ -132,6 +174,7 @@ export class OdfStyles {
     if (!name || !family) return
     const key = `${family}:${name}`
     const def: StyleDef = { family, parent: attr(node, 'style:parent-style-name') }
+    def.masterPage = attr(node, 'style:master-page-name') || undefined
     this.defs.set(key, def)
     if (common) this.common.set(key, def)
     if (family === 'table-column') {
@@ -151,6 +194,18 @@ export class OdfStyles {
       if (vertical)
         def.table.vertical =
           vertical === 'middle' ? 'center' : vertical === 'bottom' ? 'bottom' : null
+      const borders: Partial<Record<CellSide, CellBorder | null>> = {}
+      const padding: Partial<Record<CellSide, number>> = {}
+      for (const side of CELL_SIDES) {
+        const border = attr(properties, `fo:border-${side}`) ?? attr(properties, 'fo:border')
+        if (border !== undefined) borders[side] = odfBorder(border)
+        const pad = odfLengthToEmu(
+          attr(properties, `fo:padding-${side}`) ?? attr(properties, 'fo:padding'),
+        )
+        if (pad !== null && pad >= 0) padding[side] = emuToTwips(pad)
+      }
+      if (Object.keys(borders).length > 0) def.table.borders = borders
+      if (Object.keys(padding).length > 0) def.table.padding = padding
     } else if (family === 'table') {
       const props = firstChild(node, 'style:table-properties')
       const align = props && attr(props, 'table:align')
@@ -162,6 +217,20 @@ export class OdfStyles {
       const percent = size && /^(\d+(?:\.\d+)?)%$/.exec(size.trim())
       if (percent) def.fontSizePercent = Number(percent[1])
     }
+  }
+
+  /** the page style this style, or one it inherits from, asks for */
+  masterPageName(name: string | undefined, family: string): string | undefined {
+    const seen = new Set<StyleDef>()
+    let def = name ? this.defs.get(`${family}:${name}`) : undefined
+    while (def && !seen.has(def)) {
+      if (def.masterPage) return def.masterPage
+      seen.add(def)
+      // the common parent first, as for the other inherited properties
+      const key: string | undefined = def.parent && `${family}:${def.parent}`
+      def = key ? (this.common.get(key) ?? this.defs.get(key)) : undefined
+    }
+    return undefined
   }
 
   columnWidthEmu(name: string | undefined): number | null {
@@ -178,6 +247,17 @@ export class OdfStyles {
 
   cellAlign(name: string | undefined): 'center' | 'bottom' | null {
     return this.resolve(name, ['table-cell'], false).table?.vertical ?? null
+  }
+
+  /** a table-cell style's four edges (`null`: none), resolved along its
+   *  parents; null when no style in the chain says anything about borders */
+  cellBorders(name: string | undefined): Record<CellSide, CellBorder | null> | null {
+    return everySide(this.resolve(name, ['table-cell'], false).table?.borders, null)
+  }
+
+  /** a table-cell style's padding per edge in twips, resolved along its parents */
+  cellPadding(name: string | undefined): Record<CellSide, number> | null {
+    return everySide(this.resolve(name, ['table-cell'], false).table?.padding, 0)
   }
 
   private readProps(node: XNode): { text?: OdfTextProps; para?: OdfParaProps } {
@@ -294,6 +374,12 @@ export class OdfStyles {
     else if (a['fo:background-color'] === 'transparent') out.background = undefined
     // ODF spells both as auto/always; "auto" is the default, so it only has to
     // cancel a value an ancestor style set
+    const contextual = a['style:contextual-spacing'] ?? a['loext:contextual-spacing']
+    if (contextual === 'true' || contextual === 'false')
+      out.contextualSpacing = contextual === 'true'
+    const lines = [a['fo:widows'], a['fo:orphans']].filter((v) => v !== undefined).map(Number)
+    if (lines.length > 0 && lines.every(Number.isFinite))
+      out.widowControl = lines.some((n) => n >= 2)
     const keepNext = a['fo:keep-with-next']
     if (keepNext !== undefined) out.keepNext = keepNext === 'always'
     const keepTogether = a['fo:keep-together']
@@ -385,7 +471,14 @@ export class OdfStyles {
           result.text = { ...result.text, sizePt: size }
       }
       if (def.para) result.para = { ...result.para, ...def.para }
-      if (def.table) result.table = { ...result.table, ...def.table }
+      if (def.table) {
+        const inherited = result.table
+        result.table = { ...inherited, ...def.table }
+        if (def.table.borders)
+          result.table.borders = { ...inherited?.borders, ...def.table.borders }
+        if (def.table.padding)
+          result.table.padding = { ...inherited?.padding, ...def.table.padding }
+      }
     }
     cache.set(first, result)
     return result
@@ -462,6 +555,16 @@ export class OdfStyles {
     for (const root of stylesRoots) findLayout(root)
     return properties
   }
+}
+
+function everySide<T>(
+  stated: Partial<Record<CellSide, T>> | undefined,
+  unset: T,
+): Record<CellSide, T> | null {
+  if (!stated) return null
+  const sides = {} as Record<CellSide, T>
+  for (const side of CELL_SIDES) sides[side] = side in stated ? (stated[side] as T) : unset
+  return sides
 }
 
 export function mergeTextProps(base: OdfTextProps, override: OdfTextProps): OdfTextProps {

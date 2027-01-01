@@ -1,4 +1,5 @@
 import { Fragment, type Node as PmNode } from '@tiptap/pm/model'
+import { restyleTableCells, styleTableAt } from '../editor/table-style-apply'
 import { EditorState } from '@tiptap/pm/state'
 import type { Transaction } from '@tiptap/pm/state'
 import {
@@ -612,26 +613,34 @@ export function tableOpDefs(h: TableOpHelpers): OpDef[] {
     const hit = tableTarget(op, env)
     if (!hit) return noMatch(op.op)
     const { pos, node: table } = hit
-    const patch: Record<string, unknown> = {}
-    if (op.styleId !== undefined) {
-      if (op.styleId === null) {
-        patch.tblStyleId = null
-      } else {
-        const styles = tableStyles(env)
-        const id = String(op.styleId)
-        const match =
-          styles.find((s) => s.styleId === id) ??
-          styles.find((s) => s.name.toLowerCase() === id.toLowerCase())
-        if (!match) {
-          throw new Error(
-            `${op.op}: no table style "${id}" in this document. Available: [${styles.map((s) => s.styleId).join(', ')}]`,
-          )
-        }
-        patch.tblStyleId = match.styleId
+    if (op.styleId === null) {
+      // only what the style gave goes: the table's own shading and lines stay
+      env.tr.setNodeMarkup(pos, undefined, {
+        ...table.attrs,
+        tblStyleId: null,
+        ...(table.attrs.bordersFromStyle ? { borders: {}, bordersFromStyle: false } : {}),
+      })
+      const unstyled = env.tr.doc.nodeAt(pos)
+      if (unstyled && table.attrs.tblStyleId)
+        restyleTableCells(env.tr, unstyled, pos + 1, undefined)
+    } else if (op.styleId !== undefined) {
+      const styles = tableStyles(env)
+      const id = String(op.styleId)
+      const match =
+        styles.find((s) => s.styleId === id) ??
+        styles.find((s) => s.name.toLowerCase() === id.toLowerCase())
+      if (!match) {
+        throw new Error(
+          `${op.op}: no table style "${id}" in this document. Available: [${styles.map((s) => s.styleId).join(', ')}]`,
+        )
       }
+      // the same as a click in the gallery: the style replaces the table's own
+      // shading and lines, and its look goes on the style layer
+      styleTableAt(env.tr, pos, match.styleId, match.tableDisplay)
     }
     if (op.look !== undefined) {
-      const current = (table.attrs.tblLook as TableLook | null) ?? {
+      const current = env.tr.doc.nodeAt(pos) ?? table
+      const look = (current.attrs.tblLook as TableLook | null) ?? {
         firstRow: true,
         lastRow: false,
         firstColumn: true,
@@ -639,10 +648,23 @@ export function tableOpDefs(h: TableOpHelpers): OpDef[] {
         bandedRows: true,
         bandedColumns: false,
       }
-      patch.tblLook = { ...current, ...(op.look as Partial<TableLook>) }
-      patch.tblLookEdited = true
+      env.tr.setNodeMarkup(pos, undefined, {
+        ...current.attrs,
+        tblLook: { ...look, ...(op.look as Partial<TableLook>) },
+        tblLookEdited: true,
+      })
+      // the style layer follows the new options
+      const relooked = env.tr.doc.nodeAt(pos)
+      const id = relooked?.attrs.tblStyleId as string | null
+      if (relooked && id) {
+        restyleTableCells(
+          env.tr,
+          relooked,
+          pos + 1,
+          tableStyles(env).find((s) => s.styleId === id)?.tableDisplay,
+        )
+      }
     }
-    env.tr.setNodeMarkup(pos, undefined, { ...table.attrs, ...patch })
     h.markChanged(env.tr, pos, env.ctx)
     return tableResult(op.op, 1)
   }

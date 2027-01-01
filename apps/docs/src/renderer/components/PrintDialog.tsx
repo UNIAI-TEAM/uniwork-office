@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PrintDuplex, PrintPaper, PrinterInfo } from '../../shared/ipc'
 import { useI18n } from '../i18n/locale'
+import { isWebFrame } from '../capabilities'
 import { parsePrintRange } from '../print-range'
 import { clearPrintZoom, setPrintZoom } from '../print-zoom'
 import './PrintDialog.css'
@@ -24,6 +25,7 @@ const SYSTEM_DIALOG = '\u0000system-dialog'
 // macOS's print sheet already carries copies/duplex/paper, so it stays the
 // default there; Windows 11's dialog buries them under "More settings".
 const IS_MAC = navigator.platform.toLowerCase().includes('mac')
+const IS_WIN = navigator.platform.toLowerCase().includes('win')
 const DUPLEX_MODES: PrintDuplex[] = ['simplex', 'longEdge', 'shortEdge']
 const pvPages = (): HTMLElement[] => [
   ...document.querySelectorAll<HTMLElement>('.pagination-preview .pv-page'),
@@ -263,6 +265,20 @@ export function PrintDialog({
                 ))}
                 <option value={SYSTEM_DIALOG}>{t('appPrintSystemDialog')}</option>
               </select>
+              {IS_WIN && !isWebFrame() && !systemDialog && (
+                <button
+                  type="button"
+                  className="print-preferences"
+                  onClick={async () => {
+                    const r = await window.desktop.printPreferences?.(
+                      deviceName === DEFAULT_PRINTER ? undefined : deviceName,
+                    )
+                    if (r?.error) setStatus(t('appPrintFailed', { error: r.error }))
+                  }}
+                >
+                  {t('appPrintPreferences')}
+                </button>
+              )}
               <label className="print-field">
                 <span>{t('appPrintCopies')}</span>
                 <input

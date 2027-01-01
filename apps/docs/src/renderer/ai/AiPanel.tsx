@@ -114,8 +114,7 @@ import {
   countFragmentBlocks,
   DOC_MAX_CHARS,
   extractFragment,
-  type DocWriteResult,
-  type DocWriteSpec,
+  type AiDocWriter,
 } from './doc-writer'
 import { EditQueueCard } from './EditQueueCard'
 import { withReceipt, withoutReceipts, type ClarifyQa } from './clarify-receipts'
@@ -656,7 +655,7 @@ export function AiPanel({
       markDocSeen(editorRef.current)
     }
   }
-  /** instruction of the in-flight run */
+  /** The writer needs the user's original request even when the run resumes with Continue. */
   const instructionRef = useRef('')
   /** document state before the run's first edit — attached to the turn's final
       segment at run end (mid-turn segments never show the action toolbar) */
@@ -829,12 +828,11 @@ export function AiPanel({
    * into the document as a draft by the tool. A stream that stops early leaves the
    * user a keep-or-discard choice; a stream that produced nothing is retried once.
    */
-  const runDocWriter = async (
-    spec: DocWriteSpec,
-    onProgress: (html: string) => void,
-    signal?: AbortSignal,
-  ): Promise<DocWriteResult> => {
-    const { system, user, writer } = buildDocWriterRequest(spec, aiLangDirective())
+  const runDocWriter: AiDocWriter['write'] = async (spec, onProgress, signal) => {
+    const { system, user, writer } = buildDocWriterRequest(
+      { ...spec, instruction: instructionRef.current },
+      aiLangDirective(),
+    )
     const epoch = writerEpochRef.current
     let closed = false
     let chipTimer: ReturnType<typeof setTimeout> | null = null
@@ -1338,7 +1336,7 @@ export function AiPanel({
     // the popover input / composer own the DOM selection now: keep the targeted range visible until the run ends
     if (scope && (!scope.only || selectionInScope(editor, scope.keep)))
       setInactiveSelectionShown(editor, true)
-    instructionRef.current = instruction
+    if (instruction !== DOCS_CONTINUE_INSTRUCTION) instructionRef.current = instruction
     lastInstructionRef.current = instruction
     runToolsRef.current = []
     runSnapshotRef.current = null

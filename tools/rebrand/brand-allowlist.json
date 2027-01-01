@@ -97,6 +97,12 @@
       "pattern": "genspark\\.ai/genoffice/2026/relationships/redactions",
       "kind": "permanent",
       "reason": "Relationship type URI of the stored 'hidden from the model' workbook part (xl/_rels/workbook.xml.rels). It is an OPC identifier written into the file, like the schemas.openxmlformats.org types beside it: renaming it orphans the part in every file written so far, so the marked cells silently become readable again. Never rendered in the UI."
+    },
+    {
+      "path": "apps/docs/src/renderer/zotero/quick-cite.ts",
+      "pattern": "citation-style-language/schema",
+      "kind": "permanent",
+      "reason": "The CSL citation schema URL that Zotero writes into every citation field code; the field has to carry it exactly."
     }
   ]
 }
