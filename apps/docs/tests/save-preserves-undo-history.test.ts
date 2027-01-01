@@ -1069,6 +1069,35 @@ describe('Docs save preserves undo history and selections via epoch-tagged ancho
     },
   )
 
+  it('keeps a contents entry the save had to close, when Roll back restores it', async () => {
+    const char = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`
+    const entry = (text: string, head = '', tail = '') =>
+      `<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr>${head}<w:r><w:t>${text}</w:t></w:r>${tail}</w:p>`
+    const begin =
+      char('begin') + '<w:r><w:instrText xml:space="preserve"> TOC \\o </w:instrText></w:r>'
+    const { editor, ctx, readTextsOnDisk } = await createDocFixture(
+      entry('One', begin + char('separate')) +
+        entry('Two') +
+        entry('Three', '', char('end')) +
+        '<w:p><w:r><w:t>Body</w:t></w:r></w:p>',
+    )
+    expect(editor.state.doc.child(0).type.name).toBe('docProtected')
+    const snapshot = editor.getJSON()
+    const from = editor.state.doc.child(0).nodeSize + editor.state.doc.child(1).nodeSize
+    editor.view.dispatch(editor.state.tr.delete(from, from + editor.state.doc.child(2).nodeSize))
+    expect(await save(ctx, false, false)).toBe(true)
+
+    editor
+      .chain()
+      .setMeta(TABLE_TRAILING_SKIP, true)
+      .setMeta(PERM_REGIONS_LOAD, true)
+      .setContent(snapshot as never)
+      .run()
+    expect(await save(ctx, false, false)).toBe(true)
+
+    expect(await readTextsOnDisk()).toEqual(['One', 'Two', 'Body'])
+  })
+
   it('maps a block across a rewrite only when the file kept its XML', async () => {
     const block = (docxIndex: number, originalXml: string, type = 'paragraph') =>
       ({ docxIndex, originalXml, type }) as unknown as Block

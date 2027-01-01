@@ -254,6 +254,10 @@ export function buildRebaseIndexMap(
   return indexMap
 }
 
+/** a run holding a field character: the engine adds and drops these when it balances the body */
+const FIELD_CHAR_RUN = /<w:r[\s>](?:(?!<\/w:r>)[\s\S])*?<w:fldChar\b[\s\S]*?<\/w:r>/g
+const blockKey = (xml: string): string => xml.replace(FIELD_CHAR_RUN, '')
+
 /**
  * The lineage to keep when a save rewrites the document instead of patching it.
  * The undo history goes, but an AI run snapshot from before the save still holds
@@ -275,18 +279,21 @@ export function lineageAfterRewrite(
   const inFile = new Map<string, number[]>()
   for (const { docxIndex, originalXml } of newBlocks) {
     if (docxIndex === null || originalXml === null) continue
-    const at = inFile.get(originalXml)
+    const key = blockKey(originalXml)
+    const at = inFile.get(key)
     if (at) at.push(docxIndex)
-    else inFile.set(originalXml, [docxIndex])
+    else inFile.set(key, [docxIndex])
   }
   const indexMap = new Map<number, number>()
   const taken = new Map<string, number>()
   // equal blocks pair in order; one written once serves them all
   const follow = (docxIndex: number, xml: string | null | undefined): boolean => {
-    const at = xml ? inFile.get(xml) : undefined
+    if (!xml) return false
+    const key = blockKey(xml)
+    const at = inFile.get(key)
     if (!at) return false
-    const nth = taken.get(xml!) ?? 0
-    taken.set(xml!, nth + 1)
+    const nth = taken.get(key) ?? 0
+    taken.set(key, nth + 1)
     indexMap.set(docxIndex, at[Math.min(nth, at.length - 1)]!)
     return true
   }
