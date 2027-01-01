@@ -25,7 +25,13 @@ import type { IntegrationsApi } from '../../shared/integrations-api'
 import type { UniworkWorkApi } from '../../shared/uniwork-work-api'
 import { markText } from '../../shared/text-marks'
 import { openLocalHint, extensionsForFilter } from '../../shared/open-extensions'
-import { UniAiMark, useDismissablePopover, useEscapeToClose, useMediaMatch } from '@genoffice/ui'
+import {
+  UniAiMark,
+  isCommandKey,
+  useDismissablePopover,
+  useEscapeToClose,
+  useMediaMatch,
+} from '@genoffice/ui'
 import { boxOf, clipBoxesOf, followMenuAnchor } from './folder-menu-anchor'
 import { buttonMenuAnchor, placeMenuAt, type MenuAnchor } from './menu-placement'
 import { HomeSidebar } from './HomeSidebar'
@@ -1804,7 +1810,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
+      if (!isCommandKey(event) || event.altKey || event.shiftKey) return
       if (event.key !== 'f' && event.key !== 'p') return
       const input = searchInputRef.current
       if (!input) return

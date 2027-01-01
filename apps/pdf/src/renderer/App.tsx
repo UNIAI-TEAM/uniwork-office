@@ -248,6 +248,7 @@ import {
   UniAiMark,
   useAiSidebarEnabled,
   useAccountCut,
+  isCommandKey,
 } from '@genoffice/ui'
 import { useI18n } from './i18n/locale'
 import type { StringKey } from './i18n/locale'
@@ -8391,7 +8392,7 @@ export default function App() {
           target.isContentEditable)
       // a dialog over the page owns the keys: nothing behind it is edited
       const modalOpen = !!document.querySelector('[aria-modal="true"]:not([data-overlay-dock])')
-      if ((e.metaKey || e.ctrlKey) && !e.defaultPrevented && !readOnly && !modalOpen) {
+      if (isCommandKey(e) && !e.defaultPrevented && !readOnly && !modalOpen) {
         const k = e.key.toLowerCase()
         if (ribbonTab === 'formDesign' && !formDesignPreview && !inEditable) {
           if (k === 'c' && selectedFormFieldIds.length > 0) {

@@ -261,3 +261,4 @@ export { createImeEnterGuard, useImeEnterGuard, type ImeEnterGuard } from './ime
 export { StepIcon } from './StepIcon'
 export { AiWorkGroup } from './AiWorkGroup'
 export { ClarifyCard } from './ClarifyCard'
+export { IS_MAC_PLATFORM, isCommandKey } from './command-key'
