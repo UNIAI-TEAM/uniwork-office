@@ -23,7 +23,6 @@ vi.mock('../src/renderer/App', () => ({
 vi.mock('@genoffice/ui', () => ({
   applyAiPanelPrefs: vi.fn(),
   installScreenTips: vi.fn(),
-  registerAiPanelPrefsWriter: vi.fn(),
 }))
 
 vi.mock('@genoffice/ai-provider/browser', () => ({

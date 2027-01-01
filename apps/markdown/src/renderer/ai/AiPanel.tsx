@@ -4,7 +4,6 @@ import {
   useSkillAttachments,
   SkillAttachmentMenu,
   type PreparedSkillMessage,
-  aiReplyStyleSuffix,
 } from '@genoffice/ui'
 import { uiOp } from '../editor/ops'
 import { mindMapToMermaid } from '@genoffice/agent-core/mind-map'
@@ -711,7 +710,7 @@ export function AiPanel({
         createSearchSkill(),
       ]),
       captureSnapshot: () => depsRef.current.getSnapshot(),
-      systemSuffix: () => aiReplyStyleSuffix(() => aiLangDirective(langRef.current)),
+      systemSuffix: () => aiLangDirective(langRef.current),
       events: {
         // every edit of a run is ONE undo step of the editor (the group closes at run end)
         ...runHistoryEvents(runGroup),
@@ -1801,7 +1800,6 @@ export function AiPanel({
           />
         )}
         <AiComposer
-          replyStyleLang={lang}
           queueStrip={
             <AiQueueStrip
               items={msgQueue.queued}
