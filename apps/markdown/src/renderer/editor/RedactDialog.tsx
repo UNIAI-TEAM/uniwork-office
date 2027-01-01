@@ -2,7 +2,7 @@ import { useRedactLabelField } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 
 interface Props {
-  /** the text the span covers, offered as a starting label */
+  /** starting label; never the covered text, which the label stands in for */
   seed: string
   onSubmit: (label: string) => void
   onCancel: () => void
