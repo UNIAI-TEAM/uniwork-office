@@ -204,6 +204,7 @@ import {
 } from './docx-encryption'
 import { isExternallyModified, type DiskFileState } from './external-change'
 import { copyImageDisplaySize, validCopyImageDataUrl } from './copy-image-guard'
+import { createCloseStateQuery } from './close-state-query'
 import {
   cupsPrintToPdfOptions,
   hasNoPrinter,
@@ -3300,8 +3301,7 @@ function dropDocWriter(wcId: number): void {
   // destruction must still fail its re-check (wcIds are never reused, so the
   // set only accumulates a few integers per session).
   tornDownWcIds.add(wcId)
-  closeCheckWaiters.get(wcId)?.({ dirty: false, autoSave: false })
-  closeCheckWaiters.delete(wcId)
+  closeState.answer(wcId, { dirty: false, autoSave: false })
   closeSaveWaiters.get(wcId)?.(false)
   closeSaveWaiters.delete(wcId)
 }
@@ -6269,15 +6269,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
 /** tab-mode equivalent of createDocsWindow: same runtime/IPC wiring, no BrowserWindow of its own. */
 // ── Close guard (aligned with sheets/pdf/slides): dirty documents prompt Save/Don't Save/Cancel before closing a tab/window ──
 // docs' dirty state is a composite flag in the renderer; the main process doesn't mirror it and queries once at close time.
-interface DocsCloseState {
-  dirty: boolean
-  autoSave: boolean
-  /** Open file path (for recovery-copy cleanup on "Don't Save") */
-  filePath?: string | null
-  /** The renderer never replied to the close check (busy or wedged) */
-  unresponsive?: boolean
-}
-const closeCheckWaiters = new Map<number, (state: DocsCloseState) => void>()
+const closeState = createCloseStateQuery()
 const closeSaveWaiters = new Map<number, (ok: boolean) => void>()
 
 ipcMain.on('docs:view-menu-state', (event, state: unknown) => {
@@ -6299,11 +6291,9 @@ ipcMain.on('docs:view-menu-state', (event, state: unknown) => {
 })
 
 ipcMain.on('docs:close-check-result', (event, state: unknown) => {
-  const waiter = closeCheckWaiters.get(event.sender.id)
-  if (!waiter) return
-  closeCheckWaiters.delete(event.sender.id)
   const s = state as { dirty?: unknown; autoSave?: unknown; filePath?: unknown } | boolean
-  waiter(
+  closeState.answer(
+    event.sender.id,
     typeof s === 'boolean'
       ? { dirty: s, autoSave: false }
       : {
@@ -6321,38 +6311,13 @@ ipcMain.on('docs:close-save-result', (event, ok: unknown) => {
   waiter(ok === true)
 })
 
-/** Ask the renderer for pre-close state (dirty flag + autosave switch); no reply within 2s
- * fails CLOSED — a busy or wedged renderer may well hold unsaved changes, so the caller
- * prompts instead of closing silently. Concurrent callers share one query: a second
- * request must not overwrite the pending waiter (that stranded the first until timeout). */
-const closeStateQueries = new Map<number, Promise<DocsCloseState>>()
-
-function queryCloseState(contents: WebContents): Promise<DocsCloseState> {
-  if (contents.isDestroyed()) return Promise.resolve({ dirty: false, autoSave: false })
-  const pending = closeStateQueries.get(contents.id)
-  if (pending) return pending
-  const query = new Promise<DocsCloseState>((resolve) => {
-    const timer = setTimeout(() => {
-      closeCheckWaiters.delete(contents.id)
-      resolve({ dirty: true, autoSave: false, unresponsive: true })
-    }, 2000)
-    closeCheckWaiters.set(contents.id, (state) => {
-      clearTimeout(timer)
-      resolve(state)
-    })
-    contents.send('docs:close-check')
-  }).finally(() => closeStateQueries.delete(contents.id))
-  closeStateQueries.set(contents.id, query)
-  return query
-}
-
 export async function docsQueryDirty(contents: WebContents): Promise<boolean> {
-  return (await queryCloseState(contents)).dirty
+  return (await closeState.query(contents)).dirty
 }
 
 /** Same answer for a status display: null when the renderer did not answer (busy saving), never a guessed "dirty". */
 export async function docsQueryEditorDirty(contents: WebContents): Promise<boolean | null> {
-  const state = await queryCloseState(contents)
+  const state = await closeState.query(contents)
   return state.unresponsive ? null : state.dirty
 }
 
@@ -6401,7 +6366,7 @@ async function performDocsClose(
   parent?: BrowserWindow | null,
   onDiscard?: () => void,
 ): Promise<boolean> {
-  const state = await queryCloseState(contents)
+  const state = await closeState.query(contents)
   if (!state.dirty || contents.isDestroyed()) return true
   if (state.unresponsive) {
     // No reply: saving through the renderer won't work either — offer Close Anyway / Cancel
