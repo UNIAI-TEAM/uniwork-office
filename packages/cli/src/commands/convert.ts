@@ -180,11 +180,19 @@ async function run(
     return { bytes: r.bytes, detail: r.detail }
   }
   if (isLegacyOfficeRoute(from, to)) {
-    const { convertLegacyOffice } = await import('../formats/legacy-office')
-    return convertLegacyOffice(input, ctx.env)
+    const { convertLegacyOffice, isProtectedXls } = await import('../formats/legacy-office')
+    if (from !== 'xls' || !(await isProtectedXls(input))) return convertLegacyOffice(input, ctx.env)
   }
   const { convertLegacyWorkbook } = await import('../formats/xlsx')
-  const r = await convertLegacyWorkbook(input, output)
+  const r = await convertLegacyWorkbook(input, output, password)
+  if (from === 'xls') {
+    // a protected .xls: the only .xls that reaches the built-in reader
+    ctx.warn({
+      code: 'values_only',
+      message:
+        'the protected .xls was converted with values and basic formatting only; the output is not password-protected',
+    })
+  }
   return { detail: { sheets: r.sheets, cells: r.cells } }
 }
 

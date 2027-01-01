@@ -320,6 +320,29 @@ export async function closeAndSaveVideo(
     // child.killed only means a signal was sent, not that the process exited.
     if (child.exitCode === null && child.signalCode === null) forced = child.kill('SIGKILL')
   }, 20_000)
+  // Playwright counts the app as closed only once every process holding its stdio pipes is gone.
+  // On Linux, after a PDF export sent in parts, Electron quits with code 0 while another process
+  // of its group keeps the pipes open, and Playwright then waits until worker teardown times out.
+  // Once Electron has exited, the group gets five seconds and is then killed, as Playwright's own
+  // kill does, so the app counts as closed. The SIGKILL fallback above covers a live process only.
+  const exited = new Promise<void>((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) resolve()
+    else child.once('exit', () => resolve())
+  })
+  const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+  const close = async () => {
+    const closed = launched.app.close().then(() => true)
+    const settled = await Promise.race([closed, exited.then(() => pause(5_000)).then(() => false)])
+    if (settled) return
+    if (process.platform !== 'win32' && child.pid) {
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {
+        // the group is already gone
+      }
+    }
+    await Promise.race([closed, pause(5_000)])
+  }
   try {
     try {
       await launched.app.evaluate(({ dialog }) => {
@@ -329,7 +352,7 @@ export async function closeAndSaveVideo(
         })) as typeof dialog.showMessageBox
       })
     } finally {
-      await launched.app.close()
+      await close()
     }
     // A closed protocol connection is not the OS exit status.
     if (child.exitCode === null && child.signalCode === null) await once(child, 'exit')
@@ -421,4 +444,16 @@ export async function waitForPageWithUrl(
     if (remaining <= 0) throw new Error(`No window with URL containing "${urlPart}"`)
     await app.waitForEvent('window', { timeout: Math.min(remaining, 1_000) }).catch(() => {})
   }
+}
+
+/**
+ * A narrow window folds Sheets ribbon groups into one button (Excel's ribbon
+ * scaling): open the control's group first when it is folded away. A command
+ * run from the popup closes it, so call this before every click. A role locator
+ * needs `includeHidden`, or a folded control is not found at all.
+ */
+export async function revealRibbonControl(page: Page, control: Locator): Promise<Locator> {
+  if (await control.isVisible()) return control
+  await page.locator('.ribbon-group', { has: control }).locator('.ribbon-group-fold').click()
+  return control
 }

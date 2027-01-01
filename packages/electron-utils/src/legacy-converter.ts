@@ -52,6 +52,9 @@ export class LegacyConvertError extends Error {
   }
 }
 
+/** `LegacyConvertError.detail` of an .xls encrypted in place, which the Sheets reader can open */
+export const XLS_FILEPASS_DETAIL = 'xls-filepass'
+
 export const LEGACY_TARGET_FOR_SOURCE: Readonly<Record<LegacySourceFormat, LegacyTargetFormat>> = {
   doc: 'docx',
   odt: 'docx',
@@ -688,9 +691,7 @@ function checkXlsStreams(streams: Map<string, Uint8Array>): void {
       throw new LegacyConvertError(
         'encrypted',
         'Password-protected Excel 97-2003 workbook (.xls)',
-        {
-          format: 'xls',
-        },
+        { format: 'xls', detail: XLS_FILEPASS_DETAIL },
       )
     }
     at += 4 + length

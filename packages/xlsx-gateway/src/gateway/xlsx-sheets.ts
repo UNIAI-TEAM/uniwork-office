@@ -1,6 +1,8 @@
+import { splitFormulaForRewrite } from '../domain/formula-shift'
 import {
   FORMULA_REFERENCE_PATTERN,
   qualifierMatches,
+  rewriteThresholds,
   unquoteSheetQualifier,
 } from './xlsx-structure'
 import { ensureRelationshipNamespace } from './xlsx-namespace'
@@ -113,10 +115,9 @@ function renamedSheet(name: string, [source, target]: SheetRenames): string | un
 }
 
 /// Rewrites references qualified with oldName to newName inside one formula.
-/// String literals ("" escaping) are left untouched.
+/// String literals and table column headers are left untouched.
 export function renameSheetInFormula(formula: string, ...renames: SheetRenames): string {
-  return formula
-    .split('"')
+  return splitFormulaForRewrite(formula)
     .map((segment, index) =>
       index % 2 === 1
         ? segment
@@ -130,13 +131,13 @@ export function renameSheetInFormula(formula: string, ...renames: SheetRenames):
             },
           ),
     )
-    .join('"')
+    .join('')
 }
 
 /// True when the formula contains a reference qualified with sheetName.
 export function formulaReferencesSheet(formula: string, sheetName: string): boolean {
   let found = false
-  formula.split('"').forEach((segment, index) => {
+  splitFormulaForRewrite(formula).forEach((segment, index) => {
     if (index % 2 === 1 || found) return
     segment.replace(
       FORMULA_REFERENCE_PATTERN,
@@ -150,7 +151,7 @@ export function formulaReferencesSheet(formula: string, sheetName: string): bool
 }
 
 /// Rewrites qualified references in a worksheet part: formula bodies, CF/DV
-/// rule formulas, and internal hyperlink anchors.
+/// rule formulas, CF thresholds, and internal hyperlink anchors.
 export function renameSheetReferencesInWorksheet(
   worksheetXml: string,
   ...renames: SheetRenames
@@ -167,6 +168,7 @@ export function renameSheetReferencesInWorksheet(
     (_full, tag: string, body: string) =>
       `<${tag}>${escapeXmlText(renameSheetInFormula(decodeEntities(body), ...renames))}</${tag}>`,
   )
+  xml = rewriteThresholds(xml, (formula) => renameSheetInFormula(formula, ...renames))
   return xml.replace(
     new RegExp(`(<hyperlink\\b${TAG_ATTRIBUTES}\\blocation=")([^"]+)(")`, 'g'),
     (full, prefix: string, location: string, suffix: string) => {
@@ -210,6 +212,7 @@ export function worksheetReferencesSheet(worksheetXml: string, sheetName: string
   for (const pattern of [
     /<f\b(?:[^>]*[^/>])?>([\s\S]*?)<\/f>/g,
     /<(?:formula[12]?)>([\s\S]*?)<\/(?:formula[12]?)>/g,
+    /<cfvo\b[^>]*?\sval="([^"]*)"/g,
   ]) {
     for (const match of worksheetXml.matchAll(pattern)) {
       if (formulaReferencesSheet(decodeEntities(match[1] ?? ''), sheetName)) return true
@@ -312,7 +315,7 @@ export function maxSheetIdInWorkbook(workbookXml: string): number {
 /// Relationship ids are read quote-agnostically, for the same reason as
 /// pptx-engine's maxRelationshipIdNumber: a .rels part that spells its ids
 /// with single quotes still holds them, so no id may be handed out twice.
-const RELATIONSHIP_ID = /\bId\s*=\s*(["'])rId(\d+)\1/g
+export const RELATIONSHIP_ID = /\bId\s*=\s*(["'])rId(\d+)\1/g
 
 export function maxRelationshipId(relationshipsXml: string): number {
   let max = 0
@@ -521,7 +524,7 @@ export interface ParsedRelationship {
 
 export function parseRelationships(relsXml: string): ParsedRelationship[] {
   const entries: ParsedRelationship[] = []
-  for (const match of relsXml.matchAll(/<Relationship\b[^>]*?\/>/g)) {
+  for (const match of relsXml.matchAll(/<Relationship\b[^>]*>/g)) {
     const element = match[0]
     const type = readAttribute(element, 'Type')
     const target = readAttribute(element, 'Target')
@@ -638,7 +641,9 @@ export function definedNamesReferenceSheet(
 }
 
 export function readAttribute(elementXml: string, name: string): string | undefined {
-  return new RegExp(`(?:^|\\s)${escapeRegExp(name)}="([^"]*)"`).exec(elementXml)?.[1]
+  const value = `\\s*=\\s*(?:"([^"]*)"|'([^']*)')`
+  const match = new RegExp(`(?:^|\\s)${escapeRegExp(name)}${value}`).exec(elementXml)
+  return match?.[1] ?? match?.[2]
 }
 
 export function escapeRegExp(input: string): string {

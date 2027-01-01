@@ -130,6 +130,36 @@ function visit(node: ts.Node, hidden: boolean): void {
 }
 visit(source, false)
 
+/** a ribbon menu row that carries a chord: `{ value: 'find', label: .., hint: .., keys: .. }` */
+function visitMenuOptions(node: ts.Node): void {
+  if (ts.isObjectLiteralExpression(node)) {
+    const props = new Map<string, ts.Expression>()
+    for (const prop of node.properties) {
+      if (ts.isPropertyAssignment(prop)) props.set(prop.name.getText(source), prop.initializer)
+    }
+    const value = props.get('value')
+    const label = props.get('label')
+    const keys = props.get('keys')
+    const hint = props.get('hint')
+    if (value && ts.isStringLiteral(value) && label && (keys || hint)) {
+      tags.push({
+        line: lineOf(node),
+        name: 'MenuOption',
+        attrs: new Map([
+          // picking the row runs its value as the command
+          ['onClick', `onCommand('${value.text}')`],
+          ...(keys ? [['aria-keyshortcuts', keys.getText(source)] as const] : []),
+          ...(hint ? [['hint', hint.getText(source)] as const] : []),
+        ]),
+        // the command name, with or without the dialog ellipsis
+        nameKey: /t\('(\w+)'\)/.exec(label.getText(source))?.[1] ?? null,
+      })
+    }
+  }
+  ts.forEachChild(node, visitMenuOptions)
+}
+visitMenuOptions(source)
+
 const bound = tags.filter((tag) =>
   [...tag.attrs.entries()].some(([name, value]) => name === 'data-tip-kbd' || CHORD.test(value)),
 )
@@ -137,6 +167,12 @@ const bound = tags.filter((tag) =>
 describe('Sheets ribbon buttons keep the chord out of their accessible name', () => {
   it('finds the chord-bearing controls', () => {
     expect(bound.length).toBeGreaterThanOrEqual(10)
+  })
+
+  it('a menu row draws its chord outside its accessible name', () => {
+    const shell = readFileSync(SHELL, 'utf8')
+    expect(shell).toMatch(/className="menu-option-hint" aria-hidden="true"/)
+    expect(shell).toContain('aria-keyshortcuts={option.keys || undefined}')
   })
 
   it('no aria-label is built from a chord helper', () => {

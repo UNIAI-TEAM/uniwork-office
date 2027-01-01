@@ -11,7 +11,7 @@ export const pl = {
   dlgQueriesLoaded: '{rows} wierszy → {target}',
   dlgQueriesConnectionOnly: 'Tylko połączenie',
   dlgQueriesNote:
-    'Odświeżanie zapytań nie jest jeszcze obsługiwane. Pozostają w pliku, więc Excel nadal może je odświeżyć; widoczne wiersze to ostatnio zapisane wyniki.',
+    'Zapytania, których nie można tu odświeżyć, pozostają w pliku, więc Excel nadal może je odświeżyć.',
   dlgQueriesGoHint: 'Kliknij, aby zaznaczyć załadowane wiersze',
   dlgQueriesError: 'Nie można odczytać połączeń skoroszytu: {error}',
   dlgAllowEditRangesTitle: 'Zezwalaj na edytowanie zakresów',

@@ -7,10 +7,14 @@ use calamine::{Ods, Reader};
 use quick_xml::events::{BytesStart, Event};
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+use crate::ods_layout::{OdsWorkbookLayout, read_ods_layout};
 use crate::{SidecarError, xml_util::copy_entry_bounded};
 
 const CELLS: u64 = 1_000_000;
 const TEXT_BYTES: u64 = 32 << 20;
+/// `styles.xml` and `meta.xml` only feed the layout; a larger one is left unread.
+const STYLES_BYTES: u64 = 4 << 20;
+const META_BYTES: u64 = 1 << 20;
 const MIME: &[u8] = b"application/vnd.oasis.opendocument.spreadsheet";
 const TEMPLATE: &[u8] = b"application/vnd.oasis.opendocument.spreadsheet-template";
 
@@ -131,7 +135,10 @@ fn check_grid(xml: &[u8], cells: u64, text_bytes: u64) -> Result<(), SidecarErro
     }
 }
 
-pub(crate) fn open(source: &Path) -> Result<Ods<Cursor<Vec<u8>>>, SidecarError> {
+/// The cell reader over the verified parts, and the layout it does not read.
+pub(crate) fn open(
+    source: &Path,
+) -> Result<(Ods<Cursor<Vec<u8>>>, Option<OdsWorkbookLayout>), SidecarError> {
     let file = File::open(source)?;
     if file.metadata()?.len() > 64 << 20 {
         return Err(invalid("input exceeds 64 MiB"));
@@ -162,6 +169,11 @@ pub(crate) fn open(source: &Path) -> Result<Ods<Cursor<Vec<u8>>>, SidecarError> 
     }
     let xml = part("content.xml", 16 << 20)?;
     check_grid(&xml, CELLS, TEXT_BYTES)?;
+    // The layout is optional: a missing or unreadable styles or metadata part
+    // must not refuse a workbook whose cells are fine.
+    let styles = part("styles.xml", STYLES_BYTES).unwrap_or_default();
+    let meta = part("meta.xml", META_BYTES).unwrap_or_default();
+    let layout = read_ods_layout(&xml, &styles, &meta);
 
     // Pass only the verified bytes to the parser. It must not reopen a file
     // that changed after validation or inflate an unrelated package part.
@@ -175,7 +187,8 @@ pub(crate) fn open(source: &Path) -> Result<Ods<Cursor<Vec<u8>>>, SidecarError> 
         snapshot.start_file(name, options)?;
         snapshot.write_all(data)?;
     }
-    Ods::new(snapshot.finish()?).map_err(invalid)
+    let workbook = Ods::new(snapshot.finish()?).map_err(invalid)?;
+    Ok((workbook, layout))
 }
 
 #[cfg(test)]

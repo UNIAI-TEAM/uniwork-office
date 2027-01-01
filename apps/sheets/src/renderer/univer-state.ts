@@ -61,6 +61,8 @@ export interface LazyWorkbookState {
   /// `state.file.sessionId` at call time, so swapping it here re-points the
   /// whole workbook at the new session without threading a second id through.
   file: WorkbookFile
+  /// Sheet owning the currently mounted floating drawings.
+  installedVisualSheetId?: string
   readonly generation: number
   readonly loadedRanges: Map<string, IRange>
   /// Sheets duplicated this session from a streaming source: Univer's copy
@@ -111,8 +113,12 @@ export interface LazyWorkbookState {
     }[]
   >
   /// Defined names the Univer engine rejected at install — preserved verbatim
-  /// by the declarative defined-names save.
-  readonly uninstalledDefinedNames: Set<string>
+  /// by the declarative defined-names save. The engine takes a name only once,
+  /// so the same name of another scope is here, too.
+  readonly uninstalledDefinedNames: Set<{
+    readonly name: string
+    readonly sheetIndex?: number | undefined
+  }>
   readonly hyperlinkTargets: Map<string, Map<string, string>>
   readonly frozenStripKeys: Map<string, string>
   /// Where each sheet's filter button came from: the worksheet's own

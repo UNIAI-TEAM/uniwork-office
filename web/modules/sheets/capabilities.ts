@@ -49,6 +49,8 @@ export function sheetsWebCapabilities(
     exportHtml: false,
     // browser download
     exportCsv: true,
+    // the browser prints a whole job in one dialog; nothing joins parts
+    splitExport: false,
     // the engine (GO-D3 = C, CONTRACT C11)
     xlsxEngine: transport.kind !== 'unavailable',
     xlsImport: transport.kind !== 'unavailable' && transport.features.xlsImport,

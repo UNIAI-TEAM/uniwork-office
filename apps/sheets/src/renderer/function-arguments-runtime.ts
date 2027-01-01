@@ -8,7 +8,8 @@ import { IEditorService } from '@univerjs/docs-ui'
 import { IFormulaEditorManagerService } from '@univerjs/sheets-ui'
 
 import { columnLabel, pickedRangeRef, type PreviewValue } from './function-arguments'
-import { formulaToCanonical, getNumberSeparators } from './number-separators'
+import { installFormulaPreview, type FormulaPreview } from './function-formula-preview'
+import { formulaToCanonical, formulaToLocal, getNumberSeparators } from './number-separators'
 import type { UniverRuntime } from './univer-state'
 
 export interface FunctionTarget {
@@ -49,7 +50,21 @@ export interface FunctionArgumentsHost {
       range selected on that workbook's grid arrives through onPick as the
       stored `'[n]Sheet'!A1:B2` spelling. */
   pickExternalRange(target: ExternalPickTarget, onPick: (ref: string) => void): () => void
+  /** Draw `formula` in the target cell while the dialogs are open (display only); null stops (#3172). */
+  preview(target: FunctionTarget, formula: string | null): void
   cancel(target: FunctionTarget): void
+}
+
+/// One preview interceptor per Univer instance, installed on first use.
+const formulaPreviews = new WeakMap<UniverRuntime, FormulaPreview>()
+
+function formulaPreviewFor(runtime: UniverRuntime): FormulaPreview {
+  let preview = formulaPreviews.get(runtime)
+  if (!preview) {
+    preview = installFormulaPreview(runtime)
+    formulaPreviews.set(runtime, preview)
+  }
+  return preview
 }
 
 function editorTextAndCaret(
@@ -144,6 +159,7 @@ export function createFunctionArgumentsHost(
       }
     },
     write(target, formula) {
+      this.preview(target, null)
       const workbook = getRuntime()?.univerAPI.getActiveWorkbook()
       const sheet = workbook?.getSheetBySheetId(target.sheetId)
       if (!workbook || !sheet || workbook.getId() !== target.unitId) return notReady()
@@ -261,7 +277,20 @@ export function createFunctionArgumentsHost(
         if (pickId !== null) void window.desktopApi.cancelWorkbookPick(pickId)
       }
     },
+    preview(target, formula) {
+      const runtime = getRuntime()
+      if (!runtime) return
+      const preview = formulaPreviewFor(runtime)
+      if (formula === null) preview.clear()
+      else
+        preview.show(
+          { unitId: target.unitId, sheetId: target.sheetId, row: target.row, col: target.col },
+          // shown as the formula bar shows it, with the region's separators
+          formulaToLocal(formula, getNumberSeparators()),
+        )
+    },
     cancel(target) {
+      this.preview(target, null)
       if (target.editorText === null) return
       const runtime = getRuntime()
       const workbook = runtime?.univerAPI.getActiveWorkbook()
