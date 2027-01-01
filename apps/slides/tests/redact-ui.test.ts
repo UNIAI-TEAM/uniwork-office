@@ -484,3 +484,34 @@ describe('the dialog', () => {
     expect(input.maxLength).toBe(40)
   })
 })
+
+// The label is what a model reads in place of the withheld content, and Enter submits it:
+// pre-filling it with that content would send exactly what the reader asked to hide.
+describe('the label the dialog opens with', () => {
+  it('is not the selected text', () => {
+    const container = mount(
+      createElement(TextEditOverlay, {
+        node: textNode(BODY),
+        scale: 1,
+        onCommit: vi.fn(),
+        onCancel: vi.fn(),
+        onContextMenu: vi.fn(),
+      }),
+    )
+    const editor = makeSelectable(container.querySelector('.slide-text-editor') as HTMLElement)
+    selectText(editor, SECRET)
+    rightClick(editor)
+    const ctx = actionCtx()
+    act(() => redactActions.openTextRedaction(ctx))
+
+    expect(ctx.redactDialog).toMatchObject({ run: true, seed: '' })
+  })
+
+  it("is not the picture's name", async () => {
+    const node = { type: 'picture', sourceId: 'p1', name: `scan of ${SECRET}.png` }
+    const ctx = actionCtx({ findNodeCtx: () => ({ node }) } as unknown as Partial<ActionCtx>)
+    await act(async () => redactActions.toggleElementRedaction(ctx, 'p1'))
+
+    expect(ctx.redactDialog).toMatchObject({ sourceId: 'p1', run: false, seed: '' })
+  })
+})
