@@ -187,13 +187,13 @@ describe('Action Settings', () => {
   })
 })
 
-it('Insert Object: makes the picked kind, as an icon when ticked', async () => {
+it('Insert Object: makes the picked kind, always as an icon', async () => {
   const onCreate = vi.fn()
   const c = await mount(
     createElement(InsertObjectDialog, { onCreate, onFromFile: vi.fn(), onClose: vi.fn() }),
   )
   click(c.querySelectorAll('[role="option"]')[2]!)
-  click(box(c, t('ribbonObjectDisplayAsIcon')))
+  expect(c.querySelector('input[type="checkbox"]')).toBeNull()
   click(c.querySelector('.primary')!)
   expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ ext: 'docx' }), true)
 })

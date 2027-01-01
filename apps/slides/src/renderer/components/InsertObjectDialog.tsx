@@ -26,8 +26,8 @@ export function InsertObjectDialog({
   const { t } = useI18n()
   const { titleId, dialogProps } = useModalDialog(onClose)
   const [picked, setPicked] = useState(0)
-  const [asIcon, setAsIcon] = useState(false)
-  const create = (index: number) => onCreate(NEW_OBJECT_TYPES[index]!, asIcon)
+  // always an icon: this app has no renderer for an embedded document's first page
+  const create = (index: number) => onCreate(NEW_OBJECT_TYPES[index]!, true)
   return (
     <div className="modal-backdrop">
       <div className="modal dlg ins insert-object-dlg" {...dialogProps}>
@@ -42,18 +42,10 @@ export function InsertObjectDialog({
               onPick={setPicked}
               onSubmit={create}
             />
-            <label className="dlg-check">
-              <input
-                type="checkbox"
-                checked={asIcon}
-                onChange={(e) => setAsIcon(e.target.checked)}
-              />
-              {t('ribbonObjectDisplayAsIcon')}
-            </label>
           </div>
         </div>
         <div className="modal-actions">
-          <button onClick={() => onFromFile(asIcon)}>{t('ribbonObjectFromFile')}</button>
+          <button onClick={() => onFromFile(true)}>{t('ribbonObjectFromFile')}</button>
           <span className="dlg-actions-gap" />
           <button onClick={onClose}>{t('ribbonCancel')}</button>
           <button className="primary" autoFocus onClick={() => create(picked)}>

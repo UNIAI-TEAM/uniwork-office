@@ -25,7 +25,6 @@
       "@genoffice/pptx-engine/background-promote": [
         "../../packages/pptx-engine/src/background-promote.ts"
       ],
-      "@genoffice/pptx-engine/chart-subkind": ["../../packages/pptx-engine/src/chart-subkind.ts"],
       "@genoffice/pptx-engine/narration-text": ["../../packages/pptx-engine/src/narration-text.ts"],
       "@genoffice/pptx-ops": ["../../packages/pptx-ops/src/index.ts"],
       "@genoffice/pptx-ops/op-docs": ["../../packages/pptx-ops/src/op-docs.ts"],
