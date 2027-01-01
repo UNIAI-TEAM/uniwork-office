@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, useState } from 'react'
+import { act, createElement, useState, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
@@ -24,6 +24,11 @@ vi.mock('@genoffice/agent-core', async (original) => ({
     }
     restore() {}
   },
+}))
+const streaming = vi.hoisted(() => ({ wait: (): Promise<void> => Promise.resolve() }))
+vi.mock('../../../apps/docs/src/renderer/phased-content', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  waitForFullContent: () => streaming.wait(),
 }))
 vi.mock('react-konva', () =>
   Object.fromEntries(
@@ -88,7 +93,11 @@ afterEach(() => {
   editor = undefined
   resetUniworkAi()
   vi.unstubAllGlobals()
+  streaming.wait = () => Promise.resolve()
 })
+
+/** what the sheets panel handed its window with the last send */
+let handed: PreparedSkillMessage | undefined
 
 async function mount(app: string, read: (name: string) => Promise<string>) {
   const file =
@@ -122,7 +131,7 @@ async function mount(app: string, read: (name: string) => Promise<string>) {
     desktopApi: bridge,
     markdownApi: bridge,
   })
-  let panel
+  let panel: (path: string) => ReactElement
   if (app === 'docs') {
     editor = new Editor({
       extensions: editorExtensions,
@@ -137,16 +146,17 @@ async function mount(app: string, read: (name: string) => Promise<string>) {
         ],
       },
     })
-    panel = createElement(DocsLocale, {
-      initial: 'en',
-      children: createElement(DocsPanel, {
-        editor,
-        blocks: [],
-        settings,
-        filePath: file,
-        open: true,
-      } as never),
-    })
+    panel = (path) =>
+      createElement(DocsLocale, {
+        initial: 'en',
+        children: createElement(DocsPanel, {
+          editor,
+          blocks: [],
+          settings,
+          filePath: path,
+          open: true,
+        } as never),
+      })
   } else if (app === 'html') {
     const text = '<!doctype html><html><body><h1>Ordinary report</h1></body></html>'
     const deps = {
@@ -168,20 +178,21 @@ async function mount(app: string, read: (name: string) => Promise<string>) {
       onBriefConfirmed: noop,
       previewDraft: noop,
     } as unknown as HtmlAiDeps
-    panel = createElement(HtmlLocale, {
-      initial: 'en',
-      children: createElement(HtmlPanel, {
-        deps,
-        filePath: file,
-        onCollapse: noop,
-        editQueue: [],
-        onQueueEditInstruction: noop,
-        onQueueRemove: noop,
-        onQueueClear: noop,
-        onQueueFocus: noop,
-        onQueueConsume: noop,
-      }),
-    })
+    panel = (path) =>
+      createElement(HtmlLocale, {
+        initial: 'en',
+        children: createElement(HtmlPanel, {
+          deps,
+          filePath: path,
+          onCollapse: noop,
+          editQueue: [],
+          onQueueEditInstruction: noop,
+          onQueueRemove: noop,
+          onQueueClear: noop,
+          onQueueFocus: noop,
+          onQueueConsume: noop,
+        }),
+      })
   } else if (app === 'markdown') {
     editor = new Editor({
       extensions: buildExtensions({
@@ -198,46 +209,50 @@ async function mount(app: string, read: (name: string) => Promise<string>) {
       restoreSnapshot: noop,
       onRunDone: () => null,
     } as unknown as MarkdownAiDeps
-    panel = createElement(MarkdownLocale, {
-      initial: 'en',
-      children: createElement(MarkdownPanel, {
-        deps,
-        filePath: file,
-        open: true,
-        onCollapse: noop,
-        onExpand: noop,
-      }),
-    })
+    panel = (path) =>
+      createElement(MarkdownLocale, {
+        initial: 'en',
+        children: createElement(MarkdownPanel, {
+          deps,
+          filePath: path,
+          open: true,
+          onCollapse: noop,
+          onExpand: noop,
+        }),
+      })
   } else if (app === 'pdf') {
     const api = new Proxy(
       { fileName: () => 'ordinary.pdf', readOnly: () => false, selection: () => null },
       { get: (target, key) => (key in target ? Reflect.get(target, key) : () => null) },
     )
-    panel = createElement(PdfLocale, {
-      initial: 'en',
-      children: createElement(PdfPanel, { api: api as never, filePath: file, onCollapse: noop }),
-    })
+    panel = (path) =>
+      createElement(PdfLocale, {
+        initial: 'en',
+        children: createElement(PdfPanel, { api: api as never, filePath: path, onCollapse: noop }),
+      })
   } else if (app === 'slides') {
-    panel = createElement(SlidesLocale, {
-      initial: 'en',
-      children: createElement(SlidesPanel, {
-        slides: [],
-        current: 0,
-        selectedIds: [],
-        applySlide: noop,
-        applyDeck: noop,
-        fitWidthPx: 960,
-        settings,
-        currentFilePath: file,
-        open: true,
-        onCollapse: noop,
-      } as never),
-    })
+    panel = (path) =>
+      createElement(SlidesLocale, {
+        initial: 'en',
+        children: createElement(SlidesPanel, {
+          slides: [],
+          current: 0,
+          selectedIds: [],
+          applySlide: noop,
+          applyDeck: noop,
+          fitWidthPx: 960,
+          settings,
+          currentFilePath: path,
+          open: true,
+          onCollapse: noop,
+        } as never),
+      })
   } else {
-    function SheetHarness() {
+    function SheetHarness({ path }: { path: string }) {
       const [prompt, setPrompt] = useState('')
       const [busy, setBusy] = useState(false)
       return createElement(SheetsPanel, {
+        askUniBindingKey: path,
         isOpen: true,
         hasContent: true,
         chat: [],
@@ -258,6 +273,7 @@ async function mount(app: string, read: (name: string) => Promise<string>) {
           _display?: string,
           prepared?: PreparedSkillMessage,
         ) => {
+          handed = prepared
           harness.runs.push(prepared?.instruction ?? prompt)
           setPrompt('')
           setBusy(true)
@@ -275,15 +291,26 @@ async function mount(app: string, read: (name: string) => Promise<string>) {
         onCollapse: noop,
       })
     }
-    panel = createElement(SheetsLocale, { initial: 'en', children: createElement(SheetHarness) })
+    panel = (path) =>
+      createElement(SheetsLocale, {
+        initial: 'en',
+        children: createElement(SheetHarness, { path }),
+      })
   }
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
-  await act(async () => root!.render(panel))
+  await act(async () => root!.render(panel(file)))
   await flush()
   await flush()
-  return { bridge }
+  return {
+    bridge,
+    /** the same document under a new name */
+    rename: async () => {
+      await act(async () => root!.render(panel(file.replace('ordinary', 'renamed'))))
+      await flush()
+    },
+  }
 }
 
 async function selectAndSend() {
@@ -371,6 +398,66 @@ function organizations() {
       listeners.forEach((listener) => listener(status))
     })
 }
+
+it.each(['docs', 'html', 'markdown', 'pdf', 'slides'])(
+  '%s: a file renamed while the run is prepared gives the question and its skills back',
+  async (app) => {
+    const { bridge, rename } = await mount(app, async () => 'Use clear headings.')
+    let go!: () => void
+    const held = new Promise<void>((resolve) => (go = resolve))
+    // what each editor reads between Send and its run
+    if (app === 'docs') streaming.wait = () => held
+    else if (app === 'slides') bridge.beginHistoryBatch = () => held.then(() => false)
+    else bridge.getAiSettings = () => held.then(() => settings)
+    await selectAndSend()
+    expect(harness.runs).toEqual([])
+    await rename()
+    await act(async () => go())
+    await flush()
+    await flush()
+    expect(harness.runs).toEqual([])
+    expect(
+      container.querySelector<HTMLTextAreaElement>(
+        'textarea.ai-input, textarea[data-slides-ai-input]',
+      )!.value,
+    ).toBe('Draft the report')
+    expect(container.querySelectorAll('.ai-composer .ai-skill-chip')).toHaveLength(1)
+    expect(container.querySelector('.ai-stop-btn')).toBeNull()
+    expect(container.querySelector('.ai-msg-user')).toBeNull()
+  },
+)
+
+it('sheets: a file renamed after the send leaves the message able to give its skills back', async () => {
+  handed = undefined
+  const { rename } = await mount('sheets', async () => 'Use clear headings.')
+  await selectAndSend()
+  expect(container.querySelectorAll('.ai-composer .ai-skill-chip')).toHaveLength(0)
+  await rename()
+  expect(handed!.isCurrent()).toBe(true)
+  expect(handed!.permit!()).toBe('changed')
+  act(() => handed!.restore())
+  expect(container.querySelectorAll('.ai-composer .ai-skill-chip')).toHaveLength(1)
+})
+
+it('a file renamed while the skill bodies are read keeps the question and its skills', async () => {
+  let resolve!: (body: string) => void
+  const { rename } = await mount(
+    'markdown',
+    () =>
+      new Promise((done) => {
+        resolve = done
+      }),
+  )
+  await selectAndSend()
+  await rename()
+  await act(async () => resolve('Use clear headings.'))
+  await flush()
+  expect(harness.runs).toEqual([])
+  expect(container.querySelector<HTMLTextAreaElement>('textarea.ai-input')!.value).toBe(
+    'Draft the report',
+  )
+  expect(container.querySelectorAll('.ai-composer .ai-skill-chip')).toHaveLength(1)
+})
 
 describe.each(['docs', 'html', 'markdown', 'pdf', 'slides', 'sheets'])(
   '%s composer installed skills',

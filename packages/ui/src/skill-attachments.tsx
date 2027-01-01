@@ -73,7 +73,15 @@ export function useSkillAttachments(options: {
     }
   }, [])
   useEffect(() => {
-    clear()
+    // still reading the bodies: nothing goes out, and the text and its skills stay where they are
+    if (pending.current) cancel()
+    else {
+      // not `clear`: a message already handed to the app stays its own, and its permission is what
+      // says the file changed (so that its skills can go back with its text)
+      selectedRef.current = []
+      setSelected([])
+      clearNotice()
+    }
     // A different document or a revoked host capability cannot inherit a draft skill selection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.scopeKey, enabled])
