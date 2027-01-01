@@ -57,7 +57,8 @@ export function useShellAskUniAdapter(workspaceId = ''): AskUniAdapter {
         ? call(req as AskUniStreamRequest)
         : Promise.resolve({ ok: false as const, error: 'error' as const })
     },
-    cancel: (requestId) => v2Bridge().askUniStreamCancel?.({ requestId }),
+    cancel: (requestId, stop) =>
+      v2Bridge().askUniStreamCancel?.({ requestId, ...(stop ? { stop } : {}) }),
     onEvent: (cb) => v2Bridge().onAskUniStreamEvent?.(cb),
     // Home loads a conversation of its workspace through its own loader (AskUniThread's prop)
     loadMessages: () => Promise.reject(new Error('Home loads messages through its own loader')),

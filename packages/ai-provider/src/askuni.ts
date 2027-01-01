@@ -250,7 +250,14 @@ export type AskUniStreamEvent =
   | { type: 'delta'; requestId: string; text: string }
   | { type: 'citations'; requestId: string; citations: AskUniCitation[] }
   | { type: 'done'; requestId: string; message: AskUniMessage; usage?: AskUniStreamUsage }
-  | { type: 'error'; requestId: string; code: AskUniV2ErrorCode; retryAfterSeconds?: number }
+  | {
+      type: 'error'
+      requestId: string
+      code: AskUniV2ErrorCode
+      retryAfterSeconds?: number
+      /** the server said no end of the run: a Stop not taken or made before the send, a broken stream */
+      unconfirmed?: boolean
+    }
 
 export type AskUniStreamEventType = AskUniStreamEvent['type']
 /** exactly one of these ends every request */
@@ -259,6 +266,11 @@ export const isAskUniTerminalEvent = (ev: AskUniStreamEvent): boolean =>
 
 export interface AskUniStreamCancelRequest {
   requestId: string
+  /**
+   * The person's Stop: the server ends the run, and the request still gets its terminal event.
+   * Left out, the app only drops its connection and the run goes on at the server.
+   */
+  stop?: boolean
 }
 export type AskUniOkResult = { ok: true } | AskUniFailure
 
@@ -502,6 +514,7 @@ export function asAskUniStreamEvent(raw: unknown): AskUniStreamEvent | null {
         requestId,
         code: code as AskUniV2ErrorCode,
         ...asRetry(raw.retryAfterSeconds),
+        ...(raw.unconfirmed === true ? { unconfirmed: true } : {}),
       }
     }
     default:
@@ -703,7 +716,8 @@ export function createUniworkAskUniDocBridge(ipc: AskUniDocIpc): AskUniDocBridge
       )
     },
     async askUniDocStreamCancel(req) {
-      return asAskUniOkResult(await ipc.invoke(C.streamCancel, { requestId: req?.requestId }))
+      const sent = { requestId: req?.requestId, ...(req?.stop === true ? { stop: true } : {}) }
+      return asAskUniOkResult(await ipc.invoke(C.streamCancel, sent))
     },
     onAskUniDocStreamEvent(cb) {
       const listener = (_event: unknown, raw: unknown) => {

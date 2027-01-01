@@ -53,7 +53,7 @@ import {
   resolveQueueItem,
   type EditQueueItem,
 } from './ai/edit-queue'
-import { buildProjection } from './ai/redact'
+import { buildProjection, labelsInSource } from './ai/redact'
 import { Breadcrumb, type NodeState } from './components/Breadcrumb'
 import {
   Ribbon,
@@ -267,7 +267,9 @@ export default function App() {
     image: string
   } | null>(null)
   /** the range awaiting a label, with the selection text it was opened on */
-  const [redactDialog, setRedactDialog] = useState<(SourceRange & { seed: string }) | null>(null)
+  const [redactDialog, setRedactDialog] = useState<(SourceRange & { usedLabels: string[] }) | null>(
+    null,
+  )
 
   const editorRef = useRef<SourceEditorHandle>(null)
   const previewRef = useRef<PreviewFrameHandle>(null)
@@ -767,9 +769,11 @@ export default function App() {
         applyRedaction(clear)
         return
       }
-      // Never seed with the selected text: the label is what the model sees, so
-      // pre-filling the hidden value would leak it on a bare Enter press.
-      setRedactDialog({ ...range, seed: '' })
+      // the dialog makes its default from the names in the file, never from the selected words
+      setRedactDialog({
+        ...range,
+        usedLabels: labelsInSource(base, getMap()),
+      })
     },
     [applyRedaction, flushPending, getMap],
   )
@@ -2367,7 +2371,7 @@ export default function App() {
       )}
       {redactDialog && (
         <RedactDialog
-          seed={redactDialog.seed}
+          usedLabels={redactDialog.usedLabels}
           onSubmit={confirmRedaction}
           onCancel={cancelRedaction}
         />

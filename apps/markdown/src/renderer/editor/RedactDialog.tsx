@@ -1,9 +1,12 @@
-import { useRedactLabelField } from '@genoffice/ui'
+import { useState } from 'react'
+import { defaultRedactLabel, useRedactLabelField } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 
 interface Props {
-  /** starting label; never the covered text, which the label stands in for */
-  seed: string
+  /** the name the selection is already hidden under, when it is hidden again */
+  storedLabel?: string | null
+  /** every name hidden content already has in the file */
+  usedLabels: readonly string[]
   onSubmit: (label: string) => void
   onCancel: () => void
 }
@@ -13,8 +16,9 @@ interface Props {
  * ever sees, so the dialog shows the resulting marker as it is typed: the
  * reader should know exactly what is about to be exposed before committing.
  */
-export function RedactDialog({ seed, onSubmit, onCancel }: Props) {
-  const { t } = useI18n()
+export function RedactDialog({ storedLabel, usedLabels, onSubmit, onCancel }: Props) {
+  const { t, lang } = useI18n()
+  const [seed] = useState(() => storedLabel || defaultRedactLabel(lang, usedLabels))
   const field = useRedactLabelField(seed, onSubmit, onCancel)
 
   return (
@@ -43,15 +47,9 @@ export function RedactDialog({ seed, onSubmit, onCancel }: Props) {
           maxLength={field.maxLength}
           placeholder={t('redactDialogPlaceholder')}
           onChange={(e) => field.setValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && field.label) {
-              e.preventDefault()
-              onSubmit(field.label)
-            } else if (e.key === 'Escape') {
-              e.preventDefault()
-              onCancel()
-            }
-          }}
+          onCompositionStart={field.onCompositionStart}
+          onCompositionEnd={field.onCompositionEnd}
+          onKeyDown={field.onKeyDown}
         />
         <div className="redact-dialog-row">
           <button type="button" className="redact-dialog-btn" onClick={onCancel}>

@@ -54,6 +54,7 @@ function controlledClient() {
     end(t: AskUniStreamTerminal): void
   }> = []
   const client: AskUniStreamClient = {
+    stop: async () => true,
     stream: (req, { signal, onEvent }) =>
       new Promise<AskUniStreamTerminal>((resolve) => {
         calls.push({ req, signal, emit: onEvent, end: resolve })
