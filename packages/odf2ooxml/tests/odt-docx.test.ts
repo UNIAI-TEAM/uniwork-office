@@ -455,16 +455,36 @@ describe('convertOdtToDocx', () => {
       '<style:footer><text:p>Footer text</text:p></style:footer>' +
       '<style:header-left style:display="false"><text:p>Hidden</text:p></style:header-left>' +
       '</style:master-page>' +
+      '<style:master-page style:name="Other" style:page-layout-name="PM1">' +
+      '<style:header><text:p>Another header</text:p></style:header>' +
+      '</style:master-page>' +
       '</office:master-styles>' +
       '</office:document-styles>'
     const result = await convertOdtToDocx(await buildOdt(contentXml(body), styles))
+    // the header and footer of the page the body opens on are carried, not dropped
     expect(result.dropped).toEqual([
-      { what: 'headers-footers', count: 2 },
+      { what: 'headers-footers', count: 1 },
       { what: 'tracked-changes', count: 2 },
     ])
     const document = (await readDocxEntry(result.docx, 'word/document.xml')) ?? ''
     expect(document).toContain('body with inserted and text')
     expect(document).not.toContain('deleted words')
+  })
+
+  it('still reports a carried header or footer that loses a table or a drawing', async () => {
+    const styles =
+      `<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${NAMESPACES} office:version="1.2">` +
+      '<office:master-styles>' +
+      '<style:master-page style:name="Standard" style:page-layout-name="PM1">' +
+      '<style:header><text:p>Title</text:p>' +
+      '<table:table><table:table-column/><table:table-row><table:table-cell><text:p>cell</text:p></table:table-cell></table:table-row></table:table>' +
+      '</style:header>' +
+      '<style:footer><text:p>Page<draw:frame><draw:image/></draw:frame></text:p></style:footer>' +
+      '</style:master-page>' +
+      '</office:master-styles>' +
+      '</office:document-styles>'
+    const result = await convertOdtToDocx(await buildOdt(contentXml('<text:p>body</text:p>'), styles))
+    expect(result.dropped).toContainEqual({ what: 'headers-footers', count: 2 })
   })
 
   it('flattens a text frame into the flow and says so', async () => {
