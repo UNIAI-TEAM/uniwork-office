@@ -109,6 +109,13 @@ held a change of our own in it. `theirs` means the file is now GenOffice's, `bot
 - `apps/sheets/src/renderer/App.tsx`, `ExcelShell.tsx` — both: the unsent words are kept until another workbook opens or the account is cut.
 - `packages/ui/tests/mind-box.test.tsx` — ours: the sheet wrapper left the list, as it no longer draws its own box (`AiAskBox.tsx` is on it).
 
+## CLI and web
+
+- `packages/cli/src/formats/xlsx.ts`, `xlsx-gateway-ops.ts`, `xlsx-catalog.ts`, `commands/sheet.ts` — both: in-cell pictures and custom margins added; our recalculation and rename handling unchanged.
+- `packages/xlsx-gateway/src/gateway/xlsx-gateway.ts` — ours: GenOffice's restoring of original sheet names inside the writer is not taken, because our CLI and save resolution already do it and doing both renamed a swapped reference twice.
+- `web/modules/sheets/engine/save-plan.ts` — both: cleared cell pictures reach the web save.
+- `web/modules/sheets/bridge.test.ts` — ours: narrows the save result, which can now say the session was kept (the web frame never does).
+
 ## Strings and package files
 
 - `apps/sheets/src/renderer/i18n/app/*.ts` (all languages) — both: our strings kept; upstream keys added; 18 existing strings take upstream's new shorter wording (series, pivot overlap, subtotal, consolidate, goal seek, fill series, spelling).
