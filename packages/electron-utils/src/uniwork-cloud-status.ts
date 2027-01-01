@@ -76,6 +76,8 @@ export interface UniworkCloudStatusSnapshot {
   orgId?: string | null
   /** Selected organization display name (interpolated into `aiUniworkDisclosure` `{org}`). */
   orgName?: string | null
+  /** The account was read and belongs to no organization; absent while it is not read */
+  noOrganization?: boolean
   /**
    * The host knows it cannot name the account and the organization (a web frame its server tells
    * neither): no confirmation can be kept, and there is nothing to wait for.
@@ -165,6 +167,7 @@ export function parseUniworkCloudStatusSnapshot(
     accountId,
     orgId,
     orgName,
+    ...(r.noOrganization === true ? { noOrganization: true } : {}),
     ...(r.identityUnavailable === true ? { identityUnavailable: true } : {}),
   }
 }

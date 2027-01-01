@@ -28,6 +28,17 @@ describe('uniwork-cloud-status bridge', () => {
     expect(UNIWORK_CLOUD_STATUS_BRIDGE_KEY).toBe('uniworkCloudStatus')
   })
 
+  it('passes on that an account has no organization only when it says so', () => {
+    const snapshot = { state: 'ready', accountId: 'acc_1' }
+    expect(parseUniworkCloudStatusSnapshot({ ...snapshot, noOrganization: true })).toMatchObject({
+      noOrganization: true,
+    })
+    for (const noOrganization of [false, undefined, 'yes'])
+      expect(parseUniworkCloudStatusSnapshot({ ...snapshot, noOrganization })).not.toHaveProperty(
+        'noOrganization',
+      )
+  })
+
   it('parses valid cloud status snapshots and distinguishes cloud_unavailable from failed first reads', () => {
     expect(parseUniworkCloudStatusSnapshot(null)).toBeNull()
     expect(parseUniworkCloudStatusSnapshot(undefined)).toBeNull()

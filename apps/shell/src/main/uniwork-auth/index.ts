@@ -301,6 +301,20 @@ function cloudAccountView(): CloudAccountView {
 }
 
 /**
+ * The account was read and belongs to no organization. A list not read yet, a pending choice and
+ * memberships that are all unusable are not that.
+ */
+export function hasNoOrganization(status: AccountStatus): boolean {
+  return (
+    status.state === 'signed-in' &&
+    !status.needsOrgChoice &&
+    !status.orgsError &&
+    !status.org &&
+    !status.orgs?.length
+  )
+}
+
+/**
  * Token-free snapshot for editor preloads (`window.uniworkCloudStatus`); null
  * until the cloud controller has completed its first read.
  */
@@ -331,6 +345,9 @@ export function currentUniworkCloudStatusSnapshot(): UniworkCloudStatusSnapshot 
     accountId,
     orgId,
     orgName,
+    ...(signedIn && accountStatus && hasNoOrganization(accountStatus)
+      ? { noOrganization: true }
+      : {}),
   }
 }
 

@@ -50,6 +50,7 @@ import {
 import {
   configureUniworkAccount,
   currentUniworkCloudStatusSnapshot,
+  hasNoOrganization,
   registerAccountIpc,
   stopUniworkAccount,
   uniworkAccount,
@@ -275,5 +276,25 @@ describe('shell account + cloud status integration (RB1-1, RB1-4, RB1-8, RB1-9)'
     await account.logout()
     expect(warnSpy).toHaveBeenCalled()
     warnSpy.mockRestore()
+  })
+})
+
+describe('an account known to have no organization (the Mind notice keeps its confirmation)', () => {
+  const read = {
+    loggedIn: true,
+    state: 'signed-in' as const,
+    needsOrgChoice: false,
+  }
+  const org = { id: 'o1', name: 'Org', slug: 'org', role: 'member', membership: 'active' as const }
+  it.each([
+    ['the list was read and holds none', {}, true],
+    ['still restoring: not read yet', { state: 'refreshing' as const }, false],
+    ['a choice is pending', { needsOrgChoice: true }, false],
+    ['the list could not be read', { needsOrgChoice: true, orgsError: 'offline' }, false],
+    ['memberships, none of them usable', { orgs: [org] }, false],
+    ['an organization', { org, orgs: [org] }, false],
+    ['signed out', { loggedIn: false, state: 'signed-out' as const }, false],
+  ])('%s', (_case, over, expected) => {
+    expect(hasNoOrganization({ ...read, ...over } as never)).toBe(expected)
   })
 })
