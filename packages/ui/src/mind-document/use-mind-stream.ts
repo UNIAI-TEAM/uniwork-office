@@ -38,7 +38,8 @@ export interface MindWork {
 
 /** tokens as the server counted them */
 export interface MindUsageTotals {
-  reply: AgentTokenUsage
+  /** null while an answer runs, and for one the server did not count */
+  reply: AgentTokenUsage | null
   total: AgentTokenUsage
 }
 
@@ -145,6 +146,10 @@ export interface MindStream<S> {
   rollBack(messageId: string): (() => void) | undefined
   /** what the selection chip said of the question this answer was given to, while known */
   quoteOf(answerId: string): string | undefined
+  /** an undo is putting the file back: nothing is asked until it is there */
+  restoring: boolean
+  /** as of this instant, which a render may not show yet: a run or an undo holds the file */
+  held(): boolean
   /** the request key of the last question asked */
   lastKey(): string | null
   /** forget a turn that never was asked: nothing of it stays in the chat */
@@ -181,6 +186,10 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   /** what the selection chip said of the question behind each answer, from memory alone */
   const quotes = useRef(new Map<string, string>())
   const quoting = useRef<string | undefined>(undefined)
+  const [restoring, setRestoring] = useState(false)
+  const undoing = useRef(false)
+  /** counts the turns shown: what an undo says belongs to the one it was pressed on */
+  const shownTurns = useRef(0)
   const live = useRef({
     /** the id of the answer this turn stored */
     answer: undefined as string | undefined,
@@ -322,23 +331,38 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
       }),
   )
 
+  /** as of this instant: a run, or an undo, has the file */
+  const held = useCallback(() => turn.running || undoing.current, [turn])
+
   /** the file goes back to `snapshot`, which every later change is gone from */
   async function takeBack(snapshot: S, answer: string | undefined): Promise<void> {
+    // the press may come from a button drawn before another run or undo began
+    if (held()) return
+    const ids = [...points.current.keys()]
+    const from = answer ? ids.indexOf(answer) : -1
+    if (from >= 0 && points.current.get(ids[from]!) !== snapshot) return
+    undoing.current = true
+    setRestoring(true)
+    const shown = shownTurns.current
+    const say = (next: Partial<MindWork>): void => {
+      if (shown === shownTurns.current) setWork((w) => ({ ...w, ...next }))
+    }
     try {
       const note = await latest.current.editor.undo!(snapshot)
-      const ids = [...points.current.keys()]
-      const from = answer ? ids.indexOf(answer) : -1
       if (from >= 0) ids.slice(from).forEach((id) => points.current.delete(id))
-      setWork((w) => ({ ...w, undo: null, undone: true, undoNote: note || undefined }))
+      say({ undo: null, undone: true, undoFailed: false, undoNote: note || undefined })
     } catch (err) {
       console.warn('[mind] undo failed', err)
-      setWork((w) => ({ ...w, undoFailed: true }))
+      say({ undoFailed: true })
+    } finally {
+      undoing.current = false
+      setRestoring(false)
     }
   }
 
   const rollBack = (messageId: string): (() => void) | undefined => {
     const snapshot = points.current.get(messageId)
-    if (snapshot === undefined || turn.running) return undefined
+    if (snapshot === undefined || held()) return undefined
     // the last turn has its undo in the work line
     if (messageId === live.current.answer && work.undo) return undefined
     return () => void takeBack(snapshot, messageId)
@@ -348,6 +372,8 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
 
   /** forget what the last turn left on screen */
   const clear = useCallback(() => {
+    shownTurns.current++
+    setUsage((u) => u && { ...u, reply: null })
     live.current.answer = undefined
     live.current.moved = false
     live.current.snapshot = undefined
@@ -378,6 +404,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   /** `pending`: the job waiting on the file, which `question` only names */
   const send = useCallback(
     (question: string, key: string, pending: boolean, prepare?: MindSendOptions['prepare']) => {
+      if (held()) return
       live.current.last = { question, key, pending, prepare }
       quoting.current = undefined
       // the question on screen names the skills it went with
@@ -390,6 +417,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
               ...prepared,
               commit: () => {
                 prepared.commit?.()
+                quoting.current = prepared.label
                 patch({
                   skillNames: prepared.skills?.map((s) => s.name),
                   fileNames: prepared.fileNames,
@@ -409,7 +437,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
             }),
       )
     },
-    [turn, begin, patch],
+    [turn, begin, patch, held],
   )
 
   const ask = useCallback(
@@ -490,7 +518,8 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   }, [clear])
   const lastKey = useCallback(() => live.current.last?.key ?? null, [])
 
-  const settling = stopping || joined
+  // the queue waits for each of these
+  const settling = stopping || joined || restoring
   const stream = useMemo<AskUniStreamHandle>(
     () => ({
       state,
@@ -511,6 +540,8 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     conversationId,
     code,
     usage,
+    restoring,
+    held,
     quoteOf,
     rollBack,
     lastKey,

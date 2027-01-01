@@ -409,7 +409,8 @@ export function MindPanel(props: MindPanelProps): ReactElement {
   // the box may not be there yet: the call waits for it
   useEffect(() => {
     if (focusTick === focused.current) return
-    const box = section.current?.querySelector('textarea')
+    // the box's own field: a card of the editor's may have fields of its own
+    const box = section.current?.querySelector<HTMLTextAreaElement>('textarea.mind-box-field')
     if (!box) return
     focused.current = focusTick
     box.focus()

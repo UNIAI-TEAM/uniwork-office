@@ -67,6 +67,35 @@ describe('presets of the editor', () => {
     first.open()
   })
 
+  it('asks only the first of two pressed at once', async () => {
+    const { host, server } = fakeHost(BOUND, [answer('một')])
+    panel = await mountPanel({ host, editor: editor() })
+    const went: string[] = []
+    await act(async () => {
+      went.push(panel.session().request('Tóm tắt'), panel.session().request('Dịch'))
+    })
+    await panel.settle()
+
+    expect(went).toEqual(['sent', 'composer'])
+    expect(server.starts.map((s) => s.question)).toEqual(['Tóm tắt'])
+  })
+
+  it('holds one beside the person’s own words, and ignores a blank one', async () => {
+    const first = gate()
+    const { host, server } = fakeHost(BOUND, [answer('một', first.promise)])
+    panel = await mountPanel({ host, editor: editor() })
+    expect(await request('   ')).toBe('composer')
+    await panel.say('câu một')
+    await panel.type('đang gõ dở')
+
+    expect(await request('Tóm tắt')).toBe('queued')
+    expect(panel.box()!.value).toBe('đang gõ dở')
+    expect(panel.el.querySelector('.ai-queue-text')?.textContent).toBe('Tóm tắt')
+    first.open()
+    await panel.settle(2_000)
+    expect(server.starts.map((s) => s.question)).toEqual(['câu một'])
+  })
+
   it('asks one that came before the chat was there, once it is', async () => {
     const opened = gate()
     const { host, server } = fakeHost(BOUND, [answer('một')])
@@ -141,7 +170,8 @@ describe('what the editor draws in the panel', () => {
 describe('the selection a question was asked about', () => {
   it('stands under the sent question while the panel remembers it', async () => {
     const answers = [...BOUND.messages]
-    const { host, server } = fakeHost(BOUND, [answer('một')])
+    const first = gate()
+    const { host, server } = fakeHost(BOUND, [answer('một', first.promise)])
     host.open.mockImplementation(async () => ({
       conversation: BOUND.conversation,
       messages: [...answers],
@@ -153,11 +183,48 @@ describe('the selection a question was asked about', () => {
     panel = await mountPanel({ host, editor: editor(), box })
     await panel.say('cộng vùng này')
     expect(panel.el.querySelector('.askuni-v2-quote')?.textContent).toBe('B2:D9')
-    answers.push(msg('u1', 'user', 'cộng vùng này'), msg('M1', 'assistant', 'một'))
+    // the history holds the pair by the time the answer ends, and takes the live turn's place
+    answers.push(msg('u1', 'user', 'cộng vùng này'), msg('M1', 'assistant', 'một đã lưu'))
+    first.open()
     await panel.settle(2_000)
 
+    expect(panel.text()).toContain('một đã lưu')
     expect(panel.el.querySelectorAll('.askuni-v2-quote')).toHaveLength(1)
     expect(server.starts[0]).not.toHaveProperty('label')
+  })
+})
+
+describe('while the file is being put back', () => {
+  it('asks nothing and undoes nothing twice until the undo is done', async () => {
+    const undo = gate()
+    const port = editor(true)
+    port.undo = vi.fn(() => undo.promise)
+    const { host, server } = fakeHost(BOUND, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
+    ])
+    server.segments[1] = [answer('Đã thêm.'), answer('Xong câu sau.')]
+    panel = await mountPanel({ host, editor: port })
+    await panel.say('thêm cột')
+    const button = panel.button(vt('undo'))!
+    await act(async () => button.click())
+    await act(async () => button.click())
+    expect(await request('Tóm tắt')).toBe('composer')
+    await act(async () => {
+      panel.box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    await panel.settle(1_000)
+    expect(server.starts).toHaveLength(1)
+    expect(port.undo).toHaveBeenCalledTimes(1)
+
+    // the words are still in the box, and go once the file is back
+    expect(panel.box()!.value).toBe('Tóm tắt')
+    undo.open()
+    await panel.settle(2_000)
+    await act(async () => {
+      panel.box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    await panel.settle(2_000)
+    expect(server.starts.map((s) => s.question)).toEqual(['thêm cột', 'Tóm tắt'])
   })
 })
 

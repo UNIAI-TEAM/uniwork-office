@@ -128,9 +128,10 @@ export interface MindSession {
   /**
    * A preset of the editor. Asked now, and what stands in the box stays for the next message;
    * `waiting`: asked once the panel is ready; `composer`: it cannot go now and its words are in
-   * the box
+   * the box; `queued`: it cannot go now and the box holds the person's own words, so it waits
+   * held in the queue
    */
-  request(text: string): 'sent' | 'waiting' | 'composer'
+  request(text: string): 'sent' | 'waiting' | 'composer' | 'queued'
   /** put words in the box, if any are given, and take the keyboard there */
   compose(text?: string): void
   /** counts the calls for the keyboard */
@@ -605,7 +606,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const blocked = mind.moved || phase !== 'ready' || switching
   /** a lost start is being looked for: nothing else is asked meanwhile */
   const confirming = start?.state === 'finding' || start?.state === 'again'
-  const locked = blocked || confirming
+  const locked = blocked || confirming || mind.restoring
   const { queue, queueing, carried } = useMindQueue({
     stream: mind.stream,
     conversationId: mind.conversationId,
@@ -615,6 +616,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     ready: phase === 'ready',
     onChange: options.onQueueChange,
     submit: (question, { requestKey, attached }) => {
+      if (mindRef.current.held()) return false
       setMissingSkills([])
       setRefusal(null)
       send(() => mind.ask(question, requestKey, attached && preparing(attached)), true)
@@ -752,18 +754,35 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   }
 
   const request = (text: string): ReturnType<MindSession['request']> => {
+    // a preset of nothing asks nothing, and takes nothing from the box
+    if (!text.trim()) {
+      compose()
+      return 'composer'
+    }
     if (phase === 'loading') {
       preset.current = text
       return 'waiting'
     }
     const busy =
-      locked || mind.stream.state.status === 'streaming' || mind.stream.settling || queueing
-    if (busy || mind.review) {
+      locked ||
+      mind.held() ||
+      mind.stream.state.status === 'streaming' ||
+      mind.stream.settling ||
+      queueing
+    if (!busy && !mind.review) {
+      askBare(text, [])
+      return 'sent'
+    }
+    // what the person has in the box is theirs: the preset waits beside it
+    const own =
+      valueRef.current !== '' || skills.selected.length > 0 || boxRef.current?.empty() === false
+    if (!own) {
       compose(text)
       return 'composer'
     }
-    askBare(text, [])
-    return 'sent'
+    queue.setPaused(true)
+    queue.enqueue(text, { requestKey: crypto.randomUUID(), attached: { skills: [], box: null } })
+    return 'queued'
   }
   // what is handed out reads the panel as it is now, however long ago it was taken
   const requestRef = useRef(request)
@@ -810,7 +829,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     otherTurn: start?.other ?? null,
     stopOther,
     ask: (question, names) => {
-      if (locked) return
+      if (locked || mind.held()) return
       if (names) return askBare(question, names)
       const attached = takeAttached()
       const key = crypto.randomUUID()

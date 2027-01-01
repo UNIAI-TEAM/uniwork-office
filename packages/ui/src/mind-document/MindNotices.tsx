@@ -62,7 +62,8 @@ export function MindButton({
 /** changes whenever the work line may have another height; '' when there is no line */
 export function workLineKey({ work, joined, stream }: MindSession): string {
   const changed = work.changes.length + work.left.length
-  if (!joined && !work.running && !work.undone && changed === 0) return ''
+  const undoSaid = work.undone || work.undoFailed
+  if (!joined && !work.running && !undoSaid && changed === 0) return ''
   return `${joined}:${stream.state.status}:${work.running}:${work.changes.length}:${work.left.length}:${work.undone}:${work.undoFailed}:${work.undoNote ?? ''}`
 }
 
@@ -71,7 +72,9 @@ export function MindWorkLine({ session }: { session: MindSession }): ReactElemen
   const { work, lang, joined } = session
   const running = session.stream.state.status === 'streaming'
   if (joined) return <Working text={mindText(lang, 'answering')} />
-  if (work.changes.length + work.left.length === 0 && !work.undone) {
+  // an undo of an earlier turn is said here also where the last one changed nothing
+  const undoSaid = work.undone || work.undoFailed
+  if (work.changes.length + work.left.length === 0 && !undoSaid) {
     return work.running ? <Working text={mindText(lang, 'working')} /> : null
   }
   return (
@@ -79,9 +82,11 @@ export function MindWorkLine({ session }: { session: MindSession }): ReactElemen
       <Places places={work.changes} />
       {running ? (
         <Working text={mindText(lang, 'working')} />
-      ) : work.changes.length === 0 && !work.undone ? null : (
+      ) : work.changes.length === 0 && !undoSaid ? null : (
         <div className="mind-doc-work-row">
-          <span role="status">{mindText(lang, work.undone ? 'undone' : 'changed')}</span>
+          {work.undone || work.changes.length > 0 ? (
+            <span role="status">{mindText(lang, work.undone ? 'undone' : 'changed')}</span>
+          ) : null}
           {work.undo ? (
             <MindButton onClick={() => void work.undo!()}>{mindText(lang, 'undo')}</MindButton>
           ) : null}

@@ -81,8 +81,10 @@ export interface MindPrepared {
 
 const BEAT_MS = 20_000
 
-interface Run {
+interface Run<TSnapshot> {
   id: string
+  /** the editor this run started with: everything of it goes to that one, whatever the host hands over since */
+  editor: MindEditorPort<TSnapshot>
   abort: AbortController
   /** the answer streamed by the segment being followed */
   draft: string
@@ -118,7 +120,7 @@ export class MindTurn<TSnapshot = unknown> {
   readonly placeKey: string
   /** the server's count of the chat's moves as this panel last took it */
   epoch = 0
-  private run: Run | null = null
+  private run: Run<TSnapshot> | null = null
   private beatTimer: ReturnType<typeof setInterval> | undefined
   private runs = 0
   /** counts the panel taking or letting go of the chat */
@@ -250,9 +252,10 @@ export class MindTurn<TSnapshot = unknown> {
     return this.begin((run) => this.drive(run, question, pending, options))
   }
 
-  private begin(work: (run: Run) => Promise<void>): Promise<void> {
+  private begin(work: (run: Run<TSnapshot>) => Promise<void>): Promise<void> {
     if (this.run) return Promise.resolve()
-    const run: Run = {
+    const run: Run<TSnapshot> = {
+      editor: this.options.editor,
       id: `mind-${this.placeKey}-${++this.runs}`,
       abort: new AbortController(),
       draft: '',
@@ -277,14 +280,14 @@ export class MindTurn<TSnapshot = unknown> {
   }
 
   private async drive(
-    run: Run,
+    run: Run<TSnapshot>,
     question: string,
     pending: boolean,
     options: MindSendOptions,
   ): Promise<void> {
     const { routes, events } = this.options
     const requestKey = options.requestKey ?? this.newKey()
-    const { editor } = this.options
+    const { editor } = run
     run.told = true
     this.tell(() => editor.runStarted?.({ question: pending ? '' : question }))
     let prepared: MindPrepared | void = undefined
@@ -307,7 +310,7 @@ export class MindTurn<TSnapshot = unknown> {
       if (dropped()) return
       prepared?.commit?.()
     }
-    const request = this.startRequest(question, pending, { ...options, requestKey })
+    const request = this.startRequest(question, pending, { ...options, requestKey }, editor)
     if (prepared?.skills && prepared.skills.length > 0) request.skills = prepared.skills
     if (prepared?.fileNames && prepared.fileNames.length > 0) {
       request.file_names = prepared.fileNames
@@ -387,8 +390,9 @@ export class MindTurn<TSnapshot = unknown> {
   }
 
   /** segment after segment to the turn's end, or to a step the ledger refuses */
-  private async followTurn(run: Run, turnId: string, first: number): Promise<void> {
-    const { routes, editor, events } = this.options
+  private async followTurn(run: Run<TSnapshot>, turnId: string, first: number): Promise<void> {
+    const { routes, events } = this.options
+    const { editor } = run
     const { signal } = run.abort
     let segment = first
     for (;;) {
@@ -446,8 +450,9 @@ export class MindTurn<TSnapshot = unknown> {
     question: string,
     pending: boolean,
     options: MindSendOptions,
+    editor: MindEditorPort<TSnapshot>,
   ): MindTurnStartRequest {
-    const { skill } = this.options.editor
+    const { skill } = editor
     const asked = sanitizeAgentPayload(question)
     if ([...asked].length > MIND_QUESTION_MAX_RUNES) throw new MindRouteError('question_too_long')
     const chosen = this.options.model?.()
@@ -456,7 +461,7 @@ export class MindTurn<TSnapshot = unknown> {
       function: { name: tool.name, description: tool.description, parameters: tool.inputSchema },
     }))
     // the plan card needs what the preview cards need: an editor that shows what it would change
-    if (this.options.editor.preview && this.options.events?.onReview) tools.push(PRESENT_PLAN)
+    if (editor.preview && this.options.events?.onReview) tools.push(PRESENT_PLAN)
     return {
       request_key: options.requestKey ?? this.newKey(),
       question: asked,
@@ -476,7 +481,7 @@ export class MindTurn<TSnapshot = unknown> {
   }
 
   /** the segment's stream up to what ends it; null once the run is over */
-  private follow(run: Run, turnId: string, segment: number): Promise<SegmentEnd | null> {
+  private follow(run: Run<TSnapshot>, turnId: string, segment: number): Promise<SegmentEnd | null> {
     const { routes, events } = this.options
     return followSegment(routes, turnId, segment, run.abort.signal, {
       delta: (text) => {
@@ -497,7 +502,7 @@ export class MindTurn<TSnapshot = unknown> {
 
   /** the server stored an answer; `failure` is why the turn behind it did not work */
   private answered(
-    run: Run,
+    run: Run<TSnapshot>,
     message: MindMessage,
     usage: MindUsage | undefined,
     failure?: string,
@@ -520,13 +525,13 @@ export class MindTurn<TSnapshot = unknown> {
   }
 
   /** end a run from outside its own steps: a stop or a move */
-  private cut(run: Run): void {
+  private cut(run: Run<TSnapshot>): void {
     run.abort.abort()
     const result: AgentRunResult = { text: run.draft, cancelled: true, turnLimit: false }
     this.end(run, 'aborted', () => this.options.events?.onDone?.(result))
   }
 
-  private fail(run: Run, err: unknown): void {
+  private fail(run: Run<TSnapshot>, err: unknown): void {
     if (this.run !== run) return
     const code = err instanceof MindRouteError ? err.code : undefined
     if (code === 'mind_moved') return this.moved()
@@ -542,7 +547,7 @@ export class MindTurn<TSnapshot = unknown> {
   }
 
   /** every run ends once: onRunEnd, then onDone or onError */
-  private end(run: Run, outcome: AgentRunEnd['outcome'], report: () => void): void {
+  private end(run: Run<TSnapshot>, outcome: AgentRunEnd['outcome'], report: () => void): void {
     if (this.run !== run) return
     this.run = null
     try {
@@ -555,7 +560,7 @@ export class MindTurn<TSnapshot = unknown> {
       console.warn('[mind-turn] onRunEnd listener threw', err)
     }
     if (run.told) {
-      this.tell(() => this.options.editor.runEnded?.({ mutated: run.mutated || run.toolCutOff }))
+      this.tell(() => run.editor.runEnded?.({ mutated: run.mutated || run.toolCutOff }))
     }
     this.tellLeft(run)
     report()
@@ -570,7 +575,7 @@ export class MindTurn<TSnapshot = unknown> {
     }
   }
 
-  private tellLeft(run: Run): void {
+  private tellLeft(run: Run<TSnapshot>): void {
     if (run.left.size === 0) return
     const changes = [...run.left.values()].flat()
     run.left.clear()
