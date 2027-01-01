@@ -383,6 +383,30 @@ function styleRotaterAnchor(anchor: Konva.Rect, size: number): void {
   })
 }
 
+/** The near-black edge outside a white selection frame. It vanishes on dark, and shows where the
+ * frame runs over something light. `stem`: how far the rotate handle is from the frame. */
+function strokeFrameEdge(ctx: Konva.Context, frame: Konva.Shape, stem = 0): void {
+  if (frame.stroke() !== '#ffffff') return
+  const [w, h, line] = [frame.width(), frame.height(), frame.strokeWidth()]
+  ctx.setAttr('strokeStyle', CANVAS_COLORS.selectionEdge.stroke)
+  ctx.setAttr('lineWidth', line)
+  ctx.beginPath()
+  ctx.rect(-line, -line, w + 2 * line, h + 2 * line)
+  if (stem) {
+    ctx.moveTo(w / 2 + line, -line)
+    ctx.lineTo(w / 2 + line, -stem)
+  }
+  ctx.stroke()
+}
+
+/** The frame of one of several selected objects, with its edge */
+function drawOwnFrame(ctx: Konva.Context, frame: Konva.Shape): void {
+  strokeFrameEdge(ctx, frame)
+  ctx.beginPath()
+  ctx.rect(0, 0, frame.width(), frame.height())
+  ctx.strokeShape(frame)
+}
+
 /** Find a node by sourceId (top level + recursively inside groups; while editing inside a group the selection may contain children). */
 function findNodeDeep(nodes: RenderNode[], id: string): RenderNode | undefined {
   for (const n of nodes) {
@@ -1109,6 +1133,19 @@ export function SlideCanvas({
     }
   }, [drawMode, onDrawCancel])
 
+  // The Transformer draws its frame and the line to the rotate handle as one shape
+  useEffect(() => {
+    const tr = trRef.current
+    const frame = tr?.findOne<Konva.Shape>('.back')
+    const draw = frame?.sceneFunc()
+    if (!tr || !frame || !draw) return
+    frame.sceneFunc((ctx, shape) => {
+      strokeFrameEdge(ctx, shape, tr.rotateEnabled() ? tr.rotateAnchorOffset() : 0)
+      draw(ctx, shape)
+    })
+    return () => void frame.sceneFunc(draw)
+  }, [])
+
   // Resize modifiers (PowerPoint): Shift keeps the aspect ratio and snaps rotation to 15° steps;
   // Ctrl on Windows scales about the center (Konva itself honours Alt/Option for that).
   const [shiftHeld, setShiftHeld] = useState(false)
@@ -1762,7 +1799,7 @@ export function SlideCanvas({
           keepRatio={ratioLocked}
           centeredScaling={ctrlHeld && !isMac}
           borderStroke={selStroke}
-          anchorStroke={selStroke}
+          anchorStroke={CANVAS_COLORS.selectionEdge.stroke}
           anchorFill="#ffffff"
           // The canvas is CSS-scaled: divide every chrome size by zoom so the frame keeps a constant on-screen weight
           borderStrokeWidth={hairline}
@@ -2405,20 +2442,22 @@ function NodeView({
       }
       const sx = Math.abs(t.scaleX())
       const sy = Math.abs(t.scaleY())
-      onTransform(
-        node.sourceId,
-        {
-          // The offset point stays the drawn box's center at any scale, so the model's
-          // unrotated top-left is always position − half of the NEW size
-          x: t.x() - (box.w * sx) / 2,
-          y: t.y() - (box.h * sy) / 2,
-          w: box.w * sx,
-          h: box.h * sy,
-          rotationDeg: t.rotation(),
-        },
-        undefined,
-        insideGroupId,
+      const next = {
+        // The offset point stays the drawn box's center at any scale, so the model's
+        // unrotated top-left is always position − half of the NEW size
+        x: t.x() - (box.w * sx) / 2,
+        y: t.y() - (box.h * sy) / 2,
+        w: box.w * sx,
+        h: box.h * sy,
+        rotationDeg: t.rotation(),
+      }
+      // A press and release on a handle changes nothing: committing it would mark the deck
+      // unsaved and drop redo
+      const changed = (['x', 'y', 'w', 'h', 'rotationDeg'] as const).some(
+        (k) => Math.abs(next[k] - (box[k] ?? 0)) > 1e-6,
       )
+      if (!changed && !previewSentRef.current) return
+      onTransform(node.sourceId, next, undefined, insideGroupId)
       t.scaleX(t.scaleX() < 0 ? -1 : 1)
       t.scaleY(t.scaleY() < 0 ? -1 : 1)
     },
@@ -2586,6 +2625,7 @@ function NodeView({
           <Rect
             width={box.w}
             height={box.h}
+            sceneFunc={drawOwnFrame}
             stroke={selStroke}
             strokeWidth={selHairline ?? chromeHairline(zoom)}
             strokeScaleEnabled={false}

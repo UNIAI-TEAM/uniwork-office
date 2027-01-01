@@ -26,7 +26,7 @@ import {
   equationInsertFrame,
   graphicFrameInsertFrame,
 } from './insert-defaults'
-import { defaultShapeStyle } from './default-shape'
+import { defaultShapeStyle, shapeTextStart } from './default-shape'
 import { tableInsertSpec } from './table-insert'
 import { textBoxInsertSpec } from './textbox-insert'
 import { WORDART_FONT_PT, wordArtInsertSpec } from './wordart-insert'
@@ -67,7 +67,9 @@ export async function insertShapeAt(
       wPx: Math.round(rect.w),
       hPx: Math.round(rect.h),
       fitWidthPx: FIT_WIDTH,
-      ...(isLine ? { stroke: { color: '#000000', widthPt: 1 } } : defaultShapeStyle()),
+      ...(isLine
+        ? { stroke: { color: '#000000', widthPt: 1 } }
+        : { ...defaultShapeStyle(), ...shapeTextStart() }),
     })
     if (!r) return
     let updated = r.slide

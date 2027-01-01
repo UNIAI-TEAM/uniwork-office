@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const th = {
+  appImageZoomIn: 'ขยาย',
+  appImageZoomOut: 'ย่อ',
+  appImageActualSize: 'ขนาดจริง',
+  appImageFitWindow: 'พอดีกับหน้าต่าง',
+  appImageCloseEsc: 'ปิด (Esc)',
   redactMenuLabel: 'ซ่อนส่วนที่เลือกจาก Mind',
   redactDialogDesc:
     'เนื้อหาที่เลือกยังอยู่ในเอกสารและไฟล์ แต่ Mind จะเห็นเพียงตัวแทนด้านล่าง ตั้งชื่อเพื่อให้ Mind รู้ว่าแทนอะไร',
@@ -204,6 +209,7 @@ export const th = {
   appCtxResetSlide: 'รีเซ็ตสไลด์',
   appCtxSizePosition: 'ขนาดและตำแหน่ง…',
   appCtxSetDefaultShape: 'ตั้งเป็นรูปร่างเริ่มต้น',
+  appCtxViewPicture: 'ดูรูปภาพ',
   appCtxChangeShape: 'เปลี่ยนรูปร่าง…',
   appCtxEditPoints: 'แก้ไขจุด',
   appCtxGroup: 'จัดกลุ่ม',

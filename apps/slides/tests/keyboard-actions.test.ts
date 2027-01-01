@@ -1188,3 +1188,91 @@ describe('Enter / F2 on a selected text shape', () => {
     expect(field.setEditing).not.toHaveBeenCalled()
   })
 })
+
+describe('non-Latin keyboard layouts (#3520)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    document.body.innerHTML = ''
+  })
+
+  it('resolves Ctrl+C / Ctrl+V by physical key under an Arabic layout', () => {
+    const ctx = makeCtx({ selectedIds: ['s1'] })
+    // Arabic keyboard: the KeyC position emits 'ؤ', KeyV emits 'ر', but e.code stays Latin.
+    const copy = new KeyboardEvent('keydown', {
+      key: 'ؤ',
+      code: 'KeyC',
+      ctrlKey: true,
+      cancelable: true,
+    })
+    handleGlobalKeydown(ctx, copy, 'Win32')
+    expect(copy.defaultPrevented).toBe(true)
+    expect(clipboardActions.copySelected).toHaveBeenCalledTimes(1)
+
+    const paste = new KeyboardEvent('keydown', {
+      key: 'ر',
+      code: 'KeyV',
+      ctrlKey: true,
+      cancelable: true,
+    })
+    handleGlobalKeydown(ctx, paste, 'Win32')
+    expect(paste.defaultPrevented).toBe(true)
+    expect(clipboardActions.pasteClipboard).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not turn AltGraph letters into chords', () => {
+    const e = new KeyboardEvent('keydown', {
+      key: 'c',
+      code: 'KeyC',
+      ctrlKey: true,
+      altKey: true,
+      cancelable: true,
+    })
+    // getModifierState is not populated by the constructor in jsdom; emulate AltGraph
+    vi.spyOn(e, 'getModifierState').mockReturnValue(true)
+    handleGlobalKeydown(makeCtx({ selectedIds: ['s1'] }), e, 'Win32')
+    expect(clipboardActions.copySelected).not.toHaveBeenCalled()
+  })
+})
+
+describe('chords and keys that must not reach the deck', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    document.body.innerHTML = ''
+    window.getSelection()?.removeAllRanges()
+  })
+
+  const ctrlX = (init: KeyboardEventInit) =>
+    new KeyboardEvent('keydown', { code: 'KeyX', ctrlKey: true, cancelable: true, ...init })
+
+  it('leaves an Arabic-layout cut to text selected in plain DOM', () => {
+    selectText()
+    const e = ctrlX({ key: '\u0621' })
+    handleGlobalKeydown(makeCtx({ selectedIds: ['s1'] }), e, 'Win32')
+    expect(e.defaultPrevented).toBe(false)
+    expect(clipboardActions.cutSelected).not.toHaveBeenCalled()
+  })
+
+  it('does not take a key the input method is composing for a chord', () => {
+    for (const init of [
+      { key: 'Process', keyCode: 229 },
+      { key: '\u0621', isComposing: true },
+      { key: 'x', keyCode: 229 },
+      { key: 'x', isComposing: true },
+    ]) {
+      handleGlobalKeydown(makeCtx({ selectedIds: ['s1'] }), ctrlX(init), 'Win32')
+    }
+    expect(clipboardActions.cutSelected).not.toHaveBeenCalled()
+  })
+
+  it('does nothing to the deck while the picture viewer is open', () => {
+    const mask = document.createElement('div')
+    mask.className = 'gs-imgview-mask'
+    document.body.appendChild(mask)
+    for (const key of ['Delete', 'Backspace', 'ArrowRight']) {
+      const e = new KeyboardEvent('keydown', { key, cancelable: true })
+      handleGlobalKeydown(makeCtx({ selectedIds: ['s1'] }), e, 'Win32')
+      expect(e.defaultPrevented).toBe(false)
+    }
+    expect(clipboardActions.deleteSelected).not.toHaveBeenCalled()
+  })
+})
