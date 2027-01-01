@@ -105,3 +105,9 @@ what was kept (ours, theirs, or both merged).
 
 - `apps/markdown/src/renderer/App.tsx` (`sourceWrap`, our earlier port):
   **theirs**, a choice made first is no longer overwritten by the stored one.
+
+## HTML print and export of a page declaring another charset (H02)
+
+- `apps/html/src/main/html-main.ts` (`renderPrintPdf`, Word export): **merged**,
+  their `utf8Page` wraps both writes; our export and print paths are otherwise
+  unchanged. "Name with AI" from the same snapshot is not taken.
