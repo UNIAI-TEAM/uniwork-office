@@ -8509,12 +8509,13 @@ app.whenReady().then(async () => {
   // are short-lived and unattended)
   if (headlessArgv.kind === 'none') {
     startRendererWatchdog({
-      describe: (wc) => tabManager?.describeWebContents(wc.id) ?? null,
-      parentWindow: (wc) => BrowserWindow.fromWebContents(wc) ?? shellWindow,
+      describe: (wc) => tabManager?.describeWebContents(wc.id) ?? describeDetached(wc.id),
+      parentWindow: (wc) =>
+        detachedWindowForWebContents(wc.id) ?? BrowserWindow.fromWebContents(wc) ?? shellWindow,
       closeDocument: async (wc) => {
         const id = tabManager?.tabIdForWebContents(wc.id)
         if (id && tabManager) await tabManager.closeTab(id)
-        else BrowserWindow.fromWebContents(wc)?.close()
+        else (detachedWindowForWebContents(wc.id) ?? BrowserWindow.fromWebContents(wc))?.close()
       },
       t: (key, params) => tm(key, params),
     })

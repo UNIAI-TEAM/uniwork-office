@@ -1,7 +1,7 @@
 import { app, dialog, webContents } from 'electron'
 import type { BrowserWindow, ProcessMetric, WebContents } from 'electron'
 import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 /**
  * Renderer resource watchdog. A document renderer that keeps a core busy or
@@ -97,6 +97,19 @@ interface HostedDocument {
   info: WatchdogDocumentInfo
 }
 
+/** the title a document's button shows; documents of the same name get their folder, or else their path */
+function documentLabel(doc: HostedDocument, all: readonly HostedDocument[]): string {
+  const { title, filePath } = doc.info
+  const withFolder = (d: HostedDocument): string =>
+    d.info.filePath ? `${d.info.title} (${basename(dirname(d.info.filePath))})` : d.info.title
+  if (!filePath || all.filter((d) => d.info.title === title).length < 2) return title
+  const label = withFolder(doc)
+  return all.filter((d) => withFolder(d) === label).length < 2 ? label : filePath
+}
+
+/** a renderer process; the system may give its pid to another one later */
+const rendererKey = (metric: ProcessMetric): string => `${metric.pid}:${metric.creationTime}`
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** short CDP CPU profile of a live renderer; false when another debugger holds it */
@@ -122,7 +135,7 @@ async function captureCpuProfile(wc: WebContents, outPath: string, ms: number): 
 
 export function startRendererWatchdog(options: RendererWatchdogOptions): () => void {
   const opts = { ...DEFAULTS, ...options }
-  const states = new Map<number, RendererState>()
+  const states = new Map<string, RendererState>()
 
   /** every live webContents hosted by this renderer process */
   const webContentsOn = (pid: number): WebContents[] =>
@@ -170,7 +183,7 @@ export function startRendererWatchdog(options: RendererWatchdogOptions): () => v
     // a document closed while the profile was taken is not offered any more
     const documents = hosted.filter((d) => !d.wc.isDestroyed())
     if (documents.length === 0) return
-    const state = states.get(metric.pid)
+    const state = states.get(rendererKey(metric))
     if (!state || state.prompting) return
     state.prompting = true
     try {
@@ -183,7 +196,9 @@ export function startRendererWatchdog(options: RendererWatchdogOptions): () => v
       const buttons = shared
         ? [
             opts.t('watchdogWait'),
-            ...documents.map((d) => opts.t('watchdogCloseNamed', { title: d.info.title })),
+            ...documents.map((d) =>
+              opts.t('watchdogCloseNamed', { title: documentLabel(d, documents) }),
+            ),
             opts.t('watchdogIgnore'),
           ]
         : [opts.t('watchdogWait'), opts.t('watchdogClose'), opts.t('watchdogIgnore')]
@@ -232,22 +247,22 @@ export function startRendererWatchdog(options: RendererWatchdogOptions): () => v
     } catch {
       return
     }
-    const seen = new Set<number>()
+    const seen = new Set<string>()
     for (const metric of metrics) {
       if (metric.type !== 'Tab') continue
       const hosted = webContentsOn(metric.pid)
       const wc = hosted[0]
       if (!wc) continue
-      seen.add(metric.pid)
+      seen.add(rendererKey(metric))
       // workingSetSize is reported in kilobytes
       const memoryMB = metric.memory.workingSetSize / 1024
-      const state = states.get(metric.pid) ?? {
+      const state = states.get(rendererKey(metric)) ?? {
         hot: 0,
         reportedAt: 0,
         prompting: false,
         ignored: false,
       }
-      states.set(metric.pid, state)
+      states.set(rendererKey(metric), state)
       // percentCPUUsage is normalized differently per platform (a full core
       // read 10% on a 10-core Mac): derive one-core percent from the
       // cumulative CPU seconds between two samples instead. The figure
@@ -295,7 +310,7 @@ export function startRendererWatchdog(options: RendererWatchdogOptions): () => v
         )
       }
     }
-    for (const pid of states.keys()) if (!seen.has(pid)) states.delete(pid)
+    for (const key of states.keys()) if (!seen.has(key)) states.delete(key)
   }
 
   const timer = setInterval(sample, opts.sampleMs)

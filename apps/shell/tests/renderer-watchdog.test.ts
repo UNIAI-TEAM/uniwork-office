@@ -259,6 +259,55 @@ describe('renderer watchdog when one renderer hosts several documents', () => {
     stop()
   })
 
+  it('tells two documents of the same name apart by their folder, or else their path', async () => {
+    const files: Record<number, string> = {
+      1: '/work/Q1/Budget.xlsx',
+      2: '/work/Q2/Budget.xlsx',
+      3: '/old/Q2/Budget.xlsx',
+      4: '/work/Q1/Plan.xlsx',
+    }
+    allWebContents = Object.keys(files).map((id) => fakeWc(Number(id), 10))
+    const titles: unknown[] = []
+    const stop = startRendererWatchdog({
+      describe: (wc) => ({
+        kind: 'sheets',
+        title: files[wc.id]!.split('/').pop()!,
+        filePath: files[wc.id]!,
+      }),
+      parentWindow: () => null,
+      closeDocument: vi.fn(),
+      t: (key, params) => {
+        if (key === 'watchdogCloseNamed') titles.push(params?.title)
+        return key
+      },
+      sampleMs: 1_000,
+      memoryLimitMB: 1_000,
+      hotSamplesBeforeReport: 2,
+      profileMs: 0,
+    })
+    metrics = [tabMetric(10, 1_600, 0)]
+    await vi.advanceTimersByTimeAsync(2_100)
+    expect(titles).toEqual([
+      'Budget.xlsx (Q1)',
+      '/work/Q2/Budget.xlsx',
+      '/old/Q2/Budget.xlsx',
+      'Plan.xlsx',
+    ])
+    stop()
+  })
+
+  it('a process that gets the pid of a silenced one is judged anew', async () => {
+    showMessageBox.mockResolvedValue({ response: 2 })
+    const stop = startHosting([[1, 'budget.xlsx']])
+    metrics = [{ ...tabMetric(10, 1_600, 0), creationTime: 1 }]
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(showMessageBox).toHaveBeenCalledTimes(1)
+    metrics = [{ ...tabMetric(10, 1_600, 0), creationTime: 2 }]
+    await vi.advanceTimersByTimeAsync(2_100)
+    expect(showMessageBox).toHaveBeenCalledTimes(2)
+    stop()
+  })
+
   it('the wait button closes nothing', async () => {
     const closeDocument = vi.fn()
     showMessageBox.mockResolvedValue({ response: 0 })
