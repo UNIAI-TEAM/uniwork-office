@@ -189,6 +189,23 @@ describe('mind document queue', () => {
     expect(waiting()).toEqual(['câu hai'])
   })
 
+  it.each(['mind_moved', 'mind_disabled', 'forbidden'])(
+    'a queued message refused with %s is not lost',
+    async (code) => {
+      const first = gate()
+      const { host, server } = fakeHost(BOUND, [answer('một', first.promise)])
+      panel = await mountPanel({ host, editor: editor() })
+      await panel.say('câu một')
+      await panel.say('câu hai')
+      server.refuse.start = code
+      first.open()
+      await panel.settle(5_000)
+
+      expect(asked(server)).toEqual(['câu một', 'câu hai'])
+      expect(waiting()).toEqual(['câu hai'])
+    },
+  )
+
   it('a stopped answer the server stored holds the queue', async () => {
     const first = gate()
     const { host, server } = fakeHost(BOUND, [

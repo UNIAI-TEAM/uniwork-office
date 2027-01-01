@@ -43,7 +43,13 @@ export function useMindQueue(options: MindQueueOptions): {
     bound: stream.state.conversationId ?? '',
     draft: stream.resets,
     accepted: stream.state.started,
-    ending: () => (blocked ? 'stopped' : cardWaiting ? 'card' : askUniEnding(stream.state)),
+    ending: () => {
+      const { started, status } = stream.state
+      // a turn the server never took up gives its message back, whatever else holds the queue
+      if (!started && (blocked || status === 'error')) return 'refused'
+      if (blocked) return 'stopped'
+      return cardWaiting ? 'card' : askUniEnding(stream.state)
+    },
     submit: (text, meta) => {
       if (blocked) return false
       options.submit(text, meta.requestKey)

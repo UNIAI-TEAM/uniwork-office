@@ -76,6 +76,8 @@ describe('mind document panel', () => {
     await panel.say('Thêm cột tháng 12')
 
     expect(panel.text()).toContain(vt('changed'))
+    // part of the conversation, so the thread scrolls to it with the rest
+    expect(panel.el.querySelector('.askuni-v2-thread')?.textContent).toContain(vt('changed'))
     await panel.press(vt('undo'))
     expect(port.undone).toEqual(['before'])
     expect(panel.text()).toContain(vt('undone'))
@@ -130,6 +132,8 @@ describe('mind document panel', () => {
 
     expect(panel.text()).toContain(vt(key))
     expect(panel.box()).toBeNull()
+    // no chat is named over a panel that shows none
+    expect(panel.text()).not.toContain(vt('untitled'))
   })
 
   it('turns off when the server refuses a question because Mind is off', async () => {

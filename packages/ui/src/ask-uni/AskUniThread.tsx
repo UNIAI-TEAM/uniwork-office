@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import type {
   AskUniMessage,
   AskUniMessagesResult,
@@ -40,6 +40,8 @@ export interface AskUniThreadProps {
   userName?: string | undefined
   /** a line under one stored turn: where a document's panel says the chat came to it */
   divider?: { afterId: string; text: string } | undefined
+  /** what follows the last turn, scrolled with it; `key` changes when its height may */
+  tail?: { key: string; node: ReactNode } | undefined
   /**
    * Mind's proposals may be decided here: the server says actions are on and the organization's
    * ceiling allows them. Anything else shows the rows with no button.
@@ -132,6 +134,7 @@ export function AskUniThread({
   userName,
   actionsOn = false,
   divider,
+  tail,
 }: AskUniThreadProps): ReactElement {
   const patches = useProposalPatches()
   const proposalState = { patches, readOnly: !actionsOn }
@@ -261,7 +264,7 @@ export function AskUniThread({
   useEffect(() => {
     const el = scroller.current
     if (el && pinned.current) el.scrollTop = el.scrollHeight
-  }, [stored.length, state.draft, state.status, state.steps, state.proposals, live])
+  }, [stored.length, state.draft, state.status, state.steps, state.proposals, live, tail?.key])
 
   const errorText = (): string => {
     const code = state.errorCode
@@ -439,6 +442,7 @@ export function AskUniThread({
       )}
       <ul className="askuni-v2-turns" aria-busy={streaming || loading}>
         {turns}
+        {tail?.node ? <li>{tail.node}</li> : null}
         {loading ? <li className="askuni-v2-loading">{t('askUniV2ThreadLoading')}</li> : null}
         {firstLoad && loadFailed ? (
           <li className="askuni-v2-error" role="alert">

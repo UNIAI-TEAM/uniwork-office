@@ -149,8 +149,9 @@ export function MindHeader({
   extra?: ReactNode
 }): ReactElement {
   const { lang } = session
-  const title = session.title || mindText(lang, 'untitled')
   const ready = session.phase === 'ready'
+  // a panel that shows no chat names none
+  const title = ready ? session.title || mindText(lang, 'untitled') : mindText(lang, 'region')
   return (
     <header className="mind-doc-head">
       <UniAiMark size={20} />

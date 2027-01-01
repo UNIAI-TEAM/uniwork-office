@@ -14,7 +14,7 @@ import { ASKUNI_MAX_QUESTION, AskUniComposerBox } from '../ask-uni/AskUniCompose
 import { AskUniThread } from '../ask-uni/AskUniThread'
 import '../ask-uni/ask-uni.css'
 import { MindHeader } from './MindHeader'
-import { MindButton, MindCard, MindState, MindWorkLine } from './MindNotices'
+import { MindButton, MindCard, MindState, MindWorkLine, workLineKey } from './MindNotices'
 import type { MindSession } from './use-mind-session'
 import './mind-document.css'
 
@@ -124,6 +124,7 @@ function Chat({
   const { lang, stream, conversationId, queue, moved } = session
   const empty = conversationId === null && stream.state.status === 'idle'
   const waiting = queue.queued.length
+  const workKey = workLineKey(session)
   const unsent =
     waiting === 0
       ? undefined
@@ -159,9 +160,13 @@ function Chat({
                 }
               : undefined
           }
+          // the queue growing under the thread shortens it, as the work line does
+          tail={{
+            key: `${workKey}:${waiting}`,
+            node: workKey ? <MindWorkLine session={session} /> : null,
+          }}
         />
       )}
-      <MindWorkLine session={session} />
       {session.noWebSearch ? <p className="mind-doc-note">{mindText(lang, 'noWeb')}</p> : null}
       {session.leftBehind && waiting > 0 ? (
         <p className="mind-doc-note">{mindText(lang, 'leftBehind')}</p>

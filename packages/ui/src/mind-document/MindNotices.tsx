@@ -59,6 +59,12 @@ export function MindButton({
   )
 }
 
+/** changes whenever the work line may have another height; '' when there is no line */
+export function workLineKey({ work, joined, stream }: MindSession): string {
+  if (!joined && !work.running && work.changes.length === 0) return ''
+  return `${joined}:${stream.state.status}:${work.running}:${work.changes.length}:${work.undone}:${work.undoFailed}`
+}
+
 /** what the turn is doing to the file, and what it did, with the one undo of the whole turn */
 export function MindWorkLine({ session }: { session: MindSession }): ReactElement | null {
   const { work, lang, joined } = session

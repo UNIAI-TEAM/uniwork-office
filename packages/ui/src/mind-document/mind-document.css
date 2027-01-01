@@ -5,6 +5,7 @@
 }
 
 .mind-doc-head {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -65,20 +66,19 @@
 }
 
 .mind-doc-recent {
-  position: relative;
   flex-shrink: 0;
 }
 
+/* under the head, not under its button: a narrow panel keeps all of it */
 .mind-doc-menu {
   position: absolute;
   z-index: 20;
-  inset-block-start: calc(100% + 4px);
-  inset-inline-end: 0;
+  inset-block-start: calc(100% - 4px);
+  inset-inline-end: 8px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  inline-size: 240px;
-  max-inline-size: calc(100vw - 32px);
+  inline-size: min(260px, calc(100% - 16px));
   max-block-size: 320px;
   overflow-y: auto;
   padding: 4px;
@@ -202,7 +202,6 @@
 }
 
 .mind-doc-work {
-  padding: 6px 12px 0;
   font-size: 13px;
   color: var(--text);
 }
@@ -227,11 +226,6 @@
 
 .mind-doc-working {
   margin: 0;
-  padding: 6px 12px 0;
-}
-
-.mind-doc-work .mind-doc-working {
-  padding-inline: 0;
 }
 
 .mind-doc-foot {
@@ -241,4 +235,12 @@
 .mind-doc-foot .mind-doc-card {
   margin-inline: 0;
   margin-block-end: 8px;
+}
+
+/* no box stands on the queue's foot here, so it closes by itself */
+.mind-doc-foot .ai-queue-strip {
+  margin: 0;
+  padding-block-end: 8px;
+  border-block-end: 1px solid var(--border);
+  border-radius: var(--radius-12);
 }
