@@ -93,7 +93,12 @@ export function openFileBackedDocument(path: string): FileBackedDocument {
         })
         .map(([ref, object]) => ({ ref, object }))
         .sort((a, b) => a.ref.objectNumber - b.ref.objectNumber)
-    return { doc, reader, changes, close: () => reader.close() }
+    let open = true
+    const close = (): void => {
+      if (open) reader.close()
+      open = false
+    }
+    return { doc, reader, changes, close }
   } catch (error) {
     reader.close()
     throw error

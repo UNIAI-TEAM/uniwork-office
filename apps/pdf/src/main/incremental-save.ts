@@ -244,7 +244,11 @@ export async function appendDocumentUpdate(options: {
           Math.max(reader.size, context.largestObjectNumber + 1),
           (key) => context.trailerInfo[key],
         )
-  await writeBehindSource(sourcePath, targetPath, reader.fileSize, update, async (temp) => {
+  // the source is let go before the rename: Windows refuses to replace an open file,
+  // and an in-place save has no in-place write to fall back to
+  const sourceSize = reader.fileSize
+  document.close()
+  await writeBehindSource(sourcePath, targetPath, sourceSize, update, async (temp) => {
     const check = new PdfFileReader(temp)
     try {
       const pages = check.pageRefs()
