@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import type {
   AskUniMessage,
   AskUniMessagesResult,
@@ -29,6 +29,8 @@ export interface AskUniThreadProps {
   onRegenerate: (question: string) => void
   /** false for a question the panel cannot send as it was first asked: no regenerate for it */
   canRegenerate?: ((question: string) => boolean) | undefined
+  /** the running turn waits for the person: nothing says it is thinking */
+  waiting?: boolean | undefined
   /** defaults to the adapter's feedback calls */
   onFeedback?: AskUniFeedbackApi
   /**
@@ -38,6 +40,10 @@ export interface AskUniThreadProps {
   onStatus?: ((text: string) => void) | undefined
   /** whose turns the questions are; "You" when left out */
   userName?: string | undefined
+  /** a line under one stored turn: where a document's panel says the chat came to it */
+  divider?: { afterId: string; text: string } | undefined
+  /** what follows the last turn, scrolled with it; `key` changes when its height may */
+  tail?: { key: string; node: ReactNode } | undefined
   /**
    * Mind's proposals may be decided here: the server says actions are on and the organization's
    * ceiling allows them. Anything else shows the rows with no button.
@@ -125,10 +131,13 @@ export function AskUniThread({
   stream,
   onRegenerate,
   canRegenerate: askable,
+  waiting = false,
   onFeedback,
   onStatus,
   userName,
   actionsOn = false,
+  divider,
+  tail,
 }: AskUniThreadProps): ReactElement {
   const patches = useProposalPatches()
   const proposalState = { patches, readOnly: !actionsOn }
@@ -258,7 +267,7 @@ export function AskUniThread({
   useEffect(() => {
     const el = scroller.current
     if (el && pinned.current) el.scrollTop = el.scrollHeight
-  }, [stored.length, state.draft, state.status, state.steps, state.proposals, live])
+  }, [stored.length, state.draft, state.status, state.steps, state.proposals, live, tail?.key])
 
   const errorText = (): string => {
     const code = state.errorCode
@@ -273,8 +282,9 @@ export function AskUniThread({
   if (sameConversation) {
     if (state.status === 'streaming') {
       // the step in hand once there is one; never the deltas
-      status =
-        state.steps.length > 0
+      status = waiting
+        ? ''
+        : state.steps.length > 0
           ? runningLine(adapter.lang, state.steps, state.draft !== '', state.thinking)
           : t('askUniThinking')
     } else if (state.status === 'done' || recovered) status = t('askUniV2AnswerReady')
@@ -312,7 +322,7 @@ export function AskUniThread({
   }
   // a failed turn keeps the rows it already announced: what Auto applied must not disappear
   const showLiveAnswer =
-    streaming ||
+    (streaming && !waiting) ||
     state.message !== null ||
     state.draft !== '' ||
     state.status === 'stopped' ||
@@ -369,6 +379,16 @@ export function AskUniThread({
       feedback={onFeedback}
     />
   ))
+  const cut = divider ? stored.findIndex((m) => m.id === divider.afterId) : -1
+  if (divider && cut >= 0) {
+    turns.splice(
+      cut + 1,
+      0,
+      <li key="divider" className="askuni-v2-divider">
+        {divider.text}
+      </li>,
+    )
+  }
   // answers with such a change that neither the history nor the live turn shows
   for (const [id, { conversation, ...answer }] of Object.entries(owed)) {
     if (conversation !== conversationId || (live && id === liveMessage.id)) continue
@@ -426,6 +446,7 @@ export function AskUniThread({
       )}
       <ul className="askuni-v2-turns" aria-busy={streaming || loading}>
         {turns}
+        {tail?.node ? <li>{tail.node}</li> : null}
         {loading ? <li className="askuni-v2-loading">{t('askUniV2ThreadLoading')}</li> : null}
         {firstLoad && loadFailed ? (
           <li className="askuni-v2-error" role="alert">

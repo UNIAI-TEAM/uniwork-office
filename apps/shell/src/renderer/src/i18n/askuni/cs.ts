@@ -71,6 +71,8 @@ export const cs = {
   askUniV2GroupRooms: 'Chatovací místnosti',
   askUniV2GroupTasks: 'Úkoly',
   askUniV2History: 'Historie konverzací',
+  askUniV2SurfaceWeb: 'Web',
+  askUniV2SurfaceApp: 'App',
   askUniV2HistoryEmpty: 'Zatím žádné konverzace',
   askUniV2HistoryFailed: 'Vaše konverzace se nepodařilo načíst.',
   askUniV2HistoryWith: 'Historie konverzací: {title}',
