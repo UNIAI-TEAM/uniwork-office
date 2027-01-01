@@ -93,6 +93,8 @@ export interface Mounted {
   /** type into the composer and press Enter */
   say(text: string): Promise<void>
   press(name: string): Promise<void>
+  /** what the host holds: the session as it stands */
+  session(): ReturnType<typeof useMindSession<string>>
   /** let promises, effects and timers run */
   settle(ms?: number): Promise<void>
   render(extra?: Partial<Extra>): Promise<void>
@@ -108,8 +110,10 @@ export async function mountPanel(
   document.body.appendChild(el)
   const root = createRoot(el)
   let props: Extra = { documentName: 'Doanh số quý 4.xlsx', ...extra }
+  let held: ReturnType<typeof useMindSession<string>>
   function Harness(p: Extra) {
     const session = useMindSession<string>({ ...options, lang: 'vi' })
+    held = session
     return h(MindPanel, { ...p, session })
   }
   const settle = async (ms = 0) => {
@@ -148,6 +152,7 @@ export async function mountPanel(
       await act(async () => target.click())
       await settle()
     },
+    session: () => held,
     settle,
     async render(more = {}) {
       props = { ...props, ...more }

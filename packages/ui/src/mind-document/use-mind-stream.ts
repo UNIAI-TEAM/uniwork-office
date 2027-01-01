@@ -6,6 +6,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   MindTurn,
+  type AgentTokenUsage,
   type MindEditorPort,
   type MindReview,
   type MindRoutes,
@@ -31,7 +32,23 @@ export interface MindWork {
   undo: (() => Promise<void>) | null
   undone: boolean
   undoFailed: boolean
+  /** what the editor said its undo could not take back */
+  undoNote?: string | undefined
 }
+
+/** tokens as the server counted them */
+export interface MindUsageTotals {
+  /** null while an answer runs, and for one the server did not count */
+  reply: AgentTokenUsage | null
+  total: AgentTokenUsage
+}
+
+const addUsage = (a: AgentTokenUsage, b: AgentTokenUsage): AgentTokenUsage => ({
+  inputTokens: (a.inputTokens ?? 0) + (b.inputTokens ?? 0),
+  outputTokens: (a.outputTokens ?? 0) + (b.outputTokens ?? 0),
+  cacheReadTokens: (a.cacheReadTokens ?? 0) + (b.cacheReadTokens ?? 0),
+  cacheWriteTokens: (a.cacheWriteTokens ?? 0) + (b.cacheWriteTokens ?? 0),
+})
 
 /** a card of the turn; `answer` is null once it can no longer be pressed */
 export interface MindCardWaiting {
@@ -93,6 +110,9 @@ const ERROR_CODES: Record<string, AskUniV2ErrorCode> = {
 const isNotice = (notice: string | undefined): notice is AskUniV2Notice =>
   notice !== undefined && ASKUNI_V2_NOTICES.has(notice)
 
+/** puts the file back to one earlier state, on the editor it was read from */
+type Point = () => ReturnType<NonNullable<MindEditorPort['undo']>>
+
 export interface MindStreamOptions<S> {
   routes: MindRoutes | null
   editor: MindEditorPort<S>
@@ -123,6 +143,16 @@ export interface MindStream<S> {
   joined: boolean
   /** show this conversation, with nothing running */
   adopt(conversationId: string | null): void
+  /** null before the first answer */
+  usage: MindUsageTotals | null
+  /** takes back the turn that wrote this answer, and those after it; undefined when it cannot */
+  rollBack(messageId: string): (() => void) | undefined
+  /** what the selection chip said of the question this answer was given to, while known */
+  quoteOf(answerId: string): string | undefined
+  /** an undo is putting the file back: nothing is asked until it is there */
+  restoring: boolean
+  /** as of this instant, which a render may not show yet: a run or an undo holds the file */
+  held(): boolean
   /** the request key of the last question asked */
   lastKey(): string | null
   /** forget a turn that never was asked: nothing of it stays in the chat */
@@ -153,7 +183,23 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   const [code, setCode] = useState<string | null>(null)
   const [work, setWork] = useState<MindWork>(IDLE_WORK)
   const [review, setReview] = useState<MindCardWaiting | null>(null)
+  const [usage, setUsage] = useState<MindUsageTotals | null>(null)
+  /** how to put the file back as it was before each answer that changed it, oldest first */
+  const points = useRef(new Map<string, Point>())
+  /** what the selection chip said of the question behind each answer, from memory alone */
+  const quotes = useRef(new Map<string, string>())
+  const quoting = useRef<string | undefined>(undefined)
+  const [restoring, setRestoring] = useState(false)
+  const undoing = useRef(false)
+  /** counts the turns shown: what an undo says belongs to the one it was pressed on */
+  const shownTurns = useRef(0)
   const live = useRef({
+    /** the editor this run started with: its snapshot goes back to that one alone */
+    editor: undefined as MindEditorPort<S> | undefined,
+    /** the undo of a turn that changed the file and stored no answer */
+    unnamed: undefined as Point | undefined,
+    /** the id of the answer this turn stored */
+    answer: undefined as string | undefined,
     /** the card nobody has pressed yet */
     asking: null as MindReview | null,
     cards: 0,
@@ -191,6 +237,12 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
         locale: () => latest.current.lang,
         model: () => latest.current.model?.() ?? { model: '', effort: '' },
         events: {
+          onUsage(tokens) {
+            setUsage((u) => ({ reply: tokens, total: addUsage(u?.total ?? {}, tokens) }))
+          },
+          onRunStart() {
+            live.current.editor = latest.current.editor
+          },
           onStarted(started) {
             live.current.conversationId = started.conversation_id
             live.current.fresh = false
@@ -211,23 +263,19 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
           },
           onRunEnd(_, { mutated }) {
             setReview(null)
-            const { editor } = latest.current
-            const snapshot = live.current.snapshot
-            const undo =
-              mutated && editor.undo && snapshot !== undefined
-                ? async (): Promise<void> => {
-                    try {
-                      await editor.undo!(snapshot)
-                      setWork((w) => ({ ...w, undo: null, undone: true }))
-                    } catch (err) {
-                      console.warn('[mind] undo failed', err)
-                      setWork((w) => ({ ...w, undoFailed: true }))
-                    }
-                  }
-                : null
+            const { answer, editor, snapshot } = live.current
+            let undo: (() => Promise<void>) | null = null
+            if (mutated && editor?.undo && snapshot !== undefined) {
+              const point: Point = () => editor.undo!(snapshot)
+              if (answer) points.current.set(answer, point)
+              else live.current.unnamed = point
+              undo = () => takeBack(point, answer)
+            }
             setWork((w) => ({ ...w, running: false, undo }))
           },
           onMessage(message) {
+            live.current.answer = message.id
+            if (quoting.current) quotes.current.set(message.id, quoting.current)
             const proposals: unknown = message.proposals
             setCardWaiting(
               Array.isArray(proposals) && proposals.some((p) => p?.status === 'pending'),
@@ -295,10 +343,57 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
       }),
   )
 
+  /** as of this instant: a run, or an undo, has the file */
+  const held = useCallback(() => turn.running || undoing.current, [turn])
+
+  /** the file goes back to `point`, which every later change is gone from */
+  async function takeBack(point: Point, answer: string | undefined): Promise<void> {
+    // the press may come from a button drawn before another run or undo: a point that is spent
+    // puts nothing back
+    const known = answer ? points.current.get(answer) : live.current.unnamed
+    if (held() || known !== point) return
+    const ids = [...points.current.keys()]
+    const from = answer ? ids.indexOf(answer) : -1
+    undoing.current = true
+    setRestoring(true)
+    const shown = shownTurns.current
+    const say = (next: Partial<MindWork>): void => {
+      if (shown === shownTurns.current) setWork((w) => ({ ...w, ...next }))
+    }
+    try {
+      const note = await point()
+      if (from >= 0) ids.slice(from).forEach((id) => points.current.delete(id))
+      live.current.unnamed = undefined
+      say({ undo: null, undone: true, undoFailed: false, undoNote: note || undefined })
+    } catch (err) {
+      console.warn('[mind] undo failed', err)
+      say({ undone: false, undoNote: undefined, undoFailed: true })
+    } finally {
+      undoing.current = false
+      setRestoring(false)
+    }
+  }
+
+  const rollBack = (messageId: string): (() => void) | undefined => {
+    const point = points.current.get(messageId)
+    if (!point || held()) return undefined
+    // the last turn has its undo in the work line
+    if (messageId === live.current.answer && work.undo) return undefined
+    return () => void takeBack(point, messageId)
+  }
+
+  const quoteOf = useCallback((answerId: string) => quotes.current.get(answerId), [])
+
   /** forget what the last turn left on screen */
   const clear = useCallback(() => {
+    shownTurns.current++
+    setUsage((u) => u && { ...u, reply: null })
+    live.current.answer = undefined
     live.current.moved = false
     live.current.snapshot = undefined
+    live.current.unnamed = undefined
+    // a joined turn asks nothing here, and must not be given the last question's label
+    quoting.current = undefined
     live.current.asking = null
     live.current.code = null
     setReview(null)
@@ -326,6 +421,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   /** `pending`: the job waiting on the file, which `question` only names */
   const send = useCallback(
     (question: string, key: string, pending: boolean, prepare?: MindSendOptions['prepare']) => {
+      if (held()) return
       live.current.last = { question, key, pending, prepare }
       // the question on screen names the skills it went with
       const named: MindSendOptions['prepare'] =
@@ -337,9 +433,11 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
               ...prepared,
               commit: () => {
                 prepared.commit?.()
+                quoting.current = prepared.label
                 patch({
                   skillNames: prepared.skills?.map((s) => s.name),
                   fileNames: prepared.fileNames,
+                  quote: prepared.label,
                 })
               },
             }
@@ -355,7 +453,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
             }),
       )
     },
-    [turn, begin, patch],
+    [turn, begin, patch, held],
   )
 
   const ask = useCallback(
@@ -395,6 +493,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
       live.current.last = null
       setConversationId(next)
       setMoved(false)
+      setUsage(null)
       clear()
       setState((s) => ({ ...IDLE, reloadTick: s.reloadTick }))
     },
@@ -435,7 +534,8 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   }, [clear])
   const lastKey = useCallback(() => live.current.last?.key ?? null, [])
 
-  const settling = stopping || joined
+  // the queue waits for each of these
+  const settling = stopping || joined || restoring
   const stream = useMemo<AskUniStreamHandle>(
     () => ({
       state,
@@ -455,6 +555,11 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     stream,
     conversationId,
     code,
+    usage,
+    restoring,
+    held,
+    quoteOf,
+    rollBack,
     lastKey,
     dismiss,
     cardWaiting,

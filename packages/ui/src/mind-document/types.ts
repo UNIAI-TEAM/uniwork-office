@@ -39,6 +39,11 @@ export interface MindOlderPage {
 
 /** what an editor's box held beside the words of one question: a selection, attached files */
 export interface MindBoxContents {
+  /**
+   * What the selection chip says of it ("B2:D9"), shown on the sent question while the panel
+   * stays open; it is sent nowhere and kept nowhere
+   */
+  label?: string | undefined
   /** the names of the attached files, which the question goes on showing */
   files?: readonly string[] | undefined
   /** they go with the question asked now: the editor's context and tools see them */
