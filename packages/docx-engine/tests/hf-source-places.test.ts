@@ -790,12 +790,18 @@ describe.each(['header', 'footer'] as const)('what the save of a %s must not los
     expect(saved).toBe("( ( 'Title' ) 'New' )")
   })
 
-  it('an accepted change in indented XML leaves the places followed', async () => {
+  it.each([
+    ['', '', ''],
+    [', after a table that holds the same paragraph', table('Title', 'B1'), '[table'],
+  ])('an accepted change in indented XML leaves the places followed%s', async (_n, first, is) => {
     const inserted =
       '<w:p><w:ins w:id="1" w:author="A" w:date="2026-01-01T00:00:00Z">' +
       `${text('Added')}</w:ins></w:p>`
     const parsed = await parseDocx(
-      await build(kind, `\n  ${control(1, `\n    ${line('Title')}\n  `)}\n  ${inserted}\n`),
+      await build(
+        kind,
+        `\n  ${first}\n  ${control(1, `\n    ${line('Title')}\n  `)}\n  ${inserted}\n`,
+      ),
     )
     const value = {
       ...valueOf(parasOf(parsed, kind).map((p) => (textOf(p) === 'Title' ? retext(p, 'New') : p))),
@@ -803,7 +809,8 @@ describe.each(['header', 'footer'] as const)('what the save of a %s must not los
     }
     const xml = await partOf(await saveDocx(parsed, [], { [kind]: value }), kind)
     expect(xmlProblem(xml)).toBeNull()
-    expect(outline(xml)).toBe("( 'New' ) 'Added'")
+    expect(xml).toContain(first)
+    expect(outline(xml)).toBe(`${is && "[table 'Title' 'B1' ] "}( 'New' ) 'Added'`)
   })
 })
 

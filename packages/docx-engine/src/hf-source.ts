@@ -28,6 +28,9 @@ interface Block {
   xml: string
   at?: string
   inside?: Block[]
+  /** the XML `inside` was split from, and where it starts in `xml` */
+  insideXml?: string
+  insideAt?: number
   wrap?: (content: string) => string
 }
 
@@ -48,6 +51,8 @@ function blocksOf(inner: string, prefix: string, shape: string[]): Block[] {
         ...child,
         at,
         inside: blocksOf(innerOf(child.xml), `${at}/`, shape),
+        insideXml: innerOf(child.xml),
+        insideAt: open.length,
         wrap: (content) => `${open}${content}${close}`,
       }
     }
@@ -64,10 +69,17 @@ function blocksOf(inner: string, prefix: string, shape: string[]): Block[] {
       .slice(k + 1)
       .map((kid) => kid.xml)
       .join('')}${closeOf(child.xml)}`
+    let contentAt = 0
+    for (let j = 0, from = 0; j <= k; j++) {
+      contentAt = innerOf(child.xml).indexOf(kids[j].xml, from)
+      from = contentAt + kids[j].xml.length
+    }
     return {
       ...child,
       at,
       inside: blocksOf(innerOf(kids[k].xml), `${at}/`, shape),
+      insideXml: innerOf(kids[k].xml),
+      insideAt: openOf(child.xml).length + contentAt + openOf(kids[k].xml).length,
       wrap: (content) => `${before}${contentOpen}${content}</w:sdtContent>${after}`,
     }
   })
@@ -195,17 +207,18 @@ export function hfMarkedPlaces(inner: string): string {
   // the marks go into the bytes: what stands between the elements stays, so a
   // replay of the marked XML differs from that of the part in the marks alone
   const marked: Array<{ from: number; at: string }> = []
-  let cursor = 0
-  const visit = (blocks: Block[]) => {
+  // each block is looked for after the one before it in its own parent, so the
+  // same bytes inside a table or another block are never taken for it
+  const visit = (xml: string, base: number, blocks: Block[]) => {
+    let cursor = 0
     for (const block of blocks) {
-      if (block.name === 'w:p' && block.at) {
-        cursor = inner.indexOf(block.xml, cursor)
-        marked.push({ from: cursor, at: block.at })
-        cursor += block.xml.length
-      } else if (block.inside) visit(block.inside)
+      const start = xml.indexOf(block.xml, cursor)
+      cursor = start + block.xml.length
+      if (block.name === 'w:p' && block.at) marked.push({ from: base + start, at: block.at })
+      else if (block.inside) visit(block.insideXml!, base + start + block.insideAt!, block.inside)
     }
   }
-  visit(blocksOf(inner, '', []))
+  visit(inner, 0, blocksOf(inner, '', []))
   let out = ''
   let done = 0
   for (const { from, at } of marked) {
