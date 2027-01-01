@@ -1495,6 +1495,15 @@ export function AiPanel({
     })
   }
 
+  /** files that left with a message stay readable by the files skill */
+  const rememberSent = (files: readonly AttachmentMeta[]) => {
+    const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
+    sentAttachmentsRef.current = [
+      ...sentAttachmentsRef.current,
+      ...files.filter((a) => !seen.has(a.path)),
+    ]
+  }
+
   // one question per preset: StrictMode's second effect run and a remount find it taken
   const ownPresetSeen = useRef<number | null>(null)
   const presetNonceRef = presetSeen ?? ownPresetSeen
@@ -1503,20 +1512,18 @@ export function AiPanel({
     presetNonceRef.current = preset.nonce
     // the run lands in the chat: leave Ask UNI so it is the one on screen
     askUni.leave()
-    // Attachments from the start screen: merge into attachments first (ref updated synchronously so this runWith can read them),
-    // then trigger the run. Deduplicated by path, safe under StrictMode double runs.
-    if (preset.attachments && preset.attachments.length > 0) {
-      const seen = new Set(attachmentsRef.current.map((a) => a.path))
-      const merged = [
-        ...attachmentsRef.current,
-        ...preset.attachments.filter((a) => !seen.has(a.path)),
-      ]
-      attachmentsRef.current = merged
-      setAttachments(merged)
-    }
-    // a preset that does not run waits in the composer, word for word; the composer takes focus once
-    // the chat pane shows, unless a refusal moved it to the UniWork AI disclosure (acknowledge first)
+    // Files from the start screen leave with the preset; the box keeps its own.
+    const files = preset.attachments?.length ? preset.attachments : undefined
+    // a preset that does not run waits in the composer, word for word and with its files; the composer
+    // takes focus once the chat pane shows, unless a refusal moved it to the UniWork AI disclosure
+    // (acknowledge first)
     const toComposer = (refused: boolean) => {
+      if (files) {
+        const seen = new Set(attachmentsRef.current.map((a) => a.path))
+        const merged = [...attachmentsRef.current, ...files.filter((a) => !seen.has(a.path))]
+        attachmentsRef.current = merged
+        setAttachments(merged)
+      }
       setInput(preset.text)
       if (!(refused && uniworkSendBlockedRef.current)) askUni.leave(() => inputRef.current?.focus())
     }
@@ -1525,13 +1532,10 @@ export function AiPanel({
     const take = () => {
       if (preset.autoRun !== true) toComposer(false)
       else if (
-        !runWith(
-          preset.text,
-          preset.displayText,
-          preset.scope ? { scope: preset.scope } : undefined,
-        )
+        !runWith(preset.text, preset.displayText, { scope: preset.scope, attachments: files })
       )
         toComposer(true)
+      else if (files) rememberSent(files)
     }
     // a host job runs on UniWork AI, the one provider
     take()
@@ -1559,14 +1563,16 @@ export function AiPanel({
       const msgs = buildGalleryGenerateMessages(galleryTemplateId, topic, lang)
       if (msgs) {
         skillAttachments.send(msgs.instruction, (prepared) => {
-          const sent = runWith(msgs.instruction, msgs.displayText, { prepared })
+          const sent = runWith(msgs.instruction, msgs.displayText, { prepared, fromBox: true })
           if (sent) setGalleryTemplateId(null)
           return sent
         })
         return
       }
     }
-    skillAttachments.send(topic, (prepared) => runWith(topic, undefined, { prepared }))
+    skillAttachments.send(topic, (prepared) =>
+      runWith(topic, undefined, { prepared, fromBox: true }),
+    )
   }
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
@@ -1631,6 +1637,8 @@ export function AiPanel({
       /** resend of the last message: quote what it quoted */
       retry?: boolean
       prepared?: PreparedSkillMessage
+      /** true only for a send from the box: nothing else may clear its text or take its files */
+      fromBox?: boolean
     },
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
@@ -1647,10 +1655,10 @@ export function AiPanel({
       return false
     runSkillsRef.current = opts?.prepared ?? null
     runStartingRef.current = true
-    setInput('')
-    // The message consumes the composer attachments: they ride along (echoed on the
+    if (opts?.fromBox) setInput('')
+    // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
-    const sentAtts = opts?.attachments ?? attachmentsRef.current
+    const sentAtts = opts?.attachments ?? (opts?.fromBox ? attachmentsRef.current : [])
     if (!opts?.attachments && sentAtts.length > 0) {
       const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
       sentAttachmentsRef.current = [
@@ -1661,7 +1669,8 @@ export function AiPanel({
       attachmentsRef.current = []
     }
     lastAttachmentsRef.current = sentAtts
-    inputEditedSinceRunRef.current = false
+    // words typed and not sent stay "edited": Ctrl+Z in the box must keep undoing them
+    if (opts?.fromBox || !input) inputEditedSinceRunRef.current = false
     instructionRef.current = instruction
     lastInstructionRef.current = instruction
     lastDisplayTextRef.current = displayText

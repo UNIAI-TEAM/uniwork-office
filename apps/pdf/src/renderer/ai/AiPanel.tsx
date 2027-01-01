@@ -738,6 +738,8 @@ export function AiPanel({
     retryScope?: AiScopeQuoteData | null,
     displayText?: string,
     prepared?: PreparedSkillMessage,
+    /** true only for a send from the box: nothing else may clear its text */
+    fromBox = false,
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
@@ -768,7 +770,7 @@ export function AiPanel({
       },
       { role: 'assistant', text: '', streaming: true },
     ])
-    setPrompt('')
+    if (fromBox) setPrompt('')
     setBusy(true)
     setPhase('thinking')
     runMutatedRef.current = false
@@ -1431,7 +1433,7 @@ export function AiPanel({
             onChange={setPrompt}
             onSend={() =>
               skillAttachments.send(prompt.trim(), (prepared) =>
-                send(prompt, undefined, undefined, prepared),
+                send(prompt, undefined, undefined, prepared, true),
               )
             }
             onStop={stop}

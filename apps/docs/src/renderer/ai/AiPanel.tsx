@@ -1187,7 +1187,7 @@ export function AiPanel({
 
   const run = () =>
     skillAttachments.send(input.trim(), (prepared) =>
-      runWith(input.trim(), input.trim(), undefined, undefined, prepared),
+      runWith(input.trim(), input.trim(), undefined, undefined, prepared, true),
     )
 
   /** Image attachments are read as base64 and go multimodal with this user message (≤5MB per image, max 20) */
@@ -1221,6 +1221,8 @@ export function AiPanel({
     /** null = a retry that had no scope; undefined = capture the live selection */
     retryScope?: AiScopeQuoteData | null,
     prepared?: PreparedSkillMessage,
+    /** true only for a send from the box: nothing else may clear its text or take its files */
+    fromBox = false,
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const loop = loopRef.current
@@ -1229,10 +1231,10 @@ export function AiPanel({
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
     runSkillsRef.current = prepared ?? null
-    setInput('')
-    // The message consumes the composer attachments: they ride along (echoed on the
+    if (fromBox) setInput('')
+    // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
-    const sentAtts = attachmentsOverride ?? attachmentsRef.current
+    const sentAtts = attachmentsOverride ?? (fromBox ? attachmentsRef.current : [])
     if (!attachmentsOverride && sentAtts.length > 0) {
       const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
       sentAttachmentsRef.current = [

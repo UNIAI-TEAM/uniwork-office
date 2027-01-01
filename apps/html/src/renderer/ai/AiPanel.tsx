@@ -1064,6 +1064,8 @@ export function AiPanel({
     scope?: AiScopeQuoteData,
     fenceSids: readonly number[] | null = null,
     prepared?: PreparedSkillMessage,
+    /** true only for a send from the box: nothing else may clear its text or take its files */
+    fromBox = false,
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
@@ -1071,8 +1073,8 @@ export function AiPanel({
     if (needModelHint !== null || !instruction || !loop || loop.busy) return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
-    // the message consumes the composer attachments: echoed on the bubble, images multimodal, files via the skill
-    const sentAtts = attachmentsOverride ?? attachmentsRef.current
+    // a send from the box consumes the composer attachments: echoed on the bubble, images multimodal, files via the skill
+    const sentAtts = attachmentsOverride ?? (fromBox ? attachmentsRef.current : [])
     if (sentAtts.length > 0) {
       const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
       sentAttachmentsRef.current = [
@@ -1110,7 +1112,7 @@ export function AiPanel({
       },
       { role: 'assistant', text: '', streaming: true },
     ])
-    setPrompt('')
+    if (fromBox) setPrompt('')
     setBusy(true)
     // persist what the user saw — a restored transcript must not surface the
     // internal batch protocol text behind a queue submission
@@ -1995,7 +1997,7 @@ export function AiPanel({
             onChange={setPrompt}
             onSend={() =>
               skillAttachments.send(prompt.trim(), (prepared) =>
-                send(prompt, undefined, false, undefined, undefined, null, prepared),
+                send(prompt, undefined, false, undefined, undefined, null, prepared, true),
               )
             }
             onStop={stop}

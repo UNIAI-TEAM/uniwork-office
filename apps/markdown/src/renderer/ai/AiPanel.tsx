@@ -973,6 +973,8 @@ export function AiPanel({
     retryOf?: Pick<ChatEntry, 'scope' | 'fence'>,
     queueFence?: FenceRange[],
     prepared?: PreparedSkillMessage,
+    /** true only for a send from the box: nothing else may clear its text */
+    fromBox = false,
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
@@ -1018,7 +1020,7 @@ export function AiPanel({
       },
       { role: 'assistant', text: '', streaming: true },
     ])
-    setPrompt('')
+    if (fromBox) setPrompt('')
     setBusy(true)
     // persist what the user saw — a restored transcript must not surface the
     // internal batch protocol text behind a queue submission
@@ -1904,7 +1906,7 @@ export function AiPanel({
             }}
             onSend={() =>
               skillAttachments.send(prompt.trim(), (prepared) =>
-                send(prompt, undefined, undefined, undefined, prepared),
+                send(prompt, undefined, undefined, undefined, prepared, true),
               )
             }
             onStop={stop}

@@ -4748,10 +4748,11 @@ export function App({
     runSkillsRef.current = prepared ?? null
     runToolsRef.current = []
     runUsageRef.current = undefined
-    // The message consumes the composer attachments: they ride along (echoed on the
+    // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
-    // Retry passes the failed message's original set instead.
-    const sentAtts = overrideAttachments ?? attachmentsRef.current
+    // Retry and the queue pass their own set; a preset, ribbon run or selection ask takes none.
+    const sentAtts =
+      overrideAttachments ?? (overrideInstruction === undefined ? attachmentsRef.current : [])
     // Retry re-sends in place: drop the failed bubble and its error reply instead
     // of stacking a "Not sent" duplicate above the resent copy.
     const alreadyPersisted = retryIndex !== undefined && chat[retryIndex]?.persisted === true

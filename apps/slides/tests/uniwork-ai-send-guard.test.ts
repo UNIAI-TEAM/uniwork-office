@@ -362,4 +362,42 @@ describe('slides panel send entry while UniWork AI cannot send', () => {
     expect(harness.runs).toEqual([])
     expect(box.value).toBe('a draft')
   })
+
+  it('a queued message or a preset going out leaves what the box holds', async () => {
+    const panel = await mountThenPreset({ offered: true, acked: true })
+    enqueueInComposer(container!, 'queued follow-up')
+    ;(window as any).desktop.pickAttachments = vi.fn(async () => ({
+      accepted: [{ path: '/tmp/notes.txt', name: 'notes.txt', ext: '.txt', sizeBytes: 4 }],
+      rejected: [],
+    }))
+    // "add file" sits behind the plus menu where skills are on
+    const click = async (selector: string) =>
+      act(async () => {
+        container!.querySelector<HTMLButtonElement>(selector)?.click()
+      })
+    await click('button.ai-plus-btn')
+    await click('.ai-plus-pop .ai-plus-item')
+    await click('button.ai-attach-btn')
+    expect(container!.querySelector('.ai-attachments')).not.toBeNull()
+    const box = container!.querySelector<HTMLTextAreaElement>('textarea[data-slides-ai-input]')!
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    act(() => {
+      setter.call(box, 'still typing')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    act(() => harness.finishRun?.())
+    await flush()
+    await flush()
+    expect(harness.runs).toHaveLength(2)
+    expect(box.value).toBe('still typing')
+    expect(container!.querySelector('.ai-attachments')).not.toBeNull()
+
+    act(() => harness.finishRun?.())
+    await flush()
+    await panel.firePreset(2)
+    expect(harness.runs).toHaveLength(3)
+    expect(box.value).toBe('still typing')
+    expect(container!.querySelector('.ai-attachments')).not.toBeNull()
+  })
 })

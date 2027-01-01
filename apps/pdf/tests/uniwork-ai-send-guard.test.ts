@@ -253,4 +253,27 @@ describe('pdf panel send entry while UniWork AI cannot send', () => {
     expect(panel.expand).toHaveBeenCalledTimes(1)
     expect(harness.runs).toEqual([])
   })
+
+  it('a queued message or a preset going out leaves what the box holds', async () => {
+    const panel = await mountThenPreset({ offered: true, acked: true })
+    enqueueInComposer(container!, 'queued follow-up')
+    const box = container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    act(() => {
+      setter.call(box, 'still typing')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    act(() => harness.finishRun?.())
+    await flush()
+    await flush()
+    expect(harness.runs).toHaveLength(2)
+    expect(box.value).toBe('still typing')
+
+    act(() => harness.finishRun?.())
+    await flush()
+    await panel.firePreset(2)
+    expect(harness.runs).toHaveLength(3)
+    expect(box.value).toBe('still typing')
+  })
 })

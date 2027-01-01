@@ -131,11 +131,15 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(container.querySelector('.ai-queue-strip')).not.toBeNull()
     expect(runs).toEqual([])
 
-    render(false, '')
+    // words typed while the run goes on are still in the box after the queued item leaves
+    render(true, 'still typing')
+    render(false)
     await flush()
     await flush()
 
     expect(runs).toEqual(['queued follow-up'])
+    expect(currentPrompt).toBe('still typing')
+    expect(textarea.value).toBe('still typing')
   })
 
   it('a queued item stays queued while the disclosure is unacknowledged, and sends after the ack (RF4-1)', async () => {
@@ -558,6 +562,20 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(replies).toHaveLength(1)
     expect(replies[0]!.isError).toBeFalsy()
     expect(container.querySelector('.ai-msg-answer')?.textContent).toContain(replies[0]!.text)
+  })
+
+  it('App.tsx handleSend takes the box files and text only for a send from the box (pinned from source)', () => {
+    const app = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/App.tsx'),
+      'utf8',
+    )
+    const start = app.indexOf('  function handleSend(')
+    const body = app.slice(start, app.indexOf('runAgent(instruction, sentAtts', start))
+    // a preset, a ribbon run and a selection ask name their instruction: the box is not theirs
+    expect(body).toMatch(
+      /overrideAttachments \?\? \(overrideInstruction === undefined \? attachmentsRef\.current : \[\]\)/,
+    )
+    expect(body).toContain('if (!overrideInstruction) setPrompt(\'\')')
   })
 
   it('App.tsx handleSend sends nothing (no bubble, no regex planner) while the settings are unread or a run is busy or starting (UNI-2264)', () => {
