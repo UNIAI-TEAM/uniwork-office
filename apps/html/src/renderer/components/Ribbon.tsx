@@ -330,7 +330,8 @@ export const Ribbon = memo(function Ribbon(p: Props) {
                   data-tip="Mind"
                   data-tip-detail={p.aiOffHint}
                   aria-disabled="true"
-                  aria-label={`Mind. ${p.aiOffHint}`}
+                  aria-label="Mind"
+                  aria-description={p.aiOffHint}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={(e) => e.preventDefault()}
                 >

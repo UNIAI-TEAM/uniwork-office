@@ -72,7 +72,9 @@ describe('ribbon without a host AI grant', () => {
     expect(entry!.textContent).toBe('')
     expect(entry!.dataset.tip).toBe('Mind')
     expect(entry!.dataset.tipDetail).toBe(hint)
-    expect(entry!.getAttribute('aria-label')).toContain(hint)
+    // the name is the name; the reason is its description
+    expect(entry!.getAttribute('aria-label')).toBe('Mind')
+    expect(entry!.getAttribute('aria-description')).toBe(hint)
   })
 
   it('the entry does nothing when pressed', () => {
