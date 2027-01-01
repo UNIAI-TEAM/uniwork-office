@@ -12,6 +12,7 @@ import { isTiffMime, tiffToDataUrlAsync } from './tiff'
 import { ommlEndsWithBreak, ommlFragmentsOf, ommlToLatex, ommlToMathML } from './math'
 import { isMathTypeProgId, oleBytesToOmml } from './mtef'
 import { splitXmlChildren } from './generate'
+import { HF_BLOCK_NAMES, type HfPartPlaces } from './hf-source'
 import {
   dropStoryOwnedRecords,
   readPropChangeXml,
@@ -61,6 +62,7 @@ import type {
   PictureWatermarkInfo,
   HfTextBox,
   HfParagraph,
+  HfSource,
   HfTableCell,
   HfTableFloat,
   HfTableRow,
@@ -7735,6 +7737,65 @@ function withoutResolvedGeometry(direct: ParaFormat | undefined): Partial<ParaFo
   return rest
 }
 
+const hfPartShapes = new WeakMap<HfParagraph[], string[]>()
+
+/** the blocks of a part in reading order, each with the place it is saved back to */
+function hfBlocks(root: XNode, shape: string[]): Array<{ node: XNode; source: HfSource }> {
+  const out: Array<{ node: XNode; source: HfSource }> = []
+  const visit = (parent: XNode, prefix: string): void => {
+    let index = 0
+    for (const child of childrenOf(parent)) {
+      const name = nameOf(child)
+      if (name === undefined || !HF_BLOCK_NAMES.has(name)) continue
+      const at = `${prefix}${index++}`
+      shape.push(`${at}:${name}`)
+      if (name === 'w:p' || name === 'w:tbl') out.push({ node: child, source: { at } })
+      else if (name === 'w:customXml') visit(child, `${at}/`)
+      else {
+        const content = findChild(child, 'w:sdtContent')
+        if (content) visit(content, `${at}/`)
+      }
+    }
+  }
+  visit(root, '')
+  return out
+}
+
+/** the save asks the reader, so the two cannot disagree on which paragraphs the model has */
+export function hfPartPlaces(partXml: string): HfPartPlaces {
+  const styles = new Map<string, StyleInfo>()
+  const resolver: ResolveCtx = {
+    styles,
+    numbering: new Map(),
+    compat: { mode: 0, additiveParaSpacing: false, indentNotNumberingTabStop: false },
+  }
+  const { paras } = hfContentFromXml(
+    stripHfDeletions(partXml),
+    'footer',
+    null,
+    styles,
+    undefined,
+    0,
+    null,
+    resolver,
+  )
+  return {
+    places: paras.flatMap((para) =>
+      para.source && !para.cells
+        ? [
+            {
+              at: para.source.at,
+              ...(para.source.box ? { box: true as const } : {}),
+              ...(para.source.bound ? { fixed: true as const } : {}),
+              ...(para.lineOnly ? { lineOnly: true as const } : {}),
+            },
+          ]
+        : [],
+    ),
+    shape: (hfPartShapes.get(paras) ?? []).join(' '),
+  }
+}
+
 function hfParagraphs(
   partXml: string,
   theme?: ThemeColors | null,
@@ -7776,34 +7837,36 @@ function hfParagraphs(
     deferred.length = 0
   }
   let tblIndex = 0
+  const shape: string[] = []
+  hfPartShapes.set(out, shape)
   // paragraphs may sit inside (nested) w:sdt content controls (OpenXML SDK footers)
-  const controlled = new Set<XNode>()
-  const contentLocked = new Set<XNode>()
-  const collectControlled = (node: XNode, inside = false, locked = false): void => {
-    const controlledHere = inside || nameOf(node) === 'w:sdt'
-    const lock =
-      nameOf(node) === 'w:sdt'
-        ? attrsOf(findChild(findChild(node, 'w:sdtPr') ?? {}, 'w:lock') ?? {})['w:val']
-        : undefined
-    const lockedHere = locked || lock === 'contentLocked' || lock === 'sdtContentLocked'
-    if (controlledHere) controlled.add(node)
-    if (lockedHere) contentLocked.add(node)
-    for (const child of childrenOf(node)) collectControlled(child, controlledHere, lockedHere)
+  // what a locked control or one bound to a data store holds is shown, never written
+  const kept = new Set<XNode>()
+  const collectKept = (node: XNode, inside = false): void => {
+    let keptHere = inside
+    if (nameOf(node) === 'w:sdt') {
+      const pr = findChild(node, 'w:sdtPr') ?? {}
+      const lock = attrsOf(findChild(pr, 'w:lock') ?? {})['w:val']
+      keptHere ||=
+        lock === 'contentLocked' ||
+        lock === 'sdtContentLocked' ||
+        !!(findChild(pr, 'w:dataBinding') ?? findChild(pr, 'w15:dataBinding'))
+    }
+    if (keptHere) kept.add(node)
+    for (const child of childrenOf(node)) collectKept(child, keptHere)
   }
-  collectControlled(root)
-  for (const node of childrenThroughSdt(root, ['w:tbl', 'w:p'])) {
+  collectKept(root)
+  for (const { node, source } of hfBlocks(root, shape)) {
     const name = nameOf(node)
-    // The story editor does not model SDT wrappers. Keep their content out of
-    // its editable projection rather than losing locks or duplicating content
-    // alongside the verbatim wrapper on save (also covers inline/nested SDTs).
-    // Table-cell edits already patch within an unlocked enclosing SDT without
-    // removing its wrapper. Paragraph SDTs have no such round-trip model.
+    // Such a block keeps its bytes, as does one with a field the strip cannot
+    // rewrite or a control inside it: the cell writer does not keep wrappers.
     const preserveXml =
-      (name === 'w:tbl' ? contentLocked.has(node) : controlled.has(node)) ||
+      kept.has(node) ||
       hasDeepChild(node, new Set(['w:sdt', 'uw-hf-opaque'])) ||
       !hfFieldsEditable(serializeXNode(node))
     const preserve = (para: HfParagraph): HfParagraph => {
       if (preserveXml) para.preserveXml = true
+      para.source ??= preserveXml ? { ...source, bound: true } : source
       return para
     }
     if (name === 'w:tbl') {
@@ -7844,6 +7907,7 @@ function hfParagraphs(
       })
     }
     const boxed = hasDeepChild(pNode, TXBX_CONTENT) ? textboxParagraphs(pNode, ctx) : []
+    for (const p of boxed) p.source = { ...source, box: true }
     // runs carrying only w:rPr are a blank line like a bare w:p (genoffice#2116)
     if (
       runs.length === 0 &&
@@ -7928,6 +7992,7 @@ function hfParagraphs(
       ...(emptyFont ? { emptyRunFont: emptyFont } : {}),
       ...(styleId && styles?.has(styleId) ? { styleId } : {}),
       runs,
+      source: preserveXml ? { ...source, bound: true } : source,
     })
     out.push(...anchoredBoxes.map(preserve))
     flushDeferred()
