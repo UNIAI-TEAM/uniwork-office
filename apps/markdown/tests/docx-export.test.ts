@@ -197,9 +197,7 @@ describe('docx export', () => {
     expect(shape).toEqual(['heading:Title <pic> tail', 'paragraph:Before <pic> after.'])
   })
 
-  // SKIPPED until the Word engine's half of this snapshot is in: it reads a lone picture back as
-  // its own block. What the export writes is already right (UNI-3066, M06).
-  it.skip('a picture in a list item or a table cell is embedded, not written as its alt text', async () => {
+  it('a picture in a list item or a table cell is embedded, not written as its alt text', async () => {
     const md = '- ![icon](i.png)\n- item ![icon](i.png) tail\n\n| a |\n| --- |\n| ![cell](c.png) |'
     const doc = createEditor(md).getJSON()
     const lone = (await mapDocToSaveBlocks(doc, onePicture)).blocks[0]
@@ -245,9 +243,7 @@ describe('docx export', () => {
     ])
   })
 
-  // SKIPPED until the Word engine's half of this snapshot is in: it reads a lone picture back as
-  // its own block. What the export writes is already right (UNI-3066, M06).
-  it.skip('a picture takes its authored size and never overflows its column', async () => {
+  it('a picture takes its authored size and never overflows its column', async () => {
     const md =
       '<img src="p.png" width="100">\n\n<img src="p.png" width="100" height="80">\n\n' +
       '<img src="p.png" width="5000">\n\n| a | b | c | d |\n| --- | --- | --- | --- |\n| ![w](p.png) | | | |'
@@ -264,12 +260,10 @@ describe('docx export', () => {
     expect(sizes).toEqual(['100x50', '100x80', '620x310', '139x70'])
   })
 
-  // SKIPPED until the Word engine has setPictureHyperlink; the export then passes the link on.
-  it.skip('a linked picture keeps its link', async () => {
+  it('a linked picture keeps its link', async () => {
     const editor = createEditor('[![badge](b.png)](https://example.com/)')
     const parsed = await parseDocx(await exportDocxBytes(editor.getJSON(), onePicture))
-    const image = parsed.blocks[0]?.runs?.[0]?.image as { hyperlink?: { href: string } } | undefined
-    expect(image?.hyperlink?.href).toBe('https://example.com/')
+    expect(parsed.blocks[0]?.runs?.[0]?.image?.hyperlink?.href).toBe('https://example.com/')
   })
 
   it('empty paragraphs still export as blank paragraphs', async () => {

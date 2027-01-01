@@ -10,6 +10,7 @@ import {
   mathParagraphXml,
   parseDocx,
   saveDocx,
+  setPictureHyperlink,
 } from '@genoffice/docx-engine'
 import { MarkdownManager } from '@tiptap/markdown'
 import { buildExtensions } from '../editor/extensions'
@@ -103,12 +104,15 @@ function pictureRun(ctx: WalkContext, node: JSONContent, maxWidthPx: number): Ru
   if (!image) return altTextRun(node)
   const token = `${NEW_PICTURE_TOKEN_PREFIX}${Object.keys(ctx.newPictures).length + 1}`
   ctx.newPictures[token] = { base64: image.base64, mime: image.mime }
-  const xml = inlinePictureDrawingXml({
+  let xml = inlinePictureDrawingXml({
     rId: token,
     docPrId: token,
     ...pictureSize(image, node.attrs, maxWidthPx),
     altText: String(node.attrs?.alt ?? '') || undefined,
   })
+  const link = node.marks?.find((mark) => mark.type === 'link')
+  if (typeof link?.attrs?.href === 'string')
+    xml = setPictureHyperlink(xml, { href: link.attrs.href })
   return { text: '', image: { dataUrl: '', xml } }
 }
 

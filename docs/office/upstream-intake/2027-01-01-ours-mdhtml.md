@@ -143,10 +143,9 @@ what was kept (ours, theirs, or both merged).
   vault root that can be off.
 - `apps/markdown/src/renderer/editor/localImage.ts`: **ours** (it already
   resolves the same way; their remote-picture address is not taken).
-- `apps/markdown/src/renderer/export/docxExport.ts`: theirs, except a linked
-  picture does not keep its link yet: `setPictureHyperlink` is Word-engine work
-  that is on `feature/UNI-3066-snap-word-port`, not in develop. Their test "a
-  linked picture keeps its link" is left out until then.
+- `apps/markdown/src/renderer/export/docxExport.ts`: theirs, with our raw-HTML
+  degrading kept before the walk. Picture links and the three cases that waited
+  for the Word engine are in since `4ad0bfc6b` was merged.
 
 ## Answered clarify questions at 14px (Z03)
 
@@ -168,8 +167,6 @@ what was kept (ours, theirs, or both merged).
   word, as the scrubber should; a token of real length now), the pt string
   `imageHostKeyUnreadable` (that test forbids "git", which "Digite" contains),
   `modal-open.test.ts` (our key handler's two gates).
-- Skipped in `docx-export.test.ts`, each saying why: three cases that need the
-  Word engine's half of the snapshot.
 
 ## A refused Save goes on to Save As (F01 / S01 wiring)
 
