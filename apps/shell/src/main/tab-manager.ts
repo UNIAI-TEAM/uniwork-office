@@ -194,6 +194,16 @@ export class TabManager {
       this.reconcileAfterWindowRestore()
       setImmediate(() => this.reconcileAfterWindowRestore())
     })
+    shellWindow.on('closed', () => {
+      // Electron leaves child WebContentsView renderers alive after the window closes;
+      // a UniWork page would also keep its edit lock.
+      this.discardSpareSheetsView()
+      for (const tab of this.tabs) {
+        const view = tab.view
+        tab.view = null
+        if (view) retireView(tab.kind, view)
+      }
+    })
   }
 
   private scheduleSpareSheetsView(delayMs: number): void {
@@ -253,13 +263,12 @@ export class TabManager {
   private discardSpareSheetsView(): void {
     if (this.spareSheetsTimer) clearTimeout(this.spareSheetsTimer)
     this.spareSheetsTimer = null
-    const spare = this.spareSheetsView
-    const attached = this.spareSheetsAttached
-    this.spareSheetsView = null
-    this.spareSheetsAttached = false
+    const spare = this.takeSpareSheetsView()
     if (!spare) return
-    if (attached) this.shellWindow.contentView.removeChildView(spare)
-    spare.webContents.close()
+    if (spare.attached && !this.shellWindow.isDestroyed()) {
+      this.shellWindow.contentView.removeChildView(spare.view)
+    }
+    spare.view.webContents.close()
   }
 
   private untitled(kind: TabKind, fallback: string): string {
@@ -835,11 +844,6 @@ export class TabManager {
     if (tab) this.removeTab(tab.id)
   }
 
-  /** the shell window is gone: a page's view must not outlive it and keep its edit lock */
-  disposeNoteViews(): void {
-    for (const tab of this.tabs) if (tab.kind === 'note') tab.view?.webContents.close()
-  }
-
   /** Present → New tab: a chrome-free html tab showing the owner tab's live preview */
   openHtmlPresentTab(owner: WebContents, title: string): string {
     const view = createHtmlPresentView(owner, title)
@@ -1210,21 +1214,7 @@ export class TabManager {
     if (removed.view) {
       removed.view.setVisible(false)
       this.shellWindow.contentView.removeChildView(removed.view)
-      // G5-03a: a tab closed mid AI turn must not keep the document "busy";
-      // a docs view is blanked (not destroyed), so its flag is cleared here
-      clearAiRun(removed.view.webContents.id)
-      if (removed.kind === 'docs') {
-        // webContents.close()/.destroy() on a closed docs tab wedges Electron's whole
-        // UI thread in a native modal run loop (reproduced consistently; survives
-        // close() vs destroy(), teardown ordering, deferring, and disabling
-        // accessibility support — looks like an upstream WebContentsView/Chromium
-        // issue, not something fixable from here). Detaching without destroying
-        // avoids the freeze; the orphaned webContents is reclaimed when the app quits.
-        teardownDocsRenderer(removed.view.webContents)
-        blankRetiredPage(removed.view.webContents)
-      } else {
-        removed.view.webContents.close()
-      }
+      retireView(removed.kind, removed.view)
     }
   }
 
@@ -1557,6 +1547,26 @@ async function idleEditorView(wc: WebContents): Promise<boolean> {
 }
 
 /** the editor view for a tab rebuilt from its file (sleep/wake); null for kinds that cannot be */
+/** Ends the renderer of a closed tab; the window no longer shows the view. */
+function retireView(kind: TabKind, view: WebContentsView): void {
+  const wc = view.webContents
+  // G5-03a: a tab closed mid AI turn must not keep the document "busy";
+  // a docs view is blanked (not destroyed), so its flag is cleared here
+  clearAiRun(wc.id)
+  if (kind === 'docs') {
+    // webContents.close()/.destroy() on a closed docs tab wedges Electron's whole
+    // UI thread in a native modal run loop (reproduced consistently; survives
+    // close() vs destroy(), teardown ordering, deferring, and disabling
+    // accessibility support — looks like an upstream WebContentsView/Chromium
+    // issue, not something fixable from here). Detaching without destroying
+    // avoids the freeze; the orphaned webContents is reclaimed when the app quits.
+    teardownDocsRenderer(wc)
+    blankRetiredPage(wc)
+  } else if (!wc.isDestroyed()) {
+    wc.close()
+  }
+}
+
 function createViewFor(kind: TabKind, filePath: string | undefined): WebContentsView | null {
   if (!filePath) return null
   switch (kind) {

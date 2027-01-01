@@ -4675,7 +4675,6 @@ function createShellWindow(): void {
     if (tabManager === manager) {
       const dropped = manager.openFilePaths()
       if (dropped.length > 0) void uniworkDocs?.service.notePathsDropped(dropped)
-      manager.disposeNoteViews()
       // the close guard has already settled every unsaved tab, so the tabs left are the session
       finishRestore?.()
       sessionSnapshot.onShellClosed(dropped, detachedFilePaths())
