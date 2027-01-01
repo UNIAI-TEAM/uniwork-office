@@ -80,7 +80,7 @@ const TEX_DEFINES =
  * `\text{}`, a link or a token of the host mean prose.
  */
 const TEXT_ARG = /\\(?:text[a-z]*|mbox|mathrm|operatorname\*?)\{[^{}]*\}/g
-const PROSE = /[\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u0300-\u036F\u1E00-\u1EFF]|\]\([a-z]+:\/\//
+const PROSE = /[\u0300-\u036F\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF]|\]\([a-z]+:\/\//
 const WORD = /(?<![\\a-zA-Z])(?:and|or|to|from|per|for|with|the|is|are)(?![a-zA-Z])/
 function isProse(tex: string, token?: MarkdownInlineToken): boolean {
   const bare = tex.replace(TEXT_ARG, '')
