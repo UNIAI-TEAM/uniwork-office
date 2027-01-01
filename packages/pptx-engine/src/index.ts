@@ -441,16 +441,7 @@ export {
   type PictureRecolor,
   type PictureXmlPatch,
 } from './picture-format'
-export {
-  applyThemeToArchive,
-  buildColorMap,
-  collectExplicitColors,
-  patchThemeXml,
-  readThemeScheme,
-  recolorXml,
-  remapDeckColors,
-  type ThemeSpec,
-} from './theme-apply'
+export { applyThemeToArchive, patchThemeXml, readThemeScheme, type ThemeSpec } from './theme-apply'
 export { escapeXmlText, escapeXmlAttr } from './xml-utils'
 export {
   custGeomXml,

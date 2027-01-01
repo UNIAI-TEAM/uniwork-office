@@ -19,7 +19,11 @@
     "./model3d": "./src/model3d.ts",
     "./named-action": "./src/named-action.ts",
     "./background-promote": "./src/background-promote.ts",
-    "./chart-subkind": "./src/chart-subkind.ts"
+    "./chart-subkind": "./src/chart-subkind.ts",
+    "./anim-behaviors": "./src/anim-behaviors.ts",
+    "./anim-paths": "./src/anim-paths.ts",
+    "./anim-presets": "./src/anim-presets.ts",
+    "./transition-kinds": "./src/transition-kinds.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
