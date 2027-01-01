@@ -163,7 +163,11 @@ describe('a large page in the source view', () => {
     await select(sidOf('p'), 'p')
     await click('Source')
     posted.length = 0
-    await act(async () => view.dispatch({ selection: { anchor: raw.length - 20 } }))
+    await act(async () => {
+      view.dispatch({ selection: { anchor: raw.length - 20 } })
+      // the source pane reports the caret on the next animation frame
+      await new Promise((r) => setTimeout(r, 100))
+    })
     expect(posted).toContainEqual({ type: 'gx:select', sid: null })
   }, 60_000)
 })
