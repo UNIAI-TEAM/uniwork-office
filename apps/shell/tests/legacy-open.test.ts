@@ -1118,24 +1118,44 @@ describe('ODF pure-JS fallback when LibreOffice converter is missing (Slice 2a)'
     const xmlOf = (name: string) => writerDocx.file(`word/${name}`)!.async('string')
     const documentXml = await xmlOf('document.xml')
     const relsXml = await xmlOf('_rels/document.xml.rels')
-    /** what the section's default part reads as, each field standing as [INSTRUCTION] */
+    // the section in force, not one a tracked change remembers
+    const section =
+      /<w:sectPr(?: [^>]*)?>((?:(?!<w:sectPr[\s>])[\s\S])*)<\/w:sectPr><\/w:body>/.exec(
+        documentXml.replace(/<w:sectPrChange[\s>][\s\S]*?<\/w:sectPrChange>/g, ''),
+      )![1]!
+    /** the text and the complete fields of the section's default part, in order */
     const shown = async (kind: 'header' | 'footer') => {
       const reference = new RegExp(`<w:${kind}Reference w:type="default" r:id="([^"]+)"/>`)
-      const id = reference.exec(documentXml)![1]
+      const id = reference.exec(section)![1]
       const target = new RegExp(`Id="${id}"[^>]*Target="([^"]+)"`).exec(relsXml)![1]!
       const tokens =
-        /<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:instrText[^>]*>([^<]*)<|w:fldCharType="(separate|end)"/g
-      let inResult = false
-      let read = ''
+        /<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:instrText(?: [^>]*)?>([^<]*)<\/w:instrText>|<w:fldChar [^>]*w:fldCharType="(begin|separate|end)"/g
+      const read: Array<{ text: string } | { field: string }> = []
+      let field: { instruction: string; result: boolean } | null = null
       for (const [, text, instruction, mark] of (await xmlOf(target)).matchAll(tokens)) {
-        if (mark) inResult = mark === 'separate'
-        else if (instruction !== undefined) read += `[${instruction.trim()}]`
-        else if (!inResult) read += text
+        if (mark === 'begin') {
+          expect(field).toBeNull()
+          field = { instruction: '', result: false }
+        } else if (mark === 'separate') field!.result = true
+        else if (mark === 'end') {
+          read.push({ field: field!.instruction.trim() })
+          field = null
+        } else if (instruction !== undefined) {
+          expect(field?.result).toBe(false)
+          field!.instruction += instruction
+        } else if (!field) read.push({ text: text! })
+        else expect(field.result).toBe(true)
       }
+      expect(field).toBeNull()
       return read
     }
-    expect(await shown('header')).toBe('TRƯỜNG ĐẠI HỌC — Biểu mẫu ODF (đầu trang)')
-    expect(await shown('footer')).toBe('Trang [PAGE] / [NUMPAGES]')
+    expect(await shown('header')).toEqual([{ text: 'TRƯỜNG ĐẠI HỌC — Biểu mẫu ODF (đầu trang)' }])
+    expect(await shown('footer')).toEqual([
+      { text: 'Trang ' },
+      { field: 'PAGE' },
+      { text: ' / ' },
+      { field: 'NUMPAGES' },
+    ])
   })
 
   it('runs the real bundled worker-thread OdfFallbackEngine on a fixture and validates worker module handling', async () => {
