@@ -1222,7 +1222,12 @@ function registerMarkdownIpc(): void {
 
   // ---- user themes: CSS files in <userData>/markdown-themes (genoffice#3170) ----
   ipcMain.handle(MARKDOWN_CHANNELS.listUserThemes, (event) => {
-    themeViews.add(event.sender)
+    const view = event.sender
+    if (!themeViews.has(view)) {
+      themeViews.add(view)
+      // a closed tab is let go at once, not at the next theme change
+      view.once('destroyed', () => themeViews.delete(view))
+    }
     return listUserThemes(userThemesDir())
   })
   ipcMain.handle(MARKDOWN_CHANNELS.readUserTheme, (_e, id: unknown) =>
