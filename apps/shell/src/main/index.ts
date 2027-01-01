@@ -581,6 +581,11 @@ import { isUpdateChannel, type UpdateChannel } from '../shared/update-api'
 // GENOFFICE_USER_DATA: test drivers point this at a scratch dir so an
 // automated instance can run alongside the dev instance (separate lock).
 if (!app.isPackaged) {
+  // A development build is a differently signed binary under the installed app's
+  // name, so both would share one keychain item and macOS would ask for the
+  // password. Dev and test runs use Chromium's mock keychain instead; what they
+  // encrypt with safeStorage the installed app cannot read, and the other way round.
+  if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain')
   if (process.env.GENOFFICE_USER_DATA) {
     app.setPath('userData', process.env.GENOFFICE_USER_DATA)
   } else {
@@ -8396,7 +8401,6 @@ app.whenReady().then(async () => {
   } catch {
     // best-effort: a locked file is retried on the next launch
   }
-  app.setAccessibilitySupportEnabled(true)
   // Settle the shared uiLang from saved settings BEFORE any tab renderer can
   // ask 'app:get-language': the editor handlers return the i18n module's
   // mutable lang, whose 'zh' default otherwise wins the race for whichever
