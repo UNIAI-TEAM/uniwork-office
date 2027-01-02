@@ -345,6 +345,45 @@ it('a sort moves nothing when a cell of it was typed over while it read the rows
   expect(kept(0, 0)).toBeUndefined()
 })
 
+it.each([
+  ['a colour is undone', 'typed', null],
+  ['the colour of a formula is undone', null, '=E1'],
+])('a typed cell stays when %s over it', async (_name, value, formula) => {
+  const { worksheet, begin, answer, kept, undo } = boot()
+  worksheet.getRange('E1:E2').setValues([['new'], ['new']])
+  const { done } = await begin({
+    ...source,
+    op: 'fill_range',
+    source: 'E1:E2',
+    target: 'A1:A3000',
+  } as never)
+  const cell = worksheet.getRange('A2000')
+  if (formula) cell.setFormula(formula)
+  else cell.setValue(value!)
+  cell.setBackgroundColor('#ff0000')
+  await undo()
+  await answer(done)
+  expect([1998, 1999, 2000].map((row) => kept(row, 0))).toEqual(['new', value ?? formula, 'new'])
+})
+
+it('a cell whose typing is undone is written, also when the same was typed twice', async () => {
+  const { univerAPI, worksheet, begin, answer, kept } = boot()
+  worksheet.getRange('E1:E2').setValues([['new'], ['new']])
+  const { done } = await begin({
+    ...source,
+    op: 'fill_range',
+    source: 'E1:E2',
+    target: 'A1:A3000',
+  } as never)
+  worksheet.getRange('A2000').setValue('typed')
+  worksheet.getRange('A2000').setValue('typed')
+  // while the fill waits: the file is not told to answer yet
+  await univerAPI.executeCommand('univer.command.undo')
+  await univerAPI.executeCommand('univer.command.undo')
+  await answer(done)
+  expect(kept(1999, 0)).toBe('new')
+})
+
 describe('cells are hidden from Mind while its change waits for the rows', () => {
   const sheets = [{ id: SHEET_ID, name: SHEET_NAME }]
   const hiding = () => {

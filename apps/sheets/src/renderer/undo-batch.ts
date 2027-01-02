@@ -4,7 +4,7 @@
  * an apply waits for those before it in `inBatchTurn`, an action on rows, columns or tables is
  * refused while `changeRunning`.
  */
-import { ICommandService, IUndoRedoService } from '@univerjs/core'
+import { ICommandService, IUndoRedoService, type ICellData } from '@univerjs/core'
 import { SetRangeValuesMutation, type ISetRangeValuesMutationParams } from '@univerjs/sheets'
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 
@@ -34,9 +34,9 @@ export interface UndoBatch {
   wrote: boolean
   /** it waits for a load or a read: what is pushed meanwhile is the person's */
   waiting: boolean
-  /** the cells the person gave a content to meanwhile, as `sheetId:row:column`, with how many of
-   * their writes stand: the batch's later writes leave them */
-  readonly typed: ReadonlyMap<string, number>
+  /** the cells the person gave a content to meanwhile, as `sheetId:row:column`, with the contents
+   * that stand, the last one on top: the batch's later writes leave them */
+  readonly typed: ReadonlyMap<string, readonly string[]>
   /** `serverAnchorStore.removals` when the batch began */
   readonly removals: number
   /** the one entry that holds this batch alone, while nothing lies on top of it */
@@ -46,8 +46,19 @@ export interface UndoBatch {
 
 let open: UndoBatch | null = null
 
+/** what a patch says a cell holds, alike for the one that wrote it and an undo that names it again */
+function contentIn({ v, f, p }: ICellData): string {
+  if (f) return `f${f}`
+  if (p) return `p${JSON.stringify(p)}`
+  // the grid keeps true as 1, and a number that was typed as text as a number
+  return v == null ? '' : `v${typeof v === 'boolean' ? Number(v) : v}`
+}
+
 /** the cells a write of the person's gave a content to; their undo takes them out again */
-function noteTyped(typed: Map<string, number>, params: ISetRangeValuesMutationParams): void {
+function noteTyped(
+  typed: Map<string, readonly string[]>,
+  params: ISetRangeValuesMutationParams,
+): void {
   const undone = (params as { trigger?: string }).trigger === UNDO_COMMAND
   for (const [row, columns] of Object.entries(params.cellValue ?? {})) {
     for (const [column, cell] of Object.entries(columns ?? {})) {
@@ -55,8 +66,11 @@ function noteTyped(typed: Map<string, number>, params: ISetRangeValuesMutationPa
       if (typeof cell !== 'object' || cell === null) continue
       if (!('v' in cell || 'f' in cell || 'p' in cell)) continue
       const key = `${params.subUnitId}:${row}:${column}`
-      const stand = (typed.get(key) ?? 0) + (undone ? -1 : 1)
-      if (stand > 0) typed.set(key, stand)
+      const stand = typed.get(key) ?? []
+      const now = contentIn(cell as ICellData)
+      // an undo names the whole cell, also that of a colour: what it holds then stays typed
+      const left = undone ? stand.slice(0, stand.lastIndexOf(now) + 1) : [...stand, now]
+      if (left.length > 0) typed.set(key, left)
       else typed.delete(key)
     }
   }
@@ -65,13 +79,13 @@ function noteTyped(typed: Map<string, number>, params: ISetRangeValuesMutationPa
 /** What the person gives a content to from now on, as `UndoBatch.typed` keeps it. A command that
  * waits for its turn, or for a check before its batch, starts this when it is given. */
 export interface TypedWatch {
-  readonly typed: ReadonlyMap<string, number>
+  readonly typed: ReadonlyMap<string, readonly string[]>
   dispose(): void
 }
 
 export function watchTyped(runtime: UniverRuntime): TypedWatch {
   const unitId = runtime.univerAPI.getActiveWorkbook()?.getId()
-  const typed = new Map<string, number>()
+  const typed = new Map<string, readonly string[]>()
   const commands = unitId ? runtime.univer.__getInjector().get(ICommandService) : undefined
   const listening = commands?.onCommandExecuted((command, options) => {
     // a write that is no batch's own, no load and no recalculation is the person's
