@@ -324,6 +324,38 @@ describe('HTML’s Mind dock', () => {
     expect(made.server.sent).toHaveLength(1)
   })
 
+  it('keeps what was typed while an agreed page was being written', async () => {
+    const requests: string[] = []
+    let heard: (chunk: Record<string, unknown>) => void = () => {}
+    Object.assign((window as unknown as { htmlApi: object }).htmlApi, {
+      onAiStream: (listener: typeof heard) => {
+        heard = listener
+        return () => {}
+      },
+      aiStream: async (request: { requestId: string }) => void requests.push(request.requestId),
+      aiStreamCancel: async () => {},
+    })
+    const editor = page(PAGE)
+    const call = { id: 'a', name: 'write_document', input: { plan: 'A memo' }, needs_person: true }
+    const made = fakeHost({}, [{ frames: [clientTools(1, 1, [call])] }])
+    made.server.segments[1] = [answer('Done.')]
+    await mount(made, editor)
+    await ask('Write a memo')
+    await act(async () => button(mindText(lang, 'apply'))!.click())
+    await settle()
+    expect(requests).toHaveLength(1)
+
+    await act(async () => editor.type('<!-- mine -->'))
+    const text = '<!doctype html>\n<html><body><p>A memo</p></body></html>'
+    await act(async () => heard({ requestId: requests[0], type: 'delta', text }))
+    await act(async () => heard({ requestId: requests[0], type: 'done' }))
+    await settle()
+    await settle()
+
+    expect(editor.text()).toBe(`<!-- mine -->${PAGE}`)
+    expect(JSON.stringify(made.server.sent)).toContain('was not written')
+  })
+
   it('tells the page view what the conversation has read', async () => {
     const clean = await mount(fakeHost(), page(PAGE))
     expect(clean.onMark.mock.calls.at(-1)).toEqual(['clean'])

@@ -52,6 +52,49 @@ describe('what HTML says it is about to do', () => {
     expect(ops({ ...op, sid: sid(tag) })).toContain(`${word('willDelete')}: “OneTwo”`)
   })
 
+  it('says a deletion where media or an address goes and the tags stay as many', () => {
+    const figure = '<body><h1>News</h1><div><img src="a.png"><span>Caption</span></div></body>'
+    const map2 = buildParseMap(figure, 1)
+    const div = [...map2.bySid.values()].find((e) => e.tag === 'div')!.sid
+    expect(
+      say(
+        'apply_ops',
+        { ops: [{ op: 'set_inner_html', sid: div, html: '<p>a</p><p>b</p>' }] },
+        figure,
+      ),
+    ).toContain(`${word('willDelete')}: “Caption”`)
+    expect(ops({ op: 'str_replace', old: '<img src="a.png">', new: '<img>' })).toContain(
+      `${word('willDelete')}: <img>, “Monthly news”`,
+    )
+    expect(ops({ op: 'set_attr', sid: sid('img'), name: 'src', value: null })).toContain(
+      `${word('willDelete')}: src, <img>, “Monthly news”`,
+    )
+  })
+
+  it('counts places that read the same', () => {
+    const two = '<body><h1>News</h1><img src="a.png"><img src="b.png"><p>x</p><p>x</p></body>'
+    const map2 = buildParseMap(two, 1)
+    const images = [...map2.bySid.values()].filter((e) => e.tag === 'img')
+    expect(
+      say('apply_ops', { ops: images.map((e) => ({ op: 'remove', sid: e.sid })) }, two),
+    ).toEqual([`${word('willDelete')}: <img>, “News” (×2)`])
+    expect(
+      say(
+        'apply_ops',
+        { ops: [{ op: 'str_replace', old: '<p>x</p>', new: '', replace_all: true }] },
+        two,
+      ),
+    ).toEqual([`${word('willDelete')}: “x” (×2)`])
+  })
+
+  it.each([
+    ['a drawing', '<body><svg viewBox="0 0 1 1"><path d="M0 0"/></svg></body>'],
+    ['a film', '<body><video src="a.mp4"></video></body>'],
+  ])('does not call a page that is only %s empty', (_, only) => {
+    expect(say('write_document', { plan: 'x' }, only)).toEqual([word('willRewrite')])
+    expect(say('plan_page', { mode: 'new' }, only)).toEqual([word('willRewrite')])
+  })
+
   it('finds the place of a replaced passage by its words', () => {
     expect(ops({ op: 'str_replace', old: 'Work schedule', new: 'Plan' })).toEqual([
       `${word('willReplace')}: “Work schedule”`,

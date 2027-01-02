@@ -7,6 +7,7 @@ import type { AgentToolCall, MindChange } from '@genoffice/agent-core'
 import { mindText, type MindStringKey } from '@genoffice/ui'
 import type { Lang } from '@genoffice/i18n'
 
+import { isDocEmpty } from '../document/blank'
 import type { ElementEntry, ParseMap } from '../document/parse-map'
 import { excerptOf } from './edit-queue'
 import { buildProjection } from './redact'
@@ -40,17 +41,30 @@ const wordsOf = (html: string): string =>
 const tags = (html: string, name = '[a-z]'): number =>
   html.match(new RegExp(`<${name}`, 'gi'))?.length ?? 0
 
-/** words or elements of `was` that `now` has no room for */
+/** what a fragment shows or points to beside its words, each counted on its own */
+const HELD = [
+  ...['img', 'svg', 'video', 'audio', 'iframe', 'canvas', 'object', 'embed', 'table'].map(
+    (name) => new RegExp(`<${name}\\b`, 'gi'),
+  ),
+  /\s(?:src|srcset|href|poster|data)\s*=/gi,
+]
+
+/** words, elements, media or addresses of `was` that `now` has no room for */
 const takesAway = (was: string, now: string): boolean =>
-  (wordsOf(was) !== '' && wordsOf(now) === '') || tags(now) < tags(was)
+  (wordsOf(was) !== '' && wordsOf(now) === '') ||
+  tags(now) < tags(was) ||
+  HELD.some((held) => (now.match(held)?.length ?? 0) < (was.match(held)?.length ?? 0))
 
 export function describeWrite(call: AgentToolCall, page: DescribedPage): MindChange[] {
   const { text, map, lang } = page
   const proj = buildProjection(text, map)
-  const lines = new Set<string>()
+  /** each line with what it is said of: two places that read the same are counted */
+  const lines = new Map<string, Set<string>>()
+  let target = ''
   const say = (key: MindStringKey, place = ''): void => {
     const word = mindText(lang, key)
-    lines.add(place ? `${word}: ${place}` : word)
+    const line = place ? `${word}: ${place}` : word
+    lines.set(line, (lines.get(line) ?? new Set()).add(target))
   }
 
   /** an element by its words, or by its tag and the heading it stands under */
@@ -68,12 +82,13 @@ export function describeWrite(call: AgentToolCall, page: DescribedPage): MindCha
     return words ? `“${shorten(words)}”` : ''
   }
 
-  const op = (raw: unknown): void => {
+  const op = (raw: unknown, index: number): void => {
     const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
     const entry = typeof o.sid === 'number' ? map.bySid.get(o.sid) : undefined
     const str = (v: unknown): string => (typeof v === 'string' ? v : '')
     const outer = entry ? text.slice(entry.range[0], entry.range[1]) : ''
     const inner = entry ? text.slice(entry.inner[0], entry.inner[1]) : ''
+    target = entry ? `sid ${entry.sid}` : `op ${index}`
     const replace = (was: string, now: string, place: string): void => {
       if (now.trim() !== '') say('willReplace', place)
       if (takesAway(was, now) || now.trim() === '') say('willDelete', place)
@@ -91,7 +106,11 @@ export function describeWrite(call: AgentToolCall, page: DescribedPage): MindCha
           around && (around.tag === 'style' || around.tag === 'script')
             ? `<${around.tag}>`
             : quoted(old) || placeOf(around)
-        replace(old, str(o.new), place)
+        const times = o.replace_all === true && old ? text.split(old).length - 1 : 1
+        for (let nth = 0; nth < Math.max(times, 1); nth++) {
+          if (nth > 0) target = `op ${index} again ${nth}`
+          replace(old, str(o.new), place)
+        }
         return
       }
       case 'replace_element':
@@ -118,6 +137,8 @@ export function describeWrite(call: AgentToolCall, page: DescribedPage): MindCha
         return
       case 'set_attr': {
         const name = str(o.name).toLowerCase()
+        // what is taken off an element is said as a deletion, by the attribute's own name
+        if (o.value === null) say('willDelete', `${name}, ${placeOf(entry)}`)
         if (name === 'src' || name === 'srcset') say('willPicture', placeOf(entry))
         else if (name === 'style' || name === 'class') say('willFormat', placeOf(entry))
         else say('willEdit', placeOf(entry))
@@ -135,7 +156,7 @@ export function describeWrite(call: AgentToolCall, page: DescribedPage): MindCha
   }
 
   const { input } = call
-  const empty = wordsOf(text) === '' && tags(text, 'img') === 0
+  const empty = isDocEmpty(text)
   switch (call.name) {
     case 'apply_ops':
       if (Array.isArray(input.ops)) input.ops.forEach(op)
@@ -159,5 +180,5 @@ export function describeWrite(call: AgentToolCall, page: DescribedPage): MindCha
   }
   // an edit that names nothing is still said
   if (lines.size === 0) say('willEdit')
-  return [...lines].map((where) => ({ where }))
+  return [...lines].map(([line, of]) => ({ where: of.size > 1 ? `${line} (×${of.size})` : line }))
 }

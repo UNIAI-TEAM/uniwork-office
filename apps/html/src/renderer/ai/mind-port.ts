@@ -58,14 +58,17 @@ const NOT_RUN = {
   summary: '',
 }
 
-/** what a write answers when the page was written to while it waited */
+/** what a write answers when the page was written to while it waited or was being made */
 const CHANGED = {
   output:
-    'the document changed while this waited to run, so nothing was changed; read it again before editing',
+    'the document changed before this could be written, so it was not written; read it again before editing',
   isError: true,
   mutated: false,
   summary: '',
 }
+
+/** thrown by a write that would land on a page someone else has changed since the tool began */
+class PageChanged extends Error {}
 
 /** the tools that change the page */
 const WRITES = new Set(['apply_ops', 'generate_image', 'plan_page', 'write_document'])
@@ -105,6 +108,8 @@ export function createHtmlMindPort(skill: AgentSkill, host: () => HtmlMindHost):
   /** the source as `revision` last saw it, and how many others it has seen */
   let seen: Text | null = null
   let version = 0
+  /** the page a write tool is working from, as its own writes leave it */
+  let guard: string | null = null
 
   const doc = (): Text | null => host().source()?.doc ?? null
 
@@ -166,10 +171,18 @@ export function createHtmlMindPort(skill: AgentSkill, host: () => HtmlMindHost):
             // a stop in that wait has let the turn go, and its limit to a selection with it
             if (signal?.aborted || host().gone() || open !== turn) return NOT_RUN
             if (revision() !== asked) return CHANGED
+            guard = asked
           }
-          const execution = await skill.executeTool(call, signal)
-          if (turn && before && !turn.last.eq(before)) return { ...execution, mutated: true }
-          return execution
+          const wroteSince = (): boolean => !!turn && !!before && !turn.last.eq(before)
+          try {
+            const execution = await skill.executeTool(call, signal)
+            return wroteSince() ? { ...execution, mutated: true } : execution
+          } catch (err) {
+            if (!(err instanceof PageChanged)) throw err
+            return { ...CHANGED, mutated: wroteSince() }
+          } finally {
+            guard = null
+          }
         })()
         const settled = work.then(
           () => {},
@@ -183,6 +196,8 @@ export function createHtmlMindPort(skill: AgentSkill, host: () => HtmlMindHost):
       },
     },
     wrote<T>(write: () => T): T {
+      // a page that took long to write, or to be kept, must not land on what was typed meanwhile
+      if (guard !== null && revision() !== guard) throw new PageChanged()
       const turn = unsealed
       host().flush()
       const held = doc()
@@ -193,6 +208,7 @@ export function createHtmlMindPort(skill: AgentSkill, host: () => HtmlMindHost):
         turn.last = left
         turn.written = true
       }
+      if (guard !== null) guard = revision()
       return out
     },
     describe: (call) => host().describe(call),

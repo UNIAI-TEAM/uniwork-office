@@ -211,17 +211,34 @@ describe('a Mind turn in HTML', () => {
 
   it('promises nothing when the person typed between two writes', async () => {
     const h = harness()
-    const point = await h.turn(
-      () => h.write('<p>One</p>'),
-      () => {
-        h.page.type('x')
-        h.write('<p>Two</p>')
-      },
-    )
+    h.port.runStarted!({ question: 'q' })
+    await h.port.ready!()
+    const point = h.port.captureSnapshot!()
+    await h.run(WRITE, () => h.write('<p>One</p>'))
+    h.page.type('x')
+    await h.run(WRITE, () => h.write('<p>Two</p>'))
+    h.port.runEnded!({ mutated: true })
+    await new Promise((resolve) => setTimeout(resolve))
 
     expect(h.port.undoable!(point)).toBe(false)
     expect(h.port.undoKeys!(point)).toBeUndefined()
     expect(() => h.port.undo!(point)).toThrow()
+  })
+
+  it('refuses a write over words typed while the tool was making it', async () => {
+    const h = harness()
+    h.port.runStarted!({ question: 'q' })
+    h.port.captureSnapshot!()
+    const result = await h.run(WRITE, async () => {
+      h.write('<p>Brief</p>')
+      await Promise.resolve()
+      h.page.type('typed ')
+      h.write('<p>The whole page</p>')
+    })
+
+    expect(result.isError).toBe(true)
+    expect(result.mutated).toBe(true)
+    expect(h.page.text()).toBe('typed <p>Before</p><p>Brief</p>')
   })
 
   it('offers nothing once the turn is taken back, and it again after redo', async () => {
