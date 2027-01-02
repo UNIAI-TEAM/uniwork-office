@@ -22,6 +22,14 @@ export const ms = {
   redactEnable: 'Klik kanan pada pilihan untuk menyembunyikannya daripada Mind.',
   redactNeedsSavedRow:
     'Baris ini belum lagi dalam fail. Simpan dahulu, kemudian sembunyikan selnya.',
+  redactSaveBlocked:
+    'Tiada apa-apa disimpan: senarai sel yang disembunyikan daripada Mind belum dibaca, sedangkan baris, lajur atau helaian telah berubah. Simpan semula sebentar lagi.',
+  redactMoveLoading:
+    'Tiada apa-apa diubah: aplikasi masih membaca sel mana yang disembunyikan daripada Mind. Cuba lagi sebentar lagi.',
+  redactMoveUnread:
+    'Tiada apa-apa diubah: sel yang disembunyikan daripada Mind tidak dapat dibaca. Cuba lagi, atau simpan dan buka semula fail.',
+  redactShowNeedsSave:
+    'Tiada apa-apa dipaparkan: baris atau lajur baharu antara sel tersembunyi akan turut kelihatan. Simpan dahulu, cuba lagi.',
   redactRecoveredFromNames:
     'Aplikasi lain menulis semula fail ini dan membuang rekod apa yang disembunyikan. Sel yang disembunyikan itu dipulihkan daripada nama yang ada dalam buku kerja; menyimpan akan memulihkan rekod penuh.',
 
@@ -320,6 +328,16 @@ export const ms = {
   appSparklineOutsideGrid: 'Sel sasaran garis percikan berada di luar grid lembaran kerja.',
   appSparklinesInserted:
     '{count} garis percikan diselitkan dalam lajur di sebelah kanan pilihan — {saveKeys} menyimpan ke fail.',
+  appSavePivotTorn:
+    'PivotTable "{name}" tiada dalam fail: baris atau lajur telah disisipkan, dipadamkan atau dialihkan di dalamnya atau dalam data sumbernya. Buat asal perubahan itu, kemudian simpan semula.',
+  appSaveLateUnsaved:
+    'Fail telah ditulis, tetapi perubahan semasa penyimpanan belum ada di dalamnya. Simpan sekali lagi.',
+  appSaveNotReopened:
+    'Fail telah disimpan, tetapi tidak dapat dibuka semula. Perubahan anda kekal di sini. Simpan sekali lagi.',
+  appOtherWorkbookNow:
+    'Tiada apa-apa yang diubah: buku kerja atau helaian tempat anda bermula tidak lagi dibuka.',
+  appSaveLateStranded:
+    'Baris atau lajur berubah semasa penyimpanan, jadi tidak dapat ditulis bersama jadual baharu. Buat asal perubahan itu, simpan, kemudian lakukannya semula.',
   appSaveHeldStranded:
     'Jadual Pangsi/jadual tidak boleh disimpan bersama helaian baharu serta perubahan baris/lajur — simpan struktur dahulu, kemudian tambah Jadual Pangsi/jadual.',
   appSaveSecondCanceled:

@@ -3,6 +3,13 @@ import type { ActionCtx, EditSelection, TextPos } from './action-context'
 import { moveByLine } from './caret-line'
 import { isMac } from './platform-modifiers'
 
+let commitOpenText: (() => void) | null = null
+
+/** The open text editor's commit, for a save while a toolbar field has the focus; null when it closes. */
+export function setOpenTextCommit(commit: (() => void) | null): void {
+  commitOpenText = commit
+}
+
 /**
  * If a text box/table is still being edited on ⌘S/close-save, blur first so the
  * overlay commits (blur→commitEdit), and save only after the commit lands —
@@ -17,8 +24,9 @@ export async function flushActiveEdit(ctx: ActionCtx): Promise<void> {
   if (inline) active!.blur()
   if (inlineCommit) await inlineCommit.catch(() => undefined)
   if (inline) return
-  if (!active?.isContentEditable) return
-  active.blur()
+  if (active?.isContentEditable) active.blur()
+  else if (commitOpenText) commitOpenText()
+  else return
   await editCommitted(ctx)
 }
 

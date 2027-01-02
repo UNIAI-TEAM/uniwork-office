@@ -108,6 +108,17 @@ export function pictureEditSource(editor: Editor): PictureEditSource | null {
   return { editor: target, dataUrl: String(run.attrs.dataUrl), shown }
 }
 
+/** the selected picture is drawn from a vector part (SVG, EMF, WMF), which new bytes would replace */
+export function pictureHasVectorPart(editor: Editor): boolean {
+  const target = changePictureEditor(editor)
+  if (!target) return false
+  const run = selectedRunPicture(target)
+  const a = run ? run.attrs : target.getAttributes('docProtected')
+  if (run ? a.metafile : a.imageMetafile) return true
+  const vector = (run ? a.vector : a.imageVector) as { url?: string; for?: string } | null
+  return !!vector?.url && vector.for === (run ? a.dataUrl : a.imageDataUrl)
+}
+
 /** A right-click on a picture in a header, footer or text box selects it in the editor that holds it. */
 export function selectSubEditorPicture(editor: Editor, target: EventTarget | null): Editor | null {
   const img = (target as Element | null)?.closest?.('img.doc-inline-img')

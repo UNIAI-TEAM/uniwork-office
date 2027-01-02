@@ -1247,7 +1247,7 @@ export const de = {
     'Jeder Unterschied trägt den Namen der Seite des überarbeiteten Dokuments',
   ribbonCmpDlgNewDoc: 'Neues Dokument',
   ribbonCmpDlgNewOnlyReason:
-    'Kommentare, Kopf- und Fußzeilen sowie Fuß- und Endnoten werden nur verglichen, wenn die Änderungen in einem neuen Dokument angezeigt werden.',
+    'Kommentare, Kopf- und Fußzeilen, Fuß- und Endnoten, Textfelder und Felder werden nur verglichen, wenn die Änderungen in einem neuen Dokument angezeigt werden.',
   ribbonCmpDlgNotes: 'Fuß- und Endnoten',
   ribbonCmpDlgOriginal: 'Originaldokument',
   ribbonCmpDlgOriginalLabelHint:

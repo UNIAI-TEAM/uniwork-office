@@ -27,6 +27,8 @@ export function SmartArtInlineEdit({
     if (!el) return
     el.focus()
     el.select()
+    // closing the window asks about text that is not in the deck yet, as for a text box
+    return () => window.slidesApi?.setTextDraft?.(false)
   }, [])
   const finish = (keep: boolean): void => {
     if (done.current) return
@@ -65,7 +67,10 @@ export function SmartArtInlineEdit({
       }}
       onMouseDown={(e) => e.stopPropagation()}
       onBlur={() => finish(true)}
-      onInput={(e) => setRows(e.currentTarget.value.split('\n').length)}
+      onInput={(e) => {
+        setRows(e.currentTarget.value.split('\n').length)
+        window.slidesApi?.setTextDraft?.(typed() !== target.text)
+      }}
       onKeyDown={(e) => {
         // the keys that start a show go on to the window, which keeps this text first
         if (e.key !== 'F5' && !(e.key === 'Enter' && e.metaKey)) e.stopPropagation()

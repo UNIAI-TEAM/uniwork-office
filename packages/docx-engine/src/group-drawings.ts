@@ -10,6 +10,17 @@ const WPS_NS = 'http://schemas.microsoft.com/office/word/2010/wordprocessingShap
 const PIC_NS = 'http://schemas.openxmlformats.org/drawingml/2006/picture'
 const A_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main'
 
+/**
+ * A drawing with alternative text, a title or a link of its own: a group has one
+ * wp:docPr for all its members, so grouping it would drop them.
+ */
+export function hasOwnTextOrLink(drawing: string): boolean {
+  return /<wp:docPr\b[^>]*?\s(?:descr|title)\s*=\s*"[^"]|<a:hlink(?:Click|Hover)\b/.test(
+    // the anchor's own part: what the graphic inside holds goes into the group as it is
+    drawing.slice(0, Math.max(0, drawing.search(/<a:graphic[\s>]/))),
+  )
+}
+
 /** one drawing of a group: where it is and the box it takes inside the group, EMU */
 export interface GroupMember {
   /** index of the body block holding the drawing */
@@ -234,8 +245,8 @@ export function maxDrawingId(xml: string): number {
 /**
  * Merges the group's member drawings into one wpg:wgp anchor in the first
  * member's place; the other members leave their paragraphs (which stay).
- * Returns the blocks unchanged-in-length, or null when a member is missing or
- * is not a plain shape or picture.
+ * Returns the blocks unchanged-in-length, or null when a member is missing, is
+ * not a plain shape or picture, or has text or a link of its own.
  */
 export function groupAnchoredDrawings(
   blocks: readonly string[],
@@ -265,6 +276,7 @@ function groupEdits(blocks: readonly string[], group: DrawingGroup, nextId: numb
     const holder = holderOf(member)
     const parts = holder ? drawingParts(holder.drawing) : null
     if (!parts || !/^<(?:wps:wsp|pic:pic)\b/.test(parts.content)) return null
+    if (hasOwnTextOrLink(holder!.drawing)) return null
     first ??= parts
     for (const [prefix, uri] of parts.spaces) spaces.set(prefix, uri)
     let child = placedChild(parts.content, {
@@ -540,7 +552,10 @@ function ungrouped(
     const alone = `<a:xfrm${turnedAttrs(own[1], placed)}><a:off x="0" y="0"/>${size}${childSpace}</a:xfrm>`
     const xfrmAt = range[0] + own.index
     child = child.slice(0, xfrmAt) + alone + child.slice(xfrmAt + own[0].length)
-    const name = /<\w+:cNvPr\b[^>]*?\bname\s*=\s*"([^"]*)"/.exec(child)?.[1]
+    const named = /<\w+:cNvPr\b[^>]*>/.exec(child)?.[0] ?? ''
+    const name = /\bname\s*=\s*"([^"]*)"/.exec(named)?.[1]
+    // Word reads the alternative text off the anchor's wp:docPr
+    const described = (named.match(/\s(?:descr|title)\s*=\s*"[^"]*"/g) ?? []).join('')
     if (inner) {
       // on its own the group is named by its anchor
       child = child
@@ -555,7 +570,7 @@ function ungrouped(
     head = withExtent(head, placed.cx, placed.cy).replace(
       /<wp:docPr\b[^>]*?(\/?)>/,
       (_, selfClosing: string) =>
-        `<wp:docPr id="${id++}" name="${name ?? `Shape ${id}`}"${selfClosing ? '/' : ''}>`,
+        `<wp:docPr id="${id++}" name="${name ?? `Shape ${id}`}"${described}${selfClosing ? '/' : ''}>`,
     )
     const uri = inner ? WPG_NS : element.name === 'pic:pic' ? PIC_NS : WPS_NS
     members.push({

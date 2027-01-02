@@ -1236,7 +1236,7 @@ export const pt = {
   ribbonCmpDlgLabelReason: 'Todas as diferenças levam o nome do lado do documento revisado',
   ribbonCmpDlgNewDoc: 'Novo documento',
   ribbonCmpDlgNewOnlyReason:
-    'Comentários, cabeçalhos e rodapés e notas só são comparados quando as alterações são mostradas em um novo documento.',
+    'Comentários, cabeçalhos e rodapés, notas, caixas de texto e campos só são comparados quando as alterações são mostradas em um novo documento.',
   ribbonCmpDlgNotes: 'Notas de rodapé e notas de fim',
   ribbonCmpDlgOriginal: 'Documento original',
   ribbonCmpDlgOriginalLabelHint:

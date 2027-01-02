@@ -1242,7 +1242,7 @@ export const nl = {
   ribbonCmpDlgLabelReason: 'Elk verschil krijgt de naam aan de kant van het gereviseerde document',
   ribbonCmpDlgNewDoc: 'Nieuw document',
   ribbonCmpDlgNewOnlyReason:
-    'Opmerkingen, kop- en voetteksten en noten worden alleen vergeleken wanneer de wijzigingen in een nieuw document worden weergegeven.',
+    'Opmerkingen, kop- en voetteksten, noten, tekstvakken en velden worden alleen vergeleken wanneer de wijzigingen in een nieuw document worden weergegeven.',
   ribbonCmpDlgNotes: 'Voetnoten en eindnoten',
   ribbonCmpDlgOriginal: 'Origineel document',
   ribbonCmpDlgOriginalLabelHint:

@@ -1616,7 +1616,9 @@ export function replaceBlockRange(
     const inserted = tracked.reduce((size, n) => size + n.nodeSize, 0)
     const tr = editor.state.tr
     tr.setMeta(TRACK_IGNORE, true)
-    if (editor.state.doc.textBetween(from, to, '\n').trim() === '') {
+    // a picture, a field or a page break is no text, but Reject has to bring it back too
+    const leaf = (n: ProseMirrorNode) => (n.type.name === 'hardBreak' ? '' : '\ufffc')
+    if (editor.state.doc.textBetween(from, to, '\n', leaf).trim() === '') {
       // nothing to strike through (blank paragraphs): replace outright
       tr.replaceWith(from, to, tracked)
       tr.addMark(from, from + inserted, ins.create({ author: track.author, date }))

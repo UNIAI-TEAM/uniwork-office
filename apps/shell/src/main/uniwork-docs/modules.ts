@@ -26,6 +26,7 @@ import {
   setSlidesUserSaveHook,
   setUniworkDocumentPolicy as setSlidesUniworkPolicy,
 } from '../../../../slides/src/main/slides-main'
+import type { UserSaveHook } from '@genoffice/electron-utils/editor-policy'
 import { withSourceViews, type SourceViewBinding } from './source-view'
 
 export { clearDocsRecoveryCopy, clearWorkbookRecovery }
@@ -66,7 +67,7 @@ export interface UniworkModuleSeam {
   setClearOriginals?(
     clear: (entries: ReadonlyArray<string | { path: string; baseChecksum?: string }>) => void,
   ): void
-  onUserSave(path: string): void
+  onUserSave(path: string, behind?: boolean): void
   /**
    * EL-1(b) fix6 (VEL-1): an editor module's explicit Save while the bound
    * working copy is read-only. Requests the explain popover for `path`; never
@@ -208,7 +209,7 @@ export function installUniworkModuleSeams(
         readOnlySave: (path: string) => seam.onReadOnlySave?.(path),
       }
     : null
-  const hook = seam ? (path: string) => seam.onUserSave(path) : null
+  const hook = seam ? (...saved: Parameters<UserSaveHook>) => seam.onUserSave(...saved) : null
   for (const set of [
     setDocsUniworkPolicy,
     setSheetsUniworkPolicy,

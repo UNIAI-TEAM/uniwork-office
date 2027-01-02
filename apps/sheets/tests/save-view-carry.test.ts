@@ -7,6 +7,7 @@ import {
   captureWorkbookView,
   installWorkbookView,
   selectionsWithinGrid,
+  viewOfWrittenSheets,
   type WorkbookView,
 } from '../src/renderer/save-view-carry'
 import { loadWorkbookSkeleton } from '../src/renderer/univer-sync'
@@ -136,6 +137,36 @@ describe('selectionsWithinGrid', () => {
 })
 
 describe('the view carried over a save', () => {
+  it('stays on a sheet that was added and has another id in the written file', () => {
+    const view = (at: number) => ({
+      selections: [cell(at, at)],
+      scroll: null,
+      anchor: { row: at, column: at },
+    })
+    const written = viewOfWrittenSheets(
+      {
+        activeSheetId: 'tmp-b',
+        sheets: new Map([
+          ['sheet-1', view(1)],
+          ['tmp-b', view(2)],
+        ]),
+      },
+      new Map([
+        ['sheet-1', 'A'],
+        ['tmp-b', 'B'],
+      ]),
+      [
+        { id: 'sheet-1', name: 'A' },
+        { id: 'sheet-2', name: 'B' },
+      ],
+    )
+    expect(written.activeSheetId).toBe('sheet-2')
+    expect([...written.sheets]).toEqual([
+      ['sheet-1', view(1)],
+      ['sheet-2', view(2)],
+    ])
+  })
+
   it('takes every sheet, not only the open one', () => {
     const { runtime } = fakeRuntime({
       unitId: 'file-old',
