@@ -1878,7 +1878,6 @@ export default function App() {
                 preset={aiPreset}
                 handed={aiHanded}
                 onCollapse={() => setAiOpen(false)}
-                onExpand={() => setAiOpen(true)}
                 editQueue={editQueue}
                 onQueueEditInstruction={queueUpdate}
                 onQueueRemove={queueRemove}
