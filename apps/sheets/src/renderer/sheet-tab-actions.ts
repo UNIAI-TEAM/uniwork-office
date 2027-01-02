@@ -61,27 +61,60 @@ export function createSheetTabActions(deps: {
       .map((s) => s.getSheetId()) ?? []
 
   // The ids that are handed in are of the sheets that were listed last, for the menu.
-  let listed: { left: () => boolean; names: ReadonlyMap<string, string> } | null = null
+  let listed: {
+    left: () => boolean
+    unitId: string | null
+    names: Map<string, string>
+  } | null = null
   /**
-   * Gives the ids of `from` as they are now. File ids are alike in every workbook, so
-   * nothing is done in one that was opened since; after a save of the same one, a sheet
-   * that was added has another id and is known by its name.
+   * The workbook that was listed, for all a choice does to it: asked again before every
+   * command, since another one can be opened between two of them.
    */
-  const asListed = (): ((from: readonly string[]) => string[]) => {
+  const asListed = () => {
     const then = listed
-    return (from) => {
-      if (then?.left()) {
+    let told = false
+    const left = (): boolean => {
+      if (!then?.left()) return false
+      if (!told) {
+        told = true
         deps.notify(t('appOtherWorkbookNow'))
         showToast(t('appOtherWorkbookNow'), 'error')
-        return []
       }
-      const now = workbook()?.getSheets() ?? []
+      return true
+    }
+    /**
+     * Gives the ids of `from` as they are now. File ids are alike in every workbook, so
+     * nothing is done in one that was opened since; after a save of the same one, in a
+     * grid of its own, a sheet that was added has another id and is known by its name.
+     */
+    const now = (from: readonly string[]): string[] => {
+      if (left()) return []
+      const wb = workbook()
+      const sheets = wb?.getSheets() ?? []
+      const saved = wb?.getId() !== then?.unitId
       return from.flatMap((id) => {
         const sheet =
-          now.find((one) => one.getSheetId() === id) ??
-          now.find((one) => one.getSheetName() === then?.names.get(id))
+          sheets.find((one) => one.getSheetId() === id) ??
+          (saved ? sheets.find((one) => one.getSheetName() === then?.names.get(id)) : undefined)
         return sheet ? [sheet.getSheetId()] : []
       })
+    }
+    return {
+      left,
+      now,
+      /** The command on one of the sheets, or nothing when it is not there any more. */
+      on: async (command: string, id: string, params: object = {}): Promise<boolean> => {
+        const [subUnitId] = now([id])
+        const unitId = workbook()?.getId()
+        return subUnitId && unitId ? run(command, { unitId, subUnitId, ...params }) : false
+      },
+      /** A sheet that came out of a command belongs to the choice too. */
+      add: (id: string) => {
+        const sheet = workbook()
+          ?.getSheets()
+          .find((one) => one.getSheetId() === id)
+        if (sheet) then?.names.set(id, sheet.getSheetName())
+      },
     }
   }
 
@@ -90,11 +123,17 @@ export function createSheetTabActions(deps: {
     if (unitId) await run(ACTIVATE_SHEET, { unitId, subUnitId: id })
   }
 
-  const reorder = async (ids: readonly string[], beforeId: string | null): Promise<void> => {
+  const reorder = async (
+    chosen: ReturnType<typeof asListed>,
+    from: readonly string[],
+    before: string | null,
+  ): Promise<void> => {
+    const ids = new Set(chosen.now(from))
+    if (ids.size === 0) return
+    const beforeId = (before !== null && chosen.now([before])[0]) || null
     const order = orderIds()
-    const target = finalOrder(order, new Set(ids), beforeId)
-    for (const step of planReorder(order, target, new Set(ids))) {
-      await run(SET_ORDER, { subUnitId: step.id, order: step.to })
+    for (const step of planReorder(order, finalOrder(order, ids, beforeId), ids)) {
+      await chosen.on(SET_ORDER, step.id, { order: step.to })
     }
   }
 
@@ -104,6 +143,7 @@ export function createSheetTabActions(deps: {
       const sheets = workbook()?.getSheets() ?? []
       listed = {
         left: deps.workbookLeft(),
+        unitId: workbook()?.getId() ?? null,
         names: new Map(sheets.map((sheet) => [sheet.getSheetId(), sheet.getSheetName()])),
       }
       return sheets.map((sheet) => {
@@ -127,19 +167,20 @@ export function createSheetTabActions(deps: {
     },
     activate,
     async insertBefore(id) {
-      const [at] = asListed()([id])
+      const chosen = asListed()
+      const [at] = chosen.now([id])
       const wb = workbook()
       if (!wb || at === undefined) return
       const before = new Set(orderIds())
       const index = Math.max(0, orderIds().indexOf(at))
-      if (!(await run(INSERT_SHEET, { unitId: wb.getId(), index }))) return
+      if (!(await run(INSERT_SHEET, { unitId: wb.getId(), index })) || chosen.left()) return
       const added = orderIds().find((sheetId) => !before.has(sheetId))
       if (added) await activate(added)
     },
     async remove(ids) {
       const runtime = deps.univerRef.current
       if (!runtime || ids.length === 0) return false
-      const now = asListed()
+      const chosen = asListed()
       const confirmed = await runtime.univer
         .__getInjector()
         .get(IConfirmService)
@@ -152,41 +193,40 @@ export function createSheetTabActions(deps: {
         })
       if (!confirmed) return false
       let removed = false
-      for (const id of now(ids)) removed = (await run(REMOVE_SHEET, { subUnitId: id })) || removed
+      for (const id of ids) removed = (await chosen.on(REMOVE_SHEET, id)) || removed
       return removed
     },
     rename(id) {
-      for (const now of asListed()([id])) void run(RENAME_SHEET, { subUnitId: now })
+      void asListed().on(RENAME_SHEET, id)
     },
-    async moveOrCopy(listedIds, listedBefore, copy) {
-      const now = asListed()
-      const ids = now(listedIds)
-      if (ids.length === 0) return
-      const beforeId = (listedBefore !== null && now([listedBefore])[0]) || null
-      if (!copy) {
-        await reorder(ids, beforeId)
-        return
-      }
+    async moveOrCopy(ids, beforeId, copy) {
+      const chosen = asListed()
+      if (!copy) return reorder(chosen, ids, beforeId)
       const clones: string[] = []
       for (const id of ids) {
         const before = new Set(orderIds())
-        await run(COPY_SHEET, { subUnitId: id })
+        await chosen.on(COPY_SHEET, id)
+        if (chosen.left()) return
         const clone = orderIds().find((sheetId) => !before.has(sheetId))
-        if (clone) clones.push(clone)
+        if (!clone) continue
+        chosen.add(clone)
+        clones.push(clone)
       }
       if (clones.length === 0) return
-      await reorder(clones, beforeId)
-      await activate(clones[clones.length - 1]!)
+      await reorder(chosen, clones, beforeId)
+      await chosen.on(ACTIVATE_SHEET, clones[clones.length - 1]!)
     },
     async setTabColor(ids, hex) {
-      for (const id of asListed()(ids))
-        await run(SET_TAB_COLOR, { subUnitId: id, value: hex ?? '' })
+      const chosen = asListed()
+      for (const id of ids) await chosen.on(SET_TAB_COLOR, id, { value: hex ?? '' })
     },
     async hide(ids) {
-      for (const id of asListed()(ids)) await run(HIDE_SHEET, { subUnitId: id })
+      const chosen = asListed()
+      for (const id of ids) await chosen.on(HIDE_SHEET, id)
     },
     async show(ids) {
-      for (const id of asListed()(ids)) await run(SHOW_SHEET, { subUnitId: id })
+      const chosen = asListed()
+      for (const id of ids) await chosen.on(SHOW_SHEET, id)
     },
     notify: deps.notify,
   }

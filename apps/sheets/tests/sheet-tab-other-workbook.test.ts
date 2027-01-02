@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createSheetTabActions } from '../src/renderer/sheet-tab-actions'
 import { t } from '../src/renderer/i18n/locale'
 
+type World = ReturnType<typeof windowWith>
 type Sheet = { id: string; name: string; hidden?: boolean; color?: string }
 
 /** The window with workbook A; `show` puts another grid in its place, as an opening and a save do. */
@@ -11,6 +12,8 @@ function windowWith(sheets: Sheet[]) {
   let turn = 0
   let answer = (_yes: boolean): void => {}
   const said: string[] = []
+  const ran: Record<string, string>[] = []
+  let after = (): void => {}
   const at = (id: string): Sheet | undefined => open.sheets.find((sheet) => sheet.id === id)
   const commands: Record<string, (params: Record<string, string>) => void> = {
     'sheet.command.remove-sheet': ({ subUnitId }) => {
@@ -45,6 +48,8 @@ function windowWith(sheets: Sheet[]) {
       executeCommand: async (id: string, params: Record<string, string>) => {
         if (params.subUnitId !== undefined && !at(params.subUnitId)) return false
         commands[id]?.(params)
+        ran.push(params)
+        after()
         return true
       },
     },
@@ -61,6 +66,8 @@ function windowWith(sheets: Sheet[]) {
   return {
     actions,
     said,
+    ran,
+    afterCommand: (next: () => void) => void (after = next),
     sheets: () => open.sheets,
     names: () => open.sheets.map((sheet) => sheet.name).join(', '),
     confirm: () => answer(true),
@@ -110,6 +117,48 @@ describe('another workbook is opened under the menu or its question', () => {
     await act()
     untouched()
   })
+})
+
+describe('another workbook is opened between two sheets of a group', () => {
+  const three = [...A, { id: 'sheet-3', name: 'A3' }]
+  const ids = A.map((sheet) => sheet.id)
+
+  it.each([
+    ['a deletion', (w: World) => w.actions.remove(ids)],
+    ['a copy', (w: World) => w.actions.moveOrCopy(ids, null, true)],
+    ['a move', (w: World) => w.actions.moveOrCopy(ids, null, false)],
+    ['a hiding', (w: World) => w.actions.hide(ids)],
+    ['a showing', (w: World) => w.actions.show(ids)],
+    ['a colour', (w: World) => w.actions.setTabColor(ids, '#FF0000')],
+  ])('%s stops there', async (_name, act) => {
+    const w = windowWith(three)
+    w.actions.listSheets()
+    w.afterCommand(() => w.show('B', B, true))
+    const done = act(w)
+    w.confirm()
+    await done
+    expect(w.sheets()).toEqual(B)
+    expect(w.ran).toHaveLength(1)
+    expect(w.ran[0]).toMatchObject({ unitId: 'A' })
+    expect(w.said).toEqual([t('appOtherWorkbookNow')])
+  })
+})
+
+it('another sheet that took the name of a deleted one is not deleted for it', async () => {
+  const w = windowWith(A)
+  w.actions.listSheets()
+  const removed = w.actions.remove(['sheet-1'])
+  w.show(
+    'A',
+    [
+      { id: 'sheet-2', name: 'A1' },
+      { id: 'sheet-3', name: 'A3' },
+    ],
+    false,
+  )
+  w.confirm()
+  expect(await removed).toBe(false)
+  expect(w.names()).toBe('A1, A3')
 })
 
 describe('a save puts the same workbook into a new grid meanwhile', () => {
