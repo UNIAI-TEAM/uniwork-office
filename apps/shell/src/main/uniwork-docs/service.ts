@@ -5297,13 +5297,17 @@ export class UniworkDocsService {
   /**
    * UNI-3045: a large file becomes a document through its upload session, whose opening and
    * completion are writes like any other: both ask the check. The parts go to storage on their
-   * own signed addresses.
+   * own signed addresses, past the client's sending, so each one and each retry asks here.
    */
   private sessionWriter(api: UniworkDocsClient, go: () => boolean): UniworkDocsClient {
     return {
       ...api,
       createWorkspaceUploadSession: (input) => api.createWorkspaceUploadSession({ ...input, go }),
       completeUploadSession: (input) => api.completeUploadSession({ ...input, go }),
+      putUploadPart: async (input) => {
+        if (!go()) throw new UniworkDocError('not_signed_in')
+        return api.putUploadPart(input)
+      },
     }
   }
 

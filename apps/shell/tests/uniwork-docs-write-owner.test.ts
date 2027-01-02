@@ -604,6 +604,34 @@ describe('a write goes out for the person and organization that started it', () 
     expect(made.told.filter((what) => what !== 'tree')).toEqual([])
   })
 
+  describe.each(LARGE)('the parts of a large %s', (_name, call) => {
+    const parts = (seen: Seen[]) => seen.filter((request) => request.path.startsWith('/part/'))
+
+    it.each(MOVED)('stop once %s', async (_case, moved) => {
+      const made = serviceWith({
+        large: 7,
+        onRequest: (request) => {
+          if (request.method === 'PUT') Object.assign(made.who, moved)
+        },
+      })
+      expect(await call(made.service, OWNER)).toEqual(REFUSED)
+      expect(parts(made.seen)).toHaveLength(1)
+    })
+
+    it('are not tried again once the person changed during the pause', async () => {
+      const made = serviceWith({
+        large: 1,
+        answer: (request) => {
+          if (request.method !== 'PUT') return undefined
+          setTimeout(() => void (made.who.accountId = 'acc_2'), 20)
+          return new Response(null, { status: 503 })
+        },
+      })
+      expect(await call(made.service, OWNER)).toEqual(REFUSED)
+      expect(parts(made.seen)).toHaveLength(1)
+    })
+  })
+
   it('a queued upload sends nothing more once the person changed', async () => {
     const made = serviceWith({
       onRequest: (request) => {
