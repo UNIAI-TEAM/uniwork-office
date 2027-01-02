@@ -12836,8 +12836,14 @@ export default function App() {
                                   if (id === SAVED_STAMP_DRAWING_ID) return
                                   setSelected({ kind: 'drawing', id, ...popupPos(x, y) })
                                 }}
-                                onMove={readOnly ? undefined : moveDrawing}
-                                onResize={readOnly ? undefined : resizeDrawing}
+                                // a drawing being written is dropped by the reload after
+                                // the save, together with a change made to it meanwhile
+                                onMove={
+                                  readOnly || saveState === 'saving' ? undefined : moveDrawing
+                                }
+                                onResize={
+                                  readOnly || saveState === 'saving' ? undefined : resizeDrawing
+                                }
                               />
                               <RedactionLayer
                                 active={
