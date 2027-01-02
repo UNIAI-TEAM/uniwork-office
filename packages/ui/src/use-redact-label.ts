@@ -45,7 +45,8 @@ export interface RedactLabelField {
 export function useRedactLabelField(
   seed: string,
   onSubmit: (label: string) => void,
-  onCancel: () => void,
+  /** for a dialog that does not take Escape itself */
+  onCancel?: () => void,
 ): RedactLabelField {
   const [value, setValue] = useState(seed)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -71,7 +72,7 @@ export function useRedactLabelField(
         // carry characters the carrier cannot hold
         event.preventDefault()
         onSubmit(sanitizeLabel(value))
-      } else if (event.key === 'Escape') {
+      } else if (event.key === 'Escape' && onCancel) {
         event.preventDefault()
         // answered here: the dialog around the field must not cancel a second time
         event.stopPropagation()

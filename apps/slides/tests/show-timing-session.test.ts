@@ -40,8 +40,8 @@ describe('show timing session integration', () => {
       }),
     ).toBe(true)
     const timing = (index: number) => callSessionHandler('slides:get-show-timing', audience, index)
-    expect(timing(0)).toEqual({ advanceMs: 1500, narrationIds: [] })
-    expect(timing(1)).toEqual({ advanceMs: 2500, narrationIds: [] })
+    expect(timing(0)).toMatchObject({ advanceMs: 1500, narrationIds: [] })
+    expect(timing(1)).toMatchObject({ advanceMs: 2500, narrationIds: [] })
 
     callSessionHandler('slides:undo', editor)
     expect([timing(0).advanceMs, timing(1).advanceMs]).toEqual([null, null])

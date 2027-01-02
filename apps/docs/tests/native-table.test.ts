@@ -202,6 +202,8 @@ describe('native editable tables', () => {
           font: 'Calibri',
           fontAscii: 'Calibri',
           eastAsiaFont: 'Calibri',
+          effRtl: null,
+          metricFace: null,
           csFont: null,
           csItalic: null,
           charSpacingTwips: null,

@@ -33,7 +33,7 @@ interface PanelProps {
   restoreHistory?: boolean
 }
 interface PopoverProps {
-  onSubmit: (instruction: string) => void
+  onQueueAdd: (instruction: string) => void
   onSendNow: (instruction: string) => void
 }
 
@@ -210,7 +210,7 @@ describe('slides App when another account signs in', () => {
     for (let i = 0; i < 50 && !(seen.panel && seen.select); i++) await settle(5)
 
     await askAboutShape()
-    await act(async () => popover().onSubmit('Make it shorter'))
+    await act(async () => popover().onQueueAdd('Make it shorter'))
     await askAboutShape()
     await settle(60)
     await act(async () => popover().onSendNow('Explain this'))

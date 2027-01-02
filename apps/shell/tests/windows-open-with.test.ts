@@ -13,7 +13,7 @@ const candidates = [
 
 function macro(name: string) {
   const found = script.match(
-    new RegExp(`^!macro ${name}([^\\r\\n]*)\\r?\\n([\\s\\S]*?)^!macroend`, 'm'),
+    new RegExp(`^!macro ${name}\\b([^\\r\\n]*)\\r?\\n([\\s\\S]*?)^!macroend`, 'm'),
   )
   if (!found) throw new Error(`Missing NSIS macro ${name}`)
   return { parameters: found[1].trim().split(/\s+/), body: found[2] }

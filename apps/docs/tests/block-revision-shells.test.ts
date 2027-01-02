@@ -17,6 +17,7 @@ import {
   acceptAllRevisions,
   collectRevisions,
   rejectAllRevisions,
+  type TrackChangesStorage,
 } from '../src/renderer/editor/revisions'
 
 const RECORD = 'w:author="A" w:date="2026-11-26T00:00:00Z"'
@@ -96,20 +97,20 @@ describe('a whole-block change in a content control with several paragraphs', ()
         const first = await open(
           await buildDocx({ bodyXml: spell(control(members.join(''))), withImage: true }),
         )
-        first.editor.state.doc.forEach((node, pos) => {
-          if (node.type.name !== 'docProtected') return
-          first.editor.view.dispatch(
-            first.editor.state.tr.setNodeMarkup(pos, undefined, {
-              ...node.attrs,
-              blockRevision: { kind: 'del', author: 'A', date: '2026-11-26T00:00:00Z' },
-            }),
-          )
+        const tracking = first.editor.storage.trackChanges as TrackChangesStorage
+        tracking.enabled = true
+        tracking.author = 'A'
+        let picturePos = -1
+        first.editor.state.doc.descendants((node, pos) => {
+          if (node.type.name === 'docInlineImage') picturePos = pos
         })
+        first.editor.commands.setNodeSelection(picturePos)
+        first.editor.commands.deleteSelection()
         const saved = await first.save()
         await xmlOf(saved)
         first.editor.destroy()
-        const kinds = (await parseDocx(saved)).blocks.map((b) => b.blockRevision?.kind)
-        expect(kinds.filter((k) => k === 'del')).toHaveLength(1)
+        const runs = (await parseDocx(saved)).blocks.flatMap((b) => b.runs ?? [])
+        expect(runs.filter((r) => r.image && r.del)).toHaveLength(1)
         for (const [resolve, drawings] of [
           [acceptAllRevisions, 0],
           [rejectAllRevisions, 1],
@@ -142,12 +143,14 @@ describe('a whole-block change that is the only block of a content control', () 
         const saved = await save()
         expect(await xmlOf(saved)).toContain(wrap(picture(kind)))
         const again = (await parseDocx(saved)).blocks[1]!
-        expect([again.type, again.blockRevision?.kind]).toEqual(['image', kind])
+        // a picture in the line is a run of its paragraph; the change is on the run
+        expect(again.type).toBe('paragraph')
+        expect(again.runs?.map((r) => [!!r.image, !!r[kind]])).toEqual([[true, true]])
         editor.destroy()
       })
 
   for (const [name, inner, type] of [
-    ['picture', IMAGE_PARAGRAPH_XML, 'image'],
+    ['picture', IMAGE_PARAGRAPH_XML, 'paragraph'],
     ['table', table, 'table'],
   ] as const)
     it(`deletes the ${name} inside the control and reopens it as deleted`, async () => {

@@ -327,7 +327,7 @@ describe('Docs save preserves undo history and selections via epoch-tagged ancho
     expect(deleted.editor.can().undo()).toBe(false)
   })
 
-  it('planAnchorRebase falls back (returns null) on content, mark, non-anchor attr, or childCount mismatch', () => {
+  it('planAnchorRebase patches block attributes and falls back (returns null) on a content, mark or childCount mismatch', () => {
     const editorA = new Editor({
       element: document.createElement('div'),
       extensions: editorExtensions,
@@ -343,46 +343,65 @@ describe('Docs save preserves undo history and selections via epoch-tagged ancho
       },
     })
     editors.push(editorA)
+    const docOf = (attrs: Record<string, unknown>, content: unknown[]) =>
+      editorA.schema.nodeFromJSON({
+        type: 'doc',
+        content: [
+          { type: 'docParagraph', attrs: { docxIndex: 0, docxEpoch: 1, ...attrs }, content },
+        ],
+      })
 
-    const rebasedDoc = editorA.schema.nodeFromJSON({
-      type: 'doc',
-      content: [
-        {
-          type: 'docParagraph',
-          attrs: { docxIndex: 0, docxEpoch: 1, align: 'left' },
-          content: [{ type: 'text', text: 'Hello' }],
-        },
-      ],
-    })
-    expect(planAnchorRebase(editorA.state.doc, rebasedDoc)).toEqual([
+    expect(
+      planAnchorRebase(
+        editorA.state.doc,
+        docOf({ align: 'left' }, [{ type: 'text', text: 'Hello' }]),
+      ),
+    ).toEqual([{ pos: 0, attrs: { docxIndex: 0, docxEpoch: 1 } }])
+
+    expect(
+      planAnchorRebase(
+        editorA.state.doc,
+        docOf({ align: 'center' }, [{ type: 'text', text: 'Hello' }]),
+      ),
+    ).toEqual([{ pos: 0, attrs: { docxIndex: 0, docxEpoch: 1, align: 'center' } }])
+
+    // other marks on the same text: the history could not take them back off
+    expect(
+      planAnchorRebase(
+        editorA.state.doc,
+        docOf({ align: 'left' }, [
+          { type: 'text', text: 'Hel', marks: [{ type: 'bold' }] },
+          { type: 'text', text: 'lo' },
+        ]),
+      ),
+    ).toBeNull()
+
+    // the run properties the file holds are the only difference: the live marks stay
+    const fileProps = docOf({ align: 'left' }, [
+      {
+        type: 'text',
+        text: 'Hello',
+        marks: [
+          { type: 'docTextStyle', attrs: { rawRPr: '<w:rPr><w:lang w:val="en-US"/></w:rPr>' } },
+        ],
+      },
+    ])
+    expect(planAnchorRebase(editorA.state.doc, fileProps)).toEqual([
       { pos: 0, attrs: { docxIndex: 0, docxEpoch: 1 } },
     ])
 
-    // Differ in non-anchor attr (`align`) -> null (fallback to full rewrite)
-    const alignMismatch = editorA.schema.nodeFromJSON({
-      type: 'doc',
-      content: [
-        {
-          type: 'docParagraph',
-          attrs: { docxIndex: 0, docxEpoch: 1, align: 'center' },
-          content: [{ type: 'text', text: 'Hello' }],
-        },
-      ],
-    })
-    expect(planAnchorRebase(editorA.state.doc, alignMismatch)).toBeNull()
-
-    // Differ in text content -> null
-    const textMismatch = editorA.schema.nodeFromJSON({
-      type: 'doc',
-      content: [
-        {
-          type: 'docParagraph',
-          attrs: { docxIndex: 0, docxEpoch: 1, align: 'left' },
-          content: [{ type: 'text', text: 'Hello!' }],
-        },
-      ],
-    })
-    expect(planAnchorRebase(editorA.state.doc, textMismatch)).toBeNull()
+    expect(
+      planAnchorRebase(
+        editorA.state.doc,
+        docOf({ align: 'left' }, [{ type: 'text', text: 'Hello!' }]),
+      ),
+    ).toBeNull()
+    expect(
+      planAnchorRebase(
+        editorA.state.doc,
+        docOf({ align: 'left' }, [{ type: 'text', text: 'Jello' }]),
+      ),
+    ).toBeNull()
   })
 
   it('Save -> Undo -> Save remaps restored docProtected anchor instead of dropping it', async () => {

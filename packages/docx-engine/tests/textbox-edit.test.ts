@@ -450,9 +450,13 @@ describe('textbox patch addressing', () => {
     expect(boxes[1].readOnly).toBeUndefined()
   })
 
-  it('a textless shape without a cNvPr id stays read-only', async () => {
-    const doc = await parseDocx(await buildDocx({ bodyXml: drawingParagraph([wspShape({})]) }))
-    expect(doc.blocks[0].textboxes?.[0].readOnly).toBe(true)
+  it('leaves a drawing of several shapes without ids alone', () => {
+    const source = drawingParagraph([wspShape({}) + wspShape({})])
+    expect(
+      patchTextboxParas(source, {
+        inject: [{ drawingIndex: 0, paras: [{ runs: [{ text: 'typed' }] }] }],
+      }),
+    ).toBe(source)
   })
 
   it('empty w:txbxContent segments still consume an ordinal on both sides', async () => {

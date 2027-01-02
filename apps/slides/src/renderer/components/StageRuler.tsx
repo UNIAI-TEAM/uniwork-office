@@ -22,10 +22,12 @@ export function StageRuler({
   slideLen,
   origin,
   wrapRef,
+  locked = false,
   onGuidePreview,
   onGuideCommit,
 }: {
   vertical?: boolean
+  locked?: boolean
   unit: RulerUnit
   zoom: number
   /** slide length along this ruler's axis, unscaled slide px */
@@ -123,14 +125,22 @@ export function StageRuler({
   }
 
   const ticks = computeRulerTicks({ rulerLen: len, origin, slideLen, zoom, unit })
+  // The slide's extent reads as the band's white; the strip around it is the
+  // grey margin (Word/PowerPoint margin-zone look)
+  const slidePx = slideLen * zoom
   return (
     <div
       ref={rootRef}
       className={`ruler ${vertical ? 'ruler-v' : 'ruler-h'}`}
+      inert={locked}
       onPointerDown={startGuideDrag}
     >
+      <div
+        className="ruler-slide"
+        style={vertical ? { top: origin, height: slidePx } : { left: origin, width: slidePx }}
+      />
       {ticks.map((tk) =>
-        tk.label != null ? (
+        tk.kind === 'label' ? (
           <span
             key={tk.pos}
             className="ruler-num"
@@ -141,7 +151,7 @@ export function StageRuler({
         ) : (
           <span
             key={tk.pos}
-            className="ruler-tick"
+            className={`ruler-tick${tk.kind === 'mid' ? ' ruler-tick-mid' : ''}`}
             style={vertical ? { top: tk.pos } : { left: tk.pos }}
           />
         ),

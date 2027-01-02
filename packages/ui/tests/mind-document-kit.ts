@@ -13,6 +13,7 @@ import {
   runFrame,
   type Follow,
 } from '../../agent-core/tests/mind-fake-server'
+import type { UniworkNotice } from '../src/ai-uniwork-composer/notice'
 import { MindPanel, type MindPanelProps } from '../src/mind-document/MindPanel'
 import { useMindSession, type MindSessionOptions } from '../src/mind-document/use-mind-session'
 import type { MindDocumentHost, MindDocumentView } from '../src/mind-document/types'
@@ -82,6 +83,22 @@ export function editor(changes = false): MindEditorPort<string> & { undone: stri
 
 type Extra = Omit<MindPanelProps, 'session'>
 
+/** a confirmed Mind notice: nothing holds Send */
+export const CONFIRMED: UniworkNotice = {
+  status: null,
+  disclosure: {
+    ackKey: { account: 'a', org: 'o' },
+    variant: 'document',
+    orgName: 'Org',
+    waiting: false,
+  },
+  known: true,
+  subject: { account: 'a', org: 'o', path: '' },
+  subjectOf: () => ({ account: 'a', org: 'o', path: '' }),
+  blocked: false,
+  needsAck: false,
+}
+
 export interface Mounted {
   el: HTMLDivElement
   root: Root
@@ -103,7 +120,10 @@ export interface Mounted {
 
 /** mounts the panel with its session, in Vietnamese; call with fake timers installed */
 export async function mountPanel(
-  options: Omit<MindSessionOptions<string>, 'lang'>,
+  options: Omit<MindSessionOptions<string>, 'lang' | 'notice'> & {
+    /** the window's notice where a test is about it; a confirmed one otherwise */
+    useNotice?: () => UniworkNotice
+  },
   extra: Partial<Extra> = {},
 ): Promise<Mounted> {
   const el = document.createElement('div')
@@ -112,7 +132,8 @@ export async function mountPanel(
   let props: Extra = { documentName: 'Doanh số quý 4.xlsx', ...extra }
   let held: ReturnType<typeof useMindSession<string>>
   function Harness(p: Extra) {
-    const session = useMindSession<string>({ ...options, lang: 'vi' })
+    const notice = options.useNotice?.() ?? CONFIRMED
+    const session = useMindSession<string>({ ...options, notice, lang: 'vi' })
     held = session
     return h(MindPanel, { ...p, session })
   }

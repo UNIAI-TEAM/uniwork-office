@@ -2,6 +2,8 @@
  * Plain renderer saves (including autosave) have no request ID or explicit target. */
 export interface NativeSaveRequest {
   id: number
+  /** A tool's save to a named file: a refused write only reports, no Save As. */
+  unattended?: boolean
   reply(ok: boolean): void
 }
 
@@ -31,7 +33,8 @@ export function createTextSaveRequests(channels: {
     try {
       if (view.isDestroyed()) request.finish(false)
       else if (request.mode === 'close') view.send(channels.closeSaveRequest, request.id)
-      else view.send(channels.saveRequest, request.mode, request.id)
+      else if (request.path === undefined) view.send(channels.saveRequest, request.mode, request.id)
+      else view.send(channels.saveRequest, request.mode, request.id, true)
     } catch {
       request.finish(false)
     }

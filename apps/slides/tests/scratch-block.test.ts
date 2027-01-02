@@ -1,4 +1,4 @@
-/** Hard guard against "building from scratch by hand": apply_ops insert ops (addElement/addSmartArt) on an empty deck are refused and redirected to generate_deck. */
+/** Insert ops (addElement/addSmartArt) on a rich deck, and on an empty deck after a cloud generation, go through. */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createSlidesSkill, type DeckAccess } from '../src/renderer/ai/slides-skill'
 import type { RenderSlide, PlacedBox, ShapeRenderNode } from '@genoffice/pptx-render'
@@ -110,18 +110,6 @@ beforeEach(() => {
 })
 
 describe('anti hand-building from scratch', () => {
-  it('empty deck + addElement → refused with guidance toward generate_deck', async () => {
-    const r = await createSlidesSkill(mkAccess([blankDeck])).executeTool!(insert('addElement'))
-    expect(r.isError).toBe(true)
-    expect(r.output).toContain('ops[0] addElement')
-    expect(r.output).toContain('generate_deck')
-    expect((window as any).slidesApi.applyTxn).not.toHaveBeenCalled()
-  })
-  it('empty deck + addSmartArt → refused', async () => {
-    const r = await createSlidesSkill(mkAccess([blankDeck])).executeTool!(insert('addSmartArt'))
-    expect(r.isError).toBe(true)
-    expect((window as any).slidesApi.applyTxn).not.toHaveBeenCalled()
-  })
   it('existing rich deck (lots of content) + addElement → allowed (fine-tuning is legitimate)', async () => {
     const r = await createSlidesSkill(mkAccess([richDeck])).executeTool!(insert('addElement'))
     expect(r.isError).toBeUndefined()

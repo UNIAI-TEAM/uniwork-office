@@ -27,6 +27,7 @@ import {
   type RequestOptions,
 } from './endpoint'
 import {
+  CAPABILITY_KEYS,
   COMMENTS_REVEAL_MIN_TIMEOUT_MS,
   COMMENTS_REVEAL_RETRY_MS,
   DocsProtocolError,
@@ -36,11 +37,13 @@ import {
   toProtocolError,
   type AiStartPayload,
   type AiStartResult,
+  type Capabilities,
   type DiscussionSetPayload,
   type CommentsRevealResult,
   type DocBlockedPayload,
   type FileMeta,
   type FrameEvents,
+  type MindChatPayload,
   type FrameRequests,
   type HostRequests,
   type InitAck,
@@ -162,6 +165,11 @@ export interface DocsFrameHost {
   setTheme(theme: Theme): void
   setLanguage(locale: string): void
   /** proactive token rotation */
+  /**
+   * additive (UNI-3062): hand the words waiting in the host's Mind panel to the frame's; dropped
+   * where the handshake did not grant `mindDocument`
+   */
+  placeMind(payload: MindChatPayload): void
   pushToken(token: TokenPayload): void
   on<
     K extends
@@ -172,6 +180,9 @@ export interface DocsFrameHost {
       | 'saved'
       | 'error'
       | 'aiRun'
+      | 'mind.opened'
+      | 'mind.busy'
+      | 'mind.moved'
       | 'open_refused'
       | 'close_requested'
       | 'discussion.state',
@@ -262,11 +273,18 @@ export function createDocsFrameHost(options: DocsFrameHostOptions): DocsFrameHos
         { signal: abort.signal },
       )) as InitAck
       if (!current()) return
-      ack = result
+      // what the frame may use is what was granted and claimed, whatever its answer says
+      const capabilities: Capabilities = { ...result.capabilities }
+      for (const k of CAPABILITY_KEYS) {
+        const offered = init.capabilities[k] === true && ready.capabilities[k] === true
+        if (capabilities[k] === true && !offered) capabilities[k] = false
+      }
+      const accepted: InitAck = { ...result, capabilities }
+      ack = accepted
       ackedInstance = instanceId
       ackedReady = ready
-      options.onInitialized?.(result, ready)
-      for (const w of [...waiters]) w.resolve(result)
+      options.onInitialized?.(accepted, ready)
+      for (const w of [...waiters]) w.resolve(accepted)
     } catch (e) {
       if (current()) failHandshake(toProtocolError(e))
     } finally {
@@ -438,12 +456,20 @@ export function createDocsFrameHost(options: DocsFrameHostOptions): DocsFrameHos
     revealComment,
     startAi,
     setDiscussion,
+    placeMind(payload) {
+      if (ack?.capabilities.mindDocument === true) emitIfReady('mind.place', { ...payload })
+    },
     notifyBlocked: (p) => emitIfReady('doc.blocked', { ...p }),
     setTheme: (theme) => emitIfReady('theme', { theme }),
     setLanguage: (locale) => emitIfReady('language', { locale }),
     pushToken: (t) =>
       emitIfReady('token.update', { token: t.token, tokenExpiresAt: t.tokenExpiresAt }),
-    on: (type, listener) => ep.on(type, listener as (p: unknown) => void),
+    on: (type, listener) =>
+      ep.on(type, (p: unknown) => {
+        // a Mind event counts only from a frame the handshake granted the Mind
+        if (type.startsWith('mind.') && ack?.capabilities.mindDocument !== true) return
+        ;(listener as (p: unknown) => void)(p)
+      }),
     dispose() {
       if (disposed) return
       disposed = true

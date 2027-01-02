@@ -14,11 +14,13 @@ export interface ChartDataInit {
 
 interface Props {
   init: ChartDataInit
+  /** The chart reads its columns by position (bubble, stock): none can be added or removed */
+  fixedSeries?: boolean
   onConfirm: (categories: string[], series: Array<{ name: string; values: number[] }>) => void
   onClose: () => void
 }
 
-export function ChartDataDialog({ init, onConfirm, onClose }: Props) {
+export function ChartDataDialog({ init, fixedSeries, onConfirm, onClose }: Props) {
   const { t } = useI18n()
   const { titleId, dialogProps } = useModalDialog(onClose)
   const [cats, setCats] = useState<string[]>(() =>
@@ -71,17 +73,17 @@ export function ChartDataDialog({ init, onConfirm, onClose }: Props) {
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal chart-data-modal" {...dialogProps} onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop">
+      <div className="modal dlg chart-data-dlg" {...dialogProps}>
         <h2 id={titleId}>{t('paneChartEditTitle')}</h2>
-        <div className="chart-data-scroll">
+        <div className="dlg-body">
           <table className="chart-data-grid">
             <thead>
               <tr>
-                <th className="chart-data-corner" />
+                <td className="chart-data-plain" />
                 {names.map((name, si) => (
                   <th key={si}>
-                    <div className="chart-data-ser-head">
+                    <div className="chart-data-head">
                       <input
                         value={name}
                         onChange={(e) =>
@@ -89,10 +91,11 @@ export function ChartDataDialog({ init, onConfirm, onClose }: Props) {
                         }
                       />
                       <button
+                        type="button"
                         className="chart-data-del"
                         data-tip={t('paneChartDelSeries')}
                         aria-label={t('paneChartDelSeries')}
-                        disabled={names.length <= 1}
+                        disabled={fixedSeries || names.length <= 1}
                         onClick={() => removeSeries(si)}
                       >
                         ×
@@ -100,22 +103,24 @@ export function ChartDataDialog({ init, onConfirm, onClose }: Props) {
                     </div>
                   </th>
                 ))}
-                <th className="chart-data-addcol">
+                <td className="chart-data-plain">
                   <button
+                    type="button"
                     className="chart-data-add"
                     data-tip={t('paneChartAddSeries')}
+                    disabled={fixedSeries}
                     onClick={addSeries}
                   >
                     {t('paneChartAddSeriesBtn')}
                   </button>
-                </th>
+                </td>
               </tr>
             </thead>
             <tbody>
               {cats.map((cat, ci) => (
                 <tr key={ci}>
                   <th>
-                    <div className="chart-data-ser-head">
+                    <div className="chart-data-head">
                       <input
                         value={cat}
                         onChange={(e) =>
@@ -123,6 +128,7 @@ export function ChartDataDialog({ init, onConfirm, onClose }: Props) {
                         }
                       />
                       <button
+                        type="button"
                         className="chart-data-del"
                         data-tip={t('paneChartDelCategory')}
                         aria-label={t('paneChartDelCategory')}
@@ -142,29 +148,28 @@ export function ChartDataDialog({ init, onConfirm, onClose }: Props) {
                       />
                     </td>
                   ))}
-                  <td />
+                  <td className="chart-data-plain" />
                 </tr>
               ))}
               <tr>
-                <th className="chart-data-addcol">
+                <td className="chart-data-plain">
                   <button
+                    type="button"
                     className="chart-data-add"
                     data-tip={t('paneChartAddCategory')}
                     onClick={addCategory}
                   >
                     {t('paneChartAddCategoryBtn')}
                   </button>
-                </th>
-                <td colSpan={names.length + 1} />
+                </td>
+                <td className="chart-data-plain" colSpan={names.length + 1} />
               </tr>
             </tbody>
           </table>
         </div>
         <div className="modal-actions">
-          <button className="btn-ghost" onClick={onClose}>
-            {t('paneCancel')}
-          </button>
-          <button className="btn-primary" onClick={confirm}>
+          <button onClick={onClose}>{t('paneCancel')}</button>
+          <button className="primary" onClick={confirm}>
             {t('paneOk')}
           </button>
         </div>

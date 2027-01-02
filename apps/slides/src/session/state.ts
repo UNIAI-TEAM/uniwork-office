@@ -5,7 +5,13 @@
  * A "client" is one renderer attached to a session: an Electron webContents id on the
  * desktop, a frame instance on the web. Two clients on the same file share one Session.
  */
-import type { OpenedPptx, Slide } from '@genoffice/pptx-engine'
+import type {
+  DeckGuide,
+  OpenedPptx,
+  PageMasterKind,
+  Slide,
+  SlideSize,
+} from '@genoffice/pptx-engine'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import type { SlideUpdate } from '../shared/ipc'
 import { sessionPlatform } from './platform'
@@ -25,6 +31,16 @@ export interface Session {
   }
   /** Rollback points for the AI panel's Snapshots list, keyed by id (one per AI run that edited the deck). */
   aiSnapshots?: Map<number, HistorySnapshot>
+  /** Grid and Guides choices made in this session, re-applied after a history jump */
+  view?: {
+    snapToGrid?: boolean
+    gridSpacing?: number
+    guides?: DeckGuide[]
+  }
+  /** Opened read-only (the file asked for it and the reader agreed): no transaction is applied */
+  readOnly?: boolean
+  /** The reader has answered the read-only recommendation of this file */
+  readOnlyAsked?: boolean
   /** Edits that only touch archive entries (notes/comments; element-level dirty cannot detect them), reset after save */
   metaDirty?: boolean
   /** Monotonic count of metaDirty transitions, so a save can tell a notes/comments
@@ -40,7 +56,18 @@ export interface Session {
     master?: { partPath: string; slide: Slide }
   }
   /** The part currently edited in master view (exception to the fidelity rule: only that part is written back) */
-  masterEdit?: { partPath: string; slide: Slide } | null
+  masterEdit?: {
+    partPath: string
+    slide: Slide
+    /** the notes or handout master, laid out on the notes page instead of the slide */
+    page?: {
+      kind: PageMasterKind
+      size: SlideSize
+      fitWidthPx: number
+      /** shown from PowerPoint's default: the part is written by the first edit */
+      pending?: boolean
+    }
+  } | null
   /** A history-state notification is already queued for this session (coalesces per task) */
   historyNotifyScheduled?: boolean
   /** A deck-changed broadcast is already queued for this session (coalesces per task) */
@@ -55,6 +82,22 @@ export interface Session {
 
 /** One session per client, keyed by client id (aliased entries share a session). */
 export const sessions = new Map<number, Session>()
+
+/** What a slide show reads: an open session, or a linked presentation read from its file */
+export type ShowDeck = Pick<Session, 'opened' | 'fitWidthPx' | 'path'>
+
+/** Presentations a running show has followed a link into, per client, the shown one last */
+export const linkedDecks = new Map<number, ShowDeck[]>()
+/** A linked presentation handed to a show that is not playing it yet: reads are still the caller's */
+export const pendingLinkedDecks = new Map<number, ShowDeck>()
+
+export const linkedDeckOf = (id: number): ShowDeck | undefined => {
+  const presenter = sessionPlatform().presenterOf?.(id)
+  return linkedDecks.get(id)?.at(-1) ?? linkedDecks.get(presenter ?? -1)?.at(-1)
+}
+export const showDeck = (id: number): ShowDeck | undefined => linkedDeckOf(id) ?? sessions.get(id)
+export const deckRead = (id: number, show?: true): ShowDeck | undefined =>
+  show ? showDeck(id) : sessions.get(id)
 
 /** Flag an archive-only edit (notes/comments) and advance the save-snapshot counter. */
 export function markMetaDirty(session: Session): void {
@@ -366,13 +409,16 @@ export function registerAiSnapshot(session: Session, snap: HistorySnapshot): num
   return id
 }
 
-/** Roll the deck back to a registered AI snapshot; the pre-rollback state becomes one undo step. */
+/**
+ * Roll the deck back to a registered AI snapshot; the pre-rollback state becomes one undo step.
+ * The snapshot stays registered: undoing the roll-back puts the run's edits back, and the reply
+ * offers the same roll-back again. The ring's cap is what releases it.
+ */
 export function restoreAiSnapshot(session: Session, id: number): boolean {
   const snap = session.aiSnapshots?.get(id)
   if (!snap) return false
   pushHistory(session)
   restoreSnapshot(session, snap)
-  session.aiSnapshots?.delete(id)
   return true
 }
 

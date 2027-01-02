@@ -11,12 +11,13 @@ import './workbench-fonts.css'
 import '@genoffice/ui/collab.css'
 import './tabbar.css'
 import './discussion.css'
-import { installScreenTips } from '@genoffice/ui'
+import { installDialogDrag, installScreenTips } from '@genoffice/ui'
 import { mirrorUniworkAiFlag } from '@genoffice/ai-provider/browser'
 import { UniworkLiveHost, ensureLiveHost } from './uniwork-live'
 import { watchWriteOwner } from './write-owner'
 
 installScreenTips()
+installDialogDrag()
 // this renderer's model chip and Send guard follow the shell's UniWork AI availability flag
 mirrorUniworkAiFlag()
 // who is on screen, for the writes that name who started them

@@ -77,8 +77,8 @@ function open(host: FunctionArgumentsHost, at: FunctionTarget, onClose = vi.fn()
 }
 
 const sumRow = () =>
-  Array.from(container.querySelectorAll<HTMLButtonElement>('.fn-row')).find((row) =>
-    row.querySelector('strong')?.textContent?.startsWith('SUM('),
+  Array.from(container.querySelectorAll<HTMLButtonElement>('.fn-row')).find(
+    (row) => row.querySelector('strong')?.textContent === 'SUM',
   )!
 
 function type(input: HTMLInputElement, value: string): void {
@@ -113,9 +113,9 @@ describe('the target cell while inserting a function', () => {
   it('stops drawing on Cancel and when the flow closes', () => {
     const { host, shown } = recordingHost()
     const onClose = open(host, target())
-    const cancel = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
-      (button) => button.className === 'secondary',
-    )!
+    const cancel = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('.modal-actions button'),
+    ).find((button) => !button.classList.contains('primary'))!
     act(() => cancel.click())
     expect(host.cancel).toHaveBeenCalledOnce()
     expect(onClose).toHaveBeenCalledOnce()
@@ -161,5 +161,11 @@ describe('previewCellContent', () => {
       p: null,
     })
     expect(previewCellContent(null, '=')).toEqual({ v: '=', t: 1, p: null })
+  })
+
+  it('drops the formula the cell already holds', () => {
+    const stored = { v: 3, t: 2, f: '=A1+A2', si: 'shared', p: null }
+    expect(previewCellContent(stored, '=SUM(A1)')).toEqual({ v: '=SUM(A1)', t: 1, p: null })
+    expect(stored.f).toBe('=A1+A2')
   })
 })

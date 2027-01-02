@@ -2,6 +2,7 @@ import type { Node as PmNode } from '@tiptap/pm/model'
 import type { Command, EditorState, Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { TableMap, isInTable, selectedRect } from '@tiptap/pm/tables'
+import { preferredWidthOf } from '../table-layout'
 
 export const MIN_TABLE_COLUMN_PX = 40
 
@@ -69,7 +70,7 @@ interface GridTarget {
   right: number
 }
 
-function targetFromSelection(state: EditorState): GridTarget | null {
+export function targetFromSelection(state: EditorState): GridTarget | null {
   if (!isInTable(state)) return null
   const rect = selectedRect(state)
   return {
@@ -113,7 +114,7 @@ function tableGridWidths(
   return widths
 }
 
-function writeCellWidths(
+export function writeCellWidths(
   state: { doc: PmNode },
   tr: Transaction,
   target: GridTarget,
@@ -144,20 +145,33 @@ function writeGridWidths(
   tr: Transaction,
   target: GridTarget,
   widths: number[],
+  keepPctTable = false,
 ): Transaction {
   const { table, tableStart } = target
   tr = writeCellWidths(state, tr, target, widths)
   const total = widths.reduce((sum, width) => sum + width, 0)
+  const colWidthsPct = widths.map((width) => (width / total) * 100)
+  // the shares moved inside a table that stays a share of the page
+  if (keepPctTable && table.attrs.widthPct)
+    return tr.setNodeMarkup(tableStart - 1, undefined, { ...table.attrs, colWidthsPct })
   // Word turns an AutoFit table into a fixed grid the moment a border is
   // dragged; leaving 'window' would keep rendering it at the full content width
   const autoFit =
     table.attrs.tblAutoFit === 'fixed' ? {} : { tblAutoFit: 'fixed', tblAutoFitEdited: true }
+  // a preferred width set earlier gives way to the new grid's
+  const preferred =
+    table.attrs.tblAutoFit !== 'fixed'
+      ? { tblWidth: null, tblWidthEdited: false }
+      : table.attrs.tblWidth && preferredWidthOf(table.attrs).type !== 'auto'
+        ? { tblWidth: { type: 'dxa', twips: Math.round(total * 15) }, tblWidthEdited: true }
+        : {}
   tr = tr.setNodeMarkup(tableStart - 1, undefined, {
     ...table.attrs,
     ...autoFit,
+    ...preferred,
     widthPx: total,
     widthPct: null,
-    colWidthsPct: widths.map((width) => (width / total) * 100),
+    colWidthsPct,
   })
   return tr
 }
@@ -241,12 +255,22 @@ export function tableGridAtCell(
 ): TableGridAtCell | null {
   const target = targetFromCellPos(state, cellPos)
   if (!target) return null
-  const current = tableGridWidths(state, target, maxWidthPx)
-  if (!current) return null
   const cell = state.doc.nodeAt(cellPos)
   if (!cell) return null
   const col =
     target.map.colCount(cellPos - target.tableStart) + (Number(cell.attrs.colspan) || 1) - 1
+  const widths = drawnGridWidths(state, target, maxWidthPx)
+  return widths && { widths, col }
+}
+
+/** the grid as it is drawn: the colgroup's shares of the table's model width */
+export function drawnGridWidths(
+  state: { doc: PmNode },
+  target: GridTarget,
+  maxWidthPx: number,
+): number[] | null {
+  const current = tableGridWidths(state, target, maxWidthPx)
+  if (!current) return null
   const attrs = target.table.attrs
   const declaredTotal = current.reduce((sum, width) => sum + width, 0)
   const total =
@@ -260,7 +284,14 @@ export function tableGridAtCell(
       : current
   const shareTotal = shares.reduce((sum, share) => sum + share, 0)
   if (!(shareTotal > 0) || !(total > 0)) return null
-  return { widths: shares.map((share) => (share / shareTotal) * total), col }
+  return shares.map((share) => (share / shareTotal) * total)
+}
+
+/** how wide the selected table is drawn, for a width field that starts from it */
+export function selectedTableWidthPx(state: EditorState, maxWidthPx: number): number {
+  const target = targetFromSelection(state)
+  const widths = target && drawnGridWidths(state, target, maxWidthPx)
+  return widths?.reduce((sum, width) => sum + width, 0) ?? 0
 }
 
 /** Commit a dragged grid: every cell gets its slice, the table its new total and percentages. */
@@ -281,7 +312,10 @@ export function setTableGridAtCell(cellPos: number, widths: number[]): Command {
  * same way; without them the save wrote the old equal grid, and the reopened
  * (or autosaved) table spread back over the whole column, past its margin.
  */
-export function pinRenderedColumnWidths(view: EditorView): boolean {
+export function pinRenderedColumnWidths(
+  view: EditorView,
+  dispatch: (tr: Transaction) => void = view.dispatch,
+): boolean {
   const target = targetFromSelection(view.state)
   if (!target) return false
   const { map, tableStart, table } = target
@@ -301,6 +335,6 @@ export function pinRenderedColumnWidths(view: EditorView): boolean {
     widths.push(width)
   }
   const tr = writeCellWidths(view.state, view.state.tr, target, widths)
-  view.dispatch(tr)
+  dispatch(tr)
   return true
 }

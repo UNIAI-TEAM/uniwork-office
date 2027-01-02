@@ -7,15 +7,24 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Compartment, EditorState, type Extension } from '@codemirror/state'
+import {
+  Compartment,
+  EditorState,
+  StateEffect,
+  StateField,
+  type Extension,
+} from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
+import { invertedEffects, redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import type { RunHistoryGroup } from '@genoffice/agent-core'
 import { External, buildExtensions, highlight, replaceDocResettingHistory } from './cm-setup'
 import {
   CM_LARGE_DOC_BYTES,
   base64Decorations,
   createModeCompartments,
+  fullModeExtensionFor,
+  effectiveDocLength,
+  isLargeDoc,
   reconfigureEditorMode,
   refreshBase64Decorations,
   type ModeCompartments,
@@ -26,6 +35,25 @@ import { cmFindTarget } from './find-target'
 import { useI18n } from '../i18n/locale'
 import type { FindTarget } from '@genoffice/ui'
 import type { Patch } from '../document/patch'
+
+const setMirrored = StateEffect.define<boolean>()
+/**
+ * The selection only mirrors the element picked in the preview; another selection ends it. The
+ * history keeps the answer with each change, as it keeps the selection, so undo and redo put both
+ * back together.
+ */
+const mirrored = StateField.define<boolean>({
+  create: () => false,
+  update(on, tr) {
+    let next = on && !tr.selection
+    for (const effect of tr.effects) if (effect.is(setMirrored)) next = effect.value
+    return next
+  },
+  provide: (field) =>
+    invertedEffects.of((tr) =>
+      tr.docChanged ? [setMirrored.of(tr.startState.field(field, false) ?? false)] : [],
+    ),
+})
 
 /** a source range and the text it covers, as the reader sees it */
 export interface SourceRange {
@@ -56,6 +84,11 @@ export interface SourceEditorHandle {
    * open, the AI edits applied through applyPatches / replaceDoc (highlighted ones) are ONE undo step
    */
   readonly runHistory: RunHistoryGroup
+  /**
+   * Focus for typing: a selection that only mirrors the element picked in the preview becomes a
+   * caret at its start, or the first key would replace the element. The user's own one stays.
+   */
+  focusCaret(): void
   /** adapter for the find/replace panel; null until the editor is mounted */
   findTarget(): FindTarget | null
 }
@@ -65,6 +98,8 @@ export interface CursorInfo {
   col: number
   /** document offset of the cursor head */
   pos: number
+  /** document length without folded base64 payloads */
+  contentLength?: number
 }
 
 interface Props {
@@ -149,33 +184,49 @@ export const SourceEditor = memo(
           if (!v) return
           const head = v.state.selection.main.head
           const line = v.state.doc.lineAt(head)
-          onCursorRef.current({ line: line.number, col: head - line.from + 1, pos: head })
+          onCursorRef.current({
+            line: line.number,
+            col: head - line.from + 1,
+            pos: head,
+            contentLength: effectiveDocLength(v.state),
+          })
         })
+      }
+
+      let state = EditorState.create({
+        doc: initialText,
+        extensions: [
+          mirrored,
+          buildExtensions(scheduleCursor, {
+            compartments,
+            initialLarge,
+            initialVisible: visibleRef.current,
+          }),
+          readOnlyCompartment.current.of(readOnlyExtensions(readOnlyRef.current)),
+        ],
+      })
+      // the raw length counts base64 payloads the editor folds away
+      if (initialLarge && visibleRef.current && !isLargeDoc(state)) {
+        compartments.currentLarge = false
+        state = state.update({
+          effects: compartments.fullMode.reconfigure(fullModeExtensionFor(highlight, true, false)),
+        }).state
       }
       const view = new EditorView({
         parent: host,
-        state: EditorState.create({
-          doc: initialText,
-          extensions: [
-            buildExtensions(scheduleCursor, {
-              compartments,
-              initialLarge,
-              initialVisible: visibleRef.current,
-            }),
-            readOnlyCompartment.current.of(readOnlyExtensions(readOnlyRef.current)),
-          ],
-        }),
+        state,
         dispatchTransactions: (trs, v) => {
           v.update(trs)
           if (!trs.some((tr) => tr.docChanged)) return
-          if (v.state.doc.length >= CM_LARGE_DOC_BYTES !== compartments.currentLarge) {
+          if (
+            compartments.currentVisible &&
+            isLargeDoc(v.state, compartments.currentLarge) !== compartments.currentLarge
+          ) {
             // a view cannot be reconfigured from inside its own update
             queueMicrotask(() => {
-              if (viewRef.current !== v || compartmentsRef.current !== compartments) return
-              reconfigureEditorMode(v, compartments, {
-                visible: visibleRef.current,
-                large: v.state.doc.length >= CM_LARGE_DOC_BYTES,
-              })
+              if (viewRef.current === v && compartmentsRef.current === compartments) {
+                reconfigureEditorMode(v, compartments, visibleRef.current)
+              }
             })
           }
           if (trs.some((tr) => tr.docChanged && !tr.annotation(External))) {
@@ -213,14 +264,12 @@ export const SourceEditor = memo(
       })
     }, [readOnly])
 
-    useEffect(() => {
+    // before paint, or the pane shows one frame of unhighlighted, unwrapped source
+    useLayoutEffect(() => {
       const view = viewRef.current
       const compartments = compartmentsRef.current
       if (!view || !compartments) return
-      reconfigureEditorMode(view, compartments, {
-        visible,
-        large: view.state.doc.length >= CM_LARGE_DOC_BYTES,
-      })
+      reconfigureEditorMode(view, compartments, visible)
     }, [visible])
 
     // the base64 badges are drawn by the editor, outside React: redraw them in the new language
@@ -339,7 +388,10 @@ export const SourceEditor = memo(
           const b = Math.max(a, Math.min(to, len))
           view.dispatch({
             selection: { anchor: a, head: b },
-            effects: EditorView.scrollIntoView(a, { y: 'center' }),
+            effects: [
+              EditorView.scrollIntoView(a, { y: 'center' }),
+              ...(focus ? [] : [setMirrored.of(true)]),
+            ],
             annotations: [External.of(true)],
           })
           if (focus) view.focus()
@@ -360,6 +412,18 @@ export const SourceEditor = memo(
         canUndo: () => (viewRef.current ? undoDepth(viewRef.current.state) > 0 : false),
         canRedo: () => (viewRef.current ? redoDepth(viewRef.current.state) > 0 : false),
         focus: () => viewRef.current?.focus(),
+        focusCaret() {
+          const view = viewRef.current
+          if (!view) return
+          const { selection } = view.state
+          if (view.state.field(mirrored) && !selection.main.empty) {
+            view.dispatch({
+              selection: { anchor: selection.main.from },
+              annotations: [External.of(true)],
+            })
+          }
+          view.focus()
+        },
         runHistory: {
           get activeRunId() {
             return viewRef.current ? openRunId(viewRef.current.state) : null

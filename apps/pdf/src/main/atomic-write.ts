@@ -12,9 +12,18 @@ const RENAME_RETRY_DELAYS_MS = [50, 100, 200, 400]
  * and leaves the existing target intact, without an in-place write fallback.
  */
 export async function writePdfAtomically(targetPath: string, bytes: Uint8Array): Promise<void> {
+  await writePdfVia(targetPath, (tmp) => writeFile(tmp, bytes, { flag: 'wx' }))
+}
+
+/** The same contract for a file that `fill` builds at the temporary path (an
+ *  appended save, a copy of a file on disk). `fill` must create it anew. */
+export async function writePdfVia(
+  targetPath: string,
+  fill: (tempPath: string) => Promise<void>,
+): Promise<void> {
   const tmp = `${targetPath}.gensave-${process.pid}-${randomUUID()}.tmp`
   try {
-    await writeFile(tmp, bytes, { flag: 'wx' })
+    await fill(tmp)
     for (let attempt = 0; ; attempt++) {
       try {
         await rename(tmp, targetPath)

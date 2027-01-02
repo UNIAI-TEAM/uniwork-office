@@ -34,6 +34,13 @@ export const hi = {
   notChanged: 'दस्तावेज़ में नहीं बदला गया',
   undo: 'पूर्ववत करें',
   undone: 'पूर्ववत किया गया',
+  noUndo: 'इस बदलाव को यहाँ से पूर्ववत नहीं किया जा सकता।',
+  undoKeysDocument: 'पूर्ववत करने के लिए दस्तावेज़ में क्लिक करें और {keys} दबाएँ।',
+  undoKeysSheet: 'पूर्ववत करने के लिए शीट में क्लिक करें और {keys} दबाएँ।',
+  undoKeysDocumentTimes:
+    'पूर्ववत करने के लिए दस्तावेज़ में क्लिक करें और {keys} {count} बार दबाएँ।',
+  undoKeysSheetTimes: 'पूर्ववत करने के लिए शीट में क्लिक करें और {keys} {count} बार दबाएँ।',
+  undoKeysLater: '{undo} आपने बाद में जो बदला है, वह पहले पूर्ववत होगा।',
   undoFailed: 'पूर्ववत नहीं हो सका।',
   pendingQuestion: 'सामग्री तैयार करें: {title}',
   answering: 'Mind जवाब दे रहा है…',

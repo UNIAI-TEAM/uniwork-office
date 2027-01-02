@@ -65,4 +65,20 @@ describe('ranged feature replay with adjacent self-closing and paired elements',
     expect(xml).not.toContain('hyperlinks')
     expect(xml).not.toContain('dataValidations')
   })
+
+  it('takes the hyperlinks section away with its last link', () => {
+    const links = '<hyperlinks><hyperlink ref="A1" r:id="rId1"/></hyperlinks>'
+    const xml = replay(links, REMOVE_COLUMN)
+    expect(xml).not.toContain('hyperlink')
+    // a link that stays keeps its section
+    expect(replay(links, INSERT_COLUMN)).toContain(
+      '<hyperlinks><hyperlink ref="B1" r:id="rId1"/></hyperlinks>',
+    )
+  })
+
+  it('takes a data validations section without a count away with its last rule', () => {
+    const rules = '<dataValidations><dataValidation type="list" sqref="A1"/></dataValidations>'
+    expect(replay(rules, REMOVE_COLUMN)).not.toContain('dataValidation')
+    expect(replay(rules, INSERT_COLUMN)).toContain('sqref="B1"')
+  })
 })
