@@ -219,9 +219,11 @@ import {
   type ActiveWorkbook,
   type LazyWorkbookState,
   type PinnedClosureCell,
+  type LateCells,
   type UniverRuntime,
   type UniverWorksheet,
   type WrapMeasureCoverage,
+  whileBulkWaits,
 } from './univer-state'
 import type { SheetOutlineState } from './outline-model'
 import { externalLinkCacheValue } from '@genoffice/xlsx-gateway/shared/external-link-report'
@@ -4242,6 +4244,9 @@ const SIDECAR_RANGE_CELL_LIMIT = 100_000
  * chunk count minimal, and a target inside rows/columns inserted this
  * session becomes entirely journal-owned — loaded instantly with no sidecar
  * read, independent of how far background indexing has gotten.
+ *
+ * `late` is for writes: the cells a person wrote since the command was given are
+ * left out of the chunks.
  */
 export async function applyRangeInLoadedChunks(
   runtime: UniverRuntime,
@@ -4250,7 +4255,7 @@ export async function applyRangeInLoadedChunks(
   bounds: IRange,
   applyChunk: (chunk: IRange) => void,
   setMessage: (message: string) => void,
-  options?: { neighborColumns?: boolean },
+  options?: { neighborColumns?: boolean; late?: LateCells },
 ): Promise<void> {
   const state = lazyWorkbookRef.current
   if (!state) throw new Error('No workbook is open.')
@@ -4302,13 +4307,15 @@ export async function applyRangeInLoadedChunks(
         const inExtent = load.startRow <= load.endRow && load.startColumn <= load.endColumn
         const loaded = state.loadedRanges.get(sheetId)
         if (inExtent && (!loaded || !containsRange(loaded, load))) {
-          const ok = await ensureLazyRangeLoaded(
-            runtime,
-            lazyWorkbookRef,
-            worksheet,
-            load,
-            setMessage,
-            load.endRow < lastLoadRow,
+          const ok = await whileBulkWaits(
+            ensureLazyRangeLoaded(
+              runtime,
+              lazyWorkbookRef,
+              worksheet,
+              load,
+              setMessage,
+              load.endRow < lastLoadRow,
+            ),
           )
           if (!ok) {
             throw new Error(
@@ -4317,7 +4324,7 @@ export async function applyRangeInLoadedChunks(
           }
         }
       }
-      applyChunk(chunk)
+      for (const part of options?.late?.around(sheetId, chunk) ?? [chunk]) applyChunk(part)
     }
   } finally {
     // The chunked loads walked the streaming window strip by strip and left

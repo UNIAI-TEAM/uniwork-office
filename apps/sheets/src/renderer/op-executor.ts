@@ -62,7 +62,15 @@ import {
   streamedRefSheetList,
   type StreamedRefSheet,
 } from './plan-operations'
-import { aiBulkUndoGate, journalSuppression, lazySheetScreenExtent } from './univer-state'
+import {
+  aiBulkUndoGate,
+  journalSuppression,
+  lateCells,
+  LateCells,
+  lazySheetScreenExtent,
+  pushStepsDoneMeanwhile,
+  whileBulkWaits,
+} from './univer-state'
 import { isVeryHiddenSheet } from './very-hidden-sheets'
 import { effectiveSheetProtection, mergeSheetProtectionAllow } from './sheet-protection'
 import {
@@ -163,6 +171,8 @@ interface OpRun {
   /// Asked after an op's own await, before it goes on: throws when another
   /// workbook was opened meanwhile.
   readonly ifStillHere: () => void
+  /// What the person wrote since the command was given: no op writes over it.
+  readonly late: LateCells
   readonly userFacing: boolean
 }
 
@@ -258,6 +268,7 @@ export function beginUndoBatch(runtime: UniverRuntime): { settle(): void } {
         undoBatching?.dispose()
       } finally {
         aiBulkUndoGate.active = false
+        pushStepsDoneMeanwhile()
       }
     },
   }
@@ -328,11 +339,11 @@ export function applyChangePlan(
   // One apply at a time: the undo batch and aiBulkUndoGate are not reentrant,
   // and the async prechecks yield — a ribbon click landing during an AI apply
   // (or a second click during a delete precheck) must wait its turn.
-  const run = applyQueue.then(() => applyChangePlanNow(plan, ctx, options))
-  applyQueue = run.then(
-    () => undefined,
-    () => undefined,
-  )
+  const late = new LateCells()
+  lateCells.add(late)
+  const run = applyQueue.then(() => applyChangePlanNow(plan, ctx, options, late))
+  const through = (): void => void lateCells.delete(late)
+  applyQueue = run.then(through, through)
   return run
 }
 
@@ -340,6 +351,7 @@ async function applyChangePlanNow(
   plan: ChangePlan,
   ctx: OpExecutorContext,
   options: ApplyPlanOptions,
+  late: LateCells,
 ): Promise<ApplyOutcome> {
   const { runtime, workbook, state, lazyWorkbookRef, setMessage, setPendingEdits } = ctx
   const notices: string[] = []
@@ -424,6 +436,7 @@ async function applyChangePlanNow(
           anyApplied = true
         },
         ifStillHere,
+        late,
         userFacing: options.userFacing ?? false,
       }
       // Checked for the whole batch BEFORE anything applies — a mid-loop
@@ -483,7 +496,7 @@ async function applyChangePlanNow(
         }
         if (
           streamedNeeds.size > 0 &&
-          !(await pinStreamedPrecedents(runtime, lazyWorkbookRef, streamedNeeds))
+          !(await whileBulkWaits(pinStreamedPrecedents(runtime, lazyWorkbookRef, streamedNeeds)))
         ) {
           throw new Error(
             'The cells referenced by the formulas could not be loaded from the streamed workbook — ' +
@@ -493,6 +506,7 @@ async function applyChangePlanNow(
       }
       ifStillHere()
       for (const change of plan.cellChanges) {
+        if (late.touches(change.sheetId, parseRange(change.address))) continue
         const range = sheetById(change.sheetId).getRange(change.address)
         if (change.after.formula) range.setFormula(change.after.formula)
         else if (change.after.value === null) range.clearContent()
@@ -870,7 +884,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       },
       setMessage,
       // Clearing writes no formulas; neighbor columns are irrelevant.
-      { neighborColumns: false },
+      { neighborColumns: false, late: run.late },
     )
   } else if (op.op === 'fill_range') {
     // Fill/copy: tile the source block across the target with bulk
@@ -954,6 +968,8 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       lazyState &&
       !fillWritesFormulas &&
       !fillCarriesStyle &&
+      // the fast path fills the whole area, and again on redo
+      !run.late.touches(op.sheetId, dst) &&
       sourceRows === 1 &&
       sourceColumns === 1
     ) {
@@ -1129,7 +1145,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
           .setValues(matrix)
       },
       setMessage,
-      { neighborColumns: fillWritesFormulas },
+      { neighborColumns: fillWritesFormulas, late: run.late },
     )
   } else if (op.op === 'move_range') {
     await moveRange(runtime, state, op, ctx.getRedactions?.() ?? null)
@@ -1171,11 +1187,8 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       op.filterColumn === undefined &&
       lazyWorkbookRef.current &&
       !lazyWorkbookRef.current.formulaMode
-        ? await readCopySourceDirect(
-            lazyWorkbookRef,
-            op.sourceSheetId ?? op.sheetId,
-            src,
-            setMessage,
+        ? await whileBulkWaits(
+            readCopySourceDirect(lazyWorkbookRef, op.sourceSheetId ?? op.sheetId, src, setMessage),
           )
         : null
     run.ifStillHere()
@@ -1306,7 +1319,9 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
             freezeAll(carryPlan.reason)
           } else if (
             carryPlan.needs.size > 0 &&
-            !(await pinStreamedPrecedents(runtime, lazyWorkbookRef, carryPlan.needs))
+            !(await whileBulkWaits(
+              pinStreamedPrecedents(runtime, lazyWorkbookRef, carryPlan.needs),
+            ))
           ) {
             freezeAll(
               'the cells they reference could not be loaded right now; ' +
@@ -1380,7 +1395,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
           .setValues(matrix)
       },
       setMessage,
-      { neighborColumns: copyWritesFormulas },
+      { neighborColumns: copyWritesFormulas, late: run.late },
     )
   } else if (op.op === 'convert_to_values') {
     // Freeze formulas into their computed values, chunk by chunk. The
@@ -1441,6 +1456,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
         if (touched > 0) chunkRange.setValues(updates)
       },
       setMessage,
+      { late: run.late },
     )
   } else if (op.op === 'find_replace') {
     // Range-level replace (>MAX_EXPANDED_CELL_OPS cells): scan loaded
@@ -1506,7 +1522,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       },
       setMessage,
       // Replacing text in value cells never involves formulas.
-      { neighborColumns: false },
+      { neighborColumns: false, late: run.late },
     )
   } else if (op.op === 'sort_range') {
     // Range-level sort (>MAX_EXPANDED_CELL_OPS cells). Pass 1 loads
@@ -1576,6 +1592,10 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       { neighborColumns: false },
     )
     run.ifStillHere()
+    // the rows were read before or after that change: moving them would lose a value
+    if (run.late.touches(op.sheetId, bounds)) {
+      throw new Error('The range was changed while it was read — nothing was sorted; sort again.')
+    }
     const dataRows = sortCells.slice(headerRows)
     const order = computeSortedRowOrder(
       dataRows.map((row) => row.map((cell) => cell.v)),
@@ -1648,7 +1668,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
           }
         },
         setMessage,
-        { neighborColumns: false },
+        { neighborColumns: false, late: run.late },
       )
     }
   } else if (op.op === 'set_note') {

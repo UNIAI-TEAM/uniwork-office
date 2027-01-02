@@ -314,6 +314,102 @@ export const aiBulkUndoGate: {
   entry: object | null
 } = { active: false, dropped: false, cells: 0, pushed: 0, unitId: null, entry: null }
 
+/**
+ * What a person writes after a bulk command was given and before it is through. The
+ * command waits for rows of the file; a cell written meanwhile is newer than the
+ * command, which leaves it alone.
+ */
+export class LateCells {
+  private readonly sheets = new Map<string, Map<number, Set<number>>>()
+
+  add(sheetId: string, row: number, column: number): void {
+    const rows = this.sheets.get(sheetId) ?? new Map<number, Set<number>>()
+    this.sheets.set(sheetId, rows.set(row, (rows.get(row) ?? new Set<number>()).add(column)))
+  }
+
+  touches(sheetId: string, area: IRange): boolean {
+    const [whole] = this.around(sheetId, area)
+    return whole !== area
+  }
+
+  /** `area` itself, or the rectangles that are left of it without those cells. */
+  around(sheetId: string, area: IRange): IRange[] {
+    const rows = [...(this.sheets.get(sheetId) ?? [])]
+      .filter(([row]) => row >= area.startRow && row <= area.endRow)
+      .map(([row, columns]) => ({
+        row,
+        columns: [...columns]
+          .filter((column) => column >= area.startColumn && column <= area.endColumn)
+          .sort((a, b) => a - b),
+      }))
+      .filter(({ columns }) => columns.length > 0)
+      .sort((a, b) => a.row - b.row)
+    if (rows.length === 0) return [area]
+    const left: IRange[] = []
+    const add = (part: Partial<IRange>): void => {
+      const rect = { ...area, ...part }
+      if (rect.startRow <= rect.endRow && rect.startColumn <= rect.endColumn) left.push(rect)
+    }
+    let next = area.startRow
+    for (let at = 0; at < rows.length;) {
+      const { row: startRow, columns } = rows[at]!
+      let endRow = startRow
+      // a block that was pasted: its rows go together
+      for (at += 1; rows[at]?.row === endRow + 1; at += 1, endRow += 1) {
+        if (rows[at]!.columns.join() !== columns.join()) break
+      }
+      add({ startRow: next, endRow: startRow - 1 })
+      let startColumn = area.startColumn
+      for (const column of columns) {
+        add({ startRow, endRow, startColumn, endColumn: column - 1 })
+        startColumn = column + 1
+      }
+      add({ startRow, endRow, startColumn })
+      next = endRow + 1
+    }
+    add({ startRow: next })
+    return left
+  }
+}
+
+/** The commands that were given and are not through: each hears of what is written meanwhile. */
+export const lateCells = new Set<LateCells>()
+
+/** The running command waits: what is done now is the person's, with an undo step of its own. */
+const bulkWait = { active: false, steps: [] as (() => void)[] }
+
+export async function whileBulkWaits<T>(wait: Promise<T>): Promise<T> {
+  bulkWait.active = true
+  try {
+    return await wait
+  } finally {
+    bulkWait.active = false
+  }
+}
+
+/** Once the command's own undo step is closed: the steps of what was done meanwhile follow it. */
+export function pushStepsDoneMeanwhile(): void {
+  for (const push of bulkWait.steps.splice(0)) push()
+}
+
+function noteLateCells(item: UndoRedoItemLike): void {
+  if (lateCells.size === 0) return
+  for (const { params } of item.redoMutations ?? []) {
+    const { subUnitId, cellValue } = (params ?? {}) as {
+      subUnitId?: string
+      cellValue?: Record<number, Record<number, object | null> | undefined>
+    }
+    if (subUnitId === undefined || !cellValue) continue
+    for (const [row, cells] of Object.entries(cellValue)) {
+      for (const [column, cell] of Object.entries(cells ?? {})) {
+        // a colour or a border alone is no content
+        if (cell && !('v' in cell || 'f' in cell || 'p' in cell)) continue
+        for (const late of lateCells) late.add(subUnitId, Number(row), Number(column))
+      }
+    }
+  }
+}
+
 /// Raised around writes that must leave no undo entry while still reaching
 /// the edit journal: a Data Table substitutes its input cell many times and
 /// puts the original back itself.
@@ -376,6 +472,14 @@ export function installJournalSuppressionUndoFilter(): void {
   const originalPush = proto.pushUndoRedo
   proto.pushUndoRedo = function (this: unknown, item: UndoRedoItemLike) {
     if (journalSuppression.active || undoSuppression.active) return
+    if (!aiBulkUndoGate.active) noteLateCells(item)
+    else if (bulkWait.active) {
+      noteLateCells(item)
+      if (item.unitID === aiBulkUndoGate.unitId) {
+        bulkWait.steps.push(() => originalPush.call(this, item))
+        return
+      }
+    }
     if (aiBulkUndoGate.active) {
       if (aiBulkUndoGate.dropped) return
       aiBulkUndoGate.cells += undoPayloadCells(item, AI_UNDO_CELL_BUDGET + 1)
