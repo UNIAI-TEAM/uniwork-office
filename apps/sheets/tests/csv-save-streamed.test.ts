@@ -89,6 +89,21 @@ describe('handleSave on a streamed CSV session', () => {
     expect(confirmCsvSave).toHaveBeenCalledTimes(2)
   })
 
+  it.each(['xlsx', 'csv'])(
+    'saves nothing when another workbook was opened before the answer %s',
+    async (answer) => {
+      const { ctx, messages } = csvCtx({ preloadComplete: false })
+      const other = csvCtx({ preloadComplete: false }).ctx.lazyWorkbookRef.current
+      confirmCsvSave.mockImplementation(async () => {
+        ctx.lazyWorkbookRef = { current: other }
+        return answer
+      })
+      await expect(handleSave(ctx, 'save')).resolves.toEqual({ ok: false })
+      expect(saveWorkbookEdits).not.toHaveBeenCalled()
+      expect(messages).toEqual([])
+    },
+  )
+
   it('cancel aborts without saving', async () => {
     confirmCsvSave.mockResolvedValue('cancel')
     const { ctx, messages } = csvCtx({ preloadComplete: false })
@@ -107,7 +122,10 @@ describe('handleSave on a streamed CSV session', () => {
 })
 
 describe('handleSave on a CSV session whose save needs two phases', () => {
-  it('sends the CSV text with the held table, so the second phase is accepted', async () => {
+  it.each([
+    ['sends the CSV text with the held table, so the second phase is accepted', false],
+    ['is complete, and its session closed, when another workbook was opened meanwhile', true],
+  ])('%s', async (_case, opened) => {
     confirmCsvSave.mockResolvedValue('csv')
     const { ctx } = csvCtx({ preloadComplete: true })
     const state = ctx.lazyWorkbookRef.current!
@@ -131,13 +149,18 @@ describe('handleSave on a CSV session whose save needs two phases', () => {
     ctx.univerRef = { current: { univerAPI: { getActiveWorkbook: () => workbook } } } as never
     ctx.openLazyWorkbook = vi.fn(async () => true) as never
     const file = { sessionId: '22222222-2222-4222-8222-222222222222', path: '/tmp/a.xlsx' }
+    const closeWorkbook = vi.fn(async () => undefined)
+    Object.assign(window.desktopApi, { closeWorkbook })
     // main's rule for a CSV session: no write without the serialized text
     saveWorkbookEdits.mockImplementation(async (request: { csvContent?: string }) => {
+      if (opened && saveWorkbookEdits.mock.calls.length === 2)
+        ctx.lazyWorkbookRef = { current: null }
       if (request.csvContent === undefined) throw new Error('missing CSV text')
       return { canceled: false, file }
     })
 
-    await expect(handleSave(ctx, 'save')).resolves.toMatchObject({ ok: true })
+    await expect(handleSave(ctx, 'save')).resolves.toMatchObject({ ok: !opened })
+    expect(closeWorkbook.mock.calls).toEqual(opened ? [[file.sessionId]] : [])
     const second = saveWorkbookEdits.mock.calls[1]![0] as Record<string, unknown>
     expect(second.tableAdditions).toHaveLength(1)
     expect(second.csvContent).toBe('edited\r\n')

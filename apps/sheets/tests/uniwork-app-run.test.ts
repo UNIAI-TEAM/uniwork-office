@@ -97,6 +97,24 @@ vi.mock('../src/renderer/save-actions', async (original) => {
     },
   }
 })
+const passwordDialog = vi.hoisted(() => ({ submit: (_next: string): unknown => undefined }))
+vi.mock('../src/renderer/ChangeWorkbookPasswordDialog', () => ({
+  ChangeWorkbookPasswordDialog: ({ onSubmit }: { onSubmit: (next: string) => unknown }) => {
+    passwordDialog.submit = onSubmit
+    return null
+  },
+}))
+// the grid that is not there never ends a calculation: a save would wait for it until it gives up
+vi.mock('../src/renderer/formula-settle', async (original) => ({
+  ...(await original<typeof import('../src/renderer/formula-settle')>()),
+  lastEditsCalculated: async () => {},
+}))
+/** the fonts an opened workbook waits for */
+const fonts = vi.hoisted(() => ({ wait: null as Promise<void> | null }))
+vi.mock('../src/renderer/cell-font-fallback', async (original) => ({
+  ...(await original<typeof import('../src/renderer/cell-font-fallback')>()),
+  untilCellFontsLoaded: async () => fonts.wait,
+}))
 vi.mock('../src/renderer/ai/selection-scope', async (original) => {
   const real = await original<typeof import('../src/renderer/ai/selection-scope')>()
   return {
@@ -475,6 +493,14 @@ async function saving(
       await act(async () => menu(action))
       await heldSettle()
     },
+    /** what the dialog for a new password does */
+    password: async (next: string) => {
+      const open = (window as unknown as { __ribbonCommand: (command: string) => void })
+        .__ribbonCommand
+      await act(async () => open('workbook-change-password'))
+      await act(async () => void passwordDialog.submit(next))
+      await heldSettle()
+    },
     answered: async () => {
       await act(async () => finishAgentRun())
       await heldSettle()
@@ -792,6 +818,135 @@ describe('a run of Sheets when another workbook is opened', () => {
         plans.apply = null
         journal.size = 0
         localStorage.removeItem('ai-sheets-auto-save')
+      }
+    }))
+
+  /** saves of sessions in order; the first one answers when `first` does */
+  const slowSave = () => {
+    const first = held<object>()
+    const asked: string[] = []
+    const closed: string[] = []
+    const api = {
+      saveWorkbookEdits: ({ sessionId }: { sessionId: string }) => {
+        asked.push(sessionId)
+        return asked.length === 1
+          ? first.promise
+          : Promise.resolve({ canceled: false, file: file(`after-${sessionId}`, 'a.xlsx') })
+      },
+      closeWorkbook: async (sessionId: string) => void closed.push(sessionId),
+    }
+    const give = async () => {
+      await act(async () => first.give({ canceled: false, file: file('s3', 'a.xlsx') }))
+      await heldSettle()
+    }
+    return { asked, closed, api, give }
+  }
+
+  it('a save that waits for the one before it is not done in the other workbook', () =>
+    on(async (world) => {
+      const { asked, closed, api, give } = slowSave()
+      const at = await saving(world, two(), chats, {}, api)
+      await at.act('open')
+      await at.act('save')
+      await at.act('save')
+      await at.act('open')
+      await give()
+      expect(asked).toEqual(['s1'])
+      expect(closed, 'nobody else knows the session of the saved file').toContain('s3')
+      await at.act('save')
+      expect(asked, 'its own save goes').toEqual(['s1', 's2'])
+    }))
+
+  it('a save that waits for the one before it is done in the same workbook', () =>
+    on(async (world) => {
+      const { asked, api, give } = slowSave()
+      const at = await saving(world, two(), { ...chats, s3: 'chat-a' }, {}, api)
+      await at.act('open')
+      await at.act('save')
+      await at.act('save')
+      await give()
+      expect(asked).toEqual(['s1', 's3'])
+    }))
+
+  it.each([
+    ['while it waits', true],
+    ['while it saves', false],
+  ])('a new password does not go to the other workbook: opened %s', (_case, waits) =>
+    on(async (world) => {
+      const { asked, api, give } = slowSave()
+      const updateWorkbookPassword = vi.fn(async () => ({}))
+      const locked = two().map((each) => ({ ...each, passwordProtected: true }))
+      const at = await saving(world, locked, chats, {}, { ...api, updateWorkbookPassword })
+      await at.act('open')
+      if (waits) await at.act('save')
+      await at.password('secret')
+      await at.act('open')
+      await give()
+      expect(asked).toEqual(['s1'])
+      expect(updateWorkbookPassword).not.toHaveBeenCalled()
+    }),
+  )
+
+  it('the chat of the first one is not read into the second', () =>
+    on(async (world) => {
+      const read = held<unknown>()
+      let inA: unknown = null
+      const files = [
+        file('s1', 'b.xlsx'),
+        file('s2', 'a.xlsx'),
+        file('s3', 'a.xlsx'),
+        Object.defineProperty(file('s4', 'b.xlsx'), 'visuals', {
+          enumerable: true,
+          // the chat of the first one is there as this one takes its place
+          get: () => (read.give(inA), []),
+        }),
+      ]
+      const names = { s1: 'chat-b', s2: 'chat-a', s3: 'chat-a', s4: 'chat-b' }
+      const at = await saving(world, files, names)
+      await at.act('open')
+      await at.app.hand('old in B')
+      await at.answered()
+      await at.act('open')
+      await at.app.hand('old in A')
+      await at.answered()
+      const { projectApi } = window as unknown as {
+        projectApi: { loadChat: (ask: { chatId: string }) => Promise<unknown> }
+      }
+      const { loadChat } = projectApi
+      inA = await loadChat({ chatId: 'chat-a' })
+      projectApi.loadChat = (ask) => (ask.chatId === 'chat-a' ? read.promise : loadChat(ask))
+      await at.act('open')
+      await at.act('open')
+      expect([at.shown('old in A'), at.shown('old in B')]).toEqual([0, 1])
+      await at.app.hand('asked in B')
+      expect(agentRuns.length).toBe(3)
+      expect(agentHistory[2]).toEqual(['old in B', 'reply'])
+    }))
+
+  it('a save that reopens the first one late does not put it back', () =>
+    on(async (world) => {
+      const wait = held<void>()
+      const { closed, api, give } = slowSave()
+      const at = await saving(world, two(), { ...chats, s3: 'chat-a' }, {}, api)
+      try {
+        await at.act('open')
+        await at.app.hand('asked in A')
+        await at.answered()
+        await at.act('save')
+        fonts.wait = wait.promise
+        await give()
+        fonts.wait = null
+        await at.act('open')
+        await at.app.hand('asked in B')
+        await act(async () => wait.give())
+        await heldSettle()
+        expect(closed).toEqual(['s1', 's3'])
+        await at.answered()
+        expect(at.saved.slice(2)).toEqual(['chat-b: asked in B', 'chat-b: reply'])
+        await at.app.hand('again in B')
+        expect(at.saved.at(-1)).toBe('chat-b: again in B')
+      } finally {
+        fonts.wait = null
       }
     }))
 

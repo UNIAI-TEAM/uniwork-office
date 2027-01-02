@@ -617,6 +617,7 @@ import {
 import { effectivePageBreaks, installPageBreakPreview } from './page-break-preview'
 import { mapProtectedRanges } from './protected-ranges'
 import {
+  closeSaved,
   handleSave as handleSaveImpl,
   localizeSaveError,
   stripIpcErrorWrapper,
@@ -2658,6 +2659,8 @@ export function App({
    */
   function stopForOtherWorkbook(): void {
     workbookTurnRef.current++
+    // a saved chat still being read was for the one that goes
+    chatResolveGenRef.current++
     aiApplyPromisesRef.current = []
     endPreparing()
     endConversation()
@@ -5722,6 +5725,7 @@ export function App({
   function runUiOps(
     ops: readonly WorkbookOperation[],
     successMessage?: string | null,
+    left?: () => boolean,
   ): Promise<ApplyOutcome> {
     const runtime = univerRef.current
     const state = lazyWorkbookRef.current
@@ -5737,7 +5741,8 @@ export function App({
       setMessage(reason)
       return Promise.resolve({ ok: false, reason })
     }
-    return applyChangePlan(plan, opExecutorContext(runtime, workbook, state), {
+    const ctx = { ...opExecutorContext(runtime, workbook, state), ...(left ? { left } : {}) }
+    return applyChangePlan(plan, ctx, {
       userFacing: true,
       ...(successMessage === undefined ? {} : { successMessage }),
       // The apply queues behind in-flight applies; the file may be closed or
@@ -6257,8 +6262,14 @@ export function App({
     opened: WorkbookFile,
     opts?: { continueChat?: boolean; onInitialRangeLoaded?: () => void },
   ): Promise<boolean> {
+    const left = workbookLeft()
     if (!(await commitActiveEditor())) return false
     await untilCellFontsLoaded(registerCellFontAliases(workbookFontFamilies(opened)))
+    // the reopen after a save is for the workbook that was saved, not for the one opened since
+    if (opts?.continueChat && left()) {
+      closeSaved(opened)
+      return false
+    }
     if (opts?.continueChat) chatContinuesRef.current = true
     const selected: WorkbookFile = {
       ...opened,
@@ -6763,8 +6774,10 @@ export function App({
     ) {
       return { ok: false }
     }
+    // a save that waits is for the workbook it was asked for
+    const left = workbookLeft()
     return gate.run(async () => {
-      if (!(await commitActiveEditor())) return { ok: false }
+      if (left() || !(await commitActiveEditor()) || left()) return { ok: false }
       return handleSaveImpl(saveContext(), mode, quiet, explicitTarget, inPlace)
     })
   }
@@ -6774,9 +6787,10 @@ export function App({
     return null
   }
   async function updateWorkbookPassword(newPassword: string): Promise<string | null> {
+    const left = workbookLeft()
     try {
       return await saveGateRef.current.run(async () => {
-        if (!(await commitActiveEditor())) return t('appSaveFailed')
+        if (left() || !(await commitActiveEditor()) || left()) return t('appSaveFailed')
         const beforeSave = lazyWorkbookRef.current
         if (!beforeSave?.file.passwordProtected) {
           return t('appWorkbookNotPasswordProtected')
@@ -6788,6 +6802,7 @@ export function App({
         // The sidecar snapshot stays plaintext for this session, while the
         // main process updates the encrypted file atomically on disk.
         const saved = await handleSaveImpl(saveContext(), 'save', true)
+        if (left()) return t('appSaveFailed')
         const current = lazyWorkbookRef.current
         if (!current) return t('appWorkbookNotReady')
         if (!saved.ok && journalSize(current.editJournal) > 0) {
@@ -6801,6 +6816,7 @@ export function App({
           current.file.sessionId,
           newPassword,
         )
+        if (left()) return null
         const file: WorkbookFile = { ...current.file, ...result }
         // not in a new state object: that would end a load that is still running
         current.file = file
@@ -6966,7 +6982,8 @@ export function App({
           return { ok: false, reason: error instanceof Error ? error.message : String(error) }
         }
       }
-      const outcome = await runUiOps(ops)
+      const left = workbookLeft()
+      const outcome = await runUiOps(ops, undefined, left)
       if (!outcome.ok) return outcome
       // A formula's text lands synchronously but its result is computed
       // asynchronously, so an immediate read of the cells this batch targeted
@@ -6975,8 +6992,9 @@ export function App({
       const targets = formulaTargetsFromOps(ops)
       if (targets.length === 0) return outcome
       const values = await awaitFormulaValues(targets, (addresses, sheetId) =>
-        readCellsImpl(readContext(), [...addresses], sheetId),
+        left() ? {} : readCellsImpl(readContext(), [...addresses], sheetId),
       )
+      if (left()) return outcome
       // Remember which cells settled so the next save can write a real cached
       // <v> for them (the overlay skips the very cells a batch just wrote); the
       // value itself is read live at save time, see formula-values.ts.
