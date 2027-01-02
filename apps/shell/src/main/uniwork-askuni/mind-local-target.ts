@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, sep } from 'node:path'
 import type { MindDocumentWire } from './mind-document-client'
 import type { MindCall, MindTarget } from './mind-document-service'
-import { scrubPaths, scrubValue } from './mind-local-scrub'
+import { scrubPaths, scrubResult, scrubValue } from './mind-local-scrub'
 import { mindFileKey, type MindLocalStore } from './mind-local-store'
 import { pathToken, restoreJsonPaths } from './mind-local-tokens'
 
@@ -210,7 +210,15 @@ export function createMindLocal(deps: MindLocalDeps): MindLocal {
     function body(call: MindCall): string | undefined {
       if (!call.body) return undefined
       const out = record(scrubValue(call.body, known(), pathToken))
-      if (call.kind === 'start') {
+      if (call.kind === 'results' && Array.isArray(call.body.results)) {
+        out.results = call.body.results.map((one) => {
+          const { content } = record(one)
+          const sent = record(scrubValue(one, known(), pathToken))
+          return typeof content === 'string'
+            ? { ...sent, content: scrubResult(content, known(), pathToken) }
+            : sent
+        })
+      } else if (call.kind === 'start') {
         // a local file has no waiting job
         delete out.run_pending
         out.module = view.kind

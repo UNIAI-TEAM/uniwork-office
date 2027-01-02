@@ -580,6 +580,34 @@ describe('Mind on a local file in the app', () => {
     ])
   })
 
+  it('JSON that the document itself holds comes back character for character', async () => {
+    const paragraph = '{"dir":"C:\\\\tools\\\\bin"}'
+    const { host, ask } = app().editor(file())
+    await host.open()
+    await ask('keep it as it is', { context: paragraph })
+    const context = String(server.local().at(-1)!.body!.context)
+    expect(context).toMatch(/^\{"dir":"\[path-[0-9a-f]{8}\]"\}$/)
+
+    // Mind writes back what it read: of the context, of the html read tool's envelope, whose one
+    // level is the editor's, and of a read that numbers its paragraphs
+    server.state.results = () => {
+      const [envelope, numbered] = server.local().at(-1)!.body!.results as { content: string }[]
+      return {
+        turn_id: 't1',
+        conversation_id: 'c1',
+        state: 'running',
+        segment: 1,
+        wrote: [context, JSON.parse(envelope!.content).text, numbered!.content],
+      }
+    }
+    const answer = await host.routes.results('t1', 1, [
+      { tool_call_id: 'a', content: JSON.stringify({ text: paragraph }, null, 1) },
+      { tool_call_id: 'b', content: `[1] ${paragraph}` },
+    ])
+    expect(answer).toMatchObject({ wrote: [paragraph, paragraph, `[1] ${paragraph}`] })
+    expect(JSON.stringify(server.asked)).not.toContain('tools\\')
+  })
+
   it('an uploaded file takes its chat to the document', async () => {
     const path = file()
     const run = app()
@@ -632,7 +660,36 @@ describe('paths in what goes to Mind', () => {
       ['%USERPROFILE%\\Desktop\\a.docx', '[path]'],
       ['line\\n/tmp/acme/a.tmp', 'line\\n[path]'],
       ["EPERM: rename 'x\\y' -> 'z/w'", "EPERM: rename '[path]' -> '[path]'"],
+      ['Open /opt/project/review.xlsx', 'Open [path]'],
     ]
+    // the usual roots of a Linux or macOS desktop, and a drive as Git Bash or Cygwin writes it
+    const absolute = [
+      '/srv/share/a.docx',
+      '/data/acme/a.docx',
+      '/var/www/site/a.html',
+      '/etc/hosts',
+      '/usr/local/share/acme',
+      '/bin/bash',
+      '/sbin/init',
+      '/lib/modules/a',
+      '/lib64/ld.so',
+      '/boot/grub/grub.cfg',
+      '/dev/sda1',
+      '/proc/1/environ',
+      '/sys/class/net',
+      '/snap/bin/acme',
+      '/nix/store/acme',
+      '/mnt/report.docx',
+      '/media/anna/USB/a.docx',
+      '/private/etc/hosts',
+      '/Applications/Acme.app/Contents/a',
+      '/Library/Acme/a.plist',
+      '/System/Library/acme',
+      '/Network/Servers/acme',
+      '/c/Users/anna/a.docx',
+      '/cygdrive/c/acme/a.docx',
+    ]
+    for (const path of absolute) cases.push([`open ${path} now`, 'open [path] now'])
     for (const [from, to] of cases) expect(scrubPaths(from), from).toBe(to)
   })
 
@@ -646,17 +703,19 @@ describe('paths in what goes to Mind', () => {
       '\\\\frac{a}{b} \\\\alpha\\\\beta',
       '=SUM(A1:B2)/C3',
       'File: summary/final',
+      '<img src="/media/logo.png"> <a href="/library/books">z</a> <var>a</var>/<data>b</data>',
+      './data/a.csv, src/lib/a.ts, /database/x, /optional/y and https://x.test/opt/z',
     ]) {
       expect(scrubPaths(text), text).toBe(text)
     }
   })
 
   it('takes out the known folders with whatever stands under them, and reads deep', () => {
-    const known = ['/srv/files/Acme Co']
-    expect(scrubValue({ a: ['at /srv/files/Acme Co/q 4.docx end'], n: 1 }, known)).toEqual({
+    const known = ['/projects/files/Acme Co']
+    expect(scrubValue({ a: ['at /projects/files/Acme Co/q 4.docx end'], n: 1 }, known)).toEqual({
       a: ['at [path] end'],
       n: 1,
     })
-    expect(scrubPaths('/srv/files/Acme Cornwall', known)).toBe('/srv/files/Acme Cornwall')
+    expect(scrubPaths('/projects/files/Acme Cornwall', known)).toBe('/projects/files/Acme Cornwall')
   })
 })

@@ -45,9 +45,19 @@ const NAME = `[\\p{L}\\p{N}._$-]{1,63}`
 /** `\\server\share`, also as JSON writes it; two backslashes twice over is LaTeX, not a server */
 const UNC = `(?:\\\\\\\\(?=${NAME}\\\\(?!\\\\))|\\\\\\\\\\\\\\\\(?=${NAME}\\\\\\\\(?!\\\\)))`
 const VARIABLE = `(?:%(?:${anyCase('USERPROFILE|APPDATA|LOCALAPPDATA|HOMEPATH|ONEDRIVE|TEMP|TMP|PROGRAMDATA|PROGRAMFILES')})%|\\$HOME|\\$\\{HOME\\})`
-/** the folders of a person or of a computer; a page's own "/home/about" is not one of them */
-const UNIX_ROOT =
-  '/(?:(?:home|Users)/[^/\\s"\'<>]{1,80}(?=/)|(?:root|tmp|Volumes)(?=/)|private/(?:var|tmp)(?=/)|var/folders(?=/)|mnt/[^/\\s"\'<>]{1,80}(?=/)|run/(?:user|media)(?=/))'
+/**
+ * the folders of a Linux or macOS desktop, and a drive as Git Bash or Cygwin writes it. A home and
+ * removable media count only with something below a name, so that a page's own "/home/about" and
+ * "/media/logo.png" are not one of them
+ */
+const UNIX_ROOT = `/(?:${[
+  '(?:home|Users|media)/[^/\\s"\'<>]{1,80}',
+  'root|tmp|var|etc|usr|opt|srv|data|mnt|bin|sbin|lib|lib64|boot|dev|proc|sys|snap|nix|cygdrive',
+  'Applications|Library|System|Network|Volumes',
+  'private/(?:var|tmp|etc)',
+  'run/(?:user|media)',
+  '[a-z]/Users',
+].join('|')})(?=/)`
 
 const rule = (source: string): RegExp => new RegExp(source, 'gu')
 const FILE_URL = anyCase('file')
@@ -92,19 +102,6 @@ function scrubText(
   mark: PathMarker,
   failed: boolean,
 ): string {
-  // an editor's JSON: each string is read as what it says, so that a mark stands for the path
-  // itself and not for the way JSON wrote it
-  if (isJson(text)) {
-    return text.replace(LITERAL, (literal) => {
-      const value = JSON.parse(literal) as string
-      // a failed call's own field with a slash is a path, as a quoted one is
-      const out =
-        failed && /[\\/]/.test(value) && !FAILED.test(value)
-          ? mark(value)
-          : scrubText(value, known, mark, failed)
-      return out === value ? literal : JSON.stringify(out)
-    })
-  }
   const whole = (found: string): string => mark(found)
   const inside = (found: string, quote: string): string =>
     `${quote}${mark(found.slice(1, -1))}${quote}`
@@ -126,6 +123,25 @@ export function scrubPaths(
   mark: PathMarker = () => HIDDEN,
 ): string {
   return scrubText(text, known, mark, FAILED.test(text))
+}
+
+/**
+ * An editor tool's result. One that is wholly a JSON object or array is the editor's envelope: each
+ * string in it is read as what it says, once. Every other text, a JSON string inside an envelope
+ * too, is read as it is written, so that a mark stands for exactly the characters put back for it.
+ */
+export function scrubResult(text: string, known: readonly string[], mark: PathMarker): string {
+  const failed = FAILED.test(text)
+  if (!isJson(text)) return scrubText(text, known, mark, failed)
+  return text.replace(LITERAL, (literal) => {
+    const value = JSON.parse(literal) as string
+    // a failed call's own field with a slash is a path, as a quoted one is
+    const out =
+      failed && /[\\/]/.test(value) && !FAILED.test(value)
+        ? mark(value)
+        : scrubText(value, known, mark, failed)
+    return out === value ? literal : JSON.stringify(out)
+  })
 }
 
 /** every string of a value, however deep; keys are the wire's own and stay */
