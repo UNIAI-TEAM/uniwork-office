@@ -1,5 +1,6 @@
 export { useAttachmentPreviews } from './attachment-previews'
-export { shortFileError } from './file-error'
+export { isWriteRefused, shortFileError } from './file-error'
+export { SAVE_REFUSED_LABELS } from './strings-save-refused'
 export { svgToCanvas } from './svg-to-canvas'
 export { MindMapCard } from './MindMapCard'
 export { AiPanelSideButton } from './AiPanelSideButton'

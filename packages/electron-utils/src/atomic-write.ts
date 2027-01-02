@@ -11,6 +11,7 @@ import {
 import { chmod, link, mkdtemp, open, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { copyFileExclusive, copyFileFresh, copyFileInPlace } from './copy-file'
+import { onlyTheFileTakesWrites, writeInPlaceFromAway } from './in-place-save'
 
 /** Transient Windows codes: antivirus/indexer briefly locks the rename target. */
 const RETRYABLE_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
@@ -109,6 +110,17 @@ function syncFileBestEffortSync(descriptor: number): void {
   }
 }
 
+/** the in-place save from the temp folder, its files flushed as ours are */
+const writeAway = (filePath: string, fill: (tempPath: string) => Promise<void>) =>
+  writeInPlaceFromAway(
+    filePath,
+    async (tmp) => {
+      await fill(tmp)
+      await syncFileBestEffort(tmp)
+    },
+    syncFileBestEffort,
+  )
+
 /**
  * Same-dir temp file, best-effort fsync, then rename. Rename-over-existing fails
  * transiently on Windows (Defender/indexer locks: retry) and permanently on some
@@ -116,6 +128,7 @@ function syncFileBestEffortSync(descriptor: number): void {
  * save falls back to an in-place write rather than failing.
  */
 export async function atomicWriteFile(filePath: string, data: Buffer): Promise<void> {
+  if (onlyTheFileTakesWrites(filePath)) return writeAway(filePath, (tmp) => writeFile(tmp, data))
   const tmp = tempPathBeside(filePath)
   try {
     await writeFile(tmp, data)
@@ -170,6 +183,8 @@ async function stageCopy(source: string, tmp: string): Promise<void> {
 }
 
 export async function atomicCopyFile(source: string, filePath: string): Promise<void> {
+  if (onlyTheFileTakesWrites(filePath))
+    return writeAway(filePath, (tmp) => copyFileExclusive(source, tmp))
   const tmp = tempPathBeside(filePath)
   await stageCopy(source, tmp)
   try {
@@ -203,6 +218,7 @@ export async function atomicWriteVia(
   filePath: string,
   write: (tempPath: string) => Promise<void>,
 ): Promise<void> {
+  if (onlyTheFileTakesWrites(filePath)) return writeAway(filePath, write)
   const tmp = tempPathBeside(filePath)
   const existingMode =
     process.platform === 'win32'
