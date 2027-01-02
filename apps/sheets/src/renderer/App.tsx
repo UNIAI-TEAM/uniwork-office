@@ -297,7 +297,7 @@ import { rangeScreenRect } from './shape-draw'
 import { createAiDocument } from './ai/create-document'
 import { attachRunFootprint, createRunWriteLedger } from './ai/apply-footprint'
 import { createWorkbookSkill } from './ai/workbook-skill'
-import { useSheetsMind } from './ai/use-sheets-mind'
+import { chatImageRule, useSheetsMind } from './ai/use-sheets-mind'
 import { previewCall } from './ai/mind-preview'
 import type { SheetsMindPanelProps } from './ai/SheetsMindPanel'
 import { findWorkbookCells, selectWorkbookRange } from './ai/workbook-search'
@@ -1959,9 +1959,11 @@ export function App({
   const runAttachmentsRef = useRef<readonly AttachmentMeta[]>([])
   /** image URLs the AI may insert this run: image_search / generate_image results and the run's image
    * attachments; any other URL is refused */
+  /** what `useSheetsMind` answers for the panel: undefined while this frame has the earlier one */
+  const mindPanelRef = useRef<unknown>(undefined)
   const imageUrlsRef = useRef(
     createImageUrlRegistry({
-      enforce: () => true,
+      enforce: chatImageRule(() => mindPanelRef.current),
       attachments: () =>
         runAttachmentsRef.current
           .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
@@ -2482,6 +2484,7 @@ export function App({
       wrote: (write) => mind.wrote(runWriteLedgerRef.current.record(write)),
     },
   })
+  mindPanelRef.current = mind.panel
   if (!agentLoopRef.current) {
     agentLoopRef.current = new AgentLoop({
       transport: createElectronTransport(() => aiSettingsRef.current!),
