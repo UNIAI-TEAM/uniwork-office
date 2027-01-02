@@ -52,6 +52,7 @@ export const ms = {
   aiScopeSelection: '{count} elemen dipilih',
   aiScopeSlide: 'Slaid {n}',
   aiScopeClearTitle: 'Buang skop pilihan',
+  aiEditsPaused: 'Mind sedang mengerjakan dokumen ini. Suntingan anda dijeda; hentikan Mind untuk meneruskan.',
   aiMindNoPictures: 'Mind belum boleh membaca gambar yang dilampirkan pada soalan.',
   aiAskBtn: 'Tanya Mind',
   aiAskTitle: 'Apa yang perlu diubah pada {label} ini?',

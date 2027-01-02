@@ -52,6 +52,7 @@ export const ko = {
   aiScopeSelection: '요소 {count}개 선택됨',
   aiScopeSlide: '슬라이드 {n}',
   aiScopeClearTitle: '선택 범위 해제',
+  aiEditsPaused: 'Mind가 이 문서에서 작업 중입니다. 직접 편집이 일시 중지되었습니다. 계속하려면 Mind를 중지하세요.',
   aiMindNoPictures: 'Mind는 아직 질문에 첨부한 그림을 읽을 수 없습니다.',
   aiAskBtn: 'Mind 수정 요청',
   aiAskTitle: '이 {label}을(를) 어떻게 바꿀까요?',

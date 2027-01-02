@@ -52,6 +52,7 @@ export const en = {
   aiScopeSelection: '{count} elements selected',
   aiScopeSlide: 'Slide {n}',
   aiScopeClearTitle: 'Clear the selection scope',
+  aiEditsPaused: 'Mind is working on this document. Your edits are paused; stop Mind to continue.',
   aiMindNoPictures: 'Mind cannot read pictures attached to a question yet.',
   aiAskBtn: 'Ask Mind',
   aiAskTitle: 'What should change about this {label}?',

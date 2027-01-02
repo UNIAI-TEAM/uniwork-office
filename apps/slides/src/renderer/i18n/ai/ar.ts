@@ -50,6 +50,7 @@ export const ar = {
   aiScopeSelection: 'تم تحديد {count} من العناصر',
   aiScopeSlide: 'الشريحة {n}',
   aiScopeClearTitle: 'إلغاء نطاق التحديد',
+  aiEditsPaused: 'Mind يعمل على هذا المستند. تعديلاتك متوقفة مؤقتًا؛ أوقف Mind للمتابعة.',
   aiMindNoPictures: 'لا يستطيع Mind بعدُ قراءة الصور المرفقة بالسؤال.',
   aiAskBtn: 'اسأل Mind',
   aiAskTitle: 'ما التغييرات المطلوبة على هذا الـ{label}؟',

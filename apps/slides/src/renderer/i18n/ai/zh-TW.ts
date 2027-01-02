@@ -49,6 +49,7 @@ export const zhTW = {
   aiScopeSelection: '已選取 {count} 個元素',
   aiScopeSlide: '第 {n} 張',
   aiScopeClearTitle: '取消選中範圍',
+  aiEditsPaused: 'Mind 正在處理此文件，您的編輯已暫停；停止 Mind 後即可繼續。',
   aiMindNoPictures: 'Mind 目前無法讀取隨問題附上的圖片。',
   aiAskBtn: 'Mind 修改',
   aiAskTitle: '{label}需要做哪些修改?',

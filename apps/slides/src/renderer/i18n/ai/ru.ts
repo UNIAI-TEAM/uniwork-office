@@ -52,6 +52,7 @@ export const ru = {
   aiScopeSelection: 'Выбрано элементов: {count}',
   aiScopeSlide: 'Слайд {n}',
   aiScopeClearTitle: 'Снять область выделения',
+  aiEditsPaused: 'Mind работает с этим документом. Ваши правки приостановлены; остановите Mind, чтобы продолжить.',
   aiMindNoPictures: 'Mind пока не умеет читать изображения, приложенные к вопросу.',
   aiAskBtn: 'Спросить Mind',
   aiAskTitle: 'Что изменить в этом элементе ({label})?',

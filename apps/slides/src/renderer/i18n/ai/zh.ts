@@ -48,6 +48,7 @@ export const zh = {
   aiScopeSelection: '已选中 {count} 个元素',
   aiScopeSlide: '第 {n} 张',
   aiScopeClearTitle: '取消选中范围',
+  aiEditsPaused: 'Mind 正在处理此文档，您的编辑已暂停；停止 Mind 后即可继续。',
   aiMindNoPictures: 'Mind 暂时无法读取随问题附带的图片。',
   aiAskBtn: 'Mind 修改',
   aiAskTitle: '{label}需要做哪些修改?',

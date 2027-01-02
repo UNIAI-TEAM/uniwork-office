@@ -50,6 +50,7 @@ export const he = {
   aiScopeSelection: 'נבחרו {count} רכיבים',
   aiScopeSlide: 'שקופית {n}',
   aiScopeClearTitle: 'ביטול טווח הבחירה',
+  aiEditsPaused: 'Mind עובד על המסמך הזה. העריכות שלך מושהות; עצור את Mind כדי להמשיך.',
   aiMindNoPictures: 'Mind עדיין לא יכול לקרוא תמונות שצורפו לשאלה.',
   aiAskBtn: 'שאל את Mind',
   aiAskTitle: 'מה לשנות ב{label} הזה?',

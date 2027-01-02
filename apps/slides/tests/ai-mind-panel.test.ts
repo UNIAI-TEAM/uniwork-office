@@ -64,6 +64,8 @@ import { answer, clientTools, fakeHost, gate } from '../../../packages/ui/tests/
 import { AI_QUEUE_LABELS } from '../../../packages/ui/src/strings-ai-queue'
 import { done as done_, runFrame } from '../../../packages/agent-core/tests/mind-fake-server'
 import type { Follow } from '../../../packages/agent-core/tests/mind-fake-server'
+import { setToastEmitter } from '../src/renderer/components/toast-bus'
+import { zh } from '../src/renderer/i18n/ai/zh'
 import { registerSlidesIpc } from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
 import { SlidesMindPanel, type SlidesMindPanelProps } from '../src/renderer/ai/SlidesMindPanel'
@@ -605,6 +607,54 @@ describe('PowerPoint’s Mind dock', () => {
     expect(parts.some(([, bytes]) => Buffer.from(bytes).includes('mind-image:'))).toBe(false)
     ipc('slides:undo')
     expect(deckState()).toBe(before)
+  })
+
+  it('the person’s edits wait while a turn works, and go through again after it', async () => {
+    const held = gate()
+    const { host } = fakeHost({}, [
+      { frames: [runFrame(1), done_(2, 'Done.')], after: held.promise },
+    ])
+    const heard: string[] = []
+    const hear = (e: Event): void => void heard.push(e.type)
+    const types = ['keydown', 'paste', 'drop', 'pointerdown', 'click', 'contextmenu']
+    const toasts: string[] = []
+    const untoast = setToastEmitter((toast) => toasts.push(toast.text))
+    const stage = document.createElement('div')
+    const thumb = document.createElement('div')
+    thumb.className = 'thumb'
+    document.body.append(stage, thumb)
+    for (const type of types) window.addEventListener(type, hear)
+    const attempt = (): string[] => {
+      heard.length = 0
+      stage.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
+      for (const type of types.slice(1))
+        stage.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }))
+      return [...heard]
+    }
+
+    await mount(host)
+    await ask()
+    await until(() => !!el.querySelector('.mind-send.is-stop'))
+
+    expect(attempt()).toEqual([])
+    expect(toasts).toContain(zh.aiEditsPaused)
+    // looking on is not editing: saving, and picking a slide
+    heard.length = 0
+    stage.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
+    thumb.dispatchEvent(new Event('click', { bubbles: true }))
+    const box = el.querySelector('textarea.mind-box-field')!
+    el.parentElement!.classList.add('ai-dock')
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))
+    expect(heard).toEqual(['keydown', 'click', 'keydown'])
+
+    held.open()
+    await until(done)
+    await until(() => attempt().length === types.length)
+
+    for (const type of types) window.removeEventListener(type, hear)
+    untoast()
+    stage.remove()
+    thumb.remove()
   })
 
   it('a deck resumes at the part it stopped, and Undo takes back that part alone', async () => {

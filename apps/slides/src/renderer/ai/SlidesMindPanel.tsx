@@ -28,7 +28,9 @@ import {
 import type { AttachmentAddResult, AttachmentMeta } from '../../shared/ipc'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import { IconSidebarCollapseLeft } from '../components/icons'
+import { showToast } from '../components/toast-bus'
 import { useI18n } from '../i18n/locale'
+import { holdDeckEdits } from './mind-lock'
 import type { AiPanelProps } from './AiPanel'
 import { createDeckAccess } from './deck-access'
 import { applyDeckProgress, type DeckProgressSnapshot } from './deck-progress-view'
@@ -399,6 +401,15 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
     label: t('aiPanelTitle'),
   })
   const { resizing, startResize } = usePanelResize(open, asideRef)
+
+  // while a turn works the deck is Mind's: Stop gives it back
+  const working = running || session.joined
+  const pausedRef = useRef('')
+  pausedRef.current = t('aiEditsPaused')
+  useEffect(() => {
+    if (!working || props.readOnly) return
+    return holdDeckEdits(() => showToast(pausedRef.current, 'error'))
+  }, [working, props.readOnly])
 
   // the empty box after a run hands its Undo to the deck (undo-routing.ts)
   const undoIsTheDecks = !running && !typedRef.current && session.value === ''

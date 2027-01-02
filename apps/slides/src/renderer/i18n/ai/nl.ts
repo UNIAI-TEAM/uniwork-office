@@ -53,6 +53,7 @@ export const nl = {
   aiScopeSelection: '{count} elementen geselecteerd',
   aiScopeSlide: 'Dia {n}',
   aiScopeClearTitle: 'Selectiebereik wissen',
+  aiEditsPaused: 'Mind werkt aan dit document. Je bewerkingen zijn gepauzeerd; stop Mind om door te gaan.',
   aiMindNoPictures: 'Mind kan afbeeldingen bij een vraag nog niet lezen.',
   aiAskBtn: 'Vraag Mind',
   aiAskTitle: 'Wat moet er aan dit/deze {label} veranderen?',

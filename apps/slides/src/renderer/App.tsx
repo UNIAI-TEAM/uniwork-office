@@ -295,6 +295,7 @@ import {
 import { ToastHost } from './components/toast'
 import { toastBottomPx } from './toast-offset'
 import { showToast } from './components/toast-bus'
+import { refusedEdit, refusedWhileHeld } from './ai/mind-lock'
 import { t, useI18n } from './i18n/locale'
 import { canExportVideo, cap, isViewOnly, isWeb } from './capabilities'
 import { transitionPlay, type TransitionPlay } from './transition-options'
@@ -1138,6 +1139,12 @@ export function App() {
     const maths = notesMathOf(await window.slidesApi.getNotesEquations(pending.index))
     if (notesLoadedRef.current?.index === pending.index) setNotesMaths(maths)
   }, [])
+
+  /** what a person was still typing is in the deck before a turn of Mind's takes its step */
+  const flushTyped = useCallback(async () => {
+    await flushActiveEdit(ctxRef.current)
+    await flushNotes()
+  }, [flushNotes])
 
   // Uncapped proportional fit ratio from the stage container's measured size
   // (fall back to a window estimate before mount)
@@ -4976,9 +4983,10 @@ export function App() {
   }
   useEffect(
     () =>
-      window.slidesApi.onMenuCommand((cmd, payload, viaKey) =>
-        runMenuCommand(cmd, ctxRef.current, commandHostRef.current, payload, viaKey),
-      ),
+      window.slidesApi.onMenuCommand((cmd, payload, viaKey) => {
+        if (refusedWhileHeld(cmd)) return
+        runMenuCommand(cmd, ctxRef.current, commandHostRef.current, payload, viaKey)
+      }),
     [],
   )
 
@@ -4991,7 +4999,11 @@ export function App() {
             await new Promise((resolve) => setTimeout(resolve, 50))
           }
           const ctx = ctxRef.current
-          return canEditDeck(ctx) && (await insertActions.insertFittedPicture(ctx, request))
+          return (
+            !refusedEdit() &&
+            canEditDeck(ctx) &&
+            (await insertActions.insertFittedPicture(ctx, request))
+          )
         })()
           .catch(() => false)
           .then((ok) => window.slidesApi.reportExternalPicture(request.requestId, ok))
@@ -5663,7 +5675,7 @@ export function App() {
                     setPath(p)
                     setDirty(false)
                   }}
-                  onBeforeRun={flushNotes}
+                  onBeforeRun={mindHost ? flushTyped : flushNotes}
                   currentFilePath={path}
                   editQueue={editQueue}
                   readOnly={uniwork.readOnly}

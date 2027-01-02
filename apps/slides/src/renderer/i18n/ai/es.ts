@@ -53,6 +53,7 @@ export const es = {
   aiScopeSelection: '{count} elementos seleccionados',
   aiScopeSlide: 'Diapositiva {n}',
   aiScopeClearTitle: 'Quitar el ámbito de selección',
+  aiEditsPaused: 'Mind está trabajando en este documento. Tus ediciones están en pausa; detén Mind para continuar.',
   aiMindNoPictures: 'Mind todavía no puede leer las imágenes adjuntas a una pregunta.',
   aiAskBtn: 'Pedir a Mind',
   aiAskTitle: '¿Qué hay que cambiar en este/a {label}?',
