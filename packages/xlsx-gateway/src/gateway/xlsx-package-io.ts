@@ -187,7 +187,8 @@ export async function saveWorkbookViaSidecar(
   const stagedAway = await onlyTheFileTakesWrites(request.targetPath)
   const temporaryTarget = stagedAway
     ? join(workDir, `staged-${randomUUID()}.tmp`)
-    : join(dirname(request.targetPath), `${basename(request.targetPath)}.${randomUUID()}.tmp`)
+    : // not named after the workbook: a long name has no room for a suffix
+      join(dirname(request.targetPath), `.${randomUUID()}.tmp.xlsx`)
   try {
     const manifest = manifestResultSchema.parse(
       await request.client.archiveManifest(request.sourcePath),
