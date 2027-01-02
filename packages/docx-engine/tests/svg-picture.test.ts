@@ -85,6 +85,10 @@ describe('a picture with an SVG original', () => {
     const { documentXml } = await open(await saveImages([icon({ wrap: 'square-left' })]))
     expect(documentXml).toContain('<wp:anchor')
     expect(documentXml).toMatch(/<asvg:svgBlip [^>]*r:embed="rId\d+"\/>/)
+    // a floating picture is a block of its own, and shows from the SVG too
+    const parsed = await parseDocx(await saveImages([icon({ wrap: 'square-left' })]))
+    expect(parsed.blocks[1].type).toBe('image')
+    expect(parsed.blocks[1].imageVectorUrl).toBe(`data:image/svg+xml;base64,${SVG_BASE64}`)
   })
 
   it('reads back as the picture, shown from its bitmap, and saves again unchanged', async () => {

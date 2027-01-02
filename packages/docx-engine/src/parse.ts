@@ -641,6 +641,7 @@ export async function parseDocx(
           childXml,
           buildCtx,
         )
+        await attachImageVector(block, childXml, buildCtx)
         block.originalXml = xml.slice(part.start, part.end)
         // The control chain may be nested (an inner control around this child)
         // and a split control's bytes live on several parts: record the owning
@@ -709,6 +710,7 @@ export async function parseDocx(
       if (hyperlink) block.imageHlink = hyperlink
       if (!/<wp:docPr\b/.test(xml)) block.imageNoHlink = true
     }
+    await attachImageVector(block, xml, buildCtx)
     if (el.name === 'w:p') attachInlineContentControls(block, xml)
     attachRevisionRecords(block, xml)
     if (permRanges?.paragraphs.has(el.start)) block.permEditable = true
