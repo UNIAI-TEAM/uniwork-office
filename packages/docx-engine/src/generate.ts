@@ -27,6 +27,7 @@ import type {
 } from './types'
 import { noteTurnRoom, turnRoomEmu, turnedExtentOf } from './picture-turn'
 import { escapeXmlAttr, escapeXmlText } from './xml-utils'
+import { redactProps } from './redact-marks'
 import { applyXmlEdits } from './xml-edits'
 import { anchorWrapOf } from './anchor-wrap'
 import { setPictureHyperlink, type PictureHyperlink } from './picture-hyperlink'
@@ -3856,6 +3857,8 @@ export interface TocEntry {
   /** heading level 1-9 */
   level: number
   text: string
+  /** `text` in pieces, when words of the heading are withheld from the AI: they stay so in the line */
+  pieces?: Array<{ text: string; label?: string }>
   /** page number computed by real pagination (cached text; begin is dirty, so Word still recalculates on open) */
   pageNo?: number
 }
@@ -3876,8 +3879,14 @@ export function generateTocFieldXml(entries: TocEntry[]): string[] {
     `<w:pPr><w:pStyle w:val="TOC${Math.min(Math.max(level, 1), 9)}"/>` +
     '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9350"/></w:tabs>' +
     '<w:rPr><w:noProof/></w:rPr></w:pPr>'
-  const entryRuns = (text: string, pageNo?: number) =>
-    `<w:r><w:rPr><w:noProof/></w:rPr><w:t xml:space="preserve">${escapeXmlText(text)}</w:t></w:r>` +
+  const entryRuns = ({ text, pieces, pageNo }: TocEntry) =>
+    (pieces ?? [{ text }])
+      .map(
+        (piece) =>
+          `<w:r><w:rPr><w:noProof/>${piece.label === undefined ? '' : redactProps(piece.label)}</w:rPr>` +
+          `<w:t xml:space="preserve">${escapeXmlText(piece.text)}</w:t></w:r>`,
+      )
+      .join('') +
     '<w:r><w:rPr><w:noProof/></w:rPr><w:tab/></w:r>' +
     (pageNo !== undefined ? `<w:r><w:rPr><w:noProof/></w:rPr><w:t>${pageNo}</w:t></w:r>` : '')
   const begin =
@@ -3889,7 +3898,7 @@ export function generateTocFieldXml(entries: TocEntry[]): string[] {
   return entries.map((entry, i) => {
     const first = i === 0 ? begin : ''
     const last = i === entries.length - 1 ? end : ''
-    return `<w:p>${pPr(entry.level)}${first}${entryRuns(entry.text, entry.pageNo)}${last}</w:p>`
+    return `<w:p>${pPr(entry.level)}${first}${entryRuns(entry)}${last}</w:p>`
   })
 }
 

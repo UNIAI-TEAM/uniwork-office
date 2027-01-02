@@ -9,9 +9,10 @@ const run = (text: string, rPr = '') =>
   `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ''}<w:t xml:space="preserve">${text}</w:t></w:r>`
 const HIDDEN = redactProps('client')
 const p = (...runs: string[]) => `<w:p>${runs.join('')}</w:p>`
-const table = (runs: string) =>
-  '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>' +
-  `${p(runs)}</w:tc></w:tr></w:tbl><w:p/>`
+const LINK = `<w:hyperlink w:anchor="x">${run('site')}</w:hyperlink>`
+const table = (...rows: string[]) =>
+  '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
+  `${rows.map((r) => `<w:tr><w:tc><w:tcPr/>${p(r)}</w:tc></w:tr>`).join('')}</w:tbl><w:p/>`
 
 async function shownText(original: string, revised: string, settings = {}) {
   const { bytes } = await compareDocuments(
@@ -42,6 +43,11 @@ it.each([
     'in a table',
     table(run('Call ') + run('SECRET-1', HIDDEN)),
     table(run('Ring ') + run('SECRET-1', HIDDEN)),
+  ],
+  [
+    'in a row taken out, beside a link',
+    table(run('Call '), LINK + run('SECRET-1', HIDDEN)),
+    table(run('Call ')),
   ],
   ['in a table taken out', p(run('Call ')) + table(run('SECRET-1', HIDDEN)), p(run('Call '))],
 ])('a hidden word that is %s', async (_name, original, revised) => {

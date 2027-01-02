@@ -1363,6 +1363,13 @@ function runInsertToc(op: Op, env: RunEnv): OpResult {
   const entries: TocEntry[] = []
   for (const b of blocks) {
     if (b.node.type.name === 'docHeading' && b.node.textContent.trim()) {
+      b.node.descendants((n) => {
+        const mark = n.marks.find((m) => m.type.name === REDACT_MARK)
+        if (!mark) return
+        throw new Error(
+          `insertToc: a heading holds words withheld from the model (${placeholderSource(String(mark.attrs.label ?? ''))}), and the lines of the table would show them; leave the table of contents to the user (References tab)`,
+        )
+      })
       entries.push({ level: Number(b.node.attrs.level) || 1, text: b.node.textContent })
     }
   }
