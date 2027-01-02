@@ -13,7 +13,13 @@ import type { EditorState, Plugin, Transaction } from '@tiptap/pm/state'
 
 import { getLang } from '../i18n/locale'
 import { walkOps } from './ops'
-import { frozenScope, picturesReplaceLoses, selectionRange, type FrozenSelection } from './tools'
+import {
+  frozenScope,
+  picturesReplaceLoses,
+  replaceShift,
+  selectionRange,
+  type DocsRun,
+} from './tools'
 import {
   captureRunSnapshot,
   restoreRunSnapshot,
@@ -257,7 +263,11 @@ function opLines(doc: Node, op: unknown): string[] {
 }
 
 /** the first block an edit can move away from its number; undefined for one that moves none */
-function movesFrom({ name, input }: AgentToolCall): number | undefined {
+function movesFrom(
+  { name, input }: AgentToolCall,
+  editor: Editor,
+  tracked: boolean,
+): number | undefined {
   const after = (index: unknown): number => (typeof index === 'number' ? index + 1 : Infinity)
   switch (name) {
     case 'apply_ops': {
@@ -276,7 +286,10 @@ function movesFrom({ name, input }: AgentToolCall): number | undefined {
     case 'write_document':
       return input.replaceDocument === true ? 0 : after(input.afterBlockIndex)
     case 'replace_blocks':
-      return typeof input.startBlockIndex === 'number' ? input.startBlockIndex : 0
+      // as many blocks as it takes away leave every number where it was
+      return replaceShift(editor, input, tracked) === 0
+        ? undefined
+        : (input.startBlockIndex as number)
     case 'add_comment':
     case 'set_header_footer':
     case 'set_watermark':
@@ -318,18 +331,20 @@ function describeEdit(
   call: AgentToolCall,
   editor: Editor,
   earlier: readonly AgentToolCall[],
-  frozen: FrozenSelection | null,
+  run: DocsRun,
 ): MindChange[] {
   const { name, input } = call
   const { doc } = editor.state
   const reads = readsUpTo(call)
   // the ops of `apply_ops` calls before this one are walked with it; no other edit's are
   const walked = name === 'apply_ops' ? earlier.filter((other) => other.name === 'apply_ops') : []
-  if (earlier.some((other) => !walked.includes(other) && (movesFrom(other) ?? Infinity) <= reads)) {
+  const moves = (other: AgentToolCall): boolean =>
+    !walked.includes(other) && (movesFrom(other, editor, run.tracked()) ?? Infinity) <= reads
+  if (earlier.some(moves)) {
     throw new Error(MOVED)
   }
   // what an edit before this one leaves is no longer the document the selection was frozen in
-  const scope = earlier.length === 0 ? frozenScope(editor, frozen) : null
+  const scope = earlier.length === 0 ? frozenScope(editor, run.frozenSelection()) : null
   const lines = (): string[] => {
     switch (name) {
       case 'apply_ops': {
@@ -446,8 +461,7 @@ const drawn = (): Promise<void> => new Promise((resolve) => setTimeout(resolve))
 export function createDocsMindPort(
   skill: AgentSkill,
   host: () => DocsMindHost,
-  /** the selection the run's tools act on, as the docs skill froze it */
-  frozen: () => FrozenSelection | null = () => null,
+  run: DocsRun = { frozenSelection: () => null, tracked: () => false },
 ): DocsMindPort {
   const turns = new WeakMap<AiRunSnapshot, Turn>()
   /** the turn at work, once it has a snapshot */
@@ -544,7 +558,7 @@ export function createDocsMindPort(
         return work
       },
     },
-    describe: (call, earlier = []) => describeEdit(call, host().editor(), earlier, frozen()),
+    describe: (call, earlier = []) => describeEdit(call, host().editor(), earlier, run),
     // by content: a save re-reads the file and rewrites its bookkeeping, which is no change of it
     revision() {
       const now = stand()
