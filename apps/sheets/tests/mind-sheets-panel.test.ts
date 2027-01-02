@@ -68,6 +68,8 @@ function mountPanel(
     onCollapse?: () => void
     /** a turn left running on the server from before this panel */
     liveTurn?: { id: string; segment: number; state: 'running' }
+    /** the chats the history menu offers */
+    recent?: Array<{ id: string; title: string }>
   } = {},
 ) {
   server.conversationId = 'c1'
@@ -83,7 +85,7 @@ function mountPanel(
     older: async () => ({ messages: [] }),
     take: async () => ({ epoch: 1 }),
     release: async () => {},
-    recent: async () => [],
+    recent: async () => options.recent ?? [],
     saveMode: async () => {},
   } satisfies MindDocumentHost
   // what the frame's files tool may read, as App hands it to the skill
@@ -237,20 +239,23 @@ describe('files in the box', () => {
   const reads = () => ({
     frames: [clientTools(1, 1, [{ id: 'r', name: 'read_attachment', input: { index: 0 } }])],
   })
-  const button = (name: 'attach' | 'newChat') =>
+  const button = (name: 'attach' | 'newChat' | 'recent') =>
     [...el.querySelectorAll<HTMLButtonElement>('button')].find((node) =>
       (['en', 'vi', 'zh'] as const).some(
         (l) => node.getAttribute('aria-label') === mindText(l, name),
       ),
     )
-  const press = async (name: 'attach' | 'newChat') => {
+  const press = async (name: 'attach' | 'newChat' | 'recent') => {
     await act(async () => button(name)!.click())
     await settle()
   }
   const cards = () =>
     [...el.querySelectorAll('.ai-attachment-card-name')].map((node) => node.textContent)
-  const open = async (server: FakeMindServer) => {
-    const panel = mountPanel(server)
+  const open = async (
+    server: FakeMindServer,
+    options?: Parameters<typeof mountPanel>[1],
+  ) => {
+    const panel = mountPanel(server, options)
     await panel.draw('A1:A5', false)
     await settle()
     return panel
@@ -279,6 +284,23 @@ describe('files in the box', () => {
 
     await press('newChat')
     expect(panel.readable()).toEqual([])
+  })
+
+  it('is readable again when the person comes back to its chat from another', async () => {
+    fileBridge()
+    const server = new FakeMindServer([{ frames: [runFrame(1), done(2, 'đã đọc')] }])
+    const panel = await open(server, { recent: [{ id: 'c1', title: 'Chat có tệp' }] })
+    await press('attach')
+    await type('đọc tệp')
+    await settle(2_000)
+    await press('newChat')
+    expect(panel.readable()).toEqual([])
+
+    await press('recent')
+    await act(async () => el.querySelector<HTMLButtonElement>('.mind-doc-menu-item')!.click())
+    await settle(2_000)
+
+    expect(panel.readable()).toEqual([NOTES])
   })
 
   it('returns to the box, unread, when the server does not take the question', async () => {

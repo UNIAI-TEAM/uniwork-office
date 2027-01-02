@@ -99,6 +99,8 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
   const [refused, say] = useTimedNotice()
   /** files of the questions the server took, and of the one on its way */
   const sentRef = useRef<readonly AttachmentMeta[]>([])
+  /** those of the other chats left in this panel, by conversation */
+  const keptRef = useRef(new Map<string, readonly AttachmentMeta[]>())
   const stagedRef = useRef<readonly AttachmentMeta[]>([])
   useEffect(() => {
     chatFilesRef.current = () => withNew(sentRef.current, stagedRef.current)
@@ -163,15 +165,21 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
     },
   })
 
-  // files sent in one chat are not another chat's to read
+  // files sent in one chat are not another chat's to read, and are there again on coming back
   const chatRef = useRef({ id: session.conversationId, resets: session.stream.resets })
   useEffect(() => {
     const was = chatRef.current
-    chatRef.current = { id: session.conversationId, resets: session.stream.resets }
+    const id = session.conversationId
+    chatRef.current = { id, resets: session.stream.resets }
+    const kept = id === null ? undefined : keptRef.current.get(id)
     // the first question of a chat names it: the same chat
-    if (was.resets === session.stream.resets && (was.id === null || was.id === chatRef.current.id))
+    if (was.resets === session.stream.resets && (was.id === null || was.id === id)) {
+      // a chat with no name yet has no files, so one picked from it brings its own
+      if (was.id === null && kept) sentRef.current = kept
       return
-    sentRef.current = []
+    }
+    if (was.id !== null) keptRef.current.set(was.id, sentRef.current)
+    sentRef.current = kept ?? []
     stagedRef.current = []
   }, [session.conversationId, session.stream.resets])
 
