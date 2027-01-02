@@ -1120,6 +1120,8 @@ async function saveDraftAfterGenerate(
     await publishSessionFile(session, draftPath, append, (tmp) => writeFile(tmp, bytes))
     session.path = draftPath
     await pushRecent(draftPath)
+    // the deck of this view got its file: what follows a save goes along, as at a first save
+    slidesSavedAsHook?.(wc, draftPath)
     slidesOpenedHook?.(wc, draftPath)
   } catch (err) {
     console.warn(

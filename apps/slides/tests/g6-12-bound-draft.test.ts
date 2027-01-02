@@ -61,7 +61,12 @@ vi.mock('../src/main/shaped-metrics', () => ({
 }))
 
 import { createBlankPptx, openPptx } from '@genoffice/pptx-engine'
-import { registerSlidesIpc, setUniworkDocumentPolicy } from '../src/main/slides-main'
+import {
+  registerSlidesIpc,
+  setSlidesOpenedHook,
+  setSlidesSavedAsHook,
+  setUniworkDocumentPolicy,
+} from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
 import { sessionDirty } from '../src/session/state'
 
@@ -301,6 +306,34 @@ describe('local (unbound) deck keeps the draft auto-save', () => {
     expect(r.path).toBe(join(draftsDir(), 'Quarterly Review.pptx'))
     expect(sessionDirty(sessions.get(WC)!)).toBe(false)
   })
+
+  it.each(['replace', 'append'] as const)(
+    'a draft written after generation (%s) is told as a save before the tab takes the path',
+    async (mode) => {
+      const told: string[][] = []
+      setSlidesSavedAsHook((_wc, path) => told.push(['saved', path]))
+      setSlidesOpenedHook((_wc, path) => told.push(['opened', path]))
+      session.path = ''
+      try {
+        await call(
+          'slides:land-generated-pages',
+          [await issuePage('page one')],
+          FIT,
+          mode,
+          undefined,
+          'Launch Plan',
+        )
+      } finally {
+        setSlidesSavedAsHook(null)
+        setSlidesOpenedHook(() => {})
+      }
+      const draft = join(draftsDir(), 'Launch Plan.pptx')
+      expect(told).toEqual([
+        ['saved', draft],
+        ['opened', draft],
+      ])
+    },
+  )
 
   it('replace writes a named draft for the new deck', async () => {
     const r = (await call(
