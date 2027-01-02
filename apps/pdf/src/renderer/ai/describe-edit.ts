@@ -83,6 +83,22 @@ const GONE = new Set<MindStringKey>([
 /** the tools that change every page */
 const WHOLE = new Set(['set_page_size', 'set_watermark', 'set_header_footer'])
 
+/** the ops and tools whose `id` says what they change; any other call goes by its pages */
+const BY_ID = new Set([
+  'removeMarkup',
+  'removeDrawing',
+  'moveDrawing',
+  'setNoteContents',
+  'removeTextEdit',
+  'removeTextInsert',
+  'patchTextInsert',
+  'removeImageEdit',
+  'removeFormField',
+  'edit_inserted_text',
+  'move_inserted_text',
+  'delete_inserted_text',
+])
+
 export interface DescribeEditDeps {
   lang: Lang
   t: TFunc
@@ -223,8 +239,19 @@ export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindC
         ? quoting('willDeleteText', plain, { text: quote(pending(fields.id)?.text) })
         : { key: plain, what: words(plain) }
     // what an id names is where it is, whatever page the call also says
-    const pages = typeof fields.id === 'string' ? pendingPage(fields.id) : namedPages(fields)
+    const pages = BY_ID.has(kind) ? pendingPage(fields.id) : namedPages(fields)
     say(key, onPages(what, pages))
+  }
+
+  /** a line about the paragraph a fragment names; `key` is the kind it counts as */
+  const paragraph = (
+    line: 'aiMindDeleteParagraph' | 'aiMindRewriteParagraph' | 'aiMindMoveParagraph',
+    key: MindStringKey,
+    plain: MindStringKey,
+    input: Fields,
+  ): { key: MindStringKey; what: string } => {
+    const text = quote(input.paragraph_text)
+    return text ? { key, what: t(line, { text }) } : { key: plain, what: words(plain) }
   }
 
   /** what one tool call says it does, before where */
@@ -243,12 +270,13 @@ export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindC
               find: quote(input.old_text),
               replace: quote(replacementText(input.new_text)),
             })
+      // the fragment only finds the paragraph: the edit takes the whole of it, and the line says so
       case 'edit_block':
         return emptied(input.new_text)
-          ? quoting('willDeleteText', 'willDelete', { text: quote(input.paragraph_text) })
-          : quoting('willReplaceText', 'willReplace', { text: quote(input.paragraph_text) })
+          ? paragraph('aiMindDeleteParagraph', 'willDeleteText', 'willDelete', input)
+          : paragraph('aiMindRewriteParagraph', 'willReplaceText', 'willReplace', input)
       case 'move_text_block':
-        return quoting('willMoveText', 'willMove', { text: quote(input.paragraph_text) })
+        return paragraph('aiMindMoveParagraph', 'willMoveText', 'willMove', input)
       case 'insert_text':
       case 'add_form_mark': {
         const before = input.placement === 'above' || input.placement === 'left'
@@ -279,10 +307,7 @@ export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindC
     if (name === 'insert_blank_page') return say('willAdd', newPage(input.after_page))
     const { key, what } = deed(name, input)
     if (WHOLE.has(name)) return say(key, t('aiMindWholeDocument', { what }))
-    say(
-      key,
-      onPages(what, typeof input.id === 'string' ? pendingPage(input.id) : namedPages(input)),
-    )
+    say(key, onPages(what, BY_ID.has(name) ? pendingPage(input.id) : namedPages(input)))
   }
 
   if (call.name === 'apply_ops') {

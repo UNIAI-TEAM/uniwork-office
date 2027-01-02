@@ -558,6 +558,9 @@ export const strings = {
     aiMindNewPage: '{what}，新增一页',
     aiMindFormField: '{what}，表单字段“{name}”',
     aiMindProperty: '{what}，文档属性“{name}”',
+    aiMindDeleteParagraph: '删除含“{text}”的整个段落',
+    aiMindRewriteParagraph: '重写含“{text}”的段落',
+    aiMindMoveParagraph: '移动含“{text}”的段落',
     aiFileOpConfirm: '确认',
     aiFileOpNewFile: '结果将写入新文件并在新标签页打开；当前文档保留全部页面。',
     aiFileOpPickFolder:
@@ -1063,6 +1066,9 @@ export const strings = {
     aiMindNewPage: '{what}, a new page',
     aiMindFormField: '{what}, form field “{name}”',
     aiMindProperty: '{what}, document property “{name}”',
+    aiMindDeleteParagraph: 'Delete the whole paragraph containing “{text}”',
+    aiMindRewriteParagraph: 'Rewrite the paragraph containing “{text}”',
+    aiMindMoveParagraph: 'Move the paragraph containing “{text}”',
     aiFileOpConfirm: 'Confirm',
     aiFileOpNewFile:
       'The result is written to a new file and opened in a new tab; the current document keeps its pages.',
@@ -1578,6 +1584,9 @@ export const strings = {
     aiMindNewPage: '{what}, új oldal',
     aiMindFormField: '{what}, „{name}” űrlapmező',
     aiMindProperty: '{what}, „{name}” dokumentumtulajdonság',
+    aiMindDeleteParagraph: 'A(z) „{text}” szövegű teljes bekezdés törlése',
+    aiMindRewriteParagraph: 'A(z) „{text}” szövegű bekezdés átírása',
+    aiMindMoveParagraph: 'A(z) „{text}” szövegű bekezdés áthelyezése',
     aiFileOpConfirm: 'Megerősítés',
     aiFileOpNewFile:
       'Az eredmény új fájlba íródik, és új lapon nyílik meg; az aktuális dokumentum megtartja az oldalait.',
@@ -2094,6 +2103,9 @@ export const strings = {
     aiMindNewPage: '{what}, một trang mới',
     aiMindFormField: '{what}, trường biểu mẫu “{name}”',
     aiMindProperty: '{what}, thuộc tính tài liệu “{name}”',
+    aiMindDeleteParagraph: 'Xóa cả đoạn có “{text}”',
+    aiMindRewriteParagraph: 'Viết lại đoạn có “{text}”',
+    aiMindMoveParagraph: 'Chuyển chỗ đoạn có “{text}”',
     aiFileOpConfirm: 'Xác nhận',
     aiFileOpNewFile:
       'Kết quả được ghi vào một tệp mới và mở trong tab mới; tài liệu hiện tại vẫn giữ nguyên các trang.',
@@ -2608,6 +2620,9 @@ export const strings = {
     aiMindNewPage: '{what}、新しいページ',
     aiMindFormField: '{what}、フォーム フィールド「{name}」',
     aiMindProperty: '{what}、文書のプロパティ「{name}」',
+    aiMindDeleteParagraph: '「{text}」を含む段落全体を削除',
+    aiMindRewriteParagraph: '「{text}」を含む段落を書き直し',
+    aiMindMoveParagraph: '「{text}」を含む段落を移動',
     aiFileOpConfirm: '確認',
     aiFileOpNewFile:
       '結果は新しいファイルに書き出され、新しいタブで開きます。現在の文書のページはそのまま残ります。',
@@ -3119,6 +3134,9 @@ export const strings = {
     aiMindNewPage: '{what}, 새 페이지',
     aiMindFormField: '{what}, 양식 필드 “{name}”',
     aiMindProperty: '{what}, 문서 속성 “{name}”',
+    aiMindDeleteParagraph: '“{text}”이(가) 있는 단락 전체 삭제',
+    aiMindRewriteParagraph: '“{text}”이(가) 있는 단락 다시 쓰기',
+    aiMindMoveParagraph: '“{text}”이(가) 있는 단락 이동',
     aiFileOpConfirm: '확인',
     aiFileOpNewFile:
       '결과는 새 파일로 저장되어 새 탭에서 열립니다. 현재 문서의 페이지는 그대로 유지됩니다.',
@@ -3638,6 +3656,9 @@ export const strings = {
     aiMindNewPage: '{what}, une nouvelle page',
     aiMindFormField: '{what}, champ de formulaire « {name} »',
     aiMindProperty: '{what}, propriété du document « {name} »',
+    aiMindDeleteParagraph: 'Supprimer tout le paragraphe contenant « {text} »',
+    aiMindRewriteParagraph: 'Réécrire le paragraphe contenant « {text} »',
+    aiMindMoveParagraph: 'Déplacer le paragraphe contenant « {text} »',
     aiFileOpConfirm: 'Confirmer',
     aiFileOpNewFile:
       'Le résultat est écrit dans un nouveau fichier ouvert dans un nouvel onglet ; le document actuel conserve ses pages.',
@@ -4163,6 +4184,9 @@ export const strings = {
     aiMindNewPage: '{what}, eine neue Seite',
     aiMindFormField: '{what}, Formularfeld „{name}“',
     aiMindProperty: '{what}, Dokumenteigenschaft „{name}“',
+    aiMindDeleteParagraph: 'Ganzen Absatz mit „{text}“ löschen',
+    aiMindRewriteParagraph: 'Absatz mit „{text}“ neu schreiben',
+    aiMindMoveParagraph: 'Absatz mit „{text}“ verschieben',
     aiFileOpConfirm: 'Bestätigen',
     aiFileOpNewFile:
       'Das Ergebnis wird in eine neue Datei geschrieben und in einem neuen Tab geöffnet; das aktuelle Dokument behält seine Seiten.',
@@ -4685,6 +4709,9 @@ export const strings = {
     aiMindNewPage: '{what}, una página nueva',
     aiMindFormField: '{what}, campo de formulario «{name}»',
     aiMindProperty: '{what}, propiedad del documento «{name}»',
+    aiMindDeleteParagraph: 'Eliminar todo el párrafo que contiene «{text}»',
+    aiMindRewriteParagraph: 'Reescribir el párrafo que contiene «{text}»',
+    aiMindMoveParagraph: 'Mover el párrafo que contiene «{text}»',
     aiFileOpConfirm: 'Confirmar',
     aiFileOpNewFile:
       'El resultado se escribe en un archivo nuevo que se abre en una pestaña nueva; el documento actual conserva sus páginas.',
@@ -5199,6 +5226,9 @@ export const strings = {
     aiMindNewPage: '{what}, หน้าใหม่',
     aiMindFormField: '{what}, ช่องแบบฟอร์ม “{name}”',
     aiMindProperty: '{what}, คุณสมบัติเอกสาร “{name}”',
+    aiMindDeleteParagraph: 'ลบทั้งย่อหน้าที่มี “{text}”',
+    aiMindRewriteParagraph: 'เขียนย่อหน้าที่มี “{text}” ใหม่',
+    aiMindMoveParagraph: 'ย้ายย่อหน้าที่มี “{text}”',
     aiFileOpConfirm: 'ยืนยัน',
     aiFileOpNewFile:
       'ผลลัพธ์จะถูกเขียนเป็นไฟล์ใหม่และเปิดในแท็บใหม่ เอกสารปัจจุบันยังคงหน้าทั้งหมดไว้',
@@ -5713,6 +5743,9 @@ export const strings = {
     aiMindNewPage: '{what}, halaman baru',
     aiMindFormField: '{what}, bidang formulir “{name}”',
     aiMindProperty: '{what}, properti dokumen “{name}”',
+    aiMindDeleteParagraph: 'Hapus seluruh paragraf yang berisi “{text}”',
+    aiMindRewriteParagraph: 'Tulis ulang paragraf yang berisi “{text}”',
+    aiMindMoveParagraph: 'Pindahkan paragraf yang berisi “{text}”',
     aiFileOpConfirm: 'Konfirmasi',
     aiFileOpNewFile:
       'Hasilnya ditulis ke berkas baru dan dibuka di tab baru; dokumen saat ini tetap mempertahankan halamannya.',
@@ -6231,6 +6264,9 @@ export const strings = {
     aiMindNewPage: '{what}, новая страница',
     aiMindFormField: '{what}, поле формы «{name}»',
     aiMindProperty: '{what}, свойство документа «{name}»',
+    aiMindDeleteParagraph: 'Удалить весь абзац с «{text}»',
+    aiMindRewriteParagraph: 'Переписать абзац с «{text}»',
+    aiMindMoveParagraph: 'Переместить абзац с «{text}»',
     aiFileOpConfirm: 'Подтвердить',
     aiFileOpNewFile:
       'Результат записывается в новый файл и открывается в новой вкладке; текущий документ сохраняет свои страницы.',
@@ -6743,6 +6779,9 @@ export const strings = {
     aiMindNewPage: '{what}, صفحة جديدة',
     aiMindFormField: '{what}, حقل النموذج «{name}»',
     aiMindProperty: '{what}, خاصية المستند «{name}»',
+    aiMindDeleteParagraph: 'حذف الفقرة التي تحتوي على «{text}» بأكملها',
+    aiMindRewriteParagraph: 'إعادة كتابة الفقرة التي تحتوي على «{text}»',
+    aiMindMoveParagraph: 'نقل الفقرة التي تحتوي على «{text}»',
     aiFileOpConfirm: 'تأكيد',
     aiFileOpNewFile:
       'تُكتب النتيجة في ملف جديد ويُفتح في علامة تبويب جديدة؛ ويحتفظ المستند الحالي بصفحاته.',
@@ -7258,6 +7297,9 @@ export const strings = {
     aiMindNewPage: '{what}, uma nova página',
     aiMindFormField: '{what}, campo de formulário “{name}”',
     aiMindProperty: '{what}, propriedade do documento “{name}”',
+    aiMindDeleteParagraph: 'Excluir o parágrafo inteiro que contém “{text}”',
+    aiMindRewriteParagraph: 'Reescrever o parágrafo que contém “{text}”',
+    aiMindMoveParagraph: 'Mover o parágrafo que contém “{text}”',
     aiFileOpConfirm: 'Confirmar',
     aiFileOpNewFile:
       'O resultado é gravado em um novo arquivo e aberto em uma nova aba; o documento atual mantém suas páginas.',
@@ -7782,6 +7824,9 @@ export const strings = {
     aiMindNewPage: '{what}, una nuova pagina',
     aiMindFormField: '{what}, campo modulo “{name}”',
     aiMindProperty: '{what}, proprietà del documento “{name}”',
+    aiMindDeleteParagraph: 'Elimina l’intero paragrafo che contiene “{text}”',
+    aiMindRewriteParagraph: 'Riscrivi il paragrafo che contiene “{text}”',
+    aiMindMoveParagraph: 'Sposta il paragrafo che contiene “{text}”',
     aiFileOpConfirm: 'Conferma',
     aiFileOpNewFile:
       'Il risultato viene scritto in un nuovo file aperto in una nuova scheda; il documento attuale conserva le sue pagine.',
@@ -8301,6 +8346,9 @@ export const strings = {
     aiMindNewPage: '{what}, nowa strona',
     aiMindFormField: '{what}, pole formularza „{name}”',
     aiMindProperty: '{what}, właściwość dokumentu „{name}”',
+    aiMindDeleteParagraph: 'Usuń cały akapit zawierający „{text}”',
+    aiMindRewriteParagraph: 'Przepisz akapit zawierający „{text}”',
+    aiMindMoveParagraph: 'Przenieś akapit zawierający „{text}”',
     aiFileOpConfirm: 'Potwierdź',
     aiFileOpNewFile:
       'Wynik zostanie zapisany w nowym pliku i otwarty w nowej karcie; bieżący dokument zachowa swoje strony.',
@@ -8818,6 +8866,9 @@ export const strings = {
     aiMindNewPage: '{what}, nová stránka',
     aiMindFormField: '{what}, pole formuláře „{name}“',
     aiMindProperty: '{what}, vlastnost dokumentu „{name}“',
+    aiMindDeleteParagraph: 'Odstranit celý odstavec obsahující „{text}“',
+    aiMindRewriteParagraph: 'Přepsat odstavec obsahující „{text}“',
+    aiMindMoveParagraph: 'Přesunout odstavec obsahující „{text}“',
     aiFileOpConfirm: 'Potvrdit',
     aiFileOpNewFile:
       'Výsledek se zapíše do nového souboru a otevře na nové kartě; aktuální dokument si své stránky ponechá.',
@@ -9337,6 +9388,9 @@ export const strings = {
     aiMindNewPage: '{what}, een nieuwe pagina',
     aiMindFormField: '{what}, formulierveld “{name}”',
     aiMindProperty: '{what}, documenteigenschap “{name}”',
+    aiMindDeleteParagraph: 'De hele alinea met “{text}” verwijderen',
+    aiMindRewriteParagraph: 'De alinea met “{text}” herschrijven',
+    aiMindMoveParagraph: 'De alinea met “{text}” verplaatsen',
     aiFileOpConfirm: 'Bevestigen',
     aiFileOpNewFile:
       "Het resultaat wordt naar een nieuw bestand geschreven en in een nieuw tabblad geopend; het huidige document behoudt zijn pagina's.",
@@ -9855,6 +9909,9 @@ export const strings = {
     aiMindNewPage: '{what}, halaman baharu',
     aiMindFormField: '{what}, medan borang “{name}”',
     aiMindProperty: '{what}, sifat dokumen “{name}”',
+    aiMindDeleteParagraph: 'Padam seluruh perenggan yang mengandungi “{text}”',
+    aiMindRewriteParagraph: 'Tulis semula perenggan yang mengandungi “{text}”',
+    aiMindMoveParagraph: 'Alihkan perenggan yang mengandungi “{text}”',
     aiFileOpConfirm: 'Sahkan',
     aiFileOpNewFile:
       'Hasilnya ditulis ke fail baharu dan dibuka dalam tab baharu; dokumen semasa mengekalkan halamannya.',
@@ -10361,6 +10418,9 @@ export const strings = {
     aiMindNewPage: '{what}, עמוד חדש',
     aiMindFormField: '{what}, שדה טופס „{name}”',
     aiMindProperty: '{what}, מאפיין מסמך „{name}”',
+    aiMindDeleteParagraph: 'מחיקת כל הפסקה שמכילה „{text}”',
+    aiMindRewriteParagraph: 'כתיבה מחדש של הפסקה שמכילה „{text}”',
+    aiMindMoveParagraph: 'העברת הפסקה שמכילה „{text}”',
     aiFileOpConfirm: 'אישור',
     aiFileOpNewFile: 'התוצאה נכתבת לקובץ חדש ונפתחת בכרטיסייה חדשה; המסמך הנוכחי שומר על עמודיו.',
     aiFileOpPickFolder:
@@ -10869,6 +10929,9 @@ export const strings = {
     aiMindNewPage: '{what}, नया पृष्ठ',
     aiMindFormField: '{what}, फ़ॉर्म फ़ील्ड “{name}”',
     aiMindProperty: '{what}, दस्तावेज़ गुण “{name}”',
+    aiMindDeleteParagraph: '“{text}” वाला पूरा अनुच्छेद हटाएँ',
+    aiMindRewriteParagraph: '“{text}” वाला अनुच्छेद दोबारा लिखें',
+    aiMindMoveParagraph: '“{text}” वाला अनुच्छेद खिसकाएँ',
     aiFileOpConfirm: 'पुष्टि करें',
     aiFileOpNewFile:
       'परिणाम एक नई फ़ाइल में लिखा जाएगा और नए टैब में खुलेगा; वर्तमान दस्तावेज़ के पृष्ठ यथावत रहेंगे।',
@@ -11371,6 +11434,9 @@ export const strings = {
     aiMindNewPage: '{what}，新增一頁',
     aiMindFormField: '{what}，表單欄位「{name}」',
     aiMindProperty: '{what}，文件屬性「{name}」',
+    aiMindDeleteParagraph: '刪除含「{text}」的整個段落',
+    aiMindRewriteParagraph: '重寫含「{text}」的段落',
+    aiMindMoveParagraph: '移動含「{text}」的段落',
     aiFileOpConfirm: '確認',
     aiFileOpNewFile: '結果將寫入新檔案並在新分頁開啟；目前文件保留全部頁面。',
     aiFileOpPickFolder:

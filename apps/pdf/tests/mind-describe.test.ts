@@ -76,6 +76,12 @@ describe('the card of a PDF edit', () => {
     expect(said('delete_inserted_text', { id: 't2', page: 1 })).toEqual(['Delete content, page 4'])
   })
 
+  it('goes by the pages of a call an id means nothing to', () => {
+    const ops = [{ op: 'deletePage', page: 1, id: 'Tt2' }]
+
+    expect(said('apply_ops', { ops })).toEqual(['Delete content, page 2'])
+  })
+
   it('does not spread a range over pages the file has not got', () => {
     expect(said('crop_pages', { pages: '1-999999999' })).toEqual(['Change the page setup'])
   })
@@ -118,7 +124,10 @@ describe('the card of a PDF edit', () => {
       'Replace “Draft figures” with “Final”, page 2',
     ])
     expect(said('edit_block', { page: 1, paragraph_text: long, new_text: 'x' })).toEqual([
-      'Replace “Revenue grew twelve percent over the third quarter and…”, page 2',
+      'Rewrite the paragraph containing “Revenue grew twelve percent over the third quarter and…”, page 2',
+    ])
+    expect(said('edit_block', { page: 1, paragraph_text: 'Draft', new_text: '' })).toEqual([
+      'Delete the whole paragraph containing “Draft”, page 2',
     ])
     expect(
       said('insert_text', { page: 1, text: 'x', anchor_text: 'Name:', placement: 'above' }),
