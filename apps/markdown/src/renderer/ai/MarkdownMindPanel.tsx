@@ -224,7 +224,6 @@ export function MarkdownMindPanel({
       window.markdownApi.mindRun?.(true, () => stopRef.current())
       picturesRef.current?.begin(runId)
       clearAiHighlights(editor)
-      if (heldRef.current) setEditFence(editor, heldRef.current.ranges())
     },
     runEnded(mutated, sealed) {
       heldRef.current = null
@@ -307,6 +306,19 @@ export function MarkdownMindPanel({
     return t('aiScopeSelection', { words: countWords(text) })
   }
 
+  /**
+   * the turn writes only where these are. The runner attaches a question's scope after the run has
+   * started, so the fence goes up here; no ranges is a fence that allows nothing
+   */
+  const fenceTo = (held: HeldRanges) => {
+    heldRef.current = held
+    setEditFence(editor, held.ranges())
+  }
+  const unfence = () => {
+    heldRef.current = null
+    clearEditFence(editor)
+  }
+
   /** the selection as a question takes it: its chip, and a fence that follows it */
   const takeSelection = () => {
     const ranges = selectionFence(editor)
@@ -317,7 +329,7 @@ export function MarkdownMindPanel({
     return {
       ...(label ? { label } : {}),
       apply: () => {
-        heldRef.current = held
+        fenceTo(held)
         const [range] = held.ranges()
         const now = editor.state.selection
         // the model is told what "selection" is from the editor: it is the passage asked about
@@ -332,9 +344,7 @@ export function MarkdownMindPanel({
           )
         }
       },
-      restore: () => {
-        heldRef.current = null
-      },
+      restore: unfence,
     }
   }
 
@@ -404,12 +414,8 @@ export function MarkdownMindPanel({
     const ranges = entries.flatMap((entry) => queueAnchorRange(editor.state, entry.item.qid) ?? [])
     const fence = hold(ranges)
     const how = askWith(buildQueueInstruction(entries), {
-      apply: () => {
-        heldRef.current = fence
-      },
-      restore: () => {
-        heldRef.current = null
-      },
+      apply: () => fenceTo(fence),
+      restore: unfence,
     })
     // words left in the box are not asked yet: their passages stay marked
     if (how !== 'composer') onQueueConsume?.(editQueue.map((item) => item.qid))
