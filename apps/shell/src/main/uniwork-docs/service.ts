@@ -6359,7 +6359,7 @@ export class UniworkDocsService {
       // fields the open flow binds (revision, version, checksum, level)
       const detail = await api.getDocument(created.id)
       // UNI-3045: the server makes a document with file version 1 and every later content raises
-      // it; a rename, a move or a comment raises the revision alone. Content that is not what was
+      // it; a rename or a move raises the revision alone. Content that is not what was
       // saved here, in a document somebody worked on, is theirs: it is neither written over nor
       // trashed, and the attempt is kept so that another try meets the same document
       untouched = detail.file.version === 1 && (!input.attempt.repeated || detail.revision === '1')
