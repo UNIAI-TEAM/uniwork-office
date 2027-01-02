@@ -610,9 +610,19 @@ async function writeDocument(
     parses = false
   }
   const markdown = !parses && result.truncated && rendered ? rendered : result.markdown
-  // the writer is a separate model call: the markdown that actually lands (the final text, or the
-  // rendered prefix) gets the same image URL rule as an apply_ops insert
-  const imageRefusal = textImageRefusal(editor, [markdown], [], imageUrls)
+  // the writer is a separate model call: what actually lands (the final text, or the rendered
+  // prefix, with outside pictures already left as alt text) gets the same image URL rule as an
+  // apply_ops insert
+  let landed: { nodes: ReturnType<typeof parseMarkdownToNodes>; dropped: number } = {
+    nodes: [],
+    dropped: 0,
+  }
+  try {
+    landed = withoutOutsidePictures(parseMarkdownToNodes(editor, markdown), pictures)
+  } catch {
+    // text that does not parse never lands, and the write says so
+  }
+  const imageRefusal = textImageRefusal(editor, [], imageSrcsOf(landed.nodes), imageUrls)
   if (imageRefusal) return fail(imageRefusal, t('aiToolWriteDocFailed'))
   // an explicit rewrite replaces everything; text the user typed into a formerly blank
   // document while the draft streamed is kept, the content goes into the draft's slot
@@ -626,17 +636,14 @@ async function writeDocument(
           markdown,
         }
       : { op: 'insertContent', after: draft.indexBefore(), markdown }
-  const left = parses
-    ? withoutOutsidePictures(parseMarkdownToNodes(editor, markdown), pictures).dropped
-    : 0
   const r = runOps(editor, [op], { source: 'ai', verify: fenceVerify(editor), pictures })
   const res = r.results[0]!
   if (!res.ok) return fail(res.error, t('aiToolWriteDocFailed'))
   if (r.refused) return fail(r.refused, t('aiToolWriteDocFailed'))
   markDocSeen(editor)
   const held =
-    left > 0
-      ? ` ${left} picture(s) with an address from outside were not placed; their alt text stands instead.`
+    landed.dropped > 0
+      ? ` ${landed.dropped} picture(s) with an address from outside were not placed; their alt text stands instead.`
       : ''
   const note = result.truncated
     ? ' The stream ended early, so the content is INCOMPLETE (the user chose to keep it): the tail is missing. Say so and offer to finish the missing sections with write_document (afterIndex at the end) or apply_ops insertContent.'

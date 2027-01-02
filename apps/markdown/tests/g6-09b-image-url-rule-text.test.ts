@@ -105,13 +105,12 @@ describe.each(Object.entries(FORMS))('markdown text tools, %s, under UniWork AI'
     expect(md()).toBe(before)
   })
 
-  it('write_document refuses an unregistered URL and changes nothing', async () => {
+  it('write_document keeps the text and leaves an unregistered picture as its alt text', async () => {
     const { run, writerOf, md } = setup(true)
-    const before = md()
     const r = await run('write_document', { plan: 'p', afterIndex: 0 }, writerOf(form(STRANGER)))
-    expect(r.isError).toBe(true)
-    expect(r.output).toContain(IMAGE_URL_REFUSAL)
-    expect(md()).toBe(before)
+    expect(r.isError).toBeFalsy()
+    expect(md()).toMatch(/alt text|some words/)
+    expect(md()).not.toContain('stranger.png')
   })
 
   it('accepts the URL image_search returned this run', async () => {
@@ -302,17 +301,16 @@ describe('write_document truncated fallback under UniWork AI', () => {
     }
   }
 
-  it('refuses when the prefix that lands carries an unregistered remote image', async () => {
+  it('lands a prefix with an unregistered remote image as its alt text', async () => {
     const { run, md } = setup(true, 'Body {{secret}}')
-    const before = md()
     const r = await run(
       'write_document',
       { plan: 'p', afterIndex: 0 },
-      brokenTailWriter(`{{secret}}\n\n![x](${STRANGER})`),
+      brokenTailWriter(`{{secret}}\n\n![a picture](${STRANGER})`),
     )
-    expect(r.isError).toBe(true)
-    expect(r.output).toContain(IMAGE_URL_REFUSAL)
-    expect(md()).toBe(before)
+    expect(r.isError).toBeFalsy()
+    expect(md()).toContain('a picture')
+    expect(md()).not.toContain('stranger.png')
   })
 
   it('lands the prefix when its image is registered', async () => {
