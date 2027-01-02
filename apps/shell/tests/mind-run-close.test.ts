@@ -60,6 +60,46 @@ describe('closing a document while Mind works in it', () => {
     expect(isAiRunning(7)).toBe(false)
   })
 
+  describe('when the turn has not settled after the stop', () => {
+    const stopAndClose = () => {
+      showMessageBox.mockResolvedValueOnce({ response: 0 })
+      return mayLeaveMindRun(wc, win, 80)
+    }
+
+    it('keeps the document open the first time', async () => {
+      editor.send.mockImplementationOnce(() => {})
+      run('running')
+      expect(await stopAndClose()).toBe(false)
+      expect(isAiRunning(7)).toBe(true)
+    })
+
+    it('goes on to the save question the second time, once what waited is discarded', async () => {
+      editor.send.mockImplementationOnce(() => {})
+      run('running')
+      await stopAndClose()
+      expect(await stopAndClose()).toBe(true)
+      expect(settled).toEqual(['edits'])
+    })
+
+    it('can always be closed, even when the turn never ends', async () => {
+      editor.send.mockImplementationOnce(() => {}).mockImplementationOnce(() => {})
+      run('running')
+      await stopAndClose()
+      expect(await stopAndClose()).toBe(true)
+      expect(isAiRunning(7)).toBe(true)
+    })
+
+    it('counts from the start again for a later turn', async () => {
+      editor.send.mockImplementationOnce(() => {})
+      run('running')
+      await stopAndClose()
+      run('idle')
+      run('running')
+      editor.send.mockImplementationOnce(() => {})
+      expect(await stopAndClose()).toBe(false)
+    })
+  })
+
   it('asks nothing when no turn runs', async () => {
     expect(await mayLeaveMindRun(wc, win)).toBe(true)
     run('running')

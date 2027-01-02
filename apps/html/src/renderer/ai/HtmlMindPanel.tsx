@@ -17,6 +17,7 @@ import {
   formatAttachmentSize,
   MindPanel,
   useHandedQuestion,
+  mindRunStop,
   reportMindRun,
   useMindSession,
   useOverlayDock,
@@ -252,7 +253,14 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
       answersRef.current = ''
       turnRef.current = undefined
       live.current.deps.clearHighlights()
-      reportMindRun(window.htmlApi, true, () => stopRef.current())
+      reportMindRun(
+        window.htmlApi,
+        true,
+        mindRunStop(
+          () => stopRef.current(),
+          () => decidePartial(false),
+        ),
+      )
     },
     runEnded(_mutated, sealed) {
       scopeRef.current = WHOLE_PAGE
@@ -401,7 +409,14 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
   // a turn left running and followed again starts no run of the editor's, and is one all the same
   useEffect(() => {
     if (!session.joined) return
-    reportMindRun(window.htmlApi, true, () => stopRef.current())
+    reportMindRun(
+      window.htmlApi,
+      true,
+      mindRunStop(
+        () => stopRef.current(),
+        () => decidePartial(false),
+      ),
+    )
     return () => reportMindRun(window.htmlApi, false)
   }, [session.joined])
 

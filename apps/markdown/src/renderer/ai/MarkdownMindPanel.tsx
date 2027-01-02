@@ -18,6 +18,7 @@ import {
   ClarifyCard,
   loadAiPanelWidth,
   MindPanel,
+  mindRunStop,
   reportMindRun,
   saveAiPanelWidth,
   useHandedQuestion,
@@ -234,7 +235,14 @@ export function MarkdownMindPanel({
       setSaveOffer(null)
       setRedoRefused(false)
       live.current.onHoldChange(true)
-      reportMindRun(window.markdownApi, true, () => stopRef.current())
+      reportMindRun(
+        window.markdownApi,
+        true,
+        mindRunStop(
+          () => stopRef.current(),
+          () => decidePartial(false),
+        ),
+      )
       picturesRef.current?.begin(runId)
       clearAiHighlights(editor)
     },
@@ -385,7 +393,14 @@ export function MarkdownMindPanel({
   // a turn left running and followed again starts no run of the editor's, and is one all the same
   useEffect(() => {
     if (!session.joined) return
-    reportMindRun(window.markdownApi, true, () => stopRef.current())
+    reportMindRun(
+      window.markdownApi,
+      true,
+      mindRunStop(
+        () => stopRef.current(),
+        () => decidePartial(false),
+      ),
+    )
     return () => reportMindRun(window.markdownApi, false)
   }, [session.joined])
 

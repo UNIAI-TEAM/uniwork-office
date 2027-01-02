@@ -14,6 +14,7 @@ import {
   formatAttachmentSize,
   MindMapCard,
   MindPanel,
+  mindRunStop,
   reportMindRun,
   truncateCardName,
   UniAiMark,
@@ -248,7 +249,14 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
       questionRef.current = question
       setPaused(false)
       setRunning(true)
-      reportMindRun(window.desktop, true, () => stopRef.current())
+      reportMindRun(
+        window.desktop,
+        true,
+        mindRunStop(
+          () => stopRef.current(),
+          () => decidePartial(false),
+        ),
+      )
       historyRef.current!.begin(`mind-${++runsRef.current}`)
     },
     runEnded(mutated, sealed) {
@@ -421,7 +429,14 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
   // a turn left running and followed again starts no run of the editor's, and is one all the same
   useEffect(() => {
     if (!session.joined) return
-    reportMindRun(window.desktop, true, () => stopRef.current())
+    reportMindRun(
+      window.desktop,
+      true,
+      mindRunStop(
+        () => stopRef.current(),
+        () => decidePartial(false),
+      ),
+    )
     return () => reportMindRun(window.desktop, false)
   }, [session.joined])
 

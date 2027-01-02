@@ -141,6 +141,20 @@ export function reportMindRun(
   else desktopAiRun.end('mind')
 }
 
+/**
+ * The stop a run hands to `reportMindRun`, for an editor whose stopped write waits for "keep or
+ * discard". The app asks for it a second time when a document is closed again over that card: the
+ * first stop leaves it to the person, the second takes the write as discarded.
+ */
+export function mindRunStop(stop: () => void, discard: () => void): () => void {
+  let asked = false
+  return () => {
+    if (asked) discard()
+    asked = true
+    stop()
+  }
+}
+
 const hostKeys = new WeakMap<object, number>()
 let hostCount = 0
 

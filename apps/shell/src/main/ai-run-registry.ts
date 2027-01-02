@@ -35,11 +35,26 @@ const runningByWc = new Map<number, string>()
  * count only ever grows (the reload race compares it across a fetch).
  */
 const epochByWc = new Map<number, number>()
+/** views whose running turn did not end when a close asked it to stop; cleared with the flag */
+const overdue = new Set<number>()
 /** views whose destroy/reload/crash already clears the flag */
 const watched = new Set<number>()
 
 export function isAiRunning(webContentsId: number): boolean {
   return runningByWc.has(webContentsId)
+}
+
+export function noteAiStopOverdue(webContentsId: number): void {
+  overdue.add(webContentsId)
+}
+
+export function isAiStopOverdue(webContentsId: number): boolean {
+  return overdue.has(webContentsId)
+}
+
+function ended(webContentsId: number): void {
+  runningByWc.delete(webContentsId)
+  overdue.delete(webContentsId)
 }
 
 /** How many AI turns this view has started (0 when the shell never saw one). */
@@ -62,13 +77,13 @@ export function noteAiRun(sender: WebContents, payload: unknown): boolean {
   // an 'idle' naming an older turn does not end the current one
   const current = runningByWc.get(wcId)
   if (report.runId && current && report.runId !== current) return true
-  runningByWc.delete(wcId)
+  ended(wcId)
   return true
 }
 
 /** Forget `webContentsId` (closed view, reload). */
 export function clearAiRun(webContentsId: number): void {
-  runningByWc.delete(webContentsId)
+  ended(webContentsId)
 }
 
 function watch(wc: WebContents): void {
@@ -76,15 +91,15 @@ function watch(wc: WebContents): void {
   if (watched.has(wcId)) return
   watched.add(wcId)
   wc.once('destroyed', () => {
-    runningByWc.delete(wcId)
+    ended(wcId)
     // the view is gone for good: its epoch goes with it
     epochByWc.delete(wcId)
     watched.delete(wcId)
   })
   // reload() remounts the renderer without destroying webContents: the turn is gone
-  wc.on('did-start-loading', () => runningByWc.delete(wcId))
+  wc.on('did-start-loading', () => ended(wcId))
   // a crashed renderer keeps its webContents (and may be reloaded later): the turn is gone
-  wc.on('render-process-gone', () => runningByWc.delete(wcId))
+  wc.on('render-process-gone', () => ended(wcId))
 }
 
 export function registerAiRunIpc(ipc: Pick<IpcMain, 'on'>): void {
@@ -96,6 +111,7 @@ export function registerAiRunIpc(ipc: Pick<IpcMain, 'on'>): void {
 /** Test seam: drop every flag. */
 export function resetAiRunRegistry(): void {
   runningByWc.clear()
+  overdue.clear()
   epochByWc.clear()
   watched.clear()
 }

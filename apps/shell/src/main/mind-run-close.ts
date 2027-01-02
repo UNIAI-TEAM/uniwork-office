@@ -1,16 +1,19 @@
 import { dialog, type BrowserWindow, type WebContents } from 'electron'
 import { AI_RUN_STOP_CHANNEL } from '@genoffice/electron-utils/ai-run'
 import { getUiLang } from '@genoffice/i18n'
-import { isAiRunning } from './ai-run-registry'
+import { isAiRunning, isAiStopOverdue, noteAiStopOverdue } from './ai-run-registry'
 import { tUniworkDocs } from './uniwork-docs/strings'
 
-/** how long a stopped turn is given to settle its edits before the close goes on anyway */
+/** how long a stopped turn is given to settle its edits */
 const STOP_WAIT_MS = 15_000
 
 /**
  * A document that closes while Mind works in it is asked about once, before its save prompt
  * (UNI-3062). "Stop and close" stops the turn and waits for its edits to settle, so that the save
- * question is about all of them and nothing writes after it. True when the close may go on.
+ * question is about all of them and nothing writes after it. A turn still there after the wait
+ * keeps the document open, with its "keep or discard" card where a stopped write waits for one.
+ * Asked again for the same turn, the editor discards that write and the close goes on whatever
+ * happens: a document can always be closed. True when the close may go on.
  */
 export async function mayLeaveMindRun(
   wc: Pick<WebContents, 'id' | 'send' | 'isDestroyed'>,
@@ -34,5 +37,7 @@ export async function mayLeaveMindRun(
   while (isAiRunning(wc.id) && Date.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
-  return true
+  if (!isAiRunning(wc.id) || isAiStopOverdue(wc.id)) return true
+  noteAiStopOverdue(wc.id)
+  return false
 }

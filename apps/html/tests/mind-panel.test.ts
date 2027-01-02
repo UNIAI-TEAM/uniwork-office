@@ -290,6 +290,41 @@ describe('HTML’s Mind dock', () => {
     expect(editor.text()).toBe(source)
   })
 
+  // a document closed over a page that waits for "keep or discard": the app asks for a stop, and
+  // asks again when the person closes a second time
+  it('leaves a half page to the person at the first stop and discards it at the second', async () => {
+    const requests: string[] = []
+    let heard: (chunk: Record<string, unknown>) => void = () => {}
+    Object.assign((window as unknown as { htmlApi: object }).htmlApi, {
+      onAiStream: (listener: typeof heard) => {
+        heard = listener
+        return () => {}
+      },
+      aiStream: async (request: { requestId: string }) => void requests.push(request.requestId),
+      aiStreamCancel: async () => {},
+    })
+    const write = { id: 'a', name: 'write_document', input: { plan: 'A memo' } }
+    const made = fakeHost({}, [{ frames: [clientTools(1, 1, [write])] }, answer('Done.')])
+    const editor = page('')
+    await mount(made, editor)
+    await ask('Write a memo')
+    await act(async () =>
+      heard({ requestId: requests[0], type: 'delta', text: '<!doctype html><h1>Half' }),
+    )
+    const stop = mindRun.mock.calls[0]![1]
+
+    await act(async () => stop())
+    await settle()
+    expect(el.querySelector('.ai-partial-card')).not.toBeNull()
+    expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true])
+
+    await act(async () => stop())
+    await settle()
+    expect(el.querySelector('.ai-partial-card')).toBeNull()
+    expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true, false])
+    expect(editor.text()).toBe('')
+  })
+
   it('tells the page view what the conversation has read', async () => {
     const clean = await mount(fakeHost(), page(PAGE))
     expect(clean.onMark.mock.calls.at(-1)).toEqual(['clean'])
