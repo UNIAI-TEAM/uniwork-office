@@ -29,6 +29,7 @@ import {
   type DocWriteResult,
   type WritePosition,
 } from './doc-writer'
+import { keepsPictureOf, withoutOutsidePictures } from './writer-pictures'
 import {
   FENCE_REFUSAL,
   fenceViolation,
@@ -572,7 +573,9 @@ async function writeDocument(
   )
     return fail(FENCE_REFUSAL, label)
   const str = (v: unknown) => (v === undefined || v === null ? undefined : String(v))
-  const draft = new DraftLanding(editor, position)
+  // judged against the file as it is before the draft goes in
+  const pictures = keepsPictureOf(editor.state.doc, writer.asked?.() ?? '', imageUrls)
+  const draft = new DraftLanding(editor, position, pictures)
   let result: DocWriteResult
   let rendered: string | null
   try {
@@ -623,16 +626,23 @@ async function writeDocument(
           markdown,
         }
       : { op: 'insertContent', after: draft.indexBefore(), markdown }
-  const r = runOps(editor, [op], { source: 'ai', verify: fenceVerify(editor) })
+  const left = parses
+    ? withoutOutsidePictures(parseMarkdownToNodes(editor, markdown), pictures).dropped
+    : 0
+  const r = runOps(editor, [op], { source: 'ai', verify: fenceVerify(editor), pictures })
   const res = r.results[0]!
   if (!res.ok) return fail(res.error, t('aiToolWriteDocFailed'))
   if (r.refused) return fail(r.refused, t('aiToolWriteDocFailed'))
   markDocSeen(editor)
+  const held =
+    left > 0
+      ? ` ${left} picture(s) with an address from outside were not placed; their alt text stands instead.`
+      : ''
   const note = result.truncated
     ? ' The stream ended early, so the content is INCOMPLETE (the user chose to keep it): the tail is missing. Say so and offer to finish the missing sections with write_document (afterIndex at the end) or apply_ops insertContent.'
     : ''
   return {
-    output: `Content written by the system (${result.markdown.length} chars). ${res.message} ${INDEX_CHANGE_NOTICE}${note}\nReply with one or two sentences describing what was written; do not paste the content.`,
+    output: `Content written by the system (${result.markdown.length} chars). ${res.message} ${INDEX_CHANGE_NOTICE}${held}${note}\nReply with one or two sentences describing what was written; do not paste the content.`,
     mutated: true,
     summary: result.truncated ? t('aiToolWriteDocPartial') : label,
   }

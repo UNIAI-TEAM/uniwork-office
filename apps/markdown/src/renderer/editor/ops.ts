@@ -6,6 +6,7 @@ import type { Mapping } from '@tiptap/pm/transform'
 import { createTable } from '@tiptap/extension-table'
 import { stripLegacyFencedDivs } from '../markdown/docText'
 import { degradeRawHtml } from './rawHtml'
+import { withoutOutsidePictures, type KeepsPicture } from '../ai/writer-pictures'
 import type { StringKey } from '../i18n/locale'
 
 /**
@@ -76,6 +77,8 @@ export interface OpsContext {
   frontmatter?: FrontmatterAccess
   /** AI only: judge the finished batch (doc before, doc after); a message rolls it back */
   verify?: (before: PmNode, after: PmNode) => string | null
+  /** the long writer's text only: a picture it does not keep lands as its alt text */
+  pictures?: KeepsPicture
 }
 
 interface Range {
@@ -453,6 +456,13 @@ export function parseMarkdownToNodes(editor: Editor, markdown: string): PmNode[]
   return content.map((c) => editor.schema.nodeFromJSON(c))
 }
 
+/** the blocks an op's markdown lands as */
+function landing(exec: Exec, markdown: string): PmNode[] {
+  const nodes = parseMarkdownToNodes(exec.editor, markdown)
+  const { pictures } = exec.ctx
+  return pictures ? withoutOutsidePictures(nodes, pictures).nodes : nodes
+}
+
 const MAX_MATCHES = 200
 
 /** non-overlapping PM ranges of every plain-text occurrence of `find` in the range */
@@ -735,7 +745,7 @@ function execOp(exec: Exec, op: MdOp): OpResult {
   switch (op.op) {
     case 'insertContent': {
       if (!op.markdown.trim()) fail('markdown must not be empty')
-      const nodes = parseMarkdownToNodes(editor, op.markdown)
+      const nodes = landing(exec, op.markdown)
       if (nodes.length === 0) fail('markdown parsed to no content')
       insertNodes(exec, op.after, nodes)
       return { ok: true, message: `Inserted ${nodes.length} block(s).` }
@@ -743,7 +753,7 @@ function execOp(exec: Exec, op: MdOp): OpResult {
 
     case 'replaceBlocks':
     case 'deleteBlocks': {
-      const nodes = op.op === 'replaceBlocks' ? parseMarkdownToNodes(editor, op.markdown) : []
+      const nodes = op.op === 'replaceBlocks' ? landing(exec, op.markdown) : []
       const range = resolveTarget(exec, op.target)
       const doc = editor.state.doc
       const label = describeBlocks(doc, range)
