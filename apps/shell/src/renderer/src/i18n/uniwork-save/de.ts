@@ -30,6 +30,8 @@ export const de = {
     '„{title}“ (ID {id}) wurde erstellt, konnte aber nicht mit diesem Tab verknüpft werden. Das Dokument liegt im Papierkorb und kann wiederhergestellt werden.',
   usErrOrphaned:
     '„{title}“ (ID {id}) wurde in UniWork erstellt, konnte aber weder mit diesem Tab verknüpft noch in den Papierkorb verschoben werden. Löschen oder verwenden Sie das Dokument in UniWork.',
+  usErrMadeEarlier:
+    'Ein früherer Speichervorgang hat dieses Dokument bereits in UniWork erstellt. Öffnen Sie es in UniWork oder speichern Sie unter einem anderen Namen, um ein neues zu erstellen.',
   usErrAlreadyBound:
     'Dieser Tab ist bereits mit einem UniWork-Dokument verknüpft. Speichern Sie wie gewohnt.',
   usErrNotFound:

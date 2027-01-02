@@ -483,6 +483,10 @@ async function openAndConflict(
   return path
 }
 
+/**
+ * Not while a save runs: a handle opened here drops the temp files it finds in the store, and the
+ * record that save is writing with them. Wait for `coordinator.settled` first, never poll this.
+ */
 async function storedIntent(ctx: ReturnType<typeof setup>, path: string) {
   const opened = await ctx.layer.open({ deploymentId: 'default', accountId: 'acc_1' })
   if (opened.kind !== 'ok') return null
@@ -634,6 +638,25 @@ describe('G5-09 desktop conflict dialog S5 session (main)', () => {
     expect(server.calls.filter((c) => c.path.endsWith('/copies'))).toHaveLength(copiesBefore)
     await ctx.service.conflictAct(v2.sessionId, { kind: 'cancel' })
     await secondResolve
+  })
+
+  it('UNI-3045: save-copy sends nothing once the organization changed since the dialog opened', async () => {
+    const server = fakeServer()
+    const ctx = setup(server)
+    const path = await openAndConflict(ctx, server)
+    const resolving = ctx.service.resolveConflict(path)
+    await vi.waitFor(() => expect(ctx.views).toHaveLength(1))
+    ctx.deps.selectedOrg = () => ({ id: 'org_b', slug: 'other' })
+
+    const reply = await ctx.service.conflictAct(ctx.views[0]!.sessionId, {
+      kind: 'save-copy',
+      stopAi: false,
+    })
+    expect(server.calls.filter((c) => c.path.endsWith('/copies'))).toHaveLength(0)
+    expect(server.state.copy).toBeFalsy()
+    expect(reply).toMatchObject({ view: { notice: 'save_copy_failed' } })
+    await ctx.service.conflictAct(ctx.views[0]!.sessionId, { kind: 'cancel' })
+    await resolving
   })
 
   it('AC6: drafts_full / store_full / keystore_locked -> keepDraft reflects it without mutating drafts, and reload keep=draft is refused while keep=discard succeeds', async () => {
@@ -1611,11 +1634,10 @@ describe('G5-09 desktop conflict dialog S5 session (main)', () => {
       await vi.waitFor(() => expect(commitKeys(server)).toHaveLength(1))
       const postKey = commitKeys(server)[0]
       expect(postKey).toBeTruthy()
-      await vi.waitFor(async () =>
-        expect(await storedIntent(ctx, path)).toMatchObject({
-          intent: { state: 'reconciling', idempotencyKey: postKey },
-        }),
-      )
+      await ctx.service.coordinator.settled(path)
+      expect(await storedIntent(ctx, path)).toMatchObject({
+        intent: { state: 'reconciling', idempotencyKey: postKey },
+      })
       del.release()
       await act
 
@@ -1646,11 +1668,10 @@ describe('G5-09 desktop conflict dialog S5 session (main)', () => {
       await vi.waitFor(() => expect(commitKeys(server)).toHaveLength(1))
       const postKey = commitKeys(server)[0]
       expect(postKey).toBeTruthy()
-      await vi.waitFor(async () =>
-        expect(await storedIntent(ctx, path)).toMatchObject({
-          intent: { state: 'reconciling', idempotencyKey: postKey },
-        }),
-      )
+      await ctx.service.coordinator.settled(path)
+      expect(await storedIntent(ctx, path)).toMatchObject({
+        intent: { state: 'reconciling', idempotencyKey: postKey },
+      })
       del.release()
       await act
 
@@ -2443,7 +2464,7 @@ describe('G5-12 Save as a copy (main)', () => {
     expect(emitted).toEqual([])
   })
 
-  it('R3-01: suppresses treeChanged when lockSession runs while buildConflictView is frozen inside conflictAct', async () => {
+  it('R3-01: sends no copy when lockSession runs while buildConflictView is frozen inside conflictAct', async () => {
     const server = fakeServer()
     const ctx = setup(server)
     const emitted: Array<{ workspaceId: string }> = []
@@ -2513,11 +2534,9 @@ describe('G5-12 Save as a copy (main)', () => {
 
     releaseCapability()
     const reply = await saveCopyPromise
-    expect(reply).toMatchObject({ kind: 'view', view: { notice: 'save_copy_done' } })
-    expect(callsTo(server, `${COPY}/uploads`)).toHaveLength(1)
-    expect(
-      callsTo(server, `${COPY}/versions/commit`).filter((c) => c.method === 'POST'),
-    ).toHaveLength(1)
+    expect(reply).toMatchObject({ kind: 'view', view: { notice: 'save_copy_failed' } })
+    expect(server.calls.filter((c) => c.path.endsWith('/copies'))).toHaveLength(0)
+    expect(callsTo(server, `${COPY}/uploads`)).toHaveLength(0)
 
     releaseLockStep2()
     await lockPromise
@@ -2531,7 +2550,7 @@ describe('G5-12 Save as a copy (main)', () => {
     expect(emitted).toEqual([])
   })
 
-  it('R3-01: suppresses treeChanged when noteSelectedOrg switches org while buildConflictView is frozen inside conflictAct', async () => {
+  it('R3-01: sends no copy when noteSelectedOrg switches org while buildConflictView is frozen inside conflictAct', async () => {
     const server = fakeServer()
     const ctx = setup(server)
     const emitted: Array<{ workspaceId: string }> = []
@@ -2581,11 +2600,9 @@ describe('G5-12 Save as a copy (main)', () => {
 
     releaseCapability()
     const reply = await saveCopyPromise
-    expect(reply).toMatchObject({ kind: 'view', view: { notice: 'save_copy_done' } })
-    expect(callsTo(server, `${COPY}/uploads`)).toHaveLength(1)
-    expect(
-      callsTo(server, `${COPY}/versions/commit`).filter((c) => c.method === 'POST'),
-    ).toHaveLength(1)
+    expect(reply).toMatchObject({ kind: 'view', view: { notice: 'save_copy_failed' } })
+    expect(server.calls.filter((c) => c.path.endsWith('/copies'))).toHaveLength(0)
+    expect(callsTo(server, `${COPY}/uploads`)).toHaveLength(0)
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {

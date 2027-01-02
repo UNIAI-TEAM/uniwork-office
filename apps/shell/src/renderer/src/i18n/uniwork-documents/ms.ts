@@ -30,6 +30,7 @@ export const ms = {
   uwPickOpening: 'Membuka “{title}”…',
 
   uwErrNotSignedIn: 'Log masuk ke UniWork untuk meneruskan.',
+  uwNotSent: 'Tidak dihantar: {count}. Anda bertukar akaun atau organisasi.',
   uwErrSessionExpired: 'Log masuk UniWork anda telah tamat tempoh. Log masuk semula.',
   uwErrWrongDeployment: 'Akaun ini tergolong dalam pelayan UniWork yang lain.',
   uwErrForbidden: 'Anda tidak mempunyai kebenaran untuk berbuat demikian.',

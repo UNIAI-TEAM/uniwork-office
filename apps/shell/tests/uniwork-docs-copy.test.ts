@@ -7,6 +7,7 @@ import { createUniworkDocsClient, type FetchLike } from '../src/main/uniwork-doc
 import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
 import { UNIWORK_ERROR_KEYS } from '../src/renderer/src/uniwork-docs-model'
 import { uniworkDocumentStrings } from '../src/renderer/src/i18n/strings-uniwork-documents'
+import { asPressed } from './uniwork-docs-owner-fixture'
 
 /**
  * UNI-2078 slice 1: make a plain copy of a document (the web's
@@ -206,6 +207,7 @@ function serviceWith(
     pushLaunch: () => undefined,
     reveal: () => undefined,
   })
+  asPressed(service)
   const posts = () => seen.filter((s) => s.method === 'POST')
   return { service, seen, posts, treeChanged }
 }

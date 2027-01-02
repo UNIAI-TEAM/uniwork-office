@@ -32,6 +32,7 @@ import { columnsFor, defaultSort, isSortable } from '../src/renderer/src/doclist
 import { DOCLIST_SORT_KEY, writeLayout } from '../src/renderer/src/doclist/persist'
 import { screenOfSubView } from '../src/renderer/src/doclist/table-model'
 import { openMore, pickType, typeChip } from './doclist-type-filter-fixture'
+import { nobodyOnScreen, onScreen } from './uniwork-write-owner-person'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -164,6 +165,7 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
       uniworkListTrash: vi.fn(async () => empty()),
       uniworkListShelved: vi.fn(async () => empty()),
       uniworkListSources: vi.fn((q: Record<string, unknown>) => sources(q)),
+      uniworkSaveSource: vi.fn(async () => ok({ id: 'd-new' })),
       uniworkSearchDocuments: vi.fn(async () => ok({ items: [], nextCursor: null })),
       onUniworkTreeChanged: vi.fn(() => () => {}),
       onUniworkDocRenamed: vi.fn(() => () => {}),
@@ -192,12 +194,14 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     document.body.appendChild(sidebarSlot)
     document.body.appendChild(host)
     root = createRoot(host)
+    onScreen('acc_1', 'org_a')
   })
 
   afterEach(async () => {
     await act(async () => {
       root.unmount()
     })
+    nobodyOnScreen()
     host.remove()
     sidebarSlot.remove()
     vi.useRealTimers()
@@ -716,5 +720,169 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     expect(button.title).toBe('bao-cao.docx\n4,9 KB')
     const hint = document.getElementById(button.getAttribute('aria-describedby') ?? '')
     expect(hint?.textContent).toBe('4,9 KB')
+  })
+
+  describe('Lưu vào thư mục (UNI-3045)', () => {
+    const FILES = [
+      source({ id: 's-yes' }),
+      source({ id: 's-no', canSave: false }),
+      // an older server says nothing
+      source({ id: 's-absent', canSave: undefined as unknown as boolean }),
+    ]
+    beforeEach(() => {
+      sources = async () => ok({ items: FILES, nextCursor: null })
+      api.uniworkFolderTree!.mockImplementation(async () =>
+        ok([
+          {
+            id: 'f-hd',
+            parentId: null,
+            title: 'Hợp đồng',
+            position: 1,
+            kind: 'folder',
+            isSystem: false,
+            children: [],
+          },
+        ]),
+      )
+    })
+    const actions = async (id: string) => {
+      await click(host.querySelector(`[data-source-id="${id}"] .uw-row-menu-btn`))
+      const ids = Array.from(document.querySelectorAll('[data-folder-action]'), (el) =>
+        el.getAttribute('data-folder-action'),
+      )
+      await click(document.body)
+      return ids
+    }
+    const openPicker = async (id = 's-yes') => {
+      await click(host.querySelector(`[data-source-id="${id}"] .uw-row-menu-btn`))
+      await click(document.querySelector('[data-folder-action="save"]'))
+    }
+    const confirm = () => document.querySelector<HTMLButtonElement>('.uwf-picker-confirm')
+
+    it('is offered only for a file the server says it can copy', async () => {
+      await mount()
+      expect(await actions('s-yes')).toContain('save')
+      expect(await actions('s-no')).not.toContain('save')
+      expect(await actions('s-absent')).not.toContain('save')
+    })
+
+    // Từ nơi khác is a list only: the grid of the same files is the workspace root's
+    it('is offered on the grid cards by the same rule', async () => {
+      writeLayout('ws-1', 'grid')
+      await mount('workspace')
+      expect(await actions('s-yes')).toContain('save')
+      expect(await actions('s-no')).not.toContain('save')
+      await click(host.querySelector('.uw-row-menu-btn'))
+    })
+
+    it('puts the copy in the folder picked, says so and reads the list again', async () => {
+      await mount()
+      const reads = api.uniworkListSources!.mock.calls.length
+      await openPicker()
+      const dialog = document.querySelector('.uwf-picker')!
+      expect(dialog.textContent).toContain('Lưu vào thư mục')
+      expect(dialog.textContent).toContain(
+        'Tạo bản sao của s-yes.pdf trong Tài liệu. File gốc vẫn ở chỗ cũ.',
+      )
+      await click(
+        Array.from(dialog.querySelectorAll('[role="treeitem"]'))
+          .find((row) => row.textContent?.includes('Hợp đồng'))!
+          .querySelector('.uwf-tree-row') ??
+          Array.from(dialog.querySelectorAll('[role="treeitem"]')).find((row) =>
+            row.textContent?.includes('Hợp đồng'),
+          ),
+      )
+      expect(confirm()!.textContent).toBe('Lưu')
+      await click(confirm())
+      expect(api.uniworkSaveSource!.mock.calls).toEqual([
+        [
+          {
+            workspaceId: 'ws-1',
+            sourceId: 's-yes',
+            folderId: 'f-hd',
+            idempotencyKey: expect.any(String),
+            accountId: 'acc_1',
+            organizationId: 'org_a',
+          },
+        ],
+      ])
+      expect(document.querySelector('.uwf-picker')).toBeNull()
+      expect(host.textContent).toContain('Đã lưu bản sao vào Tài liệu.')
+      expect(api.uniworkListSources!.mock.calls.length).toBeGreaterThan(reads)
+    })
+
+    it('saves once however often it is pressed while it runs', async () => {
+      let answer!: (value: unknown) => void
+      api.uniworkSaveSource!.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+      await mount()
+      await openPicker()
+      const button = confirm()!
+      await act(async () => {
+        button.click()
+        button.click()
+      })
+      await flush()
+      await openPicker()
+      if (confirm()) await click(confirm())
+      expect(api.uniworkSaveSource).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        answer(ok({ id: 'd-new' }))
+      })
+      await flush()
+    })
+
+    it.each([
+      ['source_not_saveable', 'File này không thể lưu bản sao vào Tài liệu.'],
+      ['permission_revoked', 'Bạn không có quyền thực hiện thao tác này.'],
+      ['server_error', 'Không thể lưu file vào thư mục. Thử lại.'],
+    ])('says why the server refused: %s', async (error, words) => {
+      api.uniworkSaveSource!.mockImplementation(async () => ({ ok: false, error }))
+      await mount()
+      await openPicker()
+      await click(confirm())
+      expect(host.textContent).toContain(words)
+      expect(host.textContent).not.toContain('Đã lưu bản sao')
+      // the same request tried again carries the same key
+      await openPicker()
+      await click(confirm())
+      const keys = api.uniworkSaveSource!.mock.calls.map((c) => c[0].idempotencyKey)
+      expect(keys).toHaveLength(2)
+      expect(keys[1]).toBe(keys[0])
+    })
+
+    it('says nothing of a save that ends after another workspace is on screen', async () => {
+      let answer!: (value: unknown) => void
+      api.uniworkSaveSource!.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+      await mount()
+      await openPicker()
+      await click(confirm())
+      await act(async () => {
+        root.render(
+          createElement(
+            LocaleProvider,
+            { initial: 'vi' },
+            createElement(DocumentsHome, {
+              workspaceId: 'ws-2',
+              workspaces,
+              onOpenDocument,
+              sidebarHost: sidebarSlot,
+              initialSubView: 'elsewhere',
+            }),
+          ),
+        )
+      })
+      await flush()
+      await act(async () => {
+        answer(ok({ id: 'd-new' }))
+      })
+      await flush()
+      expect(host.textContent).not.toContain('Đã lưu bản sao')
+    })
+
+    it('is not offered by a shell without the call', async () => {
+      delete api.uniworkSaveSource
+      await mount()
+      expect(await actions('s-yes')).not.toContain('save')
+    })
   })
 })

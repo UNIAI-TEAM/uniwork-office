@@ -44,6 +44,7 @@ import {
 import { createStoreLayer } from '../src/main/uniwork-sync/store'
 import { createSafeStorageKeyProvider } from '../src/main/uniwork-sync/keys'
 import { createLockableSafeStorage } from '../src/main/uniwork-sync/test-kit/compliance'
+import { asPressed } from './uniwork-docs-owner-fixture'
 
 /**
  * G8-17 S18: create a blank document, upload a file, rename, archive / restore
@@ -328,7 +329,10 @@ function fakeServer(
     archived: false,
     revision: 41,
     /** every document the server now holds, by id */
-    documents: new Map<string, { title: string; bytes: Uint8Array; archived?: boolean }>(),
+    documents: new Map<
+      string,
+      { title: string; bytes: Uint8Array; archived?: boolean; revision?: number }
+    >(),
     /** D's create dedupe: the row id a create Idempotency-Key produced */
     createdByKey: new Map<string, string>(),
     /** checksum_sha256 the upload POST answered, keyed by its upload_id */
@@ -365,13 +369,17 @@ function fakeServer(
   /** every request the fake saw, in order */
   const calls: Call[] = []
 
+  /** a document made here starts at revision 1, as D makes it */
+  const revisionOf = (id: string) =>
+    id === DOC ? state.revision : (state.documents.get(id)?.revision ?? 1)
+
   const docJson = (id: string) => ({
     id,
     organization_id: 'org_a',
     workspace_id: WS,
     title: id === DOC ? state.title : (state.documents.get(id)?.title ?? 'new.docx'),
     kind: state.kind,
-    revision: String(state.revision),
+    revision: String(revisionOf(id)),
     current_version: 1,
     ...(options.omitMyLevel ? {} : { my_level: state.myLevel }),
     ...(state.visibility && id === DOC ? { visibility: state.visibility } : {}),
@@ -752,12 +760,14 @@ function fakeServer(
       const body = JSON.parse(String(init.body)) as { upload_id: string; base_revision: string }
       call.body = body
       const id = commit[1]!
-      if (body.base_revision !== String(state.revision)) {
+      if (body.base_revision !== String(revisionOf(id))) {
         return envelope(409, 'document_version_conflict')
       }
-      state.revision += 1
+      const row = state.documents.get(id)
+      if (id !== DOC && row) row.revision = revisionOf(id) + 1
+      else state.revision += 1
       return json(200, {
-        document: { ...docJson(id), revision: String(state.revision) },
+        document: docJson(id),
         version: {
           id: `ver_${id}`,
           document_id: id,
@@ -1218,6 +1228,7 @@ function setup(
     pushLaunch: () => undefined,
     reveal: () => undefined,
   })
+  asPressed(service)
   return {
     service,
     ui,
@@ -3902,7 +3913,7 @@ describe('the FD-11 tree-changed push', () => {
 
     releasePost()
     const created = await createPromise
-    expect(created.ok).toBe(true)
+    expect(created).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -3964,7 +3975,7 @@ describe('the FD-11 tree-changed push', () => {
 
     releasePost()
     const created = await createPromise
-    expect(created.ok).toBe(true)
+    expect(created).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -4081,7 +4092,7 @@ describe('the FD-11 tree-changed push', () => {
     await onPostReached
     ctx.setIdentity(null)
     releasePost()
-    expect((await firstCreate).ok).toBe(true)
+    expect(await firstCreate).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -4108,7 +4119,7 @@ describe('the FD-11 tree-changed push', () => {
     await onPostReached
     ctx.setIdentity({ accountId: 'acc_2', deviceSessionId: 'dev_2', deploymentId: 'default' })
     releasePost()
-    expect((await secondCreate).ok).toBe(true)
+    expect(await secondCreate).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -4235,7 +4246,7 @@ describe('the FD-11 tree-changed push', () => {
 
     releasePost()
     const created = await createPromise
-    expect(created.ok).toBe(true)
+    expect(created).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -4300,7 +4311,7 @@ describe('the FD-11 tree-changed push', () => {
 
     releasePost()
     const created = await createPromise
-    expect(created.ok).toBe(true)
+    expect(created).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -4578,7 +4589,8 @@ describe('SAVE-01 first save', () => {
       target: { kind: 'my_folder' },
     })
 
-    expect(saved.ok).toBe(true)
+    // UNI-3045: nor is the answer for whoever is there next
+    expect(saved).toEqual({ ok: false, error: 'not_signed_in' })
     expect(ctx.treeChanged).toEqual([])
   })
 
@@ -5625,11 +5637,13 @@ describe('SAVE-01 first save r2 (S01-R1 fixes)', () => {
       writeFileSync(file, 'bytes')
 
       if ('getDocumentFailsFor' in mode) {
-        // the created id is up_1: refuse its detail read
+        // the created id is up_1: refuse its detail read, once (UNI-3045: it is read again
+        // before it goes to the trash, and stays when that read fails too)
         const orig = server.fetch
+        let refusals = 0
         server.fetch = ((url: string, init: RequestInit) => {
           const m = /^.*\/documents\/(up_\d+)$/.exec(new URL(url).pathname)
-          if (m && init.method === 'GET') {
+          if (m && init.method === 'GET' && ++refusals === 1) {
             return Promise.resolve(
               new Response(JSON.stringify({ error: { code: 'unavailable' } }), {
                 status: 500,
@@ -5744,7 +5758,7 @@ describe('SAVE-01 first save r2 (S01-R1 fixes)', () => {
     }
     expect(bound.schema).toBe(2)
     expect(bound.documentId).toBe('up_1')
-    expect(bound.baseRevision).toBe('41')
+    expect(bound.baseRevision).toBe('1')
     expect(bound.baseVersion).toBe(1)
     expect(bound.baseChecksum).toBe(hex(enc('bytes v1')))
 
@@ -6625,7 +6639,7 @@ describe('SAVE-01 first save r4 (S01-R2-4 restart dedupe)', () => {
 
       const again = await t.save(setup(t.server, { syncStore: true }).service)
 
-      expect(again).toEqual({ ok: false, error: 'conflict' })
+      expect(again).toEqual({ ok: false, error: 'first_save_made_earlier' })
       expect(readFileSync(copy, 'utf8')).toBe('edits next to a lost binding')
       expect(existsSync(binding)).toBe(false)
       expect(archives(t.server)).toEqual([])
@@ -6675,7 +6689,7 @@ describe('SAVE-01 first save r4 (S01-R2-4 restart dedupe)', () => {
         : (real.readdir as (...a: unknown[]) => Promise<unknown>)(path, ...rest)) as never)
     try {
       const again = await setup(server, { syncStore: true }).service.firstSave(input(file))
-      expect(again).toEqual({ ok: false, error: 'conflict' })
+      expect(again).toEqual({ ok: false, error: 'first_save_made_earlier' })
     } finally {
       vi.mocked(readdir).mockImplementation(((...args: unknown[]) =>
         (real.readdir as (...a: unknown[]) => Promise<unknown>)(...args)) as never)
@@ -6829,22 +6843,20 @@ describe('SAVE-01 first save r4 (S01-R2-4 restart dedupe)', () => {
   })
 
   it.each(kinds)(
-    '(i) R1-12 %s: bind and compensation archive both fail: the orphan keeps its key, a restart reuses key + document',
+    '(i) R1-12 %s: bind and compensation archive both fail: the orphan keeps its record, a restart binds the same document',
     async (kind) => {
       const t = arrange(kind, { archiveFailsFor: [kind === 'chunked' ? 'new_1' : 'up_1'] })
       const first = setup(t.server, { syncStore: true })
       vi.spyOn(first.service.store, 'write').mockRejectedValueOnce(new Error('disk full'))
       const orphaned = await t.save(first.service)
       expect(orphaned.ok ? '' : orphaned.error).toBe('first_save_orphaned')
-      const keyOfFirst = t.creates()[0]!.idempotencyKey
       expect(t.rows()).toHaveLength(1)
       const id = t.rows()[0]!
 
       const restarted = await t.save(setup(t.server, { syncStore: true }).service)
 
       expect(restarted.ok).toBe(true)
-      expect(t.creates()).toHaveLength(2)
-      expect(t.creates()[1]!.idempotencyKey).toBe(keyOfFirst)
+      expect(t.creates()).toHaveLength(1)
       expect(t.rows()).toEqual([id])
       expect(JSON.parse(readFileSync(t.bindingOf(id), 'utf8')).documentId).toBe(id)
       expect(t.server.state.documents.get(id)?.archived).toBeUndefined()

@@ -1,4 +1,5 @@
 import type { BatchUploadFailure, BatchUploadPhase } from '../../../shared/folder-upload-api'
+import type { UniworkWriteOwner } from '../../../shared/home-api'
 import type { AppFolderUploadPlan } from './scan'
 
 /**
@@ -25,7 +26,7 @@ export interface FolderUploadRunProgress {
   error?: { code: string; retryAfterSeconds?: number }
 }
 
-export interface FolderUploadRunOptions {
+export interface FolderUploadRunOptions extends UniworkWriteOwner {
   /** minted by the service; every later call and every progress event names the run by it */
   runId: string
   workspaceId: string
