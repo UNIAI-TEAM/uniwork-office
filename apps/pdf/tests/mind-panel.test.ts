@@ -12,6 +12,8 @@ import { aiUniworkText } from '../../../packages/ui/src/strings-ai-uniwork'
 import { mindText } from '../../../packages/ui/src/strings-mind-document'
 import { EditHistory } from '../src/renderer/ai/edit-history'
 import { PdfMindPanel } from '../src/renderer/ai/PdfMindPanel'
+import { resolveTextEdit } from '../src/renderer/text-edit-preview'
+import type { LocalTextEdit } from '../src/renderer/text-edit-preview'
 import type { PdfAppDeps } from '../src/renderer/ai/tools'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 
@@ -218,6 +220,44 @@ describe('the PDF’s Mind dock', () => {
     expect(w.history.runOpen).toBe(false)
     expect(w.server.stops).toEqual(['T1'])
     expect(mindRun.mock.calls.at(-1)![0]).toBe(false)
+  })
+
+  it('reads and searches the text as the unsaved edits leave it', async () => {
+    const index = [
+      {
+        text: 'foo bar',
+        lower: 'foo bar',
+        items: [{ start: 0, end: 7, x: 10, y: 700, w: 70, h: 10 }],
+      },
+    ]
+    const pending: LocalTextEdit[] = []
+    const w = await ask(
+      [
+        { id: 'e', name: 'edit_text', input: { page: 1, old_text: 'bar', new_text: 'baz' } },
+        { id: 's', name: 'search_text', input: { query: 'baz' } },
+        { id: 'r', name: 'read_pages', input: { start: 1 } },
+      ],
+      {
+        doc: () => ({ numPages: 2 }),
+        pageGeom: () => ({ pw: 600, ph: 800, rot: 0 }),
+        searchIndex: () => Promise.resolve(index),
+        pageEntry: (i: number) => Promise.resolve(index[i]),
+        textInserts: () => [],
+        textEdits: () => pending,
+        ocrText: () => null,
+        editText: async (raw: Parameters<typeof resolveTextEdit>[1]) => {
+          const resolved = resolveTextEdit(pending, raw)
+          if ('reason' in resolved) return resolved.reason
+          pending.push({ id: 'e1', input: resolved.input })
+          return null
+        },
+      },
+    )
+
+    const results = w.server.sent[0]!.results.map((result) => result.content)
+    expect(results[1]).toContain('baz')
+    expect(results[1]).not.toMatch(/no matches/i)
+    expect(results[2]).toContain('foo baz')
   })
 
   it('answers the waiting card, and the turn goes on', async () => {
