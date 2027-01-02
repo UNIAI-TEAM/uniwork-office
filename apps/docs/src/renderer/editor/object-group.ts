@@ -546,6 +546,9 @@ function dragSharedDrawing(view: EditorView, event: MouseEvent): boolean {
   const startX = event.clientX
   const startY = event.clientY
   let dragging = false
+  // UniWork: the release reaches the paragraph's own handler first, which reads the object's
+  // selection as a text drag and drops the others; hold them and select them again
+  holdObjectSelection(view)
   const onMove = (e: MouseEvent) => {
     const dx = e.clientX - startX
     const dy = e.clientY - startY
@@ -558,7 +561,9 @@ function dragSharedDrawing(view: EditorView, event: MouseEvent): boolean {
     window.removeEventListener('mousemove', onMove)
     window.removeEventListener('mouseup', onUp)
     riding.rest()
+    const held = releaseHeldObjects(view)
     if (!dragging) return
+    if (held.length === units.length - 1) view.dispatch(setObjectUnits(view.state.tr, units))
     const now = selectedObjectUnits(view.state)
     if (now.length !== units.length || !now.every((unit, i) => sameUnit(unit, units[i]))) return
     const dx = e.clientX - startX
