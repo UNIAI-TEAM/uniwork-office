@@ -398,7 +398,7 @@ export function AiPanel({
     gate: permitGate,
     submit: (text, meta) => {
       // the QC pass edits the deck with busy=false: refuse and let the pump retry
-      if (needModelHint !== null || qcRunningRef.current || runStartingRef.current) return false
+      if (needModelHint !== null || sendTaken()) return false
       if (uniworkSendBlockedRef.current) return false
       const loop = loopRef.current
       if (!loop || loop.busy) return false
@@ -697,6 +697,11 @@ export function AiPanel({
   /** pages on their way into the deck: a batch closes after them, and the next one opens after it */
   const deckWritesRef = useRef(new Set<Promise<unknown>>())
   const batchClosedRef = useRef<Promise<unknown>>(Promise.resolve())
+  /** the conversation whose turn has ended and whose batch still closes: it gets its Undo first */
+  const closingRef = useRef<SkillState | null>(null)
+  /** a send is being prepared, or the turn before it is not over yet: no other one starts */
+  const sendTaken = () =>
+    runStartingRef.current || qcRunningRef.current || closingRef.current === conversationRef.current
   const inputEditedSinceRunRef = useRef(false)
   /** This run's rollback batch — carried onto the QC entry when a QC pass
       follows (mid-turn segments never show the action toolbar) */
@@ -740,7 +745,10 @@ export function AiPanel({
     // with nothing to wait for it ends at once: the window may be going
     const closed = writes.length > 0 ? Promise.allSettled(writes).then(end) : end()
     batchClosedRef.current = closed.catch(() => undefined)
-    const id = await closed
+    closingRef.current = conversation
+    const id = await closed.finally(() => {
+      if (closingRef.current === conversation) closingRef.current = null
+    })
     if (typeof id !== 'number' || conversationRef.current !== conversation) return
     runSnapshotIdRef.current = id
     patchLastAssistant({ snapshotId: id })
@@ -1766,8 +1774,7 @@ export function AiPanel({
     // so duplicate triggers must be blocked synchronously (e.g. StrictMode double-running the preset autoRun effect),
     // otherwise two sets of bubbles get pushed and the earlier assistant placeholder stays at "thinking" forever.
     // qcRunningRef: the post-generation QC pass edits the deck outside the main loop — no concurrent runs
-    if (!instruction || !loop || loop.busy || runStartingRef.current || qcRunningRef.current)
-      return false
+    if (!instruction || !loop || loop.busy || sendTaken()) return false
     runSkillsRef.current = opts?.prepared ?? null
     runStartingRef.current = true
     // a retry is of the same words
@@ -1918,7 +1925,7 @@ export function AiPanel({
   const runQueuePage = (instruction: string, permit: () => UniworkPermit, save?: () => void) =>
     new Promise<boolean>((resolve) => {
       const loop = loopRef.current
-      if (!loop || loop.busy || runStartingRef.current || qcRunningRef.current || queueRefused()) {
+      if (!loop || loop.busy || sendTaken() || queueRefused()) {
         resolve(false)
         return
       }
@@ -2009,8 +2016,7 @@ export function AiPanel({
   const sendEditQueue = async () => {
     const items = editQueue ?? []
     const loop = loopRef.current
-    if (items.length === 0 || !loop || loop.busy || runStartingRef.current || qcRunningRef.current)
-      return
+    if (items.length === 0 || !loop || loop.busy || sendTaken()) return
     // refused: nothing is posted and nothing leaves the queue
     if (queueRefused()) return
     // one permission for the whole submission: a later page goes where the first one was sent

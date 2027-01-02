@@ -11,6 +11,7 @@ import type { AgentSkill } from '@genoffice/agent-core'
 const harness = vi.hoisted(() => ({
   runs: [] as string[],
   finishRun: null as (() => void) | null,
+  stopRun: null as (() => void) | null,
   failRun: null as ((error: string, key: string) => void) | null,
   /** the deck access the panel's own skill was built with */
   access: null as null | Record<string, (...args: unknown[]) => Promise<unknown>>,
@@ -38,15 +39,17 @@ vi.mock('@genoffice/agent-core', async (orig) => {
         this.busy = false
         this.events?.onError?.(error, key)
       }
-      harness.finishRun = () => {
+      const done = (cancelled: boolean) => {
         this.busy = false
         this.events?.onDone?.({
           text: 'reply',
-          cancelled: false,
+          cancelled,
           turnLimit: false,
           truncated: false,
         })
       }
+      harness.finishRun = () => done(false)
+      harness.stopRun = () => done(true)
     }
     cancel(): void {}
     /** as the real loop: what was going on ends without a word */
@@ -144,6 +147,7 @@ describe('slides: the later loops of one press', () => {
     harness.runs.length = 0
     harness.checked.length = 0
     harness.finishRun = null
+    harness.stopRun = null
     harness.access = null
     harness.skill = null
     harness.restored = null
@@ -590,6 +594,53 @@ describe('slides: the later loops of one press', () => {
     expect(harness.runs.at(-1)).toBe('in the new chat')
     await panel.finishRun()
     expect(harness.checked).toEqual([])
+  })
+
+  it('a question handed over while the stopped one still closes waits in the box', async () => {
+    const panel = await mount()
+    await panel.render({ preset: { text: 'make the deck', autoRun: true, nonce: 1 } })
+    let land!: () => void
+    panel.api.landGeneratedPages = () =>
+      new Promise((resolve) => (land = () => resolve({ path: '', slides: [slide('a')] })))
+    const written = harness.access!.regenerateSlide!(0, 'marker')
+    await act(async () => container.querySelector<HTMLButtonElement>('.ai-stop-btn')!.click())
+    await act(async () => harness.stopRun!())
+    await flush()
+    await panel.render({ preset: { text: 'another one', autoRun: true, nonce: 2 } })
+    expect(box().value).toBe('another one')
+    expect(container.querySelectorAll('.ai-msg-user')).toHaveLength(1)
+    await act(async () => {
+      land()
+      await written
+    })
+    await flush()
+    // the Undo is the one of the turn that made the page
+    expect(panel.api.beginHistoryBatch).toHaveBeenCalledTimes(1)
+    expect(undoes()).toBe(1)
+    expect(panel.busy()).toBe(false)
+    await act(async () => container.querySelector<HTMLButtonElement>('.ai-send-btn')!.click())
+    await flush()
+    expect(harness.runs).toEqual(['make the deck', 'another one'])
+  })
+
+  it('the line that says why a queue was not sent has its own time', async () => {
+    await mount({ editQueue: [queued('k0', 7, 'deleted')] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const step = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+    try {
+      const press = () =>
+        act(async () => container.querySelector<HTMLButtonElement>('.ai-queue-send')!.click())
+      const line = () => container.querySelector('.ai-attach-notice')?.textContent ?? ''
+      await press()
+      await step(4000)
+      await press()
+      await step(2000)
+      expect(line(), 'the first one does not take it away').toContain('bolder k0 — ')
+      await step(3500)
+      expect(line()).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   const plan = { core_hook: 'hook', style: 'calm', pages: [{ title: 'Plans of A' }] }

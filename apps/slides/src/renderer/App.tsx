@@ -736,6 +736,8 @@ export function App() {
   dockYieldsRef.current = { yields: dockYields, preferred: showAi }
   /** the dock the layout shows: the stored preference, unless it yields to the stage */
   const aiDockOpen = showAi && !(dockYields && !dockExpandedByUser)
+  /** these views have the window to themselves: the dock is hidden, its panel goes on collapsed */
+  const aiDockAway = viewMode === 'sorter' || viewMode === 'reading'
   const [commentsFocusNonce, setCommentsFocusNonce] = useState(0)
   /** Notes/comments must be re-fetched after undo/redo (they're not in RenderSlide) */
   const [annotationsNonce, setAnnotationsNonce] = useState(0)
@@ -3944,13 +3946,15 @@ export function App() {
       />
 
       <div className="app-main">
-        {aiEnabled && slide && viewMode !== 'reading' && viewMode !== 'sorter' && (
+        {aiEnabled && slide && (
           <div
             className={`ai-dock${aiDockOpen && aiSettings ? '' : ' collapsed'}${
-              !aiSidebarEnabled && !showAi ? ' ai-dock-off' : ''
+              aiDockAway || (!aiSidebarEnabled && !showAi) ? ' ai-dock-off' : ''
             }`}
+            style={aiDockAway ? { display: 'none' } : undefined}
           >
-            {/* always mounted once settings load: collapse must not drop state or in-flight runs */}
+            {/* always mounted once settings load: collapse and another view must not drop state or
+                in-flight runs */}
             {aiSettings ? (
               <Suspense fallback={null}>
                 <AiPanel
@@ -3966,10 +3970,10 @@ export function App() {
                   settings={aiSettings}
                   preset={aiPreset}
                   handed={aiHanded}
-                  presetReady={booted}
-                  open={aiDockOpen}
+                  presetReady={booted && !aiDockAway}
+                  open={aiDockOpen && !aiDockAway}
                   dockHidden={!!slideShow || !!presenter}
-                  onExpand={toggleAi}
+                  onExpand={aiDockAway ? undefined : toggleAi}
                   onCollapse={toggleAi}
                   onUndo={() => void undo()}
                   onPathChange={(p) => {
