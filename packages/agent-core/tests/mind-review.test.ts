@@ -259,6 +259,27 @@ describe('mind review', () => {
     expect(h.file.title).toBe('Q4')
   })
 
+  it('does not approve a plan whose file changed while it waited, where nothing else is shown', async () => {
+    const plan = { steps: [{ where: 'Tiêu đề', what: 'Đổi thành Quý 4' }] }
+    const call = (id: string, n: number) => ({
+      frames: [
+        runFrame(1),
+        clientTools(2, n, [{ id, name: 'present_plan', input: plan, needs_person: true }]),
+      ],
+    })
+    const server = new FakeMindServer()
+    server.segments = [[call('p', 1)], [call('q', 2)], [answered]]
+    const h = harness(server, false)
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+    h.file.title = 'Người gõ'
+    await h.press(true)
+
+    expect(server.sent[0]!.results[0]!.content).toMatch(/^Error: The file changed.*not approved/)
+    // the plan presented next says why it is asked again
+    expect(h.reviews[1]).toEqual({ kind: 'plan', steps: plan.steps, fileChanged: true })
+  })
+
   it('takes a card left waiting too long as a refusal', async () => {
     const server = new FakeMindServer()
     server.segments = [[step([edit('a', 'Mới')])], [answered]]

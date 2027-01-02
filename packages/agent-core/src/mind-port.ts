@@ -26,7 +26,7 @@ export interface MindPlanStep {
 export type MindReview =
   /** `fileChanged`: asked again because the file changed while the last card waited */
   | { kind: 'changes'; changes: MindChange[]; fileChanged: boolean }
-  | { kind: 'plan'; steps: MindPlanStep[] }
+  | { kind: 'plan'; steps: MindPlanStep[]; fileChanged?: true }
 
 /**
  * A refusal the server answered with its code (mind_busy, mind_moved, …). The
