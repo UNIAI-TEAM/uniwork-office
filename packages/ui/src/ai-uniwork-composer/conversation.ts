@@ -7,7 +7,9 @@ export interface UniworkAskedFor {
 }
 
 /**
- * The conversation of one panel has one account and organization, those of its first question.
+ * The conversation of one panel has one account and organization, those of its first turn. A
+ * question is saved, and signed, when it has joined the conversation (`begin`), so the last saved
+ * message always says whose conversation it is.
  * Before the first run for another one it starts anew, as New chat does. Not knowing one of them for
  * a moment is not another one. The send gate holds it: it knows whom the panel shows.
  */
@@ -71,8 +73,6 @@ export function createUniworkConversation(
       unsaid = false
     },
     sign: (role) => {
-      // its bubble is on screen from here on, whether it runs or not
-      if (role === 'user' && !unsaid) asked ??= now()
       const who = role === 'user' ? now() : asked
       return named(who) ? { askedFor: { account: who.account, org: who.org } } : {}
     },

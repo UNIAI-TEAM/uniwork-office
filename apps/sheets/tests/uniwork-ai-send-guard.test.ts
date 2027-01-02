@@ -619,7 +619,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     const body = app.slice(start, app.indexOf('runToolsRef.current = []', start))
     expect(body).toMatch(/if \(!instruction \|\| aiBusy\) return false/)
     expect(app.slice(start)).toMatch(
-      /if \(agentConfigured\) \{\s*runAgent\(instruction, sentAtts, prepared\)[\s\S]*?runDeterministicPlan\(instruction\)/,
+      /if \(agentConfigured\) \{\s*runAgent\(instruction, sentAtts, save, prepared\)[\s\S]*?runDeterministicPlan\(instruction\)/,
     )
   })
 

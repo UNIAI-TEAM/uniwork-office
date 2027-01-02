@@ -79,7 +79,6 @@ import {
   belowDraft,
   useHandedQuestion,
   type HandedQuestions,
-  type UniworkPermit,
   UniworkDisclosureShort,
   useUniworkSendGate,
   type AiScopeQuoteData,
@@ -451,9 +450,8 @@ export const AiPanel = memo(function AiPanel({
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
   const attachmentsRef = useRef(attachments)
   attachmentsRef.current = attachments
-  const sendSeqRef = useRef(0)
-  /** the permission of the send being prepared */
-  const preparingRef = useRef<(() => UniworkPermit) | null>(null)
+  /** the send being prepared: no other one starts until it starts or ends without a run */
+  const sendRef = useRef<{ readonly end: (failure?: string) => void } | null>(null)
   const [attachNotice, setAttachNotice] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const attachmentPreviews = useAttachmentPreviews({
@@ -1108,6 +1106,13 @@ export const AiPanel = memo(function AiPanel({
     readonly scope: AiScopeQuoteData | undefined
     readonly fence: readonly number[] | null
   }
+  /** a question of the conversation on screen from here on, and saved as one */
+  const joinConversation = (turn: Turn) => {
+    beginConversation()
+    // what the user saw: a restored transcript must not surface the internal batch protocol text
+    // behind a queue submission
+    persistMessage('user', turn.display, undefined, turn.files, turn.scope)
+  }
   /** what Retry sends: a turn that started, or whose start failed */
   const keepForRetry = (turn: Turn, unsent?: AttachmentMeta[]) => {
     runInstructionRef.current = turn.instruction
@@ -1122,8 +1127,8 @@ export const AiPanel = memo(function AiPanel({
    * Mind may read and what Retry sends belong to turns that started.
    */
   const startTurn = (turn: Turn) => {
-    preparingRef.current = null
-    beginConversation()
+    sendRef.current = null
+    joinConversation(turn)
     keepForRetry(turn)
     queueRunRef.current = turn.queueRun
     rememberFiles(turn.files)
@@ -1145,7 +1150,8 @@ export const AiPanel = memo(function AiPanel({
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
     const loop = loopRef.current
-    if (needModelHint !== null || !instruction || !loop || loop.busy) return false
+    if (needModelHint !== null || !instruction || !loop || loop.busy || sendRef.current)
+      return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
     const permit = prepared?.permit ?? uniworkGate.permit()
@@ -1185,12 +1191,6 @@ export const AiPanel = memo(function AiPanel({
     ])
     if (boxFiles) setPrompt(clearSentText(instruction))
     setBusy(true)
-    // persist what the user saw — a restored transcript must not surface the
-    // internal batch protocol text behind a queue submission
-    persistMessage('user', displayText ?? instruction, undefined, sentAtts, scope)
-    // Stop / New chat during the pre-run reads (settings, image bytes) bump the sequence; a stale send never starts the loop
-    const seq = ++sendSeqRef.current
-    preparingRef.current = permit
     const giveBack = () => {
       prepared?.restore()
       // an element ask goes back as the user phrased it, never its protocol text
@@ -1202,48 +1202,47 @@ export const AiPanel = memo(function AiPanel({
           ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
         ])
     }
+    /** every way it ends without a run, New chat and the panel's end apart: stopped, or `failure` */
+    const end = (failure?: string) => {
+      sendRef.current = null
+      setBusy(false)
+      const given = permit()
+      if (given !== 'same') {
+        // for another organization or file than the conversation on screen: nothing of it stays
+        setChat((prev) => prev.slice(0, -2))
+        if (given !== 'stranger') giveBack()
+        return
+      }
+      joinConversation(turn)
+      if (failure === undefined) {
+        // stopped: not sent, with a Retry
+        setChat((prev) => [...prev.slice(0, -2), { ...prev.at(-2)!, undelivered: true }])
+        return
+      }
+      keepForRetry(turn, sentAtts)
+      giveBack()
+      patchLast({ streaming: false, text: failure, isError: true })
+    }
+    const sending = { end }
+    sendRef.current = sending
+    // stopped, a new chat, or the panel went (another account): asked after every await
+    const gone = () => !mountedRef.current || sendRef.current !== sending
     void (async () => {
       try {
         const s = await window.htmlApi.getAiSettings()
         settingsRef.current = s
         const images = sentAtts.length > 0 ? await collectImages(sentAtts) : []
-        if (
-          !mountedRef.current ||
-          seq !== sendSeqRef.current ||
-          (prepared && !prepared.isCurrent())
-        )
-          return
-        // the organization or the file changed since Send: no run, and the words go back
-        const given = permit()
-        if (given !== 'same') {
-          preparingRef.current = null
-          setChat((prev) => prev.slice(0, -2))
-          setBusy(false)
-          if (given === 'stranger') return
-          giveBack()
+        if (gone()) return
+        // the organization or the file changed since Send: no run
+        if (permit() !== 'same') {
+          end()
           return
         }
         startTurn(turn)
         await loop.run(prepared?.instruction ?? instruction, images.length > 0 ? images : undefined)
       } catch (err) {
         // a send cancelled during its pre-run reads must not paint its error onto a later turn's bubble
-        if (
-          !mountedRef.current ||
-          seq !== sendSeqRef.current ||
-          (prepared && !prepared.isCurrent())
-        )
-          return
-        preparingRef.current = null
-        if (permit() === 'same') beginConversation()
-        keepForRetry(turn, sentAtts)
-        giveBack()
-        patchLast({
-          streaming: false,
-          text: err instanceof Error ? err.message : String(err),
-          isError: true,
-        })
-        queueRunRef.current = false
-        setBusy(false)
+        if (!gone()) end(err instanceof Error ? err.message : String(err))
       }
     })()
     return true
@@ -1288,24 +1287,6 @@ export const AiPanel = memo(function AiPanel({
     setActivePartial(null)
   }
 
-  /** pre-run send in flight (reads before loop.run): cancelling it drops the empty reply and marks the message undelivered */
-  const cancelPendingSend = (): void => {
-    sendSeqRef.current++
-    // its question stays on screen, with a Retry
-    if (preparingRef.current?.() === 'same') beginConversation()
-    preparingRef.current = null
-    setChat((prev) => {
-      const last = prev.at(-1)
-      if (!last || last.role !== 'assistant' || !last.streaming || last.text) return prev
-      const rest = prev.slice(0, -1)
-      const user = rest.at(-1)
-      if (user?.role === 'user') rest[rest.length - 1] = { ...user, undelivered: true }
-      return rest
-    })
-    queueRunRef.current = false
-    setBusy(false)
-  }
-
   /** Enter while a reply runs: the draft joins the queue above the composer */
   const enqueueDraft = () => {
     // the draft a send is still preparing is on its way already
@@ -1320,12 +1301,13 @@ export const AiPanel = memo(function AiPanel({
   }
 
   const stop = (): void => {
+    sendRef.current?.end()
     skillAttachments.cancel()
     msgQueue.hold()
     dismissCards()
     const loop = loopRef.current
     if (loop?.busy) loop.cancel()
-    else cancelPendingSend()
+    else setBusy(false)
     inputRef.current?.focus()
   }
 
@@ -1372,7 +1354,7 @@ export const AiPanel = memo(function AiPanel({
       // there unless a refusal moved it to the UniWork AI disclosure (acknowledge first)
       const kept = preset.fenceSids ? (preset.displayText ?? preset.text) : preset.text
       const toComposer = (refused: boolean) => {
-        setPrompt((draft) => (held ? belowDraft(draft, kept) : kept))
+        setPrompt((draft) => (held || refused ? belowDraft(draft, kept) : kept))
         if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
       }
       // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
@@ -1516,7 +1498,7 @@ export const AiPanel = memo(function AiPanel({
   const newChat = () => {
     dropHandedQuestions()
     msgQueue.clear()
-    preparingRef.current = null
+    sendRef.current = null
     stop()
     uniworkGate.conversation.forget()
     leaveConversation(0)

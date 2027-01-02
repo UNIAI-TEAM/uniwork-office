@@ -468,8 +468,8 @@ export function AiPanel({
   })
   /** Wall-clock start of the current run, drives the elapsed badge */
   const runStartedAtRef = useRef(0)
-  /** a send waiting on a phased open's tail; Stop / New chat abort it before it runs */
-  const pendingSendRef = useRef<{ aborted: boolean } | null>(null)
+  /** the send being prepared: no other one starts until it starts or ends without a run */
+  const pendingSendRef = useRef<{ readonly end: () => void } | null>(null)
   const [chat, setChat] = useState<ChatEntry[]>([])
   /** the ask-before-saving card of the last run (a never-saved document it changed); one per run */
   const [saveOffer, setSaveOffer] = useState<{ name: string } | null>(null)
@@ -1133,7 +1133,7 @@ export function AiPanel({
       // held); the composer takes focus once the chat pane shows, unless a refusal moved it to the
       // UniWork AI disclosure (acknowledge first)
       const toComposer = (refused: boolean) => {
-        setInput((draft) => (held ? belowDraft(draft, preset.text) : preset.text))
+        setInput((draft) => (held || refused ? belowDraft(draft, preset.text) : preset.text))
         if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
       }
       // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
@@ -1293,11 +1293,8 @@ export function AiPanel({
     sentAttachmentsRef.current = []
   }
 
-  /**
-   * A turn starts, here and nowhere else: right before loop.run, after the last comparison. What
-   * Mind may read and what Retry sends belong to turns that started.
-   */
-  const startTurn = (
+  /** a question of the conversation on screen from here on, and saved as one */
+  const joinConversation = (
     instruction: string,
     files: AttachmentMeta[],
     scope: AiScopeQuoteData | undefined,
@@ -1307,6 +1304,20 @@ export function AiPanel({
       // this turn's own question and its reply
       leaveConversation(2)
     })
+    persistMessage('user', instruction, undefined, files, scope)
+  }
+
+  /**
+   * A turn starts, here and nowhere else: right before loop.run, after the last comparison. What
+   * Mind may read and what Retry sends belong to turns that started.
+   */
+  const startTurn = (
+    instruction: string,
+    files: AttachmentMeta[],
+    scope: AiScopeQuoteData | undefined,
+  ) => {
+    pendingSendRef.current = null
+    joinConversation(instruction, files, scope)
     const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
     sentAttachmentsRef.current = [
       ...sentAttachmentsRef.current,
@@ -1381,11 +1392,33 @@ export function AiPanel({
     )
     runStartedAtRef.current = Date.now()
     setBusy(true)
-    // claimed before the async image read so Stop / New chat can flag this send at any point
+    // claimed before the async image read so Stop / New chat can end this send at any point
     const generation = currentDocGeneration()
-    const pending = { aborted: false }
+    /** every way it ends without a run, New chat and the panel's end apart */
+    const end = () => {
+      pendingSendRef.current = null
+      setBusy(false)
+      const given = permit()
+      if (given === 'same') {
+        // stopped, or what it was about is gone: the question stays on screen, without a reply
+        joinConversation(instruction, sentAtts, scope)
+        setChat((prev) => prev.slice(0, -1))
+        return
+      }
+      // for another organization or file than the conversation on screen: nothing of it stays
+      setChat((prev) => prev.slice(0, -2))
+      if (given === 'stranger') return
+      prepared?.restore()
+      if (instruction !== DOCS_CONTINUE_INSTRUCTION)
+        setInput((draft) => belowDraft(draft, instruction))
+      if (sentAtts.length > 0)
+        setAttachments((prev) => [
+          ...prev,
+          ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
+        ])
+    }
+    const pending = { end }
     pendingSendRef.current = pending
-    persistMessage('user', instruction, undefined, sentAtts, scope)
     // a rejected image read must not strand the run (busy would stay true forever): degrade to a no-image send
     void collectImageAttachments(sentAtts)
       .catch((): AgentImage[] => {
@@ -1396,42 +1429,13 @@ export function AiPanel({
       // a phased open still streaming its tail: the context must describe the whole document
       .then(async (images) => {
         await waitForFullContent()
-        // a newer send (after New chat) owns the panel now: leave its state alone
-        if (pendingSendRef.current !== pending) return
-        pendingSendRef.current = null
-        // the panel went meanwhile (another account, another document): nothing may start
-        if (!mountedRef.current) return
-        // the wait ended because another document replaced this one, or the
-        // user stopped / reset the chat meanwhile: nothing to run
-        if (
-          pending.aborted ||
-          currentDocGeneration() !== generation ||
-          (prepared && !prepared.isCurrent()) ||
-          scopeGone(scope)
-        ) {
-          if (!pending.aborted && scope?.only) showScopeGone()
-          setChat((prev) =>
-            prev.filter(
-              (m, i) => !(i === prev.length - 1 && m.role === 'assistant' && m.streaming),
-            ),
-          )
-          setBusy(false)
-          return
-        }
-        // the organization or the file changed since Send: no run, and the words go back
+        // stopped, a new chat, or the panel went (another account): nothing may start
+        if (!mountedRef.current || pendingSendRef.current !== pending) return
+        // the organization, the file or what was selected is not that of Send: nothing to run
         const given = permit()
-        if (given !== 'same') {
-          setChat((prev) => prev.slice(0, -2))
-          setBusy(false)
-          if (given === 'stranger') return
-          prepared?.restore()
-          if (instruction !== DOCS_CONTINUE_INSTRUCTION)
-            setInput((draft) => belowDraft(draft, instruction))
-          if (sentAtts.length > 0)
-            setAttachments((prev) => [
-              ...prev,
-              ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
-            ])
+        if (given !== 'same' || currentDocGeneration() !== generation || scopeGone(scope)) {
+          if (given === 'same' && scope?.only) showScopeGone()
+          end()
           return
         }
         startTurn(instruction, sentAtts, scope)
@@ -1448,9 +1452,9 @@ export function AiPanel({
   }
 
   const cancel = () => {
+    pendingSendRef.current?.end()
     skillAttachments.cancel()
     msgQueue.hold()
-    if (pendingSendRef.current) pendingSendRef.current.aborted = true
     dismissClarify()
     loopRef.current?.cancel()
     inputRef.current?.focus()
@@ -1509,10 +1513,7 @@ export function AiPanel({
     dropHandedQuestions()
     skillAttachments.clear()
     msgQueue.clear()
-    if (pendingSendRef.current) {
-      pendingSendRef.current.aborted = true
-      pendingSendRef.current = null
-    }
+    pendingSendRef.current = null
     abandonWriter()
     dismissClarify()
     uniworkGate.conversation.forget()

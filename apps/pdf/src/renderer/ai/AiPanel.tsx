@@ -783,8 +783,8 @@ export function AiPanel({
     window.setTimeout(() => setScopeGone(false), 5000)
   }
 
-  /** the send being prepared; Stop and New chat end it */
-  const sendRef = useRef<{ readonly giveBack: () => void } | null>(null)
+  /** the send being prepared: no other one starts until it starts or ends without a run */
+  const sendRef = useRef<{ readonly end: (failure?: string) => void } | null>(null)
 
   /** what goes with a conversation; the last `keep` entries stay */
   const leaveConversation = (keep: number): void => {
@@ -798,10 +798,15 @@ export function AiPanel({
       dropHandedQuestions(true)
       leaveConversation(2)
     })
-  /** A turn starts, here and nowhere else: right before loop.run, after the last comparison. */
-  const startTurn = (instruction: string): void => {
-    sendRef.current = null
+  /** a question of the conversation on screen from here on, and saved as one */
+  const joinConversation = (instruction: string, scope: AiScopeQuoteData | undefined): void => {
     beginConversation()
+    persistMessage('user', instruction, undefined, scope)
+  }
+  /** A turn starts, here and nowhere else: right before loop.run, after the last comparison. */
+  const startTurn = (instruction: string, scope: AiScopeQuoteData | undefined): void => {
+    sendRef.current = null
+    joinConversation(instruction, scope)
     runQuestionRef.current = instruction
   }
 
@@ -820,7 +825,8 @@ export function AiPanel({
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
     const loop = loopRef.current
-    if (needModelHint !== null || !instruction || !loop || loop.busy) return false
+    if (needModelHint !== null || !instruction || !loop || loop.busy || sendRef.current)
+      return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
     const permit = prepared?.permit ?? uniworkGate.permit()
@@ -835,7 +841,6 @@ export function AiPanel({
     stickToBottomRef.current = true
     offerEpochRef.current++
     setSaveOffer(null)
-    persistMessage('user', instruction, undefined, scope)
     segTextRef.current = ''
     runTextsRef.current = []
     runToolsRef.current = []
@@ -856,27 +861,30 @@ export function AiPanel({
     setBusy(true)
     setPhase('thinking')
     runMutatedRef.current = false
-    const giveBack = (): void => {
-      prepared?.restore()
-      setPrompt((current) => current || instruction)
-      patchLast({ streaming: false })
-    }
-    const sending = { giveBack }
-    sendRef.current = sending
-    let started = false
-    // stopped, a new chat, or the panel went (another account): asked after every await
-    const gone = (): boolean =>
-      !mountedRef.current ||
-      (!started && sendRef.current !== sending) ||
-      (!!prepared && !prepared.isCurrent())
-    // the question stays on screen with the reason it did not run
-    const failed = (reason: string): void => {
+    /** every way it ends without a run, New chat and the panel's end apart: stopped, or `failure` */
+    const end = (failure?: string): void => {
       sendRef.current = null
-      if (permit() === 'same') beginConversation()
-      giveBack()
-      patchLast({ text: reason, isError: true })
       setBusy(false)
+      const given = permit()
+      if (given !== 'same') {
+        // for another organization or file than the conversation on screen: nothing of it stays
+        setChat((prev) => prev.slice(0, -2))
+        if (given === 'stranger') return
+      } else {
+        // the question stays on screen, with the reason it did not run
+        joinConversation(instruction, scope)
+        patchLast({
+          streaming: false,
+          ...(failure !== undefined ? { text: failure, isError: true } : {}),
+        })
+      }
+      prepared?.restore()
+      setPrompt((draft) => belowDraft(draft, instruction))
     }
+    const sending = { end }
+    sendRef.current = sending
+    // stopped, a new chat, or the panel went (another account): asked after every await
+    const gone = (): boolean => !mountedRef.current || sendRef.current !== sending
     void (async () => {
       try {
         // a region still being read: its words or its picture must be there before the run
@@ -888,42 +896,33 @@ export function AiPanel({
         // read in the same tick the skill builds its context, from the same selection
         const sel = apiRef.current.selection()
         if (scopeLost(scope)) {
-          failed(t('aiScopeOnlyGone'))
+          end(t('aiScopeOnlyGone'))
           return
         }
-        // the organization or the file changed since Send: no run, and the words go back
-        const given = permit()
-        if (given !== 'same') {
-          sendRef.current = null
-          setChat((prev) => prev.slice(0, -2))
-          setBusy(false)
-          if (given === 'stranger') return
-          prepared?.restore()
-          setPrompt((draft) => belowDraft(draft, instruction))
+        // the organization or the file changed since Send: no run
+        if (permit() !== 'same') {
+          end()
           return
         }
         scopedRunRef.current = scope?.only === true
         // a region with no text goes as a picture
         const picture = sel?.region ? (apiRef.current.regionImage?.() ?? null) : null
         pictureSentRef.current = picture !== null
-        started = true
-        startTurn(instruction)
+        startTurn(instruction, scope)
         await loop.run(
           prepared?.instruction ?? instruction,
           picture !== null ? [{ base64: picture, mime: 'image/png' }] : undefined,
           scope?.only ? { isolated: true } : undefined,
         )
       } catch (err) {
-        if (!gone()) failed(err instanceof Error ? err.message : String(err))
+        if (!gone()) end(err instanceof Error ? err.message : String(err))
       }
     })()
     return true
   }
 
   const stop = (): void => {
-    const sending = sendRef.current
-    sendRef.current = null
-    sending?.giveBack()
+    sendRef.current?.end()
     skillAttachments.cancel()
     if (!loopRef.current?.busy) setBusy(false)
     msgQueue.hold()
@@ -956,7 +955,7 @@ export function AiPanel({
       // held), and takes focus there unless a refusal moved it to the UniWork AI disclosure
       // (acknowledge first)
       const toComposer = (refused: boolean) => {
-        setPrompt((draft) => (held ? belowDraft(draft, preset.text) : preset.text))
+        setPrompt((draft) => (held || refused ? belowDraft(draft, preset.text) : preset.text))
         if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
       }
       // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot

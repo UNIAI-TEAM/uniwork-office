@@ -165,6 +165,7 @@ export function heldQuestionScenarios(
     regenerates = false,
     restoresFiles = false,
     startCanFail = false,
+    stopGivesBack = true,
   }: {
     startsRuns?: boolean
     /** the editor takes files, and its test answers with `world.files` */
@@ -175,6 +176,8 @@ export function heldQuestionScenarios(
     restoresFiles?: boolean
     /** what is read before the run may fail, and then nothing runs */
     startCanFail?: boolean
+    /** false where a stopped question stays on screen instead of going back to the box */
+    stopGivesBack?: boolean
   } = {},
 ): void {
   const on = async (
@@ -275,7 +278,13 @@ export function heldQuestionScenarios(
   }
 
   if (startsRuns)
-    queuedMessageScenarios(mount, { attaches, regenerates, restoresFiles, startCanFail })
+    queuedMessageScenarios(mount, {
+      attaches,
+      regenerates,
+      restoresFiles,
+      startCanFail,
+      stopGivesBack,
+    })
 
   it.runIf(startsRuns)(
     'does not start when the organization changes between Send and the run',
@@ -353,11 +362,13 @@ export function queuedMessageScenarios(
     regenerates = false,
     restoresFiles = false,
     startCanFail = false,
+    stopGivesBack = true,
   }: {
     attaches?: boolean
     regenerates?: boolean
     restoresFiles?: boolean
     startCanFail?: boolean
+    stopGivesBack?: boolean
   } = {},
 ): void {
   const strip = () => document.querySelector('.ai-queue-strip')
@@ -525,6 +536,7 @@ export function queuedMessageScenarios(
   ] as const)
     it(`${leaving} while a question is prepared ends it, also when what it read arrives`, () =>
       windows(async (open, world) => {
+        const saved = world.savedChat()
         const editor = await open()
         if (attaches) await attach()
         world.holdRun()
@@ -536,6 +548,9 @@ export function queuedMessageScenarios(
           expect(editor.box()).toBe('')
           expect(onScreen()).not.toContain('a.png')
         } else expect(onScreen() + editor.box()).toContain('not this one')
+        // saved is what stays on screen
+        const bubbles = document.querySelectorAll('.ai-msg-user').length
+        expect(saved.map((message) => message.text)).toEqual(bubbles ? ['not this one'] : [])
         await typeInto(document.querySelector<HTMLTextAreaElement>('textarea.ai-input')!, '')
         if (document.querySelector('.ai-attachment-thumb-remove'))
           await press('.ai-attachment-thumb-remove')
@@ -700,12 +715,14 @@ export function queuedMessageScenarios(
 
   it.runIf(startCanFail)('a start that failed gives back its words and its file', () =>
     windows(async (open, world) => {
+      const saved = world.savedChat()
       const editor = await open()
       if (attaches) await attach()
       world.holdRun()
       await ask('question one')
       await world.releaseRun(new Error('not read'))
       expect(editor.runs()).toEqual([])
+      expect(saved.map((message) => message.text)).toEqual(['question one'])
       expect(onScreen()).toContain('not read')
       expect(editor.box()).toBe('question one')
       await ask('question one')
@@ -740,6 +757,96 @@ export function queuedMessageScenarios(
         if (attaches) expect(agentFiles[1]).toContain('a.png')
       }),
     )
+
+  const stop = () => press('.ai-stop-btn, .ai-send-btn.stop')
+  const waysToEnd: Array<[string, (world: ReturnType<typeof heldWorld>) => Promise<void>]> = [
+    ['it is stopped', (world) => stop().then(() => world.releaseRun())],
+    ['it may start', (world) => world.releaseRun()],
+  ]
+  if (startCanFail)
+    waysToEnd.push(['its start fails', (world) => world.releaseRun(new Error('ai_uniwork_busy'))])
+
+  it.each(waysToEnd)(
+    'a question for another organization leaves nothing behind when %s after coming back',
+    (_case, end) =>
+      windows(async (open, world) => {
+        const saved = world.savedChat()
+        const editor = await open()
+        await ask('asked in A')
+        await answered()
+        await world.organization('org-2')
+        if (attaches) await attach()
+        world.holdRun()
+        await ask('meant for B')
+        await typeInto(document.querySelector('textarea.ai-input')!, 'newer draft')
+        await world.organization('org-1')
+        await end(world)
+        expect(editor.runs()).toEqual(['asked in A'])
+        expect(onScreen()).toContain('asked in A')
+        expect(
+          [...document.querySelectorAll('.ai-msg-user')].map((bubble) => bubble.textContent).join(),
+        ).not.toContain('meant for B')
+        expect(document.querySelector('.ai-retry-btn, [data-action="retry"]')).toBeNull()
+        expect(editor.box()).toBe('newer draft\n\nmeant for B')
+        if (attaches) {
+          expect(document.querySelector('.ai-attachment-thumb-remove')).not.toBeNull()
+          await press('.ai-attachment-thumb-remove')
+        }
+        // the saved conversation is still the one of A
+        expect(saved.map((message) => message.text)).toEqual(['asked in A', 'reply'])
+        await open()
+        await ask('more in A')
+        expect(agentHistory[1]).toEqual(['asked in A', 'reply'])
+      }),
+  )
+
+  it('each question is saved once, before its answer', () =>
+    windows(async (open, world) => {
+      const saved = world.savedChat()
+      await open()
+      if (attaches) await attach()
+      world.holdRun()
+      await ask('question one')
+      expect(saved).toEqual([])
+      await world.releaseRun()
+      await answered()
+      await ask('question two')
+      await answered()
+      expect(saved.map((message) => message.text)).toEqual([
+        'question one',
+        'reply',
+        'question two',
+        'reply',
+      ])
+    }))
+
+  it('a second question waits below the draft while the first is prepared', () =>
+    windows(async (open, world) => {
+      const editor = await open()
+      if (attaches) await attach()
+      world.holdRun()
+      await ask('question one')
+      await typeInto(document.querySelector('textarea.ai-input')!, 'my draft')
+      await editor.fire('question two')
+      expect(editor.box()).toBe('my draft\n\nquestion two')
+      await world.releaseRun()
+      expect(editor.runs()).toEqual(['question one'])
+      expect(onScreen()).toContain('question one')
+    }))
+
+  it.runIf(stopGivesBack)('a question that is stopped goes below a newer draft', () =>
+    windows(async (open, world) => {
+      const editor = await open()
+      if (attaches) await attach()
+      world.holdRun()
+      await ask('question one')
+      await typeInto(document.querySelector('textarea.ai-input')!, 'newer draft')
+      await stop()
+      await world.releaseRun()
+      expect(editor.runs()).toEqual([])
+      expect(editor.box()).toBe('newer draft\n\nquestion one')
+    }),
+  )
 }
 
 async function pressNewChat(): Promise<void> {

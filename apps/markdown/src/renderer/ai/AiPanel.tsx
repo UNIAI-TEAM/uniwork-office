@@ -976,8 +976,8 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
-  /** the send being prepared; Stop and New chat end it */
-  const sendRef = useRef<{ readonly giveBack: () => void } | null>(null)
+  /** the send being prepared: no other one starts until it starts or ends without a run */
+  const sendRef = useRef<{ readonly end: (failure?: string) => void } | null>(null)
 
   /** what goes with a conversation; the last `keep` entries stay */
   const leaveConversation = (keep: number) => {
@@ -990,15 +990,22 @@ export function AiPanel({
       dropHandedQuestions(true)
       leaveConversation(2)
     })
+  /** a question of the conversation on screen from here on, and saved as one */
+  const joinConversation = (display: string, scope: AiScopeQuoteData | undefined) => {
+    beginConversation()
+    // what the user saw: a restored transcript must not surface the internal batch protocol text
+    // behind a queue submission
+    persistMessage('user', display, undefined, scope)
+  }
   /** what Retry sends: a turn that started, or whose start failed */
   const keepForRetry = (instruction: string, display: string) => {
     runInstructionRef.current = instruction
     runDisplayRef.current = display
   }
   /** A turn starts, here and nowhere else: right before loop.run, after the last comparison. */
-  const startTurn = (instruction: string, display: string) => {
+  const startTurn = (instruction: string, display: string, scope: AiScopeQuoteData | undefined) => {
     sendRef.current = null
-    beginConversation()
+    joinConversation(display, scope)
     keepForRetry(instruction, display)
   }
 
@@ -1018,7 +1025,8 @@ export function AiPanel({
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
     const loop = loopRef.current
-    if (needModelHint !== null || !instruction || !loop || loop.busy) return false
+    if (needModelHint !== null || !instruction || !loop || loop.busy || sendRef.current)
+      return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
     const permit = prepared?.permit ?? uniworkGate.permit()
@@ -1061,24 +1069,34 @@ export function AiPanel({
     ])
     if (fromBox) setPrompt(clearSentText(instruction))
     setBusy(true)
-    // persist what the user saw — a restored transcript must not surface the
-    // internal batch protocol text behind a queue submission
-    persistMessage('user', displayText ?? instruction, undefined, scope)
-    const giveBack = () => {
-      prepared?.restore()
-      setPrompt((current) => current || display)
+    /** every way it ends without a run, New chat and the panel's end apart: stopped, or `failure` */
+    const end = (failure?: string) => {
+      sendRef.current = null
+      setBusy(false)
       const editor = depsRef.current.getEditor()
       if (editor) endRunFence(editor)
-      patchLast({ streaming: false })
+      const given = permit()
+      if (given !== 'same') {
+        // for another organization or file than the conversation on screen: nothing of it stays
+        setChat((prev) => prev.slice(0, -2))
+        if (given === 'stranger') return
+      } else {
+        joinConversation(display, scope)
+        if (failure !== undefined) keepForRetry(instruction, display)
+        patchLast({
+          streaming: false,
+          ...(failure !== undefined ? { text: failure, isError: true } : {}),
+        })
+      }
+      prepared?.restore()
+      // an edit queue goes back as the user phrased it, never its protocol text
+      const words = fence ? display : instruction
+      setPrompt((draft) => belowDraft(draft, words))
     }
-    const sending = { giveBack }
+    const sending = { end }
     sendRef.current = sending
-    let started = false
     // stopped, a new chat, or the panel went (another account)
-    const gone = () =>
-      !mountedRef.current ||
-      (!started && sendRef.current !== sending) ||
-      (!!prepared && !prepared.isCurrent())
+    const gone = () => !mountedRef.current || sendRef.current !== sending
     void (async () => {
       try {
         const s = await window.markdownApi?.getAiSettings?.().catch((err) => {
@@ -1087,42 +1105,22 @@ export function AiPanel({
         })
         if (s) settingsRef.current = s
         if (gone()) return
-        // the organization or the file changed since Send: no run, and the words go back
-        const given = permit()
-        if (given !== 'same') {
-          sendRef.current = null
-          const editor = depsRef.current.getEditor()
-          if (editor) endRunFence(editor)
-          setChat((prev) => prev.slice(0, -2))
-          setBusy(false)
-          if (given === 'stranger') return
-          prepared?.restore()
-          setPrompt((draft) => belowDraft(draft, instruction))
+        // the organization or the file changed since Send: no run
+        if (permit() !== 'same') {
+          end()
           return
         }
-        started = true
-        startTurn(instruction, display)
+        startTurn(instruction, display, scope)
         await loop.run(prepared?.instruction ?? instruction)
       } catch (err) {
-        if (gone()) return
-        sendRef.current = null
-        if (permit() === 'same') beginConversation()
-        keepForRetry(instruction, display)
-        giveBack()
-        patchLast({
-          text: err instanceof Error ? err.message : String(err),
-          isError: true,
-        })
-        setBusy(false)
+        if (!gone()) end(err instanceof Error ? err.message : String(err))
       }
     })()
     return true
   }
 
   const stop = (): void => {
-    const sending = sendRef.current
-    sendRef.current = null
-    sending?.giveBack()
+    sendRef.current?.end()
     skillAttachments.cancel()
     if (!loopRef.current?.busy) setBusy(false)
     msgQueue.hold()
@@ -1254,7 +1252,7 @@ export function AiPanel({
       // held), and takes focus there unless a refusal moved it to the UniWork AI disclosure
       // (acknowledge first)
       const toComposer = (refused: boolean) => {
-        setPrompt((draft) => (held ? belowDraft(draft, preset.text) : preset.text))
+        setPrompt((draft) => (held || refused ? belowDraft(draft, preset.text) : preset.text))
         if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
       }
       // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot

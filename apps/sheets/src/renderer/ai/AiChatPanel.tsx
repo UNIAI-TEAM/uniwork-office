@@ -1093,9 +1093,10 @@ export function AiChatPanel({
           onChange={onPromptChange}
           onSend={send}
           onStop={() => {
+            // first: a message it gives back takes its skills along
+            onStop()
             skillAttachments.cancel()
             msgQueue.hold()
-            onStop()
             inputRef.current?.focus()
           }}
           onPasteFiles={onPasteFiles}

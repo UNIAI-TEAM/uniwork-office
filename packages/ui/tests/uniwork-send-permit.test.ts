@@ -102,10 +102,14 @@ describe('the conversation of a panel', () => {
     expect(chat.elsewhere()).toBe(true)
   })
 
-  it('is of whom the question on screen was for, although it never ran', () => {
-    const { chat, show } = panel()
+  it('is of whom its first turn was for, and of nobody before one started', () => {
+    const { chat, show, begin } = panel()
     show()
     expect(chat.sign('user')).toEqual({ askedFor })
+    show({ org: 'org-2' })
+    expect(chat.elsewhere()).toBe(false)
+    show()
+    begin()
     show({ org: 'org-2' })
     expect(chat.elsewhere()).toBe(true)
   })
@@ -129,9 +133,9 @@ describe('the conversation of a panel', () => {
   })
 
   it('gives back no saved message of another one than the question already asked', () => {
-    const { chat, show } = panel()
+    const { chat, show, begin } = panel()
     show({ org: 'org-2' })
-    chat.sign('user')
+    begin()
     expect(chat.restored([{ askedFor }])).toEqual([])
     expect(chat.elsewhere()).toBe(false)
   })

@@ -15,6 +15,8 @@ const harness = vi.hoisted(() => ({
   access: null as null | Record<string, (...args: unknown[]) => Promise<unknown>>,
   /** the pages the layout check started a loop for */
   checked: [] as number[],
+  /** the saved messages the model was given */
+  restored: null as string[] | null,
 }))
 vi.mock('@genoffice/agent-core', async (orig) => {
   const real = (await orig()) as Record<string, unknown>
@@ -44,8 +46,14 @@ vi.mock('@genoffice/agent-core', async (orig) => {
       }
     }
     cancel(): void {}
-    reset(): void {}
-    restore(): void {}
+    /** as the real loop: what was going on ends without a word */
+    reset(): void {
+      this.busy = false
+      harness.finishRun = null
+    }
+    restore(messages: Array<{ text: string }>): void {
+      harness.restored = messages.map((message) => message.text)
+    }
   }
   return { ...real, AgentLoop: FakeLoop }
 })
@@ -90,6 +98,7 @@ vi.mock('react-konva', () =>
 )
 
 import { AiPanel } from '../src/renderer/ai/AiPanel'
+import { projectApi } from '../../../web/docs/bridge/project-memory'
 import { typeInto } from '../../../packages/ui/tests/helpers/held-question-journey'
 
 const settings = { provider: 'uniwork' as const, providers: {} }
@@ -131,9 +140,10 @@ describe('slides: the later loops of one press', () => {
     harness.checked.length = 0
     harness.finishRun = null
     harness.access = null
+    harness.restored = null
     clearUniworkAcks()
     setUniworkAiAvailable(false)
-    for (const key of ['slidesApi', 'desktop', 'uniworkCloudStatus'])
+    for (const key of ['slidesApi', 'desktop', 'uniworkCloudStatus', 'projectApi'])
       delete (window as unknown as Record<string, unknown>)[key]
   })
 
@@ -211,6 +221,17 @@ describe('slides: the later loops of one press', () => {
       },
       busy: () => container.querySelector('.ai-stop-btn') !== null,
     }
+  }
+
+  async function newChat() {
+    await act(async () =>
+      [...container.querySelectorAll('button')]
+        .find((button) =>
+          /new (chat|conversation)|新对话/i.test(button.getAttribute('aria-label') ?? ''),
+        )!
+        .click(),
+    )
+    await flush()
   }
 
   async function sendQueue() {
@@ -371,13 +392,7 @@ describe('slides: the later loops of one press', () => {
     )
     await act(async () => container.querySelector<HTMLButtonElement>('.ai-queue-send')!.click())
     await flush()
-    await act(async () =>
-      [...container.querySelectorAll('button')]
-        .find((button) =>
-          /new (chat|conversation)|新对话/i.test(button.getAttribute('aria-label') ?? ''),
-        )!
-        .click(),
-    )
+    await newChat()
     await act(async () => open(true))
     await flush()
     expect(harness.runs).toEqual([])
@@ -395,15 +410,7 @@ describe('slides: the later loops of one press', () => {
         ),
       true,
     )
-    await act(async () =>
-      [...container.querySelectorAll('button')]
-        .find((button) =>
-          /new (chat|conversation)|新对话/i.test(
-            button.ariaLabel ?? button.getAttribute('aria-label') ?? '',
-          ),
-        )!
-        .click(),
-    )
+    await newChat()
     await act(async () => fail())
     await flush()
     expect(box().value).toBe('')
@@ -431,5 +438,142 @@ describe('slides: the later loops of one press', () => {
     await panel.finishPage()
     expect(harness.checked).toEqual([0])
     expect(panel.busy()).toBe(false)
+  })
+
+  it('a start that fails after coming back leaves nothing of the other organization', async () => {
+    let fail!: () => void
+    const panel = await mount()
+    await panel.select('org-1')
+    await panel.render({ preset: { text: 'asked in A', autoRun: true, nonce: 1 } })
+    await panel.finishRun()
+    await panel.select('org-2')
+    panel.api.beginHistoryBatch.mockImplementationOnce(
+      () =>
+        new Promise<boolean>(
+          (_resolve, reject) => (fail = () => reject(new Error('ai_uniwork_busy'))),
+        ),
+    )
+    await act(async () => container.querySelector<HTMLButtonElement>('.ai-attach-btn')!.click())
+    await flush()
+    await typeInto(box(), 'meant for B')
+    await act(async () => container.querySelector<HTMLButtonElement>('.ai-send-btn')!.click())
+    await flush()
+    await typeInto(box(), 'newer draft')
+    await panel.select('org-1')
+    await act(async () => fail())
+    await flush()
+    expect(harness.runs).toEqual(['asked in A'])
+    expect(container.querySelectorAll('.ai-msg-user')).toHaveLength(1)
+    expect(container.querySelector('[data-action="retry"]')).toBeNull()
+    expect(box().value).toBe('newer draft\n\nmeant for B')
+    expect(container.querySelector('.ai-attachment-thumb-remove')).not.toBeNull()
+    expect(panel.busy()).toBe(false)
+  })
+
+  it('a submission taken back before its first page leaves nothing on screen, and stays queued', async () => {
+    const onQueueConsume = vi.fn()
+    const appendChat = vi.fn(async () => undefined)
+    Object.assign(window, {
+      projectApi: {
+        resolveChat: async () => ({ projectId: 'p', chatId: 'c' }),
+        loadChat: async () => [],
+        appendChat,
+      },
+    })
+    const gone = { ...queued('k0', 7, 'deleted') }
+    const panel = await mount({ editQueue: [gone, queued('k1', 0, 'a')], onQueueConsume })
+    let open!: (opened: boolean) => void
+    panel.api.beginHistoryBatch.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (open = resolve)),
+    )
+    const press = () =>
+      act(async () => container.querySelector<HTMLButtonElement>('.ai-queue-send')!.click())
+    await press()
+    await flush()
+    await panel.select('org-2')
+    await act(async () => open(true))
+    await flush()
+    expect(harness.runs).toEqual([])
+    expect(container.querySelectorAll('.ai-msg-user')).toHaveLength(0)
+    expect(appendChat).not.toHaveBeenCalled()
+    expect(onQueueConsume).not.toHaveBeenCalled()
+    await press()
+    await flush()
+    expect(harness.runs).toHaveLength(1)
+    expect(appendChat).toHaveBeenCalledTimes(1)
+    expect(onQueueConsume.mock.calls).toEqual([[['k0']]])
+  })
+
+  it('New chat ends the page queue: the page going on stays queued, whatever is answered later', async () => {
+    const { panel, onQueueConsume } = await sendQueue()
+    const ended = panel.api.endHistoryBatch.mock.calls.length
+    await newChat()
+    expect(panel.api.endHistoryBatch.mock.calls.length).toBe(ended + 1)
+    await panel.render({ preset: { text: 'in the new chat', autoRun: true, nonce: 1 } })
+    await panel.finishRun()
+    expect(onQueueConsume).not.toHaveBeenCalled()
+    expect(harness.runs).toHaveLength(2)
+    expect(harness.runs[1]).toBe('in the new chat')
+    expect(panel.busy()).toBe(false)
+  })
+
+  it('New chat forgets the pages that were to be checked', async () => {
+    const panel = await generatingRun()
+    await newChat()
+    await panel.render({ preset: { text: 'in the new chat', autoRun: true, nonce: 2 } })
+    await panel.finishRun()
+    expect(harness.checked).toEqual([])
+    expect(panel.busy()).toBe(false)
+  })
+
+  it('a batch that closes after New chat touches nothing of it; its finished page is done', async () => {
+    const { panel, onQueueConsume } = await sendQueue()
+    let close!: (id: number) => void
+    panel.api.endHistoryBatch.mockImplementationOnce(
+      () => new Promise<number>((resolve) => (close = resolve)),
+    )
+    await panel.finishRun()
+    await newChat()
+    await panel.render({ preset: { text: 'in the new chat', autoRun: true, nonce: 1 } })
+    await act(async () => close(41))
+    await flush()
+    expect(onQueueConsume.mock.calls).toEqual([[['k1']]])
+    expect(harness.runs).toHaveLength(2)
+    expect(harness.runs[1]).toBe('in the new chat')
+    expect(panel.busy()).toBe(true)
+  })
+
+  it('a layout check ended by New chat writes nothing into it', async () => {
+    const appendChat = vi.fn(async () => undefined)
+    Object.assign(window, {
+      projectApi: {
+        resolveChat: async () => ({ projectId: 'p', chatId: 'c' }),
+        loadChat: async () => [],
+        appendChat,
+      },
+    })
+    const panel = await generatingRun()
+    await panel.finishRun()
+    appendChat.mockClear()
+    await newChat()
+    await panel.finishPage()
+    expect(appendChat).not.toHaveBeenCalled()
+    expect(container.querySelectorAll('.ai-msg-assistant, .ai-msg-user')).toHaveLength(0)
+    await panel.render({ preset: { text: 'in the new chat', autoRun: true, nonce: 2 } })
+    expect(harness.runs.at(-1)).toBe('in the new chat')
+    expect(panel.busy()).toBe(true)
+  })
+
+  it('goes on with its conversation when the web frame shows the panel again', async () => {
+    Object.assign(window, { projectApi })
+    const file = { currentFilePath: 'uniwork://files/sorter.pptx' }
+    const panel = await mount(file)
+    await panel.render({ preset: { text: 'question', autoRun: true, nonce: 1 } })
+    await panel.finishRun()
+    await act(async () => root!.unmount())
+    container.remove()
+    await mount(file)
+    expect(harness.restored).toEqual(['question', 'reply'])
+    expect(container.textContent).toContain('question')
   })
 })

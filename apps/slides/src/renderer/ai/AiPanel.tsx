@@ -712,11 +712,15 @@ export function AiPanel({
     })
   }
 
+  /** New chats so far: what an older conversation still waits for must not touch the new one */
+  const newChatsRef = useRef(0)
+
   const finishHistoryBatch = async () => {
     if (!historyBatchActiveRef.current) return
     historyBatchActiveRef.current = false
+    const asked = newChatsRef.current
     const id = await window.slidesApi.endHistoryBatch()
-    if (typeof id !== 'number') return
+    if (typeof id !== 'number' || newChatsRef.current !== asked) return
     runSnapshotIdRef.current = id
     patchLastAssistant({ snapshotId: id })
   }
@@ -1457,15 +1461,17 @@ export function AiPanel({
             }
             return next
           })
+          const resolveQueueRun = queueRunResolverRef.current
+          queueRunResolverRef.current = null
+          const asked = newChatsRef.current
           void finishHistoryBatch().finally(() => {
+            // After the batch closes, so the next queued page opens a fresh one
+            resolveQueueRun?.(!cancelled)
+            if (newChatsRef.current !== asked) return
             setBusy(false)
             // Post-generation layout QC: only after a completed run that landed generated pages
             if (cancelled) qcPagesRef.current = []
             else if (qcPagesRef.current.length > 0) void runQcPassRef.current()
-            // After the batch closes, so the next queued page opens a fresh one
-            const resolveQueueRun = queueRunResolverRef.current
-            queueRunResolverRef.current = null
-            resolveQueueRun?.(!cancelled)
           })
           // Persist the assistant message (deckProgress not stored; tools store the whole run's full activity) —
           // side effects outside the updater (StrictMode double-invokes updaters, duplicating history writes)
@@ -1500,11 +1506,12 @@ export function AiPanel({
             }
             return next
           })
+          const resolveQueueRun = queueRunResolverRef.current
+          queueRunResolverRef.current = null
+          const asked = newChatsRef.current
           void finishHistoryBatch().finally(() => {
-            setBusy(false)
-            const resolveQueueRun = queueRunResolverRef.current
-            queueRunResolverRef.current = null
             resolveQueueRun?.(false)
+            if (newChatsRef.current === asked) setBusy(false)
           })
         },
       },
@@ -1528,6 +1535,8 @@ export function AiPanel({
 
   interface Turn {
     readonly instruction: string
+    /** saves the question, once it is one of the conversation on screen */
+    readonly save: () => void
     readonly displayText?: string | undefined
     readonly files: AttachmentMeta[]
     readonly scope?: AiScopeQuoteData | undefined
@@ -1557,6 +1566,7 @@ export function AiPanel({
     sendRef.current = null
     runPermitRef.current = permit
     beginConversation()
+    turn.save()
     keepForRetry(turn)
     const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
     sentAttachmentsRef.current = [
@@ -1587,7 +1597,7 @@ export function AiPanel({
           attachmentsRef.current = merged
           setAttachments(merged)
         }
-        setInput((draft) => (held ? belowDraft(draft, preset.text) : preset.text))
+        setInput((draft) => (held || refused ? belowDraft(draft, preset.text) : preset.text))
         if (!(refused && uniworkSendBlockedRef.current)) inputRef.current?.focus()
       }
       // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
@@ -1691,8 +1701,8 @@ export function AiPanel({
 
   /** what the box held for the last turn that started */
   const sentWordsRef = useRef<Turn['box']>({ words: '', template: null })
-  /** the send being prepared; Stop and New chat end it */
-  const sendRef = useRef<{ readonly takeBack: () => void } | null>(null)
+  /** the send being prepared, which Stop ends; New chat forgets it */
+  const sendRef = useRef<{ readonly end: () => void } | null>(null)
   /** a question was not answered: its words, and the template they were for, go back */
   const giveBackWords = (
     into: (draft: string, words: string) => string,
@@ -1785,9 +1795,15 @@ export function AiPanel({
     ])
     runStartedAtRef.current = Date.now()
     setBusy(true)
-    // Persist the user message (store display text + attachment metadata; loop.restore rebuilds model context on file reopen)
-    persistMessage('user', shown, undefined, sentAtts, scope)
-    const turn: Turn = { instruction, displayText, files: sentAtts, scope, box }
+    const turn: Turn = {
+      instruction,
+      // display text + attachment metadata; loop.restore rebuilds model context on file reopen
+      save: () => persistMessage('user', shown, undefined, sentAtts, scope),
+      displayText,
+      files: sentAtts,
+      scope,
+      box,
+    }
     const giveBack = () => {
       opts?.prepared?.restore()
       giveBackWords(belowDraft, box)
@@ -1797,19 +1813,23 @@ export function AiPanel({
           ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
         ])
     }
-    const send = {
-      takeBack: () => {
-        setChat((prev) => prev.slice(0, -2))
-        giveBack()
-      },
+    /** every way it ends without a run, New chat and the panel's end apart: stopped, or `failure` */
+    const end = (failure?: string) => {
+      sendRef.current = null
+      const given = permit()
+      if (given === 'same' && failure !== undefined) {
+        // the question stays on screen with the reason it did not run, and a Retry
+        beginConversation()
+        turn.save()
+        keepForRetry(turn)
+        patchLastAssistant({ error: failure, streaming: false })
+      } else setChat((prev) => prev.slice(0, -2))
+      if (given !== 'stranger') giveBack()
     }
+    const send = { end }
     sendRef.current = send
-    let started = false
     // stopped, a new chat, or the panel went (another account): asked after every await
-    const gone = () =>
-      !mountedRef.current ||
-      (!started && sendRef.current !== send) ||
-      (!!opts?.prepared && !opts.prepared.isCurrent())
+    const gone = () => !mountedRef.current || sendRef.current !== send
     void collectImageAttachments(sentAtts)
       .then(async (images) => {
         if (gone()) {
@@ -1830,37 +1850,24 @@ export function AiPanel({
           setBusy(false)
           return
         }
-        // the organization or the file changed since Send: no run, and the words go back
-        const given = permit()
-        if (given !== 'same') {
+        // the organization or the file changed since Send: no run
+        if (permit() !== 'same') {
+          end()
           await finishHistoryBatch()
           runStartingRef.current = false
           setBusy(false)
-          if (gone()) return
-          sendRef.current = null
-          if (given === 'stranger') setChat((prev) => prev.slice(0, -2))
-          else send.takeBack()
           return
         }
         // Keep the starting guard through every awaited preparation stage.
         runStartingRef.current = false
-        started = true
         startTurn(turn, permit)
         loop.run(opts?.prepared?.instruction ?? instruction, images)
       })
-      .catch((err) => {
+      .catch(async (err) => {
+        if (!gone()) end(err instanceof Error ? err.message : String(err))
+        await finishHistoryBatch().catch(() => undefined)
         runStartingRef.current = false
-        if (!gone()) {
-          sendRef.current = null
-          if (permit() === 'same') beginConversation()
-          keepForRetry(turn)
-          giveBack()
-          patchLastAssistant({
-            error: err instanceof Error ? err.message : String(err),
-            streaming: false,
-          })
-        }
-        void finishHistoryBatch().finally(() => setBusy(false))
+        setBusy(false)
       })
     return true
   }
@@ -1868,8 +1875,11 @@ export function AiPanel({
   // as Send asks: a model, the UniWork disclosure and no composer note
   const queueRefused = () => needModelHintRef.current !== null || refuseUniworkSendRef.current()
 
-  /** One page of a queue submission — runWith's bookkeeping minus the composer and the user bubble */
-  const runQueuePage = (instruction: string, permit: () => UniworkPermit) =>
+  /**
+   * One page of a queue submission — runWith's bookkeeping minus the composer and the user bubble.
+   * `save` comes with the first one: until it starts, the bubble of the submission goes with it.
+   */
+  const runQueuePage = (instruction: string, permit: () => UniworkPermit, save?: () => void) =>
     new Promise<boolean>((resolve) => {
       const loop = loopRef.current
       if (!loop || loop.busy || runStartingRef.current || qcRunningRef.current || queueRefused()) {
@@ -1877,8 +1887,12 @@ export function AiPanel({
         return
       }
       runStartingRef.current = true
-      // the page stays in its queue
-      const send = { takeBack: () => setChat((prev) => prev.slice(0, -1)) }
+      /** stopped, changed or failed: the page stays in its queue, which is where it is sent again */
+      const end = () => {
+        sendRef.current = null
+        setChat((prev) => prev.slice(0, save ? -2 : -1))
+      }
+      const send = { end }
       sendRef.current = send
       const gone = () => !mountedRef.current || sendRef.current !== send
       lastTurnToolsRef.current = []
@@ -1909,26 +1923,32 @@ export function AiPanel({
           }
           // changed since the page was sent: no run, and it stays in the queue
           if (permit() !== 'same') {
+            end()
             queueRunResolverRef.current = null
             await finishHistoryBatch()
             runStartingRef.current = false
             setBusy(false)
-            if (!gone()) {
-              sendRef.current = null
-              send.takeBack()
-            }
             resolve(false)
             return
           }
           runStartingRef.current = false
-          startTurn({ instruction, files: [], box: { words: instruction, template: null } }, permit)
+          startTurn(
+            {
+              instruction,
+              save: save ?? (() => {}),
+              files: [],
+              box: { words: instruction, template: null },
+            },
+            permit,
+          )
           loop.run(instruction)
         })
-        .catch(() => {
-          if (sendRef.current === send) sendRef.current = null
-          runStartingRef.current = false
+        .catch(async () => {
+          if (!gone()) end()
           queueRunResolverRef.current = null
-          void finishHistoryBatch().finally(() => setBusy(false))
+          await finishHistoryBatch().catch(() => undefined)
+          runStartingRef.current = false
+          setBusy(false)
           resolve(false)
         })
     })
@@ -1982,16 +2002,27 @@ export function AiPanel({
       ...prev.map((e) => (e.role === 'assistant' && e.streaming ? { ...e, streaming: false } : e)),
       { role: 'user', text: shown },
     ])
-    persistMessage('user', shown)
-
-    // Unrunnable entries leave the queue right away: re-resolving them would fail
-    // the same way, and the transcript already explains why
-    if (skipped.length > 0) onQueueConsume?.(skipped.map((r) => r.item.key))
+    // Unrunnable entries leave the queue with the first page that starts: re-resolving them would
+    // fail the same way, and the transcript already explains why
+    const dropSkipped = () => {
+      if (skipped.length > 0) onQueueConsume?.(skipped.map((r) => r.item.key))
+    }
+    if (groups.length === 0) dropSkipped()
+    const save = () => {
+      persistMessage('user', shown)
+      dropSkipped()
+    }
+    const asked = newChatsRef.current
     for (let i = 0; i < groups.length; i++) {
       const group = groups[i]!
-      const ok = await runQueuePage(buildPageInstruction(group, groups.length, i + 1), permit)
+      const ok = await runQueuePage(
+        buildPageInstruction(group, groups.length, i + 1),
+        permit,
+        i === 0 ? save : undefined,
+      )
       if (!ok) break // stopped or failed: the remaining pages stay queued for a retry
       onQueueConsume?.(group.entries.map((e) => e.item.key))
+      if (newChatsRef.current !== asked) break
     }
   }
 
@@ -2012,6 +2043,7 @@ export function AiPanel({
     // the organization or the file of the run that made the pages: no loop for another one
     if (permit() !== 'same') return
     qcRunningRef.current = true
+    const asked = newChatsRef.current
     const controller = new AbortController()
     qcAbortRef.current = controller
     const capped = pages.slice(0, QC_MAX_PAGES)
@@ -2085,14 +2117,17 @@ export function AiPanel({
     } finally {
       qcRunningRef.current = false
       qcAbortRef.current = null
-      const finalText = renderEntry()
-      patchLastAssistant({
-        streaming: false,
-        text: finalText,
-        snapshotId: runSnapshotIdRef.current ?? qcSnapshotId ?? undefined,
-      })
-      persistMessage('assistant', finalText)
-      setBusy(false)
+      // New chat ended it: that conversation has nothing of these pages
+      if (newChatsRef.current === asked) {
+        const finalText = renderEntry()
+        patchLastAssistant({
+          streaming: false,
+          text: finalText,
+          snapshotId: runSnapshotIdRef.current ?? qcSnapshotId ?? undefined,
+        })
+        persistMessage('assistant', finalText)
+        setBusy(false)
+      }
     }
   }
   runQcPassRef.current = runQcPass
@@ -2105,9 +2140,7 @@ export function AiPanel({
   }
 
   const cancel = () => {
-    const sending = sendRef.current
-    sendRef.current = null
-    sending?.takeBack()
+    sendRef.current?.end()
     skillAttachments.cancel()
     if (!loopRef.current?.busy) setBusy(false)
     msgQueue.hold()
@@ -2142,6 +2175,13 @@ export function AiPanel({
 
   const newChat = () => {
     sendRef.current = null
+    newChatsRef.current++
+    // the loop is reset without a word: what waited for its answer ends here, and the page of a
+    // queue that was going on stays queued
+    queueRunResolverRef.current?.(false)
+    queueRunResolverRef.current = null
+    qcPagesRef.current = []
+    void finishHistoryBatch()
     dropHandedQuestions()
     skillAttachments.clear()
     msgQueue.clear()

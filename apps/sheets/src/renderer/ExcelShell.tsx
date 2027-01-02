@@ -790,7 +790,11 @@ export function ExcelShell({
     arrived: () => setIsCopilotOpen(true),
     take: (preset, { held, mayRun }) => {
       const toComposer = () =>
-        onPromptChange(held ? belowDraft(promptRef.current, preset.text) : preset.text)
+        onPromptChange(
+          held || preset.autoRun !== false
+            ? belowDraft(promptRef.current, preset.text)
+            : preset.text,
+        )
       // the text goes out word for word (a host job is recognised by it, UNI-2264). One that
       // cannot run now (settings unread, busy, no model yet, the UniWork AI disclosure not
       // acknowledged) waits in the composer

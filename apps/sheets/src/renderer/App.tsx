@@ -2167,8 +2167,9 @@ export function App({
   const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
   /** the question of the running turn: a restarted conversation puts it back in the composer */
   const runQuestionRef = useRef('')
-  /** the run whose files are still read; Stop ends it */
-  const preparingRef = useRef<{ stopped: boolean } | null>(null)
+  /** the send whose files are still read; Stop and New chat end it, and what it read is for nobody */
+  const preparingRef = useRef<{ readonly end: () => void } | null>(null)
+  const sendGenerationRef = useRef(0)
 
   const agentLoopRef = useRef<AgentLoop | null>(null)
   if (!agentLoopRef.current) {
@@ -2439,8 +2440,17 @@ export function App({
    * A turn starts, here and nowhere else: right before loop.run, after the last comparison. What
    * Mind may read belongs to turns that started. Retry sends what its own bubble holds.
    */
-  function startTurn(instruction: string, files: readonly AttachmentMeta[]): void {
+  function startTurn(
+    instruction: string,
+    files: readonly AttachmentMeta[],
+    save: () => boolean,
+  ): void {
     beginConversation(2)
+    // saved once it is a question of the conversation on screen; its bubble remembers that
+    const persisted = save()
+    setChat((previous) =>
+      previous.map((entry, i) => (i === previous.length - 2 ? { ...entry, persisted } : entry)),
+    )
     runQuestionRef.current = instruction
     runAttachmentsRef.current = files
     const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
@@ -2453,6 +2463,7 @@ export function App({
   function runAgent(
     instruction: string,
     sentAttachments: readonly AttachmentMeta[],
+    save: () => boolean,
     prepared?: PreparedSkillMessage,
   ): void {
     const loop = agentLoopRef.current
@@ -2469,32 +2480,33 @@ export function App({
     setAiBusy(true)
     if (cap('statusEcho')) setMessage(t('appAiThinking'))
     appendChat({ role: 'assistant', text: '', tools: [], streaming: true })
-    const preparing = { stopped: false }
-    preparingRef.current = preparing
+    /** every way it ends without a run, New chat apart */
+    const end = (): void => {
+      preparingRef.current = null
+      setAiBusy(false)
+      setAiRunScope(undefined)
+      setChat((previous) => previous.slice(0, -2))
+      if (permit() === 'stranger') return
+      prepared?.restore()
+      setPrompt((draft) => belowDraft(draft, instruction))
+      if (sentAttachments.length > 0)
+        setAttachments((previous) => [
+          ...previous,
+          ...sentAttachments.filter((a) => !previous.some((p) => p.path === a.path)),
+        ])
+    }
+    preparingRef.current = { end }
     void startRun({
-      generation: chatGenerationRef,
+      generation: sendGenerationRef,
       lock: runStartingRef,
       load: () => collectImageAttachments(sentAttachments),
-      wanted: () =>
-        !preparing.stopped && (!prepared || prepared.isCurrent()) && permit() === 'same',
+      wanted: () => (!prepared || prepared.isCurrent()) && permit() === 'same',
       go: (images) => {
-        startTurn(instruction, sentAttachments)
+        preparingRef.current = null
+        startTurn(instruction, sentAttachments, save)
         void loop.run(prepared?.instruction ?? instruction, images)
       },
-      drop: () => {
-        setAiBusy(false)
-        setAiRunScope(undefined)
-        // stopped, or the organization or the file changed since Send: no run, and the words go back
-        setChat((previous) => previous.slice(0, -2))
-        if (permit() === 'stranger') return
-        prepared?.restore()
-        setPrompt((draft) => belowDraft(draft, instruction))
-        if (sentAttachments.length > 0)
-          setAttachments((previous) => [
-            ...previous,
-            ...sentAttachments.filter((a) => !previous.some((p) => p.path === a.path)),
-          ])
-      },
+      drop: end,
     })
   }
 
@@ -2544,8 +2556,12 @@ export function App({
 
   function handleStopAgent(): void {
     settleClarify({ answers: '', cancelled: true })
-    // a run still loading has no loop to stop
-    if (runStartingRef.current && preparingRef.current) preparingRef.current.stopped = true
+    // a run still loading has no loop to stop: it ends here, and the next one may be sent at once
+    if (preparingRef.current) {
+      sendGenerationRef.current++
+      runStartingRef.current = false
+      preparingRef.current.end()
+    }
     agentLoopRef.current?.cancel()
   }
 
@@ -2560,6 +2576,8 @@ export function App({
 
   function handleNewChat(): void {
     chatGenerationRef.current++
+    sendGenerationRef.current++
+    preparingRef.current = null
     // a question that still waits was for the conversation being left
     setAiPreset(null)
     // a run of the older conversation still loading holds nothing of this one
@@ -5235,8 +5253,11 @@ export function App({
         : aiScope && !aiScopeDismissed
           ? { label: scopeLabel(aiScope.a1, aiScope.columns ?? null, t) }
           : undefined
-    const persisted =
+    const save = (): boolean =>
       alreadyPersisted || persistChatMessage('user', instruction, undefined, sentAtts, scope)
+    // the offline planner answers at once: its turn starts here
+    if (!agentConfigured) beginConversation(0)
+    const persisted = agentConfigured ? alreadyPersisted : save()
     const shown = displayText?.trim() || instruction
     appendChat({
       role: 'user',
@@ -5255,10 +5276,9 @@ export function App({
     // otherwise fall back to the local, deterministic regex planner
     // (kept for offline use and for the fixed micro-DSL it still supports).
     if (agentConfigured) {
-      runAgent(instruction, sentAtts, prepared)
+      runAgent(instruction, sentAtts, save, prepared)
       return true
     }
-    beginConversation(1)
     const outcome = runDeterministicPlan(instruction)
     setMessage(outcome.text)
     appendChat({ role: 'assistant', text: outcome.text, tools: [], isError: outcome.isError })
