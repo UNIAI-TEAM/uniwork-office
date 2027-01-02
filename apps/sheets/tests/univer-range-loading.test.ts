@@ -497,7 +497,8 @@ describe('ensureLazyRangeLoaded', () => {
       getSheetId: () => 'sheet-1',
       getSheet: () => ({ getRowManager: () => ({ getRow: () => undefined }) }),
       getRange: (row: number, column: number) => ({
-        setValues: (values: unknown[][]) => written.push({ row, column, data: values[0]?.[0] }),
+        setValues: (values: unknown[][] | object) =>
+          written.push({ row, column, data: Array.isArray(values) ? values[0]?.[0] : values }),
         clearContent: () => written.push({ row, column, data: null }),
         clearFormat: () => undefined,
       }),
@@ -524,8 +525,14 @@ describe('ensureLazyRangeLoaded', () => {
       // current selection).
       { row: 100, column: 0, data: EVICTED_CELL },
       { row: 0, column: 5, data: {} },
-      { row: 0, column: 5, data: { v: 'Owner', t: CellValueType.STRING } },
-      { row: 1, column: 5, data: { v: 'merrick', t: CellValueType.STRING } },
+      {
+        row: 0,
+        column: 5,
+        data: {
+          0: { 5: { v: 'Owner', t: CellValueType.STRING } },
+          1: { 5: { v: 'merrick', t: CellValueType.STRING } },
+        },
+      },
     ])
   })
 })
