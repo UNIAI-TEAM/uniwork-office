@@ -1,5 +1,7 @@
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
 
+import { sortPatches, type Patch } from './patch'
+
 export interface ElementEntry {
   /** stable per-buffer element id; reassigned by sid matching across rebuilds */
   sid: number
@@ -203,10 +205,47 @@ function nextSidAfter(previous: ParseMap | null): number {
   return max + 1
 }
 
+/**
+ * What an edit leaves of the elements of the map before it: where each start tag that survives now
+ * stands, which elements lost theirs, and where the written text now is.
+ */
+function across(previous: ParseMap, edit: readonly Patch[]) {
+  const sorted = sortPatches(edit)
+  const written: Array<[number, number]> = []
+  let delta = 0
+  for (const p of sorted) {
+    written.push([p.from + delta, p.from + delta + p.text.length])
+    delta += p.text.length - (p.to - p.from)
+  }
+  const kept = new Map<number, number>()
+  const lost: ElementEntry[] = []
+  for (const entry of previous.elements) {
+    const at = entry.startTag[0]
+    if (sorted.some((p) => p.from <= at && at < p.to)) {
+      lost.push(entry)
+      continue
+    }
+    let moved = at
+    for (const p of sorted) if (p.to <= at) moved += p.text.length - (p.to - p.from)
+    kept.set(moved, entry.sid)
+  }
+  return {
+    kept,
+    lost: { ...previous, elements: lost },
+    isNew: (at: number) => written.some(([from, to]) => from <= at && at < to),
+  }
+}
+
+/**
+ * `edit` is the patches that turned `previous`' text into this one. With them an element keeps its
+ * sid wherever it went to, so a sid read before an edit never comes to name its neighbour: the
+ * next call of a turn still removes what it meant. Without them sids are matched by place.
+ */
 export function buildParseMap(
   text: string,
   version: number,
   previous: ParseMap | null = null,
+  edit: readonly Patch[] | null = null,
 ): ParseMap {
   let errorCount = 0
   // inline images are megabytes of base64 the tokenizer need not walk: parse without them
@@ -224,7 +263,8 @@ export function buildParseMap(
   const state: BuildState = {
     nextSid: nextSidAfter(previous),
   }
-  const buckets = indexPrevious(previous)
+  const carried = previous && edit ? across(previous, edit) : null
+  const buckets = indexPrevious(carried ? carried.lost : previous)
   const sidByNode = new Map<T.Element, number>()
   const pathByNode = new Map<T.Element, string>()
   const elements: ElementEntry[] = []
@@ -260,7 +300,12 @@ export function buildParseMap(
       inner,
       path,
     }
-    const sid = matchSid(partial, buckets) ?? state.nextSid++
+    // after an edit, an element that lost its start tag is looked for in what was written alone
+    const matched = !carried
+      ? matchSid(partial, buckets)
+      : (carried.kept.get(start[0]) ??
+        (carried.isNew(start[0]) ? matchSid(partial, buckets) : null))
+    const sid = matched ?? state.nextSid++
     sidByNode.set(node, sid)
     elements.push({ sid, ...partial })
   }
