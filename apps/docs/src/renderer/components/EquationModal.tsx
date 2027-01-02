@@ -246,7 +246,13 @@ export function EquationModal({
                 <span className="dlg-label">LaTeX</span>
                 <input
                   value={latex}
-                  onChange={(e) => setLatex(equationAutoCorrect(latex, e.target.value))}
+                  onChange={(e) =>
+                    setLatex(
+                      (e.nativeEvent as InputEvent).isComposing
+                        ? e.target.value
+                        : equationAutoCorrect(latex, e.target.value),
+                    )
+                  }
                   placeholder={t('appLatexPlaceholder')}
                   onKeyDown={(e) => isSubmitEnter(e) && insert()}
                   autoFocus
