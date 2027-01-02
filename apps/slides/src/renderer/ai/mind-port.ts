@@ -46,14 +46,31 @@ function destroys(op: object, name: string): boolean {
   )
 }
 
-/** the element an op names, where the slide is said by its number */
-function elementOf(slides: RenderSlide[], slide: unknown, el: unknown): RenderNode | undefined {
-  if (typeof slide !== 'number' || typeof el !== 'string') return undefined
-  return findNodeById(slides[slide]?.nodes ?? [], el)
+/**
+ * The deck as the ops of one card leave it, one after another: the executor reads each slide, row
+ * and column number against what the ops before it did.
+ */
+interface Walk {
+  /** by the number an op would name it with now: the slide it was, null for one that is new */
+  slides: Array<number | null>
+  /** the words of each cell of a table some op has named, by slide and element */
+  tables: Map<string, string[][]>
 }
 
-/** one line per row or column a `tableStructure` adds or takes out, named by its first cell */
-function tableLines(table: TableRenderNode, op: object): string[] | null {
+const words = (table: TableRenderNode): string[][] => {
+  const grid: string[][] = []
+  for (const cell of table.cells) {
+    const text = cell.text?.lines.flatMap((line) => line.runs.map((run) => run.text)).join('')
+    ;(grid[cell.row] ??= [])[cell.col] = text?.trim() ?? ''
+  }
+  return grid
+}
+
+/**
+ * The rows or columns a `tableStructure` adds or takes out, each named by its first words, and the
+ * table as the op leaves it. Null where a line has none: the op's general words say it then.
+ */
+function tableLines(grid: string[][], op: object): string[] | null {
   const kind = 'kind' in op ? String(op.kind) : ''
   const index = 'index' in op && typeof op.index === 'number' ? op.index : -1
   const count = 'count' in op && typeof op.count === 'number' ? op.count : 1
@@ -66,24 +83,36 @@ function tableLines(table: TableRenderNode, op: object): string[] | null {
     : column
       ? 'willAddColumn'
       : 'willAddRow'
+  const size = column ? (grid[0]?.length ?? 0) : grid.length
+  const label = (line: number): string =>
+    (column ? grid.map((row) => row[line]) : (grid[line] ?? [])).find((text) => text) ?? ''
   // a delete takes `count` of them from `index` on; an addition stands beside the one at `index`
-  const lines: string[] = []
-  for (let i = index; i < index + (deleting ? count : 1); i++) {
-    const [first] = table.cells
-      .filter((cell) => (column ? cell.col : cell.row) === i)
-      .sort((a, b) => (column ? a.row - b.row : a.col - b.col))
-    const words = first?.text?.lines.flatMap((line) => line.runs.map((run) => run.text)).join('')
-    // a row or column that cannot be named leaves the op to its general words
-    if (!words?.trim()) return null
-    lines.push(mindText(getLang(), key, { text: mindExcerpt(words) }))
+  const named: string[] = []
+  for (let i = index; i < Math.min(index + (deleting ? count : 1), size); i++) named.push(label(i))
+
+  const at = deleting || ('before' in op && op.before === true) ? index : index + 1
+  const added = deleting ? 0 : count
+  if (column)
+    for (const row of grid) row.splice(at, deleting ? count : 0, ...Array<string>(added).fill(''))
+  else grid.splice(at, deleting ? count : 0, ...Array.from({ length: added }, () => [] as string[]))
+
+  if (named.length === 0 || named.some((text) => !text)) return null
+  return named.map((text) => mindText(getLang(), key, { text: mindExcerpt(text) }))
+}
+
+/** where an op leaves the slides, for the numbers of the ops after it */
+function moveSlides(order: Walk['slides'], kind: string, at: number, op: object): void {
+  if (kind === 'deleteSlide') order.splice(at, 1)
+  else if (kind === 'moveSlide' && 'to' in op && typeof op.to === 'number') {
+    order.splice(op.to, 0, ...order.splice(at, 1))
+  } else if (/^(duplicateSlide|addBlankSlide|addSlideWithLayout)$/.test(kind)) {
+    order.splice(at + 1, 0, null)
   }
-  return lines.length > 0 ? lines : null
 }
 
 /** what an op does to the element it names, in that element's own words; null where it has none */
-function elementLines(node: RenderNode | undefined, op: object, kind: string): string[] | null {
+function elementLines(node: RenderNode | undefined, kind: string): string[] | null {
   if (!node) return null
-  if (kind === 'tableStructure') return node.type === 'table' ? tableLines(node, op) : null
   if (kind !== 'setText' && kind !== 'deleteElement') return null
   const text = mindExcerpt(textForModel(node, true))
   if (!text) return null
@@ -93,32 +122,78 @@ function elementLines(node: RenderNode | undefined, op: object, kind: string): s
   ]
 }
 
-/**
- * What an edit is about to do, for the card of "ask": a deck has no preview. One line per kind of
- * thing and slide; a slide named only by its durable id is left unnumbered.
- */
-function describeEdit({ name, input }: AgentToolCall, slides: RenderSlide[]): MindChange[] {
+/** the lines of `ops`, read one after another against what `walk` holds of the deck */
+function opsLines(ops: unknown, slides: RenderSlide[], walk: Walk): string[] {
   const say = (key: MindStringKey) => mindText(getLang(), key)
-  const line = (what: string, slide: unknown = input.slideIndex): string =>
-    typeof slide === 'number' ? `${t('aiScopeSlide', { n: slide + 1 })} · ${what}` : what
+  const found: string[] = []
+  /** the general lines said so far: a look that several ops give is said once */
+  const said = new Set<string>()
+  for (const op of Array.isArray(ops) ? (ops as unknown[]) : []) {
+    if (!op || typeof op !== 'object') {
+      found.push(say('willEdit'))
+      continue
+    }
+    const target = 'target' in op && op.target && typeof op.target === 'object' ? op.target : {}
+    const at = 'slide' in target && typeof target.slide === 'number' ? target.slide : undefined
+    const el = 'el' in target && typeof target.el === 'string' ? target.el : undefined
+    const kind = 'op' in op ? String(op.op) : ''
+    // the slide is named by the number it has before any of this runs
+    const was = at === undefined ? undefined : walk.slides[at]
+    const number = at === undefined ? undefined : (was ?? at) + 1
+    const line = (what: string): string =>
+      number === undefined ? what : `${t('aiScopeSlide', { n: number })} · ${what}`
+    const node =
+      typeof was === 'number' && el ? findNodeById(slides[was]?.nodes ?? [], el) : undefined
+    // an element's words say which one it is; a table's rows and columns are read as they stand
+    let grid: string[][] | undefined
+    if (kind === 'tableStructure' && node?.type === 'table') {
+      const key = `${was}/${el}`
+      grid = walk.tables.get(key)
+      if (!grid) walk.tables.set(key, (grid = words(node)))
+    }
+    const named = grid ? tableLines(grid, op) : elementLines(node, kind)
+    if (at !== undefined) moveSlides(walk.slides, kind, at, op)
+    if (named) {
+      found.push(...named.map(line))
+      continue
+    }
+    const label = opLabel(op)
+    if (destroys(op, kind)) {
+      if (label) found.push(line(label))
+      found.push(line(say('willDelete')))
+      continue
+    }
+    const what = line(label ?? say('willEdit'))
+    // each thing that goes has its line, however alike they read
+    if (!kind.startsWith('delete') && said.has(what)) continue
+    said.add(what)
+    found.push(what)
+  }
+  return found
+}
+
+/**
+ * What an edit is about to do, for the card of "ask": a deck has no preview. A slide named only by
+ * its durable id is left unnumbered. `earlier` are the edits of the card that run before it.
+ */
+function describeEdit(
+  { name, input }: AgentToolCall,
+  slides: RenderSlide[],
+  earlier: readonly AgentToolCall[],
+): MindChange[] {
+  const say = (key: MindStringKey) => mindText(getLang(), key)
+  const line = (what: string): string =>
+    typeof input.slideIndex === 'number'
+      ? `${t('aiScopeSlide', { n: input.slideIndex + 1 })} · ${what}`
+      : what
   const lines = (): string[] => {
     switch (name) {
       case 'apply_ops': {
-        const ops = Array.isArray(input.ops) ? input.ops : []
-        return ops.flatMap((op: unknown) => {
-          if (!op || typeof op !== 'object') return [say('willEdit')]
-          const target = 'target' in op ? op.target : undefined
-          const slide =
-            target && typeof target === 'object' && 'slide' in target ? target.slide : undefined
-          const kind = 'op' in op ? String(op.op) : ''
-          const el = target && typeof target === 'object' && 'el' in target ? target.el : undefined
-          // an element's words say which one it is, where the op is about them
-          const named = elementLines(elementOf(slides, slide, el), op, kind)
-          if (named) return named.map((what) => line(what, slide))
-          const label = opLabel(op)
-          if (!destroys(op, kind)) return [line(label ?? say('willEdit'), slide)]
-          return [...(label ? [line(label, slide)] : []), line(say('willDelete'), slide)]
-        })
+        const walk: Walk = { slides: slides.map((_, i) => i), tables: new Map() }
+        for (const other of earlier) {
+          if (other.name === 'apply_ops') opsLines(other.input.ops, slides, walk)
+        }
+        return opsLines(input.ops, slides, walk)
       }
       case 'execute_slide_script': {
         // the model's own sentence, and beside it what the script itself calls: the sentence is
@@ -128,7 +203,7 @@ function describeEdit({ name, input }: AgentToolCall, slides: RenderSlide[]): Mi
         const calls = SCRIPT_LABELS.filter(([names]) => names.some((n) => used.has(n))).map(
           ([, key]) => t(key),
         )
-        return [...(said ? [said] : []), ...calls].map((what) => line(what))
+        return [...new Set([...(said ? [said] : []), ...calls])].map(line)
       }
       case 'generate_deck':
         return [say(input.insert_mode === 'append' ? 'willSlides' : 'willReplaceDeck')]
@@ -145,7 +220,7 @@ function describeEdit({ name, input }: AgentToolCall, slides: RenderSlide[]): Mi
         return []
     }
   }
-  const found = [...new Set(lines())]
+  const found = lines()
   return (found.length > 0 ? found : [say('willEdit')]).map((where) => ({ where }))
 }
 
@@ -216,7 +291,7 @@ export function createSlidesMindPort(
 
   return {
     writing,
-    describe: (call) => describeEdit(call, host().slides()),
+    describe: (call, earlier = []) => describeEdit(call, host().slides(), earlier),
     revision: () => host().revision(),
     skill: {
       id: skill.id,
