@@ -1,7 +1,7 @@
 import { MARK_ATTR, MARK_ATTR_PREFIX, collectWithheld, sanitizeLabel } from '../ai/redact'
 import { compileOps, rawToDecoded, type HtmlOp } from './ops'
-import { elementCovering, type ElementEntry, type ParseMap } from './parse-map'
-import type { Patch } from './patch'
+import { elementCovering, keepsPage, type ElementEntry, type ParseMap } from './parse-map'
+import { applyPatches, type Patch } from './patch'
 
 /**
  * Turning a source selection into the mark that withholds it.
@@ -300,13 +300,22 @@ export function redactMarkPlan(
 
   // 3. one text node: wrap the range, addressed in decoded offsets
   const tn = textNodeAt(map, from, to)
-  if (tn && !RAW_TEXT.has(tn.el.tag)) return plan('mark', [textMark(source, tn, from, to, label)])
+  if (tn && !RAW_TEXT.has(tn.el.tag) && !takesInTag(map, from, to))
+    return plan('mark', textMarks(source, map, [{ ...tn, from, to }], label))
 
   // 4. anything else inside a single element: withhold its content, and the values
   // of its own tag that are selected with it
   const covering = elementCovering(map, from, to)
   return covering ? elementMark(source, covering, from, to, label) : null
 }
+
+/** Whether a tag lies in `[from, to)`: words around a table can be one text node with it. */
+const takesInTag = (map: ParseMap, from: number, to: number): boolean =>
+  map.elements.some(
+    ({ range, inner }) =>
+      (range[0] < to && from < inner[0]) ||
+      (inner[1] < range[1] && inner[1] < to && from < range[1]),
+  )
 
 /** the values of a start tag that no mark hides; a mark of ours is no value of the page */
 function openValues(source: string, e: ElementEntry): AttrHit[] {
@@ -328,13 +337,13 @@ const attrMark = (sid: number, attr: AttrHit, label: string): HtmlOp => ({
   value: label,
 })
 
-function textMark(
-  source: string,
-  { el, index, node }: NonNullable<ReturnType<typeof textNodeAt>>,
-  from: number,
-  to: number,
-  label: string,
-): HtmlOp {
+/** some words of one text node */
+interface Words extends NonNullable<ReturnType<typeof textNodeAt>> {
+  from: number
+  to: number
+}
+
+function textMark(source: string, { el, index, node, from, to }: Words, label: string): HtmlOp {
   const raw = source.slice(node[0], node[1])
   return {
     op: 'wrap_text',
@@ -345,6 +354,58 @@ function textMark(
     tag: 'span',
     attrs: { [MARK_ATTR]: label },
   }
+}
+
+/**
+ * A mark around each of the `words`. Where the page would be read differently with a
+ * span there, as in a list, a drawing or a table outside its cells, the element that
+ * holds the words gets the mark instead: the parser drops the span, or ends the
+ * drawing at it. That is asked of the parser and not of a list of tags.
+ */
+function textMarks(
+  source: string,
+  map: ParseMap,
+  words: readonly Words[],
+  label: string,
+): HtmlOp[] {
+  const wraps = (some: readonly Words[]): HtmlOp[] => some.map((w) => textMark(source, w, label))
+  const fits = (some: readonly Words[]): boolean => {
+    if (some.length === 0) return true
+    const { patches, errors } = compileOps(source, map, wraps(some))
+    return (
+      errors.length === 0 &&
+      keepsPage(source, applyPatches(source, patches), MARK_ATTR, some.length)
+    )
+  }
+  const plain = words.filter(({ el }) => !RAW_TEXT.has(el.tag))
+  let wrapped = plain
+  if (!fits(plain)) {
+    // the tags around the words decide, so one look for each kind of place is enough
+    const kinds = new Map<string, Words[]>()
+    for (const w of plain) {
+      const kind = w.el.path.replace(/:nth-of-type\(\d+\)/g, '')
+      kinds.set(kind, [...(kinds.get(kind) ?? []), w])
+    }
+    wrapped = [...kinds.values()].filter(fits).flat()
+    if (!fits(wrapped)) wrapped = []
+  }
+  const around = new Set(wrapped)
+  const holders = new Set<ElementEntry>()
+  for (const w of words) {
+    if (around.has(w)) continue
+    // by the source: the parser moves words in a table outside its cells further out
+    const holder = elementCovering(map, w.from, w.to)
+    if (holder) holders.add(holder)
+  }
+  return [
+    ...wraps(wrapped),
+    ...[...holders].map((e): HtmlOp => ({
+      op: 'set_attr',
+      sid: e.sid,
+      name: MARK_ATTR,
+      value: label,
+    })),
+  ]
 }
 
 /** Withholds an element's content, and the values of its start tag the selection takes in. */
@@ -424,7 +485,7 @@ export function isWithheld(source: string, map: ParseMap, from: number, to: numb
 
 /**
  * A mark for each of the `open` pieces, or null when one of them is no value and no
- * plain words: a comment, a piece of a script or a style sheet.
+ * plain words: a comment, a piece of a script.
  */
 function marksFor(
   source: string,
@@ -435,29 +496,36 @@ function marksFor(
   const first = open[0]?.[0] ?? 0
   const last = open.at(-1)?.[1] ?? 0
   // what can take a mark there, in the order of the file, as the pieces are
-  const places: { from: number; to: number; mark: (a: number, b: number) => HtmlOp }[] = []
+  const ops: HtmlOp[] = []
+  const words: Words[] = []
+  const places: { from: number; to: number; take: (a: number, b: number) => void }[] = []
   for (const el of map.elements) {
     if (el.range[0] >= last || first >= el.range[1]) continue
     for (const a of openValues(source, el))
-      places.push({ from: a.valueFrom, to: a.valueTo, mark: () => attrMark(el.sid, a, label) })
-    if (RAW_TEXT.has(el.tag)) continue
+      places.push({
+        from: a.valueFrom,
+        to: a.valueTo,
+        take: () => ops.push(attrMark(el.sid, a, label)),
+      })
+    if (el.tag === 'script') continue
     el.textNodes.forEach((node, index) =>
       places.push({
         from: node[0],
         to: node[1],
-        mark: (a, b) => textMark(source, { el, index, node }, a, b, label),
+        take: (a, b) => words.push({ el, index, node, from: a, to: b }),
       }),
     )
   }
-  places.sort((x, y) => x.from - y.from)
-  const ops: HtmlOp[] = []
+  // words around a table can be one text node with it, so the smaller place comes first
+  places.sort((x, y) => x.to - y.to || y.from - x.from)
   let at = 0
   for (const [a, b] of open) {
     while (at < places.length && places[at]!.to < b) at++
     const place = places[at]
     if (!place || place.from > a) return null
-    ops.push(place.mark(a, b))
+    place.take(a, b)
   }
+  ops.push(...textMarks(source, map, words, label))
   return ops.length > 0 ? plan('mark', ops) : null
 }
 

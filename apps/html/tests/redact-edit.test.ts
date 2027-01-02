@@ -1,3 +1,4 @@
+import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
 import { describe, expect, it } from 'vitest'
 import { buildParseMap, type ParseMap } from '../src/renderer/document/parse-map'
 import { compileOps } from '../src/renderer/document/ops'
@@ -253,6 +254,29 @@ describe('clearing a mark', () => {
   })
 })
 
+/** The page as it is read again, without our marks: a wrapper of ours is not there, its words are. */
+function shape(html: string): unknown {
+  const nodes = (list: readonly T.ChildNode[]): unknown[] => {
+    const out: unknown[] = []
+    for (const node of list) {
+      let read: unknown[] = ['value' in node ? node.value : node]
+      if ('tagName' in node) {
+        const attrs = node.attrs.filter((a) => !a.name.startsWith('data-gx-redact'))
+        const wrapper = node.tagName === 'span' && attrs.length < node.attrs.length && !attrs.length
+        read = nodes('content' in node ? node.content.childNodes : node.childNodes)
+        if (!wrapper) read = [[node.namespaceURI, node.tagName, attrs, read]]
+      } else if ('data' in node) read = [{ comment: node.data }]
+      for (const part of read) {
+        if (typeof part === 'string' && typeof out.at(-1) === 'string')
+          out.push(`${out.pop()}${part}`)
+        else out.push(part)
+      }
+    }
+    return out
+  }
+  return nodes(parse(html).childNodes)
+}
+
 /** What the model is given of a file. */
 const viewOf = (html: string) => buildProjection(html, mapOf(html)).view
 
@@ -339,6 +363,63 @@ describe('hiding one thing after another, then showing it all', () => {
     const out = hide(html, html.slice(3, -4))
     expect(viewOf(out)).not.toMatch(/Call|Jane|home|now/)
     expect(showAll(out)).toBe('<p>Call Jane<!-- at home --> now</p>')
+  })
+
+  const whole = (html: string): [number, number] => [0, html.length]
+
+  it.each([
+    ['a list', '<select><option value="v1">First</option><option>Next</option></select>', 'v1'],
+    [
+      'a grouped list',
+      '<select><optgroup label="G1">A<option>First</option></optgroup></select>',
+      'G1',
+    ],
+    ['a drawing', '<svg><text x="30">Name</text><circle r="5"/></svg>', '30'],
+    ['the title of a drawing', '<svg id="s1"><title>Name</title><g><path d="M0"/></g></svg>', 's1'],
+    ['a formula', '<math id="m1"><mrow>Name<mi>x</mi></mrow><mn>5</mn></math>', 'm1'],
+    [
+      'words in a table outside a cell',
+      '<div><table id="t1">Loose<tr><td>Cell</td></tr></table></div>',
+      't1',
+    ],
+    ['a table', '<table id="t1"><caption>Cap</caption><tr><td>Cell</td></tr></table>', 't1'],
+    ['a text field', '<div id="d1">Ask<textarea>Typed</textarea></div>', 'd1'],
+    ['a style sheet', '<div id="d1">Ask<style>.red{}</style></div>', 'd1'],
+    ['a page title', '<title id="h1">Name</title>', 'h1'],
+    ['old plain text', '<div id="d1">Ask<xmp>Typed</xmp></div>', 'd1'],
+    ['a template', '<div id="d1"><template>Typed<b>Bold</b></template></div>', 'd1'],
+    ['a button', '<button id="b1">Press <i>here</i></button>', 'b1'],
+  ])('%s keeps its shape when it is hidden step by step', (_what, html, first) => {
+    const out = hide(hide(html, first), hide(html, first))
+    expect(shape(out)).toEqual(shape(html))
+    // nothing but tags, names and marks is left for the model
+    const words = html.replace(/<[^>]*>/g, ' ').match(/\w+/g) ?? []
+    for (const word of [first, ...words])
+      expect(viewOf(out)).not.toMatch(new RegExp(`[">]${word}|${word}["<]`))
+    expect(hidden(out, whole(out))).toBe(true)
+    expect(showAll(out)).toBe(html)
+  })
+
+  it.each([
+    ['<select><option value="one">First</option></select>', 'First'],
+    ['<svg><text x="30">Name</text><circle r="5"/></svg>', 'Name'],
+  ])('words where no span can stand hide the element that holds them: %s', (html, word) => {
+    const out = hide(html, word)
+    expect(shape(out)).toEqual(shape(html))
+    expect(viewOf(out)).not.toContain(word)
+    const at = out.indexOf(word)
+    expect(hidden(out, [at, at + word.length])).toBe(true)
+  })
+
+  it('a part of a table between loose words is hidden itself, and has no span around it', () => {
+    const html =
+      '<div>Before<table><caption>Title</caption><tr>Loose<td>Cell</td></tr></table></div>'
+    for (const part of ['<caption>Title</caption>', '<td>Cell</td>']) {
+      const out = hide(html, part)
+      expect(shape(out)).toEqual(shape(html))
+      expect(viewOf(out)).not.toContain(part.replace(/<[^>]*>/g, ''))
+      expect(viewOf(out)).toContain('Before')
+    }
   })
 
   it('text and a script shown together come back in one step', () => {

@@ -273,6 +273,51 @@ export function buildParseMap(
   }
 }
 
+/**
+ * The page as the parser reads it, attributes that start with `mark` left out. A
+ * `<span>` with nothing but such attributes is counted, and only its content is there.
+ */
+function pageShape(text: string, mark: string): { shape: string; wrappers: number } {
+  const out: string[] = []
+  let words = ''
+  let wrappers = 0
+  const put = (part: string): void => {
+    if (words) out.push(JSON.stringify(words))
+    words = ''
+    out.push(part)
+  }
+  const walk = (node: T.Node): void => {
+    if (node.nodeName === '#text') {
+      words += (node as T.TextNode).value
+      return
+    }
+    const attrs = isElement(node) ? node.attrs.filter((a) => !a.name.startsWith(mark)) : []
+    const wrapper =
+      isElement(node) && node.tagName === 'span' && attrs.length === 0 && node.attrs.length > 0
+    // one without content is where the parser moved the words away
+    if (wrapper) wrappers += node.childNodes.length > 0 ? 1 : 0
+    else if (isElement(node)) put(JSON.stringify(['<', node.namespaceURI, node.tagName, attrs]))
+    else if ('data' in node) put(JSON.stringify(['!', node.data]))
+    else if ('systemId' in node) put(JSON.stringify(['!', node.name, node.publicId, node.systemId]))
+    if (isElement(node) && node.tagName === 'template' && 'content' in node) {
+      const { content } = node as T.Template
+      content.childNodes.forEach(walk)
+      put('"content"')
+    }
+    if ('childNodes' in node) node.childNodes.forEach(walk)
+    if (isElement(node) && !wrapper) put('">"')
+  }
+  walk(parse(maskBase64Payloads(text).masked))
+  put('')
+  return { shape: out.join(), wrappers }
+}
+
+/** Whether `after` is read as the same page as `before`, with `added` more wrappers that carry only `mark`. */
+export function keepsPage(before: string, after: string, mark: string, added: number): boolean {
+  const [was, now] = [pageShape(before, mark), pageShape(after, mark)]
+  return now.wrappers === was.wrappers + added && now.shape === was.shape
+}
+
 const RANGE_BIN_WIDTH = 1024
 type RangeIndex = { bins: Map<number, ElementEntry[]>; wide: ElementEntry[] }
 // A ParseMap describes one buffer revision. The first lookup stays linear so edits
