@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   discardHanded,
   handedForPath,
+  leaveHanded,
   useHandedFor,
   useHandedLine,
   useHandedQuestion,
@@ -41,7 +42,8 @@ function mountWindow() {
       question: props.preset,
       store: props.line,
       notice,
-      take: (preset, { mayRun }) => taken.push(mayRun ? preset.text : `box: ${preset.text}`),
+      take: (preset, { held, mayRun }) =>
+        taken.push(`${mayRun ? '' : held ? 'below: ' : 'box: '}${preset.text}`),
     })
     return null
   }
@@ -140,6 +142,60 @@ describe('the line of handed-over questions', () => {
     shown.unmount()
   })
 
+  /** what the shell says at first, and then */
+  function cloud(first: object): (status: object) => Promise<void> {
+    let tell!: (status: object) => void
+    vi.stubGlobal('uniworkCloudStatus', {
+      get: async () => first,
+      onChange: (handler: typeof tell) => {
+        tell = handler
+        return () => {}
+      },
+    })
+    return (status) => act(async () => tell(status))
+  }
+  const inOrg = (orgId: string) => ({ signedIn: true, accountId: 'acct-1', orgId })
+  const nobody = { signedIn: false, accountId: null, orgId: null }
+
+  it('goes below the draft when the shell says that nobody is known yet', async () => {
+    cloud(nobody)
+    const shown = mountWindow()
+    await shown.show(true)
+    await shown.hand({ text: 'one', nonce: 1 })
+    expect(shown.taken).toEqual(['below: one'])
+    shown.unmount()
+    vi.stubGlobal('uniworkCloudStatus', undefined)
+  })
+
+  it.each([
+    ['another organization was shown meanwhile', [inOrg('org-2'), inOrg('org-1')], ['below: one']],
+    ['nobody was known for a moment', [nobody, inOrg('org-1')], ['one']],
+  ])('back in its organization after %s: %j', async (_case, statuses, taken) => {
+    const tell = cloud(inOrg('org-1'))
+    const shown = mountWindow()
+    await shown.show(false)
+    await shown.hand({ text: 'one', nonce: 1 })
+    for (const status of statuses) await tell(status)
+    await shown.show(true)
+    expect(shown.taken).toEqual(taken)
+    shown.unmount()
+    vi.stubGlobal('uniworkCloudStatus', undefined)
+  })
+
+  it('goes with the conversation of its organization, and one for the next stays', async () => {
+    const tell = cloud(inOrg('org-1'))
+    const shown = mountWindow()
+    await shown.show(false)
+    await shown.hand({ text: 'for A', nonce: 1 })
+    await tell(inOrg('org-2'))
+    await shown.hand({ text: 'for B', nonce: 2 })
+    leaveHanded(shown.line(), true)
+    await shown.show(true)
+    expect(shown.taken).toEqual(['for B'])
+    shown.unmount()
+    vi.stubGlobal('uniworkCloudStatus', undefined)
+  })
+
   it('goes into the box when nobody comes back in ten seconds', async () => {
     let tell!: (status: object) => void
     const signedIn = { signedIn: true, accountId: 'acct-1', orgId: 'org-1' }
@@ -159,7 +215,7 @@ describe('the line of handed-over questions', () => {
       await act(async () => vi.advanceTimersByTimeAsync(9_900))
       expect(shown.taken).toEqual([])
       await act(async () => vi.advanceTimersByTimeAsync(200))
-      expect(shown.taken).toEqual(['box: one'])
+      expect(shown.taken).toEqual(['below: one'])
     } finally {
       vi.useRealTimers()
       shown.unmount()

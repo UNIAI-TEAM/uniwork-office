@@ -119,7 +119,7 @@ export function useChatRunQueue<M>(args: {
   /** read as a run settles; left out, the next message goes */
   ending?: () => ChatRunEnding
   /** the panel's send gate: what it allowed at Enter is what the run is started under */
-  gate?: Pick<UniworkSendGate, 'permit' | 'under'>
+  gate?: Pick<UniworkSendGate, 'permit' | 'under'> & Partial<Pick<UniworkSendGate, 'conversation'>>
 }): ChatRunQueue<M> {
   const { busy, submit, resetKey, scope = '', unnamedScope, ending } = args
   const { bound, draft, accepted, gate } = args
@@ -256,6 +256,15 @@ export function useChatRunQueue<M>(args: {
       aliveRef.current = false
     }
   }, [])
+
+  // the conversation started anew for another organization: what waited in it goes, as with New chat
+  useEffect(
+    () =>
+      gate?.conversation?.onLeft(() =>
+        setAll(queuedRef.current.filter((m) => (m.permit?.() ?? 'same') === 'same')),
+      ),
+    [gate],
+  )
 
   // before the switch below: a message taken up is no longer the queue's to keep
   useEffect(() => {

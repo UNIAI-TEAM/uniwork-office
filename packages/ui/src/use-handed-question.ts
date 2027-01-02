@@ -35,7 +35,13 @@ export interface HandedQuestions<Q> {
   away: boolean
   /** the same question is never put in twice; its number may start again */
   seen: WeakSet<object>
-  queue: Array<{ question: Q; held: boolean; for: HandedFor }>
+  queue: Array<{
+    question: Q
+    held: boolean
+    for: HandedFor
+    /** another organization was shown meanwhile: coming back does not let it run by itself */
+    moved?: boolean
+  }>
 }
 
 export const handedQuestions = <Q>(): HandedQuestions<Q> => ({
@@ -59,6 +65,11 @@ export const stillHanded = <Q>(line: HandedQuestions<Q>, question: Q): boolean =
 /** discards this one; what came before and behind it stays */
 export function discardHanded<Q>(line: HandedQuestions<Q>, question: Q): void {
   line.queue = line.queue.filter((entry) => entry.question !== question)
+}
+
+/** the conversation goes, with what still waits in it; `others`: only what was for another organization */
+export function leaveHanded<Q>(line: HandedQuestions<Q>, others = false): void {
+  line.queue = others ? line.queue.filter((entry) => !entry.moved) : []
 }
 
 /** this one is for the file at `path`, which the window does not show yet (a password is asked) */
@@ -121,13 +132,15 @@ export function useHandedFor<Q>(
   held.queue = held.queue.filter(
     ({ for: was }) => !otherFile(was, now) && !(was.account && was.account !== account),
   )
-  for (const entry of held.queue)
+  for (const entry of held.queue) {
+    entry.moved ||= !!entry.for.org && !!now.org && entry.for.org !== now.org
     entry.for = {
       path: now.path ?? entry.for.path,
       instance: now.instance ?? entry.for.instance,
       account: entry.for.account ?? now.account,
       org: entry.for.org ?? now.org,
     }
+  }
 }
 
 export interface HandedTake {
@@ -158,8 +171,8 @@ export function useHandedQuestion<Q extends object>({
   readonly arrived?: () => void
   /** run it, or put it into the box */
   readonly take: (question: Q, how: HandedTake) => void
-  /** returns what New chat calls: a question that still waits goes with the conversation */
-}): () => void {
+  /** returns `leaveHanded` of this line */
+}): (others?: boolean) => void {
   const own = useRef(handedQuestions<Q>())
   const seen = useRef<Q | null>(null)
   // one question per pass, so the second one sees what the first one started
@@ -209,7 +222,8 @@ export function useHandedQuestion<Q extends object>({
         const { account, org } = next.for
         const mayRun =
           (!next.held || known.current) &&
-          !(line.away && account) &&
+          !line.away &&
+          !next.moved &&
           account === line.now.account &&
           org === line.now.org
         takeRef.current(next.question, { held: next.held || !mayRun, mayRun })
@@ -222,7 +236,5 @@ export function useHandedQuestion<Q extends object>({
     // once per preset, then per change: the line and `take` are read as they are then
   }, [question, waiting, turn])
   useEffect(() => stopTime, [])
-  return useCallback(() => {
-    ;(store ?? own).current.queue = []
-  }, [store])
+  return useCallback((others?: boolean) => leaveHanded((store ?? own).current, others), [store])
 }

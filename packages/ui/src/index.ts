@@ -13,6 +13,7 @@ export {
   useHandedFor,
   useHandedLine,
   discardHanded,
+  leaveHanded,
   handedForPath,
   stillHanded,
   useHandedQuestion,

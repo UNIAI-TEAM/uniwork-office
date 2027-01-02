@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createUniworkConversation, type UniworkConversation } from './conversation'
 import type { UniworkSubject } from './notice'
 
 /**
@@ -28,6 +29,8 @@ export type UniworkPermit = 'same' | 'changed' | 'stranger' | 'unsettled'
  * has registered, so the reason is announced and the disclosure focused exactly as for Send.
  */
 export interface UniworkSendGate {
+  /** whose conversation the panel holds */
+  readonly conversation: UniworkConversation
   /** `uniwork.onSendBlockedChange` of the composer */
   readonly onSendBlockedChange: (blocked: boolean) => void
   /** `uniwork.registerBlockedHandler` of the composer: what a refused user action does */
@@ -67,7 +70,7 @@ export interface UniworkSendGate {
 export function createUniworkSendGate(): UniworkSendGate {
   let composerBlocked = false
   let panelBlocked = false
-  /** the last account known, with its organization */
+  /** the last account known, with its organization, and the file shown */
   let shown: UniworkSubject | undefined
   let away = false
   let carried: (() => UniworkPermit) | undefined
@@ -76,14 +79,15 @@ export function createUniworkSendGate(): UniworkSendGate {
   let expand: (() => void) | undefined
   let pendingRefusal = false
   return {
+    conversation: createUniworkConversation(() => shown),
     onSendBlockedChange: (next) => {
       composerBlocked = next
     },
     setPanelBlocked: (next, subject) => {
       panelBlocked = next
       away = !!subject && !subject.account && !!shown?.account
-      // a permit taken meanwhile is for whom and what was shown before
-      if (!away) shown = subject
+      // a permit taken meanwhile is for whom was shown before, and for the file shown now
+      shown = away ? { ...shown!, path: subject!.path } : subject
       // acknowledged before the panel opened: nothing left to announce
       if (!next && !composerBlocked) pendingRefusal = false
     },
