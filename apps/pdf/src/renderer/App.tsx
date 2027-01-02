@@ -8361,25 +8361,23 @@ export default function App() {
     draftServerComment: (origIdx, at, text) => startServerComment(origIdx, at, text),
     uniworkBound: () => pdfUniworkBoundForAi(uniwork),
     ocrText: (origIdx) => ocrPages.get(origIdx)?.entry.text ?? null,
-    // a region still reading its text and picture is not the scope yet: the chip,
-    // the quote and the request all start from the filled region
+    // a region is the scope from the drag on, by its place: a message sent while its words and
+    // picture are still being read must not fall back to the whole document
     selection: () =>
-      aiSelection && !aiSelection.region?.reading
-        ? {
-            page: aiSelection.page,
-            lastPage: aiSelection.lastPage,
-            pages: aiSelection.pages,
-            text: aiSelection.text,
-            ...(aiSelection.region
-              ? {
-                  region: {
-                    ...aiSelection.region.display,
-                    picture: aiSelection.region.image !== null,
-                  },
-                }
-              : {}),
-          }
-        : null,
+      aiSelection && {
+        page: aiSelection.page,
+        lastPage: aiSelection.lastPage,
+        pages: aiSelection.pages,
+        text: aiSelection.text,
+        ...(aiSelection.region
+          ? {
+              region: {
+                ...aiSelection.region.display,
+                picture: aiSelection.region.image !== null,
+              },
+            }
+          : {}),
+      },
     regionImage: () => aiSelection?.region?.image ?? null,
     selectionReady: () => regionReadyRef.current,
     pendingSummary: aiPendingSummary,
