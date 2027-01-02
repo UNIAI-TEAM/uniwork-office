@@ -27,7 +27,7 @@ import type { AttachmentAddResult, AttachmentMeta } from '../../shared/ipc'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import { IconSidebarCollapse } from '../components/icons'
 import { createDocsRunHistoryGroup } from '../editor/ai-run-history'
-import { keepAiScope, keptAiScope } from '../editor/ai-scope-guard'
+import { keepAiCaret, keepAiScope, keptAiScope } from '../editor/ai-scope-guard'
 import { applyRevisionsBy } from '../editor/revisions'
 import { currentDocGeneration } from '../file-actions'
 import { useI18n, type StringKey } from '../i18n/locale'
@@ -94,8 +94,6 @@ interface HeldSelection {
   id: string | null
   /** the turn may read and change nothing else */
   only: boolean
-  /** asked with nothing selected: what is selected later is not its passage */
-  none?: boolean
 }
 
 /** a selection limit that is gone: the turn may then touch nothing */
@@ -319,10 +317,6 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
         },
         () => {
           const held = heldRef.current
-          if (held?.none) {
-            const at = live.current.editor.state.selection.to
-            return { from: at, to: at }
-          }
           if (!held?.id) return null
           // the passage the question was asked about: gone is not "whatever is selected now"
           return keptAiScope(live.current.editor, held.id) ?? LOST_SELECTION
@@ -355,7 +349,11 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
       : { from: editor.state.selection.from, to: editor.state.selection.to }
     return {
       label,
-      held: { id: label ? keepAiScope(editor, span) : null, only: !!label && only },
+      // with nothing selected the caret is kept: what is selected later is not its passage
+      held: {
+        id: label ? keepAiScope(editor, span) : keepAiCaret(editor, editor.state.selection.to),
+        only: !!label && only,
+      },
     }
   }
 
@@ -380,7 +378,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
         return {
           ...(label ? { label } : {}),
           apply: () => {
-            heldRef.current = label ? held : { ...held, none: true }
+            heldRef.current = held
             askedFilesRef.current = []
             stagedRef.current = []
           },

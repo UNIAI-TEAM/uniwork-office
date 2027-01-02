@@ -309,20 +309,24 @@ describe('what is handed to Word’s Mind before it knows whom it is for', () =>
 
   it('gives a preset asked with nothing selected no passage selected later', async () => {
     const know = slow()
-    const editor = createEditor('alpha omega')
-    editor.commands.setTextSelection(1)
+    const editor = createEditor('alpha')
+    editor.commands.insertContentAt(editor.state.doc.content.size, '<p>omega</p>')
+    // the caret in the first paragraph
+    editor.commands.setTextSelection(3)
     const { server } = await panel(editor, {
       preset: { text: 'Fix it', nonce: 1, autoRun: true },
     })
     await act(async () => {
-      editor.commands.setTextSelection({ from: 7, to: 12 })
+      editor.commands.setTextSelection({ from: 8, to: 13 })
     })
     await know()
     await settle()
     await settle()
 
     expect(server.starts).toHaveLength(1)
-    expect(String(server.starts[0]!.context)).not.toContain('Selected text')
+    const context = String(server.starts[0]!.context)
+    expect(context).toContain('No selection; cursor is in block 0')
+    expect(context).not.toContain('Selected text')
   })
 
   it('drops a handed preset that still waits when another chat is started', async () => {
