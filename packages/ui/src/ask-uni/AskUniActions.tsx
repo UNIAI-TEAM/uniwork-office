@@ -249,8 +249,8 @@ export function AskUniActions(props: {
   onRegenerate?: (() => void) | undefined
   regenerateDisabled?: boolean | undefined
   rollBack?: { label: string; press(): void } | undefined
-  /** defaults to the adapter's feedback calls */
-  feedback?: AskUniFeedbackApi | undefined
+  /** defaults to the adapter's feedback calls; null where the host cannot take a rating */
+  feedback?: AskUniFeedbackApi | null | undefined
 }): ReactElement | null {
   const adapter = useAskUniAdapter()
   const { t } = adapter
@@ -339,7 +339,7 @@ export function AskUniActions(props: {
           {ROLL_BACK_ICON}
         </ActionButton>
       ) : null}
-      {hasText ? (
+      {hasText && props.feedback !== null ? (
         <>
           <ActionButton label={t('askUniV2Helpful')} pressed={rating === 'up'} onClick={up}>
             {UP_ICON}

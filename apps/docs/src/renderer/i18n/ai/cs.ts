@@ -135,6 +135,7 @@ export const cs = {
   aiImagesSendFailed:
     'Obrázkové přílohy se nepodařilo načíst; tato zpráva byla odeslána bez obrázků',
   aiImageReadFail: '{name}: načtení se nezdařilo',
+  aiMindNoPictures: 'Mind zatím neumí číst obrázky přiložené k otázce.',
   aiTooManyImages: 'Nejvýše {max} obrázků na zprávu; ostatní byly ignorovány',
   aiUnknownError: 'Neznámá chyba',
   aiTimeoutError:

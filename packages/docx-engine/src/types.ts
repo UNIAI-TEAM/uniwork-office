@@ -1,3 +1,5 @@
+import type { BlockLinkField, LinkFieldEdits } from './link-fields'
+import type { ChartModel } from '@genoffice/pptx-engine/chart-part'
 import type { RevisionResolution, RevisionXmlMode, TrackedChangeRecord } from './revision-xml'
 import type { DocumentProperties } from './doc-properties'
 import type { EffectivePPr, EffectiveRPr } from './resolve-props'
@@ -61,6 +63,20 @@ export interface TextGlow {
 }
 
 /**
+ * w14:shadow outer shadow: color hex without '#', alpha 0..1, blur and
+ * distance in points, direction in degrees clockwise from pointing right
+ */
+export interface TextShadow {
+  color: string
+  alpha?: number
+  blurPt: number
+  distPt: number
+  dirDeg: number
+  /** only where the shadow is not the text's own size and upright: w14's scale (1/1000 percent), skew and anchor */
+  shape?: { sx: number; sy: number; kx: number; ky: number; algn: string }
+}
+
+/**
  * w14:reflection, the mirror image under the text: its opacity where it
  * touches the text (0..1), how much of the text's height it shows before it
  * has faded out (0..1), its blur and its gap from the text in points
@@ -112,6 +128,22 @@ export type TextFill =
       path?: 'circle' | 'rect' | 'shape'
       fillToRect?: TextFillRect
     }
+
+/**
+ * The text effects a run sets itself, as the editor changed them: a key that
+ * is present was set (or cleared, with null) there; an absent one is left as
+ * the file has it.
+ */
+export interface TextFxOwn {
+  outline?: TextOutline | null
+  shadow?: TextShadow | null
+  glow?: TextGlow | null
+  reflection?: TextReflection | null
+  /** a solid w14:textFill: written in the run's colour, which Word keeps beside it as w:color */
+  fill?: string | null
+  /** a fill a colour alone cannot say (a gradient, a transparent colour); null hands the fill back to `fill` */
+  textFill?: TextFill | null
+}
 
 export type TextboxVert =
   'eaVert' | 'vert' | 'vert270' | 'wordArtVert' | 'wordArtVertRtl' | 'mongolianVert'
@@ -212,6 +244,14 @@ export interface Run {
   dstrike?: boolean
   /** w14:glow halo. Display only; saving is kept faithful by rawRPr */
   glow?: TextGlow
+  /** w14:shadow outer shadow. Display only; saving is kept faithful by rawRPr */
+  textShadow?: TextShadow
+  /** w14:reflection. Display only; saving is kept faithful by rawRPr */
+  textReflection?: TextReflection
+  /** w14:textFill where it says more than the run's colour does. Display only */
+  textFill?: TextFill
+  /** the outline, shadow and glow set in the editor: what the save writes on the run itself */
+  fxOwn?: TextFxOwn
   /** w:position baseline shift in half-points (positive = raised) */
   positionHalfPoints?: number
   /** character border (w:bdr): style keyword, width in eighths of a point, hex color
@@ -265,6 +305,14 @@ export interface Run {
    * Word; kept in the run model so marked paragraphs stay editable.
    */
   xeTerm?: string
+  /**
+   * Where a link field (INCLUDETEXT, INCLUDEPICTURE, LINK) opens: its instruction. The
+   * field's result is the ordinary content up to the run with `linkEnd`, in this paragraph
+   * or a later one. Carried in the index entry's slot (an empty `xeTerm`); `fldLock` applies.
+   */
+  linkBegin?: string
+  /** where the link field opened by the nearest unclosed `linkBegin` before it closes */
+  linkEnd?: true
   /**
    * The run is a cross-reference (REF field) to the named bookmark; `text`
    * holds the cached display result. Regenerates as a full REF field.
@@ -364,6 +412,8 @@ export interface Run {
   image?: {
     linkTarget?: string
     dataUrl: string
+    /** the same picture as the SVG its blip names (svgBlip): drawn instead of the bitmap */
+    vectorUrl?: string
     /** where the picture leads when followed (the a:hlinkClick of its wp:docPr), as the file has it */
     hyperlink?: PictureHyperlink
     widthPx?: number
@@ -1218,9 +1268,11 @@ export interface HeaderFooter {
   sourcePlaces?: true
   /** editor-side: bytes of pictures inserted into the part, keyed by the
    *  placeholder token their drawing XML carries (see SaveOptions.newPictures) */
-  newPictures?: Record<string, { base64: string; mime: NewImage['mime'] }>
+  newPictures?: Record<string, { base64: string; mime: NewImage['mime']; svgBase64?: string }>
   /** floating pictures moved or resized in the strip, keyed by HfImage.drawing */
   pictureLinks?: Record<number, HfPictureLink>
+  /** what Edit > Links did to the link fields of the part (HfPartInfo.linkFields) */
+  linkFieldEdits?: LinkFieldEdits
   pictureEdits?: Record<number, HfPictureEdit>
   /** where pictures of the part's own list lead from now on, keyed by
    *  HfImage.hlinkDrawing; null takes the link off */
@@ -1350,6 +1402,8 @@ export interface HfImage {
 /** Parsed content of one header/footer part (any w:type variant). */
 export interface HfPartInfo {
   linkedPictures?: HfLinkedPicture[]
+  /** the INCLUDETEXT / LINK fields of the part's XML, text boxes included, for Edit > Links */
+  linkFields?: BlockLinkField[]
   /** plain text, PAGE fields shown as PAGE_MARK, NUMPAGES as TOTAL_PAGES_MARK, SECTIONPAGES as SECTION_PAGES_MARK */
   text: string
   hasPageNumber: boolean
@@ -1436,6 +1490,10 @@ export interface NoteInfo {
   revisionsResolved?: RevisionResolution[]
   /** the bookmarks that open inside the note, as the file has them (a note edited since is rewritten without them) */
   bookmarks?: string[]
+  /** the INCLUDETEXT / LINK fields of the note as the file has them, for Edit > Links */
+  linkFields?: BlockLinkField[]
+  /** what Edit > Links did to them: made in the note's own XML when it is written */
+  linkFieldEdits?: LinkFieldEdits
 }
 
 /** the notes part's separator paragraph (w:type="separator"): its style and resolved spacing size the separator row */
@@ -1661,6 +1719,10 @@ export interface ChartDisplay {
   /** display size (from wp:extent), editable via the corner resize handle */
   widthPx?: number
   heightPx?: number
+  /** a 3-D chart (c:bar3DChart, c:line3DChart, c:area3DChart, c:pie3DChart) as the stage it is drawn on */
+  stage?: ChartModel
+  /** the categories as read with the stage: one that differs later was edited in the document */
+  stageCategories?: string[]
 }
 
 /** One SmartArt shape from the precomputed diagram drawing part (dsp:sp), in px */
@@ -2054,6 +2116,12 @@ export interface NewImage {
   /** raw image bytes, base64 encoded (empty when sourcePart is set) */
   base64: string
   mime: 'image/png' | 'image/jpeg' | 'image/gif'
+  /**
+   * the picture as an SVG file, base64 encoded: written as a second media part
+   * the blip names in its Office 2016 svgBlip extension, the raster bytes
+   * staying as the fallback older readers show
+   */
+  svgBase64?: string
   /** reuse this media part of the document being saved instead of landing base64 */
   sourcePart?: string
   /** where the picture leads when followed (an a:hlinkClick on its wp:docPr) */
@@ -2192,6 +2260,8 @@ export interface Block {
   }>
   /** the picture's part is a metafile (EMF / WMF): imageDataUrl is a bitmap drawn from it */
   imageMetafile?: boolean
+  /** the same picture as the SVG its blip names (svgBlip): drawn instead of the bitmap, never saved from */
+  imageVectorUrl?: string
   /** OLE embed ProgID (o:OLEObject), e.g. "Excel.Sheet.12"; drives the friendly type caption */
   oleProgId?: string
   /** display size from wp:extent in CSS px (type === 'image') */
@@ -2293,6 +2363,8 @@ export interface Block {
   imageFlipV?: boolean
   /** alternative text (wp:docPr descr) */
   imageAlt?: string
+  /** the outside file the picture is linked to (the target of its blip's `r:link`), as written */
+  imageLink?: string
   /** where the picture leads when followed: its own a:hlinkClick, else the w:hyperlink it stands in */
   imageHlink?: PictureHyperlink
   /** the picture is no DrawingML drawing (a VML one): it has no wp:docPr to keep a hyperlink on */
@@ -2640,6 +2712,8 @@ export interface TextboxDisplay {
   flipV?: boolean
   /** a child of a wpg group: the group's one anchor places it together with its siblings */
   grouped?: boolean
+  /** the way down to the box from that group: which child it descends from, group by group */
+  groupPath?: number[]
 }
 
 /** Final body content decided by the editor at save time. */
@@ -2736,6 +2810,8 @@ export interface StyleDisplay {
   shading?: string
   /** style rPr w14:textOutline inherited by runs without their own */
   textOutline?: TextOutline
+  /** style rPr w14:textFill where it says more than the style's colour does */
+  textFill?: TextFill
   /** style rPr w14:reflection; null where the style switches an inherited one off */
   textReflection?: TextReflection | null
   /** multiple of single line spacing (w:spacing w:line, lineRule auto) */
@@ -2964,6 +3040,27 @@ export interface DocDefaults {
   borderSides?: ParaBorderSides
 }
 
+/**
+ * The drawing grid of settings.xml, in twips. A field is absent when the file
+ * has no element for it.
+ */
+export interface DrawingGrid {
+  /** w:drawingGridHorizontalSpacing */
+  horizontalSpacing?: number
+  /** w:drawingGridVerticalSpacing */
+  verticalSpacing?: number
+  /** w:displayHorizontalDrawingGridEvery: a vertical gridline every n horizontal units, 0 for none */
+  displayHorizontalEvery?: number
+  /** w:displayVerticalDrawingGridEvery: a horizontal gridline every n vertical units, 0 for none */
+  displayVerticalEvery?: number
+  /** w:doNotUseMarginsForDrawingGridOrigin: the origin is measured from the page edge */
+  ownOrigin?: boolean
+  /** w:drawingGridHorizontalOrigin */
+  horizontalOrigin?: number
+  /** w:drawingGridVerticalOrigin */
+  verticalOrigin?: number
+}
+
 /** word/settings.xml w:documentProtection (only the editing restriction subset). */
 export interface DocProtection {
   /** w:edit value, e.g. "readOnly" | "comments" | "trackedChanges" | "forms" */
@@ -3167,6 +3264,8 @@ export interface ParsedDoc {
   evenAndOddHeaders?: boolean
   /** settings.xml w:mirrorMargins: left/right margins are inside/outside on facing pages */
   mirrorMargins?: boolean
+  /** settings.xml w:drawingGrid* / w:display*DrawingGridEvery: the grid shapes and pictures snap to */
+  drawingGrid?: DrawingGrid
   /** settings.xml w:trackRevisions: the document was saved with Track Changes on */
   trackRevisions?: boolean
   /** settings.xml w:gutterAtTop: section gutters widen the top margin, not the left */

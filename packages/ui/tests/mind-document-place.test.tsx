@@ -6,6 +6,7 @@ import { AI_QUEUE_LABELS } from '../src/strings-ai-queue'
 import { useMindSession, type MindSession } from '../src/mind-document/use-mind-session'
 import { askUniText } from '../src/strings-ask-uni'
 import {
+  CONFIRMED,
   answer,
   clientTools,
   editor,
@@ -211,7 +212,7 @@ describe('mind document place', () => {
     let session: MindSession | undefined
     panel = await mountPanel({ host: null, editor: port })
     const Probe = () => {
-      session = useMindSession<string>({ host, editor: port, lang: 'vi' })
+      session = useMindSession<string>({ host, editor: port, lang: 'vi', notice: CONFIRMED })
       return null
     }
     await act(async () => panel.root.render(createElement(Probe)))

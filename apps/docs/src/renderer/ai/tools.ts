@@ -1520,6 +1520,14 @@ async function writeDocument(
     rendered = draft.finish()
   }
   if (editor.isDestroyed) return fail(summary, 'the document was closed')
+  if (result.unavailable) {
+    return {
+      output:
+        'The long writer is not available for this request; the document is unchanged. Write the content yourself with insert_content, in several calls if it is long.',
+      mutated: false,
+      summary,
+    }
+  }
   if (!result.ok || !result.html) {
     return fail(
       t('aiSumWriteDocumentFailed'),
@@ -2296,13 +2304,23 @@ function executeSyncTool(
         targets = sections.map((s) => s.index)
       }
       const lines: string[] = []
+      // sections set before one that refuses stay set, and the run must be told so
+      const done: number[] = []
+      const refused = (reason: string): ToolExecution =>
+        done.length === 0
+          ? fail(summary, reason)
+          : {
+              ...fail(summary, `${reason} Section(s) ${done.join(', ')} were already changed.`),
+              mutated: true,
+            }
       for (const index of targets) {
         const current = pageSetup.current(index)
-        if (!current) return fail(summary, `section ${index} is not available`)
+        if (!current) return refused(`section ${index} is not available`)
         const resolved = resolvePageSetup(fields, current)
-        if ('error' in resolved) return fail(summary, resolved.error)
+        if ('error' in resolved) return refused(resolved.error)
         const error = pageSetup.set(index, resolved)
-        if (error) return fail(summary, error)
+        if (error) return refused(error)
+        done.push(index)
       }
       for (const s of pageSetup.list()) {
         if (targets.includes(s.index))

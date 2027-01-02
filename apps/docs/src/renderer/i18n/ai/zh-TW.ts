@@ -126,6 +126,7 @@ export const zhTW = {
   aiTruncatedNote: '（回覆因長度限制被截斷,內容可能不完整。）',
   aiImagesSendFailed: '圖片附件讀取失敗,本則訊息已改為不含圖片傳送',
   aiImageReadFail: '{name}: 讀取失敗',
+  aiMindNoPictures: 'Mind 目前無法讀取隨問題附上的圖片。',
   aiTooManyImages: '圖片最多隨訊息傳送 {max} 張,多餘的已忽略',
   aiUnknownError: '未知錯誤',
   aiTimeoutError: 'Mind 請求逾時：網路長時間無回應，已停止。請檢查網路後重試',

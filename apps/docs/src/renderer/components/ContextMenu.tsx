@@ -26,6 +26,12 @@ import {
   shapeWrapOf,
 } from '../editor/floating-z-order'
 import { pickWrap, wrapModeOf } from '../editor/arrange-target'
+import {
+  canGroupObjects,
+  canUngroupObjects,
+  groupSelectedObjects,
+  ungroupSelectedObjects,
+} from '../editor/object-group'
 import { pasteFromClipboard } from '../editor/paste-actions'
 import { setTableAutoFit } from '../editor/table-properties'
 import { distributeSelectedColumns } from '../editor/table-sizing'
@@ -107,6 +113,7 @@ interface EditorContextMenuProps {
   onViewImage: (src: string) => void
   onSaveImageAs: (src: string) => void
   replacePicture?: (source: 'file' | 'icon' | 'clipboard') => void
+  onFormatPicture?: () => void
   onAiPreset: (instruction: string) => void
   /** List items: restart numbering / continue numbering (shown when the cursor is on a docListItem) */
   onRestartNumbering?: () => void
@@ -231,6 +238,7 @@ export function EditorContextMenu({
   onViewImage,
   onSaveImageAs,
   replacePicture,
+  onFormatPicture,
   onAiPreset,
   onRestartNumbering,
   onContinueNumbering,
@@ -404,6 +412,8 @@ export function EditorContextMenu({
     }
   }, [onClose])
 
+  const canGroup = canEdit && canGroupObjects(editor.state)
+  const canUngroup = canEdit && canUngroupObjects(editor.state)
   const run = (action: () => void) => () => {
     onClose()
     action()
@@ -666,6 +676,10 @@ export function EditorContextMenu({
             )}
           </div>
         </>
+      )}
+      {onPicture && !menu.stripPicture && onFormatPicture && (
+        // command-exempt: opens the pane on the picture under the pointer
+        <>{item(t('appFormatPicture'), { onClick: run(onFormatPicture) })}</>
       )}
       {!onPicture && (
         <>
@@ -1060,6 +1074,29 @@ export function EditorContextMenu({
             </div>
           )}
         </>
+      )}
+      {(canGroup || canUngroup) && (
+        <div className="ctx-item-wrap" onMouseLeave={() => setSubmenu(null)}>
+          {item(t('appGroupMenu'), { submenuKey: 'group' })}
+          {submenu === 'group' && (
+            <CtxSubmenu>
+              <button
+                className="ctx-item"
+                disabled={!canGroup}
+                onClick={run(() => groupSelectedObjects(editor))}
+              >
+                <span className="ctx-label">{t('appGroupMenu')}</span>
+              </button>
+              <button
+                className="ctx-item"
+                disabled={!canUngroup}
+                onClick={run(() => ungroupSelectedObjects(editor))}
+              >
+                <span className="ctx-label">{t('ribbonArrangeUngroup')}</span>
+              </button>
+            </CtxSubmenu>
+          )}
+        </div>
       )}
       <div className="ctx-sep" />
       {linkItems}

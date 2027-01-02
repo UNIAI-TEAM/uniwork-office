@@ -19,12 +19,15 @@ import { parseTextOutlineAttr, textOutlineDecl } from './text-outline'
 import {
   charScaleXDecls,
   doubleStrikeDecl,
-  glowDecl,
+  glowAndShadowDecl,
+  liveTextFill,
+  parseTextShadowAttr,
   paperColorEffect,
   parseGlowAttr,
   parseTextEffectAttr,
   positionDecl,
   textEffectDecls,
+  textFillDecls,
 } from './text-effects'
 import { symbolGlyph, symbolPuaChar } from '@genoffice/docx-engine'
 import { symbolFontCovers } from '../font-check'
@@ -589,6 +592,10 @@ const CLIPBOARD_TEXT_STYLE_TYPES: Record<string, 'string' | 'number' | 'boolean'
   textEffect: 'string',
   dstrike: 'boolean',
   glow: 'string',
+  textShadow: 'string',
+  textReflection: 'string',
+  textFill: 'string',
+  fxOwn: 'string',
   positionHalfPoints: 'number',
   bdr: 'string',
   vertAlign: 'string',
@@ -708,6 +715,14 @@ export const TextStyleMark = Mark.create({
       dstrike: { default: null as boolean | null },
       // w14:glow as JSON {color,radiusPt,alpha}; saving is kept faithful by rawRPr
       glow: { default: null as string | null },
+      // w14:shadow as JSON {color,alpha,blurPt,distPt,dirDeg}
+      textShadow: { default: null as string | null },
+      // w14:reflection as JSON {startAlpha,endPos,blurPt,distPt}
+      textReflection: { default: null as string | null },
+      // w14:textFill as JSON (TextFill plus `over`, the text colour it came with)
+      textFill: { default: null as string | null },
+      // the outline, shadow and glow set in the editor, as JSON (see TextFxOwn): what the save writes
+      fxOwn: { default: null as string | null, rendered: false },
       // w:position baseline shift (half-points)
       positionHalfPoints: { default: null as number | null },
       // character border (w:bdr) as JSON {val,sz,color,space}; saving is kept faithful by rawRPr
@@ -809,11 +824,16 @@ export const TextStyleMark = Mark.create({
       if (outline) styles.push(textOutlineDecl(outline))
     }
     if (effect) styles.push(...textEffectDecls(effect))
+    const textFill = paperColorEffect(effect)
+      ? undefined
+      : liveTextFill(mark.attrs.textFill, mark.attrs.color)
+    if (textFill) styles.push(...textFillDecls(textFill, !!(mark.attrs.highlight || shading)))
     if (mark.attrs.dstrike) styles.push(doubleStrikeDecl())
-    if (mark.attrs.glow) {
-      const glow = parseGlowAttr(String(mark.attrs.glow))
-      if (glow) styles.push(glowDecl(glow))
-    }
+    const glowAndShadow = glowAndShadowDecl(
+      mark.attrs.glow ? parseGlowAttr(String(mark.attrs.glow)) : undefined,
+      mark.attrs.textShadow ? parseTextShadowAttr(String(mark.attrs.textShadow)) : undefined,
+    )
+    if (glowAndShadow) styles.push(glowAndShadow)
     if (mark.attrs.positionHalfPoints)
       styles.push(
         positionDecl(

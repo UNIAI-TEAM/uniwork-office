@@ -274,7 +274,7 @@ export const hi = {
   appRemoveSplit: 'विभाजन हटाएँ',
   appExitReadMode: 'पठन मोड से बाहर निकलें (Esc)',
   appExitReadModeName: 'पठन मोड से बाहर निकलें',
-  appExpandAiPanel: 'Mind संपादन पैनल विस्तृत करें',
+  appExpandAiPanel: 'Mind खोलें',
   appAiRail: 'Mind',
   appPageOf: 'पृष्ठ {current}, कुल {total}',
   appWordCountTitle: 'शब्द गणना',
@@ -796,4 +796,13 @@ export const hi = {
   appSampleSentence: 'फुर्तीली भूरी लोमड़ी आलसी कुत्ते के ऊपर से कूदती है।',
   appFontColorUnderline: 'रंग और रेखांकन',
   appParaAsianCharSpacing: 'वर्ण स्पेसिंग',
+  appAutoCrop: 'स्वतः क्रॉप',
+  appCropMenu: 'क्रॉप करें',
+  appFormatPicture: 'चित्र स्वरूपित करें…',
+  appGroupMenu: 'समूहीकृत करें',
+  appCompareNoDifference: 'इन सेटिंग्स के साथ दोनों दस्तावेज़ों में कोई अंतर नहीं है।',
+  appCompareOpened:
+    'तुलना नए दस्तावेज़ में खोली गई: {ins} सम्मिलित, {del} हटाए गए, {fmt} स्वरूपण परिवर्तन, {moves} स्थानांतरित, {author} के परिवर्तनों के रूप में चिह्नित।',
+  appCombineMoved: 'स्थानांतरण: {n}।',
+  appPrefsStyleArea: 'आउटलाइन दृश्य में शैली क्षेत्र की चौड़ाई',
 } satisfies Record<keyof typeof zh, string>

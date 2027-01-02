@@ -260,7 +260,7 @@ export const zhTW = {
   appRemoveSplit: '取消分割',
   appExitReadMode: '結束閱讀檢視 (Esc)',
   appExitReadModeName: '結束閱讀檢視',
-  appExpandAiPanel: '展開 Mind 編輯面板',
+  appExpandAiPanel: '開啟 Mind',
   appAiRail: 'Mind',
   appPageOf: '第 {current} 頁,共 {total} 頁',
   appWordCountTitle: '字數統計',
@@ -773,4 +773,13 @@ export const zhTW = {
   appSampleSentence: '那隻敏捷的棕毛狐狸躍過那隻懶狗。',
   appFontColorUnderline: '色彩與底線',
   appParaAsianCharSpacing: '字元間距',
+  appAutoCrop: '自動裁剪',
+  appCropMenu: '裁剪',
+  appFormatPicture: '設定圖片格式…',
+  appGroupMenu: '群組',
+  appCompareNoDifference: '依目前設定,兩份文件沒有差異。',
+  appCompareOpened:
+    '比較結果已在新文件中開啟:插入 {ins} 處,刪除 {del} 處,格式變更 {fmt} 處,移動 {moves} 處,修訂作者為 {author}。',
+  appCombineMoved: '移動 {n} 處。',
+  appPrefsStyleArea: '大綱檢視中的樣式區域寬度',
 } satisfies Record<keyof typeof zh, string>

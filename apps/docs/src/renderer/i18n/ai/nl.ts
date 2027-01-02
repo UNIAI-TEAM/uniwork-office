@@ -138,6 +138,7 @@ export const nl = {
   aiImagesSendFailed:
     'Afbeeldingsbijlagen konden niet worden gelezen; dit bericht is zonder afbeeldingen verzonden',
   aiImageReadFail: '{name}: lezen mislukt',
+  aiMindNoPictures: 'Mind kan afbeeldingen bij een vraag nog niet lezen.',
   aiTooManyImages: 'Maximaal {max} afbeeldingen per bericht; extra afbeeldingen zijn genegeerd',
   aiUnknownError: 'Onbekende fout',
   aiTimeoutError:

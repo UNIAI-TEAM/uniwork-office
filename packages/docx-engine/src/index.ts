@@ -218,6 +218,7 @@ export {
   inlinePictureDrawingXml,
   resizeInlinePictureXml,
   setPictureCrop,
+  NEW_PICTURE_SVG_SUFFIX,
   NEW_PICTURE_TOKEN_PREFIX,
   type InlinePictureXmlOptions,
   type TableGenOptions,
@@ -341,7 +342,13 @@ export {
 export { bibliographyLine, citationText, parseSourcesXml } from './sources'
 export { parseZoteroDocumentDataXml, patchZoteroDocumentDataXml } from './zotero-doc-props'
 export { glowPresetColor } from './parse-drawing-geometry'
-export { readThemeColors, readThemeFonts, readThemeFormat, type ThemeFormat } from './theme'
+export {
+  DEFAULT_THEME_COLORS,
+  readThemeColors,
+  readThemeFonts,
+  readThemeFormat,
+  type ThemeFormat,
+} from './theme'
 export {
   DEFAULT_SPIN_COUNT,
   MAX_SPIN_COUNT,
@@ -432,12 +439,19 @@ export {
   compareBlocks,
   compareDocuments,
   DEFAULT_COMPARE_AUTHOR,
+  DEFAULT_COMPARE_SETTINGS,
+  type CompareSettings,
   type CompareGranularity,
   type CompareIgnore,
   type CompareOptions,
   type CompareResult,
   type CompareSummary,
 } from './compare'
+export {
+  hasTrackedRevisions,
+  labelUnattributedRevisions,
+  labelUnattributedRevisionsXml,
+} from './revision-label'
 export { keepsHangulKanaSingle } from './parse-block-passes'
 export { sequenceMatches } from './sequence-matches'
 export {
@@ -454,7 +468,32 @@ export {
 } from './char-class'
 export * from './table-width-thresholds'
 
-export { withPictureLink, pictureLinkToken } from './link-fields'
+export {
+  LINK_FIELD_RE,
+  blockLinkFields,
+  breakBlockLinkField,
+  applyLinkFieldEdits,
+  editBlockLinkField,
+  editedBlockLinkFields,
+  includeTextInstruction,
+  isWordDocumentLink,
+  LINK_SOURCE_PREFIX,
+  linkResultIsPlain,
+  parseLinkInstruction,
+  wordLinkInstruction,
+  pendingPictureLink,
+  pictureLinkToken,
+  withLinkAutomatic,
+  withLinkSource,
+  withPictureLink,
+  type BlockLinkField,
+  type LinkFieldEdit,
+  type LinkFieldEdits,
+  type LinkFieldInfo,
+  type LinkFieldKind,
+} from './link-fields'
+export { docxBookmarkNames, docxBookmarkRange, type BookmarkRange } from './bookmark-range'
+export { docxRootNamespaces, carriableBlockXml, carriableSectionBreakXml } from './carry-block'
 
 export {
   docxAsTemplate,
@@ -496,3 +535,15 @@ export {
   type PictureParagraphRevision,
 } from './picture-paragraph-revision'
 export { hfLineSlots } from './hf-source'
+export {
+  groupAnchoredDrawings,
+  maxDrawingId,
+  regroupDrawings,
+  splitGroupParagraph,
+  ungroupAnchoredDrawing,
+  type DrawingGroup,
+  type GroupMember,
+  type SplitGroupParagraph,
+  type GroupCorner,
+  type UngroupedMember,
+} from './group-drawings'

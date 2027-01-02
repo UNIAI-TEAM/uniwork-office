@@ -40,6 +40,7 @@ import { webLanguage } from '../../docs/bridge/browser'
 import { webText } from '../shared/i18n/strings-web'
 import { createFakeIdb } from '../../docs/bridge/testing/fake-idb'
 import { frameDocVersion } from '../shared/comments/doc-version'
+import { AI_RUN_IDLE_GRACE_MS, frameAiRun } from '../shared/ai-run'
 
 const flush = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve()
@@ -254,6 +255,35 @@ describe('capabilities', () => {
     expect(
       sheetsHostGrants({ filePick: true, save: true, saveAs: true, recents: true }),
     ).toMatchObject({ open: true, recents: true, save: true, saveAs: true })
+  })
+})
+
+describe('the document’s Mind', () => {
+  it('is given to the document the frame was opened for, never to another one', async () => {
+    const t = setup()
+    Object.assign(t.mock.port, { getToken: async () => 't', refreshToken: async () => 't' })
+    t.mock.init({
+      documentId: t.file.fileId,
+      apiBase: '/api',
+      capabilities: { ...ALL_GRANTS, mindDocument: true },
+    })
+    await flush()
+
+    expect(await t.desktop.mindHost!(undefined)).not.toBeNull()
+    expect(await t.desktop.mindHost!(pathFor(t.file))).not.toBeNull()
+    expect(await t.desktop.mindHost!(pathFor({ fileId: 'other', name: 'Copy.xlsx' }))).toBeNull()
+    expect(t.desktop.mindKey!(pathFor({ ...t.file, name: 'Renamed.xlsx' }))).toBe(t.file.fileId)
+  })
+
+  it('counts a Mind turn as an AI run of the frame, which the new-version reload waits for', () => {
+    vi.useFakeTimers()
+    const t = setup()
+    t.desktop.mindRun!(true, () => {})
+    expect(frameAiRun.running()).toBe(true)
+    t.desktop.mindRun!(false)
+    vi.advanceTimersByTime(AI_RUN_IDLE_GRACE_MS)
+    expect(frameAiRun.running()).toBe(false)
+    vi.useRealTimers()
   })
 })
 

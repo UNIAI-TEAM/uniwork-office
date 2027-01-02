@@ -266,7 +266,7 @@ export const ar = {
   appRemoveSplit: 'إزالة التقسيم',
   appExitReadMode: 'إنهاء وضع القراءة (Esc)',
   appExitReadModeName: 'إنهاء وضع القراءة',
-  appExpandAiPanel: 'توسيع لوحة تحرير Mind',
+  appExpandAiPanel: 'فتح Mind',
   appAiRail: 'Mind',
   appPageOf: 'الصفحة {current} من {total}',
   appWordCountTitle: 'عدد الكلمات',
@@ -781,4 +781,13 @@ export const ar = {
   appSampleSentence: 'يقفز الثعلب البني السريع فوق الكلب الكسول.',
   appFontColorUnderline: 'اللون والتسطير',
   appParaAsianCharSpacing: 'تباعد الأحرف',
+  appAutoCrop: 'اقتصاص تلقائي',
+  appCropMenu: 'اقتصاص',
+  appFormatPicture: 'تنسيق الصورة…',
+  appGroupMenu: 'تجميع',
+  appCompareNoDifference: 'لا يوجد اختلاف بين المستندين وفق هذه الإعدادات.',
+  appCompareOpened:
+    'فُتحت المقارنة في مستند جديد: {ins} إدراج، {del} حذف، {fmt} تغيير تنسيق، {moves} نقل، مسجلة كتغييرات باسم {author}.',
+  appCombineMoved: 'عمليات النقل: {n}.',
+  appPrefsStyleArea: 'عرض منطقة الأنماط في طريقة عرض المخطط التفصيلي',
 } satisfies Record<keyof typeof zh, string>

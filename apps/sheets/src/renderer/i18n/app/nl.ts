@@ -342,6 +342,7 @@ export const nl = {
   appLargeFilterApplying: 'Filter wordt op het bestand toegepast…',
   appLargeFilterSelectValues:
     'Wis de selectie en vink de waarden aan die u wilt behouden. De zoekfunctie doorzoekt de hele kolom.',
+  appChangeRunning: 'Er wordt nog een andere wijziging uitgevoerd. Probeer het daarna opnieuw.',
   appReadyInitial: 'Gereed voor een lokale, deterministische Mind-opdracht.',
   appAiThinking: 'Mind denkt na…',
   appAiDone: 'Mind is klaar',

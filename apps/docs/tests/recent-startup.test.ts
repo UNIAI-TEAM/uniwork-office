@@ -45,6 +45,7 @@ function fixture() {
     extraFileMenuItems: [],
     shellHooks: null,
     activeViewMenuState: () => ({}),
+    activeHistoryNames: () => ({}),
     Menu: { buildFromTemplate: (template: unknown) => template, setApplicationMenu: installMenu },
     ipcMain: {
       handle: (_channel: string, handler: () => unknown) => {

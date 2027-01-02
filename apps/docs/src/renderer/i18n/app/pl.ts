@@ -280,7 +280,7 @@ export const pl = {
   appRemoveSplit: 'Usuń podział',
   appExitReadMode: 'Zamknij widok do czytania (Esc)',
   appExitReadModeName: 'Zamknij widok do czytania',
-  appExpandAiPanel: 'Rozwiń panel edycji Mind',
+  appExpandAiPanel: 'Otwórz Mind',
   appAiRail: 'Mind',
   appPageOf: 'Strona {current} z {total}',
   appWordCountTitle: 'Statystyka wyrazów',
@@ -804,4 +804,13 @@ export const pl = {
   appSampleSentence: 'Szybki brązowy lis przeskakuje nad leniwym psem.',
   appFontColorUnderline: 'Kolor i podkreślenie',
   appParaAsianCharSpacing: 'Odstępy między znakami',
+  appAutoCrop: 'Przytnij automatycznie',
+  appCropMenu: 'Przytnij',
+  appFormatPicture: 'Formatuj obraz…',
+  appGroupMenu: 'Grupuj',
+  appCompareNoDifference: 'Przy tych ustawieniach dokumenty się nie różnią.',
+  appCompareOpened:
+    'Porównanie otwarto w nowym dokumencie: wstawiono {ins}, usunięto {del}, zmian formatowania {fmt}, przeniesiono {moves}; oznaczono jako zmiany autora {author}.',
+  appCombineMoved: 'Przeniesienia: {n}.',
+  appPrefsStyleArea: 'Szerokość obszaru stylów w widoku konspektu',
 } satisfies Record<keyof typeof zh, string>

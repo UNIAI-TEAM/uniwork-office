@@ -287,7 +287,7 @@ export const de = {
   appRemoveSplit: 'Teilung aufheben',
   appExitReadMode: 'Lesemodus beenden (Esc)',
   appExitReadModeName: 'Lesemodus beenden',
-  appExpandAiPanel: 'Mind-Bearbeitungsbereich erweitern',
+  appExpandAiPanel: 'Mind öffnen',
   appAiRail: 'Mind',
   appPageOf: 'Seite {current} von {total}',
   appWordCountTitle: 'Wörter zählen',
@@ -817,4 +817,13 @@ export const de = {
   appSampleSentence: 'Der schnelle braune Fuchs springt über den faulen Hund.',
   appFontColorUnderline: 'Farbe und Unterstreichung',
   appParaAsianCharSpacing: 'Zeichenabstand',
+  appAutoCrop: 'Automatisch zuschneiden',
+  appCropMenu: 'Zuschneiden',
+  appFormatPicture: 'Grafik formatieren…',
+  appGroupMenu: 'Gruppieren',
+  appCompareNoDifference: 'Die beiden Dokumente unterscheiden sich mit diesen Einstellungen nicht.',
+  appCompareOpened:
+    'Vergleich in einem neuen Dokument geöffnet: {ins} eingefügt, {del} gelöscht, {fmt} Formatierungsänderungen, {moves} verschoben, als Änderungen von {author} markiert.',
+  appCombineMoved: 'Verschoben: {n}.',
+  appPrefsStyleArea: 'Breite der Formatvorlagenanzeige in der Gliederungsansicht',
 } satisfies Record<keyof typeof zh, string>

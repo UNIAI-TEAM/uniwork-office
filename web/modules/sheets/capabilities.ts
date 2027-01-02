@@ -28,6 +28,8 @@ export function sheetsWebCapabilities(
     webSearch: false,
     imageSearch: false,
     imageGeneration: false,
+    // the earlier AI panel until the host grants the document Mind
+    mindDocument: false,
     // the AI members that write local files / rename a desktop file stay hidden whatever the host
     // grants: the bridge answers them with typed "unavailable" results (bridge.ts)
     createDocument: false,
@@ -80,6 +82,7 @@ export function sheetsHostGrants(
   | 'webSearch'
   | 'imageSearch'
   | 'imageGeneration'
+  | 'mindDocument'
 > & { uniworkAi: boolean } {
   const ai = aiHostGrants(granted)
   return {
@@ -90,6 +93,8 @@ export function sheetsHostGrants(
     webSearch: ai.webSearch!,
     imageSearch: ai.imageSearch!,
     imageGeneration: ai.imageGeneration!,
+    // the panel opens with `ai`; this says which panel it is
+    mindDocument: ai.ai === true && granted?.mindDocument === true,
     open: granted?.filePick === true,
     recents: granted?.recents === true,
     save: granted?.save === true,

@@ -17,11 +17,13 @@ import {
 import { flushSync } from 'react-dom'
 import { createDocument, type Editor } from '@tiptap/core'
 import { rebaseSavedContent } from './editor/saved-content'
+import { refreshGroupBoxes } from './editor/object-group'
 import { keepLayoutOnAnchorRebase } from './editor/pagination-gaps'
 import { history } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
 import { canvasColumnMode, readModeColumnFlow } from './pagination-sections'
 import {
+  type DrawingGrid,
   applyPageNumType,
   applySectionSettings,
   applyTitlePg,
@@ -95,11 +97,11 @@ import { docStyleCss } from './doc-style-css'
 import { documentTextContext } from './text-layout/document-context'
 import { setOpenDocumentText } from './text-layout/open-document'
 import { setNoteProps, sectionNotePropsOf, setFootnotePages } from './note-format'
-import type { CompareEntry } from './editor/compare'
 import {
   allocateAnchorEpoch,
   anchorEpochOf,
   blocksToPmDoc,
+  keepGroupMembersApart,
   pmDocOptions,
   pmDocToSavePlan,
   setAnchorEpoch,
@@ -251,6 +253,8 @@ export interface FileActionContext {
   evenOddHfDirty: boolean
   mirrorMargins: boolean
   mirrorMarginsDirty: boolean
+  drawingGridEdit: DrawingGrid | null
+  setDrawingGridEdit: (grid: DrawingGrid | null) => void
   setTitlePg: (value: boolean) => void
   setTitlePgDirty: (dirty: boolean) => void
   setEvenOddHf: (value: boolean) => void
@@ -338,7 +342,6 @@ export interface FileActionContext {
   setRemovePersonalInfoDirty: (dirty: boolean) => void
   /** document (re)loaded: App resets the modify-password session state and prompts when one is set */
   onWriteProtectionLoaded: (wp: WriteProtection | null) => void
-  setCompareResult: (value: { otherName: string; entries: CompareEntry[] } | null) => void
   /** password-protected docx: open the password prompt (decrypt-retry loop lives in App) */
   promptDocxPassword: (info: { path: string; name: string; template?: boolean }) => void
   /** web: the document is a password-protected package the web build cannot decrypt ("use the app") */
@@ -699,7 +702,6 @@ function refuseOpen(
   ctx.setShowComments(false)
   ctx.setComments([])
   ctx.setCommentsDirty(false)
-  ctx.setCompareResult(null)
   ctx.setRefusedMessage?.(msg)
   ctx.setStatus(msg)
   return 'refused'
@@ -851,6 +853,7 @@ export async function loadFile(
     ctx.setTitlePgDirty(false)
     ctx.setEvenOddHf(parsed.evenAndOddHeaders ?? false)
     ctx.setEvenOddHfDirty(false)
+    ctx.setDrawingGridEdit(null)
     ctx.setMirrorMargins(parsed.mirrorMargins ?? false)
     ctx.setMirrorMarginsDirty(false)
     ctx.setShowComments(true)
@@ -890,7 +893,6 @@ export async function loadFile(
     ctx.setRemovePersonalInfo(parsed.removePersonalInfo)
     ctx.setRemovePersonalInfoDirty(false)
     ctx.onWriteProtectionLoaded(parsed.writeProtection)
-    ctx.setCompareResult(null)
     // Recovery content still only exists in the autosave copy. Keep it dirty
     // until an explicit/automatic save lands it on the original path.
     ctx.dirtyRef.current = openedFileStartsDirty(result)
@@ -1063,7 +1065,6 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     ctx.setRemovePersonalInfo(false)
     ctx.setRemovePersonalInfoDirty(false)
     ctx.onWriteProtectionLoaded(null)
-    ctx.setCompareResult(null)
     ctx.dirtyRef.current = false
     // same rule as the first render, so the "open in new documents" setting holds for Cmd+N too
     ctx.setShowAi(aiPanelInitiallyOpen('aidocs.showAi'))
@@ -1147,6 +1148,8 @@ export async function buildDocBytes(
   if (docGeneration !== generation) return null
   const { doc, editor } = ctx
   if (!doc || !editor) return null
+  // a group saves its members where they show now
+  if (!pmOverride) refreshGroupBoxes(editor)
   const pmJson = pmOverride ?? (editor.getJSON() as PmNode)
   const plan = pmDocToSavePlan(pmJson, doc.parsed.blocks)
   // chart data edits patch the chart's own zip part, not the body XML
@@ -1242,6 +1245,8 @@ export async function buildDocBytes(
     },
     pageCount: ctx.pageCount,
     newPictures: Object.keys(plan.newPictures).length > 0 ? plan.newPictures : undefined,
+    groups: plan.groups.length > 0 ? plan.groups : undefined,
+    carried: plan.carried.length > 0 ? plan.carried : undefined,
     trailingSectPrChange: plan.trailingSectPrChange,
     section: ctx.sectionDirty && ctx.section ? ctx.section : undefined,
     sectionStartType: ctx.trailingStartType ?? undefined,
@@ -1257,6 +1262,7 @@ export async function buildDocBytes(
     titlePg: ctx.titlePgDirty ? ctx.titlePg : undefined,
     evenAndOddHeaders: ctx.evenOddHfDirty ? ctx.evenOddHf : undefined,
     mirrorMargins: ctx.mirrorMarginsDirty ? ctx.mirrorMargins : undefined,
+    drawingGrid: ctx.drawingGridEdit ?? undefined,
     trackRevisions: ctx.trackRevisionsDirty ? ctx.trackChanges : undefined,
     partXml: Object.keys(partXml).length > 0 ? partXml : undefined,
     partBinary: Object.keys(partBinary).length > 0 ? partBinary : undefined,
@@ -1696,6 +1702,7 @@ const SAVED_BESIDE_BODY = [
   'titlePg',
   'evenOddHf',
   'mirrorMargins',
+  'drawingGridEdit',
   'pgNumEdit',
   'pendingNumbering',
   'styleUpserts',
@@ -1929,10 +1936,13 @@ async function saveOnce(
     const blocksShrank = visibleCount(reparsed.blocks) < visibleCount(doc.parsed.blocks)
     const rebasedPm = carryAiMarks(
       editor.state.doc,
-      blocksToPmDoc(reparsed.blocks, readSections(reparsed), {
-        ...pmDocOptions(reparsed),
-        anchorEpoch: previousEpoch,
-      }),
+      keepGroupMembersApart(
+        editor.getJSON() as PmNode,
+        blocksToPmDoc(reparsed.blocks, readSections(reparsed), {
+          ...pmDocOptions(reparsed),
+          anchorEpoch: previousEpoch,
+        }),
+      ),
     )
     const toDoc = (json: PmNode) =>
       createDocument(
@@ -2046,6 +2056,7 @@ async function saveOnce(
       ctx.setTitlePgDirty(false)
       ctx.setEvenOddHf(reparsed.evenAndOddHeaders ?? false)
       ctx.setEvenOddHfDirty(false)
+      ctx.setDrawingGridEdit(null)
       ctx.setMirrorMargins(reparsed.mirrorMargins ?? false)
       ctx.setMirrorMarginsDirty(false)
       ctx.setTrackRevisionsDirty(false)

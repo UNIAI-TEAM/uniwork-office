@@ -29,6 +29,8 @@ export interface AiScopeRange {
   /** letters and objects it held when it was set, and how many the user has not removed since */
   size?: number
   left?: number
+  /** no selection: only where the caret stood */
+  caret?: boolean
 }
 
 export interface AiScopeGuardStorage {
@@ -134,6 +136,24 @@ function carry(range: AiScopeRange, tr: Transaction, byAi: boolean): AiScopeRang
   return { ...range, from, to, size, left }
 }
 
+/** A caret goes with what is written around it; null once what it stood in was written over, or
+ * the document loaded again, as `carry` has it for a selection */
+function caretAfter(range: AiScopeRange, tr: Transaction): AiScopeRange | null {
+  if (!tr.docChanged) return range
+  const anchors = (tr.getMeta(ANCHOR_REBASE_META) as AnchorRebaseMeta | undefined)?.kind
+  if (anchors === 'transition' || anchors === 'remap') return range
+  if (tr.getMeta(PERM_REGIONS_LOAD)) return null
+  let at = range.from
+  let gone = false
+  for (const map of tr.mapping.maps) {
+    map.forEach((start, end) => {
+      if (start < at && end > at) gone = true
+    })
+    at = map.map(at)
+  }
+  return gone ? null : { ...range, from: at, to: at }
+}
+
 export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorage>({
   name: 'aiScopeGuard',
   addStorage() {
@@ -161,8 +181,10 @@ export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorag
             for (const [id, range] of storage.kept) {
               // an AI edit stays in the scope of its run: beside it, a queued selection takes in nothing
               const shared = !!active && active.from < range.to && active.to > range.from
-              const next = carry(range, tr, storage.enforcing && shared)
-              if (next && next.from < next.to) storage.kept.set(id, next)
+              const next = range.caret
+                ? caretAfter(range, tr)
+                : carry(range, tr, storage.enforcing && shared)
+              if (next && (next.caret || next.from < next.to)) storage.kept.set(id, next)
               else storage.kept.delete(id)
             }
             if (active && !active.lost)
@@ -215,6 +237,11 @@ export function keepAiScope(editor: Editor, range: AiScopeRange): string | null 
   kept.set(id, counted(editor.state.doc, range))
   if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value!)
   return id
+}
+
+/** keeps where the caret stands, for a question asked with nothing selected; as `keepAiScope` */
+export function keepAiCaret(editor: Editor, at: number): string | null {
+  return keepAiScope(editor, { from: at, to: at, caret: true })
 }
 
 /** where a kept selection is now; null once it was deleted, or replaced with more around it */

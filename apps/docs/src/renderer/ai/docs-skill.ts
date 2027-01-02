@@ -26,7 +26,8 @@ import {
   type ToolExecution,
 } from './tools'
 import type { AiNotesAccess } from './note-ops'
-import { SCOPE_OFF_TOOLS, liveScopeSpan, runScopedTool } from './selection-scope'
+import { t } from '../i18n/locale'
+import { SCOPE_EMPTY, SCOPE_OFF_TOOLS, liveScopeSpan, runScopedTool } from './selection-scope'
 import { clearAiScope, setAiScope, type AiScopeRange } from '../editor/ai-scope-guard'
 
 /** tools that only exist while their platform capability does (hidden on the web build) */
@@ -60,6 +61,10 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
  * UniWork copy through the AI (C-BOUND).
  */
 export const BOUND_HIDDEN_TOOLS: ReadonlySet<string> = new Set(['create_document'])
+
+function refuseScopeGone(): ToolExecution {
+  return { output: SCOPE_EMPTY, isError: true, mutated: false, summary: t('aiSumScopeBlocked') }
+}
 
 function refuseBound(tool: string): ToolExecution {
   return {
@@ -221,6 +226,8 @@ export function createDocsSkill(
    * `true` takes the live one
    */
   selectionOnly?: () => boolean | AiScopeRange | null,
+  /** the selection a queued question was typed with, where a run is not limited to one */
+  heldSelection?: () => AiScopeRange | null,
 ): AgentSkill {
   // Selection frozen per run: tools act on the range the prompt described,
   // not on wherever the user's live selection has wandered mid-run. The doc
@@ -228,6 +235,8 @@ export function createDocsSkill(
   let frozen: FrozenSelection | null = null
   /** this run is limited to the selection (set when its context is built) */
   let scoped = false
+  /** it is, and none of that selection is left: no document tool runs at all */
+  let scopeGone = false
   /** tools that need a media provider: the UniWork cloud route while its seam is on */
   const mediaToolsOff = (): Set<string> => {
     const hidden = new Set<string>()
@@ -269,7 +278,8 @@ export function createDocsSkill(
       for (const [tool, c] of CAPABILITY_TOOLS) if (!cap(c)) hidden.add(tool)
       if (isBound?.() === true) for (const tool of BOUND_HIDDEN_TOOLS) hidden.add(tool)
       if (!getAsk?.()) hidden.add('ask_clarification')
-      if (scoped) for (const name of SCOPE_OFF_TOOLS) hidden.add(name)
+      // asked before the next run builds its context: a limit switched off no longer holds
+      if (scoped && selectionOnly?.()) for (const name of SCOPE_OFF_TOOLS) hidden.add(name)
       const readOnly = isReadOnly?.() === true
       const protection = protectionKind()
       if (!readOnly && protection === 'none' && hidden.size === 0) return AGENT_TOOLS
@@ -286,16 +296,19 @@ export function createDocsSkill(
       const editor = getEditor()
       markDocSeen(editor) // the context the model receives is the freshness baseline for index-addressed writes
       const only = selectionOnly?.()
+      const held = only ? (only === true ? undefined : only) : (heldSelection?.() ?? undefined)
       frozen = {
-        scope: getSelectionScope(editor, only && only !== true ? only : undefined),
+        scope: getSelectionScope(editor, held),
         doc: editor.state.doc,
       }
-      scoped = !!only && frozen.scope.isRange
+      // a selection limit whose passage is gone holds the run to nothing, never to everything
+      const lost = held?.lost === true
+      scoped = lost || (!!only && frozen.scope.isRange)
+      scopeGone = false
       if (scoped) {
-        const span =
-          only !== true && only
-            ? liveScopeSpan(editor, only)
-            : selectionOnlySpan(editor, frozen.scope)
+        const span = held ? liveScopeSpan(editor, held) : selectionOnlySpan(editor, frozen.scope)
+        // an empty span still admits an insertion at its one position
+        scopeGone = span.from >= span.to
         setAiScope(editor, span)
         return buildSelectionOnlyContext(editor, frozen.scope, span)
       }
@@ -314,6 +327,7 @@ export function createDocsSkill(
       if (protection !== 'none' && protectionBlocks(protection, call.name))
         return refuseProtected(call.name, protection)
       if (isBound?.() && BOUND_HIDDEN_TOOLS.has(call.name)) return refuseBound(call.name)
+      if (scopeGone && call.name !== 'ask_clarification') return refuseScopeGone()
       const editor = getEditor()
       const run = () =>
         executeTool(

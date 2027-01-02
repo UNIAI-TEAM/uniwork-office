@@ -189,6 +189,7 @@ export function CropDialog({ dataUrl, shown, onApply, onCancel }: CropProps) {
     dataUrl,
     /^data:image\/jpeg/.test(dataUrl) ? 'image/jpeg' : 'image/png',
     (url) => onApply(url),
+    undefined,
     initialCropRect(shown),
   )
   const boxRef = useRef<HTMLDivElement>(null)

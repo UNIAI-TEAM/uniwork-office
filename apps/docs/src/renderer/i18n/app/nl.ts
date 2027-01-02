@@ -285,7 +285,7 @@ export const nl = {
   appRemoveSplit: 'Splitsing verwijderen',
   appExitReadMode: 'Leesmodus afsluiten (Esc)',
   appExitReadModeName: 'Leesmodus afsluiten',
-  appExpandAiPanel: 'Mind-bewerkingspaneel uitvouwen',
+  appExpandAiPanel: 'Mind openen',
   appAiRail: 'Mind',
   appPageOf: 'Pagina {current} van {total}',
   appWordCountTitle: 'Aantal woorden',
@@ -811,4 +811,13 @@ export const nl = {
   appSampleSentence: 'De snelle bruine vos springt over de luie hond.',
   appFontColorUnderline: 'Kleur en onderstreping',
   appParaAsianCharSpacing: 'Tekenafstand',
+  appAutoCrop: 'Automatisch bijsnijden',
+  appCropMenu: 'Bijsnijden',
+  appFormatPicture: 'Afbeelding opmaken…',
+  appGroupMenu: 'Groeperen',
+  appCompareNoDifference: 'De twee documenten verschillen niet met deze instellingen.',
+  appCompareOpened:
+    'Vergelijking geopend in een nieuw document: {ins} ingevoegd, {del} verwijderd, {fmt} opmaakwijzigingen, {moves} verplaatst, gemarkeerd als wijzigingen van {author}.',
+  appCombineMoved: 'Verplaatst: {n}.',
+  appPrefsStyleArea: 'Breedte van het stijlgebied in de overzichtsweergave',
 } satisfies Record<keyof typeof zh, string>

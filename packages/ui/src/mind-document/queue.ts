@@ -4,6 +4,7 @@
  * it holds when the chat is elsewhere, when Mind cannot answer here, and on a card waiting.
  */
 import { useEffect, useRef, useState } from 'react'
+import type { UniworkSendGate } from '../ai-uniwork-composer/send-gate'
 import { useChatRunQueue, type ChatRunQueue } from '../chat-run-queue'
 import { askUniEnding } from '../ask-uni/queue'
 import type { AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
@@ -38,6 +39,8 @@ export interface MindQueueOptions {
   blocked: boolean
   /** the last answer left a card waiting for the person */
   cardWaiting: boolean
+  /** a queued message stays for whom it was typed: for anyone else it waits for the person */
+  gate: Pick<UniworkSendGate, 'permit' | 'under'>
   /** words that came with the chat from a panel that is gone; `ready` once they can be placed */
   initial?: MindCarriedQueue | undefined
   ready: boolean
@@ -50,8 +53,15 @@ export function useMindQueue(options: MindQueueOptions): {
   queue: ChatRunQueue<MindQueued>
   /** what is typed now joins the queue instead of going out */
   queueing: boolean
-  /** words from a panel that is gone were placed here */
+  /** words from another panel wait here, without what their boxes held */
   carried: boolean
+  /** words from another panel: in line, and none of them goes by itself */
+  hold(texts: readonly string[]): void
+  /**
+   * Names the chat the queued words on screen belong to: the queue turns to another chat a render
+   * after the panel does
+   */
+  owner: string
 } {
   const { stream, blocked, cardWaiting, conversationId, ready } = options
   const busy = stream.state.status === 'streaming' || stream.settling
@@ -62,6 +72,7 @@ export function useMindQueue(options: MindQueueOptions): {
     bound: stream.state.conversationId ?? '',
     draft: stream.resets,
     accepted: stream.state.started,
+    gate: options.gate,
     ending: () => {
       const { started, status } = stream.state
       // a turn the server never took up gives its message back, whatever else holds the queue
@@ -83,18 +94,26 @@ export function useMindQueue(options: MindQueueOptions): {
     if (blocked && waiting > 0) pause.current(true)
   }, [blocked, waiting])
 
-  const [carried, setCarried] = useState(false)
+  // declared after the queue's own effects, so that it changes in the render the words do
+  const chat = `${conversationId ?? ''}:${stream.resets}`
+  const [owner, setOwner] = useState(chat)
+  useEffect(() => setOwner(chat), [chat])
+
+  const hold = (texts: readonly string[]): void => {
+    if (texts.length === 0) return
+    // held before the first is in: nothing that came from elsewhere goes by itself
+    queue.setPaused(true)
+    for (const text of texts) queue.enqueue(text, { requestKey: crypto.randomUUID() })
+  }
+
   const seeded = useRef(false)
   useEffect(() => {
     if (seeded.current || !ready) return
     seeded.current = true
     const { initial } = options
     // words written for another chat never become this one's
-    if (!initial?.texts.length || initial.conversationId !== conversationId) return
-    setCarried(true)
-    // held before the first is in: nothing that came from elsewhere goes by itself
-    queue.setPaused(true)
-    for (const text of initial.texts) queue.enqueue(text, { requestKey: crypto.randomUUID() })
+    if (!initial || initial.conversationId !== conversationId) return
+    hold(initial.texts)
     // only once, when the chat the document holds is known
   }, [ready])
 
@@ -109,5 +128,6 @@ export function useMindQueue(options: MindQueueOptions): {
     onChange.current?.({ conversationId, texts })
   }, [queue.queued, conversationId])
 
-  return { queue, queueing: busy || (waiting > 0 && !queue.paused), carried }
+  const carried = queue.queued.some((m) => !m.meta.attached)
+  return { queue, queueing: busy || (waiting > 0 && !queue.paused), carried, hold, owner }
 }

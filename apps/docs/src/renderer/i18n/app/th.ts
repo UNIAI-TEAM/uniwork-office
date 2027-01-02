@@ -272,7 +272,7 @@ export const th = {
   appRemoveSplit: 'ยกเลิกการแยก',
   appExitReadMode: 'ออกจากมุมมองการอ่าน (Esc)',
   appExitReadModeName: 'ออกจากมุมมองการอ่าน',
-  appExpandAiPanel: 'ขยายแผงแก้ไข Mind',
+  appExpandAiPanel: 'เปิด Mind',
   appAiRail: 'Mind',
   appPageOf: 'หน้า {current} จาก {total}',
   appWordCountTitle: 'นับจำนวนคำ',
@@ -788,4 +788,13 @@ export const th = {
   appSampleSentence: 'สุนัขจิ้งจอกสีน้ำตาลที่ว่องไวกระโดดข้ามสุนัขขี้เกียจ',
   appFontColorUnderline: 'สีและเส้นใต้',
   appParaAsianCharSpacing: 'ระยะห่างอักขระ',
+  appAutoCrop: 'ครอบตัดอัตโนมัติ',
+  appCropMenu: 'ครอบตัด',
+  appFormatPicture: 'จัดรูปแบบรูปภาพ…',
+  appGroupMenu: 'จัดกลุ่ม',
+  appCompareNoDifference: 'เอกสารทั้งสองไม่มีความแตกต่างภายใต้การตั้งค่านี้',
+  appCompareOpened:
+    'เปิดผลการเปรียบเทียบในเอกสารใหม่แล้ว: แทรก {ins} ลบ {del} เปลี่ยนรูปแบบ {fmt} ย้าย {moves} ทำเครื่องหมายเป็นการเปลี่ยนแปลงโดย {author}',
+  appCombineMoved: 'ย้าย: {n} รายการ',
+  appPrefsStyleArea: 'ความกว้างของพื้นที่ลักษณะในมุมมองเค้าร่าง',
 } satisfies Record<keyof typeof zh, string>

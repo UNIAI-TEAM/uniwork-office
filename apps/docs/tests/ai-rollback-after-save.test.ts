@@ -217,7 +217,7 @@ describe('side-state parts', () => {
     const app = readFileSync(join(__dirname, '../src/renderer/App.tsx'), 'utf8')
     const block = app.slice(
       app.indexOf('return createAiSideState('),
-      app.indexOf('() => fileCtxRef.current.doc,'),
+      app.indexOf('sideKeyRef.current.get(doc)'),
     )
     const names = [...block.matchAll(/^ {8}(\w+): /gm)].map((m) => m[1]!)
     expect(names.length).toBeGreaterThan(20)

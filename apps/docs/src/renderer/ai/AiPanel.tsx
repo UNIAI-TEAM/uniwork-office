@@ -15,16 +15,11 @@ import {
   svgToCanvas,
   aiUniworkText,
   isUniworkRefusalErrorKey,
-  AI_PANEL_WIDTH_DEFAULT,
   AttachmentCardIcon,
-  clampAiPanelWidth,
   fileImageIcon,
   formatAttachmentSize,
-  loadAiPanelWidth,
-  saveAiPanelWidth,
   SentAttachments,
   truncateCardName,
-  aiPanelWidthAtPointer,
   AiPanelSideButton,
   AiModelPicker,
   useCloudSignedIn,
@@ -65,7 +60,6 @@ import {
   panelLiveAnnouncement as computePanelLiveAnnouncement,
   runHistoryEvents,
   singleShortcutHint,
-  streamText,
   uniworkErrorLineText,
   type AgentImage,
   type PanelNote,
@@ -102,7 +96,6 @@ import {
 } from '../editor/ai-scope-guard'
 import { DOC_NAV_SCHEME, navigateToBlock, parseDocNavHref } from './doc-nav'
 import {
-  markDocSeen,
   type AiCommentsAccess,
   type AiDocExtras,
   type AiHeaderFooterAccess,
@@ -112,15 +105,15 @@ import {
 import type { AiPageSetupAccess } from './page-setup'
 import type { AiNotesAccess } from './note-ops'
 import { createDocsSkill, type AiDocProtection } from './docs-skill'
-import { aiTrackFor, aiTracksChanges } from './track-policy'
-import {
-  buildDocWriterRequest,
-  countFragmentBlocks,
-  DOC_MAX_CHARS,
-  extractFragment,
-  type AiDocWriter,
-} from './doc-writer'
+import { aiTrackFor, aiTracksChanges, TRACK_CHANGES_KEY } from './track-policy'
+import type { AiDocWriter } from './doc-writer'
+import { streamDocDraft } from './doc-draft'
 import { EditQueueCard } from './EditQueueCard'
+import { PartialDraftCard } from './PartialDraftCard'
+import { TrackPill } from './TrackPill'
+import { clearAiMarks } from './clear-marks'
+import { usePanelWidth } from './use-panel-width'
+import { DRAFT_STARTER_PROMPTS, EDIT_STARTER_PROMPTS, READ_ONLY_STARTER_PROMPTS } from './starters'
 import { withReceipt, withoutReceipts, type ClarifyQa } from './clarify-receipts'
 import {
   buildQueueInstruction,
@@ -175,9 +168,6 @@ interface ToolActivity {
 
 /** Max characters of tool output in the UI expansion panel */
 const TOOL_OUTPUT_MAX_CHARS = 2000
-
-/** progress chip refresh while a write streams */
-const CHIP_UPDATE_MS = 400
 
 /** Cap on tool args/output persisted in the transcript (the store layer has another 16k truncation fallback) */
 const PERSIST_TOOL_FIELD_MAX = 16_000
@@ -262,24 +252,6 @@ export function readUniworkCloudStatus(
 /** longest selection excerpt echoed on a user bubble */
 const SCOPE_TEXT_MAX = 200
 
-/** clickable starter prompts for the empty state (fill the input, do not send) —
- * blank documents get generation starters, documents with content get edit starters */
-const DRAFT_STARTER_PROMPTS: StringKey[] = [
-  'aiStarterWeeklyReport',
-  'aiStarterLaunchPost',
-  'aiStarterEventOutline',
-]
-const EDIT_STARTER_PROMPTS: StringKey[] = [
-  'aiStarterSummarize',
-  'aiStarterPolishAll',
-  'aiStarterContinue',
-  'aiStarterFillTemplate',
-  'aiStarterMindMap',
-]
-
-/** a view-only document keeps only the starter that does not edit it */
-const READ_ONLY_STARTER_PROMPTS: StringKey[] = ['aiStarterSummarize']
-
 /** the name of each side-state part in the Roll back notice */
 const SIDE_PART_KEYS: Record<AiSidePart, StringKey> = {
   comments: 'aiSidePartComments',
@@ -288,12 +260,6 @@ const SIDE_PART_KEYS: Record<AiSidePart, StringKey> = {
   pageSetup: 'aiSidePartPageSetup',
   watermark: 'aiSidePartWatermark',
 }
-
-/** resizable panel width: persisted, clamped so neither pane collapses */
-const PANEL_WIDTH_KEY = 'docs-ai-panel-width'
-
-/** persisted UI preference: highlight AI edits in yellow and ask for confirmation */
-const TRACK_CHANGES_KEY = 'ai-docs-track-changes'
 
 /** Clipboard bitmap MIME → attachment extension (corresponds to ATTACHMENT_IMAGE_EXTS) */
 const PASTE_MIME_EXT: Record<string, string> = {
@@ -305,7 +271,7 @@ const PASTE_MIME_EXT: Record<string, string> = {
 
 export { AI_REVISION_AUTHOR }
 
-interface AiPanelProps {
+export interface AiPanelProps {
   editor: Editor
   blocks: Block[]
   settings: AiSettings
@@ -507,9 +473,6 @@ export function AiPanel({
   const [trackChanges, setTrackChanges] = useState(
     () => localStorage.getItem(TRACK_CHANGES_KEY) === '1',
   )
-  // the forced Track pill's reason tip opens on hover or keyboard focus of the pill
-  const [trackTipHover, setTrackTipHover] = useState(false)
-  const [trackTipFocus, setTrackTipFocus] = useState(false)
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
   const [attachNotice, setAttachNotice] = useTimedNotice()
@@ -533,13 +496,8 @@ export function AiPanel({
     attachScrollFadeRef.current = window.setTimeout(() => el.classList.remove('is-scrolling'), 800)
   }
   const [dragOver, setDragOver] = useState(false)
-  // preferred = the user's chosen width (the only value persisted); panelWidth =
-  // what fits the current window. Deriving the display width from the preference
-  // means a transiently small window never permanently shrinks the panel.
-  const preferredWidthRef = useRef(loadAiPanelWidth(PANEL_WIDTH_KEY) ?? AI_PANEL_WIDTH_DEFAULT)
-  const [panelWidth, setPanelWidth] = useState(() => clampAiPanelWidth(preferredWidthRef.current))
-  const [resizing, setResizing] = useState(false)
   const asideRef = useRef<HTMLElement>(null)
+  const { resizing, startResize } = usePanelWidth(open, asideRef)
   // under 900 px the dock overlays the document: modal dialog, composer focus, Esc, focus return
   useOverlayDock({
     rootRef: asideRef,
@@ -548,21 +506,6 @@ export function AiPanel({
     label: t('aiPanelTitle'),
   })
 
-  // The .ai-dock wrapper owns the animated width (Excel-parity 180ms slide);
-  // it tracks the resizable panel width through this variable
-  // `open` dep: the aside ref only exists while expanded
-  useEffect(() => {
-    const dock = asideRef.current?.closest('.ai-dock') as HTMLElement | null
-    dock?.style.setProperty('--ai-panel-width', `${panelWidth}px`)
-  }, [panelWidth, open])
-
-  // Re-derive the display width on window resize (max is 60% of the window);
-  // growing the window back restores the preferred width
-  useEffect(() => {
-    const onResize = () => setPanelWidth(clampAiPanelWidth(preferredWidthRef.current))
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
   // a pending keep/discard must not outlive the panel: settle it as discard
   useEffect(
     () => () => {
@@ -632,24 +575,7 @@ export function AiPanel({
   const notesAccessRef = useRef(notesAccess)
   notesAccessRef.current = notesAccess
 
-  /** drop every aiChanged flag (the marker is a screen affordance, not content: never an undo step) */
-  const clearAiHighlights = () => {
-    const view = editorRef.current.view
-    let tr = view.state.tr
-    let touched = false
-    view.state.doc.descendants((node, pos) => {
-      if (node.attrs.aiChanged) {
-        tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, aiChanged: false })
-        touched = true
-      }
-    })
-    tr = tr.setMeta('addToHistory', false)
-    if (touched) {
-      view.dispatch(tr)
-      // AI-pipeline housekeeping, not a user edit: keep the freshness baseline current
-      markDocSeen(editorRef.current)
-    }
-  }
+  const clearAiHighlights = () => clearAiMarks(editorRef.current)
   /** The writer needs the user's original request even when the run resumes with Continue. */
   const instructionRef = useRef('')
   /** document state before the run's first edit — attached to the turn's final
@@ -821,64 +747,29 @@ export function AiPanel({
   if (!transportRef.current)
     transportRef.current = createElectronTransport(() => settingsRef.current)
 
-  /**
-   * Long-form writing: one tool-less request whose reply is the fragment, streamed
-   * into the document as a draft by the tool. A stream that stops early leaves the
-   * user a keep-or-discard choice; a stream that produced nothing is retried once.
-   */
-  const runDocWriter: AiDocWriter['write'] = async (spec, onProgress, signal) => {
-    const { system, user, writer } = buildDocWriterRequest(
-      { ...spec, instruction: instructionRef.current },
-      aiLangDirective(),
-    )
+  /** Long-form writing (doc-draft.ts), with this panel's progress chip and keep card. */
+  const runDocWriter: AiDocWriter['write'] = (spec, onProgress, signal) => {
     const epoch = writerEpochRef.current
-    let closed = false
-    let chipTimer: ReturnType<typeof setTimeout> | null = null
-    let latest = ''
-    const updateChip = () => {
-      chipTimer = null
-      if (closed) return
-      const blocks = countFragmentBlocks(latest)
-      patchLastAssistant((last) => ({
-        tools: last.tools?.map((tl) =>
-          tl.running ? { ...tl, summary: tModule('aiWritingDocument', { blocks }) } : tl,
-        ),
-      }))
-    }
-    const attempt = () =>
-      streamText({
-        transport: transportRef.current!,
-        system,
-        user,
-        signal,
-        maxChars: DOC_MAX_CHARS,
-        writer,
-        extract: (raw) => ({ text: extractFragment(raw) }),
-        onProgress: (html) => {
-          if (closed) return
-          latest = html
-          onProgress(html)
-          if (chipTimer === null) chipTimer = setTimeout(updateChip, CHIP_UPDATE_MS)
-        },
-      })
-    let outcome = await attempt()
-    if (outcome.status === 'empty' && !signal?.aborted) outcome = await attempt()
-    closed = true
-    if (chipTimer !== null) clearTimeout(chipTimer)
-    if (outcome.status === 'complete') return { ok: true, html: outcome.text }
-    if (outcome.status === 'empty') return { ok: false, error: outcome.error }
-    if (epoch !== writerEpochRef.current) return { ok: false, error: 'the chat was reset' }
-    // the draft stays in the document while the user decides
-    const keep = await new Promise<boolean>((resolve) => {
-      partialResolverRef.current = resolve
-      setActivePartial({ blocks: countFragmentBlocks(outcome.text) })
-    })
-    return keep
-      ? { ok: true, html: outcome.text, truncated: true }
-      : {
-          ok: false,
-          error: `${outcome.reason}${outcome.error ? `: ${outcome.error}` : ''}; the user discarded the partial content`,
-        }
+    return streamDocDraft(
+      transportRef.current!,
+      { ...spec, instruction: instructionRef.current },
+      onProgress,
+      signal,
+      {
+        onBlocks: (blocks) =>
+          patchLastAssistant((last) => ({
+            tools: last.tools?.map((tl) =>
+              tl.running ? { ...tl, summary: tModule('aiWritingDocument', { blocks }) } : tl,
+            ),
+          })),
+        askKeep: (blocks) =>
+          new Promise<boolean>((resolve) => {
+            partialResolverRef.current = resolve
+            setActivePartial({ blocks })
+          }),
+        isStale: () => epoch !== writerEpochRef.current,
+      },
+    )
   }
   const runDocWriterRef = useRef(runDocWriter)
   runDocWriterRef.current = runDocWriter
@@ -1654,44 +1545,6 @@ export function AiPanel({
     )
   }
 
-  const resizeCleanupRef = useRef<(() => void) | null>(null)
-  useEffect(() => () => resizeCleanupRef.current?.(), [])
-
-  /** Drag the inner panel edge to resize from the selected window side. */
-  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    const resizer = e.currentTarget
-    setResizing(true)
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
-    const onMove = (ev: PointerEvent) => {
-      const w = clampAiPanelWidth(aiPanelWidthAtPointer(ev.clientX))
-      preferredWidthRef.current = w
-      setPanelWidth(w)
-    }
-    let done = false
-    const cleanup = () => {
-      if (done) return
-      done = true
-      resizeCleanupRef.current = null
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', cleanup)
-      window.removeEventListener('pointercancel', cleanup)
-      resizer.removeEventListener('lostpointercapture', cleanup)
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-      setResizing(false)
-      saveAiPanelWidth(PANEL_WIDTH_KEY, preferredWidthRef.current)
-    }
-    resizeCleanupRef.current = cleanup
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', cleanup)
-    window.addEventListener('pointercancel', cleanup)
-    // lostpointercapture also fires if the resizer is unmounted mid-drag (panel collapse)
-    resizer.addEventListener('lostpointercapture', cleanup)
-    resizer.setPointerCapture(e.pointerId)
-  }
-
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
@@ -2236,26 +2089,7 @@ export function AiPanel({
       <div className="ai-composer" style={activeClarify ? { display: 'none' } : undefined}>
         {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
         {activePartial && (
-          <div className="ai-queue ai-partial-card" role="group" aria-label={t('aiPartialTitle')}>
-            <div className="ai-queue-head">
-              <span className="ai-queue-title">{t('aiPartialTitle')}</span>
-            </div>
-            <div className="ai-queue-hint">
-              {t('aiPartialBody', { blocks: activePartial.blocks })}
-            </div>
-            <div className="ai-queue-foot">
-              <button
-                type="button"
-                className="ai-queue-discard"
-                onClick={() => decidePartial(false)}
-              >
-                {t('aiPartialDiscard')}
-              </button>
-              <button type="button" className="ai-queue-send" onClick={() => decidePartial(true)}>
-                {t('aiPartialAdopt')}
-              </button>
-            </div>
-          </div>
+          <PartialDraftCard blocks={activePartial.blocks} onDecide={decidePartial} />
         )}
         {busy && editsPaused && (
           <div className="ai-edits-paused" role="status">
@@ -2445,66 +2279,7 @@ export function AiPanel({
             <>
               {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
               {!readOnly && (
-                // under tracked-changes protection the pill is on and locked: aria-disabled (not
-                // disabled) keeps it in the Tab order, and the reason is an in-panel tip that opens on
-                // hover and on keyboard focus (the global ScreenTip overflowed the panel)
-                <span
-                  className={`ai-track-wrap${trackForced ? ' forced' : ''}`}
-                  onMouseEnter={trackForced ? () => setTrackTipHover(true) : undefined}
-                  onMouseLeave={trackForced ? () => setTrackTipHover(false) : undefined}
-                >
-                  <button
-                    className={`mind-pill ai-track-btn${trackShown ? ' on' : ''}${trackForced ? ' locked' : ''}`}
-                    onClick={toggleTrackChanges}
-                    aria-disabled={trackForced ? true : undefined}
-                    aria-describedby={trackForced ? 'ai-track-forced-reason' : undefined}
-                    onFocus={trackForced ? () => setTrackTipFocus(true) : undefined}
-                    onBlur={trackForced ? () => setTrackTipFocus(false) : undefined}
-                    onKeyDown={
-                      trackForced
-                        ? (e) => {
-                            if (e.key === 'Escape') {
-                              setTrackTipFocus(false)
-                              setTrackTipHover(false)
-                            }
-                          }
-                        : undefined
-                    }
-                    data-tip={
-                      trackForced
-                        ? undefined
-                        : trackShown
-                          ? t('aiTrackOnTitle')
-                          : t('aiTrackOffTitle')
-                    }
-                  >
-                    {trackForced ? (
-                      <svg
-                        className="ai-track-lock"
-                        width="10"
-                        height="10"
-                        viewBox="0 0 16 16"
-                        fill="currentColor"
-                        aria-hidden
-                      >
-                        <path d="M4 7V5a4 4 0 1 1 8 0v2h.5A1.5 1.5 0 0 1 14 8.5v5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-5A1.5 1.5 0 0 1 3.5 7H4Zm1.5 0h5V5a2.5 2.5 0 0 0-5 0v2Z" />
-                      </svg>
-                    ) : (
-                      <span className="ai-track-dot" aria-hidden />
-                    )}
-                    <span className="ai-track-label">{t('aiTrackChanges')}</span>
-                  </button>
-                  {trackForced && (
-                    <span
-                      id="ai-track-forced-reason"
-                      className="ai-track-tip"
-                      role="tooltip"
-                      data-open={trackTipHover || trackTipFocus ? 'true' : 'false'}
-                    >
-                      {t('aiTrackForced')}
-                    </span>
-                  )}
-                </span>
+                <TrackPill on={trackShown} forced={trackForced} onToggle={toggleTrackChanges} />
               )}
             </>
           }

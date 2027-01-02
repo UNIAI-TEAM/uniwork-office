@@ -135,6 +135,7 @@ export const ms = {
   aiTruncatedNote: '(Balasan terpotong kerana had panjang dan mungkin tidak lengkap.)',
   aiImagesSendFailed: 'Lampiran imej tidak dapat dibaca; mesej ini dihantar tanpa imej',
   aiImageReadFail: '{name}: gagal dibaca',
+  aiMindNoPictures: 'Mind belum boleh membaca gambar yang dilampirkan pada soalan.',
   aiTooManyImages: 'Maksimum {max} imej setiap mesej; yang lebihan diabaikan',
   aiUnknownError: 'Ralat tidak diketahui',
   aiTimeoutError:

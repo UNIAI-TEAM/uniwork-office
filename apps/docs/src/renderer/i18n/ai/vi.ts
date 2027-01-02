@@ -135,6 +135,7 @@ export const vi = {
   aiImagesSendFailed:
     'Không thể đọc hình ảnh đính kèm; tin nhắn này đã được gửi mà không có hình ảnh',
   aiImageReadFail: '{name}: không thể đọc',
+  aiMindNoPictures: 'Mind chưa đọc được ảnh gửi kèm câu hỏi.',
   aiTooManyImages: 'Tối đa {max} hình ảnh mỗi tin nhắn; các ảnh thừa đã bị bỏ qua',
   aiUnknownError: 'Lỗi không xác định',
   aiTimeoutError:

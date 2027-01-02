@@ -307,6 +307,7 @@ export const he = {
   appLargeFilterApplying: 'מחיל את הסינון על הקובץ…',
   appLargeFilterSelectValues:
     'בטלו את הבחירה בכל הערכים ואז סמנו את הערכים שברצונכם לשמור. החיפוש מתבצע בכל העמודה.',
+  appChangeRunning: 'שינוי אחר עדיין מתבצע. נסו שוב כשיסתיים.',
   appReadyInitial: 'מוכן לפקודת Mind מקומית ודטרמיניסטית.',
   appAiThinking: 'Mind חושב…',
   appAiDone: 'Mind סיים',

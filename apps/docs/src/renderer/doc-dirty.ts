@@ -57,6 +57,7 @@ export interface DocDirtyState {
   titlePgDirty: boolean
   evenOddHfDirty: boolean
   mirrorMarginsDirty: boolean
+  drawingGridEdit: object | null
   trackRevisionsDirty: boolean
   watermarkDirty: boolean
   inksDirty: boolean
@@ -92,6 +93,7 @@ export function isDocDirty(s: DocDirtyState): boolean {
     s.titlePgDirty ||
     s.evenOddHfDirty ||
     s.mirrorMarginsDirty ||
+    s.drawingGridEdit != null ||
     s.trackRevisionsDirty ||
     s.watermarkDirty ||
     s.inksDirty ||
