@@ -80,7 +80,14 @@ const rowsOf = (html: string): string[] =>
 /** the tables or rows of `was` that none of `now` answers for: each takes the one it is most like */
 const missing = (was: readonly string[], now: readonly string[]): string[] => {
   const left = was.map((html) => ({ html, runs: runsOf(html) }))
-  for (const html of now) {
+  // what reads the same, cell for cell, answers for itself before any likeness is weighed
+  const changed = now.filter((html) => {
+    const read = runsOf(html).join('\n')
+    const at = left.findIndex((item) => item.runs.join('\n') === read)
+    if (at >= 0) left.splice(at, 1)
+    return at < 0
+  })
+  for (const html of changed) {
     const runs = new Set(runsOf(html))
     let best = 0
     let most = -1

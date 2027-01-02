@@ -183,4 +183,18 @@ describe('what HTML says it is about to do', () => {
       lines('apply_ops', { ops: [{ op: 'set_inner_html', sid: div, html: '' }] }, held),
     ).toEqual(both)
   })
+
+  it('takes the table that stays as it reads for itself, not one that shares its words', () => {
+    const one = '<table><tr><td>Alpha</td><td>10</td></tr></table>'
+    const both =
+      '<table><tr><td>Beta</td><td>20</td></tr><tr><td>Alpha</td><td>10</td></tr></table>'
+    const page = `<body><div>${one}${both}</div></body>`
+    const said = lines(
+      'apply_ops',
+      { ops: [{ op: 'set_inner_html', sid: sidIn(page, 'div'), html: both }] },
+      page,
+    )
+    expect(said).toContain(word('willDeleteTable', { text: 'Alpha' }))
+    expect(said).not.toContain(word('willDeleteTable', { text: 'Beta' }))
+  })
 })
