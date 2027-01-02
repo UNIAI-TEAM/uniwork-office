@@ -37,6 +37,10 @@ export const pl = {
   noUndo: 'Tej zmiany nie można stąd cofnąć.',
   undoKeysDocument: 'Aby to cofnąć, kliknij dokument i naciśnij {keys}.',
   undoKeysSheet: 'Aby to cofnąć, kliknij arkusz i naciśnij {keys}.',
+  undoKeysDocumentTimes:
+    'Aby to cofnąć, kliknij dokument i naciśnij {keys} (liczba naciśnięć: {count}).',
+  undoKeysSheetTimes:
+    'Aby to cofnąć, kliknij arkusz i naciśnij {keys} (liczba naciśnięć: {count}).',
   undoKeysLater: '{undo} Najpierw zostanie cofnięte to, co zmieniono później.',
   undoFailed: 'Nie udało się cofnąć.',
   pendingQuestion: 'Przygotuj treść: {title}',

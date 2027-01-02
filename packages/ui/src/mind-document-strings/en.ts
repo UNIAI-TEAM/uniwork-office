@@ -37,6 +37,8 @@ export const en = {
   noUndo: 'This change can’t be undone from here.',
   undoKeysDocument: 'To undo it, click the document and press {keys}.',
   undoKeysSheet: 'To undo it, click the sheet and press {keys}.',
+  undoKeysDocumentTimes: 'To undo it, click the document and press {keys} {count} times.',
+  undoKeysSheetTimes: 'To undo it, click the sheet and press {keys} {count} times.',
   undoKeysLater: '{undo} What you changed afterwards is undone first.',
   undoFailed: 'Couldn’t undo.',
   pendingQuestion: 'Draft the content: {title}',

@@ -37,6 +37,8 @@ export const ko = {
   noUndo: '이 변경은 여기에서 취소할 수 없습니다.',
   undoKeysDocument: '실행 취소하려면 문서를 클릭하고 {keys}를 누르세요.',
   undoKeysSheet: '실행 취소하려면 시트를 클릭하고 {keys}를 누르세요.',
+  undoKeysDocumentTimes: '실행 취소하려면 문서를 클릭하고 {keys}를 {count}번 누르세요.',
+  undoKeysSheetTimes: '실행 취소하려면 시트를 클릭하고 {keys}를 {count}번 누르세요.',
   undoKeysLater: '{undo} 그 후에 수정한 내용이 먼저 실행 취소됩니다.',
   undoFailed: '취소할 수 없습니다.',
   pendingQuestion: '내용 작성: {title}',

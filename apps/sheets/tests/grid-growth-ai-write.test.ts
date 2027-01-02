@@ -34,6 +34,8 @@ import { UniverSheetsDataValidationPlugin } from '@univerjs/sheets-data-validati
 import '@univerjs/sheets-data-validation/facade'
 import { UniverSheetsFilterPlugin } from '@univerjs/sheets-filter'
 import '@univerjs/sheets-filter/facade'
+import { UniverSheetsNotePlugin } from '@univerjs/sheets-note'
+import '@univerjs/sheets-note/facade'
 import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula'
 import { UniverSheetsTablePlugin } from '@univerjs/sheets-table'
 import JSZip from 'jszip'
@@ -59,6 +61,7 @@ import { applyDataTable } from '../src/renderer/data-table'
 import {
   bulkConstantFillValueAt,
   createEditJournal,
+  journalCellContentAt,
   recordSetRangeValues,
   toSaveEdits,
 } from '../src/renderer/edit-journal'
@@ -70,6 +73,7 @@ import { UNPROTECTED_SHEET } from '../src/renderer/sheet-protection'
 import { proposeOperations, type PlanContext } from '../src/renderer/plan-operations'
 import {
   installJournalSuppressionUndoFilter,
+  journalSuppression,
   type LazyWorkbookState,
   type UniverRuntime,
 } from '../src/renderer/univer-state'
@@ -112,6 +116,7 @@ function bootWorkbook(
     univer.registerPlugin(UniverSheetsDataValidationPlugin)
     univer.registerPlugin(UniverSheetsConditionalFormattingPlugin)
     univer.registerPlugin(UniverSheetsTablePlugin)
+    univer.registerPlugin(UniverSheetsNotePlugin)
   }
   const univerAPI = FUniver.newAPI(univer)
   univerAPI.createWorkbook({
@@ -975,15 +980,15 @@ describe('UNI-3062: undo of a Mind turn', () => {
     await m.write('C1', 2)
     const after = look()
     expect(after).not.toEqual(before)
-    expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: false })
+    expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: false, presses: 2 })
 
     m.worksheet.getRange('D1').setValue('typed since')
     await vi.waitFor(() =>
-      expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: true }),
+      expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: true, presses: 3 }),
     )
     await m.univerAPI.undo()
     expect(look()).toEqual(after)
-    expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: false })
+    expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: false, presses: 2 })
 
     // one press for each of the two writes
     await m.univerAPI.undo()
@@ -1324,6 +1329,62 @@ describe('UNI-3062: undo of a Mind turn', () => {
       await m.port.undo!(point)
       expect(m.undoDepth()).toBe(1)
       expect(m.cell('Z1')).toBe('typed')
+    })
+
+    it('keeps a note written meanwhile when a picture asks for a note to sit in', async () => {
+      const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
+      const note = (text: string) =>
+        m.apply(
+          planFromOps(
+            [{ op: 'set_note', sheetId: SHEET_ID, address: 'B2', text }],
+            m.workbook,
+            'test',
+          ),
+        )
+      await note('written')
+      await note('')
+
+      expect(m.worksheet.getNotes().map((n) => n.note)).toEqual(['written'])
+    })
+
+    it('leaves the cells the person typed into while a large clear waited for its rows', async () => {
+      const m = mind()
+      // as the app journals every write that is no load, which a later load of the rows keeps
+      m.runtime.univer
+        .__getInjector()
+        .get(ICommandService)
+        .onCommandExecuted(({ id, params }) => {
+          if (id !== 'sheet.mutation.set-range-values' || journalSuppression.active) return
+          const { cellValue } = params as { cellValue: unknown }
+          recordSetRangeValues(m.state.editJournal, SHEET_ID, cellValue)
+        })
+      m.worksheet.getRange('A60').setValue('old')
+      const apply = await pendingClear(m)
+      m.worksheet.getRange('A200').setValue('typed')
+      m.worksheet.getRange('C200').setValue('also')
+      // typed over, and only that taken back: the cell still holds their first words
+      m.worksheet.getRange('C200').setValue('more')
+      await m.univerAPI.undo()
+      // outside the range: nothing is said of it
+      m.worksheet.getRange('Z1').setValue('aside')
+      const done = await apply.finish()
+
+      // the journal is what a save writes, and what a row loaded again shows
+      const saved = (address: string) => {
+        const { row, column } = parseAddress(address)
+        const entry = journalCellContentAt(m.state.editJournal, SHEET_ID, row, column)
+        return entry.found ? entry.value : undefined
+      }
+      expect(['A200', 'C200', 'A60', 'B200', 'A199', 'A201'].map(saved)).toEqual([
+        'typed',
+        'also',
+        null,
+        null,
+        null,
+        null,
+      ])
+      expect(done.output).toContain('typed there while this ran: A200, C200')
+      expect(done.output).not.toContain('Z1')
     })
 
     it('adds no chart once another workbook took the place of the one its values came from', async () => {

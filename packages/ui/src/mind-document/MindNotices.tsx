@@ -65,7 +65,7 @@ export function MindButton({
 export function workLineKey({ work, joined, stream }: MindSession): string {
   if (!joined && !work.running && !undoShown(work) && work.changes.length + work.left.length === 0)
     return ''
-  return `${joined}:${stream.state.status}:${work.running}:${work.changes.length}:${work.left.length}:${work.undone}:${work.undoFailed}:${!!work.undo}:${work.noUndo}:${work.undoKeys?.place ?? ''}:${!!work.undoKeys?.laterFirst}:${work.undoNote ?? ''}`
+  return `${joined}:${stream.state.status}:${work.running}:${work.changes.length}:${work.left.length}:${work.undone}:${work.undoFailed}:${!!work.undo}:${work.noUndo}:${work.undoKeys?.place ?? ''}:${!!work.undoKeys?.laterFirst}:${work.undoKeys?.presses ?? ''}:${work.undoNote ?? ''}`
 }
 
 /** the line has something to say of an undo, also where no change is listed: one of an earlier
@@ -126,8 +126,10 @@ export function MindWorkLine({
 
 function noUndoText(lang: MindSession['lang'], keys: MindWork['undoKeys']): string {
   if (!keys) return mindText(lang, 'noUndo')
-  const undo = mindText(lang, keys.place === 'sheet' ? 'undoKeysSheet' : 'undoKeysDocument', {
+  const line = keys.place === 'sheet' ? 'undoKeysSheet' : 'undoKeysDocument'
+  const undo = mindText(lang, keys.presses > 1 ? `${line}Times` : line, {
     keys: IS_MAC_PLATFORM ? '⌘Z' : 'Ctrl+Z',
+    count: String(keys.presses),
   })
   return keys.laterFirst ? mindText(lang, 'undoKeysLater', { undo }) : undo
 }
