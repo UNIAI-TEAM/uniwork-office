@@ -29,7 +29,7 @@ import { listSections } from '../formats/docx-sections'
 import { readInput, resolveInput, resolveOutput, writeOutput } from '../fs'
 import { readOpsInput } from '../ops-input'
 import type { CommandContext, CommandDef } from '../registry'
-import { checkResult } from '../check'
+import { checkResult, WITHHELD } from '../check'
 import { CliError, EXIT, type CommandResult } from '../result'
 import { batchCounts, batchMode, batchResult, failedBatch } from '../batch'
 import { opSuggestion } from '../op-errors'
@@ -130,9 +130,17 @@ async function read(
 
 async function check(file: string | undefined, ctx: CommandContext): Promise<CommandResult> {
   const path = resolveInput(file, ctx)
-  const doc = await openDocument(readInput(path))
+  const source = readInput(path)
+  const shown = await withholdInDocx(source, WITHHELD)
+  if (shown !== source) warnHidden(ctx)
+  const doc = await openDocument(source)
   try {
-    return checkResult(path, checkDocument(doc), DOCS_CHECKS)
+    const readable = shown === source ? doc : await openDocument(shown)
+    try {
+      return checkResult(path, checkDocument(doc, readable), DOCS_CHECKS)
+    } finally {
+      if (readable !== doc) closeDocument(readable)
+    }
   } finally {
     closeDocument(doc)
   }

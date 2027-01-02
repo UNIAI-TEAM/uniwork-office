@@ -88,7 +88,8 @@ function replaceHidden(
 const WORD_PARTS = /^word\/[^/]+\.xml$/
 const WORD_MARK_RE = new RegExp(`<${REDACT_EL}\\b(?:[^>]*?\\bw:label="([^"]*)")?[^>]*>`)
 
-export function withholdInDocx(bytes: Uint8Array): Promise<Uint8Array> {
+/** `word` stands for hidden words in the place of their `{{label}}`. */
+export function withholdInDocx(bytes: Uint8Array, word?: string): Promise<Uint8Array> {
   return rewriteParts(bytes, WORD_PARTS, (source) => {
     const xml = restoreRedactMarks(source)
     if (!xml.includes(`<${REDACT_EL}`)) return xml
@@ -107,7 +108,7 @@ export function withholdInDocx(bytes: Uint8Array): Promise<Uint8Array> {
         const field = (run.match(/<w:fldChar\b[^>]*>/g) ?? []).map((tag) =>
           tag.replace(/\/?>$/, '/>'),
         )
-        const text = repeated ? '' : `<w:t xml:space="preserve">${escapeXml(marker)}</w:t>`
+        const text = repeated ? '' : `<w:t xml:space="preserve">${escapeXml(word ?? marker)}</w:t>`
         return `<w:r>${properties}${field.join('')}${text}</w:r>`
       },
     )

@@ -235,6 +235,39 @@ describe('a document with hidden words', () => {
     expect(codes(await run(['info', plain, '--json']))).toEqual([])
   })
 
+  it('checks without quoting them', async () => {
+    const path = await document()
+    const field = (instr: string) =>
+      `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>${instr}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`
+    const end = '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    const heading = (level: number, text: string) =>
+      `<w:p><w:pPr><w:outlineLvl w:val="${level}"/></w:pPr>${text}</w:p>`
+    await rewrite(path, 'word/document.xml', (xml) =>
+      xml.replace('To </w:t>', 'TODO: </w:t>').replace(
+        '</w:tbl><w:p/>',
+        `</w:tbl><w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr>${field('TOC \\o')}${hidden(SECRET)}<w:r><w:tab/><w:t>1</w:t></w:r></w:p>` +
+          `<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr>${say('old')}<w:r><w:tab/><w:t>2</w:t></w:r>${end}</w:p>` +
+          heading(0, `${say('A ')}${hidden(SECRET)}`) +
+          heading(2, `${say('B ')}${hidden(SECRET)}`) +
+          `<w:p>${hidden('lorem ipsum')}</w:p>` +
+          `<w:p>${hidden(SECRET)
+            .replace(/<w:t>.*<\/w:t>/, `<w:instrText>REF ${SECRET}</w:instrText>`)
+            .replace('<w:instrText>', '<w:fldChar w:fldCharType="begin"/><w:instrText>')
+            .replace('</w:instrText>', '</w:instrText><w:fldChar w:fldCharType="end"/>')}</w:p>`,
+      ),
+    )
+    const result = await run(['docs', 'check', path, '--json'])
+    expect(result.code, result.stdout).toBe(0)
+    expect(result.stdout).not.toContain(SECRET)
+    expect(codes(result)).toEqual(['hidden_withheld'])
+    const found = result.json().detail.issues as { code: string; context?: string }[]
+    const quoted = (code: string) => found.find((issue) => issue.code === code)
+    expect(quoted('placeholder_left')!.context).toBe('#0 "TODO: [withheld] now"')
+    expect(quoted('heading_skip')!.context).toBe('B [withheld]')
+    expect(JSON.stringify(quoted('toc_stale'))).toContain('A [withheld]')
+    expect(JSON.stringify(quoted('broken_ref'))).toContain('[withheld]')
+  })
+
   const apply = async (path: string, ops: unknown[], ...more: string[]) => {
     const dir = tempDir()
     writeFileSync(join(dir, 'ops.json'), JSON.stringify(ops))

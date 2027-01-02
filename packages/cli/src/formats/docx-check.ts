@@ -1,5 +1,5 @@
 import type { Block, FieldDisplay } from '@genoffice/docx-engine'
-import { excerpt, PLACEHOLDER, type IssueDraft } from '../check'
+import { excerpt, PLACEHOLDER, WITHHELD, type IssueDraft } from '../check'
 import { headerFooterState, listComments, listRevisions, type OpenDocument } from './docx'
 
 export const DOCS_CHECKS = [
@@ -21,6 +21,10 @@ interface PmBlock {
   index: number
   name: string
   text: string
+  /** the text without the words hidden from the AI: the one to quote */
+  shown: string
+  /** the same of a line of the table of contents */
+  shownEntry: string
   level?: number
   docxIndex?: number
   field?: FieldDisplay
@@ -28,8 +32,12 @@ interface PmBlock {
   chart?: { series: { values: (number | null)[] }[] }
 }
 
-export function checkDocument(doc: OpenDocument): IssueDraft[] {
-  const blocks = pmBlocks(doc)
+/**
+ * Findings on `doc`. `readable` is the same document with a neutral word for
+ * what is hidden from the AI: only its text is quoted.
+ */
+export function checkDocument(doc: OpenDocument, readable: OpenDocument = doc): IssueDraft[] {
+  const blocks = pmBlocks(doc, readable)
   const issues: IssueDraft[] = []
   const blocksByDocx = new Map<number, number>()
   for (const b of blocks) if (b.docxIndex !== undefined) blocksByDocx.set(b.docxIndex, b.index)
@@ -37,7 +45,7 @@ export function checkDocument(doc: OpenDocument): IssueDraft[] {
   const at = (docxIndex: number) => blocksByDocx.get(docxIndex) ?? docxIndex
 
   checkFields(blocks, parsed, at, issues)
-  checkRefs(parsed, at, issues)
+  checkRefs(parsed, readable.parsed.blocks as Block[], at, issues)
   checkToc(blocks, issues)
   for (const b of blocks) {
     if (b.brokenImage) {
@@ -69,13 +77,13 @@ export function checkDocument(doc: OpenDocument): IssueDraft[] {
           'info',
           b,
           `heading level jumps from ${lastLevel} to ${b.level}`,
-          b.text,
+          b.shown,
         ),
       )
     }
     lastLevel = b.level
   }
-  checkPlaceholders(doc, blocks, issues)
+  checkPlaceholders(readable, blocks, issues)
   const revisions = listRevisions(doc)
   if (revisions.length) {
     const kinds = new Map<string, number>()
@@ -102,14 +110,21 @@ export function checkDocument(doc: OpenDocument): IssueDraft[] {
   return issues
 }
 
-function pmBlocks(doc: OpenDocument): PmBlock[] {
+function pmBlocks(doc: OpenDocument, readable: OpenDocument): PmBlock[] {
   const out: PmBlock[] = []
+  const shown = readable.editor.state.doc
+  const aligned = shown.childCount === doc.editor.state.doc.childCount
   doc.editor.state.doc.forEach((node, _offset, index) => {
     const attrs = node.attrs as Record<string, unknown>
+    const twin = aligned ? shown.child(index) : null
     out.push({
       index,
       name: node.type.name,
       text: node.textContent,
+      shown: twin ? twin.textContent : WITHHELD,
+      shownEntry: twin
+        ? ((twin.attrs.fieldDisplay as FieldDisplay | null)?.left ?? '').trim()
+        : WITHHELD,
       ...(typeof attrs.level === 'number' ? { level: attrs.level } : {}),
       ...(typeof attrs.docxIndex === 'number' ? { docxIndex: attrs.docxIndex } : {}),
       ...(attrs.fieldDisplay ? { field: attrs.fieldDisplay as FieldDisplay } : {}),
@@ -228,7 +243,12 @@ function fieldKeyword(xml: string | null | undefined): string {
   return /^\s*\\?\s*([A-Za-z]+)/.exec(instr)?.[1]?.toUpperCase() ?? ''
 }
 
-function checkRefs(parsed: Block[], at: (docxIndex: number) => number, issues: IssueDraft[]): void {
+function checkRefs(
+  parsed: Block[],
+  readable: Block[],
+  at: (docxIndex: number) => number,
+  issues: IssueDraft[],
+): void {
   const bookmarks = new Set<string>()
   for (const b of parsed) {
     for (const name of b.bookmarks ?? []) bookmarks.add(name)
@@ -252,12 +272,13 @@ function checkRefs(parsed: Block[], at: (docxIndex: number) => number, issues: I
       if (bookmarks.has(t.name) || seen.has(t.name)) continue
       seen.add(t.name)
       const index = at(docxIndex)
+      const name = readable[docxIndex]?.originalXml?.includes(t.name) ? t.name : WITHHELD
       issues.push({
         code: 'broken_ref',
         level: 'error',
         path: `block[${index}]`,
         blockIndex: index,
-        message: `${t.kind} points at bookmark "${t.name}", which does not exist`,
+        message: `${t.kind} points at bookmark "${name}", which does not exist`,
       })
     }
   })
@@ -297,14 +318,14 @@ function checkToc(blocks: PmBlock[], issues: IssueDraft[]): void {
   if (!toc.length) return
   const headings = blocks
     .filter((b) => b.name === 'docHeading' && b.text.trim())
-    .map((b) => b.text.trim())
-  const entries = toc.map((b) => (b.field!.left ?? '').trim())
+    .map((b) => ({ text: b.text.trim(), shown: b.shown }))
   const pool = [...headings]
   const unmatched: string[] = []
-  for (const e of entries) {
-    const i = pool.indexOf(e)
+  for (const b of toc) {
+    const entry = (b.field!.left ?? '').trim()
+    const i = pool.findIndex((h) => h.text === entry)
     if (i >= 0) pool.splice(i, 1)
-    else unmatched.push(e)
+    else unmatched.push(b.shownEntry)
   }
   if (!unmatched.length && !pool.length) return
   const parts: string[] = []
@@ -313,7 +334,8 @@ function checkToc(blocks: PmBlock[], issues: IssueDraft[]): void {
       `${unmatched.length} entr${unmatched.length === 1 ? 'y' : 'ies'} match no heading (${list(unmatched)})`,
     )
   }
-  if (pool.length) parts.push(`${pool.length} heading(s) missing from it (${list(pool)})`)
+  if (pool.length)
+    parts.push(`${pool.length} heading(s) missing from it (${list(pool.map((h) => h.shown))})`)
   issues.push(
     issue(
       'toc_stale',
@@ -329,8 +351,8 @@ function list(items: readonly string[]): string {
   return items.length > 5 ? `${shown.join(', ')}, …` : shown.join(', ')
 }
 
-function checkPlaceholders(doc: OpenDocument, blocks: PmBlock[], issues: IssueDraft[]): void {
-  const hits = blocks.filter((b) => PLACEHOLDER.test(b.text))
+function checkPlaceholders(readable: OpenDocument, blocks: PmBlock[], issues: IssueDraft[]): void {
+  const hits = blocks.filter((b) => PLACEHOLDER.test(b.shown))
   if (hits.length) {
     issues.push({
       code: 'placeholder_left',
@@ -341,11 +363,11 @@ function checkPlaceholders(doc: OpenDocument, blocks: PmBlock[], issues: IssueDr
       context:
         hits
           .slice(0, LIST_CAP)
-          .map((b) => `#${b.index} "${excerpt(b.text, 40)}"`)
+          .map((b) => `#${b.index} "${excerpt(b.shown, 40)}"`)
           .join(', ') + (hits.length > LIST_CAP ? ` … (${hits.length} blocks)` : ''),
     })
   }
-  const hf = headerFooterState(doc)
+  const hf = headerFooterState(readable)
   for (const [slot, text] of Object.entries(hf)) {
     if (typeof text === 'string' && PLACEHOLDER.test(text)) {
       issues.push({
