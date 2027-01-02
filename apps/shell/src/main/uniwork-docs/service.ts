@@ -5496,34 +5496,35 @@ export class UniworkDocsService {
       const controller = new AbortController()
       this.uploads.set(uploadId, controller)
       try {
-        let size: number
-        let mtimeMs: number
-        try {
-          const info = await stat(input.path)
-          if (!info.isFile()) throw new UniworkDocError('not_found')
-          size = info.size
-          mtimeMs = info.mtimeMs
-        } catch (error) {
-          throw error instanceof UniworkDocError ? error : new UniworkDocError('not_found')
-        }
-        // a Cancel during the stat: answer it before the read and the POST
-        if (controller.signal.aborted) throw cancelledUpload()
-        const limits = await this.limitsCache.get()
-        if (controller.signal.aborted) throw cancelledUpload()
-        assertUploadSize(filename, size, limits)
-        const singleRequest = (): Promise<UniworkDocSummary> =>
-          this.uploadSingleRequestDocument({
-            uploadId,
-            path: input.path,
-            filename,
-            size,
-            target,
-            limits,
-            controller,
-            go,
-          })
-        const send = async (): Promise<UniworkDocSummary> =>
-          shouldUseChunkedUpload(size, limits)
+        // UNI-3045: the reads before the sending too: their refusal names the file
+        const created = await this.writeAs(go, async () => {
+          let size: number
+          let mtimeMs: number
+          try {
+            const info = await stat(input.path)
+            if (!info.isFile()) throw new UniworkDocError('not_found')
+            size = info.size
+            mtimeMs = info.mtimeMs
+          } catch (error) {
+            throw error instanceof UniworkDocError ? error : new UniworkDocError('not_found')
+          }
+          // a Cancel during the stat: answer it before the read and the POST
+          if (controller.signal.aborted) throw cancelledUpload()
+          const limits = await this.limitsCache.get()
+          if (controller.signal.aborted) throw cancelledUpload()
+          assertUploadSize(filename, size, limits)
+          const singleRequest = (): Promise<UniworkDocSummary> =>
+            this.uploadSingleRequestDocument({
+              uploadId,
+              path: input.path,
+              filename,
+              size,
+              target,
+              limits,
+              controller,
+              go,
+            })
+          return shouldUseChunkedUpload(size, limits)
             ? await this.uploadChunkedDocument({
                 go,
                 uploadId,
@@ -5547,7 +5548,7 @@ export class UniworkDocsService {
                 throw error
               })
             : await singleRequest()
-        const created = await this.writeAs(go, send)
+        })
         // FD-11: the uploaded document is a new row in its folder
         this.pushTreeChangedFor(session, target.workspaceId)
         return created
@@ -5586,7 +5587,7 @@ export class UniworkDocsService {
     if (controller.signal.aborted) throw cancelledUpload()
     const total = bytes.byteLength
     assertUploadSize(filename, total, limits)
-    this.deps.pushUploadProgress?.({ uploadId, path, loaded: 0, total })
+    if (go()) this.deps.pushUploadProgress?.({ uploadId, path, loaded: 0, total })
     const created = await this.api()
       .createFile({
         workspaceId: target.workspaceId,
@@ -5904,6 +5905,8 @@ export class UniworkDocsService {
     // bytes would silently replace what the editor holds, so nothing is read
     // or sent.
     if (this.deps.isPathOpen(tabPath)) {
+      // UNI-3045: the records were read meanwhile, and the editor may be the next person's
+      if (!go()) throw new UniworkDocError('not_signed_in')
       const flushed = await this.flushEditorToDisk(tabPath)
       if (!flushed) {
         throw new UniworkDocError('first_save_flush_failed' as UniworkDocErrorCode)

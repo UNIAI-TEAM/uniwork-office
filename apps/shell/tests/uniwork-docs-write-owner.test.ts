@@ -633,6 +633,62 @@ describe('a write goes out for the person and organization that started it', () 
     })
   })
 
+  it.each(MOVED)('a first save asks no editor to write once %s', async (_case, moved) => {
+    const flushing = vi.fn()
+    const { service, who, told, attempts } = serviceWith({ flushing })
+    const saving = service.firstSave({
+      workspaceId: WS,
+      tabPath: localFile(),
+      title: 'a.docx',
+      target: { kind: 'my_folder' },
+      ...OWNER,
+    })
+    // its records are being read
+    Object.assign(who, moved)
+    expect(await saving).toEqual(REFUSED)
+    expect(flushing).not.toHaveBeenCalled()
+    expect(told).toEqual([])
+    expect(await attempts()).toBe(0)
+  })
+
+  it.each(MOVED)(
+    'an upload does not say what is wrong with its file once %s',
+    async (_c, moved) => {
+      const { service, who, told } = serviceWith()
+      const sending = service.uploadDocument({
+        workspaceId: WS,
+        folderId: null,
+        path: join(dir, 'gone.docx'),
+        uploadId: 'up_1',
+        ...OWNER,
+      })
+      Object.assign(who, moved)
+      expect(await sending).toEqual(REFUSED)
+      expect(told).toEqual([])
+    },
+  )
+
+  it('an upload shows no progress of a file that was read for somebody else', async () => {
+    const made = serviceWith({
+      // the limits are read before the file is
+      onRequest: (request) => {
+        if (request.path === '/api/v1/config') made.who.orgId = 'org_b'
+      },
+    })
+    const { service, writes, told } = made
+    const sent = await service.uploadDocument({
+      workspaceId: WS,
+      folderId: null,
+      path: localFile(),
+      uploadId: 'up_1',
+      ...OWNER,
+    })
+    expect(made.who.orgId).toBe('org_b')
+    expect(sent).toEqual(REFUSED)
+    expect(writes()).toEqual([])
+    expect(told).toEqual([])
+  })
+
   it('a queued upload sends nothing more once the person changed', async () => {
     const made = serviceWith({
       onRequest: (request) => {
