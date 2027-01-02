@@ -217,9 +217,11 @@ export async function prefetchOpImages(
     let dataUrl: string
     let mediaType: string
     // file:// = a generated image in the local store (fetchImage resolves it); data: = a
-    // cloud-generated image on the web (fetchImage decodes it in place)
+    // generated image that holds its own bytes (the desktop's download takes web addresses only)
     if (/^(https?|file):\/\//i.test(op.path) || /^data:image\//i.test(op.path)) {
-      const fetched = await window.desktopApi.fetchImage(op.path)
+      const fetched = op.path.startsWith('data:')
+        ? { base64: op.path.slice(op.path.indexOf(',') + 1) }
+        : await window.desktopApi.fetchImage(op.path)
       if (!fetched) throw new Error(t('appCannotReadImage'))
       // Trust the bytes, not the Content-Type header the handler echoed
       const sniffed = sniffImageMime(fetched.base64)
