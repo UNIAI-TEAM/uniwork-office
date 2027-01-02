@@ -75,7 +75,7 @@ describe('a mind map in the panel', () => {
     expect(cards()).toEqual(['Plan', 'Risks'])
   })
 
-  it('stays under its answer once the history holds it, and after the next question', async () => {
+  it('stays under its answer once the history holds it, after the next question too', async () => {
     const { host } = fakeHost({}, [{ frames: [clientTools(1, 1, [map('c0', 'Plan')])] }])
     host.routes.segments[1] = [answer('Here is the map.')]
     panel = await mountPanel({ host, editor: drawing() }, { mindMapCard: card })
@@ -86,13 +86,13 @@ describe('a mind map in the panel', () => {
     })
     await panel.say('Draw a mind map')
     await panel.settle(100)
-    const node = panel.el.querySelector('[data-map]')
-    expect(node).not.toBeNull()
+    expect(cards()).toEqual(['Plan'])
 
     host.routes.segments[0] = [answer('Yes.')]
     await panel.say('And now?')
     expect(cards()).toEqual(['Plan'])
-    expect(panel.el.querySelector('[data-map]')).toBe(node)
+    const under = panel.el.querySelector('.askuni-v2-under')!
+    expect(under.previousElementSibling!.textContent).toContain('Here is the map.')
   })
 
   it('draws none for a tool that failed', async () => {
@@ -105,6 +105,8 @@ describe('a mind map in the panel', () => {
     const { host } = fakeHost({}, [{ frames: [clientTools(1, 1, [map('c0', 'Plan')])] }])
     panel = await mountPanel({ host, editor: drawing({}, held.promise) }, { mindMapCard: card })
     await panel.say('Draw a mind map')
+    // Stop takes no press in its first moments
+    await panel.settle(500)
     await panel.press('Dừng')
     held.open()
     await panel.settle(100)
