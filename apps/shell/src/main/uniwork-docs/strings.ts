@@ -55,9 +55,9 @@ const en = {
     'The computer’s keychain is locked, so unsaved changes exist only in open windows. Signing out now discards them; anything already kept encrypted stays. To keep them, unlock the computer first.',
   signOutGo: 'Sign out',
   signOutBack: 'Back',
-  switchLostTitle: 'Some unsaved changes of the previous account were lost',
+  switchLostTitle: 'Some unsaved changes of the previous account may be lost',
   switchLostBody:
-    'Another account signed in on this computer, so the previous account was locked. Documents whose unsaved changes could not be kept: {count}. Everything else stays locked on this computer for that account.',
+    'Another account signed in on this computer, so the previous account was locked. Documents whose newest changes may be missing: {count}. Everything else stays locked on this computer for that account.',
   switchLostOk: 'OK',
 }
 
@@ -115,9 +115,9 @@ const vi = {
     'Kho khóa của máy đang khóa nên thay đổi chưa lưu chỉ còn trong cửa sổ đang mở. Đăng xuất bây giờ sẽ bỏ các thay đổi đó; những gì đã được giữ mã hóa vẫn còn. Muốn giữ chúng, hãy mở khóa máy trước.',
   signOutGo: 'Đăng xuất',
   signOutBack: 'Quay lại',
-  switchLostTitle: 'Một số thay đổi chưa lưu của tài khoản trước đã mất',
+  switchLostTitle: 'Một số thay đổi chưa lưu của tài khoản trước có thể đã mất',
   switchLostBody:
-    'Một tài khoản khác đã đăng nhập trên máy này nên tài khoản trước đã được khóa. Tài liệu có thay đổi chưa lưu không giữ lại được: {count}. Mọi thứ khác vẫn được giữ khóa trên máy này cho tài khoản đó.',
+    'Một tài khoản khác đã đăng nhập trên máy này nên tài khoản trước đã được khóa. Có {count} tài liệu có thể thiếu những thay đổi mới nhất. Mọi thứ khác vẫn được giữ khóa trên máy này cho tài khoản đó.',
   switchLostOk: 'Đã hiểu',
 } satisfies Record<Key, string>
 
@@ -175,9 +175,9 @@ const hu = {
     'A számítógép kulcstárolója zárolva van, ezért a nem mentett módosítások csak a nyitott ablakokban vannak meg. Ha most kijelentkezik, ezek elvesznek; a már titkosítva tárolt adatok megmaradnak. A módosítások megtartásához először oldja fel a számítógép zárolását.',
   signOutGo: 'Kijelentkezés',
   signOutBack: 'Vissza',
-  switchLostTitle: 'Az előző fiók egyes nem mentett módosításai elvesztek',
+  switchLostTitle: 'Az előző fiók néhány nem mentett módosítása elveszhetett',
   switchLostBody:
-    'Másik fiókkal jelentkeztek be ezen a számítógépen, ezért az előző fiók zárolva van. Ennyi dokumentum nem mentett módosításait nem sikerült megőrizni: {count}. Minden más az előző fiókhoz zárolva marad ezen a számítógépen.',
+    'Másik fiókkal jelentkeztek be ezen a számítógépen, ezért az előző fiók zárolva van. Ennyi dokumentumból hiányozhatnak a legújabb módosítások: {count}. Minden más az előző fiókhoz zárolva marad ezen a számítógépen.',
   switchLostOk: 'Rendben',
 } satisfies Record<Key, string>
 

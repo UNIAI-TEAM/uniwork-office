@@ -155,6 +155,21 @@ describe.each(MODULES)('%s sees a source view through the module seam', (_name, 
     expect(onSourceLocked).not.toHaveBeenCalled()
   })
 
+  it('the save asked for at an account change passes to the service, never for the source path', () => {
+    const service = {
+      ...serviceSeam(),
+      captureReadOnly: vi.fn(() => false),
+      captureSaved: vi.fn(),
+    }
+    installUniworkModuleSeams(service, null, { registry })
+    expect(mod.uniworkIsReadOnly(BOUND)).toBe(true)
+    expect(mod.uniworkCaptureReadOnly(BOUND)).toBe(false)
+    expect(mod.uniworkCaptureReadOnly(SOURCE)).toBe(true)
+    mod.notifyUniworkCaptured(SOURCE)
+    mod.notifyUniworkCaptured(BOUND, true)
+    expect(service.captureSaved).toHaveBeenCalledExactlyOnceWith(BOUND, true)
+  })
+
   it('a user save is refused and fires no hook', () => {
     const service = serviceSeam()
     installUniworkModuleSeams(service, null, { registry })

@@ -54,6 +54,14 @@ export interface UniworkModuleSeam {
    */
   consumeCapture?(path: string): boolean
   /**
+   * `isReadOnly` for the page that is asked for its last save, and for that save alone. An
+   * account change asks for it when the next account is live already, and for that one the
+   * document is read-only. Every other writer goes on asking `isReadOnly`.
+   */
+  captureReadOnly?(path: string): boolean
+  /** that save is written; `behind`: the editor still holds work that the file does not have */
+  captureSaved?(path: string, behind: boolean): void
+  /**
    * G5-11: registers the docs/sheets/slides crash-recovery cleaner so sign-out can
    * bump recovery epochs and delete recovery files without service.ts importing
    * the Electron-bound module mains.
@@ -197,6 +205,9 @@ export function installUniworkModuleSeams(
         isLocked: (path: string) => seam.isLocked?.(path) === true,
         peekLocked: (path: string) => (seam.peekLocked ?? seam.isLocked)?.call(seam, path) === true,
         consumeCapture: (path: string) => seam.consumeCapture?.(path) === true,
+        captureReadOnly: (path: string) =>
+          (seam.captureReadOnly ?? seam.isReadOnly).call(seam, path),
+        captureSaved: (path: string, behind: boolean) => seam.captureSaved?.(path, behind),
         // UNI-3062: an editor asks before it first reads a path, its own File > Open included,
         // which does not pass the shell's router: a path it is let into is being opened
         refuseOpen: (path: string) => {

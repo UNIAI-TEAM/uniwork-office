@@ -133,9 +133,9 @@ export const de = {
   uwSignOutTimedOut:
     'Die Abmeldung konnte nicht rechtzeitig bestätigt werden; das Konto ist möglicherweise noch angemeldet. Versuchen Sie es erneut.',
   uwSwitchLostTitle:
-    'Einige nicht gespeicherte Änderungen des vorherigen Kontos sind verloren gegangen',
+    'Einige nicht gespeicherte Änderungen des vorherigen Kontos sind möglicherweise verloren gegangen',
   uwSwitchLostBody:
-    'Auf diesem Computer hat sich ein anderes Konto angemeldet, daher wurde das vorherige Konto gesperrt. Dokumente, deren nicht gespeicherte Änderungen nicht behalten werden konnten: {count}. Alles andere bleibt für dieses Konto gesperrt auf diesem Computer.',
+    'Auf diesem Computer hat sich ein anderes Konto angemeldet, daher wurde das vorherige Konto gesperrt. Dokumente, in denen die neuesten Änderungen fehlen können: {count}. Alles andere bleibt für dieses Konto gesperrt auf diesem Computer.',
   uwSwitchLostOk: 'OK',
 
   // S2 sync center

@@ -124,9 +124,9 @@ export const vi = {
     'Không kịp giữ một số thay đổi chưa lưu; bản lưu hoặc tự lưu gần nhất vẫn được giữ cho tài khoản của bạn.',
   uwSignOutTimedOut:
     'Chưa xác nhận kịp việc đăng xuất; tài khoản có thể vẫn đang đăng nhập. Hãy thử lại.',
-  uwSwitchLostTitle: 'Một số thay đổi chưa lưu của tài khoản trước đã mất',
+  uwSwitchLostTitle: 'Một số thay đổi chưa lưu của tài khoản trước có thể đã mất',
   uwSwitchLostBody:
-    'Một tài khoản khác đã đăng nhập trên máy này nên tài khoản trước đã được khóa. Không giữ lại được thay đổi chưa lưu của {count} tài liệu. Mọi thứ khác vẫn được giữ khóa trên máy này cho tài khoản đó.',
+    'Một tài khoản khác đã đăng nhập trên máy này nên tài khoản trước đã được khóa. Có {count} tài liệu có thể thiếu những thay đổi mới nhất. Mọi thứ khác vẫn được giữ khóa trên máy này cho tài khoản đó.',
   uwSwitchLostOk: 'Đã hiểu',
 
   // S2 sync center

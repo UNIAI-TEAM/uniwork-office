@@ -32,6 +32,8 @@ export interface UniworkDocumentPolicy {
    * save writes the working copy to disk without firing the user-save hook.
    */
   consumeCapture?(path: string): boolean
+  captureReadOnly?(path: string): boolean
+  captureSaved?(path: string, behind: boolean): void
   /**
    * EL-1(b) fix6 (VEL-1): an explicit Save on a read-only bound document asks
    * the shell to explain the lock / view-only state instead of writing.
@@ -52,6 +54,7 @@ export const {
   notifyUniworkUserSave,
 } = editorPolicy
 const { consumeCaptureFor } = editorPolicy
+export const { uniworkCaptureReadOnly, notifyUniworkCaptured } = editorPolicy
 
 /**
  * Who asked for a pdf:save. `user` = an explicit Save (toolbar, ⌘S, menu Save,
@@ -78,6 +81,8 @@ export interface UniworkSaveDecision {
   write: boolean
   /** Fire the user-save hook after the write succeeds */
   fireHook: boolean
+  /** the save the shell asked for: call notifyUniworkCaptured(targetPath) once it is written */
+  captured?: true
   /** Write even when there are no pending edits (bound document, explicit Save) */
   forceWrite: boolean
   /** Readable reason when write is false */
@@ -92,7 +97,8 @@ export function uniworkSaveDecision(input: UniworkSaveInput): UniworkSaveDecisio
       ? 'capture'
       : origin
   const sameFile = uniworkSamePath(currentPath, targetPath)
-  if (uniworkIsReadOnly(targetPath)) {
+  const captured = effectiveOrigin === 'capture'
+  if (captured ? uniworkCaptureReadOnly(targetPath) : uniworkIsReadOnly(targetPath)) {
     return {
       write: false,
       fireHook: false,
@@ -115,10 +121,11 @@ export function uniworkSaveDecision(input: UniworkSaveInput): UniworkSaveDecisio
     (saveAs
       ? effectiveOrigin === undefined || effectiveOrigin === 'user'
       : effectiveOrigin === 'user')
-  const captureInPlace = sameFile && !saveAs && effectiveOrigin === 'capture'
+  const captureInPlace = sameFile && !saveAs && captured
   return {
     write: true,
     fireHook: explicitInPlace,
+    ...(captureInPlace ? { captured: true as const } : {}),
     forceWrite: (explicitInPlace || captureInPlace) && uniworkIsBound(currentPath),
   }
 }

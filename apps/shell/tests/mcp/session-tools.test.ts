@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
+  contentTarget,
   createSessionHost,
   createSessionTools,
   type FamilyDriver,
@@ -52,6 +53,22 @@ describe('SessionHost', () => {
     host.end()
     expect(host.current()).toBeNull()
     expect(() => host.require('docx')).toThrow(/no session is open/)
+  })
+})
+
+describe('a tab of an account that has left', () => {
+  it('ends the session: nothing is written into it and it is not saved', async () => {
+    let mine = true
+    const host = createSessionHost((wcId) => wcId !== 11 || mine)
+    const save = vi.fn(async () => ({ ok: true }))
+    const [, saveSession] = createSessionTools([{ ...driver('docx', 11), save }], host)
+    const target = contentTarget(host, undefined, 'docx')
+    host.begin('docx', 11)
+    await expect(target()).resolves.toBe(11)
+    mine = false
+    await expect(target()).rejects.toThrow('no session is open')
+    await expect(saveSession!.handler({ path: '/tmp/out.docx' })).rejects.toThrow('no session')
+    expect(save).not.toHaveBeenCalled()
   })
 })
 

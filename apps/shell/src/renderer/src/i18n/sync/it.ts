@@ -131,9 +131,10 @@ export const it = {
     'Alcune modifiche non salvate non sono state acquisite in tempo; la versione salvata o salvata automaticamente più recente viene conservata per il tuo account.',
   uwSignOutTimedOut:
     'Non è stato possibile confermare la disconnessione in tempo; l’account potrebbe essere ancora connesso. Riprova.',
-  uwSwitchLostTitle: 'Alcune modifiche non salvate dell’account precedente sono andate perse',
+  uwSwitchLostTitle:
+    'Alcune modifiche non salvate dell’account precedente potrebbero essere andate perse',
   uwSwitchLostBody:
-    'Un altro account ha effettuato l’accesso su questo computer, quindi l’account precedente è stato bloccato. Documenti le cui modifiche non salvate non è stato possibile conservare: {count}. Tutto il resto rimane bloccato su questo computer per quell’account.',
+    'Un altro account ha effettuato l’accesso su questo computer, quindi l’account precedente è stato bloccato. Documenti in cui potrebbero mancare le modifiche più recenti: {count}. Tutto il resto rimane bloccato su questo computer per quell’account.',
   uwSwitchLostOk: 'OK',
 
   // S2 sync center

@@ -9,11 +9,13 @@ import {
  * future shell reuse.
  */
 import {
+  notifyUniworkCaptured,
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkIsBound,
   uniworkDocOrg,
   uniworkIsLocked,
+  uniworkCaptureReadOnly,
   uniworkIsReadOnly,
   uniworkRefusesOpen,
   uniworkReadOnlySave,
@@ -842,6 +844,7 @@ function hostFor(wc: WebContents): HostIO {
     },
     saveGate: (input) => uniworkSaveDecision(input),
     userSaved: (path) => notifyUniworkUserSave(path),
+    captured: (path) => notifyUniworkCaptured(path),
     saved: async ({ kind, session, path, previousPath }) => {
       if (kind === 'untitled') {
         await pushRecent(path)
@@ -1256,7 +1259,7 @@ export function registerSlidesIpc(): void {
     const path = sessions.get(e.sender.id)?.path || null
     return {
       bound: uniworkIsBound(path),
-      readOnly: uniworkIsReadOnly(path),
+      readOnly: uniworkCaptureReadOnly(path),
       ...uniworkDocOrg(path),
       converted: path ? convertedDocumentFor(path) !== undefined : false,
     }

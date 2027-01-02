@@ -101,6 +101,11 @@ export function withSourceViews(
     peekLocked: (path) =>
       registry.has(path) ? true : (seam.peekLocked ?? seam.isLocked)?.call(seam, path) === true,
     consumeCapture: (path) => (registry.has(path) ? false : seam.consumeCapture?.(path) === true),
+    captureReadOnly: (path) =>
+      registry.has(path) || (seam.captureReadOnly ?? seam.isReadOnly).call(seam, path),
+    captureSaved: (path, behind) => {
+      if (!registry.has(path)) seam.captureSaved?.(path, behind)
+    },
     // a source is never saved, so it never reaches the UniWork user-save pipeline
     onUserSave: (path, ...how) => {
       if (!registry.has(path)) seam.onUserSave(path, ...how)

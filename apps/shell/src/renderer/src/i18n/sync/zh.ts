@@ -127,9 +127,9 @@ export const zh = {
   uwSignOutCaptureFailed:
     '部分未保存的更改未能及时捕获；已为你的账号保留最近的已保存或自动保存版本。',
   uwSignOutTimedOut: '未能及时确认退出登录；账号可能仍处于登录状态。请重试。',
-  uwSwitchLostTitle: '上一个账号的部分未保存更改已丢失',
+  uwSwitchLostTitle: '上一个账号的部分未保存更改可能已丢失',
   uwSwitchLostBody:
-    '另一个账号已在这台电脑上登录，因此上一个账号已被锁定。未保存的更改无法保留的文档：{count}。其他内容仍为该账号锁定保存在这台电脑上。',
+    '另一个账号已在这台电脑上登录，因此上一个账号已被锁定。可能缺少最新更改的文档：{count}。其他内容仍为该账号锁定保存在这台电脑上。',
   uwSwitchLostOk: '知道了',
 
   // S2 sync center

@@ -1,11 +1,12 @@
 import { createTextSaveRequests } from '@genoffice/electron-utils/text-save-requests'
 import {
+  notifyUniworkCaptured,
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkIsBound,
   uniworkDocOrg,
   uniworkIsLocked,
-  uniworkIsReadOnly,
+  uniworkCaptureReadOnly,
   uniworkReadOnlySave,
   uniworkSaveAsDefault,
   uniworkSaveDecision,
@@ -812,7 +813,7 @@ function registerMarkdownIpc(): void {
     const path = savePathByWc.get(e.sender.id)
     return {
       bound: uniworkIsBound(path),
-      readOnly: uniworkIsReadOnly(path),
+      readOnly: uniworkCaptureReadOnly(path),
       ...uniworkDocOrg(path),
     }
   })
@@ -1035,6 +1036,7 @@ function registerMarkdownIpc(): void {
         }
         const finalPath = (isNewPath && fileSavedHook?.(e.sender, target)) || target
         if (uniwork.fireHook) notifyUniworkUserSave(target)
+        if (uniwork.captured) notifyUniworkCaptured(target)
         return {
           ok: true,
           path: finalPath,

@@ -256,10 +256,12 @@ describe('html bound and view-only UniWork copies', () => {
     const { path, contents } = await openDocument()
     const hook = vi.fn()
     setHtmlUserSaveHook(hook)
+    const captureSaved = vi.fn()
     setUniworkDocumentPolicy({
       isBound: (p) => p === path,
       isReadOnly: () => false,
       consumeCapture: (p) => p === path,
+      captureSaved,
     })
     expect(
       uniworkSaveDecision({
@@ -269,10 +271,11 @@ describe('html bound and view-only UniWork copies', () => {
         targetPath: path,
         mcp: false,
       }),
-    ).toEqual({ write: true, fireHook: false })
+    ).toEqual({ write: true, fireHook: false, captured: true })
     await expect(save(contents, {})).resolves.toMatchObject({ ok: true, path })
     expect(await readFile(path, 'utf8')).toBe('new')
     expect(hook).not.toHaveBeenCalled()
+    expect(captureSaved).toHaveBeenCalledExactlyOnceWith(path, false)
 
     bindPolicy(path, true)
     expect(

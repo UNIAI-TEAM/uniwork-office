@@ -36,6 +36,8 @@ export interface UniworkDocumentPolicy {
    * save writes the working copy to disk without firing the user-save hook.
    */
   consumeCapture?(path: string): boolean
+  captureReadOnly?(path: string): boolean
+  captureSaved?(path: string, behind: boolean): void
   /**
    * EL-1(b) fix6 (VEL-1): an explicit Save on a read-only bound document asks
    * the shell to explain the lock / view-only state instead of writing.
@@ -57,6 +59,7 @@ export const {
   notifyUniworkUserSave,
 } = editorPolicy
 const { consumeCaptureFor } = editorPolicy
+export const { uniworkCaptureReadOnly, notifyUniworkCaptured } = editorPolicy
 
 /**
  * Where a write came from. `user`: an explicit Save (button, menu, shortcut,
@@ -73,6 +76,8 @@ export interface UniworkSaveDecision {
   write: boolean
   /** true: call notifyUniworkUserSave(targetPath) once the write succeeded */
   fireHook: boolean
+  /** the save the shell asked for: call notifyUniworkCaptured(targetPath) once it is written */
+  captured?: true
   reason?: 'uniwork-read-only' | 'uniwork-bound'
 }
 
@@ -88,13 +93,18 @@ export function uniworkSaveDecision(
 ): UniworkSaveDecision {
   const effectiveOrigin: UniworkSaveOrigin =
     origin === 'user' && consumeCaptureFor(targetPath) ? 'capture' : origin
-  if (uniworkIsReadOnly(targetPath)) {
+  const captured = effectiveOrigin === 'capture'
+  if (captured ? uniworkCaptureReadOnly(targetPath) : uniworkIsReadOnly(targetPath)) {
     return { write: false, fireHook: false, reason: 'uniwork-read-only' }
   }
   if (effectiveOrigin === 'auto' && uniworkIsBound(targetPath)) {
     return { write: false, fireHook: false, reason: 'uniwork-bound' }
   }
-  return { write: true, fireHook: effectiveOrigin === 'user' }
+  return {
+    write: true,
+    fireHook: effectiveOrigin === 'user',
+    ...(captured ? { captured } : {}),
+  }
 }
 
 /** What the renderer needs to know about its document (disable autosave / editing). */
@@ -106,7 +116,7 @@ export function uniworkDocState(path: string | null | undefined): {
 } {
   return {
     bound: uniworkIsBound(path),
-    readOnly: uniworkIsReadOnly(path),
+    readOnly: uniworkCaptureReadOnly(path),
     ...uniworkDocOrg(path),
   }
 }

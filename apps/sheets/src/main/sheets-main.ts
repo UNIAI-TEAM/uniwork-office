@@ -1,10 +1,12 @@
 import { approvedLinkSources } from './external-link-sources'
 import {
+  notifyUniworkCaptured,
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkIsBound,
   uniworkDocOrg,
   uniworkIsLocked,
+  uniworkCaptureReadOnly,
   uniworkIsReadOnly,
   uniworkRefusesOpen,
   uniworkRequestOrigin,
@@ -1385,9 +1387,15 @@ function heldSaveOf(entry: SheetsTabSession, sessionId: string): HeldSave | unde
   return [...entry.heldSaves].find((held) => held.kept === sessionId || held.next === sessionId)
 }
 
+/** the shell hears of the user's own Save, or of the one it asked for */
+function reportSave(path: string, origin: HeldSave['origin'], behind: boolean): void {
+  if (origin === 'capture') notifyUniworkCaptured(path, behind)
+  else notifyUniworkUserSave(path, behind)
+}
+
 function endHeldSave(entry: SheetsTabSession, held: HeldSave, behind: boolean): void {
   if (!entry.heldSaves.delete(held)) return
-  if (held.notify !== undefined) notifyUniworkUserSave(held.notify, behind)
+  if (held.notify !== undefined) reportSave(held.notify, held.origin, behind)
 }
 
 /** What a save wrote, by the digests of its own bytes; a file is never read back for them. */
@@ -2581,7 +2589,7 @@ export function registerSheetsIpc(): void {
     const path = session ? sessionDocumentPath(session) : null
     return {
       bound: uniworkIsBound(path),
-      readOnly: uniworkIsReadOnly(path),
+      readOnly: uniworkCaptureReadOnly(path),
       ...uniworkDocOrg(path),
     }
   })
@@ -4150,10 +4158,10 @@ export function registerSheetsIpc(): void {
     // for the flush the UniWork first save is waiting on: that session has no document
     // path yet, so the gate above never reports it.
     const userSavedPath = quietUnsavedNew
-      ? request.inPlace === true && saveOrigin !== 'capture'
+      ? request.inPlace === true
         ? session.path
         : undefined
-      : uniworkDecision.fireHook
+      : uniworkDecision.fireHook || uniworkDecision.captured
         ? userTargetPath
         : undefined
     if (quietUnsavedNew && session.suggestSaveAs !== undefined)
@@ -4212,7 +4220,7 @@ export function registerSheetsIpc(): void {
       if (!holdsSession) throw new Error(reason)
       // That it is on disk stays true: the kept session goes on with that said. A held
       // save is ended by the renderer, or by the wrapper above when the tab is gone.
-      if (!held && userSavedPath !== undefined) notifyUniworkUserSave(userSavedPath, true)
+      if (!held && userSavedPath !== undefined) reportSave(userSavedPath, saveOrigin, true)
       return {
         canceled: false,
         sessionKept: true as const,
@@ -4245,7 +4253,7 @@ export function registerSheetsIpc(): void {
       const notify = held ? held.notify : path
       if (held) entry.heldSaves.delete(held)
       if (!holdsSession || tabGone()) {
-        if (notify !== undefined) notifyUniworkUserSave(notify, holdsSession)
+        if (notify !== undefined) reportSave(notify, saveOrigin, holdsSession)
         return
       }
       entry.heldSaves.add({

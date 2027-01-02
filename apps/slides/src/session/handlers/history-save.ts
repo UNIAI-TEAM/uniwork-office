@@ -1,7 +1,7 @@
 /** Session handlers: History batches, AI rollback points, undo/redo, dirty state, save and save-as. */
 import { keepView } from '../view'
 import { commitSaved } from '@genoffice/pptx-engine'
-import type { HandlerContext } from '../host-io'
+import type { HandlerContext, SaveGate } from '../host-io'
 import { baseName } from '../../shared/base-name'
 import { buildAllRenderSlides } from '../render'
 import {
@@ -42,7 +42,7 @@ async function saveAs(ctx: HandlerContext, defaultName: string) {
     targetPath: target,
   }) ?? { write: true, fireHook: false }
   if (!gate.write) return { ok: false }
-  return persistDeck(ctx, session, target, true, gate.fireHook)
+  return persistDeck(ctx, session, target, true, gate)
 }
 
 /** Both save commands publish the host result before clearing the matching edit snapshot. */
@@ -51,7 +51,7 @@ async function persistDeck(
   session: Session,
   target: string,
   saveAs: boolean,
-  fireHook: boolean,
+  gate: SaveGate,
 ) {
   const previousPath = session.path
   const first = !saveAs && !previousPath
@@ -81,7 +81,8 @@ async function persistDeck(
     if (!current()) return { ok: false }
     commitSaved(session.opened)
     if (session.metaRev === metaRev) session.metaDirty = false
-    if (fireHook) ctx.host.userSaved?.(session.path)
+    if (gate.fireHook) ctx.host.userSaved?.(session.path)
+    if (gate.captured) ctx.host.captured?.(session.path)
     return {
       ok: true,
       path: session.path,
@@ -178,13 +179,7 @@ export const historySaveHandlers = {
     if (!gate.write) return { ok: false }
     // Untitled (new blank file): the first save goes to the host's untitled target
     // without a dialog (the desktop lands it in the drafts folder; Save As keeps its dialog)
-    return persistDeck(
-      ctx,
-      session,
-      pathBefore ?? ctx.host.saveTarget.untitled(),
-      false,
-      gate.fireHook,
-    )
+    return persistDeck(ctx, session, pathBefore ?? ctx.host.saveTarget.untitled(), false, gate)
   },
 
   'slides:save-as': saveAs,

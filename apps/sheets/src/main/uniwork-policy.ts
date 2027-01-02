@@ -38,6 +38,8 @@ export interface UniworkDocumentPolicy {
    * save writes the working copy to disk without firing the user-save hook.
    */
   consumeCapture?(path: string): boolean
+  captureReadOnly?(path: string): boolean
+  captureSaved?(path: string, behind: boolean): void
   /**
    * EL-1(b) fix6 (VEL-1): an explicit Save on a read-only bound document asks
    * the shell to explain the lock / view-only state instead of writing.
@@ -59,6 +61,7 @@ export const {
   notifyUniworkUserSave,
 } = editorPolicy
 const { consumeCaptureFor } = editorPolicy
+export const { uniworkCaptureReadOnly, notifyUniworkCaptured } = editorPolicy
 
 /**
  * Where Save As starts for `path`. A UniWork working copy sits in a hidden
@@ -87,6 +90,8 @@ export interface UniworkSaveInput {
 export interface UniworkSaveDecision {
   write: boolean
   fireHook: boolean
+  /** the save the shell asked for: call notifyUniworkCaptured(targetPath) once it is written */
+  captured?: true
 }
 
 /**
@@ -120,14 +125,13 @@ export function uniworkResolveCapture(
  */
 export function uniworkSaveDecision(input: UniworkSaveInput): UniworkSaveDecision {
   const { origin, documentPath, targetPath, mcp } = input
-  const effectiveOrigin = uniworkResolveCapture(origin, targetPath)
-  if (uniworkIsReadOnly(targetPath)) return { write: false, fireHook: false }
+  const effectiveOrigin = mcp ? origin : uniworkResolveCapture(origin, targetPath)
+  const captured = !mcp && effectiveOrigin === 'capture'
+  if (captured ? uniworkCaptureReadOnly(targetPath) : uniworkIsReadOnly(targetPath))
+    return { write: false, fireHook: false }
   if (effectiveOrigin === 'auto' && uniworkIsBound(documentPath))
     return { write: false, fireHook: false }
-  const fireHook =
-    !mcp &&
-    effectiveOrigin === 'user' &&
-    documentPath !== null &&
-    uniworkSamePath(documentPath, targetPath)
-  return { write: true, fireHook }
+  const samePath = documentPath !== null && uniworkSamePath(documentPath, targetPath)
+  const fireHook = !mcp && effectiveOrigin === 'user' && samePath
+  return { write: true, fireHook, ...(captured && samePath ? { captured } : {}) }
 }

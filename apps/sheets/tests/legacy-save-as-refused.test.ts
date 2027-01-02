@@ -274,11 +274,13 @@ describe('saving while another program holds the file', () => {
 
 describe('sign-out flush of a UniWork workbook', () => {
   const reported = vi.fn()
+  const captureSaved = vi.fn()
   let armed = false
   afterEach(() => {
     setUniworkDocumentPolicy(null)
     setUniworkUserSaveHook(null)
     reported.mockReset()
+    captureSaved.mockReset()
   })
   // as the shell arms it: one shot, consumed by the save it was armed for
   const install = () => {
@@ -291,6 +293,7 @@ describe('sign-out flush of a UniWork workbook', () => {
         armed = false
         return was
       },
+      captureSaved,
     })
   }
   const save = (event: unknown, extra: object = {}) =>
@@ -309,6 +312,7 @@ describe('sign-out flush of a UniWork workbook', () => {
     await expect(save(event)).resolves.toMatchObject({ canceled: false })
     expect(hooks.writes).toEqual([join(dir, 'Budget.xlsx')])
     expect(reported).not.toHaveBeenCalled()
+    expect(captureSaved).toHaveBeenCalledExactlyOnceWith(join(dir, 'Budget.xlsx'), false)
 
     await save(event)
     expect(reported).toHaveBeenCalledExactlyOnceWith(join(dir, 'Budget.xlsx'))
@@ -327,6 +331,7 @@ describe('sign-out flush of a UniWork workbook', () => {
       await expect(save(event, { inPlace: true })).resolves.toMatchObject({ canceled: false })
       expect(hooks.writes).toEqual([path])
       expect(reported).not.toHaveBeenCalled()
+      expect(captureSaved).toHaveBeenCalledExactlyOnceWith(path, false)
 
       await save(event, { inPlace: true })
       expect(reported).toHaveBeenCalledExactlyOnceWith(path)

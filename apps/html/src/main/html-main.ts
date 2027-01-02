@@ -4,12 +4,14 @@ import {
 } from '@genoffice/electron-utils/editor-attachments'
 import { createTextSaveRequests } from '@genoffice/electron-utils/text-save-requests'
 import {
+  notifyUniworkCaptured,
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkIsBound,
   uniworkDocOrg,
   uniworkIsLocked,
   uniworkPeekLocked,
+  uniworkCaptureReadOnly,
   uniworkIsReadOnly,
   uniworkReadOnlySave,
   uniworkSaveDecision,
@@ -1194,7 +1196,7 @@ function registerHtmlIpc(): void {
     // `locked` only when set: a plain copy keeps the two-field answer
     return {
       bound: uniworkIsBound(path),
-      readOnly: uniworkIsReadOnly(path),
+      readOnly: uniworkCaptureReadOnly(path),
       ...uniworkDocOrg(path),
       // a query, not a refused action: it must not raise the shell's view-only hint
       ...(uniworkPeekLocked(path) ? { locked: true } : {}),
@@ -1337,6 +1339,7 @@ function registerHtmlIpc(): void {
         }
         const finalPath = (isNewPath && fileSavedHook?.(e.sender, target)) || target
         if (uniwork.fireHook) notifyUniworkUserSave(target)
+        if (uniwork.captured) notifyUniworkCaptured(target)
         return {
           ok: true,
           path: finalPath,

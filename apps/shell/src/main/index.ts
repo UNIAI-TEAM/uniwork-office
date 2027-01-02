@@ -409,7 +409,7 @@ import {
   measurementUnitForRegion,
   type MeasurementUnitState,
 } from '@genoffice/ui/measurement'
-import type { TabKind } from '../shared/tabs-api'
+import type { OpenDocumentTab, TabKind } from '../shared/tabs-api'
 import { TABS_CHANNELS } from '../shared/tabs-api'
 import { showErrorDialog } from './error-dialog'
 import { flushPdfForExport } from './pdf-flush'
@@ -7155,6 +7155,10 @@ function offlineBindingOf(
   }
 }
 
+function ofAnotherAccount(path: string): boolean {
+  return uniworkDocs?.service.ofAnotherAccount(path) === true
+}
+
 function isUniworkBoundPath(path: string | undefined): boolean {
   if (!path) return false
   return (
@@ -8606,7 +8610,18 @@ app.whenReady().then(async () => {
     authorizeSave: authorizeMcpSheetWrite,
     abandonBlankTab: (wcId) => abandonBlankSheetsTabForMcp(wcId),
   })
+  // at an account change the tabs of the one that left are open a moment longer
+  const agentDocuments = async (): Promise<OpenDocumentTab[]> => {
+    const tabs = tabManager ? await tabManager.openDocuments() : []
+    return [...tabs, ...(await detachedOpenDocuments())].filter(
+      ({ filePath }) => !filePath || !ofAnotherAccount(filePath),
+    )
+  }
   configureMcpRuntime({
+    mayUseTab: (wcId) =>
+      ![...(tabManager?.openFilePaths() ?? []), ...detachedFilePaths()].some(
+        (path) => ofAnotherAccount(path) && webContentsForPath(path)?.webContents.id === wcId,
+      ),
     localFiles: {
       profileDir: app.getPath('userData'),
       isBound: (path) =>
@@ -8633,10 +8648,7 @@ app.whenReady().then(async () => {
     // so an agent reaches a tab nobody but the user opened
     openDocumentsControl: createOpenDocumentsControl({
       isManagedPath: isUniworkBoundPath,
-      list: async () => {
-        const tabs = tabManager ? await tabManager.openDocuments() : []
-        return [...tabs, ...(await detachedOpenDocuments())]
-      },
+      list: agentDocuments,
       webContentsFor: (tabId) =>
         tabManager?.webContentsForTab(tabId) ?? detachedWebContentsFor(tabId),
       closeTab: (tabId) =>
@@ -8671,10 +8683,7 @@ app.whenReady().then(async () => {
     // lets the content tools take a `document` argument (tab id or path) and edit
     // a tab the *user* has open, with no create_session involved
     resolveTarget: createOpenTargetResolver({
-      list: async () => {
-        const tabs = tabManager ? await tabManager.openDocuments() : []
-        return [...tabs, ...(await detachedOpenDocuments())]
-      },
+      list: agentDocuments,
       webContentsFor: (tabId) =>
         tabManager?.webContentsForTab(tabId) ?? detachedWebContentsFor(tabId),
       // an agent editing a background tab would otherwise work where nobody can

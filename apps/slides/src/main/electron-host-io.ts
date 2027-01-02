@@ -35,6 +35,7 @@ export interface ElectronFileHooks {
   saved(event: SaveEvent): Promise<void>
   saveGate: HostIO['saveGate']
   userSaved: HostIO['userSaved']
+  captured: HostIO['captured']
 }
 
 async function pickFile(options: {
@@ -154,6 +155,7 @@ export function createElectronHostIO(files: ElectronFileHooks): HostIO {
     isLocked: (path) => uniworkIsLocked(path),
     saveGate: files.saveGate,
     userSaved: files.userSaved,
+    captured: files.captured,
     microphoneAccess: async () => {
       if (process.platform !== 'darwin') return true
       if (systemPreferences.getMediaAccessStatus('microphone') === 'granted') return true

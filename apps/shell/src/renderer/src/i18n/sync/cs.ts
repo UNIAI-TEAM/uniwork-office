@@ -125,9 +125,9 @@ export const cs = {
     'Některé neuložené změny se nepodařilo včas zachytit; pro váš účet je ponechána poslední uložená nebo automaticky uložená verze.',
   uwSignOutTimedOut:
     'Odhlášení se nepodařilo včas potvrdit; účet může být stále přihlášen. Zkuste to znovu.',
-  uwSwitchLostTitle: 'Některé neuložené změny předchozího účtu byly ztraceny',
+  uwSwitchLostTitle: 'Některé neuložené změny předchozího účtu se možná ztratily',
   uwSwitchLostBody:
-    'Na tomto počítači se přihlásil jiný účet, takže předchozí účet byl uzamčen. Dokumenty, jejichž neuložené změny nešlo zachovat: {count}. Vše ostatní zůstává pro tento účet na tomto počítači uzamčeno.',
+    'Na tomto počítači se přihlásil jiný účet, takže předchozí účet byl uzamčen. Dokumenty, ve kterých mohou chybět nejnovější změny: {count}. Vše ostatní zůstává pro tento účet na tomto počítači uzamčeno.',
   uwSwitchLostOk: 'Rozumím',
 
   // S2 sync center

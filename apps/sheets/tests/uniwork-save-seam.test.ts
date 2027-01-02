@@ -156,7 +156,7 @@ describe('uniworkSaveDecision (main workbook:save gate)', () => {
   })
 
   it('capture origin writes a bound editable workbook without firing the user-save hook, and refuses read-only', () => {
-    expect(decide({ origin: 'capture' })).toEqual({ write: true, fireHook: false })
+    expect(decide({ origin: 'capture' })).toEqual({ write: true, fireHook: false, captured: true })
     expect(decide({ origin: 'capture', documentPath: VIEW, targetPath: VIEW })).toEqual({
       write: false,
       fireHook: false,
@@ -166,7 +166,7 @@ describe('uniworkSaveDecision (main workbook:save gate)', () => {
       isReadOnly: () => false,
       consumeCapture: (path) => path === DOC,
     })
-    expect(decide({ origin: 'user' })).toEqual({ write: true, fireHook: false })
+    expect(decide({ origin: 'user' })).toEqual({ write: true, fireHook: false, captured: true })
   })
 })
 

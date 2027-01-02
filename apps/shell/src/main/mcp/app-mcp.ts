@@ -56,6 +56,8 @@ export interface McpRuntimeDeps {
    * the argument from the tool schemas
    */
   resolveTarget?: TargetResolver
+  /** false: the document of this tab is not one the signed-in account may work on */
+  mayUseTab?: (wcId: number) => boolean
   /** where the MCP log file lives (userData); logging is unavailable without it */
   logFilePath?: string
 }
@@ -131,7 +133,7 @@ function buildTools(): McpToolDefinition[] {
   // family is active, and each family's content tools address that same tab.
   // buildTools runs once per client session (see the server's toolsFactory), so
   // each connected client gets its own active session rather than sharing one.
-  const host = createSessionHost()
+  const host = createSessionHost(deps.mayUseTab)
   const drivers: FamilyDriver[] = [
     ...(deps.docsControl ? [documentDriver(deps.docsControl)] : []),
     ...(deps.slidesControl ? [slidesDriver(deps.slidesControl)] : []),

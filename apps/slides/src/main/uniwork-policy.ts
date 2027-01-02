@@ -37,6 +37,8 @@ export interface UniworkDocumentPolicy {
    * save writes the working copy to disk without firing the user-save hook.
    */
   consumeCapture?(path: string): boolean
+  captureReadOnly?(path: string): boolean
+  captureSaved?(path: string, behind: boolean): void
   /**
    * EL-1(b) fix6 (VEL-1): an explicit Save on a read-only bound document asks
    * the shell to explain the lock / view-only state instead of writing.
@@ -58,6 +60,7 @@ export const {
   notifyUniworkUserSave,
 } = editorPolicy
 const { consumeCaptureFor } = editorPolicy
+export const { uniworkCaptureReadOnly, notifyUniworkCaptured } = editorPolicy
 
 /**
  * Who started a save. `'auto'` is the AutoSave timer / blur tick and the silent
@@ -86,6 +89,8 @@ export interface UniworkSaveInput {
 export interface UniworkSaveDecision {
   write: boolean
   fireHook: boolean
+  /** the save the shell asked for: call notifyUniworkCaptured(targetPath) once it is written */
+  captured?: true
 }
 
 /**
@@ -97,14 +102,16 @@ export interface UniworkSaveDecision {
  */
 export function uniworkSaveDecision(input: UniworkSaveInput): UniworkSaveDecision {
   const effectiveOrigin: UniworkSaveOrigin =
-    input.origin === 'user' && consumeCaptureFor(input.targetPath) ? 'capture' : input.origin
-  if (uniworkIsReadOnly(input.targetPath)) return { write: false, fireHook: false }
+    input.kind !== 'mcp' && input.origin === 'user' && consumeCaptureFor(input.targetPath)
+      ? 'capture'
+      : input.origin
+  const captured = input.kind !== 'mcp' && effectiveOrigin === 'capture'
+  if (captured ? uniworkCaptureReadOnly(input.targetPath) : uniworkIsReadOnly(input.targetPath))
+    return { write: false, fireHook: false }
   if (effectiveOrigin === 'auto' && uniworkIsBound(input.targetPath)) {
     return { write: false, fireHook: false }
   }
-  const fireHook =
-    input.kind !== 'mcp' &&
-    effectiveOrigin === 'user' &&
-    uniworkSamePath(input.currentPath, input.targetPath)
-  return { write: true, fireHook }
+  const samePath = uniworkSamePath(input.currentPath, input.targetPath)
+  const fireHook = input.kind !== 'mcp' && effectiveOrigin === 'user' && samePath
+  return { write: true, fireHook, ...(captured && samePath ? { captured } : {}) }
 }

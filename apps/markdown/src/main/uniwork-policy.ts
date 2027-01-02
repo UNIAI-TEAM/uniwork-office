@@ -25,6 +25,8 @@ export interface UniworkDocumentPolicy {
    * save writes the working copy to disk without firing the user-save hook.
    */
   consumeCapture?(path: string): boolean
+  captureReadOnly?(path: string): boolean
+  captureSaved?(path: string, behind: boolean): void
   /**
    * EL-1(b) fix6 (VEL-1): an explicit Save on a read-only bound document asks
    * the shell to explain the lock / view-only state instead of writing.
@@ -44,6 +46,7 @@ export const {
   notifyUniworkUserSave,
 } = editorPolicy
 const { consumeCaptureFor } = editorPolicy
+export const { uniworkCaptureReadOnly, notifyUniworkCaptured } = editorPolicy
 
 /**
  * Where Save As starts for `path`. A UniWork working copy sits in a hidden
@@ -76,16 +79,23 @@ export interface UniworkSaveInput {
 export function uniworkSaveDecision(input: UniworkSaveInput): {
   write: boolean
   fireHook: boolean
+  /** the save the shell asked for: call notifyUniworkCaptured(targetPath) once it is written */
+  captured?: true
 } {
   const rawOrigin = input.origin ?? 'user'
   const origin: UniworkSaveOrigin =
-    rawOrigin === 'user' && consumeCaptureFor(input.targetPath) ? 'capture' : rawOrigin
-  if (uniworkIsReadOnly(input.targetPath)) return { write: false, fireHook: false }
+    !input.mcp && rawOrigin === 'user' && consumeCaptureFor(input.targetPath)
+      ? 'capture'
+      : rawOrigin
+  const captured = !input.mcp && origin === 'capture'
+  if (captured ? uniworkCaptureReadOnly(input.targetPath) : uniworkIsReadOnly(input.targetPath))
+    return { write: false, fireHook: false }
   if (origin === 'auto' && uniworkIsBound(input.targetPath))
     return { write: false, fireHook: false }
   const samePath = uniworkSamePath(input.currentPath, input.targetPath)
   return {
     write: true,
     fireHook: origin === 'user' && !input.mcp && samePath,
+    ...(captured && samePath ? { captured } : {}),
   }
 }

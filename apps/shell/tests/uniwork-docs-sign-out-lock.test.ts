@@ -21,6 +21,12 @@ import type {
   UniworkLaunchEvent,
 } from '../src/shared/home-api'
 import { pathKey } from '../src/shared/path-key'
+import * as docsPolicy from '../../docs/src/main/uniwork-policy'
+import * as htmlPolicy from '../../html/src/main/uniwork-policy'
+import * as markdownPolicy from '../../markdown/src/main/uniwork-policy'
+import * as pdfPolicy from '../../pdf/src/main/uniwork-policy'
+import * as sheetsPolicy from '../../sheets/src/main/uniwork-policy'
+import * as slidesPolicy from '../../slides/src/main/uniwork-policy'
 import type { DeploymentProfile } from '../src/main/uniwork-auth/deployment'
 import { AccountBoundary, type LockOptions } from '../src/main/uniwork-docs/account-boundary'
 import {
@@ -175,6 +181,18 @@ function filesContaining(root: string, marker: string): string[] {
   }
   walk(root)
   return hits.sort()
+}
+
+/** what a module does with the save it was asked for, when it may write */
+function savePage(
+  { service }: { service: UniworkDocsService },
+  path: string,
+  text: string,
+): boolean {
+  if (!service.consumeCapture(path)) return false
+  writeFileSync(path, text)
+  service.captureSaved(path, false)
+  return true
 }
 
 function setup(
@@ -483,7 +501,7 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
           expect(mode).toBe('capture')
           if (targetPath === path) {
             // Simulate module writing N+1 bytes during capture without triggering onUserSave
-            writeFileSync(path, 'v4 n+1 captured')
+            savePage(ctx, path, 'v4 n+1 captured')
           }
           return true
         },
@@ -989,7 +1007,7 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
         switchWaitMs: LIMIT,
         storeWriting: (file) => (hangs(file) ? new Promise(() => {}) : Promise.resolve()),
         requestModuleSave: (path) => {
-          writeFileSync(path, 'typed just before the switch')
+          savePage(ctx, path, 'typed just before the switch')
           return true
         },
       })
@@ -1159,7 +1177,7 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
             return never()
           },
           requestModuleSave: () => {
-            if (!lost) writeFileSync(path, 'version A')
+            if (!lost) savePage(ctx, path, 'version A')
             return true
           },
         })
@@ -1183,7 +1201,7 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
         closeNow: true,
         switchWaitMs: 2_000,
         requestModuleSave: (path) => {
-          writeFileSync(path, 'typed last')
+          savePage(ctx, path, 'typed last')
           return true
         },
       })
@@ -1542,7 +1560,7 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
           switchWaitMs: 5_000,
           editorStateOf: async () => ({ ...open, aiRunning: false, aiEpoch: 0 }),
           requestModuleSave: (target) => {
-            writeFileSync(target, 'version B, edited')
+            savePage(ctx, target, 'version B, edited')
             rmSync(recoveryOf(target), { force: true })
             return true
           },
@@ -1660,8 +1678,7 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
         switchWaitMs: 1_000,
         sleep: never,
         requestModuleSave: (path) => {
-          if (path === alive) setTimeout(() => writeFileSync(path, 'typed last'), 50)
-          if (path === alive) setTimeout(() => ctx.service.onUserSave(path), 60)
+          if (path === alive) setTimeout(() => savePage(ctx, path, 'typed last'), 50)
           return true
         },
       })
@@ -1675,8 +1692,14 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
     })
 
     describe('a page that saves only what is not read-only, as the real ones do', () => {
-      /** acc_2 is live; `write` is what the module of the page does with a save it may do */
-      function switched(write: (path: string) => void, more: Parameters<typeof setup>[0] = {}) {
+      type Page = {
+        /** the module writes: the request it was asked with is the one it answers */
+        write: (text: string) => void
+        /** it says that the save is there */
+        confirm: (behind?: boolean) => void
+      }
+      /** acc_2 is live; `save` is what the module of the page does with a save it may do */
+      function switched(save: (page: Page) => void, more: Parameters<typeof setup>[0] = {}) {
         const path = seedWorkingCopy({ state: 'saved' })
         const asked: string[] = []
         const ctx: ReturnType<typeof setup> = setup({
@@ -1687,8 +1710,14 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
           requestModuleSave: (target) => {
             asked.push(target)
             setTimeout(() => {
-              if (!ctx.service.consumeCapture(target) || ctx.service.isReadOnly(target)) return
-              setTimeout(() => !ctx.service.isReadOnly(target) && write(target), 60)
+              if (!ctx.service.consumeCapture(target)) return
+              setTimeout(() => {
+                if (ctx.service.captureReadOnly(target)) return
+                save({
+                  write: (text) => writeFileSync(target, text),
+                  confirm: (behind = false) => ctx.service.captureSaved(target, behind),
+                })
+              }, 60)
             }, 5)
             return true
           },
@@ -1700,9 +1729,21 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
         const over = () => ctx.service.lockSession(ownerA, undefined, { switch: true })
         return { ctx, path, asked, over }
       }
+      const saves =
+        (text: string) =>
+        ({ write, confirm }: Page) => {
+          write(text)
+          confirm()
+        }
+      /** version B, a recovery copy from before the last edits */
+      const keepCopy = async (path: string) => {
+        mkdirSync(dirname(recoveryOf(path)), { recursive: true })
+        await new Promise((resolve) => setTimeout(resolve, 15))
+        writeFileSync(recoveryOf(path), 'version B')
+      }
 
       it('gives its text, which is there when its owner is back', async () => {
-        const { ctx, path, over } = switched((target) => writeFileSync(target, 'typed last'))
+        const { ctx, path, over } = switched(saves('typed last'))
         expect(ctx.service.isReadOnly(path)).toBe(true)
         expect(await over()).toEqual({ ok: true, captureFailed: [] })
         expect(existsSync(docDir())).toBe(false)
@@ -1715,9 +1756,9 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       it('is asked again when it knew only that it is read-only', async () => {
         let knows = false
         const { ctx, asked, over } = switched(() => undefined, {
-          requestModuleSave: (target) => {
+          requestModuleSave: (target, refused) => {
             asked.push(target)
-            if (knows && ctx.service.consumeCapture(target)) writeFileSync(target, 'typed last')
+            if (!knows || !savePage(ctx, target, 'typed last')) refused?.()
             knows = true
             return true
           },
@@ -1727,54 +1768,303 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
         expect(await parkedBytes(ctx)).toBe('typed last')
       })
 
-      it('took the request and wrote the same bytes: that is an answer too', async () => {
-        const { over } = switched((target) => writeFileSync(target, 'v3 base'))
-        const started = Date.now()
-        expect((await over()).lost).toBeUndefined()
-        expect(Date.now() - started).toBeLessThan(700)
+      it('is not asked again once the time is over', async () => {
+        const { asked, over } = switched(() => undefined, {
+          requestModuleSave: (target) => asked.push(target) > 0,
+          switchWaitMs: 600,
+        })
+        expect(await over()).toMatchObject({ lost: [DOC] })
+        const before = asked.length
+        await new Promise((resolve) => setTimeout(resolve, 1_100))
+        expect(asked).toHaveLength(before)
       })
 
-      it.each([
-        ['took the request and wrote nothing', true],
-        ['never answers', false],
-      ])('%s: its document counts as lost', async (_, takes) => {
-        const { ctx, over } = switched(
-          () => undefined,
-          takes ? {} : { requestModuleSave: () => true },
-        )
+      it('the end of an older request leaves a newer one of the same document alone', async () => {
+        const ends: Array<() => void> = []
+        let answers = false
+        const { ctx, path, over } = switched(() => undefined, {
+          switchWaitMs: 800,
+          sleep: (ms) =>
+            new Promise((resolve) => {
+              if (ms === 5_000) ends.push(resolve)
+            }),
+          requestModuleSave: (target) => {
+            if (answers) {
+              ends[0]!()
+              setTimeout(() => savePage(ctx, target, 'typed later'), 60)
+            }
+            return true
+          },
+        })
+        expect(await over()).toMatchObject({ lost: [DOC] })
+        await ctx.foldersWritten()
+        ctx.setAccount('acc_1')
+        await ctx.service.restoreParked(ownerA)
+        seedWorkingCopy({ state: 'saved' })
+        ctx.openSet.add(path)
+        ctx.service.noteEditorDirty(path, true)
+        ctx.setAccount('acc_2')
+        answers = true
+        expect((await over()).lost).toBeUndefined()
+        ctx.setAccount('acc_1')
+        await ctx.foldersWritten()
+        await ctx.service.restoreParked(ownerA)
+        expect(readFileSync(path, 'utf8')).toBe('typed later')
+      })
+
+      it('wrote the same bytes and said so: nothing is lost', async () => {
+        const { ctx, path, over } = switched(saves('v3 base'))
+        expect(await over()).toEqual({ ok: true, captureFailed: [] })
+        ctx.setAccount('acc_1')
+        await ctx.service.restoreParked(ownerA)
+        expect(ctx.openSet.has(path)).toBe(false)
+        expect(await parkedBytes(ctx)).toBeNull()
+      })
+
+      it.each<[string, (page: Page) => void, object]>([
+        ['took the request and wrote nothing', () => undefined, {}],
+        ['never answers', () => undefined, { requestModuleSave: () => true }],
+        ['wrote only a part of it', ({ write, confirm }) => (write('a part'), confirm(true)), {}],
+        ['wrote and did not say that it is there', ({ write }) => write('which one?'), {}],
+      ])('%s: its document counts as lost', async (_, save, more) => {
+        const { ctx, over } = switched(save, more)
         expect(await over()).toMatchObject({ ok: true, lost: [DOC] })
         expect(ctx.openSet.size).toBe(0)
       })
 
-      it('is not lost when its recovery copy has the text', async () => {
-        const { ctx, path, over } = switched(() => undefined)
-        mkdirSync(dirname(recoveryOf(path)), { recursive: true })
-        await new Promise((resolve) => setTimeout(resolve, 15))
-        writeFileSync(recoveryOf(path), 'typed last')
-        expect((await over()).lost).toBeUndefined()
-        expect(await parkedBytes(ctx)).toBe('typed last')
+      it('an earlier save that ends meanwhile is not the last one', async () => {
+        let ends = false
+        const { ctx, path, over } = switched(({ write }) => {
+          write('an earlier text')
+          ctx.service.onUserSave(path)
+          ends = true
+        })
+        expect(await over()).toMatchObject({ lost: [DOC] })
+        expect(ends).toBe(true)
+        // what it wrote is kept
+        ctx.setAccount('acc_1')
+        await ctx.foldersWritten()
+        await ctx.service.restoreParked(ownerA)
+        expect(readFileSync(path, 'utf8')).toBe('an earlier text')
       })
 
-      it('opens nothing else to the next account', async () => {
-        const other = seedWorkingCopy({ docId: '01J8X4DOCCLEAN0000000000', state: 'saved' })
-        const seen: unknown[] = []
-        const { ctx, path, over } = switched((target) => {
-          seen.push(
-            ctx.service.isReadOnly(other),
-            ctx.service.owns(ctx.service.store.lookup(target)!),
-          )
-          writeFileSync(target, 'typed last')
-          // a save by hand in the same moment is nobody's: it sends nothing
-          ctx.service.onUserSave(target)
+      it('an earlier save that ends before the page has taken the request is none at all', async () => {
+        const { ctx, over } = switched(() => undefined, {
+          requestModuleSave: (target) => {
+            writeFileSync(target, 'an earlier text')
+            ctx.service.captureSaved(target, false)
+            return true
+          },
         })
-        await over()
-        expect(seen).toEqual([true, false])
-        const sent = vi.mocked(ctx.fetch).mock.calls.map(([url]) => new URL(url).pathname)
-        expect(sent.filter((route) => !route.endsWith('/config'))).toEqual([])
-        // the way is closed again: what is there of the document now is read-only and not opened
-        seedWorkingCopy({ state: 'saved' })
-        expect(ctx.service.isReadOnly(path)).toBe(true)
-        expect(ctx.service.refuseLockedPath(path)).toBe(true)
+        expect(await over()).toMatchObject({ lost: [DOC] })
+      })
+
+      it('counts as lost beside an older recovery copy, which its owner gets back', async () => {
+        const { ctx, path, over } = switched(() => undefined)
+        await keepCopy(path)
+        // version C is only in the page, and its last save fails
+        expect(await over()).toMatchObject({ ok: true, lost: [DOC] })
+        ctx.setAccount('acc_1')
+        await ctx.foldersWritten()
+        await ctx.service.restoreParked(ownerA)
+        const there = [path, recoveryOf(path)].filter((file) => existsSync(file))
+        expect(there.map((file) => readFileSync(file, 'utf8'))).toContain('version B')
+      })
+
+      describe('opens nothing to the next account', () => {
+        /** what every module asks before it writes; `own` is the page's own save */
+        const modules = {
+          docs: {
+            policy: docsPolicy,
+            own: (path: string) => docsPolicy.uniworkSaveDecision('user', path),
+            others: (path: string) =>
+              (['auto', 'mcp', 'save-as'] as const).map((origin) =>
+                docsPolicy.uniworkSaveDecision(origin, path),
+              ),
+          },
+          sheets: {
+            policy: sheetsPolicy,
+            own: (path: string) =>
+              sheetsPolicy.uniworkSaveDecision({
+                mode: 'save',
+                origin: 'user',
+                documentPath: path,
+                targetPath: path,
+                mcp: false,
+              }),
+            others: (path: string) =>
+              (
+                [
+                  ['save', 'auto', false],
+                  ['save-as', 'user', true],
+                  ['save-as', undefined, false],
+                ] as const
+              ).map(([mode, origin, mcp]) =>
+                sheetsPolicy.uniworkSaveDecision({
+                  mode,
+                  origin,
+                  documentPath: path,
+                  targetPath: path,
+                  mcp,
+                }),
+              ),
+          },
+          slides: {
+            policy: slidesPolicy,
+            own: (path: string) =>
+              slidesPolicy.uniworkSaveDecision({
+                kind: 'save',
+                origin: 'user',
+                currentPath: path,
+                targetPath: path,
+              }),
+            others: (path: string) =>
+              (
+                [
+                  ['save', 'auto'],
+                  ['mcp', 'user'],
+                ] as const
+              ).map(([kind, origin]) =>
+                slidesPolicy.uniworkSaveDecision({
+                  kind,
+                  origin,
+                  currentPath: path,
+                  targetPath: path,
+                }),
+              ),
+          },
+          pdf: {
+            policy: pdfPolicy,
+            own: (path: string) =>
+              pdfPolicy.uniworkSaveDecision({
+                origin: 'internal',
+                currentPath: path,
+                targetPath: path,
+                saveAs: false,
+              }),
+            others: (path: string) =>
+              (['auto', undefined] as const).map((origin) =>
+                pdfPolicy.uniworkSaveDecision({
+                  origin,
+                  currentPath: path,
+                  targetPath: path,
+                  saveAs: false,
+                }),
+              ),
+          },
+          ...Object.fromEntries(
+            Object.entries({ markdown: markdownPolicy, html: htmlPolicy }).map(([name, policy]) => [
+              name,
+              {
+                policy,
+                own: (path: string) =>
+                  policy.uniworkSaveDecision({
+                    mode: 'save',
+                    origin: 'user',
+                    currentPath: path,
+                    targetPath: path,
+                  }),
+                others: (path: string) => [
+                  policy.uniworkSaveDecision({
+                    mode: 'save',
+                    origin: 'auto',
+                    currentPath: path,
+                    targetPath: path,
+                  }),
+                  policy.uniworkSaveDecision({
+                    mode: 'save',
+                    currentPath: path,
+                    targetPath: path,
+                    mcp: true,
+                  }),
+                ],
+              },
+            ]),
+          ),
+        }
+        const all = Object.entries(modules)
+        afterEach(() => all.forEach(([, { policy }]) => policy.setUniworkDocumentPolicy(null)))
+
+        const nothing = (ctx: ReturnType<typeof setup>, path: string) => {
+          const { service } = ctx
+          expect(service.isReadOnly(path)).toBe(true)
+          expect(service.ofAnotherAccount(path)).toBe(true)
+          expect(service.owns(service.store.lookup(path)!)).toBe(false)
+          // a tool call, the command line, AutoSave and a save under this name
+          for (const [name, { others }] of all) {
+            const verdicts = others(path)
+            expect(verdicts.length, name).toBeGreaterThan(1)
+            for (const verdict of verdicts) {
+              expect(verdict, name).toMatchObject({ write: false, fireHook: false })
+            }
+          }
+          // a save by hand that ends now is nobody's
+          service.onUserSave(path)
+          expect(service.docOrg(path)).toBeNull()
+        }
+        const sent = (ctx: ReturnType<typeof setup>) =>
+          vi
+            .mocked(ctx.fetch)
+            .mock.calls.map(([url]) => new URL(url).pathname)
+            .filter((route) => !route.endsWith('/config'))
+
+        it.each(
+          all.flatMap(([module, { own }]) =>
+            (module === 'docs'
+              ? (['saved it', 'refused', 'was too late', 'hangs', 'was closed'] as const)
+              : (['saved it'] as const)
+            ).map((end) => ({ module, own, end })),
+          ),
+        )('while the page of $module is asked, and after it $end', async ({ own, end }) => {
+          const other = seedWorkingCopy({ docId: '01J8X4DOCCLEAN0000000000', state: 'saved' })
+          let opened = 0
+          const { ctx, path, over } = switched(() => undefined, {
+            switchWaitMs: 800,
+            requestModuleSave: (target, refused) => {
+              opened += 1
+              // the others ask first, and do not use the request up
+              nothing(ctx, target)
+              nothing(ctx, other)
+              if (end === 'was closed') return false
+              if (end === 'refused') refused?.()
+              if (end === 'saved it' || end === 'was too late') {
+                expect(own(target)).toMatchObject({ write: true, fireHook: false, captured: true })
+                // it is one save
+                expect(own(target).write).toBe(false)
+                expect(ctx.service.consumeCapture(target)).toBe(false)
+                nothing(ctx, target)
+              }
+              if (end === 'saved it') {
+                writeFileSync(target, 'typed last')
+                ctx.service.captureSaved(target, false)
+              }
+              return true
+            },
+          })
+          for (const [, { policy }] of all) {
+            policy.setUniworkDocumentPolicy({
+              isBound: (target) => ctx.service.isBound(target),
+              isReadOnly: (target) => ctx.service.isReadOnly(target),
+              consumeCapture: (target) => ctx.service.consumeCapture(target),
+              captureReadOnly: (target) => ctx.service.captureReadOnly(target),
+              captureSaved: (target, behind) => ctx.service.captureSaved(target, behind),
+            })
+          }
+          const res = await over()
+          expect(opened).toBeGreaterThan(0)
+          expect(res.lost).toEqual(end === 'saved it' ? undefined : [DOC])
+          // what is there of the document now is neither written nor opened
+          await ctx.foldersWritten()
+          seedWorkingCopy({ state: 'saved' })
+          nothing(ctx, path)
+          expect(own(path).write).toBe(false)
+          expect(ctx.service.captureReadOnly(path)).toBe(true)
+          expect(ctx.service.refuseLockedPath(path)).toBe(true)
+          // its own save, if it comes after all, is no answer any more
+          ctx.service.captureSaved(path, false)
+          expect(ctx.service.consumeCapture(path)).toBe(false)
+          expect(sent(ctx)).toEqual([])
+        })
       })
     })
 

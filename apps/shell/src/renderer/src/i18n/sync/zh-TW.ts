@@ -119,9 +119,9 @@ export const zhTW = {
   uwSignOutCaptureFailed:
     '部分未儲存的變更未能及時擷取；已為你的帳號保留最近的已儲存或自動儲存版本。',
   uwSignOutTimedOut: '未能及時確認登出；帳號可能仍處於登入狀態。請再試一次。',
-  uwSwitchLostTitle: '上一個帳號的部分未儲存變更已遺失',
+  uwSwitchLostTitle: '上一個帳號的部分未儲存變更可能已遺失',
   uwSwitchLostBody:
-    '另一個帳號已在這台電腦上登入，因此上一個帳號已被鎖定。未儲存的變更無法保留的文件：{count}。其他內容仍為該帳號鎖定保存在這台電腦上。',
+    '另一個帳號已在這台電腦上登入，因此上一個帳號已被鎖定。可能缺少最新變更的文件：{count}。其他內容仍為該帳號鎖定保存在這台電腦上。',
   uwSwitchLostOk: '知道了',
 
   // S2 sync center

@@ -129,9 +129,9 @@ export const id = {
     'Beberapa perubahan yang belum disimpan tidak sempat ditangkap tepat waktu; versi tersimpan atau simpan otomatis terbaru tetap disimpan untuk akun Anda.',
   uwSignOutTimedOut:
     'Belum dapat mengonfirmasi keluar tepat waktu; akun mungkin masih masuk. Coba lagi.',
-  uwSwitchLostTitle: 'Sebagian perubahan yang belum disimpan dari akun sebelumnya hilang',
+  uwSwitchLostTitle: 'Sebagian perubahan yang belum disimpan dari akun sebelumnya mungkin hilang',
   uwSwitchLostBody:
-    'Akun lain masuk di komputer ini, jadi akun sebelumnya dikunci. Dokumen yang perubahan belum disimpannya tidak dapat dipertahankan: {count}. Semua yang lain tetap terkunci di komputer ini untuk akun tersebut.',
+    'Akun lain masuk di komputer ini, jadi akun sebelumnya dikunci. Dokumen yang mungkin kehilangan perubahan terbarunya: {count}. Semua yang lain tetap terkunci di komputer ini untuk akun tersebut.',
   uwSwitchLostOk: 'Mengerti',
 
   // S2 sync center

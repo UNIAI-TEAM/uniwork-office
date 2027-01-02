@@ -1,4 +1,5 @@
 import {
+  notifyUniworkCaptured,
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkCommentAuthor,
@@ -4696,7 +4697,8 @@ export function registerDocsIpc(): void {
         }
         // UniWork seam: a view-only document is never written, a bound one never
         // by autosave; only an explicit Save onto this path reports a user save
-        const decision = () => uniworkSaveDecision(auto === true ? 'auto' : 'user', filePath)
+        const decision = (captured?: true) =>
+          uniworkSaveDecision(captured ? 'capture' : auto === true ? 'auto' : 'user', filePath)
         // the first call consumes a sign-out capture, so only it knows the save's
         // origin; later calls re-check nothing but the permission to write
         const initial = decision()
@@ -4733,7 +4735,7 @@ export function registerDocsIpc(): void {
         if (tornDownWcIds.has(event.sender.id) || !canDocWrite(event.sender.id, filePath)) {
           return { ok: false, error: 'save target is not an opened document' }
         }
-        const uniwork = decision()
+        const uniwork = decision(initial.captured)
         if (!uniwork.write) return { ok: false, reason: uniwork.reason }
         await atomicWriteFile(filePath, save.bytes)
         // Teardown may have cleared all in-memory secrets while the atomic
@@ -4749,6 +4751,7 @@ export function registerDocsIpc(): void {
         clearRecoveryCopy(filePath)
         pushRecent(filePath)
         if (initial.fireHook) notifyUniworkUserSave(filePath)
+        if (initial.captured) notifyUniworkCaptured(filePath)
         return { ok: true, ...result }
       } catch (err) {
         return { ok: false, error: String(err) }
@@ -4967,8 +4970,9 @@ export function registerDocsIpc(): void {
       // UniWork seam: Save As may not overwrite a view-only UniWork working copy.
       // Picking the document's own file is an explicit Save of it, so it reports a
       // user save; any other target is a plain local copy.
-      const decision = () =>
-        uniworkSaveDecision(uniworkSamePath(sourcePath, target) ? 'user' : 'save-as', target)
+      const origin = uniworkSamePath(sourcePath, target) ? 'user' : 'save-as'
+      const decision = (captured?: true) =>
+        uniworkSaveDecision(captured ? 'capture' : origin, target)
       const initial = decision()
       if (!initial.write) return { ok: false }
       try {
@@ -4977,7 +4981,7 @@ export function registerDocsIpc(): void {
           typeof sourcePath === 'string' && sourcePath ? sourcePath : null,
           data,
         )
-        if (!decision().write || uniworkRefusesExport(event.sender.id, sourcePath))
+        if (!decision(initial.captured).write || uniworkRefusesExport(event.sender.id, sourcePath))
           return { ok: false }
         await atomicWriteFile(target, save.bytes)
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
@@ -4993,6 +4997,7 @@ export function registerDocsIpc(): void {
         }
         // as in docs:save, only the first decision knows a sign-out capture
         if (initial.fireHook) notifyUniworkUserSave(target)
+        if (initial.captured) notifyUniworkCaptured(target)
         // the renderer has no path yet to match a rename notification against,
         // so the reply must carry the path it may save to next
         const savedPath = notifyFileSaved(event.sender, target)

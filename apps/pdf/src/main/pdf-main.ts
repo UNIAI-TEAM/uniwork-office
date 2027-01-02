@@ -1,10 +1,12 @@
 import {
+  notifyUniworkCaptured,
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkCommentAuthor,
   uniworkIsBound,
   uniworkDocOrg,
   uniworkIsLocked,
+  uniworkCaptureReadOnly,
   uniworkIsReadOnly,
   uniworkMayRewriteInPlace,
   uniworkReadOnlySave,
@@ -1771,12 +1773,14 @@ function registerPdfIpc(): void {
         // Bound document, explicit Save, nothing pending: rewrite the file's own bytes
         // (no re-serialization) so the save still lands and the hook fires.
         await writePdfAtomically(target, new Uint8Array(await readFile(path)))
-        notifyUniworkUserSave(target)
+        if (uniwork.captured) notifyUniworkCaptured(target)
+        else notifyUniworkUserSave(target)
         return { ok: true }
       }
       const { skippedTextEdits, skippedTextInserts, skippedImageEdits, skippedStampMoves } =
         await savePdfToPath(path, target, request)
       if (uniwork.fireHook) notifyUniworkUserSave(target)
+      if (uniwork.captured) notifyUniworkCaptured(target)
       if (request.redactions !== undefined) {
         // Commit document identity only after the atomic write succeeds. Revoke the
         // source grant so stale renderer requests cannot write back to the original.
@@ -1849,7 +1853,7 @@ function registerPdfIpc(): void {
     }
     return {
       bound: uniworkIsBound(path),
-      readOnly: uniworkIsReadOnly(path),
+      readOnly: uniworkCaptureReadOnly(path),
       ...uniworkDocOrg(path),
     }
   })

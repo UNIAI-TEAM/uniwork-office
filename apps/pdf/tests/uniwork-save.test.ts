@@ -145,6 +145,7 @@ describe('uniworkSaveDecision (pure)', () => {
     ).toEqual({
       write: true,
       fireHook: false,
+      captured: true,
       forceWrite: true,
     })
     expect(
@@ -210,6 +211,30 @@ describe('pdf:save UniWork seam', () => {
     expect(readFileSync(path).equals(before)).toBe(false)
     expect(hook).toHaveBeenCalledTimes(1)
     expect(hook).toHaveBeenCalledWith(path)
+  })
+
+  it.each([
+    ['with edits', rotate],
+    ['with nothing left to write', {}],
+  ])('writes the save an account change asked for, %s, and no other', async (_, edits) => {
+    const path = await makePdf('doc.pdf')
+    const wc = openView(path)
+    const captureSaved = vi.fn()
+    let asked = true
+    setUniworkDocumentPolicy({
+      isBound: () => true,
+      // the next account is live
+      isReadOnly: () => true,
+      captureReadOnly: () => false,
+      consumeCapture: () => asked && !(asked = false),
+      captureSaved,
+    })
+    const ask = (origin: 'auto' | 'internal') => save(wc, request(path, { ...edits, origin }))
+    expect((await ask('auto')).ok).toBe(false)
+    expect((await ask('internal')).ok).toBe(true)
+    expect(captureSaved).toHaveBeenCalledExactlyOnceWith(path, false)
+    expect((await ask('internal')).ok).toBe(false)
+    expect(hook).not.toHaveBeenCalled()
   })
 
   it('refuses autosave onto a bound path: no write, no hook', async () => {

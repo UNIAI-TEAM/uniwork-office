@@ -130,9 +130,9 @@ export const hu = {
     'Néhány nem mentett módosítást nem sikerült időben megőrizni; a legutóbb mentett vagy automatikusan mentett verzió megmarad a fiókjához.',
   uwSignOutTimedOut:
     'Nem sikerült időben megerősíteni a kijelentkezést; lehet, hogy fiókja még be van jelentkezve. Próbálja újra.',
-  uwSwitchLostTitle: 'Az előző fiók néhány nem mentett módosítása elveszett',
+  uwSwitchLostTitle: 'Az előző fiók néhány nem mentett módosítása elveszhetett',
   uwSwitchLostBody:
-    'Egy másik fiók jelentkezett be ezen a számítógépen, ezért az előző fiókot zároltuk. Azon dokumentumok száma, amelyek nem mentett módosításait nem sikerült megőrizni: {count}. Minden más zárolva marad ezen a számítógépen az előző fiók számára.',
+    'Egy másik fiók jelentkezett be ezen a számítógépen, ezért az előző fiókot zároltuk. Azon dokumentumok száma, amelyekből hiányozhatnak a legújabb módosítások: {count}. Minden más zárolva marad ezen a számítógépen az előző fiók számára.',
   uwSwitchLostOk: 'OK',
 
   // S2 sync center

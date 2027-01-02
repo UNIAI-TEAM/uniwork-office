@@ -130,9 +130,9 @@ export const pt = {
     'Algumas alterações não salvas não puderam ser capturadas a tempo; a versão salva ou salva automaticamente mais recente é mantida para sua conta.',
   uwSignOutTimedOut:
     'Não foi possível confirmar a saída a tempo; a conta pode ainda estar conectada. Tente novamente.',
-  uwSwitchLostTitle: 'Algumas alterações não salvas da conta anterior foram perdidas',
+  uwSwitchLostTitle: 'Algumas alterações não salvas da conta anterior podem ter sido perdidas',
   uwSwitchLostBody:
-    'Outra conta entrou neste computador, então a conta anterior foi bloqueada. Documentos cujas alterações não salvas não puderam ser mantidas: {count}. Todo o resto continua bloqueado neste computador para essa conta.',
+    'Outra conta entrou neste computador, então a conta anterior foi bloqueada. Documentos em que podem faltar as alterações mais recentes: {count}. Todo o resto continua bloqueado neste computador para essa conta.',
   uwSwitchLostOk: 'OK',
 
   // S2 sync center

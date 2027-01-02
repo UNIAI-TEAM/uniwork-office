@@ -46,6 +46,12 @@ export interface HostClipboard {
   readText(): string
 }
 
+export interface SaveGate {
+  write: boolean
+  fireHook: boolean
+  captured?: true
+}
+
 export interface HostIO {
   pickImage(purpose: ImagePickPurpose): Promise<PickedFile | null>
   pickMedia(kind: MediaPickKind): Promise<PickedFile | null>
@@ -97,9 +103,11 @@ export interface HostIO {
    * Desktop UniWork seam (absent elsewhere = always write, no hook): may this save write
    * `targetPath`, and does it count as the user's explicit Save of the open document?
    */
-  saveGate?(input: SaveGateInput): { write: boolean; fireHook: boolean }
+  saveGate?(input: SaveGateInput): SaveGate
   /** Desktop UniWork seam: an explicit user Save wrote the open document's own path */
   userSaved?(path: string): void
+  /** Desktop UniWork seam: the save the shell asked for at an account change is written */
+  captured?(path: string): void
   /** Asks the OS for the microphone where it gates it (macOS); absent = true. */
   microphoneAccess?(): Promise<boolean>
 }

@@ -128,9 +128,10 @@ export const es = {
     'Algunos cambios sin guardar no pudieron capturarse a tiempo; se conserva la versión guardada o guardada automáticamente más reciente para tu cuenta.',
   uwSignOutTimedOut:
     'No se pudo confirmar el cierre de sesión a tiempo; la cuenta podría seguir iniciada. Inténtalo de nuevo.',
-  uwSwitchLostTitle: 'Se perdieron algunos cambios sin guardar de la cuenta anterior',
+  uwSwitchLostTitle:
+    'Es posible que se hayan perdido algunos cambios sin guardar de la cuenta anterior',
   uwSwitchLostBody:
-    'Otra cuenta inició sesión en este equipo, así que la cuenta anterior se bloqueó. Documentos cuyos cambios sin guardar no se pudieron conservar: {count}. Todo lo demás sigue bloqueado en este equipo para esa cuenta.',
+    'Otra cuenta inició sesión en este equipo, así que la cuenta anterior se bloqueó. Documentos en los que pueden faltar los cambios más recientes: {count}. Todo lo demás sigue bloqueado en este equipo para esa cuenta.',
   uwSwitchLostOk: 'Entendido',
 
   // S2 sync center

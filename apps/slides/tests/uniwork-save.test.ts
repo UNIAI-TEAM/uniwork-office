@@ -202,7 +202,7 @@ describe('uniworkSaveDecision (pure gate)', () => {
         currentPath: '/d/b.pptx',
         targetPath: '/d/b.pptx',
       }),
-    ).toEqual({ write: true, fireHook: false })
+    ).toEqual({ write: true, fireHook: false, captured: true })
     expect(
       uniworkSaveDecision({
         kind: 'save',
@@ -328,6 +328,27 @@ describe('slides:save UniWork seam', () => {
     expect(written(deckPath)).toBe(true)
     expect(hook).toHaveBeenCalledTimes(1)
     expect(hook).toHaveBeenCalledWith(deckPath)
+  })
+
+  it('writes the save an account change asked for, tells the shell of it, and no other', async () => {
+    const captureSaved = vi.fn()
+    let asked = true
+    setUniworkDocumentPolicy({
+      isBound: () => true,
+      // the next account is live
+      isReadOnly: () => true,
+      captureReadOnly: () => false,
+      consumeCapture: () => asked && !(asked = false),
+      captureSaved,
+    })
+    expect(await call('slides:save', 'auto')).toEqual({ ok: false })
+    expect(written(deckPath)).toBe(false)
+    expect(await call('slides:save', 'user')).toMatchObject({ ok: true })
+    expect(written(deckPath)).toBe(true)
+    expect(captureSaved).toHaveBeenCalledExactlyOnceWith(deckPath, false)
+    expect(await call('slides:save', 'user')).toEqual({ ok: false })
+    expect(captureSaved).toHaveBeenCalledOnce()
+    expect(hook).not.toHaveBeenCalled()
   })
 
   it('read-only: Save is refused with no write and no hook', async () => {

@@ -125,9 +125,9 @@ export const en = {
     'Couldn’t keep some unsaved changes in time; the latest saved or autosaved version is kept for your account.',
   uwSignOutTimedOut:
     'Couldn’t confirm sign-out in time; your account may still be signed in. Try again.',
-  uwSwitchLostTitle: 'Some unsaved changes of the previous account were lost',
+  uwSwitchLostTitle: 'Some unsaved changes of the previous account may be lost',
   uwSwitchLostBody:
-    'Another account signed in on this computer, so the previous account was locked. Documents whose unsaved changes couldn’t be kept: {count}. Everything else stays locked on this computer for that account.',
+    'Another account signed in on this computer, so the previous account was locked. Documents whose newest changes may be missing: {count}. Everything else stays locked on this computer for that account.',
   uwSwitchLostOk: 'OK',
 
   // S2 sync center

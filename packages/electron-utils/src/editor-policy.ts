@@ -12,6 +12,10 @@ interface PolicyCallbacks {
   peekLocked?(path: string): boolean
   refuseOpen?(path: string): boolean
   consumeCapture?(path: string): boolean
+  /** `isReadOnly` for the page that is asked for its last save, and for that save alone */
+  captureReadOnly?(path: string): boolean
+  /** that save is written; `behind` as below */
+  captureSaved?(path: string, behind: boolean): void
   commentAuthor?(path: string): string
   readOnlySave?(path: string): void
 }
@@ -115,6 +119,23 @@ export function createEditorPolicy<P extends PolicyCallbacks>() {
     }
   }
 
+  function uniworkCaptureReadOnly(path: FilePath): boolean {
+    if (!path || !policy?.captureReadOnly) return uniworkIsReadOnly(path)
+    try {
+      return policy.captureReadOnly(path)
+    } catch {
+      return uniworkIsReadOnly(path)
+    }
+  }
+
+  function notifyUniworkCaptured(path: string, behind = false): void {
+    try {
+      policy?.captureSaved?.(path, behind)
+    } catch (err) {
+      console.error('[uniwork] capture hook failed', err)
+    }
+  }
+
   function uniworkCommentAuthor(path: FilePath): string {
     if (!path || !policy?.commentAuthor) return NEUTRAL_COMMENT_AUTHOR
     try {
@@ -154,6 +175,8 @@ export function createEditorPolicy<P extends PolicyCallbacks>() {
     uniworkPeekLocked,
     uniworkRefusesOpen,
     consumeCaptureFor,
+    uniworkCaptureReadOnly,
+    notifyUniworkCaptured,
     uniworkCommentAuthor,
     uniworkReadOnlySave,
     notifyUniworkUserSave,

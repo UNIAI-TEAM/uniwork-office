@@ -477,6 +477,28 @@ describe('docs real handlers on a UniWork copy', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('docs:save writes the save an account change asked for, tells the shell of it, and no other', async () => {
+    const { path, wc } = openDoc()
+    const captureSaved = vi.fn()
+    let asked = true
+    setUniworkDocumentPolicy({
+      isBound: () => true,
+      // the next account is live
+      isReadOnly: () => true,
+      captureReadOnly: () => false,
+      consumeCapture: () => asked && !(asked = false),
+      captureSaved,
+    })
+    expect((await call('docs:save', wc, path, bytes('autosave'), true)).ok).toBe(false)
+    expect(captureSaved).not.toHaveBeenCalled()
+    expect((await call('docs:save', wc, path, bytes('the last one'))).ok).toBe(true)
+    expect(readFileSync(path, 'utf8')).toBe('the last one')
+    expect(captureSaved).toHaveBeenCalledExactlyOnceWith(path, false)
+    expect((await call('docs:save', wc, path, bytes('one more'))).ok).toBe(false)
+    expect(readFileSync(path, 'utf8')).toBe('the last one')
+    expect(hook).not.toHaveBeenCalled()
+  })
+
   it('docs:save fires the hook once for an explicit Save and never for autosave', async () => {
     const { path, wc } = openDoc()
     bound.add(path)

@@ -80,14 +80,20 @@ function saveFailure(result: unknown): string | null {
   return detail ? `the file could not be saved: ${detail}` : 'the file could not be saved'
 }
 
-export function createSessionHost(): SessionHost {
-  let active: ActiveSession | null = null
+/** `mayUse`: false ends the session, as when its document belongs to an account that has left */
+export function createSessionHost(mayUse: (wcId: number) => boolean = () => true): SessionHost {
+  let session: ActiveSession | null = null
+  const current = (): ActiveSession | null => {
+    if (session && !mayUse(session.wcId)) session = null
+    return session
+  }
   return {
     begin(family, wcId) {
-      active = { family, wcId }
+      session = { family, wcId }
     },
-    current: () => active,
+    current,
     require(family) {
+      const active = current()
       if (!active) throw new Error('no session is open — call create_session first')
       if (active.family !== family) {
         throw new Error(
@@ -97,7 +103,7 @@ export function createSessionHost(): SessionHost {
       return active.wcId
     },
     end() {
-      active = null
+      session = null
     },
   }
 }

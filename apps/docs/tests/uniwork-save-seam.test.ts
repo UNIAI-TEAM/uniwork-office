@@ -128,7 +128,11 @@ describe('uniworkSaveDecision (main)', () => {
     const writeBound = vi.fn()
     const writeView = vi.fn()
     setUniworkUserSaveHook(hook)
-    expect(simulateSave('capture', BOUND, writeBound)).toEqual({ write: true, fireHook: false })
+    expect(simulateSave('capture', BOUND, writeBound)).toEqual({
+      write: true,
+      fireHook: false,
+      captured: true,
+    })
     expect(writeBound).toHaveBeenCalledWith(BOUND)
     expect(simulateSave('capture', VIEW, writeView)).toEqual({
       write: false,
@@ -141,7 +145,11 @@ describe('uniworkSaveDecision (main)', () => {
       isReadOnly: () => false,
       consumeCapture: (p) => p === BOUND,
     })
-    expect(simulateSave('user', BOUND, writeBound)).toEqual({ write: true, fireHook: false })
+    expect(simulateSave('user', BOUND, writeBound)).toEqual({
+      write: true,
+      fireHook: false,
+      captured: true,
+    })
     expect(hook).not.toHaveBeenCalled()
   })
 })
