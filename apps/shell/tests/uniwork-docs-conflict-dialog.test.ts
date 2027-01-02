@@ -483,6 +483,10 @@ async function openAndConflict(
   return path
 }
 
+/**
+ * Not while a save runs: a handle opened here drops the temp files it finds in the store, and the
+ * record that save is writing with them. Wait for `coordinator.settled` first, never poll this.
+ */
 async function storedIntent(ctx: ReturnType<typeof setup>, path: string) {
   const opened = await ctx.layer.open({ deploymentId: 'default', accountId: 'acc_1' })
   if (opened.kind !== 'ok') return null
@@ -1630,11 +1634,10 @@ describe('G5-09 desktop conflict dialog S5 session (main)', () => {
       await vi.waitFor(() => expect(commitKeys(server)).toHaveLength(1))
       const postKey = commitKeys(server)[0]
       expect(postKey).toBeTruthy()
-      await vi.waitFor(async () =>
-        expect(await storedIntent(ctx, path)).toMatchObject({
-          intent: { state: 'reconciling', idempotencyKey: postKey },
-        }),
-      )
+      await ctx.service.coordinator.settled(path)
+      expect(await storedIntent(ctx, path)).toMatchObject({
+        intent: { state: 'reconciling', idempotencyKey: postKey },
+      })
       del.release()
       await act
 
@@ -1665,11 +1668,10 @@ describe('G5-09 desktop conflict dialog S5 session (main)', () => {
       await vi.waitFor(() => expect(commitKeys(server)).toHaveLength(1))
       const postKey = commitKeys(server)[0]
       expect(postKey).toBeTruthy()
-      await vi.waitFor(async () =>
-        expect(await storedIntent(ctx, path)).toMatchObject({
-          intent: { state: 'reconciling', idempotencyKey: postKey },
-        }),
-      )
+      await ctx.service.coordinator.settled(path)
+      expect(await storedIntent(ctx, path)).toMatchObject({
+        intent: { state: 'reconciling', idempotencyKey: postKey },
+      })
       del.release()
       await act
 
