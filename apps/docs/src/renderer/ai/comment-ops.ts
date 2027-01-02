@@ -167,7 +167,9 @@ export function resolveCommentAnchor(editor: Editor, input: CommentAnchorInput):
       error: `"${clipText(needle)}" overlaps an inline object (formula or ruby); anchor to plain text`,
     }
   }
-  return { from, to, excerpt: needle }
+  // the answer to the model quotes this: words withheld inside the match read as their label
+  const { node, start } = anchorBlock
+  return { from, to, excerpt: liveText(node.cut(from - start, to - start)) }
 }
 
 /** Replies of a thread root, in file order. */

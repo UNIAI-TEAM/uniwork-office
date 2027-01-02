@@ -209,6 +209,23 @@ describe('notes, comments, headers and footers', () => {
     expect(out.output).not.toContain(SECRET)
   })
 
+  it('the answer of add_comment beside a pending deletion', async () => {
+    const replaced =
+      `<w:del w:id="1" ${AUTHOR}><w:r><w:delText>100</w:delText></w:r></w:del>` +
+      `<w:ins w:id="2" ${AUTHOR}>${run('200')}</w:ins>`
+    const { tool } = await open(p(run('Pay '), replaced, run(' to '), hidden()))
+    const whole = await tool('add_comment', { blockIndex: 0, comment: 'Check' })
+    expect(whole.output).toContain(`anchored to "Pay 200 to ${MARKER}"`)
+    const part = await tool('add_comment', { blockIndex: 0, text: 'Pay 200', comment: 'Check' })
+    expect(part.output).toContain('anchored to "Pay 200"')
+    const held = await tool('add_comment', {
+      blockIndex: 0,
+      text: `to ${SECRET.slice(0, 3)}`,
+      comment: 'Check',
+    })
+    expect(held.output).toContain(`anchored to "to ${MARKER}"`)
+  })
+
   it('a header: its lines, its text box, its changes', async () => {
     const { parsed } = await open(p(run('Text')), {
       headerXml:
