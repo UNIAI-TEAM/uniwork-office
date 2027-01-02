@@ -45,9 +45,9 @@ function harness(server: FakeMindServer, preview = false) {
           preview: (call: AgentToolCall): MindChange[] => [
             { where: 'A1', after: String(call.input.url) },
           ],
-          revision: () => String(file.body.length),
         }
-      : {}),
+      : { describe: (): MindChange[] => [{ where: 'A1' }] }),
+    revision: () => String(file.body.length),
   } as MindEditorPort
   const shown = vi.fn()
   const started = vi.fn()

@@ -684,8 +684,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     (mind.code === 'connection_lost' || mind.code === 'mind_busy')
   /** the keys already sent again, so that a connection that stays bad is not asked in a loop */
   const confirmed = useRef(new Set<string>())
-  // the button comes with the preview step, and only for someone who may change the file
-  const offered = canEdit && editor.preview !== undefined && mode !== undefined
+  // only for someone who may change the file
+  const offered = canEdit && mode !== undefined
 
   const blocked = mind.moved || phase !== 'ready' || switching || notice.blocked
   /** a lost start is being looked for: nothing else is asked meanwhile */

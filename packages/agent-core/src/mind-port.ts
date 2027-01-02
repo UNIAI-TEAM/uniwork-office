@@ -104,15 +104,6 @@ interface MindEditorBase<TSnapshot> {
   runStarted?(run: { question: string }): void
   /** that question is over, however it ended; every `runStarted` gets one */
   runEnded?(end: { mutated: boolean }): void
-}
-
-/** an editor that can show an edit before it is made, which the working modes need */
-interface MindEditorPreview {
-  /**
-   * What `call` would change, built from it and what is there now, touching nothing. With it the
-   * panel offers the working mode; the same call previews the same while the file does not change.
-   */
-  preview(call: AgentToolCall): MindChange[] | Promise<MindChange[]>
   /**
    * Names the file as it is at this moment: another value after every change of it, whoever made
    * it. It is read right before each write, and an edit whose card was made from another is not run.
@@ -122,9 +113,26 @@ interface MindEditorPreview {
   revision(): string
 }
 
+/** an editor that can show an edit before it is made: what is there, and what would be */
+interface MindEditorPreview {
+  /**
+   * What `call` would change, built from it and what is there now, touching nothing; the same
+   * call previews the same while the file does not change.
+   */
+  preview(call: AgentToolCall): MindChange[] | Promise<MindChange[]>
+  describe?: undefined
+}
+
+/** one that cannot: its card says only what is about to be done */
+interface MindEditorDescription {
+  preview?: undefined
+  /** a line or more for `call`, in the person's words, with no `before` or `after`; touches nothing */
+  describe(call: AgentToolCall): MindChange[] | Promise<MindChange[]>
+}
+
 /** The editor's part of a turn: its tools, what it shows, and its undo point. */
 export type MindEditorPort<TSnapshot = unknown> = MindEditorBase<TSnapshot> &
-  (MindEditorPreview | { preview?: undefined; revision?: undefined })
+  (MindEditorPreview | MindEditorDescription)
 
 /** `legacy`: the editor's own AI loop; `update-server`: this server cannot run the document Mind. */
 export type MindPath = 'mind' | 'legacy' | 'update-server'
