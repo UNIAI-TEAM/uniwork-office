@@ -60,6 +60,20 @@ export interface TextGlow {
 }
 
 /**
+ * w14:shadow outer shadow: color hex without '#', alpha 0..1, blur and
+ * distance in points, direction in degrees clockwise from pointing right
+ */
+export interface TextShadow {
+  color: string
+  alpha?: number
+  blurPt: number
+  distPt: number
+  dirDeg: number
+  /** only where the shadow is not the text's own size and upright: w14's scale (1/1000 percent), skew and anchor */
+  shape?: { sx: number; sy: number; kx: number; ky: number; algn: string }
+}
+
+/**
  * w14:reflection, the mirror image under the text: its opacity where it
  * touches the text (0..1), how much of the text's height it shows before it
  * has faded out (0..1), its blur and its gap from the text in points
@@ -111,6 +125,22 @@ export type TextFill =
       path?: 'circle' | 'rect' | 'shape'
       fillToRect?: TextFillRect
     }
+
+/**
+ * The text effects a run sets itself, as the editor changed them: a key that
+ * is present was set (or cleared, with null) there; an absent one is left as
+ * the file has it.
+ */
+export interface TextFxOwn {
+  outline?: TextOutline | null
+  shadow?: TextShadow | null
+  glow?: TextGlow | null
+  reflection?: TextReflection | null
+  /** a solid w14:textFill: written in the run's colour, which Word keeps beside it as w:color */
+  fill?: string | null
+  /** a fill a colour alone cannot say (a gradient, a transparent colour); null hands the fill back to `fill` */
+  textFill?: TextFill | null
+}
 
 export type TextboxVert =
   'eaVert' | 'vert' | 'vert270' | 'wordArtVert' | 'wordArtVertRtl' | 'mongolianVert'
@@ -211,6 +241,14 @@ export interface Run {
   dstrike?: boolean
   /** w14:glow halo. Display only; saving is kept faithful by rawRPr */
   glow?: TextGlow
+  /** w14:shadow outer shadow. Display only; saving is kept faithful by rawRPr */
+  textShadow?: TextShadow
+  /** w14:reflection. Display only; saving is kept faithful by rawRPr */
+  textReflection?: TextReflection
+  /** w14:textFill where it says more than the run's colour does. Display only */
+  textFill?: TextFill
+  /** the outline, shadow and glow set in the editor: what the save writes on the run itself */
+  fxOwn?: TextFxOwn
   /** w:position baseline shift in half-points (positive = raised) */
   positionHalfPoints?: number
   /** character border (w:bdr): style keyword, width in eighths of a point, hex color
@@ -2731,6 +2769,8 @@ export interface StyleDisplay {
   shading?: string
   /** style rPr w14:textOutline inherited by runs without their own */
   textOutline?: TextOutline
+  /** style rPr w14:textFill where it says more than the style's colour does */
+  textFill?: TextFill
   /** style rPr w14:reflection; null where the style switches an inherited one off */
   textReflection?: TextReflection | null
   /** multiple of single line spacing (w:spacing w:line, lineRule auto) */

@@ -2490,6 +2490,13 @@ export async function saveDocx(
 
   // editor-generated formulas need the math namespace on the document root;
   // docx produced by non-Word generators may not declare it
+  // text effects set in the editor are Word 2010 markup: the root has to declare it
+  if (newDocumentXml.includes('<w14:') && !/<w:document[^>]*xmlns:w14=/.test(newDocumentXml)) {
+    newDocumentXml = newDocumentXml.replace(
+      /<w:document /,
+      '<w:document xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" ',
+    )
+  }
   if (newDocumentXml.includes('<m:') && !/<w:document[^>]*xmlns:m=/.test(newDocumentXml)) {
     newDocumentXml = newDocumentXml.replace(
       /<w:document /,
