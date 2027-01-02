@@ -1225,7 +1225,7 @@ export const vi = {
   ribbonTfxReflectVariations: 'Biến thể phản chiếu',
   ribbonTfxShadowOuter: 'Bên ngoài',
   ribbonTfxSolidLine: 'Đường liền nét',
-  ribbonTfxTextFill: 'Màu nền văn bản',
+  ribbonTfxTextFill: 'Màu tô chữ',
   ribbonTfxTextOutline: 'Viền ngoài văn bản',
   ribbonWrapStyle: 'Kiểu ngắt dòng',
   ribbonAutoCropNothing: 'Hình ảnh không có viền để cắt',
