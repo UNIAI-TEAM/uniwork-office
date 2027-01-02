@@ -1,0 +1,72 @@
+/** An edit of a chartEx chart never drops data the chart model does not hold. */
+import JSZip from 'jszip'
+import { describe, expect, it } from 'vitest'
+import { addChart, createBlankPptx, editChartElement, openPptx, savePptx } from '../src/index'
+import type { NewChartKind, OpenedPptx } from '../src/index'
+import type { ChartElement } from '../src/types'
+
+const OFF = { x: 914400, y: 914400, cx: 5486400, cy: 3200400 }
+const CATEGORIES = ['Start', 'Costs', 'Sales']
+const ONE = [{ name: 'Amount', values: [100, -40, 60] }]
+const PART = 'ppt/charts/chartEx1.xml'
+
+const chartOf = (opened: OpenedPptx) =>
+  opened.deck.slides[0]!.elements.find((e) => e.type === 'chart') as ChartElement
+
+async function deck(kind: NewChartKind, series = ONE): Promise<OpenedPptx> {
+  const opened = await openPptx(await createBlankPptx())
+  addChart(opened, 0, { kind, title: 'Cash', categories: CATEGORIES, series, offset: OFF })
+  return openPptx(await savePptx(opened))
+}
+
+/** The same deck with its chart part rewritten, as a file from another program would be. */
+async function reshaped(opened: OpenedPptx, change: (xml: string) => string): Promise<OpenedPptx> {
+  const xml = opened.archive.readText(PART)!
+  const next = change(xml)
+  expect(next).not.toBe(xml)
+  opened.archive.entries.set(PART, Buffer.from(next, 'utf8'))
+  return openPptx(await savePptx(opened))
+}
+
+const savedPart = async (opened: OpenedPptx) =>
+  (await JSZip.loadAsync(await savePptx(opened))).file(PART)!.async('string')
+
+const level = (names: string[]) =>
+  `<cx:lvl ptCount="${names.length}">` +
+  names.map((n, i) => `<cx:pt idx="${i}">${n}</cx:pt>`).join('') +
+  '</cx:lvl>'
+
+const threeLevels = (xml: string) =>
+  xml.replace(
+    /(<cx:strDim type="cat"><cx:f>[^<]*<\/cx:f><cx:lvl [^>]*>[\s\S]*?<\/cx:lvl>)/,
+    `$1${level(['North', 'North', 'South'])}${level(['World', 'World', 'World'])}`,
+  )
+
+const withoutTitle = (xml: string) =>
+  xml.replace(/<cx:title\b[\s\S]*?<\/cx:title>(?=<cx:plotArea)/, '')
+
+describe.each([
+  ['a multilevel Sunburst', 'sunburst', threeLevels],
+] as const)('%s', (_name, kind, shape) => {
+  it('is renamed with every level and value left as it was', async () => {
+    const opened = await reshaped(await deck(kind), shape)
+    const before = await savedPart(opened)
+    const id = chartOf(opened).id
+    expect(editChartElement(opened, 0, id, { title: 'Renamed & kept' })).toBe(true)
+    const after = await savedPart(opened)
+    expect(after).toContain('<a:t>Renamed &amp; kept</a:t>')
+    expect(withoutTitle(after)).toBe(withoutTitle(before))
+    const reopened = await openPptx(await savePptx(opened))
+    expect(chartOf(reopened).chart.title).toBe('Renamed & kept')
+    expect(chartOf(reopened).chart.series[0]!.values).toEqual([100, -40, 60])
+  })
+
+  it('refuses an edit that would rebuild it and lose data', async () => {
+    const opened = await reshaped(await deck(kind), shape)
+    const before = await savedPart(opened)
+    const id = chartOf(opened).id
+    const data = { categories: ['Only'], series: [{ name: 'Amount', values: [1] }] }
+    expect(editChartElement(opened, 0, id, data)).toBe(false)
+    expect(await savedPart(opened)).toBe(before)
+  })
+})

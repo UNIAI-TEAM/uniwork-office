@@ -179,7 +179,7 @@ import {
   scatterSubKind,
 } from './chart-subkind'
 import { bubbleSizeHeaderRefs, workbookCellTexts } from './chart-workbook-read'
-import { buildChartexPartXml } from './chartex-build'
+import { buildChartexPartXml, retitleChartexPartXml } from './chartex-build'
 import { parseLayoutPlaceholders, placeholderSpXml, prepareInsertSlideWithLayout } from './layout'
 import {
   chooseLayout,
@@ -4602,8 +4602,22 @@ export function editChartElement(
   // can change; a change to or from a classic kind would need another part type
   const chartex = isChartexFrame(opened, slide, found.xml)
   if (chartex !== isChartexKind(kind)) return false
-  // the model holds one series of most of these kinds: rebuilding would drop the others
-  if (chartex && countDrawnSeries(archive.readText(sourcePath) ?? '') > existing.series.length)
+  // a new title alone is written into the part as it stands, whatever else it holds
+  if (chartex && patch.title !== undefined && Object.keys(patch).every((k) => k === 'title')) {
+    const owned = ensureOwnedChartPart(opened, slide, found)
+    if (!owned) return false
+    const next = retitleChartexPartXml(archive.readText(owned) ?? '', patch.title)
+    archive.entries.set(owned, Buffer.from(next, 'utf8'))
+    slide.structureDirty = true
+    return true
+  }
+  // Anything else rebuilds the part from the model, which holds one series of most of these
+  // kinds and one category level: refuse what would drop the rest
+  if (
+    chartex &&
+    (countDrawnSeries(archive.readText(sourcePath) ?? '') > existing.series.length ||
+      (existing.sunburst?.levels.length ?? 0) > 1)
+  )
     return false
   const chartPath = ensureOwnedChartPart(opened, slide, found)
   if (!chartPath) return false
