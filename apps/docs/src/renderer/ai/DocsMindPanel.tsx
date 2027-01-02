@@ -591,6 +591,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
       <MindPanel
         session={session}
         documentName={props.documentName}
+        editsDirectly={!readOnly}
         headerExtra={
           <>
             <AiPanelSideButton
