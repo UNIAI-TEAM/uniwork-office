@@ -12,6 +12,7 @@ import {
 } from './uniwork-policy'
 import { createHash, randomUUID } from 'node:crypto'
 import { handOffBytes } from './byte-handoff'
+import { pasteMatchStyle } from './paste-match-style'
 import { publishNewDocx } from './publish-docx'
 import { createWordImports } from './word-imports'
 import { createTemplateFiles } from './templates'
@@ -6140,8 +6141,7 @@ export function buildDocsMenu(): void {
               focused.pasteAndMatchStyle()
               return
             }
-            const text = clipboard.readText()
-            if (text) focused.send('menu:command', 'paste-match-style', text)
+            pasteMatchStyle(focused, clipboard)
           },
         },
         { type: 'separator' },

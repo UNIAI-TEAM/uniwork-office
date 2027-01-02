@@ -117,6 +117,7 @@ import {
 import { FieldDialog } from './components/FieldDialog'
 import { formatFieldText, formatSwitchOf, numericPictureOf } from './editor/field-switches'
 import { markdownPasteHtml } from './editor/markdown-paste'
+import { pasteHiddenAsText } from './editor/paste-hidden'
 import { pasteTextSlice, singleCellPasteText } from './editor/paste-text'
 import { pastedRunPictureAttrs } from './editor/run-picture-clipboard'
 import {
@@ -8523,18 +8524,26 @@ export function App() {
       const align = (value: 'left' | 'center' | 'right' | 'justify') =>
         editor && alignSelectionOrTable(editor, value)
       switch (command) {
-        case 'paste-match-style': {
+        case 'paste-match-style':
+        case 'paste-match-style-hidden': {
           if (!payload || !document.hasFocus()) break
+          // a copy with hidden words comes as its HTML
+          const hidden = command === 'paste-match-style-hidden'
           const active = document.activeElement
           const subEditor = getActiveSubEditor()
           const target = subEditor?.view.dom === active ? subEditor : editor
           if (target && target.view.dom === active) {
             // With no clipboard event to reinterpret, ProseMirror pastes literal
             // text and applies the caret's formatting through clipboardTextParser.
-            if (target.isEditable) target.view.pasteText(payload)
+            if (!target.isEditable) break
+            if (hidden) pasteHiddenAsText(target.view, payload)
+            else target.view.pasteText(payload)
           } else if (active?.matches('input, textarea, [contenteditable="true"]')) {
             // Keep native selection and undo in the search box and other text fields.
-            document.execCommand('insertText', false, payload)
+            const text = hidden
+              ? new window.DOMParser().parseFromString(payload, 'text/html').body.textContent
+              : payload
+            document.execCommand('insertText', false, text ?? '')
           }
           break
         }

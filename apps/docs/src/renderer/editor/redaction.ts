@@ -1,8 +1,9 @@
 import { Mark, type Editor } from '@tiptap/core'
-import type { Transaction } from '@tiptap/pm/state'
+import { Plugin, type Transaction } from '@tiptap/pm/state'
 import { redactProps } from '@genoffice/docx-engine'
 import { REDACT_MARK, sanitizeLabel } from '../ai/redact'
 import { REDACT_RPR_RE, redactLabelIn } from './redact-rpr'
+import { pasteShiftedHidden } from './paste-hidden'
 import { modelAttrs } from './pasted-values'
 
 declare module '@tiptap/core' {
@@ -78,6 +79,11 @@ export const DocRedaction = Mark.create({
       },
       0,
     ]
+  },
+
+  addProseMirrorPlugins() {
+    // in every editor that holds the mark: the page, a text box, a header
+    return [new Plugin({ props: { handleDOMEvents: { paste: pasteShiftedHidden } } })]
   },
 
   addCommands() {
