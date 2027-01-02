@@ -5138,6 +5138,7 @@ export function App() {
         autoSave={autoSave}
         onAutoSaveChange={setAutoSave}
         uniworkBound={uniwork.bound}
+        hasPath={!!path}
         uniworkReadOnly={uniwork.readOnly}
         imageGenerationOffered={imageGenerationOffered}
         onOpen={() => void openDialog()}

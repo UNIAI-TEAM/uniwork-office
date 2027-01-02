@@ -399,6 +399,8 @@ export interface Props {
   onAutoSaveChange: (on: boolean) => void
   /** UniWork working copy: no AutoSave toggle, and Save stays enabled while clean */
   uniworkBound?: boolean
+  /** the deck has a file: one never saved cannot be renamed or moved */
+  hasPath?: boolean
   /** View-only UniWork document: Save and the AI actions that edit the deck are disabled (Save As stays available) */
   uniworkReadOnly?: boolean
   /** the "AI image" button is shown only while image generation is offered (grant + a live way to generate) */

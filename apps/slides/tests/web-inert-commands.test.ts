@@ -1,4 +1,5 @@
-// A command the web frame cannot run is not shown there.
+// A command the web frame cannot run is not shown there, and a command that needs a
+// saved file is not offered before there is one.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -140,5 +141,23 @@ describe.each([
     )
     expect(options.some((o) => o.includes('[No Sound]') || /no sound/i.test(o))).toBe(true)
     expect(options.some((o) => o.includes('Other Sound'))).toBe(!web)
+  })
+})
+
+describe('File > Rename and Move', () => {
+  const fileMenu = (hasPath: boolean) => {
+    setWeb(false)
+    mount(Ribbon, { ...ribbonProps(), hasPath, macChrome: false })
+    const file = document.querySelector('.ribbon-tab-file') as HTMLButtonElement
+    press(file)
+    return [button('Rename'), button('Move')]
+  }
+
+  it('are off for a deck never saved', () => {
+    for (const b of fileMenu(false)) expect(b!.disabled).toBe(true)
+  })
+
+  it('are on once the deck has a file', () => {
+    for (const b of fileMenu(true)) expect(b!.disabled).toBe(false)
   })
 })
