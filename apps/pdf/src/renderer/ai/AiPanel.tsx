@@ -25,6 +25,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import {
   AgentLoop,
+  createImageUrlRegistry,
   droppedCallsOfNotes,
   endsQuietly,
   getEntryResultChipView,
@@ -483,6 +484,8 @@ export function AiPanel({
       regionPictureSent: () => pictureSentRef.current,
       confirmFileOp: confirm.request,
       askClarification: (questions, signal) => clarify.ask(questions, signal),
+      // an image URL the AI inserts must come from this run's image_search / generate_image
+      imageUrls: createImageUrlRegistry({ enforce: () => true }),
     })
     loopRef.current = new AgentLoop({
       transport: createElectronTransport(() => settingsRef.current!),

@@ -186,6 +186,8 @@ export interface PdfAiDeps {
   insertText(input: TextInsertInput): { id: string } | { error: string }
   /** Pending (unsaved) inserted text blocks */
   textInserts(): LocalTextInsert[]
+  /** a region the person marked is still being read: its words are not there yet */
+  regionReading?(): boolean
   textEdits?(): LocalTextEdit[]
   /** OCR-aware like searchIndex, without reading the other pages */
   pageEntry?(origIdx: number): Promise<PageEntry | undefined> | null
@@ -293,6 +295,12 @@ export interface ClarifyQuestion {
   options: string[]
   /** multi-select (single-select by default) */
   multi?: boolean
+}
+
+/** the bytes of a `data:` picture address, as a download would have answered them */
+export function dataPicture(url: string): { mime: string; base64: string } | null {
+  const found = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(url)
+  return found ? { mime: found[1]!, base64: found[2]! } : null
 }
 
 export interface FileOpConfirm {
@@ -3291,8 +3299,9 @@ async function insertImageTool(
   const r = resolvePage(deps, input.page)
   if ('bad' in r) return err(r.bad, summary)
   const url = String(input.url ?? '')
-  // file:// = a generated image in the local store (the main process only resolves its own files)
-  if (!/^(https?|file):\/\//.test(url))
+  // file:// = a generated image in the local store (the main process only resolves its own files),
+  // data: = a picture of a Mind turn, whose bytes stand where its address was
+  if (!/^(https?|file):\/\//.test(url) && !dataPicture(url))
     return err('invalid url; pass an imageUrl from image_search or generate_image', summary)
   const refusal = deps.imageUrls?.check(url)
   if (refusal) return err(refusal, summary)
@@ -3482,7 +3491,8 @@ async function replaceImageTool(
   const ref = await resolveImageRef(deps, r.origIdx, geom, input.image_number)
   if (typeof ref === 'string') return err(ref, summary)
   const url = String(input.url ?? '')
-  if (!/^https?:\/\//.test(url)) return err('url must be a direct http(s) image link', summary)
+  if (!/^https?:\/\//.test(url) && !dataPicture(url))
+    return err('url must be a direct http(s) image link', summary)
   const refusal = deps.imageUrls?.check(url)
   if (refusal) return err(refusal, summary)
   const fetched = await deps.fetchImage(url)

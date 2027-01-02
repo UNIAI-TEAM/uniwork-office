@@ -1936,7 +1936,8 @@ describe('insert_image', () => {
   it('rejects unknown url schemes and reports download failures', async () => {
     const bad = await executePdfTool(
       makeDeps(),
-      call('insert_image', { page: 1, url: 'data:image/png;base64,AAAA' }),
+      // a data: address stands for a picture only: its bytes and a raster type
+      call('insert_image', { page: 1, url: 'data:text/html;base64,AAAA' }),
     )
     expect(bad.isError).toBe(true)
 

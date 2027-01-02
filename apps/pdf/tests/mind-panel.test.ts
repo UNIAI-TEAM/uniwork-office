@@ -7,7 +7,8 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { ack } from '../../../packages/ui/src/ai-uniwork-composer/ack-store'
 
-import { answer, clientTools, fakeHost } from '../../../packages/ui/tests/mind-document-kit'
+import { answer, clientTools, fakeHost, msg } from '../../../packages/ui/tests/mind-document-kit'
+import { aiUniworkText } from '../../../packages/ui/src/strings-ai-uniwork'
 import { mindText } from '../../../packages/ui/src/strings-mind-document'
 import { EditHistory } from '../src/renderer/ai/edit-history'
 import { PdfMindPanel } from '../src/renderer/ai/PdfMindPanel'
@@ -54,29 +55,46 @@ const settle = async () => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(50)
   })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(50)
+  })
 }
 
 const button = (name: string) =>
   [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) ?? null
 
-/** the App: pages added, and the history they are taken back through */
-function app() {
-  let pages = 2
-  const history = new EditHistory<{ pages: number }>({ same: (a, b) => a.pages === b.pages })
+interface Doc {
+  pages: number
+  images: string[]
+}
+
+/** the App: pages and pictures added, and the history they are taken back through */
+function app(extra: Record<string, unknown>) {
+  let doc: Doc = { pages: 2, images: [] }
+  const history = new EditHistory<Doc>({
+    same: (a, b) => a.pages === b.pages && a.images === b.images,
+  })
+  const snapshot = (): Doc => ({ ...doc })
+  const edit = (next: Partial<Doc>): boolean => {
+    if (!history.mayEdit()) return false
+    history.push(snapshot())
+    doc = { ...doc, ...next }
+    return true
+  }
   const api = history.scopeApi({
     runHistory: {
       get activeRunId() {
         return history.activeRunId
       },
-      begin: (id: string) => history.beginRun(id, { pages }),
-      end: (id: string, mutated: boolean) => history.endRun(id, mutated, { pages }),
+      begin: (id: string) => history.beginRun(id, snapshot()),
+      end: (id: string, mutated: boolean) => history.endRun(id, mutated, snapshot()),
     },
     runUndoState: (id: string) => history.runState(id),
     undoSteps: () => history.undoStack,
     historyReloads: () => 0,
     doc: () => null,
     fileName: () => 'Bao cao.pdf',
-    pageCount: () => pages,
+    pageCount: () => doc.pages,
     currentPage: () => 1,
     pageOrder: () => [0, 1],
     isDeleted: () => false,
@@ -89,23 +107,35 @@ function app() {
     setPageSize: async () => {
       // the App saves, rewrites the file and reads it again
       history.clear()
-      return { ok: true as const, pageCount: pages }
+      return { ok: true as const, pageCount: doc.pages }
     },
-    insertBlankPage: () => {
-      if (!history.mayEdit()) return { ok: false as const, error: 'paused' }
-      history.push({ pages })
-      return { ok: true as const, pageIndex: pages++ }
-    },
+    insertBlankPage: () =>
+      edit({ pages: doc.pages + 1 })
+        ? { ok: true as const, pageIndex: doc.pages - 1 }
+        : { ok: false as const, error: 'paused' },
+    insertImage: (_page: number, png: string) => void edit({ images: [...doc.images, png] }),
+    ...extra,
   }) as unknown as PdfAppDeps
-  return { api, history, pages: () => pages }
+  return {
+    api,
+    history,
+    pages: () => doc.pages,
+    images: () => doc.images,
+    undoKey() {
+      const restore = history.undo(snapshot())
+      if (restore) doc = restore
+    },
+  }
 }
 
-async function ask(
-  calls: { id: string; name: string; input: Record<string, unknown> }[],
-  readOnly = false,
-) {
-  const a = app()
-  const { host } = fakeHost({}, [{ frames: [clientTools(1, 1, calls)] }])
+type Call = { id: string; name: string; input: Record<string, unknown> }
+
+/** the dock over a server whose first turn asks for `calls` */
+async function mount(calls: Call[] = [], readOnly = false, extra: Record<string, unknown> = {}) {
+  const a = app(extra)
+  // a turn with no tool is answered at once
+  const first = calls.length ? { frames: [clientTools(1, 1, calls)] } : answer('Xong.')
+  const { host, view } = fakeHost({}, [first])
   host.routes.segments[1] = [answer('Xong.')]
   await act(async () =>
     root!.render(
@@ -123,22 +153,30 @@ async function ask(
     ),
   )
   await settle()
+  return { ...a, server: host.routes, view }
+}
+
+async function send(question: string) {
   const box = el.querySelector('textarea')!
-  const before = el.textContent ?? ''
   await act(async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
-    set.call(box, 'Thêm một trang trống')
+    set.call(box, question)
     box.dispatchEvent(new Event('input', { bubbles: true }))
   })
   await act(async () => {
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
   })
   await settle()
-  await settle()
-  return { ...a, before, server: host.routes }
+}
+
+async function ask(calls: Call[], extra: Record<string, unknown> = {}) {
+  const w = await mount(calls, false, extra)
+  await send('Thêm một trang trống')
+  return w
 }
 
 const directEdit = mindText(lang, 'directEdit', { keys: 'Ctrl+Z' })
+const byKey = mindText(lang, 'undoKeysDocument', { keys: 'Ctrl+Z' })
 const ADD_A_PAGE = { id: 'a', name: 'insert_blank_page', input: { after_page: 2 } }
 const QUESTION = {
   id: 'q',
@@ -148,20 +186,22 @@ const QUESTION = {
 
 describe('the PDF’s Mind dock', () => {
   it('says how the turn is taken back, and offers no button for it', async () => {
-    const w = await ask([ADD_A_PAGE])
+    const w = await mount([ADD_A_PAGE])
+    expect(el.textContent).toContain(directEdit)
+    await send('Thêm một trang trống')
 
-    expect(w.before).toContain(directEdit)
     expect(w.pages()).toBe(3)
     expect(w.history.runOpen).toBe(false)
-    expect(el.textContent).toContain(mindText(lang, 'undoKeysDocument', { keys: 'Ctrl+Z' }))
+    expect(el.textContent).toContain(byKey)
     expect(button(mindText(lang, 'undo'))).toBeNull()
     expect(mindRun.mock.calls.map((c) => c[0])).toEqual([true, false])
   })
 
-  it('says nothing about editing where the document is view-only', async () => {
-    const w = await ask([], true)
+  it('says a view-only document cannot be changed, and no key to take a change back', async () => {
+    await mount([], true)
 
-    expect(w.before).not.toContain(directEdit)
+    expect(el.textContent).not.toContain(directEdit)
+    expect(el.textContent).toContain(aiUniworkText(lang, 'aiUniworkViewOnly'))
   })
 
   it('closes the run when another document takes its place while a card waits', async () => {
@@ -179,20 +219,6 @@ describe('the PDF’s Mind dock', () => {
     expect(mindRun.mock.calls.at(-1)![0]).toBe(false)
   })
 
-  it('asks before a page operation, naming the file, and claims no undo key for it', async () => {
-    const w = await ask([ADD_A_PAGE, { id: 's', name: 'set_page_size', input: { preset: 'A4' } }])
-    const card = el.querySelector('.ai-confirm-card')!
-    expect(card.textContent).toContain('Tệp được ghi: Bao cao.pdf.')
-    expect(card.textContent).toContain('Ctrl+Z không lấy lại được bước này.')
-    await act(async () => button('Xác nhận')!.click())
-    await settle()
-    await settle()
-
-    expect(el.textContent).toContain(mindText(lang, 'noUndo'))
-    expect(el.textContent).not.toContain(mindText(lang, 'undoKeysDocument', { keys: 'Ctrl+Z' }))
-    expect(w.history.runOpen).toBe(false)
-  })
-
   it('answers the waiting card, and the turn goes on', async () => {
     const w = await ask([ADD_A_PAGE, QUESTION])
     const skip = [...el.querySelectorAll('button')].find((b) =>
@@ -200,9 +226,84 @@ describe('the PDF’s Mind dock', () => {
     )!
     await act(async () => skip.click())
     await settle()
-    await settle()
 
     expect(el.textContent).toContain('Xong.')
     expect(w.history.runOpen).toBe(false)
+  })
+
+  it('asks before a page operation, naming the file, and claims no undo key for it', async () => {
+    const w = await ask([ADD_A_PAGE, { id: 's', name: 'set_page_size', input: { preset: 'A4' } }])
+    const card = el.querySelector('.ai-confirm-card')!
+    expect(card.textContent).toContain('Tệp được ghi: Bao cao.pdf.')
+    expect(card.textContent).toContain('Ctrl+Z không lấy lại được bước này.')
+    await act(async () => button('Xác nhận')!.click())
+    await settle()
+
+    expect(el.textContent).toContain(mindText(lang, 'noUndo'))
+    expect(el.textContent).not.toContain(byKey)
+    expect(w.history.runOpen).toBe(false)
+  })
+
+  it('asks a question again about no more than it was first about', async () => {
+    let selection: object | null = { page: 1, lastPage: 1, text: 'Doanh thu' }
+    const w = await mount([], false, { selection: () => selection })
+    await act(async () => button('Chỉ vùng chọn')!.click())
+    // what the server stores of the turn, which the thread reads once it is over
+    Object.assign(w.view, {
+      conversation: { id: 'C1', title: 't' },
+      messages: [msg('m1', 'user', 'Tóm tắt'), msg('M1', 'assistant', 'Xong.')],
+    })
+    await send('Tóm tắt')
+    selection = null
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>(`[aria-label="Trả lời lại"]`)!.click()
+    })
+    await settle()
+
+    expect(w.server.starts).toHaveLength(2)
+    const [first, again] = w.server.starts
+    expect(again!.context).toContain('Selection-only request')
+    expect(again!.tools).toEqual(first!.tools)
+  })
+
+  it('sends a starter on one press', async () => {
+    const w = await mount()
+    await act(async () => button('Tóm tắt')!.click())
+    await settle()
+
+    expect(w.server.starts).toHaveLength(1)
+  })
+
+  it('tells before sending that a marked place holds no text Mind can read', async () => {
+    const region = { x: 0, y: 0, width: 10, height: 10, picture: true }
+    await mount([], false, { selection: () => ({ page: 1, lastPage: 1, text: '', region }) })
+
+    expect(el.textContent).toContain('Chỗ đã đánh dấu không có chữ nào Mind đọc được')
+  })
+
+  it('puts a picture Mind made into the document, and one press takes it out', async () => {
+    const fetched: string[] = []
+    const w = await ask(
+      [
+        {
+          id: 'i',
+          name: 'insert_image',
+          input: { page: 1, url: 'mind-image:01ARZ3NDEKTSV4RRFFQ69G5FAV', x: 10, y: 10 },
+        },
+      ],
+      {
+        pageGeom: () => ({ width: 595, height: 842, rotation: 0, box: [0, 0, 595, 842] }),
+        fetchImage: async (url: string) => {
+          fetched.push(url)
+          return { png: 'AAAA', width: 10, height: 10 }
+        },
+      },
+    )
+
+    expect(fetched).toEqual([expect.stringMatching(/^data:image\/png;base64,/)])
+    expect(w.images()).toEqual(['AAAA'])
+    w.undoKey()
+    expect(w.images()).toEqual([])
+    expect(w.history.canUndo).toBe(false)
   })
 })

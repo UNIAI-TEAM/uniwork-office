@@ -7,8 +7,9 @@ import { GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { AiDockPanel } from './ai/AiDockPanel'
-import { MIND_RUN_PREFIX, restartMindRun } from './ai/mind-port'
+import { MIND_RUN_PREFIX, restartMindRun, scopeRunWrites } from './ai/mind-port'
 import { useMindHost } from './ai/use-mind-host'
+import { dataPicture } from './ai/tools'
 import { aiRunSaveOffer, nameCandidateFromInserts, saveNameFor } from './ai-save-offer'
 import { AiAskPopover, type AskAnchorRect } from './AiAskPopover'
 import { AppOnlyNote } from './AppOnlyNote'
@@ -8391,7 +8392,15 @@ export default function App() {
     return `The document has ${bits.join(' and ')}; use read_annotations to read them.`
   }
 
-  const aiApi: PdfAppDeps = history.scopeApi<PdfAppDeps>({
+  /** asked by an AI write that had to wait: its run is still the open one, on the file as read */
+  const holdAiRun = (): (() => boolean) => {
+    const runId = history.activeRunId
+    const reads = historyReloadsRef.current
+    return () => history.activeRunId === runId && historyReloadsRef.current === reads
+  }
+  const AI_WRITE_OVER = 'the run was stopped or the document changed; nothing was changed'
+
+  const aiApi: PdfAppDeps = scopeRunWrites<EditSnapshot, PdfAppDeps>(history, {
     ...aiRunUndo,
     doc: () => doc,
     fileName: () => fileName,
@@ -8423,6 +8432,7 @@ export default function App() {
         : null,
     regionImage: () => aiSelection?.region?.image ?? null,
     selectionReady: () => regionReadyRef.current,
+    regionReading: () => !!aiSelection?.region?.reading,
     pendingSummary: aiPendingSummary,
     annotationSummary: aiAnnotationSummary,
     annotationsOn: async (origIdx) => {
@@ -8448,6 +8458,7 @@ export default function App() {
       }
     },
     deleteMarkups: async (origIdx, keys) => {
+      const stillMine = holdAiRun()
       const pendingIds = new Set(keys.filter((k) => k[0] === 'P').map((k) => k.slice(1)))
       const savedNums = new Set(keys.filter((k) => k[0] === 'S').map((k) => Number(k.slice(1))))
       let savedList = savedMarkups.get(origIdx)
@@ -8457,12 +8468,15 @@ export default function App() {
         (a) => savedNums.has(a.objNum) && !pendingDeleted.has(a.objNum),
       )
       if (pendingIds.size === 0 && saved.length === 0) return
-      applyEditOpsRef.current([
-        ...markupsRef.current
-          .filter((m) => m.pageIndex === origIdx && pendingIds.has(m.id))
-          .map((m): Op => ({ op: 'removeMarkup', id: m.id })),
-        ...saved.map((annot): Op => ({ op: 'deleteSavedAnnot', annot })),
-      ])
+      if (!stillMine()) throw new Error(AI_WRITE_OVER)
+      history.asAi(() =>
+        applyEditOpsRef.current([
+          ...markupsRef.current
+            .filter((m) => m.pageIndex === origIdx && pendingIds.has(m.id))
+            .map((m): Op => ({ op: 'removeMarkup', id: m.id })),
+          ...saved.map((annot): Op => ({ op: 'deleteSavedAnnot', annot })),
+        ]),
+      )
     },
     deleteNoteThread: (_origIdx, root) => deleteNoteItem(root),
     addNote: (origIdx, at, contents, color) => {
@@ -8526,6 +8540,7 @@ export default function App() {
       ])
     },
     editText: async (raw) => {
+      const stillMine = holdAiRun()
       const resolved = resolveTextEdit(textEditsRef.current, raw)
       if ('reason' in resolved) return resolved.reason
       const { input, replaces, moveBy, prior } = resolved
@@ -8558,10 +8573,14 @@ export default function App() {
       }
       const gone = new Set(replaces.map((e) => e.id))
       const prev = textEditsRef.current
-      const plan = applyEditOpsRef.current(textEditListOps(prev, patchPendingEdits(prev, te, gone)))
+      if (!stillMine()) return AI_WRITE_OVER
+      const plan = history.asAi(() =>
+        applyEditOpsRef.current(textEditListOps(prev, patchPendingEdits(prev, te, gone))),
+      )
       return plan.failures[0]?.error ?? (substitute ? { substitute } : null)
     },
     moveTextBlock: async (origIdx, block, d) => {
+      const stillMine = holdAiRun()
       const plan = planBlockMove(origIdx, block, d, textEditsRef.current)
       if (plan === 'overflow') {
         return { reason: 'the moved paragraph would overlap the content below it' }
@@ -8591,10 +8610,13 @@ export default function App() {
         return { reason: 'the pending edits changed while the move was validated; retry' }
       }
       const prev = textEditsRef.current
-      const result = applyEditOpsRef.current(
-        textEditListOps(
-          prev,
-          patchPendingEdits(prev, te, plan.remove, plan.kind === 'move' ? 'upsert' : 'replace'),
+      if (!stillMine()) return { reason: AI_WRITE_OVER }
+      const result = history.asAi(() =>
+        applyEditOpsRef.current(
+          textEditListOps(
+            prev,
+            patchPendingEdits(prev, te, plan.remove, plan.kind === 'move' ? 'upsert' : 'replace'),
+          ),
         ),
       )
       if (result.failures.length > 0) return { reason: result.failures[0]!.error }
@@ -8664,7 +8686,8 @@ export default function App() {
     searchImages: (query, maxResults) => window.pdfApi.imageSearch(query, maxResults),
     generateImage: (op) => window.pdfApi.generateImage(op),
     fetchImage: async (url) => {
-      const fetched = await window.pdfApi.fetchImage(url)
+      // a picture of a Mind turn is in the address: there is nothing to download
+      const fetched = dataPicture(url) ?? (await window.pdfApi.fetchImage(url))
       if (!fetched) return null
       try {
         const bytes = Uint8Array.from(atob(fetched.base64), (c) => c.charCodeAt(0))

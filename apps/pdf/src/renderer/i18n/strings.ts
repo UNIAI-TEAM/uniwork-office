@@ -335,6 +335,7 @@ export const strings = {
     aiRegionToolTip: '在页面上拖出一个矩形，把其中的内容交给 Mind；扫描页会以图片发送',
     aiRegionChip: '第 {page} 页的框选区域',
     aiRegionPicture: '（图片）',
+    aiRegionNoText: '标记的区域没有 Mind 能读取的文字，Mind 看不到其中的内容。',
     aiQuickSummarySelPrompt: '请总结当前选中的内容。',
     aiQuickKeyPointsSelPrompt: '请提取当前选中内容的关键要点，逐条列出。',
     aiAskBtn: '问 Mind',
@@ -821,6 +822,8 @@ export const strings = {
       'Drag a rectangle on the page to give what is inside it to Mind; a scanned page is sent as a picture',
     aiRegionChip: 'Region on page {page}',
     aiRegionPicture: ' (picture)',
+    aiRegionNoText:
+      'The marked place holds no text Mind can read, so Mind will not see what is in it.',
     aiQuickSummarySelPrompt: 'Please summarize the currently selected text.',
     aiQuickKeyPointsSelPrompt:
       'Please extract the key points of the currently selected text as a list.',
@@ -1321,6 +1324,8 @@ export const strings = {
       'Húzzon egy téglalapot az oldalon, hogy a tartalmát a Mind kapja meg; a beszkennelt oldal képként kerül elküldésre',
     aiRegionChip: 'Terület a(z) {page}. oldalon',
     aiRegionPicture: ' (kép)',
+    aiRegionNoText:
+      'A megjelölt helyen nincs a Mind számára olvasható szöveg, így a Mind nem látja, mi van benne.',
     aiScopeOnlyLimit: 'A módosítások a kijelölés oldalaira korlátozódnak.',
     aiScopeOnlyGone:
       'A Csak a kijelölés be van kapcsolva, de már nincs kijelölés. Jelölje ki újra a szöveget, majd küldje el.',
@@ -1828,6 +1833,8 @@ export const strings = {
       'Kéo một hình chữ nhật trên trang để đưa nội dung bên trong cho Mind; trang quét được gửi dưới dạng ảnh',
     aiRegionChip: 'Vùng trên trang {page}',
     aiRegionPicture: ' (ảnh)',
+    aiRegionNoText:
+      'Chỗ đã đánh dấu không có chữ nào Mind đọc được, nên Mind không biết trong đó có gì.',
     aiScopeOnlyLimit: 'Thay đổi chỉ nằm trên các trang có vùng chọn.',
     aiScopeOnlyGone:
       'Tin nhắn này chỉ dành cho một vùng chọn, và vùng đó không còn được chọn. Hãy chọn lại rồi gửi.',
@@ -2332,6 +2339,8 @@ export const strings = {
       'ページ上で四角形をドラッグして、その中身を Mind に渡します。スキャンしたページは画像として送信されます',
     aiRegionChip: '{page} ページの選択範囲',
     aiRegionPicture: '（画像）',
+    aiRegionNoText:
+      'マークした場所には Mind が読めるテキストがないため、Mind はその内容を確認できません。',
     aiQuickSummarySelPrompt: '現在選択中の内容を要約してください。',
     aiQuickKeyPointsSelPrompt: '現在選択中の内容の重要なポイントを箇条書きで挙げてください。',
     aiAskBtn: 'Mind に質問',
@@ -2833,6 +2842,8 @@ export const strings = {
       '페이지에서 사각형을 드래그해 그 안의 내용을 Mind에 전달합니다. 스캔한 페이지는 이미지로 보냅니다',
     aiRegionChip: '{page}페이지의 영역',
     aiRegionPicture: ' (이미지)',
+    aiRegionNoText:
+      '표시한 곳에는 Mind가 읽을 수 있는 텍스트가 없어 Mind는 그 내용을 볼 수 없습니다.',
     aiQuickSummarySelPrompt: '현재 선택한 내용을 요약해 주세요.',
     aiQuickKeyPointsSelPrompt: '현재 선택한 내용의 핵심 요점을 목록으로 정리해 주세요.',
     aiAskBtn: 'Mind에게 질문',
@@ -3332,6 +3343,8 @@ export const strings = {
       'Tracez un rectangle sur la page pour confier son contenu à Mind ; une page numérisée est envoyée comme image',
     aiRegionChip: 'Zone de la page {page}',
     aiRegionPicture: ' (image)',
+    aiRegionNoText:
+      'La zone marquée ne contient aucun texte que Mind puisse lire : Mind ne verra pas son contenu.',
     aiQuickSummarySelPrompt: 'Veuillez résumer le texte actuellement sélectionné.',
     aiQuickKeyPointsSelPrompt:
       'Veuillez extraire les points clés du texte sélectionné sous forme de liste.',
@@ -3845,6 +3858,8 @@ export const strings = {
       'Ziehen Sie ein Rechteck auf der Seite, um seinen Inhalt Mind zu geben; eine gescannte Seite wird als Bild gesendet',
     aiRegionChip: 'Bereich auf Seite {page}',
     aiRegionPicture: ' (Bild)',
+    aiRegionNoText:
+      'Die markierte Stelle enthält keinen Text, den Mind lesen kann; Mind sieht nicht, was darin ist.',
     aiQuickSummarySelPrompt: 'Bitte fasse den aktuell ausgewählten Text zusammen.',
     aiQuickKeyPointsSelPrompt: 'Bitte extrahiere die Kernpunkte des ausgewählten Texts als Liste.',
     aiAskBtn: 'Mind fragen',
@@ -4356,6 +4371,8 @@ export const strings = {
       'Arrastra un rectángulo en la página para dar su contenido a Mind; una página escaneada se envía como imagen',
     aiRegionChip: 'Región en la página {page}',
     aiRegionPicture: ' (imagen)',
+    aiRegionNoText:
+      'El lugar marcado no tiene texto que Mind pueda leer, así que Mind no verá lo que contiene.',
     aiQuickSummarySelPrompt: 'Resume el texto seleccionado actualmente.',
     aiQuickKeyPointsSelPrompt: 'Extrae los puntos clave del texto seleccionado como una lista.',
     aiAskBtn: 'Preguntar a Mind',
@@ -4864,6 +4881,8 @@ export const strings = {
     aiRegionToolTip: 'ลากสี่เหลี่ยมบนหน้าเพื่อส่งเนื้อหาข้างในให้ Mind หน้าที่สแกนจะส่งเป็นรูปภาพ',
     aiRegionChip: 'พื้นที่ในหน้า {page}',
     aiRegionPicture: ' (รูปภาพ)',
+    aiRegionNoText:
+      'ตำแหน่งที่ทำเครื่องหมายไว้ไม่มีข้อความที่ Mind อ่านได้ Mind จึงไม่เห็นสิ่งที่อยู่ในนั้น',
     aiQuickSummarySelPrompt: 'โปรดสรุปเนื้อหาที่เลือกอยู่ในขณะนี้',
     aiQuickKeyPointsSelPrompt: 'โปรดสรุปประเด็นสำคัญของเนื้อหาที่เลือกเป็นรายการ',
     aiAskBtn: 'ถาม Mind',
@@ -5362,6 +5381,8 @@ export const strings = {
       'Seret persegi panjang di halaman untuk memberikan isinya kepada Mind; halaman hasil pindaian dikirim sebagai gambar',
     aiRegionChip: 'Area di halaman {page}',
     aiRegionPicture: ' (gambar)',
+    aiRegionNoText:
+      'Tempat yang ditandai tidak berisi teks yang bisa dibaca Mind, jadi Mind tidak melihat isinya.',
     aiQuickSummarySelPrompt: 'Ringkas teks yang sedang dipilih.',
     aiQuickKeyPointsSelPrompt: 'Ekstrak poin-poin penting dari teks yang dipilih sebagai daftar.',
     aiAskBtn: 'Tanya Mind',
@@ -5869,6 +5890,8 @@ export const strings = {
       'Растяните прямоугольник на странице, чтобы передать его содержимое Mind; отсканированная страница отправляется как изображение',
     aiRegionChip: 'Область на странице {page}',
     aiRegionPicture: ' (изображение)',
+    aiRegionNoText:
+      'В отмеченном месте нет текста, который может прочитать Mind, поэтому Mind не увидит, что там.',
     aiQuickSummarySelPrompt: 'Пожалуйста, кратко изложите выделенный текст.',
     aiQuickKeyPointsSelPrompt: 'Пожалуйста, выделите ключевые моменты выделенного текста списком.',
     aiAskBtn: 'Спросить Mind',
@@ -6373,6 +6396,7 @@ export const strings = {
       'اسحب مستطيلًا على الصفحة لتسليم ما بداخله إلى Mind؛ تُرسل الصفحة الممسوحة ضوئيًا كصورة',
     aiRegionChip: 'منطقة في الصفحة {page}',
     aiRegionPicture: ' (صورة)',
+    aiRegionNoText: 'لا يحتوي الموضع المحدد على نص يمكن لـ Mind قراءته، لذا لن يرى Mind ما بداخله.',
     aiQuickSummarySelPrompt: 'يرجى تلخيص النص المحدد حاليًا.',
     aiQuickKeyPointsSelPrompt: 'يرجى استخراج النقاط الرئيسية من النص المحدد في قائمة.',
     aiAskBtn: 'اسأل Mind',
@@ -6872,6 +6896,8 @@ export const strings = {
       'Arraste um retângulo na página para entregar o seu conteúdo ao Mind; uma página digitalizada é enviada como imagem',
     aiRegionChip: 'Área na página {page}',
     aiRegionPicture: ' (imagem)',
+    aiRegionNoText:
+      'O local marcado não tem texto que o Mind consiga ler, então o Mind não verá o que há nele.',
     aiQuickSummarySelPrompt: 'Resuma o texto selecionado no momento.',
     aiQuickKeyPointsSelPrompt: 'Extraia os pontos-chave do texto selecionado em forma de lista.',
     aiAskBtn: 'Perguntar ao Mind',
@@ -7380,6 +7406,8 @@ export const strings = {
       'Trascina un rettangolo sulla pagina per dare a Mind il suo contenuto; una pagina scansionata viene inviata come immagine',
     aiRegionChip: 'Area a pagina {page}',
     aiRegionPicture: ' (immagine)',
+    aiRegionNoText:
+      'Il punto contrassegnato non contiene testo che Mind possa leggere, quindi Mind non vedrà cosa c’è.',
     aiQuickSummarySelPrompt: 'Riassumi il testo attualmente selezionato.',
     aiQuickKeyPointsSelPrompt: 'Estrai i punti chiave del testo selezionato in un elenco.',
     aiAskBtn: 'Chiedi a Mind',
@@ -7893,6 +7921,8 @@ export const strings = {
       'Przeciągnij prostokąt na stronie, aby przekazać jego zawartość Mind; zeskanowana strona jest wysyłana jako obraz',
     aiRegionChip: 'Obszar na stronie {page}',
     aiRegionPicture: ' (obraz)',
+    aiRegionNoText:
+      'Zaznaczone miejsce nie zawiera tekstu, który Mind może odczytać, więc Mind nie zobaczy, co w nim jest.',
     aiQuickSummarySelPrompt: 'Podsumuj aktualnie zaznaczony tekst.',
     aiQuickKeyPointsSelPrompt: 'Wypisz kluczowe punkty zaznaczonego tekstu w formie listy.',
     aiAskBtn: 'Zapytaj Mind',
@@ -8398,6 +8428,8 @@ export const strings = {
       'Tažením nakreslete na stránce obdélník a předejte jeho obsah Mind; naskenovaná stránka se odešle jako obrázek',
     aiRegionChip: 'Oblast na stránce {page}',
     aiRegionPicture: ' (obrázek)',
+    aiRegionNoText:
+      'Označené místo neobsahuje text, který by Mind dokázal přečíst, takže Mind neuvidí, co v něm je.',
     aiQuickSummarySelPrompt: 'Shrň prosím aktuálně vybraný text.',
     aiQuickKeyPointsSelPrompt: 'Vypiš prosím klíčové body aktuálně vybraného textu jako seznam.',
     aiAskBtn: 'Zeptat se Mind',
@@ -8904,6 +8936,8 @@ export const strings = {
       'Sleep een rechthoek op de pagina om de inhoud ervan aan Mind te geven; een gescande pagina wordt als afbeelding verzonden',
     aiRegionChip: 'Gebied op pagina {page}',
     aiRegionPicture: ' (afbeelding)',
+    aiRegionNoText:
+      'De gemarkeerde plek bevat geen tekst die Mind kan lezen, dus Mind ziet niet wat erin staat.',
     aiQuickSummarySelPrompt: 'Vat de geselecteerde tekst samen.',
     aiQuickKeyPointsSelPrompt: 'Haal de kernpunten uit de geselecteerde tekst als een lijst.',
     aiAskBtn: 'Vraag Mind',
@@ -9410,6 +9444,8 @@ export const strings = {
       'Seret segi empat tepat pada halaman untuk memberikan kandungannya kepada Mind; halaman imbasan dihantar sebagai gambar',
     aiRegionChip: 'Kawasan pada halaman {page}',
     aiRegionPicture: ' (gambar)',
+    aiRegionNoText:
+      'Tempat yang ditanda tiada teks yang boleh dibaca Mind, jadi Mind tidak melihat kandungannya.',
     aiQuickSummarySelPrompt: 'Sila ringkaskan teks yang sedang dipilih.',
     aiQuickKeyPointsSelPrompt: 'Sila senaraikan perkara penting daripada teks yang dipilih.',
     aiAskBtn: 'Tanya Mind',
@@ -9911,6 +9947,7 @@ export const strings = {
     aiRegionToolTip: 'גררו מלבן על הדף כדי למסור את תוכנו ל-Mind; דף סרוק נשלח כתמונה',
     aiRegionChip: 'אזור בדף {page}',
     aiRegionPicture: ' (תמונה)',
+    aiRegionNoText: 'במקום המסומן אין טקסט ש-Mind יכול לקרוא, ולכן Mind לא יראה מה יש בו.',
     aiQuickSummarySelPrompt: 'אנא סכם את הטקסט שנבחר כעת.',
     aiQuickKeyPointsSelPrompt: 'אנא חלץ את הנקודות העיקריות מהטקסט שנבחר כרשימה.',
     aiAskBtn: 'שאל את Mind',
@@ -10402,6 +10439,8 @@ export const strings = {
       'पेज पर एक आयत खींचें ताकि उसके भीतर की सामग्री Mind को मिले; स्कैन किया गया पेज चित्र के रूप में भेजा जाता है',
     aiRegionChip: 'पेज {page} पर क्षेत्र',
     aiRegionPicture: ' (चित्र)',
+    aiRegionNoText:
+      'चिह्नित जगह में ऐसा कोई पाठ नहीं है जिसे Mind पढ़ सके, इसलिए Mind उसकी सामग्री नहीं देख पाएगा।',
     aiQuickSummarySelPrompt: 'कृपया वर्तमान में चयनित पाठ का सारांश दें।',
     aiQuickKeyPointsSelPrompt: 'कृपया चयनित पाठ के मुख्य बिंदु सूची के रूप में निकालें।',
     aiAskBtn: 'Mind से पूछें',
@@ -10899,6 +10938,7 @@ export const strings = {
     aiRegionToolTip: '在頁面上拖出一個矩形，把其中的內容交給 Mind；掃描頁會以圖片傳送',
     aiRegionChip: '第 {page} 頁的框選區域',
     aiRegionPicture: '（圖片）',
+    aiRegionNoText: '標記的區域沒有 Mind 能讀取的文字，Mind 看不到其中的內容。',
     aiQuickSummarySelPrompt: '請總結目前選中的內容。',
     aiQuickKeyPointsSelPrompt: '請擷取目前選中內容的關鍵重點，逐條列出。',
     aiAskBtn: '問 Mind',

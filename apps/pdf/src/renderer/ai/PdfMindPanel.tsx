@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   AiPanelSideButton,
   AiSaveDraftCard,
+  aiUniworkText,
   belowDraft,
   ClarifyCard,
   MindPanel,
@@ -18,7 +19,7 @@ import {
   type MindDocumentHost,
 } from '@genoffice/ui'
 import type { AiSettings } from '@genoffice/ai-provider/browser'
-import { cap } from '../capabilities'
+import { cap, platform } from '../capabilities'
 import { useI18n } from '../i18n/locale'
 import { createPdfAiDeps } from './ai-deps'
 import type { AiPanelProps } from './AiPanel'
@@ -66,6 +67,9 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
   const selectionOnlyRef = useRef(selectionOnly)
   selectionOnlyRef.current = selectionOnly
   const heldRef = useRef<HeldSelection | null>(null)
+  /** what each question of this panel was asked about: asked again, it takes no more than that */
+  const scopesRef = useRef(new Map<string, HeldSelection>())
+  const questionRef = useRef('')
   /** the panel is gone: a tool that resumes must not write into what stands there now */
   const goneRef = useRef(false)
   const clarify = useClarify()
@@ -95,7 +99,9 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
       const settings = await window.pdfApi?.getAiSettings?.()
       if (settings) settingsRef.current = settings
     },
-    runStarted() {
+    runStarted(question) {
+      questionRef.current = question
+      heldRef.current = scopesRef.current.get(question) ?? null
       offerEpochRef.current++
       setSaveOffer(null)
       window.pdfApi?.mindRun?.(true, () => stopRef.current())
@@ -155,14 +161,24 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
       ? t('aiScopeOnlyQuote', { words: countWords(sel.text) })
       : scopeLabel(t, sel, false)
 
-  /** the selection as a question takes it; null without one: the turn then reads it as it runs */
+  /**
+   * The selection as a question takes it, "nothing selected" included: what is selected later is
+   * not what it was about. Null for a region still being read: the turn reads it as it runs
+   */
   const holdSelection = () => {
-    const sel = live.current.api.selection()
-    if (!sel || !holdsScope(sel)) return null
-    const only = selectionOnlyRef.current
+    const app = live.current.api
+    if (app.regionReading?.()) return null
+    const sel = app.selection()
+    const held = {
+      selection: sel && holdsScope(sel) ? sel : null,
+      only: selectionOnlyRef.current,
+    }
     return {
-      label: selectionText(sel, only),
-      apply: () => void (heldRef.current = { selection: sel, only }),
+      ...(held.selection ? { label: selectionText(held.selection, held.only) } : {}),
+      apply: () => {
+        heldRef.current = held
+        scopesRef.current.set(questionRef.current, held)
+      },
       restore: () => {},
     }
   }
@@ -177,6 +193,8 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
     notice,
     onLeaveChat: () => dropHanded.current(),
     box: { empty: () => true, take: holdSelection, preset: holdSelection },
+    // installed skills are the desktop's; the web frame has none to offer
+    skills: platform() === 'web' ? undefined : window.pdfApi,
   })
   const { request, compose } = session
   stopRef.current = session.stream.stop
@@ -211,7 +229,10 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
   if (!open) {
     // a collapsed panel has no box in the page: it says that it holds something unsent (never
     // what), so the shell does not put the tab to sleep over it
-    const held = session.value.trim() !== '' || session.queue.queued.length > 0
+    const held =
+      session.value.trim() !== '' ||
+      session.queue.queued.length > 0 ||
+      session.skills.selected.length > 0
     return held ? <span data-ai-held="" hidden /> : null
   }
 
@@ -266,28 +287,41 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
         }
         chips={
           scoped ? (
-            <ScopeChips
-              selection={scoped}
-              label={scopeLabel(t, scoped, false)}
-              only={selectionOnly}
-              onToggleOnly={() => setSelectionOnly((v) => !v)}
-              onClear={() => props.onClearSelection?.()}
-            />
+            <>
+              <ScopeChips
+                selection={scoped}
+                label={scopeLabel(t, scoped, false)}
+                only={selectionOnly}
+                onToggleOnly={() => setSelectionOnly((v) => !v)}
+                onClear={() => props.onClearSelection?.()}
+              />
+              {/* said before the question goes out: Mind is sent no picture of the place */}
+              {scoped.region && !scoped.text.trim() && (
+                <p className="mind-doc-note" role="status">
+                  {t('aiRegionNoText')}
+                </p>
+              )}
+            </>
           ) : undefined
         }
         below={
-          saveOffer && !session.stream.settling ? (
-            <AiSaveDraftCard
-              lang={lang}
-              name={saveOffer.name}
-              onSave={() => {
-                const { name } = saveOffer
-                setSaveOffer(null)
-                live.current.onSaveOffer?.(name)
-              }}
-              onLater={() => setSaveOffer(null)}
-            />
-          ) : undefined
+          <>
+            {readOnly && (
+              <p className="mind-doc-note">{aiUniworkText(lang, 'aiUniworkViewOnly')}</p>
+            )}
+            {saveOffer && !session.stream.settling && (
+              <AiSaveDraftCard
+                lang={lang}
+                name={saveOffer.name}
+                onSave={() => {
+                  const { name } = saveOffer
+                  setSaveOffer(null)
+                  live.current.onSaveOffer?.(name)
+                }}
+                onLater={() => setSaveOffer(null)}
+              />
+            )}
+          </>
         }
         asking={
           clarify.active ? (
@@ -308,7 +342,7 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
                 key={key}
                 type="button"
                 className="ai-quick-btn"
-                onClick={() => compose(t(key))}
+                onClick={() => request(t(key))}
               >
                 {t(i === 0 ? 'aiQuickSummary' : 'aiQuickKeyPoints')}
               </button>

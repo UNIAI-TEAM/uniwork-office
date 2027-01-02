@@ -23,15 +23,13 @@ export interface PdfMindHost {
   history: PdfMindHistory
   /** resolves once a region the person marked has been read */
   ready(): Promise<void>
-  /** a turn begins: the document is the turn's until `runEnded` */
-  runStarted(): void
+  /** a turn begins, with the person's words: the document is the turn's until `runEnded` */
+  runStarted(question: string): void
   runEnded(mutated: boolean): void
 }
 
 export interface PdfMindTurn {
   readonly id: string
-  /** the history runs: from `begin` until `end` */
-  open: boolean
   over: boolean
   reloads: number
   /** the undo step the turn left, as it stands in the history now */
@@ -42,8 +40,33 @@ export interface PdfMindTurn {
 }
 
 export type PdfMindPort = MindEditorPort<PdfMindTurn> & {
-  /** the panel is going: what is open closes now, without waiting for a tool */
+  /** the panel is going: what is open closes now */
   dispose(): void
+}
+
+/**
+ * The AI tools' view of the app, each function run as the AI only for as long as it runs without
+ * waiting: hand edits stay paused while a tool reads the file. A function that writes after a
+ * wait asks the history again at its write.
+ */
+export function scopeRunWrites<S extends object, A extends object>(
+  history: EditHistory<S>,
+  api: A,
+): A {
+  const scoped: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(api)) {
+    scoped[key] =
+      typeof value === 'function'
+        ? (...args: unknown[]) => {
+            let result: unknown
+            history.asAi(() => {
+              result = (value as (...a: unknown[]) => unknown)(...args)
+            })
+            return result
+          }
+        : value
+  }
+  return scoped as A
 }
 
 /**
@@ -60,21 +83,12 @@ export function restartMindRun<S extends object>(history: EditHistory<S>, curren
 export function createPdfMindPort(skill: AgentSkill, host: () => PdfMindHost): PdfMindPort {
   /** the turn at work */
   let turn: PdfMindTurn | null = null
-  /** the tool at the document: a stop ends the turn without waiting for it */
-  let tool: Promise<void> | null = null
-  /** the last turn, ended while its tool was still at work: the next one waits for it */
-  let settling: { done: Promise<void>; seal(): void } | null = null
 
-  const begin = (next: PdfMindTurn): void => {
-    const { history } = host()
-    next.open = true
-    next.reloads = history.reloads()
-    history.begin(next.id)
-    host().runStarted()
-  }
-
+  /**
+   * Closes the run, without waiting for a tool a stop cut off: it may be a long read, and it
+   * writes nothing any more (`pdf-skill.ts`, and the App's writes that wait)
+   */
   const seal = (ended: PdfMindTurn, mutated: boolean): void => {
-    if (ended.over) return
     ended.over = true
     const { history } = host()
     // a tool a stop cut off reports nothing of what it wrote: the history leaves a step only
@@ -116,7 +130,7 @@ export function createPdfMindPort(skill: AgentSkill, host: () => PdfMindHost): P
       buildContext: () => skill.buildContext?.() ?? '',
       executeTool(call, signal) {
         const mine = turn
-        const work = (async () => {
+        return (async () => {
           try {
             const execution = await skill.executeTool(call, signal)
             if (mine && execution.mutated && FILE_LEVEL_TOOLS.includes(call.name)) mine.wrote = true
@@ -127,48 +141,26 @@ export function createPdfMindPort(skill: AgentSkill, host: () => PdfMindHost): P
             await new Promise((resolve) => setTimeout(resolve))
           }
         })()
-        const settled: Promise<void> = work.then(
-          () => {},
-          () => {},
-        )
-        tool = settled
-        void settled.then(() => {
-          if (tool === settled) tool = null
-        })
-        return work
       },
     },
-    runStarted() {
+    runStarted({ question }) {
+      const { history } = host()
       turn = {
         id: `${MIND_RUN_PREFIX}${crypto.randomUUID()}`,
-        open: false,
         over: false,
-        reloads: 0,
+        reloads: history.reloads(),
         step: undefined,
         undone: false,
         wrote: false,
       }
-      // while the last turn's tool still writes, its run stays the open one
-      if (!settling) begin(turn)
+      history.begin(turn.id)
+      host().runStarted(question)
     },
-    async ready() {
-      await settling?.done
-      if (turn && !turn.open) begin(turn)
-      await host().ready()
-    },
+    ready: () => host().ready(),
     runEnded({ mutated }) {
       const ended = turn
       turn = null
-      // one dropped while it waited for the last turn never started
-      if (!ended?.open) return
-      const pending = tool
-      if (!pending) return seal(ended, mutated)
-      const finish = (): void => {
-        seal(ended, mutated)
-        if (settling?.done === done) settling = null
-      }
-      const done: Promise<void> = pending.then(finish)
-      settling = { done, seal: finish }
+      if (ended) seal(ended, mutated)
     },
     captureSnapshot: () => turn!,
     undoable(point) {
@@ -189,10 +181,9 @@ export function createPdfMindPort(skill: AgentSkill, host: () => PdfMindHost): P
       throw new Error('a PDF turn is taken back with the undo key')
     },
     dispose() {
-      settling?.seal()
       const ended = turn
       turn = null
-      if (ended?.open) seal(ended, true)
+      if (ended) seal(ended, true)
     },
   }
 }

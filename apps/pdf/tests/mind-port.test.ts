@@ -11,7 +11,12 @@ import {
   runFrame,
 } from '../../../packages/agent-core/tests/mind-fake-server'
 import { EditHistory, swapQueuedMarks } from '../src/renderer/ai/edit-history'
-import { createPdfMindPort, restartMindRun, type PdfMindHost } from '../src/renderer/ai/mind-port'
+import {
+  createPdfMindPort,
+  restartMindRun,
+  scopeRunWrites,
+  type PdfMindHost,
+} from '../src/renderer/ai/mind-port'
 
 interface Doc {
   readonly text: string
@@ -196,25 +201,34 @@ describe('a PDF’s Mind turn', () => {
     expect(w.text()).toBe('Before')
   })
 
-  it('stays the open run until a tool a stop cut off has written, as one step', async () => {
-    const slow = gate()
+  it('closes its run at once when stopped, even while a tool is still reading', async () => {
     const server = new FakeMindServer(calls('edit', 'slow'), answered())
     const w = wired(server, async (call) => {
-      if (call.name === 'slow') await slow.promise
-      w.write(` ${call.name}`)
+      if (call.name === 'slow') await new Promise(() => {})
+      else w.write(' x')
     })
     const asked = w.turn.send('Sửa')
     await settled()
     await w.turn.stop()
     await asked
-    expect(w.history.runOpen).toBe(true)
 
-    slow.open()
-    await settled()
     expect(w.history.runOpen).toBe(false)
-    expect(w.text()).toBe('Before edit slow')
+    expect(w.edit(' typed')).toBe(true)
+    w.undoKey()
     w.undoKey()
     expect(w.text()).toBe('Before')
+  })
+
+  it('pauses hand edits while a tool of the app reads, not only while it writes', async () => {
+    const a = app()
+    const read = gate()
+    const api = scopeRunWrites(a.history, { search: () => read.promise })
+    a.history.beginRun('mind-1', { text: 'Before' })
+    const searching = api.search()
+
+    expect(a.edit(' typed')).toBe(false)
+    read.open()
+    await searching
   })
 
   it('closes its run when the turn fails', async () => {

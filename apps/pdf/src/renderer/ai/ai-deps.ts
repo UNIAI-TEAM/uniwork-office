@@ -1,5 +1,5 @@
 /** The AI tools' view of the app, one for both panels: every member reads the app of the moment */
-import { createImageUrlRegistry } from '@genoffice/agent-core'
+import type { ImageUrlRegistry } from '@genoffice/agent-core'
 import { imageGenerationAvailable, type AiSettings } from '@genoffice/ai-provider/browser'
 import { cap } from '../capabilities'
 import type { PdfAiDeps, PdfAppDeps } from './tools'
@@ -16,6 +16,8 @@ export interface PdfAiEnv {
   regionPictureSent(): boolean
   confirmFileOp: PdfAiDeps['confirmFileOp']
   askClarification: NonNullable<PdfAiDeps['askClarification']>
+  /** the addresses a run may insert; none where the server guards them, as in a Mind turn */
+  imageUrls?: ImageUrlRegistry
 }
 
 export function createPdfAiDeps(env: PdfAiEnv): PdfAiDeps {
@@ -32,8 +34,7 @@ export function createPdfAiDeps(env: PdfAiEnv): PdfAiDeps {
     uniworkBound: () => api().uniworkBound?.() ?? false,
     // every turn runs on UniWork AI
     uniworkAi: () => true,
-    // an image URL the AI inserts must come from this run's image_search / generate_image
-    imageUrls: createImageUrlRegistry({ enforce: () => true }),
+    ...(env.imageUrls ? { imageUrls: env.imageUrls } : {}),
     capability: (key) => cap(key),
     ocrText: (idx) => api().ocrText(idx),
     selection: env.selection,
