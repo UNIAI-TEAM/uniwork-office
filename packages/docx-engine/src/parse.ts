@@ -5482,11 +5482,12 @@ function extractRuns(
     }
     const rubyNode = findChild(node, 'w:ruby')
     if (rubyNode) {
-      const xml = rubyFragments[rubyIndex++]
+      // a cell, text box or header passes no fragments: the node itself is written back
+      // there, or an edit of that paragraph would drop the reading
+      const xml = rubyFragments[rubyIndex++] ?? serializeXNode(rubyNode)
       const base = rubyPartText(rubyNode, 'w:rubyBase')
       const rt = rubyPartText(rubyNode, 'w:rt')
-      // no fragment (textbox paths): degrade to the base characters
-      if (base) pushRun(xml ? { text: base, ruby: { rt, xml } } : { text: base }, rev)
+      if (base) pushRun({ text: base, ruby: { rt, xml } }, rev)
       return
     }
     const noteRefNode =

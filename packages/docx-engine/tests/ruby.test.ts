@@ -64,6 +64,19 @@ describe('phonetic guide (w:ruby)', () => {
     expect(reparsed.blocks[0].runs?.[0].ruby?.xml).toBe(rubyXml('霜', 'shuāng'))
   })
 
+  it('a cell keeps its reading when its paragraph is written again', async () => {
+    const p = `<w:p><w:r><w:t>O </w:t></w:r><w:r>${rubyXml('月', 'yuè')}</w:r></w:p>`
+    const table =
+      '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4500"/></w:tblGrid>' +
+      `<w:tr><w:tc><w:tcPr><w:tcW w:w="4500" w:type="dxa"/></w:tcPr>${p}</w:tc></w:tr></w:tbl>`
+    const parsed = await parseDocx(await buildDocx({ bodyXml: table }))
+    const runs = parsed.blocks[0].table!.rows[0][0].richParas![0].runs
+    expect(runs.find((r) => r.ruby)).toMatchObject({
+      text: '月',
+      ruby: { rt: 'yuè', xml: rubyXml('月', 'yuè') },
+    })
+  })
+
   it('multi-run ruby base and rt concatenate', async () => {
     const ruby =
       '<w:ruby><w:rubyPr/><w:rt><w:r><w:t>gù</w:t></w:r><w:r><w:t>xiāng</w:t></w:r></w:rt>' +
