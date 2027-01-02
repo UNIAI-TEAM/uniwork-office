@@ -11,6 +11,7 @@ import {
   belowDraft,
   ClarifyCard,
   MindPanel,
+  reportMindRun,
   useCloudSignedIn,
   useHandedQuestion,
   useMindSession,
@@ -104,13 +105,13 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
       heldRef.current = scopesRef.current.get(question) ?? null
       offerEpochRef.current++
       setSaveOffer(null)
-      window.pdfApi?.mindRun?.(true, () => stopRef.current())
+      reportMindRun(window.pdfApi, true, () => stopRef.current())
     },
     runEnded(mutated) {
       heldRef.current = null
       clarify.dismiss()
       confirm.settle(false)
-      window.pdfApi?.mindRun?.(false)
+      reportMindRun(window.pdfApi, false)
       if (!mutated || goneRef.current) return
       const epoch = ++offerEpochRef.current
       void Promise.resolve(live.current.onRunDone?.())
@@ -201,8 +202,8 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
   // a turn left running and followed again starts no run of the editor's, and is one all the same
   useEffect(() => {
     if (!session.joined) return
-    window.pdfApi?.mindRun?.(true, () => stopRef.current())
-    return () => window.pdfApi?.mindRun?.(false)
+    reportMindRun(window.pdfApi, true, () => stopRef.current())
+    return () => reportMindRun(window.pdfApi, false)
   }, [session.joined])
 
   // a preset of the ribbon, the ask popover or the web host's job: once each
