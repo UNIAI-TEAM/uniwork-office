@@ -4612,11 +4612,12 @@ export function editChartElement(
     return true
   }
   // Anything else rebuilds the part from the model, which holds one series of most of these
-  // kinds and one category level: refuse what would drop the rest
+  // kinds, one category level and a value per category: refuse what would drop the rest
   if (
     chartex &&
     (countDrawnSeries(archive.readText(sourcePath) ?? '') > existing.series.length ||
-      (existing.sunburst?.levels.length ?? 0) > 1)
+      (existing.sunburst?.levels.length ?? 0) > 1 ||
+      existing.series.some((s) => s.values.length > existing.categories.length))
   )
     return false
   const chartPath = ensureOwnedChartPart(opened, slide, found)

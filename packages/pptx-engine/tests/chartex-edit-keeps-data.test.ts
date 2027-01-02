@@ -41,12 +41,14 @@ const threeLevels = (xml: string) =>
     /(<cx:strDim type="cat"><cx:f>[^<]*<\/cx:f><cx:lvl [^>]*>[\s\S]*?<\/cx:lvl>)/,
     `$1${level(['North', 'North', 'South'])}${level(['World', 'World', 'World'])}`,
   )
+const noCategories = (xml: string) => xml.replace(/<cx:strDim[\s\S]*?<\/cx:strDim>/, '')
 
 const withoutTitle = (xml: string) =>
   xml.replace(/<cx:title\b[\s\S]*?<\/cx:title>(?=<cx:plotArea)/, '')
 
 describe.each([
   ['a multilevel Sunburst', 'sunburst', threeLevels],
+  ['a histogram without a category column', 'histogram', noCategories],
 ] as const)('%s', (_name, kind, shape) => {
   it('is renamed with every level and value left as it was', async () => {
     const opened = await reshaped(await deck(kind), shape)
