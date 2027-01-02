@@ -506,6 +506,17 @@ describe('a deck with hidden words', () => {
     expect(texts.filter((text) => text === '{{client}}')).toHaveLength(2)
   })
 
+  it('audits the layout without quoting them', async () => {
+    const result = await run(['slides', 'audit', path, '--json'])
+    expect(result.code, result.stdout).toBe(0)
+    expect(result.stdout).toContain('Overlap')
+    expect(result.stdout).not.toContain(SECRET.slice(0, 6))
+    expect(result.stdout).not.toContain('To ')
+    const { issues, slides } = result.json().detail
+    expect(issues.filter(({ code }: { code: string }) => code === 'overlap')).toHaveLength(3)
+    expect(slides[0].issues).toHaveLength(issues.length)
+  })
+
   it('refuses to write over them, and drops only the op that would', async () => {
     const [first, second] = (await elements(path)).filter(({ text }) => text?.includes('{{'))
     const over = {
