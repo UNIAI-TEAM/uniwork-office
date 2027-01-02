@@ -425,6 +425,56 @@ describe('the document Mind of an editor in the app', () => {
     expect(a.sender.events).toHaveLength(1)
   })
 
+  /** a panel that took the chat's place: the server answers a take and a started turn with it */
+  const placed = async () => {
+    let epoch = 2
+    const made = setup({ answer: () => json(200, { epoch: ++epoch }) })
+    const { sender, grant } = await attached(made.service)
+    const post = (path: string, body: unknown): Promise<unknown> =>
+      made.service.request(sender, { grant, method: 'POST', path, body: JSON.stringify(body) })
+    const releases = (): string[] =>
+      made
+        .mindCalls()
+        .filter((a) => a.body?.includes('"release"'))
+        .map((a) => `${a.url.slice(ORIGIN.length)} ${a.body}`)
+    return { ...made, sender, post, releases }
+  }
+
+  it('a sleeping tab gives up its place', async () => {
+    const { sender, post, releases } = await placed()
+    await post('place', { action: 'take', place_key: 'p1', conversation_id: 'c1' })
+    sender.destroy()
+    await until(() => releases().length > 0)
+    expect(releases()).toEqual([
+      `/api/v1/documents/${DOC}/mind/place {"action":"release","place_key":"p1","epoch":3}`,
+    ])
+  })
+
+  it('closing a tab returns the chat a turn placed there, and asks nothing once given back', async () => {
+    const turn = await placed()
+    await turn.post('turns', { question: 'q', request_key: 'k', place_key: 'p2' })
+    turn.sender.destroy()
+    await until(() => turn.releases().length > 0)
+    expect(turn.releases()).toHaveLength(1)
+    expect(turn.releases()[0]).toContain('"place_key":"p2","epoch":3')
+
+    const back = await placed()
+    await back.post('place', { action: 'take', place_key: 'p3', conversation_id: 'c1' })
+    await back.post('place', { action: 'release', place_key: 'p3', epoch: 3 })
+    back.sender.destroy()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(back.releases()).toHaveLength(1)
+  })
+
+  it('a tab closed after the account changed sends nothing under the new one', async () => {
+    const { state, sender, post, releases } = await placed()
+    await post('place', { action: 'take', place_key: 'p1', conversation_id: 'c1' })
+    state.account = 'dep:bob'
+    sender.destroy()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(releases()).toEqual([])
+  })
+
   it('answers editor views alone', async () => {
     const { service } = setup()
     const fake = createGuardedFakeIpc({ shell: () => null, editors: new Set([7]) })

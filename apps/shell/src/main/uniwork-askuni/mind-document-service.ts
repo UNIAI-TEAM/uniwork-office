@@ -186,6 +186,8 @@ interface Held {
   /** grant -> what it was made for */
   grants: Map<string, { account: string; key: string }>
   streams: Map<string, { controller: AbortController; grant: string }>
+  /** the chat place the view's panel holds, as the server last gave it */
+  place?: { account: string; target: MindTarget; key: string; epoch: number }
   forget(): void
 }
 
@@ -195,7 +197,53 @@ export function createMindDocumentService(deps: MindDocumentServiceDeps): MindDo
   const views = new Map<number, Held>()
   let timer: ReturnType<typeof setInterval> | undefined
 
+  /** remember the place from a take or a started turn, forget it once the panel gives it back */
+  const notePlace = (held: Held, target: MindTarget, call: MindCall, body: string): void => {
+    if (call.kind !== 'place' && call.kind !== 'start') return
+    if (call.body?.action === 'release') {
+      delete held.place
+      return
+    }
+    const key = call.body?.place_key
+    const account = deps.account()
+    let answer: Record<string, unknown> | null = null
+    try {
+      answer = record(JSON.parse(body))
+    } catch {
+      return
+    }
+    const epoch = answer?.epoch
+    if (typeof key !== 'string' || account === null || typeof epoch !== 'number' || epoch <= 0) {
+      return
+    }
+    held.place = { account, target, key, epoch }
+  }
+
+  /**
+   * A view that closed, slept or reloaded runs no code of its own any more: its place is given
+   * back from here, so that the chat can go on in the main window or another tab at once.
+   */
+  const giveUp = (place: NonNullable<Held['place']>): void => {
+    const holds = (): boolean => deps.isSignedIn() && deps.account() === place.account
+    if (!holds()) return
+    const out = place.target.outgoing({
+      kind: 'place',
+      method: 'POST',
+      path: 'place',
+      query: '',
+      body: { action: 'release', place_key: place.key, epoch: place.epoch },
+    })
+    void deps.wire.send({
+      method: 'POST',
+      route: out.route,
+      ...(out.body !== undefined ? { body: out.body } : {}),
+      holds,
+    })
+  }
+
   const drop = (held: Held): void => {
+    if (held.place) giveUp(held.place)
+    delete held.place
     if (views.get(held.sender.id) === held) views.delete(held.sender.id)
     held.forget()
     held.grants.clear()
@@ -290,7 +338,11 @@ export function createMindDocumentService(deps: MindDocumentServiceDeps): MindDo
       })
       // an answer for an account or a file this view has left goes nowhere
       if (!targetOf(sender, r.grant)) return STALE
-      if (answer.ok) target.incoming?.(call, answer)
+      if (answer.ok) {
+        target.incoming?.(call, answer)
+        const held = views.get(sender.id)
+        if (held && answer.status < 300) notePlace(held, target, call, answer.body)
+      }
       return answer
     },
 
