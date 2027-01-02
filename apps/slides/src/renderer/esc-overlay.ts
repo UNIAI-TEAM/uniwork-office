@@ -1,9 +1,11 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 // Overlays that consume Escape from their own window listeners register here so
 // the global shortcut handler (attached first, so it cannot see their
-// preventDefault) leaves the key to them.
-let openCount = 0
+// preventDefault) leaves the key to them. They stack in the order they open:
+// Escape is answered by the one on top, so a dialog opened from a dialog closes
+// alone and what was changed underneath is still there.
+const stack: object[] = []
 const listeners = new Set<() => void>()
 const notify = (): void => listeners.forEach((l) => l())
 
@@ -12,12 +14,16 @@ export function useEscOverlay(open: boolean, onEscape?: () => void): void {
   useEffect(() => {
     cb.current = onEscape
   }, [onEscape])
-  useEffect(() => {
+  // at commit, not after the first paint: Escape pressed on an overlay that has just
+  // appeared must already find it here, or the global shortcuts act on what is under it
+  useLayoutEffect(() => {
     if (!open) return
-    openCount++
+    const self = {}
+    stack.push(self)
     notify()
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && cb.current) {
+      // the Escape that drops an IME candidate is not the overlay's
+      if (e.key === 'Escape' && !e.isComposing && stack[stack.length - 1] === self && cb.current) {
         e.preventDefault()
         cb.current()
       }
@@ -25,7 +31,7 @@ export function useEscOverlay(open: boolean, onEscape?: () => void): void {
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
-      openCount--
+      stack.splice(stack.indexOf(self), 1)
       notify()
     }
   }, [open])
@@ -37,6 +43,6 @@ export function useEscOverlayOpen(): boolean {
       listeners.add(l)
       return () => listeners.delete(l)
     },
-    () => openCount > 0,
+    () => stack.length > 0,
   )
 }

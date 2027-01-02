@@ -13,6 +13,7 @@ export { NEUTRAL_COMMENT_AUTHOR } from '@genoffice/electron-utils/editor-policy'
 
 export interface UniworkDocumentPolicy {
   isBound(path: string): boolean
+  docOrg?(path: string): { orgId: string | null; orgName?: string } | null
   isReadOnly(path: string): boolean
   /**
    * G5-03a: the server revoked or deleted this open working copy, so it may not
@@ -44,6 +45,7 @@ export const {
   setUniworkUserSaveHook,
   uniworkReadOnlySave,
   uniworkIsBound,
+  uniworkDocOrg,
   uniworkIsReadOnly,
   uniworkIsLocked,
   uniworkCommentAuthor,

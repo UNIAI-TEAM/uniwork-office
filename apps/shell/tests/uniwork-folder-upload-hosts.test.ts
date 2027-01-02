@@ -20,6 +20,7 @@ import {
   preflightOf,
   type FakeFolderUploadBridge,
 } from './folder-upload-fake-bridge'
+import { nobodyOnScreen, onScreen } from './uniwork-write-owner-person'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -319,6 +320,19 @@ describe('folder / multi-file upload in the Documents home', () => {
       expect(bridge.pick.mock.calls[0]![0]).toMatchObject({ workspaceId: 'ws-1', mode: 'files' })
       // the single-file picker is not used any more
       expect(api.uniworkPickUploadFile).not.toHaveBeenCalled()
+    })
+
+    it('UNI-3045: uploads for who the dialog opened for, not who is there at Choose', async () => {
+      bridge.pick.mockResolvedValueOnce(preflightOf({ mode: 'files', rootName: undefined }))
+      onScreen('acc-a', 'org-1')
+      await openDialog()
+      onScreen('acc-b', 'org-2')
+      await click(dialog()!.querySelector('.uw-act-file button'))
+      await click(dialog()!.querySelector('.btn-primary'))
+      expect(bridge.start).toHaveBeenCalledWith(
+        expect.objectContaining({ accountId: 'acc-a', organizationId: 'org-1' }),
+      )
+      nobodyOnScreen()
     })
 
     it('two or more files: the upload dialog hands over to the files pre-flight', async () => {

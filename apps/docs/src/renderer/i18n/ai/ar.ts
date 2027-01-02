@@ -34,6 +34,9 @@ export const ar = {
   aiAskSendNow: 'إرسال الآن',
   aiAskQueue: 'إضافة إلى قائمة الانتظار',
   aiAskUpdate: 'تحديث',
+  aiAskPolish: 'تحسين',
+  aiAskShorten: 'اختصار',
+  aiAskExpand: 'توسيع',
   aiChipPolish: 'حسّن هذه الفقرة',
   aiChipShorten: 'اجعل هذه الفقرة أكثر إيجازًا',
   aiChipExpand: 'وسّع هذه الفقرة',
@@ -128,6 +131,7 @@ export const ar = {
   aiTruncatedNote: '(تم اقتطاع الرد بسبب حد الطول وقد يكون غير مكتمل.)',
   aiImagesSendFailed: 'تعذّرت قراءة الصور المرفقة؛ تم إرسال هذه الرسالة بدون صور',
   aiImageReadFail: '{name}: فشلت القراءة',
+  aiMindNoPictures: 'لا يستطيع Mind بعدُ قراءة الصور المرفقة بالسؤال.',
   aiTooManyImages: 'يمكن إرسال {max} صور كحد أقصى مع كل رسالة؛ تم تجاهل الزائد',
   aiUnknownError: 'خطأ غير معروف',
   aiTimeoutError:

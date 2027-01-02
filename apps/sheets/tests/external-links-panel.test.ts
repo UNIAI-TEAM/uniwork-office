@@ -3,7 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { ExternalLinksPanel } from '../src/renderer/ExternalLinksPanel'
+import { ExternalLinksPanel, readableTarget } from '../src/renderer/ExternalLinksPanel'
 import type { ExternalLinkRow } from '../src/shared/desktop-api'
 
 let root: Root | null = null
@@ -137,13 +137,13 @@ describe('external links panel', () => {
     const onBreak = vi.fn()
     const host = await mount(panel(LISTED, { onBreak }))
     const scissors = [...host.querySelectorAll('button')].find(
-      (button) => button.getAttribute('data-tip') === '断开链接',
+      (button) => button.getAttribute('data-tip') === '\u65ad\u5f00\u94fe\u63a5',
     )!
     click(scissors)
     // first click only arms the confirm step
     expect(onBreak).not.toHaveBeenCalled()
     const confirm = [...host.querySelectorAll('button')].find(
-      (button) => button.textContent === '确认断开',
+      (button) => button.textContent === '\u786e\u8ba4\u65ad\u5f00',
     )!
     click(confirm)
     expect(onBreak).toHaveBeenCalledTimes(1)
@@ -154,7 +154,7 @@ describe('external links panel', () => {
     const onChangeSource = vi.fn()
     const host = await mount(panel(LISTED, { onChangeSource }))
     const sources = [...host.querySelectorAll('button')].filter(
-      (button) => button.getAttribute('data-tip') === '更改源',
+      (button) => button.getAttribute('data-tip') === '\u66f4\u6539\u6e90',
     )
     // only the file-backed link offers it (row 1 is a web source)
     expect(sources).toHaveLength(1)
@@ -167,8 +167,25 @@ describe('external links panel', () => {
     const host = await mount(panel(LISTED, { onChangeSource }))
     const rows = [...host.querySelectorAll('tbody tr')]
     const webRow = rows.find((row) => row.textContent?.includes('gone.xlsx'))!
-    expect(webRow.querySelector('[data-tip="更改源"]')).toBeNull()
+    expect(webRow.querySelector('[data-tip="\u66f4\u6539\u6e90"]')).toBeNull()
     const fileRow = rows.find((row) => row.textContent?.includes('source.xlsx'))!
-    expect(fileRow.querySelector('[data-tip="更改源"]')).not.toBeNull()
+    expect(fileRow.querySelector('[data-tip="\u66f4\u6539\u6e90"]')).not.toBeNull()
+  })
+})
+
+describe('readableTarget', () => {
+  it('decodes a name and leaves what is no valid sequence', () => {
+    expect(readableTarget('Budget%202026.xlsx')).toBe('Budget 2026.xlsx')
+    expect(readableTarget('%E9%A2%84%E7%AE%97.xlsx')).toBe('\u9884\u7b97.xlsx')
+    expect(readableTarget('100%.xlsx')).toBe('100%.xlsx')
+    expect(readableTarget('%E9%A2 a%20b %zz.xlsx')).toBe('%E9%A2 a b %zz.xlsx')
+  })
+
+  it('is what the panel shows, in the row and its tooltip', async () => {
+    const link = { ...LISTED[1]!, rawTarget: 'My%20data.xlsx', source: '/tmp/a%20b/My%20data.xlsx' }
+    const host = await mount(panel([link]))
+    expect(host.textContent).toContain('My data.xlsx \u2192 /tmp/a b/My data.xlsx')
+    expect(host.querySelector('tbody td')!.getAttribute('title')).toBe('/tmp/a b/My data.xlsx')
+    expect(host.innerHTML).not.toContain('%20')
   })
 })

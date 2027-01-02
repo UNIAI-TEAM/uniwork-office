@@ -11,6 +11,7 @@ export { NEUTRAL_COMMENT_AUTHOR, uniworkSamePath } from '@genoffice/electron-uti
 
 export interface UniworkDocumentPolicy {
   isBound(path: string): boolean
+  docOrg?(path: string): { orgId: string | null; orgName?: string } | null
   isReadOnly(path: string): boolean
   /**
    * G5-03a: the server revoked or deleted this open working copy, so it may not
@@ -48,6 +49,7 @@ export const {
   setUniworkUserSaveHook,
   uniworkReadOnlySave,
   uniworkIsBound,
+  uniworkDocOrg,
   uniworkIsReadOnly,
   uniworkIsLocked,
   uniworkCommentAuthor,
@@ -99,6 +101,12 @@ export function uniworkSaveDecision(
 export function uniworkDocState(path: string | null | undefined): {
   bound: boolean
   readOnly: boolean
+  orgId?: string | null
+  orgName?: string
 } {
-  return { bound: uniworkIsBound(path), readOnly: uniworkIsReadOnly(path) }
+  return {
+    bound: uniworkIsBound(path),
+    readOnly: uniworkIsReadOnly(path),
+    ...uniworkDocOrg(path),
+  }
 }

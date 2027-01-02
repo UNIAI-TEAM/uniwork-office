@@ -5,6 +5,9 @@ import { planFromOps } from './op-executor'
 import { t } from './i18n/locale'
 import type { ActiveWorkbook } from './univer-state'
 
+/** Called once the steps before it have applied. */
+type Step = () => readonly WorkbookOperation[]
+
 interface McpApplyDeps {
   /** The workbook on the grid, or null while there is none to write to. */
   workbook(): ActiveWorkbook | null
@@ -13,15 +16,21 @@ interface McpApplyDeps {
   redactionsReady(): Promise<void>
   /** Why the ops may not run: nothing hidden is overwritten, moved or read into another cell. */
   refusal(ops: readonly WorkbookOperation[]): string | null
-  run(ops: readonly WorkbookOperation[]): Promise<{ ok: boolean; reason?: string }>
+  /** Applies the steps one after the other, as one undo step. */
+  run(steps: readonly Step[], left: () => boolean): Promise<{ ok: boolean; reason?: string }>
   readCells(addresses: string[], sheetId: string): Record<string, CellState>
 }
 
-/** An MCP write belongs to the workbook it was asked for: another one is neither changed nor read. */
+/**
+ * An MCP write belongs to the workbook it was asked for: another one is neither
+ * changed nor read. `batch` is all of it as it was checked for shape: a sheet that
+ * a step is yet to add goes by its name there, so each step is asked about again.
+ */
 export async function applyMcpOps(
   deps: McpApplyDeps,
-  ops: readonly WorkbookOperation[],
+  steps: readonly Step[],
   dryRun: boolean,
+  batch: readonly WorkbookOperation[],
 ): Promise<unknown> {
   const left = deps.workbookLeft()
   if (!deps.workbook()) return { ok: false, reason: t('appNoWorkbookOpen') }
@@ -31,11 +40,11 @@ export async function applyMcpOps(
   if (left() || !workbook) {
     return { ok: false, reason: 'Another workbook was opened meanwhile. Nothing was changed.' }
   }
-  const reason = deps.refusal(ops)
+  const reason = deps.refusal(batch)
   if (reason !== null) return { ok: false, reason }
   if (dryRun) {
     try {
-      const plan = planFromOps(ops, workbook, 'mcp')
+      const plan = planFromOps(steps[0]!(), workbook, 'mcp')
       return {
         ok: true,
         dryRun: true,
@@ -51,7 +60,15 @@ export async function applyMcpOps(
       return { ok: false, reason: error instanceof Error ? error.message : String(error) }
     }
   }
-  const outcome = await deps.run(ops)
+  const ops: WorkbookOperation[] = []
+  const guarded = steps.map((step): Step => () => {
+    const next = step()
+    const refused = deps.refusal(next)
+    if (refused !== null) throw new Error(refused)
+    ops.push(...next)
+    return next
+  })
+  const outcome = await deps.run(guarded, left)
   if (!outcome.ok) return outcome
   // A formula's text lands synchronously but its result is computed
   // asynchronously, so an immediate read of the cells this batch targeted

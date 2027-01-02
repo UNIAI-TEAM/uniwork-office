@@ -16,6 +16,9 @@ function emit(docChanged: boolean): void {
   for (const fn of listeners) fn(docChanged)
 }
 
+/** sent from inside an object's text editor: the object goes into its text-edit mode */
+export const EDIT_TEXT_EVENT = 'doc-edit-text'
+
 /** the sub-editor ribbon commands should target, or null for the main editor */
 export function getActiveSubEditor(): Editor | null {
   if (active?.isDestroyed) active = null
@@ -48,4 +51,43 @@ export function subscribeSubEditorState(fn: Listener): () => void {
   return () => {
     listeners.delete(fn)
   }
+}
+
+/** a text box's editor and the call that writes its text back into the document */
+export interface TextboxEditor {
+  editor: Editor
+  commit(): void
+  /** text mode on, as a double-click makes it, or off, which commits */
+  setEditing(editing: boolean): void
+}
+
+const textboxEditors = new Set<TextboxEditor>()
+
+export function trackTextboxEditor(entry: TextboxEditor): () => void {
+  textboxEditors.add(entry)
+  return () => {
+    textboxEditors.delete(entry)
+  }
+}
+
+/** the text box editors under `root`, in the order their boxes stand on the page */
+export function textboxEditorsIn(root: Node): TextboxEditor[] {
+  return [...textboxEditors]
+    .filter(({ editor }) => !editor.isDestroyed && root.contains(editor.view.dom))
+    .sort((a, b) =>
+      a.editor.view.dom.compareDocumentPosition(b.editor.view.dom) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+        ? -1
+        : 1,
+    )
+}
+
+/** the text box in text mode holding `target`: it becomes the one the commands act on, whether or not it has the focus */
+export function textModeBoxAt(root: Node, target: Node): Editor | null {
+  const box = textboxEditorsIn(root).find(
+    ({ editor }) => editor.isEditable && editor.view.dom.contains(target),
+  )?.editor
+  if (!box) return null
+  setActiveSubEditor(box)
+  return box
 }

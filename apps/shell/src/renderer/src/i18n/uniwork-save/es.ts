@@ -30,6 +30,8 @@ export const es = {
     'Se creó «{title}» (ID {id}), pero no se pudo vincular a esta pestaña. El documento se movió a la papelera y se puede restaurar.',
   usErrOrphaned:
     'Se creó «{title}» (ID {id}) en UniWork, pero no se pudo vincular a esta pestaña ni mover a la papelera. Elimina o usa ese documento en UniWork.',
+  usErrMadeEarlier:
+    'Un guardado anterior ya creó este documento en UniWork. Ábralo desde UniWork o guarde con otro nombre para crear uno nuevo.',
   usErrAlreadyBound:
     'Esta pestaña ya está vinculada a un documento de UniWork. Guarda como siempre.',
   usErrNotFound:

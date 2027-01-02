@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { noteSidecarCrash, readSheetRangeMapped } from '../src/renderer/univer-sync'
+import { clearLazyState, noteSidecarCrash, readSheetRangeMapped } from '../src/renderer/univer-sync'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
 
 /// Both the Rust sidecar and sheets-main's own session guard reject an unknown
@@ -112,6 +112,20 @@ describe('a sidecar crash no longer strands the grid on a dead session', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('lets go of a session that came after another workbook was opened', async () => {
+    const closeWorkbook = vi.fn(async () => {})
+    Object.assign(window.desktopApi, { closeWorkbook })
+    noteSidecarCrash()
+    const left = state()
+    reopenWorkbook.mockImplementationOnce(async (path) => {
+      clearLazyState(left)
+      return { sessionId: FRESH, path, sheets: [] }
+    })
+    await expect(readSheetRangeMapped(left, 's1', RANGE, sheetMeta)).rejects.toThrow(SESSION_GONE)
+    expect(closeWorkbook.mock.calls).toEqual([[FRESH]])
+    expect(left.file.sessionId).toBe(STALE)
   })
 
   it('re-opens through the normal open path and serves the read on the new session', async () => {

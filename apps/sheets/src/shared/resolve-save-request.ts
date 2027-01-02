@@ -132,7 +132,13 @@ export function resolveSaveRequest(
     if ('range' in op) {
       sheetOps.push({ kind: op.kind, range: op.range })
     } else if ('size' in op) {
-      sheetOps.push({ kind: op.kind, start: op.start, end: op.end, size: op.size })
+      sheetOps.push({
+        kind: op.kind,
+        start: op.start,
+        end: op.end,
+        size: op.size,
+        ...(op.fitted ? { fitted: true } : {}),
+      })
     } else if ('level' in op) {
       sheetOps.push({
         kind: op.kind,
@@ -285,6 +291,11 @@ export function resolveSaveRequest(
       cellImageAdditions: (request.cellImageAdditions ?? []).map(({ sheetId, ...addition }) => ({
         sheetName: resolveSheetName(sheetId),
         ...addition,
+      })),
+      cellImageRemovals: (request.cellImageRemovals ?? []).map(({ sheetId, row, column }) => ({
+        sheetName: resolveSheetName(sheetId),
+        row,
+        column,
       })),
       pivotAdditions: request.pivotAdditions.map((pivot) => ({
         sheetName: resolveSheetName(pivot.sheetId),

@@ -156,16 +156,16 @@ export const pt = {
   appPieExplosion: 'Separação da pizza',
   appHoleSize: 'Tamanho do orifício da rosca',
   appSelectDataSource: 'Selecionar Fonte de Dados',
-  appSeriesNeedsValues: 'A série "{name}" precisa de um intervalo de valores (ex.: B2:B13).',
+  appSeriesNeedsValues: 'Insira um intervalo como B2:B13.',
   appChartNoRepoint: 'Este gráfico não permite redefinir os intervalos de dados.',
   appKeepOneSeries: 'Mantenha pelo menos uma série.',
   appNoCategoriesToSwitch: 'Não há categorias para alternar.',
   appSelectDataUnsupported: 'Não há suporte para alterar a origem de dados deste tipo de gráfico.',
-  appSeriesName: 'Nome da série',
+  appSeriesName: 'Nome',
   appSeriesType: 'Tipo de série',
   appSecondaryAxis: 'Eixo secundário',
-  appValuesRange: 'Intervalo de valores',
-  appCategoriesRange: 'Intervalo de categorias',
+  appValuesRange: 'Valores Y',
+  appCategoriesRange: 'Rótulos do eixo horizontal (categorias)',
   appKeepUnchanged: 'Manter inalterado',
   appValuesRangeExample: 'ex.: B2:B13',
   appCategoriesRangeExample: 'ex.: A2:A13',
@@ -354,6 +354,16 @@ export const pt = {
     'As células de destino dos minigráficos ficam fora da grade da planilha.',
   appSparklinesInserted:
     '{count} minigráfico(s) inserido(s) na coluna à direita da seleção — {saveKeys} salva no arquivo.',
+  appSavePivotTorn:
+    'A tabela dinâmica "{name}" não está no arquivo: linhas ou colunas foram inseridas, excluídas ou movidas dentro dela ou dos dados de origem. Desfaça isso e salve novamente.',
+  appSaveLateUnsaved:
+    'O arquivo foi gravado, mas as alterações feitas durante o salvamento ainda não estão nele. Salve novamente.',
+  appSaveNotReopened:
+    'O arquivo foi salvo, mas não foi possível abri-lo de novo. Suas alterações continuam aqui. Salve novamente.',
+  appOtherWorkbookNow:
+    'Nada foi alterado: a pasta de trabalho ou a planilha em que você começou não está mais aberta.',
+  appSaveLateStranded:
+    'Linhas ou colunas mudaram durante o salvamento e não podem ser gravadas junto com as novas tabelas. Desfaça essa alteração, salve e faça-a novamente.',
   appSaveHeldStranded:
     'Tabelas Dinâmicas/tabelas não podem ser salvas junto com novas planilhas e alterações de linhas/colunas — salve a estrutura primeiro e depois adicione as Tabelas Dinâmicas/tabelas.',
   appSaveSecondCanceled:
@@ -364,6 +374,7 @@ export const pt = {
   appLargeFilterApplying: 'Aplicando o filtro no arquivo…',
   appLargeFilterSelectValues:
     'Desmarque tudo e marque os valores que deseja manter. A pesquisa abrange a coluna inteira.',
+  appChangeRunning: 'Outra alteração ainda está em andamento. Tente novamente quando terminar.',
   appReadyInitial: 'Pronto para um comando de Mind local e determinístico.',
   appAiThinking: 'O Mind está pensando…',
   appAiDone: 'O Mind terminou',
@@ -499,12 +510,9 @@ export const pt = {
   appPivotTooManyColLines: 'A Tabela Dinâmica tem mais de 1.000 linhas de layout de coluna.',
   appPivotNeedsValues: 'A Tabela Dinâmica precisa de um campo de valores.',
   appPivotTooManyRowLines: 'A Tabela Dinâmica tem mais de 20.000 linhas de layout de linha.',
-  appPivotOverlapSource:
-    'A saída da Tabela Dinâmica sobreporia o intervalo de origem — escolha outra célula de destino.',
-  appPivotOverlapExisting:
-    'A saída da Tabela Dinâmica sobreporia uma Tabela Dinâmica existente na planilha de destino.',
-  appPivotOverlapSession:
-    'A saída da Tabela Dinâmica sobreporia a Tabela Dinâmica "{name}" criada nesta sessão.',
+  appPivotOverlapSource: 'Sobrepõe o intervalo de origem.',
+  appPivotOverlapExisting: 'Sobrepõe uma Tabela Dinâmica existente.',
+  appPivotOverlapSession: 'Sobrepõe a Tabela Dinâmica "{name}".',
   appPivotNameUsed: 'O nome de Tabela Dinâmica "{name}" já foi usado nesta sessão.',
   appActiveCellFallback: 'a célula ativa',
   appFormulaStartsEquals: 'Uma fórmula começa com "=".',
@@ -513,25 +521,22 @@ export const pt = {
   appFormulaSet: 'Fórmula definida em {cell}.',
   appSelectSourceRangeFirst: 'Selecione primeiro o intervalo de dados de origem.',
   appSelectRangeWithHeader: 'Selecione um intervalo de dados com uma linha de cabeçalho.',
-  appSubtotalSameColumns: 'Escolha colunas diferentes para agrupamento e valores.',
+  appSubtotalSameColumns: 'Escolha duas colunas diferentes.',
   appRangeNoDataRows: 'O intervalo selecionado não tem linhas de dados.',
-  appSubtotalTooManyGroups:
-    'Grupos demais (máx. 200) — classifique primeiro pela coluna de agrupamento.',
+  appSubtotalTooManyGroups: 'Mais de 200 grupos. Classifique primeiro.',
   appSubtotalInsertFailed: 'Não foi possível inserir as linhas de subtotal.',
   appSubtotalsInserted: 'Subtotais inseridos: {count} grupo(s) mais um total geral.',
   appSelectTargetCellFirst: 'Selecione primeiro a célula de destino.',
   appConsolidateBadRef: 'Referência inválida: {ref}.',
   appNoSheetNamed: 'Não há planilha chamada "{name}".',
   appConsolidateEmptySources: 'As áreas de origem estão vazias.',
-  appConsolidateOverlap:
-    'A área de saída sobrepõe uma área de origem — escolha outra célula de destino.',
+  appConsolidateOverlap: 'O resultado sobreporia uma origem.',
   appConsolidateWriteFailed: 'Não foi possível gravar a consolidação.',
   appConsolidateDone:
     '{count} área(s) consolidada(s) em {cell} ({rows}×{columns} fórmulas ativas).',
   appConsolidateMaxMinLabels:
     'Máx. e Mín. não são suportados com rótulos na coluna esquerda — use a consolidação por posição.',
-  appConsolidateLabelNeedsCols:
-    'O modo de rótulos exige pelo menos duas colunas por área (rótulos mais uma coluna de valores).',
+  appConsolidateLabelNeedsCols: 'Cada área precisa de pelo menos duas colunas.',
   appConsolidateNoLabels: 'Nenhum rótulo encontrado na coluna esquerda das áreas de origem.',
   appOutlineNeedsFile:
     'Abra primeiro um arquivo XLSX — os grupos de estrutura de tópicos são gravados no arquivo.',
@@ -762,6 +767,10 @@ export const pt = {
     'Fórmulas recalculadas com base nas suas edições — {count} mantiveram valores em cache (funções ausentes no mecanismo de fallback).',
   appRecalcDone:
     'Fórmulas recalculadas com base nas suas edições ({count} células, mecanismo de fallback).',
+  appReadOnlyIndexing:
+    'Pré-visualização somente leitura enquanto a proteção da planilha é verificada.',
+  appReadOnlyMetadataFailed:
+    'Não foi possível verificar antecipadamente a proteção da planilha. A edição estará disponível após a indexação.',
   appIndexing: 'Indexando {name}: {rows} linhas prontas.',
   appStreamingRows: 'Carregando {name} por streaming: {rows} linhas disponíveis.',
   appLoadRangeFailed: 'Não foi possível carregar o intervalo visível.',
@@ -834,7 +843,7 @@ export const pt = {
   appTitleText: 'Texto do título',
   appAxisTitleText: 'Texto do título do eixo (vazio o remove)',
   appSort: 'Classificar',
-  appMyDataHasHeaders: 'Meus dados têm cabeçalhos',
+  appMyDataHasHeaders: 'Minha lista tem cabeçalhos',
   appSortBy: 'Classificar por',
   appThenBy: 'E depois por',
   appSortNone: '(nenhum)',
@@ -1218,8 +1227,8 @@ export const pt = {
   appWhatIfAnalysis: 'Teste de Hipóteses',
   appGoalSeek: 'Atingir meta',
   appWhatIfTitle: 'Resolver uma entrada para um valor-alvo',
-  appGoalSeekNeedsFormula: 'A célula deve conter uma fórmula.',
-  appGoalSeekByCellNotNumber: 'A célula a alterar deve conter um número ou estar vazia.',
+  appGoalSeekNeedsFormula: 'Esta célula deve conter uma fórmula.',
+  appGoalSeekByCellNotNumber: 'Deve ser um número ou uma célula vazia.',
   appGoalSeekTargetNotNumber: 'A célula não produz um número.',
   appGroupOutline: 'Estrutura de Tópicos',
   appOutlineGroup: 'Agrupar',
@@ -1468,7 +1477,7 @@ export const pt = {
   appDecreaseIndent: 'Diminuir recuo',
   appSuperscript: 'Sobrescrito',
   appSubscript: 'Subscrito',
-  appFillSeriesNothing: 'A seleção não tem um valor inicial numérico para a série.',
+  appFillSeriesNothing: 'Não há número inicial para a série.',
   appClearLinksTooLarge: 'Seleção grande demais; selecione no máximo 10.000 células.',
   appTabTableDesign: 'Design da Tabela',
   appGroupTableProperties: 'Propriedades',
@@ -1623,7 +1632,7 @@ export const pt = {
   // ── Spelling check (F7 / Review ▸ Proofing) ──
   appSpellTitle: 'Ortografia',
   appSpellBtnDetail: 'Verificar o texto da planilha (F7)',
-  appSpellToggle: 'Verificar ortografia',
+  appSpellToggle: 'Ativar ortografia',
   appSpellToggleTip:
     'Ativa a verificação ortográfica (F7 e o botão Revisão); desativada, as caixas de comentário deixam de mostrar sublinhados',
   appSpellOn: 'Verificação ortográfica ativada.',
@@ -1632,7 +1641,7 @@ export const pt = {
   appSpellNone: 'Nenhum erro de ortografia suspeito encontrado.',
   appSpellFindings: '{count} erros suspeitos. Clique em uma linha para localizar.',
   appSpellTruncated: 'Células de texto demais; somente as primeiras foram verificadas.',
-  appSpellColWord: 'Suspeita',
+  appSpellColWord: 'Não consta no dicionário',
   appSpellIgnore: 'Ignorar',
   appSpellIgnoreAll: 'Ignorar tudo',
   appSpellLearn: 'Adicionar ao dicionário',
@@ -1642,6 +1651,51 @@ export const pt = {
   appSpellChanged: '{address} corrigido.',
   appSpellChangeFailed: 'Não foi possível corrigir {address}.',
   appSpellUnavailable: 'A verificação ortográfica não está disponível nesta janela.',
-  appSpellReplaceAll: 'Substituir tudo por "{suggestion}"',
+  appSpellReplaceAll: 'Alterar todas',
   appSpellChangedAll: 'Corrigidas {count} células de "{word}".',
+  dlgSeriesUnreadable: 'Intervalo ilegível.',
+  appLegendEntries: 'Entradas de legenda (séries)',
+  appSortedAscBy: 'Classificado de A a Z pela coluna {col}.',
+  appSortedDescBy: 'Classificado de Z a A pela coluna {col}.',
+  appMarginsCustom: 'Margens: personalizadas',
+  appCsvExportWorkbookTooLarge:
+    'Esta pasta de trabalho é grande demais para ser carregada por completo na memória, por isso não pode ser exportada como CSV.',
+  appMarginCustom: 'Personalizada',
+  appMarginCustomOpen: 'Margens Personalizadas…',
+  appEncryptedUnsupported: 'Este tipo de criptografia não tem suporte.',
+  appEncryptedDamaged: 'Esta pasta de trabalho está danificada.',
+  appEncryptedMissing: 'Esta pasta de trabalho foi movida ou excluída.',
+  appTableStyleMedium3: 'Médio 3 (laranja)',
+  appVisualViewImage: 'Ver imagem',
+  appObjectOpenAsk: 'Abrir “{name}”?',
+  appObjectOpenBtn: 'Abrir',
+  appObjectOpenWarn:
+    'Este arquivo está inserido na pasta de trabalho. Abra-o somente se confiar na origem da pasta de trabalho.',
+  appObjectFileBlocked:
+    'Este objeto contém um programa ou um script, que não é aberto a partir de uma pasta de trabalho.',
+  appObjectLinked:
+    'Este objeto está vinculado a um arquivo fora da pasta de trabalho, portanto não há nada para abrir aqui.',
+  appObjectNotOpened: 'Este objeto não pode ser aberto aqui',
+  appCtxFloatCellPicture: 'Converter em imagem flutuante',
+  appCellPictureFloatFailed:
+    'Não foi possível converter esta imagem da célula em imagem flutuante.',
+  appSpellChange: 'Alterar',
+  appSpellSuggestions: 'Sugestões',
+  appSpellChangeTo: 'Alterar para',
+  appSpellingBtn: 'Ortografia',
+  appPrevComment: 'Comentário anterior',
+  appNextComment: 'Próximo comentário',
+  appWorkbookLinks: 'Links da pasta de trabalho',
+  appAccountingFormat: 'Formato de Número de Contabilidade',
+  appPercentStyle: 'Estilo de Porcentagem',
+  appCommaStyle: 'Separador de Milhares',
+  appFillShading: 'Cor de Preenchimento',
+  appNumberFormatLabel: 'Formato de Número',
+  appChartCatScatter: 'Dispersão (X, Y)',
+  appChartCatCombo: 'Combinação',
+  appNumTextTitle: 'Número armazenado como texto',
+  appNumTextBody:
+    'O número desta célula está formatado como texto ou é precedido por um apóstrofo.',
+  appNumTextConvert: 'Converter em número',
+  appNumTextIgnore: 'Ignorar erro',
 } satisfies Record<keyof typeof zh, string>

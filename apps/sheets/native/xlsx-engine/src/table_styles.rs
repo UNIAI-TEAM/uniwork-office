@@ -855,6 +855,7 @@ pub(crate) fn read_sheet_tables(
                 _ => {}
             }
         }
+        crate::worksheet::cap_filter_columns(&mut filter_columns);
         if let Some(range) = range {
             let custom = style_name
                 .as_deref()

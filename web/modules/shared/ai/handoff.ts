@@ -45,8 +45,11 @@ export interface AiHandoffStream {
 }
 
 export interface AiHandoff {
-  /** `ai.start` accepted: follow this job (replaces one already followed) */
-  start(job: AiStartPayload): void
+  /**
+   * `ai.start`: follow this job (replaces one whose part is under way). False, and nothing taken,
+   * while one still waits to run: a second would take the first one's id from it
+   */
+  start(job: AiStartPayload): boolean
   /** the preset that arrived while no listener was there, once */
   consumePreset(): AiPreset | null
   /** presets as they arrive; returns the unsubscribe */
@@ -148,9 +151,11 @@ export function createAiHandoff(deps: {
 
   return {
     start(p) {
+      if (job?.pendingHeader) return false
       job = { id: p.handoffId, expect: normalized(p.text), pendingHeader: true }
       part = null
       send(p.text, p.displayText ?? p.text)
+      return true
     },
     consumePreset() {
       const preset = buffered

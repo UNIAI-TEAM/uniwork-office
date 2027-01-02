@@ -42,7 +42,7 @@ describe('g6-12 merge_attached_workbooks declaration', () => {
     }).executeTool(call)
     expect(execution.isError).toBeFalsy()
     expect(execution.mutated).toBe(true)
-    expect(execution.output).toMatch(/Undo/)
+    expect(execution.output).toContain('do not promise it')
   })
 
   it('says so when the undo history cannot hold the merge', async () => {

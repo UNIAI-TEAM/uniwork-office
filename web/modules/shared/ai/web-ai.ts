@@ -103,17 +103,6 @@ export interface WebAiState {
   cloud: AiCloudStatus | null
 }
 
-/**
- * Identity tuple for the web frame's UniWork AI disclosure acknowledgement store
- * (`{ account, org, document }`) and the `{org}` display name.
- */
-export interface WebUniworkAiIdentity {
-  account: string
-  org: string
-  orgName: string
-  document: string
-}
-
 /** one frame's AI session; null-safe: `active()` is false whenever AI is off */
 export interface WebAi {
   active(): Promise<boolean>
@@ -130,11 +119,12 @@ export interface WebAi {
   streams: WebAiStreams
   /** the typed failure -> its card + its text */
   fail(err: unknown): string
-  /** UniWork AI disclosure identity and org display name for this frame session; null before init */
-  uniworkIdentity(): WebUniworkAiIdentity | null
   /** the job the host handed to the panel (`ai.start`): its presets, header and parts */
   handoff: Pick<AiHandoff, 'consumePreset' | 'onPreset'>
-  /** `ai.start`: accept the job while UniWork AI is on; otherwise refuse `unsupported` */
+  /**
+   * `ai.start`: accept the job while UniWork AI is on; otherwise refuse `unsupported`, and
+   * `busy` while a job still waits to run
+   */
   startHandoff(job: AiStartPayload): Promise<AiStartResult>
 }
 
@@ -218,7 +208,6 @@ export function createWebAi(opts: {
   let frameSession: {
     documentId: string
     module?: OfficeModule
-    workspaceId?: string
     orgId?: string
     account?: string
     orgName?: string
@@ -255,18 +244,18 @@ export function createWebAi(opts: {
         granted?.imageSearch === true ||
         granted?.imageGeneration === true
       const sessionModule = (session as { module?: OfficeModule }).module
-      const workspaceId = (session as { workspaceId?: string }).workspaceId?.trim()
       const orgId = (session as { orgId?: string }).orgId?.trim()
       const orgName = (session as { orgName?: string }).orgName?.trim()
-      const account =
-        session.user?.id?.trim() ||
-        session.recovery?.scope?.split(':')[0]?.trim() ||
-        session.user?.displayName?.trim()
+      // the scope is '<userId>:<documentId>', and a user id may itself hold a colon
+      const scope = session.recovery?.scope ?? ''
+      const colon = scope.lastIndexOf(':')
+      // a scope that lacks either side names nobody
+      const scoped = colon > 0 && scope.slice(colon + 1).trim() ? scope.slice(0, colon) : ''
+      const account = session.user?.id?.trim() || scoped.trim()
       const module = opts.module ?? sessionModule
       frameSession = {
         documentId: session.documentId,
         ...(module ? { module } : {}),
-        ...(workspaceId ? { workspaceId } : {}),
         ...(orgId ? { orgId } : {}),
         ...(account ? { account } : {}),
         ...(orgName ? { orgName } : {}),
@@ -371,13 +360,29 @@ export function createWebAi(opts: {
       signedIn: true,
       enabled: true,
       credits,
+      ...disclosureIdentity(),
     })
   }
 
   /**
+   * Who the Mind notice keeps a confirmation for. `init` names no organization, so it comes from
+   * GET .../ai/cloud (or a host's session extension); a workspace, a document or a display name
+   * never stands in for it or for the account.
+   */
+  function disclosureIdentity(): Partial<UniworkCloudStatusSnapshot> {
+    const accountId = frameSession?.account
+    const orgId = state.cloud?.org_id?.trim() || frameSession?.orgId
+    const orgName = state.cloud?.org_name?.trim() || frameSession?.orgName
+    return {
+      ...(orgName ? { orgName } : {}),
+      ...(accountId && orgId ? { accountId, orgId } : { identityUnavailable: true }),
+    }
+  }
+
+  /**
    * window.uniworkCloudStatus, as a desktop preload exposes it: the model chip reads the credits
-   * from it. Nothing to open on the web (no account settings, no sign-in: the viewer is a UniWork
-   * user), and no account or organization: the panels keep their own disclosure identity.
+   * from it, the panels the account and organization. Nothing to open on the web (no account
+   * settings, no sign-in: the viewer is a UniWork user).
    */
   function installCloudStatusBridge(): void {
     ;(window as unknown as Record<string, unknown>)[UNIWORK_CLOUD_STATUS_BRIDGE_KEY] = {
@@ -472,7 +477,9 @@ export function createWebAi(opts: {
         message: 'the AI panel does not run UniWork AI',
       })
     }
-    handoff.start(job)
+    if (!handoff.start(job)) {
+      throw new DocsProtocolError({ code: 'busy', message: 'a job is already waiting' })
+    }
     return { queued: true }
   }
 
@@ -528,26 +535,6 @@ export function createWebAi(opts: {
     fail,
     handoff,
     startHandoff,
-    uniworkIdentity: () => {
-      if (!frameSession) return null
-      // InitPayload (web/docs/protocol/types.ts, frozen X-02) does not define dedicated orgId /
-      // orgName fields, so org_id / org_name come from GET .../ai/cloud once it answered, or from
-      // optional host session extensions; when neither is available, org scopes to the document
-      // and orgName falls back to 'UniWork' (never a raw document UUID).
-      const org =
-        state.cloud?.org_id?.trim() ||
-        frameSession.orgId ||
-        frameSession.workspaceId ||
-        frameSession.documentId
-      const orgName = state.cloud?.org_name?.trim() || frameSession.orgName || 'UniWork'
-      const account = frameSession.account || 'web'
-      return {
-        account,
-        org,
-        orgName,
-        document: frameSession.documentId,
-      }
-    },
   }
 }
 

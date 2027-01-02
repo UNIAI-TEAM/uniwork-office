@@ -27,6 +27,8 @@ export const zhTW = {
     '已建立「{title}」（ID {id}），但無法連結到此分頁。該文件已移至垃圾桶，可以還原。',
   usErrOrphaned:
     '已在 UniWork 建立「{title}」（ID {id}），但無法連結到此分頁，也無法移至垃圾桶。請在 UniWork 刪除或使用該文件。',
+  usErrMadeEarlier:
+    '先前的儲存已在 UniWork 建立此文件。請從 UniWork 開啟，或以其他名稱儲存來建立新文件。',
   usErrAlreadyBound: '此分頁已連結到一份 UniWork 文件。請照常儲存。',
   usErrNotFound: '找不到要儲存的檔案或所選資料夾。請重新選擇儲存位置後再試一次。',
   usShareToggle: 'Share with workspace',

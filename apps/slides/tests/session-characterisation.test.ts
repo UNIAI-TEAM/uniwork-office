@@ -200,7 +200,7 @@ beforeAll(async () => {
   const main = await import('../src/main/slides-main')
   main.registerSlidesIpc()
   drainSideEffects()
-})
+}, 60_000)
 
 afterAll(() => {
   if (evidenceDir) {

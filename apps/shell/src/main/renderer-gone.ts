@@ -22,6 +22,7 @@ export type GoneStringKey =
   | 'rendererGoneBody'
   | 'rendererGoneRetry'
   | 'rendererGoneRecorded'
+  | 'rendererGoneTaskLimit'
   | 'rendererGoneReopen'
   | 'watchdogClose'
 
@@ -51,6 +52,8 @@ export interface RendererGoneDeps {
   t: (key: GoneStringKey, params?: Record<string, string | number>) => string
   /** app.getAppMetrics() and process.getSystemMemoryInfo(), for the record */
   metrics?: () => unknown
+  /** the task limit refusing new threads right now, if one is (Linux) */
+  taskLimit?: () => { limit: number } | null
   now?: () => number
 }
 
@@ -92,6 +95,8 @@ export async function handleRendererGone(
   deps: RendererGoneDeps,
 ): Promise<'ignored' | 'reopened' | 'closed'> {
   if (!isUnexpectedGone(details.reason)) return 'ignored'
+  // Electron names memory itself; anything else may be a refused thread
+  const taskLimit = details.reason === 'oom' ? null : (deps.taskLimit?.() ?? null)
   const info = deps.describe(webContentsId)
   if (!info) return 'ignored'
   const stamp = (deps.now ?? Date.now)()
@@ -102,6 +107,7 @@ export async function handleRendererGone(
       reason: details.reason,
       exitCode: details.exitCode,
       document: info,
+      taskLimit: taskLimit ?? undefined,
       metrics: deps.metrics?.(),
     })
     recorded = true
@@ -117,12 +123,19 @@ export async function handleRendererGone(
     response = await deps.ask({
       message: deps.t('rendererGoneTitle'),
       detail: [
-        deps.t('rendererGoneBody', { title: info.title, reason: details.reason }),
-        ...(target ? [deps.t('rendererGoneRetry')] : []),
+        taskLimit
+          ? deps.t('rendererGoneTaskLimit', {
+              title: info.title,
+              reason: details.reason,
+              limit: taskLimit.limit,
+            })
+          : deps.t('rendererGoneBody', { title: info.title, reason: details.reason }),
+        ...(target && !taskLimit ? [deps.t('rendererGoneRetry')] : []),
         ...(recorded ? [deps.t('rendererGoneRecorded')] : []),
       ].join('\n'),
       buttons,
-      defaultId: 0,
+      // reopening under a limit still in force only fails again
+      defaultId: taskLimit ? buttons.length - 1 : 0,
       cancelId: buttons.length - 1,
     })
   } catch {

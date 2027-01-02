@@ -121,6 +121,17 @@ describe('preload keeps uniworkBound on a workbook file', () => {
     expect(result.file.uniworkBound).toBe(true)
   })
 
+  it('a file that is written and could not be opened again says why', async () => {
+    const reply = { canceled: false, sessionKept: true, touchedEntries: [] }
+    bridge.reply = { ...reply, notReopened: 'engine gone' }
+    await expect(call('saveWorkbookEdits', saveRequest())).resolves.toMatchObject({
+      sessionKept: true,
+      notReopened: 'engine gone',
+    })
+    bridge.reply = { ...reply, notReopened: 1 }
+    await expect(call('saveWorkbookEdits', saveRequest())).rejects.toThrow('Invalid')
+  })
+
   it('an unbound workbook stays unflagged', async () => {
     bridge.reply = wireFile({})
     const file = (await call('reopenWorkbook', 'C:/Users/u/Desktop/copy.xlsx')) as object
@@ -172,6 +183,27 @@ describe('preload keeps passwordProtected on a workbook file', () => {
     await expect(call('reopenWorkbook', 'C:/Users/u/Desktop/copy.xlsx')).rejects.toThrow(
       'Invalid workbook response.',
     )
+  })
+})
+
+describe('preload answers what the main process said about the binding', () => {
+  it.each([null, undefined, {}, { bound: 'yes', readOnly: false }])(
+    'says nothing when the answer is %o, never "not bound"',
+    async (reply) => {
+      bridge.reply = reply
+      await expect(call('uniworkState')).resolves.toBeNull()
+    },
+  )
+
+  it("keeps the document's organization", async () => {
+    const answer = { bound: true, readOnly: false, orgId: 'org-2', orgName: 'Org Two' }
+    bridge.reply = { ...answer, extra: 'dropped' }
+    await expect(call('uniworkState')).resolves.toStrictEqual(answer)
+    // a view-only source: no document, so no organization of its own
+    bridge.reply = { bound: true, readOnly: true, orgId: null }
+    await expect(call('uniworkState')).resolves.toStrictEqual(bridge.reply)
+    bridge.reply = { bound: false, readOnly: true, orgId: 7 }
+    await expect(call('uniworkState')).resolves.toStrictEqual({ bound: false, readOnly: true })
   })
 })
 

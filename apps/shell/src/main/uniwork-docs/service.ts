@@ -38,6 +38,8 @@ import type {
   UniworkRemoteAction,
   UniworkRemoteBar,
   UniworkResult,
+  UniworkSaveSourceInput,
+  UniworkWriteOwner,
   UniworkSourceDownloadInput,
   UniworkSourceListPage,
   UniworkOtherPage,
@@ -78,6 +80,7 @@ import {
   type Binding,
   BindingStore,
   type BoundDocument,
+  bindingKindAt,
   bindingKindOf,
   docLevelOf,
   documentNameIn,
@@ -253,6 +256,9 @@ export interface LockRefuser {
  * S01-R2-4: one first-save attempt's Idempotency-Key and its durable record
  * (`store` is null when the account has no store to keep it in). `restored`:
  * the key came from the record of an earlier run, not from this process.
+ * `repeated` (UNI-3045): an earlier try used the key, here or before a restart, so the document
+ * may be older than this try; `documentId` is the document, once it is known;
+ * `keptSession` the upload session it was made from, kept because its id could not be recorded.
  */
 interface FirstSaveAttempt {
   store: FirstSaveStore | null
@@ -260,6 +266,9 @@ interface FirstSaveAttempt {
   idempotencyKey: string
   fingerprint: string
   restored: boolean
+  repeated: boolean
+  documentId?: string
+  keptSession?: string
 }
 
 export interface SessionIdentity {
@@ -916,12 +925,19 @@ async function actionResult<T>(
     flagMissingEndpoint?: boolean
     /** the flag needs an envelope-less answer (a router/gateway 404/501, no server `code`) */
     uncodedOnly?: boolean
+    /** 409 `document_shelved` comes back by its name, for a caller that has words for it */
+    namesShelved?: boolean
   } = {},
 ): Promise<UniworkDocActionResult<T>> {
   try {
     return { ok: true, value: await run() }
   } catch (error) {
-    const code = actionErrorOf(error, options.nameField === true)
+    const code =
+      options.namesShelved &&
+      error instanceof UniworkDocError &&
+      error.serverCode === 'document_shelved'
+        ? 'document_shelved'
+        : actionErrorOf(error, options.nameField === true)
     if (error instanceof UniworkDocError && code === 'too_large') {
       return {
         ok: false,
@@ -974,7 +990,8 @@ function actionErrorOf(error: unknown, nameField: boolean): UniworkDocActionErro
       // which the renderer switches exhaustively)
       code === 'first_save_flush_failed' ||
       code === 'first_save_bind_failed' ||
-      code === 'first_save_orphaned'
+      code === 'first_save_orphaned' ||
+      code === 'first_save_made_earlier'
     ) {
       return code
     }
@@ -985,6 +1002,7 @@ function actionErrorOf(error: unknown, nameField: boolean): UniworkDocActionErro
     // not. `invalid_destination` (400) is a destination field error.
     if (error.serverCode === 'my_folder_locked') return 'my_folder_locked'
     if (error.serverCode === 'invalid_destination') return 'invalid_destination'
+    if (error.serverCode === 'source_not_saveable') return 'source_not_saveable'
     // B-R1-03 / B-R1-09: `folder_name_taken` stays off UniworkDocErrorCode;
     // create/rename (`nameField: true`) report `folder_name_taken` for the name
     // field, while a move exhausting "(n)" names reports `move_name_taken`
@@ -1004,6 +1022,23 @@ function samePath(a: string, b: string): boolean {
   const rb = resolve(b)
   return process.platform === 'win32' ? ra.toLowerCase() === rb.toLowerCase() : ra === rb
 }
+
+/**
+ * UNI-3045: what one first-save attempt is known by. In memory the parts stay apart: joined, the
+ * path and the title of two files can read the same. On disk the fingerprint stays the hash of the
+ * joined text, byte for byte as installed apps wrote it, or a pending record would not match and a
+ * second document would be made; its record is filed by owner and path, so two files share none.
+ */
+function firstSaveAttemptKeys(parts: readonly string[]): {
+  attemptKey: string
+  fingerprint: string
+} {
+  return {
+    attemptKey: JSON.stringify(parts),
+    fingerprint: sha256Hex(new TextEncoder().encode(parts.join(''))),
+  }
+}
+
 /**
  * SAVE-01 r2 (S01-R1-5): the IPC target of a first save as the exact runtime
  * union - `{ kind: 'my_folder' }` or `{ kind: 'folder', folderId: <a non-empty,
@@ -1101,6 +1136,23 @@ function isAbsentPath(error: unknown): boolean {
 
 /** no revision of this app's own has been seen for a document yet */
 const NO_ECHO: ReadonlySet<string> = new Set()
+
+/** UniWork's own answers for a document that is gone or that the person may not read */
+const DOCUMENT_REFUSED: ReadonlySet<UniworkDocErrorCode> = new Set([
+  'not_found',
+  'forbidden',
+  'permission_revoked',
+  'deleted',
+  'document_deleted',
+  'document_archived',
+])
+
+/** UNI-3045: as the server made it: no new content, name or place, and put away nowhere */
+function isAsMade(detail: DocumentDetail): boolean {
+  return (
+    detail.file.version === 1 && detail.revision === '1' && !detail.archivedAt && !detail.shelvedAt
+  )
+}
 
 function accessFor(level: string | null): UniworkDocAccess {
   return level === 'edit' || level === 'manage' ? 'edit' : 'view'
@@ -1245,6 +1297,8 @@ interface ConflictSession {
    * never whichever account is live by the time an await returns.
    */
   owner: LastOwner
+  /** UNI-3045: who it opened for; "Save as a copy" writes for nobody else */
+  writer: UniworkWriteOwner
   controller: AbortController
   fromClose: boolean
   onNotWritten?: () => void
@@ -1499,7 +1553,7 @@ export class UniworkDocsService {
    */
   private readonly firstSaveInFlight = new Map<
     string,
-    Promise<UniworkDocActionResult<UniworkDocSummary>>
+    { go: () => boolean; answer: Promise<UniworkDocActionResult<UniworkDocSummary>> }
   >()
   /**
    * SAVE-01 r2 (S01-R1-4): the Idempotency-Key of one first-save ATTEMPT, keyed
@@ -1509,6 +1563,11 @@ export class UniworkDocsService {
    * is bound, compensated, or failed before the POST existed.
    */
   private readonly firstSaveKeys = new Map<string, string>()
+  /** UNI-3045: the document known to be made under such a key (see `FirstSaveAttempt`) */
+  private readonly firstSaveDocuments = new Map<
+    string,
+    Pick<FirstSaveAttempt, 'documentId' | 'keptSession'>
+  >()
   /**
    * SAVE-01 r2 (S01-R1-3): paths whose first save already bound this session
    * (the user's original file stays where it was, still plain): a retry from
@@ -4553,6 +4612,12 @@ export class UniworkDocsService {
     return this.store.classify(path).kind !== 'plain'
   }
 
+  /** the organization of the account's document at this path, the one a UniWork AI turn goes to */
+  docOrg(path: string): { orgId: string } | null {
+    const doc = this.store.lookup(path)
+    return doc && this.owns(doc) ? { orgId: doc.binding.orgId } : null
+  }
+
   /**
    * Local ownership, which never depends on the session being live: with a
    * session the copy must be its account's on the active deployment; without
@@ -4633,23 +4698,27 @@ export class UniworkDocsService {
     return this.saveCounter
   }
 
-  /** a module's successful explicit user Save of `path` */
-  onUserSave(path: string): void {
+  /**
+   * a module's successful explicit user Save of `path`. `behind`: the file was written,
+   * but the editor went on and still holds work that is not in it
+   */
+  onUserSave(path: string, behind = false): void {
     const doc = this.store.lookup(path)
     // SAVE-01: a first-save flush waits on this hook even for a path that is
     // not bound yet (no binding before the first upload); release it anyway
     if (!doc || !this.ownsLocally(doc)) {
-      this.draftFlushWaiters.get(pathKey(path))?.(true)
+      this.draftFlushWaiters.get(pathKey(path))?.(!behind)
       return
     }
     this.lastUserSave.set(doc.path, ++this.saveCounter)
     // the module just wrote what its editor held
-    this.editorDirty.delete(doc.path)
+    if (behind) this.editorDirty.add(doc.path)
+    else this.editorDirty.delete(doc.path)
     const flushKey = pathKey(doc.path)
     const flush = this.draftFlushWaiters.get(flushKey)
     if (flush) {
       this.draftFlushWaiters.delete(flushKey)
-      flush(true)
+      flush(!behind)
       // The hook may be the user's own Save landing in the flush window: it is
       // consumed here (the flush never uploads), so nothing else will hash the
       // file. Re-decide dirty from the file vs base now, so a copy that was
@@ -5249,6 +5318,61 @@ export class UniworkDocsService {
     return true
   }
 
+  /**
+   * UNI-3045: the check a write carries to the client, which asks it before every send: the
+   * session it was started in is still live, and the account and organization are still those of
+   * the one who started it. Main can move on before any window hears of it, and the epoch follows
+   * the status push, so both are read where they are chosen.
+   */
+  private writeCheck(
+    session: { identity: SessionIdentity; epoch: number; apiOrigin?: string | null },
+    owner: Partial<UniworkWriteOwner>,
+  ): () => boolean {
+    const { accountId, organizationId } = owner
+    return () =>
+      !!accountId &&
+      !!organizationId &&
+      this.sessionLive(session) &&
+      this.deps.identity()?.accountId === accountId &&
+      this.deps.selectedOrg?.()?.id === organizationId
+  }
+
+  /** the same check between two steps of one write */
+  private stillTheirs(go: () => boolean): void {
+    if (!go()) throw new UniworkDocError('not_signed_in')
+  }
+
+  /**
+   * Runs one write for the person who started it: nothing starts for anybody else, and neither
+   * the answer nor the refusal is told to anybody else.
+   */
+  private async writeAs<T>(go: () => boolean, write: () => Promise<T>): Promise<T> {
+    this.stillTheirs(go)
+    const answer = await write().catch((error: unknown) => {
+      this.stillTheirs(go)
+      throw error
+    })
+    this.stillTheirs(go)
+    return answer
+  }
+
+  /**
+   * UNI-3045: a large file becomes a document through its upload session, whose opening and
+   * completion are writes like any other: both ask the check. The parts go to storage on their
+   * own signed addresses, past the client's sending, so each one and each retry asks here.
+   */
+  private sessionWriter(api: UniworkDocsClient, go: () => boolean): UniworkDocsClient {
+    return {
+      ...api,
+      createWorkspaceUploadSession: (input) => api.createWorkspaceUploadSession({ ...input, go }),
+      completeUploadSession: (input) => api.completeUploadSession({ ...input, go }),
+      putUploadPart: async (input) => {
+        this.stillTheirs(go)
+        return api.putUploadPart(input)
+      },
+    }
+  }
+
   private pushTreeChangedFor(
     started: { identity: SessionIdentity; epoch: number },
     workspaceId: string,
@@ -5266,12 +5390,16 @@ export class UniworkDocsService {
         const workspaceId = typeof input.workspaceId === 'string' ? input.workspaceId : ''
         if (!workspaceId) throw new UniworkDocError('not_found')
         const title = requireName(input.title, MAX_FOLDER_NAME_RUNES)
-        const created = await this.api().createFolder({
-          workspaceId,
-          parentId: typeof input.parentId === 'string' && input.parentId ? input.parentId : null,
-          title,
-          idempotencyKey: this.newIdempotencyKey(),
-        })
+        const go = this.writeCheck(session, input)
+        const created = await this.writeAs(go, () =>
+          this.api().createFolder({
+            workspaceId,
+            parentId: typeof input.parentId === 'string' && input.parentId ? input.parentId : null,
+            title,
+            idempotencyKey: this.newIdempotencyKey(),
+            go,
+          }),
+        )
         // FD-11: the new folder is a row in its parent's tree and contents
         this.pushTreeChangedFor(session, created.workspaceId)
         return created
@@ -5293,17 +5421,24 @@ export class UniworkDocsService {
       const session = this.captureActionSession()
       const documentId = typeof input.documentId === 'string' ? input.documentId : ''
       if (!documentId) throw new UniworkDocError('not_found')
-      const moved = await this.api().moveDocument({
-        documentId,
-        parentId: typeof input.parentId === 'string' && input.parentId ? input.parentId : null,
-        idempotencyKey: this.newIdempotencyKey(),
-      })
-      await this.followMetadataChange(
-        session,
-        documentId,
-        moved.summary,
-        moved.previousRevision,
-        moved.revision,
+      const go = this.writeCheck(session, input)
+      const moved = await this.writeAs(go, () =>
+        this.api().moveDocument({
+          documentId,
+          parentId: typeof input.parentId === 'string' && input.parentId ? input.parentId : null,
+          idempotencyKey: this.newIdempotencyKey(),
+          go,
+        }),
+      )
+      await this.writeAs(go, () =>
+        this.followMetadataChange(
+          session,
+          go,
+          documentId,
+          moved.summary,
+          moved.previousRevision,
+          moved.revision,
+        ),
       )
       // FD-11: the entry left one folder's rows and joined another's (both are
       // in the same workspace, which is all the push names)
@@ -5325,13 +5460,17 @@ export class UniworkDocsService {
         const session = this.captureActionSession()
         const target = this.docTarget(input)
         const name = requireName(input.name)
-        const created = await this.api().createBlank({
-          workspaceId: target.workspaceId,
-          format: input.format,
-          title: name,
-          ...target.create,
-          idempotencyKey: this.newIdempotencyKey(),
-        })
+        const go = this.writeCheck(session, input)
+        const created = await this.writeAs(go, () =>
+          this.api().createBlank({
+            workspaceId: target.workspaceId,
+            format: input.format,
+            title: name,
+            ...target.create,
+            idempotencyKey: this.newIdempotencyKey(),
+            go,
+          }),
+        )
         // UNI-1959: a default-named blank (the menu / strip) is never saved yet - its
         // first user save asks name + folder. A document the person named in the
         // retained dialog is placed already and never asks (BE-6); a response that
@@ -5358,12 +5497,16 @@ export class UniworkDocsService {
         const session = this.captureActionSession()
         const target = this.docTarget(input)
         const name = requireName(input.name)
-        const created = await this.api().createPage({
-          workspaceId: target.workspaceId,
-          title: name,
-          ...target.create,
-          idempotencyKey: this.newIdempotencyKey(),
-        })
+        const go = this.writeCheck(session, input)
+        const created = await this.writeAs(go, () =>
+          this.api().createPage({
+            workspaceId: target.workspaceId,
+            title: name,
+            ...target.create,
+            idempotencyKey: this.newIdempotencyKey(),
+            go,
+          }),
+        )
         this.rememberBlank(session, created.id)
         this.pushTreeChangedFor(session, target.workspaceId)
         return created
@@ -5398,6 +5541,7 @@ export class UniworkDocsService {
     return actionResult(async () => {
       const session = this.captureActionSession()
       const target = this.docTarget(input)
+      const go = this.writeCheck(session, input)
       const uploadId = requireUploadId(input.uploadId)
       if (typeof input.path !== 'string' || !input.path) throw new UniworkDocError('not_found')
       const filename = basename(input.path)
@@ -5414,54 +5558,61 @@ export class UniworkDocsService {
       const controller = new AbortController()
       this.uploads.set(uploadId, controller)
       try {
-        let size: number
-        let mtimeMs: number
-        try {
-          const info = await stat(input.path)
-          if (!info.isFile()) throw new UniworkDocError('not_found')
-          size = info.size
-          mtimeMs = info.mtimeMs
-        } catch (error) {
-          throw error instanceof UniworkDocError ? error : new UniworkDocError('not_found')
-        }
-        // a Cancel during the stat: answer it before the read and the POST
-        if (controller.signal.aborted) throw cancelledUpload()
-        const limits = await this.limitsCache.get()
-        if (controller.signal.aborted) throw cancelledUpload()
-        assertUploadSize(filename, size, limits)
-        const singleRequest = (): Promise<UniworkDocSummary> =>
-          this.uploadSingleRequestDocument({
-            uploadId,
-            path: input.path,
-            filename,
-            size,
-            target,
-            limits,
-            controller,
-          })
-        const created = shouldUseChunkedUpload(size, limits)
-          ? await this.uploadChunkedDocument({
+        // UNI-3045: the reads before the sending too: their refusal names the file
+        const created = await this.writeAs(go, async () => {
+          let size: number
+          let mtimeMs: number
+          try {
+            const info = await stat(input.path)
+            if (!info.isFile()) throw new UniworkDocError('not_found')
+            size = info.size
+            mtimeMs = info.mtimeMs
+          } catch (error) {
+            throw error instanceof UniworkDocError ? error : new UniworkDocError('not_found')
+          }
+          // a Cancel during the stat: answer it before the read and the POST
+          if (controller.signal.aborted) throw cancelledUpload()
+          const limits = await this.limitsCache.get()
+          if (controller.signal.aborted) throw cancelledUpload()
+          this.stillTheirs(go)
+          assertUploadSize(filename, size, limits)
+          const singleRequest = (): Promise<UniworkDocSummary> =>
+            this.uploadSingleRequestDocument({
               uploadId,
               path: input.path,
               filename,
               size,
-              mtimeMs,
               target,
               limits,
               controller,
-            }).catch(async (error: unknown) => {
-              // BIGUP-A1: the server refused the session because the file is at
-              // or under its own threshold - the limits cache was stale. The
-              // file fits one request, so that is the path to take.
-              if (
-                error instanceof UniworkDocError &&
-                error.serverCode === 'upload_session_too_small'
-              ) {
-                return await singleRequest()
-              }
-              throw error
+              go,
             })
-          : await singleRequest()
+          return shouldUseChunkedUpload(size, limits)
+            ? await this.uploadChunkedDocument({
+                session,
+                go,
+                uploadId,
+                path: input.path,
+                filename,
+                size,
+                mtimeMs,
+                target,
+                limits,
+                controller,
+              }).catch(async (error: unknown) => {
+                // BIGUP-A1: the server refused the session because the file is at
+                // or under its own threshold - the limits cache was stale. The
+                // file fits one request, so that is the path to take.
+                if (
+                  error instanceof UniworkDocError &&
+                  error.serverCode === 'upload_session_too_small'
+                ) {
+                  return await singleRequest()
+                }
+                throw error
+              })
+            : await singleRequest()
+        })
         // FD-11: the uploaded document is a new row in its folder
         this.pushTreeChangedFor(session, target.workspaceId)
         return created
@@ -5486,8 +5637,9 @@ export class UniworkDocsService {
     target: { workspaceId: string; create: UniworkCreateTarget }
     limits: DocumentLimits
     controller: AbortController
+    go: () => boolean
   }): Promise<UniworkDocSummary> {
-    const { uploadId, path, filename, target, limits, controller } = input
+    const { uploadId, path, filename, target, limits, controller, go } = input
     let bytes: Uint8Array
     try {
       bytes = new Uint8Array(await readFile(path, { signal: controller.signal }))
@@ -5499,7 +5651,7 @@ export class UniworkDocsService {
     if (controller.signal.aborted) throw cancelledUpload()
     const total = bytes.byteLength
     assertUploadSize(filename, total, limits)
-    this.deps.pushUploadProgress?.({ uploadId, path, loaded: 0, total })
+    if (go()) this.deps.pushUploadProgress?.({ uploadId, path, loaded: 0, total })
     const created = await this.api()
       .createFile({
         workspaceId: target.workspaceId,
@@ -5509,6 +5661,7 @@ export class UniworkDocsService {
         ...target.create,
         idempotencyKey: this.newIdempotencyKey(),
         signal: controller.signal,
+        go,
       })
       .catch((error: unknown) => {
         // the person cancelled while the POST was in flight: that is the
@@ -5519,7 +5672,7 @@ export class UniworkDocsService {
         }
         throw error
       })
-    this.deps.pushUploadProgress?.({ uploadId, path, loaded: total, total })
+    if (go()) this.deps.pushUploadProgress?.({ uploadId, path, loaded: total, total })
     return created
   }
 
@@ -5538,6 +5691,8 @@ export class UniworkDocsService {
    * is small enough for one request, so the single-request path runs instead.
    */
   private async uploadChunkedDocument(input: {
+    session: { identity: SessionIdentity }
+    go: () => boolean
     uploadId: string
     path: string
     filename: string
@@ -5547,14 +5702,16 @@ export class UniworkDocsService {
     limits: DocumentLimits
     controller: AbortController
   }): Promise<UniworkDocSummary> {
-    const { uploadId, path, filename, size, mtimeMs, target, limits, controller } = input
+    const { session, go, uploadId, path, filename, size, mtimeMs, target, limits, controller } =
+      input
     const format = formatForName(filename)!
     // the probe refuses a file the server would refuse anyway (a macro package,
     // a broken container) before one byte is sent
     const probe = await readLocalFileProbe({ path }, size, filename)
     const api = this.api()
     const resumeKey = uploadSessionKey(path, size, mtimeMs)
-    const store = await this.uploadSessionStore()
+    this.stillTheirs(go)
+    const store = await this.uploadSessionStore(session)
     // the session route names its folder by id only (there is no `destination`
     // field), so a `my_folder` target is resolved to the caller's personal
     // folder first - the same row `POST .../documents/files` would land in
@@ -5564,8 +5721,9 @@ export class UniworkDocsService {
     // (workspace, effective parent, title, filename). A record left by a failed
     // upload into folder A must never be resumed by a pick aimed at folder B -
     // the old session is aborted (best effort) and this run starts fresh.
+    this.stillTheirs(go)
     const saved = (await store?.get(resumeKey)) ?? null
-    const resume = await this.resumeForCreate(api, saved, {
+    const resume = await this.resumeForCreate(api, go, saved, {
       workspaceId: target.workspaceId,
       folderId: parentId,
       title,
@@ -5578,6 +5736,7 @@ export class UniworkDocsService {
       title,
     }
     const pushProgress = (loaded: number, total: number, phase?: 'checking'): void => {
+      if (!go()) return
       this.deps.pushUploadProgress?.({
         uploadId,
         path,
@@ -5591,7 +5750,7 @@ export class UniworkDocsService {
     // record (refused / full / unavailable). The store is a convenience, not the
     // authority on what to abort.
     let liveSessionId: string | null = null
-    const result = await runChunkedUpload(api, {
+    const result = await runChunkedUpload(this.sessionWriter(api, go), {
       target: targetForSession,
       filename,
       size,
@@ -5623,7 +5782,7 @@ export class UniworkDocsService {
       },
     }).catch(async (error: unknown) => {
       if (controller.signal.aborted) {
-        await this.abortChunkedUpload(api, resumeKey, liveSessionId)
+        await this.abortChunkedUpload(api, go, store, resumeKey, liveSessionId)
         throw cancelledUpload()
       }
       if (error instanceof UniworkDocError && error.code === 'too_large') {
@@ -5643,11 +5802,12 @@ export class UniworkDocsService {
     return created.format ? created : { ...created, format }
   }
 
-  /** the resume store of the new-document chunked upload, or null without a store */
-  private async uploadSessionStore(): Promise<UploadSessionStore | null> {
-    const open = await this.openSyncStore()
-    if (open.kind !== 'ok') return null
-    return createUploadSessionStore(open.records(UPLOAD_SESSIONS_STORE_REGISTRATION.name))
+  /** the resume store of the one who started a chunked upload, or null (see `ownStore`) */
+  private async uploadSessionStore(session: {
+    identity: SessionIdentity
+  }): Promise<UploadSessionStore | null> {
+    const own = await this.ownStore(session)
+    return own && createUploadSessionStore(own.records(UPLOAD_SESSIONS_STORE_REGISTRATION.name))
   }
 
   /**
@@ -5662,9 +5822,12 @@ export class UniworkDocsService {
    */
   private async resumeForCreate(
     api: UniworkDocsClient,
+    go: () => boolean,
     saved: UploadSessionRecord | null,
     want: { workspaceId: string; folderId: string | null; title: string; filename: string },
   ): Promise<SavedUploadSession | undefined> {
+    // UNI-3045: a stale session is ended, and a saved one resumed, only by its owner
+    this.stillTheirs(go)
     if (!saved || !saved.sessionId) return undefined
     const matches =
       saved.workspaceId === want.workspaceId &&
@@ -5707,15 +5870,18 @@ export class UniworkDocsService {
    * operation holds - the resume store may have refused or never received the
    * record, and a Cancel must still free the server session. A failed DELETE is
    * NOT reported as clean: the typed code is logged and the saved record is
-   * KEPT, so the next start can retry the abort (its session id survives).
+   * KEPT, so the next start can retry the abort (its session id survives). It is
+   * kept as well once it is no longer its starter's (UNI-3045).
    */
   private async abortChunkedUpload(
     api: UniworkDocsClient,
+    go: () => boolean,
+    store: UploadSessionStore | null,
     resumeKey: string,
     liveSessionId: string | null,
   ): Promise<void> {
-    const store = await this.uploadSessionStore().catch(() => null)
     const saved = await store?.get(resumeKey).catch(() => null)
+    if (!go()) return
     const sessionId = liveSessionId ?? saved?.sessionId ?? null
     if (sessionId) {
       try {
@@ -5749,21 +5915,33 @@ export class UniworkDocsService {
    * S01-R1-4: single-flight per path - a second call while an attempt of this
    * path runs JOINS it (the same promise answers both), so two submits can
    * never race two creates.
+   *
+   * UNI-3045: who started it is asked before anything else, the join included,
+   * and a save that is no longer its starter's is not joined but waited for: it may still bind
+   * the path, which the next one then finds.
    */
   firstSave(input: UniworkFirstSaveInput): Promise<UniworkDocActionResult<UniworkDocSummary>> {
     const key =
       typeof input.tabPath === 'string' && input.tabPath ? pathKey(resolve(input.tabPath)) : ''
-    if (!key) {
-      return actionResult(() => this.runFirstSave(input), { nameField: true })
-    }
+    const session = this.captureActionSessionOrNull()
+    const go = session ? this.writeCheck(session, input) : () => false
     const running = this.firstSaveInFlight.get(key)
-    if (running) return running
-    const attempt = actionResult(() => this.runFirstSave(input), { nameField: true })
-    this.firstSaveInFlight.set(key, attempt)
-    void attempt.finally(() => {
-      if (this.firstSaveInFlight.get(key) === attempt) this.firstSaveInFlight.delete(key)
+    // both hold for the one account and organization there is now: the same pair
+    if (go() && running?.go()) return running.answer
+    const answer = actionResult(
+      () =>
+        this.writeAs(go, async () => {
+          await running?.answer
+          return this.runFirstSave(input, session!, go)
+        }),
+      { nameField: true },
+    )
+    if (!key || !go()) return answer
+    this.firstSaveInFlight.set(key, { go, answer })
+    void answer.finally(() => {
+      if (this.firstSaveInFlight.get(key)?.answer === answer) this.firstSaveInFlight.delete(key)
     })
-    return attempt
+    return answer
   }
 
   /**
@@ -5772,8 +5950,11 @@ export class UniworkDocsService {
    * may have been bound by another caller while this one flushed, read or
    * created (S01-R1-4).
    */
-  private async runFirstSave(input: UniworkFirstSaveInput): Promise<UniworkDocSummary> {
-    const session = this.captureActionSession()
+  private async runFirstSave(
+    input: UniworkFirstSaveInput,
+    session: { identity: SessionIdentity; epoch: number },
+    go: () => boolean,
+  ): Promise<UniworkDocSummary> {
     const workspaceId = typeof input.workspaceId === 'string' ? input.workspaceId : ''
     if (!workspaceId) throw new UniworkDocError('not_found')
     const tabPath = typeof input.tabPath === 'string' && input.tabPath ? resolve(input.tabPath) : ''
@@ -5804,6 +5985,8 @@ export class UniworkDocsService {
     // bytes would silently replace what the editor holds, so nothing is read
     // or sent.
     if (this.deps.isPathOpen(tabPath)) {
+      // UNI-3045: the records were read meanwhile, and the editor may be the next person's
+      this.stillTheirs(go)
       const flushed = await this.flushEditorToDisk(tabPath)
       if (!flushed) {
         throw new UniworkDocError('first_save_flush_failed' as UniworkDocErrorCode)
@@ -5845,10 +6028,12 @@ export class UniworkDocsService {
         workspaceId,
         createTarget,
         limits,
+        go,
         // the server may answer `upload_session_too_small` (a stale limits
         // cache): the file then fits one request, which is the path below
         onThresholdDrift: () =>
           this.runBufferedFirstSave({
+            go,
             session,
             owner,
             tabPath,
@@ -5862,6 +6047,7 @@ export class UniworkDocsService {
       })
     }
     return await this.runBufferedFirstSave({
+      go,
       session,
       owner,
       tabPath,
@@ -5890,8 +6076,9 @@ export class UniworkDocsService {
     workspaceId: string
     createTarget: UniworkCreateTarget
     limits: DocumentLimits
+    go: () => boolean
   }): Promise<UniworkDocSummary> {
-    const { session, owner, tabPath, key, title, filename, workspaceId, createTarget, limits } =
+    const { session, owner, tabPath, key, title, filename, workspaceId, createTarget, limits, go } =
       input
     let bytes: Uint8Array
     try {
@@ -5920,47 +6107,70 @@ export class UniworkDocsService {
         ? `parent:${createTarget.parentId}`
         : 'my_folder'
     const bytesChecksum = sha256Hex(bytes)
-    const keyFp = [owner, workspaceId, key, title, destination, bytesChecksum].join('')
+    const { attemptKey, fingerprint } = firstSaveAttemptKeys([
+      owner,
+      workspaceId,
+      key,
+      title,
+      destination,
+      bytesChecksum,
+    ])
     // S01-R2-4: the attempt's key and its durable record, written `pending`
     // BEFORE the request exists - a restart finds the key the create used
-    const attempt = await this.beginFirstSaveAttempt(session, owner, key, keyFp)
+    const attempt = await this.beginFirstSaveAttempt(
+      session,
+      go,
+      owner,
+      key,
+      attemptKey,
+      fingerprint,
+    )
     // one client per save: the create + the bind read share it, so a
     // session landing mid-flight does not turn the second call into a
     // fresh not_signed_in on the same action
     const api = this.api()
-    const created = await this.runFirstSaveCreate(attempt, keyFp, (idempotencyKey) =>
-      api
-        .createFile({
-          workspaceId,
-          bytes,
-          filename,
-          title,
-          idempotencyKey,
-          ...createTarget,
-        })
-        .catch((error: unknown) => {
-          // S01-R4-3: the server's own size refusal, after the local preflight
-          // passed - re-wrapped exactly as the upload path does, so the renderer
-          // gets the basename, the size and the cap, never a bare too_large
-          if (error instanceof UniworkDocError && error.code === 'too_large') {
-            rethrowServerTooLarge(error, filename, bytes.byteLength, limits)
-          }
-          throw error
-        }),
-    )
+    const create = async (): Promise<UniworkDocSummary> => {
+      const document = await this.runFirstSaveCreate(attempt, attemptKey, (idempotencyKey) =>
+        api
+          .createFile({
+            workspaceId,
+            bytes,
+            filename,
+            title,
+            idempotencyKey,
+            ...createTarget,
+            go,
+          })
+          .catch((error: unknown) => {
+            // S01-R4-3: the server's own size refusal, after the local preflight
+            // passed - re-wrapped exactly as the upload path does, so the renderer
+            // gets the basename, the size and the cap, never a bare too_large
+            if (error instanceof UniworkDocError && error.code === 'too_large') {
+              rethrowServerTooLarge(error, filename, bytes.byteLength, limits)
+            }
+            throw error
+          }),
+      )
+      await this.noteFirstSaveDocument(attempt, document.id)
+      return document
+    }
+    const created = attempt.documentId ? undefined : await this.writeAs(go, create)
+    this.stillTheirs(go)
     return await this.bindFirstSaveDocument({
       session,
+      go,
       owner,
       tabPath,
       key,
       title,
       filename,
-      limits,
+      workspaceId,
+      createTarget,
       api,
       created,
       bytesChecksum,
       attempt,
-      onBindFailure: () => this.firstSaveKeys.delete(keyFp),
+      onSettled: async () => void this.firstSaveKeys.delete(attemptKey),
       writeWorkingCopy: (dir, name) => this.store.writeWorkingCopy(dir, name, bytes),
     })
   }
@@ -5986,6 +6196,7 @@ export class UniworkDocsService {
     workspaceId: string
     createTarget: UniworkCreateTarget
     limits: DocumentLimits
+    go: () => boolean
     /** the server refused the session as too small: the file fits one request */
     onThresholdDrift(): Promise<UniworkDocSummary>
   }): Promise<UniworkDocSummary> {
@@ -6000,6 +6211,7 @@ export class UniworkDocsService {
       mtimeMs,
       workspaceId,
       createTarget,
+      go,
     } = input
     const destination =
       'parentId' in createTarget && createTarget.parentId
@@ -6008,75 +6220,149 @@ export class UniworkDocsService {
     const bytesChecksum = await sha256File(tabPath)
     // the path may have been bound while the checksum streamed
     if (this.claimedFirstSave(owner, tabPath)) throw new UniworkDocError('conflict')
-    const keyFp = [owner, workspaceId, key, title, destination, bytesChecksum].join('')
+    const { attemptKey, fingerprint } = firstSaveAttemptKeys([
+      owner,
+      workspaceId,
+      key,
+      title,
+      destination,
+      bytesChecksum,
+    ])
     // S01-R2-4: see the buffered path - the durable record carries the key
-    const attempt = await this.beginFirstSaveAttempt(session, owner, key, keyFp)
-    let idempotencyKey = attempt.idempotencyKey
+    const attempt = await this.beginFirstSaveAttempt(
+      session,
+      go,
+      owner,
+      key,
+      attemptKey,
+      fingerprint,
+    )
     const api = this.api()
+    const resumeKey = uploadSessionKey(tabPath, size, mtimeMs)
+    this.stillTheirs(go)
+    const store = await this.uploadSessionStore(session)
+    // R1-BE-04: the chunked path copies the LIVE file after the server has
+    // validated the uploaded bytes. If the editor autosaved (or another process
+    // replaced the file) during the upload/checking interval, the copy would be
+    // a different generation than the document the server created, and binding
+    // it `ready` would silently declare those mismatched bytes as saved. The
+    // copied working copy is therefore stream-hashed and must equal the
+    // pre-upload hash, as the server's own `checksum_sha256` must; otherwise nothing
+    // is bound, the created row is compensated, and the user's file is left
+    // untouched (a disk copy, never a whole-file buffer).
+    const bind = (created?: UniworkDocSummary): Promise<UniworkDocSummary> =>
+      this.bindFirstSaveDocument({
+        session,
+        go,
+        owner,
+        tabPath,
+        key,
+        title,
+        filename,
+        workspaceId,
+        createTarget,
+        api,
+        created,
+        bytesChecksum,
+        attempt,
+        onSettled: async () => {
+          this.firstSaveKeys.delete(attemptKey)
+          // the document is bound by now: what is left behind is no reason to fail. The session may
+          // be of another upload of this file meanwhile, and that one is not this save's to end
+          const { keptSession } = attempt
+          if (!keptSession) return
+          await store?.remove(resumeKey, keptSession).catch(() => undefined)
+        },
+        writeWorkingCopy: (dir, name) => this.store.copyIntoWorkingCopy(dir, name, tabPath),
+        verifyWorkingCopy: async (copiedPath) =>
+          this.sameBytes(await sha256File(copiedPath), bytesChecksum),
+      })
+    if (attempt.documentId) return await bind()
     const probe = await readLocalFileProbe({ path: tabPath }, size, filename)
     const parentId = await this.uploadSessionParentId(api, {
       workspaceId,
       create: createTarget,
     })
-    const resumeKey = uploadSessionKey(tabPath, size, mtimeMs)
-    const store = await this.uploadSessionStore()
     // R1-BE-03: the same full-fingerprint rule as the new-document path - a
     // first save retried under another title or destination must not finish the
     // old command through the old session.
+    this.stillTheirs(go)
     const saved = (await store?.get(resumeKey)) ?? null
-    const resume = await this.resumeForCreate(api, saved, {
+    const resume = await this.resumeForCreate(api, go, saved, {
       workspaceId,
       folderId: parentId,
       title,
       filename,
     })
+    // UNI-3045: the saved session may have become a document in an earlier run
+    if (resume) attempt.repeated = true
+    let sessionId = ''
     let result: ChunkedUploadResult
     try {
-      result = await runChunkedUpload(api, {
-        target: { kind: 'workspace', workspaceId, parentId, title },
-        filename,
-        size,
-        readRange: (offset, length) => readFileRange(tabPath, offset, length),
-        probe,
-        idempotencyKey,
-        ...(resume ? { resume } : {}),
-        // R1-BE-08: a `409 idempotency_payload_mismatch` (or a session the
-        // server no longer knows) restarts under a NEW key, and the rejected
-        // one is dropped so no later retry of these bytes reuses it
-        freshIdempotencyKey: () => this.newIdempotencyKey(),
-        onIdempotencyKey: async (fresh) => {
-          this.firstSaveKeys.set(keyFp, fresh)
-          // the key this run leaves (refused, expired or unknown to D) is spent
-          this.spentFirstSaveKeys.add(attempt.idempotencyKey)
-          idempotencyKey = fresh
-          // S01-R2-4: the record follows the key the run adopted (a restored key
-          // D no longer knows, or one it refused, is replaced for good)
-          attempt.idempotencyKey = fresh
-          attempt.restored = false
-          await this.saveFirstSaveRecord(attempt, { state: 'pending' })
-        },
-        onSessionState: async (state) => {
-          await store?.put(resumeKey, {
-            sessionId: state.sessionId,
-            workspaceId,
-            folderId: parentId,
-            title,
-            filename,
-            path: tabPath,
-            size,
-            mtimeMs,
-            partSize: state.partSize,
-            totalParts: state.totalParts,
-            completedParts: state.completedParts,
-            expiresAt: state.expiresAt,
-            updatedAt: new Date().toISOString(),
-          })
-        },
+      // UNI-3045: the hashing, the reads and the parts take time: the session is neither opened
+      // nor completed for anybody else
+      result = await this.writeAs(go, async () => {
+        const answer = await runChunkedUpload(this.sessionWriter(api, go), {
+          target: { kind: 'workspace', workspaceId, parentId, title },
+          filename,
+          size,
+          readRange: (offset, length) => readFileRange(tabPath, offset, length),
+          probe,
+          idempotencyKey: attempt.idempotencyKey,
+          ...(resume ? { resume } : {}),
+          // R1-BE-08: a `409 idempotency_payload_mismatch` (or a session the
+          // server no longer knows) restarts under a NEW key, and the rejected
+          // one is dropped so no later retry of these bytes reuses it
+          freshIdempotencyKey: () => this.newIdempotencyKey(),
+          onIdempotencyKey: async (fresh) => {
+            this.firstSaveKeys.set(attemptKey, fresh)
+            // the key this run leaves (refused, expired or unknown to D) is spent
+            this.spentFirstSaveKeys.add(attempt.idempotencyKey)
+            // S01-R2-4: the record follows the key the run adopted (a restored key
+            // D no longer knows, or one it refused, is replaced for good)
+            attempt.idempotencyKey = fresh
+            attempt.restored = false
+            attempt.repeated = false
+            await this.saveFirstSaveRecord(attempt, { state: 'pending' })
+          },
+          onSessionState: async (state) => {
+            sessionId = state.sessionId
+            await store?.put(resumeKey, {
+              sessionId: state.sessionId,
+              workspaceId,
+              folderId: parentId,
+              title,
+              filename,
+              path: tabPath,
+              size,
+              mtimeMs,
+              partSize: state.partSize,
+              totalParts: state.totalParts,
+              completedParts: state.completedParts,
+              expiresAt: state.expiresAt,
+              updatedAt: new Date().toISOString(),
+            })
+          },
+        })
+        // UNI-3045: a repeated create key does not lead back to the document of a finished
+        // session, only the saved session does: that one goes once the document is on record
+        if (
+          answer.kind === 'upload' ||
+          (await this.noteFirstSaveDocument(attempt, answer.document.id, sessionId))
+        ) {
+          await store?.remove(resumeKey)
+        }
+        return answer
       })
     } catch (error) {
       if (error instanceof UniworkDocError && error.serverCode === 'upload_session_too_small') {
         // the limits cache was stale and the file fits one request
         await store?.remove(resumeKey)
+        if (!attempt.repeated) {
+          // UNI-3045: nothing was made under this key: the one request starts as a first try
+          this.firstSaveKeys.delete(attemptKey)
+          await this.dropFirstSaveRecord(attempt)
+        }
         return await input.onThresholdDrift()
       }
       if (error instanceof UniworkDocError && error.code === 'too_large') {
@@ -6084,47 +6370,14 @@ export class UniworkDocsService {
       }
       if (error instanceof UniworkDocError && error.code === 'idempotency_mismatch') {
         // S01-R2-4: the key D refused is spent - not for this process, not for the next
-        this.firstSaveKeys.delete(keyFp)
+        this.firstSaveKeys.delete(attemptKey)
         this.spentFirstSaveKeys.add(attempt.idempotencyKey)
         await this.dropFirstSaveRecord(attempt)
       }
       throw error
     }
-    await store?.remove(resumeKey)
     if (result.kind === 'upload') throw new UniworkDocError('malformed_response')
-    const created = result.document
-    // R1-BE-04: the chunked path copies the LIVE file after the server has
-    // validated the uploaded bytes. If the editor autosaved (or another process
-    // replaced the file) during the upload/checking interval, the copy would be
-    // a different generation than the document the server created, and binding
-    // it `ready` would silently declare those mismatched bytes as saved. The
-    // copied working copy is therefore stream-hashed and must equal BOTH the
-    // pre-upload hash and the server's own `checksum_sha256`; otherwise nothing
-    // is bound, the created row is compensated, and the user's file is left
-    // untouched (a disk copy, never a whole-file buffer).
-    return await this.bindFirstSaveDocument({
-      session,
-      owner,
-      tabPath,
-      key,
-      title,
-      filename,
-      limits: input.limits,
-      api,
-      created,
-      bytesChecksum,
-      attempt,
-      onBindFailure: () => this.firstSaveKeys.delete(keyFp),
-      writeWorkingCopy: (dir, name) => this.store.copyIntoWorkingCopy(dir, name, tabPath),
-      verifyWorkingCopy: async (copiedPath, serverChecksum) => {
-        const copied = await sha256File(copiedPath)
-        if (copied !== bytesChecksum || serverChecksum !== copied) {
-          throw new UniworkDocError('malformed_response', {
-            serverCode: 'upload_checksum_mismatch',
-          })
-        }
-      },
-    })
+    return await bind(result.document)
   }
 
   /**
@@ -6138,27 +6391,40 @@ export class UniworkDocsService {
    * `verifyWorkingCopy` (R1-BE-04), which runs on the copied path and throws
    * when the copy is not the bytes the server validated - so a source that
    * changed under the upload never binds.
+   *
+   * UNI-3045: a document an EARLIER try made is bound only as that try left it, by one read right
+   * before anything is written. In every other case the save refuses: nothing is written, made or
+   * trashed, and the record stays.
    */
   private async bindFirstSaveDocument(input: {
     session: { identity: SessionIdentity; epoch: number }
+    /** UNI-3045: false once it is no longer the starter's: bound for them still, told to nobody */
+    go: () => boolean
     owner: string
     tabPath: string
     key: string
     title: string
     filename: string
-    limits: DocumentLimits
+    workspaceId: string
+    createTarget: UniworkCreateTarget
     api: UniworkDocsClient
-    created: UniworkDocSummary
+    /** the answer that made the document; absent when an earlier try made it: the record names it */
+    created?: UniworkDocSummary
     bytesChecksum: string
     /** S01-R2-4: the durable record of this attempt, kept in step with the bind */
     attempt: FirstSaveAttempt
     writeWorkingCopy(dir: string, name: string): Promise<string>
     /** R1-BE-04: proves the copied working copy matches the uploaded bytes, or throws */
-    verifyWorkingCopy?(copiedPath: string, serverChecksum: string): Promise<void>
-    onBindFailure(): void
+    verifyWorkingCopy?(copiedPath: string): Promise<void>
+    /** the attempt is over: its document is bound, or in the trash by its own doing */
+    onSettled(): Promise<void>
   }): Promise<UniworkDocSummary> {
-    const { session, owner, tabPath, key, title, filename, api, created, bytesChecksum } = input
-    const createdTitle = created.title || title
+    const { session, owner, tabPath, key, title, filename, api, bytesChecksum } = input
+    const documentId = input.created?.id ?? input.attempt.documentId!
+    const earlier = input.attempt.repeated
+    const madeEarlier = new UniworkDocError('first_save_made_earlier' as UniworkDocErrorCode)
+    let read = false
+    let createdTitle = input.created?.title || title
     // S01-R2-4 fix2: ONE overwrite guard, whatever the key's provenance (fresh,
     // restored, cached across a retry) and whatever the copy's save state. A key
     // that answers a document whose store folder holds anything - a binding of any
@@ -6166,15 +6432,18 @@ export class UniworkDocsService {
     // inspected has been bound before: its copy may hold edits. Nothing is
     // written, nothing is archived (outside the compensating try on purpose), the
     // record catches up to `bound` and the existing `conflict` verdict answers.
+    // UNI-3045: without a binding of this document (one of a newer app counts), the file
+    // is not linked: the record stays, and another name makes a new document.
     // Only an absent or empty folder binds; a fresh key yields a fresh document id,
     // so the guard costs nothing on the ordinary path.
-    const held = await this.inspectFirstSaveFolder(session.identity, created.id)
+    const held = await this.inspectFirstSaveFolder(session.identity, documentId)
     if (held.kind === 'held') {
+      if (!held.linked) throw madeEarlier
       this.firstSaveDone.add(`${owner}${key}`)
-      input.onBindFailure()
+      await input.onSettled()
       await this.saveFirstSaveRecord(input.attempt, {
         state: 'bound',
-        documentId: created.id,
+        documentId,
         ...(held.copy ? { workingCopyPath: held.copy } : {}),
       })
       throw new UniworkDocError('conflict')
@@ -6189,11 +6458,35 @@ export class UniworkDocsService {
       if (this.claimedFirstSave(owner, tabPath)) throw new UniworkDocError('conflict')
       // the create summary carries no revision: the read binds the same
       // fields the open flow binds (revision, version, checksum, level)
-      const detail = await api.getDocument(created.id)
+      const detail = await api.getDocument(documentId).catch((error: unknown) => {
+        const refused = error instanceof UniworkDocError && DOCUMENT_REFUSED.has(error.code)
+        throw earlier && refused ? madeEarlier : error
+      })
+      read = true
+      const created: UniworkDocSummary = input.created ?? {
+        id: documentId,
+        workspaceId: detail.workspaceId,
+        title: detail.title,
+        format: formatForName(detail.file.filename),
+        updatedAt: '',
+        ...actionFlags(detail.myLevel, detail.archivedAt),
+      }
+      createdTitle = created.title || title
+      const folder = 'parentId' in input.createTarget ? input.createTarget.parentId : undefined
+      const asSaved =
+        detail.file.checksumSha256 === bytesChecksum &&
+        detail.workspaceId === input.workspaceId &&
+        // My Folder has no id here; a document moved out of it has another revision
+        (!folder || detail.parentId === undefined || detail.parentId === folder) &&
+        accessFor(detail.myLevel) === 'edit'
+      if (earlier && !(isAsMade(detail) && asSaved)) throw madeEarlier
+      // the bytes this try sent: others are somebody's work, or the file changed as it went up
+      if (!isAsMade(detail) && detail.file.checksumSha256 !== bytesChecksum) throw madeEarlier
+      this.sameBytes(detail.file.checksumSha256, bytesChecksum)
       const dir = this.store.dirFor(
         session.identity.deploymentId,
         session.identity.accountId,
-        created.id,
+        documentId,
       )
       const name = workingCopyName(title, detail.file.filename, formatForName(filename)!)
       const path = await input.writeWorkingCopy(dir, name)
@@ -6203,11 +6496,11 @@ export class UniworkDocsService {
       // drifted from the bytes the server validated. The throw lands in the
       // compensation catch below: the created row is archived and the user's
       // own file is never touched.
-      await input.verifyWorkingCopy?.(path, detail.file.checksumSha256)
+      await input.verifyWorkingCopy?.(path)
       const binding = withServerContext(
         {
           schema: 2,
-          documentId: created.id,
+          documentId,
           workspaceId: detail.workspaceId || created.workspaceId,
           orgId: detail.organizationId,
           title: detail.title,
@@ -6238,13 +6531,14 @@ export class UniworkDocsService {
       // notification whose failure is logged, never a retryable answer - a
       // retry of this path is refused by firstSaveDone above.
       this.firstSaveDone.add(`${owner}${key}`)
-      input.onBindFailure()
+      await input.onSettled()
       // S01-R2-4: the same fact, durably: a restart refuses the original too
       await this.saveFirstSaveRecord(input.attempt, {
         state: 'bound',
-        documentId: created.id,
+        documentId,
         workingCopyPath: path,
       })
+      if (!input.go()) return created
       try {
         this.deps.notifyPathRenamed?.(tabPath, path)
       } catch (error) {
@@ -6286,43 +6580,71 @@ export class UniworkDocsService {
           )
         }
       }
+      // UNI-3045: the next person's sign-in does not trash this document. The attempt's record
+      // stays in its owner's store, so their next try is answered with the same document. Another
+      // organization of the same person is no reason to keep it: their next save of this file
+      // there would write over that record
+      const theirs = (): boolean => {
+        const now = this.deps.identity()
+        return (
+          now?.accountId === session.identity.accountId &&
+          now.deploymentId === session.identity.deploymentId
+        )
+      }
+      // the refusal above, or an earlier try's document that could not be read: nothing was done
+      if (error === madeEarlier || (earlier && !read) || !theirs()) throw error
       console.warn(
-        `uniwork docs: first-save: binding ${created.id} failed; archiving the created document`,
+        `uniwork docs: first-save: binding ${documentId} failed`,
         error instanceof UniworkDocError ? error.code : 'unknown',
       )
-      try {
-        await api.archive(created.id, this.newIdempotencyKey())
-      } catch (archiveError) {
-        console.warn(
-          `uniwork docs: first-save: created document ${created.id} could not be archived`,
-          archiveError instanceof UniworkDocError ? archiveError.code : 'unknown',
-        )
+      // only what this very try made goes to the trash, and only as it was made
+      const unchanged = !earlier && (await api.getDocument(documentId).then(isAsMade, () => false))
+      if (!theirs()) throw error
+      const trashed =
+        unchanged &&
+        (await api.archive(documentId, this.newIdempotencyKey()).then(
+          () => true,
+          (archiveError: unknown) => {
+            console.warn(
+              `uniwork docs: first-save: created document ${documentId} could not be archived`,
+              archiveError instanceof UniworkDocError ? archiveError.code : 'unknown',
+            )
+            return false
+          },
+        ))
+      if (!trashed) {
         throw new UniworkDocError('first_save_orphaned' as UniworkDocErrorCode, {
-          documentId: created.id,
+          documentId,
           documentTitle: createdTitle,
         })
       }
       // compensated: the attempt's key is spent - a retry re-creates (binding
       // the trashed row would resurrect it without its own save)
-      input.onBindFailure()
+      await input.onSettled()
       await this.dropFirstSaveRecord(input.attempt)
       const raced = error instanceof UniworkDocError && error.code === 'conflict'
       throw new UniworkDocError(
         (raced ? 'conflict' : 'first_save_bind_failed') as UniworkDocErrorCode,
-        { documentId: created.id, documentTitle: createdTitle },
+        { documentId, documentTitle: createdTitle },
       )
     }
   }
 
+  private sameBytes(checksum: string, sent: string): void {
+    if (checksum !== sent) {
+      throw new UniworkDocError('malformed_response', { serverCode: 'upload_checksum_mismatch' })
+    }
+  }
+
   /**
-   * S01-R2-4: the durable first-save record store of the live session, or null
+   * S01-R2-4: the durable store of the session an action started under, or null
    * when there is none to use (no store, a locked keychain, or the session moved
    * off the account the action started under: a record is never read or written
    * for another owner).
    */
-  private async firstSaveStore(session: {
+  private async ownStore(session: {
     identity: SessionIdentity
-  }): Promise<FirstSaveStore | null> {
+  }): Promise<Extract<SyncStoreOpen, { kind: 'ok' }> | null> {
     const sync = this.deps.syncStore
     if (!sync) return null
     const scoped = (): boolean => {
@@ -6343,7 +6665,15 @@ export class UniworkDocsService {
     if (!swept || swept.kind !== 'ok' || !scoped()) return null
     const own = await sync.open().catch(() => null)
     if (!own || own.kind !== 'ok' || !scoped()) return null
-    return createFirstSaveStore(own.records(FIRST_SAVES_STORE_REGISTRATION.name))
+    return own
+  }
+
+  /** S01-R2-4: the first-save records of that session (see `ownStore`) */
+  private async firstSaveStore(session: {
+    identity: SessionIdentity
+  }): Promise<FirstSaveStore | null> {
+    const own = await this.ownStore(session)
+    return own && createFirstSaveStore(own.records(FIRST_SAVES_STORE_REGISTRATION.name))
   }
 
   /**
@@ -6429,11 +6759,12 @@ export class UniworkDocsService {
    * or empty is `free`; any entry (a binding of any state or schema, an unreadable
    * one, a working copy, a stray file) and any failure to look (EIO, EPERM: unknown)
    * is `held`, and `copy` is the working copy the CURRENT binding names when it reads.
+   * `linked`: there is such a binding, or one of a newer app that this build does not read.
    */
   private async inspectFirstSaveFolder(
     identity: SessionIdentity,
     documentId: string,
-  ): Promise<{ kind: 'free' } | { kind: 'held'; copy?: string }> {
+  ): Promise<{ kind: 'free' } | { kind: 'held'; linked: boolean; copy?: string }> {
     let dir: string
     try {
       dir = this.store.dirFor(identity.deploymentId, identity.accountId, documentId)
@@ -6445,16 +6776,14 @@ export class UniworkDocsService {
     try {
       names = await readdir(dir)
     } catch (error) {
-      return errorCodeOf(error) === 'ENOENT' ? { kind: 'free' } : { kind: 'held' }
+      return errorCodeOf(error) === 'ENOENT' ? { kind: 'free' } : { kind: 'held', linked: false }
     }
     if (names.length === 0) return { kind: 'free' }
     const binding = await this.store.readDir(dir)
-    return {
-      kind: 'held',
-      ...(binding && binding.documentId === documentId
-        ? { copy: join(dir, binding.filename) }
-        : {}),
+    if (binding?.documentId === documentId) {
+      return { kind: 'held', linked: true, copy: join(dir, binding.filename) }
     }
+    return { kind: 'held', linked: bindingKindAt(dir) === 'newer' }
   }
 
   /**
@@ -6467,14 +6796,17 @@ export class UniworkDocsService {
    */
   private async beginFirstSaveAttempt(
     session: { identity: SessionIdentity },
+    go: () => boolean,
     owner: string,
     key: string,
-    keyFp: string,
+    attemptKey: string,
+    fingerprint: string,
   ): Promise<FirstSaveAttempt> {
+    // UNI-3045: the flush and the reads took time: no record of a save that will not be sent
+    this.stillTheirs(go)
     const store = await this.firstSaveStore(session)
     const recordKey = firstSaveKey(owner, key)
-    const fingerprint = sha256Hex(new TextEncoder().encode(keyFp))
-    let idempotencyKey = this.firstSaveKeys.get(keyFp)
+    let idempotencyKey = this.firstSaveKeys.get(attemptKey)
     let restored = false
     if (!idempotencyKey) {
       const saved = await store?.get(recordKey).catch(() => null)
@@ -6484,14 +6816,44 @@ export class UniworkDocsService {
         !this.spentFirstSaveKeys.has(saved.idempotencyKey)
       ) {
         idempotencyKey = saved.idempotencyKey
+        // the next try in this process has the key and does not look here again
+        this.firstSaveDocuments.set(idempotencyKey, { documentId: saved.documentId })
         restored = true
       }
     }
+    const repeated = idempotencyKey !== undefined
     idempotencyKey ??= this.newIdempotencyKey()
-    this.firstSaveKeys.set(keyFp, idempotencyKey)
-    const attempt: FirstSaveAttempt = { store, recordKey, idempotencyKey, fingerprint, restored }
+    this.firstSaveKeys.set(attemptKey, idempotencyKey)
+    const attempt: FirstSaveAttempt = {
+      store,
+      recordKey,
+      idempotencyKey,
+      fingerprint,
+      restored,
+      repeated,
+      ...this.firstSaveDocuments.get(idempotencyKey),
+    }
     await this.saveFirstSaveRecord(attempt, { state: 'pending' })
     return attempt
+  }
+
+  /**
+   * UNI-3045: the document is made: a try after this one binds it, with no other create. Answers
+   * whether the record was written.
+   */
+  private async noteFirstSaveDocument(
+    attempt: FirstSaveAttempt,
+    documentId: string,
+    sessionId?: string,
+  ): Promise<boolean> {
+    attempt.documentId = documentId
+    const written = await this.saveFirstSaveRecord(attempt, { state: 'pending' })
+    if (!written) attempt.keptSession = sessionId
+    this.firstSaveDocuments.set(attempt.idempotencyKey, {
+      documentId,
+      keptSession: attempt.keptSession,
+    })
+    return written
   }
 
   /**
@@ -6506,7 +6868,7 @@ export class UniworkDocsService {
    */
   private async runFirstSaveCreate<T>(
     attempt: FirstSaveAttempt,
-    keyFp: string,
+    attemptKey: string,
     create: (idempotencyKey: string) => Promise<T>,
   ): Promise<T> {
     try {
@@ -6515,24 +6877,26 @@ export class UniworkDocsService {
       if (error instanceof UniworkDocError && error.code === 'idempotency_mismatch') {
         // S01-R2-3: the retained key is wrong for this body and must not pin
         // the path until restart
-        this.firstSaveKeys.delete(keyFp)
+        this.firstSaveKeys.delete(attemptKey)
         this.spentFirstSaveKeys.add(attempt.idempotencyKey)
         await this.dropFirstSaveRecord(attempt)
       } else if (
         attempt.restored &&
         error instanceof UniworkDocError &&
-        (error.status === 404 ||
+        // UNI-3045: a bare 404 is a proxy's, and says nothing about the key
+        (error.code === 'not_found' ||
           (error.status === 409 && error.serverCode === 'document_upload_invalid'))
       ) {
         this.spentFirstSaveKeys.add(attempt.idempotencyKey)
         await this.dropFirstSaveRecord(attempt)
         attempt.idempotencyKey = this.newIdempotencyKey()
         attempt.restored = false
-        this.firstSaveKeys.set(keyFp, attempt.idempotencyKey)
+        attempt.repeated = false
+        this.firstSaveKeys.set(attemptKey, attempt.idempotencyKey)
         await this.saveFirstSaveRecord(attempt, { state: 'pending' })
         return await create(attempt.idempotencyKey).catch(async (again: unknown) => {
           if (again instanceof UniworkDocError && again.code === 'idempotency_mismatch') {
-            this.firstSaveKeys.delete(keyFp)
+            this.firstSaveKeys.delete(attemptKey)
             this.spentFirstSaveKeys.add(attempt.idempotencyKey)
             await this.dropFirstSaveRecord(attempt)
           }
@@ -6550,20 +6914,23 @@ export class UniworkDocsService {
   private async saveFirstSaveRecord(
     attempt: FirstSaveAttempt,
     state: { state: 'pending' } | { state: 'bound'; documentId: string; workingCopyPath?: string },
-  ): Promise<void> {
-    if (!attempt.store) return
+  ): Promise<boolean> {
+    if (!attempt.store) return false
     try {
       const written = await attempt.store.put(attempt.recordKey, {
         idempotencyKey: attempt.idempotencyKey,
         fingerprint: attempt.fingerprint,
+        ...(attempt.documentId ? { documentId: attempt.documentId } : {}),
         ...state,
         at: new Date().toISOString(),
       })
       if (written.kind !== 'ok') {
         console.warn('uniwork docs: first-save: the restart record was not stored:', written.kind)
       }
+      return written.kind === 'ok'
     } catch {
       console.warn('uniwork docs: first-save: the restart record was not stored')
+      return false
     }
   }
 
@@ -6654,7 +7021,7 @@ export class UniworkDocsService {
   renameDocument(
     documentId: string,
     name: string,
-    options?: { shareWithWorkspace?: boolean },
+    options: UniworkWriteOwner & { shareWithWorkspace?: boolean },
   ): Promise<UniworkDocActionResult<UniworkDocSummary>> {
     return actionResult(
       async () => {
@@ -6666,39 +7033,48 @@ export class UniworkDocsService {
         // folder's own, tighter cap needs the document's kind, which the read
         // below answers (FD-11)
         const nameAtDocumentCap = requireName(name)
-        const ref = await this.api().documentRef(documentId)
-        const title =
-          ref.kind === 'folder' ? requireName(name, MAX_FOLDER_NAME_RUNES) : nameAtDocumentCap
-        if (ref.myLevel !== 'edit' && ref.myLevel !== 'manage') {
-          throw new UniworkDocError('forbidden')
-        }
-        // SD-D2, the web's first-save rule (first-save-naming.tsx): the PATCH also carries
-        // `visibility: "workspace"` only for a manager and only while the document is not
-        // already shared; only a literal true asks for it
-        const shareNow =
-          options?.shareWithWorkspace === true &&
-          ref.myLevel === 'manage' &&
-          ref.visibility !== 'workspace'
-        if (title === ref.title && !shareNow) return this.summaryOf(ref)
-        const renamed = await this.api().rename({
-          documentId,
-          revision: ref.revision,
-          title,
-          ...(shareNow ? { visibility: 'workspace' as const } : {}),
+        const go = this.writeCheck(session, options ?? {})
+        const { ref, renamed } = await this.writeAs(go, async () => {
+          const ref = await this.api().documentRef(documentId)
+          const title =
+            ref.kind === 'folder' ? requireName(name, MAX_FOLDER_NAME_RUNES) : nameAtDocumentCap
+          if (ref.myLevel !== 'edit' && ref.myLevel !== 'manage') {
+            throw new UniworkDocError('forbidden')
+          }
+          // SD-D2, the web's first-save rule (first-save-naming.tsx): the PATCH also carries
+          // `visibility: "workspace"` only for a manager and only while the document is not
+          // already shared; only a literal true asks for it
+          const shareNow =
+            options?.shareWithWorkspace === true &&
+            ref.myLevel === 'manage' &&
+            ref.visibility !== 'workspace'
+          if (title === ref.title && !shareNow) return { ref, renamed: null }
+          const renamed = await this.api().rename({
+            documentId,
+            revision: ref.revision,
+            title,
+            ...(shareNow ? { visibility: 'workspace' as const } : {}),
+            go,
+          })
+          // this service's own rename: only the revision it produced is its echo,
+          // so a genuine later change for another revision is still followed (R1-6)
+          this.selfRenamed.set(documentId, renamed.revision)
+          return { ref, renamed }
         })
-        // this service's own rename: only the revision it produced is its echo,
-        // so a genuine later change for another revision is still followed (R1-6)
-        this.selfRenamed.set(documentId, renamed.revision)
+        if (!renamed) return this.summaryOf(ref)
         // FD-11: the row's title changed for every view of the tree (not for a
         // no-op rename, which returned above)
         this.pushTreeChangedFor(session, renamed.summary.workspaceId)
         // Visibility-only PATCHes change the revision just like a rename.
-        await this.followMetadataChange(
-          session,
-          documentId,
-          renamed.summary,
-          ref.revision,
-          renamed.revision,
+        await this.writeAs(go, () =>
+          this.followMetadataChange(
+            session,
+            go,
+            documentId,
+            renamed.summary,
+            ref.revision,
+            renamed.revision,
+          ),
         )
         return renamed.summary
       },
@@ -6788,11 +7164,13 @@ export class UniworkDocsService {
    * An envelope-less 404 / 501 of the copy route (not the re-read) answers `endpointMissing`; a
    * coded one (`404 not_found`: the source went between the re-read and the POST) is a normal failure.
    */
-  copyDocument(input: {
-    documentId: string
-    title?: string
-    idempotencyKey?: string
-  }): Promise<UniworkDocActionResult<UniworkDocSummary>> {
+  copyDocument(
+    input: {
+      documentId: string
+      title?: string
+      idempotencyKey?: string
+    } & UniworkWriteOwner,
+  ): Promise<UniworkDocActionResult<UniworkDocSummary>> {
     return actionResult(
       async () => {
         const session = this.captureActionSession()
@@ -6802,33 +7180,36 @@ export class UniworkDocsService {
           typeof input.title === 'string' && input.title.trim()
             ? requireName(input.title)
             : undefined
-        const ref = await this.api()
-          .documentRef(documentId)
-          // the re-read failing (a vanished document) says nothing about the copy route: drop the
-          // status so a 404 here never hides the action for the session
-          .catch((error: unknown) => {
-            if (error instanceof UniworkDocError) {
-              throw new UniworkDocError(error.code, { serverCode: error.serverCode })
-            }
-            throw error
+        const go = this.writeCheck(session, input)
+        const created = await this.writeAs(go, async () => {
+          const ref = await this.api()
+            .documentRef(documentId)
+            // the re-read failing (a vanished document) says nothing about the copy route: drop
+            // the status so a 404 here never hides the action for the session
+            .catch((error: unknown) => {
+              if (error instanceof UniworkDocError) {
+                throw new UniworkDocError(error.code, { serverCode: error.serverCode })
+              }
+              throw error
+            })
+          if (ref.myLevel !== 'edit' && ref.myLevel !== 'manage') {
+            throw new UniworkDocError('forbidden')
+          }
+          if (ref.archivedAt) throw new UniworkDocError('document_deleted')
+          if (ref.shelvedAt) throw new UniworkDocError('document_archived')
+          if (ref.kind === 'folder') throw new UniworkDocError('unsupported_format')
+          if (ref.kind === 'page') throw new UniworkDocError('page_copy_not_supported')
+          if (ref.ownerKind) throw new UniworkDocError('owner_requires_copy')
+          const given = typeof input.idempotencyKey === 'string' ? input.idempotencyKey : ''
+          return this.api().copyDocument({
+            documentId,
+            ...(title ? { title } : {}),
+            parentId: null,
+            idempotencyKey: COPY_KEY_SHAPE.test(given)
+              ? `uniwork-doc-copy-${given}`
+              : this.newIdempotencyKey(),
+            go,
           })
-        if (!this.sessionLive(session)) throw new UniworkDocError('not_signed_in')
-        if (ref.myLevel !== 'edit' && ref.myLevel !== 'manage') {
-          throw new UniworkDocError('forbidden')
-        }
-        if (ref.archivedAt) throw new UniworkDocError('document_deleted')
-        if (ref.shelvedAt) throw new UniworkDocError('document_archived')
-        if (ref.kind === 'folder') throw new UniworkDocError('unsupported_format')
-        if (ref.kind === 'page') throw new UniworkDocError('page_copy_not_supported')
-        if (ref.ownerKind) throw new UniworkDocError('owner_requires_copy')
-        const given = typeof input.idempotencyKey === 'string' ? input.idempotencyKey : ''
-        const created = await this.api().copyDocument({
-          documentId,
-          ...(title ? { title } : {}),
-          parentId: null,
-          idempotencyKey: COPY_KEY_SHAPE.test(given)
-            ? `uniwork-doc-copy-${given}`
-            : this.newIdempotencyKey(),
         })
         this.pushTreeChangedFor(session, created.summary.workspaceId)
         return created.summary
@@ -7460,6 +7841,38 @@ export class UniworkDocsService {
   }
 
   /**
+   * UNI-3045: "Lưu vào thư mục" on a source row, as the web's: a copy of the file in a folder of
+   * the workspace on screen. The server decides who may; its refusal comes back in its own code.
+   */
+  saveSource(input: UniworkSaveSourceInput): Promise<UniworkDocActionResult<UniworkDocSummary>> {
+    return actionResult(
+      async () => {
+        const session = this.captureActionSession()
+        if (!input || typeof input.workspaceId !== 'string' || typeof input.sourceId !== 'string') {
+          throw new UniworkDocError('not_found')
+        }
+        uniworkId(input.workspaceId)
+        uniworkSourceId(input.sourceId)
+        const parentId = input.folderId === null ? null : uniworkId(input.folderId)
+        const given = typeof input.idempotencyKey === 'string' ? input.idempotencyKey : ''
+        const go = this.writeCheck(session, input)
+        const created = await this.writeAs(go, () =>
+          this.api().saveSource(input.workspaceId, input.sourceId, {
+            parentId,
+            idempotencyKey: COPY_KEY_SHAPE.test(given)
+              ? `uniwork-doc-save-source-${given}`
+              : this.newIdempotencyKey(),
+            go,
+          }),
+        )
+        this.pushTreeChangedFor(session, input.workspaceId)
+        return created
+      },
+      { namesShelved: true },
+    )
+  }
+
+  /**
    * UNI-1961: a source row's Download (the web's primary action when it cannot
    * view the file): the save dialog suggests the file's own name, then the
    * bytes are read and written there. A cancelled dialog reads nothing.
@@ -7884,12 +8297,16 @@ export class UniworkDocsService {
     return result
   }
 
-  /** the binding rewrite that follows a title change, plus the pushes it owes */
+  /**
+   * the binding rewrite that follows a title change, plus the pushes it owes; they are not told
+   * once `go` says the person or the organization changed (UNI-3045)
+   */
   private async applyTitle(
     doc: Binding,
     title: string,
     local: string,
     announce: boolean,
+    go: () => boolean = () => true,
   ): Promise<void> {
     const dir = dirname(local)
     let filename = doc.filename
@@ -7918,6 +8335,7 @@ export class UniworkDocsService {
       }
     }
     const written = await this.store.write(dir, { ...doc, title, filename })
+    if (!go()) return
     const fresh = written ? this.store.lookup(path) : null
     if (fresh) this.publish(toStatus(fresh))
     if (path !== local) this.deps.notifyPathRenamed?.(local, path)
@@ -7932,6 +8350,7 @@ export class UniworkDocsService {
    * advance a matching base: a rename or move must never adopt someone else's edit. */
   private async followMetadataChange(
     session: { identity: SessionIdentity; epoch: number; apiOrigin?: string | null },
+    go: () => boolean,
     documentId: string,
     summary: UniworkDocSummary,
     previousRevision: string,
@@ -7957,7 +8376,8 @@ export class UniworkDocsService {
         (existing.state === 'ready' || existing.state === 'saved' || existing.state === 'dirty') &&
         !this.coordinator.isSaving(local)
       const next = canAdvance ? { ...existing, baseRevision: revision } : existing
-      if (existing.title !== summary.title) await this.applyTitle(next, summary.title, local, false)
+      if (existing.title !== summary.title)
+        await this.applyTitle(next, summary.title, local, false, go)
       else if (canAdvance) await this.store.write(dir, next)
     })
   }
@@ -8851,6 +9271,7 @@ export class UniworkDocsService {
       path: doc.path,
       doc,
       owner: { deploymentId: doc.deploymentId, accountId: doc.userId },
+      writer: { accountId: doc.userId, organizationId: this.deps.selectedOrg?.()?.id ?? '' },
       controller,
       fromClose: !!opts.fromClose,
       onNotWritten: opts.onNotWritten,
@@ -9436,6 +9857,10 @@ export class UniworkDocsService {
       lockOn(error)
       return aborted() ? { kind: 'closed' } : failed()
     }
+    // UNI-3045: asked before the copy is sent, not after: once the server holds the copy, the
+    // steps below finish it or archive it
+    const go = this.writeCheck(copySession, open.writer)
+    if (!go()) return aborted() ? { kind: 'closed' } : failed()
     let created: { summary: UniworkDocSummary; revision: string }
     try {
       created = await api.copyDocument({
@@ -9443,6 +9868,7 @@ export class UniworkDocsService {
         title,
         parentId,
         idempotencyKey: this.newIdempotencyKey(),
+        go,
       })
     } catch (error) {
       if (aborted()) return { kind: 'closed' }

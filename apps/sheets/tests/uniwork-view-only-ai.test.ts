@@ -8,7 +8,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { AiChatPanel } from '../src/renderer/ai/AiChatPanel'
+import { NoticedChatPanel } from './helpers/noticed-chat-panel'
 import { createFilesSkill } from '../src/renderer/ai/files-skill'
 import { createSearchSkill } from '../src/renderer/ai/search-skill'
 import {
@@ -156,7 +156,7 @@ describe('view-only wiring', () => {
         createElement(
           LocaleProvider,
           { initial: 'vi', children: null },
-          createElement(AiChatPanel, {
+          createElement(NoticedChatPanel, {
             isOpen: true,
             hasContent: true,
             viewOnly,

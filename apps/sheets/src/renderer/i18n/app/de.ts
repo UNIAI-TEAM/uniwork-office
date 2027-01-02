@@ -156,17 +156,17 @@ export const de = {
   appPieExplosion: 'Kreisexplosion',
   appHoleSize: 'Größe des Ringinneren',
   appSelectDataSource: 'Datenquelle auswählen',
-  appSeriesNeedsValues: 'Die Reihe „{name}“ benötigt einen Wertebereich (z. B. B2:B13).',
+  appSeriesNeedsValues: 'Bereich wie B2:B13 eingeben.',
   appChartNoRepoint: 'Bei diesem Diagramm können die Datenbereiche nicht neu zugewiesen werden.',
   appKeepOneSeries: 'Behalten Sie mindestens eine Reihe.',
   appNoCategoriesToSwitch: 'Keine Kategorien zum Wechseln.',
   appSelectDataUnsupported:
     'Das Ändern der Datenquelle dieses Diagrammtyps wird nicht unterstützt.',
-  appSeriesName: 'Reihenname',
+  appSeriesName: 'Name',
   appSeriesType: 'Reihentyp',
   appSecondaryAxis: 'Sekundärachse',
-  appValuesRange: 'Wertebereich',
-  appCategoriesRange: 'Kategoriebereich',
+  appValuesRange: 'Y-Werte',
+  appCategoriesRange: 'Horizontale Achsenbeschriftungen (Rubrik)',
   appKeepUnchanged: 'Unverändert lassen',
   appValuesRangeExample: 'z. B. B2:B13',
   appCategoriesRangeExample: 'z. B. A2:A13',
@@ -354,6 +354,16 @@ export const de = {
   appSparklineOutsideGrid: 'Die Zielzellen der Sparklines liegen außerhalb des Tabellenrasters.',
   appSparklinesInserted:
     '{count} Sparkline(s) in der Spalte rechts neben der Auswahl eingefügt — {saveKeys} speichert in die Datei.',
+  appSavePivotTorn:
+    'Die PivotTable „{name}“ ist nicht in der Datei: In ihr oder in ihren Quelldaten wurden Zeilen oder Spalten eingefügt, gelöscht oder verschoben. Machen Sie das rückgängig und speichern Sie erneut.',
+  appSaveLateUnsaved:
+    'Die Datei wurde geschrieben, enthält aber die Änderungen während des Speicherns noch nicht. Speichern Sie erneut.',
+  appSaveNotReopened:
+    'Die Datei wurde gespeichert, konnte aber nicht wieder geöffnet werden. Ihre Änderungen bleiben hier. Speichern Sie erneut.',
+  appOtherWorkbookNow:
+    'Es wurde nichts geändert: Die Arbeitsmappe oder das Blatt, in dem Sie begonnen haben, ist nicht mehr geöffnet.',
+  appSaveLateStranded:
+    'Zeilen oder Spalten wurden während des Speicherns geändert und können nicht zusammen mit den neuen Tabellen geschrieben werden. Machen Sie die Änderung rückgängig, speichern Sie und führen Sie sie erneut aus.',
   appSaveHeldStranded:
     'PivotTables/Tabellen können nicht zusammen mit neuen Blättern plus Zeilen-/Spaltenänderungen gespeichert werden — speichern Sie zuerst die Struktur und fügen Sie sie dann hinzu.',
   appSaveSecondCanceled:
@@ -364,6 +374,7 @@ export const de = {
   appLargeFilterApplying: 'Filter wird auf die Datei angewendet …',
   appLargeFilterSelectValues:
     'Heben Sie die Auswahl auf und wählen Sie die gewünschten Werte. Die Suche umfasst die gesamte Spalte.',
+  appChangeRunning: 'Eine andere Änderung läuft noch. Versuchen Sie es danach erneut.',
   appReadyInitial: 'Bereit für einen lokalen, deterministischen Mind-Befehl.',
   appAiThinking: 'Mind denkt nach…',
   appAiDone: 'Mind ist fertig',
@@ -507,12 +518,9 @@ export const de = {
   appPivotTooManyColLines: 'Die PivotTable hat mehr als 1.000 Spaltenlayoutlinien.',
   appPivotNeedsValues: 'Die PivotTable benötigt ein Wertfeld.',
   appPivotTooManyRowLines: 'Die PivotTable hat mehr als 20.000 Zeilenlayoutlinien.',
-  appPivotOverlapSource:
-    'Die PivotTable-Ausgabe würde ihren Quellbereich überschneiden — wählen Sie eine andere Zielzelle.',
-  appPivotOverlapExisting:
-    'Die PivotTable-Ausgabe würde eine vorhandene PivotTable auf dem Zielblatt überschneiden.',
-  appPivotOverlapSession:
-    'Die PivotTable-Ausgabe würde die in dieser Sitzung erstellte PivotTable „{name}“ überschneiden.',
+  appPivotOverlapSource: 'Überschneidet den Quellbereich.',
+  appPivotOverlapExisting: 'Überschneidet eine vorhandene PivotTable.',
+  appPivotOverlapSession: 'Überschneidet die PivotTable „{name}“.',
   appPivotNameUsed: 'Der PivotTable-Name „{name}“ wurde in dieser Sitzung bereits verwendet.',
   appActiveCellFallback: 'die aktive Zelle',
   appFormulaStartsEquals: 'Eine Formel beginnt mit „=“.',
@@ -521,24 +529,21 @@ export const de = {
   appFormulaSet: 'Formel in {cell} geschrieben.',
   appSelectSourceRangeFirst: 'Wählen Sie zuerst den Quelldatenbereich aus.',
   appSelectRangeWithHeader: 'Wählen Sie einen Datenbereich mit Kopfzeile aus.',
-  appSubtotalSameColumns: 'Wählen Sie unterschiedliche Spalten für Gruppe und Werte.',
+  appSubtotalSameColumns: 'Wählen Sie zwei verschiedene Spalten.',
   appRangeNoDataRows: 'Der ausgewählte Bereich enthält keine Datenzeilen.',
-  appSubtotalTooManyGroups:
-    'Zu viele Gruppen (max. 200) — sortieren Sie zuerst nach der Gruppenspalte.',
+  appSubtotalTooManyGroups: 'Mehr als 200 Gruppen. Sortieren Sie zuerst.',
   appSubtotalInsertFailed: 'Die Teilergebniszeilen können nicht eingefügt werden.',
   appSubtotalsInserted: 'Teilergebnisse eingefügt: {count} Gruppe(n) plus ein Gesamtergebnis.',
   appSelectTargetCellFirst: 'Wählen Sie zuerst die Zielzelle aus.',
   appConsolidateBadRef: 'Kein gültiger Bezug: {ref}.',
   appNoSheetNamed: 'Kein Blatt namens „{name}“.',
   appConsolidateEmptySources: 'Die Quellbereiche sind leer.',
-  appConsolidateOverlap:
-    'Der Ausgabebereich überschneidet einen Quellbereich — wählen Sie eine andere Zielzelle.',
+  appConsolidateOverlap: 'Ergebnis überschneidet einen Quellbereich.',
   appConsolidateWriteFailed: 'Die Konsolidierung kann nicht geschrieben werden.',
   appConsolidateDone: '{count} Bereich(e) in {cell} konsolidiert ({rows}×{columns} Live-Formeln).',
   appConsolidateMaxMinLabels:
     'Max und Min werden mit Beschriftungen in der linken Spalte nicht unterstützt — verwenden Sie stattdessen die Konsolidierung nach Position.',
-  appConsolidateLabelNeedsCols:
-    'Der Beschriftungsmodus benötigt mindestens zwei Spalten pro Bereich (Beschriftungen plus eine Wertspalte).',
+  appConsolidateLabelNeedsCols: 'Jeder Bereich braucht mindestens zwei Spalten.',
   appConsolidateNoLabels: 'Keine Beschriftungen in der linken Spalte der Quellbereiche gefunden.',
   appOutlineNeedsFile:
     'Öffnen Sie zuerst eine XLSX-Datei — Gliederungsgruppen werden in die Datei geschrieben.',
@@ -778,6 +783,9 @@ export const de = {
   appRecalcPartial:
     'Formeln anhand Ihrer Bearbeitungen neu berechnet — {count} behielten zwischengespeicherte Werte (Funktionen, die dem Ersatzmodul fehlen).',
   appRecalcDone: 'Formeln anhand Ihrer Bearbeitungen neu berechnet ({count} Zellen, Ersatzmodul).',
+  appReadOnlyIndexing: 'Schreibgeschützte Vorschau, während der Blattschutz geprüft wird.',
+  appReadOnlyMetadataFailed:
+    'Der Blattschutz konnte nicht vorab gelesen werden. Bis zum Ende der Indizierung ist das Blatt schreibgeschützt.',
   appIndexing: '{name} wird indiziert: {rows} Zeilen bereit.',
   appStreamingRows: '{name} wird gestreamt: {rows} Zeilen verfügbar.',
   appLoadRangeFailed: 'Der sichtbare Bereich kann nicht geladen werden.',
@@ -852,7 +860,7 @@ export const de = {
   appTitleText: 'Titeltext',
   appAxisTitleText: 'Achsentiteltext (leer entfernt ihn)',
   appSort: 'Sortieren',
-  appMyDataHasHeaders: 'Daten haben Überschriften',
+  appMyDataHasHeaders: 'Liste hat Überschriften',
   appSortBy: 'Sortieren nach',
   appThenBy: 'Dann nach',
   appSortNone: '(ohne)',
@@ -1235,8 +1243,8 @@ export const de = {
   appWhatIfAnalysis: 'Was-wäre-wenn-Analyse',
   appGoalSeek: 'Zielwertsuche',
   appWhatIfTitle: 'Eingabe für einen Zielwert bestimmen',
-  appGoalSeekNeedsFormula: 'Die Zielzelle muss eine Formel enthalten.',
-  appGoalSeekByCellNotNumber: 'Die veränderbare Zelle muss eine Zahl enthalten oder leer sein.',
+  appGoalSeekNeedsFormula: 'Diese Zelle muss eine Formel enthalten.',
+  appGoalSeekByCellNotNumber: 'Muss eine Zahl oder leer sein.',
   appGoalSeekTargetNotNumber: 'Die Zielzelle ergibt keine Zahl.',
   appGroupOutline: 'Gliederung',
   appOutlineGroup: 'Gruppieren',
@@ -1326,7 +1334,7 @@ export const de = {
   appChangePasswordCopy: 'Wählen Sie ein neues Kennwort und bestätigen Sie es unten.',
   appNewPasswordLabel: 'Neues Kennwort',
   appConfirmPasswordLabel: 'Neues Kennwort bestätigen',
-  appPasswordsMismatch: 'Die Kennwörter stimmen nicht überein.',
+  appPasswordsMismatch: 'Kennwörter stimmen nicht überein.',
   appPasswordUpdateFailed: 'Das Kennwort der Arbeitsmappe konnte nicht aktualisiert werden.',
   appPasswordUpdating: 'Wird aktualisiert…',
   appUpdatePassword: 'Kennwort aktualisieren',
@@ -1485,7 +1493,7 @@ export const de = {
   appDecreaseIndent: 'Einzug verkleinern',
   appSuperscript: 'Hochgestellt',
   appSubscript: 'Tiefgestellt',
-  appFillSeriesNothing: 'Die Auswahl hat keinen numerischen Startwert für eine Reihe.',
+  appFillSeriesNothing: 'Keine Zahl als Startwert vorhanden.',
   appClearLinksTooLarge: 'Auswahl zu groß; höchstens 10.000 Zellen auswählen.',
   appTabTableDesign: 'Tabellenentwurf',
   appGroupTableProperties: 'Eigenschaften',
@@ -1643,7 +1651,7 @@ export const de = {
   // ── Spelling check (F7 / Review ▸ Proofing) ──
   appSpellTitle: 'Rechtschreibung',
   appSpellBtnDetail: 'Blatttext prüfen (F7)',
-  appSpellToggle: 'Rechtschreibung prüfen',
+  appSpellToggle: 'Rechtschreibung aktivieren',
   appSpellToggleTip:
     'Aktiviert die Rechtschreibprüfung (F7 und die Überprüfen-Schaltfläche); ausgeschaltet zeigen Kommentarfelder keine Wellenlinien mehr',
   appSpellOn: 'Rechtschreibprüfung eingeschaltet.',
@@ -1654,7 +1662,7 @@ export const de = {
   appSpellFindings:
     '{count} verdächtige Fehler. Klicken Sie auf eine Zeile, um dorthin zu springen.',
   appSpellTruncated: 'Zu viele Textzellen; nur die ersten wurden geprüft.',
-  appSpellColWord: 'Verdächtig',
+  appSpellColWord: 'Nicht im Wörterbuch',
   appSpellIgnore: 'Ignorieren',
   appSpellIgnoreAll: 'Alle ignorieren',
   appSpellLearn: 'Zum Wörterbuch hinzufügen',
@@ -1664,6 +1672,51 @@ export const de = {
   appSpellChanged: '{address} korrigiert.',
   appSpellChangeFailed: '{address} konnte nicht korrigiert werden.',
   appSpellUnavailable: 'Die Rechtschreibprüfung ist in diesem Fenster nicht verfügbar.',
-  appSpellReplaceAll: 'Alle durch „{suggestion}“ ersetzen',
+  appSpellReplaceAll: 'Alle ändern',
   appSpellChangedAll: '{count} Zellen mit „{word}“ korrigiert.',
+  dlgSeriesUnreadable: 'Bereich nicht lesbar.',
+  appLegendEntries: 'Legendeneinträge (Reihen)',
+  appSortedAscBy: 'Nach Spalte {col} von A bis Z sortiert.',
+  appSortedDescBy: 'Nach Spalte {col} von Z bis A sortiert.',
+  appMarginsCustom: 'Seitenränder: Benutzerdefiniert',
+  appCsvExportWorkbookTooLarge:
+    'Diese Arbeitsmappe ist zu groß, um vollständig in den Speicher geladen zu werden; sie kann daher nicht als CSV exportiert werden.',
+  appMarginCustom: 'Benutzerdefiniert',
+  appMarginCustomOpen: 'Benutzerdefinierte Seitenränder…',
+  appEncryptedUnsupported: 'Diese Verschlüsselung wird nicht unterstützt.',
+  appEncryptedDamaged: 'Diese Arbeitsmappe ist beschädigt.',
+  appEncryptedMissing: 'Diese Arbeitsmappe wurde verschoben oder gelöscht.',
+  appTableStyleMedium3: 'Mittel 3 (orange)',
+  appVisualViewImage: 'Bild anzeigen',
+  appObjectOpenAsk: '„{name}“ öffnen?',
+  appObjectOpenBtn: 'Öffnen',
+  appObjectOpenWarn:
+    'Diese Datei ist in die Arbeitsmappe eingebettet. Öffnen Sie sie nur, wenn Sie der Herkunft der Arbeitsmappe vertrauen.',
+  appObjectFileBlocked:
+    'Dieses Objekt enthält ein Programm oder ein Skript, das nicht aus einer Arbeitsmappe geöffnet wird.',
+  appObjectLinked:
+    'Dieses Objekt ist mit einer Datei außerhalb der Arbeitsmappe verknüpft, daher gibt es hier nichts zu öffnen.',
+  appObjectNotOpened: 'Dieses Objekt kann hier nicht geöffnet werden',
+  appCtxFloatCellPicture: 'In schwebendes Bild umwandeln',
+  appCellPictureFloatFailed:
+    'Das Bild in der Zelle konnte nicht in ein schwebendes Bild umgewandelt werden.',
+  appSpellChange: 'Ändern',
+  appSpellSuggestions: 'Vorschläge',
+  appSpellChangeTo: 'Ändern in',
+  appSpellingBtn: 'Rechtschreibung',
+  appPrevComment: 'Vorheriger Kommentar',
+  appNextComment: 'Nächster Kommentar',
+  appWorkbookLinks: 'Arbeitsmappenlinks',
+  appAccountingFormat: 'Buchhaltungszahlenformat',
+  appPercentStyle: 'Prozentformat',
+  appCommaStyle: '1.000er-Trennzeichen',
+  appFillShading: 'Füllfarbe',
+  appNumberFormatLabel: 'Zahlenformat',
+  appChartCatScatter: 'Punkt (X Y)',
+  appChartCatCombo: 'Kombination',
+  appNumTextTitle: 'Als Text gespeicherte Zahl',
+  appNumTextBody:
+    'Die Zahl in dieser Zelle ist als Text formatiert oder ihr geht ein Apostroph voraus.',
+  appNumTextConvert: 'In eine Zahl umwandeln',
+  appNumTextIgnore: 'Fehler ignorieren',
 } satisfies Record<keyof typeof zh, string>

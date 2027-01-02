@@ -70,7 +70,8 @@ describe('persisted slide advance timings', () => {
       expect(getSlideTransition(reopened.deck.slides[0]!)).toBe(kind)
       expect(getSlideAdvanceTime(reopened.deck.slides[0]!)).toBe(3200)
       const xml = reopened.archive.readText(reopened.deck.slides[0]!.path)!
-      expect(xml.match(/advTm="3200"/g)).toHaveLength(kind === 'morph' ? 2 : 1)
+      // fade and morph are written as Choice + Fallback, and both carry the timing
+      expect(xml.match(/advTm="3200"/g)).toHaveLength(kind === 'none' ? 1 : 2)
     },
   )
 

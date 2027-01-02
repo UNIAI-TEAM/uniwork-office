@@ -40,7 +40,7 @@ afterEach(() => {
 type DialogProps = {
   storedLabel: string | null
   usedLabels: string[]
-  rangeLabel: string
+  selection: string
   onSubmit: (label: string) => void
   onCancel: () => void
 }
@@ -48,7 +48,7 @@ type DialogProps = {
 function dialog(props: Partial<DialogProps> = {}) {
   return createElement(RedactDialog, {
     usedLabels: [],
-    rangeLabel: 'Customers!B2',
+    selection: 'B2: 13800138000',
     onSubmit: () => {},
     onCancel: () => {},
     ...props,
@@ -138,7 +138,7 @@ describe('the redaction dialog', () => {
   })
 
   it('shows the placeholder the model will read, live', () => {
-    const container = mount(dialog({ rangeLabel: 'Customers!B2:B500' }))
+    const container = mount(dialog({ selection: 'B2:B500' }))
     type(container.querySelector('input')!, '')
     expect(container.querySelector('.redact-dialog-preview')!.textContent).toBe('{{private}}')
     type(container.querySelector('input')!, 'client phone')
@@ -146,8 +146,8 @@ describe('the redaction dialog', () => {
   })
 
   it('names the range so a whole-column mark is never a surprise', () => {
-    const container = mount(dialog({ rangeLabel: 'Customers!B2:B500' }))
-    expect(container.querySelector('.redact-dialog-range')!.textContent).toBe('Customers!B2:B500')
+    const container = mount(dialog({ selection: 'B2:B500' }))
+    expect(container.querySelector('.redact-dialog-selection')!.textContent).toBe('B2:B500')
   })
 
   it('cannot be confirmed without a usable label', () => {
@@ -161,7 +161,7 @@ describe('the redaction dialog', () => {
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
-  it('cancels on Escape and on a click outside the card', () => {
+  it('cancels on Escape, not on a press outside the card', () => {
     const onCancel = vi.fn()
     const container = mount(dialog({ onCancel }))
     act(() => {
@@ -172,22 +172,19 @@ describe('the redaction dialog', () => {
     expect(onCancel).toHaveBeenCalledTimes(1)
     act(() => {
       container
-        .querySelector('.redact-dialog')!
+        .querySelector('.modal-backdrop')!
         .dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
     })
-    expect(onCancel).toHaveBeenCalledTimes(2)
+    expect(onCancel).toHaveBeenCalledTimes(1)
   })
 
-  it('cancels on Escape from a dialog button, restores focus on unmount, and uses phrasing markup inside label', () => {
+  it('cancels on Escape from a dialog button and restores focus on unmount', () => {
     const opener = document.createElement('button')
     document.body.appendChild(opener)
     opener.focus()
     const onCancel = vi.fn()
     const container = mount(dialog({ onCancel }))
-    const labelEl = container.querySelector('label.redact-dialog-desc')!
-    expect(labelEl.querySelector('p')).toBeNull()
-    expect(labelEl.querySelector('span.redact-dialog-scope')).not.toBeNull()
-    const cancelBtn = container.querySelector<HTMLButtonElement>('.btn-ghost')!
+    const cancelBtn = container.querySelector<HTMLButtonElement>('.modal-actions button')!
     act(() => {
       cancelBtn.focus()
       cancelBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))

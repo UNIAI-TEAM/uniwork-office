@@ -101,6 +101,7 @@ export const IPC_CHANNELS = {
   workbookPickCancelled: 'workbook:pick-cancelled',
   revealLinkSource: 'shell:reveal-link-source',
   readWorkbookMedia: 'workbook:read-media',
+  openEmbeddedObject: 'workbook:open-embedded-object',
   readPivotDefinition: 'workbook:read-pivot-definition',
   /** Slicer/timeline controls the file carries (xl/slicers, xl/timelines) */
   readSlicerState: 'workbook:read-slicer-state',
@@ -198,6 +199,7 @@ export function hasWorkbookSaveChanges(request: WorkbookSaveRequest): boolean {
     request.protectedRangeStates.length > 0 ||
     request.visualAdditions.length > 0 ||
     (request.cellImageAdditions?.length ?? 0) > 0 ||
+    (request.cellImageRemovals?.length ?? 0) > 0 ||
     request.tableAdditions.length > 0 ||
     (request.tableEdits?.length ?? 0) > 0 ||
     request.pivotAdditions.length > 0 ||

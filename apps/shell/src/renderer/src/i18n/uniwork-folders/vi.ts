@@ -42,6 +42,7 @@ export const vi = {
     'Thư mục có quá nhiều mục nên chưa chuyển vào thùng rác được một lần. Hãy xóa từng phần bên trong trước.',
   ufTrashImpactError: 'Không đếm được nội dung thư mục. Thử lại trước khi xóa.',
   ufFolderGone: 'Thư mục này không còn ở đây.',
+  ufFolderShelved: 'Thư mục đã được lưu trữ, chỉ đọc.',
   ufFolderNoAccess: 'Bạn không còn quyền truy cập thư mục này.',
   ufNoPermission: 'Bạn không có quyền thay đổi thư mục này.',
   ufEmptyFolder: 'Thư mục trống',

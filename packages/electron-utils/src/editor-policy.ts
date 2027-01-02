@@ -5,6 +5,8 @@ type FilePath = string | null | undefined
 /** Optional hooks are installed by the desktop shell. Standalone editors have no policy. */
 interface PolicyCallbacks {
   isBound(path: string): boolean
+  /** the organization of a UniWork document, for the Mind notice */
+  docOrg?(path: string): UniworkDocOrg | null
   isReadOnly(path: string): boolean
   isLocked?(path: string): boolean
   peekLocked?(path: string): boolean
@@ -14,7 +16,16 @@ interface PolicyCallbacks {
   readOnlySave?(path: string): void
 }
 
+/** `behind`: the editor still holds work that this file does not have. */
+export type UserSaveHook = (path: string, behind?: boolean) => void
+
 export const NEUTRAL_COMMENT_AUTHOR = 'User'
+
+export interface UniworkDocOrg {
+  /** `null`: the file is no document, so its question goes to the selected organization */
+  orgId: string | null
+  orgName?: string
+}
 
 export function uniworkSamePath(a: FilePath, b: FilePath): boolean {
   if (!a || !b) return false
@@ -29,13 +40,13 @@ export function uniworkSamePath(a: FilePath, b: FilePath): boolean {
  */
 export function createEditorPolicy<P extends PolicyCallbacks>() {
   let policy: P | null = null
-  let userSaveHook: ((path: string) => void) | null = null
+  let userSaveHook: UserSaveHook | null = null
 
   function setUniworkDocumentPolicy(next: P | null): void {
     policy = next
   }
 
-  function setUniworkUserSaveHook(hook: ((path: string) => void) | null): void {
+  function setUniworkUserSaveHook(hook: UserSaveHook | null): void {
     userSaveHook = hook
   }
 
@@ -45,6 +56,16 @@ export function createEditorPolicy<P extends PolicyCallbacks>() {
       return policy.isBound(path)
     } catch {
       return false
+    }
+  }
+
+  /** spread into a binding answer: nothing when the organization cannot be named */
+  function uniworkDocOrg(path: FilePath): Partial<UniworkDocOrg> {
+    if (!path || !policy?.docOrg) return {}
+    try {
+      return policy.docOrg(path) ?? {}
+    } catch {
+      return {}
     }
   }
 
@@ -113,10 +134,11 @@ export function createEditorPolicy<P extends PolicyCallbacks>() {
     }
   }
 
-  function notifyUniworkUserSave(path: string): void {
+  function notifyUniworkUserSave(path: string, behind = false): void {
     if (!userSaveHook) return
     try {
-      userSaveHook(path)
+      if (behind) userSaveHook(path, true)
+      else userSaveHook(path)
     } catch (err) {
       console.error('[uniwork] user-save hook failed', err)
     }
@@ -126,6 +148,7 @@ export function createEditorPolicy<P extends PolicyCallbacks>() {
     setUniworkDocumentPolicy,
     setUniworkUserSaveHook,
     uniworkIsBound,
+    uniworkDocOrg,
     uniworkIsReadOnly,
     uniworkIsLocked,
     uniworkPeekLocked,

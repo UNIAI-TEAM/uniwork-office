@@ -365,6 +365,20 @@
   padding: 0 12px 12px;
 }
 
+.mind-doc-below {
+  padding: 0 12px;
+}
+
+/* the Mind notice: its card stands over the box, and once confirmed its sentence under it */
+.mind-doc-notice {
+  padding: 0 12px;
+}
+
+.mind-doc > .ai-uniwork-disclosure-short {
+  margin-top: -8px;
+  padding: 0 16px 8px;
+}
+
 .mind-doc-foot .mind-doc-card {
   margin-inline: 0;
   margin-block-end: 8px;

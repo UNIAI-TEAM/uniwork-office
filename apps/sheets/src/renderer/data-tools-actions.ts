@@ -32,6 +32,7 @@ import { resolveGoToRef, type GoToNameEntry } from './goto'
 import { getLang, t } from './i18n/locale'
 import { appendSymbol } from './SymbolDialog'
 import { inferContinuousRegion } from './table-actions'
+import { changeRunning } from './undo-batch'
 import {
   a1RangeRef,
   a1RowRangeRef,
@@ -419,6 +420,7 @@ export function handleCreateSubtotal(
   const worksheet = workbook?.getActiveSheet()
   const range = workbook?.getActiveRange()
   if (!workbook || !worksheet || !range) return t('appSelectSourceRangeFirst')
+  if (changeRunning()) return t('appChangeRunning')
   const values = range.getValues()
   if (values.length < 2) return t('appSelectRangeWithHeader')
   const startRow = range.getRow()

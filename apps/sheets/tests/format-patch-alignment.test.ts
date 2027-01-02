@@ -5,10 +5,13 @@ import { applyFormatPatchToRange } from '../src/renderer/univer-sync'
 type Range = Parameters<typeof applyFormatPatchToRange>[0]
 
 function makeRange() {
-  const calls: { align?: string } = {}
+  const calls: { align?: string; value?: unknown } = {}
   const range = {
     setHorizontalAlignment: (value: string) => {
       calls.align = value
+    },
+    setValue: (value: unknown) => {
+      calls.value = value
     },
   } as unknown as Range
   return { range, calls }
@@ -32,9 +35,11 @@ describe('applyFormatPatchToRange horizontal alignment', () => {
     expect(calls.align).toBe('normal')
   })
 
-  it('keeps the null fallback to normal', () => {
+  it('null sets General on the cell itself instead of falling back to normal (= right)', () => {
     const { range, calls } = makeRange()
     applyFormatPatchToRange(range, { horizontalAlign: null })
-    expect(calls.align).toBe('normal')
+    expect(calls.align).toBeUndefined()
+    // 0, not a removed key: the row's or column's alignment must not show through
+    expect(calls.value).toEqual({ s: { ht: 0 } })
   })
 })

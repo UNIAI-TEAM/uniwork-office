@@ -104,6 +104,7 @@ import {
   isHiddenExportPath,
   setHiddenExport,
 } from '@genoffice/electron-utils'
+import { paintThemeSurfaceWhileLoading } from '@genoffice/electron-utils/view-background'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
@@ -166,14 +167,25 @@ import type {
   MergeOutputRequest,
   OpenDocxResult,
   SpellLanguages,
+  LinkSourceResult,
+  PickDocxResult,
+  PickLinkFileResult,
 } from '../shared/ipc'
-import { ATTACHMENT_IMAGE_EXTS, MARKDOWN_MEDIA_DIR_TOKEN, type MarkdownImage } from '../shared/ipc'
+import {
+  ATTACHMENT_IMAGE_EXTS,
+  MARKDOWN_MEDIA_DIR_TOKEN,
+  MAX_COPY_IMAGE_META_CHARS,
+  type MarkdownImage,
+} from '../shared/ipc'
 import { MERGE_DATA_SOURCE_EXTENSIONS, readMergeDataSource } from './merge-data-source'
 import { withMergeOutputWriter, mergeOutputFileName } from './merge-output'
 import { ClickClaims } from '../shared/context-menu-claims'
 import { docsMenuAccelerator, type DocsMenuShortcut } from '../shared/docs-shortcuts'
 import { SAVE_AS_EXPORT_FILTERS, saveAsExportFormat } from '../shared/save-as-format'
 import { DOC_OPEN_EXTENSIONS, findDocxPath } from '../shared/open-file'
+import { PICTURE_FILE_MIME, pictureFileMime } from '../shared/picture-files'
+import { isOpenableLinkSource } from '@genoffice/electron-utils/program-files'
+import { linkSourcePath } from './link-source'
 import { atomicWriteFile, looksLikeZip } from './atomic-write'
 import {
   adoptLazyMediaHashes,
@@ -292,6 +304,7 @@ const tMain = createI18n({
     menuPasteMatch: '粘贴并匹配格式',
     menuFindReplace: '查找和替换…',
     menuGoTo: '定位…',
+    menuLinks: '链接…',
     menuSelectAll: '全选',
     menuView: '视图',
     menuZoom: '缩放',
@@ -321,6 +334,9 @@ const tMain = createI18n({
     menuAlignRight: '右对齐',
     menuAlignJustify: '两端对齐',
     menuFont: '字体…',
+    menuTextEffects: '文本效果…',
+    menuUndoNamed: '撤销{name}',
+    menuRedoNamed: '重做{name}',
     menuParagraph: '段落…',
     menuTools: '工具',
     menuTable: '表格',
@@ -408,6 +424,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Paste and Match Style',
     menuFindReplace: 'Find and Replace…',
     menuGoTo: 'Go To…',
+    menuLinks: 'Links…',
     menuSelectAll: 'Select All',
     menuView: 'View',
     menuZoom: 'Zoom',
@@ -437,6 +454,9 @@ const tMain = createI18n({
     menuAlignRight: 'Align Right',
     menuAlignJustify: 'Justify',
     menuFont: 'Font…',
+    menuTextEffects: 'Text Effects…',
+    menuUndoNamed: 'Undo {name}',
+    menuRedoNamed: 'Redo {name}',
     menuParagraph: 'Paragraph…',
     menuTools: 'Tools',
     menuTable: 'Table',
@@ -526,6 +546,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Beillesztés és stílus egyeztetése',
     menuFindReplace: 'Keresés és csere…',
     menuGoTo: 'Ugrás…',
+    menuLinks: 'Csatolások…',
     menuSelectAll: 'Az összes kijelölése',
     menuView: 'Nézet',
     menuZoom: 'Nagyítás',
@@ -555,6 +576,9 @@ const tMain = createI18n({
     menuAlignRight: 'Jobbra igazítás',
     menuAlignJustify: 'Sorkizárt',
     menuFont: 'Betűtípus…',
+    menuTextEffects: 'Szövegeffektusok…',
+    menuUndoNamed: 'Visszavonás: {name}',
+    menuRedoNamed: 'Újra: {name}',
     menuParagraph: 'Bekezdés…',
     menuTools: 'Eszközök',
     menuTable: 'Táblázat',
@@ -642,6 +666,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Dán và khớp kiểu định dạng',
     menuFindReplace: 'Tìm kiếm và thay thế…',
     menuGoTo: 'Đi tới…',
+    menuLinks: 'Liên kết…',
     menuSelectAll: 'Chọn tất cả',
     menuView: 'Xem',
     menuZoom: 'Thu phóng',
@@ -671,6 +696,9 @@ const tMain = createI18n({
     menuAlignRight: 'Căn phải',
     menuAlignJustify: 'Căn đều',
     menuFont: 'Phông chữ…',
+    menuTextEffects: 'Hiệu ứng Văn bản…',
+    menuUndoNamed: 'Hoàn tác {name}',
+    menuRedoNamed: 'Làm lại {name}',
     menuParagraph: 'Đoạn văn…',
     menuTools: 'Công cụ',
     menuTable: 'Bảng',
@@ -757,6 +785,7 @@ const tMain = createI18n({
     menuPasteMatch: '貼り付けて書式を合わせる',
     menuFindReplace: '検索と置換…',
     menuGoTo: 'ジャンプ…',
+    menuLinks: 'リンクの設定…',
     menuSelectAll: 'すべて選択',
     menuView: '表示',
     menuZoom: 'ズーム',
@@ -786,6 +815,9 @@ const tMain = createI18n({
     menuAlignRight: '右揃え',
     menuAlignJustify: '両端揃え',
     menuFont: 'フォント…',
+    menuTextEffects: '文字の効果…',
+    menuUndoNamed: '元に戻す: {name}',
+    menuRedoNamed: 'やり直す: {name}',
     menuParagraph: '段落…',
     menuTools: 'ツール',
     menuTable: '表',
@@ -873,6 +905,7 @@ const tMain = createI18n({
     menuPasteMatch: '서식 맞춰 붙여넣기',
     menuFindReplace: '찾기 및 바꾸기…',
     menuGoTo: '이동…',
+    menuLinks: '연결…',
     menuSelectAll: '모두 선택',
     menuView: '보기',
     menuZoom: '확대/축소',
@@ -902,6 +935,9 @@ const tMain = createI18n({
     menuAlignRight: '오른쪽 맞춤',
     menuAlignJustify: '양쪽 맞춤',
     menuFont: '글꼴…',
+    menuTextEffects: '텍스트 효과…',
+    menuUndoNamed: '{name} 실행 취소',
+    menuRedoNamed: '{name} 다시 실행',
     menuParagraph: '단락…',
     menuTools: '도구',
     menuTable: '표',
@@ -990,6 +1026,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Coller et adapter le style',
     menuFindReplace: 'Rechercher et remplacer…',
     menuGoTo: 'Atteindre…',
+    menuLinks: 'Liaisons…',
     menuSelectAll: 'Tout sélectionner',
     menuView: 'Affichage',
     menuZoom: 'Zoom',
@@ -1019,6 +1056,9 @@ const tMain = createI18n({
     menuAlignRight: 'Aligner à droite',
     menuAlignJustify: 'Justifier',
     menuFont: 'Police…',
+    menuTextEffects: 'Effets de texte…',
+    menuUndoNamed: 'Annuler {name}',
+    menuRedoNamed: 'Rétablir {name}',
     menuParagraph: 'Paragraphe…',
     menuTools: 'Outils',
     menuTable: 'Tableau',
@@ -1107,6 +1147,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Einfügen und Stil anpassen',
     menuFindReplace: 'Suchen und Ersetzen…',
     menuGoTo: 'Gehe zu…',
+    menuLinks: 'Verknüpfungen…',
     menuSelectAll: 'Alles auswählen',
     menuView: 'Ansicht',
     menuZoom: 'Zoom',
@@ -1136,6 +1177,9 @@ const tMain = createI18n({
     menuAlignRight: 'Rechtsbündig',
     menuAlignJustify: 'Blocksatz',
     menuFont: 'Schriftart…',
+    menuTextEffects: 'Texteffekte…',
+    menuUndoNamed: 'Rückgängig: {name}',
+    menuRedoNamed: 'Wiederholen: {name}',
     menuParagraph: 'Absatz…',
     menuTools: 'Extras',
     menuTable: 'Tabelle',
@@ -1223,6 +1267,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Pegar con el mismo estilo',
     menuFindReplace: 'Buscar y reemplazar…',
     menuGoTo: 'Ir a…',
+    menuLinks: 'Vínculos…',
     menuSelectAll: 'Seleccionar todo',
     menuView: 'Ver',
     menuZoom: 'Zoom',
@@ -1252,6 +1297,9 @@ const tMain = createI18n({
     menuAlignRight: 'Alinear a la derecha',
     menuAlignJustify: 'Justificar',
     menuFont: 'Fuente…',
+    menuTextEffects: 'Efectos de texto…',
+    menuUndoNamed: 'Deshacer {name}',
+    menuRedoNamed: 'Rehacer {name}',
     menuParagraph: 'Párrafo…',
     menuTools: 'Herramientas',
     menuTable: 'Tabla',
@@ -1338,6 +1386,7 @@ const tMain = createI18n({
     menuPasteMatch: 'วางแบบจับคู่ลักษณะ',
     menuFindReplace: 'ค้นหาและแทนที่…',
     menuGoTo: 'ไปที่…',
+    menuLinks: 'ลิงก์…',
     menuSelectAll: 'เลือกทั้งหมด',
     menuView: 'มุมมอง',
     menuZoom: 'ซูม',
@@ -1367,6 +1416,9 @@ const tMain = createI18n({
     menuAlignRight: 'จัดชิดขวา',
     menuAlignJustify: 'จัดชิดขอบ',
     menuFont: 'ฟอนต์…',
+    menuTextEffects: 'เอฟเฟ็กต์ข้อความ…',
+    menuUndoNamed: 'เลิกทำ {name}',
+    menuRedoNamed: 'ทำซ้ำ {name}',
     menuParagraph: 'ย่อหน้า…',
     menuTools: 'เครื่องมือ',
     menuTable: 'ตาราง',
@@ -1454,6 +1506,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Tempel dan Samakan Gaya',
     menuFindReplace: 'Temukan dan Ganti…',
     menuGoTo: 'Pergi ke…',
+    menuLinks: 'Tautan…',
     menuSelectAll: 'Pilih Semua',
     menuView: 'Tampilan',
     menuZoom: 'Zoom',
@@ -1483,6 +1536,9 @@ const tMain = createI18n({
     menuAlignRight: 'Rata Kanan',
     menuAlignJustify: 'Rata Kiri Kanan',
     menuFont: 'Font…',
+    menuTextEffects: 'Efek Teks…',
+    menuUndoNamed: 'Urungkan {name}',
+    menuRedoNamed: 'Ulangi {name}',
     menuParagraph: 'Paragraf…',
     menuTools: 'Alat',
     menuTable: 'Tabel',
@@ -1570,6 +1626,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Вставить и согласовать стиль',
     menuFindReplace: 'Найти и заменить…',
     menuGoTo: 'Перейти…',
+    menuLinks: 'Связи…',
     menuSelectAll: 'Выделить все',
     menuView: 'Вид',
     menuZoom: 'Масштаб',
@@ -1599,6 +1656,9 @@ const tMain = createI18n({
     menuAlignRight: 'По правому краю',
     menuAlignJustify: 'По ширине',
     menuFont: 'Шрифт…',
+    menuTextEffects: 'Текстовые эффекты…',
+    menuUndoNamed: 'Отменить: {name}',
+    menuRedoNamed: 'Повторить: {name}',
     menuParagraph: 'Абзац…',
     menuTools: 'Сервис',
     menuTable: 'Таблица',
@@ -1686,6 +1746,7 @@ const tMain = createI18n({
     menuPasteMatch: 'لصق مع مطابقة النمط',
     menuFindReplace: 'بحث واستبدال…',
     menuGoTo: 'الانتقال إلى…',
+    menuLinks: 'الارتباطات…',
     menuSelectAll: 'تحديد الكل',
     menuView: 'عرض',
     menuZoom: 'تكبير/تصغير',
@@ -1715,6 +1776,9 @@ const tMain = createI18n({
     menuAlignRight: 'محاذاة إلى اليمين',
     menuAlignJustify: 'ضبط',
     menuFont: 'الخط…',
+    menuTextEffects: 'تأثيرات النص…',
+    menuUndoNamed: 'تراجع عن {name}',
+    menuRedoNamed: 'إعادة {name}',
     menuParagraph: 'فقرة…',
     menuTools: 'أدوات',
     menuTable: 'جدول',
@@ -1802,6 +1866,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Colar com a Mesma Formatação',
     menuFindReplace: 'Localizar e Substituir…',
     menuGoTo: 'Ir para…',
+    menuLinks: 'Vínculos…',
     menuSelectAll: 'Selecionar Tudo',
     menuView: 'Exibir',
     menuZoom: 'Zoom',
@@ -1831,6 +1896,9 @@ const tMain = createI18n({
     menuAlignRight: 'Alinhar à Direita',
     menuAlignJustify: 'Justificar',
     menuFont: 'Fonte…',
+    menuTextEffects: 'Efeitos de Texto…',
+    menuUndoNamed: 'Desfazer {name}',
+    menuRedoNamed: 'Refazer {name}',
     menuParagraph: 'Parágrafo…',
     menuTools: 'Ferramentas',
     menuTable: 'Tabela',
@@ -1918,6 +1986,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Incolla e adatta lo stile',
     menuFindReplace: 'Trova e sostituisci…',
     menuGoTo: 'Vai a…',
+    menuLinks: 'Collegamenti…',
     menuSelectAll: 'Seleziona tutto',
     menuView: 'Visualizza',
     menuZoom: 'Zoom',
@@ -1947,6 +2016,9 @@ const tMain = createI18n({
     menuAlignRight: 'Allinea a destra',
     menuAlignJustify: 'Giustifica',
     menuFont: 'Carattere…',
+    menuTextEffects: 'Effetti di testo…',
+    menuUndoNamed: 'Annulla {name}',
+    menuRedoNamed: 'Ripeti {name}',
     menuParagraph: 'Paragrafo…',
     menuTools: 'Strumenti',
     menuTable: 'Tabella',
@@ -2034,6 +2106,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Wklej i dopasuj styl',
     menuFindReplace: 'Znajdź i zamień…',
     menuGoTo: 'Przejdź do…',
+    menuLinks: 'Łącza…',
     menuSelectAll: 'Zaznacz wszystko',
     menuView: 'Widok',
     menuZoom: 'Powiększenie',
@@ -2063,6 +2136,9 @@ const tMain = createI18n({
     menuAlignRight: 'Wyrównaj do prawej',
     menuAlignJustify: 'Wyjustuj',
     menuFont: 'Czcionka…',
+    menuTextEffects: 'Efekty tekstowe…',
+    menuUndoNamed: 'Cofnij: {name}',
+    menuRedoNamed: 'Ponów: {name}',
     menuParagraph: 'Akapit…',
     menuTools: 'Narzędzia',
     menuTable: 'Tabela',
@@ -2150,6 +2226,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Vložit a přizpůsobit styl',
     menuFindReplace: 'Najít a nahradit…',
     menuGoTo: 'Přejít na…',
+    menuLinks: 'Propojení…',
     menuSelectAll: 'Vybrat vše',
     menuView: 'Zobrazení',
     menuZoom: 'Lupa',
@@ -2179,6 +2256,9 @@ const tMain = createI18n({
     menuAlignRight: 'Zarovnat vpravo',
     menuAlignJustify: 'Zarovnat do bloku',
     menuFont: 'Písmo…',
+    menuTextEffects: 'Textové efekty…',
+    menuUndoNamed: 'Zpět: {name}',
+    menuRedoNamed: 'Znovu: {name}',
     menuParagraph: 'Odstavec…',
     menuTools: 'Nástroje',
     menuTable: 'Tabulka',
@@ -2266,6 +2346,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Plakken met dezelfde stijl',
     menuFindReplace: 'Zoeken en vervangen…',
     menuGoTo: 'Ga naar…',
+    menuLinks: 'Koppelingen…',
     menuSelectAll: 'Alles selecteren',
     menuView: 'Beeld',
     menuZoom: 'Zoomen',
@@ -2295,6 +2376,9 @@ const tMain = createI18n({
     menuAlignRight: 'Rechts uitlijnen',
     menuAlignJustify: 'Uitvullen',
     menuFont: 'Lettertype…',
+    menuTextEffects: 'Teksteffecten…',
+    menuUndoNamed: 'Ongedaan maken: {name}',
+    menuRedoNamed: 'Opnieuw: {name}',
     menuParagraph: 'Alinea…',
     menuTools: 'Extra',
     menuTable: 'Tabel',
@@ -2382,6 +2466,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Tampal dan Padankan Gaya',
     menuFindReplace: 'Cari dan Ganti…',
     menuGoTo: 'Pergi ke…',
+    menuLinks: 'Pautan…',
     menuSelectAll: 'Pilih Semua',
     menuView: 'Lihat',
     menuZoom: 'Zum',
@@ -2411,6 +2496,9 @@ const tMain = createI18n({
     menuAlignRight: 'Jajar Kanan',
     menuAlignJustify: 'Justifikasi',
     menuFont: 'Fon…',
+    menuTextEffects: 'Kesan Teks…',
+    menuUndoNamed: 'Buat Asal {name}',
+    menuRedoNamed: 'Buat Semula {name}',
     menuParagraph: 'Perenggan…',
     menuTools: 'Alat',
     menuTable: 'Jadual',
@@ -2497,6 +2585,7 @@ const tMain = createI18n({
     menuPasteMatch: 'הדבק והתאם סגנון',
     menuFindReplace: 'חיפוש והחלפה…',
     menuGoTo: 'עבור אל…',
+    menuLinks: 'קישורים…',
     menuSelectAll: 'בחר הכול',
     menuView: 'תצוגה',
     menuZoom: 'זום',
@@ -2526,6 +2615,9 @@ const tMain = createI18n({
     menuAlignRight: 'יישור לימין',
     menuAlignJustify: 'יישור לשני הצדדים',
     menuFont: 'גופן…',
+    menuTextEffects: 'אפקטי טקסט…',
+    menuUndoNamed: 'בטל {name}',
+    menuRedoNamed: 'בצע שוב {name}',
     menuParagraph: 'פסקה…',
     menuTools: 'כלים',
     menuTable: 'טבלה',
@@ -2613,6 +2705,7 @@ const tMain = createI18n({
     menuPasteMatch: 'चिपकाएँ और शैली मिलाएँ',
     menuFindReplace: 'ढूँढें और बदलें…',
     menuGoTo: 'यहाँ जाएँ…',
+    menuLinks: 'लिंक…',
     menuSelectAll: 'सभी चुनें',
     menuView: 'दृश्य',
     menuZoom: 'ज़ूम',
@@ -2642,6 +2735,9 @@ const tMain = createI18n({
     menuAlignRight: 'दाएँ संरेखित करें',
     menuAlignJustify: 'जस्टिफ़ाई करें',
     menuFont: 'फ़ॉन्ट…',
+    menuTextEffects: 'पाठ प्रभाव…',
+    menuUndoNamed: '{name} पूर्ववत करें',
+    menuRedoNamed: '{name} फिर से करें',
     menuParagraph: 'अनुच्छेद…',
     menuTools: 'उपकरण',
     menuTable: 'तालिका',
@@ -2727,6 +2823,7 @@ const tMain = createI18n({
     menuPasteMatch: '貼上並符合格式',
     menuFindReplace: '尋找與取代…',
     menuGoTo: '定位…',
+    menuLinks: '連結…',
     menuSelectAll: '全選',
     menuView: '檢視',
     menuZoom: '縮放',
@@ -2756,6 +2853,9 @@ const tMain = createI18n({
     menuAlignRight: '靠右對齊',
     menuAlignJustify: '左右對齊',
     menuFont: '字型…',
+    menuTextEffects: '文字效果…',
+    menuUndoNamed: '復原{name}',
+    menuRedoNamed: '重做{name}',
     menuParagraph: '段落…',
     menuTools: '工具',
     menuTable: '表格',
@@ -2851,6 +2951,17 @@ const pendingAiPresets = new Map<number, AiPresetPayload>()
 
 export function queueDocsAiPreset(wcId: number, preset: AiPresetPayload): void {
   pendingAiPresets.set(wcId, preset)
+}
+
+/** a document made in another tab (a comparison result) waiting for the tab that shows it */
+export interface ResultDoc {
+  bytes: Buffer
+}
+const pendingResultDocs = new Map<number, ResultDoc>()
+
+/** queue a made document for a fresh docs tab, which opens it untitled (called by the shell right after creating the view) */
+export function queueDocsResultDoc(wcId: number, doc: ResultDoc): void {
+  pendingResultDocs.set(wcId, doc)
 }
 
 /** the single real BrowserWindow hosting the tab strip, used as dialog parent in tab mode */
@@ -3619,13 +3730,6 @@ async function loadExistingDocx(
 
 // ---- IPC ----
 
-const IMAGE_MIME: Record<string, 'image/png' | 'image/jpeg' | 'image/gif'> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-}
-
 // ---- chat attachments: local files parsed for the agent ----
 
 const {
@@ -4019,6 +4123,7 @@ export function registerProjectIpc(): void {
         }>
         attachments?: Array<{ name: string; path?: string; ext?: string; sizeBytes?: number }>
         scope?: { label: string; text?: string }
+        askedFor?: { account: string; org: string }
       },
     ) => {
       if (args.role !== 'user' && args.role !== 'assistant') {
@@ -4039,6 +4144,7 @@ export function registerProjectIpc(): void {
       if (args.tools) msg.tools = args.tools
       if (args.attachments) msg.attachments = args.attachments
       if (args.scope) msg.scope = args.scope
+      if (args.askedFor) msg.askedFor = args.askedFor
 
       store.appendChatMessage(args.projectId, args.chatId, msg)
     },
@@ -4418,12 +4524,10 @@ export function registerDocsIpc(): void {
       const htmlPath = join(workDir, 'chunk.html')
       // the BOM outranks a stale <meta charset> left in the decoded markup
       await writeFile(htmlPath, `\ufeff${html}`, 'utf8')
-      driver = await ElectronBrowserDriver.create(ALT_CHUNK_VIEWPORT)
-      // The markup is an unsanitised AI artifact: a script that never yields
-      // would otherwise keep executeJavaScript pending forever, and the
-      // finally below would never run (the hidden window and workDir leak for
-      // good). Race a watchdog and destroy the window on timeout, matching
-      // the slides export guard.
+      // The markup comes out of a file somebody was sent, so the page is laid
+      // out but not run. The watchdog stays for a page that never settles: the
+      // finally below would otherwise never run and leak the window and workDir.
+      driver = await ElectronBrowserDriver.create(ALT_CHUNK_VIEWPORT, { inert: true })
       const conversion = convertHtmlToDocx({ url: pathToFileURL(htmlPath).href }, driver, {
         naturalTableWidth: true,
       }).then(({ docx }) => docx)
@@ -4517,6 +4621,18 @@ export function registerDocsIpc(): void {
   ipcMain.handle('docs:consume-pending-open', (event) => {
     if (tornDownWcIds.has(event.sender.id)) return null
     rendererReady = true
+    const made = pendingResultDocs.get(event.sender.id)
+    if (made) {
+      pendingResultDocs.delete(event.sender.id)
+      return {
+        path: '',
+        name: '',
+        dataUrl: handOffBytes(made.bytes),
+        hash: '',
+        template: true,
+        unsaved: true,
+      }
+    }
     // a tab spawned via New Tab loads the document queued for it specifically
     const queued = pendingWindowOpens.get(event.sender.id)
     if (queued) {
@@ -5011,19 +5127,94 @@ export function registerDocsIpc(): void {
 
   ipcMain.handle('docs:recent', () => readRecentFiles())
 
-  ipcMain.handle('docs:pick-image', async (event) => {
+  // Edit > Links: the source a link names is read again, only when the user asks
+  // for the update, and under the limits a picked file is read under
+  ipcMain.handle(
+    'docs:read-link-source',
+    async (event, source: string, kind: 'document' | 'picture'): Promise<LinkSourceResult> => {
+      const filePath = linkSourcePath(String(source), openDocByWc.get(event.sender.id) ?? null)
+      if (!filePath) return { ok: false, reason: 'unsupported' }
+      try {
+        if (!existsSync(filePath)) return { ok: false, reason: 'missing' }
+        if ((await stat(filePath)).size > MAX_OPEN_BYTES) return { ok: false, reason: 'tooLarge' }
+        const name = basename(filePath)
+        if (kind === 'picture') {
+          const mime = pictureFileMime(filePath)
+          if (!mime) return { ok: false, reason: 'unsupported' }
+          const base64 = (await readFile(filePath)).toString('base64')
+          return { ok: true, kind, name, base64, mime }
+        }
+        if (!/\.docx$/i.test(filePath)) return { ok: false, reason: 'unsupported' }
+        const bytes = await readFile(filePath)
+        if (isEncryptedDocx(bytes)) return { ok: false, reason: 'password' }
+        return { ok: true, kind, name, dataUrl: handOffBytes(bytes) }
+      } catch {
+        return { ok: false, reason: 'failed' }
+      }
+    },
+  )
+
+  ipcMain.handle('docs:open-link-source', async (event, source: string): Promise<boolean> => {
+    const filePath = linkSourcePath(String(source), openDocByWc.get(event.sender.id) ?? null)
+    if (!filePath || !existsSync(filePath)) return false
+    if (isOpenableLinkSource(filePath)) return (await shell.openPath(filePath)) === ''
+    shell.showItemInFolder(filePath)
+    return true
+  })
+
+  // Edit > Links > Change Source: only the address of the picked file goes back, nothing is read
+  ipcMain.handle('docs:pick-link-file', async (event, pictures): Promise<PickLinkFileResult> => {
     const result = await openDialog(event, {
-      title: tm('dlgInsertImage'),
-      filters: [{ name: tm('filterImages'), extensions: ['png', 'jpg', 'jpeg', 'gif'] }],
+      ...(pictures === true
+        ? { filters: [{ name: tm('filterImages'), extensions: Object.keys(PICTURE_FILE_MIME) }] }
+        : {}),
       properties: ['openFile'],
     })
     if (result.canceled || result.filePaths.length === 0) return null
     const filePath = result.filePaths[0]
-    const ext = filePath.split('.').pop()?.toLowerCase() ?? ''
-    const mime = IMAGE_MIME[ext]
-    if (!mime) return null
+    return { url: pathToFileURL(filePath).href, name: basename(filePath), path: filePath }
+  })
+
+  // Reads the picked file whole and leaves the tab's document, recents and
+  // write grants alone: the caller takes content from it, it is not opened.
+  ipcMain.handle('docs:pick-docx', async (event): Promise<PickDocxResult> => {
+    const result = await openDialog(event, {
+      title: tm('dlgOpenDoc'),
+      filters: [{ name: tm('filterWord'), extensions: ['docx'] }],
+      properties: ['openFile'],
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    const filePath = result.filePaths[0]
+    if (!/\.docx$/i.test(filePath)) return null
+    if ((await stat(filePath)).size > MAX_OPEN_BYTES) {
+      const mb = MAX_OPEN_BYTES / 1024 / 1024
+      await showOpenError(event.sender.id, `${basename(filePath)}: ${tm('errTooLarge', { mb })}`)
+      return null
+    }
+    const bytes = await readFile(filePath)
+    if (isEncryptedDocx(bytes)) return { needsPassword: true }
+    return { name: basename(filePath), path: filePath, dataUrl: handOffBytes(bytes) }
+  })
+
+  ipcMain.handle('docs:open-result-tab', (_event, data: Uint8Array) => {
+    if (!(data instanceof Uint8Array) || data.byteLength > MAX_OPEN_BYTES) return
+    const doc: ResultDoc = { bytes: Buffer.from(data) }
+    if (shellHooks?.openResultDocTab) shellHooks.openResultDocTab(doc)
+    else queueDocsResultDoc(createDocsWindow().webContents.id, doc)
+  })
+
+  ipcMain.handle('docs:pick-image', async (event) => {
+    const result = await openDialog(event, {
+      title: tm('dlgInsertImage'),
+      filters: [{ name: tm('filterImages'), extensions: Object.keys(PICTURE_FILE_MIME) }],
+      properties: ['openFile'],
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    const filePath = result.filePaths[0]
+    const mime = pictureFileMime(filePath)
     return {
-      base64: readFileSync(filePath).toString('base64'),
+      // a file picked past the filter is not read; the renderer says it is no picture
+      base64: mime ? readFileSync(filePath).toString('base64') : '',
       mime,
       name: basename(filePath),
     }
@@ -5205,7 +5396,7 @@ export function registerDocsIpc(): void {
       let width = image.getSize().width
       let height = image.getSize().height
       let metaAttr = ''
-      if (typeof meta === 'string' && meta.length <= 2048) {
+      if (typeof meta === 'string' && meta.length <= MAX_COPY_IMAGE_META_CHARS) {
         try {
           const parsed = copyImageDisplaySize(meta)
           if (parsed.width !== undefined) width = parsed.width
@@ -5522,6 +5713,36 @@ export function registerDocsIpc(): void {
     },
   )
 
+  // and layout as garbage, which Chromium collects only once the renderer has
+  // idled for seconds: a chunked export piled up 3 GB of it (genoffice#3151)
+  ipcMain.handle('docs:capture-window', async (event) => {
+    try {
+      const image = await event.sender.capturePage()
+      return image.isEmpty()
+        ? null
+        : `data:image/jpeg;base64,${image.toJPEG(80).toString('base64')}`
+    } catch {
+      return null
+    }
+  })
+
+  ipcMain.handle('docs:collect-print-garbage', async (event) => {
+    const wc = event.sender
+    if (wc.isDestroyed() || wc.debugger.isAttached()) return
+    try {
+      wc.debugger.attach('1.3')
+      await wc.debugger.sendCommand('HeapProfiler.collectGarbage')
+    } catch {
+      /* DevTools holds the debugger */
+    } finally {
+      try {
+        if (!wc.isDestroyed() && wc.debugger.isAttached()) wc.debugger.detach()
+      } catch {
+        /* already gone */
+      }
+    }
+  })
+
   // merge grouped PDF fragments into one file in page order (pdf-lib)
   ipcMain.handle(
     'docs:save-merged-pdf',
@@ -5650,6 +5871,8 @@ interface DocsShellHooks {
   openTab(openPath?: string, options?: { newBlank?: boolean }): void
   /** open a blank docs tab that consumes the queued AI content on boot (create_document) */
   openAiDocTab?(content: AiDocContent): void
+  /** open a docs tab that shows a made document (a comparison result), untitled */
+  openResultDocTab?(doc: ResultDoc): void
   listTabs(): DocsTabInfo[]
   arrangeAll?(from: WebContents): void
   gatherWindows?(from: WebContents): void
@@ -5792,6 +6015,14 @@ function activeViewMenuState(): { aiSidebar: boolean; darkCanvas: boolean } {
   )
 }
 
+/** the step each tab's Undo and Redo would take, which the Edit menu names ("Undo Typing") */
+const historyNamesByWebContents = new Map<number, { undo?: string; redo?: string }>()
+
+function activeHistoryNames(): { undo?: string; redo?: string } {
+  const id = activeDocsWebContents()?.id
+  return (id !== undefined ? historyNamesByWebContents.get(id) : undefined) ?? {}
+}
+
 /** shell-injected items appended to the File menu (e.g. Back to Home); persists
  * across the internal rebuilds pushRecent() triggers */
 let extraFileMenuItems: MenuItemConstructorOptions[] = []
@@ -5812,6 +6043,7 @@ export function setDocsMenuGate(gate: () => boolean): void {
 
 export function buildDocsMenu(): void {
   if (docsMenuGate && !docsMenuGate()) return
+  const history = activeHistoryNames()
   const isMac = process.platform === 'darwin'
   const acc = (item: DocsMenuShortcut) => docsMenuAccelerator(item, isMac ? 'mac' : 'win')
   // Opening a menu must not trigger an automount; validate when the user opens a file.
@@ -5883,10 +6115,14 @@ export function buildDocsMenu(): void {
     {
       label: tm('menuEdit'),
       submenu: [
-        { label: tm('menuUndo'), accelerator: acc('undo'), click: () => sendCommand('undo') },
+        {
+          label: history.undo ? tm('menuUndoNamed', { name: history.undo }) : tm('menuUndo'),
+          accelerator: acc('undo'),
+          click: () => sendCommand('undo'),
+        },
         {
           // Word's Ctrl+Y / Cmd+Y; Shift+Ctrl+Z still redoes through the editor keymap
-          label: tm('menuRedo'),
+          label: history.redo ? tm('menuRedoNamed', { name: history.redo }) : tm('menuRedo'),
           accelerator: acc('redo'),
           click: () => sendCommand('redo'),
         },
@@ -5919,6 +6155,7 @@ export function buildDocsMenu(): void {
           accelerator: acc('goto'),
           click: () => sendCommand('goto'),
         },
+        { label: tm('menuLinks'), click: () => sendCommand('edit-links') },
         { type: 'separator' },
         { role: 'selectAll', label: tm('menuSelectAll') },
       ],
@@ -6017,6 +6254,10 @@ export function buildDocsMenu(): void {
           label: tm('menuFont'),
           accelerator: acc('font'),
           click: () => sendCommand('font-dialog'),
+        },
+        {
+          label: tm('menuTextEffects'),
+          click: () => sendCommand('text-effects-dialog'),
         },
         {
           // menu-only: Word's Ctrl+Alt+M inserts a comment (docs-072)
@@ -6284,6 +6525,21 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
 const closeState = createCloseStateQuery()
 const closeSaveWaiters = new Map<number, (ok: boolean) => void>()
 
+ipcMain.on('docs:history-names', (event, names: unknown) => {
+  const s = names as { undo?: unknown; redo?: unknown } | null
+  const label = (text: unknown) =>
+    typeof text === 'string' && text.trim() ? text.trim().slice(0, 80) : undefined
+  const next = { undo: label(s?.undo), redo: label(s?.redo) }
+  const id = event.sender.id
+  if (!historyNamesByWebContents.has(id))
+    event.sender.once('destroyed', () => historyNamesByWebContents.delete(id))
+  const previous = historyNamesByWebContents.get(id)
+  historyNamesByWebContents.set(id, next)
+  // a built item's label cannot change, so new wording takes a rebuild
+  if (previous?.undo === next.undo && previous?.redo === next.redo) return
+  if (id === activeDocsWebContents()?.id) buildDocsMenu()
+})
+
 ipcMain.on('docs:view-menu-state', (event, state: unknown) => {
   const s = state as { aiSidebar?: unknown; darkCanvas?: unknown } | null
   const next = { aiSidebar: s?.aiSidebar === true, darkCanvas: s?.darkCanvas === true }
@@ -6435,6 +6691,7 @@ export function createDocsView(openPath?: string): WebContentsView {
       backgroundThrottling: false,
     },
   })
+  paintThemeSurfaceWhileLoading(view)
 
   if (openPath) pendingWindowOpens.set(view.webContents.id, openPath)
 

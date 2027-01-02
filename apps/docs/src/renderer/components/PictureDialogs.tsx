@@ -10,7 +10,8 @@
  * (png keeps transparency, jpeg stays jpeg). Reuses the .modal-backdrop/.modal styles.
  */
 import React, { useEffect, useRef } from 'react'
-import { useCropPreview, fitCropPreview, useCutoutPreview } from '@genoffice/ui'
+import type { CropWindow } from '../editor/auto-crop'
+import { useCropPreview, fitCropPreview, useCutoutPreview, type CropFractions } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import { useModalKeys } from './modal-keys'
 
@@ -29,15 +30,32 @@ const CHECKERBOARD: React.CSSProperties = {
 
 interface CutoutProps {
   dataUrl: string
+  /** the part of the picture its file shows: only that part is read and handed back */
+  shown?: CropWindow | null
   /** Apply: the background-removed PNG dataUrl (with alpha channel) */
   onApply: (pngDataUrl: string) => void
   onCancel: () => void
 }
 
-export function CutoutDialog({ dataUrl, onApply, onCancel }: CutoutProps) {
+/**
+ * While the picture loads the dialog itself has the focus, so an early Enter does not press Cancel;
+ * then the control it starts on takes it.
+ */
+function useStartFocus<T extends HTMLElement>(loaded: boolean) {
+  const dialog = useRef<HTMLDivElement>(null)
+  const start = useRef<T>(null)
+  useEffect(() => dialog.current?.focus(), [])
+  useEffect(() => {
+    if (loaded && document.activeElement === dialog.current) start.current?.focus()
+  }, [loaded])
+  return { dialog, start }
+}
+
+export function CutoutDialog({ dataUrl, shown, onApply, onCancel }: CutoutProps) {
   const { t } = useI18n()
   const { tolerance, loaded, error, removedPct, applying, guard, canvasRef, onTolerance, apply } =
-    useCutoutPreview(dataUrl, onApply)
+    useCutoutPreview(dataUrl, onApply, initialCropRect(shown))
+  const focus = useStartFocus<HTMLInputElement>(loaded)
   const modalKeys = useModalKeys(onCancel)
 
   return (
@@ -48,6 +66,8 @@ export function CutoutDialog({ dataUrl, onApply, onCancel }: CutoutProps) {
       onClick={onCancel}
     >
       <div
+        ref={focus.dialog}
+        tabIndex={-1}
         className="modal"
         role="dialog"
         aria-modal="true"
@@ -96,6 +116,7 @@ export function CutoutDialog({ dataUrl, onApply, onCancel }: CutoutProps) {
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12 }}>
           <span style={{ whiteSpace: 'nowrap' }}>{t('ribbonCutoutTolerance')}</span>
           <input
+            ref={focus.start}
             type="range"
             min={0}
             max={100}
@@ -148,17 +169,28 @@ type CropHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'move'
 
 interface CropProps {
   dataUrl: string
+  /** the part of the picture its file shows: the crop box starts on it */
+  shown?: CropWindow | null
   /** Apply: the cropped dataUrl (png/jpeg follows the original format) */
   onApply: (croppedDataUrl: string) => void
   onCancel: () => void
 }
 
-export function CropDialog({ dataUrl, onApply, onCancel }: CropProps) {
+/** The crop box a picture's dialog opens with: what its file shows of it, the whole picture otherwise. */
+export function initialCropRect(shown?: CropWindow | null): CropFractions {
+  const inside = shown && [shown.l, shown.t, shown.r, shown.b].every((share) => share >= 0)
+  if (!inside || shown.l + shown.r >= 1 || shown.t + shown.b >= 1) return { l: 0, t: 0, r: 1, b: 1 }
+  return { l: shown.l, t: shown.t, r: 1 - shown.r, b: 1 - shown.b }
+}
+
+export function CropDialog({ dataUrl, shown, onApply, onCancel }: CropProps) {
   const { t } = useI18n()
   const { loaded, error, crop, view, startDrag, apply } = useCropPreview(
     dataUrl,
     /^data:image\/jpeg/.test(dataUrl) ? 'image/jpeg' : 'image/png',
     (url) => onApply(url),
+    undefined,
+    initialCropRect(shown),
   )
   const boxRef = useRef<HTMLDivElement>(null)
 
@@ -167,9 +199,10 @@ export function CropDialog({ dataUrl, onApply, onCancel }: CropProps) {
     return () => document.body.classList.remove('docs-crop-active')
   }, [])
 
-  // Enter applies (Esc/Tab/focus come from useModalKeys on the backdrop).
+  // Enter applies, except on a button, which it presses (Esc/Tab come from useModalKeys).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLButtonElement) return
       if (e.key === 'Enter' && loaded && !error) {
         e.preventDefault()
         apply()
@@ -179,6 +212,7 @@ export function CropDialog({ dataUrl, onApply, onCancel }: CropProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [apply, loaded, error])
 
+  const focus = useStartFocus<HTMLButtonElement>(loaded)
   const modalKeys = useModalKeys(onCancel)
 
   /** Shared handle style */
@@ -229,6 +263,8 @@ export function CropDialog({ dataUrl, onApply, onCancel }: CropProps) {
       onClick={onCancel}
     >
       <div
+        ref={focus.dialog}
+        tabIndex={-1}
         className="modal crop-modal"
         role="dialog"
         aria-modal="true"
@@ -349,7 +385,12 @@ export function CropDialog({ dataUrl, onApply, onCancel }: CropProps) {
         </div>
         <div className="modal-actions">
           <button onClick={onCancel}>{t('ribbonCancel')}</button>
-          <button className="primary" onClick={apply} disabled={!loaded || !!error}>
+          <button
+            ref={focus.start}
+            className="primary"
+            onClick={apply}
+            disabled={!loaded || !!error}
+          >
             {t('ribbonApply')}
           </button>
         </div>

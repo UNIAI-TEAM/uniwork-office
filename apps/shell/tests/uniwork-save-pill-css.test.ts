@@ -237,12 +237,12 @@ describe('V6u2-02: the focus chip reads in two lines inside the 40px strip', () 
 })
 
 describe('U-1: the pill is a flex item of the tab bar, never laid over a tab', () => {
-  it('the bar is a flex row; the strip scrolls and gives way, the holder is in the same row', () => {
+  it('the bar is a flex row; the strip gives way, the holder is in the same row', () => {
     expect(rule('.tab-bar')).toMatch(/display: flex/)
     const strip = rule('.tab-strip')
     expect(strip).toMatch(/flex: 1 1 auto/)
     expect(strip).toMatch(/min-width: 0/)
-    expect(strip).toMatch(/overflow-x: auto/)
+    expect(strip).toMatch(/overflow: hidden/)
     const holder = rule('.uw-chrome')
     expect(holder).toMatch(/flex: 0 0 auto/)
     expect(holder).not.toMatch(/position: (absolute|fixed)/)

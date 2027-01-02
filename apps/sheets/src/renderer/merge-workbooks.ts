@@ -34,6 +34,10 @@ export interface MergeWorkbooksDeps {
   runtime: UniverRuntime
   lazyWorkbookRef: { readonly current: LazyWorkbookState | null }
   setMessage: (message: string) => void
+  /** another workbook was opened since: nothing more is imported */
+  left?: (() => boolean) | undefined
+  /** the sheets come one by one: a save and a close wait for them */
+  working?: ((work: () => Promise<void>) => Promise<void>) | undefined
 }
 
 /** Excel's sheet-name cap; the save path's sheetNameSchema enforces the same limit. */
@@ -212,7 +216,11 @@ export async function mergeSourcesIntoCurrent(
   sources: WorkbookFile[],
 ): Promise<MergeSourcesResult> {
   const { runtime, setMessage } = deps
+  const ifStillHere = () => {
+    if (deps.left?.()) throw new Error(t('appMergeWorkbooksFailed'))
+  }
   try {
+    ifStillHere()
     const workbook = runtime.univerAPI.getActiveWorkbook()
     if (!workbook) throw new Error(t('appMergeWorkbooksFailed'))
     const commandService = runtime.univer.__getInjector().get(ICommandService)
@@ -226,6 +234,7 @@ export async function mergeSourcesIntoCurrent(
       for (const sheetMeta of file.sheets) {
         setMessage(t('appMergeWorkbooksReading', { file: file.name, sheet: sheetMeta.name }))
         const imported = await readSourceSheet(file, sheetMeta)
+        ifStillHere()
         const name = dedupeSheetName(imported.name, taken)
         taken.add(name)
         sheetNames.push(name)
@@ -245,6 +254,7 @@ export async function mergeSourcesIntoCurrent(
         for (const band of matrixBands(imported.matrix, bandRows)) {
           const bounds = boundsOf(band)
           if (!bounds) continue
+          ifStillHere()
           await commandService.executeCommand(SET_RANGE_VALUES_COMMAND, {
             unitId,
             subUnitId: sheetId,
@@ -295,6 +305,7 @@ export async function mergeSourcesIntoCurrent(
         importedSheets += 1
       }
     }
+    ifStillHere()
     setMessage(t('appMergeWorkbooksDone', { sheets: importedSheets, files: sources.length }))
     // a full stack may have shifted out the merge's first items (or older ones)
     const undoDepthAfter = undoStackDepth(runtime, unitId)
@@ -322,7 +333,8 @@ export async function mergeWorkbooksIntoCurrent(deps: MergeWorkbooksDeps): Promi
       setMessage(t('appOpenCanceled'))
       return
     }
-    await mergeSourcesIntoCurrent(deps, sources)
+    const merge = async (): Promise<void> => void (await mergeSourcesIntoCurrent(deps, sources))
+    await (deps.working?.(merge) ?? merge())
   } catch (error: unknown) {
     setMessage(error instanceof Error ? error.message : t('appMergeWorkbooksFailed'))
   }

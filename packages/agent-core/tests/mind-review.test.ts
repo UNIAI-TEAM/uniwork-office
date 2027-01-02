@@ -456,6 +456,19 @@ describe('mind review', () => {
     expect(h.results().every((r) => r.startsWith('Error: '))).toBe(true)
   })
 
+  it('tells the model the editor’s own reason for a preview it refuses', async () => {
+    const server = new FakeMindServer([step([edit('a', 'Một')])], [answered])
+    const h = harness(server, true, () => ({
+      preview: () => {
+        throw new Error('Cell A1 is still loading.')
+      },
+    }))
+    await h.ask()
+
+    expect(h.file.ran).toEqual([])
+    expect(h.results()[0]).toMatch(/Cell A1 is still loading\./)
+  })
+
   it('a file that grew a page since the card runs nothing', async () => {
     let pages = 1
     const server = new FakeMindServer([step([edit('a', 'Mới')])], [answered])

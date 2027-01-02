@@ -60,12 +60,12 @@ async function open(queries: WorkbookQueriesResult, { canRefresh = true } = {}) 
       onClose,
     }),
   )
-  // a row is its Go To button, followed by the Refresh button where it has one
+  // a row is one query; it ends with the Refresh button where it has one
   const refreshButtons = () => [
-    ...container.querySelectorAll<HTMLButtonElement>('li > button + button'),
+    ...container.querySelectorAll<HTMLButtonElement>('button.query-refresh'),
   ]
   // the role="status" line is the refresh outcome, not the note
-  const notes = () => container.querySelectorAll('p.dialog-note:not(.dialog-error):not([role])')
+  const notes = () => container.querySelectorAll('p.dlg-note:not([role])')
   return { container, refreshButtons, notes, refresh, onClose }
 }
 

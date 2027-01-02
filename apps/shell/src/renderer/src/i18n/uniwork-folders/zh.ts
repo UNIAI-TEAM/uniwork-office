@@ -38,6 +38,7 @@ export const zh = {
   ufTrashTooLarge: '文件夹中的项目过多，无法一次性移入回收站。请先分批删除其中的内容。',
   ufTrashImpactError: '无法统计文件夹中的内容。请重试后再删除。',
   ufFolderGone: '此文件夹已不在这里。',
+  ufFolderShelved: '此文件夹已归档，只能读取。',
   ufFolderNoAccess: '你已无权访问此文件夹。',
   ufNoPermission: '你没有权限更改此文件夹。',
   ufEmptyFolder: '此文件夹为空',

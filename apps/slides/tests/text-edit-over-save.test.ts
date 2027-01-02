@@ -79,6 +79,32 @@ describe('an open text box when a save hands the deck back', () => {
     expect(text.isConnected).toBe(true)
   })
 
+  it('an edit gone back into starts from the deck again', () => {
+    const select = (at: number) => ({ anchor: { para: 0, at }, focus: { para: 0, at } })
+    const again = (selection: ReturnType<typeof select>) => {
+      act(() =>
+        root!.render(
+          createElement(TextEditOverlay, {
+            node: shape(),
+            scale: 1,
+            onCommit,
+            onCancel: vi.fn(),
+            selection,
+          }),
+        ),
+      )
+      return container.querySelector('.slide-text-editor') as HTMLElement
+    }
+    show(shape())
+    const first = select(0)
+    const editor = again(first)
+    editor.innerHTML = '<p>typed</p>'
+    again(first)
+    expect(editor.textContent).toBe('typed')
+    again(select(0))
+    expect(editor.textContent).toBe('')
+  })
+
   it('takes the content of another box or cell', () => {
     const editor = show(shape())
     editor.innerHTML = '<p>typed</p>'

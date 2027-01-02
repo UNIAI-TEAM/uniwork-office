@@ -75,7 +75,14 @@ import {
   useChatRunQueue,
   clearSentText,
   withoutSentFiles,
-  useUniworkDisclosureAck,
+  useSendLeftBehind,
+  useTimedNotice,
+  useUniworkNotice,
+  type PendingSend,
+  belowDraft,
+  useHandedQuestion,
+  type HandedQuestions,
+  UniworkDisclosureShort,
   useUniworkSendGate,
   type AiScopeQuoteData,
   type AiTokenUsageView,
@@ -277,8 +284,8 @@ interface Snapshot {
 }
 
 /**
- * Preset instruction (ribbon / Ask AI "send now" / the job a web host handed over); a new nonce
- * triggers one auto-send (unless autoRun is false)
+ * Preset instruction (ribbon / Ask AI "send now" / the job a web host handed over); each new one is
+ * sent once (unless autoRun is false)
  */
 export interface AiPreset {
   text: string
@@ -344,6 +351,7 @@ export const AiPanel = memo(function AiPanel({
   deps,
   filePath,
   preset,
+  handed,
   restoreHistory = true,
   draft,
   editQueue,
@@ -361,6 +369,8 @@ export const AiPanel = memo(function AiPanel({
   deps: HtmlAiDeps
   filePath: string | null
   preset?: AiPreset | null
+  /** App's line of handed-over questions; this panel only says when each is run */
+  handed?: { current: HandedQuestions<AiPreset> }
   draft?: AiDraft | null
   /** false after an account change: the saved transcript of the file is the first account's */
   restoreHistory?: boolean
@@ -388,6 +398,8 @@ export const AiPanel = memo(function AiPanel({
   // silently, and presets, retry and continue refuse through the send entry (announce + focus)
   const uniworkGate = useUniworkSendGate()
   const [chat, setChat] = useState<ChatEntry[]>([])
+  const chatEmptyRef = useRef(true)
+  chatEmptyRef.current = chat.length === 0
   const [prompt, setPrompt] = useState('')
   const skillAttachments = useSkillAttachments({
     api: () => window.htmlApi,
@@ -399,6 +411,7 @@ export const AiPanel = memo(function AiPanel({
       !!loopRef.current &&
       !loopRef.current.busy &&
       !uniworkGate.refuse(),
+    permit: () => uniworkGate.permit(),
   })
   const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
   const [runBusy, setBusy] = useState(false)
@@ -406,6 +419,7 @@ export const AiPanel = memo(function AiPanel({
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
   const msgQueue = useChatRunQueue<AttachmentMeta[]>({
     busy,
+    gate: uniworkGate,
     submit: (text, atts) => {
       const loop = loopRef.current
       if (needModelHint !== null || !loop || loop.busy) return false
@@ -439,8 +453,9 @@ export const AiPanel = memo(function AiPanel({
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
   const attachmentsRef = useRef(attachments)
   attachmentsRef.current = attachments
-  const sendSeqRef = useRef(0)
-  const [attachNotice, setAttachNotice] = useState<string | null>(null)
+  /** the send being prepared: no other one starts until it starts or ends without a run */
+  const sendRef = useRef<PendingSend | null>(null)
+  const [attachNotice, setAttachNotice] = useTimedNotice()
   const [dragOver, setDragOver] = useState(false)
   const attachmentPreviews = useAttachmentPreviews({
     attachments,
@@ -448,20 +463,11 @@ export const AiPanel = memo(function AiPanel({
     imageExtensions: ATTACHMENT_IMAGE_EXTS,
     readImage: readAttachmentPreview,
   })
-  /** attachments consumed by earlier sends: the files skill keeps reading them in follow-up turns */
+  /** files of the turns that started: the files skill keeps reading them in follow-up turns */
   const sentAttachmentsRef = useRef<AttachmentMeta[]>([])
-  const availableAttachments = (): AttachmentMeta[] => {
-    const seen = new Set<string>()
-    return [...sentAttachmentsRef.current, ...attachmentsRef.current].filter((a) => {
-      if (seen.has(a.path)) return false
-      seen.add(a.path)
-      return true
-    })
-  }
   const showAttachNotice = (lines: string[]) => {
     if (lines.length === 0) return
     setAttachNotice(lines.join('; '))
-    window.setTimeout(() => setAttachNotice(null), 5000)
   }
   const mergeAttachments = (result: AttachmentAddResult | null) => {
     if (!result) return
@@ -532,7 +538,7 @@ export const AiPanel = memo(function AiPanel({
     ref: string,
   ): Promise<{ ok: true; src: string } | { ok: false; error: string }> => {
     const name = ref.trim()
-    const atts = availableAttachments()
+    const atts = sentAttachmentsRef.current
     const att =
       atts.find((a) => a.name === name) ??
       atts.find((a) => a.name.toLowerCase() === name.toLowerCase())
@@ -594,6 +600,8 @@ export const AiPanel = memo(function AiPanel({
   const lastScopeRef = useRef<AiScopeQuoteData | undefined>(undefined)
   /** sids the current turn may edit (Ask AI on an element, queue run); null = the whole page */
   const fenceRef = useRef<readonly number[] | null>(null)
+  /** files of a turn whose start failed: Retry sends them; Mind reads those of a started one anyway */
+  const unsentFilesRef = useRef<AttachmentMeta[] | undefined>(undefined)
   const runMutatedRef = useRef(false)
   /** the ask-before-saving card of the last run; at most one, gone on the next send / New chat */
   const [saveOffer, setSaveOffer] = useState<{ name: string } | null>(null)
@@ -612,6 +620,7 @@ export const AiPanel = memo(function AiPanel({
       tools?: ToolActivity[]
       attachments?: AttachmentMeta[]
       scope?: AiScopeQuoteData
+      signed: ReturnType<typeof uniworkGate.conversation.sign>
     }>
   >([])
 
@@ -631,11 +640,12 @@ export const AiPanel = memo(function AiPanel({
     tools?: ToolActivity[],
     attachments?: AttachmentMeta[],
     scope?: AiScopeQuoteData,
+    signed = uniworkGate.conversation.sign(role),
   ) => {
     const ids = chatIdsRef.current
     if (!window.projectApi) return
     if (!ids) {
-      pendingPersistRef.current.push({ role, text, tools, attachments, scope })
+      pendingPersistRef.current.push({ role, text, tools, attachments, scope, signed })
       return
     }
     void window.projectApi
@@ -647,6 +657,7 @@ export const AiPanel = memo(function AiPanel({
         ...(tools && tools.length > 0 ? { tools } : {}),
         ...(attachments && attachments.length > 0 ? { attachments } : {}),
         ...(scope ? { scope } : {}),
+        ...signed,
       })
       .catch(() => {
         /* persistence failures are silent */
@@ -785,7 +796,7 @@ export const AiPanel = memo(function AiPanel({
             planBrief: (spec, signal) => runBriefWriterRef.current(spec, signal),
             getInstruction: () => runInstructionRef.current,
             resolveAttachmentSrc: (ref) => resolveAttachmentSrc(ref),
-            listAttachmentNames: () => availableAttachments().map((a) => a.name),
+            listAttachmentNames: () => sentAttachmentsRef.current.map((a) => a.name),
             getEditFence: () => fenceRef.current,
           },
           () => readOnlyRef.current,
@@ -807,7 +818,7 @@ export const AiPanel = memo(function AiPanel({
           },
         ),
         createSearchSkill(),
-        createFilesSkill(availableAttachments),
+        createFilesSkill(() => sentAttachmentsRef.current),
         createIntentSkill(
           () => intentRef.current,
           () => isDocEmpty(depsRef.current.access.getText()),
@@ -977,7 +988,7 @@ export const AiPanel = memo(function AiPanel({
       .then((ids) => {
         chatIdsRef.current = ids
         for (const msg of pendingPersistRef.current.splice(0)) {
-          persistMessage(msg.role, msg.text, msg.tools, msg.attachments, msg.scope)
+          persistMessage(msg.role, msg.text, msg.tools, msg.attachments, msg.scope, msg.signed)
         }
         return restoreHistory
           ? api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
@@ -987,7 +998,7 @@ export const AiPanel = memo(function AiPanel({
         if (msgs.length === 0) return
         // the user may have sent a message while history was loading — never
         // replace a live transcript (and don't clobber the loop context)
-        let applied = false
+        const applied = chatEmptyRef.current
         // stored metadata only: the chips render name/size, a still-readable image gets its thumbnail
         const restoredAtts = (m: (typeof msgs)[number]): AttachmentMeta[] | undefined =>
           m.attachments
@@ -1000,7 +1011,6 @@ export const AiPanel = memo(function AiPanel({
             }))
         setChat((prev) => {
           if (prev.length > 0) return prev
-          applied = true
           return msgs.map((m) => ({
             role: m.role,
             text: m.text,
@@ -1015,14 +1025,15 @@ export const AiPanel = memo(function AiPanel({
           }))
         })
         if (applied && !loopRef.current?.busy) {
-          loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
-          // follow-up turns can keep reading the files those messages attached
-          const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-          for (const a of msgs.flatMap((m) => restoredAtts(m) ?? [])) {
-            if (seen.has(a.path)) continue
-            seen.add(a.path)
-            sentAttachmentsRef.current.push(a)
-          }
+          const own = uniworkGate.conversation.restored(msgs)
+          loopRef.current?.restore(own.map((m) => ({ role: m.role, text: m.text })))
+          // follow-up turns can keep reading the files of the questions that were answered; one
+          // without an answer may never have run
+          rememberFiles(
+            own.flatMap((m, i) =>
+              own[i + 1]?.role === 'assistant' ? (restoredAtts(m) ?? []) : [],
+            ),
+          )
         }
       })
       .catch(() => {
@@ -1066,6 +1077,65 @@ export const AiPanel = memo(function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
+  const rememberFiles = (files: AttachmentMeta[]) => {
+    const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
+    for (const a of files) {
+      if (seen.has(a.path)) continue
+      seen.add(a.path)
+      sentAttachmentsRef.current.push(a)
+    }
+  }
+
+  /** what goes with a conversation; the last `keep` entries stay */
+  const leaveConversation = (keep: number) => {
+    loopRef.current?.reset()
+    setChat((prev) => prev.slice(prev.length - keep))
+    setReceipts([])
+    sentAttachmentsRef.current = []
+  }
+  /** a question stays on screen with its reply; the first one for another organization does so alone */
+  const beginConversation = () =>
+    uniworkGate.conversation.begin(() => {
+      dropHandedQuestions(true)
+      leaveConversation(2)
+    })
+
+  interface Turn {
+    readonly instruction: string
+    readonly display: string
+    readonly files: AttachmentMeta[]
+    readonly queueRun: boolean
+    readonly scope: AiScopeQuoteData | undefined
+    readonly fence: readonly number[] | null
+  }
+  /** a question of the conversation on screen from here on, and saved as one */
+  const joinConversation = (turn: Turn) => {
+    beginConversation()
+    // what the user saw: a restored transcript must not surface the internal batch protocol text
+    // behind a queue submission
+    persistMessage('user', turn.display, undefined, turn.files, turn.scope)
+  }
+  /** what Retry sends: a turn that started, or whose start failed */
+  const keepForRetry = (turn: Turn, unsent?: AttachmentMeta[]) => {
+    runInstructionRef.current = turn.instruction
+    runDisplayRef.current = turn.display
+    lastQueueRunRef.current = turn.queueRun
+    lastScopeRef.current = turn.scope
+    fenceRef.current = turn.fence
+    unsentFilesRef.current = unsent
+  }
+  /**
+   * A turn starts, here and nowhere else: right before loop.run, after the last comparison. What
+   * Mind may read and what Retry sends belong to turns that started.
+   */
+  const startTurn = (turn: Turn) => {
+    sendRef.current = null
+    joinConversation(turn)
+    keepForRetry(turn)
+    queueRunRef.current = turn.queueRun
+    rememberFiles(turn.files)
+  }
+
   /** false when nothing was started (empty text or a run already active) */
   const send = (
     text: string,
@@ -1082,28 +1152,25 @@ export const AiPanel = memo(function AiPanel({
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
     const loop = loopRef.current
-    if (needModelHint !== null || !instruction || !loop || loop.busy) return false
+    if (needModelHint !== null || !instruction || !loop || loop.busy || sendRef.current)
+      return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
+    const permit = prepared?.permit ?? uniworkGate.permit()
     // a send from the box consumes the composer attachments: echoed on the bubble, images multimodal, files via the skill
     const sentAtts = attachmentsOverride ?? boxFiles ?? []
-    if (sentAtts.length > 0) {
-      const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-      sentAttachmentsRef.current = [
-        ...sentAttachmentsRef.current,
-        ...sentAtts.filter((a) => !seen.has(a.path)),
-      ]
-      if (!attachmentsOverride) setAttachments(withoutSentFiles(sentAtts))
-    }
+    if (sentAtts.length > 0 && !attachmentsOverride) setAttachments(withoutSentFiles(sentAtts))
     runSkillsRef.current = prepared ?? null
     stickToBottomRef.current = true
-    queueRunRef.current = queueRun
-    lastQueueRunRef.current = queueRun
-    runInstructionRef.current = instruction
-    runDisplayRef.current = displayText ?? instruction
-    lastScopeRef.current = scope
     const fence = sendFence(fenceSids)
-    fenceRef.current = fence
+    const turn: Turn = {
+      instruction,
+      display: displayText ?? instruction,
+      files: sentAtts,
+      queueRun,
+      scope,
+      fence,
+    }
     runMutatedRef.current = false
     // a new run starts its own wash: the previous run's marks go
     depsRef.current.clearHighlights()
@@ -1126,42 +1193,58 @@ export const AiPanel = memo(function AiPanel({
     ])
     if (boxFiles) setPrompt(clearSentText(instruction))
     setBusy(true)
-    // persist what the user saw — a restored transcript must not surface the
-    // internal batch protocol text behind a queue submission
-    persistMessage('user', displayText ?? instruction, undefined, sentAtts, scope)
-    // Stop / New chat during the pre-run reads (settings, image bytes) bump the sequence; a stale send never starts the loop
-    const seq = ++sendSeqRef.current
+    const giveBack = () => {
+      prepared?.restore()
+      // an element ask goes back as the user phrased it, never its protocol text
+      const words = fence ? (displayText ?? instruction) : instruction
+      setPrompt((draft) => belowDraft(draft, words))
+      if (sentAtts.length > 0)
+        setAttachments((prev) => [
+          ...prev,
+          ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
+        ])
+    }
+    /** every way it ends without a run, New chat and the panel's end apart: stopped, or `failure` */
+    const end = (failure?: string) => {
+      sendRef.current = null
+      setBusy(false)
+      const given = permit()
+      if (given !== 'same') {
+        // for another organization or file than the conversation on screen: nothing of it stays
+        setChat((prev) => prev.slice(0, -2))
+        if (given !== 'stranger') giveBack()
+        return
+      }
+      joinConversation(turn)
+      if (failure === undefined) {
+        // stopped: not sent, with a Retry
+        setChat((prev) => [...prev.slice(0, -2), { ...prev.at(-2)!, undelivered: true }])
+        return
+      }
+      keepForRetry(turn, sentAtts)
+      giveBack()
+      patchLast({ streaming: false, text: failure, isError: true })
+    }
+    const sending: PendingSend = { end, permit, keep: () => joinConversation(turn) }
+    sendRef.current = sending
+    // stopped, a new chat, or the panel went (another account): asked after every await
+    const gone = () => !mountedRef.current || sendRef.current !== sending
     void (async () => {
       try {
         const s = await window.htmlApi.getAiSettings()
         settingsRef.current = s
         const images = sentAtts.length > 0 ? await collectImages(sentAtts) : []
-        if (
-          !mountedRef.current ||
-          seq !== sendSeqRef.current ||
-          (prepared && !prepared.isCurrent())
-        )
+        if (gone()) return
+        // the organization or the file changed since Send: no run
+        if (permit() !== 'same') {
+          end()
           return
+        }
+        startTurn(turn)
         await loop.run(prepared?.instruction ?? instruction, images.length > 0 ? images : undefined)
       } catch (err) {
         // a send cancelled during its pre-run reads must not paint its error onto a later turn's bubble
-        if (
-          !mountedRef.current ||
-          seq !== sendSeqRef.current ||
-          (prepared && !prepared.isCurrent())
-        )
-          return
-        if (prepared) {
-          prepared.restore()
-          setPrompt((current) => current || (displayText ?? instruction))
-        }
-        patchLast({
-          streaming: false,
-          text: err instanceof Error ? err.message : String(err),
-          isError: true,
-        })
-        queueRunRef.current = false
-        setBusy(false)
+        if (!gone()) end(err instanceof Error ? err.message : String(err))
       }
     })()
     return true
@@ -1173,8 +1256,9 @@ export const AiPanel = memo(function AiPanel({
     const entries = liveItems(
       resolveQueue(buildProjection(access.getText(), access.getMap()), access.getMap(), editQueue),
     )
+    // nothing to run: nothing is posted, and the entries stay for the person to remove
     if (entries.length === 0) {
-      onQueueClear()
+      showAttachNotice([t('aiQueueOrphan')])
       return
     }
     const started = send(
@@ -1206,21 +1290,6 @@ export const AiPanel = memo(function AiPanel({
     setActivePartial(null)
   }
 
-  /** pre-run send in flight (reads before loop.run): cancelling it drops the empty reply and marks the message undelivered */
-  const cancelPendingSend = (): void => {
-    sendSeqRef.current++
-    setChat((prev) => {
-      const last = prev.at(-1)
-      if (!last || last.role !== 'assistant' || !last.streaming || last.text) return prev
-      const rest = prev.slice(0, -1)
-      const user = rest.at(-1)
-      if (user?.role === 'user') rest[rest.length - 1] = { ...user, undelivered: true }
-      return rest
-    })
-    queueRunRef.current = false
-    setBusy(false)
-  }
-
   /** Enter while a reply runs: the draft joins the queue above the composer */
   const enqueueDraft = () => {
     // the draft a send is still preparing is on its way already
@@ -1235,12 +1304,13 @@ export const AiPanel = memo(function AiPanel({
   }
 
   const stop = (): void => {
+    sendRef.current?.end()
     skillAttachments.cancel()
     msgQueue.hold()
     dismissCards()
     const loop = loopRef.current
     if (loop?.busy) loop.cancel()
-    else cancelPendingSend()
+    else setBusy(false)
     inputRef.current?.focus()
   }
 
@@ -1249,7 +1319,7 @@ export const AiPanel = memo(function AiPanel({
       runInstructionRef.current,
       runDisplayRef.current,
       lastQueueRunRef.current,
-      undefined,
+      unsentFilesRef.current,
       lastScopeRef.current,
       fenceRef.current,
     )
@@ -1272,32 +1342,37 @@ export const AiPanel = memo(function AiPanel({
     inputRef.current?.focus()
   }, [draft])
 
+  const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.htmlApi, filePath)
+  useSendLeftBehind(sendRef, uniworkGate, notice)
+  const cloudSnapshot = notice.status
+  imageStatus.current = cloudSnapshot
+
   // ribbon presets auto-send; while a run is active they land in the composer instead
-  const presetNonceRef = useRef(0)
-  useEffect(() => {
-    if (!preset || preset.nonce === presetNonceRef.current) return
-    presetNonceRef.current = preset.nonce
-    // a preset that does not run waits in the composer, word for word, and takes focus there unless a
-    // refusal moved it to the UniWork AI disclosure (acknowledge first)
-    const toComposer = (text: string, refused: boolean) => {
-      setPrompt(text)
-      if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
-    }
-    // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
-    // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the
-    // composer: an element ask as the user phrased it (never its protocol text), anything else as is
-    const kept = preset.fenceSids ? (preset.displayText ?? preset.text) : preset.text
-    const take = () => {
-      if (preset.autoRun === false) toComposer(kept, false)
+  const dropHandedQuestions = useHandedQuestion({
+    question: preset,
+    store: handed,
+    notice,
+    take: (preset, { held, mayRun }) => {
+      // a preset that does not run waits in the composer, word for word (below a draft if it was
+      // held): an element ask as the user phrased it (never its protocol text). It takes focus
+      // there unless a refusal moved it to the UniWork AI disclosure (acknowledge first)
+      const kept = preset.fenceSids ? (preset.displayText ?? preset.text) : preset.text
+      const toComposer = (refused: boolean) => {
+        setPrompt((draft) => (held || refused ? belowDraft(draft, kept) : kept))
+        if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
+      }
+      // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
+      // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the
+      // composer; `busy` covers a run still reading before its loop starts
+      if (preset.autoRun === false) toComposer(false)
       else if (
+        !mayRun ||
+        (held && busy) ||
         !send(preset.text, preset.displayText, false, undefined, preset.scope, preset.fenceSids)
       )
-        toComposer(kept, true)
-    }
-    // a host job runs on UniWork AI, the one provider
-    take()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset])
+        toComposer(true)
+    },
+  })
 
   const copyMessage = (text: string, idx: number): void => {
     void navigator.clipboard.writeText(text)
@@ -1375,34 +1450,7 @@ export const AiPanel = memo(function AiPanel({
     }
   }, [])
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    let sawChange = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled && !sawChange) {
-          imageStatus.current = snap
-          setCloudSnapshot(snap)
-        }
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      sawChange = true
-      if (!cancelled) {
-        imageStatus.current = snap
-        setCloudSnapshot(snap)
-      }
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [])
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
     cloudState: cloudSnapshot?.state ?? null,
@@ -1410,12 +1458,9 @@ export const AiPanel = memo(function AiPanel({
   })
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
-  const { acked: uniworkDisclosureAcked } = useUniworkDisclosureAck({
-    account: cloudSnapshot?.accountId ?? '',
-    org: cloudSnapshot?.orgId ?? '',
-    document: filePath ?? 'local',
-  })
-  uniworkGate.setPanelBlocked(!uniworkDisclosureAcked)
+  uniworkGate.setPanelBlocked(notice.blocked, notice.subject)
+  /** what is on screen may be sent again */
+  const canRetry = !busy && !uniworkGate.conversation.elsewhere()
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(open, onExpand)
   useEffect(() => {
@@ -1455,17 +1500,17 @@ export const AiPanel = memo(function AiPanel({
       : composerAnnouncement
 
   const newChat = () => {
+    dropHandedQuestions()
     msgQueue.clear()
+    sendRef.current = null
     stop()
-    loopRef.current?.reset()
+    uniworkGate.conversation.forget()
+    leaveConversation(0)
     setBusy(false)
     setSaveOffer(null)
     skillAttachments.clear()
-    setChat([])
-    setReceipts([])
     setAttachments([])
     setAttachNotice(null)
-    sentAttachmentsRef.current = []
   }
 
   const liveText = panelLiveAnnouncement
@@ -1613,7 +1658,7 @@ export const AiPanel = memo(function AiPanel({
                 {entry.undelivered && (
                   <div className="ai-msg-undelivered">
                     {t('aiUndelivered')}
-                    {!busy && !uniworkErrorFollows && (
+                    {canRetry && !uniworkErrorFollows && (
                       <button
                         className="ai-retry-btn"
                         onClick={() =>
@@ -1731,7 +1776,7 @@ export const AiPanel = memo(function AiPanel({
                 chip={chip}
                 lang={lang}
                 waiting={Boolean(entry.waitLine)}
-                onRetry={isLast && !busy && runInstructionRef.current ? retry : undefined}
+                onRetry={isLast && canRetry && runInstructionRef.current ? retry : undefined}
                 onSignIn={() => void readUniworkCloudStatus()?.signIn?.()}
                 onAskAgain={isLast && !busy ? () => inputRef.current?.focus() : undefined}
               />
@@ -1776,7 +1821,7 @@ export const AiPanel = memo(function AiPanel({
                       </svg>
                     )}
                   </button>
-                  {isLast && !busy && runInstructionRef.current && (
+                  {isLast && canRetry && runInstructionRef.current && (
                     <button
                       className="ai-msg-tool-btn"
                       onClick={retry}
@@ -1856,6 +1901,7 @@ export const AiPanel = memo(function AiPanel({
               setActiveClarify(null)
             }}
           />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       )}
       {activeBrief && !activeClarify && (
@@ -1874,6 +1920,7 @@ export const AiPanel = memo(function AiPanel({
               setActiveBrief(null)
             }}
           />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       )}
       {activePartial && !activeClarify && !activeBrief && (
@@ -1896,6 +1943,7 @@ export const AiPanel = memo(function AiPanel({
               </button>
             </div>
           </div>
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       )}
       <div
@@ -2019,15 +2067,7 @@ export const AiPanel = memo(function AiPanel({
             onAnnounce: setComposerAnnouncement,
             onSendBlockedChange: uniworkGate.onSendBlockedChange,
             registerBlockedHandler: uniworkGate.registerBlockedHandler,
-            disclosure: {
-              orgName: cloudSnapshot?.orgName ?? undefined,
-              ackKey: {
-                account: cloudSnapshot?.accountId ?? '',
-                org: cloudSnapshot?.orgId ?? '',
-                document: filePath ?? 'local',
-              },
-              variant: filePath ? 'document' : 'local',
-            },
+            disclosure: notice.disclosure,
           }}
           plus={
             <>

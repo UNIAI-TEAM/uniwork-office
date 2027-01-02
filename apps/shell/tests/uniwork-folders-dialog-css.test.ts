@@ -71,6 +71,27 @@ describe('folder dialog paragraphs beat .modal p', () => {
   })
 })
 
+/** home.css redefines .btn-primary dark later and keeps the blue glow of the first one */
+describe('folder picker footer', () => {
+  const css = read('uniwork-folders/uniwork-folders.css')
+
+  it('paints its confirm as the other dialogs paint theirs', () => {
+    const confirm = '.modal.uwf-picker .uwf-picker-confirm'
+    expect(rule(css, confirm)).toContain('background: var(--color-dialog-primary)')
+    expect(rule(css, confirm)).toContain('color: var(--color-dialog-primary-text)')
+    expect(rule(css, `${confirm}:hover:not([aria-disabled='true'])`)).toContain(
+      'var(--color-dialog-primary-hover)',
+    )
+  })
+
+  it('gives Hủy and the confirm one height and no shadow, the keyboard ring kept', () => {
+    const button = '.modal.uwf-picker .modal-buttons .btn'
+    expect(rule(css, button)).toMatch(/height:\s*40px/)
+    expect(rule(css, button)).toMatch(/border-radius:\s*8px/)
+    expect(rule(css, `${button}:not(:focus-visible)`)).toContain('box-shadow: none')
+  })
+})
+
 /** relative luminance contrast of two #rrggbb / #rgb colours */
 function contrast(a: string, b: string): number {
   const lum = (hex: string) => {

@@ -1,7 +1,15 @@
-import { randomUUID } from 'node:crypto'
-import { closeSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import {
+  closeSync,
+  constants,
+  createReadStream,
+  openSync,
+  readFileSync,
+  writeFileSync,
+  writeSync,
+} from 'node:fs'
 import { copyFileExclusive, copyFileInPlace } from '@genoffice/electron-utils/copy-file'
-import { mkdir, mkdtemp, rename, rm, stat, unlink } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, rename, rm, stat, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 
@@ -42,6 +50,7 @@ import type {
   SheetVisualAddition,
   SheetFormulaValues,
   SheetCellImageAddition,
+  SheetCellImageRemoval,
   ExternalLinkOps,
 } from './xlsx-gateway'
 import { planCellEditsToXlsx, syncFileBestEffort } from './xlsx-gateway'
@@ -104,6 +113,7 @@ export interface StreamingSaveRequest {
   readonly tableEdits?: readonly SheetTableEdit[] | undefined
   /// Session-created pictures in cells ("Place in Cell").
   readonly cellImageAdditions?: readonly SheetCellImageAddition[] | undefined
+  readonly cellImageRemovals?: readonly SheetCellImageRemoval[] | undefined
   readonly pivotAdditions?: readonly SheetPivotAddition[] | undefined
   readonly pivotCacheRefreshPaths?: readonly string[] | undefined
   readonly pivotRefreshUpdates?: readonly PivotRefreshUpdate[] | undefined
@@ -128,6 +138,9 @@ export interface StreamingSaveResult {
   readonly touchedEntries: readonly string[]
   readonly removedEntries: readonly string[]
   readonly addedEntries: readonly string[]
+  /// Digest of the package as it was made, before it took the place of the target:
+  /// the file read again afterwards may be another program's.
+  readonly sha256: string
 }
 
 /// One-shot text read of an archive entry via the sidecar (extract to a
@@ -183,7 +196,10 @@ export async function saveWorkbookViaSidecar(
   request: StreamingSaveRequest,
 ): Promise<StreamingSaveResult> {
   const workDir = await mkdtemp(join(tmpdir(), 'ai-excel-save-'))
-  const temporaryTarget = join(dirname(request.targetPath), `.${randomUUID()}.tmp.xlsx`)
+  const stagedAway = await onlyTheFileTakesWrites(request.targetPath)
+  const temporaryTarget = stagedAway
+    ? join(workDir, `staged-${randomUUID()}.tmp`)
+    : join(dirname(request.targetPath), `${basename(request.targetPath)}.${randomUUID()}.tmp`)
   try {
     const manifest = manifestResultSchema.parse(
       await request.client.archiveManifest(request.sourcePath),
@@ -221,6 +237,7 @@ export async function saveWorkbookViaSidecar(
       request.redactionStates ?? null,
       request.slicerState ?? null,
       request.externalLinkOps ?? null,
+      request.cellImageRemovals ?? [],
     )
     const plan = await withRedactionNote(
       planned,
@@ -250,11 +267,16 @@ export async function saveWorkbookViaSidecar(
     }
     assertManifestPreserved(plan, result.beforeEntries, result.afterEntries)
 
-    await promoteFileAtomically(temporaryTarget, request.targetPath)
+    const digest = createHash('sha256')
+    for await (const chunk of createReadStream(temporaryTarget)) digest.update(chunk as Buffer)
+    const sha256 = digest.digest('hex')
+    if (stagedAway) await copyStagedIntoTarget(temporaryTarget, request.targetPath)
+    else await promoteFileAtomically(temporaryTarget, request.targetPath)
     return {
       touchedEntries: plan.touchedEntries,
       removedEntries: plan.removedEntries,
       addedEntries: plan.addedEntries,
+      sha256,
     }
   } catch (error: unknown) {
     await rm(temporaryTarget, { force: true })
@@ -394,8 +416,42 @@ export async function promoteFileAtomically(temporaryPath: string, path: string)
   await unlink(temporaryPath).catch(() => {})
 }
 
+/**
+ * A folder that takes no new file around a workbook that still takes a write
+ * (a shared folder where files may be changed but not added): no temp can be
+ * created beside the workbook, yet the save can go into it. Windows reports
+ * every folder as writable here, so nothing changes there.
+ */
+async function onlyTheFileTakesWrites(path: string): Promise<boolean> {
+  if (process.platform === 'win32') return false
+  try {
+    await access(dirname(path), constants.W_OK)
+    return false
+  } catch {
+    // the folder refuses; the workbook decides
+  }
+  return access(path, constants.W_OK).then(
+    () => true,
+    () => false,
+  )
+}
+
+/** The save for such a folder: the finished package, staged elsewhere, is copied into the workbook. */
+async function copyStagedIntoTarget(stagedPath: string, path: string): Promise<void> {
+  await syncFileBestEffort(stagedPath)
+  await copyOverLockedTarget(stagedPath, path)
+}
+
 const lockedTargetError = (path: string, cause: unknown) =>
   new Error(`The save target is locked by another program: ${path}`, { cause })
+
+/**
+ * Windows reports a file another program holds as EPERM or EACCES. Elsewhere
+ * those two mean the file or its folder refuses the write, and closing another
+ * program does not help: they reach the user as what they are.
+ */
+const heldByAnotherProgram = (code: string) =>
+  code === 'EBUSY' || (process.platform === 'win32' && RETRYABLE_RENAME_CODES.has(code))
 
 async function copyOverLockedTarget(temporaryPath: string, path: string): Promise<void> {
   const before = await stat(path).catch((error: NodeJS.ErrnoException) => {
@@ -408,7 +464,7 @@ async function copyOverLockedTarget(temporaryPath: string, path: string): Promis
       await copyFileExclusive(path, backup)
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code ?? ''
-      throw RETRYABLE_RENAME_CODES.has(code) ? lockedTargetError(path, error) : error
+      throw heldByAnotherProgram(code) ? lockedTargetError(path, error) : error
     }
   }
   try {
@@ -438,7 +494,7 @@ async function copyOverLockedTarget(temporaryPath: string, path: string): Promis
       await unlink(backup).catch(() => {})
     }
     const code = (error as NodeJS.ErrnoException).code ?? ''
-    throw RETRYABLE_RENAME_CODES.has(code) ? lockedTargetError(path, error) : error
+    throw heldByAnotherProgram(code) ? lockedTargetError(path, error) : error
   }
   if (backup) await unlink(backup).catch(() => {})
 }

@@ -96,12 +96,14 @@ export function withSourceViews(
       return true
     },
     // the same verdict without the hint: a state query is not a refused action
+    // a source is no document: it has no organization of its own
+    docOrg: (path) => (registry.has(path) ? { orgId: null } : (seam.docOrg?.(path) ?? null)),
     peekLocked: (path) =>
       registry.has(path) ? true : (seam.peekLocked ?? seam.isLocked)?.call(seam, path) === true,
     consumeCapture: (path) => (registry.has(path) ? false : seam.consumeCapture?.(path) === true),
     // a source is never saved, so it never reaches the UniWork user-save pipeline
-    onUserSave: (path) => {
-      if (!registry.has(path)) seam.onUserSave(path)
+    onUserSave: (path, ...how) => {
+      if (!registry.has(path)) seam.onUserSave(path, ...how)
     },
     onReadOnlySave: (path) => {
       if (registry.has(path)) options.onSourceSave?.(path)

@@ -19,6 +19,8 @@ export const UNIWORK_PROVIDER_ID = 'uniwork' as const
 export const UNIWORK_CONVERSATION_HEADER = 'X-UniWork-AI-Conversation'
 /** server-issued run id: sent on every later turn of the run (tool results, a retry after 429) */
 export const UNIWORK_RUN_HEADER = 'X-UniWork-AI-Run'
+/** the document Mind's turn a writer call works for (UNI-3062) */
+export const UNIWORK_MIND_TURN_HEADER = 'X-UniWork-Mind-Turn'
 
 /** waits for Retry-After within one turn before giving up */
 export const UNIWORK_MAX_RATE_LIMIT_WAITS = 3

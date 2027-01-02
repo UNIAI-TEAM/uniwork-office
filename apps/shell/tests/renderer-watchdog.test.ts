@@ -23,6 +23,9 @@ vi.mock('electron', () => ({
   dialog: { showMessageBox: (...args: unknown[]) => showMessageBox(...args) },
   webContents: { getAllWebContents: () => allWebContents },
 }))
+let footprintMB: number | undefined
+const processFootprintMB = vi.fn(async () => footprintMB)
+vi.mock('../src/main/process-footprint', () => ({ processFootprintMB }))
 vi.mock('node:fs/promises', () => ({ writeFile: vi.fn(async () => {}) }))
 
 let startRendererWatchdog: typeof import('../src/main/renderer-watchdog').startRendererWatchdog
@@ -65,6 +68,9 @@ beforeEach(async () => {
   vi.useFakeTimers()
   showMessageBox.mockReset()
   showMessageBox.mockResolvedValue({ response: 0 })
+  footprintMB = undefined
+  processFootprintMB.mockReset()
+  processFootprintMB.mockImplementation(async () => footprintMB)
   allWebContents = [fakeWc(1, 10)]
   metrics = [tabMetric(10, 2_000, 0)]
   ;({ startRendererWatchdog } = await import('../src/main/renderer-watchdog'))
@@ -112,6 +118,44 @@ describe('renderer watchdog re-prompt policy', () => {
       await vi.advanceTimersByTimeAsync(1_000)
     }
     expect(showMessageBox.mock.calls.length).toBeGreaterThanOrEqual(2)
+    stop()
+  })
+
+  it('judges by what the renderer really holds, not by its resident size', async () => {
+    footprintMB = 700
+    const stop = startWatchdog()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(showMessageBox).not.toHaveBeenCalled()
+    footprintMB = 1_400
+    await vi.advanceTimersByTimeAsync(2_100)
+    expect(showMessageBox).toHaveBeenCalledTimes(1)
+    const options = showMessageBox.mock.calls[0]![0] as { detail: string }
+    expect(options.detail).toBe('watchdogBody')
+    stop()
+  })
+
+  it('does not ask for the exact figure while the resident size is under the limit', async () => {
+    metrics = [tabMetric(10, 900, 0)]
+    const stop = startWatchdog()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(processFootprintMB).not.toHaveBeenCalled()
+    stop()
+  })
+
+  it('the wait for the exact figure does not dilute the CPU reading', async () => {
+    // under the memory limit by footprint, so only the pinned core can make it hot
+    processFootprintMB.mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve(500), 600)),
+    )
+    let cpuSeconds = 0
+    const stop = startWatchdog()
+    for (let tick = 0; tick < 6; tick += 1) {
+      cpuSeconds += 0.95
+      // over the resident limit every other sample: only those wait for the figure
+      metrics = [tabMetric(10, tick % 2 ? 2_000 : 900, cpuSeconds)]
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+    expect(showMessageBox).toHaveBeenCalledTimes(1)
     stop()
   })
 
@@ -319,6 +363,23 @@ describe('renderer watchdog when one renderer hosts several documents', () => {
     metrics = [{ ...tabMetric(10, 1_600, 0), creationTime: 2 }]
     await vi.advanceTimersByTimeAsync(2_100)
     expect(showMessageBox).toHaveBeenCalledTimes(2)
+    stop()
+  })
+
+  it('offers a button for the first six documents only, and the last button still silences', async () => {
+    const closeDocument = vi.fn()
+    showMessageBox.mockResolvedValue({ response: 7 })
+    const stop = startHosting(
+      Array.from({ length: 9 }, (_, i): [number, string] => [i + 1, `book${i + 1}.xlsx`]),
+      closeDocument,
+    )
+    metrics = [tabMetric(10, 1_600, 0)]
+    await vi.advanceTimersByTimeAsync(2_100)
+    const options = showMessageBox.mock.calls[0]!.at(-1) as { buttons: string[] }
+    expect(options.buttons).toHaveLength(8)
+    expect(closeDocument).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(showMessageBox).toHaveBeenCalledTimes(1)
     stop()
   })
 

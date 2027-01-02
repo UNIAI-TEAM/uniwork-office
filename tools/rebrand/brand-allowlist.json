@@ -2,6 +2,12 @@
   "_doc": "Exemptions for tools/rebrand/brand-scan.mjs. Every entry needs path (glob), kind and reason. kind=permanent: the upstream name is legitimately there (attribution, vendored text, code identifiers). kind=debt: a real remaining brand string that is fixed by a known follow-up; the scan warns when a debt entry stops matching so it gets deleted. pattern (optional) is a regex tested against the raw source line. Code identifiers (@genoffice/*, GENOFFICE_* env vars, genofficeAuthPath-style names, font aliases, the lowercase `genoffice` CLI command) are masked in table.mjs and need no entry. Out of scope by construction, not scanned at all: LICENSE*, NOTICE, ee/, docs/, README*/CONTRIBUTING/PRIVACY except packages/cli/README.md (npm-published, scanned), tests, e2e, fixtures, .github.",
   "entries": [
     {
+      "path": "packages/pptx-engine/src/picture-format.ts",
+      "pattern": "const NS_ORIGINAL = 'http://genspark\\.ai/office/drawing/2026/main'",
+      "kind": "permanent",
+      "reason": "UNI-3066: the XML namespace GenOffice writes into picture extensions (original picture kept for Reset). A file identifier, never fetched; renaming it would lose the data in decks written by either product."
+    },
+    {
       "path": "packages/ui/src/ask-uni-proposal-strings/*.ts",
       "pattern": "add_task_link",
       "kind": "permanent",
@@ -69,7 +75,7 @@
       "reason": "Attribution link to the upstream project of a vendored third-party library (licence / provenance notes in a vendor README); never rendered in the UI."
     },
     {
-      "path": "apps/markdown/src/{main/image-host.ts,renderer/components/ImageHostDialog.tsx,shared/ipc.ts}",
+      "path": "apps/markdown/src/{main/image-host.ts,renderer/components/ImageHostDialog.tsx,shared/ipc.ts,shared/image-host-rules.ts}",
       "pattern": "[Gg]it[Hh]ub",
       "kind": "permanent",
       "reason": "Functional identifiers of the Markdown image host's repository adapter only: the persisted provider id 'github' (settings files, ImageHostKind, the dialog option value) and the REST API endpoint / headers it must send (api.github.com, vnd.github+json, X-GitHub-Api-Version). Never rendered: every label, placeholder and upload error says 'repository' / 'access token' (apps/markdown/tests/image-host-wording.test.ts pins the dialog strings in all 21 locales and the error text)."

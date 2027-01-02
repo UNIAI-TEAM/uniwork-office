@@ -4,7 +4,7 @@ import {
   serializeMarkdown,
   type MarkdownSourceSnapshot,
 } from './markdown/roundtripSerializer'
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ImageViewer,
   aiPanelInitiallyOpen,
@@ -14,12 +14,15 @@ import {
   UniAiMark,
   useAiSidebarEnabled,
   useAccountCut,
+  isWriteRefused,
+  SAVE_REFUSED_LABELS,
+  useHandedFor,
+  useHandedLine,
 } from '@genoffice/ui'
 import {
   pollUntilReady,
   runHeadlessRendererExport,
 } from '@genoffice/electron-utils/headless-export'
-import { safeExternalUrl } from '@genoffice/electron-utils/safe-external-url'
 import { EditorContent, useEditor } from '@tiptap/react'
 import {
   FindPanel,
@@ -29,6 +32,7 @@ import {
 } from '@genoffice/ui'
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
+import { safeExternalUrl } from '@genoffice/electron-utils/safe-external-url'
 import { exportImages } from './export/imageExport'
 import type { StringKey } from './i18n/locale'
 import { countWords } from '../../../docs/src/renderer/word-count'
@@ -55,8 +59,9 @@ import { collectOutline, type OutlineItem } from './editor/outline'
 import { rewriteRawHtmlImages } from './editor/rawHtml'
 import { buildSlashItems } from './editor/slashCommand'
 import type { SlashController, SlashMenuState } from './editor/slashCommand'
+import { linkFragmentPosition } from './editor/linkFollow'
 import { invalidateWikiHeads } from './editor/wikiSuggest'
-import { revealWikiFragment, wikiFragmentPosition, wikiTarget } from './editor/wikilink'
+import { revealWikiFragment, wikiTarget } from './editor/wikilink'
 import type { WikiSuggestController, WikiSuggestState } from './editor/wikiSuggest'
 import { dirOf, refreshWebPictures, setImageBaseDir, VIEW_IMAGE_EVENT } from './editor/localImage'
 import { Ribbon } from './components/Ribbon'
@@ -68,7 +73,9 @@ import {
 import { applyMarkdownTheme } from './user-theme'
 import { pageSizeInches, pageViewWidthPx, type MarkdownPageSize } from '../shared/markdown-page'
 import { ImageHostDialog } from './components/ImageHostDialog'
+import { LinkDialog } from './components/LinkDialog'
 import { RedactMenu } from './components/RedactMenu'
+import { isModalOpen, keepInputInModal, modalHoldsShortcut } from './modal-open'
 import { OutlinePane } from './components/OutlinePane'
 import { SourcePane } from './components/SourcePane'
 import { SlashMenu, type SlashMenuHandle } from './components/SlashMenu'
@@ -108,6 +115,12 @@ const MIN_ZOOM = 50
 const MAX_ZOOM = 200
 const ZOOM_STEP = 10
 const SOURCE_APPLY_DEBOUNCE_MS = 150
+const LINK_UNFOLLOWED_KEY = {
+  unsaved: 'linkNeedsSave',
+  fragment: 'linkFragmentMissing',
+  missing: 'wikiLinkUnresolved',
+  refused: 'linkNotOpened',
+} as const
 
 const EMPTY_ENVELOPE: DocEnvelope = {
   frontmatter: '',
@@ -175,14 +188,10 @@ export function deriveAutoFileName(editor: Editor): string {
   return ''
 }
 
-function followEditorLink(event: MouseEvent<HTMLDivElement>): void {
-  if (event.defaultPrevented || !(event.ctrlKey || event.metaKey)) return
-  if (!(event.target instanceof Element)) return
-  const href = event.target.closest('a[href]')?.getAttribute('href')
-  const target = safeExternalUrl(href, { allowedProtocols: ['http:', 'https:', 'mailto:'] })
-  if (!target) return
-  event.preventDefault()
-  window.open(target, '_blank', 'noopener')
+/** noopener: on the web the page that opens must get no handle back to the editor */
+function openExternalLink(url: string): void {
+  const target = safeExternalUrl(url, { allowedProtocols: ['http:', 'https:', 'mailto:'] })
+  if (target) window.open(target, '_blank', 'noopener')
 }
 
 export default function App() {
@@ -202,6 +211,8 @@ export default function App() {
 
   const [dirty, setDirty] = useState(false)
   const [saveState, setSaveState] = useState<SaveState>('idle')
+  const [saveRefused, setSaveRefused] = useState(false)
+  const saveRefusedRef = useRef(false)
   const exportingImagesRef = useRef(false)
   const [imageExportStatus, setImageExportStatus] = useState<{
     key: StringKey
@@ -215,7 +226,8 @@ export default function App() {
   const [aiOpen, setAiOpen] = useState(() => aiPanelInitiallyOpen('mdapp.showAi'))
   // the sidebar switch is a soft hide; it closes the panel when it turns off
   const aiSidebarEnabled = useAiSidebarEnabled(setAiOpen)
-  const [aiPreset, setAiPreset] = useState<AiPreset | null>(null)
+  const [aiPreset, setAiPreset, aiHanded] = useHandedLine<AiPreset>()
+  useHandedFor(aiHanded, { path: filePath })
   const [editQueue, setEditQueue] = useState<EditQueueItem[]>([])
   const editQueueRef = useRef(editQueue)
   editQueueRef.current = editQueue
@@ -243,14 +255,18 @@ export default function App() {
   // the source view folds long lines only when the reader asks for it (#3098);
   // the choice is kept with the paper theme
   const [sourceWrap, setSourceWrap] = useState(false)
+  const sourceWrapChosenRef = useRef(false)
   useEffect(() => {
     window.markdownApi
       .getSourceWrap?.()
-      .then(setSourceWrap)
+      .then((saved) => {
+        if (!sourceWrapChosenRef.current) setSourceWrap(saved)
+      })
       .catch(() => {})
   }, [])
   const toggleSourceWrap = (): void => {
     const next = !sourceWrap
+    sourceWrapChosenRef.current = true
     setSourceWrap(next)
     window.markdownApi.setSourceWrap(next).catch(() => {})
   }
@@ -397,17 +413,17 @@ export default function App() {
     const take = (preset: { text: string; autoRun?: boolean; displayText?: string } | null) => {
       if (!preset?.text) return
       setAiOpen(true)
-      setAiPreset((prev) => ({
+      setAiPreset({
         text: preset.text,
-        nonce: (prev?.nonce ?? 0) + 1,
+        nonce: Date.now(),
         autoRun: preset.autoRun !== false,
         ...(preset.displayText ? { displayText: preset.displayText } : {}),
         ...(platform() === 'web' ? { uniworkOnly: true } : {}),
-      }))
+      })
     }
     void window.markdownApi.consumeAiPreset?.().then(take)
     return window.markdownApi.onAiPreset?.(take)
-  }, [aiEnabled])
+  }, [aiEnabled, setAiPreset])
   const canEdit = cap('save')
 
   const markDirty = useCallback(() => {
@@ -426,6 +442,7 @@ export default function App() {
   }, [])
 
   const [imageHostOpen, setImageHostOpen] = useState(false)
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false)
 
   const insertImage = useCallback(() => {
     void (async () => {
@@ -449,7 +466,7 @@ export default function App() {
     if (typeof window.markdownApi.takeWikiFragment !== 'function') return
     void window.markdownApi.takeWikiFragment(path).then((fragment) => {
       if (!fragment || filePathRef.current !== path) return
-      const pos = wikiFragmentPosition(current.state.doc, fragment)
+      const pos = linkFragmentPosition(current.state.doc, fragment)
       if (pos === null) return
       revealWikiFragment(current.view, pos)
     })
@@ -513,10 +530,13 @@ export default function App() {
       wikiLink: {
         getDocumentPath: () => filePathRef.current ?? '',
         onOpen: (path, fragment) => {
+          // a frame holds one document: a link to another file has nowhere to go there
+          if (!cap('wikiVault')) return Promise.resolve('refused')
           void window.markdownApi.rememberWikiFragment(path, fragment)
-          void window.markdownApi.openSourcePath(path)
+          const opening = window.markdownApi.openSourcePath(path)
           // a link into the note already on screen opens no tab; jump here
           if (filePathRef.current === path) jumpToWikiFragment(path)
+          return opening
         },
         // the module-level `t`, not the hook's: this memo holds the closure for
         // the life of the editor, and the hook's `t` is a new function each render
@@ -530,6 +550,9 @@ export default function App() {
           createWikiNoteAndOpen(wikiTarget(target))
         },
       },
+      openExternal: openExternalLink,
+      onLinkUnfollowed: (reason, href) =>
+        showToast(translate(LINK_UNFOLLOWED_KEY[reason], { href, target: href }), 'error'),
       blockLink: {
         getDocumentPath: () => filePathRef.current ?? '',
         onCopied: (link) => showToast(translate('blockLinkCopied', { link })),
@@ -774,10 +797,14 @@ export default function App() {
           return true
         }
         if (!result.ok && result.conflict) setDiskNotice('conflict')
+        saveRefusedRef.current = !result.ok && isWriteRefused(result.error)
+        setSaveRefused(saveRefusedRef.current)
         setSaveState(result.ok ? 'idle' : 'failed')
         return false
       } catch (err) {
         console.error('[markdown] save failed:', err)
+        saveRefusedRef.current = isWriteRefused(err)
+        setSaveRefused(saveRefusedRef.current)
         setSaveState('failed')
         return false
       } finally {
@@ -1028,10 +1055,14 @@ export default function App() {
           return true
         }
         if (!result.ok && result.conflict) setDiskNotice('conflict')
+        saveRefusedRef.current = !result.ok && isWriteRefused(result.error)
+        setSaveRefused(saveRefusedRef.current)
         setSaveState(result.ok ? 'idle' : 'failed')
         return false
       } catch (err) {
         console.error('[markdown] save failed:', err)
+        saveRefusedRef.current = isWriteRefused(err)
+        setSaveRefused(saveRefusedRef.current)
         setSaveState('failed')
         return false
       } finally {
@@ -1039,6 +1070,23 @@ export default function App() {
       }
     },
     [bodyMarkdown, flushSource, doSaveSource],
+  )
+
+  /**
+   * A Save the user asked for: a write the file or its folder refuses goes on
+   * to Save As. Autosave, close and tool saves stay on `doSave` and only report.
+   */
+  const saveByUser = useCallback(
+    async (mode: SaveMode, nativeSaveId?: number): Promise<boolean> => {
+      saveRefusedRef.current = false
+      const saved = await doSave(mode, undefined, undefined, nativeSaveId)
+      if (saved || mode !== 'save' || !saveRefusedRef.current) return saved
+      showToast(SAVE_REFUSED_LABELS[lang], 'error')
+      while (savingRef.current) await new Promise((resolve) => setTimeout(resolve, 50))
+      // the native request is used up by the refused write: Save As asks on its own
+      return doSave('saveAs')
+    },
+    [doSave, lang],
   )
 
   /** another program wrote the file: swap the text in, keep caret and scroll, leave undo history alone */
@@ -1170,9 +1218,9 @@ export default function App() {
           if (!result.ok) console.error('[markdown] pdf export failed:', result.error)
           return result.ok && !('canceled' in result)
         }
-        const loadImage = async (src: string) => {
+        const loadImage = async (src: string, displayWidthPx?: number) => {
           const data = decodeImageDataUrl(src) ?? (await window.markdownApi.readImage(src))
-          return data ? toDocxImage(data, DOCX_MAX_IMAGE_PX) : null
+          return data ? toDocxImage(data, DOCX_MAX_IMAGE_PX, undefined, displayWidthPx) : null
         }
         const rasterizeDiagram = async (source: string, language: DiagramLanguage) => {
           const result = await renderDiagram(language, source)
@@ -1307,8 +1355,12 @@ export default function App() {
   }, [sourceMode, mdPageSize])
 
   useEffect(() => {
-    const offExport = window.markdownApi.onExportRequest((format) => void runExport(format))
-    const offPrint = window.markdownApi.onPrintRequest(() => void printDoc())
+    const offExport = window.markdownApi.onExportRequest((format) => {
+      if (!isModalOpen()) void runExport(format)
+    })
+    const offPrint = window.markdownApi.onPrintRequest(() => {
+      if (!isModalOpen()) void printDoc()
+    })
     return () => {
       offExport()
       offPrint()
@@ -1317,6 +1369,7 @@ export default function App() {
 
   const openFind = useCallback((replace: boolean) => {
     if (statusRef.current !== 'ready') return
+    if (isModalOpen()) return
     setShowFind(true)
     setFindFocus((f) => ({ field: replace ? 'replace' : 'find', nonce: f.nonce + 1 }))
   }, [])
@@ -1330,7 +1383,9 @@ export default function App() {
         while (savingRef.current) {
           await new Promise((resolve) => setTimeout(resolve, 50))
         }
-        return doSave(mode, undefined, undefined, request?.id)
+        return request?.unattended
+          ? doSave(mode, undefined, undefined, request.id)
+          : saveByUser(mode, request?.id)
       })().then(reply, () => reply(false))
     })
     // MCP read of this open document: hand back the same serialization a save
@@ -1434,13 +1489,16 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       // Only window-level commands are claimed here (and only they are preventDefault'ed):
       // text and block keys, Ctrl+Shift+S strikethrough among them, go on to the editor
+      // with a dialog open only Save reaches the page
+      if ((event.ctrlKey || event.metaKey) && modalHoldsShortcut(event)) return
       const command = markdownWindowCommand(event)
       if (!command) return
       event.preventDefault()
+      if (isModalOpen() && command !== 'save' && command !== 'saveAs') return
       switch (command) {
         case 'save':
         case 'saveAs':
-          void doSave(command)
+          void saveByUser(command)
           return
         case 'print':
           void printDoc()
@@ -1468,6 +1526,7 @@ export default function App() {
       }
     }
     window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('beforeinput', keepInputInModal, true)
     return () => {
       offSave()
       offReadText()
@@ -1475,10 +1534,12 @@ export default function App() {
       offDisk?.()
       offRenamed()
       window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('beforeinput', keepInputInModal, true)
     }
   }, [
     currentFileText,
     doSave,
+    saveByUser,
     printDoc,
     zoomIn,
     zoomOut,
@@ -1583,10 +1644,13 @@ export default function App() {
     current.view.dispatch(current.state.tr.setSelection(selection).scrollIntoView())
     current.view.focus()
   }, [])
-  const askSendNow = useCallback((text: string): void => {
-    setAiOpen(true)
-    setAiPreset((prev) => ({ text, nonce: (prev?.nonce ?? 0) + 1 }))
-  }, [])
+  const askSendNow = useCallback(
+    (text: string): void => {
+      setAiOpen(true)
+      setAiPreset({ text, nonce: Date.now() })
+    },
+    [setAiPreset],
+  )
 
   // Ctrl/Cmd+Z / redo of an AI run (or a failed batch) also moves the properties block the run
   // changed: the run's undo step carries it (editor/aiRunHistory.ts)
@@ -1649,7 +1713,9 @@ export default function App() {
     saveState === 'saving'
       ? t('saving')
       : saveState === 'failed'
-        ? t('saveFailed')
+        ? saveRefused
+          ? SAVE_REFUSED_LABELS[lang]
+          : t('saveFailed')
         : dirty
           ? t('unsaved')
           : saveState === 'saved' && !uniwork.bound
@@ -1686,7 +1752,7 @@ export default function App() {
         editor={editor}
         disabled={status !== 'ready'}
         dirty={dirty}
-        onSave={() => void doSave('save')}
+        onSave={() => void saveByUser('save')}
         onSaveAs={() => void doSave('saveAs')}
         onExport={
           platform() === 'web' && cap('saveAs') ? () => void exportWordFromRibbon() : undefined
@@ -1706,6 +1772,7 @@ export default function App() {
         onMarkdownPageSize={pickMarkdownPageSize}
         onInsertImage={insertImage}
         onImageHost={cap('imageHost') ? () => setImageHostOpen(true) : undefined}
+        onLinkDialog={() => setLinkDialogOpen(true)}
         frontmatterOpen={fmOpen}
         onToggleFrontmatter={() => setFmOpen((v) => !v)}
         sourceViewOpen={sourceViewOpen}
@@ -1739,7 +1806,7 @@ export default function App() {
         onToggleAi={() => setAiOpen((v) => !v)}
         onAiPreset={(text) => {
           setAiOpen(true)
-          setAiPreset((prev) => ({ text, nonce: (prev?.nonce ?? 0) + 1 }))
+          setAiPreset({ text, nonce: Date.now() })
         }}
         redactEnabled={redactEnabled}
         onToggleRedact={(on) => {
@@ -1784,6 +1851,7 @@ export default function App() {
                 deps={aiDeps}
                 filePath={filePath}
                 preset={aiPreset}
+                handed={aiHanded}
                 onCollapse={() => setAiOpen(false)}
                 editQueue={editQueue}
                 onQueueEditInstruction={queueUpdate}
@@ -1868,7 +1936,7 @@ export default function App() {
                       readOnly={!canEdit || uniwork.readOnly}
                     />
                   )}
-                  <EditorContent editor={editor} onClick={followEditorLink} />
+                  <EditorContent editor={editor} />
                 </div>
               </div>
               {sourceViewOpen && (
@@ -1964,6 +2032,19 @@ export default function App() {
           onOpen={(path) => {
             setGraphOpen(false)
             void window.markdownApi.openSourcePath(path)
+          }}
+        />
+      )}
+      {linkDialogOpen && editor && (
+        <LinkDialog
+          onCancel={() => setLinkDialogOpen(false)}
+          onSubmit={(href) => {
+            // asked first: a refused edit would still move the focus to the text
+            const made =
+              editor.can().setLink({ href }) &&
+              uiOp(editor, { op: 'setLink', target: 'selection', href })
+            if (made) setLinkDialogOpen(false)
+            return made
           }}
         />
       )}

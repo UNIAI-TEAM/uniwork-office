@@ -2,6 +2,7 @@ import { app, dialog, webContents } from 'electron'
 import type { BrowserWindow, ProcessMetric, WebContents } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { processFootprintMB } from './process-footprint'
 
 /**
  * Renderer resource watchdog. A document renderer that keeps a core busy or
@@ -116,6 +117,8 @@ function documentLabel(doc: HostedDocument, all: readonly HostedDocument[]): str
   return all.filter((d) => withFolder(d) === label).length < 2 ? label : filePath
 }
 
+const MAX_LISTED_DOCUMENTS = 6
+
 /** a renderer process; the system may give its pid to another one later */
 const rendererKey = (metric: ProcessMetric): string => `${metric.pid}:${metric.creationTime}`
 
@@ -198,6 +201,8 @@ export function startRendererWatchdog(options: RendererWatchdogOptions): () => v
     try {
       const shared = documents.length > 1
       const target = documents[0]!.wc
+      // a button each for the first few: a dialog with a dozen buttons is no choice at all
+      const listed = documents.slice(0, MAX_LISTED_DOCUMENTS)
       const parent = opts.parentWindow(target)
       // one button per document when several share the renderer: the figures
       // are the renderer's, so the user picks what to close rather than being
@@ -205,7 +210,7 @@ export function startRendererWatchdog(options: RendererWatchdogOptions): () => v
       const buttons = shared
         ? [
             opts.t('watchdogWait'),
-            ...documents.map((d) =>
+            ...listed.map((d) =>
               opts.t('watchdogCloseNamed', { title: documentLabel(d, documents) }),
             ),
             opts.t('watchdogIgnore'),
@@ -240,7 +245,7 @@ export function startRendererWatchdog(options: RendererWatchdogOptions): () => v
         state.ignored = true
         return
       }
-      const chosen = shared ? documents[response - 1]?.wc : target
+      const chosen = shared ? listed[response - 1]?.wc : target
       if (chosen && !chosen.isDestroyed()) await opts.closeDocument(chosen)
     } catch {
       /* a failed prompt only means the renderer keeps running */
@@ -249,13 +254,35 @@ export function startRendererWatchdog(options: RendererWatchdogOptions): () => v
     }
   }
 
-  const sample = (): void => {
+  // the resident size can only overstate what a renderer holds, so the
+  // costlier exact figure is asked for only once it is over the limit
+  const memoryOf = async (metric: ProcessMetric): Promise<number> => {
+    // workingSetSize is reported in kilobytes
+    const resident = metric.memory.workingSetSize / 1024
+    if (resident <= opts.memoryLimitMB) return resident
+    return (await processFootprintMB(metric.pid).catch(() => undefined)) ?? resident
+  }
+
+  let sampling = false
+  const sample = async (): Promise<void> => {
+    if (sampling) return
+    sampling = true
+    try {
+      await sampleOnce()
+    } finally {
+      sampling = false
+    }
+  }
+
+  const sampleOnce = async (): Promise<void> => {
     let metrics: ProcessMetric[]
     try {
       metrics = app.getAppMetrics()
     } catch {
       return
     }
+    // the moment the counters were read: asking for a footprint below takes a while
+    const now = Date.now()
     const seen = new Set<string>()
     for (const metric of metrics) {
       if (metric.type !== 'Tab') continue
@@ -263,8 +290,8 @@ export function startRendererWatchdog(options: RendererWatchdogOptions): () => v
       const wc = hosted[0]
       if (!wc) continue
       seen.add(rendererKey(metric))
-      // workingSetSize is reported in kilobytes
-      const memoryMB = metric.memory.workingSetSize / 1024
+      const memoryMB = await memoryOf(metric)
+      if (wc.isDestroyed()) continue
       const state = states.get(rendererKey(metric)) ?? {
         hot: 0,
         reportedAt: 0,
@@ -277,7 +304,6 @@ export function startRendererWatchdog(options: RendererWatchdogOptions): () => v
       // cumulative CPU seconds between two samples instead. The figure
       // belongs to the renderer process as a whole: one pinned main thread
       // freezes every document on it, whichever of them caused it.
-      const now = Date.now()
       const cpuSeconds = metric.cpu.cumulativeCPUUsage
       let cpu = 0
       if (cpuSeconds !== undefined) {
@@ -322,7 +348,7 @@ export function startRendererWatchdog(options: RendererWatchdogOptions): () => v
     for (const key of states.keys()) if (!seen.has(key)) states.delete(key)
   }
 
-  const timer = setInterval(sample, opts.sampleMs)
+  const timer = setInterval(() => void sample(), opts.sampleMs)
   // a pending sample must never keep the app alive at quit
   timer.unref?.()
   return () => clearInterval(timer)

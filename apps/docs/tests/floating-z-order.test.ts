@@ -7,14 +7,17 @@
 import { Editor } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
 import { describe, expect, it } from 'vitest'
-import { parseDocx, type TextboxDisplay } from '@genoffice/docx-engine'
+import JSZip from 'jszip'
+import { parseDocx, saveDocx, type TextboxDisplay } from '@genoffice/docx-engine'
+import { docxWith, para, pictureRun, shapeParagraph } from '../../../e2e/docs-objects-fixture'
 import {
   buildDocx,
   IMAGE_PARAGRAPH_XML,
 } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { insertShapeAt } from '../src/renderer/components/ribbon-tabs'
-import { blocksToPmDoc } from '../src/renderer/editor/convert'
+import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
+import { selectBoxAt } from '../src/renderer/editor/selected-box'
 import {
   SHAPE_INLINE_WRAP,
   boxWithZ,
@@ -25,6 +28,16 @@ import {
   setFloatingWrap,
   shapeWrapOf,
 } from '../src/renderer/editor/floating-z-order'
+
+/** the picture floating over the text: a picture block, where one in line is a character of its paragraph */
+const FLOATING_PICTURE_XML = IMAGE_PARAGRAPH_XML.replace(
+  '<wp:inline>',
+  '<wp:anchor behindDoc="0" simplePos="0" relativeHeight="251658240"><wp:simplePos x="0" y="0"/>' +
+    '<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>' +
+    '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>',
+)
+  .replace('<a:graphic ', '<wp:wrapTopAndBottom/><a:graphic ')
+  .replace('</wp:inline>', '</wp:anchor>')
 
 async function openDoc(bodyXml: string, withImage = false): Promise<Editor> {
   const source = await buildDocx({ bodyXml, withImage })
@@ -38,8 +51,11 @@ async function openDoc(bodyXml: string, withImage = false): Promise<Editor> {
   })
 }
 
+/** two picture blocks put back in line that stay blocks (one holding a crop does): neither has a rank yet */
 async function openAnchors(): Promise<Editor> {
-  return openDoc(IMAGE_PARAGRAPH_XML + IMAGE_PARAGRAPH_XML, true)
+  const editor = await openDoc(FLOATING_PICTURE_XML + FLOATING_PICTURE_XML, true)
+  for (const index of [0, 1]) setAttrs(editor, index, { imageWrap: null })
+  return editor
 }
 
 function insertShape(editor: Editor): number {
@@ -106,6 +122,16 @@ describe('floating z-order commands', () => {
     close(editor)
   })
 
+  it('leaves a picture in a line of text, which has no rank, as it is', async () => {
+    const editor = await openDoc(IMAGE_PARAGRAPH_XML, true)
+    expect(editor.state.doc.child(0).type.name).toBe('docParagraph')
+    editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, 1)))
+    const before = editor.state.doc
+    for (const order of [bringForward, sendBackward, bringToFront, sendToBack]) order(editor)
+    expect(editor.state.doc.eq(before)).toBe(true)
+    close(editor)
+  })
+
   it('sendBackward on an inline anchor floats it in front with rank -1', async () => {
     const editor = await openAnchors()
     select(editor, 0)
@@ -157,6 +183,177 @@ describe('floating z-order commands', () => {
   })
 })
 
+describe('one step crosses ranks spaced the way Word writes them', () => {
+  it('moves a picture block past the nearest rank on either side', async () => {
+    const editor = await openAnchors()
+    setAttrs(editor, 0, { imageWrap: 'front', imageZOrder: 1024 })
+    setAttrs(editor, 1, { imageWrap: 'front', imageZOrder: 2048 })
+    select(editor, 0)
+    bringForward(editor)
+    expect(attrsOf(editor, 0).imageZOrder).toBe(2049)
+    sendBackward(editor)
+    expect(attrsOf(editor, 0).imageZOrder).toBe(2047)
+    close(editor)
+  })
+
+  it('moves a shape past a picture block and past a sibling box of its own paragraph', async () => {
+    const editor = await openDoc(
+      '<w:p><w:r><w:t>Body text</w:t></w:r></w:p>' + FLOATING_PICTURE_XML,
+      true,
+    )
+    setAttrs(editor, 0, { imageWrap: 'front', imageZOrder: 3072 })
+    const pos = insertShape(editor)
+    const [box] = boxesOf(editor, pos)
+    setBoxes(editor, [
+      { ...box, floating: true, noWrap: true, z: 1024 },
+      { ...box, floating: true, noWrap: true, z: 2048 },
+    ])
+    bringForward(editor)
+    expect(boxesOf(editor, pos).map((b) => b.z)).toEqual([2049, 2048])
+    bringForward(editor)
+    expect(boxesOf(editor, pos).map((b) => b.z)).toEqual([3073, 2048])
+    sendBackward(editor)
+    expect(boxesOf(editor, pos)[0].z).toBe(3071)
+    close(editor)
+  })
+})
+
+describe('a step after a save has been read back', () => {
+  const ranked = (xml: string, rank: number) =>
+    xml.replace(/relativeHeight="\d+"/, `relativeHeight="${251658240 + rank}"`)
+  const ranksIn = (xml: string) =>
+    Array.from(xml.matchAll(/relativeHeight="(\d+)"/g), (m) => Number(m[1]) - 251658240)
+
+  async function opened(bytes: Uint8Array) {
+    const parsed = await parseDocx(bytes)
+    const element = document.createElement('div')
+    document.body.appendChild(element)
+    const editor = new Editor({
+      element,
+      extensions: editorExtensions,
+      content: blocksToPmDoc(parsed.blocks) as never,
+    })
+    const save = async () =>
+      saveDocx(parsed, pmDocToSavePlan(editor.getJSON() as PmNode, parsed.blocks).saveBlocks)
+    return { editor, save }
+  }
+
+  const savedRanks = async (bytes: Uint8Array) =>
+    ranksIn(await (await JSZip.loadAsync(bytes)).file('word/document.xml')!.async('string'))
+
+  it('crosses a picture block that text wraps around, on the document parsed from the saved bytes', async () => {
+    const source = new Uint8Array(
+      await docxWith(
+        para('First') +
+          ranked(shapeParagraph(1, 40, 30, 120, 60), 1024) +
+          para('Second') +
+          ranked(shapeParagraph(2, 260, 20, 120, 60), 2048) +
+          para('Third') +
+          ranked(`<w:p>${pictureRun(3, 30, 20, 90, 70)}</w:p>`, 3072) +
+          para('Last'),
+      ),
+    )
+    const first = await opened(source)
+    select(first.editor, 0)
+    bringForward(first.editor)
+    const once = await first.save()
+    expect(await savedRanks(once)).toEqual([2049, 2048, 3072])
+    close(first.editor)
+
+    const second = await opened(once)
+    // the picture is read back with text wrapping square around it, and still has its rank
+    expect(attrsOf(second.editor, 2)).toEqual({ imageWrap: 'square-left', imageZOrder: 3072 })
+    select(second.editor, 0)
+    bringForward(second.editor)
+    expect(await savedRanks(await second.save())).toEqual([3073, 2048, 3072])
+
+    select(second.editor, 2)
+    sendBackward(second.editor)
+    expect(await savedRanks(await second.save())).toEqual([3073, 2048, 2047])
+    close(second.editor)
+  })
+
+  it('exchanges ranks with the neighbour when the rank past it is taken, before and after a re-read', async () => {
+    const source = new Uint8Array(
+      await docxWith(
+        para('First') +
+          ranked(shapeParagraph(1, 40, 30, 120, 60), 1024) +
+          para('Second') +
+          ranked(shapeParagraph(2, 260, 20, 120, 60), 1026) +
+          para('Third') +
+          ranked(`<w:p>${pictureRun(3, 30, 20, 90, 70)}</w:p>`, 1025) +
+          para('Last'),
+      ),
+    )
+    const first = await opened(source)
+    select(first.editor, 0)
+    bringForward(first.editor)
+    const once = await first.save()
+    expect(await savedRanks(once)).toEqual([1025, 1026, 1024])
+    first.editor.commands.undo()
+    expect(await savedRanks(await first.save())).toEqual([1024, 1026, 1025])
+    close(first.editor)
+
+    const second = await opened(once)
+    // the wrapped picture took the shape's rank and kept its wrap
+    expect(attrsOf(second.editor, 2)).toEqual({ imageWrap: 'square-left', imageZOrder: 1024 })
+    select(second.editor, 1)
+    sendBackward(second.editor)
+    expect(await savedRanks(await second.save())).toEqual([1026, 1025, 1024])
+    // a free rank past the neighbour is taken as before, and nobody else is renumbered
+    sendBackward(second.editor)
+    expect(await savedRanks(await second.save())).toEqual([1026, 1023, 1024])
+    select(second.editor, 0)
+    sendBackward(second.editor)
+    expect(await savedRanks(await second.save())).toEqual([1024, 1023, 1026])
+    expect(attrsOf(second.editor, 2)).toEqual({ imageWrap: 'square-left', imageZOrder: 1026 })
+    close(second.editor)
+  })
+
+  it('exchanges ranks between boxes of one paragraph and keeps the first box mirror in step', async () => {
+    const editor = await openDoc(
+      '<w:p><w:r><w:t>Body text</w:t></w:r></w:p>' + FLOATING_PICTURE_XML,
+      true,
+    )
+    setAttrs(editor, 0, { imageWrap: 'front', imageZOrder: 0 })
+    const pos = insertShape(editor)
+    const [box] = boxesOf(editor, pos)
+    setBoxes(editor, [
+      { ...box, floating: true, noWrap: true, z: 1 },
+      { ...box, floating: true, noWrap: true, z: 2 },
+      { ...box, floating: true, noWrap: true, z: 3 },
+    ])
+    editor.view.dispatch(selectBoxAt(editor.state.tr, pos, 1))
+    sendBackward(editor)
+    expect(boxesOf(editor, pos).map((b) => b.z)).toEqual([2, 1, 3])
+    expect(editor.state.doc.nodeAt(pos)!.attrs.imageZOrder).toBe(2)
+    expect(attrsOf(editor, 0).imageZOrder).toBe(0)
+    // the picture block below is the neighbour now
+    sendBackward(editor)
+    expect(boxesOf(editor, pos).map((b) => b.z)).toEqual([2, -1, 3])
+    bringForward(editor)
+    bringForward(editor)
+    expect(boxesOf(editor, pos).map((b) => b.z)).toEqual([1, 2, 3])
+    expect(editor.state.doc.nodeAt(pos)!.attrs.imageZOrder).toBe(1)
+    expect(attrsOf(editor, 0)).toEqual({ imageWrap: 'front', imageZOrder: 0 })
+    close(editor)
+  })
+
+  it('counts a wrapped picture block for Bring to Front and Send to Back, and leaves one in line out', async () => {
+    const editor = await openAnchors()
+    setAttrs(editor, 0, { imageWrap: 'front', imageZOrder: 5 })
+    setAttrs(editor, 1, { imageWrap: 'topBottom', imageZOrder: 9 })
+    select(editor, 0)
+    bringToFront(editor)
+    expect(attrsOf(editor, 0).imageZOrder).toBe(10)
+    setAttrs(editor, 1, { imageWrap: null, imageZOrder: 40 })
+    select(editor, 0)
+    bringForward(editor)
+    expect(attrsOf(editor, 0).imageZOrder).toBe(11)
+    close(editor)
+  })
+})
+
 describe('shape box-model mapping', () => {
   const box = (extra: Partial<TextboxDisplay> = {}): TextboxDisplay => ({ paras: [], ...extra })
 
@@ -164,6 +361,7 @@ describe('shape box-model mapping', () => {
     expect(shapeWrapOf(box({ behind: true }))).toBe('behind')
     expect(shapeWrapOf(box({ wrapSide: 'left' }))).toBe('square-left')
     expect(shapeWrapOf(box({ wrapSide: 'right' }))).toBe('square-right')
+    expect(shapeWrapOf(box({ floating: true, pageBand: true }))).toBe('topBottom')
     expect(shapeWrapOf(box({ bandBottomPx: 40 }))).toBe('topBottom')
     expect(shapeWrapOf(box({ floating: true }))).toBe('front')
     expect(shapeWrapOf(box())).toBeNull()
@@ -238,7 +436,7 @@ describe('shape wrap and stacking commands', () => {
 
   it('bringToFront shares the document rank scale with floating images', async () => {
     const editor = await openDoc(
-      '<w:p><w:r><w:t>Body text</w:t></w:r></w:p>' + IMAGE_PARAGRAPH_XML,
+      '<w:p><w:r><w:t>Body text</w:t></w:r></w:p>' + FLOATING_PICTURE_XML,
       true,
     )
     let imagePos = -1
@@ -303,25 +501,67 @@ describe('shape wrap and stacking commands', () => {
     close(editor)
   })
 
-  it('setFloatingWrap(null) on an image clears its floating position attrs', async () => {
-    const editor = await openDoc(IMAGE_PARAGRAPH_XML, true)
-    let imagePos = -1
-    editor.state.doc.descendants((node, at) => {
-      if (node.type.name === 'docProtected' && node.attrs.blockType === 'image') imagePos = at
-      return true
-    })
-    editor.view.dispatch(
-      editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, imagePos)),
-    )
+  const openFloatingPicture = async (extra: Record<string, unknown> = {}) => {
+    const editor = await openDoc(FLOATING_PICTURE_XML, true)
+    select(editor, 0)
     editor.commands.updateAttributes('docProtected', {
       imageWrap: 'square-left',
       imagePosH: 'left',
       imagePosV: 'top',
       imageOffsetXEmu: 9144,
       imageOffsetYEmu: 9144,
+      ...extra,
     })
+    return editor
+  }
+
+  it('setFloatingWrap(null) on a floating picture makes it a character of a paragraph, still selected', async () => {
+    const editor = await openFloatingPicture({ imageRotDeg: 90 })
+    const block = editor.state.doc.child(0).attrs
     setFloatingWrap(editor, null)
-    const attrs = editor.state.doc.nodeAt(imagePos)!.attrs
+    expect(anchorPositions(editor)).toEqual([])
+    const paragraph = editor.state.doc.child(0)
+    expect(paragraph.type.name).toBe('docParagraph')
+    // the paragraph the block stood for: its place in the file and its own properties
+    expect(paragraph.attrs.docxIndex).toBe(block.docxIndex)
+    expect(paragraph.childCount).toBe(1)
+    const picture = paragraph.child(0)
+    expect(picture.type.name).toBe('docInlineImage')
+    // the file's own drawing goes with it, so what it holds is saved from its bytes
+    expect(picture.attrs.xml).toContain('<wp:anchor')
+    expect(picture.attrs).toMatchObject({
+      dataUrl: block.imageDataUrl,
+      widthPx: block.imageWidthPx,
+      heightPx: block.imageHeightPx,
+      rotDeg: 90,
+      wrap: null,
+      offsetXEmu: null,
+      offsetYEmu: null,
+      posH: null,
+      posV: null,
+    })
+    const { selection } = editor.state
+    expect(selection).toBeInstanceOf(NodeSelection)
+    expect((selection as NodeSelection).node).toBe(picture)
+    editor.commands.undo()
+    expect(editor.state.doc.child(0).type.name).toBe('docProtected')
+    close(editor)
+  })
+
+  it('setFloatingWrap(null) on a picture whose alternative text was edited keeps the block, which saves the edit', async () => {
+    const editor = await openFloatingPicture({ imageAlt: 'Logo' })
+    setFloatingWrap(editor, null)
+    const attrs = editor.state.doc.nodeAt(anchorPositions(editor)[0])!.attrs
+    expect(attrs).toMatchObject({ blockType: 'image', imageAlt: 'Logo', imageWrap: null })
+    close(editor)
+  })
+
+  it('setFloatingWrap(null) on a picture block holding a crop clears its floating position attrs', async () => {
+    const editor = await openFloatingPicture({ imageCrop: { l: 0.1, t: 0, r: 0.1, b: 0 } })
+    setFloatingWrap(editor, null)
+    const attrs = editor.state.doc.nodeAt(anchorPositions(editor)[0])!.attrs
+    expect(attrs.blockType).toBe('image')
+    expect(attrs.imageCrop).toEqual({ l: 0.1, t: 0, r: 0.1, b: 0 })
     expect(attrs.imageWrap).toBeNull()
     expect(attrs.imagePosH).toBeNull()
     expect(attrs.imagePosV).toBeNull()

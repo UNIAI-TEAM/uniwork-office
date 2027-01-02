@@ -596,19 +596,84 @@
   background: var(--surface);
 }
 
-.set-num {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
 .set-num-input {
   width: 64px;
   min-width: 0;
   text-align: right;
+}
+
+/* a number field with Word's arrows (NumberSpin): the spin field is the box. These are the rules
+   of the editors' dialog.css for it; that file as a whole would restyle the shell's own dialogs. */
+.set-field .number-spin {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.set-field .spin-field {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  height: 32px;
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--surface);
+}
+
+.set-field .spin-field:focus-within {
+  border-color: var(--accent, var(--text-primary));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.set-field .spin-field input {
+  height: 100%;
+  padding: 0 0 0 10px;
+  border: 0;
+  outline: none;
+  font: inherit;
+  color: inherit;
+  background: none;
+  appearance: textfield;
+}
+
+.set-field .spin-field input::-webkit-inner-spin-button,
+.set-field .spin-field input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.set-field .spin-unit {
+  padding: 0 4px;
+  color: var(--text-dim);
+}
+
+.set-field .spin-arrows {
+  display: grid;
+  flex: none;
+  width: 20px;
+  height: 100%;
+}
+
+.set-field .spin-arrows button {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 0 0 2px;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.set-field .spin-arrows button:last-child {
+  align-items: flex-start;
+  padding: 2px 0 0;
+}
+
+.set-field .spin-arrows button:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--hover);
 }
 
 .set-input:focus {

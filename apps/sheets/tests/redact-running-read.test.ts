@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { NO_REDACTIONS, type RedactionIndex } from '../src/renderer/ai/redact'
+import { WITHHELD_UNKNOWN } from '../src/renderer/ai/redact-load'
 import { createWorkbookSkill } from '../src/renderer/ai/workbook-skill'
 import { getActiveSheetInfo } from '../src/renderer/ai/workbook-readers'
 import { indexFor } from '../src/renderer/redact-actions'
@@ -114,4 +115,6 @@ it('a hidden header does not name the selected columns', () => {
   )
   expect(info(NO_REDACTIONS).selectionColumns).toEqual([SECRET])
   expect(info(header)).not.toHaveProperty('selectionColumns')
+  // the marks are not read yet
+  expect(info(WITHHELD_UNKNOWN)).not.toHaveProperty('selectionColumns')
 })

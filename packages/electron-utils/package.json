@@ -33,6 +33,8 @@
     "./font-catalog": "./src/font-catalog.ts",
     "./font-store": "./src/font-store.ts",
     "./headless-export": "./src/headless-export.ts",
+    "./screen-capture": "./src/screen-capture.ts",
+    "./program-files": "./src/program-files.ts",
     "./recovery-copy": "./src/recovery-copy.ts",
     "./recovery-epochs": "./src/recovery-epochs.ts",
     "./print-cups": "./src/print-cups.ts",
@@ -46,6 +48,7 @@
     "./safe-external-url": "./src/safe-external-url.ts",
     "./safe-remote-url": "./src/safe-remote-url.ts",
     "./uniwork-ai-flag": "./src/uniwork-ai-flag.ts",
+    "./view-background": "./src/view-background.ts",
     "./uniwork-ai-flag-bridge": "./src/uniwork-ai-flag-bridge.ts",
     "./uniwork-cloud-status": "./src/uniwork-cloud-status.ts",
     "./uniwork-cloud-status-bridge": "./src/uniwork-cloud-status-bridge.ts"

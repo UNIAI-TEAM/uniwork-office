@@ -64,6 +64,7 @@ import { chartData, type ChartData } from './chart-data'
 import { readImageSource } from './image-source'
 import { imageSize } from './image-size'
 import { applySectionEdits, pageSetupAccess } from './docx-sections'
+import { COMMENTS_PART, findReplaceInStories, storyEditClash, storyScopes } from './docx-story-text'
 
 /**
  * The Word editing surface lives in the docs renderer (Tiptap document,
@@ -90,6 +91,7 @@ async function docsModules() {
     floating,
     noteOps,
     tableOps,
+    docUtils,
     exportMarkdown,
   ] = await Promise.all([
     import('@tiptap/core'),
@@ -107,6 +109,7 @@ async function docsModules() {
     import('../../../../apps/docs/src/renderer/ai/floating-ops'),
     import('../../../../apps/docs/src/renderer/ai/note-ops'),
     import('../../../../apps/docs/src/renderer/ai/table-ops'),
+    import('../../../../apps/docs/src/renderer/ai/doc-utils'),
     import('../../../../apps/docs/src/renderer/export-markdown'),
   ])
   locale.setModuleLang('en')
@@ -125,6 +128,7 @@ async function docsModules() {
     floating,
     noteOps,
     tableOps,
+    docUtils,
     exportMarkdown,
   }
 }
@@ -173,6 +177,11 @@ interface SideState {
   /** header / footer / footnote / endnote part XML by zip path, loaded on the first accept_changes / reject_changes */
   revisionParts: Map<string, string> | null
   revisionPartsDirty: Set<string>
+  /** word/comments.xml as a part findReplace left it; null = the package has none */
+  commentsXml?: string | null
+  commentsXmlDirty?: boolean
+  /** part families a findReplace patched as XML in this batch (see storyEditClash) */
+  storyTextEdited: Set<'headers' | 'footers' | 'comments'>
   /** set_properties changes; written into the docProps parts on save */
   properties?: PropertyChanges
   /** remove_parts package scrub applied in the final save pass */
@@ -236,6 +245,7 @@ function sideStateOf(parsed: Parsed): SideState {
     notesDirty: false,
     revisionParts: null,
     revisionPartsDirty: new Set(),
+    storyTextEdited: new Set(),
   }
 }
 
@@ -278,6 +288,8 @@ export async function saveDocument(doc: OpenDocument): Promise<Uint8Array> {
     ...sectionEdits.options,
     ...(sectionHf.length > 0 ? { sectionHf } : {}),
     trailingSectPrChange: plan.trailingSectPrChange,
+    // the bytes of pictures put into the text, which the save writes as media parts
+    newPictures: Object.keys(plan.newPictures).length > 0 ? plan.newPictures : undefined,
     header: hf('header'),
     footer: hf('footer'),
     headerFirst: hf('headerFirst'),
@@ -299,6 +311,8 @@ export async function saveDocument(doc: OpenDocument): Promise<Uint8Array> {
   for (const path of side.revisionPartsDirty) {
     options.partXml = { ...options.partXml, [path]: side.revisionParts!.get(path)! }
   }
+  if (side.commentsXmlDirty && side.commentsXml)
+    options.partXml = { ...options.partXml, [COMMENTS_PART]: side.commentsXml }
   return saveDocx(doc.parsed, sectionEdits.saveBlocks, options)
 }
 
@@ -329,7 +343,7 @@ export async function compareDocxFiles(
 
 const REVISION_PART_RE = /^word\/(?:header\d*|footer\d*|footnotes|endnotes)\.xml$/
 
-async function revisionParts(doc: OpenDocument): Promise<Map<string, string>> {
+export async function revisionParts(doc: OpenDocument): Promise<Map<string, string>> {
   if (doc.side.revisionParts) return doc.side.revisionParts
   const zip = await JSZip.loadAsync(doc.parsed.internal.originalBytes)
   const parts = new Map<string, string>()
@@ -547,7 +561,7 @@ export interface BlockSummary {
   index: number
   type: string
   level?: number
-  /** protected blocks: image, chart, field, formula … (targets for setImageProperties / edit_chart) */
+  /** protected blocks: image, chart, field, formula … (targets for setImageProperties / edit_chart); a paragraph holding only a picture is an image too */
   kind?: string
   /** protected blocks: what the block is ("Text box", "SmartArt", "Embedded object" …) */
   label?: string
@@ -640,7 +654,9 @@ export function describeDocument(
             kind: protectedKind(node.attrs),
             ...(node.attrs.label ? { label: String(node.attrs.label) } : {}),
           }
-        : {}),
+        : doc.mods.docUtils.isPictureParagraph(node)
+          ? { kind: 'image' }
+          : {}),
       ...(chart ? { chart: chartData(chart, maxChars === Infinity) } : {}),
       ...(node.type.name === 'docTable' ? { table: doc.mods.tableOps.describeTable(node) } : {}),
       ...(contentControlOf(doc, node) ? { contentControl: contentControlOf(doc, node)! } : {}),
@@ -976,6 +992,21 @@ export async function applyDocOps(
   const pageSetup = pageSetupAccess(doc)
   const extras = docExtras(doc)
   const notes = notesAccess(doc)
+  const executeTool = (index: number, name: string, input: Record<string, unknown>) =>
+    doc.mods.tools.executeTool(
+      doc.editor,
+      { id: `genoffice-${index}`, name, input },
+      doc.numIds,
+      opts.trackAuthor ? { author: opts.trackAuthor } : undefined,
+      undefined,
+      null,
+      comments,
+      hf,
+      undefined,
+      pageSetup,
+      extras,
+      notes,
+    )
   for (const [index, op] of ops.entries()) {
     const name = typeof op.op === 'string' ? op.op : ''
     // a rejected op left the document as it was: the executor applies each call whole or not at all
@@ -993,7 +1024,31 @@ export async function applyDocOps(
       return true
     }
     let failed = false
-    if (name === 'insert_image' || name === 'insert_picture') {
+    const story = storyScopes(op)
+    const clash = storyEditClash(doc, name)
+    if (clash) {
+      failed = rejected(clash)
+    } else if (story) {
+      const r = story.scopes
+        ? await findReplaceInStories(doc, op, story.scopes, {
+            tracked: !!opts.trackAuthor,
+            validate: (bodyOp) => {
+              const check = doc.mods.ops.executeOps(doc.editor, [bodyOp], { dryRun: true })
+              return check.ok ? null : (check.error ?? 'invalid op')
+            },
+            runBody: async (bodyOp) => {
+              const exec = await executeTool(index, 'apply_ops', { ops: [bodyOp] })
+              return {
+                output: exec.output,
+                error: !!exec.isError,
+                none: /^No matching blocks/i.test(exec.output),
+              }
+            },
+          })
+        : { error: story.error }
+      if (r.error) failed = rejected(r.error)
+      else results.push({ index, op: name, output: r.output! })
+    } else if (name === 'insert_image' || name === 'insert_picture') {
       const r = await insertImage(doc, op, opts, name === 'insert_picture')
       if (r.error) failed = rejected(r.error)
       else results.push({ index, op: name, output: r.output! })
@@ -1023,24 +1078,11 @@ export async function applyDocOps(
       else results.push({ index, op: name, output: r.output! })
     } else {
       const call = HTML_TOOLS.has(name)
-        ? { id: `genoffice-${index}`, name, input: htmlToolInput(doc, name, op) }
+        ? { name, input: htmlToolInput(doc, name, op) }
         : SIDE_TOOLS.has(name)
-          ? { id: `genoffice-${index}`, name, input: sideToolInput(doc, name, op) }
-          : { id: `genoffice-${index}`, name: 'apply_ops', input: { ops: [op] } }
-      const exec = await doc.mods.tools.executeTool(
-        doc.editor,
-        call,
-        doc.numIds,
-        opts.trackAuthor ? { author: opts.trackAuthor } : undefined,
-        undefined,
-        null,
-        comments,
-        hf,
-        undefined,
-        pageSetup,
-        extras,
-        notes,
-      )
+          ? { name, input: sideToolInput(doc, name, op) }
+          : { name: 'apply_ops', input: { ops: [op] } }
+      const exec = await executeTool(index, call.name, call.input)
       // the in-app executor reports a target that matched nothing as a soft result; for a
       // scripted batch that is a wrong index, so the op counts as rejected
       if (exec.isError || /^No matching blocks/i.test(exec.output)) failed = rejected(exec.output)
@@ -1513,7 +1555,13 @@ export interface HeaderFooterSectionState {
   footerFirst: string | null
   headerEven: string | null
   footerEven: string | null
+  readOnly?: HeaderFooterReadOnly
 }
+
+/** per slot, the text of its text boxes and bound controls: shown, never set by set_header_footer */
+export type HeaderFooterReadOnly = Partial<
+  Record<'header' | 'footer' | 'headerFirst' | 'footerFirst' | 'headerEven' | 'footerEven', string>
+>
 
 export interface HeaderFooterState {
   header: string
@@ -1525,6 +1573,7 @@ export interface HeaderFooterState {
   titlePg: boolean
   evenOddHf: boolean
   multiSection: boolean
+  readOnly?: HeaderFooterReadOnly
   /**
    * Per-section text, indexed the way set_header_footer{section} addresses sections
    * (0-based, the order `docs read --sections` lists). An edit that targeted one
@@ -1646,6 +1695,33 @@ export function headerFooterState(doc: OpenDocument): HeaderFooterState {
         ? side.titlePg
         : (pageSetup.current(index)?.titlePg ?? section.titlePg),
   }))
+  const readOnlyOf = (
+    values: Array<[keyof HeaderFooterReadOnly, HeaderFooter | null | undefined]>,
+  ): { readOnly?: HeaderFooterReadOnly } => {
+    const readOnly: HeaderFooterReadOnly = {}
+    for (const [slot, value] of values) {
+      const text = value ? doc.mods.hfText.hfShownOnlyText(value) : ''
+      if (text) readOnly[slot] = text
+    }
+    return Object.keys(readOnly).length > 0 ? { readOnly } : {}
+  }
+  const slots = (first: boolean, pick: (slot: HfSlot) => HeaderFooter | null | undefined) =>
+    readOnlyOf([
+      ['header', pick('header')],
+      ['footer', pick('footer')],
+      ['headerFirst', first ? pick('headerFirst') : null],
+      ['footerFirst', first ? pick('footerFirst') : null],
+      ['headerEven', side.evenOddHf ? pick('headerEven') : null],
+      ['footerEven', side.evenOddHf ? pick('footerEven') : null],
+    ])
+  const VIEW: Record<HfSlot, ['header' | 'footer', HfView]> = {
+    header: ['header', 'default'],
+    footer: ['footer', 'default'],
+    headerFirst: ['header', 'first'],
+    footerFirst: ['footer', 'first'],
+    headerEven: ['header', 'even'],
+    footerEven: ['footer', 'even'],
+  }
   return {
     header: textOf('header'),
     footer: textOf('footer'),
@@ -1656,6 +1732,7 @@ export function headerFooterState(doc: OpenDocument): HeaderFooterState {
     titlePg: side.titlePg,
     evenOddHf: side.evenOddHf,
     multiSection: sections.length > 1,
+    ...slots(side.titlePg, (slot) => side.hf[slot]),
     sections: sections.map((section, index) => ({
       index,
       firstBlock: section.firstBlockIndex,
@@ -1666,6 +1743,7 @@ export function headerFooterState(doc: OpenDocument): HeaderFooterState {
       footerFirst: section.titlePg ? sectionHfText(doc, sections, index, 'footer', 'first') : null,
       headerEven: side.evenOddHf ? sectionHfText(doc, sections, index, 'header', 'even') : null,
       footerEven: side.evenOddHf ? sectionHfText(doc, sections, index, 'footer', 'even') : null,
+      ...slots(section.titlePg, (slot) => resolveSectionHf(doc, sections, index, ...VIEW[slot])),
     })),
     watermark: watermarkState(doc),
   }
@@ -2040,7 +2118,7 @@ const CONTENT_NOTES: Record<(typeof CONTENT_OPS)[number], string> = {
   edit_chart:
     'change the data of a chart block (`genoffice docs read` lists blocks with kind "chart" and their data; `--full` for long ones); counts must match the original, null keeps a position',
   set_header_footer:
-    'plain text, \\n between lines, {PAGE} / {NUMPAGES} become page-number fields, "" clears; view first/even switches the different-first-page / odd-even setting on; section picks one section (0-based, `genoffice docs read --sections`; omitted = the trailing section); `genoffice docs read --header-footer` shows the text of every section',
+    'plain text, \\n between lines, {PAGE} / {NUMPAGES} become page-number fields, "" clears; pictures, text boxes, data-bound controls and table rows are not part of the text and stay as they are (`genoffice docs read --header-footer` returns text-box and bound-control text under readOnly; it cannot be set here); view first/even switches the different-first-page / odd-even setting on; section picks one section (0-based, `genoffice docs read --sections`; omitted = the trailing section); `genoffice docs read --header-footer` shows the text of every section',
   set_page_setup:
     'paper (A3/A4/A5/B5/Letter/Legal/Tabloid) or width/height, orientation, margins {top,right,bottom,left,header,footer,gutter}, columns {count,spacing}, titlePg, pageNumberStart/pageNumberFormat; lengths as "2.54cm" / "1in" / "72pt" or twips; section or blockIndex picks one section, neither = all; `genoffice docs read --sections` lists them',
   insert_section_break:
@@ -2063,7 +2141,7 @@ const CONTENT_NOTES: Record<(typeof CONTENT_OPS)[number], string> = {
   delete_comment:
     'removes the comment and its anchor; a thread root with replies needs withReplies: true, a reply id removes just that reply',
   set_properties:
-    'the document properties of the file: core (title, subject, creator, keywords, description, lastModifiedBy, revision, created, modified, category, contentStatus, identifier, language, version), app (template, totalTime, pages, words, characters, application, docSecurity, lines, paragraphs, scaleCrop, company, linksUpToDate, charactersWithSpaces, sharedDoc, hyperlinksChanged, appVersion, manager) and custom (by name); a string sets a value, a number or boolean gives a typed custom value (i4/bool; an existing i4/i8/r8/bool/filetime/date property keeps its vt type when the value fits), null removes the property, clear: "all" empties all three parts; `genoffice docs read --properties` lists the current ones with their customTypes',
+    'the document properties of the file: core (title, subject, creator, keywords, description, lastModifiedBy, revision, created, modified, category, contentStatus, identifier, language, version), app (template, totalTime, pages, words, characters, application, docSecurity, lines, paragraphs, scaleCrop, company, linksUpToDate, charactersWithSpaces, sharedDoc, hyperlinksChanged, hyperlinkBase, appVersion, manager) and custom (by name); a string sets a value, a number or boolean gives a typed custom value (i4/bool; an existing i4/i8/r8/bool/filetime/date property keeps its vt type when the value fits), null removes the property, clear: "all" empties all three parts; `genoffice docs read --properties` lists the current ones with their customTypes',
 }
 
 const AFTER_BLOCK_INDEX =
@@ -2151,6 +2229,10 @@ function headerFooterSchema(schema: JsonSchema): JsonSchema {
   return copy
 }
 
+/** The in-app signature knows the body only; the parts are patched here (docx-story-text). */
+const FIND_REPLACE_PARTS_NOTE =
+  'headless, target { scope: "headers" | "footers" | "comments" } or a list such as { scope: ["document", "headers", "footers", "comments"] } also reaches every header and footer part and the comment texts (replies included): the text is edited inside its runs, every other byte of those parts is kept and the result gives occurrences per part; a scope target takes no block selector, and --track does not cover these parts'
+
 /** The engine signatures read `{ op: "name", fields }  // note`; the catalog keeps the two apart. */
 function splitSignature(signature: string): { signature: string; note?: string } {
   const [sig, note] = signature.split(/\s+\/\/\s+/, 2)
@@ -2163,7 +2245,9 @@ export async function docsCatalog(): Promise<{ catalog: OpCatalog; htmlRules: st
   const block: OpEntry[] = mods.ops.opCatalog().map((d) => ({
     op: d.name,
     group: 'block',
-    ...splitSignature(d.signature),
+    ...splitSignature(
+      d.name === 'findReplace' ? `${d.signature}; ${FIND_REPLACE_PARTS_NOTE}` : d.signature,
+    ),
     target: d.target,
     keys: [...d.keys],
   }))

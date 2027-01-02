@@ -149,6 +149,13 @@ export const pt = {
   uhSourceDownloaded: '{name} baixado',
   uhSourceShowInFolder: 'Mostrar na pasta',
   uhSourceDownloadFailed: 'Não foi possível baixar o arquivo. Tente novamente.',
+  uhSourceSave: 'Salvar em pasta',
+  uhSourceSaveDescription:
+    'Cria uma cópia de {name} em Documentos. O original permanece onde está.',
+  uhSourceSaved: 'Cópia salva em Documentos.',
+  uhSourcePickerLabel: 'Escolher uma pasta',
+  uhSourceSaveFailed: 'Não foi possível salvar o arquivo na pasta. Tente novamente.',
+  uhSourceNotSaveable: 'Este arquivo não pode ser copiado para Documentos.',
   uhSourceOpen: 'Abrir (somente leitura)',
   uhSourceOpening: 'Abrindo {name}…',
   uhSourceOpenFailed: 'Não foi possível abrir o arquivo. Tente novamente.',

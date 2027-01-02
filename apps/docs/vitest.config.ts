@@ -21,6 +21,9 @@ export default defineConfig({
       '@genoffice/electron-utils/headless-export': local(
         '../../packages/electron-utils/src/headless-export.ts',
       ),
+      '@genoffice/electron-utils/program-files': local(
+        '../../packages/electron-utils/src/program-files.ts',
+      ),
       '@genoffice/electron-utils/print-cups': local(
         '../../packages/electron-utils/src/print-cups.ts',
       ),
@@ -77,6 +80,9 @@ export default defineConfig({
       '@genoffice/electron-utils/editor-policy': local(
         '../../packages/electron-utils/src/editor-policy.ts',
       ),
+      '@genoffice/electron-utils/view-background': local(
+        '../../packages/electron-utils/src/view-background.ts',
+      ),
       '@genoffice/electron-utils': local('../../packages/electron-utils/src/index.ts'),
       '@genoffice/ai-provider/askuni': local('../../packages/ai-provider/src/askuni.ts'),
       '@genoffice/ai-provider/browser': local('../../packages/ai-provider/src/browser.ts'),
@@ -91,11 +97,22 @@ export default defineConfig({
         '../../packages/ui/src/ai-uniwork-composer/ai-uniwork-composer.css',
       ),
       '@genoffice/ui/collab.css': local('../../packages/ui/src/collab/collab.css'),
+      '@genoffice/ui/ink-pens.css': local('../../packages/ui/src/ink-pens.css'),
       '@genoffice/ui/collab': local('../../packages/ui/src/collab/index.ts'),
       // subpath before the bare name (string aliases are prefix replacements)
       '@genoffice/ui/editor-toast': local('../../packages/ui/src/EditorToast.tsx'),
       '@genoffice/ui/ink-presets': local('../../packages/ui/src/ink-presets.ts'),
       '@genoffice/ui/capabilities': local('../../packages/ui/src/capabilities.ts'),
+      '@genoffice/ui/view-control': local('../../packages/ui/src/view-control.ts'),
+      '@genoffice/ui/dark-page-color': local('../../packages/ui/src/dark-page-color.ts'),
+      '@genoffice/ui/fluent-icon': local('../../packages/ui/src/fluent-icon.tsx'),
+      '@genoffice/ui/word-glyph.css': local('../../packages/ui/src/word-glyph.css'),
+      '@genoffice/ui/word-glyph': local('../../packages/ui/src/word-glyph.tsx'),
+      '@genoffice/ui/office-glyphs': local('../../packages/ui/src/office-glyphs/index.tsx'),
+      '@genoffice/ui/ribbon-metrics': local('../../packages/ui/src/ribbon-metrics.ts'),
+      '@genoffice/ui/ribbon-group-labels': local('../../packages/ui/src/strings-ribbon-groups.ts'),
+      '@genoffice/ui/ribbon-group-fit': local('../../packages/ui/src/ribbon-group-fit.ts'),
+      '@genoffice/ui/ribbon-group': local('../../packages/ui/src/ribbon-group.tsx'),
       '@genoffice/ui/': `${local('../../packages/ui/src')}/`,
       '@genoffice/ui': local('../../packages/ui/src/index.ts'),
       '@genoffice/xlsx-gateway/*': local('../../packages/xlsx-gateway/src/*'),

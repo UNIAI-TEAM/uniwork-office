@@ -1,22 +1,23 @@
 import React, { useLayoutEffect, useRef } from 'react'
+import { InkPenBarrel, InkPenMenuIcon, InkPenProperties, InkPenRule } from '@genoffice/ui'
 import { HIGHLIGHTER_ALPHA, isPenKind, type InkPenKind, type InkTool } from '../ink'
-import { newInkPreset } from '../ink-presets'
+import { ERASER_KINDS, type EraserKind } from '../ink-erase'
+import type { CommandId } from '../../shared/commands'
+import { defaultInkColor, newInkPreset } from '../ink-presets'
 import { colorsFor, widthsFor, type InkPreset } from '@genoffice/ui/ink-presets'
 import { useI18n } from '../i18n/locale'
 import { BIG, Group, RbCaret, closeSiblingPanels, type RibbonPanelKey } from './ribbon-shared'
-import {
-  IconCursor,
-  IconEraser,
-  IconHighlighterPen,
-  IconPalette,
-  IconPen,
-  IconPencilInk,
-  IconPlus,
-  IconTrash,
-} from './icons'
+import { IconCursor, IconEraser, IconLasso, IconPalette, IconPlus, IconTrash } from './icons'
 
-/** which Draw-tab popup is open: one pen slot's properties, or the Add menu */
-export type PenPanel = `slot:${string}` | 'add'
+/** which Draw-tab popup is open: one pen slot's properties, the Add menu, or the Eraser menu */
+export type PenPanel = `slot:${string}` | 'add' | 'eraser'
+
+const ERASER_LABEL = {
+  stroke: 'ribbonEraserStroke',
+  small: 'ribbonEraserSmall',
+  medium: 'ribbonEraserMedium',
+  segment: 'ribbonEraserSegment',
+} as const
 
 interface DrawTabProps {
   hasDoc: boolean
@@ -28,15 +29,11 @@ interface DrawTabProps {
   onActivate: (id: string) => void
   inkCount: number
   onClearAll: () => void
+  eraser: EraserKind
+  onCommand: (id: CommandId, payload?: string) => void
   panel: PenPanel | null
   setPanel: (panel: PenPanel | null) => void
   closePanels: (keep: RibbonPanelKey[]) => void
-}
-
-function PenGlyph({ kind, size }: { kind: InkPenKind; size: number }) {
-  if (kind === 'highlighter') return <IconHighlighterPen size={size} />
-  if (kind === 'pencil') return <IconPencilInk size={size} />
-  return <IconPen size={size} />
 }
 
 /**
@@ -54,6 +51,8 @@ export function RibbonDrawTab({
   onActivate,
   inkCount,
   onClearAll,
+  eraser,
+  onCommand,
   panel,
   setPanel,
   closePanels,
@@ -71,7 +70,16 @@ export function RibbonDrawTab({
       const r = anchor.getBoundingClientRect()
       const zoom = anchor.offsetHeight > 0 ? r.height / anchor.offsetHeight : 1
       const available = Math.max(r.top - 10, window.innerHeight - r.bottom - 10, 0)
-      popup.style.maxHeight = `${available / (zoom || 1)}px`
+      // the pen properties are sized content-box: their padding and border come on top
+      const css = getComputedStyle(popup)
+      const frame =
+        css.boxSizing === 'border-box'
+          ? 0
+          : [css.paddingTop, css.paddingBottom, css.borderTopWidth, css.borderBottomWidth].reduce(
+              (sum, side) => sum + (parseFloat(side) || 0),
+              0,
+            )
+      popup.style.maxHeight = `${available / (zoom || 1) - frame}px`
     }
     fit()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit)
@@ -141,20 +149,71 @@ export function RibbonDrawTab({
           </span>
           <span>{t('ribbonGroupSelect')}</span>
         </button>
+        <div className="rb-drop-wrap">
+          <button
+            className={`rb-big rb-split ${tool === 'eraser' ? 'active armed' : ''}`}
+            aria-pressed={tool === 'eraser'}
+            disabled={!hasDoc}
+            data-tip={t('ribbonEraserTip')}
+            onClick={() => {
+              setPanel(null)
+              if (tool === 'eraser') onTool('select')
+              else onCommand('ink-eraser', eraser)
+            }}
+          >
+            <span className="rb-big-icon">
+              <span className="rb-split-main">
+                <IconEraser size={BIG} />
+              </span>
+              <span
+                className={`rb-caret-hit${panel === 'eraser' ? ' active' : ''}`}
+                role="button"
+                aria-label={t('ribbonEraserKinds')}
+                data-tip={t('ribbonEraserKinds')}
+                onMouseDown={onTriggerDown}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (hasDoc) setPanel(panel === 'eraser' ? null : 'eraser')
+                }}
+              >
+                <RbCaret />
+              </span>
+            </span>
+            <span>{t('ribbonEraser')}</span>
+          </button>
+          {panel === 'eraser' && (
+            <div className="rb-drop rb-menu" role="menu" onMouseDown={(e) => e.stopPropagation()}>
+              {ERASER_KINDS.map((kind) => (
+                <button
+                  key={kind}
+                  role="menuitemradio"
+                  aria-checked={eraser === kind}
+                  className={eraser === kind ? 'active' : ''}
+                  onClick={() => {
+                    setPanel(null)
+                    onCommand('ink-eraser', kind)
+                  }}
+                >
+                  {t(ERASER_LABEL[kind])}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <button
-          className={`rb-big ${tool === 'eraser' ? 'active' : ''}`}
-          aria-pressed={tool === 'eraser'}
+          className={`rb-big ${tool === 'lasso' ? 'active armed' : ''}`}
+          aria-pressed={tool === 'lasso'}
           disabled={!hasDoc}
-          data-tip={t('ribbonEraserTip')}
+          data-tip={t('ribbonLassoSelectTip')}
           onClick={() => {
             setPanel(null)
-            onTool(tool === 'eraser' ? 'select' : 'eraser')
+            onCommand('ink-lasso')
           }}
         >
           <span className="rb-big-icon">
-            <IconEraser size={BIG} />
+            <IconLasso size={BIG} />
           </span>
-          <span>{t('ribbonEraser')}</span>
+          <span>{t('ribbonLassoSelect')}</span>
         </button>
       </Group>
       <div className="ribbon-sep" />
@@ -165,34 +224,30 @@ export function RibbonDrawTab({
             const open = panel === `slot:${preset.id}`
             const widths = widthsFor(preset.kind)
             const colors = colorsFor(preset.kind)
-            const alpha = preset.kind === 'highlighter' ? HIGHLIGHTER_ALPHA : 1
             return (
               <div key={preset.id} className="rb-drop-wrap">
                 <button
-                  className={`ink-pen-slot ${armed ? 'active' : ''}`}
+                  className={`ink-pen-slot ${armed ? 'active armed' : ''}`}
                   disabled={!hasDoc}
-                  data-tip={`${kindLabel(preset.kind)} · #${preset.color}`}
+                  data-tip={`${kindLabel(preset.kind)} · ${t('ribbonInkWidthTip', { w: preset.width })}`}
                   aria-label={kindLabel(preset.kind)}
                   aria-pressed={armed}
                   aria-expanded={open}
                   onMouseDown={onTriggerDown}
                   onClick={() => pickSlot(preset)}
                 >
-                  <span className="ink-pen-glyph" style={{ color: `#${preset.color}` }}>
-                    <PenGlyph kind={preset.kind} size={28} />
-                  </span>
+                  {/* a tray pen, its writing end in the pen's ink */}
                   <span
-                    className="ink-pen-bar"
-                    style={{
-                      background: `#${preset.color}`,
-                      height: Math.max(
-                        2,
-                        Math.min(8, preset.width / (preset.kind === 'highlighter' ? 4 : 1)),
-                      ),
-                      opacity: alpha,
-                    }}
-                  />
-                  {armed && <RbCaret />}
+                    className="ink-pen-glyph"
+                    style={{ '--ink-pen-color': `#${preset.color}` } as React.CSSProperties}
+                  >
+                    <InkPenBarrel kind={preset.kind} />
+                  </span>
+                  {armed && (
+                    <span className="ink-pen-caret" aria-hidden="true">
+                      <RbCaret />
+                    </span>
+                  )}
                 </button>
                 {/* lives outside the popup: the native picker blurs the window, which
                     dismisses the popup, and an unmounted input would tear the picker down */}
@@ -213,69 +268,39 @@ export function RibbonDrawTab({
                 {open && (
                   <div
                     ref={panelRef}
-                    className="rb-drop rb-menu-scroll ink-pen-pop"
+                    className="rb-drop rb-menu-scroll ink-pen-pop ink-pen-props"
                     onMouseDown={(e) => e.stopPropagation()}
                   >
-                    <div className="ink-pen-preview">
-                      <span
-                        style={{
-                          background: `#${preset.color}`,
-                          height: preset.width,
-                          opacity: alpha,
-                        }}
-                      />
-                    </div>
-                    <div className="ink-pen-section">{t('ribbonInkThickness')}</div>
-                    <div className="ink-widths">
-                      {widths.map((w, i) => (
-                        <button
-                          key={w}
-                          className={`ink-width ${preset.width === w ? 'active' : ''}`}
-                          data-tip={t('ribbonInkWidthTip', { w })}
-                          aria-label={t('ribbonInkWidthTip', { w })}
-                          aria-pressed={preset.width === w}
-                          onClick={() => update(preset.id, { width: w })}
-                        >
-                          <span
-                            className="ink-width-dot"
-                            style={{
-                              width: 4 + i * 3,
-                              height: 4 + i * 3,
-                              background: `#${preset.color}`,
-                            }}
-                          />
-                        </button>
-                      ))}
-                    </div>
-                    <div className="ink-pen-section">{t('ribbonInkColors')}</div>
-                    <div className="ink-pen-grid">
-                      {colors.map((hex) => (
-                        <button
-                          key={hex}
-                          className={`ink-swatch ${preset.color === hex ? 'active' : ''}`}
-                          style={{ background: `#${hex}` }}
-                          data-tip={`#${hex}`}
-                          aria-label={`#${hex}`}
-                          aria-pressed={preset.color === hex}
-                          onClick={() => update(preset.id, { color: hex })}
-                        />
-                      ))}
-                    </div>
-                    <button
-                      className="ink-pen-item ink-pen-more"
-                      onClick={() => colorInputs.current.get(preset.id)?.click()}
+                    <InkPenProperties
+                      kind={preset.kind}
+                      color={preset.color}
+                      width={preset.width}
+                      highlighterAlpha={HIGHLIGHTER_ALPHA}
+                      widths={widths}
+                      colors={colors}
+                      thicknessLabel={t('ribbonInkThickness')}
+                      colorsLabel={t('ribbonInkColors')}
+                      widthTip={(w) => t('ribbonInkWidthTip', { w })}
+                      onWidth={(width) => update(preset.id, { width })}
+                      onColor={(color) => update(preset.id, { color })}
                     >
-                      <IconPalette size={16} />
-                      {t('ribbonMoreColors')}
-                    </button>
-                    <button
-                      className="ink-pen-item ink-pen-delete"
-                      disabled={presets.length <= 1}
-                      onClick={() => remove(preset.id)}
-                    >
-                      <IconTrash size={16} />
-                      {t('ribbonInkDelete')}
-                    </button>
+                      <button
+                        className="ink-pen-item ink-pen-more"
+                        onClick={() => colorInputs.current.get(preset.id)?.click()}
+                      >
+                        <IconPalette size={16} />
+                        {t('ribbonMoreColors')}
+                      </button>
+                      <InkPenRule />
+                      <button
+                        className="ink-pen-item ink-pen-delete"
+                        disabled={presets.length <= 1}
+                        onClick={() => remove(preset.id)}
+                      >
+                        <IconTrash size={16} />
+                        {t('ribbonInkDelete')}
+                      </button>
+                    </InkPenProperties>
                   </div>
                 )}
               </div>
@@ -299,12 +324,19 @@ export function RibbonDrawTab({
             {panel === 'add' && (
               <div
                 ref={panelRef}
-                className="rb-drop rb-menu-scroll ink-pen-pop"
+                className="rb-drop rb-menu-scroll ink-pen-pop ink-pen-props"
                 onMouseDown={(e) => e.stopPropagation()}
               >
                 {(['pen', 'highlighter', 'pencil'] as const).map((kind) => (
-                  <button key={kind} className="ink-pen-item" onClick={() => add(kind)}>
-                    <PenGlyph kind={kind} size={18} />
+                  <button
+                    key={kind}
+                    className="ink-pen-item"
+                    style={
+                      { '--ink-pen-color': `#${defaultInkColor(kind)}` } as React.CSSProperties
+                    }
+                    onClick={() => add(kind)}
+                  >
+                    <InkPenMenuIcon kind={kind} />
                     {kindLabel(kind)}
                   </button>
                 ))}

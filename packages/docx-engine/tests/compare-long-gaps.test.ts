@@ -22,6 +22,10 @@ describe('comparison gaps without unique anchors', () => {
       deletedParagraphs: 0,
       insertions: 2,
       deletions: 2,
+      formatChanges: 0,
+      carried: 0,
+      moves: 0,
+      skipped: 0,
     })
   })
 

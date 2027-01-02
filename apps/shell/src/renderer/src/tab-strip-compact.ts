@@ -1,9 +1,9 @@
 /**
  * When the tab strip takes its compact form (G5-06u-TS, V6u8-02). At UI scale 1.25 a 722px window
  * holds 578 CSS px of tab bar, and Home with three document tabs at their minimum leaves the third
- * tab's label out of the strip. The compact form (tabbar.css, `.tab-bar[data-strip='compact']`)
- * draws Home as its icon and drops the close button of the inactive document tabs, which keeps
- * every label readable there.
+ * tab's label out of the strip. The compact form (`.tab-bar[data-strip='compact']`) draws Home
+ * as its icon whatever the room; how the document tabs narrow and when they offer their close
+ * button is the strip's width rules' (shared/tab-strip-layout.ts).
  *
  * The form is read off the window width, the interface scale and the tab count only, never off a
  * rect of the strip, the pill holder or the pill: the pill's steps follow the strip, so a form that

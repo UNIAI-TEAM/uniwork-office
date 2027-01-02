@@ -45,6 +45,7 @@ export const es = {
   ufTrashImpactError:
     'No se pudo contar lo que hay en la carpeta. Vuelve a intentarlo antes de eliminarla.',
   ufFolderGone: 'Esta carpeta ya no está aquí.',
+  ufFolderShelved: 'Esta carpeta está archivada y es de solo lectura.',
   ufFolderNoAccess: 'Ya no tienes acceso a esta carpeta.',
   ufNoPermission: 'No tienes permiso para cambiar esta carpeta.',
   ufEmptyFolder: 'Esta carpeta está vacía',

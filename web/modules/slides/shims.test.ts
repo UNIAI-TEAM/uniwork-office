@@ -6,7 +6,7 @@
  * zip of slide images).
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { inflateSync } from 'node:zlib'
+import { deflateRawSync, inflateSync } from 'node:zlib'
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 import { Buffer as BrowserBuffer } from './shims/buffer'
@@ -14,7 +14,7 @@ import { Buffer as BrowserBuffer } from './shims/buffer'
 /** the shim stands in for node's Buffer: type it as one */
 const ShimBuffer = BrowserBuffer as unknown as typeof Buffer
 import { createHash as shimHash, randomUUID } from './shims/crypto'
-import { deflateSync } from './shims/zlib'
+import { deflateSync, inflateRawSync } from './shims/zlib'
 import { createWriteStream } from './shims/node-fs'
 import { injectBuffer, NODE_SHIMS } from './vite-web'
 import { encodePng } from './tiff'
@@ -55,9 +55,43 @@ describe('zlib shim', () => {
     for (const s of [...samples, text])
       expect(new Uint8Array(inflateSync(deflateSync(s)))).toEqual(s)
   })
+
+  it('inflateRawSync reads what node:zlib deflates: stored, fixed and dynamic blocks', () => {
+    const text = new TextEncoder().encode(
+      Array.from({ length: 4000 }, (_, i) => `<c r="A${i}"><v>${i * 7}</v></c>`).join(''),
+    )
+    for (const s of [...samples, text])
+      for (const level of [0, 1, 9])
+        expect(new Uint8Array(inflateRawSync(deflateRawSync(s, { level })))).toEqual(s)
+    expect(inflateRawSync(deflateRawSync('héllo')).toString('utf8')).toBe('héllo')
+  })
+
+  it('inflateRawSync refuses a cut stream and one longer than it was allowed', () => {
+    const packed = deflateRawSync('abc'.repeat(1000))
+    expect(() => inflateRawSync(packed.subarray(0, 4))).toThrow()
+    expect(() => inflateRawSync(packed, { maxOutputLength: 100 })).toThrow()
+  })
 })
 
 describe('Buffer shim (the subset the engine uses)', () => {
+  it('reads numbers, ranges and byte sequences as Node does', () => {
+    const bytes = new Uint8Array([9, 0x50, 0x4b, 5, 6, 1, 2, 3, 4, 0x50, 0x4b, 5, 6, 7])
+    const mark = [0x50, 0x4b, 5, 6]
+    const node = Buffer.from(bytes.buffer, 1, 12)
+    const shim = ShimBuffer.from(bytes.buffer, 1, 12)
+    expect([...shim]).toEqual([...node])
+    expect(shim.lastIndexOf(ShimBuffer.from(mark))).toBe(node.lastIndexOf(Buffer.from(mark)))
+    expect(shim.indexOf(ShimBuffer.from(mark))).toBe(node.indexOf(Buffer.from(mark)))
+    expect(shim.includes('PK')).toBe(node.includes('PK'))
+    expect(shim.includes('KP')).toBe(node.includes('KP'))
+    expect(shim.indexOf(3)).toBe(node.indexOf(3))
+    for (const read of ['readUInt16LE', 'readUInt16BE', 'readUInt32LE', 'readUInt32BE'] as const)
+      expect(shim[read](4)).toBe(node[read](4))
+    expect(() => shim.readUInt32LE(10)).toThrow(RangeError)
+    expect(shim.toString('ascii', 0, 2)).toBe(node.toString('ascii', 0, 2))
+    expect(shim.toString('utf8', 0, 2)).toBe('PK')
+  })
+
   const strings = ['', 'plain', 'Tiếng Việt 中文 🎉', '<a:t>x&amp;y</a:t>']
   it('from / toString match node for utf8, base64, hex, latin1', () => {
     for (const s of strings) {

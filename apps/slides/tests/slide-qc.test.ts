@@ -129,6 +129,35 @@ describe('geometry-only QC (UniWork AI takes no screenshot in a QC turn)', () =>
     expect(streamed).toBe(false)
   })
 
+  it('starts no loop when it was stopped before it began', async () => {
+    let streamed = false
+    const transport: AgentTransport = {
+      stream: (_next, callbacks) => {
+        streamed = true
+        queueMicrotask(() => callbacks.onDone())
+        return { cancel: () => {} }
+      },
+    }
+    const off = { id: 'p', sourceId: 'p', type: 'picture' }
+    const box = { x: 1200, y: 20, w: 300, h: 200, rotationDeg: 0, flipH: false, flipV: false }
+    const one: DeckAccess = {
+      ...access,
+      getSlides: () => [
+        { widthPx: 1280, heightPx: 720, scale: 1, nodes: [{ ...off, box }] } as never,
+      ],
+    }
+    const stopped = new AbortController()
+    stopped.abort()
+    const result = await qcSlidePage({
+      access: one,
+      transport,
+      pageIndex: 0,
+      signal: stopped.signal,
+    })
+    expect(result).toMatchObject({ ok: false, edited: false })
+    expect(streamed).toBe(false)
+  })
+
   it('runs an audited geometry issue without attaching an image', async () => {
     let request: AgentStreamRequest | undefined
     const transport: AgentTransport = {

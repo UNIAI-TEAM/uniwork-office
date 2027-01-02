@@ -96,7 +96,6 @@ const TAIL = (ops: ExternalLinkOps): unknown[] => [
   null, // redactions
   null, // slicers
   ops, // externalLinkOps
-  null, // redactionStates
 ]
 
 async function plan(buffer: Buffer, edits: readonly CellEdit[], ops: ExternalLinkOps) {

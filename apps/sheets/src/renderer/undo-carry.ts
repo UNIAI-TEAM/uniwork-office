@@ -42,6 +42,10 @@ import type { UniverRuntime } from './univer-state'
 /// visual edit steps; its params are registry tokens resolving to closures.
 export const VISUAL_UNDO_COMMAND_ID = 'sheets.mutation.visual-edit-step'
 
+/// Clears or restores pictures in cells (cell-image-clear.ts); its params
+/// name pictures of the pre-save file, so it cannot be carried either.
+export const CELL_IMAGE_CLEAR_MUTATION = 'sheets.mutation.cell-image-clear'
+
 interface CarriedMutation {
   id: string
   params?: unknown
@@ -72,6 +76,7 @@ export function carriableSuffix<T extends CarriedUndoItem>(items: readonly T[]):
     const visual = [...item.undoMutations, ...item.redoMutations].some(
       (mutation) =>
         mutation.id === VISUAL_UNDO_COMMAND_ID ||
+        mutation.id === CELL_IMAGE_CLEAR_MUTATION ||
         // its values came from a partly loaded grid (undo-journal.ts)
         (mutation.params as { uncarriable?: boolean } | undefined)?.uncarriable,
     )
@@ -107,7 +112,10 @@ export function rewriteCarriedValue(
   clones.set(value, out)
   for (const [key, entry] of Object.entries(value)) {
     const style = key === 's' && typeof entry === 'string' ? styles[entry] : undefined
-    out[key] = rewrite(style ?? entry)
+    // each cell gets a style of its own, as when it was inlined before
+    out[key] = style
+      ? rewriteCarriedValue(style, oldUnitId, newUnitId, styles, new Map())
+      : rewrite(entry)
   }
   return out
 }
@@ -177,6 +185,17 @@ export function undoStackDepth(runtime: UniverRuntime | null, pinnedUnitId?: str
     return undoRedoService(runtime)._undoStacks?.get(unitId)?.length ?? 0
   } catch {
     return 0
+  }
+}
+
+/// The steps of the active unit's undo stack, oldest first: each is one object while it is there.
+export function undoStackItems(runtime: UniverRuntime | null): readonly object[] {
+  if (!runtime) return []
+  try {
+    const unitId = runtime.univerAPI.getActiveWorkbook()?.getId()
+    return unitId ? [...(undoRedoService(runtime)._undoStacks?.get(unitId) ?? [])] : []
+  } catch {
+    return []
   }
 }
 

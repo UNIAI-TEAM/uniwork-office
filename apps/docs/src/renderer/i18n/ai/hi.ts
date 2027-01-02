@@ -36,6 +36,9 @@ export const hi = {
   aiAskSendNow: 'अभी भेजें',
   aiAskQueue: 'कतार में जोड़ें',
   aiAskUpdate: 'अपडेट करें',
+  aiAskPolish: 'निखारें',
+  aiAskShorten: 'छोटा करें',
+  aiAskExpand: 'विस्तार करें',
   aiChipPolish: 'इस अंश को परिष्कृत करें',
   aiChipShorten: 'इस अंश को संक्षिप्त करें',
   aiChipExpand: 'इस अंश का विस्तार करें',
@@ -132,6 +135,7 @@ export const hi = {
   aiTruncatedNote: '(उत्तर लंबाई सीमा के कारण कट गया और अधूरा हो सकता है।)',
   aiImagesSendFailed: 'छवि अनुलग्नक पढ़े नहीं जा सके; यह संदेश बिना छवियों के भेजा गया',
   aiImageReadFail: '{name}: पढ़ने में विफल',
+  aiMindNoPictures: 'Mind अभी प्रश्न के साथ जोड़ी गई तस्वीरें नहीं पढ़ सकता।',
   aiTooManyImages: 'प्रति संदेश अधिकतम {max} चित्र; अतिरिक्त को अनदेखा कर दिया गया',
   aiUnknownError: 'अज्ञात त्रुटि',
   aiTimeoutError:

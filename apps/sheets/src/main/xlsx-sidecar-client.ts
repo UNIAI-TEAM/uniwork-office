@@ -4,6 +4,7 @@ import { createInterface, type Interface } from 'node:readline'
 import type {
   ExternalLinksResult,
   ExternalLinksUpdateResult,
+  WorkbookFormulaCellsRequest,
   WorkbookRangeRequest,
   WorkbookFilterRequest,
 } from '../shared/desktop-api'
@@ -78,13 +79,19 @@ export class XlsxSidecarClient {
     for (const listener of this.exitListeners) listener()
   }
 
-  async open(path: string, locale = 'zh', shortDateFormat?: string): Promise<unknown> {
+  async open(
+    path: string,
+    locale = 'zh',
+    shortDateFormat?: string,
+    progressive = false,
+  ): Promise<unknown> {
     return this.request(
       {
         command: 'open',
         path,
         locale,
         ...(shortDateFormat === undefined ? {} : { shortDateFormat }),
+        ...(progressive ? { progressive } : {}),
       },
       OPEN_TIMEOUT_MS,
     )
@@ -94,10 +101,7 @@ export class XlsxSidecarClient {
     return this.request({ command: 'read_range', ...input })
   }
 
-  async readFormulaCells(input: {
-    readonly sessionId: string
-    readonly sheetId: string
-  }): Promise<unknown> {
+  async readFormulaCells(input: WorkbookFormulaCellsRequest): Promise<unknown> {
     return this.request({ command: 'read_formula_cells', ...input })
   }
 
@@ -111,10 +115,7 @@ export class XlsxSidecarClient {
     return this.request({ command: 'find_cells', ...input })
   }
 
-  async readRowOutline(input: {
-    readonly sessionId: string
-    readonly sheetId: string
-  }): Promise<unknown> {
+  async readRowOutline(input: WorkbookFormulaCellsRequest): Promise<unknown> {
     return this.request({ command: 'read_row_outline', ...input })
   }
 
@@ -127,6 +128,14 @@ export class XlsxSidecarClient {
       }
     }
     await this.request({ command: 'close', sessionId })
+  }
+
+  async oleObject(input: {
+    readonly sessionId: string
+    readonly visualId: string
+    readonly outputDir: string
+  }): Promise<unknown> {
+    return this.request({ command: 'ole_object', ...input }, ARCHIVE_TIMEOUT_MS)
   }
 
   async readMedia(input: {

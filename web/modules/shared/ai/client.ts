@@ -120,11 +120,11 @@ export interface AiWebClient {
 }
 
 /**
- * `<origin><api path>/v1/office-frame/documents/<id>/ai`. The host's apiBase names the API prefix;
+ * `<origin><api path>/v1/office-frame/documents/<id>`. The host's apiBase names the API prefix;
  * its path is kept and put on the frame's own origin (the routes are same-origin: the frame CSP is
  * `connect-src 'self'`). Both "/api" and "/api/v1" spellings of the prefix are accepted.
  */
-export function aiRouteBase(apiBase: string, documentId: string, origin: string): string {
+export function documentRouteBase(apiBase: string, documentId: string, origin: string): string {
   let path: string
   try {
     path = new URL(apiBase, origin).pathname
@@ -133,7 +133,45 @@ export function aiRouteBase(apiBase: string, documentId: string, origin: string)
   }
   path = path.replace(/\/+$/, '')
   if (!/\/v1$/.test(path)) path = `${path}/v1`
-  return `${origin}${path}/office-frame/documents/${encodeURIComponent(documentId)}/ai`
+  return `${origin}${path}/office-frame/documents/${encodeURIComponent(documentId)}`
+}
+
+export function aiRouteBase(apiBase: string, documentId: string, origin: string): string {
+  return `${documentRouteBase(apiBase, documentId, origin)}/ai`
+}
+
+/**
+ * A fetch that sends the frame token to `base` and below it, and nowhere else; a 401 is tried
+ * once more with a fresh token. `path` is relative to `base`.
+ */
+export function frameFetch(
+  base: string,
+  tokens: AiTokenSource,
+  doFetch: (input: string, init: RequestInit) => Promise<Response> = (input, init) =>
+    fetch(input, init),
+): (path: string, init?: RequestInit) => Promise<Response> {
+  return async (path, init = {}) => {
+    const url = /^https?:\/\//.test(path) ? path : `${base}/${path.replace(/^\/+/, '')}`
+    // the frame token never leaves the mount
+    if (!isInsideAiMount(url, base)) {
+      throw new AiWebError({ code: 'bad_request', status: 0, message: 'outside the AI routes' })
+    }
+    const attempt = (bearer: string): Promise<Response> => {
+      const headers = new Headers(init.headers)
+      headers.set('Authorization', `Bearer ${bearer}`)
+      // a redirect would carry the token past the check above
+      return doFetch(url, {
+        ...init,
+        headers,
+        credentials: 'omit',
+        mode: 'same-origin',
+        redirect: 'error',
+      })
+    }
+    let res = await attempt(await tokens.getToken())
+    if (res.status === 401) res = await attempt(await tokens.refreshToken('unauthorized'))
+    return res
+  }
 }
 
 const EMPTY_TOOLS: AiCloudTools = {
@@ -197,23 +235,7 @@ export function readCloudStatus(raw: unknown): AiCloudStatus {
 export function createAiWebClient(options: AiWebClientOptions): AiWebClient {
   const origin = options.origin ?? location.origin
   const base = aiRouteBase(options.apiBase, options.documentId, origin)
-  const doFetch = options.fetch ?? ((input, init) => fetch(input, init))
-
-  async function authorised(path: string, init: RequestInit = {}): Promise<Response> {
-    const url = /^https?:\/\//.test(path) ? path : `${base}/${path.replace(/^\/+/, '')}`
-    // the frame token never leaves the AI mount
-    if (!isInsideAiMount(url, base)) {
-      throw new AiWebError({ code: 'bad_request', status: 0, message: 'outside the AI routes' })
-    }
-    const attempt = (bearer: string): Promise<Response> => {
-      const headers = new Headers(init.headers)
-      headers.set('Authorization', `Bearer ${bearer}`)
-      return doFetch(url, { ...init, headers, credentials: 'omit', mode: 'same-origin' })
-    }
-    let res = await attempt(await options.tokens.getToken())
-    if (res.status === 401) res = await attempt(await options.tokens.refreshToken('unauthorized'))
-    return res
-  }
+  const authorised = frameFetch(base, options.tokens, options.fetch)
 
   /** as authorised, but a non-2xx answer throws its AiWebError and the JSON body is returned */
   async function json<T>(path: string, init?: RequestInit): Promise<T> {

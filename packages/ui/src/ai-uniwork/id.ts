@@ -13,6 +13,7 @@ export const id = {
   // S8 disclosure
   aiUniworkDisclosure:
     'Mind membaca apa yang terbuka di dokumen ini, termasuk perubahan yang belum disimpan, lalu mengirimkannya ke UniWork dan penyedia model untuk menjawab. Setiap proses memakai kredit AI {org}. Mind tidak pernah menyimpan untuk Anda: tinjau, lalu tekan Simpan.',
+  aiUniworkItsOrg: 'organisasi dokumen ini',
   aiUniworkDisclosureLabel: 'Yang diterima Mind',
   aiUniworkDisclosureShort:
     'Mengirim konten terbuka (termasuk yang belum disimpan) ke UniWork · kredit {org}',

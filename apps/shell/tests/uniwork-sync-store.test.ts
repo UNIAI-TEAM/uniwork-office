@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CredentialStoreError,
   type CredentialStoreErrorCode,
@@ -167,6 +167,94 @@ describe('uniwork sync store layer', () => {
     expect(existsSync(recordPath(dir, SCOPE, 'cursors', 'present'))).toBe(false)
   })
 
+  describe('a delete that asks for the record first', () => {
+    const is = (wanted: string) =>
+      vi.fn((value: Uint8Array) => Buffer.from(value).equals(Buffer.from(wanted)))
+
+    it('removes the record that is meant and leaves another one', async () => {
+      const records = await openRecords(makeLayer())
+      await records.write('k', Buffer.from('one'))
+      expect(await records.delete('k', is('two'))).toEqual({ kind: 'ok' })
+      expect(await readValue(records, 'k')).toEqual(Buffer.from('one'))
+      expect(await records.delete('k', is('one'))).toEqual({ kind: 'ok' })
+      expect(await records.read('k')).toEqual({ kind: 'missing' })
+    })
+
+    it('leaves a record that is missing, corrupt or of a newer build, and does not ask', async () => {
+      const records = await openRecords(makeLayer())
+      const asked = vi.fn(() => true)
+      expect(await records.delete('absent', asked)).toEqual({ kind: 'ok' })
+      const newer = forgeRecord('newer', { schema: 2, min_store_level: APP_STORE_LEVEL })
+      const corrupt = forgeRecord('corrupt', { schema: 1, min_store_level: APP_STORE_LEVEL })
+      expect(await records.delete('newer', asked)).toEqual({ kind: 'ok' })
+      expect(await records.delete('corrupt', asked)).toEqual({ kind: 'ok' })
+      expect([existsSync(newer), existsSync(corrupt)]).toEqual([true, true])
+      expect(asked).not.toHaveBeenCalled()
+    })
+
+    it.each(['a write', 'a sign-out'])('%s that comes while it reads', async (comes) => {
+      let onRead: (() => Promise<void> | void) | undefined
+      const layer = makeLayer({
+        fs: {
+          readFile: async (path) => {
+            const bytes = readFileSync(path)
+            await onRead?.()
+            return bytes
+          },
+        },
+      })
+      const records = await openRecords(layer)
+      await records.write('k', Buffer.from('one'))
+      const asked = is('one')
+      let later: Promise<unknown> | undefined
+      onRead = () => {
+        onRead = undefined
+        later = comes === 'a write' ? records.write('k', Buffer.from('two')) : layer.lock(SCOPE)
+      }
+      const gone = await records.delete('k', asked)
+      await later
+      if (comes === 'a write') {
+        expect(gone).toEqual({ kind: 'ok' })
+        expect(await readValue(records, 'k')).toEqual(Buffer.from('two'))
+      } else {
+        // a lock leaves the files: the delete of a handle that is dead removes none
+        expect(gone).toEqual({ kind: 'interrupted' })
+        expect(asked).not.toHaveBeenCalled()
+        expect(await readValue(await openRecords(layer), 'k')).toEqual(Buffer.from('one'))
+      }
+    })
+
+    it('a lock between the end of its read and the question leaves the record', async () => {
+      let onRead: (() => void) | undefined
+      const layer = makeLayer({
+        fs: {
+          readFile: async (path) => {
+            const bytes = readFileSync(path)
+            onRead?.()
+            return bytes
+          },
+        },
+      })
+      const records = await openRecords(layer)
+      await records.write('k', Buffer.from('one'))
+      const asked = is('one')
+      let locked: Promise<void> | undefined
+      // the first microtask runs before the read goes on, the second one right after it
+      onRead = () => {
+        onRead = undefined
+        queueMicrotask(() =>
+          queueMicrotask(() => {
+            locked = layer.lock(SCOPE)
+          }),
+        )
+      }
+      expect(await records.delete('k', asked)).toEqual({ kind: 'interrupted' })
+      await locked
+      expect(asked).not.toHaveBeenCalled()
+      expect(await readValue(await openRecords(layer), 'k')).toEqual(Buffer.from('one'))
+    })
+  })
+
   it('opens as keystore_locked or keyring_unavailable when the keyring is not usable', async () => {
     for (const code of ['keystore_locked', 'keyring_unavailable'] as const) {
       const layer = createStoreLayer({
@@ -292,13 +380,118 @@ describe('uniwork sync store layer', () => {
     expect(await reopened.read('inflight')).toEqual({ kind: 'missing' })
   })
 
+  describe('the clean-up of temp files while a write is between its temp file and the rename', () => {
+    const gate = () => {
+      let open!: () => void
+      const passed = new Promise<void>((resolve) => {
+        open = resolve
+      })
+      return { open, passed }
+    }
+    /** resolves with `work`, or after a while when it waits for the write, as it should */
+    const aWhile = (work: Promise<unknown>) =>
+      Promise.race([work, new Promise((resolve) => setTimeout(resolve, 60))])
+    /** the first flush of a temp file waits: the file is there, its rename is not done */
+    const heldWrite = (fs: StoreLayerOptions['fs'] = {}) => {
+      const reached = gate()
+      const release = gate()
+      const layer = makeLayer({
+        fs: {
+          ...fs,
+          syncFile: async (path) => {
+            if (!path.endsWith('.tmp')) return
+            reached.open()
+            await release.passed
+          },
+        },
+      })
+      return { layer, reached: reached.passed, release: release.open }
+    }
+    const storePath = () => join(dir, 'dep_1', 'acc_1', 'cursors')
+    /** resolves once what stood in the write queue before it has run */
+    const queueRun = (records: StoreRecords) => records.delete('nothing')
+
+    it('an open of the same scope does not wait, leaves the file of the write and removes a stale one', async () => {
+      const { layer, reached, release } = heldWrite()
+      const records = await openRecords(layer)
+      const writing = records.write('k', Buffer.from('one'))
+      await reached
+      const stale = join(storePath(), '.dead.rec.1.2.3.tmp')
+      writeFileSync(stale, 'half written')
+      const opening = openRecords(layer)
+      let opened = false
+      await aWhile(opening.then(() => (opened = true)))
+      const early = opened
+      release()
+      expect(early).toBe(true)
+      expect(await writing).toEqual({ kind: 'ok' })
+      const again = await opening
+      await queueRun(again)
+      expect(await readValue(again, 'k')).toEqual(Buffer.from('one'))
+      expect(existsSync(stale)).toBe(false)
+    })
+
+    it('a lock that ends leaves the file of a write through a handle opened after it', async () => {
+      const looking = gate()
+      const look = gate()
+      let holdOnce = false
+      const { layer, reached, release } = heldWrite({
+        list: async (path) => {
+          if (holdOnce) {
+            holdOnce = false
+            looking.open()
+            await look.passed
+          }
+          return readdirSync(path, { withFileTypes: true }).map((entry) => ({
+            name: entry.name,
+            directory: entry.isDirectory(),
+          }))
+        },
+      })
+      await queueRun(await openRecords(layer))
+      holdOnce = true
+      const locking = layer.lock(SCOPE)
+      await looking.passed
+      const writing = openRecords(layer).then((again) => again.write('k', Buffer.from('two')))
+      await aWhile(reached)
+      look.open()
+      await locking
+      release()
+      expect(await writing).toEqual({ kind: 'ok' })
+      expect(await readValue(await openRecords(layer), 'k')).toEqual(Buffer.from('two'))
+    })
+
+    it.each(['lock', 'lockAndWipe'] as const)(
+      '%s while the clean-up of an open waits: its handle is dead and no folder comes back',
+      async (end) => {
+        const { layer, reached, release } = heldWrite()
+        const records = await openRecords(layer)
+        const writing = records.write('k', Buffer.from('one'))
+        await reached
+        const again = await openRecords(layer)
+        const ending = layer[end](SCOPE)
+        await aWhile(ending)
+        release()
+        await ending
+        expect(await writing).toEqual({ kind: 'interrupted' })
+        expect(await again.write('k', Buffer.from('two'))).toEqual({
+          kind: 'interrupted',
+        })
+        expect(listFilesUnder(scopeDir(dir, SCOPE))).toEqual([])
+        if (end === 'lockAndWipe') expect(existsSync(scopeDir(dir, SCOPE))).toBe(false)
+      },
+    )
+  })
+
   it('scrubs temp files a crash left behind at open', async () => {
     const storePath = join(dir, 'dep_1', 'acc_1', 'cursors')
     mkdirSync(storePath, { recursive: true })
     writeFileSync(join(storePath, '.dead.rec.1.2.3.tmp'), Buffer.from('half written'))
     const records = await openRecords(makeLayer())
-    expect(readdirSync(storePath)).toEqual([])
     expect(await records.read('anything')).toEqual({ kind: 'missing' })
+    // the clean-up stands first in the write queue: whatever is written comes after it
+    await records.delete('anything')
+    expect(readdirSync(storePath)).toEqual([])
   })
 
   it('retries the publish when the filesystem refuses the replace', async () => {

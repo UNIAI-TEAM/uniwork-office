@@ -7,7 +7,13 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
-import { aiUniworkText, clearUniworkAcks, setAiModelNeedHint, useAccountCut } from '@genoffice/ui'
+import {
+  ack,
+  aiUniworkText,
+  clearUniworkAcks,
+  setAiModelNeedHint,
+  useAccountCut,
+} from '@genoffice/ui'
 import { ackUniworkDisclosureInFile } from '../../../packages/ui/tests/helpers/uniwork-ack'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { defaultAiSettings } from '@genoffice/ai-provider'
@@ -120,7 +126,7 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
    */
   async function mountThenPreset(opts: { offered: boolean; acked: boolean; queue?: boolean }) {
     setUniworkAiAvailable(opts.offered)
-    if (opts.acked) ackUniworkDisclosureInFile('local')
+    if (opts.acked) ackUniworkDisclosureInFile()
     editor = new Editor({
       element: document.createElement('div'),
       extensions: editorExtensions,
@@ -144,6 +150,8 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
     if (opts.queue) addQueueAnchor(editor, 'q1', 1, 6)
     const settings = defaultAiSettings()
     const expand = vi.fn()
+    const onQueueClear = vi.fn()
+    const onQueueConsume = vi.fn((ids: string[]) => removeQueueAnchors(editor!, ids))
     // the model chip (and so the need hint) reads the saved settings through the preload bridge
     const stubs: Record<string, unknown> = { capabilities: { platform: 'desktop' } }
     ;(window as any).desktop = new Proxy(stubs, {
@@ -170,7 +178,8 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
             open: opts2.open ?? true,
             onExpand: expand,
             editQueue,
-            onQueueConsume: (ids: string[]) => removeQueueAnchors(editor!, ids),
+            onQueueClear,
+            onQueueConsume,
             ...(opts2.filePath ? { filePath: opts2.filePath } : {}),
             ...(opts2.nonce === undefined
               ? {}
@@ -186,11 +195,8 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
     await flush()
     return {
       expand,
-      /** another document opens in the same panel: its disclosure is not acknowledged yet */
-      openDocument: async (filePath: string) => {
-        render({ nonce: 1, filePath })
-        await flush()
-      },
+      onQueueClear,
+      onQueueConsume,
       /** a fresh ribbon preset (a new nonce) */
       firePreset: async (nonce: number, open = true) => {
         render({ nonce, open })
@@ -215,10 +221,49 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
     expect(queueAnchorRange(editor!.state, 'q1')).toBeNull()
   })
 
+  it('a queue whose passages are all gone posts nothing, keeps its entries and says why', async () => {
+    const panel = await mountThenPreset({ offered: true, acked: true, queue: true })
+    act(() => harness.finishRun?.())
+    await flush()
+    const send = container!.querySelector<HTMLButtonElement>('.ai-queue-foot .ai-queue-send')!
+    expect(send.disabled).toBe(false)
+    // the passage goes before the panel is drawn again
+    act(() => {
+      editor!.view.dispatch(editor!.state.tr.delete(1, 6))
+      send.click()
+    })
+    await flush()
+    expect(harness.runs).toHaveLength(1)
+    expect(container!.querySelectorAll('.ai-msg-user')).toHaveLength(1)
+    expect(panel.onQueueClear).not.toHaveBeenCalled()
+    expect(panel.onQueueConsume).not.toHaveBeenCalled()
+    // "The target text was deleted", in the language this panel starts with
+    expect(container!.querySelector('.ai-attach-notice')?.textContent).toBe('原文已被删除')
+  })
+
   it('not offered: a preset starts no turn and leaves no bubble', async () => {
     await mountThenPreset({ offered: false, acked: true })
     expect(harness.runs).toEqual([])
     expect(container!.querySelector('.ai-msg-user')).toBeNull()
+  })
+
+  it('holds a preset that arrives before the account is read, and runs it then', async () => {
+    const reads: ((status: unknown) => void)[] = []
+    ;(window as any).uniworkCloudStatus = {
+      get: () => new Promise((resolve) => reads.push(resolve)),
+      onChange: () => () => {},
+    }
+    onTestFinished(() => {
+      delete (window as any).uniworkCloudStatus
+    })
+    // a person who has confirmed before
+    ack({ account: 'first', org: 'org-1' })
+    await mountThenPreset({ offered: true, acked: false })
+    expect(harness.runs).toEqual([])
+    const status = { state: 'ready', signedIn: true, accountId: 'first', orgId: 'org-1' }
+    await act(async () => reads.forEach((read) => read(status)))
+    await flush()
+    expect(harness.runs).toEqual(['rewrite it'])
   })
 
   it('offered and acknowledged: the same preset runs (the guard is the hint, nothing else)', async () => {
@@ -244,16 +289,16 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
   })
 
   it('a queued item stays queued while the disclosure is unacknowledged, and sends after the ack (RF4-1)', async () => {
-    const panel = await mountThenPreset({ offered: true, acked: true })
+    await mountThenPreset({ offered: true, acked: true })
     expect(harness.runs).toEqual(['rewrite it'])
     enqueueInComposer(container!, 'queued follow-up')
 
-    // the hint holds the item while the run settles, then a document the user has not
-    // acknowledged opens in the panel
+    // the hint holds the item while the run settles, then the confirmation stops holding
+    // (as on another organization)
     act(() => setAiModelNeedHint('UniWork AI is not on here'))
     act(() => harness.finishRun?.())
     await flush()
-    await panel.openDocument('/docs/b.docx')
+    act(() => clearUniworkAcks())
     act(() => setAiModelNeedHint(null))
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 900))
@@ -385,6 +430,7 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
       )
       await flush()
     }
+    ack({ account: 'first', org: 'org-1' })
     await mountThenPreset({ offered: true, acked: true })
     await signedInAs('first')
     act(() => harness.finishRun?.())

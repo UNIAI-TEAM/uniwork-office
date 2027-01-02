@@ -171,6 +171,7 @@ export async function saveWorkbookBytes(input: {
     a.redactionStates,
     a.slicerState,
     a.externalLinkOps,
+    a.cellImageRemovals,
   )
   const plan = input.cachedValues
     ? await rewriteCachedValues(planned, source, input.cachedValues)
