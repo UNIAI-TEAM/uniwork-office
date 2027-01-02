@@ -70,7 +70,8 @@ export function createMindWebHost(options: MindWebOptions): MindDocumentHost {
   const request = (path: string, init?: RequestInit): Promise<Response> =>
     fetchMind(path || base, init).catch((err: unknown) => {
       // a refresh that only failed to arrive carries the same code, marked retryable
-      if (isWire(err) && err.code === 'unauthorized' && err.retryable !== true) {
+      const refused = err as { code?: unknown; retryable?: unknown } | null
+      if (refused?.code === 'unauthorized' && refused.retryable !== true) {
         throw new MindRouteError('forbidden')
       }
       throw err
