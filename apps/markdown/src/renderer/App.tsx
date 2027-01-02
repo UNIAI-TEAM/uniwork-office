@@ -1082,6 +1082,8 @@ export default function App() {
       const saved = await doSave(mode, undefined, undefined, nativeSaveId)
       if (saved || mode !== 'save' || !saveRefusedRef.current) return saved
       showToast(SAVE_REFUSED_LABELS[lang], 'error')
+      // a UniWork copy stays where it is: a local Save As would not reach UniWork
+      if (uniworkRef.current.bound) return false
       while (savingRef.current) await new Promise((resolve) => setTimeout(resolve, 50))
       // the native request is used up by the refused write: Save As asks on its own
       return doSave('saveAs')

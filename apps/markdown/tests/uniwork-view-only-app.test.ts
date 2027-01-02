@@ -317,6 +317,15 @@ describe('markdown App when the file refuses the write (S01)', () => {
     expect(h.container.querySelector('.status-save')?.textContent).toBe(SAVE_REFUSED_LABELS.en)
   })
 
+  it('never moves a UniWork copy on to a local Save As', async () => {
+    const h = await mount({ bound: true, readOnly: false }, { ok: true, path: PATH })
+    open.push(h)
+    h.api.save.mockResolvedValueOnce(REFUSED)
+    await ctrlS()
+    expect(modes(h)).toEqual(['save'])
+    expect(h.container.querySelector('.status-save')?.textContent).toBe(SAVE_REFUSED_LABELS.en)
+  })
+
   it("only reports when a tool's unattended save is refused", async () => {
     const h = await mount({ bound: false, readOnly: false }, REFUSED)
     open.push(h)

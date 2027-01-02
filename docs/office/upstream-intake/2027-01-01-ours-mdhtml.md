@@ -237,3 +237,4 @@ Derived from my own commits against `origin/develop`; for each, what was kept.
 ## Joint review repairs (2027-01-02)
 
 - `apps/html/src/renderer/App.tsx` (`askSendNow`): ours on "Hide from AI". Send now sends the projected excerpt (`excerptOf(buildProjection(…))`), as the edit queue does, in the instruction and in the kept quote; it had sent the raw source text. Test: `apps/html/tests/ask-mind-hidden-app.test.ts`.
+- `apps/{markdown,html}/src/renderer/App.tsx` (`saveByUser`): ours differs from GenOffice. A refused Save of a UniWork copy reports and stops; it does not go on to a local Save As, which would not reach UniWork. Test: the refused-Save cases of `uniwork-view-only-app.test.ts` (Markdown) and `disk-changes-app.test.ts` (HTML).
