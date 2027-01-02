@@ -351,7 +351,7 @@ test.describe('docs Compare Documents', () => {
       )
       expect(notes).toMatch(new RegExp(`<w:ins [^>]*${by}[^>]*><w:r>.*?<w:t[^>]*>second</w:t>`))
 
-      await closeAndSaveVideo(launched)
+      await closeAndSaveVideo(launched, 'docs-compare')
       launched = await launchShell({
         onboardingSeen: true,
         videoDir: 'docs-compare-documents-reopen',
@@ -369,7 +369,7 @@ test.describe('docs Compare Documents', () => {
       await expect(pane.locator('.review-row', { hasText: 'second' }).first()).toBeVisible()
       await expect(pane.locator('.review-pane-author').first()).toHaveText('Opposing Counsel')
     } finally {
-      await closeAndSaveVideo(launched)
+      await closeAndSaveVideo(launched, 'docs-compare')
     }
   })
 
@@ -426,7 +426,7 @@ test.describe('docs Compare Documents', () => {
       await expect(result.locator('.doc-del').filter({ hasText: 'mat' })).toHaveCount(1)
       await expect(result.locator('.doc-ins').filter({ hasText: 'old' })).toHaveCount(0)
     } finally {
-      await closeAndSaveVideo(launched)
+      await closeAndSaveVideo(launched, 'docs-compare')
     }
   })
 
@@ -473,7 +473,7 @@ test.describe('docs Compare Documents', () => {
       expect(notes).toContain('See the second edition.')
       expect(notes).not.toMatch(/<w:(?:ins|del) /)
     } finally {
-      await closeAndSaveVideo(launched)
+      await closeAndSaveVideo(launched, 'docs-compare')
     }
   })
 
@@ -548,47 +548,81 @@ test.describe('docs Compare Documents', () => {
       expect(saved).not.toContain('w:val="center"')
       expect(saved).toMatch(/<w:ins [^>]*><w:r>.*?<w:t[^>]*>brown <\/w:t>/)
     } finally {
-      await closeAndSaveVideo(launched)
+      await closeAndSaveVideo(launched, 'docs-compare')
     }
   })
 
-  const ABE = 'w:author="Abe Origin" w:date="2026-11-01T08:00:00Z"'
-  const BEA = 'w:author="Bea Revise" w:date="2026-11-02T09:00:00Z"'
-  const struck = (text: string) => `<w:r><w:delText xml:space="preserve">${text}</w:delText></w:r>`
-  /** an original with a change Abe tracked, and a revised copy with Bea's and one untracked addition */
-  const writeTrackedPair = async () => {
+  const inlinePicture =
+    '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="381000" cy="381000"/>' +
+    '<wp:docPr id="7" name="Picture 7"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+    '<pic:pic><pic:nvPicPr><pic:cNvPr id="7" name="Picture 7"/><pic:cNvPicPr/></pic:nvPicPr>' +
+    '<pic:blipFill><a:blip r:embed="rIdImg"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+    '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="381000" cy="381000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
+    '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'
+  /** 1x1 blue PNG: another picture than the fixture's */
+  const OTHER_PNG =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg=='
+  const cell = (content: string) =>
+    `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>${content}</w:tc>`
+  const priceTable = (pricePPr: string, extraRow: string) =>
+    '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+    `<w:tr>${cell(para('Item'))}${cell(`<w:p>${pricePPr ? `<w:pPr>${pricePPr}</w:pPr>` : ''}${run('Price')}</w:p>`)}</w:tr>` +
+    `<w:tr>${cell(para('Bolt'))}${cell(para('ten dollars'))}</w:tr>${extraRow}</w:tbl>`
+  const SUPPLY = 'The supplier shall deliver the goods to the address of the customer.'
+  const DAYS = 'Delivery takes place on working days only.'
+  const INSPECT = 'The customer inspects the goods on arrival.'
+  /** a pair that differs in paragraph formatting (body and cell), a table row, a picture and the place of a sentence */
+  const writeLeftoversPair = async () => {
+    const body = (parts: {
+      sentences: string[]
+      signedPPr: string
+      pricePPr: string
+      extraRow: string
+    }) =>
+      para(parts.sentences.join(' ')) +
+      `<w:p><w:pPr>${parts.signedPPr}</w:pPr>${run('Signed by both parties.')}</w:p>` +
+      priceTable(parts.pricePPr, parts.extraRow) +
+      `<w:p>${run('Logo: ')}${inlinePicture}${run(' as shown.')}</w:p>`
     writeFileSync(
       docPath,
       await docxWith(
-        `<w:p>${run('The ')}<w:ins w:id="5" ${ABE}>${run('old ')}</w:ins>${run('cat sat on the mat.')}</w:p>` +
-          para('Signed by both parties.'),
+        body({
+          sentences: [SUPPLY, DAYS, INSPECT],
+          signedPPr: '<w:keepNext/><w:jc w:val="left"/>',
+          pricePPr: '',
+          extraRow: '',
+        }),
       ),
     )
+    const revised = await JSZip.loadAsync(
+      await docxWith(
+        body({
+          sentences: [DAYS, SUPPLY, INSPECT],
+          signedPPr: '<w:jc w:val="center"/>',
+          pricePPr: '<w:jc w:val="right"/>',
+          extraRow: `<w:tr>${cell(para('Nut'))}${cell(para('two dollars'))}</w:tr>`,
+        }),
+      ),
+    )
+    revised.file('word/media/image1.png', Buffer.from(OTHER_PNG, 'base64'))
     writeFileSync(
       revisedPath,
-      await savedBy(
-        await docxWith(
-          `<w:p>${run('The cat sat ')}<w:del w:id="3" ${BEA}>${struck('on the mat')}</w:del>` +
-            `<w:ins w:id="4" ${BEA}>${run('by the door')}</w:ins>${run('. Twice.')}</w:p>` +
-            para('Signed by both parties.'),
-        ),
-        REVISER,
-      ),
+      await savedBy(await revised.generateAsync({ type: 'nodebuffer' }), REVISER),
     )
   }
-  const authorsIn = (pane: ReturnType<Page['locator']>) => async () =>
-    (await pane.locator('.review-pane-author').allTextContents()).map((s) => s.trim()).sort()
-  const expectAuthors = (xml: string) => {
-    expect(xml).toMatch(new RegExp(`<w:ins w:id="\\d+" ${ABE}><w:r>.*?<w:t[^>]*>old </w:t>`))
-    expect(xml).toMatch(
-      new RegExp(`<w:del w:id="\\d+" ${BEA}><w:r>.*?<w:delText[^>]*>on the mat</w:delText>`),
-    )
-    expect(xml).toMatch(new RegExp(`<w:ins w:id="\\d+" ${BEA}><w:r>.*?<w:t[^>]*>by the door</w:t>`))
-    expect(xml).toMatch(
-      new RegExp(`<w:ins w:id="\\d+" w:author="${REVISER}"[^>]*><w:r>.*?<w:t[^>]*> Twice\\.</w:t>`),
-    )
-    expect(xml.match(/<w:(?:ins|del) /g)).toHaveLength(4)
+  const mediaOf = async (path: string) => {
+    const zip = await JSZip.loadAsync(readFileSync(path))
+    const names = Object.keys(zip.files).filter((name) => name.startsWith('word/media/'))
+    return Promise.all(names.map((name) => zip.file(name)!.async('base64')))
   }
+  const BODY_RECORD = new RegExp(
+    `<w:pPr><w:jc w:val="center"/><w:pPrChange w:id="\\d+" w:author="${REVISER}" w:date="[^"]+"><w:pPr><w:keepNext/><w:jc w:val="left"/></w:pPr></w:pPrChange></w:pPr>`,
+  )
+  const CELL_RECORD =
+    /<w:tc>(?:(?!<\/w:tc>).)*<w:pPr><w:jc w:val="right"\/><w:pPrChange [^>]*><w:pPr>(?:<\/w:pPr>|\/>)?<\/w:pPrChange><\/w:pPr><w:r>(?:(?!<\/w:tc>).)*Price/
+  const ROW_RECORD = new RegExp(
+    `<w:tr><w:trPr><w:ins w:id="\\d+" w:author="${REVISER}" w:date="[^"]+"/></w:trPr>`,
+  )
 
   test('Compare into the open document tracks formatting, a table row and a replaced picture; they save, reject and reopen', async () => {
     test.setTimeout(300_000)
@@ -682,7 +716,7 @@ test.describe('docs Compare Documents', () => {
       expect(xml).toMatch(CELL_RECORD)
 
       // reopened, what is still pending is listed again
-      await closeAndSaveVideo(launched)
+      await closeAndSaveVideo(launched, 'docs-compare')
       launched = await launchShell({
         onboardingSeen: true,
         videoDir: 'docs-compare-leftovers-reopen',
@@ -701,7 +735,7 @@ test.describe('docs Compare Documents', () => {
       await expect(pane.locator('.review-row', { hasText: 'Paragraph formatted' })).toHaveCount(1)
       await expect(pane.locator('.review-pane-author')).toHaveText([REVISER])
     } finally {
-      await closeAndSaveVideo(launched)
+      await closeAndSaveVideo(launched, 'docs-compare')
     }
   })
 
@@ -760,7 +794,7 @@ test.describe('docs Compare Documents', () => {
       expect(xml).not.toContain('w:val="right"')
       expect(xml).toMatch(BODY_RECORD)
     } finally {
-      await closeAndSaveVideo(launched)
+      await closeAndSaveVideo(launched, 'docs-compare')
     }
   })
 
@@ -837,7 +871,7 @@ test.describe('docs Compare Documents', () => {
       expect(xml).not.toMatch(/<w:(?:ins|del) [^>]*><w:tbl>/)
 
       // written into the open document instead
-      await closeAndSaveVideo(launched)
+      await closeAndSaveVideo(launched, 'docs-compare')
       launched = await launchShell({
         onboardingSeen: true,
         videoDir: 'docs-compare-columns-open',
@@ -887,7 +921,7 @@ test.describe('docs Compare Documents', () => {
       xml = await documentXml(docPath)
       expect(xml.match(/<w:gridCol /g)).toHaveLength(2)
     } finally {
-      await closeAndSaveVideo(launched)
+      await closeAndSaveVideo(launched, 'docs-compare')
     }
   })
   test('a column added beside merged cells is tracked as inserted cells and the merged cells stay merged, in a new document and in the open one', async () => {
@@ -992,7 +1026,7 @@ test.describe('docs Compare Documents', () => {
       expect(xml).not.toMatch(/<w:(?:ins|del) [^>]*><w:tbl>/)
 
       // written into the open document instead
-      await closeAndSaveVideo(launched)
+      await closeAndSaveVideo(launched, 'docs-compare')
       launched = await launchShell({
         onboardingSeen: true,
         videoDir: 'docs-compare-merged-columns-open',
@@ -1037,7 +1071,7 @@ test.describe('docs Compare Documents', () => {
       expect(xml.match(/<w:gridCol /g)).toHaveLength(3)
       expect(mergesIn(xml)).toEqual([1, 2])
     } finally {
-      await closeAndSaveVideo(launched)
+      await closeAndSaveVideo(launched, 'docs-compare')
     }
   })
 
@@ -1161,7 +1195,7 @@ test.describe('docs Compare Documents', () => {
       expect(xml.match(/<w:tr[ >]/g)).toHaveLength(3)
       expect(count(xml, /<w:vMerge\b/g)).toBe(2)
     } finally {
-      await closeAndSaveVideo(launched)
+      await closeAndSaveVideo(launched, 'docs-compare')
     }
   })
 })
