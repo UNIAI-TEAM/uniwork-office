@@ -309,7 +309,9 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
         },
         () => {
           const held = heldRef.current
-          return held?.id ? keptAiScope(live.current.editor, held.id) : null
+          if (!held?.id) return null
+          // the passage the question was asked about: gone is not "whatever is selected now"
+          return keptAiScope(live.current.editor, held.id) ?? LOST_SELECTION
         },
       ),
       createFilesSkill(chatFiles),

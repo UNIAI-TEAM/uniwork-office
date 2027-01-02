@@ -1220,6 +1220,8 @@ export function App() {
   // subscribe to language switches for re-render; strings all go through module-level t, so memoized callbacks never capture stale closures
   const { lang } = useI18n()
   const [doc, setDoc] = useState<DocState | null>(null)
+  /** what the AI's side captures know a renamed document as: the one they were taken from */
+  const sideKeyRef = useRef(new WeakMap<DocState, DocState>())
   /** a phased open is still streaming the document tail: editor stays read-only */
   const [docLoading, setDocLoading] = useState(false)
   /** true until the pending-open / new-blank boot checks settle; the start screen stays hidden meanwhile */
@@ -3299,17 +3301,19 @@ export function App() {
     () =>
       window.desktop.onRenamedDocx(({ oldPath, newPath }) => {
         noteDocumentRenamed(oldPath, newPath)
-        setDoc((prev) =>
-          prev && prev.filePath === oldPath
-            ? {
-                ...prev,
-                filePath: newPath,
-                fileName: newPath.split(/[\\/]/).pop() ?? prev.fileName,
-                // moved into the UniWork store: no longer a converted temp copy
-                suggestSaveAs: undefined,
-              }
-            : prev,
-        )
+        setDoc((prev) => {
+          if (!prev || prev.filePath !== oldPath) return prev
+          const renamed = {
+            ...prev,
+            filePath: newPath,
+            fileName: newPath.split(/[\\/]/).pop() ?? prev.fileName,
+            // moved into the UniWork store: no longer a converted temp copy
+            suggestSaveAs: undefined,
+          }
+          // nothing was read again: what a run captured beside the text still applies
+          sideKeyRef.current.set(renamed, sideKeyRef.current.get(prev) ?? prev)
+          return renamed
+        })
       }),
     [],
   )
@@ -9614,7 +9618,10 @@ export function App() {
         watermarkStyle: live('watermarkStyle', setWatermarkStyle),
         watermarkPicture: live('watermarkPicture', setWatermarkPicture),
       },
-      () => fileCtxRef.current.doc,
+      () => {
+        const doc = fileCtxRef.current.doc
+        return doc && (sideKeyRef.current.get(doc) ?? doc)
+      },
     )
   }, [setComments])
 

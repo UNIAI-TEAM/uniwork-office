@@ -66,4 +66,38 @@ describe('Word’s tools under a Mind turn', () => {
     )
     expect(editor.state.doc.textContent).toBe('Secret body')
   })
+
+  it('does not put a lost selection’s question onto the live one, with no limit either', async () => {
+    const editor = createEditor('Other words')
+    const skill = createDocsSkill(
+      () => editor,
+      () => ({ bullet: null, ordered: null }),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => null,
+      () => ({ from: 0, to: 0, lost: true }),
+    )
+    editor.commands.setTextSelection({ from: 1, to: 6 })
+
+    skill.buildContext!()
+    const written = await skill.executeTool(
+      { id: 'w', name: 'replace_selection', input: { html: 'x' } },
+      new AbortController().signal,
+    )
+
+    expect(written.isError).toBe(true)
+    expect(editor.state.doc.textContent).toBe('Other words')
+  })
 })

@@ -19,7 +19,8 @@ function wired() {
   const editor = createEditor('Before')
   const header = store('H')
   const notes: { list: readonly string[] } = { list: [] }
-  const side = createAiSideState({ header }, () => 'doc')
+  const version: { now: unknown } = { now: 'doc' }
+  const side = createAiSideState({ header }, () => version.now)
   let act: () => void | Promise<void> = () => {}
   const skill: AgentSkill = {
     id: 't',
@@ -58,7 +59,7 @@ function wired() {
     port.runEnded!({ mutated: true })
     return sealed
   }
-  return { editor, header, notes, started, port, run, turn, end }
+  return { editor, header, notes, version, started, port, run, turn, end }
 }
 
 describe('Word’s Mind port', () => {
@@ -132,6 +133,20 @@ describe('Word’s Mind port', () => {
     decide()
     await Promise.all([call, sealed])
     expect(w.port.undoable!(point)).toBe(false)
+  })
+
+  it('offers none once the state beside the text was read again', async () => {
+    const w = wired()
+    const point = w.turn()
+    await w.run(() => {
+      append(w.editor, ' after')
+      // a save or reload during the turn: its captures are of another file version
+      w.version.now = {}
+    })
+    await w.end()
+    expect(w.port.undoable!(point)).toBe(false)
+    expect(() => w.port.undo!(point)).toThrow()
+    expect(w.editor.state.doc.textContent).toContain('after')
   })
 
   it('offers none for state changed after the last tool, before the turn was over', async () => {

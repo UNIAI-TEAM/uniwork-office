@@ -83,6 +83,8 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
     if (!turn?.after) return false
     if (same(turn.after, turn.before)) return undefined
     if (turn.foreign || !sameOutside(turn.after, turn.before)) return false
+    // a save or reload since the point was taken: the body alone would be taken back
+    if (host().side()?.applies(turn.before.side) === false) return false
     return same(stand(), turn.after)
   }
 

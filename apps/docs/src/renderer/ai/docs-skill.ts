@@ -302,13 +302,11 @@ export function createDocsSkill(
         doc: editor.state.doc,
       }
       // a selection limit whose passage is gone holds the run to nothing, never to everything
-      scoped = !!only && (frozen.scope.isRange || (only !== true && only.lost === true))
+      const lost = held?.lost === true
+      scoped = lost || (!!only && frozen.scope.isRange)
       scopeGone = false
       if (scoped) {
-        const span =
-          only !== true && only
-            ? liveScopeSpan(editor, only)
-            : selectionOnlySpan(editor, frozen.scope)
+        const span = held ? liveScopeSpan(editor, held) : selectionOnlySpan(editor, frozen.scope)
         // an empty span still admits an insertion at its one position
         scopeGone = span.from >= span.to
         setAiScope(editor, span)

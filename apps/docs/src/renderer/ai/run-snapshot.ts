@@ -25,6 +25,8 @@ export interface AiSideState {
   capture(): unknown
   /** false when the state no longer applies (the file was saved or reloaded since) */
   restore(state: unknown): boolean
+  /** whether `restore` would take this capture */
+  applies(state: unknown): boolean
   /** parts whose value differs between two captures of the same file version ([] across versions) */
   changedParts?(from: unknown, to: unknown): AiSidePart[]
   /** whether two captures hold the very same values of the very same file version */
@@ -67,14 +69,16 @@ export function createAiSideState(
   slices: Record<string, AiSideSlice>,
   docKey: () => unknown,
 ): AiSideState {
+  const applies = (state: unknown): boolean => (state as CapturedSide | undefined)?.key === docKey()
   return {
+    applies,
     capture: (): CapturedSide => ({
       key: docKey(),
       values: Object.fromEntries(Object.entries(slices).map(([name, s]) => [name, s.get()])),
     }),
     restore: (state) => {
       const captured = state as CapturedSide | undefined
-      if (!captured || captured.key !== docKey()) return false
+      if (!captured || !applies(captured)) return false
       for (const [name, slice] of Object.entries(slices)) {
         if (!(name in captured.values)) continue
         const value = captured.values[name]
