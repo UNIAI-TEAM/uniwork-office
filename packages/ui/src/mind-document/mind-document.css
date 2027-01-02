@@ -414,6 +414,12 @@
   color: var(--text-secondary);
 }
 
+/* a line with no before and after is the whole of what is said about the edit */
+.mind-doc-where:only-child {
+  font-size: inherit;
+  color: var(--text);
+}
+
 .mind-doc-review-list del,
 .mind-doc-review-list ins {
   display: block;
