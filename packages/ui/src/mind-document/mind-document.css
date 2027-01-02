@@ -365,6 +365,10 @@
   padding: 0 12px 12px;
 }
 
+.mind-doc-below {
+  padding: 0 12px;
+}
+
 /* the Mind notice: its card stands over the box, and once confirmed its sentence under it */
 .mind-doc-notice {
   padding: 0 12px;

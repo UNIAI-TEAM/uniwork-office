@@ -9,6 +9,7 @@ import { imageGenerationAvailable, mediaAnalysisAvailable } from '@genoffice/ai-
 import {
   AiPanelSideButton,
   AttachmentCardIcon,
+  belowDraft,
   ClarifyCard,
   formatAttachmentSize,
   MindPanel,
@@ -352,6 +353,10 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
     }
   }
 
+  /** what was selected when a preset was handed over: it may wait before it is asked */
+  const handedScopes = useRef(new WeakMap<object, ReturnType<typeof holdSelection>>())
+  /** the selection of the preset being asked now */
+  const presetScope = useRef<ReturnType<typeof holdSelection> | null>(null)
   const uniworkNotice = useUniworkNotice(window.desktop, props.filePath)
   const session = useMindSession({
     host: props.host,
@@ -362,7 +367,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
       empty: () => attachmentsRef.current.length === 0,
       // a preset's scope is that of the moment it is asked for, whenever it goes out
       preset: () => {
-        const { label, held } = holdSelection()
+        const { label, held } = presetScope.current ?? holdSelection()
         return {
           ...(label ? { label } : {}),
           apply: () => {
@@ -441,10 +446,21 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
     notice: uniworkNotice,
     ready: props.presetReady ?? true,
     delayMs: (first) => first.delayMs,
+    arrived: () => {
+      if (props.preset) handedScopes.current.set(props.preset, holdSelection())
+    },
     take: (preset, { mayRun }) => {
-      // one handed over for another file or person only goes into the box
-      if (preset.autoRun && mayRun) request(preset.text)
-      else compose(preset.text)
+      const scope = handedScopes.current.get(preset)
+      const lost = !!scope?.held.id && !keptAiScope(editor, scope.held.id)
+      // one handed over for another file or person, or whose passage is gone, only goes into the
+      // box, below what stands there
+      if (!preset.autoRun || !mayRun || lost) {
+        compose(belowDraft(session.value, preset.text))
+        return
+      }
+      presetScope.current = scope ?? null
+      request(preset.text)
+      presetScope.current = null
     },
   })
 
@@ -497,7 +513,11 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
     if (paths.length < files.length) say(t('aiMindNoPictures'))
   }
 
+  // while nobody can say whom a question is for, or the chat is not here, the edits stay marked:
+  // a question that waits could be asked in another chat than the one it was sent in
+  const holdsEdits = session.phase !== 'ready' || uniworkNotice.disclosure.waiting
   const sendEdits = () => {
+    if (holdsEdits) return
     const entries = liveItems(resolveQueue(editor, editQueue))
     if (entries.length === 0) {
       live.current.onQueueClear?.()
@@ -664,7 +684,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
             <EditQueueCard
               items={editQueue}
               editor={editor}
-              busy={session.queueing}
+              busy={session.queueing || holdsEdits}
               onEditInstruction={(qid, text) => props.onQueueEditInstruction?.(qid, text)}
               onRemove={(qid) => props.onQueueRemove?.(qid)}
               onDiscardAll={() => props.onQueueClear?.()}

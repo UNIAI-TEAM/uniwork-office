@@ -11,6 +11,7 @@ import { answer, clientTools, fakeHost } from '../../../packages/ui/tests/mind-d
 import { mindText } from '../../../packages/ui/src/strings-mind-document'
 import { DocsMindPanel, type DocsMindPanelProps } from '../src/renderer/ai/DocsMindPanel'
 import { createAiSideState } from '../src/renderer/ai/run-snapshot'
+import { addQueueAnchor } from '../src/renderer/editor/ai-queue-anchors'
 import type { AiSettings } from '../src/shared/ipc'
 import { createEditor, destroyEditors, store } from './helpers/g6-12-side-fixture'
 
@@ -251,5 +252,77 @@ describe('Word’s Mind dock', () => {
     await settle()
     expect(el.textContent).toContain(mindText(lang, 'noUndo'))
     expect(el.textContent).not.toContain(mindText(lang, 'undoKeysDocument', { keys: 'Ctrl+Z' }))
+  })
+})
+
+describe('what is handed to Word’s Mind before it knows whom it is for', () => {
+  /** the cloud status, answered when the test says so */
+  const slow = () => {
+    let give = (): void => {}
+    const held = new Promise((resolve) => {
+      give = () => resolve({ signedIn: true, accountId: 'a', orgId: 'o', orgName: 'O' })
+    })
+    ;(window as unknown as { uniworkCloudStatus: unknown }).uniworkCloudStatus = {
+      get: () => held,
+    }
+    return () => act(async () => give())
+  }
+
+  const panel = async (editor: Editor, extra: Partial<DocsMindPanelProps>) => {
+    const { host, server } = fakeHost({}, [answer('Done.')])
+    const draw = (more: Partial<DocsMindPanelProps>) =>
+      act(async () =>
+        root.render(
+          createElement(DocsMindPanel, {
+            editor,
+            blocks: [],
+            settings,
+            host,
+            documentName: 'Report.docx',
+            ...extra,
+            ...more,
+          }),
+        ),
+      )
+    await draw({})
+    await settle()
+    return { server, draw }
+  }
+
+  it('asks a preset about the passage selected when it was handed over', async () => {
+    const know = slow()
+    const editor = createEditor('alpha omega')
+    editor.commands.setTextSelection({ from: 1, to: 6 })
+    const { server } = await panel(editor, {
+      preset: { text: 'Fix it', nonce: 1, autoRun: true },
+    })
+    await act(async () => {
+      editor.commands.setTextSelection({ from: 7, to: 12 })
+    })
+    await know()
+    await settle()
+    await settle()
+
+    expect(server.starts).toHaveLength(1)
+    expect(String(server.starts[0]!.context)).toContain('Selected text (5 characters): "alpha"')
+  })
+
+  it('does not take the marked edits before it knows whom they are for', async () => {
+    const know = slow()
+    const editor = createEditor('alpha omega')
+    addQueueAnchor(editor, 'q1', 1, 6)
+    const onQueueConsume = vi.fn()
+    await panel(editor, {
+      editQueue: [{ qid: 'q1', instruction: 'shorter', capturedText: 'alpha' }],
+      onQueueConsume,
+    })
+    const send = () => el.querySelector<HTMLButtonElement>('.ai-queue-send')!
+    expect(send().disabled).toBe(true)
+
+    await know()
+    await settle()
+    expect(send().disabled).toBe(false)
+    await act(async () => send().click())
+    expect(onQueueConsume).toHaveBeenCalledWith(['q1'])
   })
 })

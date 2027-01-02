@@ -275,11 +275,15 @@ function Chat({
         </button>
       ) : null}
       {empty ? (
-        <MindState
-          title={mindText(lang, 'emptyTitle')}
-          body={mindText(lang, 'emptyBody')}
-          action={slots.starters}
-        />
+        <>
+          <MindState
+            title={mindText(lang, 'emptyTitle')}
+            body={mindText(lang, 'emptyBody')}
+            action={slots.starters}
+          />
+          {/* the editor's own cards and lines: a new chat has no thread to hold them */}
+          {slots.below ? <div className="mind-doc-below">{slots.below}</div> : null}
+        </>
       ) : (
         <AskUniThread
           conversationId={conversationId}
