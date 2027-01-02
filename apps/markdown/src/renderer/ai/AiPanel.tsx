@@ -248,7 +248,7 @@ export interface MarkdownAiDeps {
 const openDesktopModelSettings = () =>
   (window.markdownApi?.openAiModelSettings?.() ?? Promise.resolve()).catch(() => {})
 
-const MODEL_BRIDGE: AiModelPickerBridge = {
+export const MODEL_BRIDGE: AiModelPickerBridge = {
   getSettings: () => window.markdownApi?.getAiSettings?.() ?? Promise.resolve({} as AiSettings),
   onSettingsChanged: (handler) => window.markdownApi?.onAiSettingsChanged?.(handler) ?? (() => {}),
   // the chip's "Details" opens the desktop account settings; a web frame has none to open
