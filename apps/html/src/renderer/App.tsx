@@ -2273,7 +2273,7 @@ export default function App() {
                       onReplaceImage={replaceImage}
                       onCropImage={() => void openPictureDialog('crop')}
                       onCutoutImage={() => void openPictureDialog('cutout')}
-                      canAskAi={askTarget !== null && !uniwork.readOnly}
+                      canAskAi={aiEnabled && askTarget !== null && !uniwork.readOnly}
                       onAskAi={askAi}
                       tag={selectedEntry.tag}
                       onMove={moveSelected}
