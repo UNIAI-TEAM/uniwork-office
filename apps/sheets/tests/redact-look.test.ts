@@ -16,7 +16,7 @@ import { redactGuardForOps } from '../src/renderer/ai/redact-guard'
 import { NO_REDACTIONS, countWithheldIn } from '../src/renderer/ai/redact'
 import { WITHHELD_UNKNOWN } from '../src/renderer/ai/redact-load'
 import { aggregateWorkbookRange } from '../src/renderer/ai/aggregate-range'
-import { readCells } from '../src/renderer/ai/workbook-readers'
+import { getActiveSheetInfo, readCells } from '../src/renderer/ai/workbook-readers'
 import { findWorkbookCells } from '../src/renderer/ai/workbook-search'
 import { createEditJournal } from '../src/renderer/edit-journal'
 import { MARK_FILL, restoreCellFill } from '../src/renderer/redact-tint'
@@ -98,6 +98,30 @@ const cell = (row: number, column: number) => ({
 })
 
 describe('a hidden cell whose mark did not come along', () => {
+  it('does not name the selected column as its header', async () => {
+    const g = grid({ 0: { 0: { v: SECRET } }, 1: { 0: { v: 'b' } } })
+    const look = new RedactionLook(
+      () => g.runtime,
+      () => null,
+    )
+    const columns = () =>
+      getActiveSheetInfo(
+        {
+          univerRef: { current: g.runtime },
+          lazyWorkbookRef: { current: null },
+          adapterRef: {
+            current: { getSnapshot: () => ({ sheets: [{ id: 's1', name: 'Data', cells: {} }] }) },
+          },
+          redactionIndexRef: { current: look.over(NO_REDACTIONS) },
+        } as never,
+        { a1: 'A1:A2', sheetId: 's1', columns: [SECRET] },
+      ).selectionColumns
+    expect(columns()).toEqual([SECRET])
+    g.sheet.getRange('A1').setBackground(MARK_FILL)
+    await Promise.resolve()
+    expect(columns()).toBeUndefined()
+  })
+
   it('is withheld after a cut or drag, its undo and its redo', async () => {
     const g = hiddenA2()
     await g.univerAPI.executeCommand(MoveRangeCommand.id, {
