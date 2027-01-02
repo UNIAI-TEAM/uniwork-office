@@ -90,7 +90,13 @@ describe('CSS for the run typography', () => {
       'text-decoration-thickness:0.12em',
     ])
     expect(underlineDecls('dash', null)).toEqual(['text-decoration-style:dashed'])
-    expect(underlineDecls('dotDotDash', null)).toEqual(['text-decoration-style:dashed'])
+    // CSS has no dash-dot decoration: a background along the foot of the text draws it
+    const dotDash = underlineDecls('dotDash', null).join(';')
+    const dotDotDash = underlineDecls('dotDotDash', 'C00000').join(';')
+    expect(dotDash).toContain('text-decoration-line:none')
+    expect(dotDash.match(/currentColor/g)).toHaveLength(2)
+    expect(dotDotDash.match(/#C00000/g)).toHaveLength(3)
+    expect(underlineDecls('dashDotHeavy', null).join(';')).toContain('max(2px,.12em)')
     expect(underlineDecls('wave', 'FF0000')).toEqual([
       'text-decoration-style:wavy',
       'text-decoration-color:#FF0000',
