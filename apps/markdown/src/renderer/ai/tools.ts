@@ -577,6 +577,14 @@ async function writeDocument(
     rendered = draft.finish()
   }
   if (editor.isDestroyed) return fail('the document was closed', label)
+  if (result.unavailable) {
+    return {
+      output:
+        'The long writer is not available for this request; the document is unchanged. Write the content yourself with apply_ops insertContent, in several calls if it is long.',
+      mutated: false,
+      summary: label,
+    }
+  }
   if (!result.ok || !result.markdown?.trim()) {
     return fail(
       `The writer produced nothing (${result.error ?? 'no output'}); the document is unchanged. Tell the user briefly and offer to try again.`,
