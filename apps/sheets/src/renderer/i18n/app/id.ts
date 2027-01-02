@@ -320,7 +320,7 @@ export const id = {
   appSparklinesInserted:
     '{count} grafik mini disisipkan di kolom sebelah kanan pilihan — {saveKeys} menyimpan ke file.',
   appSavePivotTorn:
-    'PivotTable "{name}" tidak ada di file: baris atau kolom disisipkan atau dihapus di dalamnya atau di data sumbernya. Urungkan itu, lalu simpan lagi.',
+    'PivotTable "{name}" tidak ada di file: baris atau kolom disisipkan, dihapus, atau dipindahkan di dalamnya atau di data sumbernya. Urungkan itu, lalu simpan lagi.',
   appSaveLateUnsaved:
     'File sudah ditulis, tetapi perubahan selama penyimpanan belum ada di dalamnya. Simpan lagi.',
   appSaveLateStranded:

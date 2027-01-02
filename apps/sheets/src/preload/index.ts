@@ -3775,8 +3775,12 @@ function parseSaveResult(input: unknown): WorkbookSaveResult {
   }
   const touchedEntries = input.touchedEntries as string[]
   // a background save that left the session open answers without a workbook
-  if (input.sessionKept === true && input.file === undefined)
-    return { canceled: false, sessionKept: true, touchedEntries }
+  if (input.sessionKept === true && input.file === undefined) {
+    const { notReopened } = input
+    if (notReopened === undefined) return { canceled: false, sessionKept: true, touchedEntries }
+    if (typeof notReopened !== 'string') throw new Error('Invalid save response.')
+    return { canceled: false, sessionKept: true, notReopened, touchedEntries }
+  }
   return {
     canceled: false,
     file: parseWorkbookFile(input.file),

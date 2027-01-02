@@ -4,6 +4,7 @@ import {
   createEditJournal,
   recordPivotAdd,
   recordStructuralOp,
+  recordTableAdd,
   toSavePivotAdds,
   tornPivotName,
   type EditJournal,
@@ -104,6 +105,44 @@ it('undo gives it back as it was', () => {
   recordStructuralOp(journal, 'out', { kind: 'insert-rows', index: 5, count: 1 }, undefined, true)
   expect(tornPivotName(journal)).toBeNull()
   expect(toSavePivotAdds(journal)).toEqual([pivot()])
+})
+
+it('undo moves a pivot that was made after what it takes back', () => {
+  const journal = createEditJournal()
+  recordStructuralOp(journal, 'data', { kind: 'insert-rows', index: 0, count: 1 })
+  recordPivotAdd(
+    journal,
+    pivot({ sourceArea: { startRow: 1, endRow: 4, startColumn: 0, endColumn: 1 } }),
+  )
+  recordStructuralOp(journal, 'data', { kind: 'remove-rows', index: 0, count: 1 }, undefined, true)
+  expect(toSavePivotAdds(journal)).toEqual([pivot()])
+})
+
+describe('a new table made after a row was put in', () => {
+  const area = { startRow: 1, endRow: 4, startColumn: 0, endColumn: 1 }
+  const made = (at: 'before' | 'after'): EditJournal => {
+    const journal = createEditJournal()
+    const add = (by: number): void =>
+      recordTableAdd(journal, {
+        sheetId: 'out',
+        name: 'Table1',
+        area: { ...area, startRow: area.startRow - by, endRow: area.endRow - by },
+        columnNames: ['A', 'B'],
+        bandedRows: true,
+      })
+    if (at === 'before') add(1)
+    recordStructuralOp(journal, 'out', { kind: 'insert-rows', index: 0, count: 1 })
+    if (at === 'after') add(0)
+    return journal
+  }
+  it.each(['before', 'after'] as const)('%s it: goes up with the undo', (at) => {
+    const journal = made(at)
+    expect(journal.tableAdds[0]!.area).toEqual(area)
+    recordStructuralOp(journal, 'out', { kind: 'remove-rows', index: 0, count: 1 }, undefined, true)
+    expect(journal.tableAdds.map((table) => table.area)).toEqual([
+      { ...area, startRow: 0, endRow: 3 },
+    ])
+  })
 })
 
 it('leaves a pivot of other sheets alone', () => {

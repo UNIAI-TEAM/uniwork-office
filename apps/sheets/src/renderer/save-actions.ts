@@ -93,6 +93,8 @@ export interface SaveContext {
   keepWorkbook?: (file: WorkbookFile) => void
   /** pending-edit badge; the reopen resets it to 0 before late edits are carried over */
   setPendingEdits?: (count: number) => void
+  /** the same number when no edit changed it: a save began, or turned out to write nothing */
+  showPending?: (count: number) => void
   /** live cell readout, for the cached values of formulas an MCP batch wrote (optional in tests) */
   readCells?: (addresses: string[], sheetId: string) => Record<string, CellState>
   /**
@@ -122,6 +124,8 @@ export interface SaveContext {
       view to the first sheet's A1 — stash where the user was so the
       reinstall lands there instead. */
   stashViewRestore: (view: WorkbookView | null) => void
+  /** the sheet that was on screen when the save was asked for, before it waited for its turn */
+  csvSheetId?: string | undefined
 }
 
 /// CSV files whose "keep this format?" question was already answered with
@@ -496,6 +500,8 @@ interface SavePress {
   following: boolean
   /** the sheet a .csv is written from, whatever sheet is looked at later */
   readonly csvSheetId: string | undefined
+  /** takes back that the workbook counts as unsaved, as long as no write was sent */
+  unsent: (() => void) | null
 }
 
 /** Link changes that a save wrote, for as long as the workbook is saved from its bytes of before. */
@@ -680,10 +686,23 @@ export async function handleSave(
     csvSheetId:
       state?.file.csvPath === undefined
         ? undefined
-        : activeCsvSheet(ctx.univerRef.current)?.sheet.getSheetId(),
+        : (ctx.csvSheetId ?? activeCsvSheet(ctx.univerRef.current)?.sheet.getSheetId()),
+    unsent: null,
+  }
+  const notSent = (): void => {
+    press.unsent?.()
+    press.unsent = null
   }
   try {
-    const outcome = await writeOnce(ctx, mode, quiet, explicitTarget, inPlace, session, press)
+    const outcome = await writeOnce(
+      ctx,
+      mode,
+      quiet,
+      explicitTarget,
+      inPlace,
+      session,
+      press,
+    ).finally(notSent)
     if (press.late === null) return outcome
     let last = outcome
     if (press.late === 'changed' && ctx.lazyWorkbookRef.current === state) {
@@ -691,7 +710,9 @@ export async function handleSave(
       // this one too waits for the next Save, or this one would never end
       press.late = null
       press.following = true
-      last = await writeOnce(ctx, 'save', quiet, undefined, inPlace, session, press)
+      last = await writeOnce(ctx, 'save', quiet, undefined, inPlace, session, press).finally(
+        notSent,
+      )
       if (last.ok) return last
     }
     if (ctx.lazyWorkbookRef.current !== state || state === null) return last
@@ -949,6 +970,23 @@ async function writeOnce(
   // the web bridge goes on with the written file at once, and the pivot would be gone
   const torn = platform() === 'web' && mode !== 'recovery' ? tornPivotName(state.editJournal) : null
   if (torn !== null) return pivotRefused(ctx, torn, quiet)
+  // From here to the end of it nothing counts as saved, also what is taken back meanwhile.
+  // Main hears of it before the first wait: a close asks, and then waits for the save.
+  const showPending = (): void => {
+    if (ctx.lazyWorkbookRef.current === state) ctx.showPending?.(journalSize(state.editJournal))
+  }
+  let nothingWritten = (): void => {}
+  if (mode !== 'recovery') {
+    if (press.unsent === null) {
+      const undoBegin = beginJournalWrite(state.editJournal)
+      press.unsent = () => {
+        undoBegin()
+        showPending()
+      }
+    }
+    nothingWritten = press.unsent
+    showPending()
+  }
   // CSV session: Save keeps the CSV identity — Excel's "keep this format?"
   // question once per file, then the active sheet rides the save request as
   // serialized CSV text for the main process to write back.
@@ -1013,11 +1051,16 @@ async function writeOnce(
   try {
     staged = await stageEditsForSave(window.desktopApi, state.file.sessionId, edits)
   } catch (error: unknown) {
-    if (mode === 'recovery') return { ok: false }
+    if (mode === 'recovery' || ctx.lazyWorkbookRef.current !== state) return { ok: false }
     const message = stripIpcErrorWrapper(error instanceof Error ? error.message : '')
     const failed = message || t('appSaveFailed')
     ctx.setMessage(failed)
     if (!quiet) showToast(failed, 'error')
+    return { ok: false }
+  }
+  // given up for another one, and its session with it
+  if (ctx.lazyWorkbookRef.current !== state) {
+    await abortStagedEditsTransfer(window.desktopApi, state.file.sessionId, staged.editsTransferId)
     return { ok: false }
   }
   const payload = {
@@ -1102,9 +1145,23 @@ async function writeOnce(
     if (result.sessionKept !== true) return false
     press.opened = result.file
     adoptSavedFile(state, result.file)
+    landed()
+    return true
+  }
+  // The file has all of this, whether or not main could open it again: the next save
+  // is made from the bytes of before, and has to bring the same.
+  const landed = (): void => {
     commitJournalFlush(state.editJournal, null)
     if (externalLinkOps !== null) writtenLinkOps.set(state, externalLinkOps)
-    return true
+  }
+  const notReopened = (reason: string): SaveOutcome => {
+    landed()
+    if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
+    ctx.setPendingEdits?.(journalSize(state.editJournal))
+    const failed = localizeSaveError(reason) ?? (reason || t('appSaveFailed'))
+    ctx.setMessage(failed)
+    if (!quiet) showToast(failed, 'error')
+    return { ok: false, error: reason || failed }
   }
   // Goes on with the written file, unless it is behind the workbook by now.
   const reopen = async (file: WorkbookFile, stash: () => void): Promise<boolean> => {
@@ -1132,14 +1189,7 @@ async function writeOnce(
       })) !== false
     )
   }
-  // from here to the end of it nothing counts as saved, also what is taken back meanwhile
-  const undoBegin = beginJournalWrite(state.editJournal)
-  const nothingWritten = (): void => {
-    const shown = journalSize(state.editJournal)
-    undoBegin()
-    const left = journalSize(state.editJournal)
-    if (left !== shown && ctx.lazyWorkbookRef.current === state) ctx.setPendingEdits?.(left)
-  }
+  press.unsent = null
   try {
     ctx.setMessage(t('appSavingEdits', { count: total }))
     const result = await window.desktopApi.saveWorkbookEdits({
@@ -1222,6 +1272,7 @@ async function writeOnce(
       return { ok: false }
     }
     if (!('file' in result)) {
+      if (result.notReopened !== undefined) return notReopened(result.notReopened)
       const idle = (await ctx.untilIdle?.()) ?? true
       if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
       const changed = changedSince()
@@ -1323,7 +1374,7 @@ async function writeOnce(
         ctx.setMessage(platform() === 'web' ? '' : t('appSaveSecondCanceled'))
         return { ok: false }
       }
-      if (!('file' in second)) return { ok: false }
+      if (!('file' in second)) return notReopened(second.notReopened ?? '')
       if (!(await reopen(second.file, stash))) return { ok: false }
       const saved = t('appSavedTwoPhase')
       ctx.setMessage(saved)
@@ -1351,6 +1402,7 @@ async function writeOnce(
     // whether it was written is not known, so the workbook stays unsaved, unless
     // the file would hold the same either way
     if (unsaved === 0 && !differsFromFile && !changedSince()) nothingWritten()
+    if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
     const message = stripIpcErrorWrapper(error instanceof Error ? error.message : '')
     const failed = localizeSaveError(message) ?? (message || t('appSaveFailed'))
     ctx.setMessage(failed)

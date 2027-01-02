@@ -342,7 +342,7 @@ export const it = {
   appSparklinesInserted:
     '{count} grafico/i sparkline inserito/i nella colonna a destra della selezione — {saveKeys} salva nel file.',
   appSavePivotTorn:
-    'La tabella pivot "{name}" non è nel file: sono state inserite o eliminate righe o colonne al suo interno o nei dati di origine. Annulla l’operazione e salva di nuovo.',
+    'La tabella pivot "{name}" non è nel file: sono state inserite, eliminate o spostate righe o colonne al suo interno o nei dati di origine. Annulla l’operazione e salva di nuovo.',
   appSaveLateUnsaved:
     'Il file è stato scritto, ma le modifiche fatte durante il salvataggio non sono ancora incluse. Salva di nuovo.',
   appSaveLateStranded:

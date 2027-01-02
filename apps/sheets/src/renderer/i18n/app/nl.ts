@@ -333,7 +333,7 @@ export const nl = {
   appSparklinesInserted:
     '{count} sparkline(s) ingevoegd in de kolom rechts van de selectie — {saveKeys} slaat op in het bestand.',
   appSavePivotTorn:
-    'Draaitabel "{name}" staat niet in het bestand: er zijn rijen of kolommen ingevoegd of verwijderd in de draaitabel of in de brongegevens. Maak dat ongedaan en sla opnieuw op.',
+    'Draaitabel "{name}" staat niet in het bestand: er zijn rijen of kolommen ingevoegd, verwijderd of verplaatst in de draaitabel of in de brongegevens. Maak dat ongedaan en sla opnieuw op.',
   appSaveLateUnsaved:
     'Het bestand is geschreven, maar wijzigingen tijdens het opslaan staan er nog niet in. Sla opnieuw op.',
   appSaveLateStranded:

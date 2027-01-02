@@ -2,7 +2,7 @@
  * A change that is made only after a wait belongs to the workbook it was begun in:
  * once another one took its place, there is nothing to change any more.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const read = vi.hoisted(() => ({ during: () => {} }))
 vi.mock('../src/renderer/univer-sync', async (original) => ({
@@ -22,7 +22,11 @@ const pictures = vi.hoisted(() => ({ during: () => {} }))
 
 import { createEditJournal, journalSize, toSaveVisualAdds } from '../src/renderer/edit-journal'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
-import { handleInsertChart, type VisualActionContext } from '../src/renderer/visual-actions'
+import {
+  handleInsertChart,
+  handleInsertPictureFile,
+  type VisualActionContext,
+} from '../src/renderer/visual-actions'
 import {
   handleVisualCommand,
   type VisualArrangeContext,
@@ -117,6 +121,95 @@ describe('a chart', () => {
     read.during = () => (lazyWorkbookRef.current = other)
     await insert(ctx)
     nothingChanged()
+  })
+})
+
+describe.each([
+  ['read', 'reading'],
+  ['decoded', 'decoding'],
+] as const)('a picture from the clipboard or dropped, while it is %s', (_name, when) => {
+  const active = { sheet: 'sheet-1', row: 2 }
+  const during = { reading: () => {}, decoding: () => {} }
+  const later = (work: () => void): void => void setTimeout(work)
+
+  beforeEach(() => {
+    Object.assign(active, { sheet: 'sheet-1', row: 2 })
+    during.reading = during.decoding = () => {}
+    vi.stubGlobal(
+      'FileReader',
+      class {
+        result = 'data:image/png;base64,AA=='
+        onload = (): void => {}
+        readAsDataURL(): void {
+          later(() => (during.reading(), this.onload()))
+        }
+      },
+    )
+    vi.stubGlobal(
+      'Image',
+      class {
+        naturalWidth = 64
+        naturalHeight = 64
+        onload = (): void => {}
+        set src(_url: string) {
+          later(() => (during.decoding(), this.onload()))
+        }
+      },
+    )
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const paste = async (
+    ctx: object,
+    anchor?: { row: number; column: number },
+  ): Promise<{ running: Promise<void> | undefined }> => {
+    const grid = {
+      univerAPI: {
+        getActiveWorkbook: () => ({
+          getActiveSheet: () => ({ getSheetId: () => active.sheet }),
+          getActiveRange: () => ({ getRow: () => active.row, getColumn: () => 1 }),
+        }),
+      },
+    }
+    let running: Promise<void> | undefined
+    const working = (work: () => Promise<void>) => (running = work())
+    handleInsertPictureFile(
+      { ...ctx, univerRef: { current: grid }, working } as unknown as VisualActionContext,
+      new File(['x'], 'photo.png', { type: 'image/png' }),
+      anchor,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    return { running }
+  }
+
+  it('is work that a save and a close wait for', async () => {
+    const { ctx, state } = setUp()
+    let begun = 0
+    during[when] = () => (begun = journalSize(state.editJournal) + 1)
+    const { running } = await paste(ctx)
+    expect(running).toBeInstanceOf(Promise)
+    await running
+    expect(begun, 'begun before it is in the journal').toBe(1)
+    expect(journalSize(state.editJournal)).toBe(1)
+  })
+
+  it('is not put into another workbook that was opened', async () => {
+    const { ctx, other, lazyWorkbookRef, nothingChanged } = setUp()
+    during[when] = () => (lazyWorkbookRef.current = other)
+    await paste(ctx)
+    nothingChanged()
+  })
+
+  it.each([
+    ['the cell it was pasted on', undefined, { fromRow: 2, fromColumn: 1 }],
+    ['the cell it was dropped on', { row: 7, column: 3 }, { fromRow: 7, fromColumn: 3 }],
+  ])('stays on its sheet and %s', async (_case, anchor, place) => {
+    const { ctx, state } = setUp()
+    during[when] = () => Object.assign(active, { sheet: 'sheet-2', row: 20 })
+    await paste(ctx, anchor)
+    expect(toSaveVisualAdds(state.editJournal)).toMatchObject([
+      { sheetId: 'sheet-1', anchor: place },
+    ])
   })
 })
 

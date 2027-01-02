@@ -84,6 +84,8 @@ export interface VisualActionContext {
   queueDemoVisualInstall: (runtime: UniverRuntime) => void
   refreshLazyVisuals: (state: LazyWorkbookState) => void
   refreshCellImages: (state: LazyWorkbookState) => void
+  /** runs a change that is made only after a wait: a save and a close wait for it */
+  working?: (work: () => Promise<void>) => Promise<void>
 }
 
 function queueCtxVisualInstall(ctx: VisualActionContext, runtime: UniverRuntime): void {
@@ -741,24 +743,48 @@ export function insertAiShapeVisual(
 }
 
 export function handleInsertPicture(ctx: VisualActionContext): void {
-  if (!pictureTargetReady(ctx)) return
+  const target = pictureTarget(ctx)
+  if (!target) return
   const input = document.createElement('input')
   input.type = 'file'
   input.accept = 'image/png,image/jpeg,image/gif'
   input.onchange = () => {
     const file = input.files?.[0]
-    if (file) handleInsertPictureFile(ctx, file)
+    if (file) insertPictureFile(ctx, file, target)
   }
   input.click()
 }
 
-function pictureTargetReady(ctx: VisualActionContext): boolean {
-  if (!ctx.univerRef.current) return false
-  if (!ctx.lazyWorkbookRef.current) {
+/** The workbook, sheet and cell a picture belongs to, from before its file is read. */
+interface PictureTarget extends PictureAnchor {
+  readonly state: LazyWorkbookState
+  readonly sheetId: string
+}
+
+function pictureTarget(
+  ctx: VisualActionContext,
+  anchor: PictureAnchor | null = null,
+): PictureTarget | null {
+  const runtime = ctx.univerRef.current
+  if (!runtime) return null
+  const state = ctx.lazyWorkbookRef.current
+  if (!state) {
     ctx.setMessage(t('appPictureNeedsFile'))
-    return false
+    return null
   }
-  return true
+  const workbook = runtime.univerAPI.getActiveWorkbook()
+  const worksheet = workbook?.getActiveSheet()
+  const range = workbook?.getActiveRange()
+  if (!worksheet || !range) {
+    ctx.setMessage(t('appSelectCellFirst'))
+    return null
+  }
+  return {
+    state,
+    sheetId: worksheet.getSheetId(),
+    row: anchor?.row ?? range.getRow(),
+    column: anchor?.column ?? range.getColumn(),
+  }
 }
 
 /// Shared by the file picker, clipboard paste and drag-and-drop: validates
@@ -769,32 +795,24 @@ export function handleInsertPictureFile(
   file: File,
   anchor: PictureAnchor | null = null,
 ): void {
-  if (!pictureTargetReady(ctx)) return
+  const target = pictureTarget(ctx, anchor)
+  if (target) insertPictureFile(ctx, file, target)
+}
+
+function insertPictureFile(ctx: VisualActionContext, file: File, target: PictureTarget): void {
   const problem = pictureFileProblem(file)
   if (problem) {
     ctx.setMessage(t(problem === 'too-large' ? 'appPictureTooLarge' : 'appPictureBadType'))
     return
   }
   const mediaType = pictureMediaType(file.type)
-  const reader = new FileReader()
-  reader.onload = () => {
-    const dataUrl = typeof reader.result === 'string' ? reader.result : null
+  const insert = async (): Promise<void> => {
+    const dataUrl = await readPicture(file)
     if (!dataUrl) return
-    const image = new Image()
-    image.onload = () =>
-      insertPictureVisual(
-        ctx,
-        dataUrl,
-        mediaType,
-        file.name,
-        image.naturalWidth,
-        image.naturalHeight,
-        anchor,
-      )
-    image.onerror = () => insertPictureVisual(ctx, dataUrl, mediaType, file.name, 480, 320, anchor)
-    image.src = dataUrl
+    const { width, height } = await pictureSize(dataUrl)
+    insertPictureVisual(ctx, dataUrl, mediaType, file.name, width, height, target)
   }
-  reader.readAsDataURL(file)
+  void (ctx.working?.(insert) ?? insert())
 }
 
 /// Grid cell under a viewport point (drop target), mirroring Univer's own
@@ -899,6 +917,25 @@ export function handleInsertIcon(
   insertPictureVisual(ctx, dataUrl, 'image/png', `${name.replace(/\s+/g, '-')}.png`, size, size)
 }
 
+/** The file as a data URL, or null when it cannot be read. */
+function readPicture(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
+    reader.onerror = () => resolve(null)
+    reader.readAsDataURL(file)
+  })
+}
+
+function pictureSize(dataUrl: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve) => {
+    const image = new Image()
+    image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight })
+    image.onerror = () => resolve({ width: 480, height: 320 })
+    image.src = dataUrl
+  })
+}
+
 function insertPictureVisual(
   ctx: VisualActionContext,
   dataUrl: string,
@@ -906,23 +943,14 @@ function insertPictureVisual(
   fileName: string,
   naturalWidth: number,
   naturalHeight: number,
-  anchor: PictureAnchor | null = null,
+  target = pictureTarget(ctx),
 ): void {
   const runtime = ctx.univerRef.current
-  const state = ctx.lazyWorkbookRef.current
-  if (!runtime || !state) return
-  const workbook = runtime.univerAPI.getActiveWorkbook()
-  const worksheet = workbook?.getActiveSheet()
-  const range = workbook?.getActiveRange()
-  if (!workbook || !worksheet || !range) {
-    ctx.setMessage(t('appSelectCellFirst'))
-    return
-  }
-  const sheetId = worksheet.getSheetId()
-  if (isSheetRemoved(state.editJournal, sheetId)) return
+  if (!runtime || !target) return
+  const { state, sheetId, row, column } = target
+  // another workbook took the place of the one the picture was meant for
+  if (ctx.lazyWorkbookRef.current !== state || isSheetRemoved(state.editJournal, sheetId)) return
   const { columns, rows } = fitPictureFrame(naturalWidth, naturalHeight)
-  const row = anchor?.row ?? range.getRow()
-  const column = anchor?.column ?? range.getColumn()
   const visual: WorkbookVisualObject = {
     id: `added-image-${Date.now().toString(36)}-${state.editJournal.visualAdds.length + 1}`,
     sheetId,

@@ -287,7 +287,7 @@ export const zh = {
   appSparklineOutsideGrid: '迷你图的目标单元格超出工作表网格。',
   appSparklinesInserted: '已插入 {count} 个迷你图（选区右侧列），{saveKeys} 保存进文件。',
   appSavePivotTorn:
-    '数据透视表“{name}”未写入文件：在其内部或其源数据中插入或删除了行或列。请撤销该操作，然后再次保存。',
+    '数据透视表“{name}”未写入文件：在其内部或其源数据中插入、删除或移动了行或列。请撤销该操作，然后再次保存。',
   appSaveLateUnsaved: '文件已写入，但保存期间所做的更改尚未包含在内。请再次保存。',
   appSaveLateStranded:
     '保存期间行或列发生了更改，无法与新的表格或数据透视表一起写入。请撤消该更改，保存后再重新操作。',

@@ -320,7 +320,7 @@ export const cs = {
   appSparklinesInserted:
     'Vloženo {count} minigrafů do sloupce vpravo od výběru — {saveKeys} uloží do souboru.',
   appSavePivotTorn:
-    'Kontingenční tabulka „{name}“ není v souboru: uvnitř ní nebo jejích zdrojových dat byly vloženy nebo odstraněny řádky či sloupce. Vraťte to zpět a uložte znovu.',
+    'Kontingenční tabulka „{name}“ není v souboru: uvnitř ní nebo jejích zdrojových dat byly vloženy, odstraněny nebo přesunuty řádky či sloupce. Vraťte to zpět a uložte znovu.',
   appSaveLateUnsaved:
     'Soubor byl zapsán, ale změny provedené během ukládání v něm ještě nejsou. Uložte znovu.',
   appSaveLateStranded:

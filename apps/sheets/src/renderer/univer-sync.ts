@@ -2440,6 +2440,8 @@ let sessionRecoveryInFlight: Promise<boolean> | null = null
 /// open workbook is a real failure, not the same crash seen twice — re-opening
 /// in a loop would leave the user with a pile of dead sessions.
 const sessionRecoveryAttempted = new WeakSet<object>()
+/// Workbooks that another one took the place of.
+const clearedStates = new WeakSet<object>()
 
 /// Re-opens the workbook to get a live sidecar session and adopts its id, so
 /// reads resume instead of failing forever against a process that has never
@@ -2465,6 +2467,11 @@ export async function recoverSidecarSession(state: LazyWorkbookState): Promise<b
     // second merge input that nothing would ever close.
     const reopened = await window.desktopApi.reopenWorkbook(path)
     if (!reopened) return false
+    // another workbook was opened meanwhile, and nobody else knows this session
+    if (clearedStates.has(state)) {
+      void window.desktopApi.closeWorkbook(reopened.sessionId).catch(() => undefined)
+      return false
+    }
     // Only a recovery that produced a session counts: a cancelled prompt or a
     // transient open failure leaves the next crash signal free to retry.
     sessionRecoveryAttempted.add(state)
@@ -9372,6 +9379,7 @@ export function queueSparklineInstall(
 
 export function clearLazyState(state: LazyWorkbookState | null): void {
   if (!state) return
+  clearedStates.add(state)
   for (const timer of state.retryTimers.values()) clearTimeout(timer)
   state.retryTimers.clear()
   state.loadingKeys.clear()
@@ -9603,12 +9611,6 @@ export function applyExternalLinkValues(
 
 const SET_RANGE_VALUES_COMMAND = 'sheet.command.set-range-values'
 
-/// The grid keeps a logical value as 1 or 0.
-function sameCellValue(a: unknown, b: unknown): boolean {
-  const plain = (value: unknown): unknown => (typeof value === 'boolean' ? Number(value) : value)
-  return plain(a) === plain(b)
-}
-
 /** What journalExternalLinkLiterals did, and how to undo it. */
 export interface ExternalLinkLiteralJournal {
   /** Cells rewritten as literals. */
@@ -9642,6 +9644,7 @@ export async function journalExternalLinkLiterals(
     column: number
     value: { kind: string; value?: number | string | boolean }
   }[],
+  journal: EditJournal,
 ): Promise<ExternalLinkLiteralJournal> {
   const workbook = runtime.univerAPI.getActiveWorkbook()
   if (!workbook) return { journaled: 0, restore: async () => {} }
@@ -9652,7 +9655,6 @@ export async function journalExternalLinkLiterals(
   )
   const patches = new Map<string, CellMatrix>()
   const previous = new Map<string, CellMatrix>()
-  const sheets = new Map(workbook.getSheets().map((sheet) => [sheet.getSheetId(), sheet]))
   let journaled = 0
   for (const cell of cells) {
     const kind = cell.value.kind
@@ -9703,19 +9705,26 @@ export async function journalExternalLinkLiterals(
     }
   }
   await apply(patches)
+  // every edit of a cell, its format too, puts another entry into the journal
+  const entryAt = (sheetId: string, row: string, column: string) =>
+    journal.cells.get(sheetId)?.get(`${row}:${column}`)
+  const literals = new Set(
+    [...patches].flatMap(([sheetId, matrix]) =>
+      Object.entries(matrix).flatMap(([row, cells]) =>
+        Object.keys(cells).map((column) => entryAt(sheetId, row, column)),
+      ),
+    ),
+  )
   return {
     journaled,
     // only what is still the literal: a cell that was changed since is the person's
     restore: () => {
       const untouched = new Map<string, CellMatrix>()
       for (const [sheetId, matrix] of previous) {
-        const now = sheets.get(sheetId)?.getSheet().getCellMatrix().getMatrix() as unknown as
-          CellMatrix | undefined
         for (const [row, cells] of Object.entries(matrix)) {
           for (const [column, cell] of Object.entries(cells)) {
-            const shown = now?.[Number(row)]?.[Number(column)]
-            const literal = patches.get(sheetId)?.[Number(row)]?.[Number(column)]
-            if (shown?.f || shown?.si || !sameCellValue(shown?.v, literal?.v)) continue
+            const entry = entryAt(sheetId, row, column)
+            if (entry === undefined || !literals.has(entry)) continue
             const kept = untouched.get(sheetId) ?? {}
             kept[Number(row)] = { ...kept[Number(row)], [Number(column)]: cell }
             untouched.set(sheetId, kept)

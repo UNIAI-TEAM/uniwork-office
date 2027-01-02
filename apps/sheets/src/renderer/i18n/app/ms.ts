@@ -321,7 +321,7 @@ export const ms = {
   appSparklinesInserted:
     '{count} garis percikan diselitkan dalam lajur di sebelah kanan pilihan — {saveKeys} menyimpan ke fail.',
   appSavePivotTorn:
-    'PivotTable "{name}" tiada dalam fail: baris atau lajur telah disisipkan atau dipadamkan di dalamnya atau dalam data sumbernya. Buat asal perubahan itu, kemudian simpan semula.',
+    'PivotTable "{name}" tiada dalam fail: baris atau lajur telah disisipkan, dipadamkan atau dialihkan di dalamnya atau dalam data sumbernya. Buat asal perubahan itu, kemudian simpan semula.',
   appSaveLateUnsaved:
     'Fail telah ditulis, tetapi perubahan semasa penyimpanan belum ada di dalamnya. Simpan sekali lagi.',
   appSaveLateStranded:

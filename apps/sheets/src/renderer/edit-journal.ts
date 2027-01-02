@@ -2092,8 +2092,8 @@ export function recordStructuralOp(
   const undone = cancels ? last : null
   if (cancels) {
     for (const [key, resizes] of resized) journal.tableResizes.set(key, resizes)
-    restoreTableAdds(journal, sheetId, last)
-    restorePivotAdds(journal, last)
+    restoreTableAdds(journal, sheetId, last, op)
+    restorePivotAdds(journal, sheetId, last, op)
     const since = ops.splice(at).slice(1)
     if (op.kind !== 'move-rows') {
       const sizes = since.filter((entry) => !isMergeOp(entry))
@@ -2155,8 +2155,14 @@ export function recordStructuralOp(
     const shifted = new Map<string, JournalEntry>()
     const removed: JournalEntry[] = []
     for (const entry of sheetEntries.values()) {
-      const moved = movePosition(axis === 'row' ? entry.row : entry.column)
+      const from = axis === 'row' ? entry.row : entry.column
+      const moved = movePosition(from)
       if (moved === null) continue
+      // a cell that stays where it is stays the same entry: it was not changed
+      if (moved === from && entry.heldFormula === undefined) {
+        shifted.set(`${entry.row}:${entry.column}`, entry)
+        continue
+      }
       const next = shiftHeld(
         entry,
         axis === 'row' ? { ...entry, row: moved } : { ...entry, column: moved },
@@ -2461,7 +2467,12 @@ function restoreDeletedEdits(journal: EditJournal, sheetId: string, undone: obje
 /// The sheet's new tables before each op, for its undo.
 const tableAddsBefore = new WeakMap<
   object,
-  { readonly tables: readonly WorkbookTableAdd[]; readonly removed: ReadonlySet<string> }
+  {
+    readonly tables: readonly WorkbookTableAdd[]
+    readonly removed: ReadonlySet<string>
+    /// where the op left them
+    readonly moved: ReadonlyMap<string, WorkbookTableAdd['area']>
+  }
 >()
 
 /// New tables are saved after the structural ops, so they are kept where they
@@ -2470,10 +2481,11 @@ function shiftTableAdds(
   journal: EditJournal,
   sheetId: string,
   op: Extract<StructuralJournalOp, { index: number }>,
+  tables = journal.tableAdds.filter((table) => table.sheetId === sheetId),
 ): void {
-  const tables = journal.tableAdds.filter((table) => table.sheetId === sheetId)
   if (tables.length === 0) return
   const removed = new Set<string>()
+  const moved = new Map(tables.map((table) => [table.name, table.area]))
   for (const table of tables) {
     const bands = {
       ...table.area,
@@ -2492,13 +2504,15 @@ function shiftTableAdds(
       continue
     }
     const { startRow, endRow, startColumn, endColumn } = shifted
+    const area = { startRow, endRow, startColumn, endColumn }
+    moved.set(table.name, area)
     updateTableAdd(journal, sheetId, table.name, {
-      area: { startRow, endRow, startColumn, endColumn },
+      area,
       columnNames: columnNamesAfter(table.area, table.columnNames, op),
       ...(shifted.totalsRows < bands.totalsRows ? { totalsRow: false } : {}),
     })
   }
-  tableAddsBefore.set(op, { tables, removed })
+  tableAddsBefore.set(op, { tables, removed, moved })
 }
 
 export function columnNamesAfter(
@@ -2609,10 +2623,15 @@ function movedSource(area: PivotArea, op: RowColumnOp): PivotArea | null {
     : null
 }
 
-function shiftPivotAdds(journal: EditJournal, sheetId: string, op: RowColumnOp): void {
+function shiftPivotAdds(
+  journal: EditJournal,
+  sheetId: string,
+  op: RowColumnOp,
+  settled?: ReadonlySet<WorkbookPivotAdd>,
+): void {
   const before = new Map<WorkbookPivotAdd, WorkbookPivotAdd>()
   journal.pivotAdds.forEach((pivot, at) => {
-    if (tornPivots.has(pivot)) return
+    if (tornPivots.has(pivot) || settled?.has(pivot)) return
     if (pivot.sheetId !== sheetId && pivot.sourceSheetId !== sheetId) return
     // the report filters stand above the output, a free row between them
     const filters = pivot.pageFieldIndices?.length ? pivot.pageFieldIndices.length + 1 : 0
@@ -2633,21 +2652,43 @@ function shiftPivotAdds(journal: EditJournal, sheetId: string, op: RowColumnOp):
   if (before.size > 0) pivotAddsBefore.set(op, before)
 }
 
-function restorePivotAdds(journal: EditJournal, undone: object): void {
+/// `op` takes `undone` back. A pivot made after `undone` has no place from before it,
+/// and moves with `op` like any other.
+function restorePivotAdds(
+  journal: EditJournal,
+  sheetId: string,
+  undone: object,
+  op: RowColumnOp,
+): void {
   const before = pivotAddsBefore.get(undone)
-  if (before === undefined) return
+  const settled = new Set<WorkbookPivotAdd>()
   journal.pivotAdds.forEach((pivot, at) => {
-    const was = before.get(pivot)
-    if (was !== undefined) journal.pivotAdds[at] = was
+    const was = before?.get(pivot)
+    if (was === undefined) return
+    journal.pivotAdds[at] = was
+    settled.add(was)
   })
+  shiftPivotAdds(journal, sheetId, op, settled)
 }
 
-function restoreTableAdds(journal: EditJournal, sheetId: string, undone: object): void {
+/// The same for the new tables; one that was given another size since also moves with `op`.
+function restoreTableAdds(
+  journal: EditJournal,
+  sheetId: string,
+  undone: object,
+  op: RowColumnOp,
+): void {
   const before = tableAddsBefore.get(undone)
-  if (before === undefined) return
-  for (const table of before.tables) {
-    if (before.removed.has(table.name)) journal.tableAdds.push(table)
-    else {
+  const since = new Set(journal.tableAdds.filter((table) => table.sheetId === sheetId))
+  for (const table of before?.tables ?? []) {
+    if (before?.removed.has(table.name)) {
+      journal.tableAdds.push(table)
+      continue
+    }
+    const now = [...since].find((entry) => entry.name === table.name)
+    const left = before?.moved.get(table.name)
+    if (now && left && AREA_EDGES.every((edge) => now.area[edge] === left[edge])) {
+      since.delete(now)
       updateTableAdd(journal, sheetId, table.name, {
         area: table.area,
         columnNames: table.columnNames,
@@ -2655,7 +2696,10 @@ function restoreTableAdds(journal: EditJournal, sheetId: string, undone: object)
       })
     }
   }
+  shiftTableAdds(journal, sheetId, op, [...since])
 }
+
+const AREA_EDGES = ['startRow', 'endRow', 'startColumn', 'endColumn'] as const
 
 export function structuralOpCount(journal: EditJournal): number {
   let total = 0

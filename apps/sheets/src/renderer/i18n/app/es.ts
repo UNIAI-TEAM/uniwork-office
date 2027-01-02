@@ -338,7 +338,7 @@ export const es = {
   appSparklinesInserted:
     'Se insertaron {count} minigráfico(s) en la columna a la derecha de la selección — {saveKeys} guarda en el archivo.',
   appSavePivotTorn:
-    'La tabla dinámica «{name}» no está en el archivo: se insertaron o eliminaron filas o columnas dentro de ella o de sus datos de origen. Deshaga esa acción y vuelva a guardar.',
+    'La tabla dinámica «{name}» no está en el archivo: se insertaron, eliminaron o movieron filas o columnas dentro de ella o de sus datos de origen. Deshaga esa acción y vuelva a guardar.',
   appSaveLateUnsaved:
     'El archivo se ha escrito, pero los cambios hechos durante el guardado aún no están en él. Guarde de nuevo.',
   appSaveLateStranded:

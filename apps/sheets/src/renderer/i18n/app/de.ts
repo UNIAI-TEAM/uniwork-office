@@ -339,7 +339,7 @@ export const de = {
   appSparklinesInserted:
     '{count} Sparkline(s) in der Spalte rechts neben der Auswahl eingefügt — {saveKeys} speichert in die Datei.',
   appSavePivotTorn:
-    'Die PivotTable „{name}“ ist nicht in der Datei: In ihr oder in ihren Quelldaten wurden Zeilen oder Spalten eingefügt oder gelöscht. Machen Sie das rückgängig und speichern Sie erneut.',
+    'Die PivotTable „{name}“ ist nicht in der Datei: In ihr oder in ihren Quelldaten wurden Zeilen oder Spalten eingefügt, gelöscht oder verschoben. Machen Sie das rückgängig und speichern Sie erneut.',
   appSaveLateUnsaved:
     'Die Datei wurde geschrieben, enthält aber die Änderungen während des Speicherns noch nicht. Speichern Sie erneut.',
   appSaveLateStranded:

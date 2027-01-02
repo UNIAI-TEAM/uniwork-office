@@ -4,6 +4,8 @@
 import { act } from 'react'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mountApp } from './helpers/mounted-app'
+import { recordChartEdit, type EditJournal } from '../src/renderer/edit-journal'
+import { t } from '../src/renderer/i18n/locale'
 import {
   agentFiles,
   agentHistory,
@@ -78,7 +80,7 @@ vi.mock('../src/renderer/op-executor', async (original) => {
   }
 })
 /** the edits a workbook is said to have: the grid here takes none */
-const journal = vi.hoisted(() => ({ size: 0, saves: 0 }))
+const journal = vi.hoisted(() => ({ size: 0, saves: 0, csvSheets: [] as unknown[] }))
 vi.mock('../src/renderer/edit-journal', async (original) => {
   const real = await original<typeof import('../src/renderer/edit-journal')>()
   return {
@@ -95,7 +97,36 @@ vi.mock('../src/renderer/save-actions', async (original) => {
     handleSave: async (...args: Parameters<typeof real.handleSave>) => {
       if (!journal.size) return real.handleSave(...args)
       journal.saves++
+      journal.csvSheets.push(args[0].csvSheetId)
       return { ok: false }
+    },
+  }
+})
+/** the sheet on screen, as a .csv is written from it */
+const screen = vi.hoisted(() => ({ sheetId: 'sheet-1' }))
+vi.mock('../src/renderer/csv-export', async (original) => ({
+  ...(await original<typeof import('../src/renderer/csv-export')>()),
+  activeCsvSheet: () => ({ sheet: { getSheetId: () => screen.sheetId }, sheetCount: 2 }),
+}))
+// the command that opens the slicer picker changes a slicer here
+vi.mock('../src/renderer/pivot-actions', async (original) => {
+  const real = await original<typeof import('../src/renderer/pivot-actions')>()
+  return {
+    ...real,
+    handleOpenSlicerPicker: (ctx: Parameters<typeof real.handleOpenSlicerPicker>[0]) => {
+      const members = [{ x: 0, member: 0, label: 'North' }]
+      ctx.setSlicers(() => [
+        {
+          id: 'slicer-1',
+          sheetId: 's',
+          pivotPath: 'xl/pivotTables/pivotTable1.xml',
+          field: 0,
+          fieldName: 'Region',
+          members,
+          selected: [0],
+        } as never,
+      ])
+      ctx.markSlicersChanged()
     },
   }
 })
@@ -945,6 +976,98 @@ describe('a run of Sheets when another workbook is opened', () => {
         expect(close.reported.mock.calls).toEqual([[true]])
       } finally {
         plans.apply = null
+      }
+    }))
+
+  it('what comes during both writes stays, counts as unsaved, and closing still asks', () =>
+    on(async (world) => {
+      const close = closing()
+      const requests: string[] = []
+      let typing = true
+      const saveWorkbookEdits = async (request: object) => {
+        const nth = requests.push(JSON.stringify(request))
+        // typed without a pause
+        if (typing)
+          recordChartEdit(
+            (window as unknown as { __journal: EditJournal }).__journal,
+            `xl/charts/chart${nth}.xml`,
+            { title: `typed ${nth}` } as never,
+          )
+        return {
+          canceled: false,
+          sessionKept: true,
+          file: file(`w${nth}`, 'a.xlsx'),
+          touchedEntries: [],
+        }
+      }
+      const closed: string[] = []
+      const at = await saving(
+        world,
+        two(),
+        { ...chats, w5: 'chat-a' },
+        {},
+        {
+          ...close.api,
+          saveWorkbookEdits,
+          closeWorkbook: async (sessionId: string) => void closed.push(sessionId),
+        },
+      )
+      await at.act('open')
+      const edits = (window as unknown as { __journal: EditJournal }).__journal
+      await at.act('save')
+      await heldSettle(150)
+      expect(requests).toHaveLength(2)
+      expect(at.app.container.textContent).toContain(t('appSaveLateUnsaved'))
+      expect(closed, 'the open workbook goes on, not a file that is behind it').toEqual(['w2'])
+      expect([...edits.chartEdits.keys()]).toHaveLength(2)
+      expect(close.told.at(-1), 'the count a close asks by').toBe(2)
+
+      // asked, and answered with Save, while the typing goes on: the window stays
+      await close.ask()
+      await heldSettle(150)
+      expect(close.reported.mock.calls).toEqual([[false]])
+      expect(close.told.at(-1)).toBe(4)
+
+      typing = false
+      await close.ask()
+      await heldSettle(150)
+      expect(close.reported.mock.calls).toEqual([[false], [true]])
+      for (const nth of [1, 2, 3, 4]) expect(requests.at(-1)).toContain(`typed ${nth}`)
+      expect(close.told.at(-1)).toBe(0)
+    }))
+
+  it('a changed slicer of the one before it does not make a fresh workbook unsaved', () =>
+    on(async (world) => {
+      const close = closing()
+      const at = await saving(world, two(), chats, {}, close.api)
+      await at.act('open')
+      const press = (window as unknown as { __ribbonCommand: (command: string) => void })
+        .__ribbonCommand
+      await act(async () => press('slicer-open'))
+      await heldSettle()
+      expect(close.told.at(-1)).toBe(1)
+      const before = close.told.length
+      await at.act('open')
+      expect(close.told.slice(before).length).toBeGreaterThan(0)
+      expect(Math.max(...close.told.slice(before))).toBe(0)
+    }))
+
+  it('a .csv is saved from the sheet on screen when Save was pressed, however long it waits', () =>
+    on(async (world) => {
+      const { api, give } = slowSave()
+      const at = await saving(world, two(), { ...chats, s3: 'chat-a' }, {}, api)
+      await at.act('open')
+      await at.act('save')
+      try {
+        await at.act('save')
+        screen.sheetId = 'sheet-2'
+        journal.size = 1
+        journal.csvSheets.length = 0
+        await give()
+        expect(journal.csvSheets).toEqual(['sheet-1'])
+      } finally {
+        journal.size = 0
+        screen.sheetId = 'sheet-1'
       }
     }))
 

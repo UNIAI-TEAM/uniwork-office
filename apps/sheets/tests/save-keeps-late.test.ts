@@ -5,6 +5,7 @@
  * from the same base with the whole journal; what is still new after that stays
  * in the open workbook, unsaved.
  */
+import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** what the grid holds of the things that are read from it at a save */
@@ -47,6 +48,7 @@ import { t } from '../src/renderer/i18n/locale'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
 import {
   workbookSaveRequestSchema,
+  workbookSaveResultSchema,
   type ExternalLinkOps,
   type WorkbookPivotAdd,
 } from '../src/shared/desktop-api'
@@ -64,6 +66,13 @@ const nameOf = (id: string): string => sessionIds[Number(id.slice(-12))]!
 const cell = (journal: EditJournal, row: number, value: string): void => {
   recordSetRangeValues(journal, SHEET, { [row]: { 0: { v: value } } })
 }
+/** more than one request holds: they are sent ahead of it */
+const fillRows = (journal: EditJournal): void =>
+  void recordSetRangeValues(
+    journal,
+    SHEET,
+    Object.fromEntries(Array.from({ length: 30_000 }, (_, row) => [row, { 0: { v: row } }])),
+  )
 const table = (journal: EditJournal, sheetId = SHEET): void =>
   recordTableAdd(journal, {
     sheetId,
@@ -107,6 +116,8 @@ const insertRow = (journal: EditJournal): void => {
 
 type Request = Record<string, unknown> & { sessionId: string; mode: string; keepSession: unknown }
 
+const shaOf = (text: string): string => createHash('sha256').update(text).digest('hex')
+
 function bookState(sessionId: string, file: object = {}): LazyWorkbookState {
   return {
     editJournal: createEditJournal(),
@@ -118,8 +129,31 @@ function bookState(sessionId: string, file: object = {}): LazyWorkbookState {
       sessionId: idOf(sessionId),
       path: '/books/a.xlsx',
       name: 'a.xlsx',
-      sha256: 'as-opened',
-      sheets: [],
+      sha256: shaOf('as-opened'),
+      entryCount: 1,
+      sheets: [
+        {
+          id: SHEET,
+          name: 'Budget',
+          rowCount: 10,
+          columnCount: 5,
+          columnWidths: [],
+          defaultRowHeight: null,
+          defaultColumnWidth: null,
+          freeze: null,
+          hidden: false,
+          tabColor: null,
+          showGridLines: true,
+          tables: [],
+          comments: [],
+          pivotRanges: [],
+        },
+      ],
+      styles: [],
+      dxfStyles: [],
+      visuals: [],
+      definedNames: [],
+      readOnly: false,
       needsSaveAs: false,
       restoredFromRecovery: false,
       ...file,
@@ -133,6 +167,9 @@ function setUp(file: object = {}) {
   const requests: Request[] = []
   const closed: string[] = []
   const pending: number[] = []
+  /** the count main has: a close asks by it */
+  const told: number[] = []
+  const tell = (count: number): void => void (pending.push(count), told.push(count))
   const status: string[] = []
   const duringWrite: (undefined | (() => unknown))[] = []
   const beforeSwap: (undefined | (() => unknown))[] = []
@@ -148,14 +185,16 @@ function setUp(file: object = {}) {
     })
     const nth = requests.length
     await duringWrite[nth - 1]?.()
-    const answer = answers[nth - 1]
-    if (answer) return answer
-    if (request.keepSession === true) return { canceled: false, sessionKept: true }
-    return {
-      canceled: false,
-      sessionKept: true,
-      file: { ...bookState(`written-${nth}`).file, sha256: `written-${nth}` },
-    }
+    const written = { ...bookState(`written-${nth}`).file, sha256: shaOf(`written-${nth}`) }
+    // what the window would refuse is no answer
+    return workbookSaveResultSchema.parse(
+      answers[nth - 1] ?? {
+        canceled: false,
+        sessionKept: true,
+        ...(request.keepSession === true ? {} : { file: written }),
+        touchedEntries: [],
+      },
+    )
   })
   ;(globalThis as unknown as { window: unknown }).window = {
     desktopApi: {
@@ -168,14 +207,15 @@ function setUp(file: object = {}) {
     univerRef: { current: null },
     lazyWorkbookRef,
     setMessage: (text) => status.push(text),
-    setPendingEdits: (count) => pending.push(count),
+    setPendingEdits: tell,
+    showPending: (count) => void told.push(count),
     stashViewRestore: () => {},
     keepWorkbook,
     openLazyWorkbook: async (opened, opts) => {
       await beforeSwap[swaps++]?.()
       if (opts?.mayReplace && !(await opts.mayReplace())) return false
       lazyWorkbookRef.current = { ...bookState(nameOf(opened.sessionId)), file: opened }
-      pending.push(0)
+      tell(0)
       return true
     },
   }
@@ -186,6 +226,7 @@ function setUp(file: object = {}) {
     requests,
     closed,
     pending,
+    told,
     status,
     duringWrite,
     beforeSwap,
@@ -588,6 +629,7 @@ describe('the other ways to save', () => {
     canceled: false,
     sessionKept: true,
     file: { ...bookState('written').file, ...file },
+    touchedEntries: [],
   })
 
   it('a Save As asks for the place once; the second write goes to it', async () => {
@@ -609,7 +651,7 @@ describe('the other ways to save', () => {
       sessionId: idOf(BOOK),
       path: '/books/b.xlsx',
       needsSaveAs: false,
-      sha256: 'as-opened',
+      sha256: shaOf('as-opened'),
     })
     expect(app.keepWorkbook).toHaveBeenCalledTimes(1)
   })
@@ -805,6 +847,7 @@ it('a .csv is written from the sheet it was saved from, both times', async () =>
     canceled: false,
     sessionKept: true,
     file: { ...bookState('written-1').file, ...file },
+    touchedEntries: [],
   }
   ;(window.desktopApi as unknown as Record<string, unknown>).confirmCsvSave = async () => 'csv'
   let active = SHEET
@@ -830,6 +873,193 @@ it('a .csv is written from the sheet it was saved from, both times', async () =>
     'values of sheet-1',
     'values of sheet-1',
   ])
+})
+
+it('a .csv is written from the sheet on screen when it was asked for, not when its turn came', async () => {
+  const app = setUp({ csvPath: '/books/a.csv', path: '/tmp/a.xlsx' })
+  ;(window.desktopApi as unknown as Record<string, unknown>).confirmCsvSave = async () => 'csv'
+  const sheets = [SHEET, 'sheet-2'].map((id) => ({ getSheetId: () => id, getSheet: () => null }))
+  app.ctx.univerRef = {
+    current: {
+      univerAPI: {
+        getActiveWorkbook: () => ({
+          getSheets: () => sheets,
+          getActiveSheet: () => sheets[1],
+          getSheetBySheetId: (id: string) => sheets.find((sheet) => sheet.getSheetId() === id),
+        }),
+      },
+    },
+  } as never
+  cell(app.journal, 1, 'x')
+  await handleSave({ ...app.ctx, csvSheetId: SHEET }, 'save')
+  expect(app.requests[0]!.csvContent).toBe('values of sheet-1')
+})
+
+describe('the count a close asks by', () => {
+  const links: ExternalLinkOps = { broken: [2], retargets: [] }
+
+  it('has a save of link changes alone, before its first byte is prepared', async () => {
+    const app = setUp()
+    app.ctx.externalLinkOps = () => links
+    const atWrite: (number | undefined)[] = []
+    app.duringWrite[0] = () => void atWrite.push(app.told.at(-1))
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+    expect(atWrite).toEqual([1])
+    expect(app.told.at(-1)).toBe(0)
+  })
+
+  it('does not fall to zero when the change is taken back while it is prepared', async () => {
+    const app = setUp()
+    fillRows(app.journal)
+    const sent: number[] = []
+    Object.assign(window.desktopApi, {
+      beginSaveEditsTransfer: async () => {
+        sent.push(app.told.at(-1)!)
+        // undo, as the grid reports it
+        app.journal.cells.get(SHEET)!.clear()
+        app.ctx.setPendingEdits!(journalSize(app.journal))
+        sent.push(app.told.at(-1)!)
+      },
+      sendSaveEditsChunk: async () => {},
+    })
+    await handleSave(app.ctx, 'save')
+    expect(sent).toEqual([30_000, 1])
+  })
+
+  it('is taken back when the save is given up in its dialog', async () => {
+    const app = setUp()
+    app.answers[0] = { canceled: true }
+    await handleSave(app.ctx, 'save-as')
+    expect(app.told).toEqual([1, 0])
+  })
+
+  it('is taken back when the save cannot be prepared', async () => {
+    const app = setUp()
+    fillRows(app.journal)
+    Object.assign(window.desktopApi, {
+      beginSaveEditsTransfer: async () => {
+        app.journal.cells.get(SHEET)!.clear()
+        throw new Error('gone')
+      },
+    })
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
+    expect(app.told.at(-1)).toBe(0)
+    expect(journalSize(app.journal)).toBe(0)
+  })
+})
+
+describe('a file that is written and cannot be opened again', () => {
+  const notReopened = {
+    canceled: false,
+    sessionKept: true,
+    notReopened: 'engine gone',
+    touchedEntries: [],
+  }
+  const links: ExternalLinkOps = { broken: [], retargets: [{ index: 1, target: 'file:///b.xlsx' }] }
+
+  it('keeps its link changes: the next Save is made from the bytes of before', async () => {
+    const app = setUp()
+    app.ctx.externalLinkOps = () => links
+    app.answers[0] = notReopened
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
+    expect(app.told.at(-1)).toBeGreaterThan(0)
+    expect(app.status).not.toContain(t('appSaved'))
+    expect(linkOpsWritten(app.state), 'they are in the file').toBe(true)
+    // the panel has let go of what is written
+    app.ctx.externalLinkOps = () => null
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+    expect(app.requests[1]!.externalLinkOps).toEqual(links)
+  })
+
+  it('brings out of it what was undone afterwards', async () => {
+    const app = setUp()
+    cell(app.journal, 1, 'x')
+    app.answers[0] = notReopened
+    await handleSave(app.ctx, 'save')
+    app.journal.cells.get(SHEET)!.delete('1:0')
+    expect(journalSize(app.journal)).toBeGreaterThan(0)
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+    expect(app.requests[1]).toMatchObject({ edits: [], forceWrite: true })
+  })
+
+  it('says nothing of it over another workbook', async () => {
+    const app = setUp()
+    cell(app.journal, 1, 'x')
+    app.answers[0] = notReopened
+    app.duringWrite[0] = () => (app.lazyWorkbookRef.current = bookState('other'))
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
+    expect(app.status).toHaveLength(1)
+    expect(toasts).toEqual([])
+  })
+})
+
+it('a write that fails says nothing over another workbook', async () => {
+  const app = setUp()
+  cell(app.journal, 1, 'x')
+  app.duringWrite[0] = () => {
+    app.lazyWorkbookRef.current = bookState('other')
+    throw new Error('disk full')
+  }
+  await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
+  expect(app.status).toHaveLength(1)
+  expect(toasts).toEqual([])
+})
+
+it('a save of a workbook that was left while it was prepared is not sent', async () => {
+  const app = setUp()
+  fillRows(app.journal)
+  const abortSaveEditsTransfer = vi.fn(async () => {})
+  Object.assign(window.desktopApi, {
+    beginSaveEditsTransfer: async () => {
+      app.lazyWorkbookRef.current = bookState('other')
+    },
+    sendSaveEditsChunk: async () => {},
+    abortSaveEditsTransfer,
+  })
+  await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
+  expect(app.requests).toEqual([])
+  expect(abortSaveEditsTransfer).toHaveBeenCalledTimes(1)
+})
+
+describe('made after a row was put in, which is taken out again during the save', () => {
+  const takeOut = (app: ReturnType<typeof setUp>): void =>
+    void recordStructuralOp(
+      app.journal,
+      SHEET,
+      { kind: 'remove-rows', index: 0, count: 1 },
+      undefined,
+      true,
+    )
+
+  it('a pivot is written where its cells are by then', async () => {
+    const app = setUp()
+    insertRow(app.journal)
+    recordPivotAdd(app.journal, {
+      ...PIVOT,
+      sourceArea: { ...PIVOT.sourceArea, startRow: 1, endRow: 4 },
+      location: { ...PIVOT.location, startRow: 5, endRow: 8 },
+    })
+    app.duringWrite[0] = () => takeOut(app)
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+    expect(app.requests.at(-1)!.pivotAdditions).toEqual([PIVOT])
+  })
+
+  it('a table too', async () => {
+    const app = setUp()
+    insertRow(app.journal)
+    recordTableAdd(app.journal, {
+      sheetId: SHEET,
+      name: 'Table1',
+      area: { startRow: 1, endRow: 4, startColumn: 0, endColumn: 1 },
+      columnNames: ['A', 'B'],
+      bandedRows: true,
+    })
+    app.duringWrite[0] = () => takeOut(app)
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+    expect(app.requests.at(-1)!.tableAdditions).toMatchObject([
+      { area: { startRow: 0, endRow: 3 } },
+    ])
+  })
 })
 
 describe('a pivot made in this session, and rows that come during the save', () => {
@@ -945,7 +1175,7 @@ it('the second step is not written for a host that has no session beside, once a
   const app = setUp()
   insertRow(app.journal)
   table(app.journal)
-  app.answers[0] = { canceled: false, file: bookState('swapped').file }
+  app.answers[0] = { canceled: false, file: bookState('swapped').file, touchedEntries: [] }
   app.duringWrite[0] = () => (app.lazyWorkbookRef.current = bookState('other'))
   await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
   expect(app.requests).toHaveLength(1)

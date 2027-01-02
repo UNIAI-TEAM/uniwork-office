@@ -2,6 +2,12 @@ import { ICommandService } from '@univerjs/core'
 import { describe, expect, it } from 'vitest'
 
 import { journalExternalLinkLiterals } from '../src/renderer/univer-sync'
+import {
+  createEditJournal,
+  recordSetRangeValues,
+  recordStructuralOp,
+  type EditJournal,
+} from '../src/renderer/edit-journal'
 import type { ExternalLinkUsageCell } from '../src/shared/desktop-api'
 
 /// A formula cell as the grid holds it: the cached value the literal takes,
@@ -10,6 +16,9 @@ type FakeCell = Record<string, unknown>
 
 function fakeRuntime(): {
   runtime: never
+  edits: EditJournal
+  /** the person changes a cell */
+  change: (cell: FakeCell) => void
   matrix: Record<number, Record<number, FakeCell>>
   executed: { command: string; params: Record<string, unknown> }[]
 } {
@@ -20,6 +29,7 @@ function fakeRuntime(): {
     },
   }
   const executed: { command: string; params: Record<string, unknown> }[] = []
+  const edits = createEditJournal()
   const sheet = {
     getSheetName: () => 'Sheet1',
     getSheetId: () => 'sheet-1',
@@ -36,6 +46,8 @@ function fakeRuntime(): {
                 executeCommand: (command: string, params: Record<string, unknown>) => {
                   executed.push({ command, params })
                   const value = params.value as Record<number, Record<number, FakeCell>>
+                  // as the grid's change feed does it
+                  recordSetRangeValues(edits, 'sheet-1', value as never)
                   for (const [row, cells] of Object.entries(value)) {
                     for (const [column, cell] of Object.entries(cells)) {
                       const { f: _f, ...kept } = {
@@ -52,7 +64,11 @@ function fakeRuntime(): {
       }),
     },
   }
-  return { runtime: runtime as never, matrix, executed }
+  const change = (cell: FakeCell): void => {
+    matrix[0]![0] = { ...matrix[0]![0], ...cell }
+    recordSetRangeValues(edits, 'sheet-1', { 0: { 0: cell } } as never)
+  }
+  return { runtime: runtime as never, edits, change, matrix, executed }
 }
 
 const CELLS: ExternalLinkUsageCell[] = [
@@ -62,8 +78,8 @@ const CELLS: ExternalLinkUsageCell[] = [
 
 describe('journalExternalLinkLiterals', () => {
   it('writes the literals and reports how many cells it journaled', async () => {
-    const { runtime, executed } = fakeRuntime()
-    const journal = await journalExternalLinkLiterals(runtime, CELLS)
+    const { runtime, edits, executed } = fakeRuntime()
+    const journal = await journalExternalLinkLiterals(runtime, CELLS, edits)
     expect(journal.journaled).toBe(2)
     expect(executed).toHaveLength(1)
     expect(executed[0]!.command).toBe('sheet.command.set-range-values')
@@ -73,8 +89,8 @@ describe('journalExternalLinkLiterals', () => {
   })
 
   it('keeps the previous formulas for the failure rollback', async () => {
-    const { runtime, executed } = fakeRuntime()
-    const journal = await journalExternalLinkLiterals(runtime, CELLS)
+    const { runtime, edits, executed } = fakeRuntime()
+    const journal = await journalExternalLinkLiterals(runtime, CELLS, edits)
     await journal.restore()
     expect(executed).toHaveLength(2)
     const previous = executed[1]!.params.value as Record<number, Record<number, FakeCell>>
@@ -82,20 +98,44 @@ describe('journalExternalLinkLiterals', () => {
     expect(previous[0]![1]).toEqual({ f: '[1]Sheet1!B1', v: 'gone!', t: 1 })
   })
 
-  it('puts back only what was not changed since', async () => {
-    const { runtime, matrix, executed } = fakeRuntime()
-    const journal = await journalExternalLinkLiterals(runtime, CELLS)
-    matrix[0]![0] = { v: 'typed since', t: 1 }
+  it.each<[string, unknown, FakeCell]>([
+    ['another text', 20, { v: 'typed since', t: 1 }],
+    ['TRUE where 1 was', 1, { v: 1, t: 3 }],
+    ['the number as text', 1, { v: '1', t: 1 }],
+    ['the same number again', 1, { v: 1, t: 2 }],
+    ['another colour', 1, { s: { bg: { rgb: '#FFE699' } } }],
+  ])('leaves a cell alone that was given %s since', async (_name, cached, cell) => {
+    const { runtime, edits, change, executed } = fakeRuntime()
+    const cells = [{ ...CELLS[0]!, value: { kind: 'number', value: cached } }, CELLS[1]!]
+    const journal = await journalExternalLinkLiterals(
+      runtime,
+      cells as ExternalLinkUsageCell[],
+      edits,
+    )
+    change(cell)
     await journal.restore()
     expect(executed[1]!.params.value).toEqual({ 0: { 1: { f: '[1]Sheet1!B1', v: 'gone!', t: 1 } } })
   })
 
+  it('puts nothing into a cell that a row moved there, and keeps those above it', async () => {
+    const { runtime, edits, executed } = fakeRuntime()
+    const journal = await journalExternalLinkLiterals(runtime, CELLS, edits)
+    recordStructuralOp(edits, 'sheet-1', { kind: 'insert-rows', index: 5, count: 1 })
+    await journal.restore()
+    expect(Object.keys(executed[1]!.params.value as object)).toEqual(['0'])
+    const again = await journalExternalLinkLiterals(runtime, CELLS, edits)
+    recordStructuralOp(edits, 'sheet-1', { kind: 'insert-rows', index: 0, count: 1 })
+    await again.restore()
+    expect(executed).toHaveLength(3)
+  })
+
   it('does not journal cells whose cache is an error or missing', async () => {
-    const { runtime, executed } = fakeRuntime()
-    const journal = await journalExternalLinkLiterals(runtime, [
+    const { runtime, edits, executed } = fakeRuntime()
+    const unusable: ExternalLinkUsageCell[] = [
       { sheet: 'Sheet1', row: 0, column: 0, value: { kind: 'error', value: '#REF!' } },
       { sheet: 'Sheet1', row: 0, column: 0, value: { kind: 'missing' } },
-    ])
+    ]
+    const journal = await journalExternalLinkLiterals(runtime, unusable, edits)
     expect(journal.journaled).toBe(0)
     expect(executed).toHaveLength(0)
   })

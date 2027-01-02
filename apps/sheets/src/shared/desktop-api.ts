@@ -2727,6 +2727,8 @@ export const workbookSaveResultSchema = z.union([
     .object({
       canceled: z.literal(false),
       sessionKept: z.literal(true),
+      /// The file is written, but could not be opened again: the reason.
+      notReopened: z.string().optional(),
       touchedEntries: z.array(z.string()).max(MAX_SAVE_EDITS),
     })
     .strict(),

@@ -332,7 +332,7 @@ export const pl = {
   appSparklinesInserted:
     'Wstawiono {count} wykres(y) przebiegu w czasie w kolumnie na prawo od zaznaczenia — {saveKeys} zapisuje do pliku.',
   appSavePivotTorn:
-    'Tabeli przestawnej „{name}” nie ma w pliku: wstawiono lub usunięto wiersze albo kolumny w jej obrębie lub w danych źródłowych. Cofnij to i zapisz ponownie.',
+    'Tabeli przestawnej „{name}” nie ma w pliku: wstawiono, usunięto lub przeniesiono wiersze albo kolumny w jej obrębie lub w danych źródłowych. Cofnij to i zapisz ponownie.',
   appSaveLateUnsaved:
     'Plik został zapisany, ale zmian wprowadzonych podczas zapisywania jeszcze w nim nie ma. Zapisz ponownie.',
   appSaveLateStranded:

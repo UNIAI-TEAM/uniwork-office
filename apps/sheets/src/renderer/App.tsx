@@ -647,6 +647,7 @@ import { resolveMargins } from './print-settings'
 import type { PageLayoutResult } from './PageLayoutView'
 import { usePageLayout } from './use-page-layout'
 import {
+  activeCsvSheet,
   csvNeutralizeFormulasEnabled,
   handleExportCsv as handleExportCsvImpl,
   type CsvExportContext,
@@ -1677,6 +1678,7 @@ export function App({
       queueDemoVisualInstall,
       refreshLazyVisuals,
       refreshCellImages,
+      working: whileWorking,
     }
   }
 
@@ -1799,6 +1801,10 @@ export function App({
       setMessage,
       openLazyWorkbook,
       setPendingEdits,
+      showPending: (count) => {
+        setPendingEditCount(unsavedCount(count))
+        tellPendingEdits()
+      },
       readCells: (addresses, sheetId) => readCellsImpl(readContext(), addresses, sheetId),
       // null until the file's own part has been read: an empty array means
       // "clear the part" to the gateway, and a save that lands before the read
@@ -6989,6 +6995,9 @@ export function App({
     setRevision(0)
     setPreview(null)
     lazyPreviewRef.current = null
+    // the slicer changes of the workbook before this one are none of this one
+    slicersDirtyRef.current = false
+    removedSlicerPartsRef.current = []
     setPendingEdits(0)
     // Slicers/timelines belong to the previous workbook's session only;
     // switching files invalidates them. The file's own controls are restored
@@ -6997,8 +7006,6 @@ export function App({
     setSlicerPicker(null)
     setTimelines([])
     setTimelinePicker(null)
-    slicersDirtyRef.current = false
-    removedSlicerPartsRef.current = []
     disposeVisuals(visualDisposablesRef.current)
     const previousRuntime = univerRef.current
     const previousWorkbook = previousRuntime?.univerAPI.getActiveWorkbook()
@@ -7311,14 +7318,22 @@ export function App({
     ) {
       return { ok: false }
     }
-    // a save that waits is for the workbook it was asked for
+    // a save that waits is for the workbook it was asked for, and a .csv for the sheet
     const left = workbookLeft()
+    const csvSheetId = activeCsvSheet(univerRef.current)?.sheet.getSheetId()
     return gate.run(async () => {
       if (left() || !(await commitActiveEditor()) || left()) return { ok: false }
       await marksRef.current.ready()
       if (left()) return { ok: false }
       try {
-        return await handleSaveImpl(saveContext(), mode, quiet, explicitTarget, inPlace, session)
+        return await handleSaveImpl(
+          { ...saveContext(), csvSheetId },
+          mode,
+          quiet,
+          explicitTarget,
+          inPlace,
+          session,
+        )
       } finally {
         marksRef.current.endSave()
       }
@@ -8370,17 +8385,20 @@ export function App({
                   journal: async (cells) => {
                     requireLinkOwner(file, currentId)
                     const runtime = univerRef.current
-                    if (!runtime) return async () => {}
                     const stateAtJournal = lazyWorkbookRef.current
-                    const restore = (await journalExternalLinkLiterals(runtime, cells)).restore
+                    if (!runtime || !stateAtJournal) return async () => {}
+                    const { restore } = await journalExternalLinkLiterals(
+                      runtime,
+                      cells,
+                      stateAtJournal.editJournal,
+                    )
                     return async () => {
                       // a split save can land phase one (which carried the ops)
                       // and then fail phase two after reopening the workbook:
                       // the file has the break, so putting the formulas back
                       // would now contradict it. The workbook that stays open
                       // beside such a file keeps the break for its next save.
-                      if (stateAtJournal === null || lazyWorkbookRef.current !== stateAtJournal)
-                        return
+                      if (lazyWorkbookRef.current !== stateAtJournal) return
                       if (linkOpsWritten(stateAtJournal)) return
                       await restore()
                     }
