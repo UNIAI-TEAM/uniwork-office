@@ -104,8 +104,8 @@ function useThreadAdapter(session: MindSession): AskUniAdapter {
       cancel: () => undefined,
       onEvent: () => undefined,
       loadMessages,
-      feedbackSet: (req) => host!.feedback.set(req),
-      feedbackClear: (req) => host!.feedback.clear(req),
+      feedbackSet: (req) => host!.feedback!.set(req),
+      feedbackClear: (req) => host!.feedback!.clear(req),
       ...(host?.openCitation ? { openCitation: (c) => host.openCitation!(c) } : {}),
       t: (key, params) => askUniText(lang, key, params),
       lang,
@@ -272,6 +272,7 @@ function Chat({
           onRegenerate={(question, skillNames = []) => session.ask(question, skillNames)}
           canRegenerate={() => !session.locked}
           waiting={session.review !== null}
+          {...(session.host?.feedback ? {} : { onFeedback: null })}
           quoteOf={session.quoteOf}
           rollBack={(messageId) => {
             const press = session.rollBack(messageId)

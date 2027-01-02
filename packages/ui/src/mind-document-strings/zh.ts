@@ -33,6 +33,7 @@ export const zh = {
   notChanged: '未在文档中修改',
   undo: '撤销',
   undone: '已撤销',
+  noUndo: '无法从这里撤销此更改。',
   undoFailed: '无法撤销。',
   pendingQuestion: '起草内容：{title}',
   answering: 'Mind 正在回答…',

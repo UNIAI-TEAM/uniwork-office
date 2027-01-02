@@ -24,8 +24,9 @@ import {
 } from '@genoffice/xlsx-gateway/domain/cell-address'
 
 import { calculateNow, isManualCalculation } from './calc-options'
+import { FieldError } from './error-text'
 import { t } from './i18n/locale'
-import { beginUndoBatch } from './op-executor'
+import { beginUndoBatch, changeRunning, inBatchTurn, whileBatchWaits } from './undo-batch'
 import { undoSuppression, type UniverRuntime, type UniverWorksheet } from './univer-state'
 
 /// Excel caps nothing; we do, because every result cell is a full
@@ -182,14 +183,17 @@ function mutateAndAwaitRecalc(runtime: UniverRuntime, mutate: () => void): Promi
 
 /// An input-cell write (substitution or restore) nets to nothing, so it stays
 /// out of the undo batch: batched undo mutations replay in push order, which
-/// would leave the input at its last substituted value after one ⌘Z.
+/// would leave the input at its last substituted value after one ⌘Z. What the
+/// person does while it recalculates is theirs, and keeps its undo entry.
 async function writeInputCell(runtime: UniverRuntime, mutate: () => void): Promise<void> {
+  let recalculated: Promise<void>
   undoSuppression.active = true
   try {
-    await mutateAndAwaitRecalc(runtime, mutate)
+    recalculated = mutateAndAwaitRecalc(runtime, mutate)
   } finally {
     undoSuppression.active = false
   }
+  await whileBatchWaits(recalculated)
 }
 
 export interface DataTableInput {
@@ -221,10 +225,29 @@ const errorMessage = (reason: DataTablePlanError): string => {
   return t('dlgDataTableBadShape')
 }
 
+export type DataTableField = 'range' | 'rowInput' | 'columnInput'
+
+const wrongField = (
+  reason: DataTablePlanError,
+  bounds: RangeBounds,
+  rowInput: CellCoordinates | null,
+): DataTableField => {
+  if (reason === 'noInputCell') return 'rowInput'
+  if (reason === 'sameInputCell') return 'columnInput'
+  if (reason !== 'inputInsideTable') return 'range'
+  const inside =
+    rowInput !== null &&
+    rowInput.row >= bounds.startRow &&
+    rowInput.row <= bounds.endRow &&
+    rowInput.column >= bounds.startColumn &&
+    rowInput.column <= bounds.endColumn
+  return inside ? 'rowInput' : 'columnInput'
+}
+
 /**
  * Evaluates and writes a Data Table. Throws a user-facing Error on any
  * validation failure; the input cells keep (or are restored to) their
- * original contents in every case.
+ * original contents in every case. Refused while another change is being made.
  */
 export async function applyDataTable(
   runtime: UniverRuntime,
@@ -232,38 +255,61 @@ export async function applyDataTable(
 ): Promise<DataTableOutcome> {
   const worksheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
   if (!worksheet) throw new Error(t('appNoActiveSheet'))
+  if (changeRunning()) throw new Error(t('appChangeRunning'))
+  return inBatchTurn(() => runDataTable(runtime, worksheet, input))
+}
 
+async function runDataTable(
+  runtime: UniverRuntime,
+  worksheet: UniverWorksheet,
+  input: DataTableInput,
+): Promise<DataTableOutcome> {
   let bounds: RangeBounds
   let rowInput: CellCoordinates | null = null
   let columnInput: CellCoordinates | null = null
+  let parsing: DataTableField = 'range'
   try {
     bounds = parseRange(input.tableRange.trim().toUpperCase())
+    parsing = 'rowInput'
     if (input.rowInputCell) rowInput = parseAddress(input.rowInputCell.trim().toUpperCase())
+    parsing = 'columnInput'
     if (input.columnInputCell)
       columnInput = parseAddress(input.columnInputCell.trim().toUpperCase())
   } catch {
-    throw new Error(t('dlgDataTableBadRange'))
+    throw new FieldError(parsing, t('dlgDataTableBadRange'))
   }
   const plan = planDataTable(bounds, rowInput, columnInput)
-  if (typeof plan === 'string') throw new Error(errorMessage(plan))
+  if (typeof plan === 'string') {
+    throw new FieldError(wrongField(plan, bounds, rowInput), errorMessage(plan))
+  }
 
   const formulaRange = worksheet.getRange(plan.formulaCell.row, plan.formulaCell.column, 1, 1)
-  if (!formulaRange.getFormula()) throw new Error(t('dlgDataTableNeedsFormula'))
+  if (!formulaRange.getFormula()) throw new FieldError('range', t('dlgDataTableNeedsFormula'))
 
   /// Excel's constraint too (Goal Seek's): the input cells must hold plain
   /// numbers (or nothing) — formulas or text would be destroyed by the run's
   /// writes, and the restore puts the original contents back at the end.
-  type InputCell = { range: ReturnType<UniverWorksheet['getRange']> }
+  type InputCell = {
+    readonly field: DataTableField
+    range: ReturnType<UniverWorksheet['getRange']>
+  }
   const inputRanges: InputCell[] = []
-  if (rowInput) inputRanges.push({ range: worksheet.getRange(rowInput.row, rowInput.column, 1, 1) })
+  if (rowInput)
+    inputRanges.push({
+      field: 'rowInput',
+      range: worksheet.getRange(rowInput.row, rowInput.column, 1, 1),
+    })
   if (columnInput) {
-    inputRanges.push({ range: worksheet.getRange(columnInput.row, columnInput.column, 1, 1) })
+    inputRanges.push({
+      field: 'columnInput',
+      range: worksheet.getRange(columnInput.row, columnInput.column, 1, 1),
+    })
   }
   const originals: (number | null)[] = []
-  for (const { range } of inputRanges) {
+  for (const { field, range } of inputRanges) {
     const raw = range.getValue()
     if (range.getFormula() || (raw != null && typeof raw !== 'number')) {
-      throw new Error(t('dlgDataTableInputNotNumber'))
+      throw new FieldError(field, t('dlgDataTableInputNotNumber'))
     }
     originals.push(typeof raw === 'number' ? raw : null)
   }
@@ -274,7 +320,7 @@ export async function applyDataTable(
     const values: number[] = []
     for (const cell of cells) {
       const raw = worksheet.getRange(cell.row, cell.column, 1, 1).getValue()
-      if (typeof raw !== 'number') throw new Error(t('dlgDataTableValuesNotNumber'))
+      if (typeof raw !== 'number') throw new FieldError('range', t('dlgDataTableValuesNotNumber'))
       values.push(raw)
     }
     return values
@@ -342,8 +388,10 @@ export async function applyDataTable(
       plan.resultRows,
       plan.resultColumns,
     )
-    await mutateAndAwaitRecalc(runtime, () =>
-      target.setValues(results.map((row) => row.map((value) => ({ v: value })))),
+    await whileBatchWaits(
+      mutateAndAwaitRecalc(runtime, () =>
+        target.setValues(results.map((row) => row.map((value) => ({ v: value })))),
+      ),
     )
     await restoreInputs()
     return { kind: plan.kind, cells: total }

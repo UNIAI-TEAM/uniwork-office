@@ -14,6 +14,7 @@ import {
   mergedSpanWidth,
   overflowHashes,
   SHRINK_TO_FIT_KEY,
+  unhashedEditorText,
 } from '../src/renderer/numfmt-fix'
 
 const measure = (text: string): number => text.length * 8
@@ -268,5 +269,22 @@ describe('General #### in a merged span', () => {
     // The anchor column alone (33px) would have hashed it.
     const narrow = generalCharBudget(33)
     expect(generalOverflowHashes(formatGeneral(1234567, narrow), narrow, 33, measure)).toBe('###')
+  })
+})
+
+describe('unhashedEditorText', () => {
+  it('re-formats a hashed numeric cell at full width for the editor', () => {
+    expect(unhashedEditorText('#######', 46366, 'dd/mm/yyyy')).toBe('10/12/2026')
+    expect(unhashedEditorText('####', 46366, 'mm/dd/yyyy')).toBe('12/10/2026')
+    expect(unhashedEditorText('##', 46366.5, 'dd/mm/yyyy hh:mm')).toBe('10/12/2026\u00A012:00')
+    expect(unhashedEditorText('###', 46366, undefined)).toBe('46366')
+  })
+
+  it('keeps literal hash text and unhashed displays', () => {
+    // a STRING cell showing ### is the user's own text, not an overflow
+    expect(unhashedEditorText('###', '###', undefined)).toBeNull()
+    expect(unhashedEditorText('10/12/2026', 46366, 'dd/mm/yyyy')).toBeNull()
+    expect(unhashedEditorText('#N/A', 46366, 'dd/mm/yyyy')).toBeNull()
+    expect(unhashedEditorText(46366, 46366, 'dd/mm/yyyy')).toBeNull()
   })
 })

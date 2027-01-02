@@ -28,7 +28,11 @@ function host(width: number) {
   const byId = vi.fn(() => worksheet)
   const runtime = {
     univerAPI: {
-      getActiveWorkbook: () => ({ getSheetBySheetId: byId, getSheets: () => [worksheet] }),
+      getActiveWorkbook: () => ({
+        getId: () => 'book',
+        getSheetBySheetId: byId,
+        getSheets: () => [worksheet],
+      }),
       registerComponent: vi.fn(() => ({ dispose: vi.fn() })),
     },
   } as unknown as ReturnType<typeof createUniver>

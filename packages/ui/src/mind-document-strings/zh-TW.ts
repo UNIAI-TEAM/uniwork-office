@@ -34,6 +34,7 @@ export const zhTW = {
   notChanged: '未在文件中修改',
   undo: '復原',
   undone: '已復原',
+  noUndo: '無法從這裡復原這項變更。',
   undoFailed: '無法復原。',
   pendingQuestion: '撰寫內容：{title}',
   answering: 'Mind 正在回答…',

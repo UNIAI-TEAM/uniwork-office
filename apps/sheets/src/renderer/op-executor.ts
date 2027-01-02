@@ -4,7 +4,6 @@
  * records. Extracted from App.tsx so ribbon actions can run the same ops the
  * AI proposes; every function receives its App-scope context explicitly.
  */
-import { IUndoRedoService } from '@univerjs/core'
 import type { CellBounds } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import {
   columnIndex,
@@ -52,7 +51,6 @@ import { indexedFormulaText } from './formula-view'
 import { growSheetToFit } from './grid-growth'
 import { buildLazyChangePlan } from './lazy-plan'
 import { t } from './i18n/locale'
-import { sheetsHint } from './sheets-keymap'
 import type { PivotActionContext } from './pivot-actions'
 import { refreshPivotTables } from './pivot-actions'
 import {
@@ -62,7 +60,16 @@ import {
   streamedRefSheetList,
   type StreamedRefSheet,
 } from './plan-operations'
-import { aiBulkUndoGate, journalSuppression, lazySheetScreenExtent } from './univer-state'
+import {
+  beginUndoBatch,
+  changeRunning,
+  inBatchTurn,
+  provenUndo,
+  whileBatchWaits,
+  whileBatchWrites,
+  type UndoBatch,
+} from './undo-batch'
+import { journalSuppression, lazySheetScreenExtent } from './univer-state'
 import { isVeryHiddenSheet } from './very-hidden-sheets'
 import { effectiveSheetProtection, mergeSheetProtectionAllow } from './sheet-protection'
 import {
@@ -83,7 +90,7 @@ import {
   applyFilterCriteria,
   applyFormatPatchToRange,
   applyJournalOverlay,
-  applyRangeInLoadedChunks,
+  applyRangeInLoadedChunks as applyChunksAsLoaded,
   ensureSheetFileState,
   lazyWorkbookCellReader,
   loadVisibleRange,
@@ -154,10 +161,6 @@ interface OpRun {
   >
   readonly imageData: ReadonlyMap<string, LoadedImage>
   readonly notices: string[]
-  /// Called only AFTER a mutation actually committed (end of each op, plus the
-  /// intermediate commit points of multi-step handlers): a throw before any
-  /// call really is "unchanged".
-  readonly markApplied: () => void
   readonly userFacing: boolean
 }
 
@@ -165,6 +168,11 @@ export interface ApplyPlanOptions {
   /** Runs after the async prechecks and right before the first mutation; a
    * non-null outcome aborts with that outcome untouched. */
   verifyBeforeApply?: () => ApplyOutcome | null
+  /** Plans that can only be built once the ones before them have applied (a
+   * sheet they write to is added there); they apply in the same undo step.
+   * `ops` are theirs as far as known ahead: what does not depend on the
+   * workbook is checked on them before anything applies. */
+  then?: { ops: readonly WorkbookOperation[]; plans: ReadonlyArray<() => ChangePlan> }
   /** Status-bar text on success; null keeps the status bar as is. */
   successMessage?: string | null
   /** Ribbon/dialog caller: gate refusals show their localized string instead
@@ -192,7 +200,7 @@ const SHEET_LIFECYCLE_OPS = new Set([
  * loop, so a slow disk read can never interleave with edits.
  */
 export async function prefetchOpImages(
-  ops: readonly PlannedOp[],
+  ops: readonly (PlannedOp | WorkbookOperation)[],
 ): Promise<Map<string, LoadedImage>> {
   const imageData = new Map<string, LoadedImage>()
   for (const op of ops) {
@@ -222,34 +230,27 @@ export async function prefetchOpImages(
   return imageData
 }
 
-/**
- * All commands of one batch merge into a single undo item (⌘Z / [Undo] rolls
- * back the whole batch in one step). Disposing pushes the batched item
- * through the undo gate, so the success path must settle before reading
- * `aiBulkUndoGate.dropped`.
- */
-export function beginUndoBatch(runtime: UniverRuntime): { settle(): void } {
-  const batchUnitId = runtime.univerAPI.getActiveWorkbook()?.getId()
-  const undoBatching = batchUnitId
-    ? runtime.univer.__getInjector().get(IUndoRedoService).__tempBatchingUndoRedo(batchUnitId)
-    : null
-  aiBulkUndoGate.active = true
-  aiBulkUndoGate.dropped = false
-  aiBulkUndoGate.cells = 0
-  aiBulkUndoGate.pushed = 0
-  let settled = false
-  return {
-    settle() {
-      if (settled) return
-      settled = true
-      try {
-        undoBatching?.dispose()
-      } finally {
-        aiBulkUndoGate.active = false
-      }
-    },
-  }
-}
+/** The batch waits for each chunk to load; only the chunk's own write is the batch's. */
+const applyRangeInLoadedChunks: typeof applyChunksAsLoaded = (
+  runtime,
+  lazyWorkbookRef,
+  worksheet,
+  bounds,
+  applyChunk,
+  setMessage,
+  options,
+) =>
+  whileBatchWaits(
+    applyChunksAsLoaded(
+      runtime,
+      lazyWorkbookRef,
+      worksheet,
+      bounds,
+      (chunk) => whileBatchWrites(() => applyChunk(chunk)),
+      setMessage,
+      options,
+    ),
+  )
 
 /** Wraps ops the UI built (ribbon, dialogs) into the plan shape the AI path applies. */
 export function planFromOps(
@@ -301,27 +302,48 @@ function planTargetSheets(plan: ChangePlan): Set<string> {
   return sheets
 }
 
+/** What points at a row, a column or a table by its place. */
+const PLACE_OPS: ReadonlySet<WorkbookOperation['op']> = new Set([
+  'insert_rows',
+  'delete_rows',
+  'insert_cols',
+  'delete_cols',
+  'set_row_height',
+  'set_col_width',
+  'set_rows_hidden',
+  'set_cols_hidden',
+  'add_table',
+  'delete_table',
+  'add_table_row',
+  'delete_table_row',
+  'add_table_column',
+  'delete_table_column',
+])
+
 /**
  * Applies a plan: prechecks, then every operation inside one undo batch —
  * range/structural ops first (so inserts establish the final coordinate
  * space), then cell, format and rename changes.
  */
-let applyQueue: Promise<void> = Promise.resolve()
-
 export function applyChangePlan(
   plan: ChangePlan,
   ctx: OpExecutorContext,
   options: ApplyPlanOptions = {},
 ): Promise<ApplyOutcome> {
-  // One apply at a time: the undo batch and aiBulkUndoGate are not reentrant,
-  // and the async prechecks yield — a ribbon click landing during an AI apply
-  // (or a second click during a delete precheck) must wait its turn.
-  const run = applyQueue.then(() => applyChangePlanNow(plan, ctx, options))
-  applyQueue = run.then(
-    () => undefined,
-    () => undefined,
-  )
-  return run
+  if (
+    options.userFacing &&
+    changeRunning() &&
+    [...plan.structuralChanges.map((change) => change.op), ...(options.then?.ops ?? [])].some(
+      ({ op }) => PLACE_OPS.has(op),
+    )
+  ) {
+    const reason = t('appChangeRunning')
+    ctx.setMessage(reason)
+    return Promise.resolve({ ok: false, reason })
+  }
+  // The async prechecks yield — a ribbon click landing during an AI apply must
+  // wait its turn.
+  return inBatchTurn(() => applyChangePlanNow(plan, ctx, options))
 }
 
 async function applyChangePlanNow(
@@ -330,11 +352,19 @@ async function applyChangePlanNow(
   options: ApplyPlanOptions,
 ): Promise<ApplyOutcome> {
   const { runtime, workbook, state, lazyWorkbookRef, setMessage, setPendingEdits } = ctx
-  const plannedOps = plan.structuralChanges.map((structural) => structural.op)
   const notices: string[] = []
+  const opsOf = (planned: ChangePlan) => planned.structuralChanges.map((change) => change.op)
+  const precheck = async (planned: ChangePlan): Promise<void> => {
+    for (const sheetId of planTargetSheets(planned)) {
+      if (!(await ensureSheetFileState(state, sheetId, lazyWorkbookRef))) {
+        throw new Error(t('appProtectionNeedsIndexed'))
+      }
+    }
+  }
+  const known = [...opsOf(plan), ...(options.then?.ops ?? [])]
   if (
-    plannedOps.some((op) => op.op === 'move_range') &&
-    (plannedOps.length !== 1 ||
+    known.some((op) => op.op === 'move_range') &&
+    (known.length !== 1 ||
       plan.cellChanges.length ||
       plan.formatChanges.length ||
       plan.sheetRenames.length)
@@ -345,22 +375,23 @@ async function applyChangePlanNow(
     }
   }
   let imageData: Map<string, LoadedImage>
+  let undoBatch: UndoBatch
   try {
-    imageData = await prefetchOpImages(plannedOps)
-    for (const sheetId of planTargetSheets(plan)) {
-      if (!(await ensureSheetFileState(state, sheetId, lazyWorkbookRef))) {
-        throw new Error(t('appProtectionNeedsIndexed'))
-      }
+    if (workbookStructureLocked(state) && known.some((op) => SHEET_LIFECYCLE_OPS.has(op.op))) {
+      throw new Error(t('appWorkbookStructureLocked'))
     }
+    imageData = await prefetchOpImages(known)
+    await precheck(plan)
+    const stale = options.verifyBeforeApply?.()
+    if (stale) return stale
+    undoBatch = beginUndoBatch(runtime)
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : t('appCannotReadImage')
     setMessage(reason)
     return { ok: false, reason }
   }
-  const stale = options.verifyBeforeApply?.()
-  if (stale) return stale
-  const undoBatch = beginUndoBatch(runtime)
-  let anyApplied = false
+  /** the ops begun: the one that fails may have written part of itself */
+  const ran = new Set<WorkbookOperation['op']>()
   try {
     // Structural and layout changes go through the same facade commands as
     // the ribbon, so BeforeCommandExecute gating and the edit journal apply.
@@ -371,144 +402,153 @@ async function applyChangePlanNow(
       if (!found) throw new Error(`Unknown sheet: ${id}`)
       return found
     }
-    // Range operations execute before cellChanges so structural inserts
-    // establish the final coordinate space first. A fill source can itself
-    // be one of those pending cell changes (for example CT2="north"
-    // followed by fill CT2:CT88588), so make the previewed after-value
-    // available before it has landed in Univer or the journal.
-    const plannedCellContents = new Map<
-      string,
-      { value: string | number | boolean | null; formula: string | null }
-    >()
-    for (const change of plan.cellChanges) {
-      const cell = parseRange(change.address)
-      if (cell.startRow !== cell.endRow || cell.startColumn !== cell.endColumn) continue
-      plannedCellContents.set(`${change.sheetId}:${cell.startRow}:${cell.startColumn}`, {
-        value: change.after.value,
-        formula: change.after.formula ?? null,
-      })
-    }
-    const run: OpRun = {
-      ctx,
-      workbook,
-      sheetById,
-      plannedOps,
-      plannedCellContents,
-      imageData,
-      notices,
-      markApplied: () => {
-        anyApplied = true
-      },
-      userFacing: options.userFacing ?? false,
-    }
-    // Checked for the whole batch BEFORE anything applies — a mid-loop
-    // throw would leave earlier ops committed.
-    if (workbookStructureLocked(state) && plannedOps.some((op) => SHEET_LIFECYCLE_OPS.has(op.op))) {
-      throw new Error(t('appWorkbookStructureLocked'))
-    }
-    for (const op of plannedOps) await executeOp(op, run)
-    setPendingEdits(journalSize(state.editJournal))
-    // Grow each target worksheet inside the undo batch before any cellChanges
-    // or formatChanges getRange call so writes past the initial 1000×26 grid
-    // succeed and share the batch's single undo entry.
-    const neededBySheet = new Map<string, { rowCount: number; columnCount: number }>()
-    const recordNeeded = (sheetId: string, rowCount: number, columnCount: number) => {
-      const prev = neededBySheet.get(sheetId)
-      if (prev) {
-        prev.rowCount = Math.max(prev.rowCount, rowCount)
-        prev.columnCount = Math.max(prev.columnCount, columnCount)
-      } else {
-        neededBySheet.set(sheetId, { rowCount, columnCount })
-      }
-    }
-    for (const change of plan.cellChanges) {
-      const bounds = parseRange(change.address)
-      recordNeeded(change.sheetId, bounds.endRow + 1, bounds.endColumn + 1)
-    }
-    for (const formatChange of plan.formatChanges) {
-      const bounds = parseRange(formatChange.range)
-      recordNeeded(formatChange.sheetId, bounds.endRow + 1, bounds.endColumn + 1)
-    }
-    for (const [sheetId, needed] of neededBySheet) {
-      growSheetToFit(runtime, sheetById(sheetId), needed)
-    }
-    // Streaming mode: formulas in this batch may reference file cells the
-    // engine does not hold — load & pin them first so the formulas compute
-    // correctly and survive eviction (propose checked the session budget).
-    if (!state.formulaMode) {
-      const streamedNeeds = new Map<string, Set<number>>()
-      let refSheets: StreamedRefSheet[] | undefined
+    const runPlan = async (plan: ChangePlan) => {
+      const plannedOps = opsOf(plan)
+      // Range operations execute before cellChanges so structural inserts
+      // establish the final coordinate space first. A fill source can itself
+      // be one of those pending cell changes (for example CT2="north"
+      // followed by fill CT2:CT88588), so make the previewed after-value
+      // available before it has landed in Univer or the journal.
+      const plannedCellContents = new Map<
+        string,
+        { value: string | number | boolean | null; formula: string | null }
+      >()
       for (const change of plan.cellChanges) {
-        if (!change.after.formula) continue
-        refSheets ??= streamedRefSheetList(state, workbook)
-        collectStreamedFormulaPrecedents(
-          change.after.formula,
-          change.sheetId,
-          refSheets,
-          streamedNeeds,
-          state.closure.pinned,
-        )
+        const cell = parseRange(change.address)
+        if (cell.startRow !== cell.endRow || cell.startColumn !== cell.endColumn) continue
+        plannedCellContents.set(`${change.sheetId}:${cell.startRow}:${cell.startColumn}`, {
+          value: change.after.value,
+          formula: change.after.formula ?? null,
+        })
       }
+      const run: OpRun = {
+        ctx,
+        workbook,
+        sheetById,
+        plannedOps,
+        plannedCellContents,
+        imageData,
+        notices,
+        userFacing: options.userFacing ?? false,
+      }
+      // Checked for the whole batch BEFORE anything applies — a mid-loop
+      // throw would leave earlier ops committed.
       if (
-        streamedNeeds.size > 0 &&
-        !(await pinStreamedPrecedents(runtime, lazyWorkbookRef, streamedNeeds))
+        workbookStructureLocked(state) &&
+        plannedOps.some((op) => SHEET_LIFECYCLE_OPS.has(op.op))
       ) {
-        throw new Error(
-          'The cells referenced by the formulas could not be loaded from the streamed workbook — ' +
-            'the formulas were not written; retry in a moment.',
+        throw new Error(t('appWorkbookStructureLocked'))
+      }
+      for (const op of plannedOps) {
+        ran.add(op.op)
+        await executeOp(op, run)
+      }
+      setPendingEdits(journalSize(state.editJournal))
+      // Grow each target worksheet inside the undo batch before any cellChanges
+      // or formatChanges getRange call so writes past the initial 1000×26 grid
+      // succeed and share the batch's single undo entry.
+      const neededBySheet = new Map<string, { rowCount: number; columnCount: number }>()
+      const recordNeeded = (sheetId: string, rowCount: number, columnCount: number) => {
+        const prev = neededBySheet.get(sheetId)
+        if (prev) {
+          prev.rowCount = Math.max(prev.rowCount, rowCount)
+          prev.columnCount = Math.max(prev.columnCount, columnCount)
+        } else {
+          neededBySheet.set(sheetId, { rowCount, columnCount })
+        }
+      }
+      for (const change of plan.cellChanges) {
+        const bounds = parseRange(change.address)
+        recordNeeded(change.sheetId, bounds.endRow + 1, bounds.endColumn + 1)
+      }
+      for (const formatChange of plan.formatChanges) {
+        const bounds = parseRange(formatChange.range)
+        recordNeeded(formatChange.sheetId, bounds.endRow + 1, bounds.endColumn + 1)
+      }
+      for (const [sheetId, needed] of neededBySheet) {
+        growSheetToFit(runtime, sheetById(sheetId), needed)
+      }
+      // Streaming mode: formulas in this batch may reference file cells the
+      // engine does not hold — load & pin them first so the formulas compute
+      // correctly and survive eviction (propose checked the session budget).
+      if (!state.formulaMode) {
+        const streamedNeeds = new Map<string, Set<number>>()
+        let refSheets: StreamedRefSheet[] | undefined
+        for (const change of plan.cellChanges) {
+          if (!change.after.formula) continue
+          refSheets ??= streamedRefSheetList(state, workbook)
+          collectStreamedFormulaPrecedents(
+            change.after.formula,
+            change.sheetId,
+            refSheets,
+            streamedNeeds,
+            state.closure.pinned,
+          )
+        }
+        if (
+          streamedNeeds.size > 0 &&
+          !(await whileBatchWaits(pinStreamedPrecedents(runtime, lazyWorkbookRef, streamedNeeds)))
+        ) {
+          throw new Error(
+            'The cells referenced by the formulas could not be loaded from the streamed workbook — ' +
+              'the formulas were not written; retry in a moment.',
+          )
+        }
+      }
+      for (const change of plan.cellChanges) {
+        const range = sheetById(change.sheetId).getRange(change.address)
+        if (change.after.formula) range.setFormula(change.after.formula)
+        else if (change.after.value === null) range.clearContent()
+        else {
+          // Explicit f/si null mirrors the cell editor: overwriting a formula
+          // cell with a value must clear the formula (in Univer and journal).
+          // A rich-text target also needs p cleared, or setValues merges and
+          // the old document keeps rendering over the new value.
+          const wasRich = range.getCellDatas()[0]?.[0]?.p != null
+          range.setValues([
+            wasRich
+              ? [{ v: change.after.value, f: null, si: null, p: null }]
+              : [{ v: change.after.value, f: null, si: null }],
+          ])
+        }
+        ran.add('set_cell')
+      }
+      // Same facade setters as the ribbon, so the edit journal records them
+      // (indent included — it lands as a pd patch in set-range-values).
+      for (const formatChange of plan.formatChanges) {
+        applyFormatPatchToRange(
+          sheetById(formatChange.sheetId).getRange(formatChange.range),
+          formatChange.format,
         )
+        ran.add('format_range')
+      }
+      for (const rename of plan.sheetRenames) {
+        sheetById(rename.sheetId).setName(rename.after)
+        ran.add('rename_sheet')
       }
     }
-    for (const change of plan.cellChanges) {
-      const range = sheetById(change.sheetId).getRange(change.address)
-      if (change.after.formula) range.setFormula(change.after.formula)
-      else if (change.after.value === null) range.clearContent()
-      else {
-        // Explicit f/si null mirrors the cell editor: overwriting a formula
-        // cell with a value must clear the formula (in Univer and journal).
-        // A rich-text target also needs p cleared, or setValues merges and
-        // the old document keeps rendering over the new value.
-        const wasRich = range.getCellDatas()[0]?.[0]?.p != null
-        range.setValues([
-          wasRich
-            ? [{ v: change.after.value, f: null, si: null, p: null }]
-            : [{ v: change.after.value, f: null, si: null }],
-        ])
-      }
-      run.markApplied()
-    }
-    // Same facade setters as the ribbon, so the edit journal records them
-    // (indent included — it lands as a pd patch in set-range-values).
-    for (const formatChange of plan.formatChanges) {
-      applyFormatPatchToRange(
-        sheetById(formatChange.sheetId).getRange(formatChange.range),
-        formatChange.format,
-      )
-      run.markApplied()
-    }
-    for (const rename of plan.sheetRenames) {
-      sheetById(rename.sheetId).setName(rename.after)
-      run.markApplied()
+    await runPlan(plan)
+    for (const next of options.then?.plans ?? []) {
+      const later = next()
+      await whileBatchWaits(precheck(later))
+      await runPlan(later)
     }
     if (options.successMessage !== null) {
       setMessage(options.successMessage ?? t('appAppliedJournaled'))
     }
-    undoBatch.settle()
-    if (aiBulkUndoGate.dropped) {
-      notices.push(
-        `this change is too large for the undo history — the [Undo] button and ${sheetsHint('sheets-07')} will not revert it`,
-      )
+    if (undoBatch.dropped) notices.push('this change is too large for the undo history')
+    const undoEntry = provenUndo(undoBatch, ran)
+    return {
+      ok: true,
+      ...(notices.length > 0 ? { notices } : {}),
+      ...(undoEntry ? { undoEntry } : {}),
     }
-    return notices.length > 0 ? { ok: true, notices } : { ok: true }
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : t('appApplyTxFailed')
     setMessage(reason)
-    // Settle here, not just in finally: the return value is computed first,
-    // and a budget-dropped batch must not advertise the ⌘Z rollback.
-    undoBatch.settle()
-    return anyApplied
-      ? { ok: false, reason, partiallyApplied: true, undoDropped: aiBulkUndoGate.dropped }
-      : { ok: false, reason }
+    if (!undoBatch.wrote) return { ok: false, reason }
+    const undoEntry = provenUndo(undoBatch, ran)
+    return { ok: false, reason, partiallyApplied: true, ...(undoEntry ? { undoEntry } : {}) }
   } finally {
     undoBatch.settle()
   }
@@ -601,7 +641,6 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
   } else if (op.op === 'duplicate_sheet') {
     if (!workbook) throw new Error(t('appNoWorkbookOpen'))
     const copy = workbook.duplicateSheet(sheetById(op.sheetId))
-    run.markApplied()
     if (op.name) copy.setName(op.name)
   } else if (op.op === 'set_sheet_hidden') {
     if (op.hidden) sheetById(op.sheetId).hideSheet()
@@ -686,7 +725,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     if (!op.protected && current?.hasPassword) {
       // A stale sidecar may report a password without its hash: fail closed.
       if (!current.password) throw new Error(t('appProtectedWithPassword'))
-      if (!(await verifySheetPassword(op.password ?? '', current.password))) {
+      if (!(await whileBatchWaits(verifySheetPassword(op.password ?? '', current.password)))) {
         throw new Error(t('appProtectionWrongPassword'))
       }
     }
@@ -695,7 +734,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     const password = !op.protected
       ? null
       : op.password
-        ? await hashSheetPassword(op.password)
+        ? await whileBatchWaits(hashSheetPassword(op.password))
         : current?.protected
           ? current.password
           : null
@@ -718,10 +757,8 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     const existing = target.getFilter()
     if (existing) {
       existing.remove()
-      // Only count a verified removal — the remove command can be
-      // cancelled by an edit gate.
+      // The remove command can be cancelled by an edit gate.
       if (target.getFilter()) throw new Error(t('appAutoFilterRemoveFailed'))
-      run.markApplied()
     }
     if (!target.getRange(op.range).createFilter()) {
       throw new Error(t('appAutoFilterCreateFailed'))
@@ -743,10 +780,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
   } else if (op.op === 'clear_conditional_formats') {
     const target = sheetById(op.sheetId)
     for (const rule of target.getConditionalFormattingRules()) {
-      if (rule.cfId) {
-        target.deleteConditionalFormattingRule(rule.cfId)
-        run.markApplied()
-      }
+      if (rule.cfId) target.deleteConditionalFormattingRule(rule.cfId)
     }
   } else if (op.op === 'set_data_validation') {
     applyAiDataValidation(runtime, sheetById(op.sheetId), op)
@@ -1120,11 +1154,8 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       op.filterColumn === undefined &&
       lazyWorkbookRef.current &&
       !lazyWorkbookRef.current.formulaMode
-        ? await readCopySourceDirect(
-            lazyWorkbookRef,
-            op.sourceSheetId ?? op.sheetId,
-            src,
-            setMessage,
+        ? await whileBatchWaits(
+            readCopySourceDirect(lazyWorkbookRef, op.sourceSheetId ?? op.sheetId, src, setMessage),
           )
         : null
     if (directSource) {
@@ -1254,7 +1285,9 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
             freezeAll(carryPlan.reason)
           } else if (
             carryPlan.needs.size > 0 &&
-            !(await pinStreamedPrecedents(runtime, lazyWorkbookRef, carryPlan.needs))
+            !(await whileBatchWaits(
+              pinStreamedPrecedents(runtime, lazyWorkbookRef, carryPlan.needs),
+            ))
           ) {
             freezeAll(
               'the cells they reference could not be loaded right now; ' +
@@ -1616,10 +1649,9 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
   } else {
     ctx.chartEditRef.current(
       op.chartPath,
-      await buildAiChartEdit(ctx.visualContext(), state, workbook, op),
+      await whileBatchWaits(buildAiChartEdit(ctx.visualContext(), state, workbook, op)),
     )
   }
-  run.markApplied()
 }
 
 /**

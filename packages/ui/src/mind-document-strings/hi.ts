@@ -34,6 +34,7 @@ export const hi = {
   notChanged: 'दस्तावेज़ में नहीं बदला गया',
   undo: 'पूर्ववत करें',
   undone: 'पूर्ववत किया गया',
+  noUndo: 'इस बदलाव को यहाँ से पूर्ववत नहीं किया जा सकता।',
   undoFailed: 'पूर्ववत नहीं हो सका।',
   pendingQuestion: 'सामग्री तैयार करें: {title}',
   answering: 'Mind जवाब दे रहा है…',

@@ -20,6 +20,8 @@ export interface MindDocumentView {
   messages: AskUniMessage[]
   /** a cursor when there are older ones */
   older?: string
+  /** the chat has a turn running in the main panel: it is left there until the person brings it */
+  busyElsewhere?: boolean
   /** a job waiting on the file, run once when the panel opens */
   pending?: { title: string }
   /** a turn left on the server from before this panel opened */
@@ -60,6 +62,24 @@ export interface MindBoxPort {
   empty(): boolean
 }
 
+/** a chat, and the words waiting to be sent into it */
+export interface MindLinkedChat {
+  /** null: nothing was asked in it yet */
+  conversationId: string | null
+  queued: string[]
+}
+
+/** what a web frame tells the page around it, which has a Mind panel of its own, and hears back */
+export interface MindHostLink {
+  /** this panel is up, turned to another chat, or its waiting words changed */
+  opened(chat: MindLinkedChat): void
+  /** Mind started or stopped changing the file */
+  busy(busy: boolean): void
+  moved(conversationId: string): void
+  /** the words that waited in the page's panel, now this one's to hold */
+  onPlace(listener: (chat: MindLinkedChat) => void): () => void
+}
+
 /**
  * One document's Mind. A refusal is thrown as `MindRouteError` with the server's code; anything
  * else is a lost connection.
@@ -76,6 +96,9 @@ export interface MindDocumentHost {
   recent(): Promise<MindConversation[]>
   /** keep the person's working mode, the one Mind has everywhere */
   saveMode(mode: AskUniWriteMode): Promise<void>
-  feedback: AskUniFeedbackApi
+  /** absent where answers cannot be rated: the buttons are not drawn */
+  feedback?: AskUniFeedbackApi
   openCitation?(c: { kind: AskUniCitationKind; href: string }): Promise<boolean>
+  /** absent where no page stands around the editor */
+  link?: MindHostLink
 }

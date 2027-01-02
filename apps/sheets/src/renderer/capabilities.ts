@@ -11,6 +11,7 @@
  * |------------------|----------------------------------------------------------------------------------|
  * | ai               | AI panel/dock + toggle, AI ribbon entries, ask-AI popover, AI presets            |
  * | webSearch / imageSearch / imageGeneration / createDocument | the matching AI tools         |
+ * | mindDocument     | web only: on = the AI panel is the document's Mind (off = the earlier panel)     |
  * | attachments      | the AI composer's attach button (no web attachment store in this frame)           |
  * | autoRename       | post-AI rename of untitled workbooks                                             |
  * | screenshot       | Insert > Screenshot                                                              |
@@ -37,6 +38,7 @@ import { createCapabilityReader } from '@genoffice/ui/capabilities'
 
 export type SheetsCapability =
   | 'ai'
+  | 'mindDocument'
   | 'attachments'
   | 'webSearch'
   | 'imageSearch'

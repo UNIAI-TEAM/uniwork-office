@@ -349,7 +349,7 @@ describe('save', () => {
     expect(dec(t.mock.bytesOf(t.file.fileId))).toBe('v1|0:0=42,1:2=7')
     // the session swapped onto the saved bytes
     expect(result.canceled).toBe(false)
-    if (result.canceled) return
+    if (result.canceled || 'sessionKept' in result) return
     expect(result.file.sessionId).not.toBe(wb.sessionId)
     expect(result.touchedEntries).toEqual(['xl/worksheets/sheet1.xml'])
     expect(t.fake.sessions.get(result.file.sessionId)).toBe('v1|0:0=42,1:2=7')
@@ -425,7 +425,8 @@ describe('save', () => {
     const call = t.mock.calls.find((c) => c.type === 'api.saveAs')!
     expect(call.payload).toMatchObject({ name: 'Budget.xlsx', sourceFileId: t.file.fileId })
     expect(result.canceled).toBe(false)
-    if (!result.canceled) expect(result.file.path).toMatch(/^uniwork:\/\/files\/f2\/Budget\.xlsx$/)
+    if (!result.canceled && 'file' in result)
+      expect(result.file.path).toMatch(/^uniwork:\/\/files\/f2\/Budget\.xlsx$/)
 
     t.mock.override('api.saveAs', () => Promise.reject(protocolError('cancelled')))
     const after = (result as { file: WorkbookFile }).file
@@ -440,7 +441,7 @@ describe('save', () => {
     let session = wb.sessionId
     t.desktop.onCloseSaveRequest(() => {
       void t.desktop.saveWorkbookEdits(saveRequest(session, [[0, 0, 9]])).then((r) => {
-        if (!r.canceled) session = r.file.sessionId
+        if (!r.canceled && 'file' in r) session = r.file.sessionId
         t.desktop.reportCloseSaveResult(true)
       })
     })
@@ -1351,7 +1352,8 @@ describe('draft recovery (C18)', () => {
     expect(save.payload).toMatchObject({ fileId: t.file.fileId, etag: t.file.etag })
     expect(dec(t.mock.bytesOf(t.file.fileId))).toBe('v1|0:0=5|')
     expect(result.canceled).toBe(false)
-    if (!result.canceled) expect(result.file.restoredFromRecovery).not.toBe(true)
+    if (!result.canceled && 'file' in result)
+      expect(result.file.restoredFromRecovery).not.toBe(true)
     expect(t.api.state.isDirty()).toBe(false)
     t.desktop.notifyPendingEdits(0)
     expect(t.api.state.isDirty()).toBe(false)
@@ -1818,7 +1820,7 @@ describe('readWorkbookRedactions', () => {
     })
     const saved = await t.desktop.saveWorkbookEdits(saveRequest(wb.sessionId, []))
     expect(saved.canceled).toBe(false)
-    if (saved.canceled) return
+    if (saved.canceled || 'sessionKept' in saved) return
     expect(await t.desktop.readWorkbookRedactions({ sessionId: saved.file.sessionId })).toEqual({
       status: 'ok',
       source: 'part',

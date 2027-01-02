@@ -34,6 +34,7 @@ export const th = {
   notChanged: 'ยังไม่ได้แก้ไขในเอกสาร',
   undo: 'เลิกทำ',
   undone: 'เลิกทำแล้ว',
+  noUndo: 'เลิกทำการเปลี่ยนแปลงนี้จากที่นี่ไม่ได้',
   undoFailed: 'เลิกทำไม่ได้',
   pendingQuestion: 'ร่างเนื้อหา: {title}',
   answering: 'Mind กำลังตอบ…',

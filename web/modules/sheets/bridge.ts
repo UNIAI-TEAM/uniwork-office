@@ -60,6 +60,7 @@ import {
   type SaveResult,
 } from '../../docs/protocol/types'
 import aiStubs from '../../docs/bridge/ai'
+import { frameMindHost } from '../shared/ai/mind-client'
 import { downloadBlob, openExternal as guardedExternal } from '../../docs/bridge/browser'
 import { TIMEOUTS, errorCode } from '../../docs/bridge/frame-port'
 import { ownHeadAfterUnknown } from '../../docs/bridge/head-match'
@@ -961,6 +962,8 @@ export function createSheetsWebApi(port: ModuleBridgePort, opts: SheetsWebApiOpt
 
   const desktopApi = {
     ...aiStubs,
+    // the document's Mind, where the host grants it (capability `mindDocument`)
+    mindHost: frameMindHost(port),
 
     // ---- open --------------------------------------------------------------
     async hasQueuedWorkbook(): Promise<boolean> {

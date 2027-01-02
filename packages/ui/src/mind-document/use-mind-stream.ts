@@ -28,10 +28,12 @@ export interface MindWork {
   changes: string[]
   /** where the edits agreed to on the last card were not made */
   left: string[]
-  /** takes the turn back; null when there is nothing to take back */
+  /** takes the turn back; null when that cannot be done now */
   undo: (() => Promise<void>) | null
   undone: boolean
   undoFailed: boolean
+  /** the turn changed the file, and the editor cannot take it back now */
+  noUndo: boolean
   /** what the editor said its undo could not take back */
   undoNote?: string | undefined
 }
@@ -57,11 +59,17 @@ export interface MindCardWaiting {
   answer: ((yes: boolean) => void) | null
 }
 
-const IDLE_WORK: MindWork = {
+/** what is kept of it: whether it can be undone is asked each time it is drawn */
+interface WorkState extends Omit<MindWork, 'undo' | 'noUndo'> {
+  /** how to take back the turn that is over and may have changed the file */
+  point: Point | null
+}
+
+const IDLE_WORK: WorkState = {
   running: false,
   changes: [],
   left: [],
-  undo: null,
+  point: null,
   undone: false,
   undoFailed: false,
 }
@@ -110,8 +118,12 @@ const ERROR_CODES: Record<string, AskUniV2ErrorCode> = {
 const isNotice = (notice: string | undefined): notice is AskUniV2Notice =>
   notice !== undefined && ASKUNI_V2_NOTICES.has(notice)
 
-/** puts the file back to one earlier state, on the editor it was read from */
-type Point = () => ReturnType<NonNullable<MindEditorPort['undo']>>
+/** one earlier state of the file, on the editor it was read from */
+interface Point {
+  /** whether the file can be put back to it now; undefined when it never left it */
+  reachable(): boolean | undefined
+  goBack(): ReturnType<NonNullable<MindEditorPort['undo']>>
+}
 
 export interface MindStreamOptions<S> {
   routes: MindRoutes | null
@@ -165,6 +177,8 @@ export interface MindStream<S> {
   join(turnId: string, segment: number, settled: (end: MindJoinEnd) => Promise<void>): void
   /** the chat is back in this panel */
   back(): void
+  /** the chat is at work somewhere else: nothing is asked here until it is brought back */
+  away(): void
   /** read the stored conversation again */
   reload(): void
 }
@@ -181,7 +195,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   const [moved, setMoved] = useState(false)
   const [cardWaiting, setCardWaiting] = useState(false)
   const [code, setCode] = useState<string | null>(null)
-  const [work, setWork] = useState<MindWork>(IDLE_WORK)
+  const [done, setWork] = useState<WorkState>(IDLE_WORK)
   const [review, setReview] = useState<MindCardWaiting | null>(null)
   const [usage, setUsage] = useState<MindUsageTotals | null>(null)
   /** how to put the file back as it was before each answer that changed it, oldest first */
@@ -252,7 +266,11 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
           onText(text) {
             if (!live.current.joined) patch({ draft: text })
           },
-          onToolStart: () => setWork((w) => ({ ...w, running: true })),
+          onToolStart(_, snapshotBefore) {
+            // a tool a stop cuts off never says what it changed: an editor that can tell is asked
+            if (live.current.editor?.undoable) live.current.snapshot ??= snapshotBefore
+            setWork((w) => ({ ...w, running: true }))
+          },
           onToolExecuted({ execution, snapshotBefore }) {
             if (snapshotBefore !== undefined) live.current.snapshot = snapshotBefore
             setWork((w) => ({
@@ -264,14 +282,16 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
           onRunEnd(_, { mutated }) {
             setReview(null)
             const { answer, editor, snapshot } = live.current
-            let undo: (() => Promise<void>) | null = null
+            let point: Point | null = null
             if (mutated && editor?.undo && snapshot !== undefined) {
-              const point: Point = () => editor.undo!(snapshot)
+              point = {
+                reachable: () => (editor.undoable ? editor.undoable(snapshot) : true),
+                goBack: () => editor.undo!(snapshot),
+              }
               if (answer) points.current.set(answer, point)
               else live.current.unnamed = point
-              undo = () => takeBack(point, answer)
             }
-            setWork((w) => ({ ...w, running: false, undo }))
+            setWork((w) => ({ ...w, running: false, point }))
           },
           onMessage(message) {
             live.current.answer = message.id
@@ -357,14 +377,14 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     undoing.current = true
     setRestoring(true)
     const shown = shownTurns.current
-    const say = (next: Partial<MindWork>): void => {
+    const say = (next: Partial<WorkState>): void => {
       if (shown === shownTurns.current) setWork((w) => ({ ...w, ...next }))
     }
     try {
-      const note = await point()
+      const note = await point.goBack()
       if (from >= 0) ids.slice(from).forEach((id) => points.current.delete(id))
       live.current.unnamed = undefined
-      say({ undo: null, undone: true, undoFailed: false, undoNote: note || undefined })
+      say({ point: null, undone: true, undoFailed: false, undoNote: note || undefined })
     } catch (err) {
       console.warn('[mind] undo failed', err)
       say({ undone: false, undoNote: undefined, undoFailed: true })
@@ -374,9 +394,17 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     }
   }
 
+  const { point: last, ...told } = done
+  const reachable = last && !held() ? last.reachable() : undefined
+  const work: MindWork = {
+    ...told,
+    undo: last && reachable ? () => takeBack(last, live.current.answer) : null,
+    noUndo: reachable === false,
+  }
+
   const rollBack = (messageId: string): (() => void) | undefined => {
     const point = points.current.get(messageId)
-    if (!point || held()) return undefined
+    if (!point || held() || !point.reachable()) return undefined
     // the last turn has its undo in the work line
     if (messageId === live.current.answer && work.undo) return undefined
     return () => void takeBack(point, messageId)
@@ -527,6 +555,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   )
 
   const back = useCallback(() => setMoved(false), [])
+  const away = useCallback(() => setMoved(true), [])
   const dismiss = useCallback(() => {
     live.current.last = null
     clear()
@@ -572,6 +601,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     runPending,
     join,
     back,
+    away,
     reload,
   }
 }

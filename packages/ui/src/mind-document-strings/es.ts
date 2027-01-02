@@ -34,6 +34,7 @@ export const es = {
   notChanged: 'Sin cambiar en el documento',
   undo: 'Deshacer',
   undone: 'Deshecho',
+  noUndo: 'Este cambio no se puede deshacer desde aquí.',
   undoFailed: 'No se pudo deshacer.',
   pendingQuestion: 'Redactar el contenido: {title}',
   answering: 'Mind está respondiendo…',

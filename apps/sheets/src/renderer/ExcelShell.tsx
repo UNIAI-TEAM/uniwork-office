@@ -21,6 +21,10 @@ import {
   UniAiMark,
   useAiSidebarEnabled,
   useUniworkSendGate,
+  SpinField,
+  fieldLabel,
+  stepOnGrid,
+  type StepDirection,
   type AiTokenUsageView,
 } from '@genoffice/ui'
 
@@ -44,6 +48,13 @@ import { sheetContextMenuAction } from './sheet-context-menu'
 
 import { ColorDropdown } from './ColorDropdown'
 import { FormatCellsDialog, type FormatCellsTab } from './FormatCellsDialog'
+import type { FormatSummary } from './format-summary'
+import { PageMarginsDialog } from './PageMarginsDialog'
+import { firstSortColumn, sortColumnLabel, type SortColumn } from './sort-columns'
+import { useErrorSlot, type FieldFailure } from './error-slot'
+import { EXCEL_MAX_COL_WIDTH_CHARS, EXCEL_MAX_ROW_HEIGHT_PT } from './axis-size-limit'
+import type { PageMarginsSetting } from '@genoffice/xlsx-gateway/shared/edit-schemas'
+import type { PrintMargins } from './print-settings'
 import type { SheetPasswordHash } from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
 import { AllowEditRangesDialog } from './AllowEditRangesDialog'
 import { ProtectSheetDialog } from './ProtectSheetDialog'
@@ -60,7 +71,12 @@ import {
 } from './paste-special'
 import { COLOR_SCHEMES, FONT_SCHEMES, THEME_PRESETS } from './themes'
 import { useI18n, type StringKey } from './i18n/locale'
-import { NameManagerDialog, type DefinedNameAction, type DefinedNameRow } from './NameManagerDialog'
+import {
+  NameManagerDialog,
+  type DefinedNameAction,
+  type DefinedNameFailure,
+  type DefinedNameRow,
+} from './NameManagerDialog'
 import {
   NUMBER_FORMAT_LABEL,
   categoryOptionForPattern,
@@ -79,13 +95,14 @@ import {
   isGridKeyTarget,
   shouldInterceptClearSelection,
 } from './clear-selection-keyboard'
+import { COMMA_STYLE, PERCENT_STYLE, ribbonAccountingStyle } from './excel-format-shortcuts'
 import {
-  accountingStyle,
-  COMMA_STYLE,
-  PERCENT_STYLE,
-  RIBBON_CURRENCY_SYMBOL,
-} from './excel-format-shortcuts'
-import { isModalOpen, resolveGlobalShortcut } from './global-shortcuts'
+  isClearKeyUnderDialog,
+  isFindKeyUnderDialog,
+  isHistoryKeyUnderDialog,
+  isModalOpen,
+  resolveGlobalShortcut,
+} from './global-shortcuts'
 import { findShortcut } from '@genoffice/shortcuts'
 import {
   clipboardAria,
@@ -105,6 +122,7 @@ import type { AttachmentMeta, WorkbookQueriesResult } from '../shared/desktop-ap
 import { AiChatPanel, type AiChatMessage } from './ai/AiChatPanel'
 import { copilotShellClass, resolveCopilotOpen } from './ai/copilot-open'
 import { AiSelectionAsk } from './ai/AiSelectionAsk'
+import { SheetsMindPanel, type SheetsMindPanelProps } from './ai/SheetsMindPanel'
 import type { SelectionAskAnchor } from './ai/selection-ask'
 import {
   PivotDialog,
@@ -143,7 +161,7 @@ import { PrintDialog } from './PrintDialog'
 import type { HeaderFooterParts } from './edit-journal'
 import { cap, isViewOnly, platform } from './capabilities'
 import { isNarrowViewport } from './narrow-layout'
-import { useModalDialog } from './modal-dialog'
+import { onEnter, useModalDialog } from './modal-dialog'
 import type { SelectedTableRibbon } from './table-design-actions'
 import type { TableOptionKey } from './table-design'
 import { builtinTablePalette, tableStyleNames, type TableStyleFamily } from './table-styles'
@@ -331,6 +349,8 @@ interface ExcelShellProps {
   /// Drag endpoint and viewport bounds used to place the localized trigger.
   readonly aiSelectionAskAnchor: SelectionAskAnchor | null
   readonly onAiSelectionAskDismiss: () => void
+  /** the ask box's unsent request, kept between openings */
+  readonly aiAskDraft: { current: string }
   readonly onAiScopeDismiss: () => void
   /// Citation link in an AI answer: jumps the grid to the cited cell/range.
   readonly onAiCitation: (href: string) => void
@@ -374,6 +394,12 @@ interface ExcelShellProps {
   readonly aiViewOnly?: boolean
   /// ask_clarification card waiting for the user (docked in the AI composer slot).
   readonly aiClarify?: ComponentProps<typeof AiChatPanel>['clarify']
+  /**
+   * The document's Mind in the AI dock instead of the chat panel (web frames that have it);
+   * null while the frame does not know yet, absent otherwise
+   */
+  readonly mind?:
+    Omit<SheetsMindPanelProps, 'isOpen' | 'hideRail' | 'onExpand' | 'onCollapse'> | null | undefined
   /// Non-null while a floating chart is selected in the grid.
   readonly selectedChart: SelectedChartRibbon | null
   /// Non-null while an editable shape is selected (Shape Format tab).
@@ -389,7 +415,18 @@ interface ExcelShellProps {
   /// Default range for the Ctrl+T dialog (selection widened to its data block).
   readonly onGetCreateTableRange: () => string
   /// Column choices of the active selection, read when the Sort dialog opens.
-  readonly onGetSortColumns: () => { label: string; colIndex: number }[]
+  readonly onGetSortColumns: () => SortColumn[]
+  /// Sort ▸ Custom Sort: selects the list to sort, then calls `open` with the key column.
+  readonly onPrepareCustomSort: (open: (keyColumn: number | null) => void) => void
+  /// Data ▸ Filter and the Watch Window are on, echoed by their buttons.
+  readonly filterOn: boolean
+  readonly watchWindowOpen: boolean
+  /// What the selected cells have in common, read when Format Cells opens.
+  readonly onReadFormatSummary: () => FormatSummary | null
+  /// Current row height (points) or column width (characters) of the selection.
+  readonly onReadAxisSize: (axis: 'row' | 'col') => number | null
+  /// Format pane docked beside the grid (Format Picture).
+  readonly sidePane?: React.ReactNode
   /// Effective protection of the active sheet (null = unknown / demo).
   readonly onGetSheetProtection: () => { protected: boolean; hasPassword: boolean } | null
   /// Protect Sheet dialog result; resolve to an error message or null.
@@ -438,11 +475,11 @@ interface ExcelShellProps {
     sheets: { id: string; name: string }[]
     activeSheetId: string | null
   }
-  readonly onDefinedNameAction: (action: DefinedNameAction) => string | null
+  readonly onDefinedNameAction: (action: DefinedNameAction) => DefinedNameFailure | null
   /// Subtotals use the selection; pivots pass their resolved source range.
   readonly onGetPivotFields: (sourceRange?: string) => PivotField[]
   readonly onGetSourceRange: () => string
-  readonly onCreatePivot: (request: PivotCreateRequest) => string | null
+  readonly onCreatePivot: (request: PivotCreateRequest) => FieldFailure<'target'> | null
   /// PivotTable Fields pane: seed of the pivot under the cursor (null = App
   /// already showed why), the apply callback, and the member list of one
   /// source field for the report-filter item picker.
@@ -510,7 +547,9 @@ export interface PageLayoutEcho {
   readonly scale?: number | undefined
   readonly fitToWidth?: number | undefined
   readonly fitToHeight?: number | undefined
-  readonly margins?: 'normal' | 'wide' | 'narrow' | undefined
+  readonly margins?: PageMarginsSetting | undefined
+  /// What the active sheet prints with (session over file), in inches.
+  readonly effectiveMargins: PrintMargins
   readonly printGridlines?: boolean | undefined
   readonly printHeadings?: boolean | undefined
   readonly showGridlines: boolean
@@ -563,6 +602,12 @@ export function ExcelShell({
   onAddPastedImage,
   onRemoveAttachment,
   onGetSortColumns,
+  onPrepareCustomSort,
+  filterOn,
+  watchWindowOpen,
+  onReadFormatSummary,
+  onReadAxisSize,
+  sidePane,
   onGetSheetProtection,
   onProtectSheet,
   onUnprotectSheet,
@@ -621,6 +666,7 @@ export function ExcelShell({
   aiScopeLocked,
   aiSelectionAskAnchor,
   onAiSelectionAskDismiss,
+  aiAskDraft,
   onAiScopeDismiss,
   onAiCitation,
   onCommand,
@@ -647,6 +693,7 @@ export function ExcelShell({
   autoSaveHidden = false,
   aiViewOnly = false,
   aiClarify = null,
+  mind,
   selectedChart,
   selectedShape,
   selectedTable,
@@ -779,7 +826,8 @@ export function ExcelShell({
   const [showFormatCells, setShowFormatCells] = useState<FormatCellsTab | null>(null)
   const [axisSizeTarget, setAxisSizeTarget] = useState<'row' | 'col' | null>(null)
   const [showLinkDialog, setShowLinkDialog] = useState(false)
-  const [showSortDialog, setShowSortDialog] = useState(false)
+  /// Non-null while the Sort dialog is open; see onPrepareCustomSort for `keyColumn`.
+  const [sortDialog, setSortDialog] = useState<{ readonly keyColumn: number | null } | null>(null)
   const [showDedupeDialog, setShowDedupeDialog] = useState(false)
   const [showCreateTable, setShowCreateTable] = useState(false)
   const [showResizeTable, setShowResizeTable] = useState(false)
@@ -867,6 +915,7 @@ export function ExcelShell({
     return () => document.removeEventListener('contextmenu', onContextMenu)
   }, [])
   const [showHeaderFooter, setShowHeaderFooter] = useState(false)
+  const [showPageMargins, setShowPageMargins] = useState(false)
   const [printRevision, setPrintRevision] = useState(0)
   const [showAllowEditRanges, setShowAllowEditRanges] = useState(false)
   const [protectSheetMode, setProtectSheetMode] = useState<'protect' | 'unprotect' | null>(null)
@@ -883,7 +932,8 @@ export function ExcelShell({
     else if (command === 'row-height-open') setAxisSizeTarget('row')
     else if (command === 'col-width-open') setAxisSizeTarget('col')
     else if (command === 'link-open') setShowLinkDialog(true)
-    else if (command === 'sort-custom-open') setShowSortDialog(true)
+    else if (command === 'sort-custom-open')
+      onPrepareCustomSort((keyColumn) => setSortDialog({ keyColumn }))
     else if (command === 'remove-duplicates-open') setShowDedupeDialog(true)
     else if (command === 'table-create-open') setShowCreateTable(true)
     else if (command === 'table-resize-open') setShowResizeTable(true)
@@ -903,6 +953,7 @@ export function ExcelShell({
     else if (command === PASTE_SPECIAL_OPEN_SHELL_COMMAND) {
       void onReadPasteSpecialSource().then((source) => setPasteSpecialSource(source))
     } else if (command === 'header-footer-open') setShowHeaderFooter(true)
+    else if (command === 'page-layout:margins:custom') setShowPageMargins(true)
     else if (command === 'allow-edit-ranges-open') setShowAllowEditRanges(true)
     else if (command === 'sheet-protect') {
       const protection = onGetSheetProtection()
@@ -991,9 +1042,15 @@ export function ExcelShell({
   useEffect(() => {
     const onKeyDownCapture = (event: KeyboardEvent): void => {
       if (openingWorkbookRef.current) return
+      if (isFindKeyUnderDialog(event, IS_MAC) || isHistoryKeyUnderDialog(event)) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        return
+      }
       if (!shouldInterceptClearSelection(event, onIsCellEditingRef.current())) return
       event.preventDefault()
       event.stopImmediatePropagation()
+      if (isClearKeyUnderDialog(event.target)) return
       onCommandRef.current('clear-contents')
     }
     window.addEventListener('keydown', onKeyDownCapture, true)
@@ -1219,6 +1276,8 @@ export function ExcelShell({
           formulaBarVisible={formulaBarVisible}
           crossHighlightVisible={crossHighlightVisible}
           splitActive={splitActive}
+          filterOn={filterOn}
+          watchWindowOpen={watchWindowOpen}
           pageLayoutView={pageLayoutView}
           showRuler={showRuler}
           zoomPercent={zoomPercent}
@@ -1254,7 +1313,16 @@ export function ExcelShell({
 
       {/* AI panel docks on the left, full height under the ribbon (unified with docs) */}
       <div className="sheet-body">
-        {cap('ai') && (
+        {cap('ai') && mind && (
+          <SheetsMindPanel
+            {...mind}
+            isOpen={isCopilotOpen}
+            hideRail={!aiSidebarEnabled}
+            onExpand={() => setIsCopilotOpen(true)}
+            onCollapse={() => setIsCopilotOpen(false)}
+          />
+        )}
+        {cap('ai') && mind === undefined && (
           <AiChatPanel
             isOpen={isCopilotOpen}
             {...(askUniBindingKey !== undefined ? { askUniBindingKey } : {})}
@@ -1333,10 +1401,12 @@ export function ExcelShell({
               </div>
             )}
           </section>
+          {sidePane}
           {cap('ai') && aiSelectionAskAnchor && aiScopeRange && !aiBusy && (
             <AiSelectionAsk
               anchor={aiSelectionAskAnchor}
               range={aiScopeRange}
+              draft={aiAskDraft}
               onDismiss={onAiSelectionAskDismiss}
               onSend={(instruction) => {
                 setIsCopilotOpen(true)
@@ -1451,7 +1521,7 @@ export function ExcelShell({
       </div>
       {showFormatCells && (
         <FormatCellsDialog
-          selectionFormat={selectionFormat}
+          readFormat={onReadFormatSummary}
           anchorValue={onGetAnchorValue()}
           onCommand={onCommand}
           onClose={() => setShowFormatCells(null)}
@@ -1461,6 +1531,7 @@ export function ExcelShell({
       {axisSizeTarget && (
         <AxisSizeDialog
           axis={axisSizeTarget}
+          readSize={onReadAxisSize}
           onCommand={onCommand}
           onClose={() => setAxisSizeTarget(null)}
         />
@@ -1486,11 +1557,12 @@ export function ExcelShell({
           onClose={() => setChartTextTarget(null)}
         />
       )}
-      {showSortDialog && (
+      {sortDialog && (
         <SortDialog
           columns={onGetSortColumns()}
+          keyColumn={sortDialog.keyColumn}
           onCommand={onCommand}
-          onClose={() => setShowSortDialog(false)}
+          onClose={() => setSortDialog(null)}
         />
       )}
       {showDedupeDialog && (
@@ -1698,6 +1770,13 @@ export function ExcelShell({
           }}
         />
       )}
+      {showPageMargins && (
+        <PageMarginsDialog
+          initial={pageLayout.effectiveMargins}
+          onCommand={onCommand}
+          onClose={() => setShowPageMargins(false)}
+        />
+      )}
       <SheetTabContextMenu
         actions={sheetTabActions}
         getSheetProtected={() => onGetSheetProtection()?.protected ?? null}
@@ -1712,16 +1791,18 @@ const NO_SORT_LEVEL = -1
 
 function SortDialog({
   columns,
+  keyColumn,
   onCommand,
   onClose,
 }: {
-  readonly columns: { label: string; colIndex: number }[]
+  readonly columns: readonly SortColumn[]
+  readonly keyColumn: number | null
   readonly onCommand: (command: string) => void
   readonly onClose: () => void
 }): React.JSX.Element {
   const { t } = useI18n()
   const [hasHeader, setHasHeader] = useState(true)
-  const first = columns[0]?.colIndex ?? NO_SORT_LEVEL
+  const first = firstSortColumn(columns, keyColumn) ?? NO_SORT_LEVEL
   const [levels, setLevels] = useState<{ colIndex: number; order: 'a' | 'd' }[]>([
     { colIndex: first, order: 'a' },
     { colIndex: NO_SORT_LEVEL, order: 'a' },
@@ -1744,61 +1825,69 @@ function SortDialog({
   }
   const modal = useModalDialog(onClose)
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
-      <div
-        className="format-cells-dialog sort-dialog"
-        role="dialog"
-        {...modal}
-        aria-label={t('appCustomSort')}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header>{t('appSort')}</header>
-        <div className="dialog-body">
-          <label className="sort-header-check">
-            <input
-              type="checkbox"
-              checked={hasHeader}
-              onChange={(event) => setHasHeader(event.target.checked)}
-            />
-            {t('appMyDataHasHeaders')}
-          </label>
-          {levels.map((level, index) => (
-            <div className="sort-level" key={index}>
-              <span>{t(index === 0 ? 'appSortBy' : 'appThenBy')}</span>
-              <Dropdown
-                ariaLabel={t(index === 0 ? 'appSortBy' : 'appThenBy')}
-                searchPlaceholder={t('appDropdownSearch')}
-                value={String(level.colIndex)}
-                options={[
-                  ...(index > 0 ? [{ value: String(NO_SORT_LEVEL), label: t('appSortNone') }] : []),
-                  ...columns.map((column) => ({
-                    value: String(column.colIndex),
-                    label: column.label,
-                  })),
-                ]}
-                onPick={(v) => setLevel(index, { colIndex: Number(v) })}
-              />
-              <Dropdown
-                value={level.order}
-                options={[
-                  { value: 'a', label: t('appSortAsc') },
-                  { value: 'd', label: t('appSortDesc') },
-                ]}
-                onPick={(v) => setLevel(index, { order: v })}
-              />
+    <div className="modal-backdrop dialog-backdrop">
+      <div className="modal dlg sort-dlg" role="dialog" {...modal} aria-label={t('appCustomSort')}>
+        <h2>{t('appSort')}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <div className="dlg-check-list">
+              <label className="dlg-check">
+                <input
+                  type="checkbox"
+                  checked={hasHeader}
+                  onChange={(event) => setHasHeader(event.target.checked)}
+                />
+                {t('appMyDataHasHeaders')}
+              </label>
             </div>
-          ))}
+            <div className="sort-dlg-levels">
+              <span className="sort-dlg-head sort-dlg-column">{t('dlgAdvFilterColumn')}</span>
+              <span className="sort-dlg-head">{t('dlgSortOrder')}</span>
+              {levels.map((level, index) => (
+                <div className="dlg-field" key={index}>
+                  <span className="dlg-label">{t(index === 0 ? 'appSortBy' : 'appThenBy')}</span>
+                  <Dropdown
+                    ariaLabel={t(index === 0 ? 'appSortBy' : 'appThenBy')}
+                    searchPlaceholder={t('appDropdownSearch')}
+                    value={String(level.colIndex)}
+                    options={[
+                      ...(index > 0
+                        ? [{ value: String(NO_SORT_LEVEL), label: t('appSortNone') }]
+                        : []),
+                      ...columns.map((column) => ({
+                        value: String(column.colIndex),
+                        label: sortColumnLabel(column, hasHeader),
+                      })),
+                    ]}
+                    onPick={(v) => setLevel(index, { colIndex: Number(v) })}
+                  />
+                  <Dropdown
+                    value={level.order}
+                    options={[
+                      { value: 'a', label: t('appSortAsc') },
+                      { value: 'd', label: t('appSortDesc') },
+                    ]}
+                    onPick={(v) => setLevel(index, { order: v })}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
-        <footer className="dialog-actions">
-          <button onClick={onClose}>{t('appCancel')}</button>
+        <div className="modal-actions">
+          <span className="dlg-actions-gap" />
+          <button type="button" onClick={onClose}>
+            {t('appCancel')}
+          </button>
           <button
+            type="button"
             className="primary"
             disabled={levels.every((level) => level.colIndex === NO_SORT_LEVEL)}
             onClick={apply}
           >
             {t('appOk')}
           </button>
-        </footer>
+        </div>
       </div>
     </div>
   )
@@ -1815,29 +1904,36 @@ function RemoveDuplicatesDialog({
   const [hasHeader, setHasHeader] = useState(true)
   const modal = useModalDialog(onClose)
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
+    <div className="modal-backdrop dialog-backdrop">
       <div
-        className="format-cells-dialog sort-dialog"
+        className="modal dlg dedupe-dlg"
         role="dialog"
         {...modal}
         aria-label={t('appRemoveDuplicates')}
-        onClick={(event) => event.stopPropagation()}
       >
-        <header>{t('appRemoveDuplicates')}</header>
-        <div className="dialog-body">
-          <p className="dialog-note">{t('appRemoveDuplicatesNote')}</p>
-          <label className="sort-header-check">
-            <input
-              type="checkbox"
-              checked={hasHeader}
-              onChange={(event) => setHasHeader(event.target.checked)}
-            />
-            {t('appMyDataHasHeaders')}
-          </label>
+        <h2>{t('appRemoveDuplicates')}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <div className="dlg-check-list">
+              <label className="dlg-check">
+                <input
+                  type="checkbox"
+                  checked={hasHeader}
+                  onChange={(event) => setHasHeader(event.target.checked)}
+                />
+                {t('appMyDataHasHeaders')}
+              </label>
+            </div>
+            <p className="dlg-note">{t('appRemoveDuplicatesNote')}</p>
+          </div>
         </div>
-        <footer className="dialog-actions">
-          <button onClick={onClose}>{t('appCancel')}</button>
+        <div className="modal-actions">
+          <span className="dlg-actions-gap" />
+          <button type="button" onClick={onClose}>
+            {t('appCancel')}
+          </button>
           <button
+            type="button"
             className="primary"
             onClick={() => {
               onCommand(`remove-duplicates:${hasHeader ? 1 : 0}`)
@@ -1846,7 +1942,7 @@ function RemoveDuplicatesDialog({
           >
             {t('appOk')}
           </button>
-        </footer>
+        </div>
       </div>
     </div>
   )
@@ -2019,44 +2115,45 @@ function TableRangeDialog({
     onClose()
   }
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
-      <div
-        className="format-cells-dialog sort-dialog"
-        role="dialog"
-        {...modal}
-        aria-label={title}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header>{title}</header>
-        <div className="dialog-body">
-          <p className="dialog-note">{note}</p>
-          <input
-            className="table-range-input"
-            autoFocus
-            value={range}
-            spellCheck={false}
-            onChange={(event) => setRange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') submit()
-            }}
-          />
-          {headersOption && (
-            <label className="sort-header-check">
+    <div className="modal-backdrop dialog-backdrop">
+      <div className="modal dlg table-range-dlg" role="dialog" {...modal} aria-label={title}>
+        <h2>{title}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <label className="dlg-above">
+              <span className="dlg-label">{fieldLabel(note)}</span>
               <input
-                type="checkbox"
-                checked={headers}
-                onChange={(event) => setHeaders(event.target.checked)}
+                className="dlg-input"
+                autoFocus
+                value={range}
+                spellCheck={false}
+                onChange={(event) => setRange(event.target.value)}
+                onKeyDown={onEnter(submit)}
               />
-              {t('appMyTableHasHeaders')}
             </label>
-          )}
+            {headersOption && (
+              <div className="dlg-check-list">
+                <label className="dlg-check">
+                  <input
+                    type="checkbox"
+                    checked={headers}
+                    onChange={(event) => setHeaders(event.target.checked)}
+                  />
+                  {t('appMyTableHasHeaders')}
+                </label>
+              </div>
+            )}
+          </div>
         </div>
-        <footer className="dialog-actions">
-          <button onClick={onClose}>{t('appCancel')}</button>
-          <button className="primary" onClick={submit}>
+        <div className="modal-actions">
+          <span className="dlg-actions-gap" />
+          <button type="button" onClick={onClose}>
+            {t('appCancel')}
+          </button>
+          <button type="button" className="primary" disabled={range.trim() === ''} onClick={submit}>
             {t('appOk')}
           </button>
-        </footer>
+        </div>
       </div>
     </div>
   )
@@ -2084,36 +2181,37 @@ function ChartTextDialog({
   }
   const modal = useModalDialog(onClose)
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
-      <div
-        className="format-cells-dialog link-dialog"
-        role="dialog"
-        {...modal}
-        aria-label={t(heading)}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header>{t(heading)}</header>
-        <div className="dialog-body">
-          <label>
-            {t(target === 'title' ? 'appTitleText' : 'appAxisTitleText')}
-            <input
-              autoFocus
-              type="text"
-              value={value}
-              maxLength={255}
-              onChange={(event) => setValue(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') apply()
-              }}
-            />
-          </label>
+    <div className="modal-backdrop dialog-backdrop">
+      <div className="modal dlg chart-text-dlg" role="dialog" {...modal} aria-label={t(heading)}>
+        <h2>{t(heading)}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <div className="dlg-grid dlg-one">
+              <label className="dlg-field">
+                <span className="dlg-label">
+                  {t(target === 'title' ? 'appTitleText' : 'appAxisTitleText')}
+                </span>
+                <input
+                  autoFocus
+                  type="text"
+                  value={value}
+                  maxLength={255}
+                  onChange={(event) => setValue(event.target.value)}
+                  onKeyDown={onEnter(apply)}
+                />
+              </label>
+            </div>
+          </div>
         </div>
-        <footer className="dialog-actions">
-          <button onClick={onClose}>{t('appCancel')}</button>
-          <button className="primary" onClick={apply}>
+        <div className="modal-actions">
+          <span className="dlg-actions-gap" />
+          <button type="button" onClick={onClose}>
+            {t('appCancel')}
+          </button>
+          <button type="button" className="primary" onClick={apply}>
             {t('appOk')}
           </button>
-        </footer>
+        </div>
       </div>
     </div>
   )
@@ -2123,55 +2221,82 @@ function ChartTextDialog({
 /// Column Width). Applies to the rows/columns of the current selection.
 function AxisSizeDialog({
   axis,
+  readSize,
   onCommand,
   onClose,
 }: {
   readonly axis: 'row' | 'col'
+  readonly readSize: (axis: 'row' | 'col') => number | null
   readonly onCommand: (command: string) => void
   readonly onClose: () => void
 }): React.JSX.Element {
   const { t } = useI18n()
-  const [value, setValue] = useState('')
-  const max = axis === 'row' ? 409.5 : 255
+  const [initial] = useState(() => {
+    const size = readSize(axis)
+    return size === null ? '' : String(Math.round(size * 100) / 100)
+  })
+  const [value, setValue] = useState(initial)
+  const max = axis === 'row' ? EXCEL_MAX_ROW_HEIGHT_PT : EXCEL_MAX_COL_WIDTH_CHARS
   const parsed = Number(value.trim().replace(',', '.'))
   const valid = value.trim() !== '' && Number.isFinite(parsed) && parsed >= 0 && parsed <= max
+  const { slot, invalid } = useErrorSlot(
+    valid || value.trim() === ''
+      ? null
+      : { field: 'size', text: t('dlgZoomRangeError', { min: 0, max }) },
+  )
   const apply = (): void => {
     if (!valid) return
-    onCommand(`${axis === 'row' ? 'row-height' : 'col-width'}:${parsed}`)
+    if (value !== initial) onCommand(`${axis === 'row' ? 'row-height' : 'col-width'}:${parsed}`)
     onClose()
+  }
+  const step = (direction: StepDirection): void => {
+    if (Number.isFinite(parsed))
+      setValue(String(stepOnGrid(parsed, direction, { step: 1, min: 0, max })))
   }
   const modal = useModalDialog(onClose)
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
+    <div className="modal-backdrop dialog-backdrop">
       <div
-        className="format-cells-dialog link-dialog"
+        className="modal dlg axis-size-dlg"
         role="dialog"
         {...modal}
         aria-label={t(axis === 'row' ? 'appRowHeight' : 'appColWidth')}
-        onClick={(event) => event.stopPropagation()}
       >
-        <header>{t(axis === 'row' ? 'appRowHeight' : 'appColWidth')}</header>
-        <div className="dialog-body">
-          <label>
-            {t(axis === 'row' ? 'appRowHeightLabel' : 'appColWidthLabel')}
-            <input
-              autoFocus
-              type="text"
-              inputMode="decimal"
-              value={value}
-              onChange={(event) => setValue(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') apply()
-              }}
-            />
-          </label>
+        <h2>{t(axis === 'row' ? 'appRowHeight' : 'appColWidth')}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <div className="dlg-grid">
+              <label className="dlg-field">
+                <span className="dlg-label">
+                  {t(axis === 'row' ? 'appRowHeightLabel' : 'appColWidthLabel')}
+                </span>
+                <SpinField onStep={step}>
+                  <input
+                    autoFocus
+                    onFocus={(event) => event.target.select()}
+                    type="text"
+                    inputMode="decimal"
+                    value={value}
+                    {...invalid('size')}
+                    onChange={(event) => setValue(event.target.value)}
+                    onKeyDown={onEnter(apply)}
+                  />
+                </SpinField>
+              </label>
+              {slot('size')}
+              {slot('end')}
+            </div>
+          </div>
         </div>
-        <footer className="dialog-actions">
-          <button onClick={onClose}>{t('appCancel')}</button>
-          <button className="primary" disabled={!valid} onClick={apply}>
+        <div className="modal-actions">
+          <span className="dlg-actions-gap" />
+          <button type="button" onClick={onClose}>
+            {t('appCancel')}
+          </button>
+          <button type="button" className="primary" disabled={!valid} onClick={apply}>
             {t('appOk')}
           </button>
-        </footer>
+        </div>
       </div>
     </div>
   )
@@ -2194,33 +2319,36 @@ function LinkDialog({
   }
   const modal = useModalDialog(onClose)
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
+    <div className="modal-backdrop dialog-backdrop">
       <div
-        className="format-cells-dialog link-dialog"
+        className="modal dlg cell-link-dlg"
         role="dialog"
         {...modal}
         aria-label={t(currentTarget ? 'appEditLinkTitle' : 'appInsertLinkTitle')}
-        onClick={(event) => event.stopPropagation()}
       >
-        <header>{t(currentTarget ? 'appEditLinkTitle' : 'appInsertLinkTitle')}</header>
-        <div className="dialog-body">
-          <label>
-            {t('appLinkAddressLabel')}
-            <input
-              autoFocus
-              type="text"
-              value={value}
-              placeholder={t('appLinkPlaceholder')}
-              onChange={(event) => setValue(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') apply()
-              }}
-            />
-          </label>
+        <h2>{t(currentTarget ? 'appEditLinkTitle' : 'appInsertLinkTitle')}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <div className="dlg-grid dlg-one">
+              <label className="dlg-field">
+                <span className="dlg-label">{t('dlgHyperlinkAddress')}</span>
+                <input
+                  autoFocus
+                  type="text"
+                  aria-label={t('appLinkAddressLabel')}
+                  value={value}
+                  placeholder={t('appLinkPlaceholder')}
+                  onChange={(event) => setValue(event.target.value)}
+                  onKeyDown={onEnter(apply)}
+                />
+              </label>
+            </div>
+          </div>
         </div>
-        <footer className="dialog-actions">
+        <div className="modal-actions">
           {currentTarget && (
             <button
+              type="button"
               onClick={() => {
                 onCommand('link-remove')
                 onClose()
@@ -2229,11 +2357,14 @@ function LinkDialog({
               {t('appRemoveLink')}
             </button>
           )}
-          <button onClick={onClose}>{t('appCancel')}</button>
-          <button className="primary" disabled={!value.trim()} onClick={apply}>
+          <span className="dlg-actions-gap" />
+          <button type="button" onClick={onClose}>
+            {t('appCancel')}
+          </button>
+          <button type="button" className="primary" disabled={!value.trim()} onClick={apply}>
             {t('appOk')}
           </button>
-        </footer>
+        </div>
       </div>
     </div>
   )
@@ -2252,6 +2383,8 @@ function Ribbon({
   formulaBarVisible,
   crossHighlightVisible,
   splitActive,
+  filterOn,
+  watchWindowOpen,
   pageLayoutView,
   showRuler,
   zoomPercent,
@@ -2287,6 +2420,8 @@ function Ribbon({
   readonly formulaBarVisible: boolean
   readonly crossHighlightVisible: boolean
   readonly splitActive: boolean
+  readonly filterOn: boolean
+  readonly watchWindowOpen: boolean
   readonly pageLayoutView: boolean
   readonly showRuler: boolean
   readonly zoomPercent: number
@@ -3064,12 +3199,18 @@ function Ribbon({
             t('appMargins'),
             '⿴',
             t('appMarginsTitle', {
-              value: pageLayout.margins ? marginLabels[pageLayout.margins] : t('appAsSavedInFile'),
+              value:
+                typeof pageLayout.margins === 'string'
+                  ? marginLabels[pageLayout.margins]
+                  : pageLayout.margins
+                    ? t('appMarginCustom')
+                    : t('appAsSavedInFile'),
             }),
             [
               { value: 'page-layout:margins:normal', label: t('appMarginNormal') },
               { value: 'page-layout:margins:wide', label: t('appMarginWide') },
               { value: 'page-layout:margins:narrow', label: t('appMarginNarrow') },
+              { value: 'page-layout:margins:custom', label: t('appMarginCustomOpen') },
             ],
           )}
           {largeMenu(
@@ -3342,6 +3483,7 @@ function Ribbon({
             label={t('appWatchWindow')}
             detail={t('appWatchWindowDetail')}
             symbol="👓"
+            active={watchWindowOpen}
             onClick={() => onCommand('watch-window')}
           />
           {typeof window.desktopApi?.listExternalLinks === 'function' && (
@@ -3460,6 +3602,7 @@ function Ribbon({
             detail={t('appFilterToggleDetail', { keys: sheetsHint('sheets-81', SHORTCUT_TARGET) })}
             keys={sheetsAria('sheets-81', SHORTCUT_TARGET)}
             symbol="▽"
+            active={filterOn}
             onClick={() => onCommand('filter-toggle')}
           />
           <div className="row-stack">
@@ -4405,7 +4548,7 @@ function Ribbon({
             <button
               data-tip={t('appCurrency')}
               aria-label={t('appCurrency')}
-              onClick={() => onCommand(`format:${accountingStyle(RIBBON_CURRENCY_SYMBOL)}`)}
+              onClick={() => onCommand(`format:${ribbonAccountingStyle()}`)}
             >
               $
             </button>

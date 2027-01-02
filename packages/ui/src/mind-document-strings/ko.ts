@@ -34,6 +34,7 @@ export const ko = {
   notChanged: '문서에서 수정되지 않음',
   undo: '실행 취소',
   undone: '취소됨',
+  noUndo: '이 변경은 여기에서 취소할 수 없습니다.',
   undoFailed: '취소할 수 없습니다.',
   pendingQuestion: '내용 작성: {title}',
   answering: 'Mind가 답하는 중…',

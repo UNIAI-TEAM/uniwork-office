@@ -50,6 +50,9 @@ export type StructuralOp =
       readonly start: number
       readonly end: number
       readonly size: number | null
+      /// Rows only: the size is an auto-fit result, stored as Excel stores it
+      /// (ht without customHeight) so the row stays in auto mode.
+      readonly fitted?: boolean
     }
   | {
       readonly kind: 'set-rows-hidden' | 'set-cols-hidden'
@@ -524,6 +527,7 @@ function applyRowAttributeOp(xml: string, op: AxisAttributeOp): string {
   const start = op.start
   const end = Math.min(op.end, MAX_GRID_ROWS - 1)
   if (start > end) return xml
+  const customHeight = 'size' in op && op.fitted ? '' : ' customHeight="1"'
   const seen = new Set<number>()
   let result = xml.replace(/<row\b([^>]*?)(\/>|>)/g, (full, attributes: string, close: string) => {
     const rowNumber = /(?:^|\s)r="([0-9]+)"/.exec(attributes)?.[1]
@@ -536,7 +540,7 @@ function applyRowAttributeOp(xml: string, op: AxisAttributeOp): string {
       // Require leading whitespace: `\s*ht=` would match the tail of
       // `customHeight=` and leave a malformed bare `customHeig` attribute.
       patched = patched.replace(/\s+ht="[^"]*"/, '').replace(/\s+customHeight="[^"]*"/, '')
-      if (op.size !== null) patched += ` ht="${formatSize(op.size)}" customHeight="1"`
+      if (op.size !== null) patched += ` ht="${formatSize(op.size)}"${customHeight}`
     } else if ('level' in op) {
       patched = patched.replace(/\s*outlineLevel="[^"]*"/, '')
       if (op.level > 0) patched += ` outlineLevel="${op.level}"`
@@ -559,7 +563,7 @@ function applyRowAttributeOp(xml: string, op: AxisAttributeOp): string {
   if (!setsSomething) return result
   const newAttributes =
     'size' in op
-      ? ` ht="${formatSize(op.size ?? 0)}" customHeight="1"`
+      ? ` ht="${formatSize(op.size ?? 0)}"${customHeight}`
       : 'level' in op
         ? (op.level > 0 ? ` outlineLevel="${op.level}"` : '') +
           (op.collapsed ? ' collapsed="1"' : '')
@@ -837,7 +841,7 @@ export function shiftChartReferences(
       /(<c:f>)([\s\S]*?)(<\/c:f>)/g,
       (_full, open: string, body: string, close: string) =>
         `${open}${escapeXmlText(
-          shiftFormulaText(decodeXmlText(body), editedSheetName, shift, axis, true),
+          shiftFormulaText(decodeXmlText(body), editedSheetName, shift, axis, true, STAYS),
         )}${close}`,
     )
   }
@@ -1792,6 +1796,11 @@ function moveRange(
   end: number,
   shift: Shift,
 ): { start: number; end: number } | null {
+  // B10:B2 is the same rows as B2:B10, and stays written from the bottom up
+  if (start > end) {
+    const moved = moveRange(end, start, shift)
+    return moved && { start: moved.end, end: moved.start }
+  }
   if (shift.swap) return moveRangeAroundRows(start, end, shift.swap)
   if (shift.blocks) {
     const above = blockAbove(start, shift)
@@ -1800,9 +1809,7 @@ function moveRange(
     const last = below && end <= below.end ? below.start - 1 : end
     const newStart = movePosition(first, shift)
     const newEnd = movePosition(last, shift)
-    // A range that no block cuts can still be written from the bottom up (B10:B2).
-    const cut = first !== start || last !== end
-    return (cut && last < first) || newStart === null || newEnd === null
+    return last < first || newStart === null || newEnd === null
       ? null
       : { start: newStart, end: newEnd }
   }
@@ -1811,7 +1818,7 @@ function moveRange(
     if (start >= ds && end <= de) return null
     const newStart = start > de ? start + shift.delta : start >= ds ? ds : start
     const newEnd = end > de ? end + shift.delta : end >= ds ? ds - 1 : end
-    return newEnd < newStart ? null : { start: newStart, end: newEnd }
+    return { start: newStart, end: newEnd }
   }
   return {
     start: start >= shift.boundary ? start + shift.delta : start,
@@ -2225,30 +2232,130 @@ function reanchorFormula(
   return translateSharedFormula(shifted, to - landed, 0) ?? shifted
 }
 
-/// The `<formula>`/`<formula1>`/`<formula2>` bodies of a conditional formatting
-/// or data validation rule. `refs` are its cells before the shift.
-function shiftRuleFormulas(
-  rule: string,
+interface CellPosition {
+  readonly row: number
+  readonly column: number
+}
+
+/// The top left and the bottom right cell of a ref like A2:C20, A:C or 2:20.
+function refCorners(ref: string): CellPosition[] {
+  const parts = ref.split(':')
+  const end = { row: MAX_GRID_ROWS - 1, column: MAX_GRID_COLUMNS - 1 }
+  const ends = [parts[0]!, parts.at(-1)!].map((part, last) => {
+    const [, letters, digits] = /^\$?([A-Z]*)\$?([0-9]*)$/.exec(part) ?? []
+    return {
+      row: digits ? Number(digits) - 1 : last * end.row,
+      column: letters ? lettersToColumn(letters) : last * end.column,
+    }
+  })
+  return [Math.min, Math.max].map((corner) => ({
+    row: corner(...ends.map((cell) => cell.row)),
+    column: corner(...ends.map((cell) => cell.column)),
+  }))
+}
+
+/// The cell that the formulas of a rule are written for: the top left one of a
+/// conditional format, the first one of a validation.
+function formulaCell(tag: string, refs: readonly string[]): CellPosition {
+  return refs
+    .map((ref) => refCorners(ref)[0]!)
+    .reduce((first, cell) =>
+      tag === 'conditionalFormatting' &&
+      (cell.row < first.row || (cell.row === first.row && cell.column < first.column))
+        ? cell
+        : first,
+    )
+}
+
+/// A rule's formula as another one of its cells has it: relative references go
+/// along, and around the end of the sheet (see wrapReference).
+function seenFrom(formula: string, from: CellPosition, to: CellPosition): string {
+  const rows = to.row - from.row
+  const columns = to.column - from.column
+  if (rows === 0 && columns === 0) return formula
+  const around = (position: number, size: number): number => (position + size) % size
+  return mapReferenceText(formula, (segment) =>
+    segment.replace(
+      FORMULA_REFERENCE_PATTERN,
+      (full: string, _lead, _qualifier, token: string) =>
+        full.slice(0, -token.length) +
+        token
+          .replace(/(?<!\$)\b[A-Z]+/g, (letters) =>
+            columnToLetters(around(lettersToColumn(letters) + columns, MAX_GRID_COLUMNS)),
+          )
+          .replace(/(?<![$0-9])[0-9]+/g, (digits) =>
+            String(around(Number(digits) - 1 + rows, MAX_GRID_ROWS) + 1),
+          ),
+    ),
+  )
+}
+
+/// A formula of the rule that has the cells `refs` before the shift. It is written
+/// for one of them. If a deletion takes away that cell, or one that it refers to,
+/// it becomes the formula that most of the other cells have.
+function shiftRuleFormula(
+  formula: string,
+  tag: string,
   refs: readonly string[],
   sheetName: string,
   shift: Shift,
   axis: Axis,
 ): string {
-  const top = topRow(refs)
-  const newTop = topRow(refs.flatMap((ref) => moveRuleRef(ref, shift, axis)))
-  const first = Math.min(...refs.map((ref) => parseA1(ref.split(':')[0] ?? '')?.[axis] ?? Infinity))
-  const firstCell = Number.isFinite(first) ? first : STAYS
-  return rule.replace(
-    /<(formula[12]?)>([\s\S]*?)<\/\1>/g,
-    (_full, tag: string, body: string) =>
-      `<${tag}>${escapeXmlText(
-        // A rule's formula is written for the top cell of its ranges, which a
-        // move may replace.
-        shift.swap && axis === 'row'
-          ? reanchorFormula(decodeXmlText(body), sheetName, shift, top, newTop)
-          : shiftFormulaText(decodeXmlText(body), sheetName, shift, axis, false, firstCell),
-      )}</${tag}>`,
-  )
+  // A rule's formula is written for the top cell of its ranges, which a move may replace.
+  if (shift.swap) {
+    if (axis !== 'row') return shiftFormulaText(formula, sheetName, shift, axis)
+    const newTop = topRow(refs.flatMap((ref) => moveRuleRef(ref, shift, axis)))
+    return reanchorFormula(formula, sheetName, shift, topRow(refs), newTop)
+  }
+  const from = formulaCell(tag, refs)
+  const losses = (text: string): number => text.split('#REF!').length
+  const own = shiftFormulaText(formula, sheetName, shift, axis, false, from[axis])
+  const isLeft = movePosition(from[axis], shift) !== null
+  if (isLeft && losses(own) === losses(formula)) return own
+
+  if (shift.blocks) {
+    // As if they were deleted one at a time, from the bottom up. A half that leaves
+    // the first cell alone is done at once.
+    const { blocks } = shift
+    if (blocks.length > 1) {
+      const middle = blocks.length >> 1
+      const { delta } = blocks[middle - 1]!
+      const below = {
+        blocks: blocks.slice(middle).map((block) => ({ ...block, delta: block.delta - delta })),
+      }
+      const above = { blocks: blocks.slice(0, middle) }
+      const text = shiftRuleFormula(formula, tag, refs, sheetName, below, axis)
+      return shiftRuleFormula(
+        text,
+        tag,
+        refs.flatMap((ref) => moveRuleRef(ref, below, axis)),
+        sheetName,
+        above,
+        axis,
+      )
+    }
+    const { start, end, delta } = blocks[0]!
+    const deletion = { boundary: start, delta, deleted: { start, end } }
+    return shiftRuleFormula(formula, tag, refs, sheetName, deletion, axis)
+  }
+
+  const left = refs.flatMap((ref) => moveRuleRef(ref, shift, axis))
+  const to = formulaCell(tag, left)
+  const votes = new Map<string, number>()
+  for (const ref of left) {
+    const [first, last] = refCorners(ref) as [CellPosition, CellPosition]
+    const cells = (last.row - first.row + 1) * (last.column - first.column + 1)
+    const steps = Math.min(last[axis] - first[axis], Math.ceil(24 / left.length))
+    for (let i = 0; i <= steps; i += 1) {
+      const line = first[axis] + Math.round((i * (last[axis] - first[axis])) / (steps || 1))
+      const was = line < shift.boundary ? line : line - shift.delta
+      const before = seenFrom(formula, from, { ...to, [axis]: was })
+      const after = shiftFormulaText(before, sheetName, shift, axis, false, was)
+      const text = seenFrom(after, { ...to, [axis]: line }, to)
+      votes.set(text, (votes.get(text) ?? 0) + cells / (steps + 1))
+    }
+  }
+  return [...votes].sort(([a, m], [b, n]) => n - m || losses(a) - losses(b))[0]![0]
 }
 
 /// Shifts merges and range-scoped feature elements, with the formulas of rules.
@@ -2289,18 +2396,22 @@ function transformRangedFeatures(xml: string, sheetName: string, shift: Shift, a
     result = result.replace(
       new RegExp(`<${tag}\\b[^>]*/>|<${tag}\\b[^>]*>[\\s\\S]*?</${tag}>`, 'g'),
       (element) => {
-        const refs = new RegExp(`\\b${attribute}="([^"]+)"`).exec(element)?.[1]?.split(' ')
+        const refs = new RegExp(`\\b${attribute}="([^"]+)"`).exec(element)?.[1]?.trim().split(/\s+/)
         if (!refs) return element
         const moved = refs.flatMap((ref) => moveRuleRef(ref, shift, axis))
-        const shifted = shiftRuleFormulas(element, refs, sheetName, shift, axis)
+        // A rule without cells left goes, whatever its formula refers to.
+        if (moved.length === 0) return ''
+        const shifted = element.replace(
+          /<(formula[12]?)>([\s\S]*?)<\/\1>/g,
+          (_full, name: string, body: string) =>
+            `<${name}>${escapeXmlText(
+              shiftRuleFormula(decodeXmlText(body), tag, refs, sheetName, shift, axis),
+            )}</${name}>`,
+        )
         const placed = (to: string): string =>
           shifted.replace(new RegExp(`\\b${attribute}="[^"]+"`), () => `${attribute}="${to}"`)
         // A hyperlink covers one range; a rule may list several.
-        return tag === 'hyperlink'
-          ? moved.map(placed).join('')
-          : moved.length === 0
-            ? ''
-            : placed(moved.join(' '))
+        return tag === 'hyperlink' ? moved.map(placed).join('') : placed(moved.join(' '))
       },
     )
   }
@@ -2351,7 +2462,7 @@ function shiftAutoFilterCriteria(element: string, shift: Shift, axis: Axis): str
   const ref = /\bref="([^"]+)"/.exec(element)?.[1]
   if (ref === undefined) return element
   const movedRef = moveRefRange(ref, shift, axis)
-  if (movedRef === null) return element
+  if (movedRef === null) return ''
   let result = element.replace(/\bref="[^"]+"/, () => `ref="${movedRef}"`)
   if (result.endsWith('/>')) return result
 
@@ -2385,7 +2496,13 @@ function shiftAutoFilterCriteria(element: string, shift: Shift, axis: Axis): str
 }
 
 function refFirstColumn(ref: string): number | null {
-  return parseA1(ref.split(':')[0] ?? '')?.column ?? null
+  const first = ref.split(':')[0] ?? ''
+  const cell = parseA1(first)
+  if (cell) return cell.column
+  // whole columns (A:C) start at their first one, whole rows (2:20) at column A
+  const [, letters, digits] = /^\$?([A-Z]*)\$?([0-9]*)$/.exec(first) ?? []
+  if (letters) return lettersToColumn(letters)
+  return digits ? 0 : null
 }
 
 function assertSwapKeepsAnchorIntact(ref: string, swap: BlockSwap['swap']): void {
@@ -2419,7 +2536,7 @@ function moveMergeRef(ref: string, swap: BlockSwap['swap']): string {
 function moveRefRange(ref: string, shift: Shift, axis: Axis): string | null {
   const parts = ref.split(':')
   const start = parseA1(parts[0] ?? '')
-  if (!start) return ref
+  if (!start) return moveWholeLines(ref, shift, axis)
   if (parts.length === 1) {
     const moved = positionOnSheet(axis === 'row' ? start.row : start.column, shift, axis)
     if (moved === null) return null
@@ -2436,6 +2553,19 @@ function moveRefRange(ref: string, shift: Shift, axis: Axis): string | null {
   )
   if (moved === null) return null
   return formatRangeRef(moved, 'explicit')
+}
+
+/// Whole columns (A:C) or rows (2:20). Only a shift along them moves them.
+function moveWholeLines(ref: string, shift: Shift, axis: Axis): string | null {
+  const [, from, to] = /^\$?([A-Z]+|[0-9]+):\$?([A-Z]+|[0-9]+)$/.exec(ref) ?? []
+  if (from === undefined || to === undefined) return ref
+  const columns = /[A-Z]/.test(from)
+  if (columns !== /[A-Z]/.test(to) || columns !== (axis === 'column')) return ref
+  const index = (line: string): number => (columns ? lettersToColumn(line) : Number(line) - 1)
+  const moved = rangeOnSheet(index(from), index(to), shift, axis)
+  if (moved === null) return null
+  const name = (line: number): string => (columns ? columnToLetters(line) : String(line + 1))
+  return `${name(moved.start)}:${name(moved.end)}`
 }
 
 function moveArea(area: CellArea, shift: Shift, axis: Axis): CellArea | null {
@@ -2518,7 +2648,8 @@ const NOT_REFERENCES = new RegExp(`("[^"]*"|${EXTERNAL_REFERENCE}|${BRACKETS})`,
 /// left untouched. A reference fully inside a deleted range becomes #REF!.
 /// With qualifiedOnly, only references explicitly qualified with sheetName
 /// shift — the mode for rewriting OTHER sheets' formulas. firstCell is for
-/// rules and names, see wrapReference.
+/// everything but the formulas of cells: rules, names, charts and links. A
+/// deleted reference becomes #REF! there, and see wrapReference.
 export function shiftFormulaText(
   formula: string,
   sheetName: string,
@@ -2566,14 +2697,17 @@ function shiftFormulaSegment(
       if (qualifier !== undefined && !qualifierMatches(qualifier, sheetName)) return full
       const shifted =
         shiftReferenceToken(token, shift, axis) ??
-        (firstCell === undefined ? null : wrapReference(token, shift, axis, firstCell)) ??
-        '#REF!'
-      return `${lead}${qualifier === undefined ? '' : `${qualifier}!`}${shifted}`
+        (firstCell === undefined ? null : wrapReference(token, shift, axis, firstCell))
+      // In a rule, name, chart or link a lost reference is written without the
+      // sheet, which could be renamed later.
+      if (shifted === null && firstCell !== undefined) return `${lead}#REF!`
+      return `${lead}${qualifier === undefined ? '' : `${qualifier}!`}${shifted ?? '#REF!'}`
     },
   )
 }
 
-/// The first cell of a name, or of a rule on another sheet: no insert moves it.
+/// The first cell of a name, a chart or a link, or of a rule on another sheet: no
+/// insert moves it.
 const STAYS = -1
 
 /// In a rule or a name, a relative reference counts from the rule's first cell

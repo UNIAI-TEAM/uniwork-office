@@ -7,6 +7,7 @@ import {
 
 import type { WorkbookFile, WorkbookTableAdd, WorkbookTableEdit } from '../shared/desktop-api'
 import { columnNamesAfter, tableEditFor, tableSinceResize } from './edit-journal'
+import { cutUtf16Units } from './file-tables'
 import { expandContiguousRegion, type TableRegion } from './table-actions'
 import type { LazyWorkbookState } from './univer-state'
 
@@ -209,6 +210,12 @@ export function resolveCreateTableRange(
       last,
     ) ?? selection
   )
+}
+
+/// Trim and truncate a table header / column label for Excel's 255-unit limit.
+export function truncateTableHeader(raw: string, maxUnits = 255): string {
+  const text = raw.trim()
+  return text.slice(0, cutUtf16Units(text, maxUnits))
 }
 
 /// Header texts → unique column names: blanks become ColumnN, repeats take a

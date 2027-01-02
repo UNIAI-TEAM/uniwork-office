@@ -18,6 +18,7 @@ import type { createUniver } from './create-univer'
 import type { EditJournal } from './edit-journal'
 import type { SharedFormulaLookup } from './shared-formula-index'
 import type { SheetOutlineState } from './outline-model'
+import { openUndoBatch, type UndoService } from './undo-batch'
 import { netAxisDelta } from './view-transform'
 
 export type UniverRuntime = ReturnType<typeof createUniver>
@@ -55,11 +56,8 @@ export async function runAfterCellEditorCommit(
 export type WrapMeasureCoverage = Array<readonly [number, number]>
 
 export interface LazyWorkbookState {
-  /// Mutable only in its `sessionId`: a sidecar crash drops the session
-  /// server-side, and recovery re-opens the file to adopt a live one
-  /// (see recoverSidecarSession in univer-sync.ts). Every read site reads
-  /// `state.file.sessionId` at call time, so swapping it here re-points the
-  /// whole workbook at the new session without threading a second id through.
+  /// Replaced when progressive counts arrive or a recovered sidecar session
+  /// takes over. Range requests read the current sessionId from here.
   file: WorkbookFile
   /// Sheet owning the currently mounted floating drawings.
   installedVisualSheetId?: string
@@ -94,6 +92,12 @@ export interface LazyWorkbookState {
   /// conditional formatting / filters / validations were not yet available,
   /// so an already-loaded range must not satisfy the next load request.
   readonly decorationsPendingSheets: Set<string>
+  readonly metadataScanFailedSheets?: Set<string>
+  onMetadataScanFailed?(sheetId: string): void
+  /// Refresh the view once a progressively opened sheet has its full file state.
+  onProgressiveSheetReady?(sheetId: string): void
+  onProgressiveCountsChanged?(recalcFitsBudget: boolean): void
+  readonly deferredSparklines?: Map<string, WorkbookFile['sheets'][number]['sparklines']>
   /// File-side worksheet protection, delivered at open by the current sidecar.
   readonly sheetProtections: Map<string, SheetProtectionInfo>
   /// File-side manual page breaks (0-based index of the row/column after the
@@ -136,7 +140,7 @@ export interface LazyWorkbookState {
   readonly showFormulaSheets: Set<string>
   /// Small workbooks are fully loaded with formulas handed to Univer's engine
   /// for live recalculation; large ones stream cached values only.
-  readonly formulaMode: boolean
+  formulaMode: boolean
   readonly editJournal: EditJournal
   /// preloadRunning: preloadEntireWorkbook is filling the model — viewport
   /// loads must not evict installed rows or shrink loadedRanges meanwhile.
@@ -146,6 +150,8 @@ export interface LazyWorkbookState {
   /// viewport eviction) so the engine recalculates them live.
   readonly closure: {
     status: 'idle' | 'pending' | 'active' | 'unavailable'
+    /// Progressive workbooks settle each visited sheet and its precedents.
+    bySheet?: Map<string, 'pending' | 'active' | 'unavailable'>
     readonly pinned: Map<string, Map<string, PinnedClosureCell>>
   }
   /// Formula text per sheet ('row:col', file coordinates) harvested from
@@ -183,11 +189,13 @@ export interface LazyWorkbookState {
     generation: number
     /// consecutive engine failures; a success resets it
     failures: number
+    /// Budget based on the current file size and grid extent.
+    engineOverBudget: boolean
     /// a sheet's formula list came back truncated (>100k formulas): a cold
     /// IronCalc import of such a workbook grinds for minutes and gigabytes,
     /// so the engine fallback is off for the session — cached values stand
     /// (unless the file has none: see truncatedIndexRetiresEngine)
-    engineOverBudget: boolean
+    formulaIndexRetired?: boolean
     readonly formulaCells: Map<string, ReadonlySet<number>>
     readonly overlay: Map<string, Map<string, PinnedClosureCell>>
     /// Sheets whose latest engine run had to keep at least one cached value
@@ -293,11 +301,6 @@ export function onJournalSuppressionChange(listener: (active: boolean) => void):
 /// The apply path surfaces a "too large to undo" notice instead.
 export const AI_UNDO_CELL_BUDGET = 100_000
 
-/// Raised around an AI plan apply. Batching merges each command's small item
-/// into the stack-top entry, so the budget must be tracked cumulatively over
-/// the activation; `dropped` reports the batch entry was discarded.
-export const aiBulkUndoGate = { active: false, dropped: false, cells: 0, pushed: 0 }
-
 /// Raised around writes that must leave no undo entry while still reaching
 /// the edit journal: a Data Table substitutes its input cell many times and
 /// puts the original back itself.
@@ -330,6 +333,11 @@ export function undoPayloadCells(item: UndoRedoItemLike, cap: number): number {
   return cells
 }
 
+interface BatchedUndoItem {
+  redoMutations: unknown[]
+  undoMutations: unknown[]
+}
+
 let undoFilterInstalled = false
 
 /// Drops undo-stack entries pushed while journalSuppression is active.
@@ -355,32 +363,49 @@ export function installJournalSuppressionUndoFilter(): void {
   const originalPush = proto.pushUndoRedo
   proto.pushUndoRedo = function (this: unknown, item: UndoRedoItemLike) {
     if (journalSuppression.active || undoSuppression.active) return
-    if (aiBulkUndoGate.active) {
-      if (aiBulkUndoGate.dropped) return
-      aiBulkUndoGate.cells += undoPayloadCells(item, AI_UNDO_CELL_BUDGET + 1)
-      if (aiBulkUndoGate.cells > AI_UNDO_CELL_BUDGET) {
-        aiBulkUndoGate.dropped = true
-        // Chunks already merged into the stack-top batch entry must go too —
+    const batch = openUndoBatch()
+    // other units push too (a cell editor's own document): only the workbook's entries count
+    if (batch && !batch.waiting && item.unitID === batch.unitId) {
+      const service = this as UndoService
+      batch.wrote = true
+      if (batch.dropped) return
+      const stack = service._getUndoStack(item.unitID)
+      // Batching merges each command's small item into the stack-top entry,
+      // so the budget is tracked cumulatively over the batch.
+      batch.cells += undoPayloadCells(item, AI_UNDO_CELL_BUDGET + 1)
+      if (batch.cells > AI_UNDO_CELL_BUDGET) {
+        batch.dropped = true
+        // Chunks already merged into the batch's entries must go too —
         // keeping them would make undo revert only part of the operation.
-        const service = this as {
-          _getUndoStack?: (unitId: string) => unknown[] | undefined
-          _getRedoStack?: (unitId: string) => unknown[] | undefined
-          _updateStatus?: () => void
+        for (const entry of batch.entries) {
+          const at = stack?.lastIndexOf(entry) ?? -1
+          if (at >= 0) stack!.splice(at, 1)
         }
-        if (aiBulkUndoGate.pushed > 0) {
-          const stack = service._getUndoStack?.(item.unitID)
-          if (Array.isArray(stack) && stack.length > 0) stack.pop()
-        }
+        batch.entries = []
         // The original push clears redo on entry; a batch dropped on its
         // first item must not leave a stale redo replayable over the change.
-        const redoStack = service._getRedoStack?.(item.unitID)
-        if (Array.isArray(redoStack)) redoStack.length = 0
-        service._updateStatus?.()
+        const redoStack = service._getRedoStack(item.unitID)
+        if (redoStack) redoStack.length = 0
+        service._updateStatus()
         return
       }
-      aiBulkUndoGate.pushed += 1
+      const last = batch.entries.at(-1)
+      const merges = last !== undefined && stack?.at(-1) === last
+      // the person's step is on top, or theirs took the batch's away: never merge into it
+      if (!merges) batch.entries.push(item)
+      service._batchingStatus.set(item.unitID, merges ? 1 : 0)
     }
     originalPush.call(this, item)
+  }
+  // Univer appends a batched item's undo after the earlier ones, so the batch
+  // undoes oldest first: a write followed by a bold of the same cell then
+  // comes back, because the bold's undo restores the cell it found.
+  const batching = LocalUndoRedoService.prototype as unknown as {
+    _tryBatchingElements(item: BatchedUndoItem, newItem: BatchedUndoItem): void
+  }
+  batching._tryBatchingElements = function (item, newItem) {
+    item.redoMutations.push(...newItem.redoMutations)
+    item.undoMutations.unshift(...newItem.undoMutations)
   }
 }
 

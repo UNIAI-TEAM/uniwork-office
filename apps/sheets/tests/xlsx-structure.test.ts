@@ -307,7 +307,7 @@ describe('cross-sheet reference rewriting', () => {
       SHEET,
       ops,
     )
-    expect(kept).toContain('<definedName name="x">Data!#REF!</definedName>')
+    expect(kept).toContain('<definedName name="x">#REF!</definedName>')
     expect(kept).not.toContain('Print_Area')
     expect(shiftDefinedNames(names(area), SHEET, ops)).toBe('<workbook><sheets/></workbook>')
   })
@@ -1232,12 +1232,31 @@ describe('axis attribute operations', () => {
     )
     expect(resized).not.toContain('customHeig ')
 
+    const fitted = applyStructuralOps(
+      xml,
+      [{ kind: 'set-row-size', start: 0, end: 0, size: 20.25, fitted: true }],
+      SHEET,
+    )
+    expect(fitted).toContain('<row r="1" spans="1:4" ht="20.25"><c r="A1"><v>1</v></c></row>')
+    expect(fitted).not.toContain('customHeight')
+
     const reset = applyStructuralOps(
       xml,
       [{ kind: 'set-row-size', start: 0, end: 0, size: null }],
       SHEET,
     )
     expect(reset).toContain('<row r="1" spans="1:4"><c r="A1"><v>1</v></c></row>')
+  })
+
+  it('stores a fitted row height without customHeight, as Excel does', async () => {
+    const xml = applyStructuralOps(
+      await fixtureWorksheet(),
+      [{ kind: 'set-row-size', start: 1, end: 2, size: 20.25, fitted: true }],
+      SHEET,
+    )
+    expect(xml).toContain('<row r="2" ht="20.25">')
+    expect(xml).toMatch(/<row r="3" ht="20.25"\/>\s*<row r="4">/)
+    expect(xml).not.toContain('customHeight')
   })
 
   it('resets row heights by dropping ht/customHeight without creating rows', async () => {

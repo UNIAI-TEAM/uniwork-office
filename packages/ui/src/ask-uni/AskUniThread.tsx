@@ -36,8 +36,8 @@ export interface AskUniThreadProps {
   rollBack?: ((messageId: string) => { label: string; press(): void } | undefined) | undefined
   /** what a selection chip said of the question an answer was given to */
   quoteOf?: ((answerId: string) => string | undefined) | undefined
-  /** defaults to the adapter's feedback calls */
-  onFeedback?: AskUniFeedbackApi
+  /** defaults to the adapter's feedback calls; null where the host cannot take a rating */
+  onFeedback?: AskUniFeedbackApi | null
   /**
    * The host's one polite live region (an editor panel has exactly one): the turn status goes
    * there, and the thread renders no region of its own. It is cleared when the thread goes away.

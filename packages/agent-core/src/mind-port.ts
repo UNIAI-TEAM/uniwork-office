@@ -65,6 +65,12 @@ interface MindEditorBase<TSnapshot> {
    */
   undo?(snapshot: TSnapshot): void | string | Promise<void | string>
   /**
+   * Whether `undo` would take back, at this moment, all that changed since `snapshot` and nothing
+   * else: asked each time the offer is drawn. Undefined when nothing changed since. An editor
+   * without it can always take a turn back.
+   */
+  undoable?(snapshot: TSnapshot): boolean | undefined
+  /**
    * Waits until the file can be read whole, as one still loading cannot. Rejecting drops the
    * question, which was not asked.
    */

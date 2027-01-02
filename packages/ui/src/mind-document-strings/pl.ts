@@ -34,6 +34,7 @@ export const pl = {
   notChanged: 'Nie zmieniono w dokumencie',
   undo: 'Cofnij',
   undone: 'Cofnięto',
+  noUndo: 'Tej zmiany nie można stąd cofnąć.',
   undoFailed: 'Nie udało się cofnąć.',
   pendingQuestion: 'Przygotuj treść: {title}',
   answering: 'Mind odpowiada…',

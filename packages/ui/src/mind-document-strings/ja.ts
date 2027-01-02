@@ -34,6 +34,7 @@ export const ja = {
   notChanged: '文書で変更しなかった箇所',
   undo: '元に戻す',
   undone: '元に戻しました',
+  noUndo: 'この変更はここから元に戻せません。',
   undoFailed: '元に戻せませんでした。',
   pendingQuestion: '内容を作成：{title}',
   answering: 'Mind が回答しています…',

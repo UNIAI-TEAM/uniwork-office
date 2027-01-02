@@ -318,6 +318,117 @@ describe('while the file is being put back', () => {
   })
 })
 
+describe('the page around a web frame', () => {
+  function linked() {
+    const heard: unknown[] = []
+    let place: (chat: { conversationId: string | null; queued: string[] }) => void = () => {}
+    const link = {
+      opened: (chat: unknown) => heard.push(['opened', chat]),
+      busy: (busy: boolean) => busy && heard.push(['busy']),
+      moved: (id: string) => heard.push(['moved', id]),
+      onPlace: (listener: typeof place) => {
+        place = listener
+        return () => {}
+      },
+    }
+    return {
+      heard,
+      link,
+      place: (chat: Parameters<typeof place>[0]) => act(async () => place(chat)),
+    }
+  }
+
+  it('hears which chat shows, and its words for it arrive held', async () => {
+    const page = linked()
+    const { host, server } = fakeHost(BOUND)
+    panel = await mountPanel({ host: { ...host, link: page.link }, editor: editor() })
+    expect(page.heard).toContainEqual(['opened', { conversationId: 'c1', queued: [] }])
+
+    await page.place({ conversationId: 'other', queued: ['không phải của đây'] })
+    await page.place({ conversationId: 'c1', queued: ['gửi sau'] })
+    await panel.settle(2_000)
+
+    expect(panel.el.querySelector('.ai-queue-text')?.textContent).toBe('gửi sau')
+    // what their boxes held in the other panel did not come with them
+    expect(panel.text()).toContain(vt('leftBehind'))
+    expect(page.heard.at(-1)).toEqual(['opened', { conversationId: 'c1', queued: ['gửi sau'] }])
+    expect(server.starts).toEqual([])
+  })
+
+  it('never gets one chat with the words of another, across a switch or a new chat', async () => {
+    const page = linked()
+    const { host, view } = fakeHost(BOUND, [{ frames: [runFrame(1)], then: 'hang' }])
+    panel = await mountPanel({ host: { ...host, link: page.link }, editor: editor() })
+    await panel.say('câu một')
+    await panel.say('chờ của c1')
+    await panel.press(vt('recent'))
+    view.conversation = { id: 'c2', title: 'Việc tuần này' }
+    view.messages = [msg('w1', 'assistant', 'Tuần này có 3 việc.')]
+    await panel.press('Việc tuần này')
+    await panel.settle(2_000)
+    await panel.press(vt('newChat'))
+    await panel.settle(2_000)
+
+    const opened = page.heard.filter(
+      (h): h is ['opened', { conversationId: string | null; queued: string[] }] =>
+        (h as unknown[])[0] === 'opened',
+    )
+    expect(opened).toContainEqual(['opened', { conversationId: 'c1', queued: ['chờ của c1'] }])
+    for (const [, chat] of opened) {
+      if (chat.conversationId !== 'c1') expect(chat.queued).toEqual([])
+    }
+    expect(opened.map(([, chat]) => chat.conversationId)).toEqual(
+      expect.arrayContaining(['c2', null]),
+    )
+  })
+
+  it('does not hear of a change for a turn that only asks', async () => {
+    const page = linked()
+    const done = gate()
+    const { host, server } = fakeHost(BOUND, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
+    ])
+    server.segments[1] = [answer('Xong.', done.promise)]
+    panel = await mountPanel({ host: { ...host, link: page.link }, editor: editor(false) })
+    await panel.say('hỏi lại mình')
+
+    expect(page.heard).not.toContainEqual(['busy'])
+    done.open()
+    await panel.settle(2_000)
+  })
+
+  it('hears that Mind is changing the file once a tool has', async () => {
+    const page = linked()
+    const done = gate()
+    const { host, server } = fakeHost(BOUND, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
+    ])
+    server.segments[1] = [answer('Xong.', done.promise)]
+    panel = await mountPanel({ host: { ...host, link: page.link }, editor: editor(true) })
+    await panel.say('thêm cột')
+
+    expect(page.heard).toContainEqual(['busy'])
+    done.open()
+    await panel.settle(2_000)
+  })
+
+  it('leaves a turn of the main panel running: no take, no job, until brought here', async () => {
+    const page = linked()
+    const { host, server } = fakeHost(
+      { ...BOUND, busyElsewhere: true, pending: { title: 'Báo cáo' } },
+      [],
+    )
+    panel = await mountPanel({ host: { ...host, link: page.link }, editor: editor() })
+    await panel.settle(2_000)
+
+    expect(host.take).not.toHaveBeenCalled()
+    expect(server.starts).toEqual([])
+    expect(server.stops).toEqual([])
+    expect(panel.button(vt('bringBack'))).not.toBeNull()
+    expect(page.heard).toContainEqual(['moved', 'c1'])
+  })
+})
+
 describe('tokens', () => {
   it('keeps the last answer’s and the panel’s total', async () => {
     const { host, server } = fakeHost(BOUND, [answer('một'), answer('hai')])
@@ -401,6 +512,16 @@ describe('undo of an earlier turn', () => {
     await panel.settle(2_000)
     return { port, host, server, answers, options }
   }
+
+  it('drops the button of an earlier turn once the editor cannot go back to it', async () => {
+    const { port } = await twoEdits()
+    expect(panel.button(vt('rollBack'))).not.toBeNull()
+    // a later turn changed what the editor cannot take back
+    port.undoable = (snapshot) => snapshot !== 'before 1'
+    await panel.render()
+    expect(panel.button(vt('rollBack'))).toBeNull()
+    expect(panel.button(vt('undo'))).not.toBeNull()
+  })
 
   it('leaves a button drawn before an earlier undo with nothing to put back', async () => {
     const { port } = await twoEdits()
