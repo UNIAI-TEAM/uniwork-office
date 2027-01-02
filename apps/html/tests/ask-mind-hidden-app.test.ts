@@ -36,6 +36,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup())
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   resetForTest()
 })
@@ -45,6 +46,18 @@ describe('Ask Mind > Send now on an element that holds hidden words', () => {
     panel.preset = undefined
     const app = await mountPreviewApp(RAW)
     cleanups.push(app.unmount)
+    // the box has its field only once it can be placed, and jsdom lays nothing out
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      toJSON: () => ({}),
+    })
     await app.select('p')
     await act(async () => app.button(t('aiAskBtn'))!.click())
     const field = document.querySelector<HTMLInputElement>('.ai-ask-pop-input')!
