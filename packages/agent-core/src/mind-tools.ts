@@ -73,6 +73,8 @@ const EARLIER_FAILED =
   'An earlier edit of the same approval failed, so this edit was not made. Say which edits were made and which were not.'
 const NOT_SHOWN =
   'The editor could not show what these edits would change, so nothing was changed. Read the file again.'
+const PLAN_STALE =
+  'The file changed while the person was shown this plan, so it was not approved. Read the file again and present the plan once more.'
 
 export interface MindToolRun<TSnapshot> {
   editor: MindEditorPort<TSnapshot>
@@ -149,7 +151,7 @@ export async function runCalls<TSnapshot>(
   let card: Card | null = null
   for (const call of filled.calls) {
     if (run.signal.aborted) return null
-    if (call.name === PRESENT_PLAN.function.name && run.review && run.editor.preview) {
+    if (call.name === PRESENT_PLAN.function.name && run.review) {
       const answer = await askPlan(run, call)
       if (!answer) return null
       add(call, answer.output, answer.isError)
@@ -175,7 +177,7 @@ export async function runCalls<TSnapshot>(
     const execution = await runCall(run, call, ready && card, unavailable.has(call.id))
     if (!execution) return null
     // what this step changed itself does not make the card fall
-    if (card && execution.mutated) card.revision = run.editor.revision!()
+    if (card && execution.mutated) card.revision = run.editor.revision()
     if (card && ready && execution.isError) card.refusal ??= 'failed'
     add(call, execution.output, execution.isError)
   }
@@ -232,7 +234,7 @@ function heldCalls<TSnapshot>(
   calls: MindToolCall[],
 ): Map<string, AgentToolCall> {
   const held = new Map<string, AgentToolCall>()
-  if (!run.review || !run.editor.preview) return held
+  if (!run.review) return held
   for (const call of calls) {
     if (!call.needs_person || call.name === PRESENT_PLAN.function.name) continue
     const ready = checked(run, call)
@@ -251,9 +253,10 @@ async function look<TSnapshot>(
   const changes: Array<[string, MindChange[]]> = []
   try {
     // read first: a change while the editor looks is a change to what it shows
-    const revision = run.editor.revision!()
+    const { editor } = run
+    const revision = editor.revision()
     for (const call of calls) {
-      const lines = await run.editor.preview!(call)
+      const lines = await (editor.preview ? editor.preview(call) : editor.describe(call))
       if (lines.length === 0) return null
       changes.push([call.id, lines.map((line) => shownLine(run.pictures, line))])
     }
@@ -306,7 +309,7 @@ async function askChanges<TSnapshot>(
 function fallen<TSnapshot>(run: MindToolRun<TSnapshot>, card: Card): Refusal | undefined {
   if (!run.holds()) return 'gone'
   if (Date.now() >= run.deadline) return 'late'
-  if (run.editor.revision!() === card.revision) return undefined
+  if (run.editor.revision() === card.revision) return undefined
   run.effects.fileChanged = true
   return 'changed'
 }
@@ -318,8 +321,17 @@ async function askPlan<TSnapshot>(
   const steps = planSteps(call.input)
   if (!steps)
     return { output: 'The plan needs a list of steps with where and what.', isError: true }
-  const yes = await press(run, { kind: 'plan', steps })
+  // Where nothing is shown before an edit, the plan is all the person sees: it stands for the file
+  // as it was. An editor with a preview leaves its plan as it was.
+  const revision = run.editor.preview ? undefined : run.editor.revision()
+  const yes = await press(run, {
+    kind: 'plan',
+    steps,
+    ...(run.effects.fileChanged ? { fileChanged: true } : {}),
+  })
   if (yes === null) return null
+  run.effects.fileChanged = yes && revision !== undefined && run.editor.revision() !== revision
+  if (run.effects.fileChanged) return { output: PLAN_STALE, isError: true }
   return yes
     ? { output: 'The person approved this plan. Carry it out now, without asking again.' }
     : {

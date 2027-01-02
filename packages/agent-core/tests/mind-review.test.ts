@@ -45,9 +45,9 @@ function harness(
           preview: (call: AgentToolCall): MindChange[] => [
             { where: 'Tiêu đề', before: file.title, after: String(call.input.title) },
           ],
-          revision: () => file.title,
         }
-      : {}),
+      : { describe: (): MindChange[] => [{ where: 'Đổi tiêu đề' }] }),
+    revision: () => file.title,
     ...port(file),
   } as MindEditorPort
   const reviews: MindReview[] = []
@@ -198,16 +198,86 @@ describe('mind review', () => {
     expect(server.starts[0]!.tools.map((t) => t.function.name)).toContain('present_plan')
   })
 
-  it('offers no plan and runs no held call without a preview', async () => {
-    const server = new FakeMindServer()
-    server.segments = [[step([edit('a', 'Mới')])], [answered]]
+  it('asks with what is about to be done where there is no preview, one card for the round', async () => {
+    const server = new FakeMindServer([step([edit('a', 'Một'), edit('b', 'Hai')])], [answered])
     const h = harness(server, false)
-    await h.ask()
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
 
-    expect(server.starts[0]!.tools.map((t) => t.function.name)).not.toContain('present_plan')
-    expect(h.reviews).toEqual([])
     expect(h.file.ran).toEqual([])
-    expect(h.results()[0]).toMatch(/^Error: .*approval/)
+    expect(h.reviews).toEqual([
+      {
+        kind: 'changes',
+        changes: [{ where: 'Đổi tiêu đề' }, { where: 'Đổi tiêu đề' }],
+        fileChanged: false,
+      },
+    ])
+    await h.press(true)
+    expect(h.file.title).toBe('Hai')
+    expect(h.results()).toEqual(['ok', 'ok'])
+  })
+
+  it('runs nothing on "no" where there is no preview', async () => {
+    const server = new FakeMindServer([step([edit('a', 'Một')])], [answered])
+    const h = harness(server, false)
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+    await h.press(false)
+
+    expect(h.file.ran).toEqual([])
+    expect(h.results()[0]).toMatch(/did not agree/)
+  })
+
+  it('runs nothing when the file changed while a card with no preview waited', async () => {
+    const server = new FakeMindServer([step([edit('a', 'Một')])], [answered])
+    const h = harness(server, false)
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+    h.file.title = 'Người gõ'
+    await h.press(true)
+
+    expect(h.file.ran).toEqual([])
+    expect(h.file.title).toBe('Người gõ')
+    expect(h.results()[0]).toMatch(/file changed/)
+  })
+
+  it('shows and follows the plan where there is no preview', async () => {
+    const plan = { steps: [{ where: 'Tiêu đề', what: 'Đổi thành Quý 4' }] }
+    const server = new FakeMindServer()
+    server.segments = [
+      [step([{ id: 'p', name: 'present_plan', input: plan, needs_person: true }])],
+      [{ frames: [runFrame(1), clientTools(2, 2, [{ ...edit('a', 'Q4'), needs_person: false }])] }],
+      [answered],
+    ]
+    const h = harness(server, false)
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(server.starts[0]!.tools.map((t) => t.function.name)).toContain('present_plan')
+    expect(h.reviews).toEqual([{ kind: 'plan', steps: plan.steps }])
+    await h.press(true)
+    expect(h.file.title).toBe('Q4')
+  })
+
+  it('does not approve a plan whose file changed while it waited, where nothing else is shown', async () => {
+    const plan = { steps: [{ where: 'Tiêu đề', what: 'Đổi thành Quý 4' }] }
+    const call = (id: string, n: number) => ({
+      frames: [
+        runFrame(1),
+        clientTools(2, n, [{ id, name: 'present_plan', input: plan, needs_person: true }]),
+      ],
+    })
+    const server = new FakeMindServer()
+    server.segments = [[call('p', 1)], [call('q', 2)], [answered]]
+    const h = harness(server, false)
+    void h.ask()
+    await vi.advanceTimersByTimeAsync(0)
+    h.file.title = 'Người gõ'
+    await h.press(true)
+
+    expect(server.sent[0]!.results[0]!.content).toMatch(/^Error: The file changed.*not approved/)
+    // the plan presented next says why it is asked again
+    expect(h.reviews[1]).toEqual({ kind: 'plan', steps: plan.steps, fileChanged: true })
   })
 
   it('takes a card left waiting too long as a refusal', async () => {

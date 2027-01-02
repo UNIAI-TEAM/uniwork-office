@@ -191,7 +191,8 @@ export function AiModelPicker({
   const onChoiceRef = useRef(onChoice)
   onChoiceRef.current = onChoice
   const [flyoutModel, setFlyoutModel] = useState<string | null>(null)
-  const [effortOnRight, setEffortOnRight] = useState(false)
+  /** where the effort list stands: beside the menu, or under its model where neither side has room */
+  const [effortSide, setEffortSide] = useState<'left' | 'right' | 'below'>('left')
   const chipRef = useRef<HTMLButtonElement | null>(null)
   const popRef = useRef<HTMLDivElement | null>(null)
   const bridgeRef = useRef(bridge)
@@ -306,7 +307,7 @@ export function AiModelPicker({
         // the chip stands beside Send, near the window's edge: the menu stays inside the window
         const left = Math.max(8, Math.min(rect.left, window.innerWidth - popWidth - 8))
         const spaceRight = window.innerWidth - left - popWidth
-        setEffortOnRight(left < flyoutWidth && spaceRight > left)
+        setEffortSide(left >= flyoutWidth ? 'left' : spaceRight >= flyoutWidth ? 'right' : 'below')
         setPopStyle({
           left: left / zoom,
           bottom: (window.innerHeight - rect.top + 6) / zoom,
@@ -457,7 +458,7 @@ export function AiModelPicker({
         <div
           ref={popRef}
           id={popId}
-          className="ai-model-pop"
+          className={`ai-model-pop${effortSide === 'below' ? ' has-effort-below' : ''}`}
           role="group"
           aria-label={strings.title}
           style={popStyle}
@@ -499,7 +500,7 @@ export function AiModelPicker({
                     </button>
                     {effortFlyout === row.slug && efforts.length > 0 && selectedEffort ? (
                       <div
-                        className={`ai-model-effort${effortOnRight ? ' is-right' : ''}`}
+                        className={`ai-model-effort${effortSide === 'left' ? '' : ` is-${effortSide}`}`}
                         role="radiogroup"
                         aria-label={strings.effort}
                       >

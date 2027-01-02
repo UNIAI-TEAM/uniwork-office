@@ -387,6 +387,8 @@ describe('a Mind turn as an AI run of the frame', () => {
           tools: [],
           executeTool: () => held.then(() => ({ output: '', summary: '' })),
         },
+        preview: () => [],
+        revision: () => '',
       },
       () => {},
     )

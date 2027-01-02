@@ -90,7 +90,11 @@ function mountPanel(
   // what the frame's files tool may read, as App hands it to the skill
   const filesRef = createRef() as MutableRefObject<(() => readonly AttachmentMeta[]) | null>
   const readable = () => filesRef.current?.() ?? []
-  const port: MindEditorPort<SheetsPoint> = { skill: createFilesSkill(readable) }
+  const port: MindEditorPort<SheetsPoint> = {
+    skill: createFilesSkill(readable),
+    preview: () => [],
+    revision: () => '',
+  }
   const selection = { now: 'A1:A5' }
   const applied: string[] = []
   const askRef = createRef() as MutableRefObject<((text: string) => void) | null>

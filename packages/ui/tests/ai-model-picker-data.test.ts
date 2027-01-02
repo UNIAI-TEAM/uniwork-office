@@ -422,6 +422,20 @@ describe('the chip offers the priced models', () => {
     expect(host.querySelector('.ai-model-effort')?.classList.contains('is-right')).toBe(false)
   })
 
+  it('puts the effort list inside the menu where neither side of it has room', async () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(390)
+    const m = await mount({
+      ...defaultAiSettings(),
+      uniworkModel: SOL,
+      uniworkModels: [SOL],
+      uniworkEfforts: ['medium'],
+    })
+    const chip = host.querySelector<HTMLButtonElement>('.ai-model-chip')!
+    vi.spyOn(chip, 'getBoundingClientRect').mockReturnValue(new DOMRect(240, 600, 96, 24))
+    await m.open()
+    expect(host.querySelector('.ai-model-effort')?.classList.contains('is-below')).toBe(true)
+  })
+
   it('defaults the effort to medium when low is absent', async () => {
     const seen: unknown[] = []
     ;(window as unknown as { uniworkTurnChoice: { set: (v: unknown) => void } }).uniworkTurnChoice =

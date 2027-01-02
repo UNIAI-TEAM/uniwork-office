@@ -669,8 +669,11 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     mindRef.current.reload()
   }, [switchTo])
 
+  /** counts the saves: a reading asked before one is older than what it saved */
+  const saves = useRef(0)
   const saveMode = useCallback(async (next: AskUniWriteMode) => {
     setModeFailed(false)
+    saves.current++
     try {
       await hostRef.current!.saveMode(next)
       setMode((m) => m && { ...m, mode: next })
@@ -678,6 +681,25 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       setModeFailed(true)
     }
   }, [])
+  // The mode is the person's one choice, for every document and the web. What was chosen in another
+  // window must be on the button by the time they are back to ask here.
+  useEffect(() => {
+    if (!host) return
+    const reread = (): void => {
+      const saved = saves.current
+      host.open().then(
+        (view) => {
+          if (saved !== saves.current) return
+          setMode(view.mode)
+          setCanEdit(view.canEdit !== false)
+        },
+        // the next question says what is wrong, if something is
+        () => {},
+      )
+    }
+    window.addEventListener('focus', reread)
+    return () => window.removeEventListener('focus', reread)
+  }, [host])
   /** the server took the last question up */
   const named = mind.stream.state.started
   const unnamed =
@@ -686,8 +708,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     (mind.code === 'connection_lost' || mind.code === 'mind_busy')
   /** the keys already sent again, so that a connection that stays bad is not asked in a loop */
   const confirmed = useRef(new Set<string>())
-  // the button comes with the preview step, and only for someone who may change the file
-  const offered = canEdit && editor.preview !== undefined && mode !== undefined
+  // only for someone who may change the file
+  const offered = canEdit && mode !== undefined
 
   const blocked = mind.moved || phase !== 'ready' || switching || notice.blocked
   /** a lost start is being looked for: nothing else is asked meanwhile */

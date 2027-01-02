@@ -6,6 +6,9 @@ import type { Editor } from '@tiptap/core'
 import { closeHistory, history } from '@tiptap/pm/history'
 import type { AgentSkill } from '@genoffice/agent-core'
 
+import { mindText, type MindStringKey } from '../../../packages/ui/src/strings-mind-document'
+import { getLang } from '../src/renderer/i18n/locale'
+
 import { createDocsMindPort, type DocsMindHost } from '../src/renderer/ai/mind-port'
 import { createAiSideState } from '../src/renderer/ai/run-snapshot'
 import { createEditor, destroyEditors, store } from './helpers/g6-12-side-fixture'
@@ -326,5 +329,111 @@ describe('Word’s Mind port', () => {
     finish()
     await Promise.all([call, sealed])
     expect(w.port.undoable!(point)).toBe(true)
+  })
+})
+
+describe('Word’s Mind port under a card of "ask"', () => {
+  const said = async (w: ReturnType<typeof wired>, name: string, input: Record<string, unknown>) =>
+    (await w.port.describe!({ id: 'c', name, input })).map((line) => line.where)
+  const vi_ = (key: MindStringKey) => mindText(getLang(), key)
+
+  it('sees no change in a save that read every part anew', () => {
+    const w = wired()
+    w.header.set({ text: 'H' })
+    const before = w.port.revision()
+    // a save: another version of the file, equal parts in new objects, the body swapped
+    w.version.now = 'saved'
+    w.header.set({ text: 'H' })
+    w.editor.commands.setContent(w.editor.getJSON())
+    expect(w.port.revision()).toBe(before)
+  })
+
+  it('sees a change of the text, and of a part beside it', () => {
+    const w = wired()
+    const first = w.port.revision()
+    append(w.editor, ' typed')
+    const second = w.port.revision()
+    expect(second).not.toBe(first)
+    w.header.set('another header')
+    expect(w.port.revision()).not.toBe(second)
+  })
+
+  it('names what takes something out of the file', async () => {
+    const w = wired()
+    expect(await said(w, 'set_watermark', { text: null })).toEqual([vi_('willWatermarkRemove')])
+    expect(await said(w, 'set_watermark', { image: 'mind-image:x' })).toEqual([
+      vi_('willPage'),
+      vi_('willPicture'),
+    ])
+    expect(await said(w, 'set_header_footer', { kind: 'header', text: '' })).toContain(
+      vi_('willDelete'),
+    )
+    const emptied = { op: 'findReplace', find: 'Before', replace: '' }
+    expect(await said(w, 'apply_ops', { ops: [emptied] })).toEqual([
+      mindText(getLang(), 'willDeleteText', { text: 'Before' }),
+    ])
+  })
+
+  it('quotes the words an edit is about, under their heading and with no block numbers', async () => {
+    const w = wired()
+    const para = (type: string, text: string) => ({ type, content: [{ type: 'text', text }] })
+    w.editor.commands.setContent({
+      type: 'doc',
+      content: [
+        para('docHeading', 'Next steps'),
+        para('docParagraph', 'Review the note early next month.'),
+        para('docParagraph', 'Send it.'),
+      ],
+    })
+    const under = (what: string) =>
+      mindText(getLang(), 'inSection', { what, section: 'Next steps' })
+    const quoted = { text: 'Review the note early next month.' }
+
+    expect(await said(w, 'insert_content', { html: '<p>x</p>', afterBlockIndex: 1 })).toEqual([
+      under(mindText(getLang(), 'willAddAfter', quoted)),
+    ])
+    const remove = (blockIndexes: number[]) =>
+      said(w, 'apply_ops', { ops: [{ op: 'deleteBlocks', target: { blockIndexes } }] })
+    expect(await remove([1])).toEqual([under(mindText(getLang(), 'willDeleteText', quoted))])
+    expect(await remove([1, 2])).toEqual([
+      under(mindText(getLang(), 'willDeleteRange', { from: quoted.text, to: 'Send it.' })),
+    ])
+  })
+
+  it('tells two alike lines apart by their order', async () => {
+    const w = wired()
+    const para = { type: 'docParagraph', content: [{ type: 'text', text: 'Send it.' }] }
+    w.editor.commands.setContent({ type: 'doc', content: [para, para] })
+    const what = mindText(getLang(), 'willDeleteText', { text: 'Send it.' })
+
+    const ops = [{ op: 'deleteBlocks', target: { blockIndexes: [1] } }]
+    expect(await said(w, 'apply_ops', { ops })).toEqual([
+      mindText(getLang(), 'nthPlace', { what, number: '2' }),
+    ])
+  })
+
+  it('says a picture goes where the new blocks leave it out', async () => {
+    const w = wired()
+    const png =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    w.editor.commands.setContent({
+      type: 'doc',
+      content: [
+        {
+          type: 'docParagraph',
+          content: [
+            { type: 'text', text: 'Figure ' },
+            { type: 'docInlineImage', attrs: { dataUrl: png, widthPx: 20, heightPx: 20 } },
+          ],
+        },
+      ],
+    })
+    const replace = (html: string) =>
+      said(w, 'replace_blocks', { startBlockIndex: 0, endBlockIndex: 0, html })
+
+    expect(await replace('<p>Figure</p>')).toContain(vi_('willPictureDelete'))
+    expect(await replace('<p>Figure <img src="doc:0.0"></p>')).toEqual([
+      mindText(getLang(), 'willReplaceText', { text: 'Figure' }),
+    ])
   })
 })

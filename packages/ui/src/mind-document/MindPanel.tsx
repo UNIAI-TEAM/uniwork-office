@@ -69,8 +69,8 @@ export interface MindPanelProps {
   /** what an empty chat offers to start with; `session.compose` puts one in the box */
   starters?: ReactNode
   /**
-   * The editor's tools change the file with no preview: one sentence says so, and which key takes
-   * it back, until something is asked in the chat on screen
+   * The editor's tools change the file with no preview: in "auto" one sentence says so, and which
+   * key takes it back, until something is asked in the chat on screen
    */
   editsDirectly?: boolean
   /**
@@ -248,6 +248,12 @@ function Composer({
           lang={lang}
           failed={session.modeFailed}
           onSave={session.saveMode}
+          words={{
+            title: mindText(lang, 'modeTitle'),
+            ask: mindText(lang, 'modeAsk'),
+            plan: mindText(lang, 'modePlan'),
+            auto: mindText(lang, 'modeAuto'),
+          }}
         />
       }
       label={mindText(lang, 'composerLabel')}
@@ -368,7 +374,7 @@ function Chat({
         </MindCard>
       ) : null}
       {/* a turn's own line says how it is taken back: the two never stand together */}
-      {slots.editsDirectly && stream.state.status === 'idle' && !session.readOnly ? (
+      {slots.editsDirectly && stream.state.status === 'idle' && session.actions?.mode === 'auto' ? (
         <p className="mind-doc-note">{mindText(lang, 'directEdit', { keys: UNDO_KEYS })}</p>
       ) : null}
       {session.noWebSearch ? <p className="mind-doc-note">{mindText(lang, 'noWeb')}</p> : null}

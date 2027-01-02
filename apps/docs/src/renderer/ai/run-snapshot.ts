@@ -31,6 +31,8 @@ export interface AiSideState {
   changedParts?(from: unknown, to: unknown): AiSidePart[]
   /** whether two captures hold the very same values of the very same file version */
   unchanged(from: unknown, to: unknown): boolean
+  /** whether two captures say the same, of one file version or across a save that re-read it */
+  alike(from: unknown, to: unknown): boolean
 }
 
 /** the parts of the side state a user can name, in display order */
@@ -62,6 +64,12 @@ interface CapturedSide {
   values: Record<string, unknown>
 }
 
+/** the values as text, without the flags of what a save still has to write */
+const said = (state: unknown): string =>
+  JSON.stringify((state as CapturedSide).values, (name, value: unknown) =>
+    name.endsWith('Dirty') || name === 'pgNumDirtySections' ? undefined : value,
+  )
+
 /**
  * Side state over named slices. `docKey` identifies the loaded file version: a
  * save or reload re-reads the file and resets every slice from it, so a
@@ -75,6 +83,7 @@ export function createAiSideState(
   const applies = (state: unknown): boolean => (state as CapturedSide | undefined)?.key === docKey()
   return {
     applies,
+    alike: (from, to) => said(from) === said(to),
     capture: (): CapturedSide => ({
       key: docKey(),
       values: Object.fromEntries(Object.entries(slices).map(([name, s]) => [name, s.get()])),

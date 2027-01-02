@@ -69,6 +69,9 @@ import { zh } from '../src/renderer/i18n/ai/zh'
 import { registerSlidesIpc } from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
 import { SlidesMindPanel, type SlidesMindPanelProps } from '../src/renderer/ai/SlidesMindPanel'
+import { createSlidesMindPort, type SlidesMindHost } from '../src/renderer/ai/mind-port'
+import { mindText } from '../../../packages/ui/src/strings-mind-document'
+import { getLang, t } from '../src/renderer/i18n/locale'
 import { createGeneratedPageStore, landGeneratedPagesInSession } from '../src/session'
 import { buildAllRenderSlides } from '../src/session/render'
 import { chooseSkill, SKILL, skillBridge } from '../../../packages/ui/tests/mind-skill-pick'
@@ -307,6 +310,26 @@ describe('PowerPoint’s Mind dock', () => {
     await until(done)
 
     expect(host.routes.starts[0]!.skills).toEqual([SKILL])
+  })
+
+  it('asks with what it is about to do, and changes the deck after the press alone', async () => {
+    const [name, input] = note('Say the total first')
+    const { host } = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name, input, needs_person: true }])] },
+    ])
+    host.routes.segments[1] = [answer('Done.')]
+    await mount(host)
+    const before = deckState()
+    await ask()
+    await until(() => el.querySelector('.mind-doc-review') !== null)
+    const card = el.querySelector('.mind-doc-review')!
+    expect(card.textContent).toContain(zh.aiOpSpeakerNotes)
+    expect(deckState()).toBe(before)
+
+    await act(async () => card.querySelector<HTMLButtonElement>('.is-primary')!.click())
+    await until(done)
+    expect(deckState()).not.toBe(before)
+    expect(host.routes.sent[0]!.results[0]!.content).not.toMatch(/^Error/)
   })
 
   it('asks with what its own model picker has', async () => {
@@ -714,5 +737,83 @@ describe('PowerPoint’s Mind dock', () => {
     expect(JSON.stringify(session.opened.deck.slides.slice(0, 2))).toBe(kept)
     ipc('slides:undo')
     expect(deckState()).toBe(first)
+  })
+})
+
+describe('what PowerPoint’s card says of an edit', () => {
+  const title = {
+    id: 'n1',
+    sourceId: 'e',
+    type: 'text',
+    text: { lines: [{ runs: [{ text: 'Quarter four results' }] }] },
+  }
+  const cell = (row: number, col: number, text: string) => ({
+    row,
+    col,
+    text: { lines: [{ runs: [{ text }] }] },
+  })
+  const table = {
+    id: 'n2',
+    sourceId: 't',
+    type: 'table',
+    cells: [cell(0, 0, 'Region'), cell(0, 1, 'Revenue'), cell(1, 0, 'North'), cell(1, 1, '12')],
+  }
+  const port = createSlidesMindPort(
+    { id: 't', systemPrompt: '', tools: [], executeTool: () => ({ output: '', summary: '' }) },
+    () => ({ slides: () => [{ nodes: [title, table] }] }) as unknown as SlidesMindHost,
+  )
+  const said = async (name: string, input: Record<string, unknown>) =>
+    (await port.describe!({ id: 'c', name, input })).map((line) => line.where)
+  const onSlide = (what: string) => `${t('aiScopeSlide', { n: 1 })} · ${what}`
+  const op = (fields: Record<string, unknown>) =>
+    said('apply_ops', { ops: [{ target: { slide: 0, el: 'e' }, ...fields }] })
+
+  it('names what a script calls beside the sentence that came with it', async () => {
+    const lines = await said('execute_slide_script', {
+      slideIndex: 0,
+      explanation: 'Move the title',
+      code: 'setText("title", "Overwritten")',
+    })
+    expect(lines).toEqual([onSlide('Move the title'), onSlide(t('aiOpEditText'))])
+  })
+
+  it('reads a script’s names as the runner does, not as they are spelled', async () => {
+    const names = async (code: string) =>
+      (await said('execute_slide_script', { slideIndex: 0, code })).join()
+    expect(await names('s\\u0065tText("title", "X")')).toContain(t('aiOpEditText'))
+    expect(await names('// setText\nmoveBy("title", -1, 0)')).toBe(onSlide(t('aiOpMoveElement')))
+  })
+
+  it('quotes the words of the element an op rewrites or deletes', async () => {
+    const quoted = { text: 'Quarter four results' }
+    expect(await op({ op: 'deleteElement' })).toEqual([
+      onSlide(mindText(getLang(), 'willDeleteText', quoted)),
+    ])
+    expect(await op({ op: 'setText', paragraphs: [] })).toEqual([
+      onSlide(mindText(getLang(), 'willReplaceText', quoted)),
+    ])
+  })
+
+  it('names a table row or column by its first cell', async () => {
+    const onTable = (kind: string, index: number) =>
+      said('apply_ops', {
+        ops: [{ op: 'tableStructure', target: { slide: 0, el: 't' }, kind, index }],
+      })
+    expect(await onTable('delete-row', 1)).toEqual([
+      onSlide(mindText(getLang(), 'willDeleteRow', { text: 'North' })),
+    ])
+    expect(await onTable('insert-col', 1)).toEqual([
+      onSlide(mindText(getLang(), 'willAddColumn', { text: 'Revenue' })),
+    ])
+  })
+
+  it('tells a deletion from an insertion, and a redone slide from a new one', async () => {
+    const deleted = onSlide(mindText(getLang(), 'willDelete'))
+    expect(await op({ op: 'tableStructure', kind: 'insert-row', index: 0 })).not.toContain(deleted)
+    expect(await op({ op: 'tableStructure', kind: 'delete-row', index: 0 })).toContain(deleted)
+    expect(await op({ op: 'clearNarration' })).toEqual([deleted])
+    expect(await said('regenerate_slide', { slideIndex: 0 })).toEqual([
+      onSlide(mindText(getLang(), 'willRedoSlide')),
+    ])
   })
 })

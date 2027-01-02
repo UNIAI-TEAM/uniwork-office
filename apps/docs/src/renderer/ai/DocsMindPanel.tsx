@@ -16,6 +16,7 @@ import {
   MindPanel,
   mindRunStop,
   reportMindRun,
+  MindTrackGlyph,
   truncateCardName,
   UniAiMark,
   useCloudSignedIn,
@@ -701,7 +702,12 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
         }
         control={
           readOnly ? undefined : (
-            <TrackPill on={trackShown} forced={trackForced} onToggle={toggleTrackChanges} />
+            <TrackPill
+              on={trackShown}
+              forced={trackForced}
+              onToggle={toggleTrackChanges}
+              mark={<MindTrackGlyph />}
+            />
           )
         }
         onAddFile={() => void pickFiles()}

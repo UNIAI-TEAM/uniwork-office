@@ -78,6 +78,8 @@ export function editor(changes = false): MindEditorPort<string> & { undone: stri
     },
     captureSnapshot: () => 'before',
     undo: (snapshot) => void undone.push(snapshot),
+    describe: () => [{ where: 'Thêm cột' }],
+    revision: () => 'as opened',
   }
 }
 

@@ -38,6 +38,8 @@ function editor(run?: Run) {
       },
     },
     captureSnapshot: () => ++snapshot,
+    describe: () => [{ where: 'Title' }],
+    revision: () => String(ran.length),
   }
   return { port, ran }
 }
