@@ -6,7 +6,14 @@
 // same page previewed clean does send them, so a silent run below is not a blind detector.
 // Run: npx playwright test -c web/e2e html-preview-web-block
 import { createSocket } from 'node:dgram'
-import { test, expect, type BrowserContext, type Frame, type Page } from '@playwright/test'
+import {
+  test,
+  expect,
+  type BrowserContext,
+  type Frame,
+  type Page,
+  type Request,
+} from '@playwright/test'
 import {
   built,
   cspViolations,
@@ -36,18 +43,18 @@ async function markFile(page: Page, sites: string[] = []) {
   }, JSON.stringify({ sites }))
 }
 
-/** addresses that left the browser towards the outside, by host name */
+/** requests that left the browser towards the outside, by address */
 function watchOutside(context: BrowserContext) {
-  const asked = new Set<string>()
-  const refused = new Set<string>()
+  // per request: an address refused once is asked again after its site is allowed
+  const asked = new Set<Request>()
   const ours = (url: string) => /^(https?|wss?):\/\/[^/]*outside\.test/.test(url)
   context.on('request', (r) => {
-    if (ours(r.url())) asked.add(r.url())
+    if (ours(r.url())) asked.add(r)
   })
   context.on('requestfailed', (r) => {
-    if (/csp|BLOCKED_BY_CSP/i.test(r.failure()?.errorText ?? '')) refused.add(r.url())
+    if (/csp|BLOCKED_BY_CSP/i.test(r.failure()?.errorText ?? '')) asked.delete(r)
   })
-  const left = () => [...asked].filter((url) => !refused.has(url)).sort()
+  const left = () => [...new Set([...asked].map((r) => r.url()))].sort()
   return { left, hosts: () => [...new Set(left().map((url) => new URL(url).origin))].sort() }
 }
 

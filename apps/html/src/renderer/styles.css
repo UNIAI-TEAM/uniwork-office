@@ -3097,6 +3097,11 @@ html.genoffice-popover-open .ribbon-tabs {
 
 /* ---- web preview limits note (UNI-1232 B): one inline note above the preview, chrome only ---- */
 
+/* the style panel floats over the top of the stage: a note there keeps clear of it */
+.preview-stage:has(.hx-panel:not(.hx-panel-sheet)) .preview-limit-note {
+  padding-right: 272px;
+}
+
 .preview-limit-note {
   flex: none;
   display: flex;
