@@ -54,6 +54,7 @@ import { AiAskPopover, type AnchorRect, type AskMode } from './components/AiAskP
 import {
   EDIT_QUEUE_MAX,
   buildSelectionInstruction,
+  excerptOf,
   resolveQueueItem,
   type EditQueueItem,
 } from './ai/edit-queue'
@@ -1338,13 +1339,19 @@ export default function App() {
     setAskMode(null)
     if (!askTarget) return
     flushPending()
+    // Mind and the kept chat get the excerpt with its hidden words marked, never the raw source
+    // that the box above shows the person
+    const map = getMap()
+    const entry = map.bySid.get(askTarget.sid)
+    if (!entry) return
+    const excerpt = excerptOf(buildProjection(textRef.current, map), entry)
     setAiOpen(true)
     const scope: AiScopeQuoteData = {
       label: t('aiScopeElement', { tag: askTarget.tag }),
-      ...(askTarget.excerpt.trim() ? { text: askTarget.excerpt.trim() } : {}),
+      text: excerpt,
     }
     setAiPreset({
-      text: buildSelectionInstruction(askTarget, instruction),
+      text: buildSelectionInstruction({ ...askTarget, excerpt }, instruction),
       displayText: instruction,
       nonce: Date.now(),
       scope,
