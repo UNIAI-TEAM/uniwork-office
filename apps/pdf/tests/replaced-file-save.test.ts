@@ -1,5 +1,6 @@
 /** Edits made on one file are never written into another that has since taken its place. */
 import { afterEach, expect, it, vi } from 'vitest'
+import { act } from 'react'
 import { makePdf, openApp, wait } from './helpers/app-file'
 
 vi.mock('../src/renderer/open-document', async () =>
@@ -25,6 +26,35 @@ it('refuses to save over a file that was replaced, and keeps the edits', async (
 
   expect(save).not.toHaveBeenCalled()
   expect(app.host.textContent).toContain('changed outside')
+  expect(app.host.textContent).toContain('Pending save')
+})
+
+it('writes no Save As copy once the file was replaced', async () => {
+  const save = vi.fn(async () => ({ ok: true }))
+  const sendSaveAsResult = vi.fn()
+  let saveAs!: (target: string) => void
+  app = await openApp(await makePdf(), () => ({
+    save,
+    sendSaveAsResult,
+    onSaveAsRequest: (handler: typeof saveAs) => {
+      saveAs = handler
+      return () => {}
+    },
+    pickAttachmentFile: async () => ({ ok: true, name: 'a.txt', bytesBase64: 'eA==', size: 1 }),
+  }))
+  await app.click('View')
+  await app.click('Attachments')
+  await app.click('Add file')
+  app.file.bytes = await makePdf('another')
+  app.file.mtime++
+  await act(async () => saveAs('/docs/c.pdf'))
+  await wait(200)
+
+  // the copy would take the other file's pages and this file's edits
+  expect(save).not.toHaveBeenCalled()
+  expect(sendSaveAsResult).toHaveBeenCalledWith(false)
+  expect(app.host.textContent).toContain('changed outside')
+  expect(app.host.textContent).not.toContain('Use Save As')
   expect(app.host.textContent).toContain('Pending save')
 })
 

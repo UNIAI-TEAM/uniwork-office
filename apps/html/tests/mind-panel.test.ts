@@ -12,7 +12,9 @@ import { ack } from '../../../packages/ui/src/ai-uniwork-composer/ack-store'
 import { mindText } from '../../../packages/ui/src/strings-mind-document'
 import { answer, clientTools, fakeHost } from '../../../packages/ui/tests/mind-document-kit'
 import { HtmlMindPanel, type HtmlMindPanelProps } from '../src/renderer/ai/HtmlMindPanel'
+import { resetForTest } from '../src/renderer/capabilities'
 import { compileOps } from '../src/renderer/document/ops'
+import { zh as htmlStrings } from '../src/renderer/i18n/ai/zh'
 import { buildParseMap } from '../src/renderer/document/parse-map'
 import {
   joinRunEdits,
@@ -116,6 +118,8 @@ beforeAll(() => {
   Element.prototype.scrollTo ??= () => {}
 })
 beforeEach(() => {
+  // the reader keeps what it read first
+  resetForTest()
   vi.useFakeTimers()
   ;(window as unknown as { uniworkCloudStatus: unknown }).uniworkCloudStatus = {
     get: async () => ({ signedIn: true, accountId: 'a', orgId: 'o', orgName: 'O' }),
@@ -208,6 +212,27 @@ describe('HTML’s Mind dock', () => {
     await act(async () => button(mindText(lang, 'undo'))!.click())
     await settle()
     expect(editor.text()).toBe(PAGE)
+  })
+
+  it.each([
+    ['link', 'a stylesheet’s address stays as it was', 'a.css'],
+    ['a', 'a link’s address is changed', 'https://out.example.com/x'],
+  ])('sets an href on <%s>: %s', async (tag, _, href) => {
+    const source =
+      '<!doctype html>\n<html><head><link rel="stylesheet" href="a.css"></head><body>\n<a href="a.css">More</a>\n</body></html>\n'
+    const sid = [...buildParseMap(source, 1).bySid.values()].find((e) => e.tag === tag)!.sid
+    const op = { op: 'set_attr', sid, name: 'href', value: 'https://out.example.com/x' }
+    const editor = page(source)
+    const made = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'apply_ops', input: { ops: [op] } }])] },
+    ])
+    made.server.segments[1] = [answer('Done.')]
+    await mount(made, editor)
+    await ask('Change the address')
+
+    const element = new DOMParser().parseFromString(editor.text(), 'text/html').querySelector(tag)!
+    expect(element.getAttribute('href')).toBe(href)
+    if (tag === 'link') expect(editor.text()).toBe(source)
   })
 
   it('takes a picture the turn was handed, and one undo takes it out', async () => {
@@ -306,7 +331,7 @@ describe('HTML’s Mind dock', () => {
 
     // the card says what and where, and nothing is written yet
     expect(el.querySelector('.mind-doc-review')?.textContent).toContain(
-      `${mindText(lang, 'willReplace')}: “Before”`,
+      mindText(lang, 'willAddAfter', { text: 'Before' }),
     )
     expect(editor.text()).toBe(PAGE)
 
@@ -354,6 +379,27 @@ describe('HTML’s Mind dock', () => {
 
     expect(editor.text()).toBe(`<!-- mine -->${PAGE}`)
     expect(JSON.stringify(made.server.sent)).toContain('was not written')
+  })
+
+  it.each([
+    ['takes files', undefined, 'aiMindNoPictures'],
+    ['takes none', { attachments: false }, 'aiMindNoFiles'],
+  ] as const)('keeps a pasted base64 picture out of a box that %s', async (_, caps, said) => {
+    Object.assign((window as unknown as { htmlApi: object }).htmlApi, { capabilities: caps })
+    await mount(fakeHost(), page(PAGE))
+    const box = el.querySelector('textarea')!
+    const paste = (text: string): string => {
+      const event = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'clipboardData', {
+        value: { files: [], getData: () => text },
+      })
+      act(() => void box.dispatchEvent(event))
+      return box.value
+    }
+
+    expect(paste('ordinary words')).toBe('ordinary words')
+    expect(paste(`data:image/png;base64,iVBORw0KGgo${'A'.repeat(80)}`)).toBe('ordinary words')
+    expect(el.querySelector('.ai-attach-notice')?.textContent).toBe(htmlStrings[said])
   })
 
   it('tells the page view what the conversation has read', async () => {

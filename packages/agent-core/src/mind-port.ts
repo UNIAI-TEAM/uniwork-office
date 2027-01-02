@@ -128,8 +128,15 @@ interface MindEditorPreview {
 /** one that cannot: its card says only what is about to be done */
 interface MindEditorDescription {
   preview?: undefined
-  /** a line or more for `call`, in the person's words, with no `before` or `after`; touches nothing */
-  describe(call: AgentToolCall): MindChange[] | Promise<MindChange[]>
+  /**
+   * a line or more for `call`, in the person's words, with no `before` or `after`; touches nothing.
+   * `earlier` are the edits of the same card that run before it: one that cannot tell where `call`
+   * lands after them throws, saying why, and none of the card is shown
+   */
+  describe(
+    call: AgentToolCall,
+    earlier?: readonly AgentToolCall[],
+  ): MindChange[] | Promise<MindChange[]>
 }
 
 /** The editor's part of a turn: its tools, what it shows, and its undo point. */

@@ -550,6 +550,18 @@ export const strings = {
       '未保存的修改将先保存到 {name}。将写入的文件：{file}。Ctrl+Z 无法撤销此步骤。',
     aiFileOpInPlaceWarning:
       '未保存的修改将先保存到 {name}。之后可用 Ctrl+Z 撤销页面更改，但无法撤销那次保存。',
+    aiMindOnPage: '{what}，第 {page} 页',
+    aiMindOnPages: '{what}，第 {page} 页',
+    aiMindWholeDocument: '{what}，整个文档',
+    aiMindNewPageAfter: '{what}，在第 {page} 页之后新增一页',
+    aiMindNewFirstPage: '{what}，新增第一页',
+    aiMindNewPage: '{what}，新增一页',
+    aiMindFormField: '{what}，表单字段“{name}”',
+    aiMindProperty: '{what}，文档属性“{name}”',
+    aiMindDeleteParagraph: '删除含“{text}”的整个段落',
+    aiMindHighlight: '高亮“{text}”',
+    aiMindRewriteParagraph: '重写含“{text}”的段落',
+    aiMindMoveBlock: '移动含“{text}”的整个文本框',
     aiFileOpConfirm: '确认',
     aiFileOpNewFile: '结果将写入新文件并在新标签页打开；当前文档保留全部页面。',
     aiFileOpPickFolder:
@@ -591,8 +603,7 @@ export const strings = {
     redactSaveAsHint:
       '涂黑尚未应用。请点击“应用涂黑”将标记应用到工作副本；普通保存不会应用这些标记。',
     redactSaveFirst: '请先保存其他待处理的修改，再应用涂黑。',
-    saveSourceChanged:
-      '文件已在此窗口之外被更改，因此没有覆盖保存。请使用“另存为”把你的修改保留在副本中。',
+    saveSourceChanged: '文件已在此窗口之外被更改，因此没有保存任何内容。',
     redactStructureBlocked: '请先应用或取消待处理涂黑标记，再更改页面结构。',
     editText: '编辑文字',
     editTextHint: '点击页面文字直接修改',
@@ -1049,6 +1060,18 @@ export const strings = {
       'Unsaved edits are saved into {name} first. File written: {file}. Ctrl+Z does not take this back.',
     aiFileOpInPlaceWarning:
       'Unsaved edits are saved into {name} first. Ctrl+Z can take back the page change afterwards, not that save.',
+    aiMindOnPage: '{what}, page {page}',
+    aiMindOnPages: '{what}, pages {page}',
+    aiMindWholeDocument: '{what}, the whole document',
+    aiMindNewPageAfter: '{what}, a new page after page {page}',
+    aiMindNewFirstPage: '{what}, a new first page',
+    aiMindNewPage: '{what}, a new page',
+    aiMindFormField: '{what}, form field “{name}”',
+    aiMindProperty: '{what}, document property “{name}”',
+    aiMindDeleteParagraph: 'Delete the whole paragraph containing “{text}”',
+    aiMindHighlight: 'Highlight “{text}”',
+    aiMindRewriteParagraph: 'Rewrite the paragraph containing “{text}”',
+    aiMindMoveBlock: 'Move the whole block of text containing “{text}”',
     aiFileOpConfirm: 'Confirm',
     aiFileOpNewFile:
       'The result is written to a new file and opened in a new tab; the current document keeps its pages.',
@@ -1091,8 +1114,7 @@ export const strings = {
     redactSaveAsHint:
       'Redactions were not applied. Click Apply redactions to apply these marks to the working copy; Normal Save never applies these marks.',
     redactSaveFirst: 'Save other pending changes before applying redactions.',
-    saveSourceChanged:
-      'The file was changed outside this window, so it was not saved over. Use Save As to keep your edits in a copy.',
+    saveSourceChanged: 'The file was changed outside this window, so nothing was saved.',
     redactStructureBlocked: 'Apply or clear pending redactions before changing page structure.',
     editText: 'Edit text',
     editTextHint: 'Click text on the page to change it',
@@ -1558,6 +1580,18 @@ export const strings = {
       'A mentetlen módosítások először ide mentődnek: {name}. A kiírt fájl: {file}. Ezt a lépést a Ctrl+Z nem vonja vissza.',
     aiFileOpInPlaceWarning:
       'A mentetlen módosítások először ide mentődnek: {name}. A Ctrl+Z utána visszavonhatja az oldalak módosítását, a mentést nem.',
+    aiMindOnPage: '{what}, {page}. oldal',
+    aiMindOnPages: '{what}, {page}. oldal',
+    aiMindWholeDocument: '{what}, a teljes dokumentum',
+    aiMindNewPageAfter: '{what}, új oldal a(z) {page}. oldal után',
+    aiMindNewFirstPage: '{what}, új első oldal',
+    aiMindNewPage: '{what}, új oldal',
+    aiMindFormField: '{what}, „{name}” űrlapmező',
+    aiMindProperty: '{what}, „{name}” dokumentumtulajdonság',
+    aiMindDeleteParagraph: 'A(z) „{text}” szövegű teljes bekezdés törlése',
+    aiMindHighlight: '„{text}” kiemelése',
+    aiMindRewriteParagraph: 'A(z) „{text}” szövegű bekezdés átírása',
+    aiMindMoveBlock: 'A(z) „{text}” szöveget tartalmazó teljes szövegdoboz áthelyezése',
     aiFileOpConfirm: 'Megerősítés',
     aiFileOpNewFile:
       'Az eredmény új fájlba íródik, és új lapon nyílik meg; az aktuális dokumentum megtartja az oldalait.',
@@ -1600,8 +1634,7 @@ export const strings = {
     redactSaveAsHint:
       'A kitakarások még nincsenek alkalmazva. Ha a jelöléseket alkalmazni szeretnéd a munkamásolaton, kattints a Kitakarások alkalmazása gombra; a normál mentés soha nem alkalmazza őket.',
     redactSaveFirst: 'Mentsd el a többi függőben lévő módosítást a kitakarások alkalmazása előtt.',
-    saveSourceChanged:
-      'A fájlt ezen az ablakon kívül módosították, ezért nem írtuk felül. A szerkesztéseidet a Mentés másként paranccsal mentheted egy másolatba.',
+    saveSourceChanged: 'A fájlt ezen az ablakon kívül módosították, ezért semmit sem mentettünk.',
     redactStructureBlocked:
       'Az oldal szerkezetének módosítása előtt alkalmazd vagy töröld a függőben lévő kitakarásokat.',
     editText: 'Szöveg szerkesztése',
@@ -2068,6 +2101,18 @@ export const strings = {
       'Chỉnh sửa chưa lưu sẽ được lưu vào {name} trước. Tệp được ghi: {file}. Ctrl+Z không lấy lại được bước này.',
     aiFileOpInPlaceWarning:
       'Chỉnh sửa chưa lưu sẽ được lưu vào {name} trước. Sau đó Ctrl+Z lấy lại được thay đổi trang, không lấy lại được lần lưu đó.',
+    aiMindOnPage: '{what}, trang {page}',
+    aiMindOnPages: '{what}, trang {page}',
+    aiMindWholeDocument: '{what}, cả tài liệu',
+    aiMindNewPageAfter: '{what}, trang mới sau trang {page}',
+    aiMindNewFirstPage: '{what}, trang đầu mới',
+    aiMindNewPage: '{what}, một trang mới',
+    aiMindFormField: '{what}, trường biểu mẫu “{name}”',
+    aiMindProperty: '{what}, thuộc tính tài liệu “{name}”',
+    aiMindDeleteParagraph: 'Xóa cả đoạn có “{text}”',
+    aiMindHighlight: 'Tô sáng “{text}”',
+    aiMindRewriteParagraph: 'Viết lại đoạn có “{text}”',
+    aiMindMoveBlock: 'Chuyển chỗ cả khối chữ có “{text}”',
     aiFileOpConfirm: 'Xác nhận',
     aiFileOpNewFile:
       'Kết quả được ghi vào một tệp mới và mở trong tab mới; tài liệu hiện tại vẫn giữ nguyên các trang.',
@@ -2110,8 +2155,7 @@ export const strings = {
     redactSaveAsHint:
       'Các thao tác che nội dung chưa được áp dụng. Nhấp vào Áp dụng che nội dung để áp dụng các đánh dấu này vào bản sao đang làm việc; Lưu thông thường sẽ không bao giờ áp dụng các đánh dấu này.',
     redactSaveFirst: 'Lưu các thay đổi đang chờ khác trước khi áp dụng che nội dung.',
-    saveSourceChanged:
-      'Tệp đã bị thay đổi bên ngoài cửa sổ này nên không được lưu đè. Hãy dùng Lưu dưới dạng để giữ các chỉnh sửa trong một bản sao.',
+    saveSourceChanged: 'Tệp đã bị thay đổi bên ngoài cửa sổ này nên chưa có gì được lưu.',
     redactStructureBlocked:
       'Áp dụng hoặc xóa các đánh dấu che nội dung đang chờ trước khi thay đổi cấu trúc trang.',
     editText: 'Chỉnh sửa văn bản',
@@ -2576,6 +2620,18 @@ export const strings = {
       '未保存の編集は先に {name} に保存されます。書き込まれるファイル: {file}。この操作は Ctrl+Z で元に戻せません。',
     aiFileOpInPlaceWarning:
       '未保存の編集は先に {name} に保存されます。ページの変更は後で Ctrl+Z で元に戻せますが、その保存は戻せません。',
+    aiMindOnPage: '{what}、{page} ページ',
+    aiMindOnPages: '{what}、{page} ページ',
+    aiMindWholeDocument: '{what}、文書全体',
+    aiMindNewPageAfter: '{what}、{page} ページの後に新しいページ',
+    aiMindNewFirstPage: '{what}、新しい先頭ページ',
+    aiMindNewPage: '{what}、新しいページ',
+    aiMindFormField: '{what}、フォーム フィールド「{name}」',
+    aiMindProperty: '{what}、文書のプロパティ「{name}」',
+    aiMindDeleteParagraph: '「{text}」を含む段落全体を削除',
+    aiMindHighlight: '「{text}」をハイライト',
+    aiMindRewriteParagraph: '「{text}」を含む段落を書き直し',
+    aiMindMoveBlock: '「{text}」を含むテキストボックス全体を移動',
     aiFileOpConfirm: '確認',
     aiFileOpNewFile:
       '結果は新しいファイルに書き出され、新しいタブで開きます。現在の文書のページはそのまま残ります。',
@@ -2618,8 +2674,7 @@ export const strings = {
     redactSaveAsHint:
       '墨消しは適用されていません。「墨消しを適用」をクリックすると作業用コピーにこれらのマークが適用されます。通常の保存ではこれらのマークは適用されません。',
     redactSaveFirst: '墨消しを適用する前に、他の未保存の変更を保存してください。',
-    saveSourceChanged:
-      'ファイルがこのウィンドウの外で変更されたため、上書き保存しませんでした。「名前を付けて保存」で編集内容をコピーに残してください。',
+    saveSourceChanged: 'ファイルがこのウィンドウの外で変更されたため、何も保存しませんでした。',
     redactStructureBlocked:
       'ページ構成を変更する前に、保留中の墨消しを適用またはクリアしてください。',
     editText: 'テキスト編集',
@@ -3081,6 +3136,18 @@ export const strings = {
       '저장되지 않은 편집은 먼저 {name}에 저장됩니다. 기록되는 파일: {file}. 이 단계는 Ctrl+Z로 되돌릴 수 없습니다.',
     aiFileOpInPlaceWarning:
       '저장되지 않은 편집은 먼저 {name}에 저장됩니다. 이후 Ctrl+Z로 페이지 변경은 되돌릴 수 있지만 그 저장은 되돌릴 수 없습니다.',
+    aiMindOnPage: '{what}, {page}쪽',
+    aiMindOnPages: '{what}, {page}쪽',
+    aiMindWholeDocument: '{what}, 문서 전체',
+    aiMindNewPageAfter: '{what}, {page}쪽 뒤에 새 페이지',
+    aiMindNewFirstPage: '{what}, 새 첫 페이지',
+    aiMindNewPage: '{what}, 새 페이지',
+    aiMindFormField: '{what}, 양식 필드 “{name}”',
+    aiMindProperty: '{what}, 문서 속성 “{name}”',
+    aiMindDeleteParagraph: '“{text}”이(가) 있는 단락 전체 삭제',
+    aiMindHighlight: '“{text}” 형광펜 표시',
+    aiMindRewriteParagraph: '“{text}”이(가) 있는 단락 다시 쓰기',
+    aiMindMoveBlock: '“{text}”이(가) 있는 텍스트 상자 전체 이동',
     aiFileOpConfirm: '확인',
     aiFileOpNewFile:
       '결과는 새 파일로 저장되어 새 탭에서 열립니다. 현재 문서의 페이지는 그대로 유지됩니다.',
@@ -3123,8 +3190,7 @@ export const strings = {
     redactSaveAsHint:
       '마스킹이 적용되지 않았습니다. "마스킹 적용"을 클릭하면 이 표시가 작업 복사본에 적용됩니다. 일반 저장은 이 표시를 적용하지 않습니다.',
     redactSaveFirst: '마스킹을 적용하기 전에 다른 변경 사항을 먼저 저장하세요.',
-    saveSourceChanged:
-      '파일이 이 창 밖에서 변경되어 덮어쓰지 않았습니다. 다른 이름으로 저장을 사용해 편집 내용을 사본에 보관하세요.',
+    saveSourceChanged: '파일이 이 창 밖에서 변경되어 아무것도 저장하지 않았습니다.',
     redactStructureBlocked: '페이지 구조를 변경하기 전에 대기 중인 마스킹을 적용하거나 지우세요.',
     editText: '텍스트 편집',
     editTextHint: '페이지의 텍스트를 클릭하여 수정',
@@ -3594,6 +3660,18 @@ export const strings = {
       'Les modifications non enregistrées sont d’abord enregistrées dans {name}. Fichier écrit : {file}. Ctrl+Z n’annule pas cette étape.',
     aiFileOpInPlaceWarning:
       'Les modifications non enregistrées sont d’abord enregistrées dans {name}. Ctrl+Z peut ensuite annuler le changement de page, pas cet enregistrement.',
+    aiMindOnPage: '{what}, page {page}',
+    aiMindOnPages: '{what}, pages {page}',
+    aiMindWholeDocument: '{what}, tout le document',
+    aiMindNewPageAfter: '{what}, nouvelle page après la page {page}',
+    aiMindNewFirstPage: '{what}, nouvelle première page',
+    aiMindNewPage: '{what}, une nouvelle page',
+    aiMindFormField: '{what}, champ de formulaire « {name} »',
+    aiMindProperty: '{what}, propriété du document « {name} »',
+    aiMindDeleteParagraph: 'Supprimer tout le paragraphe contenant « {text} »',
+    aiMindHighlight: 'Surligner « {text} »',
+    aiMindRewriteParagraph: 'Réécrire le paragraphe contenant « {text} »',
+    aiMindMoveBlock: 'Déplacer tout le bloc de texte contenant « {text} »',
     aiFileOpConfirm: 'Confirmer',
     aiFileOpNewFile:
       'Le résultat est écrit dans un nouveau fichier ouvert dans un nouvel onglet ; le document actuel conserve ses pages.',
@@ -3638,7 +3716,7 @@ export const strings = {
     redactSaveFirst:
       "Enregistrez les autres modifications en attente avant d'appliquer le caviardage.",
     saveSourceChanged:
-      'Le fichier a été modifié en dehors de cette fenêtre : il n’a pas été écrasé. Utilisez Enregistrer sous pour conserver vos modifications dans une copie.',
+      'Le fichier a été modifié en dehors de cette fenêtre : rien n’a été enregistré.',
     redactStructureBlocked:
       'Appliquez ou effacez les caviardages en attente avant de modifier la structure des pages.',
     editText: 'Modifier le texte',
@@ -4113,6 +4191,18 @@ export const strings = {
       'Ungespeicherte Änderungen werden zuerst in {name} gespeichert. Geschriebene Datei: {file}. Strg+Z nimmt diesen Schritt nicht zurück.',
     aiFileOpInPlaceWarning:
       'Ungespeicherte Änderungen werden zuerst in {name} gespeichert. Strg+Z kann danach die Seitenänderung zurücknehmen, nicht aber dieses Speichern.',
+    aiMindOnPage: '{what}, Seite {page}',
+    aiMindOnPages: '{what}, Seiten {page}',
+    aiMindWholeDocument: '{what}, das ganze Dokument',
+    aiMindNewPageAfter: '{what}, neue Seite nach Seite {page}',
+    aiMindNewFirstPage: '{what}, neue erste Seite',
+    aiMindNewPage: '{what}, eine neue Seite',
+    aiMindFormField: '{what}, Formularfeld „{name}“',
+    aiMindProperty: '{what}, Dokumenteigenschaft „{name}“',
+    aiMindDeleteParagraph: 'Ganzen Absatz mit „{text}“ löschen',
+    aiMindHighlight: '„{text}“ hervorheben',
+    aiMindRewriteParagraph: 'Absatz mit „{text}“ neu schreiben',
+    aiMindMoveBlock: 'Ganzen Textblock mit „{text}“ verschieben',
     aiFileOpConfirm: 'Bestätigen',
     aiFileOpNewFile:
       'Das Ergebnis wird in eine neue Datei geschrieben und in einem neuen Tab geöffnet; das aktuelle Dokument behält seine Seiten.',
@@ -4157,7 +4247,7 @@ export const strings = {
     redactSaveFirst:
       'Speichern Sie andere ausstehende Änderungen, bevor Sie Schwärzungen anwenden.',
     saveSourceChanged:
-      'Die Datei wurde außerhalb dieses Fensters geändert und deshalb nicht überschrieben. Mit „Speichern unter“ behalten Sie Ihre Änderungen in einer Kopie.',
+      'Die Datei wurde außerhalb dieses Fensters geändert, deshalb wurde nichts gespeichert.',
     redactStructureBlocked:
       'Wenden Sie ausstehende Schwärzungen an oder löschen Sie sie, bevor Sie die Seitenstruktur ändern.',
     editText: 'Text bearbeiten',
@@ -4629,6 +4719,18 @@ export const strings = {
       'Los cambios sin guardar se guardan primero en {name}. Archivo escrito: {file}. Ctrl+Z no deshace este paso.',
     aiFileOpInPlaceWarning:
       'Los cambios sin guardar se guardan primero en {name}. Después Ctrl+Z puede deshacer el cambio de página, no ese guardado.',
+    aiMindOnPage: '{what}, página {page}',
+    aiMindOnPages: '{what}, páginas {page}',
+    aiMindWholeDocument: '{what}, todo el documento',
+    aiMindNewPageAfter: '{what}, página nueva después de la página {page}',
+    aiMindNewFirstPage: '{what}, nueva primera página',
+    aiMindNewPage: '{what}, una página nueva',
+    aiMindFormField: '{what}, campo de formulario «{name}»',
+    aiMindProperty: '{what}, propiedad del documento «{name}»',
+    aiMindDeleteParagraph: 'Eliminar todo el párrafo que contiene «{text}»',
+    aiMindHighlight: 'Resaltar «{text}»',
+    aiMindRewriteParagraph: 'Reescribir el párrafo que contiene «{text}»',
+    aiMindMoveBlock: 'Mover todo el bloque de texto que contiene «{text}»',
     aiFileOpConfirm: 'Confirmar',
     aiFileOpNewFile:
       'El resultado se escribe en un archivo nuevo que se abre en una pestaña nueva; el documento actual conserva sus páginas.',
@@ -4671,8 +4773,7 @@ export const strings = {
     redactSaveAsHint:
       'La censura no se aplicó. Haz clic en Aplicar censura para aplicar estas marcas a la copia de trabajo; el guardado normal nunca aplica estas marcas.',
     redactSaveFirst: 'Guarda los demás cambios pendientes antes de aplicar la censura.',
-    saveSourceChanged:
-      'El archivo se cambió fuera de esta ventana, por lo que no se sobrescribió. Use Guardar como para conservar sus ediciones en una copia.',
+    saveSourceChanged: 'El archivo se cambió fuera de esta ventana, por lo que no se guardó nada.',
     redactStructureBlocked:
       'Aplica o borra las censuras pendientes antes de cambiar la estructura de páginas.',
     editText: 'Editar texto',
@@ -5137,6 +5238,18 @@ export const strings = {
       'การแก้ไขที่ยังไม่บันทึกจะถูกบันทึกลงใน {name} ก่อน ไฟล์ที่เขียน: {file} กด Ctrl+Z เพื่อย้อนขั้นตอนนี้ไม่ได้',
     aiFileOpInPlaceWarning:
       'การแก้ไขที่ยังไม่บันทึกจะถูกบันทึกลงใน {name} ก่อน หลังจากนั้น Ctrl+Z ย้อนการเปลี่ยนหน้าได้ แต่ย้อนการบันทึกนั้นไม่ได้',
+    aiMindOnPage: '{what}, หน้า {page}',
+    aiMindOnPages: '{what}, หน้า {page}',
+    aiMindWholeDocument: '{what}, ทั้งเอกสาร',
+    aiMindNewPageAfter: '{what}, หน้าใหม่หลังหน้า {page}',
+    aiMindNewFirstPage: '{what}, หน้าแรกใหม่',
+    aiMindNewPage: '{what}, หน้าใหม่',
+    aiMindFormField: '{what}, ช่องแบบฟอร์ม “{name}”',
+    aiMindProperty: '{what}, คุณสมบัติเอกสาร “{name}”',
+    aiMindDeleteParagraph: 'ลบทั้งย่อหน้าที่มี “{text}”',
+    aiMindHighlight: 'ไฮไลต์ “{text}”',
+    aiMindRewriteParagraph: 'เขียนย่อหน้าที่มี “{text}” ใหม่',
+    aiMindMoveBlock: 'ย้ายกล่องข้อความทั้งกล่องที่มี “{text}”',
     aiFileOpConfirm: 'ยืนยัน',
     aiFileOpNewFile:
       'ผลลัพธ์จะถูกเขียนเป็นไฟล์ใหม่และเปิดในแท็บใหม่ เอกสารปัจจุบันยังคงหน้าทั้งหมดไว้',
@@ -5179,8 +5292,7 @@ export const strings = {
     redactSaveAsHint:
       'ยังไม่ได้ใช้การปิดทับ คลิก "ใช้การปิดทับ" เพื่อใช้เครื่องหมายเหล่านี้กับสำเนาที่ใช้งานอยู่ การบันทึกปกติจะไม่ใช้เครื่องหมายเหล่านี้',
     redactSaveFirst: 'บันทึกการเปลี่ยนแปลงอื่นที่รอดำเนินการก่อนใช้การปิดทับ',
-    saveSourceChanged:
-      'ไฟล์ถูกเปลี่ยนจากนอกหน้าต่างนี้ จึงไม่ได้บันทึกทับ ใช้ “บันทึกเป็น” เพื่อเก็บการแก้ไขของคุณไว้ในสำเนา',
+    saveSourceChanged: 'ไฟล์ถูกเปลี่ยนจากนอกหน้าต่างนี้ จึงไม่ได้บันทึกสิ่งใด',
     redactStructureBlocked: 'ใช้หรือล้างการปิดทับที่รอดำเนินการก่อนเปลี่ยนโครงสร้างหน้า',
     editText: 'แก้ไขข้อความ',
     editTextHint: 'คลิกข้อความบนหน้าเพื่อแก้ไข',
@@ -5645,6 +5757,18 @@ export const strings = {
       'Perubahan yang belum disimpan disimpan dulu ke {name}. Berkas yang ditulis: {file}. Ctrl+Z tidak membatalkan langkah ini.',
     aiFileOpInPlaceWarning:
       'Perubahan yang belum disimpan disimpan dulu ke {name}. Setelah itu Ctrl+Z bisa membatalkan perubahan halaman, bukan penyimpanan tersebut.',
+    aiMindOnPage: '{what}, halaman {page}',
+    aiMindOnPages: '{what}, halaman {page}',
+    aiMindWholeDocument: '{what}, seluruh dokumen',
+    aiMindNewPageAfter: '{what}, halaman baru setelah halaman {page}',
+    aiMindNewFirstPage: '{what}, halaman pertama baru',
+    aiMindNewPage: '{what}, halaman baru',
+    aiMindFormField: '{what}, bidang formulir “{name}”',
+    aiMindProperty: '{what}, properti dokumen “{name}”',
+    aiMindDeleteParagraph: 'Hapus seluruh paragraf yang berisi “{text}”',
+    aiMindHighlight: 'Sorot “{text}”',
+    aiMindRewriteParagraph: 'Tulis ulang paragraf yang berisi “{text}”',
+    aiMindMoveBlock: 'Pindahkan seluruh blok teks yang berisi “{text}”',
     aiFileOpConfirm: 'Konfirmasi',
     aiFileOpNewFile:
       'Hasilnya ditulis ke berkas baru dan dibuka di tab baru; dokumen saat ini tetap mempertahankan halamannya.',
@@ -5687,8 +5811,7 @@ export const strings = {
     redactSaveAsHint:
       'Redaksi belum diterapkan. Klik Terapkan redaksi untuk menerapkan tanda ini ke salinan kerja; Simpan biasa tidak pernah menerapkan tanda ini.',
     redactSaveFirst: 'Simpan perubahan tertunda lainnya sebelum menerapkan redaksi.',
-    saveSourceChanged:
-      'File diubah di luar jendela ini, jadi tidak ditimpa. Gunakan Simpan Sebagai untuk menyimpan editan Anda dalam salinan.',
+    saveSourceChanged: 'File diubah di luar jendela ini, jadi tidak ada yang disimpan.',
     redactStructureBlocked:
       'Terapkan atau hapus redaksi tertunda sebelum mengubah struktur halaman.',
     editText: 'Edit teks',
@@ -6157,6 +6280,18 @@ export const strings = {
       'Несохранённые изменения сначала сохраняются в {name}. Записываемый файл: {file}. Ctrl+Z не отменяет этот шаг.',
     aiFileOpInPlaceWarning:
       'Несохранённые изменения сначала сохраняются в {name}. Потом Ctrl+Z может отменить изменение страниц, но не это сохранение.',
+    aiMindOnPage: '{what}, страница {page}',
+    aiMindOnPages: '{what}, страницы {page}',
+    aiMindWholeDocument: '{what}, весь документ',
+    aiMindNewPageAfter: '{what}, новая страница после страницы {page}',
+    aiMindNewFirstPage: '{what}, новая первая страница',
+    aiMindNewPage: '{what}, новая страница',
+    aiMindFormField: '{what}, поле формы «{name}»',
+    aiMindProperty: '{what}, свойство документа «{name}»',
+    aiMindDeleteParagraph: 'Удалить весь абзац с «{text}»',
+    aiMindHighlight: 'Выделить маркером «{text}»',
+    aiMindRewriteParagraph: 'Переписать абзац с «{text}»',
+    aiMindMoveBlock: 'Переместить весь текстовый блок с «{text}»',
     aiFileOpConfirm: 'Подтвердить',
     aiFileOpNewFile:
       'Результат записывается в новый файл и открывается в новой вкладке; текущий документ сохраняет свои страницы.',
@@ -6199,8 +6334,7 @@ export const strings = {
     redactSaveAsHint:
       'Затемнение не применено. Нажмите «Применить затемнение», чтобы применить эти отметки к рабочей копии; обычное сохранение никогда не применяет эти отметки.',
     redactSaveFirst: 'Сохраните другие несохранённые изменения перед применением затемнения.',
-    saveSourceChanged:
-      'Файл изменён вне этого окна, поэтому он не был перезаписан. Используйте «Сохранить как», чтобы сохранить правки в копии.',
+    saveSourceChanged: 'Файл изменён вне этого окна, поэтому ничего не сохранено.',
     redactStructureBlocked:
       'Примените или снимите ожидающие отметки затемнения перед изменением структуры страниц.',
     editText: 'Изменить текст',
@@ -6663,6 +6797,18 @@ export const strings = {
       'تُحفظ التعديلات غير المحفوظة أولاً في {name}. الملف المكتوب: {file}. لا يمكن لـ Ctrl+Z التراجع عن هذه الخطوة.',
     aiFileOpInPlaceWarning:
       'تُحفظ التعديلات غير المحفوظة أولاً في {name}. يمكن لـ Ctrl+Z بعد ذلك التراجع عن تغيير الصفحات، لا عن ذلك الحفظ.',
+    aiMindOnPage: '{what}, الصفحة {page}',
+    aiMindOnPages: '{what}, الصفحات {page}',
+    aiMindWholeDocument: '{what}, المستند كله',
+    aiMindNewPageAfter: '{what}, صفحة جديدة بعد الصفحة {page}',
+    aiMindNewFirstPage: '{what}, صفحة أولى جديدة',
+    aiMindNewPage: '{what}, صفحة جديدة',
+    aiMindFormField: '{what}, حقل النموذج «{name}»',
+    aiMindProperty: '{what}, خاصية المستند «{name}»',
+    aiMindDeleteParagraph: 'حذف الفقرة التي تحتوي على «{text}» بأكملها',
+    aiMindHighlight: 'تمييز «{text}»',
+    aiMindRewriteParagraph: 'إعادة كتابة الفقرة التي تحتوي على «{text}»',
+    aiMindMoveBlock: 'نقل مربع النص كله الذي يحتوي على «{text}»',
     aiFileOpConfirm: 'تأكيد',
     aiFileOpNewFile:
       'تُكتب النتيجة في ملف جديد ويُفتح في علامة تبويب جديدة؛ ويحتفظ المستند الحالي بصفحاته.',
@@ -6705,8 +6851,7 @@ export const strings = {
     redactSaveAsHint:
       'لم يُطبَّق التنقيح. انقر "تطبيق التنقيح" لتطبيق هذه العلامات على نسخة العمل؛ الحفظ العادي لا يطبّق هذه العلامات أبدًا.',
     redactSaveFirst: 'احفظ التغييرات المعلقة الأخرى قبل تطبيق التنقيح.',
-    saveSourceChanged:
-      'تم تغيير الملف من خارج هذه النافذة، لذلك لم يتم الحفظ فوقه. استخدم «حفظ باسم» للاحتفاظ بتعديلاتك في نسخة.',
+    saveSourceChanged: 'تم تغيير الملف من خارج هذه النافذة، لذلك لم يتم حفظ أي شيء.',
     redactStructureBlocked: 'طبّق التنقيحات المعلقة أو امسحها قبل تغيير بنية الصفحات.',
     editText: 'تحرير النص',
     editTextHint: 'انقر على النص في الصفحة لتعديله',
@@ -7172,6 +7317,18 @@ export const strings = {
       'As alterações não salvas são salvas primeiro em {name}. Arquivo gravado: {file}. Ctrl+Z não desfaz esta etapa.',
     aiFileOpInPlaceWarning:
       'As alterações não salvas são salvas primeiro em {name}. Depois, Ctrl+Z pode desfazer a mudança de página, não esse salvamento.',
+    aiMindOnPage: '{what}, página {page}',
+    aiMindOnPages: '{what}, páginas {page}',
+    aiMindWholeDocument: '{what}, o documento inteiro',
+    aiMindNewPageAfter: '{what}, nova página após a página {page}',
+    aiMindNewFirstPage: '{what}, nova primeira página',
+    aiMindNewPage: '{what}, uma nova página',
+    aiMindFormField: '{what}, campo de formulário “{name}”',
+    aiMindProperty: '{what}, propriedade do documento “{name}”',
+    aiMindDeleteParagraph: 'Excluir o parágrafo inteiro que contém “{text}”',
+    aiMindHighlight: 'Destacar “{text}”',
+    aiMindRewriteParagraph: 'Reescrever o parágrafo que contém “{text}”',
+    aiMindMoveBlock: 'Mover o bloco de texto inteiro que contém “{text}”',
     aiFileOpConfirm: 'Confirmar',
     aiFileOpNewFile:
       'O resultado é gravado em um novo arquivo e aberto em uma nova aba; o documento atual mantém suas páginas.',
@@ -7214,8 +7371,7 @@ export const strings = {
     redactSaveAsHint:
       'A censura não foi aplicada. Clique em Aplicar censura para aplicar essas marcações à cópia de trabalho; o salvamento normal nunca aplica essas marcações.',
     redactSaveFirst: 'Salve as outras alterações pendentes antes de aplicar a censura.',
-    saveSourceChanged:
-      'O arquivo foi alterado fora desta janela, por isso não foi sobrescrito. Use Salvar como para manter suas edições em uma cópia.',
+    saveSourceChanged: 'O arquivo foi alterado fora desta janela, por isso nada foi salvo.',
     redactStructureBlocked:
       'Aplique ou limpe as censuras pendentes antes de alterar a estrutura das páginas.',
     editText: 'Editar texto',
@@ -7690,6 +7846,18 @@ export const strings = {
       'Le modifiche non salvate vengono prima salvate in {name}. File scritto: {file}. Ctrl+Z non annulla questo passaggio.',
     aiFileOpInPlaceWarning:
       'Le modifiche non salvate vengono prima salvate in {name}. Dopo, Ctrl+Z può annullare la modifica delle pagine, non quel salvataggio.',
+    aiMindOnPage: '{what}, pagina {page}',
+    aiMindOnPages: '{what}, pagine {page}',
+    aiMindWholeDocument: '{what}, l’intero documento',
+    aiMindNewPageAfter: '{what}, nuova pagina dopo la pagina {page}',
+    aiMindNewFirstPage: '{what}, nuova prima pagina',
+    aiMindNewPage: '{what}, una nuova pagina',
+    aiMindFormField: '{what}, campo modulo “{name}”',
+    aiMindProperty: '{what}, proprietà del documento “{name}”',
+    aiMindDeleteParagraph: 'Elimina l’intero paragrafo che contiene “{text}”',
+    aiMindHighlight: 'Evidenzia “{text}”',
+    aiMindRewriteParagraph: 'Riscrivi il paragrafo che contiene “{text}”',
+    aiMindMoveBlock: 'Sposta l’intero blocco di testo che contiene “{text}”',
     aiFileOpConfirm: 'Conferma',
     aiFileOpNewFile:
       'Il risultato viene scritto in un nuovo file aperto in una nuova scheda; il documento attuale conserva le sue pagine.',
@@ -7733,7 +7901,7 @@ export const strings = {
       'Gli oscuramenti non sono stati applicati. Fai clic su Applica oscuramenti per applicare questi contrassegni alla copia di lavoro; il salvataggio normale non applica mai questi contrassegni.',
     redactSaveFirst: 'Salva le altre modifiche in sospeso prima di applicare gli oscuramenti.',
     saveSourceChanged:
-      'Il file è stato modificato al di fuori di questa finestra, quindi non è stato sovrascritto. Usa Salva con nome per conservare le modifiche in una copia.',
+      'Il file è stato modificato al di fuori di questa finestra, quindi non è stato salvato nulla.',
     redactStructureBlocked:
       'Applica o cancella gli oscuramenti in sospeso prima di modificare la struttura delle pagine.',
     editText: 'Modifica testo',
@@ -8203,6 +8371,18 @@ export const strings = {
       'Niezapisane zmiany zostaną najpierw zapisane w {name}. Zapisywany plik: {file}. Ctrl+Z nie cofa tego kroku.',
     aiFileOpInPlaceWarning:
       'Niezapisane zmiany zostaną najpierw zapisane w {name}. Potem Ctrl+Z może cofnąć zmianę stron, ale nie ten zapis.',
+    aiMindOnPage: '{what}, strona {page}',
+    aiMindOnPages: '{what}, strony {page}',
+    aiMindWholeDocument: '{what}, cały dokument',
+    aiMindNewPageAfter: '{what}, nowa strona po stronie {page}',
+    aiMindNewFirstPage: '{what}, nowa pierwsza strona',
+    aiMindNewPage: '{what}, nowa strona',
+    aiMindFormField: '{what}, pole formularza „{name}”',
+    aiMindProperty: '{what}, właściwość dokumentu „{name}”',
+    aiMindDeleteParagraph: 'Usuń cały akapit zawierający „{text}”',
+    aiMindHighlight: 'Wyróżnij „{text}”',
+    aiMindRewriteParagraph: 'Przepisz akapit zawierający „{text}”',
+    aiMindMoveBlock: 'Przenieś cały blok tekstu zawierający „{text}”',
     aiFileOpConfirm: 'Potwierdź',
     aiFileOpNewFile:
       'Wynik zostanie zapisany w nowym pliku i otwarty w nowej karcie; bieżący dokument zachowa swoje strony.',
@@ -8245,8 +8425,7 @@ export const strings = {
     redactSaveAsHint:
       'Zaczernienia nie zostały zastosowane. Kliknij „Zastosuj zaczernienia”, aby zastosować te oznaczenia do kopii roboczej; zwykły zapis nigdy nie stosuje tych oznaczeń.',
     redactSaveFirst: 'Zapisz pozostałe oczekujące zmiany przed zastosowaniem zaczernień.',
-    saveSourceChanged:
-      'Plik został zmieniony poza tym oknem, dlatego nie został nadpisany. Użyj polecenia Zapisz jako, aby zachować zmiany w kopii.',
+    saveSourceChanged: 'Plik został zmieniony poza tym oknem, dlatego nic nie zapisano.',
     redactStructureBlocked:
       'Zastosuj lub wyczyść oczekujące zaczernienia przed zmianą struktury stron.',
     editText: 'Edytuj tekst',
@@ -8714,6 +8893,18 @@ export const strings = {
       'Neuložené úpravy se nejprve uloží do {name}. Zapisovaný soubor: {file}. Ctrl+Z tento krok nevrátí.',
     aiFileOpInPlaceWarning:
       'Neuložené úpravy se nejprve uloží do {name}. Ctrl+Z pak může vrátit změnu stránek, ale ne toto uložení.',
+    aiMindOnPage: '{what}, strana {page}',
+    aiMindOnPages: '{what}, strany {page}',
+    aiMindWholeDocument: '{what}, celý dokument',
+    aiMindNewPageAfter: '{what}, nová stránka za stranou {page}',
+    aiMindNewFirstPage: '{what}, nová první stránka',
+    aiMindNewPage: '{what}, nová stránka',
+    aiMindFormField: '{what}, pole formuláře „{name}“',
+    aiMindProperty: '{what}, vlastnost dokumentu „{name}“',
+    aiMindDeleteParagraph: 'Odstranit celý odstavec obsahující „{text}“',
+    aiMindHighlight: 'Zvýraznit „{text}“',
+    aiMindRewriteParagraph: 'Přepsat odstavec obsahující „{text}“',
+    aiMindMoveBlock: 'Přesunout celý blok textu obsahující „{text}“',
     aiFileOpConfirm: 'Potvrdit',
     aiFileOpNewFile:
       'Výsledek se zapíše do nového souboru a otevře na nové kartě; aktuální dokument si své stránky ponechá.',
@@ -8756,8 +8947,7 @@ export const strings = {
     redactSaveAsHint:
       'Začernění nebylo použito. Klikněte na Použít začernění a značky se použijí na pracovní kopii; běžné uložení tyto značky nikdy nepoužije.',
     redactSaveFirst: 'Před použitím začernění uložte ostatní čekající změny.',
-    saveSourceChanged:
-      'Soubor byl změněn mimo toto okno, proto nebyl přepsán. Pomocí Uložit jako uchováte své úpravy v kopii.',
+    saveSourceChanged: 'Soubor byl změněn mimo toto okno, proto nebylo nic uloženo.',
     redactStructureBlocked:
       'Před změnou struktury stránek použijte nebo vymažte čekající začernění.',
     editText: 'Upravit text',
@@ -9227,6 +9417,18 @@ export const strings = {
       'Niet-opgeslagen wijzigingen worden eerst opgeslagen in {name}. Geschreven bestand: {file}. Ctrl+Z draait deze stap niet terug.',
     aiFileOpInPlaceWarning:
       'Niet-opgeslagen wijzigingen worden eerst opgeslagen in {name}. Daarna kan Ctrl+Z de paginawijziging terugdraaien, niet dat opslaan.',
+    aiMindOnPage: '{what}, pagina {page}',
+    aiMindOnPages: '{what}, pagina’s {page}',
+    aiMindWholeDocument: '{what}, het hele document',
+    aiMindNewPageAfter: '{what}, nieuwe pagina na pagina {page}',
+    aiMindNewFirstPage: '{what}, nieuwe eerste pagina',
+    aiMindNewPage: '{what}, een nieuwe pagina',
+    aiMindFormField: '{what}, formulierveld “{name}”',
+    aiMindProperty: '{what}, documenteigenschap “{name}”',
+    aiMindDeleteParagraph: 'De hele alinea met “{text}” verwijderen',
+    aiMindHighlight: '“{text}” markeren',
+    aiMindRewriteParagraph: 'De alinea met “{text}” herschrijven',
+    aiMindMoveBlock: 'Het hele tekstblok met “{text}” verplaatsen',
     aiFileOpConfirm: 'Bevestigen',
     aiFileOpNewFile:
       "Het resultaat wordt naar een nieuw bestand geschreven en in een nieuw tabblad geopend; het huidige document behoudt zijn pagina's.",
@@ -9270,7 +9472,7 @@ export const strings = {
       'Het zwart maken is niet toegepast. Klik op Zwart maken toepassen om deze markeringen op de werkkopie toe te passen; gewoon opslaan past deze markeringen nooit toe.',
     redactSaveFirst: 'Sla andere openstaande wijzigingen op voordat u zwart maken toepast.',
     saveSourceChanged:
-      'Het bestand is buiten dit venster gewijzigd en is daarom niet overschreven. Gebruik Opslaan als om uw bewerkingen in een kopie te bewaren.',
+      'Het bestand is buiten dit venster gewijzigd, daarom is er niets opgeslagen.',
     redactStructureBlocked:
       'Pas openstaande markeringen toe of wis ze voordat u de paginastructuur wijzigt.',
     editText: 'Tekst bewerken',
@@ -9739,6 +9941,18 @@ export const strings = {
       'Perubahan yang belum disimpan akan disimpan dahulu ke {name}. Fail yang ditulis: {file}. Ctrl+Z tidak membuat asal langkah ini.',
     aiFileOpInPlaceWarning:
       'Perubahan yang belum disimpan akan disimpan dahulu ke {name}. Selepas itu Ctrl+Z boleh membuat asal perubahan halaman, bukan simpanan itu.',
+    aiMindOnPage: '{what}, halaman {page}',
+    aiMindOnPages: '{what}, halaman {page}',
+    aiMindWholeDocument: '{what}, seluruh dokumen',
+    aiMindNewPageAfter: '{what}, halaman baharu selepas halaman {page}',
+    aiMindNewFirstPage: '{what}, halaman pertama baharu',
+    aiMindNewPage: '{what}, halaman baharu',
+    aiMindFormField: '{what}, medan borang “{name}”',
+    aiMindProperty: '{what}, sifat dokumen “{name}”',
+    aiMindDeleteParagraph: 'Padam seluruh perenggan yang mengandungi “{text}”',
+    aiMindHighlight: 'Sorot “{text}”',
+    aiMindRewriteParagraph: 'Tulis semula perenggan yang mengandungi “{text}”',
+    aiMindMoveBlock: 'Alihkan seluruh blok teks yang mengandungi “{text}”',
     aiFileOpConfirm: 'Sahkan',
     aiFileOpNewFile:
       'Hasilnya ditulis ke fail baharu dan dibuka dalam tab baharu; dokumen semasa mengekalkan halamannya.',
@@ -9781,8 +9995,7 @@ export const strings = {
     redactSaveAsHint:
       'Redaksi belum digunakan. Klik Gunakan redaksi untuk menggunakan tanda ini pada salinan kerja; simpan biasa tidak akan menggunakan tanda ini.',
     redactSaveFirst: 'Simpan perubahan lain yang belum selesai sebelum menggunakan redaksi.',
-    saveSourceChanged:
-      'Fail telah diubah di luar tetingkap ini, jadi ia tidak ditulis ganti. Gunakan Simpan Sebagai untuk menyimpan suntingan anda dalam salinan.',
+    saveSourceChanged: 'Fail telah diubah di luar tetingkap ini, jadi tiada apa-apa disimpan.',
     redactStructureBlocked:
       'Gunakan atau kosongkan redaksi yang belum selesai sebelum mengubah struktur halaman.',
     editText: 'Edit teks',
@@ -10239,6 +10452,18 @@ export const strings = {
       'שינויים שלא נשמרו יישמרו קודם ב-{name}. הקובץ שנכתב: {file}. Ctrl+Z לא מבטל את השלב הזה.',
     aiFileOpInPlaceWarning:
       'שינויים שלא נשמרו יישמרו קודם ב-{name}. אחר כך Ctrl+Z יכול לבטל את שינוי העמודים, אבל לא את השמירה הזו.',
+    aiMindOnPage: '{what}, עמוד {page}',
+    aiMindOnPages: '{what}, עמודים {page}',
+    aiMindWholeDocument: '{what}, כל המסמך',
+    aiMindNewPageAfter: '{what}, עמוד חדש אחרי עמוד {page}',
+    aiMindNewFirstPage: '{what}, עמוד ראשון חדש',
+    aiMindNewPage: '{what}, עמוד חדש',
+    aiMindFormField: '{what}, שדה טופס „{name}”',
+    aiMindProperty: '{what}, מאפיין מסמך „{name}”',
+    aiMindDeleteParagraph: 'מחיקת כל הפסקה שמכילה „{text}”',
+    aiMindHighlight: 'הדגשת „{text}”',
+    aiMindRewriteParagraph: 'כתיבה מחדש של הפסקה שמכילה „{text}”',
+    aiMindMoveBlock: 'העברת כל תיבת הטקסט שמכילה „{text}”',
     aiFileOpConfirm: 'אישור',
     aiFileOpNewFile: 'התוצאה נכתבת לקובץ חדש ונפתחת בכרטיסייה חדשה; המסמך הנוכחי שומר על עמודיו.',
     aiFileOpPickFolder:
@@ -10280,8 +10505,7 @@ export const strings = {
     redactSaveAsHint:
       'ההשחרות לא הוחלו. לחצו על "החלת השחרות" כדי להחיל סימונים אלה על עותק העבודה; שמירה רגילה לעולם אינה מחילה סימונים אלה.',
     redactSaveFirst: 'שמרו שינויים ממתינים אחרים לפני החלת ההשחרות.',
-    saveSourceChanged:
-      'הקובץ שונה מחוץ לחלון הזה, ולכן לא נשמר מעליו. השתמשו ב"שמירה בשם" כדי לשמור את העריכות בעותק.',
+    saveSourceChanged: 'הקובץ שונה מחוץ לחלון הזה, ולכן לא נשמר דבר.',
     redactStructureBlocked: 'החילו או נקו השחרות ממתינות לפני שינוי מבנה העמודים.',
     editText: 'עריכת טקסט',
     editTextHint: 'לחצו על טקסט בעמוד כדי לשנות אותו',
@@ -10741,6 +10965,18 @@ export const strings = {
       'असहेजे गए बदलाव पहले {name} में सहेजे जाते हैं। लिखी जाने वाली फ़ाइल: {file}। Ctrl+Z इस चरण को पूर्ववत नहीं करता।',
     aiFileOpInPlaceWarning:
       'असहेजे गए बदलाव पहले {name} में सहेजे जाते हैं। उसके बाद Ctrl+Z पृष्ठ का बदलाव पूर्ववत कर सकता है, वह सहेजना नहीं।',
+    aiMindOnPage: '{what}, पृष्ठ {page}',
+    aiMindOnPages: '{what}, पृष्ठ {page}',
+    aiMindWholeDocument: '{what}, पूरा दस्तावेज़',
+    aiMindNewPageAfter: '{what}, पृष्ठ {page} के बाद नया पृष्ठ',
+    aiMindNewFirstPage: '{what}, नया पहला पृष्ठ',
+    aiMindNewPage: '{what}, नया पृष्ठ',
+    aiMindFormField: '{what}, फ़ॉर्म फ़ील्ड “{name}”',
+    aiMindProperty: '{what}, दस्तावेज़ गुण “{name}”',
+    aiMindDeleteParagraph: '“{text}” वाला पूरा अनुच्छेद हटाएँ',
+    aiMindHighlight: '“{text}” को हाइलाइट करें',
+    aiMindRewriteParagraph: '“{text}” वाला अनुच्छेद दोबारा लिखें',
+    aiMindMoveBlock: '“{text}” वाला पूरा टेक्स्ट बॉक्स खिसकाएँ',
     aiFileOpConfirm: 'पुष्टि करें',
     aiFileOpNewFile:
       'परिणाम एक नई फ़ाइल में लिखा जाएगा और नए टैब में खुलेगा; वर्तमान दस्तावेज़ के पृष्ठ यथावत रहेंगे।',
@@ -10783,8 +11019,7 @@ export const strings = {
     redactSaveAsHint:
       'कालापन लागू नहीं हुआ। इन चिह्नों को कार्यशील प्रति पर लागू करने के लिए "कालापन लागू करें" पर क्लिक करें; सामान्य सहेजना इन चिह्नों को कभी लागू नहीं करता।',
     redactSaveFirst: 'कालापन लागू करने से पहले अन्य लंबित परिवर्तन सहेजें।',
-    saveSourceChanged:
-      'फ़ाइल इस विंडो के बाहर बदली गई थी, इसलिए उस पर सहेजा नहीं गया। अपने संपादन एक प्रति में रखने के लिए "इस रूप में सहेजें" का उपयोग करें।',
+    saveSourceChanged: 'फ़ाइल इस विंडो के बाहर बदली गई थी, इसलिए कुछ भी सहेजा नहीं गया।',
     redactStructureBlocked: 'पृष्ठ संरचना बदलने से पहले लंबित कालापन लागू करें या हटाएँ।',
     editText: 'टेक्स्ट संपादित करें',
     editTextHint: 'बदलने के लिए पृष्ठ पर टेक्स्ट क्लिक करें',
@@ -11237,6 +11472,18 @@ export const strings = {
       '未儲存的修改會先儲存到 {name}。將寫入的檔案：{file}。Ctrl+Z 無法復原此步驟。',
     aiFileOpInPlaceWarning:
       '未儲存的修改會先儲存到 {name}。之後可用 Ctrl+Z 復原頁面變更，但無法復原那次儲存。',
+    aiMindOnPage: '{what}，第 {page} 頁',
+    aiMindOnPages: '{what}，第 {page} 頁',
+    aiMindWholeDocument: '{what}，整份文件',
+    aiMindNewPageAfter: '{what}，在第 {page} 頁之後新增一頁',
+    aiMindNewFirstPage: '{what}，新增第一頁',
+    aiMindNewPage: '{what}，新增一頁',
+    aiMindFormField: '{what}，表單欄位「{name}」',
+    aiMindProperty: '{what}，文件屬性「{name}」',
+    aiMindDeleteParagraph: '刪除含「{text}」的整個段落',
+    aiMindHighlight: '以螢光標示「{text}」',
+    aiMindRewriteParagraph: '重寫含「{text}」的段落',
+    aiMindMoveBlock: '移動含「{text}」的整個文字方塊',
     aiFileOpConfirm: '確認',
     aiFileOpNewFile: '結果將寫入新檔案並在新分頁開啟；目前文件保留全部頁面。',
     aiFileOpPickFolder:
@@ -11278,8 +11525,7 @@ export const strings = {
     redactSaveAsHint:
       '塗黑尚未套用。請點擊「套用塗黑」將標記套用到工作副本；一般儲存不會套用這些標記。',
     redactSaveFirst: '請先儲存其他待處理的變更，再套用塗黑。',
-    saveSourceChanged:
-      '檔案已在此視窗之外被變更，因此沒有覆寫儲存。請使用「另存新檔」將你的編輯保留在副本中。',
+    saveSourceChanged: '檔案已在此視窗之外被變更，因此沒有儲存任何內容。',
     redactStructureBlocked: '請先套用或清除待處理的塗黑標記，再變更頁面結構。',
     editText: '編輯文字',
     editTextHint: '點擊頁面文字直接修改',

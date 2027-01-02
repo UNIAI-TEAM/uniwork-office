@@ -24,6 +24,7 @@ import { useI18n } from '../i18n/locale'
 import { createPdfAiDeps } from './ai-deps'
 import { MODEL_BRIDGE, type AiPanelProps } from './AiPanel'
 import { FileOpConfirmCard, useFileOpConfirm } from './file-op-confirm'
+import { describeEdit, removesStamps } from './describe-edit'
 import { createPdfMindPort, type PdfMindHost, type PdfMindPort } from './mind-port'
 import { createPdfSkill } from './pdf-skill'
 import { countWords, holdsScope, ScopeChips, scopeLabel, type PdfSelection } from './scope-chips'
@@ -93,6 +94,19 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
       steps: () => live.current.api.undoSteps?.() ?? [],
       reloads: () => live.current.api.historyReloads?.() ?? 0,
     },
+    describe: (call) => {
+      const app = live.current.api
+      if (removesStamps(call)) app.watchStamps?.(true)
+      return describeEdit(call, {
+        lang,
+        t,
+        pageCount: app.pageCount,
+        pageOrder: app.pageOrder,
+        pendingItems: () => app.pendingItems?.() ?? [],
+        formFieldKind: (name) => app.formFieldKind?.(name),
+      })
+    },
+    revision: () => live.current.api.contentRevision?.() ?? '',
     async ready() {
       // a region still being read: its words must be there before the context is built
       await live.current.api.selectionReady?.()
@@ -104,6 +118,7 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
       heldRef.current = scopesRef.current.get(question) ?? null
       offerEpochRef.current++
       setSaveOffer(null)
+      live.current.api.watchStamps?.(false)
       window.pdfApi?.mindRun?.(true, () => stopRef.current())
     },
     runEnded(mutated) {
@@ -141,6 +156,7 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
         askClarification: (questions, signal) => clarify.ask(questions, signal),
       }),
       marksRedactions: () => cap('redaction'),
+      serverPageRef: (load) => appOfNow().serverPageRef?.(load) ?? null,
     }),
     () => hostRef.current,
   )
@@ -201,7 +217,7 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
   // a turn left running and followed again starts no run of the editor's, and is one all the same
   useEffect(() => {
     if (!session.joined) return
-    window.pdfApi?.mindRun?.(true, () => stopRef.current())
+    window.pdfApi?.mindRun?.(true, () => stopRef.current(), true)
     return () => window.pdfApi?.mindRun?.(false)
   }, [session.joined])
 
@@ -296,12 +312,15 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
                 onToggleOnly={() => setSelectionOnly((v) => !v)}
                 onClear={() => props.onClearSelection?.()}
               />
-              {/* said before the question goes out: Mind is sent no picture of the place */}
-              {scoped.region && !scoped.text.trim() && (
-                <p className="mind-doc-note" role="status">
-                  {t('aiRegionNoText')}
-                </p>
-              )}
+              {/* said before the question goes out: Mind is sent no picture of the place, and
+                  has no read of UniWork's own text of it either */}
+              {scoped.region &&
+                !scoped.text.trim() &&
+                (selectionOnly || !props.api.serverPageRef?.(scoped.region.load)) && (
+                  <p className="mind-doc-note" role="status">
+                    {t('aiRegionNoText')}
+                  </p>
+                )}
             </>
           ) : undefined
         }

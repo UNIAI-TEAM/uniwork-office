@@ -133,6 +133,14 @@
   display: none;
 }
 
+/* a mark and a caret need none of the room held for "Auto" */
+.mind-doc
+  .mind-box
+  .mind-box-row:is([data-fit='model'], [data-fit='mode'], [data-fit='wrap'])
+  :is(.ai-model-picker, .ai-model-chip) {
+  min-width: 0;
+}
+
 /* and the mode button last */
 .mind-doc .mind-box .mind-box-row:is([data-fit='mode'], [data-fit='wrap']) .askuni-mode-name {
   display: none;

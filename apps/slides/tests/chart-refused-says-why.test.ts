@@ -92,6 +92,20 @@ describe('a chart holding more than a rebuild keeps', () => {
     expect(editChart).not.toHaveBeenCalled()
   })
 
+  it('says why for a treemap with a point colour of its own', async () => {
+    const node = await chart('treemap', ONE, (xml) =>
+      xml.replace(
+        '</cx:txData></cx:tx>',
+        '</cx:txData></cx:tx><cx:dataPt idx="1"><cx:spPr><a:solidFill>' +
+          '<a:srgbClr val="FF0000"/></a:solidFill></cx:spPr></cx:dataPt>',
+      ),
+    )
+    const { ctx } = harness(node)
+    await openChartDataDialog(ctx)
+    expect(ctx.setStatus).toHaveBeenCalledWith(EN)
+    expect(ctx.setChartDataDialogOpen).not.toHaveBeenCalled()
+  })
+
   it('still takes a new title', async () => {
     const { ctx, editChart } = harness(await chart('histogram', ONE, noCategories))
     await onEditChart(ctx, { title: 'Renamed' })
@@ -118,15 +132,20 @@ describe('a box and whisker with two series', () => {
 })
 
 describe('an ordinary chart of the same layouts', () => {
-  it.each(['waterfall', 'histogram', 'boxWhisker', 'sunburst'] as const)(
-    '%s opens Edit Data and takes a type change',
-    async (kind) => {
-      const { ctx, editChart } = harness(await chart(kind))
-      await openChartDataDialog(ctx)
-      expect(ctx.setChartDataDialogOpen).toHaveBeenCalledWith(true)
-      await onEditChart(ctx, { kind: 'funnel' })
-      expect(editChart).toHaveBeenCalled()
-      expect(ctx.setStatus).not.toHaveBeenCalled()
-    },
-  )
+  it.each([
+    'waterfall',
+    'funnel',
+    'treemap',
+    'sunburst',
+    'boxWhisker',
+    'histogram',
+    'pareto',
+  ] as const)('%s opens Edit Data and takes a type change', async (kind) => {
+    const { ctx, editChart } = harness(await chart(kind))
+    await openChartDataDialog(ctx)
+    expect(ctx.setChartDataDialogOpen).toHaveBeenCalledWith(true)
+    await onEditChart(ctx, { kind: 'treemap' })
+    expect(editChart).toHaveBeenCalled()
+    expect(ctx.setStatus).not.toHaveBeenCalled()
+  })
 })

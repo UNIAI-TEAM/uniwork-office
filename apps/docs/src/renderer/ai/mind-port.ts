@@ -7,11 +7,19 @@ import type { Editor } from '@tiptap/core'
 import type { AgentSkill, AgentToolCall, MindChange, MindEditorPort } from '@genoffice/agent-core'
 import { mindExcerpt, mindText, type MindStringKey } from '@genoffice/ui'
 import { undo, undoDepth } from '@tiptap/pm/history'
+import { TableMap } from '@tiptap/pm/tables'
 import { Mark, type Node } from '@tiptap/pm/model'
 import type { EditorState, Plugin, Transaction } from '@tiptap/pm/state'
 
 import { getLang } from '../i18n/locale'
-import { picturesReplaceLoses } from './tools'
+import { walkOps } from './ops'
+import {
+  frozenScope,
+  picturesReplaceLoses,
+  replaceShift,
+  selectionRange,
+  type DocsRun,
+} from './tools'
 import {
   captureRunSnapshot,
   restoreRunSnapshot,
@@ -103,8 +111,7 @@ const OP_WORDS: Record<string, MindStringKey> = {
 }
 
 /** the words of the block at `index`, as a card quotes them; '' where there are none */
-function quote(editor: Editor, index: unknown): string {
-  const { doc } = editor.state
+function quote(doc: Node, index: unknown): string {
   if (typeof index !== 'number' || !Number.isInteger(index)) return ''
   if (index < 0 || index >= doc.childCount) return ''
   const block = doc.child(index)
@@ -112,11 +119,10 @@ function quote(editor: Editor, index: unknown): string {
 }
 
 /** the heading the block at `index` stands under; '' for a heading itself, or under none */
-function sectionOf(editor: Editor, index: unknown): string {
-  const { doc } = editor.state
+function sectionOf(doc: Node, index: unknown): string {
   if (typeof index !== 'number' || !Number.isInteger(index)) return ''
   for (let i = Math.min(index, doc.childCount - 1); i >= 0; i--) {
-    if (doc.child(i).type.name === 'docHeading') return i === index ? '' : quote(editor, i)
+    if (doc.child(i).type.name === 'docHeading') return i === index ? '' : quote(doc, i)
   }
   return ''
 }
@@ -125,16 +131,16 @@ const say = (key: MindStringKey, params?: Record<string, string>): string =>
   mindText(getLang(), key, params)
 
 /** `what`, with the section of the block it is about, and which of alike places where needed */
-function placed(editor: Editor, what: string, index: unknown): string {
-  const section = sectionOf(editor, index)
+function placed(doc: Node, what: string, index: unknown): string {
+  const section = sectionOf(doc, index)
   const line = section ? say('inSection', { what, section }) : what
-  const text = quote(editor, index)
+  const text = quote(doc, index)
   if (!text) return line
   // blocks that read the same under the same heading are told apart by their order
   let alike = 0
   let nth = 0
-  for (let i = 0; i < editor.state.doc.childCount; i++) {
-    if (quote(editor, i) !== text || sectionOf(editor, i) !== section) continue
+  for (let i = 0; i < doc.childCount; i++) {
+    if (quote(doc, i) !== text || sectionOf(doc, i) !== section) continue
     alike++
     if (i === index) nth = alike
   }
@@ -142,24 +148,90 @@ function placed(editor: Editor, what: string, index: unknown): string {
 }
 
 /** new content, named by what it comes after */
-function addition(editor: Editor, after: unknown): string {
+function addition(doc: Node, after: unknown): string {
   if (after === -1) return say('willAddStart')
-  const text = quote(editor, after)
-  if (text) return placed(editor, say('willAddAfter', { text }), after)
+  const text = quote(doc, after)
+  if (text) return placed(doc, say('willAddAfter', { text }), after)
   if (typeof after !== 'number') return say('willAdd')
   // an empty line has no words of its own: what comes next names the place
-  const next = quote(editor, after + 1)
-  if (next) return placed(editor, say('willAddBefore', { text: next }), after + 1)
-  return after >= editor.state.doc.childCount - 1
-    ? say('willAddEnd')
-    : placed(editor, say('willAdd'), after)
+  const next = quote(doc, after + 1)
+  if (next) return placed(doc, say('willAddBefore', { text: next }), after + 1)
+  return after >= doc.childCount - 1 ? say('willAddEnd') : placed(doc, say('willAdd'), after)
+}
+
+/** the table ops that add or take out a row or column, by the words for it */
+const TABLE_WORDS: Record<string, MindStringKey> = {
+  insertTableRow: 'willAddRow',
+  deleteTableRow: 'willDeleteRow',
+  insertTableColumn: 'willAddColumn',
+  deleteTableColumn: 'willDeleteColumn',
+}
+
+/** the one table an op's target names, as the op itself resolves it; undefined for none or many */
+function tableOf(doc: Node, target: unknown): number | undefined {
+  if (!target || typeof target !== 'object') return undefined
+  const named = 'blockIndexes' in target ? target.blockIndexes : undefined
+  const holds = 'containsText' in target ? String(target.containsText) : ''
+  const found: number[] = []
+  doc.forEach((block, _, i) => {
+    if (block.type.name !== 'docTable') return
+    if (Array.isArray(named) && !named.includes(i)) return
+    if (holds && !block.textContent.includes(holds)) return
+    found.push(i)
+  })
+  return found.length === 1 ? found[0] : undefined
+}
+
+/** one line per row or column that goes, each named by the first words in it; one for an addition */
+function tableLines(doc: Node, name: string, op: object): string[] {
+  const column = name.endsWith('Column')
+  const deleting = name.startsWith('delete')
+  const general = [say(deleting ? 'willDelete' : 'willAdd')]
+  const at = tableOf(doc, 'target' in op ? op.target : undefined)
+  const index = column ? ('col' in op ? op.col : -1) : 'row' in op ? op.row : -1
+  if (at === undefined || typeof index !== 'number') return general
+  const table = doc.child(at)
+  const map = TableMap.get(table)
+  const [size, across] = column ? [map.width, map.height] : [map.height, map.width]
+  const label = (line: number): string => {
+    for (let other = 0; other < across; other++) {
+      const cell = column ? other * map.width + line : line * map.width + other
+      const text = mindExcerpt(table.nodeAt(map.map[cell]!)?.textContent ?? '')
+      if (text) return text
+    }
+    return ''
+  }
+  const count = deleting && 'count' in op && typeof op.count === 'number' ? op.count : 1
+  const lines: string[] = []
+  for (let line = index; line < Math.min(index + count, size); line++) {
+    const text = label(line)
+    // one that has no words of its own is still said to go
+    const words = text ? say(TABLE_WORDS[name]!, { text }) : general[0]!
+    lines.push(placed(doc, words, at))
+  }
+  return lines.length > 0 ? lines : general
+}
+
+/**
+ * One line per block of a deletion that takes a table: the card says the table goes, not only what
+ * is written in it. Null for a deletion of no table.
+ */
+function tablesGone(doc: Node, blocks: readonly number[]): string[] | null {
+  const isTable = (i: number): boolean => doc.maybeChild(i)?.type.name === 'docTable'
+  if (!blocks.some(isTable)) return null
+  return blocks.map((i) => {
+    const text = quote(doc, i)
+    if (!text) return say(isTable(i) ? 'willDeleteEmptyTable' : 'willDelete')
+    return placed(doc, say(isTable(i) ? 'willDeleteTable' : 'willDeleteText', { text }), i)
+  })
 }
 
 /** what one op of `apply_ops` does, and to which words where it names its blocks */
-function opLines(editor: Editor, op: unknown): string[] {
+function opLines(doc: Node, op: unknown, matched?: readonly number[]): string[] {
   if (!op || typeof op !== 'object' || !('op' in op) || typeof op.op !== 'string') {
     return [say('willFormat')]
   }
+  if (Object.hasOwn(TABLE_WORDS, op.op)) return tableLines(doc, op.op, op)
   if (op.op === 'findReplace' && 'find' in op && 'replace' in op) {
     const find = mindExcerpt(String(op.find))
     const replace = mindExcerpt(String(op.replace))
@@ -174,81 +246,166 @@ function opLines(editor: Editor, op: unknown): string[] {
   const target = 'target' in op ? op.target : undefined
   const named =
     target && typeof target === 'object' && 'blockIndexes' in target ? target.blockIndexes : []
-  const blocks = (Array.isArray(named) ? named : []).filter((i) => quote(editor, i) !== '')
+  // what a deletion takes is what its target matches, whatever it is named by
+  const taken = key === 'willDelete' && matched ? matched : Array.isArray(named) ? named : []
+  if (key === 'willDelete') {
+    const gone = tablesGone(doc, taken as number[])
+    if (gone) return gone
+  }
+  const blocks = taken.filter((i) => quote(doc, i) !== '')
   if (blocks.length === 0) return [say(key)]
   const first = blocks[0] as number
-  const text = quote(editor, first)
+  const text = quote(doc, first)
   if (key === 'willDelete') {
-    const table = (i: unknown): boolean =>
-      editor.state.doc.child(i as number).type.name === 'docTable'
-    if (blocks.some(table)) {
-      return blocks.map((i) => {
-        const words = { text: quote(editor, i) }
-        const what = say(table(i) ? 'willDeleteTable' : 'willDeleteText', words)
-        return placed(editor, what, i)
-      })
-    }
     const run = blocks.every((i, at) => i === first + at)
     if (blocks.length > 1 && run) {
-      const to = quote(editor, blocks.at(-1))
-      return [placed(editor, say('willDeleteRange', { from: text, to }), first)]
+      const to = quote(doc, blocks.at(-1))
+      return [placed(doc, say('willDeleteRange', { from: text, to }), first)]
     }
     return blocks.map((i) =>
-      placed(editor, say('willDeleteText', { text: quote(editor, i) }), i as number),
+      placed(doc, say('willDeleteText', { text: quote(doc, i) }), i as number),
     )
   }
-  if (key === 'willMove') return [placed(editor, say('willMoveText', { text }), first)]
+  if (key === 'willMove') return [placed(doc, say('willMoveText', { text }), first)]
   // one block is quoted; of several the first would stand for all
   if (key === 'willFormat' && blocks.length === 1) {
-    return [placed(editor, say('willFormatText', { text }), first)]
+    return [placed(doc, say('willFormatText', { text }), first)]
   }
   return [say(key)]
 }
+
+/** the first block an edit can move away from its number; undefined for one that moves none */
+function movesFrom(
+  { name, input }: AgentToolCall,
+  editor: Editor,
+  tracked: boolean,
+): number | undefined {
+  const after = (index: unknown): number => (typeof index === 'number' ? index + 1 : Infinity)
+  switch (name) {
+    case 'apply_ops': {
+      let from: number | undefined
+      for (const op of Array.isArray(input.ops) ? input.ops : []) {
+        const kind = op && typeof op === 'object' && 'op' in op ? String(op.op) : ''
+        if (kind !== 'deleteBlocks' && kind !== 'moveBlocks' && kind !== 'insertToc') continue
+        const named = Math.min(...blocksOf(op))
+        const to =
+          kind === 'moveBlocks' ? after((op as Record<string, unknown>).afterBlockIndex) : 0
+        const first = Number.isFinite(named) ? Math.min(named, to || named) : 0
+        from = Math.min(from ?? first, first)
+      }
+      return from
+    }
+    case 'write_document':
+      return input.replaceDocument === true ? 0 : after(input.afterBlockIndex)
+    case 'replace_blocks':
+      // as many blocks as it takes away leave every number where it was
+      return replaceShift(editor, input, tracked) === 0
+        ? undefined
+        : (input.startBlockIndex as number)
+    case 'add_comment':
+    case 'set_header_footer':
+    case 'set_watermark':
+    case 'replace_selection':
+      return undefined
+    default:
+      return name.startsWith('insert_') || name === 'generate_image'
+        ? after(input.afterBlockIndex)
+        : undefined
+  }
+}
+
+const blocksOf = (op: unknown): number[] => {
+  const target = op && typeof op === 'object' && 'target' in op ? op.target : undefined
+  const named =
+    target && typeof target === 'object' && 'blockIndexes' in target ? target.blockIndexes : []
+  return (Array.isArray(named) ? named : []).filter((i) => typeof i === 'number')
+}
+
+/** the last block an edit names by number; -1 for one that names none */
+function readsUpTo({ name, input }: AgentToolCall): number {
+  const numbers =
+    name === 'apply_ops'
+      ? (Array.isArray(input.ops) ? input.ops : []).flatMap(blocksOf)
+      : [input.startBlockIndex, input.endBlockIndex, input.afterBlockIndex, input.blockIndex]
+  return Math.max(-1, ...numbers.filter((n): n is number => typeof n === 'number'))
+}
+
+const MOVED =
+  'An edit before this one, in the same step, moves the blocks this one names by number, so what ' +
+  'it would change cannot be shown. Send the first edit alone, read the document again, then send ' +
+  'the next.'
 
 /**
  * What an edit is about to do, for the card of "ask": Word shows no preview. Plain words, with the
  * text it is about quoted, and a line of its own for whatever takes something out.
  */
-function describeEdit(call: AgentToolCall, editor: Editor): MindChange[] {
+function describeEdit(
+  call: AgentToolCall,
+  editor: Editor,
+  earlier: readonly AgentToolCall[],
+  run: DocsRun,
+): MindChange[] {
   const { name, input } = call
+  const { doc } = editor.state
+  const reads = readsUpTo(call)
+  // the ops of `apply_ops` calls before this one are walked with it; no other edit's are
+  const walked = name === 'apply_ops' ? earlier.filter((other) => other.name === 'apply_ops') : []
+  const moves = (other: AgentToolCall): boolean =>
+    !walked.includes(other) && (movesFrom(other, editor, run.tracked()) ?? Infinity) <= reads
+  if (earlier.some(moves)) {
+    throw new Error(MOVED)
+  }
+  // what an edit before this one leaves is no longer the document the selection was frozen in
+  const scope = earlier.length === 0 ? frozenScope(editor, run.frozenSelection()) : null
   const lines = (): string[] => {
     switch (name) {
-      case 'apply_ops':
-        return (Array.isArray(input.ops) ? input.ops : []).flatMap((op) => opLines(editor, op))
+      case 'apply_ops': {
+        const opsOf = (other: AgentToolCall): unknown[] =>
+          Array.isArray(other.input.ops) ? other.input.ops : []
+        const ops = opsOf(call)
+        const before = walked.flatMap(opsOf)
+        const found: string[] = []
+        let at = 0
+        // each op is read against what the ones before it leave, as it will run
+        const runs = walkOps(editor, [...before, ...ops], scope, (op, now, matched) => {
+          if (at++ >= before.length) found.push(...opLines(now, op, matched))
+        })
+        return runs ? found : ops.flatMap((op) => opLines(doc, op))
+      }
       case 'insert_content':
-        return [addition(editor, input.afterBlockIndex)]
+        return [addition(doc, input.afterBlockIndex)]
       case 'write_document':
         return [
           input.replaceDocument === true
             ? say('willRewrite')
-            : addition(editor, input.afterBlockIndex),
+            : addition(doc, input.afterBlockIndex),
         ]
       case 'replace_blocks': {
-        const from = quote(editor, input.startBlockIndex)
-        const to = quote(editor, input.endBlockIndex)
+        const from = quote(doc, input.startBlockIndex)
+        const to = quote(doc, input.endBlockIndex)
         const what =
           from && to && input.startBlockIndex !== input.endBlockIndex
             ? say('willReplaceRange', { from, to })
             : from
               ? say('willReplaceText', { text: from })
               : say('willReplace')
-        const replaced = placed(editor, what, input.startBlockIndex)
+        const replaced = placed(doc, what, input.startBlockIndex)
         return picturesReplaceLoses(editor, input) > 0
           ? [replaced, say('willPictureDelete')]
           : [replaced]
       }
       case 'replace_selection': {
-        const { from, to } = editor.state.selection
-        const text = mindExcerpt(editor.state.doc.textBetween(from, to, ' ', ' '))
+        const range = selectionRange(editor, scope)
+        const text = range ? mindExcerpt(doc.textBetween(range.from, range.to, ' ', ' ')) : ''
         return [text ? say('willReplaceText', { text }) : say('willReplace')]
       }
       case 'add_comment': {
         const text =
           typeof input.text === 'string' && input.text
             ? mindExcerpt(input.text)
-            : quote(editor, input.blockIndex)
+            : quote(doc, input.blockIndex)
         const what = text ? say('willCommentOn', { text }) : say('willComment')
-        return [placed(editor, what, input.blockIndex)]
+        return [placed(doc, what, input.blockIndex)]
       }
       case 'set_header_footer':
         return input.text === '' ? [say('willHeader'), say('willDelete')] : [say('willHeader')]
@@ -264,7 +421,10 @@ function describeEdit(call: AgentToolCall, editor: Editor): MindChange[] {
         return [say(TOOL_WORDS[name] ?? 'willEdit')]
     }
   }
-  const found = [...new Set(lines())]
+  // formatting is said once however many ops do it; each thing that goes or comes has its line
+  const found = lines().filter(
+    (line, at, all) => line !== say('willFormat') || all.indexOf(line) === at,
+  )
   return (found.length > 0 ? found : [say('willEdit')]).map((where) => ({ where }))
 }
 
@@ -310,7 +470,11 @@ function undoPresses(state: EditorState, after: Node, before: Node): number {
 const drawn = (): Promise<void> => new Promise((resolve) => setTimeout(resolve))
 
 /** `host` is read at each call, so the port stays one object while App re-renders around it. */
-export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost): DocsMindPort {
+export function createDocsMindPort(
+  skill: AgentSkill,
+  host: () => DocsMindHost,
+  run: DocsRun = { frozenSelection: () => null, tracked: () => false },
+): DocsMindPort {
   const turns = new WeakMap<AiRunSnapshot, Turn>()
   /** the turn at work, once it has a snapshot */
   let open: Turn | null = null
@@ -406,7 +570,7 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
         return work
       },
     },
-    describe: (call) => describeEdit(call, host().editor()),
+    describe: (call, earlier = []) => describeEdit(call, host().editor(), earlier, run),
     // by content: a save re-reads the file and rewrites its bookkeeping, which is no change of it
     revision() {
       const now = stand()

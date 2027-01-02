@@ -102,6 +102,7 @@ export const th = {
   willAddColumn: 'เพิ่มคอลัมน์ในตารางข้างคอลัมน์ “{text}”',
   willDeleteColumn: 'ลบคอลัมน์ “{text}” ของตาราง',
   willDeleteTable: 'ลบตาราง “{text}” ทั้งตาราง',
+  willDeleteEmptyTable: 'ลบตารางว่างทั้งตาราง',
   nthPlace: '{what} (จุดที่ {number})',
   readOnly: 'องค์กรของคุณให้ Mind อ่านและตอบได้เท่านั้น',
   waitingYou: 'Mind กำลังรอการอนุมัติจากคุณ',

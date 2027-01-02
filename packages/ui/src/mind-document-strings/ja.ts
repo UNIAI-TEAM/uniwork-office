@@ -103,6 +103,7 @@ export const ja = {
   willAddColumn: '表の 「{text}」 の列の隣に列を追加',
   willDeleteColumn: '表の 「{text}」 の列を削除',
   willDeleteTable: '表 「{text}」 全体を削除',
+  willDeleteEmptyTable: '空の表を削除',
   nthPlace: '{what}（{number} 番目の箇所）',
   readOnly: '組織の設定により、Mind は読んで答えることだけできます。',
   waitingYou: 'Mind が承認を待っています。',

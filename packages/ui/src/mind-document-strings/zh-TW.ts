@@ -102,6 +102,7 @@ export const zhTW = {
   willAddColumn: '在表格中 「{text}」 欄旁新增一欄',
   willDeleteColumn: '刪除表格的 「{text}」 欄',
   willDeleteTable: '刪除整個表格 「{text}」',
+  willDeleteEmptyTable: '刪除整個空白表格',
   nthPlace: '{what}（第 {number} 處）',
   readOnly: '你的組織只允許 Mind 閱讀和回答。',
   waitingYou: 'Mind 正在等你確認。',

@@ -232,7 +232,7 @@ export interface StockLine {
 }
 
 export interface ChartModel {
-  /** A 2014-extension part holding more than this model does: rebuilding it would drop data */
+  /** A 2014-extension part holding more than the builder writes: a rebuild would drop it */
   holdsMore?: boolean
   kind: ChartKind
   /** bar only: col = vertical columns, bar = horizontal bars */

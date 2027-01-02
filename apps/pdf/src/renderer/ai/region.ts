@@ -28,6 +28,8 @@ export interface AiRegion {
   image: string | null
   /** its text and picture are still being read: not the AI scope yet */
   reading?: boolean
+  /** which read of the file it was marked on: after another its page number may be another page's */
+  load?: number
 }
 
 /** Below this, a region has no text worth sending (same bar as a scanned page, isScannedText) */

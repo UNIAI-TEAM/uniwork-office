@@ -100,7 +100,7 @@ interface Setup {
 
 async function setup(
   opts: { caps?: Record<string, unknown>; viaInitOpen?: boolean; user?: string } = {},
-): Promise<Setup> {
+): Promise<Setup & { versionId: () => string | undefined }> {
   const mock = createMockPort()
   const meta = mock.seed('Report.pdf', PDF('v1'))
   const caps = { edit: true, insertPages: true, ...opts.caps }
@@ -108,7 +108,7 @@ async function setup(
   const downloads: Setup['downloads'] = []
   const zips: Setup['zips'] = []
   const ensureFonts = vi.fn(async () => {})
-  const { api } = createPdfWebApi(mock.port, {
+  const { api, versionId } = createPdfWebApi(mock.port, {
     capabilities: caps,
     core: async () => core,
     ensureFonts,
@@ -125,7 +125,7 @@ async function setup(
     ...(opts.viaInitOpen ? { open: mock.openPayload(meta.fileId) } : {}),
     ...(opts.user ? { user: { displayName: opts.user } } : {}),
   })
-  return { mock, api, core, caps, downloads, zips, fileId: meta.fileId, ensureFonts }
+  return { mock, api, core, caps, downloads, zips, fileId: meta.fileId, ensureFonts, versionId }
 }
 
 const choose = async (id: string) => {
@@ -231,6 +231,20 @@ describe('save', () => {
       etag?: string
     }
     expect(second.etag).toBe(`"${s.fileId}-v2"`)
+  })
+
+  it('names no version for saved bytes whose save named none', async () => {
+    const s = await setup()
+    const path = (await s.api.consumePending())!
+    await s.api.save(req(path, { markups: [{} as never] }))
+    expect(s.versionId()).toBe('v2')
+    s.mock.override('api.save', () => ({
+      ok: true,
+      file: { fileId: s.fileId, name: 'Report.pdf', etag: 'new' },
+    }))
+    expect(await s.api.save(req(path, { markups: [{} as never] }))).toEqual({ ok: true })
+
+    expect(s.versionId()).toBeUndefined()
   })
 
   it('a failed save reads in the UI language, never the raw browser error', async () => {

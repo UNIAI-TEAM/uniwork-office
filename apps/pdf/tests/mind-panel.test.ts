@@ -138,7 +138,8 @@ async function mount(calls: Call[] = [], readOnly = false, extra: Record<string,
   const a = app(extra)
   // a turn with no tool is answered at once
   const first = calls.length ? { frames: [clientTools(1, 1, calls)] } : answer('Xong.')
-  const { host, view } = fakeHost({}, [first])
+  // "auto": an edit runs without a card; the card of "ask" has tests of its own
+  const { host, view } = fakeHost({ mode: { mode: 'auto', ceiling: 'auto' } }, [first])
   host.routes.segments[1] = [answer('Xong.')]
   await act(async () =>
     root!.render(
@@ -258,6 +259,52 @@ describe('the PDF’s Mind dock', () => {
     expect(results[1]).toContain('baz')
     expect(results[1]).not.toMatch(/no matches/i)
     expect(results[2]).toContain('foo baz')
+  })
+
+  it('points Mind at UniWork’s read of a page that has no text here', async () => {
+    const index = [{ text: '', lower: '', items: [] }]
+    const w = await ask([{ id: 'r', name: 'read_pages', input: { start: 1 } }], {
+      doc: () => ({ numPages: 2 }),
+      searchIndex: () => Promise.resolve(index),
+      pageEntry: () => Promise.resolve(index[0]),
+      textInserts: () => [],
+      textEdits: () => [],
+      ocrText: () => null,
+      serverPageRef: () => 'document:d1',
+    })
+
+    expect(w.server.sent[0]!.results[0]!.content).toContain('ref "document:d1" with range "1"')
+  })
+
+  it('tells the person nothing of a scanned region that Mind can read from UniWork', async () => {
+    const region = { x: 0, y: 0, width: 10, height: 10, picture: true }
+    const selection = () => ({ page: 2, lastPage: 2, text: '', region })
+    const w = await mount([], false, { selection, serverPageRef: () => 'document:d1' })
+    expect(el.querySelector('.mind-doc-note[role="status"]')).toBeNull()
+    await send('Đoạn này viết gì?')
+
+    expect(w.server.starts[0]!.context).toContain('ref "document:d1" with range "2"')
+  })
+
+  it('offers no whole-page read under "Selection only", and says so to the person', async () => {
+    const region = { x: 0, y: 0, width: 10, height: 10, picture: true }
+    const selection = () => ({ page: 2, lastPage: 2, text: '', region })
+    const w = await mount([], false, { selection, serverPageRef: () => 'document:d1' })
+    await act(async () => button('Chỉ vùng chọn')!.click())
+    expect(el.querySelector('.mind-doc-note[role="status"]')).not.toBeNull()
+    await send('Đoạn này viết gì?')
+
+    expect(w.server.starts[0]!.context).not.toContain('document:d1')
+  })
+
+  it('names no page number for a region marked before the file was read again', async () => {
+    const region = { x: 0, y: 0, width: 10, height: 10, picture: true, load: 1 }
+    const selection = () => ({ page: 2, lastPage: 2, text: '', region })
+    const serverPageRef = (load?: number) => (load === 2 ? 'document:d1' : null)
+    const w = await mount([], false, { selection, serverPageRef })
+    await send('Đoạn này viết gì?')
+
+    expect(w.server.starts[0]!.context).not.toContain('document:d1')
   })
 
   it('answers the waiting card, and the turn goes on', async () => {

@@ -105,6 +105,7 @@ export const nl = {
   willAddColumn: 'Tabelkolom toevoegen naast de kolom “{text}”',
   willDeleteColumn: 'Tabelkolom “{text}” verwijderen',
   willDeleteTable: 'De hele tabel “{text}” verwijderen',
+  willDeleteEmptyTable: 'Een lege tabel verwijderen',
   nthPlace: '{what} (plek {number})',
   readOnly: 'Uw organisatie laat Mind alleen lezen en antwoorden.',
   waitingYou: 'Mind wacht op uw akkoord.',

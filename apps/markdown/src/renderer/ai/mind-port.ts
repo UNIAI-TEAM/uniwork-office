@@ -4,15 +4,15 @@
  * turn's undo is that one step. It is only claimed while it really brings everything back.
  */
 import type { Editor } from '@tiptap/core'
-import type { AgentSkill, AgentToolCall, MindChange, MindEditorPort } from '@genoffice/agent-core'
-import { mindText, type MindStringKey } from '@genoffice/ui'
+import type { AgentSkill, AgentToolCall, MindEditorPort } from '@genoffice/agent-core'
+import { mindText } from '@genoffice/ui'
 import { undo } from '@tiptap/pm/history'
 import type { Node } from '@tiptap/pm/model'
 import type { EditorState, Plugin } from '@tiptap/pm/state'
 
 import { isRunOpening, runHistoryOf } from '../editor/aiRunHistory'
-import { blockIndexRange } from '../editor/ops'
-import { getLang, t, type StringKey } from '../i18n/locale'
+import { getLang } from '../i18n/locale'
+import { describeEdit, pointedBy } from './mind-card'
 
 export interface MarkdownMindHost {
   editor(): Editor
@@ -79,223 +79,6 @@ function pressesBack(state: EditorState, runId: string): { presses: number; doc:
   }
 }
 
-/** the ops of `apply_ops` that do more than format */
-const OP_WORDS: Record<string, MindStringKey> = {
-  insertContent: 'willAdd',
-  insertTable: 'willAdd',
-  insertHorizontalRule: 'willAdd',
-  duplicateBlocks: 'willAdd',
-  insertImage: 'willPicture',
-  replaceBlocks: 'willReplace',
-  replaceText: 'willReplace',
-  deleteBlocks: 'willDelete',
-  moveBlocks: 'willMove',
-  setStyle: 'willFormat',
-  setLink: 'willFormat',
-  setBlockType: 'willFormat',
-  toggleList: 'willFormat',
-}
-
-/** what an `editTable` does, and which of the cell's numbers says where */
-const TABLE_WORDS: Record<string, [label: StringKey, at?: 'row' | 'col']> = {
-  addRowBefore: ['tableRowAbove', 'row'],
-  addRowAfter: ['tableRowBelow', 'row'],
-  deleteRow: ['tableDeleteRow', 'row'],
-  addColumnBefore: ['tableColLeft', 'col'],
-  addColumnAfter: ['tableColRight', 'col'],
-  deleteColumn: ['tableDeleteCol', 'col'],
-  toggleHeaderRow: ['tableToggleHeaderRow'],
-  deleteTable: ['tableDeleteTable'],
-}
-
-const SNIPPET = 40
-
-const fields = (value: unknown): Record<string, unknown> =>
-  value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
-
-const opsOf = (input: Record<string, unknown>): Record<string, unknown>[] =>
-  Array.isArray(input.ops) ? input.ops.map(fields) : []
-
-interface Span {
-  start: number
-  end: number
-}
-
-/** the top-level blocks `target` names as the document stands; null when it names none */
-function spanOf({ doc, selection }: EditorState, target: unknown): Span | null {
-  if (target === 'selection') {
-    const { startIndex, endIndex } = blockIndexRange(doc, selection.from, selection.to)
-    return { start: startIndex, end: endIndex }
-  }
-  const { start, end } = fields(target)
-  if (typeof start !== 'number' || start < 0 || start >= doc.childCount) return null
-  const last = typeof end === 'number' ? end : start
-  return { start, end: Math.max(start, Math.min(last, doc.childCount - 1)) }
-}
-
-const quoted = (text: string): string => {
-  const flat = text.replace(/\s+/g, ' ').trim()
-  if (!flat) return ''
-  return `“${flat.length > SNIPPET ? `${flat.slice(0, SNIPPET).trimEnd()}…` : flat}”`
-}
-
-/**
- * Where a person finds the blocks: their numbers from 1, which tell two alike apart, the heading
- * they stand under, and how the first and the last begin.
- */
-function placeOf(doc: Node, { start, end }: Span): string {
-  const number = start === end ? `¶${start + 1}` : `¶${start + 1}–${end + 1}`
-  const first = doc.child(start)
-  let heading = ''
-  for (let i = start - 1; i >= 0 && first.type.name !== 'heading' && !heading; i--) {
-    const block = doc.child(i)
-    if (block.type.name === 'heading') heading = quoted(block.textContent)
-  }
-  let name = [heading, quoted(first.textContent)].filter(Boolean).join(' › ')
-  const last = end > start ? quoted(doc.child(end).textContent) : ''
-  if (last) name = `${name} … ${last}`.trim()
-  return name ? `${number} ${name}` : number
-}
-
-/** the cell an `editTable` acts at, counted from 0 */
-function cellOf(state: EditorState, op: Record<string, unknown>): { row: number; col: number } {
-  if (op.target === 'selection') {
-    const { $from } = state.selection
-    for (let depth = $from.depth - 1; depth > 0; depth--) {
-      if ($from.node(depth).type.name === 'table') {
-        return { row: $from.index(depth), col: $from.index(depth + 1) }
-      }
-    }
-  }
-  return {
-    row: typeof op.row === 'number' ? op.row : 0,
-    col: typeof op.col === 'number' ? op.col : 0,
-  }
-}
-
-const propertyKeys = (yaml: string): string[] =>
-  yaml.split('\n').flatMap((line) => /^([^\s#:][^:]*):/.exec(line)?.[1]?.trim() ?? [])
-
-/**
- * What an edit is about to do, for the card of "ask": Markdown shows no preview. One line for
- * each kind of change at each place, so that a deletion is said beside what it comes with.
- */
-function describeEdit(
-  state: EditorState,
-  frontmatter: string,
-  { name, input }: AgentToolCall,
-): MindChange[] {
-  const { doc } = state
-  const line = (key: MindStringKey, place: string): string => {
-    const words = mindText(getLang(), key)
-    return place ? `${words}: ${place}` : words
-  }
-  const at = (target: unknown): string => {
-    const span = spanOf(state, target)
-    return span ? placeOf(doc, span) : ''
-  }
-  /** where something goes in: above the first block, or under another */
-  const under = (anchor: unknown): string => {
-    let index = typeof anchor === 'number' ? anchor : doc.childCount - 1
-    if (anchor === 'selection') index = spanOf(state, 'selection')!.end
-    if (index < 0) return `↑ ${at({ start: 0 })}`
-    return `↓ ${at({ start: Math.min(index, doc.childCount - 1) })}`
-  }
-  /** the properties block is written whole: what the new one leaves out is lost */
-  const properties = (yaml: string): string[] => {
-    const label = t('fmProperties')
-    const had = frontmatter.replace(/^---\s*$/gm, '').trim()
-    if (!yaml.trim()) return [line('willDelete', label)]
-    if (!had) return [line('willAdd', label)]
-    const kept = new Set(propertyKeys(yaml))
-    const lost = propertyKeys(had).filter((key) => !kept.has(key))
-    const replaced = line('willReplace', label)
-    return lost.length > 0
-      ? [replaced, line('willDelete', `${label} › ${lost.join(', ')}`)]
-      : [replaced]
-  }
-  const said = (op: Record<string, unknown>): string[] => {
-    const { op: kind, target, markdown, replace, action, yaml, after } = op
-    if (kind === 'setFrontmatter') return properties(String(yaml ?? ''))
-    let key = (typeof kind === 'string' && OP_WORDS[kind]) || 'willEdit'
-    if (kind === 'editTable') {
-      const [label, axis] = TABLE_WORDS[String(action)] ?? []
-      const number = axis ? ` ${cellOf(state, op)[axis] + 1}` : ''
-      if (String(action).startsWith('delete')) key = 'willDelete'
-      return [line(key, label ? `${at(target)} › ${t(label)}${number}` : at(target))]
-    }
-    // text replaced by nothing is a deletion
-    if (kind === 'replaceBlocks' && !String(markdown ?? '').trim()) key = 'willDelete'
-    if (kind === 'replaceText' && !replace) key = 'willDelete'
-    if (kind === 'moveBlocks') return [line(key, `${at(target)} → ${under(after)}`)]
-    return [line(key, target === undefined ? under(after) : at(target))]
-  }
-  const lines = (): string[] => {
-    if (name === 'apply_ops') {
-      const ops = opsOf(input)
-      // an earlier op moves the selection: a later one would not act on what the card shows
-      if (
-        ops.length > 1 &&
-        ops.some((op) => op.target === 'selection' || op.after === 'selection')
-      ) {
-        throw new Error(
-          'Name the blocks by index: "selection" is only taken in a call that holds one op.',
-        )
-      }
-      // and an edit of a table moves its rows and columns under the next one
-      const tables = ops
-        .filter((op) => op.op === 'editTable')
-        .map((op) => spanOf(state, op.target)?.start)
-      if (new Set(tables).size < tables.length) {
-        throw new Error('Edit one table once in a call: send the next edit of it on its own.')
-      }
-      return ops.flatMap(said)
-    }
-    if (name === 'write_document') {
-      if (input.replaceDocument === true) return [line('willRewrite', '')]
-      return [line('willAdd', under(input.afterIndex))]
-    }
-    if (name === 'insert_image') return [line('willPicture', under(input.afterIndex))]
-    return []
-  }
-  const found = [...new Set(lines())]
-  return (found.length > 0 ? found : [line('willEdit', '')]).map((where) => ({ where }))
-}
-
-/**
- * What a call's ops point at: the blocks themselves, which an edit replaces and a move puts
- * elsewhere, so that two alike are still two. An edit is made only while these are what its card
- * showed.
- */
-function pointedBy(
-  state: EditorState,
-  frontmatter: string,
-  { name, input }: AgentToolCall,
-): unknown[] {
-  const found: unknown[] = []
-  const blocks = (target: unknown): void => {
-    const span = spanOf(state, target)
-    if (!span) return void found.push(null)
-    for (let i = span.start; i <= span.end; i++) found.push(state.doc.child(i))
-  }
-  /** the block something goes in under; the document's end is wherever it then is */
-  const under = (anchor: unknown): void => {
-    if (anchor === 'selection') blocks('selection')
-    else if (typeof anchor === 'number' && anchor >= 0) blocks({ start: anchor })
-  }
-  if (name !== 'apply_ops') {
-    under(input.afterIndex)
-    return found
-  }
-  for (const op of opsOf(input)) {
-    if (op.op === 'setFrontmatter') found.push(frontmatter)
-    if (op.target !== undefined) blocks(op.target)
-    under(op.after)
-    if (op.op === 'editTable') found.push(...Object.values(cellOf(state, op)))
-  }
-  return found
-}
-
 export function createMarkdownMindPort(
   skill: AgentSkill,
   host: () => MarkdownMindHost,
@@ -332,10 +115,12 @@ export function createMarkdownMindPort(
   /** the file as `revision` last saw it, and how many others it has seen */
   let seen: Stand | null = null
   let version = 0
-  /** what each carded call pointed at, by call id */
-  const carded = new Map<string, unknown[]>()
+  /** what each carded call asked for and pointed at, by call id, until it runs */
+  const carded = new Map<string, { asked: string; at: unknown[] }>()
   const pointedAt = (call: AgentToolCall): unknown[] =>
     pointedBy(host().editor().state, host().frontmatter(), call)
+  const same = (shown: unknown[], now: unknown[]): boolean =>
+    shown.length === now.length && shown.every((at, i) => at === now[i])
 
   /** the last walk through the history: the panel asks at each render */
   let walked:
@@ -391,9 +176,9 @@ export function createMarkdownMindPort(
       buildContext: () => skill.buildContext?.() ?? '',
       executeTool(call, signal) {
         // an earlier edit of the same step may have moved what this one was shown to act on
-        const shown = carded.get(call.id)
+        const shown = carded.get(call.id)?.at
         const now = shown && pointedAt(call)
-        if (shown && (shown.length !== now!.length || shown.some((at, i) => at !== now![i]))) {
+        if (shown && !same(shown, now!)) {
           return {
             output:
               'What this call names is not what the card showed the person: an earlier edit moved it. Nothing was changed. Read the document again and send this edit on its own.',
@@ -402,6 +187,7 @@ export function createMarkdownMindPort(
             mutated: false,
           }
         }
+        carded.delete(call.id)
         const work = (async () => skill.executeTool(call, signal))()
         const settled = work.then(
           () => {},
@@ -414,9 +200,18 @@ export function createMarkdownMindPort(
         return work
       },
     },
-    describe(call) {
-      const lines = describeEdit(host().editor().state, host().frontmatter(), call)
-      carded.set(call.id, pointedAt(call))
+    describe(call, earlier) {
+      const { state } = host().editor()
+      const lines = describeEdit(state, host().frontmatter(), call, earlier)
+      // looked at again after the press: what it names now must be what the person was shown
+      const now = pointedAt(call)
+      const asked = JSON.stringify(call.input)
+      const shown = carded.get(call.id)
+      if (shown?.asked === asked && !same(shown.at, now)) {
+        carded.delete(call.id)
+        throw new Error('What this call names changed while the person was shown the card.')
+      }
+      carded.set(call.id, { asked, at: now })
       return lines
     },
     // a save only renames pictures, which is no change of the file

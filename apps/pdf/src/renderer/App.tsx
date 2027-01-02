@@ -863,6 +863,16 @@ export default function App() {
   const redactionsRef = useRef(redactions)
   redactionsRef.current = redactions
   const aiRedactionsRef = useRef<LocalRedaction[]>([])
+  /** what `contentRevision` last saw, and how many other states of the file it has seen;
+   *  `rebase`: what the next look sees is a save's rewrite, not another state */
+  const aiRevisionRef = useRef({
+    count: 0,
+    seen: null as unknown[] | null,
+    rebase: false,
+    // a waiting Mind call takes the watermark or header away
+    stamps: false,
+  })
+  const observeContentRef = useRef<() => number>(() => 0)
   /** the marks the person cleared: no undo or redo step puts one of them back */
   const clearedRedactionsRef = useRef(new Set<string>())
   /** when each Mind turn ended: autosave waits a while for the one whose step is the latest */
@@ -1715,6 +1725,8 @@ export default function App() {
       // asked after each wait: false once another document has taken this one's place
       stillWanted: () => boolean = () => true,
     ) => {
+      // which version the host holds now; the pages read below are of it unless it moves meanwhile
+      const version = window.pdfApi.mindFileVersion?.()
       if (!saved) {
         setFormCatalog(null)
         setSavedStaticFormFills([])
@@ -1911,6 +1923,7 @@ export default function App() {
         })
       }
       source.adopted = loaded
+      window.pdfApi.mindShows?.(version === window.pdfApi.mindFileVersion?.() ? version : undefined)
       docSourceRef.current = {
         doc: loaded,
         origin,
@@ -1919,6 +1932,13 @@ export default function App() {
       }
       setDoc(loaded)
       if (renderedPages) await renderedPages
+      // a save writes what was on screen, so its reload is no change, unless it overtook what a
+      // waiting Mind call names (counted as it started, and again for a card made while it ran);
+      // any other read of the file is one
+      const revision = aiRevisionRef.current
+      observeContentRef.current()
+      if (!saved || overtakesCard(saved, previous?.numPages ?? 0)) revision.count++
+      revision.rebase = true
       if (!saved) {
         // A load without a saved snapshot clears pending document state but
         // keeps the armed draw/markup tool: this is also the reload after
@@ -2998,6 +3018,55 @@ export default function App() {
     aiRedactions: aiRedactionsRef.current,
   })
 
+  /** true for a save after which a waiting Mind call would miss: pages move, or what it names by
+   *  id (a watermark it takes away too) is written into the file */
+  function overtakesCard(saved: SavedSnapshot, pages: number): boolean {
+    return (
+      saved.blankPageIds.size > 0 ||
+      saved.pageMap.size < pages ||
+      [...saved.pageMap].some(([from, to]) => from !== to) ||
+      (aiRevisionRef.current.stamps && saved.stampCfg !== null) ||
+      [
+        saved.markupIds,
+        saved.annotDeleteIds,
+        saved.noteEditIds,
+        saved.drawingIds,
+        saved.textEditIds,
+        saved.textInsertIds,
+        saved.imageEditIds,
+        saved.formFieldIds,
+      ].some((ids) => ids.size > 0)
+    )
+  }
+
+  /** counts a state of the file not seen before: everything a save would write, by identity.
+   *  Looked at after every render, so a change a save then writes away is counted all the same */
+  observeContentRef.current = (): number => {
+    const state = aiRevisionRef.current
+    const now = [
+      ...Object.values(snapshot()),
+      redactionsRef.current,
+      addedAttachments,
+      removedAttachments,
+      // recognised words are searched and saved with the page; a protection change rides a save
+      ocrPages.size,
+      encryption,
+      protectionDirty,
+      // an outline merely opened for editing changes nothing
+      pendingOutline && (pendingOutline.edited || !pendingOutline.editing)
+        ? pendingOutline.tree
+        : null,
+    ]
+    const seen = state.rebase ? null : state.seen
+    if (seen && now.some((value, i) => !Object.is(value, seen[i]))) state.count++
+    state.seen = now
+    state.rebase = false
+    return state.count
+  }
+  useEffect(() => void observeContentRef.current())
+  /** another value after every change of the file on screen: what a waiting Mind card was made from */
+  const contentRevision = (): string => String(observeContentRef.current())
+
   const pushUndo = (coalesceKey?: string) => {
     if (coalesceKey && coalesceKeyRef.current === coalesceKey) return
     coalesceKeyRef.current = coalesceKey ?? null
@@ -3652,7 +3721,14 @@ export default function App() {
       lastPage: origIdx + 1,
       pages: [origIdx + 1],
       text: '',
-      region: { origIdx, rect, display, image: null, reading: true },
+      region: {
+        origIdx,
+        rect,
+        display,
+        image: null,
+        reading: true,
+        load: historyReloadsRef.current,
+      },
     })
     if (aiSidebarEnabled) setAiCollapsed(false)
     regionReadyRef.current = (async () => {
@@ -6017,6 +6093,9 @@ export default function App() {
       outline: pendingOutline?.edited ? pendingOutline.tree : null,
       pageMap: new Map(visList.map((origIdx, i) => [origIdx, i])),
     }
+    // from here on a press on a card naming these would act on what the file already holds
+    observeContentRef.current()
+    if (overtakesCard(snapshot, doc?.numPages ?? 0)) aiRevisionRef.current.count++
     inFlightNoteWritesRef.current = snapshot.noteEditWritten
     inFlightPageMapRef.current = snapshot.pageMap
     setWritingRemovals(snapshot.attachmentRemovals)
@@ -6247,8 +6326,9 @@ export default function App() {
             ...(lateNoteEdits.length > 0 ? { noteEdits: lateNoteEdits } : {}),
           }
         : editsPayload(draftEdits, noteFlush)
-    // a redaction applied again to its own copy writes in place
-    if (targetPath === filePath && (await sourceReplaced())) {
+    // every target is built from the bytes at the source path: a copy would put these edits on
+    // the file that took its place
+    if (await sourceReplaced()) {
       opFailed(t('saveSourceChanged'))
       return false
     }
@@ -8537,6 +8617,25 @@ export default function App() {
     draftServerComment: (origIdx, at, text) => startServerComment(origIdx, at, text),
     uniworkBound: () => pdfUniworkBoundForAi(uniwork),
     ocrText: (origIdx) => ocrPages.get(origIdx)?.entry.text ?? null,
+    ocrBusy: () => !!ocrRun && ocrRun.stop === null,
+    pendingPictures: () =>
+      imageEditsRef.current
+        .filter((e) => e.input.kind !== 'deleteImage')
+        .map((e) => e.input.pageIndex),
+    formFieldKind: (name) => formCatalog?.fields.get(name)?.kind,
+    watchStamps: (watch) => {
+      aiRevisionRef.current.stamps = watch
+    },
+    pendingItems: () => [
+      ...textInsertsRef.current.map((it) => ({
+        id: it.id,
+        pageIndex: it.input.pageIndex,
+        text: it.input.text,
+      })),
+      ...markupsRef.current.map((it) => ({ id: it.id, pageIndex: it.pageIndex })),
+      ...drawingsRef.current.map((it) => ({ id: it.id, pageIndex: it.input.pageIndex })),
+      ...formFieldsRef.current.map((it) => ({ id: it.id, pageIndex: it.input.pageIndex })),
+    ],
     // a region is the scope from the drag on, by its place: a message sent while its words and
     // picture are still being read must not fall back to the whole document
     selection: () =>
@@ -8550,6 +8649,7 @@ export default function App() {
               region: {
                 ...aiSelection.region.display,
                 picture: aiSelection.region.image !== null,
+                load: aiSelection.region.load,
               },
             }
           : {}),
@@ -8557,6 +8657,16 @@ export default function App() {
     regionImage: () => aiSelection?.region?.image ?? null,
     selectionReady: () => regionReadyRef.current,
     regionReading: () => !!aiSelection?.region?.reading,
+    contentRevision,
+    // UniWork reads the saved file: with anything unsaved, typed in an open box or marked its
+    // pages are not these, and a page number taken before the file was read again may be another's
+    serverPageRef: (load) =>
+      dirty ||
+      openBoxesDirty ||
+      redactions.length > 0 ||
+      (load !== undefined && load !== historyReloadsRef.current)
+        ? null
+        : (window.pdfApi.mindReadRef?.(filePath) ?? null),
     pendingSummary: aiPendingSummary,
     annotationSummary: aiAnnotationSummary,
     annotationsOn: async (origIdx) => {

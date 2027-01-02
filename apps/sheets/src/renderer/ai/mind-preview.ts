@@ -6,6 +6,7 @@ import type { AgentToolCall, MindChange } from '@genoffice/agent-core'
 import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 
 import type { TFunc } from '../i18n/locale'
+import { formatWords, operationWords } from './card-words'
 import { executeWorkbookTool, type SheetsSkillDeps } from './tools'
 
 /** the cells a card lists before it only counts the rest */
@@ -31,18 +32,18 @@ export function planChanges(
     return manySheets && names.length > 0 ? `${what} · ${names.join(' → ')}` : what
   }
   const lines: MindChange[] = [
-    ...plan.structuralChanges.map(({ op, label }) => ({
+    ...plan.structuralChanges.map((change) => ({
       // the sheet it reads, where that is another one, then the sheet it writes
       where: on(t('aiChangeStructure'), [
-        'sourceSheetId' in op ? op.sourceSheetId : undefined,
-        'sheetId' in op ? op.sheetId : undefined,
-        'targetSheetId' in op ? op.targetSheetId : undefined,
+        'sourceSheetId' in change.op ? change.op.sourceSheetId : undefined,
+        'sheetId' in change.op ? change.op.sheetId : undefined,
+        'targetSheetId' in change.op ? change.op.targetSheetId : undefined,
       ]),
-      after: label,
+      after: operationWords(change, t, sheetName),
     })),
     ...plan.formatChanges.map((c) => ({
       where: on(t('aiChangeFormat'), [c.sheetId]),
-      after: c.label,
+      after: formatWords(c.range, c.format, t),
     })),
   ]
   for (const change of plan.cellChanges.slice(0, MAX_CELLS)) {
@@ -59,7 +60,13 @@ export function planChanges(
   for (const rename of plan.sheetRenames) {
     lines.push({ where: t('aiChangeSheet'), before: rename.before, after: rename.after })
   }
-  for (const warning of plan.warnings) lines.push({ where: '⚠', after: warning })
+  for (const warning of plan.warnings) {
+    // the one warning the gateway writes: broken references, by cell
+    const cells = /^Formulas reference deleted targets and will break \(#REF!\): (.*)$/s.exec(
+      warning,
+    )?.[1]
+    lines.push({ where: '⚠', after: cells ? t('cardRefWarning', { cells }) : warning })
+  }
   return lines
 }
 

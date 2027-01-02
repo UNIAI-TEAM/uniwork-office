@@ -102,6 +102,7 @@ export const he = {
   willAddColumn: 'הוספת עמודה לטבלה ליד העמודה "{text}"',
   willDeleteColumn: 'מחיקת עמודת הטבלה "{text}"',
   willDeleteTable: 'מחיקת כל הטבלה "{text}"',
+  willDeleteEmptyTable: 'מחיקת טבלה ריקה',
   nthPlace: '{what} (מקום {number})',
   readOnly: 'הארגון שלכם מתיר ל-Mind רק לקרוא ולענות.',
   waitingYou: 'Mind ממתין לאישור שלכם.',

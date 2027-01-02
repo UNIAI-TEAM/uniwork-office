@@ -1,8 +1,9 @@
 name: Main from develop
 
-# main holds what is released and takes pull requests from develop only. GitHub's
-# branch rules cannot name a source branch, so this check does, and the rule of
-# main requires it.
+# main holds what is released and takes pull requests from develop, or from a
+# release/v<version> branch cut from develop, only. GitHub's branch rules cannot
+# name a source branch, so this check does. The rule of main requires it by the
+# job's name: renaming the job blocks every pull request into main.
 on:
   pull_request:
     branches: [main]
@@ -20,7 +21,10 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ] || [ "$HEAD_REF" != develop ]; then
-            echo "::error::main takes pull requests from develop only; open this one against develop"
-            exit 1
+          if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ]; then
+            case "$HEAD_REF" in
+              develop | release/v[0-9]*) exit 0 ;;
+            esac
           fi
+          echo "::error::main takes pull requests from develop or release/v<version> only; open this one against develop"
+          exit 1
