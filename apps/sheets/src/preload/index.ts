@@ -3895,7 +3895,7 @@ function parsePivotDefinitionResult(input: unknown): WorkbookPivotDefinition {
 /**
  * Structural check only — the main process zod-validates the full shape, and
  * the gateway's own parser is what refuses a part it cannot understand. The
- * three states stay distinct here: an `unreadable` result must not be folded
+ * states stay distinct here: an `unreadable` result must not be folded
  * into an empty state list on the way to the renderer, or a damaged part would
  * read as "nothing is withheld".
  */
@@ -3908,7 +3908,11 @@ function parseWorkbookRedactionsResult(input: unknown): WorkbookRedactionsResult
     }
     return { status: 'unreadable', error: input.error }
   }
-  if (input.status !== 'ok' || !Array.isArray(input.states) || input.states.length > 1_000) {
+  if (
+    (input.status !== 'ok' && input.status !== 'places-unknown') ||
+    !Array.isArray(input.states) ||
+    input.states.length > 1_000
+  ) {
     throw new Error('Invalid redaction response.')
   }
   for (const state of input.states) {
