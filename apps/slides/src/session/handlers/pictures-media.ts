@@ -27,6 +27,12 @@ import { buildSlideUpdate, rebuildSlide } from '../render'
 import { pushHistory, sessions, type Session } from '../state'
 import { journaledTxn, sessionTxn } from '../txn'
 
+/**
+ * A held history batch is a run of Mind's at work. What a picker opened before it brings is the
+ * person's, and one Undo of the run would take it along: it is refused.
+ */
+const overtakenByRun = (session: Session): boolean => session.historyBatch?.held === true
+
 // Playback mime per media extension
 const AV_MIME: Record<string, string> = {
   mp4: 'video/mp4',
@@ -74,6 +80,7 @@ const embedMedia = async (
     kind === 'video'
       ? videoFrame(slideSize, opts.natural ?? videoSize(bytes, ext), opts.center)
       : audioFrame(slideSize, opts.center)
+  if (overtakenByRun(session)) return null
   const txn = sessionTxn(session, {
     ops: [
       {
@@ -126,6 +133,7 @@ export const pictureMediaHandlers = {
       sessionPlatform().defaultPictureDpi,
     )
 
+    if (overtakenByRun(session)) return null
     const txn = sessionTxn(session, {
       ops: [
         {
@@ -258,6 +266,7 @@ export const pictureMediaHandlers = {
       if (!file) return null
       bytes = file.bytes
       ext = file.ext
+      if (overtakenByRun(session)) return null
     }
     pushHistory(session)
     // The picked bytes land as one media part; further targets only add rels to it
@@ -305,6 +314,7 @@ export const pictureMediaHandlers = {
         const file = await ctx.host.pickImage('insert')
         if (!file) return null
         source = { bytes: file.bytes, ext: file.ext }
+        if (overtakenByRun(session)) return null
       } else {
         // Reuse an already-landed background image (mode change / apply-to-all)
         const src = slides[op.sourceSlideIndex ?? op.slideIndex]

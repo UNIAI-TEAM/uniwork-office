@@ -70,24 +70,30 @@
   display: none;
 }
 
+/* the mode button keeps its name at every width the words fit: it is the last to lose it, where
+   the shared button would drop it by the box's width alone */
+.mind-doc .mind-box .askuni-mode-name {
+  display: inline;
+}
+
 /* no room for the words of the editor's control: its mark stands for them, in the fill that says
    on or off, and the keys move closer */
-.mind-doc .mind-box .mind-box-row:is([data-fit='mark'], [data-fit='wrap']),
+.mind-doc .mind-box .mind-box-row[data-fit]:not([data-fit='words']),
 .mind-doc
   .mind-box
-  .mind-box-row:is([data-fit='mark'], [data-fit='wrap'])
+  .mind-box-row[data-fit]:not([data-fit='words'])
   :is(.mind-box-start, .mind-box-end) {
   gap: 2px;
 }
 
-.mind-doc .mind-box .mind-box-row:is([data-fit='mark'], [data-fit='wrap']) .mind-control-icon {
+.mind-doc .mind-box .mind-box-row[data-fit]:not([data-fit='words']) .mind-control-icon {
   display: inline-flex;
 }
 
 /* a square of the "+"'s size */
 .mind-doc
   .mind-box
-  .mind-box-row:is([data-fit='mark'], [data-fit='wrap'])
+  .mind-box-row[data-fit]:not([data-fit='words'])
   .ai-track-btn:has(> .mind-control-icon) {
   flex: 0 0 28px;
   justify-content: center;
@@ -96,7 +102,7 @@
 
 .mind-doc
   .mind-box
-  .mind-box-row:is([data-fit='mark'], [data-fit='wrap'])
+  .mind-box-row[data-fit]:not([data-fit='words'])
   :has(> .mind-control-icon)
   > .ai-track-dot {
   display: none;
@@ -104,7 +110,7 @@
 
 .mind-doc
   .mind-box
-  .mind-box-row:is([data-fit='mark'], [data-fit='wrap'])
+  .mind-box-row[data-fit]:not([data-fit='words'])
   :has(> .mind-control-icon)
   > .ai-track-label {
   position: absolute;
@@ -115,8 +121,21 @@
   white-space: nowrap;
 }
 
-.mind-doc .mind-box .mind-box-row:is([data-fit='mark'], [data-fit='wrap']) .ai-model-chip {
+.mind-doc .mind-box .mind-box-row[data-fit]:not([data-fit='words']) .ai-model-chip {
   padding-inline: 4px;
+}
+
+/* then the model picker is its mark, so that its "Auto" is not read as the mode */
+.mind-doc
+  .mind-box
+  .mind-box-row:is([data-fit='model'], [data-fit='mode'], [data-fit='wrap'])
+  .ai-model-chip-text {
+  display: none;
+}
+
+/* and the mode button last */
+.mind-doc .mind-box .mind-box-row:is([data-fit='mode'], [data-fit='wrap']) .askuni-mode-name {
+  display: none;
 }
 
 /* still too short: the right side takes the line under the left, and the counter a line of its

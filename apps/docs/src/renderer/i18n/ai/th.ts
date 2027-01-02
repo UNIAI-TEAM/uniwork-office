@@ -105,6 +105,7 @@ export const th = {
   aiSidePartHeaderFooter: 'หัวกระดาษและท้ายกระดาษ',
   aiSidePartStyles: 'สไตล์',
   aiSidePartPageSetup: 'การตั้งค่าหน้ากระดาษ',
+  aiSidePartNotes: 'เชิงอรรถและอ้างอิงท้ายเรื่อง',
   aiSidePartWatermark: 'ลายน้ำ',
   aiSidePartSep: ', ',
   aiScopeSelected: 'เลือก {count} ย่อหน้า',

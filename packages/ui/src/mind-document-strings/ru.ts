@@ -36,6 +36,8 @@ export const ru = {
   undo: 'Отменить',
   undone: 'Отменено',
   noUndo: 'Это изменение нельзя отменить отсюда.',
+  undoByButton:
+    'Чтобы вернуть всё, нажмите «Отменить»: {keys} отменяет это изменение не полностью.',
   undoKeysDocument: 'Чтобы отменить, щёлкните документ и нажмите {keys}.',
   undoKeysSheet: 'Чтобы отменить, щёлкните лист и нажмите {keys}.',
   undoKeysDocumentTimes:
@@ -79,6 +81,10 @@ export const ru = {
   willPictureDelete: 'Удалить рисунок',
   willWatermarkRemove: 'Убрать подложку',
   willRedoSlide: 'Переделать слайд',
+  modeTitle: 'Когда Mind хочет изменить документ',
+  modeAsk: 'Спрашивает перед каждой серией правок',
+  modePlan: 'Собирает план, который вы проверяете один раз',
+  modeAuto: 'Правит сразу, не спрашивая',
   willAddAfter: 'Добавить содержимое после «{text}»',
   willAddStart: 'Добавить содержимое в начало документа',
   willReplaceText: 'Заменить «{text}»',

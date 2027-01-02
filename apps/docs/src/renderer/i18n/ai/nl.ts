@@ -109,6 +109,7 @@ export const nl = {
   aiSidePartHeaderFooter: 'kop- en voettekst',
   aiSidePartStyles: 'stijlen',
   aiSidePartPageSetup: 'pagina-instelling',
+  aiSidePartNotes: 'voetnoten en eindnoten',
   aiSidePartWatermark: 'watermerk',
   aiSidePartSep: ', ',
   aiScopeSelected: "{count} alinea('s) geselecteerd",

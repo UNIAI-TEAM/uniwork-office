@@ -90,6 +90,8 @@ interface MindEditorBase<TSnapshot> {
   undoable?(snapshot: TSnapshot): boolean | undefined
   /** asked where `undoable` says no; undefined when the editor's undo key does not get there */
   undoKeys?(snapshot: TSnapshot): MindUndoKeys | undefined
+  /** asked where `undoable` says yes: pressing the editor's undo key would not get all of it back */
+  keysMiss?(snapshot: TSnapshot): boolean
   /**
    * Waits until the file can be read whole, as one still loading cannot. Rejecting drops the
    * question, which was not asked.

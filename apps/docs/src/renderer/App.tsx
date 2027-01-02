@@ -9676,6 +9676,7 @@ export function App() {
     watermarkDirty,
     watermarkStyle,
     watermarkPicture,
+    notesDirty,
   }
   const aiSideLiveRef = useRef(aiSideLive)
   aiSideLiveRef.current = aiSideLive
@@ -9699,6 +9700,21 @@ export function App() {
           },
         },
         commentsDirty: live('commentsDirty', setCommentsDirty),
+        footnotes: {
+          get: () => aiNotesAccess.list('footnote'),
+          set: (value) => {
+            aiNotesMirror.current.footnote = value as NoteInfo[]
+            setFootnotes(value as NoteInfo[])
+          },
+        },
+        endnotes: {
+          get: () => aiNotesAccess.list('endnote'),
+          set: (value) => {
+            aiNotesMirror.current.endnote = value as NoteInfo[]
+            setEndnotes(value as NoteInfo[])
+          },
+        },
+        notesDirty: live('notesDirty', setNotesDirty),
         header: live('header', setHeader),
         headerDirty: live('headerDirty', setHeaderDirty),
         footer: live('footer', setFooter),
@@ -9727,7 +9743,7 @@ export function App() {
         return doc && (sideKeyRef.current.get(doc) ?? doc)
       },
     )
-  }, [setComments])
+  }, [setComments, aiNotesAccess])
 
   const aiHfAccess = useMemo<AiHeaderFooterAccess>(
     () => ({

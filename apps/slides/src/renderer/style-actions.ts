@@ -29,6 +29,7 @@ import {
 import type { FormatCmd } from './components/Ribbon'
 import type { SlideThemePreset } from './themes'
 import type { ThemeScheme } from './theme-variants'
+import { refusedEdit } from './ai/mind-lock'
 import { t } from './i18n/locale'
 
 /** A ribbon field took the focus from the editor: put its saved selection back. While the
@@ -355,7 +356,9 @@ export async function onBackground(
     ...op,
     fitWidthPx: FIT_WIDTH,
   } as EditBackgroundOp)
-  if (r) {
+  // a picker a turn of Mind's overtook brings nothing, and the person is told
+  if (!r) refusedEdit()
+  else {
     ctx.applySlideUpdate(r)
     ctx.setDirty(true)
     ctx.setStatus(op.slideIndex === -1 ? t('appStatusBgAppliedAll') : '')

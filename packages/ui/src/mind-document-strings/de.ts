@@ -36,6 +36,8 @@ export const de = {
   undo: 'Rückgängig',
   undone: 'Rückgängig gemacht',
   noUndo: 'Diese Änderung lässt sich hier nicht rückgängig machen.',
+  undoByButton:
+    'Zum Zurücknehmen „Rückgängig“ drücken: {keys} nimmt diese Änderung nicht vollständig zurück.',
   undoKeysDocument: 'Zum Rückgängigmachen ins Dokument klicken und {keys} drücken.',
   undoKeysSheet: 'Zum Rückgängigmachen in die Tabelle klicken und {keys} drücken.',
   undoKeysDocumentTimes:
@@ -79,6 +81,10 @@ export const de = {
   willPictureDelete: 'Bild löschen',
   willWatermarkRemove: 'Wasserzeichen entfernen',
   willRedoSlide: 'Folie neu erstellen',
+  modeTitle: 'Wenn Mind das Dokument bearbeiten will',
+  modeAsk: 'Fragt vor jeder Änderungsrunde',
+  modePlan: 'Sammelt einen Plan, den Sie einmal prüfen',
+  modeAuto: 'Bearbeitet sofort, ohne zu fragen',
   willAddAfter: 'Inhalt nach „{text}“ hinzufügen',
   willAddStart: 'Inhalt am Anfang des Dokuments hinzufügen',
   willReplaceText: '„{text}“ ersetzen',
