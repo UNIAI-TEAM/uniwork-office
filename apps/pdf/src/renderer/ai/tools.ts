@@ -1454,9 +1454,11 @@ async function findSensitiveInfo(
         `Page ${m.pageIndex + 1} [${m.pattern}]: ${m.text.replace(/\s+/g, ' ')}${m.rotated ? ' (rotated text)' : ''}`,
     )
   if (matches.length > 60) lines.push(`(${matches.length} hits total; only the first 60 listed)`)
+  let queued = 0
   if (mark && matches.length > 0) {
     const found = patternMarks(matches, MAX_REDACTION_REGIONS - deps.redactionCount())
     if (found.marks.length > 0) deps.addRedactions(found.marks)
+    queued = found.marks.length
     lines.push(
       `Queued ${found.hits} hit(s) as pending redaction marks. Ask the user to review them and click Apply redactions.`,
     )
@@ -1479,6 +1481,7 @@ async function findSensitiveInfo(
   return {
     output: (lines.join('\n') || 'No matches found') + unscanned,
     summary: t('aiToolFindSensitive', { count: matches.length }),
+    mutated: queued > 0,
   }
 }
 

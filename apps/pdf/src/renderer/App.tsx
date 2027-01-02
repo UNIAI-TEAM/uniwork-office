@@ -7,7 +7,7 @@ import { GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { AiDockPanel } from './ai/AiDockPanel'
-import { MIND_RUN_PREFIX, restartMindRun, scopeRunWrites } from './ai/mind-port'
+import { MIND_RUN_PREFIX, MIND_UNDO_HOLD_MS, restartMindRun, scopeRunWrites } from './ai/mind-port'
 import { useMindHost } from './ai/use-mind-host'
 import { dataPicture } from './ai/tools'
 import { aiRunSaveOffer, nameCandidateFromInserts, saveNameFor } from './ai-save-offer'
@@ -436,7 +436,13 @@ import { buildOcrBakeInserts, ocrBakeForSave } from './ocr-bake'
 import { planEditOps, reduceBucket } from './edit-ops'
 import type { Bucket, Op, OpContext, PlanResult } from './edit-ops'
 import { annotDeleteInput, rectsNear } from './edit-state'
-import { EditHistory, sameEditSnapshot, swapQueuedMarks, type RunUndoDeps } from './ai/edit-history'
+import {
+  EditHistory,
+  sameEditSnapshot,
+  stillMarked,
+  swapQueuedMarks,
+  type RunUndoDeps,
+} from './ai/edit-history'
 import { EditsPausedNotice } from './ai/EditsPausedNotice'
 import { ConvertProgressToast, usePdfConvertProgress } from './convert-progress-toast'
 import type {
@@ -623,6 +629,9 @@ export default function App() {
   )
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [filePath, setFilePath] = useState('')
+  /** the file shown now, for work that outlives the render it began in */
+  const filePathRef = useRef(filePath)
+  filePathRef.current = filePath
   const [status, setStatus] = useState<'loading' | 'error' | 'empty' | 'password' | 'ready'>(
     'loading',
   )
@@ -855,8 +864,8 @@ export default function App() {
   const redactionsRef = useRef(redactions)
   redactionsRef.current = redactions
   const aiRedactionsRef = useRef<LocalRedaction[]>([])
-  /** the last Mind turn of the undo history: autosave waits while its step is the latest one */
-  const mindRunRef = useRef<string | null>(null)
+  /** when each Mind turn ended: autosave waits a while for the one whose step is the latest */
+  const mindRunsRef = useRef(new Map<string, number>())
   const [redactFindOpen, setRedactFindOpen] = useState(false)
   const redactFindWrapRef = useRef<HTMLDivElement | null>(null)
   const redactionApplyConfirmedRef = useRef(false)
@@ -2958,7 +2967,11 @@ export default function App() {
     deleted: deletedRef.current,
     order: orderRef.current,
     metadata: metadataRef.current,
-    aiRedactions: aiRedactionsRef.current,
+    // a mark the person has cleared since is no step's to put back
+    aiRedactions: (aiRedactionsRef.current = stillMarked(
+      aiRedactionsRef.current,
+      redactionsRef.current,
+    )),
   })
 
   const pushUndo = (coalesceKey?: string) => {
@@ -3214,11 +3227,11 @@ export default function App() {
       },
       begin: (runId) => {
         coalesceKeyRef.current = null
-        if (runId.startsWith(MIND_RUN_PREFIX)) mindRunRef.current = runId
         history.beginRun(runId, snapshot())
       },
       end: (runId, mutated) => {
         coalesceKeyRef.current = null
+        if (runId.startsWith(MIND_RUN_PREFIX)) mindRunsRef.current.set(runId, Date.now())
         history.endRun(runId, mutated, snapshot())
       },
     },
@@ -6351,13 +6364,19 @@ export default function App() {
   // Gated on one explicit save first: a PDF opened only to read must never be
   // overwritten because a thumbnail got dragged or a markup tool tapped — Save (⌘S / the
   // toolbar button / File ▸ Save) is what opts this file into unattended writes.
+  /** the undo the panel has just offered for a Mind turn: until the next edit, or a while */
+  const holdsMindUndo = (): boolean =>
+    // a later turn that only read changed nothing of which step is the latest
+    [...mindRunsRef.current].some(
+      ([runId, endedAt]) =>
+        history.runState(runId) === 'ready' && Date.now() - endedAt < MIND_UNDO_HOLD_MS,
+    )
   useAutosave(
     () =>
       cap('autoSave') &&
-      // a save in the middle of an AI run would cut its one undo step in two, and one right
-      // after a Mind turn would take away the undo the panel has just offered
+      // a save in the middle of an AI run would cut its one undo step in two
       !history.runOpen &&
-      !(mindRunRef.current && history.runState(mindRunRef.current) === 'ready') &&
+      !holdsMindUndo() &&
       savedOnceRef.current &&
       ordinaryDirty &&
       saveInFlightRef.current === null &&
@@ -7281,7 +7300,8 @@ export default function App() {
   const bakeExisting = async (
     ref: PageImageRef,
     op: ImageBakeOp,
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
+    stillMine: () => boolean,
   ): Promise<boolean> => {
     if (readOnly || isImageClaimedNow(ref)) return false
     const target: ImageBakeTarget = { kind: 'existing', ref }
@@ -7297,13 +7317,15 @@ export default function App() {
                 ? multiplyAlpha(img, op.alpha)
                 : removeBackground(img, op.tolerance).data,
           )
-    if (!out || signal?.aborted) return false
-    const landed = commitBaked(
-      target,
-      out,
-      op.kind === 'crop' ? op.crop : undefined,
-      op.kind === 'opacity' ? src : undefined,
-      op.kind === 'opacity' ? Math.round((1 - op.alpha) * 100) : undefined,
+    if (!out || signal?.aborted || !stillMine()) return false
+    const landed = history.asAi(() =>
+      commitBaked(
+        target,
+        out,
+        op.kind === 'crop' ? op.crop : undefined,
+        op.kind === 'opacity' ? src : undefined,
+        op.kind === 'opacity' ? Math.round((1 - op.alpha) * 100) : undefined,
+      ),
     )
     if (landed) setSelected(null)
     return landed
@@ -7971,9 +7993,13 @@ export default function App() {
   // A canceled picker still comes after the flush, so the caller learns whether the save happened
   const runFileOp = async <R extends { ok: true } | { ok: false; error: string }>(
     run: () => Promise<R>,
+    wanted: () => boolean = () => true,
   ): Promise<Exclude<R, { canceled: true }> | FileOpCanceled | typeof FLUSH_FAILED> => {
     const flushed = dirty
-    const result = await flushThen(run)
+    // a Mind turn stopped while the pending edits were being saved writes nothing more
+    const result = await flushThen(async () =>
+      wanted() ? run() : ({ ok: false, error: t('aiEditsPaused') } as R),
+    )
     if (result === undefined) return FLUSH_FAILED
     if (!result.ok) opFailed(result.error)
     else if ('canceled' in result) return { ok: true, canceled: true, flushed }
@@ -8070,19 +8096,27 @@ export default function App() {
 
   const rewriteInPlace = async (
     run: () => Promise<{ ok: true } | { ok: true; canceled: true } | { ok: false; error: string }>,
+    wanted: () => boolean = () => true,
   ): Promise<FileOpResult> => {
     const held: { before?: string } = {}
+    const shown = filePath
     const result = await runFileOp(async () => {
       try {
         held.before = await snapshotBefore()
       } catch (err) {
         return { ok: false as const, error: err instanceof Error ? err.message : String(err) }
       }
-      return run()
-    })
+      // asked after the wait: nothing is written for a turn that is over
+      return wanted() ? run() : { ok: false as const, error: t('aiEditsPaused') }
+    }, wanted)
     if (!result.ok || 'canceled' in result) {
       if (held.before) void window.pdfApi.dropSnapshots([held.before])
       return result
+    }
+    // another document stands here by now: the written file is not to take its place
+    if (filePathRef.current !== shown) {
+      if (held.before) void window.pdfApi.dropSnapshots([held.before])
+      return { ok: true, pageCount: doc?.numPages ?? 0 }
     }
     return {
       ok: true,
@@ -8091,47 +8125,57 @@ export default function App() {
   }
   const baseName = () => fileName.replace(/\.pdf$/i, '')
 
-  const extractPagesToFile = (visIdxs: number[]) => {
+  const extractPagesToFile = (visIdxs: number[], wanted?: () => boolean) => {
     const first = visIdxs[0]! + 1
     const last = visIdxs[visIdxs.length - 1]! + 1
-    return runFileOp(() =>
-      window.pdfApi.extractPages({
-        path: filePath,
-        pages: visIdxs,
-        suggestedName: `${baseName()}-${first === last ? `p${first}` : `p${first}-${last}`}.pdf`,
-      }),
+    return runFileOp(
+      () =>
+        window.pdfApi.extractPages({
+          path: filePath,
+          pages: visIdxs,
+          suggestedName: `${baseName()}-${first === last ? `p${first}` : `p${first}-${last}`}.pdf`,
+        }),
+      wanted,
     )
   }
-  const splitPdfToFolder = (chunkSize: number) =>
-    runFileOp(() => window.pdfApi.splitPdf({ path: filePath, chunkSize, baseName: baseName() }))
+  const splitPdfToFolder = (chunkSize: number, wanted?: () => boolean) =>
+    runFileOp(
+      () => window.pdfApi.splitPdf({ path: filePath, chunkSize, baseName: baseName() }),
+      wanted,
+    )
   const mergePagesToFile = (
     perSheet: number,
     direction: 'horizontal' | 'vertical',
     separator: boolean,
+    wanted?: () => boolean,
   ) =>
-    runFileOp(() =>
-      window.pdfApi.mergePages({
-        path: filePath,
-        perSheet,
-        direction,
-        separator,
-        suggestedName: `${baseName()}-${perSheet}in1.pdf`,
-      }),
+    runFileOp(
+      () =>
+        window.pdfApi.mergePages({
+          path: filePath,
+          perSheet,
+          direction,
+          separator,
+          suggestedName: `${baseName()}-${perSheet}in1.pdf`,
+        }),
+      wanted,
     )
-  const replacePagesOnDisk = (visIdxs: number[]) =>
-    rewriteInPlace(() => window.pdfApi.replacePages({ path: filePath, pages: visIdxs }))
-  const resizePages = (width: number, height: number) =>
-    rewriteInPlace(() => window.pdfApi.setPageSize({ path: filePath, width, height }))
-  const splitPagesToFile = (perPage: 2 | 4 | 9) =>
-    runFileOp(() =>
-      window.pdfApi.splitPages({
-        path: filePath,
-        perPage,
-        suggestedName: `${baseName()}-split.pdf`,
-      }),
+  const replacePagesOnDisk = (visIdxs: number[], wanted?: () => boolean) =>
+    rewriteInPlace(() => window.pdfApi.replacePages({ path: filePath, pages: visIdxs }), wanted)
+  const resizePages = (width: number, height: number, wanted?: () => boolean) =>
+    rewriteInPlace(() => window.pdfApi.setPageSize({ path: filePath, width, height }), wanted)
+  const splitPagesToFile = (perPage: 2 | 4 | 9, wanted?: () => boolean) =>
+    runFileOp(
+      () =>
+        window.pdfApi.splitPages({
+          path: filePath,
+          perPage,
+          suggestedName: `${baseName()}-split.pdf`,
+        }),
+      wanted,
     )
-  const cropPagesOnDisk = (visIdxs: number[], rect: CropRect) =>
-    rewriteInPlace(() => window.pdfApi.cropPages({ path: filePath, pages: visIdxs, rect }))
+  const cropPagesOnDisk = (visIdxs: number[], rect: CropRect, wanted?: () => boolean) =>
+    rewriteInPlace(() => window.pdfApi.cropPages({ path: filePath, pages: visIdxs, rect }), wanted)
 
   const extractPage = (origIdx: number) => extractPagesToFile([visList.indexOf(origIdx)])
 
@@ -8397,6 +8441,11 @@ export default function App() {
     const runId = history.activeRunId
     const reads = historyReloadsRef.current
     return () => history.activeRunId === runId && historyReloadsRef.current === reads
+  }
+  /** the same for a file operation, whose own save reads the file again */
+  const holdAiFile = (): (() => boolean) => {
+    const runId = history.activeRunId
+    return () => history.activeRunId === runId && filePathRef.current === filePath
   }
   const AI_WRITE_OVER = 'the run was stopped or the document changed; nothing was changed'
 
@@ -8674,7 +8723,7 @@ export default function App() {
     transformImage: (ref, rect, layer, quarterTurns) =>
       transformExisting(ref, rect, layer, quarterTurns),
     replaceImage: (ref, png) => replaceExisting(ref, png),
-    bakeImage: bakeExisting,
+    bakeImage: (ref, op, signal) => bakeExisting(ref, op, signal, holdAiRun()),
     deleteImage: (ref) => {
       applyEditOpsRef.current([
         {
@@ -8707,13 +8756,14 @@ export default function App() {
     },
     createDocument: (request) => window.pdfApi.createDocument(request),
     insertBlankPage,
-    setPageSize: resizePages,
-    cropPages: cropPagesOnDisk,
-    replacePages: replacePagesOnDisk,
-    extractPages: extractPagesToFile,
-    splitPdf: splitPdfToFolder,
-    splitPages: splitPagesToFile,
-    mergePages: mergePagesToFile,
+    setPageSize: (width, height) => resizePages(width, height, holdAiFile()),
+    cropPages: (vis, rect) => cropPagesOnDisk(vis, rect, holdAiFile()),
+    replacePages: (vis) => replacePagesOnDisk(vis, holdAiFile()),
+    extractPages: (vis) => extractPagesToFile(vis, holdAiFile()),
+    splitPdf: (chunkSize) => splitPdfToFolder(chunkSize, holdAiFile()),
+    splitPages: (perPage) => splitPagesToFile(perPage, holdAiFile()),
+    mergePages: (perSheet, direction, separator) =>
+      mergePagesToFile(perSheet, direction, separator, holdAiFile()),
   })
 
   /**

@@ -1011,6 +1011,14 @@ button {
   }
 }
 
+/* where the open panel lies over the document there is no hand edit to explain, and the paused
+   line would cover the card the run is waiting on */
+@media (max-width: 900px) {
+  .app-main:has(.ai-dock:not(.collapsed)) .pdf-toast.ai-edits-paused {
+    display: none;
+  }
+}
+
 /* ── AcroForm form overlay ── */
 
 .pdf-form-layer {

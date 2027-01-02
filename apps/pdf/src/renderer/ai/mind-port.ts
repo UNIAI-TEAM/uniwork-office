@@ -8,6 +8,8 @@ import type { EditHistory, RunUndoState } from './edit-history'
 import { FILE_LEVEL_TOOLS } from './pdf-skill'
 
 export const MIND_RUN_PREFIX = 'mind-'
+/** how long autosave leaves a finished turn's undo step alone, unless an edit follows sooner */
+export const MIND_UNDO_HOLD_MS = 5 * 60_000
 
 export interface PdfMindHistory {
   begin(runId: string): void

@@ -1,0 +1,285 @@
+// @vitest-environment jsdom
+// UNI-3062: a Mind turn in the whole PDF app. Autosave leaves its undo step alone for five minutes,
+// also past a later question that only reads; closing still asks and writes it. A page operation the
+// person stopped writes nothing, and a picture tool that waits still lands in the turn's one step.
+import { afterEach, expect, it, vi } from 'vitest'
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { PDFDocument } from 'pdf-lib'
+import { ack } from '../../../packages/ui/src/ai-uniwork-composer/ack-store'
+import { answer, clientTools, fakeHost } from '../../../packages/ui/tests/mind-document-kit'
+import { mindText } from '../../../packages/ui/src/strings-mind-document'
+import { applySaveRequest } from '../src/main/save-pdf'
+import App from '../src/renderer/App'
+import { LocaleProvider } from '../src/renderer/i18n/locale'
+
+vi.mock('../src/renderer/open-document', async () => {
+  const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const { createRequire } = await import('node:module')
+  const { pathToFileURL } = await import('node:url')
+  const worker = createRequire(import.meta.url).resolve('pdfjs-dist/legacy/build/pdf.worker.mjs')
+  const load = (bytes: Uint8Array) => {
+    // the app points this at a bundler URL, which Node cannot import
+    GlobalWorkerOptions.workerSrc = pathToFileURL(worker).href
+    return getDocument({ data: bytes.slice() })
+  }
+  return {
+    StaleSourceError: class extends Error {},
+    // the app reads the file by ranges: the mock takes it whole through the same bridge
+    loadPdfForView: async (
+      api: {
+        readFileChunk(
+          p: string,
+          s: number,
+          e: number,
+        ): Promise<{ data: Uint8Array; fileSize: number }>
+      },
+      path: () => string,
+    ) => {
+      const { fileSize } = await api.readFileChunk(path(), 0, 0)
+      const { data } = await api.readFileChunk(path(), 0, fileSize)
+      return { task: load(data), fileSize, mtimeMs: 1 }
+    },
+    withLoadedPdf: async (bytes: Uint8Array, _: unknown, run: (doc: unknown) => unknown) => {
+      const task = load(bytes)
+      try {
+        return await run(await task.promise)
+      } finally {
+        await task.destroy()
+      }
+    },
+  }
+})
+
+let root: Root
+let host: HTMLDivElement
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+/** Layout APIs jsdom leaves out; nothing here depends on what they measure */
+class NoObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+Object.assign(globalThis, { IntersectionObserver: NoObserver, ResizeObserver: NoObserver })
+Element.prototype.scrollTo = () => {}
+Element.prototype.scrollIntoView = () => {}
+HTMLCanvasElement.prototype.getContext = () => null
+window.matchMedia ??= () =>
+  ({ matches: false, addEventListener() {}, removeEventListener() {} }) as never
+
+type Call = { id: string; name: string; input: Record<string, unknown> }
+const ADD_A_PAGE: Call = { id: 'a', name: 'insert_blank_page', input: { after_page: 1 } }
+const LONG = { timeout: 10_000, interval: 100 }
+
+/** the App on a one-page file, its AI dock the document's Mind */
+async function openApp(extra: Record<string, unknown> = {}) {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  const pdf = await PDFDocument.create()
+  pdf.addPage([300, 300])
+  let bytes = await pdf.save()
+  const { host: mind } = fakeHost()
+  let closeSave!: (request: { origin: 'user'; closing: true }) => void
+  let stop: (() => void) | undefined
+  const dirty: boolean[] = []
+  const save = vi.fn(async (request: Parameters<typeof applySaveRequest>[1]) => {
+    bytes = (await applySaveRequest(bytes, request)).bytes
+    return { ok: true }
+  })
+  const api: Record<string, unknown> = {
+    consumePending: async () => '/docs/a.pdf',
+    readFileChunk: async (_: string, start: number, end: number) => ({
+      data: bytes.slice(start, end),
+      fileSize: bytes.length,
+    }),
+    getDefaultZoom: async () => 'width',
+    listStaticFormFills: async () => [],
+    listDigitalSignatures: async () => [],
+    listPageImages: async () => [],
+    getAiSettings: async () => ({ provider: 'uniwork', providers: {} }),
+    gskStatus: async () => ({ loggedIn: false }),
+    provideSaveRequest: () => () => {},
+    setDirty: (value: boolean) => void dirty.push(value),
+    sendCloseSaveResult: () => {},
+    onCloseSaveRequest: (handler: typeof closeSave) => {
+      closeSave = handler
+      return () => {}
+    },
+    uniworkState: async () => ({ bound: false, readOnly: false }),
+    mindHost: async () => mind,
+    mindKey: () => 'a',
+    mindRun: (running: boolean, end?: () => void) => {
+      if (running) stop = end
+    },
+    save,
+    ...extra,
+  }
+  Object.assign(window, {
+    uniworkCloudStatus: {
+      get: async () => ({ signedIn: true, accountId: 'a', orgId: 'o', orgName: 'O' }),
+    },
+    pdfApi: new Proxy(api, {
+      get: (t, key: string) =>
+        key in t ? t[key] : key.startsWith('on') ? () => () => {} : vi.fn(async () => undefined),
+    }),
+  })
+  ack({ account: 'a', org: 'o' })
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () =>
+    root.render(createElement(LocaleProvider, { initial: 'en' }, createElement(App))),
+  )
+
+  /** one question, answered with `calls` and then in words */
+  const ask = async (calls: Call[]) => {
+    const words = answer('Xong.')
+    mind.routes.segments[0] = [calls.length ? { frames: [clientTools(1, 1, calls)] } : words]
+    mind.routes.segments[1] = [answer('Xong.')]
+    const box = await vi.waitFor(() => {
+      const field = host.querySelector('textarea')
+      expect(field).toBeTruthy()
+      return field!
+    }, LONG)
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      set.call(box, 'Do it')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    // the panel takes a question once it has opened the document's chat
+    const asked = mind.routes.starts.length
+    await vi.waitFor(async () => {
+      await act(async () => {
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+      expect(mind.routes.starts.length).toBe(asked + 1)
+    }, LONG)
+  }
+  const press = async (key: string) => {
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true }))
+    })
+  }
+  const button = (label: string) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)
+  return {
+    server: mind.routes,
+    save,
+    dirty,
+    ask,
+    press,
+    button,
+    closeSave: () => act(async () => closeSave({ origin: 'user', closing: true })),
+    stop: () => act(async () => stop!()),
+    /** the window loses focus, which is when autosave looks */
+    blur: () => act(async () => void window.dispatchEvent(new Event('blur'))),
+    text: () => host.textContent ?? '',
+  }
+}
+
+it('keeps a Mind turn from autosave for a while, and still asks and writes it on close', async () => {
+  const app = await openApp()
+  const edited = () => vi.waitFor(() => expect(app.dirty.at(-1)).toBe(true), LONG)
+  const byKey = mindText('en', 'undoKeysDocument', { keys: 'Ctrl+Z' })
+
+  // a save of the person's own opts the file into autosave
+  await app.ask([ADD_A_PAGE])
+  await edited()
+  await app.press('s')
+  await vi.waitFor(() => expect(app.dirty.at(-1)).toBe(false), LONG)
+  expect(app.save).toHaveBeenCalledTimes(1)
+
+  await app.ask([ADD_A_PAGE])
+  await edited()
+  await vi.waitFor(() => expect(app.text()).toContain(byKey), LONG)
+  await app.blur()
+  expect(app.save).toHaveBeenCalledTimes(1)
+
+  // a question that only reads changes nothing of that
+  await app.ask([])
+  await vi.waitFor(() => expect(app.server.starts).toHaveLength(3), LONG)
+  await app.blur()
+  expect(app.save).toHaveBeenCalledTimes(1)
+
+  // five minutes on, autosave writes the turn
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000 + 1000)
+  await app.blur()
+  await vi.waitFor(() => expect(app.save).toHaveBeenCalledTimes(2), LONG)
+  await vi.waitFor(() => expect(app.dirty.at(-1)).toBe(false), LONG)
+  clock.mockRestore()
+
+  // before that, unsaved: the close prompt asks, and its Save writes the turn
+  await app.ask([ADD_A_PAGE])
+  await edited()
+  await vi.waitFor(() => expect(app.text()).toContain(byKey), LONG)
+  await app.blur()
+  expect(app.save).toHaveBeenCalledTimes(2)
+  await app.closeSave()
+  await vi.waitFor(() => expect(app.save).toHaveBeenCalledTimes(3), LONG)
+  expect(app.save.mock.calls[2]![0].blankPages).toHaveLength(1)
+}, 60_000)
+
+it('writes no file for a page operation stopped while the file was being kept', async () => {
+  let kept!: (reply: { ok: true; snapshot: string }) => void
+  const setPageSize = vi.fn(async () => ({ ok: true }))
+  const app = await openApp({
+    snapshotFile: () => new Promise((resolve) => (kept = resolve)),
+    dropSnapshots: async () => {},
+    setPageSize,
+  })
+
+  await app.ask([{ id: 's', name: 'set_page_size', input: { preset: 'A4' } }])
+  await vi.waitFor(() => expect(app.button('Confirm')).toBeTruthy(), LONG)
+  await act(async () => app.button('Confirm')!.click())
+  await vi.waitFor(() => expect(kept).toBeTruthy(), LONG)
+  await app.stop()
+  await act(async () => kept({ ok: true, snapshot: 'before' }))
+
+  expect(setPageSize).not.toHaveBeenCalled()
+}, 60_000)
+
+it('flips a picture of the page in the turn’s one step', async () => {
+  // the pixel work of a browser, which jsdom has none of
+  vi.stubGlobal(
+    'Image',
+    class {
+      naturalWidth = 2
+      naturalHeight = 2
+      onload?: () => void
+      set src(_: string) {
+        queueMicrotask(() => this.onload?.())
+      }
+    },
+  )
+  const context = {
+    drawImage: () => {},
+    getImageData: () => ({ data: new Uint8ClampedArray(16), width: 2, height: 2 }),
+    putImageData: () => {},
+  }
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,BBBB')
+  vi.stubGlobal(
+    'ImageData',
+    class {
+      constructor(readonly data: Uint8ClampedArray) {}
+    },
+  )
+  const app = await openApp({
+    listPageImages: async () => [{ pageIndex: 0, rect: [10, 10, 60, 60], aboveText: false }],
+    pageImagePng: async () => 'AAAA',
+  })
+
+  const input = { page: 1, image_number: 1, axis: 'horizontal' }
+  await app.ask([{ id: 'f', name: 'flip_image', input }])
+  await vi.waitFor(() => expect(app.dirty.at(-1)).toBe(true), LONG)
+  await vi.waitFor(() => expect(app.server.sent).toHaveLength(1), LONG)
+  expect(app.server.sent[0]!.results[0]!.is_error).toBeFalsy()
+  await app.press('z')
+
+  await vi.waitFor(() => expect(app.dirty.at(-1)).toBe(false), LONG)
+}, 60_000)

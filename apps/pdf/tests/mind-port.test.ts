@@ -10,7 +10,7 @@ import {
   frame,
   runFrame,
 } from '../../../packages/agent-core/tests/mind-fake-server'
-import { EditHistory, swapQueuedMarks } from '../src/renderer/ai/edit-history'
+import { EditHistory, stillMarked, swapQueuedMarks } from '../src/renderer/ai/edit-history'
 import {
   createPdfMindPort,
   restartMindRun,
@@ -292,6 +292,13 @@ describe('a PDF’s Mind turn', () => {
     w.undoKey()
     expect(w.text()).toBe('Before x')
     expect(w.history.canUndo).toBe(false)
+  })
+
+  it('forgets a queued mark the person has cleared, so no step puts it back', () => {
+    const queued = [{ id: 1 }, { id: 2 }]
+
+    expect(stillMarked(queued, [{ id: 1 }, { id: 2 }, { id: 3 }])).toBe(queued)
+    expect(stillMarked(queued, [{ id: 2 }])).toEqual([{ id: 2 }])
   })
 
   it('swaps only the marks a run queued when its step is taken back or put again', () => {
