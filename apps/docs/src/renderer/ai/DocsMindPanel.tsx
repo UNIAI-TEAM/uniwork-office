@@ -317,7 +317,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
     portRef.current = createDocsMindPort(
       composeSkills('docs+files', '', [docs, createFilesSkill(chatFiles)]),
       () => hostRef.current,
-      docs.frozenSelection,
+      docs,
     )
   }
 
