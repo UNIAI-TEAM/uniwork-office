@@ -6,6 +6,8 @@
  */
 import type { Editor } from '@tiptap/core'
 import { currentDocGeneration } from '../file-actions'
+import { holdsHidden } from '../../shared/hidden-copy'
+import { pasteHiddenAsText } from './paste-hidden'
 import { clipboardPicture } from './paste-picture'
 import { readImageDataUrl } from './persistable-image'
 import { insertImageFromDataUrl } from '../components/ribbon-tabs'
@@ -149,6 +151,11 @@ export async function pastePayload(
       : !consumes && isForeignPasteHtml(html) && defaultPasteMode() === 'text'
     // our own clipboard HTML keeps its exact runs; Keep Text Only still
     // strips them like Word does for an in-document copy
+    if (textOnly && holdsHidden(html)) {
+      pasteHiddenAsText(editor.view, html)
+      editor.commands.focus()
+      return true
+    }
     if (!textOnly) {
       editor.view.pasteHTML(html, clipboardEvent(html, text))
       editor.commands.focus()
