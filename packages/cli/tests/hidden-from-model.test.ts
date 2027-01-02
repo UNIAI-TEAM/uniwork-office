@@ -383,7 +383,7 @@ describe('a document with hidden words', () => {
     const { result, out } = await apply(await document(), [op], ...more)
     expect(result.code, result.stdout).toBe(1)
     expect(result.json().message).toContain('{{client}}')
-    expect(result.json().message).toContain('word/document.xml')
+    expect(result.json().message).toMatch(/\(block [01], private placeholder/)
     expect(result.stdout).not.toContain(SECRET)
     expect(existsSync(out)).toBe(false)
   })
@@ -494,7 +494,7 @@ describe('a document with hidden words', () => {
     const ops = [{ op: 'set_header_footer', kind: 'header', text: '{{client}} Ltd' }]
     const { result, out } = await apply(first.out, ops)
     expect(result.code, result.stdout).toBe(1)
-    expect(result.json().message).toContain(part)
+    expect(result.json().message).toContain('(header, private placeholder {{client}})')
     expect(existsSync(out)).toBe(false)
   })
 

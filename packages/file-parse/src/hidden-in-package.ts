@@ -150,8 +150,10 @@ export interface HiddenPassage {
   marker: string
   /** the hidden words, and a digest of each hidden picture */
   held: string
-  /** in a tracked deletion */
+  /** in a tracked deletion, or at the place it was moved away from */
   struck: boolean
+  /** at the place it was moved away from: the other end of the move may stay alone */
+  moved?: boolean
 }
 
 const textIn = (xml: string): string =>
@@ -177,6 +179,7 @@ export async function hiddenPassages(
     const hidden = hiddenElements(xml, names, mark)
     if (hidden.length === 0) continue
     const digestOf = await pictures(zip, file.name)
+    const away = [...xml.matchAll(/<w:moveFrom(?=[\s>])[^>]*(?<!\/)>[^]*?<\/w:moveFrom>/g)]
     const places: number[] = []
     let offset = 0
     const readable = replaceHidden(xml, hidden, (element, marker, repeated, at) => {
@@ -194,16 +197,26 @@ export async function hiddenPassages(
       const before = next
       while (next < breaks.length && breaks[next]! < places[i]!) next++
       if (!run || next !== before) here = []
-      const struck = element.includes('<w:delText')
+      const moved = away.some((m) => m.index < from && to < m.index + m[0].length)
+      const struck = moved || element.includes('<w:delText')
       const ids = [...element.matchAll(/\sr:(?:embed|link)="([^"]*)"/g)].map((m) => m[1]!)
       const held = textIn(element) + (await Promise.all(ids.map(digestOf))).join('')
-      const same = here.find((other) => other.marker === marker && other.struck === struck)
+      const same = here.find(
+        (other) => other.marker === marker && other.struck === struck && !!other.moved === moved,
+      )
       if (same) {
         same.held += held
         continue
       }
       const shown = textIn(readable.slice(breaks[next - 1] ?? 0, breaks[next]))
-      const passage = { part: file.name, shown, marker, held, struck }
+      const passage = {
+        part: file.name,
+        shown,
+        marker,
+        held,
+        struck,
+        ...(moved ? { moved } : {}),
+      }
       out.push(passage)
       here = run ? [...here, passage] : []
     }
@@ -241,10 +254,15 @@ export function lostPassage(
     left.set(key(passage), count - 1)
     return count > 0
   }
-  return (
-    before.find((passage) => !passage.struck && !take(passage)) ??
-    before.find(
-      (passage) => passage.struck && !take(passage) && !take({ ...passage, struck: false }),
-    )
+  const lost = before.find((passage) => !passage.struck && !take(passage))
+  if (lost) return lost
+  // every plain copy is still there, so what was moved has its other end
+  const ends = new Set(before.filter((passage) => !passage.struck).map(key))
+  return before.find(
+    (passage) =>
+      passage.struck &&
+      !(passage.moved && ends.has(key({ ...passage, struck: false }))) &&
+      !take(passage) &&
+      !take({ ...passage, struck: false }),
   )
 }
