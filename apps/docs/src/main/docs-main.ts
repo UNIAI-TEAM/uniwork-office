@@ -4419,12 +4419,10 @@ export function registerDocsIpc(): void {
       const htmlPath = join(workDir, 'chunk.html')
       // the BOM outranks a stale <meta charset> left in the decoded markup
       await writeFile(htmlPath, `\ufeff${html}`, 'utf8')
-      driver = await ElectronBrowserDriver.create(ALT_CHUNK_VIEWPORT)
-      // The markup is an unsanitised AI artifact: a script that never yields
-      // would otherwise keep executeJavaScript pending forever, and the
-      // finally below would never run (the hidden window and workDir leak for
-      // good). Race a watchdog and destroy the window on timeout, matching
-      // the slides export guard.
+      // The markup comes out of a file somebody was sent, so the page is laid
+      // out but not run. The watchdog stays for a page that never settles: the
+      // finally below would otherwise never run and leak the window and workDir.
+      driver = await ElectronBrowserDriver.create(ALT_CHUNK_VIEWPORT, { inert: true })
       const conversion = convertHtmlToDocx({ url: pathToFileURL(htmlPath).href }, driver, {
         naturalTableWidth: true,
       }).then(({ docx }) => docx)
