@@ -636,6 +636,8 @@ export const nl = {
   appCopySaved: 'Je versie is opgeslagen als nieuw document: {title}.',
   appCopySaveFailed:
     'Kan de kopie niet maken. Je wijzigingen zijn nog veilig; probeer het opnieuw.',
+  appPasteHiddenRefused:
+    'Verborgen woorden zouden niet verborgen blijven, dus is er niets geplakt. Hebt u ze geknipt, haal ze dan terug met Ongedaan maken.',
   appMergeSourceLoaded: '{name} geladen ({n} records)',
   appMergeWritten: '{n} documenten geschreven',
   appMergeWrittenOne: '{n} document geschreven',

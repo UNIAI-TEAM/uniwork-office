@@ -633,6 +633,8 @@ export const es = {
   appFileSaveCopy: 'Guardar como copia…',
   appCopySaved: 'Tu versión se guardó como documento nuevo: {title}.',
   appCopySaveFailed: 'No se pudo crear la copia. Tus cambios siguen a salvo; vuelve a intentarlo.',
+  appPasteHiddenRefused:
+    'Las palabras ocultas dejarían de estarlo, así que no se pegó nada. Si las cortó, use Deshacer para recuperarlas.',
   appMergeSourceLoaded: '{name} cargado ({n} registros)',
   appMergeWritten: '{n} documentos escritos',
   appMergeWrittenOne: '{n} documento escrito',

@@ -90,3 +90,28 @@ it.each(['body', 'inline', 'linked', 'plain'] as const)(
     expect(withheldInXml(xml)?.shown).not.toContain('SECRET')
   },
 )
+
+it('a file whose nested table holds hidden words is not inserted as if it had been', async () => {
+  const host = await parseDocx(await buildDocx({ bodyXml: `<w:p>${run('Here: ')}</w:p>` }))
+  const editor = new Editor({
+    element: document.createElement('div'),
+    extensions: editorExtensions,
+    content: blocksToPmDoc(host.blocks, undefined, pmDocOptions(host)),
+  })
+  editors.add(editor)
+  editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+  const table = (inner: string) =>
+    '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>' +
+    `${inner}</w:tc></w:tr></w:tbl>`
+  const bytes = await buildDocx({ bodyXml: table(`${table(`<w:p>${SECRET}</w:p>`)}<w:p/>`) })
+  const source = {
+    parsed: await parseDocx(bytes),
+    namespaces: await docxRootNamespaces(bytes),
+    inline: false,
+    plain: false,
+  }
+  const before = JSON.stringify(editor.state.doc.toJSON())
+
+  expect(insertFileBody(editor, source, notes)).toBeNull()
+  expect(JSON.stringify(editor.state.doc.toJSON())).toBe(before)
+})

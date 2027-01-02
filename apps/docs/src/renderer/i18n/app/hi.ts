@@ -622,6 +622,8 @@ export const hi = {
   appFileSaveCopy: 'प्रति के रूप में सहेजें…',
   appCopySaved: 'आपका संस्करण नए दस्तावेज़ के रूप में सहेजा गया: {title}।',
   appCopySaveFailed: 'प्रति नहीं बन सकी। आपके बदलाव अब भी सुरक्षित हैं; फिर से कोशिश करें।',
+  appPasteHiddenRefused:
+    'छिपे हुए शब्द छिपे नहीं रहते, इसलिए कुछ भी पेस्ट नहीं किया गया। यदि आपने उन्हें कट किया था, तो वापस लाने के लिए पूर्ववत करें।',
   appMergeSourceLoaded: '{name} लोड हुई ({n} रिकॉर्ड)',
   appMergeWritten: '{n} दस्तावेज़ लिखे गए',
   appMergeWrittenOne: '{n} दस्तावेज़ लिखा गया',

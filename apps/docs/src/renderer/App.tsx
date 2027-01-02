@@ -117,7 +117,7 @@ import {
 import { FieldDialog } from './components/FieldDialog'
 import { formatFieldText, formatSwitchOf, numericPictureOf } from './editor/field-switches'
 import { markdownPasteHtml } from './editor/markdown-paste'
-import { pasteHiddenAsText } from './editor/paste-hidden'
+import { pasteHiddenAsText, refusePasteInPlace } from './editor/paste-hidden'
 import { pasteTextSlice, singleCellPasteText } from './editor/paste-text'
 import { pastedRunPictureAttrs } from './editor/run-picture-clipboard'
 import {
@@ -8539,6 +8539,8 @@ export function App() {
             if (hidden) pasteHiddenAsText(target.view, payload)
             else target.view.pasteText(payload)
           } else if (active?.matches('input, textarea, [contenteditable="true"]')) {
+            // a cell edited in place would take hidden words without their mark
+            if (hidden && refusePasteInPlace(active)) break
             // Keep native selection and undo in the search box and other text fields.
             const text = hidden
               ? new window.DOMParser().parseFromString(payload, 'text/html').body.textContent

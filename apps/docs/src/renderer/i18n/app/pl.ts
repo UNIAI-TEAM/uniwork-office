@@ -630,6 +630,8 @@ export const pl = {
   appFileSaveCopy: 'Zapisz jako kopię…',
   appCopySaved: 'Twoja wersja została zapisana jako nowy dokument: {title}.',
   appCopySaveFailed: 'Nie udało się utworzyć kopii. Zmiany są nadal bezpieczne; spróbuj ponownie.',
+  appPasteHiddenRefused:
+    'Ukryte słowa przestałyby być ukryte, więc nic nie wklejono. Jeśli je wycięto, przywróć je poleceniem Cofnij.',
   appMergeSourceLoaded: 'Wczytano {name} ({n} rekordów)',
   appMergeWritten: 'Zapisano dokumentów: {n}',
   appMergeWrittenOne: 'Zapisano {n} dokument',

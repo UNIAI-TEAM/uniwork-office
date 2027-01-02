@@ -628,6 +628,8 @@ export const ms = {
   appFileSaveCopy: 'Simpan sebagai salinan…',
   appCopySaved: 'Versi anda disimpan sebagai dokumen baharu: {title}.',
   appCopySaveFailed: 'Tidak dapat mencipta salinan. Perubahan anda masih selamat; cuba lagi.',
+  appPasteHiddenRefused:
+    'Perkataan tersembunyi tidak akan kekal tersembunyi, jadi tiada apa ditampal. Jika anda memotongnya, gunakan Buat Asal untuk mengembalikannya.',
   appMergeSourceLoaded: '{name} dimuatkan ({n} rekod)',
   appMergeWritten: '{n} dokumen ditulis',
   appMergeWrittenOne: '{n} dokumen ditulis',

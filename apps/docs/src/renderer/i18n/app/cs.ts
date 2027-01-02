@@ -622,6 +622,8 @@ export const cs = {
   appCopySaved: 'Vaše verze byla uložena jako nový dokument: {title}.',
   appCopySaveFailed:
     'Kopii se nepodařilo vytvořit. Vaše změny jsou stále v bezpečí; zkuste to znovu.',
+  appPasteHiddenRefused:
+    'Skrytá slova by přestala být skrytá, proto se nic nevložilo. Pokud jste je vyjmuli, vraťte je příkazem Zpět.',
   appMergeSourceLoaded: 'Načteno {name} ({n} záznamů)',
   appMergeWritten: 'Zapsáno dokumentů: {n}',
   appMergeWrittenOne: 'Zapsán {n} dokument',

@@ -620,6 +620,8 @@ export const en = {
   appFileSaveCopy: 'Save as a copy…',
   appCopySaved: 'Your version was saved as a new document: {title}.',
   appCopySaveFailed: 'Couldn’t create the copy. Your changes are still safe; try again.',
+  appPasteHiddenRefused:
+    'Hidden words would not stay hidden, so nothing was pasted. If you cut them, use Undo to bring them back.',
   appMergeSourceLoaded: 'Loaded {name} ({n} records)',
   appMergeWritten: '{n} documents written',
   appMergeWrittenOne: '{n} document written',

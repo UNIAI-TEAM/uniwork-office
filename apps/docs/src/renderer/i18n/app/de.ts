@@ -641,6 +641,8 @@ export const de = {
   appCopySaved: 'Ihre Version wurde als neues Dokument gespeichert: {title}.',
   appCopySaveFailed:
     'Die Kopie konnte nicht erstellt werden. Ihre Änderungen sind weiterhin sicher; versuchen Sie es erneut.',
+  appPasteHiddenRefused:
+    'Verborgene Wörter wären nicht mehr verborgen, daher wurde nichts eingefügt. Falls ausgeschnitten, holen Sie sie mit Rückgängig zurück.',
   appMergeSourceLoaded: '{name} geladen ({n} Datensätze)',
   appMergeWritten: '{n} Dokumente geschrieben',
   appMergeWrittenOne: '{n} Dokument geschrieben',

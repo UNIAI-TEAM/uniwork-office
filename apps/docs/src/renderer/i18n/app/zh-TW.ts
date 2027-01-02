@@ -601,6 +601,8 @@ export const zhTW = {
   appFileSaveCopy: '另存為副本…',
   appCopySaved: '你的版本已另存為新文件：{title}。',
   appCopySaveFailed: '無法建立副本。你的變更仍然安全；請重試。',
+  appPasteHiddenRefused:
+    '隱藏的文字將無法保持隱藏，因此未貼上任何內容。如果是剪下的內容，請使用「復原」取回。',
   appMergeSourceLoaded: '已載入資料來源 {name}（{n} 筆記錄）',
   appMergeWritten: '已寫出 {n} 個文件',
   appMergeWrittenOne: '已寫出 {n} 個文件',

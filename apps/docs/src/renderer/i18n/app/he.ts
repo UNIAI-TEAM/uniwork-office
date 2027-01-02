@@ -605,6 +605,8 @@ export const he = {
   appFileSaveCopy: 'שמירה כעותק…',
   appCopySaved: 'הגרסה שלך נשמרה כמסמך חדש: {title}.',
   appCopySaveFailed: 'לא ניתן היה ליצור את העותק. השינויים שלך עדיין בטוחים; נסה שוב.',
+  appPasteHiddenRefused:
+    "מילים מוסתרות לא היו נשארות מוסתרות, ולכן לא הודבק דבר. אם גזרת אותן, השתמש ב'בטל' כדי להחזיר אותן.",
   appMergeSourceLoaded: '{name} נטען ({n} רשומות)',
   appMergeWritten: 'נכתבו {n} מסמכים',
   appMergeWrittenOne: 'נכתב מסמך אחד',

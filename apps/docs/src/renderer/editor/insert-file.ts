@@ -17,6 +17,7 @@ import { fetchDocBytes } from '../doc-bytes'
 import { blockFingerprint, whileCarrying, type CarriedNodes } from './carried-nodes'
 import { blocksToPmDoc, pmDocOptions, type PmNode } from './convert'
 import { pastePayload } from './paste-actions'
+import { refuseUnmarkedPaste } from './paste-hidden'
 
 type NoteKind = 'footnote' | 'endnote'
 
@@ -164,7 +165,8 @@ export function insertFileBody(
   host?: InsertFileNotes,
 ): number | null {
   const { html, text, hidden, leftOut, carried, notes } = fileBodyPayload(editor, source, host)
-  if (!html) return null
+  // refused before the notes go in: a refused paste changes nothing
+  if (!html || refuseUnmarkedPaste(html)) return null
   // the notes first: a reference must never be in the body without its note
   for (const kind of ['footnote', 'endnote'] as const)
     if (notes[kind].length > 0) host?.add(kind, notes[kind])

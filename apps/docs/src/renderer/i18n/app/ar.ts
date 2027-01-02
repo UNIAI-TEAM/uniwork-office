@@ -608,6 +608,8 @@ export const ar = {
   appFileSaveCopy: 'الحفظ كنسخة…',
   appCopySaved: 'حُفظت نسختك كمستند جديد: {title}.',
   appCopySaveFailed: 'تعذّر إنشاء النسخة. لا تزال تغييراتك آمنة؛ حاول مرة أخرى.',
+  appPasteHiddenRefused:
+    'كانت الكلمات المخفية ستفقد إخفاءها، لذا لم يُلصق شيء. إذا كنت قد قصصتها، فاستخدم التراجع لاستعادتها.',
   appMergeSourceLoaded: 'تم تحميل {name} ({n} سجلًا)',
   appMergeWritten: 'تمت كتابة {n} مستندًا',
   appMergeWrittenOne: 'تمت كتابة مستند واحد',
