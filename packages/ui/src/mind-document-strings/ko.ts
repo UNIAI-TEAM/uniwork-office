@@ -4,6 +4,7 @@ export const ko = {
   region: 'Mind',
   placeholder: '질문하거나 수정을 요청…',
   emptyTitle: '이 문서에 대해 Mind에게 묻거나 수정을 요청하세요',
+  directEdit: 'Mind는 문서를 직접 수정합니다. 되돌리려면 {keys}를 누르세요.',
   emptyBody: '대화는 문서를 따라갑니다. 다시 열어도 남아 있습니다.',
   newChat: '새 대화',
   recent: '최근 대화',

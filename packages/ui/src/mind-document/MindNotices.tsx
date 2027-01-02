@@ -124,11 +124,14 @@ export function MindWorkLine({
   )
 }
 
+/** the editor's undo key, as this computer names it */
+export const UNDO_KEYS = IS_MAC_PLATFORM ? '⌘Z' : 'Ctrl+Z'
+
 function noUndoText(lang: MindSession['lang'], keys: MindWork['undoKeys']): string {
   if (!keys) return mindText(lang, 'noUndo')
   const line = keys.place === 'sheet' ? 'undoKeysSheet' : 'undoKeysDocument'
   const undo = mindText(lang, keys.presses > 1 ? `${line}Times` : line, {
-    keys: IS_MAC_PLATFORM ? '⌘Z' : 'Ctrl+Z',
+    keys: UNDO_KEYS,
     count: String(keys.presses),
   })
   return keys.laterFirst ? mindText(lang, 'undoKeysLater', { undo }) : undo
