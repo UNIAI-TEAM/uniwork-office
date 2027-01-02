@@ -36,6 +36,7 @@ import {
   type HandedDocument,
   type HandedQuestions,
   type UniworkSendGate,
+  mindHostKey,
 } from '@genoffice/ui'
 
 import {
@@ -1350,6 +1351,8 @@ export function ExcelShell({
       <div className="sheet-body">
         {cap('ai') && mind && (
           <SheetsMindPanel
+            // in the app another file or account is another host, and another panel
+            key={mindHostKey(mind.host)}
             {...mind}
             notice={notice}
             onLeaveChat={() => dropHandedQuestions()}

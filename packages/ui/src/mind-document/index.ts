@@ -1,3 +1,4 @@
+export { mindHostKey, reportMindRun, useAppMindHost } from './app-host'
 export { MindPanel, type MindPanelProps } from './MindPanel'
 export {
   useMindSession,

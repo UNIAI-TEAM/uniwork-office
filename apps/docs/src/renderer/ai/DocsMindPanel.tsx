@@ -13,6 +13,7 @@ import {
   ClarifyCard,
   formatAttachmentSize,
   MindPanel,
+  reportMindRun,
   truncateCardName,
   UniAiMark,
   useCloudSignedIn,
@@ -236,7 +237,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
       questionRef.current = question
       setPaused(false)
       setRunning(true)
-      window.desktop?.mindRun?.(true, () => stopRef.current())
+      reportMindRun(window.desktop, true, () => stopRef.current())
       historyRef.current!.begin(`mind-${++runsRef.current}`)
     },
     runEnded(mutated, sealed) {
@@ -248,7 +249,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
       // a write a stop cut off may still wait for "keep or discard": the page stays its
       void sealed.then(() => {
         historyRef.current!.end(run, mutated)
-        window.desktop?.mindRun?.(false)
+        reportMindRun(window.desktop, false)
         setRunning(false)
         setWriting(null)
         setPaused(false)
@@ -415,8 +416,8 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
   // a turn left running and followed again starts no run of the editor's, and is one all the same
   useEffect(() => {
     if (!session.joined) return
-    window.desktop?.mindRun?.(true, () => stopRef.current())
-    return () => window.desktop?.mindRun?.(false)
+    reportMindRun(window.desktop, true, () => stopRef.current())
+    return () => reportMindRun(window.desktop, false)
   }, [session.joined])
 
   // files sent in one chat are not another chat's to read

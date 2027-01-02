@@ -1,11 +1,11 @@
 /**
- * Which AI panel this sheet frame has, and what the document's Mind needs from the shell. Only a
- * web frame whose host grants the Mind gets it (`desktopApi.mindHost`); everything else keeps the
- * earlier panel.
+ * Which AI panel this sheet editor has, and what the document's Mind needs from the shell. The app
+ * has the Mind; a web frame has it where its host grants it (`desktopApi.mindHost`), and keeps the
+ * earlier panel otherwise.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AgentSkill } from '@genoffice/agent-core'
-import type { MindDocumentHost } from '@genoffice/ui'
+import { reportMindRun, useAppMindHost, type MindDocumentHost } from '@genoffice/ui'
 
 import type { ApplyFootprint } from './apply-footprint'
 import { createSheetsMindPort, type SheetsMindHost, type SheetsMindPort } from './mind-port'
@@ -32,13 +32,13 @@ let frameHolders = 0
  */
 export function holdFrameRun(stop: () => void): () => void {
   frameHolders += 1
-  window.desktopApi?.mindRun?.(true, stop)
+  reportMindRun(window.desktopApi, true, stop)
   let held = true
   return () => {
     if (!held) return
     held = false
     frameHolders -= 1
-    if (frameHolders === 0) window.desktopApi?.mindRun?.(false)
+    if (frameHolders === 0) reportMindRun(window.desktopApi, false)
   }
 }
 
@@ -103,6 +103,8 @@ export function useSheetsMind(options: SheetsMindOptions): {
   wrote(footprint: ApplyFootprint | null): void
 } {
   const { path } = options
+  // in the app the main process knows the file, and every workbook has a panel of Mind
+  const app = useAppMindHost(path ?? null)
   // whether the frame has the Mind at all is asked once: only a frame that has it waits again
   const [frame, setFrame] = useState<MindDocumentHost | 'pending' | null>(() =>
     window.desktopApi?.mindHost ? 'pending' : null,
@@ -138,7 +140,7 @@ export function useSheetsMind(options: SheetsMindOptions): {
   }, [granted, key])
   // before the first answer, and with no workbook open, it is the frame's document that is meant;
   // after that never another workbook's, not even for the render before this one's is known
-  const host =
+  const framed =
     !granted || key === undefined || !own
       ? frame
       : own.key !== key
@@ -146,6 +148,7 @@ export function useSheetsMind(options: SheetsMindOptions): {
         : own.yes
           ? frame
           : null
+  const host = app !== undefined ? (app ?? 'pending') : framed
 
   const [footprint, wrote] = useState<ApplyFootprint | null>(null)
   const askRef = useRef<((text: string) => void) | null>(null)
