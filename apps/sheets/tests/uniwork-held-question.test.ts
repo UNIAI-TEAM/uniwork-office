@@ -12,6 +12,7 @@ import {
   heldQuestionScenarios,
   heldSettle,
   heldWorld,
+  typeInto,
 } from '../../../packages/ui/tests/helpers/held-question-journey'
 import { baseProps } from './helpers/shell-props'
 
@@ -187,6 +188,35 @@ describe('a question handed over to Sheets before the notice knows', () => {
       await heldSettle()
       expect(permit()).toBe('changed')
     }))
+
+  it.each([
+    ['goes', [], ''],
+    ['is refused, and waits below the draft', ['asked before'], 'my draft\n\nwhat is this'],
+  ])('a question of the small box at the selection %s', (_case, before, box) =>
+    known(async (sheets) => {
+      for (const text of before) await sheets.fire(text)
+      if (box) await sheets.type('my draft')
+      const onAiSelectionAskDismiss = vi.fn()
+      await sheets.render({
+        aiScopeRange: 'A1:B2',
+        aiSelectionAskAnchor: {
+          pointer: { x: 10, y: 10 },
+          bounds: { left: 0, top: 0, right: 500, bottom: 500 },
+        },
+        onAiSelectionAskDismiss,
+      })
+      await act(async () =>
+        document.querySelector<HTMLButtonElement>('button.ai-ask-trigger')!.click(),
+      )
+      await typeInto(document.querySelector<HTMLInputElement>('.ai-ask-pop-input')!, 'what is this')
+      await act(async () =>
+        document.querySelector<HTMLButtonElement>('button.ai-ask-confirm')!.click(),
+      )
+      expect(sheets.runs()).toEqual(before.length > 0 ? before : ['what is this'])
+      expect(sheets.box()).toBe(box)
+      expect(onAiSelectionAskDismiss).toHaveBeenCalledTimes(1)
+    }),
+  )
 
   it('discards one when the file changes before the panel took it', () =>
     known(async (sheets) => {

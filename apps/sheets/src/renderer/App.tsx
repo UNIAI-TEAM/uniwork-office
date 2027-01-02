@@ -1780,6 +1780,13 @@ export function App({
   // read_attachment tool, images go multimodal) ──
   const [attachments, setAttachments] = useState<readonly AttachmentMeta[]>([])
   const [attachNotice, setAttachNotice] = useState<string | null>(null)
+  const attachNoticeTimerRef = useRef<number | undefined>(undefined)
+  /** a newer notice has its own time */
+  function showAttachNotice(text: string): void {
+    window.clearTimeout(attachNoticeTimerRef.current)
+    setAttachNotice(text)
+    attachNoticeTimerRef.current = window.setTimeout(() => setAttachNotice(null), 5000)
+  }
   // New chat, or another account: what an older conversation started or read must not land in it
   const chatGenerationRef = useRef(0)
   const attachmentsRef = useRef(attachments)
@@ -1851,6 +1858,9 @@ export function App({
   const importCancelledRef = useRef(false)
   /** Current session's projectId/chatId (resolved when the workbook opens) */
   const chatRefIdsRef = useRef<{ projectId: string; chatId: string } | null>(null)
+  /** while a save points the same conversation to its file: where its messages go. They wait for it,
+   * as one written to the draft after its move began would stay behind */
+  const chatMovingRef = useRef<Promise<{ projectId: string; chatId: string } | null> | null>(null)
 
   // File renamed externally (in the shell Home list) → sync the title-bar file
   // name (the save path is synced by the main process)
@@ -1979,12 +1989,13 @@ export function App({
     if (!api) return
     const continues = chatContinuesRef.current
     chatContinuesRef.current = false
-    const previous = chatRefIdsRef.current
+    const previous = chatMovingRef.current ?? Promise.resolve(chatRefIdsRef.current)
     const generation = ++chatResolveGenRef.current
     const stale = () => chatResolveGenRef.current !== generation
     const conversation = chatGenerationRef.current
     // Reset (new workbook or new session)
     chatRefIdsRef.current = null
+    chatMovingRef.current = null
     if (!continues) {
       setHistoricChat([])
       // answered clarification receipts belong to the workbook they were given for
@@ -1994,24 +2005,35 @@ export function App({
     const sessionId = workbookFile?.sessionId
     const resolveArgs: Parameters<typeof api.resolveChat>[0] = { filePath: null, tempChatId }
     if (sessionId !== undefined) resolveArgs.sessionId = sessionId
+    if (continues) {
+      // A save swapped the sidecar session under the same conversation:
+      // the panel already shows every turn, so only re-point persistence.
+      // A draft that just hit disk carries its unsaved-* transcript along.
+      const moving = previous.then(async (from) => {
+        try {
+          const ids = await api.resolveChat(resolveArgs)
+          return from && from.chatId !== ids.chatId && from.chatId.startsWith('unsaved-')
+            ? await api.rebindChat({
+                projectId: from.projectId,
+                tempChatId: from.chatId,
+                ...(sessionId !== undefined ? { sessionId } : { newChatId: ids.chatId }),
+              })
+            : ids
+        } catch {
+          return from
+        }
+      })
+      chatMovingRef.current = moving
+      void moving.then((ids) => {
+        if (stale()) return
+        chatRefIdsRef.current = ids
+        chatMovingRef.current = null
+      })
+      return
+    }
     void api
       .resolveChat(resolveArgs)
       .then(async (ids) => {
-        if (continues) {
-          // A save swapped the sidecar session under the same conversation:
-          // the panel already shows every turn, so only re-point persistence.
-          // A draft that just hit disk carries its unsaved-* transcript along.
-          const bound =
-            previous && previous.chatId !== ids.chatId && previous.chatId.startsWith('unsaved-')
-              ? await api.rebindChat({
-                  projectId: previous.projectId,
-                  tempChatId: previous.chatId,
-                  ...(sessionId !== undefined ? { sessionId } : { newChatId: ids.chatId }),
-                })
-              : ids
-          if (!stale()) chatRefIdsRef.current = bound
-          return
-        }
         if (stale()) return
         chatRefIdsRef.current = ids
         const msgs = await api.loadChat({
@@ -2099,33 +2121,34 @@ export function App({
     // Reports whether a write was issued: right after a workbook opens the
     // chat refs resolve asynchronously, and a send in that window is dropped.
     const ids = chatRefIdsRef.current
+    const moving = chatMovingRef.current
     const api = (window as Window & { projectApi?: typeof window.projectApi }).projectApi
-    if (!ids || !api) return false
-    void api
-      .appendChat({
-        projectId: ids.projectId,
-        chatId: ids.chatId,
-        role,
-        text,
-        ...(tools && tools.length > 0
-          ? { tools: tools.map((t) => ({ ...t, name: t.name ?? '' })) }
-          : {}),
-        ...(attachments && attachments.length > 0
-          ? {
-              attachments: attachments.map((a) => ({
-                name: a.name,
-                path: a.path,
-                ext: a.ext,
-                sizeBytes: a.sizeBytes,
-              })),
-            }
-          : {}),
-        ...(scope ? { scope } : {}),
-        ...uniworkSendGate.conversation.sign(role),
-      })
-      .catch(() => {
-        /* silent */
-      })
+    if ((!ids && !moving) || !api) return false
+    const message = {
+      role,
+      text,
+      ...(tools && tools.length > 0
+        ? { tools: tools.map((t) => ({ ...t, name: t.name ?? '' })) }
+        : {}),
+      ...(attachments && attachments.length > 0
+        ? {
+            attachments: attachments.map((a) => ({
+              name: a.name,
+              path: a.path,
+              ext: a.ext,
+              sizeBytes: a.sizeBytes,
+            })),
+          }
+        : {}),
+      ...(scope ? { scope } : {}),
+      ...uniworkSendGate.conversation.sign(role),
+    }
+    const write = async (to: typeof ids): Promise<void> => {
+      if (to) await api.appendChat({ projectId: to.projectId, chatId: to.chatId, ...message })
+    }
+    void (moving ? moving.then(write) : write(ids)).catch(() => {
+      /* silent */
+    })
     return true
   }
 
@@ -2395,7 +2418,7 @@ export function App({
    * (≤5MB each, max 20; same structure as docs/slides) */
   const MAX_IMAGES_PER_MESSAGE = 20
   async function collectImageAttachments(atts: readonly AttachmentMeta[]): Promise<AgentImage[]> {
-    const asked = chatGenerationRef.current
+    const asked = sendGenerationRef.current
     const imageAtts = atts.filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
     const images: AgentImage[] = []
     const failures: string[] = []
@@ -2410,11 +2433,9 @@ export function App({
     if (imageAtts.length > MAX_IMAGES_PER_MESSAGE) {
       failures.push(t('appTooManyImages', { max: MAX_IMAGES_PER_MESSAGE }))
     }
-    // the notice names files: it is for the conversation that attached them
-    if (failures.length > 0 && chatGenerationRef.current === asked) {
-      setAttachNotice(failures.join('；'))
-      window.setTimeout(() => setAttachNotice(null), 5000)
-    }
+    // the notice names files: it is for the send that reads them, not after Stop or New chat
+    if (failures.length > 0 && sendGenerationRef.current === asked)
+      showAttachNotice(failures.join('；'))
     return images
   }
 
@@ -2518,10 +2539,7 @@ export function App({
         return [...prev, ...result.accepted.filter((a) => !seen.has(a.path))]
       })
     }
-    if (result.rejected.length > 0) {
-      setAttachNotice(result.rejected.join('；'))
-      window.setTimeout(() => setAttachNotice(null), 5000)
-    }
+    if (result.rejected.length > 0) showAttachNotice(result.rejected.join('；'))
   }
 
   async function handlePickAttachments(): Promise<void> {

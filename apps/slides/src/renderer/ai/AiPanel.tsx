@@ -77,7 +77,9 @@ import {
 } from '@genoffice/ui'
 import {
   createSlidesSkill,
+  newSkillState,
   type DeckAccess,
+  type SkillState,
   type ClarifyQuestion,
   type DeckProgressEvent,
 } from './slides-skill'
@@ -683,7 +685,17 @@ export function AiPanel({
   const accessRef = useRef<DeckAccess | null>(null)
   /** Wall-clock start of the current run, drives the elapsed badge */
   const runStartedAtRef = useRef(0)
-  const historyBatchActiveRef = useRef(false)
+  /**
+   * The conversation on screen: a new one is a new object, which holds what the tools remember of
+   * it. What a turn starts (pages, history batch, layout check, queue page) keeps the one it was
+   * started in, and compares after every wait, before it writes.
+   */
+  const conversationRef = useRef<SkillState>(newSkillState())
+  /** the conversation the open history batch is for; null while none is open */
+  const historyBatchRef = useRef<SkillState | null>(null)
+  /** pages on their way into the deck: a batch closes after them, and the next one opens after it */
+  const deckWritesRef = useRef(new Set<Promise<unknown>>())
+  const batchClosedRef = useRef<Promise<unknown>>(Promise.resolve())
   const inputEditedSinceRunRef = useRef(false)
   /** This run's rollback batch — carried onto the QC entry when a QC pass
       follows (mid-turn segments never show the action toolbar) */
@@ -714,15 +726,21 @@ export function AiPanel({
     })
   }
 
-  /** New chats so far: what an older conversation still waits for must not touch the new one */
-  const newChatsRef = useRef(0)
-
+  const openHistoryBatch = async () => {
+    await batchClosedRef.current
+    return window.slidesApi.beginHistoryBatch()
+  }
   const finishHistoryBatch = async () => {
-    if (!historyBatchActiveRef.current) return
-    historyBatchActiveRef.current = false
-    const asked = newChatsRef.current
-    const id = await window.slidesApi.endHistoryBatch()
-    if (typeof id !== 'number' || newChatsRef.current !== asked) return
+    const conversation = historyBatchRef.current
+    if (!conversation) return
+    historyBatchRef.current = null
+    const end = () => window.slidesApi.endHistoryBatch()
+    const writes = [...deckWritesRef.current]
+    // with nothing to wait for it ends at once: the window may be going
+    const closed = writes.length > 0 ? Promise.allSettled(writes).then(end) : end()
+    batchClosedRef.current = closed.catch(() => undefined)
+    const id = await closed
+    if (typeof id !== 'number' || conversationRef.current !== conversation) return
     runSnapshotIdRef.current = id
     patchLastAssistant({ snapshotId: id })
   }
@@ -861,6 +879,13 @@ export function AiPanel({
     ): Promise<LlmResult> =>
       runLlmAttempt(settingsRef.current, system, user, timeoutMs, signal, maxTokens, writer)
 
+    /** a page that is written although its turn ended is still waited for, and part of its undo */
+    const intoDeck = <T,>(write: Promise<T>): Promise<T> => {
+      const settled = write.finally(() => deckWritesRef.current.delete(settled))
+      deckWritesRef.current.add(settled)
+      return settled
+    }
+
     const access: DeckAccess = {
       readOnly: () => readOnlyRef.current,
       // every turn runs on UniWork AI
@@ -887,13 +912,10 @@ export function AiPanel({
         deckName?: string,
         insertAt?: number,
       ) => {
+        const conversation = conversationRef.current
         try {
-          const res = await window.slidesApi.landGeneratedPages(
-            pageMarkers,
-            fitWidthPx,
-            mode,
-            insertAt,
-            deckName,
+          const res = await intoDeck(
+            window.slidesApi.landGeneratedPages(pageMarkers, fitWidthPx, mode, insertAt, deckName),
           )
           if (res && 'slides' in res && Array.isArray(res.slides)) {
             const appendedFrom =
@@ -913,11 +935,12 @@ export function AiPanel({
             applyDeckRef.current(res.slides, insertedIndex ?? appendedFrom)
             // When the draft lands successfully, path is the real path; notify App to update the title bar
             if (res.path) onPathChangeRef.current?.(res.path)
-            qcPagesRef.current = mergeQcPages(qcPagesRef.current, mode ?? 'replace', {
-              pages: res.slides.length,
-              appendedFrom,
-              ...(insertedIndex !== undefined ? { insertedIndex } : {}),
-            })
+            if (conversationRef.current === conversation)
+              qcPagesRef.current = mergeQcPages(qcPagesRef.current, mode ?? 'replace', {
+                pages: res.slides.length,
+                appendedFrom,
+                ...(insertedIndex !== undefined ? { insertedIndex } : {}),
+              })
             return {
               ok: true,
               pages: res.slides.length,
@@ -939,20 +962,19 @@ export function AiPanel({
         }
       },
       regenerateSlide: async (slideIndex: number, marker: string) => {
+        const conversation = conversationRef.current
         try {
-          const res = await window.slidesApi.landGeneratedPages(
-            [marker],
-            fitWidthPx,
-            'replace_at',
-            slideIndex,
+          const res = await intoDeck(
+            window.slidesApi.landGeneratedPages([marker], fitWidthPx, 'replace_at', slideIndex),
           )
           if (res && 'slides' in res && Array.isArray(res.slides)) {
             applyDeckRef.current(res.slides, slideIndex)
             if (res.path) onPathChangeRef.current?.(res.path)
-            qcPagesRef.current = mergeQcPages(qcPagesRef.current, 'replace_at', {
-              pages: res.slides.length,
-              insertedIndex: slideIndex,
-            })
+            if (conversationRef.current === conversation)
+              qcPagesRef.current = mergeQcPages(qcPagesRef.current, 'replace_at', {
+                pages: res.slides.length,
+                insertedIndex: slideIndex,
+              })
             return {
               ok: true,
               imageFailures:
@@ -1346,7 +1368,7 @@ export function AiPanel({
       transport: chatTransport,
       systemSuffix: aiLangDirective,
       skill: composeSkills('slides+files', '', [
-        createSlidesSkill(access),
+        createSlidesSkill(access, () => conversationRef.current),
         createFilesSkill(
           () => sentAttachmentsRef.current,
           (path) => readAttachmentPathsRef.current.add(path),
@@ -1465,11 +1487,11 @@ export function AiPanel({
           })
           const resolveQueueRun = queueRunResolverRef.current
           queueRunResolverRef.current = null
-          const asked = newChatsRef.current
+          const conversation = conversationRef.current
           void finishHistoryBatch().finally(() => {
             // After the batch closes, so the next queued page opens a fresh one
             resolveQueueRun?.(!cancelled)
-            if (newChatsRef.current !== asked) return
+            if (conversationRef.current !== conversation) return
             setBusy(false)
             // Post-generation layout QC: only after a completed run that landed generated pages
             if (cancelled) qcPagesRef.current = []
@@ -1510,10 +1532,10 @@ export function AiPanel({
           })
           const resolveQueueRun = queueRunResolverRef.current
           queueRunResolverRef.current = null
-          const asked = newChatsRef.current
+          const conversation = conversationRef.current
           void finishHistoryBatch().finally(() => {
             resolveQueueRun?.(false)
-            if (newChatsRef.current === asked) setBusy(false)
+            if (conversationRef.current === conversation) setBusy(false)
           })
         },
       },
@@ -1533,6 +1555,7 @@ export function AiPanel({
     setClarifyAnswers([])
     sentAttachmentsRef.current = []
     readAttachmentPathsRef.current.clear()
+    conversationRef.current = newSkillState()
   }
 
   interface Turn {
@@ -1568,6 +1591,8 @@ export function AiPanel({
     sendRef.current = null
     runPermitRef.current = permit
     beginConversation()
+    // its batch was opened while the conversation before it was still on screen
+    if (historyBatchRef.current) historyBatchRef.current = conversationRef.current
     turn.save()
     keepForRetry(turn)
     const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
@@ -1840,6 +1865,7 @@ export function AiPanel({
     sendRef.current = send
     // stopped, a new chat, or the panel went (another account): asked after every await
     const gone = () => !mountedRef.current || sendRef.current !== send
+    const conversation = conversationRef.current
     void collectImageAttachments(sentAtts)
       .then(async (images) => {
         if (gone()) {
@@ -1853,7 +1879,7 @@ export function AiPanel({
           setBusy(false)
           return
         }
-        if (await window.slidesApi.beginHistoryBatch()) historyBatchActiveRef.current = true
+        if (await openHistoryBatch()) historyBatchRef.current = conversation
         if (gone()) {
           await finishHistoryBatch()
           runStartingRef.current = false
@@ -1906,6 +1932,7 @@ export function AiPanel({
       const send: PendingSend = { end, permit }
       sendRef.current = send
       const gone = () => !mountedRef.current || sendRef.current !== send
+      const conversation = conversationRef.current
       lastTurnToolsRef.current = []
       runToolsRef.current = []
       streamedTextRef.current = ''
@@ -1922,9 +1949,9 @@ export function AiPanel({
       setBusy(true)
       queueRunResolverRef.current = resolve
       void Promise.resolve(onBeforeRunRef.current?.())
-        .then(() => !gone() && window.slidesApi.beginHistoryBatch())
+        .then(() => !gone() && openHistoryBatch())
         .then(async (ok) => {
-          if (ok) historyBatchActiveRef.current = true
+          if (ok) historyBatchRef.current = conversation
           if (gone()) {
             queueRunResolverRef.current = null
             await finishHistoryBatch()
@@ -1991,6 +2018,18 @@ export function AiPanel({
     const resolved = resolveQueue(slidesRef.current, items)
     const groups = groupByPage(resolved)
     const skipped = resolved.filter((r) => !r.ok)
+    const skippedLines = skipped.map(
+      (r) =>
+        `${t('aiScopeSlide', { n: r.item.slideIndex + 1 })} · ${r.item.instruction} — ${t(
+          SKIP_REASON_KEY[r.reason],
+        )}`,
+    )
+    // nothing to run: nothing is posted, and the entries stay for the person to change or remove
+    if (groups.length === 0) {
+      setAttachNotice(skippedLines.join(';'))
+      window.setTimeout(() => setAttachNotice(null), 5000)
+      return
+    }
     const runnableCount = resolved.length - skipped.length
 
     const lines = [
@@ -2000,12 +2039,7 @@ export function AiPanel({
           (e) => `${t('aiScopeSlide', { n: g.slideIndex + 1 })} · ${e.item.instruction}`,
         ),
       ),
-      ...skipped.map(
-        (r) =>
-          `${t('aiScopeSlide', { n: r.item.slideIndex + 1 })} · ${r.item.instruction} — ${t(
-            SKIP_REASON_KEY[r.reason],
-          )}`,
-      ),
+      ...skippedLines,
     ]
     const shown = lines.join('\n')
     stickToBottomRef.current = true
@@ -2018,12 +2052,13 @@ export function AiPanel({
     const dropSkipped = () => {
       if (skipped.length > 0) onQueueConsume?.(skipped.map((r) => r.item.key))
     }
-    if (groups.length === 0) dropSkipped()
+    let conversation = conversationRef.current
     const save = () => {
+      // the first page may have begun a new one
+      conversation = conversationRef.current
       persistMessage('user', shown)
       dropSkipped()
     }
-    const asked = newChatsRef.current
     for (let i = 0; i < groups.length; i++) {
       const group = groups[i]!
       const ok = await runQueuePage(
@@ -2031,9 +2066,9 @@ export function AiPanel({
         permit,
         i === 0 ? save : undefined,
       )
-      if (!ok) break // stopped or failed: the remaining pages stay queued for a retry
+      // stopped, failed or left for a new chat: what is still queued stays for a retry
+      if (!ok || conversationRef.current !== conversation) break
       onQueueConsume?.(group.entries.map((e) => e.item.key))
-      if (newChatsRef.current !== asked) break
     }
   }
 
@@ -2054,7 +2089,7 @@ export function AiPanel({
     // the organization or the file of the run that made the pages: no loop for another one
     if (permit() !== 'same') return
     qcRunningRef.current = true
-    const asked = newChatsRef.current
+    const conversation = conversationRef.current
     const controller = new AbortController()
     qcAbortRef.current = controller
     const capped = pages.slice(0, QC_MAX_PAGES)
@@ -2080,7 +2115,7 @@ export function AiPanel({
       for (const page of capped) {
         if (permit() !== 'same') controller.abort()
         if (controller.signal.aborted) break
-        const batchOpened = await window.slidesApi.beginHistoryBatch()
+        const batchOpened = await openHistoryBatch()
         // changed, stopped, or the panel went meanwhile
         if (permit() !== 'same' || !mountedRef.current || controller.signal.aborted) {
           if (batchOpened) await window.slidesApi.endHistoryBatch()
@@ -2107,6 +2142,7 @@ export function AiPanel({
             const restored = await window.slidesApi.aiSnapshotRestore(batchId)
             if (restored)
               applyDeckRef.current(restored, Math.min(currentRef.current, restored.length - 1))
+            if (conversationRef.current !== conversation) break
           }
           lines.push(tGlobal('aiQcPageReverted', { n: page + 1 }))
         } else if (result.edited) {
@@ -2129,7 +2165,7 @@ export function AiPanel({
       qcRunningRef.current = false
       qcAbortRef.current = null
       // New chat ended it: that conversation has nothing of these pages
-      if (newChatsRef.current === asked) {
+      if (conversationRef.current === conversation) {
         const finalText = renderEntry()
         patchLastAssistant({
           streaming: false,
@@ -2186,7 +2222,6 @@ export function AiPanel({
 
   const newChat = () => {
     sendRef.current = null
-    newChatsRef.current++
     // the loop is reset without a word: what waited for its answer ends here, and the page of a
     // queue that was going on stays queued
     queueRunResolverRef.current?.(false)

@@ -1371,7 +1371,9 @@ export function ExcelShell({
               onDismiss={onAiSelectionAskDismiss}
               onSend={(instruction) => {
                 setIsCopilotOpen(true)
-                onSend(instruction)
+                // refused: the small box closes, and the words wait in the panel's
+                if (onSend(instruction) !== true)
+                  onPromptChange(belowDraft(promptRef.current, instruction))
               }}
             />
           )}

@@ -4,12 +4,14 @@
 import { act } from 'react'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mountApp } from './helpers/mounted-app'
-import { agentRuns } from '../../../packages/ui/tests/helpers/fake-agent-loop'
+import { agentRuns, finishAgentRun } from '../../../packages/ui/tests/helpers/fake-agent-loop'
 import {
+  clockStep,
   held,
   heldSettle,
   heldWorld,
   queuedMessageScenarios,
+  typeInto,
 } from '../../../packages/ui/tests/helpers/held-question-journey'
 
 /** the selection scope App froze for a run, as it last rendered: undefined = no run owns one */
@@ -248,6 +250,160 @@ describe('a question of Sheets that waits while the workbook is saved', () => {
       await world.identityRead()
       expect(agentRuns).toEqual(['question one'])
       expect(app.box()).toBe('')
+    }))
+})
+
+describe('a turn of Sheets while a save points its conversation to the saved file', () => {
+  const workbook = (sessionId: string) => ({
+    sessionId,
+    path: 'C:\\a.xlsx',
+    name: 'a.xlsx',
+    sha256: sessionId,
+    fileBytes: 1,
+    sheets: [],
+    visuals: [],
+    definedNames: [],
+    restoredFromRecovery: true,
+  })
+
+  it.each([
+    ['is saved there, in order', true],
+    ['stays where it was when the file has no answer', false],
+  ])('%s', (_case, answers) =>
+    on(async (world) => {
+      const image = held<{ ok: boolean; base64: string; mime: string }>()
+      const resolved = held<{ projectId: string; chatId: string }>()
+      const moved = held<{ projectId: string; chatId: string }>()
+      const saved: string[] = []
+      const draft = { projectId: 'p', chatId: 'unsaved-1' }
+      const file = { projectId: 'p', chatId: 'file-a' }
+      const rebindChat = vi.fn(() => moved.promise)
+      Object.assign(window, {
+        projectApi: {
+          resolveChat: ({ sessionId }: { sessionId?: string }) =>
+            sessionId === 's2' ? resolved.promise : Promise.resolve(draft),
+          rebindChat,
+          loadChat: async () => [],
+          appendChat: async ({ chatId, text }: { chatId: string; text: string }) => {
+            saved.push(`${chatId}: ${text}`)
+          },
+        },
+      })
+      let menu!: (action: string) => void
+      const app = await sheets(world, {
+        onMenuAction: (handler: typeof menu) => {
+          menu = handler
+          return () => {}
+        },
+        selectWorkbook: async () => workbook('s1'),
+        saveWorkbookEdits: async () => ({ canceled: false, file: workbook('s2') }),
+        readWorkbookRedactions: async () => ({ status: 'ok', states: [] }),
+        pickAttachments: async () => ({
+          accepted: [{ name: 'a.png', path: 'C:\\a.png', ext: 'png', size: 1 }],
+          rejected: [],
+        }),
+        readAttachmentImage: () => image.promise,
+      })
+      await act(async () => menu('open'))
+      await heldSettle()
+      await app.hand('what is this', false)
+      await app.click('.ai-plus-btn')
+      await app.click('[role="menuitem"]')
+      await app.click('.ai-send-btn')
+      await act(async () => menu('save'))
+      await heldSettle()
+      await act(async () => image.give({ ok: true, base64: 'AA==', mime: 'image/png' }))
+      await heldSettle()
+      expect(agentRuns).toEqual(['what is this'])
+      if (answers) {
+        await act(async () => resolved.give(file))
+        await heldSettle()
+        expect(rebindChat).toHaveBeenCalledTimes(1)
+      }
+      await act(async () => finishAgentRun())
+      await heldSettle()
+      // what is written to the draft after its move began would stay behind
+      expect(saved).toEqual([])
+      await act(async () => (answers ? moved.give(file) : resolved.fail(new Error('no answer'))))
+      await heldSettle()
+      const chat = answers ? 'file-a' : 'unsaved-1'
+      expect(saved).toEqual([`${chat}: what is this`, `${chat}: reply`])
+    }),
+  )
+})
+
+describe('the notice of a picture that Sheets could not read', () => {
+  const pictures = (readAttachmentImage: () => Promise<unknown>) => ({
+    pickAttachments: async () => ({
+      accepted: [{ name: 'a.png', path: 'C:\\a.png', ext: 'png', size: 1 }],
+      rejected: [],
+    }),
+    readAttachmentImage,
+  })
+  const notice = () => document.querySelector('.ai-attach-notice')?.textContent ?? ''
+
+  it('is not shown for a send that was stopped', () =>
+    on(async (world) => {
+      const image = held<{ ok: boolean; error: string }>()
+      const app = await sheets(
+        world,
+        pictures(() => image.promise),
+      )
+      await app.hand('what is this', false)
+      await app.click('.ai-plus-btn')
+      await app.click('[role="menuitem"]')
+      await app.click('.ai-send-btn')
+      await app.click('.ai-stop-btn, .ai-send-btn.stop')
+      await act(async () => image.give({ ok: false, error: 'not read' }))
+      await heldSettle()
+      expect(agentRuns).toEqual([])
+      expect(notice()).toBe('')
+    }))
+
+  it('has its own time', () =>
+    on(async (world) => {
+      const app = await sheets(
+        world,
+        pictures(async () => ({ ok: false, error: 'not read' })),
+      )
+      const step = async (ms: number) => {
+        await clockStep(ms)
+        for (let i = 0; i < 10; i++) await clockStep()
+      }
+      const press = async (selector: string) => {
+        await act(async () => document.querySelector<HTMLButtonElement>(selector)!.click())
+        await step(0)
+      }
+      const send = async (text: string) => {
+        await app.hand(text, false)
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        await press('.ai-plus-btn')
+        await press('[role="menuitem"]')
+        await press('.ai-send-btn')
+      }
+      try {
+        await send('question one')
+        expect(notice()).toBe('not read')
+        await act(async () => finishAgentRun())
+        await step(3000)
+        await typeInto(
+          app.container.querySelector<HTMLTextAreaElement>(
+            'textarea[aria-label="Instruction for Mind"]',
+          )!,
+          'question two',
+        )
+        await press('.ai-plus-btn')
+        await press('[role="menuitem"]')
+        await press('.ai-send-btn')
+        expect(agentRuns).toEqual(['question one', 'question two'])
+        expect(notice()).toBe('not read')
+        await step(2500)
+        expect(notice(), 'the first one does not take it away').toBe('not read')
+        await step(3000)
+        expect(notice()).toBe('')
+      } finally {
+        vi.useRealTimers()
+      }
     }))
 })
 

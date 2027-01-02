@@ -940,9 +940,12 @@ async function pressNewChat(): Promise<void> {
   await heldSettle()
 }
 
-/** types into a React-controlled textarea */
-export async function typeInto(input: HTMLTextAreaElement, text: string): Promise<void> {
-  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+/** types into a React-controlled textarea or input */
+export async function typeInto(
+  input: HTMLTextAreaElement | HTMLInputElement,
+  text: string,
+): Promise<void> {
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!
   await act(async () => {
     setter.call(input, text)
     input.dispatchEvent(new Event('input', { bubbles: true }))

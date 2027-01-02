@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
 import { ack, clearUniworkAcks } from '@genoffice/ui'
+import type { AgentSkill } from '@genoffice/agent-core'
 
 const harness = vi.hoisted(() => ({
   runs: [] as string[],
@@ -13,6 +14,8 @@ const harness = vi.hoisted(() => ({
   failRun: null as ((error: string, key: string) => void) | null,
   /** the deck access the panel's own skill was built with */
   access: null as null | Record<string, (...args: unknown[]) => Promise<unknown>>,
+  /** the panel's own skill */
+  skill: null as null | AgentSkill,
   /** the pages the layout check started a loop for */
   checked: [] as number[],
   /** the saved messages the model was given */
@@ -61,9 +64,11 @@ vi.mock('../src/renderer/ai/slides-skill', async (orig) => {
   const real = await orig<typeof import('../src/renderer/ai/slides-skill')>()
   return {
     ...real,
-    createSlidesSkill: (access: never) => {
-      harness.access ??= access
-      return real.createSlidesSkill(access)
+    createSlidesSkill: (...args: Parameters<typeof real.createSlidesSkill>) => {
+      harness.access ??= args[0] as never
+      const skill = real.createSlidesSkill(...args)
+      harness.skill ??= skill
+      return skill
     },
   }
 })
@@ -140,6 +145,7 @@ describe('slides: the later loops of one press', () => {
     harness.checked.length = 0
     harness.finishRun = null
     harness.access = null
+    harness.skill = null
     harness.restored = null
     clearUniworkAcks()
     setUniworkAiAvailable(false)
@@ -526,7 +532,7 @@ describe('slides: the later loops of one press', () => {
     expect(panel.busy()).toBe(false)
   })
 
-  it('a batch that closes after New chat touches nothing of it; its finished page is done', async () => {
+  it('a batch that closes after New chat touches nothing of it, nor the queue', async () => {
     const { panel, onQueueConsume } = await sendQueue()
     let close!: (id: number) => void
     panel.api.endHistoryBatch.mockImplementationOnce(
@@ -537,10 +543,89 @@ describe('slides: the later loops of one press', () => {
     await panel.render({ preset: { text: 'in the new chat', autoRun: true, nonce: 1 } })
     await act(async () => close(41))
     await flush()
-    expect(onQueueConsume.mock.calls).toEqual([[['k1']]])
+    // its text may have been changed meanwhile: it stays for the person to send or to remove
+    expect(onQueueConsume).not.toHaveBeenCalled()
     expect(harness.runs).toHaveLength(2)
     expect(harness.runs[1]).toBe('in the new chat')
     expect(panel.busy()).toBe(true)
+  })
+
+  const undoes = () => container.querySelectorAll('.ai-rollback-btn').length
+
+  it('the Undo of a turn that New chat ended does not land on the next answer', async () => {
+    const panel = await generatingRun()
+    let close!: (id: number) => void
+    panel.api.endHistoryBatch.mockImplementationOnce(
+      () => new Promise<number>((resolve) => (close = resolve)),
+    )
+    panel.api.endHistoryBatch.mockImplementationOnce(async () => null as never)
+    await newChat()
+    await panel.render({ preset: { text: 'in the new chat', autoRun: true, nonce: 2 } })
+    await act(async () => close(41))
+    await flush()
+    await panel.finishRun()
+    expect(harness.runs.at(-1)).toBe('in the new chat')
+    expect(container.querySelectorAll('.ai-msg-assistant')).toHaveLength(1)
+    expect(undoes()).toBe(0)
+  })
+
+  it('a page on its way to the deck at New chat is in the undo of its own turn, and is not checked', async () => {
+    const panel = await mount()
+    await panel.render({ preset: { text: 'make the deck', autoRun: true, nonce: 1 } })
+    let land!: () => void
+    panel.api.landGeneratedPages = () =>
+      new Promise((resolve) => (land = () => resolve({ path: '', slides: [slide('a')] })))
+    const written = harness.access!.regenerateSlide!(0, 'marker')
+    await newChat()
+    await panel.render({ preset: { text: 'in the new chat', autoRun: true, nonce: 2 } })
+    expect(panel.api.endHistoryBatch).not.toHaveBeenCalled()
+    expect(panel.api.beginHistoryBatch).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      land()
+      await written
+    })
+    await flush()
+    expect(panel.api.endHistoryBatch).toHaveBeenCalledTimes(1)
+    expect(panel.api.beginHistoryBatch).toHaveBeenCalledTimes(2)
+    expect(harness.runs.at(-1)).toBe('in the new chat')
+    await panel.finishRun()
+    expect(harness.checked).toEqual([])
+  })
+
+  const plan = { core_hook: 'hook', style: 'calm', pages: [{ title: 'Plans of A' }] }
+  it.each([
+    ['another organization', (panel: Awaited<ReturnType<typeof mount>>) => panel.select('org-2')],
+    ['New chat', () => newChat()],
+  ])('what the tools remember of a conversation ends with %s', async (_case, leave) => {
+    const panel = await mount({ slides: [{ ...slide('a'), nodes: [] }] })
+    await panel.render({ preset: { text: 'make the deck', autoRun: true, nonce: 1 } })
+    await harness.skill!.executeTool({ id: 't', name: 'plan_deck', input: plan })
+    expect(harness.skill!.buildContext!()).toContain('Plans of A')
+    await panel.finishRun()
+    await leave(panel)
+    await panel.render({ preset: { text: 'asked in B', autoRun: true, nonce: 2 } })
+    expect(harness.runs.at(-1)).toBe('asked in B')
+    expect(harness.skill!.buildContext!()).not.toContain('Plans of A')
+  })
+
+  it('a queue with nothing left to edit says why, and stays', async () => {
+    const appendChat = vi.fn(async () => undefined)
+    Object.assign(window, {
+      projectApi: {
+        resolveChat: async () => ({ projectId: 'p', chatId: 'c' }),
+        loadChat: async () => [],
+        appendChat,
+      },
+    })
+    const onQueueConsume = vi.fn()
+    await mount({ editQueue: [queued('k0', 7, 'deleted')], onQueueConsume })
+    await act(async () => container.querySelector<HTMLButtonElement>('.ai-queue-send')!.click())
+    await flush()
+    expect(harness.runs).toEqual([])
+    expect(container.querySelectorAll('.ai-msg-user')).toHaveLength(0)
+    expect(appendChat).not.toHaveBeenCalled()
+    expect(onQueueConsume).not.toHaveBeenCalled()
+    expect(container.querySelector('.ai-attach-notice')?.textContent).toContain('bolder k0 — ')
   })
 
   it('a layout check ended by New chat writes nothing into it', async () => {
