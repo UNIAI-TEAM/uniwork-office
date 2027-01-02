@@ -6,8 +6,11 @@
 import type { MindPicture } from './mind-types'
 
 const SCHEME = 'mind-image:'
-/** the whole of what follows the scheme, so that a malformed address is refused, not written */
-const ADDRESS = /mind-image:[A-Za-z0-9._%/\\-]*[A-Za-z0-9]/g
+/**
+ * Every place the scheme stands, with the whole of what follows it: one with no id or a malformed
+ * one is refused, not written.
+ */
+const ADDRESS = /mind-image:(?:[A-Za-z0-9._%/\\-]*[A-Za-z0-9])?/gi
 /** the server's ids are ULIDs: nothing else is asked for */
 const PICTURE_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/
 /** what every editor can take into its file */
