@@ -4,6 +4,8 @@ import { assertAllowed, assertLocalLinkPath, extension } from '../fs'
 import { assertPackageWithinLimits } from '../limits'
 import { clipText } from '../preview'
 import { csvField } from '@genoffice/xlsx-gateway/domain/csv-field'
+import { isMarkFill } from '@genoffice/xlsx-gateway/domain/mark-fill'
+import { readCellMarks } from '@genoffice/file-parse/xlsx-hidden'
 import JSZip from 'jszip'
 import * as numfmt from 'numfmt'
 import {
@@ -12,6 +14,7 @@ import {
   parseCsv,
 } from '@genoffice/xlsx-gateway/gateway/csv-import'
 import { blankXlsxBuffer } from '@genoffice/xlsx-gateway/gateway/csv-import-xlsx'
+import { placeholderSource } from '@genoffice/agent-core/redact-core'
 import { columnLabel, parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import {
   assembleWithJsZip,
@@ -410,6 +413,8 @@ export interface ReadOptions {
   where?: ReadWhere
   stats?: boolean
   notes?: boolean
+  /** give cells hidden from the model their value: for a command that fills in the file, not one that shows it */
+  includeHidden?: boolean
   /** with `notes`: preview length per note text */
   maxChars?: number
 }
@@ -541,6 +546,32 @@ function parseRangeChecked(range: string): Bounds {
   }
 }
 
+/**
+ * What stands for a cell hidden from the model, or null: a cell with a mark, or
+ * with the fill a mark gives its cells.
+ */
+async function hiddenCells(
+  path: string,
+  wb: OpenedWorkbook,
+  meta: SheetMeta,
+): Promise<(cell: RangeResult['cells'][number], rowStyle: number | undefined) => string | null> {
+  const markAt = await readCellMarks(await readFile(path))
+  const fills = (wb.styles ?? []).map((style) => style.fillColor)
+  const columns = (meta.columnWidths ?? []).filter(
+    ({ styleIndex }) => styleIndex !== undefined && isMarkFill(fills[styleIndex]),
+  )
+  return ({ row, column, styleIndex }, rowStyle) => {
+    const mark = markAt(meta.name, row, column)
+    if (mark !== null) return mark
+    const own = styleIndex === undefined ? undefined : fills[styleIndex]
+    const hidden = own
+      ? isMarkFill(own)
+      : isMarkFill(rowStyle === undefined ? undefined : fills[rowStyle]) ||
+        columns.some((span) => column >= span.startColumn && column <= span.endColumn)
+    return hidden ? placeholderSource('') : null
+  }
+}
+
 export async function readSheet(path: string, opts: ReadOptions): Promise<SheetRead> {
   const cols = opts.cols ? parseCols(opts.cols) : undefined
   return withOpenWorkbook(path, async (client, wb) => {
@@ -591,10 +622,18 @@ export async function readSheet(path: string, opts: ReadOptions): Promise<SheetR
     const rows: Scalar[][] = Array.from({ length: height }, () => Array<Scalar>(width).fill(null))
     const formulas: Record<string, string> = {}
     const pending: { row: number; column: number }[] = []
+    const hidden = opts.includeHidden ? undefined : await hiddenCells(path, wb, meta)
+    const rowStyles = new Map((result.rows ?? []).map((row) => [row.row, row.styleIndex]))
     for (const c of result.cells) {
       const r = c.row - bounds.startRow
       const k = c.column - bounds.startColumn
       if (r < 0 || k < 0 || r >= height || k >= width) continue
+      if (!c.formula && (c.value === undefined || c.value === null)) continue
+      const marker = hidden?.(c, rowStyles.get(c.row))
+      if (marker) {
+        rows[r]![k] = marker
+        continue
+      }
       rows[r]![k] = c.value ?? null
       if (c.formula) {
         formulas[`${columnLabel(c.column)}${c.row + 1}`] = c.formula.startsWith('=')
@@ -1003,6 +1042,8 @@ export interface SheetCsv {
   rows: number
   columns: number
   formulas: number
+  /** cells written as `{{label}}` because they are hidden from the model */
+  hidden: number
   csv: string
 }
 
@@ -1030,6 +1071,8 @@ export async function sheetToCsv(
     const lines: string[] = []
     let chars = 0
     let formulas = 0
+    let withheld = 0
+    const hidden = await hiddenCells(path, wb, meta)
     if (meta.rowCount > 0 && meta.columnCount > 0) {
       const whole = {
         startRow: 0,
@@ -1048,6 +1091,13 @@ export async function sheetToCsv(
         const pending: { row: number; column: number }[] = []
         for (const c of r.cells) {
           if (c.formula) formulas++
+          const filled = c.formula || (c.value !== undefined && c.value !== null)
+          const marker = filled ? hidden(c, rowStyles.get(c.row)) : null
+          if (marker) {
+            withheld++
+            grid[c.row - band.startRow]![c.column] = csvField(marker, opts.neutralizeFormulas)
+            continue
+          }
           if (c.value === undefined || c.value === null) {
             if (c.formula) pending.push({ row: c.row, column: c.column })
             continue
@@ -1087,6 +1137,7 @@ export async function sheetToCsv(
       rows: meta.rowCount,
       columns: meta.columnCount,
       formulas,
+      hidden: withheld,
       csv: lines.join(''),
     }
   })

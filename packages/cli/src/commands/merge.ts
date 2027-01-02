@@ -436,7 +436,7 @@ async function mergeXlsx(
   for (const sheet of (await workbookSummary(path)).sheets) {
     if (!sheet.rows || !sheet.columns) continue
     const range = `A1:${columnLabel(sheet.columns - 1)}${sheet.rows}`
-    const read = await readSheet(path, { sheet: sheet.name, range })
+    const read = await readSheet(path, { sheet: sheet.name, range, includeHidden: true })
     read.rows.forEach((row, r) =>
       row.forEach((value, c) => {
         const address = `${columnLabel(c)}${r + 1}`

@@ -138,6 +138,15 @@ async function run(
     }
   }
   const viaApp = appTarget(from, to)
+  if (viaApp === 'html' && from === 'docx') {
+    const { withholdInDocx } = await import('@genoffice/file-parse/hidden-in-package')
+    const docx = readInput(input)
+    const readable = await withholdInDocx(docx)
+    if (readable !== docx) {
+      warnHidden(ctx)
+      return exportDocxHtml(readable, input, ctx)
+    }
+  }
   if (viaApp) {
     const r = await exportViaApp(input, viaApp, output, { env: ctx.env, log: ctx.log })
     return { detail: { via: 'genoffice --headless-export', summary: r.summary } }
@@ -165,6 +174,7 @@ async function run(
       sheet: flagString(args, 'sheet'),
       neutralizeFormulas: flagBool(args, 'neutralize-formulas'),
     })
+    if (detail.hidden > 0) warnHidden(ctx)
     // UTF-8 BOM, as the app writes it, so Excel opens the file without a wizard
     return { bytes: Buffer.from('\ufeff' + csv, 'utf-8'), detail }
   }
@@ -196,9 +206,19 @@ async function run(
   return { detail: { sheets: r.sheets, cells: r.cells } }
 }
 
+function warnHidden(ctx: CommandContext): void {
+  ctx.warn({
+    code: 'hidden_withheld',
+    message: 'what the file hides from the AI was written as {{label}}',
+  })
+}
+
 async function docxToMarkdown(docx: Uint8Array, ctx: CommandContext): Promise<Produced> {
   const { closeDocument, documentHtml, openDocument } = await import('../formats/docx')
-  const doc = await openDocument(docx)
+  const { withholdInDocx } = await import('@genoffice/file-parse/hidden-in-package')
+  const readable = await withholdInDocx(docx)
+  if (readable !== docx) warnHidden(ctx)
+  const doc = await openDocument(readable)
   try {
     const exported = documentHtml(doc)
     const markdown = await htmlToMarkdown(exported.html)
@@ -235,18 +255,27 @@ async function convertPdfViaDocx(
     const md = await docxToMarkdown(pdf.bytes, ctx)
     return { bytes: md.bytes, detail: { ...via, ...md.detail } }
   }
-  const dir = mkdtempSync(join(tmpdir(), 'uniwork-pdf-text-'))
+  const html = await exportDocxHtml(pdf.bytes, input, ctx)
+  return { bytes: html.bytes, detail: { ...via, ...html.detail } }
+}
+
+async function exportDocxHtml(
+  docx: Uint8Array,
+  input: string,
+  ctx: CommandContext,
+): Promise<Produced> {
+  const dir = mkdtempSync(join(tmpdir(), 'uniwork-docx-html-'))
   try {
     const stem = basename(input, extname(input))
     const docxPath = join(dir, `${stem}.docx`)
     const htmlPath = join(dir, `${stem}.html`)
-    writeFileSync(docxPath, pdf.bytes)
+    writeFileSync(docxPath, docx)
     const result = await exportViaApp(docxPath, 'html', htmlPath, { env: ctx.env, log: ctx.log })
     // The app writes only our staging file. The normal CLI output gate and
     // writer own the selected destination, so a failed export leaves it intact.
     return {
       bytes: readFileSync(htmlPath),
-      detail: { ...via, via: 'genoffice --headless-export', summary: result.summary },
+      detail: { via: 'genoffice --headless-export', summary: result.summary },
     }
   } finally {
     try {

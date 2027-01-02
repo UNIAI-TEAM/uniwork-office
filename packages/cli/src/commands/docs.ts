@@ -22,6 +22,7 @@ import {
   saveDocument,
 } from '../formats/docx'
 import { previewChars } from '../preview'
+import { withholdInDocx } from '@genoffice/file-parse/hidden-in-package'
 import { checkDocument, DOCS_CHECKS } from '../formats/docx-check'
 import { listSections } from '../formats/docx-sections'
 import { readInput, resolveInput, resolveOutput, writeOutput } from '../fs'
@@ -85,7 +86,7 @@ async function read(
   ctx: CommandContext,
 ): Promise<CommandResult> {
   const path = resolveInput(file, ctx)
-  const doc = await openDocument(readInput(path))
+  const doc = await openDocument(await withholdInDocx(readInput(path)))
   try {
     const count = doc.editor.state.doc.childCount
     const range = parseRange(flagString(args, 'range'), count)

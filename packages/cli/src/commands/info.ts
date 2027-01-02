@@ -51,7 +51,8 @@ async function describe(path: string, ext: string, password?: string): Promise<D
 
 async function describeDocx(path: string): Promise<Description> {
   const { parseDocx } = await import('@genoffice/docx-engine')
-  const parsed = await parseDocx(readInput(path))
+  const { withholdInDocx } = await import('@genoffice/file-parse/hidden-in-package')
+  const parsed = await parseDocx(await withholdInDocx(readInput(path)))
   const counts: Record<string, number> = {}
   for (const b of parsed.blocks) counts[b.type] = (counts[b.type] ?? 0) + 1
   const headings = parsed.blocks

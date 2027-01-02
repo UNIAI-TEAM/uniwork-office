@@ -12,6 +12,7 @@ import {
   saveDeck,
 } from '../formats/pptx'
 import { previewChars } from '../preview'
+import { withholdInPptx } from '@genoffice/file-parse/hidden-in-package'
 import { readInput, resolveInput, resolveOutput, writeOutput } from '../fs'
 import { outputDirectory, parseScale, renderToPngs } from '../formats/render'
 import {
@@ -102,7 +103,7 @@ async function read(
 ): Promise<CommandResult> {
   const unit = unitsFlag(args)
   const path = resolveInput(file, ctx)
-  const opened = await openDeck(readInput(path))
+  const opened = await openDeck(await withholdInPptx(readInput(path)))
   const index = slideFlag(args, opened.deck.slides.length)
   const deck = describeDeck(
     opened,
