@@ -119,6 +119,8 @@ describe('a picture Mind made', () => {
     ['what came back is not base64', ADDRESS, { mime: 'image/png', data: '"><script>' }],
     ['the address carries no id of the server', 'mind-image:../../turns', undefined],
     ['the id is cut short', 'mind-image:01KABC', undefined],
+    ['there is no id', 'mind-image:', undefined],
+    ['a space stands before the id', `mind-image: ${ID}`, undefined],
   ])('changes nothing when %s', async (_why, address, picture) => {
     const server = new FakeMindServer([step([insert('a', address)])], [answered])
     if (picture !== undefined) server.picture = picture
@@ -130,6 +132,20 @@ describe('a picture Mind made', () => {
     expect(h.results()[0]).toMatch(/^Error: The picture could not be fetched/)
     expect(h.executed).toHaveBeenCalledTimes(1)
     if (picture === undefined) expect(server.pictures).toEqual([])
+  })
+
+  it('changes nothing when one address beside a good one is broken', async () => {
+    const call = {
+      id: 'a',
+      name: 'insert',
+      input: { url: ADDRESS, more: '<img src="mind-image:">' },
+    }
+    const server = new FakeMindServer([step([call])], [answered])
+    const h = harness(server)
+    await h.turn.send('Chèn ảnh')
+
+    expect(h.file.ran).toEqual([])
+    expect(h.results()[0]).toMatch(/^Error: The picture could not be fetched/)
   })
 
   it('stands on the card as its address, and its bytes are what the press runs', async () => {
