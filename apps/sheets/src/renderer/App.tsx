@@ -2702,7 +2702,7 @@ export function App({
       ],
       proposeOperations,
       createDocument: (request) =>
-        createAiDocument({ univerRef, lazyWorkbookRef }, request),
+        createAiDocument({ univerRef, lazyWorkbookRef, redactionIndexRef }, request),
       isUniworkBound: () => aiUniworkBoundRef.current,
       getAttachments: availableAttachments,
       imageUrls: imageUrlsRef.current,
