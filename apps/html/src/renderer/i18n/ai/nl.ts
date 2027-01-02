@@ -80,6 +80,7 @@ export const nl = {
   aiToolWritePageFailed: 'Pagina genereren mislukt',
   aiToolWritePagePartial: 'Pagina gedeeltelijk gegenereerd',
   aiWritingPage: 'Pagina wordt geschreven · {lines} regels',
+  aiMindNoPictures: 'Mind kan afbeeldingen bij een vraag nog niet lezen.',
   aiPartialTitle: 'Slechts een deel van de pagina is gegenereerd',
   aiPartialBody:
     '{lines} regels kwamen aan voordat het genereren stopte. Dit deel behouden of weggooien?',

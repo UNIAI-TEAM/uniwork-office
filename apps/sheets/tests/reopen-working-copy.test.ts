@@ -4,6 +4,7 @@
  * new session has to know that, or Save writes the copy and reports success.
  * Driven through the registered handlers; only the engine is faked.
  */
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -119,7 +120,7 @@ vi.mock('@genoffice/xlsx-gateway/gateway/xlsx-package-io', async (importOriginal
   saveWorkbookViaSidecar: vi.fn(async (input: { targetPath: string }) => {
     engine.writes.push(input.targetPath)
     writeFileSync(input.targetPath, 'workbook')
-    return { ok: true }
+    return { sha256: createHash('sha256').update('workbook').digest('hex') }
   }),
 }))
 

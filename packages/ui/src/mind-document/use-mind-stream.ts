@@ -10,6 +10,7 @@ import {
   type MindEditorPort,
   type MindReview,
   type MindRoutes,
+  type MindMapTreeNode,
   type MindSendOptions,
   type MindUndoKeys,
 } from '@genoffice/agent-core'
@@ -67,6 +68,8 @@ interface WorkState extends Omit<MindWork, 'undo' | 'noUndo' | 'undoKeys'> {
   /** how to take back the turn that is over and may have changed the file */
   point: Point | null
 }
+
+const NO_MAPS: readonly MindMapTreeNode[] = []
 
 const IDLE_WORK: WorkState = {
   running: false,
@@ -168,6 +171,10 @@ export interface MindStream<S> {
   rollBack(messageId: string): (() => void) | undefined
   /** what the selection chip said of the question this answer was given to, while known */
   quoteOf(answerId: string): string | undefined
+  /** the mind maps the tools of this answer's turn handed over, while the panel is open */
+  mapsOf(answerId: string): readonly MindMapTreeNode[]
+  /** grows with each map: what follows the thread grew */
+  mapCount: number
   /** an undo is putting the file back: nothing is asked until it is there */
   restoring: boolean
   /** as of this instant, which a render may not show yet: a run or an undo holds the file */
@@ -209,6 +216,9 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   const points = useRef(new Map<string, Point>())
   /** what the selection chip said of the question behind each answer, from memory alone */
   const quotes = useRef(new Map<string, string>())
+  /** the mind maps drawn for each answer: no server keeps them */
+  const maps = useRef(new Map<string, readonly MindMapTreeNode[]>())
+  const [mapCount, setMapCount] = useState(0)
   const quoting = useRef<string | undefined>(undefined)
   const [restoring, setRestoring] = useState(false)
   const undoing = useRef(false)
@@ -221,6 +231,8 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     unnamed: undefined as Point | undefined,
     /** the id of the answer this turn stored */
     answer: undefined as string | undefined,
+    /** the mind maps of the turn on screen */
+    maps: NO_MAPS,
     /** the card nobody has pressed yet */
     asking: null as MindReview | null,
     cards: 0,
@@ -280,6 +292,12 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
           },
           onToolExecuted({ execution, snapshotBefore }) {
             if (snapshotBefore !== undefined) live.current.snapshot = snapshotBefore
+            const map = execution.display?.kind === 'mindmap' ? execution.display.tree : undefined
+            // a tool cut off or refused hands over none: no half card
+            if (map && !execution.isError) {
+              live.current.maps = [...live.current.maps, map]
+              setMapCount((n) => n + 1)
+            }
             setWork((w) => ({
               ...w,
               running: false,
@@ -289,6 +307,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
           onRunEnd(_, { mutated }) {
             setReview(null)
             const { answer, editor, snapshot } = live.current
+            if (answer && live.current.maps.length > 0) maps.current.set(answer, live.current.maps)
             let point: Point | null = null
             if (mutated && editor?.undo && snapshot !== undefined) {
               point = {
@@ -304,6 +323,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
           onMessage(message) {
             live.current.answer = message.id
             if (quoting.current) quotes.current.set(message.id, quoting.current)
+            if (live.current.maps.length > 0) maps.current.set(message.id, live.current.maps)
             const proposals: unknown = message.proposals
             setCardWaiting(
               Array.isArray(proposals) && proposals.some((p) => p?.status === 'pending'),
@@ -420,12 +440,19 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
   }
 
   const quoteOf = useCallback((answerId: string) => quotes.current.get(answerId), [])
+  // a turn that stored no answer is on screen as 'live', and so are its maps
+  const mapsOf = useCallback(
+    (answerId: string) =>
+      maps.current.get(answerId) ?? (answerId === 'live' ? live.current.maps : NO_MAPS),
+    [],
+  )
 
   /** forget what the last turn left on screen */
   const clear = useCallback(() => {
     shownTurns.current++
     setUsage((u) => u && { ...u, reply: null })
     live.current.answer = undefined
+    live.current.maps = NO_MAPS
     live.current.moved = false
     live.current.snapshot = undefined
     live.current.unnamed = undefined
@@ -600,6 +627,8 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     restoring,
     held,
     quoteOf,
+    mapsOf,
+    mapCount,
     rollBack,
     lastKey,
     dismiss,

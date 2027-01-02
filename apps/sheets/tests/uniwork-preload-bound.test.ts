@@ -121,6 +121,17 @@ describe('preload keeps uniworkBound on a workbook file', () => {
     expect(result.file.uniworkBound).toBe(true)
   })
 
+  it('a file that is written and could not be opened again says why', async () => {
+    const reply = { canceled: false, sessionKept: true, touchedEntries: [] }
+    bridge.reply = { ...reply, notReopened: 'engine gone' }
+    await expect(call('saveWorkbookEdits', saveRequest())).resolves.toMatchObject({
+      sessionKept: true,
+      notReopened: 'engine gone',
+    })
+    bridge.reply = { ...reply, notReopened: 1 }
+    await expect(call('saveWorkbookEdits', saveRequest())).rejects.toThrow('Invalid')
+  })
+
   it('an unbound workbook stays unflagged', async () => {
     bridge.reply = wireFile({})
     const file = (await call('reopenWorkbook', 'C:/Users/u/Desktop/copy.xlsx')) as object

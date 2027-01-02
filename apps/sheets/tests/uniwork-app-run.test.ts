@@ -4,6 +4,8 @@
 import { act } from 'react'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mountApp } from './helpers/mounted-app'
+import { recordChartEdit, type EditJournal } from '../src/renderer/edit-journal'
+import { t } from '../src/renderer/i18n/locale'
 import {
   agentFiles,
   agentHistory,
@@ -34,6 +36,8 @@ vi.mock('../src/renderer/create-univer', async () => {
   const { anything } = await import('./helpers/anything')
   return { createUniver: () => ({ univer: anything(), univerAPI: anything() }) }
 })
+// no cell is ever open in the grid that is not there
+vi.mock('../src/renderer/cell-edit-commit', () => ({ cellEditorInPlace: () => null }))
 /** what the tools and the fixed planner were asked to do with the workbook on screen */
 const plans = vi.hoisted(() => ({
   proposed: 0,
@@ -78,7 +82,7 @@ vi.mock('../src/renderer/op-executor', async (original) => {
   }
 })
 /** the edits a workbook is said to have: the grid here takes none */
-const journal = vi.hoisted(() => ({ size: 0, saves: 0 }))
+const journal = vi.hoisted(() => ({ size: 0, saves: 0, csvSheets: [] as unknown[] }))
 vi.mock('../src/renderer/edit-journal', async (original) => {
   const real = await original<typeof import('../src/renderer/edit-journal')>()
   return {
@@ -95,7 +99,47 @@ vi.mock('../src/renderer/save-actions', async (original) => {
     handleSave: async (...args: Parameters<typeof real.handleSave>) => {
       if (!journal.size) return real.handleSave(...args)
       journal.saves++
+      journal.csvSheets.push(args[0].csvSheetId)
       return { ok: false }
+    },
+  }
+})
+/** the sheet on screen, as a .csv is written from it */
+const screen = vi.hoisted(() => ({ sheetId: 'sheet-1' }))
+vi.mock('../src/renderer/csv-export', async (original) => ({
+  ...(await original<typeof import('../src/renderer/csv-export')>()),
+  activeCsvSheet: () => ({ sheet: { getSheetId: () => screen.sheetId }, sheetCount: 2 }),
+}))
+// the command that opens the slicer picker changes a slicer here
+vi.mock('../src/renderer/pivot-actions', async (original) => {
+  const real = await original<typeof import('../src/renderer/pivot-actions')>()
+  return {
+    ...real,
+    handleOpenSlicerPicker: (ctx: Parameters<typeof real.handleOpenSlicerPicker>[0]) => {
+      const members = [{ x: 0, member: 0, label: 'North' }]
+      ctx.setSlicers(() => [
+        {
+          id: 'slicer-1',
+          sheetId: 's',
+          pivotPath: 'xl/pivotTables/pivotTable1.xml',
+          field: 0,
+          fieldName: 'Region',
+          members,
+          selected: [0],
+        } as never,
+      ])
+      ctx.markSlicersChanged()
+    },
+  }
+})
+// the grid that is not there has no cell for a value that came from a linked workbook
+vi.mock('../src/renderer/univer-sync', async (original) => {
+  const real = await original<typeof import('../src/renderer/univer-sync')>()
+  return {
+    ...real,
+    applyExternalLinkValues: (state: Parameters<typeof real.applyExternalLinkValues>[0]) => {
+      state.recalc.externalOverlay.set('s', new Map([['0:0', { v: 77 }]]))
+      return { applied: 1, sheets: 1 }
     },
   }
 })
@@ -151,7 +195,7 @@ beforeAll(() => {
 })
 afterAll(() => vi.unstubAllGlobals())
 beforeEach(() => {
-  agentRuns.length = 0
+  agentRuns.length = agentFiles.length = agentHistory.length = 0
 })
 
 // the whole App settles after every step
@@ -856,7 +900,7 @@ describe('a run of Sheets when another workbook is opened', () => {
     }))
 
   /** saves of sessions in order; the first one answers when `first` does */
-  const slowSave = () => {
+  const slowSave = (kept: object = {}) => {
     const first = held<object>()
     const asked: string[] = []
     const closed: string[] = []
@@ -870,7 +914,7 @@ describe('a run of Sheets when another workbook is opened', () => {
       closeWorkbook: async (sessionId: string) => void closed.push(sessionId),
     }
     const give = async () => {
-      await act(async () => first.give({ canceled: false, file: file('s3', 'a.xlsx') }))
+      await act(async () => first.give({ canceled: false, ...kept, file: file('s3', 'a.xlsx') }))
       await heldSettle()
     }
     return { asked, closed, api, give }
@@ -900,6 +944,352 @@ describe('a run of Sheets when another workbook is opened', () => {
       await at.act('save')
       await give()
       expect(asked).toEqual(['s1', 's3'])
+    }))
+
+  it('a saved workbook is not replaced while a change of Mind is half applied', () =>
+    on(async (world) => {
+      const applied = held<{ ok: boolean }>()
+      const { closed, api, give } = slowSave({ sessionKept: true })
+      const at = await saving(world, two(), { ...chats, s3: 'chat-a' }, {}, api)
+      plans.apply = applied.promise
+      try {
+        await at.act('open')
+        await at.app.hand('asked in A')
+        await act(async () => {
+          void callAgentTool('propose_operations', {
+            summary: 'x',
+            operations: [{ op: 'set_cell', sheetId: 's', address: 'A1', value: 1 }],
+          })
+        })
+        await at.act('save')
+        await give()
+        expect(closed, 'both are open').toEqual([])
+        await act(async () => applied.give({ ok: true }))
+        await heldSettle(150)
+        expect(closed, 'the written file goes on').toEqual(['s1'])
+      } finally {
+        plans.apply = null
+      }
+    }))
+
+  /** the close question of main, its answer, and what it is told of unsaved work */
+  const closing = () => {
+    const reported = vi.fn()
+    const told: number[] = []
+    let ask = () => {}
+    return {
+      reported,
+      told,
+      ask: async () => {
+        await act(async () => ask())
+        await heldSettle()
+      },
+      api: {
+        onCloseSaveRequest: (handler: () => void) => {
+          ask = handler
+          return () => {}
+        },
+        reportCloseSaveResult: reported,
+        notifyPendingEdits: (count: number) => void told.push(count),
+      },
+    }
+  }
+
+  it('closing waits for a change of Mind that has begun, which counts as unsaved', () =>
+    on(async (world) => {
+      const applied = held<{ ok: boolean }>()
+      const close = closing()
+      const at = await saving(world, two(), chats, {}, close.api)
+      plans.apply = applied.promise
+      try {
+        await at.act('open')
+        await at.app.hand('asked in A')
+        expect(close.told.at(-1) ?? 0).toBe(0)
+        await act(async () => {
+          void callAgentTool('propose_operations', {
+            summary: 'x',
+            operations: [{ op: 'set_cell', sheetId: 's', address: 'A1', value: 1 }],
+          })
+        })
+        await heldSettle()
+        expect(close.told.at(-1)).toBe(1)
+        await close.ask()
+        expect(close.reported).not.toHaveBeenCalled()
+        await act(async () => applied.give({ ok: true }))
+        await heldSettle(150)
+        expect(close.told.at(-1)).toBe(0)
+        expect(close.reported.mock.calls).toEqual([[true]])
+      } finally {
+        plans.apply = null
+      }
+    }))
+
+  it('work that still runs for a workbook that was left is not counted for the next one', () =>
+    on(async (world) => {
+      const applied = held<{ ok: boolean }>()
+      const close = closing()
+      const at = await saving(world, two(), chats, {}, close.api)
+      plans.apply = applied.promise
+      try {
+        await at.act('open')
+        await at.app.hand('asked in A')
+        await act(async () => {
+          void callAgentTool('propose_operations', {
+            summary: 'x',
+            operations: [{ op: 'set_cell', sheetId: 's', address: 'A1', value: 1 }],
+          })
+        })
+        await heldSettle()
+        expect(close.told.at(-1)).toBe(1)
+        await at.act('open')
+        expect(close.told.at(-1), 'nothing was done in B').toBe(0)
+        await close.ask()
+        await heldSettle(150)
+        expect(close.reported.mock.calls, 'B does not wait for A').toEqual([[true]])
+        const before = close.told.length
+        await act(async () => applied.give({ ok: true }))
+        await heldSettle(150)
+        expect(close.told.slice(before).every((count) => count === 0)).toBe(true)
+      } finally {
+        plans.apply = null
+      }
+    }))
+
+  /** the panel with one link, its source changed by a click; the save waits for the marks */
+  const changeSource = async (
+    world: ReturnType<typeof heldWorld>,
+    saveWorkbookEdits: (request: { externalLinkOps?: unknown }) => Promise<object>,
+  ) => {
+    const close = closing()
+    const marks = held<void>()
+    const at = await saving(
+      world,
+      two(),
+      chats,
+      {},
+      {
+        ...close.api,
+        saveWorkbookEdits,
+        readWorkbookRedactions: async () => {
+          await marks.promise
+          return { status: 'ok', states: [] }
+        },
+        listExternalLinks: async () => ({
+          links: [{ index: 1, rawTarget: 'old.xlsx', source: '/old.xlsx', sheetNames: [] }],
+        }),
+        selectExternalLinkSource: async () => '/books/new.xlsx',
+        updateExternalLinks: async () => ({ links: [], cells: [] }),
+      },
+    )
+    await at.act('open')
+    const press = (window as unknown as { __ribbonCommand: (command: string) => void })
+      .__ribbonCommand
+    await act(async () => press('external-links-panel'))
+    await heldSettle()
+    expect(close.told.at(-1) ?? 0).toBe(0)
+    await at.app.click('button[aria-label="Change Source"]')
+    return { at, close, marks }
+  }
+
+  it('a changed link source counts from the moment it waits for its save', () =>
+    on(async (world) => {
+      const ops: unknown[] = []
+      const { close, marks } = await changeSource(world, async ({ externalLinkOps }) => {
+        ops.push(externalLinkOps)
+        return { canceled: false, file: file('w1', 'a.xlsx') }
+      })
+      expect(ops, 'still waiting').toEqual([])
+      expect(close.told.at(-1)).toBe(1)
+      await close.ask()
+      expect(close.reported).not.toHaveBeenCalled()
+      await act(async () => marks.give())
+      await heldSettle(150)
+      expect(ops).toMatchObject([{ retargets: [{ index: 1 }] }])
+      expect(close.told.at(-1)).toBe(0)
+      expect(close.reported.mock.calls).toEqual([[true]])
+    }))
+
+  it('a changed link source is taken back when its save is given up', () =>
+    on(async (world) => {
+      const { close, marks } = await changeSource(world, async () => ({ canceled: true }))
+      expect(close.told.at(-1)).toBe(1)
+      await act(async () => marks.give())
+      await heldSettle(150)
+      expect(close.told.at(-1)).toBe(0)
+    }))
+
+  it('values read from the linked workbooks count until a save has them', () =>
+    on(async (world) => {
+      let canceled = true
+      const { at, close, marks } = await changeSource(world, async () => {
+        return { canceled, file: file('w1', 'a.xlsx') }
+      })
+      await act(async () => marks.give())
+      await heldSettle(150)
+      expect(close.told.at(-1)).toBe(0)
+      // the save before the update lands, the one that should write the values is given up
+      canceled = false
+      Object.assign((window as unknown as { desktopApi: object }).desktopApi, {
+        updateExternalLinks: async () => {
+          canceled = true
+          return { links: [], cells: [] }
+        },
+      })
+      await at.app.click('.tool-window .modal-actions button.primary')
+      await heldSettle(150)
+      expect(close.told.at(-1)).toBe(1)
+      canceled = false
+      await at.act('save')
+      await heldSettle(150)
+      expect(close.told.at(-1)).toBe(0)
+    }))
+
+  it('a changed link source of the one before it is not pending in another workbook', () =>
+    on(async (world) => {
+      const sent = vi.fn(async () => ({ canceled: true }))
+      const { at, close, marks } = await changeSource(world, sent)
+      await at.act('open')
+      expect(close.told.at(-1)).toBe(0)
+      await act(async () => marks.give())
+      await heldSettle(150)
+      expect(sent).not.toHaveBeenCalled()
+    }))
+
+  it('what comes during both writes stays, counts as unsaved, and closing still asks', () =>
+    on(async (world) => {
+      const close = closing()
+      const requests: string[] = []
+      let typing = true
+      const saveWorkbookEdits = async (request: object) => {
+        const nth = requests.push(JSON.stringify(request))
+        // typed without a pause
+        if (typing)
+          recordChartEdit(
+            (window as unknown as { __journal: EditJournal }).__journal,
+            `xl/charts/chart${nth}.xml`,
+            { title: `typed ${nth}` } as never,
+          )
+        return {
+          canceled: false,
+          sessionKept: true,
+          file: file(`w${nth}`, 'a.xlsx'),
+          touchedEntries: [],
+        }
+      }
+      const closed: string[] = []
+      const at = await saving(
+        world,
+        two(),
+        { ...chats, w5: 'chat-a' },
+        {},
+        {
+          ...close.api,
+          saveWorkbookEdits,
+          closeWorkbook: async (sessionId: string) => void closed.push(sessionId),
+        },
+      )
+      await at.act('open')
+      const edits = (window as unknown as { __journal: EditJournal }).__journal
+      await at.act('save')
+      await heldSettle(150)
+      expect(requests).toHaveLength(2)
+      expect(at.app.container.textContent).toContain(t('appSaveLateUnsaved'))
+      expect(closed, 'the open workbook goes on, not a file that is behind it').toEqual(['w2'])
+      expect([...edits.chartEdits.keys()]).toHaveLength(2)
+      expect(close.told.at(-1), 'the count a close asks by').toBe(2)
+
+      // asked, and answered with Save, while the typing goes on: the window stays
+      await close.ask()
+      await heldSettle(150)
+      expect(close.reported.mock.calls).toEqual([[false]])
+      expect(close.told.at(-1)).toBe(4)
+
+      typing = false
+      await close.ask()
+      await heldSettle(150)
+      expect(close.reported.mock.calls).toEqual([[false], [true]])
+      for (const nth of [1, 2, 3, 4]) expect(requests.at(-1)).toContain(`typed ${nth}`)
+      expect(close.told.at(-1)).toBe(0)
+    }))
+
+  it('a changed slicer of the one before it does not make a fresh workbook unsaved', () =>
+    on(async (world) => {
+      const close = closing()
+      const at = await saving(world, two(), chats, {}, close.api)
+      await at.act('open')
+      const press = (window as unknown as { __ribbonCommand: (command: string) => void })
+        .__ribbonCommand
+      await act(async () => press('slicer-open'))
+      await heldSettle()
+      expect(close.told.at(-1)).toBe(1)
+      const before = close.told.length
+      await at.act('open')
+      expect(close.told.slice(before).length).toBeGreaterThan(0)
+      expect(Math.max(...close.told.slice(before))).toBe(0)
+    }))
+
+  it('a .csv is saved from the sheet on screen when Save was pressed, however long it waits', () =>
+    on(async (world) => {
+      const { api, give } = slowSave()
+      const at = await saving(world, two(), { ...chats, s3: 'chat-a' }, {}, api)
+      await at.act('open')
+      await at.act('save')
+      try {
+        await at.act('save')
+        screen.sheetId = 'sheet-2'
+        journal.size = 1
+        journal.csvSheets.length = 0
+        await give()
+        expect(journal.csvSheets).toEqual(['sheet-1'])
+      } finally {
+        journal.size = 0
+        screen.sheetId = 'sheet-1'
+      }
+    }))
+
+  it('closing one workbook is not answered for another that was opened meanwhile', () =>
+    on(async (world) => {
+      const { asked, api, give } = slowSave({ sessionKept: true })
+      const close = closing()
+      const at = await saving(world, two(), chats, {}, { ...api, ...close.api })
+      await at.act('open')
+      await at.act('save')
+      await close.ask()
+      await at.act('open')
+      await give()
+      await heldSettle(150)
+      expect(close.reported.mock.calls).toEqual([[false]])
+      expect(asked, 'the other one is not saved for it').toEqual(['s1'])
+    }))
+
+  it('closing asks for the save that runs, and not for another one', () =>
+    on(async (world) => {
+      const { asked, api, give } = slowSave({ sessionKept: true })
+      const reported = vi.fn()
+      let close = () => {}
+      const at = await saving(
+        world,
+        two(),
+        { ...chats, s3: 'chat-a' },
+        {},
+        {
+          ...api,
+          onCloseSaveRequest: (handler: () => void) => {
+            close = handler
+            return () => {}
+          },
+          reportCloseSaveResult: reported,
+        },
+      )
+      await at.act('open')
+      await at.act('save')
+      await act(async () => close())
+      await heldSettle()
+      expect(reported).not.toHaveBeenCalled()
+      await give()
+      await heldSettle(150)
+      expect(reported.mock.calls).toEqual([[true]])
+      expect(asked).toEqual(['s1'])
     }))
 
   it.each([

@@ -15,6 +15,7 @@ import {
   recordBulkConstantFill,
   recordFilterChange,
   recordSetRangeValues,
+  removeBulkConstantFill,
   type EditJournal,
 } from '../src/renderer/edit-journal'
 
@@ -161,11 +162,14 @@ describe('handleSave with keepSession', () => {
     const journal = createEditJournal()
     recordSetRangeValues(journal, 'sheet-1', { 0: { 0: { v: 'typed' } } })
     const { ctx, setPendingEdits } = setup(journal)
+    // another value during each write: the following one holds the first
     saveWorkbookEdits.mockImplementation(async () => {
-      recordSetRangeValues(journal, 'sheet-1', { 1: { 0: { v: 'late' } } })
+      const v = `late ${saveWorkbookEdits.mock.calls.length}`
+      recordSetRangeValues(journal, 'sheet-1', { 1: { 0: { v } } })
       return kept
     })
     await autoSave(ctx)
+    expect(saveWorkbookEdits).toHaveBeenCalledTimes(2)
     expect(setPendingEdits).toHaveBeenLastCalledWith(2)
   })
 
@@ -194,12 +198,39 @@ describe('handleSave with keepSession', () => {
     expect(writeWorkbookRecovery).not.toHaveBeenCalled()
   })
 
+  it('a fill that was written and is then undone is taken out of the file', async () => {
+    const journal = createEditJournal()
+    const { fill } = recordBulkConstantFill(journal, {
+      sheetId: 'sheet-1',
+      startRow: 0,
+      endRow: 9,
+      startColumn: 0,
+      endColumn: 0,
+      value: 1,
+    })
+    const { ctx, setPendingEdits } = setup(journal)
+    saveWorkbookEdits.mockResolvedValue(kept)
+    await expect(handleSave(ctx, 'save', false, undefined, false, 'keep')).resolves.toMatchObject({
+      ok: true,
+    })
+    removeBulkConstantFill(journal, fill)
+    expect(journalSize(journal)).toBe(1)
+    await expect(handleSave(ctx, 'save', false, undefined, false, 'keep')).resolves.toMatchObject({
+      ok: true,
+    })
+    expect(saveWorkbookEdits.mock.calls[1]?.[0]).toMatchObject({
+      bulkConstantFills: [],
+      forceWrite: true,
+    })
+    expect(setPendingEdits).toHaveBeenLastCalledWith(0)
+  })
+
   it('a new workbook can still be saved when an AutoSave has left nothing to write', async () => {
     const { ctx } = setup(createEditJournal(), { unsavedNew: true })
     saveWorkbookEdits.mockResolvedValue({ canceled: true })
     await handleSave(ctx, 'save', false, undefined, undefined, 'keep')
     expect(saveWorkbookEdits.mock.calls[0]?.[0]).toMatchObject({ mode: 'save-as', edits: [] })
-    expect(saveWorkbookEdits.mock.calls[0]?.[0]).not.toHaveProperty('keepSession')
+    expect(saveWorkbookEdits.mock.calls[0]?.[0]).toMatchObject({ keepSession: 'beside' })
     await expect(autoSave(ctx)).resolves.toMatchObject({ ok: false, reason: 'no-edits' })
     expect(saveWorkbookEdits).toHaveBeenCalledTimes(1)
   })
@@ -228,7 +259,7 @@ describe('handleSave with keepSession', () => {
     expect(saveWorkbookEdits.mock.calls[0]?.[0]).toMatchObject({ keepSession: true })
     recordSetRangeValues(journal, 'sheet-1', { 1: { 0: { v: 'more' } } })
     await autoSave({ ...ctx, redactionStates: () => marks, redactionsPending: () => true })
-    expect(saveWorkbookEdits.mock.calls[1]?.[0]).not.toHaveProperty('keepSession')
+    expect(saveWorkbookEdits.mock.calls[1]?.[0]).toMatchObject({ keepSession: 'beside' })
   })
 
   it('a save with more than cell edits goes through the reopen', async () => {
@@ -241,7 +272,7 @@ describe('handleSave with keepSession', () => {
       file: { sessionId: '22222222-2222-4222-8222-222222222222', sha256: 'b' },
     })
     await autoSave(ctx)
-    expect(saveWorkbookEdits.mock.calls[0]?.[0]).not.toHaveProperty('keepSession')
+    expect(saveWorkbookEdits.mock.calls[0]?.[0]).toMatchObject({ keepSession: 'beside' })
     expect(openLazyWorkbook).toHaveBeenCalledTimes(1)
   })
 
@@ -267,7 +298,7 @@ describe('handleSave with keepSession', () => {
       file: { sessionId: '22222222-2222-4222-8222-222222222222', sha256: 'b' },
     })
     await handleSave(ctx, 'save')
-    expect(saveWorkbookEdits.mock.calls[0]?.[0]).not.toHaveProperty('keepSession')
+    expect(saveWorkbookEdits.mock.calls[0]?.[0]).toMatchObject({ keepSession: 'beside' })
     expect(openLazyWorkbook).toHaveBeenCalledTimes(1)
   })
 })

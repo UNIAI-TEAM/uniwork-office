@@ -97,6 +97,8 @@ describe('session core import guard', () => {
       if (rel.startsWith('main/'))
         expect(
           [
+            'main/anim-targets.ts',
+            'main/anim-text.ts',
             'main/i18n-main.ts',
             'main/media-mime.ts',
             'main/jpeg-orientation.ts',

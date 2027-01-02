@@ -261,17 +261,19 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
           </span>
           <span>{t('ribbonPicture')}</span>
         </button>
-        <button
-          className="rb-big"
-          disabled={!hasDoc}
-          onClick={() => onCommand('insert-screenshot')}
-          data-tip={t('ribbonScreenshotTip')}
-        >
-          <span className="rb-big-icon">
-            <IconScreenshot size={BIG} />
-          </span>
-          <span>{t('ribbonScreenshot')}</span>
-        </button>
+        {cap('desktopFeatures') && (
+          <button
+            className="rb-big"
+            disabled={!hasDoc}
+            onClick={() => onCommand('insert-screenshot')}
+            data-tip={t('ribbonScreenshotTip')}
+          >
+            <span className="rb-big-icon">
+              <IconScreenshot size={BIG} />
+            </span>
+            <span>{t('ribbonScreenshot')}</span>
+          </button>
+        )}
       </Group>
       <div className="ribbon-sep" />
       <Group label={t('ribbonGroupIllustrations')} groupId="insertIllustrations">
@@ -552,18 +554,20 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
           </span>
           <span>{t('ribbonSlideNumber')}</span>
         </button>
-        <button
-          className="rb-big"
-          disabled={!hasDoc}
-          onClick={() => onCommand('insert-object')}
-          data-tip={t('ribbonObjectTip')}
-          data-fit-row
-        >
-          <span className="rb-big-icon">
-            <IconObject size={BIG} />
-          </span>
-          <span>{t('ribbonObject')}</span>
-        </button>
+        {cap('desktopFeatures') && (
+          <button
+            className="rb-big"
+            disabled={!hasDoc}
+            onClick={() => onCommand('insert-object')}
+            data-tip={t('ribbonObjectTip')}
+            data-fit-row
+          >
+            <span className="rb-big-icon">
+              <IconObject size={BIG} />
+            </span>
+            <span>{t('ribbonObject')}</span>
+          </button>
+        )}
       </Group>
       <div className="ribbon-sep" />
       <Group label={t('ribbonGroupSymbols')} groupId="insertSymbols">
@@ -641,15 +645,17 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
             >
               {t('ribbonAudioFromFile')}
             </button>
-            <button
-              role="menuitem"
-              onClick={() => {
-                setInsertDrop(null)
-                onCommand('record-audio')
-              }}
-            >
-              {t('ribbonRecordAudio')}
-            </button>
+            {cap('desktopFeatures') && (
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setInsertDrop(null)
+                  onCommand('record-audio')
+                }}
+              >
+                {t('ribbonRecordAudio')}
+              </button>
+            )}
           </div>,
         )}
         <button

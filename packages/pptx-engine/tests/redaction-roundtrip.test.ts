@@ -77,6 +77,18 @@ describe('a withheld run, through the real parser', () => {
     expect(runs(shape)[0]!.redact).toBeUndefined()
   })
 
+  it('aligned path: a run with no rPr of its own still gets the mark', () => {
+    const { shape } = load(run('', `Call ${SECRET}`))
+    runs(shape)[0]!.redact = LABEL
+    const out = patchTextElementXml(shape, shapeXml(shape))
+    const reopened = parseSlide({
+      path: 'ppt/slides/slide1.xml',
+      slideXml: slideWith(out),
+      ctx: {},
+    })
+    expect(runs(reopened.elements[0] as TextElement)[0]!.redact).toBe(LABEL)
+  })
+
   it('aligned path: an unrelated text edit keeps the mark and the words', () => {
     const { shape } = markedShape()
     const r = runs(shape)[0]!

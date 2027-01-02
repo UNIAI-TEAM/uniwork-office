@@ -37,6 +37,7 @@ import {
   selectedParagraphRanges,
   type MultiSelectRange,
 } from '../editor/multi-select'
+import { removeMarksKeepingHidden } from '../editor/redaction'
 import { wordTableCell, wordTableModel } from '../editor/new-table'
 import { insertPageBreak } from '../editor/page-break'
 import { insertPictureAtSelection } from '../editor/insert-picture'
@@ -205,7 +206,7 @@ export function clearAllFormatting(editor: Editor, sub: Editor | null, styles?: 
       if (empty && $from.parent.isTextblock) text.push({ from: $from.start(), to: $from.end() })
       else if (text.length === 0)
         text.push(...ranges.map((r) => ({ from: r.$from.pos, to: r.$to.pos })))
-      for (const r of text) tr.removeMark(r.from, r.to)
+      for (const r of text) removeMarksKeepingHidden(tr, r.from, r.to)
       if (empty) tr.setStoredMarks(null)
       if (sub) return true
       if (paragraphs.length === 0) paragraphs.push({ from, to })
@@ -1444,7 +1445,8 @@ export function ReviewTab({
         <div className="ribbon-group-items">
           <button
             className="rb-big"
-            disabled={!hasDoc}
+            // read-only, and no result tab to open: the dialog could never run
+            disabled={!hasDoc || (!editor.isEditable && !cap('resultTabs'))}
             data-tip={t('ribbonCompareTip')}
             onClick={onCompare}
           >
@@ -1520,6 +1522,8 @@ export interface ViewTabProps {
   onShowGrid: (v: boolean) => void
   /** opens Word's Drawing Grid dialog */
   onDrawingGrid?: () => void
+  /** the document cannot be edited: its grid stays as the file has it */
+  drawingGridLocked?: boolean
   splitView: boolean
   onSplitView: (v: boolean) => void
   onPagePreview: () => void
@@ -1547,6 +1551,7 @@ export function ViewTab({
   showGrid,
   onShowGrid,
   onDrawingGrid,
+  drawingGridLocked = false,
   splitView,
   onSplitView,
   onPagePreview,
@@ -1818,7 +1823,11 @@ export function ViewTab({
             <span>{t('ribbonGridlines')}</span>
           </button>
           {onDrawingGrid && (
-            <button className="rb-big" disabled={!hasDoc} onClick={onDrawingGrid}>
+            <button
+              className="rb-big"
+              disabled={!hasDoc || drawingGridLocked}
+              onClick={onDrawingGrid}
+            >
               <span className="rb-big-icon">
                 <IconGridlines size={BIG} />
               </span>

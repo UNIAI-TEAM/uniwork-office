@@ -97,6 +97,35 @@ describe('mind document panel', () => {
     expect(panel.button(vt('undo'))).toBeNull()
   })
 
+  const AUTO = { ...BOUND, mode: { mode: 'auto' as const, ceiling: 'auto' as const } }
+
+  it('says before anything is asked that an editor with no preview edits directly', async () => {
+    const { host } = fakeHost(AUTO, [answer('Đã sửa.')])
+    panel = await mountPanel({ host, editor: editor(true) }, { editsDirectly: true })
+    const sentence = vt('directEdit', { keys: 'Ctrl+Z' })
+    expect(panel.text()).toContain(sentence)
+
+    await panel.say('Sửa tiêu đề')
+
+    // the finished turn's own line says how it is taken back
+    expect(panel.text()).not.toContain(sentence)
+  })
+
+  it.each([
+    ['ask', 'auto'],
+    ['plan', 'auto'],
+    ['ask', 'ask'],
+    ['ask', 'off'],
+  ] as const)(
+    'does not say it edits directly on "%s" under the ceiling "%s"',
+    async (mode, ceiling) => {
+      const { host } = fakeHost({ ...BOUND, mode: { mode, ceiling } })
+      panel = await mountPanel({ host, editor: editor(true) }, { editsDirectly: true })
+
+      expect(panel.text()).not.toContain(vt('directEdit', { keys: 'Ctrl+Z' }))
+    },
+  )
+
   it('offers the undo only as long as the editor can take the turn back', async () => {
     const { host } = fakeHost({}, [
       { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },

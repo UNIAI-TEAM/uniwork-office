@@ -80,6 +80,7 @@ export const id = {
   aiToolWritePageFailed: 'Pembuatan halaman gagal',
   aiToolWritePagePartial: 'Sebagian halaman dibuat',
   aiWritingPage: 'Menulis halaman · {lines} baris',
+  aiMindNoPictures: 'Mind belum bisa membaca gambar yang dilampirkan pada pertanyaan.',
   aiPartialTitle: 'Hanya sebagian halaman yang dibuat',
   aiPartialBody: '{lines} baris diterima sebelum pembuatan terhenti. Simpan bagian ini atau buang?',
   aiPartialAdopt: 'Simpan',

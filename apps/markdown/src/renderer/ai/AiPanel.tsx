@@ -47,7 +47,6 @@ import {
   type PanelNote,
   composeSkills,
   runHistoryEvents,
-  streamText,
   type RunHistoryGroup,
 } from '@genoffice/agent-core'
 import { imageGenerationAvailable, type AiSettings } from '@genoffice/ai-provider/browser'
@@ -98,15 +97,9 @@ import {
   type EntryFence,
   type FenceRange,
 } from './edit-fence'
-import { createMarkdownSkill, MARKDOWN_RULES } from './markdown-skill'
-import {
-  buildDocWriterRequest,
-  countMarkdownBlocks,
-  DOC_MAX_CHARS,
-  extractMarkdown,
-  type DocWriteResult,
-  type DocWriteSpec,
-} from './doc-writer'
+import { createMarkdownSkill } from './markdown-skill'
+import { type DocWriteResult, type DocWriteSpec } from './doc-writer'
+import { streamDocDraft } from './doc-draft'
 import { createSearchSkill } from './search-skill'
 import { createElectronTransport } from './transport'
 import { EditQueueCard } from './EditQueueCard'
@@ -148,8 +141,6 @@ function assetFileName(rel: string): string {
   }
 }
 const TOOL_OUTPUT_MAX_CHARS = 2000
-/** progress chip refresh while a write streams */
-const CHIP_UPDATE_MS = 400
 
 interface ToolActivity {
   name: string
@@ -257,7 +248,7 @@ export interface MarkdownAiDeps {
 const openDesktopModelSettings = () =>
   (window.markdownApi?.openAiModelSettings?.() ?? Promise.resolve()).catch(() => {})
 
-const MODEL_BRIDGE: AiModelPickerBridge = {
+export const MODEL_BRIDGE: AiModelPickerBridge = {
   getSettings: () => window.markdownApi?.getAiSettings?.() ?? Promise.resolve({} as AiSettings),
   onSettingsChanged: (handler) => window.markdownApi?.onAiSettingsChanged?.(handler) ?? (() => {}),
   // the chip's "Details" opens the desktop account settings; a web frame has none to open
@@ -519,59 +510,28 @@ export function AiPanel({
     onProgress: (markdown: string) => void,
     signal?: AbortSignal,
   ): Promise<DocWriteResult> => {
-    const { system, user, writer } = buildDocWriterRequest(
-      spec,
-      MARKDOWN_RULES,
-      aiLangDirective(langRef.current),
-    )
     const epoch = writerEpochRef.current
-    let closed = false
-    let chipTimer: ReturnType<typeof setTimeout> | null = null
-    let latest = ''
-    const updateChip = () => {
-      chipTimer = null
-      if (closed) return
-      const blocks = countMarkdownBlocks(latest)
-      patchLast((last) => ({
-        tools: last.tools?.map((tl) =>
-          tl.running ? { ...tl, summary: tGlobal('aiWritingDocument', { blocks }) } : tl,
-        ),
-      }))
-    }
-    const attempt = () =>
-      streamText({
-        transport: transportRef.current!,
-        system,
-        user,
-        signal,
-        maxChars: DOC_MAX_CHARS,
-        writer,
-        extract: (raw) => ({ text: extractMarkdown(raw) }),
-        onProgress: (markdown) => {
-          if (closed) return
-          latest = markdown
-          onProgress(markdown)
-          if (chipTimer === null) chipTimer = setTimeout(updateChip, CHIP_UPDATE_MS)
-        },
-      })
-    let outcome = await attempt()
-    if (outcome.status === 'empty' && !signal?.aborted) outcome = await attempt()
-    closed = true
-    if (chipTimer !== null) clearTimeout(chipTimer)
-    if (outcome.status === 'complete') return { ok: true, markdown: outcome.text }
-    if (outcome.status === 'empty') return { ok: false, error: outcome.error }
-    if (epoch !== writerEpochRef.current) return { ok: false, error: 'the chat was reset' }
-    // the draft stays in the document while the user decides
-    const keep = await new Promise<boolean>((resolve) => {
-      partialResolverRef.current = resolve
-      setActivePartial({ blocks: countMarkdownBlocks(outcome.text) })
-    })
-    return keep
-      ? { ok: true, markdown: outcome.text, truncated: true }
-      : {
-          ok: false,
-          error: `${outcome.reason}${outcome.error ? `: ${outcome.error}` : ''}; the user discarded the partial content`,
-        }
+    return streamDocDraft(
+      transportRef.current!,
+      spec,
+      aiLangDirective(langRef.current),
+      onProgress,
+      signal,
+      {
+        onBlocks: (blocks) =>
+          patchLast((last) => ({
+            tools: last.tools?.map((tl) =>
+              tl.running ? { ...tl, summary: tGlobal('aiWritingDocument', { blocks }) } : tl,
+            ),
+          })),
+        askKeep: (blocks) =>
+          new Promise<boolean>((resolve) => {
+            partialResolverRef.current = resolve
+            setActivePartial({ blocks })
+          }),
+        isStale: () => epoch !== writerEpochRef.current,
+      },
+    )
   }
   const runDocWriterRef = useRef(runDocWriter)
   runDocWriterRef.current = runDocWriter
@@ -1998,7 +1958,7 @@ function IconNewChat(): ReactElement {
   )
 }
 
-function IconCollapse(): ReactElement {
+export function IconCollapse(): ReactElement {
   return (
     <svg
       width={15}

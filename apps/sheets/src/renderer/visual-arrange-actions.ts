@@ -67,6 +67,8 @@ export interface VisualArrangeContext {
   refreshCellImages: (state: LazyWorkbookState) => void
   viewImage: (dataUrl: string) => void
   openPicturePane: (visualId: string) => void
+  /// Runs work that changes the workbook only after a wait, so that a save waits for it.
+  working?: (work: () => Promise<void>) => Promise<void>
 }
 
 /// Pixel size of the frame the dialog edits (unzoomed sheet pixels).
@@ -108,6 +110,10 @@ export function visualFrameInfo(
   return { width: frame.width, height: frame.height }
 }
 
+function runWorking(ctx: VisualArrangeContext, work: () => Promise<void>): void {
+  void (ctx.working?.(work) ?? work())
+}
+
 /// Dispatches a `visual:` command; false when the command is not one.
 export function handleVisualCommand(
   ctx: VisualArrangeContext,
@@ -124,7 +130,7 @@ export function handleVisualCommand(
     return true
   }
   if (group === 'float-from-cell') {
-    void floatCellPicture(ctx)
+    runWorking(ctx, () => floatCellPicture(ctx))
     return true
   }
   if (!runtime || !visualId) return true
@@ -145,8 +151,8 @@ export function handleVisualCommand(
   switch (group) {
     case 'cut':
     case 'copy':
-      void copyVisual(ctx, visual).then((copied) => {
-        if (!copied) return
+      runWorking(ctx, async () => {
+        if (!(await copyVisual(ctx, visual)) || ctx.lazyWorkbookRef.current !== state) return
         if (group === 'cut') ctx.shapeEditRef.current(visualId, { remove: true })
         else ctx.setMessage(t('appVisualCopied'))
       })
@@ -172,7 +178,7 @@ export function handleVisualCommand(
       if (visual.kind === 'ole') void openEmbeddedObject(state, visual)
       return true
     case 'embed-in-cell':
-      void embedVisualInCell(ctx, runtime, state, visual)
+      runWorking(ctx, () => embedVisualInCell(ctx, runtime, state, visual))
       return true
     case 'z':
       reorder(ctx, runtime, state, visual, argument as ZOrderOp)
@@ -551,6 +557,7 @@ async function embedVisualInCell(
     ctx.setMessage(t('appVisualEmbedFailed'))
     return
   }
+  if (ctx.lazyWorkbookRef.current !== state) return
   const journal = state.editJournal
   const { fromRow: row, fromColumn: column } = visual.anchor
   const chartPath = state.file.visuals.find((candidate) => candidate.id === visual.id)?.chartPath

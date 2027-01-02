@@ -92,22 +92,17 @@ import { workedStepsLabel } from './worked-steps'
 import { createDocumentSkill } from './html-skill'
 import { createFilesSkill } from './files-skill'
 import { createIntentSkill, type PageIntent } from './intent'
-import {
-  buildPageWriterRequest,
-  streamPage,
-  type PageWriteResult,
-  type PageWriteSpec,
-} from './page-writer'
-import {
-  buildBriefWriterRequest,
-  streamBrief,
-  type BriefPlanSpec,
-  type BriefPlanResult,
-} from './brief-writer'
+import type { PageWriteResult, PageWriteSpec } from './page-writer'
+import type { BriefPlanSpec, BriefPlanResult } from './brief-writer'
+import { writeBrief, writePage } from './writers'
+import { EDIT_STARTERS, GENERATE_STARTERS, WRITE_STARTERS } from './starters'
+import { IntentBar } from './IntentBar'
+import { PartialPageCard } from './PartialPageCard'
 import type { BriefDecision, ClarifyQuestion, HtmlDocAccess } from './tools'
 import type { Brief } from '../document/brief'
 import { isDocEmpty } from '../document/blank'
 import { BriefCard } from '../components/BriefCard'
+import { IconCollapse } from '../components/IconCollapse'
 import { createSearchSkill } from './search-skill'
 import { pastedBase64Image } from './base64-paste'
 import { createElectronTransport } from './transport'
@@ -124,24 +119,6 @@ import {
 import { buildProjection } from './redact'
 
 const readAttachmentPreview = (path: string) => window.htmlApi.readAttachmentImage(path)
-
-/** [chip label, composer prefill]: blank page → design something new; page with content → rework it */
-const GENERATE_STARTERS = [
-  ['aiStarterLanding', 'aiStarterLandingPrompt'],
-  ['aiStarterReport', 'aiStarterReportPrompt'],
-  ['aiStarterPoster', 'aiStarterPosterPrompt'],
-  ['aiStarterWorkspace', 'aiStarterWorkspacePrompt'],
-] as const
-const WRITE_STARTERS = [
-  ['aiStarterArticle', 'aiStarterArticlePrompt'],
-  ['aiStarterAnnouncement', 'aiStarterAnnouncementPrompt'],
-  ['aiStarterGuide', 'aiStarterGuidePrompt'],
-] as const
-const EDIT_STARTERS = [
-  ['aiStarterExtractBrief', 'aiStarterExtractBriefPrompt'],
-  ['aiStarterRecolor', 'aiStarterRecolorPrompt'],
-  ['aiStarterUnify', 'aiStarterUnifyPrompt'],
-] as const
 
 /** clipboard bitmap MIME → attachment extension (matches ATTACHMENT_IMAGE_EXTS) */
 const PASTE_MIME_EXT: Record<string, string> = {
@@ -332,13 +309,10 @@ export interface HtmlAiDeps {
   previewDraft(html: string | null): void
 }
 
-/** how often the streaming draft is pushed into the preview mirror */
-const DRAFT_PREVIEW_MS = 400
-
 /** the model chip's "Details" (one function: the picker keys an effect on its identity) */
 const openDesktopModelSettings = () => window.htmlApi.openAiModelSettings().catch(() => {})
 
-const MODEL_BRIDGE: AiModelPickerBridge = {
+export const MODEL_BRIDGE: AiModelPickerBridge = {
   getSettings: () => window.htmlApi.getAiSettings(),
   onSettingsChanged: (handler) => window.htmlApi.onAiSettingsChanged(handler),
   // the chip's "Details" opens the desktop account settings; a web frame has none to open
@@ -670,95 +644,35 @@ export const AiPanel = memo(function AiPanel({
     transportRef.current = createElectronTransport(() => settingsRef.current!)
   }
 
-  /**
-   * Whole-page generation: one tool-less request whose reply is the HTML, streamed
-   * into the preview mirror as it arrives. A stream that stops early leaves the user
-   * a keep-or-discard choice; a stream that produced nothing is retried once.
-   */
-  const runPageWriter = async (
-    spec: PageWriteSpec,
-    signal?: AbortSignal,
-  ): Promise<PageWriteResult> => {
-    const { system, user, writer } = buildPageWriterRequest(spec, aiLangDirective(langRef.current))
-    let draft = ''
-    let timer: number | null = null
-    let closed = false
-    const flush = () => {
-      timer = null
-      if (closed) return
-      depsRef.current.previewDraft(draft)
-      const lines = draft.split('\n').length
-      patchLast((last) => ({
-        tools: last.tools?.map((tl) =>
-          tl.running ? { ...tl, summary: tGlobal('aiWritingPage', { lines }) } : tl,
-        ),
-      }))
-    }
-    const attempt = () =>
-      streamPage({
-        transport: transportRef.current!,
-        system,
-        user,
-        signal,
-        writer,
-        onProgress: (html) => {
-          if (closed) return
-          draft = html
-          if (timer === null) timer = window.setTimeout(flush, DRAFT_PREVIEW_MS)
-        },
-      })
-    let outcome = await attempt()
-    if (outcome.status === 'empty' && !signal?.aborted) outcome = await attempt()
-    // nothing may touch the mirror after this point, or the overlay would outlive the landed page
-    closed = true
-    if (timer !== null) window.clearTimeout(timer)
-    timer = null
-    const done = () => depsRef.current.previewDraft(null)
-    if (outcome.status === 'complete') {
-      done()
-      return { ok: true, html: outcome.html }
-    }
-    if (outcome.status === 'empty') {
-      done()
-      return { ok: false, error: outcome.error }
-    }
-    // the draft stays visible while the user decides what to do with it
-    depsRef.current.previewDraft(outcome.html)
-    const keep = await new Promise<boolean>((resolve) => {
-      partialResolverRef.current = resolve
-      setActivePartial({ lines: outcome.html.split('\n').length })
+  /** the running tool's line in the chat says how far its writer is */
+  const noteRunningTool = (summary: string) =>
+    patchLast((last) => ({
+      tools: last.tools?.map((tl) => (tl.running ? { ...tl, summary } : tl)),
+    }))
+
+  const runPageWriter = (spec: PageWriteSpec, signal?: AbortSignal): Promise<PageWriteResult> =>
+    writePage(spec, {
+      transport: transportRef.current!,
+      lang: langRef.current,
+      signal,
+      preview: (html) => depsRef.current.previewDraft(html),
+      onLines: (lines) => noteRunningTool(tGlobal('aiWritingPage', { lines })),
+      askKeep: (lines) =>
+        new Promise((resolve) => {
+          partialResolverRef.current = resolve
+          setActivePartial({ lines })
+        }),
     })
-    done()
-    return keep
-      ? { ok: true, html: outcome.html, truncated: true }
-      : {
-          ok: false,
-          error: `${outcome.reason}${outcome.error ? `: ${outcome.error}` : ''}; the user discarded the partial page`,
-        }
-  }
   const runPageWriterRef = useRef(runPageWriter)
   runPageWriterRef.current = runPageWriter
 
-  /** Brief drafting: one tool-less request over the conversation transcript; an empty reply is retried once. */
-  const runBriefWriter = async (
-    spec: BriefPlanSpec,
-    signal?: AbortSignal,
-  ): Promise<BriefPlanResult> => {
-    const { system, user, writer } = buildBriefWriterRequest(
-      spec,
-      loopRef.current?.messages ?? [],
-      aiLangDirective(langRef.current),
-    )
-    patchLast((last) => ({
-      tools: last.tools?.map((tl) =>
-        tl.running ? { ...tl, summary: tGlobal('aiDraftingBrief') } : tl,
-      ),
-    }))
-    const attempt = () =>
-      streamBrief({ transport: transportRef.current!, system, user, signal, writer })
-    let result = await attempt()
-    if (!result.ok && !signal?.aborted) result = await attempt()
-    return result
+  const runBriefWriter = (spec: BriefPlanSpec, signal?: AbortSignal): Promise<BriefPlanResult> => {
+    noteRunningTool(tGlobal('aiDraftingBrief'))
+    return writeBrief(spec, loopRef.current?.messages ?? [], {
+      transport: transportRef.current!,
+      lang: langRef.current,
+      signal,
+    })
   }
   const runBriefWriterRef = useRef(runBriefWriter)
   runBriefWriterRef.current = runBriefWriter
@@ -1925,24 +1839,7 @@ export const AiPanel = memo(function AiPanel({
       )}
       {activePartial && !activeClarify && !activeBrief && (
         <div className="ai-composer">
-          <div className="brief-card ai-partial-card" role="group" aria-label={t('aiPartialTitle')}>
-            <div className="ai-partial-title">{t('aiPartialTitle')}</div>
-            <div className="ai-partial-body">
-              {t('aiPartialBody', { lines: activePartial.lines })}
-            </div>
-            <div className="brief-actions">
-              <button type="button" className="brief-btn" onClick={() => decidePartial(false)}>
-                {t('aiPartialDiscard')}
-              </button>
-              <button
-                type="button"
-                className="brief-btn primary"
-                onClick={() => decidePartial(true)}
-              >
-                {t('aiPartialAdopt')}
-              </button>
-            </div>
-          </div>
+          <PartialPageCard lines={activePartial.lines} onDecide={decidePartial} />
           <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       )}
@@ -1951,51 +1848,13 @@ export const AiPanel = memo(function AiPanel({
         style={activeClarify || activeBrief || activePartial ? { display: 'none' } : undefined}
       >
         {chat.length === 0 && docEmpty && !readOnly && (
-          <div className="ai-intent-bar">
-            <div className="ai-intent-label">{t('aiIntentLabel')}</div>
-            <div className="ai-intent-cards" role="radiogroup" aria-label={t('aiIntentLabel')}>
-              {(
-                [
-                  ['design', 'aiIntentDesign', 'aiIntentDesignDesc'],
-                  ['write', 'aiIntentWrite', 'aiIntentWriteDesc'],
-                ] as const
-              ).map(([kind, title, desc]) => (
-                <button
-                  key={kind}
-                  type="button"
-                  role="radio"
-                  aria-checked={intent === kind}
-                  className={`ai-intent-card${intent === kind ? ' selected' : ''}`}
-                  data-tip={t(desc)}
-                  onClick={() => {
-                    setIntent(kind)
-                    inputRef.current?.focus()
-                  }}
-                >
-                  <span className="ai-intent-card-icon" aria-hidden>
-                    {kind === 'design' ? (
-                      <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
-                        <rect x="2.5" y="2.5" width="15" height="15" rx="2.5" />
-                        <path d="M2.5 7.5h15M7.5 7.5v10" />
-                      </svg>
-                    ) : (
-                      <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
-                        <path d="M4 15.5h12M4 4.5h12M4 8.2h12M4 11.8h8" />
-                      </svg>
-                    )}
-                  </span>
-                  <span className="ai-intent-card-title">{t(title)}</span>
-                  {intent === kind && (
-                    <span className="ai-intent-card-check" aria-hidden>
-                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                        <path d="M2 5.2l2.2 2.2L8 3" />
-                      </svg>
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
+          <IntentBar
+            intent={intent}
+            onPick={(kind) => {
+              setIntent(kind)
+              inputRef.current?.focus()
+            }}
+          />
         )}
         {!readOnly && editQueue.length > 0 && (
           <EditQueueCard
@@ -2140,25 +1999,6 @@ function IconNewChat(): ReactElement {
       />
       <path d="M12.2 9.4v4M10.2 11.4h4" />
     </Svg>
-  )
-}
-
-function IconCollapse(): ReactElement {
-  return (
-    <svg
-      width={15}
-      height={15}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.2"
-      strokeLinecap="round"
-      aria-hidden
-    >
-      <rect x="1.5" y="2.5" width="13" height="11" rx="1" />
-      <path d="M5.5 2.5v11" />
-      <path d="M12.5 8H8.1M9.8 5.9 7.7 8l2.1 2.1" strokeWidth="1.3" strokeLinejoin="round" />
-    </svg>
   )
 }
 

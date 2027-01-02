@@ -1237,7 +1237,7 @@ export const ms = {
   ribbonCmpDlgLabelReason: 'Setiap perbezaan membawa nama di sebelah dokumen yang disemak',
   ribbonCmpDlgNewDoc: 'Dokumen baharu',
   ribbonCmpDlgNewOnlyReason:
-    'Komen, pengepala dan pengaki serta nota hanya dibandingkan apabila perubahan ditunjukkan dalam dokumen baharu.',
+    'Komen, pengepala dan pengaki, nota, kotak teks serta medan hanya dibandingkan apabila perubahan ditunjukkan dalam dokumen baharu.',
   ribbonCmpDlgNotes: 'Nota kaki dan nota hujung',
   ribbonCmpDlgOriginal: 'Dokumen asal',
   ribbonCmpDlgOriginalLabelHint:

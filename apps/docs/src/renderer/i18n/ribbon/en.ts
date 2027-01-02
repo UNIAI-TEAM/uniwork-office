@@ -1227,7 +1227,7 @@ export const en = {
   ribbonCmpDlgLabelReason: 'Every difference carries the name on the revised side',
   ribbonCmpDlgNewDoc: 'New document',
   ribbonCmpDlgNewOnlyReason:
-    'Comments, headers and footers, and notes are compared only when the changes are shown in a new document.',
+    'Comments, headers and footers, notes, text boxes and fields are compared only when the changes are shown in a new document.',
   ribbonCmpDlgNotes: 'Footnotes and endnotes',
   ribbonCmpDlgOriginal: 'Original document',
   ribbonCmpDlgOriginalLabelHint:

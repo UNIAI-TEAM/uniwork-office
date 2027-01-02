@@ -79,6 +79,6 @@ describe('HTML print wiring', () => {
     // is what made every failure look like a success to the renderer.
     const main = await source(MAIN)
     const handler = main.slice(main.indexOf('HTML_CHANNELS.printHtml,'))
-    expect(handler).toMatch(/return printHtml\(request\.html, savePathByWc\.get\(e\.sender\.id\)\)/)
+    expect(handler).toMatch(/return printHtml\(exportPage\(request\.html, [^)]*\)\)/)
   })
 })

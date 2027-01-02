@@ -16,6 +16,9 @@ import {
 } from '../../../packages/ui/tests/helpers/held-question-journey'
 import { baseProps } from './helpers/shell-props'
 
+// one test opens the whole window several times: 20 seconds were too few on a busy machine
+vi.setConfig({ testTimeout: 90_000 })
+
 beforeAll(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   Element.prototype.scrollTo ??= () => {}

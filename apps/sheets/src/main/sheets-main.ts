@@ -94,6 +94,7 @@ import {
   observeStandaloneUserFiles,
   isHiddenExport,
 } from '@genoffice/electron-utils'
+import type { UserSaveHook } from '@genoffice/electron-utils/editor-policy'
 import { paintThemeSurfaceWhileLoading } from '@genoffice/electron-utils/view-background'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
@@ -1360,9 +1361,99 @@ function hostWindowFor(wc: WebContents): BrowserWindow | undefined {
   return sheetsShellWindow && !sheetsShellWindow.isDestroyed() ? sheetsShellWindow : undefined
 }
 
+/**
+ * A Save opened the file it wrote beside the session it saved. The renderer goes on
+ * with one of them and closes the other, which ends the Save: UniWork hears of it
+ * then, once, however many writes it took. Going on with the written file is the
+ * only end that leaves nothing unsaved; every other one is behind the workbook.
+ */
+interface HeldSave {
+  kept: string
+  /** what the renderer calls the workbook until it has the answer of this save */
+  readonly knownAs: string
+  readonly next: string
+  readonly origin: ReturnType<typeof uniworkRequestOrigin> | undefined
+  /** the path UniWork is told of */
+  readonly notify: string | undefined
+  /** another write of the same Save is announced */
+  more: boolean
+  /** a write of the same Save is running: it alone ends the Save, whatever is closed meanwhile */
+  writing: boolean
+}
+
+function heldSaveOf(entry: SheetsTabSession, sessionId: string): HeldSave | undefined {
+  return [...entry.heldSaves].find((held) => held.kept === sessionId || held.next === sessionId)
+}
+
+function endHeldSave(entry: SheetsTabSession, held: HeldSave, behind: boolean): void {
+  if (!entry.heldSaves.delete(held)) return
+  if (held.notify !== undefined) notifyUniworkUserSave(held.notify, behind)
+}
+
+/** What a save wrote, by the digests of its own bytes; a file is never read back for them. */
+interface WrittenFile {
+  readonly path: string
+  readonly sha256: string
+  readonly csvSha: string | undefined
+}
+
+/** The session wrote this itself: it is no outside change to its next save. */
+function knowWrittenFile(
+  entry: SheetsTabSession,
+  sessionId: string | undefined,
+  written: WrittenFile,
+): void {
+  const session = sessionId === undefined ? undefined : entry.sessions.get(sessionId)
+  if (session === undefined) return
+  const { path, sha256, csvSha } = written
+  entry.sessions.set(sessionId!, {
+    ...session,
+    ...(session.path === path ? { sha256 } : {}),
+    ...(session.restoreTarget === path ? { restoreTargetSha: sha256 } : {}),
+    ...(session.csvSourcePath !== undefined && csvSha !== undefined
+      ? { csvSourceSha: csvSha }
+      : {}),
+  })
+}
+
+/**
+ * The kept session is the same workbook still, now saved as the file of `nextId`:
+ * only what it reads and saves from is its own.
+ */
+function adoptSavedFile(
+  entry: SheetsTabSession,
+  keptId: string,
+  nextId: string,
+  sharesTempDir: boolean,
+): void {
+  const kept = entry.sessions.get(keptId)
+  const next = entry.sessions.get(nextId)
+  if (next === undefined) return
+  const importTempDir = kept?.importTempDir
+  const tempDir = importTempDir === undefined ? {} : { importTempDir }
+  if (sharesTempDir) entry.sessions.set(nextId, { ...next, ...tempDir })
+  if (kept === undefined) return
+  const { snapshotPath, sheetNames, automaticRecoveryDisabled } = kept
+  entry.sessions.set(keptId, {
+    ...next,
+    snapshotPath,
+    sheetNames,
+    automaticRecoveryDisabled,
+    ...tempDir,
+  })
+}
+
 interface SheetsTabSession {
   /** its unsaved work was given up and the tab is closed: no recovery copy may be written any more */
   workDropped?: boolean
+  /** the Saves whose workbook is not settled yet: what was open, and the file it wrote */
+  readonly heldSaves: Set<HeldSave>
+  /** the last save, password change or recovery of this tab: the next one waits for its end */
+  turn: Promise<unknown> | null
+  /** sessions of an engine that died, and the ones that go on for them */
+  readonly recoveredAs: Map<string, string>
+  /** counts the workbooks opened over another one; a save and a recovery leave it */
+  workbook: number
   /** the would-be path of the new workbook that a quiet save is swapping: it has no session meanwhile */
   swappingNew?: string
   readonly webContents: WebContents
@@ -1380,6 +1471,31 @@ interface SheetsTabSession {
   /** One Save As dialog result for the workbook being exported. */
   csvSaveAs?: { sessionId: string; path: string }
   pendingPasswordPath?: string
+}
+
+/**
+ * A save, a password change and a recovery each read the session, wait, and write it
+ * back. One after the other, so that the next one always starts from what the last left.
+ */
+function inTurn<T>(entry: SheetsTabSession, run: () => Promise<T>): Promise<T> {
+  const mine = entry.turn === null ? run() : entry.turn.then(run)
+  const ended: Promise<void> = mine.then(
+    () => over(),
+    () => over(),
+  )
+  const over = (): void => {
+    if (entry.turn === ended) entry.turn = null
+  }
+  entry.turn = ended
+  return mine
+}
+
+/** The session an id stands for now: a request can be older than the recovery it waited for. */
+function liveSessionId(entry: SheetsTabSession, id: string): string {
+  let live = id
+  while (!entry.sessions.has(live) && entry.recoveredAs.has(live))
+    live = entry.recoveredAs.get(live)!
+  return live
 }
 
 /** per-tab session state, keyed by webContents.id — replaces the old single-window closures
@@ -1514,6 +1630,10 @@ function registerSheetsSession(webContents: WebContents, client: XlsxSidecarClie
     webContents,
     client,
     sessions: new Map(),
+    heldSaves: new Set(),
+    turn: null,
+    recoveredAs: new Map(),
+    workbook: 0,
     displayedSessionId: null,
     aiStreams: new Map(),
     saveTransfers: new SaveEditsTransferStore(),
@@ -1530,6 +1650,7 @@ function registerSheetsSession(webContents: WebContents, client: XlsxSidecarClie
       // Free pending chunked-save uploads with the tab (the sweep timer's
       // closure would otherwise keep them reachable until the idle expiry).
       entry.saveTransfers.dispose()
+      for (const held of entry.heldSaves) if (!held.writing) endHeldSave(entry, held, true)
       void closeAllSessions(entry)
     }
     if (activeSheetsWebContents === webContents) activeSheetsWebContents = null
@@ -2597,17 +2718,11 @@ export function registerSheetsIpc(): void {
     })
   })
 
-  /// `explicitPath` re-opens a known file without the picker or the shell
-  /// queue — the crash-recovery entry point. It runs the SAME pipeline
-  /// (prepareWorkbookForOpen + openWorkbookSession + the opened hook) as a
-  /// user-picked or shell-queued open, so a recovered workbook is a normal
-  /// session rather than a merge source.
+  /// `explicitPath` opens a known file without the picker or the shell queue.
   const openSelectedWorkbook = async (
     event: IpcMainInvokeEvent,
     explicitPath?: string,
     password?: string,
-    /// The open workbook again, after the engine crashed: its edits stay.
-    reopening = false,
   ) => {
     const entry = sessionFor(event)
     if (password === undefined) delete entry.pendingPasswordPath
@@ -2643,7 +2758,7 @@ export function registerSheetsIpc(): void {
     // Don't Save gives the open workbook up only once the picked one has
     // replaced it: a cancelled password prompt or a failed open leaves it open.
     const owner = event.sender.id
-    if (!reopening && password === undefined) {
+    if (password === undefined) {
       recoveryToDropOnOpen.delete(owner)
       const dontSave = (): void => {
         recoveryToDropOnOpen.set(owner, { picked: path, copies: newWorkbooksWithWork(owner) })
@@ -2770,16 +2885,17 @@ export function registerSheetsIpc(): void {
       }
       return null
     }
-    // only the open that was asked about: a reopen after an engine crash, or
-    // another file, leaves the copies of a workbook that is still open
+    // only the open that was asked about: another file leaves the copies of a
+    // workbook that is still open
     const dropped = recoveryToDropOnOpen.get(owner)
-    if (!reopening && dropped?.picked === path) {
+    if (dropped?.picked === path) {
       dropped.copies.forEach(forgetUnsavedNewRecovery)
       recoveryToDropOnOpen.delete(owner)
     }
     delete entry.pendingPasswordPath
     entry.pickedLinkSources.clear()
     entry.displayedSessionId = result.sessionId
+    entry.workbook += 1
     // an unsaved new workbook's tab already shows the untitled name; its temp
     // backing path must not become a recent file
     if (!prepared.unsavedNew) workbookOpenedHook?.(event.sender, path)
@@ -2826,7 +2942,7 @@ export function registerSheetsIpc(): void {
   })
 
   ipcMain.handle(IPC_CHANNELS.updateWorkbookPassword, async (event, input: unknown) => {
-    const { sessionId, newPassword } = z
+    const request = z
       .object({
         sessionId: z.string().uuid(),
         newPassword: z.string().min(1).max(1024),
@@ -2834,6 +2950,14 @@ export function registerSheetsIpc(): void {
       .strict()
       .parse(input)
     const entry = sessionFor(event)
+    return inTurn(entry, () => changePassword(entry, request))
+  })
+
+  const changePassword = async (
+    entry: SheetsTabSession,
+    { sessionId: requested, newPassword }: { sessionId: string; newPassword: string },
+  ) => {
+    const sessionId = liveSessionId(entry, requested)
     const session = entry.sessions.get(sessionId)
     if (!session) throw new Error('Unknown workbook session.')
     if (session.password === undefined) {
@@ -2853,21 +2977,28 @@ export function registerSheetsIpc(): void {
     const encryptedBytes = encryptOoxml(await readFile(session.snapshotPath), newPassword)
     await atomicWriteFile(session.path, encryptedBytes)
     const sha256 = createHash('sha256').update(encryptedBytes).digest('hex')
-    entry.sessions.set(sessionId, { ...session, password: newPassword, sha256 })
+    // closed meanwhile, or read from another copy: only what was written here is new
+    const current = entry.sessions.get(sessionId)
+    if (current) entry.sessions.set(sessionId, { ...current, password: newPassword, sha256 })
     clearWorkbookRecovery(session.path)
     return { sha256, fileBytes: encryptedBytes.byteLength, passwordProtected: true as const }
-  })
+  }
 
-  /** Opens the working copy of `prior` again after the engine died, as the same kind of session. */
+  /** Opens `prior` again after the engine died, as the same kind of session. */
   const reopenWorkingCopy = async (
     event: Electron.IpcMainInvokeEvent,
     prior: SessionInfo,
   ): Promise<WorkbookFile | null> => {
     const entry = sessionFor(event)
+    const priorId = entry.displayedSessionId!
     if (!existsSync(prior.path)) throw new Error('Workbook file not found.')
     // importTempDir stays out of the options: a failed open removes it, and it
     // holds the only copy the user's unsaved work can still be opened from
     const result = await openWorkbookSession(entry.client, prior.path, entry.sessions, {
+      // Its own bytes again: the unsaved edits were made on these. The file may hold
+      // them already, written by a save that the workbook has gone on from.
+      snapshot: prior,
+      progressive: prior.suggestSaveAs === undefined && prior.csvSourcePath === undefined,
       suggestSaveAs: prior.suggestSaveAs,
       csvImport: prior.csvImport,
       csvSourcePath: prior.csvSourcePath,
@@ -2878,46 +3009,44 @@ export function registerSheetsIpc(): void {
       password: prior.password,
     })
     if (result === null) return null
-    const reopened = entry.sessions.get(result.sessionId)!
-    if (event.sender.isDestroyed()) {
+    const reopened = entry.sessions.get(result.sessionId)
+    // closed, or another workbook opened in its place, while this one was read: it is
+    // nobody's. Its directory went with the prior session, or goes with the tab.
+    const live = entry.sessions.get(priorId)
+    if (
+      reopened === undefined ||
+      live === undefined ||
+      entry.displayedSessionId !== priorId ||
+      event.sender.isDestroyed()
+    ) {
       entry.sessions.delete(result.sessionId)
+      if (reopened === undefined) return null
       await cleanupSessionResources({
         tempRoot: app.getPath('temp'),
         snapshotPath: reopened.snapshotPath,
-        importTempDir: prior.importTempDir,
+        importTempDir: event.sender.isDestroyed() ? prior.importTempDir : undefined,
         closeSidecar: () => entry.client.close(result.sessionId),
       })
       return null
     }
-    const {
-      importTempDir,
-      restoreTargetSha: _restoreTargetSha,
-      csvSourceSha: _csvSourceSha,
-      ...rest
-    } = { ...reopened, importTempDir: prior.importTempDir }
-    entry.sessions.set(result.sessionId, {
-      ...rest,
-      ...(importTempDir === undefined ? {} : { importTempDir }),
-      // the digests of the first open: the original may have changed since, and
-      // the next save has to notice
-      ...(prior.restoreTargetSha === undefined ? {} : { restoreTargetSha: prior.restoreTargetSha }),
-      ...(prior.csvSourceSha === undefined ? {} : { csvSourceSha: prior.csvSourceSha }),
-    })
+    // The live session says what the workbook is: where it saves to, and by which
+    // digests the next save notices an outside change. Only the copy it reads from is new.
+    entry.sessions.set(result.sessionId, { ...live, snapshotPath: reopened.snapshotPath })
     // The new session stands in for the dead one, which would otherwise count as
     // another unsaved workbook of this tab. The directory and the recovery copy
-    // now belong to the new session.
-    for (const [id, session] of entry.sessions) {
-      if (session !== prior) continue
-      entry.saveTransfers.discardSession(id)
-      entry.sessions.delete(id)
-      await cleanupSessionResources({
-        tempRoot: app.getPath('temp'),
-        snapshotPath: prior.snapshotPath,
-        importTempDir: undefined,
-        closeSidecar: () => entry.client.close(id),
-      })
-    }
+    // now belong to the new session, all of it before the next wait.
+    const held = heldSaveOf(entry, priorId)
+    if (held?.kept === priorId) held.kept = result.sessionId
+    // a save that is still sent under the old id finds its session, and its cells
+    entry.recoveredAs.set(priorId, result.sessionId)
+    entry.sessions.delete(priorId)
     entry.displayedSessionId = result.sessionId
+    await cleanupSessionResources({
+      tempRoot: app.getPath('temp'),
+      snapshotPath: live.snapshotPath,
+      importTempDir: undefined,
+      closeSidecar: () => entry.client.close(priorId),
+    })
     return result
   }
 
@@ -2926,27 +3055,27 @@ export function registerSheetsIpc(): void {
     // A crash re-open targets the file the user already has open, so a
     // missing/deleted file is a real failure rather than a reason to pop the
     // picker at someone who did not ask to open anything.
-    const priorSession = displayedSession(sessionFor(event))
+    const entry = sessionFor(event)
+    const priorId = entry.displayedSessionId
+    const priorSession = displayedSession(entry)
     // a crash re-open reopens THIS view's own workbook — the path was issued
     // by main at open time; anything else is an arbitrary open attempt
     if (
+      priorId === null ||
       !priorSession ||
-      (priorSession.path !== validated && priorSession.restoreTarget !== validated)
+      ![
+        priorSession.path,
+        priorSession.restoreTarget,
+        heldSaveOf(entry, priorId)?.knownAs,
+      ].includes(validated)
     )
       throw new Error('Workbook is not open in this view.')
-    // An import, a restored copy or a new workbook runs on a working copy that
-    // only its session knows is one: opened again as a plain file, a Save would
-    // land on that copy and report success.
-    if (
-      priorSession.suggestSaveAs !== undefined ||
-      priorSession.csvSourcePath !== undefined ||
-      priorSession.restoreTarget !== undefined
-    )
-      return reopenWorkingCopy(event, priorSession)
-    if (!existsSync(validated)) throw new Error('Workbook file not found.')
-    const ext = validated.slice(validated.lastIndexOf('.') + 1).toLowerCase()
-    if (!WORKBOOK_EXTS.has(ext)) throw new Error(`Unsupported workbook: ${ext}`)
-    return openSelectedWorkbook(event, validated, priorSession.password, true)
+    return inTurn(entry, async () => {
+      // a save that ran first may have given it another place, or closed it
+      const current = displayedSession(entry)
+      if (current === undefined || entry.displayedSessionId !== priorId) return null
+      return reopenWorkingCopy(event, current)
+    })
   })
 
   // Merge sources: same open pipeline as selectWorkbook, but multi-select,
@@ -3168,12 +3297,15 @@ export function registerSheetsIpc(): void {
     const id = entry.displayedSessionId
     if (!id) return null
     activeWorkbookSession(entry, id, true)
+    const workbook = entry.workbook
     const selection = await openFileDialog(event, {
       properties: ['openFile'],
       filters: [{ name: tm('filterSpreadsheets'), extensions: WORKBOOK_FILTER_EXTENSIONS }],
     })
     if (selection.canceled || selection.filePaths.length === 0) return null
-    activeWorkbookSession(entry, id, true)
+    // a save meanwhile gives the same workbook another session
+    if (entry.workbook !== workbook || !entry.displayedSessionId) return null
+    activeWorkbookSession(entry, entry.displayedSessionId, true)
     const picked = selection.filePaths[0]
     if (!picked || uniworkIsBound(picked) || uniworkRefusesOpen(picked)) return null
     entry.pickedLinkSources.add(picked)
@@ -3759,8 +3891,36 @@ export function registerSheetsIpc(): void {
 
   ipcMain.handle(IPC_CHANNELS.saveWorkbook, async (event, input: unknown) => {
     const entry = sessionFor(event)
-    const client = entry.client
     const request = resolveTransferredEdits(entry, workbookSaveRequestSchema.parse(input))
+    return inTurn(entry, () => settledSave(event, entry, request))
+  })
+
+  const settledSave = async (
+    event: Electron.IpcMainInvokeEvent,
+    entry: SheetsTabSession,
+    request: WorkbookSaveRequest,
+  ) => {
+    const writing = new Set<HeldSave>()
+    try {
+      const sessionId = liveSessionId(entry, request.sessionId)
+      return await saveWorkbook(event, entry, { ...request, sessionId }, writing)
+    } finally {
+      // refused or failed: the renderer ends the Save, and a tab that is gone cannot
+      for (const held of writing) {
+        held.writing = false
+        held.more = false
+        if (sheetsTabs.get(event.sender.id) !== entry) endHeldSave(entry, held, true)
+      }
+    }
+  }
+
+  const saveWorkbook = async (
+    event: Electron.IpcMainInvokeEvent,
+    entry: SheetsTabSession,
+    request: WorkbookSaveRequest,
+    writing: Set<HeldSave>,
+  ) => {
+    const client = entry.client
     const session = entry.sessions.get(request.sessionId)
     if (!session) throw new Error('Unknown workbook session.')
     // G5-03a: a Save As out of a locked document is refused before any dialog
@@ -3775,8 +3935,11 @@ export function registerSheetsIpc(): void {
     const mcpSave = request.targetPath !== undefined
     // resolved once: the save is judged twice below, and is reported at the end
     const requestOrigin = uniworkRequestOrigin(request)
-    const saveOrigin =
-      request.mode === 'save' && !mcpSave
+    // a following write of a Save that is not settled yet is judged as its first was
+    const held = heldSaveOf(entry, request.sessionId)
+    const saveOrigin = held
+      ? held.origin
+      : request.mode === 'save' && !mcpSave
         ? uniworkResolveCapture(
             requestOrigin,
             documentPath ?? (request.inPlace === true ? session.path : null),
@@ -3921,25 +4084,35 @@ export function registerSheetsIpc(): void {
     if (csvInPlace && request.csvContent === undefined) {
       throw new Error('Cannot save the CSV without its serialized content.')
     }
+    const holdsSession = request.keepSession !== undefined && request.keepSession !== false
+    const keptId = held?.kept ?? request.sessionId
+    // the workbook may be closed while this runs: the Save has not ended yet
+    if (held) {
+      held.writing = true
+      writing.add(held)
+    }
     const mutation =
       request.targetPath !== undefined && request.overwrite !== true
         ? await writeExclusiveWorkbook(client, session, request, targetPath)
         : await writeWorkbookTo(client, session, request, targetPath)
 
+    let written: WrittenFile = { path: targetPath, sha256: mutation.sha256, csvSha: undefined }
+    // from here on a failure leaves a session that can save again, not one that
+    // takes its own write for an outside change
+    const knowWritten = (): void => {
+      knowWrittenFile(entry, keptId, written)
+      if (keptId !== request.sessionId) knowWrittenFile(entry, request.sessionId, written)
+    }
+    knowWritten()
     if (csvInPlace && session.csvSourcePath !== undefined && request.csvContent !== undefined) {
-      // The temp copy already holds the saved bytes: refresh the session's
-      // guard digest first, so a failed CSV write-back below leaves a
-      // retryable session instead of stranding the next Save on
-      // errDiskChanged against its own write.
-      const savedSha = await sha256File(session.path).catch(() => undefined)
-      if (savedSha !== undefined && entry.sessions.has(request.sessionId)) {
-        entry.sessions.set(request.sessionId, { ...session, sha256: savedSha })
-      }
       // UTF-8 BOM so Excel decodes the reopened file correctly.
-      await atomicWriteFile(
-        session.csvSourcePath,
-        Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(request.csvContent, 'utf8')]),
-      )
+      const csv = Buffer.concat([
+        Buffer.from([0xef, 0xbb, 0xbf]),
+        Buffer.from(request.csvContent, 'utf8'),
+      ])
+      await atomicWriteFile(session.csvSourcePath, csv)
+      written = { ...written, csvSha: createHash('sha256').update(csv).digest('hex') }
+      knowWritten()
     }
 
     // An in-place save of cell edits leaves the session as it is: its save
@@ -3955,18 +4128,12 @@ export function registerSheetsIpc(): void {
       session.csvSourcePath === undefined &&
       session.restoreTarget === undefined &&
       session.password === undefined
-    // Without the written file's digest the next save would take this one
-    // for an outside change; the swap below reads it afresh.
-    const keptSha = keepsSession ? await sha256File(targetPath).catch(() => undefined) : undefined
-    if (keptSha !== undefined) {
+    if (keepsSession) {
       // a tab closed meanwhile has released the session: nothing to refresh
-      if (entry.sessions.get(request.sessionId) === session) {
-        entry.sessions.set(request.sessionId, {
-          ...session,
-          sha256: keptSha,
-          ...(session.unsavedNew ? { unsavedWork: true } : {}),
-        })
-        if (session.unsavedNew) await copyToNewWorkbookRecovery(entry, session, targetPath)
+      const current = entry.sessions.get(request.sessionId)
+      if (current !== undefined && session.unsavedNew) {
+        entry.sessions.set(request.sessionId, { ...current, unsavedWork: true })
+        await copyToNewWorkbookRecovery(entry, session, targetPath)
       }
       if (!session.unsavedNew) clearWorkbookRecovery(targetPath)
       return {
@@ -3979,37 +4146,59 @@ export function registerSheetsIpc(): void {
     // The sidecar session still streams the pre-save bytes; swap it for a
     // fresh session over the saved file so future reads match the disk state.
     const quietUnsavedNew = targetPath === session.path && session.unsavedNew === true
+    // An explicit Save wrote the file this document already was: the shell is told. Also
+    // for the flush the UniWork first save is waiting on: that session has no document
+    // path yet, so the gate above never reports it.
+    const userSavedPath = quietUnsavedNew
+      ? request.inPlace === true && saveOrigin !== 'capture'
+        ? session.path
+        : undefined
+      : uniworkDecision.fireHook
+        ? userTargetPath
+        : undefined
     if (quietUnsavedNew && session.suggestSaveAs !== undefined)
       entry.swappingNew = session.suggestSaveAs
-    let file: WorkbookFile | null
-    try {
-      entry.sessions.delete(request.sessionId)
+    // A CSV in-place save keeps saving into the temp copy, and a quiet save of
+    // an unsaved new workbook just wrote its backing file — the directory
+    // must survive the session swap.
+    const keepsTempDir = csvInPlace || quietUnsavedNew
+    const release = async (sessionId: string | undefined): Promise<void> => {
+      const released = sessionId === undefined ? undefined : entry.sessions.get(sessionId)
+      if (sessionId === undefined || (released === undefined && holdsSession)) return
+      entry.sessions.delete(sessionId)
       await cleanupSessionResources({
         tempRoot: app.getPath('temp'),
-        snapshotPath: session.snapshotPath,
-        // A CSV in-place save keeps saving into the temp copy, and a quiet save of
-        // an unsaved new workbook just wrote its backing file — the directory
-        // must survive the session swap.
-        importTempDir: csvInPlace || quietUnsavedNew ? undefined : session.importTempDir,
-        closeSidecar: () => client.close(request.sessionId),
+        snapshotPath: (released ?? session).snapshotPath,
+        importTempDir: keepsTempDir ? undefined : (released ?? session).importTempDir,
+        closeSidecar: () => client.close(sessionId),
       })
+    }
+    // a failed open removes the directory it was given; the kept session still needs it
+    const importTempDir = holdsSession ? undefined : session.importTempDir
+    let file: WorkbookFile | null = null
+    let failure: unknown
+    try {
+      if (!holdsSession) await release(request.sessionId)
       file = await openWorkbookSession(client, targetPath, entry.sessions, {
         ...(csvInPlace
           ? {
               csvImport: true,
               csvSourcePath: session.csvSourcePath,
-              importTempDir: session.importTempDir,
+              importTempDir,
             }
           : quietUnsavedNew
             ? {
                 suggestSaveAs: session.suggestSaveAs,
-                importTempDir: session.importTempDir,
+                importTempDir,
                 unsavedNew: true,
                 unsavedWork: true,
               }
             : {}),
         ...(session.password === undefined ? {} : { password: session.password }),
       })
+    } catch (error) {
+      if (!holdsSession) throw error
+      failure = error
     } finally {
       // the new session holds the name again; after a failed swap a copy stays and is offered
       delete entry.swappingNew
@@ -4017,27 +4206,87 @@ export function registerSheetsIpc(): void {
     // G5-04g: the save gate above already refused a locked target, so this is
     // unreachable in practice; a null here means the session could not be
     // swapped over the bytes we just wrote.
-    if (file === null) throw new Error('the saved workbook could not be reopened')
-    if (entry.displayedSessionId === request.sessionId) entry.displayedSessionId = file.sessionId
+    if (file === null) {
+      const reason =
+        failure instanceof Error ? failure.message : 'the saved workbook could not be reopened'
+      if (!holdsSession) throw new Error(reason)
+      // That it is on disk stays true: the kept session goes on with that said. A held
+      // save is ended by the renderer, or by the wrapper above when the tab is gone.
+      if (!held && userSavedPath !== undefined) notifyUniworkUserSave(userSavedPath, true)
+      return {
+        canceled: false,
+        sessionKept: true as const,
+        notReopened: reason,
+        touchedEntries: mutation.touchedEntries,
+      }
+    }
+    const nextId = file.sessionId
+    const opened = entry.sessions.get(file.sessionId)
+    // another program took the place between the write and the read: the workbook
+    // that stays open is not that file, and its next save must not write over it
+    if (
+      holdsSession &&
+      opened !== undefined &&
+      (opened.sha256 !== written.sha256 ||
+        (written.csvSha !== undefined && opened.csvSourceSha !== written.csvSha))
+    ) {
+      await release(file.sessionId)
+      throw new Error(tm('errDiskChanged'))
+    }
+    // both are asked right before each use: a tab can be closed, and another workbook
+    // opened in it, during every wait below
+    const tabGone = (): boolean => sheetsTabs.get(event.sender.id) !== entry
+    const shown = (): boolean =>
+      !tabGone() &&
+      entry.displayedSessionId !== null &&
+      [request.sessionId, keptId, held?.next, nextId].includes(entry.displayedSessionId)
+    // told here, or once the renderer has settled which of the two sessions goes on
+    const report = (path: string | undefined): void => {
+      const notify = held ? held.notify : path
+      if (held) entry.heldSaves.delete(held)
+      if (!holdsSession || tabGone()) {
+        if (notify !== undefined) notifyUniworkUserSave(notify, holdsSession)
+        return
+      }
+      entry.heldSaves.add({
+        kept: held?.kept ?? keptId,
+        knownAs: session.restoreTarget ?? session.path,
+        next: nextId,
+        origin: saveOrigin,
+        notify,
+        more: request.keepSession === 'more',
+        writing: false,
+      })
+    }
+    if (holdsSession && !tabGone()) {
+      await release(held?.next)
+      adoptSavedFile(entry, keptId, nextId, keepsTempDir)
+    } else if (entry.displayedSessionId === request.sessionId) {
+      entry.displayedSessionId = nextId
+    }
+    // closeAllSessions ran before this one was opened
+    if (tabGone() && entry.sessions.has(nextId)) await release(nextId)
+    const sessionKept = holdsSession ? { sessionKept: true as const } : {}
     // the swap retargets the tab: a Save As renames the file the picker
     // matches links against
-    if (!uniworkSamePath(sessionDocumentPath(session), targetPath)) entry.pickedLinkSources.clear()
+    if (shown() && !uniworkSamePath(sessionDocumentPath(session), targetPath))
+      entry.pickedLinkSources.clear()
     if (quietUnsavedNew) {
       // the temp path must not reach the title or recents
       await copyToNewWorkbookRecovery(entry, session, targetPath)
-      // the flush the UniWork first save is waiting on: the session has no document
-      // path yet, so the gate above never reports it - report the explicit Save here
-      if (request.inPlace === true && saveOrigin !== 'capture') notifyUniworkUserSave(session.path)
-      return { canceled: false, file, touchedEntries: mutation.touchedEntries }
+      report(userSavedPath)
+      return { canceled: false, file, ...sessionKept, touchedEntries: mutation.touchedEntries }
     }
     // Notify shell (if running) so it can update the tab title and record the
     // saved path in recent files (mirrors the open hook; covers Save As + first
     // save after converting an .xls/.csv import). A CSV session's user-visible
     // file is the original .csv, not the temp copy the xlsx save landed on.
-    workbookOpenedHook?.(
-      event.sender,
-      (csvInPlace ? session.csvSourcePath : undefined) ?? targetPath,
-    )
+    // the tab may show another workbook by now: its title stays its own
+    if (shown())
+      workbookOpenedHook?.(
+        event.sender,
+        (csvInPlace ? session.csvSourcePath : undefined) ?? targetPath,
+      )
     // The file on disk now carries these edits
     clearWorkbookRecovery(targetPath)
     if (session.suggestSaveAs !== undefined) {
@@ -4047,10 +4296,9 @@ export function registerSheetsIpc(): void {
     // Restored session saved (possibly Save As elsewhere): the unsaved work is
     // persisted, so the original's recovery copy must not re-offer it.
     if (session.restoreTarget !== undefined) clearWorkbookRecovery(session.restoreTarget)
-    // An explicit Save wrote the file this document already was: tell the shell.
-    if (uniworkDecision.fireHook) notifyUniworkUserSave(userTargetPath)
-    return { canceled: false, file, touchedEntries: mutation.touchedEntries }
-  })
+    report(userSavedPath)
+    return { canceled: false, file, ...sessionKept, touchedEntries: mutation.touchedEntries }
+  }
 
   // Chunked upload for edit sets too large to inline in one save request:
   // the renderer opens a transfer, streams ordered slices, then references
@@ -4058,7 +4306,8 @@ export function registerSheetsIpc(): void {
   ipcMain.handle(IPC_CHANNELS.saveEditsBegin, (event, input: unknown) => {
     const entry = sessionFor(event)
     const request = workbookSaveEditsBeginSchema.parse(input)
-    if (!entry.sessions.has(request.sessionId)) throw new Error('Unknown workbook session.')
+    if (!entry.sessions.has(liveSessionId(entry, request.sessionId)))
+      throw new Error('Unknown workbook session.')
     entry.saveTransfers.begin(request)
   })
 
@@ -4127,14 +4376,29 @@ export function registerSheetsIpc(): void {
     entry.saveTransfers.discardSession(validatedSessionId)
     const session = entry.sessions.get(validatedSessionId)
     if (!entry.sessions.delete(validatedSessionId)) return
-    if (entry.displayedSessionId === validatedSessionId) entry.displayedSessionId = null
+    // one of the two sessions of a Save: what they share stays with the other
+    const held = heldSaveOf(entry, validatedSessionId)
+    const isNext = held?.next === validatedSessionId
+    const otherId = isNext ? held?.kept : held?.next
+    const other = otherId === undefined ? undefined : entry.sessions.get(otherId)
+    const wasShown = entry.displayedSessionId === validatedSessionId
+    if (wasShown) entry.displayedSessionId = other === undefined ? null : otherId!
+    // The written file takes the place of the kept session: caught up. A kept session
+    // that is closed for another workbook leaves the end to the write, or to `next`.
+    if (held && !held.writing && (isNext || (wasShown && !held.more)))
+      endHeldSave(entry, held, isNext)
     if (session === undefined) return
-    if (session.unsavedNew && session.suggestSaveAs !== undefined)
+    if (
+      session.unsavedNew &&
+      session.suggestSaveAs !== undefined &&
+      other?.suggestSaveAs !== session.suggestSaveAs
+    )
       forgetUnsavedNewRecovery(session.suggestSaveAs)
     await cleanupSessionResources({
       tempRoot: app.getPath('temp'),
       snapshotPath: session.snapshotPath,
-      importTempDir: session.importTempDir,
+      importTempDir:
+        other?.importTempDir === session.importTempDir ? undefined : session.importTempDir,
       closeSidecar: () => entry.client.close(validatedSessionId),
     })
   })
@@ -4555,6 +4819,8 @@ async function writeWorkbookTo(
     if (session.password) {
       const encryptedBytes = encryptOoxml(await readFile(plainTargetPath), session.password)
       await atomicWriteFile(targetPath, encryptedBytes)
+      const sha256 = createHash('sha256').update(encryptedBytes).digest('hex')
+      mutation = { ...mutation, sha256 }
     }
   } finally {
     if (encryptedSaveTempDir) {
@@ -4707,6 +4973,8 @@ async function openWorkbookSession(
     unsavedWork?: boolean | undefined
     password?: string | undefined
     progressive?: boolean | undefined
+    /** the session to open once more from the bytes it was opened with */
+    snapshot?: SessionInfo | undefined
   },
 ): Promise<WorkbookFile | null> {
   // G5-04g: a workbook whose folder declares a store this build does not read
@@ -4725,13 +4993,17 @@ async function openWorkbookSession(
     unsavedWork,
     password,
     progressive,
+    snapshot,
   } = options ?? {}
+  const from = snapshot?.snapshotPath ?? path
   // Only a CFB container (the encrypted wrapper) is read into memory; a plain
   // zip package keeps the streamed copy + file digest so large workbooks do
   // not double their footprint at open.
-  const sourceBytes = (await isCfbWorkbookFile(path)) ? await readFile(path) : undefined
+  const sourceBytes = (await isCfbWorkbookFile(from)) ? await readFile(from) : undefined
   const encryptedBytes = sourceBytes && isEncryptedOoxml(sourceBytes) ? sourceBytes : undefined
-  const encrypted = encryptedBytes !== undefined
+  const encrypted =
+    encryptedBytes !== undefined ||
+    (snapshot?.password !== undefined && suggestSaveAs === undefined)
   if (encryptedBytes && password === undefined) {
     throw new WorkbookPasswordError('This workbook is password-protected.')
   }
@@ -4740,14 +5012,14 @@ async function openWorkbookSession(
   // everything the session serves — cell reads, media, recalc, saves — comes
   // from the same bytes, even if the file on disk changes right after the
   // copy. The digest also describes exactly those bytes.
-  const snapshotPath = await snapshotWorkbook(path, snapshotBytes)
+  const snapshotPath = await snapshotWorkbook(from, snapshotBytes)
   try {
     const [rawOpened, digest, fileBytes, restoreTargetSha, csvSourceSha, calcSettings] =
       await Promise.all([
         client.open(snapshotPath, getUiLang(), systemShortDate(), progressive),
         sourceBytes
           ? createHash('sha256').update(sourceBytes).digest('hex')
-          : sha256File(snapshotPath),
+          : (snapshot?.sha256 ?? sha256File(snapshotPath)),
         sourceBytes ? sourceBytes.byteLength : stat(snapshotPath).then((s) => s.size),
         // Missing original (deleted since the crash) is fine: the write-back recreates it.
         restoreTarget === undefined
@@ -5284,6 +5556,6 @@ export type { UniworkDocumentPolicy } from './uniwork-policy'
 export { setUniworkDocumentPolicy } from './uniwork-policy'
 
 /** Fires once per explicit user Save that wrote to the same path (UniWork seam). */
-export function setSheetsUserSaveHook(hook: ((path: string) => void) | null): void {
+export function setSheetsUserSaveHook(hook: UserSaveHook | null): void {
   setUniworkUserSaveHook(hook)
 }

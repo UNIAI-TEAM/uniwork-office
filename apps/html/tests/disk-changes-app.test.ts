@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from '../src/renderer/App'
+import { SAVE_REFUSED_LABELS } from '@genoffice/ui'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 
 vi.mock('../src/renderer/ai/AiPanel', () => ({
@@ -304,10 +305,24 @@ describe('HTML save the file refuses (S01)', () => {
     const h = await mount({ bound: false, readOnly: false })
     open.push(h)
     await dirty(h)
-    h.api.save.mockResolvedValueOnce(REFUSED).mockResolvedValue({ ok: false, canceled: true })
+    // what main answers for a dialog the person closed
+    h.api.save.mockResolvedValueOnce(REFUSED).mockResolvedValue({ ok: true, canceled: true })
     await act(async () => h.saveRequest()('save'))
     await settle()
     expect(h.container.querySelector('.status-notice')).not.toBeNull()
+    // the notice goes after a few seconds; the status bar keeps the reason
+    expect(h.container.querySelector('.status-save')?.textContent).toBe(SAVE_REFUSED_LABELS.en)
+  })
+
+  it('never moves a UniWork copy on to a local Save As', async () => {
+    const h = await mount({ bound: true, readOnly: false })
+    open.push(h)
+    await dirty(h)
+    h.api.save.mockResolvedValueOnce(REFUSED).mockResolvedValue({ ok: true, path: PATH })
+    await act(async () => h.saveRequest()('save'))
+    await settle()
+    expect(modes(h)).toEqual(['save'])
+    expect(h.container.querySelector('.status-save')?.textContent).toBe(SAVE_REFUSED_LABELS.en)
   })
 
   it("only reports when a tool's unattended save is refused", async () => {

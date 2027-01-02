@@ -16,6 +16,9 @@ interface PolicyCallbacks {
   readOnlySave?(path: string): void
 }
 
+/** `behind`: the editor still holds work that this file does not have. */
+export type UserSaveHook = (path: string, behind?: boolean) => void
+
 export const NEUTRAL_COMMENT_AUTHOR = 'User'
 
 export interface UniworkDocOrg {
@@ -37,13 +40,13 @@ export function uniworkSamePath(a: FilePath, b: FilePath): boolean {
  */
 export function createEditorPolicy<P extends PolicyCallbacks>() {
   let policy: P | null = null
-  let userSaveHook: ((path: string) => void) | null = null
+  let userSaveHook: UserSaveHook | null = null
 
   function setUniworkDocumentPolicy(next: P | null): void {
     policy = next
   }
 
-  function setUniworkUserSaveHook(hook: ((path: string) => void) | null): void {
+  function setUniworkUserSaveHook(hook: UserSaveHook | null): void {
     userSaveHook = hook
   }
 
@@ -131,10 +134,11 @@ export function createEditorPolicy<P extends PolicyCallbacks>() {
     }
   }
 
-  function notifyUniworkUserSave(path: string): void {
+  function notifyUniworkUserSave(path: string, behind = false): void {
     if (!userSaveHook) return
     try {
-      userSaveHook(path)
+      if (behind) userSaveHook(path, true)
+      else userSaveHook(path)
     } catch (err) {
       console.error('[uniwork] user-save hook failed', err)
     }

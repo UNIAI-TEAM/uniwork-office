@@ -22,6 +22,14 @@ export const es = {
   redactEnable: 'Clic derecho en una selección para ocultarla a Mind.',
   redactNeedsSavedRow:
     'Esta fila todavía no está en el archivo. Guarda primero y luego oculta la celda.',
+  redactSaveBlocked:
+    'No se guardó nada: aún no se ha leído la lista de celdas ocultas para Mind y han cambiado filas, columnas u hojas. Vuelve a guardar en un momento.',
+  redactMoveLoading:
+    'No se cambió nada: la aplicación todavía está leyendo qué celdas están ocultas para Mind. Vuelve a intentarlo en un momento.',
+  redactMoveUnread:
+    'No se cambió nada: no se pudieron leer las celdas ocultas para Mind. Reinténtalo, o guarda y vuelve a abrir el archivo.',
+  redactShowNeedsSave:
+    'No se mostró nada: también se vería una fila o columna nueva entre las celdas ocultas. Guarda primero y reinténtalo.',
   redactRecoveredFromNames:
     'Otra aplicación reescribió este archivo y descartó el registro de lo que está oculto. Las celdas ocultas se recuperaron de los nombres del libro; al guardar se restaura el registro completo.',
 
@@ -337,6 +345,16 @@ export const es = {
     'Las celdas de destino de los minigráficos quedan fuera de la cuadrícula de la hoja.',
   appSparklinesInserted:
     'Se insertaron {count} minigráfico(s) en la columna a la derecha de la selección — {saveKeys} guarda en el archivo.',
+  appSavePivotTorn:
+    'La tabla dinámica «{name}» no está en el archivo: se insertaron, eliminaron o movieron filas o columnas dentro de ella o de sus datos de origen. Deshaga esa acción y vuelva a guardar.',
+  appSaveLateUnsaved:
+    'El archivo se ha escrito, pero los cambios hechos durante el guardado aún no están en él. Guarde de nuevo.',
+  appSaveNotReopened:
+    'El archivo se ha guardado, pero no se ha podido volver a abrir. Sus cambios siguen aquí. Guarde de nuevo.',
+  appOtherWorkbookNow:
+    'No se ha cambiado nada: el libro o la hoja donde empezó ya no está abierto.',
+  appSaveLateStranded:
+    'Las filas o columnas cambiaron durante el guardado y no se pueden escribir junto con las tablas nuevas. Deshaga ese cambio, guarde y vuelva a hacerlo.',
   appSaveHeldStranded:
     'Las tablas dinámicas/tablas no se pueden guardar junto con hojas nuevas más cambios de filas/columnas — guarde primero la estructura y luego agréguelas.',
   appSaveSecondCanceled:

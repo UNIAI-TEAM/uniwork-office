@@ -84,6 +84,8 @@ import {
   type ThemeSpec,
   type SlideAnimation,
   type SlideTransitionVariant,
+  type GroupElement,
+  type SlideElement,
   type TextElement,
 } from '@genoffice/pptx-engine'
 import {
@@ -793,6 +795,16 @@ const THEME_COLOR_SLOTS = [
 
 // Entry surgery like applyTheme: unsaved edits are baked first, and the shim
 // reparses the deck afterwards so resolved fonts refresh.
+/** Gives reparsed elements the ids of the ones they were read from, in document order. */
+function keepElementIds(before: SlideElement[], after: SlideElement[]): void {
+  after.forEach((el, i) => {
+    const old = before[i]
+    if (old?.type !== el.type) return
+    el.id = old.id
+    if (el.type === 'group') keepElementIds((old as GroupElement).children, el.children)
+  })
+}
+
 register({
   name: 'replaceFont',
   validate(op) {
@@ -812,6 +824,13 @@ register({
     if (r.changedSlides.length === 0 && r.themes === 0 && r.otherParts === 0) {
       throw new GuidedError(`op "replaceFont": nothing in the deck uses "${op.from}".`)
     }
+    // a later op would rebuild a slide from what was parsed before, with the old face
+    const slides = reparseDeck(ctx.opened).deck.slides
+    // only typefaces changed, and a later op of this run names objects by the ids it was given
+    slides.forEach((slide, i) => {
+      keepElementIds(ctx.opened.deck.slides[i]!.elements, slide.elements)
+    })
+    ctx.opened.deck.slides = slides
     return { op, after: r }
   },
 })

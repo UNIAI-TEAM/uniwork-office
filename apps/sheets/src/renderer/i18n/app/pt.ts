@@ -22,6 +22,14 @@ export const pt = {
   redactEnable: 'Clique com o botão direito em uma seleção para ocultá-la do Mind.',
   redactNeedsSavedRow:
     'Esta linha ainda não está no arquivo. Salve primeiro e depois oculte a célula.',
+  redactSaveBlocked:
+    'Nada foi salvo: a lista de células ocultas do Mind ainda não foi lida, e linhas, colunas ou planilhas mudaram. Salve de novo em instantes.',
+  redactMoveLoading:
+    'Nada foi alterado: o aplicativo ainda está lendo quais células estão ocultas do Mind. Tente de novo em instantes.',
+  redactMoveUnread:
+    'Nada foi alterado: não foi possível ler as células ocultas do Mind. Tente de novo, ou salve e reabra o arquivo.',
+  redactShowNeedsSave:
+    'Nada foi mostrado: uma nova linha ou coluna entre as células ocultas também ficaria visível. Salve primeiro e tente de novo.',
   redactRecoveredFromNames:
     'Outro aplicativo reescreveu este arquivo e descartou o registro do que está oculto. As células ocultas foram recuperadas a partir dos nomes na pasta de trabalho; salvar restaura o registro completo.',
 
@@ -338,6 +346,16 @@ export const pt = {
     'As células de destino dos minigráficos ficam fora da grade da planilha.',
   appSparklinesInserted:
     '{count} minigráfico(s) inserido(s) na coluna à direita da seleção — {saveKeys} salva no arquivo.',
+  appSavePivotTorn:
+    'A tabela dinâmica "{name}" não está no arquivo: linhas ou colunas foram inseridas, excluídas ou movidas dentro dela ou dos dados de origem. Desfaça isso e salve novamente.',
+  appSaveLateUnsaved:
+    'O arquivo foi gravado, mas as alterações feitas durante o salvamento ainda não estão nele. Salve novamente.',
+  appSaveNotReopened:
+    'O arquivo foi salvo, mas não foi possível abri-lo de novo. Suas alterações continuam aqui. Salve novamente.',
+  appOtherWorkbookNow:
+    'Nada foi alterado: a pasta de trabalho ou a planilha em que você começou não está mais aberta.',
+  appSaveLateStranded:
+    'Linhas ou colunas mudaram durante o salvamento e não podem ser gravadas junto com as novas tabelas. Desfaça essa alteração, salve e faça-a novamente.',
   appSaveHeldStranded:
     'Tabelas Dinâmicas/tabelas não podem ser salvas junto com novas planilhas e alterações de linhas/colunas — salve a estrutura primeiro e depois adicione as Tabelas Dinâmicas/tabelas.',
   appSaveSecondCanceled:

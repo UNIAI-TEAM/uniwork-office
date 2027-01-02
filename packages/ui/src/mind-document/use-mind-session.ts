@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  type MindMapTreeNode,
   MIND_NOT_PERMITTED,
   MindRouteError,
   type MindEditorPort,
@@ -17,6 +18,7 @@ import type {
   AskUniWriteMode,
 } from '@genoffice/ai-provider/askuni'
 import type { Lang } from '@genoffice/i18n'
+import type { AiModelChoice } from '../AiModelPicker'
 import type { UniworkNotice } from '../ai-uniwork-composer/notice'
 import { useUniworkSendGate } from '../ai-uniwork-composer/send-gate'
 import type { AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
@@ -54,8 +56,6 @@ export interface MindSessionOptions<S> {
   lang: Lang
   /** the window's Mind notice: nothing goes to Mind while it holds */
   notice: UniworkNotice
-  /** the model and effort chosen in the host's picker, read as each question is asked */
-  model?: (() => { model: string; effort: string }) | undefined
   /** the installed skills, where the host has them; the panel offers them under "+" */
   skills?: SkillAttachmentApi | undefined
   /** what the editor's box holds beside the words */
@@ -119,6 +119,8 @@ export interface MindSession {
   work: MindWork
   /** what waits for the person's press before the file is changed */
   review: MindCardWaiting | null
+  /** what the model picker last chose, read as each question is asked; it outlives the picker */
+  modelChoice: { current: AiModelChoice }
   /** what the mode button shows; null where there is none */
   actions: AskUniActionsState | null
   /** the organization lets Mind only read and answer */
@@ -164,6 +166,9 @@ export interface MindSession {
   rollBack(messageId: string): (() => void) | undefined
   /** what the selection chip said of the question behind this answer */
   quoteOf(answerId: string): string | undefined
+  /** the mind maps to draw under this answer */
+  mapsOf(answerId: string): readonly MindMapTreeNode[]
+  mapCount: number
   /** add to the queue, with what the box holds now */
   enqueue(question: string): void
   /** the skills chosen for the next message */
@@ -196,11 +201,15 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   }, [gate])
   /** the permit of the question sent last */
   const sentFor = useRef<ReturnType<typeof gate.permit> | null>(null)
+  const modelChoice = useRef<AiModelChoice>({ model: '', effort: null })
   const mind = useMindStream<S>({
     routes: host?.routes ?? null,
     editor,
     lang,
-    model: options.model,
+    model: () => ({
+      model: modelChoice.current.model,
+      effort: modelChoice.current.effort ?? '',
+    }),
     permit,
   })
   const {
@@ -675,8 +684,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     (mind.code === 'connection_lost' || mind.code === 'mind_busy')
   /** the keys already sent again, so that a connection that stays bad is not asked in a loop */
   const confirmed = useRef(new Set<string>())
-  // the button comes with the preview step, and only for someone who may change the file
-  const offered = canEdit && editor.preview !== undefined && mode !== undefined
+  // only for someone who may change the file
+  const offered = canEdit && mode !== undefined
 
   const blocked = mind.moved || phase !== 'ready' || switching || notice.blocked
   /** a lost start is being looked for: nothing else is asked meanwhile */
@@ -952,6 +961,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     usage: mind.usage,
     rollBack: mind.rollBack,
     quoteOf: mind.quoteOf,
+    mapsOf: mind.mapsOf,
+    mapCount: mind.mapCount,
     stream,
     conversationId: mind.conversationId,
     title,
@@ -959,6 +970,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     joined: mind.joined,
     work: mind.work,
     review: mind.review,
+    modelChoice,
     actions: offered ? { enabled: true, ceiling: mode.ceiling, mode: mode.mode } : null,
     readOnly: offered && mode.ceiling === 'off',
     modeFailed,

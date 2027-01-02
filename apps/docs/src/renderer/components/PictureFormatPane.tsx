@@ -272,7 +272,12 @@ export function PictureFormatPane({
         'edit',
         t('ribbonPicEdit'),
         <div className="pfp-actions">
-          <button type="button" className="gs-btn" onClick={() => run('picture-edit', 'crop')}>
+          <button
+            type="button"
+            className="gs-btn"
+            disabled={!fs.pictureCroppable}
+            onClick={() => run('picture-edit', 'crop')}
+          >
             {t('appCropMenu')}…
           </button>
           {inBody && geometry && (

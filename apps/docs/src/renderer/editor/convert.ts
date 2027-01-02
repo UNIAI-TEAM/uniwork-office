@@ -1,5 +1,5 @@
 import { rewriteSeqResultsXml } from '@genoffice/docx-engine'
-import { REDACT_RPR_RE, redactLabelIn } from './redact-rpr'
+import { REDACT_RPR_RE, redactLabelIn, redactRPrOf } from './redact-rpr'
 import type { SeqRenumber } from './story-fields'
 import { fileFlips, shapeArrowsOf, takesArrows } from './shape-style'
 import { typedFieldCode } from './field-codes'
@@ -5170,9 +5170,13 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       // custom element holding the label, and the save path writes it back
       // byte for byte because the run model never manages a custom element.
       // Setting run.bdr as well would only duplicate what rPr already has.
-      if (typeof mark.attrs?.rawRPr === 'string' && mark.attrs.rawRPr) {
-        redactRawRPr = mark.attrs.rawRPr
-      }
+      // A mark that came through the clipboard (a paste, Insert > File, an
+      // updated INCLUDETEXT) has none: written again from its label, never
+      // from pasted XML, or the words are readable after a reopen.
+      redactRawRPr =
+        typeof mark.attrs?.rawRPr === 'string' && mark.attrs.rawRPr
+          ? mark.attrs.rawRPr
+          : redactRPrOf(String(mark.attrs?.label ?? 'private'))
     } else if (mark.type === 'bold') run.bold = true
     else if (mark.type === 'italic') run.italic = true
     else if (mark.type === 'underline') {

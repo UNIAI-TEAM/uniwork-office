@@ -21,6 +21,13 @@ import {
   RANGE_TYPE,
   Univer,
 } from '@univerjs/core'
+import { createImageUrlRegistry, MindTurn } from '@genoffice/agent-core'
+import {
+  FakeMindServer,
+  clientTools,
+  done,
+  runFrame,
+} from '../../../packages/agent-core/tests/mind-fake-server'
 import { FUniver } from '@univerjs/core/lib/facade'
 import { UniverRenderEnginePlugin } from '@univerjs/engine-render'
 import { UniverSheetsPlugin } from '@univerjs/sheets'
@@ -54,6 +61,7 @@ import {
   type CellEdit,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
 import { createSheetsMindPort } from '../src/renderer/ai/mind-port'
+import { mindImageUrls } from '../src/renderer/ai/use-sheets-mind'
 import { executeWorkbookTool, type SheetsSkillDeps } from '../src/renderer/ai/tools'
 import { anchorTileExpansion } from '../src/renderer/clipboard-anchor-tile'
 import { ROW_COLUMN_MUTATIONS } from '../src/renderer/app-constants'
@@ -1701,6 +1709,141 @@ describe('UNI-3062: undo of a Mind turn', () => {
       expect(execution).toMatchObject({ isError: true, mutated: true })
       expect(execution.output).not.toContain('UNCHANGED')
     })
+  })
+})
+
+describe('UNI-3062: a picture in the workbook’s Mind', () => {
+  const ID = '01KABCDEFGHJKMNPQRSTVWXYZ0'
+  /** longer than a path or a web address may be */
+  const BYTES = `iVBORw0KGgo${'A'.repeat(4001)}`
+
+  /** one turn of Mind that adds a picture, the way its panel runs it */
+  async function turnAdds(
+    path: string,
+    panel: 'mind' | 'earlier' = 'mind',
+    picture = { mime: 'image/png', data: BYTES },
+  ) {
+    const book = bootWorkbook(1000, 26, { rowCount: 10, columnCount: 7 }, true)
+    installJournalSuppressionUndoFilter()
+    withVisuals(book)
+    const fetchImage = vi.fn(async () => ({ base64: PNG.split(',')[1] }))
+    vi.stubGlobal('desktopApi', { fetchImage })
+    const deps = {
+      getActiveSheetInfo: () => ({
+        mode: 'lazy',
+        sheetId: SHEET_ID,
+        sheetName: SHEET_NAME,
+        knownAddresses: [],
+        sheets: [{ id: SHEET_ID, name: SHEET_NAME }],
+      }),
+      proposeOperations: (operations: readonly WorkbookOperation[], summary: string) => {
+        const outcome = book.proposeOnly(operations, summary)
+        return outcome.ok ? { ...outcome, applied: book.apply(outcome.plan) } : outcome
+      },
+      // what the workbook's frame has: the Mind panel, or none (undefined) with the earlier one
+      imageUrls: mindImageUrls(createImageUrlRegistry({ enforce: () => true }), () =>
+        panel === 'mind' ? {} : undefined,
+      ),
+    } as unknown as SheetsSkillDeps
+    const port = createSheetsMindPort(
+      {
+        id: 's',
+        systemPrompt: '',
+        tools: [{ name: 'propose_operations', description: '', inputSchema: { type: 'object' } }],
+        executeTool: (call) => executeWorkbookTool(call, deps),
+      },
+      () => ({
+        undoSteps: () => undoStackItems(book.runtime),
+        undo: async () => {},
+        ready: async () => {},
+        runStarted: () => {},
+        runEnded: () => {},
+        preview: async () => [],
+        revision: () => 'r',
+        wrote: () => {},
+      }),
+    )
+    const add = { op: 'add_image', sheetId: SHEET_ID, path, anchorCell: 'B2' }
+    const server = new FakeMindServer(
+      [
+        {
+          frames: [
+            runFrame(1),
+            clientTools(2, 1, [
+              {
+                id: 'c',
+                name: 'propose_operations',
+                input: { summary: 'Ảnh', operations: [add] },
+              },
+            ]),
+          ],
+        },
+      ],
+      [{ frames: [runFrame(1), done(2, 'Xong')] }],
+    )
+    server.picture = picture
+    const depth = book.undoDepth()
+    await new MindTurn({ routes: server, editor: port, locale: () => 'vi' }).send('Chèn ảnh')
+    const pictures = () => book.state.editJournal.visualAdds.filter((v) => v.kind === 'image')
+    const output = server.sent[0]?.results[0]?.content
+    return { ...book, server, fetchImage, pictures, output, depth }
+  }
+
+  // the search runs on the server too: a searched picture is handed over like a generated one
+  it('takes a searched or generated one, and one Ctrl+Z takes it out', async () => {
+    const t = await turnAdds(`mind-image:${ID}`)
+
+    expect(t.output).toContain('Auto-applied')
+    expect(t.server.pictures).toEqual([ID])
+    expect(t.pictures()).toMatchObject([
+      { mediaDataUrl: `data:image/png;base64,${BYTES}`, name: 'image' },
+    ])
+    // the desktop's download takes web addresses only
+    expect(t.fetchImage).not.toHaveBeenCalled()
+    expect(t.undoDepth()).toBe(t.depth + 1)
+    await t.univerAPI.undo()
+    expect(t.pictures()).toEqual([])
+  })
+
+  it('draws a WebP one again as PNG, which the file can hold', async () => {
+    const close = vi.fn()
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 2, height: 2, close }))
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        getContext() {
+          return { drawImage: () => {} }
+        }
+        async convertToBlob() {
+          const bytes = Uint8Array.from(atob(PNG.split(',')[1]!), (c) => c.charCodeAt(0))
+          return new Blob([bytes], { type: 'image/png' })
+        }
+      },
+    )
+    const t = await turnAdds(`mind-image:${ID}`, 'mind', {
+      mime: 'image/webp',
+      data: 'UklGRiQAAABXRUJQVlA4IA==',
+    })
+
+    expect(t.output).toContain('Auto-applied')
+    expect(t.pictures()).toMatchObject([{ mediaType: 'image/png', mediaDataUrl: PNG }])
+    expect(close).toHaveBeenCalled()
+  })
+
+  it('loads nothing from an address the model wrote', async () => {
+    const t = await turnAdds('https://example.com/found.png')
+
+    expect(t.output).toContain('This image URL was not accepted')
+    expect(t.fetchImage).not.toHaveBeenCalled()
+    expect(t.pictures()).toEqual([])
+  })
+
+  it('leaves the earlier panel’s own address list as it was', async () => {
+    const t = await turnAdds('https://example.com/found.png', 'earlier')
+
+    expect(t.output).toContain('This image URL was not accepted')
+    expect(t.fetchImage).not.toHaveBeenCalled()
+    expect(t.pictures()).toEqual([])
   })
 })
 
