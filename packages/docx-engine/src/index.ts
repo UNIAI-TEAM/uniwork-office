@@ -327,7 +327,13 @@ export {
 export { bibliographyLine, citationText, parseSourcesXml } from './sources'
 export { parseZoteroDocumentDataXml, patchZoteroDocumentDataXml } from './zotero-doc-props'
 export { glowPresetColor } from './parse-drawing-geometry'
-export { readThemeColors, readThemeFonts, readThemeFormat, type ThemeFormat } from './theme'
+export {
+  DEFAULT_THEME_COLORS,
+  readThemeColors,
+  readThemeFonts,
+  readThemeFormat,
+  type ThemeFormat,
+} from './theme'
 export {
   DEFAULT_SPIN_COUNT,
   MAX_SPIN_COUNT,

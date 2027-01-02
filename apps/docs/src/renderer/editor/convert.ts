@@ -106,7 +106,17 @@ import { isStraightLineKind } from './shape-svg'
 import { borderDrawnPx, collapsedEdgePx } from './border-metrics'
 import { parseRunBorderAttr } from './run-border'
 import { parseTextOutlineAttr } from './text-outline'
-import { charScaleXAttr, charScaleXFits, parseGlowAttr, parseTextEffectAttr } from './text-effects'
+import {
+  charScaleXAttr,
+  charScaleXFits,
+  liveTextFill,
+  parseFxOwnAttr,
+  parseGlowAttr,
+  parseReflectionAttr,
+  textFillAttr,
+  parseTextShadowAttr,
+  parseTextEffectAttr,
+} from './text-effects'
 import { SHAPE_INLINE_WRAP, shapeWrapOf } from './floating-z-order'
 import { textEditedInPlace, type RunIdentity } from './text-in-place'
 import { REDACT_BDR } from './redaction'
@@ -2048,6 +2058,10 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
     run.textEffect ||
     run.dstrike ||
     run.glow ||
+    run.textShadow ||
+    run.textReflection ||
+    run.textFill ||
+    run.fxOwn !== undefined ||
     run.positionHalfPoints ||
     run.bdr ||
     run.vertAlign ||
@@ -2122,6 +2136,10 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
         textEffect: run.textEffect ?? null,
         dstrike: run.dstrike ?? null,
         glow: run.glow ? JSON.stringify(run.glow) : null,
+        textShadow: run.textShadow ? JSON.stringify(run.textShadow) : null,
+        textReflection: run.textReflection ? JSON.stringify(run.textReflection) : null,
+        textFill: run.textFill ? textFillAttr(run.textFill, run.color) : null,
+        fxOwn: run.fxOwn === undefined ? null : JSON.stringify(run.fxOwn),
         positionHalfPoints: run.positionHalfPoints ?? null,
         bdr: styleBdr ? JSON.stringify(styleBdr) : null,
         vertAlign: run.vertAlign ?? null,
@@ -5079,6 +5097,25 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
         const glow = parseGlowAttr(String(mark.attrs.glow))
         if (glow) run.glow = glow
       }
+      if (mark.attrs?.textShadow) {
+        const shadow = parseTextShadowAttr(String(mark.attrs.textShadow))
+        if (shadow) run.textShadow = shadow
+      }
+      if (mark.attrs?.textReflection) {
+        const reflection = parseReflectionAttr(String(mark.attrs.textReflection))
+        if (reflection) run.textReflection = reflection
+      }
+      const textFill = liveTextFill(mark.attrs?.textFill, mark.attrs?.color)
+      if (textFill) run.textFill = textFill
+      const fxOwn = parseFxOwnAttr(mark.attrs?.fxOwn)
+      // a colour picked over a fill set here replaces it: the fill goes back to following the colour
+      if (fxOwn?.textFill && !textFill)
+        run.fxOwn = {
+          ...fxOwn,
+          textFill: null,
+          fill: mark.attrs?.color ? String(mark.attrs.color) : null,
+        }
+      else if (fxOwn) run.fxOwn = fxOwn
       if (mark.attrs?.positionHalfPoints)
         run.positionHalfPoints = Number(mark.attrs.positionHalfPoints)
       const rawRPrAttr = typeof mark.attrs?.rawRPr === 'string' ? mark.attrs.rawRPr : undefined
@@ -5180,6 +5217,8 @@ function charFormatKey(run: Run): unknown[] {
     run.dstrike ?? null,
     run.vanishOwn ?? null,
     run.snapToGridOwn ?? null,
+    run.textShadow === undefined ? null : JSON.stringify(run.textShadow),
+    run.fxOwn === undefined ? null : JSON.stringify(run.fxOwn),
     run.underline ? (run.underlineStyle ?? 'single') : null,
     run.underline ? (run.underlineColor ?? 'auto') : null,
     run.em ?? null,

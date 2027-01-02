@@ -6438,6 +6438,10 @@ th[data-rev-fmt] {
     color: var(--dk-c) !important;
   }
 
+  :where(.page-dark) [style*='--dk-tf:']:where(:not(.doc-textbox-filled, .doc-textbox-filled *)) {
+    -webkit-text-fill-color: var(--dk-tf) !important;
+  }
+
   :where(.page-dark) [style*='--dk-bg:']:where(:not(.doc-textbox-filled, .doc-textbox-filled *)) {
     background-color: var(--dk-bg) !important;
   }
