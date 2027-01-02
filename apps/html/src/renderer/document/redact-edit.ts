@@ -1,6 +1,12 @@
 import { MARK_ATTR, MARK_ATTR_PREFIX, collectWithheld, sanitizeLabel } from '../ai/redact'
 import { compileOps, rawToDecoded, type HtmlOp } from './ops'
-import { elementCovering, pageKeeper, type ElementEntry, type ParseMap } from './parse-map'
+import {
+  addedWrappers,
+  buildParseMap,
+  elementCovering,
+  type ElementEntry,
+  type ParseMap,
+} from './parse-map'
 import { applyPatches, type Patch } from './patch'
 
 /**
@@ -240,13 +246,74 @@ export function redactMarkPlan(
 ): RedactPlan | null {
   const label = sanitizeLabel(rawLabel)
   if (!label || to <= from) return null
-
-  // 0. hidden only in part: what is still open gets a mark, what has one keeps it
   const { hidden, open } = openIn(source, map, from, to)
   if (hidden && open.length === 0) return null
-  const rest = hidden ? marksFor(source, map, open, label) : null
-  if (rest) return rest
 
+  const read = reader()
+  const whole = (made: RedactPlan | null): RedactPlan | null =>
+    made && hidesAll(source, map, made, from, to, read) ? made : null
+  // hidden only in part: what is still open gets a mark, what has one keeps it
+  const rest = hidden ? whole(marksFor(source, map, open, label, read)) : null
+  if (rest) return rest
+  const script = scriptAt(map, from, to)
+  const strings =
+    script && !startTagAt(map, from, to) ? stringMarks(source, map, script, from, to, label) : null
+  if (strings) return strings
+  const first = whole(markPlan(source, map, from, to, label, read))
+  const words = openPieces(source, map, from, to)
+  if (first || words.length === 0) return first
+  // the nearest element that can hide all of it
+  let e = elementCovering(map, from, to)
+  while (e) {
+    const made = covers(e, from, to) ? whole(elementMark(source, e, from, to, label)) : null
+    if (made) return made
+    e = map.bySid.get(e.parentSid ?? -1) ?? null
+  }
+  // no element is around all of it: each piece by itself, or nothing at all
+  return whole(marksFor(source, map, words, label, read))
+}
+
+/** `buildParseMap` for the sources one plan tries; the last one is kept, it is asked for again */
+function reader(): (text: string) => ParseMap {
+  let last: { text: string; map: ParseMap } | undefined
+  return (text) => {
+    if (last?.text !== text) last = { text, map: buildParseMap(text, 0, null) }
+    return last.map
+  }
+}
+
+/**
+ * Whether `made` hides every word of `[from, to)` from the model, and leaves the page as
+ * it is. Asked of the edited source, by what the model is given of it.
+ */
+function hidesAll(
+  source: string,
+  map: ParseMap,
+  made: RedactPlan,
+  from: number,
+  to: number,
+  read: (text: string) => ParseMap,
+): boolean {
+  const compiled = compileOps(source, map, made.ops)
+  if (compiled.errors.length > 0) return false
+  const patches = [...compiled.patches, ...made.patches]
+  const after = applyPatches(source, patches)
+  const page = read(after)
+  if (addedWrappers(map, page, MARK_ATTR) === null) return false
+  // a mark only adds to the source, so the selection is found again by what went in before it
+  const moved = (at: number, along: boolean): number =>
+    patches.reduce((n, p) => (p.from < at || (along && p.from === at) ? n + p.text.length : n), at)
+  return openPieces(after, page, moved(from, false), moved(to, true)).length === 0
+}
+
+function markPlan(
+  source: string,
+  map: ParseMap,
+  from: number,
+  to: number,
+  label: string,
+  read: (text: string) => ParseMap,
+): RedactPlan | null {
   // 1. a value inside a start tag — `src=`, `content=`, `onclick=`, `data-*=`.
   // The whole attribute counts, not only its value: in the source the natural
   // gesture is to drag over `src="…"`, name and quotes included.
@@ -271,42 +338,18 @@ export function redactMarkPlan(
         valued.map((a) => attrMark(owner.sid, a, label)),
       )
     }
-    return elementMark(source, map, owner, from, to, label)
+    return elementMark(source, owner, from, to, label)
   }
 
-  // 2. a value inside a <script>: the comment goes in front of the literal
-  const script = scriptAt(map, from, to)
-  if (script) {
-    const lits = scriptLiterals(source, script.inner[0], script.inner[1])
-    const spans = collectWithheld(source, map)
-    const isOpen = (l: ScriptLiteral): boolean =>
-      l.valueFrom < l.valueTo &&
-      !spans.some((s) => s.rawFrom <= l.valueFrom && l.valueTo <= s.rawTo)
-    // every string the selection touches, or the next one when it touches none
-    const touched = lits.filter((l) => l.quote < to && from <= l.close)
-    const next = touched.length > 0 ? null : lits.find((l) => l.quote >= from)
-    const strings = (next ? [next] : touched).filter(isOpen)
-    if (strings.length === 0) return elementMark(source, map, script, from, to, label)
-    return plan(
-      'mark',
-      [],
-      strings.map(({ quote }) => ({
-        from: quote,
-        to: quote,
-        text: `/*gx:redact:${commentLabel(label)}*/`,
-      })),
-    )
-  }
-
-  // 3. one text node: wrap the range, addressed in decoded offsets
+  // 2. one text node: wrap the range, addressed in decoded offsets
   const tn = textNodeAt(map, from, to)
   if (tn && !RAW_TEXT.has(tn.el.tag) && !takesInTag(map, from, to))
-    return plan('mark', textMarks(source, map, [{ ...tn, from, to }], label))
+    return textMarks(source, map, [{ ...tn, from, to }], [], label, read)
 
-  // 4. anything else inside a single element: withhold its content, and the values
+  // 3. anything else inside a single element: withhold its content, and the values
   // of its own tag that are selected with it
   const covering = elementCovering(map, from, to)
-  return covering ? elementMark(source, map, covering, from, to, label) : null
+  return covering ? elementMark(source, covering, from, to, label) : null
 }
 
 /** Whether a tag lies in `[from, to)`: words around a table can be one text node with it. */
@@ -316,6 +359,38 @@ const takesInTag = (map: ParseMap, from: number, to: number): boolean =>
       (range[0] < to && from < inner[0]) ||
       (inner[1] < range[1] && inner[1] < to && from < range[1]),
   )
+
+/**
+ * A value inside a <script>: the comment goes in front of the literal. Code beside the
+ * strings stays as it is; null when there is no open string, then the whole script goes.
+ */
+function stringMarks(
+  source: string,
+  map: ParseMap,
+  script: ElementEntry,
+  from: number,
+  to: number,
+  label: string,
+): RedactPlan | null {
+  const lits = scriptLiterals(source, script.inner[0], script.inner[1])
+  const spans = collectWithheld(source, map)
+  const isOpen = (l: ScriptLiteral): boolean =>
+    l.valueFrom < l.valueTo && !spans.some((s) => s.rawFrom <= l.valueFrom && l.valueTo <= s.rawTo)
+  // every string the selection touches, or the next one when it touches none
+  const touched = lits.filter((l) => l.quote < to && from <= l.close)
+  const next = touched.length > 0 ? null : lits.find((l) => l.quote >= from)
+  const strings = (next ? [next] : touched).filter(isOpen)
+  if (strings.length === 0) return null
+  return plan(
+    'mark',
+    [],
+    strings.map(({ quote }) => ({
+      from: quote,
+      to: quote,
+      text: `/*gx:redact:${commentLabel(label)}*/`,
+    })),
+  )
+}
 
 /** the values of a start tag that no mark hides; a mark of ours is no value of the page */
 function openValues(source: string, e: ElementEntry): AttrHit[] {
@@ -367,15 +442,17 @@ function textMarks(
   source: string,
   map: ParseMap,
   words: readonly Words[],
+  values: readonly HtmlOp[],
   label: string,
-): HtmlOp[] {
+  read: (text: string) => ParseMap,
+): RedactPlan {
   const wraps = (some: readonly Words[]): HtmlOp[] => some.map((w) => textMark(source, w, label))
-  const keeps = pageKeeper(source, map, MARK_ATTR)
   const fits = (some: readonly Words[]): boolean => {
     if (some.length === 0) return true
     const { patches, errors } = compileOps(source, map, wraps(some))
-    // an edit that cannot be made says nothing about the page, and changes nothing later
-    return errors.length > 0 || keeps(applyPatches(source, patches), some.length)
+    if (errors.length > 0) return false
+    const added = addedWrappers(map, read(applyPatches(source, patches)), MARK_ATTR)
+    return added === some.length
   }
   const plain = words.filter(({ el }) => !RAW_TEXT.has(el.tag))
   let wrapped = plain
@@ -395,20 +472,19 @@ function textMarks(
   for (const w of words) {
     if (around.has(w)) continue
     // by the source: the parser moves words in a table outside its cells further out
-    let holder = elementCovering(map, w.from, w.to)
-    while (holder && (isBareSpan(source, holder) || !covers(holder, w.from, w.to)))
-      holder = map.bySid.get(holder.parentSid ?? -1) ?? null
+    const holder = elementCovering(map, w.from, w.to)
     if (holder) holders.add(holder)
   }
-  return [
-    ...wraps(wrapped),
-    ...[...holders].map((e): HtmlOp => ({
-      op: 'set_attr',
-      sid: e.sid,
-      name: MARK_ATTR,
-      value: label,
-    })),
-  ]
+  const ops = [...values, ...wraps(wrapped)]
+  const inside: Patch[] = []
+  for (const e of holders) {
+    if (isBareSpan(source, e)) inside.push(...innerWrap(e, label))
+    else ops.push({ op: 'set_attr', sid: e.sid, name: MARK_ATTR, value: label })
+  }
+  if (inside.length === 0) return plan('mark', ops)
+  // both kinds in one edit; what does not compile is no plan
+  const { patches, errors } = compileOps(source, map, ops)
+  return plan('mark', [], errors.length > 0 ? [] : [...patches, ...inside])
 }
 
 /**
@@ -418,30 +494,28 @@ function textMarks(
 const isBareSpan = (source: string, e: ElementEntry): boolean =>
   e.tag === 'span' && attrsOf(source, e).length === 0
 
+/** A wrapper of ours around all that such a span holds. */
+const innerWrap = ({ inner }: ElementEntry, label: string): Patch[] => [
+  {
+    from: inner[0],
+    to: inner[0],
+    text: `<span ${MARK_ATTR}="${label.replace(/&/g, '&amp;')}">`,
+  },
+  { from: inner[1], to: inner[1], text: '</span>' },
+]
+
 const covers = ({ range }: ElementEntry, from: number, to: number): boolean =>
   range[0] <= from && to <= range[1]
 
 /** Withholds an element's content, and the values of its start tag the selection takes in. */
 function elementMark(
   source: string,
-  map: ParseMap,
   e: ElementEntry,
   from: number,
   to: number,
   label: string,
 ): RedactPlan | null {
-  if (isBareSpan(source, e)) {
-    const [start, end] = e.inner
-    const patches: Patch[] = [
-      { from: start, to: start, text: `<span ${MARK_ATTR}="${label.replace(/&/g, '&amp;')}">` },
-      { from: end, to: end, text: '</span>' },
-    ]
-    if (start === end) return null
-    if (pageKeeper(source, map, MARK_ATTR)(applyPatches(source, patches), 1))
-      return plan('mark', [], patches)
-    const parent = map.bySid.get(e.parentSid ?? -1)
-    return parent ? elementMark(source, map, parent, from, to, label) : null
-  }
+  if (isBareSpan(source, e)) return plan('mark', [], innerWrap(e, label))
   const ops = openValues(source, e)
     .filter((a) => a.from < to && from < a.to)
     .map((a) => attrMark(e.sid, a, label))
@@ -464,9 +538,21 @@ function openIn(
   from: number,
   to: number,
 ): { hidden: boolean; open: [number, number][] } {
+  const spans = collectWithheld(source, map).filter((s) => s.rawFrom < to && from < s.rawTo)
+  return spans.length > 0
+    ? { hidden: true, open: openPieces(source, map, from, to, spans) }
+    : { hidden: false, open: [[from, to]] }
+}
+
+/** What of `[from, to)` the model still reads, in order. */
+function openPieces(
+  source: string,
+  map: ParseMap,
+  from: number,
+  to: number,
+  spans = collectWithheld(source, map),
+): [number, number][] {
   const touches = ([a, b]: readonly [number, number]): boolean => a < to && from < b
-  const spans = collectWithheld(source, map).filter((s) => touches([s.rawFrom, s.rawTo]))
-  if (spans.length === 0) return { hidden: false, open: [[from, to]] }
   const closed: [number, number][] = spans.map(({ kind, rawFrom, rawTo }) =>
     // the quotes of a string go with it
     kind === 'literal' ? [rawFrom - 1, rawTo + 1] : [rawFrom, rawTo],
@@ -500,7 +586,7 @@ function openIn(
     at = Math.max(at, b)
   }
   if (at < to) piece(at, to)
-  return { hidden: true, open }
+  return open
 }
 
 /** Whether `[from, to)` is withheld from edge to edge. */
@@ -518,6 +604,7 @@ function marksFor(
   map: ParseMap,
   open: readonly (readonly [number, number])[],
   label: string,
+  read: (text: string) => ParseMap,
 ): RedactPlan | null {
   const first = open[0]?.[0] ?? 0
   const last = open.at(-1)?.[1] ?? 0
@@ -551,8 +638,7 @@ function marksFor(
     if (!place || place.from > a) return null
     place.take(a, b)
   }
-  ops.push(...textMarks(source, map, words, label))
-  return ops.length > 0 ? plan('mark', ops) : null
+  return textMarks(source, map, words, ops, label, read)
 }
 
 /**

@@ -317,22 +317,22 @@ function pageShape(page: T.Document, mark: string): { shape: string; wrappers: n
   return { shape: out.join(), wrappers }
 }
 
+const shapes = new WeakMap<ParseMap, ReturnType<typeof pageShape>>()
+
 /**
- * Asks whether an edited source is read as the same page as `source`, with `added` more
- * wrappers that carry only `mark`. The page before the edit is looked at once.
+ * How many more wrappers that carry only `mark` the page of `after` has than the one of
+ * `before`, or null when the two differ in anything else. One `mark` for all calls.
  */
-export function pageKeeper(
-  source: string,
-  map: ParseMap,
-  mark: string,
-): (after: string, added: number) => boolean {
-  const read = (text: string): T.Document => parse(maskBase64Payloads(text).masked)
-  let was: ReturnType<typeof pageShape> | undefined
-  return (after, added) => {
-    was ??= pageShape(pages.get(map) ?? read(source), mark)
-    const now = pageShape(read(after), mark)
-    return now.wrappers === was.wrappers + added && now.shape === was.shape
+export function addedWrappers(before: ParseMap, after: ParseMap, mark: string): number | null {
+  const look = (map: ParseMap): ReturnType<typeof pageShape> => {
+    const known = shapes.get(map)
+    if (known) return known
+    const shape = pageShape(pages.get(map)!, mark)
+    shapes.set(map, shape)
+    return shape
   }
+  const [was, now] = [look(before), look(after)]
+  return now.shape === was.shape ? now.wrappers - was.wrappers : null
 }
 
 const RANGE_BIN_WIDTH = 1024

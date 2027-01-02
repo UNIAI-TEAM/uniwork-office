@@ -425,6 +425,13 @@ describe('hiding one thing after another, then showing it all', () => {
     ['in an entity', '<span>A &amp; B</span>', 'amp', 'A {{L}} B'],
     ['from inside an entity', '<p>A &amp; B</p>', 'p; B', 'A {{L}}'],
     ['up to inside an entity', '<p>A &#128512; B</p>', 'A &#12', '{{L}} B'],
+    ['an entity without its end', '<span>A &amp B</span><p>C</p>', 'am', '{{L}}C'],
+    [
+      'the same with a neighbour',
+      '<span>A &copy B</span><p>C</p>',
+      'py B</span><p>C',
+      '{{L}}{{L}}',
+    ],
     ['a span without attributes', '<p>A <span>B <b>C</b></span> D</p>', 'B <b>C</b>', ''],
     [
       'the same with its tags',
@@ -440,6 +447,19 @@ describe('hiding one thing after another, then showing it all', () => {
     expect(out).not.toBe(html)
     if (seen) expect(viewOf(out).replace(/<[^>]*>/g, '')).toBe(seen)
     expect(showAll(out)).toBe(html)
+  })
+
+  it('an entity with a capital X: all the words that are selected are hidden', () => {
+    const html = '<span>A &#X1F600; B</span><p data-gx-redact="a">C</p><p>D</p>'
+    const out = hide(html, 'F600; B</span><p data-gx-redact="a">C</p><p>D', 'L')
+    expect(viewOf(out).replace(/<[^>]*>/g, '')).toBe('A {{L}}{{a}}{{L}}')
+    const first = '<span>A &#X1F600; B</span><p>C</p><p>D</p>'
+    expect(showAll(out)).toBe(first)
+  })
+
+  it('words that nothing can hold are not hidden in part: there is no plan', () => {
+    const html = 'A &amp B<p data-gx-redact="a">C</p><p>D</p>'
+    expect(redactMarkPlan(html, mapOf(html), html.indexOf('mp'), html.length - 4, 'L')).toBeNull()
   })
 
   it('text and a script shown together come back in one step', () => {

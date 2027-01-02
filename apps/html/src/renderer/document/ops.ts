@@ -117,7 +117,7 @@ function findAttribute(
   return null
 }
 
-const ENTITY_RE = /&(?:#(\d+)|#x([0-9a-fA-F]+)|[a-zA-Z][a-zA-Z0-9]*);/y
+const ENTITY_RE = /&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|[a-zA-Z][a-zA-Z0-9]*);/y
 
 /** UTF-16 units the entity decodes to: an astral numeric reference is a surrogate pair */
 function entityUnits(entity: RegExpExecArray): number {
