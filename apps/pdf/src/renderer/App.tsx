@@ -1725,6 +1725,8 @@ export default function App() {
       // asked after each wait: false once another document has taken this one's place
       stillWanted: () => boolean = () => true,
     ) => {
+      // which version the host holds now; the pages read below are of it unless it moves meanwhile
+      const version = window.pdfApi.mindFileVersion?.()
       if (!saved) {
         setFormCatalog(null)
         setSavedStaticFormFills([])
@@ -1921,6 +1923,7 @@ export default function App() {
         })
       }
       source.adopted = loaded
+      window.pdfApi.mindShows?.(version === window.pdfApi.mindFileVersion?.() ? version : undefined)
       docSourceRef.current = {
         doc: loaded,
         origin,
@@ -3718,7 +3721,14 @@ export default function App() {
       lastPage: origIdx + 1,
       pages: [origIdx + 1],
       text: '',
-      region: { origIdx, rect, display, image: null, reading: true },
+      region: {
+        origIdx,
+        rect,
+        display,
+        image: null,
+        reading: true,
+        load: historyReloadsRef.current,
+      },
     })
     if (aiSidebarEnabled) setAiCollapsed(false)
     regionReadyRef.current = (async () => {
@@ -8639,6 +8649,7 @@ export default function App() {
               region: {
                 ...aiSelection.region.display,
                 picture: aiSelection.region.image !== null,
+                load: aiSelection.region.load,
               },
             }
           : {}),
@@ -8647,6 +8658,15 @@ export default function App() {
     selectionReady: () => regionReadyRef.current,
     regionReading: () => !!aiSelection?.region?.reading,
     contentRevision,
+    // UniWork reads the saved file: with anything unsaved, typed in an open box or marked its
+    // pages are not these, and a page number taken before the file was read again may be another's
+    serverPageRef: (load) =>
+      dirty ||
+      openBoxesDirty ||
+      redactions.length > 0 ||
+      (load !== undefined && load !== historyReloadsRef.current)
+        ? null
+        : (window.pdfApi.mindReadRef?.(filePath) ?? null),
     pendingSummary: aiPendingSummary,
     annotationSummary: aiAnnotationSummary,
     annotationsOn: async (origIdx) => {

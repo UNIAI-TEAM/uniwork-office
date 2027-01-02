@@ -47,6 +47,15 @@ describe('a page with no text', () => {
     expect(blank).not.toContain('scan')
   })
 
+  it('is handed to UniWork’s reading where that has the file on screen', async () => {
+    const [, scan, blank] = await read({ serverPageRef: () => 'doc:7' })
+
+    expect(scan).toContain('ref "doc:7" with range "2"')
+    expect(scan).not.toContain('probably a scan')
+    expect(blank).toContain('blank page')
+    expect(blank).not.toContain('doc:7')
+  })
+
   it('is not ready yet while recognition runs', async () => {
     const [, scan, blank] = await read({ ocrBusy: () => true })
 
