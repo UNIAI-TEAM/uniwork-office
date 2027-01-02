@@ -335,6 +335,7 @@ export const strings = {
     aiRegionToolTip: '在页面上拖出一个矩形，把其中的内容交给 Mind；扫描页会以图片发送',
     aiRegionChip: '第 {page} 页的框选区域',
     aiRegionPicture: '（图片）',
+    aiRegionNoText: '标记的区域没有 Mind 能读取的文字，Mind 看不到其中的内容。',
     aiQuickSummarySelPrompt: '请总结当前选中的内容。',
     aiQuickKeyPointsSelPrompt: '请提取当前选中内容的关键要点，逐条列出。',
     aiAskBtn: '问 Mind',
@@ -545,7 +546,10 @@ export const strings = {
     aiToolClarify: '收集需求问卷',
     aiToolClarifySkipped: '跳过了问卷',
     aiFileOpConfirmTitle: '确认文件操作',
-    aiFileOpConfirmWarning: '未保存的修改将被保存，磁盘上的文件将被重写，此操作无法撤销。',
+    aiFileOpConfirmWarning:
+      '未保存的修改将先保存到 {name}。将写入的文件：{file}。Ctrl+Z 无法撤销此步骤。',
+    aiFileOpInPlaceWarning:
+      '未保存的修改将先保存到 {name}。之后可用 Ctrl+Z 撤销页面更改，但无法撤销那次保存。',
     aiFileOpConfirm: '确认',
     aiFileOpNewFile: '结果将写入新文件并在新标签页打开；当前文档保留全部页面。',
     aiFileOpPickFolder:
@@ -820,6 +824,8 @@ export const strings = {
       'Drag a rectangle on the page to give what is inside it to Mind; a scanned page is sent as a picture',
     aiRegionChip: 'Region on page {page}',
     aiRegionPicture: ' (picture)',
+    aiRegionNoText:
+      'The marked place holds no text Mind can read, so Mind will not see what is in it.',
     aiQuickSummarySelPrompt: 'Please summarize the currently selected text.',
     aiQuickKeyPointsSelPrompt:
       'Please extract the key points of the currently selected text as a list.',
@@ -1038,7 +1044,9 @@ export const strings = {
     aiToolClarifySkipped: 'Questionnaire skipped',
     aiFileOpConfirmTitle: 'Confirm file operation',
     aiFileOpConfirmWarning:
-      'Unsaved edits will be saved and the file on disk rewritten. This cannot be undone.',
+      'Unsaved edits are saved into {name} first. File written: {file}. Ctrl+Z does not take this back.',
+    aiFileOpInPlaceWarning:
+      'Unsaved edits are saved into {name} first. Ctrl+Z can take back the page change afterwards, not that save.',
     aiFileOpConfirm: 'Confirm',
     aiFileOpNewFile:
       'The result is written to a new file and opened in a new tab; the current document keeps its pages.',
@@ -1320,6 +1328,8 @@ export const strings = {
       'Húzzon egy téglalapot az oldalon, hogy a tartalmát a Mind kapja meg; a beszkennelt oldal képként kerül elküldésre',
     aiRegionChip: 'Terület a(z) {page}. oldalon',
     aiRegionPicture: ' (kép)',
+    aiRegionNoText:
+      'A megjelölt helyen nincs a Mind számára olvasható szöveg, így a Mind nem látja, mi van benne.',
     aiScopeOnlyLimit: 'A módosítások a kijelölés oldalaira korlátozódnak.',
     aiScopeOnlyGone:
       'A Csak a kijelölés be van kapcsolva, de már nincs kijelölés. Jelölje ki újra a szöveget, majd küldje el.',
@@ -1541,7 +1551,9 @@ export const strings = {
     aiToolClarifySkipped: 'Kérdőív kihagyva',
     aiFileOpConfirmTitle: 'Fájlművelet megerősítése',
     aiFileOpConfirmWarning:
-      'A mentetlen módosítások mentődnek, és a lemezen lévő fájl felülíródik. Ez a művelet nem vonható vissza.',
+      'A mentetlen módosítások először ide mentődnek: {name}. A kiírt fájl: {file}. Ezt a lépést a Ctrl+Z nem vonja vissza.',
+    aiFileOpInPlaceWarning:
+      'A mentetlen módosítások először ide mentődnek: {name}. A Ctrl+Z utána visszavonhatja az oldalak módosítását, a mentést nem.',
     aiFileOpConfirm: 'Megerősítés',
     aiFileOpNewFile:
       'Az eredmény új fájlba íródik, és új lapon nyílik meg; az aktuális dokumentum megtartja az oldalait.',
@@ -1827,6 +1839,8 @@ export const strings = {
       'Kéo một hình chữ nhật trên trang để đưa nội dung bên trong cho Mind; trang quét được gửi dưới dạng ảnh',
     aiRegionChip: 'Vùng trên trang {page}',
     aiRegionPicture: ' (ảnh)',
+    aiRegionNoText:
+      'Chỗ đã đánh dấu không có chữ nào Mind đọc được, nên Mind không biết trong đó có gì.',
     aiScopeOnlyLimit: 'Thay đổi chỉ nằm trên các trang có vùng chọn.',
     aiScopeOnlyGone:
       'Tin nhắn này chỉ dành cho một vùng chọn, và vùng đó không còn được chọn. Hãy chọn lại rồi gửi.',
@@ -2045,7 +2059,9 @@ export const strings = {
     aiToolClarifySkipped: 'Đã bỏ qua bảng câu hỏi',
     aiFileOpConfirmTitle: 'Xác nhận thao tác tệp',
     aiFileOpConfirmWarning:
-      'Các chỉnh sửa chưa lưu sẽ được lưu và tệp trên đĩa sẽ được ghi đè. Hành động này không thể hoàn tác.',
+      'Chỉnh sửa chưa lưu sẽ được lưu vào {name} trước. Tệp được ghi: {file}. Ctrl+Z không lấy lại được bước này.',
+    aiFileOpInPlaceWarning:
+      'Chỉnh sửa chưa lưu sẽ được lưu vào {name} trước. Sau đó Ctrl+Z lấy lại được thay đổi trang, không lấy lại được lần lưu đó.',
     aiFileOpConfirm: 'Xác nhận',
     aiFileOpNewFile:
       'Kết quả được ghi vào một tệp mới và mở trong tab mới; tài liệu hiện tại vẫn giữ nguyên các trang.',
@@ -2331,6 +2347,8 @@ export const strings = {
       'ページ上で四角形をドラッグして、その中身を Mind に渡します。スキャンしたページは画像として送信されます',
     aiRegionChip: '{page} ページの選択範囲',
     aiRegionPicture: '（画像）',
+    aiRegionNoText:
+      'マークした場所には Mind が読めるテキストがないため、Mind はその内容を確認できません。',
     aiQuickSummarySelPrompt: '現在選択中の内容を要約してください。',
     aiQuickKeyPointsSelPrompt: '現在選択中の内容の重要なポイントを箇条書きで挙げてください。',
     aiAskBtn: 'Mind に質問',
@@ -2547,7 +2565,9 @@ export const strings = {
     aiToolClarifySkipped: 'アンケートをスキップ',
     aiFileOpConfirmTitle: 'ファイル操作の確認',
     aiFileOpConfirmWarning:
-      '未保存の編集が保存され、ディスク上のファイルが書き換えられます。この操作は取り消せません。',
+      '未保存の編集は先に {name} に保存されます。書き込まれるファイル: {file}。この操作は Ctrl+Z で元に戻せません。',
+    aiFileOpInPlaceWarning:
+      '未保存の編集は先に {name} に保存されます。ページの変更は後で Ctrl+Z で元に戻せますが、その保存は戻せません。',
     aiFileOpConfirm: '確認',
     aiFileOpNewFile:
       '結果は新しいファイルに書き出され、新しいタブで開きます。現在の文書のページはそのまま残ります。',
@@ -2832,6 +2852,8 @@ export const strings = {
       '페이지에서 사각형을 드래그해 그 안의 내용을 Mind에 전달합니다. 스캔한 페이지는 이미지로 보냅니다',
     aiRegionChip: '{page}페이지의 영역',
     aiRegionPicture: ' (이미지)',
+    aiRegionNoText:
+      '표시한 곳에는 Mind가 읽을 수 있는 텍스트가 없어 Mind는 그 내용을 볼 수 없습니다.',
     aiQuickSummarySelPrompt: '현재 선택한 내용을 요약해 주세요.',
     aiQuickKeyPointsSelPrompt: '현재 선택한 내용의 핵심 요점을 목록으로 정리해 주세요.',
     aiAskBtn: 'Mind에게 질문',
@@ -3046,7 +3068,9 @@ export const strings = {
     aiToolClarifySkipped: '설문 건너뜀',
     aiFileOpConfirmTitle: '파일 작업 확인',
     aiFileOpConfirmWarning:
-      '저장되지 않은 편집이 저장되고 디스크의 파일이 다시 작성됩니다. 이 작업은 실행 취소할 수 없습니다.',
+      '저장되지 않은 편집은 먼저 {name}에 저장됩니다. 기록되는 파일: {file}. 이 단계는 Ctrl+Z로 되돌릴 수 없습니다.',
+    aiFileOpInPlaceWarning:
+      '저장되지 않은 편집은 먼저 {name}에 저장됩니다. 이후 Ctrl+Z로 페이지 변경은 되돌릴 수 있지만 그 저장은 되돌릴 수 없습니다.',
     aiFileOpConfirm: '확인',
     aiFileOpNewFile:
       '결과는 새 파일로 저장되어 새 탭에서 열립니다. 현재 문서의 페이지는 그대로 유지됩니다.',
@@ -3331,6 +3355,8 @@ export const strings = {
       'Tracez un rectangle sur la page pour confier son contenu à Mind ; une page numérisée est envoyée comme image',
     aiRegionChip: 'Zone de la page {page}',
     aiRegionPicture: ' (image)',
+    aiRegionNoText:
+      'La zone marquée ne contient aucun texte que Mind puisse lire : Mind ne verra pas son contenu.',
     aiQuickSummarySelPrompt: 'Veuillez résumer le texte actuellement sélectionné.',
     aiQuickKeyPointsSelPrompt:
       'Veuillez extraire les points clés du texte sélectionné sous forme de liste.',
@@ -3553,7 +3579,9 @@ export const strings = {
     aiToolClarifySkipped: 'Questionnaire ignoré',
     aiFileOpConfirmTitle: "Confirmer l'opération sur le fichier",
     aiFileOpConfirmWarning:
-      'Les modifications non enregistrées seront enregistrées et le fichier sur le disque réécrit. Cette action est irréversible.',
+      'Les modifications non enregistrées sont d’abord enregistrées dans {name}. Fichier écrit : {file}. Ctrl+Z n’annule pas cette étape.',
+    aiFileOpInPlaceWarning:
+      'Les modifications non enregistrées sont d’abord enregistrées dans {name}. Ctrl+Z peut ensuite annuler le changement de page, pas cet enregistrement.',
     aiFileOpConfirm: 'Confirmer',
     aiFileOpNewFile:
       'Le résultat est écrit dans un nouveau fichier ouvert dans un nouvel onglet ; le document actuel conserve ses pages.',
@@ -3844,6 +3872,8 @@ export const strings = {
       'Ziehen Sie ein Rechteck auf der Seite, um seinen Inhalt Mind zu geben; eine gescannte Seite wird als Bild gesendet',
     aiRegionChip: 'Bereich auf Seite {page}',
     aiRegionPicture: ' (Bild)',
+    aiRegionNoText:
+      'Die markierte Stelle enthält keinen Text, den Mind lesen kann; Mind sieht nicht, was darin ist.',
     aiQuickSummarySelPrompt: 'Bitte fasse den aktuell ausgewählten Text zusammen.',
     aiQuickKeyPointsSelPrompt: 'Bitte extrahiere die Kernpunkte des ausgewählten Texts als Liste.',
     aiAskBtn: 'Mind fragen',
@@ -4066,7 +4096,9 @@ export const strings = {
     aiToolClarifySkipped: 'Fragebogen übersprungen',
     aiFileOpConfirmTitle: 'Dateivorgang bestätigen',
     aiFileOpConfirmWarning:
-      'Ungespeicherte Änderungen werden gespeichert und die Datei auf der Festplatte neu geschrieben. Dies kann nicht rückgängig gemacht werden.',
+      'Ungespeicherte Änderungen werden zuerst in {name} gespeichert. Geschriebene Datei: {file}. Strg+Z nimmt diesen Schritt nicht zurück.',
+    aiFileOpInPlaceWarning:
+      'Ungespeicherte Änderungen werden zuerst in {name} gespeichert. Strg+Z kann danach die Seitenänderung zurücknehmen, nicht aber dieses Speichern.',
     aiFileOpConfirm: 'Bestätigen',
     aiFileOpNewFile:
       'Das Ergebnis wird in eine neue Datei geschrieben und in einem neuen Tab geöffnet; das aktuelle Dokument behält seine Seiten.',
@@ -4355,6 +4387,8 @@ export const strings = {
       'Arrastra un rectángulo en la página para dar su contenido a Mind; una página escaneada se envía como imagen',
     aiRegionChip: 'Región en la página {page}',
     aiRegionPicture: ' (imagen)',
+    aiRegionNoText:
+      'El lugar marcado no tiene texto que Mind pueda leer, así que Mind no verá lo que contiene.',
     aiQuickSummarySelPrompt: 'Resume el texto seleccionado actualmente.',
     aiQuickKeyPointsSelPrompt: 'Extrae los puntos clave del texto seleccionado como una lista.',
     aiAskBtn: 'Preguntar a Mind',
@@ -4576,7 +4610,9 @@ export const strings = {
     aiToolClarifySkipped: 'Cuestionario omitido',
     aiFileOpConfirmTitle: 'Confirmar operación de archivo',
     aiFileOpConfirmWarning:
-      'Los cambios sin guardar se guardarán y el archivo en disco se reescribirá. Esta acción no se puede deshacer.',
+      'Los cambios sin guardar se guardan primero en {name}. Archivo escrito: {file}. Ctrl+Z no deshace este paso.',
+    aiFileOpInPlaceWarning:
+      'Los cambios sin guardar se guardan primero en {name}. Después Ctrl+Z puede deshacer el cambio de página, no ese guardado.',
     aiFileOpConfirm: 'Confirmar',
     aiFileOpNewFile:
       'El resultado se escribe en un archivo nuevo que se abre en una pestaña nueva; el documento actual conserva sus páginas.',
@@ -4863,6 +4899,8 @@ export const strings = {
     aiRegionToolTip: 'ลากสี่เหลี่ยมบนหน้าเพื่อส่งเนื้อหาข้างในให้ Mind หน้าที่สแกนจะส่งเป็นรูปภาพ',
     aiRegionChip: 'พื้นที่ในหน้า {page}',
     aiRegionPicture: ' (รูปภาพ)',
+    aiRegionNoText:
+      'ตำแหน่งที่ทำเครื่องหมายไว้ไม่มีข้อความที่ Mind อ่านได้ Mind จึงไม่เห็นสิ่งที่อยู่ในนั้น',
     aiQuickSummarySelPrompt: 'โปรดสรุปเนื้อหาที่เลือกอยู่ในขณะนี้',
     aiQuickKeyPointsSelPrompt: 'โปรดสรุปประเด็นสำคัญของเนื้อหาที่เลือกเป็นรายการ',
     aiAskBtn: 'ถาม Mind',
@@ -5078,7 +5116,9 @@ export const strings = {
     aiToolClarifySkipped: 'ข้ามแบบสอบถาม',
     aiFileOpConfirmTitle: 'ยืนยันการดำเนินการกับไฟล์',
     aiFileOpConfirmWarning:
-      'การแก้ไขที่ยังไม่บันทึกจะถูกบันทึกและไฟล์ในดิสก์จะถูกเขียนใหม่ การดำเนินการนี้ไม่สามารถเลิกทำได้',
+      'การแก้ไขที่ยังไม่บันทึกจะถูกบันทึกลงใน {name} ก่อน ไฟล์ที่เขียน: {file} กด Ctrl+Z เพื่อย้อนขั้นตอนนี้ไม่ได้',
+    aiFileOpInPlaceWarning:
+      'การแก้ไขที่ยังไม่บันทึกจะถูกบันทึกลงใน {name} ก่อน หลังจากนั้น Ctrl+Z ย้อนการเปลี่ยนหน้าได้ แต่ย้อนการบันทึกนั้นไม่ได้',
     aiFileOpConfirm: 'ยืนยัน',
     aiFileOpNewFile:
       'ผลลัพธ์จะถูกเขียนเป็นไฟล์ใหม่และเปิดในแท็บใหม่ เอกสารปัจจุบันยังคงหน้าทั้งหมดไว้',
@@ -5361,6 +5401,8 @@ export const strings = {
       'Seret persegi panjang di halaman untuk memberikan isinya kepada Mind; halaman hasil pindaian dikirim sebagai gambar',
     aiRegionChip: 'Area di halaman {page}',
     aiRegionPicture: ' (gambar)',
+    aiRegionNoText:
+      'Tempat yang ditandai tidak berisi teks yang bisa dibaca Mind, jadi Mind tidak melihat isinya.',
     aiQuickSummarySelPrompt: 'Ringkas teks yang sedang dipilih.',
     aiQuickKeyPointsSelPrompt: 'Ekstrak poin-poin penting dari teks yang dipilih sebagai daftar.',
     aiAskBtn: 'Tanya Mind',
@@ -5580,7 +5622,9 @@ export const strings = {
     aiToolClarifySkipped: 'Kuesioner dilewati',
     aiFileOpConfirmTitle: 'Konfirmasi operasi berkas',
     aiFileOpConfirmWarning:
-      'Perubahan yang belum disimpan akan disimpan dan berkas di disk akan ditulis ulang. Tindakan ini tidak dapat dibatalkan.',
+      'Perubahan yang belum disimpan disimpan dulu ke {name}. Berkas yang ditulis: {file}. Ctrl+Z tidak membatalkan langkah ini.',
+    aiFileOpInPlaceWarning:
+      'Perubahan yang belum disimpan disimpan dulu ke {name}. Setelah itu Ctrl+Z bisa membatalkan perubahan halaman, bukan penyimpanan tersebut.',
     aiFileOpConfirm: 'Konfirmasi',
     aiFileOpNewFile:
       'Hasilnya ditulis ke berkas baru dan dibuka di tab baru; dokumen saat ini tetap mempertahankan halamannya.',
@@ -5868,6 +5912,8 @@ export const strings = {
       'Растяните прямоугольник на странице, чтобы передать его содержимое Mind; отсканированная страница отправляется как изображение',
     aiRegionChip: 'Область на странице {page}',
     aiRegionPicture: ' (изображение)',
+    aiRegionNoText:
+      'В отмеченном месте нет текста, который может прочитать Mind, поэтому Mind не увидит, что там.',
     aiQuickSummarySelPrompt: 'Пожалуйста, кратко изложите выделенный текст.',
     aiQuickKeyPointsSelPrompt: 'Пожалуйста, выделите ключевые моменты выделенного текста списком.',
     aiAskBtn: 'Спросить Mind',
@@ -6086,7 +6132,9 @@ export const strings = {
     aiToolClarifySkipped: 'Опрос пропущен',
     aiFileOpConfirmTitle: 'Подтвердите операцию с файлом',
     aiFileOpConfirmWarning:
-      'Несохранённые изменения будут сохранены, а файл на диске перезаписан. Это действие нельзя отменить.',
+      'Несохранённые изменения сначала сохраняются в {name}. Записываемый файл: {file}. Ctrl+Z не отменяет этот шаг.',
+    aiFileOpInPlaceWarning:
+      'Несохранённые изменения сначала сохраняются в {name}. Потом Ctrl+Z может отменить изменение страниц, но не это сохранение.',
     aiFileOpConfirm: 'Подтвердить',
     aiFileOpNewFile:
       'Результат записывается в новый файл и открывается в новой вкладке; текущий документ сохраняет свои страницы.',
@@ -6372,6 +6420,7 @@ export const strings = {
       'اسحب مستطيلًا على الصفحة لتسليم ما بداخله إلى Mind؛ تُرسل الصفحة الممسوحة ضوئيًا كصورة',
     aiRegionChip: 'منطقة في الصفحة {page}',
     aiRegionPicture: ' (صورة)',
+    aiRegionNoText: 'لا يحتوي الموضع المحدد على نص يمكن لـ Mind قراءته، لذا لن يرى Mind ما بداخله.',
     aiQuickSummarySelPrompt: 'يرجى تلخيص النص المحدد حاليًا.',
     aiQuickKeyPointsSelPrompt: 'يرجى استخراج النقاط الرئيسية من النص المحدد في قائمة.',
     aiAskBtn: 'اسأل Mind',
@@ -6587,7 +6636,9 @@ export const strings = {
     aiToolClarifySkipped: 'تم تخطي الاستبيان',
     aiFileOpConfirmTitle: 'تأكيد عملية الملف',
     aiFileOpConfirmWarning:
-      'سيتم حفظ التعديلات غير المحفوظة وإعادة كتابة الملف على القرص. لا يمكن التراجع عن هذا الإجراء.',
+      'تُحفظ التعديلات غير المحفوظة أولاً في {name}. الملف المكتوب: {file}. لا يمكن لـ Ctrl+Z التراجع عن هذه الخطوة.',
+    aiFileOpInPlaceWarning:
+      'تُحفظ التعديلات غير المحفوظة أولاً في {name}. يمكن لـ Ctrl+Z بعد ذلك التراجع عن تغيير الصفحات، لا عن ذلك الحفظ.',
     aiFileOpConfirm: 'تأكيد',
     aiFileOpNewFile:
       'تُكتب النتيجة في ملف جديد ويُفتح في علامة تبويب جديدة؛ ويحتفظ المستند الحالي بصفحاته.',
@@ -6871,6 +6922,8 @@ export const strings = {
       'Arraste um retângulo na página para entregar o seu conteúdo ao Mind; uma página digitalizada é enviada como imagem',
     aiRegionChip: 'Área na página {page}',
     aiRegionPicture: ' (imagem)',
+    aiRegionNoText:
+      'O local marcado não tem texto que o Mind consiga ler, então o Mind não verá o que há nele.',
     aiQuickSummarySelPrompt: 'Resuma o texto selecionado no momento.',
     aiQuickKeyPointsSelPrompt: 'Extraia os pontos-chave do texto selecionado em forma de lista.',
     aiAskBtn: 'Perguntar ao Mind',
@@ -7090,7 +7143,9 @@ export const strings = {
     aiToolClarifySkipped: 'Questionário ignorado',
     aiFileOpConfirmTitle: 'Confirmar operação no arquivo',
     aiFileOpConfirmWarning:
-      'As alterações não salvas serão salvas e o arquivo no disco será reescrito. Esta ação não pode ser desfeita.',
+      'As alterações não salvas são salvas primeiro em {name}. Arquivo gravado: {file}. Ctrl+Z não desfaz esta etapa.',
+    aiFileOpInPlaceWarning:
+      'As alterações não salvas são salvas primeiro em {name}. Depois, Ctrl+Z pode desfazer a mudança de página, não esse salvamento.',
     aiFileOpConfirm: 'Confirmar',
     aiFileOpNewFile:
       'O resultado é gravado em um novo arquivo e aberto em uma nova aba; o documento atual mantém suas páginas.',
@@ -7379,6 +7434,8 @@ export const strings = {
       'Trascina un rettangolo sulla pagina per dare a Mind il suo contenuto; una pagina scansionata viene inviata come immagine',
     aiRegionChip: 'Area a pagina {page}',
     aiRegionPicture: ' (immagine)',
+    aiRegionNoText:
+      'Il punto contrassegnato non contiene testo che Mind possa leggere, quindi Mind non vedrà cosa c’è.',
     aiQuickSummarySelPrompt: 'Riassumi il testo attualmente selezionato.',
     aiQuickKeyPointsSelPrompt: 'Estrai i punti chiave del testo selezionato in un elenco.',
     aiAskBtn: 'Chiedi a Mind',
@@ -7602,7 +7659,9 @@ export const strings = {
     aiToolClarifySkipped: 'Questionario saltato',
     aiFileOpConfirmTitle: 'Conferma operazione sul file',
     aiFileOpConfirmWarning:
-      'Le modifiche non salvate verranno salvate e il file su disco riscritto. Questa azione non può essere annullata.',
+      'Le modifiche non salvate vengono prima salvate in {name}. File scritto: {file}. Ctrl+Z non annulla questo passaggio.',
+    aiFileOpInPlaceWarning:
+      'Le modifiche non salvate vengono prima salvate in {name}. Dopo, Ctrl+Z può annullare la modifica delle pagine, non quel salvataggio.',
     aiFileOpConfirm: 'Conferma',
     aiFileOpNewFile:
       'Il risultato viene scritto in un nuovo file aperto in una nuova scheda; il documento attuale conserva le sue pagine.',
@@ -7892,6 +7951,8 @@ export const strings = {
       'Przeciągnij prostokąt na stronie, aby przekazać jego zawartość Mind; zeskanowana strona jest wysyłana jako obraz',
     aiRegionChip: 'Obszar na stronie {page}',
     aiRegionPicture: ' (obraz)',
+    aiRegionNoText:
+      'Zaznaczone miejsce nie zawiera tekstu, który Mind może odczytać, więc Mind nie zobaczy, co w nim jest.',
     aiQuickSummarySelPrompt: 'Podsumuj aktualnie zaznaczony tekst.',
     aiQuickKeyPointsSelPrompt: 'Wypisz kluczowe punkty zaznaczonego tekstu w formie listy.',
     aiAskBtn: 'Zapytaj Mind',
@@ -8109,7 +8170,9 @@ export const strings = {
     aiToolClarifySkipped: 'Ankieta pominięta',
     aiFileOpConfirmTitle: 'Potwierdź operację na pliku',
     aiFileOpConfirmWarning:
-      'Niezapisane zmiany zostaną zapisane, a plik na dysku nadpisany. Tej operacji nie można cofnąć.',
+      'Niezapisane zmiany zostaną najpierw zapisane w {name}. Zapisywany plik: {file}. Ctrl+Z nie cofa tego kroku.',
+    aiFileOpInPlaceWarning:
+      'Niezapisane zmiany zostaną najpierw zapisane w {name}. Potem Ctrl+Z może cofnąć zmianę stron, ale nie ten zapis.',
     aiFileOpConfirm: 'Potwierdź',
     aiFileOpNewFile:
       'Wynik zostanie zapisany w nowym pliku i otwarty w nowej karcie; bieżący dokument zachowa swoje strony.',
@@ -8397,6 +8460,8 @@ export const strings = {
       'Tažením nakreslete na stránce obdélník a předejte jeho obsah Mind; naskenovaná stránka se odešle jako obrázek',
     aiRegionChip: 'Oblast na stránce {page}',
     aiRegionPicture: ' (obrázek)',
+    aiRegionNoText:
+      'Označené místo neobsahuje text, který by Mind dokázal přečíst, takže Mind neuvidí, co v něm je.',
     aiQuickSummarySelPrompt: 'Shrň prosím aktuálně vybraný text.',
     aiQuickKeyPointsSelPrompt: 'Vypiš prosím klíčové body aktuálně vybraného textu jako seznam.',
     aiAskBtn: 'Zeptat se Mind',
@@ -8614,7 +8679,9 @@ export const strings = {
     aiToolClarifySkipped: 'Dotazník přeskočen',
     aiFileOpConfirmTitle: 'Potvrdit operaci se souborem',
     aiFileOpConfirmWarning:
-      'Neuložené úpravy budou uloženy a soubor na disku přepsán. Tuto akci nelze vrátit zpět.',
+      'Neuložené úpravy se nejprve uloží do {name}. Zapisovaný soubor: {file}. Ctrl+Z tento krok nevrátí.',
+    aiFileOpInPlaceWarning:
+      'Neuložené úpravy se nejprve uloží do {name}. Ctrl+Z pak může vrátit změnu stránek, ale ne toto uložení.',
     aiFileOpConfirm: 'Potvrdit',
     aiFileOpNewFile:
       'Výsledek se zapíše do nového souboru a otevře na nové kartě; aktuální dokument si své stránky ponechá.',
@@ -8903,6 +8970,8 @@ export const strings = {
       'Sleep een rechthoek op de pagina om de inhoud ervan aan Mind te geven; een gescande pagina wordt als afbeelding verzonden',
     aiRegionChip: 'Gebied op pagina {page}',
     aiRegionPicture: ' (afbeelding)',
+    aiRegionNoText:
+      'De gemarkeerde plek bevat geen tekst die Mind kan lezen, dus Mind ziet niet wat erin staat.',
     aiQuickSummarySelPrompt: 'Vat de geselecteerde tekst samen.',
     aiQuickKeyPointsSelPrompt: 'Haal de kernpunten uit de geselecteerde tekst als een lijst.',
     aiAskBtn: 'Vraag Mind',
@@ -9121,7 +9190,9 @@ export const strings = {
     aiToolClarifySkipped: 'Vragenlijst overgeslagen',
     aiFileOpConfirmTitle: 'Bestandsbewerking bevestigen',
     aiFileOpConfirmWarning:
-      'Niet-opgeslagen wijzigingen worden opgeslagen en het bestand op schijf wordt herschreven. Dit kan niet ongedaan worden gemaakt.',
+      'Niet-opgeslagen wijzigingen worden eerst opgeslagen in {name}. Geschreven bestand: {file}. Ctrl+Z draait deze stap niet terug.',
+    aiFileOpInPlaceWarning:
+      'Niet-opgeslagen wijzigingen worden eerst opgeslagen in {name}. Daarna kan Ctrl+Z de paginawijziging terugdraaien, niet dat opslaan.',
     aiFileOpConfirm: 'Bevestigen',
     aiFileOpNewFile:
       "Het resultaat wordt naar een nieuw bestand geschreven en in een nieuw tabblad geopend; het huidige document behoudt zijn pagina's.",
@@ -9409,6 +9480,8 @@ export const strings = {
       'Seret segi empat tepat pada halaman untuk memberikan kandungannya kepada Mind; halaman imbasan dihantar sebagai gambar',
     aiRegionChip: 'Kawasan pada halaman {page}',
     aiRegionPicture: ' (gambar)',
+    aiRegionNoText:
+      'Tempat yang ditanda tiada teks yang boleh dibaca Mind, jadi Mind tidak melihat kandungannya.',
     aiQuickSummarySelPrompt: 'Sila ringkaskan teks yang sedang dipilih.',
     aiQuickKeyPointsSelPrompt: 'Sila senaraikan perkara penting daripada teks yang dipilih.',
     aiAskBtn: 'Tanya Mind',
@@ -9627,7 +9700,9 @@ export const strings = {
     aiToolClarifySkipped: 'Soal selidik dilangkau',
     aiFileOpConfirmTitle: 'Sahkan operasi fail',
     aiFileOpConfirmWarning:
-      'Perubahan yang belum disimpan akan disimpan dan fail pada cakera akan ditulis semula. Tindakan ini tidak boleh dibuat asal.',
+      'Perubahan yang belum disimpan akan disimpan dahulu ke {name}. Fail yang ditulis: {file}. Ctrl+Z tidak membuat asal langkah ini.',
+    aiFileOpInPlaceWarning:
+      'Perubahan yang belum disimpan akan disimpan dahulu ke {name}. Selepas itu Ctrl+Z boleh membuat asal perubahan halaman, bukan simpanan itu.',
     aiFileOpConfirm: 'Sahkan',
     aiFileOpNewFile:
       'Hasilnya ditulis ke fail baharu dan dibuka dalam tab baharu; dokumen semasa mengekalkan halamannya.',
@@ -9910,6 +9985,7 @@ export const strings = {
     aiRegionToolTip: 'גררו מלבן על הדף כדי למסור את תוכנו ל-Mind; דף סרוק נשלח כתמונה',
     aiRegionChip: 'אזור בדף {page}',
     aiRegionPicture: ' (תמונה)',
+    aiRegionNoText: 'במקום המסומן אין טקסט ש-Mind יכול לקרוא, ולכן Mind לא יראה מה יש בו.',
     aiQuickSummarySelPrompt: 'אנא סכם את הטקסט שנבחר כעת.',
     aiQuickKeyPointsSelPrompt: 'אנא חלץ את הנקודות העיקריות מהטקסט שנבחר כרשימה.',
     aiAskBtn: 'שאל את Mind',
@@ -10122,7 +10198,9 @@ export const strings = {
     aiToolClarifySkipped: 'השאלון הושמט',
     aiFileOpConfirmTitle: 'אישור פעולה על הקובץ',
     aiFileOpConfirmWarning:
-      'שינויים שלא נשמרו יישמרו והקובץ בדיסק ייכתב מחדש. לא ניתן לבטל פעולה זו.',
+      'שינויים שלא נשמרו יישמרו קודם ב-{name}. הקובץ שנכתב: {file}. Ctrl+Z לא מבטל את השלב הזה.',
+    aiFileOpInPlaceWarning:
+      'שינויים שלא נשמרו יישמרו קודם ב-{name}. אחר כך Ctrl+Z יכול לבטל את שינוי העמודים, אבל לא את השמירה הזו.',
     aiFileOpConfirm: 'אישור',
     aiFileOpNewFile: 'התוצאה נכתבת לקובץ חדש ונפתחת בכרטיסייה חדשה; המסמך הנוכחי שומר על עמודיו.',
     aiFileOpPickFolder:
@@ -10401,6 +10479,8 @@ export const strings = {
       'पेज पर एक आयत खींचें ताकि उसके भीतर की सामग्री Mind को मिले; स्कैन किया गया पेज चित्र के रूप में भेजा जाता है',
     aiRegionChip: 'पेज {page} पर क्षेत्र',
     aiRegionPicture: ' (चित्र)',
+    aiRegionNoText:
+      'चिह्नित जगह में ऐसा कोई पाठ नहीं है जिसे Mind पढ़ सके, इसलिए Mind उसकी सामग्री नहीं देख पाएगा।',
     aiQuickSummarySelPrompt: 'कृपया वर्तमान में चयनित पाठ का सारांश दें।',
     aiQuickKeyPointsSelPrompt: 'कृपया चयनित पाठ के मुख्य बिंदु सूची के रूप में निकालें।',
     aiAskBtn: 'Mind से पूछें',
@@ -10618,7 +10698,9 @@ export const strings = {
     aiToolClarifySkipped: 'प्रश्नावली छोड़ी गई',
     aiFileOpConfirmTitle: 'फ़ाइल कार्रवाई की पुष्टि करें',
     aiFileOpConfirmWarning:
-      'असहेजे गए बदलाव सहेजे जाएँगे और डिस्क पर फ़ाइल फिर से लिखी जाएगी। इसे पूर्ववत नहीं किया जा सकता।',
+      'असहेजे गए बदलाव पहले {name} में सहेजे जाते हैं। लिखी जाने वाली फ़ाइल: {file}। Ctrl+Z इस चरण को पूर्ववत नहीं करता।',
+    aiFileOpInPlaceWarning:
+      'असहेजे गए बदलाव पहले {name} में सहेजे जाते हैं। उसके बाद Ctrl+Z पृष्ठ का बदलाव पूर्ववत कर सकता है, वह सहेजना नहीं।',
     aiFileOpConfirm: 'पुष्टि करें',
     aiFileOpNewFile:
       'परिणाम एक नई फ़ाइल में लिखा जाएगा और नए टैब में खुलेगा; वर्तमान दस्तावेज़ के पृष्ठ यथावत रहेंगे।',
@@ -10898,6 +10980,7 @@ export const strings = {
     aiRegionToolTip: '在頁面上拖出一個矩形，把其中的內容交給 Mind；掃描頁會以圖片傳送',
     aiRegionChip: '第 {page} 頁的框選區域',
     aiRegionPicture: '（圖片）',
+    aiRegionNoText: '標記的區域沒有 Mind 能讀取的文字，Mind 看不到其中的內容。',
     aiQuickSummarySelPrompt: '請總結目前選中的內容。',
     aiQuickKeyPointsSelPrompt: '請擷取目前選中內容的關鍵重點，逐條列出。',
     aiAskBtn: '問 Mind',
@@ -11108,7 +11191,10 @@ export const strings = {
     aiToolClarify: '需求問卷已回答',
     aiToolClarifySkipped: '已跳過問卷',
     aiFileOpConfirmTitle: '確認檔案操作',
-    aiFileOpConfirmWarning: '未儲存的修改將被儲存，磁碟上的檔案將被重寫，此操作無法復原。',
+    aiFileOpConfirmWarning:
+      '未儲存的修改會先儲存到 {name}。將寫入的檔案：{file}。Ctrl+Z 無法復原此步驟。',
+    aiFileOpInPlaceWarning:
+      '未儲存的修改會先儲存到 {name}。之後可用 Ctrl+Z 復原頁面變更，但無法復原那次儲存。',
     aiFileOpConfirm: '確認',
     aiFileOpNewFile: '結果將寫入新檔案並在新分頁開啟；目前文件保留全部頁面。',
     aiFileOpPickFolder:

@@ -208,6 +208,7 @@ describe('find_sensitive_info', () => {
     expect(result.output).toContain('Page 1 [email]: ada@example.com')
     expect(result.output).toContain('Page 1 [credit-card]: 4111 1111 1111 1111')
     expect(deps.addRedactions).not.toHaveBeenCalled()
+    expect(result.mutated).toBeFalsy()
   })
 
   it('queues pending redaction marks with mark=true', async () => {
@@ -217,6 +218,8 @@ describe('find_sensitive_info', () => {
       call('find_sensitive_info', { patterns: ['email'], mark: true }),
     )
     expect(result.output).toContain('Queued 1 hit(s)')
+    // marks are a change: the turn offers the undo key for them
+    expect(result.mutated).toBe(true)
     const marks = vi.mocked(deps.addRedactions).mock.calls[0]![0]
     expect(marks).toHaveLength(1)
     const [x1, y1, x2, y2] = marks[0]!.rect
@@ -1936,7 +1939,8 @@ describe('insert_image', () => {
   it('rejects unknown url schemes and reports download failures', async () => {
     const bad = await executePdfTool(
       makeDeps(),
-      call('insert_image', { page: 1, url: 'data:image/png;base64,AAAA' }),
+      // a data: address stands for a picture only: its bytes and a raster type
+      call('insert_image', { page: 1, url: 'data:text/html;base64,AAAA' }),
     )
     expect(bad.isError).toBe(true)
 
