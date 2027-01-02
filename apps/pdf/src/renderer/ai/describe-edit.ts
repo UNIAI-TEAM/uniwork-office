@@ -231,6 +231,13 @@ export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindC
       }
       return
     }
+    // the page goes, not what is written on it: said as the done list says it
+    if (kind === 'deletePage') {
+      const page = Number(fields.page ?? fields.pageIndex)
+      if (Number.isInteger(page) && page > 0) {
+        return say('willDelete', t('aiToolDelete', { page: shownAt(page) ?? page }))
+      }
+    }
     const input = fieldsOf(fields.input)
     const plain =
       kind === 'editFormWidget' && input.remove ? 'willDelete' : (OP_WORDS[kind] ?? 'willEdit')
@@ -259,8 +266,12 @@ export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindC
     const plain = (key: MindStringKey) => ({ key, what: words(key) })
     const emptied = (value: unknown): boolean => !replacementText(value)
     switch (name) {
-      case 'markup_text':
-        return quoting('willFormatText', 'willFormat', { text: quote(input.text) })
+      case 'markup_text': {
+        const text = quote(input.text)
+        return input.type === 'highlight' && text
+          ? { key: 'willFormatText', what: t('aiMindHighlight', { text }) }
+          : quoting('willFormatText', 'willFormat', { text })
+      }
       case 'add_note':
         return quoting('willCommentOn', 'willComment', { text: quote(input.anchor_text) })
       case 'edit_text':
