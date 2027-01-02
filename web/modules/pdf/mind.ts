@@ -15,16 +15,10 @@ export const pdfMindGrant = (granted: Capabilities | undefined): boolean =>
 
 export function pdfMindMembers(port: ModuleBridgeContext['client']) {
   const mindHost = frameMindHost(port)
-  let opened: string | undefined
   return {
     // the Mind of the document the frame was opened for, not of one saved as inside it
-    mindHost: async (path: string) => {
-      opened = (await port.whenInitialized()).documentId
-      return idFromPath(path) === opened ? mindHost() : null
-    },
-    // what Mind's own read tool opens this document by, once the panel is the document's
-    mindReadRef: (path: string) =>
-      opened && idFromPath(path) === opened ? `document:${opened}` : null,
+    mindHost: async (path: string) =>
+      idFromPath(path) === (await port.whenInitialized()).documentId ? mindHost() : null,
     mindKey: idFromPath,
     mindRun: (running: boolean, stop?: () => void) => {
       if (running) frameAiRun.begin('mind', stop)

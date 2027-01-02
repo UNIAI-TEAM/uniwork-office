@@ -188,9 +188,6 @@ export interface PdfAiDeps {
   textInserts(): LocalTextInsert[]
   /** a region the person marked is still being read: its words are not there yet */
   regionReading?(): boolean
-  /** what Mind's `read` tool opens the document by, while what UniWork holds is what is on
-   *  screen; null otherwise. Only the Mind panel has that tool */
-  serverPageRef?(): string | null
   textEdits?(): LocalTextEdit[]
   /** OCR-aware like searchIndex, without reading the other pages */
   pageEntry?(origIdx: number): Promise<PageEntry | undefined> | null
@@ -1370,11 +1367,6 @@ function liveIndex(deps: PdfAiDeps): Promise<LivePageEntry[]> | null {
   )
 }
 
-/** for a page, or a marked part of it, with no text here that UniWork has read */
-export function scanReadNote(ref: string, page: number): string {
-  return `(a scan or picture on page ${page} with no text here. If you have the read tool, ref "${ref}" with range "${page}" gives that page as UniWork read it; if you do not, say that you cannot see it.)`
-}
-
 async function readPages(deps: PdfAiDeps, input: Record<string, unknown>): Promise<ToolExecution> {
   const doc = deps.doc()
   if (!doc) return err('Document not ready', t('aiToolReadPages', { start: '?', end: '?' }))
@@ -1400,8 +1392,6 @@ async function readPages(deps: PdfAiDeps, input: Record<string, unknown>): Promi
     if (deps.ocrText(n - 1)?.trim()) {
       text = `(recovered by OCR; may contain recognition errors)\n${text}`
     }
-    const ref = text.trim() ? null : deps.serverPageRef?.()
-    if (ref) text = scanReadNote(ref, n)
     out += `[Page ${n}]\n${text.trim()}\n\n`
     if (out.length > READ_CHUNK_CHARS) {
       out = `${out.slice(0, READ_CHUNK_CHARS)}\n… (truncated; read the rest in further calls)`

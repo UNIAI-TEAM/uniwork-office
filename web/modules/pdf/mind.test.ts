@@ -35,16 +35,6 @@ describe('the PDF frame and the document Mind', () => {
     expect(api.mindKey(pathFor({ fileId: 'doc-1', name: 'renamed.pdf' }))).toBe('doc-1')
   })
 
-  it('names the frame’s own document to Mind’s server read, once the panel is its', async () => {
-    const api = members()
-    const path = pathFor({ fileId: 'doc-1', name: 'a.pdf' })
-    expect(api.mindReadRef(path)).toBeNull()
-    await api.mindHost(path)
-
-    expect(api.mindReadRef(path)).toBe('document:doc-1')
-    expect(api.mindReadRef(pathFor({ fileId: 'other', name: 'a.pdf' }))).toBeNull()
-  })
-
   it('gives none where the host does not grant it', async () => {
     const api = members(false)
     expect(await api.mindHost(pathFor({ fileId: 'doc-1', name: 'a.pdf' }))).toBeNull()

@@ -1,5 +1,5 @@
 import type { AgentSkill } from '@genoffice/agent-core'
-import { AGENT_TOOLS, executePdfTool, scanReadNote } from './tools'
+import { AGENT_TOOLS, executePdfTool } from './tools'
 import type { PdfAiDeps } from './tools'
 import { pagesPhrase, SCOPE_OFF_TOOLS, scopeRefusal, selectionPages } from './selection-scope'
 
@@ -137,12 +137,7 @@ const hasScope = (sel: PdfSelection | null): sel is PdfSelection =>
   !!sel && (sel.text.trim().length > 0 || !!sel.region)
 
 /** where the selection is, and what it holds, as the context states it */
-function selectionLines(
-  sel: PdfSelection,
-  pictureSent: boolean,
-  // asked only for a marked place with no text
-  serverRef: () => string | null,
-): string[] {
+function selectionLines(sel: PdfSelection, pictureSent: boolean): string[] {
   const where = `on ${pagesPhrase(selectionPages(sel))}`
   const text =
     sel.text.length > SELECTION_CONTEXT_CHARS
@@ -154,13 +149,10 @@ function selectionLines(
   const lines = [`The user marked a region ${where} (${box}).`]
   if (text.trim()) lines.push(`Text inside the region:\n"""\n${text}\n"""`)
   if (r.picture) {
-    const ref = pictureSent ? null : serverRef()
     lines.push(
       pictureSent
         ? 'The region has no extractable text (a scanned area or a picture); a picture of it is attached to this message.'
-        : ref
-          ? `The region has no extractable text here ${scanReadNote(ref, selectionPages(sel)[0]!)}`
-          : 'The region has no extractable text (a scanned area or a picture), and the current model cannot see pictures: say so if the request needs what it shows.',
+        : 'The region has no extractable text (a scanned area or a picture), and the current model cannot see pictures: say so if the request needs what it shows.',
     )
   }
   return lines
@@ -247,7 +239,6 @@ export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
       deps.imageUrls?.beginRun()
       const sel = deps.selection()
       const pictureSent = !!sel?.region && deps.regionPictureSent?.() === true
-      const serverRef = () => deps.serverPageRef?.() ?? null
       scope = hasScope(sel) && deps.selectionOnly?.() === true ? selectionPages(sel) : null
       // "Selection only": the selection and where it is, nothing about the rest of the document
       if (scope && sel) {
@@ -256,7 +247,7 @@ export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
           ...(deps.readOnly()
             ? ['The document is encrypted and read-only; it cannot be modified.']
             : []),
-          ...selectionLines(sel, pictureSent, serverRef),
+          ...selectionLines(sel, pictureSent),
         ].join('\n')
       }
       const parts = [
@@ -281,7 +272,7 @@ export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
       if (annots) parts.push(annots)
       const pending = deps.pendingSummary()
       if (pending) parts.push(pending)
-      if (hasScope(sel)) parts.push(...selectionLines(sel, pictureSent, serverRef))
+      if (hasScope(sel)) parts.push(...selectionLines(sel, pictureSent))
       return parts.join('\n')
     },
     executeTool: (call, signal) => {

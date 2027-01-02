@@ -260,31 +260,6 @@ describe('the PDF’s Mind dock', () => {
     expect(results[2]).toContain('foo baz')
   })
 
-  it('points Mind at UniWork’s read of a page that has no text here', async () => {
-    const index = [{ text: '', lower: '', items: [] }]
-    const w = await ask([{ id: 'r', name: 'read_pages', input: { start: 1 } }], {
-      doc: () => ({ numPages: 2 }),
-      searchIndex: () => Promise.resolve(index),
-      pageEntry: () => Promise.resolve(index[0]),
-      textInserts: () => [],
-      textEdits: () => [],
-      ocrText: () => null,
-      serverPageRef: () => 'document:d1',
-    })
-
-    expect(w.server.sent[0]!.results[0]!.content).toContain('ref "document:d1" with range "1"')
-  })
-
-  it('tells the person nothing of a scanned region that Mind can read from UniWork', async () => {
-    const region = { x: 0, y: 0, width: 10, height: 10, picture: true }
-    const selection = () => ({ page: 2, lastPage: 2, text: '', region })
-    const w = await mount([], false, { selection, serverPageRef: () => 'document:d1' })
-    expect(el.querySelector('.mind-doc-note[role="status"]')).toBeNull()
-    await send('Đoạn này viết gì?')
-
-    expect(w.server.starts[0]!.context).toContain('ref "document:d1" with range "2"')
-  })
-
   it('answers the waiting card, and the turn goes on', async () => {
     const w = await ask([ADD_A_PAGE, QUESTION])
     const skip = [...el.querySelectorAll('button')].find((b) =>

@@ -204,7 +204,6 @@ export type PdfWebApi = {
       // the frame's Mind members, added by install.ts (./mind.ts)
       | 'mindHost'
       | 'mindKey'
-      | 'mindReadRef'
       | 'mindRun'
     >
   ]-?: NonNullable<PdfApi[K]>
