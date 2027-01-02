@@ -1077,4 +1077,8 @@ export const he = {
   ribbonCrossRefAbove: 'למעלה',
   ribbonCrossRefBelow: 'למטה',
   ribbonCrossRefOnPage: 'בעמוד {n}',
+  ribbonTableDirection: 'כיוון הטבלה',
+  ribbonPreferredWidthOutOfRange: 'הרוחב המועדף חייב להיות בין {min} ל-{max}',
+  ribbonSizePosMargin: 'שוליים',
+  ribbonPropertiesTitle: 'מאפיינים',
 } satisfies Record<keyof typeof zh, string>

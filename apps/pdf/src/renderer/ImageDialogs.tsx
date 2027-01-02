@@ -260,6 +260,7 @@ export function CropDialog({
     toDataUrl(image),
     'image/png',
     (url, region) => onApply(toBase64(url), region),
+    undefined,
     CROP_CHROME,
   )
   const error: StringKey | null =

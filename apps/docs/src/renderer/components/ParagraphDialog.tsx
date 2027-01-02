@@ -321,7 +321,7 @@ export function ParagraphDialog({
                   onPick={(choice) => setLine((prev) => pickLineSpacing(prev, choice))}
                 />
               </label>
-              <label>
+              <label className="para-outline">
                 {t('appParaOutlineLevel')}
                 <Dropdown
                   value={String(outline)}

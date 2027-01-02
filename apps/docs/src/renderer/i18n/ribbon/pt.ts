@@ -1097,4 +1097,8 @@ export const pt = {
   ribbonCrossRefAbove: 'acima',
   ribbonCrossRefBelow: 'abaixo',
   ribbonCrossRefOnPage: 'na página {n}',
+  ribbonTableDirection: 'Direção da tabela',
+  ribbonPreferredWidthOutOfRange: 'A largura preferencial deve estar entre {min} e {max}',
+  ribbonSizePosMargin: 'Margem',
+  ribbonPropertiesTitle: 'Propriedades',
 } satisfies Record<keyof typeof zh, string>

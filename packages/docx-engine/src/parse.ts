@@ -322,7 +322,9 @@ import {
   vmlFloatingRule,
   vmlFraction,
   vmlGroupScale,
+  vmlLinePoint,
   vmlLineSvg,
+  vmlStyleProp,
   vmlPathSvg,
   vmlPathToNormD,
   vmlRotationDeg,
@@ -698,6 +700,11 @@ export async function parseDocx(
     const i = elements.length
     elements.push(el)
     const block = await buildBlock(el, i, xml, buildCtx, zoteroFieldParagraphs.get(el.start))
+    if (block.type === 'image') {
+      const hyperlink = pictureHyperlinkOf(xml, rels)
+      if (hyperlink) block.imageHlink = hyperlink
+      if (!/<wp:docPr\b/.test(xml)) block.imageNoHlink = true
+    }
     if (el.name === 'w:p') attachInlineContentControls(block, xml)
     attachRevisionRecords(block, xml)
     if (permRanges?.paragraphs.has(el.start)) block.permEditable = true
@@ -4456,38 +4463,63 @@ function extractTextboxes(
       placeVmlBox(box, style, scale, origin)
       out.push(box)
     }
-    // straight v:line: an SVG line box at its from/to span (stroke color,
-    // weight and dash style kept), group coordinates scaled like other children
-    const vmlLineBox = (
-      shape: XNode,
-      scale: VmlGroupScale | null,
-      origin: VmlOrigin | null,
-    ): void => {
-      const line = vmlLineSvg(shape, scale)
-      if (!line) return
-      const style = attrsOf(shape)['style'] ?? ''
-      const box: TextboxDisplay = {
-        paras: [],
-        readOnly: true,
-        fillImageDataUrl: line.dataUrl,
-        widthPx: line.widthPx,
-        heightPx: line.heightPx,
-        insetTopPx: 0,
-        insetRightPx: 0,
-        insetBottomPx: 0,
-        insetLeftPx: 0,
+    // `flip` mirrors a line within its box, however its ends are given
+    const vmlFlippedEnds = (
+      style: string,
+      [x1, y1]: [number, number],
+      [x2, y2]: [number, number],
+    ): [[number, number], [number, number]] => {
+      const flip = vmlStyleProp(style, 'flip') ?? ''
+      const [fx1, fx2] = flip.includes('x') ? [x2, x1] : [x1, x2]
+      const [fy1, fy2] = flip.includes('y') ? [y2, y1] : [y1, y2]
+      return [
+        [fx1, fy1],
+        [fx2, fy2],
+      ]
+    }
+    // a top-level v:line: from / to points, else the style box's diagonal
+    const vmlTopLevelLineBox = (line: XNode): void => {
+      const a = attrsOf(line)
+      const style = a['style'] ?? ''
+      if (/visibility:\s*hidden/.test(style)) return
+      let from = vmlLinePoint(a['from'], null)
+      let to = vmlLinePoint(a['to'], null)
+      if (!from || !to) {
+        const w = vmlLengthPx(vmlStyleProp(style, 'width')) ?? 0
+        const h = vmlLengthPx(vmlStyleProp(style, 'height')) ?? 0
+        if (!w && !h) return
+        from = [0, 0]
+        to = [w, h]
       }
-      // the from/to span rides on top of the shape's placement: the group origin inside a
-      // group (the line's own left/top is not used there), else the pt margins and
-      // mso-position-* like any other top-level VML shape
-      if (!scale) placeVmlBox(box, style, scale, origin)
-      box.floating = true
-      const dx = scale && origin ? origin.x : 0
-      const dy = scale && origin ? origin.y : 0
-      box.offsetXEmu = (box.offsetXEmu ?? 0) + Math.round((dx + line.leftPx) * EMU_PER_PX)
-      box.offsetYEmu = (box.offsetYEmu ?? 0) + Math.round((dy + line.topPx) * EMU_PER_PX)
-      if (/z-index:\s*-/.test(style)) box.behind = true
-      out.push(box)
+      ;[from, to] = vmlFlippedEnds(style, from, to)
+      const svg = vmlLineSvg(a, vmlChildAttrs(line, 'v:stroke'), from[0], from[1], to[0], to[1])
+      if (svg) vmlTopLevelSvgBox(svg, style)
+    }
+    // a group's v:line: from / to in group coordinates, else the style box's diagonal
+    const vmlLineBox = (line: XNode, scale: VmlGroupScale, origin: VmlOrigin): void => {
+      const a = attrsOf(line)
+      const style = a['style'] ?? ''
+      if (/visibility:\s*hidden/.test(style)) return
+      const point = (v: string | undefined): [number, number] | undefined => {
+        const p = vmlLinePoint(v, scale)
+        return p ? [origin.x + p[0], origin.y + p[1]] : undefined
+      }
+      let from = point(a['from'])
+      let to = point(a['to'])
+      if (!from || !to) {
+        const num = (key: string): number =>
+          parseFloat(new RegExp(`(?:^|;)\\s*${key}:(-?[\\d.]+)(?=;|$)`).exec(style)?.[1] ?? '')
+        const w = num('width')
+        const h = num('height')
+        if (!Number.isFinite(w) || !Number.isFinite(h)) return
+        const x = vmlCoordPx(style, 'left', scale, origin)
+        const y = vmlCoordPx(style, 'top', scale, origin)
+        from = [x, y]
+        to = [x + w * scale.sx, y + h * scale.sy]
+      }
+      ;[from, to] = vmlFlippedEnds(style, from, to)
+      const svg = vmlLineSvg(a, vmlChildAttrs(line, 'v:stroke'), from[0], from[1], to[0], to[1])
+      if (svg) vmlSvgBox(svg, 0, 0, origin)
     }
     // Children of a v:group (drawing canvas) position/size in the group's own
     // coordinate space (unitless style values); the scale maps them to px.
@@ -4660,7 +4692,8 @@ function extractTextboxes(
         ) {
           vmlBox(node, scale, origin, nested)
         } else if (name === 'v:line' && !nested) {
-          vmlLineBox(node, scale, origin)
+          if (scale && origin) vmlLineBox(node, scale, origin)
+          else if (!scale) vmlTopLevelLineBox(node)
         }
         // below a w:txbxContent = inside some box: consumes no save ordinal
         walkVml(childrenOf(node), scale, origin, nested || name === 'w:txbxContent')
@@ -5449,11 +5482,12 @@ function extractRuns(
     }
     const rubyNode = findChild(node, 'w:ruby')
     if (rubyNode) {
-      const xml = rubyFragments[rubyIndex++]
+      // a cell, text box or header passes no fragments: the node itself is written back
+      // there, or an edit of that paragraph would drop the reading
+      const xml = rubyFragments[rubyIndex++] ?? serializeXNode(rubyNode)
       const base = rubyPartText(rubyNode, 'w:rubyBase')
       const rt = rubyPartText(rubyNode, 'w:rt')
-      // no fragment (textbox paths): degrade to the base characters
-      if (base) pushRun(xml ? { text: base, ruby: { rt, xml } } : { text: base }, rev)
+      if (base) pushRun({ text: base, ruby: { rt, xml } }, rev)
       return
     }
     const noteRefNode =
@@ -9329,6 +9363,7 @@ type ImageMeta = Pick<
   | 'imageRotDeg'
   | 'imageFlipH'
   | 'imageFlipV'
+  | 'imageAlt'
   | 'imageCrop'
   | 'imageEffects'
   | 'imageFillRect'
@@ -9479,6 +9514,7 @@ export type RunPictureAnchor = Pick<
   | 'wrapDistRightEmu'
   | 'lineCenterV'
   | 'noOverlap'
+  | 'zOrder'
 >
 
 /**
@@ -9511,6 +9547,7 @@ export function runPictureAnchorOf(drawingXml: string): RunPictureAnchor {
   )
     anchor.lineCenterV = true
   if (meta.imageNoOverlap) anchor.noOverlap = true
+  if (meta.imageZOrder !== undefined) anchor.zOrder = meta.imageZOrder
   return anchor
 }
 
@@ -9640,6 +9677,8 @@ function imageMeta(xml: string, ctx?: BuildContext): ImageMeta {
   if (xf.rotDeg !== undefined) meta.imageRotDeg = xf.rotDeg
   if (xf.flipH) meta.imageFlipH = true
   if (xf.flipV) meta.imageFlipV = true
+  const descr = /<wp:docPr\b[^>]*?\bdescr="([^"]*)"/.exec(xml)?.[1]
+  if (descr) meta.imageAlt = decodeEntities(descr)
   const border = picBorderOf(xml)
   if (border) meta.imageBorder = border
   // source crop (a:srcRect) and fill placement (a:stretch/a:fillRect): applied

@@ -173,10 +173,15 @@ export function vmlFloatingRule(xml: string): {
     xml.match(/<v:(?:shape|rect|roundrect|oval|line|polyline|arc|curve|group)\b[^>]*>/g) ?? []
   if (shapes.length !== 1 || !shapes[0]!.startsWith('<v:line')) return null
   if (VML_PICT_RID_RE.test(xml) || xml.includes('<w:txbxContent')) return null
+  // a rule is solid: a dashed or dotted line stays a drawn line, its dashes with it
+  if (/dashstyle/.test(xml)) return null
   const tag = shapes[0]!
   const attr = (name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1]
   const style = attr('style') ?? ''
   if (vmlStyleProp(style, 'position') !== 'absolute') return null
+  // the rule is placed by from / to alone: a line moved by its margins stays drawn
+  for (const key of ['margin-left', 'margin-top'])
+    if (Math.abs(vmlLengthPx(vmlStyleProp(style, key)) ?? 0) > 0.5) return null
   if (/visibility:\s*hidden/.test(style) || /^(?:f|false|0)$/.test(attr('stroked') ?? ''))
     return null
   // page / margin relative lines do not follow the paragraph
@@ -575,7 +580,7 @@ export function vmlTypeId(type: string | undefined): string | undefined {
 }
 
 /** one v:line end ("899,1439", "0pt,10pt"): unitless counts in group units (scale) or px */
-function vmlLinePoint(
+export function vmlLinePoint(
   value: string | undefined,
   scale: VmlGroupScale | null,
 ): [number, number] | undefined {
@@ -616,69 +621,45 @@ const VML_DASH: Record<string, string> = {
   longdashdotdot: '8 3 1 3 1 3',
 }
 
-/**
- * Straight v:line (from/to) → SVG data URL covering the line's bounding box,
- * plus that box's top-left corner in px from the group origin (or the paragraph
- * when the line is not in a group). Stroke color, weight and dash style come
- * from the line or its v:stroke child; flip:x / flip:y mirror the line inside
- * its box. A bare v:stroke weight (LibreOffice writes EMU) counts as EMU; the
- * stroke is capped at 96 px.
- */
+/** a straight v:line between two px points, its stroke color, weight, dash style and end cap kept */
 export function vmlLineSvg(
-  shape: XNode,
-  scale: VmlGroupScale | null,
-): { dataUrl: string; widthPx: number; heightPx: number; leftPx: number; topPx: number } | null {
-  const a = attrsOf(shape)
-  const style = a['style'] ?? ''
-  if (/visibility:\s*hidden/.test(style)) return null
-  const strokeNode = attrsOf(findChild(shape, 'v:stroke') ?? {})
-  const off = (v: string | undefined) => v === 'f' || v === 'false' || v === '0'
-  if (off(a['stroked']) || off(strokeNode['on'])) return null
-  const from = vmlLinePoint(a['from'], scale)
-  const to = vmlLinePoint(a['to'], scale)
-  if (!from || !to) return null
+  a: Record<string, string>,
+  stroke: Record<string, string>,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+): VmlPlacedSvg | null {
+  const line = vmlStrokePaint(a, stroke)
+  if (!line || ![fromX, fromY, toX, toY].every(Number.isFinite)) return null
   // Only LibreOffice's v:stroke weight is a bare EMU count (9360 = 0.26 mm, seen in its
   // output). The shape's strokeweight is a CSS length where a bare number is pt (Word's
   // reading; no LibreOffice sample writes it bare), so it stays on vmlLengthPx.
-  const weightRaw = strokeNode['weight'] ?? a['strokeweight']
-  const weight = /^\s*[\d.]+\s*$/.test(strokeNode['weight'] ?? '')
+  const weightRaw = stroke['weight'] ?? a['strokeweight']
+  const weight = /^\s*[\d.]+\s*$/.test(stroke['weight'] ?? '')
     ? parseFloat(weightRaw!) / EMU_PER_PX
     : vmlLengthPx(weightRaw)
   const sw = Math.min(VML_LINE_MAX_STROKE_PX, Math.max(0.75, Math.round((weight ?? 1) * 100) / 100))
-  // the box is padded by half the stroke so a horizontal/vertical line keeps all of it
-  const pad = sw / 2
-  const left = Math.min(from[0], to[0]) - pad
-  const top = Math.min(from[1], to[1]) - pad
-  const w = Math.abs(to[0] - from[0]) + sw
-  const h = Math.abs(to[1] - from[1]) + sw
-  const flip = vmlStyleProp(style, 'flip') ?? ''
-  const fx = flip.includes('x')
-  const fy = flip.includes('y')
-  const x1 = from[0] - left
-  const x2 = to[0] - left
-  const y1 = from[1] - top
-  const y2 = to[1] - top
-  const mx = (v: number) => (fx ? w - v : v)
-  const my = (v: number) => (fy ? h - v : v)
-  const dash = VML_DASH[(strokeNode['dashstyle'] ?? '').trim().toLowerCase()]
+  const turn = vmlTurn(vmlRotationDeg(a['style'] ?? ''), (fromX + toX) / 2, (fromY + toY) / 2)
+  const [x1, y1] = turn(fromX, fromY)
+  const [x2, y2] = turn(toX, toY)
+  const dash = VML_DASH[(stroke['dashstyle'] ?? '').trim().toLowerCase()]
   const dashAttr = dash
     ? ` stroke-dasharray="${dash
         .split(' ')
         .map((n) => Math.round(parseFloat(n) * sw * 100) / 100)
         .join(' ')}"`
     : ''
-  const color = vmlColorHex(strokeNode['color'] ?? a['strokecolor']) ?? '000000'
-  const cap = strokeNode['endcap'] === 'round' ? ' stroke-linecap="round"' : ''
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">` +
-    `<line x1="${mx(x1)}" y1="${my(y1)}" x2="${mx(x2)}" y2="${my(y2)}" stroke="#${color}" stroke-width="${sw}"${dashAttr}${cap}/></svg>`
-  return {
-    dataUrl: `data:image/svg+xml,${encodeURIComponent(svg)}`,
-    widthPx: Math.round(w * 100) / 100,
-    heightPx: Math.round(h * 100) / 100,
-    leftPx: left,
-    topPx: top,
-  }
+  const color = vmlColorHex(stroke['color'] ?? a['strokecolor']) ?? '000000'
+  const cap = stroke['endcap'] === 'round' ? ' stroke-linecap="round"' : ''
+  return placedSvg(
+    `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#${color}" stroke-width="${sw}"${dashAttr}${cap}/>`,
+    Math.min(x1, x2),
+    Math.min(y1, y2),
+    Math.max(x1, x2),
+    Math.max(y1, y2),
+    sw / 2 + 1,
+  )
 }
 
 /** the shape element of a VML pict, its shapetype templates stripped */

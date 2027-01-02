@@ -197,9 +197,6 @@ export const WORD_THEME_COLORS: Readonly<ThemeColors> = {
 
 export const WORD_THEME_FONTS: Readonly<ThemeFonts> = { major: 'Aptos Display', minor: 'Aptos' }
 
-const escapeAttr = (value: string): string =>
-  value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
-
 const stylesXml = (
   eastAsiaFont?: string,
   lang?: string,
@@ -209,7 +206,7 @@ const stylesXml = (
     'spacingDefault' | 'fontDefault' | 'widowControlDefault' | 'plainHeadings'
   > = {},
 ): string => {
-  const font = defaults.fontDefault?.name ? escapeAttr(defaults.fontDefault.name) : 'Calibri'
+  const font = defaults.fontDefault?.name ? escapeXmlAttr(defaults.fontDefault.name) : 'Calibri'
   const halfPoints = defaults.fontDefault?.halfPoints ?? 22
   const spacing = defaults.spacingDefault ?? { after: 120, line: 276 }
   // wordDefaults is what brings the theme part
@@ -218,8 +215,8 @@ const stylesXml = (
     XML_DECL +
     '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
     '<w:docDefaults><w:rPrDefault><w:rPr>' +
-    `<w:rFonts w:ascii="${font}"${eastAsiaFont ? ` w:eastAsia="${eastAsiaFont}"` : ''} w:hAnsi="${font}"/><w:sz w:val="${halfPoints}"/><w:szCs w:val="${halfPoints}"/>` +
-    (lang ? `<w:lang w:val="${lang}"/>` : '') +
+    `<w:rFonts w:ascii="${font}"${eastAsiaFont ? ` w:eastAsia="${escapeXmlAttr(eastAsiaFont)}"` : ''} w:hAnsi="${font}"/><w:sz w:val="${halfPoints}"/><w:szCs w:val="${halfPoints}"/>` +
+    (lang ? `<w:lang w:val="${escapeXmlAttr(lang)}"/>` : '') +
     '</w:rPr></w:rPrDefault>' +
     `<w:pPrDefault><w:pPr>${defaults.widowControlDefault === undefined ? '' : `<w:widowControl w:val="${defaults.widowControlDefault ? 1 : 0}"/>`}<w:spacing w:after="${spacing.after}" w:line="${spacing.line}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>` +
     '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +

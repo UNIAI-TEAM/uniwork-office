@@ -17,15 +17,15 @@ import type { TextboxDisplay } from '@genoffice/docx-engine'
 
 import { useI18n, type StringKey } from '../i18n/locale'
 import { shortcutAria, shortcutHint } from '../shortcuts'
-import { wordRangeAtCaret } from '../editor/comments'
+import { canCommentAt, wordRangeAtCaret } from '../editor/comments'
 import {
   bringForward,
   bringToFront,
   sendBackward,
   sendToBack,
-  setFloatingWrap,
   shapeWrapOf,
 } from '../editor/floating-z-order'
+import { pickWrap, wrapModeOf } from '../editor/arrange-target'
 import { pasteFromClipboard } from '../editor/paste-actions'
 import { setTableAutoFit } from '../editor/table-properties'
 import { distributeSelectedColumns } from '../editor/table-sizing'
@@ -134,6 +134,8 @@ interface EditorContextMenuProps {
   onRespell?: () => void
   /** whether adding comments is allowed when the document body is read-only */
   commentsAllowed?: boolean
+  /** comments are the server's: they are anchored on words alone */
+  serverComments?: boolean
   /** tracked changes under the pointer; null while protection disables accept/reject */
   revisions?: {
     at: RevisionRange[]
@@ -245,6 +247,7 @@ export function EditorContextMenu({
   sectionContentWidthPx = 624,
   onRespell,
   commentsAllowed = false,
+  serverComments = false,
   revisions,
   comment,
   trackChanges,
@@ -333,7 +336,9 @@ export function EditorContextMenu({
     if (linkHref) void navigator.clipboard.writeText(linkHref)
   }
   const field = fieldRangeAt(editor.state, clickPos)
-  const canComment = hasSelection || wordRangeAtCaret(editor) !== null
+  const canComment = serverComments
+    ? hasSelection || wordRangeAtCaret(editor) !== null
+    : canCommentAt(editor)
   const canEdit = editor.isEditable
   // Whether stopping the withholding is an option here. Decided from the live
   // selection rather than from a list kept alongside the document, so it cannot
@@ -1020,10 +1025,11 @@ export function EditorContextMenu({
                   <button
                     key={String(opt.value)}
                     className="ctx-item"
-                    onClick={run(() => setFloatingWrap(editor, opt.value))}
+                    disabled={!!opt.picturesOnly && !!boxes?.length}
+                    onClick={run(() => pickWrap(editor, opt.value))}
                   >
                     <span className="ctx-label">
-                      {currentWrap === opt.value ? '✓ ' : ''}
+                      {wrapModeOf(currentWrap) === opt.value ? '✓ ' : ''}
                       {t(opt.labelKey)}
                     </span>
                   </button>
@@ -1110,10 +1116,19 @@ export function EditorContextMenu({
 }
 
 /** Wrap options from Word's image context menu (inline/square/top-bottom/behind text/in front of text); shared with the Picture Format tab */
-export const WRAP_OPTIONS: Array<{ labelKey: StringKey; value: string | null }> = [
+export interface WrapOption {
+  labelKey: StringKey
+  value: string | null
+  /** a shape's box has no outline to wrap along: Word's Tight and Through stay with pictures */
+  picturesOnly?: boolean
+}
+
+/** Wrap options in the order of Word's Wrap Text menu; shared with the Picture Format tab */
+export const WRAP_OPTIONS: WrapOption[] = [
   { labelKey: 'appWrapInline', value: null },
-  { labelKey: 'appWrapSquareLeft', value: 'square-left' },
-  { labelKey: 'appWrapSquareRight', value: 'square-right' },
+  { labelKey: 'appWrapSquare', value: 'square' },
+  { labelKey: 'appWrapTight', value: 'tight', picturesOnly: true },
+  { labelKey: 'appWrapThrough', value: 'through', picturesOnly: true },
   { labelKey: 'appWrapTopBottom', value: 'topBottom' },
   { labelKey: 'appWrapBehind', value: 'behind' },
   { labelKey: 'appWrapFront', value: 'front' },

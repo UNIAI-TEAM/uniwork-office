@@ -20,7 +20,7 @@ export const CJK_SERIF = 'Noto Serif CJK SC'
 export const CJK_SANS = 'Noto Sans CJK SC'
 export const BOX = 'GenOffice Box Drawing'
 /** fonts.css: the system Symbol font, for the characters it has Unicode codes for */
-export const SYMBOL_LOCAL = 'GenOffice Symbol'
+export const SYMBOL_LOCAL = 'UniWork Symbol'
 // KR tail: hangul a Japanese face cannot draw is Word's per-glyph fallback, Malgun
 // Gothic or Batang at 1em (probes 2026-09-30, 2026-11-03); without it Chromium's
 // system fallback packs the syllables at 0.865em
@@ -216,13 +216,6 @@ export const FACE_CHAIN_RULES: ChainRule[] = [
     id: 'dm-sans',
     when: (f) => f.includes('dm sans'),
     chain: () => [['GenOffice DM Sans', CJK_SANS], 'sans-serif'],
-  },
-  // Barlow is an M365 cloud font Word renders real; the bundled Latin subset carries its true advances (corpus 2026-11-19).
-  // Barlow Condensed keeps its own stand-in
-  {
-    id: 'barlow',
-    when: (f) => f === 'barlow',
-    chain: () => [['GenOffice Barlow', CJK_SANS], 'sans-serif'],
   },
   // Montserrat is an M365 cloud font Word renders real, ignoring its fontTable altName; only the
   // cloud family names qualify: a PostScript-style "Montserrat-Bold" is unknown to Word and keeps the altName

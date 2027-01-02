@@ -1099,4 +1099,9 @@ export const pl = {
   ribbonCrossRefAbove: 'powyżej',
   ribbonCrossRefBelow: 'poniżej',
   ribbonCrossRefOnPage: 'na stronie {n}',
+  ribbonTableDirection: 'Kierunek tabeli',
+  ribbonPreferredWidthOutOfRange:
+    'Preferowana szerokość musi mieścić się w zakresie od {min} do {max}',
+  ribbonSizePosMargin: 'Margines',
+  ribbonPropertiesTitle: 'Właściwości',
 } satisfies Record<keyof typeof zh, string>

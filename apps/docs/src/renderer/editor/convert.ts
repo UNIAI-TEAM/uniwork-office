@@ -46,6 +46,9 @@ import {
   resolvePropChangeXml,
   inlinePictureDrawingXml,
   patchRunPictureXml,
+  pictureLinkToken,
+  setRunPictureAlt,
+  withPictureLink,
   samePictureHyperlink,
   setPictureHyperlink,
   type PictureHyperlink,
@@ -579,7 +582,12 @@ function blockToPmNode(
           vmlExtraPictures: block.vmlExtraPictures ?? null,
           imageDrawingRun:
             block.type === 'image' && block.originalXml
-              ? inlineDrawingRun(block.originalXml, null, null, block.imageHlink ?? null)
+              ? inlineDrawingRun(
+                  block.originalXml,
+                  block.imageAlt ?? null,
+                  null,
+                  block.imageHlink ?? null,
+                )
               : null,
           imageMetafile: block.imageMetafile ?? false,
           oleProgId: block.oleProgId ?? null,
@@ -626,6 +634,7 @@ function blockToPmNode(
           imagePosH: block.imagePosH ?? null,
           imagePosV: block.imagePosV ?? null,
           imageRotDeg: block.imageRotDeg ?? null,
+          imageAlt: block.imageAlt ?? null,
           imageHlink: block.imageHlink ?? null,
           imageNoHlink: block.imageNoHlink ?? false,
           imageFlipH: block.imageFlipH ?? false,
@@ -1835,6 +1844,10 @@ export function runsToInline(runs: Run[]): PmNode[] {
           rotDeg: run.image.rotDeg ?? null,
           flipH: run.image.flipH ?? false,
           flipV: run.image.flipV ?? false,
+          link: run.image.linkTarget ?? null,
+          zOrder: run.image.zOrder ?? null,
+          zOrderWas: run.image.zOrder ?? null,
+          zNormalized: !!run.image.zOrderNormalized,
           layers: run.image.layers ?? null,
           effects: run.image.effects ?? null,
           fillRect: run.image.fillRect ?? null,
@@ -2374,12 +2387,21 @@ export function pmDocToSavePlan(
             return true
         }
       }
+      if (n.type === 'docInlineImage' && runPictureRankEdited(n)) return true
       if (hasZOrderEdit(n.content)) return true
     }
     return false
   }
+  const hasNormalizedRunPicture = (nodes: PmNode[] | undefined): boolean =>
+    (nodes ?? []).some(
+      (n) =>
+        (n.type === 'docInlineImage' && !!n.attrs?.zNormalized) ||
+        hasNormalizedRunPicture(n.content),
+    )
   const harmonizeZOrders =
-    originalBlocks.some((b) => b.imageZOrderNormalized) && hasZOrderEdit(doc.content)
+    (originalBlocks.some((b) => b.imageZOrderNormalized) || hasNormalizedRunPicture(doc.content)) &&
+    hasZOrderEdit(doc.content)
+  harmonizeRunPictureRanks = harmonizeZOrders
 
   // Multi-block sdt groups (one w:sdt split into N blocks): the shell open/close
   // bytes live on the first/last member. Track which surviving member emits
@@ -2832,7 +2854,11 @@ export function pmDocToSavePlan(
           if (textboxSizes) xml = patchTextboxSizes(xml, textboxSizes)
           if (textboxStyles) xml = patchShapeStyles(xml, textboxStyles)
           for (const change of [...shapeWrapChanges].sort((a, b) => b.index - a.index)) {
-            const location = { shapeId: change.shapeId, boxIndex: change.index }
+            const location = {
+              shapeId: change.shapeId,
+              boxIndex: change.index,
+              drawingDocPrId: original.textboxes?.[change.index]?.drawingDocPrId,
+            }
             if (change.wrapChanged) {
               xml = applyShapeWrapAt(
                 xml,
@@ -2845,7 +2871,8 @@ export function pmDocToSavePlan(
             }
           }
           for (const { index, shapeId, move } of shapeMoves) {
-            xml = moveShapeAnchorAt(xml, { shapeId, boxIndex: index }, move)
+            const drawingDocPrId = original.textboxes?.[index]?.drawingDocPrId
+            xml = moveShapeAnchorAt(xml, { shapeId, boxIndex: index, drawingDocPrId }, move)
           }
           const mirrored = node.attrs?.imageWrap as ImageWrap | typeof SHAPE_INLINE_WRAP | null
           // an inline shape has no position: a drag that preceded the inline
@@ -3041,6 +3068,8 @@ export function pmDocToSavePlan(
         if (node.attrs.imageFlipH) image.flipH = true
         if (node.attrs.imageFlipV) image.flipV = true
         if (node.attrs.imageHlink) image.hyperlink = node.attrs.imageHlink as PictureHyperlink
+        if (node.attrs.imageAlt) image.altText = String(node.attrs.imageAlt)
+        if (node.attrs.imageLink) image.linkTarget = String(node.attrs.imageLink)
         pushBlock({ kind: 'image', image })
       } else if (node.attrs?.genChart) {
         // in-place edits live in chartDisplay; the saved part reflects them
@@ -3109,7 +3138,12 @@ export function pmDocToSavePlan(
           pushBlock({ kind: 'original', docxIndex: idx! })
           continue
         }
-        const block: SaveBlock = { kind: 'xml', xml: inPlaceXml, docxIndex: idx! }
+        const block: SaveBlock = {
+          kind: 'xml',
+          xml: inPlaceXml,
+          docxIndex: idx!,
+          keptBytes: true,
+        }
         textInPlace.add(block)
         pushBlock(block)
         continue
@@ -3313,6 +3347,7 @@ function imageFromProtectedAttrs(node: PmNode): NewImage | null {
     : { base64: m![2], mime: m![1] as NewImage['mime'], widthPx, heightPx }
   const align = node.attrs?.imageAlign as NewImage['align'] | null
   if (align) image.align = align
+  if (node.attrs?.imageAlt) image.altText = String(node.attrs.imageAlt)
   applyImageFloatAttrs(image, node.attrs)
   if (node.attrs?.imageZOrder != null) image.zOrder = Number(node.attrs.imageZOrder)
   if (node.attrs?.imageRotDeg) image.rotDeg = Number(node.attrs.imageRotDeg)
@@ -3396,6 +3431,8 @@ interface ImageBlockPatch {
   /** margin-relative align pair (Word position-gallery presets); undefined = keep */
   posH?: 'left' | 'center' | 'right'
   posV?: 'top' | 'center' | 'bottom'
+  /** alternative text (wp:docPr descr); '' takes it off; undefined = keep */
+  altText?: string
   /** rotation (deg clockwise, 0 removes) / mirror flips; undefined = keep */
   rotDeg?: number
   flipH?: boolean
@@ -3483,6 +3520,8 @@ function imagePatchOf(node: PmNode, original: Block): ImageBlockPatch | null {
   const flipV = !!node.attrs?.imageFlipV
   if (flipH !== (original.imageFlipH ?? false)) patch.flipH = flipH
   if (flipV !== (original.imageFlipV ?? false)) patch.flipV = flipV
+  const altText = String(node.attrs?.imageAlt ?? '')
+  if (altText !== (original.imageAlt ?? '')) patch.altText = altText
   const hyperlink = (node.attrs?.imageHlink as PictureHyperlink | null) ?? null
   if (!samePictureHyperlink(hyperlink, original.imageHlink)) patch.hyperlink = hyperlink
   // new bytes drop the file's crop with the old ones; a crop on the same bytes is written
@@ -4007,6 +4046,8 @@ function textboxStylesPatch(node: PmNode, original: Block): (ShapeStylePatch | n
       !arrows &&
       borderHex === undefined &&
       rotDeg === undefined &&
+      !toggleFlipH &&
+      !toggleFlipV &&
       borderWidthPx === undefined
     )
       return null
@@ -4022,6 +4063,7 @@ function textboxStylesPatch(node: PmNode, original: Block): (ShapeStylePatch | n
       toggleFlipH,
       toggleFlipV,
       borderWidthPx,
+      ...(was.grouped && was.shapeId ? { memberId: was.shapeId } : {}),
     }
   })
   return changed ? styles : null
@@ -4603,6 +4645,12 @@ export function heldPictureXml(picture: {
 
 /** a cell picture inserted by the editor has bytes but no drawing yet: emit one
  *  around a placeholder the save resolves once the media part exists */
+/** set per save: wild relativeHeights are re-encoded together once any rank or wrap was edited */
+let harmonizeRunPictureRanks = false
+
+const runPictureRankEdited = (node: PmNode): boolean =>
+  !!node.attrs?.wrap && Number(node.attrs.zOrder ?? 0) !== Number(node.attrs.zOrderWas ?? 0)
+
 function newPictureXml(node: PmNode): string {
   const widthPx = Number(node.attrs?.widthPx)
   const heightPx = Number(node.attrs?.heightPx)
@@ -4791,11 +4839,21 @@ export function inlineToRuns(inline: PmNode[]): Run[] {
           lineCenterV: !!a.lineCenterV,
           posH: (a.posH as RunPictureGeometry['posH']) ?? null,
           posV: (a.posV as RunPictureGeometry['posV']) ?? null,
+          rotDeg: Number(a.rotDeg) || 0,
+          flipH: !!a.flipH,
+          flipV: !!a.flipV,
           wrapDistTopEmu: (a.wrapDistTopEmu as number | null) ?? null,
           wrapDistBottomEmu: (a.wrapDistBottomEmu as number | null) ?? null,
           wrapDistLeftEmu: (a.wrapDistLeftEmu as number | null) ?? null,
           wrapDistRightEmu: (a.wrapDistRightEmu as number | null) ?? null,
+          // a rank nobody changed keeps the file's bytes, unless this save re-encodes every wild one
+          ...(runPictureRankEdited(node) || (harmonizeRunPictureRanks && a.zNormalized)
+            ? { zOrder: Number(a.zOrder ?? 0) }
+            : {}),
         })
+        if (a.altText != null) xml = setRunPictureAlt(xml, String(a.altText))
+        // a picture put in with Link to File gets its drawing here: it names the file from now on
+        if (!a.xml && a.link) xml = withPictureLink(xml, pictureLinkToken(String(a.link)))
         // a hyperlink set, changed or taken off in this session; an untouched one keeps the bytes
         const hlink = (a.hlink as PictureHyperlink | null) ?? null
         if (!samePictureHyperlink(hlink, a.hlinkWas as PictureHyperlink | null))
@@ -4821,6 +4879,7 @@ export function inlineToRuns(inline: PmNode[]): Run[] {
           image: {
             dataUrl,
             xml,
+            ...(node.attrs?.link ? { linkTarget: String(node.attrs.link) } : {}),
             ...(node.attrs?.hlink && !rule
               ? { hyperlink: node.attrs.hlink as PictureHyperlink }
               : {}),
@@ -5299,9 +5358,29 @@ function runIdentity(run: Run): RunIdentity {
   }
 }
 
+/**
+ * Text the writer below must not place by position: Word replaces what a data-bound or placeholder
+ * control holds, and typed text can land on the wrong side of a bookmark. Such a paragraph is
+ * left to keepRawParagraph, which refuses what it cannot place.
+ */
+const UNPLACEABLE_TEXT =
+  /<w(?:1[0-9])?:dataBinding[\s/>]|<w:showingPlcHdr[\s/>]|<w:bookmarkStart[\s/>]/
+
+/** whether every run reads as one the editor loaded: a dropped record (an accepted format
+ *  change) is not part of the key the writer compares, and its bytes would bring it back */
+function keepsRunProps(original: Run[], after: Run[]): boolean {
+  const loaded = inlineToRuns(runsToInline(original))
+  const keys = (runs: Run[]) => mergeRuns(runs).map(runPropsKey)
+  if (loaded.some((run) => run.rPrChange)) return keys(loaded).join() === keys(after).join()
+  const known = new Set(loaded.map(runPropsKey))
+  return after.every((run) => known.has(runPropsKey(run)))
+}
+
 /** the original paragraph's XML with the edit's text written into it, when text is all that changed */
 function paragraphTextEditedInPlace(original: Block, generated: GeneratedBlock): string | null {
   if (!original.originalXml || !original.runs || original.blockRevision) return null
+  if (UNPLACEABLE_TEXT.test(original.originalXml)) return null
+  if (!keepsRunProps(original.runs, generated.runs)) return null
   if (
     signatureOfBlock({ ...original, runs: [] }) !== signatureOfGenerated({ ...generated, runs: [] })
   )

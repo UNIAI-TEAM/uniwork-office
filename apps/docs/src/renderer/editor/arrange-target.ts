@@ -6,7 +6,7 @@ import {
   setPictureHyperlink,
   type TextboxDisplay,
 } from '@genoffice/docx-engine'
-import { SHAPE_INLINE_WRAP, shapeWrapOf } from './floating-z-order'
+import { setFloatingWrap, SHAPE_INLINE_WRAP, shapeWrapOf } from './floating-z-order'
 import { runPictureLinkOf } from './picture-link'
 import { settlePagePlace } from './page-place'
 import { selectedBoxIndex } from './selected-box'
@@ -210,6 +210,11 @@ export function wrapOnItsSide(mode: string, now: Pick<ArrangeState, 'wrap' | 'po
   if (!/^(square|tight|through)$/.test(mode)) return mode
   const side = /-(left|right)$/.exec(now.wrap ?? '')?.[1]
   return `${mode}-${side ?? (now.posH === 'right' ? 'right' : 'left')}`
+}
+
+/** A mode picked in Wrap Text, for the selected picture or shape. */
+export function pickWrap(editor: Editor, mode: string | null): void {
+  setFloatingWrap(editor, mode && wrapOnItsSide(mode, arrangeStateOf(editor, null)))
 }
 
 export const POSITIONS_H = ['left', 'center', 'right'] as const

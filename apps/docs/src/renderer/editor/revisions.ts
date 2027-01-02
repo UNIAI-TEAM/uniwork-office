@@ -824,6 +824,7 @@ export function applyRevisions(
           ) as Record<string, unknown>
           const restore: Record<string, unknown> = {}
           for (const field of PARAGRAPH_FORMAT_FIELDS) restore[field] = attrValue(oldFormat[field])
+          restore.bidiOff = recordedBidiOff(oldFormat)
           const fromFile = oldFormat === old
           for (const field of PARAGRAPH_FLOW_FIELDS)
             if (fromFile || field in oldFormat) restore[field] = oldFormat[field] ?? null

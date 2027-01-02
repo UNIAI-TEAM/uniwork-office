@@ -1109,4 +1109,8 @@ export const ja = {
   ribbonCrossRefAbove: '上',
   ribbonCrossRefBelow: '下',
   ribbonCrossRefOnPage: '{n} ページ',
+  ribbonTableDirection: '表の方向',
+  ribbonPreferredWidthOutOfRange: '幅は {min} ～ {max} の範囲で指定してください',
+  ribbonSizePosMargin: '余白',
+  ribbonPropertiesTitle: 'プロパティ',
 } satisfies Record<keyof typeof zh, string>

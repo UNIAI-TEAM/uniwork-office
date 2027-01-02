@@ -64,12 +64,13 @@ import {
   useAiSidebarEnabled,
   useAccountCut,
 } from '@genoffice/ui'
-import { onSelectedParagraphs } from './editor/multi-select'
+import { onSelectedParagraphs, onSelectedText } from './editor/multi-select'
 import { isModalOpen } from './modal-open'
 import {
   commentAnchors,
   commentIdsAt,
   observeCommentHistory,
+  canCommentAt,
   wordRangeAtCaret,
 } from './editor/comments'
 import {
@@ -648,6 +649,7 @@ import { toggleHiddenText } from './editor/hidden-text'
 import { stepHangingIndent, stepParagraphIndent } from './editor/indent'
 import { AppOnlyDialog } from './components/AppOnlyDialog'
 import { PasswordDialog } from './components/PasswordDialog'
+import { ModalBackdrop } from './components/ModalBackdrop'
 import { ProtectDialog, type ProtectDialogResult } from './components/ProtectDialog'
 import { getLang, t, statusText, useI18n, type StatusLine, type StringKey } from './i18n/locale'
 import { stripResizeChrome } from './editor/table-resize-cursor'
@@ -8252,7 +8254,7 @@ export function App() {
         'all-caps': () => toggleStyle('caps', 'all'),
         'small-caps': () => toggleStyle('caps', 'small'),
         'hidden-text': () => onTarget(toggleHiddenText),
-        'clear-formatting': () => onTarget((ed) => ed.chain().focus().unsetAllMarks().run()),
+        'clear-formatting': () => onTarget((ed) => onSelectedText(ed, (c) => c.unsetAllMarks())),
         'align-left': () => onTarget((ed) => alignSelectionOrTable(ed, 'left')),
         'align-center': () => onTarget((ed) => alignSelectionOrTable(ed, 'center')),
         'align-right': () => onTarget((ed) => alignSelectionOrTable(ed, 'right')),
@@ -10884,8 +10886,12 @@ export function App() {
         resolvedCommentCount={comments.filter((c) => !c.parentId && c.done === true).length}
         commentAtCaret={commentThreadAtCaretImpl(reviewCtxRef.current) !== null}
         canComment={
-          (serverMode === null || serverMode.level !== 'view') &&
-          (!editor.state.selection.empty || wordRangeAtCaret(editor) !== null)
+          // a server comment is anchored on words; one kept in the file also holds
+          // an empty paragraph or the nearest word
+          serverMode === null
+            ? canCommentAt(editor)
+            : serverMode.level !== 'view' &&
+              (!editor.state.selection.empty || wordRangeAtCaret(editor) !== null)
         }
         trackChanges={trackChanges}
         spellcheck={spellcheckActive}
@@ -11742,6 +11748,7 @@ export function App() {
           editor={editor}
           menu={ctxMenu}
           commentsAllowed={commentsAllowed}
+          serverComments={serverMode !== null}
           onClose={() => setCtxMenu(null)}
           onFontDialog={() => setShowFontDialog(true)}
           onParagraphDialog={() => setShowParaDialog(true)}
@@ -11763,9 +11770,7 @@ export function App() {
                   if (source === 'icon') return setReplaceIcon(() => replace)
                   const data =
                     source === 'file'
-                      ? window.desktop
-                          .pickImage()
-                          .then((p) => (p ? `data:${p.mime};base64,${p.base64}` : null))
+                      ? pickStorablePicture().then((p) => p?.dataUrl)
                       : readClipboardPayload().then((p) => p.image && readImageDataUrl(p.image))
                   void data.then((src) => (src ? replace(src) : undefined)).catch(() => undefined)
                 }
@@ -12197,10 +12202,7 @@ export function App() {
         />
       )}
       {pgNumModal && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(e) => e.target === e.currentTarget && setPgNumModal(null)}
-        >
+        <ModalBackdrop onClose={() => setPgNumModal(null)}>
           <div className="modal" role="dialog" aria-modal="true">
             <h2>{t('appPageNumFormatTitle')}</h2>
             <label className="pgnum-row">
@@ -12243,7 +12245,7 @@ export function App() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   )

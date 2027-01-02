@@ -50,11 +50,7 @@ export function openTierFor(weight: number, textWeight = weight): OpenTier {
 }
 
 export function docTextWeight(blocks: Block[]): number {
-  return (
-    blocks.length +
-    docTableCells(blocks) * CELL_BLOCKS +
-    Math.round(docTextLength(blocks) / CHARS_PER_BLOCK)
-  )
+  return blocks.length + Math.round(docTextLength(blocks) / CHARS_PER_BLOCK)
 }
 
 /** table cells of the body, nested tables included */

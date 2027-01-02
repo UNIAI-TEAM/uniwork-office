@@ -1097,4 +1097,8 @@ export const id = {
   ribbonCrossRefAbove: 'di atas',
   ribbonCrossRefBelow: 'di bawah',
   ribbonCrossRefOnPage: 'di halaman {n}',
+  ribbonTableDirection: 'Arah tabel',
+  ribbonPreferredWidthOutOfRange: 'Lebar pilihan harus antara {min} dan {max}',
+  ribbonSizePosMargin: 'Margin',
+  ribbonPropertiesTitle: 'Properti',
 } satisfies Record<keyof typeof zh, string>

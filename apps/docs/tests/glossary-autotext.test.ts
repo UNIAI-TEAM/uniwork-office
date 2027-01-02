@@ -226,11 +226,11 @@ describe('document glossary AutoText consumers', () => {
     ).toBe(true)
     const parsed = await parseDocx(await buildBlankDocx())
     const plan = pmDocToSavePlan(e.getJSON() as PmNode, parsed.blocks)
-    const saved = await saveDocx(parsed, plan.saveBlocks)
+    const saved = await saveDocx(parsed, plan.saveBlocks, { newPictures: plan.newPictures })
     const reopened = await parseDocx(saved)
     const e2 = editor()
     e2.commands.setContent(blocksToPmDoc(reopened.blocks) as never)
-    expect(e2.view.dom.querySelector('img')?.getAttribute('src')).toContain(TINY_PNG_BASE64)
+    expect(e2.view.dom.querySelector('img.doc-inline-img')?.getAttribute('src')).toContain(TINY_PNG_BASE64)
   })
   it('discovers document entries and inserts formatted inline text in a sentence with one undo', async () => {
     const bytes = await glossaryTemplate()

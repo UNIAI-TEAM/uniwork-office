@@ -208,114 +208,9 @@
   --docs-paper-hit-bg: #ffe28a;
   --docs-paper-hit-active-bg: #ff9632;
   --docs-paper-hit-active-ink: #fff;
-}
-
-/* content-side constants: everything painted on the paper (including the AI
- * change highlight). Light values here regardless of the UI theme; the dark
- * page (.page-dark, further down) swaps in their darkPageColor() twins. A
- * filled text box on the dark page re-enters this rule: its text contrasts
- * with the box fill, not the paper, so everything inside it keeps the light
- * values (the box is a light island; see the .page-dark block). */
-:root,
-.page-dark .doc-textbox-filled {
-  --ai-highlight: #fff3c4;
-  --ai-highlight-border: #f2b900;
-  --docs-paper: #ffffff;
-  --docs-paper-ink: #000;
-  --docs-paper-ink-dim: #333;
-  --docs-paper-ink-mid: #555;
-  --docs-paper-ink-soft: #777;
-  --docs-paper-ink-faint: #888;
-  --docs-paper-heading: #2f5496;
-  --docs-paper-h3: #1f3864;
-  --docs-paper-link: #0563c1;
-  --docs-paper-accent: #185abd;
-  --docs-paper-mark: #2b7cd3;
-  --docs-paper-grid: rgb(43 124 211 / 13%);
-  --docs-paper-hf-line: #d0d0d0;
-  /* Word for Mac's header/footer boundary line and its "Header" tag */
-  --docs-paper-hf-edge: #9fbcfa;
-  --docs-paper-hf-tag-bg: #dbe7f4;
-  --docs-paper-hf-tag-ink: #224186;
-  --docs-paper-crop-mark: #b4b4b4;
-  --docs-paper-chip-bg: #fafafa;
-  --docs-paper-select-bg: #e8f1fb;
-  --docs-paper-stripe: #f0f0f0;
-  --docs-paper-chart-grid: #e0e0e0;
-  --docs-paper-chart-border: #d9d9d9;
-  --docs-paper-field-bg: rgb(0 0 0 / 7%);
-  --docs-paper-watermark: rgb(128 128 128 / 18%);
-  --docs-paper-rev-ink: #b91c1c;
-  --docs-paper-rev-ink-1: #1d4ed8;
-  --docs-paper-rev-ink-2: #15803d;
-  --docs-paper-rev-ink-3: #7e22ce;
-  --docs-paper-rev-ink-4: #0e7490;
-  --docs-paper-rev-ink-5: #c2410c;
-  --docs-paper-rev-ink-6: #be185d;
-  --docs-paper-rev-ink-7: #4d7c0f;
-  --docs-paper-rev-move: #15803d;
-  --docs-paper-rev-color-black: #000000;
-  --docs-paper-rev-color-blue: #0000ff;
-  --docs-paper-rev-color-turquoise: #00ffff;
-  --docs-paper-rev-color-brightGreen: #00ff00;
-  --docs-paper-rev-color-pink: #ff00ff;
-  --docs-paper-rev-color-red: #ff0000;
-  --docs-paper-rev-color-yellow: #ffff00;
-  --docs-paper-rev-color-white: #ffffff;
-  --docs-paper-rev-color-darkBlue: #000080;
-  --docs-paper-rev-color-teal: #008080;
-  --docs-paper-rev-color-green: #008000;
-  --docs-paper-rev-color-violet: #800080;
-  --docs-paper-rev-color-darkRed: #800000;
-  --docs-paper-rev-color-darkYellow: #808000;
-  --docs-paper-rev-color-gray50: #808080;
-  --docs-paper-rev-color-gray25: #c0c0c0;
-  --docs-paper-rev-color-classicRed: #c00000;
-  --docs-paper-rev-color-classicBlue: #0070c0;
-  --docs-paper-rev-color-lightBlue: #bdd6ee;
-  --docs-paper-rev-color-palePink: #f7c8d8;
-  --docs-paper-rev-color-lightYellow: #ffffcc;
-  --docs-paper-rev-color-lightOrange: #fbd5b5;
-  --docs-paper-cell-ins-bg: var(--docs-paper-rev-color-lightBlue);
-  --docs-paper-cell-del-bg: var(--docs-paper-rev-color-palePink);
-  --docs-paper-cell-merge-bg: var(--docs-paper-rev-color-lightYellow);
-  --docs-paper-ins-bg: rgb(22 163 74 / 8%);
-  --docs-paper-del-bg: rgb(220 38 38 / 8%);
-  --docs-paper-del-line: #dc2626;
-  --docs-paper-ppr: #f59e0b;
-  --docs-paper-ppr-ink: #b45309;
-  --docs-paper-ppr-bg: #fef3c7;
-  --docs-paper-ppr-border: #fcd34d;
-  --docs-paper-rpr: #c98a00;
-  --docs-paper-sdt-border: #a0c0e8;
-  --docs-paper-sdt-ink: #5080b0;
-  --docs-paper-sdt-bg: #eef4fb;
-  /* Word-style comment anchor tint (Word paints #ECFDD7 over white paper) */
-  --docs-paper-comment-bg: rgb(179 247 95 / 25%);
-  --docs-paper-comment-flash: rgb(130 171 81 / 45%);
-  --docs-paper-comment-line: #82ab51;
-  /* editing permission regions of a read-only protected document (Word's
-     "Highlight the regions I can edit": a pale yellow behind the text, olive brackets) */
-  --docs-paper-perm-bg: rgb(255 240 120 / 30%);
-  --docs-paper-perm-bracket: #a8912b;
   /* UniWork (server) comment highlight: screen-only, apart from the green in-file comment tint */
   --docs-paper-server-comment-bg: rgb(112 92 214 / 16%);
   --docs-paper-server-comment-line: #6f5bd2;
-  /* printed markup is document output, not chrome: fixed values, identical in both themes;
-     the balloon fill is the anchor tint composited over white (balloons sit on the gray strip) */
-  --docs-print-markup-band: #f2f2f2;
-  --docs-print-comment-fill: #ecfdd7;
-  --docs-print-comment-ink: #262626;
-  --docs-print-rev-line: #b91c1c;
-  --docs-print-rev-fill: #ffffff;
-  --docs-paper-ai-anchor-bg: rgb(80 128 220 / 14%);
-  --docs-paper-ai-anchor-line: #5080dc;
-  --docs-paper-xe-ink: #8a6d3b;
-  --docs-paper-xe-bg: #fdf6e3;
-  --docs-paper-xe-border: #d5c48a;
-  --docs-paper-hit-bg: #ffe28a;
-  --docs-paper-hit-active-bg: #ff9632;
-  --docs-paper-hit-active-ink: #fff;
 }
 
 /* Word flips automatic-colour text to white on dark shading (cell / paragraph /
@@ -7090,6 +6985,10 @@ th[data-rev-fmt] {
   background: none;
 }
 
+.pv-export-dialog {
+  color: var(--text);
+}
+
 .pv-export-bar {
   height: 6px;
   border-radius: 3px;
@@ -8258,6 +8157,32 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   cursor: default;
 }
 
+/* the border pen colour: its swatch shows the colour the pen draws with */
+.table-tool-group .table-pen-color {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 72px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0 6px;
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.table-tool-group .table-pen-color.active {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+
+.table-pen-swatch {
+  flex: 1;
+  height: 10px;
+  border: 1px solid var(--docs-swatch-outline);
+}
+
 .table-tool-group button.danger {
   color: var(--danger);
 }
@@ -9248,6 +9173,11 @@ body.docs-pic-turning :is(.doc-run-pic-frame, .img-resize-handle, .ai-ask-trigge
   visibility: hidden;
 }
 
+body.docs-pic-turning,
+body.docs-pic-turning * {
+  cursor: grabbing !important;
+}
+
 /* a floating header picture selected in header editing (hf-float-edit): the
    picture layer is not focusable, so the frame draws the selection outline */
 .hf-float-frame {
@@ -9263,6 +9193,27 @@ body.docs-pic-turning :is(.doc-run-pic-frame, .img-resize-handle, .ai-ask-trigge
 .hf-float-hover,
 .hf-float-hover * {
   cursor: move !important;
+}
+
+/* A side-wrapped picture anchored inside the text of its paragraph: its offset
+   counts from the paragraph's top, where a float would start at the line of its
+   anchor. The pictures of such a paragraph are drawn from its top, at the
+   offsets they carry for the overlay below and off the glyph shift like the
+   floats they were; the paragraph opens with a float of each picture's box
+   that holds its room (syncWrapObstacles, pictureRooms). That float starts
+   under the paragraph's own padding (a space before that is laid out as
+   padding, the space inside a border), which --pic-top-pad hands to the
+   picture: the two stand at one place. The float is a plain element with the
+   picture's class and style, placed like a float picture (off the glyph shift)
+   and never seen or pressed. Same weight as the overlay rule below, which comes
+   later and wins */
+[data-pic-top='1'] img[data-para-y] {
+  position: absolute;
+  float: none;
+  margin: 0 !important;
+  left: var(--obs-left, auto);
+  right: var(--obs-right, auto);
+  top: calc(var(--obs-top, 0px) - var(--doc-lead-shift, 0px) + var(--pic-top-pad, 0px));
 }
 .doc-pic-room {
   position: relative;
@@ -13542,6 +13493,7 @@ body.docs-crop-active
 
 .print-options .print-field span {
   flex: 1;
+  white-space: nowrap;
 }
 
 .print-options .print-field .print-select {
@@ -14079,6 +14031,8 @@ body.docs-crop-active
   .nav-pane,
   .paste-chip,
   .ai-ask-pop,
+  .chart-data-pop,
+  .chart-data-trigger,
   .ruler,
   .ruler-bar,
   .vruler-bar,
@@ -15272,10 +15226,6 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
   padding-bottom: 0.1em;
 }
 
-:is(.doc-inline-math, .doc-formula-math) :is(msub, msubsup) > :nth-child(2) {
-  padding-bottom: 0.1em;
-}
-
 :is(.doc-inline-math, .doc-formula-math) :is(mover:not([accent]), munderover) > :last-child {
   padding-top: 0.25em;
   padding-bottom: 0.38em;
@@ -15284,11 +15234,6 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
 :is(.doc-inline-math, .doc-formula-math)
   :is(munder, munderover)
   > :where(:is(munder, munderover) > *):nth-child(2) {
-  padding-top: 0.29em;
-  padding-bottom: 0.22em;
-}
-
-:is(.doc-inline-math, .doc-formula-math) :is(munder, munderover) > :nth-child(2) {
   padding-top: 0.29em;
   padding-bottom: 0.22em;
 }
@@ -15594,6 +15539,15 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
 .font-dialog-row > label {
   flex: 1;
   min-width: 0;
+}
+
+/* Paragraph: "body text" is the longest choice of its first row */
+.modal:has(.para-outline) {
+  width: 480px;
+}
+
+.font-dialog-row > label.para-outline {
+  flex: 1.4;
 }
 
 .font-check {
@@ -16896,14 +16850,14 @@ tr > .page-gap-cut {
     color var(--transition-fast);
 }
 
-.table-properties-segment input:checked + span {
+.table-properties-segment input:checked + .table-properties-segment-label {
   border-color: var(--border);
   background: var(--surface);
   box-shadow: var(--docs-shadow-chip);
   color: var(--text);
 }
 
-.table-properties-segment input:focus-visible + span {
+.table-properties-segment input:focus-visible + .table-properties-segment-label {
   box-shadow: 0 0 0 3px var(--docs-focus-ring);
 }
 
@@ -17370,17 +17324,6 @@ tr > .page-gap-cut {
   background-color: transparent !important;
 }
 
-/* Whitespace-only runs: Word ignores their font size for line height (tdf#137335).
-   Only the run's own [data-doc-style] span carries the oversized font-size — outer
-   comment/ins/del spans inherit the paragraph size and contribute nothing — so zero
-   that span and everything nested inside it (intermediate marks, the decoration),
-   without touching ancestor spans that may also wrap real text. */
-.doc-page .doc-ws-run,
-.doc-page span[data-doc-style]:has(.doc-ws-run),
-.doc-page span[data-doc-style]:has(.doc-ws-run) span {
-  line-height: 0;
-}
-
 /* Curly quotes in w:hint="eastAsia" runs: Word draws them with the East Asian
    font at a fullwidth advance, while every macOS Chinese system face keeps them
    proportional — only the bundled Noto subset matches Word's 1em cell. */
@@ -17676,6 +17619,16 @@ tr > .page-gap-cut {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* a checkbox stays beside its text, not above it */
+.table-properties-inline > label.table-dialog-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 13px;
+  color: var(--text);
 }
 
 .table-properties-inline input[type='number'] {
@@ -18477,7 +18430,7 @@ tr > .page-gap-cut {
 
 /* AutoCorrect options, correction controls, and completion hints. */
 .modal.autocorrect-dialog {
-  width: 560px;
+  width: 640px;
 }
 
 .modal.autocorrect-dialog.ac-exceptions {
@@ -19079,4 +19032,338 @@ tr > .page-gap-cut {
 .table-border-painting td,
 .table-border-painting th {
   cursor: crosshair;
+}
+
+/* ---- GenOffice rules for the parts ported without their styles ---- */
+
+/* Shape Fill / Shape Outline: the colours and the rows under them share one panel */
+.color-pop-more {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: var(--docs-shadow-menu);
+}
+
+.color-pop-more .gcp-palette {
+  border: none;
+  border-radius: 8px 8px 0 0;
+  box-shadow: none;
+}
+
+.color-pop-rows {
+  padding: 5px;
+  border-top: 1px solid var(--border);
+}
+
+.color-pop-rows button:not(.shape-gradient-tile) {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.color-pop-rows button:not(.shape-gradient-tile):hover {
+  background: var(--hover);
+}
+
+.color-pop-rows button.active:not(.shape-gradient-tile) {
+  background: var(--active-bg);
+}
+
+.color-pop-rows .chart-menu-family[aria-disabled] {
+  opacity: 0.4;
+  background: none;
+}
+
+.color-pop-rows .chart-submenu {
+  top: auto;
+  bottom: -6px;
+  padding: 5px;
+  overflow: visible;
+}
+
+.color-pop-rows .chart-submenu svg {
+  display: block;
+}
+
+.chart-menu-family {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 10px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: default;
+  outline: none;
+}
+
+.chart-menu-family:hover,
+.chart-menu-family:focus-within {
+  background: var(--hover);
+}
+
+.chart-menu-label {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.chart-menu-arrow {
+  font-size: 9px;
+  color: var(--text-dim);
+}
+
+.chart-submenu {
+  position: absolute;
+  top: -6px;
+  left: calc(100% + 4px);
+  display: none;
+  min-width: 140px;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  box-shadow: var(--shadow-menu);
+}
+
+/* a bridge over the 4px gap so the pointer can cross into the fly-out */
+.chart-submenu::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -6px;
+  width: 6px;
+}
+
+.chart-menu-family:hover > .chart-submenu,
+.chart-menu-family:focus-within > .chart-submenu {
+  display: block;
+}
+
+/* the data of the selected chart, in a grid under it */
+.chart-data-trigger {
+  color: var(--text);
+}
+
+.chart-data-trigger svg {
+  color: var(--color-text-secondary);
+}
+
+.chart-data-pop {
+  position: fixed;
+  z-index: 60;
+  box-sizing: border-box;
+  max-width: min(560px, calc(100vw - 16px));
+  padding: 8px 12px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-12);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  box-shadow: var(--docs-shadow-menu);
+}
+
+.chart-data-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 28px;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.chart-data-head .chart-data-btn {
+  margin-inline-end: -4px;
+}
+
+.chart-data-btn,
+.chart-data-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-6);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.chart-data-btn:hover,
+.chart-data-remove:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.chart-data-btn:focus-visible {
+  outline: 2px solid var(--docs-input-focus);
+  outline-offset: -2px;
+}
+
+.chart-data-scroll {
+  max-height: 280px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* separate borders: a collapsed one stays behind when the headers stick */
+.chart-data-scroll table {
+  width: max-content;
+  border-spacing: 0;
+}
+
+.chart-data-scroll :is(th, td) {
+  position: relative;
+  box-sizing: border-box;
+  width: 92px;
+  min-width: 92px;
+  height: 28px;
+  padding: 0;
+  border: 0 solid var(--border-subtle);
+  border-inline-end-width: 1px;
+  border-bottom-width: 1px;
+  background: var(--surface);
+  font-weight: 400;
+}
+
+.chart-data-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-top-width: 1px;
+}
+
+.chart-data-scroll tr > th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  width: 112px;
+  min-width: 112px;
+  border-inline-start-width: 1px;
+}
+
+.chart-data-scroll thead tr > th:first-child {
+  z-index: 3;
+}
+
+.chart-data-scroll th:not(.chart-data-add) {
+  background: var(--color-bg-subtle);
+}
+
+.chart-data-scroll tr > th.chart-data-add {
+  width: 32px;
+  min-width: 32px;
+  border-width: 0;
+  background: var(--surface);
+  text-align: center;
+}
+
+.chart-data-scroll tbody tr > th.chart-data-add {
+  text-align: start;
+}
+
+.chart-data-cell {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 27px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: start;
+  text-overflow: ellipsis;
+  outline: none;
+}
+
+.chart-data-scroll td .chart-data-cell {
+  text-align: right;
+}
+
+.chart-data-cell:read-only {
+  color: var(--text-dim);
+}
+
+.chart-data-scroll td .chart-data-cell:read-only {
+  background: var(--color-bg-subtle);
+}
+
+.chart-data-cell:focus {
+  box-shadow: inset 0 0 0 2px var(--docs-input-focus);
+}
+
+.chart-data-remove {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 4px;
+  width: 20px;
+  height: 20px;
+  background: var(--color-bg-subtle);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chart-data-scroll th:is(:hover, :focus-within) > .chart-data-remove {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* the text of the header ends before the button that has come up over it */
+.chart-data-scroll th:is(:hover, :focus-within):has(> .chart-data-remove) > .chart-data-cell {
+  padding-inline-end: 26px;
+}
+
+/* our own break points (editor/hyphenation.ts): a soft hyphen where the paragraph hyphenates */
+.doc-shy::before {
+  content: var(--doc-shy, none);
+}
+.doc-shy.doc-shy-off::before {
+  content: none;
+}
+
+/* over the window while a border is dragged: the pointer leaves its cell */
+.table-resize-cover {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  cursor: col-resize;
+}
+
+.table-resize-cover-row {
+  cursor: row-resize;
+}
+
+/* the caret stop ahead of a carried drawing: in the flow, with no height */
+.doc-carried-stop {
+  display: block;
+  height: 0;
+  overflow: hidden;
+}
+
+.watermark-dialog .wm-preview-text {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  overflow: hidden;
+  color: var(--wm-ink);
+  line-height: 1.5;
+}
+
+.watermark-dialog .wm-preview-text p {
+  margin: 0 0 0.8em;
 }

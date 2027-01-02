@@ -91,6 +91,7 @@ async function docsModules() {
     floating,
     noteOps,
     tableOps,
+    docUtils,
     exportMarkdown,
   ] = await Promise.all([
     import('@tiptap/core'),
@@ -108,6 +109,7 @@ async function docsModules() {
     import('../../../../apps/docs/src/renderer/ai/floating-ops'),
     import('../../../../apps/docs/src/renderer/ai/note-ops'),
     import('../../../../apps/docs/src/renderer/ai/table-ops'),
+    import('../../../../apps/docs/src/renderer/ai/doc-utils'),
     import('../../../../apps/docs/src/renderer/export-markdown'),
   ])
   locale.setModuleLang('en')
@@ -126,6 +128,7 @@ async function docsModules() {
     floating,
     noteOps,
     tableOps,
+    docUtils,
     exportMarkdown,
   }
 }
@@ -651,7 +654,7 @@ export function describeDocument(
             kind: protectedKind(node.attrs),
             ...(node.attrs.label ? { label: String(node.attrs.label) } : {}),
           }
-        : isPictureParagraph(node)
+        : doc.mods.docUtils.isPictureParagraph(node)
           ? { kind: 'image' }
           : {}),
       ...(chart ? { chart: chartData(chart, maxChars === Infinity) } : {}),
@@ -685,17 +688,6 @@ function parsedBlockOf(doc: OpenDocument, block: Editor['state']['doc']) {
 }
 
 /** the content control (w:sdt) a block sits in: the editor block keeps the body index of its original, and the shell rides on it */
-/** a paragraph that holds one shown picture and nothing else: what a picture alone on its line is */
-function isPictureParagraph(node: Editor['state']['doc']): boolean {
-  const only = node.childCount === 1 ? node.child(0) : null
-  return (
-    node.type.name === 'docParagraph' &&
-    only?.type.name === 'docInlineImage' &&
-    !only.attrs.rule &&
-    !only.marks.some((m) => m.type.name === 'del' || m.type.name === 'redaction')
-  )
-}
-
 function contentControlOf(
   doc: OpenDocument,
   block: Editor['state']['doc'],

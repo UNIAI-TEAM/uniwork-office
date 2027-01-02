@@ -168,13 +168,19 @@ import type {
   OpenDocxResult,
   SpellLanguages,
 } from '../shared/ipc'
-import { ATTACHMENT_IMAGE_EXTS, MARKDOWN_MEDIA_DIR_TOKEN, type MarkdownImage } from '../shared/ipc'
+import {
+  ATTACHMENT_IMAGE_EXTS,
+  MARKDOWN_MEDIA_DIR_TOKEN,
+  MAX_COPY_IMAGE_META_CHARS,
+  type MarkdownImage,
+} from '../shared/ipc'
 import { MERGE_DATA_SOURCE_EXTENSIONS, readMergeDataSource } from './merge-data-source'
 import { withMergeOutputWriter, mergeOutputFileName } from './merge-output'
 import { ClickClaims } from '../shared/context-menu-claims'
 import { docsMenuAccelerator, type DocsMenuShortcut } from '../shared/docs-shortcuts'
 import { SAVE_AS_EXPORT_FILTERS, saveAsExportFormat } from '../shared/save-as-format'
 import { DOC_OPEN_EXTENSIONS, findDocxPath } from '../shared/open-file'
+import { PICTURE_FILE_MIME, pictureFileMime } from '../shared/picture-files'
 import { atomicWriteFile, looksLikeZip } from './atomic-write'
 import {
   adoptLazyMediaHashes,
@@ -3620,13 +3626,6 @@ async function loadExistingDocx(
 
 // ---- IPC ----
 
-const IMAGE_MIME: Record<string, 'image/png' | 'image/jpeg' | 'image/gif'> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-}
-
 // ---- chat attachments: local files parsed for the agent ----
 
 const {
@@ -4419,12 +4418,10 @@ export function registerDocsIpc(): void {
       const htmlPath = join(workDir, 'chunk.html')
       // the BOM outranks a stale <meta charset> left in the decoded markup
       await writeFile(htmlPath, `\ufeff${html}`, 'utf8')
-      driver = await ElectronBrowserDriver.create(ALT_CHUNK_VIEWPORT)
-      // The markup is an unsanitised AI artifact: a script that never yields
-      // would otherwise keep executeJavaScript pending forever, and the
-      // finally below would never run (the hidden window and workDir leak for
-      // good). Race a watchdog and destroy the window on timeout, matching
-      // the slides export guard.
+      // The markup comes out of a file somebody was sent, so the page is laid
+      // out but not run. The watchdog stays for a page that never settles: the
+      // finally below would otherwise never run and leak the window and workDir.
+      driver = await ElectronBrowserDriver.create(ALT_CHUNK_VIEWPORT, { inert: true })
       const conversion = convertHtmlToDocx({ url: pathToFileURL(htmlPath).href }, driver, {
         naturalTableWidth: true,
       }).then(({ docx }) => docx)
@@ -5015,16 +5012,15 @@ export function registerDocsIpc(): void {
   ipcMain.handle('docs:pick-image', async (event) => {
     const result = await openDialog(event, {
       title: tm('dlgInsertImage'),
-      filters: [{ name: tm('filterImages'), extensions: ['png', 'jpg', 'jpeg', 'gif'] }],
+      filters: [{ name: tm('filterImages'), extensions: Object.keys(PICTURE_FILE_MIME) }],
       properties: ['openFile'],
     })
     if (result.canceled || result.filePaths.length === 0) return null
     const filePath = result.filePaths[0]
-    const ext = filePath.split('.').pop()?.toLowerCase() ?? ''
-    const mime = IMAGE_MIME[ext]
-    if (!mime) return null
+    const mime = pictureFileMime(filePath)
     return {
-      base64: readFileSync(filePath).toString('base64'),
+      // a file picked past the filter is not read; the renderer says it is no picture
+      base64: mime ? readFileSync(filePath).toString('base64') : '',
       mime,
       name: basename(filePath),
     }
@@ -5206,7 +5202,7 @@ export function registerDocsIpc(): void {
       let width = image.getSize().width
       let height = image.getSize().height
       let metaAttr = ''
-      if (typeof meta === 'string' && meta.length <= 2048) {
+      if (typeof meta === 'string' && meta.length <= MAX_COPY_IMAGE_META_CHARS) {
         try {
           const parsed = copyImageDisplaySize(meta)
           if (parsed.width !== undefined) width = parsed.width

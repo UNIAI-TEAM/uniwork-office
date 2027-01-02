@@ -27,6 +27,7 @@ import {
   nextCommentId,
   removeCommentsFromDoc,
   commentRangeAtCaret,
+  emptyParagraphAtCaret,
 } from './editor/comments'
 import {
   blockTexts,
@@ -229,11 +230,12 @@ export function startNewComment(ctx: ReviewContext): void {
   if (editor.state.selection.empty) {
     // Word anchors on the word under a collapsed caret rather than refusing
     const word = commentRangeAtCaret(editor)
-    if (!word) {
+    if (word) editor.commands.setTextSelection(word)
+    // an empty paragraph holds the comment's range itself
+    else if (emptyParagraphAtCaret(editor.state) === null) {
       ctx.setStatus(t('appSelectTextToComment'))
       return
     }
-    editor.commands.setTextSelection(word)
   }
   const { from, to } = editor.state.selection
   setPendingCommentRange(ctx, { from, to })

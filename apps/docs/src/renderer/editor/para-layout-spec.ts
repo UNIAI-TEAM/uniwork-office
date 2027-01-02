@@ -1643,6 +1643,14 @@ export function fromPmNode(
     }
     styles.push(...paraBorderPaddingDecls(padding), ...paraBorderShadowDecls(borderLines))
   }
+  // a border's padding and the picture line's own room (styles.css .doc-p-pic) are one property
+  if (picOnly)
+    for (const [i, decl] of styles.entries()) {
+      const m = /^padding-(top|bottom):(.+)$/.exec(decl)
+      if (!m) continue
+      const own = m[2] === '0' ? '0px' : m[2]
+      styles[i] = `padding-${m[1]}:calc(${own} + var(--doc-pic-room-${m[1] === 'top' ? 't' : 'b'}))`
+    }
   // a positioned frame (below) models the same w:framePr; frameBox only covers frames without a width
   if (node.attrs.frameBox && !node.attrs.frame)
     styles.push(...frameBoxCss(String(node.attrs.frameBox)))

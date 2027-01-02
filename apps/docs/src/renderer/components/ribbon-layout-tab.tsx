@@ -6,7 +6,13 @@ import { LengthInput } from './LengthInput'
 import { PaperSizeDialog } from './PaperSizeDialog'
 import { insertColumnBreak, insertTextWrappingBreak } from '../editor/page-break'
 import { selectedParagraphRanges, type MultiSelectRange } from '../editor/multi-select'
-import { setFloatingWrap, shapeWrapOf } from '../editor/floating-z-order'
+import { shapeWrapOf } from '../editor/floating-z-order'
+import {
+  arrangeStateOf,
+  positionSelectedPicture,
+  pickWrap,
+  wrapModeOf,
+} from '../editor/arrange-target'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { shortcutAria, shortcutHint } from '../shortcuts'
 import { useMeasurement } from '../use-measurement'
@@ -206,33 +212,28 @@ export function LayoutTab({
   const isImage = protAttrs?.blockType === 'image' && !!protAttrs.imageDataUrl
   const isFloatingBox =
     Array.isArray(protAttrs?.textboxes) && (protAttrs.textboxes as unknown[]).length > 0
-  const canWrap = hasDoc && (isImage || isFloatingBox)
+  // a picture in a line of text wraps and takes a preset place as a picture block does
+  const arrange = arrangeStateOf(editor, null)
+  const inLine = arrange.kind === 'runPicture'
+  const canWrap = hasDoc && (isImage || isFloatingBox || inLine)
   // position presets write imagePosH/imagePosV (and clear the drag offsets):
   // original images patch through imagePatchOf, newly inserted ones save the
   // same margin-relative align pair via NewImage.posH/posV
-  const canPosition = hasDoc && isImage
+  const canPosition = hasDoc && arrange.canPosition
   const boxes = protAttrs?.textboxes as TextboxDisplay[] | undefined
-  const currentWrap = boxes?.length
-    ? shapeWrapOf(boxes[0])
-    : ((protAttrs?.imageWrap as string | null) ?? null)
+  const currentWrap = inLine
+    ? arrange.wrap
+    : boxes?.length
+      ? shapeWrapOf(boxes[0])
+      : ((protAttrs?.imageWrap as string | null) ?? null)
 
   const applyWrap = (value: string | null) => {
-    setFloatingWrap(editor, value)
+    pickWrap(editor, value)
     setDropdown(() => null)
   }
 
   const applyPositionPreset = (h: 'left' | 'center' | 'right', v: 'top' | 'center' | 'bottom') => {
-    editor
-      .chain()
-      .focus()
-      .updateAttributes('docProtected', {
-        imageWrap: h === 'right' ? 'square-right' : 'square-left',
-        imagePosH: h,
-        imagePosV: v,
-        imageOffsetXEmu: null,
-        imageOffsetYEmu: null,
-      })
-      .run()
+    positionSelectedPicture(editor, null, h, v)
     setDropdown(() => null)
   }
 
@@ -691,7 +692,8 @@ export function LayoutTab({
                 {WRAP_OPTIONS.map((opt) => (
                   <button
                     key={String(opt.value)}
-                    className={currentWrap === opt.value ? 'active' : ''}
+                    className={wrapModeOf(currentWrap) === opt.value ? 'active' : ''}
+                    disabled={!!opt.picturesOnly && arrange.kind !== 'runPicture' && !isImage}
                     onClick={() => applyWrap(opt.value)}
                   >
                     <b>{t(opt.labelKey)}</b>

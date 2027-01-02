@@ -1741,6 +1741,8 @@ async function saveOnce(
     if (progress) ctx.setStatus('')
   }
   const generation = docGeneration
+  // set while the editor and the context are being moved to the re-parsed document
+  let reload: { from: unknown; to: ParsedDocFull } | null = null
   try {
     // a mid-stream save would serialize (and write) a truncated document
     await waitForFullContent()
@@ -1909,6 +1911,7 @@ async function saveOnce(
       return true
     }
     // Reload from saved bytes so docxIndex anchors point at the new file.
+    reload = { from: editor.state.doc, to: reparsed }
     setLazyMediaHashes(reparsed.extras.lazyMediaHashes)
     setDocFontTable(reparsed.fontTable)
     editor.storage.listNumbering.styles = reparsed.styles
@@ -2079,10 +2082,17 @@ async function saveOnce(
         auto ? { key: 'appAutoSavedAt', params: { time: new Date().toLocaleTimeString() } } : '',
       )
     })
+    reload = null
     if (!auto) showToast(t('appSaved'))
     return true
   } catch (err) {
     if (docGeneration !== generation) return false
+    // The reload failed part-way. An editor already on the new indexes needs the document
+    // they belong to, or the next save would write the wrong blocks.
+    if (reload && editor.state.doc !== reload.from) {
+      const { to } = reload
+      flushSync(() => ctx.setDoc((prev) => (prev ? { ...prev, parsed: to } : prev)))
+    }
     reportSaveFailure(ctx, err, !auto, request)
     return false
   } finally {

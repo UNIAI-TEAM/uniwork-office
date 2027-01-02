@@ -117,10 +117,19 @@ describe('inline content controls of a rewritten paragraph', () => {
       run(' .') +
       '</w:p>'
 
-    it('both stand between spaces and one Yes is left: neither control takes it', () => {
-      // `Yes ` in front or ` Yes` behind was deleted: the text does not say which
+    it('both stand between spaces and one Yes is left: only one control takes it', () => {
+      const spaced =
+        '<w:p>' +
+        run('Hadir ') +
+        sdt(yes1, run('Yes')) +
+        run(' / ') +
+        sdt(yes2, run('Yes')) +
+        run(' .') +
+        '</w:p>'
       const out = restoreParagraphControls(spaced, '<w:p>' + run('Hadir Yes .') + '</w:p>')
-      expect(out).not.toContain('<w:sdt>')
+      expect(out).not.toMatch(nested)
+      expect(out.match(/<w:sdt>/g)?.length).toBe(1)
+      expect(out).toContain(sdt(yes1, run('Yes')))
       expect(out.replace(/<[^>]+>/g, '')).toBe('Hadir Yes .')
     })
 

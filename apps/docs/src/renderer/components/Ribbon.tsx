@@ -1,5 +1,5 @@
 import type { ThemeFileTheme } from '@genoffice/docx-engine'
-import { pictureReplacement } from '../editor/picture-bytes'
+import { pictureEditSource, pictureReplacement } from '../editor/picture-bytes'
 import {
   clampPictureTwips,
   ownPictureSize,
@@ -82,12 +82,17 @@ import {
   setSelectionAlign,
 } from '../editor/direction'
 import {
-  bringForward,
-  bringToFront,
-  sendBackward,
-  sendToBack,
-  setFloatingWrap,
-} from '../editor/floating-z-order'
+  listItemSelected,
+  onSelectedParagraphs,
+  selectedParagraphRanges,
+} from '../editor/multi-select'
+import { bringForward, bringToFront, sendBackward, sendToBack } from '../editor/floating-z-order'
+import {
+  flipSelectedObject,
+  pickWrap,
+  rotateSelectedObject,
+  wrapModeOf,
+} from '../editor/arrange-target'
 import { selectedBoxIndex } from '../editor/selected-box'
 import { setInactiveSelectionShown } from '../editor/inactive-selection'
 import { stepParagraphIndent } from '../editor/indent'
@@ -166,6 +171,18 @@ import {
   stylePreviewCss,
 } from '../style-gallery'
 import { RibbonColorPalette } from './ribbon-color-palette'
+import { ShapeFillRows, ShapeOutlineRows } from './ribbon-shape-style-menus'
+import { withStepName } from '../commands/undo-names'
+import { pickStorablePicture } from '../editor/pick-picture'
+import {
+  changeSelectedShape,
+  SHAPE_ARROWS,
+  SHAPE_DASHES,
+  takesArrows,
+  withShapeArrows,
+  withShapeDash,
+  withShapeFill,
+} from '../editor/shape-style'
 import { switchBorderPainter } from '../editor/table-border-painter'
 import { LineSample, PEN_WEIGHTS, penStyleLabel, themeBorderPens } from './table-border-pens'
 import { TableStyleGallery } from './table-style-gallery'
@@ -1076,14 +1093,14 @@ function RibbonInner({
           className="rb-wrap-dd"
           disabled={!canEdit}
           tip={t('ribbonWrapText')}
-          value={fs.imageWrap ?? ''}
-          options={WRAP_OPTIONS.map((opt) => ({
+          value={wrapModeOf(fs.imageWrap) ?? ''}
+          options={WRAP_OPTIONS.filter((opt) => !opt.picturesOnly).map((opt) => ({
             value: opt.value ?? '',
             label: t(opt.labelKey),
           }))}
           onPick={(v) => {
             if (!canEdit) return
-            setFloatingWrap(editor, v || null)
+            pickWrap(editor, v || null)
           }}
         />
       </div>
@@ -1183,6 +1200,37 @@ function RibbonInner({
     writeSelectedBox(sel.boxes, sel.index, box)
   }
 
+  // Shape Fill > Picture; Shape Outline > Dashes and Arrows
+  const pickShapeStyle = (
+    id: 'shape-fill-picture' | 'shape-outline-dash' | 'shape-outline-arrows',
+    payload?: string,
+  ) => {
+    setDropdown(null)
+    if (!canEdit) return
+    if (id === 'shape-outline-dash') {
+      const dash = SHAPE_DASHES.find((k) => k === payload)
+      if (dash)
+        withStepName(id, () => changeSelectedShape(editor, (box) => withShapeDash(box, dash)))
+      return
+    }
+    if (id === 'shape-outline-arrows') {
+      const arrows = SHAPE_ARROWS.find((k) => k === payload)
+      if (arrows)
+        withStepName(id, () => changeSelectedShape(editor, (box) => withShapeArrows(box, arrows)))
+      return
+    }
+    const shape = () => (editor.state.selection as { node?: unknown }).node
+    const asked = shape()
+    void pickStorablePicture().then((picked) => {
+      // only the shape that was asked about is filled
+      if (!picked || editor.isDestroyed || shape() !== asked) return
+      const { dataUrl } = picked
+      withStepName(id, () =>
+        changeSelectedShape(editor, (box) => withShapeFill(box, { kind: 'picture', dataUrl })),
+      )
+    })
+  }
+
   /**
    * rotate the selected shape by `delta` degrees clockwise (Word's quarter
    * turns): the stored angle is normalized to 0-359 and dropped once it is 0.
@@ -1279,32 +1327,17 @@ function RibbonInner({
   const replacePicture = async () => {
     const replace = selectedPicture()
     if (!replace) return
-    const picked = await window.desktop.pickImage()
-    if (picked) await replace(`data:${picked.mime};base64,${picked.base64}`)
+    const picked = await pickStorablePicture()
+    if (picked) await replace(picked.dataUrl)
   }
 
+  /** turn the selected picture by `deltaDeg` clockwise: a block one or one among the text */
   const rotatePicture = (deltaDeg: number) => {
-    if (!canEdit) return
-    const attrs = editor.getAttributes('docProtected')
-    if (attrs?.blockType !== 'image') return
-    const next = ((((Number(attrs.imageRotDeg) || 0) + deltaDeg) % 360) + 360) % 360
-    editor
-      .chain()
-      .focus()
-      .updateAttributes('docProtected', { imageRotDeg: next || null })
-      .run()
+    if (canEdit) rotateSelectedObject(ed, null, deltaDeg)
   }
 
   const flipPicture = (axis: 'h' | 'v') => {
-    if (!canEdit) return
-    const attrs = editor.getAttributes('docProtected')
-    if (attrs?.blockType !== 'image') return
-    const key = axis === 'h' ? 'imageFlipH' : 'imageFlipV'
-    editor
-      .chain()
-      .focus()
-      .updateAttributes('docProtected', { [key]: !attrs[key] })
-      .run()
+    if (canEdit) flipSelectedObject(ed, null, axis)
   }
 
   /** Set one side of the picture; with the aspect ratio locked the other side follows */
@@ -1737,19 +1770,42 @@ function RibbonInner({
         .run()
       return
     }
-    if (editor.isActive('docListItem', { kind })) {
-      chain().setNode('docParagraph').run()
+    if (!canEdit) return
+    if (everyParagraphListed(kind)) {
+      onSelectedParagraphs(editor, (c) => c.setNode('docParagraph'))
       return
     }
     // reuse the numId of an existing same-kind instance in the body; otherwise adopt a document definition / create one (writes numbering.xml)
     const numId = findNumIdOfKind(blocks, kind) ?? allocateNumId?.(kind) ?? null
-    chain().setNode('docListItem', { kind, numId, ilvl: 0 }).run()
+    onSelectedParagraphs(editor, (c) => c.setNode('docListItem', { kind, numId, ilvl: 0 }))
+  }
+
+  /** what takes the list off again: with more ranges selected, all of their paragraphs in one of the kind */
+  const everyParagraphListed = (kind: 'bullet' | 'ordered') => {
+    const ranges = selectedParagraphRanges(editor.state)
+    if (ranges.length === 0) return editor.isActive('docListItem', { kind })
+    let listed = true
+    for (const { from, to } of ranges)
+      editor.state.doc.nodesBetween(from, to, (node) => {
+        if (!node.isTextblock) return true
+        if (node.type.name !== 'docListItem' || node.attrs.kind !== kind) listed = false
+        return false
+      })
+    return listed
   }
 
   /** the gallery "None" card: drop list formatting, back to a plain paragraph */
   const clearList = () => {
-    if (sub) return
-    if (editor.isActive('docListItem')) chain().setNode('docParagraph').run()
+    if (sub || !canEdit) return
+    // only the items: the plain paragraphs among the ranges stay as they are
+    if (selectedParagraphRanges(editor.state).length > 0)
+      onSelectedParagraphs(
+        editor,
+        (c) =>
+          c.command(({ tr }) => tr.selection.$from.parent.type.name === 'docListItem') &&
+          c.setNode('docParagraph'),
+      )
+    else if (editor.isActive('docListItem')) chain().setNode('docParagraph').run()
   }
 
   /** Custom levels picked in the gallery/dialog → create a definition and apply it to the current paragraph */
@@ -1762,12 +1818,13 @@ function RibbonInner({
     const ilvl = editor.isActive('docListItem')
       ? Number(editor.getAttributes('docListItem').ilvl) || 0
       : 0
-    chain().setNode('docListItem', { kind, numId, ilvl }).run()
+    if (canEdit)
+      onSelectedParagraphs(editor, (c) => c.setNode('docListItem', { kind, numId, ilvl }))
   }
 
   const changeListLevel = (ilvl: number) => {
-    if (sub || !editor.isActive('docListItem')) return
-    chain().updateAttributes('docListItem', { ilvl }).run()
+    if (sub || !canEdit || !listItemSelected(editor.state)) return
+    onSelectedParagraphs(editor, (c) => c.updateAttributes('docListItem', { ilvl }))
     setDropdown(null)
   }
 
@@ -1777,19 +1834,20 @@ function RibbonInner({
     setDropdown(null)
   }
 
+  const inList = fs.listBullet || fs.listOrdered || listItemSelected(editor.state)
   const listLevelRow = (
     <div className="list-gallery-levels">
       <span className="list-gallery-title">{t('ribbonChangeListLevel')}</span>
       {Array.from({ length: 9 }, (_, i) => (
         <button
           key={i}
-          className={`list-gallery-level${fs.listBullet || fs.listOrdered ? '' : ' disabled'}${
+          className={`list-gallery-level${inList ? '' : ' disabled'}${
             editor.isActive('docListItem') &&
             (Number(editor.getAttributes('docListItem').ilvl) || 0) === i
               ? ' selected'
               : ''
           }`}
-          disabled={!(fs.listBullet || fs.listOrdered)}
+          disabled={!inList}
           aria-label={t('appParaOutlineLevelN', { n: String(i + 1) })}
           onClick={() => changeListLevel(i)}
         >
@@ -2581,6 +2639,7 @@ function RibbonInner({
                           setShapeStyle({ fill: hex })
                           setDropdown(null)
                         }}
+                        after={<ShapeFillRows pick={pickShapeStyle} />}
                       />
                     )}
                   </div>
@@ -2615,6 +2674,15 @@ function RibbonInner({
                         setShapeStyle({ borderColor: hex })
                         setDropdown(null)
                       }}
+                      after={
+                        <ShapeOutlineRows
+                          dash={fs.shapeDash}
+                          arrows={fs.shapeArrows}
+                          hasOutline={!!fs.shapeBorderColor}
+                          hasEnds={takesArrows(fs.shapePrst)}
+                          pick={pickShapeStyle}
+                        />
+                      }
                     />
                   )}
                 </div>
@@ -2755,84 +2823,84 @@ function RibbonInner({
           <div className="table-ribbon-body">{floatArrangeGroup(false)}</div>
         ) : tab === 'pictureFormat' && inImage ? (
           <div className="table-ribbon-body">
+            {/* ---- Adjust: remove background / crop / replace picture ---- */}
+            <div className="ribbon-group">
+              <div className="ribbon-group-items">
+                <button
+                  className="rb-big"
+                  disabled={!canEdit || !fs.pictureEditable}
+                  data-tip={t('ribbonRemoveBgTip')}
+                  onClick={() => setPictureDialog('cutout')}
+                >
+                  <span className="rb-big-icon">
+                    <IconRemoveBg size={28} />
+                  </span>
+                  <span>{t('ribbonRemoveBg')}</span>
+                </button>
+                <button
+                  className="rb-big"
+                  disabled={!canEdit || !fs.pictureEditable}
+                  data-tip={t('ribbonCropTip')}
+                  onClick={() => setPictureDialog('crop')}
+                >
+                  <span className="rb-big-icon">
+                    <IconCrop size={28} />
+                  </span>
+                  <span>{t('ribbonCrop')}</span>
+                </button>
+                <button
+                  className="rb-big"
+                  disabled={!canEdit || !fs.pictureChangeable}
+                  data-tip={t('ribbonReplacePictureTip')}
+                  onClick={() => void replacePicture()}
+                >
+                  <span className="rb-big-icon">
+                    <IconReplacePicture size={28} />
+                  </span>
+                  <span>{t('ribbonReplacePicture')}</span>
+                </button>
+                <div className="rb-col">
+                  <button
+                    className="rb-small"
+                    disabled={!canEdit}
+                    onClick={() => rotatePicture(90)}
+                  >
+                    <IconRotateRight size={18} />
+                    <span>{t('ribbonRotateRight')}</span>
+                  </button>
+                  <button
+                    className="rb-small"
+                    disabled={!canEdit}
+                    onClick={() => rotatePicture(-90)}
+                  >
+                    <IconRotateLeft size={18} />
+                    <span>{t('ribbonRotateLeft')}</span>
+                  </button>
+                </div>
+                <div className="rb-col">
+                  <button
+                    className={fs.imageFlipH ? 'rb-small active' : 'rb-small'}
+                    disabled={!canEdit}
+                    onClick={() => flipPicture('h')}
+                  >
+                    <IconFlipH size={18} />
+                    <span>{t('ribbonFlipH')}</span>
+                  </button>
+                  <button
+                    className={fs.imageFlipV ? 'rb-small active' : 'rb-small'}
+                    disabled={!canEdit}
+                    onClick={() => flipPicture('v')}
+                  >
+                    <IconFlipV size={18} />
+                    <span>{t('ribbonFlipV')}</span>
+                  </button>
+                </div>
+              </div>
+              <div className="ribbon-group-label">{t('ribbonGroupAdjust')}</div>
+            </div>
+            <div className="ribbon-sep" />
             {!fs.inlinePicture && (
               <>
-                {/* ---- Adjust: remove background / crop / replace picture ---- */}
-                <div className="ribbon-group">
-                  <div className="ribbon-group-items">
-                    <button
-                      className="rb-big"
-                      disabled={!canEdit}
-                      data-tip={t('ribbonRemoveBgTip')}
-                      onClick={() => setPictureDialog('cutout')}
-                    >
-                      <span className="rb-big-icon">
-                        <IconRemoveBg size={28} />
-                      </span>
-                      <span>{t('ribbonRemoveBg')}</span>
-                    </button>
-                    <button
-                      className="rb-big"
-                      disabled={!canEdit}
-                      data-tip={t('ribbonCropTip')}
-                      onClick={() => setPictureDialog('crop')}
-                    >
-                      <span className="rb-big-icon">
-                        <IconCrop size={28} />
-                      </span>
-                      <span>{t('ribbonCrop')}</span>
-                    </button>
-                    <button
-                      className="rb-big"
-                      disabled={!canEdit}
-                      data-tip={t('ribbonReplacePictureTip')}
-                      onClick={() => void replacePicture()}
-                    >
-                      <span className="rb-big-icon">
-                        <IconReplacePicture size={28} />
-                      </span>
-                      <span>{t('ribbonReplacePicture')}</span>
-                    </button>
-                    <div className="rb-col">
-                      <button
-                        className="rb-small"
-                        disabled={!canEdit}
-                        onClick={() => rotatePicture(90)}
-                      >
-                        <IconRotateRight size={18} />
-                        <span>{t('ribbonRotateRight')}</span>
-                      </button>
-                      <button
-                        className="rb-small"
-                        disabled={!canEdit}
-                        onClick={() => rotatePicture(-90)}
-                      >
-                        <IconRotateLeft size={18} />
-                        <span>{t('ribbonRotateLeft')}</span>
-                      </button>
-                    </div>
-                    <div className="rb-col">
-                      <button
-                        className={fs.imageFlipH ? 'rb-small active' : 'rb-small'}
-                        disabled={!canEdit}
-                        onClick={() => flipPicture('h')}
-                      >
-                        <IconFlipH size={18} />
-                        <span>{t('ribbonFlipH')}</span>
-                      </button>
-                      <button
-                        className={fs.imageFlipV ? 'rb-small active' : 'rb-small'}
-                        disabled={!canEdit}
-                        onClick={() => flipPicture('v')}
-                      >
-                        <IconFlipV size={18} />
-                        <span>{t('ribbonFlipV')}</span>
-                      </button>
-                    </div>
-                  </div>
-                  <div className="ribbon-group-label">{t('ribbonGroupAdjust')}</div>
-                </div>
-                <div className="ribbon-sep" />
                 {/* ---- Arrange: wrap text / align ---- */}
                 <div className="table-tool-group">
                   <div className="table-tool-row">
@@ -2840,19 +2908,12 @@ function RibbonInner({
                       className="rb-wrap-dd"
                       disabled={!canEdit}
                       tip={t('ribbonWrapText')}
-                      value={fs.imageWrap ?? ''}
+                      value={wrapModeOf(fs.imageWrap) ?? ''}
                       options={WRAP_OPTIONS.map((opt) => ({
                         value: opt.value ?? '',
                         label: t(opt.labelKey),
                       }))}
-                      onPick={(v) => {
-                        if (!canEdit) return
-                        editor
-                          .chain()
-                          .focus()
-                          .updateAttributes('docProtected', { imageWrap: v || null })
-                          .run()
-                      }}
+                      onPick={(v) => canEdit && pickWrap(editor, v || null)}
                     />
                   </div>
                   <div className="table-tool-row">
@@ -2925,12 +2986,12 @@ function RibbonInner({
                       className="rb-wrap-dd"
                       disabled={!canEdit}
                       tip={t('ribbonWrapText')}
-                      value={fs.imageWrap ?? ''}
+                      value={wrapModeOf(fs.imageWrap) ?? ''}
                       options={WRAP_OPTIONS.map((opt) => ({
                         value: opt.value ?? '',
                         label: t(opt.labelKey),
                       }))}
-                      onPick={(v) => canEdit && setFloatingWrap(ed, v || null)}
+                      onPick={(v) => canEdit && pickWrap(ed, v || null)}
                     />
                   </div>
                   <div className="ribbon-group-label">{t('ribbonGroupArrange')}</div>
@@ -4930,6 +4991,7 @@ function RibbonInner({
       {pictureDialog === 'cutout' && imageDataUrl && (
         <CutoutDialog
           dataUrl={imageDataUrl}
+          shown={editor && pictureEditSource(editor)?.shown}
           onApply={(png) => {
             setPictureDialog(null)
             void applyPictureBytes(png)
@@ -4940,6 +5002,7 @@ function RibbonInner({
       {pictureDialog === 'crop' && imageDataUrl && (
         <CropDialog
           dataUrl={imageDataUrl}
+          shown={editor && pictureEditSource(editor)?.shown}
           onApply={(cropped) => {
             setPictureDialog(null)
             void applyPictureBytes(cropped)

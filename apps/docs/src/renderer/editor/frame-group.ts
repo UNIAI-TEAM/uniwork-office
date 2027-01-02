@@ -174,9 +174,11 @@ class FrameGroupView {
   }
 
   destroy() {
-    document.removeEventListener(DOC_CSS_COMMITTED_EVENT, this.schedule)
-    document.removeEventListener(WRAP_WIDTHS_COMMITTED_EVENT, this.schedule)
-    document.fonts?.removeEventListener('loadingdone', this.schedule)
+    // a late destroy can run after the window's document is gone
+    const doc = typeof document === 'undefined' ? null : document
+    doc?.removeEventListener(DOC_CSS_COMMITTED_EVENT, this.schedule)
+    doc?.removeEventListener(WRAP_WIDTHS_COMMITTED_EVENT, this.schedule)
+    doc?.fonts?.removeEventListener('loadingdone', this.schedule)
     this.resizeObserver?.disconnect()
     if (this.raf) cancelAnimationFrame(this.raf)
   }

@@ -38,6 +38,7 @@ import {
 import { SHAPE_INLINE_WRAP } from './floating-z-order'
 import { selectBoxAt, selectedBoxPlugin } from './selected-box'
 import { typeIntoShapePlugin } from './type-into-shape'
+import { objectMultiSelectPlugin, type ObjectUnit } from './object-multi-select'
 import { StreamingTailGuardExtension } from './streaming-tail-guard'
 import { PermRegionsExtension } from './perm-regions'
 import { AiScopeGuardExtension } from './ai-scope-guard'
@@ -148,6 +149,7 @@ import { symbolFontCovers } from '../font-check'
 import {
   dropActiveSubEditor,
   notifySubEditorState,
+  EDIT_TEXT_EVENT,
   setActiveSubEditor,
   trackTextboxEditor,
 } from './active-editor'
@@ -709,6 +711,10 @@ export const DocInlineImage = Node.create({
       widthPx: { default: null as number | null },
       heightPx: { default: null as number | null },
       xml: { default: '' },
+      /** alternative text set in this session; null = what the xml carries */
+      altText: { default: null as string | null, rendered: false },
+      /** Word's Link to File: the outside file the picture also names */
+      link: { default: null as string | null, rendered: false },
       /** where the picture leads when followed; the save writes it where it differs from hlinkWas, the one the file gave */
       hlink: { default: null as PictureHyperlink | null, rendered: false },
       hlinkWas: { default: null as PictureHyperlink | null, rendered: false },
@@ -728,10 +734,15 @@ export const DocInlineImage = Node.create({
       border: { default: null as { color: string; widthPt: number } | null },
       /** positionV line/center: the picture centers on its anchor line (display only) */
       lineCenterV: { default: false },
-      /** pic a:xfrm rot (deg clockwise) / mirror flips (display only; the xml saves verbatim) */
+      /** pic a:xfrm rot (deg clockwise) / mirror flips; the save writes them where they differ from the xml */
       rotDeg: { default: null as number | null },
       flipH: { default: false },
       flipV: { default: false },
+      /** stacking rank of a floating picture; the save writes it where it differs from zOrderWas, the rank the file gave */
+      zOrder: { default: null as number | null },
+      zOrderWas: { default: null as number | null, rendered: false },
+      /** the file's relativeHeight is a wild value the rank was compressed from */
+      zNormalized: { default: false, rendered: false },
       /** pictures of a picture-only group, bottom first, in fractions of the box (display only) */
       layers: { default: null as PictureLayer[] | null },
       /** recolor (a:lum / a:grayscl / a:biLevel) and fill placement (a:fillRect) the xml carries (display only) */
@@ -825,6 +836,11 @@ export const DocInlineImage = Node.create({
       // page-wide picture's static box right would create that same overflow.
       const lx = Math.min(left, 0)
       const ty = Math.min(top, 0)
+      // the bands and ranks of a floating picture block: under the text or over it, by rank within
+      const rank = Number(node.attrs.zOrder ?? 0)
+      styles.push(
+        `z-index:${wrap === 'behind' ? Math.min(-1, -1000 + rank) : Math.max(1, 2 + rank)}`,
+      )
       // page-relative Y in content-area coordinates; pagination re-pins it on
       // the anchor's page. A paragraph-relative offset counts from above the
       // paragraph's spacing-before (Word), which the host's margin-top keeps
@@ -4747,6 +4763,7 @@ export const DocProtected = Node.create({
       floatingObjectDragPlugin(),
       selectedBoxPlugin(),
       typeIntoShapePlugin(),
+      objectMultiSelectPlugin(floatingObjectUnitAt),
     ]
   },
 })
@@ -6245,6 +6262,8 @@ function wireProtectedInteractionMode(
     // the object is still what is selected: without a caret in its text, typing would replace it
     contentEditor.focusAt?.(content as HTMLElement, event)
   }
+  // a right-click on a picture in the text (its menu edits it) asks for the mode a double click gives
+  const onEditText = () => setEditing(true)
   const onDocumentMouseDown = (event: MouseEvent) => {
     // Any new gesture ends the previous read-only character selection.
     textDragActive = false
@@ -6273,6 +6292,7 @@ function wireProtectedInteractionMode(
   doc.addEventListener('mouseup', onMouseUp, true)
   dom.addEventListener('dragstart', onDragStart, true)
   dom.addEventListener('dblclick', onDoubleClick, true)
+  dom.addEventListener(EDIT_TEXT_EVENT, onEditText)
   doc.addEventListener('mousedown', onDocumentMouseDown, true)
   dom.addEventListener('keydown', onKeyDown, true)
   doc.addEventListener('selectionchange', onSelectionChange)
@@ -6282,6 +6302,7 @@ function wireProtectedInteractionMode(
     doc.removeEventListener('mouseup', onMouseUp, true)
     dom.removeEventListener('dragstart', onDragStart, true)
     dom.removeEventListener('dblclick', onDoubleClick, true)
+    dom.removeEventListener(EDIT_TEXT_EVENT, onEditText)
     doc.removeEventListener('mousedown', onDocumentMouseDown, true)
     dom.removeEventListener('keydown', onKeyDown, true)
     keyGuardRoot?.removeEventListener('keydown', onViewKeyDown, true)
@@ -7855,6 +7876,33 @@ export function findBehindBoxAt(x: number, y: number): HTMLElement | null {
     }
   }
   return null
+}
+
+/**
+ * The picture, shape or text box a press landed on, behind-text ones
+ * included: its node, and which of the node's boxes when it is one.
+ */
+export function floatingObjectUnitAt(view: EditorView, event: MouseEvent): ObjectUnit | null {
+  const run = runPictureAtEvent(view, event.target, event.clientX, event.clientY)
+  if (run) return { pos: run.pos, box: null }
+  const target = event.target as HTMLElement | null
+  const hit =
+    (target?.closest?.('.doc-textbox, .doc-img-wrap') as HTMLElement | null) ??
+    findFloatImageAt(event.clientX, event.clientY) ??
+    findBehindBoxAt(event.clientX, event.clientY)
+  const wrapper = hit?.closest('.doc-protected')
+  if (!wrapper || !view.dom.contains(wrapper)) return null
+  let pos: number | null = null
+  view.state.doc.descendants((node, p) => {
+    if (pos !== null) return false
+    if (node.type.name === 'docProtected' && view.nodeDOM(p) === wrapper) pos = p
+    return pos === null
+  })
+  if (pos === null) return null
+  const box = hit!.classList.contains('doc-textbox')
+    ? Array.from(wrapper.querySelectorAll('.doc-textbox')).indexOf(hit!)
+    : -1
+  return { pos, box: box >= 0 ? box : null }
 }
 
 export interface ImageParagraphAnchor {
