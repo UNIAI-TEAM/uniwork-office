@@ -179,11 +179,15 @@ describe('move_range geometry and dispatch', () => {
 
 // The MCP bridge applies a batch as its first run plus `then`, whose `ops` are the whole batch.
 describe('move_range applied through the MCP bridge', () => {
-  const apply = (h: ReturnType<typeof harness>, ahead: (typeof op)[]) =>
-    applyChangePlan(
+  const apply = (h: ReturnType<typeof harness>, ahead: (typeof op)[]) => {
+    // both sheets are read already, so the batch asks the file for nothing
+    Object.assign(h.state, {
+      sheetPageBreaks: new Map(h.sheets.map((s) => [s.getSheetId(), null])),
+    })
+    return applyChangePlan(
       planFromOps(
         [op],
-        { getSheetBySheetId: (id) => h.sheets.find((s) => s.getSheetId() === id) } as never,
+        { getSheetBySheetId: (id: string) => h.sheets.find((s) => s.getSheetId() === id) } as never,
         'mcp',
       ),
       {
@@ -200,6 +204,7 @@ describe('move_range applied through the MCP bridge', () => {
         verifyBeforeApply: () => ({ ok: false, reason: 'accepted' }),
       },
     )
+  }
 
   it('takes the one move of the batch once', async () => {
     await expect(apply(harness(), [op])).resolves.toEqual({ ok: false, reason: 'accepted' })

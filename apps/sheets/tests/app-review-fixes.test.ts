@@ -138,6 +138,8 @@ describe('the words left in the Ask box', () => {
     const app = await sheets({
       selectWorkbook: async () => workbook('s1', 'C:\\a.xlsx'),
       saveWorkbookEdits: async () => ({ canceled: false, file: workbook('s2', path) }),
+      // a web frame: every path is a document of its own
+      mindKey: (at: string) => at,
     })
     await app.menu('open')
     shell.draft.current = 'half a question'

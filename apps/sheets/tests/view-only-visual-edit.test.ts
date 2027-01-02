@@ -25,7 +25,7 @@ const picture: WorkbookVisualObject = {
   kind: 'image',
   anchor,
   drawingPath: 'xl/drawings/drawing1.xml',
-  anchorIndex: 0,
+  drawingIndex: 0,
 }
 
 function harness(readOnly: boolean) {
