@@ -51,6 +51,7 @@ describe('installUniworkAskUniDocBridge', () => {
     expect(Object.keys(exposed)).toEqual(['uniworkMindDoc', 'uniworkAskUniDoc'])
     expect(Object.keys(exposed.uniworkMindDoc as object).sort()).toEqual([
       'attach',
+      'document',
       'request',
       'stream',
     ])

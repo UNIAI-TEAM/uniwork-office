@@ -1722,7 +1722,7 @@ describe('registrars under the real guard', () => {
         ...Object.values(MIND_DOC_CHANNELS).filter((c) => c !== MIND_DOC_CHANNELS.event),
       ].sort(),
     )
-    expect(registered).toHaveLength(31)
+    expect(registered).toHaveLength(32)
   })
 })
 

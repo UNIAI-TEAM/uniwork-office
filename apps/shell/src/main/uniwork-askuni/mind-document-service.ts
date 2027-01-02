@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { IpcMain } from 'electron'
 import {
   MIND_DOC_CHANNELS,
@@ -94,6 +94,8 @@ export interface MindDocumentServiceDeps {
 
 export interface MindDocumentService {
   attach(sender: MindDocSender): Promise<MindDocAttach>
+  /** which document the view shows, without asking the server anything */
+  document(sender: MindDocSender): string | null
   request(sender: MindDocSender, input: unknown): Promise<MindDocResponse>
   stream(sender: MindDocSender, input: unknown): void
   cancel(sender: MindDocSender, input: unknown): void
@@ -322,6 +324,12 @@ export function createMindDocumentService(deps: MindDocumentServiceDeps): MindDo
   }
 
   return {
+    document(sender) {
+      if (!deps.isSignedIn()) return null
+      const target = deps.target(sender)
+      return 'code' in target ? null : createHash('sha256').update(target.key).digest('hex')
+    },
+
     async attach(sender) {
       if (!deps.isSignedIn()) return { ok: false, code: 'signed_out' }
       const account = deps.account()
@@ -460,6 +468,7 @@ export function registerMindDocumentIpc(
   const { mind } = deps
   const C = MIND_DOC_CHANNELS
   ipcMain.handle(C.attach, (event) => mind.attach(event.sender))
+  ipcMain.handle(C.document, (event) => mind.document(event.sender))
   ipcMain.handle(C.request, (event, input: unknown) => mind.request(event.sender, input))
   ipcMain.handle(C.stream, (event, input: unknown) => mind.stream(event.sender, input))
   ipcMain.handle(C.cancel, (event, input: unknown) => mind.cancel(event.sender, input))

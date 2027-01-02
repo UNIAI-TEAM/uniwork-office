@@ -2,7 +2,7 @@
  * The document Mind of an editor in the desktop app: the same wire as the web frame's, carried by
  * the main process, which holds the token and knows which document the view shows.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { desktopAiRun, MindRouteError } from '@genoffice/agent-core'
 import {
   MIND_DOC_BRIDGE_KEY,
@@ -11,6 +11,7 @@ import {
   type MindDocResponse,
 } from '@genoffice/ai-provider/askuni'
 
+import { carryWords } from './carried-words'
 import type { MindDocumentHost } from './types'
 import { createMindWireHost } from './wire-host'
 
@@ -24,6 +25,8 @@ const answer = (response: Extract<MindDocResponse, { ok: true }>): Response =>
 export interface AppMindHost extends MindDocumentHost {
   /** whether the app has turned to another workspace than the one this local file's panel is of */
   movedWorkspace(): Promise<boolean>
+  /** whether the view still shows the document this host opened: a first save and a rename do */
+  sameDocument(): Promise<boolean>
 }
 
 export function createAppMindHost(bridge: MindDocBridge): AppMindHost {
@@ -32,6 +35,8 @@ export function createAppMindHost(bridge: MindDocBridge): AppMindHost {
   let workspace: { id: string; name: string } | undefined
   /** one account for the host's whole life: nothing of it is ever sent under another */
   let account: string | null = null
+  /** which document the view showed at the last attach */
+  let document: string | null = null
 
   async function attach(): Promise<void> {
     const made = await bridge.attach()
@@ -40,6 +45,7 @@ export function createAppMindHost(bridge: MindDocBridge): AppMindHost {
     account = made.account
     grant = made.grant
     workspace = made.workspace
+    document = await bridge.document()
   }
 
   function follow(path: string, init: RequestInit): Promise<Response> {
@@ -108,6 +114,9 @@ export function createAppMindHost(bridge: MindDocBridge): AppMindHost {
     },
     get workspace() {
       return workspace?.name
+    },
+    async sameDocument() {
+      return document !== null && (await bridge.document()) === document
     },
     async movedWorkspace() {
       const was = workspace?.id
@@ -200,10 +209,10 @@ function useAccountTurns(enabled: boolean): number {
 }
 
 /**
- * The app's host for the file `path` names (`null`: an unsaved one), one per file and account so
- * that their panel is keyed by it (`mindHostKey`). A local file's is also one per workspace, which
- * is looked at again when the person comes back to the editor. undefined in a web frame; null while
- * there is no document.
+ * The app's host for the file `path` names (`null`: an unsaved one), one per document and account so
+ * that their panel is keyed by it (`mindHostKey`): a first save and a rename keep it, and with it
+ * what the panel holds. A local file's is also one per workspace, which is looked at again when the
+ * person comes back to the editor. undefined in a web frame; null while there is no document.
  */
 export function useAppMindHost(
   path: string | null | undefined,
@@ -211,11 +220,33 @@ export function useAppMindHost(
   const [bridge] = useState(appMindBridge)
   const turns = useAccountTurns(bridge !== undefined)
   const [moves, setMoves] = useState(0)
-  const host = useMemo(
-    () => (bridge && path !== undefined ? createAppMindHost(bridge) : null),
-    // another file, account or workspace is another host
-    [bridge, path, turns, moves],
-  )
+  /** the path came to name another document: the host it had, and when */
+  const [left, setLeft] = useState<{ host: object; turns: number; moves: number }>()
+  const there = path !== undefined
+  const host = useMemo(() => {
+    if (!bridge || !there) return null
+    const made = createAppMindHost(bridge)
+    // what was typed and not sent stays with the view, never with another account or workspace
+    if (left && left.turns === turns && left.moves === moves) carryWords(left.host, made)
+    return made
+    // another document, account or workspace is another host
+  }, [bridge, there, turns, moves, left])
+  const seen = useRef(path)
+  useEffect(() => {
+    const was = seen.current
+    seen.current = path
+    if (!host || was === undefined || path === undefined || was === path) return
+    let current = true
+    const replace = (): void => {
+      if (current) setLeft({ host, turns, moves })
+    }
+    void host.sameDocument().then((same) => {
+      if (!same) replace()
+    }, replace)
+    return () => {
+      current = false
+    }
+  }, [host, path, turns, moves])
   // the workspace is chosen in the Home, so a change shows as the editor comes back into view
   useEffect(() => {
     if (!host) return

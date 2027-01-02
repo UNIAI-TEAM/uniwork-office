@@ -29,6 +29,7 @@ import {
   type SkillAttachmentApi,
   type SkillAttachments,
 } from '../skill-attachments'
+import { keepWords, wordsOf } from './carried-words'
 import { useMindStart } from './mind-start'
 import { useMindQueue, type MindAttached, type MindCarriedQueue, type MindQueued } from './queue'
 import type {
@@ -252,7 +253,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   /** the last turn there was when the chat came to this document */
   const [openedAfter, setOpenedAfter] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [value, drawValue] = useState('')
+  const [value, drawValue] = useState(() => wordsOf(host))
   /** a chat picked or brought back is not here yet */
   const [switching, setSwitching] = useState(false)
   /**
@@ -267,6 +268,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   // written at once: two calls in one tick must see each other's words
   const setValue = useCallback((next: string) => {
     valueRef.current = next
+    if (hostRef.current) keepWords(hostRef.current, next)
     drawValue(next)
   }, [])
   /** counts the chats this panel has turned to: what was asked for an earlier one is void */

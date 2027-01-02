@@ -3,6 +3,7 @@ import { createElement as h, act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
 import { useAppMindHost } from '../../../packages/ui/src/mind-document/app-host'
+import { keepWords, wordsOf } from '../../../packages/ui/src/mind-document/carried-words'
 import { MindHeader } from '../../../packages/ui/src/mind-document/MindHeader'
 import type { MindSession } from '../../../packages/ui/src/mind-document/use-mind-session'
 import type { MindDocumentHost } from '../../../packages/ui/src/mind-document/types'
@@ -52,6 +53,7 @@ describe("a local file's panel", () => {
         account: 'dep:a',
         workspace: { id: chosen, name: chosen },
       }),
+      document: async () => chosen,
       request: async () => ({ ok: true, status: 200, body: '{"messages":[]}' }),
       stream: () => () => {},
     }
@@ -73,5 +75,37 @@ describe("a local file's panel", () => {
     chosen = 'w2'
     await focus()
     expect(hosts.at(-1)).not.toBe(first)
+  })
+
+  it('stays through a save and a rename; another document has another, with the typed words', async () => {
+    let shown = 'one'
+    ;(window as unknown as Record<string, unknown>).uniworkMindDoc = {
+      attach: async () => ({ ok: true, grant: shown, account: 'dep:a' }),
+      document: async () => shown,
+      request: async () => ({ ok: true, status: 200, body: '{"messages":[]}' }),
+      stream: () => () => {},
+    }
+    const hosts: Array<MindDocumentHost | null | undefined> = []
+    function Panel({ path }: { path: string | null }): null {
+      hosts.push(useAppMindHost(path))
+      return null
+    }
+    mount(h(Panel, { path: null }))
+    const first = hosts.at(-1)!
+    await act(() => first.open())
+    const show = (path: string): Promise<void> =>
+      act(async () => {
+        root!.render(h(Panel, { path }))
+        await new Promise((r) => setTimeout(r, 0))
+      })
+    await show('/a.docx')
+    await show('/b.docx')
+    expect(hosts.at(-1)).toBe(first)
+
+    keepWords(first, 'chưa gửi')
+    shown = 'two'
+    await show('/c.docx')
+    expect(hosts.at(-1)).not.toBe(first)
+    expect(wordsOf(hosts.at(-1))).toBe('chưa gửi')
   })
 })

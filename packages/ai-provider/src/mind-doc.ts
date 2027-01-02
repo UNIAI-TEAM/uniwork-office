@@ -8,6 +8,8 @@
 export const MIND_DOC_CHANNELS = {
   /** handle: () -> MindDocAttach */
   attach: 'uniwork:askuni-doc:mind-attach',
+  /** handle: () -> string | null; which document the view shows, opaque */
+  document: 'uniwork:askuni-doc:mind-document',
   /** handle: MindDocRequest -> MindDocResponse */
   request: 'uniwork:askuni-doc:mind-request',
   /** handle: MindDocStreamRequest & { streamId } -> void; what follows comes as `event` */
@@ -60,6 +62,8 @@ export type MindDocStreamEvent = { streamId: string } & (
 /** window.uniworkMindDoc in an editor renderer */
 export interface MindDocBridge {
   attach(): Promise<MindDocAttach>
+  /** the same value after a first save and a rename, another for another document; null if unknown */
+  document(): Promise<string | null>
   request(req: MindDocRequest): Promise<MindDocResponse>
   /** events arrive until `end` or a refusing `head`; the returned function gives the stream up */
   stream(req: MindDocStreamRequest, listener: (ev: MindDocStreamEvent) => void): () => void
@@ -77,6 +81,7 @@ export function createMindDocBridge(ipc: MindDocIpc): MindDocBridge {
   let streams = 0
   return {
     attach: () => ipc.invoke(C.attach) as Promise<MindDocAttach>,
+    document: () => ipc.invoke(C.document) as Promise<string | null>,
     request: (req) =>
       ipc.invoke(C.request, {
         grant: req.grant,

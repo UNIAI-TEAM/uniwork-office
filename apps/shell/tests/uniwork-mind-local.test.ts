@@ -360,6 +360,26 @@ describe('Mind on a local file in the app', () => {
     })
   })
 
+  it('a first save and a rename keep the document a panel is of, another file does not', async () => {
+    const run = app()
+    const unsaved = run.editor(undefined)
+    await unsaved.host.open()
+    await unsaved.ask('draft')
+
+    const path = file('saved.docx')
+    unsaved.renamed(path)
+    await expect(unsaved.host.sameDocument()).resolves.toBe(true)
+    const next = file('renamed.docx')
+    run.local().fileMoved(path, next)
+    unsaved.renamed(next)
+    await expect(unsaved.host.sameDocument()).resolves.toBe(true)
+    // the host of before still asks, in the chat it has
+    await expect(unsaved.host.open()).resolves.toMatchObject({ conversation: { id: 'c1' } })
+
+    unsaved.renamed(file('another.docx'))
+    await expect(unsaved.host.sameDocument()).resolves.toBe(false)
+  })
+
   it('a blank workbook in its temporary file is not saved yet either', async () => {
     const { mkdirSync } = await import('node:fs')
     mkdirSync(join(dir, 'genoffice-imports'))
