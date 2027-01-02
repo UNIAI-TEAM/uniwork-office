@@ -84,7 +84,8 @@ import {
   hashSheetPassword,
   type SheetPasswordHash,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
-import { beginUndoBatch, applyChangePlan, planFromOps, type OpExecutorContext } from './op-executor'
+import { applyChangePlan, planFromOps, type OpExecutorContext } from './op-executor'
+import { beginUndoBatch, changeRunning } from './undo-batch'
 import { installSheetsMcpBridge, type McpSheetHandlers } from './mcp-bridge'
 import { renameChartRefsForSheet } from './workbook-ops'
 import {
@@ -3090,13 +3091,26 @@ export function App({
   }
 
   function showSelection(request: SelectionRequest, looks: readonly MarkKey[]): void {
+    const runtime = univerRef.current
+    const places = marksRef.current.placesUnknown !== null
+    if (places && changeRunning()) {
+      showToast(t('appChangeRunning'), 'error')
+      return
+    }
+    const undo = runtime && places ? beginUndoBatch(runtime) : null
+    try {
+      showCells(request, looks)
+    } finally {
+      undo?.settle()
+    }
+  }
+
+  function showCells(request: SelectionRequest, looks: readonly MarkKey[]): void {
     const cleared = marksRef.current.clear(request.sheetId, request)
     if (cleared === null) {
       showToast(t('redactShowNeedsSave'), 'error')
       return
     }
-    const runtime = univerRef.current
-    const undo = runtime && marksRef.current.placesUnknown ? beginUndoBatch(runtime) : null
     // The tint is the only thing the mark ever did to the reader's own
     // formatting, and it hides the cell by itself: it goes with the mark.
     const remaining = marksRef.current.onScreen().marksFor(request.sheetId)
@@ -3115,8 +3129,7 @@ export function App({
     }
     const places = marksRef.current.showPlaces(request.sheetId, request)
     if (places) {
-      if (runtime) pushPlacesUndo(runtime, places)
-      undo?.settle()
+      if (univerRef.current) pushPlacesUndo(univerRef.current, places)
       placesChanged()
       return
     }
