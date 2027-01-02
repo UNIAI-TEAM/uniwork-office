@@ -372,13 +372,18 @@ describe('the dialog', () => {
   })
 
   it('a Regular default explicitly clears the bold and italic of a saved style set', () => {
-    const editor = editorWith([{ text: 'body', fontAscii: 'Georgia', sizeHalfPoints: 28, bold: true, italic: true }])
+    const editor = editorWith([
+      { text: 'body', fontAscii: 'Georgia', sizeHalfPoints: 28, bold: true, italic: true },
+    ])
     selectAll(editor)
     const dialog = openDialog(editor)
     dialog.pick('Font style', 'regular')
     dialog.click('Default…')
     expect(dialog.onDefault).toHaveBeenCalledWith({
-      latin: 'Georgia', sizeHalfPoints: 28, bold: false, italic: false,
+      latin: 'Georgia',
+      sizeHalfPoints: 28,
+      bold: false,
+      italic: false,
     })
     dialog.close()
     editor.destroy()
