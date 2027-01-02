@@ -4,6 +4,7 @@ import {
   addMark,
   clearMark,
   columnLabel,
+  fillsToPutBack,
   hasPendingRedactionChange,
   indexFor,
   rangeLabelOf,
@@ -88,7 +89,7 @@ describe('what a right-click means', () => {
     const intent = redactIntentFor(selection(), indexFor(MARKED, SHEETS), nameOf)
     expect(intent.kind).toBe('clear')
     if (intent.kind !== 'clear') return
-    expect(intent.mark).toEqual({ startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 })
+    expect(intent.marks).toEqual([{ startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 }])
   })
 
   it('clears the mark when the selection is one cell of a marked range', () => {
@@ -104,7 +105,7 @@ describe('what a right-click means', () => {
     expect(intent.kind).toBe('clear')
     if (intent.kind !== 'clear') return
     // The cleared area is the whole mark, not just the clicked cell.
-    expect(intent.mark).toEqual({ startRow: 1, endRow: 9, startColumn: 1, endColumn: 1 })
+    expect(intent.marks).toEqual([{ startRow: 1, endRow: 9, startColumn: 1, endColumn: 1 }])
   })
 
   it('asks rather than clearing when the selection only partly overlaps', () => {
@@ -118,6 +119,15 @@ describe('what a right-click means', () => {
     expect(intent.kind).toBe('ask')
   })
 
+  it('shows a selection again that only looks hidden, or is hidden half by a mark', () => {
+    const look = { startRow: 2, endRow: 2, startColumn: 1, endColumn: 1 }
+    const at = (startRow: number, endRow: number) =>
+      redactIntentFor(selection({ startRow, endRow }), indexFor(MARKED, SHEETS), nameOf, [look])
+    expect(at(2, 2)).toEqual({ kind: 'clear', sheetName: 'Customers', marks: [] })
+    expect(at(1, 2)).toMatchObject({ kind: 'clear', marks: [{ startRow: 1, endRow: 1 }] })
+    expect(at(2, 3).kind).toBe('ask')
+  })
+
   it('does nothing for a sheet this workbook does not have', () => {
     const intent = redactIntentFor(selection({ sheetId: 'gone' }), indexFor(MARKED, SHEETS), nameOf)
     expect(intent.kind).toBe('ignore')
@@ -129,6 +139,35 @@ describe('what a right-click means', () => {
     expect(NO_REDACTIONS.isEmpty).toBe(true)
     const intent = redactIntentFor(selection(), NO_REDACTIONS, nameOf)
     expect(intent.kind).toBe('ask')
+  })
+})
+
+describe('the fills that come back', () => {
+  const area = (startRow: number, endRow: number, startColumn = 1, endColumn = 1) => ({
+    startRow,
+    endRow,
+    startColumn,
+    endColumn,
+  })
+
+  it('puts the displaced fill back in one go, and none on a copy', () => {
+    const mark = area(1, 3, 1, 4)
+    const columns = [1, 2, 3, 4].map((column) => area(1, 3, column, column))
+    expect(fillsToPutBack(area(1, 1), [{ ...mark, previousFill: '#00FF00' }], [], columns)).toEqual(
+      [{ area: mark, fill: '#00FF00' }],
+    )
+    expect(fillsToPutBack(area(7, 7), [], [], [area(6, 9)])).toEqual([
+      { area: area(7, 7), fill: null },
+    ])
+  })
+
+  it('leaves a cell that got another fill, and one that another mark hides', () => {
+    expect(
+      fillsToPutBack(area(1, 1), [area(1, 5)], [area(4, 4)], [area(1, 2), area(4, 5)]),
+    ).toEqual([
+      { area: area(1, 2), fill: null },
+      { area: area(5, 5), fill: null },
+    ])
   })
 })
 

@@ -314,6 +314,7 @@ import {
   RANGE_SHIFT_COMMAND_PATTERN,
   MOVE_ROWS_COMMAND,
   SET_FILTER_RANGE_COMMAND,
+  REDO_COMMAND,
   UNDO_COMMAND,
   MOVE_ROWS_MUTATION,
   MOVE_RANGE_MUTATION,
@@ -358,8 +359,15 @@ import { redactionSessionFor } from './ai/redact-load'
 import { RedactDialog } from './components/RedactDialog'
 import { installRedactMenu, type SelectionRequest } from './redact-menu'
 import { RedactionMarks } from './redaction-marks'
+import { RedactionLook } from './redact-look'
+import { redactGuardForWorkbook } from './ai/redact-guard'
 import { buildMark, restoreCellFill, tintRange } from './redact-tint'
-import { redactIntentFor, type MarkKey, type RedactDialogState } from './redact-actions'
+import {
+  fillsToPutBack,
+  redactIntentFor,
+  type MarkKey,
+  type RedactDialogState,
+} from './redact-actions'
 import {
   getSourceRange as getSourceRangeImpl,
   handleCreatePivot as handleCreatePivotImpl,
@@ -797,7 +805,21 @@ export function App({
    */
   const marksRef = useRef<RedactionMarks>(null as never)
   marksRef.current ??= new RedactionMarks()
-  const redactionIndexRef = marksRef.current.indexRef
+  /// A cell that looks hidden is withheld too, mark or not (see redact-look.ts).
+  const lookRef = useRef<RedactionLook>(null as never)
+  lookRef.current ??= new RedactionLook(
+    () => univerRef.current,
+    () => lazyWorkbookRef.current,
+  )
+  const redactionIndexRef = useRef({
+    get current() {
+      return lookRef.current.over(marksRef.current.indexRef.current)
+    },
+  }).current
+  async function redactionsReady(): Promise<void> {
+    await marksRef.current.ready()
+    await lookRef.current.ready()
+  }
   /**
    * The pending "what does this stand for?" question, or null when no dialog
    * is open. State, not a ref: the dialog renders from it.
@@ -2400,7 +2422,7 @@ export function App({
       lock: runStartingRef,
       load: async () => {
         // a question sent before the marks are read would be answered from placeholders
-        await marksRef.current.ready()
+        await redactionsReady()
         return collectImageAttachments(sentAttachments)
       },
       wanted: () => !prepared || prepared.isCurrent(),
@@ -2513,7 +2535,9 @@ export function App({
     const api = univerRef.current?.univerAPI
     if (!api) return
     api.onCommandExecuted((command: { id?: string }) => {
-      if (!command?.id || !STRUCTURAL_EDIT_COMMAND_PATTERN.test(command.id)) return
+      if (!command?.id) return
+      const moves: readonly string[] = [MOVE_ROWS_COMMAND, UNDO_COMMAND, REDO_COMMAND]
+      if (!STRUCTURAL_EDIT_COMMAND_PATTERN.test(command.id) && !moves.includes(command.id)) return
       marksRef.current.rebuild()
     })
   }
@@ -2540,22 +2564,30 @@ export function App({
     await marksRef.current.ready()
     if (lazyWorkbookRef.current !== state) return
     const workbook = univerRef.current?.univerAPI.getActiveWorkbook()
-    const intent = redactIntentFor(request, marksRef.current.onScreen(), (id) =>
-      workbook?.getSheetBySheetId(id)?.getSheetName(),
+    const intent = redactIntentFor(
+      request,
+      marksRef.current.onScreen(),
+      (id) => workbook?.getSheetBySheetId(id)?.getSheetName(),
+      lookRef.current.onScreen(request.sheetId),
     )
     if (intent.kind === 'ignore') return
     if (intent.kind === 'clear') {
       // The same gesture that withheld it stops withholding it — one item, and
       // no second string in a locale set that must not grow.
-      const marked = marksRef.current.clear(request.sheetId, intent.mark)
+      const looks = lookRef.current.areas(request.sheetId)
+      const cleared = intent.marks.map((area) => ({
+        ...area,
+        previousFill: marksRef.current.clear(request.sheetId, area)?.previousFill,
+      }))
       // The tint is the only thing the mark ever did to the reader's own
-      // formatting, so clearing has to take it back off.
-      if (marked) {
+      // formatting, and it hides the cell by itself: it goes with the mark.
+      const remaining = marksRef.current.onScreen().marksFor(request.sheetId)
+      for (const { area, fill } of fillsToPutBack(request, cleared, remaining, looks)) {
         try {
-          setMarkTint(request.sheetId, intent.mark, marked.previousFill ?? null)
+          setMarkTint(request.sheetId, area, fill)
         } catch {
-          // A cell the grid will not hand out (filtered out, never loaded) is
-          // not a reason to keep the mark; the mark is already gone.
+          // A cell the grid will not hand out (filtered out, never loaded)
+          // keeps its tint, and stays withheld with it.
         }
       }
       marksChanged()
@@ -2673,7 +2705,7 @@ export function App({
       traceDependents: (sheetId, address) =>
         traceWorkbookDependents(readContext(), sheetId, address),
       redactions: () => redactionIndexRef.current,
-      redactionsReady: () => marksRef.current.ready(),
+      redactionsReady,
       proposeOperations,
       createDocument: (request) => createAiDocument({ univerRef, lazyWorkbookRef }, request),
       isUniworkBound: () => aiUniworkBoundRef.current,
@@ -3184,8 +3216,10 @@ export function App({
     const statusBarFileStatsDisposable = installStatusBarFileStats({
       runtime,
       lazyWorkbookRef,
-      aggregate: (sheetId, bounds) =>
-        aggregateWorkbookRange(readContext(), sheetId, bounds, { skipFileHiddenRows: true }),
+      aggregate: async (sheetId, bounds) => {
+        await lookRef.current.ready()
+        return aggregateWorkbookRange(readContext(), sheetId, bounds, { skipFileHiddenRows: true })
+      },
     })
     // Validation dropdowns and input messages follow the active cell, matching Excel.
     const dataValidationChromeDisposable = installActiveCellDataValidationChrome(runtime)
@@ -6700,6 +6734,14 @@ export function App({
       if (!runtime || !state || !workbook) {
         return { ok: false, reason: t('appNoWorkbookOpen') }
       }
+      // the same rule as for Mind: nothing hidden is overwritten, moved or read into another cell
+      await redactionsReady()
+      const refusal = redactGuardForWorkbook(
+        ops,
+        redactionIndexRef.current,
+        getActiveSheetInfo().sheets,
+      )
+      if (refusal) return { ok: false, reason: refusal.reason }
       if (dryRun) {
         try {
           const plan = planFromOps(ops, workbook, 'mcp')

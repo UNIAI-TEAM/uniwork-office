@@ -13,7 +13,13 @@
  */
 import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 
-import { buildRedactionIndex, type RedactionIndex, type SheetRefLike } from './ai/redact'
+import {
+  buildRedactionIndex,
+  countWithheldIn,
+  type CellMark,
+  type RedactionIndex,
+  type SheetRefLike,
+} from './ai/redact'
 import type { SelectionRequest } from './redact-menu'
 
 /** The open question the dialog is asking. */
@@ -31,7 +37,8 @@ export interface RedactDialogState {
 /** What the right-click should do, before any label exists. */
 export type RedactIntent =
   | { readonly kind: 'ask'; readonly dialog: RedactDialogState }
-  | { readonly kind: 'clear'; readonly sheetName: string; readonly mark: MarkKey }
+  /** `marks` go; none when the cells only look hidden (see ./redact-look) */
+  | { readonly kind: 'clear'; readonly sheetName: string; readonly marks: readonly MarkKey[] }
   /** The click named a sheet this workbook does not have open. */
   | { readonly kind: 'ignore' }
 
@@ -76,6 +83,72 @@ function sameArea(a: MarkKey, b: MarkKey): boolean {
   )
 }
 
+const keyOf = ({ startRow, endRow, startColumn, endColumn }: MarkKey): MarkKey => ({
+  startRow,
+  endRow,
+  startColumn,
+  endColumn,
+})
+
+function overlap(a: MarkKey, b: MarkKey): MarkKey | null {
+  const shared = {
+    startRow: Math.max(a.startRow, b.startRow),
+    endRow: Math.min(a.endRow, b.endRow),
+    startColumn: Math.max(a.startColumn, b.startColumn),
+    endColumn: Math.min(a.endColumn, b.endColumn),
+  }
+  return shared.startRow <= shared.endRow && shared.startColumn <= shared.endColumn ? shared : null
+}
+
+/** Whether every cell of `area` lies in one of `parts`. */
+function isCovered(area: MarkKey, parts: readonly MarkKey[]): boolean {
+  const marks: CellMark[] = parts.map((part) => ({ ...part, label: '' }))
+  const cells = (area.endRow - area.startRow + 1) * (area.endColumn - area.startColumn + 1)
+  return countWithheldIn(marks, area) === cells
+}
+
+/** What is left of `area` without `hole`. */
+function without(area: MarkKey, hole: MarkKey): MarkKey[] {
+  const cut = overlap(area, hole)
+  if (!cut) return [area]
+  const rest: MarkKey[] = []
+  if (area.startRow < cut.startRow) rest.push({ ...area, endRow: cut.startRow - 1 })
+  if (area.endRow > cut.endRow) rest.push({ ...area, startRow: cut.endRow + 1 })
+  const middle = { ...area, startRow: cut.startRow, endRow: cut.endRow }
+  if (area.startColumn < cut.startColumn) rest.push({ ...middle, endColumn: cut.startColumn - 1 })
+  if (area.endColumn > cut.endColumn) rest.push({ ...middle, startColumn: cut.endColumn + 1 })
+  return rest
+}
+
+/**
+ * Which fills "show to Mind again" puts back, and where: on the cells of the
+ * selection and of the marks that went, as far as they still look hidden and no
+ * other mark hides them. A cell the reader has given another fill keeps it.
+ */
+export function fillsToPutBack(
+  selection: MarkKey,
+  cleared: readonly (MarkKey & { readonly previousFill?: string | null | undefined })[],
+  remaining: readonly MarkKey[],
+  looks: readonly MarkKey[],
+): { readonly area: MarkKey; readonly fill: string | null }[] {
+  const done: MarkKey[] = [...remaining]
+  const out: { area: MarkKey; fill: string | null }[] = []
+  for (const { previousFill, ...target } of [...cleared, { ...selection, previousFill: null }]) {
+    const pieces = done.reduce(
+      (parts, hole) => parts.flatMap((part) => without(part, hole)),
+      [keyOf(target)],
+    )
+    for (const piece of pieces) {
+      const areas = isCovered(piece, looks)
+        ? [piece]
+        : looks.flatMap((look) => overlap(look, piece) ?? [])
+      for (const area of areas) out.push({ area, fill: previousFill ?? null })
+    }
+    done.push(keyOf(target))
+  }
+  return out
+}
+
 function covers(area: MarkKey, request: SelectionRequest): boolean {
   return (
     area.startRow <= request.startRow &&
@@ -93,26 +166,23 @@ function covers(area: MarkKey, request: SelectionRequest): boolean {
  * — clicking the cell and dragging past it, the way a spreadsheet selection
  * usually works — still reaches the mark rather than silently creating a
  * second, overlapping one.
+ *
+ * `looks` are the cells with the fill of a hidden one: a selection that is
+ * withheld from edge to edge, by marks or by looks, is shown again as well.
  */
 export function redactIntentFor(
   request: SelectionRequest,
   index: RedactionIndex,
   sheetNameOf: (sheetId: string) => string | undefined,
+  looks: readonly MarkKey[] = [],
 ): RedactIntent {
   const sheetName = sheetNameOf(request.sheetId)
   if (sheetName === undefined) return { kind: 'ignore' }
-  const mark = index.marksFor(request.sheetId).find((candidate) => covers(candidate, request))
-  if (mark) {
-    return {
-      kind: 'clear',
-      sheetName,
-      mark: {
-        startRow: mark.startRow,
-        endRow: mark.endRow,
-        startColumn: mark.startColumn,
-        endColumn: mark.endColumn,
-      },
-    }
+  const all = index.marksFor(request.sheetId)
+  const covering = all.filter((candidate) => covers(candidate, request))
+  const marks = covering.length > 0 ? covering : all.filter((mark) => overlap(mark, request))
+  if (covering.length > 0 || (looks.length > 0 && isCovered(request, [...all, ...looks]))) {
+    return { kind: 'clear', sheetName, marks: marks.map(keyOf) }
   }
   return {
     kind: 'ask',

@@ -44,7 +44,7 @@ import {
 } from './summarize'
 import { guideCatalogSummary, loadGuides } from './guides'
 import { modelCellValueAt, NO_REDACTIONS, type RedactionIndex } from './redact'
-import { redactGuardForOps } from './redact-guard'
+import { redactGuardForWorkbook } from './redact-guard'
 
 /**
  * The workbook DSL as an AgentSkill tool set: read-only context/reader tools
@@ -2364,10 +2364,10 @@ export function executeWorkbookTool(
       // so a write landing on one destroys something the user chose to keep —
       // silently, with the file still opening afterwards. Checked here, before
       // the batch is planned or applied, so a refusal changes nothing.
-      const refusal = redactGuardForOps(
+      const refusal = redactGuardForWorkbook(
         operations,
         deps.redactions?.() ?? NO_REDACTIONS,
-        (sheetId) => deps.getActiveSheetInfo().sheets.find((sheet) => sheet.id === sheetId)?.name,
+        deps.getActiveSheetInfo().sheets,
       )
       if (refusal) {
         return fail(
