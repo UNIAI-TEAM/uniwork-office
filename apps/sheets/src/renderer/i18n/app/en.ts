@@ -23,6 +23,12 @@ export const en = {
   redactNeedsSavedRow: 'This row is not in the file yet. Save first, then hide a cell in it.',
   redactSaveBlocked:
     'Nothing was saved: the list of cells hidden from Mind has not been read yet, and rows, columns or sheets have changed. Save again in a moment.',
+  redactMoveLoading:
+    'Nothing was changed: the app is still reading which cells are hidden from Mind. Try again in a moment.',
+  redactMoveUnread:
+    'Nothing was changed: the app could not read which cells are hidden from Mind, so rows, columns and sheets have to stay as they are. Try again. If that does not help, save, close the file and open it again. You can go on typing and saving.',
+  redactShowNeedsSave:
+    'Nothing was shown: a row or column added among the hidden cells is not in the file yet, and would be shown as well. Save first, then try again.',
   redactRecoveredFromNames:
     'Another app rewrote this file and dropped the record of what is hidden. The hidden cells were recovered from the names in the workbook; saving restores the full record.',
 

@@ -23,6 +23,12 @@ export const cs = {
   redactNeedsSavedRow: 'Tento řádek zatím není v souboru. Nejprve uložte, pak buňku skryjte.',
   redactSaveBlocked:
     'Nic se neuložilo: seznam buněk skrytých před Mind se ještě nenačetl a změnily se řádky, sloupce nebo listy. Za chvíli uložte znovu.',
+  redactMoveLoading:
+    'Nic se nezměnilo: aplikace ještě načítá, které buňky jsou skryté před Mind. Zkuste to za chvíli znovu.',
+  redactMoveUnread:
+    'Nic se nezměnilo: seznam buněk skrytých před Mind se nepodařilo načíst, proto musí řádky, sloupce a listy zůstat, jak jsou. Zkuste to znovu. Pokud to nepomůže, soubor uložte, zavřete a znovu otevřete. Psát a ukládat můžete dál.',
+  redactShowNeedsSave:
+    'Nic se neodkrylo: mezi skryté buňky byl přidán řádek nebo sloupec, který ještě není v souboru, a odkryl by se také. Nejprve uložte, pak to zkuste znovu.',
   redactRecoveredFromNames:
     'Jiná aplikace tento soubor přepsala a zahodila záznam o tom, co je skrytoé. Skryté buňky byly obnoveny z názvů v sešitě; uložením se obnoví celý záznam.',
 

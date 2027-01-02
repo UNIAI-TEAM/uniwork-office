@@ -23,6 +23,7 @@ import {
   addMark,
   hasPendingRedactionChange,
   indexFor,
+  isCovered,
   labelsIn,
   overlap,
   without,
@@ -56,6 +57,11 @@ export class RedactionMarks {
   private save: { held: States; reopened: boolean; end: Promise<void> } | null = null
 
   constructor(private readonly read: (sessionId: string) => Promise<WorkbookRedactionsResult>) {}
+
+  /** Whether the marks of the open workbook are read. Once they are, they stay so until the next one. */
+  get known(): boolean {
+    return this.session === null || this.inFile !== null
+  }
 
   get loading(): boolean {
     return this.reading !== null
@@ -176,14 +182,23 @@ export class RedactionMarks {
     return areas.length > 0
   }
 
-  /** Takes the cells at `onScreen` out of every mark, and returns what was taken. */
-  clear(sheetId: string, onScreen: MarkKey): (MarkKey & Pick<RedactionMark, 'previousFill'>)[] {
+  /**
+   * Takes the cells at `onScreen` out of every mark, and returns what was taken.
+   * null, and nothing changes, when another cell would come to light with them: a
+   * row put into a mark is hidden by it, but is in no piece the file can keep.
+   */
+  clear(
+    sheetId: string,
+    onScreen: MarkKey,
+  ): (MarkKey & Pick<RedactionMark, 'previousFill'>)[] | null {
     const ops = this.opsOf(sheetId)
     const holes = areaInFile(onScreen, ops)
     const taken: RedactionMark[] = []
+    const cut: RedactionMark[] = []
     const marks = (mark: RedactionMark): RedactionMark[] => {
       const cuts = holes.flatMap((hole) => overlap(mark, hole) ?? [])
       if (cuts.length === 0) return [mark]
+      cut.push(mark)
       taken.push(...cuts.map((area) => ({ ...mark, ...area })))
       return cuts
         .reduce((parts, cut) => parts.flatMap((part) => without(part, cut)), [mark as MarkKey])
@@ -192,6 +207,12 @@ export class RedactionMarks {
     const states = this.states.map((state) =>
       state.sheetName === sheetId ? { ...state, marks: state.marks.flatMap(marks) } : state,
     )
+    const left = shiftMarksThroughOps(
+      states.find((state) => state.sheetName === sheetId)?.marks ?? [],
+      ops,
+    )
+    const others = shiftMarksThroughOps(cut, ops).flatMap((area) => without(area, onScreen))
+    if (!others.every((area) => isCovered(area, left))) return null
     if (taken.length > 0) this.set(states.filter((state) => state.marks.length > 0))
     return shiftMarksThroughOps(taken, ops)
   }
@@ -236,6 +257,7 @@ export class RedactionMarks {
     const { structuralOps, sheets } = this.session.journal
     return (
       [...structuralOps.values()].some((ops) => ops.some((op) => 'index' in op)) ||
+      sheets.orderDirty ||
       sheets.added.size + sheets.removed.size + sheets.renamed.size > 0
     )
   }

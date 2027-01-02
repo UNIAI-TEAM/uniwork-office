@@ -397,6 +397,33 @@ describe('a sheet that is not in the grid', () => {
     },
   )
 
+  it('a part read twice counts once: the sheet stays withheld while another is missing', async () => {
+    vi.useFakeTimers()
+    const s = streamed()
+    // two parts
+    Object.assign(s.state.file.sheets[0]!, { columnCount: 18 })
+    const read = s.readWorkbookRange.getMockImplementation()!
+    const late: (() => void)[] = []
+    s.readWorkbookRange.mockImplementation(
+      (request) => new Promise((resolve) => late.push(() => resolve(read(request)))) as never,
+    )
+    const question = s.look.ready()
+    await vi.advanceTimersByTimeAsync(MARKS_WAIT_MS)
+    await question
+    expect(late).toHaveLength(2)
+    s.readWorkbookRange.mockImplementation(async (request) => {
+      if (request.range.startRow > 0) throw new Error('busy')
+      return read(request)
+    })
+    await s.look.ready()
+    late[0]!()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(s.index.labelAt('s1', 30, 0)).toBe('private')
+    late[1]!()
+    await vi.advanceTimersByTimeAsync(0)
+    expect([30, 1499].map((row) => s.index.labelAt('s1', row, 0))).toEqual([null, 'private'])
+  })
+
   it('looks the styles of the file through once, not for every cell', async () => {
     const s = streamed()
     await s.look.ready()

@@ -360,6 +360,7 @@ import { redactionSessionFor } from './ai/redact-load'
 import { RedactDialog } from './components/RedactDialog'
 import { installRedactMenu, type SelectionRequest } from './redact-menu'
 import { RedactionMarks } from './redaction-marks'
+import { installMoveGate } from './redact-move-gate'
 import { RedactionLook } from './redact-look'
 import { applyMcpOps } from './mcp-apply-ops'
 import { redactGuardForWorkbook } from './ai/redact-guard'
@@ -2586,6 +2587,10 @@ export function App({
       // The same gesture that withheld it stops withholding it — one item, and
       // no second string in a locale set that must not grow.
       const cleared = marksRef.current.clear(request.sheetId, request)
+      if (cleared === null) {
+        showToast(t('redactShowNeedsSave'), 'error')
+        return
+      }
       // The tint is the only thing the mark ever did to the reader's own
       // formatting, and it hides the cell by itself: it goes with the mark.
       const remaining = marksRef.current.onScreen().marksFor(request.sheetId)
@@ -2796,6 +2801,10 @@ export function App({
     // must precede the first render: the filter render module registers at
     // lifecycle Rendered, and Excel draws no outline around a filtered range
     installFilterRangeOutlineSuppression(runtime)
+    installMoveGate(runtime, marksRef.current, (message) => {
+      setMessage(message)
+      showToast(message, 'error')
+    })
     installVeryHiddenSheetGuard(runtime, lazyWorkbookRef)
     loadSnapshotIntoUniver(runtime, initialSnapshot, 'new-workbook', 'Untitled')
     univerRef.current = runtime

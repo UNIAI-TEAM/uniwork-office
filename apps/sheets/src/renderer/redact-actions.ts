@@ -100,7 +100,7 @@ export function overlap(a: MarkKey, b: MarkKey): MarkKey | null {
 }
 
 /** Whether every cell of `area` lies in one of `parts`. */
-function isCovered(area: MarkKey, parts: readonly MarkKey[]): boolean {
+export function isCovered(area: MarkKey, parts: readonly MarkKey[]): boolean {
   const marks: CellMark[] = parts.map((part) => ({ ...part, label: '' }))
   const cells = (area.endRow - area.startRow + 1) * (area.endColumn - area.startColumn + 1)
   return countWithheldIn(marks, area) === cells
