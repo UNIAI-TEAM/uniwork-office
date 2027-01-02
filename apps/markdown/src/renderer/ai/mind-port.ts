@@ -234,10 +234,20 @@ function describeEdit(
     if (name === 'apply_ops') {
       const ops = opsOf(input)
       // an earlier op moves the selection: a later one would not act on what the card shows
-      if (ops.length > 1 && ops.some((op) => op.target === 'selection')) {
+      if (
+        ops.length > 1 &&
+        ops.some((op) => op.target === 'selection' || op.after === 'selection')
+      ) {
         throw new Error(
           'Name the blocks by index: "selection" is only taken in a call that holds one op.',
         )
+      }
+      // and an edit of a table moves its rows and columns under the next one
+      const tables = ops
+        .filter((op) => op.op === 'editTable')
+        .map((op) => spanOf(state, op.target)?.start)
+      if (new Set(tables).size < tables.length) {
+        throw new Error('Edit one table once in a call: send the next edit of it on its own.')
       }
       return ops.flatMap(said)
     }
@@ -253,20 +263,37 @@ function describeEdit(
 }
 
 /**
- * What stands where a call's ops point, its words and pictures but not their styling: an edit is
- * made only while that is what its card showed.
+ * What a call's ops point at: the blocks themselves, which an edit replaces and a move puts
+ * elsewhere, so that two alike are still two. An edit is made only while these are what its card
+ * showed.
  */
-function namedBy(state: EditorState, frontmatter: string, { name, input }: AgentToolCall): string {
-  if (name !== 'apply_ops') return ''
-  const parts = opsOf(input).map((op) => {
-    if (op.op === 'setFrontmatter') return frontmatter
-    const span = op.target === undefined ? null : spanOf(state, op.target)
-    if (!span) return null
-    const blocks: unknown[] = []
-    for (let i = span.start; i <= span.end; i++) blocks.push(state.doc.child(i).toJSON())
-    return op.op === 'editTable' ? [blocks, cellOf(state, op)] : blocks
-  })
-  return JSON.stringify(parts, (key, value: unknown) => (key === 'marks' ? undefined : value))
+function pointedBy(
+  state: EditorState,
+  frontmatter: string,
+  { name, input }: AgentToolCall,
+): unknown[] {
+  const found: unknown[] = []
+  const blocks = (target: unknown): void => {
+    const span = spanOf(state, target)
+    if (!span) return void found.push(null)
+    for (let i = span.start; i <= span.end; i++) found.push(state.doc.child(i))
+  }
+  /** the block something goes in under; the document's end is wherever it then is */
+  const under = (anchor: unknown): void => {
+    if (anchor === 'selection') blocks('selection')
+    else if (typeof anchor === 'number' && anchor >= 0) blocks({ start: anchor })
+  }
+  if (name !== 'apply_ops') {
+    under(input.afterIndex)
+    return found
+  }
+  for (const op of opsOf(input)) {
+    if (op.op === 'setFrontmatter') found.push(frontmatter)
+    if (op.target !== undefined) blocks(op.target)
+    under(op.after)
+    if (op.op === 'editTable') found.push(...Object.values(cellOf(state, op)))
+  }
+  return found
 }
 
 export function createMarkdownMindPort(
@@ -291,24 +318,24 @@ export function createMarkdownMindPort(
     generation: host().generation(),
   })
 
-  /** serialized content with every picture under its latest name */
-  const rename = (text: string): string => {
+  /** a document with every picture under its latest name */
+  const named = (doc: Node): string => {
+    let text = JSON.stringify(doc.toJSON())
     for (const [from, to] of renamed) {
       text = text.replaceAll(JSON.stringify(from).slice(1, -1), JSON.stringify(to).slice(1, -1))
     }
     return text
   }
-  const named = (doc: Node): string => rename(JSON.stringify(doc.toJSON()))
   const sameDoc = (a: Node, b: Node): boolean =>
     a.eq(b) || (renamed.size > 0 && named(a) === named(b))
 
   /** the file as `revision` last saw it, and how many others it has seen */
   let seen: Stand | null = null
   let version = 0
-  /** what stood where each carded call pointed, by call id */
-  const carded = new Map<string, string>()
-  const pointedAt = (call: AgentToolCall): string =>
-    rename(namedBy(host().editor().state, host().frontmatter(), call))
+  /** what each carded call pointed at, by call id */
+  const carded = new Map<string, unknown[]>()
+  const pointedAt = (call: AgentToolCall): unknown[] =>
+    pointedBy(host().editor().state, host().frontmatter(), call)
 
   /** the last walk through the history: the panel asks at each render */
   let walked:
@@ -365,7 +392,8 @@ export function createMarkdownMindPort(
       executeTool(call, signal) {
         // an earlier edit of the same step may have moved what this one was shown to act on
         const shown = carded.get(call.id)
-        if (shown !== undefined && shown !== pointedAt(call)) {
+        const now = shown && pointedAt(call)
+        if (shown && (shown.length !== now!.length || shown.some((at, i) => at !== now![i]))) {
           return {
             output:
               'What this call names is not what the card showed the person: an earlier edit moved it. Nothing was changed. Read the document again and send this edit on its own.',

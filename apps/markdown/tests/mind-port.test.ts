@@ -415,6 +415,46 @@ describe('what the card of "ask" says of a Markdown edit', () => {
     ).toEqual([will('willDelete', '¶1 “One”'), will('willDelete', '¶4 “One”')])
   })
 
+  it('takes one edit of a table in a call, and "selection" after no other op', async () => {
+    const s = setup('| a | b |\n| - | - |\n| c | d |\n| e | f |')
+    const row = (at: number) => ({
+      op: 'editTable',
+      target: { start: 0 },
+      action: 'deleteRow',
+      row: at,
+    })
+    await expect(ops(s, row(1), row(2))).rejects.toThrow(/one table once/)
+    await expect(
+      ops(
+        s,
+        { op: 'setStyle', target: { start: 0 }, style: 'bold' },
+        { op: 'insertContent', after: 'selection', markdown: 'x' },
+      ),
+    ).rejects.toThrow(/by index/)
+  })
+
+  it('tells two blocks apart that read alike', async () => {
+    const s = setup('Intro\n\n[Report](a.md)\n\n[Report](b.md)')
+    const drop = (id: string, start: number) => ({
+      id,
+      name: 'apply_ops',
+      input: { ops: [{ op: 'deleteBlocks', target: { start } }] },
+    })
+    s.port.runStarted?.({ question: 'q' })
+    await s.port.ready()
+    s.port.captureSnapshot!()
+    await s.port.describe!(drop('a', 0))
+    await s.port.describe!(drop('b', 1))
+    s.next = () => edit(s.editor, { op: 'deleteBlocks', target: { start: 0 } })
+    expect((await s.port.skill.executeTool(drop('a', 0), signal)).isError).toBeFalsy()
+    const ran = vi.fn()
+    s.next = ran
+    expect((await s.port.skill.executeTool(drop('b', 1), signal)).isError).toBe(true)
+    expect(ran).not.toHaveBeenCalled()
+    s.port.runEnded?.({ mutated: true })
+    await s.ended.at(-1)
+  })
+
   it('takes "selection" only in a call of one op', async () => {
     const s = setup(DOC)
     await expect(
