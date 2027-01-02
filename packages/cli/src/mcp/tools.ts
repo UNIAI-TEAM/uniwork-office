@@ -401,7 +401,7 @@ export const TOOLS: ToolSpec[] = [
     verb: 'audit',
     readOnly: true,
     description:
-      'Layout audit of a .pptx: text overflow, out-of-bounds or fully off-slide elements, overlaps and stretched pictures (box aspect off the cropped source aspect by more than 5%) per slide, with the element ids and a suggested setTransform op for slides_apply. Heuristic glyph widths; confirm with slides_render.',
+      'Layout audit of a .pptx: text overflow, out-of-bounds or fully off-slide elements, overlaps and stretched pictures (box aspect off the cropped source aspect by more than 5%) per slide, with the element ids and a suggested setTransform op for slides_apply. Uninstalled fonts are estimated; check slides_render.',
     positionals: [{ key: 'file', description: 'path of the .pptx' }],
     options: ['slide'],
   },

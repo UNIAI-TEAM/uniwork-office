@@ -281,7 +281,7 @@ async function audit(
       issues,
       counts,
       slides,
-      metrics: 'heuristic glyph widths; overflow figures are approximate',
+      metrics: METRICS_NOTE,
       ids: 'element ids match `slides read` / `slides apply` targets; `suggest` is a setTransform op (EMU) for `slides apply`',
     },
   }
@@ -292,6 +292,9 @@ async function audit(
  * single page spec, told apart by their shape. Errors exit 1 so a script can
  * gate on them; warnings are advice.
  */
+const METRICS_NOTE =
+  'text is measured in its font when this machine has the family, by heuristic glyph widths otherwise'
+
 async function check(
   file: string | undefined,
   args: Parameters<CommandDef['run']>[0],
@@ -357,7 +360,7 @@ async function check(
         }
       : null,
     notes: stage.notes,
-    metrics: 'heuristic glyph widths; overflow figures are approximate',
+    metrics: METRICS_NOTE,
   }
   const errors = outline.filter((o) => o.level === 'error')
   if (errors.length) {
