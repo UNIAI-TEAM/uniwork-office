@@ -376,6 +376,21 @@ describe('UNI-1922: AI write past the current sheet grid grows the grid on apply
     expect(worksheet.getRange('AB1005').getValue()).toBe('from-ui')
   })
 
+  it('a plan stops between two steps when another workbook was opened', async () => {
+    const { worksheet, proposeOnly, execCtx } = bootWorkbook(1000, 26)
+    const proposed = proposeOnly([
+      { op: 'merge_cells', sheetId: SHEET_ID, range: 'B2:C3' },
+      { op: 'set_cell', sheetId: SHEET_ID, address: 'A1', value: 1 },
+    ])
+    expect(proposed.ok).toBe(true)
+    if (!proposed.ok) return
+    let steps = 0
+    const outcome = await applyChangePlan(proposed.plan, { ...execCtx, left: () => steps++ > 0 })
+    expect(outcome.ok).toBe(false)
+    expect(worksheet.getRange('B2:C3').isMerged()).toBe(true)
+    expect(worksheet.getRange('A1').getValue()).toBeNull()
+  })
+
   it('case 5: a rejected batch (valid AA op + invalid op) leaves getMaxColumns() at 26', () => {
     const { worksheet, proposeOnly } = bootWorkbook(1000, 26)
 

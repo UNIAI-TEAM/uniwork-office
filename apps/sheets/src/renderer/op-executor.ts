@@ -138,6 +138,8 @@ export interface OpExecutorContext {
   visualContext: () => VisualActionContext
   pivotContext: () => PivotActionContext
   queueChartDataSync: (sheetId: string, bounds: CellBounds) => void
+  /** another workbook was opened since: nothing more is written */
+  left?: () => boolean
 }
 
 /** Per-batch scratch shared by the op executors. */
@@ -406,7 +408,14 @@ async function applyChangePlanNow(
     if (workbookStructureLocked(state) && plannedOps.some((op) => SHEET_LIFECYCLE_OPS.has(op.op))) {
       throw new Error(t('appWorkbookStructureLocked'))
     }
-    for (const op of plannedOps) await executeOp(op, run)
+    const ifStillHere = () => {
+      if (ctx.left?.()) throw new Error(t('appApplyTxFailed'))
+    }
+    for (const op of plannedOps) {
+      ifStillHere()
+      await executeOp(op, run)
+    }
+    ifStillHere()
     setPendingEdits(journalSize(state.editJournal))
     // Grow each target worksheet inside the undo batch before any cellChanges
     // or formatChanges getRange call so writes past the initial 1000×26 grid
@@ -459,6 +468,7 @@ async function applyChangePlanNow(
         )
       }
     }
+    ifStillHere()
     for (const change of plan.cellChanges) {
       const range = sheetById(change.sheetId).getRange(change.address)
       if (change.after.formula) range.setFormula(change.after.formula)

@@ -262,7 +262,13 @@ import {
 import { scopeLabel, type AiChatMessage } from './ai/AiChatPanel'
 import { markRunFailed, plannerAnswersFailedRun } from './ai/run-error'
 import { pruneFailedExchange } from './ai/retry-prune'
-import { writeChatMessage, type ChatIds, type ChatWrite } from './ai/chat-writes'
+import {
+  chatGoesOnIn,
+  writeChatMessage,
+  type ChatIds,
+  type ChatWrite,
+  type WorkbookLabel,
+} from './ai/chat-writes'
 import { withReceipt, withoutReceipts } from './ai/clarify-receipts'
 import { parseSheetNavHref } from './ai/sheet-nav'
 import {
@@ -1851,8 +1857,8 @@ export function App({
   /** The user stopped the delimited import rather than the file selection:
    *  the open ends with nothing opened, but it is not a failed open. */
   const importCancelledRef = useRef(false)
-  /** the workbook on screen: its path, or the number of its draft */
-  const chatWorkbookRef = useRef('')
+  /** the workbook on screen */
+  const chatWorkbookRef = useRef<WorkbookLabel>(0)
   /** Current session's projectId/chatId (resolved when the workbook opens) */
   const chatRefIdsRef = useRef<ChatIds | null>(null)
   /** from a save that swaps the session until the chat of its workbook is found, which may take
@@ -2002,8 +2008,7 @@ export function App({
     }
     const tempChatId = `unsaved-${Date.now()}`
     const sessionId = workbookFile?.sessionId
-    const workbook =
-      workbookFile?.path ?? (continues ? chatWorkbookRef.current : `draft ${generation}`)
+    const workbook = workbookFile?.path ?? (continues ? chatWorkbookRef.current : generation)
     chatWorkbookRef.current = workbook
     const resolveArgs: Parameters<typeof api.resolveChat>[0] = { filePath: null, tempChatId }
     if (sessionId !== undefined) resolveArgs.sessionId = sessionId
@@ -2015,7 +2020,10 @@ export function App({
         try {
           const ids = await api.resolveChat(resolveArgs)
           const to =
-            from && from.chatId !== ids.chatId && from.chatId.startsWith('unsaved-')
+            from &&
+            from.chatId !== ids.chatId &&
+            from.chatId.startsWith('unsaved-') &&
+            chatGoesOnIn(from, workbook)
               ? await api.rebindChat({
                   projectId: from.projectId,
                   tempChatId: from.chatId,
@@ -2025,18 +2033,12 @@ export function App({
           return { ...to, workbook }
         } catch {
           // the chat before is still right for the same workbook, and for a draft it was saved from
-          return from && (from.workbook === workbook || from.chatId.startsWith('unsaved-'))
-            ? { ...from, workbook }
-            : null
+          return from && chatGoesOnIn(from, workbook) ? { ...from, workbook } : null
         }
       })
       chatMovingRef.current = moving
       void moving.then((ids) => {
-        if (ids) {
-          const waiting = chatWaitingRef.current
-          chatWaitingRef.current = waiting.filter((write) => write.workbook !== workbook)
-          for (const write of waiting) if (write.workbook === workbook) writeChatMessage(ids, write)
-        }
+        if (ids) writeWaiting(ids)
         if (stale() || !ids) return
         chatRefIdsRef.current = ids
         chatMovingRef.current = null
@@ -2045,14 +2047,16 @@ export function App({
     }
     void api
       .resolveChat(resolveArgs)
-      .then(async (ids) => {
-        if (stale()) return
-        chatRefIdsRef.current = { ...ids, workbook }
-        const msgs = await api.loadChat({
-          projectId: ids.projectId,
-          chatId: ids.chatId,
-          limit: 200,
-        })
+      .then(async (found) => {
+        const ids = { ...found, workbook }
+        // read before what waited is written: that is still on screen, and would show twice
+        const saved = stale()
+          ? null
+          : api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        writeWaiting(ids)
+        if (!saved) return
+        chatRefIdsRef.current = ids
+        const msgs = await saved
         if (stale() || chatGenerationRef.current !== conversation || msgs.length === 0) return
         // restored history lands above the live turn: its receipts are view-only, drop them
         setChat(withoutReceipts)
@@ -2160,6 +2164,13 @@ export function App({
     return write
   }
 
+  /** the chat of a workbook was found: what waited for it goes in before any newer message */
+  const writeWaiting = (ids: ChatIds): void => {
+    const waiting = chatWaitingRef.current
+    chatWaitingRef.current = waiting.filter((write) => write.workbook !== ids.workbook)
+    for (const write of waiting) if (write.workbook === ids.workbook) writeChatMessage(ids, write)
+  }
+
   /** its write was sent, or waits for the chat of the workbook on screen */
   const isPersisted = (write: ChatWrite | undefined): write is ChatWrite =>
     !!write &&
@@ -2207,6 +2218,13 @@ export function App({
   /** the send whose files are still read; Stop and New chat end it, and what it read is for nobody */
   const preparingRef = useRef<{ readonly end: () => void } | null>(null)
   const sendGenerationRef = useRef(0)
+  /** counts the workbooks opened over another one: a run belongs to the one it was started in */
+  const workbookTurnRef = useRef(0)
+  /** asks later whether another workbook was opened since now */
+  const workbookLeft = (): (() => boolean) => {
+    const turn = workbookTurnRef.current
+    return () => workbookTurnRef.current !== turn
+  }
 
   const agentLoopRef = useRef<AgentLoop | null>(null)
   if (!agentLoopRef.current) {
@@ -2227,7 +2245,8 @@ export function App({
               mergePaths: mergePathsWithUndo((paths) => {
                 const runtime = univerRef.current
                 if (!runtime) throw new Error(t('appMergeWorkbooksFailed'))
-                return mergeAttachedWorkbooks({ runtime, lazyWorkbookRef, setMessage }, paths)
+                const left = workbookLeft()
+                return mergeAttachedWorkbooks({ runtime, lazyWorkbookRef, setMessage, left }, paths)
               }, patchLastAssistant),
             }),
             () => cap('mergeWorkbooks'),
@@ -2386,7 +2405,7 @@ export function App({
             persistChatMessage('assistant', finalText, runToolsRef.current)
           }
           setAiRunScope(undefined)
-          void autoSaveCompletedAiRun().finally(() => setAiBusy(false))
+          endAiRun()
         },
         onError: (error, errorKey) => {
           // offline (or the connection dropped) before any tool ran: the fixed planner answers, as
@@ -2404,7 +2423,7 @@ export function App({
             }))
             persistChatMessage('assistant', outcome.text)
             setAiRunScope(undefined)
-            void autoSaveCompletedAiRun().finally(() => setAiBusy(false))
+            endAiRun()
             return
           }
           // a refused question (too long, rejected) goes back into the composer to be shortened or
@@ -2418,9 +2437,17 @@ export function App({
           setMessage('')
           setChat((previous) => markRunFailed(previous, error, errorKey))
           setAiRunScope(undefined)
-          void autoSaveCompletedAiRun().finally(() => setAiBusy(false))
+          endAiRun()
         },
       },
+    })
+  }
+
+  /** the run is over once its changes are saved */
+  function endAiRun(): void {
+    const left = workbookLeft()
+    void autoSaveCompletedAiRun().finally(() => {
+      if (!left()) setAiBusy(false)
     })
   }
 
@@ -2586,15 +2613,41 @@ export function App({
     setAttachments((prev) => prev.filter((a) => a.path !== path))
   }
 
-  function handleStopAgent(): void {
+  /** the card goes; a run still loading has no loop to stop: it ends here, and the next one may be
+   * sent at once */
+  function endPreparing(): void {
     settleClarify({ answers: '', cancelled: true })
-    // a run still loading has no loop to stop: it ends here, and the next one may be sent at once
-    if (preparingRef.current) {
-      sendGenerationRef.current++
-      runStartingRef.current = false
-      preparingRef.current.end()
-    }
+    if (!preparingRef.current) return
+    sendGenerationRef.current++
+    runStartingRef.current = false
+    preparingRef.current.end()
+  }
+
+  function handleStopAgent(): void {
+    endPreparing()
     agentLoopRef.current?.cancel()
+  }
+
+  /**
+   * Another workbook takes the place of the one on screen: what was asked in that one ends. A reset
+   * and not a cancel, whose end would still be told, shown and saved in the new one.
+   */
+  function stopForOtherWorkbook(): void {
+    workbookTurnRef.current++
+    aiApplyPromisesRef.current = []
+    endPreparing()
+    if (agentLoopRef.current?.busy) {
+      agentLoopRef.current.reset()
+      patchLastAssistant((entry) => ({
+        ...entry,
+        text: entry.text || t('appAiStopped'),
+        status: '',
+        streaming: false,
+        tools: entry.tools.filter((tl) => !tl.running),
+      }))
+      setAiRunScope(undefined)
+    }
+    setAiBusy(false)
   }
 
   /// A citation link in an AI answer ([B12](sheetnav://B12)): jump the grid to
@@ -5412,8 +5465,9 @@ export function App({
     const applies = aiApplyPromisesRef.current
     aiApplyPromisesRef.current = []
     if (applies.length === 0) return
+    const left = workbookLeft()
     const results = await Promise.all(applies)
-    if (!results.some(Boolean)) return
+    if (left() || !results.some(Boolean)) return
     const state = lazyWorkbookRef.current
     if (!state || journalSize(state.editJournal) === 0) return
     // AutoSave off = the user decides when the file is written: the
@@ -5425,6 +5479,7 @@ export function App({
     }
     // AutoSave-driven write after an AI run: silent like the interval autosave.
     await handleSave('save', true)
+    if (left()) return
     const after = lazyWorkbookRef.current
     if (after && journalSize(after.editJournal) === 0) {
       // Saving reopens the sidecar session and resets Univer's undo stack.
@@ -5459,7 +5514,8 @@ export function App({
   async function autoApplySafePlan(plan: ChangePlan): Promise<ApplyOutcome> {
     // belt and braces: the view-only skill offers no edit tool, so no plan should arrive
     if (aiViewOnlyRef.current) return { ok: false, reason: t('aiViewOnlyNotice') }
-    if (!(await commitActiveEditor())) {
+    const left = workbookLeft()
+    if (!(await commitActiveEditor()) || left()) {
       return { ok: false, reason: t('appApplyTxFailed') }
     }
     const opCount =
@@ -5473,6 +5529,7 @@ export function App({
       // Lazy path reads lazyPreviewRef (a ref, already set by the caller) —
       // safe to invoke synchronously right after propose.
       const apply = handleLazyApply(state).then((outcome) => {
+        if (left()) return outcome
         if (outcome.ok) {
           const undoSteps = Math.max(0, undoStackDepth(univerRef.current) - undoDepthBefore)
           // Patch last assistant message with inline undo button.
@@ -5590,7 +5647,9 @@ export function App({
       setMessage(t('appPreviewSheetGone'))
       return { ok: false, reason: t('appPreviewSheetGone') }
     }
+    const left = workbookLeft()
     const reportFailure = (reason: string): void => {
+      if (left()) return
       // The chat answer already promised the change — surface the failure
       // there too, or it silently never lands on the canvas.
       patchLastAssistant((entry) =>
@@ -5606,7 +5665,16 @@ export function App({
     let verified: ApplyOutcome | null = null
     const outcome = await applyChangePlan(
       stored.plan,
-      opExecutorContext(runtime, workbook, state),
+      {
+        ...opExecutorContext(runtime, workbook, state),
+        left,
+        setMessage: (text) => {
+          if (!left()) setMessage(text)
+        },
+        setPendingEdits: (count) => {
+          if (!left()) setPendingEdits(count)
+        },
+      },
       {
         verifyBeforeApply: () => {
           if (lazyPreviewRef.current !== stored || lazyWorkbookRef.current !== state) {
@@ -5630,6 +5698,7 @@ export function App({
         },
       },
     )
+    if (left()) return outcome
     if (outcome.ok) {
       lazyPreviewRef.current = null
       setPreview(null)
@@ -6199,6 +6268,8 @@ export function App({
       !recalcOverBudgetAtOpen(selected.fileBytes, cellCounts.gridCells)
     // G8-13: a Save reopens the same document; server comment anchors follow the sheets by name
     const previousSheetNames = opts?.continueChat ? liveSheetNames(univerRef.current) : null
+    // from here on nothing keeps the new one from taking the place
+    if (!opts?.continueChat) stopForOtherWorkbook()
     setWorkbookFile(selected)
     // Calculation mode is workbook state: the next file starts automatic,
     // in the engine and in the menu alike.
