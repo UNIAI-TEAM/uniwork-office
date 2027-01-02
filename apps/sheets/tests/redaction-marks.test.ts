@@ -1,12 +1,19 @@
+// @vitest-environment jsdom
 /**
  * What is hidden from Mind stays hidden over a save. These go through the real
  * save: it takes the marks, writes them by the gateway's own rule, and opens
  * the workbook again over the written file. A cell hidden meanwhile has no mark
  * there; its fill, carried with the late edits, withholds it (redact-look.ts).
  */
+import { LocaleType, LogLevel, Univer } from '@univerjs/core'
+import { FUniver } from '@univerjs/core/lib/facade'
+import { UniverRenderEnginePlugin } from '@univerjs/engine-render'
+import { UniverSheetsPlugin } from '@univerjs/sheets'
+import '@univerjs/sheets/facade'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createEditJournal,
+  journalSize,
   recordSetRangeValues,
   recordSheetInsert,
   recordSheetRemove,
@@ -17,6 +24,8 @@ import {
 } from '../src/renderer/edit-journal'
 import type { WorkbookRedactionsResult, WorkbookSaveRequest } from '../src/shared/desktop-api'
 import { MARKS_WAIT_MS, RedactionMarks } from '../src/renderer/redaction-marks'
+import { RedactionLook } from '../src/renderer/redact-look'
+import { MARK_FILL, tintRange } from '../src/renderer/redact-tint'
 import { handleSave, type SaveContext } from '../src/renderer/save-actions'
 import {
   rekeyRedactionStates,
@@ -58,9 +67,9 @@ const moveRows = (index: number, before: number, count = 1): StructuralJournalOp
 
 const saveWorkbookEdits = vi.fn()
 beforeEach(() => {
-  ;(globalThis as unknown as { window: unknown }).window = {
+  Object.assign(window, {
     desktopApi: { saveWorkbookEdits, writeWorkbookRecovery: vi.fn(async () => ({ ok: true })) },
-  }
+  })
 })
 afterEach(() => {
   saveWorkbookEdits.mockReset()
@@ -71,6 +80,7 @@ afterEach(() => {
 function app(answer: Answer = { status: 'absent' }, sheets: Sheets = SHEETS) {
   const answers = new Map<string, () => Answer>([['f0', () => answer]])
   const marks = new RedactionMarks(async (id) => answers.get(id)!())
+  const told = vi.fn()
   const open = { current: null as never as { editJournal: EditJournal; file: object } }
   let files = 0
   let shown = sheets
@@ -84,7 +94,7 @@ function app(answer: Answer = { status: 'absent' }, sheets: Sheets = SHEETS) {
       file: { sessionId, sheets: now, needsSaveAs: false, restoredFromRecovery: false },
       uninstalledDefinedNames: new Set(),
     } as never
-    marks.open({ sessionId, sheets: now }, journal, reopened)
+    marks.open({ sessionId, sheets: now }, journal, reopened, told)
   }
   openFile('f0', sheets)
   const written: { now: SheetRedactionState[] | null } = { now: null }
@@ -98,19 +108,26 @@ function app(answer: Answer = { status: 'absent' }, sheets: Sheets = SHEETS) {
       reopen = true,
       reads = null as Answer | null,
       second = null as (() => Promise<unknown>) | null,
+      csv = null as (() => 'xlsx') | null,
+      settling = (): void => {},
+      reopening = (_request: WorkbookSaveRequest): void => {},
     } = {},
   ) {
     const { editJournal: journal } = open.current
+    Object.assign(open.current.file, { csvPath: csv ? 'x.csv' : undefined })
+    Object.assign(window.desktopApi, { confirmCsvSave: async () => csv!() })
     const before = shown
     const nameOf = (id: string) => before.find((sheet) => sheet.id === id)!.name
     let step = 0
     saveWorkbookEdits.mockImplementation(async (request: WorkbookSaveRequest) => {
+      reopening(request)
       if (++step === 2 && second) return second()
       const after = before
         .filter(({ id }) => !journal.sheets.removed.has(id))
         .map(({ id, name }) => ({ id, name: journal.sheets.renamed.get(id) ?? name }))
       const added = [...journal.sheets.added].filter(([id]) => !journal.sheets.removed.has(id))
       added.forEach(([, { name }], index) => after.push({ id: `new-${index}`, name }))
+      // the second step of a save sends none: the file keeps those of the first
       if (request.redactionStates !== null)
         written.now = rekeyRedactionStates(
           request.redactionStates as SheetRedactionState[],
@@ -158,17 +175,22 @@ function app(answer: Answer = { status: 'absent' }, sheets: Sheets = SHEETS) {
         return true
       },
       redactionStates: () => marks.forSave(),
+      marksBlockSave: () => (marks.blocksSave ? 'blocked' : null),
       redactionsPending: () => marks.pending(),
     } as unknown as SaveContext
     const outcome = await marks.whileSaving(async () => {
       await marks.ready()
-      return marks.blocksSave ? { ok: false, blocked: true } : handleSave(ctx, mode, true)
+      const saving = handleSave(ctx, mode, true)
+      settling()
+      return saving
     })
     await marks.ready()
     return outcome
   }
   return {
     marks,
+    told,
+    state: () => open.current,
     label,
     save,
     written,
@@ -213,7 +235,7 @@ describe('a mark changed while a save runs', () => {
     await a.ready()
     const during = a.marks.whileSaving(async () => {
       a.marks.clear('s1', at(4))
-      a.marks.hold('s1', at(5))
+      a.marks.hold('s1', [at(5)])
       expect([4, 5, 6].map((row) => a.label(row))).toEqual(['phone', 'private', null])
       throw new Error('disk full')
     })
@@ -258,6 +280,18 @@ describe('a mark changed while a save runs', () => {
     a.marks.add('s1', at(4), PHONE)
     await a.save(() => a.marks.add('s1', at(5), PHONE), { reopen: false })
     expect([a.label(4), a.label(5), a.marks.pending()]).toEqual(['phone', 'phone', true])
+  })
+
+  it('marks that come in after the save began are held once they are taken off', async () => {
+    let give = (_: WorkbookRedactionsResult): void => {}
+    const a = app(new Promise((resolve) => (give = resolve)))
+    await a.marks.whileSaving(async () => {
+      give(part(cell(4)))
+      await a.ready()
+      a.marks.clear('s1', at(4))
+      expect([a.label(4), a.marks.onScreen().labelAt('s1', 4, 1)]).toEqual(['phone', null])
+    })
+    expect(a.label(4)).toBeNull()
   })
 
   it('another workbook opened meanwhile takes nothing over', async () => {
@@ -391,6 +425,110 @@ describe('a save in two steps', () => {
   )
 })
 
+describe('a cell hidden while the file is written, on a real grid', () => {
+  const open: Univer[] = []
+  afterEach(() => open.splice(0).forEach((univer) => univer.dispose()))
+  const gridWith = (filled: number[]) => {
+    const univer = new Univer({
+      logLevel: LogLevel.SILENT,
+      locale: LocaleType.EN_US,
+      locales: { [LocaleType.EN_US]: {} },
+    })
+    open.push(univer)
+    univer.registerPlugin(UniverRenderEnginePlugin)
+    univer.registerPlugin(UniverSheetsPlugin)
+    const univerAPI = FUniver.newAPI(univer)
+    const cellData = Object.fromEntries(
+      Array.from({ length: 12 }, (_, row) => {
+        const s = filled.includes(row) ? { s: { bg: { rgb: MARK_FILL } } } : {}
+        return [row, { 1: { v: `value ${row}`, ...s } }]
+      }),
+    )
+    const sheet = { id: 's1', name: 'Data', rowCount: 50, columnCount: 9, cellData }
+    univerAPI.createWorkbook({ id: 'b', sheetOrder: ['s1'], sheets: { s1: sheet } } as never)
+    return { univer, univerAPI }
+  }
+
+  it.each(['one step', 'two steps'])(
+    'in %s: its colour goes over, counts as unsaved, and is in the file after the next save',
+    async (how) => {
+      const a = app(part(cell(4)))
+      await a.ready()
+      let filled: number[] = []
+      let runtime = gridWith(filled)
+      const look = new RedactionLook(
+        () => runtime as never,
+        () => a.state() as never,
+      )
+      const shown = (row: number) => look.over(a.marks.indexRef.current).labelAt('s1', row, 1)
+      // as the app does it: the colour on the grid, its change in the journal, the mark
+      const hide = (row: number): void => {
+        const range = runtime.univerAPI
+          .getActiveWorkbook()!
+          .getSheetBySheetId('s1')!
+          .getRange(row, 1, 1, 1)
+        tintRange(range as never)
+        recordSetRangeValues(a.journal(), 's1', { [row]: { 1: { s: range.getCellStyleData() } } })
+        a.marks.add('s1', at(row), PHONE)
+      }
+      const sent: WorkbookSaveRequest[] = []
+      const reopening = (request: WorkbookSaveRequest): void => {
+        sent.push(request)
+        for (const edit of request.edits)
+          if (edit.style?.fillColor === MARK_FILL) filled = [...filled, edit.row]
+      }
+      if (how === 'two steps') {
+        recordStructuralOp(a.journal(), 's1', insertRows(20))
+        a.journal().definedNames.dirty = true
+      }
+      hide(6)
+      await a.save(() => a.label(8) ?? hide(8), { reopening })
+      // the written file, before the late edits are put on the grid
+      runtime = gridWith(filled)
+      await Promise.resolve()
+      expect(sent.map((request) => request.redactionStates?.[0]?.marks.length ?? null)).toEqual(
+        how === 'two steps' ? [2, null] : [2],
+      )
+      expect([4, 6, 7, 8].map(shown)).toEqual(['phone', 'phone', null, 'private'])
+      // what the question at closing and the Save button go by
+      expect(journalSize(a.journal())).toBe(1)
+
+      await a.save(undefined, { reopening })
+      expect(filled).toEqual([6, 8])
+      runtime = gridWith(filled)
+      await Promise.resolve()
+      expect([4, 6, 7, 8].map(shown)).toEqual(['phone', 'phone', null, 'private'])
+      expect([journalSize(a.journal()), a.marks.pending()]).toEqual([0, false])
+    },
+  )
+})
+
+describe('showing cells again', () => {
+  const column = (at: number, previousFill: string | null) => ({
+    ...rows(0, 9),
+    startColumn: at,
+    endColumn: at,
+    label: `label ${at}`,
+    previousFill,
+  })
+
+  it('takes them out of every mark, and leaves the rest of each with its label and colour', async () => {
+    const a = app(part(column(0, '#00FF00'), column(1, null)))
+    await a.ready()
+    const first = { ...at(0, 0), endColumn: 1 }
+    expect(a.marks.clear('s1', first)).toEqual([
+      { ...at(0, 0), label: 'label 0', previousFill: '#00FF00' },
+      { ...at(0, 1), label: 'label 1', previousFill: null },
+    ])
+    expect(a.marks.forSave()![0]!.marks).toEqual([
+      { ...column(0, '#00FF00'), startRow: 1 },
+      { ...column(1, null), startRow: 1 },
+    ])
+    a.marks.clear('s1', at(4, 0))
+    expect([3, 4, 5].map((row) => a.label(row, 's1', 0))).toEqual(['label 0', null, 'label 0'])
+  })
+})
+
 describe('the marks as the grid shows them', () => {
   it('a row moved out of a hidden range is a piece of it, the rows between are not', async () => {
     const a = app(part(range(1, 3)))
@@ -402,13 +540,11 @@ describe('the marks as the grid shows them', () => {
       expect.objectContaining(at(8)),
     ])
     expect([3, 5, 7].map((row) => a.label(row))).toEqual([null, null, null])
-    expect(a.marks.clear('s1', at(5))).toBeUndefined()
-    // shown again as one, each piece with the fill to put back
+    expect(a.marks.clear('s1', at(5))).toEqual([])
     expect(a.marks.clear('s1', at(8))).toEqual([
-      expect.objectContaining({ ...rows(1, 2), previousFill: null }),
       expect.objectContaining({ ...at(8), previousFill: null }),
     ])
-    expect(a.marks.forSave()).toEqual([])
+    expect(a.marks.forSave()![0]!.marks).toMatchObject([at(1), at(3)])
   })
 
   it('a range whose first row is deleted keeps hiding the rest', async () => {
@@ -443,11 +579,11 @@ describe('marks that are not known', () => {
     expect(a.label(0)).toBeNull()
   })
 
-  it('that cannot be read: all stays withheld, the file keeps them, and nothing asks for a save', async () => {
+  it('that cannot be read: all stays withheld, the file keeps them, and it is said once', async () => {
     const a = app({ status: 'unreadable', error: 'damaged' })
     await a.ready()
     a.marks.add('s1', at(4), PHONE)
-    recordStructuralOp(a.journal(), 's1', insertRows(0))
+    recordSetRangeValues(a.journal(), 's1', { 0: { 0: { v: 'x' } } })
     a.marks.rebuild()
     expect([a.label(0), a.marks.forSave(), a.marks.pending(), a.marks.blocksSave]).toEqual([
       'private',
@@ -455,8 +591,36 @@ describe('marks that are not known', () => {
       false,
       false,
     ])
+    await a.ready()
+    await a.ready()
+    expect(a.told).toHaveBeenCalledTimes(1)
     await expect(a.save()).resolves.toMatchObject({ ok: true })
   })
+
+  it.each(['before the save', 'while it waits for the formulas', 'while it asks for the format'])(
+    'that cannot be read: no save with rows moved %s, and the next one reads them again',
+    async (when) => {
+      let answer: Answer = { status: 'unreadable', error: 'busy' }
+      const a = app()
+      a.answer('busy', () => answer)
+      a.open('busy', SHEETS)
+      await a.ready()
+      recordSetRangeValues(a.journal(), 's1', { 0: { 0: { v: 'x' } } })
+      const move = () => recordStructuralOp(a.journal(), 's1', insertRows(0))
+      if (when === 'before the save') move()
+      const outcome = await a.save(undefined, {
+        ...(when === 'while it waits for the formulas' ? { settling: move } : {}),
+        ...(when === 'while it asks for the format'
+          ? { csv: () => (move(), 'xlsx' as const) }
+          : {}),
+      })
+      expect(outcome).toEqual({ ok: false, error: 'blocked' })
+      expect(saveWorkbookEdits).not.toHaveBeenCalled()
+      answer = part(cell(1))
+      await expect(a.save()).resolves.toMatchObject({ ok: true })
+      expect(a.label(2)).toBe('phone')
+    },
+  )
 
   it('no answer: the wait ends, a plain save goes on, and one that moves cells can be tried again', async () => {
     vi.useFakeTimers()
@@ -471,7 +635,7 @@ describe('marks that are not known', () => {
     recordStructuralOp(a.journal(), 's1', insertRows(0))
     const saving = a.save()
     await vi.advanceTimersByTimeAsync(MARKS_WAIT_MS * 2)
-    await expect(saving).resolves.toEqual({ ok: false, blocked: true })
+    await expect(saving).resolves.toEqual({ ok: false, error: 'blocked' })
     expect(saveWorkbookEdits).not.toHaveBeenCalled()
     expect(a.journal().structuralOps.size).toBe(1)
     answer = part(cell(1))
