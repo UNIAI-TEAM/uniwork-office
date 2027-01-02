@@ -1830,6 +1830,8 @@ describe('UNI-3062: a picture in the workbook’s Mind', () => {
       },
       () => ({
         undoSteps: () => undoStackItems(book.runtime),
+        redoSteps: () => redoStackItems(book.runtime),
+        watchHistory: () => () => {},
         undo: async () => {},
         ready: async () => {},
         runStarted: () => {},
