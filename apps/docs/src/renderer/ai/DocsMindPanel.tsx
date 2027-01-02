@@ -4,7 +4,7 @@
  * while the dock is collapsed, so a turn goes on and what was typed is kept.
  */
 import { useEffect, useRef, useState } from 'react'
-import { composeSkills } from '@genoffice/agent-core'
+import { composeSkills, createImageUrlRegistry } from '@genoffice/agent-core'
 import { imageGenerationAvailable, mediaAnalysisAvailable } from '@genoffice/ai-provider/browser'
 import {
   AiPanelSideButton,
@@ -42,7 +42,6 @@ import { createDocsSkill } from './docs-skill'
 import { buildQueueInstruction, liveItems, resolveQueue } from './edit-queue'
 import { EditQueueCard } from './EditQueueCard'
 import { createFilesSkill } from './files-skill'
-import { createMindImageUrls } from './mind-images'
 import { createDocsMindPort, type DocsMindHost, type DocsMindPort } from './mind-port'
 import { PartialDraftCard } from './PartialDraftCard'
 import { countWords, findNumId, getSelectionScope, selectionOnlySpan } from './protocol'
@@ -142,6 +141,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
     const seen = new Set(sentRef.current.map((a) => a.path))
     return [...sentRef.current, ...stagedRef.current.filter((a) => !seen.has(a.path))]
   }
+  const askedFilesRef = useRef<AttachmentMeta[]>([])
   const heldRef = useRef<HeldSelection | null>(null)
   const questionRef = useRef('')
   const turnRef = useRef<string | undefined>(undefined)
@@ -302,7 +302,13 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
         () => docsUniworkBoundForAi(live.current.bound ?? false),
         () => askClarification,
         () => live.current.protection ?? 'none',
-        createMindImageUrls(),
+        createImageUrlRegistry({
+          enforce: () => true,
+          attachments: () =>
+            askedFilesRef.current
+              .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
+              .map((a) => a.path),
+        }),
         () => {
           const held = heldRef.current
           // a preset is asked without the box: the toggle then limits it to the live selection
@@ -374,6 +380,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
           ...(label ? { label } : {}),
           apply: () => {
             heldRef.current = held
+            askedFilesRef.current = []
             stagedRef.current = []
           },
           restore: () => {},
@@ -390,6 +397,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
           ...(files.length > 0 ? { files: files.map((f) => f.name) } : {}),
           apply: () => {
             heldRef.current = held
+            askedFilesRef.current = [...files]
             stagedRef.current = files
           },
           restore: () => {
@@ -422,6 +430,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
       return
     sentRef.current = []
     stagedRef.current = []
+    askedFilesRef.current = []
   }, [session.conversationId, session.stream.resets])
 
   // the page is locked while a turn writes; the editors beside it (header, dialogs) are not

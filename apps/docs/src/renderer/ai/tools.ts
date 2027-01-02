@@ -13,7 +13,6 @@ import { MIND_MAP_LIMITS, MIND_MAP_TOOL, parseMindMapTree } from '@genoffice/age
 import { executeOps, opNames } from './ops'
 import { clipExcerpt, repliesOf, resolveCommentAnchor } from './comment-ops'
 import { redactDocRange } from './redact-view'
-import { isMindImageUrls } from './mind-images'
 import { shownPictures } from './doc-utils'
 import { insertPictureAtSelection } from '../editor/insert-picture'
 import { storablePicture, type StoredPictureMime } from '../editor/picture-decode'
@@ -1055,13 +1054,10 @@ async function executeAsyncTool(
       return insertPicture(editor, call, signal, imageUrls)
     case 'insert_image': {
       const url = String(call.input.url ?? '')
-      // the bytes of a picture Mind made: only a Mind turn's rule lets this tool read them
-      const inline = url.startsWith('data:') && isMindImageUrls(imageUrls)
-      if (!inline && !/^https?:\/\//.test(url)) return fail(t('aiSumInsertImage'), 'invalid url')
+      if (!/^https?:\/\//.test(url)) return fail(t('aiSumInsertImage'), 'invalid url')
       const refusal = imageUrls?.check(url)
       if (refusal) return fail(t('aiSumInsertImage'), refusal)
       return insertImageFromUrl(editor, url, Number(call.input.maxWidthPx) || 480, signal, {
-        ...(inline ? { bytes: { base64: url.slice(url.indexOf(',') + 1) } } : {}),
         failLabel: t('aiSumInsertImage'),
         doneLabel: t('aiSumInsertWebImage'),
         blockLabel: 'Image (web)',
@@ -1292,21 +1288,15 @@ async function insertPicture(
   }
 }
 
-/** insert a picture at the cursor as a protected image block: a direct image URL is downloaded,
- * bytes already here are taken as they are */
+/** download a direct image URL and insert it at the cursor as a protected image block */
 async function insertImageFromUrl(
   editor: Editor,
   url: string,
   maxW: number,
   signal: AbortSignal | undefined,
-  labels: {
-    failLabel: string
-    doneLabel: string
-    blockLabel: string
-    bytes?: { base64: string }
-  },
+  labels: { failLabel: string; doneLabel: string; blockLabel: string },
 ): Promise<ToolExecution> {
-  const fetched = labels.bytes ?? (await window.desktop.fetchImage(url))
+  const fetched = await window.desktop.fetchImage(url)
   // never write after the user hit stop (the download may resolve long after the abort)
   if (signal?.aborted)
     return fail(labels.failLabel, 'stopped by the user; the image was not inserted')

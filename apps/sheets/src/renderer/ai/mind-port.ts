@@ -5,8 +5,6 @@
  */
 import type { AgentSkill, AgentToolCall, MindChange, MindEditorPort } from '@genoffice/agent-core'
 
-import { t } from '../i18n/locale'
-import { asMindCall, MIND_PICTURE_REFUSAL } from './mind-pictures'
 import type { ToolExecution as SheetsExecution } from './tools'
 import type { PlanWrite } from './apply-footprint'
 
@@ -70,20 +68,10 @@ export function createSheetsMindPort(
       },
       buildContext: () => skill.buildContext?.() ?? '',
       async executeTool(call, signal) {
-        const mine = asMindCall(call)
-        if (!mine) {
-          writes.push(0)
-          return {
-            output: MIND_PICTURE_REFUSAL,
-            isError: true,
-            mutated: false,
-            summary: t('aiToolPropose'),
-          }
-        }
         const at = writes.push(WRITERS.has(call.name) ? null : 0) - 1
         // the sheets tools add `write` and `undoEntry` to the very object they return
         const { undoEntry, ...execution } = (await skill.executeTool(
-          mine,
+          call,
           signal,
         )) as SheetsExecution
         if (undoEntry) ids.set(undoEntry, (writes[at] = ++lastId))
@@ -92,11 +80,7 @@ export function createSheetsMindPort(
         return execution
       },
     },
-    async preview(call) {
-      const mine = asMindCall(call)
-      if (!mine) throw new Error(MIND_PICTURE_REFUSAL)
-      return host().preview(mine)
-    },
+    preview: (call) => host().preview(call),
     revision: () => host().revision(),
     ready: () => host().ready(),
     runStarted: () => host().runStarted(),
