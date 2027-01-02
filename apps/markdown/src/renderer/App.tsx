@@ -4,7 +4,7 @@ import {
   serializeMarkdown,
   type MarkdownSourceSnapshot,
 } from './markdown/roundtripSerializer'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ImageViewer,
   aiPanelInitiallyOpen,
@@ -90,7 +90,7 @@ import { TableMenu } from './components/TableMenu'
 import { FrontmatterPanel } from './components/FrontmatterPanel'
 import { AiAskPopover } from './components/AiAskPopover'
 import { AiPanel, type AiPreset, type MarkdownAiDeps } from './ai/AiPanel'
-import { MarkdownMindPanel, type MarkdownMindDeps } from './ai/MarkdownMindPanel'
+import type { MarkdownMindDeps } from './ai/MarkdownMindPanel'
 import { useMindHost } from './ai/use-mind-host'
 import { EDIT_QUEUE_MAX, selectionForAnchor, type EditQueueItem } from './ai/edit-queue'
 import { addQueueAnchor, clearQueueAnchors, removeQueueAnchors } from './editor/aiQueueAnchors'
@@ -105,6 +105,16 @@ import { uiOp } from './editor/ops'
 import { cap, platform } from './capabilities'
 import { markdownAria, markdownWindowCommand } from './shortcuts'
 import { cleanDraftName } from '../shared/draft-name'
+
+// Loaded when a frame turns out to have Mind: its thread, cards and texts in every
+// language would otherwise be a good part of the web build's first load. A chunk that
+// cannot be fetched leaves the dock empty and the document open.
+const MarkdownMindPanel = lazy(() =>
+  import('./ai/MarkdownMindPanel').then(
+    ({ MarkdownMindPanel }) => ({ default: MarkdownMindPanel }),
+    () => ({ default: () => null }),
+  ),
+)
 
 type LoadStatus = 'loading' | 'ready' | 'error'
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed'
@@ -1869,27 +1879,29 @@ export default function App() {
             )}
             {/* mounted only after the file is loaded so chat history resolves against the real path */}
             {status === 'ready' && mind && (
-              <MarkdownMindPanel
-                key={`${accountCut}:${mindHostKey(mind)}`}
-                host={mind}
-                documentName={fileName ?? ''}
-                deps={mindDeps}
-                filePath={filePath}
-                preset={aiPreset}
-                handed={aiHanded}
-                onCollapse={() => setAiOpen(false)}
-                editQueue={editQueue}
-                onQueueEditInstruction={queueUpdate}
-                onQueueRemove={queueRemove}
-                onQueueClear={queueClear}
-                onQueueFocus={queueFocus}
-                onQueueConsume={queueConsume}
-                readOnly={uniwork.readOnly}
-                open={aiOpen}
-                sourceView={sourceViewOpen}
-                rewritesRef={mindRewroteRef}
-                onHoldChange={setMindHolds}
-              />
+              <Suspense fallback={null}>
+                <MarkdownMindPanel
+                  key={`${accountCut}:${mindHostKey(mind)}`}
+                  host={mind}
+                  documentName={fileName ?? ''}
+                  deps={mindDeps}
+                  filePath={filePath}
+                  preset={aiPreset}
+                  handed={aiHanded}
+                  onCollapse={() => setAiOpen(false)}
+                  editQueue={editQueue}
+                  onQueueEditInstruction={queueUpdate}
+                  onQueueRemove={queueRemove}
+                  onQueueClear={queueClear}
+                  onQueueFocus={queueFocus}
+                  onQueueConsume={queueConsume}
+                  readOnly={uniwork.readOnly}
+                  open={aiOpen}
+                  sourceView={sourceViewOpen}
+                  rewritesRef={mindRewroteRef}
+                  onHoldChange={setMindHolds}
+                />
+              </Suspense>
             )}
             {status === 'ready' && mind === undefined && (
               <AiPanel
