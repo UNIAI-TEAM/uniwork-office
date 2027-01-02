@@ -91,6 +91,8 @@ describe('what a plan says it would change', () => {
           op({ op: 'delete_rows', sheetId: 's2', row: 3, count: 2 }),
           op({ op: 'delete_table', sheetId: 's2', tableName: 'Orders' }),
           op({ op: 'sort_range', sheetId: 's2', range: 'A1:B4', byColumn: 'B', order: 'asc' }),
+          // a chart, a picture or a drawn shape: the id alone does not say which
+          op({ op: 'delete_visual', sheetId: 's2', visualId: 'shape-1' }),
         ],
         formatChanges: [
           {
@@ -111,6 +113,7 @@ describe('what a plan says it would change', () => {
       'Xóa các hàng 3–4',
       'Xóa bảng “Orders”',
       'Sắp xếp A1:B4 theo B, tăng dần',
+      'Xóa đối tượng shape-1',
       'A1: in đậm, căn ngang giữa, đường viền mọi cạnh',
       'Công thức trỏ tới ô đã xóa và sẽ hiện #REF!: C1',
     ])
