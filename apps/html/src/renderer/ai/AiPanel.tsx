@@ -76,6 +76,7 @@ import {
   clearSentText,
   withoutSentFiles,
   useSendLeftBehind,
+  useTimedNotice,
   useUniworkNotice,
   type PendingSend,
   belowDraft,
@@ -454,8 +455,7 @@ export const AiPanel = memo(function AiPanel({
   attachmentsRef.current = attachments
   /** the send being prepared: no other one starts until it starts or ends without a run */
   const sendRef = useRef<PendingSend | null>(null)
-  useSendLeftBehind(sendRef)
-  const [attachNotice, setAttachNotice] = useState<string | null>(null)
+  const [attachNotice, setAttachNotice] = useTimedNotice()
   const [dragOver, setDragOver] = useState(false)
   const attachmentPreviews = useAttachmentPreviews({
     attachments,
@@ -468,7 +468,6 @@ export const AiPanel = memo(function AiPanel({
   const showAttachNotice = (lines: string[]) => {
     if (lines.length === 0) return
     setAttachNotice(lines.join('; '))
-    window.setTimeout(() => setAttachNotice(null), 5000)
   }
   const mergeAttachments = (result: AttachmentAddResult | null) => {
     if (!result) return
@@ -1344,6 +1343,7 @@ export const AiPanel = memo(function AiPanel({
   }, [draft])
 
   const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.htmlApi, filePath)
+  useSendLeftBehind(sendRef, uniworkGate, notice)
   const cloudSnapshot = notice.status
   imageStatus.current = cloudSnapshot
 

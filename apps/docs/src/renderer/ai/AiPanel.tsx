@@ -39,6 +39,7 @@ import {
   clearSentText,
   withoutSentFiles,
   useSendLeftBehind,
+  useTimedNotice,
   useUniworkNotice,
   type PendingSend,
   belowDraft,
@@ -472,7 +473,6 @@ export function AiPanel({
   const runStartedAtRef = useRef(0)
   /** the send being prepared: no other one starts until it starts or ends without a run */
   const pendingSendRef = useRef<PendingSend | null>(null)
-  useSendLeftBehind(pendingSendRef)
   const [chat, setChat] = useState<ChatEntry[]>([])
   /** the ask-before-saving card of the last run (a never-saved document it changed); one per run */
   const [saveOffer, setSaveOffer] = useState<{ name: string } | null>(null)
@@ -512,7 +512,7 @@ export function AiPanel({
   const [trackTipFocus, setTrackTipFocus] = useState(false)
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
-  const [attachNotice, setAttachNotice] = useState<string | null>(null)
+  const [attachNotice, setAttachNotice] = useTimedNotice()
   const attachmentPreviews = useAttachmentPreviews({
     attachments,
     chat,
@@ -1123,6 +1123,7 @@ export function AiPanel({
   }
 
   const notice = useUniworkNotice<UniworkCloudSnapshotLike>(window.desktop, filePath)
+  useSendLeftBehind(pendingSendRef, uniworkGate, notice)
   const cloudSnapshot = notice.status
 
   const dropHandedQuestions = useHandedQuestion({
@@ -1273,7 +1274,6 @@ export function AiPanel({
     }
     if (failures.length > 0) {
       setAttachNotice(failures.join(';'))
-      window.setTimeout(() => setAttachNotice(null), 5000)
     }
     return images
   }
@@ -1283,7 +1283,6 @@ export function AiPanel({
     scope?.only === true && !keptAiScope(editorRef.current, scope.keep)
   const showScopeGone = () => {
     setAttachNotice(t('aiScopeOnlyGone'))
-    window.setTimeout(() => setAttachNotice(null), 5000)
   }
 
   /** what goes with a conversation; the last `keep` entries stay */
@@ -1430,7 +1429,6 @@ export function AiPanel({
     void collectImageAttachments(sentAtts)
       .catch((): AgentImage[] => {
         setAttachNotice(t('aiImagesSendFailed'))
-        window.setTimeout(() => setAttachNotice(null), 5000)
         return []
       })
       // a phased open still streaming its tail: the context must describe the whole document
@@ -1475,7 +1473,6 @@ export function AiPanel({
     // nothing to run: nothing is posted, and the entries stay for the person to remove
     if (entries.length === 0) {
       setAttachNotice(t('aiQueueOrphan'))
-      window.setTimeout(() => setAttachNotice(null), 5000)
       return
     }
     const instruction = buildQueueInstruction(entries)
@@ -1551,7 +1548,6 @@ export function AiPanel({
     }
     if (result.rejected.length > 0) {
       setAttachNotice(result.rejected.join(';'))
-      window.setTimeout(() => setAttachNotice(null), 5000)
     }
   }
 

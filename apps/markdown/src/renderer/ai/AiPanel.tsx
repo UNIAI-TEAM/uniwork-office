@@ -69,6 +69,7 @@ import {
   useChatRunQueue,
   clearSentText,
   useSendLeftBehind,
+  useTimedNotice,
   useUniworkNotice,
   type PendingSend,
   belowDraft,
@@ -980,7 +981,6 @@ export function AiPanel({
 
   /** the send being prepared: no other one starts until it starts or ends without a run */
   const sendRef = useRef<PendingSend | null>(null)
-  useSendLeftBehind(sendRef)
 
   /** what goes with a conversation; the last `keep` entries stay */
   const leaveConversation = (keep: number) => {
@@ -1220,7 +1220,7 @@ export function AiPanel({
     },
   }
 
-  const [queueNotice, setQueueNotice] = useState<string | null>(null)
+  const [queueNotice, setQueueNotice] = useTimedNotice()
   /** submit every still-anchored queued edit as one batch run */
   const sendQueue = (): void => {
     const loop = loopRef.current
@@ -1230,7 +1230,6 @@ export function AiPanel({
     // nothing to run: nothing is posted, and the entries stay for the person to remove
     if (entries.length === 0) {
       setQueueNotice(t('aiQueueOrphan'))
-      window.setTimeout(() => setQueueNotice(null), 5000)
       return
     }
     const instruction = buildQueueInstruction(entries)
@@ -1246,6 +1245,7 @@ export function AiPanel({
   }
 
   const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.markdownApi, filePath, open)
+  useSendLeftBehind(sendRef, uniworkGate, notice)
   const cloudSnapshot = notice.status
 
   // ribbon presets auto-send; while a run is active they land in the composer instead

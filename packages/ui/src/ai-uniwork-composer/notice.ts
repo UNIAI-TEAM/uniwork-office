@@ -88,6 +88,8 @@ export interface UniworkNotice<S extends UniworkNoticeStatus = UniworkNoticeStat
   }
   readonly known: boolean
   readonly subject: UniworkSubject
+  /** whom a question would be for with this status, which may not be drawn yet */
+  readonly subjectOf: (status: UniworkNoticeStatus | null) => UniworkSubject
   /** Send is held: still waiting, or not confirmed */
   readonly blocked: boolean
   /** there is a card to confirm */
@@ -131,7 +133,11 @@ export function useUniworkNotice<S extends UniworkNoticeStatus = UniworkNoticeSt
     status: snapshot,
     disclosure: { ackKey, variant, orgName, waiting },
     known,
-    subject: { account: ackKey.account, org: ackKey.org, path: path ?? '' },
+    subject: { ...ackKey, path: subject },
+    subjectOf: (next) => ({
+      ...uniworkNotice({ status: next, bound, documentOrg, waitedTooLong: false }).ackKey,
+      path: subject,
+    }),
     blocked: waiting || !acked,
     needsAck: !waiting && !acked,
   }

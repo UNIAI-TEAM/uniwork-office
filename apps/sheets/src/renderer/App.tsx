@@ -130,6 +130,7 @@ import {
   useHandedLine,
   useUniworkSendGate,
   belowDraft,
+  useTimedNotice,
 } from '@genoffice/ui'
 
 import {
@@ -1779,14 +1780,7 @@ export function App({
   // ── Chat attachments (same structure as docs/slides: text types go through the
   // read_attachment tool, images go multimodal) ──
   const [attachments, setAttachments] = useState<readonly AttachmentMeta[]>([])
-  const [attachNotice, setAttachNotice] = useState<string | null>(null)
-  const attachNoticeTimerRef = useRef<number | undefined>(undefined)
-  /** a newer notice has its own time */
-  function showAttachNotice(text: string): void {
-    window.clearTimeout(attachNoticeTimerRef.current)
-    setAttachNotice(text)
-    attachNoticeTimerRef.current = window.setTimeout(() => setAttachNotice(null), 5000)
-  }
+  const [attachNotice, setAttachNotice] = useTimedNotice()
   // New chat, or another account: what an older conversation started or read must not land in it
   const chatGenerationRef = useRef(0)
   const attachmentsRef = useRef(attachments)
@@ -2435,7 +2429,7 @@ export function App({
     }
     // the notice names files: it is for the send that reads them, not after Stop or New chat
     if (failures.length > 0 && sendGenerationRef.current === asked)
-      showAttachNotice(failures.join('；'))
+      setAttachNotice(failures.join('；'))
     return images
   }
 
@@ -2539,7 +2533,7 @@ export function App({
         return [...prev, ...result.accepted.filter((a) => !seen.has(a.path))]
       })
     }
-    if (result.rejected.length > 0) showAttachNotice(result.rejected.join('；'))
+    if (result.rejected.length > 0) setAttachNotice(result.rejected.join('；'))
   }
 
   async function handlePickAttachments(): Promise<void> {

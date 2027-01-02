@@ -787,7 +787,6 @@ export function AiPanel({
 
   /** the send being prepared: no other one starts until it starts or ends without a run */
   const sendRef = useRef<PendingSend | null>(null)
-  useSendLeftBehind(sendRef)
 
   /** what goes with a conversation; the last `keep` entries stay */
   const leaveConversation = (keep: number): void => {
@@ -945,6 +944,7 @@ export function AiPanel({
   }
 
   const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.pdfApi, filePath, open)
+  useSendLeftBehind(sendRef, uniworkGate, notice)
   const cloudSnapshot = notice.status
 
   // One-click AI actions from the ribbon / Ask popover; while a run is active the

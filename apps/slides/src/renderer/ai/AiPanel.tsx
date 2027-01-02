@@ -19,6 +19,7 @@ import {
   UniAiMark,
   composerNoteFor,
   useSendLeftBehind,
+  useTimedNotice,
   useUniworkNotice,
   type PendingSend,
   belowDraft,
@@ -409,7 +410,7 @@ export function AiPanel({
   const [historicChat, setHistoricChat] = useState<ChatEntry[]>([])
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
-  const [attachNotice, setAttachNotice] = useState<string | null>(null)
+  const [attachNotice, setAttachNotice] = useTimedNotice()
   const attachmentPreviews = useAttachmentPreviews({
     attachments,
     chat,
@@ -1721,7 +1722,6 @@ export function AiPanel({
     }
     if (failures.length > 0) {
       setAttachNotice(failures.join(';'))
-      window.setTimeout(() => setAttachNotice(null), 5000)
     }
     return images
   }
@@ -1730,7 +1730,7 @@ export function AiPanel({
   const sentWordsRef = useRef<Turn['box']>({ words: '', template: null })
   /** the send being prepared, which Stop ends; New chat forgets it */
   const sendRef = useRef<PendingSend | null>(null)
-  useSendLeftBehind(sendRef)
+  useSendLeftBehind(sendRef, permitGate, notice)
   /** a question was not answered: its words, and the template they were for, go back */
   const giveBackWords = (
     into: (draft: string, words: string) => string,
@@ -2027,7 +2027,6 @@ export function AiPanel({
     // nothing to run: nothing is posted, and the entries stay for the person to change or remove
     if (groups.length === 0) {
       setAttachNotice(skippedLines.join(';'))
-      window.setTimeout(() => setAttachNotice(null), 5000)
       return
     }
     const runnableCount = resolved.length - skipped.length
@@ -2258,7 +2257,6 @@ export function AiPanel({
     }
     if (result.rejected.length > 0) {
       setAttachNotice(result.rejected.join(';'))
-      window.setTimeout(() => setAttachNotice(null), 5000)
     }
   }
 

@@ -118,6 +118,18 @@ export function heldWorld() {
     /** the shell cannot name the signed-in person for a moment, then can again */
     identityUnread: () => push({ accountId: null, orgId: null }),
     identityRead: () => push({ accountId: 'acct-1', orgId: 'org-1' }),
+    /** the shell tells it, and `then` happens before any panel is drawn again */
+    async inOneStep(next: 'signed out' | 'another organization', then: () => void) {
+      status =
+        next === 'signed out'
+          ? { ...status, state: 'signed-out', signedIn: false, accountId: null, orgId: null }
+          : { ...status, orgId: 'org-2' }
+      await act(async () => {
+        statusListeners.forEach((handler) => handler(status))
+        then()
+      })
+      await heldSettle()
+    },
     /** signed out, or the organizations cannot be read, or one is still to be chosen */
     signOut: () => push({ state: 'signed-out', signedIn: false, accountId: null, orgId: null }),
     signIn: (accountId = 'acct-1', orgId = 'org-1') =>
@@ -628,6 +640,15 @@ export function queuedMessageScenarios(
       await open()
       expect(saved).toEqual([])
     }),
+  )
+
+  it.runIf(panelCloses).each(['signed out', 'another organization'] as const)(
+    'a panel closed in the same step as %s saves nothing of it',
+    (next) =>
+      preparing(async (editor, world, saved) => {
+        await world.inOneStep(next, () => editor.unmount())
+        expect(saved).toEqual([])
+      }),
   )
 
   it.runIf(panelCloses)('a question prepared for a file stays with that file', () =>

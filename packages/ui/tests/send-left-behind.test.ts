@@ -2,35 +2,53 @@
 import { StrictMode, act, createElement as h, useEffect, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useSendLeftBehind, type PendingSend, type UniworkPermit } from '../src'
+import {
+  useSendLeftBehind,
+  useUniworkNotice,
+  useUniworkSendGate,
+  type PendingSend,
+  type UniworkBindingApi,
+} from '../src'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 describe('a send still being prepared when its panel goes', () => {
   let root: Root
-  let tell: Array<(status: { accountId: string | null }) => void>
-  let given: UniworkPermit
+  let tell: Array<(status: object) => void>
+  /** a file on this computer, unless a test says otherwise */
+  let api: UniworkBindingApi
   let sending: { current: PendingSend | null }
   const keep = vi.fn()
+  const signedIn = { signedIn: true, accountId: 'a', orgId: 'org-1' }
+  const signedOut = { signedIn: false, accountId: null, orgId: null }
 
-  /** sends as soon as it is there, as a panel does with a question handed to it */
+  /** sends as soon as it knows for whom, as a panel does with a question handed to it */
   function Panel({ queued = false }: { queued?: boolean }) {
+    const gate = useUniworkSendGate()
+    const notice = useUniworkNotice(api, 'C:/a.docx')
+    gate.setPanelBlocked(notice.blocked, notice.subject)
     const sendRef = useRef<PendingSend | null>(null)
     sending = sendRef
-    useSendLeftBehind(sendRef)
+    useSendLeftBehind(sendRef, gate, notice)
     useEffect(() => {
-      sendRef.current ??= { end: () => {}, permit: () => given, ...(queued ? {} : { keep }) }
-    }, [queued])
+      if (notice.known)
+        sendRef.current ??= { end: () => {}, permit: gate.permit(), ...(queued ? {} : { keep }) }
+    }, [queued, gate, notice.known])
     return null
   }
-  const show = (panel: Parameters<Root['render']>[0]) => act(async () => root.render(panel))
+  const show = (panel: Parameters<Root['render']>[0]) =>
+    act(async () => {
+      root.render(panel)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  const push = (status: object) => tell.forEach((handler) => handler(status))
 
   beforeEach(() => {
-    given = 'same'
+    api = { uniworkState: async () => ({ bound: false }) }
     tell = []
     keep.mockClear()
     ;(window as unknown as { uniworkCloudStatus?: unknown }).uniworkCloudStatus = {
-      get: async () => ({ accountId: 'a' }),
+      get: async () => signedIn,
       onChange: (handler: (typeof tell)[number]) => {
         tell.push(handler)
         return () => (tell = tell.filter((other) => other !== handler))
@@ -57,27 +75,45 @@ describe('a send still being prepared when its panel goes', () => {
     expect(keep).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['changed', 'stranger', 'unsettled'] as const)('goes when it is %s', async (permit) => {
-    await show(h(Panel))
-    given = permit
-    await show(null)
-    expect(keep).not.toHaveBeenCalled()
+  describe.each([
+    ['another account', { ...signedIn, accountId: 'b' }],
+    ['another organization', { ...signedIn, orgId: 'org-2' }],
+    ['a sign-out', signedOut],
+  ])('with %s', (_case, status) => {
+    it('goes when the panel was told before', async () => {
+      await show(h(Panel))
+      await act(async () => push(status))
+      await show(null)
+      expect(keep).not.toHaveBeenCalled()
+    })
+
+    it('goes when the panel is taken away in the same step', async () => {
+      await show(h(Panel))
+      await act(async () => {
+        push(status)
+        root.render(null)
+      })
+      expect(keep).not.toHaveBeenCalled()
+    })
   })
 
-  it('goes with another account, also when the panel was not told', async () => {
+  it('is kept when the same person is named again in the same step', async () => {
     await show(h(Panel))
     await act(async () => {
-      tell.forEach((handler) => handler({ accountId: 'b' }))
+      push(signedOut)
+      push({ ...signedIn })
       root.render(null)
     })
-    expect(keep).not.toHaveBeenCalled()
+    expect(keep).toHaveBeenCalledTimes(1)
   })
 
-  it('a send of the next account is kept again', async () => {
+  it('of a UniWork document is kept when another organization is selected', async () => {
+    api = { uniworkState: async () => ({ bound: true, orgId: 'org-1' }) }
     await show(h(Panel))
-    await act(async () => tell.forEach((handler) => handler({ accountId: 'b' })))
-    sending.current = { end: () => {}, permit: () => given, keep }
-    await show(null)
+    await act(async () => {
+      push({ ...signedIn, orgId: 'org-2' })
+      root.render(null)
+    })
     expect(keep).toHaveBeenCalledTimes(1)
   })
 
