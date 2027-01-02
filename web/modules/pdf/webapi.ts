@@ -195,7 +195,17 @@ function safeBase(name: string): string {
 // Installed skills are a desktop catalog capability; the web bridge intentionally has no methods for it.
 export type PdfWebApi = {
   [
-    K in Exclude<keyof PdfApi, 'capabilities' | 'skillsList' | 'skillText' | 'openSkillsSettings'>
+    K in Exclude<
+      keyof PdfApi,
+      | 'capabilities'
+      | 'skillsList'
+      | 'skillText'
+      | 'openSkillsSettings'
+      // the frame's Mind members, added by install.ts (./mind.ts)
+      | 'mindHost'
+      | 'mindKey'
+      | 'mindRun'
+    >
   ]-?: NonNullable<PdfApi[K]>
 }
 
