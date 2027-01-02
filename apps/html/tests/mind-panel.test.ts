@@ -234,6 +234,35 @@ describe('HTML’s Mind dock', () => {
     expect(editor.text()).toBe(PAGE)
   })
 
+  it('opens no brief card after a stop, and the next question runs', async () => {
+    const requests: string[] = []
+    let heard: (chunk: Record<string, unknown>) => void = () => {}
+    Object.assign((window as unknown as { htmlApi: object }).htmlApi, {
+      onAiStream: (listener: typeof heard) => {
+        heard = listener
+        return () => {}
+      },
+      aiStream: async (request: { requestId: string }) => void requests.push(request.requestId),
+      aiStreamCancel: async () => {},
+    })
+    const plan = { id: 'a', name: 'plan_page', input: { mode: 'new' } }
+    const made = fakeHost({}, [{ frames: [clientTools(1, 1, [plan])] }, answer('Done.')])
+    await mount(made, page(''))
+    await ask('Make a page')
+
+    // the whole brief has arrived and the stream is still open when the stop comes
+    const brief = { core_hook: 'Launch', style: { tone: 'calm' }, sections: [{ title: 'Top' }] }
+    await act(async () =>
+      heard({ requestId: requests[0], type: 'delta', text: JSON.stringify(brief) }),
+    )
+    await act(async () => mindRun.mock.calls[0]![1]())
+    await settle()
+    expect(el.querySelector('.brief-card')).toBeNull()
+
+    await ask('Shorten it')
+    expect(made.server.starts).toHaveLength(2)
+  })
+
   it('tells the page view what the conversation has read', async () => {
     const clean = await mount(fakeHost(), page(PAGE))
     expect(clean.onMark.mock.calls.at(-1)).toEqual(['clean'])
