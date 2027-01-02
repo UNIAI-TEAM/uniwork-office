@@ -1089,4 +1089,6 @@ export const zh = {
   ribbonCrossRefOnPage: '第 {n} 页',
   ribbonTableDirection: '表格方向',
   ribbonPreferredWidthOutOfRange: '指定宽度须在 {min} 到 {max} 之间',
+  ribbonSizePosMargin: '页边距',
+  ribbonPropertiesTitle: '属性',
 }

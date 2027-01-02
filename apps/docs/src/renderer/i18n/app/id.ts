@@ -791,4 +791,10 @@ export const id = {
   appThemeSaved: 'Tema "{name}" disimpan',
   appDirRtl: 'Kanan ke kiri',
   appDirLtr: 'Kiri ke kanan',
+  appSamplePrevious: 'Paragraf sebelumnya',
+  appSampleText: 'Teks contoh',
+  appSampleFollowing: 'Paragraf berikutnya',
+  appSampleSentence: 'Rubah cokelat yang gesit melompati anjing yang malas.',
+  appFontColorUnderline: 'Warna & garis bawah',
+  appParaAsianCharSpacing: 'Jarak Karakter',
 } satisfies Record<keyof typeof zh, string>

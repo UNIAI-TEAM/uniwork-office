@@ -796,4 +796,10 @@ export const it = {
   appThemeSaved: 'Tema "{name}" salvato',
   appDirRtl: 'Da destra a sinistra',
   appDirLtr: 'Da sinistra a destra',
+  appSamplePrevious: 'Paragrafo precedente',
+  appSampleText: 'Testo di esempio',
+  appSampleFollowing: 'Paragrafo successivo',
+  appSampleSentence: 'La rapida volpe marrone salta sopra il cane pigro.',
+  appFontColorUnderline: 'Colore e sottolineatura',
+  appParaAsianCharSpacing: 'Spaziatura caratteri',
 } satisfies Record<keyof typeof zh, string>

@@ -802,4 +802,10 @@ export const nl = {
   appThemeSaved: 'Thema "{name}" is opgeslagen',
   appDirRtl: 'Van rechts naar links',
   appDirLtr: 'Van links naar rechts',
+  appSamplePrevious: 'Vorige alinea',
+  appSampleText: 'Voorbeeldtekst',
+  appSampleFollowing: 'Volgende alinea',
+  appSampleSentence: 'De snelle bruine vos springt over de luie hond.',
+  appFontColorUnderline: 'Kleur en onderstreping',
+  appParaAsianCharSpacing: 'Tekenafstand',
 } satisfies Record<keyof typeof zh, string>

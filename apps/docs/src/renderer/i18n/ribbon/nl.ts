@@ -1105,4 +1105,6 @@ export const nl = {
   ribbonCrossRefOnPage: 'op pagina {n}',
   ribbonTableDirection: 'Tabelrichting',
   ribbonPreferredWidthOutOfRange: 'De voorkeursbreedte moet tussen {min} en {max} liggen',
+  ribbonSizePosMargin: 'Marge',
+  ribbonPropertiesTitle: 'Eigenschappen',
 } satisfies Record<keyof typeof zh, string>

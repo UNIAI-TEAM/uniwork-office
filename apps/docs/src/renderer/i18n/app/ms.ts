@@ -794,4 +794,10 @@ export const ms = {
   appThemeSaved: 'Tema "{name}" disimpan',
   appDirRtl: 'Kanan ke kiri',
   appDirLtr: 'Kiri ke kanan',
+  appSamplePrevious: 'Perenggan sebelumnya',
+  appSampleText: 'Teks contoh',
+  appSampleFollowing: 'Perenggan berikutnya',
+  appSampleSentence: 'Musang perang yang pantas melompati anjing yang malas.',
+  appFontColorUnderline: 'Warna & garis bawah',
+  appParaAsianCharSpacing: 'Jarak Aksara',
 } satisfies Record<keyof typeof zh, string>

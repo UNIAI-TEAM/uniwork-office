@@ -795,4 +795,10 @@ export const pl = {
   appThemeSaved: 'Zapisano motyw „{name}”',
   appDirRtl: 'Od prawej do lewej',
   appDirLtr: 'Od lewej do prawej',
+  appSamplePrevious: 'Poprzedni akapit',
+  appSampleText: 'Przykładowy tekst',
+  appSampleFollowing: 'Następny akapit',
+  appSampleSentence: 'Szybki brązowy lis przeskakuje nad leniwym psem.',
+  appFontColorUnderline: 'Kolor i podkreślenie',
+  appParaAsianCharSpacing: 'Odstępy między znakami',
 } satisfies Record<keyof typeof zh, string>

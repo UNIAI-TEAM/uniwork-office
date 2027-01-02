@@ -809,4 +809,10 @@ export const fr = {
   appThemeSaved: 'Thème « {name} » enregistré',
   appDirRtl: 'De droite à gauche',
   appDirLtr: 'De gauche à droite',
+  appSamplePrevious: 'Paragraphe précédent',
+  appSampleText: 'Exemple de texte',
+  appSampleFollowing: 'Paragraphe suivant',
+  appSampleSentence: 'Le rapide renard brun saute par-dessus le chien paresseux.',
+  appFontColorUnderline: 'Couleur et soulignement',
+  appParaAsianCharSpacing: 'Espacement des caractères',
 } satisfies Record<keyof typeof zh, string>

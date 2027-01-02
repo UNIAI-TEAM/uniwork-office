@@ -808,4 +808,10 @@ export const ko = {
   appThemeSaved: '테마 "{name}"을(를) 저장했습니다',
   appDirRtl: '오른쪽에서 왼쪽',
   appDirLtr: '왼쪽에서 오른쪽',
+  appSamplePrevious: '이전 단락',
+  appSampleText: '예제 텍스트',
+  appSampleFollowing: '다음 단락',
+  appSampleSentence: '날쌘 갈색 여우가 게으른 개를 뛰어넘습니다.',
+  appFontColorUnderline: '색 및 밑줄',
+  appParaAsianCharSpacing: '문자 간격',
 } satisfies Record<keyof typeof zh, string>

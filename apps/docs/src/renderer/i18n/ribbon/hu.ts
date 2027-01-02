@@ -1132,4 +1132,6 @@ export const hu = {
   ribbonTableDirection: 'Táblázat iránya',
   ribbonPreferredWidthOutOfRange:
     'Az előnyben részesített szélesség megengedett tartománya: {min} – {max}',
+  ribbonSizePosMargin: 'Margó',
+  ribbonPropertiesTitle: 'Tulajdonságok',
 } satisfies Record<keyof typeof zh, string>

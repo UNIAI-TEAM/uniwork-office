@@ -785,4 +785,10 @@ export const en = {
   appThemeSaved: 'Theme "{name}" saved',
   appDirRtl: 'Right-to-left',
   appDirLtr: 'Left-to-right',
+  appSamplePrevious: 'Previous paragraph',
+  appSampleText: 'Sample text',
+  appSampleFollowing: 'Following paragraph',
+  appSampleSentence: 'The quick brown fox jumps over the lazy dog.',
+  appFontColorUnderline: 'Color & Underline',
+  appParaAsianCharSpacing: 'Character Spacing',
 } satisfies Record<keyof typeof zh, string>

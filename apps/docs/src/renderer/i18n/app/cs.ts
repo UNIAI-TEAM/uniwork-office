@@ -788,4 +788,10 @@ export const cs = {
   appThemeSaved: 'Motiv „{name}“ byl uložen',
   appDirRtl: 'Zprava doleva',
   appDirLtr: 'Zleva doprava',
+  appSamplePrevious: 'Předchozí odstavec',
+  appSampleText: 'Ukázkový text',
+  appSampleFollowing: 'Následující odstavec',
+  appSampleSentence: 'Rychlá hnědá liška skáče přes líného psa.',
+  appFontColorUnderline: 'Barva a podtržení',
+  appParaAsianCharSpacing: 'Mezery mezi znaky',
 } satisfies Record<keyof typeof zh, string>

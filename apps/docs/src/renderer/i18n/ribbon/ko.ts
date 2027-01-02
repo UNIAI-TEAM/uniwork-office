@@ -1110,4 +1110,6 @@ export const ko = {
   ribbonCrossRefOnPage: '{n}페이지',
   ribbonTableDirection: '표 방향',
   ribbonPreferredWidthOutOfRange: '기본 너비는 {min}~{max} 사이여야 합니다',
+  ribbonSizePosMargin: '여백',
+  ribbonPropertiesTitle: '속성',
 } satisfies Record<keyof typeof zh, string>

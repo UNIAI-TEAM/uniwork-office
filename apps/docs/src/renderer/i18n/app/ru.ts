@@ -794,4 +794,10 @@ export const ru = {
   appThemeSaved: 'Тема «{name}» сохранена',
   appDirRtl: 'Справа налево',
   appDirLtr: 'Слева направо',
+  appSamplePrevious: 'Предыдущий абзац',
+  appSampleText: 'Образец текста',
+  appSampleFollowing: 'Следующий абзац',
+  appSampleSentence: 'Быстрая коричневая лиса прыгает через ленивую собаку.',
+  appFontColorUnderline: 'Цвет и подчеркивание',
+  appParaAsianCharSpacing: 'Межзнаковый интервал',
 } satisfies Record<keyof typeof zh, string>

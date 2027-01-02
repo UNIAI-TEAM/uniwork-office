@@ -816,4 +816,10 @@ export const ja = {
   appThemeSaved: 'テーマ「{name}」を保存しました',
   appDirRtl: '右から左',
   appDirLtr: '左から右',
+  appSamplePrevious: '前の段落',
+  appSampleText: 'サンプル文字',
+  appSampleFollowing: '次の段落',
+  appSampleSentence: '素早い茶色の狐がのろまな犬を飛び越える。',
+  appFontColorUnderline: '色と下線',
+  appParaAsianCharSpacing: '文字幅と間隔',
 } satisfies Record<keyof typeof zh, string>

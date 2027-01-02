@@ -772,4 +772,10 @@ export const ar = {
   appThemeSaved: 'تم حفظ النسق "{name}"',
   appDirRtl: 'من اليمين إلى اليسار',
   appDirLtr: 'من اليسار إلى اليمين',
+  appSamplePrevious: 'الفقرة السابقة',
+  appSampleText: 'نص نموذجي',
+  appSampleFollowing: 'الفقرة التالية',
+  appSampleSentence: 'يقفز الثعلب البني السريع فوق الكلب الكسول.',
+  appFontColorUnderline: 'اللون والتسطير',
+  appParaAsianCharSpacing: 'تباعد الأحرف',
 } satisfies Record<keyof typeof zh, string>

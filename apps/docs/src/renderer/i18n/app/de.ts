@@ -808,4 +808,10 @@ export const de = {
   appThemeSaved: 'Design „{name}“ wurde gespeichert',
   appDirRtl: 'Von rechts nach links',
   appDirLtr: 'Von links nach rechts',
+  appSamplePrevious: 'Vorheriger Absatz',
+  appSampleText: 'Beispieltext',
+  appSampleFollowing: 'Nächster Absatz',
+  appSampleSentence: 'Der schnelle braune Fuchs springt über den faulen Hund.',
+  appFontColorUnderline: 'Farbe und Unterstreichung',
+  appParaAsianCharSpacing: 'Zeichenabstand',
 } satisfies Record<keyof typeof zh, string>

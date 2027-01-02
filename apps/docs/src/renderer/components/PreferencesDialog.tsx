@@ -10,13 +10,12 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
   const unit = useMeasurementUnit()
 
   return (
-    <div
-      className="modal-backdrop"
-      ref={modalKeys.ref}
-      onKeyDown={modalKeys.onKeyDown}
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div className="modal protect-dialog" role="dialog" aria-label={t('appPrefsTitle')}>
+    <div className="modal-backdrop" ref={modalKeys.ref} onKeyDown={modalKeys.onKeyDown}>
+      <div
+        className="modal dlg review-dlg protect-dialog preferences-dialog"
+        role="dialog"
+        aria-label={t('appPrefsTitle')}
+      >
         <h2>{t('appPrefsTitle')}</h2>
         <label className="fld prefs-field">
           <span>{t('appPrefsUnitsLabel')}</span>

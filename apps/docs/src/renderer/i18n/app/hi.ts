@@ -787,4 +787,10 @@ export const hi = {
   appThemeSaved: 'थीम "{name}" सहेजी गई',
   appDirRtl: 'दाएँ से बाएँ',
   appDirLtr: 'बाएँ से दाएँ',
+  appSamplePrevious: 'पिछला अनुच्छेद',
+  appSampleText: 'नमूना पाठ',
+  appSampleFollowing: 'अगला अनुच्छेद',
+  appSampleSentence: 'फुर्तीली भूरी लोमड़ी आलसी कुत्ते के ऊपर से कूदती है।',
+  appFontColorUnderline: 'रंग और रेखांकन',
+  appParaAsianCharSpacing: 'वर्ण स्पेसिंग',
 } satisfies Record<keyof typeof zh, string>

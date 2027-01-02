@@ -779,4 +779,10 @@ export const th = {
   appThemeSaved: 'บันทึกธีม "{name}" แล้ว',
   appDirRtl: 'ขวาไปซ้าย',
   appDirLtr: 'ซ้ายไปขวา',
+  appSamplePrevious: 'ย่อหน้าก่อนหน้า',
+  appSampleText: 'ข้อความตัวอย่าง',
+  appSampleFollowing: 'ย่อหน้าถัดไป',
+  appSampleSentence: 'สุนัขจิ้งจอกสีน้ำตาลที่ว่องไวกระโดดข้ามสุนัขขี้เกียจ',
+  appFontColorUnderline: 'สีและเส้นใต้',
+  appParaAsianCharSpacing: 'ระยะห่างอักขระ',
 } satisfies Record<keyof typeof zh, string>

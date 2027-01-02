@@ -1068,4 +1068,6 @@ export const zhTW = {
   ribbonCrossRefOnPage: '第 {n} 頁',
   ribbonTableDirection: '表格方向',
   ribbonPreferredWidthOutOfRange: '指定寬度須介於 {min} 到 {max} 之間',
+  ribbonSizePosMargin: '邊界',
+  ribbonPropertiesTitle: '摘要資訊',
 } satisfies Record<keyof typeof zh, string>

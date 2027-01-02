@@ -1113,4 +1113,6 @@ export const fr = {
   ribbonCrossRefOnPage: 'page {n}',
   ribbonTableDirection: 'Sens du tableau',
   ribbonPreferredWidthOutOfRange: 'La largeur préférée doit être comprise entre {min} et {max}',
+  ribbonSizePosMargin: 'Marge',
+  ribbonPropertiesTitle: 'Propriétés',
 } satisfies Record<keyof typeof zh, string>

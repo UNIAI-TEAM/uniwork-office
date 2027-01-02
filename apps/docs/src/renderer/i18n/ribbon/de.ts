@@ -1109,4 +1109,6 @@ export const de = {
   ribbonCrossRefOnPage: 'auf Seite {n}',
   ribbonTableDirection: 'Tabellenrichtung',
   ribbonPreferredWidthOutOfRange: 'Die bevorzugte Breite muss zwischen {min} und {max} liegen',
+  ribbonSizePosMargin: 'Seitenrand',
+  ribbonPropertiesTitle: 'Eigenschaften',
 } satisfies Record<keyof typeof zh, string>

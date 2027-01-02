@@ -764,4 +764,10 @@ export const zhTW = {
   appThemeSaved: '佈景主題「{name}」已儲存',
   appDirRtl: '從右至左',
   appDirLtr: '從左至右',
+  appSamplePrevious: '前一段落',
+  appSampleText: '範例文字',
+  appSampleFollowing: '下一段落',
+  appSampleSentence: '那隻敏捷的棕毛狐狸躍過那隻懶狗。',
+  appFontColorUnderline: '色彩與底線',
+  appParaAsianCharSpacing: '字元間距',
 } satisfies Record<keyof typeof zh, string>

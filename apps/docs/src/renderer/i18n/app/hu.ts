@@ -795,4 +795,10 @@ export const hu = {
   appThemeSaved: 'A(z) „{name}” téma mentve',
   appDirRtl: 'Jobbról balra',
   appDirLtr: 'Balról jobbra',
+  appSamplePrevious: 'Előző bekezdés',
+  appSampleText: 'Mintaszöveg',
+  appSampleFollowing: 'Következő bekezdés',
+  appSampleSentence: 'A gyors barna róka átugrik a lusta kutya felett.',
+  appFontColorUnderline: 'Szín és aláhúzás',
+  appParaAsianCharSpacing: 'Betűköz',
 } satisfies Record<keyof typeof zh, string>

@@ -1090,4 +1090,6 @@ export const en = {
   ribbonCrossRefOnPage: 'on page {n}',
   ribbonTableDirection: 'Table direction',
   ribbonPreferredWidthOutOfRange: 'Preferred width must be between {min} and {max}',
+  ribbonSizePosMargin: 'Margin',
+  ribbonPropertiesTitle: 'Properties',
 } satisfies Record<keyof typeof zh, string>

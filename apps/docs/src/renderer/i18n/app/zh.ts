@@ -793,4 +793,10 @@ export const zh = {
   appThemeSaved: '主题“{name}”已保存',
   appDirRtl: '从右向左',
   appDirLtr: '从左向右',
+  appSamplePrevious: '前一段落',
+  appSampleText: '示例文字',
+  appSampleFollowing: '下一段落',
+  appSampleSentence: '那只敏捷的棕毛狐狸跃过那只懒狗。',
+  appFontColorUnderline: '颜色和下划线',
+  appParaAsianCharSpacing: '字符间距',
 }

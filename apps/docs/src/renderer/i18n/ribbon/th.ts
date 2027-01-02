@@ -1081,4 +1081,6 @@ export const th = {
   ribbonCrossRefOnPage: 'ในหน้า {n}',
   ribbonTableDirection: 'ทิศทางของตาราง',
   ribbonPreferredWidthOutOfRange: 'ความกว้างที่ต้องการต้องอยู่ระหว่าง {min} ถึง {max}',
+  ribbonSizePosMargin: 'ระยะขอบ',
+  ribbonPropertiesTitle: 'คุณสมบัติ',
 } satisfies Record<keyof typeof zh, string>

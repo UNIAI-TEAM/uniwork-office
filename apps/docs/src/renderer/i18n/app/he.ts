@@ -769,4 +769,10 @@ export const he = {
   appThemeSaved: 'ערכת הנושא "{name}" נשמרה',
   appDirRtl: 'מימין לשמאל',
   appDirLtr: 'משמאל לימין',
+  appSamplePrevious: 'הפסקה הקודמת',
+  appSampleText: 'טקסט לדוגמה',
+  appSampleFollowing: 'הפסקה הבאה',
+  appSampleSentence: 'השועל החום המהיר קופץ מעל הכלב העצלן.',
+  appFontColorUnderline: 'צבע וקו תחתון',
+  appParaAsianCharSpacing: 'מרווח בין תווים',
 } satisfies Record<keyof typeof zh, string>

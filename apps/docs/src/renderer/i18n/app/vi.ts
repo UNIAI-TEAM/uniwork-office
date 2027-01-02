@@ -783,4 +783,10 @@ export const vi = {
   appThemeSaved: 'Đã lưu chủ đề "{name}"',
   appDirRtl: 'Phải sang trái',
   appDirLtr: 'Trái sang phải',
+  appSamplePrevious: 'Đoạn trước',
+  appSampleText: 'Văn bản mẫu',
+  appSampleFollowing: 'Đoạn sau',
+  appSampleSentence: 'Con cáo nâu nhanh nhẹn nhảy qua con chó lười.',
+  appFontColorUnderline: 'Màu và gạch dưới',
+  appParaAsianCharSpacing: 'Giãn cách ký tự',
 } satisfies Record<keyof typeof zh, string>

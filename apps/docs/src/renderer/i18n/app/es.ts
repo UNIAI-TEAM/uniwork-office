@@ -799,4 +799,10 @@ export const es = {
   appThemeSaved: 'Tema «{name}» guardado',
   appDirRtl: 'De derecha a izquierda',
   appDirLtr: 'De izquierda a derecha',
+  appSamplePrevious: 'Párrafo anterior',
+  appSampleText: 'Texto de ejemplo',
+  appSampleFollowing: 'Párrafo siguiente',
+  appSampleSentence: 'El rápido zorro marrón salta sobre el perro perezoso.',
+  appFontColorUnderline: 'Color y subrayado',
+  appParaAsianCharSpacing: 'Espacio entre caracteres',
 } satisfies Record<keyof typeof zh, string>
