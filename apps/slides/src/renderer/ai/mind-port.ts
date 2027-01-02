@@ -182,19 +182,20 @@ function describeEdit(
   earlier: readonly AgentToolCall[],
 ): MindChange[] {
   const say = (key: MindStringKey) => mindText(getLang(), key)
-  const line = (what: string): string =>
-    typeof input.slideIndex === 'number'
-      ? `${t('aiScopeSlide', { n: input.slideIndex + 1 })} · ${what}`
-      : what
+  const walk: Walk = { slides: slides.map((_, i) => i), tables: new Map() }
+  for (const other of earlier) {
+    if (other.name === 'apply_ops') opsLines(other.input.ops, slides, walk)
+  }
+  const line = (what: string): string => {
+    const at = input.slideIndex
+    if (typeof at !== 'number') return what
+    // as for an op: the number the slide has before any of the card runs
+    return `${t('aiScopeSlide', { n: (walk.slides[at] ?? at) + 1 })} · ${what}`
+  }
   const lines = (): string[] => {
     switch (name) {
-      case 'apply_ops': {
-        const walk: Walk = { slides: slides.map((_, i) => i), tables: new Map() }
-        for (const other of earlier) {
-          if (other.name === 'apply_ops') opsLines(other.input.ops, slides, walk)
-        }
+      case 'apply_ops':
         return opsLines(input.ops, slides, walk)
-      }
       case 'execute_slide_script': {
         // the model's own sentence, and beside it what the script itself calls: the sentence is
         // not held to the script
