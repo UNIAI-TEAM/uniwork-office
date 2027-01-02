@@ -864,7 +864,8 @@ export function createHtmlSkillCore(
         )
         selection = `\n\n## User selection\nsid=${selected.sid} <${selected.tag}> L${l1}-L${l2}\nEdit/rewrite-style requests apply to this element by default.\n\`\`\`html\n${clipped}\n\`\`\``
       }
-      const brief = parseBrief(text)
+      // from the projection: a brief the person hid is not said in words of its own
+      const brief = parseBrief(view)
       const briefBlock = brief
         ? `\n\n## Brief (pinned in <meta name="genoffice:brief">)\n${briefSummary(brief)}\nNew content follows this core hook and style; a restyle starts by updating the --brief-* variables and this meta via plan_page.`
         : ''
@@ -1111,7 +1112,15 @@ export function createHtmlSkillCore(
                 ? buildProjection(text, map).view.slice(0, PAGE_HEAD_CHARS)
                 : undefined,
           }
-          return planBrief(spec, currentSignal).then(async (drafted) => {
+          const signal = currentSignal
+          return planBrief(spec, signal).then(async (drafted) => {
+            // a stop while it was drafted: a card opened now would wait for nobody
+            if (signal?.aborted)
+              return {
+                output: 'stopped before the brief was shown; the document is unchanged',
+                isError: true,
+                summary: t('aiToolPlanRejected'),
+              }
             if (!drafted.ok)
               return {
                 output: `The brief writer produced nothing (${drafted.error}). Tell the user briefly and offer to try again.`,

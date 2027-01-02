@@ -25,6 +25,10 @@ export interface ElectronDriverOptions {
    * load over http(s).
    */
   inert?: boolean
+  /** the session the window loads in (an inert page has its own) */
+  session?: Session
+  /** set up the window's contents before it loads anything */
+  prepare?: (contents: WebContents) => void
 }
 
 const INERT_POLICY =
@@ -98,7 +102,11 @@ export class ElectronBrowserDriver implements BrowserDriver {
         contextIsolation: true,
         nodeIntegration: false,
         backgroundThrottling: false,
-        ...(inert ? { session: sessionForInertPages() } : {}),
+        ...(inert
+          ? { session: sessionForInertPages() }
+          : options.session
+            ? { session: options.session }
+            : {}),
       },
     })
     try {
@@ -112,6 +120,7 @@ export class ElectronBrowserDriver implements BrowserDriver {
       wc.setWindowOpenHandler(() => ({ action: 'deny' }))
       // nobody can answer a beforeunload prompt in a hidden window
       wc.on('will-prevent-unload', (event) => event.preventDefault())
+      options.prepare?.(wc)
       // a fresh window has no renderer yet and CDP commands would wait for one
       await wc.loadURL('about:blank')
       const cdp = wc.debugger

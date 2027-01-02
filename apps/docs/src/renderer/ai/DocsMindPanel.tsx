@@ -4,7 +4,7 @@
  * while the dock is collapsed, so a turn goes on and what was typed is kept.
  */
 import { useEffect, useRef, useState } from 'react'
-import { composeSkills, createImageUrlRegistry } from '@genoffice/agent-core'
+import { composeSkills, IMAGE_URL_REFUSAL, type ImageUrlRegistry } from '@genoffice/agent-core'
 import { imageGenerationAvailable, mediaAnalysisAvailable } from '@genoffice/ai-provider/browser'
 import {
   AiPanelSideButton,
@@ -103,6 +103,18 @@ interface HeldSelection {
 const LOST_SELECTION = { from: 0, to: 0, lost: true }
 
 const NOTICE_MS = 5000
+
+/**
+ * The pictures a Mind turn may put in: the ones it was handed, as their own bytes. The search and
+ * the picture maker run on the server, which hands over the picture itself; an address the model
+ * wrote is refused and nothing is loaded from it.
+ */
+const HANDED_PICTURES: ImageUrlRegistry = {
+  beginRun: () => {},
+  register: () => {},
+  isAllowed: (url) => url.startsWith('data:image/'),
+  check: (url) => (url.startsWith('data:image/') ? null : IMAGE_URL_REFUSAL),
+}
 
 export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | null {
   const { t, lang } = useI18n()
@@ -304,13 +316,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
         () => docsUniworkBoundForAi(live.current.bound ?? false),
         () => askClarification,
         () => live.current.protection ?? 'none',
-        createImageUrlRegistry({
-          enforce: () => true,
-          attachments: () =>
-            askedFilesRef.current
-              .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
-              .map((a) => a.path),
-        }),
+        HANDED_PICTURES,
         () => {
           const held = heldRef.current
           // a preset is asked without the box: the toggle then limits it to the live selection

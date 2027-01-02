@@ -223,6 +223,35 @@ const MOVING_OPS = new Set([
 ])
 
 /**
+ * A WebP drawn again as PNG, as much of the web's pictures are WebP and the xlsx holds PNG, JPEG or
+ * GIF. Anything else, and a WebP that cannot be drawn, is returned as it came.
+ */
+async function webpAsPng(base64: string): Promise<string> {
+  try {
+    const head = atob(base64.slice(0, 16))
+    if (!head.startsWith('RIFF') || head.slice(8, 12) !== 'WEBP') return base64
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }))
+    try {
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+      const png = await canvas.convertToBlob({ type: 'image/png' })
+      const url = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result))
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(png)
+      })
+      return url.slice(url.indexOf(',') + 1)
+    } finally {
+      bitmap.close()
+    }
+  } catch {
+    return base64
+  }
+}
+
+/**
  * Image bytes load BEFORE any drift check and the (synchronous) mutation
  * loop, so a slow disk read can never interleave with edits.
  */
@@ -235,16 +264,19 @@ export async function prefetchOpImages(
     let dataUrl: string
     let mediaType: string
     // file:// = a generated image in the local store (fetchImage resolves it); data: = a
-    // cloud-generated image on the web (fetchImage decodes it in place)
+    // generated image that holds its own bytes (the desktop's download takes web addresses only)
     if (/^(https?|file):\/\//i.test(op.path) || /^data:image\//i.test(op.path)) {
-      const fetched = await window.desktopApi.fetchImage(op.path)
+      const fetched = op.path.startsWith('data:')
+        ? { base64: op.path.slice(op.path.indexOf(',') + 1) }
+        : await window.desktopApi.fetchImage(op.path)
       if (!fetched) throw new Error(t('appCannotReadImage'))
+      const base64 = await webpAsPng(fetched.base64)
       // Trust the bytes, not the Content-Type header the handler echoed
-      const sniffed = sniffImageMime(fetched.base64)
+      const sniffed = sniffImageMime(base64)
       if (!sniffed) {
         throw new Error('The downloaded image is not PNG/JPEG/GIF — pick another image URL.')
       }
-      dataUrl = `data:${sniffed};base64,${fetched.base64}`
+      dataUrl = `data:${sniffed};base64,${base64}`
       mediaType = sniffed
     } else {
       const image = await window.desktopApi.readLocalImage({ path: op.path })

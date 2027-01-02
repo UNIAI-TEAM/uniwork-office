@@ -8,6 +8,10 @@ import { cap } from '../capabilities'
 /** keep in sync with web/modules/html/public/preview.html */
 const PREVIEW_HELLO_NS = 'uniwork.office.html.preview'
 
+const SANDBOX = 'allow-scripts allow-forms allow-popups allow-modals'
+/** a popup or a form post would carry the page's data past its policy */
+const GUARDED_SANDBOX = 'allow-scripts allow-modals'
+
 function randomKey(): string {
   const bytes = new Uint8Array(12)
   crypto.getRandomValues(bytes)
@@ -31,6 +35,8 @@ interface Props {
    * preview document in an empty sandbox; the web bridge falls back to its script-free copy.
    */
   scriptsOff?: boolean
+  /** the copy in the frame is guarded from the web (UNI-3062): it gets no popups and no forms */
+  guarded?: boolean
   onMessage: (msg: FromInspector) => void
   /** fires for every document the frame loads, link navigations included */
   onLoad?: () => void
@@ -68,7 +74,7 @@ interface Props {
  * own scripts share the inspector's realm and can forge anything it sends.
  */
 export const PreviewFrame = forwardRef<PreviewFrameHandle, Props>(function PreviewFrame(
-  { url, nonce, zoom, scriptsOff, onMessage, onLoad, draft, onDraftFindKey },
+  { url, nonce, zoom, scriptsOff, guarded, onMessage, onLoad, draft, onDraftFindKey },
   ref,
 ) {
   const frameRef = useRef<HTMLIFrameElement>(null)
@@ -188,13 +194,13 @@ export const PreviewFrame = forwardRef<PreviewFrameHandle, Props>(function Previ
           // Sandbox flags are read when a navigation starts, and React applies an update in prop
           // order (src, then sandbox): re-flagging a live frame would load the page under the old
           // allow-scripts flags. A scripts-off frame is therefore a new element, born with its flags.
-          key={scriptsOff ? 'scripts-off' : 'scripts-on'}
+          key={scriptsOff ? 'scripts-off' : guarded ? 'guarded' : 'scripts-on'}
           ref={frameRef}
           className="preview-frame"
           title={t('viewPreview')}
           src={src}
           onLoad={handleLoad}
-          sandbox={scriptsOff ? '' : 'allow-scripts allow-forms allow-popups allow-modals'}
+          sandbox={scriptsOff ? '' : guarded ? GUARDED_SANDBOX : SANDBOX}
           // web: no cookies or storage of the app in the preview (desktop: no-op)
           {...(portMode ? { credentialless: '' } : {})}
           referrerPolicy="no-referrer"

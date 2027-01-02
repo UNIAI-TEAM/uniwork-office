@@ -600,7 +600,7 @@ export function insertAiImageVisual(
     },
     mediaType: image.mediaType,
     mediaDataUrl: image.dataUrl,
-    name: op.path.split('/').pop() ?? 'image',
+    name: op.path.startsWith('data:') ? 'image' : (op.path.split('/').pop() ?? 'image'),
   }
   pushVisualAddUndo(ctx, runtime, state, visual)
   queueCtxVisualInstall(ctx, runtime)

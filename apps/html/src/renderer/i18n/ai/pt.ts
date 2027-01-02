@@ -79,6 +79,7 @@ export const pt = {
   aiToolWritePageFailed: 'Falha ao gerar a página',
   aiToolWritePagePartial: 'Página gerada parcialmente',
   aiWritingPage: 'Escrevendo a página · {lines} linhas',
+  aiMindNoPictures: 'O Mind ainda não consegue ler imagens anexadas a uma pergunta.',
   aiPartialTitle: 'Apenas parte da página foi gerada',
   aiPartialBody:
     '{lines} linhas chegaram antes de a geração ser interrompida. Manter esta parte ou descartar?',
