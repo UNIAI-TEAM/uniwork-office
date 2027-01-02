@@ -95,6 +95,15 @@ import {
   extensionlessAssetMime,
 } from './asset-mime'
 import { buildPreviewDocument } from './preview-document'
+import {
+  applyWebRtcPolicy,
+  exportSession,
+  forgetPreviewGuard,
+  guardExportContents,
+  previewGuardOf,
+  setPreviewGuard,
+} from './web-guard'
+import { guardDocument, readGuard, type PreviewGuard } from '../shared/web-block'
 import { inlineImagesForSingleFile, singleFileExportBaseName } from './single-file-html'
 import {
   assetBaseHref,
@@ -754,6 +763,14 @@ const presentOwnerByWc = new Map<number, number>()
 /** standalone Present windows; unreferenced BrowserWindows may be garbage-collected */
 const presentWindows = new Set<BrowserWindow>()
 
+/** the present views showing this editing view's preview */
+function presentViewsOf(ownerWcId: number): WebContents[] {
+  return [...presentOwnerByWc]
+    .filter(([, owner]) => owner === ownerWcId)
+    .map(([id]) => webContents.fromId(id))
+    .filter((wc): wc is WebContents => !!wc && !wc.isDestroyed())
+}
+
 /** The owner view is gone, so is its preview: close every present view showing it */
 function closePresentViewsOf(ownerWcId: number): void {
   for (const [id, owner] of presentOwnerByWc) {
@@ -777,20 +794,46 @@ const HTML_EXPORT_TIMEOUT_MS = 180_000
 /** The text is written as UTF-8 whatever charset the page declares; the BOM outranks the declaration. */
 const utf8Page = (text: string): string => `\ufeff${text.replace(/^\ufeff/, '')}`
 
+/**
+ * The page a print or export window loads: the preview's copy, under the same guard as the view
+ * when the file is blocked from the web (UNI-3062). The guard the view pushed stands in for a
+ * request that says nothing.
+ */
+function exportPage(
+  html: string,
+  docPath: string | undefined,
+  viewId: number,
+  asked: unknown,
+): { page: string; guard: PreviewGuard | undefined } {
+  const base = docPath ? assetBaseHref(dirname(docPath)) : null
+  const page = buildPreviewDocument(html, base)
+  const guard = readGuard(asked) ?? previewGuardOf(viewId)
+  return { page: guard ? guardDocument(page, guard) : page, guard }
+}
+
+/** a hidden window for that page; a guarded one loads it in the guarded session */
+function exportWindow(
+  guard: PreviewGuard | undefined,
+  preferences: Electron.WebPreferences,
+): BrowserWindow {
+  if (!guard) return new BrowserWindow({ show: false, webPreferences: preferences })
+  const win = new BrowserWindow({
+    show: false,
+    webPreferences: { ...preferences, session: exportSession(serveImageAsset) },
+  })
+  guardExportContents(win.webContents, guard)
+  return win
+}
+
 /** Print the document in a hidden script-free window (sheets-style). Relative assets
  * resolve through html-asset:// against the document's folder, exactly as in the preview. */
 async function renderPrintPdf(
-  html: string,
-  docPath: string | undefined,
+  { page, guard }: ReturnType<typeof exportPage>,
   workDir: string,
 ): Promise<Buffer> {
-  const base = docPath ? assetBaseHref(dirname(docPath)) : null
   const htmlPath = join(workDir, 'print.html')
-  await writeFile(htmlPath, utf8Page(buildPreviewDocument(html, base)), 'utf8')
-  const printWin = new BrowserWindow({
-    show: false,
-    webPreferences: { sandbox: true, javascript: false },
-  })
+  await writeFile(htmlPath, utf8Page(page), 'utf8')
+  const printWin = exportWindow(guard, { sandbox: true, javascript: false })
   try {
     await printWin.loadFile(htmlPath)
     return await printWin.webContents.printToPDF({
@@ -822,11 +865,10 @@ export function sendHtmlPrintRequest(contents: WebContents): void {
 // Scripting stays on here, unlike the PDF export window: Chromium rejects
 // executeJavaScript under `javascript: false`, and the fonts/images readiness
 // probe needs it. Print and Export-PDF therefore differ for <script>-built content.
-function printHtml(html: string, docPath: string | undefined): Promise<PrintDialogOutcome> {
-  const base = docPath ? assetBaseHref(dirname(docPath)) : null
+function printHtml({ page, guard }: ReturnType<typeof exportPage>): Promise<PrintDialogOutcome> {
   return printHtmlDocument({
-    html: buildPreviewDocument(html, base),
-    window: new BrowserWindow({ show: false, webPreferences: { sandbox: true } }),
+    html: page,
+    window: exportWindow(guard, { sandbox: true }),
     fileName: 'print.html',
     dirPrefix: 'genoffice-html-print-',
   })
@@ -1017,43 +1059,45 @@ async function resolveSaveTarget(
  * document's directory are served: by extension, or for extensionless
  * "Save page as, complete" assets by signature / requesting slot.
  */
+async function serveImageAsset(request: Request): Promise<Response> {
+  let target: string
+  try {
+    target = decodeURIComponent(new URL(request.url).pathname)
+  } catch {
+    return previewRefusal(400)
+  }
+  if (/^\/[a-zA-Z]:\//.test(target)) target = target.slice(1)
+  target = resolve(target)
+  const knownExt = PREVIEW_ASSET_EXTS.has(extname(target).toLowerCase())
+  try {
+    if (!(await stat(target)).isFile()) return previewRefusal(404)
+  } catch {
+    return previewRefusal(404)
+  }
+  let inDocDir = false
+  for (const doc of new Set([...openPathByWc.values(), ...savePathByWc.values()])) {
+    const dir = resolve(dirname(doc))
+    if (!isInDocDir(target, dir)) continue
+    if (await resolveSafeRelativeImagePath(doc, relative(dir, target))) {
+      inDocDir = true
+      break
+    }
+  }
+  if (!inDocDir) return previewRefusal(403)
+  let mime: string | null = null
+  if (!knownExt) {
+    mime = extensionlessAssetMime(target, await readHead(target), request.headers.get('accept'))
+    if (!mime) return previewRefusal(404)
+  }
+  const res = await net.fetch(pathToFileURL(target).toString())
+  if (!mime || !res.ok) return withPreviewPolicy(res)
+  return withPreviewPolicy(
+    new Response(res.body, { status: 200, headers: { 'Content-Type': mime } }),
+  )
+}
+
 function registerImageProtocol(): void {
-  protocol.handle('html-asset', async (request) => {
-    let target: string
-    try {
-      target = decodeURIComponent(new URL(request.url).pathname)
-    } catch {
-      return previewRefusal(400)
-    }
-    if (/^\/[a-zA-Z]:\//.test(target)) target = target.slice(1)
-    target = resolve(target)
-    const knownExt = PREVIEW_ASSET_EXTS.has(extname(target).toLowerCase())
-    try {
-      if (!(await stat(target)).isFile()) return previewRefusal(404)
-    } catch {
-      return previewRefusal(404)
-    }
-    let inDocDir = false
-    for (const doc of new Set([...openPathByWc.values(), ...savePathByWc.values()])) {
-      const dir = resolve(dirname(doc))
-      if (!isInDocDir(target, dir)) continue
-      if (await resolveSafeRelativeImagePath(doc, relative(dir, target))) {
-        inDocDir = true
-        break
-      }
-    }
-    if (!inDocDir) return previewRefusal(403)
-    let mime: string | null = null
-    if (!knownExt) {
-      mime = extensionlessAssetMime(target, await readHead(target), request.headers.get('accept'))
-      if (!mime) return previewRefusal(404)
-    }
-    const res = await net.fetch(pathToFileURL(target).toString())
-    if (!mime || !res.ok) return withPreviewPolicy(res)
-    return withPreviewPolicy(
-      new Response(res.body, { status: 200, headers: { 'Content-Type': mime } }),
-    )
-  })
+  protocol.handle('html-asset', serveImageAsset)
 }
 
 async function readHead(target: string): Promise<Uint8Array> {
@@ -1109,16 +1153,18 @@ function registerHtmlIpc(): void {
     })
   })
 
-  ipcMain.on(HTML_CHANNELS.previewUpdate, (e, text: unknown) => {
+  ipcMain.on(HTML_CHANNELS.previewUpdate, (e, text: unknown, guard: unknown) => {
     if (typeof text === 'string') {
       previewTextByWc.set(e.sender.id, text)
       previewBytesCacheByWc.delete(e.sender.id)
+      setPreviewGuard(e.sender, guard, () => presentViewsOf(e.sender.id))
     }
   })
 
-  ipcMain.handle(HTML_CHANNELS.previewInfo, (e) => ({
-    url: previewUrlFor(presentOwnerByWc.get(e.sender.id) ?? e.sender.id),
-  }))
+  ipcMain.handle(HTML_CHANNELS.previewInfo, (e) => {
+    const owner = presentOwnerByWc.get(e.sender.id) ?? e.sender.id
+    return { url: previewUrlFor(owner), ...(previewGuardOf(owner) ? { guarded: true } : {}) }
+  })
 
   // Same shape as the slides show: the renderer asks for the screen in one call so the
   // macOS snap skips the Space animation; HTML fullscreen is left to the renderer elsewhere.
@@ -1585,10 +1631,15 @@ function registerHtmlIpc(): void {
         // Same document the preview shows (scripts on, relative assets via html-asset://):
         // html2docx extracts from the rendered DOM, not from a print.
         const docPath = savePathByWc.get(e.sender.id)
-        const base = docPath ? assetBaseHref(dirname(docPath)) : null
+        const { page, guard } = exportPage(request.html, docPath, e.sender.id, request.guard)
         const htmlPath = join(workDir, 'export.html')
-        await writeFile(htmlPath, utf8Page(buildPreviewDocument(request.html, base)), 'utf8')
-        driver = await ElectronBrowserDriver.create(HTML2DOCX_VIEWPORT)
+        await writeFile(htmlPath, utf8Page(page), 'utf8')
+        driver = guard
+          ? await ElectronBrowserDriver.create(HTML2DOCX_VIEWPORT, {
+              session: exportSession(serveImageAsset),
+              prepare: (contents) => guardExportContents(contents, guard),
+            })
+          : await ElectronBrowserDriver.create(HTML2DOCX_VIEWPORT)
         // AI-generated markup with a script that never yields keeps
         // executeJavaScript pending forever, which would strand the hidden
         // window and this handler; race a watchdog and destroy the window on
@@ -1650,7 +1701,8 @@ function registerHtmlIpc(): void {
       const workDir = await mkdtemp(join(tmpdir(), 'genoffice-html-pdf-'))
       try {
         const docPath = savePathByWc.get(e.sender.id)
-        await writeFile(picked.filePath, await renderPrintPdf(request.html, docPath, workDir))
+        const page = exportPage(request.html, docPath, e.sender.id, request.guard)
+        await writeFile(picked.filePath, await renderPrintPdf(page, workDir))
         if (!isHiddenExport(e.sender.id)) openExportedPdf(picked.filePath)
         return { ok: true, path: picked.filePath }
       } catch (err) {
@@ -1675,7 +1727,8 @@ function registerHtmlIpc(): void {
       // user closed from a real failure, so the outcome maps straight onto
       // PrintResult: the renderer can stay silent on cancel and must surface
       // a failure instead of swallowing it.
-      return printHtml(request.html, savePathByWc.get(e.sender.id))
+      const docPath = savePathByWc.get(e.sender.id)
+      return printHtml(exportPage(request.html, docPath, e.sender.id, request.guard))
     },
   )
 
@@ -1786,6 +1839,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     dirtyByWc.delete(wcId)
     previewTextByWc.delete(wcId)
     previewBytesCacheByWc.delete(wcId)
+    forgetPreviewGuard(wcId)
     saves.destroy(wcId)
   })
 }
@@ -1809,6 +1863,9 @@ function installReadOnlySaveKey(wc: WebContents): void {
 
 function installExternalLinkOpener(wc: WebContents): void {
   wc.setWindowOpenHandler(({ url }) => {
+    // a present view's popups are all the page's own: none leaves a file blocked from the web
+    const owner = presentOwnerByWc.get(wc.id)
+    if (owner !== undefined && previewGuardOf(owner)) return { action: 'deny' }
     const target = safeExternalUrl(url, { allowedProtocols: ['http:', 'https:', 'mailto:'] })
     if (target) void shell.openExternal(target)
     return { action: 'deny' }
@@ -1820,6 +1877,7 @@ function bindPresentView(wc: WebContents, ownerWcId: number, title: string): voi
   const wcId = wc.id
   presentOwnerByWc.set(wcId, ownerWcId)
   installExternalLinkOpener(wc)
+  if (previewGuardOf(ownerWcId)) applyWebRtcPolicy(wc, true)
   wc.once('destroyed', () => presentOwnerByWc.delete(wcId))
   const query = { present: String(ownerWcId), title }
   void wc.loadURL(rendererUrl(runtime.rendererUrl, 'html', query))

@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import type { Mark } from '@tiptap/pm/model'
 import { NodeSelection, type EditorState } from '@tiptap/pm/state'
+import { REDACT_MARK } from '../ai/redact'
 import { cssFontFamily } from '../text-layout/font-rules/css-chains'
 import {
   generateRubyXml,
@@ -67,12 +68,15 @@ export function rubyReadingCss(xml: string): string {
 /** Word's limit on the base text of one guide */
 export const RUBY_BASE_MAX = 30
 
-/** the selected guide, or the selected text when it is one stretch inside one paragraph */
+// a guide is saved without the Hide from AI mark, and takes the marks of its first character only
+const isHidden = (marks: readonly Mark[]): boolean => marks.some((m) => m.type.name === REDACT_MARK)
+
+/** the selected guide, or the selected text when it is one stretch inside one paragraph; never hidden words */
 export function rubyTargetOf(state: EditorState): RubyTarget | null {
   const { selection } = state
   if (selection instanceof NodeSelection) {
     const { node } = selection
-    if (node.type.name !== 'docRuby') return null
+    if (node.type.name !== 'docRuby' || isHidden(node.marks)) return null
     return {
       from: selection.from,
       to: selection.to,
@@ -86,7 +90,7 @@ export function rubyTargetOf(state: EditorState): RubyTarget | null {
   if (from === to || !$from.sameParent($to) || !$from.parent.isTextblock) return null
   let plain = true
   state.doc.nodesBetween(from, to, (node) => {
-    if (node.isInline && !node.isText) plain = false
+    if (node.isInline && (!node.isText || isHidden(node.marks))) plain = false
   })
   const base = state.doc.textBetween(from, to)
   if (!plain || !base.trim() || base.length > RUBY_BASE_MAX) return null

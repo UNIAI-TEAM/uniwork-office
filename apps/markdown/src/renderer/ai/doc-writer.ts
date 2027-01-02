@@ -19,6 +19,8 @@ export interface DocWriteSpec {
   plan: string
   title?: string | undefined
   context?: string | undefined
+  /** the Mind turn this write belongs to, by the server's id */
+  mindTurn?: string | undefined
 }
 
 export interface DocWriteResult {
@@ -28,6 +30,8 @@ export interface DocWriteResult {
   /** the stream ended early: transport drop, stop, or output cap */
   truncated?: boolean
   error?: string
+  /** a Mind turn's writer call was not taken: the model writes the content itself */
+  unavailable?: boolean
 }
 
 /** Panel-owned writer: streams the markdown, reports progress, settles partial output with the user. */
@@ -71,6 +75,7 @@ export function buildDocWriterRequest(
         title: spec.title?.slice(0, 300),
         context: spec.context?.slice(0, CONTEXT_CAP),
       }),
+      ...(spec.mindTurn ? { mindTurn: spec.mindTurn } : {}),
     },
   }
 }

@@ -383,11 +383,19 @@ const editShapeSchema = z.object({
 
 // Inserts an image (PNG/JPEG/GIF): a local file (≤20MB) the user pointed at,
 // or an https URL from image_search / generate_image.
+/** a data: address holds the picture itself, up to the 20MB of a file; any other stays short */
+const imagePathSchema = z
+  .string()
+  .min(1)
+  .refine((path) => path.length <= (path.startsWith('data:image/') ? 28_000_000 : 2048), {
+    message: 'the image path is too long',
+  })
+
 const addImageSchema = z.object({
   op: z.literal('add_image'),
   sheetId: z.string().min(1),
-  /** absolute path on this machine (~/ allowed) or an http(s) image URL */
-  path: z.string().min(1).max(2048),
+  /** absolute path on this machine (~/ allowed), an http(s) image URL or a data: image */
+  path: imagePathSchema,
   anchorCell: cellAddressSchema,
   /** inCell = Excel's "Place in Cell": the picture becomes anchorCell's content; default floats over the cells */
   placement: z.enum(['overCells', 'inCell']).optional(),

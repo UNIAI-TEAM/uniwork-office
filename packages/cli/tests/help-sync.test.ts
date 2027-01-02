@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { defaultRegistry, runCli } from '../src/cli'
+import { CLI_COMMAND } from '../src/cli-command'
 import { commandHelp } from '../src/registry'
 
 // Help/registry/README/skill sync: every command and option in the registry must
@@ -175,7 +176,10 @@ describe('cli help/registry/readme/skill sync', () => {
     const names = defaultRegistry()
       .list()
       .map((d) => d.name)
-    const missing = names.filter((n) => !body.includes(norm(`genoffice ${n}`)))
+    // an example may use either name of the launcher
+    const missing = names.filter((n) =>
+      ['genoffice', CLI_COMMAND].every((command) => !body.includes(norm(`${command} ${n}`))),
+    )
     const unexpected = missing.filter((n) => !SKILL_COMMAND_OMISSIONS.has(n))
     const stale = [...SKILL_COMMAND_OMISSIONS.keys()].filter((n) => !missing.includes(n))
     expect(

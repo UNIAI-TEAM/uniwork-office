@@ -2,6 +2,7 @@ import type { NativeSaveRequest } from '@genoffice/electron-utils/text-save-requ
 import type { AiPanelPrefs } from '@genoffice/ui'
 import type { HeadlessExportTarget } from '@genoffice/electron-utils/headless-export'
 import type { Lang } from '@genoffice/i18n'
+import type { PreviewGuard } from './web-block'
 import type {
   AiSettings,
   AiStreamChunk,
@@ -183,6 +184,8 @@ export interface ExportDocxRequest {
   suggestedName: string
   /** headless export mode only: write here instead of opening the save dialog */
   outPath?: string
+  /** the file is blocked from the web: the export loads the page under this guard */
+  guard?: PreviewGuard
 }
 
 export interface ExportPdfRequest {
@@ -191,6 +194,8 @@ export interface ExportPdfRequest {
   suggestedName: string
   /** headless export mode only: write here instead of opening the save dialog */
   outPath?: string
+  /** the file is blocked from the web: the export loads the page under this guard */
+  guard?: PreviewGuard
 }
 
 /** Single-file HTML export: local image references inlined as data URLs; opens without the assets/ folder */
@@ -211,6 +216,8 @@ export type ExportResult =
 export interface PrintHtmlRequest {
   /** the document text */
   html: string
+  /** the file is blocked from the web: the printed page loads under this guard */
+  guard?: PreviewGuard
 }
 
 /** A cancelled job is the user closing the system dialog: an outcome, not a failure,
@@ -247,10 +254,13 @@ export interface HtmlApi {
    * without saving (null = not ready). Returns the unregister function.
    */
   provideText?(provider: () => string | null): () => void
-  /** Push the current buffer so html-preview:// serves it to the preview iframe */
-  updatePreview(text: string): void
-  /** The html-preview:// URL bound to this view (a present tab gets its owner's URL) */
-  getPreviewInfo(): Promise<{ url: string }>
+  /**
+   * Push the current buffer so html-preview:// serves it to the preview iframe. `guard`: the
+   * text is a copy guarded from the web (./web-block.ts); absent, it is not
+   */
+  updatePreview(text: string, guard?: PreviewGuard): void
+  /** The html-preview:// URL bound to this view (a present tab gets its owner's URL and guard) */
+  getPreviewInfo(): Promise<{ url: string; guarded?: boolean }>
   /** Present → Fullscreen: cover the screen in one main-side call (tab-strip bleed, macOS simpleFullScreen) */
   setPresentFullScreen(on: boolean): Promise<void>
   /** Present → New tab: a chrome-free tab (shell) or window (standalone) showing this view's preview */
@@ -347,6 +357,15 @@ export interface HtmlApi {
   onAiPreset?(
     handler: (preset: { text: string; autoRun?: boolean; displayText?: string }) => void,
   ): () => void
+  /**
+   * The document's Mind (UNI-3062), where the host has it: a `MindDocumentHost`, or null for a
+   * file it does not serve. A host without these keeps the earlier AI panel
+   */
+  mindHost?(path: string): Promise<unknown>
+  /** what stays the same of a file through a rename */
+  mindKey?(path: string): string | null
+  /** a Mind turn is writing, and how the host stops it */
+  mindRun?(running: boolean, stop?: () => void): void
   getAiSettings(): Promise<AiSettings>
   setAiSettings(settings: AiSettings): Promise<void>
   /** ai-settings.json was rewritten by any renderer; re-read it */

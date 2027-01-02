@@ -15,7 +15,15 @@ export const bridge = installModuleBridge({
   // the frame Discussion panel + `comments` claim (S13; this format has no anchored comments)
   frameComments: true,
   // what the bundle supports (effective = frame ∩ host grant); exportPdf = print dialog
-  frameCapabilities: { save: true, saveAs: true, print: true, exportPdf: true, images: true },
+  frameCapabilities: {
+    save: true,
+    saveAs: true,
+    print: true,
+    exportPdf: true,
+    images: true,
+    // the markdown renderer has the Mind panel
+    mindDocument: true,
+  },
   capabilities: {
     defaults: { ...TEXT_MODULE_WEB_CAPABILITIES, ...MARKDOWN_WEB_CAPABILITIES },
     grants: textModuleGrants,

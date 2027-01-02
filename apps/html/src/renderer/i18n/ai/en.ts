@@ -79,6 +79,7 @@ export const en = {
   aiToolWritePageFailed: 'Page generation failed',
   aiToolWritePagePartial: 'Generated part of the page',
   aiWritingPage: 'Writing the page · {lines} lines',
+  aiMindNoPictures: 'Mind cannot read pictures attached to a question yet.',
   aiPartialTitle: 'Only part of the page was generated',
   aiPartialBody:
     '{lines} lines arrived before the generation stopped. Keep this part or discard it?',

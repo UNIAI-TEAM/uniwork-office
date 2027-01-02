@@ -4,6 +4,7 @@ export const vi = {
   region: 'Mind',
   placeholder: 'Hỏi hoặc nhờ sửa…',
   emptyTitle: 'Hỏi Mind hoặc nhờ sửa tài liệu này',
+  directEdit: 'Mind sửa thẳng vào tài liệu. Nhấn {keys} để lấy lại.',
   emptyBody: 'Cuộc trò chuyện đi theo tài liệu, mở lại vẫn còn.',
   newChat: 'Cuộc trò chuyện mới',
   recent: 'Cuộc gần đây',

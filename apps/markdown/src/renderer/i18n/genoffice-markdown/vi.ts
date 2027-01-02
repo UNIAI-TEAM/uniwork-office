@@ -24,4 +24,6 @@ export const vi = {
   diskReload: 'Tải lại',
   diskKeepMine: 'Giữ của tôi',
   diskOverwrite: 'Vẫn ghi đè',
+  aiEditsPaused:
+    'Mind đang làm việc với tài liệu này. Bạn tạm thời không sửa được; hãy dừng Mind để tiếp tục.',
 } satisfies Record<keyof typeof zh, string>

@@ -4,6 +4,7 @@ export const ja = {
   region: 'Mind',
   placeholder: '質問する、または変更を依頼…',
   emptyTitle: 'この文書について Mind に質問するか、変更を依頼',
+  directEdit: 'Mind はドキュメントを直接編集します。元に戻すには {keys} を押してください。',
   emptyBody: '会話は文書に付いてきます。開き直しても残ります。',
   newChat: '新しい会話',
   recent: '最近の会話',

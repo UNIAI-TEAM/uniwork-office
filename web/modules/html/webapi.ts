@@ -23,8 +23,10 @@ import { printHtmlDocument } from '../shared/print'
 import { installPrintAccelerator } from '../../docs/bridge/print-accelerator'
 import { toStaticHtml } from '../shared/static-html'
 import type { Capabilities } from '../../docs/protocol/types'
+import { frameAiRun } from '../shared/ai-run'
+import { frameMindHost } from '../shared/ai/mind-client'
 import { textModuleGrants } from '../shared/capabilities'
-import { createTextWebApi, type TextWebApiOptions } from '../shared/text-webapi'
+import { createTextWebApi, idFromPath, type TextWebApiOptions } from '../shared/text-webapi'
 import { openPreviewChannel } from './preview-channel'
 import { inlineAssetsForPreview } from './preview-copy'
 
@@ -42,7 +44,10 @@ export const HTML_WEB_CAPABILITIES = Object.freeze({
   attachments: false,
 })
 
-/** host grants -> entries: the text-module ones, and visual edit only where the user may save */
+/**
+ * host grants -> entries: the text-module ones, and visual edit only where the user may save.
+ * Which AI panel opens is `htmlApi.mindHost`'s answer (the handshake's `mindDocument` grant).
+ */
 export function htmlModuleGrants(granted: Capabilities | undefined): Record<string, unknown> {
   return { ...textModuleGrants(granted), htmlVisualEdit: granted?.save === true }
 }
@@ -83,7 +88,19 @@ export function createHtmlWebApi(ctx: ModuleBridgeContext, opts: TextWebApiOptio
     for (const l of previewListeners) l(preview)
   })
 
+  const mindHost = frameMindHost(ctx.client)
+
   const api = {
+    // the document's Mind, where the host grants it (capability `mindDocument`); it is the Mind of
+    // the document the frame was opened for, not of one opened or saved as inside it
+    mindHost: async (path: string) =>
+      idFromPath(path) === (await ctx.client.whenInitialized()).documentId ? mindHost() : null,
+    mindKey: idFromPath,
+    mindRun: (running: boolean, stop?: () => void): void => {
+      if (running) frameAiRun.begin('mind', stop)
+      else frameAiRun.end('mind')
+    },
+
     consumePending: web.consumePending,
     noteDocumentMounted: web.noteDocumentMounted,
     consumeRecovered: web.consumeRecovered,

@@ -1,6 +1,6 @@
 /**
  * The card a tab shows once the pointer has rested on it: the file's whole
- * name, and nothing else unless another open tab has the same name — then the
+ * name and its full path, and where another open tab has the same name, the
  * folder that tells the two apart (shared/tab-names.ts). With the strip
  * narrowed to two characters or to icons, the name is nowhere else to be read.
  * Every document tab has a card, whether or not its name is cut.
@@ -42,6 +42,10 @@ export interface HoverCardContent {
   title: string
   /** the folder that tells this file from an open namesake; absent for a name of its own */
   folder?: string
+  /** where the file is; absent while the document has no file */
+  path?: string
+  /** the tab's state in words: it is asleep */
+  note?: string
   /** the interface language, as an HTML lang tag */
   lang?: string
 }

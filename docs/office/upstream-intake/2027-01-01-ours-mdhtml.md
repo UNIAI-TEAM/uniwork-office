@@ -233,3 +233,12 @@ Derived from my own commits against `origin/develop`; for each, what was kept.
 - `apps/markdown/src/renderer/App.tsx`: ours kept. A followed web link is checked by `safeExternalUrl` and opened with `noopener`, as develop's `followEditorLink` did; the ported plugin had opened it bare.
 - `apps/html/src/renderer/App.tsx`, `apps/html/src/renderer/styles.css`: both merged. `saveByUser` clears the refused-write notice once Save As wrote the file; a long status notice wraps and no longer widens the window.
 - `apps/markdown/src/renderer/editor/localImage.ts` (`ImageAwareLink`, `LocalImage`): ours differs from GenOffice. A link address with a space (`bao cao.md`) is written as `<bao cao.md>`, for text links and linked pictures; written bare it reopened as plain text. Test: `apps/markdown/tests/link-space.test.ts`.
+
+## Joint review repairs (2027-01-02)
+
+- `apps/html/src/renderer/App.tsx` (`askSendNow`): ours on "Hide from AI". Send now sends the projected excerpt (`excerptOf(buildProjection(…))`), as the edit queue does, in the instruction and in the kept quote; it had sent the raw source text. Test: `apps/html/tests/ask-mind-hidden-app.test.ts`.
+- `apps/{markdown,html}/src/renderer/App.tsx` (`saveByUser`): ours differs from GenOffice. A refused Save of a UniWork copy reports and stops; it does not go on to a local Save As, which would not reach UniWork. Test: the refused-Save cases of `uniwork-view-only-app.test.ts` (Markdown) and `disk-changes-app.test.ts` (HTML).
+- `apps/markdown/src/main/markdown-main.ts` (`servedImagePath`, `readImage`): ours on sharing and rights. A Word export reads no picture out of another document's UniWork working copy. Test: `apps/markdown/tests/uniwork-save.test.ts`.
+- `apps/html/src/renderer/App.tsx` (`canAskAi`): ours on the web frame. With AI off the element toolbar offers no Ask Mind. Test: `apps/html/tests/ask-mind-ai-off-app.test.ts`.
+- `apps/{markdown,html}/src/renderer/App.tsx` (`saveByUser`): after a Save As that was cancelled or failed, the status bar keeps the refused-write reason. Our two tests of that now answer a cancel as main does (`{ ok: true, canceled: true }`).
+- `apps/markdown/src/renderer/App.tsx` (`jumpToWikiFragment`): a followed link to a heading the opened file does not have says `linkFragmentMissing`. Test: `uniwork-view-only-app.test.ts`.

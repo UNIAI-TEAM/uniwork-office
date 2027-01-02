@@ -4,6 +4,8 @@ export const hu = {
   region: 'Mind',
   placeholder: 'Kérdezzen, vagy kérjen módosítást…',
   emptyTitle: 'Kérdezze a Mindot erről a dokumentumról, vagy kérje a módosítását',
+  directEdit:
+    'A Mind közvetlenül a dokumentumot szerkeszti. A visszavonáshoz nyomja meg a {keys} billentyűket.',
   emptyBody: 'A beszélgetés a dokumentummal marad: újra megnyitva itt találja.',
   newChat: 'Új beszélgetés',
   recent: 'Legutóbbi beszélgetések',

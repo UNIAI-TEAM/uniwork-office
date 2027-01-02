@@ -79,6 +79,7 @@ export const vi = {
   aiToolWritePageFailed: 'Tạo trang thất bại',
   aiToolWritePagePartial: 'Đã tạo một phần trang',
   aiWritingPage: 'Đang tạo trang · {lines} dòng',
+  aiMindNoPictures: 'Mind chưa đọc được ảnh gửi kèm câu hỏi.',
   aiPartialTitle: 'Chỉ một phần trang được tạo',
   aiPartialBody:
     'Đã nhận {lines} dòng trước khi quá trình tạo dừng lại. Giữ lại phần này hay loại bỏ?',

@@ -18,7 +18,7 @@ const api: HtmlApi = {
   headlessExportDone: (result: { ok: boolean; error?: string }) =>
     ipcRenderer.send(HTML_CHANNELS.headlessExportDone, result),
   readFile: (path) => ipcRenderer.invoke(HTML_CHANNELS.readFile, path),
-  updatePreview: (text) => ipcRenderer.send(HTML_CHANNELS.previewUpdate, text),
+  updatePreview: (text, guard) => ipcRenderer.send(HTML_CHANNELS.previewUpdate, text, guard),
   getPreviewInfo: () => ipcRenderer.invoke(HTML_CHANNELS.previewInfo),
   setPresentFullScreen: (on) => ipcRenderer.invoke(HTML_CHANNELS.presentFullScreen, on),
   presentInNewTab: (title) => ipcRenderer.invoke(HTML_CHANNELS.presentNewTab, title),

@@ -23,4 +23,6 @@ export const ko = {
   diskReload: '다시 불러오기',
   diskKeepMine: '내 내용 유지',
   diskOverwrite: '그래도 덮어쓰기',
+  aiEditsPaused:
+    'Mind가 이 문서에서 작업 중입니다. 직접 편집이 일시 중지되었습니다. 계속하려면 Mind를 중지하세요.',
 } satisfies Record<keyof typeof zh, string>
