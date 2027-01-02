@@ -197,8 +197,9 @@ export function createMarkdownMindPort(
         return work
       },
     },
-    describe(call) {
-      const lines = describeEdit(host().editor().state, host().frontmatter(), call)
+    describe(call, earlier) {
+      const { state } = host().editor()
+      const lines = describeEdit(state, host().frontmatter(), call, earlier)
       carded.set(call.id, pointedAt(call))
       return lines
     },

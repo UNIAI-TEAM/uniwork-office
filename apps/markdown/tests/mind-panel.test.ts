@@ -254,7 +254,7 @@ describe('the Markdown Mind dock', () => {
     expect(server.sent[0]!.results[0]!.content).toMatch(/changed/)
   })
 
-  it('makes only the deletion the card showed, when the first moved what the second names', async () => {
+  it('draws no card when the first deletion would move what the second names', async () => {
     const drop = (id: string, start: number) => ({
       id,
       name: 'apply_ops',
@@ -265,8 +265,8 @@ describe('the Markdown Mind dock', () => {
       mode: { mode: 'ask', ceiling: 'auto' },
     })
     await ask()
-    await press(mindText('en', 'apply'))
-    expect(blocks()).toEqual(['Two'])
-    expect(server.sent[0]!.results[1]!.content).toMatch(/not what the card showed/)
+    expect(el.querySelector('.mind-doc-review')).toBeNull()
+    expect(blocks()).toEqual(['One', 'Two'])
+    expect(server.sent[0]!.results[1]!.content).toMatch(/one apply_ops call/)
   })
 })

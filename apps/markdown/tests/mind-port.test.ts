@@ -621,6 +621,28 @@ describe('what the card of "ask" says of a Markdown edit', () => {
     expect(s.text()).toBe(before)
   })
 
+  it('draws no card for an edit that an earlier one of the card would move', async () => {
+    const s = setup('One\n\nTwo\n\nThree')
+    const call = (id: string, ...list: Array<Record<string, unknown>>) => ({
+      id,
+      name: 'apply_ops',
+      input: { ops: list },
+    })
+    const drop = (start: number) => ({ op: 'deleteBlocks', target: { start } })
+    const bold = (start: number) => ({ op: 'setStyle', target: { start }, style: 'bold' })
+    const after = (first: Record<string, unknown>, next: Record<string, unknown>) => async () =>
+      s.port.describe!(call('b', next), [call('a', first)])
+    await expect(after(drop(0), drop(1))()).rejects.toThrow(/one apply_ops call/)
+    await expect(after(bold(1), drop(1))()).rejects.toThrow(/one apply_ops call/)
+    await expect(
+      after({ op: 'insertContent', after: -1, markdown: 'x' }, bold(0))(),
+    ).rejects.toThrow(/one apply_ops call/)
+    // what stands before the earlier edit, or beside one made in place, keeps its number
+    expect(await after(drop(2), drop(0))()).toHaveLength(1)
+    expect(await after(bold(0), drop(1))()).toHaveLength(1)
+    expect(await after({ op: 'insertContent', after: 2, markdown: 'x' }, drop(2))()).toHaveLength(1)
+  })
+
   it('refuses a call of the step whose blocks an earlier one moved', async () => {
     const s = setup('One\n\nTwo\n\nThree')
     const drop = (id: string, start: number) => ({

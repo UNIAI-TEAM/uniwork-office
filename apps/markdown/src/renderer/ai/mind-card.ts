@@ -237,7 +237,7 @@ function opLines(
   words: ReturnType<typeof wordsOf>,
   op: Record<string, unknown>,
 ): Line[] {
-  const { names, placed, quoted, ranged, added } = words
+  const { placed, quoted, ranged, added } = words
   const kind = String(op.op)
   if (kind === 'setFrontmatter') return properties(frontmatter, String(op.yaml ?? ''))
   if (Object.hasOwn(ADDED, kind)) return [added(op.after, ADDED[kind])]
@@ -323,6 +323,68 @@ function opLines(
   }
 }
 
+/** what an edit does to the blocks as they are numbered before the card's first edit */
+interface Reach {
+  /** the blocks it names, by target or as the one something goes in under */
+  names: number[]
+  /** from here on the blocks get other numbers; Infinity where none do */
+  shifts: number
+  /** blocks it changes where they stand */
+  changes: Span[]
+  properties: boolean
+}
+
+/** these leave every block where it is */
+const IN_PLACE = new Set(['replaceText', 'setStyle', 'setLink', 'editTable'])
+
+function reachOf(state: EditorState, { name, input }: AgentToolCall): Reach {
+  const found: Reach = { names: [], shifts: Infinity, changes: [], properties: false }
+  /** something goes in under a block; at the end of the document it moves nothing */
+  const insert = (anchor: unknown): void => {
+    const index = anchor === 'selection' ? spanOf(state, anchor)!.end : anchor
+    if (typeof index !== 'number') return
+    if (index >= 0) found.names.push(index)
+    found.shifts = Math.min(found.shifts, index + 1)
+  }
+  if (name === 'write_document' && input.replaceDocument === true) found.shifts = 0
+  else if (name !== 'apply_ops') insert(input.afterIndex)
+  for (const op of name === 'apply_ops' ? opsOf(input) : []) {
+    const kind = String(op.op)
+    found.properties ||= kind === 'setFrontmatter'
+    const span = op.target === undefined ? null : spanOf(state, op.target)
+    if (span) {
+      for (let i = span.start; i <= span.end; i++) found.names.push(i)
+      if (IN_PLACE.has(kind) && op.action !== 'deleteTable') found.changes.push(span)
+      else found.shifts = Math.min(found.shifts, span.start)
+    }
+    if (op.after !== undefined) insert(op.after)
+  }
+  return found
+}
+
+/**
+ * Whether an edit of the same card would move or change what `call` names before it runs. Its
+ * card could only be approved and then refused, so no card is drawn.
+ */
+function standsAfter(
+  state: EditorState,
+  call: AgentToolCall,
+  earlier: readonly AgentToolCall[],
+): boolean {
+  const own = reachOf(state, call)
+  return earlier.some((before) => {
+    const other = reachOf(state, before)
+    return (
+      (own.properties && other.properties) ||
+      own.names.some(
+        (index) =>
+          index >= other.shifts ||
+          other.changes.some(({ start, end }) => index >= start && index <= end),
+      )
+    )
+  })
+}
+
 /**
  * What an edit is about to do, for the card of "ask": Markdown shows no preview. One line for
  * each kind of change at each place, so that a deletion is said beside what it comes with.
@@ -330,8 +392,15 @@ function opLines(
 export function describeEdit(
   state: EditorState,
   frontmatter: string,
-  { name, input }: AgentToolCall,
+  call: AgentToolCall,
+  earlier: readonly AgentToolCall[] = [],
 ): MindChange[] {
+  const { name, input } = call
+  if (standsAfter(state, call, earlier)) {
+    throw new Error(
+      'An earlier edit of this step moves or changes what this one names. Put both in one apply_ops call (its indexes refer to the document before the call), or send this one after that is done; a table takes one edit in a call.',
+    )
+  }
   const words = wordsOf(state)
   const lines = (): Line[] => {
     if (name === 'apply_ops') {
