@@ -49,6 +49,8 @@ export const ar = {
   aiRegenerate: 'إعادة الإنشاء',
   aiScopeSelection: 'تم تحديد {count} من العناصر',
   aiScopeSlide: 'الشريحة {n}',
+  aiScopeClearTitle: 'إلغاء نطاق التحديد',
+  aiMindNoPictures: 'لا يستطيع Mind بعدُ قراءة الصور المرفقة بالسؤال.',
   aiAskBtn: 'اسأل Mind',
   aiAskTitle: 'ما التغييرات المطلوبة على هذا الـ{label}؟',
   aiAskTitleMulti: 'ما التغييرات المطلوبة على هذه العناصر ({count})؟',

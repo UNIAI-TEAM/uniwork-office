@@ -52,6 +52,8 @@ export const nl = {
   aiRegenerate: 'Opnieuw genereren',
   aiScopeSelection: '{count} elementen geselecteerd',
   aiScopeSlide: 'Dia {n}',
+  aiScopeClearTitle: 'Selectiebereik wissen',
+  aiMindNoPictures: 'Mind kan afbeeldingen bij een vraag nog niet lezen.',
   aiAskBtn: 'Vraag Mind',
   aiAskTitle: 'Wat moet er aan dit/deze {label} veranderen?',
   aiAskTitleMulti: 'Wat moet er aan deze {count} elementen veranderen?',

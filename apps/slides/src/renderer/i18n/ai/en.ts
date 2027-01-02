@@ -51,6 +51,8 @@ export const en = {
   aiRegenerate: 'Regenerate',
   aiScopeSelection: '{count} elements selected',
   aiScopeSlide: 'Slide {n}',
+  aiScopeClearTitle: 'Clear the selection scope',
+  aiMindNoPictures: 'Mind cannot read pictures attached to a question yet.',
   aiAskBtn: 'Ask Mind',
   aiAskTitle: 'What should change about this {label}?',
   aiAskTitleMulti: 'What should change about these {count} elements?',

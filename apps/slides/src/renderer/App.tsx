@@ -340,6 +340,7 @@ import {
   trackInlineCommit,
 } from './active-edit'
 import * as fileActions from './file-actions'
+import { useMindHost } from './ai/use-mind-host'
 import {
   captureHistorySelection,
   restoreHistorySelection,
@@ -402,7 +403,7 @@ import type { NotesMath } from '../shared/notes-math'
 import { buildCtxItems } from './context-menu-items'
 
 // The AI panel (agent, providers, skills) is its own chunk: the web frame (cap 'ai' off) never loads it
-const AiPanel = lazy(() => import('./ai/AiPanel').then((m) => ({ default: m.AiPanel })))
+const AiDockPanel = lazy(() => import('./ai/AiDockPanel').then((m) => ({ default: m.AiDockPanel })))
 import { isMac, nextSelection } from './platform-modifiers'
 import * as placeholderNav from './placeholder-nav'
 
@@ -719,6 +720,8 @@ export function App() {
   // view-only document opens in Reading view with Save disabled. Re-queried per path
   // (open, Save As, rename); the stored AutoSave preference itself is left untouched.
   const uniwork = useSlidesUniworkState(window.slidesApi as SlidesUniworkSeam, path)
+  // the document's Mind, where this frame has it; else the AI dock keeps the earlier panel
+  const mindHost = useMindHost(path)
   const uniworkRef = useRef(uniwork)
   uniworkRef.current = uniwork
   const [commentsContext, setCommentsContext] = useState<SlidesCommentsContext | null>(null)
@@ -5633,8 +5636,11 @@ export function App() {
                 in-flight runs */}
             {aiSettings ? (
               <Suspense fallback={null}>
-                <AiPanel
+                <AiDockPanel
                   key={`${aiPanelKey}:${accountCut}`}
+                  mind={mindHost}
+                  documentName={path?.split(/[\\/]/).pop() ?? ''}
+                  onClearSelection={() => setSelectedIds([])}
                   restoreHistory={accountCut === 0}
                   slides={slides}
                   current={current}

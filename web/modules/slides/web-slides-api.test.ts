@@ -20,6 +20,7 @@ import {
   type DraftStore,
 } from '../../docs/bridge/draft-recovery'
 import { webLanguage } from '../../docs/bridge/browser'
+import { pathFor } from '../../docs/bridge/webapi'
 import { webText } from '../shared/i18n/strings-web'
 import { createFakeIdb } from '../../docs/bridge/testing/fake-idb'
 import { createMockPort, protocolError, type MockPort } from '../../docs/bridge/testing/mock-port'
@@ -146,6 +147,24 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+describe('the document’s Mind', () => {
+  it('is given to the document the frame was opened for, and to no other', async () => {
+    const mock = createMockPort()
+    const { fileId } = mock.seed('deck.pptx', FIXTURE)
+    Object.assign(mock.port, { getToken: async () => 't', refreshToken: async () => 't' })
+    const api = createWebSlidesApi({
+      client: mock.port,
+      capabilities: { ...SLIDES_WEB_CAPABILITIES },
+    }).slidesApi
+    mock.init({ documentId: fileId, apiBase: '/api', capabilities: { mindDocument: true } })
+
+    const opened = api.mindHost!(pathFor({ fileId, name: 'Renamed.pptx' }))
+    expect(await opened).not.toBeNull()
+    expect(await api.mindHost!(pathFor({ fileId: 'other', name: 'Copy.pptx' }))).toBeNull()
+    expect(api.mindKey!(pathFor({ fileId, name: 'Renamed.pptx' }))).toBe(fileId)
+  })
+})
+
 describe('slidesApi contract', () => {
   it('implements every preload method (no Proxy fallback)', async () => {
     const { api } = await setup()
@@ -171,6 +190,9 @@ describe('slidesApi contract', () => {
     // the web-only optional members (SlidesApi: the desktop never sets them)
     expect(Object.keys(api).filter((k) => !keys.includes(k))).toEqual([
       'noteDocumentMounted',
+      'mindHost',
+      'mindKey',
+      'mindRun',
       'openInDesktopApp',
       'presenterOpenAudience',
       'presenterCloseAudience',

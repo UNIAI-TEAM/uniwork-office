@@ -49,6 +49,8 @@ export const he = {
   aiRegenerate: 'צור מחדש',
   aiScopeSelection: 'נבחרו {count} רכיבים',
   aiScopeSlide: 'שקופית {n}',
+  aiScopeClearTitle: 'ביטול טווח הבחירה',
+  aiMindNoPictures: 'Mind עדיין לא יכול לקרוא תמונות שצורפו לשאלה.',
   aiAskBtn: 'שאל את Mind',
   aiAskTitle: 'מה לשנות ב{label} הזה?',
   aiAskTitleMulti: 'מה לשנות ב-{count} הפריטים האלה?',

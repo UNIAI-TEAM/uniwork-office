@@ -51,6 +51,8 @@ export const ru = {
   aiRegenerate: 'Сгенерировать заново',
   aiScopeSelection: 'Выбрано элементов: {count}',
   aiScopeSlide: 'Слайд {n}',
+  aiScopeClearTitle: 'Снять область выделения',
+  aiMindNoPictures: 'Mind пока не умеет читать изображения, приложенные к вопросу.',
   aiAskBtn: 'Спросить Mind',
   aiAskTitle: 'Что изменить в этом элементе ({label})?',
   aiAskTitleMulti: 'Что изменить в этих элементах ({count})?',

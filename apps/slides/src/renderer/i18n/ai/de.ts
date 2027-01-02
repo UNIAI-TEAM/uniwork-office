@@ -52,6 +52,8 @@ export const de = {
   aiRegenerate: 'Neu generieren',
   aiScopeSelection: '{count} Elemente ausgewählt',
   aiScopeSlide: 'Folie {n}',
+  aiScopeClearTitle: 'Auswahlbereich aufheben',
+  aiMindNoPictures: 'Mind kann an eine Frage angehängte Bilder noch nicht lesen.',
   aiAskBtn: 'Mind fragen',
   aiAskTitle: 'Was soll an diesem Element ({label}) geändert werden?',
   aiAskTitleMulti: 'Was soll an diesen {count} Elementen geändert werden?',

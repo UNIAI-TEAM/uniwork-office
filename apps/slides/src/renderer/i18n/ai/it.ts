@@ -51,6 +51,8 @@ export const it = {
   aiRegenerate: 'Rigenera',
   aiScopeSelection: '{count} elementi selezionati',
   aiScopeSlide: 'Diapositiva {n}',
+  aiScopeClearTitle: "Rimuovi l'ambito della selezione",
+  aiMindNoPictures: 'Mind non può ancora leggere le immagini allegate a una domanda.',
   aiAskBtn: 'Chiedi a Mind',
   aiAskTitle: 'Che cosa cambiare in questo/a {label}?',
   aiAskTitleMulti: 'Che cosa cambiare in questi {count} elementi?',

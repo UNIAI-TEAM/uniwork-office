@@ -51,6 +51,8 @@ export const pt = {
   aiRegenerate: 'Gerar novamente',
   aiScopeSelection: '{count} elementos selecionados',
   aiScopeSlide: 'Slide {n}',
+  aiScopeClearTitle: 'Remover o escopo da seleção',
+  aiMindNoPictures: 'O Mind ainda não consegue ler imagens anexadas a uma pergunta.',
   aiAskBtn: 'Perguntar ao Mind',
   aiAskTitle: 'O que mudar neste(a) {label}?',
   aiAskTitleMulti: 'O que mudar nestes {count} elementos?',

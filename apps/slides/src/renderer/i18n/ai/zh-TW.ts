@@ -48,6 +48,8 @@ export const zhTW = {
   aiRegenerate: '重新產生',
   aiScopeSelection: '已選取 {count} 個元素',
   aiScopeSlide: '第 {n} 張',
+  aiScopeClearTitle: '取消選中範圍',
+  aiMindNoPictures: 'Mind 目前無法讀取隨問題附上的圖片。',
   aiAskBtn: 'Mind 修改',
   aiAskTitle: '{label}需要做哪些修改?',
   aiAskTitleMulti: '這 {count} 個元素需要做哪些修改?',

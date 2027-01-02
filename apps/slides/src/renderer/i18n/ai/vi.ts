@@ -46,6 +46,8 @@ export const vi = {
   aiRegenerate: 'Tạo lại',
   aiScopeSelection: 'Đã chọn {count} phần tử',
   aiScopeSlide: 'Trang chiếu {n}',
+  aiScopeClearTitle: 'Xóa phạm vi đã chọn',
+  aiMindNoPictures: 'Mind chưa đọc được ảnh gửi kèm câu hỏi.',
   aiAskBtn: 'Hỏi Mind',
   aiAskTitle: 'Cần thay đổi điều gì về {label} này?',
   aiAskTitleMulti: 'Cần thay đổi điều gì về {count} phần tử này?',

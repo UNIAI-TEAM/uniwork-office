@@ -51,6 +51,8 @@ export const ko = {
   aiRegenerate: '다시 생성',
   aiScopeSelection: '요소 {count}개 선택됨',
   aiScopeSlide: '슬라이드 {n}',
+  aiScopeClearTitle: '선택 범위 해제',
+  aiMindNoPictures: 'Mind는 아직 질문에 첨부한 그림을 읽을 수 없습니다.',
   aiAskBtn: 'Mind 수정 요청',
   aiAskTitle: '이 {label}을(를) 어떻게 바꿀까요?',
   aiAskTitleMulti: '이 {count}개 요소를 어떻게 바꿀까요?',

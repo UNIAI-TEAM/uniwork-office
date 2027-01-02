@@ -51,6 +51,8 @@ export const hu = {
   aiRegenerate: 'Újragenerálás',
   aiScopeSelection: '{count} elem kijelölve',
   aiScopeSlide: '{n}. dia',
+  aiScopeClearTitle: 'Kijelölési hatókör törlése',
+  aiMindNoPictures: 'A Mind még nem tudja olvasni a kérdéshez csatolt képeket.',
   aiAskBtn: 'Mind kérdezése',
   aiAskTitle: 'Mit módosítsunk ezen: {label}?',
   aiAskTitleMulti: 'Mit módosítsunk ezeken az elemeken ({count})?',

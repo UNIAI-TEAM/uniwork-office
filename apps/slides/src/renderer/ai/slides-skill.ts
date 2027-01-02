@@ -2316,7 +2316,7 @@ async function executeTool(
           }
           lastErr = res.error ?? t('aiErrUnknown')
           if (writerRefusalIsFinal(res.code)) {
-            if (res.code === 'run_limit_reached') runLimited = true
+            if (res.code === 'run_limit_reached' || res.code === 'mind_turn_over') runLimited = true
             refusedPages.add(pageIndex)
             break
           }

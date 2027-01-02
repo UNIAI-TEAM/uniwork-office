@@ -49,6 +49,7 @@ import {
 } from '../../../apps/slides/src/session'
 import type {
   DeckChange,
+  DeckHistoryState,
   ExportImagesOp,
   ExportImagesResult,
   ExportPdfOp,
@@ -77,6 +78,8 @@ import type { DraftHost, DraftRecovery } from '../../docs/bridge/draft-recovery'
 import { TIMEOUTS, errorCode } from '../../docs/bridge/frame-port'
 import type { ModuleBridgePort } from '../../docs/bridge/module-bridge'
 import { idFromPath, pathFor } from '../../docs/bridge/webapi'
+import { frameMindHost } from '../shared/ai/mind-client'
+import { frameAiRun } from '../shared/ai-run'
 import { bridgeDownloadCap, downloadVia, revisionOf } from '../shared/conflict-dialog'
 import { createRemoteVersion, type RemoteVersion } from '../shared/remote-version'
 import { bindLagDetectorPort, documentMounted, queueDocumentLoaded } from '../shared/lag-detector'
@@ -275,8 +278,9 @@ export function createWebSlidesApi(
   const editorStartMs = opts.editorStartMs ?? TIMEOUTS.editorStart
   /** AI-generated pages waiting to land (the desktop keeps temp files) */
   const generatedPages = createGeneratedPageStore()
+  const mindHost = frameMindHost(port)
 
-  const historyEvents = listeners<{ canUndo: boolean; canRedo: boolean }>()
+  const historyEvents = listeners<DeckHistoryState>()
   const deckEvents = listeners<DeckChange>()
   const openedEvents = listeners<OpenResult>()
   const renamedEvents = listeners<string>()
@@ -1190,6 +1194,15 @@ export function createWebSlidesApi(
     onHistoryChanged: (handler) => historyEvents.add(handler),
     onDeckChanged: (handler) => deckEvents.add(handler),
     consumeHeadlessExport: async () => null,
+    // the document's Mind, where the host grants it (capability `mindDocument`); it is the Mind of
+    // the document the frame was opened for, not of one opened or saved as inside it
+    mindHost: async (path: string) =>
+      idFromPath(path) === (await port.whenInitialized()).documentId ? mindHost() : null,
+    mindKey: idFromPath,
+    mindRun: (running: boolean, stop?: () => void) => {
+      if (running) frameAiRun.begin('mind', stop)
+      else frameAiRun.end('mind')
+    },
     headlessExportDone: noop,
 
     // engine: text, shapes, geometry

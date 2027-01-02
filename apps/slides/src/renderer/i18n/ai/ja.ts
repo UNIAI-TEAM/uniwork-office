@@ -50,6 +50,8 @@ export const ja = {
   aiRegenerate: '再生成',
   aiScopeSelection: '{count} 個の要素を選択中',
   aiScopeSlide: 'スライド {n}',
+  aiScopeClearTitle: '選択範囲を解除',
+  aiMindNoPictures: 'Mind は質問に添付された画像をまだ読み取れません。',
   aiAskBtn: 'Mind に修正依頼',
   aiAskTitle: 'この{label}をどう変更しますか?',
   aiAskTitleMulti: 'これら {count} 個の要素をどう変更しますか?',
