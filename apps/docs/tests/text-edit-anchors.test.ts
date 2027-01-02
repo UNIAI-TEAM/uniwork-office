@@ -19,7 +19,9 @@ vi.mock('@genoffice/docx-engine', async (original) => {
   const real = await original<typeof import('@genoffice/docx-engine')>()
   const patchParagraphText: typeof real.patchParagraphText = (...args) =>
     path.rebuild ? null : real.patchParagraphText(...args)
-  return { ...real, patchParagraphText }
+  const mapParagraphText: typeof real.mapParagraphText = (xml) =>
+    path.rebuild ? null : real.mapParagraphText(xml)
+  return { ...real, patchParagraphText, mapParagraphText }
 })
 
 const XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
@@ -231,7 +233,7 @@ describe.each([
       const out = await saved(REF_P, type('Target', 3, 'X'))
       expect(out.refFields).toBe(1)
       expect(out.texts[0]).toBe('See TarXget above')
-      expect(out.kinds[0]).toBe('generated')
+      expect(out.kinds[0]).toBe(rebuild ? 'generated' : 'xml')
     })
   })
 
@@ -327,7 +329,7 @@ describe.each([
     it('keeps its anchors when part of the word is deleted', async () => {
       const out = await saved(COMMENT_P, remove('marked', 0, 3), COMMENTS)
       expect(out.comment).toEqual([1, 1, 1])
-      if (!rebuild) expect(out.kinds).toEqual(['generated'])
+      if (!rebuild) expect(out.kinds).toEqual(['xml'])
     })
 
     it('is anchored once when its paragraph is joined to the one before or after', async () => {
@@ -380,7 +382,7 @@ describe.each([
       const out = await saved(SMART, type('xyz', 1, 'Q'))
       expect(out.texts).toEqual(['abc xQyz def'])
       if (!rebuild) {
-        expect(out.kinds).toEqual(['generated'])
+        expect(out.kinds).toEqual(['xml'])
         expect(out.body).toContain(
           `<w:smartTag w:uri="urn:x" w:element="place">${R('xQyz')}</w:smartTag>`,
         )

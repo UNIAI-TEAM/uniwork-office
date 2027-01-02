@@ -502,6 +502,8 @@ export type SaveBlock = (
       xml: string
       docxIndex?: number
       replaceImage?: { base64: string; mime: NewImage['mime'] }
+      /** the block's own bytes with text edited: its inline content controls are still in it */
+      keptBytes?: true
     }
   /** a new inline image; bytes become word/media/... + relationship */
   | { kind: 'image'; image: NewImage }
@@ -2331,7 +2333,9 @@ export async function saveDocx(
         part: parts.length,
         docxIndex: fbDocxIndex,
         // a paragraph patched in place still has its controls
-        keptBytes: fb.kind === 'generated' && !!fb.block.rawParagraph,
+        keptBytes:
+          (fb.kind === 'generated' && !!fb.block.rawParagraph) ||
+          (fb.kind === 'xml' && !!fb.keptBytes),
       })
     parts.push(xml)
   }

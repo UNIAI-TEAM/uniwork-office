@@ -3138,7 +3138,12 @@ export function pmDocToSavePlan(
           pushBlock({ kind: 'original', docxIndex: idx! })
           continue
         }
-        const block: SaveBlock = { kind: 'xml', xml: inPlaceXml, docxIndex: idx! }
+        const block: SaveBlock = {
+          kind: 'xml',
+          xml: inPlaceXml,
+          docxIndex: idx!,
+          keptBytes: true,
+        }
         textInPlace.add(block)
         pushBlock(block)
         continue
@@ -5353,9 +5358,29 @@ function runIdentity(run: Run): RunIdentity {
   }
 }
 
+/**
+ * Text the writer below must not place by position: Word replaces what a data-bound or placeholder
+ * control holds, and typed text can land on the wrong side of a bookmark. Such a paragraph is
+ * left to keepRawParagraph, which refuses what it cannot place.
+ */
+const UNPLACEABLE_TEXT =
+  /<w(?:1[0-9])?:dataBinding[\s/>]|<w:showingPlcHdr[\s/>]|<w:bookmarkStart[\s/>]/
+
+/** whether every run reads as one the editor loaded: a dropped record (an accepted format
+ *  change) is not part of the key the writer compares, and its bytes would bring it back */
+function keepsRunProps(original: Run[], after: Run[]): boolean {
+  const loaded = inlineToRuns(runsToInline(original))
+  const keys = (runs: Run[]) => mergeRuns(runs).map(runPropsKey)
+  if (loaded.some((run) => run.rPrChange)) return keys(loaded).join() === keys(after).join()
+  const known = new Set(loaded.map(runPropsKey))
+  return after.every((run) => known.has(runPropsKey(run)))
+}
+
 /** the original paragraph's XML with the edit's text written into it, when text is all that changed */
 function paragraphTextEditedInPlace(original: Block, generated: GeneratedBlock): string | null {
   if (!original.originalXml || !original.runs || original.blockRevision) return null
+  if (UNPLACEABLE_TEXT.test(original.originalXml)) return null
+  if (!keepsRunProps(original.runs, generated.runs)) return null
   if (
     signatureOfBlock({ ...original, runs: [] }) !== signatureOfGenerated({ ...generated, runs: [] })
   )
