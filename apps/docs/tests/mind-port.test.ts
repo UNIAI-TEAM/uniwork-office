@@ -467,6 +467,30 @@ describe('Word’s Mind port under a card of "ask"', () => {
     expect(lines.map((line) => line.where)).toEqual([goes('willDeleteRow', 'Pear')])
   })
 
+  it('says a table goes, however the deletion names it', async () => {
+    const w = wired()
+    const para = (text: string) => ({
+      type: 'docParagraph',
+      content: text ? [{ type: 'text', text }] : [],
+    })
+    const table = (text: string) => ({
+      type: 'docTable',
+      content: [
+        { type: 'docTableRow', content: [{ type: 'docTableCell', content: [para(text)] }] },
+      ],
+    })
+    w.editor.commands.setContent({
+      type: 'doc',
+      content: [table('Item'), para('Beta'), table('')],
+    })
+    const ops = [{ op: 'deleteBlocks', target: { nodeType: 'table' } }]
+
+    expect(await said(w, 'apply_ops', { ops })).toEqual([
+      mindText(getLang(), 'willDeleteTable', { text: 'Item' }),
+      mindText(getLang(), 'willDeleteEmptyTable'),
+    ])
+  })
+
   it('shows no card for an edit that an earlier one of the card moves', () => {
     const w = wired()
     const remove = {

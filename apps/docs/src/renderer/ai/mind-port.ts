@@ -212,6 +212,31 @@ function tableLines(doc: Node, name: string, op: object): string[] {
   return lines.length > 0 ? lines : general
 }
 
+/**
+ * One line per block of a deletion that takes a table, by number or by asking for tables: the card
+ * says the table goes, not only what is written in it. Null for a deletion of no table.
+ */
+function tablesGone(doc: Node, target: unknown, named: readonly unknown[]): string[] | null {
+  const isTable = (i: number): boolean => doc.maybeChild(i)?.type.name === 'docTable'
+  let blocks = named.filter((i): i is number => typeof i === 'number' && !!doc.maybeChild(i))
+  const kind = target && typeof target === 'object' && 'nodeType' in target ? target.nodeType : ''
+  if (named.length === 0 && (kind === 'table' || kind === 'docTable')) {
+    const holds =
+      target && typeof target === 'object' && 'containsText' in target
+        ? String(target.containsText)
+        : ''
+    doc.forEach((block, _, i) => {
+      if (isTable(i) && block.textContent.includes(holds)) blocks = [...blocks, i]
+    })
+  }
+  if (!blocks.some(isTable)) return null
+  return blocks.map((i) => {
+    const text = quote(doc, i)
+    if (!text) return say(isTable(i) ? 'willDeleteEmptyTable' : 'willDelete')
+    return placed(doc, say(isTable(i) ? 'willDeleteTable' : 'willDeleteText', { text }), i)
+  })
+}
+
 /** what one op of `apply_ops` does, and to which words where it names its blocks */
 function opLines(doc: Node, op: unknown): string[] {
   if (!op || typeof op !== 'object' || !('op' in op) || typeof op.op !== 'string') {
@@ -232,19 +257,15 @@ function opLines(doc: Node, op: unknown): string[] {
   const target = 'target' in op ? op.target : undefined
   const named =
     target && typeof target === 'object' && 'blockIndexes' in target ? target.blockIndexes : []
+  if (key === 'willDelete') {
+    const gone = tablesGone(doc, target, Array.isArray(named) ? named : [])
+    if (gone) return gone
+  }
   const blocks = (Array.isArray(named) ? named : []).filter((i) => quote(doc, i) !== '')
   if (blocks.length === 0) return [say(key)]
   const first = blocks[0] as number
   const text = quote(doc, first)
   if (key === 'willDelete') {
-    const table = (i: unknown): boolean => doc.child(i as number).type.name === 'docTable'
-    if (blocks.some(table)) {
-      return blocks.map((i) => {
-        const words = { text: quote(doc, i) }
-        const what = say(table(i) ? 'willDeleteTable' : 'willDeleteText', words)
-        return placed(doc, what, i)
-      })
-    }
     const run = blocks.every((i, at) => i === first + at)
     if (blocks.length > 1 && run) {
       const to = quote(doc, blocks.at(-1))
