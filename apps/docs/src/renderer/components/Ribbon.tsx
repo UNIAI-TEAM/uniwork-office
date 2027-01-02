@@ -82,7 +82,12 @@ import {
   setSelectionAlign,
 } from '../editor/direction'
 import { bringForward, bringToFront, sendBackward, sendToBack } from '../editor/floating-z-order'
-import { pickWrap, wrapModeOf } from '../editor/arrange-target'
+import {
+  flipSelectedObject,
+  pickWrap,
+  rotateSelectedObject,
+  wrapModeOf,
+} from '../editor/arrange-target'
 import { selectedBoxIndex } from '../editor/selected-box'
 import { setInactiveSelectionShown } from '../editor/inactive-selection'
 import { stepParagraphIndent } from '../editor/indent'
@@ -1321,28 +1326,13 @@ function RibbonInner({
     if (picked) await replace(`data:${picked.mime};base64,${picked.base64}`)
   }
 
+  /** turn the selected picture by `deltaDeg` clockwise: a block one or one among the text */
   const rotatePicture = (deltaDeg: number) => {
-    if (!canEdit) return
-    const attrs = editor.getAttributes('docProtected')
-    if (attrs?.blockType !== 'image') return
-    const next = ((((Number(attrs.imageRotDeg) || 0) + deltaDeg) % 360) + 360) % 360
-    editor
-      .chain()
-      .focus()
-      .updateAttributes('docProtected', { imageRotDeg: next || null })
-      .run()
+    if (canEdit) rotateSelectedObject(ed, null, deltaDeg)
   }
 
   const flipPicture = (axis: 'h' | 'v') => {
-    if (!canEdit) return
-    const attrs = editor.getAttributes('docProtected')
-    if (attrs?.blockType !== 'image') return
-    const key = axis === 'h' ? 'imageFlipH' : 'imageFlipV'
-    editor
-      .chain()
-      .focus()
-      .updateAttributes('docProtected', { [key]: !attrs[key] })
-      .run()
+    if (canEdit) flipSelectedObject(ed, null, axis)
   }
 
   /** Set one side of the picture; with the aspect ratio locked the other side follows */
@@ -2839,46 +2829,42 @@ function RibbonInner({
                   </span>
                   <span>{t('ribbonReplacePicture')}</span>
                 </button>
-                {!fs.inlinePicture && (
-                  <>
-                    <div className="rb-col">
-                      <button
-                        className="rb-small"
-                        disabled={!canEdit}
-                        onClick={() => rotatePicture(90)}
-                      >
-                        <IconRotateRight size={18} />
-                        <span>{t('ribbonRotateRight')}</span>
-                      </button>
-                      <button
-                        className="rb-small"
-                        disabled={!canEdit}
-                        onClick={() => rotatePicture(-90)}
-                      >
-                        <IconRotateLeft size={18} />
-                        <span>{t('ribbonRotateLeft')}</span>
-                      </button>
-                    </div>
-                    <div className="rb-col">
-                      <button
-                        className={fs.imageFlipH ? 'rb-small active' : 'rb-small'}
-                        disabled={!canEdit}
-                        onClick={() => flipPicture('h')}
-                      >
-                        <IconFlipH size={18} />
-                        <span>{t('ribbonFlipH')}</span>
-                      </button>
-                      <button
-                        className={fs.imageFlipV ? 'rb-small active' : 'rb-small'}
-                        disabled={!canEdit}
-                        onClick={() => flipPicture('v')}
-                      >
-                        <IconFlipV size={18} />
-                        <span>{t('ribbonFlipV')}</span>
-                      </button>
-                    </div>
-                  </>
-                )}
+                <div className="rb-col">
+                  <button
+                    className="rb-small"
+                    disabled={!canEdit}
+                    onClick={() => rotatePicture(90)}
+                  >
+                    <IconRotateRight size={18} />
+                    <span>{t('ribbonRotateRight')}</span>
+                  </button>
+                  <button
+                    className="rb-small"
+                    disabled={!canEdit}
+                    onClick={() => rotatePicture(-90)}
+                  >
+                    <IconRotateLeft size={18} />
+                    <span>{t('ribbonRotateLeft')}</span>
+                  </button>
+                </div>
+                <div className="rb-col">
+                  <button
+                    className={fs.imageFlipH ? 'rb-small active' : 'rb-small'}
+                    disabled={!canEdit}
+                    onClick={() => flipPicture('h')}
+                  >
+                    <IconFlipH size={18} />
+                    <span>{t('ribbonFlipH')}</span>
+                  </button>
+                  <button
+                    className={fs.imageFlipV ? 'rb-small active' : 'rb-small'}
+                    disabled={!canEdit}
+                    onClick={() => flipPicture('v')}
+                  >
+                    <IconFlipV size={18} />
+                    <span>{t('ribbonFlipV')}</span>
+                  </button>
+                </div>
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupAdjust')}</div>
             </div>

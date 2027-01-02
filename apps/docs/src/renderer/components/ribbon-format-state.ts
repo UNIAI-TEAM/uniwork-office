@@ -360,8 +360,8 @@ export function computeFormatState(
     imageHeightPx: num(
       inlinePic ? inlinePic.heightPx : pictureBox ? box?.heightPx : protAttrs.imageHeightPx,
     ),
-    imageFlipH: !!protAttrs.imageFlipH,
-    imageFlipV: !!protAttrs.imageFlipV,
+    imageFlipH: inlinePic ? !!inlinePic.flipH : !!protAttrs.imageFlipH,
+    imageFlipV: inlinePic ? !!inlinePic.flipV : !!protAttrs.imageFlipV,
     imageHasDocxIndex: protAttrs.docxIndex != null,
     imageKey: imageSelected ? ed.state.selection.from : null,
     textboxSelected: !!box && !pictureBox,

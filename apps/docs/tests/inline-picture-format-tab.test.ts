@@ -111,6 +111,27 @@ describe('Picture Format on a picture in a line of text', () => {
   })
 })
 
+describe('Picture Format turns a picture in a line of text', () => {
+  it('rotates and flips it: our tab had these for a picture alone in its line', async () => {
+    const { editor, pos, render, container } = await mount(ALONE, 'docInlineImage')
+    const button = (key: Parameters<typeof t>[0]) =>
+      [...container.querySelectorAll<HTMLButtonElement>('.ribbon-body button.rb-small')].find(
+        (b) => b.textContent === t(key),
+      )!
+    act(() => button('ribbonRotateRight').click())
+    expect(editor.state.doc.nodeAt(pos)!.attrs.rotDeg).toBe(90)
+    render()
+    act(() => button('ribbonRotateLeft').click())
+    expect(editor.state.doc.nodeAt(pos)!.attrs.rotDeg).toBeNull()
+    render()
+    act(() => button('ribbonFlipH').click())
+    expect(editor.state.doc.nodeAt(pos)!.attrs.flipH).toBe(true)
+    render()
+    expect(button('ribbonFlipH').className).toContain('active')
+    expect(button('ribbonFlipV').className).not.toContain('active')
+  })
+})
+
 describe('Picture Format on a picture alone in its paragraph', () => {
   it('keeps its controls, and the Home tab shows and sets the alignment of its paragraph', async () => {
     const { editor, pos, render, tipped, showHome } = await mount(ALONE, 'docInlineImage')
