@@ -715,7 +715,7 @@ export function createHtmlSkillCore(
     if (!access.writePage)
       return { output: 'page generation is not available here', isError: true, summary }
     const kept = keepsHidden(spec.kind === 'design' ? 'plan_page' : 'write_document')
-    if (kept) return { ...kept, summary }
+    if (kept) return { ...kept, summary: t('aiToolWritePageFailed') }
     const result = await access.writePage(spec, currentSignal)
     if (!result.ok || !result.html)
       return {
@@ -1128,7 +1128,7 @@ export function createHtmlSkillCore(
             }
           const mode = planMode(call.input.mode, text)
           const kept = mode === 'new' || mode === 'redesign' ? keepsHidden(call.name) : null
-          if (kept) return { ...kept, summary: t('aiToolPlan') }
+          if (kept) return { ...kept, summary: t('aiToolPlanRejected') }
           const spec: BriefPlanSpec = {
             mode,
             notes: str(call.input.notes),

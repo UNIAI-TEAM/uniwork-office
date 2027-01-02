@@ -3,6 +3,7 @@ import { buildParseMap } from '../src/renderer/document/parse-map'
 import { compileOps, type HtmlOp } from '../src/renderer/document/ops'
 import { applyPatches } from '../src/renderer/document/patch'
 import { buildProjection } from '../src/renderer/ai/redact'
+import { t } from '../src/renderer/i18n/locale'
 import { createHtmlSkillCore, type HtmlDocAccess } from '../src/renderer/ai/tools'
 
 /**
@@ -59,13 +60,13 @@ function page(initial = PAGE) {
 
 describe('a write of the model that would take a withheld word away', () => {
   it.each([
-    ['write_document', { plan: 'a page about cats' }],
-    ['plan_page', { mode: 'new' }],
-    ['plan_page', { mode: 'redesign' }],
-  ])('%s %j is refused before anything is written or asked', async (name, input) => {
+    ['write_document', { plan: 'a page about cats' }, 'aiToolWritePageFailed'],
+    ['plan_page', { mode: 'new' }, 'aiToolPlanRejected'],
+    ['plan_page', { mode: 'redesign' }, 'aiToolPlanRejected'],
+  ] as const)('%s %j is refused before anything is written or asked', async (name, input, says) => {
     const doc = page()
     const out = await doc.run(name, input)
-    expect(out).toMatchObject({ isError: true })
+    expect(out).toMatchObject({ isError: true, summary: t(says) })
     expect(out.mutated).toBeFalsy()
     expect(out.output).toContain('{{client}}')
     expect(out.output).not.toContain(SECRET)
