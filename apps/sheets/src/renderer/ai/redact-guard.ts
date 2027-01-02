@@ -34,6 +34,7 @@ import {
   parseRange,
   type RangeBounds,
 } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { shiftMarksThroughOps } from '../redact-marks-shift'
 import { placeholderSource, type CellMark, type RedactionIndex } from './redact'
 
 export interface RedactionRefusal {
@@ -185,6 +186,25 @@ const SHIFTS: Record<string, (op: Record<string, unknown>) => (mark: CellMark) =
   },
 }
 
+/** How the cells of the sheet move with an op, as the journal writes it down. */
+const MOVES: Record<
+  string,
+  (op: Record<string, unknown>) => Parameters<typeof shiftMarksThroughOps>[1][number]
+> = {
+  insert_rows: (op) => ({ kind: 'insert-rows', index: rowStart(op.row), count: spanOf(op.count) }),
+  delete_rows: (op) => ({ kind: 'remove-rows', index: rowStart(op.row), count: spanOf(op.count) }),
+  insert_cols: (op) => ({
+    kind: 'insert-cols',
+    index: colStart(op.column),
+    count: spanOf(op.count),
+  }),
+  delete_cols: (op) => ({
+    kind: 'remove-cols',
+    index: colStart(op.column),
+    count: spanOf(op.count),
+  }),
+}
+
 /** Excel's grid limits, used where an op covers a whole row or column band. */
 const MAX_ROW = 1_048_575
 const MAX_COLUMN = 16_383
@@ -316,6 +336,10 @@ function refusalAt(
  * The whole batch is checked before any of it runs, so a refusal leaves the
  * workbook exactly as it was — `propose_operations` is all-or-nothing, and a
  * partially applied batch would leave the reader unable to tell what happened.
+ *
+ * An op names its cells as they are once the ops before it have run, so the marks
+ * here move with each row and column the batch puts in or deletes, and a sheet it
+ * renames is known by the new name from then on.
  */
 export function redactGuardForOps(
   ops: readonly unknown[],
@@ -324,21 +348,32 @@ export function redactGuardForOps(
   sheetIdOf: (sheetName: string) => string | undefined = () => undefined,
 ): RedactionRefusal | null {
   if (index.isEmpty) return null
+  const moved = new Map<string, readonly CellMark[]>()
+  const marksFor = (id: string) => moved.get(id) ?? index.marksFor(id)
+  const renamed = new Map<string, string>()
+  // over MCP a sheet goes by its coming name until the rename has run
+  const idOf = (idOrName: string) => renamed.get(idOrName.trim().toLowerCase()) ?? idOrName
   for (const raw of ops) {
     if (typeof raw !== 'object' || raw === null) continue
     const op = raw as Record<string, unknown>
     const name = String(op.op ?? '')
     if (!name) continue
-    const sheetId = typeof op.sheetId === 'string' ? op.sheetId : ''
+    const sheetId = typeof op.sheetId === 'string' ? idOf(op.sheetId) : ''
     if (!sheetId) continue
+    if (name === 'rename_sheet' && typeof op.name === 'string') {
+      renamed.set(op.name.trim().toLowerCase(), sheetId)
+    }
 
     const reads = READS[name]
     if (reads) {
       for (const site of reads(op)) {
+        const named = site.sheetId ?? site.sheetName
         const readSheetId =
-          site.sheetId ?? (site.sheetName !== undefined ? sheetIdOf(site.sheetName) : sheetId)
+          named === undefined
+            ? sheetId
+            : (renamed.get(named.trim().toLowerCase()) ?? site.sheetId ?? sheetIdOf(named))
         if (!readSheetId) continue
-        for (const mark of index.marksFor(readSheetId)) {
+        for (const mark of marksFor(readSheetId)) {
           if (!intersects(mark, site.bounds)) continue
           return refusalAt(
             mark,
@@ -351,7 +386,7 @@ export function redactGuardForOps(
       }
     }
 
-    const marks = index.marksFor(sheetId)
+    const marks = marksFor(sheetId)
     if (marks.length === 0) continue
     const sheetName = sheetNameOf(sheetId)
 
@@ -367,6 +402,7 @@ export function redactGuardForOps(
           `${name} would shift a cell withheld from the model out from under its mark`,
         )
       }
+      moved.set(sheetId, shiftMarksThroughOps(marks, [MOVES[name]!(op)]))
       continue
     }
 
@@ -396,6 +432,8 @@ export function redactGuardForOps(
           `those values, so it cannot have meant to replace them; write around it instead`,
       )
     }
+    const move = MOVES[name]
+    if (move) moved.set(sheetId, shiftMarksThroughOps(marks, [move(op)]))
   }
   return null
 }
