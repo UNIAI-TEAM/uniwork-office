@@ -152,6 +152,8 @@ export function redactGuardFor(
 
   if (name === 'findReplace') {
     if (!find) return null
+    // held to a page, an element or the first hit: the executor sees what it really changes
+    if (op.slideIndex !== undefined || op.elementId !== undefined || op.firstOnly) return null
     // The haystack keeps its case when the search does, so the needle must too.
     // Lowercasing it unconditionally made a case-sensitive search unable to match
     // anything with a capital letter — which silently under-refuses.

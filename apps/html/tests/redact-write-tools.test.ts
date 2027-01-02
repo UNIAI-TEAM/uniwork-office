@@ -115,6 +115,54 @@ describe('a write of the model that would take a withheld word away', () => {
     expect(buildProjection(text, buildParseMap(text, 9, null)).view).not.toContain(SECRET)
   })
 
+  const TWINS = '<body><p>May</p><p data-gx-redact="name">May</p></body>'
+  const sidsOf = (text: string) =>
+    buildParseMap(text, 1, null)
+      .elements.filter((e) => e.tag === 'p')
+      .map((e) => e.sid)
+
+  it('a piece is put beside a hidden paragraph, and not into it', async () => {
+    const [, sid] = sidsOf(TWINS)
+    const insert = (position: string) => ({ op: 'insert_html', sid, position, html: '<i>x</i>' })
+    for (const position of ['prepend', 'append']) {
+      const doc = page(TWINS)
+      expect(await doc.run('apply_ops', { ops: [insert(position)] })).toMatchObject({
+        isError: true,
+      })
+      expect(doc.text()).toBe(TWINS)
+    }
+    const doc = page(TWINS)
+    const out = await doc.run('apply_ops', { ops: [insert('after')] })
+    expect(out.isError, out.output).toBeFalsy()
+    expect(doc.text()).toBe(TWINS.replace('</p></body>', '</p><i>x</i></body>'))
+    const inside = '<body><p data-gx-redact="name">a <b>May</b> b</p></body>'
+    const held = page(inside)
+    const bold = buildParseMap(inside, 1, null).elements.find((e) => e.tag === 'b')!.sid
+    expect(await held.run('apply_ops', { ops: [{ ...insert('after'), sid: bold }] })).toMatchObject(
+      { isError: true },
+    )
+    expect(held.text()).toBe(inside)
+  })
+
+  it('a word is replaced in the element named, whatever is hidden in another', async () => {
+    const [first, second] = sidsOf(TWINS)
+    const replace = { op: 'str_replace', old: 'May', new: 'June' }
+    for (const more of [
+      { sid: second },
+      { replace_all: true },
+      { sid: second, replace_all: true },
+    ]) {
+      const doc = page(TWINS)
+      const out = await doc.run('apply_ops', { ops: [{ ...replace, ...more }] })
+      expect(out).toMatchObject({ isError: true })
+      expect(doc.text()).toBe(TWINS)
+    }
+    const doc = page(TWINS)
+    const out = await doc.run('apply_ops', { ops: [{ ...replace, sid: first }] })
+    expect(out.isError, out.output).toBeFalsy()
+    expect(doc.text()).toBe(TWINS.replace('<p>May', '<p>June'))
+  })
+
   it('a page that hides nothing is written whole', async () => {
     const doc = page('<h1>Title</h1>')
     expect((await doc.run('write_document', { plan: 'x' })).isError).toBeFalsy()

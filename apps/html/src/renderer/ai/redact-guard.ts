@@ -17,8 +17,8 @@ import type { ElementEntry } from '../document/parse-map'
  *
  * Every op except `str_replace` addresses one element by `sid`, and a withheld
  * region is a range in the same source string — so "does this op touch it" is an
- * interval intersection, with no position arithmetic and no before/after text
- * comparison. `str_replace` is an exact string match over the source, so the
+ * interval intersection. What is put beside an element changes nothing of it:
+ * there only the place counts. `str_replace` is an exact string match over the source, so the
  * same question is "does any occurrence of `old` land inside a withheld
  * region".
  *
@@ -30,9 +30,6 @@ import type { ElementEntry } from '../document/parse-map'
  * restyling and reordering an element that happens to sit next to a withheld
  * region are fine — the withheld characters themselves are untouched.
  */
-
-/** op fields that name an element the op will modify */
-const SID_FIELDS = ['sid', 'ref_sid'] as const
 
 export interface RedactionRefusal {
   reason: string
@@ -64,6 +61,14 @@ function hit(proj: RedactionProjection, e: ElementEntry | null): RedactionRefusa
   return null
 }
 
+/** Where `insert_html` puts its piece; null when the op names no place. */
+function placeOf(e: ElementEntry, position: unknown): number | null {
+  if (position === 'before') return e.range[0]
+  if (position === 'after') return e.range[1]
+  if (position === 'prepend') return e.inner[0]
+  return position === 'append' ? e.inner[1] : null
+}
+
 /**
  * Check a batch. Returns null when it may proceed.
  *
@@ -84,13 +89,15 @@ export function redactGuardForOps(
     if (name === 'str_replace') {
       const old = op.old
       if (typeof old !== 'string' || old === '') continue
-      // exact-string matching, same as the op itself
+      // exact-string matching, inside the element it names, same as the op itself
+      const [from, to] = elementOf(map, op.sid)?.range ?? [0, proj.raw.length]
       for (const s of proj.spans) {
         for (
           let at = proj.raw.indexOf(old, Math.max(0, s.rawFrom - old.length + 1));
           at !== -1;
           at = proj.raw.indexOf(old, at + 1)
         ) {
+          if (at < from || at + old.length > to) continue
           if (at >= s.rawFrom && at + old.length <= s.rawTo) {
             return {
               label: s.label,
@@ -106,10 +113,12 @@ export function redactGuardForOps(
       continue
     }
 
-    for (const field of SID_FIELDS) {
-      const refusal = hit(proj, elementOf(map, op[field]))
-      if (refusal) return { ...refusal, reason: `op #${i} (${name}): ${refusal.reason}` }
-    }
+    const e = elementOf(map, op.sid)
+    const at = name === 'insert_html' && e ? placeOf(e, op.position) : null
+    // at the edge of a region the check of the result tells on which side the piece is
+    if (at !== null && !proj.spans.some((s) => s.rawFrom < at && at < s.rawTo)) continue
+    const refusal = hit(proj, e) ?? hit(proj, elementOf(map, op.ref_sid))
+    if (refusal) return { ...refusal, reason: `op #${i} (${name}): ${refusal.reason}` }
   }
   return null
 }

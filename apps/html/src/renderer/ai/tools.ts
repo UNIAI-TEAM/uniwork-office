@@ -784,7 +784,15 @@ export function createHtmlSkillCore(
       const op = insertOp(map, selected !== null ? map.bySid.get(selected) : undefined, img)
       if (!op) return 'The document has no element to anchor an image to.'
       const text = access.getText()
-      if (redactGuardForOps([op], buildProjection(text, map), map))
+      const proj = buildProjection(text, map)
+      if (
+        redactGuardForOps([op], proj, map) ||
+        redactGuardForChange(
+          call.name,
+          proj,
+          applyPatches(text, compileOps(text, map, [op]).patches),
+        )
+      )
         return 'Cannot place the image in withheld content.'
       const fence = access.getEditFence?.()
       if (fence?.length && fenceViolation(map, compileOps(text, map, [op]).patches, fence))

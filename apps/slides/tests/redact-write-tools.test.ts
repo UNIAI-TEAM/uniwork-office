@@ -40,7 +40,7 @@ async function markedDeck(): Promise<Uint8Array> {
   const made = runTxn(opened, {
     ops: [
       box(0, [{ text: 'Call ' }, { text: SECRET, bold: true }]),
-      box(1, [{ text: 'Open words' }]),
+      box(1, [{ text: 'Open words 0901' }]),
       {
         op: 'addPicture',
         target: { slide: 0 },
@@ -233,6 +233,24 @@ describe("Mind's tools", () => {
       ops: [{ op: 'findReplace', find: 'Open', replace: 'New' }],
     })
     expect(r.isError, r.output).toBeFalsy()
+  })
+
+  it('apply_ops: a hidden word of another page does not stop a command held to one', async () => {
+    const r = await run('apply_ops', {
+      ops: [{ op: 'findReplace', find: '0901', replace: 'x', slideIndex: 1 }],
+    })
+    expect(r.isError, r.output).toBeFalsy()
+    expect(JSON.stringify(f.session().opened.deck.slides[1]!.elements)).toContain('Open words x')
+    expect(JSON.stringify(f.session().opened.deck.slides[0]!.elements)).toContain(SECRET)
+  })
+
+  it.each([
+    ['its page', () => ({ slideIndex: 0 })],
+    ['its box', () => ({ slideIndex: 0, elementId: f.slides[0]!.nodes[0]!.sourceId })],
+    ['the first hit', () => ({ firstOnly: true })],
+  ])('apply_ops: a part of a hidden word replaced by a command held to %s', async (_, held) => {
+    const op = { op: 'findReplace', find: '0901', replace: 'x', ...held() }
+    await refused(await run('apply_ops', { ops: [op] }))
   })
 
   it('apply_ops: a part of a hidden word replaced', async () => {
