@@ -1039,6 +1039,8 @@ export function App() {
   const bootPendingRef = useRef<Promise<
     [OpenDocxResult, boolean, AiDocContent | null, typeof aiPreset]
   > | null>(null)
+  /** the question queued for the start, once the shell answers */
+  const bootAskedRef = useRef<Promise<typeof aiPreset> | null>(null)
   const bootHandledRef = useRef(false)
   // A plain Save during startup belongs only to the initial named file.
   const openingSave = useRef<{ requested: boolean; path?: string } | null>({ requested: false })
@@ -2994,6 +2996,14 @@ export function App() {
     [],
   )
 
+  /** the question of the start goes with what the window was opened for, also when it is late */
+  const dropStartQuestion = useCallback(() => {
+    void bootAskedRef.current?.then(
+      (asked) => asked && discardHanded(aiHanded.current, asked),
+      () => {},
+    )
+  }, [aiHanded])
+
   useEffect(() => {
     if (!editor) return
     // The shell holds the previous tab on screen until this view has its editor,
@@ -3007,28 +3017,29 @@ export function App() {
     // (the AI panel carries the generate-from-prompt flow). StrictMode runs the mount
     // effect twice but the pending queues can only be consumed once, so the consume
     // Promise lives in a ref and its result is processed only once.
+    // into the line the moment it answers, so that a file or person that changes while the
+    // window still loads does not get it
+    bootAskedRef.current ??= window.desktop.consumeAiPreset().then((queued) => {
+      if (!queued?.text) return null
+      setShowAi(true)
+      localStorage.setItem('aidocs.showAi', '1')
+      const asked = {
+        text: queued.text,
+        nonce: Date.now(),
+        autoRun: queued.autoRun !== false,
+        delayMs: 120,
+        ...(queued.displayText ? { displayText: queued.displayText } : {}),
+        ...(isWebFrame() ? { uniworkOnly: true } : {}),
+      }
+      setAiPreset(asked)
+      return asked
+    })
     bootPendingRef.current ??= Promise.all([
       window.desktop.consumePendingOpenDocx(),
       // Still consume the one-shot new-blank flag so it doesn't leak into the next open
       window.desktop.consumeNewBlankDoc(),
       window.desktop.consumeAiDocContent(),
-      // into the line the moment it answers, so that a file or person that changes while the
-      // window still loads does not get it
-      window.desktop.consumeAiPreset().then((queued) => {
-        if (!queued?.text) return null
-        setShowAi(true)
-        localStorage.setItem('aidocs.showAi', '1')
-        const asked = {
-          text: queued.text,
-          nonce: Date.now(),
-          autoRun: queued.autoRun !== false,
-          delayMs: 120,
-          ...(queued.displayText ? { displayText: queued.displayText } : {}),
-          ...(isWebFrame() ? { uniworkOnly: true } : {}),
-        }
-        setAiPreset(asked)
-        return asked
-      }),
+      bootAskedRef.current,
     ])
     void bootPendingRef.current
       .then(async ([pending, , aiContent, asked]) => {
@@ -3046,6 +3057,8 @@ export function App() {
         if (outcome === 'ok') window.desktop.noteDocumentMounted?.()
         // another document took the place of the one the window was opened for
         let overtaken = outcome === 'superseded'
+        // its file did not open: a blank one takes its place. A password may still be given
+        const lost = Boolean(pending) && outcome !== 'ok' && outcome !== 'password'
         if (outcome === 'canceled') overtaken = (await resetFile()) === undefined
         if (aiContent && !pending && !overtaken) {
           const blank = currentDocGeneration()
@@ -3057,7 +3070,7 @@ export function App() {
           if (!overtaken) await applyAiDocContentImpl(fileCtxRef.current, aiContent)
         }
         // the question of the start goes with the opening it was for
-        if (asked && overtaken) discardHanded(aiHanded.current, asked)
+        if (asked && (overtaken || lost)) discardHanded(aiHanded.current, asked)
         if (asked && outcome === 'password' && pending && !pending.template)
           handedForPath(aiHanded.current, asked, pending.path)
         // a new document closes the panel where Mind does not open by itself
@@ -3067,7 +3080,7 @@ export function App() {
       // Open failures also land on a blank document, or the tab stays at "Opening…" forever
       .catch(() => {
         // what the window was opened for is not there: its question goes
-        setAiPreset(null)
+        dropStartQuestion()
         setBooted(true)
         if (bootHandledRef.current) return
         bootHandledRef.current = true
@@ -3092,7 +3105,7 @@ export function App() {
       unsubscribe()
       offAiPreset?.()
     }
-  }, [aiHanded, commitOpenedFile, editor, loadFile, resetFile, setAiPreset])
+  }, [aiHanded, commitOpenedFile, dropStartQuestion, editor, loadFile, resetFile, setAiPreset])
 
   const openFile = useCallback(
     () =>
@@ -3167,7 +3180,10 @@ export function App() {
   const cancelDocPwd = () => {
     setDocPwdPrompt(null)
     // canceling a boot-time open leaves no document: land on blank, not "Opening…"
-    if (!fileCtxRef.current.doc) void resetFile()
+    if (!fileCtxRef.current.doc) {
+      dropStartQuestion()
+      void resetFile()
+    }
   }
 
   /** apply the diff the Protect Document dialog produced (undefined field = unchanged) */

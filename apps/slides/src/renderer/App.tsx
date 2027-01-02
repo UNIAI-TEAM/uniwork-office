@@ -1457,9 +1457,11 @@ export function App() {
           showToast(err instanceof Error ? err.message : String(err), 'error')
         })
       })
+    const dropStartQuestion = () =>
+      void startAskedRef.current?.then((asked) => asked && discardHanded(aiHanded.current, asked))
     const off = window.slidesApi.onOpened((r) => {
       // the question of the start was for what the window was opened for, not for this deck
-      void startAskedRef.current?.then((asked) => asked && discardHanded(aiHanded.current, asked))
+      dropStartQuestion()
       applyOpen(r)
     })
     consumePendingRef.current ??= window.slidesApi.consumePendingOpen(FIT_WIDTH)
@@ -1499,7 +1501,7 @@ export function App() {
         if (bootHandledRef.current) return
         bootHandledRef.current = true
         // the deck the window was opened for is not there: its question goes
-        void startAskedRef.current?.then(() => setAiPreset(null))
+        dropStartQuestion()
         setBooted(true)
         if (!isWeb()) void bootBlank()
       })

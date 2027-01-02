@@ -90,68 +90,72 @@ const deck = (path: string) => ({
 })
 
 describe('a question handed over to Slides before the notice knows', () => {
-  heldQuestionScenarios(async (world) => {
-    let fire: (preset: { text: string; autoRun: boolean }) => void
-    let open: (result: unknown) => void
-    const api: Record<string, unknown> = {
-      consumePendingOpen: async () => deck('C:/d/a.pptx'),
-      isDirty: async () => false,
-      getRecentFiles: async () => [],
-      getAiSettings: async () => ({ provider: 'uniwork', providers: {} }),
-      beginHistoryBatch: () => world.preRun(false),
-      getSections: async () => [],
-      getComments: async () => [],
-      getNotes: async () => '',
-      getAnimations: async () => [],
-      listFonts: async () => [],
-      uniworkState: world.uniworkState,
-      onAiPreset: (handler: typeof fire) => {
-        fire = handler
-        return () => {}
-      },
-      onOpened: (handler: typeof open) => {
-        open = handler
-        return () => {}
-      },
-    }
-    Object.assign(window, {
-      slidesApi: new Proxy(api, {
-        get: (known, name: string) =>
-          name === 'capabilities'
-            ? undefined
-            : (known[name] ?? (name.startsWith('on') ? () => () => {} : async () => null)),
-      }),
-    })
-    const container = document.body.appendChild(document.createElement('div'))
-    const root = createRoot(container)
-    await act(async () => root.render(createElement(App)))
-    await heldSettle()
-    const input = () => container.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
-    return {
-      fire: async (text) => {
-        await act(async () => fire({ text, autoRun: true }))
-        await heldSettle()
-      },
-      fireTogether: async (first, second) => {
-        await act(async () => {
-          fire({ text: first, autoRun: true })
-          fire({ text: second, autoRun: true })
-        })
-        await heldSettle()
-      },
-      openOther: async () => {
-        await act(async () => open(deck('C:/d/b.pptx')))
-        await heldSettle()
-      },
-      runs: () => agentRuns,
-      box: () => input().value,
-      type: (text) => typeInto(input(), text),
-      unmount: () => {
-        act(() => root.unmount())
-        container.remove()
-      },
-    }
-  })
+  heldQuestionScenarios(
+    async (world) => {
+      let fire: (preset: { text: string; autoRun: boolean }) => void
+      let open: (result: unknown) => void
+      const api: Record<string, unknown> = {
+        consumePendingOpen: async () => deck('C:/d/a.pptx'),
+        isDirty: async () => false,
+        getRecentFiles: async () => [],
+        getAiSettings: async () => ({ provider: 'uniwork', providers: {} }),
+        beginHistoryBatch: () => world.preRun(false),
+        getSections: async () => [],
+        getComments: async () => [],
+        getNotes: async () => '',
+        getAnimations: async () => [],
+        listFonts: async () => [],
+        uniworkState: world.uniworkState,
+        onAiPreset: (handler: typeof fire) => {
+          fire = handler
+          return () => {}
+        },
+        onOpened: (handler: typeof open) => {
+          open = handler
+          return () => {}
+        },
+      }
+      Object.assign(window, {
+        desktop: world.files,
+        slidesApi: new Proxy(api, {
+          get: (known, name: string) =>
+            name === 'capabilities'
+              ? undefined
+              : (known[name] ?? (name.startsWith('on') ? () => () => {} : async () => null)),
+        }),
+      })
+      const container = document.body.appendChild(document.createElement('div'))
+      const root = createRoot(container)
+      await act(async () => root.render(createElement(App)))
+      await heldSettle()
+      const input = () => container.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
+      return {
+        fire: async (text) => {
+          await act(async () => fire({ text, autoRun: true }))
+          await heldSettle()
+        },
+        fireTogether: async (first, second) => {
+          await act(async () => {
+            fire({ text: first, autoRun: true })
+            fire({ text: second, autoRun: true })
+          })
+          await heldSettle()
+        },
+        openOther: async () => {
+          await act(async () => open(deck('C:/d/b.pptx')))
+          await heldSettle()
+        },
+        runs: () => agentRuns,
+        box: () => input().value,
+        type: (text) => typeInto(input(), text),
+        unmount: () => {
+          act(() => root.unmount())
+          container.remove()
+        },
+      }
+    },
+    { attaches: true },
+  )
 })
 
 /** the window as the shell opens it: a deck to load and a question queued for it */
@@ -205,6 +209,11 @@ async function starting(
     push: async (text: string) => {
       await act(async () => fire({ text, autoRun: true }))
     },
+    /** the shell cannot say what the window was opened for */
+    lost: async () => {
+      await act(async () => first.fail(new Error('no answer')))
+      await untilShown(ready)
+    },
     /** nothing to open: the window lays out a blank deck */
     blank: () => act(async () => first.give(null)),
     load: async () => {
@@ -226,6 +235,27 @@ async function starting(
 
 describe('the question Slides starts with', () => {
   startQuestionScenarios((world) => starting(world))
+
+  it('goes alone when the start fails, also when it answers late', async () => {
+    const world = heldWorld()
+    world.confirm()
+    await world.answer()
+    const editor = await starting(world, { newBlank: async () => deck('') })
+    try {
+      // it still waits when the start answers
+      await world.identityUnread()
+      await editor.push('ribbon job')
+      await editor.lost()
+      await editor.answerStart('start job')
+      await world.identityRead()
+      await heldSettle()
+      expect(editor.runs()).toEqual(['ribbon job'])
+      expect(editor.box()).toBe('')
+    } finally {
+      editor.unmount()
+      world.dispose()
+    }
+  })
 
   it('is dropped when another deck is opened while the blank one cannot be made', async () => {
     const world = heldWorld()

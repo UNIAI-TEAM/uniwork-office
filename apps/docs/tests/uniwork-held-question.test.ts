@@ -89,82 +89,93 @@ async function opened(name: string, text: string) {
 }
 
 describe('a question handed over to Docs before the notice knows', () => {
-  heldQuestionScenarios(async (world) => {
-    opening.wait = () => world.preRun(undefined)
-    let fire: (preset: { text: string; autoRun: boolean }) => void
-    let open: (result: unknown) => void
-    const first = await opened('A.docx', 'Price list')
-    const other = await opened('B.docx', 'Staff list')
-    const api: Record<string, unknown> = {
-      consumePendingOpenDocx: async () => first,
-      consumeNewBlankDoc: async () => false,
-      getAiSettings: async () => ({ provider: 'uniwork', providers: {} }),
-      getRecentFiles: async () => [],
-      docPasswordIntentRevision: async () => 0,
-      spellLanguages: async () => ['en'],
-      listDocsTabs: async () => [],
-      provideDocBytes: () => () => {},
-      uniworkState: world.uniworkState,
-      onAiPreset: (handler: typeof fire) => {
-        fire = handler
-        return () => {}
-      },
-      onOpenDocx: (handler: typeof open) => {
-        open = handler
-        return () => {}
-      },
-    }
-    window.desktop = new Proxy(api, {
-      get: (known, name: string) =>
-        name === 'capabilities'
-          ? undefined
-          : (known[name] ?? (name.startsWith('on') ? () => () => {} : async () => null)),
-    }) as unknown as typeof window.desktop
-    const container = document.body.appendChild(document.createElement('div'))
-    const root = createRoot(container)
-    await act(async () =>
-      root.render(createElement(LocaleProvider, { initial: 'en', children: createElement(App) })),
-    )
-    const shows = async (words: string) => {
-      for (let i = 0; i < 100; i++) {
-        if (container.querySelector('.ProseMirror')?.textContent?.includes(words)) break
-        await heldSettle(5)
+  heldQuestionScenarios(
+    async (world) => {
+      opening.wait = () => world.preRun(undefined)
+      let fire: (preset: { text: string; autoRun: boolean }) => void
+      let open: (result: unknown) => void
+      const first = await opened('A.docx', 'Price list')
+      const other = await opened('B.docx', 'Staff list')
+      const api: Record<string, unknown> = {
+        consumePendingOpenDocx: async () => first,
+        consumeNewBlankDoc: async () => false,
+        getAiSettings: async () => ({ provider: 'uniwork', providers: {} }),
+        getRecentFiles: async () => [],
+        docPasswordIntentRevision: async () => 0,
+        spellLanguages: async () => ['en'],
+        listDocsTabs: async () => [],
+        provideDocBytes: () => () => {},
+        uniworkState: world.uniworkState,
+        ...world.files,
+        onAiPreset: (handler: typeof fire) => {
+          fire = handler
+          return () => {}
+        },
+        onOpenDocx: (handler: typeof open) => {
+          open = handler
+          return () => {}
+        },
       }
-      await heldSettle()
-    }
-    await shows('Price')
-    const input = () => container.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
-    return {
-      fire: async (text) => {
-        await act(async () => fire({ text, autoRun: true }))
+      window.desktop = new Proxy(api, {
+        get: (known, name: string) =>
+          name === 'capabilities'
+            ? undefined
+            : (known[name] ?? (name.startsWith('on') ? () => () => {} : async () => null)),
+      }) as unknown as typeof window.desktop
+      const container = document.body.appendChild(document.createElement('div'))
+      const root = createRoot(container)
+      await act(async () =>
+        root.render(createElement(LocaleProvider, { initial: 'en', children: createElement(App) })),
+      )
+      const shows = async (words: string) => {
+        for (let i = 0; i < 100; i++) {
+          if (container.querySelector('.ProseMirror')?.textContent?.includes(words)) break
+          await heldSettle(5)
+        }
         await heldSettle()
-      },
-      fireTogether: async (first, second) => {
-        await act(async () => {
-          fire({ text: first, autoRun: true })
-          fire({ text: second, autoRun: true })
-        })
-        await heldSettle()
-      },
-      openOther: async () => {
-        await act(async () => open(other))
-        await shows('Staff')
-      },
-      runs: () => agentRuns,
-      box: () => input().value,
-      type: (text) => typeInto(input(), text),
-      unmount: () => {
-        act(() => root.unmount())
-        container.remove()
-      },
-    }
-  })
+      }
+      await shows('Price')
+      const input = () => container.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
+      return {
+        fire: async (text) => {
+          await act(async () => fire({ text, autoRun: true }))
+          await heldSettle()
+        },
+        fireTogether: async (first, second) => {
+          await act(async () => {
+            fire({ text: first, autoRun: true })
+            fire({ text: second, autoRun: true })
+          })
+          await heldSettle()
+        },
+        openOther: async () => {
+          await act(async () => open(other))
+          await shows('Staff')
+        },
+        runs: () => agentRuns,
+        box: () => input().value,
+        type: (text) => typeInto(input(), text),
+        unmount: () => {
+          act(() => root.unmount())
+          container.remove()
+        },
+      }
+    },
+    { attaches: true },
+  )
 })
+
+/** a file with a password, as the web frame recognises it */
+const ENCRYPTED = [
+  ...[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1],
+  ...Array<number>(512).fill(0),
+  ...Buffer.from('EncryptedPackage', 'utf16le'),
+]
 
 /** the window as the shell opens it: a document to load and a question queued for it */
 async function starting(
   world: Parameters<Parameters<typeof startQuestionScenarios>[0]>[0],
-  { pending = true, content = null as unknown } = {},
+  { pending = true, content = null as unknown, capabilities = undefined as unknown } = {},
 ) {
   const first = await opened('A.docx', 'Price list')
   const other = await opened('B.docx', 'Staff list')
@@ -196,7 +207,7 @@ async function starting(
   window.desktop = new Proxy(api, {
     get: (known, name: string) =>
       name === 'capabilities'
-        ? undefined
+        ? capabilities
         : (known[name] ?? (name.startsWith('on') ? () => () => {} : async () => null)),
   }) as unknown as typeof window.desktop
   const container = document.body.appendChild(document.createElement('div'))
@@ -220,11 +231,23 @@ async function starting(
       await untilShown(shows('Staff'))
     },
     /** the document of the start asks for its password */
-    locked: async () => {
+    locked: async (template = false) => {
       await act(async () =>
-        document_.give({ needsPassword: true, path: first.path, name: first.name }),
+        document_.give({ needsPassword: true, path: first.path, name: first.name, template }),
       )
       await clockStep(200)
+    },
+    /** the document of the start cannot be shown: a blank one takes its place */
+    broken: async (bytes: number[]) => {
+      const dataUrl =
+        'data:application/octet-stream;base64,' + Buffer.from(bytes).toString('base64')
+      await act(async () => document_.give({ ...first, dataUrl }))
+      await untilShown(() => container.querySelector('textarea.ai-input') !== null)
+    },
+    /** the shell cannot say what the window was opened for */
+    lost: async () => {
+      await act(async () => document_.fail(new Error('no answer')))
+      await untilShown(() => container.querySelector('textarea.ai-input') !== null)
     },
     /** B is opened while the document of the start is still parsed or laid out */
     overtake: async () => {
@@ -284,6 +307,52 @@ describe('the question Docs starts with', () => {
       await editor.openOther()
       await clockStep(1000)
       expect(editor.runs()).toEqual([])
+      expect(editor.box()).toBe('')
+    }))
+
+  const nothing = async (editor: Awaited<ReturnType<typeof starting>>) => {
+    await untilShown(() => document.querySelector('textarea.ai-input') !== null)
+    await clockStep(1000)
+    expect(editor.runs()).toEqual([])
+    expect(editor.box()).toBe('')
+  }
+
+  it.each([false, true])(
+    'goes when its password is not given (a template: %s), and not before',
+    (template) =>
+      start({}, async (editor) => {
+        await editor.answerStart('start job')
+        await editor.locked(template)
+        const cancel = [...document.querySelectorAll('button')].find(
+          (button) => button.textContent === 'Cancel',
+        )
+        expect(cancel).toBeDefined()
+        await act(async () => cancel!.click())
+        await nothing(editor)
+      }),
+  )
+
+  it('goes with a file that cannot be read', () =>
+    start({}, async (editor) => {
+      await editor.answerStart('start job')
+      await editor.broken([1, 2, 3])
+      await nothing(editor)
+    }))
+
+  it('goes with an encrypted file the web frame does not open', () =>
+    start({ capabilities: { platform: 'web', docPassword: false } }, async (editor) => {
+      await editor.answerStart('start job')
+      await editor.broken(ENCRYPTED)
+      await nothing(editor)
+    }))
+
+  it('goes alone when the start fails, also when it answers late', () =>
+    start({}, async (editor) => {
+      await editor.push('ribbon job')
+      await editor.lost()
+      await editor.answerStart('start job')
+      await clockStep(1000)
+      expect(editor.runs()).toEqual(['ribbon job'])
       expect(editor.box()).toBe('')
     }))
 
