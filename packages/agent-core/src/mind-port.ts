@@ -1,6 +1,12 @@
 /** What the document Mind needs from its host: the routes, and the editor. */
 import type { AgentSkill } from './skill'
-import type { MindFrame, MindToolResult, MindTurnStartRequest, MindTurnStarted } from './mind-types'
+import type {
+  MindFrame,
+  MindPicture,
+  MindToolResult,
+  MindTurnStartRequest,
+  MindTurnStarted,
+} from './mind-types'
 import type { AgentToolCall } from './types'
 
 /** one line of a preview card: where an edit lands, what is there, and what would be */
@@ -53,6 +59,8 @@ export interface MindRoutes {
   beat(placeKey: string, epoch: number): Promise<void>
   /** the turn still waits for this step, and the person may still edit the file */
   stillWaiting(turnId: string, step: number): Promise<boolean>
+  /** a picture a turn of this person made on this document, by the id in `mind-image:<id>` */
+  image(imageId: string): Promise<MindPicture>
 }
 
 /** the editor's own undo key, pressed as often as it takes, still gets back all a turn changed */
