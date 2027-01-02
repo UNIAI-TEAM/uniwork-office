@@ -53,7 +53,10 @@ export function createWorkbookSkill(deps: SheetsSkillDeps): AgentSkill {
       return workbookToolsFor(createDocument())
     },
     buildContext: () => buildWorkbookContext(deps),
-    executeTool: (call) => executeWorkbookTool(call, deps),
+    executeTool: async (call) => {
+      await deps.redactionsReady?.()
+      return executeWorkbookTool(call, deps)
+    },
     verifyResponse: verifySheetsResponse,
   }
 }

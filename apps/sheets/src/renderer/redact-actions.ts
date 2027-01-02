@@ -147,7 +147,7 @@ export function clearMark(
 export function addMark(
   states: readonly SheetRedactionState[],
   sheetName: string,
-  mark: MarkKey & { readonly label: string; readonly previousFill?: string | null },
+  mark: MarkKey & { readonly label: string; readonly previousFill?: string | null | undefined },
 ): SheetRedactionState[] {
   const without = clearMark(states, sheetName, mark)
   const existing = without.find((state) => state.sheetName === sheetName)
