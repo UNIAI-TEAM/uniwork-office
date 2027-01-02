@@ -165,7 +165,6 @@ export function redactGuardFor(
           if (hit) return hit
           continue
         }
-        if (n.type === 'picture' && n.redact) return n.redact
         if (n.type !== 'shape' && n.type !== 'text') continue
         for (const line of n.text?.lines ?? []) {
           for (const run of line.runs) {

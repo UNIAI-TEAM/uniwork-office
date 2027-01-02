@@ -228,6 +228,19 @@ describe("Mind's tools", () => {
     )
   })
 
+  it('apply_ops: open words are replaced although a picture is hidden', async () => {
+    const r = await run('apply_ops', {
+      ops: [{ op: 'findReplace', find: 'Open', replace: 'New' }],
+    })
+    expect(r.isError, r.output).toBeFalsy()
+  })
+
+  it('apply_ops: a part of a hidden word replaced', async () => {
+    await refused(
+      await run('apply_ops', { ops: [{ op: 'findReplace', find: '0901', replace: 'x' }] }),
+    )
+  })
+
   it('apply_ops: the page deleted', async () => {
     await refused(await run('apply_ops', { ops: [{ op: 'deleteSlide', target: { slide: 0 } }] }))
   })
