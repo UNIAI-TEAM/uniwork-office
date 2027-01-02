@@ -4961,6 +4961,7 @@ function RibbonInner({
       {pictureDialog === 'cutout' && imageDataUrl && (
         <CutoutDialog
           dataUrl={imageDataUrl}
+          shown={editor && pictureEditSource(editor)?.shown}
           onApply={(png) => {
             setPictureDialog(null)
             void applyPictureBytes(png)
