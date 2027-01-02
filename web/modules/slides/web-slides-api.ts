@@ -982,6 +982,9 @@ export function createWebSlidesApi(
     source: {
       getRenderSlides: () => invoke('slides:get-render-slides'),
       getTransition: (i) => invoke('slides:get-transition', i),
+      getTransitionInfo: (i) => invoke('slides:get-transition-info', i),
+      getShowSetup: () => invoke('slides:get-show-setup'),
+      getEffectSoundUrl: (i, rId) => invoke('slides:get-effect-sound-url', i, rId),
       getAnimations: (i) => invoke('slides:get-animations', i),
       getShapeKeys: (i) => invoke('slides:get-shape-keys', i),
       getMediaBytes: async (i, sourceId) => {

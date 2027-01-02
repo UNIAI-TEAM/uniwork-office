@@ -103,7 +103,8 @@ test('slides: small-window menus and remembered pencil strokes survive save and 
     await page.mouse.wheel(0, 180)
     await expect.poll(() => menu.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
     await expect(menu).toBeVisible()
-    const back = menu.getByRole('button', { name: 'Send to Back', exact: true })
+    // the flyout's own entry has the same name, the first match is the parent row
+    const back = menu.getByRole('button', { name: 'Send to Back', exact: true }).first()
     await back.scrollIntoViewIfNeeded()
     await back.hover()
     const flyout = page.locator('.ctx-submenu')
@@ -116,7 +117,7 @@ test('slides: small-window menus and remembered pencil strokes survive save and 
     await expect(menu).toHaveCount(0)
 
     await page.mouse.click(point.x, point.y, { button: 'right' })
-    await menu.getByRole('button', { name: 'Bring to Front', exact: true }).focus()
+    await menu.getByRole('button', { name: 'Bring to Front', exact: true }).first().focus()
     await page.keyboard.press('Enter')
     await expect(flyout).toBeVisible()
     await expectInsideViewport(flyout)

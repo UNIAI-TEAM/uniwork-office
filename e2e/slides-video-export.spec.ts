@@ -68,7 +68,7 @@ test('ordinary presentation exports MP4 and cancellation preserves an existing v
       await page.getByRole('button', { name: 'Export as Video (MP4)…', exact: true }).click()
       const dialog = page.getByRole('dialog', { name: 'Export as Video', exact: true })
       await expect(dialog).toBeVisible()
-      await dialog.getByRole('button', { name: 'Resolution', exact: true }).click()
+      await dialog.getByRole('button', { name: 'Quality', exact: true }).click()
       await page.getByRole('option', { name: 'HD (720p)', exact: true }).click()
       return dialog
     }

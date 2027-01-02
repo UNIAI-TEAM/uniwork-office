@@ -193,6 +193,9 @@ function source(over: Partial<AudienceSource> = {}): AudienceSource {
     getTransition: vi.fn(async (i: number) => (i === 1 ? 'fade' : 'none')),
     getAnimations: vi.fn(async () => []),
     getShapeKeys: vi.fn(async () => []),
+    getTransitionInfo: vi.fn(async () => ({ kind: 'none' }) as never),
+    getShowSetup: vi.fn(async () => null),
+    getEffectSoundUrl: vi.fn(async () => 'data:audio/wav;base64,AA=='),
     getMediaBytes: vi.fn(async () => ({
       kind: 'audio' as const,
       mime: 'audio/mpeg',
@@ -637,5 +640,63 @@ describe('screen placement', () => {
     await none.presenter.api.presenterStart()
     expect(await none.presenter.api.presenterOpenAudience!()).toEqual({ audience: true })
     expect(await none.presenter.api.presenterSwap()).toBe(false)
+  })
+})
+
+describe('what the audience view asks its window for', () => {
+  it('has every call AudienceView and its media layer make', async () => {
+    const r = rig()
+    await r.presenter.api.presenterStart()
+    await r.presenter.api.presenterOpenAudience!()
+    await until(() => r.audience != null)
+    const api = r.audience!.slidesApi as unknown as Record<string, unknown>
+    for (const name of [
+      'getRenderSlides',
+      'getTransitionInfo',
+      'getShowSetup',
+      'getAnimations',
+      'getShapeKeys',
+      'getMediaData',
+      'getEffectSoundUrl',
+      'audienceReady',
+      'audienceNav',
+      'onShowSync',
+      'onShowInk',
+      'onDeckChanged',
+    ])
+      expect(typeof api[name], name).toBe('function')
+    expect(await r.audience!.slidesApi.getEffectSoundUrl!(0, 'rId2')).toBe(
+      'data:audio/wav;base64,AA==',
+    )
+  })
+
+  it('keeps the menu, the triggers, the deck and the ink tools of the show', () => {
+    const state = {
+      idx: 1,
+      played: 0,
+      playing: false,
+      fresh: true,
+      ended: false,
+      black: false,
+      triggers: { '4': { played: 1, playing: false } },
+      menu: {
+        order: [0, 1],
+        pending: false,
+        hasLastViewed: true,
+        pointer: 'arrow',
+        hasInk: false,
+        penColor: '#ff0000',
+        customShows: [],
+      },
+      deck: 0,
+    }
+    expect(parseSyncState(state)).toEqual(state)
+    expect(parseSyncState({ ...state, menu: { order: 'no' } })).toBeNull()
+    expect(parseSyncState({ ...state, triggers: { '4': {} } })).toBeNull()
+    const set = { type: 'set', strokes: [{ tool: 'highlighter', color: 'red', points: [0, 1] }] }
+    expect(parseInkEvent(set)).toEqual(set)
+    expect(parseInkEvent({ type: 'set', strokes: [{ tool: 'brush' }] })).toBeNull()
+    const start = { type: 'stroke-start', x: 0, y: 0, color: 'red', tool: 'highlighter' }
+    expect(parseInkEvent(start)).toEqual(start)
   })
 })

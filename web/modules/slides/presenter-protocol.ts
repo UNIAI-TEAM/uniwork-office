@@ -22,7 +22,9 @@ import type {
   DeckChange,
   ShapeKey,
   ShowInkEvent,
+  ShowSetup,
   ShowSyncState,
+  TransitionInfo,
   TransitionKind,
 } from '../../../apps/slides/src/shared/ipc'
 
@@ -55,6 +57,9 @@ export interface AudienceMethods {
   getTransition: (slideIndex: number) => TransitionKind
   getAnimations: (slideIndex: number) => AnimationItem[]
   getShapeKeys: (slideIndex: number) => ShapeKey[]
+  getTransitionInfo: (slideIndex: number) => TransitionInfo
+  getShowSetup: () => ShowSetup | null
+  getEffectSoundUrl: (slideIndex: number, rId: string) => string | null
   getMediaBytes: (slideIndex: number, sourceId: string) => MediaBytes | null
   getEmbeddedFonts: () => EmbeddedFontSource[]
   getLanguage: () => string
@@ -68,6 +73,9 @@ export const AUDIENCE_METHODS: readonly AudienceMethod[] = [
   'getTransition',
   'getAnimations',
   'getShapeKeys',
+  'getTransitionInfo',
+  'getShowSetup',
+  'getEffectSoundUrl',
   'getMediaBytes',
   'getEmbeddedFonts',
   'getLanguage',
@@ -80,6 +88,9 @@ const ARG_SHAPES: Record<AudienceMethod, Array<'index' | 'id'>> = {
   getTransition: ['index'],
   getAnimations: ['index'],
   getShapeKeys: ['index'],
+  getTransitionInfo: ['index'],
+  getShowSetup: [],
+  getEffectSoundUrl: ['index', 'id'],
   getMediaBytes: ['index', 'id'],
   getEmbeddedFonts: [],
   getLanguage: [],
@@ -183,6 +194,9 @@ export function parseSyncState(x: unknown): ShowSyncState | null {
   for (const k of ['playing', 'fresh', 'ended', 'black'] as const)
     if (typeof x[k] !== 'boolean') return null
   if (x.white !== undefined && typeof x.white !== 'boolean') return null
+  if (x.triggers !== undefined && !isTriggers(x.triggers)) return null
+  if (x.menu !== undefined && !isShowMenu(x.menu)) return null
+  if (x.deck !== undefined && !isInt(x.deck)) return null
   return {
     idx: x.idx,
     played: x.played,
@@ -191,17 +205,58 @@ export function parseSyncState(x: unknown): ShowSyncState | null {
     ended: x.ended as boolean,
     black: x.black as boolean,
     ...(x.white !== undefined ? { white: x.white as boolean } : {}),
+    ...(x.triggers !== undefined ? { triggers: x.triggers as ShowSyncState['triggers'] } : {}),
+    ...(x.menu !== undefined ? { menu: x.menu as ShowSyncState['menu'] } : {}),
+    ...(x.deck !== undefined ? { deck: x.deck as number } : {}),
   }
 }
+
+const isBool = (x: unknown): boolean => typeof x === 'boolean'
+const isColor = (x: unknown): x is string => typeof x === 'string' && x.length <= 64
+const isStrokeTool = (x: unknown): boolean => x === 'pen' || x === 'highlighter'
+
+const isTriggers = (x: unknown): boolean =>
+  isObj(x) && Object.values(x).every((v) => isObj(v) && isInt(v.played) && isBool(v.playing))
+
+const isShowMenu = (x: unknown): boolean =>
+  isObj(x) &&
+  Array.isArray(x.order) &&
+  x.order.every(isInt) &&
+  isBool(x.pending) &&
+  isBool(x.hasLastViewed) &&
+  typeof x.pointer === 'string' &&
+  isBool(x.hasInk) &&
+  isColor(x.penColor) &&
+  (x.laserColor === undefined || isColor(x.laserColor)) &&
+  (x.useSlideShow === undefined || isBool(x.useSlideShow)) &&
+  Array.isArray(x.customShows) &&
+  x.customShows.every((c) => isObj(c) && typeof c.id === 'string' && typeof c.name === 'string')
+
+const isStroke = (x: unknown): boolean =>
+  isObj(x) &&
+  isStrokeTool(x.tool) &&
+  isColor(x.color) &&
+  Array.isArray(x.points) &&
+  x.points.every(isUnit)
 
 export function parseInkEvent(x: unknown): ShowInkEvent | null {
   if (!isObj(x)) return null
   if (x.type === 'clear') return { type: 'clear' }
+  if (x.type === 'set')
+    return Array.isArray(x.strokes) && x.strokes.every(isStroke)
+      ? (x as unknown as ShowInkEvent)
+      : null
   if (!isUnit(x.x) || !isUnit(x.y)) return null
   if (x.type === 'laser') return { type: 'laser', x: x.x, y: x.y }
   if (x.type === 'stroke-move') return { type: 'stroke-move', x: x.x, y: x.y }
-  if (x.type === 'stroke-start' && typeof x.color === 'string' && x.color.length <= 64)
-    return { type: 'stroke-start', x: x.x, y: x.y, color: x.color }
+  if (x.type === 'stroke-start' && isColor(x.color))
+    return {
+      type: 'stroke-start',
+      x: x.x,
+      y: x.y,
+      color: x.color,
+      ...(isStrokeTool(x.tool) ? { tool: x.tool as 'pen' | 'highlighter' } : {}),
+    }
   return null
 }
 
