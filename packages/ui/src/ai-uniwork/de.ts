@@ -13,6 +13,7 @@ export const de = {
   // S8 disclosure
   aiUniworkDisclosure:
     'Mind liest, was in diesem Dokument geöffnet ist, auch ungespeicherte Änderungen, und sendet es zur Beantwortung an UniWork und den Modellanbieter. Jeder Lauf verbraucht KI-Credits von {org}. Mind speichert nie für Sie: prüfen Sie und drücken Sie dann Speichern.',
+  aiUniworkItsOrg: 'der Organisation des Dokuments',
   aiUniworkDisclosureLabel: 'Was Mind erhält',
   aiUniworkDisclosureShort:
     'Sendet geöffnete Inhalte (auch ungespeicherte) an UniWork · Credits von {org}',

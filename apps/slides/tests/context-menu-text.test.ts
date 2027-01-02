@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildCtxItems } from '../src/renderer/context-menu-items'
 import * as styleActions from '../src/renderer/style-actions'
-import * as insertActions from '../src/renderer/insert-actions'
 import * as tableActions from '../src/renderer/table-actions'
+import * as insertActions from '../src/renderer/insert-actions'
 import { flushActiveEdit } from '../src/renderer/active-edit'
 import { restoreEditSelection } from '../src/renderer/TextEditOverlay'
 import { slidesAria } from '../src/renderer/shortcuts'
@@ -11,14 +11,18 @@ import type { ActionCtx } from '../src/renderer/action-context'
 
 vi.mock('../src/renderer/konva-adapter', () => ({ isEditableText: () => false }))
 vi.mock('../src/renderer/TextEditOverlay', () => ({ restoreEditSelection: vi.fn(() => true) }))
+vi.mock('../src/renderer/active-edit', () => ({ flushActiveEdit: vi.fn(async () => {}) }))
 vi.mock('../src/renderer/clipboard-actions', () => ({}))
 vi.mock('../src/renderer/slide-actions', () => ({}))
 vi.mock('../src/renderer/show-actions', () => ({}))
-vi.mock('../src/renderer/arrange-actions', () => ({}))
+vi.mock('../src/renderer/arrange-actions', () => ({ lockTargets: vi.fn(() => []) }))
 vi.mock('../src/renderer/insert-actions', () => ({ openLinkDialog: vi.fn() }))
 vi.mock('../src/renderer/picture-edit-actions', () => ({}))
-vi.mock('../src/renderer/table-actions', () => ({ tableStructureOp: vi.fn() }))
-vi.mock('../src/renderer/active-edit', () => ({ flushActiveEdit: vi.fn(async () => {}) }))
+vi.mock('../src/renderer/table-actions', () => ({
+  tableStructureOp: vi.fn(),
+  insertAtTarget: vi.fn(),
+  deleteAtTarget: vi.fn(),
+}))
 vi.mock('../src/renderer/style-actions', () => ({
   onFormat: vi.fn(),
   onParagraphFormat: vi.fn(),
@@ -26,6 +30,7 @@ vi.mock('../src/renderer/style-actions', () => ({
 
 const nativeClipboard = vi.fn()
 const openFormat = vi.fn()
+const newComment = vi.fn()
 
 function makeTextCtx(collapsed: boolean, hasClipboard = true) {
   return {
@@ -41,6 +46,7 @@ function makeTextCtx(collapsed: boolean, hasClipboard = true) {
     editingCell: null,
     findNodeCtx: () => ({ node: { type: 'text' } }),
     openFormat,
+    newComment,
   } as unknown as ActionCtx
 }
 
@@ -61,18 +67,25 @@ describe('text edit context menu', () => {
       t('appCtxCopy'),
       t('appCtxPaste'),
       '|',
+      t('appCtxExitEditText'),
+      t('appCtxFontDlg'),
+      t('appCtxParagraphDlg'),
       t('ribbonBold'),
       t('ribbonItalic'),
       t('ribbonUnderline'),
-      '|',
       t('ribbonBullets'),
       t('ribbonNumbering'),
       '|',
+      t('appCtxThesaurus'),
+      t('appCtxTranslate'),
+      '|',
+      t('appCtxFormatTextEffects'),
+      t('appCtxFormatTyped', { type: t('paneFormatShape') }),
+      '|',
       t('appCtxHyperlink'),
       t('redactMenuLabel'),
-      t('appCtxSelectAll'),
       '|',
-      t('paneFormatTitleTyped', { type: t('paneFormatTextBox') }),
+      t('ribbonNewComment'),
     ])
   })
 
@@ -88,6 +101,17 @@ describe('text edit context menu', () => {
       expect(keys, key).toBe(slidesAria(row))
       expect(keys, key).toMatch(/^(Control|Meta)\+[BIU]$/)
     }
+  })
+
+  it('Thesaurus… needs a picked word; it and Translate… run their commands on the saved selection', () => {
+    const run = vi.fn()
+    const item = (ctx: ActionCtx, key: Parameters<typeof t>[0]) =>
+      buildCtxItems(ctx, run).find((i) => i?.label === t(key))
+    expect(item(makeTextCtx(true), 'appCtxThesaurus')?.disabled).toBe(true)
+    item(makeTextCtx(false), 'appCtxThesaurus')?.onClick?.()
+    item(makeTextCtx(true), 'appCtxTranslate')?.onClick?.()
+    expect(run.mock.calls).toEqual([['thesaurus'], ['translate']])
+    expect(restoreEditSelection).toHaveBeenCalledTimes(2)
   })
 
   it('cut/copy need a ranged selection; paste needs clipboard content', () => {
@@ -109,17 +133,28 @@ describe('text edit context menu', () => {
     expect(restoreEditSelection).toHaveBeenCalledTimes(2)
   })
 
-  it('formatting restores the saved selection before dispatching the ribbon action', () => {
+  it('Font, Paragraph and the list commands restore the saved selection before they run', () => {
+    const run = vi.fn()
     const ctx = makeTextCtx(true)
-    find(ctx, 'ribbonBold')?.onClick?.()
-    expect(restoreEditSelection).toHaveBeenCalled()
-    expect(styleActions.onFormat).toHaveBeenCalledWith('bold')
-    find(ctx, 'ribbonNumbering')?.onClick?.()
+    const item = (key: Parameters<typeof t>[0]) =>
+      buildCtxItems(ctx, run).find((i) => i?.label === t(key))
+    item('appCtxFontDlg')?.onClick?.()
+    item('appCtxParagraphDlg')?.onClick?.()
+    expect(restoreEditSelection).toHaveBeenCalledTimes(2)
+    expect(run.mock.calls).toEqual([['font-dialog'], ['paragraph-dialog']])
+    item('ribbonNumbering')?.onClick?.()
     expect(styleActions.onParagraphFormat).toHaveBeenCalledWith(ctx, { bullet: 'number' })
-    find(ctx, 'appCtxHyperlink')?.onClick?.()
+    item('appCtxHyperlink')?.onClick?.()
     expect(insertActions.openLinkDialog).toHaveBeenCalledWith(ctx)
-    find(ctx, 'appCtxSelectAll')?.onClick?.()
-    expect(document.execCommand).toHaveBeenCalledWith('selectAll')
+  })
+
+  it('Exit Edit Text commits the edit; New Comment opens the composer', () => {
+    const ctx = makeTextCtx(true)
+    find(ctx, 'appCtxExitEditText')?.onClick?.()
+    expect(restoreEditSelection).toHaveBeenCalled()
+    expect(flushActiveEdit).toHaveBeenCalledWith(ctx)
+    find(ctx, 'ribbonNewComment')?.onClick?.()
+    expect(newComment).toHaveBeenCalled()
   })
 
   it('format entry names the edited element, also for a table cell edit', () => {
@@ -129,10 +164,34 @@ describe('text edit context menu', () => {
       editingCell: { sourceId: 'tbl', row: 0, col: 0 },
       findNodeCtx: () => ({ node: { type: 'table' } }),
     } as unknown as ActionCtx
-    const item = buildCtxItems(cell).at(-1)
-    expect(item?.label).toBe(t('paneFormatTitleTyped', { type: t('ribbonGroupTable') }))
+    const item = buildCtxItems(cell).find(
+      (i) => i?.label === t('appCtxFormatTyped', { type: t('paneFormatShape') }),
+    )
+    expect(item).toBeTruthy()
     item?.onClick?.()
     expect(openFormat).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['ribbonInsert', 'appCtxInsertColsLeft', 'insertAtTarget', 'left'],
+    ['ribbonInsert', 'appCtxInsertColsRight', 'insertAtTarget', 'right'],
+    ['ribbonInsert', 'appCtxInsertRowsAbove', 'insertAtTarget', 'above'],
+    ['ribbonInsert', 'appCtxInsertRowsBelow', 'insertAtTarget', 'below'],
+    ['appCtxDelete', 'ribbonTblDeleteCols', 'deleteAtTarget', 'col'],
+    ['appCtxDelete', 'ribbonTblDeleteRows', 'deleteAtTarget', 'row'],
+  ] as const)('commits the edited cell before %s > %s', async (menu, item, action, side) => {
+    const ctx = {
+      ...makeTextCtx(true),
+      editing: null,
+      editingCell: { sourceId: 'tbl', row: 2, col: 3 },
+    }
+    const command = find(ctx, menu)?.sub?.find((entry) => entry?.label === t(item))
+    command?.onClick?.()
+    expect(restoreEditSelection).toHaveBeenCalled()
+    expect(flushActiveEdit).toHaveBeenCalledWith(ctx)
+    expect(tableActions[action]).not.toHaveBeenCalled()
+    await Promise.resolve()
+    expect(tableActions[action]).toHaveBeenCalledWith(ctx, side)
   })
 
   it('a cell edit drops bullets/numbering (no cell-scoped path) but keeps selection commands', () => {
@@ -144,28 +203,7 @@ describe('text edit context menu', () => {
     const labels = buildCtxItems(cell).map((i) => i?.label ?? '|')
     expect(labels).not.toContain(t('ribbonBullets'))
     expect(labels).not.toContain(t('ribbonNumbering'))
-    expect(labels.filter((l) => l === '|')).toHaveLength(4)
-    expect(labels).toEqual(expect.arrayContaining([t('ribbonBold'), t('appCtxHyperlink')]))
-  })
-
-  it.each([
-    ['appCtxInsertRowAbove', ['insert-row', 2, true]],
-    ['appCtxInsertRowBelow', ['insert-row', 2]],
-    ['appCtxInsertColLeft', ['insert-col', 3, true]],
-    ['appCtxInsertColRight', ['insert-col', 3]],
-    ['appCtxDeleteRow', ['delete-row', 2]],
-    ['appCtxDeleteCol', ['delete-col', 3]],
-  ] as const)('commits the edited cell before %s', async (key, args) => {
-    const ctx = {
-      ...makeTextCtx(true),
-      editing: null,
-      editingCell: { sourceId: 'tbl', row: 2, col: 3 },
-    } as unknown as ActionCtx
-    find(ctx, key)?.onClick?.()
-    expect(restoreEditSelection).toHaveBeenCalled()
-    expect(flushActiveEdit).toHaveBeenCalledWith(ctx)
-    expect(tableActions.tableStructureOp).not.toHaveBeenCalled()
-    await Promise.resolve()
-    expect(tableActions.tableStructureOp).toHaveBeenCalledWith(ctx, 'tbl', ...args)
+    expect(labels.filter((l) => l === '|')).toHaveLength(5)
+    expect(labels).toEqual(expect.arrayContaining([t('appCtxFontDlg'), t('appCtxHyperlink')]))
   })
 })

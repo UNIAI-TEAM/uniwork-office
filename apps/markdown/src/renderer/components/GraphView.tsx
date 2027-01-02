@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { useModalKeys } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import { layoutGraph, type LayoutPoint } from './graph-layout'
 import { readGraphColors, type GraphColors } from './graph-colors'
@@ -224,19 +225,14 @@ export function GraphView({
   // swallows the presses the header (the close button among them) needs —
   // `no-drag` on the button alone does not win while the strip keeps its
   // region (the popover-open row flip exists for the same reason). Mark the
-  // open graph on <html> so the row yields, and dismiss on Escape the way a
-  // full-screen view elsewhere does (RedactMenu).
+  // open graph on <html> so the row yields.
   useEffect(() => {
     document.documentElement.classList.add('markdown-graph-open')
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.documentElement.classList.remove('markdown-graph-open')
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [onClose])
+    return () => document.documentElement.classList.remove('markdown-graph-open')
+  }, [])
+
+  // the text under the overlay must not go on taking the keys
+  const modalKeys = useModalKeys(onClose, { restoreFocus: true })
 
   // focus moves into the dialog on open and returns to whatever opened it on close
   useEffect(() => {
@@ -248,7 +244,14 @@ export function GraphView({
   }, [])
 
   return (
-    <div className="graph-overlay" role="dialog" aria-modal="true" aria-label={t('graph')}>
+    <div
+      className="graph-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('graph')}
+      ref={modalKeys.ref}
+      onKeyDown={modalKeys.onKeyDown}
+    >
       <div className="graph-head">
         <span className="graph-title">{t('graph')}</span>
         {graph?.truncated === true && (

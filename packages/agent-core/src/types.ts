@@ -165,7 +165,12 @@ export type WriterKind =
  * A one-shot writer as UniWork AI takes it: the kind and its structured input (the server's
  * field names), never prompt text.
  */
-export type WriterCall = { kind: WriterKind; input: Record<string, unknown> }
+export type WriterCall = {
+  kind: WriterKind
+  input: Record<string, unknown>
+  /** the document Mind's turn the writer works for; it then names no run of the chat's */
+  mindTurn?: string | undefined
+}
 
 export interface AgentStreamRequest {
   system: string

@@ -370,6 +370,8 @@ describe('the S18 action IPC', () => {
     )
     try {
       const created = await handlers.get(UNIWORK_DOC_CHANNELS.createFolder)!(null, {
+        accountId: 'acc_1',
+        organizationId: 'org_a',
         workspaceId: 'ws_1',
         parentId: null,
         title: 'Contracts',
@@ -482,6 +484,8 @@ describe('the SAVE-01 first-save IPC (S01-R1-7)', () => {
     try {
       const file = join(dir, 'Draft.docx')
       const result = await handlers.get(UNIWORK_DOC_CHANNELS.firstSave)!(null, {
+        accountId: 'acc_1',
+        organizationId: 'org_a',
         tabPath: file,
         title: 'Draft.docx',
         workspaceId: 'ws_1',
@@ -499,6 +503,8 @@ describe('the SAVE-01 first-save IPC (S01-R1-7)', () => {
   it('a malformed workspace id still answers a result instead of throwing', async () => {
     const { handlers } = await setup()
     const result = await handlers.get(UNIWORK_DOC_CHANNELS.firstSave)!(null, {
+      accountId: 'acc_1',
+      organizationId: 'org_a',
       tabPath: 7,
       title: 'Draft.docx',
       workspaceId: 'ws_1',

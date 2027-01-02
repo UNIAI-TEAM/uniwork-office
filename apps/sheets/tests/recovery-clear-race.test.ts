@@ -6,7 +6,16 @@
  * faked, and the "sweep" runs the real exported `clearWorkbookRecovery` while
  * the writer is mid-flight.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { app, dialog } from 'electron'
@@ -116,7 +125,7 @@ vi.mock('@genoffice/xlsx-gateway/gateway/xlsx-package-io', async (importOriginal
     hooks.duringWrite?.()
     mkdirSync(dirname(input.targetPath), { recursive: true })
     writeFileSync(input.targetPath, 'workbook plaintext')
-    return { ok: true }
+    return { sha256: createHash('sha256').update('workbook plaintext').digest('hex') }
   }),
 }))
 
@@ -284,6 +293,18 @@ describe("Don't Save on a new workbook", () => {
     appQuits()
     expect(copies()).toEqual([])
     expect(pendingUnsavedNewRecoveries()).toEqual([])
+  })
+
+  it('lists a new workbook before its recovery copy is written', async () => {
+    const event = await newWorkbook()
+    const index = join(userData.dir, 'sheets-autosave', 'unsaved-new.json')
+    let listed: unknown
+    hooks.duringWrite = () => {
+      listed = existsSync(index) ? JSON.parse(readFileSync(index, 'utf8')) : []
+    }
+    await handlers.get(IPC_CHANNELS.writeWorkbookRecovery)!(event, recoveryRequest())
+    expect(listed).toEqual([join(dir, 'Book1.xlsx')])
+    expect(pendingUnsavedNewRecoveries()).toEqual([join(dir, 'Book1.xlsx')])
   })
 
   it('keeps the copy when the close was called off', async () => {

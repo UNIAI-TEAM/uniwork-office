@@ -11,6 +11,7 @@
  * | consumePendingOpenDocx    | init.open, else api.open {fileId: init.documentId} (once, at boot)               |
  * | onOpenDocx                | host request `open` {file, source} -> listeners -> {opened, title}                |
  * | openDocxPath(path)        | `uniwork://files/<id>/<name>` -> api.open {fileId}                                |
+ * | pickDocx                  | file.pick {purpose:'open'}, read only: the frame keeps its document             |
  * | openDocx                  | file.pick {purpose:'open'} (UniWork picker in the host); null = cancelled        |
  * | saveDocx(path,data,auto)  | api.save {fileId, data, etag, auto}; 'conflict' -> see "Save conflicts" below    |
  * | saveDocxAs                | api.saveAs {name, data, sourceFileId} (host dialog); 'cancelled' -> {ok:false}   |
@@ -58,6 +59,7 @@ import { copyBuffer } from '../../modules/shared/copy-buffer'
 import type {
   DesktopApi,
   OpenDocxResult,
+  PickDocxResult,
   OpenFileResult,
   PdfExportResult,
 } from '../../../apps/docs/src/shared/ipc'
@@ -764,6 +766,24 @@ export function createWebApi(port: FramePort, opts: WebApiOptions = {}) {
         )
         if (!res?.file || !(await mayReplace())) return null
         return await toOpenResult(res.file)
+      } catch (err) {
+        if (errorCode(err) !== 'cancelled') console.error('[docs-web] file.pick failed:', err)
+        return null
+      }
+    },
+
+    // Review > Compare and Edit > Links: a document picked for its content. It is not
+    // opened: the frame stays bound to the document it shows.
+    async pickDocx(): Promise<PickDocxResult> {
+      try {
+        const res = await port.request(
+          'file.pick',
+          { purpose: 'open', accept: ['docx'] },
+          { timeoutMs: TIMEOUTS.dialog },
+        )
+        if (!res?.file) return null
+        const data = await readSource(res.file.source)
+        return { name: res.file.file.name, path: '', dataUrl: mintDocHandoff(data) }
       } catch (err) {
         if (errorCode(err) !== 'cancelled') console.error('[docs-web] file.pick failed:', err)
         return null

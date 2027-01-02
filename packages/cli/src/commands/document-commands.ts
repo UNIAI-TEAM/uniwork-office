@@ -142,6 +142,12 @@ export const slidesCommand: CommandDef = {
         'read: also list the deck layouts (name, index, placeholders) for addSlideWithLayout',
     },
     {
+      name: 'pictures',
+      value: 'dir',
+      description:
+        'read: also save the source file of every picture, image fill and image background into this directory; each one then carries its `path`',
+    },
+    {
       name: 'comments',
       description:
         'read: list review comments (slide, slideId, authorId, idx, author, date, text); authorId and idx are what deleteComment takes; at most 1000 for the whole deck (commentsNote says so), all of one page with --slide',
@@ -450,7 +456,7 @@ export const renderCommand: CommandDef = {
       name: 'el',
       value: 'ids',
       description:
-        'pptx: also crop the page to these element ids (comma-separated, from `slides read`) as <stem>-NN-<id>.png',
+        'pptx: also crop the page to these element ids (comma-separated, from `slides read`) as <stem>-NN-<id>.png; ids start over on every slide, so name the page with --page',
     },
     {
       name: 'pad',

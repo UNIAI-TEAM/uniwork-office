@@ -34,6 +34,7 @@ import {
   parseRange,
   type RangeBounds,
 } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { shiftMarksThroughOps } from '../redact-marks-shift'
 import { placeholderSource, type CellMark, type RedactionIndex } from './redact'
 
 export interface RedactionRefusal {
@@ -70,6 +71,8 @@ const WRITES: Record<string, (op: Record<string, unknown>) => RangeBounds | null
       : bounds
   },
   add_table: (op) => rangeOf(op.range),
+  // "Place in cell": the picture takes the place of what the cell holds
+  add_image: (op) => (op.placement === 'inCell' ? cellOf(op.anchorCell) : null),
   // Deleting rows/columns takes the withheld cells with them; the marks stay
   // where they are and would then describe whatever shifted into place.
   delete_rows: (op) => rowBand(op.row, op.count),
@@ -111,6 +114,8 @@ interface ReadSite {
   sheetId?: string | undefined
   /** a sheet named in a formula, resolved by the caller */
   sheetName?: string | undefined
+  /** read through a defined name, not written in the formula itself */
+  named?: boolean
   bounds: RangeBounds
 }
 
@@ -170,7 +175,7 @@ function formulaRefs(
   const followed = new Set<string>()
   const formulas = [value]
   // grows while it is walked: what a name stands for is read like the formula itself
-  for (const formula of formulas) {
+  for (const [at, formula] of formulas.entries()) {
     if (typeof formula !== 'string' || !formula.startsWith('=')) continue
     const bare = formula.replace(/"(?:[^"]|"")*"/g, '""')
     for (const used of names.size > 0 ? (bare.match(NAME_IN_FORMULA) ?? []) : []) {
@@ -184,7 +189,7 @@ function formulaRefs(
       const bounds = refBounds(ref)
       if (!bounds) continue
       const sheetName = m[1]?.replace(/''/g, "'") ?? m[2]
-      out.push({ sheetName, bounds })
+      out.push({ sheetName, bounds, ...(at > 0 ? { named: true } : {}) })
     }
   }
   return out
@@ -224,6 +229,25 @@ const SHIFTS: Record<string, (op: Record<string, unknown>) => (mark: CellMark) =
     const from = colStart(op.column)
     return (mark) => mark.startColumn >= from
   },
+}
+
+/** How the cells of the sheet move with an op, as the journal writes it down. */
+const MOVES: Record<
+  string,
+  (op: Record<string, unknown>) => Parameters<typeof shiftMarksThroughOps>[1][number]
+> = {
+  insert_rows: (op) => ({ kind: 'insert-rows', index: rowStart(op.row), count: spanOf(op.count) }),
+  delete_rows: (op) => ({ kind: 'remove-rows', index: rowStart(op.row), count: spanOf(op.count) }),
+  insert_cols: (op) => ({
+    kind: 'insert-cols',
+    index: colStart(op.column),
+    count: spanOf(op.count),
+  }),
+  delete_cols: (op) => ({
+    kind: 'remove-cols',
+    index: colStart(op.column),
+    count: spanOf(op.count),
+  }),
 }
 
 /** Excel's grid limits, used where an op covers a whole row or column band. */
@@ -357,6 +381,10 @@ function refusalAt(
  * The whole batch is checked before any of it runs, so a refusal leaves the
  * workbook exactly as it was — `propose_operations` is all-or-nothing, and a
  * partially applied batch would leave the reader unable to tell what happened.
+ *
+ * An op names its cells as they are once the ops before it have run, so the marks
+ * here move with each row and column the batch puts in or deletes, and a sheet it
+ * renames is known by the new name from then on.
  */
 export function redactGuardForOps(
   ops: readonly unknown[],
@@ -375,24 +403,38 @@ export function redactGuardForOps(
     else byName.set(key, [entry])
   }
   const refs = (formula: unknown): ReadSite[] => formulaRefs(formula, byName)
+  const moved = new Map<string, readonly CellMark[]>()
+  const marksFor = (id: string) => moved.get(id) ?? index.marksFor(id)
+  const renamed = new Map<string, string>()
+  const comingName = (sheetName: string) => renamed.get(sheetName.trim().toLowerCase())
+  // over MCP a sheet goes by its coming name until the rename has run; an id that exists is that sheet
+  const idOf = (idOrName: string) =>
+    sheetNameOf(idOrName) === undefined ? (comingName(idOrName) ?? idOrName) : idOrName
   for (const raw of ops) {
     if (typeof raw !== 'object' || raw === null) continue
     const op = raw as Record<string, unknown>
     const name = String(op.op ?? '')
     if (!name) continue
-    const sheetId = typeof op.sheetId === 'string' ? op.sheetId : ''
+    const sheetId = typeof op.sheetId === 'string' ? idOf(op.sheetId) : ''
+    if (sheetId && name === 'rename_sheet' && typeof op.name === 'string') {
+      renamed.set(op.name.trim().toLowerCase(), sheetId)
+    }
 
     const reads = READS[name]
     if (reads) {
       const reached = reads(op, refs).flatMap((site) => {
-        const id =
-          site.sheetId ?? (site.sheetName !== undefined ? sheetIdOf(site.sheetName) : sheetId)
+        let id: string | undefined = sheetId
+        if (site.sheetId !== undefined) id = idOf(site.sheetId)
+        else if (site.sheetName !== undefined)
+          id = (site.named ? undefined : comingName(site.sheetName)) ?? sheetIdOf(site.sheetName)
         // a name that does not say its sheet is read on whichever sheet uses it
         if (id === '') return sheetIds.map((any) => ({ readSheetId: any, site }))
         return id === undefined ? [] : [{ readSheetId: id, site }]
       })
       for (const { readSheetId, site } of reached) {
-        for (const mark of index.marksFor(readSheetId)) {
+        // what a name stands for is given as it was before the batch, like the first marks
+        const at = site.named ? index.marksFor(readSheetId) : marksFor(readSheetId)
+        for (const mark of at) {
           if (!intersects(mark, site.bounds)) continue
           return refusalAt(
             mark,
@@ -406,7 +448,7 @@ export function redactGuardForOps(
     }
 
     if (!sheetId) continue
-    const marks = index.marksFor(sheetId)
+    const marks = marksFor(sheetId)
     if (marks.length === 0) continue
     const sheetName = sheetNameOf(sheetId)
 
@@ -422,6 +464,7 @@ export function redactGuardForOps(
           `${name} would shift a cell withheld from the model out from under its mark`,
         )
       }
+      moved.set(sheetId, shiftMarksThroughOps(marks, [MOVES[name]!(op)]))
       continue
     }
 
@@ -451,6 +494,8 @@ export function redactGuardForOps(
           `those values, so it cannot have meant to replace them; write around it instead`,
       )
     }
+    const move = MOVES[name]
+    if (move) moved.set(sheetId, shiftMarksThroughOps(marks, [move(op)]))
   }
   return null
 }

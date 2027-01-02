@@ -13,6 +13,7 @@ export const pl = {
   // S8 disclosure
   aiUniworkDisclosure:
     'Mind odczytuje to, co jest otwarte w tym dokumencie, w tym niezapisane zmiany, i wysyła to do UniWork oraz dostawcy modelu, aby odpowiedzieć. Każde uruchomienie zużywa kredyty AI organizacji {org}. Mind nigdy nie zapisuje za Ciebie: sprawdź, a potem naciśnij Zapisz.',
+  aiUniworkItsOrg: 'tego dokumentu',
   aiUniworkDisclosureLabel: 'Co otrzymuje Mind',
   aiUniworkDisclosureShort: 'Wysyła otwartą treść (także niezapisaną) do UniWork · kredyty {org}',
   aiUniworkLocalFile:

@@ -185,9 +185,9 @@ describe('installUniworkModuleSeams forwards refuseLockedPath (R1-be-3)', () => 
     expect(read('src/main/uniwork-docs/modules.ts')).toMatch(
       /refuseOpen: \(path: string\) => \{\s*const refused = seam\.refuseLockedPath\(path\)/,
     )
-    // G8-02: the same installation carries the comment-author source (UNI-1993: and the source views)
+    // G8-02: the same installation carries the comment-author source (UNI-1993: and the source views; UNI-3062: and the organization names)
     expect(read('src/main/index.ts')).toMatch(
-      /installUniworkModuleSeams\(\s*uniworkService,\s*createCommentAuthorResolver\(\{\s*isBound: \(path\) => uniworkService\.isBound\(path\),\s*displayName: uniworkAccountDisplayName,\s*\}\),(?:(?:\s*\/\/[^\n]*)*\s*\{\s*registry: uniworkService\.sourceViews,\s*onSourceSave: \(path\) => sourceViewHint\(path\),\s*onSourceLocked: \(path\) => sourceViewHint\(path, true\),\s*\},)\s*\)/,
+      /installUniworkModuleSeams\(\s*uniworkService,\s*createCommentAuthorResolver\(\{\s*isBound: \(path\) => uniworkService\.isBound\(path\),\s*displayName: uniworkAccountDisplayName,\s*\}\),(?:(?:\s*\/\/[^\n]*)*\s*\{\s*registry: uniworkService\.sourceViews,\s*onSourceSave: \(path\) => sourceViewHint\(path\),\s*onSourceLocked: \(path\) => sourceViewHint\(path, true\),\s*\},)\s*\(orgId\) =>\s*uniworkAccount\(\)\s*\.status\(\)\s*\.orgs\?\.find\(\(org\) => org\.id === orgId\)\?\.name,\s*\)/,
     )
     // the one hint both entries share: a tab strip band, or a native box on a detached window
     expect(read('src/main/index.ts')).toMatch(
@@ -274,12 +274,13 @@ describe('each open chokepoint refuses before its first file read', () => {
     const source = readRepo('apps/sheets/src/main/sheets-main.ts')
     const fn = source.slice(source.indexOf('async function openWorkbookSession('))
     const guard = fn.indexOf('if (uniworkRefusesOpen(path)) return null')
-    // the header sniff for an encrypted workbook is now the first read of the file
-    const firstRead = fn.indexOf('await isCfbWorkbookFile(path)')
+    // the header sniff is the first read, of the path or of the session's own kept bytes
+    expect(fn).toContain('const from = snapshot?.snapshotPath ?? path')
+    const firstRead = fn.indexOf('await isCfbWorkbookFile(from)')
     expect(guard).toBeGreaterThan(-1)
     expect(firstRead).toBeGreaterThan(-1)
     expect(guard).toBeLessThan(firstRead)
-    expect(guard).toBeLessThan(fn.indexOf('await snapshotWorkbook(path'))
+    expect(guard).toBeLessThan(fn.indexOf('await snapshotWorkbook(from'))
     expect(fn.slice(0, guard)).toMatch(/Promise<WorkbookFile \| null>/)
     // the widened result type is handled at both call sites (open, merge source)
     expect(source).toMatch(/if \(result === null\) return null/)

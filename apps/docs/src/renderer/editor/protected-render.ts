@@ -1,8 +1,14 @@
 import { underlineDecls, emphasisDecls, otfFeatureSettings } from './run-typography'
 import type { Node as PmNode } from '@tiptap/pm/model'
-import { asciiFamilyResolver, runFaceDecls } from '../text-layout/run-faces'
+import {
+  asciiFamilyResolver,
+  eaFamilyResolver,
+  runFaceDecls,
+  type FaceOf,
+} from '../text-layout/run-faces'
 import {
   inlineRunsOf,
+  runIsRtl,
   inlineSegments,
   segmentsOfRun,
   type InlineSegments,
@@ -16,7 +22,7 @@ import {
   cssAutoLineMult,
   balancedSpaceWideningOn,
   docEastAsiaLang,
-  cssGridLineBase,
+  cssInheritedLineBase,
   cssLineHeight,
   isCjk,
   mixedLatinLineFactor,
@@ -27,18 +33,27 @@ import {
   SPACE_ONLY_RE,
   inlineLiftLineMultiple,
 } from '../line-metrics'
-import { cjkDeclaredLineFactor, lineHeightFactor } from '../text-layout/font-rules'
+import {
+  cjkDeclaredLineFactor,
+  cssFontFamily,
+  lineHeightFactor,
+  scriptSizeDecl,
+} from '../text-layout/font-rules'
 import {
   custGeomBackgroundCss,
   shapeBackgroundCss,
   shapePaths,
   shapeTextInsetsPx,
+  shapeBackgroundImage,
+  isStraightLineKind,
 } from './shape-svg'
 import {
+  pictureFilterCss,
   pictureLayerDecls,
+  runPicturePaintDecls,
   pictureTransformFns,
-  quarterTurnInsetPx,
-  quarterTurnMarginCss,
+  turnMarginCss,
+  turnOverhangPx,
 } from './image-rotation'
 import {
   DK_SIDE,
@@ -61,12 +76,15 @@ import { INLINE_RULE_CLASS, inlineRuleDecls } from './inline-rule'
 import { fillInk } from './shading-ink'
 import { textColorDecls } from './text-color'
 import { textOutlineDecl } from './text-outline'
+import { drawChartStage } from './chart-stage'
+import { staticRunReflections } from './text-reflection'
 import {
   doubleStrikeDecl,
   glowDecl,
   paperColorEffect,
   positionDecl,
   textEffectDecls,
+  textFillGradientCss,
 } from './text-effects'
 import { t } from '../i18n/locale'
 import {
@@ -161,8 +179,12 @@ export function renderFieldSpec(field: FieldDisplay): DomSpec | null {
       // an 18pt grid)
       const ea = field.eaFontFamily
       const factor = Math.max(
-        field.pageFontFamily
-          ? mixedLatinLineFactor([field.fontFamily, field.pageFontFamily])
+        field.pageFontFamily || field.numFontFamily
+          ? mixedLatinLineFactor(
+              [field.fontFamily, field.pageFontFamily, field.numFontFamily].filter(
+                (f): f is string => !!f,
+              ),
+            )
           : lineHeightFactor(field.fontFamily),
         ea ? (cjkDeclaredLineFactor(ea) ?? lineHeightFactor(ea)) : 0,
       )
@@ -196,7 +218,12 @@ export function renderFieldSpec(field: FieldDisplay): DomSpec | null {
       bodyStyles.push(`--doc-toc-indent:${field.indentLeftTwips / 20}pt`)
     // Word: the number's tab jumps to the left stop, so the number is a cell at
     // least as wide as the stop; the first line keeps the paragraph's (hanging) indent
-    if (field.num && field.numTabTwips) numAttrs.style = `min-width:${field.numTabTwips / 20}pt`
+    const numStyles: string[] = []
+    if (field.num && field.numTabTwips) numStyles.push(`min-width:${field.numTabTwips / 20}pt`)
+    // the strut already holds the union of the faces on the line; the number's own box must not add to it
+    if (field.numFontFamily)
+      numStyles.push(`font-family:${cssFontFamily(field.numFontFamily)}`, 'line-height:0')
+    if (numStyles.length > 0) numAttrs.style = numStyles.join(';')
     if (field.hangTwips) bodyStyles.push(`--doc-toc-hang:${field.hangTwips / 20}pt`)
     if (field.rightTabTwips) bodyStyles.push(`--doc-toc-stop:${field.rightTabTwips / 20}pt`)
     if (bodyStyles.length > 0) bodyAttrs.style = bodyStyles.join(';')
@@ -250,7 +277,7 @@ export function renderFieldSpec(field: FieldDisplay): DomSpec | null {
       // strut must recompute from the field's own size/face, not the
       // wrapper's document-default computed box
       styles.push(
-        `line-height:${cssLineHeight(field.lineRule, field.lineRawTwips, field.lineSpacing) ?? cssGridLineBase()}`,
+        `line-height:${cssLineHeight(field.lineRule, field.lineRawTwips, field.lineSpacing) ?? cssInheritedLineBase()}`,
       )
       const mult = cssAutoLineMult(field.lineRule, field.lineRawTwips, field.lineSpacing)
       if (mult && mult !== 1) styles.push(`--doc-line-mult:${mult}`)
@@ -265,12 +292,13 @@ export function renderFieldSpec(field: FieldDisplay): DomSpec | null {
     // text); the wrapper keeps the dominant size for the line strut
     // EQ layouts: the MathML host is empty in the spec; buildProtectedDom fills it
     if (field.emptyLine) return ['div', attrs, '\u00a0']
-    if (field.runs)
+    if (field.runs) {
+      const segs = loneRunSegments(field.runs)
       return [
         'div',
         attrs,
-        ...field.runs.flatMap((r) => {
-          if (!r.math) return runSpanSpecs(r)
+        ...field.runs.flatMap((r, k) => {
+          if (!r.math) return runSpanSpecs(r, undefined, segs[k])
           const [, style] = textSpanSpec({ ...r, link: undefined }) as [string, object]
           const attrs = {
             ...style,
@@ -280,6 +308,7 @@ export function renderFieldSpec(field: FieldDisplay): DomSpec | null {
           return [['span', attrs, r.text] as DomSpec]
         }),
       ]
+    }
     return ['div', attrs, field.left]
   }
   return null
@@ -312,7 +341,7 @@ export function renderFormulaSpec(formula: FormulaDisplay): DomSpec {
   ]
 }
 
-// ---- embedded charts: SVG preview + editable data grid ----
+// ---- embedded charts: SVG preview ----
 
 /** Office theme default accent colors, used for new charts / theme-less docs */
 const CHART_PALETTE = ['4472C4', 'ED7D31', 'A5A5A5', 'FFC000', '5B9BD5', '70AD47']
@@ -360,9 +389,8 @@ function minNum(values: ArrayLike<number>, seed: number): number {
 }
 
 /**
- * Chart preview + data grid. The grid is a chart data sheet
- * (rows = series, columns = categories); its cells and the title become
- * editable on double-click, everything else stays protected.
+ * Chart preview. The title becomes editable on double-click; the data is edited
+ * in the popover under the chart (components/ChartDataPopover.tsx).
  */
 export function renderChartSpec(chart: ChartDisplay): DomSpec {
   const frame: DomSpec[] = []
@@ -397,50 +425,6 @@ export function renderChartSpec(chart: ChartDisplay): DomSpec {
       ...frame,
     ],
   ]
-
-  const colCount = maxNum(
-    chart.series.map((s) => s.values.length),
-    chart.categories.length,
-  )
-  const headCells: DomSpec[] = [['th', { class: 'doc-chart-corner' }, '\u00a0']]
-  for (let c = 0; c < colCount; c++) {
-    headCells.push([
-      'th',
-      { class: 'doc-chart-cell doc-chart-cat', 'data-cat': String(c), contenteditable: 'false' },
-      chart.categories[c] || '\u00a0',
-    ])
-  }
-  const rows: DomSpec[] = [['tr', {}, ...headCells]]
-  chart.series.forEach((ser, s) => {
-    const cells: DomSpec[] = [
-      [
-        'th',
-        {
-          class: `doc-chart-name${ser.name !== undefined ? ' doc-chart-cell' : ''}`,
-          'data-ser': String(s),
-          contenteditable: 'false',
-          style: `border-left-color:${seriesColor(chart, s)}`,
-        },
-        ser.name ?? t('editorChartSeries', { num: s + 1 }),
-      ],
-    ]
-    for (let c = 0; c < colCount; c++) {
-      const value = ser.values[c]
-      cells.push([
-        'td',
-        {
-          // cache gaps have no pt to patch; they stay read-only
-          class: value === null ? 'doc-chart-gap' : 'doc-chart-cell doc-chart-val',
-          'data-ser': String(s),
-          'data-val': String(c),
-          contenteditable: 'false',
-        },
-        value === null || value === undefined ? '' : String(value),
-      ])
-    }
-    rows.push(['tr', {}, ...cells])
-  })
-  children.push(['table', { class: 'doc-chart-data' }, ...rows])
 
   return ['div', { class: 'doc-chart' }, ...children]
 }
@@ -600,9 +584,7 @@ function formatDataLabel(value: number, fmt?: string): string {
 export function drawChartSvg(dom: HTMLElement, chart: ChartDisplay | null): void {
   const canvas = dom.querySelector<HTMLElement>('.doc-chart-canvas')
   if (!canvas || !chart?.series.length) return
-  // series-name legend inside the SVG: the data grid is an editing affordance
-  // (hidden unless the block is selected), so the printed chart must carry the
-  // legend itself, like Word/LibreOffice output. Pie legends list the
+  // series-name legend inside the SVG, like Word/LibreOffice output. Pie legends list the
   // categories (one colored slice each), not the series.
   const isPie = chart.kind === 'pie'
   const isRadar = chart.kind === 'radar'
@@ -722,6 +704,11 @@ export function drawChartSvg(dom: HTMLElement, chart: ChartDisplay | null): void
   svg.style.width = `${geom.width}px`
   svg.style.height = `${geom.height}px`
 
+  // a 3-D chart is drawn whole on its stage, legend and axis texts included
+  if (drawChartStage(svg, chart, geom.width, geom.height)) {
+    canvas.replaceChildren(svg)
+    return
+  }
   if (chart.layout) drawChartex(svg, chart, geom, chart.layout)
   else if (isPie) drawPie(svg, chart, geom)
   else if (isRadar) drawRadar(svg, chart, geom)
@@ -2297,66 +2284,41 @@ function formatAxisValue(v: number): string {
   return Math.abs(rounded) >= 1000 ? String(Math.round(rounded)) : String(rounded)
 }
 
-/** Edit chart title / series names / category labels / cached values in place. */
+/** Edit the chart title in place. */
 export function wireChartEditing(
   dom: HTMLElement,
   getNode: () => PmNode,
   getPos: () => number | undefined,
   view: EditorView,
 ): (ProtectedContentEditor & { cleanup(): void }) | null {
-  const chart = getNode().attrs.chartDisplay as ChartDisplay | null
-  if (!chart) return null
-  const targets = Array.from(dom.querySelectorAll<HTMLElement>('.doc-chart-cell, .doc-chart-title'))
-  if (targets.length === 0) return null
+  if (!getNode().attrs.chartDisplay) return null
+  const title = dom.querySelector<HTMLElement>('.doc-chart-title')
 
-  const setEditable = (editable: boolean) => {
-    for (const target of targets)
-      target.setAttribute('contenteditable', editable ? 'true' : 'false')
-  }
+  const setEditable = (editable: boolean) =>
+    title?.setAttribute('contenteditable', editable ? 'true' : 'false')
   const commit = () => {
     const current = getNode()
     const model = current.attrs.chartDisplay as ChartDisplay | null
-    if (!model) return
-    const next: ChartDisplay = {
-      ...model,
-      categories: [...model.categories],
-      series: model.series.map((s) => ({ ...s, values: [...s.values] })),
-    }
-    const title = dom.querySelector<HTMLElement>('.doc-chart-title')
-    if (title && next.title !== undefined) next.title = protectedText(title).trim()
-    for (const cat of Array.from(dom.querySelectorAll<HTMLElement>('.doc-chart-cat'))) {
-      const c = parseInt(cat.dataset.cat ?? '', 10)
-      if (c >= 0 && c < next.categories.length) next.categories[c] = protectedText(cat).trim()
-    }
-    for (const name of Array.from(
-      dom.querySelectorAll<HTMLElement>('.doc-chart-name.doc-chart-cell'),
-    )) {
-      const s = parseInt(name.dataset.ser ?? '', 10)
-      if (next.series[s]) next.series[s].name = protectedText(name).trim()
-    }
-    for (const cell of Array.from(dom.querySelectorAll<HTMLElement>('.doc-chart-val'))) {
-      const s = parseInt(cell.dataset.ser ?? '', 10)
-      const c = parseInt(cell.dataset.val ?? '', 10)
-      const ser = next.series[s]
-      if (!ser || c < 0 || c >= ser.values.length) continue
-      const parsed = Number(protectedText(cell).trim().replace(/,/g, ''))
-      // unparseable input keeps the original number instead of corrupting the cache
-      if (Number.isFinite(parsed)) ser.values[c] = parsed
-    }
-    if (JSON.stringify(next) === JSON.stringify(model)) return
+    if (!title || model?.title === undefined) return
+    const text = protectedText(title).trim()
+    // an untouched title keeps the spaces around it
+    if (text === model.title.trim()) return
     const pos = getPos()
     if (typeof pos !== 'number') return
     view.dispatch(
-      view.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, chartDisplay: next }),
+      view.state.tr.setNodeMarkup(pos, undefined, {
+        ...current.attrs,
+        chartDisplay: { ...model, title: text },
+      }),
     )
   }
-  for (const target of targets) target.addEventListener('keydown', preventProtectedLineBreak)
+  title?.addEventListener('keydown', preventProtectedLineBreak)
   window.addEventListener('ai-docs-commit-tables', commit)
   return {
     setEditable,
     commit,
     cleanup: () => {
-      for (const target of targets) target.removeEventListener('keydown', preventProtectedLineBreak)
+      title?.removeEventListener('keydown', preventProtectedLineBreak)
       window.removeEventListener('ai-docs-commit-tables', commit)
     },
   }
@@ -2431,7 +2393,16 @@ export function textboxFloatPlacement(box: TextboxDisplay, opts?: { inCell?: boo
       ? `clamp(calc(0px - var(--doc-margin-left,0px)), ${rawLeftPx}px, ` +
         `calc(var(--doc-content-w,100%) - ${box.widthPx}px + var(--doc-margin-right,0px)))`
       : `${rawLeftPx}px`
-  return `position:absolute;left:${leftCss};top:${(geom.y ?? 0).toFixed(1)}px`
+  // and a level line's band, its y
+  const topPx = (geom.y ?? 0) - (box.lineFlat ? (box.heightPx ?? 0) / 2 : 0)
+  return `position:absolute;left:${leftCss};top:${topPx.toFixed(1)}px`
+}
+
+/** two opposite insets, scaled down together when they exceed the box's extent */
+export function fitInsets(start: number, end: number, extent?: number): [number, number] {
+  const r2 = (v: number): number => Math.round(v * 100) / 100
+  const over = extent && start + end > extent ? extent / (start + end) : 1
+  return [r2(start * over), r2(end * over)]
 }
 
 export function textboxBoxStyle(
@@ -2443,11 +2414,18 @@ export function textboxBoxStyle(
   // Word keeps shape text inside the preset's text rectangle (e.g. the
   // ellipse's inscribed rect); bodyPr insets apply within that rect
   const geomInset = box.prst ? shapeTextInsetsPx(box.prst, boxW, boxH) : null
-  const pad = (v: number, geom: number): number => Math.round((v + geom) * 100) / 100
-  const insetTop = pad(box.insetTopPx ?? 4.8, geomInset?.t ?? 0)
-  const insetRight = pad(box.insetRightPx ?? 9.6, geomInset?.r ?? 0)
-  const insetBottom = pad(box.insetBottomPx ?? 4.8, geomInset?.b ?? 0)
-  const insetLeft = pad(box.insetLeftPx ?? 9.6, geomInset?.l ?? 0)
+  // a textless shape smaller than its insets keeps its size: the insets give way
+  const textless = box.paras.length === 0
+  const [insetLeft, insetRight] = fitInsets(
+    (box.insetLeftPx ?? 9.6) + (geomInset?.l ?? 0),
+    (box.insetRightPx ?? 9.6) + (geomInset?.r ?? 0),
+    textless ? box.widthPx : undefined,
+  )
+  const [insetTop, insetBottom] = fitInsets(
+    (box.insetTopPx ?? 4.8) + (geomInset?.t ?? 0),
+    (box.insetBottomPx ?? 4.8) + (geomInset?.b ?? 0),
+    textless ? box.heightPx : undefined,
+  )
   // a translucent solid fill rides along as an 8-digit hex (svg and css alike)
   const fill =
     box.fill && box.fillAlpha !== undefined
@@ -2464,43 +2442,113 @@ export function textboxBoxStyle(
     box.fillImageDataUrl && box.prst && !box.pathData
       ? (shapePaths(box.prst, boxW, boxH)?.main ?? null)
       : null
+  const flipped = (box.flipH || box.flipV) && !isStraightLineKind(box.prst)
+  const flipsWhole = flipped && !!box.fillImageDataUrl && box.paras.length === 0
+  const mirror = flipped && !flipsWhole ? { h: box.flipH, v: box.flipV } : undefined
+  const dash = box.borderDashStyle ?? box.borderDash
+  // CSS borders have no lengths of dashes: a dashed rectangle is drawn like the other shapes
+  const drawnPrst =
+    box.prst ??
+    (box.borderColor && box.borderDashStyle && box.heightPx && !box.fillImageDataUrl
+      ? 'rect'
+      : undefined)
   const geomCss = picClip
     ? null
     : box.pathData
-      ? custGeomBackgroundCss(box.pathData, boxW, boxH, fill, box.borderColor, box.borderWidthPx)
-      : box.prst
+      ? custGeomBackgroundCss(
+          box.pathData,
+          boxW,
+          boxH,
+          fill,
+          box.borderColor,
+          box.borderWidthPx,
+          mirror,
+          dash,
+          box.fillGradient,
+        )
+      : drawnPrst
         ? shapeBackgroundCss(
-            box.prst,
+            drawnPrst,
             boxW,
             boxH,
             fill,
             box.borderColor,
-            { diag: box.lineDiag, flipH: box.flipH, flipV: box.flipV },
+            {
+              diag: box.lineDiag,
+              flipH: box.flipH,
+              flipV: box.flipV,
+              dash,
+              gradient: box.fillGradient,
+              hatch: box.borderPattern,
+              adjust: box.prstAdjust,
+              ends: box.lineEnds,
+              endSizes: box.lineEndSizes,
+              // a box with text keeps its clip, and its heads stay in the background
+              headsOverlay: box.paras.every(
+                (para) => !para.cells && para.runs.every((r) => !r.text && !r.image),
+              ),
+            },
             box.borderWidthPx,
           )
         : null
   const waStyle = box.wordArtId ? WORDART_CSS[box.wordArtId] : undefined
   // picture fill (photo boxes / a:blipFill): tiles repeat at natural size,
   // stretch fills cover the whole box. Document data, hence inline.
+  // a shape's outline lies over its picture; a photo box keeps to the photo
+  const pictureOutline =
+    picClip && box.borderColor && !box.picture
+      ? shapeBackgroundImage(
+          box.prst!,
+          boxW,
+          boxH,
+          undefined,
+          box.borderColor,
+          { dash, adjust: box.prstAdjust },
+          box.borderWidthPx,
+        )
+      : null
+  const over = pictureOutline
+    ? { image: `${pictureOutline},`, size: '100% 100%,', repeat: 'no-repeat,' }
+    : { image: '', size: '', repeat: '' }
   const fillImage = box.fillImageDataUrl
-    ? `background-image:url("${box.fillImageDataUrl}");` +
+    ? `background-image:${over.image}url("${box.fillImageDataUrl}");` +
       (box.fillTile
-        ? 'background-repeat:repeat'
-        : 'background-repeat:no-repeat;background-size:100% 100%')
-    : ''
+        ? `background-repeat:${over.repeat}repeat` +
+          (pictureOutline ? `;background-size:${over.size}auto` : '')
+        : `background-repeat:${over.repeat}no-repeat;background-size:${over.size}100% 100%`)
+    : !geomCss && box.fillGradient
+      ? `background-image:${textFillGradientCss(box.fillGradient)}`
+      : ''
+  // a filter recolours the whole box, so only a bare picture takes one
+  const fillRecolor =
+    box.picture && box.fillImageDuotone && !box.borderColor && box.paras.length === 0
+      ? pictureFilterCss({ duotone: box.fillImageDuotone })
+      : ''
   // the editor's chrome layer (.box-rotator) carries the rotation so the
   // selection handles turn with the box; the box itself stays unturned there
-  const transforms = [box.rotDeg && !opts?.editorChrome ? `rotate(${box.rotDeg}deg)` : '']
+  const transforms = [
+    box.rotDeg && !opts?.editorChrome ? `rotate(${box.rotDeg}deg)` : '',
+    flipsWhole && box.flipH ? 'scaleX(-1)' : '',
+    flipsWhole && box.flipV ? 'scaleY(-1)' : '',
+  ]
   // the float slot normally lives on the box; in the editor's chrome the
   // rotator mirrors it and the box goes static inside (see textboxFloatPlacement)
   const floatPos = opts?.editorChrome ? '' : textboxFloatPlacement(box, opts)
+  // the head layer hangs off the box and reaches past its edges
+  const headsOver = !!geomCss?.includes('--shape-heads:')
   return [
     geomCss ?? '',
+    headsOver ? `overflow:visible${floatPos ? '' : ';position:relative'}` : '',
     !geomCss && fill ? `background-color:#${fill}` : '',
-    !geomCss && box.borderColor ? `border-color:#${box.borderColor}` : '',
-    !geomCss && box.borderColor ? `border-width:${box.borderWidthPx ?? 1}px` : '',
-    !geomCss && box.borderColor && box.borderDash ? `border-style:${box.borderDash}` : '',
+    !geomCss && !pictureOutline && box.borderColor ? `border-color:#${box.borderColor}` : '',
+    !geomCss && !pictureOutline && box.borderColor
+      ? `border-width:${box.borderWidthPx ?? 1}px`
+      : '',
+    !geomCss && !pictureOutline && box.borderColor && box.borderDash
+      ? `border-style:${box.borderDash}`
+      : '',
     fillImage,
+    fillRecolor,
     picClip ? `clip-path:path("${picClip}")` : '',
     // shape-style fontRef color: the box default, so runs carrying their own
     // w:color still override it through the run spans (+ dark-page twin)
@@ -2551,6 +2599,17 @@ const KR_WJ_SPEC = ['span', { class: 'doc-kr-wj' }]
 let staticAsciiOf: AsciiFamilyOf = () => null
 export function setStaticAsciiResolver(getStorage: () => ListNumberingStorage | undefined): void {
   staticAsciiOf = asciiFamilyResolver(getStorage)
+  staticEaOf = eaFamilyResolver(getStorage)
+}
+let staticEaOf: FaceOf = () => null
+
+/** faces a run without its own inherits from its paragraph style, for the editors
+ *  that hold no style table (text boxes, headers and footers) */
+export function staticInheritedFaces(styleId: unknown): {
+  ascii: string | null
+  eastAsia: string | null
+} {
+  return { ascii: staticAsciiOf(styleId), eastAsia: staticEaOf(styleId) }
 }
 
 const EMPTY_SEGMENTS: InlineSegments = { segments: [], joiners: [] }
@@ -2625,14 +2684,25 @@ export function runSpanSpecs(run: Run, autoSpace?: AutoSpace, segs?: InlineSegme
     if (widthPx)
       styles.push(`width:${widthPx}px`, heightPx ? `height:${heightPx}px` : 'height:auto')
     styles.push(...pictureLayerDecls(run.image.layers))
+    styles.push(...runPicturePaintDecls(run.image))
     const xf = pictureTransformFns(rotDeg, flipH, flipV)
     if (xf.length) styles.push(`transform:${xf.join(' ')}`)
-    const qtMargin = quarterTurnMarginCss(quarterTurnInsetPx(widthPx ?? 0, heightPx ?? 0, rotDeg))
-    if (qtMargin) styles.push(qtMargin)
+    const turnMargin = turnMarginCss(turnOverhangPx(widthPx ?? 0, heightPx ?? 0, rotDeg))
+    if (turnMargin) styles.push(turnMargin)
     if (styles.length) attrs.style = styles.join(';')
-    out.push(['img', attrs])
+    const revClass = runRevClass(run)
+    // a tracked picture follows the Markup views and takes the cue of the editable one
+    out.push(
+      revClass
+        ? ['span', { class: revClass }, ['span', { class: 'doc-inline-pic' }, ['img', attrs]]]
+        : ['img', attrs],
+    )
   }
   return out
+}
+
+function runRevClass(run: Run): string {
+  return [run.ins && 'doc-ins', run.del && 'doc-del'].filter(Boolean).join(' ')
 }
 
 function textSpanSpec(
@@ -2660,13 +2730,19 @@ function textSpanSpec(
     run.otf ? `font-feature-settings:${otfFeatureSettings(run.otf) ?? 'normal'}` : '',
     ...face.decls,
     run.sizeHalfPoints ? `font-size:${run.sizeHalfPoints / 2}pt` : '',
+    // after the size, which it replaces (scriptSizeDecl); glyphs of a face with its own
+    // script size are resized by the paragraph's segments (scriptSizeSegments)
+    run.vertAlign === 'superscript'
+      ? `vertical-align:super;${scriptSizeDecl(run.sizeHalfPoints)}`
+      : '',
+    run.vertAlign === 'subscript' ? `vertical-align:sub;${scriptSizeDecl(run.sizeHalfPoints)}` : '',
     letterSpacing ? `letter-spacing:${letterSpacing}` : '',
     kerning ? `font-kerning:${kerning}` : '',
     run.textOutline ? textOutlineDecl(run.textOutline) : '',
     run.textEffect ? textEffectDecls(run.textEffect).join(';') : '',
     run.dstrike ? doubleStrikeDecl() : '',
     run.glow ? glowDecl(run.glow) : '',
-    run.positionHalfPoints ? positionDecl(run.positionHalfPoints) : '',
+    run.positionHalfPoints ? positionDecl(run.positionHalfPoints, !!run.vertAlign) : '',
     run.caps === 'all' ? 'text-transform:uppercase' : '',
     run.caps === 'small' ? 'font-variant-caps:small-caps' : '',
     run.caps === 'none' ? 'text-transform:none;font-variant-caps:normal' : '',
@@ -2681,9 +2757,7 @@ function textSpanSpec(
   const attrs: Record<string, string> = {}
   if (runStyle) attrs.style = runStyle
   if (run.styleId) attrs['data-style'] = run.styleId
-  const revClass = [run.ins && 'doc-ins', run.del && 'doc-del', run.offGrid && 'doc-off-grid']
-    .filter(Boolean)
-    .join(' ')
+  const revClass = [runRevClass(run), run.offGrid && 'doc-off-grid'].filter(Boolean).join(' ')
   if (revClass) attrs.class = revClass
   // cs-slot run: styles.css .doc-cs-mixed collapses its line box
   if (cs) attrs['data-cs'] = ''
@@ -2714,13 +2788,20 @@ type StaticPara = { styleId?: string } & Partial<
   Pick<ParaFormat, 'wordWrap' | 'lineRule' | 'lineRawTwips' | 'lineSpacing' | 'eastAsiaLang'>
 >
 
-function runSegments(runs: Run[], autoSpace?: AutoSpace, para?: StaticPara): InlineSegments[] {
+function runSegments(
+  runs: Run[],
+  autoSpace?: AutoSpace,
+  para?: StaticPara,
+  line?: { before: Run[]; after: Run[] },
+): InlineSegments[] {
   const { runs: inline, byRun } = inlineRunsOf(runs)
   const all = inlineSegments({
     runs: inline,
+    lineBefore: line && inlineRunsOf(line.before).runs,
+    lineAfter: line && inlineRunsOf(line.after).runs,
     autospace: autospaceMode(autoSpace),
     inheritedAscii: staticAsciiOf(para?.styleId),
-    inheritedEa: null,
+    inheritedEa: staticEaOf(para?.styleId),
     wordWrap: para?.wordWrap !== false,
     eaLang: para?.eastAsiaLang ?? docEastAsiaLang(),
     balancedSpaces: balancedSpaceWideningOn(),
@@ -2729,6 +2810,32 @@ function runSegments(runs: Run[], autoSpace?: AutoSpace, para?: StaticPara): Inl
     lineMultiple: inlineLiftLineMultiple(para?.lineRule, para?.lineRawTwips, para?.lineSpacing),
   })
   return byRun.map((r) => segmentsOfRun(all, r))
+}
+
+/** segments of runs rendered one at a time: each stays its own paragraph and sees the
+ *  run on either side, where a date separator can sit on the run boundary */
+export const staticAsciiFamily = (styleId?: string | null): string | null =>
+  staticAsciiOf(styleId ?? undefined)
+
+export function loneRunSegments(
+  runs: Run[],
+  styleId?: string | null,
+): (InlineSegments | undefined)[] {
+  const para = styleId ? { styleId } : undefined
+  // without a style a run is segmented where it is drawn, by the document's own face
+  if (!runs.some(runIsRtl))
+    return runs.map((run) => (para ? runSegments([run], undefined, para)[0] : undefined))
+  const inked = (r: Run) => r.text !== '' || !!r.image
+  return runs.map(
+    (run, k) =>
+      runSegments([run], undefined, para, {
+        before: runs.slice(0, k).filter(inked).slice(-1),
+        after: runs
+          .slice(k + 1)
+          .filter(inked)
+          .slice(0, 1),
+      })[0],
+  )
 }
 
 /** camelCase style record (hf-dom helpers) as inline CSS text */
@@ -2803,6 +2910,7 @@ export function renderTextboxSpec(
   if (box.floating && !box.bandTopPx && !box.bandBottomPx && !box.wrapSide) {
     boxAttrs['data-no-spill'] = '1'
   }
+  if (box.floating && box.pageBand && box.pageRelV) boxAttrs['data-page-band'] = '1'
   // side-wrapped floating box: a page obstacle for every later line (syncWrapObstacles)
   if (box.floating && box.wrapSides) {
     boxAttrs['data-wrap-side'] = '1'
@@ -2836,6 +2944,8 @@ export function renderTextboxSpec(
     }
     if (para.styleId) pAttrs['data-style'] = para.styleId
     if (pStyles) pAttrs.style = pStyles
+    const mirrored = staticRunReflections(para.runs)
+    if (mirrored) pAttrs['data-refl-runs'] = mirrored
     // empty paragraphs hold a <br> so the caret can land on them while editing
     if (spans.length === 0) return ['div', pAttrs, ['br', {}]]
     return wrapsLtrRuns(para, para.runs)
@@ -2868,6 +2978,8 @@ function cellParaSpec(
   const attrs: Record<string, string> = { style: styles.join(';') }
   const classes: string[] = ['doc-cell-para', ...extraClasses]
   if (fmt?.styleId) attrs['data-style'] = fmt.styleId
+  const mirrored = staticRunReflections(runs)
+  if (mirrored) attrs['data-refl-runs'] = mirrored
   // empty paragraphs get the Latin factor (.doc-table .doc-p-empty) and a <br> line box
   if (pictureOnly) classes.push('doc-p-picture')
   else if (markSized) classes.push('doc-p-empty')

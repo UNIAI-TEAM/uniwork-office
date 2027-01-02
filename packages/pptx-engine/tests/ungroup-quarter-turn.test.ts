@@ -158,7 +158,7 @@ describe('ungroupElement quarter-turn group rotation', () => {
     // the inner group is lifted with the mapped box + accumulated rotation
     const innerEl = fresh!.elements.find((e) => e.type === 'group') as GroupElement
     expect(innerEl).toBeDefined()
-    // inner fills the outer box → rotated 90° CW with it, extents swap
+    // inner fills the outer box → rotated 90° CW with it
     expect(innerEl.transform.offset).toEqual({ x: 1000, y: 2000, cx: 1000, cy: 1000 })
     expect(innerEl.transform.rot).toBe(5400000)
     // its own child space is kept verbatim: the inner group's rot carries the turn

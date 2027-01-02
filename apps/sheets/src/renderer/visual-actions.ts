@@ -32,11 +32,15 @@ import type { WorkbookVisualObject } from '../shared/desktop-api'
 import {
   isSheetRemoved,
   journalSize,
+  recordCellImageAdd,
   recordVisualAdd,
+  removeCellImageAdd,
   removeVisualAdd,
   updateVisualAdd,
 } from './edit-journal'
+import { readSettledChartGrid } from './chart-sync-pending'
 import { t } from './i18n/locale'
+import { showToast } from './toast-bus'
 import { filePivotAtSelection, type PivotActionContext } from './pivot-actions'
 import {
   fitPictureFrame,
@@ -52,8 +56,10 @@ import {
   absRangeRef,
   pushVisualUndo,
   queueVisualInstall,
+  readChartGrid,
   readChartGridValues,
 } from './univer-sync'
+import { whileBatchWaits } from './undo-batch'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 import {
   clearVisualSelection,
@@ -79,6 +85,11 @@ export interface VisualActionContext {
   pivotContext: () => PivotActionContext
   queueDemoVisualInstall: (runtime: UniverRuntime) => void
   refreshLazyVisuals: (state: LazyWorkbookState) => void
+  refreshCellImages: (state: LazyWorkbookState) => void
+  /** runs a change that is made only after a wait: a save and a close wait for it */
+  working?: (work: () => Promise<void>) => Promise<void>
+  /** asks later whether another workbook was opened since now; a save leaves it the same */
+  workbookLeft?: () => () => boolean
 }
 
 function queueCtxVisualInstall(ctx: VisualActionContext, runtime: UniverRuntime): void {
@@ -91,6 +102,20 @@ function queueCtxVisualInstall(ctx: VisualActionContext, runtime: UniverRuntime)
     ctx.chartVectorRef,
     ctx.shapeEditRef,
   )
+}
+
+/// What an AI chart op reads: the batch that adds or edits the chart may have
+/// written formulas into its range a moment ago. Streamed workbooks keep
+/// formula results out of the grid, so there is nothing to wait for there.
+function readChartValuesOnceComputed(
+  state: LazyWorkbookState,
+  runtime: UniverRuntime,
+  sheetId: string,
+  range: string,
+): Promise<ChartGridValue[][]> {
+  return state.formulaMode
+    ? readSettledChartGrid(() => readChartGrid(state, runtime, sheetId, range))
+    : readChartGridValues(state, runtime, sheetId, range)
 }
 
 function pushVisualAddUndo(
@@ -211,6 +236,8 @@ export async function handleInsertChart(
     ctx.setMessage(error instanceof Error ? error.message : t('appChartNeedsNumericColumn'))
     return
   }
+  // another workbook took the place while the values were read
+  if (ctx.lazyWorkbookRef.current !== state) return
   // Scatter reads its X values from the first data vector.
   let parsed = chartDataFromValues(
     values,
@@ -328,6 +355,7 @@ export async function handleInsertPivotChart(
     ctx.setMessage(error instanceof Error ? error.message : t('appPivotNoChartData'))
     return
   }
+  if (ctx.lazyWorkbookRef.current !== state) return
   const chartData = buildPivotChartData(
     found.definition,
     worksheet.getSheetName(),
@@ -511,7 +539,7 @@ export async function buildAiChartEdit(
     const vector = async (
       range: string,
     ): Promise<(string | number | boolean | null | undefined)[]> =>
-      (await readChartGridValues(state, runtime, sheetId, range)).flat()
+      (await readChartValuesOnceComputed(state, runtime, sheetId, range)).flat()
     series.push({
       index: entry.index,
       ...(entry.name === undefined ? {} : { name: entry.name }),
@@ -552,6 +580,10 @@ export function insertAiImageVisual(
   const columns = Math.min(16, Math.max(2, Math.round((image.width * scale) / 80)))
   const rows = Math.min(40, Math.max(2, Math.round((image.height * scale) / 22)))
   const base = parseAddress(op.anchorCell)
+  if (op.placement === 'inCell') {
+    placeAiImageInCell(ctx, runtime, state, op.sheetId, base.row, base.column, image)
+    return
+  }
   const visual: WorkbookVisualObject = {
     id: `added-image-${Date.now().toString(36)}-${state.editJournal.visualAdds.length + 1}`,
     sheetId: op.sheetId,
@@ -572,6 +604,46 @@ export function insertAiImageVisual(
   }
   pushVisualAddUndo(ctx, runtime, state, visual)
   queueCtxVisualInstall(ctx, runtime)
+}
+
+function placeAiImageInCell(
+  ctx: VisualActionContext,
+  runtime: UniverRuntime,
+  state: LazyWorkbookState,
+  sheetId: string,
+  row: number,
+  column: number,
+  image: { dataUrl: string; mediaType: string },
+): void {
+  const mediaType = (['image/png', 'image/jpeg', 'image/gif'] as const).find(
+    (type) => type === image.mediaType,
+  )
+  if (!mediaType) throw new Error(t('appVisualEmbedFailed'))
+  const journal = state.editJournal
+  // the picture replaces the cell's value, as Excel's Place in Cell does
+  runtime.univerAPI
+    .getActiveWorkbook()
+    ?.getSheetBySheetId(sheetId)
+    ?.getRange(row, column)
+    .clearContent()
+  const entry = { sheetId, row, column, mediaType, dataUrl: image.dataUrl }
+  const displaced = recordCellImageAdd(journal, entry)
+  const refresh = (): void => {
+    ctx.setPendingEdits(journalSize(journal))
+    ctx.refreshCellImages(state)
+  }
+  pushVisualUndo(runtime, {
+    undo: () => {
+      removeCellImageAdd(journal, sheetId, row, column)
+      if (displaced) recordCellImageAdd(journal, displaced)
+      refresh()
+    },
+    redo: () => {
+      recordCellImageAdd(journal, entry)
+      refresh()
+    },
+  })
+  refresh()
 }
 
 /// AI edit_shape: in-place journal update of a session-added shape,
@@ -613,6 +685,8 @@ export async function insertAiChartVisual(
   runtime: UniverRuntime,
   state: LazyWorkbookState,
   op: AddChartOperation,
+  /** throws once another workbook took this one's place */
+  ifStillHere: () => void,
 ): Promise<void> {
   const workbook = runtime.univerAPI.getActiveWorkbook()
   const target = workbook?.getSheetBySheetId(op.sheetId)
@@ -620,7 +694,13 @@ export async function insertAiChartVisual(
   const reads = chartReadPlan(op.dataRange, op.columns)
   const grids: ChartGridValue[][][] = []
   for (const { range } of reads)
-    grids.push(await readChartGridValues(state, runtime, op.sheetId, range))
+    grids.push(
+      await whileBatchWaits(readChartValuesOnceComputed(state, runtime, op.sheetId, range)),
+    )
+  // before the undo step, which Univer files under the workbook on screen
+  ifStillHere()
+  // opened anew by a save: the chart would go into the journal of before
+  if (ctx.lazyWorkbookRef.current !== state) throw new Error(t('appWorkbookNotReady'))
   const values = assembleChartGrid(reads, grids)
   const visual: WorkbookVisualObject = buildChartVisual({
     id: `added-chart-${Date.now().toString(36)}-${state.editJournal.visualAdds.length + 1}`,
@@ -674,24 +754,70 @@ export function insertAiShapeVisual(
 }
 
 export function handleInsertPicture(ctx: VisualActionContext): void {
-  if (!pictureTargetReady(ctx)) return
+  const target = pictureTarget(ctx)
+  if (!target) return
   const input = document.createElement('input')
   input.type = 'file'
   input.accept = 'image/png,image/jpeg,image/gif'
   input.onchange = () => {
     const file = input.files?.[0]
-    if (file) handleInsertPictureFile(ctx, file)
+    if (file) insertPictureFile(ctx, file, target)
   }
   input.click()
 }
 
-function pictureTargetReady(ctx: VisualActionContext): boolean {
-  if (!ctx.univerRef.current) return false
-  if (!ctx.lazyWorkbookRef.current) {
+/** The sheet of `target` in the workbook as it is open now: a save gives a new sheet another id. */
+function sheetNow(state: LazyWorkbookState, target: PictureTarget): string | null {
+  const { added } = state.editJournal.sheets
+  const open = (id: string): boolean => !isSheetRemoved(state.editJournal, id)
+  const { sheetId } = target
+  if (added.has(sheetId) || state.file.sheets.some(({ id }) => id === sheetId))
+    return open(sheetId) ? sheetId : null
+  const name = target.sheetName()
+  return state.file.sheets.find((sheet) => sheet.name === name && open(sheet.id))?.id ?? null
+}
+
+/** The workbook, sheet and cell a picture belongs to, from before its file is read. */
+interface PictureTarget extends PictureAnchor {
+  readonly left: () => boolean
+  readonly sheetId: string
+  readonly sheetName: () => string | undefined
+}
+
+function pictureTarget(
+  ctx: VisualActionContext,
+  anchor: PictureAnchor | null = null,
+): PictureTarget | null {
+  const runtime = ctx.univerRef.current
+  if (!runtime) return null
+  const state = ctx.lazyWorkbookRef.current
+  if (!state) {
     ctx.setMessage(t('appPictureNeedsFile'))
-    return false
+    return null
   }
-  return true
+  const workbook = runtime.univerAPI.getActiveWorkbook()
+  const worksheet = workbook?.getActiveSheet()
+  const range = workbook?.getActiveRange()
+  if (!worksheet || !range) {
+    ctx.setMessage(t('appSelectCellFirst'))
+    return null
+  }
+  const sheetId = worksheet.getSheetId()
+  return {
+    left: ctx.workbookLeft?.() ?? (() => ctx.lazyWorkbookRef.current !== state),
+    sheetId,
+    // as it was called last, which is how the save wrote it
+    sheetName: () => {
+      const { added, renamed } = state.editJournal.sheets
+      return (
+        renamed.get(sheetId) ??
+        added.get(sheetId)?.name ??
+        state.file.sheets.find((sheet) => sheet.id === sheetId)?.name
+      )
+    },
+    row: anchor?.row ?? range.getRow(),
+    column: anchor?.column ?? range.getColumn(),
+  }
 }
 
 /// Shared by the file picker, clipboard paste and drag-and-drop: validates
@@ -702,32 +828,24 @@ export function handleInsertPictureFile(
   file: File,
   anchor: PictureAnchor | null = null,
 ): void {
-  if (!pictureTargetReady(ctx)) return
+  const target = pictureTarget(ctx, anchor)
+  if (target) insertPictureFile(ctx, file, target)
+}
+
+function insertPictureFile(ctx: VisualActionContext, file: File, target: PictureTarget): void {
   const problem = pictureFileProblem(file)
   if (problem) {
     ctx.setMessage(t(problem === 'too-large' ? 'appPictureTooLarge' : 'appPictureBadType'))
     return
   }
   const mediaType = pictureMediaType(file.type)
-  const reader = new FileReader()
-  reader.onload = () => {
-    const dataUrl = typeof reader.result === 'string' ? reader.result : null
+  const insert = async (): Promise<void> => {
+    const dataUrl = await readPicture(file)
     if (!dataUrl) return
-    const image = new Image()
-    image.onload = () =>
-      insertPictureVisual(
-        ctx,
-        dataUrl,
-        mediaType,
-        file.name,
-        image.naturalWidth,
-        image.naturalHeight,
-        anchor,
-      )
-    image.onerror = () => insertPictureVisual(ctx, dataUrl, mediaType, file.name, 480, 320, anchor)
-    image.src = dataUrl
+    const { width, height } = await pictureSize(dataUrl)
+    insertPictureVisual(ctx, dataUrl, mediaType, file.name, width, height, target)
   }
-  reader.readAsDataURL(file)
+  void (ctx.working?.(insert) ?? insert())
 }
 
 /// Grid cell under a viewport point (drop target), mirroring Univer's own
@@ -832,6 +950,25 @@ export function handleInsertIcon(
   insertPictureVisual(ctx, dataUrl, 'image/png', `${name.replace(/\s+/g, '-')}.png`, size, size)
 }
 
+/** The file as a data URL, or null when it cannot be read. */
+function readPicture(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
+    reader.onerror = () => resolve(null)
+    reader.readAsDataURL(file)
+  })
+}
+
+function pictureSize(dataUrl: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve) => {
+    const image = new Image()
+    image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight })
+    image.onerror = () => resolve({ width: 480, height: 320 })
+    image.src = dataUrl
+  })
+}
+
 function insertPictureVisual(
   ctx: VisualActionContext,
   dataUrl: string,
@@ -839,23 +976,20 @@ function insertPictureVisual(
   fileName: string,
   naturalWidth: number,
   naturalHeight: number,
-  anchor: PictureAnchor | null = null,
+  target = pictureTarget(ctx),
 ): void {
   const runtime = ctx.univerRef.current
+  if (!runtime || !target) return
+  const { row, column } = target
   const state = ctx.lazyWorkbookRef.current
-  if (!runtime || !state) return
-  const workbook = runtime.univerAPI.getActiveWorkbook()
-  const worksheet = workbook?.getActiveSheet()
-  const range = workbook?.getActiveRange()
-  if (!workbook || !worksheet || !range) {
-    ctx.setMessage(t('appSelectCellFirst'))
+  const sheetId = state === null || target.left() ? null : sheetNow(state, target)
+  // another workbook took the place of the one the picture was meant for
+  if (state === null || sheetId === null) {
+    ctx.setMessage(t('appOtherWorkbookNow'))
+    showToast(t('appOtherWorkbookNow'), 'error')
     return
   }
-  const sheetId = worksheet.getSheetId()
-  if (isSheetRemoved(state.editJournal, sheetId)) return
   const { columns, rows } = fitPictureFrame(naturalWidth, naturalHeight)
-  const row = anchor?.row ?? range.getRow()
-  const column = anchor?.column ?? range.getColumn()
   const visual: WorkbookVisualObject = {
     id: `added-image-${Date.now().toString(36)}-${state.editJournal.visualAdds.length + 1}`,
     sheetId,

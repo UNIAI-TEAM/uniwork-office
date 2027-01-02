@@ -30,6 +30,7 @@ export const nl = {
   uwPickOpening: '“{title}” openen…',
 
   uwErrNotSignedIn: 'Meld je aan bij UniWork om door te gaan.',
+  uwNotSent: 'Niet verzonden: {count}. U bent van account of organisatie gewisseld.',
   uwErrSessionExpired: 'Je aanmelding bij UniWork is verlopen. Meld je opnieuw aan.',
   uwErrWrongDeployment: 'Dit account hoort bij een andere UniWork-server.',
   uwErrForbidden: 'Je hebt geen toestemming om dat te doen.',

@@ -26,6 +26,7 @@
     "@genoffice/docx-engine": "*",
     "@genoffice/electron-utils": "*",
     "@genoffice/file-parse": "*",
+    "@genoffice/font-metrics": "*",
     "@genoffice/hwp2docx": "*",
     "@genoffice/odf2ooxml": "*",
     "@genoffice/pdf2docx": "*",

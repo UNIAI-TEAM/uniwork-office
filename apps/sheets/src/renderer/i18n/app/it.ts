@@ -146,17 +146,17 @@ export const it = {
   appPieExplosion: 'Esplosione torta',
   appHoleSize: 'Dimensioni foro anello',
   appSelectDataSource: 'Seleziona origine dati',
-  appSeriesNeedsValues: 'La serie "{name}" richiede un intervallo di valori (es. B2:B13).',
+  appSeriesNeedsValues: 'Immetti un intervallo come B2:B13.',
   appChartNoRepoint: 'Questo grafico non supporta la ridefinizione degli intervalli di dati.',
   appKeepOneSeries: 'Mantieni almeno una serie.',
   appNoCategoriesToSwitch: 'Nessuna categoria da scambiare.',
   appSelectDataUnsupported:
     "La modifica dell'origine dati di questo tipo di grafico non è supportata.",
-  appSeriesName: 'Nome serie',
+  appSeriesName: 'Nome',
   appSeriesType: 'Tipo di serie',
   appSecondaryAxis: 'Asse secondario',
-  appValuesRange: 'Intervallo valori',
-  appCategoriesRange: 'Intervallo categorie',
+  appValuesRange: 'Valori Y',
+  appCategoriesRange: 'Etichette asse orizzontale (categoria)',
   appKeepUnchanged: 'Mantieni invariato',
   appValuesRangeExample: 'es. B2:B13',
   appCategoriesRangeExample: 'es. A2:A13',
@@ -349,6 +349,16 @@ export const it = {
     'Le celle di destinazione dei grafici sparkline sono fuori dalla griglia del foglio.',
   appSparklinesInserted:
     '{count} grafico/i sparkline inserito/i nella colonna a destra della selezione — {saveKeys} salva nel file.',
+  appSavePivotTorn:
+    'La tabella pivot "{name}" non è nel file: sono state inserite, eliminate o spostate righe o colonne al suo interno o nei dati di origine. Annulla l’operazione e salva di nuovo.',
+  appSaveLateUnsaved:
+    'Il file è stato scritto, ma le modifiche fatte durante il salvataggio non sono ancora incluse. Salva di nuovo.',
+  appSaveNotReopened:
+    'Il file è stato salvato, ma non è stato possibile riaprirlo. Le modifiche restano qui. Salva di nuovo.',
+  appOtherWorkbookNow:
+    'Non è stato modificato nulla: la cartella di lavoro o il foglio in cui hai iniziato non è più aperto.',
+  appSaveLateStranded:
+    'Righe o colonne sono cambiate durante il salvataggio e non possono essere scritte insieme alle nuove tabelle. Annulla la modifica, salva e ripetila.',
   appSaveHeldStranded:
     'Le tabelle pivot/tabelle non possono essere salvate insieme a nuovi fogli e a modifiche di righe/colonne — salva prima la struttura, poi aggiungi le tabelle pivot/tabelle.',
   appSaveSecondCanceled:
@@ -359,6 +369,7 @@ export const it = {
   appLargeFilterApplying: 'Applicazione del filtro sul file…',
   appLargeFilterSelectValues:
     'Deseleziona tutto, quindi seleziona i valori da mantenere. La ricerca interessa tutta la colonna.',
+  appChangeRunning: 'Un’altra modifica è ancora in corso. Riprova quando è finita.',
   appReadyInitial: 'Pronto per un comando Mind locale e deterministico.',
   appAiThinking: 'Mind sta pensando…',
   appAiDone: 'Mind ha terminato',
@@ -494,12 +505,9 @@ export const it = {
   appPivotTooManyColLines: 'La tabella pivot ha più di 1.000 linee di layout di colonna.',
   appPivotNeedsValues: 'La tabella pivot richiede un campo valori.',
   appPivotTooManyRowLines: 'La tabella pivot ha più di 20.000 linee di layout di riga.',
-  appPivotOverlapSource:
-    "L'output della tabella pivot si sovrapporrebbe all'intervallo di origine — scegli un'altra cella di destinazione.",
-  appPivotOverlapExisting:
-    "L'output della tabella pivot si sovrapporrebbe a una tabella pivot esistente nel foglio di destinazione.",
-  appPivotOverlapSession:
-    'L\'output della tabella pivot si sovrapporrebbe alla tabella pivot "{name}" creata in questa sessione.',
+  appPivotOverlapSource: 'Si sovrappone all’intervallo di origine.',
+  appPivotOverlapExisting: 'Si sovrappone a una tabella pivot esistente.',
+  appPivotOverlapSession: 'Si sovrappone alla tabella pivot «{name}».',
   appPivotNameUsed: 'Il nome di tabella pivot "{name}" è già stato usato in questa sessione.',
   appActiveCellFallback: 'la cella attiva',
   appFormulaStartsEquals: 'Una formula inizia con "=".',
@@ -508,24 +516,21 @@ export const it = {
   appFormulaSet: 'Formula impostata in {cell}.',
   appSelectSourceRangeFirst: "Seleziona prima l'intervallo di dati di origine.",
   appSelectRangeWithHeader: 'Seleziona un intervallo di dati con una riga di intestazione.',
-  appSubtotalSameColumns: 'Scegli colonne diverse per il raggruppamento e i valori.',
+  appSubtotalSameColumns: 'Scegli due colonne diverse.',
   appRangeNoDataRows: "L'intervallo selezionato non contiene righe di dati.",
-  appSubtotalTooManyGroups:
-    'Troppi gruppi (max 200) — ordina prima per la colonna di raggruppamento.',
+  appSubtotalTooManyGroups: 'Più di 200 gruppi. Ordina prima i dati.',
   appSubtotalInsertFailed: 'Impossibile inserire le righe di subtotale.',
   appSubtotalsInserted: 'Subtotali inseriti: {count} gruppo/i più un totale complessivo.',
   appSelectTargetCellFirst: 'Seleziona prima la cella di destinazione.',
   appConsolidateBadRef: 'Riferimento non valido: {ref}.',
   appNoSheetNamed: 'Nessun foglio denominato "{name}".',
   appConsolidateEmptySources: 'Le aree di origine sono vuote.',
-  appConsolidateOverlap:
-    "L'area di output si sovrappone a un'area di origine — scegli un'altra cella di destinazione.",
+  appConsolidateOverlap: 'Il risultato si sovrapporrebbe a un’origine.',
   appConsolidateWriteFailed: 'Impossibile scrivere il consolidamento.',
   appConsolidateDone: '{count} area/e consolidata/e in {cell} ({rows}×{columns} formule attive).',
   appConsolidateMaxMinLabels:
     'Max e Min non sono supportati con le etichette nella colonna sinistra — usa il consolidamento per posizione.',
-  appConsolidateLabelNeedsCols:
-    'La modalità etichette richiede almeno due colonne per area (etichette più una colonna di valori).',
+  appConsolidateLabelNeedsCols: 'Ogni area richiede almeno due colonne.',
   appConsolidateNoLabels: 'Nessuna etichetta trovata nella colonna sinistra delle aree di origine.',
   appOutlineNeedsFile:
     'Apri prima un file XLSX — i gruppi della struttura vengono scritti nel file.',
@@ -754,6 +759,9 @@ export const it = {
     'Formule ricalcolate in base alle tue modifiche — {count} hanno mantenuto i valori memorizzati nella cache (funzioni assenti nel motore di fallback).',
   appRecalcDone:
     'Formule ricalcolate in base alle tue modifiche ({count} celle, motore di fallback).',
+  appReadOnlyIndexing: 'Anteprima in sola lettura durante la verifica della protezione del foglio.',
+  appReadOnlyMetadataFailed:
+    'Impossibile verificare in anticipo la protezione del foglio. Sarà possibile modificarlo al termine dell’indicizzazione.',
   appIndexing: 'Indicizzazione di {name}: {rows} righe pronte.',
   appStreamingRows: 'Caricamento in streaming di {name}: {rows} righe disponibili.',
   appLoadRangeFailed: "Impossibile caricare l'intervallo visibile.",
@@ -827,7 +835,7 @@ export const it = {
   appTitleText: 'Testo del titolo',
   appAxisTitleText: "Testo del titolo dell'asse (vuoto lo rimuove)",
   appSort: 'Ordina',
-  appMyDataHasHeaders: 'Dati con intestazioni',
+  appMyDataHasHeaders: 'Elenco con intestazioni',
   appSortBy: 'Ordina per',
   appThenBy: 'Quindi per',
   appSortNone: '(nessuno)',
@@ -1212,8 +1220,8 @@ export const it = {
   appWhatIfAnalysis: 'Analisi di simulazione',
   appGoalSeek: 'Ricerca obiettivo',
   appWhatIfTitle: 'Trova un input per un valore obiettivo',
-  appGoalSeekNeedsFormula: 'La cella deve contenere una formula.',
-  appGoalSeekByCellNotNumber: 'La cella da cambiare deve contenere un numero o essere vuota.',
+  appGoalSeekNeedsFormula: 'Questa cella deve contenere una formula.',
+  appGoalSeekByCellNotNumber: 'Deve essere un numero o una cella vuota.',
   appGoalSeekTargetNotNumber: 'La cella non produce un numero.',
   appGroupOutline: 'Struttura',
   appOutlineGroup: 'Raggruppa',
@@ -1462,7 +1470,7 @@ export const it = {
   appDecreaseIndent: 'Riduci rientro',
   appSuperscript: 'Apice',
   appSubscript: 'Pedice',
-  appFillSeriesNothing: 'La selezione non ha un valore iniziale numerico per la serie.',
+  appFillSeriesNothing: 'Nessun numero iniziale per la serie.',
   appClearLinksTooLarge: 'Selezione troppo grande; selezionare al massimo 10.000 celle.',
   appTabTableDesign: 'Struttura tabella',
   appGroupTableProperties: 'Proprietà',
@@ -1616,7 +1624,7 @@ export const it = {
   // ── Spelling check (F7 / Review ▸ Proofing) ──
   appSpellTitle: 'Ortografia',
   appSpellBtnDetail: 'Controlla il testo del foglio (F7)',
-  appSpellToggle: 'Controllo ortografia',
+  appSpellToggle: 'Attiva ortografia',
   appSpellToggleTip:
     'Attiva il controllo ortografico (F7 e il pulsante Revisione); disattivato, le caselle dei commenti non mostrano più le sottolineature',
   appSpellOn: 'Controllo ortografico attivato.',
@@ -1626,7 +1634,7 @@ export const it = {
   appSpellNone: 'Nessun errore ortografico sospetto trovato.',
   appSpellFindings: '{count} errori sospetti. Fai clic su una riga per individuarlo.',
   appSpellTruncated: 'Troppe celle di testo; sono state controllate solo le prime.',
-  appSpellColWord: 'Sospetto',
+  appSpellColWord: 'Non nel dizionario',
   appSpellIgnore: 'Ignora',
   appSpellIgnoreAll: 'Ignora tutti',
   appSpellLearn: 'Aggiungi al dizionario',
@@ -1636,6 +1644,50 @@ export const it = {
   appSpellChanged: '{address} corretto.',
   appSpellChangeFailed: 'Impossibile correggere {address}.',
   appSpellUnavailable: 'Il controllo ortografico non è disponibile in questa finestra.',
-  appSpellReplaceAll: 'Sostituisci tutto con «{suggestion}»',
+  appSpellReplaceAll: 'Cambia tutto',
   appSpellChangedAll: 'Corrette {count} celle di «{word}».',
+  dlgSeriesUnreadable: 'Intervallo non leggibile.',
+  appLegendEntries: 'Voci legenda (serie)',
+  appSortedAscBy: 'Ordinato dalla A alla Z in base alla colonna {col}.',
+  appSortedDescBy: 'Ordinato dalla Z alla A in base alla colonna {col}.',
+  appMarginsCustom: 'Margini: personalizzati',
+  appCsvExportWorkbookTooLarge:
+    'Questa cartella di lavoro è troppo grande per essere caricata interamente in memoria, quindi non può essere esportata come CSV.',
+  appMarginCustom: 'Personalizzati',
+  appMarginCustomOpen: 'Margini personalizzati…',
+  appEncryptedUnsupported: 'Questo tipo di crittografia non è supportato.',
+  appEncryptedDamaged: 'Questa cartella di lavoro è danneggiata.',
+  appEncryptedMissing: 'Questa cartella di lavoro è stata spostata o eliminata.',
+  appTableStyleMedium3: 'Medio 3 (arancione)',
+  appVisualViewImage: 'Visualizza immagine',
+  appObjectOpenAsk: 'Aprire “{name}”?',
+  appObjectOpenBtn: 'Apri',
+  appObjectOpenWarn:
+    'Questo file è incorporato nella cartella di lavoro. Aprilo solo se ritieni attendibile la provenienza della cartella di lavoro.',
+  appObjectFileBlocked:
+    'Questo oggetto contiene un programma o uno script, che non viene aperto da una cartella di lavoro.',
+  appObjectLinked:
+    'Questo oggetto è collegato a un file esterno alla cartella di lavoro, quindi qui non c’è nulla da aprire.',
+  appObjectNotOpened: 'Questo oggetto non può essere aperto qui',
+  appCtxFloatCellPicture: 'Converti in immagine mobile',
+  appCellPictureFloatFailed:
+    "Impossibile convertire questa immagine nella cella in un'immagine mobile.",
+  appSpellChange: 'Cambia',
+  appSpellSuggestions: 'Suggerimenti',
+  appSpellChangeTo: 'Cambia in',
+  appSpellingBtn: 'Controllo ortografia',
+  appPrevComment: 'Commento precedente',
+  appNextComment: 'Commento successivo',
+  appWorkbookLinks: 'Collegamenti cartella di lavoro',
+  appAccountingFormat: 'Formato numeri contabilità',
+  appPercentStyle: 'Stile percentuale',
+  appCommaStyle: 'Stile separatore',
+  appFillShading: 'Colore riempimento',
+  appNumberFormatLabel: 'Formato numero',
+  appChartCatScatter: 'Dispersione (X, Y)',
+  appChartCatCombo: 'Combinato',
+  appNumTextTitle: 'Numero memorizzato come testo',
+  appNumTextBody: 'Il numero in questa cella è in formato testo o è preceduto da un apostrofo.',
+  appNumTextConvert: 'Converti in numero',
+  appNumTextIgnore: 'Ignora errore',
 } satisfies Record<keyof typeof zh, string>

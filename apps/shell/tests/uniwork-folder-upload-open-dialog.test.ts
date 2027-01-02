@@ -14,6 +14,7 @@ import {
   progressOf,
   type FakeFolderUploadBridge,
 } from './folder-upload-fake-bridge'
+import { nobodyOnScreen, onScreen } from './uniwork-write-owner-person'
 
 /**
  * UNI-2052: the Open dialog's Upload button is the same small menu as the
@@ -145,6 +146,21 @@ describe('Upload in the Open dialog (UNI-2052)', () => {
     expect(
       document.querySelector('[data-testid="folder-upload-dialog"]')?.getAttribute('data-mode'),
     ).toBe('files')
+  })
+
+  it('UNI-3045: uploads for who the form opened for, not who is there at Choose', async () => {
+    bridge.pick.mockResolvedValueOnce(preflightOf({ mode: 'files', rootName: undefined }))
+    await mount()
+    onScreen('acc-a', 'org-1')
+    await click(headButton())
+    await click(menuItem('files'))
+    onScreen('acc-b', 'org-2')
+    await click(document.querySelector('.uw-act-file button'))
+    await click(document.querySelector('.fu-dialog .btn-primary'))
+    expect(bridge.start).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: 'acc-a', organizationId: 'org-1' }),
+    )
+    nobodyOnScreen()
   })
 
   it('is the plain Upload button when the server takes no folders', async () => {

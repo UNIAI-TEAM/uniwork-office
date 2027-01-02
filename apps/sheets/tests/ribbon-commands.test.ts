@@ -7,6 +7,8 @@ import {
   parseStyleCommand,
   type RibbonCommandContext,
 } from '../src/renderer/ribbon-actions'
+import { inBatchTurn } from '../src/renderer/undo-batch'
+import { t } from '../src/renderer/i18n/locale'
 
 describe('redo-or-repeat', () => {
   it('redoes before considering repeat and keeps plain redo independent of the repeat stack', () => {
@@ -355,5 +357,69 @@ describe('in-cell editor inline formatting', () => {
     ])
     expect(cellWrites.fontFamily).toHaveLength(0)
     expect(cellWrites.fontSize).toHaveLength(0)
+  })
+})
+
+describe('handleRibbonCommand row height and column width (genoffice#3300)', () => {
+  function harness() {
+    const calls: string[] = []
+    const worksheet = {
+      setRowHeightsForced: (start: number, count: number, px: number) =>
+        calls.push(`rows ${start}+${count} ${px}px`),
+      setColumnWidths: (start: number, count: number, px: number) =>
+        calls.push(`cols ${start}+${count} ${px}px`),
+      hideRows: (start: number, count: number) => calls.push(`hide rows ${start}+${count}`),
+      hideColumns: (start: number, count: number) => calls.push(`hide cols ${start}+${count}`),
+    }
+    const range = {
+      getRange: () => ({ startRow: 2, endRow: 4, startColumn: 1, endColumn: 2 }),
+    }
+    const workbook = { getActiveSheet: () => worksheet, getActiveRange: () => range }
+    const ctx = {
+      univerRef: { current: { univerAPI: { getActiveWorkbook: () => workbook } } },
+      setMessage: () => {},
+    } as unknown as RibbonCommandContext
+    return { ctx, calls }
+  }
+
+  it('sets a height that comes to at least a pixel', () => {
+    const { ctx, calls } = harness()
+    handleRibbonCommand(ctx, 'row-height:15')
+    expect(calls).toEqual(['rows 2+3 20px'])
+  })
+
+  it.each(['0', '0.1', '0.3'])('hides the rows for a height of %s, which is no pixels', (pt) => {
+    const { ctx, calls } = harness()
+    handleRibbonCommand(ctx, `row-height:${pt}`)
+    expect(calls).toEqual(['hide rows 2+3'])
+  })
+
+  it('hides the columns for a width of 0', () => {
+    const { ctx, calls } = harness()
+    handleRibbonCommand(ctx, 'col-width:0')
+    expect(calls).toEqual(['hide cols 1+2'])
+  })
+
+  it('refuses a size, AutoFit and a table while a change is being made', async () => {
+    const { ctx, calls } = harness()
+    const said: string[] = []
+    ctx.setMessage = (message) => void said.push(message)
+    let over = (): void => {}
+    const change = inBatchTurn(() => new Promise<void>((resolve) => (over = resolve)))
+    const commands = [
+      'row-height:15',
+      'col-width:0',
+      'autofit-row-height',
+      'autofit-col-width',
+      'format-as-table',
+      'format-as-table:TableStyleMedium2',
+    ]
+    for (const command of commands) handleRibbonCommand(ctx, command)
+    await Promise.resolve()
+    over()
+    await change
+
+    expect(calls).toEqual([])
+    expect(said).toEqual(commands.map(() => t('appChangeRunning')))
   })
 })

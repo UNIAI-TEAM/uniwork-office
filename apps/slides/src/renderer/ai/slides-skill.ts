@@ -439,6 +439,11 @@ const TOOLS: AgentToolDef[] = [
           description:
             'Analysis requirements (English): what to extract and how the result will be used (e.g. extract key points for slides)',
         },
+        offset: {
+          type: 'integer',
+          description:
+            'Start character position, default 0. A long analysis comes in pages: the result says the total length and where to continue; call again with the same mediaUrls and requirements and that offset (the media is not analyzed a second time)',
+        },
       },
       required: ['mediaUrls', 'requirements'],
     },
@@ -1006,6 +1011,9 @@ function preview(text: string, max = 50): string {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat
 }
 
+/** How much of a media analysis one tool result carries; the rest is read with `offset`. */
+const MEDIA_ANALYSIS_CHUNK_CHARS = 24_000
+
 function buildDeckOutline(slides: RenderSlide[], current: number, selectedIds: string[]): string {
   const canvas = slides[0] ? `Canvas ${slides[0].widthPx}×${slides[0].heightPx}px.` : ''
   const lines: string[] = [
@@ -1145,7 +1153,14 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
 const VIEW_ONLY_NOTE =
   '\n\nNote: this deck is a view-only document. Do not edit, add, delete or regenerate any slide; only read it, search, and answer questions. If the user asks for a change, say the deck is view-only and nothing was changed.'
 
-export function createSlidesSkill(access: DeckAccess): AgentSkill {
+/**
+ * `conversation` answers what the tools remember of the conversation on screen; a new one answers a
+ * new object. A call keeps the object it started with, and once that is not the one on screen any
+ * more, its progress is shown to nobody.
+ */
+export function createSlidesSkill(access: DeckAccess, conversation?: () => SkillState): AgentSkill {
+  const alone = newSkillState()
+  const remembered = conversation ?? (() => alone)
   // The HTML pipeline was already used in this conversation → later calls without an explicit mode default to append.
   /**
    * Every label withheld anywhere in the deck, in first-seen order.
@@ -1161,8 +1176,6 @@ export function createSlidesSkill(access: DeckAccess): AgentSkill {
     return [...seen]
   }
 
-  // Safety net for when the AI ignores the "pass all pages at once" constraint: separate calls no longer overwrite each other (P0-1).
-  const state: SkillState = { htmlGenerated: false }
   return {
     id: 'slides',
     // live like tools: the off-note overrides the prose that still mentions the hidden tools
@@ -1191,14 +1204,25 @@ export function createSlidesSkill(access: DeckAccess): AgentSkill {
       // one buildContext per loop.run: the image URLs of the previous request stop being on record
       access.imageUrls?.beginRun()
       const outline = `<deck outline>\n${buildDeckOutline(access.getSlides(), access.getCurrent(), access.getSelectedIds())}\n</deck outline>`
-      const progress = buildProgressNote(state)
+      const progress = buildProgressNote(remembered())
       return progress ? `${outline}\n${progress}` : outline
     },
-    executeTool: (call, signal) => executeTool(access, call, state, signal),
+    executeTool: (call, signal) => {
+      const state = remembered()
+      const report = access.onProgress
+      const own: DeckAccess = report
+        ? { ...access, onProgress: (event) => void (remembered() === state && report(event)) }
+        : access
+      return executeTool(own, call, state, signal)
+    },
   }
 }
 
-interface SkillState {
+/** what the tools remember of one conversation */
+export interface SkillState {
+  /** Media analyses of this conversation by request, so a long one is paged without analyzing again */
+  mediaAnalyses?: Map<string, string>
+  /** a later generate_deck appends by default: separate calls do not overwrite each other (P0-1) */
   htmlGenerated: boolean
   /** A web_search ran in this conversation — unlocks dataSource:'search' in the figure gate */
   webSearched?: boolean
@@ -1214,39 +1238,7 @@ interface SkillState {
   lastTopic?: string
 }
 
-/**
- * [Hard constraint against "hand-building from scratch"] Sometimes the AI skips the HTML
- * pipeline and assembles a whole deck element by element with addElement/addSmartArt ops —
- * such hand-built pages look crude and the layout falls apart (root cause of screenshot issues).
- * "From-scratch" detection: this session hasn't used the HTML pipeline (!htmlGenerated) AND the
- * deck has almost no real content (≤ 2 non-decoration elements with text, i.e. blank/initial
- * template). If so, reject and steer toward generate_deck. Adding a single element to an
- * existing rich deck / fine-tuning after the HTML pipeline are unaffected.
- */
-function blockScratchBuild(
-  kind: 'element' | 'smartart',
-  slides: RenderSlide[],
-  state?: SkillState,
-): { output: string; isError: true; mutated: false; summary: string } | null {
-  if (state?.htmlGenerated) return null // Went through the HTML pipeline; subsequent native edits are legitimate
-  let contentEls = 0
-  for (const slide of slides) {
-    for (const n of collectNodeInfos(slide.nodes)) {
-      if (!n.locked && n.text && n.text.trim() !== '') contentEls += 1
-    }
-  }
-  if (contentEls > 2) return null // Deck already has real content; this is a refinement scenario, allow it
-  const label = kind === 'smartart' ? t('aiLabelInsertSmartart') : t('aiFailNewElement')
-  return {
-    output:
-      "For blank/from-scratch scenarios don't hand-assemble pages element by element with addElement/addSmartArt/addTable/addChart ops (crude layout). " +
-      'Use the generation pipeline instead: new whole deck → generate_deck; new pages for an existing deck → generate_deck(pages, insert_mode:"append"). ' +
-      'Write it beautifully in HTML/CSS and the system converts it into editable elements. Use insert ops only when the deck already has polished content and one element needs refining.',
-    isError: true,
-    mutated: false,
-    summary: t('aiSumFromScratchGuard', { label }),
-  }
-}
+export const newSkillState = (): SkillState => ({ htmlGenerated: false })
 
 /**
  * Build the generation progress checklist text — injected to the AI each turn via buildContext
@@ -1386,9 +1378,6 @@ function applyOpsSummary(ops: unknown[], count: number): string {
   return t('aiSumApplyOps', { count })
 }
 
-/** Insert ops subject to the anti-scratch-build guard when the deck is still blank. */
-const SCRATCH_GUARDED_OPS = new Set(['addElement', 'addSmartArt', 'addTable', 'addChart'])
-
 interface OpPreflight {
   /** ops to send over the IPC (AI-layer fields stripped) */
   ops: unknown[]
@@ -1429,14 +1418,6 @@ function preflightOps(
     const guard = redactGuardFor(op, slides)
     if (guard) {
       return fail(t('aiFailApplyOps'), `ops[${i}] ${name}: ${guard.reason}`)
-    }
-    if (SCRATCH_GUARDED_OPS.has(name)) {
-      const blocked = blockScratchBuild(
-        name === 'addSmartArt' ? 'smartart' : 'element',
-        slides,
-        state,
-      )
-      if (blocked) return { ...blocked, output: `ops[${i}] ${name}: ${blocked.output}` }
     }
     if (name === 'addChart') {
       const gateErr = dataSourceGateErrorForInput(op, state)
@@ -1668,11 +1649,20 @@ async function executeTool(
       const requirements = String(call.input.requirements ?? '').trim()
       if (!mediaUrls.length) return fail(t('aiFailMedia'), 'mediaUrls must not be empty')
       if (!requirements) return fail(t('aiFailMedia'), 'requirements must not be empty')
-      const r = await window.slidesApi.analyzeMedia({ mediaUrls, requirements })
-      if (!r.text) return fail(t('aiFailMedia'), r.error ?? 'Analysis failed')
-      // Analysis text can be very long; truncate to protect context (first 6000 chars are enough to generate deck content)
-      const MAX_LEN = 6000
-      const text = r.text.length > MAX_LEN ? r.text.slice(0, MAX_LEN) + '\n…(truncated)' : r.text
+      const key = JSON.stringify([mediaUrls, requirements])
+      let whole = state?.mediaAnalyses?.get(key)
+      if (whole === undefined) {
+        const r = await window.slidesApi.analyzeMedia({ mediaUrls, requirements })
+        if (!r.text) return fail(t('aiFailMedia'), r.error ?? 'Analysis failed')
+        whole = r.text
+        if (state) (state.mediaAnalyses ??= new Map()).set(key, whole)
+      }
+      const offset = Math.min(Math.max(0, Number(call.input.offset) || 0), whole.length)
+      const end = Math.min(whole.length, offset + MEDIA_ANALYSIS_CHUNK_CHARS)
+      const paged = offset > 0 || end < whole.length
+      const text = paged
+        ? `Analysis, total characters ${whole.length}, this slice ${offset}-${end}${end < whole.length ? ` (not finished, continue with offset=${end})` : ''}\n${whole.slice(offset, end)}`
+        : whole
       return {
         output: text,
         mutated: false,
@@ -1878,10 +1868,12 @@ async function executeTool(
         images: regenImages,
         canvasW: 1280,
         canvasH: 720,
+        ...(signal ? { signal } : {}),
       }
       const runRegen = async (gen: NonNullable<DeckAccess['generatePageLocal']>) => {
         for (let attempt = 0; attempt < 2 && !marker; attempt++) {
           if (attempt > 0 && backoff > 0) await new Promise((r) => setTimeout(r, backoff))
+          if (signal?.aborted) return
           const res = await gen(regenArgs)
           if (res.ok && res.marker) {
             marker = res.marker
@@ -1898,6 +1890,13 @@ async function executeTool(
       } else {
         await runRegen(access.generatePageLocal!)
       }
+      // the person may have edited the page since Stop or New chat
+      if (signal?.aborted)
+        return {
+          output: 'The user stopped. The page was not modified.',
+          mutated: false,
+          summary: t('aiErrStopped'),
+        }
       if (!marker)
         return fail(
           t('aiFailRegen'),
@@ -1909,7 +1908,6 @@ async function executeTool(
           t('aiFailRegen'),
           `${r.error || 'Redo failed'} (the page was not modified; retry once, or edit it in place with execute_slide_script)`,
         )
-      if (state) state.htmlGenerated = true
       const allImageFails = [
         ...(r.imageFailures ?? []),
         ...genImageFails.map((url) => ({ page: idx + 1, url })),
@@ -2484,6 +2482,7 @@ async function executeTool(
           if (cancelled()) break
           let marker = markerByIndex[idx]
           if (!marker && !cloudActive && !runLimited) marker = await genOne(pages[idx]!, idx + 1)
+          if (cancelled()) break
           if (!marker) {
             pageProgressItems[idx] = {
               ...pageProgressItems[idx]!,
@@ -2538,7 +2537,6 @@ async function executeTool(
 
       // User stopped midway: keep landed pages and finish honestly (no more retries / no failed-page reporting)
       if (cancelled()) {
-        if (state) state.htmlGenerated = landedPages > 0 || state.htmlGenerated
         access.onProgress?.({
           stage: 'done',
           total: landedPages,
@@ -2547,8 +2545,6 @@ async function executeTool(
         })
         return cancelResult(landedPages, total)
       }
-
-      if (state) state.htmlGenerated = true
 
       // Pages not in the deck, by number (generation or landing failed, or never started)
       const stillFailed: number[] = []

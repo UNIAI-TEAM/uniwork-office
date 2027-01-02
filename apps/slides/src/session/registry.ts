@@ -6,13 +6,19 @@
  */
 import type { HandlerContext } from './host-io'
 import { clipboardHandlers } from './handlers/clipboard'
+import { designHandlers } from './handlers/design'
 import { documentHandlers } from './handlers/document'
 import { elementHandlers } from './handlers/elements'
+import { equationHandlers } from './handlers/equations'
 import { historySaveHandlers } from './handlers/history-save'
 import { masterHandlers } from './handlers/master'
+import { objectHandlers } from './handlers/objects'
+import { pageHandlers } from './handlers/page'
 import { pictureMediaHandlers } from './handlers/pictures-media'
+import { showHandlers } from './handlers/show'
 import { slideHandlers } from './handlers/slides'
 import { tableChartHandlers } from './handlers/tables-charts'
+import { tableMoreHandlers } from './handlers/table-more'
 import { textHandlers } from './handlers/text'
 
 export type SessionHandler = (ctx: HandlerContext, ...args: any[]) => unknown
@@ -27,6 +33,12 @@ export const sessionHandlers = {
   ...masterHandlers,
   ...documentHandlers,
   ...historySaveHandlers,
+  ...designHandlers,
+  ...equationHandlers,
+  ...objectHandlers,
+  ...pageHandlers,
+  ...showHandlers,
+  ...tableMoreHandlers,
 } satisfies Record<`slides:${string}`, SessionHandler>
 
 export type SessionChannel = keyof typeof sessionHandlers

@@ -33,8 +33,8 @@ export interface DocState {
 }
 
 /** A restored recovery snapshot has not reached the original path yet. */
-export function openedFileStartsDirty(result: { recovered?: boolean }): boolean {
-  return result.recovered === true
+export function openedFileStartsDirty(result: { recovered?: boolean; unsaved?: boolean }): boolean {
+  return result.recovered === true || result.unsaved === true
 }
 
 /** Pending numbering definitions to append (saved via SaveOptions.numbering) */

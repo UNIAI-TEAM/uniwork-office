@@ -279,6 +279,8 @@ describe('S18 new document', () => {
     expect(location.textContent).toContain('Documents (root) › Contracts')
     await click(buttonByText(dialog, en.uwDocCreate))
     expect(api.uniworkCreateDocument).toHaveBeenCalledWith({
+      accountId: '',
+      organizationId: '',
       workspaceId: 'w1',
       folderId: 'f1',
       name: 'Q4 plan.pptx',
@@ -444,6 +446,8 @@ describe('S18 upload', () => {
     await click(dialog.querySelector('.btn-primary')!)
     const sent = api.uniworkUploadDocument.mock.calls[0]![0]
     expect(sent).toEqual({
+      accountId: '',
+      organizationId: '',
       workspaceId: 'w2',
       folderId: null,
       path: '/home/me/Q3.xlsx',
@@ -626,7 +630,10 @@ describe('S18 row menu', () => {
     expect(document.activeElement).toBe(input)
     await type(input, 'Plan v2')
     await key(input, 'Enter')
-    expect(api.uniworkRenameDocument).toHaveBeenCalledWith('e', 'Plan v2.docx')
+    expect(api.uniworkRenameDocument).toHaveBeenCalledWith('e', 'Plan v2.docx', {
+      accountId: '',
+      organizationId: '',
+    })
     expect(host.querySelector('.uw-rename-input')).toBeNull()
     expect(rows()[0]!.querySelector('.uw-pick-row-title')!.textContent).toBe('Plan v2.docx')
     // Enter in the field did not open the document
@@ -677,7 +684,10 @@ describe('S18 row menu', () => {
     const input = host.querySelector<HTMLInputElement>('.uw-rename-input')!
     await type(input, 'Budget')
     await key(input, 'Enter')
-    expect(api.uniworkRenameDocument).toHaveBeenCalledWith('e', 'Budget.docx')
+    expect(api.uniworkRenameDocument).toHaveBeenCalledWith('e', 'Budget.docx', {
+      accountId: '',
+      organizationId: '',
+    })
     expect(host.querySelector('.uw-rename-input')).toBeNull()
   })
 

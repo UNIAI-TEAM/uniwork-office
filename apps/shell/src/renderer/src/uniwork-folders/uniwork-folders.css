@@ -445,6 +445,8 @@
    a floor), the leaf last. */
 .dh-toolbar .uwf-crumbs ol {
   flex-wrap: nowrap;
+  /* a crumb pads its words by 6px: the hover area sticks out, the words keep the page edge */
+  margin-inline-start: -6px;
 }
 
 .uwf-crumb-root {
@@ -558,6 +560,31 @@
 
 .modal.uw-act.uwf-picker {
   width: min(460px, calc(var(--ui-vw) * 92));
+}
+
+/* the footer: home.css redefines .btn-primary dark later and keeps the glow of the first one */
+.modal.uwf-picker .modal-buttons .btn {
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.modal.uwf-picker .modal-buttons .btn:not(:focus-visible) {
+  box-shadow: none;
+}
+/* the ring, heavy enough to stay under the mouse: home.css's hover shadow outweighs .btn:focus-visible */
+.modal.uwf-picker .modal-buttons .btn:focus-visible {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.modal.uwf-picker .uwf-picker-confirm {
+  background: var(--color-dialog-primary);
+  color: var(--color-dialog-primary-text);
+}
+
+.modal.uwf-picker .uwf-picker-confirm:hover:not([aria-disabled='true']) {
+  background: var(--color-dialog-primary-hover);
 }
 
 .uwf-picker-body {

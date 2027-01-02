@@ -259,6 +259,28 @@ describe('UniworkFolderPicker: a batch (UNI-2078 slice 3)', () => {
     expect(confirmDialogs()).toHaveLength(0)
   })
 
+  it.each([
+    ['one folder', folder('MY_B', 'MY')],
+    ['a batch', [folder('MY_B', 'MY'), file('d1', null)]],
+  ])(
+    'closes that confirm when the destination leaves the tree, and sends nothing: %s',
+    async (_name, moving) => {
+      const onPick = vi.fn()
+      const at = (nodes: UniworkFolderNode[]) =>
+        picker(moving as readonly MovingItem[], { onPick, nodes })
+      await mount(at(TREE))
+      await click(treeItem('WS2'))
+      await click(button(en.ufMove))
+      expect(confirmDialogs()).toHaveLength(1)
+      await mount(at(TREE.filter((n) => n.id !== 'WS2')))
+      expect(confirmDialogs()).toHaveLength(0)
+      expect(onPick).not.toHaveBeenCalled()
+      // nor does it come back with the folder
+      await mount(at(TREE))
+      expect(confirmDialogs()).toHaveLength(0)
+    },
+  )
+
   it('Cancel of that confirm sends nothing', async () => {
     const onPick = vi.fn()
     await mount(picker([folder('MY_A1', 'MY_A'), folder('MY_B', 'MY')], { onPick }))

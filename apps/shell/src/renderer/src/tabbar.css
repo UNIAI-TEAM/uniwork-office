@@ -77,77 +77,85 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   margin-right: 2px;
 }
 
-/* scrollable middle section; empty space stays part of the window drag region.
- * Horizontal padding keeps the edge tabs' feet inside the scroll clip. */
+/* middle section; empty space stays part of the window drag region.
+ * The tab widths are set inline (tab-strip-layout.ts) and always fit, so nothing
+ * scrolls; the clip is only a guard. Horizontal padding keeps the edge tabs' feet inside it. */
 .tab-strip {
-  /* a document tab's minimum, its close button and the gap between its parts: the compact strip
-   * below builds its narrower minimum from these, so it adds no number of its own */
-  --tab-min: 104px;
   --tab-close-size: 16px;
-  --tab-gap: 8px;
   display: flex;
   align-items: stretch;
+  gap: 3px;
   flex: 1 1 auto;
   min-width: 0;
-  padding: 0 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.tab-strip::-webkit-scrollbar {
-  display: none;
+  padding: 0 8px;
+  overflow: hidden;
 }
 
 .tab-item {
   -webkit-app-region: no-drag;
   position: relative;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: var(--tab-gap);
+  /* --tab-tight (0…1, inline from tab-strip-layout.ts) draws a background
+   * tab's insets in as it narrows, so the room it has left goes to the name */
+  gap: calc(6px - 2px * var(--tab-tight, 0));
   /* tab body is 34px tall and sits flush with the bar bottom; the 6px
    * bottom padding centers content in the upper 28px band, on the same
    * line as the hover capsule — measured from Chrome, whose favicons sit
    * 3px above the tab's geometric center */
   margin-top: 6px;
-  /* 12px left = 3px plate inset + 9px icon-to-plate, per Chrome @2x */
-  padding: 0 8px 6px 12px;
-  /* Chrome tabs shrink under pressure but never grow past 240px */
-  flex: 0 1 240px;
-  min-width: var(--tab-min);
+  padding: 0 calc(8px - 2px * var(--tab-tight, 0)) 6px;
+  /* the width comes inline from tab-strip-layout.ts */
+  flex: 0 0 auto;
+  min-width: 0;
   border-radius: 10px 10px 0 0;
   cursor: pointer;
   color: var(--tabstrip-text);
-  font-size: 12.5px;
+  font-size: 13px;
   user-select: none;
 }
 
-/* Home carries the product name and is never closable, so it hugs its own
- * content instead of sharing the document tabs' 240px flex basis — and it
- * never shrinks, so "GenOffice" stays whole however many tabs are open.
+/* Widths ease when a tab opens, closes or becomes the current one. Not while the
+ * window is being resized (data-resizing), nor while the strip is held after a
+ * close made with the mouse (data-holding). */
+.tab-strip:not([data-resizing]):not([data-holding]) .tab-item {
+  transition: width 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* A tab that has just opened grows into its place while the others make room.
+ * (!important: the final width is an inline style.) */
+@starting-style {
+  .tab-strip:not([data-resizing]):not([data-holding]) .tab-item {
+    width: 0 !important;
+    padding-inline: 0;
+  }
+}
+
+/* No room for one whole character: the icon alone, centered. The name is in the
+ * tab's hover card. */
+.tab-item.tab-icon-only {
+  justify-content: center;
+  gap: 0;
+  padding: 0 0 6px;
+}
+
+.tab-item.tab-icon-only .tab-title {
+  display: none;
+}
+
+/* Home carries the product name and is never closable. It gives up the name
+ * before any document tab gives up anything, and keeps its icon.
  * ("tab-home", not "home" — home.css owns `.home` for the home page
  * container living in this same document.) */
 .tab-item.tab-home {
-  flex: 0 0 auto;
-  min-width: 0;
-  /* 2px tighter icon-to-label gap than document tabs: the home glyph is an
-   * outline (no solid plate), so the default 8px reads too loose */
   gap: 6px;
-  /* 27px = 3px plate inset + 24px from "GenOffice" to the plate's edge, so the
-   * label gets a real 24px of breathing room (the 9px the other tabs' icons
-   * get reads too tight after a word) */
-  padding-right: 27px;
-  /* Home never scrolls out of the strip (#2990): it sticks at the strip's
-   * start, opaque, and the other tabs pass under it. The strip's 10px edge
-   * padding is covered by the shadow, so nothing peeks out beside it. */
-  position: sticky;
-  inset-inline-start: 10px;
-  z-index: 2;
-  background: var(--tabstrip-bg);
-  box-shadow: -10px 0 0 0 var(--tabstrip-bg);
+  padding: 0 12px 6px;
 }
 
-.tab-bar:dir(rtl) .tab-item.tab-home {
-  box-shadow: 10px 0 0 0 var(--tabstrip-bg);
+.tab-item.tab-home.tab-icon-only {
+  gap: 0;
+  padding: 0 0 6px;
 }
 
 /* thin separator between adjacent inactive tabs */
@@ -309,11 +317,29 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   }
 }
 
+/* as an icon alone, the icon is what says the tab is asleep */
+.tab-item.tab-dormant.tab-icon-only .tab-icon {
+  opacity: 0.55;
+}
+
 .tab-title {
   flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The whole name, for screen readers: the drawn one is cut to its room, or not
+ * drawn at all. It lies unseen over the whole tab, and every press goes through.
+ * (opacity, not display or visibility: those take it from screen readers too) */
+.tab-full-name {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .tab-close {
@@ -338,44 +364,52 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   background: rgba(0, 0, 0, 0.1);
 }
 
-/* Compact strip (G5-06u-TS): TabBar sets data-strip below a 720 CSS px bar with two document
- * tabs or more (a high UI scale, see tab-strip-compact.ts), so the last tab keeps a readable label.
- * Home shows its icon only: the title stays in the DOM for assistive tech and the tab keeps its
- * tooltip, and its padding is the 12px it has on the other side. */
-.tab-bar[data-strip='compact'] .tab-item.tab-home {
-  padding-right: 12px;
-}
-
-.tab-bar[data-strip='compact'] .tab-home .tab-title {
+/* A background tab gives its × slot to the title; on hover or focus the × lies over
+ * the right end and the title steps back. Only tabs wide enough (.tab-hover-close)
+ * carry the button. Hidden by opacity, so it stays in the Tab order. */
+.tab-item:not(.active):not(.tab-home) .tab-close {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
+  top: calc(50% - 3px - var(--tab-close-size) / 2);
+  right: 6px;
+  opacity: 0;
 }
 
-/* inactive document tabs give up the close button and the gap before it (close stays in the
- * right-click menu); the active tab keeps both, and its own minimum */
-.tab-bar[data-strip='compact'] .tab-item:not(.active):not(.tab-home) {
-  min-width: calc(var(--tab-min) - var(--tab-close-size) - var(--tab-gap));
+.tab-item:not(.active):not(.tab-home):hover .tab-close,
+.tab-item:not(.active):not(.tab-home) .tab-close:focus-visible {
+  opacity: 1;
 }
 
-/* a close button holding focus is never taken away (the minimum above does not depend on it) */
-.tab-bar[data-strip='compact'] .tab-item:not(.active):not(:focus-within) .tab-close {
-  display: none;
+.tab-item.tab-hover-close:not(.active):not(.tab-home):hover .tab-title,
+.tab-item.tab-hover-close:not(.active):not(.tab-home):focus-within .tab-title {
+  padding-right: calc(var(--tab-close-size) + 2px);
 }
 
 /* "+" new tab button: lives inside the strip so it hugs the last tab, Chrome-style */
 .tab-new-btn {
-  margin-left: 4px;
+  margin-left: 1px;
 }
 
 .tab-overflow-btn {
   margin: 0 8px 0 2px;
+}
+
+/* some tabs are only in the list: the number of open tabs sits beside the glyph,
+ * a count, not an alert. The button grows with the digits. */
+.tab-overflow-btn svg {
+  flex: 0 0 auto;
+}
+
+.tab-overflow-btn.tab-overflow-btn-count {
+  width: auto;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 14px;
+}
+
+.tab-overflow-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 /* divider between the tab strip and the tab-overview button */
@@ -920,7 +954,12 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   font-weight: 600;
 }
 
-.uw-lock-title:focus-visible {
+/* tabindex -1: only code focuses it, so the frame is the keyboard's alone (UniworkLockPanel.tsx) */
+.uw-lock-title:focus {
+  outline: none;
+}
+
+.uw-lock-title[data-uw-keyboard]:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -935,6 +974,28 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 .uw-lock-action {
   min-width: 24px;
   min-height: 24px;
+}
+
+/* the dialogs' primary, as the folder picker's confirm: home.css redefines .btn-primary dark later */
+.uw-lock-panel .uw-lock-action {
+  border-radius: 8px;
+  background: var(--color-dialog-primary);
+  color: var(--color-dialog-primary-text);
+}
+
+.uw-lock-panel .uw-lock-action:hover:not([aria-disabled='true']) {
+  background: var(--color-dialog-primary-hover);
+}
+
+/* no glow of .btn-primary; a focused button keeps its shadow, which is its ring */
+.uw-lock-panel .uw-lock-action:not(:focus-visible),
+.uw-lock-panel .uw-lock-action:hover:not(:focus-visible):not([aria-disabled='true']) {
+  box-shadow: none;
+}
+/* the ring stays under the mouse: home.css's hover shadow outweighs .btn:focus-visible */
+.uw-lock-panel .uw-lock-action:focus-visible,
+.uw-lock-panel .uw-lock-action:focus-visible:hover:not([aria-disabled='true']) {
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .uw-lock-action[aria-disabled='true'] {

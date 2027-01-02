@@ -30,6 +30,8 @@ export const nl = {
     '‘{title}’ (ID {id}) is gemaakt, maar kon niet aan dit tabblad worden gekoppeld. Het document staat in de prullenbak en kan worden hersteld.',
   usErrOrphaned:
     '‘{title}’ (ID {id}) is in UniWork gemaakt, maar kon niet aan dit tabblad worden gekoppeld of naar de prullenbak worden verplaatst. Verwijder of gebruik dat document in UniWork.',
+  usErrMadeEarlier:
+    'Dit document is bij een eerdere keer opslaan al in UniWork gemaakt. Open het vanuit UniWork of sla op onder een andere naam om een nieuw document te maken.',
   usErrAlreadyBound:
     'Dit tabblad is al gekoppeld aan een UniWork-document. Sla op zoals gewoonlijk.',
   usErrNotFound:

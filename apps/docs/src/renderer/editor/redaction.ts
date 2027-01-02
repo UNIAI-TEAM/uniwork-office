@@ -62,7 +62,7 @@ export const DocRedaction = Mark.create({
        * so the mark needs no separate modelling. Pasted words come without it
        * and the save builds it from the label.
        */
-      rawRPr: { default: null as string | null, rendered: false },
+      rawRPr: { default: null as string | null, rendered: false, parseHTML: () => null },
     })
   },
 
@@ -194,4 +194,12 @@ export function redactLabelsInFile(...parts: unknown[]): string[] {
   }
   parts.forEach(visit)
   return [...labels]
+}
+
+function escapeXmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }

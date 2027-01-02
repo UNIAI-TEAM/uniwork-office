@@ -23,6 +23,7 @@ import { ContextMenu } from '../src/renderer/components/ContextMenu'
 import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
 import { resetForTest } from '../src/renderer/capabilities'
 import { shortcutSurface, slidesHint } from '../src/renderer/shortcuts'
+import { RIBBON_STATE } from './helpers/ribbon-state'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -35,6 +36,7 @@ function ribbonProps(): Record<string, unknown> {
   for (const n of names) props[n] = /^on[A-Z]/.test(n) ? vi.fn() : undefined
   return {
     ...props,
+    ...RIBBON_STATE,
     hasDoc: true,
     deckEmpty: false,
     dirty: true,

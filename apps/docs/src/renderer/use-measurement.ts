@@ -9,6 +9,7 @@ import {
   toUnit,
   type MeasurementUnit,
 } from './units'
+import { styleAreaTwips, subscribeStyleArea } from './style-area'
 
 const ABBR_KEYS: Record<MeasurementUnit, StringKey> = {
   in: 'appUnitInAbbr',
@@ -38,6 +39,10 @@ export interface Measurement {
 
 export function useMeasurementUnit(): MeasurementUnit {
   return useSyncExternalStore(subscribeMeasurementUnit, measurementUnit, measurementUnit)
+}
+
+export function useStyleAreaTwips(): number {
+  return useSyncExternalStore(subscribeStyleArea, styleAreaTwips, styleAreaTwips)
 }
 
 /** Unit-bound helpers that follow the preference and the UI language. */

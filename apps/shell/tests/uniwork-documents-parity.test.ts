@@ -430,6 +430,8 @@ describe('UNI-1957 Documents parity', () => {
       expect(document.querySelector('.modal.uw-act')).toBeNull()
       expect(api.uniworkCreateDocument).toHaveBeenCalledTimes(1)
       expect(api.uniworkCreateDocument).toHaveBeenCalledWith({
+        accountId: '',
+        organizationId: '',
         workspaceId: 'ws-1',
         folderId: 'f-mine',
         name: 'Tài liệu chưa đặt tên.docx',

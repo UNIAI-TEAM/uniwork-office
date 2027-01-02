@@ -30,6 +30,7 @@ export const zhTW = {
   uwPickOpening: '正在開啟“{title}”…',
 
   uwErrNotSignedIn: '請先登入 UniWork 以繼續。',
+  uwNotSent: '有 {count} 個項目未傳送，因為您已切換帳號或組織。',
   uwErrSessionExpired: 'UniWork 登入已過期，請重新登入。',
   uwErrWrongDeployment: '此帳戶屬於另一部 UniWork 伺服器。',
   uwErrForbidden: '你沒有權限執行此操作。',

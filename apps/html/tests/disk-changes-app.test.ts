@@ -283,3 +283,44 @@ describe('HTML local-file conflict choices in the rendered App', () => {
     expect(h.container.querySelector('.disk-notice')).toBeNull()
   })
 })
+
+describe('HTML save the file refuses (S01)', () => {
+  const REFUSED = { ok: false, error: "EACCES: permission denied, open 'page.html'" }
+  const modes = (h: Harness) => h.api.save.mock.calls.map((call) => call[0].mode)
+
+  it('goes on to Save As once when the person asked for the Save', async () => {
+    const h = await mount({ bound: false, readOnly: false })
+    open.push(h)
+    await dirty(h)
+    h.api.save.mockResolvedValueOnce(REFUSED).mockResolvedValue({ ok: true, path: PATH })
+    await act(async () => h.saveRequest()('save'))
+    await settle()
+    expect(modes(h)).toEqual(['save', 'saveAs'])
+    // saved elsewhere: nothing goes on saying the file is locked
+    expect(h.container.querySelector('.status-notice')).toBeNull()
+  })
+
+  it('keeps saying why when that Save As is cancelled', async () => {
+    const h = await mount({ bound: false, readOnly: false })
+    open.push(h)
+    await dirty(h)
+    h.api.save.mockResolvedValueOnce(REFUSED).mockResolvedValue({ ok: false, canceled: true })
+    await act(async () => h.saveRequest()('save'))
+    await settle()
+    expect(h.container.querySelector('.status-notice')).not.toBeNull()
+  })
+
+  it("only reports when a tool's unattended save is refused", async () => {
+    const h = await mount({ bound: false, readOnly: false })
+    open.push(h)
+    await dirty(h)
+    h.api.save.mockResolvedValue(REFUSED)
+    const request = { id: 4, unattended: true, reply: vi.fn() }
+    await act(async () =>
+      (h.saveRequest() as unknown as (mode: string, r: typeof request) => void)('save', request),
+    )
+    await settle()
+    expect(modes(h)).toEqual(['save'])
+    expect(request.reply).toHaveBeenCalledWith(false)
+  })
+})

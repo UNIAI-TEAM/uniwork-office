@@ -85,6 +85,7 @@ function makeRuntime(
     },
   })
   const undoService = {
+    _batchingStatus: new Map(),
     __tempBatchingUndoRedo: () => {
       events.push('batch-begin')
       return { dispose: () => events.push('batch-dispose') }
@@ -386,7 +387,7 @@ describe('applyDataTable: validation and failure paths', () => {
         rowInputCell: null,
         columnInputCell: 'D1',
       }),
-    ).rejects.toThrow('plain number')
+    ).rejects.toThrow('Must be a number or an empty cell.')
 
     const textFake = makeRuntime({ row: 3, column: 2 }, () => 1)
     textFake.seed(0, 3, 'abc')
@@ -397,7 +398,7 @@ describe('applyDataTable: validation and failure paths', () => {
         rowInputCell: null,
         columnInputCell: 'D1',
       }),
-    ).rejects.toThrow('plain number')
+    ).rejects.toThrow('Must be a number or an empty cell.')
   })
 
   it('rejects an input cell inside the table region and same row/column inputs', async () => {
@@ -412,14 +413,14 @@ describe('applyDataTable: validation and failure paths', () => {
         rowInputCell: 'C4',
         columnInputCell: 'F2',
       }),
-    ).rejects.toThrow('cannot be inside the table range')
+    ).rejects.toThrow('Must be outside the table range.')
     await expect(
       applyDataTable(fake.runtime, {
         tableRange: 'B4:D6',
         rowInputCell: 'F1',
         columnInputCell: 'F1',
       }),
-    ).rejects.toThrow('must differ')
+    ).rejects.toThrow('Pick another cell than the row input.')
   })
 
   it('rejects a region larger than the cell cap before touching the sheet', async () => {
@@ -442,14 +443,14 @@ describe('applyDataTable: validation and failure paths', () => {
         rowInputCell: null,
         columnInputCell: 'D1',
       }),
-    ).rejects.toThrow('A1-style')
+    ).rejects.toThrow('Use the form A1 or A1:B4.')
     await expect(
       applyDataTable(fake.runtime, {
         tableRange: 'B4:C5',
         rowInputCell: 'D1:D2',
         columnInputCell: null,
       }),
-    ).rejects.toThrow('A1-style')
+    ).rejects.toThrow('Use the form A1 or A1:B4.')
   })
 
   it('settles the undo batch and restores inputs when a read fails mid-run', async () => {

@@ -3,34 +3,24 @@ import { TextSelection } from '@tiptap/pm/state'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { currentDocGeneration } from '../file-actions'
 import { insertImageFromDataUrl } from '../components/ribbon-tabs'
-import { readImageDataUrl } from './persistable-image'
 import { t } from '../i18n/locale'
-
-/** same formats as Insert > Picture and the clipboard lane */
-const IMAGE_MIME: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-}
-const ACCEPTED = new Set(Object.values(IMAGE_MIME))
-
-export function droppedImageMime(file: { name: string; type: string }): string | null {
-  if (ACCEPTED.has(file.type)) return file.type
-  if (file.type) return null
-  const ext = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase()
-  return ext ? (IMAGE_MIME[ext] ?? null) : null
-}
+import { selectPictureBeforeCaret } from './insert-picture'
+import { imageFileMime, imageFileUrl } from './picture-decode'
 
 export function imageFilesFromDataTransfer(dt: DataTransfer | null | undefined): File[] {
   if (!dt) return []
-  return [...dt.files].filter((file) => droppedImageMime(file) !== null)
+  return [...dt.files].filter((file) => imageFileMime(file) !== null)
 }
 
-/** dragover sees no File objects yet — only the item kinds and types */
+/**
+ * dragover sees no File objects yet, only the item kinds and types. A file with no
+ * type may be a picture the system has no type for: its name is known at the drop.
+ */
 export function isImageFileDrag(dt: DataTransfer | null | undefined): boolean {
   if (!dt) return false
-  return [...dt.items].some((item) => item.kind === 'file' && ACCEPTED.has(item.type))
+  return [...dt.items].some(
+    (item) => item.kind === 'file' && (!item.type || item.type.startsWith('image/')),
+  )
 }
 
 export function nearestTextSelection(doc: PmNode, pos: number): TextSelection | null {
@@ -51,14 +41,14 @@ export async function insertImageFilesAt(
   editor.view.dispatch(editor.state.tr.setSelection(sel))
   let inserted = 0
   for (const file of files) {
-    const mime = droppedImageMime(file)
-    if (!mime) continue
-    const dataUrl = await readImageDataUrl(file, mime)
+    const dataUrl = await imageFileUrl(file)
     if (generation !== currentDocGeneration() || editor.isDestroyed || !editor.isEditable) break
     if (!dataUrl) continue
-    if (await insertImageFromDataUrl(editor, dataUrl, t('ribbonPictureLabel', { name: file.name })))
-      inserted++
+    const label = t('ribbonPictureLabel', { name: file.name })
+    if (await insertImageFromDataUrl(editor, dataUrl, label)) inserted++
   }
+  // the last picture that went in stays selected, as after Insert > Picture
+  if (inserted) selectPictureBeforeCaret(editor)
   return inserted
 }
 

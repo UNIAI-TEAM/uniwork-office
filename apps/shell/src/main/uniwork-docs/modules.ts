@@ -26,6 +26,7 @@ import {
   setSlidesUserSaveHook,
   setUniworkDocumentPolicy as setSlidesUniworkPolicy,
 } from '../../../../slides/src/main/slides-main'
+import type { UserSaveHook } from '@genoffice/electron-utils/editor-policy'
 import { withSourceViews, type SourceViewBinding } from './source-view'
 
 export { clearDocsRecoveryCopy, clearWorkbookRecovery }
@@ -33,6 +34,8 @@ export { clearDocsRecoveryCopy, clearWorkbookRecovery }
 /** what the six editor mains need from the UniWork documents service */
 export interface UniworkModuleSeam {
   isBound(path: string): boolean
+  /** the organization of the account's document at this path */
+  docOrg?(path: string): { orgId: string | null; orgName?: string } | null
   isReadOnly(path: string): boolean
   /**
    * G5-03a: the server revoked or deleted this open working copy, so its module
@@ -64,7 +67,7 @@ export interface UniworkModuleSeam {
   setClearOriginals?(
     clear: (entries: ReadonlyArray<string | { path: string; baseChecksum?: string }>) => void,
   ): void
-  onUserSave(path: string): void
+  onUserSave(path: string, behind?: boolean): void
   /**
    * EL-1(b) fix6 (VEL-1): an editor module's explicit Save while the bound
    * working copy is read-only. Requests the explain popover for `path`; never
@@ -163,6 +166,7 @@ export function installUniworkModuleSeams(
   serviceSeam: UniworkModuleSeam | null,
   commentAuthor: CommentAuthorResolver | null = null,
   sourceViews: SourceViewBinding | null = null,
+  orgName: (orgId: string) => string | undefined = () => undefined,
 ): void {
   const seam =
     serviceSeam && sourceViews
@@ -181,6 +185,12 @@ export function installUniworkModuleSeams(
   const policy = seam
     ? {
         isBound: (path: string) => seam.isBound(path),
+        docOrg: (path: string) => {
+          const doc = seam.docOrg?.(path)
+          if (!doc) return null
+          const name = doc.orgId ? orgName(doc.orgId) : undefined
+          return name ? { ...doc, orgName: name } : doc
+        },
         isReadOnly: (path: string) => seam.isReadOnly(path),
         // G5-03a: an S6 lock (revoked / deleted while open) refuses export,
         // Save As and print-to-PDF in every module
@@ -199,7 +209,7 @@ export function installUniworkModuleSeams(
         readOnlySave: (path: string) => seam.onReadOnlySave?.(path),
       }
     : null
-  const hook = seam ? (path: string) => seam.onUserSave(path) : null
+  const hook = seam ? (...saved: Parameters<UserSaveHook>) => seam.onUserSave(...saved) : null
   for (const set of [
     setDocsUniworkPolicy,
     setSheetsUniworkPolicy,

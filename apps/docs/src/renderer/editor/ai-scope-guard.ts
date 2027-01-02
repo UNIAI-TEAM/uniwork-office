@@ -15,8 +15,9 @@ import { PHASED_APPEND } from './streaming-tail-guard'
  * The range is the span of the selected top-level blocks. It follows every
  * change (an insertion of the AI at either edge widens it, so a block it adds
  * next to the selection stays editable). Edits are refused only
- * while `enforcing` is on: the panel turns it on around each tool call, so the
- * user's own typing elsewhere is never blocked.
+ * while `enforcing` is on, and it is on only for the synchronous stretches in
+ * which a tool writes (never across a tool's await), so the user's own typing
+ * elsewhere is never blocked, also while a download or a search is pending.
  */
 export interface AiScopeRange {
   from: number
@@ -28,17 +29,21 @@ export interface AiScopeRange {
   /** letters and objects it held when it was set, and how many the user has not removed since */
   size?: number
   left?: number
+  /** no selection: only where the caret stood */
+  caret?: boolean
 }
 
 export interface AiScopeGuardStorage {
   /** the scope in the current document, or null when no scoped run is set up */
   range: AiScopeRange | null
-  /** refuse edits outside `range` (only while an AI tool runs) */
+  /** refuse edits outside `range` (only while an AI tool is writing) */
   enforcing: boolean
   /** edits refused so far; a caller compares it around a change to tell a refused edit */
   blocked: number
   /** selections that messages were sent or queued with, followed through every change */
   kept: Map<string, AiScopeRange>
+  /** edits let through while enforcing; with `blocked` it tells a refused edit from a partial one */
+  applied: number
 }
 
 declare module '@tiptap/core' {
@@ -131,10 +136,28 @@ function carry(range: AiScopeRange, tr: Transaction, byAi: boolean): AiScopeRang
   return { ...range, from, to, size, left }
 }
 
+/** A caret goes with what is written around it; null once what it stood in was written over, or
+ * the document loaded again, as `carry` has it for a selection */
+function caretAfter(range: AiScopeRange, tr: Transaction): AiScopeRange | null {
+  if (!tr.docChanged) return range
+  const anchors = (tr.getMeta(ANCHOR_REBASE_META) as AnchorRebaseMeta | undefined)?.kind
+  if (anchors === 'transition' || anchors === 'remap') return range
+  if (tr.getMeta(PERM_REGIONS_LOAD)) return null
+  let at = range.from
+  let gone = false
+  for (const map of tr.mapping.maps) {
+    map.forEach((start, end) => {
+      if (start < at && end > at) gone = true
+    })
+    at = map.map(at)
+  }
+  return gone ? null : { ...range, from: at, to: at }
+}
+
 export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorage>({
   name: 'aiScopeGuard',
   addStorage() {
-    return { range: null, enforcing: false, blocked: 0, kept: new Map() }
+    return { range: null, enforcing: false, blocked: 0, applied: 0, kept: new Map() }
   },
   addProseMirrorPlugins() {
     const storage = this.storage
@@ -144,7 +167,10 @@ export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorag
         filterTransaction: (tr) => {
           const range = storage.range
           if (!storage.enforcing || !range) return true
-          if (range.lost ? !tr.docChanged : aiScopeAllows(tr, range)) return true
+          if (range.lost ? !tr.docChanged : aiScopeAllows(tr, range)) {
+            if (tr.docChanged) storage.applied += 1
+            return true
+          }
           storage.blocked += 1
           return false
         },
@@ -155,8 +181,10 @@ export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorag
             for (const [id, range] of storage.kept) {
               // an AI edit stays in the scope of its run: beside it, a queued selection takes in nothing
               const shared = !!active && active.from < range.to && active.to > range.from
-              const next = carry(range, tr, storage.enforcing && shared)
-              if (next && next.from < next.to) storage.kept.set(id, next)
+              const next = range.caret
+                ? caretAfter(range, tr)
+                : carry(range, tr, storage.enforcing && shared)
+              if (next && (next.caret || next.from < next.to)) storage.kept.set(id, next)
               else storage.kept.delete(id)
             }
             if (active && !active.lost)
@@ -211,6 +239,11 @@ export function keepAiScope(editor: Editor, range: AiScopeRange): string | null 
   return id
 }
 
+/** keeps where the caret stands, for a question asked with nothing selected; as `keepAiScope` */
+export function keepAiCaret(editor: Editor, at: number): string | null {
+  return keepAiScope(editor, { from: at, to: at, caret: true })
+}
+
 /** where a kept selection is now; null once it was deleted, or replaced with more around it */
 export function keptAiScope(editor: Editor, id: string | undefined): AiScopeRange | null {
   return (id && editor.storage.aiScopeGuard?.kept.get(id)) || null
@@ -221,6 +254,23 @@ export function clearAiScope(editor: Editor): void {
   if (!storage) return
   storage.range = null
   storage.enforcing = false
+}
+
+/**
+ * Run a synchronous write of an AI tool with the scope enforced. A tool that
+ * awaits before it writes wraps the write in this: the guard is off while it
+ * waits.
+ */
+export function withAiScopeEnforced<T>(editor: Editor, write: () => T): T {
+  const storage = editor.storage.aiScopeGuard
+  if (!storage?.range) return write()
+  const before = storage.enforcing
+  storage.enforcing = true
+  try {
+    return write()
+  } finally {
+    storage.enforcing = before
+  }
 }
 
 /** the scoped range now, or null when no scoped run is set up */

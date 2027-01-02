@@ -13,10 +13,18 @@
     "./redaction-xml": "./src/redaction-xml.ts",
     "./identity": "./src/identity.ts",
     "./chart-workbook": "./src/chart-workbook.ts",
+    "./chart-part": "./src/chart-part.ts",
+    "./chartex-build": "./src/chartex-build.ts",
     "./dgm-hier": "./src/dgm-hier.ts",
+    "./dgm-parts": "./src/dgm-parts.ts",
     "./model3d": "./src/model3d.ts",
     "./named-action": "./src/named-action.ts",
-    "./background-promote": "./src/background-promote.ts"
+    "./background-promote": "./src/background-promote.ts",
+    "./chart-subkind": "./src/chart-subkind.ts",
+    "./anim-behaviors": "./src/anim-behaviors.ts",
+    "./anim-paths": "./src/anim-paths.ts",
+    "./anim-presets": "./src/anim-presets.ts",
+    "./transition-kinds": "./src/transition-kinds.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

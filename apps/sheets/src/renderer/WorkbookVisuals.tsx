@@ -8,8 +8,12 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { BooleanNumber, numfmt } from '@univerjs/core'
+import { BooleanNumber } from '@univerjs/core'
+import { SheetCanvasFloatDomManagerService } from '@univerjs/sheets-drawing-ui'
 import { Dropdown, shapePreviewPath, useDismissablePopover } from '@genoffice/ui'
+
+import { formatNumberForDisplay } from './numfmt-fix'
+import { numberTextToLocal } from './number-separators'
 
 import type { createUniver } from './create-univer'
 
@@ -25,7 +29,21 @@ import {
 } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { sheetMetrics, sizesWithCells, XLSX_MAX_COLUMN, XLSX_MAX_ROW } from './drawing-metrics'
+import {
+  editedSeriesRef,
+  hasRefError,
+  pickedSeriesRef,
+  readSeriesRef,
+  refErrorsOf,
+  SeriesRefError,
+  type SeriesRefErrors,
+  type SeriesRefField,
+} from './chart-series-fields'
+import { ErrorLine, useErrorLines } from './error-slot'
+import { SPARKLINE_COLOR, SPARKLINE_NEGATIVE_COLOR } from './app-constants'
 import { ColorDropdown } from './ColorDropdown'
+import { pickedRangeRef } from './function-arguments'
+import { observeGridRangePick } from './grid-range-pick'
 import { t } from './i18n/locale'
 import { oleCaption, oleFrameStyle, oleRenderKind } from './ole-visual'
 import { VisualDeleteButton } from './VisualDeleteButton'
@@ -49,6 +67,7 @@ import {
   chartTextUnit,
   valueAxisLayout,
 } from './chart-text-scale'
+import { PENDING_FORMULA_WAIT_MS } from './chart-sync-pending'
 import type { ChartAxisText, ChartTextBox } from './chart-text-scale'
 import { useWorkbookMediaUrl } from './workbook-media'
 
@@ -73,6 +92,8 @@ export type ChartEditData = Omit<WorkbookChartEdit, 'chartPath'>
 export interface ChartVectorRead {
   readonly vector: readonly (string | number | boolean | null | undefined)[]
   readonly ref: string
+  /// A formula cell in the range has no result yet.
+  readonly pendingFormula?: boolean
 }
 
 /// Chart edits key on the chart part path for file charts and on the visual
@@ -84,7 +105,11 @@ export interface ChartEditing {
   /// Reads a single-row/column range so series data-range edits can bake
   /// current sheet values into the chart cache. Throws on invalid ranges.
   readonly readVector?: (editKey: string, range: string) => Promise<ChartVectorRead>
+  /// Reports ranges selected on the grid while a series range field is active.
+  readonly observeRangePick?: (onPick: (pick: SeriesRangePick) => void) => () => void
 }
+
+export type SeriesRangePick = { readonly ref: string } | { readonly error: string }
 
 export interface ShapeEditChanges {
   readonly anchor?: WorkbookVisualObject['anchor']
@@ -219,6 +244,25 @@ export function installedVisualFrames(sheetId: string): readonly InstalledVisual
   return installedFrames.get(sheetId)?.frames ?? []
 }
 
+let framesEpoch = 0
+const framesSubscribers = new Set<() => void>()
+
+/// Frames are measured when the visuals are installed, a moment after the edit
+/// that moved them: whoever shows a frame's size reads it again then.
+export function subscribeVisualFrames(notify: () => void): () => void {
+  framesSubscribers.add(notify)
+  return () => framesSubscribers.delete(notify)
+}
+
+export function visualFramesEpoch(): number {
+  return framesEpoch
+}
+
+function framesChanged(): void {
+  framesEpoch += 1
+  for (const notify of framesSubscribers) notify()
+}
+
 export function installWorkbookVisuals(
   runtime: UniverRuntime,
   file: VisualHost,
@@ -229,9 +273,38 @@ export function installWorkbookVisuals(
   const workbook = runtime.univerAPI.getActiveWorkbook()
   if (!workbook) return []
   const visuals = file.visuals.filter((candidate) => candidate.sheetId === sheetId)
-  if (visuals.length === 0) return []
+  if (visuals.length === 0) {
+    // the last one may just have gone: a shown size is read again
+    framesChanged()
+    return []
+  }
   const worksheet = workbook.getSheetBySheetId(sheetId)
   if (!worksheet) return []
+  const unitId = workbook.getId()
+  const editing: ChartEditing | undefined = chartEditing?.readVector
+    ? {
+        ...chartEditing,
+        observeRangePick: (onPick) =>
+          observeGridRangePick(
+            runtime,
+            unitId,
+            (range, sheetName) => {
+              const ref = pickedSeriesRef(range, sheetName)
+              onPick(
+                ref === null
+                  ? {
+                      error: t('appRangeMustBeVector', {
+                        range: pickedRangeRef(range, sheetName, sheetName),
+                      }),
+                    }
+                  : { ref },
+              )
+            },
+            // Charts and shapes float inside the grid container.
+            { ignoreSelector: '.xlsx-print-visual', oncePerPress: true },
+          ),
+      }
+    : chartEditing
   const frames: InstalledVisualFrame[] = []
   installedFrames.set(sheetId, { frames, count: visuals.length })
   const disposables: Disposable[] = [
@@ -369,13 +442,22 @@ export function installWorkbookVisuals(
     const framed = width > 0 || height > 0
     const frameWidth = Math.max(width, 1)
     const frameHeight = Math.max(height, 1)
+    // An end marker on a cell's leading edge does not reach into that cell;
+    // counting it prints a blank column or row past the drawing.
+    const lastCovered = (to: number, from: number, anchorTo: number, offset: number): number =>
+      explicitTo && to === anchorTo && offset <= 0 && to > from ? to - 1 : to
     if (framed) {
       frames.push({
         visual,
         fromRow,
         fromColumn,
-        toRow,
-        toColumn,
+        toRow: lastCovered(toRow, fromRow, visual.anchor.toRow, visual.anchor.toRowOffset),
+        toColumn: lastCovered(
+          toColumn,
+          fromColumn,
+          visual.anchor.toColumn,
+          visual.anchor.toColumnOffset,
+        ),
         marginX,
         marginY,
         width: frameWidth,
@@ -405,20 +487,25 @@ export function installWorkbookVisuals(
                 visual={visual}
                 worksheet={worksheet}
                 allowText={isEditableShape(visual)}
-                chartEditing={chartEditing}
+                chartEditing={editing}
                 onEdit={shapeEditing.onEdit}
                 frame={frame}
               />
             </div>
           )
         : () => (
-            <div className="xlsx-print-visual" data-print-visual={visual.id}>
-              <WorkbookVisual
-                file={file}
-                visual={visual}
-                chartEditing={chartEditing}
-                frame={frame}
-              />
+            <div
+              className="xlsx-print-visual"
+              data-print-visual={visual.id}
+              onDoubleClick={
+                visual.kind === 'image'
+                  ? () => visualCommandListener?.('visual:format-picture', visual.id)
+                  : visual.kind === 'ole'
+                    ? () => visualCommandListener?.('visual:open-object', visual.id)
+                    : undefined
+              }
+            >
+              <WorkbookVisual file={file} visual={visual} chartEditing={editing} frame={frame} />
             </div>
           )
     disposables.push(runtime.univerAPI.registerComponent(componentKey, component))
@@ -434,6 +521,7 @@ export function installWorkbookVisuals(
     )
     if (floating) disposables.push(floating)
   }
+  framesChanged()
   return disposables
 }
 
@@ -445,6 +533,34 @@ export interface SparklineGroupState {
 }
 
 const MAX_SPARKLINES_PER_SHEET = 200
+
+type OverlayWorksheet = NonNullable<ReturnType<ActiveWorkbook['getSheetBySheetId']>>
+
+/// A float DOM that only draws over a cell (sparkline, picture in cell).
+/// Univer backs every float DOM with a Rect on the scene's drawing layer, and
+/// Scene.pick returns that Rect ahead of the spreadsheet: a pointer-down on
+/// the cell would never start a selection. Taking the Rect out of picking
+/// lets the events the layer forwards reach the grid.
+export function addCellOverlay(
+  runtime: UniverRuntime,
+  worksheet: OverlayWorksheet,
+  range: Parameters<OverlayWorksheet['addFloatDomToRange']>[0],
+  componentKey: string,
+): Disposable | null {
+  const floating = worksheet.addFloatDomToRange(
+    range,
+    { componentKey, allowTransform: false, eventPassThrough: true },
+    {},
+    componentKey,
+  )
+  if (!floating) return null
+  const rect = runtime.univer
+    ?.__getInjector()
+    .get(SheetCanvasFloatDomManagerService)
+    .getFloatDomInfo(floating.id)?.rect
+  if (rect) rect.evented = false
+  return floating
+}
 
 /// In-cell minicharts: one pass-through float DOM per sparkline cell, values
 /// read live from the grid (journal edits land there before the save).
@@ -492,11 +608,10 @@ export function installSparklines(
           />
         )),
       )
-      const range = worksheet.getRange(host.row, host.column, 1, 1)
-      const floating = worksheet.addFloatDomToRange(
-        range,
-        { componentKey, allowTransform: false, eventPassThrough: true },
-        {},
+      const floating = addCellOverlay(
+        runtime,
+        worksheet,
+        worksheet.getRange(host.row, host.column, 1, 1),
         componentKey,
       )
       if (floating) disposables.push(floating)
@@ -538,12 +653,7 @@ export function installCellImages(
     const range =
       worksheet.getCellMergeData(image.row, image.column) ??
       worksheet.getRange(image.row, image.column, 1, 1)
-    const floating = worksheet.addFloatDomToRange(
-      range,
-      { componentKey, allowTransform: false, eventPassThrough: true },
-      {},
-      componentKey,
-    )
+    const floating = addCellOverlay(runtime, worksheet, range, componentKey)
     if (floating) disposables.push(floating)
   }
   return disposables
@@ -586,8 +696,8 @@ function Sparkline({
   readonly color?: string | undefined
   readonly negativeColor?: string | undefined
 }): React.JSX.Element {
-  const stroke = color ?? '#376092'
-  const negative = negativeColor ?? '#d00000'
+  const stroke = color ?? SPARKLINE_COLOR
+  const negative = negativeColor ?? SPARKLINE_NEGATIVE_COLOR
   const width = 100
   const height = 26
   if (type === 'line') {
@@ -828,6 +938,21 @@ export function getChartElementSelection(): { visualId: string; element: ChartEl
 export function subscribeChartElementSelection(notify: () => void): () => void {
   elementSubscribers.add(notify)
   return () => elementSubscribers.delete(notify)
+}
+
+let chartCellsEpoch = 0
+const chartCellsSubscribers = new Set<() => void>()
+
+/// Charts drawn from the cells read them again: the formulas there have
+/// results they did not have at the last read.
+export function rereadChartCells(): void {
+  chartCellsEpoch += 1
+  for (const notify of chartCellsSubscribers) notify()
+}
+
+function subscribeChartCells(notify: () => void): () => void {
+  chartCellsSubscribers.add(notify)
+  return () => chartCellsSubscribers.delete(notify)
 }
 
 /// Context-menu / dialog requests bubble to the app through one listener
@@ -1346,14 +1471,19 @@ function EditableShapeVisual({
                 if ((event.target as HTMLElement).closest('button, .chart-editor')) return
                 setChartEditRequest((count) => count + 1)
               }
-            : undefined
+            : visual.kind === 'image'
+              ? (event) => {
+                  if ((event.target as HTMLElement).dataset['corner']) return
+                  visualCommandListener?.('visual:format-picture', visual.id)
+                }
+              : undefined
       }
       data-tip={
         textEditing
           ? undefined
           : allowText
             ? t('appVisualHintText')
-            : isChart
+            : isChart || visual.kind === 'image'
               ? t('appVisualHintEdit')
               : t('appVisualHint')
       }
@@ -1861,6 +1991,7 @@ function ImagePicture({
 /// an undecodable one — Excel's icon-and-caption box. Always read-only: the
 /// object lives in <oleObjects>/xl/embeddings, outside the drawing edit
 /// pipeline, so it is never moved, deleted or re-saved as a picture.
+/// Double-click opens a copy of the file it holds.
 function OleVisual({
   file,
   visual,
@@ -2038,10 +2169,16 @@ function ChartVisual({
       name: string | null
     }
   > | null>(null)
+  const cellsEpoch = useSyncExternalStore(subscribeChartCells, () => chartCellsEpoch)
+  const [readEpoch, setReadEpoch] = useState(-1)
+  const hydrating = Boolean(needsHydration && readVector && readEpoch !== cellsEpoch)
   useEffect(() => {
     if (!needsHydration || !readVector) return
     let cancelled = false
     void (async () => {
+      // Cells the engine has not evaluated yet read as empty and would plot
+      // as 0 (genoffice#3288): read again until they hold their results.
+      const pendingDeadline = Date.now() + PENDING_FORMULA_WAIT_MS
       // The lazy sheet may still be indexing right after open; retry briefly.
       for (let attempt = 0; attempt < 8 && !cancelled; attempt += 1) {
         const entries = new Map<
@@ -2053,6 +2190,7 @@ function ChartVisual({
           }
         >()
         let retry = false
+        let pending = false
         for (const [index, series] of sourceChart.series.entries()) {
           const valuesRef = series.values.length === 0 ? series.valuesRef : undefined
           const categoriesRef = series.categories.length === 0 ? series.categoriesRef : undefined
@@ -2081,6 +2219,9 @@ function ChartVisual({
                   ? await readVector(editKey, nameRef)
                   : await readVector(editKey, nameRef).catch(() => null)
             if (values === null && categories === null && name === null) continue
+            if (values?.pendingFormula || categories?.pendingFormula || name?.pendingFormula) {
+              pending = true
+            }
             const nameText = String(name?.vector[0] ?? '').slice(0, 255)
             entries.set(index, {
               values:
@@ -2097,17 +2238,23 @@ function ChartVisual({
             retry = true
           }
         }
+        if (pending && Date.now() < pendingDeadline) {
+          attempt -= 1
+          await new Promise((resolve) => setTimeout(resolve, 50))
+          continue
+        }
         if (!retry) {
           if (!cancelled && entries.size > 0) setHydration(entries)
-          return
+          break
         }
         await new Promise((resolve) => setTimeout(resolve, 900))
       }
+      if (!cancelled) setReadEpoch(cellsEpoch)
     })()
     return () => {
       cancelled = true
     }
-  }, [needsHydration, readVector, editKey, sourceChart])
+  }, [needsHydration, readVector, editKey, sourceChart, cellsEpoch])
   const hydratedSource = hydration
     ? {
         ...sourceChart,
@@ -2153,7 +2300,13 @@ function ChartVisual({
   if (!primarySeries) {
     // No cached points and nothing hydrated: Excel shows a silent empty
     // frame, never a diagnostic.
-    return <figure className="xlsx-chart" style={areaStyle} />
+    return (
+      <figure
+        className="xlsx-chart"
+        style={areaStyle}
+        data-chart-hydrating={hydrating || undefined}
+      />
+    )
   }
   const types = chart.chartTypes
   const isDoughnut = types.includes('doughnutChart')
@@ -2223,6 +2376,7 @@ function ChartVisual({
     <figure
       className="xlsx-chart"
       style={areaStyle}
+      data-chart-hydrating={hydrating || undefined}
       onClick={() => {
         if (selectedEl) setChartElementSelection(visualId, null)
       }}
@@ -2256,6 +2410,7 @@ function ChartVisual({
           convertible={convertibleType(withChartEdit(sourceChart, undefined))}
           pendingType={pendingEdit?.chartType}
           readVector={rangeReader(chartEditing, editKey)}
+          observeRangePick={chartEditing.observeRangePick}
           onApply={(edit) => {
             chartEditing.onEdit(editKey, edit)
             setIsEditing(false)
@@ -2489,7 +2644,10 @@ function visualMenuItems(
     { label: t('appVisualSizeProperties'), action: command('visual:size') },
     ...(isChart ? [] : [{ label: t('appVisualHyperlink'), action: command('visual:hyperlink') }]),
     ...(kind === 'image'
-      ? [{ label: t('appVisualEmbedInCell'), action: command('visual:embed-in-cell') }]
+      ? [
+          { label: t('appVisualEmbedInCell'), action: command('visual:embed-in-cell') },
+          { label: t('appVisualViewImage'), action: command('visual:view') },
+        ]
       : []),
     'separator',
     { label: t(isChart ? 'appDeleteChart' : 'appVisualDelete'), action: onDelete },
@@ -2753,14 +2911,16 @@ function pieSliceColor(series: SeriesLike, index: number): string {
 interface SeriesRangeInput {
   readonly values: string
   readonly categories: string
+  readonly errors: SeriesRefErrors
 }
 
-function ChartEditor({
+export function ChartEditor({
   chart,
   isPie,
   convertible,
   pendingType,
   readVector,
+  observeRangePick,
   onApply,
   onCancel,
 }: {
@@ -2769,6 +2929,7 @@ function ChartEditor({
   readonly convertible: string | null
   readonly pendingType: ChartEditData['chartType'] | undefined
   readonly readVector?: ((range: string) => Promise<ChartVectorRead>) | undefined
+  readonly observeRangePick?: ChartEditing['observeRangePick']
   readonly onApply: (edit: ChartEditData) => void
   readonly onCancel: () => void
 }): React.JSX.Element {
@@ -2776,52 +2937,115 @@ function ChartEditor({
   const [chartType, setChartType] = useState(pendingType ?? convertible ?? '')
   const [colors, setColors] = useState<Record<string, string>>({})
   const [sliceColors, setSliceColors] = useState<Record<string, string>>({})
-  const [ranges, setRanges] = useState<Record<string, SeriesRangeInput>>({})
-  const [rangeError, setRangeError] = useState<string | null>(null)
+  const currentRef = (index: number, field: SeriesRefField): string =>
+    (field === 'values' ? chart.series[index]?.valuesRef : chart.series[index]?.categoriesRef) ?? ''
+  const [ranges, setRanges] = useState<SeriesRangeInput[]>(() =>
+    chart.series.slice(0, 6).map((_, index) => ({
+      values: currentRef(index, 'values'),
+      categories: currentRef(index, 'categories'),
+      errors: {},
+    })),
+  )
+  const setRange = (index: number, field: SeriesRefField, text: string): void =>
+    setRanges((previous) =>
+      previous.map((row, at) =>
+        at === index
+          ? { ...row, [field]: text, errors: { ...row.errors, [field]: undefined } }
+          : row,
+      ),
+    )
+  const [pickTarget, setPickTarget] = useState<{ index: number; field: SeriesRefField } | null>(
+    null,
+  )
+  const pickTargetRef = useRef(pickTarget)
+  pickTargetRef.current = pickTarget
+  /// a grid pick that a field cannot take; the field keeps its text and is not wrong
+  const [pickError, setPickError] = useState<{
+    readonly key: string
+    readonly text: string
+  } | null>(null)
+  const { line, marks } = useErrorLines()
+  const isWrong = ranges.some((row) => hasRefError(row.errors))
   const [isReading, setIsReading] = useState(false)
   useEffect(() => trackChartEditorOpen(), [])
+  useEffect(
+    () =>
+      observeRangePick?.((pick) => {
+        const target = pickTargetRef.current
+        if (!target) return
+        if ('error' in pick) {
+          setPickError({ key: `${target.index}-${target.field}`, text: pick.error })
+          return
+        }
+        setRange(target.index, target.field, pick.ref)
+        setPickError(null)
+      }),
+    [observeRangePick],
+  )
 
-  async function seriesRangeEdits(): Promise<NonNullable<ChartEditData['series']>> {
-    if (!readVector) return []
+  /// Reads every edited field, so that all wrong ones are marked at once.
+  async function seriesRangeEdits(): Promise<{
+    readonly entries: NonNullable<ChartEditData['series']>
+    readonly failures: readonly SeriesRefError[]
+  }> {
     const entries: NonNullable<ChartEditData['series']>[number][] = []
-    for (const [key, input] of Object.entries(ranges)) {
-      const valuesRange = input.values.trim()
-      const categoriesRange = input.categories.trim()
-      if (!valuesRange && !categoriesRange) continue
+    const failures: SeriesRefError[] = []
+    if (!readVector) return { entries, failures }
+    const read = async (index: number, field: SeriesRefField): Promise<ChartVectorRead | null> => {
+      const current =
+        field === 'values' ? chart.series[index]?.valuesRef : chart.series[index]?.categoriesRef
+      const range = editedSeriesRef(ranges[index]?.[field] ?? '', current)
+      if (!range) return null
+      try {
+        return await readSeriesRef(() => readVector(range), index, field, t('dlgSeriesUnreadable'))
+      } catch (error: unknown) {
+        if (!(error instanceof SeriesRefError)) throw error
+        failures.push(error)
+        return null
+      }
+    }
+    for (const index of ranges.keys()) {
+      const values = await read(index, 'values')
+      const categories = await read(index, 'categories')
+      if (!values && !categories) continue
       entries.push({
-        index: Number(key),
-        ...(valuesRange
-          ? await readVector(valuesRange).then((read) => ({
-              values: read.vector.map((value) => {
+        index,
+        ...(values
+          ? {
+              values: values.vector.map((value) => {
                 const numeric =
                   typeof value === 'number' ? value : Number(String(value ?? '').trim())
                 return Number.isFinite(numeric) ? numeric : 0
               }),
-              valuesRef: read.ref,
-            }))
+              valuesRef: values.ref,
+            }
           : {}),
-        ...(categoriesRange
-          ? await readVector(categoriesRange).then((read) => ({
-              categories: read.vector.map((value) => String(value ?? '').slice(0, 255)),
-              categoriesRef: read.ref,
-            }))
+        ...(categories
+          ? {
+              categories: categories.vector.map((value) => String(value ?? '').slice(0, 255)),
+              categoriesRef: categories.ref,
+            }
           : {}),
       })
     }
-    return entries
+    return { entries, failures }
   }
 
   async function handleApply(): Promise<void> {
-    let series: NonNullable<ChartEditData['series']>
-    try {
-      setIsReading(true)
-      setRangeError(null)
-      series = await seriesRangeEdits()
-    } catch (error: unknown) {
-      setRangeError(error instanceof Error ? error.message : t('appReadRangeFailed'))
+    const submitted = ranges
+    setIsReading(true)
+    setPickError(null)
+    const { entries: series, failures } = await seriesRangeEdits().finally(() =>
+      setIsReading(false),
+    )
+    if (failures.length > 0) {
+      setRanges((previous) =>
+        previous.map((row, index) => ({
+          ...row,
+          errors: refErrorsOf(failures, index, (field) => row[field] === submitted[index]?.[field]),
+        })),
+      )
       return
-    } finally {
-      setIsReading(false)
     }
     const edit: ChartEditData = {
       ...(title !== chart.title ? { title } : {}),
@@ -2845,7 +3069,13 @@ function ChartEditor({
     // stopPropagation: the Univer float container forwards wheel events to
     // the sheet canvas — without this the grid scrolls (dragging the chart
     // and this panel along with it) instead of the panel's own list.
-    <div className="chart-editor" onWheel={(event) => event.stopPropagation()}>
+    <div
+      className="chart-editor"
+      onWheel={(event) => event.stopPropagation()}
+      onFocusCapture={(event) => {
+        if (!event.target.classList.contains('chart-editor-range')) setPickTarget(null)
+      }}
+    >
       <label>
         {t('appTitle')}
         <input
@@ -2914,52 +3144,54 @@ function ChartEditor({
                 name: truncateLabel(series.name || t('appSeriesN', { n: index + 1 }), 20),
               })}
             </span>
-            <input
-              className="chart-editor-range"
-              placeholder={series.valuesRef ?? t('appValuesPlaceholder')}
-              data-tip={t('appValuesRangeTitle', {
-                name: series.name || t('appSeriesN', { n: index + 1 }),
-              })}
-              value={ranges[String(index)]?.values ?? ''}
-              onChange={(event) =>
-                setRanges((previous) => ({
-                  ...previous,
-                  [String(index)]: {
-                    categories: '',
-                    ...previous[String(index)],
-                    values: event.target.value,
-                  },
-                }))
-              }
-            />
-            <input
-              className="chart-editor-range"
-              placeholder={series.categoriesRef ?? t('appLabelsPlaceholder')}
-              data-tip={t('appCategoriesRangeTitle', {
-                name: series.name || t('appSeriesN', { n: index + 1 }),
-              })}
-              value={ranges[String(index)]?.categories ?? ''}
-              onChange={(event) =>
-                setRanges((previous) => ({
-                  ...previous,
-                  [String(index)]: {
-                    values: '',
-                    ...previous[String(index)],
-                    categories: event.target.value,
-                  },
-                }))
-              }
-            />
+            {(['values', 'categories'] as const).map((field) => (
+              <Fragment key={field}>
+                <input
+                  className={
+                    pickTarget?.index === index && pickTarget.field === field
+                      ? 'chart-editor-range picking'
+                      : 'chart-editor-range'
+                  }
+                  placeholder={t(
+                    field === 'values' ? 'appValuesPlaceholder' : 'appLabelsPlaceholder',
+                  )}
+                  data-tip={t(
+                    field === 'values' ? 'appValuesRangeTitle' : 'appCategoriesRangeTitle',
+                    {
+                      name: series.name || t('appSeriesN', { n: index + 1 }),
+                    },
+                  )}
+                  value={ranges[index]?.[field] ?? ''}
+                  onFocus={() => setPickTarget({ index, field })}
+                  onBlur={(event) => {
+                    if (event.target.value.trim() === '') {
+                      setRange(index, field, currentRef(index, field))
+                    }
+                  }}
+                  {...marks(`${index}-${field}`, ranges[index]?.errors[field])}
+                  onChange={(event) => {
+                    setRange(index, field, event.target.value)
+                    setPickError(null)
+                  }}
+                />
+                {line(
+                  `${index}-${field}`,
+                  pickError?.key === `${index}-${field}`
+                    ? pickError.text
+                    : ranges[index]?.errors[field],
+                )}
+              </Fragment>
+            ))}
           </div>
         ))}
-      {rangeError && <div className="chart-editor-error">{rangeError}</div>}
+      {!isWrong && !pickError && <ErrorLine />}
       <div className="chart-editor-actions">
         <button className="chart-editor-cancel" onClick={onCancel}>
           {t('appCancel')}
         </button>
         <button
           className="chart-editor-apply"
-          disabled={isReading}
+          disabled={isReading || isWrong}
           onClick={() => void handleApply()}
         >
           {isReading ? t('appReading') : t('appApply')}
@@ -3860,7 +4092,7 @@ type ChartLabelPosition = ChartMetadata['dataLabelPosition']
 function formatPieValue(value: number, formatCode: string | undefined): string {
   if (formatCode && formatCode !== 'General') {
     try {
-      return numfmt.format(formatCode, value, { throws: false }).trim()
+      return formatNumberForDisplay(formatCode, value).trim()
     } catch {
       // Unparseable format: fall through to the plain rendering.
     }
@@ -3898,18 +4130,18 @@ function formatLabelValue(
   // Full format codes (currency symbols, literals) go through numfmt like
   // the axis; the digit-count shorthand below only backs up codes it rejects.
   try {
-    const text = numfmt.format(formatCode, value, { throws: false })
+    const text = formatNumberForDisplay(formatCode, value)
     if (typeof text === 'string' && text.trim() !== '') return text.trim()
   } catch {
     // fall through to the shorthand rendering
   }
   const decimals = /0\.(0+)/.exec(formatCode)?.[1]?.length ?? 0
-  if (formatCode.includes('%')) return `${(value * 100).toFixed(decimals)}%`
+  if (formatCode.includes('%')) return numberTextToLocal(`${(value * 100).toFixed(decimals)}%`)
   const fixed = value.toFixed(decimals)
-  if (!formatCode.includes(',')) return fixed
+  if (!formatCode.includes(',')) return numberTextToLocal(fixed)
   const [whole, fraction] = fixed.split('.')
   const grouped = Number(whole).toLocaleString('en-US')
-  return fraction ? `${grouped}.${fraction}` : grouped
+  return numberTextToLocal(fraction ? `${grouped}.${fraction}` : grouped)
 }
 
 /// Corner note when the drawing shows fewer categories than the data has.
@@ -4088,7 +4320,7 @@ function CategoryGroupBand({
 export function formatAxisValue(value: number, numberFormat: string | undefined): string {
   if (numberFormat && numberFormat !== 'General' && !numberFormat.includes('%')) {
     try {
-      const text = numfmt.format(numberFormat, value, { throws: false })
+      const text = formatNumberForDisplay(numberFormat, value)
       if (typeof text === 'string' && text !== '') return text
     } catch {
       // fall through to the plain rendering
@@ -4097,7 +4329,7 @@ export function formatAxisValue(value: number, numberFormat: string | undefined)
   if (numberFormat?.includes('%')) return `${Math.round(value * 100)}%`
   // Excel prints full numbers on value axes; abbreviating disagreed with the data labels.
   const clean = Number(value.toPrecision(12))
-  return clean.toLocaleString('en-US', { maximumFractionDigits: 4 })
+  return numberTextToLocal(clean.toLocaleString('en-US', { maximumFractionDigits: 4 }))
 }
 
 function VerticalAxis({
@@ -4800,12 +5032,12 @@ function RadarChart({
 
 /// Scatter tick labels keep sub-integer precision that formatAxisValue's
 /// one-decimal rounding would collapse (0.04 → "0.0").
-function formatScatterTick(value: number, format: string | undefined): string {
+export function formatScatterTick(value: number, format: string | undefined): string {
   if (format !== undefined && format !== 'General') {
-    return formatCategoryLabel(String(value), format)
+    return formatNumberForDisplay(format, value)
   }
   if (Number.isInteger(value) || Math.abs(value) >= 1e4) return formatAxisValue(value, undefined)
-  return String(Number(value.toPrecision(4)))
+  return numberTextToLocal(String(Number(value.toPrecision(4))))
 }
 
 export function ScatterChart({

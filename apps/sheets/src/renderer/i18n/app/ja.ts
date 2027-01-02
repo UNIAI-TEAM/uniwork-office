@@ -145,16 +145,16 @@ export const ja = {
   appPieExplosion: '全体の切り出し',
   appHoleSize: 'ドーナツの穴の大きさ',
   appSelectDataSource: 'データソースの選択',
-  appSeriesNeedsValues: '系列「{name}」には数値範囲（例: B2:B13）が必要です。',
+  appSeriesNeedsValues: 'B2:B13 のような範囲を入力してください。',
   appChartNoRepoint: 'このグラフはデータ範囲の再指定に対応していません。',
   appKeepOneSeries: '少なくとも 1 つの系列を残してください。',
   appNoCategoriesToSwitch: '切り替えられる分類がありません。',
   appSelectDataUnsupported: 'このグラフの種類はデータソースの変更に未対応です。',
-  appSeriesName: '系列名',
+  appSeriesName: '名前',
   appSeriesType: '系列の種類',
   appSecondaryAxis: '第2軸',
-  appValuesRange: '数値範囲',
-  appCategoriesRange: '分類範囲',
+  appValuesRange: 'Y の値',
+  appCategoriesRange: '横 (項目) 軸ラベル',
   appKeepUnchanged: '変更しない',
   appValuesRangeExample: '例: B2:B13',
   appCategoriesRangeExample: '例: A2:A13',
@@ -340,6 +340,16 @@ export const ja = {
   appSparklineOutsideGrid: 'スパークラインの配置先セルがワークシートのグリッド外です。',
   appSparklinesInserted:
     'スパークラインを {count} 個挿入しました（選択範囲の右隣の列）。{saveKeys} でファイルに保存します。',
+  appSavePivotTorn:
+    'ピボットテーブル「{name}」はファイルに含まれていません。テーブル内または元データ内で行か列が挿入、削除、または移動されました。その操作を元に戻してから、もう一度保存してください。',
+  appSaveLateUnsaved:
+    'ファイルは書き込まれましたが、保存中の変更はまだ含まれていません。もう一度保存してください。',
+  appSaveNotReopened:
+    'ファイルは保存されましたが、開き直せませんでした。変更はここに残っています。もう一度保存してください。',
+  appOtherWorkbookNow:
+    '何も変更されていません。操作を始めたブックまたはシートは、もう開かれていません。',
+  appSaveLateStranded:
+    '保存中に行または列が変更されたため、新しいテーブルやピボットテーブルと一緒に書き込めません。その変更を元に戻して保存し、もう一度行ってください。',
   appSaveHeldStranded:
     'ピボットテーブル/テーブルは、新規シートと行列の変更と同時には保存できません。先に構造を一度保存してから、ピボットテーブル/テーブルを追加してください。',
   appSaveSecondCanceled:
@@ -351,6 +361,7 @@ export const ja = {
   appLargeFilterApplying: 'ファイルにフィルターを適用しています…',
   appLargeFilterSelectValues:
     'すべての選択を解除し、残す値にチェックを入れてください。列全体を検索できます。',
+  appChangeRunning: '別の変更を実行中です。完了してからもう一度お試しください。',
   appReadyInitial: '準備完了 — ローカルの決定論的 Mind コマンドを使用できます。',
   appAiThinking: 'Mind が考えています…',
   appAiDone: 'Mind が完了しました',
@@ -487,12 +498,9 @@ export const ja = {
   appPivotTooManyColLines: 'ピボットテーブルの列レイアウト線が 1,000 本を超えています。',
   appPivotNeedsValues: 'ピボットテーブルには値フィールドが 1 つ必要です。',
   appPivotTooManyRowLines: 'ピボットテーブルの行レイアウト線が 20,000 本を超えています。',
-  appPivotOverlapSource:
-    'ピボットテーブルの出力範囲がソースデータ範囲と重なります — 別の対象セルを選んでください。',
-  appPivotOverlapExisting:
-    'ピボットテーブルの出力範囲が、対象シート上の既存のピボットテーブルと重なります。',
-  appPivotOverlapSession:
-    'ピボットテーブルの出力範囲が、このセッションで作成したピボットテーブル "{name}" と重なります。',
+  appPivotOverlapSource: '元のデータ範囲と重なります。',
+  appPivotOverlapExisting: '既存のピボットテーブルと重なります。',
+  appPivotOverlapSession: 'ピボットテーブル「{name}」と重なります。',
   appPivotNameUsed: 'ピボットテーブル名 "{name}" はこのセッションで既に使用されています。',
   // Formulas / subtotal / consolidate
   appActiveCellFallback: 'アクティブセル',
@@ -502,24 +510,22 @@ export const ja = {
   appFormulaSet: '数式を {cell} に入力しました。',
   appSelectSourceRangeFirst: '先にソースデータ範囲を選択してください。',
   appSelectRangeWithHeader: 'ヘッダー行を含むデータ範囲を選択してください。',
-  appSubtotalSameColumns: 'グループ化する列と集計する列には別の列を選んでください。',
+  appSubtotalSameColumns: '異なる 2 つの列を選択してください。',
   appRangeNoDataRows: '選択した範囲にデータ行がありません。',
-  appSubtotalTooManyGroups:
-    'グループが多すぎます（上限 200）— 先にグループ化する列で並べ替えてください。',
+  appSubtotalTooManyGroups: '200 グループを超えています。先に並べ替えてください。',
   appSubtotalInsertFailed: '小計行を挿入できません。',
   appSubtotalsInserted: '小計を挿入しました：{count} グループと総計 1 行。',
   appSelectTargetCellFirst: '先に対象セルを選択してください。',
   appConsolidateBadRef: '参照が無効です：{ref}。',
   appNoSheetNamed: '"{name}" という名前のシートはありません。',
   appConsolidateEmptySources: 'ソース範囲がすべて空です。',
-  appConsolidateOverlap: '出力範囲がソース範囲と重なります — 別の対象セルを選んでください。',
+  appConsolidateOverlap: '結果が統合元の範囲と重なります。',
   appConsolidateWriteFailed: '統合の結果を書き込めません。',
   appConsolidateDone:
     '{count} 個の範囲を統合しました。結果は {cell} にあります（{rows}×{columns} のライブ数式）。',
   appConsolidateMaxMinLabels:
     '最大値/最小値は左端列ラベルモードに対応していません — 位置による統合を使用してください。',
-  appConsolidateLabelNeedsCols:
-    'ラベルモードでは各範囲に少なくとも 2 列（ラベル列と数値列）が必要です。',
+  appConsolidateLabelNeedsCols: '各範囲には 2 列以上が必要です。',
   appConsolidateNoLabels: 'ソース範囲の左端列にラベルが見つかりません。',
   // Outline (grouping)
   appOutlineNeedsFile:
@@ -755,6 +761,9 @@ export const ja = {
   appRecalcPartial:
     '編集に合わせて数式を再計算しました — {count} 個はキャッシュ値を保持しています（フォールバックエンジン未対応の関数）。',
   appRecalcDone: '編集に合わせて数式を再計算しました（{count} 個のセル、エンジンフォールバック）。',
+  appReadOnlyIndexing: 'シートの保護を確認している間は読み取り専用です。',
+  appReadOnlyMetadataFailed:
+    'シートの保護を事前に確認できませんでした。インデックスの作成が完了するまで編集できません。',
   appIndexing: '{name} のインデックスを作成中：{rows} 行が準備できました。',
   appStreamingRows: '{name} をストリーミング読み込み中：{rows} 行が利用可能です。',
   appLoadRangeFailed: '表示範囲を読み込めません。',
@@ -830,7 +839,7 @@ export const ja = {
   appAxisTitleText: '軸ラベルのテキスト（空にすると削除）',
   // Sort dialog
   appSort: '並べ替え',
-  appMyDataHasHeaders: '先頭行をデータの見出しとして使用する',
+  appMyDataHasHeaders: '先頭行をリストの見出しとして使用する',
   appSortBy: '最優先されるキー',
   appThenBy: '次に優先されるキー',
   appSortNone: '（なし）',
@@ -1221,8 +1230,8 @@ export const ja = {
   appWhatIfAnalysis: 'What-If 分析',
   appGoalSeek: 'ゴールシーク',
   appWhatIfTitle: '目標値から入力を逆算',
-  appGoalSeekNeedsFormula: '数式入力セルには数式が必要です。',
-  appGoalSeekByCellNotNumber: '変化させるセルは数値または空白にしてください。',
+  appGoalSeekNeedsFormula: 'このセルには数式が必要です。',
+  appGoalSeekByCellNotNumber: '数値または空白のセルにしてください。',
   appGoalSeekTargetNotNumber: '数式入力セルが数値になりません。',
   appGroupOutline: 'アウトライン',
   appOutlineGroup: 'グループ化',
@@ -1470,7 +1479,7 @@ export const ja = {
   appDecreaseIndent: 'インデントを減らす',
   appSuperscript: '上付き',
   appSubscript: '下付き',
-  appFillSeriesNothing: '選択範囲の先頭に数値がないため、連続データを作成できません。',
+  appFillSeriesNothing: '連続データの開始値になる数値がありません。',
   appClearLinksTooLarge: '選択範囲が大きすぎます。10,000 セル以下を選択してください。',
   appTabTableDesign: 'テーブル デザイン',
   appGroupTableProperties: 'プロパティ',
@@ -1621,7 +1630,7 @@ export const ja = {
   // ── Spelling check (F7 / Review ▸ Proofing) ──
   appSpellTitle: 'スペル チェック',
   appSpellBtnDetail: 'ワークシートのテキストをチェック (F7)',
-  appSpellToggle: 'スペル チェック',
+  appSpellToggle: 'スペル チェックを有効化',
   appSpellToggleTip:
     'スペル チェック（F7 と校閲ボタン）を有効にします。オフにするとコメント入力欄のスペルの波線が消えます',
   appSpellOn: 'スペル チェックをオンにしました。',
@@ -1630,7 +1639,7 @@ export const ja = {
   appSpellNone: '疑わしいスペルミスは見つかりませんでした。',
   appSpellFindings: '疑わしいスペルミスが {count} 件あります。行をクリックすると移動します。',
   appSpellTruncated: 'テキスト セルが多すぎるため、前半のみチェックしました。',
-  appSpellColWord: '疑わしい語',
+  appSpellColWord: '辞書にない単語',
   appSpellIgnore: '無視',
   appSpellIgnoreAll: 'すべて無視',
   appSpellLearn: '辞書に追加',
@@ -1640,6 +1649,49 @@ export const ja = {
   appSpellChanged: '{address} を修正しました。',
   appSpellChangeFailed: '{address} を修正できませんでした。',
   appSpellUnavailable: 'このウィンドウではスペルチェックを利用できません。',
-  appSpellReplaceAll: 'すべて「{suggestion}」に置換',
+  appSpellReplaceAll: 'すべて修正',
   appSpellChangedAll: '「{word}」を {count} か所修正しました。',
+  dlgSeriesUnreadable: 'この範囲を読み取れません。',
+  appLegendEntries: '凡例項目 (系列)',
+  appSortedAscBy: '{col} 列で昇順（A → Z）に並べ替えました。',
+  appSortedDescBy: '{col} 列で降順（Z → A）に並べ替えました。',
+  appMarginsCustom: '余白：ユーザー設定',
+  appCsvExportWorkbookTooLarge:
+    'このブックは大きすぎて完全に読み込めないため、CSV としてエクスポートできません。',
+  appMarginCustom: 'ユーザー設定',
+  appMarginCustomOpen: 'ユーザー設定の余白…',
+  appEncryptedUnsupported: 'この暗号化形式には対応していません。',
+  appEncryptedDamaged: 'このブックは破損しています。',
+  appEncryptedMissing: 'このブックは移動または削除されています。',
+  appTableStyleMedium3: '中間 3（オレンジ）',
+  appVisualViewImage: '画像を表示',
+  appObjectOpenAsk: '「{name}」を開きますか?',
+  appObjectOpenBtn: '開く',
+  appObjectOpenWarn:
+    'このファイルはブックに埋め込まれています。ブックの提供元を信頼できる場合にのみ開いてください。',
+  appObjectFileBlocked:
+    'このオブジェクトにはプログラムまたはスクリプトが含まれており、ブックからは開きません。',
+  appObjectLinked:
+    'このオブジェクトはブックの外にあるファイルにリンクされているため、ここで開けるものはありません。',
+  appObjectNotOpened: 'このオブジェクトはここでは開けません',
+  appCtxFloatCellPicture: 'フローティング画像に変換',
+  appCellPictureFloatFailed: 'このセル内の画像をフローティング画像に変換できませんでした。',
+  appSpellChange: '修正',
+  appSpellSuggestions: '候補一覧',
+  appSpellChangeTo: '修正候補',
+  appSpellingBtn: 'スペル チェック',
+  appPrevComment: '前のコメント',
+  appNextComment: '次のコメント',
+  appWorkbookLinks: 'ブックのリンク',
+  appAccountingFormat: '通貨表示形式',
+  appPercentStyle: 'パーセント スタイル',
+  appCommaStyle: '桁区切りスタイル',
+  appFillShading: '塗りつぶしの色',
+  appNumberFormatLabel: '表示形式',
+  appChartCatScatter: '散布図',
+  appChartCatCombo: '組み合わせ',
+  appNumTextTitle: '文字列として保存された数値',
+  appNumTextBody: 'このセルの数値は文字列形式か、先頭にアポストロフィが付いています。',
+  appNumTextConvert: '数値に変換する',
+  appNumTextIgnore: 'エラーを無視する',
 } satisfies Record<keyof typeof zh, string>

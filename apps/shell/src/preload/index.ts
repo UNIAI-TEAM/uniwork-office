@@ -62,6 +62,7 @@ import type {
   UniworkLaunchEvent,
   UniworkLockReason,
   UniworkCopyDocumentInput,
+  UniworkWriteOwner,
   UniworkMoveDocumentInput,
   UniworkMoveResult,
   UniworkQueuePopoverRequest,
@@ -947,6 +948,9 @@ const homeApi: HomeApi = {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.setOnboardingSeen)
     return result === true
   },
+  async setOnboardingOnScreen(onScreen) {
+    await ipcRenderer.invoke(HOME_CHANNELS.setOnboardingOnScreen, onScreen === true)
+  },
   async getTheme() {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getTheme)
     return result === 'dark' || result === 'light' ? result : 'system'
@@ -1473,6 +1477,12 @@ const homeApi: HomeApi = {
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.downloadSource, input),
     )
   },
+  async uniworkSaveSource(input) {
+    return (await ipcRenderer.invoke(
+      UNIWORK_DOC_CHANNELS.saveSource,
+      input,
+    )) as UniworkDocActionResult<UniworkDocSummary>
+  },
   // UNI-2068: the Documents bulk bar's Download (a zip of the selected files, or one plain file)
   zipDownload: {
     async start(input) {
@@ -1592,15 +1602,14 @@ const homeApi: HomeApi = {
   async uniworkRenameDocument(
     documentId: string,
     name: string,
-    options?: { shareWithWorkspace?: boolean },
+    options: UniworkWriteOwner & { shareWithWorkspace?: boolean },
   ) {
     return asUniworkActionResult<UniworkDocSummary>(
-      await ipcRenderer.invoke(
-        UNIWORK_DOC_CHANNELS.renameDocument,
-        documentId,
-        name,
-        ...(options?.shareWithWorkspace === true ? [{ shareWithWorkspace: true }] : []),
-      ),
+      await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.renameDocument, documentId, name, {
+        accountId: options?.accountId,
+        organizationId: options?.organizationId,
+        ...(options?.shareWithWorkspace === true ? { shareWithWorkspace: true } : {}),
+      }),
     )
   },
   async uniworkArchiveDocument(documentId: string) {
@@ -1629,6 +1638,8 @@ const homeApi: HomeApi = {
     return asUniworkActionResult<UniworkDocSummary>(
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.copyDocument, {
         documentId: input.documentId,
+        accountId: input.accountId,
+        organizationId: input.organizationId,
         ...(typeof input.title === 'string' ? { title: input.title } : {}),
         ...(typeof input.idempotencyKey === 'string'
           ? { idempotencyKey: input.idempotencyKey }
@@ -2055,8 +2066,8 @@ const tabsApi: TabsApi = {
   async close(id) {
     await ipcRenderer.invoke(TABS_CHANNELS.close, id)
   },
-  async showMenu(x, y) {
-    await ipcRenderer.invoke(TABS_CHANNELS.showMenu, x, y)
+  async showMenu(x, y, collapsedIds) {
+    await ipcRenderer.invoke(TABS_CHANNELS.showMenu, x, y, collapsedIds)
   },
   async showNewMenu(x, y) {
     await ipcRenderer.invoke(TABS_CHANNELS.showNewMenu, x, y)
@@ -2117,6 +2128,12 @@ const tabsApi: TabsApi = {
     }
     ipcRenderer.on(TABS_CHANNELS.startRename, listener)
     return () => ipcRenderer.removeListener(TABS_CHANNELS.startRename, listener)
+  },
+  showHoverCard(id, left, right) {
+    ipcRenderer.send(TABS_CHANNELS.hoverCard, { id, left, right })
+  },
+  hideHoverCard() {
+    ipcRenderer.send(TABS_CHANNELS.hoverCard, null)
   },
 }
 
@@ -2472,7 +2489,12 @@ const docHistoryApi: UniworkDocHistoryApi = {
 contextBridge.exposeInMainWorld('uniworkDocHistory', docHistoryApi)
 
 // open documents dragged from the OS anywhere over Home or the tab strip
-installDropOpenBridge()
+installDropOpenBridge((target) => {
+  if (!(target instanceof Element)) return undefined
+  return (
+    target.closest('[data-docs-drop-tab-id]')?.getAttribute('data-docs-drop-tab-id') ?? undefined
+  )
+})
 
 // G8-11: the Discussion panel lives in the shell renderer and talks to the
 // UniWork comments client through its own bridge (main checks the sender is

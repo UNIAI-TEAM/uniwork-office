@@ -35,6 +35,9 @@ export const th = {
   aiAskSendNow: 'ส่งทันที',
   aiAskQueue: 'เพิ่มลงคิว',
   aiAskUpdate: 'อัปเดต',
+  aiAskPolish: 'ขัดเกลา',
+  aiAskShorten: 'ทำให้สั้นลง',
+  aiAskExpand: 'ขยายความ',
   aiChipPolish: 'ขัดเกลาข้อความนี้',
   aiChipShorten: 'ทำให้ข้อความนี้กระชับขึ้น',
   aiChipExpand: 'ขยายความเนื้อหานี้',
@@ -130,6 +133,7 @@ export const th = {
   aiTruncatedNote: '(คำตอบถูกตัดเนื่องจากถึงขีดจำกัดความยาว เนื้อหาอาจไม่สมบูรณ์)',
   aiImagesSendFailed: 'ไม่สามารถอ่านไฟล์รูปภาพแนบได้ ข้อความนี้จึงถูกส่งโดยไม่มีรูปภาพ',
   aiImageReadFail: '{name}: อ่านไม่สำเร็จ',
+  aiMindNoPictures: 'Mind ยังอ่านรูปภาพที่แนบมากับคำถามไม่ได้',
   aiTooManyImages: 'ส่งรูปได้สูงสุด {max} รูปต่อข้อความ ส่วนที่เกินถูกละเว้น',
   aiUnknownError: 'ข้อผิดพลาดที่ไม่รู้จัก',
   aiTimeoutError:

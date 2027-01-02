@@ -4,7 +4,7 @@
  * keys no longer do, an IME composition / AltGr never fires, hints per platform,
  * and the dialogs ignore an Enter / Esc that belongs to the IME.
  */
-import { act, createElement, createRef, useEffect } from 'react'
+import { act, createElement, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { formatHint, type ShortcutPlatform, type ShortcutSurface } from '@genoffice/shortcuts'
@@ -725,17 +725,15 @@ describe('dialogs ignore the IME Enter / Esc', () => {
       (onCancel) =>
         createElement(StaticTextDialog, {
           t,
-          titleKey: 'sigPanelTitle',
+          title: 'sigPanelTitle',
+          undrawable: false,
           text: '',
           size: 12,
           color: '#000000',
-          colorOpen: false,
           align: 'left',
-          colorFieldRef: createRef<HTMLDivElement>(),
           onText: () => {},
           onSize: () => {},
           onColor: () => {},
-          onColorOpen: () => {},
           onAlign: () => {},
           onCancel,
           onConfirm: () => {},

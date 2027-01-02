@@ -12,7 +12,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
 import { ack, aiUniworkText, createUniworkSendGate, setAiModelNeedHint } from '@genoffice/ui'
 import { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
-import { AiChatPanel, type AiChatMessage } from '../src/renderer/ai/AiChatPanel'
+import type { AiChatMessage } from '../src/renderer/ai/AiChatPanel'
+import { NoticedChatPanel } from './helpers/noticed-chat-panel'
 import { agentConfigured } from '../src/renderer/ai/agent-configured'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 import { runDeterministicPlan, type PlanContext } from '../src/renderer/plan-operations'
@@ -80,7 +81,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
           createElement(
             LocaleProvider,
             { initial: 'en', children: null },
-            createElement(AiChatPanel, {
+            createElement(NoticedChatPanel, {
               isOpen: true,
               hasContent: true,
               chat,
@@ -142,7 +143,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(textarea.value).toBe('still typing')
   })
 
-  it('a queued item stays queued while the disclosure is unacknowledged, and sends after the ack (RF4-1)', async () => {
+  it('a queued item stays queued while the disclosure is unacknowledged, and the ack alone does not send it to another organization (RF4-1)', async () => {
     const runs: string[] = []
     setUniworkAiAvailable(true)
     const snapshot = (orgId: string) => ({
@@ -163,7 +164,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
       signIn: vi.fn(),
     })
     // the account has acknowledged the disclosure for the workbook in its first organisation
-    ack({ account: 'acc-1', org: 'org-1', document: 'local' })
+    ack({ account: 'acc-1', org: 'org-1' })
     vi.stubGlobal(
       'desktopApi',
       new Proxy(
@@ -194,7 +195,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
           createElement(
             LocaleProvider,
             { initial: 'en', children: null },
-            createElement(AiChatPanel, {
+            createElement(NoticedChatPanel, {
               isOpen: true,
               hasContent: true,
               chat,
@@ -264,6 +265,10 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 900))
     })
+    // written for the first organisation: it goes to the second one only when the person resumes it
+    expect(runs).toEqual([])
+    act(() => container!.querySelector<HTMLButtonElement>('.ai-queue-pause')!.click())
+    await flush()
     expect(runs).toEqual(['queued follow-up'])
   })
 
@@ -294,7 +299,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
         createElement(
           LocaleProvider,
           { initial: 'en', children: null },
-          createElement(AiChatPanel, {
+          createElement(NoticedChatPanel, {
             isOpen: true,
             hasContent: true,
             chat,
@@ -374,7 +379,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
           createElement(
             LocaleProvider,
             { initial: 'en', children: null },
-            createElement(AiChatPanel, {
+            createElement(NoticedChatPanel, {
               isOpen,
               sendGate: gate,
               hasContent: true,
@@ -433,7 +438,8 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
   it('ExcelShell routes every AI entry (Send, retry, presets, ribbon runs, selection ask) through one UniWork gate (core4b, pinned from source: ExcelShell cannot be mounted in jsdom)', () => {
     const here = dirname(fileURLToPath(import.meta.url))
     const shell = readFileSync(join(here, '../src/renderer/ExcelShell.tsx'), 'utf8')
-    expect(shell).toContain('const uniworkSendGate = useUniworkSendGate()')
+    // App's gate, or one of its own where the shell is mounted without App
+    expect(shell).toContain('const uniworkSendGate = sendGate ?? ownSendGate')
     // it answers whether the send went out (a preset that did not waits in the composer, UNI-2264)
     const send = shell.slice(
       shell.indexOf('const onSend: typeof onSendRaw'),
@@ -492,7 +498,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
         createElement(
           LocaleProvider,
           { initial: 'en', children: null },
-          createElement(AiChatPanel, {
+          createElement(NoticedChatPanel, {
             isOpen: true,
             hasContent: true,
             chat: [],
@@ -552,7 +558,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
           createElement(
             LocaleProvider,
             { initial: 'en', children: null },
-            createElement(AiChatPanel, {
+            createElement(NoticedChatPanel, {
               isOpen: false,
               hideRail,
               hasContent: true,
@@ -613,7 +619,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     const body = app.slice(start, app.indexOf('runToolsRef.current = []', start))
     expect(body).toMatch(/if \(!instruction \|\| aiBusy\) return false/)
     expect(app.slice(start)).toMatch(
-      /if \(agentConfigured\) \{\s*runAgent\(instruction, sentAtts, prepared\)[\s\S]*?runDeterministicPlan\(instruction\)/,
+      /if \(agentConfigured\) \{\s*runAgent\(instruction, sentAtts, save, prepared\)[\s\S]*?runDeterministicPlan\(instruction\)/,
     )
   })
 
@@ -661,7 +667,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
           createElement(
             LocaleProvider,
             { initial: 'en', children: null },
-            createElement(AiChatPanel, {
+            createElement(NoticedChatPanel, {
               isOpen: true,
               hasContent: true,
               chat,
@@ -767,12 +773,14 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
     expect(shell).toMatch(/if \(aiBusy\) return false\s+return onSend\(text, atts\) === true/)
   })
 
-  it('another account takes the box about a selection with it (pinned from source: App cannot be mounted here)', () => {
+  it('another account takes the box about a selection and a handed preset (pinned from source: App cannot be mounted here)', () => {
     const app = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/App.tsx'),
       'utf8',
     )
-    expect(app).toMatch(/useAccountCut\(\(\) => setAiSelectionAskAnchor\(null\)\)/)
+    expect(app).toMatch(
+      /useAccountCut\(\(\) => \{\s*setAiSelectionAskAnchor\(null\)\s*setAiPreset\(null\)\s*aiAskDraftRef\.current = ''\s*\}\)/,
+    )
   })
 
   it('the panel sends the files the box held at Send, not one added while the skills are read', async () => {
@@ -807,7 +815,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
           createElement(
             LocaleProvider,
             { initial: 'en', children: null },
-            createElement(AiChatPanel, {
+            createElement(NoticedChatPanel, {
               isOpen: true,
               hasContent: true,
               chat: [],
@@ -882,7 +890,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
         createElement(
           LocaleProvider,
           { initial: 'en', children: null },
-          createElement(AiChatPanel, {
+          createElement(NoticedChatPanel, {
             isOpen: true,
             hasContent: true,
             chat: [],

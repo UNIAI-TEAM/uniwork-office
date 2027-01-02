@@ -30,6 +30,8 @@ export const fr = {
     '« {title} » (ID {id}) a été créé mais n’a pas pu être lié à cet onglet. Le document a été placé dans la corbeille et peut être restauré.',
   usErrOrphaned:
     '« {title} » (ID {id}) a été créé dans UniWork mais n’a pu être ni lié à cet onglet ni placé dans la corbeille. Supprimez ou utilisez ce document dans UniWork.',
+  usErrMadeEarlier:
+    'Un enregistrement précédent a déjà créé ce document dans UniWork. Ouvrez-le depuis UniWork ou enregistrez sous un autre nom pour en créer un nouveau.',
   usErrAlreadyBound: 'Cet onglet est déjà lié à un document UniWork. Enregistrez comme d’habitude.',
   usErrNotFound:
     'Le fichier à enregistrer ou le dossier choisi est introuvable. Choisissez à nouveau l’emplacement, puis réessayez.',

@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import type { Editor } from '@tiptap/core'
-import type { Command } from '@tiptap/pm/state'
+import type { Command, Transaction } from '@tiptap/pm/state'
+import { closeHistory } from '@tiptap/pm/history'
 import { isInTable, selectedRect } from '@tiptap/pm/tables'
-import type { TableAutoFitMode } from '@genoffice/docx-engine'
+import type { TableAutoFitMode, TablePreferredWidth } from '@genoffice/docx-engine'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { setTableAutoFit, updateSelectedTableAttrs } from '../editor/table-properties'
 import { setSelectedColumnWidth } from '../editor/table-sizing'
+import { setTablePreferredWidth } from '../editor/table-preferred-width'
+import { preferredWidthOf, tableAutoFitModeOf } from '../table-layout'
+import { UNIT_NAME_KEYS, useMeasurement } from '../use-measurement'
 import {
   editableOrToast,
   moveCaretInTable,
@@ -40,8 +44,20 @@ type TableWrapMode = 'none' | 'left' | 'right'
 type TableAlign = 'left' | 'center' | 'right'
 
 export interface TableValue {
+  /** w:tblW; off = auto */
+  width: {
+    on: boolean
+    cm: number
+    /** share of the text column, used when the width is measured in percent */
+    pct: number
+    inPct: boolean
+    /** the text column, what a percent is a share of */
+    tableCm: number
+  }
   autoFit: TableAutoFitMode
   align: TableAlign
+  /** w:bidiVisual: the columns run right to left */
+  rtl: boolean
   wrap: TableWrapMode
   floatSuppressed: boolean
   positionXCm: number
@@ -56,7 +72,92 @@ export interface TableValue {
 const cmOf = (value: unknown, fallback = 0) =>
   +((Number.isFinite(Number(value)) ? Number(value) : fallback) / TWIPS_PER_CM).toFixed(2)
 
-export function tableValueOf(attrs: Record<string, unknown>): TableValue {
+/** Word's widest table, 22 inches; a width needs to be more than nothing */
+const MAX_TABLE_TWIPS = 31680
+const MIN_TABLE_TWIPS = 15
+
+/** the table's own width as the field shows it: a percent is a share of the text column */
+function tableWidthOf(width: TablePreferredWidth, drawnPx: number, sectionPx: number) {
+  const tableCm = (sectionPx * 15) / TWIPS_PER_CM
+  const cm =
+    width.type === 'dxa'
+      ? width.twips / TWIPS_PER_CM
+      : width.type === 'pct'
+        ? (width.pct / 100) * tableCm
+        : (drawnPx * 15) / TWIPS_PER_CM
+  return {
+    on: width.type !== 'auto',
+    inPct: width.type === 'pct',
+    cm,
+    pct: width.type === 'pct' ? width.pct : +((cm / (tableCm || 1)) * 100).toFixed(1),
+    tableCm,
+  }
+}
+
+/**
+ * A table may be wider than the text column: a percent ends where the length does,
+ * to the 1/50 of a percent that w:tblW counts in.
+ */
+const maxTablePct = (tableCm: number) =>
+  Math.max(100, Math.round((MAX_TABLE_TWIPS / TWIPS_PER_CM / (tableCm || Infinity)) * 5000) / 50)
+
+export function tableWidthValid({ on, inPct, pct, cm, tableCm }: TableValue['width']): boolean {
+  if (!on) return true
+  const twips = Math.round(cm * TWIPS_PER_CM)
+  return inPct
+    ? pct >= 1 && pct <= maxTablePct(tableCm)
+    : twips >= MIN_TABLE_TWIPS && twips <= MAX_TABLE_TWIPS
+}
+
+/** AutoFit and the width say one thing: each mode picked brings the width it stands for */
+export function pickAutoFit(
+  value: TableValue,
+  mode: TableAutoFitMode,
+  widthTouched: boolean,
+  /** the width Fixed leaves the table at when no width goes with it */
+  gridCm = value.width.cm,
+) {
+  const { width } = value
+  const keepsWidth = widthTouched && width.on
+  const full = width.inPct && width.pct === 100
+  const next: TableValue['width'] =
+    mode === 'window'
+      ? { ...width, on: true, inPct: true, pct: 100 }
+      : mode === 'fixed'
+        ? // on its own it holds the grid as drawn, which is a length
+          keepsWidth
+          ? width
+          : { ...width, on: true, inPct: false, cm: gridCm }
+        : { ...width, on: keepsWidth && !full }
+  // what the mode itself does not set has to be applied after it
+  const applyWidth = mode === 'fixed' ? keepsWidth : mode === 'contents' && next.on
+  return { value: { ...value, autoFit: mode, width: next }, applyWidth }
+}
+
+/** a width edited off a fixed layout: 100% is AutoFit Window, any other one is not */
+export function pickTableWidth(value: TableValue, width: TableValue['width']): TableValue {
+  const window = width.on && width.inPct && width.pct === 100
+  const autoFit = value.autoFit === 'fixed' ? 'fixed' : window ? 'window' : 'contents'
+  return { ...value, width, autoFit }
+}
+
+/** dispatches everything one OK changes as one undo step, however long the layout takes */
+function oneStepDispatch(editor: Editor): (tr: Transaction) => void {
+  let first: Transaction | null = null
+  return (tr) => {
+    if (first) tr.setMeta('appendedTransaction', first)
+    else closeHistory(tr)
+    const before = editor.state.doc
+    editor.view.dispatch(tr)
+    if (!first && editor.state.doc !== before) first = tr
+  }
+}
+
+export function tableValueOf(
+  attrs: Record<string, unknown>,
+  sectionPx = 0,
+  drawnPx = Number(attrs.widthPx) || 0,
+): TableValue {
   const margins = (attrs.cellMar as Record<string, number> | null) ?? {}
   const distance = (attrs.tblFloatDistance as Record<string, number> | null) ?? {}
   const wrap: TableWrapMode =
@@ -66,9 +167,10 @@ export function tableValueOf(attrs: Record<string, unknown>): TableValue {
         ? attrs.tblFloatSource
         : 'none'
   return {
-    autoFit:
-      attrs.tblAutoFit === 'contents' || attrs.tblAutoFit === 'window' ? attrs.tblAutoFit : 'fixed',
+    width: tableWidthOf(preferredWidthOf(attrs), drawnPx, sectionPx),
+    autoFit: tableAutoFitModeOf(attrs),
     align: attrs.tblAlign === 'center' || attrs.tblAlign === 'right' ? attrs.tblAlign : 'left',
+    rtl: attrs.bidiVisual === true,
     wrap,
     floatSuppressed: attrs.tblFloatSuppressed === true,
     positionXCm: cmOf(attrs.tblFloatXTwips),
@@ -81,7 +183,7 @@ export function tableValueOf(attrs: Record<string, unknown>): TableValue {
   }
 }
 
-type TableGroup = 'autoFit' | 'align' | 'wrap' | 'margins'
+type TableGroup = 'width' | 'autoFit' | 'align' | 'direction' | 'wrap' | 'margins'
 
 /** writes only the touched groups; the width measurement mirrors the ribbon's AutoFit path */
 export function applyTableValue(
@@ -89,16 +191,30 @@ export function applyTableValue(
   value: TableValue,
   touched: ReadonlySet<TableGroup>,
   sectionContentWidthPx: number,
+  dispatch: (tr: Transaction) => void = oneStepDispatch(editor),
 ): void {
   if (!isInTable(editor.state) || touched.size === 0) return
   const run = (command: Command) => {
     editor.view.focus()
-    command(editor.state, editor.view.dispatch, editor.view)
+    command(editor.state, dispatch, editor.view)
+  }
+  if (touched.has('autoFit')) run(setTableAutoFit(value.autoFit, sectionContentWidthPx))
+  if (touched.has('width') && tableWidthValid(value.width)) {
+    const { on, inPct, pct, cm } = value.width
+    const width: TablePreferredWidth = !on
+      ? { type: 'auto' }
+      : inPct
+        ? { type: 'pct', pct }
+        : { type: 'dxa', twips: Math.round(cm * TWIPS_PER_CM) }
+    run(setTablePreferredWidth(width, sectionContentWidthPx, value.autoFit))
   }
   const tableAttrs = editor.getAttributes('docTable')
-  if (touched.has('autoFit')) run(setTableAutoFit(value.autoFit, sectionContentWidthPx))
   const patch: Record<string, unknown> = {}
   if (touched.has('align')) patch.tblAlign = value.align
+  if (touched.has('direction') && value.rtl !== (tableAttrs.bidiVisual === true)) {
+    patch.bidiVisual = value.rtl
+    patch.bidiVisualEdited = true
+  }
   if (touched.has('margins')) {
     const twips = (cm: number) => Math.max(0, Math.round(cm * TWIPS_PER_CM))
     patch.cellMar = {
@@ -160,6 +276,33 @@ export function applyTableValue(
     })
   }
   if (Object.keys(patch).length) run(updateSelectedTableAttrs(patch))
+}
+
+/** the width on screen restated in the other unit */
+export function widthMeasuredIn(width: TableValue['width'], inPct: boolean): TableValue['width'] {
+  if (inPct === width.inPct || !(width.tableCm > 0)) return { ...width, inPct }
+  const pct = (width.cm / width.tableCm) * 100
+  const maxPct = maxTablePct(width.tableCm)
+  // one decimal, except that a width at the limit stays at the limit
+  if (inPct) return { ...width, inPct, pct: pct > maxPct - 0.05 ? maxPct : +pct.toFixed(1) }
+  // a percent nobody changed goes back to the length it was rounded from
+  if (Math.abs(pct - width.pct) <= 0.05) return { ...width, inPct }
+  return { ...width, inPct, cm: +((width.pct / 100) * width.tableCm).toFixed(2) }
+}
+
+/** the table's width as drawn: its own, else what the page shows */
+function drawnTableWidthPx(editor: Editor, sectionContentWidthPx: number): number {
+  if (!isInTable(editor.state)) return sectionContentWidthPx
+  const stored = Number(editor.getAttributes('docTable').widthPx) || 0
+  if (stored > 0) return stored
+  try {
+    const rect = selectedRect(editor.state)
+    const tableDom = editor.view.nodeDOM(rect.tableStart - 1)
+    if (tableDom instanceof HTMLElement && tableDom.offsetWidth > 0) return tableDom.offsetWidth
+  } catch {
+    // a malformed table falls back to the section width
+  }
+  return sectionContentWidthPx
 }
 
 export interface RowValue {
@@ -274,7 +417,16 @@ export function TablePropertiesDialog({
   const { t } = useI18n()
   const keys = useModalKeys(onClose)
   const [tab, setTab] = useState<TablePropertiesTab>(initialTab)
-  const [tableValue, setTableValue] = useState(() => tableValueOf(editor.getAttributes('docTable')))
+  const [tableValue, setTableValue] = useState(() =>
+    tableValueOf(
+      editor.getAttributes('docTable'),
+      sectionContentWidthPx,
+      drawnTableWidthPx(editor, sectionContentWidthPx),
+    ),
+  )
+  const { unit, format } = useMeasurement()
+  // the width AutoFit Fixed goes back to when it carries none of its own
+  const [drawnCm] = useState(tableValue.width.cm)
   const [tableTouched, setTableTouched] = useState<Set<TableGroup>>(() => new Set())
   // the row / column / cell tabs follow the caret (prev/next commit and move, like Word)
   const [sel, setSel] = useState(() => selectionOf(editor, sectionContentWidthPx))
@@ -293,6 +445,26 @@ export function TablePropertiesDialog({
     setTableValue((current) => ({ ...current, ...patch }))
     setTableTouched((current) => new Set(current).add(group))
   }
+  const chooseAutoFit = (mode: TableAutoFitMode) => {
+    const picked = pickAutoFit(tableValue, mode, tableTouched.has('width'), drawnCm)
+    setTableValue(picked.value)
+    setTableTouched((current) => {
+      const next = new Set(current).add('autoFit')
+      if (picked.applyWidth) next.add('width')
+      else next.delete('width')
+      return next
+    })
+  }
+  const updateWidth = (patch: Partial<TableValue['width']>) => {
+    const next = pickTableWidth(tableValue, { ...tableValue.width, ...patch })
+    setTableValue(next)
+    setTableTouched((current) => {
+      const touched = new Set(current).add('width')
+      if (next.autoFit !== tableValue.autoFit) touched.add('autoFit')
+      return touched
+    })
+  }
+  const widthInvalid = tableTouched.has('width') && !tableWidthValid(tableValue.width)
   const updateRow = (patch: Partial<RowValue>) => {
     setRow((current) => (current ? { ...current, ...patch } : current))
     setRowTouched((current) => {
@@ -381,6 +553,10 @@ export function TablePropertiesDialog({
     reload()
   }
   const ok = () => {
+    if (widthInvalid) {
+      setTab('table')
+      return
+    }
     if (editableOrToast(editor)) {
       applyTableValue(editor, tableValue, tableTouched, sectionContentWidthPx)
       commitRow()
@@ -447,6 +623,62 @@ export function TablePropertiesDialog({
         {tab === 'table' && (
           <>
             <section className="table-properties-card">
+              <h3>{t('ribbonPreferredWidth')}</h3>
+              <div className="table-properties-inline table-properties-width">
+                <label className="table-dialog-check">
+                  <input
+                    type="checkbox"
+                    name="table-preferred-width"
+                    checked={tableValue.width.on}
+                    onChange={(e) => updateWidth({ on: e.target.checked })}
+                  />
+                  {t('ribbonPreferredWidth')}
+                </label>
+                {tableValue.width.inPct ? (
+                  <input
+                    type="number"
+                    disabled={!tableValue.width.on}
+                    min={1}
+                    max={maxTablePct(tableValue.width.tableCm)}
+                    step={1}
+                    aria-label={t('ribbonPreferredWidth')}
+                    value={tableValue.width.pct}
+                    onChange={(e) => updateWidth({ pct: Number(e.target.value) || 0 })}
+                  />
+                ) : (
+                  <LengthInput
+                    value={Math.round(tableValue.width.cm * TWIPS_PER_CM)}
+                    min={0}
+                    disabled={!tableValue.width.on}
+                    ariaLabel={t('ribbonPreferredWidth')}
+                    live
+                    onCommit={(twips) => updateWidth({ cm: (twips ?? 0) / TWIPS_PER_CM })}
+                  />
+                )}
+                <select
+                  aria-label={t('ribbonPreferredWidth')}
+                  value={tableValue.width.inPct ? 'pct' : 'len'}
+                  disabled={!tableValue.width.on}
+                  onChange={(e) =>
+                    updateWidth(widthMeasuredIn(tableValue.width, e.target.value === 'pct'))
+                  }
+                >
+                  <option value="len">{t(UNIT_NAME_KEYS[unit])}</option>
+                  <option value="pct">{t('ribbonZoomPercent')}</option>
+                </select>
+              </div>
+              {widthInvalid && (
+                <div className="modal-error" role="alert">
+                  {t('ribbonPreferredWidthOutOfRange', {
+                    min: tableValue.width.inPct ? '1%' : format(MIN_TABLE_TWIPS),
+                    max: tableValue.width.inPct
+                      ? `${maxTablePct(tableValue.width.tableCm)}%`
+                      : format(MAX_TABLE_TWIPS),
+                  })}
+                </div>
+              )}
+            </section>
+            <section className="table-properties-card">
               <h3>{t('ribbonAutoFit')}</h3>
               <div className="table-properties-segments">
                 {TABLE_AUTO_FIT_OPTIONS.map(([mode, label]) => (
@@ -455,9 +687,9 @@ export function TablePropertiesDialog({
                       type="radio"
                       name="table-autofit"
                       checked={tableValue.autoFit === mode}
-                      onChange={() => updateTable('autoFit', { autoFit: mode })}
+                      onChange={() => chooseAutoFit(mode)}
                     />
-                    <span>{t(label)}</span>
+                    <span className="table-properties-segment-label">{t(label)}</span>
                   </label>
                 ))}
               </div>
@@ -479,7 +711,28 @@ export function TablePropertiesDialog({
                       checked={tableValue.align === mode}
                       onChange={() => updateTable('align', { align: mode })}
                     />
-                    <span>{t(label)}</span>
+                    <span className="table-properties-segment-label">{t(label)}</span>
+                  </label>
+                ))}
+              </div>
+            </section>
+            <section className="table-properties-card">
+              <h3>{t('ribbonTableDirection')}</h3>
+              <div className="table-properties-segments">
+                {(
+                  [
+                    [false, 'appDirLtr'],
+                    [true, 'appDirRtl'],
+                  ] as Array<[boolean, StringKey]>
+                ).map(([rtl, label]) => (
+                  <label key={label} className="table-properties-segment">
+                    <input
+                      type="radio"
+                      name="table-direction"
+                      checked={tableValue.rtl === rtl}
+                      onChange={() => updateTable('direction', { rtl })}
+                    />
+                    <span className="table-properties-segment-label">{t(label)}</span>
                   </label>
                 ))}
               </div>
@@ -501,7 +754,7 @@ export function TablePropertiesDialog({
                       checked={tableValue.wrap === mode}
                       onChange={() => updateTable('wrap', { wrap: mode })}
                     />
-                    <span>{t(label)}</span>
+                    <span className="table-properties-segment-label">{t(label)}</span>
                   </label>
                 ))}
               </div>
@@ -660,7 +913,7 @@ export function TablePropertiesDialog({
                       checked={cell.vAlign === mode}
                       onChange={() => updateCell({ vAlign: mode })}
                     />
-                    <span>{t(label)}</span>
+                    <span className="table-properties-segment-label">{t(label)}</span>
                   </label>
                 ))}
               </div>

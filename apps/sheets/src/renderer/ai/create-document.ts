@@ -4,7 +4,13 @@
 /// forward AI-authored content untouched (the shell routes them into the
 /// docs-owned creation flow).
 
-import { csvSheetById, serializeActiveSheetCsv, sheetHasFormulas } from '../csv-export'
+import {
+  cellPatternLookup,
+  csvSheetById,
+  serializeActiveSheetCsv,
+  sheetHasFormulas,
+} from '../csv-export'
+import { settleFormulas } from '../formula-settle'
 import type { LazyWorkbookState, UniverRuntime } from '../univer-state'
 import type { RedactionIndex } from './redact'
 import type { CreateDocumentToolOutcome, CreateDocumentToolRequest } from './tools'
@@ -57,6 +63,11 @@ export async function createAiDocument(
         'On very large streamed workbooks, copy the needed rows into a new sheet (add_sheet + copy_range) and export that sheet instead.',
     }
   }
+  const runtime = ctx.univerRef.current
+  await settleFormulas(runtime)
+  if (ctx.lazyWorkbookRef.current !== state) {
+    return { ok: false, error: 'The workbook changed while its formulas were computing — retry.' }
+  }
   // The new file has no marks: a value that is hidden here would be open there.
   if (ctx.redactionIndexRef.current.marksFor(sheet.getSheetId()).length > 0) {
     return {
@@ -66,7 +77,14 @@ export async function createAiDocument(
         'The reader can make the copy with Save As, or you can copy the other cells into a new sheet and export that.',
     }
   }
-  const content = serializeActiveSheetCsv(sheet, state)
+  const content = serializeActiveSheetCsv(
+    sheet,
+    state,
+    false,
+    runtime
+      ? cellPatternLookup(runtime, sheet.getSheetId(), state?.file.date1904 === true)
+      : undefined,
+  )
   if (content === 'too-large') {
     return { ok: false, error: 'The worksheet is too large to export as a standalone file.' }
   }

@@ -7,7 +7,7 @@
  *
  * PROJECT_ENDPOINTS (future UniWork API):
  *   resolveChat   POST   /api/chats/resolve      {filePath|fileId, tempChatId?} -> {projectId, chatId}
- *   appendChat    POST   /api/projects/:pid/chats/:cid/messages  {role, text, tools?, attachments?, scope?}
+ *   appendChat    POST   /api/projects/:pid/chats/:cid/messages  {role, text, tools?, attachments?, scope?, askedFor?}
  *   loadChat      GET    /api/projects/:pid/chats/:cid/messages?limit=N -> ChatMessage[]
  *   rebindChat    POST   /api/projects/:pid/chats/:tempCid/rebind {newChatId|fileId} -> {projectId, chatId}
  */
@@ -42,7 +42,7 @@ export const projectApi = {
     return chatForFile(filePath, DEFAULT_PROJECT)
   },
 
-  async appendChat({ projectId, chatId, role, text, tools, attachments, scope }) {
+  async appendChat({ projectId, chatId, role, text, tools, attachments, scope, askedFor }) {
     const key = chatKey(projectId, chatId)
     const list = chats.get(key) ?? []
     const fileRef = pathByChat.get(key)
@@ -55,6 +55,7 @@ export const projectApi = {
       ...(tools ? { tools } : {}),
       ...(attachments ? { attachments } : {}),
       ...(scope ? { scope } : {}),
+      ...(askedFor ? { askedFor } : {}),
     })
     chats.set(key, list)
   },

@@ -95,7 +95,7 @@ describe('Markdown math', () => {
 
   it('leaves $ in inline code and fenced code literal', () => {
     const inline = html('use `$x$` here')
-    expect(inline).toContain('<code>$x$</code>')
+    expect(inline).toContain('<code dir="ltr">$x$</code>')
     expect(inline).not.toContain('katex')
     const fenced = html('```\n$$\nx\n$$\n$y$\n```')
     expect(fenced).toContain('$$\nx\n$$\n$y$')
@@ -153,7 +153,7 @@ describe('Markdown math', () => {
 
   it('reads a sentence between two dollar signs as prose, formatting and all', () => {
     const src = 'giá $10, gói B 20$.'
-    expect(html(src)).toBe(`<div class="ai-md"><p>${src}</p></div>`)
+    expect(html(src)).toBe(`<div class="ai-md"><p dir="auto">${src}</p></div>`)
     expect(html('giá $10 và *thuế* 20$')).toContain('<em>thuế</em>')
     // accents inside \text{} are still a formula
     expect(html('$\\text{giá} = 5$')).toContain('class="katex"')
@@ -187,7 +187,7 @@ describe('Markdown math', () => {
 
   it('shows no half of a display formula while it streams in', () => {
     for (const src of ['$$x$', 'so $$x + y$'])
-      expect(html(src)).toBe(`<div class="ai-md"><p>${src}</p></div>`)
+      expect(html(src)).toBe(`<div class="ai-md"><p dir="auto">${src}</p></div>`)
     expect(html('so $$x + y$$')).toContain('ai-md-math-display')
   })
 

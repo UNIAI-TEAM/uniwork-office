@@ -22,7 +22,9 @@ import type {
   DeckChange,
   ShapeKey,
   ShowInkEvent,
+  ShowSetup,
   ShowSyncState,
+  TransitionInfo,
   TransitionKind,
 } from '../../../apps/slides/src/shared/ipc'
 
@@ -55,6 +57,9 @@ export interface AudienceMethods {
   getTransition: (slideIndex: number) => TransitionKind
   getAnimations: (slideIndex: number) => AnimationItem[]
   getShapeKeys: (slideIndex: number) => ShapeKey[]
+  getTransitionInfo: (slideIndex: number) => TransitionInfo
+  getShowSetup: () => ShowSetup | null
+  getEffectSoundUrl: (slideIndex: number, rId: string) => string | null
   getMediaBytes: (slideIndex: number, sourceId: string) => MediaBytes | null
   getEmbeddedFonts: () => EmbeddedFontSource[]
   getLanguage: () => string
@@ -68,6 +73,9 @@ export const AUDIENCE_METHODS: readonly AudienceMethod[] = [
   'getTransition',
   'getAnimations',
   'getShapeKeys',
+  'getTransitionInfo',
+  'getShowSetup',
+  'getEffectSoundUrl',
   'getMediaBytes',
   'getEmbeddedFonts',
   'getLanguage',
@@ -80,6 +88,9 @@ const ARG_SHAPES: Record<AudienceMethod, Array<'index' | 'id'>> = {
   getTransition: ['index'],
   getAnimations: ['index'],
   getShapeKeys: ['index'],
+  getTransitionInfo: ['index'],
+  getShowSetup: [],
+  getEffectSoundUrl: ['index', 'id'],
   getMediaBytes: ['index', 'id'],
   getEmbeddedFonts: [],
   getLanguage: [],
@@ -127,6 +138,33 @@ export type ToPresenter =
 const NAV_ACTIONS: readonly AudienceNavAction[] = ['next', 'prev', 'exit']
 const SHOW_ID = /^[0-9A-Za-z_-]{8,64}$/
 
+/** what the audience's context menu may ask for (ShowMenuPick) */
+const MENU_PICKS = new Set<unknown>([
+  'lastViewed',
+  'goTo',
+  'customShow',
+  'screen',
+  'pointer',
+  'penColor',
+  'laserColor',
+  'eraseInk',
+  'swapDisplays',
+  'useSlideShow',
+])
+
+/** a step, a click on the slide (0..1 of its size) or a menu pick; anything else is dropped */
+function parseNavAction(x: unknown): AudienceNavAction | null {
+  if ((NAV_ACTIONS as readonly unknown[]).includes(x)) return x as AudienceNavAction
+  if (!isObj(x)) return null
+  if (isObj(x.click)) {
+    const { x: cx, y: cy } = x.click
+    return Number.isFinite(cx) && Number.isFinite(cy)
+      ? { click: { x: cx as number, y: cy as number } }
+      : null
+  }
+  return isObj(x.menu) && MENU_PICKS.has(x.menu.type) ? (x as AudienceNavAction) : null
+}
+
 type Obj = Record<string, unknown>
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x)
 const isInt = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0
@@ -156,6 +194,9 @@ export function parseSyncState(x: unknown): ShowSyncState | null {
   for (const k of ['playing', 'fresh', 'ended', 'black'] as const)
     if (typeof x[k] !== 'boolean') return null
   if (x.white !== undefined && typeof x.white !== 'boolean') return null
+  if (x.triggers !== undefined && !isTriggers(x.triggers)) return null
+  if (x.menu !== undefined && !isShowMenu(x.menu)) return null
+  if (x.deck !== undefined && !isInt(x.deck)) return null
   return {
     idx: x.idx,
     played: x.played,
@@ -164,17 +205,58 @@ export function parseSyncState(x: unknown): ShowSyncState | null {
     ended: x.ended as boolean,
     black: x.black as boolean,
     ...(x.white !== undefined ? { white: x.white as boolean } : {}),
+    ...(x.triggers !== undefined ? { triggers: x.triggers as ShowSyncState['triggers'] } : {}),
+    ...(x.menu !== undefined ? { menu: x.menu as ShowSyncState['menu'] } : {}),
+    ...(x.deck !== undefined ? { deck: x.deck as number } : {}),
   }
 }
+
+const isBool = (x: unknown): boolean => typeof x === 'boolean'
+const isColor = (x: unknown): x is string => typeof x === 'string' && x.length <= 64
+const isStrokeTool = (x: unknown): boolean => x === 'pen' || x === 'highlighter'
+
+const isTriggers = (x: unknown): boolean =>
+  isObj(x) && Object.values(x).every((v) => isObj(v) && isInt(v.played) && isBool(v.playing))
+
+const isShowMenu = (x: unknown): boolean =>
+  isObj(x) &&
+  Array.isArray(x.order) &&
+  x.order.every(isInt) &&
+  isBool(x.pending) &&
+  isBool(x.hasLastViewed) &&
+  typeof x.pointer === 'string' &&
+  isBool(x.hasInk) &&
+  isColor(x.penColor) &&
+  (x.laserColor === undefined || isColor(x.laserColor)) &&
+  (x.useSlideShow === undefined || isBool(x.useSlideShow)) &&
+  Array.isArray(x.customShows) &&
+  x.customShows.every((c) => isObj(c) && typeof c.id === 'string' && typeof c.name === 'string')
+
+const isStroke = (x: unknown): boolean =>
+  isObj(x) &&
+  isStrokeTool(x.tool) &&
+  isColor(x.color) &&
+  Array.isArray(x.points) &&
+  x.points.every(isUnit)
 
 export function parseInkEvent(x: unknown): ShowInkEvent | null {
   if (!isObj(x)) return null
   if (x.type === 'clear') return { type: 'clear' }
+  if (x.type === 'set')
+    return Array.isArray(x.strokes) && x.strokes.every(isStroke)
+      ? (x as unknown as ShowInkEvent)
+      : null
   if (!isUnit(x.x) || !isUnit(x.y)) return null
   if (x.type === 'laser') return { type: 'laser', x: x.x, y: x.y }
   if (x.type === 'stroke-move') return { type: 'stroke-move', x: x.x, y: x.y }
-  if (x.type === 'stroke-start' && typeof x.color === 'string' && x.color.length <= 64)
-    return { type: 'stroke-start', x: x.x, y: x.y, color: x.color }
+  if (x.type === 'stroke-start' && isColor(x.color))
+    return {
+      type: 'stroke-start',
+      x: x.x,
+      y: x.y,
+      color: x.color,
+      ...(isStrokeTool(x.tool) ? { tool: x.tool as 'pen' | 'highlighter' } : {}),
+    }
   return null
 }
 
@@ -227,10 +309,10 @@ export function parseToPresenter(x: unknown): ToPresenter | null {
       if (!isInt(x.id) || !Array.isArray(x.args) || x.args.length > 4) return null
       if (!(AUDIENCE_METHODS as readonly unknown[]).includes(x.method)) return null
       return { t: 'req', id: x.id, method: x.method as AudienceMethod, args: x.args }
-    case 'nav':
-      return (NAV_ACTIONS as readonly unknown[]).includes(x.action)
-        ? { t: 'nav', action: x.action as AudienceNavAction }
-        : null
+    case 'nav': {
+      const action = parseNavAction(x.action)
+      return action ? { t: 'nav', action } : null
+    }
     case 'bye':
       return { t: 'bye' }
     default:

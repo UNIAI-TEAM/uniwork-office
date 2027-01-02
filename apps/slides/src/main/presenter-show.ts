@@ -10,6 +10,7 @@ import { rendererUrl } from '@genoffice/electron-utils'
 import { BrowserWindow, ipcMain, screen } from 'electron'
 import type { WebContents } from 'electron'
 import type { AudienceNavAction, ShowInkEvent, ShowSyncState } from '../shared/ipc'
+import { configureSessionPlatform } from '../session/platform'
 import { hostWindowFor, runtime, sessions, viewerWcIds } from './session-state'
 
 interface PresenterShow {
@@ -27,6 +28,8 @@ const presenterShows = new Map<number, PresenterShow>()
 const audiencePresenter = new Map<number, number>()
 /** Pending async leave-full-screen transitions per window, cancelled before starting a new move or on close. */
 const pendingFullScreenMoves = new WeakMap<BrowserWindow, () => void>()
+/** What to run once a window has entered full screen; a later move replaces it. */
+const enteredFullScreen = new WeakMap<BrowserWindow, () => void>()
 /** Last-resort fallback if a window manager never emits leave-full-screen. */
 const FULLSCREEN_LEAVE_FALLBACK_MS = 2000
 /** macOS native fullscreen exit animation still clamps bounds immediately on leave-full-screen. */
@@ -38,7 +41,11 @@ export function isSlidesAudienceWebContents(wcId: number): boolean {
   return audiencePresenter.has(wcId)
 }
 
-/** Host window of the presenter renderer (in tab mode, the shell's single window) */
+/** The presenter an audience window mirrors, by webContents id */
+export const audiencePresenterId = (audienceWcId: number): number | undefined =>
+  audiencePresenter.get(audienceWcId)
+
+/** Host window of the presenter renderer (standalone, detached tab window, or the shell window) */
 function presenterHostWindow(wc: WebContents): BrowserWindow | null {
   return hostWindowFor(wc) ?? null
 }
@@ -49,7 +56,21 @@ function hostDisplayFor(host: BrowserWindow | null): Electron.Display {
 
 function pickExternalDisplay(host: BrowserWindow | null): Electron.Display | undefined {
   const hostDisplay = hostDisplayFor(host)
-  return screen.getAllDisplays().find((d) => d.id !== hostDisplay.id)
+  return (
+    screen.getAllDisplays().find((d) => d.id !== hostDisplay.id) ??
+    // the e2e host has one display: the audience window shares it
+    (process.env.GENOFFICE_E2E_AUDIENCE === '1' ? hostDisplay : undefined)
+  )
+}
+
+/** A window can take the keys as it finishes entering full screen, after `done` first ran. */
+function onceEnteredFullScreen(win: BrowserWindow, done: (() => void) | undefined): void {
+  const earlier = enteredFullScreen.get(win)
+  if (earlier) win.removeListener('enter-full-screen', earlier)
+  enteredFullScreen.delete(win)
+  if (!done) return
+  enteredFullScreen.set(win, done)
+  win.once('enter-full-screen', done)
 }
 
 function cancelPendingFullScreenMove(win: BrowserWindow): void {
@@ -116,6 +137,7 @@ function fullScreenOnDisplay(
   }
   const place = (): void => {
     win.setBounds(bounds)
+    onceEnteredFullScreen(win, onDone)
     win.setFullScreen(true)
     onDone?.()
   }
@@ -137,6 +159,8 @@ function moveHostToDisplay(
   if (host.isFullScreen()) {
     afterLeaveFullScreen(host, () => {
       host.setBounds(workArea)
+      // focus asked for while the window is still entering full screen is dropped
+      onceEnteredFullScreen(host, onDone)
       host.setFullScreen(true)
       onDone?.()
     })
@@ -172,6 +196,16 @@ function closeAudienceWindow(show: PresenterShow): void {
   }
 }
 
+/** Give the keys back to Presenter View when showing or moving its audience window took them. */
+function focusPresenter(show: PresenterShow): void {
+  const host = presenterHostWindow(show.presenterWc)
+  const audience = show.audienceWin
+  if (host && !host.isDestroyed() && audience && BrowserWindow.getFocusedWindow() === audience) {
+    host.focus()
+  }
+  if (!show.presenterWc.isDestroyed()) show.presenterWc.focus()
+}
+
 function closePresenterShow(presenterId: number): void {
   const show = presenterShows.get(presenterId)
   if (!show) return
@@ -203,17 +237,13 @@ function openAudienceWindow(show: PresenterShow, external: Electron.Display): bo
   const audienceWcId = win.webContents.id
   viewerWcIds.add(audienceWcId)
   win.once('ready-to-show', () => {
-    if (win.isDestroyed()) return
-    // the screens may have changed since the window was made
-    const bounds =
-      screen.getAllDisplays().find((d) => d.id === show.audienceDisplayId)?.bounds ??
-      external.bounds
-    win.setBounds(bounds)
+    if (win.isDestroyed() || show.audienceWin !== win) return
+    // the display may have been unplugged or resized while the page was loading
+    const display = screen.getAllDisplays().find((d) => d.id === show.audienceDisplayId) ?? external
+    win.setBounds(display.bounds)
     // Show inactive so the audience window does not steal focus while Presenter View enters fullscreen
     win.showInactive()
-    fullScreenOnDisplay(win, bounds, () => {
-      if (!show.presenterWc.isDestroyed()) show.presenterWc.focus()
-    })
+    fullScreenOnDisplay(win, display.bounds, () => focusPresenter(show))
   })
   win.on('closed', () => {
     cancelPendingFullScreenMove(win)
@@ -257,7 +287,7 @@ function ensureScreenListeners(): void {
       const nextExternal = pickExternalDisplay(presenterHostWindow(show.presenterWc))
       if (nextExternal) {
         show.audienceDisplayId = nextExternal.id
-        fullScreenOnDisplay(win, nextExternal.bounds)
+        fullScreenOnDisplay(win, nextExternal.bounds, () => focusPresenter(show))
       } else {
         // Close cleanly rather than letting the WM relocate a fullscreen audience window onto the presenter display
         closeAudienceWindow(show)
@@ -272,7 +302,7 @@ function ensureScreenListeners(): void {
       const win = show.audienceWin
       if (!win || win.isDestroyed()) continue
       if (show.audienceDisplayId === display.id) {
-        fullScreenOnDisplay(win, display.bounds)
+        fullScreenOnDisplay(win, display.bounds, () => focusPresenter(show))
       }
     }
   })
@@ -280,6 +310,7 @@ function ensureScreenListeners(): void {
 
 /** Register the slides:presenter-* / slides:audience-* channels (called from registerSlidesIpc). */
 export function registerPresenterIpc(): void {
+  configureSessionPlatform({ presenterOf: audiencePresenterId })
   ipcMain.handle('slides:presenter-start', (e) => {
     ensureScreenListeners()
     const existing = presenterShows.get(e.sender.id)
@@ -333,11 +364,10 @@ export function registerPresenterIpc(): void {
           allDisplays.find((d) => d.id !== hDisplay.id))
     if (!aDisplay || aDisplay.id === hDisplay.id) return false
     show.audienceDisplayId = hDisplay.id
-    fullScreenOnDisplay(aWin, hDisplay.bounds)
+    // either window can finish last, and the audience window is re-shown on the way
+    fullScreenOnDisplay(aWin, hDisplay.bounds, () => focusPresenter(show))
     show.movedHost = host
-    moveHostToDisplay(host, aDisplay.workArea, () => {
-      if (!show.presenterWc.isDestroyed()) show.presenterWc.focus()
-    })
+    moveHostToDisplay(host, aDisplay.workArea, () => focusPresenter(show))
     return true
   })
 

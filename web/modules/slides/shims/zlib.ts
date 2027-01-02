@@ -1,11 +1,14 @@
 /**
- * node:zlib for the pptx engine in the Slides web frame (GO-B5). The only reachable use is
- * pptx-engine media-insert.ts `deflateSync(raw)`: the IDAT stream of the solid poster PNG for
- * inserted audio/video (and the web TIFF -> PNG transcode). The output must be a valid zlib
- * stream, so this is a real DEFLATE encoder (one fixed-Huffman block, greedy LZ77), not a
+ * node:zlib for the pptx engine in the Slides web frame (GO-B5). Two uses are reachable:
+ * pptx-engine media-insert.ts `deflateSync(raw)` (the IDAT stream of the solid poster PNG for
+ * inserted audio/video, and the web TIFF -> PNG transcode) and chart-workbook-read.ts
+ * `inflateRawSync` (a zip entry of a chart's workbook). The output of the first must be a valid
+ * zlib stream, so this is a real DEFLATE encoder (one fixed-Huffman block, greedy LZ77), not a
  * store-only stub; tests round-trip it through node:zlib inflateSync. Precedent: dev-uniwork
  * office-upstream shims/pptx-renderer/zlib.ts (G3).
  */
+import { BrowserBuffer } from './buffer'
+
 const LENGTH_BASE = [
   3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131,
   163, 195, 227, 258,
@@ -193,4 +196,132 @@ export function deflateSync(data: Uint8Array, _options?: { level?: number }): Ui
   out[out.length - 2] = (checksum >>> 8) & 0xff
   out[out.length - 1] = checksum & 0xff
   return out
+}
+
+interface Huffman {
+  count: Uint16Array
+  symbol: Uint16Array
+}
+
+function huffman(lengths: ArrayLike<number>): Huffman {
+  const count = new Uint16Array(16)
+  for (let i = 0; i < lengths.length; i += 1) count[lengths[i]!]! += 1
+  count[0] = 0
+  const offset = new Uint16Array(16)
+  for (let i = 1; i < 16; i += 1) offset[i] = offset[i - 1]! + count[i - 1]!
+  const symbol = new Uint16Array(lengths.length)
+  for (let i = 0; i < lengths.length; i += 1) {
+    if (lengths[i]) symbol[offset[lengths[i]!]!++] = i
+  }
+  return { count, symbol }
+}
+
+const CODE_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+
+/** inflateRawSync(data[, options]) — a raw DEFLATE stream (RFC 1951), as node:zlib reads it. */
+export function inflateRawSync(
+  data: Uint8Array,
+  options?: { maxOutputLength?: number },
+): BrowserBuffer {
+  const max = options?.maxOutputLength ?? 2 ** 30
+  let out = new Uint8Array(Math.min(max, Math.max(1024, data.length * 3)))
+  let size = 0
+  let position = 0
+  let held = 0
+  let heldBits = 0
+
+  const bits = (need: number): number => {
+    let value = held
+    while (heldBits < need) {
+      if (position >= data.length) throw new Error('inflate: unexpected end of data')
+      value |= data[position++]! << heldBits
+      heldBits += 8
+    }
+    held = value >>> need
+    heldBits -= need
+    return value & ((1 << need) - 1)
+  }
+  const decode = ({ count, symbol }: Huffman): number => {
+    let code = 0
+    let first = 0
+    let index = 0
+    for (let length = 1; length < 16; length += 1) {
+      code |= bits(1)
+      const n = count[length]!
+      if (code - first < n) return symbol[index + code - first]!
+      index += n
+      first = (first + n) << 1
+      code <<= 1
+    }
+    throw new Error('inflate: invalid code')
+  }
+  const push = (byte: number): void => {
+    if (size === out.length) {
+      if (size >= max) throw new RangeError('inflate: output longer than maxOutputLength')
+      const next = new Uint8Array(Math.min(max, out.length * 2))
+      next.set(out)
+      out = next
+    }
+    out[size++] = byte
+  }
+
+  const dynamic = (): [Huffman, Huffman] => {
+    const literals = bits(5) + 257
+    const distances = bits(5) + 1
+    const codes = bits(4) + 4
+    const codeLengths = new Uint8Array(19)
+    for (let i = 0; i < codes; i += 1) codeLengths[CODE_ORDER[i]!] = bits(3)
+    const codeTable = huffman(codeLengths)
+    const lengths = new Uint8Array(literals + distances)
+    for (let i = 0; i < lengths.length;) {
+      const symbol = decode(codeTable)
+      if (symbol < 16) {
+        lengths[i++] = symbol
+        continue
+      }
+      if (symbol === 16 && i === 0) throw new Error('inflate: invalid repeat')
+      const value = symbol === 16 ? lengths[i - 1]! : 0
+      let repeat = symbol === 16 ? 3 + bits(2) : symbol === 17 ? 3 + bits(3) : 11 + bits(7)
+      if (i + repeat > lengths.length) throw new Error('inflate: invalid repeat')
+      while (repeat-- > 0) lengths[i++] = value
+    }
+    return [huffman(lengths.subarray(0, literals)), huffman(lengths.subarray(literals))]
+  }
+  const fixed = (): [Huffman, Huffman] => {
+    const literals = new Uint8Array(288).fill(8)
+    literals.fill(9, 144, 256)
+    literals.fill(7, 256, 280)
+    return [huffman(literals), huffman(new Uint8Array(30).fill(5))]
+  }
+
+  for (let final = 0; !final;) {
+    final = bits(1)
+    const type = bits(2)
+    if (type === 0) {
+      held = 0
+      heldBits = 0
+      if (position + 4 > data.length) throw new Error('inflate: unexpected end of data')
+      const length = data[position]! | (data[position + 1]! << 8)
+      position += 4
+      if (position + length > data.length) throw new Error('inflate: unexpected end of data')
+      for (let i = 0; i < length; i += 1) push(data[position++]!)
+      continue
+    }
+    if (type === 3) throw new Error('inflate: invalid block type')
+    const [literalTable, distanceTable] = type === 1 ? fixed() : dynamic()
+    for (let symbol = decode(literalTable); symbol !== 256; symbol = decode(literalTable)) {
+      if (symbol < 256) {
+        push(symbol)
+        continue
+      }
+      const code = symbol - 257
+      if (code >= LENGTH_BASE.length) throw new Error('inflate: invalid length')
+      const length = LENGTH_BASE[code]! + bits(LENGTH_EXTRA[code]!)
+      const far = decode(distanceTable)
+      const distance = DIST_BASE[far]! + bits(DIST_EXTRA[far]!)
+      if (distance > size) throw new Error('inflate: invalid distance')
+      for (let i = 0; i < length; i += 1) push(out[size - distance]!)
+    }
+  }
+  return new BrowserBuffer(out.buffer, 0, size)
 }

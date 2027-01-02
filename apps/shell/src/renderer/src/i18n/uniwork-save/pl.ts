@@ -29,6 +29,8 @@ export const pl = {
     'Utworzono „{title}” (ID {id}), ale nie udało się powiązać go z tą kartą. Dokument przeniesiono do kosza i można go przywrócić.',
   usErrOrphaned:
     'Utworzono „{title}” (ID {id}) w UniWork, ale nie udało się powiązać go z tą kartą ani przenieść do kosza. Usuń lub użyj tego dokumentu w UniWork.',
+  usErrMadeEarlier:
+    'Wcześniejszy zapis utworzył już ten dokument w UniWork. Otwórz go z UniWork lub zapisz pod inną nazwą, aby utworzyć nowy.',
   usErrAlreadyBound: 'Ta karta jest już powiązana z dokumentem UniWork. Zapisuj jak zwykle.',
   usErrNotFound:
     'Nie znaleziono pliku do zapisania ani wybranego folderu. Wybierz ponownie miejsce zapisu i spróbuj jeszcze raz.',

@@ -121,8 +121,8 @@ export interface ApplyOutcome {
   readonly reason?: string
   /** the failure hit mid-batch: earlier operations were already committed */
   readonly partiallyApplied?: boolean
-  /** the batch exceeded the undo budget: no undo entry reverts it */
-  readonly undoDropped?: boolean
+  /** the undo entry proven to take the whole apply back; absent, no undo of it may be offered */
+  readonly undoEntry?: object
   /** apply-time advisories (e.g. formulas frozen to values) surfaced in the tool result */
   readonly notices?: readonly string[]
 }

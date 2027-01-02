@@ -1,0 +1,386 @@
+// @vitest-environment jsdom
+// UNI-3062: Word's dock as the document's Mind. A turn's tools write into the real editor, and the
+// turn's undo is offered only while the document is exactly as the turn left it.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import type { Editor } from '@tiptap/core'
+import { ack } from '../../../packages/ui/src/ai-uniwork-composer/ack-store'
+
+import { answer, clientTools, fakeHost } from '../../../packages/ui/tests/mind-document-kit'
+import { mindText } from '../../../packages/ui/src/strings-mind-document'
+import { DocsMindPanel, type DocsMindPanelProps } from '../src/renderer/ai/DocsMindPanel'
+import { createAiSideState } from '../src/renderer/ai/run-snapshot'
+import { addQueueAnchor } from '../src/renderer/editor/ai-queue-anchors'
+import type { AiSettings } from '../src/shared/ipc'
+import { createEditor, destroyEditors, store } from './helpers/g6-12-side-fixture'
+
+// the long writer: three blocks arrive, then the text
+vi.mock('../src/renderer/ai/doc-draft', () => ({
+  streamDocDraft: async (...args: unknown[]) => {
+    const panel = args[4] as { onBlocks(blocks: number): void }
+    panel.onBlocks(3)
+    return { ok: true, html: '<p>Draft</p>' }
+  },
+}))
+
+const settings: AiSettings = { provider: 'uniwork', providers: {} }
+
+let root: Root
+let el: HTMLDivElement
+
+beforeAll(() => {
+  Element.prototype.scrollTo ??= () => {}
+})
+beforeEach(() => {
+  vi.useFakeTimers()
+  // the person is signed in and has confirmed the Mind notice
+  ;(window as unknown as { uniworkCloudStatus: unknown }).uniworkCloudStatus = {
+    get: async () => ({ signedIn: true, accountId: 'a', orgId: 'o', orgName: 'O' }),
+  }
+  ack({ account: 'a', org: 'o' })
+  el = document.createElement('div')
+  document.body.append(el)
+  root = createRoot(el)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  el.remove()
+  destroyEditors()
+  vi.useRealTimers()
+})
+
+const settle = async () => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(50)
+  })
+}
+
+const button = (name: string) =>
+  [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) ?? null
+
+/** one turn that inserts a paragraph at the end */
+const ADD_A_PARAGRAPH = [
+  { id: 'a', name: 'insert_content', input: { html: '<p>Added</p>', afterBlockIndex: 0 } },
+]
+
+async function askForAParagraph(
+  editor: Editor,
+  extra: Partial<DocsMindPanelProps> = {},
+  calls: { id: string; name: string; input: Record<string, unknown> }[] = ADD_A_PARAGRAPH,
+) {
+  const { host } = fakeHost({}, [{ frames: [clientTools(1, 1, calls)] }])
+  host.routes.segments[1] = [answer('Done.')]
+  const side = createAiSideState({ header: store({ header: 'H' }) }, () => 'doc')
+  await act(async () =>
+    root.render(
+      createElement(DocsMindPanel, {
+        editor,
+        blocks: [],
+        settings,
+        host,
+        documentName: 'Report.docx',
+        sideState: side,
+        ...extra,
+      }),
+    ),
+  )
+  await settle()
+  const box = el.querySelector('textarea')!
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    set.call(box, 'Add a paragraph')
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await act(async () => {
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+  await settle()
+  await settle()
+}
+
+// the language a test renders in
+const lang = 'zh'
+
+describe('Word’s Mind dock', () => {
+  it('takes back the whole turn, and unlocks the page once it is over', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor)
+
+    expect(editor.state.doc.textContent).toBe('BeforeAdded')
+    expect(editor.isEditable).toBe(true)
+    expect(editor.view.editable).toBe(true)
+    await act(async () => button(mindText(lang, 'undo'))!.click())
+    await settle()
+    expect(editor.state.doc.textContent).toBe('Before')
+  })
+
+  it('counts a turn followed again as an AI run of the frame', async () => {
+    const mindRun = vi.fn()
+    ;(window as unknown as { desktop: unknown }).desktop = { mindRun }
+    let over = (): void => {}
+    const held = new Promise<void>((resolve) => (over = resolve))
+    const { host } = fakeHost(
+      {
+        conversation: { id: 'c1', title: 't' },
+        messages: [],
+        liveTurn: { id: 'T1', segment: 0, state: 'running' },
+      },
+      [answer('Done.', held)],
+    )
+    await act(async () =>
+      root.render(
+        createElement(DocsMindPanel, {
+          editor: createEditor('Before'),
+          blocks: [],
+          settings,
+          host,
+          documentName: 'Report.docx',
+        }),
+      ),
+    )
+    await settle()
+    expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true])
+
+    over()
+    await settle()
+    await settle()
+    delete (window as unknown as { desktop?: unknown }).desktop
+    expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true, false])
+  })
+
+  it('keeps a file of an accepted question readable in the next one', async () => {
+    ;(window as unknown as { desktop: unknown }).desktop = {
+      pickAttachments: async () => ({
+        accepted: [{ path: '/f/notes.txt', name: 'notes.txt', ext: 'txt', sizeBytes: 12 }],
+        rejected: [],
+      }),
+      readAttachment: async () => ({ ok: true, text: 'FILE TEXT', totalChars: 9, offset: 0 }),
+    }
+    const read = () => ({
+      frames: [clientTools(1, 1, [{ id: 'r', name: 'read_attachment', input: { index: 0 } }])],
+    })
+    const { host, server } = fakeHost({}, [read()])
+    server.segments[1] = [answer('Read.')]
+    const editor = createEditor('Before')
+    await act(async () =>
+      root.render(
+        createElement(DocsMindPanel, {
+          editor,
+          blocks: [],
+          settings,
+          host,
+          documentName: 'Report.docx',
+        }),
+      ),
+    )
+    await settle()
+    await act(async () =>
+      el.querySelector<HTMLButtonElement>(`[aria-label="${mindText(lang, 'attach')}"]`)!.click(),
+    )
+    await settle()
+    const ask = async (words: string) => {
+      const box = el.querySelector('textarea')!
+      await act(async () => {
+        const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+        set.call(box, words)
+        box.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await act(async () => {
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+      await settle()
+      await settle()
+    }
+    await ask('one')
+    server.segments[0]!.push(read())
+    server.segments[1]!.push(answer('Again.'))
+    await ask('two')
+
+    const outputs = server.sent.map((s) => JSON.stringify(s.results))
+    delete (window as unknown as { desktop?: unknown }).desktop
+    expect(outputs).toHaveLength(2)
+    expect(outputs.filter((o) => o.includes('FILE TEXT'))).toHaveLength(2)
+  })
+
+  it('drops the writer’s progress line before a card of a later tool waits for the person', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor, {}, [
+      { id: 'w', name: 'write_document', input: { plan: 'A plan', afterBlockIndex: 0 } },
+      {
+        id: 'q',
+        name: 'ask_clarification',
+        input: { questions: [{ id: 'a', label: 'Which region?', options: ['North', 'South'] }] },
+      },
+    ])
+
+    expect(el.textContent).toContain('Which region?')
+    expect(editor.state.doc.textContent).toContain('Draft')
+    // the line with the block count, whatever the language says around it
+    expect(el.querySelector('.ai-result-meta')).toBeNull()
+  })
+
+  it('sends the person to Ctrl+Z once they typed after the turn, which then takes it back', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor)
+    expect(button(mindText(lang, 'undo'))).not.toBeNull()
+
+    await act(async () => {
+      editor.commands.insertContentAt(1, 'Typed ')
+    })
+    await settle()
+    expect(button(mindText(lang, 'undo'))).toBeNull()
+    const undo = mindText(lang, 'undoKeysDocumentTimes', { keys: 'Ctrl+Z', count: '2' })
+    expect(el.textContent).toContain(mindText(lang, 'undoKeysLater', { undo }))
+
+    // the keys take back what the person typed first, then the turn
+    const ctrlZ = () =>
+      act(async () => {
+        editor.view.dom.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'z', keyCode: 90, ctrlKey: true, bubbles: true }),
+        )
+      })
+    await ctrlZ()
+    expect(editor.state.doc.textContent).toBe('BeforeAdded')
+    await ctrlZ()
+    expect(editor.state.doc.textContent).toBe('Before')
+
+    // the turn is gone: what they type now is all that Ctrl+Z would take away
+    await act(async () => {
+      editor.commands.insertContentAt(1, 'Mine ')
+    })
+    await settle()
+    expect(el.textContent).toContain(mindText(lang, 'noUndo'))
+    expect(el.textContent).not.toContain(mindText(lang, 'undoKeysDocument', { keys: 'Ctrl+Z' }))
+  })
+})
+
+describe('what is handed to Word’s Mind before it knows whom it is for', () => {
+  /** the cloud status, answered when the test says so */
+  const slow = () => {
+    let give = (): void => {}
+    const held = new Promise((resolve) => {
+      give = () => resolve({ signedIn: true, accountId: 'a', orgId: 'o', orgName: 'O' })
+    })
+    ;(window as unknown as { uniworkCloudStatus: unknown }).uniworkCloudStatus = {
+      get: () => held,
+    }
+    return () => act(async () => give())
+  }
+
+  const panel = async (editor: Editor, extra: Partial<DocsMindPanelProps>) => {
+    const { host, server } = fakeHost({}, [answer('Done.')])
+    const draw = (more: Partial<DocsMindPanelProps>) =>
+      act(async () =>
+        root.render(
+          createElement(DocsMindPanel, {
+            editor,
+            blocks: [],
+            settings,
+            host,
+            documentName: 'Report.docx',
+            ...extra,
+            ...more,
+          }),
+        ),
+      )
+    await draw({})
+    await settle()
+    return { server, draw }
+  }
+
+  it('asks a preset about the passage selected when it was handed over', async () => {
+    const know = slow()
+    const editor = createEditor('alpha omega')
+    editor.commands.setTextSelection({ from: 1, to: 6 })
+    const { server } = await panel(editor, {
+      preset: { text: 'Fix it', nonce: 1, autoRun: true },
+    })
+    await act(async () => {
+      editor.commands.setTextSelection({ from: 7, to: 12 })
+    })
+    await know()
+    await settle()
+    await settle()
+
+    expect(server.starts).toHaveLength(1)
+    expect(String(server.starts[0]!.context)).toContain('Selected text (5 characters): "alpha"')
+  })
+
+  it('gives a preset asked with nothing selected no passage selected later', async () => {
+    const know = slow()
+    const editor = createEditor('alpha')
+    editor.commands.insertContentAt(editor.state.doc.content.size, '<p>omega</p>')
+    // the caret in the first paragraph
+    editor.commands.setTextSelection(3)
+    const { server } = await panel(editor, {
+      preset: { text: 'Fix it', nonce: 1, autoRun: true },
+    })
+    await act(async () => {
+      editor.commands.setTextSelection({ from: 8, to: 13 })
+    })
+    await know()
+    await settle()
+    await settle()
+
+    expect(server.starts).toHaveLength(1)
+    const context = String(server.starts[0]!.context)
+    expect(context).toContain('No selection; cursor is in block 0')
+    expect(context).not.toContain('Selected text')
+  })
+
+  it('puts such a preset in the box once the document was written over meanwhile', async () => {
+    const know = slow()
+    const editor = createEditor('alpha')
+    editor.commands.insertContentAt(editor.state.doc.content.size, '<p>omega</p>')
+    editor.commands.setTextSelection(3)
+    const { server } = await panel(editor, {
+      preset: { text: 'Fix it', nonce: 1, autoRun: true },
+    })
+    // as a save that reads the file again does
+    await act(async () => {
+      editor.commands.setContent('<p>alpha</p><p>omega</p>')
+    })
+    await know()
+    await settle()
+    await settle()
+
+    expect(server.starts).toEqual([])
+    expect(el.querySelector('textarea')!.value).toBe('Fix it')
+  })
+
+  it('drops a handed preset that still waits when another chat is started', async () => {
+    const know = slow()
+    const { server } = await panel(createEditor('alpha omega'), {
+      preset: { text: 'Fix it', nonce: 1, autoRun: true },
+    })
+    await act(async () =>
+      el.querySelector<HTMLButtonElement>(`[aria-label="${mindText(lang, 'newChat')}"]`)!.click(),
+    )
+    await know()
+    await settle()
+    await settle()
+
+    expect(server.starts).toEqual([])
+    expect(el.querySelector('textarea')!.value).toBe('')
+  })
+
+  it('does not take the marked edits before it knows whom they are for', async () => {
+    const know = slow()
+    const editor = createEditor('alpha omega')
+    addQueueAnchor(editor, 'q1', 1, 6)
+    const onQueueConsume = vi.fn()
+    await panel(editor, {
+      editQueue: [{ qid: 'q1', instruction: 'shorter', capturedText: 'alpha' }],
+      onQueueConsume,
+    })
+    const send = () => el.querySelector<HTMLButtonElement>('.ai-queue-send')!
+    expect(send().disabled).toBe(true)
+
+    await know()
+    await settle()
+    expect(send().disabled).toBe(false)
+    await act(async () => send().click())
+    expect(onQueueConsume).toHaveBeenCalledWith(['q1'])
+  })
+})
