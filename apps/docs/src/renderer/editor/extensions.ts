@@ -149,6 +149,7 @@ import { symbolFontCovers } from '../font-check'
 import {
   dropActiveSubEditor,
   notifySubEditorState,
+  EDIT_TEXT_EVENT,
   setActiveSubEditor,
   trackTextboxEditor,
 } from './active-editor'
@@ -6261,6 +6262,8 @@ function wireProtectedInteractionMode(
     // the object is still what is selected: without a caret in its text, typing would replace it
     contentEditor.focusAt?.(content as HTMLElement, event)
   }
+  // a right-click on a picture in the text (its menu edits it) asks for the mode a double click gives
+  const onEditText = () => setEditing(true)
   const onDocumentMouseDown = (event: MouseEvent) => {
     // Any new gesture ends the previous read-only character selection.
     textDragActive = false
@@ -6289,6 +6292,7 @@ function wireProtectedInteractionMode(
   doc.addEventListener('mouseup', onMouseUp, true)
   dom.addEventListener('dragstart', onDragStart, true)
   dom.addEventListener('dblclick', onDoubleClick, true)
+  dom.addEventListener(EDIT_TEXT_EVENT, onEditText)
   doc.addEventListener('mousedown', onDocumentMouseDown, true)
   dom.addEventListener('keydown', onKeyDown, true)
   doc.addEventListener('selectionchange', onSelectionChange)
@@ -6298,6 +6302,7 @@ function wireProtectedInteractionMode(
     doc.removeEventListener('mouseup', onMouseUp, true)
     dom.removeEventListener('dragstart', onDragStart, true)
     dom.removeEventListener('dblclick', onDoubleClick, true)
+    dom.removeEventListener(EDIT_TEXT_EVENT, onEditText)
     doc.removeEventListener('mousedown', onDocumentMouseDown, true)
     dom.removeEventListener('keydown', onKeyDown, true)
     keyGuardRoot?.removeEventListener('keydown', onViewKeyDown, true)

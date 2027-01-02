@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { NodeSelection } from '@tiptap/pm/state'
 import { pictureCropOf, retargetImageBlip, withPictureLink } from '@genoffice/docx-engine'
-import { getActiveSubEditor } from './active-editor'
+import { EDIT_TEXT_EVENT, getActiveSubEditor } from './active-editor'
 import type { CropWindow } from './auto-crop'
 import { heldPictureToken } from './convert'
 import { imageSizeOf, newPictureBytes } from './persistable-image'
@@ -122,8 +122,13 @@ export function selectSubEditorPicture(editor: Editor, target: EventTarget | nul
     return at === -1
   })
   if (at === -1) return null
+  // a text box takes edits in its text mode only, and a right-click does not enter it by itself
+  const enters = editor.isEditable && !img.closest('.doc-content-editing')
+  if (enters) img.dispatchEvent(new Event(EDIT_TEXT_EVENT, { bubbles: true }))
   pointed = sub
   sub.view.dispatch(sub.state.tr.setSelection(NodeSelection.create(sub.state.doc, at)))
+  // unfocused, the page's old caret would take the selection back at the next focus
+  if (enters && img.closest('.doc-content-editing')) sub.view.focus()
   return sub
 }
 

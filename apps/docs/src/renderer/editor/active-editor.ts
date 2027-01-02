@@ -16,6 +16,9 @@ function emit(docChanged: boolean): void {
   for (const fn of listeners) fn(docChanged)
 }
 
+/** sent from inside an object's text editor: the object goes into its text-edit mode */
+export const EDIT_TEXT_EVENT = 'doc-edit-text'
+
 /** the sub-editor ribbon commands should target, or null for the main editor */
 export function getActiveSubEditor(): Editor | null {
   if (active?.isDestroyed) active = null
