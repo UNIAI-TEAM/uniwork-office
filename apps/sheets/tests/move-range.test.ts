@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { checkRangesEditablePermission, getMoveRangeCommandMutations } from '@univerjs/sheets'
 import { moveRange } from '../src/renderer/move-range'
+import { applyChangePlan, planFromOps } from '../src/renderer/op-executor'
 import { createEditJournal } from '../src/renderer/edit-journal'
 import { buildRedactionIndex, NO_REDACTIONS } from '../src/renderer/ai/redact'
 import {
@@ -174,4 +175,38 @@ describe('move_range geometry and dispatch', () => {
       expect(h.executeCommand).not.toHaveBeenCalled()
     },
   )
+})
+
+// The MCP bridge applies a batch as its first run plus `then`, whose `ops` are the whole batch.
+describe('move_range applied through the MCP bridge', () => {
+  const apply = (h: ReturnType<typeof harness>, ahead: (typeof op)[]) =>
+    applyChangePlan(
+      planFromOps(
+        [op],
+        { getSheetBySheetId: (id) => h.sheets.find((s) => s.getSheetId() === id) } as never,
+        'mcp',
+      ),
+      {
+        runtime: h.runtime,
+        workbook: {},
+        state: h.state,
+        lazyWorkbookRef: { current: h.state },
+        setMessage: () => {},
+        setPendingEdits: () => {},
+      } as never,
+      {
+        then: { ops: ahead, plans: [] },
+        // past every check of the batch, before the first change
+        verifyBeforeApply: () => ({ ok: false, reason: 'accepted' }),
+      },
+    )
+
+  it('takes the one move of the batch once', async () => {
+    await expect(apply(harness(), [op])).resolves.toEqual({ ok: false, reason: 'accepted' })
+  })
+
+  it('still refuses a move beside another op of the batch', async () => {
+    const outcome = await apply(harness(), [op, op])
+    expect(outcome.reason).toMatch(/own batch/)
+  })
 })
