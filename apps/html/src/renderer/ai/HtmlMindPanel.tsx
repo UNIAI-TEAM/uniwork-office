@@ -17,6 +17,7 @@ import {
   formatAttachmentSize,
   MindPanel,
   useHandedQuestion,
+  reportMindRun,
   useMindSession,
   useOverlayDock,
   useUniworkNotice,
@@ -251,7 +252,7 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
       answersRef.current = ''
       turnRef.current = undefined
       live.current.deps.clearHighlights()
-      window.htmlApi.mindRun?.(true, () => stopRef.current())
+      reportMindRun(window.htmlApi, true, () => stopRef.current())
     },
     runEnded(_mutated, sealed) {
       scopeRef.current = WHOLE_PAGE
@@ -260,7 +261,7 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
       dismissCards()
       // a write a stop cut off may still wait for "keep or discard"
       void sealed.then(() => {
-        window.htmlApi.mindRun?.(false)
+        reportMindRun(window.htmlApi, false)
         setWriting(null)
       })
     },
@@ -400,8 +401,8 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
   // a turn left running and followed again starts no run of the editor's, and is one all the same
   useEffect(() => {
     if (!session.joined) return
-    window.htmlApi.mindRun?.(true, () => stopRef.current())
-    return () => window.htmlApi.mindRun?.(false)
+    reportMindRun(window.htmlApi, true, () => stopRef.current())
+    return () => reportMindRun(window.htmlApi, false)
   }, [session.joined])
 
   // the page view blocks the web for a chat that has read UniWork data, which it remembers for

@@ -21,6 +21,7 @@ import {
   rememberAiPanelOpen,
   UniAiMark,
   useAiSidebarEnabled,
+  mindHostKey,
   useAccountCut,
   isWriteRefused,
   SAVE_REFUSED_LABELS,
@@ -2230,7 +2231,7 @@ export default function App() {
               mindHost && (
                 <Suspense fallback={null}>
                   <HtmlMindPanel
-                    key={accountCut}
+                    key={`${accountCut}:${mindHostKey(mindHost)}`}
                     host={mindHost}
                     documentName={path?.split(/[\\/]/).pop() ?? ''}
                     filePath={path}
