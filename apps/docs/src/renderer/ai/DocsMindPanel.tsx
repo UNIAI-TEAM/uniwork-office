@@ -12,6 +12,7 @@ import {
   belowDraft,
   ClarifyCard,
   formatAttachmentSize,
+  MindMapCard,
   MindPanel,
   reportMindRun,
   truncateCardName,
@@ -37,11 +38,13 @@ import { docsUniworkBoundForAi } from '../uniwork-doc-state'
 import type { AiPanelProps } from './AiPanel'
 import { DRAFT_STARTER_PROMPTS, EDIT_STARTER_PROMPTS, READ_ONLY_STARTER_PROMPTS } from './starters'
 import { clearAiMarks } from './clear-marks'
+import { navigateToBlock } from './doc-nav'
 import { streamDocDraft } from './doc-draft'
 import { createDocsSkill } from './docs-skill'
 import { buildQueueInstruction, liveItems, resolveQueue } from './edit-queue'
 import { EditQueueCard } from './EditQueueCard'
 import { createFilesSkill } from './files-skill'
+import { insertMindMapPicture } from './insert-mind-map'
 import { createDocsMindPort, type DocsMindHost, type DocsMindPort } from './mind-port'
 import { PartialDraftCard } from './PartialDraftCard'
 import { countWords, findNumId, getSelectionScope, selectionOnlySpan } from './protocol'
@@ -488,6 +491,12 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
 
   const trackForced = protection === 'trackedChanges'
   const trackShown = aiTracksChanges(trackChanges, protection)
+  /** a picture may go in: not view-only, and no protection that forbids one */
+  const mayInsert = () => {
+    const now = live.current
+    const protection = now.protection ?? 'none'
+    return !now.readOnly && (protection === 'none' || protection === 'trackedChanges')
+  }
   const toggleTrackChanges = () => {
     if (trackForced) return
     const next = !trackChanges
@@ -679,6 +688,36 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
         onAddFile={() => void pickFiles()}
         onPasteFiles={(files) => void takeFiles(files)}
         onDropFiles={(files) => void takeFiles(files)}
+        mindMapCard={(tree) => (
+          <MindMapCard
+            t={t}
+            wheelZoom="always"
+            tree={tree}
+            onAsk={(label) =>
+              compose(belowDraft(session.value, t('aiMindMapAskPrompt', { label })))
+            }
+            onJumpBlock={(index) => navigateToBlock(live.current.editor, index)}
+            // a turn holds the page: nothing is put in while one runs
+            onInsert={
+              mayInsert() && session.stream.state.status !== 'streaming' && !session.joined
+                ? (svg, size) =>
+                    void insertMindMapPicture(
+                      live.current.editor,
+                      svg,
+                      size,
+                      t('aiMindMapTitle'),
+                      () =>
+                        aiTrackFor(
+                          trackRef.current,
+                          live.current.protection ?? 'none',
+                          AI_REVISION_AUTHOR,
+                        ),
+                      mayInsert,
+                    )
+                : undefined
+            }
+          />
+        )}
         below={
           <>
             {notice && <div className="ai-attach-notice">{notice}</div>}

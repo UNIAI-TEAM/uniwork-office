@@ -11,6 +11,7 @@ import { answer, clientTools, fakeHost } from '../../../packages/ui/tests/mind-d
 import { mindText } from '../../../packages/ui/src/strings-mind-document'
 import { DocsMindPanel, type DocsMindPanelProps } from '../src/renderer/ai/DocsMindPanel'
 import { createAiSideState } from '../src/renderer/ai/run-snapshot'
+import { TRACK_CHANGES_KEY } from '../src/renderer/ai/track-policy'
 import { addQueueAnchor } from '../src/renderer/editor/ai-queue-anchors'
 import type { AiSettings } from '../src/shared/ipc'
 import { createEditor, destroyEditors, store } from './helpers/g6-12-side-fixture'
@@ -22,6 +23,12 @@ vi.mock('../src/renderer/ai/doc-draft', () => ({
     panel.onBlocks(3)
     return { ok: true, html: '<p>Draft</p>' }
   },
+}))
+
+// a canvas jsdom does not have
+vi.mock('@genoffice/ui', async (original) => ({
+  ...(await original<object>()),
+  svgToCanvas: async () => ({ toDataURL: () => 'data:image/png;base64,iVBORw0KGgo=' }),
 }))
 
 const settings: AiSettings = { provider: 'uniwork', providers: {} }
@@ -102,6 +109,7 @@ async function askForAParagraph(
 
 // the language a test renders in
 const lang = 'zh'
+const insertLabel = '插入文档'
 
 describe('Word’s Mind dock', () => {
   it('takes back the whole turn, and unlocks the page once it is over', async () => {
@@ -316,6 +324,72 @@ describe('a picture in Word’s Mind', () => {
       expect(JSON.stringify(editor.getJSON())).toBe(before)
     },
   )
+})
+
+describe('a mind map in Word’s Mind dock', () => {
+  afterEach(() => localStorage.removeItem(TRACK_CHANGES_KEY))
+
+  const map = (id: string, label: string) => ({
+    id,
+    name: 'generate_mindmap',
+    input: { root: { label, children: [{ label: `${label} one` }] } },
+  })
+  const insert = () =>
+    el.querySelector<HTMLButtonElement>(`.ai-mindmap button[aria-label="${insertLabel}"]`)!
+  const pictures = (editor: Editor) => {
+    const found: string[][] = []
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'docInlineImage') found.push(node.marks.map((m) => m.type.name))
+    })
+    return found
+  }
+  const press = async () => {
+    await act(async () => insert().click())
+    await settle()
+  }
+
+  it('draws each map of a turn and changes nothing', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor, {}, [map('a', 'Plan'), map('b', 'Risks')])
+    expect(el.querySelectorAll('.ai-mindmap')).toHaveLength(2)
+    expect(editor.state.doc.textContent).toBe('Before')
+  })
+
+  it('puts the map in as a picture, which one undo takes back', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor, {}, [map('a', 'Plan')])
+    await press()
+    expect(pictures(editor)).toEqual([[]])
+    act(() => void editor.commands.undo())
+    expect(pictures(editor)).toEqual([])
+    expect(editor.state.doc.textContent).toBe('Before')
+  })
+
+  it('puts the map after a selected passage, which stays', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor, {}, [map('a', 'Plan')])
+    // what a jump from the card leaves: the cited paragraph selected
+    act(() => void editor.commands.setTextSelection({ from: 1, to: 7 }))
+    await press()
+    expect(editor.state.doc.textContent).toBe('Before')
+    expect(pictures(editor)).toHaveLength(1)
+  })
+
+  it('records the picture as a revision while the panel tracks its edits', async () => {
+    localStorage.setItem(TRACK_CHANGES_KEY, '1')
+    const editor = createEditor('Before')
+    await askForAParagraph(editor, {}, [map('a', 'Plan')])
+    await press()
+    expect(pictures(editor)).toEqual([['ins']])
+    expect(editor.storage.trackChanges.enabled).toBe(false)
+  })
+
+  it('offers no insert on a view-only document', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor, { readOnly: true }, [map('a', 'Plan')])
+    expect(el.querySelector('.ai-mindmap')).not.toBeNull()
+    expect(insert()).toBeNull()
+  })
 })
 
 describe('what is handed to Word’s Mind before it knows whom it is for', () => {

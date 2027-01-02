@@ -4,6 +4,8 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { MindMapTreeNode } from '@genoffice/agent-core'
+import { mindMapToMermaid } from '@genoffice/agent-core/mind-map'
 import type { AiSettings } from '@genoffice/ai-provider/browser'
 import {
   AI_PANEL_WIDTH_DEFAULT,
@@ -11,6 +13,7 @@ import {
   aiPanelWidthAtPointer,
   AiSaveDraftCard,
   belowDraft,
+  MindMapCard,
   clampAiPanelWidth,
   ClarifyCard,
   loadAiPanelWidth,
@@ -24,15 +27,18 @@ import {
   type HandedQuestions,
   type MindDocumentHost,
 } from '@genoffice/ui'
+import type { Editor } from '@tiptap/core'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 
 import { cap } from '../capabilities'
 import { clearAiHighlights } from '../editor/aiHighlight'
 import { queueAnchorRange } from '../editor/aiQueueAnchors'
+import { uiOp } from '../editor/ops'
 import { redactDocRange } from '../editor/redact'
 import { aiLangDirective, useI18n } from '../i18n/locale'
 import { IconCollapse, type AiPreset, type MarkdownAiDeps } from './AiPanel'
 import { streamDocDraft } from './doc-draft'
+import { navigateToBlock } from './doc-nav'
 import { clearEditFence, selectionFence, setEditFence } from './edit-fence'
 import { buildQueueInstruction, liveItems, resolveQueue, type EditQueueItem } from './edit-queue'
 import { EditQueueCard } from './EditQueueCard'
@@ -65,6 +71,16 @@ const ASIAN_RE =
 const NON_ASIAN_WORD_RE = /[A-Za-z0-9À-ɏ]+(?:['-][A-Za-z0-9À-ɏ]+)*/g
 const countWords = (text: string): number =>
   (text.match(ASIAN_RE) ?? []).length + (text.match(NON_ASIAN_WORD_RE) ?? []).length
+
+/** the map at the end of the document, as a mermaid diagram the person can edit; one undo step */
+function insertMindMap(editor: Editor, tree: MindMapTreeNode): void {
+  if (!editor.isEditable) return
+  uiOp(editor, {
+    op: 'insertContent',
+    after: editor.state.doc.childCount - 1,
+    markdown: ['```mermaid', mindMapToMermaid(tree), '```'].join('\n'),
+  })
+}
 
 export function MarkdownMindPanel({
   host,
@@ -614,6 +630,25 @@ export function MarkdownMindPanel({
             </div>
           )
         }
+        mindMapCard={(tree) => (
+          <MindMapCard
+            t={t}
+            tree={tree}
+            onAsk={(label) =>
+              compose(belowDraft(session.value, t('aiMindMapAskPrompt', { label })))
+            }
+            onJumpBlock={(index) => navigateToBlock(editor, index)}
+            // a turn holds the page: nothing is put in while one runs
+            onInsert={
+              viewOnly ||
+              sourceView ||
+              session.stream.state.status === 'streaming' ||
+              session.joined
+                ? undefined
+                : () => insertMindMap(editor, tree)
+            }
+          />
+        )}
       />
     </aside>
   )

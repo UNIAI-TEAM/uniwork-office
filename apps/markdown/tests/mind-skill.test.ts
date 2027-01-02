@@ -7,11 +7,12 @@ const skill = createMarkdownSkill(() => null)
 const names = (tools: ReadonlyArray<{ name: string }>) => tools.map((tool) => tool.name)
 
 describe('the Markdown skill for Mind', () => {
-  it('offers no outgoing tool and no card the panel cannot draw', () => {
+  it('offers no outgoing tool, and the mind map the panel draws', () => {
     const offered = names(forMind(skill, () => null).tools)
     expect(offered).toContain('apply_ops')
     expect(offered).toContain('insert_image')
-    for (const name of ['web_search', 'image_search', 'generate_image', 'generate_mindmap']) {
+    expect(offered).toContain('generate_mindmap')
+    for (const name of ['web_search', 'image_search', 'generate_image']) {
       expect(offered).not.toContain(name)
     }
   })

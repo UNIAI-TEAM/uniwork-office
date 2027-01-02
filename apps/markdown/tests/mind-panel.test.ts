@@ -66,9 +66,14 @@ let frontmatter = ''
 
 /** mounts the panel on a server that answers the first question with one apply_ops */
 async function mount(ops: unknown[], editQueue: EditQueueItem[] = []) {
-  const { host, server } = fakeHost({}, [
-    { frames: [clientTools(1, 1, [{ id: 'a', name: 'apply_ops', input: { ops } }])] },
-  ])
+  await mountCalls([{ id: 'a', name: 'apply_ops', input: { ops } }], editQueue)
+}
+
+async function mountCalls(
+  calls: Array<{ id: string; name: string; input: Record<string, unknown> }>,
+  editQueue: EditQueueItem[] = [],
+) {
+  const { host, server } = fakeHost({}, [{ frames: [clientTools(1, 1, calls)] }])
   server.segments[1] = [answer('Done.')]
   frontmatter = ''
   const deps: MarkdownMindDeps = {
@@ -165,5 +170,32 @@ describe('the Markdown Mind dock', () => {
     await settle()
     await settle()
     expect(blocks()).toEqual(['One', 'Two'])
+  })
+
+  const map = (id: string, label: string) => ({
+    id,
+    name: 'generate_mindmap',
+    input: { root: { label, children: [{ label: `${label} one` }] } },
+  })
+  const insertButtons = () => [
+    ...el.querySelectorAll<HTMLButtonElement>('.ai-mindmap button[aria-label*="Mermaid"]'),
+  ]
+
+  it('draws each map of a turn and changes nothing', async () => {
+    await mountCalls([map('a', 'Plan'), map('b', 'Risks')])
+    await ask('Draw two maps')
+    expect(el.querySelectorAll('.ai-mindmap')).toHaveLength(2)
+    expect(blocks()).toEqual(['One', 'Two'])
+  })
+
+  it('puts a map into the document, which one undo takes back', async () => {
+    await mountCalls([map('a', 'Plan')])
+    await ask('Draw a map')
+    const before = editor.getMarkdown()
+    await act(async () => insertButtons()[0]!.click())
+    await settle()
+    expect(editor.getMarkdown()).toContain('```mermaid\nmindmap')
+    act(() => void editor.commands.undo())
+    expect(editor.getMarkdown()).toBe(before)
   })
 })
