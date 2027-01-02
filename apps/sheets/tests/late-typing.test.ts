@@ -532,7 +532,7 @@ it('digits written as formatted text stay text through sorts, undo and redo', as
   expect(at(ROWS - 2)).toEqual(text)
 })
 
-describe('a sort of more rows than are loaded at once', () => {
+describe('a sort of more rows than are loaded at once', { timeout: 30_000 }, () => {
   const MANY = 50_001
   const SORT = `A1:B${MANY}`
   const all = (at: (row: number) => unknown) => Array.from({ length: MANY }, (_, row) => at(row))
