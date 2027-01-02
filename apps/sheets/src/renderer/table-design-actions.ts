@@ -43,7 +43,7 @@ import {
   builtinTablePalette,
   isBuiltinTableStyle,
 } from './table-styles'
-import { beginUndoBatch, inBatchTurn } from './undo-batch'
+import { beginUndoBatch, changeRunning, inBatchTurn } from './undo-batch'
 import { ensureLazyRangeLoaded, loadVisibleRange } from './univer-sync'
 import {
   lazySheetScreenExtent,
@@ -289,6 +289,7 @@ function runGuarded(
 ): void {
   void (async () => {
     try {
+      if (changeRunning()) throw new Error(t('appChangeRunning'))
       const message = await action()
       const state = ctx.lazyWorkbookRef.current
       if (state) ctx.setPendingEdits(journalSize(state.editJournal))

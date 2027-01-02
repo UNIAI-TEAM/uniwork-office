@@ -10,7 +10,6 @@ import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { isViewOnly } from './capabilities'
 import { displayCommentAuthor } from './comment-author'
 import { useI18n } from './i18n/locale'
-import { refusedWhileChanging } from './look-only'
 import { spellcheckEnabled } from './spellcheck-pref'
 import type { ThreadHover } from './threaded-comment-marker'
 import {
@@ -20,7 +19,6 @@ import {
   type CellThread,
   type ThreadReply,
 } from './threaded-comments'
-import { showToast } from './toast-bus'
 import { revealCellBelowFreeze } from './univer-sync'
 import type { UniverRuntime } from './univer-state'
 import { PanelGlyph } from './panel-glyphs'
@@ -60,8 +58,7 @@ function Composer({
   readonly initial?: string
   readonly autoFocus?: boolean
   readonly submitLabel: string
-  /// False keeps the text in the box: it was not taken.
-  readonly onSubmit: (text: string) => boolean
+  readonly onSubmit: (text: string) => void
   readonly onCancel?: () => void
 }): React.JSX.Element {
   const { t } = useI18n()
@@ -69,7 +66,8 @@ function Composer({
   const submit = (): void => {
     const trimmed = text.trim()
     if (trimmed.length === 0) return
-    if (onSubmit(trimmed)) setText('')
+    onSubmit(trimmed)
+    setText('')
   }
   return (
     <div className="tc-composer">
@@ -125,7 +123,7 @@ function Entry({
   readonly dT: string
   readonly text: string
   readonly readOnly: boolean
-  readonly onEdit: (text: string) => boolean
+  readonly onEdit: (text: string) => void
   readonly onDelete: () => void
 }): React.JSX.Element {
   const { t } = useI18n()
@@ -145,9 +143,8 @@ function Entry({
           autoFocus
           submitLabel={t('appThreadSave')}
           onSubmit={(next) => {
-            const taken = onEdit(next)
-            if (taken) setEditing(false)
-            return taken
+            onEdit(next)
+            setEditing(false)
           }}
           onCancel={() => setEditing(false)}
         />
@@ -168,13 +165,6 @@ function Entry({
       )}
     </div>
   )
-}
-
-/// A thread is part of the workbook: false when another change is being made.
-function change(act: () => unknown): boolean {
-  if (refusedWhileChanging('comment', (line) => showToast(line, 'error'))) return false
-  act()
-  return true
 }
 
 function ThreadCard({
@@ -213,14 +203,14 @@ function ThreadCard({
             <button
               type="button"
               className="tc-link"
-              onClick={() => change(() => threadStore.setDone(sheetId, row, column, !thread.done))}
+              onClick={() => threadStore.setDone(sheetId, row, column, !thread.done)}
             >
               {t(thread.done ? 'appThreadReopen' : 'appThreadResolve')}
             </button>
             <button
               type="button"
               className="tc-link danger"
-              onClick={() => change(() => threadStore.remove(sheetId, row, column))}
+              onClick={() => threadStore.remove(sheetId, row, column)}
             >
               {t('appThreadDeleteThread')}
             </button>
@@ -232,8 +222,8 @@ function ThreadCard({
         dT={thread.dT}
         text={thread.text}
         readOnly={readOnly}
-        onEdit={(text) => change(() => threadStore.editText(sheetId, row, column, thread.id, text))}
-        onDelete={() => change(() => threadStore.remove(sheetId, row, column))}
+        onEdit={(text) => threadStore.editText(sheetId, row, column, thread.id, text)}
+        onDelete={() => threadStore.remove(sheetId, row, column)}
       />
       {thread.replies.map((reply: ThreadReply) => (
         <Entry
@@ -242,10 +232,8 @@ function ThreadCard({
           dT={reply.dT}
           text={reply.text}
           readOnly={readOnly}
-          onEdit={(text) =>
-            change(() => threadStore.editText(sheetId, row, column, reply.id, text))
-          }
-          onDelete={() => change(() => threadStore.deleteReply(sheetId, row, column, reply.id))}
+          onEdit={(text) => threadStore.editText(sheetId, row, column, reply.id, text)}
+          onDelete={() => threadStore.deleteReply(sheetId, row, column, reply.id)}
         />
       ))}
       {!readOnly && (
@@ -253,7 +241,7 @@ function ThreadCard({
           placeholder={t('appThreadReplyPlaceholder')}
           autoFocus={focused}
           submitLabel={t('appThreadReply')}
-          onSubmit={(text) => change(() => threadStore.reply(sheetId, row, column, text))}
+          onSubmit={(text) => threadStore.reply(sheetId, row, column, text)}
         />
       )}
     </article>
@@ -303,12 +291,10 @@ export function ThreadedCommentsPane({
               placeholder={t('appThreadNewPlaceholder')}
               autoFocus
               submitLabel={t('appThreadPost')}
-              onSubmit={(text) =>
-                change(() => {
-                  threadStore.add(sheetId, draft.row, draft.column, text)
-                  threadPane.clearDraft()
-                })
-              }
+              onSubmit={(text) => {
+                threadStore.add(sheetId, draft.row, draft.column, text)
+                threadPane.clearDraft()
+              }}
               onCancel={() => threadPane.clearDraft()}
             />
           </article>

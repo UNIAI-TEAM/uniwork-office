@@ -480,7 +480,6 @@ import {
   setProgressivePreviewEditable,
 } from './sheet-protection'
 import { installViewOnlyGuard } from './view-only-guard'
-import { installLookOnlyGate, refusedWhileChanging } from './look-only'
 import { installReadOnlyFormulaBarFocusRelease } from './context-reset'
 import type { SheetProtectionAllow } from '@genoffice/xlsx-gateway/gateway/xlsx-protection'
 import { installCtrlDragFill } from './ctrl-drag-fill'
@@ -745,6 +744,7 @@ import { showToast } from './toast-bus'
 import {
   planSheetRowDelete,
   rowMoveFixes,
+  refusedDuringChange,
   refuseWith,
   rowActionRunning,
   rowMoveOf,
@@ -1609,17 +1609,6 @@ export function App({
     return { adapterRef, univerRef, lazyWorkbookRef, lazyPreviewRef, setPreview, autoApplySafePlan }
   }
 
-  function sayRefused(line: string): void {
-    setMessage(line)
-    showToast(line, 'error')
-  }
-
-  /** What a dialog or a pane does to the workbook passes the ribbon's check (look-only.ts).
-   * `refused` turns the line into what the caller waits for. */
-  function edit<T>(act: () => T, refused: (line: string) => T): T {
-    return refusedWhileChanging('edit', sayRefused) ? refused(t('appChangeRunning')) : act()
-  }
-
   /** App-scope refs/state bundle for the extracted pivot actions (pivot-actions.ts). */
   function pivotContext(): PivotActionContext {
     return {
@@ -1864,10 +1853,8 @@ export function App({
       openPicturePane: setPicturePaneId,
     }
   }
-  visualCommandRef.current = (command, visualId) => {
-    if (refusedWhileChanging(command, sayRefused)) return
+  visualCommandRef.current = (command, visualId) =>
     handleVisualCommand(visualArrangeContext(), command, visualId)
-  }
 
   function proposeOperations(
     operations: readonly WorkbookOperation[],
@@ -2366,10 +2353,7 @@ export function App({
       undo: async (steps) => {
         const api = univerRef.current?.univerAPI
         if (!api) throw new Error('the workbook is closed')
-        for (let step = 0; step < steps; step += 1) {
-          // an outside agent's change may be running: the undo is refused, and the turn stands
-          if (!(await api.undo())) throw new Error('the undo was refused')
-        }
+        for (let step = 0; step < steps; step += 1) await api.undo()
       },
       preview: (call) =>
         previewCall(
@@ -2797,7 +2781,7 @@ export function App({
     const intent = redactIntentFor(request, redactionIndexRef.current ?? NO_REDACTIONS, (id) =>
       workbook?.getSheetBySheetId(id)?.getSheetName(),
     )
-    if (intent.kind === 'ignore' || refusedWhileChanging('hide-from-ai', sayRefused)) return
+    if (intent.kind === 'ignore') return
     if (intent.kind === 'clear') {
       // The tint was clicked on the grid, so what arrives is in screen
       // coordinates; the store keeps file coordinates. Same translation the
@@ -2860,7 +2844,6 @@ export function App({
   }
 
   function onRedactConfirm(label: string) {
-    if (refusedWhileChanging('hide-from-ai', sayRefused)) return
     const pending = redactDialog
     setRedactDialog(null)
     focusGrid()
@@ -3068,8 +3051,6 @@ export function App({
     // must precede the first render: the filter render module registers at
     // lifecycle Rendered, and Excel draws no outline around a filtered range
     installFilterRangeOutlineSuppression(runtime)
-    // ahead of every other listener: some act on a command as soon as they see it
-    const lookOnlyDisposable = installLookOnlyGate(runtime, sayRefused)
     installVeryHiddenSheetGuard(runtime, lazyWorkbookRef)
     installAxisSizeLimit(runtime, () => characterWidthToPixels(EXCEL_MAX_COL_WIDTH_CHARS))
     loadSnapshotIntoUniver(runtime, initialSnapshot, 'new-workbook', 'Untitled')
@@ -3599,14 +3580,9 @@ export function App({
           runtime,
           host: gutterHost,
           state: () => lazyWorkbookRef.current,
-          onToggleGroup: (axis, group, collapsed) => {
-            if (refusedWhileChanging('outline', sayRefused)) return
-            toggleOutlineGroup(dataToolsContext(), axis, group, collapsed)
-          },
-          onLevel: (axis, level) => {
-            if (refusedWhileChanging('outline', sayRefused)) return
-            showOutlineLevel(dataToolsContext(), axis, level)
-          },
+          onToggleGroup: (axis, group, collapsed) =>
+            toggleOutlineGroup(dataToolsContext(), axis, group, collapsed),
+          onLevel: (axis, level) => showOutlineLevel(dataToolsContext(), axis, level),
         })
       : null
     const scrollDisposable = runtime.univerAPI.addEvent(
@@ -4638,6 +4614,7 @@ export function App({
       (event) => {
         const state = lazyWorkbookRef.current
         if (event.cancel || journalSuppression.active || !state) return
+        if (refusedDuringChange(event, refuse)) return
         if (event.id === SET_NUMFMT_MUTATION || event.id === REMOVE_NUMFMT_MUTATION) {
           if (!numfmtMutationWithinBudget(event.params)) {
             event.cancel = true
@@ -4846,7 +4823,6 @@ export function App({
                     worksheet,
                     column,
                     async (criteria) => {
-                      if (refusedWhileChanging('filter', sayRefused)) return
                       await setLargeFilterCriteria(
                         runtime,
                         state,
@@ -5413,7 +5389,6 @@ export function App({
       backwardTabDisposable.dispose()
       sheetProtectionDisposable.dispose()
       viewOnlyGuardDisposable.dispose()
-      lookOnlyDisposable.dispose()
       formulaBarFocusReleaseDisposable.dispose()
       previewPermissionSub.unsubscribe()
       const currentWorkbook = runtime.univerAPI.getActiveWorkbook()
@@ -5918,10 +5893,7 @@ export function App({
     ops: readonly WorkbookOperation[],
     successMessage?: string | null,
   ): Promise<ApplyOutcome> {
-    return edit(
-      () => runUiOpSteps([() => ops], successMessage),
-      (reason) => Promise.resolve({ ok: false, reason }),
-    )
+    return runUiOpSteps([() => ops], successMessage)
   }
 
   /** Each step's ops are planned once the steps before it have applied; all of them are one undo step. */
@@ -5986,7 +5958,6 @@ export function App({
   }
 
   function handleUndo(steps?: number): void {
-    if (refusedWhileChanging('undo', sayRefused)) return
     const count =
       typeof steps === 'number' && Number.isFinite(steps) ? Math.max(1, Math.floor(steps)) : 1
     const fromAiBatch = typeof steps === 'number'
@@ -6071,16 +6042,14 @@ export function App({
         (patch, removed) => {
           const current = lazyWorkbookRef.current
           if (!current) return
-          if (!refusedWhileChanging('page-break', sayRefused)) {
-            recordPageSetup(current.editJournal, sheetId, patch)
-            setPendingEdits(journalSize(current.editJournal))
-            const note =
-              patch.scale !== undefined
-                ? t('appPrintScaleNote', { scale: patch.scale })
-                : t(removed ? 'appBreakRemoved' : 'appBreakInserted')
-            setMessage(t('appPageSetupRecorded', { note }))
-          }
-          // The dragged line is one of the layers this replaces; refused, it goes back.
+          recordPageSetup(current.editJournal, sheetId, patch)
+          setPendingEdits(journalSize(current.editJournal))
+          const note =
+            patch.scale !== undefined
+              ? t('appPrintScaleNote', { scale: patch.scale })
+              : t(removed ? 'appBreakRemoved' : 'appBreakInserted')
+          setMessage(t('appPageSetupRecorded', { note }))
+          // The dragged line is one of the layers this replaces.
           setTimeout(() => installPageBreakLayers(sheetId), 0)
         },
       ),
@@ -6135,7 +6104,6 @@ export function App({
       selectedVisual,
       selectedChart,
       setMessage,
-      sayRefused,
       setChartDialog,
       setSymbolDialogOpen,
       openCellsDialog: setCellsDialog,
@@ -6156,7 +6124,6 @@ export function App({
       pivotContext,
       handlePageLayoutCommand: (rest) => handlePageLayoutCommandImpl(pageLayoutContext(), rest),
       handleExportPdf: () => handleExportPdfImpl(pageLayoutContext()),
-      runAppCommand,
     }
   }
 
@@ -6201,42 +6168,38 @@ export function App({
   }
 
   function handleRibbonCommand(command: string): void {
-    handleRibbonCommandImpl(ribbonContext(), command)
-  }
-
-  function runAppCommand(command: string): boolean {
     if (command === 'workbook-change-password') {
       const file = lazyWorkbookRef.current?.file
-      if (!file?.passwordProtected) return true
+      if (!file?.passwordProtected) return
       // A view-only or UniWork-bound document keeps its password out of reach:
       // say why instead of opening a dialog whose save would be refused.
       const refusal = passwordChangeRefusal(file)
       if (refusal !== null) {
         setMessage(refusal)
         showToast(refusal, 'error')
-        return true
+        return
       }
       setChangeWorkbookPasswordOpen(true)
-      return true
+      return
     }
     if (command === 'watch-window') {
       setWatchOpen((open) => !open)
-      return true
+      return
     }
     if (command === 'external-links-panel') {
       setLinksOpen((open) => !open)
-      return true
+      return
     }
     if (command === 'toggle-page-break-preview') {
       togglePageBreakPreview()
-      return true
+      return
     }
     if (command === 'view-normal' || command === 'view-page-break-preview') {
       setPageLayoutView(false)
       const worksheet = univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet()
       const previewOn = worksheet ? pageBreakPreviewSheets.has(worksheet.getSheetId()) : false
       if (previewOn !== (command === 'view-page-break-preview')) togglePageBreakPreview()
-      return true
+      return
     }
     if (command === 'view-page-layout') {
       const worksheet = univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet()
@@ -6245,66 +6208,66 @@ export function App({
       splitRef.current?.end()
       setPageLayoutResult(null)
       setPageLayoutView(true)
-      return true
+      return
     }
     if (command === 'toggle-ruler') {
       setShowRuler((on) => !on)
-      return true
+      return
     }
     if (command === 'toggle-split') {
       splitRef.current?.toggle()
-      return true
+      return
     }
     if (command === 'toggle-cross-highlight') {
       const next = !crossHighlightVisible
       setCrossHighlightVisible(next)
       storeCrossHighlightPreference(next)
       setMessage(t(next ? 'appCrossHighlightOn' : 'appCrossHighlightOff'))
-      return true
+      return
     }
     if (command === 'toggle-formula-bar') {
       const next = !formulaBarVisible
       document.getElementById('univer-container')?.classList.toggle('formula-bar-hidden', !next)
       setFormulaBarVisible(next)
       setMessage(t(next ? 'appFormulaBarShown' : 'appFormulaBarHidden'))
-      return true
+      return
     }
     if (command === 'spell-check') {
       // the preference gates the whole feature: F7 and the Review button both
       // land here, so a disabled checker is one consistent answer everywhere
       if (!spellcheckOn) {
         setMessage(t('appSpellOff'))
-        return true
+        return
       }
       setSpellDialogOpen(true)
-      return true
+      return
     }
     if (command === 'spellcheck-toggle') {
       const next = !spellcheckOn
       setSpellcheckOn(next)
       storeSpellcheckEnabled(next)
       setMessage(t(next ? 'appSpellOn' : 'appSpellOff'))
-      return true
+      return
     }
     const runtime = univerRef.current
     if (command === 'calc-mode:auto' || command === 'calc-mode:manual') {
-      if (!runtime) return true
+      if (!runtime) return
       const manual = command === 'calc-mode:manual'
       setManualCalculation(runtime, manual)
       setCalcManual(manual)
       // Excel recalculates when flipping back to automatic.
       if (!manual) calculateNow(runtime)
       setMessage(t(manual ? 'appCalcManualOn' : 'appCalcAutoOn'))
-      return true
+      return
     }
     if (command === 'calculate-now' || command === 'calculate-sheet') {
-      if (!runtime) return true
+      if (!runtime) return
       if (command === 'calculate-now') calculateNow(runtime)
       else calculateSheet(runtime)
       setMessage(t('appRecalculated'))
-      return true
+      return
     }
-    return false
+    handleRibbonCommandImpl(ribbonContext(), command)
   }
 
   /// Adds every cell of the active selection (capped — a whole-column
@@ -7522,17 +7485,11 @@ export function App({
     queueChartDataSyncImpl(visualSyncContext(), sheetId, bounds)
   }
 
-  // the op executor comes through here too, and is let in as the batch's own
-  chartEditRef.current = (editKey, changes) => {
-    if (refusedWhileChanging('chart-edit', sayRefused)) return
-    applyChartEditImpl(visualSyncContext(), editKey, changes)
-  }
+  chartEditRef.current = (editKey, edit) => applyChartEditImpl(visualSyncContext(), editKey, edit)
   chartVectorRef.current = (editKey, rangeText) =>
     readChartVectorImpl(visualSyncContext(), editKey, rangeText)
-  shapeEditRef.current = (visualId, changes) => {
-    if (refusedWhileChanging('shape-edit', sayRefused)) return
+  shapeEditRef.current = (visualId, changes) =>
     applyShapeEditImpl(visualSyncContext(), visualId, changes)
-  }
 
   // Ribbon echo of the selected chart; a live lookup so deletion, file
   // switches, and pending type edits reflect without extra bookkeeping.
@@ -7811,18 +7768,12 @@ export function App({
         onGoalSeek={(setCell, toValue, byCell) => {
           const runtime = univerRef.current
           if (!runtime) return Promise.reject(new Error(t('appWorkbookNotReady')))
-          return edit(
-            () => solveGoalSeek(runtime, { setCell, toValue, byCell }),
-            (line) => Promise.reject(new Error(line)),
-          )
+          return solveGoalSeek(runtime, { setCell, toValue, byCell })
         }}
         onDataTable={(input) => {
           const runtime = univerRef.current
           if (!runtime) return Promise.reject(new Error(t('appWorkbookNotReady')))
-          return edit(
-            () => applyDataTable(runtime, input),
-            (line) => Promise.reject(new Error(line)),
-          )
+          return applyDataTable(runtime, input)
         }}
         onGetDataTableRange={() => {
           // Excel's flow starts from the selected table region; a single-cell
@@ -7832,11 +7783,7 @@ export function App({
         }}
         onFillSeries={(options) => {
           const runtime = univerRef.current
-          if (!runtime) return t('appWorkbookNotReady')
-          return edit(
-            () => applyFillSeries(runtime, options, t),
-            (line) => line,
-          )
+          return runtime ? applyFillSeries(runtime, options, t) : t('appWorkbookNotReady')
         }}
         onGetFillSeriesContext={() =>
           fillSeriesContext(univerRef.current, lazyWorkbookRef.current?.file.date1904 === true)
@@ -7959,42 +7906,17 @@ export function App({
         onPageLayoutSelectCell={(row, column) => selectPageLayoutCell(row, column, false)}
         onPageLayoutOpenCell={(row, column) => selectPageLayoutCell(row, column, true)}
         onGetProtectedRanges={protectedRangesSnapshot}
-        onApplyProtectedRanges={(ranges) =>
-          edit(
-            () => applyProtectedRanges(ranges),
-            (line) => Promise.resolve(line),
-          )
-        }
+        onApplyProtectedRanges={applyProtectedRanges}
         onGetDefinedNames={definedNameRows}
-        onDefinedNameAction={(action) =>
-          edit(
-            () => handleDefinedNameAction(action),
-            (text) => ({ field: null, text }),
-          )
-        }
+        onDefinedNameAction={handleDefinedNameAction}
         onGetPivotFields={(sourceRange) => pivotFieldOptionsImpl(pivotContext(), sourceRange)}
         onGetSourceRange={() => getSourceRangeImpl(pivotContext())}
-        onCreatePivot={(request) =>
-          edit(
-            () => handleCreatePivotImpl(pivotContext(), request),
-            (text) => ({ field: null, text }),
-          )
-        }
+        onCreatePivot={(request) => handleCreatePivotImpl(pivotContext(), request)}
         onGetPivotEditSeed={() => pivotEditInitialImpl(pivotContext())}
-        onEditPivot={(config) =>
-          edit(
-            () => handleEditPivotApplyImpl(pivotContext(), config),
-            (line) => line,
-          )
-        }
+        onEditPivot={(config) => handleEditPivotApplyImpl(pivotContext(), config)}
         onGetPivotFieldMembers={(fieldIndex) => pivotFieldMembersImpl(pivotContext(), fieldIndex)}
         pivotSelectionKey={pivotSelectionKey}
-        onRefreshPivot={() =>
-          edit(
-            () => handleRefreshPivotImpl(pivotContext()),
-            (line) => line,
-          )
-        }
+        onRefreshPivot={() => handleRefreshPivotImpl(pivotContext())}
         onIsSelectionInPivot={() => isSelectionInPivotImpl(pivotContext())}
         onGetActiveCell={() => activeCellLabelImpl(dataToolsContext())}
         onGetAnchorValue={anchorCellValue}
@@ -8009,44 +7931,20 @@ export function App({
           !aiViewOnly &&
           !isViewOnly() &&
           !workbookFile?.readOnly
-            ? (query) =>
-                edit(
-                  () => refreshWorkbookQuery(query),
-                  (line) => Promise.reject(new Error(line)),
-                )
+            ? refreshWorkbookQuery
             : undefined
         }
         onReadPasteSpecialSource={readPasteSpecialSourceFromRuntime}
-        onPasteSpecial={(source, options) =>
-          edit(
-            () => handlePasteSpecial(source, options),
-            (line) => Promise.resolve(line),
-          )
-        }
+        onPasteSpecial={handlePasteSpecial}
         functionArguments={functionArgumentsHost}
         onListFunctions={() => {
           const runtime = univerRef.current
           return runtime ? readLiveFunctionInfos(runtime) : []
         }}
-        onCreateSubtotal={(config) =>
-          edit(
-            () => handleCreateSubtotalImpl(dataToolsContext(), config),
-            (line) => line,
-          )
-        }
-        onCreateConsolidate={(config) =>
-          edit(
-            () => handleCreateConsolidateImpl(dataToolsContext(), config),
-            (line) => line,
-          )
-        }
+        onCreateSubtotal={(config) => handleCreateSubtotalImpl(dataToolsContext(), config)}
+        onCreateConsolidate={(config) => handleCreateConsolidateImpl(dataToolsContext(), config)}
         onGetConsolidateDefault={() => consolidateDefaultReferenceImpl(dataToolsContext())}
-        onApplyHeaderFooter={(result) =>
-          edit(
-            () => handleApplyHeaderFooterImpl(pageLayoutContext(), result),
-            (line) => line,
-          )
-        }
+        onApplyHeaderFooter={(result) => handleApplyHeaderFooterImpl(pageLayoutContext(), result)}
       />
       {openingWorkbook &&
         !awaitingEncryptedPassword &&
@@ -8085,12 +7983,7 @@ export function App({
       )}
       {changeWorkbookPasswordOpen && (
         <ChangeWorkbookPasswordDialog
-          onSubmit={(password) =>
-            edit(
-              () => updateWorkbookPassword(password),
-              (line) => Promise.resolve(line),
-            )
-          }
+          onSubmit={updateWorkbookPassword}
           onClose={() => setChangeWorkbookPasswordOpen(false)}
         />
       )}
@@ -8098,10 +7991,9 @@ export function App({
       <NotePicturesPane
         file={workbookFile}
         pending={pendingNotePictures()}
-        onRemove={(sheetId, row, column) => {
-          if (refusedWhileChanging('note-picture', sayRefused)) return
+        onRemove={(sheetId, row, column) =>
           handleRemoveNotePicture(ribbonContext(), sheetId, row, column)
-        }}
+        }
         getRuntime={getRuntime}
         readOnly={workbookFile?.readOnly === true || isViewOnly()}
       />
@@ -8111,7 +8003,6 @@ export function App({
         card={notePopupCard}
         sessionId={workbookFile?.sessionId}
         onRemove={(sheetId, row, column) => {
-          if (refusedWhileChanging('note-picture', sayRefused)) return
           handleRemoveNotePicture(ribbonContext(), sheetId, row, column)
           setNotePopupCard(null)
         }}
@@ -8194,21 +8085,13 @@ export function App({
       {advancedFilterColumns !== null && (
         <AdvancedFilterDialog
           columns={advancedFilterColumns}
-          onApply={(criteria) =>
-            edit(
-              () => handleApplyAdvancedFilterImpl(dataToolsContext(), criteria),
-              (line) => line,
-            )
-          }
+          onApply={(criteria) => handleApplyAdvancedFilterImpl(dataToolsContext(), criteria)}
           onClose={() => setAdvancedFilterColumns(null)}
         />
       )}
       {symbolDialogOpen && (
         <SymbolDialog
-          onInsert={(char) => {
-            if (refusedWhileChanging('symbol', sayRefused)) return
-            handleInsertSymbolImpl(dataToolsContext(), char)
-          }}
+          onInsert={(char) => handleInsertSymbolImpl(dataToolsContext(), char)}
           onClose={() => setSymbolDialogOpen(false)}
         />
       )}
@@ -8246,56 +8129,30 @@ export function App({
       {slicerPicker !== null && (
         <SlicerFieldPicker
           fields={slicerPicker.fields}
-          onPick={(field) =>
-            edit(
-              () => handleCreateSlicerImpl(pivotContext(), field),
-              (line) => line,
-            )
-          }
+          onPick={(field) => handleCreateSlicerImpl(pivotContext(), field)}
           onClose={() => setSlicerPicker(null)}
         />
       )}
       <SlicerPanels
         slicers={slicers}
-        onToggle={(slicerId, member) => {
-          if (refusedWhileChanging('slicer', sayRefused)) return
-          handleSlicerToggleImpl(pivotContext(), slicerId, member)
-        }}
-        onSelectAll={(slicerId) => {
-          if (refusedWhileChanging('slicer', sayRefused)) return
-          handleSlicerSelectAllImpl(pivotContext(), slicerId)
-        }}
-        onRemove={(slicerId) => {
-          if (refusedWhileChanging('slicer', sayRefused)) return
-          handleRemoveSlicerImpl(pivotContext(), slicerId)
-        }}
+        onToggle={(slicerId, member) => handleSlicerToggleImpl(pivotContext(), slicerId, member)}
+        onSelectAll={(slicerId) => handleSlicerSelectAllImpl(pivotContext(), slicerId)}
+        onRemove={(slicerId) => handleRemoveSlicerImpl(pivotContext(), slicerId)}
       />
       {timelinePicker !== null && (
         <TimelineFieldPicker
           fields={timelinePicker.fields}
-          onPick={(field) =>
-            edit(
-              () => handleCreateTimelineImpl(pivotContext(), field),
-              (line) => line,
-            )
-          }
+          onPick={(field) => handleCreateTimelineImpl(pivotContext(), field)}
           onClose={() => setTimelinePicker(null)}
         />
       )}
       <TimelinePanels
         timelines={timelines}
-        onRange={(timelineId, start, end) => {
-          if (refusedWhileChanging('timeline', sayRefused)) return
+        onRange={(timelineId, start, end) =>
           handleTimelineRangeImpl(pivotContext(), timelineId, { start, end })
-        }}
-        onClear={(timelineId) => {
-          if (refusedWhileChanging('timeline', sayRefused)) return
-          handleTimelineRangeImpl(pivotContext(), timelineId, null)
-        }}
-        onRemove={(timelineId) => {
-          if (refusedWhileChanging('timeline', sayRefused)) return
-          handleRemoveTimelineImpl(pivotContext(), timelineId)
-        }}
+        }
+        onClear={(timelineId) => handleTimelineRangeImpl(pivotContext(), timelineId, null)}
+        onRemove={(timelineId) => handleRemoveTimelineImpl(pivotContext(), timelineId)}
       />
       {watchOpen && (
         <WatchWindowPanel
@@ -8313,7 +8170,6 @@ export function App({
           readOnly={workbookFile?.readOnly === true || aiViewOnly || isViewOnly()}
           notice={linksNotice}
           onUpdate={() => {
-            if (refusedWhileChanging('external-links', sayRefused)) return
             void (async () => {
               const file = lazyWorkbookRef.current?.file
               if (!file || file.needsSaveAs || linksBusy) return
@@ -8359,7 +8215,6 @@ export function App({
             })()
           }}
           onBreak={(index) => {
-            if (refusedWhileChanging('external-links', sayRefused)) return
             void (async () => {
               const file = lazyWorkbookRef.current?.file
               const sessionId = file && !file.needsSaveAs ? file.sessionId : null
