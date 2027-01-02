@@ -37,6 +37,8 @@ export interface MindWork {
   noUndo: boolean
   /** with `noUndo`: the editor's own undo key still takes the turn back */
   undoKeys?: MindUndoKeys | undefined
+  /** with `undo`: the editor's own undo key would not get all of it back */
+  byButtonOnly?: boolean | undefined
   /** what the editor said its undo could not take back */
   undoNote?: string | undefined
 }
@@ -63,7 +65,7 @@ export interface MindCardWaiting {
 }
 
 /** what is kept of it: whether it can be undone is asked each time it is drawn */
-interface WorkState extends Omit<MindWork, 'undo' | 'noUndo' | 'undoKeys'> {
+interface WorkState extends Omit<MindWork, 'undo' | 'noUndo' | 'undoKeys' | 'byButtonOnly'> {
   /** how to take back the turn that is over and may have changed the file */
   point: Point | null
 }
@@ -127,6 +129,8 @@ interface Point {
   reachable(): boolean | undefined
   /** where the editor's undo key still gets there, asked when it is not reachable */
   keys(): MindWork['undoKeys']
+  /** the undo key would leave a part of it, which only `goBack` takes */
+  keysMiss(): boolean
   goBack(): ReturnType<NonNullable<MindEditorPort['undo']>>
 }
 
@@ -294,6 +298,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
               point = {
                 reachable: () => (editor.undoable ? editor.undoable(snapshot) : true),
                 keys: () => editor.undoKeys?.(snapshot),
+                keysMiss: () => editor.keysMiss?.(snapshot) === true,
                 goBack: () => editor.undo!(snapshot),
               }
               if (answer) points.current.set(answer, point)
@@ -409,6 +414,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     undo: last && reachable ? () => takeBack(last, live.current.answer) : null,
     noUndo: reachable === false,
     undoKeys: reachable === false ? last!.keys() : undefined,
+    byButtonOnly: !!reachable && last!.keysMiss(),
   }
 
   const rollBack = (messageId: string): (() => void) | undefined => {

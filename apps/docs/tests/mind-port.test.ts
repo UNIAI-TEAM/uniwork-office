@@ -81,6 +81,23 @@ describe('Word’s Mind port', () => {
     expect(w.header.value).toBe('H')
   })
 
+  it('says the undo key misses what a turn wrote beside the document', async () => {
+    const body = wired()
+    const written = body.turn()
+    await body.run(() => void append(body.editor, ' after'))
+    await body.end()
+    expect(body.port.keysMiss!(written)).toBe(false)
+
+    const beside = wired()
+    const point = beside.turn()
+    await beside.run(() => {
+      append(beside.editor, ' after')
+      beside.header.set('AI header')
+    })
+    await beside.end()
+    expect(beside.port.keysMiss!(point)).toBe(true)
+  })
+
   it('offers none once something else changed the document or the state after the turn', async () => {
     const w = wired()
     const point = w.turn()

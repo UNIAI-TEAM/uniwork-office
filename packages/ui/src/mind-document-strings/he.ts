@@ -36,6 +36,7 @@ export const he = {
   undo: 'ביטול',
   undone: 'בוטל',
   noUndo: 'לא ניתן לבטל את השינוי הזה מכאן.',
+  undoByButton: 'כדי לבטל, לחצו על "ביטול": {keys} לא מבטל את כל השינוי הזה.',
   undoKeysDocument: 'כדי לבטל, לחצו במסמך ואז הקישו {keys}.',
   undoKeysSheet: 'כדי לבטל, לחצו בגיליון ואז הקישו {keys}.',
   undoKeysDocumentTimes: 'כדי לבטל, לחצו במסמך ואז הקישו {keys} (מספר הפעמים: {count}).',

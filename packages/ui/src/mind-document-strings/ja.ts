@@ -36,6 +36,8 @@ export const ja = {
   undo: '元に戻す',
   undone: '元に戻しました',
   noUndo: 'この変更はここから元に戻せません。',
+  undoByButton:
+    '元に戻すには「元に戻す」を押してください。{keys} ではこの変更のすべては戻りません。',
   undoKeysDocument: '元に戻すには、文書をクリックして {keys} を押してください。',
   undoKeysSheet: '元に戻すには、シートをクリックして {keys} を押してください。',
   undoKeysDocumentTimes: '元に戻すには、文書をクリックして {keys} を {count} 回押してください。',

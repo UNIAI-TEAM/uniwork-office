@@ -36,6 +36,7 @@ export const pl = {
   undo: 'Cofnij',
   undone: 'Cofnięto',
   noUndo: 'Tej zmiany nie można stąd cofnąć.',
+  undoByButton: 'Aby to cofnąć, naciśnij Cofnij: {keys} nie cofa całej tej zmiany.',
   undoKeysDocument: 'Aby to cofnąć, kliknij dokument i naciśnij {keys}.',
   undoKeysSheet: 'Aby to cofnąć, kliknij arkusz i naciśnij {keys}.',
   undoKeysDocumentTimes:

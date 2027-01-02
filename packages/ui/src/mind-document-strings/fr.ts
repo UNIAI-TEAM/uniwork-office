@@ -37,6 +37,8 @@ export const fr = {
   undo: 'Annuler',
   undone: 'Annulé',
   noUndo: 'Cette modification ne peut pas être annulée d’ici.',
+  undoByButton:
+    'Pour revenir en arrière, appuyez sur Annuler : {keys} n’annule pas toute cette modification.',
   undoKeysDocument: 'Pour annuler, cliquez dans le document et appuyez sur {keys}.',
   undoKeysSheet: 'Pour annuler, cliquez dans la feuille et appuyez sur {keys}.',
   undoKeysDocumentTimes:

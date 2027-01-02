@@ -264,6 +264,15 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
       const presses = pressesBack(turn.before, turn.after)
       return presses > 0 ? { place: 'document', laterFirst: presses > 1, presses } : undefined
     },
+    // what the turn wrote beside the document is in no history
+    keysMiss(point) {
+      const turn = turns.get(point)
+      if (!turn?.after) return false
+      return (
+        !sameOutside(turn.after, turn.before) ||
+        !(host().side()?.unchanged(turn.before.side, turn.after.side) ?? true)
+      )
+    },
     undo(point) {
       if (!undoable(point)) throw new Error('the document is not as this turn left it')
       restoreRunSnapshot(host().editor(), point, host().side())

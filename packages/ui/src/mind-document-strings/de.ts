@@ -36,6 +36,8 @@ export const de = {
   undo: 'Rückgängig',
   undone: 'Rückgängig gemacht',
   noUndo: 'Diese Änderung lässt sich hier nicht rückgängig machen.',
+  undoByButton:
+    'Zum Zurücknehmen „Rückgängig“ drücken: {keys} nimmt diese Änderung nicht vollständig zurück.',
   undoKeysDocument: 'Zum Rückgängigmachen ins Dokument klicken und {keys} drücken.',
   undoKeysSheet: 'Zum Rückgängigmachen in die Tabelle klicken und {keys} drücken.',
   undoKeysDocumentTimes:

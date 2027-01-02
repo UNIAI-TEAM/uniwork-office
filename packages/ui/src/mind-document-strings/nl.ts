@@ -36,6 +36,8 @@ export const nl = {
   undo: 'Ongedaan maken',
   undone: 'Ongedaan gemaakt',
   noUndo: 'Deze wijziging kan hier niet ongedaan worden gemaakt.',
+  undoByButton:
+    'Druk op Ongedaan maken om dit terug te draaien: {keys} draait niet de hele wijziging terug.',
   undoKeysDocument: 'Klik in het document en druk op {keys} om dit ongedaan te maken.',
   undoKeysSheet: 'Klik in het werkblad en druk op {keys} om dit ongedaan te maken.',
   undoKeysDocumentTimes:
