@@ -34,9 +34,9 @@ export interface UndoBatch {
   wrote: boolean
   /** it waits for a load or a read: what is pushed meanwhile is the person's */
   waiting: boolean
-  /** the cells the person gave a content to meanwhile, as `sheetId:row:column`: the batch's later
-   * writes leave them */
-  readonly typed: ReadonlySet<string>
+  /** the cells the person gave a content to meanwhile, as `sheetId:row:column`, with how many of
+   * their writes stand: the batch's later writes leave them */
+  readonly typed: ReadonlyMap<string, number>
   /** `serverAnchorStore.removals` when the batch began */
   readonly removals: number
   /** the one entry that holds this batch alone, while nothing lies on top of it */
@@ -47,7 +47,7 @@ export interface UndoBatch {
 let open: UndoBatch | null = null
 
 /** the cells a write of the person's gave a content to; their undo takes them out again */
-function noteTyped(typed: Set<string>, params: ISetRangeValuesMutationParams): void {
+function noteTyped(typed: Map<string, number>, params: ISetRangeValuesMutationParams): void {
   const undone = (params as { trigger?: string }).trigger === UNDO_COMMAND
   for (const [row, columns] of Object.entries(params.cellValue ?? {})) {
     for (const [column, cell] of Object.entries(columns ?? {})) {
@@ -55,8 +55,9 @@ function noteTyped(typed: Set<string>, params: ISetRangeValuesMutationParams): v
       if (typeof cell !== 'object' || cell === null) continue
       if (!('v' in cell || 'f' in cell || 'p' in cell)) continue
       const key = `${params.subUnitId}:${row}:${column}`
-      if (undone) typed.delete(key)
-      else typed.add(key)
+      const stand = (typed.get(key) ?? 0) + (undone ? -1 : 1)
+      if (stand > 0) typed.set(key, stand)
+      else typed.delete(key)
     }
   }
 }
@@ -77,7 +78,7 @@ export function beginUndoBatch(runtime: UniverRuntime): UndoBatch {
     : null
   const batching = unitId ? service?.__tempBatchingUndoRedo(unitId) : undefined
   let waiting = false
-  const typed = new Set<string>()
+  const typed = new Map<string, number>()
   const commands = unitId ? runtime.univer.__getInjector().get(ICommandService) : undefined
   const listening = commands?.onCommandExecuted((command, options) => {
     // while it waits, a write that is no load and no recalculation is the person's

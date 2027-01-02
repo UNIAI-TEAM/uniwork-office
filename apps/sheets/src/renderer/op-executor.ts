@@ -610,7 +610,7 @@ function clearAroundTyped(
 ): void {
   const kept = new Map<number, number[]>()
   const prefix = `${sheetId}:`
-  for (const key of openUndoBatch()?.typed ?? []) {
+  for (const key of openUndoBatch()?.typed.keys() ?? []) {
     if (!key.startsWith(prefix)) continue
     const [row, column] = key.slice(prefix.length).split(':').map(Number) as [number, number]
     if (row < chunk.startRow || row > chunk.endRow) continue

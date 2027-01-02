@@ -1362,6 +1362,9 @@ describe('UNI-3062: undo of a Mind turn', () => {
       const apply = await pendingClear(m)
       m.worksheet.getRange('A200').setValue('typed')
       m.worksheet.getRange('C200').setValue('also')
+      // typed over, and only that taken back: the cell still holds their first words
+      m.worksheet.getRange('C200').setValue('more')
+      await m.univerAPI.undo()
       // outside the range: nothing is said of it
       m.worksheet.getRange('Z1').setValue('aside')
       const done = await apply.finish()

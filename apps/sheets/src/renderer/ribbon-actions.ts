@@ -409,7 +409,7 @@ export function parseStyleCommand(command: string): {
 }
 
 const BY_PLACE_COMMAND =
-  /^(format-as-table(:|$)|autofit-(row-height|col-width)$|row-height:|col-width:)/
+  /^(format-as-table(:|$)|autofit-(row-height|col-width)$|row-height:|col-width:|paste-special:col-width$)/
 
 export function handleRibbonCommand(ctx: RibbonCommandContext, command: string): void {
   if (command.startsWith('table-') && handleTableDesignCommand(ctx.tableDesignContext(), command)) {
