@@ -190,6 +190,10 @@ describe('mind document review', () => {
     const trigger = panel.el.querySelector<HTMLButtonElement>('.askuni-mode-trigger')!
     expect(trigger.textContent).toContain('Hỏi trước khi sửa')
     await panel.press(trigger.getAttribute('aria-label')!)
+    // the menu says what the modes do to the document, not to the person's data
+    const menu = panel.el.querySelector('[role="menu"]')!.textContent
+    expect(menu).toContain(vt('modeTitle'))
+    expect(menu).toContain(vt('modeAuto'))
     const auto = [...panel.el.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].at(-1)!
     auto.click()
     await panel.settle()

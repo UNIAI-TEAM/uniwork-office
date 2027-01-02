@@ -41,9 +41,12 @@ export function AskUniModeButton({
   lang,
   failed = false,
   onSave,
+  words,
 }: {
   actions: AskUniActionsState | null | undefined
   lang: Lang
+  /** what the menu says where the modes mean something narrower than Mind's data changes */
+  words?: (Record<AskUniWriteMode, string> & { title: string }) | undefined
   /** the last save did not take; the host keeps this, as the button goes with its box */
   failed?: boolean | undefined
   /** saves the choice on the server */
@@ -142,7 +145,7 @@ export function AskUniModeButton({
             onKeyDown={onKeyDown}
           >
             <p id={`${id}-title`} className="askuni-mode-title">
-              {t('mode.menu_title')}
+              {words?.title ?? t('mode.menu_title')}
             </p>
             {state.allowed.map((m) => (
               // the name names the item, the hint describes it: a screen reader hears both apart
@@ -161,7 +164,7 @@ export function AskUniModeButton({
                 <span className="askuni-mode-words">
                   <span id={`${id}-${m}`}>{t(`mode.${m}`)}</span>
                   <span id={`${id}-${m}-hint`} className="askuni-mode-hint">
-                    {t(`mode.${m}_hint`)}
+                    {words?.[m] ?? t(`mode.${m}_hint`)}
                   </span>
                 </span>
                 {m === state.mode ? <Icon name="check" /> : null}
