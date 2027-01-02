@@ -91,6 +91,29 @@ import {
 import { buildStructureFixture } from './fixture-builder'
 
 const UNIT_ID = 'sgrid-w2-unit'
+/** set by a test that stands in for the loading of a streamed sheet's chunks */
+const streamed = vi.hoisted(() => ({
+  chunks: null as
+    | null
+    | ((
+        apply: (chunk: {
+          startRow: number
+          endRow: number
+          startColumn: number
+          endColumn: number
+        }) => void,
+        bounds: { startRow: number; endRow: number; startColumn: number; endColumn: number },
+      ) => Promise<void>),
+}))
+vi.mock('../src/renderer/univer-sync', async (original) => {
+  const real = await original<typeof import('../src/renderer/univer-sync')>()
+  return {
+    ...real,
+    applyRangeInLoadedChunks: (...args: Parameters<typeof real.applyRangeInLoadedChunks>) =>
+      streamed.chunks ? streamed.chunks(args[4], args[3]) : real.applyRangeInLoadedChunks(...args),
+  }
+})
+
 const SHEET_ID = 'sgrid-w2-sheet'
 const SHEET_NAME = 'Data'
 
@@ -457,6 +480,35 @@ describe('UNI-1922: AI write past the current sheet grid grows the grid on apply
 
     expect(outcome.ok).toBe(false)
     expect(worksheet.getRange('A1').getValue()).toBeNull()
+  })
+
+  it.each([
+    ['the first chunk', 0, [1, 2]],
+    ['a later chunk', 1, [null, 2]],
+  ])('clears no more once the lock arrived while %s loaded', async (_, at, kept) => {
+    const { worksheet, proposeOnly, execCtx } = bootWorkbook(3000, 26)
+    worksheet.getRange('A1').setValue(1)
+    worksheet.getRange('A2000').setValue(2)
+    const proposed = proposeOnly([{ op: 'clear_range', sheetId: SHEET_ID, range: 'A1:A3000' }])
+    expect(proposed.ok).toBe(true)
+    if (!proposed.ok) return
+    let locked = false
+    // a streamed sheet: each chunk is loaded, then written
+    streamed.chunks = async (apply, bounds) => {
+      for (const [i, startRow] of [0, 1500].entries()) {
+        await Promise.resolve()
+        if (i === at) locked = true
+        apply({ ...bounds, startRow, endRow: startRow + 1499 })
+      }
+    }
+
+    const outcome = await applyChangePlan(proposed.plan, { ...execCtx, locked: () => locked })
+    streamed.chunks = null
+
+    expect(outcome.ok).toBe(false)
+    expect([worksheet.getRange('A1').getValue(), worksheet.getRange('A2000').getValue()]).toEqual(
+      kept,
+    )
   })
 
   /** one op as the executor gets it */
