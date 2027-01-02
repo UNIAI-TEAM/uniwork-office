@@ -310,8 +310,10 @@ describe('markdown App when the file refuses the write (S01)', () => {
   })
 
   it('keeps the reason in the status bar when Save As is cancelled too', async () => {
-    const h = await mount({ bound: false, readOnly: false }, REFUSED)
+    // what main answers for a dialog the person closed
+    const h = await mount({ bound: false, readOnly: false }, { ok: true, canceled: true })
     open.push(h)
+    h.api.save.mockResolvedValueOnce(REFUSED)
     await ctrlS()
     expect(modes(h)).toEqual(['save', 'saveAs'])
     expect(h.container.querySelector('.status-save')?.textContent).toBe(SAVE_REFUSED_LABELS.en)

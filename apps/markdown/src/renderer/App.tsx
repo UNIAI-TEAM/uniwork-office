@@ -1086,7 +1086,13 @@ export default function App() {
       if (uniworkRef.current.bound) return false
       while (savingRef.current) await new Promise((resolve) => setTimeout(resolve, 50))
       // the native request is used up by the refused write: Save As asks on its own
-      return doSave('saveAs')
+      const moved = await doSave('saveAs')
+      // cancelled or failed too: the file still refuses the write, so keep saying so
+      if (!moved) {
+        setSaveRefused(true)
+        setSaveState('failed')
+      }
+      return moved
     },
     [doSave, lang],
   )

@@ -1620,6 +1620,11 @@ export default function App() {
       const moved = await doSave('saveAs')
       // the words are in a file again: the notice about the locked one is stale
       if (moved) setNotice(null)
+      // cancelled or failed too: the file still refuses the write, so keep saying so
+      else {
+        setSaveRefused(true)
+        setSaveState('failed')
+      }
       return moved
     },
     [doSave, lang],
