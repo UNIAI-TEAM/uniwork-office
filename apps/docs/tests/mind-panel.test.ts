@@ -108,6 +108,40 @@ describe('Word’s Mind dock', () => {
     expect(editor.state.doc.textContent).toBe('Before')
   })
 
+  it('counts a turn followed again as an AI run of the frame', async () => {
+    const mindRun = vi.fn()
+    ;(window as unknown as { desktop: unknown }).desktop = { mindRun }
+    let over = (): void => {}
+    const held = new Promise<void>((resolve) => (over = resolve))
+    const { host } = fakeHost(
+      {
+        conversation: { id: 'c1', title: 't' },
+        messages: [],
+        liveTurn: { id: 'T1', segment: 0, state: 'running' },
+      },
+      [answer('Done.', held)],
+    )
+    await act(async () =>
+      root.render(
+        createElement(DocsMindPanel, {
+          editor: createEditor('Before'),
+          blocks: [],
+          settings,
+          host,
+          documentName: 'Report.docx',
+        }),
+      ),
+    )
+    await settle()
+    expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true])
+
+    over()
+    await settle()
+    await settle()
+    delete (window as unknown as { desktop?: unknown }).desktop
+    expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true, false])
+  })
+
   it('keeps a file of an accepted question readable in the next one', async () => {
     ;(window as unknown as { desktop: unknown }).desktop = {
       pickAttachments: async () => ({

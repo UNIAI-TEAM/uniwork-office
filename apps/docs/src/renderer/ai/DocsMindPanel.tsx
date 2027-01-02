@@ -166,6 +166,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
     goneRef.current = false
     return () => {
       goneRef.current = true
+      portRef.current?.unwatch()
       partialRef.current?.(false)
       partialRef.current = null
       clarifyRef.current?.({ answers: '', cancelled: true })
@@ -220,6 +221,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
       await waitForFullContent()
       if (currentDocGeneration() !== generation) throw new Error('the document was replaced')
     },
+    gone: () => goneRef.current,
     turnNamed(turnId) {
       turnRef.current = turnId
       sentRef.current = chatFiles()
@@ -392,6 +394,12 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
 
   const { request, compose } = session
   stopRef.current = session.stream.stop
+  // a turn left running and followed again starts no run of the editor's, and is one all the same
+  useEffect(() => {
+    if (!session.joined) return
+    window.desktop?.mindRun?.(true, () => stopRef.current())
+    return () => window.desktop?.mindRun?.(false)
+  }, [session.joined])
 
   // files sent in one chat are not another chat's to read
   const chatRef = useRef({ id: session.conversationId, resets: session.stream.resets })

@@ -30,6 +30,8 @@ export interface DocsMindHost {
   runStarted(question: string): void
   /** the page stays the turn's until `sealed`: a tool a stop cut off may still be at it */
   runEnded(mutated: boolean, sealed: Promise<void>): void
+  /** the panel is no longer there: a turn that settles now is not to be watched */
+  gone(): boolean
 }
 
 /** the file at one moment, by identity: any change makes another object */
@@ -54,6 +56,8 @@ interface Turn {
 export type DocsMindPort = MindEditorPort<AiRunSnapshot> & {
   /** the person wrote outside the panel while the turn was at work */
   touched(): void
+  /** lets go of the editor, which outlives the panel */
+  unwatch(): void
 }
 
 /** rewritten outside the history by a save or by the AI marker: not what anyone wrote */
@@ -136,6 +140,7 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
    * than that has taken it off. Only the last turn is asked about, so one is watched.
    */
   const watchStep = (turn: Turn): void => {
+    if (host().gone()) return
     const editor = host().editor()
     const depth = undoDepth(editor.state)
     const onTransaction = ({ transaction }: { transaction: Transaction }): void => {
@@ -248,6 +253,7 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
     touched: () => {
       if (unsealed) unsealed.foreign = true
     },
+    unwatch: () => unwatch(),
     undoable,
     undoKeys(point) {
       const turn = turns.get(point)

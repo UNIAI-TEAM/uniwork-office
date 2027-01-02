@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // UNI-3062: when Word's Mind turn may be taken back. The undo puts a snapshot in the document's
 // place, so it is offered only while everything it would replace is as the turn left it.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Editor } from '@tiptap/core'
 import { closeHistory, history } from '@tiptap/pm/history'
 import type { AgentSkill } from '@genoffice/agent-core'
@@ -33,12 +33,14 @@ function wired() {
     },
   }
   const started: string[] = []
+  const panel = { gone: false }
   let sealed: Promise<void> = Promise.resolve()
   const host: DocsMindHost = {
     editor: () => editor,
     side: () => side,
     outside: () => [notes.list],
     ready: async () => {},
+    gone: () => panel.gone,
     turnNamed: () => {},
     runStarted: (question) => void started.push(question),
     runEnded: (_, done) => void (sealed = done),
@@ -60,7 +62,7 @@ function wired() {
     port.runEnded!({ mutated: true })
     return sealed
   }
-  return { editor, header, notes, version, started, port, run, turn, end }
+  return { editor, header, notes, version, started, panel, port, run, turn, end }
 }
 
 describe('Word’s Mind port', () => {
@@ -177,6 +179,25 @@ describe('Word’s Mind port', () => {
     w.editor.unregisterPlugin('history')
     w.editor.registerPlugin(history())
     expect(w.port.undoKeys!(point)).toBeUndefined()
+  })
+
+  it('keeps no hold on the editor once the panel is gone, also for a turn that settles later', async () => {
+    const w = wired()
+    const on = vi.spyOn(w.editor, 'on')
+    const off = vi.spyOn(w.editor, 'off')
+    const held = (calls: unknown[][]) => calls.filter(([event]) => event === 'transaction').length
+    w.turn()
+    await w.run(() => void append(w.editor, ' one'))
+    await w.end()
+    expect(held(on.mock.calls)).toBe(1)
+
+    w.panel.gone = true
+    w.port.unwatch()
+    expect(held(off.mock.calls)).toBe(1)
+    w.turn()
+    await w.run(() => void append(w.editor, ' two'))
+    await w.end()
+    expect(held(on.mock.calls)).toBe(1)
   })
 
   it('offers none for a write that came between two tools of the turn', async () => {
