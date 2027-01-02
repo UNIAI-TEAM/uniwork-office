@@ -817,6 +817,18 @@ describe('what PowerPoint’s card says of an edit', () => {
     ])
   })
 
+  it('numbers a slide by where it was before an earlier call took one out', async () => {
+    const drop = {
+      id: 'a',
+      name: 'apply_ops',
+      input: { ops: [{ op: 'deleteSlide', target: { slide: 0 } }] },
+    }
+    const redo = { id: 'b', name: 'regenerate_slide', input: { slideIndex: 0 } }
+    const lines = await port.describe!(redo, [drop])
+
+    expect(lines[0]!.where).toContain(t('aiScopeSlide', { n: 2 }))
+  })
+
   it('tells a deletion from an insertion, and a redone slide from a new one', async () => {
     const deleted = onSlide(mindText(getLang(), 'willDelete'))
     expect(await op({ op: 'tableStructure', kind: 'insert-row', index: 0 })).not.toContain(deleted)
