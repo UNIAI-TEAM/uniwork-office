@@ -626,6 +626,8 @@ export const id = {
   appFileSaveCopy: 'Simpan sebagai salinan…',
   appCopySaved: 'Versi Anda disimpan sebagai dokumen baru: {title}.',
   appCopySaveFailed: 'Tidak dapat membuat salinan. Perubahan Anda tetap aman; coba lagi.',
+  appPasteHiddenRefused:
+    'Kata tersembunyi tidak akan tetap tersembunyi, jadi tidak ada yang ditempel. Jika Anda memotongnya, gunakan Urungkan untuk mengembalikannya.',
   appMergeSourceLoaded: '{name} dimuat ({n} record)',
   appMergeWritten: '{n} dokumen ditulis',
   appMergeWrittenOne: '{n} dokumen ditulis',

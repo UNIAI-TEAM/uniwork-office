@@ -628,6 +628,8 @@ export const hu = {
   appCopySaved: 'A verzió új dokumentumként lett mentve: {title}.',
   appCopySaveFailed:
     'Nem sikerült létrehozni a másolatot. A módosítások megmaradtak; próbálja újra.',
+  appPasteHiddenRefused:
+    'A rejtett szavak nem maradtak volna rejtve, ezért semmi sem került beillesztésre. Ha kivágta őket, a Visszavonás visszahozza.',
   appMergeSourceLoaded: 'Betöltve: {name} ({n} rekord)',
   appMergeWritten: '{n} dokumentum elkészült',
   appMergeWrittenOne: '{n} dokumentum mentve',

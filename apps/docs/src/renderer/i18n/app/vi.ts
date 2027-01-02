@@ -619,6 +619,8 @@ export const vi = {
   appFileSaveCopy: 'Lưu thành bản sao…',
   appCopySaved: 'Đã lưu bản của bạn thành tài liệu mới: {title}.',
   appCopySaveFailed: 'Chưa tạo được bản sao. Thay đổi của bạn vẫn an toàn; hãy thử lại.',
+  appPasteHiddenRefused:
+    'Chữ đã ẩn khỏi Mind sẽ bị lộ, nên chưa dán gì. Nếu bạn vừa cắt, hãy bấm Hoàn tác để lấy lại.',
   appMergeSourceLoaded: 'Đã tải {name} ({n} bản ghi)',
   appMergeWritten: 'Đã ghi {n} tài liệu',
   appMergeWrittenOne: 'Đã ghi {n} tài liệu',

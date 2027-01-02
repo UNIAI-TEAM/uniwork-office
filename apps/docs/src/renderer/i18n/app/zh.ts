@@ -628,6 +628,8 @@ export const zh = {
   appFileSaveCopy: '另存为副本…',
   appCopySaved: '你的版本已另存为新文档：{title}。',
   appCopySaveFailed: '无法创建副本。你的更改仍然安全；请重试。',
+  appPasteHiddenRefused:
+    '隐藏的文字将无法保持隐藏，因此未粘贴任何内容。如果是剪切的内容，请使用“撤消”恢复。',
   appMergeSourceLoaded: '已加载数据源 {name}（{n} 条记录）',
   appMergeWritten: '已写出 {n} 个文档',
   appMergeWrittenOne: '已写出 {n} 个文档',

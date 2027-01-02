@@ -3,26 +3,78 @@ import { DOMParser as PmDOMParser, type DOMOutputSpec, type Node as PmNode } fro
 import type { EditorView } from '@tiptap/pm/view'
 import { REDACT_MARK } from '../ai/redact'
 import { holdsHidden } from '../../shared/hidden-copy'
+import { showToast } from '../components/toast-bus'
+import { t } from '../i18n/locale'
 import { pasteLinesSlice } from './paste-text'
+
+/** drawings the HTML parser has no rule for: their words would come in as ordinary text */
+const UNPARSED_HIDDEN = ['.doc-nested-table', '.doc-cell-boxes']
+  .map((drawing) => `${drawing}[data-redaction-inside]`)
+  .join()
+
+/** says that hidden words could not stay hidden, so nothing was pasted */
+function refusePaste(): false {
+  showToast(t('appPasteHiddenRefused'), 'error')
+  return false
+}
+
+/**
+ * A paste that keeps formatting would still lose the mark on some of this copy's
+ * words. True when so, and the person is told: the caller pastes nothing.
+ */
+export function refuseUnmarkedPaste(html: string): boolean {
+  if (!holdsHidden(html)) return false
+  const body = new window.DOMParser().parseFromString(html, 'text/html').body
+  if (!body.querySelector(UNPARSED_HIDDEN)) return false
+  refusePaste()
+  return true
+}
+
+/**
+ * A cell, field or title edited in place keeps its text only, so no mark can stay
+ * there. True when `element` is in one, and the person is told.
+ */
+export function refusePasteInPlace(element: EventTarget | null): boolean {
+  const host = element instanceof Element ? element.closest('[contenteditable="true"]') : null
+  if (!host || host.classList.contains('ProseMirror') || !host.closest('.ProseMirror')) return false
+  refusePaste()
+  return true
+}
+
+/** the same for the browser's own paste there, which the editor never sees */
+export function stopHiddenPasteInPlace(event: Event): void {
+  const html = (event as ClipboardEvent).clipboardData?.getData('text/html') ?? ''
+  if (!event.defaultPrevented && holdsHidden(html) && refusePasteInPlace(event.target))
+    event.preventDefault()
+}
 
 /**
  * A text-only paste of a copy with hidden words. The plain text cannot carry Hide
  * from AI, so the words are read from the HTML: they take the caret's styling like
- * typing, and the hidden ones stay hidden.
+ * typing, and the hidden ones stay hidden. False when nothing was pasted.
  */
-export function pasteHiddenAsText(view: EditorView, html: string): void {
+export function pasteHiddenAsText(view: EditorView, html: string): boolean {
   const { state } = view
   const { schema } = state
   const { $from } = state.selection
-  const marks = state.storedMarks ?? $from.marks()
+  // the caret may stand inside hidden words: only what was copied hidden is hidden
+  const marks = (state.storedMarks ?? $from.marks()).filter(
+    (mark) => mark.type.name !== REDACT_MARK,
+  )
   const textOf = getTextSerializersFromSchema(schema)
   const body = new window.DOMParser().parseFromString(html, 'text/html').body
-  // words drawn from a block's own data cannot be marked: they stay out
-  for (const drawn of body.querySelectorAll('[data-redaction-inside="atom"]')) drawn.remove()
+  // words drawn from a block's own data cannot be marked, and leaving them out loses them
+  for (const drawn of body.querySelectorAll('[data-redaction-inside="atom"]')) {
+    if (drawn.textContent?.trim()) return refusePaste()
+    drawn.remove()
+  }
+  // a system clipboard puts line breaks around the copy, which are not words
+  for (const node of [...body.childNodes])
+    if (node.nodeType === 3 && /^\s*[\r\n]\s*$/.test(node.nodeValue ?? '')) node.remove()
   const lines: PmNode[][] = [[]]
   let inBlock = false
   PmDOMParser.fromSchema(schema)
-    .parseSlice(body)
+    .parseSlice(body, { preserveWhitespace: true })
     .content.descendants((node, pos, parent, index) => {
       if (node.isTextblock) {
         if (inBlock) lines.push([])
@@ -37,7 +89,7 @@ export function pasteHiddenAsText(view: EditorView, html: string): void {
         if (text) lines.at(-1)!.push(schema.text(text, hidden ? hidden.addToSet(marks) : marks))
       }
     })
-  if (!lines.some((line) => line.length)) return
+  if (!lines.some((line) => line.length)) return false
   view.dispatch(
     state.tr
       .replaceSelection(pasteLinesSlice(lines, $from))
@@ -45,20 +97,23 @@ export function pasteHiddenAsText(view: EditorView, html: string): void {
       .setMeta('paste', true)
       .setMeta('uiEvent', 'paste'),
   )
+  return true
 }
 
 /**
- * A DOM paste with Shift held is a plain paste, which would bring hidden words in
- * unhidden. True when it pasted them itself.
+ * A DOM paste that would bring hidden words in unhidden: a plain one (Shift held),
+ * or one of a shape the editor cannot read back. True when it dealt with it.
  */
-export function pasteShiftedHidden(view: EditorView, event: ClipboardEvent): boolean {
-  // ProseMirror's own test for a plain paste: Shift, but not Shift+Insert
-  const { input } = view as unknown as { input: { shiftKey: boolean; lastKeyCode: number | null } }
-  if (!input.shiftKey || input.lastKeyCode === 45 || !view.editable) return false
+export function pasteHiddenFromDom(view: EditorView, event: ClipboardEvent): boolean {
+  if (!view.editable) return false
   const html = event.clipboardData?.getData('text/html') ?? ''
   if (!holdsHidden(html)) return false
+  // ProseMirror's own test for a plain paste: Shift, but not Shift+Insert
+  const { input } = view as unknown as { input: { shiftKey: boolean; lastKeyCode: number | null } }
+  const plain = input.shiftKey && input.lastKeyCode !== 45
+  if (plain) pasteHiddenAsText(view, html)
+  else if (!refuseUnmarkedPaste(html)) return false
   event.preventDefault()
-  pasteHiddenAsText(view, html)
   return true
 }
 

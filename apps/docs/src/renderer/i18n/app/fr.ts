@@ -640,6 +640,8 @@ export const fr = {
   appCopySaved: 'Votre version a été enregistrée comme nouveau document : {title}.',
   appCopySaveFailed:
     'Impossible de créer la copie. Vos modifications sont toujours en sécurité ; réessayez.',
+  appPasteHiddenRefused:
+    'Des mots masqués ne le seraient plus : rien n’a été collé. Si vous les avez coupés, utilisez Annuler pour les récupérer.',
   appMergeSourceLoaded: '{name} chargé ({n} enregistrements)',
   appMergeWritten: '{n} documents écrits',
   appMergeWrittenOne: '{n} document écrit',

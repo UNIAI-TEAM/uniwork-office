@@ -629,6 +629,8 @@ export const it = {
   appFileSaveCopy: 'Salva come copia…',
   appCopySaved: 'La tua versione è stata salvata come nuovo documento: {title}.',
   appCopySaveFailed: 'Impossibile creare la copia. Le modifiche sono ancora al sicuro; riprova.',
+  appPasteHiddenRefused:
+    'Le parole nascoste non resterebbero tali, quindi non è stato incollato nulla. Se le hai tagliate, usa Annulla per recuperarle.',
   appMergeSourceLoaded: '{name} caricato ({n} record)',
   appMergeWritten: '{n} documenti scritti',
   appMergeWrittenOne: '{n} documento scritto',
