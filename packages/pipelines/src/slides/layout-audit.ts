@@ -36,8 +36,11 @@ interface AuditEntry {
 
 const PREVIEW_MAX = 18
 
+/** The first words of a box; none when some of them are hidden from the model. */
 function textPreview(node: ShapeRenderNode): string {
-  const t = (node.text?.lines ?? [])
+  const lines = node.text?.lines ?? []
+  if (lines.some((l) => l.runs.some((r) => r.redact))) return ''
+  const t = lines
     .map((l) => l.runs.map((r) => r.text).join(''))
     .join(' ')
     .trim()
@@ -45,7 +48,10 @@ function textPreview(node: ShapeRenderNode): string {
 }
 
 /** Collect the top-level nodes that take part in the audit (skip master/layout decoration; a group counts as one box). */
-function collectEntries(nodes: RenderNode[]): AuditEntry[] {
+function collectEntries(
+  nodes: RenderNode[],
+  isHidden: (sourceId: string) => boolean = () => false,
+): AuditEntry[] {
   const out: AuditEntry[] = []
   for (const n of nodes) {
     if (n.decoration) continue
@@ -56,8 +62,8 @@ function collectEntries(nodes: RenderNode[]): AuditEntry[] {
     let overflowXPx = 0
     if (n.type === 'shape' || n.type === 'text') {
       const sn = n as ShapeRenderNode
-      preview = textPreview(sn)
-      hasText = preview.length > 0
+      preview = isHidden(n.sourceId) ? '' : textPreview(sn)
+      hasText = (sn.text?.lines ?? []).some((l) => l.runs.some((r) => r.text.trim()))
       if (sn.text && hasText) {
         const inner = h - sn.text.insets.t - sn.text.insets.b
         overflowPx = Math.round(sn.text.contentHeight - inner)
@@ -168,6 +174,8 @@ export interface PictureSize {
 export interface AuditOptions {
   /** Natural pixel size of a top-level picture's bitmap by node source id; undefined skips the distortion check. */
   pictureSize?: (sourceId: string) => PictureSize | undefined
+  /** Whether an element is hidden from the model as a whole: no words of it are quoted. */
+  isHidden?: (sourceId: string) => boolean
 }
 
 export interface AuditBox {
@@ -250,7 +258,7 @@ export function auditSlideFindings(
   idOf: (sourceId: string) => string = (id) => id,
   opts: AuditOptions = {},
 ): AuditFinding[] {
-  const entries = collectEntries(slide.nodes)
+  const entries = collectEntries(slide.nodes, opts.isHidden)
   const findings: AuditFinding[] = []
   const budgetFor = (laterCategories: number): number =>
     MAX_ISSUES - laterCategories * ISSUE_RESERVE

@@ -29,6 +29,16 @@ export const en = {
     'Nothing was changed: the cells hidden from Mind could not be read. Try again, or save and reopen the file. Typing still works.',
   redactShowNeedsSave:
     'Nothing was shown: a new row or column among the hidden cells would be shown as well. Save first, then try again.',
+  redactShowAgain: 'Show the selection to Mind again',
+  redactPlacesUnknown:
+    'Hidden cells may have moved, so Mind does not read this file for now. The old marks are on {cells}. First hide the right cells, then select {cells} and choose "Show the selection to Mind again". The cells you hid stay hidden.',
+  redactPlacesUnknownNowhere:
+    'Hidden cells may have moved, so Mind does not read this file for now. First hide the right cells, then select any cell and choose "Show the selection to Mind again". Hidden cells stay hidden.',
+  redactPlacesKnownAgain: 'Mind can see this file again, except the hidden cells.',
+  redactPlacesUnknownForMind:
+    'Mind cannot see or change this file, because cells hidden from it may have moved. First hide the right cells. Then select the cells with the old marks, right-click and choose "Show the selection to Mind again".',
+  redactMergeLosesLabels:
+    'No workbook was merged: it is not clear which cells of "{file}" are hidden from Mind, and merging it would lose the labels of the cells hidden in this workbook.',
   redactRecoveredFromNames:
     'Another app rewrote this file and dropped the record of what is hidden. The hidden cells were recovered from the names in the workbook; saving restores the full record.',
 

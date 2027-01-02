@@ -54,6 +54,22 @@ function ctxWith(options: { withheld: boolean }): WorkbookReadContext {
         rule: { type: 'list', operator: undefined, formula1: 'a,b,c', formula2: undefined },
       },
     ],
+    getFilter: () => ({
+      getRange: () => ({
+        getRange: () => ({ startRow: 0, endRow: 9, startColumn: 1, endColumn: 3 }),
+      }),
+      getColumnFilterCriteria: (column: number) =>
+        column === 2 ? null : { filters: { filters: [column === 1 ? DV_LITERAL : 'open'] } },
+    }),
+    getConditionalFormattingRules: () =>
+      [1, 3].map((column) => ({
+        ranges: [{ startRow: 0, endRow: 20, startColumn: column, endColumn: column }],
+        rule: {
+          type: 'highlightCell',
+          operator: 'equal',
+          value: column === 1 ? DV_LITERAL : 'open',
+        },
+      })),
     getNotes: () => [
       { row: 1, col: 1, note: NOTE_TEXT },
       { row: 2, col: 3, note: 'public note' },
@@ -115,6 +131,13 @@ describe('read_sheet_features does not leak a withheld value through a side door
     expect(output).not.toContain(DV_LITERAL)
     // The rule itself is still reported: the model has to know not to break it.
     expect(output).toContain('B2:B10: cellIs equal (withheld)')
+  })
+
+  it('leaves out the values of a filter and a format on a withheld column', () => {
+    const output = readSheetFeatures(ctxWith({ withheld: true }))
+    expect(output).toContain('B keeps 1 value(s) (withheld);D keeps [open]')
+    expect(output).toContain('- B1:B21: type="highlightCell" operator="equal" (withheld)')
+    expect(output).toContain('- D1:D21: type="highlightCell" operator="equal" value="open"')
   })
 
   it('leaves a validation rule on an untouched column alone', () => {

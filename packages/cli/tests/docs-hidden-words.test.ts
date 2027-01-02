@@ -93,6 +93,21 @@ it('reject_changes: a word lost in one note is not found in another', async () =
   expect((await part(whole.out, /footnotes\.xml/)).split(REDACT)).toHaveLength(3)
 })
 
+it.each(['w:t', 'w:delText'])('a hidden word that was moved (%s) is decided', async (tag) => {
+  const move = (side: string, id: number, inner: string) =>
+    `<w:move${side}RangeStart w:id="${id}" w:name="m1" ${AUTHOR}/><w:move${side} w:id="${id + 1}" ${AUTHOR}>${inner}</w:move${side}><w:move${side}RangeEnd w:id="${id}"/>`
+  const bodyXml = p(
+    move('From', 20, r(SECRET, REDACT, tag)),
+    r(' or '),
+    move('To', 30, r(SECRET, REDACT)),
+  )
+  for (const op of ['accept_changes', 'reject_changes']) {
+    const { result, out } = await apply({ bodyXml }, { op, all: true })
+    expect(existsSync(out), result).toBe(true)
+    expect((await part(out, /document\.xml$/)).split(SECRET)).toHaveLength(2)
+  }
+})
+
 it('a body without a match is no refusal: the header is decided', async () => {
   const { result, out } = await apply(
     { bodyXml: p(r('Call')), headerXml: p(r(SECRET, REDACT), ins(2, r('Draft'))) },

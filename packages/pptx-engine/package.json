@@ -10,6 +10,7 @@
     "./group-geometry": "./src/group-geometry.ts",
     "./custgeom": "./src/custgeom.ts",
     "./table-grid": "./src/table-grid.ts",
+    "./redaction-xml": "./src/redaction-xml.ts",
     "./identity": "./src/identity.ts",
     "./chart-workbook": "./src/chart-workbook.ts",
     "./chart-part": "./src/chart-part.ts",

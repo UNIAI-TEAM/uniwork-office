@@ -45,6 +45,7 @@ import {
   loadDocxZip,
   type ContentControlSpec,
 } from '@genoffice/docx-engine'
+import type { Refused } from '../hidden'
 import type { FloatSpec } from '../../../../apps/docs/src/renderer/ai/floating-ops'
 import type { AiNotesAccess, NoteKind } from '../../../../apps/docs/src/renderer/ai/note-ops'
 import type { AiCommentsAccess } from '../../../../apps/docs/src/renderer/ai/tools'
@@ -979,6 +980,8 @@ export interface ApplyOptions {
   /** record content edits as tracked changes by this author */
   trackAuthor?: string
   mode?: BatchMode
+  /** ops to reject without running them, each with the reason */
+  refused?: Refused
 }
 
 /**
@@ -1036,9 +1039,12 @@ export async function applyDocOps(
       return true
     }
     let failed = false
+    const refusal = opts.refused?.get(index)
     const story = storyScopes(op)
     const clash = storyEditClash(doc, name)
-    if (clash) {
+    if (refusal !== undefined) {
+      failed = rejected(refusal)
+    } else if (clash) {
       failed = rejected(clash)
     } else if (story) {
       const r = story.scopes

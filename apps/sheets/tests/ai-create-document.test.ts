@@ -8,6 +8,7 @@ import {
   type ToolExecution,
 } from '../src/renderer/ai/tools'
 import { createAiDocument, type AiCreateDocumentContext } from '../src/renderer/ai/create-document'
+import { NO_REDACTIONS, buildRedactionIndex } from '../src/renderer/ai/redact'
 import type { CsvWorksheet } from '../src/renderer/csv-export'
 import type { LazyWorkbookState, UniverRuntime } from '../src/renderer/univer-state'
 
@@ -235,6 +236,7 @@ function fakeContext(
   return {
     univerRef: { current: { univerAPI } as unknown as UniverRuntime },
     lazyWorkbookRef: { current: state },
+    redactionIndexRef: { current: NO_REDACTIONS },
   }
 }
 
@@ -305,6 +307,27 @@ describe('createAiDocument (renderer bridge)', () => {
       { type: 'csv' },
     )
     expect(outcome).toMatchObject({ ok: true, hadFormulas: true })
+  })
+
+  it('makes no copy of a sheet with hidden cells, and one of the sheet beside it', async () => {
+    createDocumentBridge.mockResolvedValue({ ok: true, path: '/tmp/open.csv' })
+    const hidden = fakeSheet([['SECRET-4711']], { id: 's-1', name: 'Clients' })
+    const ctx = fakeContext([hidden, fakeSheet([['x']], { id: 's-2', name: 'Open' })])
+    const mark = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0, label: 'client' }
+    const redactionIndexRef = {
+      current: buildRedactionIndex(
+        [{ sheetName: 'Clients', marks: [mark] }],
+        [{ id: 's-1', name: 'Clients' }],
+      ),
+    }
+    for (const type of ['csv', 'xlsx'] as const) {
+      const outcome = await createAiDocument({ ...ctx, redactionIndexRef }, { type })
+      expect(outcome.ok).toBe(false)
+    }
+    expect(createDocumentBridge).not.toHaveBeenCalled()
+    await expect(
+      createAiDocument({ ...ctx, redactionIndexRef }, { type: 'csv', sheetId: 's-2' }),
+    ).resolves.toMatchObject({ ok: true })
   })
 
   it('resolves a non-active sheet by id', async () => {

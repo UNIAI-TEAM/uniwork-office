@@ -1768,10 +1768,20 @@ describe('readWorkbookRedactions', () => {
     previousFill: '#FF0000',
   }
   const STATES = [{ sheetName: 'Sheet1', marks: [MARK] }]
+  /** B2 still has the fill of a withheld cell */
+  const FILLED = {
+    'xl/_rels/workbook.xml.rels':
+      '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/styles.xml':
+      '<styleSheet><fills><fill><patternFill patternType="solid"><fgColor rgb="FFE8E1F5"/>' +
+      '</patternFill></fill></fills><cellXfs><xf fillId="0"/></cellXfs></styleSheet>',
+    'xl/worksheets/sheet1.xml':
+      '<worksheet><sheetData><row r="2"><c r="B2" s="0"/></row></sheetData></worksheet>',
+  }
 
   async function buildZip(entries: Record<string, string>): Promise<Uint8Array> {
     const zip = new JSZip()
-    for (const [name, content] of Object.entries(entries)) zip.file(name, content)
+    for (const [name, content] of Object.entries({ ...FILLED, ...entries })) zip.file(name, content)
     return zip.generateAsync({ type: 'uint8array' })
   }
 
@@ -1803,6 +1813,45 @@ describe('readWorkbookRedactions', () => {
       source: 'mirror',
       states: [{ sheetName: 'Sheet1', marks: [{ ...MARK, previousFill: undefined }] }],
     })
+  })
+
+  it('says the places are not known when the cell lost the fill', async () => {
+    const bytes = await buildZip({
+      'xl/workbook.xml': applyRedactionNameMirror(WORKBOOK_XML, STATES, ['Sheet1']),
+      'xl/worksheets/sheet1.xml': '<worksheet><sheetData/></worksheet>',
+    })
+    const t = setup({ fileBytes: bytes })
+    const wb = await t.boot()
+    expect(await t.desktop.readWorkbookRedactions({ sessionId: wb.sessionId })).toMatchObject({
+      status: 'places-unknown',
+      states: [{ sheetName: 'Sheet1', marks: [{ startRow: 1, label: 'client phone' }] }],
+    })
+  })
+
+  it('believes a record whose note fits the zip directory, with the fill lost', async () => {
+    const entries = {
+      'xl/workbook.xml': WORKBOOK_XML,
+      'xl/worksheets/sheet1.xml': '<worksheet><sheetData/></worksheet>',
+    }
+    const { files } = await JSZip.loadAsync(await buildZip(entries))
+    const parts = Object.fromEntries(
+      Object.keys(entries).map((name) => {
+        const { crc32 } = (files[name] as never as { _data: { crc32: number } })._data
+        return [name, (crc32 >>> 0).toString(16).padStart(8, '0')]
+      }),
+    )
+    const status = async (note: object) => {
+      const record = { version: 1, sheets: [{ name: 'Sheet1', marks: [MARK] }], parts: note }
+      const fileBytes = await buildZip({
+        ...entries,
+        [REDACTION_PART_PATH]: JSON.stringify(record),
+      })
+      const t = setup({ fileBytes })
+      const wb = await t.boot()
+      return (await t.desktop.readWorkbookRedactions({ sessionId: wb.sessionId })).status
+    }
+    expect(await status(parts)).toBe('ok')
+    expect(await status({ ...parts, 'xl/workbook.xml': '00000000' })).toBe('places-unknown')
   })
 
   it('returns absent (no error bar) when the workbook has neither part nor mirror', async () => {

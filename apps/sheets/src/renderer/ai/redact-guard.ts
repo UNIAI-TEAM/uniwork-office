@@ -34,8 +34,13 @@ import {
   parseRange,
   type RangeBounds,
 } from '@genoffice/xlsx-gateway/domain/cell-address'
-import { shiftMarksThroughOps } from '../redact-marks-shift'
-import { placeholderSource, type CellMark, type RedactionIndex } from './redact'
+import { markPieces } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
+import {
+  placeholderSource,
+  UNKNOWN_REDACTION_LABEL,
+  type CellMark,
+  type RedactionIndex,
+} from './redact'
 
 export interface RedactionRefusal {
   /** the whole message the model sees, naming the cell and the label */
@@ -55,20 +60,9 @@ const WRITES: Record<string, (op: Record<string, unknown>) => RangeBounds | null
   set_range: (op) => gridOf(op),
   clear_range: (op) => rangeOf(op.range),
   fill_range: (op) => rangeOf(op.target),
-  copy_range: (op) => rangeOf(op.target),
+  copy_range: (op) => targetOf(op),
   // a move clears its source and writes its target; both are checked
-  move_range: (op) => {
-    const target = rangeOf(op.target)
-    const source = rangeOf(op.source)
-    if (!target || !source) return target
-    return target.startRow === target.endRow && target.startColumn === target.endColumn
-      ? {
-          ...target,
-          endRow: target.startRow + source.endRow - source.startRow,
-          endColumn: target.startColumn + source.endColumn - source.startColumn,
-        }
-      : target
-  },
+  move_range: (op) => targetOf(op),
   convert_to_values: (op) => rangeOf(op.range),
   sort_range: (op) => rangeOf(op.range),
   find_replace: (op) => rangeOf(op.range),
@@ -95,6 +89,20 @@ const WRITES: Record<string, (op: Record<string, unknown>) => RangeBounds | null
   duplicate_sheet: () => ENTIRE_SHEET,
 }
 
+/** The cells a copy or a move writes: a target of one cell is the corner of a block like the source. */
+function targetOf(op: Record<string, unknown>): RangeBounds | null {
+  const target = rangeOf(op.target)
+  const source = rangeOf(op.source)
+  if (!target || !source) return target
+  return target.startRow === target.endRow && target.startColumn === target.endColumn
+    ? {
+        ...target,
+        endRow: target.startRow + source.endRow - source.startRow,
+        endColumn: target.startColumn + source.endColumn - source.startColumn,
+      }
+    : target
+}
+
 /** Ops that only dress cells: the cells whose fill they change, or null. */
 function refilled(op: Record<string, unknown>): RangeBounds | null {
   if (op.op !== 'format_range' || typeof op.format !== 'object' || op.format === null) return null
@@ -111,18 +119,36 @@ interface ReadSite {
   sheetId?: string | undefined
   /** a sheet named in a formula, resolved by the caller */
   sheetName?: string | undefined
+  /** read through a defined name, not written in the formula itself */
+  named?: boolean
   bounds: RangeBounds
 }
 
-const READS: Record<string, (op: Record<string, unknown>) => ReadSite[]> = {
+/** a defined name and what it stands for, as the workbook keeps it */
+export interface NamedFormula {
+  readonly name: string
+  readonly ref: string
+}
+
+const READS: Record<
+  string,
+  (op: Record<string, unknown>, refs: (formula: unknown) => ReadSite[]) => ReadSite[]
+> = {
   copy_range: (op) => sourceOf(op),
   move_range: (op) => sourceOf(op),
   fill_range: (op) => sourceOf(op),
-  set_formula: (op) => formulaRefs(op.formula),
-  set_cell: (op) => formulaRefs(op.value),
-  set_range: (op) => {
+  // the pivot bakes the values of its source into cells of its own
+  add_pivot: (op) => {
+    const bounds = rangeOf(op.sourceRange)
+    return bounds ? [{ bounds }] : []
+  },
+  // a formula may read the cells through the name later
+  add_defined_name: (op, refs) => refs(asFormula(op.ref)),
+  set_formula: (op, refs) => refs(op.formula),
+  set_cell: (op, refs) => refs(op.value),
+  set_range: (op, refs) => {
     const values = Array.isArray(op.values) ? op.values : []
-    return values.flatMap((row) => (Array.isArray(row) ? row.flatMap(formulaRefs) : []))
+    return values.flatMap((row) => (Array.isArray(row) ? row.flatMap(refs) : []))
   },
 }
 
@@ -136,16 +162,40 @@ function sourceOf(op: Record<string, unknown>): ReadSite[] {
 const FORMULA_REF =
   /(?:(?:'((?:[^']|'')+)'|([A-Za-z_][\w.]*))!)?(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?|\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?\d+:\$?\d+)(?![\w(])/g
 
-function formulaRefs(value: unknown): ReadSite[] {
-  if (typeof value !== 'string' || !value.startsWith('=')) return []
-  const bare = value.replace(/"(?:[^"]|"")*"/g, '""')
+const NAME_IN_FORMULA =
+  /(?<![\p{L}\p{N}_.\\])[\p{L}_\\][\p{L}\p{N}_.\\]*(?!\s*[(!'\p{L}\p{N}_.\\])/gu
+
+const asFormula = (value: unknown): unknown =>
+  typeof value === 'string' && !value.startsWith('=') ? `=${value}` : value
+
+/**
+ * `names`: the defined names a formula may use in the place of an address, by
+ * lower-case name. A name may stand for another one; each is followed once.
+ */
+function formulaRefs(
+  value: unknown,
+  names: ReadonlyMap<string, readonly NamedFormula[]>,
+): ReadSite[] {
   const out: ReadSite[] = []
-  for (const m of bare.matchAll(FORMULA_REF)) {
-    const ref = m[3]!.replace(/\$/g, '')
-    const bounds = refBounds(ref)
-    if (!bounds) continue
-    const sheetName = m[1]?.replace(/''/g, "'") ?? m[2]
-    out.push({ sheetName, bounds })
+  const followed = new Set<string>()
+  const formulas = [value]
+  // grows while it is walked: what a name stands for is read like the formula itself
+  for (const [at, formula] of formulas.entries()) {
+    if (typeof formula !== 'string' || !formula.startsWith('=')) continue
+    const bare = formula.replace(/"(?:[^"]|"")*"/g, '""')
+    for (const used of names.size > 0 ? (bare.match(NAME_IN_FORMULA) ?? []) : []) {
+      const key = used.toLowerCase()
+      if (followed.has(key)) continue
+      followed.add(key)
+      for (const { ref } of names.get(key) ?? []) formulas.push(asFormula(ref))
+    }
+    for (const m of bare.matchAll(FORMULA_REF)) {
+      const ref = m[3]!.replace(/\$/g, '')
+      const bounds = refBounds(ref)
+      if (!bounds) continue
+      const sheetName = m[1]?.replace(/''/g, "'") ?? m[2]
+      out.push({ sheetName, bounds, ...(at > 0 ? { named: true } : {}) })
+    }
   }
   return out
 }
@@ -186,11 +236,15 @@ const SHIFTS: Record<string, (op: Record<string, unknown>) => (mark: CellMark) =
   },
 }
 
+type Move = Parameters<typeof markPieces>[1][number]
+
+/** The marks after one move. Not through `../redact-marks-shift`: the command line reads this file without the app. */
+function movedMarks(marks: readonly CellMark[], move: Move): CellMark[] {
+  return marks.flatMap((mark) => markPieces(mark, [move]).map((area) => ({ ...mark, ...area })))
+}
+
 /** How the cells of the sheet move with an op, as the journal writes it down. */
-const MOVES: Record<
-  string,
-  (op: Record<string, unknown>) => Parameters<typeof shiftMarksThroughOps>[1][number]
-> = {
+const MOVES: Record<string, (op: Record<string, unknown>) => Move> = {
   insert_rows: (op) => ({ kind: 'insert-rows', index: rowStart(op.row), count: spanOf(op.count) }),
   delete_rows: (op) => ({ kind: 'remove-rows', index: rowStart(op.row), count: spanOf(op.count) }),
   insert_cols: (op) => ({
@@ -346,8 +400,21 @@ export function redactGuardForOps(
   index: RedactionIndex,
   sheetNameOf: (sheetId: string) => string | undefined = () => undefined,
   sheetIdOf: (sheetName: string) => string | undefined = () => undefined,
+  names: readonly NamedFormula[] = [],
+  sheetIds: readonly string[] = index.sheetIds,
 ): RedactionRefusal | null {
   if (index.isEmpty) return null
+  if (index.closed) {
+    return { reason: index.whyClosed?.() ?? '', label: UNKNOWN_REDACTION_LABEL, where: '' }
+  }
+  const byName = new Map<string, NamedFormula[]>()
+  for (const entry of names) {
+    const key = entry.name.toLowerCase()
+    const same = byName.get(key)
+    if (same) same.push(entry)
+    else byName.set(key, [entry])
+  }
+  const refs = (formula: unknown): ReadSite[] => formulaRefs(formula, byName)
   const moved = new Map<string, readonly CellMark[]>()
   const marksFor = (id: string) => moved.get(id) ?? index.marksFor(id)
   const renamed = new Map<string, string>()
@@ -361,20 +428,25 @@ export function redactGuardForOps(
     const name = String(op.op ?? '')
     if (!name) continue
     const sheetId = typeof op.sheetId === 'string' ? idOf(op.sheetId) : ''
-    if (!sheetId) continue
-    if (name === 'rename_sheet' && typeof op.name === 'string') {
+    if (sheetId && name === 'rename_sheet' && typeof op.name === 'string') {
       renamed.set(op.name.trim().toLowerCase(), sheetId)
     }
 
     const reads = READS[name]
     if (reads) {
-      for (const site of reads(op)) {
-        let readSheetId: string | undefined = sheetId
-        if (site.sheetId !== undefined) readSheetId = idOf(site.sheetId)
+      const reached = reads(op, refs).flatMap((site) => {
+        let id: string | undefined = sheetId
+        if (site.sheetId !== undefined) id = idOf(site.sheetId)
         else if (site.sheetName !== undefined)
-          readSheetId = comingName(site.sheetName) ?? sheetIdOf(site.sheetName)
-        if (!readSheetId) continue
-        for (const mark of marksFor(readSheetId)) {
+          id = (site.named ? undefined : comingName(site.sheetName)) ?? sheetIdOf(site.sheetName)
+        // a name that does not say its sheet is read on whichever sheet uses it
+        if (id === '') return sheetIds.map((any) => ({ readSheetId: any, site }))
+        return id === undefined ? [] : [{ readSheetId: id, site }]
+      })
+      for (const { readSheetId, site } of reached) {
+        // what a name stands for is given as it was before the batch, like the first marks
+        const at = site.named ? index.marksFor(readSheetId) : marksFor(readSheetId)
+        for (const mark of at) {
           if (!intersects(mark, site.bounds)) continue
           return refusalAt(
             mark,
@@ -387,6 +459,7 @@ export function redactGuardForOps(
       }
     }
 
+    if (!sheetId) continue
     const marks = marksFor(sheetId)
     if (marks.length === 0) continue
     const sheetName = sheetNameOf(sheetId)
@@ -403,7 +476,7 @@ export function redactGuardForOps(
           `${name} would shift a cell withheld from the model out from under its mark`,
         )
       }
-      moved.set(sheetId, shiftMarksThroughOps(marks, [MOVES[name]!(op)]))
+      moved.set(sheetId, movedMarks(marks, MOVES[name]!(op)))
       continue
     }
 
@@ -434,7 +507,7 @@ export function redactGuardForOps(
       )
     }
     const move = MOVES[name]
-    if (move) moved.set(sheetId, shiftMarksThroughOps(marks, [move(op)]))
+    if (move) moved.set(sheetId, movedMarks(marks, move(op)))
   }
   return null
 }
@@ -444,12 +517,15 @@ export function redactGuardForWorkbook(
   ops: readonly unknown[],
   index: RedactionIndex,
   sheets: readonly { readonly id: string; readonly name: string }[],
+  names: readonly NamedFormula[] = [],
 ): RedactionRefusal | null {
   return redactGuardForOps(
     ops,
     index,
     (id) => sheets.find((sheet) => sheet.id === id)?.name,
     (name) => sheets.find((sheet) => sheet.name.toLowerCase() === name.toLowerCase())?.id,
+    names,
+    sheets.map((sheet) => sheet.id),
   )
 }
 

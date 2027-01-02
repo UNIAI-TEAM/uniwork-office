@@ -2,6 +2,7 @@ import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 import { applyCellEditsToXlsx, assertOnlyTouchedEntriesChanged } from '../src/gateway/xlsx-gateway'
 import { parseRedactionNameMirror, parseRedactionPart } from '../src/gateway/xlsx-redaction'
+import { readRedactions } from '../src/gateway/xlsx-redaction-read'
 import { parseRelationships, type SheetEditPlan } from '../src/gateway/xlsx-sheets'
 import {
   PERSON_ID,
@@ -123,6 +124,30 @@ describe('rich worksheet copies', () => {
         'Data Copy',
       ])
       expect(mirrored.map((state) => state.sheetName).sort()).toEqual(['Data', 'Data Copy'])
+    },
+  )
+
+  it.each([false, true])(
+    'copies no mark the file is not sure of: the sign instead of a record (mirror only: %s)',
+    async (mirrorOnly) => {
+      const source = Buffer.from(await richSheetWorkbook({ mirrorOnly, moved: true }))
+      const { buffer } = await applyCellEditsToXlsx(source, [], [], [], duplicate())
+      const zip = await JSZip.loadAsync(buffer)
+      expect(zip.file('xl/gxRedactions.json')).toBe(null)
+      expect(await text(zip, 'xl/workbook.xml')).toContain(
+        '<definedName name="_gxRedactionPlacesUnknown" hidden="1">',
+      )
+      expect(
+        await readRedactions({
+          has: async (path) => zip.file(path) !== null,
+          readText: (path) => text(zip, path),
+        }),
+      ).toMatchObject({
+        status: 'places-unknown',
+        states: [
+          { sheetName: 'Data', marks: [{ startRow: 1, endRow: 1, label: 'Internal budget' }] },
+        ],
+      })
     },
   )
 

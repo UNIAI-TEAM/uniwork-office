@@ -28,7 +28,7 @@
 import { CellValueType, type ICellData } from '@univerjs/core'
 import { NO_FILL_STYLE } from './edit-journal'
 import type { UniverRuntime, UniverWorksheet } from './univer-state'
-import { normalizeHexColor } from './selection-format'
+import { MARK_FILL, isMarkFill, normalizeHexColor } from '@genoffice/xlsx-gateway/domain/mark-fill'
 
 /**
  * The tint a withheld cell carries.
@@ -38,12 +38,7 @@ import { normalizeHexColor } from './selection-format'
  * Light enough that the cell's own black text stays readable — the value is
  * still the reader's, and they have to be able to check it.
  */
-export const MARK_FILL = '#E8E1F5'
-
-/** Whether a fill is the one a withheld cell carries, in any form it is written in. */
-export function isMarkFill(color: unknown): boolean {
-  return typeof color === 'string' && normalizeHexColor(color) === MARK_FILL
-}
+export { MARK_FILL, isMarkFill }
 
 /** The range facade the grid hands out, derived rather than imported so the
  *  tint and the grid can never disagree about which Univer this is. */

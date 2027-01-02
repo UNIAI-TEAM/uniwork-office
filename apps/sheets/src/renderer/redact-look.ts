@@ -72,6 +72,7 @@ export class RedactionLook {
 
   /** `marks`, and every cell that only looks hidden. */
   over(marks: RedactionIndex): RedactionIndex {
+    if (marks.closed) return marks
     const areas = (sheetId: string): CellMark[] =>
       this.areas(sheetId).map((area) => ({ ...area, label: UNKNOWN_REDACTION_LABEL }))
     return {
