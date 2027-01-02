@@ -80,6 +80,7 @@ export type { MindPrepared, MindSendOptions, MindTurnEvents, MindTurnOptions } f
 export type {
   MindFrame,
   MindMessage,
+  MindPicture,
   MindToolCall,
   MindToolResult,
   MindToolSpec,
