@@ -298,6 +298,10 @@ export interface ClarifyQuestion {
 export interface FileOpConfirm {
   summary: string
   detail?: string
+  /** the open document, which unsaved edits are saved into first */
+  name: string
+  /** the file the operation writes */
+  file: string
 }
 
 export type CropRect = { l: number; t: number; r: number; b: number }
@@ -2015,10 +2019,10 @@ const reloadedNote = (pageCount: number): string =>
 /** Gate shared by the file-level tools: null = confirmed, otherwise the output to return */
 async function fileOpGate(
   deps: PdfAiDeps,
-  req: FileOpConfirm,
+  req: Omit<FileOpConfirm, 'name'>,
   signal?: AbortSignal,
 ): Promise<string | null> {
-  if (await deps.confirmFileOp(req, signal)) return null
+  if (await deps.confirmFileOp({ ...req, name: deps.fileName() }, signal)) return null
   return signal?.aborted ? STOPPED_OUTPUT : DECLINED_OUTPUT
 }
 
@@ -2116,7 +2120,7 @@ async function setPageSizeTool(
   }
   const summary = t('aiToolSetPageSize', { size: label })
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary }, signal)
+  const denied = await fileOpGate(deps, { summary, file: deps.fileName() }, signal)
   if (denied) return { output: denied, summary }
   const r = await deps.setPageSize(size.w, size.h)
   if (!r.ok) return err(r.error, summary)
@@ -2151,7 +2155,7 @@ async function cropPagesTool(
   const pct = (v: number) => Math.round(v * 100)
   const summary = t('aiToolCropPages', { pages: range.label, w: pct(rt - l), h: pct(b - tp) })
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary }, signal)
+  const denied = await fileOpGate(deps, { summary, file: deps.fileName() }, signal)
   if (denied) return { output: denied, summary }
   if (!rangeStillValid(deps, input.pages, range.map))
     return { output: LAYOUT_CHANGED_OUTPUT, summary }
@@ -2174,7 +2178,12 @@ async function extractPagesTool(
   if ('bad' in range) return err(range.bad, t('aiToolExtractPages', { pages: '?' }))
   const summary = t('aiToolExtractPages', { pages: range.label })
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary, detail: t('aiFileOpNewFile') }, signal)
+  // the name the save dialog suggests
+  const first = range.vis[0]! + 1
+  const last = range.vis.at(-1)! + 1
+  const pages = first === last ? `p${first}` : `p${first}-${last}`
+  const file = `${deps.fileName().replace(/\.pdf$/i, '')}-${pages}.pdf`
+  const denied = await fileOpGate(deps, { summary, file, detail: t('aiFileOpNewFile') }, signal)
   if (denied) return { output: denied, summary }
   if (!rangeStillValid(deps, input.pages, range.map))
     return { output: LAYOUT_CHANGED_OUTPUT, summary }
@@ -2203,7 +2212,9 @@ async function splitPdfTool(
     )
   }
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary, detail: t('aiFileOpPickFolder') }, signal)
+  const base = deps.fileName().replace(/\.pdf$/i, '')
+  const file = `${base}-1.pdf, ${base}-2.pdf, …`
+  const denied = await fileOpGate(deps, { summary, file, detail: t('aiFileOpPickFolder') }, signal)
   if (denied) return { output: denied, summary }
   if (deps.pageOrder().length !== total) return { output: LAYOUT_CHANGED_OUTPUT, summary }
   const r = await deps.splitPdf(n)
@@ -2225,7 +2236,8 @@ async function splitPagesTool(
   const summary = t('aiToolSplitPages', { n: Number.isFinite(n) ? n : '?' })
   if (n !== 2 && n !== 4 && n !== 9) return err('per_page must be 2, 4, or 9', summary)
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary, detail: t('aiFileOpNewFile') }, signal)
+  const file = `${deps.fileName().replace(/\.pdf$/i, '')}-split.pdf`
+  const denied = await fileOpGate(deps, { summary, file, detail: t('aiFileOpNewFile') }, signal)
   if (denied) return { output: denied, summary }
   const r = await deps.splitPages(n)
   if (!r.ok) return err(r.error, summary)
@@ -2251,7 +2263,8 @@ async function mergePagesTool(
     return err('direction must be horizontal or vertical', summary)
   }
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary, detail: t('aiFileOpNewFile') }, signal)
+  const file = `${deps.fileName().replace(/\.pdf$/i, '')}-${n}in1.pdf`
+  const denied = await fileOpGate(deps, { summary, file, detail: t('aiFileOpNewFile') }, signal)
   if (denied) return { output: denied, summary }
   const r = await deps.mergePages(n, direction, input.separator === true)
   if (!r.ok) return err(r.error, summary)
@@ -2272,7 +2285,11 @@ async function replacePagesTool(
   if ('bad' in range) return err(range.bad, t('aiToolReplacePages', { pages: '?' }))
   const summary = t('aiToolReplacePages', { pages: range.label })
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary, detail: t('aiFileOpPickFile') }, signal)
+  const denied = await fileOpGate(
+    deps,
+    { summary, file: deps.fileName(), detail: t('aiFileOpPickFile') },
+    signal,
+  )
   if (denied) return { output: denied, summary }
   if (!rangeStillValid(deps, input.pages, range.map))
     return { output: LAYOUT_CHANGED_OUTPUT, summary }

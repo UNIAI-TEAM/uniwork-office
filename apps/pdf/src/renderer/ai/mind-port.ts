@@ -4,7 +4,8 @@
  * is one step of the undo key, and hand edits are paused from its first moment to its last.
  */
 import type { AgentSkill, MindEditorPort, MindUndoKeys } from '@genoffice/agent-core'
-import type { RunUndoState } from './edit-history'
+import type { EditHistory, RunUndoState } from './edit-history'
+import { FILE_LEVEL_TOOLS } from './pdf-skill'
 
 export const MIND_RUN_PREFIX = 'mind-'
 
@@ -36,11 +37,23 @@ export interface PdfMindTurn {
   /** the undo step the turn left, as it stands in the history now */
   step: unknown
   undone: boolean
+  /** a file operation wrote a file: no key takes that step back */
+  wrote: boolean
 }
 
 export type PdfMindPort = MindEditorPort<PdfMindTurn> & {
   /** the panel is going: what is open closes now, without waiting for a tool */
   dispose(): void
+}
+
+/**
+ * The file was read from disk again (a save, a page operation, a new version), which ends the
+ * history and with it an open run's base. A Mind run starts again from the file as read, so the
+ * undo key still takes back what the turn does from here on.
+ */
+export function restartMindRun<S extends object>(history: EditHistory<S>, current: () => S): void {
+  const runId = history.activeRunId
+  if (runId?.startsWith(MIND_RUN_PREFIX)) history.beginRun(runId, current())
 }
 
 /** `host` is read at each call, so the port stays one object while App re-renders around it. */
@@ -73,7 +86,8 @@ export function createPdfMindPort(skill: AgentSkill, host: () => PdfMindHost): P
 
   /** where the turn's step is now, or undefined once nothing of the turn is left to take back */
   const standing = (point: PdfMindTurn): RunUndoState | 'lost' | undefined => {
-    if (!point.over) return 'lost'
+    // also for a turn that only wrote a file: the line must not stand as if the key covered it
+    if (!point.over || point.wrote) return 'lost'
     const { history } = host()
     const state = history.state(point.id)
     if (state === 'ready') {
@@ -101,9 +115,12 @@ export function createPdfMindPort(skill: AgentSkill, host: () => PdfMindHost): P
       },
       buildContext: () => skill.buildContext?.() ?? '',
       executeTool(call, signal) {
+        const mine = turn
         const work = (async () => {
           try {
-            return await skill.executeTool(call, signal)
+            const execution = await skill.executeTool(call, signal)
+            if (mine && execution.mutated && FILE_LEVEL_TOOLS.includes(call.name)) mine.wrote = true
+            return execution
           } finally {
             // the App draws what a tool set in its state on the next tick, and the history
             // reads it there
@@ -129,6 +146,7 @@ export function createPdfMindPort(skill: AgentSkill, host: () => PdfMindHost): P
         reloads: 0,
         step: undefined,
         undone: false,
+        wrote: false,
       }
       // while the last turn's tool still writes, its run stays the open one
       if (!settling) begin(turn)

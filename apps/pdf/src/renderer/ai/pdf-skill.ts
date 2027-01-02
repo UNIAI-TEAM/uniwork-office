@@ -96,7 +96,7 @@ const IMAGE_EDIT_TOOLS: readonly string[] = [
 ]
 
 /** tools that save the file and rewrite it on disk / on the server: never on a UniWork-bound document (policy Q3, Q4) */
-const FILE_LEVEL_TOOLS: readonly string[] = [
+export const FILE_LEVEL_TOOLS: readonly string[] = [
   'set_page_size',
   'crop_pages',
   'replace_pages',

@@ -46,7 +46,9 @@ export function FileOpConfirmCard({
       <div className="ai-confirm-title">{t('aiFileOpConfirmTitle')}</div>
       <div className="ai-confirm-summary">{req.summary}</div>
       {req.detail && <div className="ai-confirm-detail">{req.detail}</div>}
-      <div className="ai-confirm-warning">{t('aiFileOpConfirmWarning')}</div>
+      <div className="ai-confirm-warning">
+        {t('aiFileOpConfirmWarning', { name: req.name, file: req.file })}
+      </div>
       <div className="ai-confirm-actions">
         <button type="button" className="pdf-modal-btn" onClick={() => onSettle(false)}>
           {t('cancel')}

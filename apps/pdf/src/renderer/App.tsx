@@ -7,7 +7,7 @@ import { GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { AiDockPanel } from './ai/AiDockPanel'
-import { MIND_RUN_PREFIX } from './ai/mind-port'
+import { MIND_RUN_PREFIX, restartMindRun } from './ai/mind-port'
 import { useMindHost } from './ai/use-mind-host'
 import { aiRunSaveOffer, nameCandidateFromInserts, saveNameFor } from './ai-save-offer'
 import { AiAskPopover, type AskAnchorRect } from './AiAskPopover'
@@ -435,7 +435,7 @@ import { buildOcrBakeInserts, ocrBakeForSave } from './ocr-bake'
 import { planEditOps, reduceBucket } from './edit-ops'
 import type { Bucket, Op, OpContext, PlanResult } from './edit-ops'
 import { annotDeleteInput, rectsNear } from './edit-state'
-import { EditHistory, sameEditSnapshot, type RunUndoDeps } from './ai/edit-history'
+import { EditHistory, sameEditSnapshot, swapQueuedMarks, type RunUndoDeps } from './ai/edit-history'
 import { EditsPausedNotice } from './ai/EditsPausedNotice'
 import { ConvertProgressToast, usePdfConvertProgress } from './convert-progress-toast'
 import type {
@@ -853,6 +853,9 @@ export default function App() {
   const [redactions, setRedactions] = useState<LocalRedaction[]>([])
   const redactionsRef = useRef(redactions)
   redactionsRef.current = redactions
+  const aiRedactionsRef = useRef<LocalRedaction[]>([])
+  /** the last Mind turn of the undo history: autosave waits while its step is the latest one */
+  const mindRunRef = useRef<string | null>(null)
   const [redactFindOpen, setRedactFindOpen] = useState(false)
   const redactFindWrapRef = useRef<HTMLDivElement | null>(null)
   const redactionApplyConfirmedRef = useRef(false)
@@ -2125,6 +2128,7 @@ export default function App() {
       setSelected(null)
       setDeleteToast(false)
       history.clear()
+      aiRedactionsRef.current = []
       setHistoryReloads((historyReloadsRef.current += 1))
       writtenClearsRef.current += 1
       setWritten({ undo: [], redo: [] }, stepReloadsRef.current === 0)
@@ -2953,6 +2957,7 @@ export default function App() {
     deleted: deletedRef.current,
     order: orderRef.current,
     metadata: metadataRef.current,
+    aiRedactions: aiRedactionsRef.current,
   })
 
   const pushUndo = (coalesceKey?: string) => {
@@ -3132,6 +3137,12 @@ export default function App() {
     ])
 
   const applySnapshot = (s: EditSnapshot) => {
+    const aiMarks = aiRedactionsRef.current
+    if (s.aiRedactions && s.aiRedactions !== aiMarks) {
+      redactionsRef.current = swapQueuedMarks(redactionsRef.current, aiMarks, s.aiRedactions)
+      aiRedactionsRef.current = s.aiRedactions
+      setRedactions(redactionsRef.current)
+    }
     markupsRef.current = s.markups
     formEditsRef.current = s.formEdits
     formWidgetEditsRef.current = s.formWidgetEdits
@@ -3170,12 +3181,9 @@ export default function App() {
     setSelected(null)
   }
 
-  // A Mind turn that saves the file meanwhile, or meets a new version of it, has lost its run's
-  // base: the run starts again from the file as read, so the undo key still takes back what the
-  // turn does from here on
+  // after the render that holds the file as read
   useEffect(() => {
-    const runId = history.activeRunId
-    if (runId?.startsWith(MIND_RUN_PREFIX)) history.beginRun(runId, snapshot())
+    restartMindRun(history, snapshot)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per read of the file
   }, [historyReloads])
 
@@ -3205,6 +3213,7 @@ export default function App() {
       },
       begin: (runId) => {
         coalesceKeyRef.current = null
+        if (runId.startsWith(MIND_RUN_PREFIX)) mindRunRef.current = runId
         history.beginRun(runId, snapshot())
       },
       end: (runId, mutated) => {
@@ -6246,6 +6255,13 @@ export default function App() {
     setRedactions(next)
   }
 
+  /** the marks an AI tool queues belong to its run's undo step */
+  const appendAiRedactions: typeof appendRedactions = (marks) => {
+    const held = redactionsRef.current.length
+    appendRedactions(marks)
+    aiRedactionsRef.current = [...aiRedactionsRef.current, ...redactionsRef.current.slice(held)]
+  }
+
   /** Queue redaction marks over every hit of the patterns; the user still reviews and applies */
   const markSensitive = async (
     patterns: readonly RedactPattern[],
@@ -6337,8 +6353,10 @@ export default function App() {
   useAutosave(
     () =>
       cap('autoSave') &&
-      // a save in the middle of an AI run would cut its one undo step in two
+      // a save in the middle of an AI run would cut its one undo step in two, and one right
+      // after a Mind turn would take away the undo the panel has just offered
       !history.runOpen &&
+      !(mindRunRef.current && history.runState(mindRunRef.current) === 'ready') &&
       savedOnceRef.current &&
       ordinaryDirty &&
       saveInFlightRef.current === null &&
@@ -8479,7 +8497,7 @@ export default function App() {
     outline: () => outline,
     searchIndex: getSearchIndex,
     redactionCount: () => redactionsRef.current.length,
-    addRedactions: appendRedactions,
+    addRedactions: appendAiRedactions,
     isDeleted: (i) => deletedRef.current.has(i),
     gotoPage: (p) => {
       if (orderRef.current !== order) {

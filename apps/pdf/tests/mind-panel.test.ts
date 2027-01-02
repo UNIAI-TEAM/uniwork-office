@@ -86,6 +86,11 @@ function app() {
     metadata: () => ({}),
     pendingSummary: () => '',
     annotationSummary: () => '',
+    setPageSize: async () => {
+      // the App saves, rewrites the file and reads it again
+      history.clear()
+      return { ok: true as const, pageCount: pages }
+    },
     insertBlankPage: () => {
       if (!history.mayEdit()) return { ok: false as const, error: 'paused' }
       history.push({ pages })
@@ -172,6 +177,20 @@ describe('the PDF’s Mind dock', () => {
     expect(w.history.runOpen).toBe(false)
     expect(w.server.stops).toEqual(['T1'])
     expect(mindRun.mock.calls.at(-1)![0]).toBe(false)
+  })
+
+  it('asks before a page operation, naming the file, and claims no undo key for it', async () => {
+    const w = await ask([ADD_A_PAGE, { id: 's', name: 'set_page_size', input: { preset: 'A4' } }])
+    const card = el.querySelector('.ai-confirm-card')!
+    expect(card.textContent).toContain('Tệp được ghi: Bao cao.pdf.')
+    expect(card.textContent).toContain('Ctrl+Z không lấy lại được bước này.')
+    await act(async () => button('Xác nhận')!.click())
+    await settle()
+    await settle()
+
+    expect(el.textContent).toContain(mindText(lang, 'noUndo'))
+    expect(el.textContent).not.toContain(mindText(lang, 'undoKeysDocument', { keys: 'Ctrl+Z' }))
+    expect(w.history.runOpen).toBe(false)
   })
 
   it('answers the waiting card, and the turn goes on', async () => {

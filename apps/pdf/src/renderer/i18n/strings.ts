@@ -545,7 +545,8 @@ export const strings = {
     aiToolClarify: '收集需求问卷',
     aiToolClarifySkipped: '跳过了问卷',
     aiFileOpConfirmTitle: '确认文件操作',
-    aiFileOpConfirmWarning: '未保存的修改将被保存，磁盘上的文件将被重写，此操作无法撤销。',
+    aiFileOpConfirmWarning:
+      '未保存的修改将先保存到 {name}。将写入的文件：{file}。Ctrl+Z 无法撤销此步骤。',
     aiFileOpConfirm: '确认',
     aiFileOpNewFile: '结果将写入新文件并在新标签页打开；当前文档保留全部页面。',
     aiFileOpPickFolder:
@@ -1038,7 +1039,7 @@ export const strings = {
     aiToolClarifySkipped: 'Questionnaire skipped',
     aiFileOpConfirmTitle: 'Confirm file operation',
     aiFileOpConfirmWarning:
-      'Unsaved edits will be saved and the file on disk rewritten. This cannot be undone.',
+      'Unsaved edits are saved into {name} first. File written: {file}. Ctrl+Z does not take this back.',
     aiFileOpConfirm: 'Confirm',
     aiFileOpNewFile:
       'The result is written to a new file and opened in a new tab; the current document keeps its pages.',
@@ -1541,7 +1542,7 @@ export const strings = {
     aiToolClarifySkipped: 'Kérdőív kihagyva',
     aiFileOpConfirmTitle: 'Fájlművelet megerősítése',
     aiFileOpConfirmWarning:
-      'A mentetlen módosítások mentődnek, és a lemezen lévő fájl felülíródik. Ez a művelet nem vonható vissza.',
+      'A mentetlen módosítások először ide mentődnek: {name}. A kiírt fájl: {file}. Ezt a lépést a Ctrl+Z nem vonja vissza.',
     aiFileOpConfirm: 'Megerősítés',
     aiFileOpNewFile:
       'Az eredmény új fájlba íródik, és új lapon nyílik meg; az aktuális dokumentum megtartja az oldalait.',
@@ -2045,7 +2046,7 @@ export const strings = {
     aiToolClarifySkipped: 'Đã bỏ qua bảng câu hỏi',
     aiFileOpConfirmTitle: 'Xác nhận thao tác tệp',
     aiFileOpConfirmWarning:
-      'Các chỉnh sửa chưa lưu sẽ được lưu và tệp trên đĩa sẽ được ghi đè. Hành động này không thể hoàn tác.',
+      'Chỉnh sửa chưa lưu sẽ được lưu vào {name} trước. Tệp được ghi: {file}. Ctrl+Z không lấy lại được bước này.',
     aiFileOpConfirm: 'Xác nhận',
     aiFileOpNewFile:
       'Kết quả được ghi vào một tệp mới và mở trong tab mới; tài liệu hiện tại vẫn giữ nguyên các trang.',
@@ -2547,7 +2548,7 @@ export const strings = {
     aiToolClarifySkipped: 'アンケートをスキップ',
     aiFileOpConfirmTitle: 'ファイル操作の確認',
     aiFileOpConfirmWarning:
-      '未保存の編集が保存され、ディスク上のファイルが書き換えられます。この操作は取り消せません。',
+      '未保存の編集は先に {name} に保存されます。書き込まれるファイル: {file}。この操作は Ctrl+Z で元に戻せません。',
     aiFileOpConfirm: '確認',
     aiFileOpNewFile:
       '結果は新しいファイルに書き出され、新しいタブで開きます。現在の文書のページはそのまま残ります。',
@@ -3046,7 +3047,7 @@ export const strings = {
     aiToolClarifySkipped: '설문 건너뜀',
     aiFileOpConfirmTitle: '파일 작업 확인',
     aiFileOpConfirmWarning:
-      '저장되지 않은 편집이 저장되고 디스크의 파일이 다시 작성됩니다. 이 작업은 실행 취소할 수 없습니다.',
+      '저장되지 않은 편집은 먼저 {name}에 저장됩니다. 기록되는 파일: {file}. 이 단계는 Ctrl+Z로 되돌릴 수 없습니다.',
     aiFileOpConfirm: '확인',
     aiFileOpNewFile:
       '결과는 새 파일로 저장되어 새 탭에서 열립니다. 현재 문서의 페이지는 그대로 유지됩니다.',
@@ -3553,7 +3554,7 @@ export const strings = {
     aiToolClarifySkipped: 'Questionnaire ignoré',
     aiFileOpConfirmTitle: "Confirmer l'opération sur le fichier",
     aiFileOpConfirmWarning:
-      'Les modifications non enregistrées seront enregistrées et le fichier sur le disque réécrit. Cette action est irréversible.',
+      'Les modifications non enregistrées sont d’abord enregistrées dans {name}. Fichier écrit : {file}. Ctrl+Z n’annule pas cette étape.',
     aiFileOpConfirm: 'Confirmer',
     aiFileOpNewFile:
       'Le résultat est écrit dans un nouveau fichier ouvert dans un nouvel onglet ; le document actuel conserve ses pages.',
@@ -4066,7 +4067,7 @@ export const strings = {
     aiToolClarifySkipped: 'Fragebogen übersprungen',
     aiFileOpConfirmTitle: 'Dateivorgang bestätigen',
     aiFileOpConfirmWarning:
-      'Ungespeicherte Änderungen werden gespeichert und die Datei auf der Festplatte neu geschrieben. Dies kann nicht rückgängig gemacht werden.',
+      'Ungespeicherte Änderungen werden zuerst in {name} gespeichert. Geschriebene Datei: {file}. Strg+Z nimmt diesen Schritt nicht zurück.',
     aiFileOpConfirm: 'Bestätigen',
     aiFileOpNewFile:
       'Das Ergebnis wird in eine neue Datei geschrieben und in einem neuen Tab geöffnet; das aktuelle Dokument behält seine Seiten.',
@@ -4576,7 +4577,7 @@ export const strings = {
     aiToolClarifySkipped: 'Cuestionario omitido',
     aiFileOpConfirmTitle: 'Confirmar operación de archivo',
     aiFileOpConfirmWarning:
-      'Los cambios sin guardar se guardarán y el archivo en disco se reescribirá. Esta acción no se puede deshacer.',
+      'Los cambios sin guardar se guardan primero en {name}. Archivo escrito: {file}. Ctrl+Z no deshace este paso.',
     aiFileOpConfirm: 'Confirmar',
     aiFileOpNewFile:
       'El resultado se escribe en un archivo nuevo que se abre en una pestaña nueva; el documento actual conserva sus páginas.',
@@ -5078,7 +5079,7 @@ export const strings = {
     aiToolClarifySkipped: 'ข้ามแบบสอบถาม',
     aiFileOpConfirmTitle: 'ยืนยันการดำเนินการกับไฟล์',
     aiFileOpConfirmWarning:
-      'การแก้ไขที่ยังไม่บันทึกจะถูกบันทึกและไฟล์ในดิสก์จะถูกเขียนใหม่ การดำเนินการนี้ไม่สามารถเลิกทำได้',
+      'การแก้ไขที่ยังไม่บันทึกจะถูกบันทึกลงใน {name} ก่อน ไฟล์ที่เขียน: {file} กด Ctrl+Z เพื่อย้อนขั้นตอนนี้ไม่ได้',
     aiFileOpConfirm: 'ยืนยัน',
     aiFileOpNewFile:
       'ผลลัพธ์จะถูกเขียนเป็นไฟล์ใหม่และเปิดในแท็บใหม่ เอกสารปัจจุบันยังคงหน้าทั้งหมดไว้',
@@ -5580,7 +5581,7 @@ export const strings = {
     aiToolClarifySkipped: 'Kuesioner dilewati',
     aiFileOpConfirmTitle: 'Konfirmasi operasi berkas',
     aiFileOpConfirmWarning:
-      'Perubahan yang belum disimpan akan disimpan dan berkas di disk akan ditulis ulang. Tindakan ini tidak dapat dibatalkan.',
+      'Perubahan yang belum disimpan disimpan dulu ke {name}. Berkas yang ditulis: {file}. Ctrl+Z tidak membatalkan langkah ini.',
     aiFileOpConfirm: 'Konfirmasi',
     aiFileOpNewFile:
       'Hasilnya ditulis ke berkas baru dan dibuka di tab baru; dokumen saat ini tetap mempertahankan halamannya.',
@@ -6086,7 +6087,7 @@ export const strings = {
     aiToolClarifySkipped: 'Опрос пропущен',
     aiFileOpConfirmTitle: 'Подтвердите операцию с файлом',
     aiFileOpConfirmWarning:
-      'Несохранённые изменения будут сохранены, а файл на диске перезаписан. Это действие нельзя отменить.',
+      'Несохранённые изменения сначала сохраняются в {name}. Записываемый файл: {file}. Ctrl+Z не отменяет этот шаг.',
     aiFileOpConfirm: 'Подтвердить',
     aiFileOpNewFile:
       'Результат записывается в новый файл и открывается в новой вкладке; текущий документ сохраняет свои страницы.',
@@ -6587,7 +6588,7 @@ export const strings = {
     aiToolClarifySkipped: 'تم تخطي الاستبيان',
     aiFileOpConfirmTitle: 'تأكيد عملية الملف',
     aiFileOpConfirmWarning:
-      'سيتم حفظ التعديلات غير المحفوظة وإعادة كتابة الملف على القرص. لا يمكن التراجع عن هذا الإجراء.',
+      'تُحفظ التعديلات غير المحفوظة أولاً في {name}. الملف المكتوب: {file}. لا يمكن لـ Ctrl+Z التراجع عن هذه الخطوة.',
     aiFileOpConfirm: 'تأكيد',
     aiFileOpNewFile:
       'تُكتب النتيجة في ملف جديد ويُفتح في علامة تبويب جديدة؛ ويحتفظ المستند الحالي بصفحاته.',
@@ -7090,7 +7091,7 @@ export const strings = {
     aiToolClarifySkipped: 'Questionário ignorado',
     aiFileOpConfirmTitle: 'Confirmar operação no arquivo',
     aiFileOpConfirmWarning:
-      'As alterações não salvas serão salvas e o arquivo no disco será reescrito. Esta ação não pode ser desfeita.',
+      'As alterações não salvas são salvas primeiro em {name}. Arquivo gravado: {file}. Ctrl+Z não desfaz esta etapa.',
     aiFileOpConfirm: 'Confirmar',
     aiFileOpNewFile:
       'O resultado é gravado em um novo arquivo e aberto em uma nova aba; o documento atual mantém suas páginas.',
@@ -7602,7 +7603,7 @@ export const strings = {
     aiToolClarifySkipped: 'Questionario saltato',
     aiFileOpConfirmTitle: 'Conferma operazione sul file',
     aiFileOpConfirmWarning:
-      'Le modifiche non salvate verranno salvate e il file su disco riscritto. Questa azione non può essere annullata.',
+      'Le modifiche non salvate vengono prima salvate in {name}. File scritto: {file}. Ctrl+Z non annulla questo passaggio.',
     aiFileOpConfirm: 'Conferma',
     aiFileOpNewFile:
       'Il risultato viene scritto in un nuovo file aperto in una nuova scheda; il documento attuale conserva le sue pagine.',
@@ -8109,7 +8110,7 @@ export const strings = {
     aiToolClarifySkipped: 'Ankieta pominięta',
     aiFileOpConfirmTitle: 'Potwierdź operację na pliku',
     aiFileOpConfirmWarning:
-      'Niezapisane zmiany zostaną zapisane, a plik na dysku nadpisany. Tej operacji nie można cofnąć.',
+      'Niezapisane zmiany zostaną najpierw zapisane w {name}. Zapisywany plik: {file}. Ctrl+Z nie cofa tego kroku.',
     aiFileOpConfirm: 'Potwierdź',
     aiFileOpNewFile:
       'Wynik zostanie zapisany w nowym pliku i otwarty w nowej karcie; bieżący dokument zachowa swoje strony.',
@@ -8614,7 +8615,7 @@ export const strings = {
     aiToolClarifySkipped: 'Dotazník přeskočen',
     aiFileOpConfirmTitle: 'Potvrdit operaci se souborem',
     aiFileOpConfirmWarning:
-      'Neuložené úpravy budou uloženy a soubor na disku přepsán. Tuto akci nelze vrátit zpět.',
+      'Neuložené úpravy se nejprve uloží do {name}. Zapisovaný soubor: {file}. Ctrl+Z tento krok nevrátí.',
     aiFileOpConfirm: 'Potvrdit',
     aiFileOpNewFile:
       'Výsledek se zapíše do nového souboru a otevře na nové kartě; aktuální dokument si své stránky ponechá.',
@@ -9121,7 +9122,7 @@ export const strings = {
     aiToolClarifySkipped: 'Vragenlijst overgeslagen',
     aiFileOpConfirmTitle: 'Bestandsbewerking bevestigen',
     aiFileOpConfirmWarning:
-      'Niet-opgeslagen wijzigingen worden opgeslagen en het bestand op schijf wordt herschreven. Dit kan niet ongedaan worden gemaakt.',
+      'Niet-opgeslagen wijzigingen worden eerst opgeslagen in {name}. Geschreven bestand: {file}. Ctrl+Z draait deze stap niet terug.',
     aiFileOpConfirm: 'Bevestigen',
     aiFileOpNewFile:
       "Het resultaat wordt naar een nieuw bestand geschreven en in een nieuw tabblad geopend; het huidige document behoudt zijn pagina's.",
@@ -9627,7 +9628,7 @@ export const strings = {
     aiToolClarifySkipped: 'Soal selidik dilangkau',
     aiFileOpConfirmTitle: 'Sahkan operasi fail',
     aiFileOpConfirmWarning:
-      'Perubahan yang belum disimpan akan disimpan dan fail pada cakera akan ditulis semula. Tindakan ini tidak boleh dibuat asal.',
+      'Perubahan yang belum disimpan akan disimpan dahulu ke {name}. Fail yang ditulis: {file}. Ctrl+Z tidak membuat asal langkah ini.',
     aiFileOpConfirm: 'Sahkan',
     aiFileOpNewFile:
       'Hasilnya ditulis ke fail baharu dan dibuka dalam tab baharu; dokumen semasa mengekalkan halamannya.',
@@ -10122,7 +10123,7 @@ export const strings = {
     aiToolClarifySkipped: 'השאלון הושמט',
     aiFileOpConfirmTitle: 'אישור פעולה על הקובץ',
     aiFileOpConfirmWarning:
-      'שינויים שלא נשמרו יישמרו והקובץ בדיסק ייכתב מחדש. לא ניתן לבטל פעולה זו.',
+      'שינויים שלא נשמרו יישמרו קודם ב-{name}. הקובץ שנכתב: {file}. Ctrl+Z לא מבטל את השלב הזה.',
     aiFileOpConfirm: 'אישור',
     aiFileOpNewFile: 'התוצאה נכתבת לקובץ חדש ונפתחת בכרטיסייה חדשה; המסמך הנוכחי שומר על עמודיו.',
     aiFileOpPickFolder:
@@ -10618,7 +10619,7 @@ export const strings = {
     aiToolClarifySkipped: 'प्रश्नावली छोड़ी गई',
     aiFileOpConfirmTitle: 'फ़ाइल कार्रवाई की पुष्टि करें',
     aiFileOpConfirmWarning:
-      'असहेजे गए बदलाव सहेजे जाएँगे और डिस्क पर फ़ाइल फिर से लिखी जाएगी। इसे पूर्ववत नहीं किया जा सकता।',
+      'असहेजे गए बदलाव पहले {name} में सहेजे जाते हैं। लिखी जाने वाली फ़ाइल: {file}। Ctrl+Z इस चरण को पूर्ववत नहीं करता।',
     aiFileOpConfirm: 'पुष्टि करें',
     aiFileOpNewFile:
       'परिणाम एक नई फ़ाइल में लिखा जाएगा और नए टैब में खुलेगा; वर्तमान दस्तावेज़ के पृष्ठ यथावत रहेंगे।',
@@ -11108,7 +11109,8 @@ export const strings = {
     aiToolClarify: '需求問卷已回答',
     aiToolClarifySkipped: '已跳過問卷',
     aiFileOpConfirmTitle: '確認檔案操作',
-    aiFileOpConfirmWarning: '未儲存的修改將被儲存，磁碟上的檔案將被重寫，此操作無法復原。',
+    aiFileOpConfirmWarning:
+      '未儲存的修改會先儲存到 {name}。將寫入的檔案：{file}。Ctrl+Z 無法復原此步驟。',
     aiFileOpConfirm: '確認',
     aiFileOpNewFile: '結果將寫入新檔案並在新分頁開啟；目前文件保留全部頁面。',
     aiFileOpPickFolder:

@@ -10,8 +10,8 @@ import {
   frame,
   runFrame,
 } from '../../../packages/agent-core/tests/mind-fake-server'
-import { EditHistory } from '../src/renderer/ai/edit-history'
-import { createPdfMindPort, type PdfMindHost } from '../src/renderer/ai/mind-port'
+import { EditHistory, swapQueuedMarks } from '../src/renderer/ai/edit-history'
+import { createPdfMindPort, restartMindRun, type PdfMindHost } from '../src/renderer/ai/mind-port'
 
 interface Doc {
   readonly text: string
@@ -58,6 +58,8 @@ function app() {
       history.clear()
       reloads++
     },
+    /** the App's next render after that */
+    restart: () => restartMindRun(history, snapshot),
   }
 }
 
@@ -253,6 +255,38 @@ describe('a PDF’s Mind turn', () => {
     expect(ran).toEqual([])
     expect(w.history.runOpen).toBe(false)
     expect(w.edit(' typed')).toBe(true)
+  })
+
+  it('stays one open run when its file is rewritten, and takes back what came after', async () => {
+    const server = new FakeMindServer(calls('edit', 'save', 'edit', 'edit'), answered())
+    let pausedAfterRewrite: boolean | undefined
+    const w = wired(server, (call) => {
+      if (call.name === 'save') {
+        w.reload()
+        return w.restart()
+      }
+      pausedAfterRewrite = !w.edit(' typed')
+      w.write(' x')
+    })
+    await w.turn.send('Sửa')
+
+    expect(pausedAfterRewrite).toBe(true)
+    expect(w.history.runOpen).toBe(false)
+    expect(w.text()).toBe('Before x x x')
+    // one press takes back what is not in the file yet, and the line claims no more than that
+    expect(w.port.undoKeys!(w.point())).toBeUndefined()
+    w.undoKey()
+    expect(w.text()).toBe('Before x')
+    expect(w.history.canUndo).toBe(false)
+  })
+
+  it('swaps only the marks a run queued when its step is taken back or put again', () => {
+    const own = { id: 1 }
+    const queued = [{ id: 2 }, { id: 3 }]
+
+    const undone = swapQueuedMarks([own, ...queued], queued, [])
+    expect(undone).toEqual([own])
+    expect(swapQueuedMarks(undone, [], queued)).toEqual([own, ...queued])
   })
 
   it('claims no undo key once the file was saved or read again in its middle', async () => {
