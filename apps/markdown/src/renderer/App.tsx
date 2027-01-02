@@ -467,7 +467,11 @@ export default function App() {
     void window.markdownApi.takeWikiFragment(path).then((fragment) => {
       if (!fragment || filePathRef.current !== path) return
       const pos = linkFragmentPosition(current.state.doc, fragment)
-      if (pos === null) return
+      if (pos === null) {
+        const href = `#${fragment}`
+        showToast(translate(LINK_UNFOLLOWED_KEY.fragment, { href }), 'error')
+        return
+      }
       revealWikiFragment(current.view, pos)
     })
   }, [])
@@ -1082,9 +1086,17 @@ export default function App() {
       const saved = await doSave(mode, undefined, undefined, nativeSaveId)
       if (saved || mode !== 'save' || !saveRefusedRef.current) return saved
       showToast(SAVE_REFUSED_LABELS[lang], 'error')
+      // a UniWork copy stays where it is: a local Save As would not reach UniWork
+      if (uniworkRef.current.bound) return false
       while (savingRef.current) await new Promise((resolve) => setTimeout(resolve, 50))
       // the native request is used up by the refused write: Save As asks on its own
-      return doSave('saveAs')
+      const moved = await doSave('saveAs')
+      // cancelled or failed too: the file still refuses the write, so keep saying so
+      if (!moved) {
+        setSaveRefused(true)
+        setSaveState('failed')
+      }
+      return moved
     },
     [doSave, lang],
   )

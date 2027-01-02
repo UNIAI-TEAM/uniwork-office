@@ -49,6 +49,7 @@ async function settle(): Promise<void> {
 async function mount(
   initial: StateApi,
   saveResult: unknown = { ok: true, canceled: true },
+  extra: Record<string, Mock> = {},
 ): Promise<Harness> {
   let current = initial
   let unsubscribes = 0
@@ -68,6 +69,7 @@ async function mount(
     }),
     uniworkReadOnlySave: vi.fn(async () => undefined),
     save: vi.fn(async () => saveResult),
+    ...extra,
   }
   const api = new Proxy(stubs, {
     get(target, prop: string) {
@@ -310,10 +312,21 @@ describe('markdown App when the file refuses the write (S01)', () => {
   })
 
   it('keeps the reason in the status bar when Save As is cancelled too', async () => {
-    const h = await mount({ bound: false, readOnly: false }, REFUSED)
+    // what main answers for a dialog the person closed
+    const h = await mount({ bound: false, readOnly: false }, { ok: true, canceled: true })
     open.push(h)
+    h.api.save.mockResolvedValueOnce(REFUSED)
     await ctrlS()
     expect(modes(h)).toEqual(['save', 'saveAs'])
+    expect(h.container.querySelector('.status-save')?.textContent).toBe(SAVE_REFUSED_LABELS.en)
+  })
+
+  it('never moves a UniWork copy on to a local Save As', async () => {
+    const h = await mount({ bound: true, readOnly: false }, { ok: true, path: PATH })
+    open.push(h)
+    h.api.save.mockResolvedValueOnce(REFUSED)
+    await ctrlS()
+    expect(modes(h)).toEqual(['save'])
     expect(h.container.querySelector('.status-save')?.textContent).toBe(SAVE_REFUSED_LABELS.en)
   })
 
@@ -327,5 +340,16 @@ describe('markdown App when the file refuses the write (S01)', () => {
     await settle()
     expect(modes(h)).toEqual(['save'])
     expect(request.reply).toHaveBeenCalledWith(false)
+  })
+})
+
+describe('markdown App opened by a link to a heading it does not have', () => {
+  it('says that nothing matches, as it does for a link within one document', async () => {
+    const h = await mount({ bound: false, readOnly: false }, undefined, {
+      takeWikiFragment: vi.fn(async () => 'deleted'),
+    })
+    open.push(h)
+    expect(h.api.takeWikiFragment).toHaveBeenCalledWith(PATH)
+    expect(document.body.textContent).toContain('Nothing in this document matches #deleted')
   })
 })

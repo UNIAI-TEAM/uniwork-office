@@ -54,6 +54,7 @@ import { AiAskPopover, type AnchorRect, type AskMode } from './components/AiAskP
 import {
   EDIT_QUEUE_MAX,
   buildSelectionInstruction,
+  excerptOf,
   resolveQueueItem,
   type EditQueueItem,
 } from './ai/edit-queue'
@@ -1338,13 +1339,19 @@ export default function App() {
     setAskMode(null)
     if (!askTarget) return
     flushPending()
+    // Mind and the kept chat get the excerpt with its hidden words marked, never the raw source
+    // that the box above shows the person
+    const map = getMap()
+    const entry = map.bySid.get(askTarget.sid)
+    if (!entry) return
+    const excerpt = excerptOf(buildProjection(textRef.current, map), entry)
     setAiOpen(true)
     const scope: AiScopeQuoteData = {
       label: t('aiScopeElement', { tag: askTarget.tag }),
-      ...(askTarget.excerpt.trim() ? { text: askTarget.excerpt.trim() } : {}),
+      text: excerpt,
     }
     setAiPreset({
-      text: buildSelectionInstruction(askTarget, instruction),
+      text: buildSelectionInstruction({ ...askTarget, excerpt }, instruction),
       displayText: instruction,
       nonce: Date.now(),
       scope,
@@ -1606,11 +1613,18 @@ export default function App() {
       const saved = await doSave(mode, undefined, undefined, nativeSaveId)
       if (saved || mode !== 'save' || !saveRefusedRef.current) return saved
       setNotice(SAVE_REFUSED_LABELS[lang])
+      // a UniWork copy stays where it is: a local Save As would not reach UniWork
+      if (uniworkRef.current.bound) return false
       while (savingRef.current) await new Promise((resolve) => setTimeout(resolve, 50))
       // the native request is used up by the refused write: Save As asks on its own
       const moved = await doSave('saveAs')
       // the words are in a file again: the notice about the locked one is stale
       if (moved) setNotice(null)
+      // cancelled or failed too: the file still refuses the write, so keep saying so
+      else {
+        setSaveRefused(true)
+        setSaveState('failed')
+      }
       return moved
     },
     [doSave, lang],
@@ -2264,7 +2278,7 @@ export default function App() {
                       onReplaceImage={replaceImage}
                       onCropImage={() => void openPictureDialog('crop')}
                       onCutoutImage={() => void openPictureDialog('cutout')}
-                      canAskAi={askTarget !== null && !uniwork.readOnly}
+                      canAskAi={aiEnabled && askTarget !== null && !uniwork.readOnly}
                       onAskAi={askAi}
                       tag={selectedEntry.tag}
                       onMove={moveSelected}
