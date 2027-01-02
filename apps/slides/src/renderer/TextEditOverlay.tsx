@@ -725,9 +725,16 @@ export function TextEditOverlay({
   // Initial content: see populateEditorDom; snapshot the initial extraction, unchanged commits go through onCancel
   // (no empty undo step / no dirty flag — opening to look and clicking away isn't an edit)
   const initialRef = useRef<string>('')
+  // The box the editor was filled from. A save hands back a rebuilt deck: the same box must not
+  // be filled again over what was typed or hidden in it while the save ran.
+  const filledFromRef = useRef('')
   useEffect(() => {
     const div = ref.current
     if (!div) return
+    const source = JSON.stringify([node.sourceId, node.box, node.text, norm])
+    const untouched = JSON.stringify(extractParagraphs(div, norm)) === initialRef.current
+    if (source === filledFromRef.current && !untouched) return
+    filledFromRef.current = source
     div.dataset.norm = String(norm) // The ribbon helpers for font size increase/decrease/set take the conversion factor from here
     // Same anchor offset as the engine (the dy text-layout bakes into line tops), removed back
     // during populate — the engine anchors against the glyph extent (inkBottom), so mirror it

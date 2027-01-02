@@ -3,7 +3,7 @@
  * export. Each function takes the ActionCtx built fresh per call.
  * (Printing lives in components/PrintDialog.tsx — preview + options dialog.)
  */
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderNode, RenderSlide } from '@genoffice/pptx-render'
 import type { ExportPdfLink } from '../shared/ipc'
 import { baseName } from '../shared/base-name'
 import type { ActionCtx } from './action-context'
@@ -23,8 +23,9 @@ export { flushActiveEdit }
 import { videoExportApi, cap, isViewOnly, isWeb } from './capabilities'
 
 /**
- * After save, the main process reopens the file with all-new element ids: swap
- * the render tree, mapping selection/edit state to new ids by per-page node ordinal.
+ * After save: swap the render tree, mapping selection/edit state to new ids by
+ * per-page node ordinal. A box or cell opened while the save ran keeps its id and
+ * stays open, so what was typed or hidden in it is not dropped.
  */
 export function adoptSavedSlides(ctx: ActionCtx, next: RenderSlide[]): void {
   const page = ctx.slides[ctx.current]
@@ -32,18 +33,28 @@ export function adoptSavedSlides(ctx: ActionCtx, next: RenderSlide[]): void {
     const i = page?.nodes.findIndex((n) => n.sourceId === id) ?? -1
     return i >= 0 ? (next[ctx.current]?.nodes[i]?.sourceId ?? null) : null
   }
+  const has = (nodes: readonly RenderNode[], id: string): boolean =>
+    nodes.some((n) => n.sourceId === id || (n.type === 'group' && has(n.children, id)))
+  const kept = (id: string) => next.some((slide) => has(slide.nodes, id))
   ctx.setSelectedIds((ids) => ids.map(remap).filter((x): x is string => x !== null))
   ctx.setEnteredGroupId(null) // Group children ids can't be mapped by top-level ordinal; exit in-group editing after save
   // A stale edit target (page gone, deck shrunk) cannot be mapped: drop it rather than keep an id no node owns
   ctx.setEditing((e) => {
+    if (e && kept(e.sourceId)) return e
     const id = e && remap(e.sourceId)
     return id ? { sourceId: id } : null
   })
   ctx.setEditingCell((c) => {
+    if (c && kept(c.sourceId)) return c
     const id = c && remap(c.sourceId)
     return id && c ? { ...c, sourceId: id } : null
   })
   ctx.setSlides(next)
+}
+
+/** An edit that landed while the save ran is not in the file: main knows, and it stays unsaved. */
+async function settleDirty(ctx: ActionCtx): Promise<void> {
+  ctx.setDirty((await window.slidesApi.isDirty?.().catch(() => false)) ?? false)
 }
 
 /**
@@ -103,7 +114,7 @@ export async function save(
     if (r.ok) {
       if (r.slides) adoptSavedSlides(ctx, r.slides)
       if (r.path) ctx.setPath(r.path)
-      ctx.setDirty(false)
+      await settleDirty(ctx)
       const saved = t('appStatusSaved')
       ctx.setStatus(saved)
       if (!quiet) showToast(saved)
@@ -134,7 +145,7 @@ export async function saveAs(getCtx: () => ActionCtx): Promise<void> {
     if (r.ok) {
       if (r.slides) adoptSavedSlides(ctx, r.slides)
       ctx.setPath(r.path ?? ctx.path)
-      ctx.setDirty(false)
+      await settleDirty(ctx)
       const saved = t('appStatusSavedAs')
       ctx.setStatus(saved)
       showToast(saved)
