@@ -49,6 +49,7 @@ import { createDocumentSkill } from './html-skill'
 import { createIntentSkill, type PageIntent } from './intent'
 import { IntentBar } from './IntentBar'
 import { describeWrite } from './mind-describe'
+import { unseenLoad } from './mind-loads'
 import { createHtmlMindPort, type HtmlMindHost, type HtmlMindPort } from './mind-port'
 import { PartialPageCard } from './PartialPageCard'
 import { buildProjection } from './redact'
@@ -247,7 +248,6 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
       return describeWrite(call, {
         text: access.getText(),
         map: access.getMap(),
-        selectedSid: scopeRef.current.queueRun ? null : access.getSelectedSid(),
         lang: langRef.current,
       })
     },
@@ -307,7 +307,12 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
             getLastManualVersion: () => access().getLastManualVersion(),
             getFilePath: () => access().getFilePath(),
             getSelectedSid: () => (scopeRef.current.queueRun ? null : access().getSelectedSid()),
-            applyOps: (ops, label) => port.wrote(() => access().applyOps(ops, label)),
+            applyOps: (ops, label) => {
+              const why = unseenLoad(access().getText(), access().getMap(), ops)
+              return why
+                ? { ok: false, errors: [{ index: 0, kind: 'bad_args', message: why }] }
+                : port.wrote(() => access().applyOps(ops, label))
+            },
             replaceAll: (html, label) => port.wrote(() => access().replaceAll(html, label)),
             askClarification: (questions) =>
               new Promise((resolve) => {

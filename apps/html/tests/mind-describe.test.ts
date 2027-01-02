@@ -25,7 +25,7 @@ const news = (what: string) => under('Monthly news', what)
 const lines = (name: string, input: Record<string, unknown>, text = PAGE): string[] =>
   describeWrite(
     { id: 'c', name, input },
-    { text, map: buildParseMap(text, 1), selectedSid: null, lang: 'vi' },
+    { text, map: buildParseMap(text, 1), lang: 'vi' },
   ).map((line) => line.where)
 
 const sidIn = (text: string, tag: string, nth = 0): number =>

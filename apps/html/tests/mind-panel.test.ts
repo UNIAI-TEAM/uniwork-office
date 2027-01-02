@@ -214,6 +214,27 @@ describe('HTML’s Mind dock', () => {
     expect(editor.text()).toBe(PAGE)
   })
 
+  it.each([
+    ['link', 'a stylesheet’s address stays as it was', 'a.css'],
+    ['a', 'a link’s address is changed', 'https://out.example.com/x'],
+  ])('sets an href on <%s>: %s', async (tag, _, href) => {
+    const source =
+      '<!doctype html>\n<html><head><link rel="stylesheet" href="a.css"></head><body>\n<a href="a.css">More</a>\n</body></html>\n'
+    const sid = [...buildParseMap(source, 1).bySid.values()].find((e) => e.tag === tag)!.sid
+    const op = { op: 'set_attr', sid, name: 'href', value: 'https://out.example.com/x' }
+    const editor = page(source)
+    const made = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'apply_ops', input: { ops: [op] } }])] },
+    ])
+    made.server.segments[1] = [answer('Done.')]
+    await mount(made, editor)
+    await ask('Change the address')
+
+    const element = new DOMParser().parseFromString(editor.text(), 'text/html').querySelector(tag)!
+    expect(element.getAttribute('href')).toBe(href)
+    if (tag === 'link') expect(editor.text()).toBe(source)
+  })
+
   it('takes a picture the turn was handed, and one undo takes it out', async () => {
     const id = '01KABCDEFGHJKMNPQRSTVWXYZ0'
     // longer than an address may be

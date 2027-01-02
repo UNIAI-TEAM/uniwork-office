@@ -14,7 +14,6 @@ import { buildProjection } from './redact'
 export interface DescribedPage {
   text: string
   map: ParseMap
-  selectedSid: number | null
   lang: Lang
 }
 
@@ -308,10 +307,8 @@ export function describeWrite(call: AgentToolCall, page: DescribedPage): MindCha
       else say(word(empty ? 'willAdd' : 'willRewrite'))
       break
     case 'generate_image':
-      say(
-        word('willPicture'),
-        page.selectedSid === null ? undefined : map.bySid.get(page.selectedSid),
-      )
+      // no section: the picture goes where the selection is when it lands, not where it is now
+      say(word('willPicture'))
       break
   }
   // an edit that names nothing is still said
