@@ -9,6 +9,7 @@ import { CONFIRMED } from '../../../packages/ui/tests/mind-document-kit'
 import { SheetsMindPanel } from '../src/renderer/ai/SheetsMindPanel'
 import type { SheetsPoint } from '../src/renderer/ai/mind-port'
 import type { MindEditorPort } from '@genoffice/agent-core'
+import { chooseSkill, SKILL, skillBridge } from '../../../packages/ui/tests/mind-skill-pick'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -160,6 +161,20 @@ describe('the selection of a queued question', () => {
     expect(server.starts.map((s) => s.question)).toEqual(['Tính tổng'])
     expect(panel.applied).toEqual(['A1:A5'])
     expect(lastQuote()).toContain('A1:A5')
+  })
+})
+
+describe('installed skills', () => {
+  it('offers the installed skills under "+" and sends the chosen one with the question', async () => {
+    Object.assign(window.desktopApi, skillBridge)
+    const server = new FakeMindServer([{ frames: [runFrame(1), done(2, 'một')] }])
+    const panel = mountPanel(server)
+    await panel.draw('A1:A5', false)
+    await settle()
+    await chooseSkill(settle)
+    await type('tính tổng')
+
+    expect(server.starts[0]!.skills).toEqual([SKILL])
   })
 })
 

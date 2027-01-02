@@ -120,7 +120,8 @@ export interface Mounted {
 
 /** mounts the panel with its session, in Vietnamese; call with fake timers installed */
 export async function mountPanel(
-  options: Omit<MindSessionOptions<string>, 'lang' | 'notice'> & {
+  options: Omit<MindSessionOptions<string>, 'lang' | 'notice' | 'skills'> & {
+    skills?: MindSessionOptions<string>['skills']
     /** the window's notice where a test is about it; a confirmed one otherwise */
     useNotice?: () => UniworkNotice
   },
@@ -129,11 +130,16 @@ export async function mountPanel(
   const el = document.createElement('div')
   document.body.appendChild(el)
   const root = createRoot(el)
-  let props: Extra = { documentName: 'Doanh số quý 4.xlsx', ...extra }
+  let props: Extra = {
+    documentName: 'Doanh số quý 4.xlsx',
+    modelBridge: null,
+    onAddFile: null,
+    ...extra,
+  }
   let held: ReturnType<typeof useMindSession<string>>
   function Harness(p: Extra) {
     const notice = options.useNotice?.() ?? CONFIRMED
-    const session = useMindSession<string>({ ...options, notice, lang: 'vi' })
+    const session = useMindSession<string>({ skills: null, ...options, notice, lang: 'vi' })
     held = session
     return h(MindPanel, { ...p, session })
   }

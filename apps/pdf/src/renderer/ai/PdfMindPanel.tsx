@@ -195,7 +195,7 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
     onLeaveChat: () => dropHanded.current(),
     box: { empty: () => true, take: holdSelection, preset: holdSelection },
     // installed skills are the desktop's; the web frame has none to offer
-    skills: platform() === 'web' ? undefined : window.pdfApi,
+    skills: platform() === 'web' ? null : window.pdfApi,
   })
   const { request, compose } = session
   stopRef.current = session.stream.stop
@@ -258,6 +258,8 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
         aria-label="Mind"
       />
       <MindPanel
+        // PDF takes no files
+        onAddFile={null}
         session={session}
         documentName={api.fileName()}
         editsDirectly={!readOnly}

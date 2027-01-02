@@ -71,6 +71,7 @@ import { sessions, type Session } from '../src/main/session-state'
 import { SlidesMindPanel, type SlidesMindPanelProps } from '../src/renderer/ai/SlidesMindPanel'
 import { createGeneratedPageStore, landGeneratedPagesInSession } from '../src/session'
 import { buildAllRenderSlides } from '../src/session/render'
+import { chooseSkill, SKILL, skillBridge } from '../../../packages/ui/tests/mind-skill-pick'
 
 const WC = 1
 const event = { sender: { id: WC } } as never
@@ -297,6 +298,17 @@ afterEach(() => {
 })
 
 describe('PowerPoint’s Mind dock', () => {
+  it('offers the installed skills under "+" and sends the chosen one with the question', async () => {
+    Object.assign(window.slidesApi, skillBridge)
+    const host = turn([[addSlide]])
+    await mount(host)
+    await chooseSkill(settle)
+    await ask()
+    await until(done)
+
+    expect(host.routes.starts[0]!.skills).toEqual([SKILL])
+  })
+
   it('asks with what its own model picker has', async () => {
     Object.assign(window.slidesApi, {
       getAiSettings: async () => ({ uniworkModels: ['openai/gpt-y'], uniworkEfforts: ['high'] }),

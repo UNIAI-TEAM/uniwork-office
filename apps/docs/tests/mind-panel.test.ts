@@ -15,6 +15,7 @@ import { TRACK_CHANGES_KEY } from '../src/renderer/ai/track-policy'
 import { addQueueAnchor } from '../src/renderer/editor/ai-queue-anchors'
 import type { AiSettings } from '../src/shared/ipc'
 import { createEditor, destroyEditors, store } from './helpers/g6-12-side-fixture'
+import { chooseSkill, SKILL, skillBridge } from '../../../packages/ui/tests/mind-skill-pick'
 
 // the long writer: three blocks arrive, then the text
 vi.mock('../src/renderer/ai/doc-draft', () => ({
@@ -76,6 +77,7 @@ async function askForAParagraph(
   extra: Partial<DocsMindPanelProps> = {},
   calls: { id: string; name: string; input: Record<string, unknown> }[] = ADD_A_PARAGRAPH,
   made = fakeHost({}, [{ frames: [clientTools(1, 1, calls)] }]),
+  beforeAsk?: () => Promise<void>,
 ) {
   const { host } = made
   host.routes.segments[1] = [answer('Done.')]
@@ -94,6 +96,7 @@ async function askForAParagraph(
     ),
   )
   await settle()
+  await beforeAsk?.()
   const box = el.querySelector('textarea')!
   await act(async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
@@ -113,6 +116,16 @@ const lang = 'zh'
 const insertLabel = '插入文档'
 
 describe('Word’s Mind dock', () => {
+  it('offers the installed skills under "+" and sends the chosen one with the question', async () => {
+    Object.assign(window, { desktop: { ...skillBridge } })
+    const routes = await askForAParagraph(createEditor('Before'), {}, undefined, undefined, () =>
+      chooseSkill(settle),
+    )
+    delete (window as unknown as { desktop?: unknown }).desktop
+
+    expect(routes.starts[0]!.skills).toEqual([SKILL])
+  })
+
   it('asks with what its own model picker has', async () => {
     const desktop = {
       getAiSettings: async () => ({ uniworkModels: ['openai/gpt-y'], uniworkEfforts: ['high'] }),

@@ -28,7 +28,7 @@ import {
 
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { AttachmentAddResult, AttachmentMeta } from '../../shared/ipc'
-import { cap } from '../capabilities'
+import { cap, platform } from '../capabilities'
 import { BriefCard } from '../components/BriefCard'
 import { IconCollapse } from '../components/IconCollapse'
 import { isDocEmpty } from '../document/blank'
@@ -364,6 +364,8 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
   /** drops what the window still holds for the chat being left */
   const dropHanded = useRef<() => void>(() => {})
   const session = useMindSession({
+    // installed skills are the desktop's; the web frame has none to offer
+    skills: platform() === 'web' ? null : window.htmlApi,
     host: props.host,
     editor: port,
     lang,
@@ -630,7 +632,7 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
               </div>
             ) : undefined
           }
-          onAddFile={takesFiles ? () => void pickFiles() : undefined}
+          onAddFile={takesFiles ? () => void pickFiles() : null}
           onPasteFiles={takesFiles ? (files) => void takeFiles(files) : undefined}
           onDropFiles={takesFiles ? (files) => void takeFiles(files) : undefined}
           below={

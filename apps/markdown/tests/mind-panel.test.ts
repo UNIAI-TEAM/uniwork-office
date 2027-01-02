@@ -13,6 +13,7 @@ import { addQueueAnchor } from '../src/renderer/editor/aiQueueAnchors'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 import { usableAiSettings } from './helpers/ai-settings'
+import { chooseSkill, SKILL, skillBridge } from '../../../packages/ui/tests/mind-skill-pick'
 
 let root: Root
 let el: HTMLDivElement
@@ -110,6 +111,7 @@ async function mountCalls(
     ),
   )
   await settle()
+  return server
 }
 
 async function ask(text = 'Change it') {
@@ -132,6 +134,15 @@ const blocks = () => editor.state.doc.content.content.map((node) => node.textCon
 const selectFirst = () => act(() => void editor.commands.setTextSelection({ from: 1, to: 4 }))
 
 describe('the Markdown Mind dock', () => {
+  it('offers the installed skills under "+" and sends the chosen one with the question', async () => {
+    Object.assign(window.markdownApi!, skillBridge)
+    const server = await mountCalls([])
+    await chooseSkill(settle)
+    await ask()
+
+    expect(server.starts[0]!.skills).toEqual([SKILL])
+  })
+
   it('edits where it is told to when nothing is selected', async () => {
     await mount([replace(1)])
     await ask()

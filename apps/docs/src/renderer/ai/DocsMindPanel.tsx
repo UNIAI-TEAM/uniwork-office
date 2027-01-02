@@ -36,6 +36,7 @@ import { currentDocGeneration } from '../file-actions'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { waitForFullContent } from '../phased-content'
 import { docsUniworkBoundForAi } from '../uniwork-doc-state'
+import { isWebFrame } from '../capabilities'
 import { MODEL_BRIDGE, type AiPanelProps } from './AiPanel'
 import { DRAFT_STARTER_PROMPTS, EDIT_STARTER_PROMPTS, READ_ONLY_STARTER_PROMPTS } from './starters'
 import { clearAiMarks } from './clear-marks'
@@ -379,6 +380,8 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
   /** drops what the window still holds for the chat being left */
   const dropHanded = useRef<() => void>(() => {})
   const session = useMindSession({
+    // installed skills are the desktop's; the web frame has none to offer
+    skills: isWebFrame() ? null : window.desktop,
     host: props.host,
     editor: portRef.current,
     lang,

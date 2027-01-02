@@ -32,6 +32,7 @@ import { IconSidebarCollapseLeft } from '../components/icons'
 import { showToast } from '../components/toast-bus'
 import { useI18n } from '../i18n/locale'
 import { holdDeckEdits } from './mind-lock'
+import { platform } from '../capabilities'
 import { MODEL_BRIDGE, type AiPanelProps } from './AiPanel'
 import { createDeckAccess } from './deck-access'
 import { applyDeckProgress, type DeckProgressSnapshot } from './deck-progress-view'
@@ -278,6 +279,8 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
   /** drops what the window still holds for the chat being left */
   const dropHanded = useRef<() => void>(() => {})
   const session = useMindSession({
+    // installed skills are the desktop's; the web frame has none to offer
+    skills: platform() === 'web' ? null : window.slidesApi,
     host: props.host,
     editor: portRef.current,
     lang,

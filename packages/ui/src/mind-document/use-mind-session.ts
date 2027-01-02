@@ -56,8 +56,8 @@ export interface MindSessionOptions<S> {
   lang: Lang
   /** the window's Mind notice: nothing goes to Mind while it holds */
   notice: UniworkNotice
-  /** the installed skills, where the host has them; the panel offers them under "+" */
-  skills?: SkillAttachmentApi | undefined
+  /** the installed skills, null where the host has none; the panel offers them under "+" */
+  skills: SkillAttachmentApi | null
   /** what the editor's box holds beside the words */
   box?: MindBoxPort | undefined
   /** words queued for a chat in a panel that is gone */
@@ -223,8 +223,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     fixTexts,
   } = useMindStart()
   const skills = useSkillAttachments({
-    api: () => options.skills,
-    enabled: options.skills !== undefined,
+    api: () => options.skills ?? undefined,
+    enabled: options.skills !== null,
     canSend: () => true,
   })
   const [missingSkills, setMissingSkills] = useState<readonly string[]>([])
@@ -236,8 +236,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const [taken, setTaken] = useState(0)
   /** the last typed question, to give back if the server will not have it */
   const recover = useRef<{ key: string; question: string; attached: MindAttached } | null>(null)
-  const skillApi = useRef(options.skills)
-  skillApi.current = options.skills
+  const skillApi = useRef(options.skills ?? undefined)
+  skillApi.current = options.skills ?? undefined
   const [opening, setOpening] = useState<MindPhase>(host ? 'loading' : 'update')
   const [title, setTitle] = useState('')
   const [noWebSearch, setNoWebSearch] = useState(false)

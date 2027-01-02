@@ -21,6 +21,7 @@ import {
   runEditAnnotations,
   runHistoryExtension,
 } from '../src/renderer/source/cm-run-history'
+import { chooseSkill, SKILL, skillBridge } from '../../../packages/ui/tests/mind-skill-pick'
 
 const lang = 'zh'
 const PAGE = '<!doctype html>\n<html><body>\n<h1>Before</h1>\n</body></html>\n'
@@ -194,6 +195,16 @@ async function ask(words: string) {
 }
 
 describe('HTML’s Mind dock', () => {
+  it('offers the installed skills under "+" and sends the chosen one with the question', async () => {
+    Object.assign((window as unknown as { htmlApi: object }).htmlApi, skillBridge)
+    const made = fakeHost({}, [answer('Done.')])
+    await mount(made, page(PAGE))
+    await chooseSkill(settle)
+    await ask('Add words')
+
+    expect(made.server.starts[0]!.skills).toEqual([SKILL])
+  })
+
   it('takes back the whole turn', async () => {
     const editor = page(PAGE)
     const made = fakeHost({}, [{ frames: [clientTools(1, 1, ADD)] }])

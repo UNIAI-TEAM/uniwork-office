@@ -31,7 +31,7 @@ import {
 import type { Editor } from '@tiptap/core'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 
-import { cap } from '../capabilities'
+import { cap, platform } from '../capabilities'
 import { clearAiHighlights } from '../editor/aiHighlight'
 import { queueAnchorRange } from '../editor/aiQueueAnchors'
 import { uiOp } from '../editor/ops'
@@ -376,6 +376,8 @@ export function MarkdownMindPanel({
   const uniworkNotice = useUniworkNotice(window.markdownApi, filePath, open)
   const dropHanded = useRef<() => void>(() => {})
   const session = useMindSession({
+    // installed skills are the desktop's; the web frame has none to offer
+    skills: platform() === 'web' ? null : window.markdownApi,
     host,
     editor: port,
     lang,
@@ -519,6 +521,8 @@ export function MarkdownMindPanel({
         aria-label="Mind"
       />
       <MindPanel
+        // Markdown takes no files
+        onAddFile={null}
         modelBridge={MODEL_BRIDGE}
         session={session}
         documentName={documentName}

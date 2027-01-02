@@ -44,8 +44,11 @@ export interface MindPanelProps {
   elsewhere?: { id: string; title: string; onGoBack(): void } | undefined
   /** the host's own header controls (the side switch) */
   headerExtra?: ReactNode
-  /** the editor's settings bridge: with it the model picker stands beside the mode button */
-  modelBridge?: AiModelPickerBridge | undefined
+  /**
+   * The editor's settings bridge: with it the model picker stands beside the mode button. This and
+   * `onAddFile` are asked of every editor, null where it has none, so that none leaves one out
+   */
+  modelBridge: AiModelPickerBridge | null
   /** the editor's chips of what goes with the question: the selection, attached files */
   chips?: ReactNode
   /**
@@ -55,7 +58,7 @@ export interface MindPanelProps {
    */
   control?: ReactNode
   /** opens the editor's file picker: "+" offers files only where the editor takes them */
-  onAddFile?: (() => void) | undefined
+  onAddFile: (() => void) | null
   onPasteFiles?: ((files: File[]) => void) | undefined
   /** files dropped anywhere on the panel */
   onDropFiles?: ((files: File[]) => void) | undefined
@@ -98,11 +101,11 @@ function Plus({
   onAddFile,
 }: {
   session: MindSession
-  onAddFile: (() => void) | undefined
+  onAddFile: (() => void) | null
 }): ReactElement | null {
   const { lang, skills } = session
   if (skills.enabled) {
-    return <SkillAttachmentMenu state={skills} lang={lang} onAddFile={onAddFile} />
+    return <SkillAttachmentMenu state={skills} lang={lang} onAddFile={onAddFile ?? undefined} />
   }
   if (!onAddFile) return null
   return (

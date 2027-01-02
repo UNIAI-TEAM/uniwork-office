@@ -19,6 +19,7 @@ import {
 
 import { useI18n } from '../i18n/locale'
 import { NARROW_VIEWPORT_MAX_PX } from '../narrow-layout'
+import { platform } from '../capabilities'
 import { IconCollapse, MODEL_BRIDGE, scopeLabel } from './AiChatPanel'
 import { describeFootprint, type ApplyFootprint } from './apply-footprint'
 import { ClarifyCard } from './ClarifyCard'
@@ -86,6 +87,8 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
   }
 
   const session = useMindSession({
+    // installed skills are the desktop's; the web frame has none to offer
+    skills: platform() === 'web' ? null : window.desktopApi,
     host: props.host,
     editor: props.port,
     lang,
@@ -157,6 +160,8 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
     <aside ref={asideRef} className={`copilot${resizing ? ' ai-panel-resizing' : ''}`}>
       <div className="ai-panel-resizer" onPointerDown={startResize} />
       <MindPanel
+        // no files yet in the new box
+        onAddFile={null}
         session={session}
         documentName={props.documentName}
         modelBridge={MODEL_BRIDGE}
