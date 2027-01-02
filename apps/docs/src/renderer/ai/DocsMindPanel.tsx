@@ -217,10 +217,6 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
   hostRef.current = {
     editor: () => live.current.editor,
     side: () => live.current.sideState,
-    outside: () => [
-      live.current.notesAccess?.list('footnote'),
-      live.current.notesAccess?.list('endnote'),
-    ],
     async ready() {
       const generation = currentDocGeneration()
       await waitForFullContent()
