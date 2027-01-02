@@ -1298,10 +1298,12 @@ export function App({
     [anyWorkbookGate],
   )
   // another account signed in: the box about the selection goes with the words in it
-  const aiAskDraftRef = useRef('')
   useAccountCut(() => {
     setAiSelectionAskAnchor(null)
     setAiPreset(null)
+  })
+  const aiAskDraftRef = useRef('')
+  useAccountCut(() => {
     aiAskDraftRef.current = ''
   })
   const selectionDragRef = useRef<{

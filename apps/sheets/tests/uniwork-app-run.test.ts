@@ -28,6 +28,8 @@ const runScope = vi.hoisted(() => ({ last: undefined as unknown }))
 vi.hoisted(() => {
   Object.assign(globalThis, { Path2D: class {} })
 })
+// the stand-in grid has no cell editor, so none is open
+vi.mock('../src/renderer/cell-edit-commit', () => ({ cellEditorInPlace: () => null }))
 vi.mock('../src/renderer/create-univer', async () => {
   const { anything } = await import('./helpers/anything')
   return { createUniver: () => ({ univer: anything(), univerAPI: anything() }) }
