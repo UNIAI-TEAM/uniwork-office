@@ -15,10 +15,11 @@ export function isNetworkPath(path: string): boolean {
  */
 export function mayTouchPath(target: string, folders: Iterable<string>): boolean {
   if (!isNetworkPath(target)) return true
-  const file = win32.resolve(target)
+  // Windows reads share and folder names without minding capitals
+  const file = win32.resolve(target).toLowerCase()
   for (const folder of folders) {
     if (!isNetworkPath(folder)) continue
-    const base = win32.resolve(folder)
+    const base = win32.resolve(folder).toLowerCase()
     if (file.startsWith(base.endsWith(win32.sep) ? base : base + win32.sep)) return true
   }
   return false

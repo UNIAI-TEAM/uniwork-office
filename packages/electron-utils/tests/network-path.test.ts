@@ -46,6 +46,7 @@ describe('a path that names another computer', () => {
     expect(mayTouchPath('//nethost/share/docs-old/a.png', folder)).toBe(false)
     expect(mayTouchPath('//nethost/other/docs/a.png', folder)).toBe(false)
     expect(mayTouchPath('//elsewhere/share/docs/a.png', folder)).toBe(false)
+    expect(mayTouchPath('//NetHost/Share/Docs/a.png', folder)).toBe(true)
     // a document at the root of the share
     expect(mayTouchPath('//nethost/share/a.png', ['\\\\nethost\\share\\'])).toBe(true)
   })
