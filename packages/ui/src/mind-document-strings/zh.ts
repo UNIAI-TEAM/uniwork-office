@@ -3,6 +3,7 @@ export const zh = {
   region: 'Mind',
   placeholder: '提问或让 Mind 修改…',
   emptyTitle: '就此文档提问或让 Mind 修改',
+  directEdit: 'Mind 会直接修改文档。按 {keys} 即可撤销。',
   emptyBody: '对话跟随文档，重新打开仍在。',
   newChat: '新对话',
   recent: '最近的对话',

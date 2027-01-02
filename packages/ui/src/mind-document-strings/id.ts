@@ -4,6 +4,7 @@ export const id = {
   region: 'Mind',
   placeholder: 'Tanya, atau minta perubahan…',
   emptyTitle: 'Tanyakan Mind tentang dokumen ini, atau minta diubah',
+  directEdit: 'Mind mengedit dokumen secara langsung. Tekan {keys} untuk mengembalikannya.',
   emptyBody: 'Percakapan ikut dokumen: tetap ada saat dibuka lagi.',
   newChat: 'Percakapan baru',
   recent: 'Percakapan terbaru',

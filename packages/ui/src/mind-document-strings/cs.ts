@@ -4,6 +4,7 @@ export const cs = {
   region: 'Mind',
   placeholder: 'Zeptejte se nebo požádejte o úpravu…',
   emptyTitle: 'Zeptejte se Mind na tento dokument nebo ho nechte upravit',
+  directEdit: 'Mind upravuje dokument přímo. Stisknutím {keys} změnu vrátíte.',
   emptyBody: 'Konverzace zůstává u dokumentu a po otevření je zase tady.',
   newChat: 'Nová konverzace',
   recent: 'Nedávné konverzace',
