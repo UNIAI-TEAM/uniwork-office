@@ -7,7 +7,6 @@ import {
   planFillSeries,
 } from './fill-series'
 import type { TFunc } from './i18n/locale'
-import { changeRunning } from './undo-batch'
 import type { UniverRuntime } from './univer-state'
 
 /// Writes the series into the active selection; each write is a normal
@@ -48,10 +47,6 @@ export function applyFillSeries(
   const needColumns = Math.max(
     ...writes.map((write) => startColumn + write.column + (write.values[0]?.length ?? 0)),
   )
-  // the sheet grows by inserted rows and columns, which wait for nothing
-  if ((needRows > sheet.getMaxRows() || needColumns > sheet.getMaxColumns()) && changeRunning()) {
-    return t('appChangeRunning')
-  }
   if (needRows > sheet.getMaxRows())
     sheet.insertRows(sheet.getMaxRows(), needRows - sheet.getMaxRows())
   if (needColumns > sheet.getMaxColumns()) {

@@ -1,8 +1,8 @@
 /**
  * One undo step for a whole batch of commands: who owns it, what it wrote, and whether its undo
  * is proven to take it back. One batch is open at a time, and only while its change is being made:
- * an apply waits for those before it in `inBatchTurn`, an action on rows, columns or tables is
- * refused while `changeRunning`.
+ * an apply waits for those before it in `inBatchTurn`, and the person may only look meanwhile
+ * (look-only.ts).
  */
 import { IUndoRedoService } from '@univerjs/core'
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
@@ -118,10 +118,18 @@ export function markBatchWrite(): void {
 let turns: Promise<unknown> = Promise.resolve()
 let taken = 0
 
-/** A change is being made, or is next: what points at a row, a column or a table now may point
- * elsewhere once it is over, so such an action of the person's is refused, never kept for later. */
+/** set from the call that starts a change until that call is over */
+let starting = false
+
+/** A change is being made, or is next. */
 export function changeRunning(): boolean {
   return open !== null || taken > 0
+}
+
+/** The call that started the change is still going on: one click may send several commands, and
+ * the first of them may be the change. */
+export function changeStarting(): boolean {
+  return starting
 }
 
 /** what runs at this moment is the batch's own, not the person's while it waits */
@@ -131,6 +139,10 @@ export function insideBatch(): boolean {
 
 /** Runs `work`, which opens a batch, once those before it are over. */
 export function inBatchTurn<T>(work: () => Promise<T>): Promise<T> {
+  if (taken === 0) {
+    starting = true
+    queueMicrotask(() => (starting = false))
+  }
   taken += 1
   const run = turns.then(work).finally(() => {
     taken -= 1

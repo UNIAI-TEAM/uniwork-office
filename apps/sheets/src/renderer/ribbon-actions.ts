@@ -128,7 +128,7 @@ import { collectDependents, collectPrecedents, installTraceArrows } from './trac
 import { stepFontSize } from './font-size-ladder'
 import { handleThreadedCommentCommand } from './threaded-comment-actions'
 import { threadStore } from './threaded-comments'
-import { changeRunning } from './undo-batch'
+import { refusedWhileChanging } from './look-only'
 import {
   absRangeRef,
   applyFormatPatchToRange,
@@ -197,6 +197,8 @@ export interface RibbonCommandContext {
     readonly series: readonly ChartSeriesVisualState[]
   } | null
   setMessage: (message: string) => void
+  /// Status bar and toast: a running change writes its own progress to the status bar.
+  sayRefused: (line: string) => void
   /// Shows why an action that needs the complete data was refused: the
   /// Load-all offer, the in-progress notice, or `tooLarge` when the workbook
   /// is over the load budget.
@@ -219,6 +221,8 @@ export interface RibbonCommandContext {
   pivotContext: () => PivotActionContext
   handlePageLayoutCommand: (rest: string) => void
   handleExportPdf: () => Promise<boolean>
+  /// Panes, views and calculation, which are the App's own; true when the command was one of them.
+  runAppCommand?: (command: string) => boolean
 }
 
 /// Resolves interned style references and merges row/col/sheet styles —
@@ -409,6 +413,8 @@ export function parseStyleCommand(command: string): {
 }
 
 export function handleRibbonCommand(ctx: RibbonCommandContext, command: string): void {
+  if (refusedWhileChanging(command, ctx.sayRefused)) return
+  if (ctx.runAppCommand?.(command)) return
   if (command.startsWith('table-') && handleTableDesignCommand(ctx.tableDesignContext(), command)) {
     return
   }
@@ -1478,10 +1484,6 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       break
   }
   if (command.startsWith('format-as-table:')) {
-    if (changeRunning()) {
-      ctx.setMessage(t('appChangeRunning'))
-      return
-    }
     const style = command.slice('format-as-table:'.length)
     const tableContext = ctx.tableDesignContext()
     if (selectedTableEcho(tableContext)) {

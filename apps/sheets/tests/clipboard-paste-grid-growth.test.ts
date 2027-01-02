@@ -39,117 +39,181 @@ import {
   PasteCommand,
 } from '@univerjs/ui'
 import { Subject } from 'rxjs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { installClipboardAnchorTile } from '../src/renderer/clipboard-anchor-tile'
+import { t } from '../src/renderer/i18n/locale'
+import { installLookOnlyGate } from '../src/renderer/look-only'
+import {
+  beginUndoBatch,
+  inBatchTurn,
+  openUndoBatch,
+  whileBatchWaits,
+} from '../src/renderer/undo-batch'
 import type { UniverRuntime } from '../src/renderer/univer-state'
 
 const UNIT_ID = 'sgrid-w3-paste-unit'
 const SHEET_ID = 'sgrid-w3-paste-sheet'
 
+function bootClipboard() {
+  const univer = new Univer({
+    logLevel: LogLevel.SILENT,
+    locale: LocaleType.EN_US,
+    locales: { [LocaleType.EN_US]: {} },
+  })
+  univer.registerPlugin(UniverRenderEnginePlugin)
+  univer.registerPlugin(UniverSheetsPlugin)
+  const univerAPI = FUniver.newAPI(univer)
+  const injector = univer.__getInjector()
+
+  // UI-layer services the clipboard service/controller resolve but that the
+  // bare sheets rig does not provide (no DOM clipboard, toasts or popups).
+  const disposableStub = { dispose: () => {} }
+  injector.add([
+    IClipboardInterfaceService,
+    {
+      useValue: {
+        supportClipboard: false,
+        read: async () => [],
+        readText: async () => '',
+        write: async () => {},
+        writeText: async () => {},
+      },
+    },
+  ])
+  injector.add([
+    IMarkSelectionService,
+    {
+      useValue: {
+        addShape: () => null,
+        addShapeWithNoFresh: () => null,
+        removeShape: () => {},
+        removeAllShapes: () => {},
+        refreshShapes: () => {},
+        getShapeMap: () => new Map(),
+      },
+    },
+  ])
+  injector.add([IPlatformService, { useValue: { isWindows: false, isMac: false, isLinux: true } }])
+  injector.add([INotificationService, { useValue: { show: () => disposableStub } }])
+  injector.add([
+    IMessageService,
+    {
+      useValue: {
+        show: () => disposableStub,
+        remove: () => {},
+        removeAll: () => {},
+      },
+    },
+  ])
+  injector.add([
+    IUIPartsService,
+    {
+      useValue: {
+        componentRegistered$: new Subject<string>(),
+        uiVisibleChange$: new Subject<{ ui: string; visible: boolean }>(),
+        registerComponent: () => disposableStub,
+        getComponents: () => new Set<never>(),
+        setUIVisible: () => {},
+        isUIVisible: () => false,
+      },
+    },
+  ])
+  injector.add([ISheetClipboardService, { useClass: SheetClipboardService }])
+
+  univerAPI.createWorkbook({
+    id: UNIT_ID,
+    name: 'paste.xlsx',
+    sheetOrder: [SHEET_ID],
+    sheets: {
+      [SHEET_ID]: { id: SHEET_ID, name: 'Data', rowCount: 1000, columnCount: 26 },
+    },
+  })
+  injector.get(IUniverInstanceService).focusUnit(UNIT_ID)
+  const workbook = univerAPI.getActiveWorkbook()!
+  const worksheet = workbook.getActiveSheet()!
+  const runtime = { univer, univerAPI } as unknown as UniverRuntime
+
+  // Registers the copy/paste commands and the pasting rows/columns hooks,
+  // exactly like UniverSheetsUIPlugin does in production.
+  const controller = injector.createInstance(SheetClipboardController)
+  installClipboardAnchorTile(runtime)
+
+  const commandService = injector.get(ICommandService)
+  const select = (startRow: number, endRow: number, startColumn: number, endColumn: number) => {
+    const range = { startRow, endRow, startColumn, endColumn, rangeType: RANGE_TYPE.NORMAL }
+    return commandService.syncExecuteCommand(SetSelectionsOperation.id, {
+      unitId: UNIT_ID,
+      subUnitId: SHEET_ID,
+      selections: [{ range, primary: range }],
+    })
+  }
+  const clipboardService = injector.get(ISheetClipboardService)
+  return {
+    injector,
+    univerAPI,
+    workbook,
+    worksheet,
+    runtime,
+    controller,
+    commandService,
+    clipboardService,
+    select,
+  }
+}
+
+describe('UNI-3062: paste while a change is being made', () => {
+  it('is refused with the line, and not done later', async () => {
+    const book = bootClipboard()
+    const { commandService, worksheet, select } = book
+    const line = vi.fn()
+    installLookOnlyGate(book.runtime, line)
+    worksheet.getRange('A1').setValue('x1')
+    select(0, 0, 0, 0)
+
+    let loaded = (): void => {}
+    const loading = new Promise<void>((resolve) => (loaded = resolve))
+    const change = inBatchTurn(async () => {
+      const batch = beginUndoBatch(book.runtime)
+      await whileBatchWaits(loading)
+      batch.settle()
+    })
+    await vi.waitFor(() => expect(openUndoBatch()?.waiting).toBe(true))
+    // copying only looks; the service takes the cells as the copy command does
+    expect(await book.clipboardService.copy()).toBe(true)
+    select(4, 4, 2, 2)
+    expect(line).not.toHaveBeenCalled()
+    expect(await commandService.executeCommand(PasteCommand.id)).toBe(false)
+    expect(line.mock.calls).toEqual([[t('appChangeRunning')]])
+    expect(worksheet.getRange('C5').getValue()).toBeNull()
+
+    loaded()
+    await change
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(worksheet.getRange('C5').getValue()).toBeNull()
+    expect(await commandService.executeCommand(PasteCommand.id)).toBe(true)
+    expect(worksheet.getRange('C5').getValue()).toBe('x1')
+    book.controller.dispose()
+  })
+})
+
 describe('UNI-1922 RSG-2: real clipboard paste grows the grid past column Z', () => {
   it('select Z2:Z5, paste a 1x2 block: grid grows to >=27 columns, one undo removes the values', async () => {
-    const univer = new Univer({
-      logLevel: LogLevel.SILENT,
-      locale: LocaleType.EN_US,
-      locales: { [LocaleType.EN_US]: {} },
-    })
-    univer.registerPlugin(UniverRenderEnginePlugin)
-    univer.registerPlugin(UniverSheetsPlugin)
-    const univerAPI = FUniver.newAPI(univer)
-    const injector = univer.__getInjector()
-
-    // UI-layer services the clipboard service/controller resolve but that the
-    // bare sheets rig does not provide (no DOM clipboard, toasts or popups).
-    const disposableStub = { dispose: () => {} }
-    injector.add([
-      IClipboardInterfaceService,
-      {
-        useValue: {
-          supportClipboard: false,
-          read: async () => [],
-          readText: async () => '',
-          write: async () => {},
-          writeText: async () => {},
-        },
-      },
-    ])
-    injector.add([
-      IMarkSelectionService,
-      {
-        useValue: {
-          addShape: () => null,
-          addShapeWithNoFresh: () => null,
-          removeShape: () => {},
-          removeAllShapes: () => {},
-          refreshShapes: () => {},
-          getShapeMap: () => new Map(),
-        },
-      },
-    ])
-    injector.add([
-      IPlatformService,
-      { useValue: { isWindows: false, isMac: false, isLinux: true } },
-    ])
-    injector.add([INotificationService, { useValue: { show: () => disposableStub } }])
-    injector.add([
-      IMessageService,
-      {
-        useValue: {
-          show: () => disposableStub,
-          remove: () => {},
-          removeAll: () => {},
-        },
-      },
-    ])
-    injector.add([
-      IUIPartsService,
-      {
-        useValue: {
-          componentRegistered$: new Subject<string>(),
-          uiVisibleChange$: new Subject<{ ui: string; visible: boolean }>(),
-          registerComponent: () => disposableStub,
-          getComponents: () => new Set<never>(),
-          setUIVisible: () => {},
-          isUIVisible: () => false,
-        },
-      },
-    ])
-    injector.add([ISheetClipboardService, { useClass: SheetClipboardService }])
-
-    univerAPI.createWorkbook({
-      id: UNIT_ID,
-      name: 'paste.xlsx',
-      sheetOrder: [SHEET_ID],
-      sheets: {
-        [SHEET_ID]: { id: SHEET_ID, name: 'Data', rowCount: 1000, columnCount: 26 },
-      },
-    })
-    injector.get(IUniverInstanceService).focusUnit(UNIT_ID)
-    const workbook = univerAPI.getActiveWorkbook()!
-    const worksheet = workbook.getActiveSheet()!
-    const runtime = { univer, univerAPI } as unknown as UniverRuntime
-
-    // Registers the copy/paste commands and the pasting rows/columns hooks,
-    // exactly like UniverSheetsUIPlugin does in production.
-    const controller = injector.createInstance(SheetClipboardController)
-    installClipboardAnchorTile(runtime)
-
-    const commandService = injector.get(ICommandService)
-    const select = (startRow: number, endRow: number, startColumn: number, endColumn: number) => {
-      const range = { startRow, endRow, startColumn, endColumn, rangeType: RANGE_TYPE.NORMAL }
-      return commandService.syncExecuteCommand(SetSelectionsOperation.id, {
-        unitId: UNIT_ID,
-        subUnitId: SHEET_ID,
-        selections: [{ range, primary: range }],
-      })
-    }
+    const {
+      injector,
+      univerAPI,
+      workbook,
+      worksheet,
+      controller,
+      commandService,
+      clipboardService,
+      select,
+    } = bootClipboard()
 
     // Source block A1:B1 (1×2), selected then copied through the service.
     worksheet.getRange('A1').setValue('x1')
     worksheet.getRange('B1').setValue('y1')
     select(0, 0, 0, 1)
-    const clipboardService = injector.get(ISheetClipboardService)
     expect(await clipboardService.copy()).toBe(true)
 
     // Anchor-shaped target Z2:Z5 (one column, four rows — a whole multiple of

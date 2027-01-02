@@ -58,6 +58,7 @@ import {
   readChartGrid,
   readChartGridValues,
 } from './univer-sync'
+import { refusedWhileChanging } from './look-only'
 import { whileBatchWaits } from './undo-batch'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 import {
@@ -131,6 +132,22 @@ function pushVisualAddUndo(
       ctx.refreshLazyVisuals(state)
     },
   })
+}
+
+/// The person's insert, where it lands. Asked here and not only at the click: a
+/// file is picked, a shape is drawn and a chart's cells are read in between.
+function insertVisual(
+  ctx: VisualActionContext,
+  runtime: UniverRuntime,
+  state: LazyWorkbookState,
+  visual: WorkbookVisualObject,
+  message: string,
+): void {
+  if (refusedWhileChanging('insert-visual', ctx.setMessage)) return
+  pushVisualAddUndo(ctx, runtime, state, visual)
+  ctx.setPendingEdits(journalSize(state.editJournal))
+  queueCtxVisualInstall(ctx, runtime)
+  ctx.setMessage(message)
 }
 
 /// Ribbon Insert Chart in demo mode: routes the selection through the same
@@ -312,10 +329,7 @@ export async function handleInsertChart(
       })),
     },
   }
-  pushVisualAddUndo(ctx, runtime, state, visual)
-  ctx.setPendingEdits(journalSize(state.editJournal))
-  queueCtxVisualInstall(ctx, runtime)
-  ctx.setMessage(t('appChartInserted'))
+  insertVisual(ctx, runtime, state, visual, t('appChartInserted'))
 }
 
 /// PivotChart: creates a chart from the output area of the pivot under the
@@ -401,10 +415,11 @@ export async function handleInsertPivotChart(
       })),
     },
   }
-  pushVisualAddUndo(ctx, runtime, state, visual)
-  ctx.setPendingEdits(journalSize(state.editJournal))
-  queueCtxVisualInstall(ctx, runtime)
-  ctx.setMessage(
+  insertVisual(
+    ctx,
+    runtime,
+    state,
+    visual,
     chartData.truncated ? t('appPivotChartInsertedTruncated') : t('appPivotChartInserted'),
   )
 }
@@ -444,10 +459,7 @@ export function insertShapeAtAnchor(
     shapeType,
     fillColor: '#DDEBF7',
   }
-  pushVisualAddUndo(ctx, runtime, state, visual)
-  ctx.setPendingEdits(journalSize(state.editJournal))
-  queueCtxVisualInstall(ctx, runtime)
-  ctx.setMessage(t('appShapeInserted'))
+  insertVisual(ctx, runtime, state, visual, t('appShapeInserted'))
 }
 
 export function handleInsertShape(
@@ -492,10 +504,13 @@ export function handleInsertShape(
       ? { name: 'TextBox', fillColor: '#FFFFFF', text: 'Text' }
       : { fillColor: '#DDEBF7' }),
   }
-  pushVisualAddUndo(ctx, runtime, state, visual)
-  ctx.setPendingEdits(journalSize(state.editJournal))
-  queueCtxVisualInstall(ctx, runtime)
-  ctx.setMessage(isTextBox ? t('appTextBoxInserted') : t('appShapeInserted'))
+  insertVisual(
+    ctx,
+    runtime,
+    state,
+    visual,
+    isTextBox ? t('appTextBoxInserted') : t('appShapeInserted'),
+  )
 }
 
 /// AI edit_chart → renderer edit data. Series ranges are read from the
@@ -940,8 +955,5 @@ function insertPictureVisual(
     mediaDataUrl: dataUrl,
     name: fileName,
   }
-  pushVisualAddUndo(ctx, runtime, state, visual)
-  ctx.setPendingEdits(journalSize(state.editJournal))
-  queueCtxVisualInstall(ctx, runtime)
-  ctx.setMessage(t('appPictureInserted'))
+  insertVisual(ctx, runtime, state, visual, t('appPictureInserted'))
 }

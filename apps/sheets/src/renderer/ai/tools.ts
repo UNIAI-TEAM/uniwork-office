@@ -2472,9 +2472,26 @@ export function executeWorkbookTool(
           }
         })()
       }
+      /** The change is made. If telling of it fails, the turn must still know it was. */
+      const told = async (applied: ApplyOutcome): Promise<ToolExecution> => {
+        try {
+          return await finish(applied)
+        } catch (error: unknown) {
+          const reason = error instanceof Error ? error.message : String(error)
+          return {
+            ...fail(
+              t('aiToolPropose'),
+              `The operations WERE applied and the workbook has changed, but reading it back failed: ${reason}. ` +
+                'Do not send them again. Read the affected ranges to see the current state before continuing, ' +
+                'and do not tell the user the change can be undone.',
+            ),
+            mutated: true,
+          }
+        }
+      }
       if (!outcome.applied) return finish()
       return outcome.applied.then((applied) => {
-        if (applied.ok) return finish(applied)
+        if (applied.ok) return told(applied)
         const reason = applied.reason ?? 'unknown reason'
         const failed = fail(
           t('aiToolPropose'),

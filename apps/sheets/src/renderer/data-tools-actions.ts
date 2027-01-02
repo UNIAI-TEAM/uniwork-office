@@ -31,7 +31,7 @@ import { resolveGoToRef, type GoToNameEntry } from './goto'
 import { getLang, t } from './i18n/locale'
 import { appendSymbol } from './SymbolDialog'
 import { inferContinuousRegion } from './table-actions'
-import { changeRunning } from './undo-batch'
+import { refusedWhileChanging } from './look-only'
 import {
   a1RangeRef,
   a1RowRangeRef,
@@ -115,6 +115,8 @@ export function handleImportCsv(ctx: DataToolsContext): void {
 }
 
 function importCsvText(ctx: DataToolsContext, text: string, delimiter?: string): void {
+  // the file was picked and read since the click
+  if (refusedWhileChanging('import-csv', ctx.setMessage)) return
   const runtime = ctx.univerRef.current
   const workbook = runtime?.univerAPI.getActiveWorkbook()
   const worksheet = workbook?.getActiveSheet()
@@ -419,7 +421,6 @@ export function handleCreateSubtotal(
   const worksheet = workbook?.getActiveSheet()
   const range = workbook?.getActiveRange()
   if (!workbook || !worksheet || !range) return t('appSelectSourceRangeFirst')
-  if (changeRunning()) return t('appChangeRunning')
   const values = range.getValues()
   if (values.length < 2) return t('appSelectRangeWithHeader')
   const startRow = range.getRow()

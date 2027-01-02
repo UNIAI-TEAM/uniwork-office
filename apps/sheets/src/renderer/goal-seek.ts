@@ -8,6 +8,7 @@ import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { calculateNow, isManualCalculation } from './calc-options'
 import { FieldError } from './error-text'
 import { t } from './i18n/locale'
+import { asBegun } from './look-only'
 import type { UniverRuntime } from './univer-state'
 
 export interface GoalSeekResult {
@@ -38,7 +39,7 @@ function mutateAndAwaitRecalc(runtime: UniverRuntime, mutate: () => void): Promi
     }
     const disposable = formula.calculationEnd(finish)
     timer = setTimeout(finish, 2_000)
-    mutate()
+    asBegun(mutate)
     if (isManualCalculation(runtime)) calculateNow(runtime)
   })
 }

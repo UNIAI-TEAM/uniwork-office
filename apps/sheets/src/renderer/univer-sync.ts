@@ -168,6 +168,7 @@ import {
 } from './numfmt-fix'
 import { withCanonicalNumbers } from './number-separators'
 import { t } from './i18n/locale'
+import { asBegun } from './look-only'
 import { mapProtectedRanges } from './protected-ranges'
 import { withLimitsInCells } from './rule-moves'
 import {
@@ -9682,17 +9683,20 @@ export async function journalExternalLinkLiterals(
       const startRow = Math.min(...rows)
       const endRow = Math.max(...rows)
       const columns = rows.flatMap((row) => Object.keys(matrix[row]!).map(Number))
-      await commandService.executeCommand(SET_RANGE_VALUES_COMMAND, {
-        unitId,
-        subUnitId: sheetId,
-        range: {
-          startRow,
-          endRow,
-          startColumn: Math.min(...columns),
-          endColumn: Math.max(...columns),
-        },
-        value: matrix as Nullable<Record<number, Record<number, ICellData>>>,
-      })
+      // the save that broke the links has begun; its formulas go with it
+      await asBegun(() =>
+        commandService.executeCommand(SET_RANGE_VALUES_COMMAND, {
+          unitId,
+          subUnitId: sheetId,
+          range: {
+            startRow,
+            endRow,
+            startColumn: Math.min(...columns),
+            endColumn: Math.max(...columns),
+          },
+          value: matrix as Nullable<Record<number, Record<number, ICellData>>>,
+        }),
+      )
     }
   }
   await apply(patches)

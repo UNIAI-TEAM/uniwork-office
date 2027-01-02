@@ -16,6 +16,7 @@ import type { ICellData, IRange, Nullable } from '@univerjs/core'
 import { AddWorksheetMergeCommand, InsertSheetCommand } from '@univerjs/sheets'
 import type { WorkbookFile } from '../shared/desktop-api'
 import { t } from './i18n/locale'
+import { asBegun, refusedWhileChanging } from './look-only'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 import { characterWidthToPixels, toUniverStyle, workbookStructureLocked } from './univer-sync'
 import { undoStackDepth } from './undo-carry'
@@ -215,6 +216,9 @@ export async function mergeSourcesIntoCurrent(
     const workbook = runtime.univerAPI.getActiveWorkbook()
     if (!workbook) throw new Error(t('appMergeWorkbooksFailed'))
     const commandService = runtime.univer.__getInjector().get(ICommandService)
+    // the files are read between two sheets; what has begun is written whole
+    const write = (id: string, params: object): Promise<boolean> =>
+      asBegun(() => commandService.executeCommand(id, params))
     const unitId = workbook.getId()
     const undoDepthBefore = undoStackDepth(runtime, unitId)
     const taken = new Set<string>(workbook.getSheets().map((sheet) => sheet.getSheetName()))
@@ -228,7 +232,7 @@ export async function mergeSourcesIntoCurrent(
         taken.add(name)
         sheetNames.push(name)
         const sheetId = `merge-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`
-        const inserted = await commandService.executeCommand(InsertSheetCommand.id, {
+        const inserted = await write(InsertSheetCommand.id, {
           unitId,
           index: workbook.getSheets().length,
           sheet: {
@@ -243,7 +247,7 @@ export async function mergeSourcesIntoCurrent(
         for (const band of matrixBands(imported.matrix, bandRows)) {
           const bounds = boundsOf(band)
           if (!bounds) continue
-          await commandService.executeCommand(SET_RANGE_VALUES_COMMAND, {
+          await write(SET_RANGE_VALUES_COMMAND, {
             unitId,
             subUnitId: sheetId,
             range: bounds,
@@ -251,7 +255,7 @@ export async function mergeSourcesIntoCurrent(
           })
         }
         for (const width of imported.columnWidths) {
-          await commandService.executeCommand(SET_COL_WIDTH_COMMAND, {
+          await write(SET_COL_WIDTH_COMMAND, {
             unitId,
             subUnitId: sheetId,
             ranges: [
@@ -267,7 +271,7 @@ export async function mergeSourcesIntoCurrent(
           })
         }
         for (const rowHeight of imported.rowHeights) {
-          await commandService.executeCommand(SET_ROW_HEIGHT_COMMAND, {
+          await write(SET_ROW_HEIGHT_COMMAND, {
             unitId,
             subUnitId: sheetId,
             ranges: [
@@ -283,7 +287,7 @@ export async function mergeSourcesIntoCurrent(
           })
         }
         if (imported.merges.length > 0) {
-          await commandService.executeCommand(AddWorksheetMergeCommand.id, {
+          await write(AddWorksheetMergeCommand.id, {
             unitId,
             subUnitId: sheetId,
             selections: imported.merges,
@@ -318,6 +322,13 @@ export async function mergeWorkbooksIntoCurrent(deps: MergeWorkbooksDeps): Promi
     const sources = await window.desktopApi.selectWorkbooksForMerge()
     if (!sources || sources.length === 0) {
       setMessage(t('appOpenCanceled'))
+      return
+    }
+    // the files were picked and opened since the click
+    if (refusedWhileChanging('merge-workbooks', setMessage)) {
+      for (const file of sources) {
+        void window.desktopApi.closeWorkbook(file.sessionId).catch(() => {})
+      }
       return
     }
     await mergeSourcesIntoCurrent(deps, sources)
