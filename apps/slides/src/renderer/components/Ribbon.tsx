@@ -1234,6 +1234,7 @@ export function Ribbon({
   autoSave,
   onAutoSaveChange,
   uniworkBound = false,
+  hasPath = false,
   uniworkReadOnly = false,
   imageGenerationOffered = true,
   onOpen,
@@ -2557,7 +2558,7 @@ export function Ribbon({
                       {t('ribbonFileSaveAsTemplate')}
                     </button>
                     <button
-                      disabled={!hasDoc || uniworkBound}
+                      disabled={!hasDoc || !hasPath || uniworkBound}
                       onClick={() => {
                         setFileOpen(false)
                         onCommand('file-rename')
@@ -2566,7 +2567,7 @@ export function Ribbon({
                       {t('appFileRenameTitle')}
                     </button>
                     <button
-                      disabled={!hasDoc || uniworkBound}
+                      disabled={!hasDoc || !hasPath || uniworkBound}
                       onClick={() => {
                         setFileOpen(false)
                         onCommand('file-move')
@@ -2979,7 +2980,10 @@ export function Ribbon({
                         : []),
                       { value: 'none' as const, label: t('ribbonTransSoundNone') },
                       { value: 'stop' as const, label: t('ribbonTransSoundStop') },
-                      { value: 'other' as const, label: t('ribbonTransSoundOther') },
+                      // a sound from disk needs the desktop
+                      ...(cap('desktopFeatures')
+                        ? [{ value: 'other' as const, label: t('ribbonTransSoundOther') }]
+                        : []),
                       // a loop belongs to a sound: without one there is nothing to offer
                       ...(transitionSound.kind === 'file'
                         ? [

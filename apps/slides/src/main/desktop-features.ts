@@ -537,6 +537,7 @@ function registerObjectIpc(): void {
 
   const followCopy = (
     wc: WebContents,
+    session: Session,
     file: string,
     slidePath: string,
     ref: string,
@@ -545,9 +546,10 @@ function registerObjectIpc(): void {
     const dir = dirname(file)
     let last: Buffer = Buffer.from(opened)
     let timer: ReturnType<typeof setTimeout> | null = null
+    // The copy belongs to the deck it came out of: another one taking the window can hold the
+    // same slide and object ids.
     const takeBack = async () => {
-      const session = sessions.get(wc.id)
-      if (!session) return
+      if (sessions.get(wc.id) !== session) return
       let bytes: Buffer
       try {
         bytes = await readFile(file)
@@ -619,7 +621,7 @@ function registerObjectIpc(): void {
       await writeFile(file, pkg.bytes)
       if ((await shell.openPath(file)) !== '') return false
       if (!session.readOnly && !uniworkIsReadOnly(session.path)) {
-        followCopy(e.sender, file, slide.path, found.ref, pkg.bytes)
+        followCopy(e.sender, session, file, slide.path, found.ref, pkg.bytes)
       }
       return true
     } catch {

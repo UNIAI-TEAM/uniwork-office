@@ -64,6 +64,23 @@ const GAP_WIDTH: Record<ChartexLayout, string> = {
 /** these fill the plot with their cells and have no axes */
 const hasAxes = (layout: ChartexLayout): boolean => layout !== 'treemap' && layout !== 'sunburst'
 
+const titleXml = (text: string): string =>
+  '<cx:title pos="t" align="ctr" overlay="0"><cx:tx><cx:rich><a:bodyPr/><a:p><a:r>' +
+  `<a:t>${escapeXmlText(text)}</a:t></a:r></a:p></cx:rich></cx:tx></cx:title>`
+
+/** The part with its chart title replaced, or removed when empty. Nothing else changes. */
+export function retitleChartexPartXml(xml: string, text: string): string {
+  // axis titles sit inside the plot area: only what comes before it is the chart's own
+  const plot = xml.indexOf('<cx:plotArea')
+  const head = xml.slice(0, plot)
+  const title = text ? titleXml(text) : ''
+  const own = /<cx:title\b[^>]*?\/>|<cx:title\b[^>]*>[\s\S]*?<\/cx:title>/
+  const next = own.test(head)
+    ? head.replace(own, () => title)
+    : head.replace(/<cx:chart(?=[\s>])[^>]*>/, (open) => open + title)
+  return next + xml.slice(plot)
+}
+
 /**
  * Build a chart part of the 2014 extension (chartExN.xml) from
  * data: one cx:data per series, each pairing the shared category column with
@@ -117,10 +134,7 @@ export function buildChartexPartXml(
           '<cx:tickLabels/></cx:axis>'
         : '')
     : ''
-  const title = chart.title
-    ? '<cx:title pos="t" align="ctr" overlay="0"><cx:tx><cx:rich><a:bodyPr/><a:p><a:r>' +
-      `<a:t>${escapeXmlText(chart.title)}</a:t></a:r></a:p></cx:rich></cx:tx></cx:title>`
-    : ''
+  const title = chart.title ? titleXml(chart.title) : ''
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     '<cx:chartSpace xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +

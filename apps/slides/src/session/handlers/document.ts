@@ -28,7 +28,7 @@ import { safeExternalUrl } from '@genoffice/electron-utils/safe-external-url'
 import { DECK_LINK_PROTOCOLS } from '../../shared/run-link'
 import type { HandlerContext } from '../host-io'
 import { buildAllRenderSlides, buildSlideUpdate, rebuildSlide } from '../render'
-import { markMetaDirty, pushHistory, sessions } from '../state'
+import { markMetaDirty, pushHistory, sessionDirty, sessions } from '../state'
 import { journaledTxn, sessionTxn } from '../txn'
 
 // Section shims share one shape: single op, metaDirty, echo the op's section payload back.
@@ -125,6 +125,8 @@ export const documentHandlers = {
     // Plan first so an invalid request doesn't clear the redo stack
     const plan = runTxn(session.opened, { ops: [payload], dryRun: true })
     if (plan.failures?.length) return { error: plan.failures[0]!.error }
+    // the op bakes pending edits into the archive, which clears their own flags
+    const unsaved = sessionDirty(session)
     pushHistory(session)
     const r = journaledTxn(session, 'edit', { ops: [payload] })
     if (!r.applied) {
@@ -134,6 +136,7 @@ export const documentHandlers = {
     const after = r.records![0]!.after as { patched: number }
     if (after.patched === 0) {
       // Nothing matched the spec; the op only baked pending edits — not an undo step
+      if (unsaved) markMetaDirty(session)
       session.undoStack.pop()
       return null
     }
