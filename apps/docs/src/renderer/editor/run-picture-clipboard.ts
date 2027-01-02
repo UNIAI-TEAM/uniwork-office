@@ -7,6 +7,7 @@ import { heldPictureToken } from './convert'
 import { PERSISTABLE_IMAGE_URL } from './persistable-image'
 import { pictureDisplaySrc } from './picture-vectors'
 import { tableClipboardNodes } from './table-clipboard'
+import { markHiddenDraws } from './paste-hidden'
 
 type Attrs = Record<string, unknown>
 
@@ -302,11 +303,11 @@ export function runPictureClipboardPlugin(schema: Schema): Plugin {
     },
     props: {
       clipboardSerializer: new DOMSerializer(
-        {
+        markHiddenDraws({
           ...nodes,
           ...tableClipboardNodes(nodes),
           docInlineImage: (node) => copied(node) as never,
-        },
+        }),
         DOMSerializer.marksFromSchema(schema),
       ),
       transformCopied(slice) {

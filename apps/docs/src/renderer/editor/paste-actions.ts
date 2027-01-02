@@ -122,6 +122,8 @@ export async function pastePayload(
 ): Promise<boolean> {
   if (!canPaste(editor, generation)) return false
   const { html, text, image } = payload
+  // a picture of hidden words is one Mind could look at
+  if (mode === 'picture' && holdsHidden(html)) return false
   if (mode === 'picture' || (image && !html && !text.trim() && mode !== 'text')) {
     if (!image && !html.trim() && !text.trim()) return false
     const picture = image
