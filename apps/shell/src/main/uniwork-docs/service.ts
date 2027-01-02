@@ -80,6 +80,7 @@ import {
   type Binding,
   BindingStore,
   type BoundDocument,
+  bindingKindAt,
   bindingKindOf,
   docLevelOf,
   documentNameIn,
@@ -6379,10 +6380,13 @@ export class UniworkDocsService {
     // inspected has been bound before: its copy may hold edits. Nothing is
     // written, nothing is archived (outside the compensating try on purpose), the
     // record catches up to `bound` and the existing `conflict` verdict answers.
+    // UNI-3045: without a binding of this document (one of a newer app counts), the file
+    // is not linked: the record stays, and another name makes a new document.
     // Only an absent or empty folder binds; a fresh key yields a fresh document id,
     // so the guard costs nothing on the ordinary path.
     const held = await this.inspectFirstSaveFolder(session.identity, documentId)
     if (held.kind === 'held') {
+      if (!held.linked) throw madeEarlier
       this.firstSaveDone.add(`${owner}${key}`)
       await input.onSettled()
       await this.saveFirstSaveRecord(input.attempt, {
@@ -6703,11 +6707,12 @@ export class UniworkDocsService {
    * or empty is `free`; any entry (a binding of any state or schema, an unreadable
    * one, a working copy, a stray file) and any failure to look (EIO, EPERM: unknown)
    * is `held`, and `copy` is the working copy the CURRENT binding names when it reads.
+   * `linked`: there is such a binding, or one of a newer app that this build does not read.
    */
   private async inspectFirstSaveFolder(
     identity: SessionIdentity,
     documentId: string,
-  ): Promise<{ kind: 'free' } | { kind: 'held'; copy?: string }> {
+  ): Promise<{ kind: 'free' } | { kind: 'held'; linked: boolean; copy?: string }> {
     let dir: string
     try {
       dir = this.store.dirFor(identity.deploymentId, identity.accountId, documentId)
@@ -6719,16 +6724,14 @@ export class UniworkDocsService {
     try {
       names = await readdir(dir)
     } catch (error) {
-      return errorCodeOf(error) === 'ENOENT' ? { kind: 'free' } : { kind: 'held' }
+      return errorCodeOf(error) === 'ENOENT' ? { kind: 'free' } : { kind: 'held', linked: false }
     }
     if (names.length === 0) return { kind: 'free' }
     const binding = await this.store.readDir(dir)
-    return {
-      kind: 'held',
-      ...(binding && binding.documentId === documentId
-        ? { copy: join(dir, binding.filename) }
-        : {}),
+    if (binding?.documentId === documentId) {
+      return { kind: 'held', linked: true, copy: join(dir, binding.filename) }
     }
+    return { kind: 'held', linked: bindingKindAt(dir) === 'newer' }
   }
 
   /**

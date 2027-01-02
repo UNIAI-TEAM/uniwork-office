@@ -6639,7 +6639,7 @@ describe('SAVE-01 first save r4 (S01-R2-4 restart dedupe)', () => {
 
       const again = await t.save(setup(t.server, { syncStore: true }).service)
 
-      expect(again).toEqual({ ok: false, error: 'conflict' })
+      expect(again).toEqual({ ok: false, error: 'first_save_made_earlier' })
       expect(readFileSync(copy, 'utf8')).toBe('edits next to a lost binding')
       expect(existsSync(binding)).toBe(false)
       expect(archives(t.server)).toEqual([])
@@ -6689,7 +6689,7 @@ describe('SAVE-01 first save r4 (S01-R2-4 restart dedupe)', () => {
         : (real.readdir as (...a: unknown[]) => Promise<unknown>)(path, ...rest)) as never)
     try {
       const again = await setup(server, { syncStore: true }).service.firstSave(input(file))
-      expect(again).toEqual({ ok: false, error: 'conflict' })
+      expect(again).toEqual({ ok: false, error: 'first_save_made_earlier' })
     } finally {
       vi.mocked(readdir).mockImplementation(((...args: unknown[]) =>
         (real.readdir as (...a: unknown[]) => Promise<unknown>)(...args)) as never)

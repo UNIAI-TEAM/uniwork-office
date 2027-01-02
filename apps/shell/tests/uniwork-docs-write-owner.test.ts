@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1043,6 +1043,47 @@ describe('a write goes out for the person and organization that started it', () 
           expect(server.docs.size).toBe(1)
         },
       )
+
+      it.each([
+        ['a stray file', 'copy.tmp'],
+        ['a binding that cannot be read', 'binding.json'],
+      ])('refuses while the local folder holds only %s', async (_case, stray) => {
+        localFile(file)
+        const server = cloud()
+        await interrupted(server)
+        const made = serviceWith({ large, answer: server.answer })
+        const folder = made.service.store.dirFor('default', 'acc_1', 'doc_1')
+        mkdirSync(folder, { recursive: true })
+        writeFileSync(join(folder, stray), 'half')
+        const restarted = serviceWith({ large, answer: server.answer })
+        for (const { service, seen, attempts } of [made, made, restarted]) {
+          expect(await save(service)).toEqual(REFUSAL)
+          expect(seen.filter((request) => request.method !== 'GET')).toEqual([])
+          expect(await attempts()).toBe(1)
+        }
+        expect(server.docs.size).toBe(1)
+        // the way out, in the same run
+        expect(await save(restarted.service, { title: `new ${file}` })).toMatchObject({
+          ok: true,
+          value: { id: 'doc_2' },
+        })
+        expect(server.archived).toEqual([])
+        expect(readdirSync(folder)).toEqual([stray])
+        expect(readFileSync(join(folder, stray), 'utf8')).toBe('half')
+      })
+
+      it('neither binds nor trashes a document of its own whose folder holds something', async () => {
+        localFile(file)
+        const server = cloud()
+        const made = serviceWith({ large, answer: server.answer })
+        const folder = made.service.store.dirFor('default', 'acc_1', 'doc_1')
+        mkdirSync(folder, { recursive: true })
+        writeFileSync(join(folder, 'copy.tmp'), 'half')
+        expect(await save(made.service)).toEqual(REFUSAL)
+        expect(server.archived).toEqual([])
+        expect(readdirSync(folder)).toEqual(['copy.tmp'])
+        expect(await made.attempts()).toBe(1)
+      })
 
       it('makes a new document at once under another name', async () => {
         localFile(file)
