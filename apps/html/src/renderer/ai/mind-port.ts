@@ -5,7 +5,7 @@
  */
 import { undo } from '@codemirror/commands'
 import type { EditorState, Text } from '@codemirror/state'
-import type { AgentSkill, MindEditorPort } from '@genoffice/agent-core'
+import type { AgentSkill, AgentToolCall, MindChange, MindEditorPort } from '@genoffice/agent-core'
 
 export interface HtmlMindHost {
   /** the source editor's state; null while there is none */
@@ -28,6 +28,10 @@ export interface HtmlMindHost {
   gone(): boolean
   /** before a tool that writes: the page view holds what a marked conversation needs of it */
   markBeforeWrite(signal?: AbortSignal): Promise<void>
+  /** what `call` is about to do, for the card of "ask"; touches nothing */
+  describe(call: AgentToolCall): MindChange[]
+  /** the last time a save rewrote the source by itself: no change of the file */
+  savedRewrite?(): { from: string; to: string } | null
 }
 
 interface Turn {
@@ -53,6 +57,18 @@ const NOT_RUN = {
   mutated: false,
   summary: '',
 }
+
+/** what a write answers when the page was written to while it waited or was being made */
+const CHANGED = {
+  output:
+    'the document changed before this could be written, so it was not written; read it again before editing',
+  isError: true,
+  mutated: false,
+  summary: '',
+}
+
+/** thrown by a write that would land on a page someone else has changed since the tool began */
+class PageChanged extends Error {}
 
 /** the tools that change the page */
 const WRITES = new Set(['apply_ops', 'generate_image', 'plan_page', 'write_document'])
@@ -89,8 +105,25 @@ export function createHtmlMindPort(skill: AgentSkill, host: () => HtmlMindHost):
   /** a question asked meanwhile, whose step starts once the last turn has let go */
   let waiting: string | null = null
   let runs = 0
+  /** the source as `revision` last saw it, and how many others it has seen */
+  let seen: Text | null = null
+  let version = 0
+  /** the page a write tool is working from, as its own writes leave it */
+  let guard: string | null = null
 
   const doc = (): Text | null => host().source()?.doc ?? null
+
+  /** another value after every change of the page, what the page view still holds included */
+  const revision = (): string => {
+    host().flush()
+    const now = doc()
+    if (now && !seen?.eq(now)) {
+      const save = host().savedRewrite?.()
+      if (!(save && seen?.toString() === save.from && now.toString() === save.to)) version++
+      seen = now
+    }
+    return String(version)
+  }
 
   const start = (question: string): void => {
     host().flush()
@@ -132,13 +165,24 @@ export function createHtmlMindPort(skill: AgentSkill, host: () => HtmlMindHost):
         const before = turn?.last
         const work = (async () => {
           if (WRITES.has(call.name)) {
+            // an agreed card stands for the page as it is now, and the wait below takes its time
+            const asked = revision()
             await host().markBeforeWrite(signal)
             // a stop in that wait has let the turn go, and its limit to a selection with it
             if (signal?.aborted || host().gone() || open !== turn) return NOT_RUN
+            if (revision() !== asked) return CHANGED
+            guard = asked
           }
-          const execution = await skill.executeTool(call, signal)
-          if (turn && before && !turn.last.eq(before)) return { ...execution, mutated: true }
-          return execution
+          const wroteSince = (): boolean => !!turn && !!before && !turn.last.eq(before)
+          try {
+            const execution = await skill.executeTool(call, signal)
+            return wroteSince() ? { ...execution, mutated: true } : execution
+          } catch (err) {
+            if (!(err instanceof PageChanged)) throw err
+            return { ...CHANGED, mutated: wroteSince() }
+          } finally {
+            guard = null
+          }
         })()
         const settled = work.then(
           () => {},
@@ -152,6 +196,8 @@ export function createHtmlMindPort(skill: AgentSkill, host: () => HtmlMindHost):
       },
     },
     wrote<T>(write: () => T): T {
+      // a page that took long to write, or to be kept, must not land on what was typed meanwhile
+      if (guard !== null && revision() !== guard) throw new PageChanged()
       const turn = unsealed
       host().flush()
       const held = doc()
@@ -162,8 +208,11 @@ export function createHtmlMindPort(skill: AgentSkill, host: () => HtmlMindHost):
         turn.last = left
         turn.written = true
       }
+      if (guard !== null) guard = revision()
       return out
     },
+    describe: (call) => host().describe(call),
+    revision,
     turnNamed: (turnId) => host().turnNamed(turnId),
     async ready() {
       await settling

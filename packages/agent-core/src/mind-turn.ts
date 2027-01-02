@@ -485,8 +485,8 @@ export class MindTurn<TSnapshot = unknown> {
       type: 'function',
       function: { name: tool.name, description: tool.description, parameters: tool.inputSchema },
     }))
-    // the plan card needs what the preview cards need: an editor that shows what it would change
-    if (editor.preview && this.options.events?.onReview) tools.push(PRESENT_PLAN)
+    // offered with every question: the server passes it on in plan mode only
+    if (this.options.events?.onReview) tools.push(PRESENT_PLAN)
     return {
       request_key: options.requestKey ?? this.newKey(),
       question: asked,
