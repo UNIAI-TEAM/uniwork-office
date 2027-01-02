@@ -938,3 +938,4 @@ Decided or written down on 02/01. None of these loses data.
 
 - Excel: the Format Picture pane; a picture in a cell to a floating picture; opening an embedded file; dragging a page break; a large workbook opened, edited, saved and reopened.
 - PDF: Recognize text on a build with an OCR engine; a real printer; a certificate signature.
+- PDF, again on the final head (they ran on an earlier build): seal place, move, save and reopen; the folder that takes no new file.
