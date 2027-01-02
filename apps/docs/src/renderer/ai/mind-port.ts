@@ -213,22 +213,11 @@ function tableLines(doc: Node, name: string, op: object): string[] {
 }
 
 /**
- * One line per block of a deletion that takes a table, by number or by asking for tables: the card
- * says the table goes, not only what is written in it. Null for a deletion of no table.
+ * One line per block of a deletion that takes a table: the card says the table goes, not only what
+ * is written in it. Null for a deletion of no table.
  */
-function tablesGone(doc: Node, target: unknown, named: readonly unknown[]): string[] | null {
+function tablesGone(doc: Node, blocks: readonly number[]): string[] | null {
   const isTable = (i: number): boolean => doc.maybeChild(i)?.type.name === 'docTable'
-  let blocks = named.filter((i): i is number => typeof i === 'number' && !!doc.maybeChild(i))
-  const kind = target && typeof target === 'object' && 'nodeType' in target ? target.nodeType : ''
-  if (named.length === 0 && (kind === 'table' || kind === 'docTable')) {
-    const holds =
-      target && typeof target === 'object' && 'containsText' in target
-        ? String(target.containsText)
-        : ''
-    doc.forEach((block, _, i) => {
-      if (isTable(i) && block.textContent.includes(holds)) blocks = [...blocks, i]
-    })
-  }
   if (!blocks.some(isTable)) return null
   return blocks.map((i) => {
     const text = quote(doc, i)
@@ -238,7 +227,7 @@ function tablesGone(doc: Node, target: unknown, named: readonly unknown[]): stri
 }
 
 /** what one op of `apply_ops` does, and to which words where it names its blocks */
-function opLines(doc: Node, op: unknown): string[] {
+function opLines(doc: Node, op: unknown, matched?: readonly number[]): string[] {
   if (!op || typeof op !== 'object' || !('op' in op) || typeof op.op !== 'string') {
     return [say('willFormat')]
   }
@@ -257,11 +246,13 @@ function opLines(doc: Node, op: unknown): string[] {
   const target = 'target' in op ? op.target : undefined
   const named =
     target && typeof target === 'object' && 'blockIndexes' in target ? target.blockIndexes : []
+  // what a deletion takes is what its target matches, whatever it is named by
+  const taken = key === 'willDelete' && matched ? matched : Array.isArray(named) ? named : []
   if (key === 'willDelete') {
-    const gone = tablesGone(doc, target, Array.isArray(named) ? named : [])
+    const gone = tablesGone(doc, taken as number[])
     if (gone) return gone
   }
-  const blocks = (Array.isArray(named) ? named : []).filter((i) => quote(doc, i) !== '')
+  const blocks = taken.filter((i) => quote(doc, i) !== '')
   if (blocks.length === 0) return [say(key)]
   const first = blocks[0] as number
   const text = quote(doc, first)
@@ -376,8 +367,8 @@ function describeEdit(
         const found: string[] = []
         let at = 0
         // each op is read against what the ones before it leave, as it will run
-        const runs = walkOps(editor, [...before, ...ops], scope, (op, now) => {
-          if (at++ >= before.length) found.push(...opLines(now, op))
+        const runs = walkOps(editor, [...before, ...ops], scope, (op, now, matched) => {
+          if (at++ >= before.length) found.push(...opLines(now, op, matched))
         })
         return runs ? found : ops.flatMap((op) => opLines(doc, op))
       }

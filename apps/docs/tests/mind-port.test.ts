@@ -491,6 +491,34 @@ describe('Word’s Mind port under a card of "ask"', () => {
     ])
   })
 
+  it('names the tables the deletion itself matches', async () => {
+    const w = wired()
+    const para = (text: string) => ({ type: 'docParagraph', content: [{ type: 'text', text }] })
+    const table = (text: string) => ({
+      type: 'docTable',
+      content: [
+        { type: 'docTableRow', content: [{ type: 'docTableCell', content: [para(text)] }] },
+      ],
+    })
+    w.editor.commands.setContent({
+      type: 'doc',
+      content: [table('Item'), para('Beta'), table('ITEM')],
+    })
+    const gone = (text: string) => mindText(getLang(), 'willDeleteTable', { text })
+    const target = { nodeType: 'table', containsText: 'item', matchCase: false }
+
+    expect(await said(w, 'apply_ops', { ops: [{ op: 'deleteBlocks', target }] })).toEqual([
+      gone('Item'),
+      gone('ITEM'),
+    ])
+    // with the first table selected, a deletion within the selection takes that one
+    w.editor.commands.setTextSelection({ from: 1, to: w.editor.state.doc.child(0).nodeSize - 1 })
+    const selected = { nodeType: 'table', scope: 'selection' }
+    expect(await said(w, 'apply_ops', { ops: [{ op: 'deleteBlocks', target: selected }] })).toEqual(
+      [gone('Item')],
+    )
+  })
+
   it('shows no card for an edit that an earlier one of the card moves', () => {
     const w = wired()
     const remove = {
