@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { useI18n } from './locale'
-import { forgetFolderUploadRuns } from './uniwork-folder-upload/folder-upload-store'
 import { resetZipDownloadStore } from './uniwork-zip-download/zip-download-store'
 import { currentWorkbenchBucket } from './workbench-bucket'
 import {
@@ -56,10 +55,8 @@ export function WorkbenchAccountGate({ children }: { children: ReactNode }) {
     }
     load()
     const off = window.aiOffice?.wb?.onBucketChanged?.(() => {
-      // UNI-3045: the download and upload lines name files, and Home is taken down before it could
-      // drop them
+      // UNI-3045: the download lines name files, and Home is taken down before it could drop them
       resetZipDownloadStore()
-      forgetFolderUploadRuns()
       load()
     })
     return () => {

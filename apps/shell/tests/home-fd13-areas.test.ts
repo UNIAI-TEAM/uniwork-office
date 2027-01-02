@@ -1891,6 +1891,8 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
   ])(
     'forgets the downloads and uploads of the bars on %s (UNI-3045)',
     async (_n, profile, orgId) => {
+      // main.tsx does this as the window starts
+      watchWriteOwner()
       await mountHome()
       const uploads = uploadUnderWay()
       const download = () =>
@@ -2021,6 +2023,7 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
     ['a download still running', 2],
   ])('another account behind the real gate sees nothing of %s', async (_name, files) => {
     let bucket = 'a-1'
+    const signedIn = accountStatus
     const bucketListeners = new Set<() => void>()
     Object.assign(api, {
       wb: new Proxy(
@@ -2041,7 +2044,7 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
       ),
     })
     const bridge = fakeZipBridge()
-    const uploads = uploadUnderWay()
+    watchWriteOwner()
     await act(async () => {
       root.render(
         createElement(
@@ -2052,6 +2055,7 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
       )
     })
     await flush(8)
+    const uploads = uploadUnderWay()
     const doc = (id: string) => ({
       id,
       workspaceId: 'ws-1',
@@ -2072,6 +2076,17 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
       })
       expect(zipRuns()).toHaveLength(1)
       expect(document.querySelector('[data-testid="zip-download-bar"]')).not.toBeNull()
+
+      // the organization list fails for a moment: another bucket, the same person
+      for (const next of [{ org: undefined, orgsError: 'network' as const }, {}]) {
+        await act(async () => {
+          bucket = bucket === 'a-1' ? 'a-' : 'a-1'
+          for (const cb of [...bucketListeners]) cb()
+          pushAccountStatus({ ...signedIn, ...next })
+        })
+        await flush(8)
+        expect(folderUploadRuns(uploads)).toHaveLength(1)
+      }
 
       await act(async () => {
         bucket = 'a-2'

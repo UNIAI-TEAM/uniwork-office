@@ -1,4 +1,5 @@
 import type { AccountStatus, UniworkWriteOwner } from '../../shared/home-api'
+import { forgetFolderUploadRuns } from './uniwork-folder-upload/folder-upload-store'
 
 /**
  * UNI-3045: the account and organization on screen, which a write names as who started it; main
@@ -19,7 +20,11 @@ export function noteWriteOwner(status: AccountStatus): void {
   const next = { accountId, organizationId: status.org?.id ?? kept }
   const unknown = !shown.accountId || (!shown.organizationId && shown.accountId === next.accountId)
   if (unknown) Object.assign(shown, next)
-  else shown = next
+  else if (!isOnScreen(next)) {
+    shown = next
+    // their bars and report name files
+    forgetFolderUploadRuns()
+  }
 }
 
 /** whether `owner` is the one on screen now */

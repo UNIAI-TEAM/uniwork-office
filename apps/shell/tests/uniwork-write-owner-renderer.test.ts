@@ -7,6 +7,13 @@ import {
   type BulkWorkResult,
 } from '../src/renderer/src/doclist/bulk'
 import type { TFunc } from '../src/renderer/src/locale'
+import {
+  attachFolderUploadStore,
+  folderUploadRuns,
+  resetFolderUploadStore,
+  startFolderUploadRun,
+} from '../src/renderer/src/uniwork-folder-upload/folder-upload-store'
+import { createFakeFolderUploadBridge } from './folder-upload-fake-bridge'
 import { noteWriteOwner, watchWriteOwner, writeOwner } from '../src/renderer/src/write-owner'
 import { nobodyOnScreen, onScreen } from './uniwork-write-owner-person'
 
@@ -55,6 +62,43 @@ describe('UNI-3045: who is on screen', () => {
     const opened = writeOwner()
     onScreen('acc-b', 'org-2')
     expect(opened).toEqual({ accountId: 'acc-a', organizationId: '' })
+  })
+
+  describe('the uploads on screen', () => {
+    const bridge = createFakeFolderUploadBridge()
+    afterEach(() => resetFolderUploadStore())
+    const shownAfter = (...statuses: AccountStatus[]) => {
+      onScreen('acc-a', 'org-1')
+      resetFolderUploadStore()
+      attachFolderUploadStore(bridge)
+      startFolderUploadRun(bridge, {
+        runId: 'run-1',
+        mode: 'files',
+        name: '',
+        targetLabel: 'F',
+        phase: 'uploading',
+        done: 0,
+        failed: 0,
+        total: 3,
+        failures: [],
+      })
+      statuses.forEach(noteWriteOwner)
+      return folderUploadRuns(bridge).length
+    }
+
+    it('stay while the organization list cannot be read for a moment', () => {
+      const failed = { ...status('acc-a'), orgsError: 'network' } as AccountStatus
+      expect(shownAfter(failed)).toBe(1)
+      expect(shownAfter(failed, status('acc-a', 'org-1'))).toBe(1)
+    })
+
+    it.each([
+      ['another organization', status('acc-a', 'org-2')],
+      ['another account', status('acc-b', 'org-1')],
+      ['a sign-out', {} as AccountStatus],
+    ])('go with %s', (_name, next) => {
+      expect(shownAfter(next)).toBe(0)
+    })
   })
 
   it('a push that came first wins over the slower first read', async () => {
