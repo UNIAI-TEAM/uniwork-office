@@ -189,25 +189,39 @@ describe('a save puts the same workbook into a new grid meanwhile', () => {
   const added = [...A, { id: 'tmp-new', name: 'New' }]
   const written = [...A, { id: 'sheet-3', name: 'New' }]
 
-  it('a sheet added before it is still the one that is deleted', async () => {
+  it.each([
+    ['written as it was', 'New'],
+    ['renamed before the save', 'Renamed'],
+    ['or another that Mind put in its place', 'Report'],
+  ])('an added sheet whose id is gone is not deleted: %s', async (_how, name) => {
     const w = windowWith(added)
     w.actions.listSheets()
     const removed = w.actions.remove(['tmp-new'])
-    w.show('A-saved', written, false)
+    const saved = [...A, { id: 'sheet-3', name }]
+    w.show('A-saved', saved, false)
     w.confirm()
-    expect(await removed).toBe(true)
-    expect(w.names()).toBe('A1, A2')
+    expect(await removed).toBe(false)
+    expect(w.sheets()).toEqual(saved)
     expect(w.said).toEqual([])
   })
 
-  it('also when it was renamed before the save', async () => {
+  it('a sheet that kept its id is deleted, without the added one of its group', async () => {
     const w = windowWith(added)
     w.actions.listSheets()
-    const removed = w.actions.remove(['tmp-new'])
-    w.show('A-saved', [...A, { id: 'sheet-3', name: 'Renamed' }], false)
+    const removed = w.actions.remove(['tmp-new', 'sheet-1'])
+    w.show('A-saved', written, false)
     w.confirm()
     expect(await removed).toBe(true)
-    expect(w.names()).toBe('A1, A2')
+    expect(w.names()).toBe('A2, New')
+  })
+
+  it('an added sheet can still be renamed', async () => {
+    const w = windowWith(added)
+    w.actions.listSheets()
+    w.show('A-saved', written, false)
+    w.actions.rename('tmp-new')
+    await Promise.resolve()
+    expect(w.ran).toEqual([{ unitId: 'A-saved', subUnitId: 'sheet-3' }])
   })
 
   it.each([
@@ -251,7 +265,7 @@ describe('a save puts the same workbook into a new grid meanwhile', () => {
     expect(w.names()).toBe('A1, A2, New, A1 (Copy), New (Copy)')
   })
 
-  it('and the one that is copied', async () => {
+  it('and copied', async () => {
     const w = windowWith(added)
     w.actions.listSheets()
     w.show('A-saved', written, false)

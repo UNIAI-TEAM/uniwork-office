@@ -200,7 +200,13 @@ export function createSheetTabActions(deps: {
         })
       if (!confirmed) return false
       let removed = false
-      for (const id of ids) removed = (await chosen.on(REMOVE_SHEET, id)) || removed
+      for (const id of ids) {
+        if (chosen.left()) break
+        // Mind and a save can put another sheet in its place under the question: what is
+        // deleted has the very id that was asked about
+        if (!orderIds().includes(id)) continue
+        removed = (await chosen.on(REMOVE_SHEET, id)) || removed
+      }
       return removed
     },
     rename(id) {
