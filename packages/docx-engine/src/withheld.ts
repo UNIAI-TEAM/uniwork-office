@@ -5,6 +5,8 @@ import { decodeEntities, previewText } from './parse-xml-text'
 export interface WithheldWords {
   label: string
   held: string
+  /** in a tracked deletion, or at the place they were moved away from */
+  struck?: boolean
 }
 
 /** What a part of the file that is shown but not edited withholds. */
@@ -14,20 +16,24 @@ export interface WithheldPart {
   words: WithheldWords[]
 }
 
-const TAG_RE = new RegExp(`<(/?)(w:r|m:r|w:pPr|${REDACT_EL})(?=[\\s/>])([^>]*)>`, 'g')
+const TAG_RE = new RegExp(
+  `<(/?)(w:r|m:r|w:pPr|w:del|w:moveFrom|${REDACT_EL})(?=[\\s/>])([^>]*)>`,
+  'g',
+)
 const LABEL_RE = /\bw:label="([^"]*)"/
 const TEXT_RE = /<(?:w:t|w:delText|m:t)(?:\s[^>]*)?>([^<]*)</g
 
 /** The outermost runs of an XML fragment that carry the label. */
-function withheldRuns(xml: string): Array<WithheldWords & { from: number; to: number }> {
+export function withheldRuns(xml: string): Array<WithheldWords & { from: number; to: number }> {
   const out: Array<WithheldWords & { from: number; to: number }> = []
   const open: Array<{ name: string; from: number; label?: string }> = []
+  const isStruck = (name: string) => name === 'w:del' || name === 'w:moveFrom'
   for (const tag of xml.matchAll(TAG_RE)) {
     const [whole, close, name, rest] = tag
     if (name === REDACT_EL) {
       // the mark of a paragraph (w:pPr) has no text of its own
       const run = open.at(-1)
-      if (run && run.name !== 'w:pPr')
+      if (run && run.name !== 'w:pPr' && !isStruck(run.name))
         run.label ??= decodeEntities(LABEL_RE.exec(whole)?.[1] ?? 'private')
     } else if (!close) {
       if (!rest!.endsWith('/')) open.push({ name: name!, from: tag.index })
@@ -36,7 +42,14 @@ function withheldRuns(xml: string): Array<WithheldWords & { from: number; to: nu
       if (run?.label === undefined || open.some((outer) => outer.label !== undefined)) continue
       const to = tag.index + whole.length
       const texts = [...xml.slice(run.from, to).matchAll(TEXT_RE)].map((text) => text[1])
-      out.push({ from: run.from, to, label: run.label, held: decodeEntities(texts.join('')) })
+      const struck = open.some((outer) => isStruck(outer.name))
+      out.push({
+        from: run.from,
+        to,
+        label: run.label,
+        held: decodeEntities(texts.join('')),
+        ...(struck ? { struck } : {}),
+      })
     }
   }
   return out
@@ -50,12 +63,12 @@ export function withheldInXml(xml: string | null | undefined): WithheldPart | nu
   const words: WithheldWords[] = []
   let shown = ''
   let at = 0
-  for (const { from, to, label, held } of runs) {
+  for (const { from, to, label, held, struck } of runs) {
     const last = words.at(-1)
-    if (last && from === at && last.label === label) last.held += held
+    if (last && from === at && last.label === label && last.struck === struck) last.held += held
     else {
       const marker = `{{${label}}}`.replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      words.push({ label, held })
+      words.push({ label, held, ...(struck ? { struck } : {}) })
       shown += `${xml.slice(at, from)}<w:t>${marker}</w:t>`
     }
     at = to

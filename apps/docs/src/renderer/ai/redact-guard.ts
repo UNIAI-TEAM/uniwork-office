@@ -1,3 +1,4 @@
+import { lostPassage, type WithheldPassage } from '@genoffice/agent-core/redact-core'
 import type { WithheldPart } from '@genoffice/docx-engine'
 import { Extension, type Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
@@ -21,11 +22,7 @@ import { withheldInAtom } from './redact-view'
  */
 
 /** Words (or a picture) withheld under one label, as one paragraph holds them. */
-export interface HiddenPassage {
-  label: string
-  /** the withheld words, or what tells a picture from another one */
-  held: string
-  /** in a tracked deletion: accepting it is all that is left to lose them */
+export interface HiddenPassage extends WithheldPassage {
   struck: boolean
 }
 
@@ -72,7 +69,8 @@ function passagesInNode(node: PmNode, inStruck: boolean, out: HiddenPassage[]): 
   const struck = inStruck || revision?.kind === 'del'
   const part = (node.attrs.withheld as WithheldPart | null | undefined) ?? withheldInAtom(node)
   // a box is read from its runs below, as they are now
-  if (part && !node.attrs.textboxes) out.push(...part.words.map((words) => ({ ...words, struck })))
+  if (part && !node.attrs.textboxes)
+    out.push(...part.words.map((words) => ({ ...words, struck: struck || !!words.struck })))
   if (isWithheldRun(node.attrs))
     out.push({ label: redactLabelIn(node.attrs.rawRPr), held: '', struck })
   passagesInModel(node.attrs, struck, out)
@@ -92,29 +90,24 @@ function passagesInNode(node: PmNode, inStruck: boolean, out: HiddenPassage[]): 
   })
 }
 
+/** a block never changes, and a batch asks for the same ones after every op */
+const passagesOfBlock = new WeakMap<PmNode, readonly HiddenPassage[]>()
+
+function passagesInBlock(block: PmNode): readonly HiddenPassage[] {
+  let found = passagesOfBlock.get(block)
+  if (!found) {
+    const out: HiddenPassage[] = []
+    passagesInNode(block, false, out)
+    passagesOfBlock.set(block, (found = out))
+  }
+  return found
+}
+
 /** All that a header, a footer, a note or a list of them withholds. */
 export function hiddenPassages(part: unknown): HiddenPassage[] {
   const out: HiddenPassage[] = []
   passagesInModel({ part }, false, out)
   return out
-}
-
-/**
- * The first of `before` that `after` has no more, or only as a tracked deletion.
- * A struck copy may go while the words themselves stay (an accepted move).
- */
-function lostPassage<T extends HiddenPassage>(
-  before: readonly T[],
-  after: readonly HiddenPassage[],
-): T | undefined {
-  const key = ({ label, held, struck }: HiddenPassage) => JSON.stringify([label, held, struck])
-  const left = new Map<string, number>()
-  for (const passage of after) left.set(key(passage), (left.get(key(passage)) ?? 0) + 1)
-  return before.find((passage) => {
-    const count = left.get(key(passage)) ?? 0
-    left.set(key(passage), count - 1)
-    return count <= 0 && !(passage.struck && left.has(key({ ...passage, struck: false })))
-  })
 }
 
 export interface RedactionRefusal {
@@ -159,35 +152,59 @@ export function redactGuardForChange(
   after: PmNode,
 ): RedactionRefusal | null {
   if (before === after) return null
-  // a block both documents share cannot have lost anything
-  const old = new Set<PmNode>()
-  before.forEach((block) => old.add(block))
-  const fresh: PmNode[] = []
-  const kept = new Set<PmNode>()
-  after.forEach((block) => (old.has(block) ? kept.add(block) : fresh.push(block)))
+  // a block both documents hold, as often, cannot have lost anything; one block
+  // can stand in several places
+  const spare = new Map<PmNode, number>()
+  after.forEach((block) => spare.set(block, (spare.get(block) ?? 0) + 1))
   const held: Array<HiddenPassage & { block: number }> = []
   before.forEach((block, _offset, index) => {
-    if (kept.has(block)) return
-    const found: HiddenPassage[] = []
-    passagesInNode(block, false, found)
-    for (const passage of found) held.push({ ...passage, block: index })
+    const count = spare.get(block) ?? 0
+    if (count > 0) spare.set(block, count - 1)
+    else for (const passage of passagesInBlock(block)) held.push({ ...passage, block: index })
   })
   if (held.length === 0) return null
   const now: HiddenPassage[] = []
-  for (const block of fresh) passagesInNode(block, false, now)
+  after.forEach((block) => {
+    const count = spare.get(block)!
+    if (count === 0) return
+    spare.set(block, count - 1)
+    now.push(...passagesInBlock(block))
+  })
   const lost = lostPassage(held, now)
   return lost ? refusalAt(what, lost.label, `block ${lost.block}`) : null
 }
 
-/** Check a change of something outside the body: a header, a footer or a note. */
+/** One part outside the body and what a change makes of it. */
+export interface PartChange {
+  /** "footnote 2", "header" */
+  where: string
+  before: unknown
+  after: unknown
+}
+
+/** Check a change of one or more headers, footers or notes. */
+export function redactGuardForParts(
+  what: string,
+  parts: readonly PartChange[],
+): RedactionRefusal | null {
+  const held = parts.flatMap(({ where, before }) =>
+    hiddenPassages(before).map((passage) => ({ ...passage, where })),
+  )
+  if (held.length === 0) return null
+  const lost = lostPassage(
+    held,
+    parts.flatMap(({ after }) => hiddenPassages(after)),
+  )
+  return lost ? refusalAt(what, lost.label, lost.where) : null
+}
+
 export function redactGuardForPart(
   what: string,
   where: string,
   before: unknown,
   after: unknown,
 ): RedactionRefusal | null {
-  const lost = lostPassage(hiddenPassages(before), hiddenPassages(after))
-  return lost ? refusalAt(what, lost.label, where) : null
+  return redactGuardForParts(what, [{ where, before, after }])
 }
 
 export interface RedactGuardStorage {

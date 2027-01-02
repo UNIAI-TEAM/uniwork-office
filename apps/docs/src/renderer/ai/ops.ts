@@ -1036,7 +1036,10 @@ function runFindReplace(op: Op, env: RunEnv): OpResult {
     for (const b of topLevelBlocks(tr.doc)) {
       const was = before.get(b.index)
       if (was === undefined || was.markers.length === 0) continue
-      damaged += checkPlaceholders(was.text, modelViewOf(b.node).text).length
+      // the words of ours are all there (assertKept): two that became neighbours read as one marker
+      damaged += checkPlaceholders(was.text, modelViewOf(b.node).text).filter(
+        (issue) => issue.reason !== 'missing' || !was.markers.includes(issue.expected),
+      ).length
     }
     if (damaged > 0) {
       throw new Error(

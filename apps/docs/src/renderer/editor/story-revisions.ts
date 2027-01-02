@@ -38,7 +38,7 @@ export interface StoryLocation {
   text: string
   /** the label of words in it that are withheld from the model */
   hidden?: string
-  /** then `text` as the model may read it */
+  /** `text` as the model may read it, when words in it are withheld */
   modelText?: string
   record: RevisionInfo
   type: StoryRevisionType
@@ -82,6 +82,12 @@ interface RunSite {
   textbox?: StoryLocation['textbox']
 }
 
+/** the changed text as the model may read it, when part of it is withheld */
+const modelTextOf = (runs: readonly AnyRun[]): Pick<StoryLocation, 'modelText'> =>
+  hiddenPassages(runs).length > 0
+    ? { modelText: shownRunsText(runs).replace(/\s+/g, ' ').trim() }
+    : {}
+
 /** contiguous runs sharing one ins / del / rPrChange record become one revision */
 function runRevisions(runs: readonly AnyRun[], site: RunSite): StoryRevision[] {
   const out: StoryRevision[] = []
@@ -115,12 +121,8 @@ function runRevisions(runs: readonly AnyRun[], site: RunSite): StoryRevision[] {
         kind: site.kind,
         id: `${site.kind}:${site.partKey}:${site.para}:${cell}:${start}:${type}`,
         text,
-        ...(hidden
-          ? {
-              hidden: hidden.label,
-              modelText: shownRunsText(runs.slice(start, end)).replace(/\s+/g, ' ').trim(),
-            }
-          : {}),
+        ...(hidden ? { hidden: hidden.label } : {}),
+        ...modelTextOf(runs.slice(start, end)),
         record,
         type,
         ...(site.noteId ? { noteId: site.noteId } : {}),
@@ -175,6 +177,7 @@ function paraRevisions(para: ParaLike, site: Omit<RunSite, 'cell'>): StoryRevisi
         kind: site.kind,
         id: `${site.kind}:${site.partKey}:${site.para}:pPrChange`,
         text,
+        ...modelTextOf(para.runs),
         record: {
           author: rec.author ?? '',
           ...(rec.date ? { date: rec.date } : {}),

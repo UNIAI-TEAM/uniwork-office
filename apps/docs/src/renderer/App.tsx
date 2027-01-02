@@ -599,6 +599,7 @@ import {
 import { RedactDialog } from './editor/RedactDialog'
 import { redactionLabelIn, redactLabelsInFile } from './editor/redaction'
 import { redactGuardForPart } from './ai/redact-guard'
+import type { StoryRevisionPlan } from './ai/revision-ops'
 import {
   CellMarginsDialog,
   DeleteCellsDialog,
@@ -2423,34 +2424,41 @@ export function App() {
   footnotesLiveRef.current = footnotes
   const endnotesLiveRef = useRef(endnotes)
   endnotesLiveRef.current = endnotes
-  /** accept / reject changes in notes, header / footer parts and textboxes; the count applied */
-  const applyStoryRevisions = (
+  /** accept / reject changes in notes, header / footer parts and textboxes: what comes out, written by `commit` */
+  const planStoryRevisions = (
     targets: StoryRevision[],
     mode: 'accept' | 'reject',
     all = false,
-  ): number => {
+  ): StoryRevisionPlan => {
     const live = storyRevisionsRef.current
     const picked = targets
       .map((t) => liveStoryRevision(live, t))
       .filter((r): r is StoryRevision => !!r)
-    if (picked.length === 0 && !all) return 0
+    const plan: StoryRevisionPlan = { parts: [], body: null, commit: () => 0 }
+    if (picked.length === 0 && !all) return plan
+    const writes: Array<() => void> = []
     const locs = (kind: StoryRevision['story']['kind']) =>
       picked.filter((r) => r.story.kind === kind).map((r) => r.story)
     const nextNotes = { footnote: footnotesLiveRef.current, endnote: endnotesLiveRef.current }
     for (const kind of ['footnote', 'endnote'] as const) {
       const mine = locs(kind)
       if (mine.length === 0 && !all) continue
+      const before = nextNotes[kind]
       // Accept All also clears what the models do not show (paragraph marks): every entry replays
-      nextNotes[kind] = all
-        ? resolveNotes(nextNotes[kind], mine, mode, true).map((n) =>
+      const after = all
+        ? resolveNotes(before, mine, mode, true).map((n) =>
             n.revisionsResolved?.some((r) => !r.filter)
               ? n
               : { ...n, revisionsResolved: [...(n.revisionsResolved ?? []), { mode }] },
           )
-        : resolveNotes(nextNotes[kind], mine, mode)
-      ;(kind === 'footnote' ? setFootnotes : setEndnotes)(nextNotes[kind])
-      ;(kind === 'footnote' ? footnotesLiveRef : endnotesLiveRef).current = nextNotes[kind]
-      setNotesDirty(true)
+        : resolveNotes(before, mine, mode)
+      nextNotes[kind] = after
+      plan.parts.push({ where: `${kind}s`, before, after })
+      writes.push(() => {
+        ;(kind === 'footnote' ? setFootnotes : setEndnotes)(after)
+        ;(kind === 'footnote' ? footnotesLiveRef : endnotesLiveRef).current = after
+        setNotesDirty(true)
+      })
     }
     let state = hfStateRef.current
     const slots = new Map<string, StoryRevision[]>()
@@ -2479,7 +2487,7 @@ export function App() {
       const handle = hfEditorRef.current
       if (handle && open && open.kind === kind && open.owner === si) {
         const typed = handle.changed()
-        handle.discard()
+        writes.push(() => handle.discard())
         if (typed) {
           value = typed
           pending = true
@@ -2492,11 +2500,15 @@ export function App() {
         pending,
         all,
       )
+      plan.parts.push({ where: kind, before: value, after: next })
       const target = hfCommitTarget(state, si, kind, variant)
       if (!target) continue
-      commitHfAt(si, kind, variant, next)
       state = { ...state, edits: { ...state.edits, [target.key]: next } }
-      hfStateRef.current = state
+      const after = state
+      writes.push(() => {
+        commitHfAt(si, kind, variant, next)
+        hfStateRef.current = after
+      })
     }
     if (editor) {
       const tr = editor.state.tr.setMeta(TRACK_IGNORE, true)
@@ -2518,18 +2530,30 @@ export function App() {
           ),
         })
       }
-      if (tr.docChanged) editor.view.dispatch(tr)
-      // the list a follow-up in the same turn reads must already show the outcome
-      storyRevisionsRef.current = [
-        ...collectHfRevisions(state),
-        ...collectTextboxRevisions(editor.state.doc),
-        ...collectNoteRevisions(editor.state.doc, 'footnote', nextNotes.footnote),
-        ...collectNoteRevisions(editor.state.doc, 'endnote', nextNotes.endnote),
-      ]
+      if (tr.docChanged) plan.body = tr
+      writes.push(() => {
+        if (tr.docChanged) editor.view.dispatch(tr)
+        // the list a follow-up in the same turn reads must already show the outcome
+        storyRevisionsRef.current = [
+          ...collectHfRevisions(state),
+          ...collectTextboxRevisions(editor.state.doc),
+          ...collectNoteRevisions(editor.state.doc, 'footnote', nextNotes.footnote),
+          ...collectNoteRevisions(editor.state.doc, 'endnote', nextNotes.endnote),
+        ]
+      })
     }
-    dirtyRef.current = true
-    return picked.length
+    plan.commit = () => {
+      for (const write of writes) write()
+      dirtyRef.current = true
+      return picked.length
+    }
+    return plan
   }
+  const applyStoryRevisions = (
+    targets: StoryRevision[],
+    mode: 'accept' | 'reject',
+    all = false,
+  ): number => planStoryRevisions(targets, mode, all).commit()
   const setHfLink = (si: number, kind: 'header' | 'footer', variant: HfView, on: boolean) => {
     if (
       on &&
@@ -8955,8 +8979,8 @@ export function App() {
   }
   const startGapHfEditRef = useRef(startGapHfEdit)
   startGapHfEditRef.current = startGapHfEdit
-  const applyStoryRevisionsRef = useRef(applyStoryRevisions)
-  applyStoryRevisionsRef.current = applyStoryRevisions
+  const planStoryRevisionsRef = useRef(planStoryRevisions)
+  planStoryRevisionsRef.current = planStoryRevisions
   const commitHfAtRef = useRef(commitHfAt)
   commitHfAtRef.current = commitHfAt
   const firstPageNoText = formatPageNumber(
@@ -9577,7 +9601,7 @@ export function App() {
       revisionsLocked: isProtected || trackChangesForced,
       storyRevisions: {
         list: () => storyRevisionsRef.current,
-        apply: (targets, mode, all) => applyStoryRevisionsRef.current(targets, mode, all),
+        plan: (targets, mode, all) => planStoryRevisionsRef.current(targets, mode, all),
       },
     }),
     [upsertStyleDef, applyWatermark, isProtected, trackChangesForced],

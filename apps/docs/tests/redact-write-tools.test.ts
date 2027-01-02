@@ -1,16 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
+import { redoDepth, undoDepth } from '@tiptap/pm/history'
 import type { NoteInfo } from '@genoffice/docx-engine'
 import { parseDocx } from '@genoffice/docx-engine'
-import { buildNotesXml } from '../../../packages/docx-engine/src/notes'
+import { buildNotesXml, parseNotesXml } from '../../../packages/docx-engine/src/notes'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { applyHfText } from '../src/renderer/editor/hf-text'
-import { collectNoteRevisions } from '../src/renderer/editor/story-revisions'
+import { collectNoteRevisions, resolveNotes } from '../src/renderer/editor/story-revisions'
 import { executeTool, markDocSeen } from '../src/renderer/ai/tools'
 import { hiddenPassages, redactGuardForPart } from '../src/renderer/ai/redact-guard'
-import { applyRevisionSelection } from '../src/renderer/ai/revision-ops'
+import { applyRevisionSelection, type StoryRevisionAccess } from '../src/renderer/ai/revision-ops'
 import { runUiOps } from '../src/renderer/ai/ops'
 import type { AiNotesAccess } from '../src/renderer/ai/note-ops'
 
@@ -111,6 +112,75 @@ const table = (...rows: string[][]) =>
     .join('')}</w:tblGrid>${rows
     .map((cells) => `<w:tr>${cells.map((c) => `<w:tc>${c}</w:tc>`).join('')}</w:tr>`)
     .join('')}</w:tbl>`
+
+/** the notes of one document as the app holds them: decided on paper, written by `commit` */
+function storiesOf(editor: Editor, list: () => NoteInfo[]) {
+  const commit = vi.fn(() => 1)
+  const stories: StoryRevisionAccess = {
+    list: () => collectNoteRevisions(editor.state.doc, 'footnote', list()),
+    plan: (targets, mode, all) => {
+      const locations = targets.map((target) => target.story)
+      const after = resolveNotes(list(), locations, mode, all)
+      return { parts: [{ where: 'footnotes', before: list(), after }], body: null, commit }
+    },
+  }
+  return { stories, commit }
+}
+
+describe('a refused write leaves no trace', () => {
+  it('the person can still redo what they undid, and undo as often as before', async () => {
+    const editor = await open(p(run('Before')), CALL)
+    editor.commands.insertContentAt(7, ' mine')
+    const typed = editor.state.doc
+    editor.commands.undo()
+    const before = editor.state
+    const writes: Array<[string, Record<string, unknown>]> = [
+      ['replace_blocks', { startBlockIndex: 0, endBlockIndex: 1, html: `<p>Call ${MARKER}</p>` }],
+      [
+        'apply_ops',
+        {
+          ops: [
+            { op: 'findReplace', find: 'Before', replace: 'After' },
+            { op: 'deleteBlocks', target: { blockIndexes: [1] } },
+          ],
+        },
+      ],
+    ]
+    for (const [name, input] of writes)
+      for (const track of [false, true])
+        await refused(editor, () => tool(editor, name, input, { track }), 'block 1')
+    expect([undoDepth(editor.state), redoDepth(editor.state)]).toEqual([
+      undoDepth(before),
+      redoDepth(before),
+    ])
+    editor.commands.redo()
+    expect(editor.state.doc.eq(typed)).toBe(true)
+  })
+})
+
+describe('every copy counts', () => {
+  it('of a paragraph that stands there twice, one may not go', async () => {
+    const editor = await open(p(run('Before')), CALL, p(run('End')))
+    const copy = editor.state.doc.child(1)
+    // the same object in two places
+    editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, copy))
+    expect(editor.state.doc.child(3)).toBe(copy)
+    const last = { op: 'deleteBlocks', target: { blockIndexes: [3] } }
+    await refused(editor, () => ops(editor, [last]), 'block 3')
+  })
+
+  it('two passages under one label may become neighbours, and neither may go', async () => {
+    const editor = await open(p(hidden('138'), run(' and '), hidden('001')))
+    const out = await ops(editor, [{ op: 'findReplace', find: ' and ', replace: '' }])
+    expect(out.isError, out.output).toBeFalsy()
+    expect(editor.state.doc.textContent).toBe('138001')
+    await refused(
+      editor,
+      () => ops(editor, [{ op: 'findReplace', find: '001', replace: '' }]),
+      'block 0',
+    )
+  })
+})
 
 describe('a write of the model that would take away a withheld word', () => {
   it('replace_blocks: the paragraph as it was read, label and all', async () => {
@@ -378,17 +448,83 @@ describe('footnotes and headers', () => {
       run(' Ask '),
       `<w:del w:id="1" ${AUTHOR}>${hidden(SECRET, '', 'w:delText')}</w:del>`,
     )
-    const apply = vi.fn(() => 1)
-    const stories = {
-      list: () => collectNoteRevisions(editor.state.doc, 'footnote', list()),
-      apply,
-    }
+    const { stories, commit } = storiesOf(editor, list)
     const out = applyRevisionSelection(editor, { all: true }, 'accept', stories)
     expect('error' in out && out.error).toContain(
       `(footnote, change r1, private placeholder ${MARKER})`,
     )
-    expect(apply).not.toHaveBeenCalled()
+    expect(commit).not.toHaveBeenCalled()
     expect('entries' in applyRevisionSelection(editor, { all: true }, 'reject', stories)).toBe(true)
+  })
+
+  const info = (id: number, name = '') => `w:id="${id}" ${AUTHOR}${name && ` w:name="${name}"`}`
+  const moveFrom = (...runs: string[]) =>
+    `<w:moveFromRangeStart ${info(20, 'm1')}/><w:moveFrom ${info(21)}>${runs.join('')}</w:moveFrom><w:moveFromRangeEnd w:id="20"/>`
+  const moveTo = (...runs: string[]) =>
+    `<w:moveToRangeStart ${info(30, 'm1')}/><w:moveTo ${info(31)}>${runs.join('')}</w:moveTo><w:moveToRangeEnd w:id="30"/>`
+
+  it('a move in a note is undone only when its source still holds them', async () => {
+    const whole = await withNote(
+      run(' Ask '),
+      moveFrom(hidden(SECRET, '', 'w:delText')),
+      run(' or '),
+      moveTo(hidden()),
+    )
+    for (const mode of ['accept', 'reject'] as const) {
+      const { stories, commit } = storiesOf(whole.editor, whole.list)
+      const out = applyRevisionSelection(whole.editor, { all: true }, mode, stories)
+      expect('error' in out ? out.error : '').toBe('')
+      expect(commit).toHaveBeenCalledOnce()
+    }
+    const cut = await withNote(
+      run(' Ask '),
+      moveFrom(run('him', '', 'w:delText')),
+      moveTo(hidden()),
+    )
+    const { stories, commit } = storiesOf(cut.editor, cut.list)
+    const out = applyRevisionSelection(cut.editor, { all: true }, 'reject', stories)
+    expect(out).toMatchObject({ refused: true })
+    expect('error' in out && out.error).toContain(`private placeholder ${MARKER})`)
+    expect(commit).not.toHaveBeenCalled()
+  })
+
+  it('nothing in a note is decided when the body is refused', async () => {
+    const { editor, list } = await withNote(run(' Ask '), `<w:ins ${info(1)}>${run('him')}</w:ins>`)
+    const body = await open(
+      p(run('Call '), `<w:del ${info(2)}>${hidden(SECRET, '', 'w:delText')}</w:del>`),
+    )
+    const { stories, commit } = storiesOf(editor, list)
+    const out = applyRevisionSelection(body, { all: true }, 'accept', stories)
+    expect(out).toMatchObject({ refused: true })
+    expect(commit).not.toHaveBeenCalled()
+    const none = applyRevisionSelection(body, { author: 'Nobody' }, 'accept', stories)
+    expect('error' in none && none.error).toContain('no tracked change matches')
+    expect(none).not.toHaveProperty('refused')
+  })
+
+  it.each([
+    ['one word', [hidden()], [[SECRET]]],
+    ['two words', [hidden('138'), run(' then '), hidden('001')], [['138'], ['001']]],
+    ['a word that also stands beside it', [run('7 and '), hidden('7')], [['7']]],
+  ])('a change on both sides of %s in a note is saved around it', async (_name, middle, held) => {
+    const { editor, notes, xml, list } = await withNote(
+      run(' He asked '),
+      ...middle,
+      run(' and he left', '<w:i/>'),
+    )
+    const out = await tool(editor, 'edit_note', { id: '2', find: 'he', replace: 'she' }, { notes })
+    expect(out.isError, out.output).toBeFalsy()
+    const saved = buildNotesXml('footnote', list(), xml)
+    const again = parseNotesXml(saved, 'footnote', (pXml) => ({
+      runs: [...pXml.matchAll(/<w:r>(.*?)<\/w:r>/g)].map(([, inner]) => ({
+        text: /<w:t[^>]*>([^<]*)/.exec(inner!)?.[1] ?? '',
+        rawRPr: /<w:rPr>.*<\/w:rPr>/.exec(inner!)?.[0] ?? '',
+      })),
+      format: {},
+      spacing: {} as never,
+    }))
+    expect(hiddenPassages(again).map((passage) => [passage.held])).toEqual(held)
+    expect(saved).toContain('and she left')
   })
 
   it('a header line is not written over them; the line beside it is', () => {

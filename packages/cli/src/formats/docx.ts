@@ -65,6 +65,7 @@ import { readImageSource } from './image-source'
 import { imageSize } from './image-size'
 import { applySectionEdits, pageSetupAccess } from './docx-sections'
 import { COMMENTS_PART, findReplaceInStories, storyEditClash, storyScopes } from './docx-story-text'
+import { lostInParts, type XmlPartChange } from './docx-hidden'
 
 /**
  * The Word editing surface lives in the docs renderer (Tiptap document,
@@ -88,6 +89,7 @@ async function docsModules() {
     revisions,
     pageSetup,
     revisionOps,
+    redactGuard,
     floating,
     noteOps,
     tableOps,
@@ -106,6 +108,7 @@ async function docsModules() {
     import('../../../../apps/docs/src/renderer/editor/revisions'),
     import('../../../../apps/docs/src/renderer/ai/page-setup'),
     import('../../../../apps/docs/src/renderer/ai/revision-ops'),
+    import('../../../../apps/docs/src/renderer/ai/redact-guard'),
     import('../../../../apps/docs/src/renderer/ai/floating-ops'),
     import('../../../../apps/docs/src/renderer/ai/note-ops'),
     import('../../../../apps/docs/src/renderer/ai/table-ops'),
@@ -125,6 +128,7 @@ async function docsModules() {
     revisions,
     pageSetup,
     revisionOps,
+    redactGuard,
     floating,
     noteOps,
     tableOps,
@@ -472,7 +476,7 @@ async function applyRevisionOp(
   const sel = ops.validateSelector(input)
   if ('error' in sel) return { error: sel.error }
   const bodyOnly = !!sel.ids || sel.blockIndex !== undefined || !!sel.blockRange
-  const body = ops.applyRevisionSelection(doc.editor, sel, mode)
+  const changed: XmlPartChange[] = []
   let elsewhere = 0
   if (!bodyOnly) {
     const filter: RevisionXmlFilter = {
@@ -484,9 +488,17 @@ async function applyRevisionOp(
       const r = applyTrackedChangesXml(xml, mode, filter)
       if (r.xml === xml) continue
       elsewhere += r.applied
-      doc.side.revisionParts!.set(path, r.xml)
-      doc.side.revisionPartsDirty.add(path)
+      changed.push({ path, before: xml, after: r.xml })
     }
+  }
+  // one answer for all of it: nothing is written before the body and the parts have both passed
+  const refusal = lostInParts(doc, `${mode}_changes`, changed)
+  if (refusal) return { error: refusal }
+  const body = ops.applyRevisionSelection(doc.editor, sel, mode)
+  if ('error' in body && body.refused) return { error: body.error }
+  for (const { path, after } of changed) {
+    doc.side.revisionParts!.set(path, after)
+    doc.side.revisionPartsDirty.add(path)
   }
   if ('error' in body && elsewhere === 0) {
     // A file whose only tracked-change markup is orphan move-range markers
@@ -1679,14 +1691,14 @@ function sectionHfText(
   variant: HfView,
 ): string {
   const value = resolveSectionHf(doc, sections, si, kind, variant)
-  return value ? doc.mods.hfText.hfEditText(value) : ''
+  return value ? doc.mods.hfText.hfModelText(value).editable : ''
 }
 
 export function headerFooterState(doc: OpenDocument): HeaderFooterState {
   const { side } = doc
   const textOf = (slot: HfSlot) => {
     const v = side.hf[slot]
-    return v ? doc.mods.hfText.hfEditText(v) : ''
+    return v ? doc.mods.hfText.hfModelText(v).editable : ''
   }
   const parsedSections = readSections(doc.parsed)
   const pageSetup = pageSetupAccess(doc)
@@ -1702,7 +1714,7 @@ export function headerFooterState(doc: OpenDocument): HeaderFooterState {
   ): { readOnly?: HeaderFooterReadOnly } => {
     const readOnly: HeaderFooterReadOnly = {}
     for (const [slot, value] of values) {
-      const text = value ? doc.mods.hfText.hfShownOnlyText(value) : ''
+      const text = value ? doc.mods.hfText.hfModelText(value).shownOnly : ''
       if (text) readOnly[slot] = text
     }
     return Object.keys(readOnly).length > 0 ? { readOnly } : {}
@@ -1751,6 +1763,19 @@ export function headerFooterState(doc: OpenDocument): HeaderFooterState {
   }
 }
 
+/** set_header_footer on one part: what comes out, or why withheld words in it stop that */
+function headerFooterWith(
+  doc: OpenDocument,
+  kind: 'header' | 'footer',
+  value: HeaderFooter | null,
+  given: string,
+): { next: HeaderFooter } | { error: string } {
+  const { hfText, redactGuard } = doc.mods
+  const next = hfText.applyHfText(value, hfText.hfTextFromModel(value, given))
+  const refusal = redactGuard.redactGuardForPart('set_header_footer', kind, value, next)
+  return refusal ? { error: refusal.reason } : { next }
+}
+
 /** The default variant is written to the trailing section's part, as the app does for single-section documents. */
 function headerFooterAccess(doc: OpenDocument): {
   read(): HeaderFooterState
@@ -1762,6 +1787,9 @@ function headerFooterAccess(doc: OpenDocument): {
     set: (kind, view, text) => {
       const sections = readSections(doc.parsed)
       const last = sections.length - 1
+      const value = resolveSectionHf(doc, sections, last, kind, view)
+      const written = headerFooterWith(doc, kind, value, text)
+      if ('error' in written) return written.error
       if (view === 'first' && !pageSetupAccess(doc).current(last)?.titlePg) {
         side.titlePg = true
         side.titlePgDirty = true
@@ -1771,10 +1799,7 @@ function headerFooterAccess(doc: OpenDocument): {
         side.evenOddHfDirty = true
       }
       const slot = slotOf(kind, view)
-      side.hf[slot] = doc.mods.hfText.applyHfText(
-        resolveSectionHf(doc, sections, last, kind, view),
-        text,
-      )
+      side.hf[slot] = written.next
       side.hfDirty.add(slot)
       return null
     },
@@ -1823,14 +1848,14 @@ function setSectionHeaderFooter(
       error:
         'set_header_footer{section} addresses the saved sections; apply the section break in its own `genoffice docs apply` first, then edit the header/footer',
     }
+  const value = resolveSectionHf(doc, sections, section, kind, view)
+  const written = headerFooterWith(doc, kind, value, text)
+  if ('error' in written) return written
+  const { next } = written
   if (view === 'even' && !side.evenOddHf) {
     side.evenOddHf = true
     side.evenOddHfDirty = true
   }
-  const next = doc.mods.hfText.applyHfText(
-    resolveSectionHf(doc, sections, section, kind, view),
-    text,
-  )
   const slot = slotOf(kind, view)
   if (section === sections.length - 1) {
     if (view === 'first' && !pageSetup.current(section)?.titlePg) {

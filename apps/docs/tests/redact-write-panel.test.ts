@@ -34,17 +34,20 @@ const replace = (index: number, html: string) => ({
 
 describe('the Mind panel over a withheld word', () => {
   it('a paragraph sent back with the label is refused, and the run goes on', async () => {
-    const { editor, send, toolTurn, textTurn, turns } = await mountWithSecret()
+    const { editor, send, sent, toolTurn, textTurn, turns } = await mountWithSecret()
     const before = editor.state.doc
     await send('say it better')
     await toolTurn([replace(1, `<p>Please call ${MARKER} now</p>`)])
     expect(editor.state.doc).toBe(before)
     expect(turns()).toBe(2)
+    // the model is told why, and is still not shown the word
+    expect(sent()).toContain(`(block 1, private placeholder ${MARKER})`)
+    expect(sent()).not.toContain(SECRET)
     await toolTurn([replace(0, '<p>After</p>')])
     await textTurn('Done.')
     expect(editor.state.doc.child(0).textContent).toBe('After')
     expect(editor.state.doc.child(1)).toBe(before.child(1))
     editor.commands.undo()
-    expect(editor.state.doc.textContent).toBe(`BeforeCall ${SECRET} now`)
+    expect(editor.state.doc.toJSON()).toEqual(before.toJSON())
   })
 })
