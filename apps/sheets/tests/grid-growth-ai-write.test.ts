@@ -1035,12 +1035,13 @@ describe('UNI-3062: undo of a Mind turn', () => {
       },
     )
 
-    it('keeps the undo of a deleted row when the comment is on another sheet', async () => {
+    it('offers none for a deleted row while a comment may not be listed yet', async () => {
       const m = mind()
       commented(m, 'Elsewhere', 'elsewhere')
+      serverAnchorStore.markVersion('v1')
       const point = m.port.captureSnapshot!()
       await m.run({ op: 'delete_rows', ...on, row: 2, count: 1 })
-      expect(m.port.undoable!(point)).toBe(true)
+      expect(m.port.undoable!(point)).toBe(false)
       serverAnchorStore.reset()
     })
 

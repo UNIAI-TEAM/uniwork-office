@@ -32,8 +32,8 @@ export interface UndoBatch {
   wrote: boolean
   /** it waits for a load or a read: what is pushed meanwhile is the person's */
   waiting: boolean
-  /** server comment anchors lost before the batch began (`serverAnchorStore.losses`) */
-  readonly anchorLosses: number
+  /** `serverAnchorStore.removals` when the batch began */
+  readonly removals: number
   /** the one entry that holds this batch alone, while nothing lies on top of it */
   soleEntry(): object | undefined
   settle(): void
@@ -63,7 +63,7 @@ export function beginUndoBatch(runtime: UniverRuntime): UndoBatch {
     cells: 0,
     dropped: false,
     wrote: false,
-    anchorLosses: serverAnchorStore.losses,
+    removals: serverAnchorStore.removals,
     get waiting() {
       return waiting
     },
@@ -173,6 +173,6 @@ export function provenUndo(
   ops: Iterable<WorkbookOperation['op']>,
 ): object | undefined {
   // undo brings a deleted row or sheet back, not the server comment that was anchored in it
-  if (serverAnchorStore.losses !== batch.anchorLosses) return undefined
+  if (serverAnchorStore.removals !== batch.removals) return undefined
   return [...ops].some((op) => LEAVES_BEHIND.has(op)) ? undefined : batch.soleEntry()
 }

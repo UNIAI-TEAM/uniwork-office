@@ -184,10 +184,6 @@ export function shiftRange(range: CellRange, op: StructuralJournalOp): CellRange
   }
 }
 
-function cellCount(range: CellRange): number {
-  return (range.endRow - range.startRow + 1) * (range.endColumn - range.startColumn + 1)
-}
-
 function inside(range: CellRange, outer: CellRange): boolean {
   return (
     range.startRow >= outer.startRow &&
@@ -257,8 +253,9 @@ export class ServerAnchorStore {
   private listeners = new Set<Listener>()
   private version = 0
   private epoch = 0
-  /** how often an edit lost an anchor or cut it short: an undo gives neither back */
-  losses = 0
+  /** rows, columns and sheets removed while the workbook has server comments: an undo brings the
+   * cells back, never an anchor that went with them */
+  removals = 0
 
   subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener)
@@ -431,12 +428,18 @@ export class ServerAnchorStore {
   /** log the edit, then move every tracked location through it */
   private apply(entry: LogEntry): void {
     this.log.push(entry)
+    // a comment not listed yet is taken through this edit when it arrives, so a removal counts
+    // whether or not a tracked anchor was hit
+    const removes =
+      entry.kind === 'remove-sheet' ||
+      (entry.kind === 'structural' &&
+        (entry.op.kind === 'remove-rows' || entry.op.kind === 'remove-cols'))
+    if (removes && (this.marks.size > 0 || this.entries.size > 0)) this.removals += 1
     let changed = false
     for (const [id, at] of this.entries) {
       if (!at) continue
       const next = applyLogEntry(at, entry)
       if (next === at) continue
-      if (!next || cellCount(next.range) < cellCount(at.range)) this.losses += 1
       this.entries.set(id, next)
       changed = true
     }
