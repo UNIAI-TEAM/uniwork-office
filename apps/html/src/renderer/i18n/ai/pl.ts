@@ -80,6 +80,7 @@ export const pl = {
   aiToolWritePageFailed: 'Nie udało się wygenerować strony',
   aiToolWritePagePartial: 'Wygenerowano część strony',
   aiWritingPage: 'Pisanie strony · {lines} wierszy',
+  aiMindNoPictures: 'Mind nie potrafi jeszcze czytać obrazów dołączonych do pytania.',
   aiPartialTitle: 'Wygenerowano tylko część strony',
   aiPartialBody:
     'Odebrano {lines} wierszy, zanim generowanie zostało przerwane. Zachować tę część czy odrzucić?',

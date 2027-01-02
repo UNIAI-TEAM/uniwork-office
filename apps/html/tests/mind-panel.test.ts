@@ -1,0 +1,260 @@
+// @vitest-environment jsdom
+// UNI-3062: HTML's dock as the document's Mind. A turn's tools write into the real source
+// history, the turn's undo takes all of it back, the page view hears what the conversation read,
+// and an element ask quotes the page as the redaction leaves it.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { history, undo } from '@codemirror/commands'
+import { EditorState, type Transaction } from '@codemirror/state'
+
+import { ack } from '../../../packages/ui/src/ai-uniwork-composer/ack-store'
+import { mindText } from '../../../packages/ui/src/strings-mind-document'
+import { answer, clientTools, fakeHost } from '../../../packages/ui/tests/mind-document-kit'
+import { HtmlMindPanel, type HtmlMindPanelProps } from '../src/renderer/ai/HtmlMindPanel'
+import { compileOps } from '../src/renderer/document/ops'
+import { buildParseMap } from '../src/renderer/document/parse-map'
+import {
+  joinRunEdits,
+  beginRunEffect,
+  endRunEffect,
+  runEditAnnotations,
+  runHistoryExtension,
+} from '../src/renderer/source/cm-run-history'
+
+const lang = 'zh'
+const PAGE = '<!doctype html>\n<html><body>\n<h1>Before</h1>\n</body></html>\n'
+const ADD = [
+  {
+    id: 'a',
+    name: 'apply_ops',
+    input: { ops: [{ op: 'str_replace', old: 'Before', new: 'Before and added' }] },
+  },
+]
+
+/** the source editor and the access the tools have to it, as App wires them */
+function page(source: string) {
+  let state = EditorState.create({
+    doc: source,
+    extensions: [history({ joinToEvent: joinRunEdits }), runHistoryExtension],
+  })
+  let version = 1
+  const dispatch = (tr: Transaction) => {
+    state = tr.state
+    if (tr.docChanged) version += 1
+  }
+  const text = () => state.doc.toString()
+  const getMap = () => buildParseMap(text(), version)
+  let run: string | null = null
+  return {
+    text,
+    deps: {
+      access: {
+        getText: text,
+        getVersion: () => version,
+        getMap,
+        getLastManualVersion: () => 0,
+        getFilePath: () => '/f/page.html',
+        getSelectedSid: () => null,
+        applyOps: (ops: Parameters<typeof compileOps>[2]) => {
+          const compiled = compileOps(text(), getMap(), ops)
+          if (compiled.errors.length > 0) return { ok: false as const, errors: compiled.errors }
+          dispatch(
+            state.update({
+              changes: compiled.patches.map((p) => ({ from: p.from, to: p.to, insert: p.text })),
+              annotations: runEditAnnotations(state),
+            }),
+          )
+          return { ok: true as const, ranges: [] }
+        },
+        replaceAll: (html: string) => {
+          dispatch(
+            state.update({
+              changes: { from: 0, to: state.doc.length, insert: html },
+              annotations: runEditAnnotations(state),
+            }),
+          )
+        },
+      },
+      getSnapshot: () => ({ text: text() }),
+      restoreSnapshot: () => {},
+      onRunDone: () => null,
+      onSaveOffer: () => {},
+      clearHighlights: () => {},
+      runHistory: {
+        get activeRunId() {
+          return run
+        },
+        begin: (id: string) => {
+          run = id
+          dispatch(state.update(beginRunEffect(id)))
+        },
+        end: () => {
+          run = null
+          dispatch(state.update(endRunEffect()))
+        },
+      },
+      onBriefConfirmed: () => {},
+      previewDraft: () => {},
+      navigateTo: () => {},
+    } as unknown as HtmlMindPanelProps['deps'],
+    page: {
+      source: () => state,
+      flush: () => {},
+      undo: () => void undo({ state, dispatch }),
+    },
+  }
+}
+
+let root: Root
+let el: HTMLDivElement
+const mindRun = vi.fn()
+
+beforeAll(() => {
+  Element.prototype.scrollTo ??= () => {}
+})
+beforeEach(() => {
+  vi.useFakeTimers()
+  ;(window as unknown as { uniworkCloudStatus: unknown }).uniworkCloudStatus = {
+    get: async () => ({ signedIn: true, accountId: 'a', orgId: 'o', orgName: 'O' }),
+  }
+  ;(window as unknown as { htmlApi: unknown }).htmlApi = {
+    getAiSettings: async () => ({ provider: 'uniwork', providers: {} }),
+    mindRun,
+  }
+  ack({ account: 'a', org: 'o' })
+  mindRun.mockClear()
+  el = document.createElement('div')
+  document.body.append(el)
+  root = createRoot(el)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  el.remove()
+  delete (window as unknown as { htmlApi?: unknown }).htmlApi
+  vi.useRealTimers()
+})
+
+const settle = async () => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(50)
+  })
+}
+
+const button = (name: string) =>
+  [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) ?? null
+
+async function mount(
+  made: ReturnType<typeof fakeHost>,
+  editor: ReturnType<typeof page>,
+  extra: Partial<HtmlMindPanelProps> = {},
+) {
+  const onMark = vi.fn()
+  const props: HtmlMindPanelProps = {
+    host: made.host,
+    documentName: 'page.html',
+    filePath: '/f/page.html',
+    deps: editor.deps,
+    page: editor.page,
+    preset: null,
+    editQueue: [],
+    onQueueEditInstruction: () => {},
+    onQueueRemove: () => {},
+    onQueueClear: () => {},
+    onQueueFocus: () => {},
+    onQueueConsume: () => {},
+    open: true,
+    dockHidden: false,
+    onCollapse: () => {},
+    onMark,
+    ...extra,
+  }
+  const render = async (more: Partial<HtmlMindPanelProps> = {}) => {
+    Object.assign(props, more)
+    await act(async () => root.render(createElement(HtmlMindPanel, { ...props })))
+    await settle()
+  }
+  await render()
+  return { onMark, render }
+}
+
+async function ask(words: string) {
+  const box = el.querySelector('textarea')!
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    set.call(box, words)
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await act(async () => {
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+  await settle()
+  await settle()
+}
+
+describe('HTML’s Mind dock', () => {
+  it('takes back the whole turn', async () => {
+    const editor = page(PAGE)
+    const made = fakeHost({}, [{ frames: [clientTools(1, 1, ADD)] }])
+    made.server.segments[1] = [answer('Done.')]
+    await mount(made, editor)
+    await ask('Add words')
+
+    expect(editor.text()).toContain('Before and added')
+    expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true, false])
+    await act(async () => button(mindText(lang, 'undo'))!.click())
+    await settle()
+    expect(editor.text()).toBe(PAGE)
+  })
+
+  it('tells the page view what the conversation has read', async () => {
+    const clean = await mount(fakeHost(), page(PAGE))
+    expect(clean.onMark.mock.calls.at(-1)).toEqual(['clean'])
+
+    act(() => root.unmount())
+    root = createRoot(el)
+    const marked = await mount(fakeHost({ noWebSearch: true }), page(PAGE))
+    expect(marked.onMark.mock.calls.at(-1)).toEqual(['marked'])
+  })
+
+  it('has the block up before the first write of a turn that marked the chat', async () => {
+    const editor = page(PAGE)
+    const made = fakeHost({}, [{ frames: [clientTools(1, 1, ADD)] }])
+    made.server.segments[1] = [answer('Done.')]
+    const { onMark } = await mount(made, editor)
+    // the turn read UniWork data after the chat was opened
+    made.view.noWebSearch = true
+    let textAtMark = ''
+    onMark.mockImplementation((mark: string) => {
+      if (mark === 'marked' && !textAtMark) textAtMark = editor.text()
+    })
+    await ask('Add words')
+    expect(editor.text()).toContain('Before and added')
+    expect(textAtMark).toBe(PAGE)
+  })
+
+  it('never quotes a hidden word of the element asked about', async () => {
+    const source =
+      '<!doctype html>\n<html><body>\n<p>Call <span data-gx-redact="client phone">555-0100</span> now</p>\n</body></html>\n'
+    const editor = page(source)
+    const made = fakeHost({}, [answer('Done.')])
+    const panel = await mount(made, editor)
+    const sid = [...editor.deps.access.getMap().bySid.values()].find((e) => e.tag === 'p')!.sid
+    await panel.render({
+      preset: {
+        // what the popover built from the source as it was before the word was hidden
+        text: 'Apply this to the element <p> ("Call 555-0100 now")',
+        displayText: 'Make it shorter',
+        nonce: 1,
+        fenceSids: [sid],
+      },
+    })
+    await settle()
+
+    expect(made.server.starts).toHaveLength(1)
+    const sent = JSON.stringify(made.server.starts[0])
+    expect(sent).not.toContain('555-0100')
+    expect(sent).toContain('{{client phone}}')
+    expect(sent).toContain('Make it shorter')
+  })
+})

@@ -24,6 +24,8 @@ export const bridge = installModuleBridge({
     exportHtml: true,
     images: true,
     desktopOpen: true,
+    // the html renderer has the Mind panel
+    mindDocument: true,
   },
   capabilities: {
     defaults: { ...TEXT_MODULE_WEB_CAPABILITIES, ...HTML_WEB_CAPABILITIES },

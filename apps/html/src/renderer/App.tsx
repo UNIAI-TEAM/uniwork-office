@@ -46,10 +46,15 @@ import {
 import { PreviewFrame, type PreviewFrameHandle } from './preview/PreviewFrame'
 import { PreviewLimitNote } from './preview/PreviewLimitNote'
 import { usesBlockedPreviewFeatures } from './preview/preview-limits'
+import type { MindMark } from './preview/mind-mark'
+import { useGuardedView, useWebBlock } from './preview/use-web-block'
+import { WebBlockNote } from './preview/WebBlockNote'
 import { instrumentForPreview } from './preview/instrument'
 import type { ComputedSnapshot, ElementRect, FromInspector } from './preview/inspector-protocol'
 import inspectorSource from './preview/inspector.js?raw'
 import { AiPanel, type AiPreset, type HtmlAiDeps } from './ai/AiPanel'
+import { HtmlMindPanel, type HtmlMindPage } from './ai/HtmlMindPanel'
+import { useMindHost } from './ai/use-mind-host'
 import { AiAskPopover, type AnchorRect, type AskMode } from './components/AiAskPopover'
 import {
   EDIT_QUEUE_MAX,
@@ -244,6 +249,15 @@ export default function App() {
   })
   /** a phone-width frame: the style panel is a bottom sheet and the floating toolbar steps aside */
   const narrow = useNarrowFrame()
+  // UNI-3062: the document's Mind where the host has it, else the earlier panel. Its panel says what
+  // the conversation has read; the page view obeys it
+  const mindHost = useMindHost(status === 'ready' ? path : undefined)
+  const [panelMark, setPanelMark] = useState<MindMark>('unknown')
+  const mindMark: MindMark =
+    mindHost === undefined ? 'off' : mindHost === null ? 'unknown' : panelMark
+  const web = useWebBlock(mindMark, path)
+  // stable across renders, so each can stand in a dependency array
+  const { openFile: openWebFile, preview: guardedCopy, mayOpen: mayOpenLink } = web
   // open by default, except in a narrow frame (a sheet over the preview the moment something is
   // selected hides the selection); an explicit choice made at any width is kept
   const [panelOpen, setPanelOpen] = useState(() => {
@@ -409,7 +423,10 @@ export default function App() {
         textRef.current = doc.text
         // the frame must never race the first push: serve the buffer before the URL is known to React
         const map0 = getMap()
-        window.htmlApi.updatePreview(instrumentForPreview(doc.text, map0, inspectorSource))
+        openWebFile(pending)
+        window.htmlApi.updatePreview(
+          ...guardedCopy(instrumentForPreview(doc.text, map0, inspectorSource)),
+        )
         pushedTextRef.current = doc.text
         pushedVersionRef.current = map0.version
         frameVersionsRef.current = new Set([map0.version])
@@ -431,7 +448,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [getMap, diskChanges])
+  }, [getMap, diskChanges, openWebFile, guardedCopy])
 
   // web bridge: the text a save would write now, read by the draft writer without saving.
   // Live style edits not yet committed (inspector / style panel) are applied to the copy only:
@@ -474,7 +491,9 @@ export default function App() {
       }
       if (pushedTextRef.current === nextText) return
       const map = getMap()
-      window.htmlApi.updatePreview(instrumentForPreview(nextText, map, inspectorSource))
+      window.htmlApi.updatePreview(
+        ...guardedCopy(instrumentForPreview(nextText, map, inspectorSource)),
+      )
       pushedTextRef.current = nextText
       pushedVersionRef.current = map.version
       if (reload) {
@@ -482,8 +501,13 @@ export default function App() {
         setPreviewNonce((n) => n + 1)
       } else frameVersionsRef.current.add(map.version)
     },
-    [getMap],
+    [getMap, guardedCopy],
   )
+  const repushGuarded = useCallback(() => {
+    pushedTextRef.current = null
+    pushPreview(textRef.current)
+  }, [pushPreview])
+  const guardedView = useGuardedView(web.key, status === 'ready', repushGuarded)
   // push the instrumented buffer to html-preview:// and reload the frame, debounced per keystroke
   useEffect(() => {
     if (status !== 'ready' || view === 'source' || pushedTextRef.current === text) return
@@ -1087,6 +1111,11 @@ export default function App() {
           return
         }
         case 'gx:navigateBlocked':
+          // a blocked file: a script can forge this message, and an address carries data
+          if (!mayOpenLink(msg.href)) {
+            if (/^(https?|mailto):/i.test(msg.href)) setNotice(t('webLinkBlocked'))
+            return
+          }
           window.open(msg.href)
           setNotice(t('openExternal'))
           return
@@ -1104,7 +1133,7 @@ export default function App() {
           return
       }
     },
-    [getMap, postMarks, runManual, selectSid, t, flushPending],
+    [getMap, postMarks, runManual, selectSid, t, flushPending, mayOpenLink],
   )
 
   // the source cursor picks the covering element (no reveal: the user is already there)
@@ -1247,6 +1276,10 @@ export default function App() {
       return
     }
     const sid = selectedEntry.sid
+    if (!web.mayFetch(src)) {
+      setNotice(t('webBlockedNote'))
+      return
+    }
     const image = await loadImageDataUrl(src).catch(() => null)
     if (selectedSidRef.current !== sid) return
     if (!image) {
@@ -1681,7 +1714,7 @@ export default function App() {
         pathRef.current?.replace(/^.*[/\\]/, '').replace(/\.html?$/i, '') ||
         deriveDocumentName(html) ||
         ''
-      const request = { html, suggestedName, ...(outPath ? { outPath } : {}) }
+      const request = { html, suggestedName, ...(outPath ? { outPath } : {}), ...web.request() }
       const result =
         format === 'pdf'
           ? await window.htmlApi.exportPdf(request)
@@ -1715,6 +1748,7 @@ export default function App() {
         flushPending()
         return window.htmlApi.printHtml({
           html: serializeDocText({ text: textRef.current, envelope: envelopeRef.current }),
+          ...web.request(),
         })
       },
       (error) => {
@@ -2012,6 +2046,18 @@ export default function App() {
     [getMap, flushPending, applyOps, replaceAll, doSave, selectSid],
   )
 
+  // what a Mind turn's one undo step needs of the source editor
+  const mindPage = useMemo<HtmlMindPage>(
+    () => ({
+      source: () => editorRef.current?.getState() ?? null,
+      flush: flushPending,
+      undo: () => {
+        editorRef.current?.undo()
+      },
+    }),
+    [flushPending],
+  )
+
   const statusText = useMemo(() => {
     if (saveState === 'saving') return t('saving')
     if (saveState === 'failed') {
@@ -2141,25 +2187,51 @@ export default function App() {
               </button>
             )}
             {/* stays mounted while collapsed: an in-flight run, its snapshots and the loop context survive */}
-            <AiPanel
-              key={accountCut}
-              restoreHistory={accountCut === 0}
-              deps={aiDeps}
-              filePath={path}
-              preset={aiPreset}
-              handed={aiHanded}
-              editQueue={editQueue}
-              onQueueEditInstruction={queueUpdate}
-              onQueueRemove={queueRemove}
-              onQueueClear={() => setEditQueue([])}
-              onQueueFocus={queueFocus}
-              onQueueConsume={queueConsume}
-              readOnly={uniwork.readOnly}
-              onCollapse={() => setAiOpen(false)}
-              open={aiOpen}
-              dockHidden={canvasMode === 'present'}
-              onExpand={() => setAiOpen(true)}
-            />
+            {mindHost === undefined ? (
+              <AiPanel
+                key={accountCut}
+                restoreHistory={accountCut === 0}
+                deps={aiDeps}
+                filePath={path}
+                preset={aiPreset}
+                handed={aiHanded}
+                editQueue={editQueue}
+                onQueueEditInstruction={queueUpdate}
+                onQueueRemove={queueRemove}
+                onQueueClear={() => setEditQueue([])}
+                onQueueFocus={queueFocus}
+                onQueueConsume={queueConsume}
+                readOnly={uniwork.readOnly}
+                onCollapse={() => setAiOpen(false)}
+                open={aiOpen}
+                dockHidden={canvasMode === 'present'}
+                onExpand={() => setAiOpen(true)}
+              />
+            ) : (
+              mindHost && (
+                <HtmlMindPanel
+                  key={accountCut}
+                  host={mindHost}
+                  documentName={path?.split(/[\\/]/).pop() ?? ''}
+                  filePath={path}
+                  deps={aiDeps}
+                  page={mindPage}
+                  preset={aiPreset}
+                  handed={aiHanded}
+                  editQueue={editQueue}
+                  onQueueEditInstruction={queueUpdate}
+                  onQueueRemove={queueRemove}
+                  onQueueClear={() => setEditQueue([])}
+                  onQueueFocus={queueFocus}
+                  onQueueConsume={queueConsume}
+                  readOnly={uniwork.readOnly}
+                  open={aiOpen}
+                  dockHidden={canvasMode === 'present'}
+                  onCollapse={() => setAiOpen(false)}
+                  onMark={setPanelMark}
+                />
+              )
+            )}
           </div>
         )}
         {/* queued selection edits live here: the tab must not sleep over them, panel shown or not */}
@@ -2216,15 +2288,22 @@ export default function App() {
                 }}
               >
                 {previewLimited && canvasMode === 'edit' && <PreviewLimitNote />}
+                {/* the web's static copy loads nothing from anywhere: there is nothing to allow */}
+                {web.noted &&
+                  canvasMode === 'edit' &&
+                  !(window.htmlApi.connectPreview && previewScriptsOff) && (
+                    <WebBlockNote text={text} allowed={web.sites} onAllow={web.allow} />
+                  )}
                 <PreviewFrame
                   ref={previewRef}
                   url={uniworkKnown ? previewUrl : null}
                   scriptsOff={previewScriptsOff}
+                  guarded={guardedView}
                   nonce={previewNonce}
                   zoom={zoom}
                   onMessage={onInspectorMessage}
                   onLoad={onPreviewLoad}
-                  draft={draftHtml}
+                  draft={web.draft(draftHtml)}
                   onDraftFindKey={findFromPreview}
                 />
                 {canvasMode === 'present' && (

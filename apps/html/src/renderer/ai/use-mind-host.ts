@@ -12,10 +12,7 @@ import type { MindDocumentHost } from '@genoffice/ui'
 export function useMindHost(path: string | null | undefined): MindDocumentHost | null | undefined {
   const [known, setKnown] = useState<{ key: string; host?: MindDocumentHost } | null>(null)
   // a rename gives the same file another path: its host, and the panel's turn, stay
-  const key = useMemo(
-    () => (path ? (window.htmlApi?.mindKey?.(path) ?? path) : undefined),
-    [path],
-  )
+  const key = useMemo(() => (path ? (window.htmlApi?.mindKey?.(path) ?? path) : undefined), [path])
   const pathRef = useRef(path)
   pathRef.current = path
   useEffect(() => {
