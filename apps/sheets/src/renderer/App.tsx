@@ -2348,6 +2348,7 @@ export function App({
     prompt,
     setPrompt,
     documentName: workbookFile?.name ?? '',
+    path: workbookFile?.path,
     host: {
       undoSteps: () => undoStackItems(univerRef.current),
       undo: async (steps) => {

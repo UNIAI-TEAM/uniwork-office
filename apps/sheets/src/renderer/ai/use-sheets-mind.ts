@@ -18,13 +18,30 @@ export interface SheetsMindOptions {
   readonly prompt: string
   readonly setPrompt: (prompt: string) => void
   readonly documentName: string
+  /** the open workbook's path; undefined while there is none */
+  readonly path: string | undefined
   readonly host: SheetsMindHost
+}
+
+/** the frame's host and its new-version reload wait for a turn of this panel as for any AI run */
+export function withFrameRun(port: SheetsMindPort, stop: () => void): SheetsMindPort {
+  return {
+    ...port,
+    runStarted(run) {
+      window.desktopApi?.mindRun?.(true, stop)
+      port.runStarted?.(run)
+    },
+    runEnded(end) {
+      port.runEnded?.(end)
+      window.desktopApi?.mindRun?.(false)
+    },
+  }
 }
 
 /** what the hook knows of the panel; the shell adds the selection and the clarify card */
 export type SheetsMindShared = Pick<
   SheetsMindPanelProps,
-  'host' | 'port' | 'documentName' | 'draft' | 'onDraftTaken' | 'footprint' | 'askRef'
+  'host' | 'port' | 'documentName' | 'draft' | 'onDraftTaken' | 'footprint' | 'askRef' | 'stopRef'
 >
 
 /** Mind's card offers no undo and says so: the workbook's own Undo takes a change back. */
@@ -40,18 +57,37 @@ export function useSheetsMind(options: SheetsMindOptions): {
   ask(text: string): boolean
   wrote(footprint: ApplyFootprint | null): void
 } {
-  const [host, setHost] = useState<MindDocumentHost | 'pending' | null>(() =>
-    window.desktopApi?.mindHost ? 'pending' : null,
-  )
+  const { path } = options
+  // a rename gives the same workbook another path: its host, and the panel's turn, stay
+  const key = path ? (window.desktopApi?.mindKey?.(path) ?? path) : undefined
+  const pathRef = useRef(path)
+  pathRef.current = path
+  const [known, setKnown] = useState<{ key: string; host: MindDocumentHost | null } | null>(null)
   useEffect(() => {
-    void window.desktopApi?.mindHost?.().then(
-      (made) => setHost(made as MindDocumentHost | null),
-      () => setHost(null),
+    if (!key) return
+    let current = true
+    void window.desktopApi?.mindHost?.(pathRef.current!).then(
+      (made) => {
+        if (current) setKnown({ key, host: made as MindDocumentHost | null })
+      },
+      () => {
+        if (current) setKnown({ key, host: null })
+      },
     )
-  }, [])
+    return () => {
+      current = false
+    }
+  }, [key])
+  // never the host of another workbook, not even for the render before this one's is known
+  const host = !window.desktopApi?.mindHost
+    ? null
+    : key !== undefined && known?.key === key
+      ? known.host
+      : 'pending'
 
   const [footprint, wrote] = useState<ApplyFootprint | null>(null)
   const askRef = useRef<((text: string) => void) | null>(null)
+  const stopRef = useRef<(() => void) | null>(null)
   const shell = useRef(options.host)
   shell.current = options.host
   const port = useRef<SheetsMindPort | null>(null)
@@ -65,7 +101,10 @@ export function useSheetsMind(options: SheetsMindOptions): {
   let panel: SheetsMindShared | null | undefined
   if (host === 'pending') panel = null
   else if (host) {
-    port.current ??= withoutUndoButton(createSheetsMindPort(options.skill(), () => shell.current))
+    port.current ??= withFrameRun(
+      withoutUndoButton(createSheetsMindPort(options.skill(), () => shell.current)),
+      () => stopRef.current?.(),
+    )
     panel = {
       host,
       port: port.current,
@@ -74,6 +113,7 @@ export function useSheetsMind(options: SheetsMindOptions): {
       onDraftTaken: () => options.setPrompt(''),
       footprint,
       askRef,
+      stopRef,
     }
   }
   return { panel, ask, wrote }

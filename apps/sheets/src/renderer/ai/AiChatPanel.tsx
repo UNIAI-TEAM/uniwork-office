@@ -1091,7 +1091,7 @@ function IconNewChat({ size }: { size: number }): React.JSX.Element {
   )
 }
 
-function IconCollapse({ size }: { size: number }): React.JSX.Element {
+export function IconCollapse({ size }: { size: number }): React.JSX.Element {
   // Mirrored glyph: the AI panel docks on the LEFT, so the divider and arrow point left
   return (
     <Svg size={size}>

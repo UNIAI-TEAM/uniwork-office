@@ -61,6 +61,7 @@ import {
 } from '../../docs/protocol/types'
 import aiStubs from '../../docs/bridge/ai'
 import { frameMindHost } from '../shared/ai/mind-client'
+import { frameAiRun } from '../shared/ai-run'
 import { downloadBlob, openExternal as guardedExternal } from '../../docs/bridge/browser'
 import { TIMEOUTS, errorCode } from '../../docs/bridge/frame-port'
 import { ownHeadAfterUnknown } from '../../docs/bridge/head-match'
@@ -960,10 +961,19 @@ export function createSheetsWebApi(port: ModuleBridgePort, opts: SheetsWebApiOpt
     frame: { markerAttr: 'data-sheets-web' },
   })
 
+  const mindHost = frameMindHost(port)
+
   const desktopApi = {
     ...aiStubs,
-    // the document's Mind, where the host grants it (capability `mindDocument`)
-    mindHost: frameMindHost(port),
+    // the document's Mind, where the host grants it (capability `mindDocument`); it is the Mind of
+    // the document the frame was opened for, not of one opened or saved as inside it
+    mindHost: async (path: string) =>
+      idFromPath(path) === (await port.whenInitialized()).documentId ? mindHost() : null,
+    mindKey: idFromPath,
+    mindRun: (running: boolean, stop?: () => void) => {
+      if (running) frameAiRun.begin('mind', stop)
+      else frameAiRun.end('mind')
+    },
 
     // ---- open --------------------------------------------------------------
     async hasQueuedWorkbook(): Promise<boolean> {
