@@ -12,6 +12,7 @@ import {
   parseAddress,
   parseRange,
 } from '@genoffice/xlsx-gateway/domain/cell-address'
+import type { IRange } from '@univerjs/core'
 import { offsetFormulaRefs } from '@genoffice/xlsx-gateway/domain/formula-shift'
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import { computeSortedRowOrder } from '@genoffice/xlsx-gateway/domain/sort-range'
@@ -64,6 +65,7 @@ import {
   beginUndoBatch,
   changeRunning,
   inBatchTurn,
+  openUndoBatch,
   provenUndo,
   whileBatchWaits,
   whileBatchWrites,
@@ -162,6 +164,8 @@ interface OpRun {
   readonly imageData: ReadonlyMap<string, LoadedImage>
   readonly notices: string[]
   readonly userFacing: boolean
+  /** cells left to the person, who typed there while the change waited */
+  readonly left: string[]
 }
 
 export interface ApplyPlanOptions {
@@ -390,6 +394,8 @@ async function applyChangePlanNow(
     setMessage(reason)
     return { ok: false, reason }
   }
+  /** cells the person typed into while the change waited, which it therefore did not write */
+  const left: string[] = []
   /** the ops begun: the one that fails may have written part of itself */
   const ran = new Set<WorkbookOperation['op']>()
   try {
@@ -430,6 +436,7 @@ async function applyChangePlanNow(
         imageData,
         notices,
         userFacing: options.userFacing ?? false,
+        left,
       }
       // Checked for the whole batch BEFORE anything applies — a mid-loop
       // throw would leave earlier ops committed.
@@ -496,6 +503,11 @@ async function applyChangePlanNow(
         }
       }
       for (const change of plan.cellChanges) {
+        const at = parseRange(change.address)
+        if (undoBatch.typed.has(`${change.sheetId}:${at.startRow}:${at.startColumn}`)) {
+          left.push(change.address)
+          continue
+        }
         const range = sheetById(change.sheetId).getRange(change.address)
         if (change.after.formula) range.setFormula(change.after.formula)
         else if (change.after.value === null) range.clearContent()
@@ -537,6 +549,12 @@ async function applyChangePlanNow(
       setMessage(options.successMessage ?? t('appAppliedJournaled'))
     }
     if (undoBatch.dropped) notices.push('this change is too large for the undo history')
+    if (left.length > 0) {
+      const more = left.length > LEFT_NAMED ? ` and ${left.length - LEFT_NAMED} more` : ''
+      notices.push(
+        `not written, because the person typed there while this ran: ${left.slice(0, LEFT_NAMED).join(', ')}${more}`,
+      )
+    }
     const undoEntry = provenUndo(undoBatch, ran)
     return {
       ok: true,
@@ -566,6 +584,46 @@ function sessionTableRow(
   )
   if (!table) throw new Error(`Table "${tableName}" not found in session journal.`)
   return tableAddDataRows(table).start + row - 1
+}
+
+/** how many of the cells left to the person a notice names */
+const LEFT_NAMED = 10
+
+/** Clears `chunk`, but for the cells the person typed into while the change waited. */
+function clearAroundTyped(
+  sheet: UniverWorksheet,
+  sheetId: string,
+  chunk: IRange,
+  left: string[],
+): void {
+  const kept = new Map<number, number[]>()
+  const prefix = `${sheetId}:`
+  for (const key of openUndoBatch()?.typed ?? []) {
+    if (!key.startsWith(prefix)) continue
+    const [row, column] = key.slice(prefix.length).split(':').map(Number) as [number, number]
+    if (row < chunk.startRow || row > chunk.endRow) continue
+    if (column < chunk.startColumn || column > chunk.endColumn) continue
+    const columns = kept.get(row)
+    if (columns) columns.push(column)
+    else kept.set(row, [column])
+  }
+  const clear = (row: number, rows: number, column: number, columns: number): void => {
+    if (rows > 0 && columns > 0) sheet.getRange(row, column, rows, columns).clearContent()
+  }
+  const width = chunk.endColumn - chunk.startColumn + 1
+  let from = chunk.startRow
+  for (const [row, columns] of [...kept].sort(([a], [b]) => a - b)) {
+    clear(from, row - from, chunk.startColumn, width)
+    let column = chunk.startColumn
+    for (const next of columns.sort((a, b) => a - b)) {
+      clear(row, 1, column, next - column)
+      column = next + 1
+      left.push(formatAddress(row, next))
+    }
+    clear(row, 1, column, chunk.endColumn + 1 - column)
+    from = row + 1
+  }
+  clear(from, chunk.endRow + 1 - from, chunk.startColumn, width)
 }
 
 /** One structural / layout / range-level op against the live workbook. */
@@ -841,16 +899,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       lazyWorkbookRef,
       targetSheet,
       parseRange(op.range),
-      (chunk) => {
-        targetSheet
-          .getRange(
-            chunk.startRow,
-            chunk.startColumn,
-            chunk.endRow - chunk.startRow + 1,
-            chunk.endColumn - chunk.startColumn + 1,
-          )
-          .clearContent()
-      },
+      (chunk) => clearAroundTyped(targetSheet, op.sheetId, chunk, run.left),
       setMessage,
       // Clearing writes no formulas; neighbor columns are irrelevant.
       { neighborColumns: false },
@@ -1637,6 +1686,13 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       noteRange.deleteNote()
     } else {
       const cell = parseAddress(op.address)
+      // an empty text only makes sure there is a note, as for a picture: one written meanwhile stays
+      if (
+        op.text === '' &&
+        target.getNotes().some((note) => note.row === cell.row && note.col === cell.column)
+      ) {
+        return
+      }
       noteRange.createOrUpdateNote({
         id: `note-${op.sheetId}-${cell.row}-${cell.column}`,
         row: cell.row,

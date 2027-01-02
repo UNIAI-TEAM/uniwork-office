@@ -408,6 +408,9 @@ export function parseStyleCommand(command: string): {
   return { name, argument: rest.slice(0, argumentEnd), extra: rest.slice(argumentEnd + 1) }
 }
 
+const BY_PLACE_COMMAND =
+  /^(format-as-table(:|$)|autofit-(row-height|col-width)$|row-height:|col-width:)/
+
 export function handleRibbonCommand(ctx: RibbonCommandContext, command: string): void {
   if (command.startsWith('table-') && handleTableDesignCommand(ctx.tableDesignContext(), command)) {
     return
@@ -418,6 +421,11 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
   }
   const runtime = ctx.univerRef.current
   if (!runtime) return
+  // a size or a table lands on lines by their place, which a change may be moving
+  if (BY_PLACE_COMMAND.test(command) && changeRunning()) {
+    ctx.setMessage(t('appChangeRunning'))
+    return
+  }
   if (command === 'undo' || command === 'redo') {
     void runtime.univerAPI[command]()
     return
@@ -1478,10 +1486,6 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       break
   }
   if (command.startsWith('format-as-table:')) {
-    if (changeRunning()) {
-      ctx.setMessage(t('appChangeRunning'))
-      return
-    }
     const style = command.slice('format-as-table:'.length)
     const tableContext = ctx.tableDesignContext()
     if (selectedTableEcho(tableContext)) {

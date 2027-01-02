@@ -4,11 +4,13 @@
  * an apply waits for those before it in `inBatchTurn`, an action on rows, columns or tables is
  * refused while `changeRunning`.
  */
-import { IUndoRedoService } from '@univerjs/core'
+import { ICommandService, IUndoRedoService } from '@univerjs/core'
+import { SetRangeValuesMutation, type ISetRangeValuesMutationParams } from '@univerjs/sheets'
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 
+import { UNDO_COMMAND } from './app-constants'
 import { serverAnchorStore } from './server-comments/anchor-store'
-import type { UniverRuntime } from './univer-state'
+import { journalSuppression, type UniverRuntime } from './univer-state'
 
 /** the parts of Univer's service a batch works with */
 export interface UndoService {
@@ -32,6 +34,9 @@ export interface UndoBatch {
   wrote: boolean
   /** it waits for a load or a read: what is pushed meanwhile is the person's */
   waiting: boolean
+  /** the cells the person gave a content to meanwhile, as `sheetId:row:column`: the batch's later
+   * writes leave them */
+  readonly typed: ReadonlySet<string>
   /** `serverAnchorStore.removals` when the batch began */
   readonly removals: number
   /** the one entry that holds this batch alone, while nothing lies on top of it */
@@ -40,6 +45,21 @@ export interface UndoBatch {
 }
 
 let open: UndoBatch | null = null
+
+/** the cells a write of the person's gave a content to; their undo takes them out again */
+function noteTyped(typed: Set<string>, params: ISetRangeValuesMutationParams): void {
+  const undone = (params as { trigger?: string }).trigger === UNDO_COMMAND
+  for (const [row, columns] of Object.entries(params.cellValue ?? {})) {
+    for (const [column, cell] of Object.entries(columns ?? {})) {
+      // a patch of the style alone says nothing of what the cell holds
+      if (typeof cell !== 'object' || cell === null) continue
+      if (!('v' in cell || 'f' in cell || 'p' in cell)) continue
+      const key = `${params.subUnitId}:${row}:${column}`
+      if (undone) typed.delete(key)
+      else typed.add(key)
+    }
+  }
+}
 
 export function openUndoBatch(): UndoBatch | null {
   return open
@@ -57,8 +77,18 @@ export function beginUndoBatch(runtime: UniverRuntime): UndoBatch {
     : null
   const batching = unitId ? service?.__tempBatchingUndoRedo(unitId) : undefined
   let waiting = false
+  const typed = new Set<string>()
+  const commands = unitId ? runtime.univer.__getInjector().get(ICommandService) : undefined
+  const listening = commands?.onCommandExecuted((command, options) => {
+    // while it waits, a write that is no load and no recalculation is the person's
+    if (!waiting || journalSuppression.active || command.id !== SetRangeValuesMutation.id) return
+    if ((options as { fromFormula?: boolean } | undefined)?.fromFormula) return
+    const params = command.params as ISetRangeValuesMutationParams
+    if (params.unitId === unitId) noteTyped(typed, params)
+  })
   const batch: UndoBatch = {
     unitId,
+    typed,
     entries: [],
     cells: 0,
     dropped: false,
@@ -84,6 +114,7 @@ export function beginUndoBatch(runtime: UniverRuntime): UndoBatch {
     settle() {
       if (open !== batch) return
       open = null
+      listening?.dispose()
       batching?.dispose()
     },
   }
