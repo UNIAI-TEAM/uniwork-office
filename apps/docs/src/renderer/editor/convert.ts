@@ -94,7 +94,7 @@ import { parseRunBorderAttr } from './run-border'
 import { parseTextOutlineAttr } from './text-outline'
 import { charScaleXAttr, charScaleXFits, parseGlowAttr, parseTextEffectAttr } from './text-effects'
 import { SHAPE_INLINE_WRAP, shapeWrapOf } from './floating-z-order'
-import { REDACT_BDR } from './redaction'
+import { REDACT_BDR, redactRPr } from './redaction'
 import { holdsDeclaredWidth, resolveTableWidth } from './table-geometry'
 import {
   DEFAULT_CELL_MAR,
@@ -4554,9 +4554,11 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       // custom element holding the label, and the save path writes it back
       // byte for byte because the run model never manages a custom element.
       // Setting run.bdr as well would only duplicate what rPr already has.
-      if (typeof mark.attrs?.rawRPr === 'string' && mark.attrs.rawRPr) {
-        redactRawRPr = mark.attrs.rawRPr
-      }
+      // A pasted mark has only its label.
+      redactRawRPr =
+        typeof mark.attrs?.rawRPr === 'string' && mark.attrs.rawRPr
+          ? mark.attrs.rawRPr
+          : redactRPr(String(mark.attrs?.label ?? 'private'))
     } else if (mark.type === 'bold') run.bold = true
     else if (mark.type === 'italic') run.italic = true
     else if (mark.type === 'underline') {
