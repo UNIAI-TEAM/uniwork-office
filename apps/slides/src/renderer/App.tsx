@@ -301,7 +301,7 @@ import { transitionPlay, type TransitionPlay } from './transition-options'
 import { TransitionCanvas, type StageShot } from './components/TransitionCanvas'
 import { WHOLE_PAGE } from './video-export/transitions'
 import { ChartDataDialog } from './components/ChartDataDialog'
-import { readsColumnsByPosition } from './components/ChartTypeDialog'
+import { readsColumnsByPosition, readsOneSeries } from './components/ChartTypeDialog'
 import type { BrushFormat } from './format-brush'
 import { isTextUndoTarget, shouldRouteHistoryToDeck } from './undo-routing'
 import type {
@@ -6838,7 +6838,10 @@ export function App() {
       {chartDataDialogOpen && chartDataDialogInit && (
         <ChartDataDialog
           init={chartDataDialogInit}
-          fixedSeries={readsColumnsByPosition(contextChartStyle?.presetKind)}
+          fixedSeries={
+            readsColumnsByPosition(contextChartStyle?.presetKind) ||
+            readsOneSeries(contextChartStyle?.kind)
+          }
           onClose={() => setChartDataDialogOpen(false)}
           onConfirm={(categories, series) => {
             setChartDataDialogOpen(false)

@@ -4616,6 +4616,7 @@ export function editChartElement(
   if (
     chartex &&
     (countDrawnSeries(archive.readText(sourcePath) ?? '') > existing.series.length ||
+      (kind !== 'boxWhisker' && series.length > 1) ||
       (existing.sunburst?.levels.length ?? 0) > 1 ||
       existing.series.some((s) => s.values.length > existing.categories.length))
   )

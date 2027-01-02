@@ -14,7 +14,7 @@ export interface ChartDataInit {
 
 interface Props {
   init: ChartDataInit
-  /** The chart reads its columns by position (bubble, stock): none can be added or removed */
+  /** The chart's series are a set (bubble, stock, most 2014 layouts): none added or removed */
   fixedSeries?: boolean
   onConfirm: (categories: string[], series: Array<{ name: string; values: number[] }>) => void
   onClose: () => void

@@ -8,6 +8,7 @@ import type { ChartElement } from '../src/types'
 const OFF = { x: 914400, y: 914400, cx: 5486400, cy: 3200400 }
 const CATEGORIES = ['Start', 'Costs', 'Sales']
 const ONE = [{ name: 'Amount', values: [100, -40, 60] }]
+const TWO = [...ONE, { name: 'Other', values: [1, 2, 3] }]
 const PART = 'ppt/charts/chartEx1.xml'
 
 const chartOf = (opened: OpenedPptx) =>
@@ -70,5 +71,26 @@ describe.each([
     const data = { categories: ['Only'], series: [{ name: 'Amount', values: [1] }] }
     expect(editChartElement(opened, 0, id, data)).toBe(false)
     expect(await savedPart(opened)).toBe(before)
+  })
+})
+
+describe('a chartEx layout that reads one series', () => {
+  it.each(['waterfall', 'funnel', 'treemap', 'sunburst', 'histogram', 'pareto'] as const)(
+    '%s refuses a second one, which would lock the chart',
+    async (kind) => {
+      const opened = await deck(kind)
+      const id = chartOf(opened).id
+      expect(editChartElement(opened, 0, id, { categories: CATEGORIES, series: TWO })).toBe(false)
+      expect(editChartElement(opened, 0, id, { title: 'Still editable' })).toBe(true)
+    },
+  )
+
+  it('a box and whisker takes a second series and cannot then turn into a one-series kind', async () => {
+    const opened = await deck('boxWhisker')
+    const id = chartOf(opened).id
+    expect(editChartElement(opened, 0, id, { categories: CATEGORIES, series: TWO })).toBe(true)
+    const after = await openPptx(await savePptx(opened))
+    expect(chartOf(after).chart.series).toHaveLength(2)
+    expect(editChartElement(after, 0, chartOf(after).id, { kind: 'waterfall' })).toBe(false)
   })
 })
