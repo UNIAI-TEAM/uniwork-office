@@ -282,7 +282,8 @@ describe('the sheet as the Mind sees it', () => {
     const port = withoutUndoButton(s.port)
     const point = port.captureSnapshot!()
     await s.apply()
-    expect(port.undo).toBeUndefined()
+    // both are needed for the card to say so: an `undo` to take back with, and `false`
+    expect(port.undo).toBeDefined()
     expect(port.undoable!(point)).toBe(false)
   })
 

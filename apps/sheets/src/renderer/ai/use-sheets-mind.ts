@@ -28,7 +28,8 @@ export type SheetsMindShared = Pick<
 >
 
 /** Mind's card offers no undo and says so: the workbook's own Undo takes a change back. */
-export function withoutUndoButton({ undo: _button, ...port }: SheetsMindPort): SheetsMindPort {
+export function withoutUndoButton(port: SheetsMindPort): SheetsMindPort {
+  // `undo` stays: the panel says a turn cannot be taken back only of an editor that has one
   return { ...port, undoable: () => false }
 }
 
