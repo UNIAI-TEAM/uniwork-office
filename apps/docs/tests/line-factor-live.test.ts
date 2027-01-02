@@ -7,7 +7,7 @@ import { Editor } from '@tiptap/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { lineHeightFactor, setDocFontTable } from '../src/renderer/text-layout/font-rules'
-import { cssMinorityRunBox, shadowLineGrowthPt } from '../src/renderer/line-metrics'
+import { cssMinorityRunBox } from '../src/renderer/line-metrics'
 
 const factorOf = (editor: Editor, index = 0): string => {
   const p = editor.view.dom.querySelectorAll('p')[index] as HTMLElement
