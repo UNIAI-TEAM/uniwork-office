@@ -365,7 +365,12 @@ import {
 import type { PageSize, FitMode } from './view-config'
 import { useVisibleSet, PdfPage, MarkupOverlay } from './PdfPage'
 import { probePageGeometry } from './page-probe'
-import { loadPdfForView, StaleSourceError, withLoadedPdf } from './open-document'
+import {
+  loadPdfForView,
+  StaleSourceError,
+  SupersededLoadError,
+  withLoadedPdf,
+} from './open-document'
 import { useIdlePdfCleanup } from './use-idle-cleanup'
 import { PdfThumb, ThumbPendingOverlay } from './PdfThumb'
 import type { ThumbMenu } from './PdfThumb'
@@ -436,13 +441,7 @@ import { buildOcrBakeInserts, ocrBakeForSave } from './ocr-bake'
 import { planEditOps, reduceBucket } from './edit-ops'
 import type { Bucket, Op, OpContext, PlanResult } from './edit-ops'
 import { annotDeleteInput, rectsNear } from './edit-state'
-import {
-  EditHistory,
-  sameEditSnapshot,
-  stillMarked,
-  swapQueuedMarks,
-  type RunUndoDeps,
-} from './ai/edit-history'
+import { EditHistory, sameEditSnapshot, swapQueuedMarks, type RunUndoDeps } from './ai/edit-history'
 import { EditsPausedNotice } from './ai/EditsPausedNotice'
 import { ConvertProgressToast, usePdfConvertProgress } from './convert-progress-toast'
 import type {
@@ -864,6 +863,8 @@ export default function App() {
   const redactionsRef = useRef(redactions)
   redactionsRef.current = redactions
   const aiRedactionsRef = useRef<LocalRedaction[]>([])
+  /** the marks the person cleared: no undo or redo step puts one of them back */
+  const clearedRedactionsRef = useRef(new Set<string>())
   /** when each Mind turn ended: autosave waits a while for the one whose step is the latest */
   const mindRunsRef = useRef(new Map<string, number>())
   const [redactFindOpen, setRedactFindOpen] = useState(false)
@@ -1708,6 +1709,8 @@ export default function App() {
       previous: PDFDocumentProxy | null,
       saved?: SavedSnapshot,
       waitForPageNos: number[] = [],
+      // asked after each wait: false once another document has taken this one's place
+      stillWanted: () => boolean = () => true,
     ) => {
       if (!saved) {
         setFormCatalog(null)
@@ -1758,6 +1761,12 @@ export default function App() {
         void task.destroy()
         throw err
       }
+      const wanted = () => {
+        if (stillWanted()) return
+        void task.destroy()
+        throw new SupersededLoadError(previous?.numPages ?? 0)
+      }
+      wanted()
       const all: PageSize[] = []
       const rots: number[] = []
       const origins: [number, number][] = []
@@ -1772,6 +1781,7 @@ export default function App() {
           Subject?: string
           Keywords?: string
         }
+        wanted()
         setDocInfo({
           title: documentInfo.Title ?? '',
           author: documentInfo.Author ?? '',
@@ -1783,6 +1793,7 @@ export default function App() {
           documentInfo.IsXFAPresent === true ||
             (await window.pdfApi.fileHasXfaMarker(path).catch(() => false)),
         )
+        wanted()
         setFormHasXfa(formFeatures.hasXfa)
         setDocumentEncrypted(formFeatures.encrypted)
         if (formFeatures.encrypted) {
@@ -1790,6 +1801,7 @@ export default function App() {
           // handler must accept it too before the document counts as editable
           const password = passwordRef.current ?? ''
           const outcome = await window.pdfApi.checkPdfPassword(path, password)
+          wanted()
           if (outcome.ok) {
             setEncryption({
               userPassword: password,
@@ -1821,6 +1833,7 @@ export default function App() {
           origins.push(geo.origin)
           userUnits.push(geo.userUnit)
         }
+        wanted()
         // A page that cannot be probed no longer destroys the document: the
         // tile renders as an error placeholder and the rest of the book opens
         // (genoffice#2366 — one broken page deep in a large file used to blank
@@ -1848,7 +1861,9 @@ export default function App() {
       try {
         const survey = window.pdfApi.surveyPages(path).catch(() => null)
         pageSurveyRef.current = { doc: loaded, survey }
-        setFormCatalog(await live(buildFormCatalog(loaded, (await survey)?.widgets)))
+        const catalog = await live(buildFormCatalog(loaded, (await survey)?.widgets))
+        wanted()
+        setFormCatalog(catalog)
       } catch (err) {
         if (err instanceof StaleSourceError) throw err
         setFormCatalog({
@@ -1858,11 +1873,9 @@ export default function App() {
           otherFieldNames: new Set(),
         })
       }
-      try {
-        setSavedStaticFormFills(await window.pdfApi.listStaticFormFills(path))
-      } catch {
-        setSavedStaticFormFills([])
-      }
+      const fills = await window.pdfApi.listStaticFormFills(path).catch(() => [])
+      wanted()
+      setSavedStaticFormFills(fills)
       // steps that are not raced against it may have been under way when it went
       // stale; nothing below waits, so the geometry is only ever set with its document
       if (source.stale) throw new StaleSourceError()
@@ -2139,6 +2152,7 @@ export default function App() {
       setDeleteToast(false)
       history.clear()
       aiRedactionsRef.current = []
+      clearedRedactionsRef.current.clear()
       setHistoryReloads((historyReloadsRef.current += 1))
       writtenClearsRef.current += 1
       setWritten({ undo: [], redo: [] }, stepReloadsRef.current === 0)
@@ -2180,8 +2194,13 @@ export default function App() {
           try {
             return await loadDocNow(...args)
           } catch (err) {
-            if (!(err instanceof StaleSourceError) || retries === 0) throw err
+            if (!(err instanceof StaleSourceError)) throw err
+            if (err instanceof SupersededLoadError) return err.numPages
+            if (retries === 0) throw err
             await new Promise((resolve) => window.setTimeout(resolve, STALE_LOAD_RETRY_MS))
+            // loading again would start by emptying the other document's state
+            const stillWanted = args[4]
+            if (stillWanted && !stillWanted()) return args[1]?.numPages ?? 0
           }
         }
       } finally {
@@ -2202,6 +2221,8 @@ export default function App() {
     async (path: string) => {
       try {
         setFilePath(path)
+        // ahead of the render: a reload of the file before must see it is no longer the one
+        filePathRef.current = path
         setOpenError(null)
         // A newly opened file starts outside the autosave gate
         savedOnceRef.current = false
@@ -2967,11 +2988,7 @@ export default function App() {
     deleted: deletedRef.current,
     order: orderRef.current,
     metadata: metadataRef.current,
-    // a mark the person has cleared since is no step's to put back
-    aiRedactions: (aiRedactionsRef.current = stillMarked(
-      aiRedactionsRef.current,
-      redactionsRef.current,
-    )),
+    aiRedactions: aiRedactionsRef.current,
   })
 
   const pushUndo = (coalesceKey?: string) => {
@@ -3153,8 +3170,9 @@ export default function App() {
   const applySnapshot = (s: EditSnapshot) => {
     const aiMarks = aiRedactionsRef.current
     if (s.aiRedactions && s.aiRedactions !== aiMarks) {
-      redactionsRef.current = swapQueuedMarks(redactionsRef.current, aiMarks, s.aiRedactions)
-      aiRedactionsRef.current = s.aiRedactions
+      const queued = s.aiRedactions.filter((mark) => !clearedRedactionsRef.current.has(mark.id))
+      redactionsRef.current = swapQueuedMarks(redactionsRef.current, aiMarks, queued)
+      aiRedactionsRef.current = queued
       setRedactions(redactionsRef.current)
     }
     markupsRef.current = s.markups
@@ -6269,6 +6287,13 @@ export default function App() {
     setRedactions(next)
   }
 
+  const clearRedactions = () => {
+    for (const mark of redactionsRef.current) clearedRedactionsRef.current.add(mark.id)
+    aiRedactionsRef.current = []
+    redactionsRef.current = []
+    setRedactions([])
+  }
+
   /** the marks an AI tool queues belong to its run's undo step */
   const appendAiRedactions: typeof appendRedactions = (marks) => {
     const held = redactionsRef.current.length
@@ -8036,14 +8061,20 @@ export default function App() {
   /** Reloads the file a change just wrote, and keeps the file from *before* it as an Undo step */
   const reloadWritten = (before: string): Promise<number> =>
     throughStepReload(async (held) => {
+      const here = () => filePathRef.current === filePath
       let pageCount: number
       try {
-        pageCount = await loadDoc(filePath, doc)
+        pageCount = await loadDoc(filePath, doc, undefined, [], here)
       } catch (err) {
         void window.pdfApi.dropSnapshots([before])
         throw err
       }
       const after = await window.pdfApi.snapshotFile(filePath)
+      // another document stands here: neither this file nor its history is to be put on it
+      if (!here()) {
+        void window.pdfApi.dropSnapshots(after.ok ? [before, after.snapshot] : [before])
+        return { history: writtenRef.current, value: pageCount }
+      }
       if (after.ok) {
         const undo = [
           ...held.undo.slice(-(MAX_WRITTEN_STEPS - 1)),
@@ -10457,7 +10488,7 @@ export default function App() {
                           <button
                             className="rb-big"
                             data-tip={t('redactClear')}
-                            onClick={() => setRedactions([])}
+                            onClick={clearRedactions}
                           >
                             {t('redactClear')}
                           </button>

@@ -40,15 +40,6 @@ export function swapQueuedMarks<M extends { id: unknown }>(
   return [...marks.filter((mark) => !queued.has(mark.id)), ...to]
 }
 
-/** the queued marks the person has not cleared since; the same list while they all stand */
-export function stillMarked<M extends { id: unknown }>(queued: M[], marks: readonly M[]): M[] {
-  if (queued.length === 0) return queued
-  const standing = new Set(marks.map((mark) => mark.id))
-  return queued.every((mark) => standing.has(mark.id))
-    ? queued
-    : queued.filter((mark) => standing.has(mark.id))
-}
-
 const DEFAULT_LIMIT = 50
 
 /**

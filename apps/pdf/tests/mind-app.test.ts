@@ -78,10 +78,11 @@ const ADD_A_PAGE: Call = { id: 'a', name: 'insert_blank_page', input: { after_pa
 const LONG = { timeout: 10_000, interval: 100 }
 
 /** the App on a one-page file, its AI dock the document's Mind */
-async function openApp(extra: Record<string, unknown> = {}) {
+async function openApp(extra: Record<string, unknown> = {}, lines: string[] = []) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   const pdf = await PDFDocument.create()
-  pdf.addPage([300, 300])
+  const page = pdf.addPage([300, 300])
+  lines.forEach((line, i) => page.drawText(line, { x: 20, y: 250 - i * 30, size: 12 }))
   let bytes = await pdf.save()
   const { host: mind } = fakeHost()
   let closeSave!: (request: { origin: 'user'; closing: true }) => void
@@ -241,6 +242,68 @@ it('writes no file for a page operation stopped while the file was being kept', 
   await act(async () => kept({ ok: true, snapshot: 'before' }))
 
   expect(setPageSize).not.toHaveBeenCalled()
+}, 60_000)
+
+it('puts no cleared redaction mark back by the undo key', async () => {
+  const app = await openApp({}, ['Email: an@example.com', 'Phone: 0912 345 678'])
+  const mark = async (pattern: string, turns: number) => {
+    const input = { patterns: [pattern], mark: true }
+    await app.ask([{ id: pattern, name: 'find_sensitive_info', input }])
+    await vi.waitFor(() => expect(app.server.sent).toHaveLength(turns), LONG)
+  }
+  await mark('email', 1)
+  await mark('phone', 2)
+  await act(async () => app.button('Annotate')!.click())
+  await vi.waitFor(() => expect(app.button('Clear marks')).toBeTruthy(), LONG)
+
+  await act(async () => app.button('Clear marks')!.click())
+  await app.press('z')
+
+  expect(app.button('Clear marks')).toBeUndefined()
+}, 60_000)
+
+it('does not put a file back over the one opened while its rewrite was being read', async () => {
+  let written = false
+  let release: (() => void) | undefined
+  let open!: (path: string) => void
+  const extra = {
+    snapshotFile: async () => ({ ok: true, snapshot: 'kept' }),
+    dropSnapshots: async () => {},
+    setPageSize: async () => {
+      written = true
+      return { ok: true }
+    },
+    // the first read after the write is held open
+    listStaticFormFills: () =>
+      written && !release
+        ? new Promise((resolve) => (release = () => resolve([])))
+        : Promise.resolve([]),
+    onReloadRequest: (handler: typeof open) => {
+      open = handler
+      return () => {}
+    },
+  }
+  const app = await openApp(extra, ['Email: an@example.com'])
+
+  await app.ask([{ id: 's', name: 'set_page_size', input: { preset: 'A4' } }])
+  await vi.waitFor(() => expect(app.button('Confirm')).toBeTruthy(), LONG)
+  await act(async () => app.button('Confirm')!.click())
+  await vi.waitFor(() => expect(release).toBeTruthy(), LONG)
+  await app.stop()
+  await act(async () => open('/docs/b.pdf'))
+  // something pending on the other document, which adopting a file again would drop
+  await app.ask([
+    { id: 'm', name: 'find_sensitive_info', input: { patterns: ['email'], mark: true } },
+  ])
+  await act(async () => app.button('Annotate')!.click())
+  await vi.waitFor(() => expect(app.button('Clear marks')).toBeTruthy(), LONG)
+
+  await act(async () => {
+    release!()
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  })
+
+  expect(app.button('Clear marks')).toBeTruthy()
 }, 60_000)
 
 it('flips a picture of the page in the turn’s one step', async () => {
