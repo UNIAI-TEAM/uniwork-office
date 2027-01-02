@@ -64,6 +64,7 @@ export function createSheetTabActions(deps: {
   let listed: {
     left: () => boolean
     unitId: string | null
+    ids: ReadonlySet<string>
     /** the names of the sheets that are not in the file yet */
     added: Map<string, string>
   } | null = null
@@ -97,7 +98,13 @@ export function createSheetTabActions(deps: {
       return from.flatMap((id) => {
         const sheet =
           sheets.find((one) => one.getSheetId() === id) ??
-          (saved ? sheets.find((one) => one.getSheetName() === then?.added.get(id)) : undefined)
+          // not one that was there under another name: a save can come after a renaming
+          (saved
+            ? sheets.find(
+                (one) =>
+                  one.getSheetName() === then?.added.get(id) && !then.ids.has(one.getSheetId()),
+              )
+            : undefined)
         return sheet ? [sheet.getSheetId()] : []
       })
     }
@@ -146,6 +153,7 @@ export function createSheetTabActions(deps: {
       listed = {
         left: deps.workbookLeft(),
         unitId: workbook()?.getId() ?? null,
+        ids: new Set(sheets.map((sheet) => sheet.getSheetId())),
         added: new Map(
           sheets
             .filter((sheet) => !file?.sheets.some(({ id }) => id === sheet.getSheetId()))

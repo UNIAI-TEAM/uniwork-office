@@ -167,6 +167,24 @@ it.each([
   expect(w.names()).toBe('A1, A3')
 })
 
+it('a sheet of the file that got the name of an added one by a save is not deleted for it', async () => {
+  const w = windowWith([
+    { id: 'tmp-new', name: 'A1' },
+    { id: 'sheet-2', name: 'A2' },
+    { id: 'sheet-3', name: 'A3' },
+  ])
+  w.actions.listSheets()
+  const removed = w.actions.remove(['tmp-new'])
+  const saved = [
+    { id: 'sheet-2', name: 'A1' },
+    { id: 'sheet-3', name: 'A3' },
+  ]
+  w.show('A-saved', saved, false)
+  w.confirm()
+  expect(await removed).toBe(false)
+  expect(w.sheets()).toEqual(saved)
+})
+
 describe('a save puts the same workbook into a new grid meanwhile', () => {
   const added = [...A, { id: 'tmp-new', name: 'New' }]
   const written = [...A, { id: 'sheet-3', name: 'New' }]
