@@ -12,7 +12,15 @@ import {
   type RedactionMark,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 import { parseSheetElements } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
-import { asArray, mainPartPath, manifestParser, officeXmlParser, zipText } from './opc'
+import {
+  asArray,
+  mainPartPath,
+  manifestParser,
+  officeXmlParser,
+  readRelationships,
+  resolveTarget,
+  zipText,
+} from './opc'
 
 /** What the reader sees in a cell, or the marker that stands for it. */
 export interface HiddenCells {
@@ -69,7 +77,8 @@ export async function readHiddenCells(
   }
 }
 
-function markAt(marks: readonly RedactionMark[], row: number, column: number): string | null {
+/** What stands for a cell with a mark, or null. */
+export function markAt(marks: readonly CellMark[], row: number, column: number): string | null {
   const mark = marks.find(
     (area) =>
       row >= area.startRow &&
@@ -79,25 +88,71 @@ function markAt(marks: readonly RedactionMark[], row: number, column: number): s
   return mark ? placeholderSource(sanitizeLabel(mark.label, { forComment: true })) : null
 }
 
+/** An area hidden from the model, and the word that stands for it. */
+export type CellMark = Omit<RedactionMark, 'previousFill'>
+
+/** every cell there can be */
+const WHOLE_SHEET: readonly CellMark[] = [
+  { startRow: 0, endRow: 1_048_575, startColumn: 0, endColumn: 16_383, label: 'private' },
+]
+
 /**
- * The marks alone, for a reader that has the styles from elsewhere: what stands
- * for a cell, or null. A file that is no .xlsx package has none.
+ * The marks of a sheet alone, for a reader that has the styles from elsewhere.
+ * A file that is no .xlsx package has none.
  */
-export async function readCellMarks(
+export async function readMarkAreas(
   bytes: Uint8Array,
-): Promise<(sheetName: string, row: number, column: number) => string | null> {
-  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return () => null
+): Promise<(sheetName: string) => readonly CellMark[]> {
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return () => []
   await assertZipInflatesWithinLimits(bytes)
   const zip = await JSZip.loadAsync(bytes)
   const workbookXml = await zipText(zip, await mainPartPath(zip, 'xl/workbook.xml'))
-  if (workbookXml === undefined) return () => null
+  if (workbookXml === undefined) return () => []
   try {
     const names = parseSheetElements(workbookXml).map((sheet) => sheet.name)
     const marksOf = await readMarks(zip, workbookXml, names)
-    return (sheetName, row, column) => markAt(marksOf.get(sheetName) ?? [], row, column)
+    return (sheetName) => marksOf.get(sheetName) ?? []
   } catch {
-    return () => PRIVATE
+    return () => WHOLE_SHEET
   }
+}
+
+/**
+ * Whether a workbook may hide cells at all: it has marks, or a style with the
+ * fill a mark gives. Marks or styles that cannot be read count.
+ */
+export async function mayHideCells(bytes: Uint8Array): Promise<boolean> {
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return false
+  await assertZipInflatesWithinLimits(bytes)
+  const zip = await JSZip.loadAsync(bytes)
+  const part = await mainPartPath(zip, 'xl/workbook.xml')
+  const workbookXml = await zipText(zip, part)
+  if (workbookXml === undefined) return false
+  try {
+    const names = parseSheetElements(workbookXml).map((sheet) => sheet.name)
+    if ((await readMarks(zip, workbookXml, names)).size > 0) return true
+    const styles = ((await readRelationships(zip, part)) ?? []).find((rel) =>
+      rel['@_Type']?.endsWith('/styles'),
+    )
+    const path = resolveTarget(part, styles?.['@_Target'] || 'styles.xml')
+    return (await readLook(zip, path)).includes(true)
+  } catch {
+    return true
+  }
+}
+
+/** Whether a defined name has one of our names; a tag that cannot be read counts when ours is in it. */
+function hasMirrorName(workbookXml: string): boolean {
+  const tags = [...workbookXml.matchAll(/<(?:[\w.-]+:)?definedName(?![\w.-])([^<]*)/g)]
+  return tags.some(([, rest]) => {
+    const tag = /^(?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*\/?>/.exec(rest!)?.[0]
+    if (tag === undefined) return rest!.includes(REDACTION_MIRROR_PREFIX)
+    const attributes = [...tag.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)]
+    return attributes.some(
+      ([, key, double, single]) =>
+        key === 'name' && (double ?? single)!.trim().startsWith(REDACTION_MIRROR_PREFIX),
+    )
+  })
 }
 
 async function readMarks(
@@ -110,7 +165,7 @@ async function readMarks(
     part === undefined
       ? parseRedactionNameMirror(workbookXml, sheetNames)
       : parseRedactionPart(part)
-  if (part === undefined && states.length === 0 && workbookXml.includes(REDACTION_MIRROR_PREFIX))
+  if (part === undefined && states.length === 0 && hasMirrorName(workbookXml))
     throw new Error('the names that record the marks cannot be read')
   return new Map(states.map(({ sheetName, marks }) => [sheetName, marks]))
 }

@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import JSZip from 'jszip'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parseFileToText, type ParseFileOptions } from '../src/parse'
+import { sheetXmlByteLimit } from '../src/xlsx'
+import { markAt, readMarkAreas } from '../src/xlsx-hidden'
 
 const SECRET = 'SECRET-4711'
 let dir = ''
@@ -144,6 +146,33 @@ describe('xlsx', () => {
     )
   })
 
+  it('reads our names only where they are names', async () => {
+    const open: Record<string, string> = book(row().replace(SECRET, '_gxRedaction_1'))
+    const names = [
+      '<definedName name="x">"_gxRedaction_1"</definedName>',
+      '<definedName name="x" comment="a > name=&apos;_gxRedaction_1&apos;">1</definedName>',
+      "<definedName name='my_gxRedaction_1'>1</definedName>",
+    ]
+    open['xl/workbook.xml'] = open['xl/workbook.xml']!.replace(
+      'name="Data"',
+      'name="Audit_gxRedaction_2027"',
+    ).replace('</workbook>', `<definedNames>${names.join('')}</definedNames></workbook>`)
+    expect(await read('book.xlsx', open)).toBe('# Audit_gxRedaction_2027\n_gxRedaction_1 | open')
+  })
+
+  it.each([
+    '<definedName name="_gxRedaction_1',
+    '<definedName hidden="1 name="_gxRedaction_1">1</definedName>',
+    "<x:definedName name = '_gxRedaction_1'>1</x:definedName>",
+    '<definedName name="_gxRedaction_">1</definedName>',
+  ])('takes every cell for hidden with a broken record: %s', async (name) => {
+    const zip = new JSZip()
+    for (const [path, xml] of Object.entries(book(row(), {}, '', name))) zip.file(path, xml)
+    const marks = (await readMarkAreas(await zip.generateAsync({ type: 'uint8array' })))('Data')
+    expect(markAt(marks, 2, 0)).toBe('{{private}}')
+    expect(markAt(marks, 900_000, 9_000)).toBe('{{private}}')
+  })
+
   it('withholds the formula of a cell without a stored value', async () => {
     const formula = `<row r="3"><c r="A3"><f>"${SECRET}"&amp;B3</f></c>${text('B3', 'open')}</row>`
     expect(await visible('book.xlsx', book(formula, part()))).toBe('# Data\n{{client}} | open')
@@ -151,9 +180,10 @@ describe('xlsx', () => {
 
   it('knows the marks and the columns of a sheet it cuts short', async () => {
     const rows = Array.from(
-      { length: 400 },
+      { length: 4_000 },
       (_, i) => `<row r="${i + 1}">${text(`A${i + 1}`, SECRET)}${text(`B${i + 1}`, 'open')}</row>`,
     ).join('')
+    expect(rows.length).toBeGreaterThan(sheetXmlByteLimit(300))
     const cols = '<cols><col min="1" max="1" style="1"/></cols>'
     const cut = await read(
       'book.xlsx',
@@ -227,6 +257,15 @@ describe('pptx', () => {
     expect(await visible('a.pptx', deck(shape(body)))).toBe('## Slide 1\nTo {{client}} now')
   })
 
+  it('keeps the marker of each paragraph and element, and joins runs over white space', async () => {
+    const paragraphs = `${run('a', MARK)}\n  ${run('b', MARK)}</a:p><a:p>${run(SECRET, MARK)}`
+    expect(await visible('a.pptx', deck(shape(paragraphs)))).toBe(
+      '## Slide 1\n{{client}}\n{{client}}',
+    )
+    const shapes = shape(run(SECRET), MARK) + shape(run(SECRET), MARK)
+    expect(await visible('a.pptx', deck(shapes))).toBe('## Slide 1\n{{client}}\n{{client}}')
+  })
+
   it('withholds all of a hidden element', async () => {
     const shapes = shape(run(SECRET), MARK) + shape(run('open'))
     expect(await visible('a.pptx', deck(shapes))).toBe('## Slide 1\n{{client}}\nopen')
@@ -268,10 +307,19 @@ describe('markdown', () => {
     expect(await visible('a.md', source)).toBe(text)
   })
 
-  it('leaves a file without marks as it is', async () => {
-    expect(await read('a.md', 'a <span title="data-redaction">b</span>')).toBe(
-      'a <span title="data-redaction">b</span>',
-    )
+  it.each([
+    'a <span title="data-redaction">b</span>',
+    '<span class=data-redaction>Visible</span>',
+    "<span title='data-redaction' class = data-redaction id=x>b</span>",
+    'Write data-redaction here <span>b</span>',
+    '<span data-redaction-x="1" x-data-redaction>b</span>',
+  ])('leaves a file without marks as it is: %s', async (source) => {
+    expect(await read('a.md', source)).toBe(source)
+  })
+
+  it('reads a mark and a label without quotes', async () => {
+    const source = `a <span class=x data-redaction data-label=client>${SECRET}</span> b`
+    expect(await visible('a.md', source)).toBe('a {{client}} b')
   })
 })
 
@@ -331,7 +379,27 @@ describe('html', () => {
       `<script>a(/*gx:redact:key*/\`\${\`b\`}${SECRET}\`)</script>`,
       '<script>',
     ],
+    ['a mark where no cell may be', `<i>a</i><td data-gx-redact="a">${SECRET}</td>`, '{{private}}'],
+    ['a mark in a comment', `<i>a</i><!-- <p data-gx-redact="a">${SECRET}</p> -->`, '<i>a</i>{{'],
+    ['a style', `<style>a{b:/*gx:redact:key*/"${SECRET}"}</style>`, '<style>{{private}}'],
+    ['a tag cut off in a value', `<i>a</i><p title="data-gx-redact ${SECRET}`, '<i>a</i>{{'],
   ])('withholds the rest of the file with %s', async (_name, source, text) => {
     expect(await visible('a.html', source)).toContain(text)
   })
+
+  it.each([
+    '<p>Use data-gx-redact</p><p>More</p>',
+    '<p>1 < 2 data-gx-redact="a", gx:redact:key and /*gx:redact:key*/"x"</p><p>More</p>',
+    '<p title="data-gx-redact" class=data-gx-redact-x>a</p><p>More</p>',
+    '<!-- data-gx-redact --><p>&lt;p data-gx-redact="a"&gt;</p><p>More</p>',
+    '<script>const a = "data-gx-redact", b = "gx:redact:key"; if (a<b) go()</script><p>More</p>',
+    '<td title="data-gx-redact">a</td><p>More</p>',
+  ])('leaves a page that only names the mark as it is: %s', async (source) => {
+    expect(await read('a.html', source)).toBe(source)
+  })
+
+  it('reads a large page', async () => {
+    const source = '<p>data-gx-redact</p>'.repeat(150_000)
+    expect(await read('a.html', source, { maxChars: source.length })).toBe(source)
+  }, 60_000)
 })

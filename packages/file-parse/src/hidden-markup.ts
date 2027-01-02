@@ -27,6 +27,21 @@ const SPAN_TOKEN_RE = new RegExp(
 )
 const MARK_NAME_RE = /(?<![\w-])data-redaction(?![\w-])/i
 
+interface Attribute {
+  name: string
+  /** as written, quotes included */
+  value: string | undefined
+  /** of its name, in the text given */
+  at: number
+}
+
+const ATTRIBUTE_RE = /([^\s"'>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?/g
+
+/** The attributes in the part of a start tag that follows its name. */
+function attributesIn(text: string): Attribute[] {
+  return [...text.matchAll(ATTRIBUTE_RE)].map((m) => ({ name: m[1]!, value: m[2], at: m.index }))
+}
+
 /**
  * A Markdown source as the model reads it: what a `<span data-redaction>` holds
  * becomes its `{{label}}`. A span that is never closed hides the rest of the
@@ -41,12 +56,11 @@ function withholdInMarkdown(source: string): string {
     if (index < done) continue
     SPAN_OPEN_RE.lastIndex = index
     const open = SPAN_OPEN_RE.exec(source)?.[0]
-    if (open && !MARK_NAME_RE.test(open.replace(/"[^"]*"|'[^']*'/g, '""'))) continue
-    if (!open && !MARK_NAME_RE.test(source.slice(index))) continue
-    const label = open && /(?<![\w-])data-label\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(open)
-    out +=
-      source.slice(done, index) +
-      placeholderSource(label ? decodeEntities(label[1] ?? label[2] ?? '') : '')
+    const attributes = open ? attributesIn(open.slice('<span'.length, -1)) : []
+    const named = (wanted: string) => attributes.find(({ name }) => name.toLowerCase() === wanted)
+    if (open ? !named('data-redaction') : !MARK_NAME_RE.test(source.slice(index))) continue
+    const label = named('data-label')?.value?.replace(/^(["'])([^]*)\1$/, '$2')
+    out += source.slice(done, index) + placeholderSource(decodeEntities(label ?? ''))
     done = open ? spanEnd(source, index + open.length) : source.length
   }
   return out + source.slice(done)
@@ -88,39 +102,90 @@ function withholdInHtml(source: string): string {
     where: 'the rest of the file',
   })
 
-  const doubtful: WithheldSpan[] = []
-  for (const mark of source.matchAll(HTML_MARK_RE)) {
-    const at = mark.index
-    if (spans.some((span) => at >= span.rawFrom && at < span.rawTo)) continue
-    const element = elements.find(({ startTag }) => at >= startTag[0] && at < startTag[1])
-    if (element) {
-      const from = doubtfulFrom(source, element)
-      if (from !== null) doubtful.push(toTheEnd(from))
-      continue
-    }
-    SCRIPT_LITERAL_RE.lastIndex = at - 2
-    const inScript = elements.some(
-      ({ tag, inner }) => tag === 'script' && at >= inner[0] && at < inner[1],
-    )
-    if (inScript && SCRIPT_LITERAL_RE.test(source)) continue
-    // the last place before the mark where the parser knew where it was
-    const known = elements.flatMap(({ startTag, endTag }) => [startTag[1], endTag?.[1] ?? 0])
-    doubtful.push(toTheEnd(Math.max(0, ...known.filter((offset) => offset <= at))))
-  }
-
+  const from = doubtfulPlace(source, elements, spans)
+  const doubtful = from === null ? [] : [toTheEnd(from)]
   return new RedactionProjection(source, merged([...spans, ...doubtful])).view
 }
 
-const ATTRIBUTE_RE = /([^\s"'>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?/g
+/**
+ * Where the first mark that cannot be read for certain hides the rest of the
+ * file from; null without one. The name of a mark is one only as an attribute
+ * of a tag, or in our comment in a script or a style: in the text of the page
+ * or in a value it is a word like any other.
+ */
+function doubtfulPlace(
+  source: string,
+  elements: readonly ElementEntry[],
+  spans: readonly WithheldSpan[],
+): number | null {
+  const ends = elements
+    .flatMap(({ startTag, endTag }) => (endTag ? [startTag[1], endTag[1]] : [startTag[1]]))
+    .sort((a, b) => a - b)
+  let element = -1
+  let span = 0
+  let end = 0
+  /** the last place before the mark where the parser knew where it was */
+  let known = 0
+  let hiddenTo = 0
+  let read = 0
+  for (const mark of source.matchAll(HTML_MARK_RE)) {
+    const at = mark.index
+    while (span < spans.length && spans[span]!.rawFrom <= at)
+      hiddenTo = Math.max(hiddenTo, spans[span++]!.rawTo)
+    while (element + 1 < elements.length && elements[element + 1]!.startTag[0] <= at) element++
+    while (end < ends.length && ends[end]! <= at) known = ends[end++]!
+    if (at < hiddenTo) continue
+    const before = elements[element]
+    if (before && at < before.startTag[1]) {
+      const from = doubtfulFrom(source, before)
+      if (from !== null) return from
+      continue
+    }
+    if (before && /^(script|style)$/.test(before.tag) && at < (before.endTag?.[0] ?? Infinity)) {
+      if (!source.startsWith('/*gx:redact:', at - 2)) continue
+      SCRIPT_LITERAL_RE.lastIndex = at - 2
+      if (before.tag !== 'script' || !SCRIPT_LITERAL_RE.test(source)) return known
+      continue
+    }
+    // text to the parser, which also leaves out a tag that is cut off or not allowed in its place
+    for (read = Math.max(read, known); ;) {
+      const open = source.slice(read, at).search(/<[a-z]/i)
+      if (open < 0) {
+        read = at
+        break
+      }
+      const tag = read + open
+      const close = tagEnd(source, tag)
+      if (close === null) return known
+      if (close <= at) {
+        read = close
+        continue
+      }
+      const attributes = attributesIn(source.slice(tag + 1, close))
+      if (attributes.some((other) => tag + 1 + other.at === at)) return known
+      break
+    }
+  }
+  return null
+}
+
+/** Past the `>` of the tag that starts at `from`; null when it is cut off. */
+function tagEnd(source: string, from: number): number | null {
+  const token = />|=\s*(?:"[^"]*"|'[^']*'|["'])|=/g
+  token.lastIndex = from
+  for (let m = token.exec(source); m; m = token.exec(source)) {
+    if (m[0] === '>') return token.lastIndex
+    if (/^=\s*["']$/.test(m[0])) return null
+  }
+  return null
+}
 
 /** Where the rest of the file has to go because of a mark in this start tag; null when the mark is clear. */
 function doubtfulFrom(
   source: string,
   { tag, startTag, endTag, inner }: ElementEntry,
 ): number | null {
-  const attributes = [
-    ...source.slice(startTag[0] + 1 + tag.length, startTag[1]).matchAll(ATTRIBUTE_RE),
-  ].map(([, name, value]) => ({ name: name!, value }))
+  const attributes = attributesIn(source.slice(startTag[0] + 1 + tag.length, startTag[1]))
   for (const { name, value } of attributes) {
     if (!name.toLowerCase().startsWith(MARK_ATTR)) continue
     if (name !== name.toLowerCase() || !value || /^(""|'')$/.test(value)) return startTag[0]
