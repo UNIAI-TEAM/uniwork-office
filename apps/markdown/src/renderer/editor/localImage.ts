@@ -183,6 +183,10 @@ const attr = (value: unknown) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
 
+/** `[a](bao cao.md)` reads back as plain text: an address with a space goes in angle brackets */
+const linkDestination = (href: string): string =>
+  /\s/u.test(href) ? `<${href.replace(/[\\<>]/g, '\\$&')}>` : href
+
 function imageMarkdown(attrs: JSONContent['attrs']): string {
   const src = String(attrs?.src ?? '')
   const alt = String(attrs?.alt ?? '')
@@ -244,7 +248,7 @@ export const LocalImage = Image.extend({
     const image = imageMarkdown(node.attrs)
     const link = node.marks?.find((mark) => mark.type === 'link')
     if (!link) return image
-    const href = String(link.attrs?.href ?? '')
+    const href = linkDestination(String(link.attrs?.href ?? ''))
     const title = String(link.attrs?.title ?? '')
     return title ? `[${image}](${href} "${title}")` : `[${image}](${href})`
   },
@@ -301,6 +305,14 @@ export const ImageAwareLink = Link.extend({
     const attrs = { href: token.href, title: token.title || null }
     const content = markImages(helpers.parseInline(token.tokens || []), { type: 'link', attrs })
     return helpers.applyMark('link', content, attrs)
+  },
+  renderMarkdown: (node, helpers, context) => {
+    const href = linkDestination(String(node.attrs?.href ?? ''))
+    return Link.config.renderMarkdown!(
+      { ...node, attrs: { ...node.attrs, href } },
+      helpers,
+      context,
+    )
   },
 })
 

@@ -232,3 +232,4 @@ Derived from my own commits against `origin/develop`; for each, what was kept.
 
 - `apps/markdown/src/renderer/App.tsx`: ours kept. A followed web link is checked by `safeExternalUrl` and opened with `noopener`, as develop's `followEditorLink` did; the ported plugin had opened it bare.
 - `apps/html/src/renderer/App.tsx`, `apps/html/src/renderer/styles.css`: both merged. `saveByUser` clears the refused-write notice once Save As wrote the file; a long status notice wraps and no longer widens the window.
+- `apps/markdown/src/renderer/editor/localImage.ts` (`ImageAwareLink`, `LocalImage`): ours differs from GenOffice. A link address with a space (`bao cao.md`) is written as `<bao cao.md>`, for text links and linked pictures; written bare it reopened as plain text. Test: `apps/markdown/tests/link-space.test.ts`.
