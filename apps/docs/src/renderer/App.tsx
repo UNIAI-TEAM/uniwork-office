@@ -11903,7 +11903,7 @@ export function App() {
           snapObjects={snapsToObjects()}
           show={showGrid}
           onApply={({ grid, snap, snapObjects, show, asDefault }) => {
-            if (grid) setDrawingGridEdit(grid)
+            if (grid && !isProtected) setDrawingGridEdit(grid)
             setSnapsToGrid(snap)
             setSnapsToObjects(snapObjects)
             setShowGrid(show)

@@ -5005,6 +5005,7 @@ function RibbonInner({
             showGrid={showGrid}
             onShowGrid={onShowGrid}
             onDrawingGrid={onDrawingGrid}
+            drawingGridLocked={isProtected}
             splitView={splitView}
             onSplitView={onSplitView}
             onPagePreview={onPagePreview}

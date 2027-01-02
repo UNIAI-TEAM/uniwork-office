@@ -1522,6 +1522,8 @@ export interface ViewTabProps {
   /** opens Word's Drawing Grid dialog */
   onDrawingGrid?: () => void
   splitView: boolean
+  /** the document cannot be edited: its grid stays as the file has it */
+  drawingGridLocked?: boolean
   onSplitView: (v: boolean) => void
   onPagePreview: () => void
 }
@@ -1549,6 +1551,7 @@ export function ViewTab({
   onShowGrid,
   onDrawingGrid,
   splitView,
+  drawingGridLocked = false,
   onSplitView,
   onPagePreview,
 }: ViewTabProps) {
@@ -1819,7 +1822,11 @@ export function ViewTab({
             <span>{t('ribbonGridlines')}</span>
           </button>
           {onDrawingGrid && (
-            <button className="rb-big" disabled={!hasDoc} onClick={onDrawingGrid}>
+            <button
+              className="rb-big"
+              disabled={!hasDoc || drawingGridLocked}
+              onClick={onDrawingGrid}
+            >
               <span className="rb-big-icon">
                 <IconGridlines size={BIG} />
               </span>
