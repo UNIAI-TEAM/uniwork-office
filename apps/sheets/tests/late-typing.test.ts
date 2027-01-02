@@ -347,6 +347,10 @@ it('a sort moves nothing when a cell of it was typed over while it read the rows
 
 it.each([
   ['a colour is undone', 'typed', null, 'typed'],
+  // the grid keeps it in a form of its own
+  ['a colour on 1.0 is undone', '1.0', null, 1],
+  ['a colour on TRUE is undone', 'TRUE', null, true],
+  ['a colour on 0123 is undone', '0123', null, 123],
   ['the colour of a formula is undone', null, '=E1', '=E1'],
 ])('a typed cell stays when %s over it', async (_name, value, formula, stored) => {
   const { worksheet, begin, answer, kept, undo } = boot()

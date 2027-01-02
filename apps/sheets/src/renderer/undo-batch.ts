@@ -4,7 +4,7 @@
  * an apply waits for those before it in `inBatchTurn`, an action on rows, columns or tables is
  * refused while `changeRunning`.
  */
-import { ICommandService, IUndoRedoService, type ICellData } from '@univerjs/core'
+import { ICommandService, IUndoRedoService, type ICellData, type Nullable } from '@univerjs/core'
 import { SetRangeValuesMutation, type ISetRangeValuesMutationParams } from '@univerjs/sheets'
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 
@@ -46,18 +46,18 @@ export interface UndoBatch {
 
 let open: UndoBatch | null = null
 
-/** what a patch says a cell holds, alike for the one that wrote it and an undo that names it again */
-function contentIn({ v, f, p }: ICellData): string {
+/** what a cell holds, to tell an undo that changes it from one that only names it again */
+function contentIn({ v, f, p, t }: ICellData): string {
   if (f) return `f${f}`
   if (p) return `p${JSON.stringify(p)}`
-  // the grid keeps true as 1, and a number that was typed as text as a number
-  return v == null ? '' : `v${typeof v === 'boolean' ? Number(v) : v}`
+  return v == null ? '' : JSON.stringify([v, t])
 }
 
 /** the cells a write of the person's gave a content to; their undo takes them out again */
 function noteTyped(
   typed: Map<string, readonly string[]>,
   params: ISetRangeValuesMutationParams,
+  held: (row: number, column: number) => Nullable<ICellData>,
 ): void {
   const undone = (params as { trigger?: string }).trigger === UNDO_COMMAND
   for (const [row, columns] of Object.entries(params.cellValue ?? {})) {
@@ -67,7 +67,8 @@ function noteTyped(
       if (!('v' in cell || 'f' in cell || 'p' in cell)) continue
       const key = `${params.subUnitId}:${row}:${column}`
       const stand = typed.get(key) ?? []
-      const now = contentIn(cell as ICellData)
+      // from the grid, which keeps a typed 1.0 as 1
+      const now = contentIn(held(Number(row), Number(column)) ?? {})
       // an undo names the whole cell, also that of a colour: what it holds then stays typed
       const left = undone ? stand.slice(0, stand.lastIndexOf(now) + 1) : [...stand, now]
       if (left.length > 0) typed.set(key, left)
@@ -84,7 +85,8 @@ export interface TypedWatch {
 }
 
 export function watchTyped(runtime: UniverRuntime): TypedWatch {
-  const unitId = runtime.univerAPI.getActiveWorkbook()?.getId()
+  const workbook = runtime.univerAPI.getActiveWorkbook()
+  const unitId = workbook?.getId()
   const typed = new Map<string, readonly string[]>()
   const commands = unitId ? runtime.univer.__getInjector().get(ICommandService) : undefined
   const listening = commands?.onCommandExecuted((command, options) => {
@@ -93,7 +95,9 @@ export function watchTyped(runtime: UniverRuntime): TypedWatch {
       return
     if ((options as { fromFormula?: boolean } | undefined)?.fromFormula) return
     const params = command.params as ISetRangeValuesMutationParams
-    if (params.unitId === unitId) noteTyped(typed, params)
+    if (params.unitId !== unitId) return
+    const sheet = workbook?.getSheetBySheetId(params.subUnitId)?.getSheet()
+    noteTyped(typed, params, (row, column) => sheet?.getCellRaw(row, column))
   })
   return { typed, dispose: () => listening?.dispose() }
 }
