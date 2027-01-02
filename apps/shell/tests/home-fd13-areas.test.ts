@@ -38,6 +38,7 @@ import { zh as wbZh } from '../src/renderer/src/i18n/workbench/zh'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
+import { watchWriteOwner } from '../src/renderer/src/write-owner'
 
 function makeEntry(
   path: string,
@@ -1946,6 +1947,8 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
           searchable: false,
         }),
       ),
+    // main.tsx does this as the window starts
+    watchWriteOwner()
     })
     await mountHome()
     const click = async (selector: string) => {

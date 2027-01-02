@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { UniworkSourceFile } from '../../../shared/home-api'
+import type { UniworkSourceFile, UniworkWriteOwner } from '../../../shared/home-api'
 import { useI18n, type StringKey } from '../locale'
 import { UNIWORK_ERROR_KEYS } from '../uniwork-docs-model'
 import { FOLDER_MAX_DEPTH } from '../uniwork-folders/uniwork-folders-model'
 import { UniworkFolderPicker } from '../uniwork-folders/UniworkFolderPicker'
 import { canSaveSource, loadFolderTree, saveSource } from '../uniwork-library-api'
+import { writeOwner } from '../write-owner'
 
 export interface SaveSourceHandle {
   /** a row's Lưu vào thư mục; absent on a shell without the call */
@@ -29,19 +30,11 @@ function refusalKeyOf(error: string): StringKey {
  * organization it was opened in: when one changes it closes, and a late answer says nothing.
  * Their ids are taken as it opens and go with the pick, so main can refuse one it has moved past.
  */
-/** the signed-in account and organization; '' while not known, which main refuses */
-export interface SaveSourceOwner {
-  accountId: string
-  organizationId: string
-}
-
 export function useSaveSource({
   workspaceId,
-  accountId,
-  organizationId,
   ownerEpoch = 0,
   onSaved,
-}: SaveSourceOwner & {
+}: {
   workspaceId: string
   /** steps up when another account or organization takes over */
   ownerEpoch?: number
@@ -52,7 +45,7 @@ export function useSaveSource({
   const [picking, setPicking] = useState<{
     source: UniworkSourceFile
     place: string
-    owner: SaveSourceOwner
+    owner: UniworkWriteOwner
   } | null>(null)
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -77,7 +70,7 @@ export function useSaveSource({
 
   const run = async (
     source: UniworkSourceFile,
-    owner: SaveSourceOwner,
+    owner: UniworkWriteOwner,
     folderId: string | null,
   ) => {
     if (runningRef.current.has(source.id)) return
@@ -115,7 +108,7 @@ export function useSaveSource({
       ? (source) => {
           if (runningRef.current.has(source.id)) return
           close()
-          setPicking({ source, place, owner: { accountId, organizationId } })
+          setPicking({ source, place, owner: writeOwner() })
         }
       : undefined,
     dialog: shown ? (

@@ -39,6 +39,24 @@ describe('UNI-3045: who is on screen', () => {
     ;(globalThis as { window?: unknown }).window = {
       aiOffice: {
         onAccountStatus: (listener: (next: AccountStatus) => void) => {
+  it('a window that opened before it was known takes the first one once', () => {
+    const opened = writeOwner()
+    noteWriteOwner(status('acc-a'))
+    expect(opened).toEqual({ accountId: 'acc-a', organizationId: '' })
+    onScreen('acc-a', 'org-1')
+    expect(opened).toEqual({ accountId: 'acc-a', organizationId: 'org-1' })
+    onScreen('acc-a', 'org-2')
+    onScreen('acc-b', 'org-3')
+    expect(opened).toEqual({ accountId: 'acc-a', organizationId: 'org-1' })
+  })
+
+  it('a window that knew its person but no organization takes none of somebody else', () => {
+    noteWriteOwner(status('acc-a'))
+    const opened = writeOwner()
+    onScreen('acc-b', 'org-2')
+    expect(opened).toEqual({ accountId: 'acc-a', organizationId: '' })
+  })
+
           push = listener
         },
         accountStatus: () => new Promise<AccountStatus>((resolve) => (answer = resolve)),

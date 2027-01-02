@@ -953,4 +953,35 @@ describe('UNI-3045: the dialog stays open', () => {
       expect.objectContaining({ accountId: 'acc-a', organizationId: 'org-1' }),
     )
   })
+
+  it('opened before the sign-in, it saves for who signs in', async () => {
+    // as main answers: a save goes out only for the one signed in now
+    firstSaveAnswer = async () => {
+      const sent = api.uniworkFirstSave.mock.lastCall![0]
+      return sent.accountId === 'acc-a' && sent.organizationId === 'org-1'
+        ? ok(summary('d1', 'Biên bản họp tuần 43.docx'))
+        : { ok: false, error: 'not_signed_in' }
+    }
+    await render()
+    await push()
+    await click($('.uws-save'))
+    expect($('.uws-dialog')).not.toBeNull()
+    expect(alertText()).toBe(uniworkDocumentStrings.vi.uwErrNotSignedIn)
+    onScreen('acc-a', 'org-1')
+    await click($('.uws-save'))
+    expect(api.uniworkFirstSave).toHaveBeenCalledTimes(2)
+    // saved: the same dialog closes
+    expect($('.uws-dialog')).toBeNull()
+  })
+
+  it('opened before the sign-in, it stays with the first one who signs in', async () => {
+    await render()
+    await push()
+    onScreen('acc-a', 'org-1')
+    onScreen('acc-b', 'org-2')
+    await click($('.uws-save'))
+    expect(api.uniworkFirstSave).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: 'acc-a', organizationId: 'org-1' }),
+    )
+  })
 })

@@ -23,6 +23,7 @@ import { DocumentsHome } from '../src/renderer/src/uniwork-home/DocumentsHome'
 import { fakeZipBridge } from './uniwork-zip-fake-bridge'
 import type { DocumentsHomeDoc } from '../src/renderer/src/uniwork-home/documents-home-model'
 import { resetZipDownloadStore } from '../src/renderer/src/uniwork-zip-download/zip-download-store'
+import { nobodyOnScreen, onScreen } from './uniwork-write-owner-person'
 import { DOC_SHARE_CHANGED_EVENT } from '../src/renderer/src/uniwork-folders/first-save-share'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -180,12 +181,14 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
     document.body.appendChild(sidebarSlot)
     document.body.appendChild(host)
     root = createRoot(host)
+    onScreen('acc_1', 'org_a')
   })
 
   afterEach(async () => {
     await act(async () => {
       root.unmount()
     })
+    nobodyOnScreen()
     host.remove()
     sidebarSlot.remove()
     vi.useRealTimers()
@@ -197,8 +200,6 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
     props: {
       workspaceId?: string
       ownerEpoch?: number
-      accountId?: string
-      organizationId?: string
     } = {},
   ) {
     await act(async () => {
@@ -212,8 +213,6 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
             onOpenDocument,
             sidebarHost: sidebarSlot,
             initialSubView: subView,
-            accountId: 'acc_1',
-            organizationId: 'org_a',
             ...props,
           }),
         ),
@@ -949,7 +948,19 @@ describe('DocumentsHome: Từ workspace khác (UNI-3045)', () => {
       it('sends who the picker was opened by, never who is there at the press', async () => {
         await mount('other-workspaces')
         await openPicker()
-        await mount('other-workspaces', { accountId: 'acc_2', organizationId: 'org_b' })
+        onScreen('acc_2', 'org_b')
+        await click(confirm())
+        expect(save().mock.calls[0]![0]).toEqual(
+          expect.objectContaining({ accountId: 'acc_1', organizationId: 'org_a' }),
+        )
+      })
+
+      it('takes the organization once it is known, when the picker opened before it', async () => {
+        onScreen('acc_1', '')
+        await mount('other-workspaces')
+        await openPicker()
+        onScreen('acc_1', 'org_a')
+        onScreen('acc_1', 'org_b')
         await click(confirm())
         expect(save().mock.calls[0]![0]).toEqual(
           expect.objectContaining({ accountId: 'acc_1', organizationId: 'org_a' }),
