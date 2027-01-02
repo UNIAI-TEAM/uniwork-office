@@ -22,6 +22,8 @@ export const pl = {
   redactEnable: 'Kliknij prawym na zaznaczeniu, aby ukryć je przed Mind.',
   redactNeedsSavedRow:
     'Ten wiersz nie jest jeszcze w pliku. Zapisz najpierw, a potem ukryj komórkę.',
+  redactSaveBlocked:
+    'Nic nie zapisano: lista komórek ukrytych przed Mind nie została jeszcze wczytana, a zmieniły się wiersze, kolumny lub arkusze. Zapisz ponownie za chwilę.',
   redactRecoveredFromNames:
     'Inna aplikacja zapisała ten plik od nowa i usunęła rejestr tego, co jest ukryte. Ukryte komórki odtworzono z nazw w skoroszycie; zapisanie przywraca pełny rejestr.',
 

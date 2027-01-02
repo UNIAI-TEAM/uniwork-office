@@ -303,6 +303,11 @@ export interface SheetsSkillDeps {
   redactions?(): RedactionIndex
   /** once the marks are read: until then every cell is withheld */
   redactionsReady?(): Promise<void>
+  /**
+   * What a reading rests on: the workbook, its marks, its edits. When one of
+   * them is another after a reading, cells were judged by what was hidden before.
+   */
+  readingBasis?(): readonly unknown[]
   /** AI create_document: write a new standalone file (xlsx/csv from a
    * worksheet; docx/pdf/md from content) into the default save folder and
    * open it in a new tab (ai/create-document.ts). */

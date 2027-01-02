@@ -373,10 +373,17 @@ export function getActiveSheetInfo(
       : `${workbook?.getSheetBySheetId(frozen.sheetId)?.getSheetName() ?? frozen.sheetId}!${frozen.a1}`
     : undefined
   const selection = frozen === undefined ? live : frozenLabel
+  // the names are the cells of the first row, read when the columns were selected
+  const headerHidden =
+    frozen !== null &&
+    frozen !== undefined &&
+    redactionsOf(ctx)
+      .marksFor(frozen.sheetId)
+      .some((mark) => mark.startRow === 0)
   const frozenFields = frozenLabel
     ? {
         selectionFrozen: true,
-        ...(frozen?.columns?.length ? { selectionColumns: frozen.columns } : {}),
+        ...(frozen?.columns?.length && !headerHidden ? { selectionColumns: frozen.columns } : {}),
       }
     : {}
   const state = ctx.lazyWorkbookRef.current

@@ -21,6 +21,8 @@ export const vi = {
   redactInsert: 'Ẩn',
   redactEnable: 'Nhấp chuột phải vào phần đã chọn để ẩn khỏi Mind.',
   redactNeedsSavedRow: 'Hàng này chưa có trong tệp. Hãy lưu trước, rồi ẩn ô.',
+  redactSaveBlocked:
+    'Chưa lưu: chưa đọc được danh sách ô ẩn với Mind, trong khi hàng, cột hoặc trang tính đã thay đổi. Hãy lưu lại sau giây lát.',
   redactRecoveredFromNames:
     'Ứng dụng khác đã ghi lại tệp này và làm mất bản ghi về những ô đang ẩn. Các ô bị ẩn đã được khôi phục từ các tên trong sổ làm việc; lưu sẽ khôi phục lại toàn bộ bản ghi.',
 

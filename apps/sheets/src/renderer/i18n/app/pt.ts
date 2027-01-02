@@ -22,6 +22,8 @@ export const pt = {
   redactEnable: 'Clique com o botão direito em uma seleção para ocultá-la do Mind.',
   redactNeedsSavedRow:
     'Esta linha ainda não está no arquivo. Salve primeiro e depois oculte a célula.',
+  redactSaveBlocked:
+    'Nada foi salvo: a lista de células ocultas do Mind ainda não foi lida, e linhas, colunas ou planilhas mudaram. Salve de novo em instantes.',
   redactRecoveredFromNames:
     'Outro aplicativo reescreveu este arquivo e descartou o registro do que está oculto. As células ocultas foram recuperadas a partir dos nomes na pasta de trabalho; salvar restaura o registro completo.',
 

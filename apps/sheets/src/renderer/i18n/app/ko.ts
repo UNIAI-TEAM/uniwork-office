@@ -22,6 +22,8 @@ export const ko = {
   redactEnable: '선택한 부분을 오른쪽 클릭해 Mind에서 숨깁니다.',
   redactNeedsSavedRow:
     '이 행은 아직 파일에 저장되지 않았습니다. 먼저 저장한 다음 셀을 숨겨 주세요.',
+  redactSaveBlocked:
+    '저장되지 않았습니다. Mind에 숨긴 셀 목록을 아직 읽지 못했는데 행, 열 또는 시트가 변경되었습니다. 잠시 후 다시 저장해 주세요.',
   redactRecoveredFromNames:
     '다른 앱이 이 파일을 다시 저장하며 숨겨진 내용을 기록한 부품이 사라졌습니다. 숨겨진 셀은 통합 문서의 이름에서 복구되었습니다. 저장하면 전체 기록이 다시 기록됩니다.',
 

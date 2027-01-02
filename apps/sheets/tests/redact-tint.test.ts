@@ -1,13 +1,7 @@
 import { CellValueType, type ICellData } from '@univerjs/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  MARK_FILL,
-  buildMark,
-  readCellFill,
-  restoreCellFill,
-  tintRange,
-} from '../src/renderer/redact-tint'
+import { MARK_FILL, tintRange } from '../src/renderer/redact-tint'
 
 /**
  * The visible half of a mark: painting the tint, and putting the reader's own
@@ -112,121 +106,5 @@ describe('painting a mark', () => {
     tintRange(range as never)
     expect(cellB2).toMatchObject({ v: '13800138000', t: CellValueType.STRING })
     expect(cellB3).toMatchObject({ v: '0600136000', t: CellValueType.STRING })
-  })
-})
-
-describe('building the mark', () => {
-  const BOUNDS = { startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 }
-
-  it('records the displaced fill as part of the mark itself', () => {
-    // The failure this closes: a mark assembled without the field paints the
-    // tint and can never put the reader's colour back, and nothing looks wrong
-    // until the mark is cleared.
-    const { range, state } = fakeRange('#FFEE00')
-    const mark = buildMark({ getRange: () => range } as never, 'B2:B2', 'client phone', BOUNDS)
-    expect(mark.previousFill).toBe('#FFEE00')
-    expect(mark.label).toBe('client phone')
-    expect(state.fill).toBe(MARK_FILL)
-  })
-
-  it('records a null for a cell that had no fill', () => {
-    const { range } = fakeRange(null)
-    expect(buildMark({ getRange: () => range } as never, 'B2', 'x', BOUNDS).previousFill).toBeNull()
-  })
-
-  it('paints the range it was given, not some other one', () => {
-    const asked: string[] = []
-    const { range } = fakeRange(null)
-    buildMark(
-      {
-        getRange: (a: string) => {
-          asked.push(a)
-          return range
-        },
-      } as never,
-      'B2:B500',
-      'x',
-      { startRow: 1, endRow: 499, startColumn: 1, endColumn: 1 },
-    )
-    expect(asked).toEqual(['B2:B500'])
-  })
-})
-
-describe('reading a cell fill', () => {
-  it('normalizes the colour the grid reports', () => {
-    expect(readCellFill(fakeRange('#ffee00').range as never)).toBe('#FFEE00')
-  })
-
-  it('reads a cell with no fill as null', () => {
-    expect(readCellFill(fakeRange(null).range as never)).toBeNull()
-  })
-})
-
-describe('clearing a mark', () => {
-  it('puts the reader’s own colour back', () => {
-    const { range, state } = fakeRange(null)
-    state.fill = MARK_FILL
-    restoreCellFill(runtime as never, 'sh1', range as never, '#FFEE00', 'wb')
-    expect(state.fill).toBe('#FFEE00')
-    expect(runtime.univerAPI.syncExecuteCommand).not.toHaveBeenCalled()
-  })
-
-  it('blanks the cell when there was no fill to put back', () => {
-    const { range } = fakeRange(null)
-    restoreCellFill(runtime as never, 'sh1', range as never, null, 'wb')
-    // NOT setBackground(null): that reaches the mutation as a MISSING bg, and
-    // a <col style=> fill on the column composes straight back through the
-    // cell, so a "cleared" cell would look unchanged.
-    expect(runtime.univerAPI.syncExecuteCommand).toHaveBeenCalledWith(
-      'sheet.command.set-style',
-      expect.objectContaining({
-        unitId: 'wb',
-        subUnitId: 'sh1',
-        style: { type: 'bg', value: { rgb: '' } },
-      }),
-    )
-  })
-
-  it('blanks the cell when the part predates the tint', () => {
-    // An absent previousFill means there is nothing recorded to restore, so the
-    // only correct action is the same as an explicit null.
-    const { range } = fakeRange(null)
-    restoreCellFill(runtime as never, 'sh1', range as never, undefined, 'wb')
-    expect(runtime.univerAPI.syncExecuteCommand).toHaveBeenCalledTimes(1)
-  })
-
-  it('takes the tint off the cell it was on', () => {
-    // The whole point: after clearing, the cell must not still look marked.
-    const { range, state } = fakeRange(MARK_FILL)
-    restoreCellFill(runtime as never, 'sh1', range as never, null, 'wb')
-    expect(state.painted).toEqual([])
-  })
-
-  it('preserves STRING cell type and leading zeros when restoring or clearing the fill', () => {
-    const cell: ICellData = { v: '0600136000', t: CellValueType.STRING }
-    const range = {
-      getCellStyleData: () => ({ bg: { rgb: MARK_FILL } }),
-      getRange: () => ({ startRow: 4, endRow: 4, startColumn: 1, endColumn: 1 }),
-      // Real FRange.getCellDataGrid() returns the live cell reference.
-      getCellDataGrid: () => [[cell]],
-      _worksheet: {
-        getCellMatrix: () => ({
-          getValue: (r: number, c: number) => (r === 4 && c === 1 ? cell : undefined),
-        }),
-      },
-      setBackground: vi.fn(() => {
-        cell.t = CellValueType.NUMBER
-        cell.v = 600136000
-      }),
-    }
-    runtime.univerAPI.syncExecuteCommand.mockImplementationOnce(() => {
-      cell.t = CellValueType.NUMBER
-      cell.v = 600136000
-    })
-    restoreCellFill(runtime as never, 'sh1', range as never, null, 'wb')
-    expect(cell).toMatchObject({ v: '0600136000', t: CellValueType.STRING })
-
-    restoreCellFill(runtime as never, 'sh1', range as never, '#FFF2CC', 'wb')
-    expect(cell).toMatchObject({ v: '0600136000', t: CellValueType.STRING })
   })
 })

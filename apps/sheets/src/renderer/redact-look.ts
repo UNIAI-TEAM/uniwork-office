@@ -93,7 +93,7 @@ export class RedactionLook {
   areas(sheetId: string): readonly Area[] {
     const view = this.view(sheetId)
     if (!view) return []
-    return (view.areas ??= [...this.gridAreas(view), ...this.fileAreas(sheetId)])
+    return (view.areas ??= [...this.gridAreas(view), ...this.fileAreas(sheetId, view)])
   }
 
   /** The same for the cells the grid holds: what the reader can see. */
@@ -107,6 +107,9 @@ export class RedactionLook {
     if (!view) return false
     const own = this.ownFill(view, view.core.getCellRaw(row, column)?.s)
     if (own ?? (this.rowFill(view, row) || this.columnFill(view, column))) return true
+    // an edit carried over a save is not in the grid at once
+    const state = this.workbook()
+    if (state && this.journalFill(state, sheetId, row, column)) return true
     return this.outsideGrid(sheetId, row, column) && this.hiddenInFile(sheetId, row, column)
   }
 
@@ -229,27 +232,32 @@ export class RedactionLook {
     return fileRow !== null && fileColumn !== null && !!look.get(fileRow)?.has(fileColumn)
   }
 
-  private fileAreas(sheetId: string): Area[] {
+  private fileAreas(sheetId: string, view: SheetView): Area[] {
     const state = this.workbook()
-    if (!state || state.flags.preloadComplete) return []
-    const look = this.lookInFile(state, sheetId)
+    if (!state) return []
+    const look = state.flags.preloadComplete ? NO_ROWS : this.lookInFile(state, sheetId)
     if (look === null) return [{ startRow: 0, endRow: LAST, startColumn: 0, endColumn: LAST }]
     const ops = state.editJournal.structuralOps.get(sheetId) ?? []
     const runs = new Runs()
-    const add = (row: number, column: number): void => {
-      if (this.outsideGrid(sheetId, row, column)) runs.add(row, column)
-    }
     for (const [fileRow, columns] of look) {
       const row = fileToScreen(ops, 'row', fileRow)
       if (row === null) continue
       for (const fileColumn of columns) {
         const column = fileToScreen(ops, 'column', fileColumn)
-        if (column !== null && this.journalFill(state, sheetId, row, column) === undefined)
-          add(row, column)
+        if (
+          column !== null &&
+          this.outsideGrid(sheetId, row, column) &&
+          this.journalFill(state, sheetId, row, column) === undefined
+        )
+          runs.add(row, column)
       }
     }
     for (const entry of state.editJournal.cells.get(sheetId)?.values() ?? []) {
-      if (isMarkFill(entry.style?.fillColor)) add(entry.row, entry.column)
+      if (
+        isMarkFill(entry.style?.fillColor) &&
+        !this.ownFill(view, view.core.getCellRaw(entry.row, entry.column)?.s)
+      )
+        runs.add(entry.row, entry.column)
     }
     return runs.areas
   }

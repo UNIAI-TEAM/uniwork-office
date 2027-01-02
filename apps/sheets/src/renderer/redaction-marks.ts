@@ -6,19 +6,18 @@
  * the workbook is open, its id stays. The package part names sheets, so names
  * come in when the part is read and go out with a save.
  *
- * A save swaps the session for one over the written file. Whatever was hidden
- * or shown while it ran is not in that file: it is carried over, moved to where
- * the save put the cell, and stays unsaved. Until the new session's own marks
- * are read, everything is withheld.
+ * A save swaps the session for one over the written file. A cell hidden while
+ * it ran has no mark there; it is withheld by its fill (see ./redact-look),
+ * which is carried over with the other late edits. Until the marks of a session
+ * are read, everything in it is withheld.
  */
 import type {
   RedactionMark,
   SheetRedactionState,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
-import { shiftCellArea } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 import type { WorkbookRedactionsResult } from '../shared/desktop-api'
 import { NO_REDACTIONS, type RedactionIndex } from './ai/redact'
-import { WITHHELD_UNKNOWN } from './ai/redact-load'
+import { UNKNOWN_REDACTION_LABEL, WITHHELD_UNKNOWN } from './ai/redact-load'
 import type { EditJournal, StructuralJournalOp } from './edit-journal'
 import {
   addMark,
@@ -26,59 +25,22 @@ import {
   hasPendingRedactionChange,
   indexFor,
   labelsIn,
+  sameArea,
   type MarkKey,
 } from './redact-actions'
-import { shiftMarksThroughOps, statesOnScreen } from './redact-marks-shift'
-import { fileRangeToScreenRanges, screenRangeToFileRange } from './view-transform'
+import { areaInFile, shiftMarksThroughOps, statesOnScreen } from './redact-marks-shift'
 
 type States = readonly SheetRedactionState[]
-type Ops = readonly StructuralJournalOp[]
+
+/** How long anything waits for the marks. The cells stay withheld after it. */
+export const MARKS_WAIT_MS = 10_000
 
 interface Session {
+  readonly sessionId: string
   readonly sheets: readonly { readonly id: string; readonly name: string }[]
   readonly journal: EditJournal
-}
-
-/** What the running save took: the marks, and where it puts the cells. */
-interface SaveSnapshot {
-  readonly states: States
-  readonly ops: ReadonlyMap<string, Ops>
-  readonly names: ReadonlyMap<string, string>
-}
-
-interface LateMark {
-  readonly sheetName: string
-  readonly mark: RedactionMark
-}
-
-/** A late change, in the new session's place, for the tint that goes with it. */
-export interface LateTint {
-  readonly sheetId: string
-  readonly area: RedactionMark
-  readonly hidden: boolean
-}
-
-const sameArea = (a: MarkKey, b: MarkKey): boolean =>
-  a.startRow === b.startRow &&
-  a.endRow === b.endRow &&
-  a.startColumn === b.startColumn &&
-  a.endColumn === b.endColumn
-
-const entriesOf = (states: States): { sheetId: string; mark: RedactionMark }[] =>
-  states.flatMap(({ sheetName: sheetId, marks }) => marks.map((mark) => ({ sheetId, mark })))
-
-/**
- * Rows moved out of a hidden range would leave it: the file moves a range as
- * one. So each piece that stays together is a mark of its own.
- */
-function piecesOf(mark: RedactionMark, ops: Ops): RedactionMark[] {
-  if (!ops.some((op) => op.kind === 'move-rows')) return [mark]
-  const pieces = fileRangeToScreenRanges(ops, mark)
-  if (pieces.length < 2) return [mark]
-  return pieces.flatMap((piece) => {
-    const inFile = screenRangeToFileRange(ops, piece)
-    return inFile === null ? [] : [{ ...mark, ...inFile }]
-  })
+  /** Hears the answer, and once that there was none. */
+  told: (result: WorkbookRedactionsResult) => void
 }
 
 export class RedactionMarks {
@@ -88,47 +50,83 @@ export class RedactionMarks {
   private states: States = []
   /** What the file holds; null while that is not known. */
   private inFile: States | null = null
-  private loadingEnd: { promise: Promise<void>; resolve: () => void } | null = null
-  private save: SaveSnapshot | null = null
-  /** every mark there was since the running save began */
-  private seen: States = []
-  private late: { hidden: LateMark[]; shown: LateMark[] } = { hidden: [], shown: [] }
+  /** The marks in the file are there and cannot be read. */
+  private unreadable = false
+  private reading: Promise<void> | null = null
+  private stopWaiting = (): void => {}
+  /** The running save: every mark there was since it began, and whether it reopened the workbook. */
+  private save: { held: States; reopened: boolean; end: Promise<void> } | null = null
+
+  constructor(private readonly read: (sessionId: string) => Promise<WorkbookRedactionsResult>) {}
 
   get loading(): boolean {
-    return this.loadingEnd !== null
+    return this.reading !== null
   }
 
-  /** Once the marks of the workbook that is open then are read. */
+  /** Once the marks of the open workbook are read, or not within the limit: asking again reads again. */
   async ready(): Promise<void> {
-    while (this.loadingEnd) await this.loadingEnd.promise
+    let session
+    do {
+      session = this.session
+      if (session && this.inFile === null) await (this.reading ??= this.load(session))
+    } while (session !== this.session)
+  }
+
+  /** The same for a question: a save that has reopened the workbook ends first. */
+  async settled(): Promise<void> {
+    await this.ready()
+    while (this.save?.reopened) {
+      await this.save.end
+      await this.ready()
+    }
   }
 
   /** `reopened`: the same workbook, over the file the running save wrote. */
   open(
-    file: { readonly sheets: Session['sheets'] },
+    file: { readonly sessionId: string; readonly sheets: Session['sheets'] },
     journal: EditJournal,
     reopened = false,
-  ): Session {
-    this.late = reopened ? this.lateChanges() : { hidden: [], shown: [] }
-    this.save = null
-    this.seen = []
+    told: Session['told'] = () => {},
+  ): void {
+    const sheets = file.sheets.map(({ id, name }) => ({ id, name }))
+    const session: Session = { sessionId: file.sessionId, sheets, journal, told }
+    if (this.save) Object.assign(this.save, { held: [], reopened })
     this.states = []
     this.inFile = null
-    this.session = { sheets: file.sheets.map(({ id, name }) => ({ id, name })), journal }
-    const waiting = this.loadingEnd
-    let resolve = (): void => {}
-    const promise = new Promise<void>((done) => (resolve = done))
-    this.loadingEnd = { promise, resolve }
-    waiting?.resolve()
+    this.unreadable = false
+    this.session = session
+    this.stopWaiting()
+    this.reading = this.load(session)
     this.rebuild()
-    return this.session
   }
 
-  /** The answer for `session`. Gives back the late changes that now sit on it. */
-  loaded(session: Session, result: WorkbookRedactionsResult): LateTint[] {
-    if (session !== this.session) return []
-    const idOf = new Map(session.sheets.map(({ id, name }) => [name, id]))
+  private async load(session: Session): Promise<void> {
+    const { told } = session
+    let limit: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+      this.read(session.sessionId).then(
+        (result) => this.loaded(session, result),
+        (error: unknown) => {
+          if (session !== this.session) return
+          session.told({ status: 'unreadable', error: String(error) })
+          session.told = (result) => result.status !== 'unreadable' && told(result)
+        },
+      ),
+      new Promise<void>((resolve) => {
+        limit = setTimeout(resolve, MARKS_WAIT_MS)
+        this.stopWaiting = resolve
+      }),
+    ])
+    clearTimeout(limit)
+    if (session === this.session) this.reading = null
+  }
+
+  /** An answer after the limit counts too. */
+  private loaded(session: Session, result: WorkbookRedactionsResult): void {
+    if (session !== this.session || this.inFile !== null) return
+    this.unreadable = result.status === 'unreadable'
     if (result.status !== 'unreadable') {
+      const idOf = new Map(session.sheets.map(({ id, name }) => [name, id]))
       this.inFile =
         result.status === 'absent'
           ? []
@@ -136,79 +134,71 @@ export class RedactionMarks {
               sheetName: idOf.get(sheetName) ?? sheetName,
               marks,
             }))
-    }
-    this.states = this.inFile ?? []
-    const tints: LateTint[] = []
-    const apply = (changes: readonly LateMark[], hidden: boolean): void => {
-      for (const { sheetName, mark } of changes) {
-        const sheetId = idOf.get(sheetName)
-        if (sheetId === undefined) continue
-        this.states = hidden
-          ? addMark(this.states, sheetId, mark)
-          : clearMark(this.states, sheetId, mark)
-        tints.push({ sheetId, area: mark, hidden })
-      }
-    }
-    apply(this.late.shown, false)
-    apply(this.late.hidden, true)
-    this.late = { hidden: [], shown: [] }
-    this.loadingEnd?.resolve()
-    this.loadingEnd = null
-    this.rebuild()
-    return tints
-  }
-
-  /** Called with the request of a save being built: later changes are not in it. */
-  beginSave(): void {
-    if (!this.session) return
-    const { sheets, journal } = this.session
-    const names = new Map(
-      sheets.map(({ id, name }) => [id, journal.sheets.renamed.get(id) ?? name]),
-    )
-    for (const [id, { name }] of journal.sheets.added) names.set(id, name)
-    for (const id of journal.sheets.removed) names.delete(id)
-    this.save = {
-      // marks that are not known are not written: whatever is here is still to be saved
-      states: this.inFile === null ? [] : this.states,
-      ops: new Map([...journal.structuralOps].map(([id, ops]) => [id, [...ops]])),
-      names,
-    }
-    this.seen = [...this.seen, ...this.states]
-  }
-
-  /** The sheets whose rows and columns are as the running save took them. */
-  sheetsAsSaved(): Set<string> {
-    const { save, session } = this
-    if (!save || !session) return new Set()
-    return new Set(
-      session.sheets
-        .map(({ id }) => id)
-        .filter((id) => JSON.stringify(save.ops.get(id) ?? []) === JSON.stringify(this.opsOf(id))),
-    )
-  }
-
-  /** The save is over, whether it reopened the workbook or not. */
-  endSave(): void {
-    this.save = null
-    this.seen = []
-    this.rebuild()
-  }
-
-  add(sheetId: string, mark: RedactionMark): void {
-    this.set(addMark(this.states, sheetId, mark))
-  }
-
-  /** Takes off the mark the grid shows at `onScreen`, and returns it. */
-  clear(sheetId: string, onScreen: MarkKey): RedactionMark | undefined {
-    const mark = this.states
-      .find((state) => state.sheetName === sheetId)
-      ?.marks.find((candidate) =>
-        shiftMarksThroughOps([candidate], this.opsOf(sheetId)).some((shown) =>
-          sameArea(shown, onScreen),
-        ),
+      this.states = this.states.reduce(
+        (states, { sheetName, marks }) =>
+          marks.reduce((all, mark) => addMark(all, sheetName, mark), states),
+        this.inFile,
       )
-    if (mark) this.set(clearMark(this.states, sheetId, mark))
-    return mark
+    }
+    this.rebuild()
+    session.told(result)
+  }
+
+  /**
+   * Runs a save, from before its first wait to its end. Nothing that was hidden
+   * during it is given to the model before it is over.
+   */
+  async whileSaving<T>(run: () => Promise<T>): Promise<T> {
+    let over = (): void => {}
+    const end = new Promise<void>((resolve) => (over = resolve))
+    this.save = { held: this.states, reopened: false, end }
+    try {
+      return await run()
+    } finally {
+      this.save = null
+      over()
+      this.rebuild()
+    }
+  }
+
+  /** Hides the cells at `onScreen`; false when none of them is in the file yet. */
+  add(
+    sheetId: string,
+    onScreen: MarkKey,
+    { label, previousFill = null }: Pick<RedactionMark, 'label' | 'previousFill'>,
+  ): boolean {
+    const areas = areaInFile(onScreen, this.opsOf(sheetId))
+    this.set(
+      areas.reduce(
+        (states, area) => addMark(states, sheetId, { ...area, label, previousFill }),
+        this.states,
+      ),
+    )
+    return areas.length > 0
+  }
+
+  /** Takes off the mark with a piece at `onScreen`, and returns all its pieces. */
+  clear(
+    sheetId: string,
+    onScreen: MarkKey,
+  ): (MarkKey & Pick<RedactionMark, 'previousFill'>)[] | undefined {
+    for (const mark of this.states.find((state) => state.sheetName === sheetId)?.marks ?? []) {
+      const pieces = shiftMarksThroughOps([mark], this.opsOf(sheetId))
+      if (!pieces.some((piece) => sameArea(piece, onScreen))) continue
+      this.set(clearMark(this.states, sheetId, mark))
+      return pieces
+    }
+    return undefined
+  }
+
+  /** Cells that stop to look hidden during a save stay withheld until it is over. */
+  hold(sheetId: string, onScreen: MarkKey): void {
+    if (!this.save) return
+    for (const area of areaInFile(onScreen, this.opsOf(sheetId))) {
+      const marks = [{ ...area, label: UNKNOWN_REDACTION_LABEL }]
+      this.save.held = [...this.save.held, { sheetName: sheetId, marks }]
+    }
+    this.rebuild()
   }
 
   /** The marks as the grid shows them: what a right-click is about. */
@@ -227,21 +217,27 @@ export class RedactionMarks {
     const nameOf = new Map(sheets.map(({ id, name }) => [id, name]))
     return this.states.flatMap(({ sheetName: id, marks }) => {
       const added = journal.sheets.added.get(id)
-      if (added && journal.sheets.removed.has(id)) return []
-      return [
-        {
-          sheetName: nameOf.get(id) ?? added?.name ?? id,
-          marks: marks.flatMap((mark) => piecesOf(mark, this.opsOf(id))),
-        },
-      ]
+      if (!added) return [{ sheetName: nameOf.get(id) ?? id, marks }]
+      return journal.sheets.removed.has(id) ? [] : [{ sheetName: added.name, added: true, marks }]
     })
   }
 
-  /** Whether the file does not hold what the person chose. */
+  /**
+   * Whether a save would leave marks it does not know on the wrong cells: they
+   * stay as they are in the file, while rows, columns or sheets change.
+   */
+  get blocksSave(): boolean {
+    if (!this.session || this.inFile !== null || this.unreadable) return false
+    const { structuralOps, sheets } = this.session.journal
+    return (
+      [...structuralOps.values()].some((ops) => ops.some((op) => 'index' in op)) ||
+      sheets.added.size + sheets.removed.size + sheets.renamed.size > 0
+    )
+  }
+
+  /** Whether a save would change the marks in the file. */
   pending(): boolean {
-    if (this.loading) return this.late.hidden.length + this.late.shown.length > 0
-    if (this.inFile === null) return this.states.length > 0
-    return hasPendingRedactionChange(this.states, this.inFile)
+    return this.inFile !== null && hasPendingRedactionChange(this.states, this.inFile)
   }
 
   /** After the rows, columns or marks changed. */
@@ -249,32 +245,18 @@ export class RedactionMarks {
     this.indexRef.current =
       this.session === null
         ? NO_REDACTIONS
-        : this.inFile === null
+        : this.inFile === null || this.save?.reopened
           ? WITHHELD_UNKNOWN
-          : this.index([...this.states, ...this.seen])
-  }
-
-  /** Whether the edits a reopen carried over hold the whole area, its tint with them. */
-  static tintCarried(journal: EditJournal, sheetId: string, area: MarkKey): boolean {
-    const cells = journal.cells.get(sheetId)
-    if (!cells) return false
-    const count = (area.endRow - area.startRow + 1) * (area.endColumn - area.startColumn + 1)
-    if (count > cells.size) return false
-    for (let row = area.startRow; row <= area.endRow; row += 1) {
-      for (let column = area.startColumn; column <= area.endColumn; column += 1) {
-        if (!cells.has(`${row}:${column}`)) return false
-      }
-    }
-    return true
+          : this.index([...this.states, ...(this.save?.held ?? [])])
   }
 
   private set(states: States): void {
     this.states = states
-    if (this.save) this.seen = [...this.seen, ...states]
+    if (this.save) this.save.held = [...this.save.held, ...states]
     this.rebuild()
   }
 
-  private opsOf(sheetId: string): Ops {
+  private opsOf(sheetId: string): readonly StructuralJournalOp[] {
     return this.session?.journal.structuralOps.get(sheetId) ?? []
   }
 
@@ -284,37 +266,5 @@ export class RedactionMarks {
       statesOnScreen(states, (id) => this.opsOf(id)),
       ids.map((id) => ({ id, name: id })),
     )
-  }
-
-  /** What changed since the running save took the marks, where that save put the cells. */
-  private lateChanges(): { hidden: LateMark[]; shown: LateMark[] } {
-    const save = this.save
-    if (!save) return { hidden: [], shown: [] }
-    const taken = new Set(save.states.flatMap((state) => state.marks))
-    const now = new Set(this.states.flatMap((state) => state.marks))
-    const placed = (
-      changes: { sheetId: string; mark: RedactionMark }[],
-      place: (mark: RedactionMark, ops: Ops) => MarkKey[],
-    ): LateMark[] =>
-      changes.flatMap(({ sheetId, mark }) => {
-        const sheetName = save.names.get(sheetId)
-        if (sheetName === undefined) return []
-        return place(mark, save.ops.get(sheetId) ?? []).map((area) => ({
-          sheetName,
-          mark: { ...mark, ...area },
-        }))
-      })
-    return {
-      // every surviving piece, and the rows put between them
-      hidden: placed(
-        entriesOf(this.states).filter(({ mark }) => !taken.has(mark)),
-        (mark, ops) => piecesOf(mark, ops).flatMap((piece) => shiftMarksThroughOps([piece], ops)),
-      ),
-      // exactly as the save wrote them, to find them again
-      shown: placed(
-        entriesOf(save.states).filter(({ mark }) => !now.has(mark)),
-        (mark, ops) => piecesOf(mark, ops).flatMap((piece) => shiftCellArea(piece, ops) ?? []),
-      ),
-    }
   }
 }

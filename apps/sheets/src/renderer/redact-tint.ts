@@ -28,7 +28,6 @@
 import { CellValueType, type ICellData } from '@univerjs/core'
 import { NO_FILL_STYLE } from './edit-journal'
 import type { UniverRuntime, UniverWorksheet } from './univer-state'
-import type { MarkKey } from './redact-actions'
 import { normalizeHexColor } from './selection-format'
 
 /**
@@ -130,25 +129,6 @@ function setBackgroundPreservingStrings(range: FacadeRange, applyFill: () => voi
       live.v = v
     }
   }
-}
-
-/**
- * Build the mark for a range, tinting the cells as it goes.
- *
- * The previous fill is produced here and nowhere else. A caller that assembled
- * a mark itself and forgot the field would paint the tint and lose the reader's
- * colour for good, and the result looks correct right up until they clear the
- * mark — so the field is not a thing a call site can leave out.
- */
-export function buildMark(
-  worksheet: UniverWorksheet,
-  area: string,
-  label: string,
-  bounds: { startRow: number; endRow: number; startColumn: number; endColumn: number },
-): MarkKey & { readonly label: string; readonly previousFill: string | null } {
-  const range = worksheet.getRange(area)
-  const previousFill = tintRange(range)
-  return { ...bounds, label, previousFill }
 }
 
 /**

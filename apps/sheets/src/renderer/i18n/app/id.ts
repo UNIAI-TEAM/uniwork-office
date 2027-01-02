@@ -21,6 +21,8 @@ export const id = {
   redactInsert: 'Sembunyikan',
   redactEnable: 'Klik kanan pada pilihan untuk menyembunyikannya dari Mind.',
   redactNeedsSavedRow: 'Baris ini belum ada di berkas. Simpan dulu, lalu sembunyikan selnya.',
+  redactSaveBlocked:
+    'Belum ada yang disimpan: daftar sel yang disembunyikan dari Mind belum terbaca, sementara baris, kolom, atau lembar sudah berubah. Simpan lagi sebentar lagi.',
   redactRecoveredFromNames:
     'Aplikasi lain menulis ulang berkas ini dan membuang catatan apa yang disembunyikan. Sel yang disembunyikan dipulihkan dari nama-nama di dalam buku kerja; menyimpan akan memulihkan catatan lengkapnya.',
 

@@ -20,6 +20,8 @@ export const hu = {
   redactInsert: 'Elrejtés',
   redactEnable: 'A kijelölés jobb gombos menüjében elrejtheti a tartalmat a Mind elől.',
   redactNeedsSavedRow: 'Ez a sor még nincs a fájlban. Először ments, majd rejts el benne cellát.',
+  redactSaveBlocked:
+    'Semmi sem lett mentve: a Mind elől elrejtett cellák listája még nincs beolvasva, és sorok, oszlopok vagy lapok változtak. Mentsen újra egy pillanat múlva.',
   redactRecoveredFromNames:
     'Egy másik alkalmazás újraírta a fájlt, és elveszett az elrejtések nyilvántartása. A rejtett cellák a munkafüzetben lévő nevekből álltak helyre; mentéskor a teljes nyilvántartás helyreáll.',
   appMergeWorkbooks: 'Munkafüzetek egyesítése',

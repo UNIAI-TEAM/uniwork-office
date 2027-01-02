@@ -21,6 +21,8 @@ export const cs = {
   redactInsert: 'Skrýt',
   redactEnable: 'Pravým klikem na výběr jej skryjete před Mind.',
   redactNeedsSavedRow: 'Tento řádek zatím není v souboru. Nejprve uložte, pak buňku skryjte.',
+  redactSaveBlocked:
+    'Nic se neuložilo: seznam buněk skrytých před Mind se ještě nenačetl a změnily se řádky, sloupce nebo listy. Za chvíli uložte znovu.',
   redactRecoveredFromNames:
     'Jiná aplikace tento soubor přepsala a zahodila záznam o tom, co je skrytoé. Skryté buňky byly obnoveny z názvů v sešitě; uložením se obnoví celý záznam.',
 

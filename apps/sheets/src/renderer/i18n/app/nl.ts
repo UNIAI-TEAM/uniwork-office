@@ -22,6 +22,8 @@ export const nl = {
   redactEnable: 'Rechtsklik op een selectie om die voor Mind te verbergen.',
   redactNeedsSavedRow:
     'Deze rij staat nog niet in het bestand. Sla eerst op en verberg daarna de cel.',
+  redactSaveBlocked:
+    'Er is niets opgeslagen: de lijst met cellen die voor Mind verborgen zijn is nog niet gelezen, en rijen, kolommen of bladen zijn gewijzigd. Sla zo meteen opnieuw op.',
   redactRecoveredFromNames:
     'Een andere app heeft dit bestand herschreven en het overzicht van wat verborgen is weggegooid. De verborgen cellen zijn teruggevonden in de namen van de werkmap; bij opslaan wordt het volledige overzicht teruggeschreven.',
 

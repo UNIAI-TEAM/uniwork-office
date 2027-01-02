@@ -146,6 +146,19 @@ describe('exports right after the load wait for the formula results', () => {
     expect(exportCsv.mock.calls[0]?.[0].content).toBe('2,3,6\r\n')
   })
 
+  it('the .xlsx chosen instead of a CSV is saved before the export ends', async () => {
+    const h = harness(false)
+    exportCsv.mockResolvedValue({ canceled: true, saveAsXlsxInstead: true })
+    let saved = (): void => {}
+    const requestSaveAs = () => new Promise<void>((resolve) => (saved = resolve))
+    let ended = false
+    const exported = handleExportCsv({ ...h.csvContext, requestSaveAs }).then(() => (ended = true))
+    await tick()
+    expect(ended).toBe(false)
+    saved()
+    await exported
+  })
+
   it('CSV export of a workbook replaced during the pass is dropped', async () => {
     const h = harness()
     const exported = handleExportCsv(h.csvContext)

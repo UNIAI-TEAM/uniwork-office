@@ -196,6 +196,7 @@ export function resolveSaveRequest(
   const redactionStates =
     (request.redactionStates ?? null)?.map((state) => ({
       sheetName: state.sheetName,
+      ...(state.added ? { added: true } : {}),
       marks: state.marks.map((mark) => ({
         startRow: mark.startRow,
         endRow: mark.endRow,

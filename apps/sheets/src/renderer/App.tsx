@@ -288,6 +288,7 @@ import type {
   MenuAction,
   RecoveryPromptPayload,
   WorkbookFile,
+  WorkbookRedactionsResult,
   WorkbookVisualObject,
 } from '../shared/desktop-api'
 import type { StructuralJournalOp } from './edit-journal'
@@ -361,7 +362,7 @@ import { installRedactMenu, type SelectionRequest } from './redact-menu'
 import { RedactionMarks } from './redaction-marks'
 import { RedactionLook } from './redact-look'
 import { redactGuardForWorkbook } from './ai/redact-guard'
-import { buildMark, restoreCellFill, tintRange } from './redact-tint'
+import { restoreCellFill, tintRange } from './redact-tint'
 import {
   fillsToPutBack,
   redactIntentFor,
@@ -798,13 +799,15 @@ export function App({
   const univerRef = useRef<UniverRuntime | null>(null)
   const lazyWorkbookRef = useRef<LazyWorkbookState | null>(null)
   /**
-   * The cells the reader withheld from the model, read once per open and carried
-   * over a save's reopen (see redaction-marks.ts). Nothing renders from it: the
+   * The cells the reader withheld from the model, read once per open (see
+   * redaction-marks.ts). Nothing renders from it: the
    * readers ask about it per cell, and the save ticks and the close check ask it
    * for changes the edit journal never sees.
    */
   const marksRef = useRef<RedactionMarks>(null as never)
-  marksRef.current ??= new RedactionMarks()
+  marksRef.current ??= new RedactionMarks((sessionId) =>
+    window.desktopApi.readWorkbookRedactions({ sessionId }),
+  )
   /// A cell that looks hidden is withheld too, mark or not (see redact-look.ts).
   const lookRef = useRef<RedactionLook>(null as never)
   lookRef.current ??= new RedactionLook(
@@ -817,8 +820,15 @@ export function App({
     },
   }).current
   async function redactionsReady(): Promise<void> {
-    await marksRef.current.ready()
+    await marksRef.current.settled()
     await lookRef.current.ready()
+  }
+  /** counts the workbooks opened over another one */
+  const workbookTurnRef = useRef(0)
+  /** asks later whether another workbook was opened since now */
+  const workbookLeft = (): (() => boolean) => {
+    const turn = workbookTurnRef.current
+    return () => workbookTurnRef.current !== turn
   }
   /**
    * The pending "what does this stand for?" question, or null when no dialog
@@ -1622,7 +1632,7 @@ export function App({
       univerRef,
       lazyWorkbookRef,
       setMessage,
-      requestSaveAs: () => void handleSaveRef.current('save-as'),
+      requestSaveAs: () => handleSaveRef.current('save-as'),
     }
   }
 
@@ -1638,7 +1648,7 @@ export function App({
       // "clear the part" to the gateway, and a save that lands before the read
       // would wipe the withheld-cell marks the file already carries.
       redactionStates: () => marksRef.current.forSave(),
-      redactionsTaken: () => marksRef.current.beginSave(),
+      redactionsPending: () => marksRef.current.pending(),
       slicerState: () => {
         // Only a session that changed its slicers rides them on the save:
         // untouched panels keep their parts byte-identical (raw-copied), and
@@ -2575,14 +2585,14 @@ export function App({
       // The same gesture that withheld it stops withholding it — one item, and
       // no second string in a locale set that must not grow.
       const looks = lookRef.current.areas(request.sheetId)
-      const cleared = intent.marks.map((area) => ({
-        ...area,
-        previousFill: marksRef.current.clear(request.sheetId, area)?.previousFill,
-      }))
+      const cleared = intent.marks.flatMap(
+        (area) => marksRef.current.clear(request.sheetId, area) ?? [],
+      )
       // The tint is the only thing the mark ever did to the reader's own
       // formatting, and it hides the cell by itself: it goes with the mark.
       const remaining = marksRef.current.onScreen().marksFor(request.sheetId)
       for (const { area, fill } of fillsToPutBack(request, cleared, remaining, looks)) {
+        marksRef.current.hold(request.sheetId, area)
         try {
           setMarkTint(request.sheetId, area, fill)
         } catch {
@@ -2608,51 +2618,26 @@ export function App({
     if (!pending) return
     const clean = sanitizeLabel(label)
     if (!clean) return
+    const left = workbookLeft()
     await marksRef.current.ready()
+    if (left()) return
     const workbook = univerRef.current?.univerAPI.getActiveWorkbook()
     const worksheet = workbook?.getSheetBySheetId(pending.sheetId)
-    // A mark is written into the package part, so it has to name the cell the
-    // FILE has, not the one the grid is showing: this session may have
-    // inserted rows above it that the file has never seen. `screenToFile`
-    // answers null for a row inserted this session — it has no file coordinate
-    // to write down — so the reader is told to save rather than handed a mark
-    // the save would later shift a second time.
-    const ops = lazyWorkbookRef.current?.editJournal.structuralOps.get(pending.sheetId) ?? []
-    const startRow = screenToFile(ops, 'row', pending.startRow)
-    const endRow = screenToFile(ops, 'row', pending.endRow)
-    const startColumn = screenToFile(ops, 'column', pending.startColumn)
-    const endColumn = screenToFile(ops, 'column', pending.endColumn)
-    if (startRow === null || endRow === null || startColumn === null || endColumn === null) {
-      showToast(t('redactNeedsSavedRow'), 'error')
-      return
-    }
-    const inFile = { startRow, endRow, startColumn, endColumn }
-    // buildMark reads the fill, paints the tint and returns both, so the mark
-    // cannot be assembled without the value that has to be restored later. The
-    // tint is drawn on the grid, so it takes the screen bounds.
-    let mark: MarkKey & { label: string; previousFill: string | null } = {
-      ...inFile,
-      label: clean,
-      previousFill: null,
-    }
+    // tintRange reads the fill, paints the tint and returns what it displaced:
+    // the mark needs it to put it back later
+    let previousFill: string | null = null
     try {
-      if (worksheet) {
-        mark = buildMark(worksheet, a1Of(pending), clean, {
-          startRow: pending.startRow,
-          endRow: pending.endRow,
-          startColumn: pending.startColumn,
-          endColumn: pending.endColumn,
-        })
-        // buildMark echoes the bounds it was handed; the stored copy is the
-        // file-coord one, the painted one is the screen one.
-        mark = { ...mark, ...inFile }
-      }
+      if (worksheet) previousFill = tintRange(worksheet.getRange(a1Of(pending)))
     } catch {
       // A range the grid will not hand out still gets its mark; it just goes
       // unmarked on screen, which is the same state the reader is in anyway
       // for a sheet that has not finished streaming.
     }
-    marksRef.current.add(pending.sheetId, mark)
+    // A row inserted this session has no place in the file to write a mark for:
+    // its colour hides it, without the label.
+    if (!marksRef.current.add(pending.sheetId, pending, { label: clean, previousFill })) {
+      showToast(t('redactNeedsSavedRow'), 'error')
+    }
     marksChanged()
   }
 
@@ -2706,6 +2691,11 @@ export function App({
         traceWorkbookDependents(readContext(), sheetId, address),
       redactions: () => redactionIndexRef.current,
       redactionsReady,
+      readingBasis: () => [
+        lazyWorkbookRef.current,
+        marksRef.current.indexRef.current,
+        editRevisionRef.current,
+      ],
       proposeOperations,
       createDocument: (request) => createAiDocument({ univerRef, lazyWorkbookRef }, request),
       isUniworkBound: () => aiUniworkBoundRef.current,
@@ -6052,6 +6042,7 @@ export function App({
       !recalcOverBudgetAtOpen(selected.fileBytes, cellCounts.gridCells)
     // G8-13: a Save reopens the same document; server comment anchors follow the sheets by name
     const previousSheetNames = opts?.continueChat ? liveSheetNames(univerRef.current) : null
+    if (!opts?.continueChat) workbookTurnRef.current++
     setWorkbookFile(selected)
     // Calculation mode is workbook state: the next file starts automatic,
     // in the engine and in the menu alike.
@@ -6154,45 +6145,23 @@ export function App({
     //
     // The dialog's cells are those of the grid it was opened on. Rows or columns
     // changed since the save began are not on the new one: the person asks again.
-    const marks = marksRef.current
-    const sameGrid = marks.sheetsAsSaved()
-    setRedactDialog((dialog) =>
-      dialog !== null && opts?.continueChat === true && sameGrid.has(dialog.sheetId)
-        ? dialog
-        : null,
-    )
-    const marksSession = marks.open(selected, state.editJournal, opts?.continueChat === true)
-    void window.desktopApi
-      .readWorkbookRedactions({ sessionId: selected.sessionId })
-      // The read itself failed, so the marks are unknown — the same state a
-      // damaged part produces, and the same answer: withhold, and say so.
-      .catch((error: unknown) => ({
-        status: 'unreadable' as const,
-        error: error instanceof Error ? error.message : String(error),
-      }))
-      .then((result) => {
-        // A superseded session's answer must not install its marks.
-        const late = marks.loaded(marksSession, result)
-        if (lazyWorkbookRef.current !== state) return
-        watchStructuralEditsForMarks()
-        for (const { sheetId, area, hidden } of late) {
-          // the tint came along with the late cells, or has to be set here
-          if (RedactionMarks.tintCarried(state.editJournal, sheetId, area)) continue
-          try {
-            setMarkTint(sheetId, area, hidden ? undefined : (area.previousFill ?? null))
-          } catch {
-            // the mark holds without its tint
-          }
-        }
-        if (late.length > 0) marksChanged()
-        const session = redactionSessionFor(result, [], t)
-        const redactionMessage = session.error ?? session.notice
-        state.redactionMessage = redactionMessage
-        if (redactionMessage !== null) {
-          setMessage(redactionMessage)
-          showToast(redactionMessage, session.error !== null ? 'error' : 'success')
-        }
-      })
+    const sameGrid = (sheetId: string): boolean =>
+      opts?.continueChat === true &&
+      selected.sheets.some((sheet) => sheet.id === sheetId) &&
+      !previous?.editJournal.structuralOps.has(sheetId)
+    setRedactDialog((dialog) => (dialog !== null && sameGrid(dialog.sheetId) ? dialog : null))
+    // A superseded session's answer does not come here.
+    const marksTold = (result: WorkbookRedactionsResult): void => {
+      watchStructuralEditsForMarks()
+      const session = redactionSessionFor(result, [], t)
+      const redactionMessage = session.error ?? session.notice
+      state.redactionMessage = redactionMessage
+      if (redactionMessage !== null) {
+        setMessage(redactionMessage)
+        showToast(redactionMessage, session.error !== null ? 'error' : 'success')
+      }
+    }
+    marksRef.current.open(selected, state.editJournal, opts?.continueChat === true, marksTold)
     // Pivot definitions load eagerly so refresh (a synchronous apply step)
     // never waits on IPC. Best effort: a failed parse just disables refresh.
     // Once they are in, the file's own slicer/timeline controls restore
@@ -6540,15 +6509,26 @@ export function App({
     ) {
       return { ok: false }
     }
-    return gate.run(async () => {
-      if (!(await commitActiveEditor())) return { ok: false }
-      await marksRef.current.ready()
-      try {
-        return await handleSaveImpl(saveContext(), mode, quiet, explicitTarget, inPlace)
-      } finally {
-        marksRef.current.endSave()
-      }
-    })
+    // a save that waits is for the workbook it was asked for
+    const left = workbookLeft()
+    return gate.run(() =>
+      marksRef.current.whileSaving(async () => {
+        if (left() || !(await commitActiveEditor()) || left()) return { ok: false }
+        const blocked = await marksBlockSave()
+        if (left()) return { ok: false }
+        if (blocked !== null) {
+          if (mode !== 'recovery') setMessage(blocked)
+          if (mode !== 'recovery' && !quiet) showToast(blocked, 'error')
+          return { ok: false, error: blocked }
+        }
+        return handleSaveImpl(saveContext(), mode, quiet, explicitTarget, inPlace)
+      }),
+    )
+  }
+  /** Why the workbook cannot be saved while its marks are not read, or null. */
+  async function marksBlockSave(): Promise<string | null> {
+    await marksRef.current.ready()
+    return marksRef.current.blocksSave ? t('redactSaveBlocked') : null
   }
   function passwordChangeRefusal(file: WorkbookFile): string | null {
     if (file.readOnly) return t('appPasswordChangeReadOnly')
@@ -6556,9 +6536,10 @@ export function App({
     return null
   }
   async function updateWorkbookPassword(newPassword: string): Promise<string | null> {
+    const left = workbookLeft()
     try {
-      return await saveGateRef.current.run(async () => {
-        if (!(await commitActiveEditor())) return t('appSaveFailed')
+      const change = async (): Promise<string | null> => {
+        if (left() || !(await commitActiveEditor()) || left()) return t('appSaveFailed')
         const beforeSave = lazyWorkbookRef.current
         if (!beforeSave?.file.passwordProtected) {
           return t('appWorkbookNotPasswordProtected')
@@ -6569,10 +6550,11 @@ export function App({
         // Commit all current sheet edits before changing the package password.
         // The sidecar snapshot stays plaintext for this session, while the
         // main process updates the encrypted file atomically on disk.
-        await marksRef.current.ready()
-        const saved = await handleSaveImpl(saveContext(), 'save', true).finally(() =>
-          marksRef.current.endSave(),
-        )
+        const blocked = await marksBlockSave()
+        if (left()) return t('appSaveFailed')
+        if (blocked !== null) return blocked
+        const saved = await handleSaveImpl(saveContext(), 'save', true)
+        if (left()) return t('appSaveFailed')
         const current = lazyWorkbookRef.current
         if (!current) return t('appWorkbookNotReady')
         if (!saved.ok && journalSize(current.editJournal) > 0) {
@@ -6592,7 +6574,8 @@ export function App({
         setWorkbookFile(file)
         setMessage(t('appWorkbookPasswordChanged'))
         return null
-      })
+      }
+      return await saveGateRef.current.run(() => marksRef.current.whileSaving(change))
     } catch (error: unknown) {
       if (!(error instanceof Error)) return t('appSaveFailed')
       const message = stripIpcErrorWrapper(error.message)

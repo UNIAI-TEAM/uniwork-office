@@ -259,6 +259,58 @@ describe('rekeying for sheet edits done in the same save', () => {
     )
   })
 
+  it('a row moved out of a mark takes its part along, and no row between is marked', () => {
+    const save = (ops: object[]) =>
+      rekeyRedactionStates(
+        STATES,
+        [],
+        [],
+        [{ sheetName: 'Sheet1', ops: ops as never }],
+      )[0]!.marks.map(({ startRow, endRow }) => [startRow, endRow])
+    const out = { kind: 'move-rows', index: 2, count: 1, before: 9 }
+    expect(save([out])).toEqual([
+      [1, 2],
+      [8, 8],
+    ])
+    expect(save([out, { kind: 'move-rows', index: 8, count: 1, before: 2 }])).toEqual([
+      [1, 1],
+      [3, 3],
+      [2, 2],
+    ])
+    expect(save([{ kind: 'move-rows', index: 9, count: 1, before: 2 }])).toEqual([
+      [1, 1],
+      [3, 4],
+    ])
+    // within the mark nothing is torn, and a row put into it is hidden too
+    expect(save([{ kind: 'move-rows', index: 3, count: 1, before: 1 }])).toEqual([[1, 3]])
+    expect(
+      save([
+        { kind: 'insert-rows', index: 2, count: 2 },
+        { ...out, index: 20, before: 30 },
+      ]),
+    ).toEqual([[1, 5]])
+  })
+
+  it('a new sheet with the name of a removed or renamed one keeps its own marks', () => {
+    const fresh = { sheetName: 'Sheet1', added: true, marks: [{ ...MARK, startRow: 0, endRow: 0 }] }
+    const marks = fresh.marks
+    expect(
+      rekeyRedactionStates([...STATES, fresh], [], ['Sheet1'], [], [{ name: 'Sheet1' }]),
+    ).toEqual([{ sheetName: 'Sheet1', marks }])
+    expect(
+      rekeyRedactionStates(
+        [...STATES, fresh],
+        [{ sheetName: 'Sheet1', newName: 'Old' }],
+        [],
+        [],
+        [{ name: 'Sheet1' }],
+      ),
+    ).toEqual([
+      { sheetName: 'Old', marks: [MARK] },
+      { sheetName: 'Sheet1', marks },
+    ])
+  })
+
   it('clones source marks onto duplicated sheets and applies the copy shifts without double-copying explicit destination states', () => {
     expect(
       rekeyRedactionStates(

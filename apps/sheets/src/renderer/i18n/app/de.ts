@@ -22,6 +22,8 @@ export const de = {
   redactEnable: 'Rechtsklick auf eine Auswahl, um sie vor Mind zu verbergen.',
   redactNeedsSavedRow:
     'Diese Zeile ist noch nicht in der Datei. Bitte zuerst speichern und dann die Zelle ausblenden.',
+  redactSaveBlocked:
+    'Es wurde nichts gespeichert: Die Liste der vor Mind verborgenen Zellen ist noch nicht gelesen, und Zeilen, Spalten oder Blätter haben sich geändert. Bitte gleich noch einmal speichern.',
   redactRecoveredFromNames:
     'Eine andere App hat diese Datei neu geschrieben und den Eintrag darüber, was ausgeblendet ist, verworfen. Die ausgeblendeten Zellen wurden aus den Namen in der Arbeitsmappe wiederhergestellt; beim Speichern wird der vollständige Eintrag zurückgeschrieben.',
 

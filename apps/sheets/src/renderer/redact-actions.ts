@@ -74,7 +74,7 @@ export function rangeLabelOf(request: SelectionRequest): string {
   return `${start}:${address(request.endRow, request.endColumn)}`
 }
 
-function sameArea(a: MarkKey, b: MarkKey): boolean {
+export function sameArea(a: MarkKey, b: MarkKey): boolean {
   return (
     a.startRow === b.startRow &&
     a.endRow === b.endRow &&
@@ -179,9 +179,10 @@ export function redactIntentFor(
   const sheetName = sheetNameOf(request.sheetId)
   if (sheetName === undefined) return { kind: 'ignore' }
   const all = index.marksFor(request.sheetId)
+  const covered = [...all, ...looks]
   const covering = all.filter((candidate) => covers(candidate, request))
   const marks = covering.length > 0 ? covering : all.filter((mark) => overlap(mark, request))
-  if (covering.length > 0 || (looks.length > 0 && isCovered(request, [...all, ...looks]))) {
+  if (covering.length > 0 || (covered.length > 0 && isCovered(request, covered))) {
     return { kind: 'clear', sheetName, marks: marks.map(keyOf) }
   }
   return {

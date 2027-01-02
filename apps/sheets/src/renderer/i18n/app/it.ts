@@ -21,6 +21,8 @@ export const it = {
   redactInsert: 'Nascondi',
   redactEnable: 'Clic destro su una selezione per nasconderla a Mind.',
   redactNeedsSavedRow: 'Questa riga non è ancora nel file. Salva prima, poi nascondi la cella.',
+  redactSaveBlocked:
+    "Non è stato salvato nulla: l'elenco delle celle nascoste a Mind non è ancora stato letto e righe, colonne o fogli sono cambiati. Salva di nuovo tra un momento.",
   redactRecoveredFromNames:
     "Un'altra app ha riscritto questo file e ha perso il registro di ciò che è nascosto. Le celle nascoste sono state recuperate dai nomi del foglio di lavoro; salvando il file viene ripristinato il registro completo.",
 
