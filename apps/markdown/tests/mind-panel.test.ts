@@ -93,7 +93,8 @@ async function mountCalls(
     root.render(
       createElement(
         LocaleProvider,
-        null,
+        // the language the app always hands it; a person's unknown one is English before here
+        { initial: 'en' } as Parameters<typeof LocaleProvider>[0],
         createElement(MarkdownMindPanel, {
           host,
           documentName: 'Plan.md',
