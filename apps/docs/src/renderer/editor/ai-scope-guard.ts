@@ -136,10 +136,22 @@ function carry(range: AiScopeRange, tr: Transaction, byAi: boolean): AiScopeRang
   return { ...range, from, to, size, left }
 }
 
-/** a caret goes with what is written around it, and is never gone */
-function caretAfter(range: AiScopeRange, tr: Transaction): AiScopeRange {
-  const at = tr.mapping.map(range.from)
-  return { ...range, from: at, to: at }
+/** A caret goes with what is written around it; null once what it stood in was written over, or
+ * the document loaded again, as `carry` has it for a selection */
+function caretAfter(range: AiScopeRange, tr: Transaction): AiScopeRange | null {
+  if (!tr.docChanged) return range
+  const anchors = (tr.getMeta(ANCHOR_REBASE_META) as AnchorRebaseMeta | undefined)?.kind
+  if (anchors === 'transition' || anchors === 'remap') return range
+  if (tr.getMeta(PERM_REGIONS_LOAD)) return null
+  let at = range.from
+  let gone = false
+  for (const map of tr.mapping.maps) {
+    map.forEach((start, end) => {
+      if (start < at && end > at) gone = true
+    })
+    at = map.map(at)
+  }
+  return gone ? null : { ...range, from: at, to: at }
 }
 
 export const AiScopeGuardExtension = Extension.create<object, AiScopeGuardStorage>({

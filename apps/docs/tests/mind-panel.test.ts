@@ -329,6 +329,26 @@ describe('what is handed to Word’s Mind before it knows whom it is for', () =>
     expect(context).not.toContain('Selected text')
   })
 
+  it('puts such a preset in the box once the document was written over meanwhile', async () => {
+    const know = slow()
+    const editor = createEditor('alpha')
+    editor.commands.insertContentAt(editor.state.doc.content.size, '<p>omega</p>')
+    editor.commands.setTextSelection(3)
+    const { server } = await panel(editor, {
+      preset: { text: 'Fix it', nonce: 1, autoRun: true },
+    })
+    // as a save that reads the file again does
+    await act(async () => {
+      editor.commands.setContent('<p>alpha</p><p>omega</p>')
+    })
+    await know()
+    await settle()
+    await settle()
+
+    expect(server.starts).toEqual([])
+    expect(el.querySelector('textarea')!.value).toBe('Fix it')
+  })
+
   it('drops a handed preset that still waits when another chat is started', async () => {
     const know = slow()
     const { server } = await panel(createEditor('alpha omega'), {
