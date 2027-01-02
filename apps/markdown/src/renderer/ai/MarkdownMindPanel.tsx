@@ -4,7 +4,6 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { mindMapToMermaid } from '@genoffice/agent-core/mind-map'
 import type { AiSettings } from '@genoffice/ai-provider/browser'
 import {
   AI_PANEL_WIDTH_DEFAULT,
