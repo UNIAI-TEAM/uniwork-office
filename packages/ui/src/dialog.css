@@ -119,6 +119,9 @@
   margin: 0 -4px;
   padding: 4px;
   overflow-y: auto;
+  /* the fields never scroll sideways; without this, a classic (Windows) vertical
+     scrollbar can leave an empty horizontal one behind in a short window */
+  overflow-x: hidden;
 }
 
 .modal > .dlg-tabs ~ .dlg-body {

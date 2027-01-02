@@ -23,7 +23,7 @@ test('the workbook query list opens its loaded range without changing the file',
       await page.getByRole('button', { name: 'Data', exact: true }).click()
       await page.getByRole('button', { name: /Queries & Connections/ }).click()
       const dialog = page.getByRole('dialog', { name: 'Queries & Connections' })
-      const rates = dialog.getByRole('button', { name: /Rates.*Power Query/ })
+      const rates = dialog.getByRole('row', { name: /Power Query.*Rates/ })
       await expect(rates).toContainText('A1:B3')
       await rates.click()
       await expect(dialog).toHaveCount(0)

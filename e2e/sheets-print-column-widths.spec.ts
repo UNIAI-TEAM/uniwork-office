@@ -46,7 +46,7 @@ test('print preview keeps worksheet column widths when one cell has much longer 
         .send('menu:action', 'print')
     })
     const row = sheets
-      .frameLocator('.print-preview-page iframe')
+      .frameLocator('.print-sample-page iframe')
       .locator('tr')
       .filter({
         hasText: 'Long content should not expand its printed column',
