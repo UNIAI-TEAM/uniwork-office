@@ -920,6 +920,7 @@ Decided or written down on 02/01. None of these loses data.
 
 - Engine half of upstream `8f3030834` (index a large workbook while it opens). It is older than the ten snapshots. A trial apply left 21 conflicts in five engine files, where upstream's index scheduler meets our pass-based web index. The app half is in and stays inactive, workbooks open as they do on `develop`, and `apps/sheets/tests/progressive-index-renderer.test.ts` is skipped until then. `2026-12-02-delta.md` asks for its own round.
 - Word D62, not written; whether it comes later is the owner's word (asked on 02/01). It needs GenOffice's whole spelling checker, which changes how every document looks and adds an AI check. Line for the release notes: no spelling check in headers, footers and text boxes.
+- Word D55, one piece not written: an unsaved section break as one undo step. GenOffice records that step only for Page Setup "This point forward" and section breaks around a selection, and neither is in the product. The rest of D55 is in.
 
 ### Faults found and left (GenOffice's, or already on `develop`)
 
