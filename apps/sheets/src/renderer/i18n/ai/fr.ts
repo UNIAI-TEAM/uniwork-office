@@ -44,6 +44,7 @@ export const fr = {
   aiCellEmpty: 'vide',
   aiRemoveAttachment: 'Supprimer la pièce jointe',
   aiAttachTitle: 'Joindre des fichiers locaux (ou les faire glisser sur le volet)',
+  aiMindNoPictures: 'Mind ne peut pas encore lire les images jointes à une question.',
   aiComposerPlaceholder: "Demandez à Mind d'analyser ou de modifier ce classeur…",
   aiHintIdle: 'Entrée pour envoyer',
   aiHintBusy: 'Échap pour arrêter',

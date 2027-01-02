@@ -42,6 +42,7 @@ export const pl = {
   aiCellEmpty: 'pusta',
   aiRemoveAttachment: 'Usuń załącznik',
   aiAttachTitle: 'Załącz pliki lokalne (możesz też przeciągnąć je na panel)',
+  aiMindNoPictures: 'Mind nie potrafi jeszcze czytać obrazów dołączonych do pytania.',
   aiComposerPlaceholder: 'Poproś Mind o analizę lub zmianę tego skoroszytu…',
   aiHintIdle: 'Enter, aby wysłać',
   aiHintBusy: 'Esc, aby zatrzymać',

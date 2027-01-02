@@ -42,6 +42,7 @@ export const zhTW = {
   aiCellEmpty: '空',
   aiRemoveAttachment: '移除附件',
   aiAttachTitle: '新增本機檔案作為附件（也可拖曳到面板）',
+  aiMindNoPictures: 'Mind 目前無法讀取隨問題附上的圖片。',
   aiComposerPlaceholder: '讓 Mind 分析或修改這個活頁簿…',
   aiHintIdle: 'Enter 傳送',
   aiHintBusy: 'Esc 停止',

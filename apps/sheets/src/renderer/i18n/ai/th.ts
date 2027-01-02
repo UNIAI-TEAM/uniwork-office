@@ -42,6 +42,7 @@ export const th = {
   aiCellEmpty: 'ว่าง',
   aiRemoveAttachment: 'เอาสิ่งที่แนบออก',
   aiAttachTitle: 'แนบไฟล์ในเครื่อง (หรือลากมาวางบนแผงก็ได้)',
+  aiMindNoPictures: 'Mind ยังอ่านรูปภาพที่แนบมากับคำถามไม่ได้',
   aiComposerPlaceholder: 'ขอให้ Mind วิเคราะห์หรือแก้ไขเวิร์กบุ๊กนี้…',
   aiHintIdle: 'กด Enter เพื่อส่ง',
   aiHintBusy: 'กด Esc เพื่อหยุด',

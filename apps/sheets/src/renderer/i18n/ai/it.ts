@@ -43,6 +43,7 @@ export const it = {
   aiCellEmpty: 'vuota',
   aiRemoveAttachment: 'Rimuovi allegato',
   aiAttachTitle: 'Allega file locali (oppure trascinali sul pannello)',
+  aiMindNoPictures: 'Mind non può ancora leggere le immagini allegate a una domanda.',
   aiComposerPlaceholder: 'Chiedi a Mind di analizzare o modificare questa cartella di lavoro…',
   aiHintIdle: 'Invio per inviare',
   aiHintBusy: 'Esc per interrompere',

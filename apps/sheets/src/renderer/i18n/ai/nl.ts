@@ -44,6 +44,7 @@ export const nl = {
   aiCellEmpty: 'leeg',
   aiRemoveAttachment: 'Bijlage verwijderen',
   aiAttachTitle: 'Lokale bestanden bijvoegen (of sleep ze naar het paneel)',
+  aiMindNoPictures: 'Mind kan afbeeldingen bij een vraag nog niet lezen.',
   aiComposerPlaceholder: 'Vraag Mind om deze werkmap te analyseren of te wijzigen…',
   aiHintIdle: 'Enter om te verzenden',
   aiHintBusy: 'Esc om te stoppen',

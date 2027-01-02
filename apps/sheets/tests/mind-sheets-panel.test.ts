@@ -2,11 +2,19 @@
 import { act, createElement, createRef, type MutableRefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MindDocumentHost } from '@genoffice/ui'
+import { mindText, type MindDocumentHost } from '@genoffice/ui'
 
-import { FakeMindServer, done, runFrame } from '../../../packages/agent-core/tests/mind-fake-server'
+import {
+  FakeMindServer,
+  clientTools,
+  done,
+  runFrame,
+} from '../../../packages/agent-core/tests/mind-fake-server'
 import { CONFIRMED } from '../../../packages/ui/tests/mind-document-kit'
 import { SheetsMindPanel } from '../src/renderer/ai/SheetsMindPanel'
+import { createFilesSkill } from '../src/renderer/ai/files-skill'
+import { resetForTest } from '../src/renderer/capabilities'
+import type { AttachmentMeta } from '../src/shared/desktop-api'
 import type { SheetsPoint } from '../src/renderer/ai/mind-port'
 import type { MindEditorPort } from '@genoffice/agent-core'
 import { chooseSkill, SKILL, skillBridge } from '../../../packages/ui/tests/mind-skill-pick'
@@ -18,6 +26,7 @@ let el: HTMLDivElement
 
 beforeEach(() => {
   vi.useFakeTimers()
+  resetForTest()
   ;(window as unknown as { desktopApi: unknown }).desktopApi = {
     onLanguageChanged: () => () => {},
     getAiPanelPrefs: async () => ({ side: 'left' }),
@@ -78,14 +87,10 @@ function mountPanel(
     recent: async () => [],
     saveMode: async () => {},
   } satisfies MindDocumentHost
-  const port: MindEditorPort<SheetsPoint> = {
-    skill: {
-      id: 's',
-      systemPrompt: '',
-      tools: [],
-      executeTool: () => ({ output: '', summary: '' }),
-    },
-  }
+  // what the frame's files tool may read, as App hands it to the skill
+  const filesRef = createRef() as MutableRefObject<(() => readonly AttachmentMeta[]) | null>
+  const readable = () => filesRef.current?.() ?? []
+  const port: MindEditorPort<SheetsPoint> = { skill: createFilesSkill(readable) }
   const selection = { now: 'A1:A5' }
   const applied: string[] = []
   const askRef = createRef() as MutableRefObject<((text: string) => void) | null>
@@ -115,10 +120,11 @@ function mountPanel(
           onDraftTaken: () => {},
           askRef,
           stopRef: createRef() as MutableRefObject<(() => void) | null>,
+          chatFilesRef: filesRef,
         }),
       ),
     )
-  return { draw, selection, applied, askRef }
+  return { draw, selection, applied, askRef, readable }
 }
 
 const lastQuote = () => [...el.querySelectorAll('.askuni-v2-quote')].at(-1)?.textContent
@@ -221,5 +227,123 @@ describe('a turn left running from before', () => {
     over()
     await settle(2_000)
     expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true, false])
+  })
+})
+
+describe('files in the box', () => {
+  const NOTES = { path: '/viec/ghi-chu.docx', name: 'ghi-chu.docx', ext: 'docx', sizeBytes: 2048 }
+  const SHOT = { path: '/viec/anh.png', name: 'anh.png', ext: 'png', sizeBytes: 10 }
+
+  /** the shell's file calls: the dialog, the paths of a drop, and the reading in the main process */
+  function fileBridge() {
+    const bridge = {
+      pickAttachments: vi.fn(async () => ({ accepted: [NOTES, SHOT], rejected: [] })),
+      getPathForFile: (file: File) => (file.name === 'ghi-chu.docx' ? NOTES.path : ''),
+      addAttachmentPaths: vi.fn(async () => ({ accepted: [NOTES], rejected: [] })),
+      readAttachment: vi.fn(async () => ({ ok: true, text: 'NỘI DUNG', totalChars: 8, offset: 0 })),
+    }
+    Object.assign(window.desktopApi, bridge)
+    return bridge
+  }
+  const reads = () => ({
+    frames: [clientTools(1, 1, [{ id: 'r', name: 'read_attachment', input: { index: 0 } }])],
+  })
+  const button = (name: 'attach' | 'newChat') =>
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((node) =>
+      (['en', 'vi', 'zh'] as const).some(
+        (l) => node.getAttribute('aria-label') === mindText(l, name),
+      ),
+    )
+  const press = async (name: 'attach' | 'newChat') => {
+    await act(async () => button(name)!.click())
+    await settle()
+  }
+  const cards = () =>
+    [...el.querySelectorAll('.ai-attachment-card-name')].map((node) => node.textContent)
+  const open = async (server: FakeMindServer) => {
+    const panel = mountPanel(server)
+    await panel.draw('A1:A5', false)
+    await settle()
+    return panel
+  }
+
+  it('goes with the question by name and stays readable for the chat; a picture is refused', async () => {
+    const bridge = fileBridge()
+    const server = new FakeMindServer([reads()])
+    server.segments[1] = [{ frames: [runFrame(1), done(2, 'đã đọc')] }]
+    const panel = await open(server)
+    await press('attach')
+
+    expect(cards()).toEqual(['ghi-chu.docx'])
+    expect(el.querySelector('.ai-attach-notice')?.textContent).toBeTruthy()
+    // not yet sent: the tool has nothing of it to read
+    expect(panel.readable()).toEqual([])
+
+    await type('đọc tệp')
+    await settle(2_000)
+
+    expect(server.starts[0]!.file_names).toEqual(['ghi-chu.docx'])
+    expect(cards()).toEqual([])
+    expect(bridge.readAttachment).toHaveBeenCalledWith(NOTES.path, 0, expect.any(Number))
+    expect(JSON.stringify(server.sent[0]!.results)).toContain('NỘI DUNG')
+    expect(panel.readable()).toEqual([NOTES])
+
+    await press('newChat')
+    expect(panel.readable()).toEqual([])
+  })
+
+  it('returns to the box, unread, when the server does not take the question', async () => {
+    fileBridge()
+    const server = new FakeMindServer()
+    server.refuse.start = 'mind_files_limit'
+    const panel = await open(server)
+    await press('attach')
+    await type('đọc tệp')
+    await settle(2_000)
+
+    expect(cards()).toEqual(['ghi-chu.docx'])
+    expect(panel.readable()).toEqual([])
+  })
+
+  it('takes a dropped file by its path, and says so of a pasted picture that has none', async () => {
+    const bridge = fileBridge()
+    await open(new FakeMindServer())
+    const carries = (type: string, key: 'dataTransfer' | 'clipboardData', files: File[]) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(event, key, { value: { files, types: ['Files'], getData: () => '' } })
+      return event
+    }
+    const panel = el.querySelector('section.mind-doc')!
+    await act(async () => {
+      panel.dispatchEvent(carries('drop', 'dataTransfer', [new File(['x'], 'ghi-chu.docx')]))
+    })
+    await settle()
+
+    expect(bridge.addAttachmentPaths).toHaveBeenCalledWith([NOTES.path])
+    expect(cards()).toEqual(['ghi-chu.docx'])
+    expect(el.querySelector('.ai-attach-notice')).toBeNull()
+
+    const box = el.querySelector('textarea.mind-box-field')!
+    await act(async () => {
+      box.dispatchEvent(carries('paste', 'clipboardData', [new File(['x'], 'image.png')]))
+    })
+    await settle()
+
+    expect(el.querySelector('.ai-attach-notice')?.textContent).toBeTruthy()
+    expect(cards()).toEqual(['ghi-chu.docx'])
+
+    await act(async () =>
+      el.querySelector<HTMLButtonElement>('.ai-attachment-thumb-remove')!.click(),
+    )
+    expect(cards()).toEqual([])
+  })
+
+  it('is not offered where the host takes no files, as a web frame', async () => {
+    Object.assign(window.desktopApi, { capabilities: { attachments: false } })
+    resetForTest()
+    await open(new FakeMindServer())
+
+    expect(button('attach')).toBeUndefined()
+    expect(button('newChat')).toBeDefined()
   })
 })

@@ -43,6 +43,7 @@ export const hi = {
   aiCellEmpty: 'खाली',
   aiRemoveAttachment: 'अनुलग्नक हटाएं',
   aiAttachTitle: 'स्थानीय फ़ाइलें संलग्न करें (या उन्हें पैनल पर खींचकर छोड़ें)',
+  aiMindNoPictures: 'Mind अभी प्रश्न के साथ जोड़ी गई तस्वीरें नहीं पढ़ सकता।',
   aiComposerPlaceholder: 'Mind से इस कार्यपुस्तिका का विश्लेषण या संशोधन करने को कहें…',
   aiHintIdle: 'भेजने के लिए Enter',
   aiHintBusy: 'रोकने के लिए Esc',

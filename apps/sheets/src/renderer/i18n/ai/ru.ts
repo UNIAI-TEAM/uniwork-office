@@ -43,6 +43,7 @@ export const ru = {
   aiCellEmpty: 'пусто',
   aiRemoveAttachment: 'Удалить вложение',
   aiAttachTitle: 'Прикрепить локальные файлы (или перетащите их на панель)',
+  aiMindNoPictures: 'Mind пока не умеет читать изображения, приложенные к вопросу.',
   aiComposerPlaceholder: 'Попросите Mind проанализировать или изменить эту книгу…',
   aiHintIdle: 'Enter — отправить',
   aiHintBusy: 'Esc — остановить',

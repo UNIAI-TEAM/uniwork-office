@@ -43,6 +43,7 @@ export const id = {
   aiCellEmpty: 'kosong',
   aiRemoveAttachment: 'Hapus lampiran',
   aiAttachTitle: 'Lampirkan file lokal (atau seret ke panel)',
+  aiMindNoPictures: 'Mind belum bisa membaca gambar yang dilampirkan pada pertanyaan.',
   aiComposerPlaceholder: 'Minta Mind menganalisis atau mengubah buku kerja ini…',
   aiHintIdle: 'Enter untuk mengirim',
   aiHintBusy: 'Esc untuk berhenti',

@@ -43,6 +43,7 @@ export const cs = {
   aiCellEmpty: 'prázdná',
   aiRemoveAttachment: 'Odebrat přílohu',
   aiAttachTitle: 'Připojit místní soubory (nebo je přetáhněte na panel)',
+  aiMindNoPictures: 'Mind zatím neumí číst obrázky přiložené k otázce.',
   aiComposerPlaceholder: 'Požádejte Mind o analýzu nebo úpravu tohoto sešitu…',
   aiHintIdle: 'Enter odešle',
   aiHintBusy: 'Esc zastaví',
