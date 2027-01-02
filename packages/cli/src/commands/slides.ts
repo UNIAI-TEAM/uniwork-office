@@ -221,7 +221,10 @@ async function apply(
   let applied = 0
   for (const [index, op] of ops.entries()) {
     // the op's own isolation mode, so a per_op failure is not worded as an atomic rollback
-    const r = applyOps(opened, [op], { isolation: mode === 'atomic' ? 'atomic' : 'per_op' })
+    const r = applyOps(opened, [op], {
+      isolation: mode === 'atomic' ? 'atomic' : 'per_op',
+      keepWithheld: true,
+    })
     if (r.applied) {
       applied++
       records.push(...(r.records ?? []))

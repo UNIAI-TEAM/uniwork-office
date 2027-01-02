@@ -144,10 +144,17 @@ function setPath(obj: Record<string, unknown>, dotted: string, value: unknown): 
 export interface ApplyOptions {
   isolation?: 'atomic' | 'per_op'
   dryRun?: boolean
+  /** an op that loses a withheld word, picture or mark fails */
+  keepWithheld?: boolean
 }
 
 export function applyOps(opened: OpenedPptx, ops: Op[], opts: ApplyOptions): TxnResult {
-  return runTxn(opened, { ops, isolation: opts.isolation, dryRun: opts.dryRun })
+  return runTxn(opened, {
+    ops,
+    isolation: opts.isolation,
+    dryRun: opts.dryRun,
+    keepWithheld: opts.keepWithheld,
+  })
 }
 
 /** Displayed style of the first run and the inheritance layer each value came from. */
