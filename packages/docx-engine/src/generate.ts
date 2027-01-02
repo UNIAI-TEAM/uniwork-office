@@ -3734,9 +3734,21 @@ function tableModelXml(
 /** rId / docPr placeholder of a picture inserted by the editor; saveDocx resolves
  *  it against SaveOptions.newPictures once the bytes land as a media part */
 export const NEW_PICTURE_TOKEN_PREFIX = 'aidocs-new-pic-'
+/** after a token, in the svgBlip's r:embed: the picture's SVG part rather than its bitmap */
+export const NEW_PICTURE_SVG_SUFFIX = '-svg'
+
+const SVG_BLIP_EXT_URI = '{96DAC541-7B7A-43D3-8B79-37D633B846F1}'
+const SVG_BLIP_NS = 'http://schemas.microsoft.com/office/drawing/2016/SVG/main'
+
+/** the a:ext that names a picture's SVG part beside its bitmap */
+export const svgBlipExt = (svgRId: string): string =>
+  `<a:ext uri="${SVG_BLIP_EXT_URI}"><asvg:svgBlip xmlns:asvg="${SVG_BLIP_NS}" r:embed="${svgRId}"/></a:ext>`
+
 
 export interface InlinePictureXmlOptions {
   rId: string
+  /** relationship of the picture's SVG part, when the bitmap at rId is its fallback */
+  svgRId?: string
   /** wp:docPr / pic:cNvPr id (a placeholder token until the save mints a real one) */
   docPrId: string | number
   widthPx: number
@@ -3788,6 +3800,9 @@ export function inlinePictureDrawingXml(o: InlinePictureXmlOptions): string {
   const room = turnRoomEmu(cx, cy, rot)
   const id = String(o.docPrId)
   const name = `Picture ${id}`
+  const blip = o.svgRId
+    ? `<a:blip r:embed="${o.rId}"><a:extLst>${svgBlipExt(o.svgRId)}</a:extLst></a:blip>`
+    : `<a:blip r:embed="${o.rId}"/>`
   return (
     '<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">' +
     `<wp:extent cx="${cx}" cy="${cy}"/>` +
@@ -3797,7 +3812,7 @@ export function inlinePictureDrawingXml(o: InlinePictureXmlOptions): string {
     '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
     '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
     `<pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr>` +
-    `<pic:blipFill><a:blip r:embed="${o.rId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<pic:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
     `<pic:spPr><a:xfrm${rot ? ` rot="${rot * 60000}"` : ''}${o.flipH ? ' flipH="1"' : ''}${o.flipV ? ' flipV="1"' : ''}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
     '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
     '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>'

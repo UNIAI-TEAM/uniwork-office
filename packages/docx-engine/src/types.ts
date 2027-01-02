@@ -401,6 +401,8 @@ export interface Run {
   image?: {
     linkTarget?: string
     dataUrl: string
+    /** the same picture as the SVG its blip names (svgBlip): drawn instead of the bitmap */
+    vectorUrl?: string
     /** where the picture leads when followed (the a:hlinkClick of its wp:docPr), as the file has it */
     hyperlink?: PictureHyperlink
     widthPx?: number
@@ -1253,7 +1255,7 @@ export interface HeaderFooter {
   sourcePlaces?: true
   /** editor-side: bytes of pictures inserted into the part, keyed by the
    *  placeholder token their drawing XML carries (see SaveOptions.newPictures) */
-  newPictures?: Record<string, { base64: string; mime: NewImage['mime'] }>
+  newPictures?: Record<string, { base64: string; mime: NewImage['mime']; svgBase64?: string }>
   /** floating pictures moved or resized in the strip, keyed by HfImage.drawing */
   pictureLinks?: Record<number, HfPictureLink>
   pictureEdits?: Record<number, HfPictureEdit>
@@ -2087,6 +2089,12 @@ export interface NewImage {
   /** raw image bytes, base64 encoded (empty when sourcePart is set) */
   base64: string
   mime: 'image/png' | 'image/jpeg' | 'image/gif'
+  /**
+   * the picture as an SVG file, base64 encoded: written as a second media part
+   * the blip names in its Office 2016 svgBlip extension, the raster bytes
+   * staying as the fallback older readers show
+   */
+  svgBase64?: string
   /** reuse this media part of the document being saved instead of landing base64 */
   sourcePart?: string
   /** where the picture leads when followed (an a:hlinkClick on its wp:docPr) */
@@ -2225,6 +2233,8 @@ export interface Block {
   }>
   /** the picture's part is a metafile (EMF / WMF): imageDataUrl is a bitmap drawn from it */
   imageMetafile?: boolean
+  /** the same picture as the SVG its blip names (svgBlip): drawn instead of the bitmap, never saved from */
+  imageVectorUrl?: string
   /** OLE embed ProgID (o:OLEObject), e.g. "Excel.Sheet.12"; drives the friendly type caption */
   oleProgId?: string
   /** display size from wp:extent in CSS px (type === 'image') */

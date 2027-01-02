@@ -204,6 +204,7 @@ export {
   inlinePictureDrawingXml,
   resizeInlinePictureXml,
   setPictureCrop,
+  NEW_PICTURE_SVG_SUFFIX,
   NEW_PICTURE_TOKEN_PREFIX,
   type InlinePictureXmlOptions,
   type TableGenOptions,
