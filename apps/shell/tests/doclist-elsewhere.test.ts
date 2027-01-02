@@ -32,6 +32,7 @@ import { columnsFor, defaultSort, isSortable } from '../src/renderer/src/doclist
 import { DOCLIST_SORT_KEY, writeLayout } from '../src/renderer/src/doclist/persist'
 import { screenOfSubView } from '../src/renderer/src/doclist/table-model'
 import { openMore, pickType, typeChip } from './doclist-type-filter-fixture'
+import { nobodyOnScreen, onScreen } from './uniwork-write-owner-person'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -193,12 +194,14 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
     document.body.appendChild(sidebarSlot)
     document.body.appendChild(host)
     root = createRoot(host)
+    onScreen('acc_1', 'org_a')
   })
 
   afterEach(async () => {
     await act(async () => {
       root.unmount()
     })
+    nobodyOnScreen()
     host.remove()
     sidebarSlot.remove()
     vi.useRealTimers()
@@ -217,8 +220,6 @@ describe('DocumentsHome: the Từ nơi khác screen', () => {
             onOpenDocument,
             sidebarHost: sidebarSlot,
             initialSubView: subView,
-            accountId: 'acc_1',
-            organizationId: 'org_a',
           }),
         ),
       )
