@@ -324,8 +324,7 @@ async function atTheCard(answer: (app: Awaited<ReturnType<typeof openApp>>) => P
   const app = await openApp({ onReloadRequest })
   await app.ask([held('a', 1), held('b', 2)])
   await vi.waitFor(() => expect(app.button('Change')).toBeTruthy(), LONG)
-  expect(app.text()).toContain('Add content: page 2')
-  expect(app.text()).toContain('Add content: page 3')
+  expect(app.text()).toContain('Add content: a new page after page 1')
   expect(app.dirty.at(-1)).toBe(false)
   await answer({ ...app, reread: () => act(async () => reread('/docs/a.pdf')) } as never)
   await vi.waitFor(() => expect(app.server.sent).toHaveLength(1), LONG)
@@ -351,9 +350,10 @@ it('edits nothing when the person says no', async () => {
   expect(app.dirty.at(-1)).toBe(false)
 }, 60_000)
 
-it('keeps the card good across a save of the person’s own', async () => {
+/** an edit made without a card, then a card, then the person's own save while it waits */
+async function savedUnderACard(first: Call) {
   const app = await openApp()
-  await app.ask([ADD_A_PAGE])
+  await app.ask([first])
   await vi.waitFor(() => expect(app.dirty.at(-1)).toBe(true), LONG)
   await app.ask([held('b', 1)])
   await vi.waitFor(() => expect(app.button('Change')).toBeTruthy(), LONG)
@@ -361,9 +361,38 @@ it('keeps the card good across a save of the person’s own', async () => {
   await vi.waitFor(() => expect(app.save).toHaveBeenCalledTimes(1), LONG)
   await vi.waitFor(() => expect(app.dirty.at(-1)).toBe(false), LONG)
   await act(async () => app.button('Change')!.click())
-
   await vi.waitFor(() => expect(app.server.sent).toHaveLength(2), LONG)
-  expect(app.server.sent[1]!.results[0]!.content).toMatch(/^Inserted/)
+  return app.server.sent[1]!.results[0]!.content
+}
+
+it('keeps the card good across a save that moves nothing', async () => {
+  const watermark = { id: 'w', name: 'set_watermark', input: { text: 'DRAFT' } }
+  expect(await savedUnderACard(watermark)).toMatch(/^Inserted/)
+}, 60_000)
+
+it('drops the card at a save that moved the pages it names', async () => {
+  expect(await savedUnderACard(ADD_A_PAGE)).toMatch(/file changed/)
+}, 60_000)
+
+it('writes no file when it was read again while the confirmation waited', async () => {
+  const setPageSize = vi.fn(async () => ({ ok: true }))
+  let reread!: (path: string) => void
+  const app = await openApp({
+    setPageSize,
+    onReloadRequest: (handler: typeof reread) => {
+      reread = handler
+      return () => {}
+    },
+  })
+  await app.ask([{ id: 's', name: 'set_page_size', input: { preset: 'A4' } }])
+  await vi.waitFor(() => expect(app.button('Confirm')).toBeTruthy(), LONG)
+  await act(async () => reread('/docs/a.pdf'))
+  await vi.waitFor(() => expect(app.button('Confirm')).toBeTruthy(), LONG)
+  await act(async () => app.button('Confirm')!.click())
+  await vi.waitFor(() => expect(app.server.sent).toHaveLength(1), LONG)
+
+  expect(app.server.sent[0]!.results[0]!.content).toMatch(/file changed/)
+  expect(setPageSize).not.toHaveBeenCalled()
 }, 60_000)
 
 it('edits nothing when the file was read again while the card waited', async () => {

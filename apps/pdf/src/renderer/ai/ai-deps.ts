@@ -37,6 +37,8 @@ export function createPdfAiDeps(env: PdfAiEnv): PdfAiDeps {
     ...(env.imageUrls ? { imageUrls: env.imageUrls } : {}),
     capability: (key) => cap(key),
     ocrText: (idx) => api().ocrText(idx),
+    ocrBusy: () => api().ocrBusy?.() ?? false,
+    contentRevision: () => api().contentRevision?.() ?? '',
     selection: env.selection,
     selectionOnly: env.selectionOnly,
     regionPictureSent: env.regionPictureSent,

@@ -60,6 +60,7 @@ import { DEFAULT_CUTOUT_TOLERANCE, cropRect } from '../image-bake'
 import type { CropFractions, ImageBakeOp } from '../image-bake'
 import type { Op, PlanResult } from '../edit-ops'
 import { OP_DOCS, callableOpNames, opSignatureIndex, opVocabulary } from '../../shared/op-docs'
+import { isScannedText } from '../ocr-layer'
 
 /** Text cap per read_pages fed back to the model (the payload is resent in full each turn, so volume must be limited) */
 const READ_CHUNK_CHARS = 24_000
@@ -90,6 +91,10 @@ export interface PdfAiDeps {
   draftServerComment?(origIdx: number, at: [number, number], text: string): boolean
   /** OCR-recovered text of a scanned page; null when the page was not OCR'd */
   ocrText(origIdx: number): string | null
+  /** a recognition pass is at work: a page with no text yet may still get it */
+  ocrBusy?(): boolean
+  /** what is added and not saved yet, by record id: inserted text, markups, drawings, fields */
+  pendingItems?(): readonly { id: string; pageIndex: number }[]
   /** Text selection cached at mouseup (native DOM selections collapse when focus moves
       into the panel); page..lastPage is the original-page span it covers */
   selection(): {
@@ -1370,6 +1375,31 @@ function liveIndex(deps: PdfAiDeps): Promise<LivePageEntry[]> | null {
   )
 }
 
+/**
+ * The pages among `textless` (original indices) whose words are somewhere the editor cannot read:
+ * those with a picture on them, or all of them where the pictures cannot be listed. The rest are
+ * blank.
+ */
+async function unreadPages(deps: PdfAiDeps, textless: readonly number[]): Promise<Set<number>> {
+  if (textless.length === 0) return new Set()
+  let images: PageImageRef[] | null = null
+  try {
+    images = await deps.listImages()
+  } catch {
+    // not known: a page with no text is not called blank
+  }
+  const pictured = images && new Set(images.map((ref) => ref.pageIndex))
+  return new Set(textless.filter((i) => !pictured || pictured.has(i)))
+}
+
+/** what stands under a page that has no text, so the model never takes it for an empty one */
+function noTextNote(deps: PdfAiDeps, unread: boolean): string {
+  if (!unread) return '(blank page: no text and no picture on it)'
+  return deps.ocrBusy?.()
+    ? '(no readable text yet: this page is probably a scan and is still being recognised. Tell the person it is not ready yet, and read it again shortly.)'
+    : '(no readable text: this page is probably a scan. You cannot read it, so tell the person that; do not treat it as an empty page.)'
+}
+
 async function readPages(deps: PdfAiDeps, input: Record<string, unknown>): Promise<ToolExecution> {
   const doc = deps.doc()
   if (!doc) return err('Document not ready', t('aiToolReadPages', { start: '?', end: '?' }))
@@ -1388,12 +1418,28 @@ async function readPages(deps: PdfAiDeps, input: Record<string, unknown>): Promi
   ) {
     return err(`Invalid page range (document has ${doc.numPages} pages)`, summary)
   }
-  let out = ''
+  const pages: { n: number; text: string }[] = []
   for (let n = start; n <= Math.min(end, doc.numPages); n++) {
     const entry = await entryOfPage(deps, n - 1)
-    let text = entry ? livePageEntry(entry, n - 1, pendingEdits(deps), deps.textInserts()).text : ''
+    const text = entry
+      ? livePageEntry(entry, n - 1, pendingEdits(deps), deps.textInserts()).text
+      : ''
+    pages.push({ n, text })
+  }
+  const unread = await unreadPages(
+    deps,
+    pages.filter((page) => isScannedText(page.text)).map((page) => page.n - 1),
+  )
+  let out = ''
+  for (const page of pages) {
+    const { n } = page
+    let text = page.text
     if (deps.ocrText(n - 1)?.trim()) {
       text = `(recovered by OCR; may contain recognition errors)\n${text}`
+    } else if (unread.has(n - 1)) {
+      text = `${text}\n${noTextNote(deps, true)}`
+    } else if (!text.trim()) {
+      text = noTextNote(deps, false)
     }
     out += `[Page ${n}]\n${text.trim()}\n\n`
     if (out.length > READ_CHUNK_CHARS) {
@@ -1427,8 +1473,16 @@ async function searchText(deps: PdfAiDeps, input: Record<string, unknown>): Prom
     lines.push(`Page ${m.pageIndex + 1}: …${snippet}…`)
   }
   if (matches.length > 40) lines.push(`(${matches.length} matches total; only the first 40 listed)`)
+  const textless = index.flatMap((entry, i) =>
+    !deps.isDeleted(i) && isScannedText(entry.text) ? [i] : [],
+  )
+  const unread = [...(await unreadPages(deps, textless))].map((i) => i + 1)
+  const note =
+    unread.length === 0
+      ? ''
+      : `\n(Not searched: ${unread.length > 1 ? 'pages' : 'page'} ${unread.slice(0, 40).join(', ')}${unread.length > 40 ? ', …' : ''} ${unread.length > 1 ? 'have' : 'has'} no readable text${deps.ocrBusy?.() ? ' yet: recognition is still running, so search again shortly' : ' (probably scans)'}. Do not say the words are absent from the document without saying these pages could not be read.)`
   return {
-    output: lines.join('\n') || 'No matches found',
+    output: (lines.join('\n') || 'No matches found') + note,
     summary: t('aiToolSearch', { query, count: matches.length }),
   }
 }
@@ -2033,12 +2087,19 @@ const reloadedNote = (pageCount: number): string =>
   ` The file was saved, rewritten on disk (cannot be undone) and reloaded; it now has ${pageCount} pages. Original page numbers have changed (pending deletions/reorders were baked in), so re-read with search_text/read_pages before any further edit.`
 
 /** Gate shared by the file-level tools: null = confirmed, otherwise the output to return */
+const CHANGED_OUTPUT =
+  'Nothing was done: the file changed while the confirmation was waiting. Read it again before asking for this.'
+
 async function fileOpGate(
   deps: PdfAiDeps,
   req: Omit<FileOpConfirm, 'name'>,
   signal?: AbortSignal,
 ): Promise<string | null> {
-  if (await deps.confirmFileOp({ ...req, name: deps.fileName() }, signal)) return null
+  const before = deps.contentRevision?.()
+  if (await deps.confirmFileOp({ ...req, name: deps.fileName() }, signal)) {
+    // the press was for the file as it was: one changed or read again since is not written
+    return deps.contentRevision?.() === before ? null : CHANGED_OUTPUT
+  }
   return signal?.aborted ? STOPPED_OUTPUT : DECLINED_OUTPUT
 }
 
@@ -2319,12 +2380,10 @@ async function replacePagesTool(
   }
 }
 
-function setHeaderFooterTool(deps: PdfAiDeps, input: Record<string, unknown>): ToolExecution {
-  const summary = t('aiToolHeaderFooter')
-  if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const prev = deps.stamps()
+/** the six text slots a `set_header_footer` call gives, as the tool takes them */
+export function headerFooterSlots(input: Record<string, unknown>) {
   const slot = (name: string) => String(input[name] ?? '').trim()
-  const slots = {
+  return {
     headerLeft: slot('header_left'),
     headerCenter: slot('header_center'),
     headerRight: slot('header_right'),
@@ -2332,6 +2391,19 @@ function setHeaderFooterTool(deps: PdfAiDeps, input: Record<string, unknown>): T
     footerCenter: slot('footer_center'),
     footerRight: slot('footer_right'),
   }
+}
+
+/** the text a replacing call asks for, as the tools take it; empty removes what was there */
+export const replacementText = (raw: unknown): string =>
+  String(raw ?? '')
+    .replace(/\r\n/g, '\n')
+    .trim()
+
+function setHeaderFooterTool(deps: PdfAiDeps, input: Record<string, unknown>): ToolExecution {
+  const summary = t('aiToolHeaderFooter')
+  if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
+  const prev = deps.stamps()
+  const slots = headerFooterSlots(input)
   const pageNumber = input.page_number === true
   if (!pageNumber && Object.values(slots).every((v) => !v)) {
     if (!prev?.hf) return err('No header/footer was added this session', summary)
@@ -2372,9 +2444,7 @@ async function editText(deps: PdfAiDeps, input: Record<string, unknown>): Promis
   const r = resolvePage(deps, input.page)
   if ('bad' in r) return err(r.bad, summary)
   const oldText = String(input.old_text ?? '').trim()
-  const newText = String(input.new_text ?? '')
-    .replace(/\r\n/g, '\n')
-    .trim()
+  const newText = replacementText(input.new_text)
   if (!oldText) return err('old_text must not be empty', summary)
   if (input.align !== undefined) {
     return err('edit_text cannot re-align a run; use edit_block with align', summary)
@@ -2507,9 +2577,7 @@ async function editBlock(deps: PdfAiDeps, input: Record<string, unknown>): Promi
   const r = resolvePage(deps, input.page)
   if ('bad' in r) return err(r.bad, summary)
   const anchor = String(input.paragraph_text ?? '').trim()
-  const newText = String(input.new_text ?? '')
-    .replace(/\r\n/g, '\n')
-    .trim()
+  const newText = replacementText(input.new_text)
   if (!anchor) return err('paragraph_text must not be empty', summary)
   const { color: newHex, note: colorNote } = parseOptionalColor(input.color)
   const newColor = newHex ? hexToRgb255(newHex) : undefined
@@ -3727,7 +3795,7 @@ const MAX_APPLY_OPS = 50
 const APPLY_OPS_VOCAB = new Set(callableOpNames())
 
 /** A P…/T… id from the read tools → the record id; saved (S…) records have dedicated tools */
-const pendingId = (
+export const pendingId = (
   raw: unknown,
   prefix: 'P' | 'T',
   savedTool: string,

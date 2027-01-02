@@ -12,7 +12,11 @@ const deps: DescribeEditDeps = {
   pageCount: () => 4,
   // the third page was dragged to the front
   pageOrder: () => [2, 0, 1, 3],
-  textInserts: () => [{ id: 't1', input: { pageIndex: 1 } }],
+  pendingItems: () => [
+    { id: 't1', pageIndex: 1 },
+    { id: 't2', pageIndex: 3 },
+    { id: 'm1', pageIndex: 0 },
+  ],
 }
 const said = (name: string, input: Record<string, unknown>): string[] =>
   describeEdit({ id: 'c', name, input }, deps).map((line) => line.where)
@@ -22,13 +26,48 @@ describe('the card of a PDF edit', () => {
     const ops = [
       { op: 'rotatePages', pages: [1, 2], dir: 90 },
       { op: 'deletePage', page: 3 },
-      { op: 'removeMarkup', id: 'm1' },
+      { op: 'removeMarkup', id: 'Pm1' },
+      { op: 'removeTextInsert', id: 'Tt1' },
+      { op: 'removeTextInsert', id: 'Tt2' },
     ]
 
     expect(said('apply_ops', { ops })).toEqual([
       'Edit content: pages 2-3',
       'Delete content: page 1',
+      'Delete content: page 2',
+      'Delete content: page 3',
+      'Delete content: page 4',
+    ])
+  })
+
+  it('lists every deletion, two alike too, and names what is emptied', () => {
+    const ops = [
+      { op: 'removeMarkup', id: 'gone' },
+      { op: 'removeMarkup', id: 'also-gone' },
+      { op: 'setFormValue', value: { name: 'Customer', value: '' } },
+      { op: 'setMetadata', metadata: { title: '', author: 'An' } },
+    ]
+
+    expect(said('apply_ops', { ops })).toEqual([
       'Delete content',
+      'Delete content',
+      'Delete content: form field “Customer”',
+      'Delete content: document property “title”',
+      'Edit content: document property “author”',
+    ])
+  })
+
+  it('says where a new page goes only when that page is there', () => {
+    expect(said('insert_blank_page', { after_page: 0 })).toEqual(['Add content: a new first page'])
+    expect(said('insert_blank_page', { after_page: 3 })).toEqual([
+      'Add content: a new page after page 1',
+    ])
+    expect(said('insert_blank_page', { after_page: 9 })).toEqual(['Add content: a new page'])
+  })
+
+  it('reads a page range as the tools do', () => {
+    expect(said('crop_pages', { pages: '1，3–4' })).toEqual([
+      'Change the page setup: pages 1, 2, 4',
     ])
   })
 
@@ -41,10 +80,10 @@ describe('the card of a PDF edit', () => {
   })
 
   it('says as a deletion what only takes something away', () => {
-    expect(said('edit_text', { page: 1, old_text: 'a', new_text: '' })).toEqual([
+    expect(said('edit_text', { page: 1, old_text: 'a', new_text: ' \r\n ' })).toEqual([
       'Delete content: page 2',
     ])
-    expect(said('set_watermark', { text: '' })).toEqual(['Delete content: the whole document'])
+    expect(said('set_watermark', { text: '  ' })).toEqual(['Delete content: the whole document'])
     expect(said('set_header_footer', {})).toEqual(['Delete content: the whole document'])
   })
 

@@ -863,11 +863,10 @@ export default function App() {
   const redactionsRef = useRef(redactions)
   redactionsRef.current = redactions
   const aiRedactionsRef = useRef<LocalRedaction[]>([])
-  /** what `contentRevision` last saw, and how many other states of the file it has seen */
-  const aiRevisionRef = useRef({
-    count: 0,
-    seen: null as { edits: EditSnapshot; marks: LocalRedaction[] } | null,
-  })
+  /** what `contentRevision` last saw, and how many other states of the file it has seen;
+   *  `rebase`: what the next look sees is a save's rewrite, not another state */
+  const aiRevisionRef = useRef({ count: 0, seen: null as unknown[] | null, rebase: false })
+  const observeContentRef = useRef<() => number>(() => 0)
   /** the marks the person cleared: no undo or redo step puts one of them back */
   const clearedRedactionsRef = useRef(new Set<string>())
   /** when each Mind turn ended: autosave waits a while for the one whose step is the latest */
@@ -1909,9 +1908,6 @@ export default function App() {
         })
       }
       source.adopted = loaded
-      // a save writes what was on screen, so its reload is no change; any other read of it is
-      if (!saved) aiRevisionRef.current.count++
-      aiRevisionRef.current.seen = null
       docSourceRef.current = {
         doc: loaded,
         origin,
@@ -1920,6 +1916,27 @@ export default function App() {
       }
       setDoc(loaded)
       if (renderedPages) await renderedPages
+      // a save writes what was on screen, so its reload is no change, unless it moved pages or
+      // wrote away things a waiting Mind call names by id; any other read of the file is one
+      const revision = aiRevisionRef.current
+      observeContentRef.current()
+      const renamed =
+        !saved ||
+        saved.blankPageIds.size > 0 ||
+        saved.pageMap.size < (previous?.numPages ?? 0) ||
+        [...saved.pageMap].some(([from, to]) => from !== to) ||
+        [
+          saved.markupIds,
+          saved.annotDeleteIds,
+          saved.noteEditIds,
+          saved.drawingIds,
+          saved.textEditIds,
+          saved.textInsertIds,
+          saved.imageEditIds,
+          saved.formFieldIds,
+        ].some((ids) => ids.size > 0)
+      if (renamed) revision.count++
+      revision.rebase = true
       if (!saved) {
         // A load without a saved snapshot clears pending document state but
         // keeps the armed draw/markup tool: this is also the reload after
@@ -2999,17 +3016,29 @@ export default function App() {
     aiRedactions: aiRedactionsRef.current,
   })
 
-  /** another value after every change of the file on screen: what a waiting Mind card was made from */
-  const contentRevision = (): string => {
+  /** counts a state of the file not seen before: everything a save would write, by identity.
+   *  Looked at after every render, so a change a save then writes away is counted all the same */
+  observeContentRef.current = (): number => {
     const state = aiRevisionRef.current
-    const now = { edits: snapshot(), marks: redactionsRef.current }
-    const same =
-      !state.seen ||
-      (sameEditSnapshot(state.seen.edits, now.edits) && state.seen.marks === now.marks)
-    if (!same) state.count++
+    const now = [
+      ...Object.values(snapshot()),
+      redactionsRef.current,
+      addedAttachments,
+      removedAttachments,
+      // an outline merely opened for editing changes nothing
+      pendingOutline && (pendingOutline.edited || !pendingOutline.editing)
+        ? pendingOutline.tree
+        : null,
+    ]
+    const seen = state.rebase ? null : state.seen
+    if (seen && now.some((value, i) => !Object.is(value, seen[i]))) state.count++
     state.seen = now
-    return String(state.count)
+    state.rebase = false
+    return state.count
   }
+  useEffect(() => void observeContentRef.current())
+  /** another value after every change of the file on screen: what a waiting Mind card was made from */
+  const contentRevision = (): string => String(observeContentRef.current())
 
   const pushUndo = (coalesceKey?: string) => {
     if (coalesceKey && coalesceKeyRef.current === coalesceKey) return
@@ -8511,6 +8540,13 @@ export default function App() {
     draftServerComment: (origIdx, at, text) => startServerComment(origIdx, at, text),
     uniworkBound: () => pdfUniworkBoundForAi(uniwork),
     ocrText: (origIdx) => ocrPages.get(origIdx)?.entry.text ?? null,
+    ocrBusy: () => !!ocrRun && ocrRun.stop === null,
+    pendingItems: () => [
+      ...textInsertsRef.current.map((it) => ({ id: it.id, pageIndex: it.input.pageIndex })),
+      ...markupsRef.current.map((it) => ({ id: it.id, pageIndex: it.pageIndex })),
+      ...drawingsRef.current.map((it) => ({ id: it.id, pageIndex: it.input.pageIndex })),
+      ...formFieldsRef.current.map((it) => ({ id: it.id, pageIndex: it.input.pageIndex })),
+    ],
     // a region still reading its text and picture is not the scope yet: the chip,
     // the quote and the request all start from the filled region
     selection: () =>

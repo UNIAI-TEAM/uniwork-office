@@ -101,7 +101,7 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
         t,
         pageCount: app.pageCount,
         pageOrder: app.pageOrder,
-        textInserts: () => app.textInserts?.() ?? [],
+        pendingItems: () => app.pendingItems?.() ?? [],
       })
     },
     revision: () => live.current.api.contentRevision?.() ?? '',
