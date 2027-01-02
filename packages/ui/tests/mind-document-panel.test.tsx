@@ -266,6 +266,16 @@ describe('mind document panel', () => {
     expect(panel.text()).toContain(vt('emptyTitle'))
   })
 
+  it('says to sign in, also to a screen reader, when nobody is signed in', async () => {
+    const { host } = fakeHost()
+    host.open.mockRejectedValueOnce(new MindRouteError('signed_out', 401))
+    panel = await mountPanel({ host, editor: editor() })
+
+    expect(panel.box()).toBeNull()
+    expect(panel.text()).not.toContain('undefined')
+    expect(panel.text()).not.toContain(vt('retry'))
+  })
+
   it('says the server needs an update', async () => {
     panel = await mountPanel({ host: null, editor: editor() })
 

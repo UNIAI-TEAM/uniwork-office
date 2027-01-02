@@ -463,11 +463,13 @@ export function MindPanel(props: MindPanelProps): ReactElement {
   const happened =
     view === 'moved'
       ? mindText(lang, 'moved')
-      : view !== 'ready' && view !== 'loading'
-        ? mindText(lang, STATE_TITLE[view])
-        : session.review
-          ? mindText(lang, 'waitingYou')
-          : ''
+      : view === 'signedout'
+        ? aiUniworkText(lang, 'aiUniworkFooterSignIn')
+        : view !== 'ready' && view !== 'loading'
+          ? mindText(lang, STATE_TITLE[view])
+          : session.review
+            ? mindText(lang, 'waitingYou')
+            : ''
   const { focusTick } = session
   const focused = useRef(0)
   // the box may not be there yet: the call waits for it
