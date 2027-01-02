@@ -4,7 +4,12 @@
  * collapsed dock loses nothing.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { MindRouteError, type MindEditorPort, type MindSendOptions } from '@genoffice/agent-core'
+import {
+  MIND_NOT_PERMITTED,
+  MindRouteError,
+  type MindEditorPort,
+  type MindSendOptions,
+} from '@genoffice/agent-core'
 import type {
   AskUniActionsState,
   AskUniMessage,
@@ -173,11 +178,22 @@ export interface MindSession {
 
 export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const { host, editor, lang, notice } = options
+  const noticeRef = useRef(notice)
+  noticeRef.current = notice
+  /** a question goes only for the account and organization it was asked for, confirmed */
+  const permit = useCallback(() => {
+    const { account, org } = noticeRef.current.subject
+    return (): boolean => {
+      const { blocked, subject } = noticeRef.current
+      return !blocked && (!account || subject.account === account) && (!org || subject.org === org)
+    }
+  }, [])
   const mind = useMindStream<S>({
     routes: host?.routes ?? null,
     editor,
     lang,
     model: options.model,
+    permit,
   })
   const {
     start,
@@ -250,6 +266,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const holdQueue = useRef(() => {})
   /** a job that waits on the file, until the notice lets it go out */
   const [job, setJob] = useState<{ text: string; id: string | null; at: number } | null>(null)
+  /** the job last sent, to keep again if the notice takes it back before it left */
+  const sentJob = useRef<{ key: string; job: NonNullable<typeof job> } | null>(null)
   /** the view just read, so that opening does not read it twice */
   const fresh = useRef<MindDocumentView | undefined>(undefined)
 
@@ -507,6 +525,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     // the panel may have turned to another chat while it waited
     if (job.at !== switches.current) return
     send(() => mindRef.current.runPending(job.text), false, job.id)
+    sentJob.current = { key: mindRef.current.lastKey()!, job }
   }, [job, notice.blocked, send])
 
   const loadMessages = useCallback(
@@ -689,13 +708,20 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   // a question that was never asked leaves no turn on screen. A queued one is back in the queue
   // already; a typed one goes back into the box, or first in line when the box holds the next
   // message by now
-  const failed = named ? null : (REFUSALS[mind.code ?? ''] ?? null)
+  // one the notice took back as it was about to leave is given back the same, without a word:
+  // the notice's card says why
+  const failed = named
+    ? null
+    : mind.code === MIND_NOT_PERMITTED
+      ? 'withheld'
+      : (REFUSALS[mind.code ?? ''] ?? null)
   useEffect(() => {
     if (!failed) return
     const key = mindRef.current.lastKey()
-    setRefusal(failed)
+    setRefusal(failed === 'withheld' ? null : failed)
     endStart()
     mindRef.current.dismiss()
+    if (sentJob.current?.key === key) setJob(sentJob.current!.job)
     const last = recover.current
     recover.current = null
     if (!last || last.key !== key) return
@@ -800,7 +826,10 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     setMissingSkills([])
     setRefusal(null)
     const attached = { skills: names, box }
-    send(() => mind.ask(question, crypto.randomUUID(), preparing(attached)), false)
+    const key = crypto.randomUUID()
+    // one that is refused goes into the box, as a typed one does
+    recover.current = { key, question, attached }
+    send(() => mind.ask(question, key, preparing(attached)), false)
   }
 
   const request = (

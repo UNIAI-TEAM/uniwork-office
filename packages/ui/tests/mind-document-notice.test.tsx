@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUniworkNotice } from '../src/ai-uniwork-composer/notice'
 import { ack, clearUniworkAcks } from '../src/ai-uniwork-composer/ack-store'
 import { aiUniworkText } from '../src/strings-ai-uniwork'
-import { answer, editor, fakeHost, mountPanel, type Mounted } from './mind-document-kit'
+import { answer, editor, fakeHost, gate, mountPanel, type Mounted } from './mind-document-kit'
 
 const ORG = 'Công ty Một'
 const STATUS = { signedIn: true, accountId: 'a1', orgId: 'o1', orgName: ORG }
@@ -20,8 +20,22 @@ function cloud(now = true) {
   let give = (): void => {}
   const held = new Promise<typeof STATUS>((resolve) => (give = () => resolve(STATUS)))
   if (now) give()
-  ;(window as unknown as { uniworkCloudStatus: unknown }).uniworkCloudStatus = { get: () => held }
-  return { answer: () => act(async () => give()) }
+  let push: (status: typeof STATUS) => void = () => {}
+  ;(window as unknown as { uniworkCloudStatus: unknown }).uniworkCloudStatus = {
+    get: () => held,
+    onChange: (heard: typeof push) => void (push = heard),
+  }
+  return {
+    answer: () => act(async () => give()),
+    /** another organization is the selected one from now on */
+    moveTo: (orgId: string) => act(async () => push({ ...STATUS, orgId })),
+  }
+}
+
+/** an editor whose file is not read whole until `open()` */
+function loading() {
+  const ready = gate()
+  return { ...ready, port: { ...editor(), ready: () => ready.promise } }
 }
 
 const sentence = () => panel.el.querySelector('.ai-uniwork-disclosure')
@@ -82,6 +96,45 @@ describe('the Mind notice', () => {
     const { host, server } = fakeHost({ pending: { title: 'Bảng lương' } })
     server.segments[0] = [answer('Xong.')]
     panel = await mountPanel({ host, editor: editor(), useNotice })
+    await panel.settle()
+    expect(server.starts).toEqual([])
+
+    await panel.press(ackButton())
+    expect(server.starts).toHaveLength(1)
+  })
+
+  it('sends nothing for an organization not confirmed when the file took long to read', async () => {
+    const status = cloud()
+    ack({ account: 'a1', org: 'o1' })
+    const { host, server } = fakeHost()
+    server.segments[0] = [answer('Xong.')]
+    const file = loading()
+    panel = await mountPanel({ host, editor: file.port, useNotice })
+    await panel.settle()
+    await panel.say('câu một')
+
+    await status.moveTo('o2')
+    await act(async () => file.open())
+    await panel.settle()
+    expect(server.starts).toEqual([])
+    expect(panel.box()!.value).toBe('câu một')
+
+    await panel.press(ackButton())
+    await panel.say('câu một')
+    expect(server.starts.map((s) => s.question)).toEqual(['câu một'])
+  })
+
+  it('keeps a job on the file that the notice took back as it was about to leave', async () => {
+    const status = cloud()
+    ack({ account: 'a1', org: 'o1' })
+    const { host, server } = fakeHost({ pending: { title: 'Bảng lương' } })
+    server.segments[0] = [answer('Xong.')]
+    const file = loading()
+    panel = await mountPanel({ host, editor: file.port, useNotice })
+    await panel.settle()
+
+    await status.moveTo('o2')
+    await act(async () => file.open())
     await panel.settle()
     expect(server.starts).toEqual([])
 

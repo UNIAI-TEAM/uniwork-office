@@ -66,7 +66,15 @@ export interface MindSendOptions {
    * read. Nothing is asked if the run ends meanwhile.
    */
   prepare?(requestKey: string): MindPrepared | void | Promise<MindPrepared | void>
+  /**
+   * Asked right before the question is sent, after everything it waited for: false means it may
+   * not go any more, and it fails as `MIND_NOT_PERMITTED` without having been asked
+   */
+  permitted?(): boolean
 }
+
+/** the code of a question the editor no longer allowed to go as it was about to be sent */
+export const MIND_NOT_PERMITTED = 'mind_not_permitted'
 
 export interface MindPrepared {
   skills?: MindSkill[]
@@ -337,6 +345,8 @@ export class MindTurn<TSnapshot = unknown> {
         return
       }
     }
+    // what it waited for may have taken long: whom it goes for is asked again
+    if (options.permitted && !options.permitted()) throw new MindRouteError(MIND_NOT_PERMITTED)
     // A start on its way is never cut short: its answer names the turn to stop. One that got no
     // answer is not sent again once left, as no route finds its turn without opening one.
     let lost = false

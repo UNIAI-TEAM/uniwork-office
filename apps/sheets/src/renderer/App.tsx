@@ -2873,7 +2873,8 @@ export function App({
     aiApplyPromisesRef.current = []
     endPreparing()
     endConversation()
-    mind.stop()
+    // the first workbook takes nobody's place: the frame's own turn may be waiting for it
+    if (lazyWorkbookRef.current) mind.stop()
   }
 
   /// A citation link in an AI answer ([B12](sheetnav://B12)): jump the grid to
@@ -6805,9 +6806,15 @@ export function App({
     let initialViewportReady = false
     // from here on nothing keeps the new one from taking the place
     if (!opts?.continueChat) stopForOtherWorkbook()
-    // a save as another document takes the Mind panel with it, and its turn
-    else if (documentKey(lazyWorkbookRef.current?.file.path) !== documentKey(opened.path))
+    else if (documentKey(lazyWorkbookRef.current?.file.path) !== documentKey(opened.path)) {
+      // saved as another document: work begun in the old one ends, the chat goes on
+      workbookTurnRef.current++
+      handleStopAgent()
+      // a run that waits to be saved ends here: its save is not done in the other document
+      setAiRunScope(undefined)
+      setAiBusy(false)
       mind.stop()
+    }
     setWorkbookFile(selected)
     aiAskDraftRef.current = ''
     // Calculation mode is workbook state: the next file starts automatic,
