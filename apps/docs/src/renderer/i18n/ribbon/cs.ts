@@ -1245,7 +1245,7 @@ export const cs = {
   ribbonCmpDlgLabelReason: 'Každý rozdíl nese jméno uvedené u revidovaného dokumentu',
   ribbonCmpDlgNewDoc: 'Novém dokumentu',
   ribbonCmpDlgNewOnlyReason:
-    'Komentáře, záhlaví a zápatí a poznámky se porovnávají jen tehdy, když se změny zobrazují v novém dokumentu.',
+    'Komentáře, záhlaví a zápatí, poznámky, textová pole a pole se porovnávají jen tehdy, když se změny zobrazují v novém dokumentu.',
   ribbonCmpDlgNotes: 'Poznámky pod čarou a vysvětlivky',
   ribbonCmpDlgOriginal: 'Původní dokument',
   ribbonCmpDlgOriginalLabelHint:

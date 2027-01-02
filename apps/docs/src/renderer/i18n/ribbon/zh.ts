@@ -1224,7 +1224,7 @@ export const zh = {
   ribbonCmpDlgLabel: '修订者显示为',
   ribbonCmpDlgLabelReason: '所有差异都署修订文档一侧的名字',
   ribbonCmpDlgNewDoc: '新文档',
-  ribbonCmpDlgNewOnlyReason: '批注、页眉和页脚、脚注和尾注只在修订显示于新文档时比较。',
+  ribbonCmpDlgNewOnlyReason: '批注、页眉和页脚、脚注和尾注、文本框和域只在修订显示于新文档时比较。',
   ribbonCmpDlgNotes: '脚注和尾注',
   ribbonCmpDlgOriginal: '原文档',
   ribbonCmpDlgOriginalLabelHint: '原文档中没有署名的修订署这个名字',

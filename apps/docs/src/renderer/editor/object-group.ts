@@ -3,6 +3,7 @@ import { Fragment, type Node as PmNode } from '@tiptap/pm/model'
 import type { EditorState } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import {
+  hasOwnTextOrLink,
   maxDrawingId,
   splitGroupParagraph,
   type Block,
@@ -51,13 +52,25 @@ function isFileGroupNode(node: PmNode | null): boolean {
   return node?.type.name === 'docProtected' && Array.isArray(boxes) && isFileGroup(boxes)
 }
 
+/** alternative text or a link of the object's own, which a group has no place for */
+function hasOwnWords(node: PmNode, blocks: readonly Block[]): boolean {
+  const a = node.attrs
+  if (a.imageAlt || a.imageHlink || a.altText || a.hlink) return true
+  const xml =
+    a.xml ??
+    a.genXml ??
+    (a.member as GroupMemberSource | null)?.xml ??
+    blocks.find((b) => b.docxIndex != null && b.docxIndex === a.docxIndex)?.originalXml
+  return typeof xml === 'string' && hasOwnTextOrLink(xml)
+}
+
 /**
  * What the save can merge into a group: a drawing that is one shape, text box
  * or picture, in a paragraph of the body itself.
  */
 function canJoinGroup(state: EditorState, pos: number): boolean {
   const node = state.doc.nodeAt(pos)
-  if (!node || isFileGroupNode(node)) return false
+  if (!node || isFileGroupNode(node) || hasOwnWords(node, fileBlocks)) return false
   const depth = state.doc.resolve(pos).depth
   return node.type.name === 'docInlineImage' ? depth === 1 : depth === 0
 }

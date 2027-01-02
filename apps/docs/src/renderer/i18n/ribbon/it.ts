@@ -1251,7 +1251,7 @@ export const it = {
     'Ogni differenza porta il nome indicato sul lato del documento revisionato',
   ribbonCmpDlgNewDoc: 'Nuovo documento',
   ribbonCmpDlgNewOnlyReason:
-    'Commenti, intestazioni e piè di pagina e note vengono confrontati solo quando le modifiche sono mostrate in un nuovo documento.',
+    'Commenti, intestazioni e piè di pagina, note, caselle di testo e campi vengono confrontati solo quando le modifiche sono mostrate in un nuovo documento.',
   ribbonCmpDlgNotes: 'Note a piè di pagina e note di chiusura',
   ribbonCmpDlgOriginal: 'Documento originale',
   ribbonCmpDlgOriginalLabelHint:

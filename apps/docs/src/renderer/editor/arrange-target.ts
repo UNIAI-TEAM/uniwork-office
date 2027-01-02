@@ -6,6 +6,7 @@ import {
   setPictureHyperlink,
   type TextboxDisplay,
 } from '@genoffice/docx-engine'
+import { REDACT_MARK } from '../ai/redact'
 import { setFloatingWrap, SHAPE_INLINE_WRAP, shapeWrapOf } from './floating-z-order'
 import { runPictureLinkOf } from './picture-link'
 import { settlePagePlace } from './page-place'
@@ -61,6 +62,8 @@ const BLOCK_LOSES = /<a:srcRect\s[^>]*\b[ltrb]="-?[1-9]|<a:hlinkClick\b/
 /** a picture among the text of a body paragraph that can be written again as a picture block */
 function movesToBlock(editor: Editor, run: { pos: number; attrs: Record<string, unknown> }) {
   const { doc } = editor.state
+  // a block has no run to carry Hide from AI: the picture would become readable
+  if (doc.nodeAt(run.pos)?.marks.some((m) => m.type.name === REDACT_MARK)) return false
   const $pos = doc.resolve(run.pos)
   const blockType = editor.schema.nodes.docProtected
   if ($pos.depth !== 1 || !blockType) return false
