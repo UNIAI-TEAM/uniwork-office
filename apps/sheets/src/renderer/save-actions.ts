@@ -1014,7 +1014,9 @@ export async function handleSave(
       return { ok: true, ...(second.file.path !== undefined ? { path: second.file.path } : {}) }
     } catch (error: unknown) {
       if (ctx.lazyWorkbookRef.current !== state) {
-        closeSaved(result.file)
+        // a reopen that threw may have put this very session in place already
+        if (ctx.lazyWorkbookRef.current?.file.sessionId !== result.file.sessionId)
+          closeSaved(result.file)
         return { ok: false }
       }
       ctx.stashViewRestore(viewAtSave)

@@ -122,11 +122,13 @@ describe('handleSave on a streamed CSV session', () => {
 })
 
 describe('handleSave on a CSV session whose save needs two phases', () => {
-  it.each([
-    ['sends the CSV text with the held table, so the second phase is accepted', false],
-    ['is complete, and its session closed, when another workbook was opened meanwhile', true],
-  ])('%s', async (_case, opened) => {
+  const first = { sessionId: '22222222-2222-4222-8222-222222222222', path: '/tmp/a.xlsx' }
+  const closeWorkbook = vi.fn(async () => undefined)
+
+  function twoPhaseCtx(): SaveContext {
     confirmCsvSave.mockResolvedValue('csv')
+    closeWorkbook.mockClear()
+    Object.assign(window.desktopApi, { closeWorkbook })
     const { ctx } = csvCtx({ preloadComplete: true })
     const state = ctx.lazyWorkbookRef.current!
     Object.assign(state, { showFormulaSheets: new Set() })
@@ -148,21 +150,64 @@ describe('handleSave on a CSV session whose save needs two phases', () => {
     const workbook = { getActiveSheet: () => sheet, getSheets: () => [sheet] }
     ctx.univerRef = { current: { univerAPI: { getActiveWorkbook: () => workbook } } } as never
     ctx.openLazyWorkbook = vi.fn(async () => true) as never
-    const file = { sessionId: '22222222-2222-4222-8222-222222222222', path: '/tmp/a.xlsx' }
-    const closeWorkbook = vi.fn(async () => undefined)
-    Object.assign(window.desktopApi, { closeWorkbook })
+    return ctx
+  }
+
+  it.each([
+    ['sends the CSV text with the held table, so the second phase is accepted', false],
+    ['is complete, and its session closed, when another workbook was opened meanwhile', true],
+  ])('%s', async (_case, opened) => {
+    const ctx = twoPhaseCtx()
     // main's rule for a CSV session: no write without the serialized text
     saveWorkbookEdits.mockImplementation(async (request: { csvContent?: string }) => {
       if (opened && saveWorkbookEdits.mock.calls.length === 2)
         ctx.lazyWorkbookRef = { current: null }
       if (request.csvContent === undefined) throw new Error('missing CSV text')
-      return { canceled: false, file }
+      return { canceled: false, file: first }
     })
 
     await expect(handleSave(ctx, 'save')).resolves.toMatchObject({ ok: !opened })
-    expect(closeWorkbook.mock.calls).toEqual(opened ? [[file.sessionId]] : [])
+    expect(closeWorkbook.mock.calls).toEqual(opened ? [[first.sessionId]] : [])
     const second = saveWorkbookEdits.mock.calls[1]![0] as Record<string, unknown>
     expect(second.tableAdditions).toHaveLength(1)
     expect(second.csvContent).toBe('edited\r\n')
   })
+
+  it('keeps the session in use when the reopen after a canceled second phase throws', async () => {
+    const ctx = twoPhaseCtx()
+    saveWorkbookEdits
+      .mockResolvedValueOnce({ canceled: false, file: first })
+      .mockResolvedValueOnce({ canceled: true })
+    // the reopen puts the session in place before it builds the grid
+    const reopen = vi.fn(async (file: unknown) => {
+      ctx.lazyWorkbookRef = { current: { file } } as never
+      throw new Error('the grid could not be built')
+    })
+    ctx.openLazyWorkbook = reopen as never
+
+    await expect(handleSave(ctx, 'save')).resolves.toEqual({ ok: false })
+    expect(reopen).toHaveBeenCalledTimes(1)
+    expect(closeWorkbook).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['is canceled', () => Promise.resolve({ canceled: true })],
+    ['fails', () => Promise.reject(new Error('disk full'))],
+  ])(
+    'closes the first phase when another workbook was opened and the second %s',
+    async (_case, answer) => {
+      const ctx = twoPhaseCtx()
+      const other = csvCtx({ preloadComplete: true }).ctx.lazyWorkbookRef.current
+      saveWorkbookEdits
+        .mockResolvedValueOnce({ canceled: false, file: first })
+        .mockImplementationOnce(() => {
+          ctx.lazyWorkbookRef = { current: other }
+          return answer()
+        })
+
+      await expect(handleSave(ctx, 'save')).resolves.toEqual({ ok: false })
+      expect(ctx.openLazyWorkbook).not.toHaveBeenCalled()
+      expect(closeWorkbook.mock.calls).toEqual([[first.sessionId]])
+    },
+  )
 })
