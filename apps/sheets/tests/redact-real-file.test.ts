@@ -86,7 +86,9 @@ import {
 import { t } from '../src/renderer/i18n/locale'
 import { mergeSourcesIntoCurrent } from '../src/renderer/merge-workbooks'
 import { installMoveGate } from '../src/renderer/redact-move-gate'
-import { installRedactionPlaces, pushPlacesUndo } from '../src/renderer/redact-places'
+import { RedactionLook } from '../src/renderer/redact-look'
+import { installRedactionPlaces } from '../src/renderer/redact-places'
+import { showSelection } from '../src/renderer/redact-show'
 import { RedactionMarks } from '../src/renderer/redaction-marks'
 import { handleSave, type SaveContext } from '../src/renderer/save-actions'
 import type { UniverRuntime } from '../src/renderer/univer-state'
@@ -247,6 +249,8 @@ async function openApp(path: string, { reads = true, gate = true } = {}) {
       await marks.ready()
       return handleSave(ctx, mode, true)
     })
+  const runtime = () => ({ ...univerRef.current, univer: grids.at(-1)! }) as UniverRuntime
+  const look = new RedactionLook(runtime, () => open.current as never)
   show(await select())
   await marks.ready()
   const idOf = (name: string) => open.current.file.sheets.find((sheet) => sheet.name === name)!.id
@@ -260,14 +264,23 @@ async function openApp(path: string, { reads = true, gate = true } = {}) {
     run: (id: string, params: object) =>
       univerRef.current.univerAPI.executeCommand(id, { unitId: 'book', ...params }),
     idOf,
-    /** What "Show to Mind again" does to the places, with its step back. */
-    show: (area: { startRow: number; endRow: number }) => {
-      const change = marks.showPlaces(idOf('Data'), { ...area, startColumn: 0, endColumn: 0 })
-      if (change) pushPlacesUndo({ ...univerRef.current, univer: grids.at(-1)! }, change)
+    /** "Show to Mind again" on rows of column A. */
+    show: ({ startRow, endRow }: { startRow: number; endRow: number }) => {
+      const sheetId = idOf('Data')
+      const cells = { startRow, endRow, startColumn: 0, endColumn: 0 }
+      const request = { ...cells, sheetId, isSingleCell: startRow === endRow }
+      return showSelection(runtime(), marks, request, look.shown(sheetId, cells))
     },
+    /** What the model is told to be hidden at a cell of column A. */
+    label: (row: number) => look.over(marks.indexRef.current).labelAt(idOf('Data'), row, 0),
     /** Whether the model gets nothing at all of this workbook. */
     closed: () => marks.indexRef.current.closed === true,
     unsaved: () => journalSize(open.current.editJournal),
+    /** Hides rows of column A by hand. */
+    hide: ({ startRow, endRow }: { startRow: number; endRow: number }) => {
+      const cells = { startRow, endRow, startColumn: 0, endColumn: 0 }
+      marks.add(idOf('Data'), cells, { label: 'phone' })
+    },
     tabs: () => univerRef.current.univerAPI.getActiveWorkbook()!.getSheets().length,
     /** Merges files of one empty sheet each; `statuses` is what is known of their hidden cells. */
     merge: (statuses: readonly WorkbookRedactionsResult['status'][]) => {
@@ -288,7 +301,7 @@ async function openApp(path: string, { reads = true, gate = true } = {}) {
       })
       return mergeSourcesIntoCurrent(
         {
-          runtime: { ...univerRef.current, univer: grids.at(-1)! },
+          runtime: runtime(),
           lazyWorkbookRef: { current: null },
           setMessage: () => {},
         },
@@ -297,6 +310,8 @@ async function openApp(path: string, { reads = true, gate = true } = {}) {
     },
   }
 }
+
+type App = Awaited<ReturnType<typeof openApp>>
 
 /** The file read again, as if it was opened for the first time. */
 async function readAgain(path: string) {
@@ -459,6 +474,27 @@ describe('a file that points at other cells than the hidden ones', () => {
     expect(await a.save()).toMatchObject({ ok: true })
     expect(await inFile(path)).toEqual({ sign: false, record: null, names: [] })
     expect((await openApp(path)).closed()).toBe(false)
+  })
+
+  it.each([
+    ['its colour moved on', () => {}],
+    ['it has a mark by hand', (a: App) => a.hide({ startRow: 4, endRow: 5 })],
+  ])('a right cell among the places the file points at stays hidden: %s', async (_what, hide) => {
+    const a = await openApp(await fileWithMarks({ states: SLID }))
+    // another program put a row in above: the names stayed, the hidden cells are A5:A6
+    a.sheet('Data').getRange('A5:A6').setBackgroundColor('#E8E1F5')
+    hide(a)
+    const label = a.marks.labels()[0] ?? 'private'
+    expect(a.show(A4A5)).toBe('places')
+    expect(a.closed()).toBe(false)
+    expect([3, 4, 5].map(a.label)).toEqual([null, label, label])
+    await a.run('univer.command.undo', {})
+    expect(a.closed()).toBe(true)
+    await a.run('univer.command.redo', {})
+    expect([a.closed(), a.label(4)]).toEqual([false, label])
+
+    expect(a.show({ startRow: 4, endRow: 4 })).toBe('shown')
+    expect([4, 5].map(a.label)).toEqual([null, label])
   })
 
   it('cells hidden anew are in the record once the file is open again', async () => {
