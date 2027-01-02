@@ -23,4 +23,6 @@ export const id = {
   diskReload: 'Muat ulang',
   diskKeepMine: 'Pertahankan milik saya',
   diskOverwrite: 'Tetap timpa',
+  aiEditsPaused:
+    'Mind sedang mengerjakan dokumen ini. Suntingan Anda dijeda; hentikan Mind untuk melanjutkan.',
 } satisfies Record<keyof typeof zh, string>
