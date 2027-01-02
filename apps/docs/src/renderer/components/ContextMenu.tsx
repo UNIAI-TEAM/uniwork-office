@@ -17,7 +17,7 @@ import type { TextboxDisplay } from '@genoffice/docx-engine'
 
 import { useI18n, type StringKey } from '../i18n/locale'
 import { shortcutAria, shortcutHint } from '../shortcuts'
-import { wordRangeAtCaret } from '../editor/comments'
+import { canCommentAt, wordRangeAtCaret } from '../editor/comments'
 import {
   bringForward,
   bringToFront,
@@ -134,6 +134,8 @@ interface EditorContextMenuProps {
   onRespell?: () => void
   /** whether adding comments is allowed when the document body is read-only */
   commentsAllowed?: boolean
+  /** comments are the server's: they are anchored on words alone */
+  serverComments?: boolean
   /** tracked changes under the pointer; null while protection disables accept/reject */
   revisions?: {
     at: RevisionRange[]
@@ -245,6 +247,7 @@ export function EditorContextMenu({
   sectionContentWidthPx = 624,
   onRespell,
   commentsAllowed = false,
+  serverComments = false,
   revisions,
   comment,
   trackChanges,
@@ -333,7 +336,9 @@ export function EditorContextMenu({
     if (linkHref) void navigator.clipboard.writeText(linkHref)
   }
   const field = fieldRangeAt(editor.state, clickPos)
-  const canComment = hasSelection || wordRangeAtCaret(editor) !== null
+  const canComment = serverComments
+    ? hasSelection || wordRangeAtCaret(editor) !== null
+    : canCommentAt(editor)
   const canEdit = editor.isEditable
   // Whether stopping the withholding is an option here. Decided from the live
   // selection rather than from a list kept alongside the document, so it cannot

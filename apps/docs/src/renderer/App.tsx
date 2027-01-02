@@ -70,6 +70,7 @@ import {
   commentAnchors,
   commentIdsAt,
   observeCommentHistory,
+  canCommentAt,
   wordRangeAtCaret,
 } from './editor/comments'
 import {
@@ -10885,8 +10886,12 @@ export function App() {
         resolvedCommentCount={comments.filter((c) => !c.parentId && c.done === true).length}
         commentAtCaret={commentThreadAtCaretImpl(reviewCtxRef.current) !== null}
         canComment={
-          (serverMode === null || serverMode.level !== 'view') &&
-          (!editor.state.selection.empty || wordRangeAtCaret(editor) !== null)
+          // a server comment is anchored on words; one kept in the file also holds
+          // an empty paragraph or the nearest word
+          serverMode === null
+            ? canCommentAt(editor)
+            : serverMode.level !== 'view' &&
+              (!editor.state.selection.empty || wordRangeAtCaret(editor) !== null)
         }
         trackChanges={trackChanges}
         spellcheck={spellcheckActive}
@@ -11743,6 +11748,7 @@ export function App() {
           editor={editor}
           menu={ctxMenu}
           commentsAllowed={commentsAllowed}
+          serverComments={serverMode !== null}
           onClose={() => setCtxMenu(null)}
           onFontDialog={() => setShowFontDialog(true)}
           onParagraphDialog={() => setShowParaDialog(true)}
