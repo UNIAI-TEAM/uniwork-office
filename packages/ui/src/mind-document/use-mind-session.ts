@@ -192,7 +192,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const [refusal, setRefusal] = useState<MindSession['refusal']>(null)
   const [focusTick, setFocusTick] = useState(0)
   /** a preset that came before the panel could ask */
-  const preset = useRef<string | null>(null)
+  const preset = useRef<{ text: string; box: MindAttached['box'] } | null>(null)
   /** the last typed question, to give back if the server will not have it */
   const recover = useRef<{ key: string; question: string; attached: MindAttached } | null>(null)
   const skillApi = useRef(options.skills)
@@ -778,21 +778,30 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   }, [])
 
   /** a question with nothing of the box: a preset, or a stored one asked again */
-  const askBare = (question: string, names: readonly string[]): void => {
+  const askBare = (
+    question: string,
+    names: readonly string[],
+    box: MindAttached['box'] = null,
+  ): void => {
     setMissingSkills([])
     setRefusal(null)
-    const attached = { skills: names, box: null }
+    const attached = { skills: names, box }
     send(() => mind.ask(question, crypto.randomUUID(), preparing(attached)), false)
   }
 
-  const request = (text: string): ReturnType<MindSession['request']> => {
+  const request = (
+    text: string,
+    carried?: MindAttached['box'],
+  ): ReturnType<MindSession['request']> => {
     // a preset of nothing asks nothing, and takes nothing from the box
     if (!text.trim()) {
       compose()
       return 'composer'
     }
+    // what a preset takes of the box is fixed as it is asked for, however long it then waits
+    const box = carried !== undefined ? carried : (boxRef.current?.preset?.() ?? null)
     if (phase === 'loading') {
-      preset.current = text
+      preset.current = { text, box }
       return 'waiting'
     }
     const busy =
@@ -802,7 +811,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       mind.stream.settling ||
       queueing
     if (!busy && !mind.review) {
-      askBare(text, [])
+      askBare(text, [], box)
       return 'sent'
     }
     // what the person has in the box is theirs: the preset waits beside it
@@ -813,7 +822,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       return 'composer'
     }
     queue.setPaused(true)
-    queue.enqueue(text, { requestKey: crypto.randomUUID(), attached: { skills: [], box: null } })
+    queue.enqueue(text, { requestKey: crypto.randomUUID(), attached: { skills: [], box } })
     return 'queued'
   }
 
@@ -853,10 +862,10 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const requestPreset = useCallback((text: string) => requestRef.current(text), [])
 
   useEffect(() => {
-    const text = preset.current
-    if (text === null || phase !== 'ready' || switching) return
+    const waiting = preset.current
+    if (!waiting || phase !== 'ready' || switching) return
     preset.current = null
-    requestRef.current(text)
+    requestRef.current(waiting.text, waiting.box)
   }, [phase, switching])
 
   return {

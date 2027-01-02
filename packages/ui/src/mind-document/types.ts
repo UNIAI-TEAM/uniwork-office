@@ -60,6 +60,8 @@ export interface MindBoxPort {
   take(): MindBoxContents | null
   /** nothing the person put into the box waits for the next message */
   empty(): boolean
+  /** what a preset of the editor takes as it is asked for: never the box's words or files */
+  preset?(): MindBoxContents | null
 }
 
 /** a chat, and the words waiting to be sent into it */
