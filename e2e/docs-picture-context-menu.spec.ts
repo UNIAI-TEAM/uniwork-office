@@ -73,18 +73,21 @@ for (const { kind, file, arrange } of [
         'View Image',
         'Save Image As…',
         'Change Picture',
+        'Format Picture…',
         'Wrap Text',
         ...(arrange ? ['Arrange'] : []),
         'Hyperlink…',
         'New Comment',
       ])
-      if (!arrange) expect(await menu.locator('.ctx-label').count()).toBeLessThanOrEqual(9)
+      if (!arrange) expect(await menu.locator('.ctx-label').count()).toBeLessThanOrEqual(10)
       await menu.getByRole('button', { name: 'Change Picture' }).hover()
       await expect(menu.locator('.ctx-submenu .ctx-label')).toHaveText([
         'From a File…',
         'From Icons…',
         'From Clipboard…',
       ])
+      await menu.getByRole('button', { name: 'Format Picture…' }).click()
+      await expect(page.locator('.picture-format-pane')).toBeVisible()
     } finally {
       await closeAndSaveVideo(launched)
     }

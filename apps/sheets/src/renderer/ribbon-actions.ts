@@ -96,6 +96,7 @@ import {
   type ReorderGateVerdict,
 } from './reorder-gate'
 import { runStreamedErrorCheck } from './error-checking'
+import { sheetWhenAnswered } from './sheet-now'
 import { sortExpansion, type SortBounds, type SortExpansion } from './sort-expansion'
 import {
   hyperlinkEditAt,
@@ -213,6 +214,8 @@ export interface RibbonCommandContext {
   openRecommendedCharts: () => void
   setPendingEdits: (count: number) => void
   visualContext: () => VisualActionContext
+  /** Runs work that changes the workbook only after a wait, so that a save waits for it. */
+  working: (work: () => Promise<void>) => Promise<void>
   dataToolsContext: () => DataToolsContext
   tableDesignContext: () => TableDesignContext
   visualArrangeContext: () => VisualArrangeContext
@@ -356,6 +359,23 @@ function selectSortExpansion(
   return worksheet.getRange({ ...range.getRange(), startColumn, endColumn }).activate()
 }
 
+/** `range` of the sheet a question was asked about, selected again if the grid is a new one. */
+function onGridNow(
+  ctx: RibbonCommandContext,
+  asked: { worksheet: UniverWorksheet; range: ActiveRange },
+): () => { worksheet: UniverWorksheet; range: ActiveRange } {
+  const state = ctx.lazyWorkbookRef.current
+  const sheetNow = sheetWhenAnswered(() => ctx.univerRef.current, asked.worksheet)
+  // the engine writes the sheet into a range, and the sheet may have another id by then
+  const { sheetId: _sheet, unitId: _unit, ...bounds } = asked.range.getRange()
+  return () => {
+    if (ctx.lazyWorkbookRef.current === state) return asked
+    const worksheet = sheetNow()
+    if (!worksheet) throw new Error(t('appOtherWorkbookNow'))
+    return { worksheet, range: worksheet.getRange(bounds).activate() }
+  }
+}
+
 /**
  * Ribbon Custom Sort: asks the Sort Warning's question first, where it has one,
  * so the Sort dialog lists the columns of what will be sorted. `open` opens the
@@ -378,12 +398,14 @@ export function prepareCustomSort(
     open(null)
     return
   }
+  const now = onGridNow(ctx, { worksheet, range })
   ctx.askSortExpansion((expand) => {
-    if (!expand) {
-      open(null)
-      return
-    }
     try {
+      const { worksheet, range } = now()
+      if (!expand) {
+        open(null)
+        return
+      }
       selectSortExpansion(worksheet, range, expansion)
       open(range.getColumn())
     } catch (error: unknown) {
@@ -1538,11 +1560,15 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     return
   }
   if (command.startsWith('insert-chart:')) {
-    void handleInsertChart(ctx.visualContext(), command.slice('insert-chart:'.length))
+    void ctx.working(() =>
+      handleInsertChart(ctx.visualContext(), command.slice('insert-chart:'.length)),
+    )
     return
   }
   if (command.startsWith('insert-pivot-chart:')) {
-    void handleInsertPivotChart(ctx.visualContext(), command.slice('insert-pivot-chart:'.length))
+    void ctx.working(() =>
+      handleInsertPivotChart(ctx.visualContext(), command.slice('insert-pivot-chart:'.length)),
+    )
     return
   }
   if (command === 'slicer-open') {
@@ -2119,11 +2145,11 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           return
         }
         const ascending = argument === 'asc'
-        const sortSelection = (): void => {
+        const sortSelection = (selection = range): void => {
           // Set the outcome message first: if the streaming gate cancels the
           // sort command, its explanation lands afterwards and wins.
           ctx.setMessage(ascending ? t('appSortedAsc') : t('appSortedDesc'))
-          range.sort({ column: 0, ascending })
+          selection.sort({ column: 0, ascending })
         }
         // Part of a block of data: sorted alone, its rows would no longer
         // line up with the columns next to it, so Excel's Sort Warning asks.
@@ -2132,10 +2158,12 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           sortSelection()
           return
         }
+        const now = onGridNow(ctx, { worksheet, range })
         ctx.askSortExpansion((expand) => {
           try {
+            const { worksheet, range } = now()
             if (!expand) {
-              sortSelection()
+              sortSelection(range)
               return
             }
             // Still sorted by the column the selection started on, which is
@@ -2193,6 +2221,8 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           runtime,
           lazyWorkbookRef: ctx.lazyWorkbookRef,
           setMessage: ctx.setMessage,
+          left: ctx.visualContext().workbookLeft?.(),
+          working: ctx.working,
         })
         return
       }

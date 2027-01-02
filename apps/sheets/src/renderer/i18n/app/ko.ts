@@ -22,6 +22,14 @@ export const ko = {
   redactEnable: '선택한 부분을 오른쪽 클릭해 Mind에서 숨깁니다.',
   redactNeedsSavedRow:
     '이 행은 아직 파일에 저장되지 않았습니다. 먼저 저장한 다음 셀을 숨겨 주세요.',
+  redactSaveBlocked:
+    '저장되지 않았습니다. Mind에 숨긴 셀 목록을 아직 읽지 못했는데 행, 열 또는 시트가 변경되었습니다. 잠시 후 다시 저장해 주세요.',
+  redactMoveLoading:
+    '변경된 내용이 없습니다. Mind에 숨긴 셀을 아직 읽고 있습니다. 잠시 후 다시 시도해 주세요.',
+  redactMoveUnread:
+    '변경된 내용이 없습니다. Mind에 숨긴 셀을 읽지 못했습니다. 다시 시도하거나, 저장한 뒤 파일을 다시 열어 주세요.',
+  redactShowNeedsSave:
+    '표시된 셀이 없습니다. 숨긴 셀 사이의 새 행이나 열도 함께 표시됩니다. 먼저 저장한 다음 다시 시도해 주세요.',
   redactRecoveredFromNames:
     '다른 앱이 이 파일을 다시 저장하며 숨겨진 내용을 기록한 부품이 사라졌습니다. 숨겨진 셀은 통합 문서의 이름에서 복구되었습니다. 저장하면 전체 기록이 다시 기록됩니다.',
 
@@ -319,6 +327,16 @@ export const ko = {
   appSparklineOutsideGrid: '스파크라인 대상 셀이 워크시트 그리드 밖에 있습니다.',
   appSparklinesInserted:
     '스파크라인 {count}개를 삽입했습니다(선택 영역 오른쪽 열). {saveKeys}로 파일에 저장합니다.',
+  appSavePivotTorn:
+    '피벗 테이블 "{name}"이(가) 파일에 없습니다. 피벗 테이블이나 원본 데이터 안에서 행 또는 열이 삽입, 삭제 또는 이동되었습니다. 실행을 취소한 다음 다시 저장하세요.',
+  appSaveLateUnsaved:
+    '파일이 기록되었지만 저장 중에 변경한 내용은 아직 포함되지 않았습니다. 다시 저장하세요.',
+  appSaveNotReopened:
+    '파일은 저장되었지만 다시 열지 못했습니다. 변경 내용은 여기에 그대로 있습니다. 다시 저장하세요.',
+  appOtherWorkbookNow:
+    '변경된 내용이 없습니다. 작업을 시작한 통합 문서 또는 시트가 더 이상 열려 있지 않습니다.',
+  appSaveLateStranded:
+    '저장 중에 행이나 열이 변경되어 새 표 또는 피벗 테이블과 함께 기록할 수 없습니다. 변경을 실행 취소하고 저장한 다음 다시 적용하세요.',
   appSaveHeldStranded:
     '피벗 테이블/표는 새 시트 및 행/열 변경과 한 번에 저장할 수 없습니다. 먼저 구조를 저장한 후 피벗 테이블/표를 추가하십시오.',
   appSaveSecondCanceled:
@@ -1629,6 +1647,7 @@ export const ko = {
   appObjectNotOpened: '이 개체는 여기에서 열 수 없습니다',
   appCtxFloatCellPicture: '부동 그림으로 변환',
   appCellPictureFloatFailed: '이 셀 그림을 부동 그림으로 변환할 수 없습니다.',
+  appCutCellPicture: '그림이 있는 셀은 잘라낼 수 없습니다. 먼저 그림을 부동 그림으로 변환하세요.',
   appSpellChange: '변경',
   appSpellSuggestions: '추천 단어',
   appSpellChangeTo: '바꿀 내용',

@@ -27,6 +27,7 @@ import {
   setCellImagesCleared,
   type CellImageClearTargets,
 } from './edit-journal'
+import { t } from './i18n/locale'
 import { CELL_IMAGE_CLEAR_MUTATION } from './undo-carry'
 import { journalSuppression, type LazyWorkbookState, type UniverRuntime } from './univer-state'
 
@@ -34,6 +35,8 @@ export interface CellImageClearHost {
   state(): LazyWorkbookState | null
   /// The journal changed: recount pending edits and redraw the pictures.
   changed(state: LazyWorkbookState): void
+  /// Tell the person why a cut did not happen.
+  refuse(message: string): void
 }
 
 export interface CellImageClearParams extends CellImageClearTargets {
@@ -188,7 +191,26 @@ export function installCellImageClear(
     },
   })
 
-  const paste = injector.get(ISheetClipboardService).addClipboardHook({
+  const clipboard = injector.get(ISheetClipboardService)
+  // The paste of a cut empties the source cells but has no picture to set down
+  // at the target, so a cut that takes a picture cell along is refused.
+  const originalCut = clipboard.cut.bind(clipboard)
+  clipboard.cut = async () => {
+    const range = selections.getCurrentLastSelection()?.range
+    const unitId = `file-${host.state()?.file.sha256}`
+    const sheetId = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()?.getSheetId()
+    if (
+      range &&
+      sheetId &&
+      cellImageClearMutations(host, unitId, sheetId, rangesCover([range])).redos.length > 0
+    ) {
+      host.refuse(t('appCutCellPicture'))
+      return false
+    }
+    return originalCut()
+  }
+
+  const paste = clipboard.addClipboardHook({
     id: 'genoffice-cell-image-clear',
     onPasteCells: (pasteFrom, pasteTo, _data, payload) => {
       if (FORMAT_ONLY_PASTES.includes(payload.pasteType)) return none()
@@ -237,6 +259,7 @@ export function installCellImageClear(
 
   return {
     dispose() {
+      clipboard.cut = originalCut
       command.dispose()
       interceptor.dispose()
       paste.dispose()

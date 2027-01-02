@@ -21,6 +21,14 @@ export const cs = {
   redactInsert: 'Skrýt',
   redactEnable: 'Pravým klikem na výběr jej skryjete před Mind.',
   redactNeedsSavedRow: 'Tento řádek zatím není v souboru. Nejprve uložte, pak buňku skryjte.',
+  redactSaveBlocked:
+    'Nic se neuložilo: seznam buněk skrytých před Mind se ještě nenačetl a změnily se řádky, sloupce nebo listy. Za chvíli uložte znovu.',
+  redactMoveLoading:
+    'Nic se nezměnilo: aplikace ještě načítá, které buňky jsou skryté před Mind. Zkuste to za chvíli znovu.',
+  redactMoveUnread:
+    'Nic se nezměnilo: buňky skryté před Mind nelze načíst. Zkuste to znovu, nebo soubor uložte a znovu otevřete. Psát lze dál.',
+  redactShowNeedsSave:
+    'Nic se neodkrylo: nový řádek nebo sloupec mezi skrytými buňkami by se odkryl také. Nejprve uložte, pak to zkuste znovu.',
   redactRecoveredFromNames:
     'Jiná aplikace tento soubor přepsala a zahodila záznam o tom, co je skrytoé. Skryté buňky byly obnoveny z názvů v sešitě; uložením se obnoví celý záznam.',
 
@@ -319,6 +327,16 @@ export const cs = {
   appSparklineOutsideGrid: 'Cílové buňky minigrafů leží mimo mřížku listu.',
   appSparklinesInserted:
     'Vloženo {count} minigrafů do sloupce vpravo od výběru — {saveKeys} uloží do souboru.',
+  appSavePivotTorn:
+    'Kontingenční tabulka „{name}“ není v souboru: uvnitř ní nebo jejích zdrojových dat byly vloženy, odstraněny nebo přesunuty řádky či sloupce. Vraťte to zpět a uložte znovu.',
+  appSaveLateUnsaved:
+    'Soubor byl zapsán, ale změny provedené během ukládání v něm ještě nejsou. Uložte znovu.',
+  appSaveNotReopened:
+    'Soubor byl uložen, ale nepodařilo se ho znovu otevřít. Vaše změny zůstávají zde. Uložte znovu.',
+  appOtherWorkbookNow:
+    'Nic se nezměnilo: sešit nebo list, ve kterém jste začali, už není otevřený.',
+  appSaveLateStranded:
+    'Řádky nebo sloupce se během ukládání změnily a nelze je zapsat společně s novými tabulkami. Vraťte tuto změnu zpět, uložte a proveďte ji znovu.',
   appSaveHeldStranded:
     'Kontingenční tabulky/tabulky nelze uložit společně s novými listy a změnami řádků/sloupců — nejprve uložte strukturu a pak přidejte kontingenční tabulky/tabulky.',
   appSaveSecondCanceled:
@@ -1611,6 +1629,7 @@ export const cs = {
   appObjectNotOpened: 'Tento objekt zde nelze otevřít',
   appCtxFloatCellPicture: 'Převést na plovoucí obrázek',
   appCellPictureFloatFailed: 'Tento obrázek v buňce se nepodařilo převést na plovoucí obrázek.',
+  appCutCellPicture: 'Buňku s obrázkem nelze vyjmout. Nejdřív obrázek převeďte na plovoucí.',
   appSpellChange: 'Změnit',
   appSpellSuggestions: 'Návrhy',
   appSpellChangeTo: 'Změnit na',

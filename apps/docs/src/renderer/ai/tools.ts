@@ -1060,7 +1060,7 @@ async function executeAsyncTool(
       return insertPicture(editor, call, signal, imageUrls)
     case 'insert_image': {
       const url = String(call.input.url ?? '')
-      if (!/^https?:\/\//.test(url)) return fail(t('aiSumInsertImage'), 'invalid url')
+      if (!/^https?:\/\/|^data:image\//.test(url)) return fail(t('aiSumInsertImage'), 'invalid url')
       const refusal = imageUrls?.check(url)
       if (refusal) return fail(t('aiSumInsertImage'), refusal)
       return insertImageFromUrl(editor, url, Number(call.input.maxWidthPx) || 480, signal, {
@@ -1304,7 +1304,10 @@ async function insertImageFromUrl(
   signal: AbortSignal | undefined,
   labels: { tool: string; failLabel: string; doneLabel: string; blockLabel: string },
 ): Promise<ToolExecution> {
-  const fetched = await window.desktop.fetchImage(url)
+  // a data: address holds its bytes already, and the desktop's download takes web addresses only
+  const fetched = url.startsWith('data:')
+    ? { base64: url.slice(url.indexOf(',') + 1) }
+    : await window.desktop.fetchImage(url)
   // never write after the user hit stop (the download may resolve long after the abort)
   if (signal?.aborted)
     return fail(labels.failLabel, 'stopped by the user; the image was not inserted')

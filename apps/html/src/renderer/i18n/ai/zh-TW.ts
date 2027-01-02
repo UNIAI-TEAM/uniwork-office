@@ -74,6 +74,7 @@ export const zhTW = {
   aiToolWritePageFailed: '頁面產生失敗',
   aiToolWritePagePartial: '頁面只產生了一部分',
   aiWritingPage: '正在產生頁面 · {lines} 行',
+  aiMindNoPictures: 'Mind 目前無法讀取隨問題附上的圖片。',
   aiPartialTitle: '頁面只產生了一部分',
   aiPartialBody: '已收到 {lines} 行，產生中斷了。採用這部分，還是放棄？',
   aiPartialAdopt: '採用',

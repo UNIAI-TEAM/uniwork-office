@@ -1468,6 +1468,13 @@ export interface PdfApi {
   onLanguageChanged(handler: (lang: Lang) => void): () => void
   getTheme(): Promise<UiTheme>
   onThemeChanged(handler: (theme: UiTheme) => void): () => void
+  /** the document's Mind for the file at `path`; resolves null where this window keeps the earlier
+   *  panel for it. Absent where the host has no Mind at all */
+  mindHost?(path: string): Promise<unknown>
+  /** which file `path` is, whatever it is named now */
+  mindKey?(path: string): string | null
+  /** a Mind turn is at the document; `stop` ends it (the new-version bar asks) */
+  mindRun?(running: boolean, stop?: () => void): void
   /** AI panel text size + chat-input spellcheck (Settings → General in the shell) */
   getAiPanelPrefs(): Promise<AiPanelPrefs>
   setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>

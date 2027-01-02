@@ -1,5 +1,6 @@
 import { posix } from 'node:path'
 import { findReplaceStoryXml, loadDocxZip } from '@genoffice/docx-engine'
+import { CLI_COMMAND } from '../cli-command'
 import { revisionParts, type OpenDocument } from './docx'
 import { lostInParts, type XmlPartChange } from './docx-hidden'
 
@@ -26,7 +27,7 @@ const COMMENT_WRITERS = new Set([
   'delete_comment',
 ])
 
-const OWN_APPLY = 'apply the two in separate `genoffice docs apply` runs'
+const OWN_APPLY = `apply the two in separate \`${CLI_COMMAND} docs apply\` runs`
 
 const isPartScope = (v: unknown): v is PartScope => PART_SCOPES.includes(v as PartScope)
 
@@ -124,8 +125,7 @@ export async function findReplaceInStories(
   }
   if (env.tracked)
     return {
-      error:
-        'findReplace on headers, footers or comments is not recorded as a tracked change: run it without --track (the body can be tracked in its own `genoffice docs apply`)',
+      error: `findReplace on headers, footers or comments is not recorded as a tracked change: run it without --track (the body can be tracked in its own \`${CLI_COMMAND} docs apply\`)`,
     }
   const hf = parts.includes('headers') || parts.includes('footers')
   if (hf && (side.hfDirty.size > 0 || side.hfSection.size > 0 || side.watermark !== undefined))

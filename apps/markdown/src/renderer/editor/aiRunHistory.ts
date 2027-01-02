@@ -6,6 +6,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { Step, StepMap, StepResult } from '@tiptap/pm/transform'
 import type { Node as PmNode, Schema } from '@tiptap/pm/model'
+import type { EditorView } from '@tiptap/pm/view'
 import { OP_META, type OpMeta } from './ops'
 
 /**
@@ -34,6 +35,9 @@ import { OP_META, type OpMeta } from './ops'
  * of the run is left in the document; undoing a later piece alone leaves the files for its redo.
  * The marker never lives in a group of its own (the end of a run adds no history item), so a user
  * edit that is the last thing before the end cannot make the first Ctrl+Z hit an empty step.
+ *
+ * A Mind turn asks for a lock as well: the page takes no typing, no edit of the person's and no
+ * undo until the turn ends, so nothing can split its step.
  */
 
 interface RunState {
@@ -42,10 +46,12 @@ interface RunState {
   fresh: boolean
   /** history groups the run has opened so far (the first one carries the run's marker) */
   groups: number
+  /** nothing but the run writes until it ends */
+  locked: boolean
 }
 
 type RunMeta =
-  | { type: 'begin'; runId: string }
+  | { type: 'begin'; runId: string; locked: boolean }
   | { type: 'end'; runId: string }
   /** a transaction that belongs to the run's group but is not an op (marker, properties) */
   | { type: 'member' }
@@ -116,6 +122,28 @@ function runSteps(tr: Transaction): AiRunStep[] {
   return tr.steps.filter((s): s is AiRunStep => s instanceof AiRunStep)
 }
 
+/** what a held page refuses: history steps, and every recorded edit that is not the run's */
+function refusedWhileLocked(tr: Transaction): boolean {
+  if (isHistoryTransaction(tr)) return true
+  if (!tr.docChanged || tr.getMeta('addToHistory') === false) return false
+  if ((tr.getMeta(runKey) as RunMeta | undefined)?.type === 'member') return false
+  return (tr.getMeta(OP_META) as OpMeta | undefined)?.source !== 'ai'
+}
+
+/** this undo / redo transaction carries the first group of `runId` */
+export function isRunOpening(tr: Transaction, runId: string): boolean {
+  return runSteps(tr).some((step) => step.first && step.runId === runId)
+}
+
+/** what a person does to write; a held page says why nothing happens */
+const ATTEMPT_EVENTS = ['mousedown', 'keydown', 'beforeinput', 'paste', 'drop'] as const
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta'])
+
+export interface RunLock {
+  /** the person tried to write while the run held the page */
+  onBlocked?(): void
+}
+
 export interface RunHistoryChange {
   runId: string
   direction: 'undo' | 'redo'
@@ -125,17 +153,28 @@ interface RunHistoryStorage {
   listeners: Set<(change: RunHistoryChange) => void>
   frontmatterSink: ((raw: string) => void) | null
   redoGuard: ((runId: string) => boolean) | null
+  lock: RunLock | null
+  /** the page had focus when a run locked it: it gets it back when the run ends */
+  focused: boolean
 }
 
 export const AiRunHistory = Extension.create<unknown, RunHistoryStorage>({
   name: 'aiRunHistory',
 
   addStorage() {
-    return { listeners: new Set(), frontmatterSink: null, redoGuard: null }
+    return {
+      listeners: new Set(),
+      frontmatterSink: null,
+      redoGuard: null,
+      lock: null,
+      focused: false,
+    }
   },
 
   addProseMirrorPlugins() {
     const storage = this.storage
+    // the view on screen: a transaction filtered against any other state is one a plugin appends
+    let shown: EditorView | null = null
     return [
       new Plugin<RunState | null>({
         key: runKey,
@@ -143,7 +182,9 @@ export const AiRunHistory = Extension.create<unknown, RunHistoryStorage>({
           init: () => null,
           apply(tr, value) {
             const meta = tr.getMeta(runKey) as RunMeta | undefined
-            if (meta?.type === 'begin') return { runId: meta.runId, fresh: true, groups: 0 }
+            if (meta?.type === 'begin') {
+              return { runId: meta.runId, fresh: true, groups: 0, locked: meta.locked }
+            }
             if (meta?.type === 'end') return null
             if (!value || tr.getMeta('appendedTransaction')) return value
             const kind = classify(tr)
@@ -154,6 +195,23 @@ export const AiRunHistory = Extension.create<unknown, RunHistoryStorage>({
             if (kind === 'user' || isHistoryTransaction(tr)) return { ...value, fresh: true }
             return value
           },
+        },
+        props: {
+          editable: (state) => !runKey.getState(state)?.locked,
+        },
+        // native capture listeners: another plugin claiming an event would hide it from this one
+        view(view) {
+          shown = view
+          const onAttempt = (event: Event) => {
+            if (event instanceof KeyboardEvent && MODIFIER_KEYS.has(event.key)) return
+            if (runKey.getState(view.state)?.locked) storage.lock?.onBlocked?.()
+          }
+          for (const type of ATTEMPT_EVENTS) view.dom.addEventListener(type, onAttempt, true)
+          return {
+            destroy: () => {
+              for (const type of ATTEMPT_EVENTS) view.dom.removeEventListener(type, onAttempt, true)
+            },
+          }
         },
         // the run's first edit carries the run's marker, in the same history group
         appendTransaction(trs, oldState, newState) {
@@ -174,7 +232,14 @@ export const AiRunHistory = Extension.create<unknown, RunHistoryStorage>({
             if (redo.some((s) => storage.redoGuard?.(s.runId))) return false
           }
           const run = runKey.getState(state)
-          if (!run || tr.getMeta('appendedTransaction')) return true
+          // ProseMirror marks a plugin's appended transaction only after this filter: it follows
+          // the edit that was let through (the empty line after a list), in the same history group
+          const appended = !!tr.getMeta('appendedTransaction') || (!!shown && state !== shown.state)
+          if (!run || appended) return true
+          if (run.locked && refusedWhileLocked(tr)) {
+            storage.lock?.onBlocked?.()
+            return false
+          }
           const kind = classify(tr)
           if (kind === 'ai') {
             if (run.fresh) closeHistory(tr)
@@ -182,6 +247,10 @@ export const AiRunHistory = Extension.create<unknown, RunHistoryStorage>({
             else tr.setMeta('appendedTransaction', state.tr)
           } else if (kind === 'user') {
             closeHistory(tr)
+          } else if (run.locked && !run.fresh && (tr.getMeta(OP_META) as OpMeta)?.rollback) {
+            // a failed edit taken back belongs to the step it was made in. Kept in it even when it
+            // asks to stay out of history: outside, it would map the step's earlier undo away
+            tr.setMeta('addToHistory', true).setMeta('appendedTransaction', state.tr)
           }
           return true
         },
@@ -216,6 +285,8 @@ function storageOf(editor: Editor): RunHistoryStorage {
 }
 
 export interface MarkdownRunHistory extends RunHistoryGroup {
+  /** `lock` holds the page for the run: only the run's edits land until `end` */
+  begin(runId: string, lock?: RunLock): void
   /**
    * the run changed the properties block: it rides the run's undo step. Only while a run is open
    * (a hand edit of the block is not part of any run), and only when the block really changed.
@@ -238,9 +309,11 @@ export function runHistoryOf(editor: Editor): MarkdownRunHistory {
     get activeRunId() {
       return current()?.runId ?? null
     },
-    begin(runId) {
+    begin(runId, lock) {
       if (!live()) return
-      send({ type: 'begin', runId })
+      storageOf(editor).lock = lock ?? null
+      storageOf(editor).focused = !!lock && editor.view.hasFocus()
+      send({ type: 'begin', runId, locked: !!lock })
     },
     end(runId) {
       const run = current()
@@ -251,6 +324,11 @@ export function runHistoryOf(editor: Editor): MarkdownRunHistory {
       // close the group so the user's next keystroke is a step of its own, then leave the run
       const tr = editor.state.tr.setMeta(runKey, { type: 'end', runId } satisfies RunMeta)
       editor.view.dispatch(closeHistory(tr))
+      storageOf(editor).lock = null
+      // focus went nowhere while the page was locked: hand it back, never take it from elsewhere
+      const focused = document.activeElement
+      if (storageOf(editor).focused && (!focused || focused === document.body)) editor.view.focus()
+      storageOf(editor).focused = false
     },
     recordFrontmatter(before, after) {
       if (before === after || !current()) return

@@ -725,15 +725,22 @@ async function readRemoteImage(url: string): Promise<ImageData | null> {
  * The open documents' folders, then the vault root the wiki resolver walks (a nested note's
  * vault attachments/, the Obsidian layout), realpath-resolved so a symlink escape is refused.
  * The vault is for local documents only: a bound UniWork working copy keeps its own folder.
- * `asker` is the document reading, where it is known: a bound one reads beside itself alone.
+ * `exported` is set when the bytes leave in an export, with the document exporting: a bound one
+ * reads beside itself alone, and any other reads nothing out of a working copy's folder (that copy
+ * may be locked or revoked, and its pictures are not another document's to take along).
  */
-function servedImagePath(target: string, asker?: string): Promise<string | null> {
+function servedImagePath(
+  target: string,
+  exported?: { document: string | undefined },
+): Promise<string | null> {
   const openDocs = new Set([...openPathByWc.values(), ...savePathByWc.values()])
+  const asker = exported?.document
   if (asker && uniworkIsBound(asker)) return resolveServedImagePath(target, [asker], null)
   const vaultRoot = vaultRootServesPictures(openDocs, uniworkIsBound)
     ? configuredDefaultSaveDir(app)
     : null
-  return resolveServedImagePath(target, openDocs, vaultRoot)
+  const folders = exported ? [...openDocs].filter((doc) => !uniworkIsBound(doc)) : openDocs
+  return resolveServedImagePath(target, folders, vaultRoot)
 }
 
 /**
@@ -1316,7 +1323,7 @@ function registerMarkdownIpc(): void {
       const mime = EXPORT_IMAGE_MIME_BY_EXT[extname(target).toLowerCase()]
       if (!mime || !existsSync(target)) return null
       try {
-        const served = await servedImagePath(target, docPath)
+        const served = await servedImagePath(target, { document: docPath })
         return served ? { base64: (await readFile(served)).toString('base64'), mime } : null
       } catch {
         return null

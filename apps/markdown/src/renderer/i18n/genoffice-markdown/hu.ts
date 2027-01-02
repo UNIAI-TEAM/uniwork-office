@@ -23,4 +23,6 @@ export const hu = {
   diskReload: 'Újratöltés',
   diskKeepMine: 'A saját változat megtartása',
   diskOverwrite: 'Felülírás ennek ellenére',
+  aiEditsPaused:
+    'A Mind ezen a dokumentumon dolgozik, ezért a szerkesztés szünetel. A folytatáshoz állítsa le a Mindot.',
 } satisfies Record<keyof typeof zh, string>

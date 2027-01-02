@@ -199,6 +199,8 @@ export const ms = {
   appStatusClipboardNoPicture: 'Tiada gambar pada Papan Klip',
   appStatusPicturesCompressed: '{n} gambar dimampatkan ({size} lebih kecil)',
   appStatusPicturesCompressNone: 'Tiada gambar yang perlu dimampatkan',
+  appStatusChartKeepsData:
+    'Tindakan ini akan menghilangkan sebahagian data carta, jadi carta tidak diubah',
   appStatusTransparentPick: 'Klik warna dalam gambar untuk dijadikan lut sinar',
   appStatusTransparentNone: 'Tempat itu tiada warna untuk dijadikan lut sinar',
   appStatusCutoutMediaUnsupported:

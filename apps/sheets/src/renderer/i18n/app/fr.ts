@@ -22,6 +22,14 @@ export const fr = {
   redactEnable: 'Clic droit sur une sélection pour la masquer à Mind.',
   redactNeedsSavedRow:
     "Cette ligne n'est pas encore dans le fichier. Enregistrez d'abord, puis masquez la cellule.",
+  redactSaveBlocked:
+    "Rien n'a été enregistré : la liste des cellules masquées à Mind n'est pas encore lue, et des lignes, colonnes ou feuilles ont changé. Réessayez dans un instant.",
+  redactMoveLoading:
+    "Rien n'a été modifié : l'application lit encore la liste des cellules masquées à Mind. Réessayez dans un instant.",
+  redactMoveUnread:
+    "Rien n'a été modifié : cellules masquées à Mind illisibles. Réessayez, ou enregistrez puis rouvrez le fichier.",
+  redactShowNeedsSave:
+    "Rien n'a été affiché : une nouvelle ligne ou colonne parmi les cellules masquées le serait aussi. Enregistrez d'abord.",
   redactRecoveredFromNames:
     'Une autre application a réécrit ce fichier et effacé la trace de ce qui est masqué. Les cellules masquées ont été retrouvées dans les noms du classeur ; la sauvegarde restaure la trace complète.',
 
@@ -350,6 +358,16 @@ export const fr = {
   appSparklineOutsideGrid: 'Les cellules hôtes des sparklines sortent de la grille de la feuille.',
   appSparklinesInserted:
     '{count} graphique(s) sparkline inséré(s) dans la colonne à droite de la sélection — {saveKeys} enregistre dans le fichier.',
+  appSavePivotTorn:
+    'Le tableau croisé dynamique « {name} » n’est pas dans le fichier : des lignes ou des colonnes ont été insérées, supprimées ou déplacées dans ce tableau ou dans ses données sources. Annulez cette action, puis enregistrez à nouveau.',
+  appSaveLateUnsaved:
+    'Le fichier a été écrit, mais les modifications faites pendant l’enregistrement n’y sont pas encore. Enregistrez à nouveau.',
+  appSaveNotReopened:
+    'Le fichier a été enregistré, mais n’a pas pu être rouvert. Vos modifications restent ici. Enregistrez à nouveau.',
+  appOtherWorkbookNow:
+    'Rien n’a été modifié : le classeur ou la feuille où vous avez commencé n’est plus ouvert.',
+  appSaveLateStranded:
+    'Des lignes ou des colonnes ont changé pendant l’enregistrement et ne peuvent pas être écrites avec les nouveaux tableaux. Annulez ce changement, enregistrez, puis refaites-le.',
   appSaveHeldStranded:
     "Les tableaux croisés dynamiques/tableaux ne peuvent pas être enregistrés en même temps que de nouvelles feuilles plus des modifications de lignes/colonnes — enregistrez d'abord la structure, puis ajoutez-les.",
   appSaveSecondCanceled:
@@ -1685,6 +1703,8 @@ export const fr = {
   appObjectNotOpened: 'Cet objet ne peut pas être ouvert ici',
   appCtxFloatCellPicture: 'Convertir en image flottante',
   appCellPictureFloatFailed: 'Impossible de convertir cette image de cellule en image flottante.',
+  appCutCellPicture:
+    'Impossible de couper une cellule contenant une image. Convertissez d’abord l’image en image flottante.',
   appSpellChange: 'Remplacer',
   appSpellSuggestions: 'Suggestions',
   appSpellChangeTo: 'Remplacer par',

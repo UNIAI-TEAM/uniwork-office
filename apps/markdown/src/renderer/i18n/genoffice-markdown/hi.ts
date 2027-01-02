@@ -23,4 +23,6 @@ export const hi = {
   diskReload: 'फिर से लोड करें',
   diskKeepMine: 'मेरा रखें',
   diskOverwrite: 'फिर भी अधिलेखित करें',
+  aiEditsPaused:
+    'Mind इस दस्तावेज़ पर काम कर रहा है। आपके संपादन रोक दिए गए हैं; जारी रखने के लिए Mind को रोकें।',
 } satisfies Record<keyof typeof zh, string>

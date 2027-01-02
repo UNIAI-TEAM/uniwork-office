@@ -36,6 +36,8 @@ export interface AskUniThreadProps {
   rollBack?: ((messageId: string) => { label: string; press(): void } | undefined) | undefined
   /** what a selection chip said of the question an answer was given to */
   quoteOf?: ((answerId: string) => string | undefined) | undefined
+  /** what stands under one answer, such as the mind map an editor's tool drew */
+  under?: ((answerId: string) => ReactNode) | undefined
   /** defaults to the adapter's feedback calls; null where the host cannot take a rating */
   onFeedback?: AskUniFeedbackApi | null
   /**
@@ -139,6 +141,7 @@ export function AskUniThread({
   waiting = false,
   rollBack,
   quoteOf,
+  under,
   onFeedback,
   onStatus,
   userName,
@@ -379,7 +382,18 @@ export function AskUniThread({
     const quote = m.role === 'user' && next ? quoteOf?.(next.id) : undefined
     return quote ? { ...m, quote } : m
   }
-  const turns = stored.map((m, i) => (
+  /** an entry of its own beside the turn, so the turn stays the same element as it is stored */
+  const below = (answerId: string): ReactElement[] => {
+    const node = under?.(answerId)
+    return node
+      ? [
+          <li key={`under-${answerId}`} className="askuni-v2-under">
+            {node}
+          </li>,
+        ]
+      : []
+  }
+  const turns: ReactElement[] = stored.flatMap((m, i) => [
     <AskUniTurn
       key={m.id}
       message={quoted(withKnownRows(m, knownRows), stored[i + 1])}
@@ -394,12 +408,13 @@ export function AskUniThread({
       rollBack={m.role === 'assistant' ? rollBack?.(m.id) : undefined}
       regenerateDisabled={streaming}
       feedback={onFeedback}
-    />
-  ))
-  const cut = divider ? stored.findIndex((m) => m.id === divider.afterId) : -1
+    />,
+    ...(m.role === 'assistant' ? below(m.id) : []),
+  ])
+  const cut = divider ? turns.findIndex((turn) => turn.key === divider.afterId) : -1
   if (divider && cut >= 0) {
     turns.splice(
-      cut + 1,
+      turns[cut + 1]?.key === `under-${divider.afterId}` ? cut + 2 : cut + 1,
       0,
       <li key="divider" className="askuni-v2-divider">
         {divider.text}
@@ -460,6 +475,7 @@ export function AskUniThread({
           }
           feedback={onFeedback}
         />,
+        ...below(liveMessage.id),
       )
     }
   }

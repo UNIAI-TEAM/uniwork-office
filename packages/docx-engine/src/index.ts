@@ -537,6 +537,7 @@ export {
 export { hfLineSlots } from './hf-source'
 export {
   groupAnchoredDrawings,
+  hasOwnTextOrLink,
   maxDrawingId,
   regroupDrawings,
   splitGroupParagraph,

@@ -194,6 +194,8 @@ export const vi = {
   appStatusClipboardNoPicture: 'Không có ảnh nào trên Bảng tạm',
   appStatusPicturesCompressed: 'Đã nén {n} ảnh (giảm {size})',
   appStatusPicturesCompressNone: 'Không có ảnh nào cần nén',
+  appStatusChartKeepsData:
+    'Thao tác này sẽ làm mất một phần dữ liệu của biểu đồ nên biểu đồ được giữ nguyên',
   appStatusTransparentPick: 'Bấm vào màu trong ảnh để làm trong suốt',
   appStatusTransparentNone: 'Điểm đó không có màu để làm trong suốt',
   appStatusCutoutMediaUnsupported: 'Không hỗ trợ xóa nền cho khung áp phích âm thanh/video',

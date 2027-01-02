@@ -2440,6 +2440,8 @@ let sessionRecoveryInFlight: Promise<boolean> | null = null
 /// open workbook is a real failure, not the same crash seen twice — re-opening
 /// in a loop would leave the user with a pile of dead sessions.
 const sessionRecoveryAttempted = new WeakSet<object>()
+/// Workbooks that another one took the place of.
+const clearedStates = new WeakSet<object>()
 
 /// Re-opens the workbook to get a live sidecar session and adopts its id, so
 /// reads resume instead of failing forever against a process that has never
@@ -2465,6 +2467,11 @@ export async function recoverSidecarSession(state: LazyWorkbookState): Promise<b
     // second merge input that nothing would ever close.
     const reopened = await window.desktopApi.reopenWorkbook(path)
     if (!reopened) return false
+    // another workbook was opened meanwhile, and nobody else knows this session
+    if (clearedStates.has(state)) {
+      void window.desktopApi.closeWorkbook(reopened.sessionId).catch(() => undefined)
+      return false
+    }
     // Only a recovery that produced a session counts: a cancelled prompt or a
     // transient open failure leaves the next crash signal free to retry.
     sessionRecoveryAttempted.add(state)
@@ -9372,6 +9379,7 @@ export function queueSparklineInstall(
 
 export function clearLazyState(state: LazyWorkbookState | null): void {
   if (!state) return
+  clearedStates.add(state)
   for (const timer of state.retryTimers.values()) clearTimeout(timer)
   state.retryTimers.clear()
   state.loadingKeys.clear()
@@ -9636,6 +9644,7 @@ export async function journalExternalLinkLiterals(
     column: number
     value: { kind: string; value?: number | string | boolean }
   }[],
+  journal: EditJournal,
 ): Promise<ExternalLinkLiteralJournal> {
   const workbook = runtime.univerAPI.getActiveWorkbook()
   if (!workbook) return { journaled: 0, restore: async () => {} }
@@ -9676,25 +9685,49 @@ export async function journalExternalLinkLiterals(
     patches.set(sheetId, matrix)
     journaled += 1
   }
-  const apply = async (entries: ReadonlyMap<string, CellMatrix>): Promise<void> => {
-    for (const [sheetId, matrix] of entries) {
-      const rows = Object.keys(matrix).map(Number)
-      const startRow = Math.min(...rows)
-      const endRow = Math.max(...rows)
-      const columns = rows.flatMap((row) => Object.keys(matrix[row]!).map(Number))
-      await commandService.executeCommand(SET_RANGE_VALUES_COMMAND, {
-        unitId,
-        subUnitId: sheetId,
-        range: {
-          startRow,
-          endRow,
-          startColumn: Math.min(...columns),
-          endColumn: Math.max(...columns),
-        },
-        value: matrix as Nullable<Record<number, Record<number, ICellData>>>,
-      })
+  const write = async (sheetId: string, matrix: CellMatrix): Promise<void> => {
+    const rows = Object.keys(matrix).map(Number)
+    const startRow = Math.min(...rows)
+    const endRow = Math.max(...rows)
+    const columns = rows.flatMap((row) => Object.keys(matrix[row]!).map(Number))
+    await commandService.executeCommand(SET_RANGE_VALUES_COMMAND, {
+      unitId,
+      subUnitId: sheetId,
+      range: {
+        startRow,
+        endRow,
+        startColumn: Math.min(...columns),
+        endColumn: Math.max(...columns),
+      },
+      value: matrix as Nullable<Record<number, Record<number, ICellData>>>,
+    })
+  }
+  // every edit of a cell, its format too, puts another entry into the journal
+  const entryAt = (sheetId: string, row: string, column: string) =>
+    journal.cells.get(sheetId)?.get(`${row}:${column}`)
+  const literals = new Set<ReturnType<typeof entryAt>>()
+  for (const [sheetId, matrix] of patches) {
+    await write(sheetId, matrix)
+    // now, before the next sheet is waited for: an entry made during that is the person's
+    for (const [row, cells] of Object.entries(matrix)) {
+      for (const column of Object.keys(cells)) literals.add(entryAt(sheetId, row, column))
     }
   }
-  await apply(patches)
-  return { journaled, restore: () => apply(previous) }
+  return {
+    journaled,
+    // only what is still the literal: a cell that was changed since is the person's
+    restore: async () => {
+      for (const [sheetId, matrix] of previous) {
+        const untouched: CellMatrix = {}
+        for (const [row, cells] of Object.entries(matrix)) {
+          for (const [column, cell] of Object.entries(cells)) {
+            const entry = entryAt(sheetId, row, column)
+            if (entry === undefined || !literals.has(entry)) continue
+            untouched[Number(row)] = { ...untouched[Number(row)], [Number(column)]: cell }
+          }
+        }
+        if (Object.keys(untouched).length > 0) await write(sheetId, untouched)
+      }
+    },
+  }
 }

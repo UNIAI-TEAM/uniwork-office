@@ -197,6 +197,7 @@ export const ja = {
   appStatusClipboardNoPicture: 'クリップボードに図がありません',
   appStatusPicturesCompressed: '{n} 個の図を圧縮しました ({size} 削減)',
   appStatusPicturesCompressNone: '圧縮が必要な図はありませんでした',
+  appStatusChartKeepsData: 'グラフのデータの一部が失われるため、グラフは変更されませんでした',
   appStatusTransparentPick: '透明にする色を図の中でクリックしてください',
   appStatusTransparentNone: 'その位置には透明にできる色がありません',
   appStatusCutoutMediaUnsupported:

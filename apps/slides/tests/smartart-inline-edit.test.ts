@@ -66,6 +66,25 @@ describe('a SmartArt item edited where it stands', () => {
     expect(onCommit).not.toHaveBeenCalled()
   })
 
+  it('closing the window asks about text that is not in the deck yet', () => {
+    const setTextDraft = vi.fn()
+    vi.stubGlobal('slidesApi', { setTextDraft })
+    const { editor } = show('Two')
+    const type = (text: string) =>
+      act(() => {
+        editor.value = text
+        editor.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    type('Twos')
+    expect(setTextDraft).toHaveBeenLastCalledWith(true)
+    type('Two')
+    expect(setTextDraft).toHaveBeenLastCalledWith(false)
+    type('Three')
+    act(() => root.render(null))
+    expect(setTextDraft).toHaveBeenLastCalledWith(false)
+    vi.unstubAllGlobals()
+  })
+
   it('Tab before the text and Shift+Tab type a tab too: neither changes the level of the item', () => {
     const { editor, onCommit } = show('12')
     editor.setSelectionRange(0, 0)

@@ -21,6 +21,14 @@ export const vi = {
   redactInsert: 'Ẩn',
   redactEnable: 'Nhấp chuột phải vào phần đã chọn để ẩn khỏi Mind.',
   redactNeedsSavedRow: 'Hàng này chưa có trong tệp. Hãy lưu trước, rồi ẩn ô.',
+  redactSaveBlocked:
+    'Chưa lưu: chưa đọc được danh sách ô ẩn với Mind, trong khi hàng, cột hoặc trang tính đã thay đổi. Hãy lưu lại sau giây lát.',
+  redactMoveLoading:
+    'Chưa thay đổi gì: ứng dụng còn đang đọc danh sách ô ẩn với Mind. Hãy thử lại sau giây lát.',
+  redactMoveUnread:
+    'Chưa thay đổi gì: không đọc được danh sách ô ẩn với Mind. Hãy thử lại, hoặc lưu rồi mở lại tệp. Bạn vẫn nhập được.',
+  redactShowNeedsSave:
+    'Chưa hiện ô nào: hàng hoặc cột mới thêm giữa các ô đang ẩn sẽ bị hiện theo. Hãy lưu trước, rồi thử lại.',
   redactRecoveredFromNames:
     'Ứng dụng khác đã ghi lại tệp này và làm mất bản ghi về những ô đang ẩn. Các ô bị ẩn đã được khôi phục từ các tên trong sổ làm việc; lưu sẽ khôi phục lại toàn bộ bản ghi.',
 
@@ -316,6 +324,16 @@ export const vi = {
   appSparklineOutsideGrid: 'Các ô đích của biểu đồ mini nằm ngoài lưới trang tính.',
   appSparklinesInserted:
     'Đã chèn {count} biểu đồ mini ở cột bên phải vùng chọn — {saveKeys} để lưu vào tệp.',
+  appSavePivotTorn:
+    'PivotTable "{name}" chưa có trong tệp: có hàng hoặc cột được chèn, xóa hay di chuyển bên trong bảng này hoặc trong dữ liệu nguồn của nó. Hãy hoàn tác thao tác đó rồi lưu lại.',
+  appSaveLateUnsaved:
+    'Tệp đã được ghi, nhưng những thay đổi trong lúc lưu chưa có trong đó. Hãy lưu lại lần nữa.',
+  appSaveNotReopened:
+    'Tệp đã được lưu nhưng không mở lại được. Các thay đổi của bạn vẫn còn ở đây. Hãy lưu lại lần nữa.',
+  appOtherWorkbookNow:
+    'Chưa có gì thay đổi: sổ làm việc hoặc trang tính bạn đang thao tác không còn mở nữa.',
+  appSaveLateStranded:
+    'Hàng hoặc cột đã thay đổi trong lúc lưu nên không thể ghi cùng bảng hoặc PivotTable mới. Hãy hoàn tác thay đổi đó, lưu, rồi làm lại.',
   appSaveHeldStranded:
     'Không thể lưu PivotTable/bảng cùng lúc với các trang tính mới và thay đổi hàng/cột — hãy lưu cấu trúc trước, sau đó thêm PivotTable/bảng.',
   appSaveSecondCanceled:
@@ -1602,6 +1620,7 @@ export const vi = {
   appObjectNotOpened: 'Không thể mở đối tượng này ở đây',
   appCtxFloatCellPicture: 'Chuyển thành ảnh nổi',
   appCellPictureFloatFailed: 'Không thể chuyển ảnh trong ô này thành ảnh nổi.',
+  appCutCellPicture: 'Không thể cắt ô có ảnh. Hãy chuyển ảnh thành ảnh nổi trước.',
   appSpellChange: 'Đổi',
   appSpellSuggestions: 'Gợi ý',
   appSpellChangeTo: 'Đổi thành',

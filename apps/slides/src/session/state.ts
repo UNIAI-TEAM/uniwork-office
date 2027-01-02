@@ -5,12 +5,13 @@
  * A "client" is one renderer attached to a session: an Electron webContents id on the
  * desktop, a frame instance on the web. Two clients on the same file share one Session.
  */
-import type {
-  DeckGuide,
-  OpenedPptx,
-  PageMasterKind,
-  Slide,
-  SlideSize,
+import {
+  slideIsDirty,
+  type DeckGuide,
+  type OpenedPptx,
+  type PageMasterKind,
+  type Slide,
+  type SlideSize,
 } from '@genoffice/pptx-engine'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import type { SlideUpdate } from '../shared/ipc'
@@ -124,12 +125,7 @@ export function createSession(
 }
 
 export function sessionDirty(session: Session): boolean {
-  return (
-    !!session.metaDirty ||
-    session.opened.deck.slides.some(
-      (s) => s.structureDirty || s.elements.some((el) => el.dirty || el.dirtyTransform),
-    )
-  )
+  return !!session.metaDirty || session.opened.deck.slides.some(slideIsDirty)
 }
 
 // ── Op journal (collab groundwork) ──────────────────────────────────────

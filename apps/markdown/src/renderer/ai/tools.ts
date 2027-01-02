@@ -476,6 +476,12 @@ function sniffImageExt(base64: string): string | null {
   return null
 }
 
+/** the bytes of a picture, as Mind's arrive */
+const DATA_PICTURE = /^data:image\/(?:png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/
+
+/** a picture given as its own bytes (what Mind made), not as an address to download */
+export const isOwnPicture = (url: unknown): boolean => DATA_PICTURE.test(String(url ?? ''))
+
 /** download a direct image URL, persist it beside the document, insert an image block */
 async function insertImageFromUrl(
   editor: Editor,
@@ -485,7 +491,9 @@ async function insertImageFromUrl(
   labels: { fail: string; done: string },
   onAsset?: (rel: string, base64: string) => void,
 ): Promise<ToolExecution> {
-  const fetched = await window.markdownApi.fetchImage(url)
+  // a picture Mind made arrives as its own bytes: there is nothing to download
+  const data = DATA_PICTURE.exec(url)
+  const fetched = data ? { base64: data[1]! } : await window.markdownApi.fetchImage(url)
   // never write after the user hit stop (the download may resolve long after the abort)
   if (signal?.aborted) return fail('stopped by the user; the image was not inserted', labels.fail)
   if (!fetched) return fail('download failed (the image may not be accessible)', labels.fail)
@@ -582,6 +590,14 @@ async function writeDocument(
     rendered = draft.finish()
   }
   if (editor.isDestroyed) return fail('the document was closed', label)
+  if (result.unavailable) {
+    return {
+      output:
+        'The long writer is not available for this request; the document is unchanged. Write the content yourself with apply_ops insertContent, in several calls if it is long.',
+      mutated: false,
+      summary: label,
+    }
+  }
   if (!result.ok || !result.markdown?.trim()) {
     return fail(
       `The writer produced nothing (${result.error ?? 'no output'}); the document is unchanged. Tell the user briefly and offer to try again.`,
@@ -770,8 +786,9 @@ export function executeTool(
     case 'insert_image': {
       if (editedExternally(editor)) return fail(STALE_DOC_ERROR, t('aiToolInsertImage'))
       const url = String(call.input.url ?? '')
-      if (!/^https?:\/\//.test(url)) return fail('invalid url', t('aiToolInsertImage'))
-      const refusal = imageUrls?.check(url)
+      const own = DATA_PICTURE.test(url)
+      if (!own && !/^https?:\/\//.test(url)) return fail('invalid url', t('aiToolInsertImage'))
+      const refusal = own ? null : imageUrls?.check(url)
       if (refusal) return fail(refusal, t('aiToolInsertImage'))
       return insertImageFromUrl(
         editor,

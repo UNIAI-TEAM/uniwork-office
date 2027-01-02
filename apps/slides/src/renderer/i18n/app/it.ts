@@ -202,6 +202,8 @@ export const it = {
   appStatusClipboardNoPicture: 'Negli Appunti non è presente alcuna immagine',
   appStatusPicturesCompressed: '{n} immagini compresse ({size} in meno)',
   appStatusPicturesCompressNone: 'Nessuna immagine richiedeva la compressione',
+  appStatusChartKeepsData:
+    'Parte dei dati del grafico andrebbe persa, quindi il grafico non è stato modificato',
   appStatusTransparentPick: 'Fare clic sul colore dell’immagine da rendere trasparente',
   appStatusTransparentNone: 'In quel punto non c’è alcun colore da rendere trasparente',
   appStatusCutoutMediaUnsupported:

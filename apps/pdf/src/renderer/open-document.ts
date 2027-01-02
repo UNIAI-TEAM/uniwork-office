@@ -70,6 +70,13 @@ export class StaleSourceError extends Error {
   }
 }
 
+/** another document was opened while this one was being read: nothing more of it is applied */
+export class SupersededLoadError extends StaleSourceError {
+  constructor(readonly numPages: number) {
+    super()
+  }
+}
+
 export async function loadPdfForView(
   api: PdfFileRangeApi,
   path: () => string,

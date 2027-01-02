@@ -96,7 +96,7 @@ const IMAGE_EDIT_TOOLS: readonly string[] = [
 ]
 
 /** tools that save the file and rewrite it on disk / on the server: never on a UniWork-bound document (policy Q3, Q4) */
-const FILE_LEVEL_TOOLS: readonly string[] = [
+export const FILE_LEVEL_TOOLS: readonly string[] = [
   'set_page_size',
   'crop_pages',
   'replace_pages',
@@ -156,6 +156,55 @@ function selectionLines(sel: PdfSelection, pictureSent: boolean): string[] {
     )
   }
   return lines
+}
+
+/** every dependency that writes: none of them acts once the person has stopped the turn */
+const WRITING_DEPS = [
+  'addRedactions',
+  'addMarkup',
+  'insertBlankPage',
+  'setPageSize',
+  'cropPages',
+  'replacePages',
+  'extractPages',
+  'splitPdf',
+  'splitPages',
+  'mergePages',
+  'setStamps',
+  'addNote',
+  'replyToThread',
+  'editNote',
+  'deleteMarkups',
+  'deleteNoteThread',
+  'editText',
+  'moveTextBlock',
+  'insertText',
+  'addFormMark',
+  'updateTextInsert',
+  'moveTextInsert',
+  'deleteTextInsert',
+  'applyOps',
+  'insertImage',
+  'transformImage',
+  'replaceImage',
+  'deleteImage',
+  'createDocument',
+  'draftServerComment',
+] as const satisfies readonly (keyof PdfAiDeps)[]
+
+/** `deps` as a tool of the turn `signal` belongs to may use them: a late one writes nothing */
+function untilStopped(deps: PdfAiDeps, signal: AbortSignal | undefined): PdfAiDeps {
+  if (!signal) return deps
+  const gated: Record<string, unknown> = { ...deps }
+  for (const name of WRITING_DEPS) {
+    const write = deps[name] as ((...args: unknown[]) => unknown) | undefined
+    if (!write) continue
+    gated[name] = (...args: unknown[]) => {
+      if (signal.aborted) throw new Error('stopped by the user; nothing was changed')
+      return write(...args)
+    }
+  }
+  return gated as unknown as PdfAiDeps
 }
 
 export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
@@ -250,7 +299,7 @@ export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
         }
       }
       const refused = scope ? scopeRefusal(call, scope) : null
-      return refused ?? executePdfTool(deps, call, signal)
+      return refused ?? executePdfTool(untilStopped(deps, signal), call, signal)
     },
   }
 }

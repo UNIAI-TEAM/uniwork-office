@@ -147,7 +147,11 @@ describe('handleSave on a CSV session whose save needs two phases', () => {
       getRange: () => ({ getDisplayValues: () => [['edited']], getRawValues: () => [['edited']] }),
       getSheet: () => ({}),
     }
-    const workbook = { getActiveSheet: () => sheet, getSheets: () => [sheet] }
+    const workbook = {
+      getActiveSheet: () => sheet,
+      getSheets: () => [sheet],
+      getSheetBySheetId: (id: string) => (id === 'sheet-1' ? sheet : null),
+    }
     ctx.univerRef = { current: { univerAPI: { getActiveWorkbook: () => workbook } } } as never
     ctx.openLazyWorkbook = vi.fn(async () => true) as never
     return ctx

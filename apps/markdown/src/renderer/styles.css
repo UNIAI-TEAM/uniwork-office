@@ -3567,3 +3567,15 @@ div.tiptap-mathematics-render {
   font-size: 13px;
   color: var(--text-muted);
 }
+
+/* why typing does nothing while a Mind turn holds the page */
+.ai-edits-paused {
+  margin: 0 12px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--warning-border);
+  border-radius: 6px;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-size: 12px;
+  line-height: 1.4;
+}

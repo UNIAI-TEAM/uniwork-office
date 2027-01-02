@@ -201,6 +201,8 @@ export const pl = {
   appStatusClipboardNoPicture: 'W Schowku nie ma obrazu',
   appStatusPicturesCompressed: 'Skompresowano obrazy: {n} (mniej o {size})',
   appStatusPicturesCompressNone: 'Żaden obraz nie wymagał kompresji',
+  appStatusChartKeepsData:
+    'Spowodowałoby to utratę części danych wykresu, więc wykres nie został zmieniony',
   appStatusTransparentPick: 'Kliknij na obrazie kolor, który ma być przezroczysty',
   appStatusTransparentNone: 'W tym miejscu nie ma koloru, który można ustawić jako przezroczysty',
   appStatusCutoutMediaUnsupported:

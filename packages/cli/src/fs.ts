@@ -5,6 +5,7 @@ import {
   closeSync,
   constants,
   existsSync,
+  fsyncSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -301,12 +302,35 @@ function lockFile(lock: string): () => void {
   }
 }
 
+/** a refused flush (cloud folder, AV lock, no fsync there) weakens durability only */
+const TOLERATED_SYNC_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'EINVAL', 'ENOSYS'])
+
+function flush(fd: number): void {
+  try {
+    fsyncSync(fd)
+  } catch (err) {
+    if (!TOLERATED_SYNC_CODES.has(errorCode(err))) throw err
+  }
+}
+
+/** a file of ours that is about to be the only copy of something */
+function writeFlushed(path: string, bytes: Uint8Array | string): void {
+  writeFileSync(path, bytes)
+  const fd = openSync(path, 'r+')
+  try {
+    flush(fd)
+  } finally {
+    closeSync(fd)
+  }
+}
+
 /** writes `bytes` over `abs`; a failure says whether the file had been opened, so truncated */
 function overwrite(abs: string, bytes: Uint8Array | string): void {
   const fd = openSync(abs, 'w')
   try {
     try {
       writeFileSync(fd, bytes)
+      flush(fd)
     } finally {
       closeSync(fd)
     }
@@ -330,13 +354,13 @@ function writeInPlaceFromAway(abs: string, bytes: Uint8Array | string): void {
   let spent = true
   try {
     const staged = join(stage, basename(abs))
-    writeFileSync(staged, bytes)
+    writeFlushed(staged, bytes)
     const unlock = lockFile(lock)
     try {
       // a file that cannot be backed up is not opened
       const before = readFileSync(abs)
       const copy = join(stage, BEFORE)
-      writeFileSync(copy, before)
+      writeFlushed(copy, before)
       mkdirSync(held, { recursive: true, mode: 0o700 })
       const first = !isThere(join(held, FIRST))
       const backup = join(held, first ? FIRST : LATEST)

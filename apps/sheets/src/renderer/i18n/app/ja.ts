@@ -22,6 +22,14 @@ export const ja = {
   redactEnable: '選択範囲を右クリックしてMindから隠します。',
   redactNeedsSavedRow:
     'この行はまだファイルに保存されていません。保存してからセルを非表示にしてください。',
+  redactSaveBlocked:
+    '保存されていません。Mind に非表示のセルの一覧がまだ読み込まれておらず、行・列・シートが変更されています。少し待ってからもう一度保存してください。',
+  redactMoveLoading:
+    '何も変更されていません。Mind に非表示のセルをまだ読み込んでいます。少し待ってからもう一度お試しください。',
+  redactMoveUnread:
+    '何も変更されていません。Mind に非表示のセルを読み込めませんでした。もう一度試すか、保存して開き直してください。',
+  redactShowNeedsSave:
+    '何も表示されていません。非表示のセルの間の新しい行や列も表示されてしまいます。先に保存してからお試しください。',
   redactRecoveredFromNames:
     '別のアプリがこのファイルを書き換え、非表示にする情報を記録した部品が失われました。非表示のセルはワークブックの名前から復元されました。保存すれば完全な記録が書き戻されます。',
 
@@ -332,6 +340,16 @@ export const ja = {
   appSparklineOutsideGrid: 'スパークラインの配置先セルがワークシートのグリッド外です。',
   appSparklinesInserted:
     'スパークラインを {count} 個挿入しました（選択範囲の右隣の列）。{saveKeys} でファイルに保存します。',
+  appSavePivotTorn:
+    'ピボットテーブル「{name}」はファイルに含まれていません。テーブル内または元データ内で行か列が挿入、削除、または移動されました。その操作を元に戻してから、もう一度保存してください。',
+  appSaveLateUnsaved:
+    'ファイルは書き込まれましたが、保存中の変更はまだ含まれていません。もう一度保存してください。',
+  appSaveNotReopened:
+    'ファイルは保存されましたが、開き直せませんでした。変更はここに残っています。もう一度保存してください。',
+  appOtherWorkbookNow:
+    '何も変更されていません。操作を始めたブックまたはシートは、もう開かれていません。',
+  appSaveLateStranded:
+    '保存中に行または列が変更されたため、新しいテーブルやピボットテーブルと一緒に書き込めません。その変更を元に戻して保存し、もう一度行ってください。',
   appSaveHeldStranded:
     'ピボットテーブル/テーブルは、新規シートと行列の変更と同時には保存できません。先に構造を一度保存してから、ピボットテーブル/テーブルを追加してください。',
   appSaveSecondCanceled:
@@ -1658,6 +1676,8 @@ export const ja = {
   appObjectNotOpened: 'このオブジェクトはここでは開けません',
   appCtxFloatCellPicture: 'フローティング画像に変換',
   appCellPictureFloatFailed: 'このセル内の画像をフローティング画像に変換できませんでした。',
+  appCutCellPicture:
+    '画像のあるセルは切り取れません。先に画像をフローティング画像に変換してください。',
   appSpellChange: '修正',
   appSpellSuggestions: '候補一覧',
   appSpellChangeTo: '修正候補',

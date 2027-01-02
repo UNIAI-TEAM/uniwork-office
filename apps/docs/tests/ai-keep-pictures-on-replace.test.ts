@@ -3,6 +3,7 @@ import { Editor } from '@tiptap/core'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { buildDocContext, serializeRangeToHtml } from '../src/renderer/ai/protocol'
 import { executeTool } from '../src/renderer/ai/tools'
+import { applyRevisionsBy } from '../src/renderer/editor/revisions'
 import { setModuleLang } from '../src/renderer/i18n/locale'
 
 interface JsonNode {
@@ -53,7 +54,13 @@ function pictureCount(editor: Editor): number {
   return n
 }
 
-const replace = (editor: Editor, start: number, end: number, html: string) =>
+const replace = (
+  editor: Editor,
+  start: number,
+  end: number,
+  html: string,
+  track?: { author: string },
+) =>
   executeTool(
     editor,
     {
@@ -62,6 +69,7 @@ const replace = (editor: Editor, start: number, end: number, html: string) =>
       input: { startBlockIndex: start, endBlockIndex: end, html },
     },
     NUM_IDS,
+    track,
   )
 
 setModuleLang('en')
@@ -92,6 +100,24 @@ describe('pictures are visible to the model and survive a block rewrite when ech
       '1 picture(s) that were in the replaced range are not in the new content',
     )
     expect(pictureCount(editor)).toBe(0)
+  })
+
+  it('with tracking on, a replaced picture is a deletion: Reject brings it back', async () => {
+    const track = { author: 'Mind' }
+    const rewrite = async () => {
+      const editor = createEditor([para([picture()]), para([text('Body')])])
+      await replace(editor, 0, 0, '<p>New intro</p>', track)
+      return editor
+    }
+    const rejected = await rewrite()
+    applyRevisionsBy(rejected, track.author, 'reject')
+    expect(pictureCount(rejected)).toBe(1)
+    expect(rejected.state.doc.textContent).toBe('Body')
+
+    const accepted = await rewrite()
+    applyRevisionsBy(accepted, track.author, 'accept')
+    expect(pictureCount(accepted)).toBe(0)
+    expect(accepted.state.doc.textContent).toBe('New introBody')
   })
 
   it('echoing the img ref keeps the picture, placed where the tag sits, with no warning', async () => {

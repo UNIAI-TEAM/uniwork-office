@@ -1,4 +1,5 @@
 import { Mark, type Editor } from '@tiptap/core'
+import type { Transaction } from '@tiptap/pm/state'
 import { redactProps } from '@genoffice/docx-engine'
 import { REDACT_MARK, sanitizeLabel } from '../ai/redact'
 import { REDACT_RPR_RE, redactLabelIn } from './redact-rpr'
@@ -119,6 +120,15 @@ export const DocRedaction = Mark.create({
     }
   },
 })
+
+/**
+ * Every mark off a range except the Hide from AI one: clearing formatting is not
+ * un-hiding, which only its own command does.
+ */
+export function removeMarksKeepingHidden(tr: Transaction, from: number, to: number): void {
+  for (const type of Object.values(tr.doc.type.schema.marks))
+    if (type.name !== REDACT_MARK) tr.removeMark(from, to, type)
+}
 
 /**
  * Whether any part of a range carries the redaction mark.

@@ -36,7 +36,7 @@ test('measurement preferences follow open editors, preserve file contents and su
     await slides.getByRole('button', { name: 'Design', exact: true }).click()
     await slides.getByRole('button', { name: 'Slide Size', exact: true }).click()
     await slides.getByRole('button', { name: 'Custom Size…', exact: true }).click()
-    return slides.getByRole('dialog').getByRole('combobox')
+    return slides.getByRole('dialog').getByRole('button', { name: 'Units', exact: true })
   }
   try {
     await copyFile(join(__dirname, 'assets/justify-pagegap-fr.docx'), doc)
@@ -98,7 +98,7 @@ test('measurement preferences follow open editors, preserve file contents and su
       const tabs = await window.aiOfficeTabs.list()
       await window.aiOfficeTabs.activate(tabs.find((tab) => tab.kind === 'slides')!.id)
     })
-    await expect(await slideSize(slides)).toHaveValue('pi')
+    await expect(await slideSize(slides)).toHaveText('pi')
     await slides.getByRole('button', { name: 'Cancel', exact: true }).click()
 
     const sheets = await openFile(book, 'sheets')

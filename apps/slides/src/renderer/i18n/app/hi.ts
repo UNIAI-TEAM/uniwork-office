@@ -202,6 +202,7 @@ export const hi = {
   appStatusClipboardNoPicture: 'क्लिपबोर्ड पर कोई चित्र नहीं है',
   appStatusPicturesCompressed: '{n} चित्र संपीड़ित किए गए ({size} कम)',
   appStatusPicturesCompressNone: 'किसी चित्र को संपीड़ित करने की आवश्यकता नहीं थी',
+  appStatusChartKeepsData: 'इससे चार्ट का कुछ डेटा खो जाता, इसलिए चार्ट नहीं बदला गया',
   appStatusTransparentPick: 'चित्र में उस रंग पर क्लिक करें जिसे पारदर्शी बनाना है',
   appStatusTransparentNone: 'उस स्थान पर पारदर्शी बनाने के लिए कोई रंग नहीं है',
   appStatusCutoutMediaUnsupported:

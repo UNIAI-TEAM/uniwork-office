@@ -22,6 +22,14 @@ export const pl = {
   redactEnable: 'Kliknij prawym na zaznaczeniu, aby ukryć je przed Mind.',
   redactNeedsSavedRow:
     'Ten wiersz nie jest jeszcze w pliku. Zapisz najpierw, a potem ukryj komórkę.',
+  redactSaveBlocked:
+    'Nic nie zapisano: lista komórek ukrytych przed Mind nie została jeszcze wczytana, a zmieniły się wiersze, kolumny lub arkusze. Zapisz ponownie za chwilę.',
+  redactMoveLoading:
+    'Nic nie zmieniono: aplikacja wciąż odczytuje, które komórki są ukryte przed Mind. Spróbuj ponownie za chwilę.',
+  redactMoveUnread:
+    'Nic nie zmieniono: nie odczytano komórek ukrytych przed Mind. Spróbuj ponownie albo zapisz plik i otwórz go na nowo.',
+  redactShowNeedsSave:
+    'Niczego nie pokazano: nowy wiersz lub kolumna między ukrytymi komórkami też byłyby widoczne. Najpierw zapisz.',
   redactRecoveredFromNames:
     'Inna aplikacja zapisała ten plik od nowa i usunęła rejestr tego, co jest ukryte. Ukryte komórki odtworzono z nazw w skoroszycie; zapisanie przywraca pełny rejestr.',
 
@@ -331,6 +339,16 @@ export const pl = {
   appSparklineOutsideGrid: 'Komórki docelowe wykresów przebiegu w czasie leżą poza siatką arkusza.',
   appSparklinesInserted:
     'Wstawiono {count} wykres(y) przebiegu w czasie w kolumnie na prawo od zaznaczenia — {saveKeys} zapisuje do pliku.',
+  appSavePivotTorn:
+    'Tabeli przestawnej „{name}” nie ma w pliku: wstawiono, usunięto lub przeniesiono wiersze albo kolumny w jej obrębie lub w danych źródłowych. Cofnij to i zapisz ponownie.',
+  appSaveLateUnsaved:
+    'Plik został zapisany, ale zmian wprowadzonych podczas zapisywania jeszcze w nim nie ma. Zapisz ponownie.',
+  appSaveNotReopened:
+    'Plik został zapisany, ale nie udało się go ponownie otworzyć. Twoje zmiany pozostają tutaj. Zapisz ponownie.',
+  appOtherWorkbookNow:
+    'Nic nie zmieniono: skoroszyt lub arkusz, w którym rozpoczęto, nie jest już otwarty.',
+  appSaveLateStranded:
+    'Wiersze lub kolumny zmieniły się podczas zapisywania i nie można ich zapisać razem z nowymi tabelami. Cofnij tę zmianę, zapisz i wprowadź ją ponownie.',
   appSaveHeldStranded:
     'Tabel przestawnych/tabel nie można zapisać razem z nowymi arkuszami i zmianami wierszy/kolumn — najpierw zapisz strukturę, a potem dodaj tabele przestawne/tabele.',
   appSaveSecondCanceled:
@@ -1634,6 +1652,8 @@ export const pl = {
   appCtxFloatCellPicture: 'Konwertuj na obraz swobodny',
   appCellPictureFloatFailed:
     'Nie udało się przekonwertować tego obrazu w komórce na obraz swobodny.',
+  appCutCellPicture:
+    'Nie można wyciąć komórki z obrazem. Najpierw przekonwertuj obraz na swobodny.',
   appSpellChange: 'Zmień',
   appSpellSuggestions: 'Sugestie',
   appSpellChangeTo: 'Zmień na',

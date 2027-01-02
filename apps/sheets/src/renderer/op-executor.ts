@@ -61,6 +61,7 @@ import {
   streamedRefSheetList,
   type StreamedRefSheet,
 } from './plan-operations'
+import { moveRefusalAfterWait } from './redact-move-gate'
 import {
   beginUndoBatch,
   changeRunning,
@@ -179,8 +180,9 @@ export interface ApplyPlanOptions {
   verifyBeforeApply?: () => ApplyOutcome | null
   /** Plans that can only be built once the ones before them have applied (a
    * sheet they write to is added there); they apply in the same undo step.
-   * `ops` are theirs as far as known ahead: what does not depend on the
-   * workbook is checked on them before anything applies. */
+   * `ops` are the whole batch as far as known ahead, the first plan's among
+   * them: what does not depend on the workbook is checked on it before
+   * anything applies. */
   then?: { ops: readonly WorkbookOperation[]; plans: ReadonlyArray<() => ChangePlan> }
   /** Status-bar text on success; null keeps the status bar as is. */
   successMessage?: string | null
@@ -204,6 +206,52 @@ const SHEET_LIFECYCLE_OPS = new Set([
   'rename_sheet',
 ])
 
+/** Ops that add, remove, move or rename rows, columns or sheets (see redact-move-gate.ts). */
+const MOVING_OPS = new Set([
+  'insert_rows',
+  'delete_rows',
+  'insert_cols',
+  'delete_cols',
+  'add_table_row',
+  'delete_table_row',
+  'add_table_column',
+  'delete_table_column',
+  'add_sheet',
+  'delete_sheet',
+  'duplicate_sheet',
+  'move_sheet',
+  'rename_sheet',
+])
+
+/**
+ * A WebP drawn again as PNG, as much of the web's pictures are WebP and the xlsx holds PNG, JPEG or
+ * GIF. Anything else, and a WebP that cannot be drawn, is returned as it came.
+ */
+async function webpAsPng(base64: string): Promise<string> {
+  try {
+    const head = atob(base64.slice(0, 16))
+    if (!head.startsWith('RIFF') || head.slice(8, 12) !== 'WEBP') return base64
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }))
+    try {
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+      const png = await canvas.convertToBlob({ type: 'image/png' })
+      const url = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result))
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(png)
+      })
+      return url.slice(url.indexOf(',') + 1)
+    } finally {
+      bitmap.close()
+    }
+  } catch {
+    return base64
+  }
+}
+
 /**
  * Image bytes load BEFORE any drift check and the (synchronous) mutation
  * loop, so a slow disk read can never interleave with edits.
@@ -217,16 +265,19 @@ export async function prefetchOpImages(
     let dataUrl: string
     let mediaType: string
     // file:// = a generated image in the local store (fetchImage resolves it); data: = a
-    // cloud-generated image on the web (fetchImage decodes it in place)
+    // generated image that holds its own bytes (the desktop's download takes web addresses only)
     if (/^(https?|file):\/\//i.test(op.path) || /^data:image\//i.test(op.path)) {
-      const fetched = await window.desktopApi.fetchImage(op.path)
+      const fetched = op.path.startsWith('data:')
+        ? { base64: op.path.slice(op.path.indexOf(',') + 1) }
+        : await window.desktopApi.fetchImage(op.path)
       if (!fetched) throw new Error(t('appCannotReadImage'))
+      const base64 = await webpAsPng(fetched.base64)
       // Trust the bytes, not the Content-Type header the handler echoed
-      const sniffed = sniffImageMime(fetched.base64)
+      const sniffed = sniffImageMime(base64)
       if (!sniffed) {
         throw new Error('The downloaded image is not PNG/JPEG/GIF — pick another image URL.')
       }
-      dataUrl = `data:${sniffed};base64,${fetched.base64}`
+      dataUrl = `data:${sniffed};base64,${base64}`
       mediaType = sniffed
     } else {
       const image = await window.desktopApi.readLocalImage({ path: op.path })
@@ -370,7 +421,7 @@ async function applyChangePlanNow(
       }
     }
   }
-  const known = [...opsOf(plan), ...(options.then?.ops ?? [])]
+  const known = options.then?.ops.length ? [...options.then.ops] : opsOf(plan)
   if (
     known.some((op) => op.op === 'move_range') &&
     (known.length !== 1 ||
@@ -391,6 +442,10 @@ async function applyChangePlanNow(
     }
     imageData = await prefetchOpImages(known)
     await precheck(plan)
+    if (plan.sheetRenames.length > 0 || known.some((op) => MOVING_OPS.has(op.op))) {
+      const reason = await moveRefusalAfterWait()
+      if (reason !== null) return { ok: false, reason }
+    }
     const stale = options.verifyBeforeApply?.()
     if (stale) return stale
     undoBatch = beginUndoBatch(runtime)
@@ -553,6 +608,7 @@ async function applyChangePlanNow(
     }
     await runPlan(plan)
     for (const next of options.then?.plans ?? []) {
+      ifStillHere()
       const later = next()
       await whileBatchWaits(precheck(later))
       await runPlan(later)

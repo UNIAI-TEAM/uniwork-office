@@ -21,6 +21,13 @@ export const zhTW = {
   redactInsert: '隱藏',
   redactEnable: '選中儲存格後右鍵，即可對 Mind 隱藏。',
   redactNeedsSavedRow: '這一列還沒存進檔案。請先存檔，再隱藏其中的儲存格。',
+  redactSaveBlocked:
+    '尚未儲存：還沒讀到對 Mind 隱藏的儲存格清單，而列、欄或工作表已有變更。請稍後再儲存。',
+  redactMoveLoading: '沒有任何變更：應用程式還在讀取哪些儲存格對 Mind 隱藏。請稍後再試。',
+  redactMoveUnread:
+    '沒有任何變更：無法讀取對 Mind 隱藏的儲存格。請再試一次，或儲存後重新開啟檔案。你仍可繼續輸入。',
+  redactShowNeedsSave:
+    '沒有顯示任何儲存格：隱藏的儲存格之間新增的列或欄還沒存進檔案，也會一併顯示。請先存檔，再試一次。',
   redactRecoveredFromNames:
     '這個檔案被其他軟體改寫過，記錄隱藏內容的元件不見了。已從活頁簿裡的名稱找回隱藏的儲存格；存檔一次即可還原完整記錄。',
 
@@ -289,6 +296,13 @@ export const zhTW = {
   appSparklineNoSpace: '選取範圍右側沒有放走勢圖的空間。',
   appSparklineOutsideGrid: '走勢圖的目標儲存格超出工作表格線範圍。',
   appSparklinesInserted: '已插入 {count} 個走勢圖（選取範圍右側欄），{saveKeys} 儲存進檔案。',
+  appSavePivotTorn:
+    '樞紐分析表「{name}」未寫入檔案：在其內部或其來源資料中插入、刪除或移動了列或欄。請復原該操作，然後再次儲存。',
+  appSaveLateUnsaved: '檔案已寫入，但儲存期間所做的變更尚未包含在內。請再次儲存。',
+  appSaveNotReopened: '檔案已儲存，但無法重新開啟。您的變更仍保留在這裡。請再次儲存。',
+  appOtherWorkbookNow: '未做任何變更：您開始操作時的活頁簿或工作表已不再開啟。',
+  appSaveLateStranded:
+    '儲存期間列或欄發生了變更，無法與新的表格或樞紐分析表一起寫入。請復原該變更，儲存後再重新操作。',
   appSaveHeldStranded:
     '樞紐分析表/表格與新增工作表 + 列欄變更沒辦法一次儲存——先儲存一次結構，再新增樞紐分析表/表格。',
   appSaveSecondCanceled: '第二段儲存被取消——結構已儲存，樞紐分析表/表格/已定義名稱尚未寫入。',
@@ -1499,6 +1513,7 @@ export const zhTW = {
   appObjectNotOpened: '此物件無法在這裡開啟',
   appCtxFloatCellPicture: '轉換為浮動圖片',
   appCellPictureFloatFailed: '無法將此儲存格圖片轉換為浮動圖片。',
+  appCutCellPicture: '無法剪下含圖片的儲存格。請先將圖片轉換為浮動圖片。',
   appSpellChange: '變更',
   appSpellSuggestions: '建議',
   appSpellChangeTo: '變更為',

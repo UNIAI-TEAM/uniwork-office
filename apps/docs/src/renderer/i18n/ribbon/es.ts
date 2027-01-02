@@ -1249,7 +1249,7 @@ export const es = {
   ribbonCmpDlgLabelReason: 'Cada diferencia lleva el nombre del lado del documento revisado',
   ribbonCmpDlgNewDoc: 'Documento nuevo',
   ribbonCmpDlgNewOnlyReason:
-    'Los comentarios, los encabezados y pies de página y las notas solo se comparan cuando los cambios se muestran en un documento nuevo.',
+    'Los comentarios, los encabezados y pies de página, las notas, los cuadros de texto y los campos solo se comparan cuando los cambios se muestran en un documento nuevo.',
   ribbonCmpDlgNotes: 'Notas al pie y notas al final',
   ribbonCmpDlgOriginal: 'Documento original',
   ribbonCmpDlgOriginalLabelHint:

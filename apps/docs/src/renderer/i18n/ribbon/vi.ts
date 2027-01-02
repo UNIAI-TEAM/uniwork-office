@@ -1225,7 +1225,7 @@ export const vi = {
   ribbonTfxReflectVariations: 'Biến thể phản chiếu',
   ribbonTfxShadowOuter: 'Bên ngoài',
   ribbonTfxSolidLine: 'Đường liền nét',
-  ribbonTfxTextFill: 'Màu nền văn bản',
+  ribbonTfxTextFill: 'Màu tô chữ',
   ribbonTfxTextOutline: 'Viền ngoài văn bản',
   ribbonWrapStyle: 'Kiểu ngắt dòng',
   ribbonAutoCropNothing: 'Hình ảnh không có viền để cắt',
@@ -1260,7 +1260,7 @@ export const vi = {
   ribbonCmpDlgLabelReason: 'Mọi khác biệt đều mang tên ở phía tài liệu đã sửa đổi',
   ribbonCmpDlgNewDoc: 'Tài liệu mới',
   ribbonCmpDlgNewOnlyReason:
-    'Chú thích, đầu trang và chân trang và cước chú chỉ được so sánh khi thay đổi được hiện trong tài liệu mới.',
+    'Chú thích, đầu trang và chân trang, cước chú, hộp văn bản và trường chỉ được so sánh khi thay đổi được hiện trong tài liệu mới.',
   ribbonCmpDlgNotes: 'Cước chú và chú thích cuối',
   ribbonCmpDlgOriginal: 'Tài liệu gốc',
   ribbonCmpDlgOriginalLabelHint:

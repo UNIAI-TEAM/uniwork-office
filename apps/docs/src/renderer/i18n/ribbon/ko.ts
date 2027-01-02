@@ -1247,7 +1247,7 @@ export const ko = {
   ribbonCmpDlgLabelReason: '모든 차이점에는 수정된 문서 쪽의 이름이 표시됩니다',
   ribbonCmpDlgNewDoc: '새 문서',
   ribbonCmpDlgNewOnlyReason:
-    '메모, 머리글 및 바닥글, 각주 및 미주는 변경 내용을 새 문서에 표시할 때만 비교됩니다.',
+    '메모, 머리글 및 바닥글, 각주 및 미주, 텍스트 상자, 필드는 변경 내용을 새 문서에 표시할 때만 비교됩니다.',
   ribbonCmpDlgNotes: '각주 및 미주',
   ribbonCmpDlgOriginal: '원본 문서',
   ribbonCmpDlgOriginalLabelHint: '원본 문서의 변경 내용 중 만든 이가 없는 것에 이 이름이 붙습니다',

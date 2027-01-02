@@ -196,6 +196,7 @@ export const cs = {
   appStatusClipboardNoPicture: 'Ve schránce není žádný obrázek',
   appStatusPicturesCompressed: 'Zkomprimované obrázky: {n} (úspora {size})',
   appStatusPicturesCompressNone: 'Žádný obrázek nebylo potřeba komprimovat',
+  appStatusChartKeepsData: 'Tím by se ztratila část dat grafu, proto graf nebyl změněn',
   appStatusTransparentPick: 'Klikněte v obrázku na barvu, která má být průhledná',
   appStatusTransparentNone: 'V tomto místě není žádná barva, kterou by šlo zprůhlednit',
   appStatusCutoutMediaUnsupported:

@@ -21,6 +21,14 @@ export const en = {
   redactInsert: 'Hide',
   redactEnable: 'Right-click a selection to hide it from Mind.',
   redactNeedsSavedRow: 'This row is not in the file yet. Save first, then hide a cell in it.',
+  redactSaveBlocked:
+    'Nothing was saved: the list of cells hidden from Mind has not been read yet, and rows, columns or sheets have changed. Save again in a moment.',
+  redactMoveLoading:
+    'Nothing was changed: the app is still reading which cells are hidden from Mind. Try again in a moment.',
+  redactMoveUnread:
+    'Nothing was changed: the cells hidden from Mind could not be read. Try again, or save and reopen the file. Typing still works.',
+  redactShowNeedsSave:
+    'Nothing was shown: a new row or column among the hidden cells would be shown as well. Save first, then try again.',
   redactRecoveredFromNames:
     'Another app rewrote this file and dropped the record of what is hidden. The hidden cells were recovered from the names in the workbook; saving restores the full record.',
 
@@ -310,6 +318,16 @@ export const en = {
   appSparklineOutsideGrid: 'The sparkline host cells fall outside the worksheet grid.',
   appSparklinesInserted:
     'Inserted {count} sparkline(s) in the column right of the selection — {saveKeys} saves to the file.',
+  appSavePivotTorn:
+    'PivotTable "{name}" is not in the file: rows or columns were inserted, deleted or moved inside it or its source data. Undo that, then save again.',
+  appSaveLateUnsaved:
+    'The file was written, but changes made during the save are not in it yet. Save again.',
+  appSaveNotReopened:
+    'The file was saved but could not be opened again. Your changes stay here. Save again.',
+  appOtherWorkbookNow:
+    'Nothing was changed: the workbook or sheet you started this in is no longer open.',
+  appSaveLateStranded:
+    'Rows or columns changed during the save, so the new tables or PivotTables cannot be written with them. Undo that change, save, then make it again.',
   appSaveHeldStranded:
     'PivotTables/tables cannot be saved together with new sheets plus row/column changes — save the structure first, then add the PivotTables/tables.',
   appSaveSecondCanceled:
@@ -1584,6 +1602,8 @@ export const en = {
   appObjectNotOpened: 'This object cannot be opened here',
   appCtxFloatCellPicture: 'Convert to Floating Image',
   appCellPictureFloatFailed: "Couldn't convert this cell picture to a floating picture.",
+  appCutCellPicture:
+    "A cell with a picture can't be cut. Convert the picture to a floating image first.",
   appSpellChange: 'Change',
   appSpellSuggestions: 'Suggestions',
   appSpellChangeTo: 'Change to',

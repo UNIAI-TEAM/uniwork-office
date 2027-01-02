@@ -22,6 +22,14 @@ export const de = {
   redactEnable: 'Rechtsklick auf eine Auswahl, um sie vor Mind zu verbergen.',
   redactNeedsSavedRow:
     'Diese Zeile ist noch nicht in der Datei. Bitte zuerst speichern und dann die Zelle ausblenden.',
+  redactSaveBlocked:
+    'Es wurde nichts gespeichert: Die Liste der vor Mind verborgenen Zellen ist noch nicht gelesen, und Zeilen, Spalten oder Blätter haben sich geändert. Bitte gleich noch einmal speichern.',
+  redactMoveLoading:
+    'Nichts wurde geändert: Die App liest noch, welche Zellen vor Mind verborgen sind. Bitte gleich noch einmal versuchen.',
+  redactMoveUnread:
+    'Nichts geändert: Die vor Mind verborgenen Zellen sind nicht lesbar. Erneut versuchen oder speichern und neu öffnen.',
+  redactShowNeedsSave:
+    'Nichts eingeblendet: Eine neue Zeile oder Spalte zwischen den verborgenen Zellen würde mit sichtbar. Zuerst speichern.',
   redactRecoveredFromNames:
     'Eine andere App hat diese Datei neu geschrieben und den Eintrag darüber, was ausgeblendet ist, verworfen. Die ausgeblendeten Zellen wurden aus den Namen in der Arbeitsmappe wiederhergestellt; beim Speichern wird der vollständige Eintrag zurückgeschrieben.',
 
@@ -338,6 +346,16 @@ export const de = {
   appSparklineOutsideGrid: 'Die Zielzellen der Sparklines liegen außerhalb des Tabellenrasters.',
   appSparklinesInserted:
     '{count} Sparkline(s) in der Spalte rechts neben der Auswahl eingefügt — {saveKeys} speichert in die Datei.',
+  appSavePivotTorn:
+    'Die PivotTable „{name}“ ist nicht in der Datei: In ihr oder in ihren Quelldaten wurden Zeilen oder Spalten eingefügt, gelöscht oder verschoben. Machen Sie das rückgängig und speichern Sie erneut.',
+  appSaveLateUnsaved:
+    'Die Datei wurde geschrieben, enthält aber die Änderungen während des Speicherns noch nicht. Speichern Sie erneut.',
+  appSaveNotReopened:
+    'Die Datei wurde gespeichert, konnte aber nicht wieder geöffnet werden. Ihre Änderungen bleiben hier. Speichern Sie erneut.',
+  appOtherWorkbookNow:
+    'Es wurde nichts geändert: Die Arbeitsmappe oder das Blatt, in dem Sie begonnen haben, ist nicht mehr geöffnet.',
+  appSaveLateStranded:
+    'Zeilen oder Spalten wurden während des Speicherns geändert und können nicht zusammen mit den neuen Tabellen geschrieben werden. Machen Sie die Änderung rückgängig, speichern Sie und führen Sie sie erneut aus.',
   appSaveHeldStranded:
     'PivotTables/Tabellen können nicht zusammen mit neuen Blättern plus Zeilen-/Spaltenänderungen gespeichert werden — speichern Sie zuerst die Struktur und fügen Sie sie dann hinzu.',
   appSaveSecondCanceled:
@@ -1674,6 +1692,8 @@ export const de = {
   appCtxFloatCellPicture: 'In schwebendes Bild umwandeln',
   appCellPictureFloatFailed:
     'Das Bild in der Zelle konnte nicht in ein schwebendes Bild umgewandelt werden.',
+  appCutCellPicture:
+    'Eine Zelle mit einem Bild kann nicht ausgeschnitten werden. Wandeln Sie das Bild zuerst in ein schwebendes Bild um.',
   appSpellChange: 'Ändern',
   appSpellSuggestions: 'Vorschläge',
   appSpellChangeTo: 'Ändern in',

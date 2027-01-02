@@ -1979,8 +1979,10 @@ async function buildBlockOf(
         const inlineBesideAnchor =
           anchoredDrawings === 1 &&
           drawings.some((f) => !f.includes('<wp:anchor') && f.includes('<pic:pic'))
+        // a hidden picture keeps its run: a picture block has nowhere to hold the mark
+        const withheld = detect.includes(`<${REDACT_EL}`)
         if (
-          (hasText && !hasWsp) ||
+          ((hasText || withheld) && !hasWsp) ||
           (multiPic && (!detect.includes('<wp:anchor') || (inlineBesideAnchor && !hasWsp)))
         ) {
           await resolveBlipMedia(detect, ctx)
@@ -5580,7 +5582,11 @@ function extractRuns(
       const xml = rubyFragments[rubyIndex++] ?? serializeXNode(rubyNode)
       const base = rubyPartText(rubyNode, 'w:rubyBase')
       const rt = rubyPartText(rubyNode, 'w:rt')
-      if (base) pushRun({ text: base, ruby: { rt, xml } }, rev)
+      // a hidden guide is saved with the mark on its base text's run: read it back
+      const hidden = new RegExp(
+        `<w:rPr>(?:(?!</w:rPr>)[^])*<${REDACT_EL}\\b(?:(?!</w:rPr>)[^])*</w:rPr>`,
+      ).exec(xml)?.[0]
+      if (base) pushRun({ text: base, ruby: { rt, xml }, ...(hidden && { rawRPr: hidden }) }, rev)
       return
     }
     const noteRefNode =

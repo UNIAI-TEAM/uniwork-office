@@ -19,6 +19,7 @@ import {
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
 import type { VisualArrangeContext } from '../src/renderer/visual-arrange-actions'
 import type { SheetMetrics } from '../src/renderer/drawing-metrics'
+import { UNPROTECTED_SHEET } from '../src/renderer/sheet-protection'
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo='
 const EMU = 9525
@@ -82,6 +83,7 @@ function makeHarness(options: { merge?: boolean; media?: string } = {}) {
   const editJournal = createEditJournal()
   const state = {
     editJournal,
+    sheetProtections: new Map([['sheet-1', UNPROTECTED_SHEET]]),
     file: {
       sessionId: 's',
       visuals: [],
@@ -304,5 +306,39 @@ describe('convert a cell picture to a floating picture', () => {
     expect(readWorkbookMedia).not.toHaveBeenCalled()
     expect(editJournal.visualAdds).toHaveLength(0)
     expect(undoStack).toHaveLength(0)
+  })
+})
+
+describe('convert a cell picture without the right to edit', () => {
+  function refused(harness: ReturnType<typeof makeHarness>): void {
+    expect(harness.editJournal.visualAdds).toHaveLength(0)
+    expect(toSaveCellImageRemovals(harness.editJournal)).toEqual([])
+    expect(harness.undoStack).toHaveLength(0)
+    expect(harness.messages).toHaveLength(1)
+  }
+
+  const protect = (state: LazyWorkbookState) =>
+    state.sheetProtections.set('sheet-1', { ...UNPROTECTED_SHEET, protected: true })
+
+  it('leaves the picture in the cell of a protected sheet', async () => {
+    const harness = makeHarness()
+    protect(harness.state)
+    await floatCellPicture(harness.ctx)
+    refused(harness)
+  })
+
+  it('leaves it when the sheet was protected while the bytes were read', async () => {
+    const harness = makeHarness()
+    const converting = floatCellPicture(harness.ctx)
+    protect(harness.state)
+    await converting
+    refused(harness)
+  })
+
+  it('leaves the picture in the cell of a view-only workbook', async () => {
+    const harness = makeHarness()
+    ;(harness.state.file as { readOnly?: boolean }).readOnly = true
+    await floatCellPicture(harness.ctx)
+    refused(harness)
   })
 })

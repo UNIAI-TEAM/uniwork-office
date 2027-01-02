@@ -398,3 +398,35 @@ describe('markdown Save As with pictures it cannot rewrite', () => {
     expect(await readFile(join(dirname(path), picture), 'utf8')).toBe('picture')
   })
 })
+
+describe('markdown Word export pictures and UniWork working copies', () => {
+  const read = (contents: FakeWebContents, src: string) =>
+    handlers.get(MARKDOWN_CHANNELS.readImage)!({ sender: contents }, src) as Promise<unknown>
+
+  it.each([
+    ['revoked', true],
+    ['still open for editing', false],
+  ])('a local note does not read a picture out of a working copy %s', async (_case, locked) => {
+    const copy = await openDocument()
+    const note = await openDocument()
+    const picture = join(dirname(copy.path), 'figure.png')
+    await writeFile(picture, 'png-bytes')
+    await writeFile(join(dirname(note.path), 'own.png'), 'own-bytes')
+    setUniworkDocumentPolicy({
+      isBound: (p) => p === copy.path,
+      isReadOnly: () => false,
+      isLocked: (p) => locked && p === copy.path,
+    })
+    await expect(read(note.contents, picture)).resolves.toBeNull()
+    // its own picture still goes into the export
+    await expect(read(note.contents, 'own.png')).resolves.toMatchObject({ mime: 'image/png' })
+  })
+
+  it('a local note still reads a picture beside another local note', async () => {
+    const other = await openDocument()
+    const note = await openDocument()
+    const picture = join(dirname(other.path), 'figure.png')
+    await writeFile(picture, 'png-bytes')
+    await expect(read(note.contents, picture)).resolves.toMatchObject({ mime: 'image/png' })
+  })
+})
