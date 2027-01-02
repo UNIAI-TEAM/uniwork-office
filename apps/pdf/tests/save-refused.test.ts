@@ -95,6 +95,7 @@ async function openAttachments(attached: string[] = []) {
     readFileChunk: async (_: string, start: number, end: number) => ({
       data: bytes.slice(start, end),
       fileSize: bytes.length,
+      mtimeMs: 1,
     }),
     getDefaultZoom: async () => 'width',
     listStaticFormFills: async () => [],

@@ -1680,6 +1680,7 @@ export default function App() {
   const loadsInFlightRef = useRef(0)
   const staleReloadRef = useRef<{
     doc: PDFDocumentProxy | null
+    untouched: () => boolean
     idle: () => boolean
     run: () => Promise<void>
   } | null>(null)
@@ -1689,6 +1690,8 @@ export default function App() {
       previous: PDFDocumentProxy | null,
       saved?: SavedSnapshot,
       waitForPageNos: number[] = [],
+      /** asked right before the document is adopted: true leaves the one on screen in place */
+      superseded?: () => boolean,
     ) => {
       if (!saved) {
         setFormCatalog(null)
@@ -1847,6 +1850,10 @@ export default function App() {
       // steps that are not raced against it may have been under way when it went
       // stale; nothing below waits, so the geometry is only ever set with its document
       if (source.stale) throw new StaleSourceError()
+      if (superseded?.()) {
+        void loaded.loadingTask.destroy()
+        return 0
+      }
       setSizes(all)
       setPageOrigins(origins)
       setPageUserUnits(userUnits)
@@ -5640,7 +5647,8 @@ export default function App() {
   const friendlySaveError = (error: string): string => {
     const verify = /save-verify-failed pages=([\d,]+)/.exec(error)
     if (verify) return t('saveVerifyFailed', { pages: verify[1]!.split(',').join(', ') })
-    if (isWriteRefused(error)) return SAVE_REFUSED_LABELS[lang]
+    // a UniWork working copy is not saved elsewhere, so no Save As is suggested for it
+    if (isWriteRefused(error) && !uniwork.bound) return SAVE_REFUSED_LABELS[lang]
     return error
   }
 
@@ -5817,6 +5825,19 @@ export default function App() {
   /** whether the file or its folder refused the last write */
   const saveRefusedRef = useRef(false)
 
+  /** Another program has put another file where the one on screen was read from: pending edits
+      belong to the old one and are never written into it. The web frame holds its own bytes. */
+  const sourceReplaced = async (): Promise<boolean> => {
+    const source = docSourceRef.current
+    if (!source || platform() === 'web') return false
+    try {
+      const now = await window.pdfApi.readFileChunk(source.origin.path, 0, 0)
+      return now.fileSize !== source.fileSize || now.mtimeMs !== source.mtimeMs
+    } catch {
+      return false // gone or unreadable: the write itself says why
+    }
+  }
+
   /** `user` = explicit Save (button, ⌘S, menu, close prompt); `auto` = autosave tick/blur;
       `internal` = flush before a page tool. Main fires the UniWork user-save hook only for `user`. */
   const save = (
@@ -5939,6 +5960,12 @@ export default function App() {
     setWritingRemovals(snapshot.attachmentRemovals)
     const run = (async (): Promise<boolean> => {
       setSaveState('saving')
+      if (await sourceReplaced()) {
+        lastWrittenRef.current = null
+        lastBakedRef.current = false
+        opFailed(t('saveSourceChanged'))
+        return false
+      }
       const result = await window.pdfApi.save({
         path: filePath,
         ...editsPayload(
@@ -5975,8 +6002,31 @@ export default function App() {
       setRecovered(false)
       // G8-15: the server anchors follow this save's page layout once UniWork reports the version
       if (serverComments) serverRef.current?.saved(snapshot.pageMap)
+      // Reload: changes are in the file now, canvas renders directly, saved pending ops are cleared
+      const reloadSaved = async () => {
+        try {
+          const el = scrollRef.current
+          const scrollTop = el?.scrollTop ?? 0
+          // Page structure/rotation changes cannot retain their old overlays because
+          // their geometry or page numbers no longer match the newly saved document.
+          const canRetainPreview = rotations.size === 0 && deleted.size === 0 && order === null
+          const renderedPageNos = canRetainPreview
+            ? [...visibleRows].flatMap((rowIdx) =>
+                (rows[rowIdx] ?? []).map((origIdx) => origIdx + 1),
+              )
+            : []
+          await loadDoc(filePath, doc, snapshot, renderedPageNos)
+          requestAnimationFrame(() => {
+            if (scrollRef.current) scrollRef.current.scrollTop = scrollTop
+          })
+        } catch {
+          /* Save already succeeded; a reload failure doesn't block (takes effect on next open) */
+        }
+      }
       if (!anythingToSave) {
-        // Forced save of a clean bound document: the file is unchanged, nothing to reload
+        // Forced save of a clean bound document: the same bytes, but a new modification time,
+        // and the reader only reads the file it loaded
+        await reloadSaved()
         setSaveState('saved')
         setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2000)
         return true
@@ -6001,23 +6051,7 @@ export default function App() {
           pendingDiskPasswordRef.current === '' ? null : pendingDiskPasswordRef.current
         pendingDiskPasswordRef.current = undefined
       }
-      // Reload: changes are in the file now, canvas renders directly, saved pending ops are cleared
-      try {
-        const el = scrollRef.current
-        const scrollTop = el?.scrollTop ?? 0
-        // Page structure/rotation changes cannot retain their old overlays because
-        // their geometry or page numbers no longer match the newly saved document.
-        const canRetainPreview = rotations.size === 0 && deleted.size === 0 && order === null
-        const renderedPageNos = canRetainPreview
-          ? [...visibleRows].flatMap((rowIdx) => (rows[rowIdx] ?? []).map((origIdx) => origIdx + 1))
-          : []
-        await loadDoc(filePath, doc, snapshot, renderedPageNos)
-        requestAnimationFrame(() => {
-          if (scrollRef.current) scrollRef.current.scrollTop = scrollTop
-        })
-      } catch {
-        /* Save already succeeded; a reload failure doesn't block (takes effect on next open) */
-      }
+      await reloadSaved()
       // Content-derived naming (docs/sheets analog): a shell-created blank still
       // carrying its untitled name takes its file name from the topmost text this
       // save inserted; the main process no-ops for every other file, so
@@ -6026,7 +6060,11 @@ export default function App() {
       if (nameCandidate && cap('autoRename')) {
         try {
           const renamed = await window.pdfApi.autoRename(filePath, nameCandidate)
-          if (renamed.renamed && renamed.path) setFilePath(renamed.path)
+          if (renamed.renamed && renamed.path) {
+            setFilePath(renamed.path)
+            // the open document goes on reading its file, and the old path is no longer granted
+            if (docSourceRef.current) docSourceRef.current.origin.path = renamed.path
+          }
         } catch {
           /* naming is best-effort; the save itself already succeeded */
         }
@@ -6066,12 +6104,13 @@ export default function App() {
 
   /**
    * A Save the user asked for: a write the file or its folder refuses goes on
-   * to the host's Save As. Autosave, close and export saves stay on `save`.
+   * to the host's Save As. Autosave, close and export saves stay on `save`, and
+   * so does a UniWork working copy, which never forks into a local file.
    */
   const saveByUser = (): Promise<boolean> => {
     saveRefusedRef.current = false
     return save('user').then((ok) => {
-      if (!ok && saveRefusedRef.current) window.pdfApi.requestSaveAs()
+      if (!ok && saveRefusedRef.current && !uniwork.bound) window.pdfApi.requestSaveAs()
       return ok
     })
   }
@@ -6146,6 +6185,11 @@ export default function App() {
             ...(lateNoteEdits.length > 0 ? { noteEdits: lateNoteEdits } : {}),
           }
         : editsPayload(draftEdits, noteFlush)
+    // a redaction applied again to its own copy writes in place
+    if (targetPath === filePath && (await sourceReplaced())) {
+      opFailed(t('saveSourceChanged'))
+      return false
+    }
     setSaveState('saving')
     // the redaction copy is a save like any other: on a protected document the
     // main process has to decrypt the source and re-protect the cleaned output
@@ -6284,7 +6328,9 @@ export default function App() {
       metadata !== null ||
       (pendingOutline?.edited ?? false) ||
       addedAttachments.length > 0 ||
-      removedAttachments.size > 0
+      removedAttachments.size > 0 ||
+      // text recognized by hand: the redaction copy is written without it
+      (ocrKeep && ocrBakeInserts.length > 0)
     if (otherPending) {
       showNotice(t('redactSaveFirst'))
       return
@@ -8361,25 +8407,23 @@ export default function App() {
     draftServerComment: (origIdx, at, text) => startServerComment(origIdx, at, text),
     uniworkBound: () => pdfUniworkBoundForAi(uniwork),
     ocrText: (origIdx) => ocrPages.get(origIdx)?.entry.text ?? null,
-    // a region still reading its text and picture is not the scope yet: the chip,
-    // the quote and the request all start from the filled region
+    // a region is the scope from the drag on, by its place: a message sent while its words and
+    // picture are still being read must not fall back to the whole document
     selection: () =>
-      aiSelection && !aiSelection.region?.reading
-        ? {
-            page: aiSelection.page,
-            lastPage: aiSelection.lastPage,
-            pages: aiSelection.pages,
-            text: aiSelection.text,
-            ...(aiSelection.region
-              ? {
-                  region: {
-                    ...aiSelection.region.display,
-                    picture: aiSelection.region.image !== null,
-                  },
-                }
-              : {}),
-          }
-        : null,
+      aiSelection && {
+        page: aiSelection.page,
+        lastPage: aiSelection.lastPage,
+        pages: aiSelection.pages,
+        text: aiSelection.text,
+        ...(aiSelection.region
+          ? {
+              region: {
+                ...aiSelection.region.display,
+                picture: aiSelection.region.image !== null,
+              },
+            }
+          : {}),
+      },
     regionImage: () => aiSelection?.region?.image ?? null,
     selectionReady: () => regionReadyRef.current,
     pendingSummary: aiPendingSummary,
@@ -9665,14 +9709,19 @@ export default function App() {
     setCertSignDlg(true)
   }
 
+  // nothing here would be lost to a reload: no pending edit, no typed open box, no write
+  const untouched = () => !dirty && !openBoxesDirty && saveInFlightRef.current === null
   // Our own writes reload the document themselves and pending edits wait for
   // their save; what is left is another program having rewritten the file.
   const staleReload = {
     doc,
-    idle: () => !dirty && saveInFlightRef.current === null && loadsInFlightRef.current === 0,
+    untouched,
+    idle: () => untouched() && loadsInFlightRef.current === 0,
     run: async () => {
       try {
-        await loadDoc(filePath, doc)
+        // asked again once the file is read: an edit may have begun meanwhile
+        const superseded = () => staleReloadRef.current?.untouched() === false
+        if ((await loadDoc(filePath, doc, undefined, [], superseded)) === 0) return
         // read now, not before the load: the reader may have scrolled meanwhile
         const scrollTop = scrollRef.current?.scrollTop ?? 0
         searchIndexCache.clear()
@@ -12787,8 +12836,14 @@ export default function App() {
                                   if (id === SAVED_STAMP_DRAWING_ID) return
                                   setSelected({ kind: 'drawing', id, ...popupPos(x, y) })
                                 }}
-                                onMove={readOnly ? undefined : moveDrawing}
-                                onResize={readOnly ? undefined : resizeDrawing}
+                                // a drawing being written is dropped by the reload after
+                                // the save, together with a change made to it meanwhile
+                                onMove={
+                                  readOnly || saveState === 'saving' ? undefined : moveDrawing
+                                }
+                                onResize={
+                                  readOnly || saveState === 'saving' ? undefined : resizeDrawing
+                                }
                               />
                               <RedactionLayer
                                 active={
