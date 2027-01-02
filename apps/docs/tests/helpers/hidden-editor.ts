@@ -1,9 +1,17 @@
 import { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
+import { afterEach } from 'vitest'
 import { parseDocx, saveDocx } from '@genoffice/docx-engine'
 import { buildDocx } from '../../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../../src/renderer/editor/convert'
 import { editorExtensions } from '../../src/renderer/editor/extensions'
+
+const live: Editor[] = []
+
+// an editor left open measures on a timer, which can fire after the test window is gone
+afterEach(() => {
+  for (const editor of live.splice(0)) editor.destroy()
+})
 
 export async function openBytes(bytes: Uint8Array) {
   const parsed = await parseDocx(bytes)
@@ -12,6 +20,7 @@ export async function openBytes(bytes: Uint8Array) {
     extensions: editorExtensions,
     content: blocksToPmDoc(parsed.blocks) as never,
   })
+  live.push(editor)
   return { editor, parsed }
 }
 
