@@ -47,7 +47,12 @@ export type StoreDeleteResult = { kind: 'ok' } | { kind: 'interrupted' }
 export interface StoreRecords {
   write(key: string, value: Uint8Array): Promise<StoreWriteResult>
   read(key: string): Promise<StoreReadResult>
-  delete(key: string): Promise<StoreDeleteResult>
+  /**
+   * With `onlyIf` the record is read and removed in one step of the write queue, and only when
+   * `onlyIf` accepts its value: no write lands in between. A record this build cannot read stays.
+   * `ok` either way: the record that was meant is not there.
+   */
+  delete(key: string, onlyIf?: (value: Uint8Array) => boolean): Promise<StoreDeleteResult>
   /** decrypted payloads of every readable record in the store namespace */
   values?(): Promise<Uint8Array[]>
 }
@@ -335,6 +340,29 @@ export function createStoreLayer(options: StoreLayerOptions): StoreLayer {
       header.min_store_level <= storeLevel &&
       header.schema <= registration.schema
 
+    const read = async (key: string): Promise<StoreReadResult> => {
+      if (!live()) return { kind: 'interrupted' }
+      let bytes: Uint8Array
+      try {
+        bytes = await fs.readFile(join(storePath, recordFileName(key)))
+      } catch (error) {
+        // a record the wipe removed was not a missing record
+        if (!live()) return { kind: 'interrupted' }
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'missing' }
+        throw error
+      }
+      // the wipe may have landed while the read was suspended: never decrypt
+      // (let alone hand back) plaintext of a scope that was locked and wiped
+      if (!live()) return { kind: 'interrupted' }
+      const frame = readRecordFrame(bytes)
+      const header = frame ? recordHeaderOf(frame.header) : null
+      if (!frame || !header) return { kind: 'corrupt' }
+      // the gate reads the header only: a newer build's record is never decrypted
+      if (!withinWindow(header)) return { kind: 'refused' }
+      const value = openRecord(recordKey, frame)
+      return value ? { kind: 'ok', value } : { kind: 'corrupt' }
+    }
+
     return {
       async write(key, value) {
         if (!live()) return { kind: 'interrupted' }
@@ -394,33 +422,17 @@ export function createStoreLayer(options: StoreLayerOptions): StoreLayer {
         })
       },
 
-      async read(key) {
-        if (!live()) return { kind: 'interrupted' }
-        let bytes: Uint8Array
-        try {
-          bytes = await fs.readFile(join(storePath, recordFileName(key)))
-        } catch (error) {
-          // a record the wipe removed was not a missing record
-          if (!live()) return { kind: 'interrupted' }
-          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'missing' }
-          throw error
-        }
-        // the wipe may have landed while the read was suspended: never decrypt
-        // (let alone hand back) plaintext of a scope that was locked and wiped
-        if (!live()) return { kind: 'interrupted' }
-        const frame = readRecordFrame(bytes)
-        const header = frame ? recordHeaderOf(frame.header) : null
-        if (!frame || !header) return { kind: 'corrupt' }
-        // the gate reads the header only: a newer build's record is never decrypted
-        if (!withinWindow(header)) return { kind: 'refused' }
-        const value = openRecord(recordKey, frame)
-        return value ? { kind: 'ok', value } : { kind: 'corrupt' }
-      },
+      read,
 
-      async delete(key) {
+      async delete(key, onlyIf) {
         if (!live()) return { kind: 'interrupted' }
         return enqueue(token, async (): Promise<StoreDeleteResult> => {
           if (!live()) return { kind: 'interrupted' }
+          if (onlyIf) {
+            const held = await read(key)
+            if (held.kind === 'interrupted') return held
+            if (held.kind !== 'ok' || !onlyIf(held.value)) return { kind: 'ok' }
+          }
           try {
             await fs.rm(join(storePath, recordFileName(key)))
           } catch (error) {

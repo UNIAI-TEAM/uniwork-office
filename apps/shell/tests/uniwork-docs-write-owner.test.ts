@@ -1,5 +1,14 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,12 +24,16 @@ import { createSequentialRunner } from '../src/main/uniwork-docs/folder-upload/s
 import type { FolderUploadRunProgress } from '../src/main/uniwork-docs/folder-upload/runner-port'
 import type { AppFolderUploadPlan } from '../src/main/uniwork-docs/folder-upload/scan'
 import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
-import { FIRST_SAVES_STORE_REGISTRATION } from '../src/main/uniwork-sync/first-saves'
+import { FIRST_SAVES_STORE_REGISTRATION, firstSaveKey } from '../src/main/uniwork-sync/first-saves'
 import { createSafeStorageKeyProvider } from '../src/main/uniwork-sync/keys'
 import { createSyncStoreAccess } from '../src/main/uniwork-sync/session-store'
 import { createStoreLayer } from '../src/main/uniwork-sync/store'
 import { SYNC_STORE_REGISTRATIONS } from '../src/main/uniwork-sync/session-store'
-import { UPLOAD_SESSIONS_STORE_REGISTRATION } from '../src/main/uniwork-sync/upload-sessions'
+import {
+  UPLOAD_SESSIONS_STORE_REGISTRATION,
+  uploadSessionKey,
+} from '../src/main/uniwork-sync/upload-sessions'
+import { pathKey } from '../src/shared/path-key'
 import { createLockableSafeStorage } from '../src/main/uniwork-sync/test-kit/compliance'
 
 /**
@@ -118,6 +131,8 @@ interface Options {
   flushing?: () => void
   /** runs as main looks whether a local copy is open, in the middle of following a new title */
   looking?: () => void
+  /** runs once a file of the sync store is read, before its bytes are handed on */
+  storeRead?: (path: string) => void
 }
 
 function serviceWith(options: Options = {}) {
@@ -141,16 +156,24 @@ function serviceWith(options: Options = {}) {
     }),
     budgetBytes: 1 << 20,
     clock: () => Date.now(),
+    fs: {
+      readFile: async (path) => {
+        const bytes = await readFile(path)
+        options.storeRead?.(path)
+        return bytes
+      },
+    },
   })
   for (const registration of SYNC_STORE_REGISTRATIONS) layer.register(registration)
   const scope = () => ({ deploymentId: 'default', accountId: accountId() ?? '' })
   const syncStore = createSyncStoreAccess({ layer, scope })
-  /** how many first saves (or upload sessions) the store of whoever is signed in remembers */
-  const attempts = async (store = FIRST_SAVES_STORE_REGISTRATION.name) => {
+  /** the first saves (or upload sessions) the store of whoever is signed in remembers */
+  const records = async (store = FIRST_SAVES_STORE_REGISTRATION.name) => {
     const open = await layer.open(scope())
     if (open.kind !== 'ok') throw new Error(open.kind)
-    return (await open.store.records(store).values!()).length
+    return open.store.records(store)
   }
+  const attempts = async (store?: string) => (await (await records(store)).values!()).length
   /** what the windows were told */
   const told: string[] = []
   const service: UniworkDocsService = new UniworkDocsService({
@@ -241,7 +264,7 @@ function serviceWith(options: Options = {}) {
         !request.path.startsWith('/part/') &&
         !request.path.includes('lock'),
     )
-  return { service, seen, writes, who, told, attempts }
+  return { service, seen, writes, who, told, attempts, records }
 }
 
 function localFile(name = 'a.docx'): string {
@@ -1072,6 +1095,52 @@ describe('a write goes out for the person and organization that started it', () 
         expect(readFileSync(join(folder, stray), 'utf8')).toBe('half')
       })
 
+      it('takes no document of another file whose path and title read the same together', async () => {
+        const kind = file.slice(1)
+        const first = { tabPath: localFile(`a${kind}`), title: `v2${kind}Plan` }
+        const second = { tabPath: localFile(`a${kind}v2${kind}`), title: 'Plan' }
+        const server = cloud()
+        await interrupted(server, first)
+        let lost = true
+        const made = serviceWith({
+          large,
+          answer: (request) =>
+            lost && request.method === 'GET' && request.path.endsWith('/doc_1')
+              ? new Response('<html>', { status: 502 })
+              : server.answer(request),
+        })
+        expect(await save(made.service, first)).toMatchObject({ ok: false, error: 'server_error' })
+        lost = false
+        expect(await save(made.service, second)).toMatchObject({ ok: true, value: { id: 'doc_2' } })
+        expect(await save(made.service, first)).toMatchObject({ ok: true, value: { id: 'doc_1' } })
+        expect(server.docs.size).toBe(2)
+        expect(server.archived).toEqual([])
+      })
+
+      it('finds the record an installed app wrote, by the fingerprint it writes', async () => {
+        const path = localFile(file)
+        const server = cloud()
+        await interrupted(server)
+        const made = serviceWith({ large, answer: server.answer })
+        const key = pathKey(path)
+        await (
+          await made.records()
+        ).write(
+          firstSaveKey('defaultacc_1', key),
+          Buffer.from(
+            JSON.stringify({
+              idempotencyKey: 'of_the_installed_app',
+              fingerprint: sum(`defaultacc_1${WS}${key}${file}my_folder${sum(CONTENT)}`),
+              documentId: 'doc_1',
+              state: 'pending',
+              at: '2026-12-01T00:00:00Z',
+            }),
+          ),
+        )
+        expect(await save(made.service)).toMatchObject({ ok: true, value: { id: 'doc_1' } })
+        expect(server.docs.size).toBe(1)
+      })
+
       it('neither binds nor trashes a document of its own whose folder holds something', async () => {
         localFile(file)
         const server = cloud()
@@ -1307,14 +1376,19 @@ describe('a write goes out for the person and organization that started it', () 
         })
 
         it.each([
-          ['is kept though this save had kept a session of its own', true, 1],
-          ['is not there: the session this save had kept goes', false, 0],
-        ])('%s', async (_case, other, left) => {
-          localFile(file)
+          ['is kept though this save had kept a session of its own', true, false, 1],
+          ['is kept though it is put on record while that session is looked at', false, true, 1],
+          ['is not there: the session this save had kept goes', false, false, 0],
+        ])('%s', async (_case, other, meanwhile, left) => {
+          const path = localFile(file)
           const server = cloud()
           let lost = true
+          let looked: (() => void) | undefined
           const made = serviceWith({
             large,
+            storeRead: (read) => {
+              if (read.includes(sessions)) looked?.()
+            },
             answer: (request) =>
               lost && request.method === 'GET' && request.path.endsWith('/doc_1')
                 ? envelope(500, 'internal')
@@ -1334,8 +1408,24 @@ describe('a write goes out for the person and organization that started it', () 
           refusing.mockRestore()
           lost = false
           if (other) expect(await unfinished(made.service)).toMatchObject({ ok: false })
+          const records = await made.records(sessions)
+          const [kept] = (await records.values!()).map((value) =>
+            JSON.parse(Buffer.from(value).toString('utf8')),
+          )
+          let put: Promise<unknown> | undefined
+          if (meanwhile) {
+            const { size, mtimeMs } = statSync(path)
+            const next = Buffer.from(JSON.stringify({ ...kept, sessionId: 'ups_next' }))
+            looked = () => {
+              put ??= records.write(uploadSessionKey(path, size, mtimeMs), next)
+            }
+          }
           expect(await save(made.service)).toMatchObject({ ok: true, value: { id: 'doc_1' } })
-          expect(await made.attempts(sessions)).toBe(left)
+          looked = undefined
+          if (meanwhile) expect(await put).toEqual({ kind: 'ok' })
+          const after = (await records.values!()).map((value) => Buffer.from(value).toString())
+          expect(after).toHaveLength(left)
+          if (meanwhile) expect(after[0]).toContain('ups_next')
         })
       })
 

@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CredentialStoreError,
   type CredentialStoreErrorCode,
@@ -165,6 +165,64 @@ describe('uniwork sync store layer', () => {
     expect(await records.delete('present')).toEqual({ kind: 'ok' })
     expect(await records.read('present')).toEqual({ kind: 'missing' })
     expect(existsSync(recordPath(dir, SCOPE, 'cursors', 'present'))).toBe(false)
+  })
+
+  describe('a delete that asks for the record first', () => {
+    const is = (wanted: string) =>
+      vi.fn((value: Uint8Array) => Buffer.from(value).equals(Buffer.from(wanted)))
+
+    it('removes the record that is meant and leaves another one', async () => {
+      const records = await openRecords(makeLayer())
+      await records.write('k', Buffer.from('one'))
+      expect(await records.delete('k', is('two'))).toEqual({ kind: 'ok' })
+      expect(await readValue(records, 'k')).toEqual(Buffer.from('one'))
+      expect(await records.delete('k', is('one'))).toEqual({ kind: 'ok' })
+      expect(await records.read('k')).toEqual({ kind: 'missing' })
+    })
+
+    it('leaves a record that is missing, corrupt or of a newer build, and does not ask', async () => {
+      const records = await openRecords(makeLayer())
+      const asked = vi.fn(() => true)
+      expect(await records.delete('absent', asked)).toEqual({ kind: 'ok' })
+      const newer = forgeRecord('newer', { schema: 2, min_store_level: APP_STORE_LEVEL })
+      const corrupt = forgeRecord('corrupt', { schema: 1, min_store_level: APP_STORE_LEVEL })
+      expect(await records.delete('newer', asked)).toEqual({ kind: 'ok' })
+      expect(await records.delete('corrupt', asked)).toEqual({ kind: 'ok' })
+      expect([existsSync(newer), existsSync(corrupt)]).toEqual([true, true])
+      expect(asked).not.toHaveBeenCalled()
+    })
+
+    it.each(['a write', 'a sign-out'])('%s that comes while it reads', async (comes) => {
+      let onRead: (() => Promise<void> | void) | undefined
+      const layer = makeLayer({
+        fs: {
+          readFile: async (path) => {
+            const bytes = readFileSync(path)
+            await onRead?.()
+            return bytes
+          },
+        },
+      })
+      const records = await openRecords(layer)
+      await records.write('k', Buffer.from('one'))
+      const asked = is('one')
+      let later: Promise<unknown> | undefined
+      onRead = () => {
+        onRead = undefined
+        later = comes === 'a write' ? records.write('k', Buffer.from('two')) : layer.lock(SCOPE)
+      }
+      const gone = await records.delete('k', asked)
+      await later
+      if (comes === 'a write') {
+        expect(gone).toEqual({ kind: 'ok' })
+        expect(await readValue(records, 'k')).toEqual(Buffer.from('two'))
+      } else {
+        // a lock leaves the files: the delete of a handle that is dead removes none
+        expect(gone).toEqual({ kind: 'interrupted' })
+        expect(asked).not.toHaveBeenCalled()
+        expect(await readValue(await openRecords(layer), 'k')).toEqual(Buffer.from('one'))
+      }
+    })
   })
 
   it('opens as keystore_locked or keyring_unavailable when the keyring is not usable', async () => {

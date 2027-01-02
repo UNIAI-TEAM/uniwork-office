@@ -1022,6 +1022,23 @@ function samePath(a: string, b: string): boolean {
   const rb = resolve(b)
   return process.platform === 'win32' ? ra.toLowerCase() === rb.toLowerCase() : ra === rb
 }
+
+/**
+ * UNI-3045: what one first-save attempt is known by. In memory the parts stay apart: joined, the
+ * path and the title of two files can read the same. On disk the fingerprint stays the hash of the
+ * joined text, byte for byte as installed apps wrote it, or a pending record would not match and a
+ * second document would be made; its record is filed by owner and path, so two files share none.
+ */
+function firstSaveAttemptKeys(parts: readonly string[]): {
+  attemptKey: string
+  fingerprint: string
+} {
+  return {
+    attemptKey: JSON.stringify(parts),
+    fingerprint: sha256Hex(new TextEncoder().encode(parts.join(''))),
+  }
+}
+
 /**
  * SAVE-01 r2 (S01-R1-5): the IPC target of a first save as the exact runtime
  * union - `{ kind: 'my_folder' }` or `{ kind: 'folder', folderId: <a non-empty,
@@ -6080,16 +6097,30 @@ export class UniworkDocsService {
         ? `parent:${createTarget.parentId}`
         : 'my_folder'
     const bytesChecksum = sha256Hex(bytes)
-    const keyFp = [owner, workspaceId, key, title, destination, bytesChecksum].join('')
+    const { attemptKey, fingerprint } = firstSaveAttemptKeys([
+      owner,
+      workspaceId,
+      key,
+      title,
+      destination,
+      bytesChecksum,
+    ])
     // S01-R2-4: the attempt's key and its durable record, written `pending`
     // BEFORE the request exists - a restart finds the key the create used
-    const attempt = await this.beginFirstSaveAttempt(session, go, owner, key, keyFp)
+    const attempt = await this.beginFirstSaveAttempt(
+      session,
+      go,
+      owner,
+      key,
+      attemptKey,
+      fingerprint,
+    )
     // one client per save: the create + the bind read share it, so a
     // session landing mid-flight does not turn the second call into a
     // fresh not_signed_in on the same action
     const api = this.api()
     const create = async (): Promise<UniworkDocSummary> => {
-      const document = await this.runFirstSaveCreate(attempt, keyFp, (idempotencyKey) =>
+      const document = await this.runFirstSaveCreate(attempt, attemptKey, (idempotencyKey) =>
         api
           .createFile({
             workspaceId,
@@ -6129,7 +6160,7 @@ export class UniworkDocsService {
       created,
       bytesChecksum,
       attempt,
-      onSettled: async () => void this.firstSaveKeys.delete(keyFp),
+      onSettled: async () => void this.firstSaveKeys.delete(attemptKey),
       writeWorkingCopy: (dir, name) => this.store.writeWorkingCopy(dir, name, bytes),
     })
   }
@@ -6179,9 +6210,23 @@ export class UniworkDocsService {
     const bytesChecksum = await sha256File(tabPath)
     // the path may have been bound while the checksum streamed
     if (this.claimedFirstSave(owner, tabPath)) throw new UniworkDocError('conflict')
-    const keyFp = [owner, workspaceId, key, title, destination, bytesChecksum].join('')
+    const { attemptKey, fingerprint } = firstSaveAttemptKeys([
+      owner,
+      workspaceId,
+      key,
+      title,
+      destination,
+      bytesChecksum,
+    ])
     // S01-R2-4: see the buffered path - the durable record carries the key
-    const attempt = await this.beginFirstSaveAttempt(session, go, owner, key, keyFp)
+    const attempt = await this.beginFirstSaveAttempt(
+      session,
+      go,
+      owner,
+      key,
+      attemptKey,
+      fingerprint,
+    )
     const api = this.api()
     const resumeKey = uploadSessionKey(tabPath, size, mtimeMs)
     this.stillTheirs(go)
@@ -6211,15 +6256,12 @@ export class UniworkDocsService {
         bytesChecksum,
         attempt,
         onSettled: async () => {
-          this.firstSaveKeys.delete(keyFp)
+          this.firstSaveKeys.delete(attemptKey)
           // the document is bound by now: what is left behind is no reason to fail. The session may
           // be of another upload of this file meanwhile, and that one is not this save's to end
           const { keptSession } = attempt
           if (!keptSession) return
-          const saved = await store?.get(resumeKey).catch(() => null)
-          if (saved?.sessionId === keptSession) {
-            await store?.remove(resumeKey).catch(() => undefined)
-          }
+          await store?.remove(resumeKey, keptSession).catch(() => undefined)
         },
         writeWorkingCopy: (dir, name) => this.store.copyIntoWorkingCopy(dir, name, tabPath),
         verifyWorkingCopy: async (copiedPath) =>
@@ -6263,7 +6305,7 @@ export class UniworkDocsService {
           // one is dropped so no later retry of these bytes reuses it
           freshIdempotencyKey: () => this.newIdempotencyKey(),
           onIdempotencyKey: async (fresh) => {
-            this.firstSaveKeys.set(keyFp, fresh)
+            this.firstSaveKeys.set(attemptKey, fresh)
             // the key this run leaves (refused, expired or unknown to D) is spent
             this.spentFirstSaveKeys.add(attempt.idempotencyKey)
             // S01-R2-4: the record follows the key the run adopted (a restored key
@@ -6308,7 +6350,7 @@ export class UniworkDocsService {
         await store?.remove(resumeKey)
         if (!attempt.repeated) {
           // UNI-3045: nothing was made under this key: the one request starts as a first try
-          this.firstSaveKeys.delete(keyFp)
+          this.firstSaveKeys.delete(attemptKey)
           await this.dropFirstSaveRecord(attempt)
         }
         return await input.onThresholdDrift()
@@ -6318,7 +6360,7 @@ export class UniworkDocsService {
       }
       if (error instanceof UniworkDocError && error.code === 'idempotency_mismatch') {
         // S01-R2-4: the key D refused is spent - not for this process, not for the next
-        this.firstSaveKeys.delete(keyFp)
+        this.firstSaveKeys.delete(attemptKey)
         this.spentFirstSaveKeys.add(attempt.idempotencyKey)
         await this.dropFirstSaveRecord(attempt)
       }
@@ -6747,14 +6789,14 @@ export class UniworkDocsService {
     go: () => boolean,
     owner: string,
     key: string,
-    keyFp: string,
+    attemptKey: string,
+    fingerprint: string,
   ): Promise<FirstSaveAttempt> {
     // UNI-3045: the flush and the reads took time: no record of a save that will not be sent
     this.stillTheirs(go)
     const store = await this.firstSaveStore(session)
     const recordKey = firstSaveKey(owner, key)
-    const fingerprint = sha256Hex(new TextEncoder().encode(keyFp))
-    let idempotencyKey = this.firstSaveKeys.get(keyFp)
+    let idempotencyKey = this.firstSaveKeys.get(attemptKey)
     let restored = false
     if (!idempotencyKey) {
       const saved = await store?.get(recordKey).catch(() => null)
@@ -6771,7 +6813,7 @@ export class UniworkDocsService {
     }
     const repeated = idempotencyKey !== undefined
     idempotencyKey ??= this.newIdempotencyKey()
-    this.firstSaveKeys.set(keyFp, idempotencyKey)
+    this.firstSaveKeys.set(attemptKey, idempotencyKey)
     const attempt: FirstSaveAttempt = {
       store,
       recordKey,
@@ -6816,7 +6858,7 @@ export class UniworkDocsService {
    */
   private async runFirstSaveCreate<T>(
     attempt: FirstSaveAttempt,
-    keyFp: string,
+    attemptKey: string,
     create: (idempotencyKey: string) => Promise<T>,
   ): Promise<T> {
     try {
@@ -6825,7 +6867,7 @@ export class UniworkDocsService {
       if (error instanceof UniworkDocError && error.code === 'idempotency_mismatch') {
         // S01-R2-3: the retained key is wrong for this body and must not pin
         // the path until restart
-        this.firstSaveKeys.delete(keyFp)
+        this.firstSaveKeys.delete(attemptKey)
         this.spentFirstSaveKeys.add(attempt.idempotencyKey)
         await this.dropFirstSaveRecord(attempt)
       } else if (
@@ -6840,11 +6882,11 @@ export class UniworkDocsService {
         attempt.idempotencyKey = this.newIdempotencyKey()
         attempt.restored = false
         attempt.repeated = false
-        this.firstSaveKeys.set(keyFp, attempt.idempotencyKey)
+        this.firstSaveKeys.set(attemptKey, attempt.idempotencyKey)
         await this.saveFirstSaveRecord(attempt, { state: 'pending' })
         return await create(attempt.idempotencyKey).catch(async (again: unknown) => {
           if (again instanceof UniworkDocError && again.code === 'idempotency_mismatch') {
-            this.firstSaveKeys.delete(keyFp)
+            this.firstSaveKeys.delete(attemptKey)
             this.spentFirstSaveKeys.add(attempt.idempotencyKey)
             await this.dropFirstSaveRecord(attempt)
           }
