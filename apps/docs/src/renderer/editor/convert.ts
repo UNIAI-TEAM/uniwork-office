@@ -1892,7 +1892,18 @@ export function runsToInline(runs: Run[]): PmNode[] {
       })
     }
     if (run.xeTerm !== undefined) {
-      nodes.push({ type: 'docXeMark', ...atomMarks, attrs: { term: run.xeTerm } })
+      nodes.push({
+        type: 'docXeMark',
+        ...atomMarks,
+        attrs: {
+          term: run.xeTerm,
+          ...(run.linkBegin !== undefined
+            ? { linkBegin: run.linkBegin, locked: run.fldLock === true }
+            : run.linkEnd
+              ? { linkEnd: true }
+              : {}),
+        },
+      })
     }
   }
   markLeadRule(nodes)
@@ -2710,11 +2721,14 @@ export function pmDocToSavePlan(
           : null
       if (member || fromFile || copied) {
         const fromFileBlock = member ?? copied ?? originalByIndex.get(idx!)!
+        // a link field of the block was locked, renamed or broken: its XML as it stands now
+        const linkXml = typeof node.attrs?.linkXml === 'string' ? node.attrs.linkXml : null
+        const baseXml = linkXml ?? fromFileBlock.originalXml
         // Apply the equation edit to the paragraph after accepting its tracked insertion.
         const editedBase =
-          fromFileBlock.blockRevision && !revision && fromFileBlock.originalXml
-            ? unwrapBlockRevisionXml(fromFileBlock.originalXml, fromFileBlock.blockRevision.kind)
-            : null
+          fromFileBlock.blockRevision && !revision && baseXml
+            ? unwrapBlockRevisionXml(baseXml, fromFileBlock.blockRevision.kind)
+            : linkXml
         let original =
           editedBase != null ? { ...fromFileBlock, originalXml: editedBase } : fromFileBlock
         const seqRenumber = node.attrs?.seqRenumber as SeqRenumber | null
@@ -4927,7 +4941,16 @@ export function inlineToRuns(inline: PmNode[]): Run[] {
       continue
     }
     if (node.type === 'docXeMark') {
-      runs.push({ ...atomBase(node), text: '', xeTerm: String(node.attrs?.term ?? '') })
+      runs.push({
+        ...atomBase(node),
+        text: '',
+        xeTerm: String(node.attrs?.term ?? ''),
+        ...(typeof node.attrs?.linkBegin === 'string'
+          ? { linkBegin: node.attrs.linkBegin, ...(node.attrs.locked ? { fldLock: true } : {}) }
+          : node.attrs?.linkEnd
+            ? { linkEnd: true }
+            : {}),
+      })
       continue
     }
     if (node.type === 'docInlineMath') {
@@ -5396,6 +5419,8 @@ function runStyleKey(run: Run): string {
     revisionKey(run),
     run.noteRef ? [run.noteRef.kind, run.noteRef.id, run.noteRef.mark ?? null] : null,
     run.xeTerm ?? null,
+    run.linkBegin ?? null,
+    run.linkEnd ?? null,
     run.refField ?? null,
     run.instrField ?? null,
     run.fldBeginXml ?? null,
@@ -5458,6 +5483,8 @@ function normalizedRuns(runs: Run[]): unknown[] {
             revisionKey(r),
             r.noteRef ? [r.noteRef.kind, r.noteRef.id, r.noteRef.mark ?? null] : null,
             r.xeTerm ?? null,
+            r.linkBegin ?? null,
+            r.linkEnd ?? null,
             r.refField ?? null,
             r.instrField ?? null,
             r.zoteroFieldPart ?? null,

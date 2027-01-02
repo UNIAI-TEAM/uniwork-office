@@ -97,14 +97,15 @@ describe('document comparison (tracked changes)', () => {
     expect(summary.deletedParagraphs).toBe(1)
   })
 
-  it('a non-paragraph block keeps the block-level wrapper (the shape Word writes for tables)', async () => {
-    const tableA =
-      '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
-      '<w:tr><w:tc><w:tcPr/><w:p><w:r><w:t>old cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
-    const tableB =
-      '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
-      '<w:tr><w:tc><w:tcPr/><w:p><w:r><w:t>new cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
-    const { xml } = await compare(UNCHANGED_P + tableA, UNCHANGED_P + tableB)
+  it('a table whose shape changed keeps the block-level wrapper (the shape Word writes for tables)', async () => {
+    const row = (text: string) =>
+      `<w:tr><w:tc><w:tcPr/><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc></w:tr>`
+    const table = (rows: string) =>
+      `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>${rows}</w:tbl>`
+    const { xml } = await compare(
+      UNCHANGED_P + table(row('old cell')),
+      UNCHANGED_P + table(row('new cell') + row('second row')),
+    )
     expect(xml).toMatch(/<w:del\b[^>]*>\s*<w:tbl[\s>]/)
     expect(xml).toMatch(/<w:ins\b[^>]*>\s*<w:tbl[\s>]/)
   })
@@ -199,8 +200,9 @@ describe('document comparison (tracked changes)', () => {
       '<w:r><w:rPr><w:b/></w:rPr><w:t>alpha</w:t>',
     )
     const styled = await compare(before, after)
-    expect(styled.summary).toMatchObject({ changedParagraphs: 1, insertions: 1, deletions: 1 })
-    expect(styled.xml).toMatch(/<w:ins [^>]+><w:r><w:rPr><w:b\s*\/><\/w:rPr><w:t[^>]*>alpha<\/w:t>/)
+    expect(styled.summary).toMatchObject({ changedParagraphs: 1, formatChanges: 1 })
+    expect(styled.xml.match(/<w:rPrChange\b/g)).toHaveLength(1)
+    expect(styled.xml).toMatch(/<w:b\s*\/><w:rPrChange [^>]+>[\s\S]*?<w:t[^>]*>alpha<\/w:t>/)
     expect(
       (await compare(before, after, { ignore: ['formatting'] })).summary.changedParagraphs,
     ).toBe(0)
@@ -291,10 +293,21 @@ describe('document comparison (pictures, pending changes, ids)', () => {
     expect(xml).toMatch(/<w:del\b[^>]*>[\s\S]*?<w:delText[^>]*>one<\/w:delText>/)
   })
 
-  it('names a deleted picture of the original instead of carrying its media reference', async () => {
+  it('carries a deleted picture of the original as a deleted drawing with its own media part', async () => {
     const pictureP = `<w:p>${INLINE_PICTURE}</w:p>`
     const { xml, summary } = await compareWithPictures(UNCHANGED_P + pictureP, UNCHANGED_P)
     expect(summary.deletedParagraphs).toBe(1)
+    expect(xml).toMatch(/<w:del\b[^>]*><w:r><w:drawing>[\s\S]*?r:embed="rId\d+"/)
+    expect(xml).not.toContain('aidocs-new-pic')
+    expect(xml).not.toContain('[picture]')
+  })
+
+  it('names a deleted picture that points at more than its bitmap', async () => {
+    const linked = INLINE_PICTURE.replace(
+      '<pic:cNvPr id="0" name="Picture 2"/>',
+      '<pic:cNvPr id="0" name="Picture 2"><a:hlinkClick r:id="rId10"/></pic:cNvPr>',
+    )
+    const { xml } = await compareWithPictures(UNCHANGED_P + `<w:p>${linked}</w:p>`, UNCHANGED_P)
     expect(xml).not.toContain('r:embed')
     expect(xml).toContain('[picture]')
   })

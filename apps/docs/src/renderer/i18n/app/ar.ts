@@ -785,4 +785,9 @@ export const ar = {
   appCropMenu: 'اقتصاص',
   appFormatPicture: 'تنسيق الصورة…',
   appGroupMenu: 'تجميع',
+  appCompareNoDifference: 'لا يوجد اختلاف بين المستندين وفق هذه الإعدادات.',
+  appCompareOpened:
+    'فُتحت المقارنة في مستند جديد: {ins} إدراج، {del} حذف، {fmt} تغيير تنسيق، {moves} نقل، مسجلة كتغييرات باسم {author}.',
+  appCombineMoved: 'عمليات النقل: {n}.',
+  appPrefsStyleArea: 'عرض منطقة الأنماط في طريقة عرض المخطط التفصيلي',
 } satisfies Record<keyof typeof zh, string>

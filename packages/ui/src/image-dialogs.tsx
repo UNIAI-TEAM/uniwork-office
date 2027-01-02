@@ -464,10 +464,10 @@ export function useCropPreview(
   image: string,
   mime: 'image/png' | 'image/jpeg',
   onApply: (dataUrl: string, crop: CropFractions) => void,
-  /** the box the preview opens with; the whole picture when left out */
-  initial?: CropFractions,
   /** window width and height the dialog takes around the preview */
   { w: chromeW, h: chromeH }: { w: number; h: number } = { w: 92, h: 220 },
+  /** the box the preview opens with; the whole picture when left out */
+  initial?: CropFractions,
 ) {
   const initialRef = useRef(initial)
   initialRef.current = initial

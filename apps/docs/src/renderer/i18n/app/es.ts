@@ -812,4 +812,9 @@ export const es = {
   appCropMenu: 'Recortar',
   appFormatPicture: 'Formato de imagen…',
   appGroupMenu: 'Agrupar',
+  appCompareNoDifference: 'Los dos documentos no tienen diferencias con esta configuración.',
+  appCompareOpened:
+    'Comparación abierta en un documento nuevo: {ins} inserciones, {del} eliminaciones, {fmt} cambios de formato, {moves} movimientos, marcados como cambios de {author}.',
+  appCombineMoved: 'Movimientos: {n}.',
+  appPrefsStyleArea: 'Ancho del área de estilo en la vista Esquema',
 } satisfies Record<keyof typeof zh, string>

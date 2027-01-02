@@ -1,12 +1,12 @@
 import { anchorWrapOf } from './anchor-wrap'
-import { pictureLinkTarget } from './link-fields'
+import { blockLinkFields, linkFieldRewrites, pictureLinkTarget } from './link-fields'
 import JSZip from 'jszip'
 import { isEastAsianLangTag } from './char-class'
 import type { JSZipObject } from 'jszip'
 import { LAZY_MEDIA_PLACEHOLDER_BYTES, lazyMediaHashOf, lazyMediaUrl } from './lazy-media'
 import { hasPermRanges, paragraphPermBoundaries, permRangeMap } from './perm-ranges'
 import { parseCustGeom } from '@genoffice/pptx-engine/custgeom'
-import { parseChartPartXml } from './chart'
+import { chartStageOf, parseChartPartXml } from './chart'
 import { isRebuildableChart } from './chart-rebuild'
 import { findInkRuns, stripInkRuns } from './ink'
 import { isMetafileMime, MAX_METAFILE_RASTER_PX, metafileToDataUrl } from './metafile'
@@ -248,6 +248,7 @@ import {
   mergedBorderLinesOf,
   onlyOleFields,
   onlyXeFields,
+  LINK_MARK_INSTR_RE,
   paraBorderSidesOf,
   paraBordersOf,
   partXmlSpacePreserve,
@@ -534,6 +535,8 @@ export async function parseDocx(
   const elements: BodyElement[] = []
   const blocks: Block[] = []
   const zoteroFieldParagraphs = crossParagraphZoteroFields(scan.elements, documentXml)
+  const linkRewrites = linkFieldRewrites(scan.elements, documentXml)
+  const linkMarked = new Map<number, BodyElement>()
   const chartParts: Record<string, string> = {}
   const compatibilityMode = await parseCompatibilityMode(zip)
   const layoutSettings = await parseLayoutSettings(zip)
@@ -705,8 +708,21 @@ export async function parseDocx(
     }
     const i = elements.length
     elements.push(el)
-    const block = await buildBlock(el, i, xml, buildCtx, zoteroFieldParagraphs.get(el.start))
+    const marked = linkRewrites.get(el.start)
+    const block = await buildBlock(
+      el,
+      i,
+      marked ?? xml,
+      buildCtx,
+      zoteroFieldParagraphs.get(el.start),
+    )
+    if (marked) {
+      block.originalXml = xml
+      linkMarked.set(i, el)
+    }
     if (block.type === 'image') {
+      const link = pictureLinkTarget(xml, rels)
+      if (link) block.imageLink = link
       const hyperlink = pictureHyperlinkOf(xml, rels)
       if (hyperlink) block.imageHlink = hyperlink
       if (!/<wp:docPr\b/.test(xml)) block.imageNoHlink = true
@@ -717,6 +733,17 @@ export async function parseDocx(
     if (permRanges?.paragraphs.has(el.start)) block.permEditable = true
     blocks.push(block)
     buildCtx.floatTableAhead = floatTableColumnSpan(block, sectionAt(el.start))
+  }
+  // a link field keeps its two markers only when both of its paragraphs stayed editable
+  for (let pass = 0; linkMarked.size > 0 && pass <= linkMarked.size; pass++) {
+    const loose = unpairedLinkMarkBlocks(blocks, linkMarked)
+    if (loose.length === 0) break
+    for (const i of loose) {
+      const el = linkMarked.get(i)!
+      linkMarked.delete(i)
+      buildCtx.floatTableAhead = undefined
+      blocks[i] = await buildBlock(el, i, documentXml.slice(el.start, el.end), buildCtx)
+    }
   }
   foldFieldCodeParagraphs(blocks, buildCtx)
   applyTocEntryNumbers(blocks, numbering)
@@ -2182,6 +2209,28 @@ async function buildBlockOf(
   }
 
   return buildTextParagraph(base, xml, ctx, false, el.start, zoteroField)
+}
+
+/** the blocks read with link markers whose markers do not pair up, or that did not stay paragraphs */
+function unpairedLinkMarkBlocks(blocks: Block[], marked: Map<number, BodyElement>): number[] {
+  const loose = new Set<number>()
+  const open: number[] = []
+  for (const i of [...marked.keys()].sort((a, b) => a - b)) {
+    const block = blocks[i]
+    if (block.type !== 'paragraph') {
+      loose.add(i)
+      continue
+    }
+    for (const run of block.runs ?? []) {
+      if (run.linkBegin !== undefined) open.push(i)
+      else if (run.linkEnd) {
+        const begin = open.pop()
+        if (begin === undefined || loose.has(begin)) loose.add(i)
+      }
+    }
+  }
+  for (const i of open) loose.add(i)
+  return [...loose]
 }
 
 type ZoteroFieldPart = NonNullable<Run['zoteroFieldPart']>
@@ -5163,6 +5212,8 @@ const RESULT_FORMAT_SKIP = new Set([
   'ruby',
   'noteRef',
   'xeTerm',
+  'linkBegin',
+  'linkEnd',
   'refField',
   'refInstr',
   'instrField',
@@ -5351,7 +5402,20 @@ function extractRuns(
           const xe = XE_INSTR_RE.exec(fieldInstr)
           const ref = REF_INSTR_RE.exec(fieldInstr)
           const hyper = convertibleHyperlink(fieldInstr)
-          if (xe) pushRun({ text: '', xeTerm: xe[1] ?? xe[2] }, rev)
+          const linkMark = LINK_MARK_INSTR_RE.exec(fieldInstr)
+          if (linkMark) {
+            pushRun(
+              linkMark[1] === 'END'
+                ? { text: '', xeTerm: '', linkEnd: true }
+                : {
+                    text: '',
+                    xeTerm: '',
+                    linkBegin: linkMark[2] ?? '',
+                    ...(fieldLock ? { fldLock: true } : {}),
+                  },
+              rev,
+            )
+          } else if (xe) pushRun({ text: '', xeTerm: xe[1] ?? xe[2] }, rev)
           else if (ref) {
             const name = ref[1] ?? ref[2]
             pushRun(
@@ -8331,12 +8395,15 @@ async function parseAllHfParts(
       xml === raw && /\br:link\s*=/.test(xml)
         ? hfLinkedPictures(xml, await parseRels(zip, path.replace(/([^/]+)$/, '_rels/$1.rels')))
         : []
+    // fields are counted in the bytes the save edits: not in a part read without its deletions
+    const linkFields = xml === raw ? blockLinkFields(xml) : []
     out[rId] = {
       text: content.text,
       ...(linked.length ? { linkedPictures: linked } : {}),
       hasPageNumber: content.hasPageNumber,
       paras: content.paras,
       ...(images.length > 0 ? { images } : {}),
+      ...(linkFields.length > 0 ? { linkFields } : {}),
     }
   }
   return out
@@ -10747,6 +10814,20 @@ async function extractChart(xml: string, ctx: BuildContext): Promise<ChartDispla
     const cy = parseInt(/\bcy\s*=\s*["'](\d+)["']/.exec(extentTag)?.[1] ?? '', 10)
     if (Number.isFinite(cx) && cx > 0) display.widthPx = Math.round(cx / EMU_PER_PX)
     if (Number.isFinite(cy) && cy > 0) display.heightPx = Math.round(cy / EMU_PER_PX)
+    const slash = path.lastIndexOf('/')
+    const relsXml = await ctx.zip
+      .file(`${path.slice(0, slash)}/_rels/${path.slice(slash + 1)}.rels`)
+      ?.async('string')
+    const stage = chartStageOf(
+      partXml,
+      await ctx.zip.file(THEME_PART_PATH)?.async('string'),
+      !!relsXml && /relationships\/chartStyle"/.test(relsXml),
+      display,
+    )
+    if (stage) {
+      display.stage = stage
+      display.stageCategories = [...display.categories]
+    }
   }
   return display
 }

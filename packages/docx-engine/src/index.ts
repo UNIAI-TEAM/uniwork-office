@@ -425,12 +425,19 @@ export {
   compareBlocks,
   compareDocuments,
   DEFAULT_COMPARE_AUTHOR,
+  DEFAULT_COMPARE_SETTINGS,
+  type CompareSettings,
   type CompareGranularity,
   type CompareIgnore,
   type CompareOptions,
   type CompareResult,
   type CompareSummary,
 } from './compare'
+export {
+  hasTrackedRevisions,
+  labelUnattributedRevisions,
+  labelUnattributedRevisionsXml,
+} from './revision-label'
 export { keepsHangulKanaSingle } from './parse-block-passes'
 export { sequenceMatches } from './sequence-matches'
 export {
@@ -447,7 +454,32 @@ export {
 } from './char-class'
 export * from './table-width-thresholds'
 
-export { withPictureLink, pictureLinkToken } from './link-fields'
+export {
+  LINK_FIELD_RE,
+  blockLinkFields,
+  breakBlockLinkField,
+  applyLinkFieldEdits,
+  editBlockLinkField,
+  editedBlockLinkFields,
+  includeTextInstruction,
+  isWordDocumentLink,
+  LINK_SOURCE_PREFIX,
+  linkResultIsPlain,
+  parseLinkInstruction,
+  wordLinkInstruction,
+  pendingPictureLink,
+  pictureLinkToken,
+  withLinkAutomatic,
+  withLinkSource,
+  withPictureLink,
+  type BlockLinkField,
+  type LinkFieldEdit,
+  type LinkFieldEdits,
+  type LinkFieldInfo,
+  type LinkFieldKind,
+} from './link-fields'
+export { docxBookmarkNames, docxBookmarkRange, type BookmarkRange } from './bookmark-range'
+export { docxRootNamespaces, carriableBlockXml, carriableSectionBreakXml } from './carry-block'
 
 export {
   docxAsTemplate,

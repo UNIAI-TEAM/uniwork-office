@@ -27,6 +27,8 @@ const EDITORS: Array<[string, AnyExtension[]]> = [
 const ESCAPED_TEXT: Record<string, string[]> = {
   document: [
     'docTextStyle.styleId',
+    'docXeMark.linkBegin',
+    'docXeMark.term',
     'instrField.instr',
     'link.href',
     'refField.instr',

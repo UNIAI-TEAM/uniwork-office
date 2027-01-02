@@ -1,3 +1,5 @@
+import type { BlockLinkField, LinkFieldEdits } from './link-fields'
+import type { ChartModel } from '@genoffice/pptx-engine/chart-part'
 import type { RevisionResolution, RevisionXmlMode, TrackedChangeRecord } from './revision-xml'
 import type { DocumentProperties } from './doc-properties'
 import type { EffectivePPr, EffectiveRPr } from './resolve-props'
@@ -302,6 +304,14 @@ export interface Run {
    * Word; kept in the run model so marked paragraphs stay editable.
    */
   xeTerm?: string
+  /**
+   * Where a link field (INCLUDETEXT, INCLUDEPICTURE, LINK) opens: its instruction. The
+   * field's result is the ordinary content up to the run with `linkEnd`, in this paragraph
+   * or a later one. Carried in the index entry's slot (an empty `xeTerm`); `fldLock` applies.
+   */
+  linkBegin?: string
+  /** where the link field opened by the nearest unclosed `linkBegin` before it closes */
+  linkEnd?: true
   /**
    * The run is a cross-reference (REF field) to the named bookmark; `text`
    * holds the cached display result. Regenerates as a full REF field.
@@ -1258,6 +1268,8 @@ export interface HeaderFooter {
   newPictures?: Record<string, { base64: string; mime: NewImage['mime']; svgBase64?: string }>
   /** floating pictures moved or resized in the strip, keyed by HfImage.drawing */
   pictureLinks?: Record<number, HfPictureLink>
+  /** what Edit > Links did to the link fields of the part (HfPartInfo.linkFields) */
+  linkFieldEdits?: LinkFieldEdits
   pictureEdits?: Record<number, HfPictureEdit>
   /** where pictures of the part's own list lead from now on, keyed by
    *  HfImage.hlinkDrawing; null takes the link off */
@@ -1387,6 +1399,8 @@ export interface HfImage {
 /** Parsed content of one header/footer part (any w:type variant). */
 export interface HfPartInfo {
   linkedPictures?: HfLinkedPicture[]
+  /** the INCLUDETEXT / LINK fields of the part's XML, text boxes included, for Edit > Links */
+  linkFields?: BlockLinkField[]
   /** plain text, PAGE fields shown as PAGE_MARK, NUMPAGES as TOTAL_PAGES_MARK, SECTIONPAGES as SECTION_PAGES_MARK */
   text: string
   hasPageNumber: boolean
@@ -1471,6 +1485,10 @@ export interface NoteInfo {
   revisionsResolved?: RevisionResolution[]
   /** the bookmarks that open inside the note, as the file has them (a note edited since is rewritten without them) */
   bookmarks?: string[]
+  /** the INCLUDETEXT / LINK fields of the note as the file has them, for Edit > Links */
+  linkFields?: BlockLinkField[]
+  /** what Edit > Links did to them: made in the note's own XML when it is written */
+  linkFieldEdits?: LinkFieldEdits
 }
 
 /** the notes part's separator paragraph (w:type="separator"): its style and resolved spacing size the separator row */
@@ -1696,6 +1714,10 @@ export interface ChartDisplay {
   /** display size (from wp:extent), editable via the corner resize handle */
   widthPx?: number
   heightPx?: number
+  /** a 3-D chart (c:bar3DChart, c:line3DChart, c:area3DChart, c:pie3DChart) as the stage it is drawn on */
+  stage?: ChartModel
+  /** the categories as read with the stage: one that differs later was edited in the document */
+  stageCategories?: string[]
 }
 
 /** One SmartArt shape from the precomputed diagram drawing part (dsp:sp), in px */
@@ -2336,6 +2358,8 @@ export interface Block {
   imageFlipV?: boolean
   /** alternative text (wp:docPr descr) */
   imageAlt?: string
+  /** the outside file the picture is linked to (the target of its blip's `r:link`), as written */
+  imageLink?: string
   /** where the picture leads when followed: its own a:hlinkClick, else the w:hyperlink it stands in */
   imageHlink?: PictureHyperlink
   /** the picture is no DrawingML drawing (a VML one): it has no wp:docPr to keep a hyperlink on */

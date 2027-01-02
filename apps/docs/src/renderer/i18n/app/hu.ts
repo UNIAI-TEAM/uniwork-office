@@ -808,4 +808,9 @@ export const hu = {
   appCropMenu: 'Körülvágás',
   appFormatPicture: 'Kép formázása…',
   appGroupMenu: 'Csoportosítás',
+  appCompareNoDifference: 'Ezekkel a beállításokkal a két dokumentum nem tér el.',
+  appCompareOpened:
+    'Az összehasonlítás új dokumentumban nyílt meg: {ins} beszúrás, {del} törlés, {fmt} formázási változás, {moves} áthelyezés, {author} változásaiként jelölve.',
+  appCombineMoved: 'Áthelyezések: {n}.',
+  appPrefsStyleArea: 'Stílusterület szélessége Vázlat nézetben',
 } satisfies Record<keyof typeof zh, string>

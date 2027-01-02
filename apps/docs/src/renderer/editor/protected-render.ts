@@ -76,6 +76,7 @@ import { INLINE_RULE_CLASS, inlineRuleDecls } from './inline-rule'
 import { fillInk } from './shading-ink'
 import { textColorDecls } from './text-color'
 import { textOutlineDecl } from './text-outline'
+import { drawChartStage } from './chart-stage'
 import { staticRunReflections } from './text-reflection'
 import {
   doubleStrikeDecl,
@@ -703,6 +704,11 @@ export function drawChartSvg(dom: HTMLElement, chart: ChartDisplay | null): void
   svg.style.width = `${geom.width}px`
   svg.style.height = `${geom.height}px`
 
+  // a 3-D chart is drawn whole on its stage, legend and axis texts included
+  if (drawChartStage(svg, chart, geom.width, geom.height)) {
+    canvas.replaceChildren(svg)
+    return
+  }
   if (chart.layout) drawChartex(svg, chart, geom, chart.layout)
   else if (isPie) drawPie(svg, chart, geom)
   else if (isRadar) drawRadar(svg, chart, geom)

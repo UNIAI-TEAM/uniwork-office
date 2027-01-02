@@ -97,7 +97,6 @@ import { docStyleCss } from './doc-style-css'
 import { documentTextContext } from './text-layout/document-context'
 import { setOpenDocumentText } from './text-layout/open-document'
 import { setNoteProps, sectionNotePropsOf, setFootnotePages } from './note-format'
-import type { CompareEntry } from './editor/compare'
 import {
   allocateAnchorEpoch,
   anchorEpochOf,
@@ -343,7 +342,6 @@ export interface FileActionContext {
   setRemovePersonalInfoDirty: (dirty: boolean) => void
   /** document (re)loaded: App resets the modify-password session state and prompts when one is set */
   onWriteProtectionLoaded: (wp: WriteProtection | null) => void
-  setCompareResult: (value: { otherName: string; entries: CompareEntry[] } | null) => void
   /** password-protected docx: open the password prompt (decrypt-retry loop lives in App) */
   promptDocxPassword: (info: { path: string; name: string; template?: boolean }) => void
   /** web: the document is a password-protected package the web build cannot decrypt ("use the app") */
@@ -704,7 +702,6 @@ function refuseOpen(
   ctx.setShowComments(false)
   ctx.setComments([])
   ctx.setCommentsDirty(false)
-  ctx.setCompareResult(null)
   ctx.setRefusedMessage?.(msg)
   ctx.setStatus(msg)
   return 'refused'
@@ -896,7 +893,6 @@ export async function loadFile(
     ctx.setRemovePersonalInfo(parsed.removePersonalInfo)
     ctx.setRemovePersonalInfoDirty(false)
     ctx.onWriteProtectionLoaded(parsed.writeProtection)
-    ctx.setCompareResult(null)
     // Recovery content still only exists in the autosave copy. Keep it dirty
     // until an explicit/automatic save lands it on the original path.
     ctx.dirtyRef.current = openedFileStartsDirty(result)
@@ -1069,7 +1065,6 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     ctx.setRemovePersonalInfo(false)
     ctx.setRemovePersonalInfoDirty(false)
     ctx.onWriteProtectionLoaded(null)
-    ctx.setCompareResult(null)
     ctx.dirtyRef.current = false
     // same rule as the first render, so the "open in new documents" setting holds for Cmd+N too
     ctx.setShowAi(aiPanelInitiallyOpen('aidocs.showAi'))

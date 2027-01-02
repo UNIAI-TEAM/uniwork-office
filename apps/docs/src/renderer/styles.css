@@ -970,8 +970,8 @@ html.genoffice-popover-open .ribbon-tabs {
   padding: 0 3px;
 }
 
-/* The Design tab adds Set as Default below its pickers in the full band. */
-.ribbon-compact .design-formatting-group {
+/* The Design tab's Set as Default stands beside its pickers: below them it was cut off. */
+.design-formatting-group {
   flex-direction: row;
   align-items: center;
 }
@@ -2558,7 +2558,9 @@ th[data-rev-fmt] {
 }
 
 .layout-num > span:first-child {
-  width: 44px;
+  /* two lines at most: a third ("Giãn cách trước") left the band */
+  width: 64px;
+  line-height: 14px;
   text-align: right;
   color: var(--text-dim);
 }
@@ -5228,50 +5230,6 @@ th[data-rev-fmt] {
   display: none;
 }
 
-/* Compare result pane */
-.compare-meta {
-  padding: 8px 12px;
-  font-size: 12px;
-  color: var(--text-dim);
-  border-bottom: 1px solid var(--border);
-}
-
-.compare-same {
-  text-align: center;
-  font-size: 11px;
-  color: var(--text-dim);
-  padding: 4px 0;
-}
-
-.compare-card {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 7px 9px;
-  margin: 4px 8px;
-  font-size: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.compare-left {
-  color: var(--docs-del-ink);
-  text-decoration: line-through;
-  opacity: 0.8;
-}
-
-.compare-right {
-  color: var(--docs-ins-ink);
-}
-
-.compare-added {
-  background: var(--docs-ins-bg);
-}
-
-.compare-removed {
-  background: var(--docs-del-bg);
-}
-
 /* Reviewing Pane (Review → Reviewing Pane): one card per tracked change */
 .review-pane-meta {
   padding: 8px 14px;
@@ -6010,6 +5968,63 @@ th[data-rev-fmt] {
   padding-left: 40px;
 }
 
+.editor-scroll.has-style-area,
+.editor-area.with-rulers .editor-scroll.has-style-area {
+  /* where the column starts, and the room between it and the page */
+  --style-area-x: 0px;
+  --scroll-pad-x: 24px;
+  padding-left: calc(var(--style-area-x) + var(--style-area-w) + var(--scroll-pad-x));
+}
+
+/* clear of the vertical ruler */
+.editor-area.with-rulers .editor-scroll.has-style-area {
+  --style-area-x: 24px;
+  --scroll-pad-x: 16px;
+}
+
+.style-area {
+  position: sticky;
+  left: calc(-1 * (var(--scroll-pad-x) + var(--style-area-w)));
+  height: 0;
+  margin-left: calc(-1 * (var(--scroll-pad-x) + var(--style-area-w)));
+  /* above the page, which paints its own paper */
+  z-index: 2;
+  pointer-events: none;
+}
+
+.style-area-band {
+  position: absolute;
+  left: 0;
+  width: var(--style-area-w);
+  box-sizing: border-box;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.style-area-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -3px;
+  width: 6px;
+  cursor: col-resize;
+  pointer-events: auto;
+}
+
+.style-area-name {
+  position: absolute;
+  left: 0;
+  width: var(--style-area-w);
+  box-sizing: border-box;
+  padding: 0 8px;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .vruler-bar {
   position: absolute;
   left: 0;
@@ -6440,6 +6455,14 @@ th[data-rev-fmt] {
 
   :where(.page-dark) [style*='--dk-tf:']:where(:not(.doc-textbox-filled, .doc-textbox-filled *)) {
     -webkit-text-fill-color: var(--dk-tf) !important;
+  }
+
+  /* a 3-D chart's own ink and paper (labels, axis and grid lines, chart and plot area) */
+  :where(.page-dark) .doc-chart-stage [style*='--dk-fill:'] {
+    fill: var(--dk-fill) !important;
+  }
+  :where(.page-dark) .doc-chart-stage [style*='--dk-stroke:'] {
+    stroke: var(--dk-stroke) !important;
   }
 
   :where(.page-dark) [style*='--dk-bg:']:where(:not(.doc-textbox-filled, .doc-textbox-filled *)) {
@@ -8247,7 +8270,22 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
 }
 
 .table-tool-group .table-autofit-button {
-  width: 150px;
+  width: auto;
+  min-width: 150px;
+}
+
+/* the command's name over the mode it is set to */
+.table-command-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.table-command-copy small {
+  color: var(--text-dim);
+  font-size: 11px;
 }
 
 .table-autofit-menu {
@@ -10303,6 +10341,34 @@ img.doc-inline-img.doc-multi-selected,
 .doc-inline-img-anchor.doc-multi-selected > img,
 .doc-protected .doc-textbox.doc-box-selected {
   outline: 2px solid var(--word-blue);
+}
+
+/* buttons in a dialog's body: the footer's secondary button, so none is browser-styled */
+.autocorrect-dialog :is(.ac-with-button > button, .ac-entry-actions button),
+.modal-chart .modal-row button:not(.btn-primary) {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 8px;
+  background: var(--color-bg-page);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.autocorrect-dialog :is(.ac-with-button > button, .ac-entry-actions button):hover:not(:disabled),
+.modal-chart .modal-row button:not(.btn-primary):hover:not(:disabled) {
+  background: var(--color-bg-subtle);
+}
+
+.autocorrect-dialog :is(.ac-with-button > button, .ac-entry-actions button):disabled,
+.modal-chart .modal-row button:not(.btn-primary):disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.modal-chart .modal-chart-types button {
+  height: 30px;
 }
 
 /* data grid of the Insert Chart dialog */
@@ -15428,6 +15494,10 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
   content: 'XE:' attr(data-xe-term);
 }
 
+.show-marks .doc-link-mark::before {
+  content: attr(data-link-code);
+}
+
 .ProseMirror-focused .doc-xe-mark.ProseMirror-selectednode {
   outline: 2px solid var(--word-blue);
 }
@@ -15699,6 +15769,12 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
   flex-direction: column;
   gap: 6px;
   margin: 12px 0 4px;
+}
+
+.prefs-length {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .prefs-field select {
@@ -17450,6 +17526,83 @@ tr > .page-gap-cut {
 
 .zoom-dialog {
   width: min(380px, calc(100vw - 48px));
+}
+
+/* Tools > Track Changes > Compare Documents / Tools > Combine Documents */
+.tco-dialog.cmp-dialog {
+  width: min(600px, calc(100vw - 48px));
+}
+
+.cmp-dialog .cmp-sides {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.cmp-dialog .cmp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cmp-dialog .cmp-side label {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.cmp-dialog .cmp-pick {
+  display: flex;
+  gap: 6px;
+}
+
+.cmp-dialog .cmp-pick select {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+  height: 28px;
+}
+
+.cmp-dialog .cmp-side input {
+  margin-top: 0;
+  height: 28px;
+}
+
+.cmp-dialog .cmp-swap {
+  margin-top: 24px;
+  min-width: 32px;
+  height: 28px;
+}
+
+.cmp-dialog .cmp-settings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 16px;
+}
+
+.cmp-dialog .cmp-reason {
+  display: block;
+  margin: 2px 0 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+.cmp-dialog .cmp-error {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--dlg-error);
+}
+
+.cmp-ask {
+  max-width: 420px;
+}
+
+.cmp-ask p {
+  margin: 0 0 16px;
+  line-height: 1.5;
 }
 
 /* Review → Track Changes Options (Word's Advanced Track Changes Options layout) */
@@ -20200,4 +20353,106 @@ tr > .page-gap-cut {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.tco-dialog.links-dialog {
+  width: min(640px, calc(100vw - 48px));
+}
+
+.links-dialog .links-body {
+  display: flex;
+  gap: 12px;
+}
+
+.links-dialog .links-list {
+  flex: 1;
+  min-width: 0;
+  height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.links-dialog .links-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1.4fr;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: 12px;
+  text-align: start;
+}
+
+.links-dialog .links-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.links-dialog .links-head {
+  position: sticky;
+  top: 0;
+  color: var(--text-dim);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.links-dialog button.links-row:hover {
+  background: var(--hover);
+}
+
+.links-dialog button.links-row.selected {
+  background: var(--accent-soft);
+}
+
+.links-dialog .links-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 150px;
+}
+
+.links-dialog .links-source {
+  min-height: 16px;
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.links-dialog .links-options {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.links-dialog .links-options .tco-check {
+  margin: 0;
+}
+
+.links-dialog .links-actions button {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 10px;
+  background: var(--color-bg-page);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.links-dialog .links-actions button:hover:not(:disabled) {
+  background: var(--color-bg-subtle);
+}
+
+.links-dialog .links-actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }

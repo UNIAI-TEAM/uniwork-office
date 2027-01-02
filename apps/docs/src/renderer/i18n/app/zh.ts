@@ -806,4 +806,9 @@ export const zh = {
   appCropMenu: '裁剪',
   appFormatPicture: '设置图片格式…',
   appGroupMenu: '组合',
+  appCompareNoDifference: '按当前设置,两个文档没有差异。',
+  appCompareOpened:
+    '比较结果已在新文档中打开:插入 {ins} 处,删除 {del} 处,格式更改 {fmt} 处,移动 {moves} 处,修订作者为 {author}。',
+  appCombineMoved: '移动 {n} 处。',
+  appPrefsStyleArea: '大纲视图中的样式区域宽度',
 }

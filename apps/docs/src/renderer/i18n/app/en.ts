@@ -798,4 +798,9 @@ export const en = {
   appCropMenu: 'Crop',
   appFormatPicture: 'Format Picture…',
   appGroupMenu: 'Group',
+  appCompareNoDifference: 'The two documents have no difference under these settings.',
+  appCompareOpened:
+    'Comparison opened in a new document: {ins} inserted, {del} deleted, {fmt} formatting changes, {moves} moved, marked as changes by {author}.',
+  appCombineMoved: 'Moved: {n}.',
+  appPrefsStyleArea: 'Style area width in Outline view',
 } satisfies Record<keyof typeof zh, string>

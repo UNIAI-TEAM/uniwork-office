@@ -792,4 +792,9 @@ export const th = {
   appCropMenu: 'ครอบตัด',
   appFormatPicture: 'จัดรูปแบบรูปภาพ…',
   appGroupMenu: 'จัดกลุ่ม',
+  appCompareNoDifference: 'เอกสารทั้งสองไม่มีความแตกต่างภายใต้การตั้งค่านี้',
+  appCompareOpened:
+    'เปิดผลการเปรียบเทียบในเอกสารใหม่แล้ว: แทรก {ins} ลบ {del} เปลี่ยนรูปแบบ {fmt} ย้าย {moves} ทำเครื่องหมายเป็นการเปลี่ยนแปลงโดย {author}',
+  appCombineMoved: 'ย้าย: {n} รายการ',
+  appPrefsStyleArea: 'ความกว้างของพื้นที่ลักษณะในมุมมองเค้าร่าง',
 } satisfies Record<keyof typeof zh, string>

@@ -821,4 +821,9 @@ export const de = {
   appCropMenu: 'Zuschneiden',
   appFormatPicture: 'Grafik formatieren…',
   appGroupMenu: 'Gruppieren',
+  appCompareNoDifference: 'Die beiden Dokumente unterscheiden sich mit diesen Einstellungen nicht.',
+  appCompareOpened:
+    'Vergleich in einem neuen Dokument geöffnet: {ins} eingefügt, {del} gelöscht, {fmt} Formatierungsänderungen, {moves} verschoben, als Änderungen von {author} markiert.',
+  appCombineMoved: 'Verschoben: {n}.',
+  appPrefsStyleArea: 'Breite der Formatvorlagenanzeige in der Gliederungsansicht',
 } satisfies Record<keyof typeof zh, string>

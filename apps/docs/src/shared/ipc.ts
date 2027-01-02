@@ -11,6 +11,8 @@ export interface OpenFileResult {
   hash: string
   /** the on-disk file is password protected (opened via decrypt; saves re-encrypt) */
   encrypted?: boolean
+  /** a document the app made (a comparison result): nothing holds it until it is saved */
+  unsaved?: boolean
   /** content came from a newer crash-recovery copy and still needs an explicit save */
   recovered?: boolean
   /**
@@ -42,6 +44,23 @@ export interface TemplatePreviewRect {
   width: number
   height: number
 }
+
+export type PickDocxResult =
+  { name: string; path: string; dataUrl: string } | { needsPassword: true } | null
+/** a local file picked as a hyperlink target: its file: URL and its name */
+export type PickLinkFileResult = { url: string; name: string; path: string } | null
+
+/** the source of a link read again: a document's bytes or a picture's, or why it could not be read */
+export type LinkSourceResult =
+  | { ok: true; kind: 'document'; name: string; dataUrl: string }
+  | {
+      ok: true
+      kind: 'picture'
+      name: string
+      base64: string
+      mime: PictureFileMime
+    }
+  | { ok: false; reason: 'missing' | 'tooLarge' | 'unsupported' | 'password' | 'failed' }
 
 /** result of an openDocxDecrypt attempt; wrong-password keeps the prompt open */
 export type DecryptOpenResult =
@@ -259,6 +278,7 @@ export type MenuCommand =
   | 'goto'
   | 'print'
   | 'export-pdf'
+  | 'edit-links'
   | 'export-html'
   | 'export-markdown'
   | 'export-images'
@@ -430,6 +450,10 @@ export interface DesktopCapabilities {
   platform?: 'desktop' | 'web'
   /** References > Zotero group (local Zotero connector) */
   zotero?: boolean
+  /** Edit > Links: reading, opening and changing the files links name (local files) */
+  linkSources?: boolean
+  /** a document made here can open in a tab of its own (Compare into a new document) */
+  resultTabs?: boolean
   /** open-password fields of the Protect dialog (main-process crypto) */
   docPassword?: boolean
   /** Mailings tab: merge a local data source into the document (local file dialog + folder writes) */
@@ -800,6 +824,16 @@ export interface DesktopApi {
   signalTabReady?(): void
   getRecentFiles(): Promise<string[]>
   pickImage(): Promise<PickImageResult | null>
+  /** a Word document picked for its content (a link's new source); it is not opened */
+  pickDocx(): Promise<PickDocxResult>
+  /** show a document made here (a comparison result) in a new tab, untitled and unsaved */
+  openResultTab(data: Uint8Array): Promise<void>
+  /** a local file picked as a link's target; `pictures` narrows the dialog to pictures */
+  pickLinkFile(pictures?: boolean): Promise<PickLinkFileResult>
+  /** Edit > Links: the file a link names, read again when the user asks for it */
+  readLinkSource(source: string, kind: 'document' | 'picture'): Promise<LinkSourceResult>
+  /** opens the file a link names, or shows it in its folder */
+  openLinkSource(source: string): Promise<boolean>
   /** Mailings tab: pick a local .xlsx or .csv and read it as a recipient list */
   pickMergeDataSource(): Promise<MergeDataSourceResponse>
   /** Mailings tab: write the merged documents (one file, or one per record) */

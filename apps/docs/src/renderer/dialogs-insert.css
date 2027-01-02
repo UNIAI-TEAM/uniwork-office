@@ -779,6 +779,63 @@
   border-radius: 8px;
 }
 
+/* ---- Links ---- */
+
+.modal.dlg.links-dialog {
+  width: min(660px, calc(100vw - 48px));
+}
+
+.modal.links-dialog .links-list {
+  display: block;
+  border-radius: 8px;
+}
+
+.modal.links-dialog .links-row {
+  grid-template-columns: 1.7fr 1.2fr 1fr 1.4fr;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
+.modal.links-dialog .links-head {
+  top: -4px;
+  border-color: var(--border-subtle);
+}
+
+/* as in Word: the source, how it updates and what can be done with it, all under the list */
+.modal.links-dialog .links-detail {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+
+.modal.links-dialog .links-source {
+  flex: 1;
+  min-width: 0;
+  min-height: 18px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.modal.links-dialog .links-options {
+  flex-wrap: wrap;
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.modal.links-dialog .links-actions {
+  flex-flow: row wrap;
+  gap: 8px;
+  width: auto;
+  margin-top: 14px;
+}
+
+.modal.links-dialog .links-actions button {
+  border-radius: 8px;
+}
+
 /* ---- Icons ---- */
 
 .modal.dlg.icons-dialog {

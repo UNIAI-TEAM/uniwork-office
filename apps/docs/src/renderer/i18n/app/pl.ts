@@ -808,4 +808,9 @@ export const pl = {
   appCropMenu: 'Przytnij',
   appFormatPicture: 'Formatuj obraz…',
   appGroupMenu: 'Grupuj',
+  appCompareNoDifference: 'Przy tych ustawieniach dokumenty się nie różnią.',
+  appCompareOpened:
+    'Porównanie otwarto w nowym dokumencie: wstawiono {ins}, usunięto {del}, zmian formatowania {fmt}, przeniesiono {moves}; oznaczono jako zmiany autora {author}.',
+  appCombineMoved: 'Przeniesienia: {n}.',
+  appPrefsStyleArea: 'Szerokość obszaru stylów w widoku konspektu',
 } satisfies Record<keyof typeof zh, string>

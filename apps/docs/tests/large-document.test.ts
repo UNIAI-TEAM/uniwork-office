@@ -358,7 +358,6 @@ describe('loadFile refuse tier (SIZE-F1)', () => {
         setCommentPanelOpen: () => {},
         setCommentPopup: () => {},
         setTrackRevisionsDirty: () => {},
-        setCompareResult: () => {},
         promptDocxPassword: () => {},
         promptAppOnlyEncrypted: () => {},
       }
@@ -614,7 +613,6 @@ describe('loadFile refuse tier (SIZE-F1)', () => {
       setCommentPanelOpen: () => {},
       setCommentPopup: () => {},
       setTrackRevisionsDirty: () => {},
-      setCompareResult: () => {},
       promptDocxPassword: () => {},
       promptAppOnlyEncrypted: () => {},
     }

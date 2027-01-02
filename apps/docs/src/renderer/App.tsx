@@ -254,11 +254,15 @@ import {
   type HfEditorHandle,
 } from './editor/hf-editor'
 import type { HfAction, HfEditingInfo } from './components/ribbon-hf-tab'
-import { HfPictureLinksDialog } from './components/HfPictureLinksDialog'
+import { LinksDialog, type HfLinkHost, type PartLinkHost } from './components/LinksDialog'
+import type { InsertFileNotes } from './editor/insert-file'
+import { noteFieldLinks, partFieldLink } from './editor/link-fields'
 import {
   hfCommitTarget,
   hfLinked,
   hfPictureLinkRows,
+  hfFieldLinkRows,
+  withHfFieldLink,
   hfShownValues,
   hfTextCommit,
   ownHf,
@@ -603,7 +607,7 @@ import {
   type RevisionDisplayMode,
   type ViewMode,
 } from './components/ribbon-tabs'
-import { ComparePanel } from './components/ComparePanel'
+import { CompareDocumentsDialog } from './components/CompareDocumentsDialog'
 import {
   contextMenuCaret,
   EditorContextMenu,
@@ -669,6 +673,8 @@ import {
   selectionSnippet,
 } from './editor/auto-text'
 import { PreferencesDialog } from './components/PreferencesDialog'
+import { StyleArea } from './components/StyleArea'
+import { useStyleAreaTwips } from './use-measurement'
 import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
 import { toggleHiddenText } from './editor/hidden-text'
 import { stepHangingIndent, stepParagraphIndent } from './editor/indent'
@@ -684,7 +690,6 @@ import {
   subscribeSubEditorState,
 } from './editor/active-editor'
 import { installSelectionBar } from './editor/selection-bar'
-import type { CompareEntry } from './editor/compare'
 import { collectHeadings } from './editor/headings'
 import { updateTocField } from './editor/toc-update'
 import { applyTocPageDisplays, backfillTocPageDom } from './editor/toc-refresh'
@@ -807,6 +812,7 @@ import {
   replayedHfEdits,
   replayHfEditSwaps,
   type HfEditSwap,
+  type HfFieldChange,
 } from './editor/hf-link-history'
 import {
   namedApply,
@@ -883,7 +889,9 @@ import {
   cancelNewComment as cancelNewCommentImpl,
   clearInks as clearInksImpl,
   commentThreadAtCaret as commentThreadAtCaretImpl,
-  compareWithFile as compareWithFileImpl,
+  pickCompareFile,
+  compareSideTracked,
+  runCompare,
   deleteAllComments as deleteAllCommentsImpl,
   deleteComment as deleteCommentImpl,
   deleteCommentAtCaret as deleteCommentAtCaretImpl,
@@ -1465,6 +1473,8 @@ export function App() {
   // Review → Reviewing Pane: the outermost right-edge panel (Word's vertical pane)
   const [showReviewPane, setShowReviewPane] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>('print')
+  // Word's style area: a window setting, shown in Outline view only
+  const styleAreaTwips = useStyleAreaTwips()
   const [readMode, setReadMode] = useState(false)
   // Read mode is a print-layout reading, so a view pick and Read Mode are exclusive
   const switchView = (mode: ViewMode) => {
@@ -1772,10 +1782,7 @@ export function App() {
   const [removePersonalInfoDirty, setRemovePersonalInfoDirty] = useState(false)
   /** modify password entered (or set by the user this session) — false = write-locked, document read-only */
   const [modifyUnlocked, setModifyUnlocked] = useState(true)
-  const [compareResult, setCompareResult] = useState<{
-    otherName: string
-    entries: CompareEntry[]
-  } | null>(null)
+  const [showCompare, setShowCompare] = useState(false)
   const [autoSavePref, setAutoSave] = useAutoSavePref('aidocs.autoSave', window.desktop)
   // autosave writes to a local path: platforms without one force it off
   const autoSaveToDisk = cap('autoSaveToDisk')
@@ -2374,15 +2381,66 @@ export function App() {
   const commitHfStripChange = (
     change: (state: typeof hfState) => Pick<typeof hfState, 'edits'> | null,
     join?: boolean,
+    field?: HfFieldChange,
   ): boolean => {
     const before = sectionHfEditsRef.current
     const after = change({ ...hfState, edits: before })?.edits
     if (!after || !editor) return false
     sectionHfEditsRef.current = after
     setSectionHfEdits(after)
-    const made = { era: hfState.parsed ?? null }
+    const made = { era: hfState.parsed ?? null, ...(field ? { field } : {}) }
     recordHfEdit(editor, hfEditSwaps(before, after, made), join === true)
     return true
+  }
+  // Edit > Links: what it lists outside the body, and how a change reaches its part
+  const commitHfPictureLink: HfLinkHost['set'] = (row, change, join) =>
+    commitHfStripChange((state) => withHfPictureLink(state, row, change), join)
+  const partFieldLinks = useMemo(
+    () => [
+      ...hfFieldLinkRows(hfState).flatMap((row) => partFieldLink(row, { in: 'hf', row }) ?? []),
+      ...noteFieldLinks('footnote', footnotes),
+      ...noteFieldLinks('endnote', endnotes),
+    ],
+    [hfState, footnotes, endnotes],
+  )
+  const commitPartFieldLink: PartLinkHost['set'] = (link, change, join) => {
+    if (link.type !== 'blockField' || !link.part) return false
+    const { part } = link
+    if (part.in === 'hf') {
+      const { row } = part
+      const becomes = change.broken
+        ? null
+        : { instr: change.instr ?? row.instr, locked: change.locked ?? row.locked }
+      return commitHfStripChange((state) => withHfFieldLink(state, row, change), join, {
+        row,
+        was: { instr: row.instr, locked: row.locked },
+        becomes,
+      })
+    }
+    const setList = part.kind === 'footnote' ? setFootnotes : setEndnotes
+    setList((list) =>
+      list.map((note) =>
+        note.id === part.id
+          ? {
+              ...note,
+              linkFieldEdits: {
+                ...note.linkFieldEdits,
+                [link.index]: { ...note.linkFieldEdits?.[link.index], ...change },
+              },
+            }
+          : note,
+      ),
+    )
+    setNotesDirty(true)
+    return true
+  }
+  /** the document's notes, for an updated link that brings notes of its own */
+  const linkNotes: InsertFileNotes = {
+    list: (kind) => (kind === 'footnote' ? footnotes : endnotes),
+    add: (kind, notes) => {
+      ;(kind === 'footnote' ? setFootnotes : setEndnotes)((list) => [...list, ...notes])
+      setNotesDirty(true)
+    },
   }
   const replayHfEditsRef = useRef((_swaps: HfEditSwap[]) => {})
   replayHfEditsRef.current = (swaps) => {
@@ -3321,7 +3379,6 @@ export function App() {
       setModifyUnlocked(!wp?.hash)
       setModifyPwdPrompt(wp?.hash ? { value: '', errorKey: '' } : null)
     },
-    setCompareResult,
     promptDocxPassword: (info) =>
       setDocPwdPrompt({ path: info.path, name: info.name, value: '', errorKey: '', busy: false }),
     promptAppOnlyEncrypted: (info) => setAppOnlyEncrypted({ name: info.name }),
@@ -4585,7 +4642,8 @@ export function App() {
     setCommentFocus,
     setInkAnnotations,
     setInksDirty,
-    setCompareResult,
+    currentDocBytes: () => buildDocBytesImpl(fileCtxRef.current),
+    showAllMarkup: () => setRevisionDisplay('all'),
     server: serverActiveRef.current
       ? { startThread: () => serverCommentsRef.current?.startThread() }
       : null,
@@ -4776,7 +4834,6 @@ export function App() {
   )
   const removeInks = useCallback((ids: string[]) => removeInksImpl(reviewCtxRef.current, ids), [])
   const clearInks = useCallback(() => clearInksImpl(reviewCtxRef.current), [])
-  const compareWithFile = useCallback(() => compareWithFileImpl(reviewCtxRef.current), [])
 
   // the ribbon's revision badge walks every block: paced with the word count below
   const [revisionRanges, setRevisionRanges] = useState<RevisionRange[]>([])
@@ -8634,6 +8691,9 @@ export function App() {
         case 'export-pdf':
           void exportPdf()
           break
+        case 'edit-links':
+          if (doc) setHfLinksDoc(doc.parsed)
+          break
         case 'export-html':
           void exportHtml()
           break
@@ -10159,7 +10219,7 @@ export function App() {
       if (target) showRevision(target)
     },
     onProtectDoc: () => setProtectDialogOwner(currentDocGeneration()),
-    onCompare: () => void compareWithFile(),
+    onCompare: () => setShowCompare(true),
     onCombine: () =>
       void combineWithFile(
         () => ({
@@ -10827,6 +10887,7 @@ export function App() {
       ? { ...rulerBase, marginLeft: rulerBase.marginRight, marginRight: rulerBase.marginLeft }
       : rulerBase
   /** View ▸ Ruler: fixed bars around the document view (none in Multiple Pages) */
+  const styleAreaPx = viewMode === 'outline' && !readMode ? twipsToPx(styleAreaTwips) : 0
   const rulersShown = Boolean(
     doc &&
     showRuler &&
@@ -11183,7 +11244,12 @@ export function App() {
                 />
               )}
               <main
-                className={`editor-scroll${imageDragOver ? ' image-drop-target' : ''}${doc ? '' : ' start-screen-host'}`}
+                className={`editor-scroll${imageDragOver ? ' image-drop-target' : ''}${doc ? '' : ' start-screen-host'}${doc && styleAreaPx > 0 ? ' has-style-area' : ''}`}
+                style={
+                  doc && styleAreaPx > 0
+                    ? ({ '--style-area-w': `${styleAreaPx}px` } as CSSProperties)
+                    : undefined
+                }
                 ref={scrollContainerRef}
                 onScroll={(e) => {
                   scrollPosRef.current = {
@@ -11214,6 +11280,9 @@ export function App() {
                   }
                 }}
               >
+                {doc && editor && styleAreaPx > 0 && (
+                  <StyleArea editor={editor} widthPx={styleAreaPx} styles={ribbonStyles} />
+                )}
                 {doc ? (
                   <div
                     className={docZoomClass}
@@ -11636,13 +11705,6 @@ export function App() {
                 onClose={() => setShowStylesPane(false)}
               />
             )}
-            {doc && compareResult && (
-              <ComparePanel
-                otherName={compareResult.otherName}
-                entries={compareResult.entries}
-                onClose={() => setCompareResult(null)}
-              />
-            )}
             {doc && showZoteroLibrary && (
               <ZoteroLibraryPane
                 onCite={citeZoteroItems}
@@ -11841,22 +11903,16 @@ export function App() {
         />
       )}
       {showLinkModal && <LinkInsertModal editor={editor} onClose={() => setShowLinkModal(false)} />}
-      {hfLinksDoc === doc?.parsed &&
-        hfLinkRows.length > 0 &&
-        !readMode &&
-        !isProtected &&
-        editor.isEditable && (
-          <HfPictureLinksDialog
-            rows={hfLinkRows}
-            onClose={() => setHfLinksDoc(null)}
-            onChange={(row, change) => {
-              setSectionHfEdits(
-                (edits) => withHfPictureLink({ ...hfState, edits }, row, change)?.edits ?? edits,
-              )
-              setHfLinksDoc(null)
-            }}
-          />
-        )}
+      {doc && hfLinksDoc === doc.parsed && !readMode && !isProtected && editor.isEditable && (
+        <LinksDialog
+          editor={editor}
+          blocks={doc.parsed.blocks}
+          notes={linkNotes}
+          hf={{ rows: hfLinkRows, set: commitHfPictureLink }}
+          parts={{ links: partFieldLinks, set: commitPartFieldLink }}
+          onClose={() => setHfLinksDoc(null)}
+        />
+      )}
       {fieldEdit && (
         <FieldDialog
           instr={fieldEdit.instr}
@@ -11877,6 +11933,19 @@ export function App() {
           fitValue={fitZoomFor}
           onApply={(target) => (typeof target === 'number' ? setZoom(target) : zoomFit(target))}
           onClose={() => setShowZoomDialog(false)}
+        />
+      )}
+      {showCompare && doc && (
+        <CompareDocumentsDialog
+          mode="compare"
+          currentName={doc.fileName}
+          userName={authorName()}
+          canWrite={!!editor?.isEditable}
+          canOpenNew={cap('resultTabs')}
+          onPick={pickCompareFile}
+          hasTracked={(side) => compareSideTracked(reviewCtxRef.current, side)}
+          onRun={(request) => void runCompare(reviewCtxRef.current, request)}
+          onClose={() => setShowCompare(false)}
         />
       )}
       {showTcOptions && (

@@ -815,4 +815,9 @@ export const nl = {
   appCropMenu: 'Bijsnijden',
   appFormatPicture: 'Afbeelding opmaken…',
   appGroupMenu: 'Groeperen',
+  appCompareNoDifference: 'De twee documenten verschillen niet met deze instellingen.',
+  appCompareOpened:
+    'Vergelijking geopend in een nieuw document: {ins} ingevoegd, {del} verwijderd, {fmt} opmaakwijzigingen, {moves} verplaatst, gemarkeerd als wijzigingen van {author}.',
+  appCombineMoved: 'Verplaatst: {n}.',
+  appPrefsStyleArea: 'Breedte van het stijlgebied in de overzichtsweergave',
 } satisfies Record<keyof typeof zh, string>

@@ -22,7 +22,6 @@
     "./screentip.css": "./src/screentip.css",
     "./color-picker.css": "./src/color-picker.css",
     "./dropdown.css": "./src/dropdown.css",
-    "./dialog.css": "./src/dialog.css",
     "./find-panel.css": "./src/find-panel.css",
     "./editor-toast": "./src/EditorToast.tsx",
     "./ribbon-tab-scroller": "./src/RibbonTabScroller.tsx",

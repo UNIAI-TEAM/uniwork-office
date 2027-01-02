@@ -807,4 +807,9 @@ export const ru = {
   appCropMenu: 'Обрезка',
   appFormatPicture: 'Формат рисунка…',
   appGroupMenu: 'Группировать',
+  appCompareNoDifference: 'При этих параметрах документы не различаются.',
+  appCompareOpened:
+    'Сравнение открыто в новом документе: вставлено {ins}, удалено {del}, изменений формата {fmt}, перемещено {moves}; автор исправлений — {author}.',
+  appCombineMoved: 'Перемещений: {n}.',
+  appPrefsStyleArea: 'Ширина области стилей в режиме структуры',
 } satisfies Record<keyof typeof zh, string>

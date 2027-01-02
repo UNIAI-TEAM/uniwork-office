@@ -809,4 +809,9 @@ export const it = {
   appCropMenu: 'Ritaglia',
   appFormatPicture: 'Formato immagine…',
   appGroupMenu: 'Raggruppa',
+  appCompareNoDifference: 'I due documenti non presentano differenze con queste impostazioni.',
+  appCompareOpened:
+    'Confronto aperto in un nuovo documento: {ins} inserimenti, {del} eliminazioni, {fmt} modifiche di formattazione, {moves} spostamenti, segnati come revisioni di {author}.',
+  appCombineMoved: 'Spostamenti: {n}.',
+  appPrefsStyleArea: 'Larghezza area stile in visualizzazione Struttura',
 } satisfies Record<keyof typeof zh, string>

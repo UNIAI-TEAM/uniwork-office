@@ -167,6 +167,9 @@ import type {
   MergeOutputRequest,
   OpenDocxResult,
   SpellLanguages,
+  LinkSourceResult,
+  PickDocxResult,
+  PickLinkFileResult,
 } from '../shared/ipc'
 import {
   ATTACHMENT_IMAGE_EXTS,
@@ -181,6 +184,8 @@ import { docsMenuAccelerator, type DocsMenuShortcut } from '../shared/docs-short
 import { SAVE_AS_EXPORT_FILTERS, saveAsExportFormat } from '../shared/save-as-format'
 import { DOC_OPEN_EXTENSIONS, findDocxPath } from '../shared/open-file'
 import { PICTURE_FILE_MIME, pictureFileMime } from '../shared/picture-files'
+import { isOpenableLinkSource } from '@genoffice/electron-utils/program-files'
+import { linkSourcePath } from './link-source'
 import { atomicWriteFile, looksLikeZip } from './atomic-write'
 import {
   adoptLazyMediaHashes,
@@ -299,6 +304,7 @@ const tMain = createI18n({
     menuPasteMatch: '粘贴并匹配格式',
     menuFindReplace: '查找和替换…',
     menuGoTo: '定位…',
+    menuLinks: '链接…',
     menuSelectAll: '全选',
     menuView: '视图',
     menuZoom: '缩放',
@@ -418,6 +424,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Paste and Match Style',
     menuFindReplace: 'Find and Replace…',
     menuGoTo: 'Go To…',
+    menuLinks: 'Links…',
     menuSelectAll: 'Select All',
     menuView: 'View',
     menuZoom: 'Zoom',
@@ -539,6 +546,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Beillesztés és stílus egyeztetése',
     menuFindReplace: 'Keresés és csere…',
     menuGoTo: 'Ugrás…',
+    menuLinks: 'Csatolások…',
     menuSelectAll: 'Az összes kijelölése',
     menuView: 'Nézet',
     menuZoom: 'Nagyítás',
@@ -658,6 +666,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Dán và khớp kiểu định dạng',
     menuFindReplace: 'Tìm kiếm và thay thế…',
     menuGoTo: 'Đi tới…',
+    menuLinks: 'Liên kết…',
     menuSelectAll: 'Chọn tất cả',
     menuView: 'Xem',
     menuZoom: 'Thu phóng',
@@ -776,6 +785,7 @@ const tMain = createI18n({
     menuPasteMatch: '貼り付けて書式を合わせる',
     menuFindReplace: '検索と置換…',
     menuGoTo: 'ジャンプ…',
+    menuLinks: 'リンクの設定…',
     menuSelectAll: 'すべて選択',
     menuView: '表示',
     menuZoom: 'ズーム',
@@ -895,6 +905,7 @@ const tMain = createI18n({
     menuPasteMatch: '서식 맞춰 붙여넣기',
     menuFindReplace: '찾기 및 바꾸기…',
     menuGoTo: '이동…',
+    menuLinks: '연결…',
     menuSelectAll: '모두 선택',
     menuView: '보기',
     menuZoom: '확대/축소',
@@ -1015,6 +1026,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Coller et adapter le style',
     menuFindReplace: 'Rechercher et remplacer…',
     menuGoTo: 'Atteindre…',
+    menuLinks: 'Liaisons…',
     menuSelectAll: 'Tout sélectionner',
     menuView: 'Affichage',
     menuZoom: 'Zoom',
@@ -1135,6 +1147,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Einfügen und Stil anpassen',
     menuFindReplace: 'Suchen und Ersetzen…',
     menuGoTo: 'Gehe zu…',
+    menuLinks: 'Verknüpfungen…',
     menuSelectAll: 'Alles auswählen',
     menuView: 'Ansicht',
     menuZoom: 'Zoom',
@@ -1254,6 +1267,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Pegar con el mismo estilo',
     menuFindReplace: 'Buscar y reemplazar…',
     menuGoTo: 'Ir a…',
+    menuLinks: 'Vínculos…',
     menuSelectAll: 'Seleccionar todo',
     menuView: 'Ver',
     menuZoom: 'Zoom',
@@ -1372,6 +1386,7 @@ const tMain = createI18n({
     menuPasteMatch: 'วางแบบจับคู่ลักษณะ',
     menuFindReplace: 'ค้นหาและแทนที่…',
     menuGoTo: 'ไปที่…',
+    menuLinks: 'ลิงก์…',
     menuSelectAll: 'เลือกทั้งหมด',
     menuView: 'มุมมอง',
     menuZoom: 'ซูม',
@@ -1491,6 +1506,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Tempel dan Samakan Gaya',
     menuFindReplace: 'Temukan dan Ganti…',
     menuGoTo: 'Pergi ke…',
+    menuLinks: 'Tautan…',
     menuSelectAll: 'Pilih Semua',
     menuView: 'Tampilan',
     menuZoom: 'Zoom',
@@ -1610,6 +1626,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Вставить и согласовать стиль',
     menuFindReplace: 'Найти и заменить…',
     menuGoTo: 'Перейти…',
+    menuLinks: 'Связи…',
     menuSelectAll: 'Выделить все',
     menuView: 'Вид',
     menuZoom: 'Масштаб',
@@ -1729,6 +1746,7 @@ const tMain = createI18n({
     menuPasteMatch: 'لصق مع مطابقة النمط',
     menuFindReplace: 'بحث واستبدال…',
     menuGoTo: 'الانتقال إلى…',
+    menuLinks: 'الارتباطات…',
     menuSelectAll: 'تحديد الكل',
     menuView: 'عرض',
     menuZoom: 'تكبير/تصغير',
@@ -1848,6 +1866,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Colar com a Mesma Formatação',
     menuFindReplace: 'Localizar e Substituir…',
     menuGoTo: 'Ir para…',
+    menuLinks: 'Vínculos…',
     menuSelectAll: 'Selecionar Tudo',
     menuView: 'Exibir',
     menuZoom: 'Zoom',
@@ -1967,6 +1986,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Incolla e adatta lo stile',
     menuFindReplace: 'Trova e sostituisci…',
     menuGoTo: 'Vai a…',
+    menuLinks: 'Collegamenti…',
     menuSelectAll: 'Seleziona tutto',
     menuView: 'Visualizza',
     menuZoom: 'Zoom',
@@ -2086,6 +2106,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Wklej i dopasuj styl',
     menuFindReplace: 'Znajdź i zamień…',
     menuGoTo: 'Przejdź do…',
+    menuLinks: 'Łącza…',
     menuSelectAll: 'Zaznacz wszystko',
     menuView: 'Widok',
     menuZoom: 'Powiększenie',
@@ -2205,6 +2226,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Vložit a přizpůsobit styl',
     menuFindReplace: 'Najít a nahradit…',
     menuGoTo: 'Přejít na…',
+    menuLinks: 'Propojení…',
     menuSelectAll: 'Vybrat vše',
     menuView: 'Zobrazení',
     menuZoom: 'Lupa',
@@ -2324,6 +2346,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Plakken met dezelfde stijl',
     menuFindReplace: 'Zoeken en vervangen…',
     menuGoTo: 'Ga naar…',
+    menuLinks: 'Koppelingen…',
     menuSelectAll: 'Alles selecteren',
     menuView: 'Beeld',
     menuZoom: 'Zoomen',
@@ -2443,6 +2466,7 @@ const tMain = createI18n({
     menuPasteMatch: 'Tampal dan Padankan Gaya',
     menuFindReplace: 'Cari dan Ganti…',
     menuGoTo: 'Pergi ke…',
+    menuLinks: 'Pautan…',
     menuSelectAll: 'Pilih Semua',
     menuView: 'Lihat',
     menuZoom: 'Zum',
@@ -2561,6 +2585,7 @@ const tMain = createI18n({
     menuPasteMatch: 'הדבק והתאם סגנון',
     menuFindReplace: 'חיפוש והחלפה…',
     menuGoTo: 'עבור אל…',
+    menuLinks: 'קישורים…',
     menuSelectAll: 'בחר הכול',
     menuView: 'תצוגה',
     menuZoom: 'זום',
@@ -2680,6 +2705,7 @@ const tMain = createI18n({
     menuPasteMatch: 'चिपकाएँ और शैली मिलाएँ',
     menuFindReplace: 'ढूँढें और बदलें…',
     menuGoTo: 'यहाँ जाएँ…',
+    menuLinks: 'लिंक…',
     menuSelectAll: 'सभी चुनें',
     menuView: 'दृश्य',
     menuZoom: 'ज़ूम',
@@ -2797,6 +2823,7 @@ const tMain = createI18n({
     menuPasteMatch: '貼上並符合格式',
     menuFindReplace: '尋找與取代…',
     menuGoTo: '定位…',
+    menuLinks: '連結…',
     menuSelectAll: '全選',
     menuView: '檢視',
     menuZoom: '縮放',
@@ -2924,6 +2951,17 @@ const pendingAiPresets = new Map<number, AiPresetPayload>()
 
 export function queueDocsAiPreset(wcId: number, preset: AiPresetPayload): void {
   pendingAiPresets.set(wcId, preset)
+}
+
+/** a document made in another tab (a comparison result) waiting for the tab that shows it */
+export interface ResultDoc {
+  bytes: Buffer
+}
+const pendingResultDocs = new Map<number, ResultDoc>()
+
+/** queue a made document for a fresh docs tab, which opens it untitled (called by the shell right after creating the view) */
+export function queueDocsResultDoc(wcId: number, doc: ResultDoc): void {
+  pendingResultDocs.set(wcId, doc)
 }
 
 /** the single real BrowserWindow hosting the tab strip, used as dialog parent in tab mode */
@@ -4583,6 +4621,18 @@ export function registerDocsIpc(): void {
   ipcMain.handle('docs:consume-pending-open', (event) => {
     if (tornDownWcIds.has(event.sender.id)) return null
     rendererReady = true
+    const made = pendingResultDocs.get(event.sender.id)
+    if (made) {
+      pendingResultDocs.delete(event.sender.id)
+      return {
+        path: '',
+        name: '',
+        dataUrl: handOffBytes(made.bytes),
+        hash: '',
+        template: true,
+        unsaved: true,
+      }
+    }
     // a tab spawned via New Tab loads the document queued for it specifically
     const queued = pendingWindowOpens.get(event.sender.id)
     if (queued) {
@@ -5076,6 +5126,82 @@ export function registerDocsIpc(): void {
   )
 
   ipcMain.handle('docs:recent', () => readRecentFiles())
+
+  // Edit > Links: the source a link names is read again, only when the user asks
+  // for the update, and under the limits a picked file is read under
+  ipcMain.handle(
+    'docs:read-link-source',
+    async (event, source: string, kind: 'document' | 'picture'): Promise<LinkSourceResult> => {
+      const filePath = linkSourcePath(String(source), openDocByWc.get(event.sender.id) ?? null)
+      if (!filePath) return { ok: false, reason: 'unsupported' }
+      try {
+        if (!existsSync(filePath)) return { ok: false, reason: 'missing' }
+        if ((await stat(filePath)).size > MAX_OPEN_BYTES) return { ok: false, reason: 'tooLarge' }
+        const name = basename(filePath)
+        if (kind === 'picture') {
+          const mime = pictureFileMime(filePath)
+          if (!mime) return { ok: false, reason: 'unsupported' }
+          const base64 = (await readFile(filePath)).toString('base64')
+          return { ok: true, kind, name, base64, mime }
+        }
+        if (!/\.docx$/i.test(filePath)) return { ok: false, reason: 'unsupported' }
+        const bytes = await readFile(filePath)
+        if (isEncryptedDocx(bytes)) return { ok: false, reason: 'password' }
+        return { ok: true, kind, name, dataUrl: handOffBytes(bytes) }
+      } catch {
+        return { ok: false, reason: 'failed' }
+      }
+    },
+  )
+
+  ipcMain.handle('docs:open-link-source', async (event, source: string): Promise<boolean> => {
+    const filePath = linkSourcePath(String(source), openDocByWc.get(event.sender.id) ?? null)
+    if (!filePath || !existsSync(filePath)) return false
+    if (isOpenableLinkSource(filePath)) return (await shell.openPath(filePath)) === ''
+    shell.showItemInFolder(filePath)
+    return true
+  })
+
+  // Edit > Links > Change Source: only the address of the picked file goes back, nothing is read
+  ipcMain.handle('docs:pick-link-file', async (event, pictures): Promise<PickLinkFileResult> => {
+    const result = await openDialog(event, {
+      ...(pictures === true
+        ? { filters: [{ name: tm('filterImages'), extensions: Object.keys(PICTURE_FILE_MIME) }] }
+        : {}),
+      properties: ['openFile'],
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    const filePath = result.filePaths[0]
+    return { url: pathToFileURL(filePath).href, name: basename(filePath), path: filePath }
+  })
+
+  // Reads the picked file whole and leaves the tab's document, recents and
+  // write grants alone: the caller takes content from it, it is not opened.
+  ipcMain.handle('docs:pick-docx', async (event): Promise<PickDocxResult> => {
+    const result = await openDialog(event, {
+      title: tm('dlgOpenDoc'),
+      filters: [{ name: tm('filterWord'), extensions: ['docx'] }],
+      properties: ['openFile'],
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    const filePath = result.filePaths[0]
+    if (!/\.docx$/i.test(filePath)) return null
+    if ((await stat(filePath)).size > MAX_OPEN_BYTES) {
+      const mb = MAX_OPEN_BYTES / 1024 / 1024
+      await showOpenError(event.sender.id, `${basename(filePath)}: ${tm('errTooLarge', { mb })}`)
+      return null
+    }
+    const bytes = await readFile(filePath)
+    if (isEncryptedDocx(bytes)) return { needsPassword: true }
+    return { name: basename(filePath), path: filePath, dataUrl: handOffBytes(bytes) }
+  })
+
+  ipcMain.handle('docs:open-result-tab', (_event, data: Uint8Array) => {
+    if (!(data instanceof Uint8Array) || data.byteLength > MAX_OPEN_BYTES) return
+    const doc: ResultDoc = { bytes: Buffer.from(data) }
+    if (shellHooks?.openResultDocTab) shellHooks.openResultDocTab(doc)
+    else queueDocsResultDoc(createDocsWindow().webContents.id, doc)
+  })
 
   ipcMain.handle('docs:pick-image', async (event) => {
     const result = await openDialog(event, {
@@ -5745,6 +5871,8 @@ interface DocsShellHooks {
   openTab(openPath?: string, options?: { newBlank?: boolean }): void
   /** open a blank docs tab that consumes the queued AI content on boot (create_document) */
   openAiDocTab?(content: AiDocContent): void
+  /** open a docs tab that shows a made document (a comparison result), untitled */
+  openResultDocTab?(doc: ResultDoc): void
   listTabs(): DocsTabInfo[]
   arrangeAll?(from: WebContents): void
   gatherWindows?(from: WebContents): void
@@ -6027,6 +6155,7 @@ export function buildDocsMenu(): void {
           accelerator: acc('goto'),
           click: () => sendCommand('goto'),
         },
+        { label: tm('menuLinks'), click: () => sendCommand('edit-links') },
         { type: 'separator' },
         { role: 'selectAll', label: tm('menuSelectAll') },
       ],

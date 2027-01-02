@@ -1,3 +1,4 @@
+import { applyLinkFieldEdits, blockLinkFields } from './link-fields'
 import { decodeEntities } from './parse-xml-text'
 import { applyRevisionResolutions } from './revision-xml'
 import { patchParagraphTexts } from './text-patch'
@@ -114,6 +115,7 @@ export function parseNotesXml(xml: string, kind: NoteKind, read?: NoteParagraphR
       entryXml.matchAll(/<w:bookmarkStart\b[^>]*\bw:name=(["'])(.*?)\1/g),
       (m) => decodeEntities(m[2]),
     )
+    const linkFields = blockLinkFields(entryXml)
     return {
       id,
       text,
@@ -125,6 +127,7 @@ export function parseNotesXml(xml: string, kind: NoteKind, read?: NoteParagraphR
       ...(noRefMark ? { noRefMark: true as const } : markGap === ' ' ? {} : { markGap }),
       ...(first?.bidi ? { bidi: true as const } : {}),
       ...(bookmarks.length > 0 ? { bookmarks } : {}),
+      ...(linkFields.length > 0 ? { linkFields } : {}),
     }
   })
 }
@@ -364,6 +367,8 @@ export function buildNotesXml(
         const inner = new RegExp(`^<${entry}[^>]*>([\\s\\S]*)</${entry}>$`).exec(xml)?.[1] ?? ''
         orig = { text: noteEntryPlainText(inner), xml }
       }
+      // a field's instruction is no text of the note: the edit stands whatever was typed
+      if (n.linkFieldEdits) orig = { ...orig, xml: applyLinkFieldEdits(orig.xml, n.linkFieldEdits) }
       if (orig.text === n.text) return orig.xml
       const patched = patchParagraphTexts(orig.xml, n.text, {
         stripFirstParaLeadingSpace: true,

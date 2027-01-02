@@ -782,4 +782,9 @@ export const he = {
   appCropMenu: 'חיתוך',
   appFormatPicture: 'עיצוב תמונה…',
   appGroupMenu: 'קיבוץ',
+  appCompareNoDifference: 'אין הבדל בין שני המסמכים בהגדרות אלה.',
+  appCompareOpened:
+    'ההשוואה נפתחה במסמך חדש: {ins} הוספות, {del} מחיקות, {fmt} שינויי עיצוב, {moves} העברות, מסומנות כשינויים של {author}.',
+  appCombineMoved: 'העברות: {n}.',
+  appPrefsStyleArea: 'רוחב אזור הסגנונות בתצוגת חלוקה לרמות',
 } satisfies Record<keyof typeof zh, string>

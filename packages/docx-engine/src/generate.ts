@@ -4299,7 +4299,14 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     )
   }
   let xml = run.text === '' ? '' : generateRunXml(run, insideLink)
-  if (run.xeTerm !== undefined) {
+  if (run.linkBegin !== undefined) {
+    xml +=
+      `<w:r><w:fldChar w:fldCharType="begin"${run.fldLock ? ' w:fldLock="true"' : ''}/></w:r>` +
+      `<w:r><w:instrText xml:space="preserve">${escapeXmlText(run.linkBegin)}</w:instrText></w:r>` +
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+  } else if (run.linkEnd) {
+    xml += '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+  } else if (run.xeTerm !== undefined) {
     // embedded quotes would break the field instruction syntax; drop them
     const term = run.xeTerm.replace(/"/g, '')
     xml +=
@@ -5528,8 +5535,8 @@ function generateRunXml(run: Run, insideLink: boolean): string {
   const rPr = runRPrXml(run, insideLink)
 
   // Translate embedded control characters back to OOXML elements.
-  // Deleted runs carry their text in w:delText instead of w:t.
-  const textTag = run.del ? 'w:delText' : 'w:t'
+  // Deleted runs carry their text in w:delText instead of w:t; a moved-away run keeps w:t, as Word writes it.
+  const textTag = run.del && !run.del.move ? 'w:delText' : 'w:t'
   const segments: string[] = []
   let buffer = ''
   const flush = () => {
