@@ -16,8 +16,8 @@ import { useI18n, type StringKey } from '../i18n/locale'
 import { fontFamiliesFor, systemFamiliesBesidesCandidates } from '../font-list'
 import { fontSizeLabel, fontSizeOptions, parseFontSize } from '../font-sizes'
 import { useSystemFontFamilies } from '../system-fonts'
-import { charScaleEm, wordKerns } from '../line-metrics'
-import { cssFontFamily } from '../text-layout/font-rules'
+import { charScaleEm } from '../line-metrics'
+import { cssFontFamily, wordKernsFace } from '../text-layout/font-rules'
 import { saveFontDefault, type FontDefault } from '../design-default'
 import {
   UNDERLINE_STYLES,
@@ -122,7 +122,7 @@ export function charSpacingAttrs(
   touched: ReadonlySet<string>,
   prior: Record<string, unknown>,
   sizeHalfPoints: number,
-  _face: { font?: string; otf?: RunOpenType; bold?: boolean; italic?: boolean } = {},
+  face: { font?: string; otf?: RunOpenType; bold?: boolean; italic?: boolean } = {},
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   if (touched.has('scale')) {
@@ -147,7 +147,15 @@ export function charSpacingAttrs(
     // an explicit 0 switches kerning off when the style asked for it
     const kernHalfPoints = half ?? (prior.kernHalfPoints != null ? 0 : null)
     out.kernHalfPoints = kernHalfPoints
-    out.kern = wordKerns(kernHalfPoints ?? undefined, sizeHalfPoints) ?? null
+    out.kern =
+      wordKernsFace(
+        kernHalfPoints ?? undefined,
+        sizeHalfPoints,
+        face.font,
+        face.otf,
+        face.bold,
+        face.italic,
+      ) ?? null
   }
   return out
 }
