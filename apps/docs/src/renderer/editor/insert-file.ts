@@ -163,8 +163,10 @@ export function insertFileBody(
   // the notes first: a reference must never be in the body without its note
   for (const kind of ['footnote', 'endnote'] as const)
     if (notes[kind].length > 0) host?.add(kind, notes[kind])
+  // text alone would bring words hidden from Mind in without what hides them
+  const plain = source.plain && !html.includes('data-redaction')
   const pasted = whileCarrying(carried, () =>
-    pastePayload(editor, { html, text, image: null }, source.plain ? 'text' : 'source'),
+    pastePayload(editor, { html, text, image: null }, plain ? 'text' : 'source'),
   )
   if (!pasted) return null
   if (carried.notes.size > 0) {
