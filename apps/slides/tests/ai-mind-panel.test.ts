@@ -69,7 +69,7 @@ import { zh } from '../src/renderer/i18n/ai/zh'
 import { registerSlidesIpc } from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
 import { SlidesMindPanel, type SlidesMindPanelProps } from '../src/renderer/ai/SlidesMindPanel'
-import { createSlidesMindPort } from '../src/renderer/ai/mind-port'
+import { createSlidesMindPort, type SlidesMindHost } from '../src/renderer/ai/mind-port'
 import { mindText } from '../../../packages/ui/src/strings-mind-document'
 import { getLang, t } from '../src/renderer/i18n/locale'
 import { createGeneratedPageStore, landGeneratedPagesInSession } from '../src/session'
@@ -729,11 +729,26 @@ describe('PowerPoint’s Mind dock', () => {
 })
 
 describe('what PowerPoint’s card says of an edit', () => {
+  const title = {
+    id: 'n1',
+    sourceId: 'e',
+    type: 'text',
+    text: { lines: [{ runs: [{ text: 'Quarter four results' }] }] },
+  }
+  const cell = (row: number, col: number, text: string) => ({
+    row,
+    col,
+    text: { lines: [{ runs: [{ text }] }] },
+  })
+  const table = {
+    id: 'n2',
+    sourceId: 't',
+    type: 'table',
+    cells: [cell(0, 0, 'Region'), cell(0, 1, 'Revenue'), cell(1, 0, 'North'), cell(1, 1, '12')],
+  }
   const port = createSlidesMindPort(
     { id: 't', systemPrompt: '', tools: [], executeTool: () => ({ output: '', summary: '' }) },
-    () => {
-      throw new Error('describing reads no host')
-    },
+    () => ({ slides: () => [{ nodes: [title, table] }] }) as unknown as SlidesMindHost,
   )
   const said = async (name: string, input: Record<string, unknown>) =>
     (await port.describe!({ id: 'c', name, input })).map((line) => line.where)
@@ -755,6 +770,29 @@ describe('what PowerPoint’s card says of an edit', () => {
       (await said('execute_slide_script', { slideIndex: 0, code })).join()
     expect(await names('s\\u0065tText("title", "X")')).toContain(t('aiOpEditText'))
     expect(await names('// setText\nmoveBy("title", -1, 0)')).toBe(onSlide(t('aiOpMoveElement')))
+  })
+
+  it('quotes the words of the element an op rewrites or deletes', async () => {
+    const quoted = { text: 'Quarter four results' }
+    expect(await op({ op: 'deleteElement' })).toEqual([
+      onSlide(mindText(getLang(), 'willDeleteText', quoted)),
+    ])
+    expect(await op({ op: 'setText', paragraphs: [] })).toEqual([
+      onSlide(mindText(getLang(), 'willReplaceText', quoted)),
+    ])
+  })
+
+  it('names a table row or column by its first cell', async () => {
+    const onTable = (kind: string, index: number) =>
+      said('apply_ops', {
+        ops: [{ op: 'tableStructure', target: { slide: 0, el: 't' }, kind, index }],
+      })
+    expect(await onTable('delete-row', 1)).toEqual([
+      onSlide(mindText(getLang(), 'willDeleteRow', { text: 'North' })),
+    ])
+    expect(await onTable('insert-col', 1)).toEqual([
+      onSlide(mindText(getLang(), 'willAddColumn', { text: 'Revenue' })),
+    ])
   })
 
   it('tells a deletion from an insertion, and a redone slide from a new one', async () => {

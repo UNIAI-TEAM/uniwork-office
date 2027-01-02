@@ -117,7 +117,7 @@ describe('Word’s Mind dock', () => {
     const routes = await askForAParagraph(editor, {}, ASKED)
     await settle()
     expect(editor.state.doc.textContent).toBe('Before')
-    expect(card()?.textContent).toContain(mindText(lang, 'willAdd'))
+    expect(card()?.textContent).toContain(mindText(lang, 'willAddAfter', { text: 'Before' }))
 
     await press(mindText(lang, 'apply'))
     expect(editor.state.doc.textContent).toBe('BeforeAdded')

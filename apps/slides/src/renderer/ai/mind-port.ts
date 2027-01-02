@@ -4,11 +4,13 @@
  * session (main process, or the web frame's engine), which says how many presses that is.
  */
 import type { AgentSkill, AgentToolCall, MindChange, MindEditorPort } from '@genoffice/agent-core'
-import { mindText, type MindStringKey } from '@genoffice/ui'
+import { mindExcerpt, mindText, type MindStringKey } from '@genoffice/ui'
+import type { RenderNode, RenderSlide, TableRenderNode } from '@genoffice/pptx-render'
 import { tokenizer } from 'acorn'
 
 import { getLang, t } from '../i18n/locale'
-import { opLabel } from './slides-skill'
+import { textForModel } from './redact-view'
+import { findNodeById, opLabel } from './slides-skill'
 
 /** what a layout script's writes do, by the name it calls them with */
 const SCRIPT_LABELS = [
@@ -44,11 +46,58 @@ function destroys(op: object, name: string): boolean {
   )
 }
 
+/** the element an op names, where the slide is said by its number */
+function elementOf(slides: RenderSlide[], slide: unknown, el: unknown): RenderNode | undefined {
+  if (typeof slide !== 'number' || typeof el !== 'string') return undefined
+  return findNodeById(slides[slide]?.nodes ?? [], el)
+}
+
+/** one line per row or column a `tableStructure` adds or takes out, named by its first cell */
+function tableLines(table: TableRenderNode, op: object): string[] | null {
+  const kind = 'kind' in op ? String(op.kind) : ''
+  const index = 'index' in op && typeof op.index === 'number' ? op.index : -1
+  const count = 'count' in op && typeof op.count === 'number' ? op.count : 1
+  const column = kind.endsWith('col')
+  const deleting = kind.startsWith('delete')
+  const key = deleting
+    ? column
+      ? 'willDeleteColumn'
+      : 'willDeleteRow'
+    : column
+      ? 'willAddColumn'
+      : 'willAddRow'
+  // a delete takes `count` of them from `index` on; an addition stands beside the one at `index`
+  const lines: string[] = []
+  for (let i = index; i < index + (deleting ? count : 1); i++) {
+    const [first] = table.cells
+      .filter((cell) => (column ? cell.col : cell.row) === i)
+      .sort((a, b) => (column ? a.row - b.row : a.col - b.col))
+    const words = first?.text?.lines.flatMap((line) => line.runs.map((run) => run.text)).join('')
+    // a row or column that cannot be named leaves the op to its general words
+    if (!words?.trim()) return null
+    lines.push(mindText(getLang(), key, { text: mindExcerpt(words) }))
+  }
+  return lines.length > 0 ? lines : null
+}
+
+/** what an op does to the element it names, in that element's own words; null where it has none */
+function elementLines(node: RenderNode | undefined, op: object, kind: string): string[] | null {
+  if (!node) return null
+  if (kind === 'tableStructure') return node.type === 'table' ? tableLines(node, op) : null
+  if (kind !== 'setText' && kind !== 'deleteElement') return null
+  const text = mindExcerpt(textForModel(node, true))
+  if (!text) return null
+  if (kind === 'setText') return [mindText(getLang(), 'willReplaceText', { text })]
+  return [
+    mindText(getLang(), node.type === 'table' ? 'willDeleteTable' : 'willDeleteText', { text }),
+  ]
+}
+
 /**
  * What an edit is about to do, for the card of "ask": a deck has no preview. One line per kind of
  * thing and slide; a slide named only by its durable id is left unnumbered.
  */
-function describeEdit({ name, input }: AgentToolCall): MindChange[] {
+function describeEdit({ name, input }: AgentToolCall, slides: RenderSlide[]): MindChange[] {
   const say = (key: MindStringKey) => mindText(getLang(), key)
   const line = (what: string, slide: unknown = input.slideIndex): string =>
     typeof slide === 'number' ? `${t('aiScopeSlide', { n: slide + 1 })} · ${what}` : what
@@ -61,8 +110,12 @@ function describeEdit({ name, input }: AgentToolCall): MindChange[] {
           const target = 'target' in op ? op.target : undefined
           const slide =
             target && typeof target === 'object' && 'slide' in target ? target.slide : undefined
-          const label = opLabel(op)
           const kind = 'op' in op ? String(op.op) : ''
+          const el = target && typeof target === 'object' && 'el' in target ? target.el : undefined
+          // an element's words say which one it is, where the op is about them
+          const named = elementLines(elementOf(slides, slide, el), op, kind)
+          if (named) return named.map((what) => line(what, slide))
+          const label = opLabel(op)
           if (!destroys(op, kind)) return [line(label ?? say('willEdit'), slide)]
           return [...(label ? [line(label, slide)] : []), line(say('willDelete'), slide)]
         })
@@ -111,6 +164,8 @@ export interface SlidesMindHost {
   turnNamed(turnId: string): void
   /** the turn is over; `closed` settles once its edits are one undo step */
   runEnded(closed: Promise<void>): void
+  /** the deck as it is drawn now */
+  slides(): RenderSlide[]
   /** names the deck as it is now: another value after every change of it */
   revision(): string
   /** what can be said of the last turn's undo has changed */
@@ -161,7 +216,7 @@ export function createSlidesMindPort(
 
   return {
     writing,
-    describe: describeEdit,
+    describe: (call) => describeEdit(call, host().slides()),
     revision: () => host().revision(),
     skill: {
       id: skill.id,

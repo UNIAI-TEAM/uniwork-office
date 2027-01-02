@@ -166,6 +166,7 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
       setProgress(null)
       window.slidesApi.mindRun?.(true, () => stopRef.current())
     },
+    slides: () => live.current.slides,
     revision() {
       const { slides } = live.current
       const seen = seenRef.current

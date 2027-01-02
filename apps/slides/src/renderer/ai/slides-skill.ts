@@ -832,7 +832,7 @@ const TOOLS: AgentToolDef[] = [
 
 /** Collect readable text of nodes (including nested group children); returns a list of [sourceId, type, text] */
 /** Find one node by id in the node tree (including groups). */
-function findNodeById(nodes: RenderNode[], id: string): RenderNode | undefined {
+export function findNodeById(nodes: RenderNode[], id: string): RenderNode | undefined {
   for (const n of nodes) {
     if (n.sourceId === id || n.durableId === id) return n
     if (n.type === 'group') {

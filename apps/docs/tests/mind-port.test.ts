@@ -369,7 +369,47 @@ describe('Word’s Mind port under a card of "ask"', () => {
       vi_('willDelete'),
     )
     const emptied = { op: 'findReplace', find: 'Before', replace: '' }
-    expect(await said(w, 'apply_ops', { ops: [emptied] })).toEqual([vi_('willDelete')])
+    expect(await said(w, 'apply_ops', { ops: [emptied] })).toEqual([
+      mindText(getLang(), 'willDeleteText', { text: 'Before' }),
+    ])
+  })
+
+  it('quotes the words an edit is about, under their heading and with no block numbers', async () => {
+    const w = wired()
+    const para = (type: string, text: string) => ({ type, content: [{ type: 'text', text }] })
+    w.editor.commands.setContent({
+      type: 'doc',
+      content: [
+        para('docHeading', 'Next steps'),
+        para('docParagraph', 'Review the note early next month.'),
+        para('docParagraph', 'Send it.'),
+      ],
+    })
+    const under = (what: string) =>
+      mindText(getLang(), 'inSection', { what, section: 'Next steps' })
+    const quoted = { text: 'Review the note early next month.' }
+
+    expect(await said(w, 'insert_content', { html: '<p>x</p>', afterBlockIndex: 1 })).toEqual([
+      under(mindText(getLang(), 'willAddAfter', quoted)),
+    ])
+    const remove = (blockIndexes: number[]) =>
+      said(w, 'apply_ops', { ops: [{ op: 'deleteBlocks', target: { blockIndexes } }] })
+    expect(await remove([1])).toEqual([under(mindText(getLang(), 'willDeleteText', quoted))])
+    expect(await remove([1, 2])).toEqual([
+      under(mindText(getLang(), 'willDeleteRange', { from: quoted.text, to: 'Send it.' })),
+    ])
+  })
+
+  it('tells two alike lines apart by their order', async () => {
+    const w = wired()
+    const para = { type: 'docParagraph', content: [{ type: 'text', text: 'Send it.' }] }
+    w.editor.commands.setContent({ type: 'doc', content: [para, para] })
+    const what = mindText(getLang(), 'willDeleteText', { text: 'Send it.' })
+
+    const ops = [{ op: 'deleteBlocks', target: { blockIndexes: [1] } }]
+    expect(await said(w, 'apply_ops', { ops })).toEqual([
+      mindText(getLang(), 'nthPlace', { what, number: '2' }),
+    ])
   })
 
   it('says a picture goes where the new blocks leave it out', async () => {
@@ -392,6 +432,8 @@ describe('Word’s Mind port under a card of "ask"', () => {
       said(w, 'replace_blocks', { startBlockIndex: 0, endBlockIndex: 0, html })
 
     expect(await replace('<p>Figure</p>')).toContain(vi_('willPictureDelete'))
-    expect(await replace('<p>Figure <img src="doc:0.0"></p>')).toEqual([vi_('willReplace')])
+    expect(await replace('<p>Figure <img src="doc:0.0"></p>')).toEqual([
+      mindText(getLang(), 'willReplaceText', { text: 'Figure' }),
+    ])
   })
 })
