@@ -4,12 +4,14 @@
  * turn's undo is that one step. It is only claimed while it really brings everything back.
  */
 import type { Editor } from '@tiptap/core'
-import type { AgentSkill, MindEditorPort } from '@genoffice/agent-core'
+import type { AgentSkill, AgentToolCall, MindChange, MindEditorPort } from '@genoffice/agent-core'
+import { mindText, type MindStringKey } from '@genoffice/ui'
 import { undo } from '@tiptap/pm/history'
 import type { Node } from '@tiptap/pm/model'
 import type { EditorState, Plugin } from '@tiptap/pm/state'
 
 import { isRunOpening, runHistoryOf } from '../editor/aiRunHistory'
+import { getLang, t } from '../i18n/locale'
 
 export interface MarkdownMindHost {
   editor(): Editor
@@ -76,6 +78,95 @@ function pressesBack(state: EditorState, runId: string): { presses: number; doc:
   }
 }
 
+/** the ops of `apply_ops` that do more than format */
+const OP_WORDS: Record<string, MindStringKey> = {
+  insertContent: 'willAdd',
+  insertTable: 'willAdd',
+  insertHorizontalRule: 'willAdd',
+  duplicateBlocks: 'willAdd',
+  insertImage: 'willPicture',
+  replaceBlocks: 'willReplace',
+  replaceText: 'willReplace',
+  deleteBlocks: 'willDelete',
+  moveBlocks: 'willMove',
+  setStyle: 'willFormat',
+  setLink: 'willFormat',
+  setBlockType: 'willFormat',
+  toggleList: 'willFormat',
+}
+
+const SNIPPET = 40
+
+const fields = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+
+const quoted = (text: string): string => {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return `“${flat.length > SNIPPET ? `${flat.slice(0, SNIPPET).trimEnd()}…` : flat}”`
+}
+
+/** where a person finds block `index`: the heading it stands under, then how it begins */
+function placeOf(doc: Node, index: number): string {
+  if (index < 0 || doc.childCount === 0) return ''
+  const at = Math.min(index, doc.childCount - 1)
+  const names: string[] = []
+  for (let i = at; i >= 0; i--) {
+    const block = doc.child(i)
+    if (block.type.name !== 'heading' || !block.textContent.trim()) continue
+    names.push(quoted(block.textContent))
+    if (i === at) return names[0]!
+    break
+  }
+  const own = doc.child(at).textContent
+  if (own.trim()) names.push(quoted(own))
+  return names.join(' › ')
+}
+
+/** the block the person's selection starts, or ends, in */
+const selected = ({ doc, selection }: EditorState, end = false): number =>
+  Math.min(doc.resolve(end ? selection.to : selection.from).index(0), doc.childCount - 1)
+
+/**
+ * What an edit is about to do, for the card of "ask": Markdown shows no preview. One line for
+ * each kind of change at each place, so that a deletion is said beside what it comes with.
+ */
+function describeEdit(state: EditorState, { name, input }: AgentToolCall): MindChange[] {
+  const { doc } = state
+  const line = (key: MindStringKey, place: string): string => {
+    const words = mindText(getLang(), key)
+    return place ? `${words}: ${place}` : words
+  }
+  const after = (anchor: unknown): string => {
+    if (anchor === 'selection') return placeOf(doc, selected(state, true))
+    return placeOf(doc, typeof anchor === 'number' ? anchor : doc.childCount - 1)
+  }
+  const op = (raw: unknown): string => {
+    const { op: kind, target, markdown, replace, action, yaml, after: anchor } = fields(raw)
+    if (kind === 'setFrontmatter') {
+      return line(String(yaml ?? '').trim() ? 'willEdit' : 'willDelete', t('fmProperties'))
+    }
+    let key = (typeof kind === 'string' && OP_WORDS[kind]) || 'willEdit'
+    // text replaced by nothing is a deletion, and so are a table's rows and columns
+    if (kind === 'replaceBlocks' && !String(markdown ?? '').trim()) key = 'willDelete'
+    if (kind === 'replaceText' && !replace) key = 'willDelete'
+    if (kind === 'editTable' && String(action).startsWith('delete')) key = 'willDelete'
+    if (anchor !== undefined && target === undefined) return line(key, after(anchor))
+    const { start } = fields(target)
+    return line(key, placeOf(doc, typeof start === 'number' ? start : selected(state)))
+  }
+  const lines = (): string[] => {
+    if (name === 'apply_ops') return Array.isArray(input.ops) ? input.ops.map(op) : []
+    if (name === 'write_document') {
+      if (input.replaceDocument === true) return [line('willRewrite', '')]
+      return [line('willAdd', after(input.afterIndex))]
+    }
+    if (name === 'insert_image') return [line('willPicture', after(input.afterIndex))]
+    return []
+  }
+  const found = [...new Set(lines())]
+  return (found.length > 0 ? found : [line('willEdit', '')]).map((where) => ({ where }))
+}
+
 export function createMarkdownMindPort(
   skill: AgentSkill,
   host: () => MarkdownMindHost,
@@ -108,6 +199,10 @@ export function createMarkdownMindPort(
   }
   const sameDoc = (a: Node, b: Node): boolean =>
     a.eq(b) || (renamed.size > 0 && named(a) === named(b))
+
+  /** the file as `revision` last saw it, and how many others it has seen */
+  let seen: Stand | null = null
+  let version = 0
 
   /** the last walk through the history: the panel asks at each render */
   let walked:
@@ -173,6 +268,19 @@ export function createMarkdownMindPort(
         })
         return work
       },
+    },
+    describe: (call) => describeEdit(host().editor().state, call),
+    // a save only renames pictures, which is no change of the file
+    revision() {
+      const now = stand()
+      const unchanged =
+        seen !== null &&
+        seen.generation === now.generation &&
+        seen.frontmatter === now.frontmatter &&
+        sameDoc(seen.doc, now.doc)
+      if (!unchanged) version++
+      seen = now
+      return String(version)
     },
     turnNamed: (turnId) => host().turnNamed(turnId),
     async ready() {

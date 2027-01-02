@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
 import type { AgentSkill } from '@genoffice/agent-core'
 import { undoDepth } from '@tiptap/pm/history'
+import { mindText, type MindStringKey } from '@genoffice/ui'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { runOps, uiOp, type MdOp } from '../src/renderer/editor/ops'
 import { runHistoryOf, setRunFrontmatterSink } from '../src/renderer/editor/aiRunHistory'
@@ -12,6 +13,7 @@ import {
   type MarkdownMindHost,
   type MarkdownMindPort,
 } from '../src/renderer/ai/mind-port'
+import { getLang, t } from '../src/renderer/i18n/locale'
 
 const editors: Editor[] = []
 afterEach(() => {
@@ -362,5 +364,76 @@ describe('a Mind turn on a Markdown document', () => {
     expect(s.text()).toBe(before)
     s.editor.commands.redo()
     expect(s.text()).toBe(after)
+  })
+})
+
+const DOC = '# Plan\n\nalpha beta\n\n## Work\n\ncall them'
+
+const will = (key: MindStringKey, place = '') =>
+  place ? `${mindText(getLang(), key)}: ${place}` : mindText(getLang(), key)
+
+const said = async (s: Setup, name: string, input: Record<string, unknown>) =>
+  (await s.port.describe!({ id: 'c', name, input })).map((line) => line.where)
+const ops = (s: Setup, ...list: Array<Record<string, unknown>>) =>
+  said(s, 'apply_ops', { ops: list })
+
+describe('what the card of "ask" says of a Markdown edit', () => {
+  it('names the heading and the words of the block, and says what is deleted', async () => {
+    const s = setup(DOC)
+    expect(await ops(s, { op: 'deleteBlocks', target: { start: 3 } })).toEqual([
+      will('willDelete', '“Work” › “call them”'),
+    ])
+    expect(
+      await ops(
+        s,
+        { op: 'setStyle', target: { start: 1 }, style: 'bold' },
+        { op: 'replaceText', target: { start: 1 }, find: 'beta', replace: '' },
+        { op: 'replaceBlocks', target: { start: 2 }, markdown: '' },
+      ),
+    ).toEqual([
+      will('willFormat', '“Plan” › “alpha beta”'),
+      will('willDelete', '“Plan” › “alpha beta”'),
+      will('willDelete', '“Work”'),
+    ])
+  })
+
+  it('has a line for every editing call, and touches nothing', async () => {
+    const s = setup(DOC)
+    const before = s.text()
+    expect(await said(s, 'write_document', { plan: 'x', replaceDocument: true })).toEqual([
+      will('willRewrite'),
+    ])
+    expect(await said(s, 'write_document', { plan: 'x', afterIndex: 1 })).toEqual([
+      will('willAdd', '“Plan” › “alpha beta”'),
+    ])
+    expect(await said(s, 'insert_image', { url: 'mind-image:1' })).toEqual([
+      will('willPicture', '“Work” › “call them”'),
+    ])
+    expect(await ops(s, { op: 'setFrontmatter', yaml: 'title: x' })).toEqual([
+      will('willEdit', t('fmProperties')),
+    ])
+    expect(await ops(s, { op: 'insertContent', after: -1, markdown: 'top' })).toEqual([
+      will('willAdd'),
+    ])
+    expect(await said(s, 'apply_ops', {})).toEqual([will('willEdit')])
+    expect(await said(s, 'another_tool', {})).toEqual([will('willEdit')])
+    expect(s.text()).toBe(before)
+  })
+
+  it('has another revision after each change of the file, and none for a save', () => {
+    const s = setup('one\n\n![a](old.png)')
+    const seen = () => s.port.revision()
+    const first = seen()
+    expect(seen()).toBe(first)
+    s.rewrite('old.png', 'new.png')
+    expect(seen()).toBe(first)
+    rewriteOne(s)()
+    const edited = seen()
+    expect(edited).not.toBe(first)
+    s.setFm('---\ntitle: x\n---\n')
+    const named = seen()
+    expect(named).not.toBe(edited)
+    s.replaceDocument('one')
+    expect(seen()).not.toBe(named)
   })
 })
