@@ -56,7 +56,10 @@ function windowWith(sheets: Sheet[]) {
   }
   const actions = createSheetTabActions({
     univerRef: { current: runtime as never },
-    lazyWorkbookRef: { current: null },
+    // what the file had when it was opened: a sheet added since has an id of its own
+    lazyWorkbookRef: {
+      current: { file: { sheets: sheets.filter(({ id }) => !id.startsWith('tmp')) } },
+    } as never,
     workbookLeft: () => {
       const then = turn
       return () => turn !== then
@@ -144,12 +147,15 @@ describe('another workbook is opened between two sheets of a group', () => {
   })
 })
 
-it('another sheet that took the name of a deleted one is not deleted for it', async () => {
+it.each([
+  ['', 'A'],
+  [' after a save', 'A-saved'],
+])('another sheet that took the name of a deleted one is not deleted%s', async (_when, unit) => {
   const w = windowWith(A)
   w.actions.listSheets()
   const removed = w.actions.remove(['sheet-1'])
   w.show(
-    'A',
+    unit,
     [
       { id: 'sheet-2', name: 'A1' },
       { id: 'sheet-3', name: 'A3' },

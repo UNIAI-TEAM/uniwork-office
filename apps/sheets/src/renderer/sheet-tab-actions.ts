@@ -64,7 +64,8 @@ export function createSheetTabActions(deps: {
   let listed: {
     left: () => boolean
     unitId: string | null
-    names: Map<string, string>
+    /** the names of the sheets that are not in the file yet */
+    added: Map<string, string>
   } | null = null
   /**
    * The workbook that was listed, for all a choice does to it: asked again before every
@@ -85,7 +86,8 @@ export function createSheetTabActions(deps: {
     /**
      * Gives the ids of `from` as they are now. File ids are alike in every workbook, so
      * nothing is done in one that was opened since; after a save of the same one, in a
-     * grid of its own, a sheet that was added has another id and is known by its name.
+     * grid of its own, a sheet that was added has another id and is known by its name. One
+     * that was in the file keeps its id: when that is gone, so is the sheet.
      */
     const now = (from: readonly string[]): string[] => {
       if (left()) return []
@@ -95,7 +97,7 @@ export function createSheetTabActions(deps: {
       return from.flatMap((id) => {
         const sheet =
           sheets.find((one) => one.getSheetId() === id) ??
-          (saved ? sheets.find((one) => one.getSheetName() === then?.names.get(id)) : undefined)
+          (saved ? sheets.find((one) => one.getSheetName() === then?.added.get(id)) : undefined)
         return sheet ? [sheet.getSheetId()] : []
       })
     }
@@ -113,7 +115,7 @@ export function createSheetTabActions(deps: {
         const sheet = workbook()
           ?.getSheets()
           .find((one) => one.getSheetId() === id)
-        if (sheet) then?.names.set(id, sheet.getSheetName())
+        if (sheet) then?.added.set(id, sheet.getSheetName())
       },
     }
   }
@@ -144,7 +146,11 @@ export function createSheetTabActions(deps: {
       listed = {
         left: deps.workbookLeft(),
         unitId: workbook()?.getId() ?? null,
-        names: new Map(sheets.map((sheet) => [sheet.getSheetId(), sheet.getSheetName()])),
+        added: new Map(
+          sheets
+            .filter((sheet) => !file?.sheets.some(({ id }) => id === sheet.getSheetId()))
+            .map((sheet) => [sheet.getSheetId(), sheet.getSheetName()]),
+        ),
       }
       return sheets.map((sheet) => {
         const id = sheet.getSheetId()
