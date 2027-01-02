@@ -5,7 +5,8 @@
  * folder of the user's own and copied into it.
  *
  * The document is opened for writing only once what it holds is safe elsewhere.
- * A write that fails puts that back. Where this fails too, the document's held
+ * A write that fails puts that back, and both are flushed before they count: a
+ * mount may take the bytes and refuse them only then. Where this fails too, the document's held
  * folder keeps the copy and the newest finished bytes until a later save lands.
  * A retry that fails leaves its own bytes there even when it put back what it
  * found, since that may be the file an earlier attempt damaged.
@@ -148,12 +149,12 @@ async function writeOverDocument(
   const retry = !first || isThere(finished)
   await rename(copy, backup)
   try {
-    await copyFileInPlace(staged, filePath)
+    await copyFileInPlace(staged, filePath, { flush: true })
   } catch (error) {
     const opened = (error as { targetOpened?: boolean }).targetOpened === true
     const putBack =
       opened &&
-      (await copyFileInPlace(backup, filePath).then(
+      (await copyFileInPlace(backup, filePath, { flush: true }).then(
         () => true,
         () => false,
       ))

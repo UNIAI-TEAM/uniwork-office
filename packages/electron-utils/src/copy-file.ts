@@ -27,6 +27,14 @@ const COPY_CHUNK_BYTES = 1024 * 1024
 
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code ?? ''
 
+/**
+ * Codes a refused fsync may surface with inside cloud-sync folders, under AV
+ * locks or on filesystems without fsync. The bytes are already written, so a
+ * refused flush only weakens power-loss durability and must not fail the save.
+ * Any other code (a full or failing disk) means the bytes did not arrive.
+ */
+export const TOLERATED_SYNC_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'EINVAL', 'ENOSYS'])
+
 /** Asked on every call rather than once at import, so both branches can run in one process. */
 const platformCopyOnly = () => process.platform === 'win32'
 
@@ -97,15 +105,23 @@ export function copyFileExclusiveSync(source: string, target: string): void {
  *
  * Outside Windows the platform copy is never tried here: by the time it fails
  * it has truncated `target`, and it then unlinks it.
+ *
+ * `flush` asks for the bytes to be on disk before the call resolves, so a
+ * caller about to drop its backup hears of a refused write. The platform copy
+ * of Windows has no handle to flush.
  */
-export async function copyFileInPlace(source: string, target: string): Promise<void> {
+export async function copyFileInPlace(
+  source: string,
+  target: string,
+  { flush = false }: { flush?: boolean } = {},
+): Promise<void> {
   if (platformCopyOnly()) {
     await copyFile(source, target)
     return
   }
   // Opening a file for writing truncates it, which would empty the source as well.
   if (await isSameFile(source, target)) return
-  await writeCopy(source, target, 'w')
+  await writeCopy(source, target, 'w', flush)
 }
 
 /**
@@ -165,7 +181,12 @@ async function isSameFile(source: string, target: string): Promise<boolean> {
  * target and refuses an existing one; `'w'` truncates or creates it. `'r+'`
  * and `'a'` are not used: gvfs WebDAV refuses both.
  */
-async function writeCopy(source: string, target: string, flags: 'w' | 'wx'): Promise<void> {
+async function writeCopy(
+  source: string,
+  target: string,
+  flags: 'w' | 'wx',
+  flush = false,
+): Promise<void> {
   const input = await open(source, 'r')
   try {
     const stats = await input.stat()
@@ -184,6 +205,11 @@ async function writeCopy(source: string, target: string, flags: 'w' | 'wx'): Pro
           if (bytesWritten === 0) throw stalledWrite()
           written += bytesWritten
         }
+      }
+      if (flush) {
+        await output.sync().catch((error) => {
+          if (!TOLERATED_SYNC_CODES.has(errorCode(error))) throw error
+        })
       }
       closed = true
       // gvfs hands the bytes to the server on close, so a failed close is a failed copy.

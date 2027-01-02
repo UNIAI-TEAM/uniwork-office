@@ -777,6 +777,48 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       expect(stagedLeft()).toEqual(staged)
     })
 
+    /** The mount takes the bytes of `target` and refuses them at the flush, `times` times. */
+    const failFlushes = async (target: string, times = Infinity) => {
+      const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+      let left = times
+      vi.mocked(open).mockImplementation(async (...args) => {
+        const handle = await actual.open(...(args as Parameters<typeof actual.open>))
+        if (String(args[0]) === target && args[1] === 'w' && left > 0) {
+          left -= 1
+          handle.sync = async () => {
+            throw errnoError('ENOSPC')
+          }
+        }
+        return handle
+      })
+    }
+
+    it('a copy refused at the flush puts back what the document held', async () => {
+      const target = lockedFolder()
+      const staged = stagedLeft()
+      await failFlushes(target, 1)
+      await expect(atomicWriteFile(target, Buffer.from('new'))).rejects.toMatchObject({
+        code: 'ENOSPC',
+      })
+      expect(readFileSync(target, 'utf8')).toBe('old')
+      expect(stagedLeft()).toEqual(staged)
+    })
+
+    it('a put back refused at the flush keeps the backup and the new bytes', async () => {
+      const target = lockedFolder()
+      const staged = stagedLeft()
+      await failFlushes(target)
+      await expect(atomicWriteFile(target, Buffer.from('new'))).rejects.toMatchObject({
+        code: 'ENOSPC',
+      })
+      const held = heldSince(staged)
+      expect(readFileSync(join(held, '.held-original'), 'utf8')).toBe('old')
+      expect(readFileSync(join(held, 'a.docx'), 'utf8')).toBe('new')
+      await failFlushes(target, 0)
+      await atomicWriteFile(target, Buffer.from('lands'))
+      expect(stagedLeft()).toEqual(staged)
+    })
+
     it('saves of one document at the same time land one after another', async () => {
       const target = lockedFolder()
       const staged = stagedLeft()
