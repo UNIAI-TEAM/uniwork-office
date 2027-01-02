@@ -69,6 +69,7 @@ function session() {
     __tempBatchingUndoRedo: () => ({ dispose: () => {} }),
     pushUndoRedo: vi.fn(),
     registerCommand: vi.fn(),
+    onCommandExecuted: () => ({ dispose: () => {} }),
   }
   const workbook = {
     getId: () => 'wb',
