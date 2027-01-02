@@ -301,6 +301,8 @@ export interface SheetsSkillDeps {
    * withheld", so a test or a caller without a session pays nothing.
    */
   redactions?(): RedactionIndex
+  /** once the marks are read: until then every cell is withheld */
+  redactionsReady?(): Promise<void>
   /** AI create_document: write a new standalone file (xlsx/csv from a
    * worksheet; docx/pdf/md from content) into the default save folder and
    * open it in a new tab (ai/create-document.ts). */
