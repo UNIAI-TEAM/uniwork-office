@@ -1,10 +1,23 @@
 import { REDACT_EL, REDACT_NS, REDACT_PREFIX } from '@genoffice/agent-core/redact-range'
+import { escapeXmlAttr } from './xml-utils'
 
 /** the character border drawn around words withheld from the AI */
 export const REDACT_BDR = { val: 'single', sz: 6, color: '6B4FC0' } as const
 
 /** the label of a mark that has none */
 export const DEFAULT_REDACT_LABEL = 'private'
+
+/**
+ * What hides a run under `label`, for its properties. Always both: Word drops
+ * the element when it saves, and the border is then all that is left.
+ */
+export function redactProps(label: string): string {
+  const { val, sz, color } = REDACT_BDR
+  return (
+    `<w:bdr w:val="${val}" w:sz="${sz}" w:color="${color}"/>` +
+    `<${REDACT_EL} w:label="${escapeXmlAttr(label)}"/>`
+  )
+}
 
 const MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006'
 const ATTRS = `(?:"[^"]*"|'[^']*'|[^>"'])*`
@@ -78,32 +91,52 @@ export function restoreRedactMarks(xml: string): string {
   return declareRedactMarks(out + xml.slice(from))
 }
 
+/** the prolog: declaration, processing instructions, comments, a document type */
+const PROLOG_RE =
+  /^(?:\uFEFF|\s+|<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<![A-Z](?:"[^"]*"|'[^']*'|\[[\s\S]*?\]\s*(?=>)|[^>"'[])*>)*/
+const ROOT_RE = new RegExp(`<[^\\s/>!?]+(?=[\\s/>])${ATTRS}>`, 'y')
+const ATTR_RE = /(\s)([^\s=/>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
+
 /**
  * Declare the mark on the root of a part that holds one. An undeclared prefix is
  * a parse error, and Word does not open a file with an element it does not know
- * in any part, unless `mc:Ignorable` of that part names the prefix.
+ * in any part, unless `Ignorable` of that part names the prefix.
  *
- * A root may declare these already: a second attribute of one name would be the
- * same parse error, so the lists are extended instead. `PreserveElements` asks
- * to keep the element; Word does not do so (see restoreRedactMarks).
+ * A root may declare these already, under another prefix too: a second attribute
+ * of one name would be the same parse error, so the lists are extended instead.
+ * `PreserveElements` asks to keep the element; Word does not do so (see
+ * restoreRedactMarks).
  */
 export function declareRedactMarks(xml: string): string {
   if (!xml.includes(`<${REDACT_EL}`)) return xml
-  const root = new RegExp(`<[\\w.-]+(?::[\\w.-]+)?(?=[\\s/>])${ATTRS}>`).exec(xml)
+  ROOT_RE.lastIndex = PROLOG_RE.exec(xml)![0].length
+  const root = ROOT_RE.exec(xml)
   if (!root) return xml
   let tag = root[0]
-  const add = (attr: string) => {
-    tag = tag.replace(/^<[^\s/>]+/, (name) => `${name} ${attr}`)
+  const attrs = new Map(
+    [...tag.matchAll(ATTR_RE)].map(([whole, , name, a, b]) => [name!, { whole, value: a ?? b! }]),
+  )
+  const add = (name: string, value: string) => {
+    tag = tag.replace(/^<[^\s/>]+/, (open) => `${open} ${name}="${value}"`)
   }
-  const extend = (attr: string, value: string) => {
-    const has = new RegExp(`(\\smc:${attr}=)(["'])([^"']*)\\2`).exec(tag)
-    if (!has) add(`mc:${attr}="${value}"`)
-    else if (!has[3]!.trim().split(/\s+/).includes(value))
-      tag = tag.replace(has[0], `${has[1]}${has[2]}${`${has[3]!.trim()} ${value}`.trim()}${has[2]}`)
+  const bound = [...attrs]
+    .filter(([name, { value }]) => name.startsWith('xmlns:') && value.trim() === MC_NS)
+    .map(([name]) => name.slice('xmlns:'.length))
+  let mc = bound[0]
+  if (mc === undefined) {
+    for (let n = 0; mc === undefined || attrs.has(`xmlns:${mc}`); n++) mc = n ? `mc${n}` : 'mc'
+    add(`xmlns:${mc}`, MC_NS)
   }
-  if (!/\sxmlns:mc=/.test(tag)) add(`xmlns:mc="${MC_NS}"`)
-  if (!new RegExp(`\\sxmlns:${REDACT_PREFIX}=`).test(tag))
-    add(`xmlns:${REDACT_PREFIX}="${REDACT_NS}"`)
+  if (!attrs.has(`xmlns:${REDACT_PREFIX}`)) add(`xmlns:${REDACT_PREFIX}`, REDACT_NS)
+  const extend = (list: string, value: string) => {
+    const has = bound.map((prefix) => attrs.get(`${prefix}:${list}`)).find(Boolean)
+    if (!has) return add(`${mc}:${list}`, value)
+    const names = has.value.split(/\s+/).filter(Boolean)
+    if (names.includes(value)) return
+    const at = has.whole.search(/["']/) + 1
+    const next = has.whole.slice(0, at) + [...names, value].join(' ') + has.whole.slice(-1)
+    tag = tag.replace(has.whole, () => next)
+  }
   extend('Ignorable', REDACT_PREFIX)
   extend('PreserveElements', REDACT_EL)
   return tag === root[0]

@@ -7,6 +7,7 @@ import { declareRedactMarks, restoreRedactMarks } from '../src/redact-marks'
 import { parseDocx, saveDocx } from '../src/index'
 import { withheldRuns } from '../src/withheld'
 import { buildDocx } from './helpers/build-docx'
+import { packageXmlProblems, xmlProblem } from './helpers/strict-xml'
 
 /**
  * Word drops the element that carries the label and keeps the border. A run with
@@ -78,6 +79,62 @@ describe('the declaration on the root of a part', () => {
     expect(once).toMatch(/<w:\w+ [^>]*xmlns:go=/)
     expect(declareRedactMarks(once)).toBe(once)
   })
+
+  const MC = 'http://schemas.openxmlformats.org/markup-compatibility/2006'
+  const W14 = 'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"'
+  const GO = 'https://genspark.ai/genoffice/redaction/2026'
+  const roots: Array<[string, string, string]> = [
+    ['blanks around =', '', `xmlns:mc = "${MC}" ${W14} mc:Ignorable\n= "w14"`],
+    ['single quotes', '', `xmlns:mc='${MC}' ${W14} mc:Ignorable = 'w14'`],
+    ['another prefix for the namespace', '', `xmlns:ve="${MC}" ${W14} ve:Ignorable="w14"`],
+    [
+      'two prefixes for it',
+      '',
+      `xmlns:ve="${MC}" xmlns:mc="${MC}" ${W14} mc:Ignorable="w14" ve:PreserveElements="w14:x"`,
+    ],
+    ['the prefix taken by another namespace', '', `xmlns:mc="urn:other" mc:Ignorable="x"`],
+    ['the mark declared, with blanks', '', `xmlns:go = "${GO}" xmlns:mc="${MC}"`],
+    ['a comment with a tag before it', '<!-- <example/> -->\n', `xmlns:mc="${MC}"`],
+    ['a processing instruction before it', '<?x <a b="c">?><!---->', `data-x="a > b" ${W14}`],
+  ]
+  it.each(roots)('is made well-formed on a root with %s', (_, before, attrs) => {
+    const xml = `\uFEFF<?xml version="1.0"?>\r\n${before}<w:hdr ${W} ${attrs}>${r(BDR)}</w:hdr>`
+    expect(xmlProblem(xml)).toBe(null)
+    const out = restoreRedactMarks(xml)
+    expect(xmlProblem(out)).toBe(null)
+    expect(out).toContain(MARK)
+    expect(out).toContain(before)
+    expect(out).toMatch(/<w:hdr [^]*:Ignorable\s*=\s*["'](?:w14 )?go["']/)
+    expect(declareRedactMarks(out)).toBe(out)
+  })
+
+  it.each(roots)(
+    'a file whose parts have a root with %s is saved whole',
+    async (_, before, attrs) => {
+      const zip = await JSZip.loadAsync(
+        await buildDocx({
+          bodyXml: `<w:p>${r(BDR)}</w:p><w:p/>`,
+          headerXml: `<w:p>${r(BDR)}</w:p>`,
+        }),
+      )
+      for (const [name, tag] of [
+        ['word/document.xml', 'w:document'],
+        ['word/header1.xml', 'w:hdr'],
+      ] as const) {
+        const xml = await zip.file(name)!.async('string')
+        zip.file(
+          name,
+          xml.replace(`<${tag} `, () => `${before}<${tag} ${attrs} `),
+        )
+      }
+      const bytes = await zip.generateAsync({ type: 'uint8array' })
+      expect(await packageXmlProblems(bytes)).toEqual([])
+      const saved = await saveDocx(await parseDocx(bytes), [{ kind: 'original', docxIndex: 0 }])
+      expect(await packageXmlProblems(saved)).toEqual([])
+      for (const name of ['word/document.xml', 'word/header1.xml'])
+        expect(withheldRuns(await textOf(saved, name)), name).toHaveLength(1)
+    },
+  )
 })
 
 describe('a file Word has saved', () => {
