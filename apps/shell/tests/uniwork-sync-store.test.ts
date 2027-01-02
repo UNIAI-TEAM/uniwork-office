@@ -408,8 +408,10 @@ describe('uniwork sync store layer', () => {
       return { layer, reached: reached.passed, release: release.open }
     }
     const storePath = () => join(dir, 'dep_1', 'acc_1', 'cursors')
+    /** resolves once what stood in the write queue before it has run */
+    const queueRun = (records: StoreRecords) => records.delete('nothing')
 
-    it('an open of the same scope leaves the file of the write and removes a stale one', async () => {
+    it('an open of the same scope does not wait, leaves the file of the write and removes a stale one', async () => {
       const { layer, reached, release } = heldWrite()
       const records = await openRecords(layer)
       const writing = records.write('k', Buffer.from('one'))
@@ -417,10 +419,15 @@ describe('uniwork sync store layer', () => {
       const stale = join(storePath(), '.dead.rec.1.2.3.tmp')
       writeFileSync(stale, 'half written')
       const opening = openRecords(layer)
-      await aWhile(opening)
+      let opened = false
+      await aWhile(opening.then(() => (opened = true)))
+      const early = opened
       release()
+      expect(early).toBe(true)
       expect(await writing).toEqual({ kind: 'ok' })
-      expect(await readValue(await opening, 'k')).toEqual(Buffer.from('one'))
+      const again = await opening
+      await queueRun(again)
+      expect(await readValue(again, 'k')).toEqual(Buffer.from('one'))
       expect(existsSync(stale)).toBe(false)
     })
 
@@ -441,7 +448,7 @@ describe('uniwork sync store layer', () => {
           }))
         },
       })
-      await openRecords(layer)
+      await queueRun(await openRecords(layer))
       holdOnce = true
       const locking = layer.lock(SCOPE)
       await looking.passed
@@ -455,20 +462,19 @@ describe('uniwork sync store layer', () => {
     })
 
     it.each(['lock', 'lockAndWipe'] as const)(
-      '%s while an open waits for the write: the handle is dead and no folder comes back',
+      '%s while the clean-up of an open waits: its handle is dead and no folder comes back',
       async (end) => {
         const { layer, reached, release } = heldWrite()
         const records = await openRecords(layer)
         const writing = records.write('k', Buffer.from('one'))
         await reached
-        const opening = openRecords(layer)
-        await aWhile(opening)
+        const again = await openRecords(layer)
         const ending = layer[end](SCOPE)
         await aWhile(ending)
         release()
         await ending
         expect(await writing).toEqual({ kind: 'interrupted' })
-        expect(await (await opening).write('k', Buffer.from('two'))).toEqual({
+        expect(await again.write('k', Buffer.from('two'))).toEqual({
           kind: 'interrupted',
         })
         expect(listFilesUnder(scopeDir(dir, SCOPE))).toEqual([])
@@ -482,8 +488,10 @@ describe('uniwork sync store layer', () => {
     mkdirSync(storePath, { recursive: true })
     writeFileSync(join(storePath, '.dead.rec.1.2.3.tmp'), Buffer.from('half written'))
     const records = await openRecords(makeLayer())
-    expect(readdirSync(storePath)).toEqual([])
     expect(await records.read('anything')).toEqual({ kind: 'missing' })
+    // the clean-up stands first in the write queue: whatever is written comes after it
+    await records.delete('anything')
+    expect(readdirSync(storePath)).toEqual([])
   })
 
   it('retries the publish when the filesystem refuses the replace', async () => {

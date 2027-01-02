@@ -517,8 +517,9 @@ export function createStoreLayer(options: StoreLayerOptions): StoreLayer {
         activeKeys.set(token, held)
       }
       await fs.mkdir(scopePath, 0o700)
-      // in turn with the writes: the temp file of one under way is not a crash's leftover
-      await enqueue(token, () => scrubTemps(scopePath))
+      // in turn with the writes: the temp file of one under way is not a crash's leftover. Nobody
+      // waits for it: a write that hangs must not hold up who opens the store to close it
+      void enqueue(token, () => scrubTemps(scopePath))
       const opened: StoreScope = { deploymentId: scope.deploymentId, accountId: scope.accountId }
       return {
         kind: 'ok',

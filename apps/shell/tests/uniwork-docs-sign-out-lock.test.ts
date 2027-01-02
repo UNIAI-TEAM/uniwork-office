@@ -34,6 +34,7 @@ import { INTENT_STORE_REGISTRATION, createIntentStore } from '../src/main/uniwor
 import { createSafeStorageKeyProvider } from '../src/main/uniwork-sync/keys'
 import { PARKED_STORE_REGISTRATION, createParkedStore } from '../src/main/uniwork-sync/queue/parked'
 import { SIGN_OUT_RECEIPT_WAIT_MS } from '../src/main/uniwork-sync/queue/limits'
+import { FEED_CURSORS_REGISTRATION } from '../src/main/uniwork-sync/runtime'
 import {
   SYNC_STORE_REGISTRATIONS,
   createSyncStoreAccess,
@@ -861,6 +862,44 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       expect(Buffer.from(kept!.payload).toString()).toBe('v4 restored')
     },
   )
+
+  it('UNI-3045: a switch closes the clean document and the store though a write hangs', async () => {
+    const path = seedWorkingCopy({ state: 'saved' })
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const ctx = setup({
+      openPaths: [path],
+      closeNow: true,
+      storeWriting: (tempFile) =>
+        tempFile.includes(FEED_CURSORS_REGISTRATION.name) ? held : Promise.resolve(),
+    })
+    const opened = await ctx.service.openSyncStore()
+    if (opened.kind !== 'ok') throw new Error(opened.kind)
+    const cursors = opened.records(FEED_CURSORS_REGISTRATION.name)
+    const writing = cursors.write('cursor', enc('1'))
+    const cursorDir = join(dir, 'uniwork-sync', 'store', 'default', 'acc_1')
+    await vi.waitFor(() =>
+      expect(readdirSync(join(cursorDir, FEED_CURSORS_REGISTRATION.name))).toHaveLength(1),
+    )
+
+    ctx.setAccount('acc_2')
+    ctx.service.noteSessionIdentity()
+    const plan = ctx.service.planSignOut(ownerA)
+    const locking = plan.then(() => ctx.service.lockSession(ownerA, undefined, { switch: true }))
+    try {
+      await vi.waitFor(async () => {
+        expect(ctx.openSet.has(path)).toBe(false)
+        expect(await cursors.read('cursor')).toEqual({ kind: 'interrupted' })
+      })
+      expect(existsSync(docDir())).toBe(false)
+    } finally {
+      release()
+    }
+    expect(await writing).toEqual({ kind: 'interrupted' })
+    expect(await locking).toEqual({ ok: true, captureFailed: [] })
+  })
 
   it('5b. in-flight commit that answers within the 30s bound settles committed before lock', async () => {
     const path = seedWorkingCopy({ bytes: 'v4 restored', baseBytes: 'v3 base', state: 'dirty' })
