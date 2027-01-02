@@ -4,8 +4,14 @@
  * paragraph two ranges touch takes it once, and one undo takes it all back.
  */
 import { Editor } from '@tiptap/core'
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
 import { TextSelection } from '@tiptap/pm/state'
 import { afterEach, describe, expect, it } from 'vitest'
+import { Ribbon } from '../src/renderer/components/Ribbon'
+import { computeFormatState } from '../src/renderer/components/ribbon-format-state'
+import { t } from '../src/renderer/i18n/locale'
+import { ribbonProps } from './helpers/ribbon-props'
 import { clearAllFormatting, setParaAttrs } from '../src/renderer/components/ribbon-tabs'
 import { applyCase } from '../src/renderer/editor/case-transform'
 import { alignSelectionOrTable } from '../src/renderer/editor/direction'
@@ -194,5 +200,58 @@ describe('text commands on every selected range', () => {
         expect(typesOf(editor)).toEqual(['docParagraph', 'docParagraph', 'docParagraph'])
       },
     )
+  })
+})
+
+describe('lists on every selected range', () => {
+  /** clicks a list button of the Home tab */
+  function press(editor: Editor, label: 'ribbonBullets' | 'ribbonNumbering') {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    act(() =>
+      root.render(
+        createElement(Ribbon, {
+          ...ribbonProps(editor, computeFormatState(editor)),
+          allocateNumId: () => '9',
+        }),
+      ),
+    )
+    act(() => host.querySelector<HTMLButtonElement>(`button[aria-label="${t(label)}"]`)!.click())
+    act(() => root.unmount())
+    host.remove()
+  }
+
+  it('numbers them all, and takes the numbers off again', () => {
+    const editor = make(FOUR)
+    pick(editor, 'alpha', 'charlie')
+    inOneStep(
+      editor,
+      () => press(editor, 'ribbonNumbering'),
+      () => {
+        expect(typesOf(editor)).toEqual([
+          'docListItem',
+          'docParagraph',
+          'docListItem',
+          'docParagraph',
+        ])
+        expect(attrsOf(editor, 'numId')[0]).toBe('9')
+        expect(attrsOf(editor, 'numId')[2]).toBe('9')
+      },
+    )
+    pick(editor, 'alpha', 'charlie')
+    press(editor, 'ribbonNumbering')
+    press(editor, 'ribbonNumbering')
+    expect(new Set(typesOf(editor))).toEqual(new Set(['docParagraph']))
+  })
+
+  it('puts bullets on all when only some have them', () => {
+    const editor = make([
+      { type: 'docListItem', attrs: { kind: 'bullet', numId: '7', ilvl: 0 }, text: 'one alpha' },
+      ...FOUR.slice(1),
+    ])
+    pick(editor, 'alpha', 'charlie')
+    press(editor, 'ribbonBullets')
+    expect(typesOf(editor)).toEqual(['docListItem', 'docParagraph', 'docListItem', 'docParagraph'])
   })
 })

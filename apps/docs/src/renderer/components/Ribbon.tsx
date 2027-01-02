@@ -81,6 +81,11 @@ import {
   setParagraphDirection,
   setSelectionAlign,
 } from '../editor/direction'
+import {
+  listItemSelected,
+  onSelectedParagraphs,
+  selectedParagraphRanges,
+} from '../editor/multi-select'
 import { bringForward, bringToFront, sendBackward, sendToBack } from '../editor/floating-z-order'
 import {
   flipSelectedObject,
@@ -1322,8 +1327,8 @@ function RibbonInner({
   const replacePicture = async () => {
     const replace = selectedPicture()
     if (!replace) return
-    const picked = await window.desktop.pickImage()
-    if (picked) await replace(`data:${picked.mime};base64,${picked.base64}`)
+    const picked = await pickStorablePicture()
+    if (picked) await replace(picked.dataUrl)
   }
 
   /** turn the selected picture by `deltaDeg` clockwise: a block one or one among the text */
@@ -1765,19 +1770,42 @@ function RibbonInner({
         .run()
       return
     }
-    if (editor.isActive('docListItem', { kind })) {
-      chain().setNode('docParagraph').run()
+    if (!canEdit) return
+    if (everyParagraphListed(kind)) {
+      onSelectedParagraphs(editor, (c) => c.setNode('docParagraph'))
       return
     }
     // reuse the numId of an existing same-kind instance in the body; otherwise adopt a document definition / create one (writes numbering.xml)
     const numId = findNumIdOfKind(blocks, kind) ?? allocateNumId?.(kind) ?? null
-    chain().setNode('docListItem', { kind, numId, ilvl: 0 }).run()
+    onSelectedParagraphs(editor, (c) => c.setNode('docListItem', { kind, numId, ilvl: 0 }))
+  }
+
+  /** what takes the list off again: with more ranges selected, all of their paragraphs in one of the kind */
+  const everyParagraphListed = (kind: 'bullet' | 'ordered') => {
+    const ranges = selectedParagraphRanges(editor.state)
+    if (ranges.length === 0) return editor.isActive('docListItem', { kind })
+    let listed = true
+    for (const { from, to } of ranges)
+      editor.state.doc.nodesBetween(from, to, (node) => {
+        if (!node.isTextblock) return true
+        if (node.type.name !== 'docListItem' || node.attrs.kind !== kind) listed = false
+        return false
+      })
+    return listed
   }
 
   /** the gallery "None" card: drop list formatting, back to a plain paragraph */
   const clearList = () => {
-    if (sub) return
-    if (editor.isActive('docListItem')) chain().setNode('docParagraph').run()
+    if (sub || !canEdit) return
+    // only the items: the plain paragraphs among the ranges stay as they are
+    if (selectedParagraphRanges(editor.state).length > 0)
+      onSelectedParagraphs(
+        editor,
+        (c) =>
+          c.command(({ tr }) => tr.selection.$from.parent.type.name === 'docListItem') &&
+          c.setNode('docParagraph'),
+      )
+    else if (editor.isActive('docListItem')) chain().setNode('docParagraph').run()
   }
 
   /** Custom levels picked in the gallery/dialog → create a definition and apply it to the current paragraph */
@@ -1790,12 +1818,13 @@ function RibbonInner({
     const ilvl = editor.isActive('docListItem')
       ? Number(editor.getAttributes('docListItem').ilvl) || 0
       : 0
-    chain().setNode('docListItem', { kind, numId, ilvl }).run()
+    if (canEdit)
+      onSelectedParagraphs(editor, (c) => c.setNode('docListItem', { kind, numId, ilvl }))
   }
 
   const changeListLevel = (ilvl: number) => {
-    if (sub || !editor.isActive('docListItem')) return
-    chain().updateAttributes('docListItem', { ilvl }).run()
+    if (sub || !canEdit || !listItemSelected(editor.state)) return
+    onSelectedParagraphs(editor, (c) => c.updateAttributes('docListItem', { ilvl }))
     setDropdown(null)
   }
 
@@ -1805,19 +1834,20 @@ function RibbonInner({
     setDropdown(null)
   }
 
+  const inList = fs.listBullet || fs.listOrdered || listItemSelected(editor.state)
   const listLevelRow = (
     <div className="list-gallery-levels">
       <span className="list-gallery-title">{t('ribbonChangeListLevel')}</span>
       {Array.from({ length: 9 }, (_, i) => (
         <button
           key={i}
-          className={`list-gallery-level${fs.listBullet || fs.listOrdered ? '' : ' disabled'}${
+          className={`list-gallery-level${inList ? '' : ' disabled'}${
             editor.isActive('docListItem') &&
             (Number(editor.getAttributes('docListItem').ilvl) || 0) === i
               ? ' selected'
               : ''
           }`}
-          disabled={!(fs.listBullet || fs.listOrdered)}
+          disabled={!inList}
           aria-label={t('appParaOutlineLevelN', { n: String(i + 1) })}
           onClick={() => changeListLevel(i)}
         >
@@ -4961,6 +4991,7 @@ function RibbonInner({
       {pictureDialog === 'cutout' && imageDataUrl && (
         <CutoutDialog
           dataUrl={imageDataUrl}
+          shown={editor && pictureEditSource(editor)?.shown}
           onApply={(png) => {
             setPictureDialog(null)
             void applyPictureBytes(png)

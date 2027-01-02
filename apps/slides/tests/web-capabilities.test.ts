@@ -33,6 +33,7 @@ import { DEFAULT_INK_PRESETS } from '../src/renderer/ink-presets'
 import { Ribbon } from '../src/renderer/components/Ribbon'
 import { App } from '../src/renderer/App'
 import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
+import { RIBBON_STATE } from './helpers/ribbon-state'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -45,6 +46,7 @@ function ribbonProps(): Record<string, unknown> {
   for (const n of names) props[n] = /^on[A-Z]/.test(n) ? vi.fn() : undefined
   return {
     ...props,
+    ...RIBBON_STATE,
     hasDoc: true,
     dirty: true,
     zoom: 1,
@@ -391,7 +393,7 @@ describe('existing 3D model selection when model3d capability is false (R1a-01)'
       (b) => b.textContent,
     )
     expect(tabs).not.toContain('3D Model')
-    expect(tabs).toContain('Picture Tools')
+    expect(tabs).toContain('Picture Format')
     expect(container.querySelector('.m3d-turn')).toBeNull()
     expect(container.querySelector('.m3d-turn-handle')).toBeNull()
     expect(getModel3dData).not.toHaveBeenCalled()

@@ -975,15 +975,15 @@ describe('UNI-3062: undo of a Mind turn', () => {
     await m.write('C1', 2)
     const after = look()
     expect(after).not.toEqual(before)
-    expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: false })
+    expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: false, presses: 2 })
 
     m.worksheet.getRange('D1').setValue('typed since')
     await vi.waitFor(() =>
-      expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: true }),
+      expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: true, presses: 3 }),
     )
     await m.univerAPI.undo()
     expect(look()).toEqual(after)
-    expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: false })
+    expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: false, presses: 2 })
 
     // one press for each of the two writes
     await m.univerAPI.undo()

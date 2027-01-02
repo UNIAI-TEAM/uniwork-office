@@ -37,6 +37,8 @@ export const ms = {
   noUndo: 'Perubahan ini tidak dapat dibuat asal dari sini.',
   undoKeysDocument: 'Untuk membuat asal, klik dokumen dan tekan {keys}.',
   undoKeysSheet: 'Untuk membuat asal, klik helaian dan tekan {keys}.',
+  undoKeysDocumentTimes: 'Untuk membuat asal, klik dokumen dan tekan {keys} {count} kali.',
+  undoKeysSheetTimes: 'Untuk membuat asal, klik helaian dan tekan {keys} {count} kali.',
   undoKeysLater: '{undo} Perubahan yang anda buat selepas itu dibuat asal dahulu.',
   undoFailed: 'Tidak dapat dibuat asal.',
   pendingQuestion: 'Draf kandungan: {title}',

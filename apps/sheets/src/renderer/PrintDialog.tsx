@@ -386,20 +386,23 @@ export function PrintDialog({
                   </label>
                 </div>
                 {pagesMode === 'range' && pageError.slot(wrongPage ?? 'end')}
-                <label className="dlg-field">
-                  <span className="dlg-label">{fieldLabel(t('dlgPrintDuplex'))}</span>
-                  <Dropdown<NonNullable<PrintOutputSettings['duplex']> | ''>
-                    ariaLabel={t('dlgPrintDuplex')}
-                    value={duplex ?? ''}
-                    options={[
-                      { value: '', label: t('dlgPrintDuplexDefault') },
-                      { value: 'simplex', label: t('dlgPrintDuplexOff') },
-                      { value: 'longEdge', label: t('dlgPrintDuplexLong') },
-                      { value: 'shortEdge', label: t('dlgPrintDuplexShort') },
-                    ]}
-                    onPick={(value) => setDuplex(value || null)}
-                  />
-                </label>
+                {/* The web prints through the browser's own dialog, which has its own two-sided choice. */}
+                {cap('splitExport') && (
+                  <label className="dlg-field">
+                    <span className="dlg-label">{fieldLabel(t('dlgPrintDuplex'))}</span>
+                    <Dropdown<NonNullable<PrintOutputSettings['duplex']> | ''>
+                      ariaLabel={t('dlgPrintDuplex')}
+                      value={duplex ?? ''}
+                      options={[
+                        { value: '', label: t('dlgPrintDuplexDefault') },
+                        { value: 'simplex', label: t('dlgPrintDuplexOff') },
+                        { value: 'longEdge', label: t('dlgPrintDuplexLong') },
+                        { value: 'shortEdge', label: t('dlgPrintDuplexShort') },
+                      ]}
+                      onPick={(value) => setDuplex(value || null)}
+                    />
+                  </label>
+                )}
                 <label className="dlg-field">
                   <span className="dlg-label">{fieldLabel(t('dlgPrintPaper'))}</span>
                   <Dropdown

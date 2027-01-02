@@ -410,4 +410,13 @@ describe('headings, Title and Subtitle of a new document', () => {
     })
     expect(styles.get('Title')?.display?.fontAscii).toBeUndefined()
   })
+
+  it('escapes the East Asian font and the language it is given', async () => {
+    const zip = await JSZip.loadAsync(
+      await buildBlankDocx({ eastAsiaFont: 'A&B "C"', lang: 'vi"&' }),
+    )
+    const xml = await zip.file('word/styles.xml')!.async('string')
+    expect(xml).toContain('w:eastAsia="A&amp;B &quot;C&quot;"')
+    expect(xml).toContain('<w:lang w:val="vi&quot;&amp;"/>')
+  })
 })

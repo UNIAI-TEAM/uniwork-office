@@ -1137,6 +1137,7 @@ mod tests {
             cell_styles: Vec::new(),
             row_heights,
             drawing: None,
+            protection: Default::default(),
         }
     }
 

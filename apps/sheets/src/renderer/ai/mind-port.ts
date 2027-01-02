@@ -97,7 +97,8 @@ export function createSheetsMindPort(
       const start = steps.indexOf(owed[0]!)
       // all of the turn's steps still there, with nothing of anyone else's between them
       if (start < 0 || !owed.every((id, i) => steps[start + i] === id)) return undefined
-      return { place: 'sheet', laterFirst: start + owed.length < steps.length }
+      const presses = steps.length - start
+      return { place: 'sheet', laterFirst: presses > owed.length, presses }
     },
     async undo(point) {
       if (!undoable(point)) throw new Error('the undo stack does not end with this turn')

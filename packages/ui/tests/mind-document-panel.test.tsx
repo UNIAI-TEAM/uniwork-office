@@ -116,9 +116,10 @@ describe('mind document panel', () => {
   })
 
   it.each([
-    ['nothing was changed after it', false],
-    ['they changed something after it', true],
-  ])('sends the person to the editor’s undo key, when %s', async (_, laterFirst) => {
+    ['one press takes it back', false, 1],
+    ['they changed something after it', true, 1],
+    ['it takes two presses', false, 2],
+  ])('sends the person to the editor’s undo key, when %s', async (_, laterFirst, presses) => {
     const { host } = fakeHost({}, [
       { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
     ])
@@ -126,12 +127,16 @@ describe('mind document panel', () => {
     const port = {
       ...editor(true),
       undoable: () => false,
-      undoKeys: () => ({ place: 'sheet' as const, laterFirst }),
+      undoKeys: () => ({ place: 'sheet' as const, laterFirst, presses }),
     }
     panel = await mountPanel({ host, editor: port })
     await panel.say('Thêm cột tháng 12')
 
-    const undo = vt('undoKeysSheet', { keys: 'Ctrl+Z' })
+    const undo = vt(presses > 1 ? 'undoKeysSheetTimes' : 'undoKeysSheet', {
+      keys: 'Ctrl+Z',
+      count: String(presses),
+    })
+    expect(undo.includes('2 lần')).toBe(presses === 2)
     expect(panel.text()).toContain(laterFirst ? vt('undoKeysLater', { undo }) : undo)
     expect(panel.text().includes('Phần bạn sửa sau đó')).toBe(laterFirst)
     expect(panel.text()).not.toContain(vt('noUndo'))

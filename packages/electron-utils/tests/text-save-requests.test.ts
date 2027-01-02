@@ -67,3 +67,17 @@ describe('native document saves', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 })
+
+describe('unattended saves (S01)', () => {
+  it('marks only a save to a named file, so a refused one opens no Save As', async () => {
+    const s = requests(),
+      tool = documentView(8),
+      person = documentView(9)
+    const results = Promise.allSettled([s.saveToPath(tool, 'out.md'), s.save(person, 'save')])
+    expect(tool.send.mock.calls[0]).toEqual(['save', 'save', expect.any(Number), true])
+    expect(person.send.mock.calls[0]).toEqual(['save', 'save', expect.any(Number)])
+    s.destroy(tool.id)
+    s.destroy(person.id)
+    await results
+  })
+})

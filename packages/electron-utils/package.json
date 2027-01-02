@@ -6,7 +6,6 @@
   "type": "module",
   "description": "Shared helpers for the Electron main processes (no Electron dependency, pure TS)",
   "exports": {
-    "./program-files": "./src/program-files.ts",
     ".": "./src/index.ts",
     "./ai-run": "./src/ai-run.ts",
     "./ai-run-bridge": "./src/ai-run-bridge.ts",

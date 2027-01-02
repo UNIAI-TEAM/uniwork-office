@@ -386,10 +386,10 @@ export const vi = {
   appTranslateTo: 'Dịch sang {lang}',
   redactMenuLabel: 'Ẩn phần đã chọn khỏi Mind',
   redactDialogDesc:
-    'Văn bản vẫn còn trong tài liệu và tệp; mô hình chỉ thấy placeholder bên dưới. Đặt tên để mô hình biết nó đại diện cho điều gì.',
+    'Chữ vẫn còn trong tài liệu và tệp; Mind chỉ thấy tên thay thế bên dưới. Đặt tên để Mind biết phần ẩn là gì.',
   redactDialogScope:
     'Điều này chỉ áp dụng cho Mind trong ứng dụng này. CLI, các công cụ MCP và bản xuất không có cửa sổ đều đọc thẳng tệp, nên chúng vẫn thấy những từ này.',
-  redactDialogPlaceholder: 'Tên placeholder, ví dụ: số điện thoại khách hàng',
+  redactDialogPlaceholder: 'Tên thay thế, ví dụ: số điện thoại khách hàng',
   redactCancel: 'Hủy',
   redactInsert: 'Ẩn',
   redactShowLabel: 'Hiển thị lại phần đã chọn cho Mind',

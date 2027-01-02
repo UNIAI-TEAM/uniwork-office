@@ -248,3 +248,38 @@ describe('Remove Background about to take the whole picture', () => {
     expect(applyButton().disabled).toBe(true)
   })
 })
+
+describe('Remove Background on a cropped picture', () => {
+  it('reads only the part the file shows, so the cut-off parts do not come back', async () => {
+    const drawn: unknown[][] = []
+    vi.stubGlobal(
+      'Image',
+      class {
+        naturalWidth = 400
+        naturalHeight = 200
+        onload: (() => void) | null = null
+        set src(_: string) {
+          queueMicrotask(() => this.onload?.())
+        }
+      },
+    )
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: (_img: unknown, ...args: unknown[]) => drawn.push(args),
+      getImageData: () => pixelsOf([DARK]),
+      putImageData: () => {},
+    } as unknown as CanvasRenderingContext2D)
+    await act(async () =>
+      root.render(
+        createElement(CutoutDialog, {
+          dataUrl: 'data:image/png;base64,AAAA',
+          shown: { l: 0.25, t: 0, r: 0.25, b: 0 },
+          onApply,
+          onCancel: () => {},
+        }),
+      ),
+    )
+    // the 200x200 middle of the 400x200 picture
+    expect(drawn).toContainEqual([100, 0, 200, 200, 0, 0, 200, 200])
+    expect(drawn.every((args) => args.length === 8)).toBe(true)
+  })
+})

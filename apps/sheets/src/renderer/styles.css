@@ -2968,6 +2968,34 @@ textarea:focus {
   font-size: 11px;
 }
 
+.chart-editor input.chart-editor-range.picking {
+  border-color: var(--accent);
+}
+
+/* the line kept for an error: 2px under its field, 5px over what follows, 14px in either place */
+.chart-editor .dlg-error-slot {
+  width: 0;
+  min-width: 100%;
+  height: 11px;
+  margin: -4px 0 1px;
+}
+
+.chart-editor-series .dlg-error-slot {
+  margin-top: -2px;
+}
+
+.chart-editor .dlg-error {
+  margin: 0;
+  /* clear of the field over it and of the buttons that stay at the bottom */
+  scroll-margin-block: 26px 44px;
+  overflow: hidden;
+  color: var(--danger);
+  font-size: 10px;
+  line-height: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chart-editor-error {
   color: var(--danger);
   font-size: 10px;
@@ -3452,6 +3480,40 @@ body:has(.dialog-backdrop, .modal-backdrop) .shape-delete-button {
   overflow: hidden;
 }
 
+.page-break-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.page-break-handle.row {
+  width: 100%;
+  height: 7px;
+  cursor: row-resize;
+}
+
+.page-break-handle.col {
+  width: 7px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+.page-break-drag-guide {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.page-break-drag-guide.row {
+  border-top: 2px solid var(--sheets-excel-blue);
+}
+
+.page-break-drag-guide.col {
+  border-left: 2px solid var(--sheets-excel-blue);
+}
+
 .pie-layout {
   display: flex;
   min-height: 0;
@@ -3531,73 +3593,6 @@ body:has(.dialog-backdrop, .modal-backdrop) .shape-delete-button {
 }
 
 /* Chart format pane, docked to the right edge as a task pane */
-.chart-format-pane {
-  position: fixed;
-  z-index: 900;
-  top: 140px;
-  right: 12px;
-  bottom: 40px;
-  display: flex;
-  width: 250px;
-  flex-direction: column;
-  overflow-y: auto;
-  padding: 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: var(--sheets-shadow-pane);
-  font-size: 12px;
-  gap: 10px;
-}
-
-.chart-format-pane header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-weight: 600;
-}
-
-.chart-format-pane header button {
-  border: none;
-  background: none;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.chart-format-pane .pane-section {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.chart-format-pane .pane-section > strong {
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-
-.chart-format-pane label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.chart-format-pane input[type='number'],
-.chart-format-pane input[type='text'],
-.chart-format-pane select {
-  width: 120px;
-  padding: 3px 6px;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  font-size: 12px;
-}
-
-.chart-format-pane input[type='range'] {
-  width: 110px;
-}
-
 /* Select Data dialog */
 .select-data-dialog {
   width: 560px;
@@ -6224,6 +6219,16 @@ body:has(.dialog-backdrop, .modal-backdrop) .shape-delete-button {
   transform: translate(-50%, 0);
 }
 
+.app-toast.top-right {
+  left: auto;
+  right: 16px;
+  transform: translateY(-8px);
+}
+
+.app-toast.top-right.show {
+  transform: translateY(0);
+}
+
 .app-toast.error {
   background: var(--sheets-toast-error-bg);
 }
@@ -6474,10 +6479,6 @@ body:has(.dialog-backdrop, .modal-backdrop) .shape-delete-button {
 }
 
 /* chart format pane: old `.chart-format-pane select` was a fixed 120px */
-.chart-format-pane .gs-dd {
-  width: 120px;
-}
-
 /* custom-sort dialog: the old .select-like triggers were 28px tall; widths
    come from the .sort-level grid columns */
 .sort-level .gs-dd {
@@ -7935,41 +7936,6 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   color: var(--color-text-tertiary);
 }
 
-/* ── Withholding cells from the model ─────────────────────────────────────
- * The dialog itself wears the app's .modal-backdrop / .modal chrome; only
- * the three pieces unique to a redaction are added here. The placeholder
- * preview is the important one: it is the literal text the model will read,
- * so the reader has to see it before committing to the mark. */
-.redact-dialog-desc {
-  display: block;
-  margin-bottom: 6px;
-  line-height: 1.5;
-}
-
-.redact-dialog-scope {
-  display: block;
-  margin-top: 6px;
-}
-
-.redact-dialog-range {
-  margin: 0 0 12px;
-  font-size: 12px;
-  color: var(--color-text-tertiary);
-  font-variant-numeric: tabular-nums;
-}
-
-.redact-dialog-preview {
-  margin: 0 0 12px;
-  padding: 6px 8px;
-  border-radius: var(--radius-small);
-  font-family: 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 12px;
-  word-break: break-all;
-  color: var(--color-brand-secondary);
-  background: var(--color-bg-subtle);
-  border: 1px solid var(--color-border-default);
-}
-
 /* A note's picture has nowhere to go inside Univer's note popup, so it gets a
    pane of its own. Both panes want the right edge, so each steps aside while
    the other is open rather than covering it. */
@@ -8240,6 +8206,22 @@ body:has(.note-pictures-pane) .sheets-server-comments {
   background: var(--color-btn-primary);
   color: var(--color-btn-primary-text);
   border-color: transparent;
+}
+
+/* the line kept for an error, between the list and the buttons */
+.streamed-filter-panel .dlg-error-slot {
+  height: 15px;
+  margin: -6px 0 5px;
+}
+
+.streamed-filter-panel .dlg-error {
+  margin: 0;
+  overflow: hidden;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---- Excel's shrinking ribbon (ribbon-fit.ts) ----
@@ -8652,4 +8634,68 @@ body:has(.note-pictures-pane) .sheets-server-comments {
   box-sizing: border-box;
   width: 100%;
   resize: vertical;
+}
+
+/* Number-stored-as-text hover card: unlike the comment tooltip it carries
+   buttons, so it takes pointer events and survives the move into itself. */
+.num-text-card {
+  position: fixed;
+  z-index: 130;
+  width: 264px;
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-modal);
+  font-size: 12px;
+}
+
+.num-text-card-title {
+  font-weight: 600;
+}
+
+.num-text-card-body {
+  color: var(--text-secondary);
+}
+
+.num-text-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.num-text-card-actions button {
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.num-text-card-actions button:hover {
+  background: var(--hover);
+}
+
+.num-text-card-actions .num-text-card-convert {
+  border-color: var(--color-btn-primary);
+  background: var(--color-btn-primary);
+  color: var(--color-btn-primary-text);
+}
+
+.num-text-card-actions .num-text-card-convert:hover {
+  border-color: var(--color-btn-primary-hover);
+  background: var(--color-btn-primary-hover);
+}
+
+/* the line glyphs that replaced the typed ✕ / × and emoji in the panels and
+   dialogs the ribbon opens (panel-glyphs.tsx): centred in their button, in
+   the button's own ink */
+.panel-glyph {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
 }

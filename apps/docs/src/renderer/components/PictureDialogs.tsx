@@ -30,6 +30,8 @@ const CHECKERBOARD: React.CSSProperties = {
 
 interface CutoutProps {
   dataUrl: string
+  /** the part of the picture its file shows: only that part is read and handed back */
+  shown?: CropWindow | null
   /** Apply: the background-removed PNG dataUrl (with alpha channel) */
   onApply: (pngDataUrl: string) => void
   onCancel: () => void
@@ -49,10 +51,10 @@ function useStartFocus<T extends HTMLElement>(loaded: boolean) {
   return { dialog, start }
 }
 
-export function CutoutDialog({ dataUrl, onApply, onCancel }: CutoutProps) {
+export function CutoutDialog({ dataUrl, shown, onApply, onCancel }: CutoutProps) {
   const { t } = useI18n()
   const { tolerance, loaded, error, removedPct, applying, guard, canvasRef, onTolerance, apply } =
-    useCutoutPreview(dataUrl, onApply)
+    useCutoutPreview(dataUrl, onApply, initialCropRect(shown))
   const focus = useStartFocus<HTMLInputElement>(loaded)
   const modalKeys = useModalKeys(onCancel)
 

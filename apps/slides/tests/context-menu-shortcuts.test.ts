@@ -41,19 +41,19 @@ function groupItems(selectedIds: string[]) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('Group submenu hints come from the table (L3)', () => {
-  it('Windows: the primary chord of Group, Ungroup and Regroup', () => {
-    const hints = groupItems(['s1', 's2']).map((i) => i?.hint)
+  it('Windows: the primary chord of Group, Regroup and Ungroup', () => {
+    const hints = groupItems(['s1', 's2']).flatMap((i) => (i ? [i.hint] : []))
     expect(hints).toEqual([
       slidesHint('slides-37', 'win'),
-      slidesHint('slides-38', 'win'),
       slidesHint('slides-39', 'win'),
+      slidesHint('slides-38', 'win'),
     ])
-    expect(hints).toEqual(['Ctrl+G', 'Ctrl+Shift+G', 'Ctrl+Shift+J'])
+    expect(hints).toEqual(['Ctrl+G', 'Ctrl+Shift+J', 'Ctrl+Shift+G'])
   })
 
   it('macOS: the Option chords, and Regroup has a key too', () => {
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
-    const hints = groupItems(['s1', 's2']).map((i) => i?.hint)
-    expect(hints).toEqual(['⌥⌘G', '⌥⇧⌘G', '⌥⌘J'])
+    const hints = groupItems(['s1', 's2']).flatMap((i) => (i ? [i.hint] : []))
+    expect(hints).toEqual(['⌥⌘G', '⌥⌘J', '⌥⇧⌘G'])
   })
 })

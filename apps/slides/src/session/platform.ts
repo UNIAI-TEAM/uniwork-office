@@ -21,6 +21,10 @@ export interface SessionEventSink {
     clientIds: number[],
     payload: { slides: RenderSlide[]; size: { cx: number; cy: number }; order?: string[] },
   ): void
+  /** slides:read-only-blocked — an edit reached a read-only deck: its windows say why nothing happened */
+  readOnlyBlocked?(clientIds: number[]): void
+  /** slides:read-only — another window of the same presentation turned read-only on or off */
+  readOnlyChanged?(clientIds: number[], readOnly: boolean): void
 }
 
 export interface DecodedImage {
@@ -32,6 +36,14 @@ export interface DecodedImage {
 export interface SessionPlatform {
   /** Text metrics for layout (desktop: system font files; web: canvas measurement). */
   createFontMetrics(): FontMetricsProvider
+  /** The presenter window an audience window belongs to; absent where shows have no second window */
+  presenterOf?(clientId: number): number | undefined
+  /** Pixel size of a picture the header readers cannot tell; null when unsupported */
+  imageSize?(bytes: Uint8Array): { width: number; height: number } | null
+  /** Unzip a gzipped metafile (.emz / .wmz), bounded; absent where the host cannot */
+  gunzip?(bytes: Uint8Array): Uint8Array
+  /** The local path a file link of Action Settings names, null when it may not be linked; absent where links stay as they are */
+  actionFilePath?(target: string, deckPath: string | null): string | null
   /** TIFF → PNG for display (Chromium cannot decode TIFF); null when unsupported. */
   decodeTiff(bytes: Uint8Array): DecodedImage | null
   /** Run after the current task (coalesces history/deck notifications). */

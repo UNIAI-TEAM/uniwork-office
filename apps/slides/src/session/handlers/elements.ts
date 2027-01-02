@@ -1,5 +1,7 @@
 /** Session handlers: Shape and element geometry, fill/stroke/effects, z-order, grouping and duplication. */
-import { EMU_PER_PT, copyElementData, findGroupChild } from '@genoffice/pptx-engine'
+import { SetEffectsOp } from '../../shared/ipc'
+import { clipboardItems, pastedElements, transformGesture } from '../groups'
+import { EMU_PER_PT, findGroupChild } from '@genoffice/pptx-engine'
 import { resolveGroupChildId, runTxn } from '@genoffice/pptx-ops'
 import { EMU_PER_PX_96 } from '@genoffice/pptx-render'
 import type {
@@ -16,7 +18,6 @@ import type {
   FlipElementOp,
   GroupElementsOp,
   ReorderElementOp,
-  SetEffectsPatch,
   SetShapeGeometryOp,
   UngroupElementOp,
 } from '../../shared/ipc'
@@ -136,7 +137,7 @@ export const elementHandlers = {
       `slide:${op.slideIndex}:transform:${op.groupId ?? ''}:${op.sourceId}`,
       op.preview,
       () =>
-        op.preview
+        op.preview && !session.readOnly
           ? runTxn(session.opened, { ops: [payload] })
           : journaledTxn(session, 'edit', { ops: [payload] }),
     )
@@ -218,19 +219,21 @@ export const elementHandlers = {
     const fill =
       typeof op.fill === 'string'
         ? op.fill
-        : {
-            stops: gradientStops(op.fill.gradient),
-            ...((pk) =>
-              pk
-                ? {
-                    path: pk,
-                    ...((ft) => (ft ? { fillTo: ft } : {}))(gradientFillTo(op.fill.gradient)),
-                  }
-                : { angle: Math.round((op.fill.gradient.angleDeg ?? 0) * 60000) })(
-              gradientPathKind(op.fill.gradient),
-            ),
-          }
-    pushHistory(session)
+        : 'scheme' in op.fill
+          ? { scheme: op.fill.scheme, lumMod: op.fill.lumMod, lumOff: op.fill.lumOff }
+          : {
+              stops: gradientStops(op.fill.gradient),
+              ...((pk) =>
+                pk
+                  ? {
+                      path: pk,
+                      ...((ft) => (ft ? { fillTo: ft } : {}))(gradientFillTo(op.fill.gradient)),
+                    }
+                  : { angle: Math.round((op.fill.gradient.angleDeg ?? 0) * 60000) })(
+                gradientPathKind(op.fill.gradient),
+              ),
+            }
+    if (!op.sameStep) pushHistory(session)
     const r = journaledTxn(session, 'edit', {
       ops: [
         {
@@ -238,11 +241,12 @@ export const elementHandlers = {
           target: { slide: op.slideIndex, el: op.sourceId },
           fill,
           ...(op.groupId ? { group: op.groupId } : {}),
+          ...(op.smartArtNode ? { node: op.smartArtNode } : {}),
         },
       ],
     })
     if (!r.applied) {
-      session.undoStack.pop()
+      if (!op.sameStep) session.undoStack.pop()
       return null
     }
     return rebuildSlide(session, op.slideIndex)
@@ -271,7 +275,7 @@ export const elementHandlers = {
             : {}),
         }
       : null
-    pushHistory(session)
+    if (!op.sameStep) pushHistory(session)
     const r = journaledTxn(session, 'edit', {
       ops: [
         {
@@ -279,11 +283,12 @@ export const elementHandlers = {
           target: { slide: op.slideIndex, el: op.sourceId },
           stroke: patch,
           ...(op.groupId ? { group: op.groupId } : {}),
+          ...(op.smartArtNode ? { node: op.smartArtNode } : {}),
         },
       ],
     })
     if (!r.applied) {
-      session.undoStack.pop()
+      if (!op.sameStep) session.undoStack.pop()
       return null
     }
     return rebuildSlide(session, op.slideIndex)
@@ -361,20 +366,19 @@ export const elementHandlers = {
     return rebuildSlide(session, op.slideIndex)
   },
 
-  'slides:set-effects': (
-    ctx: HandlerContext,
-    op: { slideIndex: number; sourceId: string; effects: SetEffectsPatch },
-  ) => {
+  'slides:set-effects': (ctx: HandlerContext, op: SetEffectsOp) => {
     const session = sessions.get(ctx.clientId)
     if (!session) return null
+    const targets = op.targets ?? [{ sourceId: op.sourceId }]
     const r = sessionTxn(session, {
-      ops: [
-        {
-          op: 'setEffects',
-          target: { slide: op.slideIndex, el: op.sourceId },
-          effects: op.effects,
-        },
-      ],
+      // one member that takes no effects does not hold back the rest of the selection
+      ...(targets.length > 1 ? { isolation: 'per_op' as const } : {}),
+      ops: targets.map((t) => ({
+        op: 'setEffects',
+        target: { slide: op.slideIndex, el: t.sourceId },
+        effects: op.effects,
+        ...(t.groupId ? { group: t.groupId } : {}),
+      })),
     })
     return r ? rebuildSlide(session, op.slideIndex) : null
   },
@@ -416,10 +420,7 @@ export const elementHandlers = {
     if (!session) return null
     const slide = session.opened.deck.slides[op.slideIndex]
     if (!slide) return null
-    const items = op.sourceIds
-      .map((id) => slide.elements.find((el) => el.id === id))
-      .filter((el): el is NonNullable<typeof el> => !!el)
-      .map((el) => copyElementData(session.opened, slide, el))
+    const items = clipboardItems(session, op)
     if (!items.length) return null
     const baseWidthPx = session.opened.deck.size.cx / EMU_PER_PX_96
     const scale = op.fitWidthPx / baseWidthPx
@@ -432,13 +433,13 @@ export const elementHandlers = {
           items,
           dx: toEmu(op.dxPx),
           dy: toEmu(op.dyPx),
+          ...(op.groupId ? { group: op.groupId } : {}),
         },
       ],
     })
     if (!r) return null
     session.fitWidthPx = op.fitWidthPx
-    const rebuilt = rebuildSlide(session, op.slideIndex)
-    return rebuilt ? { slide: rebuilt, sourceIds: r.records![0]!.created! } : null
+    return pastedElements(session, op.slideIndex, r)
   },
   // A multi-selection nudge/rotate: every item commits exactly like edit-transform,
   // the whole batch is one undo step (PowerPoint undoes the action, not each shape).
@@ -452,8 +453,10 @@ export const elementHandlers = {
       ops.push(payload)
     }
     if (!ops.length) return null
-    const r = sessionTxn(session, { ops })
-    return r ? rebuildSlide(session, op.slideIndex) : null
+    const scope = `slide:${op.slideIndex}:transform-multi`
+    return transformGesture(session, ctx.clientId, scope, ops, op.preview)
+      ? rebuildSlide(session, op.slideIndex)
+      : null
   },
 
   // Whole-selection delete as one undo step. per_op mirrors the old per-element
@@ -461,13 +464,28 @@ export const elementHandlers = {
   'slides:delete-elements': (ctx: HandlerContext, op: DeleteElementsOp) => {
     const session = sessions.get(ctx.clientId)
     if (!session || !op.sourceIds.length) return null
-    const r = sessionTxn(session, {
-      isolation: 'per_op',
-      ops: op.sourceIds.map((id) => ({
-        op: 'deleteElement' as const,
-        target: { slide: op.slideIndex, el: id },
-      })),
-    })
+    const r = sessionTxn(
+      session,
+      op.groupId
+        ? {
+            // one op: a group left with one member is dissolved once every member is gone
+            ops: [
+              {
+                op: 'deleteElement' as const,
+                target: { slide: op.slideIndex },
+                group: op.groupId,
+                els: op.sourceIds,
+              },
+            ],
+          }
+        : {
+            isolation: 'per_op',
+            ops: op.sourceIds.map((id) => ({
+              op: 'deleteElement' as const,
+              target: { slide: op.slideIndex, el: id },
+            })),
+          },
+    )
     return r ? rebuildSlide(session, op.slideIndex) : null
   },
 

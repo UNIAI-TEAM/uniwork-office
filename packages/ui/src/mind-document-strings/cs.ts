@@ -37,6 +37,10 @@ export const cs = {
   noUndo: 'Tuto změnu odtud nelze vrátit.',
   undoKeysDocument: 'Chcete-li to vrátit, klikněte do dokumentu a stiskněte {keys}.',
   undoKeysSheet: 'Chcete-li to vrátit, klikněte do listu a stiskněte {keys}.',
+  undoKeysDocumentTimes:
+    'Chcete-li to vrátit, klikněte do dokumentu a stiskněte {keys} (počet stisknutí: {count}).',
+  undoKeysSheetTimes:
+    'Chcete-li to vrátit, klikněte do listu a stiskněte {keys} (počet stisknutí: {count}).',
   undoKeysLater: '{undo} Nejdřív se vrátí to, co jste upravili potom.',
   undoFailed: 'Nepodařilo se vrátit.',
   pendingQuestion: 'Připravit obsah: {title}',

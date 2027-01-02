@@ -126,6 +126,13 @@ export const IconSign = () => (
     <path d="M4.75 18.6 L19.25 18.6" />
   </Icon>
 )
+/** Seal: a rubber stamp over its imprint line */
+export const IconSeal = () => (
+  <Icon>
+    <path d="M9.6 4.75 h4.8 v3 c0 2-1.3 2.9-1.3 5 h4.4 a1.5 1.5 0 0 1 1.5 1.5 v2.25 H5 V14.25 a1.5 1.5 0 0 1 1.5-1.5 h4.4 c0-2.1-1.3-3-1.3-5 Z" />
+    <path d="M5 19.75 h14" />
+  </Icon>
+)
 /** Certificate signing: a seal with ribbon tails */
 export const IconCertSign = () => (
   <Icon>

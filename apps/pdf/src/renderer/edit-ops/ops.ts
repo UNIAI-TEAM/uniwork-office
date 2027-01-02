@@ -24,6 +24,7 @@ import type { LocalMarkup } from '../annotations'
 import type { LocalDrawing } from '../DrawLayer'
 import type { LocalImageEdit } from '../ImageEditLayer'
 import { imageRectKey } from '../ImageEditLayer'
+import { liftedStampAnnot } from '../saved-stamp'
 import type { LocalTextEdit, LocalTextInsert } from '../text-edit-preview'
 import type { SavedNoteAnnot } from '../note-threads'
 import type { LocalBlankPage, LocalFormField, SavedAnnot, StampConfig } from '../edit-state'
@@ -243,12 +244,17 @@ register({
 
 register({
   name: 'removeDrawing',
-  touches: ['drawings'],
+  touches: ['drawings', 'annotDeletes'],
   validate(op) {
     id(op)
   },
   apply(op, s) {
-    return { drawings: s.drawings.filter((d) => d.id !== op.id) }
+    const gone = s.drawings.find((d) => d.id === op.id)
+    const drawings = s.drawings.filter((d) => d.id !== op.id)
+    // A stamp from the file that was moved: removing it removes the one in the file
+    const annot = gone && liftedStampAnnot(gone.input)
+    if (!gone || !annot) return { drawings }
+    return { drawings, annotDeletes: [...s.annotDeletes, { id: gone.id, annot }] }
   },
 })
 
@@ -489,6 +495,7 @@ register({
       ...(typeof op.origAbove === 'boolean' ? { origAbove: op.origAbove } : {}),
       ...(op.staticFill ? { staticFill: op.staticFill as StaticFormFillRecord } : {}),
       ...(typeof op.opacityBase === 'string' ? { opacityBase: op.opacityBase } : {}),
+      ...(typeof op.opacityPct === 'number' ? { opacityPct: op.opacityPct } : {}),
     }
     return { imageEdits: [...s.imageEdits, added] }
   },
@@ -525,16 +532,18 @@ register({
     const image = op.image as string
     const r = op.rect as Rect
     const opacityBase = typeof op.opacityBase === 'string' ? op.opacityBase : undefined
+    const opacityPct = typeof op.opacityPct === 'number' ? op.opacityPct : undefined
     return {
       imageEdits: s.imageEdits.map((e) => {
         if (e.id !== op.id) return e
         if (e.input.kind === 'insertImage')
-          return { ...e, opacityBase, input: { ...e.input, image, rect: r } }
+          return { ...e, opacityBase, opacityPct, input: { ...e.input, image, rect: r } }
         if (e.input.kind !== 'transformImage' && e.input.kind !== 'replaceImage') return e
         // Transform ops morph into a replace with their quarter turns baked in
         return {
           ...e,
           opacityBase,
+          opacityPct,
           input: {
             kind: 'replaceImage' as const,
             pageIndex: e.input.pageIndex,
@@ -568,8 +577,13 @@ register({
       imageEdits: s.imageEdits.map((e) => {
         if (e.id !== op.id || e.input.kind === 'deleteImage') return e
         const next: LocalImageEdit = { ...e, input: { ...e.input, ...patch } as ImageEditInput }
+        // the level belongs to its base: a new or cleared base never keeps the old one
+        if (op.opacityBase !== undefined) delete next.opacityPct
         if (op.opacityBase === null) delete next.opacityBase
-        else if (typeof op.opacityBase === 'string') next.opacityBase = op.opacityBase
+        else if (typeof op.opacityBase === 'string') {
+          next.opacityBase = op.opacityBase
+          if (typeof op.opacityPct === 'number') next.opacityPct = op.opacityPct
+        }
         return next
       }),
     }
@@ -871,9 +885,10 @@ register({
     }
     if (dir === 180) return { rotations, drawings: s.drawings }
     // Image stamps draw upright, so a quarter turn swaps their displayed width and
-    // height: swap the user-space rect about its center to keep the aspect ratio
+    // height: swap the user-space rect about its center to keep the aspect ratio.
+    // A stamp of the file turns with its page instead, so its rect stays.
     const drawings = s.drawings.map((d) => {
-      if (d.input.kind !== 'image' || !pages.has(d.input.pageIndex)) return d
+      if (d.input.kind !== 'image' || d.input.saved || !pages.has(d.input.pageIndex)) return d
       const [x1, y1, x2, y2] = d.input.rect
       const cx = (x1 + x2) / 2
       const cy = (y1 + y2) / 2

@@ -22,6 +22,6 @@ export const SAVE_REFUSED_LABELS: Record<Lang, string> = {
   he: 'הקובץ נעול או שלא ניתן לכתוב למיקום הזה. השתמשו ב״שמירה בשם״ כדי לשמור אותו במקום אחר.',
   hi: 'फ़ाइल लॉक है या इस स्थान पर लिखा नहीं जा सकता। इसे कहीं और सहेजने के लिए “इस रूप में सहेजें” का उपयोग करें।',
   'zh-TW': '檔案已鎖定，或目前位置沒有寫入權限。請使用「另存新檔」儲存到其他位置。',
-  vi: 'Tệp đang bị khóa hoặc không thể ghi vào vị trí này. Hãy dùng Lưu thành để lưu vào nơi khác.',
+  vi: 'Tệp đang bị khóa hoặc không thể ghi vào vị trí này. Hãy dùng Lưu dưới dạng để lưu vào nơi khác.',
   hu: 'A fájl zárolva van, vagy erre a helyre nem lehet írni. A Mentés másként paranccsal mentse máshová.',
 }

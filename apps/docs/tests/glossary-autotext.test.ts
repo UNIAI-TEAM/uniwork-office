@@ -230,7 +230,9 @@ describe('document glossary AutoText consumers', () => {
     const reopened = await parseDocx(saved)
     const e2 = editor()
     e2.commands.setContent(blocksToPmDoc(reopened.blocks) as never)
-    expect(e2.view.dom.querySelector('img.doc-inline-img')?.getAttribute('src')).toContain(TINY_PNG_BASE64)
+    expect(e2.view.dom.querySelector('img.doc-inline-img')?.getAttribute('src')).toContain(
+      TINY_PNG_BASE64,
+    )
   })
   it('discovers document entries and inserts formatted inline text in a sentence with one undo', async () => {
     const bytes = await glossaryTemplate()

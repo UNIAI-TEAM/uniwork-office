@@ -17,12 +17,19 @@ import '@genoffice/ui/ai-scope-quote.css'
 import '@genoffice/ui/collab.css'
 import '@genoffice/ui/clarify-card-base.css'
 import '@genoffice/ui/clarify-chip.css'
+import '@genoffice/ui/dialog-base.css'
 import './styles.css'
 // after styles.css: the shared AI panel skin overrides the per-app panel look
 import '@genoffice/ui/ai-panel.css'
 import '@genoffice/ui/ai-dock-narrow.css'
-import { applyAiPanelPrefs, installDialogDrag, installScreenTips } from '@genoffice/ui'
 import { mirrorUniworkAiFlag } from '@genoffice/ai-provider/browser'
+import '@genoffice/ui/dialog.css'
+import './dialogs.css'
+import './dialogs-print.css'
+import './dialogs-document.css'
+import './dialogs-sign.css'
+import './dialogs-pages.css'
+import { applyAiPanelPrefs, installDialogDrag, installScreenTips } from '@genoffice/ui'
 
 installScreenTips()
 installDialogDrag()
