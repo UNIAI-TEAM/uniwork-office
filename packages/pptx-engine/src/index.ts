@@ -1388,6 +1388,16 @@ export function commitSaved(opened: OpenedPptx): void {
 }
 
 /**
+ * Bakes every pending edit into the archive, ahead of surgery on the archive that ends in
+ * reparseDeck. Not commitSaved alone: a package written without one after it (a recovery draft)
+ * leaves its snapshot behind, and commitSaved would skip every slide edited since.
+ */
+export function bakePendingEdits(opened: OpenedPptx): void {
+  saveSnapshot.delete(opened)
+  commitSaved(opened)
+}
+
+/**
  * Only XML text parts benefit from deflate. Everything else (media, fonts, OLE
  * blobs) is already compressed or opaque binary: deflating it burns seconds of
  * CPU on large decks for no size win, so it is stored verbatim.

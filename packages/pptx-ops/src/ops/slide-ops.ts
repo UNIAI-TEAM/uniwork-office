@@ -37,7 +37,7 @@ import {
   reparseDeck,
   elementSpid,
   resolveElementRefs,
-  commitSaved,
+  bakePendingEdits,
   deleteSlide,
   deleteSlideComment,
   duplicateSlide,
@@ -807,7 +807,7 @@ register({
     }
   },
   apply(op, ctx): OpRecord {
-    commitSaved(ctx.opened)
+    bakePendingEdits(ctx.opened)
     const r = replaceFontInArchive(ctx.opened, op.from as string, (op.to as string).trim())
     if (r.changedSlides.length === 0 && r.themes === 0 && r.otherParts === 0) {
       throw new GuidedError(`op "replaceFont": nothing in the deck uses "${op.from}".`)
@@ -848,7 +848,7 @@ register({
           : 'op "setThemeColors": the deck has no theme colour scheme to replace.',
       )
     }
-    commitSaved(ctx.opened)
+    bakePendingEdits(ctx.opened)
     const patched = applyThemeToArchive(ctx.opened, { name: op.name as string, colors })
     return { op, after: { patched } }
   },
@@ -1294,7 +1294,7 @@ register({
       ...(typeof op.majorFont === 'string' && op.majorFont ? { majorFont: op.majorFont } : {}),
       ...(typeof op.minorFont === 'string' && op.minorFont ? { minorFont: op.minorFont } : {}),
     }
-    commitSaved(ctx.opened)
+    bakePendingEdits(ctx.opened)
     const patched = applyThemeToArchive(ctx.opened, spec)
     // Callers other than the ribbon shim never reparse: resolved colors must not stay on the old theme
     if (patched > 0) ctx.opened.deck.slides = reparseDeck(ctx.opened).deck.slides
