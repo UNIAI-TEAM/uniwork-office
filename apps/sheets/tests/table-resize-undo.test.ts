@@ -65,7 +65,6 @@ beforeEach(() => {
       {
         registerCommand: (command: { id: string; handler: () => boolean }) =>
           commands.set(command.id, command.handler),
-        onCommandExecuted: () => ({ dispose: () => {} }),
       },
     ],
     [

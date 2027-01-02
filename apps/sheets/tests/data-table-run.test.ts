@@ -91,10 +91,7 @@ function makeRuntime(
       return { dispose: () => events.push('batch-dispose') }
     },
   }
-  const commandService = {
-    beforeCommandExecuted: () => undefined,
-    onCommandExecuted: () => ({ dispose: () => {} }),
-  }
+  const commandService = { beforeCommandExecuted: () => undefined }
   const worksheet = { getRange: range }
   const workbook = { getId: () => 'wb', getActiveSheet: () => worksheet }
   const runtime = {
