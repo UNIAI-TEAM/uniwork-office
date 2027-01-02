@@ -8,6 +8,7 @@ import {
   type ClipboardPayload,
   type PasteChoice,
 } from '../editor/paste-actions'
+import { holdsHidden } from '../../shared/hidden-copy'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { useModalKeys } from './modal-keys'
 
@@ -25,7 +26,9 @@ export function availableFlavors(payload: ClipboardPayload): Flavor[] {
   const flavors: Flavor[] = []
   if (payload.html) flavors.push('html')
   if (payload.text.trim() || payload.html) flavors.push('text')
-  if (payload.image || payload.text.trim() || payload.html.trim()) flavors.push('picture')
+  // a picture of hidden words is one Mind could look at
+  if (!holdsHidden(payload.html) && (payload.image || payload.text.trim() || payload.html.trim()))
+    flavors.push('picture')
   return flavors
 }
 

@@ -1,5 +1,5 @@
 import { getTextSerializersFromSchema } from '@tiptap/core'
-import { DOMParser as PmDOMParser, type Node as PmNode } from '@tiptap/pm/model'
+import { DOMParser as PmDOMParser, type DOMOutputSpec, type Node as PmNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { REDACT_MARK } from '../ai/redact'
 import { holdsHidden } from '../../shared/hidden-copy'
@@ -17,6 +17,8 @@ export function pasteHiddenAsText(view: EditorView, html: string): void {
   const marks = state.storedMarks ?? $from.marks()
   const textOf = getTextSerializersFromSchema(schema)
   const body = new window.DOMParser().parseFromString(html, 'text/html').body
+  // words drawn from a block's own data cannot be marked: they stay out
+  for (const drawn of body.querySelectorAll('[data-redaction-inside="atom"]')) drawn.remove()
   const lines: PmNode[][] = [[]]
   let inBlock = false
   PmDOMParser.fromSchema(schema)
@@ -35,6 +37,7 @@ export function pasteHiddenAsText(view: EditorView, html: string): void {
         if (text) lines.at(-1)!.push(schema.text(text, hidden ? hidden.addToSet(marks) : marks))
       }
     })
+  if (!lines.some((line) => line.length)) return
   view.dispatch(
     state.tr
       .replaceSelection(pasteLinesSlice(lines, $from))
@@ -57,4 +60,33 @@ export function pasteShiftedHidden(view: EditorView, event: ClipboardEvent): boo
   event.preventDefault()
   pasteHiddenAsText(view, html)
   return true
+}
+
+type Draw = (node: PmNode) => DOMOutputSpec
+
+/** words a block draws from its own data, where no mark can show in the copy */
+const holdsHiddenData = (node: PmNode) =>
+  !!node.attrs.withheld || JSON.stringify(node.attrs).includes('<go:redact')
+
+/** the copy's drawing of such a block says it holds hidden words */
+export function markHiddenDraws(nodes: Record<string, Draw>): Record<string, Draw> {
+  return Object.fromEntries(
+    Object.entries(nodes).map(([name, draw]): [string, Draw] => [
+      name,
+      (node) => {
+        const spec = draw(node)
+        if (!Array.isArray(spec) || !holdsHiddenData(node)) return spec
+        const [tag, second, ...rest] = spec as unknown as [string, unknown, ...unknown[]]
+        const isAttrs =
+          !!second &&
+          typeof second === 'object' &&
+          !Array.isArray(second) &&
+          !('nodeType' in second)
+        const mark = { 'data-redaction-inside': node.type.isAtom ? 'atom' : '' }
+        return (isAttrs
+          ? [tag, { ...mark, ...(second as object) }, ...rest]
+          : [tag, mark, ...spec.slice(1)]) as unknown as DOMOutputSpec
+      },
+    ]),
+  )
 }
