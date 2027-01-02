@@ -598,7 +598,7 @@ import {
 } from './components/ContextMenu'
 import { RedactDialog } from './editor/RedactDialog'
 import { redactionLabelIn, redactLabelsInFile } from './editor/redaction'
-import { redactGuardForPart } from './ai/redact-guard'
+import { noteChanges, redactGuardForPart } from './ai/redact-guard'
 import type { StoryRevisionPlan } from './ai/revision-ops'
 import {
   CellMarginsDialog,
@@ -2453,7 +2453,7 @@ export function App() {
           )
         : resolveNotes(before, mine, mode)
       nextNotes[kind] = after
-      plan.parts.push({ where: `${kind}s`, before, after })
+      plan.parts.push(...noteChanges(kind, before, after))
       writes.push(() => {
         ;(kind === 'footnote' ? setFootnotes : setEndnotes)(after)
         ;(kind === 'footnote' ? footnotesLiveRef : endnotesLiveRef).current = after

@@ -1,6 +1,7 @@
 import { REDACT_EL } from '@genoffice/agent-core/redact-range'
 import { decodeEntities, previewText } from './parse-xml-text'
 import { DEFAULT_REDACT_LABEL } from './redact-marks'
+import { readXmlAttribute } from './xml-attributes'
 
 /** Words withheld from the AI under one label. */
 export interface WithheldWords {
@@ -8,6 +9,8 @@ export interface WithheldWords {
   held: string
   /** in a tracked deletion, or at the place they were moved away from */
   struck?: boolean
+  /** w:name of the move they are the source (struck) or the destination of */
+  move?: string
 }
 
 /** What a part of the file that is shown but not edited withholds. */
@@ -18,7 +21,7 @@ export interface WithheldPart {
 }
 
 const TAG_RE = new RegExp(
-  `<(/?)(w:r|m:r|w:pPr|w:del|w:moveFrom|${REDACT_EL})(?=[\\s/>])([^>]*)>`,
+  `<(/?)(w:r|m:r|w:pPr|w:del|w:move(?:From|To)(?:Range(?:Start|End))?|${REDACT_EL})(?=[\\s/>])([^>]*)>`,
   'g',
 )
 const MARK_RE = new RegExp(`<${REDACT_EL}(?=[\\s/>])[^>]*>`)
@@ -34,28 +37,42 @@ export function withheldLabelOf(rPr: string | undefined): string | null {
 /** The outermost runs of an XML fragment that carry the label. */
 export function withheldRuns(xml: string): Array<WithheldWords & { from: number; to: number }> {
   const out: Array<WithheldWords & { from: number; to: number }> = []
-  const open: Array<{ name: string; from: number; label?: string }> = []
+  const open: Array<{ name: string; from: number; label?: string; move?: string }> = []
+  const ranges: Array<{ name: string; id: string; move: string }> = []
   const isStruck = (name: string) => name === 'w:del' || name === 'w:moveFrom'
   for (const tag of xml.matchAll(TAG_RE)) {
     const [whole, close, name, rest] = tag
-    if (name === REDACT_EL) {
+    if (name!.startsWith('w:move') && name!.includes('Range')) {
+      if (close) continue
+      const id = readXmlAttribute(whole, 'w:id') ?? ''
+      const side = name!.replace(/Range.*/, '')
+      const at = ranges.findIndex((range) => range.name === side && range.id === id)
+      if (name!.endsWith('Start'))
+        ranges.push({ name: side, id, move: readXmlAttribute(whole, 'w:name') ?? `move${id}` })
+      else if (at >= 0) ranges.splice(at, 1)
+    } else if (name === REDACT_EL) {
       // the mark of a paragraph (w:pPr) has no text of its own
       const run = open.at(-1)
-      if (run && run.name !== 'w:pPr' && !isStruck(run.name)) run.label ??= withheldLabelOf(whole)!
+      if (run && /:r$/.test(run.name)) run.label ??= withheldLabelOf(whole)!
     } else if (!close) {
-      if (!rest!.endsWith('/')) open.push({ name: name!, from: tag.index })
+      if (rest!.endsWith('/')) continue
+      const range = ranges.filter((entry) => entry.name === name).at(-1)
+      open.push({ name: name!, from: tag.index, ...(range ? { move: range.move } : {}) })
     } else {
       const run = open.pop()
       if (run?.label === undefined || open.some((outer) => outer.label !== undefined)) continue
       const to = tag.index + whole.length
       const texts = [...xml.slice(run.from, to).matchAll(TEXT_RE)].map((text) => text[1])
       const struck = open.some((outer) => isStruck(outer.name))
+      const side = struck ? 'w:moveFrom' : 'w:moveTo'
+      const move = open.find((outer) => outer.name === side)?.move
       out.push({
         from: run.from,
         to,
         label: run.label,
         held: decodeEntities(texts.join('')),
         ...(struck ? { struck } : {}),
+        ...(move !== undefined ? { move } : {}),
       })
     }
   }
@@ -70,12 +87,14 @@ export function withheldInXml(xml: string | null | undefined): WithheldPart | nu
   const words: WithheldWords[] = []
   let shown = ''
   let at = 0
-  for (const { from, to, label, held, struck } of runs) {
+  for (const { from, to, ...run } of runs) {
     const last = words.at(-1)
-    if (last && from === at && last.label === label && last.struck === struck) last.held += held
+    const { label, struck, move } = run
+    if (last && from === at && last.label === label && last.struck === struck && last.move === move)
+      last.held += run.held
     else {
       const marker = `{{${label}}}`.replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      words.push({ label, held, ...(struck ? { struck } : {}) })
+      words.push(run)
       shown += `${xml.slice(at, from)}<w:t>${marker}</w:t>`
     }
     at = to

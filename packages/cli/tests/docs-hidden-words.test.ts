@@ -71,6 +71,28 @@ it('accept_changes refused in the header decides nothing in the body', async () 
   expect(existsSync(out)).toBe(false)
 })
 
+it('reject_changes: a word lost in one note is not found in another', async () => {
+  const move = (side: string, id: number, inner: string) =>
+    `<w:move${side}RangeStart w:id="${id}" w:name="m1" ${AUTHOR}/><w:move${side} w:id="${id + 1}" ${AUTHOR}>${inner}</w:move${side}><w:move${side}RangeEnd w:id="${id}"/>`
+  const apply2 = (from: string) => {
+    const one = notes(
+      r(' Ask '),
+      move('From', 20, from),
+      r(' or '),
+      move('To', 30, r(SECRET, REDACT)),
+    )
+    const [part] = one.extraParts
+    const second = `<w:footnote w:id="3">${p(r(' Or '), del(40, r(SECRET, REDACT, 'w:delText')))}</w:footnote>`
+    part!.xml = part!.xml.replace('</w:footnotes>', `${second}</w:footnotes>`)
+    return apply({ bodyXml: p(r('Text')), ...one }, { op: 'reject_changes', all: true })
+  }
+  const lost = await apply2(r(SECRET, '', 'w:delText'))
+  expect(lost.result).toContain('(footnote 2, private placeholder {{client phone}})')
+  expect(existsSync(lost.out)).toBe(false)
+  const whole = await apply2(r(SECRET, REDACT, 'w:delText'))
+  expect((await part(whole.out, /footnotes\.xml/)).split(REDACT)).toHaveLength(3)
+})
+
 it('a body without a match is no refusal: the header is decided', async () => {
   const { result, out } = await apply(
     { bodyXml: p(r('Call')), headerXml: p(r(SECRET, REDACT), ins(2, r('Draft'))) },

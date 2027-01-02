@@ -228,6 +228,8 @@ export interface WithheldPassage {
   held: string
   /** in a tracked deletion: accepting it is all that is left to lose them */
   struck?: boolean
+  /** the move this copy is the source (struck) or the destination of */
+  move?: string | undefined
 }
 
 const kindOf = ({ label, struck }: WithheldPassage) => JSON.stringify([label, !!struck])
@@ -236,8 +238,10 @@ const kindOf = ({ label, struck }: WithheldPassage) => JSON.stringify([label, !!
  * The first passage of `before` that `after` does not hold any more.
  *
  * Every copy counts. Neighbours that became one passage when the text between
- * them went are both still there, and a struck copy may go while the words
- * themselves stay (an accepted move).
+ * them went are both still there. A struck copy may become a plain one (its
+ * deletion was undone), or go while the other end of its own move stays.
+ *
+ * Call it for one note or part at a time: equal words elsewhere are no proof.
  */
 export function lostPassage<T extends WithheldPassage>(
   before: readonly T[],
@@ -250,15 +254,29 @@ export function lostPassage<T extends WithheldPassage>(
     if (same) same.push(passage)
     else spare.set(keyOf(passage), [passage])
   }
-  const present = new Set(spare.keys())
   let missing = before.filter((passage) => !spare.get(keyOf(passage))?.pop())
   if (missing.length === 0) return undefined
   for (const joined of [...spare.values()].flat()) {
     const run = runOf(joined, missing)
-    if (run) missing = missing.filter((_, i) => i < run.from || i >= run.to)
+    if (!run) continue
+    spare.get(keyOf(joined))!.pop()
+    missing = missing.filter((_, i) => i < run.from || i >= run.to)
   }
+  const gone = new Set<WithheldPassage>(missing)
+  const movedTo = ({ label, held, move }: T) =>
+    move !== undefined &&
+    before.some(
+      (end) =>
+        !end.struck &&
+        end.move === move &&
+        end.label === label &&
+        end.held === held &&
+        !gone.has(end),
+    )
   return missing.find(
-    (passage) => !(passage.struck && present.has(keyOf({ ...passage, struck: false }))),
+    (passage) =>
+      !passage.struck ||
+      !(movedTo(passage) || spare.get(keyOf({ ...passage, struck: false }))?.pop()),
   )
 }
 

@@ -10,7 +10,7 @@ import { editorExtensions } from '../src/renderer/editor/extensions'
 import { applyHfText } from '../src/renderer/editor/hf-text'
 import { collectNoteRevisions, resolveNotes } from '../src/renderer/editor/story-revisions'
 import { executeTool, markDocSeen } from '../src/renderer/ai/tools'
-import { hiddenPassages, redactGuardForPart } from '../src/renderer/ai/redact-guard'
+import { hiddenPassages, noteChanges, redactGuardForPart } from '../src/renderer/ai/redact-guard'
 import { applyRevisionSelection, type StoryRevisionAccess } from '../src/renderer/ai/revision-ops'
 import { runUiOps } from '../src/renderer/ai/ops'
 import type { AiNotesAccess } from '../src/renderer/ai/note-ops'
@@ -121,7 +121,7 @@ function storiesOf(editor: Editor, list: () => NoteInfo[]) {
     plan: (targets, mode, all) => {
       const locations = targets.map((target) => target.story)
       const after = resolveNotes(list(), locations, mode, all)
-      return { parts: [{ where: 'footnotes', before: list(), after }], body: null, commit }
+      return { parts: noteChanges('footnote', list(), after), body: null, commit }
     },
   }
   return { stories, commit }
@@ -488,6 +488,35 @@ describe('footnotes and headers', () => {
     expect(commit).not.toHaveBeenCalled()
   })
 
+  it('words lost in one note are not found in another', async () => {
+    const { editor, list } = await withNote(
+      run(' Ask '),
+      moveFrom(run(SECRET, '', 'w:delText')),
+      moveTo(hidden()),
+    )
+    const other = await withNote(
+      run(' Or '),
+      `<w:del ${info(40)}>${hidden(SECRET, '', 'w:delText')}</w:del>`,
+    )
+    const both = () => [...list(), { ...other.list()[0]!, id: '3' }]
+    const { stories, commit } = storiesOf(editor, both)
+    const out = applyRevisionSelection(editor, { all: true }, 'reject', stories)
+    expect('error' in out && out.error).toContain(`(footnote 2, private placeholder ${MARKER})`)
+    expect(commit).not.toHaveBeenCalled()
+  })
+
+  it('a deletion is not taken for the source of a move elsewhere in the body', async () => {
+    const body = (from: string) =>
+      open(
+        p(run('Ask '), moveFrom(from), run(' or '), moveTo(hidden())),
+        p(run('Or '), `<w:del ${info(40)}>${hidden(SECRET, '', 'w:delText')}</w:del>`),
+      )
+    const reject = async (from: string) =>
+      applyRevisionSelection(await body(from), { all: true }, 'reject')
+    expect(await reject(run(SECRET, '', 'w:delText'))).toMatchObject({ refused: true })
+    expect(await reject(hidden(SECRET, '', 'w:delText'))).toHaveProperty('entries')
+  })
+
   it('nothing in a note is decided when the body is refused', async () => {
     const { editor, list } = await withNote(run(' Ask '), `<w:ins ${info(1)}>${run('him')}</w:ins>`)
     const body = await open(
@@ -512,7 +541,12 @@ describe('footnotes and headers', () => {
       ...middle,
       run(' and he left', '<w:i/>'),
     )
-    const out = await tool(editor, 'edit_note', { id: '2', find: 'he', replace: 'she' }, { notes })
+    const out = await tool(
+      editor,
+      'edit_note',
+      { id: '2', find: 'he', replace: 'she', matchCase: false },
+      { notes },
+    )
     expect(out.isError, out.output).toBeFalsy()
     const saved = buildNotesXml('footnote', list(), xml)
     const again = parseNotesXml(saved, 'footnote', (pXml) => ({
@@ -525,6 +559,7 @@ describe('footnotes and headers', () => {
     }))
     expect(hiddenPassages(again).map((passage) => [passage.held])).toEqual(held)
     expect(saved).toContain('and she left')
+    expect(saved).toContain(' she asked ')
   })
 
   it('a note built anew keeps them hidden, also after Word has saved it', async () => {

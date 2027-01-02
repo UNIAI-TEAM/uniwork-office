@@ -11,21 +11,29 @@ export interface XmlPartChange {
   after: string
 }
 
+const ENTRY_RE = /<w:(footnote|endnote|comment)\s([^>]*)>[\s\S]*?<\/w:\1>/g
+
+/** The notes or comments of a part by name ("footnote 2"); any other part as a whole. */
+function entriesOf(path: string, xml: string): Map<string, string> {
+  const entries = new Map<string, string>()
+  for (const [entry, kind, attrs] of xml.matchAll(ENTRY_RE))
+    entries.set(`${kind} ${/w:id="([^"]*)"/.exec(attrs!)?.[1] ?? '?'}`, entry)
+  return entries.size > 0 ? entries : new Map([[posix.basename(path, '.xml'), xml]])
+}
+
 /** The refusal of the editor's own guard when withheld words would go from one of the parts. */
 export function lostInParts(
   doc: OpenDocument,
   what: string,
   parts: readonly XmlPartChange[],
 ): string | null {
-  const held = parts.flatMap(({ path, before }) =>
-    (withheldInXml(before)?.words ?? []).map((words) => ({
-      ...words,
-      where: posix.basename(path, '.xml'),
-    })),
-  )
-  const lost = lostPassage(
-    held,
-    parts.flatMap(({ after }) => withheldInXml(after)?.words ?? []),
-  )
-  return lost ? doc.mods.redactGuard.refusalAt(what, lost.label, lost.where).reason : null
+  for (const { path, before, after } of parts) {
+    const now = entriesOf(path, after)
+    for (const [where, entry] of entriesOf(path, before)) {
+      const held = withheldInXml(entry)?.words
+      const lost = held && lostPassage(held, withheldInXml(now.get(where))?.words ?? [])
+      if (lost) return doc.mods.redactGuard.refusalAt(what, lost.label, where).reason
+    }
+  }
+  return null
 }

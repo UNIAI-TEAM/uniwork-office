@@ -26,7 +26,14 @@ export interface HiddenPassage extends WithheldPassage {
   struck: boolean
 }
 
-const isWithheldRun = (run: unknown): run is { text?: unknown; rawRPr: string; del?: unknown } => {
+interface TrackedRun {
+  text?: unknown
+  rawRPr: string
+  ins?: { move?: string }
+  del?: { move?: string }
+}
+
+const isWithheldRun = (run: unknown): run is TrackedRun => {
   const rawRPr = (run as { rawRPr?: unknown } | null)?.rawRPr
   return typeof rawRPr === 'string' && REDACT_RPR_RE.test(rawRPr)
 }
@@ -35,9 +42,11 @@ const isWithheldRun = (run: unknown): run is { text?: unknown; rawRPr: string; d
 function collector(out: HiddenPassage[]) {
   let open: HiddenPassage | null = null
   return {
-    add(label: string, held: string, struck: boolean) {
-      if (open && open.label === label && open.struck === struck) open.held += held
-      else out.push((open = { label, held, struck }))
+    add(label: string, held: string, struck: boolean, move?: string | null) {
+      const same =
+        open?.label === label && open.struck === struck && open.move === (move || undefined)
+      if (same) open!.held += held
+      else out.push((open = { label, held, struck, ...(move ? { move } : {}) }))
     },
     close() {
       open = null
@@ -56,6 +65,7 @@ function passagesInModel(value: unknown, struck: boolean, out: HiddenPassage[]):
         redactLabelIn(item.rawRPr),
         typeof item.text === 'string' ? item.text : '',
         struck || !!item.del,
+        (item.del ?? item.ins)?.move,
       )
     } else {
       passages.close()
@@ -82,10 +92,13 @@ function passagesInNode(node: PmNode, inStruck: boolean, out: HiddenPassage[]): 
       if (!child.isText) passagesInNode(child, struck, out)
       return
     }
+    const del = child.marks.find((m) => m.type.name === 'del')
+    const tracked = del ?? child.marks.find((m) => m.type.name === 'ins')
     passages.add(
       String(mark.attrs.label),
       child.text ?? `${child.type.name}:${String(child.attrs.dataUrl ?? '')}`,
-      struck || child.marks.some((m) => m.type.name === 'del'),
+      struck || !!del,
+      tracked?.attrs.move as string | null | undefined,
     )
   })
 }
@@ -182,20 +195,31 @@ export interface PartChange {
   after: unknown
 }
 
-/** Check a change of one or more headers, footers or notes. */
+/** What a change makes of each note of a list. */
+export function noteChanges(
+  kind: string,
+  before: readonly { id: string }[],
+  after: readonly { id: string }[],
+): PartChange[] {
+  const now = new Map(after.map((note) => [note.id, note]))
+  return before.map((note) => ({
+    where: `${kind} ${note.id}`,
+    before: note,
+    after: now.get(note.id) ?? null,
+  }))
+}
+
+/** Check a change of one or more headers, footers or notes, each by itself. */
 export function redactGuardForParts(
   what: string,
   parts: readonly PartChange[],
 ): RedactionRefusal | null {
-  const held = parts.flatMap(({ where, before }) =>
-    hiddenPassages(before).map((passage) => ({ ...passage, where })),
-  )
-  if (held.length === 0) return null
-  const lost = lostPassage(
-    held,
-    parts.flatMap(({ after }) => hiddenPassages(after)),
-  )
-  return lost ? refusalAt(what, lost.label, lost.where) : null
+  for (const { where, before, after } of parts) {
+    const held = hiddenPassages(before)
+    const lost = held.length > 0 && lostPassage(held, hiddenPassages(after))
+    if (lost) return refusalAt(what, lost.label, where)
+  }
+  return null
 }
 
 export function redactGuardForPart(
