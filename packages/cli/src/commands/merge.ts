@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { flagBool, flagString } from '../args'
+import { WITHHELD } from '../check'
 import {
   applyDocOps,
   blockRangeHtml,
@@ -22,7 +23,12 @@ import {
 } from '../formats/pptx'
 import { readSheet, workbookSummary, writeWorkbook } from '../formats/xlsx'
 import { runWorkbookDsl } from '../formats/xlsx-dsl'
-import { hiddenPassages, withholdInPptx } from '@genoffice/file-parse/hidden-in-package'
+import {
+  hiddenPassages,
+  withholdInDocx,
+  withholdInPptx,
+} from '@genoffice/file-parse/hidden-in-package'
+import { mayHideCells } from '@genoffice/file-parse/xlsx-hidden'
 import { keepingHidden, type Refused } from '../hidden'
 import { extension, readInput, resolveInput, resolveOutput, writeOutput } from '../fs'
 import { readOpsStream } from '../ops-input'
@@ -54,6 +60,8 @@ interface Merged {
   /** text of every location holding a placeholder before the fill, and after it where a rescan is possible (docx, pptx) */
   before: Map<string, string>
   after?: Map<string, string>
+  /** the same places as the AI may read them, when the file hides words from it: only these are quoted */
+  readable?: Map<string, string>
   write(): Promise<void>
 }
 
@@ -217,19 +225,24 @@ function describe(merged: Merged, values: Values) {
     }
   }
   const unresolved: Unresolved[] = []
+  const leave = (h: Hit, reason: Unresolved['reason']) => {
+    const { readable } = merged
+    const quotable = !readable || readable.get(locKey(h.location))?.includes(h.placeholder)
+    unresolved.push({ ...h, ...(quotable ? {} : { placeholder: WITHHELD, key: WITHHELD }), reason })
+  }
   const used: string[] = []
   let filled = 0
   for (const h of merged.found) {
     const reason = h.reason ?? (values.has(h.key) ? undefined : 'no_key')
     if (reason) {
-      unresolved.push({ ...h, reason })
+      leave(h, reason)
       continue
     }
     const k = `${locKey(h.location)}|${h.placeholder}`
     const left = leftover.get(k) ?? 0
     if (left > 0) {
       leftover.set(k, left - 1)
-      unresolved.push({ ...h, reason: 'split_placeholder' })
+      leave(h, 'split_placeholder')
       continue
     }
     filled++
@@ -306,6 +319,15 @@ function scanDocx(doc: OpenDocument): {
   return { found, tables, texts }
 }
 
+async function textsIn(docx: Uint8Array): Promise<Map<string, string>> {
+  const doc = await openDocument(docx)
+  try {
+    return scanDocx(doc).texts
+  } finally {
+    closeDocument(doc)
+  }
+}
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')
@@ -325,6 +347,8 @@ function escapeHtml(s: string): string {
  */
 async function mergeDocx(path: string, values: Values, output: string): Promise<Merged> {
   const source = readInput(path)
+  const shown = await withholdInDocx(source)
+  const readable = shown === source ? undefined : await textsIn(shown)
   const doc = await openDocument(source)
   try {
     const { found, tables, texts } = scanDocx(doc)
@@ -356,7 +380,13 @@ async function mergeDocx(path: string, values: Values, output: string): Promise<
       })
     }
     if (!ops.length)
-      return { found, before: texts, after: texts, write: async () => writeOutput(output, source) }
+      return {
+        found,
+        before: texts,
+        after: texts,
+        readable,
+        write: async () => writeOutput(output, source),
+      }
     const attempt = async (refused: Refused, count: number) => {
       const filled = await openDocument(source)
       try {
@@ -368,7 +398,7 @@ async function mergeDocx(path: string, values: Values, output: string): Promise<
     }
     const hidden = await hiddenPassages('docx', source)
     const { after, bytes } = await keepingHidden(hidden, 'docx', ops.length, attempt)
-    return { found, before: texts, after, write: async () => writeOutput(output, bytes) }
+    return { found, before: texts, after, readable, write: async () => writeOutput(output, bytes) }
   } finally {
     closeDocument(doc)
   }
@@ -416,11 +446,9 @@ async function mergePptx(path: string, values: Values, output: string): Promise<
   for (const op of sentinelOps(provided, values)) {
     if (applyOps(opened, [op], { isolation: 'per_op' }).applied) changed = true
   }
-  const readable = await withholdInPptx(source)
-  const shown =
-    notes.length > 0 && readable !== source
-      ? describeDeck(await openDeck(readable), undefined, true).pages
-      : undefined
+  const shownBytes = await withholdInPptx(source)
+  const shownDeck = shownBytes === source ? undefined : await openDeck(shownBytes)
+  const shown = shownDeck && describeDeck(shownDeck, undefined, true).pages
   for (const page of notes) {
     // notes are written whole, without what hides some of their words from the AI
     if (shown && shown[page.index]?.notes !== page.notes) continue
@@ -433,7 +461,8 @@ async function mergePptx(path: string, values: Values, output: string): Promise<
   }
   const after = changed ? scanDeck(opened).texts : texts
   const bytes = changed ? await saveDeck(opened) : source
-  return { found, before: texts, after, write: async () => writeOutput(output, bytes) }
+  const readable = shownDeck && scanDeck(shownDeck).texts
+  return { found, before: texts, after, readable, write: async () => writeOutput(output, bytes) }
 }
 
 /**
@@ -452,10 +481,12 @@ async function mergeXlsx(
   const found: Hit[] = []
   const before = new Map<string, string>()
   const ops: Record<string, unknown>[] = []
+  const readable = (await mayHideCells(readInput(path))) ? new Map<string, string>() : undefined
   for (const sheet of (await workbookSummary(path)).sheets) {
     if (!sheet.rows || !sheet.columns) continue
     const range = `A1:${columnLabel(sheet.columns - 1)}${sheet.rows}`
     const read = await readSheet(path, { sheet: sheet.name, range, includeHidden: true })
+    const shown = readable && (await readSheet(path, { sheet: sheet.name, range })).rows
     read.rows.forEach((row, r) =>
       row.forEach((value, c) => {
         const address = `${columnLabel(c)}${r + 1}`
@@ -464,6 +495,7 @@ async function mergeXlsx(
         if (!inCell.length) return
         const location = { sheet: sheet.name, cell: address }
         before.set(locKey(location), value)
+        readable?.set(locKey(location), String(shown![r]![c]))
         for (const h of inCell) found.push({ ...h, location })
         if (!inCell.some((h) => values.has(h.key))) return
         const whole = inCell.length === 1 && value.trim() === inCell[0]!.placeholder
@@ -485,6 +517,7 @@ async function mergeXlsx(
   return {
     found,
     before,
+    readable,
     write: async () => {
       if (!ops.length) return writeOutput(output, readInput(path))
       const source = readFileSync(path)

@@ -174,6 +174,10 @@ describe.skipIf(!xlsxSidecarPath())('a workbook with hidden cells', () => {
     const out = join(dir, 'filled.xlsx')
     const data = join(dir, 'data.json')
     writeFileSync(data, JSON.stringify({ name: 'Ada' }))
+    const none = await run(['merge', template, '--data', '{}', '--out', `${out}.x.xlsx`, '--json'])
+    expect(none.json().detail.unresolved_placeholders).toHaveLength(3)
+    expect(none.stdout).toContain('{{city}}')
+    expect(none.stdout).not.toContain('name')
     const merged = await run(['merge', template, '--data', data, '--out', out, '--json'])
     expect(merged.code, merged.stdout).toBe(0)
     const written = await whole(out)
@@ -428,6 +432,46 @@ describe('a document with hidden words', () => {
     expect(JSON.stringify(result.json())).toContain('split_placeholder')
   })
 
+  it('names no placeholder that is hidden itself', async () => {
+    const path = await document()
+    await rewrite(path, 'word/document.xml', (xml) =>
+      xml.replace('To </w:t>', 'To {{open}} </w:t>').replaceAll(SECRET, `{{${SECRET}}}`),
+    )
+    const args = [
+      'merge',
+      path,
+      '--data',
+      '{"x":1}',
+      '--out',
+      join(tempDir(), 'out.docx'),
+      '--force',
+    ]
+    for (const more of [[], ['--strict']]) {
+      const result = await run([...args, ...more, '--json'])
+      expect(result.stdout).toContain('{{open}}')
+      expect(result.stdout).toContain('[withheld]')
+      expect(result.stdout).not.toContain(SECRET)
+    }
+  })
+
+  it('answers for a comment without quoting them', async () => {
+    const op = { op: 'add_comment', blockIndex: 0, comment: 'hi' }
+    const { result } = await apply(await document(), [op])
+    expect(result.code, result.stdout).toBe(0)
+    expect(result.stdout).toContain('To {{client}} now')
+    expect(result.stdout).not.toContain(SECRET)
+  })
+
+  it('copies no hidden heading into a table of contents', async () => {
+    const { result, out } = await apply(await document(), [
+      { op: 'insertToc', afterBlockIndex: -1 },
+    ])
+    expect(result.code, result.stdout).toBe(1)
+    expect(result.json().message).toContain('{{client}}')
+    expect(result.stdout).not.toContain(SECRET)
+    expect(existsSync(out)).toBe(false)
+  })
+
   it('refuses a header that would lose them', async () => {
     const path = await document()
     const first = await apply(path, [{ op: 'set_header_footer', kind: 'header', text: 'HEAD' }])
@@ -563,6 +607,19 @@ describe('a deck with hidden words', () => {
     expect(read.stdout).not.toContain(SECRET)
     expect(read.stdout).toContain('Ada')
     expect(read.json().detail.pages[0].notes).toBe('{{name}} {{client}}')
+  })
+
+  it('names no placeholder that is hidden itself', async () => {
+    const deck = join(tempDir(), 'deck.pptx')
+    writeFileSync(deck, readFileSync(path))
+    await rewrite(deck, 'ppt/slides/slide1.xml', (xml) =>
+      xml.replace('To ', 'To {{open}} ').replaceAll(SECRET, `{{${SECRET}}}`),
+    )
+    const out = join(tempDir(), 'out.pptx')
+    const result = await run(['merge', deck, '--data', '{"x":1}', '--out', out, '--json'])
+    expect(result.stdout).toContain('{{open}}')
+    expect(result.stdout).toContain('[withheld]')
+    expect(result.stdout).not.toContain(SECRET)
   })
 
   it('refuses to build a slide again that holds them', async () => {
