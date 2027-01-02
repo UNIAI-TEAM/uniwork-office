@@ -17,22 +17,24 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
         aria-label={t('appPrefsTitle')}
       >
         <h2>{t('appPrefsTitle')}</h2>
-        <label className="fld prefs-field">
-          <span>{t('appPrefsUnitsLabel')}</span>
-          <select
-            value={unit}
-            aria-label={t('appPrefsUnitsLabel')}
-            onChange={(e) => {
-              if (isMeasurementUnit(e.target.value)) setMeasurementUnit(e.target.value)
-            }}
-          >
-            {MEASUREMENT_UNITS.map((u) => (
-              <option key={u} value={u}>
-                {t(UNIT_NAME_KEYS[u])}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="dlg-body review-fields">
+          <label className="fld prefs-field dlg-field">
+            <span className="dlg-label">{t('appPrefsUnitsLabel')}</span>
+            <select
+              value={unit}
+              aria-label={t('appPrefsUnitsLabel')}
+              onChange={(e) => {
+                if (isMeasurementUnit(e.target.value)) setMeasurementUnit(e.target.value)
+              }}
+            >
+              {MEASUREMENT_UNITS.map((u) => (
+                <option key={u} value={u}>
+                  {t(UNIT_NAME_KEYS[u])}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <div className="modal-actions">
           <button className="btn-primary" onClick={onClose}>
             {t('appClose')}
