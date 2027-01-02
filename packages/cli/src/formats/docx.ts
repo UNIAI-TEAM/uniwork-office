@@ -651,7 +651,9 @@ export function describeDocument(
             kind: protectedKind(node.attrs),
             ...(node.attrs.label ? { label: String(node.attrs.label) } : {}),
           }
-        : {}),
+        : isPictureParagraph(node)
+          ? { kind: 'image' }
+          : {}),
       ...(chart ? { chart: chartData(chart, maxChars === Infinity) } : {}),
       ...(node.type.name === 'docTable' ? { table: doc.mods.tableOps.describeTable(node) } : {}),
       ...(contentControlOf(doc, node) ? { contentControl: contentControlOf(doc, node)! } : {}),
@@ -683,6 +685,17 @@ function parsedBlockOf(doc: OpenDocument, block: Editor['state']['doc']) {
 }
 
 /** the content control (w:sdt) a block sits in: the editor block keeps the body index of its original, and the shell rides on it */
+/** a paragraph that holds one shown picture and nothing else: what a picture alone on its line is */
+function isPictureParagraph(node: Editor['state']['doc']): boolean {
+  const only = node.childCount === 1 ? node.child(0) : null
+  return (
+    node.type.name === 'docParagraph' &&
+    only?.type.name === 'docInlineImage' &&
+    !only.attrs.rule &&
+    !only.marks.some((m) => m.type.name === 'del' || m.type.name === 'redaction')
+  )
+}
+
 function contentControlOf(
   doc: OpenDocument,
   block: Editor['state']['doc'],
