@@ -1171,7 +1171,29 @@ export function App({
   const [aiScope, setAiScope] = useState<FrozenSelection | null>(null)
   const [aiSelectionAskAnchor, setAiSelectionAskAnchor] = useState<SelectionAskAnchor | null>(null)
   // the panel tells it what it shows; a run asks it once more before the loop starts
-  const uniworkSendGate = useUniworkSendGate()
+  const anyWorkbookGate = useUniworkSendGate()
+  /** counts the workbooks opened over another one: a run belongs to the one it was started in */
+  const workbookTurnRef = useRef(0)
+  /** asks later whether another workbook was opened since now */
+  const workbookLeft = (): (() => boolean) => {
+    const turn = workbookTurnRef.current
+    return () => workbookTurnRef.current !== turn
+  }
+  /** a permission is for the workbook on screen, also where there is no path to compare */
+  const uniworkSendGate = useMemo<typeof anyWorkbookGate>(
+    () => ({
+      ...anyWorkbookGate,
+      permit: () => {
+        const given = anyWorkbookGate.permit()
+        const left = workbookLeft()
+        return () => {
+          const now = given()
+          return now === 'same' && left() ? 'changed' : now
+        }
+      },
+    }),
+    [anyWorkbookGate],
+  )
   // another account signed in: the box about the selection goes with the words in it
   useAccountCut(() => {
     setAiSelectionAskAnchor(null)
@@ -2049,14 +2071,15 @@ export function App({
       .resolveChat(resolveArgs)
       .then(async (found) => {
         const ids = { ...found, workbook }
-        // read before what waited is written: that is still on screen, and would show twice
-        const saved = stale()
-          ? null
-          : api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        // before the chat is read: what waited is not on screen any more
         writeWaiting(ids)
-        if (!saved) return
+        if (stale()) return
         chatRefIdsRef.current = ids
-        const msgs = await saved
+        const msgs = await api.loadChat({
+          projectId: ids.projectId,
+          chatId: ids.chatId,
+          limit: 200,
+        })
         if (stale() || chatGenerationRef.current !== conversation || msgs.length === 0) return
         // restored history lands above the live turn: its receipts are view-only, drop them
         setChat(withoutReceipts)
@@ -2218,13 +2241,6 @@ export function App({
   /** the send whose files are still read; Stop and New chat end it, and what it read is for nobody */
   const preparingRef = useRef<{ readonly end: () => void } | null>(null)
   const sendGenerationRef = useRef(0)
-  /** counts the workbooks opened over another one: a run belongs to the one it was started in */
-  const workbookTurnRef = useRef(0)
-  /** asks later whether another workbook was opened since now */
-  const workbookLeft = (): (() => boolean) => {
-    const turn = workbookTurnRef.current
-    return () => workbookTurnRef.current !== turn
-  }
 
   const agentLoopRef = useRef<AgentLoop | null>(null)
   if (!agentLoopRef.current) {
@@ -2628,26 +2644,23 @@ export function App({
     agentLoopRef.current?.cancel()
   }
 
+  /** the conversation ends, with the run that is going on: nobody is told how that one ends */
+  function endConversation(): void {
+    uniworkSendGate.conversation.forget()
+    leaveConversation(0)
+    setAiRunScope(undefined)
+    setAiBusy(false)
+  }
+
   /**
-   * Another workbook takes the place of the one on screen: what was asked in that one ends. A reset
-   * and not a cancel, whose end would still be told, shown and saved in the new one.
+   * Another workbook takes the place of the one on screen: its conversation ends, as with New chat,
+   * and stays saved under it. What was typed or attached and not sent stays in the box.
    */
   function stopForOtherWorkbook(): void {
     workbookTurnRef.current++
     aiApplyPromisesRef.current = []
     endPreparing()
-    if (agentLoopRef.current?.busy) {
-      agentLoopRef.current.reset()
-      patchLastAssistant((entry) => ({
-        ...entry,
-        text: entry.text || t('appAiStopped'),
-        status: '',
-        streaming: false,
-        tools: entry.tools.filter((tl) => !tl.running),
-      }))
-      setAiRunScope(undefined)
-    }
-    setAiBusy(false)
+    endConversation()
   }
 
   /// A citation link in an AI answer ([B12](sheetnav://B12)): jump the grid to
@@ -2668,10 +2681,7 @@ export function App({
     // a run of the older conversation still loading holds nothing of this one
     runStartingRef.current = false
     settleClarify({ answers: '', cancelled: true })
-    uniworkSendGate.conversation.forget()
-    leaveConversation(0)
-    setAiRunScope(undefined)
-    setAiBusy(false)
+    endConversation()
     // The typed draft itself is kept — only staged files are dropped.
     setAttachments([])
     setAttachNotice(null)

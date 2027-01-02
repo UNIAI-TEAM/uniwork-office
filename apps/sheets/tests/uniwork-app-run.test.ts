@@ -5,6 +5,8 @@ import { act } from 'react'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mountApp } from './helpers/mounted-app'
 import {
+  agentFiles,
+  agentHistory,
   agentRuns,
   callAgentTool,
   failAgentRun,
@@ -424,6 +426,7 @@ async function saving(
   api: Record<string, unknown> = {},
 ) {
   const saved: string[] = []
+  const rows: Array<{ chatId: string; text: string }> = []
   const moved = vi.fn()
   const lost = vi.fn()
   Object.assign(window, {
@@ -440,12 +443,10 @@ async function saving(
         return { projectId: 'p', chatId: 'rebound' }
       },
       loadChat: async ({ chatId }: { chatId: string }) =>
-        saved
-          .filter((line) => line.startsWith(`${chatId}: `))
-          .map((line) => line.slice(chatId.length + 2))
-          .map((text) => ({ role: text === 'reply' ? 'assistant' : 'user', text })),
-      appendChat: async ({ chatId, text }: { chatId: string; text: string }) => {
-        saved.push(`${chatId}: ${text}`)
+        rows.filter((row) => row.chatId === chatId),
+      appendChat: async (row: (typeof rows)[number]) => {
+        rows.push(row)
+        saved.push(`${row.chatId}: ${row.text}`)
       },
     },
   })
@@ -529,15 +530,13 @@ describe('a message of Sheets whose chat could not be found after a save', () =>
       await act(async () => failAgentRun())
       await heldSettle()
       await at.act('open')
-      expect(at.shown('asked in B')).toBe(1)
+      expect(at.shown('asked in B')).toBe(0)
       await at.act('open')
       const inB = () => at.saved.filter((line) => line.startsWith('chat-b'))
       expect(inB()).toEqual(['chat-b: asked in B'])
-      expect(at.shown('asked in B'), 'live or read back, not both').toBe(1)
-      await at.app.click('.ai-retry-btn')
-      await at.answered()
-      expect(inB()).toEqual(['chat-b: asked in B', 'chat-b: reply'])
-      await at.app.click('button[aria-label="New conversation"]')
+      expect(at.shown('asked in B'), 'read back').toBe(1)
+      await at.app.hand('more in B')
+      expect(inB()).toEqual(['chat-b: asked in B', 'chat-b: more in B'])
       await at.act('open')
       await at.act('open')
       expect(at.shown('asked in B'), 'there after the next opening').toBe(1)
@@ -605,7 +604,7 @@ describe('a message of Sheets whose chat could not be found after a save', () =>
       await act(async () => failAgentRun())
       await act(async () => looked.give())
       await heldSettle()
-      await at.act('open')
+      await at.act('save-as')
       expect(at.saved).toEqual([])
       await at.app.click('.ai-retry-btn')
       expect(at.saved).toEqual(['chat-c: question one'])
@@ -643,6 +642,73 @@ describe('a run of Sheets when another workbook is opened', () => {
       await at.answered()
       expect(at.saved).toEqual(['chat-a: asked in A', 'chat-b: asked in B', 'chat-b: reply'])
     }))
+
+  it('takes the conversation with it, and the other one has its own', () =>
+    on(async (world) => {
+      const at = await saving(
+        world,
+        [file('s1', 'b.xlsx'), file('s2', 'a.xlsx'), file('s3', 'b.xlsx'), file('s4', 'a.xlsx')],
+        { s1: 'chat-b', s2: 'chat-a', s3: 'chat-b', s4: 'chat-a' },
+        {},
+        world.files,
+      )
+      await at.act('open')
+      await at.app.hand('before in B')
+      await at.answered()
+      await at.act('open')
+      await at.app.hand('asked in A', false)
+      await at.app.click('.ai-plus-btn')
+      await at.app.click('[role="menuitem"]')
+      await at.app.click('.ai-send-btn')
+      await at.answered()
+      expect(agentFiles.at(-1), 'Mind may read it in A').toContain('a.png')
+      await at.app.hand('a draft', false)
+      await at.act('open')
+      expect([at.shown('asked in A'), at.shown('before in B')]).toEqual([0, 1])
+      expect(at.app.box()).toBe('a draft')
+      await at.app.hand('asked in B')
+      expect(agentRuns).toEqual(['before in B', 'asked in A', 'asked in B'])
+      expect(agentHistory.at(-1)).toEqual(['before in B', 'reply'])
+      expect(agentFiles.at(-1)).not.toContain('a.png')
+      await at.answered()
+      await at.act('open')
+      expect([at.shown('asked in A'), at.shown('asked in B')]).toEqual([1, 0])
+      expect(at.app.container.querySelectorAll('.ai-msg-assistant').length).toBe(1)
+      await at.app.hand('again in A')
+      expect(agentHistory.at(-1)).toEqual(['asked in A', 'reply'])
+    }))
+
+  it.each([
+    ['neither has a path', undefined, undefined],
+    ['the first one has none', undefined, 'C:\\b.xlsx'],
+    ['the second one has none', 'C:\\a.xlsx', undefined],
+  ])('a queued question does not start in it: %s', (_case, first, second) =>
+    on(async (world) => {
+      const at = await saving(
+        world,
+        [
+          { ...file('s1', ''), path: first as never },
+          { ...file('s2', ''), path: second as never },
+        ],
+        chats,
+      )
+      await at.act('open')
+      await at.app.hand('asked in A')
+      const box = at.app.container.querySelector<HTMLTextAreaElement>(
+        'textarea[aria-label="Instruction for Mind"]',
+      )!
+      await typeInto(box, 'queued in A')
+      await act(async () =>
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+      )
+      await heldSettle()
+      expect(at.app.box()).toBe('')
+      await at.act('open')
+      await heldSettle(150)
+      expect(agentRuns).toEqual(['asked in A'])
+      expect(at.app.container.textContent, 'it is held, not lost').toContain('queued in A')
+    }),
+  )
 
   it('the same calls do their work while it is open', () =>
     on(async (world) => {
