@@ -6261,19 +6261,27 @@ export function App({
           columns: (fileSheet?.columnCount ?? 0) + netAxisDelta(ops, 'column'),
         },
         `page-break-${pageBreakIdRef.current}`,
-        (patch, removed) => {
-          const current = lazyWorkbookRef.current
-          if (!current) return
-          recordPageSetup(current.editJournal, sheetId, patch)
-          setPendingEdits(journalSize(current.editJournal))
-          const note =
-            patch.scale !== undefined
-              ? t('appPrintScaleNote', { scale: patch.scale })
-              : t(removed ? 'appBreakRemoved' : 'appBreakInserted')
-          setMessage(t('appPageSetupRecorded', { note }))
-          // The dragged line is one of the layers this replaces.
-          setTimeout(() => installPageBreakLayers(sheetId), 0)
-        },
+        // view-only: the lines are drawn, without handles to drag them
+        state.file.readOnly || isViewOnly()
+          ? undefined
+          : (patch, removed) => {
+              const current = lazyWorkbookRef.current
+              if (!current) return
+              // the lock may have come while the line was dragged
+              if (current.file.readOnly || isViewOnly()) {
+                setMessage(t('appWebViewOnly'))
+                return
+              }
+              recordPageSetup(current.editJournal, sheetId, patch)
+              setPendingEdits(journalSize(current.editJournal))
+              const note =
+                patch.scale !== undefined
+                  ? t('appPrintScaleNote', { scale: patch.scale })
+                  : t(removed ? 'appBreakRemoved' : 'appBreakInserted')
+              setMessage(t('appPageSetupRecorded', { note }))
+              // The dragged line is one of the layers this replaces.
+              setTimeout(() => installPageBreakLayers(sheetId), 0)
+            },
       ),
     )
   }
