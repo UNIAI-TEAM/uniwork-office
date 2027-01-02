@@ -6,6 +6,7 @@ import { isGlbContainer, NO_ROTATION, type Model3dRotation } from '@genoffice/pp
 import type { RenderSlide } from '@genoffice/pptx-render'
 import type { ActionCtx } from '../action-context'
 import { FIT_WIDTH } from '../app-constants'
+import { refusedEdit } from '../ai/mind-lock'
 import { t } from '../i18n/locale'
 import { bytesToBase64 } from '../insert-actions'
 import { loadModel, renderingSize, type ModelView } from './scene'
@@ -19,7 +20,8 @@ export async function insertModel3dFile(ctx: ActionCtx): Promise<void> {
   const slide = ctx.slide
   if (!slide) return
   const picked = await window.slidesApi.pickModel3d()
-  if (!picked) return
+  // picked while a turn of Mind's began: not into its step
+  if (!picked || refusedEdit()) return
   let view: ModelView | null = null
   let posterBase64: string | undefined
   let aspect = 1
@@ -35,6 +37,8 @@ export async function insertModel3dFile(ctx: ActionCtx): Promise<void> {
   } finally {
     view?.dispose()
   }
+  // a turn of Mind's may have begun while the model was read
+  if (refusedEdit()) return
   const r = await window.slidesApi.addModel3d({
     slideIndex: ctx.current,
     bytes: picked.bytes,

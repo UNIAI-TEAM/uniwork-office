@@ -13,6 +13,7 @@ import {
   ClarifyCard,
   formatAttachmentSize,
   MindPanel,
+  MindTrackGlyph,
   truncateCardName,
   UniAiMark,
   useCloudSignedIn,
@@ -33,7 +34,7 @@ import { currentDocGeneration } from '../file-actions'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { waitForFullContent } from '../phased-content'
 import { docsUniworkBoundForAi } from '../uniwork-doc-state'
-import type { AiPanelProps } from './AiPanel'
+import { MODEL_BRIDGE, type AiPanelProps } from './AiPanel'
 import { DRAFT_STARTER_PROMPTS, EDIT_STARTER_PROMPTS, READ_ONLY_STARTER_PROMPTS } from './starters'
 import { clearAiMarks } from './clear-marks'
 import { streamDocDraft } from './doc-draft'
@@ -217,10 +218,6 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
   hostRef.current = {
     editor: () => live.current.editor,
     side: () => live.current.sideState,
-    outside: () => [
-      live.current.notesAccess?.list('footnote'),
-      live.current.notesAccess?.list('endnote'),
-    ],
     async ready() {
       const generation = currentDocGeneration()
       await waitForFullContent()
@@ -590,6 +587,8 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
       <MindPanel
         session={session}
         documentName={props.documentName}
+        modelBridge={MODEL_BRIDGE}
+        editsDirectly={!readOnly}
         headerExtra={
           <>
             <AiPanelSideButton
@@ -669,7 +668,12 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
         }
         control={
           readOnly ? undefined : (
-            <TrackPill on={trackShown} forced={trackForced} onToggle={toggleTrackChanges} />
+            <TrackPill
+              on={trackShown}
+              forced={trackForced}
+              onToggle={toggleTrackChanges}
+              mark={<MindTrackGlyph />}
+            />
           )
         }
         onAddFile={() => void pickFiles()}

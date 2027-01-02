@@ -77,7 +77,8 @@ export const DECK_TEMPLATES: readonly DeckTemplate[] = [
         title: 'Market opportunity',
         type: 'data',
         layout: 'big-number-hero',
-        brief: 'TAM/SAM/SOM style opportunity for {topic}; use dataSource sample if no real figures.',
+        brief:
+          'TAM/SAM/SOM style opportunity for {topic}; use dataSource sample if no real figures.',
       },
       {
         title: 'Product',

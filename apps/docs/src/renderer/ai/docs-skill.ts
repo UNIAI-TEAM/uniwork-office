@@ -195,6 +195,22 @@ const MEDIA_ANALYSIS_OFF_NOTE =
  * document tools, and the local executor. Future apps register their own
  * skills (Excel / PPT) against the same agent loop.
  */
+/** a long write that outlasts the permission to edit lands nothing */
+function writableWriter(
+  writer: AiDocWriter | undefined,
+  isReadOnly: (() => boolean) | undefined,
+): AiDocWriter | undefined {
+  if (!writer || !isReadOnly) return writer
+  return {
+    write: async (spec, onProgress, signal) => {
+      const result = await writer.write(spec, onProgress, signal)
+      return isReadOnly()
+        ? { ok: false, error: 'the document became view-only while this was written' }
+        : result
+    },
+  }
+}
+
 export function createDocsSkill(
   getEditor: () => Editor,
   getNumIds: () => NumIds,
@@ -339,7 +355,7 @@ export function createDocsSkill(
           frozen,
           getComments?.(),
           getHf?.(),
-          getWriter?.(),
+          writableWriter(getWriter?.(), isReadOnly),
           getPageSetup?.(),
           getExtras?.(),
           getNotes?.(),

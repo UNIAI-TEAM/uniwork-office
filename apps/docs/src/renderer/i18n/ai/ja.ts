@@ -106,6 +106,7 @@ export const ja = {
   aiSidePartHeaderFooter: 'ヘッダーとフッター',
   aiSidePartStyles: 'スタイル',
   aiSidePartPageSetup: 'ページ設定',
+  aiSidePartNotes: '脚注と文末脚注',
   aiSidePartWatermark: '透かし',
   aiSidePartSep: '、',
   aiScopeSelected: '{count} 段落を選択中',

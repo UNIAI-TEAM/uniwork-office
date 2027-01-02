@@ -112,6 +112,7 @@ export const hu = {
   aiSidePartHeaderFooter: 'élőfej és élőláb',
   aiSidePartStyles: 'stílusok',
   aiSidePartPageSetup: 'oldalbeállítás',
+  aiSidePartNotes: 'lábjegyzetek és végjegyzetek',
   aiSidePartWatermark: 'vízjel',
   aiSidePartSep: ', ',
   aiScopeSelected: '{count} bekezdés kijelölve',

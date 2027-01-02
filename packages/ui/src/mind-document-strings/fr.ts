@@ -37,6 +37,8 @@ export const fr = {
   undo: 'Annuler',
   undone: 'Annulé',
   noUndo: 'Cette modification ne peut pas être annulée d’ici.',
+  undoByButton:
+    'Pour revenir en arrière, appuyez sur Annuler : {keys} n’annule pas toute cette modification.',
   undoKeysDocument: 'Pour annuler, cliquez dans le document et appuyez sur {keys}.',
   undoKeysSheet: 'Pour annuler, cliquez dans la feuille et appuyez sur {keys}.',
   undoKeysDocumentTimes:
@@ -80,6 +82,10 @@ export const fr = {
   willPictureDelete: 'Supprimer une image',
   willWatermarkRemove: 'Retirer le filigrane',
   willRedoSlide: 'Refaire une diapositive',
+  modeTitle: 'Quand Mind veut modifier le document',
+  modeAsk: 'Vous demande avant chaque série de modifications',
+  modePlan: 'Rassemble un plan à valider en une fois',
+  modeAuto: 'Modifie tout de suite, sans demander',
   willAddAfter: 'Ajouter du contenu après « {text} »',
   willAddStart: 'Ajouter du contenu au début du document',
   willReplaceText: 'Remplacer « {text} »',

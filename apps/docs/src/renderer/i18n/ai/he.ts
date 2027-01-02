@@ -102,6 +102,7 @@ export const he = {
   aiSidePartHeaderFooter: 'כותרת עליונה ותחתונה',
   aiSidePartStyles: 'סגנונות',
   aiSidePartPageSetup: 'הגדרת עמוד',
+  aiSidePartNotes: 'הערות שוליים והערות סיום',
   aiSidePartWatermark: 'סימן מים',
   aiSidePartSep: ', ',
   aiScopeSelected: 'נבחרו {count} פסקאות',

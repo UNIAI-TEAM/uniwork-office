@@ -19,7 +19,7 @@ import {
 
 import { useI18n } from '../i18n/locale'
 import { NARROW_VIEWPORT_MAX_PX } from '../narrow-layout'
-import { IconCollapse, scopeLabel } from './AiChatPanel'
+import { IconCollapse, MODEL_BRIDGE, scopeLabel } from './AiChatPanel'
 import { describeFootprint, type ApplyFootprint } from './apply-footprint'
 import { ClarifyCard } from './ClarifyCard'
 import type { ClarifyQa } from './clarify-receipts'
@@ -159,6 +159,7 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
       <MindPanel
         session={session}
         documentName={props.documentName}
+        modelBridge={MODEL_BRIDGE}
         headerExtra={
           <>
             <AiPanelSideButton

@@ -277,3 +277,25 @@ describe('session handlers with the in-memory host', () => {
     expect(r2.size).toEqual({ cx: 12192000, cy: 6858000 })
   })
 })
+
+describe('a picker a run of Mind’s overtook', () => {
+  it('puts nothing into the run’s undo step: the picture is refused', async () => {
+    const host = new MemoryHostIO()
+    const ctx = await openClient(901, host)
+    const elements = (): number => sessions.get(901)!.opened.deck.slides[0]!.elements.length
+    const before = elements()
+    host.pickImage = async () => {
+      // a turn began while the picker was open
+      callSessionHandler('slides:history-batch-begin', ctx, true)
+      return { name: 'a.png', ext: 'png', bytes: PNG }
+    }
+
+    expect(await callSessionHandler('slides:insert-image', ctx, 0, FIT)).toBeNull()
+    expect(elements()).toBe(before)
+
+    callSessionHandler('slides:history-batch-end', ctx)
+    host.pickImage = async () => ({ name: 'a.png', ext: 'png', bytes: PNG })
+    expect(await callSessionHandler('slides:insert-image', ctx, 0, FIT)).toHaveProperty('sourceId')
+    expect(elements()).toBe(before + 1)
+  })
+})

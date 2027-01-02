@@ -40,6 +40,8 @@ const plans = vi.hoisted(() => ({
   planned: 0,
   /** a change of Mind that is still on its way into the workbook */
   apply: null as Promise<{ ok: boolean }> | null,
+  /** asked by the executor right before it writes: null lets the change in */
+  verify: undefined as undefined | (() => unknown),
 }))
 vi.mock('../src/renderer/plan-operations', async (original) => {
   const real = await original<typeof import('../src/renderer/plan-operations')>()
@@ -73,8 +75,10 @@ vi.mock('../src/renderer/op-executor', async (original) => {
   const real = await original<typeof import('../src/renderer/op-executor')>()
   return {
     ...real,
-    applyChangePlan: (...args: Parameters<typeof real.applyChangePlan>) =>
-      plans.apply ?? real.applyChangePlan(...args),
+    applyChangePlan: (...args: Parameters<typeof real.applyChangePlan>) => {
+      plans.verify = args[2]?.verifyBeforeApply
+      return plans.apply ?? real.applyChangePlan(...args)
+    },
   }
 })
 /** the edits a workbook is said to have: the grid here takes none */
@@ -737,6 +741,49 @@ describe('a run of Sheets when another workbook is opened', () => {
       expect(at.app.container.textContent, 'it is held, not lost').toContain('queued in A')
     }),
   )
+
+  it('a change on its way is not let in once the workbook turned view-only', () =>
+    on(async (world) => {
+      let locked = false
+      // every part of the window that listens for the lock
+      const hearing: Array<(path: string) => void> = []
+      const at = await saving(
+        world,
+        two(),
+        chats,
+        {},
+        {
+          uniworkState: async () =>
+            locked ? { bound: true, readOnly: true } : world.uniworkState(),
+          onUniworkStateChanged: (hear: (path: string) => void) => {
+            hearing.push(hear)
+            return () => {}
+          },
+        },
+      )
+      plans.apply = held<{ ok: boolean }>().promise
+      plans.verify = undefined
+      plans.proposed = 0
+      try {
+        await at.act('open')
+        await at.app.hand('asked in A')
+        await act(async () => {
+          void callAgentTool('propose_operations', {
+            summary: 'x',
+            operations: [{ op: 'set_cell', sheetId: 's', address: 'A1', value: 1 }],
+          })
+        })
+        await heldSettle()
+        expect(plans.verify!()).toBeNull()
+
+        locked = true
+        await act(async () => hearing.forEach((hear) => hear('C:\\a.xlsx')))
+        await heldSettle()
+        expect(plans.verify!()).toMatchObject({ ok: false })
+      } finally {
+        plans.apply = null
+      }
+    }))
 
   it('the same calls do their work while it is open', () =>
     on(async (world) => {

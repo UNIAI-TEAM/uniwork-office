@@ -49,6 +49,10 @@ export const th = {
   aiRegenerate: 'สร้างใหม่',
   aiScopeSelection: 'เลือกอยู่ {count} องค์ประกอบ',
   aiScopeSlide: 'สไลด์ {n}',
+  aiScopeClearTitle: 'ยกเลิกขอบเขตที่เลือก',
+  aiEditsPaused:
+    'Mind กำลังทำงานกับเอกสารนี้ การแก้ไขของคุณถูกหยุดชั่วคราว หยุด Mind เพื่อดำเนินการต่อ',
+  aiMindNoPictures: 'Mind ยังอ่านรูปภาพที่แนบมากับคำถามไม่ได้',
   aiAskBtn: 'ถาม Mind',
   aiAskTitle: 'ต้องการแก้ไข{label}นี้อย่างไร?',
   aiAskTitleMulti: 'ต้องการแก้ไของค์ประกอบ {count} รายการนี้อย่างไร?',

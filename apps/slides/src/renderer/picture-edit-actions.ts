@@ -8,6 +8,7 @@ import { frameChange, isIdentity, multiply, reframedBox, turnMatrix } from './cr
 import { cropPicture, memberSelectionKeeper } from './picture-format-actions'
 import type { ActionCtx } from './action-context'
 import { renderSelectionToPngBase64 } from './selection-image'
+import { refusedEdit } from './ai/mind-lock'
 import { t } from './i18n/locale'
 import { cap } from './capabilities'
 
@@ -159,7 +160,8 @@ export async function replacePicture(ctx: ActionCtx): Promise<void> {
   const node = ctx.slide.nodes.find((n) => n.sourceId === targetId)
   if (!node || node.type !== 'picture') return
   const picked = await window.slidesApi.pickPictureFile()
-  if (!picked) return
+  // picked while a turn of Mind's began: not into its step
+  if (!picked || refusedEdit()) return
   const updated = await window.slidesApi.replacePictureBytes({
     slideIndex: ctx.current,
     sourceId: targetId,

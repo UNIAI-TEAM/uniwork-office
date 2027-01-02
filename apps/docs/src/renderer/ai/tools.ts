@@ -886,6 +886,33 @@ function editedExternally(editor: Editor): boolean {
   return seen !== undefined && seen !== editor.state.doc
 }
 
+/** the pictures of a block range that its new content does not keep */
+function lostPictures(
+  editor: Editor,
+  range: { start: number; end: number },
+  resolved: ReturnType<typeof resolveImageRefs>,
+): number {
+  const kept = new Set(
+    resolved.kept
+      .filter((k) => k.block >= range.start && k.block <= range.end)
+      .map((k) => `${k.block}.${k.index}`),
+  ).size
+  return countInlineImages(editor, range.start, range.end) - kept
+}
+
+/** what a `replace_blocks` call would delete of pictures; 0 for one that cannot run */
+export function picturesReplaceLoses(editor: Editor, input: Record<string, unknown>): number {
+  const range = validRange(editor, input.startBlockIndex, input.endBlockIndex)
+  if (!range) return 0
+  try {
+    // list numbering has no say in which pictures stay
+    const nodes = parseHtmlFragment(String(input.html ?? ''), { bullet: null, ordered: null })
+    return lostPictures(editor, range, resolveImageRefs(editor, nodes))
+  } catch {
+    return 0
+  }
+}
+
 /** tools addressing the document by block index: refused after an external edit until the model re-reads */
 const INDEX_WRITE_SUMMARIES: Record<string, () => string> = {
   insert_content: () => t('aiSumInsertContent'),
@@ -1695,13 +1722,7 @@ function executeSyncTool(
       nodes = resolved.nodes
       if (nodes.length === 0)
         return fail(t('aiSumReplaceContent'), 'html did not parse into any content blocks')
-      const had = countInlineImages(editor, range.start, range.end)
-      const keptInRange = new Set(
-        resolved.kept
-          .filter((k) => k.block >= range.start && k.block <= range.end)
-          .map((k) => `${k.block}.${k.index}`),
-      ).size
-      const lost = had - keptInRange
+      const lost = lostPictures(editor, range, resolved)
       replaceBlockRange(editor, range.start, range.end, nodes, track)
       const pictureNote =
         lost > 0

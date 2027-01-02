@@ -98,7 +98,15 @@ export async function landGeneratedPagesInSession(
   mode?: LandMode,
   atIndex?: number,
   draft?: GeneratedPagesDraft,
+  /** asked right before the deck is changed */
+  writable: () => boolean = () => true,
 ): Promise<LandedPages> {
+  // the deck the pages were written for, under the path it had: reading them takes a while, and
+  // meanwhile another deck may take its place, it may be saved as another, or be locked
+  const asked = sessions.get(clientId)
+  const askedPath = asked?.path
+  const stillAsked = (): boolean =>
+    sessions.get(clientId) === asked && asked?.path === askedPath && writable()
   const read = async (marker: string): Promise<Uint8Array> => {
     const bytes = await store.take(marker)
     if (!bytes) throw new Error('unknown generated page marker')
@@ -141,6 +149,7 @@ export async function landGeneratedPagesInSession(
           lastErr = pageErr instanceof Error ? pageErr.message : String(pageErr)
         }
       }
+      if (!stillAsked()) return { error: tm('errNoDeckAppend') }
       let merged = 0
       if (sources.length > 0) {
         pushHistory(existing)
@@ -186,6 +195,7 @@ export async function landGeneratedPagesInSession(
       }
       const source = await extractMergeSlideSource(await read(marker))
       if (!source) return { error: tm('errMergeFailed') }
+      if (!stillAsked()) return { error: tm(replace ? 'errNoDeckReplace' : 'errNoDeckInsert') }
       pushHistory(existing)
       const r = journaledTxn(existing, 'generate', {
         ops: [
@@ -222,6 +232,7 @@ export async function landGeneratedPagesInSession(
       undoStack: [],
       redoStack: [],
     }
+    if (!stillAsked()) return { error: tm('errNoDeckReplace') }
     const old = sessions.get(clientId)
     // Without a draft the new deck keeps its document: it replaces the content of the same
     // working copy and stays unsaved until the user saves

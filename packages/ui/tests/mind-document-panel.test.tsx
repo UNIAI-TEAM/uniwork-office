@@ -97,7 +97,20 @@ describe('mind document panel', () => {
     expect(panel.button(vt('undo'))).toBeNull()
   })
 
+  it('sends the person to the button for what the editor’s undo key would leave', async () => {
+    const { host } = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
+    ])
+    host.routes.segments[1] = [answer('Đã thêm cột T12.')]
+    panel = await mountPanel({ host, editor: { ...editor(true), keysMiss: () => true } })
+    await panel.say('Thêm cột tháng 12')
+
+    expect(panel.button(vt('undo'))).not.toBeNull()
+    expect(panel.text()).toContain(vt('undoByButton', { keys: 'Ctrl+Z' }))
+  })
+
   const AUTO = { ...BOUND, mode: { mode: 'auto' as const, ceiling: 'auto' as const } }
+
   it('says before anything is asked that an editor with no preview edits directly', async () => {
     const { host } = fakeHost(AUTO, [answer('Đã sửa.')])
     panel = await mountPanel({ host, editor: editor(true) }, { editsDirectly: true })

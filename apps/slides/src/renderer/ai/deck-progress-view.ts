@@ -1,4 +1,4 @@
-import type { PageProgressItem } from './slides-skill'
+import type { DeckProgressEvent, PageProgressItem } from './slides-skill'
 import type { TFunc } from '../i18n/locale'
 
 type StageStatus = 'running' | 'done' | 'error'
@@ -89,4 +89,52 @@ export function deriveDeckProgressView(progress: DeckProgressSnapshot, t: TFunc)
     head = { text: t('aiProgressTitle'), tone: 'running' }
   }
   return { head, steps }
+}
+
+/** the card after one more event of the generator: the card of a stage replaces its earlier one */
+export function applyDeckProgress(
+  prev: DeckProgressSnapshot,
+  event: DeckProgressEvent,
+): DeckProgressSnapshot {
+  switch (event.stage) {
+    case 'style':
+      return {
+        ...prev,
+        style: { label: event.label, status: event.status, summary: event.summary },
+      }
+    case 'plan':
+    case 'images':
+      return {
+        ...prev,
+        [event.stage]: {
+          label: event.label,
+          done: event.done,
+          total: event.total,
+          status: event.status,
+          summary: event.summary,
+        },
+      }
+    case 'pages':
+      return {
+        ...prev,
+        pages: {
+          label: event.label,
+          done: event.done,
+          total: event.total,
+          status: event.status,
+          summary: event.summary,
+          items: event.pages,
+        },
+      }
+    case 'done':
+      return {
+        ...prev,
+        finalTotal: event.total,
+        isDone: true,
+        doneSummary: event.summary,
+        ...(event.outcome ? { doneOutcome: event.outcome } : {}),
+      }
+    default:
+      return prev
+  }
 }

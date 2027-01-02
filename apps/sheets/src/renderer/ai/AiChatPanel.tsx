@@ -161,7 +161,7 @@ export interface AiChatMessage {
 /** the model chip's "Details" (one function: the picker keys an effect on its identity) */
 const openDesktopModelSettings = () => window.desktopApi.openAiModelSettings().catch(() => {})
 
-const MODEL_BRIDGE: AiModelPickerBridge = {
+export const MODEL_BRIDGE: AiModelPickerBridge = {
   getSettings: () => window.desktopApi.getAiSettings(),
   onSettingsChanged: (handler) => window.desktopApi.onAiSettingsChanged(handler),
   // the chip's "Details" opens the desktop account settings; a web frame has none to open

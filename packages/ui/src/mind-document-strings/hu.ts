@@ -37,6 +37,8 @@ export const hu = {
   undo: 'Visszavonás',
   undone: 'Visszavonva',
   noUndo: 'Ez a módosítás innen nem vonható vissza.',
+  undoByButton:
+    'A visszavonáshoz nyomja meg a Visszavonás gombot: a {keys} nem vonja vissza a teljes módosítást.',
   undoKeysDocument:
     'A visszavonáshoz kattintson a dokumentumba, majd nyomja meg a {keys} billentyűket.',
   undoKeysSheet: 'A visszavonáshoz kattintson a munkalapra, majd nyomja meg a {keys} billentyűket.',
@@ -82,6 +84,10 @@ export const hu = {
   willPictureDelete: 'Kép törlése',
   willWatermarkRemove: 'Vízjel eltávolítása',
   willRedoSlide: 'Dia újrakészítése',
+  modeTitle: 'Amikor a Mind szerkeszteni akarja a dokumentumot',
+  modeAsk: 'Minden módosítási kör előtt megkérdezi',
+  modePlan: 'Tervet készít, amelyet egyszer néz át',
+  modeAuto: 'Azonnal szerkeszt, kérdés nélkül',
   willAddAfter: 'Tartalom hozzáadása ez után: „{text}”',
   willAddStart: 'Tartalom hozzáadása a dokumentum elejére',
   willReplaceText: '„{text}” cseréje',

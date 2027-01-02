@@ -36,6 +36,7 @@ export const pl = {
   undo: 'Cofnij',
   undone: 'Cofnięto',
   noUndo: 'Tej zmiany nie można stąd cofnąć.',
+  undoByButton: 'Aby to cofnąć, naciśnij Cofnij: {keys} nie cofa całej tej zmiany.',
   undoKeysDocument: 'Aby to cofnąć, kliknij dokument i naciśnij {keys}.',
   undoKeysSheet: 'Aby to cofnąć, kliknij arkusz i naciśnij {keys}.',
   undoKeysDocumentTimes:
@@ -80,6 +81,10 @@ export const pl = {
   willPictureDelete: 'Usuń obraz',
   willWatermarkRemove: 'Usuń znak wodny',
   willRedoSlide: 'Zrób slajd od nowa',
+  modeTitle: 'Gdy Mind chce edytować dokument',
+  modeAsk: 'Pyta przed każdą serią zmian',
+  modePlan: 'Zbiera plan do jednorazowego przejrzenia',
+  modeAuto: 'Edytuje od razu, bez pytania',
   willAddAfter: 'Dodaj treść po „{text}”',
   willAddStart: 'Dodaj treść na początku dokumentu',
   willReplaceText: 'Zastąp „{text}”',
