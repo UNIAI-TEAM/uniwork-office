@@ -1,5 +1,6 @@
-import { placeholderSource, type RedactionProjection } from './redact'
-import type { ParseMap } from '../document/parse-map'
+import { lostPassage } from '@genoffice/agent-core/redact-core'
+import { buildProjection, placeholderSource, type RedactionProjection } from './redact'
+import { buildParseMap, type ParseMap } from '../document/parse-map'
 import type { ElementEntry } from '../document/parse-map'
 
 /**
@@ -111,4 +112,43 @@ export function redactGuardForOps(
     }
   }
   return null
+}
+
+/**
+ * What a write of the model makes of the page, whatever wrote it: a withheld
+ * word must still be there, and still be withheld. A replacement that lands on
+ * the mark alone leaves the words, and the next read would give them.
+ */
+export function redactGuardForChange(
+  what: string,
+  proj: RedactionProjection,
+  after: string,
+): RedactionRefusal | null {
+  if (proj.empty) return null
+  const held = ({ raw, spans }: RedactionProjection) =>
+    spans.map((span) => ({ ...span, held: raw.slice(span.rawFrom, span.rawTo) }))
+  const lost = lostPassage(held(proj), held(buildProjection(after, buildParseMap(after, 0, null))))
+  return lost ? refusalOf(what, lost.label, lost.where) : null
+}
+
+/** A page written anew keeps nothing of the old one: refused as long as that one withholds words. */
+export function redactGuardForNewPage(
+  what: string,
+  proj: RedactionProjection,
+): RedactionRefusal | null {
+  const span = proj.spans[0]
+  return span ? refusalOf(what, span.label, span.where) : null
+}
+
+/** The sentence Docs and Sheets use. */
+function refusalOf(what: string, label: string, where: string): RedactionRefusal {
+  return {
+    label,
+    where,
+    reason:
+      `${what} would take away words withheld from the model — it was never shown them, so it ` +
+      `cannot have meant to replace them; change the parts around them with apply_ops instead, or ` +
+      `ask the user to show you those words first (${where}, private placeholder ` +
+      `${placeholderSource(label)}). Nothing was changed.`,
+  }
 }
