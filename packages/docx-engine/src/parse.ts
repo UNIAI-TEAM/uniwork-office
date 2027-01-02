@@ -5160,6 +5160,12 @@ const RESULT_FORMAT_SKIP = new Set([
   'link',
 ])
 
+/** A field result folded into one run is withheld whole when a part of it is. */
+function withheldOf(result: readonly Run[]): Pick<Run, 'rawRPr'> {
+  const rawRPr = result.find((r) => r.rawRPr?.includes(`<${REDACT_EL}`))?.rawRPr
+  return rawRPr ? { rawRPr } : {}
+}
+
 function fieldResultRuns(xml: string, ctx: BuildContext, visible: string): FieldRun[] | null {
   let parsed: XNode[]
   try {
@@ -5340,6 +5346,7 @@ function extractRuns(
             const name = ref[1] ?? ref[2]
             pushRun(
               {
+                ...withheldOf(fieldCachedRuns),
                 text: fieldCached || name,
                 refField: name,
                 refInstr: fieldInstr,
@@ -5396,6 +5403,7 @@ function extractRuns(
             pushRun(
               {
                 ...resultFormat(),
+                ...withheldOf(fieldCachedRuns),
                 text: fieldCached || `«${merge[1] ?? merge[2]}»`,
                 instrField: fieldInstr.trim(),
                 ...(fieldDirty ? { fldDirty: true } : {}),
@@ -5414,6 +5422,7 @@ function extractRuns(
             pushRun(
               {
                 ...resultFormat(),
+                ...withheldOf(fieldCachedRuns),
                 text: fieldCached || ' ',
                 instrField: fieldInstr.trim(),
                 ...(fieldDirty ? { fldDirty: true } : {}),
@@ -5431,6 +5440,7 @@ function extractRuns(
             pushRun(
               {
                 ...resultFormat(),
+                ...withheldOf(fieldCachedRuns),
                 text: fieldCached || ' ',
                 instrField: '',
                 ...(link ? { link } : {}),
@@ -5605,6 +5615,7 @@ function extractRuns(
       pushRun(
         {
           ...format,
+          ...withheldOf(cached),
           text: text || name,
           refField: name,
           refInstr: ` ${instr.trim()} `,
@@ -5618,6 +5629,7 @@ function extractRuns(
       pushRun(
         {
           ...format,
+          ...withheldOf(cached),
           text: text || `«${merge[1] ?? merge[2]}»`,
           instrField: instr.trim(),
           ...(dirty ? { fldDirty: true } : {}),
@@ -5630,6 +5642,7 @@ function extractRuns(
       pushRun(
         {
           ...format,
+          ...withheldOf(cached),
           text: text || ' ',
           instrField: instr.trim(),
           ...(dirty ? { fldDirty: true } : {}),

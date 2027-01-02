@@ -1,9 +1,11 @@
+import type { WithheldPart } from '@genoffice/docx-engine'
 import { Extension, type Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 
 import { REDACT_RPR_RE, redactLabelIn } from '../editor/redact-rpr'
 import { REDACT_MARK, placeholderSource } from './redact'
+import { withheldInAtom } from './redact-view'
 
 /**
  * Stop a model write from taking away words the reader withheld.
@@ -68,6 +70,9 @@ function passagesInModel(value: unknown, struck: boolean, out: HiddenPassage[]):
 function passagesInNode(node: PmNode, inStruck: boolean, out: HiddenPassage[]): void {
   const revision = node.attrs.blockRevision as { kind?: string } | null | undefined
   const struck = inStruck || revision?.kind === 'del'
+  const part = (node.attrs.withheld as WithheldPart | null | undefined) ?? withheldInAtom(node)
+  // a box is read from its runs below, as they are now
+  if (part && !node.attrs.textboxes) out.push(...part.words.map((words) => ({ ...words, struck })))
   if (isWithheldRun(node.attrs))
     out.push({ label: redactLabelIn(node.attrs.rawRPr), held: '', struck })
   passagesInModel(node.attrs, struck, out)

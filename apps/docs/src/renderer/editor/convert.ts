@@ -1,4 +1,4 @@
-import { rewriteSeqResultsXml } from '@genoffice/docx-engine'
+import { rewriteSeqResultsXml, withheldInXml } from '@genoffice/docx-engine'
 import { REDACT_RPR_RE, redactLabelIn } from './redact-rpr'
 import type { SeqRenumber } from './story-fields'
 import { fileFlips, shapeArrowsOf, takesArrows } from './shape-style'
@@ -578,6 +578,7 @@ function blockToPmNode(
           pageBreakBefore: block.format?.pageBreakBefore ?? false,
           label: block.label ?? block.type,
           previewText: block.previewText ?? '',
+          withheld: withheldInXml(block.originalXml),
           imageDataUrl: block.imageDataUrl ?? null,
           vmlExtraPictures: block.vmlExtraPictures ?? null,
           imageDrawingRun:

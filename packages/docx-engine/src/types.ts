@@ -2,6 +2,7 @@ import type { RevisionResolution, RevisionXmlMode, TrackedChangeRecord } from '.
 import type { DocumentProperties } from './doc-properties'
 import type { EffectivePPr, EffectiveRPr } from './resolve-props'
 import type { PictureHyperlink } from './picture-hyperlink'
+import type { WithheldWords } from './withheld'
 
 /** Picture watermark found in a header part (VML picture frame behind the body). */
 export interface PictureWatermarkInfo {
@@ -448,6 +449,8 @@ export interface CommentInfo {
   date?: string
   /** plain text, paragraphs joined with \n */
   text: string
+  /** words in it that are withheld from the AI */
+  withheld?: WithheldWords[]
   /** the picture the comment carries; absent for a text-only comment */
   image?: CommentImage
   /** Reply: the parent comment's w:id (resolved via the paraId relation in commentsExtended) */

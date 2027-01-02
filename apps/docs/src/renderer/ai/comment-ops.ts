@@ -126,8 +126,8 @@ export function resolveCommentAnchor(editor: Editor, input: CommentAnchorInput):
     return {
       from: runs[0]!.pos,
       to: last.pos + (last.textEnd - last.textStart),
-      // a person reads this: a comment preview must show the real words
-      excerpt: liveText(anchorBlock.node, true),
+      // the answer to the model quotes this
+      excerpt: liveText(anchorBlock.node),
     }
   }
   if (typeof input.text !== 'string') return { error: 'text must be a string' }

@@ -134,6 +134,7 @@ import {
   type TextboxListMarker,
   UNDRAWABLE_FRAME_COLOR,
   rubyAlignOf,
+  type WithheldPart,
 } from '@genoffice/docx-engine'
 import type { Mark as PmMark } from '@tiptap/pm/model'
 import { rubyReadingCss } from './phonetic-guide'
@@ -4471,6 +4472,8 @@ export const DocProtected = Node.create({
       pageBreakBefore: { default: false },
       label: { default: '' },
       previewText: { default: '' },
+      /** the words in the block that the AI does not get, and its text as the AI reads it */
+      withheld: { default: null as WithheldPart | null, rendered: false },
       imageDataUrl: { default: null as string | null },
       vmlExtraPictures: { default: null as Block['vmlExtraPictures'] | null },
       /** a file's in-line picture paragraph: its picture run, for a drop into a line of text */

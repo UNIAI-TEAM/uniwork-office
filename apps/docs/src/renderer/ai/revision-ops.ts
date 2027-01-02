@@ -182,7 +182,7 @@ export function listRevisionEntries(doc: PmNode, stories: StoryRevision[] = []):
     ...(r.date ? { date: r.date } : {}),
     // header / footer parts sit in no body block: -1 never matches a blockIndex / blockRange pick
     blockIndex: r.from >= 0 ? blockIndexOfPos(doc, r.from) : -1,
-    text: r.story.text,
+    text: r.story.modelText ?? r.story.text,
     from: r.from,
     to: r.to,
     location: r.story.kind,

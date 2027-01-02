@@ -12,7 +12,12 @@ import { t } from '../i18n/locale'
 import { MIND_MAP_LIMITS, MIND_MAP_TOOL, parseMindMapTree } from '@genoffice/agent-core/mind-map'
 import { executeOps, opNames } from './ops'
 import { clipExcerpt, repliesOf, resolveCommentAnchor } from './comment-ops'
-import { redactGuardForChange, redactGuardForPart, writeKeepingHidden } from './redact-guard'
+import {
+  redactGuardForChange,
+  redactGuardForPart,
+  refusalAt,
+  writeKeepingHidden,
+} from './redact-guard'
 import { redactDocRange } from './redact-view'
 import { shownPictures } from './doc-utils'
 import { insertPictureAtSelection } from '../editor/insert-picture'
@@ -2222,6 +2227,14 @@ function executeSyncTool(
         )
       }
       if (!comments.remove) return fail(t('aiSumDeleteComment'), 'comments are not available here')
+      for (const c of [target, ...replies])
+        if (c.withheld?.length) {
+          const { label } = c.withheld[0]!
+          return fail(
+            t('aiSumDeleteComment'),
+            refusalAt(call.name, label, `comment ${c.id}`).reason,
+          )
+        }
       if (!comments.remove(id))
         return fail(t('aiSumDeleteComment'), `comment ${id} could not be deleted`)
       const gone = [id, ...replies.map((r) => r.id)]

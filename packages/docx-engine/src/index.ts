@@ -25,6 +25,7 @@ export {
   sfntLineMetrics,
 } from './font-table'
 export { decodeEntities } from './parse-xml-text'
+export { withheldInXml, withholdWords, type WithheldPart, type WithheldWords } from './withheld'
 export { UNDRAWABLE_FRAME_COLOR } from './parse-vml'
 export { sdtCheckboxGlyphs, sdtCheckboxIsChecked } from './checkbox-control'
 export {

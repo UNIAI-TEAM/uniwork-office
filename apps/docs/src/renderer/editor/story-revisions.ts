@@ -19,6 +19,7 @@ import type {
   TextboxDisplay,
 } from '@genoffice/docx-engine'
 import type { Node as PmNode } from '@tiptap/pm/model'
+import { shownRunsText } from './redact-rpr'
 import { hiddenPassages } from '../ai/redact-guard'
 import type { HfView } from '../doc-state'
 import { editKey, ownHf, type HfKind, type HfSectionState } from '../hf-sections'
@@ -37,6 +38,8 @@ export interface StoryLocation {
   text: string
   /** the label of words in it that are withheld from the model */
   hidden?: string
+  /** then `text` as the model may read it */
+  modelText?: string
   record: RevisionInfo
   type: StoryRevisionType
   /** footnote / endnote: the note's w:id */
@@ -112,7 +115,12 @@ function runRevisions(runs: readonly AnyRun[], site: RunSite): StoryRevision[] {
         kind: site.kind,
         id: `${site.kind}:${site.partKey}:${site.para}:${cell}:${start}:${type}`,
         text,
-        ...(hidden ? { hidden: hidden.label } : {}),
+        ...(hidden
+          ? {
+              hidden: hidden.label,
+              modelText: shownRunsText(runs.slice(start, end)).replace(/\s+/g, ' ').trim(),
+            }
+          : {}),
         record,
         type,
         ...(site.noteId ? { noteId: site.noteId } : {}),

@@ -229,7 +229,7 @@ import {
   sectionBlockRanges,
 } from './ai/pending-sections'
 import { protectedNoteMarkBlock, type AiNotesAccess } from './ai/note-ops'
-import { applyHfText, hfBlankPara, hfEditText, hfShownOnlyText } from './editor/hf-text'
+import { applyHfText, hfBlankPara, hfModelText, hfTextFromModel } from './editor/hf-text'
 import {
   insertHfField,
   insertHfInstrField,
@@ -9668,12 +9668,12 @@ export function App() {
         const ctx = aiHfCtxRef.current
         const textOf = (kind: 'header' | 'footer', view: HfView) => {
           const value = ctx.valueOf(kind, view)
-          return value ? hfEditText(value) : ''
+          return value ? hfModelText(value).editable : ''
         }
         const readOnly: NonNullable<AiHfState['readOnly']> = {}
         const shown = (slot: AiHfSlot, kind: 'header' | 'footer', view: HfView) => {
           const value = ctx.valueOf(kind, view)
-          const text = value ? hfShownOnlyText(value) : ''
+          const text = value ? hfModelText(value).shownOnly : ''
           if (text) readOnly[slot] = text
         }
         shown('header', 'header', 'default')
@@ -9699,10 +9699,11 @@ export function App() {
           ...(Object.keys(readOnly).length > 0 ? { readOnly } : {}),
         }
       },
-      set: (kind, view, text) => {
+      set: (kind, view, given) => {
         const ctx = aiHfCtxRef.current
         if (ctx.locked) return 'the document is read-only; headers/footers cannot be edited'
         const now = ctx.valueOf(kind, view)
+        const text = hfTextFromModel(now, given)
         const refusal = redactGuardForPart('set_header_footer', kind, now, applyHfText(now, text))
         if (refusal) return refusal.reason
         if (view === 'first' && !ctx.titlePg) {
