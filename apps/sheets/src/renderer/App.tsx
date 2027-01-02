@@ -397,7 +397,12 @@ import { RedactionLook } from './redact-look'
 import { applyMcpOps } from './mcp-apply-ops'
 import { redactGuardForWorkbook } from './ai/redact-guard'
 import { tintRange } from './redact-tint'
-import { redactIntentFor, type MarkKey, type RedactDialogState } from './redact-actions'
+import {
+  redactIntentFor,
+  redactItemsFor,
+  type MarkKey,
+  type RedactDialogState,
+} from './redact-actions'
 import {
   getSourceRange as getSourceRangeImpl,
   handleCreatePivot as handleCreatePivotImpl,
@@ -3029,7 +3034,7 @@ export function App({
     if (state) setPendingEdits(journalSize(state.editJournal))
   }
 
-  /** Turn a grid right-click into either a dialog or an immediate clear. */
+  /** "Hide the selection from Mind": asks for the label. */
   async function onRedactSelection(request: SelectionRequest): Promise<void> {
     const state = lazyWorkbookRef.current
     if (!state) return
@@ -3045,12 +3050,6 @@ export function App({
       marksRef.current.placesUnknown !== null,
     )
     if (intent.kind === 'ignore') return
-    if (intent.kind === 'clear') {
-      // The same gesture that withheld it stops withholding it — one item, and
-      // no second string in a locale set that must not grow.
-      showSelection(request, looks)
-      return
-    }
     // A single cell shows its own text too, for the reader only: the label is
     // made without it (RedactDialog in @genoffice/ui).
     let selection = intent.dialog.rangeLabel
@@ -3068,7 +3067,7 @@ export function App({
     setRedactDialog({ ...intent.dialog, selection })
   }
 
-  /** The second item, while nobody knows which cells are hidden: any cells can be shown. */
+  /** "Show the selection to Mind again". */
   async function onShowSelection(request: SelectionRequest): Promise<void> {
     const state = lazyWorkbookRef.current
     if (!state) return
@@ -3703,15 +3702,17 @@ export function App({
       })
     const streamedColumnWidthDisposable = installStreamedColumnWidth(runtime, lazyWorkbookRef)
     const ctrlDragFillDisposable = installCtrlDragFill(runtime)
-    // The grid's right-click item that withholds the selected cells from the
-    // AI. Contributed to Univer's own menu rather than replacing it, so every
+    // The grid's right-click items that withhold the selected cells from the
+    // AI or show them again. Contributed to Univer's own menu rather than replacing it, so every
     // built-in item keeps working.
     const redactMenuDisposable = cap('ai')
-      ? installRedactMenu(
-          runtime,
-          onRedactSelection,
-          onShowSelection,
-          () => marksRef.current.placesUnknown !== null,
+      ? installRedactMenu(runtime, onRedactSelection, onShowSelection, (selection) =>
+          redactItemsFor(
+            selection,
+            marksRef.current.onScreen(),
+            lookRef.current.shown(selection.sheetId, selection),
+            marksRef.current.placesUnknown !== null,
+          ),
         )
       : null
     // A context-menu submenu re-hovered within Univer's close delay stays

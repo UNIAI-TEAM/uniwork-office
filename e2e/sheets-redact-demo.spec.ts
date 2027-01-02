@@ -21,6 +21,7 @@ import type { ElectronApplication } from 'playwright'
 
 const FIXTURE = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
 const MENU_LABEL = 'Hide the selection from Mind'
+const SHOW_LABEL = 'Show the selection to Mind again'
 const REDACTION_PART = 'xl/gxRedactions.json'
 
 /** the workbook's first sheet, as XML — the values must survive untouched */
@@ -192,8 +193,9 @@ test.describe('sheets: withhold a cell from the model', () => {
       const cell = { x: grid.x + 46 + 43, y: grid.y + 24 + 12 }
       await page.mouse.click(cell.x, cell.y)
       await page.mouse.click(cell.x, cell.y, { button: 'right' })
-      await expect(page.getByText(MENU_LABEL, { exact: true })).toBeVisible({ timeout: 15_000 })
-      await page.getByText(MENU_LABEL, { exact: true }).click()
+      await expect(page.getByText(SHOW_LABEL, { exact: true })).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByText(MENU_LABEL, { exact: true })).toHaveCount(0)
+      await page.getByText(SHOW_LABEL, { exact: true }).click()
       // clearing needs no label, so no dialog — the mark was found and read back
       await expect(page.locator('.redact-dialog')).toHaveCount(0)
       await page.screenshot({ path: screenshotPath('sheets-redact-5-reopened') })

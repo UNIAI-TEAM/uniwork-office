@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
-import type { Observable } from 'rxjs'
+import { NEVER, type Observable } from 'rxjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { ICommandService } from '@univerjs/core'
+import { ICommandService, UniverInstanceType } from '@univerjs/core'
 
 import { RedactDialog } from '../src/renderer/components/RedactDialog'
 import {
   HIDE_SELECTION_COMMAND_ID,
   installRedactMenu,
   SHOW_SELECTION_COMMAND_ID,
+  type SelectionRequest,
 } from '../src/renderer/redact-menu'
 import { resetForTest } from '../src/renderer/capabilities'
 import { strings } from '../src/renderer/i18n/strings'
@@ -196,7 +197,9 @@ describe('the redaction dialog', () => {
   })
 })
 
-describe('the grid menu item', () => {
+describe('the grid menu items', () => {
+  const HIDE = () => ({ hide: true, show: false })
+
   /// A runtime whose injector answers only the two services the installer asks
   /// for, matched on the real tokens so the shipped wiring is what runs.
   function harness(range: unknown) {
@@ -235,7 +238,7 @@ describe('the grid menu item', () => {
   it('reports the exact rectangle that was selected', () => {
     const onRequest = vi.fn()
     const h = harness({ startRow: 1, endRow: 9, startColumn: 1, endColumn: 1 })
-    installRedactMenu(h.runtime, onRequest).dispose()
+    installRedactMenu(h.runtime, onRequest, vi.fn(), HIDE).dispose()
     expect(h.fire()).toBe(true)
     expect(onRequest).toHaveBeenCalledWith({
       sheetId: 'sh1',
@@ -250,7 +253,7 @@ describe('the grid menu item', () => {
   it('tells a single cell apart from a range', () => {
     const onRequest = vi.fn()
     const h = harness({ startRow: 3, endRow: 3, startColumn: 2, endColumn: 2 })
-    installRedactMenu(h.runtime, onRequest).dispose()
+    installRedactMenu(h.runtime, onRequest, vi.fn(), HIDE).dispose()
     h.fire()
     expect(onRequest.mock.calls[0]?.[0]?.isSingleCell).toBe(true)
   })
@@ -260,37 +263,54 @@ describe('the grid menu item', () => {
     // would mark cells the reader never looked at.
     const onRequest = vi.fn()
     const h = harness(null)
-    installRedactMenu(h.runtime, onRequest).dispose()
+    installRedactMenu(h.runtime, onRequest, vi.fn(), HIDE).dispose()
     expect(h.fire()).toBe(false)
     expect(onRequest).not.toHaveBeenCalled()
   })
 
-  it('has a second item to show any cells, only while the places are not known', () => {
-    const h = harness({ startRow: 3, endRow: 3, startColumn: 2, endColumn: 2 })
+  it('asks which items the selection gets, once each time the menu opens', async () => {
+    const range = { startRow: 3, endRow: 3, startColumn: 2, endColumn: 2 }
+    const h = harness(range)
     const onShow = vi.fn()
-    let unknown = false
-    installRedactMenu(h.runtime, vi.fn(), onShow, () => unknown).dispose()
+    const itemsFor = vi.fn((_: SelectionRequest) => ({ hide: true, show: false }))
+    installRedactMenu(h.runtime, vi.fn(), onShow, itemsFor).dispose()
     const [groups] = Object.values(h.merged[0] as Record<string, Record<string, never>>)
     const items = Object.values(groups!)[0] as unknown as Record<
       string,
-      { menuItemFactory(): { hidden$: Observable<boolean> } }
+      { menuItemFactory(accessor: unknown): { hidden$: Observable<boolean> } }
     >
-    const { hidden$ } = items[SHOW_SELECTION_COMMAND_ID]!.menuItemFactory()
-    const hidden = () => {
-      let now: boolean | undefined
-      hidden$.subscribe((value) => (now = value)).unsubscribe()
-      return now
+    // a workbook is open, which is all the built-in condition asks
+    const units = {
+      focused$: NEVER,
+      getFocusedUnit: () => ({ getUnitId: () => 'book' }),
+      getUnitType: () => UniverInstanceType.UNIVER_SHEET,
     }
-    expect(hidden()).toBe(true)
-    unknown = true
-    expect(hidden()).toBe(false)
+    const inMenu = [HIDE_SELECTION_COMMAND_ID, SHOW_SELECTION_COMMAND_ID].map((id) => {
+      const { hidden$ } = items[id]!.menuItemFactory({ get: () => units })
+      return () => {
+        let hidden: boolean | undefined
+        hidden$.subscribe((value) => (hidden = value)).unsubscribe()
+        return hidden === false
+      }
+    })
+    const menu = async () => {
+      await Promise.resolve()
+      return inMenu.map((shown) => shown())
+    }
+    expect(await menu()).toEqual([true, false])
+    expect(itemsFor).toHaveBeenCalledTimes(1)
+    expect(itemsFor).toHaveBeenCalledWith({ sheetId: 'sh1', ...range, isSingleCell: true })
+    itemsFor.mockReturnValue({ hide: false, show: true })
+    expect(await menu()).toEqual([false, true])
+    itemsFor.mockReturnValue({ hide: true, show: true })
+    expect(await menu()).toEqual([true, true])
     h.fire(SHOW_SELECTION_COMMAND_ID)
     expect(onShow).toHaveBeenCalledWith(expect.objectContaining({ startRow: 3, startColumn: 2 }))
   })
 
   it('contributes the item to the grid context menu', () => {
     const h = harness({ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 })
-    installRedactMenu(h.runtime, vi.fn()).dispose()
+    installRedactMenu(h.runtime, vi.fn(), vi.fn(), HIDE).dispose()
     expect(h.merged).toHaveLength(1)
     // Keyed by the command it runs, which is what Univer invokes on press.
     expect(JSON.stringify(h.merged)).toContain(HIDE_SELECTION_COMMAND_ID)
@@ -302,7 +322,7 @@ describe('the grid menu item', () => {
     try {
       const onRequest = vi.fn()
       const h = harness({ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 })
-      installRedactMenu(h.runtime, onRequest).dispose()
+      installRedactMenu(h.runtime, onRequest, vi.fn(), HIDE).dispose()
       expect(h.merged).toHaveLength(0)
       expect(h.fire()).toBe(false)
       expect(onRequest).not.toHaveBeenCalled()

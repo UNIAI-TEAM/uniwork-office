@@ -11,6 +11,7 @@ import {
   indexFor,
   rangeLabelOf,
   redactIntentFor,
+  redactItemsFor,
 } from '../src/renderer/redact-actions'
 import { NO_REDACTIONS } from '../src/renderer/ai/redact'
 import {
@@ -87,22 +88,15 @@ describe('what a right-click means', () => {
     expect(intent.dialog.rangeLabel).toBe('C4')
   })
 
-  it('clears the mark when the selection is already inside one', () => {
-    const intent = redactIntentFor(selection(), indexFor(MARKED, SHEETS), nameOf)
-    expect(intent.kind).toBe('clear')
-  })
-
-  it('clears the mark when the selection is one cell of a marked range', () => {
-    // A whole column marked, then one cell of it clicked: the reader means
-    // "stop hiding this", not "hide this one cell too".
+  it('does nothing when the selection is already inside a mark, or one cell of it', () => {
     const wide: SheetRedactionState[] = [
       {
         sheetName: 'Customers',
         marks: [{ startRow: 1, endRow: 9, startColumn: 1, endColumn: 1, label: 'client phone' }],
       },
     ]
-    const intent = redactIntentFor(selection(), indexFor(wide, SHEETS), nameOf)
-    expect(intent.kind).toBe('clear')
+    for (const states of [MARKED, wide])
+      expect(redactIntentFor(selection(), indexFor(states, SHEETS), nameOf).kind).toBe('ignore')
   })
 
   it('asks rather than clearing when the selection only partly overlaps', () => {
@@ -116,29 +110,34 @@ describe('what a right-click means', () => {
     expect(intent.kind).toBe('ask')
   })
 
-  it('shows a selection again that only looks hidden, or is hidden half by a mark', () => {
+  it('has "show" for what is hidden, "hide" for the rest, and "hide" never shows', () => {
     const look = { startRow: 2, endRow: 2, startColumn: 1, endColumn: 1 }
-    const at = (startRow: number, endRow: number) =>
-      redactIntentFor(selection({ startRow, endRow }), indexFor(MARKED, SHEETS), nameOf, [look])
-    expect(at(2, 2)).toEqual({ kind: 'clear' })
-    expect(at(1, 2)).toEqual({ kind: 'clear' })
-    expect(at(2, 3).kind).toBe('ask')
+    const index = indexFor(MARKED, SHEETS)
+    const at = (startRow: number, endRow: number, placesUnknown: boolean) => {
+      const request = selection({ startRow, endRow })
+      const items = redactItemsFor(request, index, [look], placesUnknown)
+      const { kind } = redactIntentFor(request, index, nameOf, [look], placesUnknown)
+      return [items.hide && 'hide', items.show && 'show', kind].filter(Boolean).join(' ')
+    }
+    // by a mark, by the colour, half by each; then hidden only in part
+    expect([at(1, 1, false), at(2, 2, false), at(1, 2, false)]).toEqual(
+      Array(3).fill('show ignore'),
+    )
+    expect([at(2, 3, false), at(3, 3, false)]).toEqual(Array(2).fill('hide ask'))
+    // while nobody knows the places, the colour alone has no label yet, a mark has one
+    expect([at(2, 2, true), at(1, 2, true), at(1, 1, true)]).toEqual([
+      'hide show ask',
+      'hide show ask',
+      'hide show ignore',
+    ])
   })
 
-  it('never shows a cell while "show" has an item of its own', () => {
-    const look = { startRow: 2, endRow: 2, startColumn: 1, endColumn: 1 }
-    const at = (startRow: number, endRow: number) =>
-      redactIntentFor(
-        selection({ startRow, endRow }),
-        indexFor(MARKED, SHEETS),
-        nameOf,
-        [look],
-        true,
-      ).kind
-    // the colour alone has no label yet, a mark has one
-    expect([at(2, 2), at(1, 2), at(1, 1)]).toEqual(['ask', 'ask', 'ignore'])
+  it('the app asks for both with the same cells', () => {
     const app = readFileSync(join(__dirname, '../src/renderer/App.tsx'), 'utf8')
     expect(app).toMatch(/looks,\s+marksRef\.current\.placesUnknown !== null,\s+\)/)
+    expect(app).toMatch(
+      /redactItemsFor\(\s+selection,\s+marksRef\.current\.onScreen\(\),\s+lookRef\.current\.shown\(selection\.sheetId, selection\),\s+marksRef\.current\.placesUnknown !== null,/,
+    )
   })
 
   it('does nothing for a sheet this workbook does not have', () => {
