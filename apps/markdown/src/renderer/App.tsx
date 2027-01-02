@@ -4,7 +4,7 @@ import {
   serializeMarkdown,
   type MarkdownSourceSnapshot,
 } from './markdown/roundtripSerializer'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ImageViewer,
   aiPanelInitiallyOpen,
@@ -89,6 +89,8 @@ import { TableMenu } from './components/TableMenu'
 import { FrontmatterPanel } from './components/FrontmatterPanel'
 import { AiAskPopover } from './components/AiAskPopover'
 import { AiPanel, type AiPreset, type MarkdownAiDeps } from './ai/AiPanel'
+import type { MarkdownMindDeps } from './ai/MarkdownMindPanel'
+import { useMindHost } from './ai/use-mind-host'
 import { EDIT_QUEUE_MAX, selectionForAnchor, type EditQueueItem } from './ai/edit-queue'
 import { addQueueAnchor, clearQueueAnchors, removeQueueAnchors } from './editor/aiQueueAnchors'
 import { DOCX_MAX_IMAGE_PX, exportDocxBytes } from './export/docxExport'
@@ -102,6 +104,16 @@ import { uiOp } from './editor/ops'
 import { cap, platform } from './capabilities'
 import { markdownAria, markdownWindowCommand } from './shortcuts'
 import { cleanDraftName } from '../shared/draft-name'
+
+// Loaded when a frame turns out to have Mind: its thread, cards and texts in every
+// language would otherwise be a good part of the web build's first load. A chunk that
+// cannot be fetched leaves the dock empty and the document open.
+const MarkdownMindPanel = lazy(() =>
+  import('./ai/MarkdownMindPanel').then(
+    ({ MarkdownMindPanel }) => ({ default: MarkdownMindPanel }),
+    () => ({ default: () => null }),
+  ),
+)
 
 type LoadStatus = 'loading' | 'ready' | 'error'
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed'
@@ -425,6 +437,13 @@ export default function App() {
     return window.markdownApi.onAiPreset?.(take)
   }, [aiEnabled, setAiPreset])
   const canEdit = cap('save')
+  // the document's Mind where the host grants it; a turn holds the page while it writes
+  const mind = useMindHost(status === 'ready' ? filePath : undefined)
+  const [mindHolds, setMindHolds] = useState(false)
+  const docGenerationRef = useRef(0)
+  const mindRewroteRef = useRef<((rewrites: Array<{ from: string; to: string }>) => void) | null>(
+    null,
+  )
 
   const markDirty = useCallback(() => {
     if (statusRef.current !== 'ready' || !cap('save')) return
@@ -654,6 +673,7 @@ export default function App() {
    */
   const loadFromPath = useCallback(
     (path: string, raw: string) => {
+      docGenerationRef.current++
       diskTextRef.current = raw
       overwriteRef.current = false
       setDiskNotice(null)
@@ -1005,6 +1025,7 @@ export default function App() {
           if (result.imageRewrites?.length) originalSourceRef.current = undefined
           if (result.imageRewrites?.length && editorRef.current) {
             applyImageRewrites(editorRef.current, result.imageRewrites)
+            mindRewroteRef.current?.(result.imageRewrites)
           }
           // the next save splices against what is now on disk: after image
           // rewrites that is writtenText paired with the rewritten document
@@ -1719,6 +1740,18 @@ export default function App() {
     onSaveOffer: (name) => void doSave('save', name || undefined),
   }
 
+  const mindDeps: MarkdownMindDeps = {
+    ...aiDeps,
+    rawFrontmatter: () => envelopeRef.current.frontmatter,
+    generation: () => docGenerationRef.current,
+    flushSource,
+    restoreEditable: () => {
+      const current = editorRef.current
+      if (current) syncEditorEditable(current, !cap('save') || uniworkRef.current.readOnly)
+    },
+    sourceText: () => (isSourceMode(textModeRef.current) ? currentFileText() : null),
+  }
+
   const fileName = filePath ? filePath.replace(/^.*[/\\]/, '') : null
   // no local "Saved" on a UniWork copy: the title-bar chip says whether the Save reached UniWork
   const statusText =
@@ -1856,7 +1889,32 @@ export default function App() {
               </button>
             )}
             {/* mounted only after the file is loaded so chat history resolves against the real path */}
-            {status === 'ready' && (
+            {status === 'ready' && mind && (
+              <Suspense fallback={null}>
+                <MarkdownMindPanel
+                  key={accountCut}
+                  host={mind}
+                  documentName={fileName ?? ''}
+                  deps={mindDeps}
+                  filePath={filePath}
+                  preset={aiPreset}
+                  handed={aiHanded}
+                  onCollapse={() => setAiOpen(false)}
+                  editQueue={editQueue}
+                  onQueueEditInstruction={queueUpdate}
+                  onQueueRemove={queueRemove}
+                  onQueueClear={queueClear}
+                  onQueueFocus={queueFocus}
+                  onQueueConsume={queueConsume}
+                  readOnly={uniwork.readOnly}
+                  open={aiOpen}
+                  sourceView={sourceViewOpen}
+                  rewritesRef={mindRewroteRef}
+                  onHoldChange={setMindHolds}
+                />
+              </Suspense>
+            )}
+            {status === 'ready' && mind === undefined && (
               <AiPanel
                 key={accountCut}
                 restoreHistory={accountCut === 0}
@@ -1945,7 +2003,7 @@ export default function App() {
                     <FrontmatterPanel
                       value={fmText}
                       onChange={onFrontmatterChange}
-                      readOnly={!canEdit || uniwork.readOnly}
+                      readOnly={!canEdit || uniwork.readOnly || mindHolds}
                     />
                   )}
                   <EditorContent editor={editor} />
@@ -1956,7 +2014,7 @@ export default function App() {
                   value={sourceText}
                   onChange={onSourceChange}
                   onFocusChange={onSourceFocusChange}
-                  readOnly={!canEdit || uniwork.readOnly}
+                  readOnly={!canEdit || uniwork.readOnly || mindHolds}
                   wrap={sourceWrap}
                   onToggleWrap={toggleSourceWrap}
                 />

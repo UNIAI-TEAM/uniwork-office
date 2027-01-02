@@ -88,6 +88,12 @@ export interface MindUsage {
   cache_write_tokens?: number
 }
 
+/** a picture the server made, as it hands it out: `data` is base64 */
+export interface MindPicture {
+  mime: string
+  data: string
+}
+
 export type MindEvent =
   | { event: 'run' }
   | { event: 'delta'; text: string }

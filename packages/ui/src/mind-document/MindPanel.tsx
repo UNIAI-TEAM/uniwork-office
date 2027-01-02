@@ -3,9 +3,11 @@
  * conversation the document holds, one box that both asks and edits, and the state the panel is in.
  * It draws with the Ask Mind thread and box, so it looks as Mind does everywhere.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, ReactElement, ReactNode } from 'react'
+import type { MindMapTreeNode } from '@genoffice/agent-core'
 import { isRtlLang } from '@genoffice/i18n'
+import { AiModelPicker, type AiModelPickerBridge } from '../AiModelPicker'
 import { AiQueueStrip } from '../AiQueueStrip'
 import { UniworkDisclosure, UniworkDisclosureShort } from '../ai-uniwork-composer'
 import { MindPlusGlyph } from '../mind-box/MindBox'
@@ -21,7 +23,14 @@ import { AskUniThread } from '../ask-uni/AskUniThread'
 import '../ask-uni/ask-uni.css'
 import { useFitRow } from './fit-row'
 import { MindHeader } from './MindHeader'
-import { MindButton, MindCard, MindState, MindWorkLine, workLineKey } from './MindNotices'
+import {
+  MindButton,
+  MindCard,
+  MindState,
+  MindWorkLine,
+  UNDO_KEYS,
+  workLineKey,
+} from './MindNotices'
 import { PlanCard } from './plan-card'
 import { ReviewCard } from './review-card'
 import type { MindPhase, MindSession } from './use-mind-session'
@@ -35,8 +44,8 @@ export interface MindPanelProps {
   elsewhere?: { id: string; title: string; onGoBack(): void } | undefined
   /** the host's own header controls (the side switch) */
   headerExtra?: ReactNode
-  /** the host's model picker, which stands beside the mode button */
-  modelPicker?: ReactNode
+  /** the editor's settings bridge: with it the model picker stands beside the mode button */
+  modelBridge?: AiModelPickerBridge | undefined
   /** the editor's chips of what goes with the question: the selection, attached files */
   chips?: ReactNode
   /**
@@ -56,12 +65,22 @@ export interface MindPanelProps {
   asking?: ReactNode
   /** what an empty chat offers to start with; `session.compose` puts one in the box */
   starters?: ReactNode
+  /**
+   * The editor's tools change the file with no preview: one sentence says so, and which key takes
+   * it back, until something is asked in the chat on screen
+   */
+  editsDirectly?: boolean
+  /**
+   * The card of a mind map a tool of the editor handed over, with the editor's own actions; it
+   * stands under the answer of its turn
+   */
+  mindMapCard?: ((tree: MindMapTreeNode) => ReactNode) | undefined
 }
 
 /** what the host puts in the box and around it */
 type BoxSlots = Pick<
   MindPanelProps,
-  | 'modelPicker'
+  | 'modelBridge'
   | 'chips'
   | 'control'
   | 'onAddFile'
@@ -69,6 +88,8 @@ type BoxSlots = Pick<
   | 'below'
   | 'asking'
   | 'starters'
+  | 'editsDirectly'
+  | 'mindMapCard'
 >
 
 /** the "+" of the editors: files, and the installed skills where there are any */
@@ -195,7 +216,18 @@ function Composer({
         </>
       }
       onPasteFiles={slots.onPasteFiles}
-      rowEnd={slots.modelPicker}
+      rowEnd={
+        slots.modelBridge ? (
+          // the Mind box has no Send to hold: the server says when it cannot answer
+          <AiModelPicker
+            bridge={slots.modelBridge}
+            lang={lang}
+            gatesSend={false}
+            initial={session.modelChoice.current}
+            onChoice={(choice) => (session.modelChoice.current = choice)}
+          />
+        ) : null
+      }
       value={value}
       onValueChange={setValue}
       onSend={() => {
@@ -294,6 +326,12 @@ function Chat({
           waiting={asked}
           {...(session.host?.feedback ? {} : { onFeedback: null })}
           quoteOf={session.quoteOf}
+          under={(answerId) => {
+            const maps = slots.mindMapCard ? session.mapsOf(answerId) : []
+            return maps.length > 0
+              ? maps.map((tree, i) => <Fragment key={i}>{slots.mindMapCard!(tree)}</Fragment>)
+              : null
+          }}
           rollBack={(messageId) => {
             const press = session.rollBack(messageId)
             return press && { label: mindText(lang, 'rollBack'), press }
@@ -309,7 +347,7 @@ function Chat({
           }
           // the queue or a card growing under the thread shortens it, as the work line does
           tail={{
-            key: `${workKey}:${waiting}:${session.review?.id ?? ''}:${asked}:${session.otherTurn ?? ''}:${slots.below ? 1 : 0}`,
+            key: `${workKey}:${waiting}:${session.review?.id ?? ''}:${asked}:${session.otherTurn ?? ''}:${slots.below ? 1 : 0}:${session.mapCount}`,
             node:
               workKey || session.review || slots.below ? (
                 <>
@@ -325,6 +363,10 @@ function Chat({
         <MindCard text={mindText(lang, 'otherTurn')}>
           <MindButton onClick={session.stopOther}>{mindText(lang, 'stopOther')}</MindButton>
         </MindCard>
+      ) : null}
+      {/* a turn's own line says how it is taken back: the two never stand together */}
+      {slots.editsDirectly && stream.state.status === 'idle' && !session.readOnly ? (
+        <p className="mind-doc-note">{mindText(lang, 'directEdit', { keys: UNDO_KEYS })}</p>
       ) : null}
       {session.noWebSearch ? <p className="mind-doc-note">{mindText(lang, 'noWeb')}</p> : null}
       {session.readOnly ? <p className="mind-doc-note">{mindText(lang, 'readOnly')}</p> : null}

@@ -23,4 +23,6 @@ export const nl = {
   diskReload: 'Opnieuw laden',
   diskKeepMine: 'Mijn versie behouden',
   diskOverwrite: 'Toch overschrijven',
+  aiEditsPaused:
+    'Mind werkt aan dit document. Je bewerkingen zijn gepauzeerd; stop Mind om door te gaan.',
 } satisfies Record<keyof typeof zh, string>

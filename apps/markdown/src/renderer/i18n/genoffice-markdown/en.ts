@@ -23,4 +23,5 @@ export const en = {
   diskReload: 'Reload',
   diskKeepMine: 'Keep mine',
   diskOverwrite: 'Overwrite anyway',
+  aiEditsPaused: 'Mind is working on this document. Your edits are paused; stop Mind to continue.',
 } satisfies Record<keyof typeof zh, string>

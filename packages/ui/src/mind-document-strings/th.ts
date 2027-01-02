@@ -4,6 +4,7 @@ export const th = {
   region: 'Mind',
   placeholder: 'ถาม หรือขอให้แก้ไข…',
   emptyTitle: 'ถาม Mind เกี่ยวกับเอกสารนี้ หรือให้ช่วยแก้ไข',
+  directEdit: 'Mind แก้ไขเอกสารโดยตรง กด {keys} เพื่อเลิกทำ',
   emptyBody: 'การสนทนาจะอยู่กับเอกสาร เปิดใหม่ก็ยังอยู่',
   newChat: 'การสนทนาใหม่',
   recent: 'การสนทนาล่าสุด',

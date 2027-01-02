@@ -4,6 +4,7 @@ export const nl = {
   region: 'Mind',
   placeholder: 'Stel een vraag of vraag om een wijziging…',
   emptyTitle: 'Vraag Mind over dit document of laat het wijzigen',
+  directEdit: 'Mind bewerkt het document direct. Druk op {keys} om het terug te draaien.',
   emptyBody: 'Het gesprek blijft bij het document en is er weer als u het opent.',
   newChat: 'Nieuw gesprek',
   recent: 'Recente gesprekken',

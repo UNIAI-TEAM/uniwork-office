@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import type { MindChange, MindEditorPort } from '@genoffice/agent-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createElement } from 'react'
+import { act, createElement } from 'react'
+import type { AiSettings } from '@genoffice/ai-provider/browser'
 import { askUniText } from '../src/strings-ask-uni'
 import {
   answer,
@@ -144,20 +145,43 @@ describe('mind document review', () => {
     expect(card()).toBeNull()
   })
 
-  it('stands the mode button beside the model picker, and asks with the chosen model', async () => {
+  const modelBridge = {
+    getSettings: async () =>
+      ({
+        uniworkModel: 'openai/served',
+        uniworkModels: ['anthropic/claude-x', 'openai/gpt-y'],
+        uniworkEfforts: ['low', 'high'],
+      }) as AiSettings,
+  }
+  const pick = async (selector: string) => {
+    await act(async () => panel.el.querySelector<HTMLElement>(selector)!.click())
+  }
+
+  it('stands the model picker beside the mode button, and asks with the chosen model', async () => {
     const { host, server } = fakeHost(BOUND, [answer('x')])
-    const picker = createElement('button', { type: 'button', className: 'picker' }, 'Tự động')
-    panel = await mountPanel(
-      { host, editor: previewing(), model: () => ({ model: 'sonnet', effort: 'high' }) },
-      { modelPicker: picker },
-    )
+    server.segments[0]!.push(answer('y'), answer('z'))
+    panel = await mountPanel({ host, editor: previewing() }, { modelBridge })
     const row = panel.el.querySelector('.mind-box-end')!
     const mode = row.querySelector('.askuni-mode-trigger')!
-    const model = row.querySelector('.picker')!
+    const chip = row.querySelector('.ai-model-chip')!
 
-    expect(mode.compareDocumentPosition(model) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    await panel.say('hello')
-    expect(server.starts[0]).toMatchObject({ model: 'sonnet', effort: 'high' })
+    expect(mode.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await panel.say('một')
+    expect(server.starts[0]).toMatchObject({ model: '', effort: 'low' })
+
+    await pick('.ai-model-chip')
+    await pick('[data-uniwork-model="anthropic/claude-x"]')
+    await pick('[data-uniwork-effort="high"]')
+    await panel.say('hai')
+    expect(server.starts[1]).toMatchObject({ model: 'anthropic/claude-x', effort: 'high' })
+
+    // an editor's own question stands where the box was: the chip goes, and its pick stays
+    await panel.render({ asking: createElement('p', null, '?') })
+    expect(panel.el.querySelector('.ai-model-chip')).toBeNull()
+    await panel.render({ asking: undefined })
+    await panel.say('ba')
+    expect(server.starts[2]).toMatchObject({ model: 'anthropic/claude-x', effort: 'high' })
+    expect(panel.el.querySelector('.ai-model-chip')?.textContent).toContain('claude')
   })
 
   it('saves the mode the person picks', async () => {

@@ -23,4 +23,6 @@ export const ja = {
   diskReload: '再読み込み',
   diskKeepMine: '自分の内容を保持',
   diskOverwrite: '上書きする',
+  aiEditsPaused:
+    'Mind がこのドキュメントを処理中です。あなたの編集は一時停止されています。続けるには Mind を停止してください。',
 } satisfies Record<keyof typeof zh, string>
