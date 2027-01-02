@@ -438,7 +438,10 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
     if (!entry) return { text: asked, scope }
     const excerpt = excerptOf(buildProjection(deps.access.getText(), map), entry)
     return {
-      text: buildSelectionInstruction({ sid, tag: entry.tag, excerpt, start: entry.range[0] }, asked),
+      text: buildSelectionInstruction(
+        { sid, tag: entry.tag, excerpt, start: entry.range[0] },
+        asked,
+      ),
       scope,
     }
   }
@@ -537,7 +540,7 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
         ref={asideRef}
         style={{ width: '100%' }}
         dir={lang === 'ar' || lang === 'he' ? 'rtl' : undefined}
-        className={`copilot${resizing ? ' ai-panel-resizing' : ''}`}
+        className={`copilot html-mind${resizing ? ' ai-panel-resizing' : ''}`}
       >
         <div
           className="ai-panel-resizer"

@@ -1782,6 +1782,11 @@ html.genoffice-popover-open .ribbon-tabs {
   text-overflow: ellipsis;
 }
 
+/* the Mind panel's empty state is narrower than the earlier one's: a card's name takes two lines */
+.html-mind .ai-intent-card-title {
+  white-space: normal;
+}
+
 .ai-intent-card-check {
   position: absolute;
   top: -5px;
