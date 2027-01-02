@@ -788,4 +788,8 @@ export const th = {
   appSampleSentence: 'สุนัขจิ้งจอกสีน้ำตาลที่ว่องไวกระโดดข้ามสุนัขขี้เกียจ',
   appFontColorUnderline: 'สีและเส้นใต้',
   appParaAsianCharSpacing: 'ระยะห่างอักขระ',
+  appAutoCrop: 'ครอบตัดอัตโนมัติ',
+  appCropMenu: 'ครอบตัด',
+  appFormatPicture: 'จัดรูปแบบรูปภาพ…',
+  appGroupMenu: 'จัดกลุ่ม',
 } satisfies Record<keyof typeof zh, string>

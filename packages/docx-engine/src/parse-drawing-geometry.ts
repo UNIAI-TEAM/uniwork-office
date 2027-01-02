@@ -10,6 +10,7 @@ import type {
   TextboxDisplay,
   ThemeColors,
   TextReflection,
+  TextShadow,
   TextFill,
   TextFillStop,
   TextFillRect,
@@ -881,6 +882,33 @@ export function textFillBeyondColor(
       : undefined
   }
   return fill
+}
+
+/** w14:shadow outer shadow (blur and distance in EMU, direction in 60000ths of a degree) */
+export function w14ShadowOf(rPr: XNode, theme?: ThemeColors | null): TextShadow | undefined {
+  const shadow = findChild(rPr, 'w14:shadow')
+  if (!shadow) return undefined
+  const rgb = w14ColorRgb(shadow, theme)
+  if (!rgb) return undefined
+  const attrs = attrsOf(shadow)
+  const emu = (name: string) => parseInt(attrs[name] ?? '', 10) || 0
+  const alpha = w14OpacityOf(shadow)
+  const scale = (name: string) => parseInt(attrs[name] ?? '', 10) || 100000
+  const shape = {
+    sx: scale('w14:sx'),
+    sy: scale('w14:sy'),
+    kx: emu('w14:kx'),
+    ky: emu('w14:ky'),
+    algn: attrs['w14:algn'] ?? 'b',
+  }
+  return {
+    color: rgbHex(rgb),
+    ...(alpha !== undefined ? { alpha } : {}),
+    blurPt: Math.round((emu('w14:blurRad') / 12700) * 100) / 100,
+    distPt: Math.round((emu('w14:dist') / 12700) * 100) / 100,
+    dirDeg: Math.round(emu('w14:dir') / 60000),
+    ...(shape.sx !== 100000 || shape.sy !== 100000 || shape.kx || shape.ky ? { shape } : {}),
+  }
 }
 
 /** the opacity Office's reflections fade out to, unless they say another */

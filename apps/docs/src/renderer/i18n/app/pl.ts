@@ -804,4 +804,8 @@ export const pl = {
   appSampleSentence: 'Szybki brązowy lis przeskakuje nad leniwym psem.',
   appFontColorUnderline: 'Kolor i podkreślenie',
   appParaAsianCharSpacing: 'Odstępy między znakami',
+  appAutoCrop: 'Przytnij automatycznie',
+  appCropMenu: 'Przytnij',
+  appFormatPicture: 'Formatuj obraz…',
+  appGroupMenu: 'Grupuj',
 } satisfies Record<keyof typeof zh, string>

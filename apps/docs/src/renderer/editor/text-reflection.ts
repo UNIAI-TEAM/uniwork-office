@@ -66,11 +66,14 @@ export function staticRunReflections(runs: readonly Run[] | null | undefined): s
   const seen = new Set<string>()
   for (const run of runs ?? []) {
     if (run.image || run.text === '\t') seen.add('x')
-    else if (run.rawRPr?.includes('<w14:reflection')) seen.add('x')
+    else if (run.textReflection) seen.add(`o:${keyOf(run.textReflection)}`)
+    else if (run.rawRPr?.includes('<w14:reflection') || run.fxOwn?.reflection !== undefined)
+      seen.add('x')
     else if (!run.text) continue
     else seen.add(run.styleId ? `c:${run.styleId}` : 'i')
   }
   if (seen.size === 0) return undefined
+  if ([...seen].some((d) => d.startsWith('o:'))) noteReflection()
   return seen.size === 1 && seen.has('i') ? undefined : JSON.stringify([...seen])
 }
 

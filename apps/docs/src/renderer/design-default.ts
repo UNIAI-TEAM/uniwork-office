@@ -8,6 +8,7 @@ import {
 import { defaultParagraphStyleId } from './style-gallery'
 import { marginsFitPage } from './components/MarginDialog'
 import type {
+  DrawingGrid,
   SectionSettings,
   StyleParaProps,
   ThemeColors,
@@ -61,6 +62,8 @@ export interface DesignDefault {
   font?: FontDefault
   /** Paragraph > Set as Default: what the default paragraph style of new blank documents takes */
   paragraph?: StyleParaProps
+  /** Drawing Grid > Default…: the grid new blank documents carry */
+  drawingGrid?: DrawingGrid
 }
 
 const KEY = 'uniwork.docs.designDefault'
@@ -107,20 +110,27 @@ function store(value: DesignDefault): void {
   }
 }
 
-/** the look replaces the kept one; the kept page setup, font and paragraph stay */
-export function saveDesignDefault(look: Omit<DesignDefault, 'page' | 'font' | 'paragraph'>): void {
+/** the look replaces the kept one; the kept page setup, font, paragraph and drawing grid stay */
+export function saveDesignDefault(
+  look: Omit<DesignDefault, 'page' | 'font' | 'paragraph' | 'drawingGrid'>,
+): void {
   const kept = loadDesignDefault()
   store({
     ...look,
     ...(kept?.page ? { page: kept.page } : {}),
     ...(kept?.font ? { font: kept.font } : {}),
     ...(kept?.paragraph ? { paragraph: kept.paragraph } : {}),
+    ...(kept?.drawingGrid ? { drawingGrid: kept.drawingGrid } : {}),
   })
 }
 
 /** the page setup replaces the kept one; the kept look stays */
 export function savePageDefault(page: PageDefault): void {
   store({ ...loadDesignDefault(), page })
+}
+
+export function saveDrawingGridDefault(drawingGrid: DrawingGrid): void {
+  store({ ...loadDesignDefault(), drawingGrid })
 }
 
 /** the font replaces the kept one; the kept look and page setup stay */
@@ -143,7 +153,8 @@ export async function withDesignDefault(
     !look?.spacing &&
     !look?.page &&
     !look?.font &&
-    !look?.styles
+    !look?.styles &&
+    !look?.drawingGrid
   )
     return blank
   const parsed = await parseDocx(blank)
@@ -179,6 +190,7 @@ export async function withDesignDefault(
     themeFonts: look.fonts,
     themeColors: look.colors,
     themeFormat: look.format,
+    drawingGrid: look.drawingGrid,
     ...(page && section && fits
       ? {
           section,

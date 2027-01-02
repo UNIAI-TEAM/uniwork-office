@@ -808,4 +808,8 @@ export const es = {
   appSampleSentence: 'El rápido zorro marrón salta sobre el perro perezoso.',
   appFontColorUnderline: 'Color y subrayado',
   appParaAsianCharSpacing: 'Espacio entre caracteres',
+  appAutoCrop: 'Recorte automático',
+  appCropMenu: 'Recortar',
+  appFormatPicture: 'Formato de imagen…',
+  appGroupMenu: 'Agrupar',
 } satisfies Record<keyof typeof zh, string>

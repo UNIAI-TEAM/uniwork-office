@@ -115,10 +115,10 @@ describe('Word’s Mind port', () => {
     // a save renumbers the blocks: not anything the person wrote
     outsideHistory(w.editor, (tr) => tr.setNodeAttribute(0, 'docxIndex', 3))
     expect(w.port.undoable!(point)).toBe(false)
-    expect(w.port.undoKeys!(point)).toEqual({ place: 'document', laterFirst: true })
+    expect(w.port.undoKeys!(point)).toEqual({ place: 'document', laterFirst: true, presses: 2 })
 
     w.editor.commands.undo()
-    expect(w.port.undoKeys!(point)).toEqual({ place: 'document', laterFirst: false })
+    expect(w.port.undoKeys!(point)).toEqual({ place: 'document', laterFirst: false, presses: 1 })
     w.editor.commands.undo()
     expect(w.editor.state.doc.textContent).toBe('Before')
     // taken back already: there is nothing to press for
@@ -173,7 +173,7 @@ describe('Word’s Mind port', () => {
     await w.run(() => void append(w.editor, ' after'))
     await w.end()
     type(w.editor, ' typed')
-    expect(w.port.undoKeys!(point)).toEqual({ place: 'document', laterFirst: true })
+    expect(w.port.undoKeys!(point)).toEqual({ place: 'document', laterFirst: true, presses: 2 })
 
     // what a reload does, without changing the document
     w.editor.unregisterPlugin('history')

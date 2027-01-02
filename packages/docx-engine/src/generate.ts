@@ -1,5 +1,6 @@
 import { decodeXmlText } from './xml-attributes'
 import { sdtCheckboxGlyphs, sdtCheckboxIsChecked, syncSdtCheckbox } from './checkbox-control'
+import { REFLECTION_END_ALPHA } from './parse-drawing-geometry'
 import type {
   CellMargins,
   CharIndents,
@@ -18,6 +19,11 @@ import type {
   AnchorWrapDistances,
   TextFill,
   TextboxVert,
+  TextFillStop,
+  TextGlow,
+  TextOutline,
+  TextReflection,
+  TextShadow,
 } from './types'
 import { noteTurnRoom, turnRoomEmu, turnedExtentOf } from './picture-turn'
 import { escapeXmlAttr, escapeXmlText } from './xml-utils'
@@ -3728,9 +3734,20 @@ function tableModelXml(
 /** rId / docPr placeholder of a picture inserted by the editor; saveDocx resolves
  *  it against SaveOptions.newPictures once the bytes land as a media part */
 export const NEW_PICTURE_TOKEN_PREFIX = 'aidocs-new-pic-'
+/** after a token, in the svgBlip's r:embed: the picture's SVG part rather than its bitmap */
+export const NEW_PICTURE_SVG_SUFFIX = '-svg'
+
+const SVG_BLIP_EXT_URI = '{96DAC541-7B7A-43D3-8B79-37D633B846F1}'
+const SVG_BLIP_NS = 'http://schemas.microsoft.com/office/drawing/2016/SVG/main'
+
+/** the a:ext that names a picture's SVG part beside its bitmap */
+export const svgBlipExt = (svgRId: string): string =>
+  `<a:ext uri="${SVG_BLIP_EXT_URI}"><asvg:svgBlip xmlns:asvg="${SVG_BLIP_NS}" r:embed="${svgRId}"/></a:ext>`
 
 export interface InlinePictureXmlOptions {
   rId: string
+  /** relationship of the picture's SVG part, when the bitmap at rId is its fallback */
+  svgRId?: string
   /** wp:docPr / pic:cNvPr id (a placeholder token until the save mints a real one) */
   docPrId: string | number
   widthPx: number
@@ -3782,6 +3799,9 @@ export function inlinePictureDrawingXml(o: InlinePictureXmlOptions): string {
   const room = turnRoomEmu(cx, cy, rot)
   const id = String(o.docPrId)
   const name = `Picture ${id}`
+  const blip = o.svgRId
+    ? `<a:blip r:embed="${o.rId}"><a:extLst>${svgBlipExt(o.svgRId)}</a:extLst></a:blip>`
+    : `<a:blip r:embed="${o.rId}"/>`
   return (
     '<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">' +
     `<wp:extent cx="${cx}" cy="${cy}"/>` +
@@ -3791,7 +3811,7 @@ export function inlinePictureDrawingXml(o: InlinePictureXmlOptions): string {
     '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
     '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
     `<pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr>` +
-    `<pic:blipFill><a:blip r:embed="${o.rId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<pic:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
     `<pic:spPr><a:xfrm${rot ? ` rot="${rot * 60000}"` : ''}${o.flipH ? ' flipH="1"' : ''}${o.flipV ? ' flipV="1"' : ''}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
     '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
     '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>'
@@ -4290,6 +4310,129 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
   return xml
 }
 
+const EMU_PER_POINT = 12700
+
+/** a w14 colour as the reader takes it back: w14:alpha is how transparent the colour is */
+function w14ColorXml(color: string, alpha: number | undefined): string {
+  const inner =
+    alpha !== undefined && alpha < 1
+      ? `<w14:alpha w14:val="${Math.round((1 - alpha) * 100000)}"/>`
+      : ''
+  const hex = escapeXmlAttr(color)
+  return inner
+    ? `<w14:srgbClr w14:val="${hex}">${inner}</w14:srgbClr>`
+    : `<w14:srgbClr w14:val="${hex}"/>`
+}
+
+function w14TextFillXml(color: string): string {
+  return `<w14:textFill><w14:solidFill>${w14ColorXml(color, undefined)}</w14:solidFill></w14:textFill>`
+}
+
+/** a brightness (-100..100 percent) as Office writes it on a colour: lumMod, with lumOff when brighter */
+function w14BrightnessXml(brightness: number): string {
+  const b = Math.max(-100, Math.min(100, brightness))
+  if (!Number.isFinite(b) || b === 0) return ''
+  const off = Math.round(Math.abs(b) * 1000)
+  return b > 0
+    ? `<w14:lumMod w14:val="${100000 - off}"/><w14:lumOff w14:val="${off}"/>`
+    : `<w14:lumMod w14:val="${100000 - off}"/>`
+}
+
+/** a w14:textFill as the reader takes it back: w14:alpha is how transparent the colour is */
+function w14TextFillXmlOf(fill: TextFill): string {
+  const color = (hex: string, alpha: number | undefined, lum = '') => {
+    const val = escapeXmlAttr(hex)
+    const inner =
+      lum +
+      (alpha !== undefined && alpha < 1
+        ? `<w14:alpha w14:val="${Math.round((1 - alpha) * 100000)}"/>`
+        : '')
+    return inner
+      ? `<w14:srgbClr w14:val="${val}">${inner}</w14:srgbClr>`
+      : `<w14:srgbClr w14:val="${val}"/>`
+  }
+  const stopColor = (stop: TextFillStop) => {
+    const lum = stop.base ? w14BrightnessXml(stop.brightness ?? 0) : ''
+    return lum ? color(stop.base!, stop.alpha, lum) : color(stop.color, stop.alpha)
+  }
+  if (fill.kind === 'none') return '<w14:textFill><w14:noFill/></w14:textFill>'
+  if (fill.kind === 'solid')
+    return `<w14:textFill><w14:solidFill>${color(fill.color, fill.alpha)}</w14:solidFill></w14:textFill>`
+  const stops = fill.stops
+    .map((stop) => `<w14:gs w14:pos="${Math.round(stop.pos * 100000)}">${stopColor(stop)}</w14:gs>`)
+    .join('')
+  const rect = fill.fillToRect ?? { l: 50000, t: 50000, r: 50000, b: 50000 }
+  const side = (value: number) => (Number.isFinite(value) ? Math.round(value) : 0)
+  const spread = fill.path
+    ? `<w14:path w14:path="${fill.path}"><w14:fillToRect w14:l="${side(rect.l)}" w14:t="${side(rect.t)}" w14:r="${side(rect.r)}" w14:b="${side(rect.b)}"/></w14:path>`
+    : `<w14:lin w14:ang="${Math.round(fill.angleDeg * 60000)}" w14:scaled="${fill.scaled ? 1 : 0}"/>`
+  return `<w14:textFill><w14:gradFill><w14:gsLst>${stops}</w14:gsLst>${spread}</w14:gradFill></w14:textFill>`
+}
+
+/** the literal colour of a raw solid w14:textFill; '' when the fill is solid in a scheme colour */
+function rawSolidFill(xml: string | undefined): string | undefined {
+  const solid = /^<w14:textFill>\s*<w14:solidFill>\s*<w14:(srgbClr|schemeClr)\b[^>]*>/.exec(
+    xml ?? '',
+  )
+  if (!solid) return undefined
+  return solid[1] === 'srgbClr' ? (rawAttr(solid[0], 'w14:val') ?? '').toUpperCase() : ''
+}
+
+function w14GlowXml(glow: TextGlow): string {
+  const rad = Math.round(glow.radiusPt * EMU_PER_POINT)
+  return `<w14:glow w14:rad="${rad}">${w14ColorXml(glow.color, glow.alpha)}</w14:glow>`
+}
+
+/** the corner or side Office anchors a shadow at: the one it is thrown away from */
+const SHADOW_ANCHORS: Record<number, string> = {
+  0: 'l',
+  45: 'tl',
+  90: 't',
+  135: 'tr',
+  180: 'r',
+  225: 'br',
+  270: 'b',
+  315: 'bl',
+}
+
+function w14ShadowXml(shadow: TextShadow): string {
+  const { sx, sy, kx, ky, algn } = shadow.shape ?? {
+    sx: 100000,
+    sy: 100000,
+    kx: 0,
+    ky: 0,
+    algn: SHADOW_ANCHORS[shadow.dirDeg] ?? 'tl',
+  }
+  return (
+    `<w14:shadow w14:blurRad="${Math.round(shadow.blurPt * EMU_PER_POINT)}" ` +
+    `w14:dist="${Math.round(shadow.distPt * EMU_PER_POINT)}" ` +
+    `w14:dir="${Math.round(shadow.dirDeg * 60000)}" ` +
+    `w14:sx="${sx}" w14:sy="${sy}" w14:kx="${kx}" w14:ky="${ky}" w14:algn="${escapeXmlAttr(algn)}">` +
+    `${w14ColorXml(shadow.color, shadow.alpha)}</w14:shadow>`
+  )
+}
+
+function w14ReflectionXml(reflection: TextReflection): string {
+  const pct = (v: number) => Math.round(v * 100000)
+  return (
+    `<w14:reflection w14:blurRad="${Math.round(reflection.blurPt * EMU_PER_POINT)}" ` +
+    `w14:stA="${pct(reflection.startAlpha)}" w14:stPos="0" w14:endA="${pct(reflection.endAlpha ?? REFLECTION_END_ALPHA)}" ` +
+    `w14:endPos="${pct(reflection.endPos)}" ` +
+    `w14:dist="${Math.round(reflection.distPt * EMU_PER_POINT)}" ` +
+    'w14:dir="5400000" w14:fadeDir="5400000" w14:sx="100000" w14:sy="-100000" ' +
+    'w14:kx="0" w14:ky="0" w14:algn="bl"/>'
+  )
+}
+
+function w14TextOutlineXml(outline: TextOutline): string {
+  return (
+    `<w14:textOutline w14:w="${Math.round(outline.widthPt * EMU_PER_POINT)}" ` +
+    'w14:cap="rnd" w14:cmpd="sng" w14:algn="ctr">' +
+    `<w14:solidFill>${w14ColorXml(outline.color, outline.alpha)}</w14:solidFill>` +
+    '<w14:prstDash w14:val="solid"/><w14:bevel/></w14:textOutline>'
+  )
+}
+
 /** CT_RPr child sequence (subset), for schema-ordered assembly and merging */
 export const RPR_CHILD_ORDER = [
   'w:rStyle',
@@ -4331,6 +4474,11 @@ export const RPR_CHILD_ORDER = [
   'w:eastAsianLayout',
   'w:specVanish',
   'w:oMath',
+  'w14:glow',
+  'w14:shadow',
+  'w14:reflection',
+  'w14:textOutline',
+  'w14:textFill',
   'w14:ligatures',
   'w14:numForm',
   'w14:numSpacing',
@@ -4367,6 +4515,11 @@ const RUN_MANAGED_GROUPS: Array<{ key: string; tags: string[] }> = [
   { key: 'otNumSpacing', tags: ['w14:numSpacing'] },
   { key: 'otSets', tags: ['w14:stylisticSets'] },
   { key: 'otAlts', tags: ['w14:cntxtAlts'] },
+  { key: 'fxGlow', tags: ['w14:glow'] },
+  { key: 'fxShadow', tags: ['w14:shadow'] },
+  { key: 'fxReflection', tags: ['w14:reflection'] },
+  { key: 'fxOutline', tags: ['w14:textOutline'] },
+  { key: 'fxFill', tags: ['w14:textFill'] },
   { key: 'rPrChange', tags: ['w:rPrChange'] },
 ]
 
@@ -4588,6 +4741,17 @@ function modelRPrChildren(run: Run, insideLink: boolean): PPrChild[] {
   if (run.rtl) out.push({ name: 'w:rtl', xml: '<w:rtl/>' })
   if (run.em && run.em !== 'none')
     out.push({ name: 'w:em', xml: `<w:em w:val="${escapeXmlAttr(run.em)}"/>` })
+  // the effects the editor set on the run; a cleared one writes nothing and its element goes
+  if (run.fxOwn?.glow) out.push({ name: 'w14:glow', xml: w14GlowXml(run.fxOwn.glow) })
+  if (run.fxOwn?.shadow) out.push({ name: 'w14:shadow', xml: w14ShadowXml(run.fxOwn.shadow) })
+  if (run.fxOwn?.reflection)
+    out.push({ name: 'w14:reflection', xml: w14ReflectionXml(run.fxOwn.reflection) })
+  if (run.fxOwn?.outline)
+    out.push({ name: 'w14:textOutline', xml: w14TextOutlineXml(run.fxOwn.outline) })
+  if (run.fxOwn?.textFill)
+    out.push({ name: 'w14:textFill', xml: w14TextFillXmlOf(run.fxOwn.textFill) })
+  else if (run.fxOwn?.fill && run.color)
+    out.push({ name: 'w14:textFill', xml: w14TextFillXml(run.color) })
   const otf = run.otf
   if (otf?.ligatures && otf.ligatures !== 'none')
     out.push({
@@ -4707,7 +4871,14 @@ export function mergeRPrModel(rawRPr: string, run: Run, insideLink: boolean): st
         const raw = rawAttr(rawOf('w:color'), 'w:val')
         // a theme-resolved model value never equals the cached literal; rebuilding
         // would materialize the theme link (same rule as rFonts above)
-        return raw === run.color || (run.themeColor !== undefined && run.color === run.themeColor)
+        return (
+          raw === run.color ||
+          (run.themeColor !== undefined && run.color === run.themeColor) ||
+          // the colour was read from the fill: the file has no w:color to compare
+          (raw === undefined &&
+            !!run.color &&
+            rawSolidFill(rawOf('w14:textFill')) === run.color.toUpperCase())
+        )
       }
       case 'size': {
         const raw = rawAttr(rawOf(cs ? 'w:szCs' : 'w:sz'), 'w:val')
@@ -4771,6 +4942,25 @@ export function mergeRPrModel(rawRPr: string, run: Run, insideLink: boolean): st
           (!!raw && !/^(0|false|off)$/.test(rawAttr(raw, 'w14:val') ?? '')) === run.otf.cntxtAlts
         )
       }
+      // undefined is "not touched in the editor": what the file says stays
+      case 'fxGlow':
+        return run.fxOwn?.glow === undefined
+      case 'fxShadow':
+        return run.fxOwn?.shadow === undefined
+      case 'fxReflection':
+        return run.fxOwn?.reflection === undefined
+      case 'fxOutline':
+        return run.fxOwn?.outline === undefined
+      // Word shows the fill, not w:color: a solid fill of the file follows a change of colour
+      case 'fxFill': {
+        if (run.fxOwn?.fill !== undefined || run.fxOwn?.textFill !== undefined) return false
+        const raw = rawOf('w14:textFill')
+        if (raw === undefined || groupEqual('color')) return true
+        // a gradient or an empty fill gives way to a colour picked over it, as in Word
+        const rawFill = rawSolidFill(raw)
+        if (rawFill === undefined) return false
+        return rawFill === '' && rawOf('w:color') === undefined
+      }
       case 'rPrChange':
         return !!rawOf('w:rPrChange') === !!run.rPrChange
       default:
@@ -4785,6 +4975,12 @@ export function mergeRPrModel(rawRPr: string, run: Run, insideLink: boolean): st
     if (rawRFonts && (run.font || run.fontAscii)) {
       // edited font slots merge into the original element instead of replacing it
       freshOut.push({ name: 'w:rFonts', xml: mergeRFontsXml(rawRFonts, run) })
+    } else if (
+      g.key === 'fxFill' &&
+      run.fxOwn?.fill === undefined &&
+      run.fxOwn?.textFill === undefined
+    ) {
+      if (run.color) freshOut.push({ name: 'w14:textFill', xml: w14TextFillXml(run.color) })
     } else {
       freshOut.push(...freshByGroup.get(g.key)!)
     }

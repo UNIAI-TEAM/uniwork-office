@@ -115,6 +115,7 @@ import type {
   TextboxParaDisplay,
   ThemeColors,
   ThemeFonts,
+  DrawingGrid,
 } from './types'
 import {
   isPictureWatermarkShape,
@@ -205,6 +206,10 @@ import {
   lineEndSizesOf,
   lnRefWidthPx,
   prstAdjustOf,
+  textFillBeyondColor,
+  w14ReflectionOf,
+  w14ShadowOf,
+  w14TextFillOf,
 } from './parse-drawing-geometry'
 import {
   IMAGE_RUN_CHILDREN,
@@ -637,6 +642,7 @@ export async function parseDocx(
           childXml,
           buildCtx,
         )
+        await attachImageVector(block, childXml, buildCtx)
         block.originalXml = xml.slice(part.start, part.end)
         // The control chain may be nested (an inner control around this child)
         // and a split control's bytes live on several parts: record the owning
@@ -705,6 +711,7 @@ export async function parseDocx(
       if (hyperlink) block.imageHlink = hyperlink
       if (!/<wp:docPr\b/.test(xml)) block.imageNoHlink = true
     }
+    await attachImageVector(block, xml, buildCtx)
     if (el.name === 'w:p') attachInlineContentControls(block, xml)
     attachRevisionRecords(block, xml)
     if (permRanges?.paragraphs.has(el.start)) block.permEditable = true
@@ -4053,6 +4060,7 @@ function extractTextboxes(
           align === 'center' ? Math.round((colWEmu - extentCx) / 2) : Math.round(colWEmu - extentCx)
       }
     }
+    const groupPath: number[] = []
     const pushShape = (
       shape: XNode,
       ctm: GroupCtm | null,
@@ -4072,6 +4080,7 @@ function extractTextboxes(
         // grouped shapes place absolutely at their mapped offset like Word
         box.floating = true
         box.grouped = true
+        if (groupPath.length > 0) box.groupPath = [...groupPath]
         if (inlineExtentPx > 0) box.inlineExtentPx = inlineExtentPx
         if (inlineExtentWidthPx > 0) box.inlineExtentWidthPx = inlineExtentWidthPx
       }
@@ -4119,6 +4128,7 @@ function extractTextboxes(
         if (Number.isFinite(y)) box.offsetYEmu = Math.round(ctm.ty + y * ctm.sy)
         box.floating = true
         box.grouped = true
+        if (groupPath.length > 0) box.groupPath = [...groupPath]
         if (inlineExtentPx > 0) box.inlineExtentPx = inlineExtentPx
         if (inlineExtentWidthPx > 0) box.inlineExtentWidthPx = inlineExtentWidthPx
       }
@@ -4144,12 +4154,19 @@ function extractTextboxes(
               findChild(findChild(node, 'wpg:grpSpPr') ?? {}, 'a:solidFill'),
               ctx.themeColors,
             ) ?? groupFill
-          walkShapes(
-            childrenOf(node),
-            composeGroupCtm(node, ctm ?? IDENTITY_CTM) ?? ctm,
-            fill,
-            nested,
-          )
+          const inner = composeGroupCtm(node, ctm ?? IDENTITY_CTM) ?? ctm
+          if (inner && !nested) {
+            // each box remembers the way down to it: the child it descends from, group by group
+            let index = 0
+            for (const child of childrenOf(node)) {
+              const member = ['wps:wsp', 'pic:pic', 'wpg:grpSp'].includes(nameOf(child) ?? '')
+              if (member) groupPath.push(index++)
+              walkShapes([child], inner, fill, nested)
+              if (member) groupPath.pop()
+            }
+          } else {
+            walkShapes(childrenOf(node), inner, fill, nested)
+          }
         } else {
           walkShapes(childrenOf(node), ctm, groupFill, nested || name === 'wps:wsp')
         }
@@ -5850,6 +5867,9 @@ function buildRun(
         image = { dataUrl, xml: drawingXml }
         const linkTarget = linkRId ? mediaByRid.get(linkRId) : undefined
         if (linkTarget && !linkTarget.startsWith('data:')) image.linkTarget = linkTarget
+        const svgRId = svgBlipRIdOf(drawingXml)
+        const vectorUrl = svgRId ? mediaByRid.get(svgRId) : undefined
+        if (vectorUrl) image.vectorUrl = vectorUrl
         const layers = groupPictureLayers(drawing, mediaByRid)
         if (layers) image.layers = layers
         else {
@@ -6039,12 +6059,18 @@ function buildRun(
     if (shdDisplay && shdDisplay !== run.shading) run.shadingDisplay = shdDisplay
     const outline = w14TextOutlineOf(rPr, theme)
     if (outline) run.textOutline = outline
+    const textFill = textFillBeyondColor(w14TextFillOf(rPr, theme), colorFrom(rPr, theme))
+    if (textFill) run.textFill = textFill
     const effect = TEXT_EFFECTS.find((e) => onOffOf(rPr, `w:${e}`))
     if (effect) run.textEffect = effect
     const dstrike = onOffOf(rPr, 'w:dstrike')
     if (dstrike !== undefined) run.dstrike = dstrike
     const glow = w14GlowOf(rPr, theme)
     if (glow) run.glow = glow
+    const shadow = w14ShadowOf(rPr, theme)
+    if (shadow) run.textShadow = shadow
+    const reflection = w14ReflectionOf(rPr)
+    if (reflection) run.textReflection = reflection
     const position = parseInt(attrsOf(findChild(rPr, 'w:position') ?? {})['w:val'] ?? '', 10)
     if (position) run.positionHalfPoints = position
     const em = attrsOf(findChild(rPr, 'w:em') ?? {})['w:val']
@@ -7788,12 +7814,32 @@ async function parseCompatibilityMode(zip: JSZip): Promise<number> {
 }
 
 /** settings.xml w:autoHyphenation + w:defaultTabStop (absent = Word's 720 twips) */
+function readDrawingGrid(xml: string): DrawingGrid | undefined {
+  const num = (name: string) => {
+    const val = new RegExp(`<w:${name}\\b[^>]*\\sw:val="(-?\\d+)"`).exec(xml)?.[1]
+    return val === undefined ? undefined : parseInt(val, 10)
+  }
+  const grid: DrawingGrid = {
+    horizontalSpacing: num('drawingGridHorizontalSpacing'),
+    verticalSpacing: num('drawingGridVerticalSpacing'),
+    displayHorizontalEvery: num('displayHorizontalDrawingGridEvery'),
+    displayVerticalEvery: num('displayVerticalDrawingGridEvery'),
+    ownOrigin: xmlFlagOn(xml, 'w:doNotUseMarginsForDrawingGridOrigin') || undefined,
+    horizontalOrigin: num('drawingGridHorizontalOrigin'),
+    verticalOrigin: num('drawingGridVerticalOrigin'),
+  }
+  for (const key of Object.keys(grid) as Array<keyof DrawingGrid>)
+    if (grid[key] === undefined) delete grid[key]
+  return Object.keys(grid).length > 0 ? grid : undefined
+}
+
 async function parseLayoutSettings(zip: JSZip): Promise<{
   autoHyphenation?: boolean
   defaultTabStopTwips?: number
   balanceDbcsSpacing?: boolean
   useFELayout?: boolean
   compressPunctuation?: boolean
+  drawingGrid?: DrawingGrid
   adjustLineHeightInTable?: boolean
   indentNotNumberingTabStop?: boolean
   doNotExpandShiftReturn?: boolean
@@ -7820,7 +7866,9 @@ async function parseLayoutSettings(zip: JSZip): Promise<{
       compatOn('useWord2013TrackBottomHyphenation'))
   const tab = /<w:defaultTabStop[^>]*w:val="(-?\d+)"/.exec(xml)
   const csc = /<w:characterSpacingControl[^>]*w:val="(\w+)"/.exec(xml)
+  const drawingGrid = readDrawingGrid(xml)
   return {
+    ...(drawingGrid ? { drawingGrid } : {}),
     ...(xmlFlagOn(xml, 'w:autoHyphenation') ? { autoHyphenation: true } : {}),
     ...(tab ? { defaultTabStopTwips: parseInt(tab[1], 10) } : {}),
     ...(xmlFlagOn(xml, 'w:balanceSingleByteDoubleByteWidth') ? { balanceDbcsSpacing: true } : {}),
@@ -9957,6 +10005,7 @@ async function tableBlipMedia(
     }
     for (const m of slice.matchAll(/<a:blip[^>]*r:(?:embed|link)\s*=\s*["']([^"']+)["']/g))
       rIds.add(m[1])
+    for (const m of slice.matchAll(SVG_BLIP_RE)) rIds.add(m[1])
     // legacy VML pictures and OLE previews inside cells (w:pict / w:object)
     for (const m of slice.matchAll(/<v:imagedata[^>]*r:id\s*=\s*["']([^"']+)["']/g)) rIds.add(m[1])
   }
@@ -10044,6 +10093,26 @@ async function resolveOleMath(xml: string, ctx: BuildContext): Promise<void> {
   }
 }
 
+/** the SVG a blip names beside its bitmap (Office 2016 svgBlip extension) */
+const SVG_BLIP_RE = /<\w+:svgBlip\b[^>]*r:embed\s*=\s*["']([^"']+)["']/g
+
+/** rId of the SVG part of the first picture of a drawing, when its blip names one */
+function svgBlipRIdOf(xml: string): string | undefined {
+  const blip = /<a:blip\b[^>]*?(\/?)>/.exec(xml)
+  if (!blip || blip[1]) return undefined
+  const end = xml.indexOf('</a:blip>', blip.index)
+  if (end === -1) return undefined
+  return new RegExp(SVG_BLIP_RE.source).exec(xml.slice(blip.index, end))?.[1]
+}
+
+/** the picture of an image block as its SVG, when the file carries one */
+async function attachImageVector(block: Block, xml: string, ctx: BuildContext): Promise<void> {
+  if (block.type !== 'image' || !block.imageDataUrl) return
+  const path = relPartPath(ctx, svgBlipRIdOf(xml))
+  const url = path ? await mediaPartDataUrl(ctx.zip, path) : null
+  if (url) block.imageVectorUrl = url
+}
+
 /** drawing kinds that need a display path of their own rather than a run image */
 const RICH_DRAWING_RE = /<c:chart|<cx:chart|<dgm:|r:dm=|<lc:lockedCanvas|<wps:wsp|<w:txbxContent/
 
@@ -10073,6 +10142,7 @@ async function resolveBlipMedia(xml: string, ctx: BuildContext): Promise<void> {
     ...xml.matchAll(/<a:blip[^>]*r:embed\s*=\s*["']([^"']+)["']/g),
     ...xml.matchAll(/<a:blip[^>]*r:link\s*=\s*["']([^"']+)["']/g),
     ...xml.matchAll(/<v:imagedata[^>]*r:id\s*=\s*["']([^"']+)["']/g),
+    ...xml.matchAll(SVG_BLIP_RE),
   ]
   for (const m of refs) {
     const rId = m[1]

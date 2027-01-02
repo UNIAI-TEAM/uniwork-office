@@ -792,4 +792,8 @@ export const vi = {
   appSampleSentence: 'Con cáo nâu nhanh nhẹn nhảy qua con chó lười.',
   appFontColorUnderline: 'Màu và gạch dưới',
   appParaAsianCharSpacing: 'Giãn cách ký tự',
+  appAutoCrop: 'Tự động cắt xén',
+  appCropMenu: 'Cắt xén',
+  appFormatPicture: 'Định dạng ảnh…',
+  appGroupMenu: 'Nhóm',
 } satisfies Record<keyof typeof zh, string>

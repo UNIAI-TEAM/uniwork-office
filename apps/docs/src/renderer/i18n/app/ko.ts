@@ -817,4 +817,8 @@ export const ko = {
   appSampleSentence: '날쌘 갈색 여우가 게으른 개를 뛰어넘습니다.',
   appFontColorUnderline: '색 및 밑줄',
   appParaAsianCharSpacing: '문자 간격',
+  appAutoCrop: '자동 자르기',
+  appCropMenu: '자르기',
+  appFormatPicture: '그림 서식…',
+  appGroupMenu: '그룹',
 } satisfies Record<keyof typeof zh, string>

@@ -6,6 +6,7 @@ import { isInTable, mergeCells, selectedRect, splitCell } from '@tiptap/pm/table
 import type { DocDefaults, Run, StyleInfo, TextboxDisplay } from '@genoffice/docx-engine'
 import { getActiveSubEditor } from '../editor/active-editor'
 import { shapeWrapOf } from '../editor/floating-z-order'
+import { graphicSelected } from '../editor/graphics-fill'
 import { changePictureEditor, pictureEditSource } from '../editor/picture-bytes'
 import { selectedBoxIndex } from '../editor/selected-box'
 import { commandCellsSelection } from '../editor/table-ops'
@@ -43,6 +44,8 @@ export interface RibbonFormatState {
   pictureChangeable: boolean
   /** Crop and Remove Background can open on the selected picture */
   pictureEditable: boolean
+  /** the selected picture is drawn from an SVG (an icon): Graphics Fill applies */
+  graphicSelected: boolean
   /** the selected picture is a photo box of a multi-drawing paragraph: Arrange only */
   pictureBox: boolean
   imageDataUrl: string | null
@@ -130,6 +133,7 @@ export const EMPTY_FORMAT_STATE: RibbonFormatState = {
   inlinePicture: false,
   pictureChangeable: false,
   pictureEditable: false,
+  graphicSelected: false,
   pictureBox: false,
   imageDataUrl: null,
   imageWrap: null,
@@ -344,6 +348,7 @@ export function computeFormatState(
     inlinePicture: !!inlinePic,
     pictureChangeable: imageSelected && changePictureEditor(editor) !== null,
     pictureEditable: imageSelected && pictureEditSource(editor) !== null,
+    graphicSelected: imageSelected && graphicSelected(editor),
     pictureBox,
     imageDataUrl: inlinePic
       ? str(inlinePic.dataUrl)

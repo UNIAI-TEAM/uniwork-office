@@ -805,4 +805,8 @@ export const it = {
   appSampleSentence: 'La rapida volpe marrone salta sopra il cane pigro.',
   appFontColorUnderline: 'Colore e sottolineatura',
   appParaAsianCharSpacing: 'Spaziatura caratteri',
+  appAutoCrop: 'Ritaglio automatico',
+  appCropMenu: 'Ritaglia',
+  appFormatPicture: 'Formato immagine…',
+  appGroupMenu: 'Raggruppa',
 } satisfies Record<keyof typeof zh, string>

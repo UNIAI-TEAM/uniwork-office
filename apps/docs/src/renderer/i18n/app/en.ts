@@ -794,4 +794,8 @@ export const en = {
   appSampleSentence: 'The quick brown fox jumps over the lazy dog.',
   appFontColorUnderline: 'Color & Underline',
   appParaAsianCharSpacing: 'Character Spacing',
+  appAutoCrop: 'Auto Crop',
+  appCropMenu: 'Crop',
+  appFormatPicture: 'Format Picture…',
+  appGroupMenu: 'Group',
 } satisfies Record<keyof typeof zh, string>

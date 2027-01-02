@@ -811,4 +811,8 @@ export const nl = {
   appSampleSentence: 'De snelle bruine vos springt over de luie hond.',
   appFontColorUnderline: 'Kleur en onderstreping',
   appParaAsianCharSpacing: 'Tekenafstand',
+  appAutoCrop: 'Automatisch bijsnijden',
+  appCropMenu: 'Bijsnijden',
+  appFormatPicture: 'Afbeelding opmaken…',
+  appGroupMenu: 'Groeperen',
 } satisfies Record<keyof typeof zh, string>

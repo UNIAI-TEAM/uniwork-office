@@ -328,6 +328,9 @@ const tMain = createI18n({
     menuAlignRight: '右对齐',
     menuAlignJustify: '两端对齐',
     menuFont: '字体…',
+    menuTextEffects: '文本效果…',
+    menuUndoNamed: '撤销{name}',
+    menuRedoNamed: '重做{name}',
     menuParagraph: '段落…',
     menuTools: '工具',
     menuTable: '表格',
@@ -444,6 +447,9 @@ const tMain = createI18n({
     menuAlignRight: 'Align Right',
     menuAlignJustify: 'Justify',
     menuFont: 'Font…',
+    menuTextEffects: 'Text Effects…',
+    menuUndoNamed: 'Undo {name}',
+    menuRedoNamed: 'Redo {name}',
     menuParagraph: 'Paragraph…',
     menuTools: 'Tools',
     menuTable: 'Table',
@@ -562,6 +568,9 @@ const tMain = createI18n({
     menuAlignRight: 'Jobbra igazítás',
     menuAlignJustify: 'Sorkizárt',
     menuFont: 'Betűtípus…',
+    menuTextEffects: 'Szövegeffektusok…',
+    menuUndoNamed: 'Visszavonás: {name}',
+    menuRedoNamed: 'Újra: {name}',
     menuParagraph: 'Bekezdés…',
     menuTools: 'Eszközök',
     menuTable: 'Táblázat',
@@ -678,6 +687,9 @@ const tMain = createI18n({
     menuAlignRight: 'Căn phải',
     menuAlignJustify: 'Căn đều',
     menuFont: 'Phông chữ…',
+    menuTextEffects: 'Hiệu ứng Văn bản…',
+    menuUndoNamed: 'Hoàn tác {name}',
+    menuRedoNamed: 'Làm lại {name}',
     menuParagraph: 'Đoạn văn…',
     menuTools: 'Công cụ',
     menuTable: 'Bảng',
@@ -793,6 +805,9 @@ const tMain = createI18n({
     menuAlignRight: '右揃え',
     menuAlignJustify: '両端揃え',
     menuFont: 'フォント…',
+    menuTextEffects: '文字の効果…',
+    menuUndoNamed: '元に戻す: {name}',
+    menuRedoNamed: 'やり直す: {name}',
     menuParagraph: '段落…',
     menuTools: 'ツール',
     menuTable: '表',
@@ -909,6 +924,9 @@ const tMain = createI18n({
     menuAlignRight: '오른쪽 맞춤',
     menuAlignJustify: '양쪽 맞춤',
     menuFont: '글꼴…',
+    menuTextEffects: '텍스트 효과…',
+    menuUndoNamed: '{name} 실행 취소',
+    menuRedoNamed: '{name} 다시 실행',
     menuParagraph: '단락…',
     menuTools: '도구',
     menuTable: '표',
@@ -1026,6 +1044,9 @@ const tMain = createI18n({
     menuAlignRight: 'Aligner à droite',
     menuAlignJustify: 'Justifier',
     menuFont: 'Police…',
+    menuTextEffects: 'Effets de texte…',
+    menuUndoNamed: 'Annuler {name}',
+    menuRedoNamed: 'Rétablir {name}',
     menuParagraph: 'Paragraphe…',
     menuTools: 'Outils',
     menuTable: 'Tableau',
@@ -1143,6 +1164,9 @@ const tMain = createI18n({
     menuAlignRight: 'Rechtsbündig',
     menuAlignJustify: 'Blocksatz',
     menuFont: 'Schriftart…',
+    menuTextEffects: 'Texteffekte…',
+    menuUndoNamed: 'Rückgängig: {name}',
+    menuRedoNamed: 'Wiederholen: {name}',
     menuParagraph: 'Absatz…',
     menuTools: 'Extras',
     menuTable: 'Tabelle',
@@ -1259,6 +1283,9 @@ const tMain = createI18n({
     menuAlignRight: 'Alinear a la derecha',
     menuAlignJustify: 'Justificar',
     menuFont: 'Fuente…',
+    menuTextEffects: 'Efectos de texto…',
+    menuUndoNamed: 'Deshacer {name}',
+    menuRedoNamed: 'Rehacer {name}',
     menuParagraph: 'Párrafo…',
     menuTools: 'Herramientas',
     menuTable: 'Tabla',
@@ -1374,6 +1401,9 @@ const tMain = createI18n({
     menuAlignRight: 'จัดชิดขวา',
     menuAlignJustify: 'จัดชิดขอบ',
     menuFont: 'ฟอนต์…',
+    menuTextEffects: 'เอฟเฟ็กต์ข้อความ…',
+    menuUndoNamed: 'เลิกทำ {name}',
+    menuRedoNamed: 'ทำซ้ำ {name}',
     menuParagraph: 'ย่อหน้า…',
     menuTools: 'เครื่องมือ',
     menuTable: 'ตาราง',
@@ -1490,6 +1520,9 @@ const tMain = createI18n({
     menuAlignRight: 'Rata Kanan',
     menuAlignJustify: 'Rata Kiri Kanan',
     menuFont: 'Font…',
+    menuTextEffects: 'Efek Teks…',
+    menuUndoNamed: 'Urungkan {name}',
+    menuRedoNamed: 'Ulangi {name}',
     menuParagraph: 'Paragraf…',
     menuTools: 'Alat',
     menuTable: 'Tabel',
@@ -1606,6 +1639,9 @@ const tMain = createI18n({
     menuAlignRight: 'По правому краю',
     menuAlignJustify: 'По ширине',
     menuFont: 'Шрифт…',
+    menuTextEffects: 'Текстовые эффекты…',
+    menuUndoNamed: 'Отменить: {name}',
+    menuRedoNamed: 'Повторить: {name}',
     menuParagraph: 'Абзац…',
     menuTools: 'Сервис',
     menuTable: 'Таблица',
@@ -1722,6 +1758,9 @@ const tMain = createI18n({
     menuAlignRight: 'محاذاة إلى اليمين',
     menuAlignJustify: 'ضبط',
     menuFont: 'الخط…',
+    menuTextEffects: 'تأثيرات النص…',
+    menuUndoNamed: 'تراجع عن {name}',
+    menuRedoNamed: 'إعادة {name}',
     menuParagraph: 'فقرة…',
     menuTools: 'أدوات',
     menuTable: 'جدول',
@@ -1838,6 +1877,9 @@ const tMain = createI18n({
     menuAlignRight: 'Alinhar à Direita',
     menuAlignJustify: 'Justificar',
     menuFont: 'Fonte…',
+    menuTextEffects: 'Efeitos de Texto…',
+    menuUndoNamed: 'Desfazer {name}',
+    menuRedoNamed: 'Refazer {name}',
     menuParagraph: 'Parágrafo…',
     menuTools: 'Ferramentas',
     menuTable: 'Tabela',
@@ -1954,6 +1996,9 @@ const tMain = createI18n({
     menuAlignRight: 'Allinea a destra',
     menuAlignJustify: 'Giustifica',
     menuFont: 'Carattere…',
+    menuTextEffects: 'Effetti di testo…',
+    menuUndoNamed: 'Annulla {name}',
+    menuRedoNamed: 'Ripeti {name}',
     menuParagraph: 'Paragrafo…',
     menuTools: 'Strumenti',
     menuTable: 'Tabella',
@@ -2070,6 +2115,9 @@ const tMain = createI18n({
     menuAlignRight: 'Wyrównaj do prawej',
     menuAlignJustify: 'Wyjustuj',
     menuFont: 'Czcionka…',
+    menuTextEffects: 'Efekty tekstowe…',
+    menuUndoNamed: 'Cofnij: {name}',
+    menuRedoNamed: 'Ponów: {name}',
     menuParagraph: 'Akapit…',
     menuTools: 'Narzędzia',
     menuTable: 'Tabela',
@@ -2186,6 +2234,9 @@ const tMain = createI18n({
     menuAlignRight: 'Zarovnat vpravo',
     menuAlignJustify: 'Zarovnat do bloku',
     menuFont: 'Písmo…',
+    menuTextEffects: 'Textové efekty…',
+    menuUndoNamed: 'Zpět: {name}',
+    menuRedoNamed: 'Znovu: {name}',
     menuParagraph: 'Odstavec…',
     menuTools: 'Nástroje',
     menuTable: 'Tabulka',
@@ -2302,6 +2353,9 @@ const tMain = createI18n({
     menuAlignRight: 'Rechts uitlijnen',
     menuAlignJustify: 'Uitvullen',
     menuFont: 'Lettertype…',
+    menuTextEffects: 'Teksteffecten…',
+    menuUndoNamed: 'Ongedaan maken: {name}',
+    menuRedoNamed: 'Opnieuw: {name}',
     menuParagraph: 'Alinea…',
     menuTools: 'Extra',
     menuTable: 'Tabel',
@@ -2418,6 +2472,9 @@ const tMain = createI18n({
     menuAlignRight: 'Jajar Kanan',
     menuAlignJustify: 'Justifikasi',
     menuFont: 'Fon…',
+    menuTextEffects: 'Kesan Teks…',
+    menuUndoNamed: 'Buat Asal {name}',
+    menuRedoNamed: 'Buat Semula {name}',
     menuParagraph: 'Perenggan…',
     menuTools: 'Alat',
     menuTable: 'Jadual',
@@ -2533,6 +2590,9 @@ const tMain = createI18n({
     menuAlignRight: 'יישור לימין',
     menuAlignJustify: 'יישור לשני הצדדים',
     menuFont: 'גופן…',
+    menuTextEffects: 'אפקטי טקסט…',
+    menuUndoNamed: 'בטל {name}',
+    menuRedoNamed: 'בצע שוב {name}',
     menuParagraph: 'פסקה…',
     menuTools: 'כלים',
     menuTable: 'טבלה',
@@ -2649,6 +2709,9 @@ const tMain = createI18n({
     menuAlignRight: 'दाएँ संरेखित करें',
     menuAlignJustify: 'जस्टिफ़ाई करें',
     menuFont: 'फ़ॉन्ट…',
+    menuTextEffects: 'पाठ प्रभाव…',
+    menuUndoNamed: '{name} पूर्ववत करें',
+    menuRedoNamed: '{name} फिर से करें',
     menuParagraph: 'अनुच्छेद…',
     menuTools: 'उपकरण',
     menuTable: 'तालिका',
@@ -2763,6 +2826,9 @@ const tMain = createI18n({
     menuAlignRight: '靠右對齊',
     menuAlignJustify: '左右對齊',
     menuFont: '字型…',
+    menuTextEffects: '文字效果…',
+    menuUndoNamed: '復原{name}',
+    menuRedoNamed: '重做{name}',
     menuParagraph: '段落…',
     menuTools: '工具',
     menuTable: '表格',
@@ -5821,6 +5887,14 @@ function activeViewMenuState(): { aiSidebar: boolean; darkCanvas: boolean } {
   )
 }
 
+/** the step each tab's Undo and Redo would take, which the Edit menu names ("Undo Typing") */
+const historyNamesByWebContents = new Map<number, { undo?: string; redo?: string }>()
+
+function activeHistoryNames(): { undo?: string; redo?: string } {
+  const id = activeDocsWebContents()?.id
+  return (id !== undefined ? historyNamesByWebContents.get(id) : undefined) ?? {}
+}
+
 /** shell-injected items appended to the File menu (e.g. Back to Home); persists
  * across the internal rebuilds pushRecent() triggers */
 let extraFileMenuItems: MenuItemConstructorOptions[] = []
@@ -5841,6 +5915,7 @@ export function setDocsMenuGate(gate: () => boolean): void {
 
 export function buildDocsMenu(): void {
   if (docsMenuGate && !docsMenuGate()) return
+  const history = activeHistoryNames()
   const isMac = process.platform === 'darwin'
   const acc = (item: DocsMenuShortcut) => docsMenuAccelerator(item, isMac ? 'mac' : 'win')
   // Opening a menu must not trigger an automount; validate when the user opens a file.
@@ -5912,10 +5987,14 @@ export function buildDocsMenu(): void {
     {
       label: tm('menuEdit'),
       submenu: [
-        { label: tm('menuUndo'), accelerator: acc('undo'), click: () => sendCommand('undo') },
+        {
+          label: history.undo ? tm('menuUndoNamed', { name: history.undo }) : tm('menuUndo'),
+          accelerator: acc('undo'),
+          click: () => sendCommand('undo'),
+        },
         {
           // Word's Ctrl+Y / Cmd+Y; Shift+Ctrl+Z still redoes through the editor keymap
-          label: tm('menuRedo'),
+          label: history.redo ? tm('menuRedoNamed', { name: history.redo }) : tm('menuRedo'),
           accelerator: acc('redo'),
           click: () => sendCommand('redo'),
         },
@@ -6046,6 +6125,10 @@ export function buildDocsMenu(): void {
           label: tm('menuFont'),
           accelerator: acc('font'),
           click: () => sendCommand('font-dialog'),
+        },
+        {
+          label: tm('menuTextEffects'),
+          click: () => sendCommand('text-effects-dialog'),
         },
         {
           // menu-only: Word's Ctrl+Alt+M inserts a comment (docs-072)
@@ -6312,6 +6395,21 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
 // docs' dirty state is a composite flag in the renderer; the main process doesn't mirror it and queries once at close time.
 const closeState = createCloseStateQuery()
 const closeSaveWaiters = new Map<number, (ok: boolean) => void>()
+
+ipcMain.on('docs:history-names', (event, names: unknown) => {
+  const s = names as { undo?: unknown; redo?: unknown } | null
+  const label = (text: unknown) =>
+    typeof text === 'string' && text.trim() ? text.trim().slice(0, 80) : undefined
+  const next = { undo: label(s?.undo), redo: label(s?.redo) }
+  const id = event.sender.id
+  if (!historyNamesByWebContents.has(id))
+    event.sender.once('destroyed', () => historyNamesByWebContents.delete(id))
+  const previous = historyNamesByWebContents.get(id)
+  historyNamesByWebContents.set(id, next)
+  // a built item's label cannot change, so new wording takes a rebuild
+  if (previous?.undo === next.undo && previous?.redo === next.redo) return
+  if (id === activeDocsWebContents()?.id) buildDocsMenu()
+})
 
 ipcMain.on('docs:view-menu-state', (event, state: unknown) => {
   const s = state as { aiSidebar?: unknown; darkCanvas?: unknown } | null

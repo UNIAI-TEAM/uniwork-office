@@ -781,4 +781,8 @@ export const ar = {
   appSampleSentence: 'يقفز الثعلب البني السريع فوق الكلب الكسول.',
   appFontColorUnderline: 'اللون والتسطير',
   appParaAsianCharSpacing: 'تباعد الأحرف',
+  appAutoCrop: 'اقتصاص تلقائي',
+  appCropMenu: 'اقتصاص',
+  appFormatPicture: 'تنسيق الصورة…',
+  appGroupMenu: 'تجميع',
 } satisfies Record<keyof typeof zh, string>

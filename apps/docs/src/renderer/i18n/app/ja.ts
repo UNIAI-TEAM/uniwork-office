@@ -825,4 +825,8 @@ export const ja = {
   appSampleSentence: '素早い茶色の狐がのろまな犬を飛び越える。',
   appFontColorUnderline: '色と下線',
   appParaAsianCharSpacing: '文字幅と間隔',
+  appAutoCrop: '自動トリミング',
+  appCropMenu: 'トリミング',
+  appFormatPicture: '図の書式設定…',
+  appGroupMenu: 'グループ化',
 } satisfies Record<keyof typeof zh, string>

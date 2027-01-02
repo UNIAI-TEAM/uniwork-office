@@ -804,4 +804,8 @@ export const hu = {
   appSampleSentence: 'A gyors barna róka átugrik a lusta kutya felett.',
   appFontColorUnderline: 'Szín és aláhúzás',
   appParaAsianCharSpacing: 'Betűköz',
+  appAutoCrop: 'Automatikus körülvágás',
+  appCropMenu: 'Körülvágás',
+  appFormatPicture: 'Kép formázása…',
+  appGroupMenu: 'Csoportosítás',
 } satisfies Record<keyof typeof zh, string>

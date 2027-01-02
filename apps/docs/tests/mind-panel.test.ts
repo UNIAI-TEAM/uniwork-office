@@ -229,7 +229,7 @@ describe('Word’s Mind dock', () => {
     })
     await settle()
     expect(button(mindText(lang, 'undo'))).toBeNull()
-    const undo = mindText(lang, 'undoKeysDocument', { keys: 'Ctrl+Z' })
+    const undo = mindText(lang, 'undoKeysDocumentTimes', { keys: 'Ctrl+Z', count: '2' })
     expect(el.textContent).toContain(mindText(lang, 'undoKeysLater', { undo }))
 
     // the keys take back what the person typed first, then the turn

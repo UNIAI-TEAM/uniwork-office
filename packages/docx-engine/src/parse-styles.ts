@@ -29,7 +29,12 @@ import {
   themeLangEaSlotFont,
   themedRFonts,
 } from './parse-props'
-import { w14ReflectionOf, w14TextOutlineOf } from './parse-drawing-geometry'
+import {
+  textFillBeyondColor,
+  w14ReflectionOf,
+  w14TextFillOf,
+  w14TextOutlineOf,
+} from './parse-drawing-geometry'
 import { xmlFlagOn } from './section'
 import type {
   DocDefaults,
@@ -514,6 +519,7 @@ export async function parseStyles(
     'bdr',
     'shading',
     'textOutline',
+    'textFill',
     'textReflection',
   ] as const
   for (const [fromId, toId] of linkedIds) {
@@ -804,6 +810,8 @@ function styleDisplayOf(
     if (shading) display.shading = shading
     const outline = w14TextOutlineOf(rPr, theme)
     if (outline) display.textOutline = outline
+    const textFill = textFillBeyondColor(w14TextFillOf(rPr, theme), display.color)
+    if (textFill) display.textFill = textFill
     if (findChild(rPr, 'w14:reflection')) display.textReflection = w14ReflectionOf(rPr) ?? null
     // w:specVanish marks a style separator, not hidden text
     const vanish = onOffOf(rPr, 'w:vanish')

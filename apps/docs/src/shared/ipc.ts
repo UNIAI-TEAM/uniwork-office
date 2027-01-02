@@ -244,6 +244,7 @@ export type MenuCommand =
   | 'insert-equation'
   | 'insert-comment'
   | 'font-dialog'
+  | 'text-effects-dialog'
   | 'paragraph-dialog'
   | 'bold'
   | 'italic'
@@ -998,6 +999,8 @@ export interface DesktopApi {
   /** Close guard chose "Save": main process asks the renderer to run the full save flow */
   onCloseSaveRequest(handler: () => void): () => void
   reportCloseSaveResult(ok: boolean): void
+  /** name the steps the native Edit menu's Undo and Redo would take */
+  reportHistoryNames?(names: { undo: string | null; redo: string | null }): void
   /** keep the native View menu's checkbox items in sync with renderer state */
   reportViewMenuState(state: { aiSidebar: boolean; darkCanvas: boolean }): void
   /** web frame only (SIZE-F1): notify the host that the document was refused on open */

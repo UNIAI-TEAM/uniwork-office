@@ -796,4 +796,8 @@ export const hi = {
   appSampleSentence: 'फुर्तीली भूरी लोमड़ी आलसी कुत्ते के ऊपर से कूदती है।',
   appFontColorUnderline: 'रंग और रेखांकन',
   appParaAsianCharSpacing: 'वर्ण स्पेसिंग',
+  appAutoCrop: 'स्वतः क्रॉप',
+  appCropMenu: 'क्रॉप करें',
+  appFormatPicture: 'चित्र स्वरूपित करें…',
+  appGroupMenu: 'समूहीकृत करें',
 } satisfies Record<keyof typeof zh, string>

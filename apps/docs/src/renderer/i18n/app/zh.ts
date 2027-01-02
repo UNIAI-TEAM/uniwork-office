@@ -802,4 +802,8 @@ export const zh = {
   appSampleSentence: '那只敏捷的棕毛狐狸跃过那只懒狗。',
   appFontColorUnderline: '颜色和下划线',
   appParaAsianCharSpacing: '字符间距',
+  appAutoCrop: '自动裁剪',
+  appCropMenu: '裁剪',
+  appFormatPicture: '设置图片格式…',
+  appGroupMenu: '组合',
 }

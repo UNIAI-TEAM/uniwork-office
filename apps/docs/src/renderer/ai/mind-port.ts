@@ -262,7 +262,7 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
       if (!sameOutside(turn.after, turn.before)) return undefined
       if (!(host().side()?.unchanged(turn.before.side, turn.after.side) ?? true)) return undefined
       const presses = pressesBack(turn.before, turn.after)
-      return presses > 0 ? { place: 'document', laterFirst: presses > 1 } : undefined
+      return presses > 0 ? { place: 'document', laterFirst: presses > 1, presses } : undefined
     },
     undo(point) {
       if (!undoable(point)) throw new Error('the document is not as this turn left it')

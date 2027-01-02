@@ -276,6 +276,8 @@ const api: DesktopApi = {
     return off
   },
   onCloseCheck: (handler) => onSignal('docs:close-check', handler),
+  reportHistoryNames: (names: { undo: string | null; redo: string | null }) =>
+    ipcRenderer.send('docs:history-names', { undo: names?.undo, redo: names?.redo }),
   reportViewMenuState: (state: { aiSidebar: boolean; darkCanvas: boolean }) =>
     ipcRenderer.send('docs:view-menu-state', {
       aiSidebar: state?.aiSidebar === true,

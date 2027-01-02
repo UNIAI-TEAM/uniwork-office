@@ -1518,6 +1518,8 @@ export interface ViewTabProps {
   onReadMode: (v: boolean) => void
   showGrid: boolean
   onShowGrid: (v: boolean) => void
+  /** opens Word's Drawing Grid dialog */
+  onDrawingGrid?: () => void
   splitView: boolean
   onSplitView: (v: boolean) => void
   onPagePreview: () => void
@@ -1544,6 +1546,7 @@ export function ViewTab({
   onReadMode,
   showGrid,
   onShowGrid,
+  onDrawingGrid,
   splitView,
   onSplitView,
   onPagePreview,
@@ -1814,6 +1817,14 @@ export function ViewTab({
             </span>
             <span>{t('ribbonGridlines')}</span>
           </button>
+          {onDrawingGrid && (
+            <button className="rb-big" disabled={!hasDoc} onClick={onDrawingGrid}>
+              <span className="rb-big-icon">
+                <IconGridlines size={BIG} />
+              </span>
+              <span>{t('ribbonDocGridDrawing')}</span>
+            </button>
+          )}
           <button
             className={`rb-big ${showNav ? 'active' : ''}`}
             disabled={!hasDoc}

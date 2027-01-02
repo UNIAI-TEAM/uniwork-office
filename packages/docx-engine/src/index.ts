@@ -204,6 +204,7 @@ export {
   inlinePictureDrawingXml,
   resizeInlinePictureXml,
   setPictureCrop,
+  NEW_PICTURE_SVG_SUFFIX,
   NEW_PICTURE_TOKEN_PREFIX,
   type InlinePictureXmlOptions,
   type TableGenOptions,
@@ -327,7 +328,13 @@ export {
 export { bibliographyLine, citationText, parseSourcesXml } from './sources'
 export { parseZoteroDocumentDataXml, patchZoteroDocumentDataXml } from './zotero-doc-props'
 export { glowPresetColor } from './parse-drawing-geometry'
-export { readThemeColors, readThemeFonts, readThemeFormat, type ThemeFormat } from './theme'
+export {
+  DEFAULT_THEME_COLORS,
+  readThemeColors,
+  readThemeFonts,
+  readThemeFormat,
+  type ThemeFormat,
+} from './theme'
 export {
   DEFAULT_SPIN_COUNT,
   MAX_SPIN_COUNT,
@@ -482,3 +489,15 @@ export {
   type PictureParagraphRevision,
 } from './picture-paragraph-revision'
 export { hfLineSlots } from './hf-source'
+export {
+  groupAnchoredDrawings,
+  maxDrawingId,
+  regroupDrawings,
+  splitGroupParagraph,
+  ungroupAnchoredDrawing,
+  type DrawingGroup,
+  type GroupMember,
+  type SplitGroupParagraph,
+  type GroupCorner,
+  type UngroupedMember,
+} from './group-drawings'
