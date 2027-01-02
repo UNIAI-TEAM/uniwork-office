@@ -21,7 +21,14 @@ import { AskUniThread } from '../ask-uni/AskUniThread'
 import '../ask-uni/ask-uni.css'
 import { useFitRow } from './fit-row'
 import { MindHeader } from './MindHeader'
-import { MindButton, MindCard, MindState, MindWorkLine, workLineKey } from './MindNotices'
+import {
+  MindButton,
+  MindCard,
+  MindState,
+  MindWorkLine,
+  UNDO_KEYS,
+  workLineKey,
+} from './MindNotices'
 import { PlanCard } from './plan-card'
 import { ReviewCard } from './review-card'
 import type { MindPhase, MindSession } from './use-mind-session'
@@ -56,6 +63,11 @@ export interface MindPanelProps {
   asking?: ReactNode
   /** what an empty chat offers to start with; `session.compose` puts one in the box */
   starters?: ReactNode
+  /**
+   * The editor's tools change the file with no preview: one sentence says so, and which key takes
+   * it back, until something is asked in the chat on screen
+   */
+  editsDirectly?: boolean
 }
 
 /** what the host puts in the box and around it */
@@ -69,6 +81,7 @@ type BoxSlots = Pick<
   | 'below'
   | 'asking'
   | 'starters'
+  | 'editsDirectly'
 >
 
 /** the "+" of the editors: files, and the installed skills where there are any */
@@ -325,6 +338,10 @@ function Chat({
         <MindCard text={mindText(lang, 'otherTurn')}>
           <MindButton onClick={session.stopOther}>{mindText(lang, 'stopOther')}</MindButton>
         </MindCard>
+      ) : null}
+      {/* a turn's own line says how it is taken back: the two never stand together */}
+      {slots.editsDirectly && stream.state.status === 'idle' && !session.readOnly ? (
+        <p className="mind-doc-note">{mindText(lang, 'directEdit', { keys: UNDO_KEYS })}</p>
       ) : null}
       {session.noWebSearch ? <p className="mind-doc-note">{mindText(lang, 'noWeb')}</p> : null}
       {session.readOnly ? <p className="mind-doc-note">{mindText(lang, 'readOnly')}</p> : null}
