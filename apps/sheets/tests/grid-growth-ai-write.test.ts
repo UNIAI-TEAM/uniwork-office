@@ -437,6 +437,28 @@ describe('UNI-1922: AI write past the current sheet grid grows the grid on apply
     expect(worksheet.getRange('A1').getValue()).toBeNull()
   })
 
+  it('writes nothing once the edit lock arrived while the change waited', async () => {
+    const { worksheet, proposeOnly, execCtx } = bootWorkbook(1000, 26)
+    const proposed = proposeOnly([{ op: 'set_cell', sheetId: SHEET_ID, address: 'A1', value: 1 }])
+    expect(proposed.ok).toBe(true)
+    if (!proposed.ok) return
+    let locked = false
+    const outcome = await applyChangePlan(
+      proposed.plan,
+      { ...execCtx, locked: () => locked },
+      {
+        // the last check has passed: what follows may still wait for the file's cells
+        verifyBeforeApply: () => {
+          locked = true
+          return null
+        },
+      },
+    )
+
+    expect(outcome.ok).toBe(false)
+    expect(worksheet.getRange('A1').getValue()).toBeNull()
+  })
+
   /** one op as the executor gets it */
   const planOf = (op: object) =>
     ({

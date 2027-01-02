@@ -149,6 +149,8 @@ export interface OpExecutorContext {
   queueChartDataSync: (sheetId: string, bounds: CellBounds) => void
   /** another workbook was opened since: nothing more is written */
   left?: () => boolean
+  /** the workbook turned view-only since: nothing more is written */
+  locked?: () => boolean
 }
 
 /** Per-batch scratch shared by the op executors. */
@@ -415,6 +417,7 @@ async function applyChangePlanNow(
     }
     const ifStillHere = () => {
       if (ctx.left?.()) throw new Error(t('appApplyTxFailed'))
+      if (ctx.locked?.()) throw new Error(t('aiViewOnlyNotice'))
     }
     const runPlan = async (plan: ChangePlan) => {
       const plannedOps = opsOf(plan)

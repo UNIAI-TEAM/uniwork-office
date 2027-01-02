@@ -6073,6 +6073,8 @@ export function App({
       {
         ...opExecutorContext(runtime, workbook, state),
         left,
+        // an edit lock may also arrive while the batch waits for cells of the file
+        locked: () => aiViewOnlyRef.current || isViewOnly(),
         setMessage: (text) => {
           if (!left()) setMessage(text)
         },
