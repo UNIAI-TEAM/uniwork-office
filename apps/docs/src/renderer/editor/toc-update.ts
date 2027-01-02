@@ -1,6 +1,13 @@
 import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
-import { generateTocFieldXml, type Block, type TocEntry } from '@genoffice/docx-engine'
+import {
+  DEFAULT_REDACT_LABEL,
+  generateTocFieldXml,
+  withheldInXml,
+  type Block,
+  type TocEntry,
+} from '@genoffice/docx-engine'
+import { REDACT_MARK } from '../ai/redact'
 import { collectHeadings } from './headings'
 import { t } from '../i18n/locale'
 
@@ -26,9 +33,25 @@ export interface TocRange {
 }
 
 export function collectTocEntries(editor: Editor): TocEntry[] {
-  return collectHeadings(editor.state.doc, editor.storage.listNumbering?.styles).map(
-    ({ level, text }) => ({ level, text }),
-  )
+  const { doc } = editor.state
+  return collectHeadings(doc, editor.storage.listNumbering?.styles).map(({ level, text, pos }) => {
+    const pieces = piecesOf(doc.nodeAt(pos)!)
+    return { level, text, ...(pieces.some((p) => p.label !== undefined) ? { pieces } : {}) }
+  })
+}
+
+/** The text of a heading, apart where words of it are withheld from the AI. */
+function piecesOf(heading: PmNode): NonNullable<TocEntry['pieces']> {
+  const pieces: NonNullable<TocEntry['pieces']> = []
+  heading.descendants((node) => {
+    if (!node.isText) return
+    const mark = node.marks.find((m) => m.type.name === REDACT_MARK)
+    const label = mark && String(mark.attrs.label ?? DEFAULT_REDACT_LABEL)
+    const last = pieces.at(-1)
+    if (last && last.label === label) last.text += node.text
+    else pieces.push({ text: node.text!, ...(label === undefined ? {} : { label }) })
+  })
+  return pieces
 }
 
 /** Heading entries + real page numbers (headingPages and collectTocEntries share document order) */
@@ -53,6 +76,7 @@ export function tocFieldNodes(entries: TocEntry[]): Array<Record<string, unknown
       blockType: 'passthrough',
       label: t('ribbonTocFieldLabel'),
       genXml: xml,
+      ...(entries[i].pieces ? { withheld: withheldInXml(xml) } : {}),
       fieldDisplay: {
         kind: 'tocLine',
         left: entries[i].text,
