@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MindDocumentHost } from '@genoffice/ui'
 
 import { FakeMindServer, done, runFrame } from '../../../packages/agent-core/tests/mind-fake-server'
+import { CONFIRMED } from '../../../packages/ui/tests/mind-document-kit'
 import { SheetsMindPanel } from '../src/renderer/ai/SheetsMindPanel'
 import type { SheetsPoint } from '../src/renderer/ai/mind-port'
 import type { MindEditorPort } from '@genoffice/agent-core'
@@ -93,6 +94,7 @@ function mountPanel(
         createElement(SheetsMindPanel, {
           host,
           port,
+          notice: CONFIRMED,
           documentName: 'a.xlsx',
           isOpen: true,
           hideRail: false,

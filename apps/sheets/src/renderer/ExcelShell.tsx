@@ -417,7 +417,9 @@ interface ExcelShellProps {
    * null while the frame does not know yet, absent otherwise
    */
   readonly mind?:
-    Omit<SheetsMindPanelProps, 'isOpen' | 'hideRail' | 'onExpand' | 'onCollapse'> | null | undefined
+    | Omit<SheetsMindPanelProps, 'notice' | 'isOpen' | 'hideRail' | 'onExpand' | 'onCollapse'>
+    | null
+    | undefined
   /// Non-null while a floating chart is selected in the grid.
   readonly selectedChart: SelectedChartRibbon | null
   /// Non-null while an editable shape is selected (Shape Format tab).
@@ -1346,6 +1348,7 @@ export function ExcelShell({
         {cap('ai') && mind && (
           <SheetsMindPanel
             {...mind}
+            notice={notice}
             isOpen={isCopilotOpen}
             hideRail={!aiSidebarEnabled}
             onExpand={() => setIsCopilotOpen(true)}

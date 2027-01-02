@@ -12,6 +12,7 @@ import type {
   AskUniWriteMode,
 } from '@genoffice/ai-provider/askuni'
 import type { Lang } from '@genoffice/i18n'
+import type { UniworkNotice } from '../ai-uniwork-composer/notice'
 import type { AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
 import type { ChatRunQueue } from '../chat-run-queue'
 import { mindText } from '../strings-mind-document'
@@ -45,6 +46,8 @@ export interface MindSessionOptions<S> {
   host: MindDocumentHost | null
   editor: MindEditorPort<S>
   lang: Lang
+  /** the window's Mind notice: nothing goes to Mind while it holds */
+  notice: UniworkNotice
   /** the model and effort chosen in the host's picker, read as each question is asked */
   model?: (() => { model: string; effort: string }) | undefined
   /** the installed skills, where the host has them; the panel offers them under "+" */
@@ -92,6 +95,7 @@ interface NewestRead {
 export interface MindSession {
   host: MindDocumentHost | null
   lang: Lang
+  notice: UniworkNotice
   phase: MindPhase
   stream: AskUniStreamHandle
   conversationId: string | null
@@ -168,7 +172,7 @@ export interface MindSession {
 }
 
 export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
-  const { host, editor, lang } = options
+  const { host, editor, lang, notice } = options
   const mind = useMindStream<S>({
     routes: host?.routes ?? null,
     editor,
@@ -244,6 +248,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   boxRef.current = options.box
   /** holds the queue before a turn is stopped for a switch, so nothing goes out in between */
   const holdQueue = useRef(() => {})
+  /** a job that waits on the file, until the notice lets it go out */
+  const [job, setJob] = useState<{ text: string; id: string | null; at: number } | null>(null)
   /** the view just read, so that opening does not read it twice */
   const fresh = useRef<MindDocumentView | undefined>(undefined)
 
@@ -477,8 +483,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       if (!(await take(id, at, { over }))) return
       setOpening('ready')
       if (view.pending) {
-        const shown = mindText(lang, 'pendingQuestion', { title: view.pending.title })
-        send(() => mindRef.current.runPending(shown), false, id)
+        const text = mindText(lang, 'pendingQuestion', { title: view.pending.title })
+        setJob({ text, id, at })
       }
     })().catch(failed)
     // one opening per attempt: a new host object for the same document is not a new opening
@@ -494,6 +500,14 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     },
     [release, turnAway],
   )
+
+  useEffect(() => {
+    if (!job || notice.blocked) return
+    setJob(null)
+    // the panel may have turned to another chat while it waited
+    if (job.at !== switches.current) return
+    send(() => mindRef.current.runPending(job.text), false, job.id)
+  }, [job, notice.blocked, send])
 
   const loadMessages = useCallback(
     async (conversationId: string): Promise<AskUniMessagesResult | AskUniMessage[]> => {
@@ -621,7 +635,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   // the button comes with the preview step, and only for someone who may change the file
   const offered = canEdit && editor.preview !== undefined && mode !== undefined
 
-  const blocked = mind.moved || phase !== 'ready' || switching
+  const blocked = mind.moved || phase !== 'ready' || switching || notice.blocked
   /** a lost start is being looked for: nothing else is asked meanwhile */
   const confirming = start?.state === 'finding' || start?.state === 'again'
   const locked = blocked || confirming || mind.restoring
@@ -800,7 +814,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     }
     // what a preset takes of the box is fixed as it is asked for, however long it then waits
     const box = carried !== undefined ? carried : (boxRef.current?.preset?.() ?? null)
-    if (phase === 'loading') {
+    // whom a question would be for is not known yet: it waits, as for a panel that opens
+    if (phase === 'loading' || notice.disclosure.waiting) {
       preset.current = { text, box }
       return 'waiting'
     }
@@ -863,14 +878,15 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
 
   useEffect(() => {
     const waiting = preset.current
-    if (!waiting || phase !== 'ready' || switching) return
+    if (!waiting || phase !== 'ready' || switching || notice.disclosure.waiting) return
     preset.current = null
     requestRef.current(waiting.text, waiting.box)
-  }, [phase, switching])
+  }, [phase, switching, notice.disclosure.waiting])
 
   return {
     host,
     lang,
+    notice,
     phase,
     request: requestPreset,
     compose,
