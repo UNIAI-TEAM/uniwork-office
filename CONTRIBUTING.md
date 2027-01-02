@@ -18,7 +18,8 @@ repository.
 
 Work happens in this repository. Branch from `develop`, the default branch, and
 open your pull request into `develop`; CI must pass before it is merged. `main`
-holds what is released and takes pull requests from `develop` only. Nobody pushes
+holds what is released and takes pull requests from `develop` or `release/v<version>`
+only. Nobody pushes
 to either branch directly. The full rules are in [CLAUDE.md](CLAUDE.md), under
 "Branches".
 
