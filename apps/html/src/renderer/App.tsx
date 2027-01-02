@@ -70,7 +70,12 @@ import { CropDialog, CutoutDialog, type ImageDialogLabels } from '@genoffice/ui'
 import { FloatToolbar } from './components/FloatToolbar'
 import { RedactDialog } from './components/RedactDialog'
 import { isModalOpen, keepInputInModal, modalHoldsShortcut } from './modal-open'
-import { redactClearPlan, redactMarkPlan, type RedactPlan } from './document/redact-edit'
+import {
+  isWithheld,
+  redactClearPlan,
+  redactMarkPlan,
+  type RedactPlan,
+} from './document/redact-edit'
 import {
   insertOp,
   insertPresetHtml,
@@ -763,10 +768,8 @@ export default function App() {
   )
 
   /**
-   * The source pane's "hide this from the model" command.
-   *
-   * An already-marked region is taken off rather than labelled again, which is
-   * what makes coming back to a mark undo it. A label is meant to name the span,
+   * The source pane's "hide this from the model" command. It never shows anything:
+   * what is hidden already has the command below. A label is meant to name the span,
    * not quote it. The raw selection is kept for the dialog: a mark may only be
    * written over the exact text the reader was looking at when they opened it.
    */
@@ -774,16 +777,29 @@ export default function App() {
     (range: SourceRange) => {
       flushPending()
       const base = textRef.current
-      const clear = redactClearPlan(base, getMap(), range.from, range.to)
-      if (clear) {
-        applyRedaction(clear)
-        return
-      }
+      if (isWithheld(base, getMap(), range.from, range.to)) return
       // the dialog makes its default from the names in the file, never from the selected words
       setRedactDialog({
         ...range,
         usedLabels: labelsInSource(base, getMap()),
       })
+    },
+    [flushPending, getMap],
+  )
+
+  /** the source pane asks this each time its menu opens: "show" or "hide" */
+  const isRangeHidden = useCallback(
+    (range: SourceRange) => isWithheld(textRef.current, getMap(), range.from, range.to),
+    [getMap],
+  )
+
+  const onShowSelection = useCallback(
+    (range: SourceRange) => {
+      flushPending()
+      const base = textRef.current
+      if (base.slice(range.from, range.to) !== range.text) return
+      if (!isWithheld(base, getMap(), range.from, range.to)) return
+      applyRedaction(redactClearPlan(base, getMap(), range.from, range.to))
     },
     [applyRedaction, flushPending, getMap],
   )
@@ -2322,6 +2338,8 @@ export default function App() {
                 // withholding means "the model does not read this", and the model lives behind
                 // `ai`: with the key off (web frame) the source pane keeps Chromium's own menu
                 onRedact={aiEnabled && canEdit && !uniwork.readOnly ? onRedactSelection : undefined}
+                isHidden={isRangeHidden}
+                onShow={onShowSelection}
               />
             </div>
           </div>

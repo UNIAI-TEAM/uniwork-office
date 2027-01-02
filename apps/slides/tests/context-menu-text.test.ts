@@ -10,7 +10,10 @@ import { t } from '../src/renderer/i18n/locale'
 import type { ActionCtx } from '../src/renderer/action-context'
 
 vi.mock('../src/renderer/konva-adapter', () => ({ isEditableText: () => false }))
-vi.mock('../src/renderer/TextEditOverlay', () => ({ restoreEditSelection: vi.fn(() => true) }))
+vi.mock('../src/renderer/TextEditOverlay', () => ({
+  selectionHidden: () => false,
+  restoreEditSelection: vi.fn(() => true),
+}))
 vi.mock('../src/renderer/active-edit', () => ({ flushActiveEdit: vi.fn(async () => {}) }))
 vi.mock('../src/renderer/clipboard-actions', () => ({}))
 vi.mock('../src/renderer/slide-actions', () => ({}))

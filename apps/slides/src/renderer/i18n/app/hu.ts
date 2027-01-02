@@ -7,6 +7,7 @@ export const hu = {
   appImageFitWindow: 'Ablakhoz igazítás',
   appImageCloseEsc: 'Bezárás (Esc)',
   redactMenuLabel: 'Kijelölés elrejtése a Mind elől',
+  redactShowLabel: 'Kijelölés ismételt megjelenítése a Mind számára',
   redactDialogDesc:
     'A kijelölés megmarad a dokumentumban és a fájlban; a modell helyette az alábbi helyőrzőt látja. Nevezd el úgy, hogy a modell tudja, mit jelent.',
   redactDialogScope:

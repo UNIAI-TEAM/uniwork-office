@@ -1849,15 +1849,19 @@ function redactAround(node: Node | null): HTMLElement | null {
 }
 
 /**
- * The label the editor selection is already withheld under, or null when it is not
- * withheld (nearest marked span at the selection start; the saved ribbon-handoff
- * selection is consulted when focus has already left the editor). For echo-back, and
- * so the menu item can offer to stop withholding instead of asking again.
+ * Whether the editor selection is withheld from edge to edge (the saved selection
+ * when focus has already left the editor). Blanks do not count: a double-click takes
+ * the space after a word along. Decides which of the two menu items is offered, and
+ * whether either does anything.
  */
-export function selectionRedaction(): string | null {
+export function selectionHidden(): boolean {
   const sel = window.getSelection()
-  const node = sel?.rangeCount ? sel.getRangeAt(0).startContainer : savedSel?.range.startContainer
-  return redactAround(node ?? null)?.dataset.redact ?? null
+  const live = sel?.rangeCount ? sel.getRangeAt(0) : null
+  const saved = savedSel?.root.isConnected ? savedSel.range : null
+  const range = live && editorRootOf(live) ? live : saved
+  if (!range || range.collapsed) return false
+  const words = textsIn(range).filter(({ text, from, to }) => text.data.slice(from, to).trim())
+  return words.length > 0 && words.every(({ text }) => redactAround(text) !== null)
 }
 
 /** The labels marked in the text edit in progress, committed or not. */
@@ -1892,8 +1896,8 @@ function markRange(range: Range, label: string): boolean {
   )
 }
 
-/** Wrap each stretch of text the range covers in a span of its own, innermost, and hand it to `dress`. */
-function wrapRangeText(range: Range, dress: (span: HTMLElement) => void): HTMLElement[] {
+/** Each stretch of text the range covers; the ends of the range come last. */
+function textsIn(range: Range): { text: Text; from: number; to: number }[] {
   const root = editorRootOf(range)
   if (!root) return []
   // Collected before any mutation: splitting a text node invalidates a live walker.
@@ -1910,11 +1914,19 @@ function wrapRangeText(range: Range, dress: (span: HTMLElement) => void): HTMLEl
       texts.push(endpoint)
     }
   }
+  return texts
+    .map((text) => ({
+      text,
+      from: text === range.startContainer ? range.startOffset : 0,
+      to: text === range.endContainer ? range.endOffset : text.data.length,
+    }))
+    .filter(({ from, to }) => to > from)
+}
+
+/** Wrap each stretch of text the range covers in a span of its own, innermost, and hand it to `dress`. */
+function wrapRangeText(range: Range, dress: (span: HTMLElement) => void): HTMLElement[] {
   const spans: HTMLElement[] = []
-  for (const text of texts) {
-    const from = text === range.startContainer ? range.startOffset : 0
-    const to = text === range.endContainer ? range.endOffset : text.data.length
-    if (to <= from) continue
+  for (const { text, from, to } of textsIn(range)) {
     // Split the tail off first, then the head: the surviving node is exactly [from, to)
     if (to < text.data.length) text.splitText(to)
     let target = text

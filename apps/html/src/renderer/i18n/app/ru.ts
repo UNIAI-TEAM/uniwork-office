@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const ru = {
   redactMenuLabel: 'Скрыть выделение от Mind',
+  redactShowLabel: 'Снова показать выделение Mind',
   redactDialogDesc:
     'Слова остаются в документе и в файле, а модель видит только метку. Дайте ей имя, чтобы было понятно, что она обозначает.',
   redactDialogScope:

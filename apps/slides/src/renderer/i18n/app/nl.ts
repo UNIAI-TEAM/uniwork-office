@@ -7,6 +7,7 @@ export const nl = {
   appImageFitWindow: 'Aan venster aanpassen',
   appImageCloseEsc: 'Sluiten (Esc)',
   redactMenuLabel: 'Selectie verbergen voor Mind',
+  redactShowLabel: 'Selectie opnieuw aan Mind tonen',
   redactDialogDesc:
     'De selectie blijft in het document en het bestand; het model ziet alleen de placeholder. Geef hem een naam.',
   redactDialogScope:

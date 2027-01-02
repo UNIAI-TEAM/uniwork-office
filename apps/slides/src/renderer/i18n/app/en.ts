@@ -7,6 +7,7 @@ export const en = {
   appImageFitWindow: 'Fit to Window',
   appImageCloseEsc: 'Close (Esc)',
   redactMenuLabel: 'Hide the selection from Mind',
+  redactShowLabel: 'Show the selection to Mind again',
   redactDialogDesc:
     'The selection stays in the document and in the file; the model sees the placeholder below instead. Name it so the model knows what it stands for.',
   redactDialogScope:

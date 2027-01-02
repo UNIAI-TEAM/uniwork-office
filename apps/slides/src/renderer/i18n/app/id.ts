@@ -7,6 +7,7 @@ export const id = {
   appImageFitWindow: 'Sesuaikan dengan Jendela',
   appImageCloseEsc: 'Tutup (Esc)',
   redactMenuLabel: 'Sembunyikan pilihan dari Mind',
+  redactShowLabel: 'Tampilkan pilihan kepada Mind lagi',
   redactDialogDesc:
     'Konten yang dipilih tetap ada di dokumen dan berkas; model hanya melihat placeholder di bawah. Beri nama agar model tahu apa yang diwakili.',
   redactDialogScope:

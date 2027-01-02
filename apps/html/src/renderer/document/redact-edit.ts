@@ -262,7 +262,11 @@ export function redactMarkPlan(
   // gesture is to drag over `src="…"`, name and quotes included.
   const owner = startTagAt(map, from, to)
   if (owner) {
-    const hit = attrsOf(source, owner).find((a) => a.hasValue && a.from <= from && to <= a.to)
+    const attrs = attrsOf(source, owner)
+    const marked = (name: string) => attrs.some((a) => a.name === MARK_ATTR_PREFIX + name)
+    // a mark of ours is no value of the page, and gets no mark of its own
+    const values = attrs.filter((a) => a.hasValue && !a.name.startsWith(MARK_ATTR))
+    const hit = values.find((a) => a.from <= from && to <= a.to)
     if (hit) {
       return plan('mark', [
         { op: 'set_attr', sid: owner.sid, name: MARK_ATTR_PREFIX + hit.name, value: label },
@@ -275,7 +279,7 @@ export function redactMarkPlan(
       // attributes, and for an `<img>` that is the whole payload. Returning
       // null here would make the command look like it did nothing, so a
       // selection covering the whole tag withholds every value on it instead.
-      const valued = attrsOf(source, owner).filter((a) => a.valueFrom !== a.valueTo)
+      const valued = values.filter((a) => a.valueFrom !== a.valueTo && !marked(a.name))
       if (valued.length === 0) return null
       return plan(
         'mark',
@@ -293,12 +297,21 @@ export function redactMarkPlan(
   // 2. a value inside a <script>: the comment goes in front of the literal
   const script = scriptAt(map, from, to)
   if (script) {
-    const lit = literalFor(scriptLiterals(source, script.inner[0], script.inner[1]), from, to)
-    if (!lit) return contentMark(script.sid, label)
+    const lits = scriptLiterals(source, script.inner[0], script.inner[1])
+    // all the selection touches, except those a mark hides already
+    const open = lits.filter(
+      (l) => l.quote < to && from <= l.close && !isWithheld(source, map, l.quote, l.close + 1),
+    )
+    const next = literalFor(lits, from, to)
+    if (!next) return contentMark(script.sid, label)
     return plan(
       'mark',
       [],
-      [{ from: lit.quote, to: lit.quote, text: `/*gx:redact:${commentLabel(label)}*/` }],
+      (open.length > 0 ? open : [next]).map(({ quote }) => ({
+        from: quote,
+        to: quote,
+        text: `/*gx:redact:${commentLabel(label)}*/`,
+      })),
     )
   }
 
@@ -325,9 +338,43 @@ export function redactMarkPlan(
 }
 
 /**
- * The edit that *un*-withholds `[from, to)`, or null when nothing is withheld
- * there. Choosing this over a fresh mark is what makes a second visit to an
- * already-marked region undo it.
+ * Whether `[from, to)` is withheld from edge to edge. Tags, the marks themselves and
+ * blanks do not count, so a whole element counts as hidden when its content is; an
+ * attribute value beside it that the model can read does count.
+ */
+export function isWithheld(source: string, map: ParseMap, from: number, to: number): boolean {
+  const touches = ([a, b]: readonly [number, number]): boolean => a < to && from < b
+  const spans = collectWithheld(source, map).filter((s) => touches([s.rawFrom, s.rawTo]))
+  if (spans.length === 0) return false
+  const closed: [number, number][] = spans.map(({ kind, rawFrom, rawTo }) =>
+    // the quotes of a literal go with it
+    kind === 'literal' ? [rawFrom - 1, rawTo + 1] : [rawFrom, rawTo],
+  )
+  for (const e of map.elements) {
+    if (!touches(e.range)) continue
+    let at = e.startTag[0]
+    for (const attr of attrsOf(source, e)) {
+      if (!attr.hasValue || attr.name.startsWith(MARK_ATTR)) continue
+      closed.push([at, attr.valueFrom])
+      at = attr.valueTo
+    }
+    closed.push([at, e.startTag[1]], [e.inner[1], e.range[1]])
+    if (e.tag === 'script')
+      for (const mark of scriptMarks(source, e.inner[0], e.inner[1]))
+        closed.push([mark.start, mark.end])
+  }
+  let at = from
+  for (const [a, b] of closed.sort((x, y) => x[0] - y[0])) {
+    if (a >= to) break
+    if (a > at && source.slice(at, a).trim()) return false
+    at = Math.max(at, b)
+  }
+  return at >= to || !source.slice(at, to).trim()
+}
+
+/**
+ * The edit that *un*-withholds everything `[from, to)` touches, or null when nothing
+ * is withheld there.
  *
  * "Something is withheld here" is asked of the projection, never re-derived: the
  * spans come from `collectWithheld`, and this only locates the mark that produced
@@ -341,57 +388,59 @@ export function redactClearPlan(
 ): RedactPlan | null {
   const spans = collectWithheld(source, map)
   if (to <= from) return null
+  const ops: HtmlOp[] = []
 
-  // Content: an element carrying data-gx-redact that the selection touches. The
+  // Content: elements carrying data-gx-redact that the selection touches. The
   // test is overlap, not containment, so selecting the wrapper the mark came with
   // clears it too — but a selection that stops at the start tag is left alone.
-  const content = spans.find((s) => s.kind === 'content' && from < s.rawTo && s.rawFrom < to)
-  if (content) {
+  for (const content of spans) {
+    if (content.kind !== 'content' || from >= content.rawTo || content.rawFrom >= to) continue
     const el = map.elements.find(
       (e) => e.inner[0] === content.rawFrom && attrsOf(source, e).some((a) => a.name === MARK_ATTR),
     )
-    if (!el) return null
+    if (!el) continue
     // A wrapper this feature created goes away whole; anything the author wrote
     // only loses the attribute. Selecting the element's own tags is what asks for
     // the first, and it cannot silently strip styling off a <p> or an <img>.
-    if (el.tag === 'span' && from <= el.range[0] && to >= el.range[1]) {
-      return plan('clear', [{ op: 'unwrap', sid: el.sid }])
-    }
-    return plan('clear', [{ op: 'set_attr', sid: el.sid, name: MARK_ATTR, value: null }])
+    ops.push(
+      el.tag === 'span' && from <= el.range[0] && to >= el.range[1]
+        ? { op: 'unwrap', sid: el.sid }
+        : { op: 'set_attr', sid: el.sid, name: MARK_ATTR, value: null },
+    )
   }
 
-  // An attribute value: the mark goes, the attribute stays. Overlap again, so that
+  // Attribute values: the mark goes, the attribute stays. Overlap again, so that
   // dragging over `src="…"` clears what marking `src="…"` wrote.
-  const attr = spans.find((s) => s.kind === 'attr' && from < s.rawTo && s.rawFrom < to)
-  if (attr) {
-    for (const e of map.elements) {
-      const attrs = attrsOf(source, e)
-      for (const mark of attrs) {
-        if (!mark.name.startsWith(MARK_ATTR_PREFIX)) continue
-        const target = attrs.find((a) => a.name === mark.name.slice(MARK_ATTR_PREFIX.length))
-        if (target && target.valueFrom === attr.rawFrom && target.valueTo === attr.rawTo) {
-          return plan('clear', [{ op: 'set_attr', sid: e.sid, name: mark.name, value: null }])
-        }
-      }
+  const values = new Set(
+    spans
+      .filter((s) => s.kind === 'attr' && from < s.rawTo && s.rawFrom < to)
+      .map((s) => s.rawFrom),
+  )
+  for (const e of values.size > 0 ? map.elements : []) {
+    const attrs = attrsOf(source, e)
+    for (const mark of attrs) {
+      if (!mark.name.startsWith(MARK_ATTR_PREFIX)) continue
+      const target = attrs.find((a) => a.name === mark.name.slice(MARK_ATTR_PREFIX.length))
+      if (target && values.has(target.valueFrom))
+        ops.push({ op: 'set_attr', sid: e.sid, name: mark.name, value: null })
     }
-    return null
   }
+  if (ops.length > 0) return plan('clear', ops)
 
-  // a <script> literal: the comment is the mark, so the comment is what goes.
+  // <script> literals: the comment is the mark, so the comment is what goes.
   // The test is deliberately loose about the quotes — selecting the literal with
   // them is the same gesture as selecting the value inside them.
+  const patches: Patch[] = []
   if (spans.some((s) => s.kind === 'literal' && s.rawFrom <= to && from <= s.rawTo)) {
     for (const e of map.elements) {
       if (e.tag !== 'script') continue
       const lits = scriptLiterals(source, e.inner[0], e.inner[1])
       for (const mark of scriptMarks(source, e.inner[0], e.inner[1])) {
         const lit = lits.find((l) => l.quote >= mark.end)
-        if (lit && lit.quote < to && from <= lit.close) {
-          return plan('clear', [], [{ from: mark.start, to: mark.end, text: '' }])
-        }
+        if (lit && lit.quote < to && from <= lit.close)
+          patches.push({ from: mark.start, to: mark.end, text: '' })
       }
     }
   }
-
-  return null
+  return patches.length > 0 ? plan('clear', [], patches) : null
 }

@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const hi = {
   redactMenuLabel: 'चयन को Mind से छिपाएँ',
+  redactShowLabel: 'चयन को Mind को फिर से दिखाएँ',
   redactDialogDesc:
     'शब्द दस्तावेज़ और फ़ाइल में बने रहते हैं; मॉडल को केवल नीचे वाला प्लेसहोल्डर दिखता है। नाम दें ताकि उसे पता चले कि यह किसका स्थान है।',
   redactDialogScope:

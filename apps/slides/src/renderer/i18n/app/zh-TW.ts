@@ -7,6 +7,7 @@ export const zhTW = {
   appImageFitWindow: '适应窗口',
   appImageCloseEsc: '关闭 (Esc)',
   redactMenuLabel: '把選中的內容對 Mind 隱藏',
+  redactShowLabel: '把選取的內容重新對 Mind 顯示',
   redactDialogDesc:
     '選取的內容會留在文件裡，Mind 讀到的卻是下面的標記。給它起個名字，Mind 才知道它是什麼。',
   redactDialogScope:

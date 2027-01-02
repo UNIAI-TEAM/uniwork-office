@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const hu = {
   redactMenuLabel: 'Kijelölés elrejtése a Mind elől',
+  redactShowLabel: 'Kijelölés ismételt megjelenítése a Mind számára',
   redactDialogDesc:
     'A szavak a dokumentumban és a fájlban maradnak; a modell helyettük az alábbi helyőrzőt látja. Nevezd el úgy, hogy a modell tudja, mit helyettesít.',
   redactDialogScope:

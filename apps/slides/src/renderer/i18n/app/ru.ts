@@ -7,6 +7,7 @@ export const ru = {
   appImageFitWindow: 'По размеру окна',
   appImageCloseEsc: 'Закрыть (Esc)',
   redactMenuLabel: 'Скрыть выделение от Mind',
+  redactShowLabel: 'Снова показать выделение Mind',
   redactDialogDesc:
     'Выбранное остается в документе и в файле, а модель видит только метку. Дайте ей имя, чтобы было понятно, что она обозначает.',
   redactDialogScope:

@@ -1,6 +1,7 @@
 /** app strings, zh: defines the key set every other locale shard must match. */
 export const zh = {
   redactMenuLabel: '把选中的内容对 Mind 隐藏',
+  redactShowLabel: '把选中的内容重新对 Mind 显示',
   redactDialogDesc:
     '这段文字会留在文档和文件里，Mind 读到的却是下面的标记。给它起个名字，Mind 才知道它是什么。',
   redactDialogScope:

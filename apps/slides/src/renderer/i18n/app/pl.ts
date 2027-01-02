@@ -7,6 +7,7 @@ export const pl = {
   appImageFitWindow: 'Dopasuj do okna',
   appImageCloseEsc: 'Zamknij (Esc)',
   redactMenuLabel: 'Ukryj zaznaczenie przed Mind',
+  redactShowLabel: 'Pokaż zaznaczenie Mind ponownie',
   redactDialogDesc:
     'Zaznaczona zawartość zostaje w dokumencie i w pliku; model widzi tylko symbol. Nadaj mu nazwę, by wiedział, co oznacza.',
   redactDialogScope:

@@ -3,6 +3,7 @@ import { buildParseMap, type ParseMap } from '../src/renderer/document/parse-map
 import { compileOps } from '../src/renderer/document/ops'
 import { applyPatches } from '../src/renderer/document/patch'
 import {
+  isWithheld,
   redactClearPlan,
   redactMarkPlan,
   type RedactPlan,
@@ -230,9 +231,66 @@ describe('clearing a mark', () => {
     expect(collectWithheld(out, mapOf(out))).toEqual([])
   })
 
+  it('clears every mark the selection touches', () => {
+    for (const [html, clean] of [
+      [
+        '<table><tr><td data-gx-redact="a">1</td><td data-gx-redact="b">2</td></tr></table>',
+        '<table><tr><td>1</td><td>2</td></tr></table>',
+      ],
+      [
+        '<img src="x.png" alt="Jane" data-gx-redact-src="a" data-gx-redact-alt="b">',
+        '<img src="x.png" alt="Jane">',
+      ],
+      ['<script>f(/*gx:redact:a*/"x",/*gx:redact:b*/"y")</script>', '<script>f("x","y")</script>'],
+    ] as const)
+      expect(run(html, redactClearPlan(html, mapOf(html), 0, html.length))).toBe(clean)
+  })
+
   it('finds nothing to clear on a plain selection', () => {
     const html = `<p>Call ${SECRET} now</p>`
     const [from, to] = spanOf(html, SECRET)
     expect(redactClearPlan(html, mapOf(html), from, to)).toBeNull()
+  })
+})
+
+describe('whether a selection is all hidden', () => {
+  const hidden = (html: string, selected: string) => {
+    const [from, to] = spanOf(html, selected)
+    return isWithheld(html, mapOf(html), from, to)
+  }
+  const TEXT = `<p>Call <span data-gx-redact="${LABEL}">${SECRET}</span> now</p>`
+  const IMG = '<img src="x.png" alt="Jane" data-gx-redact-src="logo">'
+  const CODE = `<script>f(/*gx:redact:key*/"${SECRET}", "open")</script>`
+
+  it.each([
+    ['the hidden words', TEXT, SECRET],
+    ['some of them', TEXT, SECRET.slice(2, 5)],
+    ['with the tags around them', TEXT, `<span data-gx-redact="${LABEL}">${SECRET}</span>`],
+    ['with the blank after them', TEXT, `${SECRET}</span> `],
+    ['a hidden value', IMG, 'x.png'],
+    ['with its name and quotes', IMG, 'src="x.png"'],
+    ['a hidden string', CODE, SECRET],
+    ['with its quotes and mark', CODE, `/*gx:redact:key*/"${SECRET}"`],
+  ])('yes: %s', (_what, html, selected) => expect(hidden(html, selected)).toBe(true))
+
+  it.each([
+    ['open words before', TEXT, `Call <span data-gx-redact="${LABEL}">${SECRET}`],
+    ['open words after', TEXT, `${SECRET}</span> now`],
+    ['nothing hidden', TEXT, 'now'],
+    ['a value beside the hidden one', IMG, 'src="x.png" alt="Jane"'],
+    ['the whole tag with an open value', IMG, IMG],
+    ['a string beside the hidden one', CODE, `"${SECRET}", "open"`],
+    ['a file without marks', `<p>${SECRET}</p>`, SECRET],
+  ])('no: %s', (_what, html, selected) => expect(hidden(html, selected)).toBe(false))
+
+  it.each([
+    [TEXT, `Call <span data-gx-redact="${LABEL}">${SECRET}`],
+    [IMG, IMG],
+    [CODE, `"${SECRET}", "open"`],
+  ])('hiding what is hidden only in part hides the rest: %s', (html, selected) => {
+    const [from, to] = spanOf(html, selected)
+    const out = run(html, redactMarkPlan(html, mapOf(html), from, to, 'more'))
+    const view = buildProjection(out, mapOf(out)).view
+    for (const words of [SECRET, 'x.png', 'Jane', 'open', 'Call']) expect(view).not.toContain(words)
   })
 })
