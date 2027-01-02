@@ -1,4 +1,5 @@
 import { PICTURE_PANE_FOCUSED } from './picture-pane-focus'
+import { pictureDisplaySrc, type PictureVector } from './picture-vectors'
 import { isEastAsianLeadingFont } from '../text-layout/script-rules'
 import { selectionHighlightOverlay } from './selection-highlight'
 import { SEGOE_SYMBOL_CSS } from '../text-layout/font-rules/face-classes'
@@ -708,6 +709,8 @@ export const DocInlineImage = Node.create({
   addAttributes() {
     return modelAttrs({
       dataUrl: { default: '' },
+      /** the picture as an SVG, drawn instead of the bitmap (see PictureVector) */
+      vector: { default: null as PictureVector | null, rendered: false },
       widthPx: { default: null as number | null },
       heightPx: { default: null as number | null },
       xml: { default: '' },
@@ -797,7 +800,7 @@ export const DocInlineImage = Node.create({
     const attrs: Record<string, string> = {
       'data-inline-image': '1',
       class: 'doc-inline-img',
-      src: String(node.attrs.dataUrl),
+      src: pictureDisplaySrc(node.attrs.dataUrl, node.attrs.vector),
     }
     const w = Number(node.attrs.widthPx)
     const h = Number(node.attrs.heightPx)
@@ -4472,6 +4475,8 @@ export const DocProtected = Node.create({
       previewText: { default: '' },
       imageDataUrl: { default: null as string | null },
       vmlExtraPictures: { default: null as Block['vmlExtraPictures'] | null },
+      /** the picture as an SVG, drawn instead of the bitmap (see PictureVector) */
+      imageVector: { default: null as PictureVector | null, rendered: false },
       /** a file's in-line picture paragraph: its picture run, for a drop into a line of text */
       imageDrawingRun: {
         default: null as InlineDrawingRun | null,
@@ -5709,7 +5714,7 @@ function protectedDomSpec(node: PmNode): DomSpec {
       }
     }
     const imgAttrs: Record<string, string> = {
-      src: String(imageDataUrl),
+      src: pictureDisplaySrc(imageDataUrl, node.attrs.imageVector),
       class: 'doc-protected-img',
     }
     const filterCss = pictureFilterCss(node.attrs.imageEffects as ImageEffects | null)
