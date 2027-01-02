@@ -297,7 +297,7 @@ import { rangeScreenRect } from './shape-draw'
 import { createAiDocument } from './ai/create-document'
 import { attachRunFootprint, createRunWriteLedger } from './ai/apply-footprint'
 import { createWorkbookSkill } from './ai/workbook-skill'
-import { chatImageRule, useSheetsMind } from './ai/use-sheets-mind'
+import { mindImageUrls, useSheetsMind } from './ai/use-sheets-mind'
 import { previewCall } from './ai/mind-preview'
 import type { SheetsMindPanelProps } from './ai/SheetsMindPanel'
 import { findWorkbookCells, selectWorkbookRange } from './ai/workbook-search'
@@ -1962,13 +1962,16 @@ export function App({
   /** what `useSheetsMind` answers for the panel: undefined while this frame has the earlier one */
   const mindPanelRef = useRef<unknown>(undefined)
   const imageUrlsRef = useRef(
-    createImageUrlRegistry({
-      enforce: chatImageRule(() => mindPanelRef.current),
-      attachments: () =>
-        runAttachmentsRef.current
-          .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
-          .map((a) => a.path),
-    }),
+    mindImageUrls(
+      createImageUrlRegistry({
+        enforce: () => true,
+        attachments: () =>
+          runAttachmentsRef.current
+            .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
+            .map((a) => a.path),
+      }),
+      () => mindPanelRef.current,
+    ),
   )
   /** Synchronous re-entrancy guard between runAgent trigger and loop.run
    * (loop.busy is still false while attachment images load asynchronously) */
