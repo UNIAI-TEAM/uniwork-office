@@ -6002,8 +6002,31 @@ export default function App() {
       setRecovered(false)
       // G8-15: the server anchors follow this save's page layout once UniWork reports the version
       if (serverComments) serverRef.current?.saved(snapshot.pageMap)
+      // Reload: changes are in the file now, canvas renders directly, saved pending ops are cleared
+      const reloadSaved = async () => {
+        try {
+          const el = scrollRef.current
+          const scrollTop = el?.scrollTop ?? 0
+          // Page structure/rotation changes cannot retain their old overlays because
+          // their geometry or page numbers no longer match the newly saved document.
+          const canRetainPreview = rotations.size === 0 && deleted.size === 0 && order === null
+          const renderedPageNos = canRetainPreview
+            ? [...visibleRows].flatMap((rowIdx) =>
+                (rows[rowIdx] ?? []).map((origIdx) => origIdx + 1),
+              )
+            : []
+          await loadDoc(filePath, doc, snapshot, renderedPageNos)
+          requestAnimationFrame(() => {
+            if (scrollRef.current) scrollRef.current.scrollTop = scrollTop
+          })
+        } catch {
+          /* Save already succeeded; a reload failure doesn't block (takes effect on next open) */
+        }
+      }
       if (!anythingToSave) {
-        // Forced save of a clean bound document: the file is unchanged, nothing to reload
+        // Forced save of a clean bound document: the same bytes, but a new modification time,
+        // and the reader only reads the file it loaded
+        await reloadSaved()
         setSaveState('saved')
         setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2000)
         return true
@@ -6028,23 +6051,7 @@ export default function App() {
           pendingDiskPasswordRef.current === '' ? null : pendingDiskPasswordRef.current
         pendingDiskPasswordRef.current = undefined
       }
-      // Reload: changes are in the file now, canvas renders directly, saved pending ops are cleared
-      try {
-        const el = scrollRef.current
-        const scrollTop = el?.scrollTop ?? 0
-        // Page structure/rotation changes cannot retain their old overlays because
-        // their geometry or page numbers no longer match the newly saved document.
-        const canRetainPreview = rotations.size === 0 && deleted.size === 0 && order === null
-        const renderedPageNos = canRetainPreview
-          ? [...visibleRows].flatMap((rowIdx) => (rows[rowIdx] ?? []).map((origIdx) => origIdx + 1))
-          : []
-        await loadDoc(filePath, doc, snapshot, renderedPageNos)
-        requestAnimationFrame(() => {
-          if (scrollRef.current) scrollRef.current.scrollTop = scrollTop
-        })
-      } catch {
-        /* Save already succeeded; a reload failure doesn't block (takes effect on next open) */
-      }
+      await reloadSaved()
       // Content-derived naming (docs/sheets analog): a shell-created blank still
       // carrying its untitled name takes its file name from the topmost text this
       // save inserted; the main process no-ops for every other file, so
