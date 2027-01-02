@@ -15302,10 +15302,6 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
   padding-bottom: 0.1em;
 }
 
-:is(.doc-inline-math, .doc-formula-math) :is(msub, msubsup) > :nth-child(2) {
-  padding-bottom: 0.1em;
-}
-
 :is(.doc-inline-math, .doc-formula-math) :is(mover:not([accent]), munderover) > :last-child {
   padding-top: 0.25em;
   padding-bottom: 0.38em;
@@ -15314,11 +15310,6 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
 :is(.doc-inline-math, .doc-formula-math)
   :is(munder, munderover)
   > :where(:is(munder, munderover) > *):nth-child(2) {
-  padding-top: 0.29em;
-  padding-bottom: 0.22em;
-}
-
-:is(.doc-inline-math, .doc-formula-math) :is(munder, munderover) > :nth-child(2) {
   padding-top: 0.29em;
   padding-bottom: 0.22em;
 }
@@ -16926,14 +16917,14 @@ tr > .page-gap-cut {
     color var(--transition-fast);
 }
 
-.table-properties-segment input:checked + span {
+.table-properties-segment input:checked + .table-properties-segment-label {
   border-color: var(--border);
   background: var(--surface);
   box-shadow: var(--docs-shadow-chip);
   color: var(--text);
 }
 
-.table-properties-segment input:focus-visible + span {
+.table-properties-segment input:focus-visible + .table-properties-segment-label {
   box-shadow: 0 0 0 3px var(--docs-focus-ring);
 }
 

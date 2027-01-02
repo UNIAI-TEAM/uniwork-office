@@ -689,7 +689,7 @@ export function TablePropertiesDialog({
                       checked={tableValue.autoFit === mode}
                       onChange={() => chooseAutoFit(mode)}
                     />
-                    <span>{t(label)}</span>
+                    <span className="table-properties-segment-label">{t(label)}</span>
                   </label>
                 ))}
               </div>
@@ -711,7 +711,7 @@ export function TablePropertiesDialog({
                       checked={tableValue.align === mode}
                       onChange={() => updateTable('align', { align: mode })}
                     />
-                    <span>{t(label)}</span>
+                    <span className="table-properties-segment-label">{t(label)}</span>
                   </label>
                 ))}
               </div>
@@ -732,7 +732,7 @@ export function TablePropertiesDialog({
                       checked={tableValue.rtl === rtl}
                       onChange={() => updateTable('direction', { rtl })}
                     />
-                    <span>{t(label)}</span>
+                    <span className="table-properties-segment-label">{t(label)}</span>
                   </label>
                 ))}
               </div>
@@ -754,7 +754,7 @@ export function TablePropertiesDialog({
                       checked={tableValue.wrap === mode}
                       onChange={() => updateTable('wrap', { wrap: mode })}
                     />
-                    <span>{t(label)}</span>
+                    <span className="table-properties-segment-label">{t(label)}</span>
                   </label>
                 ))}
               </div>
@@ -913,7 +913,7 @@ export function TablePropertiesDialog({
                       checked={cell.vAlign === mode}
                       onChange={() => updateCell({ vAlign: mode })}
                     />
-                    <span>{t(label)}</span>
+                    <span className="table-properties-segment-label">{t(label)}</span>
                   </label>
                 ))}
               </div>
