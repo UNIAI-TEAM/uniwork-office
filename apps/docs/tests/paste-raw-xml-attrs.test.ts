@@ -109,7 +109,7 @@ async function pasteAndSave(html: string) {
   const wellFormed =
     new DOMParser().parseFromString(xml, 'application/xml').getElementsByTagName('parsererror')
       .length === 0
-  return { doc, xml, wellFormed }
+  return { doc, xml, wellFormed, saved }
 }
 
 const attr = (value: unknown) =>
@@ -384,5 +384,39 @@ describe('what a pasted element can put into the saved file', () => {
       expect(holdsNoMarkup(held), JSON.stringify(held)).toBe(false)
     expect(holdsNoMarkup(JSON.stringify([{ pos: 720, val: HOSTILE }]))).toBe(false)
     expect(holdsNoMarkup(`{"val":"left"}${HOSTILE}`)).toBe(false)
+  })
+
+  it('keeps a style ID with an ampersand through a copy, and saves it escaped', async () => {
+    const para = (attrs: Record<string, unknown>, content: unknown[]) => ({
+      type: 'docParagraph',
+      attrs,
+      content,
+    })
+    const run = { type: 'docTextStyle', attrs: { styleId: 'R&D', color: 'FF0000' } }
+    const editor = new Editor({
+      element: document.createElement('div'),
+      extensions: editorExtensions,
+      content: {
+        type: 'doc',
+        content: [para({}, [text()]), para({ styleId: 'R&D' }, [text([run])]), para({}, [text()])],
+      } as never,
+    })
+    const { dom } = editor.view.serializeForClipboard(new Slice(editor.state.doc.content, 1, 1))
+    editor.destroy()
+    const { xml, wellFormed, saved } = await pasteAndSave(dom.innerHTML)
+    expect(wellFormed).toBe(true)
+    expect(xml).toContain('<w:pStyle w:val="R&amp;D"/>')
+    expect(xml).toContain('<w:rStyle w:val="R&amp;D"/>')
+    const reopened = (await parseDocx(saved)).blocks.find((block) => block.styleId === 'R&D')
+    expect(reopened?.runs?.[0]?.styleId).toBe('R&D')
+  })
+
+  it('writes none of the XML that rides on a horizontal rule unless it is one', async () => {
+    const payload = `<w:pict><v:rect o:hr="t"/></w:pict></w:r></w:p>${EVIL}<w:p><w:r>`
+    const { xml, wellFormed } = await pasteAndSave(
+      `<p>a<span data-inline-rule="{}" data-xml="${attr(payload)}"></span></p>`,
+    )
+    expect(xml).not.toContain('EVIL')
+    expect(wellFormed).toBe(true)
   })
 })
