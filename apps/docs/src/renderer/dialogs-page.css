@@ -1229,6 +1229,17 @@
   min-width: 380px;
 }
 
+/* the smallest window: the form gives way so that the preview is whole */
+@media (max-width: 760px) {
+  .watermark-dialog.pg-dlg .wm-body {
+    gap: 20px;
+  }
+
+  .watermark-dialog.pg-dlg .wm-form {
+    min-width: 312px;
+  }
+}
+
 .modal.dlg.watermark-dialog .wm-mode {
   font-weight: 600;
 }
