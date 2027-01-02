@@ -97,6 +97,8 @@ async function openApp(extra: Record<string, unknown> = {}, lines: string[] = []
     readFileChunk: async (_: string, start: number, end: number) => ({
       data: bytes.slice(start, end),
       fileSize: bytes.length,
+      // the open above read this; a save that finds another takes the file for replaced
+      mtimeMs: 1,
     }),
     getDefaultZoom: async () => 'width',
     listStaticFormFills: async () => [],

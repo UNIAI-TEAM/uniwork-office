@@ -18,6 +18,7 @@ import {
   useUniworkNotice,
   type MindDocumentHost,
 } from '@genoffice/ui'
+import { MIND_NOT_PERMITTED, MindRouteError } from '@genoffice/agent-core'
 import type { AiSettings } from '@genoffice/ai-provider/browser'
 import { cap, platform } from '../capabilities'
 import { useI18n } from '../i18n/locale'
@@ -56,6 +57,13 @@ interface HeldSelection {
   only: boolean
 }
 
+/** the same marked place, of the same read of the file */
+const sameRegion = (a: PdfSelection | null, b: PdfSelection | null): boolean =>
+  !!a?.region &&
+  !!b?.region &&
+  a.page === b.page &&
+  (['x', 'y', 'width', 'height', 'load'] as const).every((k) => a.region![k] === b.region![k])
+
 export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null {
   const { t, lang } = useI18n()
   const { api, open = true, readOnly = false, onCollapse } = props
@@ -68,6 +76,8 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
   const selectionOnlyRef = useRef(selectionOnly)
   selectionOnlyRef.current = selectionOnly
   const heldRef = useRef<HeldSelection | null>(null)
+  /** a "Selection only" question was not asked: its region was gone by the time of its turn */
+  const [scopeGone, setScopeGone] = useState(false)
   /** what each question of this panel was asked about: asked again, it takes no more than that */
   const scopesRef = useRef(new Map<string, HeldSelection>())
   const questionRef = useRef('')
@@ -116,6 +126,7 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
     runStarted(question) {
       questionRef.current = question
       heldRef.current = scopesRef.current.get(question) ?? null
+      setScopeGone(false)
       offerEpochRef.current++
       setSaveOffer(null)
       live.current.api.watchStamps?.(false)
@@ -179,19 +190,31 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
 
   /**
    * The selection as a question takes it, "nothing selected" included: what is selected later is
-   * not what it was about. Null for a region still being read: the turn reads it as it runs
+   * not what it was about. A region still being read is taken by its place under "Selection
+   * only", and its words as the turn starts; a turn that finds that place gone is not asked, as
+   * it would read the whole document. Without "Selection only" it is null: the turn reads what
+   * stands there as it runs
    */
   const holdSelection = () => {
     const app = live.current.api
-    if (app.regionReading?.()) return null
+    const only = selectionOnlyRef.current
+    let unread = !!app.regionReading?.()
+    if (unread && !only) return null
     const sel = app.selection()
-    const held = {
-      selection: sel && holdsScope(sel) ? sel : null,
-      only: selectionOnlyRef.current,
-    }
+    const held = { selection: sel && holdsScope(sel) ? sel : null, only }
     return {
       ...(held.selection ? { label: selectionText(held.selection, held.only) } : {}),
       apply: () => {
+        if (unread) {
+          const now = live.current.api.selection()
+          if (!sameRegion(now, held.selection)) {
+            setScopeGone(true)
+            // the session gives a question that may not leave back to the person
+            throw new MindRouteError(MIND_NOT_PERMITTED)
+          }
+          held.selection = now
+          unread = false
+        }
         heldRef.current = held
         scopesRef.current.set(questionRef.current, held)
       },
@@ -328,6 +351,11 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
           <>
             {readOnly && (
               <p className="mind-doc-note">{aiUniworkText(lang, 'aiUniworkViewOnly')}</p>
+            )}
+            {scopeGone && (
+              <p className="mind-doc-note" role="alert">
+                {t('aiScopeOnlyGone')}
+              </p>
             )}
             {saveOffer && !session.stream.settling && (
               <AiSaveDraftCard
