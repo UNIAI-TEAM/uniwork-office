@@ -188,6 +188,7 @@ export const he = {
   appStatusClipboardNoPicture: 'אין תמונה בלוח',
   appStatusPicturesCompressed: '{n} תמונות נדחסו (קטן ב-{size})',
   appStatusPicturesCompressNone: 'אף תמונה לא נזקקה לדחיסה',
+  appStatusChartKeepsData: 'הפעולה הייתה מאבדת חלק מנתוני התרשים, ולכן התרשים לא שונה',
   appStatusTransparentPick: 'לחץ על הצבע בתמונה שברצונך להפוך לשקוף',
   appStatusTransparentNone: 'בנקודה זו אין צבע שניתן להפוך לשקוף',
   appStatusCutoutMediaUnsupported: 'הסרת רקע אינה נתמכת עבור תמונות שער של שמע/וידאו',

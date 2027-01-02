@@ -82,6 +82,19 @@ const KIND_OF_LAYOUT: Record<string, ChartModel['kind']> = {
   boxWhisker: 'boxWhisker',
 }
 
+/** Whether a ChartEx part holds data its model does not, so that a rebuild from the model
+ *  would drop it: a series beyond those read (a Pareto's line is none), a second category
+ *  level, or a value without a category */
+export const chartexHoldsMore = (
+  xml: string,
+  model: Pick<ChartModel, 'series' | 'categories' | 'sunburst'>,
+): boolean =>
+  (xml.match(/<cx:series\b[^>]*>/g) ?? []).filter(
+    (tag) => !/\blayoutId\s*=\s*["']paretoLine["']/.test(tag),
+  ).length > model.series.length ||
+  (model.sunburst?.levels.length ?? 0) > 1 ||
+  model.series.some((s) => s.values.length > model.categories.length)
+
 export function parseChartExXml(xml: string, theme?: Theme): ChartModel | null {
   let doc: any
   try {
@@ -212,5 +225,6 @@ export function parseChartExXml(xml: string, theme?: Theme): ChartModel | null {
       .filter((c): c is string => !!c)
     if (accents.length === 6) model.themePalette = accents
   }
+  if (chartexHoldsMore(xml, model)) model.holdsMore = true
   return model
 }

@@ -200,6 +200,8 @@ export const hu = {
   appStatusClipboardNoPicture: 'Nincs kép a vágólapon',
   appStatusPicturesCompressed: '{n} kép tömörítve ({size} megtakarítás)',
   appStatusPicturesCompressNone: 'Egyik képet sem kellett tömöríteni',
+  appStatusChartKeepsData:
+    'Ezzel a diagram adatainak egy része elveszne, ezért a diagram nem változott',
   appStatusTransparentPick: 'Kattintson a képen arra a színre, amelyet átlátszóvá szeretne tenni',
   appStatusTransparentNone: 'Ezen a ponton nincs átlátszóvá tehető szín',
   appStatusCutoutMediaUnsupported:

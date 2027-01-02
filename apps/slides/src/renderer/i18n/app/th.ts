@@ -190,6 +190,8 @@ export const th = {
   appStatusClipboardNoPicture: 'ไม่มีรูปภาพบนคลิปบอร์ด',
   appStatusPicturesCompressed: 'บีบอัดรูปภาพแล้ว {n} รูป (เล็กลง {size})',
   appStatusPicturesCompressNone: 'ไม่มีรูปภาพที่ต้องบีบอัด',
+  appStatusChartKeepsData:
+    'การดำเนินการนี้จะทำให้ข้อมูลบางส่วนของแผนภูมิหายไป จึงไม่ได้เปลี่ยนแผนภูมิ',
   appStatusTransparentPick: 'คลิกสีในรูปภาพที่ต้องการทำให้โปร่งใส',
   appStatusTransparentNone: 'จุดนั้นไม่มีสีที่จะทำให้โปร่งใส',
   appStatusCutoutMediaUnsupported: 'ไม่รองรับการเอาพื้นหลังออกสำหรับภาพหน้าปกของเสียง/วิดีโอ',

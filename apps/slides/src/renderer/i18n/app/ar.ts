@@ -192,6 +192,7 @@ export const ar = {
   appStatusClipboardNoPicture: 'لا توجد صورة في الحافظة',
   appStatusPicturesCompressed: 'تم ضغط {n} من الصور (أصغر بمقدار {size})',
   appStatusPicturesCompressNone: 'لم تكن أي صورة بحاجة إلى ضغط',
+  appStatusChartKeepsData: 'سيؤدي هذا إلى فقدان بعض بيانات المخطط، لذا لم يتم تغيير المخطط',
   appStatusTransparentPick: 'انقر فوق اللون المراد جعله شفافًا في الصورة',
   appStatusTransparentNone: 'لا يوجد في هذا الموضع لون لجعله شفافًا',
   appStatusCutoutMediaUnsupported: 'إزالة الخلفية غير مدعومة لإطارات الملصق الخاصة بالصوت/الفيديو',

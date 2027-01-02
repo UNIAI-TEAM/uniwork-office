@@ -204,6 +204,8 @@ export const nl = {
   appStatusClipboardNoPicture: 'Er staat geen afbeelding op het Klembord',
   appStatusPicturesCompressed: '{n} afbeeldingen gecomprimeerd ({size} kleiner)',
   appStatusPicturesCompressNone: 'Geen enkele afbeelding hoefde te worden gecomprimeerd',
+  appStatusChartKeepsData:
+    'Hierdoor zouden gegevens van de grafiek verloren gaan, dus de grafiek is niet gewijzigd',
   appStatusTransparentPick: 'Klik in de afbeelding op de kleur die transparant moet worden',
   appStatusTransparentNone: 'Op die plek is geen kleur om transparant te maken',
   appStatusCutoutMediaUnsupported:

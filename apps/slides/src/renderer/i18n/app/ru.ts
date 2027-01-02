@@ -197,6 +197,7 @@ export const ru = {
   appStatusClipboardNoPicture: 'В буфере обмена нет рисунка',
   appStatusPicturesCompressed: 'Сжато рисунков: {n} (меньше на {size})',
   appStatusPicturesCompressNone: 'Ни один рисунок не требовал сжатия',
+  appStatusChartKeepsData: 'Часть данных диаграммы была бы потеряна, поэтому диаграмма не изменена',
   appStatusTransparentPick: 'Щелкните на рисунке цвет, который нужно сделать прозрачным',
   appStatusTransparentNone: 'В этой точке нет цвета, который можно сделать прозрачным',
   appStatusCutoutMediaUnsupported:

@@ -196,6 +196,8 @@ export const id = {
   appStatusClipboardNoPicture: 'Tidak ada gambar di Clipboard',
   appStatusPicturesCompressed: '{n} gambar dikompres ({size} lebih kecil)',
   appStatusPicturesCompressNone: 'Tidak ada gambar yang perlu dikompres',
+  appStatusChartKeepsData:
+    'Tindakan ini akan menghilangkan sebagian data bagan, jadi bagan tidak diubah',
   appStatusTransparentPick: 'Klik warna pada gambar yang ingin dijadikan transparan',
   appStatusTransparentNone: 'Titik itu tidak memiliki warna untuk dijadikan transparan',
   appStatusCutoutMediaUnsupported:

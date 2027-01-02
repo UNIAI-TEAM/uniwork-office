@@ -730,6 +730,9 @@ export interface ChartStyleInfo {
   gapWidthPct?: number
   overlapPct?: number
   valAxisHidden?: boolean
+  /** What a rebuild of the chart would drop data for: 'data' = everything but its title is
+   *  left as it is, 'type' = only its type is */
+  locked?: 'data' | 'type'
 }
 
 export interface ChartRenderNode extends RenderNodeBase {

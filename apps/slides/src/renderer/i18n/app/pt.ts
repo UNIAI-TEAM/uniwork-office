@@ -201,6 +201,8 @@ export const pt = {
   appStatusClipboardNoPicture: 'Não há nenhuma imagem na Área de Transferência',
   appStatusPicturesCompressed: '{n} imagens compactadas ({size} a menos)',
   appStatusPicturesCompressNone: 'Nenhuma imagem precisou ser compactada',
+  appStatusChartKeepsData:
+    'Isso eliminaria parte dos dados do gráfico, por isso ele não foi alterado',
   appStatusTransparentPick: 'Clique na cor da imagem que deseja tornar transparente',
   appStatusTransparentNone: 'Esse ponto não tem cor para tornar transparente',
   appStatusCutoutMediaUnsupported:

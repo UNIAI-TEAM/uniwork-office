@@ -201,6 +201,8 @@ export const fr = {
   appStatusClipboardNoPicture: 'Le Presse-papiers ne contient aucune image',
   appStatusPicturesCompressed: '{n} images compressées ({size} de moins)',
   appStatusPicturesCompressNone: 'Aucune image n’avait besoin d’être compressée',
+  appStatusChartKeepsData:
+    'Une partie des données du graphique serait perdue, il n’a donc pas été modifié',
   appStatusTransparentPick: 'Cliquez dans l’image sur la couleur à rendre transparente',
   appStatusTransparentNone: 'Cet endroit ne contient aucune couleur à rendre transparente',
   appStatusCutoutMediaUnsupported:
