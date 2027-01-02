@@ -17,6 +17,7 @@ import {
 } from '@genoffice/ai-provider'
 // deep imports: the package root re-exports Electron-bound modules, and this file also runs in the genoffice CLI
 import { readGeneratedImage } from '@genoffice/electron-utils/generated-images'
+import { mayTouchPath } from '@genoffice/electron-utils/network-path'
 import {
   ResponseTooLargeError,
   fetchRemoteImage,
@@ -141,6 +142,7 @@ export function documentMediaRoots(
  * on whole segments so /tmp/root-evil does not pass as /tmp/root.
  */
 function verifiedLocalPath(ref: string, roots: readonly string[]): string | null {
+  if (!mayTouchPath(ref, roots)) return null
   let real: string
   try {
     real = realpathSync(ref)
@@ -230,6 +232,8 @@ export async function loadMediaReference(
   }
   const mime = MIME_BY_EXT[extname(ref).toLowerCase()]
   if (!mime) throw new Error(`Unsupported media file: ${ref} (images, video and audio only)`)
+  if (!mayTouchPath(ref, roots))
+    throw new Error(`Refusing to read a media file on another computer: ${ref}`)
   if (!existsSync(ref)) throw new Error(`File not found: ${ref}`)
   // resolve before the read: readFileSync would follow a symlink out of the allowlist
   const local = verifiedLocalPath(ref, roots)

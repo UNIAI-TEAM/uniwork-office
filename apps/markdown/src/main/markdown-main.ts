@@ -50,6 +50,7 @@ import {
 import { paintThemeSurfaceWhileLoading } from '@genoffice/electron-utils/view-background'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
+import { mayTouchPath } from '@genoffice/electron-utils/network-path'
 import { createI18n, getUiLang, normalizeLang, setUiLang } from '@genoffice/i18n'
 import { generateImageTool, documentMediaRoots } from '@genoffice/ai-search'
 import { ImageExportSessions } from './image-export'
@@ -721,6 +722,14 @@ async function readRemoteImage(url: string): Promise<ImageData | null> {
   }
 }
 
+const openDocuments = () => new Set([...openPathByWc.values(), ...savePathByWc.values()])
+
+/** asked before any file call: a picture on a share is looked up only beside a document from it */
+function mayLookUpPicture(target: string): boolean {
+  const folders = Array.from(openDocuments(), (doc) => dirname(doc))
+  return mayTouchPath(target, folders)
+}
+
 /**
  * The open documents' folders, then the vault root the wiki resolver walks (a nested note's
  * vault attachments/, the Obsidian layout), realpath-resolved so a symlink escape is refused.
@@ -728,7 +737,7 @@ async function readRemoteImage(url: string): Promise<ImageData | null> {
  * `asker` is the document reading, where it is known: a bound one reads beside itself alone.
  */
 function servedImagePath(target: string, asker?: string): Promise<string | null> {
-  const openDocs = new Set([...openPathByWc.values(), ...savePathByWc.values()])
+  const openDocs = openDocuments()
   if (asker && uniworkIsBound(asker)) return resolveServedImagePath(target, [asker], null)
   const vaultRoot = vaultRootServesPictures(openDocs, uniworkIsBound)
     ? configuredDefaultSaveDir(app)
@@ -751,6 +760,7 @@ function registerImageProtocol(): void {
       return new Response(null, { status: 400 })
     }
     if (/^\/[a-zA-Z]:\//.test(target)) target = target.slice(1)
+    if (!mayLookUpPicture(target)) return new Response(null, { status: 403 })
     target = resolve(target)
     if (!DISPLAY_IMAGE_EXTS.has(extname(target).toLowerCase()) || !existsSync(target)) {
       return new Response(null, { status: 404 })
@@ -1311,7 +1321,7 @@ function registerMarkdownIpc(): void {
       if (/^https?:/i.test(src)) return readRemoteImage(src)
       const docPath = savePathByWc.get(e.sender.id)
       const path = localImagePath(src, docPath ? dirname(docPath) : null)
-      if (path === null) return null
+      if (path === null || !mayLookUpPicture(path)) return null
       const target = resolve(path)
       const mime = EXPORT_IMAGE_MIME_BY_EXT[extname(target).toLowerCase()]
       if (!mime || !existsSync(target)) return null
