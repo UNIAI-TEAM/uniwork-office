@@ -4223,7 +4223,7 @@ export function retargetImageBlip(xml: string, rId: string): string {
   else tag = tag.replace(/<a:blip\b/, `<a:blip r:embed="${rId}"`)
   return (
     (xml.slice(0, blip.index) + tag + xml.slice(blip.index + blip[0].length))
-      .replace(/<a:srcRect\b[^>]*\/>/, '')
+      .replace(/<a:srcRect\b[^>]*?(?:\/>|>\s*<\/a:srcRect>)/, '')
       // A non-default fill window would clip the swapped bytes the same way a
       // crop would — reset it (the editor clears its imageFillRect in step)
       .replace(/<a:fillRect\b[^>]+\/>/, '<a:fillRect/>')
