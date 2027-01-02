@@ -2769,7 +2769,21 @@ export function App({
       }
       return
     }
-    setRedactDialog(intent.dialog)
+    // A single cell shows its own text too, for the reader only: the label is
+    // made without it (RedactDialog in @genoffice/ui).
+    let selection = intent.dialog.rangeLabel
+    if (request.isSingleCell) {
+      try {
+        const value = workbook
+          ?.getSheetBySheetId(request.sheetId)
+          ?.getRange(intent.dialog.rangeLabel)
+          .getValue()
+        if (value !== null && value !== undefined && value !== '') selection += `: ${value}`
+      } catch {
+        // An unreadable cell just shows its address.
+      }
+    }
+    setRedactDialog({ ...intent.dialog, selection })
   }
 
   /** Commit the label the reader typed. */
@@ -7921,7 +7935,7 @@ export function App({
         <RedactDialog
           // the dialog makes its default from these names, never from a cell's value
           usedLabels={labelsIn(redactionStatesRef.current)}
-          rangeLabel={redactDialog.rangeLabel}
+          selection={redactDialog.selection}
           onSubmit={onRedactConfirm}
           onCancel={() => {
             setRedactDialog(null)
