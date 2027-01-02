@@ -14,15 +14,21 @@ export function pasteHiddenAsText(view: EditorView, html: string): void {
   const { state } = view
   const { schema } = state
   const { $from } = state.selection
-  const marks = state.storedMarks ?? $from.marks()
+  // the caret may stand inside hidden words: only what was copied hidden is hidden
+  const marks = (state.storedMarks ?? $from.marks()).filter(
+    (mark) => mark.type.name !== REDACT_MARK,
+  )
   const textOf = getTextSerializersFromSchema(schema)
   const body = new window.DOMParser().parseFromString(html, 'text/html').body
   // words drawn from a block's own data cannot be marked: they stay out
   for (const drawn of body.querySelectorAll('[data-redaction-inside="atom"]')) drawn.remove()
+  // a system clipboard puts line breaks around the copy, which are not words
+  for (const node of [...body.childNodes])
+    if (node.nodeType === 3 && /^\s*[\r\n]\s*$/.test(node.nodeValue ?? '')) node.remove()
   const lines: PmNode[][] = [[]]
   let inBlock = false
   PmDOMParser.fromSchema(schema)
-    .parseSlice(body)
+    .parseSlice(body, { preserveWhitespace: true })
     .content.descendants((node, pos, parent, index) => {
       if (node.isTextblock) {
         if (inBlock) lines.push([])
